@@ -570,6 +570,23 @@ func _build_right() -> void:
 		lb.mouse_entered.connect(func(): _popup.show_for(lb, "[b]%s[/b]\n%s" % [nm, "Each test room a different room type." if k == "" else "Rebuild every test room as this type (if it fits there; some need big rooms, and Floating Islands / Broken Bridge need depth 2+)."]))
 		lflow.add_child(lb)
 
+	r.add_child(_label("Movement range: a huge open arena with pillars, gaps, ledges and wall-jump walls", 9, C_DIM))
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 2)
+	r.add_child(mrow)
+	var mgo := _chip("Teleport to movement range", C_GOLD)
+	mgo.toggle_mode = false
+	mgo.pressed.connect(func():
+		get_tree().call_group("Dungeon", "sandbox_movement_range")
+		close())
+	mrow.add_child(mgo)
+	var mback := _chip("Back to test hub (reload)", C_TEXT)
+	mback.toggle_mode = false
+	mback.pressed.connect(func():
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	mrow.add_child(mback)
+
 	r.add_child(_label("Big room test: a hub + one great room of this type (reloads; Off = the usual hub)", 9, C_DIM))
 	var gflow := HFlowContainer.new()
 	gflow.add_theme_constant_override("h_separation", 2)

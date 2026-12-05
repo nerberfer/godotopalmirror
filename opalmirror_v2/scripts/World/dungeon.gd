@@ -1719,3 +1719,20 @@ func _clear_chest_spot() -> Vector3:
 func _on_player_died() -> void:
 	await get_tree().create_timer(1.2).timeout
 	hud.show_death()
+
+
+# ---------------- sandbox: movement practice range ----------------
+const RANGE_ORIGIN := Vector3(3000, 0, 3000)
+var _range_spawn := Vector3.INF
+
+## Teleport to (building on first use) a huge open practice arena.
+func sandbox_movement_range() -> void:
+	if _range_spawn == Vector3.INF:
+		_range_spawn = MovementRange.build(self, RANGE_ORIGIN)
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		we.environment.fog_density = 0.004          # see across the whole arena
+		we.environment.volumetric_fog_enabled = false
+		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+	player.global_position = _range_spawn
+	player.velocity = Vector3.ZERO

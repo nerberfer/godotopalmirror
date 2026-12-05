@@ -22,6 +22,9 @@ const LAND_GRIP_KEEP = 0.25    # fraction of the extra speed you keep
 const AIR_ACCEL = 13.5         # toward the input direction (was 9)
 const AIR_BRAKE = 24.0         # against your current motion
 const AIR_DRAG = 10.0          # no input: horizontal speed fades (was 5)
+const AIR_STRAFE_CAP = 1.1     # air strafing: max speed added along the input direction (Source's ~30 u/s)
+const AIR_STRAFE_ACCEL = 10.0  # how quickly that is applied (x run speed per second)
+const AIR_SPEED_MAX = 2.4      # air strafing can build speed up to this x run speed
 const AIR_TURN = 4.5           # how fast you can steer fast air momentum (after dashes) (was 3)
 const JUMP_CUT = 0.5           # let go of jump while rising: keep this much upward speed (short hop)
 const HIGH_JUMP_MULT = 1.12    # "Spring step": ~25% higher apex
@@ -547,21 +550,24 @@ func _physics_process(delta):
 				hv = hv.move_toward(dir2 * run_speed, GROUND_ACCEL * delta)
 			else:
 				hv = hv.move_toward(Vector2.ZERO, GROUND_STOP * delta)
+		elif hv.length() > run_speed * 0.9 and dir2 != Vector2.ZERO and -hv.normalized().dot(dir2) <= 0.3:
+			# Source-style air strafing: acceleration only adds speed along the input direction
+			# up to a small cap, so holding a strafe key while turning the mouse the same way
+			# curves you around AND gains speed. Holding forward alone just keeps your speed.
+			var add := AIR_STRAFE_CAP - hv.dot(dir2)
+			if add > 0.0:
+				hv += dir2 * minf(add, AIR_STRAFE_ACCEL * run_speed * delta)
+			hv = hv.limit_length(maxf(run_speed * AIR_SPEED_MAX, hv.length() - AIR_OVERSPEED_DECAY * delta * 0.3))
+		elif dir2 == Vector2.ZERO:
+			pass        # Source-style: no air friction - with no keys held you keep your speed
 		elif hv.length() > run_speed:
-			# carried momentum (dashes, slides): fades slowly, steerable, and you can still brake
-			var against := -hv.normalized().dot(dir2) if dir2 != Vector2.ZERO else 0.0
-			var decay := AIR_OVERSPEED_DECAY + (AIR_BRAKE * 0.7 * against if against > 0.3 else 0.0)
-			var amag := move_toward(hv.length(), run_speed, decay * delta)
-			var ad := hv.normalized()
-			if dir2 != Vector2.ZERO and against <= 0.3:
-				ad = ad.slerp(dir2, minf(1.0, AIR_TURN * delta))
-			hv = ad * amag
+			# pulling back against carried momentum: brake
+			var against := -hv.normalized().dot(dir2)
+			hv = hv.normalized() * move_toward(hv.length(), run_speed, (AIR_BRAKE * 0.7 * against if against > 0.3 else 0.0) * delta)
 		elif dir2 != Vector2.ZERO:
 			# gentle toward where you're pushing, strong against where you're going
 			var against := clampf(-hv.normalized().dot(dir2), 0.0, 1.0) if hv.length() > 0.1 else 0.0
 			hv = hv.move_toward(dir2 * run_speed, lerpf(AIR_ACCEL, AIR_BRAKE, against) * delta)
-		else:
-			hv = hv.move_toward(Vector2.ZERO, AIR_DRAG * delta)
 
 	velocity.x = hv.x
 	velocity.z = hv.y
