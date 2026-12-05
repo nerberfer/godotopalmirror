@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Enemies/projectile.gd" id="pj"]
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal_e.png" id="t_e"]
+
+[sub_resource type="SphereShape3D" id="Sphere_p"]
+radius = 0.25
+
+[node name="ThrownCrystal" type="Area3D"]
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("pj")
+frames = 4
+fps = 14.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Sphere_p")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 4
+pixel_size = 0.03
+fixed_y = false
+unshaded = false
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+light_color = Color(0.6, 0.9, 1, 1)
+light_energy = 1.2
+omni_range = 3.0

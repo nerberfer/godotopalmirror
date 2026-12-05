@@ -1,0 +1,39 @@
+extends State
+class_name EnemyWander
+## Idle shuffling until the player comes close and is visible.
+
+## State to switch to once the player is spotted.
+@export var alert_state: String = "EnemyChase"
+
+var wander_direction: Vector3
+var wander_time: float = 0.0
+var _look_timer := 0.0
+
+func randomize_variables():
+	wander_time = randf_range(1.5, 4)
+	if randi_range(0, 3) != 1:
+		wander_direction = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	else:
+		wander_direction = Vector3.ZERO
+
+func enter():
+	randomize_variables()
+	enemy.play_anim(enemy.idle_anim, 0.6)
+
+func process(delta: float):
+	wander_time -= delta
+	if wander_time < 0.0:
+		randomize_variables()
+
+	# Only check line of sight a few times a second (raycasts aren't free).
+	_look_timer -= delta
+	if _look_timer <= 0.0:
+		_look_timer = 0.25
+		if enemy.player_alive() and enemy.distance_to_player() < enemy.chase_distance and enemy.can_see_player():
+			emit_signal("Transitioned", self, alert_state)
+
+func physics_process(_delta: float):
+	enemy.move(wander_direction, enemy.walk_speed)
+	# bumped into a wall? pick a new direction
+	if enemy.is_on_wall():
+		randomize_variables()

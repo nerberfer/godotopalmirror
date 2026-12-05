@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dkhff4kb5r776"
+path="res://.godot/imported/opal_pixel_outline.fnt-f483396ba3d109e26e46356682659459.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/opal_pixel_outline.fnt"
+dest_files=["res://.godot/imported/opal_pixel_outline.fnt-f483396ba3d109e26e46356682659459.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

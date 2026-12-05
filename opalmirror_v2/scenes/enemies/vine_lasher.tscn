@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/vine_lasher.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/vine_lasher_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/vine_lasher_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_snare.gd" id="s3"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.6
+height = 2.6
+
+[node name="VineLasher" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Vine Lasher"
+max_health = 90.0
+walk_speed = 0.0
+run_speed = 0.0
+chase_distance = 14.0
+attack_damage = 15.0
+attack_gap = 0.6
+knockback_resist = 1.0
+shard_drop = Vector2i(3, 4)
+potion_chance = 0.12
+body_height = 2.8
+body_radius = 0.6
+shadow_size = 1.3
+anims = {"float": [0, 3, 3.0], "lash": [4, 6, 1.0, false], "snare": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
+idle_anim = "float"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 12
+pixel_size = 0.028
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "EnemyKite"
+
+[node name="EnemyKite" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+
+[node name="Lash" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+max_range = 4.2
+cooldown = 1.5
+weight = 3.0
+windup = 0.85
+reach = 4.2
+return_state = "EnemyKite"
+anim = "lash"
+
+[node name="Snare" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+min_range = 4.5
+max_range = 10.0
+cooldown = 4.5
+weight = 2.0
+windup = 1.1
+damage_mult = 0.3
+return_state = "EnemyKite"

@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Enemies/projectile.gd" id="pj"]
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wisp_bolt.png" id="t_a"]
+
+[sub_resource type="SphereShape3D" id="Sphere_p"]
+radius = 0.2
+
+[node name="Bolt" type="Area3D"]
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("pj")
+frames = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Sphere_p")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+hframes = 2
+pixel_size = 0.025
+fixed_y = false
+unshaded = true
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.55, 0.75, 1)
+light_energy = 1.2
+omni_range = 3.0

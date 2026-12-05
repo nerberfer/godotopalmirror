@@ -1,0 +1,68 @@
+extends Area3D
+class_name PlayerBolt
+## A spell projectile fired by the player (Firebolt, Frost Shards). Flies straight,
+## hits the first enemy (or wall) it touches, then calls back into Spells.
+
+var velocity := Vector3.ZERO
+var damage := 10.0
+var kind := ""              # scroll type that fired it
+var splash := 0.0           # burst radius on impact (0 = none)
+var color := Color.WHITE
+var crit := false
+var _life := 2.5
+var _done := false
+
+
+static func fire(parent: Node, from: Vector3, vel: Vector3, dmg: float, k: String, col: Color, radius: float = 0.18) -> PlayerBolt:
+	var b := PlayerBolt.new()
+	b.velocity = vel
+	b.damage = dmg
+	b.kind = k
+	b.color = col
+	b.collision_layer = 0
+	b.collision_mask = 1 | 4            # world + enemies
+	b.monitoring = true
+	var cs := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = radius
+	cs.shape = sph
+	b.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = radius * 1.2
+	sm.height = radius * 2.4
+	sm.radial_segments = 8
+	sm.rings = 4
+	mi.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col.lightened(0.4)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.add_child(mi)
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 1.2
+	light.omni_range = 3.0
+	b.add_child(light)
+	parent.add_child(b)
+	b.global_position = from
+	b.body_entered.connect(b._on_body_entered)
+	return b
+
+
+func _physics_process(delta: float) -> void:
+	if _done:
+		return
+	global_position += velocity * delta
+	_life -= delta
+	if _life <= 0.0:
+		queue_free()
+
+
+func _on_body_entered(body: Node3D) -> void:
+	if _done or body is Player:
+		return
+	_done = true
+	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
+	queue_free()

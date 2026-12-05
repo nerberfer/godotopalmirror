@@ -1,0 +1,877 @@
+extends Node
+## Autoload "Game": everything that survives between floors (and the save file).
+## Player numbers come from `stats`, recomputed from equipped parts + boons.
+
+signal xp_changed(xp: int, need: int, level: int)
+signal coins_changed(amount: int)
+signal leveled_up(level: int)
+signal skills_changed
+signal stats_changed
+signal inventory_changed
+signal item_crumbled(item_name: String)    # a Rusted part was replaced
+signal potions_changed(count: int)
+
+const SAVE_PATH := "user://save.cfg"
+const GAME_SCENE := "res://scenes/game_root.tscn"
+const MENU_SCENE := "res://scenes/main_menu.tscn"
+const BAG_SIZE := 15
+## Fraction of a floor's enemies you must slay before the mirror (exit) wakes up.
+const MIRROR_REQUIREMENT := 0.6
+
+# ---- mode ----
+var sandbox := false
+var dev_floor := 1        # main-menu dev tool: start the next run on this floor
+var dev_run := false      # this run started past floor 1: no best-run records     # test arena: no floors, spawn things from the F1 panel
+var god := false         # sandbox: ignore damage
+var player_class := "guardian"   # picked before each run (ItemDB.CLASSES): decides the off-hand
+var sandbox_theme := 0   # sandbox: which LevelTheme the test rooms use
+var sandbox_vault_floor := 1   # sandbox: the storeroom is a vault with this floor's jump puzzle
+var sandbox_layout := ""       # sandbox: room type for every test room ("" = a mix)
+var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one great room of this type
+
+# ---- current run ----
+var floor_num: int = 1
+var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
+# ---- progression within a run: shards are XP, coins buy things at merchants ----
+var xp: int = 0                 # towards the next level
+var level: int = 1
+var skill_points: int = 0
+var skills: Dictionary = {}     # learned skill-tree node ids ("might.t", "might.0.1"...) -> true
+var abilities: Dictionary = {}  # capstone abilities learned this run ("meteor", "air_jump"...) -> true
+var coins: int = 0
+var floors_since_shop := 0
+var shop_here := false          # does this floor have a merchant?
+var kills: int = 0
+var health: float = 100.0
+var potions: int = 1
+var bag: Array = []                 # BAG_SIZE entries, each an item Dictionary or null
+var equipped: Dictionary = {}       # slot -> item or null (slots: ItemDB.SLOT_DEFS)
+var boots_given := false            # the first chest of a run always holds boots
+var boons: Dictionary = {}          # run-long multipliers/additions: class passive, levels, skill tree
+var stats: Dictionary = {}
+
+# ---- settings (saved in the "settings" section of the save file) ----
+const SETTINGS_DEFAULTS := {
+	"look_sensitivity": 0.5,   # slider 0..1; 0.5 = the original feel
+	"invert_y": false,
+	"fov": 75.0,
+	"screen_shake": true,
+	"fullscreen": false,
+}
+var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
+signal settings_changed
+
+const UI_FONT := "res://assets/fonts/opal_pixel.fnt"
+const WORLD_FONT := "res://assets/fonts/opal_pixel_outline.fnt"   # outline baked in, for Label3D
+var world_font: FontFile
+
+# ---- key bindings (saved in the "keys" section; anything not saved keeps its default) ----
+## Rebindable actions, in the order the Controls list shows them. Esc (quit) stays fixed.
+const KEYBINDS := [
+	["forward", "Move forward"], ["back", "Move back"], ["left", "Move left"], ["right", "Move right"],
+	["jump", "Jump"], ["sprint", "Dash"], ["slide", "Crouch / slide"],
+	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
+	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
+	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
+	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
+]
+const BINDS_PER_ACTION := 2
+var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
+signal keybinds_changed
+
+# ---- persistent ----
+var best_floor: int = 0
+var best_level: int = 1
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Bitmap fonts only scale when told to; sizes that are multiples of 3 stay pixel-perfect.
+	for path in [UI_FONT, WORLD_FONT]:
+		var f := load(path) as FontFile
+		if f:
+			f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	world_font = load(WORLD_FONT) as FontFile
+	# Rich text fakes [b]/[i] by emboldening/slanting the font, which bitmap fonts can't do
+	# (you get hex "missing glyph" boxes). Point every rich-text style at the pixel font.
+	var ui_font := load(UI_FONT) as FontFile
+	if ui_font:
+		var theme := ThemeDB.get_default_theme()
+		for style in ["normal_font", "bold_font", "italics_font", "bold_italics_font", "mono_font"]:
+			theme.set_font(style, "RichTextLabel", ui_font)
+	_init_keybinds()
+	_load()
+	_apply_settings()
+	new_run()
+
+
+## Snap a font size to a multiple of 3 so the 9px pixel font scales evenly.
+func font_px(size: int) -> int:
+	return maxi(9, int(round(size / 3.0)) * 3)
+
+
+## Radians of turn per base-resolution (270p) pixel of mouse travel.
+## Exponential so the slider feels even: 0.5 -> 0.004 (original), 0.8 -> ~3x.
+func look_sensitivity() -> float:
+	return 0.000641 * exp(3.662 * float(settings.look_sensitivity))
+
+
+## Changes apply immediately; the save file is written once, a moment after the
+## last change (sliders fire every frame while dragged).
+func set_setting(key: String, value) -> void:
+	if settings.get(key) == value:
+		return
+	settings[key] = value
+	if key == "fullscreen":
+		_apply_settings()
+	settings_changed.emit()
+	_queue_save()
+
+
+var _save_pending := false
+
+func _queue_save() -> void:
+	if _save_pending:
+		return
+	_save_pending = true
+	get_tree().create_timer(0.5, true).timeout.connect(_flush_save)
+
+
+func _flush_save() -> void:
+	_save_pending = false
+	_save()
+
+
+func _apply_settings() -> void:
+	# The editor's embedded Game view can't change window mode (and doesn't like being asked).
+	if Engine.is_embedded_in_editor():
+		return
+	var want_fs: bool = settings.fullscreen
+	var mode := DisplayServer.window_get_mode()
+	var is_fs := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if want_fs != is_fs:
+		# exclusive fullscreen: the plain borderless mode on Windows is made 1 px taller than
+		# the screen and can sit under the taskbar, which clipped the bottom of the HUD
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if want_fs else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func new_run() -> void:
+	floor_num = 1
+	last_theme = -1
+	xp = 0
+	_xp_frac = 0.0
+	level = 1
+	skill_points = 0
+	skills = {}
+	abilities = {}
+	coins = 0
+	floors_since_shop = 0
+	shop_here = false
+	kills = 0
+	potions = 1
+	bag = []
+	bag.resize(BAG_SIZE)
+	equipped = ItemDB.starting_kit(player_class)
+	for slot in ItemDB.SLOT_DEFS:
+		if not equipped.has(slot):
+			equipped[slot] = null
+	boots_given = false
+	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0}
+	# the class passive rides along as a permanent boon
+	var cb: Dictionary = ItemDB.CLASS_BOONS.get(player_class, {})
+	for k in cb:
+		if k in ADDITIVE_BOONS:
+			boons[k] += cb[k]
+		else:
+			boons[k] *= cb[k]
+	recalc()
+	health = stats.max_health
+
+
+## How many doses your flask holds (0 without a flask).
+func max_potions() -> int:
+	return int(stats.get("flask_charges", 0))
+
+## Recompute player stats; keeps health proportional when max health changes.
+func recalc() -> void:
+	var old_max: float = stats.get("max_health", 100.0)
+	stats = ItemDB.compute_stats(equipped, boons)
+	if potions > max_potions():
+		potions = max_potions()
+		potions_changed.emit(potions)
+	if old_max > 0.0 and stats.max_health != old_max:
+		health = clampf(health + (stats.max_health - old_max), 1.0, stats.max_health)
+	stats_changed.emit()
+
+
+# ---------------- difficulty ----------------
+
+func enemy_health_mult() -> float:
+	return 1.0 + 0.18 * (floor_num - 1)
+
+## Enemies hit 30% harder than they used to across the board: dodging matters.
+const ENEMY_DAMAGE_BASE := 1.3
+
+func enemy_damage_mult() -> float:
+	return ENEMY_DAMAGE_BASE * (1.0 + 0.12 * (floor_num - 1))
+
+## Chance that any given enemy spawns as an Elite.
+func elite_chance() -> float:
+	return minf(0.06 + 0.04 * (floor_num - 1), 0.4)
+
+
+# ---------------- XP and levels ----------------
+
+## Shards are experience. Each level needs a little more; a level up gives +4 max
+## health, +2% damage and a skill point for the tree (K).
+const LEVEL_HEALTH := 4.0
+const LEVEL_DAMAGE := 1.02
+
+func xp_need(lv: int = -1) -> int:
+	if lv < 0:
+		lv = level
+	return 30 + 20 * (lv - 1)
+
+var _xp_frac := 0.0     # XP gain bonuses leave fractions; they carry over
+
+## XP gain (an item bonus) scales what you pick up.
+func add_xp(n: int) -> void:
+	_xp_frac += n * (1.0 + float(stats.get("xp_gain", 0.0)))
+	var whole := int(_xp_frac)
+	_xp_frac -= whole
+	xp += whole
+	while xp >= xp_need():
+		xp -= xp_need()
+		level += 1
+		skill_points += 1
+		boons.max_health += LEVEL_HEALTH
+		boons.damage *= LEVEL_DAMAGE
+		recalc()
+		health = minf(health + LEVEL_HEALTH * 2.0, stats.max_health)
+		leveled_up.emit(level)
+	xp_changed.emit(xp, xp_need(), level)
+
+
+## The skill tree grows out from the centre (your level) into three paths. Each path
+## has a trunk node, then splits into two arms: two stat nodes and a capstone ability.
+## Node ids: "<path>.t" for the trunk, "<path>.<arm>.<k>" for arm nodes (k 2 = capstone).
+## A node needs the one before it. Stat effects are boons (same keys as the
+## class passives); a capstone's "ability" goes in `abilities`.
+const SKILL_TREE := {
+	"might": {"name": "Might", "color": Color(1.0, 0.55, 0.4), "icon": 0,
+		"trunk": {"name": "Keen Edge", "desc": "+10% damage", "fx": {"damage": 1.10}},
+		"arms": [
+			{"name": "Brute", "nodes": [
+				{"name": "Heavy Hand", "desc": "+15% damage", "fx": {"damage": 1.15}},
+				{"name": "Long Reach", "desc": "+0.3 m reach", "fx": {"reach": 0.3}},
+				{"name": "Meteor Strike", "desc": "Attack in midair while looking down to slam into the ground. The higher you fell from, the harder it hits.", "fx": {"ability": "meteor"}}]},
+			{"name": "Tempo", "nodes": [
+				{"name": "Flurry", "desc": "+12% swing speed", "fx": {"speed": 1.12}},
+				{"name": "Cutting Wind", "desc": "+8% damage, +6% swing speed", "fx": {"damage": 1.08, "speed": 1.06}},
+				{"name": "Momentum Edge", "desc": "The faster you move, the harder you hit: up to +40% damage at dash speed.", "fx": {"ability": "momentum"}}]}]},
+	"vitality": {"name": "Vitality", "color": Color(0.5, 1.0, 0.6), "icon": 1,
+		"trunk": {"name": "Hardy", "desc": "+20 max health", "fx": {"max_health": 20.0}},
+		"arms": [
+			{"name": "Blood", "nodes": [
+				{"name": "Bloodthirst", "desc": "Heal 3 per kill", "fx": {"heal_on_kill": 3.0}},
+				{"name": "Feast", "desc": "Heal 4 more per kill", "fx": {"heal_on_kill": 4.0}},
+				{"name": "Last Stand", "desc": "Once per floor, a killing blow leaves you at 1 health instead, and you heal 30% over 3 s.", "fx": {"ability": "last_stand"}}]},
+			{"name": "Grace", "nodes": [
+				{"name": "Stout", "desc": "+20 max health", "fx": {"max_health": 20.0}},
+				{"name": "Thick Skin", "desc": "Take 8% less damage", "fx": {"dmg_taken": 0.92}},
+				{"name": "Close Call", "desc": "Dash through an attack to heal 5 and get the dash back.", "fx": {"ability": "close_call"}}]}]},
+	"agility": {"name": "Agility", "color": Color(0.45, 0.85, 1.0), "icon": 2,
+		"trunk": {"name": "Light Step", "desc": "+6% move speed", "fx": {"move": 1.06}},
+		"arms": [
+			{"name": "Wind", "nodes": [
+				{"name": "Quick Dash", "desc": "Dash recharges 15% faster", "fx": {"dash_cd": 0.85}},
+				{"name": "Flow", "desc": "Dash and spells recharge 15% faster", "fx": {"dash_cd": 0.85, "spell_cd": 0.85}},
+				{"name": "Double Dash", "desc": "Hold two dash charges, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
+			{"name": "Sky", "nodes": [
+				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
+				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},
+				{"name": "Air Jump", "desc": "Jump once more in midair. It comes back when you land or hit an enemy.", "fx": {"ability": "air_jump"}}]}]},
+}
+const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash"]
+
+## The node behind an id ("might.t", "might.0.2"...), or {}.
+func skill_node(id: String) -> Dictionary:
+	var parts := id.split(".")
+	if parts.size() < 2 or not SKILL_TREE.has(parts[0]):
+		return {}
+	var path: Dictionary = SKILL_TREE[parts[0]]
+	if parts[1] == "t":
+		return path.trunk
+	var arm := int(parts[1])
+	var k := int(parts[2]) if parts.size() > 2 else 0
+	var arms: Array = path.arms
+	if arm < 0 or arm >= arms.size():
+		return {}
+	var nodes: Array = arms[arm].nodes
+	return nodes[k] if k >= 0 and k < nodes.size() else {}
+
+## The node that has to be learned before this one ("" for a trunk).
+func skill_parent(id: String) -> String:
+	var parts := id.split(".")
+	if parts[1] == "t":
+		return ""
+	var k := int(parts[2])
+	return "%s.t" % parts[0] if k == 0 else "%s.%s.%d" % [parts[0], parts[1], k - 1]
+
+func has_skill(id: String) -> bool:
+	return skills.has(id)
+
+func can_take_skill(id: String) -> bool:
+	if has_skill(id) or skill_node(id).is_empty():
+		return false
+	var par := skill_parent(id)
+	return par == "" or has_skill(par)
+
+func has_ability(id: String) -> bool:
+	return abilities.has(id)
+
+## Learn a node. "" on success, else why not.
+func take_skill(id: String) -> String:
+	var node := skill_node(id)
+	if node.is_empty():
+		return "No such skill"
+	if has_skill(id):
+		return "Already learned"
+	if not can_take_skill(id):
+		return "Learn the node before it first"
+	if skill_points <= 0:
+		return "No skill points (level up to earn one)"
+	var fx: Dictionary = node.fx
+	for k in fx:
+		if k == "ability":
+			abilities[fx[k]] = true
+		elif k in ADDITIVE_BOONS:
+			boons[k] = float(boons.get(k, 0.0)) + fx[k]
+		else:
+			boons[k] = float(boons.get(k, 1.0)) * fx[k]
+	skills[id] = true
+	skill_points -= 1
+	recalc()
+	skills_changed.emit()
+	return ""
+
+
+# ---------------- coins ----------------
+
+## Coin find (an item bonus) scales what you pick up.
+func add_coins(n: int) -> void:
+	if n <= 0:
+		return
+	coins += maxi(1, roundi(n * (1.0 + float(stats.get("coin_find", 0.0)))))
+	coins_changed.emit(coins)
+
+func spend(n: int) -> bool:
+	if coins < n:
+		return false
+	coins -= n
+	coins_changed.emit(coins)
+	return true
+
+
+## A merchant turns up every 2-3 floors: never on floor 1, 45% the floor after a
+## shop's absence starts, and always by the third floor without one.
+func roll_shop_floor() -> void:
+	floors_since_shop += 1
+	if floor_num <= 1:
+		shop_here = false
+	elif floors_since_shop >= 3:
+		shop_here = true
+	elif floors_since_shop == 2:
+		shop_here = randf() < 0.45
+	else:
+		shop_here = false
+	if shop_here:
+		floors_since_shop = 0
+
+
+# ---------------- inventory ----------------
+
+func bag_count() -> int:
+	var n := 0
+	for it in bag:
+		if it != null:
+			n += 1
+	return n
+
+## Returns false if the bag is full.
+func add_to_bag(item: Dictionary) -> bool:
+	for i in bag.size():
+		if bag[i] == null:
+			bag[i] = item
+			inventory_changed.emit()
+			return true
+	return false
+
+## First equipment slot that accepts this item's kind.
+func slot_for(item: Dictionary) -> String:
+	var first := ""
+	for slot in ItemDB.SLOT_DEFS:
+		if ItemDB.SLOT_DEFS[slot].kind == item.kind:
+			if item.kind == "scroll" or (item.kind == "gem" and slot == "sgem"):
+				# several slots take this kind: prefer an empty, usable one
+				if first == "":
+					first = slot
+				if equipped.get(slot) == null and _slot_open(slot):
+					return slot
+				continue
+			return slot
+	return first
+
+
+## Scroll slots past what the staff's rarity opens don't cast.
+func _slot_open(slot: String) -> bool:
+	if not slot.begins_with("scroll"):
+		return true
+	var staff = equipped.get("staff")
+	var open: int = ItemDB.scroll_slots(staff) if staff != null else 1
+	return int(slot.substr(6)) <= open
+
+## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);
+## whatever was equipped there goes back into that bag slot.
+func equip_from_bag(i: int, slot: String = "") -> void:
+	var item = bag[i]
+	if item == null:
+		return
+	if slot == "":
+		slot = slot_for(item)
+	if slot == "" or ItemDB.SLOT_DEFS[slot].kind != item.kind:
+		return
+	bag[i] = _retire(equipped.get(slot))
+	equipped[slot] = item
+	recalc()
+	inventory_changed.emit()
+
+## The item being replaced: Rusted parts crumble instead of going back to the bag.
+func _retire(old):
+	if old != null and old.get("rusted", false):
+		item_crumbled.emit(ItemDB.item_name(old))
+		return null
+	return old
+
+func is_rusted(item) -> bool:
+	return item != null and item.get("rusted", false)
+
+## Take an optional item off (gem, armour, boots) into the first free bag slot.
+## Rusted parts can't be stored: replace or salvage them.
+func unequip(slot: String) -> bool:
+	if equipped.get(slot) == null or ItemDB.SLOT_DEFS[slot].required or is_rusted(equipped.get(slot)):
+		return false
+	if add_to_bag(equipped[slot]):
+		equipped[slot] = null
+		recalc()
+		inventory_changed.emit()
+		return true
+	return false
+
+## Move an equipped item into bag slot i (empty, or holding the same kind to swap with).
+func unequip_to(slot: String, i: int) -> bool:
+	var cur = equipped.get(slot)
+	if cur == null:
+		return false
+	if bag[i] == null:
+		if ItemDB.SLOT_DEFS[slot].required or is_rusted(cur):
+			return false
+		bag[i] = cur
+		equipped[slot] = null
+	elif bag[i].kind == ItemDB.SLOT_DEFS[slot].kind:
+		equipped[slot] = bag[i]
+		bag[i] = _retire(cur)
+	else:
+		return false
+	recalc()
+	inventory_changed.emit()
+	return true
+
+## Swap two equipped slots that take the same kind (scrolls between scroll slots).
+func swap_equipped(a: String, b: String) -> bool:
+	if a == b or ItemDB.SLOT_DEFS[a].kind != ItemDB.SLOT_DEFS[b].kind:
+		return false
+	var t = equipped.get(a)
+	equipped[a] = equipped.get(b)
+	equipped[b] = t
+	recalc()
+	inventory_changed.emit()
+	return true
+
+func swap_bag(a: int, b: int) -> void:
+	var t = bag[a]
+	bag[a] = bag[b]
+	bag[b] = t
+	inventory_changed.emit()
+
+func salvage_equipped(slot: String) -> int:
+	var it = equipped.get(slot)
+	if it == null or ItemDB.SLOT_DEFS[slot].required:
+		return 0
+	equipped[slot] = null
+	var v := ItemDB.salvage_value(it)
+	add_coins(v)
+	recalc()
+	inventory_changed.emit()
+	return v
+
+# old names, still used in a few places
+func unequip_gem() -> bool:
+	return unequip("gem")
+
+func unequip_gem_to(i: int) -> bool:
+	return unequip_to("gem", i)
+
+func salvage_equipped_gem() -> int:
+	return salvage_equipped("gem")
+
+func salvage(i: int) -> int:
+	var item = bag[i]
+	if item == null:
+		return 0
+	var v := ItemDB.salvage_value(item)
+	bag[i] = null
+	add_coins(v)
+	inventory_changed.emit()
+	return v
+
+func add_potion() -> bool:
+	if potions >= max_potions():
+		return false
+	potions += 1
+	potions_changed.emit(potions)
+	return true
+
+func use_potion() -> bool:
+	if potions <= 0:
+		return false
+	potions -= 1
+	potions_changed.emit(potions)
+	return true
+
+
+# ---------------- merchant (spend coins) ----------------
+
+## Offers: {"type": "part"|"potion"|"reforge", "item": Dictionary?, "price": int, "label": String}
+func roll_shop() -> Array:
+	var offers: Array = []
+	for i in 3:
+		var it := ItemDB.roll_part(floor_num, 0.3 + 0.15 * i)
+		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
+	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
+	offers.append({"type": "reforge", "price": 20 + 6 * floor_num, "label": "Reforge (reroll weapon bonuses)"})
+	return offers
+
+## Returns "" on success or a reason it failed.
+func buy(offer: Dictionary) -> String:
+	if coins < offer.price:
+		return "Not enough coins"
+	match offer.type:
+		"part":
+			if bag_count() >= BAG_SIZE:
+				return "Bag is full"
+			spend(offer.price)
+			add_to_bag(offer.item)
+		"potion":
+			if potions >= max_potions():
+				return "Flask is full"
+			spend(offer.price)
+			add_potion()
+		"reforge":
+			spend(offer.price)
+			for slot in ItemDB.SLOT_DEFS:
+				if equipped.get(slot) != null:
+					ItemDB.reroll_affixes(equipped[slot])
+			recalc()
+			inventory_changed.emit()
+	return ""
+
+
+# ---------------- flow ----------------
+
+## Start a run as the given class (the main menu's class picker).
+func start_run_as(cls: String) -> void:
+	player_class = cls
+	start_run()
+
+func start_run() -> void:
+	sandbox = false
+	god = false
+	new_run()
+	dev_run = dev_floor > 1
+	if dev_run:
+		_dev_setup(dev_floor)
+	dev_floor = 1
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+func start_sandbox() -> void:
+	sandbox = true
+	new_run()
+	potions = max_potions()
+	coins = 500
+	shop_here = true
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+func to_menu() -> void:
+	_record_best()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+## Equip a specific part directly (sandbox weapon builder).
+func force_equip(kind: String, type: String, rarity: int) -> void:
+	var item := ItemDB.make_item(kind, type, rarity, floor_num)
+	equipped[kind] = item
+	recalc()
+	inventory_changed.emit()
+
+func next_floor() -> void:
+	if not sandbox and floor_num >= LevelTheme.LAST_FLOOR:
+		_record_best()
+		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
+		return
+	floor_num += 1
+	if not sandbox:
+		roll_shop_floor()
+	_record_best()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func restart_run() -> void:
+	_record_best()
+	new_run()
+	if sandbox:
+		potions = max_potions()
+		coins = 500
+		shop_here = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func on_player_died() -> void:
+	_record_best()
+
+func _record_best() -> void:
+	if sandbox or dev_run:
+		return
+	best_floor = max(best_floor, floor_num)
+	best_level = max(best_level, level)
+	_save()
+
+func _save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("best", "floor", best_floor)
+	cfg.set_value("best", "level", best_level)
+	for k in settings:
+		cfg.set_value("settings", k, settings[k])
+	for pair in KEYBINDS:
+		var a: String = pair[0]
+		if not _same_events(InputMap.action_get_events(a), _default_binds.get(a, [])):
+			var codes: Array = []
+			for ev in InputMap.action_get_events(a):
+				codes.append(_event_code(ev))
+			cfg.set_value("keys", a, codes)
+	cfg.save(SAVE_PATH)
+
+func _load() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		best_floor = cfg.get_value("best", "floor", 0)
+		best_level = cfg.get_value("best", "level", 1)
+		for k in SETTINGS_DEFAULTS:
+			settings[k] = cfg.get_value("settings", k, SETTINGS_DEFAULTS[k])
+		if cfg.has_section("keys"):
+			for a in cfg.get_section_keys("keys"):
+				if InputMap.has_action(a):
+					var evs: Array = []
+					for code in cfg.get_value("keys", a, []):
+						var ev := _event_from_code(String(code))
+						if ev != null:
+							evs.append(ev)
+					_set_events(a, evs)
+
+
+# ---------------- key bindings ----------------
+
+func _init_keybinds() -> void:
+	if not InputMap.has_action("interact"):
+		InputMap.add_action("interact")
+		var ek := InputEventKey.new()
+		ek.physical_keycode = KEY_E
+		InputMap.action_add_event("interact", ek)
+	if not InputMap.has_action("skills"):
+		InputMap.add_action("skills")
+		var kk := InputEventKey.new()
+		kk.physical_keycode = KEY_R     # near WASD (R also restarts, but only on the death screen)
+		InputMap.action_add_event("skills", kk)
+	if not InputMap.has_action("salvage"):
+		InputMap.add_action("salvage")
+		var x := InputEventKey.new()
+		x.physical_keycode = KEY_X
+		InputMap.action_add_event("salvage", x)
+	for pair in KEYBINDS:
+		var evs: Array = []
+		for ev in InputMap.action_get_events(pair[0]):
+			evs.append(ev.duplicate())
+		_default_binds[pair[0]] = evs
+
+
+## The bindings of `action`, padded with nulls to BINDS_PER_ACTION.
+func get_binds(action: String) -> Array:
+	var out: Array = []
+	for ev in InputMap.action_get_events(action):
+		if out.size() < BINDS_PER_ACTION:
+			out.append(ev)
+	while out.size() < BINDS_PER_ACTION:
+		out.append(null)
+	return out
+
+
+## Put `ev` (or nothing) in binding `slot` of `action`. The same key is taken off any
+## other action first; returns that action's label ("" if none) so the UI can say so.
+func set_bind(action: String, slot: int, ev: InputEvent) -> String:
+	var stolen := ""
+	if ev != null:
+		for pair in KEYBINDS:
+			if pair[0] == action:
+				continue
+			var evs: Array = InputMap.action_get_events(pair[0])
+			var keep: Array = []
+			for e in evs:
+				if _event_code(e) == _event_code(ev):
+					stolen = pair[1]
+				else:
+					keep.append(e)
+			if keep.size() != evs.size():
+				_set_events(pair[0], keep)
+	var binds := get_binds(action)
+	for i in binds.size():           # the same key twice on one action: move it instead
+		if ev != null and binds[i] != null and _event_code(binds[i]) == _event_code(ev):
+			binds[i] = null
+	binds[slot] = ev
+	var evs2: Array = []
+	for b in binds:
+		if b != null:
+			evs2.append(b)
+	_set_events(action, evs2)
+	keybinds_changed.emit()
+	_queue_save()
+	return stolen
+
+
+func reset_keybinds() -> void:
+	for a in _default_binds:
+		var evs: Array = []
+		for ev in _default_binds[a]:
+			evs.append(ev.duplicate())
+		_set_events(a, evs)
+	keybinds_changed.emit()
+	_queue_save()
+
+
+## Short display name: "W", "Space", "Mouse 1", "Wheel up"...
+func event_name(ev: InputEvent) -> String:
+	if ev == null:
+		return "-"
+	if ev is InputEventMouseButton:
+		match (ev as InputEventMouseButton).button_index:
+			MOUSE_BUTTON_LEFT: return "Left click"
+			MOUSE_BUTTON_RIGHT: return "Right click"
+			MOUSE_BUTTON_MIDDLE: return "Middle click"
+			MOUSE_BUTTON_WHEEL_UP: return "Wheel up"
+			MOUSE_BUTTON_WHEEL_DOWN: return "Wheel down"
+			MOUSE_BUTTON_XBUTTON1: return "Mouse 4"
+			MOUSE_BUTTON_XBUTTON2: return "Mouse 5"
+		return "Mouse %d" % (ev as InputEventMouseButton).button_index
+	if ev is InputEventKey:
+		var k := ev as InputEventKey
+		var code: Key = k.keycode
+		if k.physical_keycode != KEY_NONE:
+			code = DisplayServer.keyboard_get_keycode_from_physical(k.physical_keycode)
+		return OS.get_keycode_string(code)
+	return ev.as_text()
+
+
+## The first key bound to `action`, for on-screen hints ("X: salvage").
+func key_name(action: String) -> String:
+	var evs := InputMap.action_get_events(action)
+	return event_name(evs[0]) if not evs.is_empty() else "unbound"
+
+
+func _set_events(action: String, evs: Array) -> void:
+	InputMap.action_erase_events(action)
+	for ev in evs:
+		InputMap.action_add_event(action, ev)
+
+
+func _same_events(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if _event_code(a[i]) != _event_code(b[i]):
+			return false
+	return true
+
+
+## "k<physical key>", "c<keycode>" or "m<mouse button>" (how bindings are saved).
+func _event_code(ev: InputEvent) -> String:
+	if ev is InputEventMouseButton:
+		return "m%d" % (ev as InputEventMouseButton).button_index
+	if ev is InputEventKey:
+		var k := ev as InputEventKey
+		return ("k%d" % k.physical_keycode) if k.physical_keycode != KEY_NONE else ("c%d" % k.keycode)
+	return ""
+
+
+func _event_from_code(code: String) -> InputEvent:
+	if code.length() < 2:
+		return null
+	var n := code.substr(1).to_int()
+	match code[0]:
+		"m":
+			var mb := InputEventMouseButton.new()
+			mb.button_index = n as MouseButton
+			return mb
+		"k":
+			var k := InputEventKey.new()
+			k.physical_keycode = n as Key
+			return k
+		"c":
+			var c := InputEventKey.new()
+			c.keycode = n as Key
+			return c
+	return null
+
+
+## Dev tool: fast-forward a fresh run to floor f with roughly what a player has by then:
+## levels (with their skill points unspent), coins, a full flask, and every gear slot filled
+## with a part whose rarity is rolled for that floor.
+const DEV_LEVELS_PER_FLOOR := 1.75
+const DEV_COINS_PER_FLOOR := 45
+const DEV_GEAR_PICKS := 3
+const DEV_GEAR_LUCK := 1.0
+func _dev_setup(f: int) -> void:
+	floor_num = clampi(f, 1, LevelTheme.LAST_FLOOR)
+	var target := 1 + roundi((floor_num - 1) * DEV_LEVELS_PER_FLOOR)
+	while level < target:
+		level += 1
+		skill_points += 1
+		boons.max_health += LEVEL_HEALTH
+		boons.damage *= LEVEL_DAMAGE
+	coins = DEV_COINS_PER_FLOOR * (floor_num - 1)
+	# every slot this class can use gets a found part, rarity rolled for this floor
+	var kit: Dictionary = ItemDB.CLASSES.get(player_class, ItemDB.CLASSES.guardian).kit
+	for slot in ItemDB.SLOT_DEFS:
+		if slot in ["head", "haft", "gem", "armor", "boots"] or kit.has(slot):
+			# a real player has picked the best of several finds per slot: best of DEV_GEAR_PICKS
+			# rolls, at a floor ahead with some luck
+			var kind := String(ItemDB.SLOT_DEFS[slot].kind)
+			var best: Dictionary = {}
+			for _i in DEV_GEAR_PICKS:
+				var it: Dictionary = ItemDB.roll_part(floor_num + 1, DEV_GEAR_LUCK, kind)
+				if best.is_empty() or int(it.rarity) > int(best.rarity):
+					best = it
+			equipped[slot] = best
+	boots_given = true
+	recalc()
+	potions = max_potions()
+	health = stats.max_health

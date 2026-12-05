@@ -1,0 +1,78 @@
+extends Node
+class_name HealthComponent
+## Reusable health. Parent may implement on_damage(attack) and on_death().
+
+signal health_changed(current: float, maximum: float)
+signal died
+
+@export var MaxHealth: float = 100.0
+## Seconds of invulnerability after taking a hit (0 = none).
+@export var invuln_time: float = 0.0
+
+var health: float = 0.0
+var dead: bool = false
+## Ignore all damage (sandbox god mode).
+var god: bool = false
+## Incoming damage is multiplied by this (the player's armour).
+var damage_mult: float = 1.0
+## Optional: called with each incoming attack before it lands (the player's shield).
+## Return the (possibly reduced) attack, or null if it was blocked completely.
+var block_hook: Callable
+## Optional: called with an attack that was ignored because of invulnerability (Close Call).
+var dodge_hook: Callable
+## Optional: called when a hit would kill; return true to survive it at 1 health (Second Wind).
+var death_hook: Callable
+var _invuln: float = 0.0
+
+func _ready() -> void:
+	# Set here (not at declaration) so a MaxHealth edited in the Inspector is respected.
+	health = MaxHealth
+
+func _process(delta: float) -> void:
+	if _invuln > 0.0:
+		_invuln -= delta
+
+## Brief invulnerability from outside (the player's dash).
+func grant_invuln(seconds: float) -> void:
+	_invuln = maxf(_invuln, seconds)
+
+func is_invulnerable() -> bool:
+	return _invuln > 0.0
+
+func set_max(new_max: float, new_health: float = -1.0) -> void:
+	MaxHealth = new_max
+	health = clampf(new_health if new_health >= 0.0 else health, 0.0, MaxHealth)
+	health_changed.emit(health, MaxHealth)
+
+func damage(attack: Attack) -> void:
+	if dead or god:
+		return
+	if _invuln > 0.0:
+		if dodge_hook.is_valid():
+			dodge_hook.call(attack)
+		return
+	if block_hook.is_valid():
+		attack = block_hook.call(attack)
+		if attack == null:
+			return
+	health = maxf(health - attack.damage * damage_mult, 0.0)
+	_invuln = invuln_time
+	if health <= 0.0 and death_hook.is_valid() and death_hook.call():
+		health = 1.0
+	health_changed.emit(health, MaxHealth)
+
+	var parent := get_parent()
+	if parent.has_method("on_damage"):
+		parent.on_damage(attack)
+
+	if health <= 0.0:
+		dead = true
+		died.emit()
+		if parent.has_method("on_death"):
+			parent.on_death()
+
+func heal(amount: float) -> void:
+	if dead:
+		return
+	health = minf(health + amount, MaxHealth)
+	health_changed.emit(health, MaxHealth)

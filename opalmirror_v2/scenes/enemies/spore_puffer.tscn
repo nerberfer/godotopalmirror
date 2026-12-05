@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_spore.gd" id="s2"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.5
+height = 1.4
+
+[node name="SporePuffer" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Spore Puffer"
+max_health = 45.0
+walk_speed = 1.2
+run_speed = 2.8
+chase_distance = 14.0
+attack_damage = 4.0
+attack_gap = 0.8
+knockback_resist = 0.2
+shard_drop = Vector2i(2, 3)
+potion_chance = 0.1
+body_height = 1.6
+body_radius = 0.5
+flying = true
+hover_height = 1.8
+shadow_size = 0.9
+anims = {"float": [0, 3, 4.0], "charge_spore": [4, 6, 1.0, false], "stunned": [7, 8, 4.0]}
+idle_anim = "float"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 9
+pixel_size = 0.022
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "EnemyKite"
+
+[node name="EnemyKite" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+min_range = 5.0
+max_range = 9.0
+
+[node name="Spore" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 2.0
+max_range = 13.0
+cooldown = 2.6
+weight = 2.0
+windup = 0.7
+return_state = "EnemyKite"
+
+[node name="SporeVolley" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 4.0
+max_range = 12.0
+cooldown = 7.0
+weight = 1.0
+windup = 1.0
+damage_mult = 0.8
+return_state = "EnemyKite"
+pods = 3

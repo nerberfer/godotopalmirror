@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/World/torch.gd" id="1_s"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torch.png" id="2_t"]
+
+[node name="Torch" type="Node3D"]
+script = ExtResource("1_s")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+pixel_size = 0.025
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("2_t")
+hframes = 4
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+light_color = Color(1, 0.62, 0.3, 1)
+light_energy = 1.4
+omni_range = 7.0
+omni_attenuation = 1.4
