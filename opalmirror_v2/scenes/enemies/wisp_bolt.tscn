@@ -1,0 +1,28 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/Enemies/wisp_bolt.gd" id="1_s"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wisp_bolt.png" id="2_t"]
+
+[sub_resource type="SphereShape3D" id="Sphere_b"]
+radius = 0.2
+
+[node name="WispBolt" type="Area3D"]
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("1_s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Sphere_b")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+pixel_size = 0.025
+billboard = 1
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("2_t")
+hframes = 2
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.55, 0.75, 1)
+light_energy = 1.2
+omni_range = 3.0

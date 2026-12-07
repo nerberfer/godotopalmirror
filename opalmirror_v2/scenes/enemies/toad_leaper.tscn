@@ -1,0 +1,103 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/toad_leaper.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/toad_leaper_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/toad_leaper_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" uid="uid://cdra1ardfm5ql" path="res://scripts/Enemies/enemy_chase.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_hop.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_snare.gd" id="s4"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.7
+height = 2.0
+
+[node name="ToadLeaper" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Toad Leaper"
+max_health = 75.0
+walk_speed = 1.4
+run_speed = 3.6
+chase_distance = 15.0
+attack_damage = 14.0
+attack_gap = 0.6
+knockback_resist = 0.5
+shard_drop = Vector2i(2, 4)
+potion_chance = 0.12
+body_height = 2.2
+body_radius = 0.7
+shadow_size = 1.4
+anims = {"walk": [0, 5, 8.0], "tongue": [6, 8, 1.0, false], "charge_windup": [9, 11, 1.0, false], "charge": [12, 13, 6.0], "land": [14, 15, 4.0, false], "stunned": [16, 17, 4.0], "swipe": [18, 20, 1.0, false]}
+idle_anim = "walk"
+telegraph_tint = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 21
+pixel_size = 0.028
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+
+[node name="EnemyChase" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+stop_distance = 1.6
+
+[node name="Hop" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+land_radius = 2.3
+apex = 2.2
+windup = 0.6
+
+[node name="Swipe" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+max_range = 2.6
+cooldown = 1.2
+weight = 3.0
+windup = 0.5
+reach = 2.5
+anim = "swipe"
+
+[node name="Tongue" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+min_range = 2.8
+max_range = 7.0
+cooldown = 3.0
+weight = 2.5
+windup = 0.8
+damage_mult = 0.8
+anim = "tongue"
+lock_time = 0.1
+whip_time = 0.1
+lead = 0.3
+pull_speed = 8.0
+hit_width = 1.0
+aim_col = Color(1, 0.55, 0.5, 1)
+vine_col = Color(0.75, 0.3, 0.3, 1)
+vine_width = 0.09
+show_aim = false
+origin_height = 1.8
+origin_forward = 0.4

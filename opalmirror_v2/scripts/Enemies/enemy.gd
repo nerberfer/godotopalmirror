@@ -1,0 +1,739 @@
+extends CharacterBody3D
+class_name Enemy
+## Base for every enemy. Movement decisions live in the StateMachine's states;
+## attacks are EnemyAbility states that the Chase/Kite states pick from.
+## This script handles physics, sprite animation, shadows, getting hit, dying.
+##
+## Scene layout expected:
+##   Enemy (this)
+##   ├─ CollisionShape3D
+##   ├─ Sprite              (BillboardSprite)
+##   ├─ NavigationAgent3D
+##   ├─ HealthComponent
+##   └─ StateMachine
+##        ├─ EnemyWander, EnemyChase (or EnemyKite)
+##        └─ one node per attack (EnemyAbility subclasses)
+
+signal killed(enemy: Enemy)
+
+const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")     # XP
+const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
+const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
+const SHADOW_TEX := preload("res://assets/sprites/blob_shadow.png")
+const PART_DROP_SCENE := preload("res://scenes/pickups/part_drop.tscn")
+const BLAST := preload("res://scripts/World/volatile_blast.gd")
+
+## Elite traits: picked at random; any enemy type can roll them.
+const ELITE_TRAITS := {
+	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "Moves 45% faster, attacks more often and winds up quicker."},
+	"bulwark": {"name": "Bulwark", "color": Color(0.75, 0.8, 0.9), "desc": "Bigger, double health and hard to knock back."},
+	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes when it dies. Back off after the killing blow."},
+	"splitting": {"name": "Splitting", "color": Color(0.5, 1.0, 0.35), "desc": "Splits into two smaller copies when it dies."},
+	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals to you."},
+	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks twice as often; abilities recharge twice as fast."},
+	"shielded": {"name": "Shielded", "color": Color(0.45, 0.85, 1.0), "desc": "A crystal shield blocks the first 4 hits."},
+}
+
+@export_group("Stats")
+@export var max_health: float = 60.0
+@export var walk_speed: float = 1.5
+@export var run_speed: float = 3.0
+@export var chase_distance: float = 12.0
+## Base damage; each ability multiplies this.
+@export var attack_damage: float = 12.0
+## Minimum pause between any two attacks.
+@export var attack_gap: float = 0.6
+## Global damage tuning on top of floor scaling (+15%; the Geodeback opts out with 1.0).
+@export var damage_scale: float = 1.15
+@export_range(0.0, 1.0) var knockback_resist: float = 0.0
+@export var shard_drop: Vector2i = Vector2i(1, 3)
+@export_range(0.0, 1.0) var potion_chance: float = 0.12
+## Potions were too common: every enemy's chance is scaled by this.
+const POTION_DROP_MULT := 0.5
+
+@export_group("Body")
+@export var body_height: float = 2.0
+@export var body_radius: float = 0.4
+@export var flying: bool = false
+@export var hover_height: float = 1.4
+@export var shadow_size: float = 1.2
+
+@export_group("Sprite")
+## name -> [first_frame, last_frame, fps, loop (optional, default true)]
+@export var anims: Dictionary = {"walk": [0, 0, 8.0]}
+@export var idle_anim: String = "walk"
+## Red tint while winding up attacks. Off for enemies whose wind-up animation says it all.
+@export var telegraph_tint: bool = true
+
+const GRAVITY := 9.8
+
+var player: Player = null
+var is_dead := false
+var attack_timer := 0.0           # global gap between attacks
+## While true the enemy ignores knockback/stun (charges, spins...).
+var unstoppable := false
+## While true an ability drives `velocity` directly (leaps, floating): no gravity,
+## no hover, no steering from this script.
+var kinematic := false
+## Damage taken is multiplied by this (e.g. tucked in its shell).
+var damage_taken_mult := 1.0
+## Display name (elites get trait prefixes).
+@export var display_name: String = "Enemy"
+var elite_traits: Array = []
+var is_minion := false
+var base_modulate := Color.WHITE
+var shield_hits := 0
+var _shield_mesh: MeshInstance3D
+var _slow_t := 0.0
+var _slow_f := 0.0
+var _burn_t := 0.0
+var _burn_dps := 0.0
+var _burn_tick := 0.0
+var _stun := 0.0
+## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
+## it shortens the next stun. Hit flinches (on_damage) don't build it.
+const STUN_RESIST_GAIN := 0.3      # per stun
+const STUN_RESIST_MAX := 0.8
+const STUN_RESIST_DECAY := 0.2     # per second
+const STUN_INTERRUPT := 0.3        # stuns at least this long cancel an attack wind-up
+var _stun_resist := 0.0
+var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
+var _stun_fx := 0.0
+var _knock := Vector3.ZERO
+var _yank_by: Node3D = null      # grapple: being dragged toward this
+var _yank_t := 0.0
+var _vuln_t := 0.0               # snare hook: takes extra damage for a while
+var _vuln_mult := 1.0
+var _anim := ""
+var _anim_t := 0.0
+var _anim_speed := 1.0
+var _move_dir := Vector3.ZERO
+var _move_speed := 0.0
+var _shadow: MeshInstance3D
+var _base_glow := 1.0
+var _hover_base := INF          # flyers: the floor height they hover over (kept over pits)
+var _pit_spot := Vector3.INF    # flyers: a spot over a pit they're holding for a while
+var _pit_t := 0.0
+var _pit_cd := 0.0
+
+## Over-pit spots (world x/z over sunken pits and chasms, y = the walkway). The dungeon
+## fills this each floor; Crystal Wisps sometimes hover out over them so you have to jump.
+static var pit_spots: Array[Vector3] = []
+const EDGE_DROP := 1.2          # walkers won't step off a drop deeper than this...
+const KNOCK_OVER := 11.0        # ...unless knocked this hard (a big hit can still send them over)
+const PIT_HOLD_CHANCE := 0.5
+
+@onready var sprite: BillboardSprite = $Sprite
+@onready var nav: NavigationAgent3D = $NavigationAgent3D
+@onready var health_component: HealthComponent = $HealthComponent
+@onready var state_machine: StateMachine = $StateMachine
+
+
+func _ready() -> void:
+	add_to_group("Enemy")
+	player = get_tree().get_first_node_in_group("Player") as Player
+	health_component.set_max(max_health * Game.enemy_health_mult(), max_health * Game.enemy_health_mult())
+	attack_damage *= Game.enemy_damage_mult() * damage_scale
+	# States must decide velocity *before* we move, so run them first.
+	state_machine.process_physics_priority = -1
+	var reach_pad := hover_height if flying else 0.0
+	nav.path_desired_distance = 0.6 + reach_pad
+	nav.target_desired_distance = 0.6 + reach_pad
+	_add_traversal()
+	_make_shadow()
+	play_anim(idle_anim)
+	_anim_t = randf() * 2.0
+	attack_timer = randf_range(0.3, 1.2)   # don't all attack on the same frame
+
+
+func _process(delta: float) -> void:
+	_animate(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if attack_timer > 0.0:
+		attack_timer -= delta
+	if is_dead:
+		velocity = Vector3.ZERO
+		return
+
+	_tick_status(delta)
+	if kinematic:
+		move_and_slide()
+		if _shadow:
+			_shadow.global_position = Vector3(global_position.x, _floor_y() + 0.03, global_position.z)
+		return
+	var horiz := _move_dir * _move_speed * (1.0 - _slow_f if _slow_t > 0.0 else 1.0)
+	if _stun > 0.0:
+		_stun -= delta
+		horiz = _knock
+		_knock = _knock.lerp(Vector3.ZERO, clampf(delta * 8.0, 0.0, 1.0))
+	if _vuln_t > 0.0:
+		_vuln_t -= delta
+		if _vuln_t <= 0.0:
+			damage_taken_mult /= _vuln_mult
+			_vuln_mult = 1.0
+	if _yank_t > 0.0:
+		_yank_t -= delta
+		if _yank_by != null and is_instance_valid(_yank_by):
+			var to := _yank_by.global_position - global_position
+			to.y = 0.0
+			if to.length() > 1.8 + body_radius:
+				horiz = to.normalized() * YANK_SPEED
+			else:
+				_yank_t = 0.0
+	if flying:
+		horiz = _pit_hover(delta, horiz)
+	elif is_on_floor() and horiz.length() > 0.05 and _yank_t <= 0.0 and not (_stun > 0.0 and horiz.length() > KNOCK_OVER):
+		horiz = _edge_guard(horiz)
+	velocity.x = horiz.x
+	velocity.z = horiz.z
+
+	var floor_y := global_position.y
+	if flying:
+		floor_y = _floor_y()
+		# keep the height of the last floor flown over when crossing a pit or chasm
+		if _hover_base == INF or floor_y > _hover_base - 1.0:
+			_hover_base = floor_y
+		else:
+			floor_y = _hover_base
+		var target_y := floor_y + hover_height + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
+		velocity.y = (target_y - global_position.y) * 4.0
+	elif not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+
+	move_and_slide()
+	if _shadow:
+		_shadow.global_position = Vector3(global_position.x, (floor_y if flying else global_position.y) + 0.03, global_position.z)
+
+
+# ---------------- helpers used by states ----------------
+
+func move(dir: Vector3, spd: float) -> void:
+	dir.y = 0.0
+	_move_dir = dir.normalized() if dir.length() > 0.001 else Vector3.ZERO
+	_move_speed = spd
+
+func stop() -> void:
+	_move_dir = Vector3.ZERO
+	_move_speed = 0.0
+
+## Properly staggered (not just flinching): the state machine pauses the AI.
+func is_stunned() -> bool:
+	return _hard_stun > 0.0 and not is_dead
+
+func distance_to_player() -> float:
+	if player == null:
+		return INF
+	var d := player.global_position - global_position
+	d.y = 0.0
+	return d.length()
+
+func direction_to_player() -> Vector3:
+	var d := player.global_position - global_position
+	d.y = 0.0
+	return d.normalized()
+
+## How far above this enemy's floor the player's feet are (negative = below).
+func height_gap() -> float:
+	if player == null:
+		return 0.0
+	return (player.global_position.y - 1.0) - floor_point().y
+
+## Launch velocity for a ballistic hop from here to `target`, peaking `apex` m
+## above the higher of the two points.
+func ballistic_velocity(target: Vector3, apex: float) -> Vector3:
+	var p0 := global_position
+	var top := maxf(p0.y, target.y) + apex
+	var vy := sqrt(2.0 * GRAVITY * (top - p0.y))
+	var t := vy / GRAVITY + sqrt(2.0 * GRAVITY * (top - target.y)) / GRAVITY
+	var flat := Vector3(target.x - p0.x, 0.0, target.z - p0.z) / maxf(t, 0.1)
+	return Vector3(flat.x, vy, flat.z)
+
+func player_alive() -> bool:
+	return player != null and player.alive
+
+func center() -> Vector3:
+	return global_position + Vector3.UP * body_height * 0.5
+
+## Point on the floor directly below the enemy.
+func floor_point() -> Vector3:
+	var p := global_position
+	p.y = _floor_y() if flying else global_position.y
+	return p
+
+func can_see_player() -> bool:
+	if player == null:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(center(), player.global_position + Vector3.UP * 0.8, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+func path_direction_to_player() -> Vector3:
+	nav.target_position = player.global_position
+	var next := nav.get_next_path_position()
+	var d := next - global_position
+	d.y = 0.0
+	if d.length() < 0.05:
+		return direction_to_player()
+	return d.normalized()
+
+## Weighted random pick among attacks that are off cooldown and in range.
+## Returns the ability's node name, or "" if none fit right now.
+func pick_ability() -> String:
+	if attack_timer > 0.0 or not player_alive():
+		return ""
+	var dist := distance_to_player()
+	var sees := can_see_player()
+	var options: Array[EnemyAbility] = []
+	var total := 0.0
+	for child in state_machine.get_children():
+		var ab := child as EnemyAbility
+		if ab and ab.usable(dist, sees):
+			options.append(ab)
+			total += ab.weight
+	if options.is_empty():
+		return ""
+	var roll := randf() * total
+	for ab in options:
+		roll -= ab.weight
+		if roll <= 0.0:
+			return ab.name
+	return options.back().name
+
+## Did the last move bump into level geometry (not the player / other enemies)?
+## Returns the wall normal, or Vector3.ZERO.
+func wall_hit_normal() -> Vector3:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var n := c.get_normal()
+		if absf(n.y) < 0.5 and not (c.get_collider() is CharacterBody3D):
+			return n
+	return Vector3.ZERO
+
+## Deal damage to the player from this enemy.
+func hit_player(mult: float, knockback: float = 4.0) -> void:
+	if player_alive():
+		var before := player.health_component.health
+		player.health_component.damage(Attack.new(attack_damage * mult, self, knockback))
+		if "vampiric" in elite_traits:
+			var dealt := before - player.health_component.health
+			if dealt > 0.0:
+				health_component.heal(dealt * 0.6)
+				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
+
+## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
+## Tries sliding along the edge first, so they don't just freeze.
+func _edge_guard(horiz: Vector3) -> Vector3:
+	if _drop_ahead(horiz):
+		# slide along the edge: keep only the component that doesn't lead over it
+		var ax := Vector3(horiz.x, 0.0, 0.0)
+		var az := Vector3(0.0, 0.0, horiz.z)
+		if ax.length() > 0.05 and not _drop_ahead(ax):
+			return ax
+		if az.length() > 0.05 and not _drop_ahead(az):
+			return az
+		return Vector3.ZERO
+	return horiz
+
+
+func _drop_ahead(dir: Vector3) -> bool:
+	var probe := global_position + dir.normalized() * (body_radius + 0.45)
+	# start the ray well up: stairs ahead can rise ~0.7 m by the probe, and a ray starting
+	# under the slope would miss it and see a drop
+	var q := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 1.3, probe + Vector3.DOWN * EDGE_DROP, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Crystal Wisps (flyers) now and then drift out over a nearby pit and hold there,
+## so you have to jump (or grapple, or cast) to reach them.
+func _pit_hover(delta: float, horiz: Vector3) -> Vector3:
+	if pit_spots.is_empty() or player == null:
+		return horiz
+	if _pit_t > 0.0:
+		_pit_t -= delta
+		var to := _pit_spot - global_position
+		to.y = 0.0
+		if to.length() > 0.4:
+			return to.normalized() * maxf(_move_speed, 3.0)
+		return Vector3.ZERO
+	_pit_cd -= delta
+	if _pit_cd > 0.0:
+		return horiz
+	_pit_cd = randf_range(5.0, 9.0)
+	if randf() > PIT_HOLD_CHANCE:
+		return horiz
+	var best := Vector3.INF
+	var best_d := INF
+	for sp in pit_spots:
+		var d := Vector2(sp.x - global_position.x, sp.z - global_position.z).length()
+		var dp := Vector2(sp.x - player.global_position.x, sp.z - player.global_position.z).length()
+		if d < 10.0 and dp > 3.0 and dp < 12.0 and absf(sp.y - global_position.y) < 5.0:
+			var score := d + randf() * 4.0
+			if score < best_d:
+				best_d = score
+				best = sp
+	if best != Vector3.INF:
+		_pit_spot = best
+		_pit_t = randf_range(3.0, 5.0)
+	return horiz
+
+
+func _floor_y() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.DOWN * 6.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position.y if not hit.is_empty() else global_position.y - hover_height
+
+## Each enemy type gets a way to reach you on (or come down from) platforms.
+func _add_traversal() -> void:
+	var ab: EnemyAbility = null
+	var path := scene_file_path
+	if path.contains("opalbuster") or path.contains("toad_leaper"):
+		ab = AbLeap.new()
+	elif path.contains("geodeback"):
+		ab = AbSpinRise.new()
+	elif path.contains("wisp"):
+		ab = AbBlink.new()
+	if ab == null:
+		return
+	ab.name = "Traverse"
+	state_machine.add_child(ab)
+	state_machine.states["traverse"] = ab
+	ab.Transitioned.connect(state_machine.on_child_transitioned)
+
+
+func _make_shadow() -> void:
+	_shadow = MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(shadow_size * 2.0, shadow_size * 1.3)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = SHADOW_TEX
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	plane.material = mat
+	_shadow.mesh = plane
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shadow)
+	_shadow.top_level = true
+
+
+# ---------------- sprite animation ----------------
+
+func play_anim(anim_name: String, speed: float = 1.0, restart: bool = false) -> void:
+	if not anims.has(anim_name):
+		anim_name = idle_anim
+	if anim_name != _anim or restart:
+		_anim = anim_name
+		_anim_t = 0.0
+	_anim_speed = speed
+
+## Plays a one-shot animation whose 3rd frame (the "impact" frame) lands
+## exactly `windup` seconds from now. Attack sheets are drawn that way.
+func play_attack_anim(anim_name: String, windup: float, impact_frame: int = 2) -> void:
+	play_anim(anim_name, float(impact_frame) / maxf(windup, 0.05), true)
+
+func _animate(delta: float) -> void:
+	if not anims.has(_anim):
+		return
+	var a: Array = anims[_anim]
+	var first: int = a[0]
+	var count: int = int(a[1]) - first + 1
+	_anim_t += delta * _anim_speed
+	var idx := int(_anim_t * float(a[2]))
+	var loops: bool = a[3] if a.size() > 3 else true
+	sprite.frame = first + (idx % max(count, 1) if loops else mini(idx, count - 1))
+
+## Red tint + glowing eyes while winding up an attack.
+func telegraph(time: float) -> void:
+	if not telegraph_tint:
+		return
+	var tw := create_tween()
+	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
+	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
+
+## Return to normal colours after an attack.
+func calm(time: float = 0.25) -> void:
+	var tw := create_tween()
+	tw.tween_property(sprite, "modulate", base_modulate, time)
+	tw.parallel().tween_property(sprite, "glow", 1.0, time)
+
+## Quick forward jab toward the player.
+func lunge(amount: float = 0.35) -> void:
+	var base := sprite.position
+	var dir := direction_to_player() * amount
+	var tw := create_tween()
+	tw.tween_property(sprite, "position", base + dir, 0.07)
+	tw.tween_property(sprite, "position", base, 0.18)
+
+
+# ---------------- damage ----------------
+
+## Use this (not health_component.damage) so armour multipliers apply.
+func take_hit(attack: Attack) -> void:
+	if is_dead:
+		return
+	var num_pos := center() + Vector3.UP * body_height * 0.35
+	if shield_hits > 0:
+		shield_hits -= 1
+		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
+		_update_shield()
+		sprite.flash(0.05)
+		return
+	attack.damage *= damage_taken_mult
+	DamageNumber.spawn(get_parent(), num_pos, attack.damage,
+		DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
+	health_component.damage(attack)
+
+
+# ---------------- status effects (from gems) ----------------
+
+func apply_slow(fraction: float, time: float) -> void:
+	_slow_f = maxf(_slow_f if _slow_t > 0.0 else 0.0, clampf(fraction, 0.0, 0.8))
+	_slow_t = maxf(_slow_t, time)
+
+func apply_burn(total_damage: float, time: float) -> void:
+	_burn_dps = maxf(_burn_dps if _burn_t > 0.0 else 0.0, total_damage / time)
+	_burn_t = maxf(_burn_t, time)
+
+const YANK_SPEED := 17.0
+
+## Grapple (Claw Hook): dragged toward `by` for up to `time` seconds.
+func yank(by: Node3D, time: float) -> void:
+	if unstoppable:
+		return
+	_yank_by = by
+	_yank_t = time
+
+
+## Snare Hook: take `mult` x damage for `time` seconds.
+func mark_vulnerable(mult: float, time: float) -> void:
+	if _vuln_t <= 0.0:
+		_vuln_mult = mult
+		damage_taken_mult *= mult
+	_vuln_t = time
+
+
+func stagger(time: float) -> void:
+	if unstoppable or is_dead:
+		return
+	var t := time * (1.0 - knockback_resist * 0.5) * (1.0 - _stun_resist)
+	if t <= 0.05:
+		return
+	_stun_resist = minf(_stun_resist + STUN_RESIST_GAIN, STUN_RESIST_MAX)
+	_stun = maxf(_stun, t)
+	_hard_stun = maxf(_hard_stun, t)
+	# a real stun knocks it out of whatever attack it was winding up
+	if t >= STUN_INTERRUPT and state_machine:
+		var cur := state_machine.current_state
+		if cur is EnemyAbility:
+			(cur as EnemyAbility).finish()
+	FX.burst(get_parent(), center() + Vector3.UP * 0.6, Color(1.0, 0.9, 0.4), 8, 2.0, 0.1, 1.0, 0.4)
+
+func _tick_status(delta: float) -> void:
+	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
+	_hard_stun = maxf(_hard_stun - delta, 0.0)
+	# dizzy sparks over its head while properly stunned
+	if _hard_stun > 0.0:
+		_stun_fx -= delta
+		if _stun_fx <= 0.0:
+			_stun_fx = 0.12
+			FX.burst(get_parent(), center() + Vector3.UP * (0.55 + body_radius), Color(1.0, 0.9, 0.4), 2, 0.7, 0.08, 1.0, 0.35)
+	if _slow_t > 0.0:
+		_slow_t -= delta
+	if _burn_t > 0.0:
+		_burn_t -= delta
+		_burn_tick -= delta
+		if _burn_tick <= 0.0:
+			_burn_tick = 0.5
+			var d := _burn_dps * 0.5
+			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
+			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
+			health_component.damage(Attack.new(d, null, 0.0))
+	# frost motes while slowed (burn already spawns embers above)
+	if _slow_t > 0.0 and Engine.get_process_frames() % 12 == 0:
+		FX.burst(get_parent(), center(), Color(0.55, 0.75, 1.0), 3, 0.8, 0.1, 1.0, 0.5)
+
+
+# ---------------- elites ----------------
+
+## Turn this enemy into an Elite with the given traits (call after it's in the tree).
+func make_elite(traits: Array) -> void:
+	elite_traits = traits
+	var names: Array[String] = []
+	var col := Color(0, 0, 0)
+	for t in traits:
+		names.append(ELITE_TRAITS[t].name)
+		col += ELITE_TRAITS[t].color
+	col = col / float(traits.size())
+	display_name = " ".join(names) + " " + display_name
+	health_component.set_max(health_component.MaxHealth * 1.6, health_component.MaxHealth * 1.6)
+	attack_damage *= 1.2
+	shard_drop = Vector2i(shard_drop.x * 2 + 1, shard_drop.y * 2 + 2)
+	for t in traits:
+		match t:
+			"swift":
+				run_speed *= 1.45
+				walk_speed *= 1.45
+				attack_gap *= 0.7
+				for ab in _abilities():
+					ab.windup *= 0.75
+			"bulwark":
+				health_component.set_max(health_component.MaxHealth * 2.0, health_component.MaxHealth * 2.0)
+				knockback_resist = minf(knockback_resist + 0.3, 0.95)
+				_resize(1.22)
+			"frenzied":
+				attack_gap *= 0.5
+				for ab in _abilities():
+					ab.cooldown *= 0.5
+			"shielded":
+				shield_hits = 4
+				_make_shield(col)
+	base_modulate = Color.WHITE.lerp(col, 0.35)
+	sprite.modulate = base_modulate
+	# aura light + nameplate
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 1.2
+	light.omni_range = 3.5
+	light.position = Vector3(0, body_height * 0.5, 0)
+	add_child(light)
+	var plate := ReadableLabel.new()
+	plate.text = display_name
+	plate.color = ItemDB.RARITIES[2 + mini(traits.size(), 2) - 1].color
+	plate.show_within = 10.0   # only when you're close enough to care
+	plate.full_size_at = 4.0
+	plate.position = Vector3(0, body_height + 0.45, 0)
+	add_child(plate)
+
+## Shrunk copy spawned by a Splitting elite.
+func make_minion() -> void:
+	is_minion = true
+	health_component.set_max(health_component.MaxHealth * 0.35, health_component.MaxHealth * 0.35)
+	attack_damage *= 0.6
+	shard_drop = Vector2i(0, 1)
+	potion_chance = 0.0
+	run_speed *= 1.2
+	_resize(0.62)
+
+func _resize(f: float) -> void:
+	sprite.scale = Vector3.ONE * f
+	sprite.position.y *= f
+	body_height *= f
+	body_radius *= f
+	if _shadow:
+		_shadow.scale = Vector3.ONE * f
+
+func _abilities() -> Array[EnemyAbility]:
+	var out: Array[EnemyAbility] = []
+	for c in state_machine.get_children():
+		if c is EnemyAbility:
+			out.append(c)
+	return out
+
+func _make_shield(col: Color) -> void:
+	_shield_mesh = MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = maxf(body_radius * 1.8, body_height * 0.55)
+	sph.height = sph.radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.18)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.rim_enabled = true
+	sph.material = mat
+	_shield_mesh.mesh = sph
+	_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shield_mesh.position = Vector3(0, body_height * 0.5, 0)
+	add_child(_shield_mesh)
+
+func _update_shield() -> void:
+	if _shield_mesh == null:
+		return
+	if shield_hits <= 0:
+		FX.burst(get_parent(), center(), Color(0.5, 0.9, 1.0), 26, 4.0)
+		_shield_mesh.queue_free()
+		_shield_mesh = null
+	else:
+		var tw := create_tween()
+		_shield_mesh.scale = Vector3.ONE * 1.15
+		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
+
+func on_damage(attack: Attack) -> void:
+	sprite.flash()
+	if attack.attacker and attack.knockback > 0.0 and not unstoppable:
+		var away := global_position - attack.attacker.global_position
+		away.y = 0.0
+		_knock = away.normalized() * attack.knockback * (1.0 - knockback_resist)
+		_stun = maxf(_stun, 0.28 * (1.0 - knockback_resist))     # a flinch never shortens a stagger
+	var cur := state_machine.current_state
+	if cur is EnemyWander:
+		state_machine.transition_to((cur as EnemyWander).alert_state)
+
+func on_death() -> void:
+	is_dead = true
+	remove_from_group("Enemy")
+	collision_layer = 0
+	collision_mask = 1
+	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	Game.kills += 1
+	if Game.stats.heal_on_kill > 0.0 and player:
+		player.health_component.heal(Game.stats.heal_on_kill)
+	if player and player.has_method("on_kill"):
+		player.on_kill()
+	if "volatile" in elite_traits:
+		var b := BLAST.new()
+		get_parent().add_child(b)
+		b.setup(floor_point(), 3.2, attack_damage * 1.6, 0.8)
+	if "splitting" in elite_traits and not scene_file_path.is_empty():
+		var scene := load(scene_file_path) as PackedScene
+		for i in 2:
+			var m: Enemy = scene.instantiate()
+			get_parent().add_child(m)
+			m.global_position = global_position + Vector3(randf_range(-0.8, 0.8), 0.1, randf_range(-0.8, 0.8))
+			m.make_minion()
+			get_tree().call_group("Dungeon", "register_enemy", m, false)
+	_drop_loot()
+	_spawn_puff()
+	killed.emit(self)
+	var tw := create_tween()
+	tw.tween_property(sprite, "modulate", Color(1.5, 1.5, 1.5, 1.0), 0.1)
+	tw.tween_property(sprite, "scale", Vector3(1.3, 0.05, 1.0), 0.3)
+	if _shadow:
+		tw.parallel().tween_property(_shadow, "scale", Vector3.ZERO, 0.3)
+	tw.tween_callback(queue_free)
+
+func _drop_loot() -> void:
+	var level := get_parent()
+	var n := randi_range(shard_drop.x, shard_drop.y)
+	for i in n:
+		var s: Node3D = SHARD_SCENE.instantiate()
+		level.add_child(s)
+		s.global_position = floor_point() + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
+	# coins: now and then from anything, always a few from elites
+	var nc := 0
+	if not elite_traits.is_empty():
+		nc = randi_range(3, 5)
+	elif not is_minion and randf() < 0.4:
+		nc = randi_range(1, 2)
+	for i in nc:
+		var cn: Node3D = COIN_SCENE.instantiate()
+		level.add_child(cn)
+		cn.global_position = floor_point() + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
+	if randf() < potion_chance * POTION_DROP_MULT:
+		var p: Node3D = POTION_SCENE.instantiate()
+		level.add_child(p)
+		p.global_position = floor_point() + Vector3(0, 0.4, 0)
+	# weapon parts: elites always drop one (better odds), others sometimes
+	var part_chance := 0.0 if is_minion else (1.0 if not elite_traits.is_empty() else 0.12)
+	if randf() < part_chance:
+		var luck := 0.6 if not elite_traits.is_empty() else 0.0
+		var d = PART_DROP_SCENE.instantiate()
+		d.item = ItemDB.roll_part(Game.floor_num, luck)
+		level.add_child(d)
+		d.global_position = floor_point() + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5))
+
+func _spawn_puff() -> void:
+	FX.burst(get_parent(), center(), Color(0.85, 0.95, 1.0), 24, 3.5)

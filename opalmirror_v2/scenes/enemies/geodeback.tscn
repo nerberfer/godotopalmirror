@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/geodeback.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/geodeback_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/geodeback_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" uid="uid://cdra1ardfm5ql" path="res://scripts/Enemies/enemy_chase.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_stomp.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shell_spin.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_eruption.gd" id="s4"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.85
+height = 2.2
+
+[node name="Geodeback" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Geodeback"
+damage_scale = 1.0
+max_health = 170.0
+walk_speed = 0.9
+run_speed = 1.9
+chase_distance = 11.0
+attack_damage = 14.0
+attack_gap = 1.0
+knockback_resist = 0.75
+shard_drop = Vector2i(4, 7)
+potion_chance = 0.35
+body_height = 2.4
+body_radius = 0.9
+shadow_size = 1.9
+anims = {"walk": [0, 7, 5.0], "stomp": [8, 11, 1.0, false], "withdraw": [12, 13, 1.0, false], "spin": [14, 16, 14.0], "roar": [17, 19, 1.0, false]}
+idle_anim = "walk"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.59, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 20
+pixel_size = 0.026
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+
+[node name="EnemyChase" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+stop_distance = 2.2
+
+[node name="Stomp" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+max_range = 6.0
+cooldown = 5.0
+weight = 2.0
+windup = 0.9
+damage_mult = 1.2
+
+[node name="ShellSpin" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+min_range = 3.0
+max_range = 14.0
+cooldown = 8.0
+weight = 1.0
+windup = 0.7
+damage_mult = 1.1
+
+[node name="Eruption" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+min_range = 2.5
+max_range = 14.0
+cooldown = 7.0
+weight = 1.2
+windup = 1.0
+damage_mult = 1.3

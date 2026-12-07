@@ -1,0 +1,519 @@
+extends CanvasLayer
+class_name Viewmodel
+## First-person weapon, drawn as pixel art on screen (Doom-style), so it can
+## never clip into walls. Assembled from the equipped head + haft + gem, and
+## animated with a different swing per head type.
+
+signal impact   ## the moment the swing should deal damage
+
+const HEAD_META := {
+	"hatchet": {"attach": Vector2(34, 36), "socket": Vector2(19, 19)},
+	"maul": {"attach": Vector2(26, 39), "socket": Vector2(26, 19)},
+	"sickle": {"attach": Vector2(38, 48), "socket": Vector2(38, 37)},
+	"pick": {"attach": Vector2(30, 32), "socket": Vector2(30, 16)},
+	"spear": {"attach": Vector2(13, 57), "socket": Vector2(13, 42)},
+}
+const HAFT_LEN := {"wood": 76, "bone": 76, "iron": 76, "crystal": 76, "long": 100}
+const GEM_SIZE := Vector2(10, 10)
+
+## Where the grip sits, measured from the bottom-right corner of the screen
+## (works at any aspect ratio), and the resting tilt. The grip is near the
+## bottom edge so the haft runs off-screen as if held from below.
+const CORNER_OFFSET := Vector2(-98, -4)
+## Extra resting tilt per head (degrees, negative = leans toward screen centre).
+## Long, straight weapons look stiff held upright, so the spear leans in.
+const HEAD_IDLE_TILT := {"spear": -20.0, "sickle": -4.0}
+## Overall size of the weapon on screen.
+const WEAPON_SCALE := 1.4
+const IDLE_ROT := -0.22
+
+## Swing keyframes: [duration, grip offset from BASE_POS, rotation (deg, added to idle), scale].
+## Keyframe "strike" ends on the impact frame. Poses were laid out so the weapon
+## head sweeps through the middle of the screen. Smears are arcs centred on the
+## grip at the strike pose (smear images are 192x192 with the pivot in the middle).
+const SMEAR_PIVOT := Vector2(96, 96)
+const SWINGS := {
+	"chop": {"keys": [[0.15, Vector2(26, -24), 33.0, 1.0], [0.08, Vector2(-86, -20), -39.0, 1.0],
+		[0.08, Vector2(-106, -8), -52.0, 1.0], [0.22, Vector2(0, 0), 0.0, 1.0]], "strike": 1, "smear": "chop"},
+	"slam": {"keys": [[0.3, Vector2(-16, -44), 8.0, 1.05], [0.08, Vector2(-61, 10), -13.0, 1.0],
+		[0.12, Vector2(-61, 18), -18.0, 1.0], [0.25, Vector2(0, 0), 0.0, 1.0]], "strike": 1, "smear": "slam"},
+	"sweep": {"keys": [[0.12, Vector2(44, -14), 68.0, 1.0], [0.09, Vector2(-116, -24), -56.0, 1.0],
+		[0.06, Vector2(-136, -16), -66.0, 1.0], [0.2, Vector2(0, 0), 0.0, 1.0]], "strike": 1, "smear": "sweep"},
+	"thrust": {"keys": [[0.14, Vector2(14, 26), 3.0, 0.9], [0.07, Vector2(-46, -44), -5.0, 1.3],
+		[0.07, Vector2(-46, -44), -5.0, 1.3], [0.2, Vector2(0, 0), 0.0, 1.0]], "strike": 1, "smear": "thrust"},
+}
+
+var swinging := false
+var _swing_tw: Tween
+var _meteor_up := false     # weapon held overhead through a Meteor Strike plunge
+# ---- shield (off-hand) ----
+# Carried low at your left side, turned outward: you see its FRONT (emblem, gem) at a
+# steep angle. Raised to block, it sweeps across and turns as it comes up, so you see
+# its BACK (straps, your fist). Bashes and perfect blocks flick the front into view.
+const SHIELD_SIZE := Vector2(64, 72)
+const SHIELD_SOCKET := Vector2(32, 30)
+const SHIELD_CARRY := Vector2(54, 30)         # centre, from the bottom-left corner
+const SHIELD_SCALE := 2.2
+const SHIELD_BLOCK_SCALE := 2.7
+const CARRY_TURN := 62.0                      # degrees the carried shield is turned away from you
+const FLASH_TURN := 55.0                      # how far a bash / perfect block turns it to show the front
+var _shield: Node2D
+var _front: Node2D
+var _back: Node2D
+var _block := false
+var _block_k := 0.0
+var _shield_hit := 0.0
+var _bash_k := 0.0
+var _flash := 0.0
+# ---- grapple glove (Grappler off-hand): bottom-left, hook loaded on the wrist launcher ----
+const GLOVE_POS := Vector2(66, -34)        # centre, from the bottom-left corner
+const GLOVE_SCALE := 2.2
+var _grapple: Node2D
+var _hook_sprite: Sprite2D
+var _hook_out := false
+var _fire_k := 0.0
+# ---- staff (Arcanist off-hand): bottom-left, its tip glows in the selected spell's colour ----
+const STAFF_POS := Vector2(40, 46)      # bottom of the shaft sits below the screen edge, like the weapon
+const STAFF_SCALE := 2.0
+const STAFF_TIP := Vector2(10, 7)         # in the 20x88 staff sprite
+var _staff: Node2D
+var _tip: Sprite2D
+var _cast_k := 0.0
+var _rig: Node2D
+var _weapon: Node2D
+var _smear: Sprite2D
+var _t := 0.0
+var _bob := Vector2.ZERO
+var _speed := 0.0
+var _kick := 0.0
+
+
+func _ready() -> void:
+	layer = 4
+	_rig = Node2D.new()
+	_rig.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_rig)
+	_smear = Sprite2D.new()
+	_smear.centered = false
+	_smear.visible = false
+	_rig.add_child(_smear)
+	_weapon = Node2D.new()
+	_rig.add_child(_weapon)
+	_weapon.rotation = _idle_rot()
+	_weapon.scale = Vector2.ONE * WEAPON_SCALE
+	_smear.scale = Vector2.ONE * WEAPON_SCALE
+	_shield = Node2D.new()
+	_shield.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_shield)
+	_back = Node2D.new()
+	_front = Node2D.new()
+	_shield.add_child(_back)
+	_shield.add_child(_front)
+	_grapple = Node2D.new()
+	_grapple.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_grapple)
+	_staff = Node2D.new()
+	_staff.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_staff)
+	rebuild()
+	rebuild_shield()
+	Game.stats_changed.connect(rebuild)
+	Game.stats_changed.connect(rebuild_shield)
+	rebuild_grapple()
+	Game.stats_changed.connect(rebuild_grapple)
+	rebuild_staff()
+	Game.stats_changed.connect(rebuild_staff)
+
+
+## Re-assemble both sides of the shield (hidden with no face).
+## Front: face + rim + emblem + gem. Back: the face's inside + rim + emblem bolts.
+func rebuild_shield() -> void:
+	for side in [_front, _back]:
+		for c in side.get_children():
+			c.queue_free()
+	var face = Game.equipped.get("face")
+	_shield.visible = face != null
+	if face == null:
+		return
+	var half := SHIELD_SIZE * 0.5
+	for slot in ["face", "rim", "emblem"]:
+		var it = Game.equipped.get(slot)
+		if it != null:
+			var fs := _sprite(ItemDB.sprite_path(it))
+			_rust(fs, it)
+			fs.position = -half
+			_front.add_child(fs)
+	var g = Game.equipped.get("sgem")
+	if g != null:
+		var gs := _sprite(ItemDB.sprite_path(g))
+		gs.position = SHIELD_SOCKET - GEM_SIZE * 0.5 - half
+		_front.add_child(gs)
+	var back_paths: Array[String] = ["res://assets/weapons/back_%s.png" % face.type]
+	var rim = Game.equipped.get("rim")
+	if rim != null:
+		back_paths.append(ItemDB.sprite_path(rim))
+	if Game.equipped.get("emblem") != null:
+		back_paths.append("res://assets/weapons/back_bolts.png")
+	for path in back_paths:
+		var bs := _sprite(path)
+		bs.position = -half
+		_back.add_child(bs)
+
+
+## Staff + a soft glow at its tip (hidden with no staff).
+func rebuild_staff() -> void:
+	for c in _staff.get_children():
+		c.queue_free()
+	_tip = null
+	var staff = Game.equipped.get("staff")
+	_staff.visible = staff != null
+	if staff == null:
+		return
+	var ss := _sprite("res://assets/weapons/staff_%s.png" % staff.type)
+	_rust(ss, staff)
+	ss.position = Vector2(-10, -88)          # pivot at the bottom of the shaft
+	_staff.add_child(ss)
+	var g := GradientTexture2D.new()
+	g.width = 24
+	g.height = 24
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(0.5, 0.0)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.95))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	g.gradient = grad
+	_tip = Sprite2D.new()
+	_tip.texture = g
+	_tip.position = Vector2(-10, -88) + STAFF_TIP
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_tip.material = add
+	_staff.add_child(_tip)
+
+
+func set_spell_color(c: Color) -> void:
+	if _tip and is_instance_valid(_tip):
+		_tip.modulate = c
+
+
+## Casting: the staff thrusts forward and the tip flares.
+func cast(c: Color) -> void:
+	_cast_k = 1.0
+	set_spell_color(c)
+
+
+## Glove + loaded hook (hidden with no hook equipped).
+func rebuild_grapple() -> void:
+	for c in _grapple.get_children():
+		c.queue_free()
+	var hook = Game.equipped.get("hook")
+	_grapple.visible = hook != null
+	if hook == null:
+		return
+	var glove = Game.equipped.get("glove")
+	var gs := _sprite("res://assets/weapons/glove_%s.png" % (glove.type if glove != null else "leather"))
+	if glove != null:
+		_rust(gs, glove)
+	gs.position = Vector2(-24, -24)
+	_grapple.add_child(gs)
+	_hook_sprite = _sprite("res://assets/weapons/icons/hook_%s.png" % hook.type)
+	_rust(_hook_sprite, hook)
+	_hook_sprite.position = Vector2(-10, -32)
+	_grapple.add_child(_hook_sprite)
+
+
+## The hook has left the launcher (chain out) or come back.
+func set_hook_out(out: bool) -> void:
+	if out and not _hook_out:
+		_fire_k = 1.0
+	_hook_out = out
+	if _hook_sprite and is_instance_valid(_hook_sprite):
+		_hook_sprite.visible = not out
+
+
+func set_block(on: bool) -> void:
+	_block = on
+
+
+## A hit landed on the raised shield (perfect = flash bright).
+func shield_hit(perfect: bool) -> void:
+	_shield_hit = 1.0
+	_shield.modulate = Color(1.8, 2.0, 2.2) if perfect else Color(1.25, 1.2, 1.15)
+	if perfect:
+		_flash = 1.0
+
+
+func bash() -> void:
+	_bash_k = 1.0
+	_flash = 1.0
+
+
+## Re-assemble the sprite from the equipped parts.
+func rebuild() -> void:
+	if swinging:
+		return
+	for c in _weapon.get_children():
+		c.queue_free()
+	var head: Dictionary = Game.equipped.head
+	var haft: Dictionary = Game.equipped.haft
+	_weapon.rotation = _idle_rot()
+	var hlen: int = HAFT_LEN[haft.type]
+	var grip_y := float(hlen - 14)
+	var hm: Dictionary = HEAD_META[head.type]
+
+	var haft_s := _sprite(ItemDB.sprite_path(haft))
+	haft_s.position = Vector2(-6, -grip_y)
+	_rust(haft_s, haft)
+	var head_s := _sprite(ItemDB.sprite_path(head))
+	_rust(head_s, head)
+	head_s.position = Vector2(-hm.attach.x, -grip_y - hm.attach.y + 4)
+	_weapon.add_child(haft_s)
+	_weapon.add_child(head_s)
+	var gem = Game.equipped.get("gem")
+	if gem != null:
+		var g := _sprite(ItemDB.sprite_path(gem))
+		g.position = head_s.position + hm.socket - GEM_SIZE * 0.5
+		_weapon.add_child(g)
+	# Legendary/Epic parts shimmer slightly brighter
+	var best: int = maxi(head.rarity, haft.rarity)
+	_weapon.modulate = Color(1, 1, 1) * (1.0 + 0.06 * maxi(best - 2, 0))
+
+
+func _idle_rot() -> float:
+	var head_type: String = Game.equipped.head.type
+	return IDLE_ROT + deg_to_rad(HEAD_IDLE_TILT.get(head_type, 0.0))
+
+
+## Rusted parts look it.
+func _rust(s: Sprite2D, it) -> void:
+	if it != null and it.get("rusted", false):
+		s.modulate = ItemDB.RUST_TINT
+
+
+func _sprite(path: String) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = load(path)
+	s.centered = false
+	return s
+
+
+## Called by the player each frame for walk bob.
+func set_motion(horizontal_speed: float, on_floor: bool) -> void:
+	_speed = horizontal_speed if on_floor else 0.0
+
+
+func kick(amount: float = 1.0) -> void:
+	_kick = maxf(_kick, amount)
+
+
+func _process(delta: float) -> void:
+	_process_main(delta)
+	_process_flask(delta)
+
+
+# ---------------- flask (Q) ----------------
+var _flask: Node2D
+var _flask_spr: Sprite2D
+var _flask_type := ""
+var _flask_up := false
+var _flask_k := 0.0             # 0 = put away, 1 = raised
+var _drink_k := 0.0             # 0..1 through a swig
+const FLASK_SCALE := 3.0
+const FLASK_DROP := 200.0       # how far everything else sinks while the flask is up
+
+var _crouch_k := 0.0
+var _crouch_want := 0.0
+
+## Sliding / crouching: the weapon dips and tilts so you can feel it.
+func set_crouch(k: float) -> void:
+	_crouch_want = k
+
+## The player tells us each frame: is the flask raised, and how far through a drink.
+func set_flask(up: bool, drink: float) -> void:
+	_flask_up = up
+	_drink_k = drink
+
+func _process_flask(delta: float) -> void:
+	_flask_k = move_toward(_flask_k, 1.0 if _flask_up else 0.0, delta * 6.0)
+	if _flask == null:
+		_flask = Node2D.new()
+		_flask.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_flask)
+		_flask_spr = Sprite2D.new()
+		_flask_spr.scale = Vector2.ONE * FLASK_SCALE
+		_flask.add_child(_flask_spr)
+	var fl = Game.equipped.get("flask")
+	var ty: String = fl.type if fl != null else ""
+	var look := ty + ("_empty" if ty != "" and Game.potions <= 0 else "")
+	if look != _flask_type:
+		_flask_type = look
+		if ty != "":
+			_flask_spr.texture = load("res://assets/weapons/flask_%s.png" % look)
+			_rust(_flask_spr, fl)
+	var k := _flask_k * _flask_k * (3.0 - 2.0 * _flask_k)
+	_flask.visible = k > 0.01 and ty != ""
+	# weapon and off-hand sink out of view while the flask is up
+	_crouch_k = move_toward(_crouch_k, _crouch_want, delta * 6.0)
+	var sink := Vector2(0, FLASK_DROP * k) + Vector2(-14, 30) * _crouch_k
+	_rig.position += sink
+	_shield.position += sink
+	_grapple.position += sink
+	_staff.position += sink
+	if not _flask.visible:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	var held := Vector2(screen.x * 0.64, screen.y - 46.0) + _bob * 0.6
+	var mouth := Vector2(screen.x * 0.53, screen.y * 0.5)
+	# a swig: up to the mouth and tipped back, then down again
+	var sw := sin(clampf(_drink_k, 0.0, 1.0) * PI)
+	_flask.position = held.lerp(mouth, sw) + Vector2(0, (1.0 - k) * 180.0)
+	_flask.rotation = lerpf(-0.12, -1.9, sw)
+
+
+func _process_main(delta: float) -> void:
+	_t += delta * (1.0 + _speed * 0.9)
+	var amp := clampf(_speed / 6.0, 0.0, 1.0)
+	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5)
+	_kick = move_toward(_kick, 0.0, delta * 6.0)
+	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
+	var screen := get_viewport().get_visible_rect().size
+	_rig.position = screen + CORNER_OFFSET + _bob + shake
+	# shield: carried face-out at your side; sweeps across and turns its back to you to block
+	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
+	_shield_hit = move_toward(_shield_hit, 0.0, delta * 5.0)
+	_bash_k = move_toward(_bash_k, 0.0, delta * 4.0)
+	_flash = move_toward(_flash, 0.0, delta * 3.5)
+	_shield.modulate = _shield.modulate.lerp(Color.WHITE, minf(1.0, delta * 8.0))
+	var k := _block_k * _block_k * (3.0 - 2.0 * _block_k)
+	var sc: float = lerpf(SHIELD_SCALE, SHIELD_BLOCK_SCALE, k) + 0.3 * sin(_bash_k * PI)
+	# turn: 0 deg = front faces you, 180 = back faces you
+	var turn := lerpf(CARRY_TURN, 180.0, k)
+	var fl := sin(_flash * PI * 0.5)
+	turn = lerpf(turn, FLASH_TURN, fl)                     # bash / perfect block: show off the front
+	var c := cos(deg_to_rad(turn))
+	var show_front := c > 0.0
+	_front.visible = show_front
+	_back.visible = not show_front
+	var width := maxf(absf(c), 0.06)
+	var carry := Vector2(0, screen.y) + Vector2(SHIELD_CARRY.x, -SHIELD_CARRY.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	var raised := Vector2(screen.x * 0.5 - SHIELD_SIZE.x * sc * 0.42, screen.y - SHIELD_SIZE.y * sc * 0.36)
+	_shield.position = carry.lerp(raised, k) + Vector2(-5, 8) * _shield_hit + Vector2(0, -16) * sin(_bash_k * PI) + shake
+	_shield.rotation = lerpf(0.28, 0.03, k) - 0.06 * _shield_hit
+	_shield.scale = Vector2(sc * width, sc)
+	# the turned-away edge darkens a touch, so the turn reads as depth
+	var shade := lerpf(0.72, 1.0, width)
+	_front.modulate = Color(shade, shade, shade)
+	_back.modulate = Color(shade, shade, shade)
+	# grapple glove: punches toward the middle when the hook fires, eases back
+	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
+	var fk := sin(_fire_k * PI * 0.5)
+	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	_grapple.position = gpos + Vector2(28, -26) * fk + shake
+	_grapple.rotation = 0.2 - 0.15 * fk
+	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
+	# staff: leans in from the bottom-left, thrusts on a cast, tip pulses
+	_cast_k = move_toward(_cast_k, 0.0, delta * 3.5)
+	var ck := sin(_cast_k * PI * 0.5)
+	var spos := Vector2(0, screen.y) + STAFF_POS + Vector2(-_bob.x * 0.6, _bob.y)
+	_staff.position = spos + Vector2(30, -22) * ck + shake
+	_staff.rotation = 0.38 - 0.22 * ck
+	_staff.scale = Vector2.ONE * (STAFF_SCALE + 0.2 * ck)
+	if _tip and is_instance_valid(_tip):
+		_tip.scale = Vector2.ONE * (0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006) + 1.2 * ck)
+
+
+## Plays the swing for the current head type. `speed` = attack speed multiplier.
+func swing(speed: float) -> void:
+	if swinging:
+		return
+	swinging = true
+	var style: String = Game.stats.get("style", "chop")
+	var data: Dictionary = SWINGS[style]
+	var keys: Array = data["keys"]
+	var tw := create_tween()
+	_swing_tw = tw
+	for i in keys.size():
+		var k: Array = keys[i]
+		var dur: float = k[0] / maxf(speed, 0.1)
+		var ease_type := Tween.EASE_OUT if i == data["strike"] else Tween.EASE_IN_OUT
+		tw.tween_property(_weapon, "position", k[1], dur).set_trans(Tween.TRANS_QUAD).set_ease(ease_type)
+		tw.parallel().tween_property(_weapon, "rotation", _idle_rot() + deg_to_rad(k[2]), dur).set_trans(Tween.TRANS_QUAD).set_ease(ease_type)
+		tw.parallel().tween_property(_weapon, "scale", Vector2.ONE * k[3] * WEAPON_SCALE, dur)
+		if i == data["strike"] - 1:
+			tw.tween_callback(_show_smear.bind(data))
+		if i == data["strike"]:
+			tw.tween_callback(func(): impact.emit())
+	tw.tween_callback(_end_swing)
+
+
+# ---- Meteor Strike: raise the weapon overhead for the plunge, slam it down on landing ----
+
+func meteor_raise() -> void:
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	swinging = true
+	_meteor_up = true
+	var tw := create_tween()
+	_swing_tw = tw
+	tw.tween_property(_weapon, "position", Vector2(-20, -62), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_weapon, "rotation", _idle_rot() + deg_to_rad(16.0), 0.12)
+	tw.parallel().tween_property(_weapon, "scale", Vector2.ONE * 1.15 * WEAPON_SCALE, 0.12)
+
+
+## The landing: the weapon comes down hard, in time with the slam's damage.
+func meteor_strike() -> void:
+	if not _meteor_up:
+		return
+	_meteor_up = false
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	var data: Dictionary = SWINGS["slam"]
+	var keys: Array = data["keys"]
+	var tw := create_tween()
+	_swing_tw = tw
+	tw.tween_property(_weapon, "position", keys[1][1] + Vector2(0, 10), 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_weapon, "rotation", _idle_rot() + deg_to_rad(-24.0), 0.05)
+	tw.parallel().tween_property(_weapon, "scale", Vector2.ONE * 1.1 * WEAPON_SCALE, 0.05)
+	_show_smear(data)
+	kick(1.6)
+	tw.tween_interval(0.12)
+	tw.tween_property(_weapon, "position", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_property(_weapon, "rotation", _idle_rot(), 0.25)
+	tw.parallel().tween_property(_weapon, "scale", Vector2.ONE * WEAPON_SCALE, 0.25)
+	tw.tween_callback(_end_swing)
+
+
+## The plunge was cancelled (dash, void-out): lower the weapon.
+func meteor_cancel() -> void:
+	if not _meteor_up:
+		return
+	_meteor_up = false
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	var tw := create_tween()
+	_swing_tw = tw
+	tw.tween_property(_weapon, "position", Vector2.ZERO, 0.15)
+	tw.parallel().tween_property(_weapon, "rotation", _idle_rot(), 0.15)
+	tw.parallel().tween_property(_weapon, "scale", Vector2.ONE * WEAPON_SCALE, 0.15)
+	tw.tween_callback(_end_swing)
+
+
+func _end_swing() -> void:
+	swinging = false
+	rebuild()
+
+
+func _show_smear(data: Dictionary) -> void:
+	_smear.texture = load("res://assets/weapons/smear_%s.png" % data["smear"])
+	var strike_key: Array = data["keys"][data["strike"]]
+	if data["smear"] == "thrust":
+		_smear.position = strike_key[1] + Vector2(-70, -165) * WEAPON_SCALE   # speed lines ahead of the spear
+	else:
+		_smear.position = strike_key[1] - SMEAR_PIVOT * WEAPON_SCALE
+	var c: Color = Game.stats.get("gem_color", Color.WHITE)
+	_smear.modulate = Color(c.r, c.g, c.b, 0.9)
+	_smear.visible = true
+	var tw := create_tween()
+	tw.tween_property(_smear, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(_smear.hide)

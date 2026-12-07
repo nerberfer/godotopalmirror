@@ -1,0 +1,143 @@
+extends Area3D
+## Generic enemy projectile: straight bolts, lobbed crystals (gravity), homing seekers
+## (homing > 0) and exploding orbs (explode_radius > 0). Collision mask: world + player.
+
+@export var frames: int = 1
+@export var fps: float = 10.0
+## Seekers can be knocked out of the air by the player's swing.
+@export var strikeable: bool = false
+
+var velocity := Vector3.ZERO
+var damage := 8.0
+var shooter: Node3D = null
+var fall_accel := 0.0  # (named so it doesn't clash with Area3D.gravity)
+var homing := 0.0
+var explode_radius := 0.0
+var _life := 4.0
+var _t := 0.0
+var _done := false
+var _reflected := false        # sent back by the player's Mirror emblem: now it hurts enemies
+var _reflector: Node3D = null
+
+@onready var sprite: BillboardSprite = $Sprite
+
+func launch(vel: Vector3, dmg: float, from: Node3D, grav: float = 0.0, home: float = 0.0,
+		explode: float = 0.0, life: float = 4.0) -> void:
+	velocity = vel
+	damage = dmg
+	shooter = from
+	fall_accel = grav
+	homing = home
+	explode_radius = explode
+	_life = life
+
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+	if strikeable:
+		add_to_group("Strikeable")
+
+func _physics_process(delta: float) -> void:
+	if _done:
+		return
+	_t += delta
+	_life -= delta
+	if frames > 1:
+		sprite.frame = int(_t * fps) % frames
+	velocity.y -= fall_accel * delta
+	if homing > 0.0 and not _reflected:
+		var p := get_tree().get_first_node_in_group("Player") as Player
+		if p and p.alive:
+			var want := (p.global_position + Vector3.UP * 0.4 - global_position).normalized()
+			var spd := velocity.length()
+			velocity = velocity.normalized().slerp(want, clampf(homing * delta, 0.0, 1.0)) * spd
+			if explode_radius > 0.0 and global_position.distance_to(p.global_position) < explode_radius * 0.55:
+				if not p.try_reflect(self):
+					_explode()
+				return
+	global_position += velocity * delta
+	if _life <= 0.0:
+		if explode_radius > 0.0:
+			_explode()
+		else:
+			_vanish()
+
+func _on_body_entered(body: Node3D) -> void:
+	if _done:
+		return
+	if _reflected:
+		if body is Player:
+			return
+		if explode_radius > 0.0:
+			_explode()
+			return
+		if body is Enemy:
+			(body as Enemy).take_hit(Attack.new(damage, _reflector, 4.0))
+		_vanish()
+		return
+	if body is Enemy:
+		return
+	if body is Player and (body as Player).try_reflect(self):
+		return
+	if explode_radius > 0.0:
+		_explode()
+		return
+	if body is Player:
+		(body as Player).health_component.damage(Attack.new(damage, self, 4.0))
+	_vanish()
+
+
+## Mirror emblem: fly back at whoever fired it (or straight back), now hitting enemies.
+func reflect(by: Node3D, dmg_mult: float) -> void:
+	_reflected = true
+	_reflector = by
+	damage *= dmg_mult
+	homing = 0.0
+	fall_accel *= 0.3
+	_life = 3.0
+	var speed := maxf(velocity.length(), 10.0) * 1.25
+	var dir := -velocity.normalized()
+	if shooter and is_instance_valid(shooter):
+		dir = ((shooter.global_position + Vector3.UP * 0.8) - global_position).normalized()
+	velocity = dir * speed
+	collision_mask = 1 | 4          # world + enemies
+	global_position += dir * 0.4
+	sprite.modulate = Color(0.6, 1.0, 1.0)
+	FX.burst(get_parent(), global_position, Color(0.6, 0.95, 1.0), 12, 3.0)
+
+## Called by the player's swing for strikeable projectiles.
+func struck() -> void:
+	if _done:
+		return
+	_done = true
+	FX.burst(get_parent(), global_position, Color(0.85, 0.7, 1.0), 14, 3.0)
+	queue_free()
+
+func _explode() -> void:
+	if _done:
+		return
+	_done = true
+	if _reflected:
+		for node in get_tree().get_nodes_in_group("Enemy"):
+			var e := node as Enemy
+			if e and not e.is_dead and global_position.distance_to(e.global_position) < explode_radius:
+				e.take_hit(Attack.new(damage, _reflector, 7.0))
+	else:
+		var p := get_tree().get_first_node_in_group("Player") as Player
+		if p and p.alive and global_position.distance_to(p.global_position) < explode_radius:
+			p.health_component.damage(Attack.new(damage, self, 7.0))
+	FX.burst(get_parent(), global_position, Color(0.8, 0.45, 1.0), 30, 5.0, 0.22)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.8, 0.5, 1.0)
+	light.light_energy = 3.0
+	light.omni_range = explode_radius * 3.0
+	get_parent().add_child(light)
+	light.global_position = global_position
+	var tw := light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.35)
+	tw.tween_callback(light.queue_free)
+	queue_free()
+
+func _vanish() -> void:
+	_done = true
+	FX.burst(get_parent(), global_position, Color(1.0, 0.75, 0.9), 8, 2.0, 0.12)
+	queue_free()

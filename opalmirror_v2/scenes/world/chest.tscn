@@ -1,0 +1,34 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/World/chest.gd" id="1_s"]
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/chest.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/chest_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/chest_e.png" id="t_e"]
+
+[sub_resource type="SphereShape3D" id="Sphere_c"]
+radius = 1.4
+
+[node name="Chest" type="Area3D"]
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("1_s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("Sphere_c")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 2
+pixel_size = 0.032
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+light_color = Color(1, 0.8, 0.45, 1)
+light_energy = 0.5
+omni_range = 3.0

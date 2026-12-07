@@ -1,0 +1,68 @@
+extends EnemyAbility
+class_name AbShellSpin
+## GEODEBACK - Shell Spin. Pulls into its shell and rolls at you, steering toward
+## you and ricocheting off walls. Hitting the shell barely hurts it; dodge until it
+## stops, then punish.
+
+@export var spin_speed: float = 8.0
+@export var spin_time: float = 2.8
+@export var turn_rate: float = 1.4       # radians/sec it can steer toward you
+@export var hit_cooldown: float = 0.7
+
+enum Phase { WITHDRAW, SPIN, EMERGE }
+var _phase := Phase.WITHDRAW
+var _t := 0.0
+var _dir := Vector3.ZERO
+var _hit_cd := 0.0
+
+func enter():
+	_phase = Phase.WITHDRAW
+	_t = windup
+	enemy.stop()
+	enemy.play_attack_anim("withdraw", windup, 2)
+	enemy.telegraph(windup)
+
+func process(delta: float):
+	_t -= delta
+	_hit_cd -= delta
+	match _phase:
+		Phase.WITHDRAW:
+			if _t <= 0.0:
+				_phase = Phase.SPIN
+				_t = spin_time
+				_dir = enemy.direction_to_player()
+				enemy.unstoppable = true
+				enemy.damage_taken_mult = 0.25
+				enemy.play_anim("spin", 1.0, true)
+		Phase.SPIN:
+			if _hit_cd <= 0.0 and enemy.player_alive() and enemy.distance_to_player() < enemy.body_radius + 0.9:
+				_hit_cd = hit_cooldown
+				enemy.hit_player(damage_mult, 11.0)
+				enemy.player.add_shake(0.6)
+			if _t <= 0.0:
+				_phase = Phase.EMERGE
+				_t = 0.6
+				enemy.unstoppable = false
+				enemy.damage_taken_mult = 1.3    # dizzy for a moment: punish window
+				enemy.play_anim("withdraw", 1.0, true)
+				enemy.calm(0.2)
+		Phase.EMERGE:
+			if _t <= 0.0:
+				finish()
+
+func physics_process(delta: float):
+	if _phase != Phase.SPIN:
+		enemy.stop()
+		return
+	# steer toward the player a little each frame
+	if enemy.player_alive():
+		var want := enemy.direction_to_player()
+		var ang := _dir.signed_angle_to(want, Vector3.UP)
+		_dir = _dir.rotated(Vector3.UP, clampf(ang, -turn_rate * delta, turn_rate * delta))
+	# ricochet
+	var n := enemy.wall_hit_normal()
+	if n != Vector3.ZERO and _dir.dot(n) < 0.0:
+		n.y = 0.0
+		_dir = _dir.bounce(n.normalized()).normalized()
+		FX.burst(enemy.get_parent(), enemy.global_position + Vector3.UP * 0.6 - n * enemy.body_radius, Color(0.8, 0.7, 0.9), 10, 3.0)
+	enemy.move(_dir, spin_speed)

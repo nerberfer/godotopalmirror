@@ -1,0 +1,40 @@
+extends State
+class_name EnemyAbility
+## Base class for attacks. Put one node per attack under the enemy's StateMachine.
+## EnemyChase / EnemyKite call Enemy.pick_ability(), which chooses randomly
+## (by weight) among abilities that are off cooldown and in range.
+
+@export var min_range: float = 0.0
+@export var max_range: float = 2.0
+@export var cooldown: float = 3.0
+@export var weight: float = 1.0
+@export var needs_sight: bool = true
+## Damage = enemy.attack_damage * damage_mult
+@export var damage_mult: float = 1.0
+## Telegraph time before the attack lands.
+@export var windup: float = 0.6
+## State to return to afterwards.
+@export var return_state: String = "EnemyChase"
+
+var _cd := 0.0
+
+func _process(delta: float) -> void:
+	if _cd > 0.0:
+		_cd -= delta
+
+func usable(dist: float, sees: bool) -> bool:
+	return _cd <= 0.0 and dist >= min_range and dist <= max_range and (sees or not needs_sight)
+
+## Call when the attack is over.
+func finish() -> void:
+	_cd = cooldown
+	enemy.attack_timer = enemy.attack_gap
+	enemy.unstoppable = false
+	enemy.damage_taken_mult = 1.0
+	enemy.calm()
+	emit_signal("Transitioned", self, return_state)
+
+func exit():
+	# safety: if something interrupts us, never leave the enemy stuck in a special mode
+	enemy.unstoppable = false
+	enemy.damage_taken_mult = 1.0

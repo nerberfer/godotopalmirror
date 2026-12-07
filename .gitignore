@@ -1,0 +1,13 @@
+# Godot 4 import cache and editor state, in every project folder (rebuilt automatically)
+.godot/
+*.tmp
+
+# exported builds
+builds/
+*.exe
+*.pck
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store

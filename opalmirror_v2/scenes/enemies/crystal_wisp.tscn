@@ -1,0 +1,111 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shoot.gd" id="s2"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/bolt.tscn" id="p_bolt"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/seeker.tscn" id="p_seek"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.4
+height = 1.2
+
+[node name="CrystalWisp" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Crystal Wisp"
+max_health = 35.0
+walk_speed = 1.2
+run_speed = 2.6
+chase_distance = 13.0
+attack_damage = 10.0
+attack_gap = 0.8
+knockback_resist = 0.2
+shard_drop = Vector2i(2, 3)
+potion_chance = 0.1
+body_height = 1.3
+body_radius = 0.4
+flying = true
+hover_height = 1.3
+shadow_size = 0.7
+anims = {"float": [0, 5, 8.0], "charge_bolt": [6, 8, 6.0], "charge_fan": [9, 11, 6.0], "charge_seeker": [12, 14, 6.0]}
+idle_anim = "float"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 15
+pixel_size = 0.03
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "EnemyKite"
+
+[node name="EnemyKite" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+
+[node name="Bolt" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 2.0
+max_range = 11.0
+cooldown = 1.8
+weight = 1.5
+windup = 0.55
+return_state = "EnemyKite"
+projectile = ExtResource("p_bolt")
+anim = "charge_bolt"
+speed = 8.0
+
+[node name="PrismFan" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 2.0
+max_range = 9.0
+cooldown = 5.0
+weight = 1.0
+windup = 0.85
+damage_mult = 0.7
+return_state = "EnemyKite"
+projectile = ExtResource("p_bolt")
+anim = "charge_fan"
+count = 5
+spread_deg = 55.0
+speed = 6.5
+
+[node name="Seeker" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 4.0
+max_range = 13.0
+cooldown = 7.0
+weight = 0.8
+windup = 1.0
+damage_mult = 1.6
+return_state = "EnemyKite"
+projectile = ExtResource("p_seek")
+anim = "charge_seeker"
+speed = 3.6
+homing = 2.2
+explode_radius = 1.8
+lifetime = 5.0

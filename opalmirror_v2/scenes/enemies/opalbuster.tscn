@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/opalbuster.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/opalbuster_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/opalbuster_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" uid="uid://cdra1ardfm5ql" path="res://scripts/Enemies/enemy_chase.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_charge.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_throw.gd" id="s4"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.5
+height = 2.2
+
+[node name="Opalbuster" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Opalbuster"
+max_health = 60.0
+walk_speed = 1.5
+run_speed = 3.4
+chase_distance = 12.0
+attack_damage = 12.0
+attack_gap = 0.6
+shard_drop = Vector2i(1, 3)
+potion_chance = 0.12
+body_height = 2.3
+body_radius = 0.5
+shadow_size = 1.0
+anims = {"walk": [0, 7, 7.0], "slam": [8, 11, 1.0, false], "charge_windup": [12, 13, 1.0, false], "charge": [14, 15, 6.0], "throw": [16, 18, 1.0, false], "stunned": [19, 20, 4.0], "land": [21, 22, 4.0, false]}
+idle_anim = "walk"
+telegraph_tint = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.02, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 23
+pixel_size = 0.0225
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+
+[node name="EnemyChase" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+stop_distance = 1.6
+
+[node name="Slam" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+max_range = 2.3
+cooldown = 1.4
+weight = 3.0
+windup = 0.5
+reach = 2.3
+
+[node name="Charge" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+min_range = 4.0
+max_range = 11.0
+cooldown = 6.0
+weight = 1.2
+windup = 0.75
+damage_mult = 1.4
+
+[node name="Throw" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+min_range = 3.5
+max_range = 12.0
+cooldown = 4.5
+weight = 1.0
+windup = 0.75
+damage_mult = 0.9

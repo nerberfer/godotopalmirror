@@ -1,0 +1,32 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/World/exit_portal.gd" id="1_s"]
+[ext_resource type="Texture2D" path="res://assets/sprites/portal.png" id="2_t"]
+
+[sub_resource type="CylinderShape3D" id="Cyl_p"]
+height = 3.0
+radius = 2.2
+
+[node name="ExitPortal" type="Area3D"]
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("1_s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Cyl_p")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+pixel_size = 0.04
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("2_t")
+hframes = 6
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+light_color = Color(0.7, 0.5, 1, 1)
+light_energy = 1.6
+omni_range = 8.0

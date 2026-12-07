@@ -1,0 +1,226 @@
+extends RefCounted
+class_name Spells
+## Arcanist spells (one per scroll). Damage is a multiple of your weapon damage,
+## scaled by staff power and scroll rarity. Charges / recharge live on the Player.
+##
+## Balance: one charge every ~2.5 s at ~1.1x weapon damage is about a quarter of
+## melee DPS sustained; a full bar (2-4 charges) is a burst, not a replacement.
+
+const BOLT_SPEED := 26.0
+const SHARD_SPEED := 30.0
+const SPARK_RANGE := 18.0
+const SPARK_JUMP := 6.0
+const STONE_RANGE := 16.0
+const STONE_RADIUS := 2.6
+const BLINK_DIST := 7.0
+const WARD_TIME := 5.0
+
+
+## Cast `kind` from the player. Returns false if it fizzled (nothing to hit).
+static func cast(p: Player, kind: String, mult: float) -> bool:
+	var st: Dictionary = Game.stats
+	var power: float = float(st.spell_power) * mult
+	var base: float = float(st.damage) * power
+	var eye: Vector3 = p.camera.global_position
+	var dir: Vector3 = -p.camera.global_transform.basis.z
+	var col: Color = ItemDB.spell_info(kind).color
+	var crit: bool = st.mgem == "amethyst" and randf() < float(st.crit)
+	var cm: float = float(st.crit_mult) if crit else 1.0
+	match kind:
+		"arcane":
+			var ab := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * SHARD_SPEED, base * 0.7 * cm, kind, col, 0.14)
+			ab.crit = crit
+		"firebolt":
+			var b := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * BOLT_SPEED, base * 1.0 * cm, kind, col, 0.2)
+			b.splash = 1.8
+			b.crit = crit
+		"frost":
+			for a in [-7.0, 0.0, 7.0]:
+				var d := dir.rotated(Vector3.UP, deg_to_rad(a))
+				var b := PlayerBolt.fire(p.get_parent(), eye + d * 0.6, d * SHARD_SPEED, base * 0.4 * cm, kind, col, 0.13)
+				b.crit = crit
+		"spark":
+			var first := _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
+			if first == null:
+				return false
+			var hit: Array = [first]
+			var from := eye + dir * 0.5 + Vector3.DOWN * 0.3
+			var dmg := base * 0.7 * cm
+			var cur: Enemy = first
+			for k in 4:
+				_beam(p.get_parent(), from, cur.center(), col)
+				_hurt(p, cur, dmg, crit, kind)
+				from = cur.center()
+				dmg *= 0.8
+				var nxt: Enemy = null
+				var best := SPARK_JUMP
+				for node in p.get_tree().get_nodes_in_group("Enemy"):
+					var e := node as Enemy
+					if e == null or e.is_dead or hit.has(e):
+						continue
+					var dd: float = e.center().distance_to(from)
+					if dd < best:
+						best = dd
+						nxt = e
+				if nxt == null:
+					break
+				hit.append(nxt)
+				cur = nxt
+		"stone":
+			var space := p.get_world_3d().direct_space_state
+			var q := PhysicsRayQueryParameters3D.create(eye, eye + dir * STONE_RANGE, 1)
+			q.exclude = [p.get_rid()]
+			var r := space.intersect_ray(q)
+			var at: Vector3 = (r.position as Vector3) if not r.is_empty() else eye + dir * STONE_RANGE
+			var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 12.0, 1)
+			var g := space.intersect_ray(down)
+			if not g.is_empty():
+				at = g.position
+			FX.dust_ring(p.get_parent(), at + Vector3.UP * 0.05, STONE_RADIUS * 0.6)
+			var dmg := base * 1.4 * cm
+			p.get_tree().create_timer(0.35).timeout.connect(func():
+				if not is_instance_valid(p):
+					return
+				FX.burst(p.get_parent(), at + Vector3.UP * 0.3, col, 22, 5.0)
+				FX.dust_ring(p.get_parent(), at + Vector3.UP * 0.05, STONE_RADIUS)
+				for node in p.get_tree().get_nodes_in_group("Enemy"):
+					var e := node as Enemy
+					if e and not e.is_dead and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < STONE_RADIUS + e.body_radius:
+						_hurt(p, e, dmg, crit, kind)
+						e.stagger(1.0)
+			)
+		"blink":
+			var space := p.get_world_3d().direct_space_state
+			var flat := Vector3(dir.x, 0, dir.z).normalized()
+			if flat == Vector3.ZERO:
+				return false
+			var start := p.global_position
+			var q := PhysicsRayQueryParameters3D.create(start, start + flat * BLINK_DIST, 1)
+			q.exclude = [p.get_rid()]
+			var r := space.intersect_ray(q)
+			var to: Vector3 = start + flat * BLINK_DIST
+			if not r.is_empty():
+				to = (r.position as Vector3) - flat * 0.7
+			FX.burst(p.get_parent(), start, col, 14, 3.0)
+			p.global_position = to
+			p.health_component.grant_invuln(0.25)
+			FX.burst(p.get_parent(), to, col, 14, 3.0)
+		"ward":
+			p.ward_hp = float(st.max_health) * 0.3 * power
+			p.ward_max = p.ward_hp
+			p.ward_t = WARD_TIME
+			FX.burst(p.get_parent(), p.global_position + Vector3.UP, col, 30, 4.0, 0.2, 0.0, 0.6)
+			_ward_shell(p, col)
+			p.get_tree().call_group("HUD", "ward_flash", "cast")
+			DamageNumber.spawn(p.get_parent(), p.global_position + p.fwd_point(2.0) + Vector3.UP * 0.8, "WARD", col)
+	return true
+
+
+## A bolt landed. Splash for Firebolt; on-hit effects for everything.
+static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
+	var p := b.get_tree().get_first_node_in_group("Player") as Player
+	FX.burst(b.get_parent(), b.global_position, b.color, 10 if b.splash <= 0.0 else 18, 3.0)
+	if p == null:
+		return
+	if target != null and not target.is_dead:
+		_hurt(p, target, b.damage, b.crit, b.kind)
+	if b.splash > 0.0:
+		for node in b.get_tree().get_nodes_in_group("Enemy"):
+			var e := node as Enemy
+			if e and e != target and not e.is_dead and e.center().distance_to(b.global_position) < b.splash + e.body_radius:
+				_hurt(p, e, b.damage * 0.5, b.crit, b.kind)
+
+
+## Damage + the scroll's own effect + the staff gem's.
+static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String) -> void:
+	var st: Dictionary = Game.stats
+	var atk := Attack.new(dmg, p, 3.0)
+	atk.crit = crit
+	var was_alive := not e.is_dead
+	e.set_meta("spell_hit", true)
+	e.take_hit(atk)
+	match kind:
+		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
+		"frost": e.apply_slow(0.4, 2.0)
+	match st.mgem:
+		"ruby": e.apply_burn(dmg * 0.4, 3.0)
+		"sapphire": e.apply_slow(0.4, 2.5)
+		"topaz": e.stagger(float(st.mgem_amt))
+		"emerald":
+			var heal: float = p.health_component.MaxHealth * float(st.mgem_amt) / 100.0
+			p.health_component.heal(heal)
+		"opal":
+			if was_alive and e.is_dead:
+				p.spell_charges = mini(p.spell_charges + 1, int(st.spell_charges))
+	if is_instance_valid(e):
+		e.remove_meta("spell_hit")
+
+
+## Enemy closest to the crosshair inside a cone, with line of sight.
+static func _aim_enemy(p: Player, eye: Vector3, dir: Vector3, rng: float, cone: float) -> Enemy:
+	var space := p.get_world_3d().direct_space_state
+	var best: Enemy = null
+	var best_a := cone
+	for node in p.get_tree().get_nodes_in_group("Enemy"):
+		var e := node as Enemy
+		if e == null or e.is_dead:
+			continue
+		var to: Vector3 = e.center() - eye
+		if to.length() > rng:
+			continue
+		var a: float = rad_to_deg(dir.angle_to(to))
+		if a > best_a:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(eye, e.center(), 1)
+		q.exclude = [p.get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			continue
+		best_a = a
+		best = e
+	return best
+
+
+## A short-lived glowing line (lightning).
+## A golden shell that blooms out from the player (seen from inside as a wave rushing outward).
+static func _ward_shell(p: Player, col: Color) -> void:
+	var m := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 1.0
+	sph.height = 2.0
+	sph.radial_segments = 24
+	sph.rings = 12
+	m.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.55)
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(m)
+	m.position = Vector3.UP * 1.0
+	m.scale = Vector3.ONE * 0.4
+	var tw := m.create_tween().set_parallel(true)
+	tw.tween_property(m, "scale", Vector3.ONE * 5.0, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.55)
+	tw.chain().tween_callback(m.queue_free)
+
+
+static func _beam(parent: Node, a: Vector3, b: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 0.06, 1.0)
+	mi.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col.lightened(0.5)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var d := b - a
+	mi.global_position = a + d * 0.5
+	if d.length() > 0.05:
+		mi.look_at(b, Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.RIGHT)
+	mi.scale = Vector3(1, 1, d.length())
+	mi.get_tree().create_timer(0.14).timeout.connect(mi.queue_free)

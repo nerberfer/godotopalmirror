@@ -1,0 +1,40 @@
+[gd_scene load_steps=6 format=3 uid="uid://b5gwsnicvt1gl"]
+
+[ext_resource type="Script" uid="uid://idf4amhlipmp" path="res://scripts/World/dungeon.gd" id="1_s"]
+[ext_resource type="MeshLibrary" uid="uid://dit5umfvw78u7" path="res://assets/tileset.tres" id="2_lib"]
+[ext_resource type="PackedScene" uid="uid://b0gja1f5vysmq" path="res://scenes/player.tscn" id="3_player"]
+
+[sub_resource type="Environment" id="Env_d"]
+background_mode = 1
+background_color = Color(0.01, 0.008, 0.015, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.36, 0.5, 1)
+ambient_light_energy = 0.22
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.6
+glow_bloom = 0.05
+fog_enabled = true
+fog_light_color = Color(0.05, 0.04, 0.09, 1)
+fog_density = 0.045
+
+[sub_resource type="NavigationMesh" id="NavMesh_d"]
+
+[node name="Dungeon" type="Node3D"]
+script = ExtResource("1_s")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_d")
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh_d")
+
+[node name="GridMap" type="GridMap" parent="NavigationRegion3D"]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)
+mesh_library = ExtResource("2_lib")
+cell_size = Vector3(1, 1, 1)
+cell_center_y = false
+
+[node name="Entities" type="Node3D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]

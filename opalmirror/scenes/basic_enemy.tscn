@@ -12,10 +12,6 @@
 radius = 0.135282
 height = 0.791742
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_md22f"]
-atlas = ExtResource("2_md22f")
-region = Rect2(0, 0, 256, 256)
-
 [sub_resource type="AtlasTexture" id="AtlasTexture_fn5nn"]
 atlas = ExtResource("2_md22f")
 region = Rect2(256, 0, 256, 256)
@@ -47,6 +43,10 @@ region = Rect2(1792, 0, 256, 256)
 [sub_resource type="AtlasTexture" id="AtlasTexture_aptn8"]
 atlas = ExtResource("2_md22f")
 region = Rect2(0, 256, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_md22f"]
+atlas = ExtResource("2_md22f")
+region = Rect2(0, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hdnrd"]
 atlas = ExtResource("2_md22f")
@@ -217,9 +217,6 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_md22f")
-}, {
-"duration": 1.0,
 "texture": SubResource("AtlasTexture_fn5nn")
 }, {
 "duration": 1.0,
@@ -242,6 +239,9 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_aptn8")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_md22f")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_hdnrd")
@@ -383,6 +383,8 @@ texture_filter = 0
 sprite_frames = SubResource("SpriteFrames_fn5nn")
 animation = &"Walk"
 autoplay = "Walk"
+frame = 29
+frame_progress = 0.472271
 speed_scale = 3.0
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]

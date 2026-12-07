@@ -1,0 +1,67 @@
+extends Area3D
+## Floating pickup: "shard" (XP), "coin" (money for merchants) or "potion" (heals).
+
+@export_enum("shard", "coin", "potion") var kind: String = "shard"
+@export var heal_amount: float = 30.0
+@export var magnet_range: float = 3.0
+@export var frames: int = 1
+@export var fps: float = 6.0
+
+## Dropped pickups pop up and fall to the floor; placed ones just hover.
+var pop := true
+
+var _t := 0.0
+var _vel := Vector3.ZERO
+var _falling := false
+var _collected := false
+
+@onready var sprite: Sprite3D = $Sprite3D
+
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+	_t = randf() * TAU
+	if pop:
+		_falling = true
+		_vel = Vector3(randf_range(-1, 1), 2.5, randf_range(-1, 1))
+
+func _physics_process(delta: float) -> void:
+	_t += delta
+	if frames > 1:
+		sprite.frame = int(_t * fps) % frames
+	if _falling:
+		_vel.y -= 9.8 * delta
+		var next := global_position + _vel * delta
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.3, next + Vector3.DOWN * 0.35, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and _vel.y < 0.0:
+			global_position = hit.position + Vector3.UP * 0.35
+			_falling = false
+		else:
+			global_position = next
+	else:
+		sprite.position.y = sin(_t * 3.0) * 0.06
+	# shards and coins drift toward a nearby player
+	if kind == "shard" or kind == "coin":
+		var p := get_tree().get_first_node_in_group("Player") as Node3D
+		if p:
+			var d := p.global_position - global_position
+			if d.length() < magnet_range:
+				global_position += d.normalized() * delta * (6.0 - d.length())
+
+func _on_body_entered(body: Node3D) -> void:
+	if _collected or not (body is Player):
+		return
+	if kind == "potion":
+		if not Game.add_potion():
+			return   # flask full: leave it for later
+		get_tree().call_group("HUD", "show_pickup", "+ Healing dose", Color(1.0, 0.5, 0.5))
+	elif kind == "coin":
+		Game.add_coins(1)
+	else:
+		Game.add_xp(1)
+	_collected = true
+	set_deferred("monitoring", false)
+	var tw := create_tween()
+	tw.tween_property(sprite, "scale", Vector3.ONE * 1.6, 0.1)
+	tw.parallel().tween_property(sprite, "modulate:a", 0.0, 0.15)
+	tw.tween_callback(queue_free)

@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/sand_sentry.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/sand_sentry_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/sand_sentry_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shoot.gd" id="s2"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/sand_bolt.tscn" id="p_bolt"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.55
+height = 2.6
+
+[node name="SandSentry" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Sand Sentry"
+max_health = 70.0
+walk_speed = 0.0
+run_speed = 0.0
+chase_distance = 15.0
+attack_damage = 10.0
+attack_gap = 0.9
+knockback_resist = 1.0
+shard_drop = Vector2i(2, 3)
+potion_chance = 0.1
+body_height = 2.6
+body_radius = 0.55
+shadow_size = 1.1
+anims = {"float": [0, 3, 3.0], "charge_bolt": [4, 6, 1.0, false], "charge_fan": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
+idle_anim = "float"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 12
+pixel_size = 0.025
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "EnemyKite"
+
+[node name="EnemyKite" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+
+[node name="Bolt" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 1.5
+max_range = 15.0
+cooldown = 1.6
+weight = 1.5
+windup = 0.6
+return_state = "EnemyKite"
+projectile = ExtResource("p_bolt")
+anim = "charge_bolt"
+speed = 9.0
+
+[node name="Fan" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+min_range = 1.5
+max_range = 10.0
+cooldown = 5.0
+weight = 1.0
+windup = 0.9
+damage_mult = 0.7
+return_state = "EnemyKite"
+projectile = ExtResource("p_bolt")
+anim = "charge_fan"
+count = 7
+spread_deg = 80.0
+speed = 6.0

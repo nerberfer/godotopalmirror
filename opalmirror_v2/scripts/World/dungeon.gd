@@ -1,0 +1,1738 @@
+extends Node3D
+## Main scene: builds a new random floor every time it loads, then wires up the
+## player, HUD, enemies, loot and the exit.
+
+const ENEMY_SCENES := {
+	"opalbuster": preload("res://scenes/enemies/opalbuster.tscn"),
+	"geodeback": preload("res://scenes/enemies/geodeback.tscn"),
+	"wisp": preload("res://scenes/enemies/crystal_wisp.tscn"),
+	"scarab": preload("res://scenes/enemies/sand_scarab.tscn"),
+	"sentry": preload("res://scenes/enemies/sand_sentry.tscn"),
+	"burrower": preload("res://scenes/enemies/dune_burrower.tscn"),
+	"puffer": preload("res://scenes/enemies/spore_puffer.tscn"),
+	"lasher": preload("res://scenes/enemies/vine_lasher.tscn"),
+	"toad": preload("res://scenes/enemies/toad_leaper.tscn"),
+}
+const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
+const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
+const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
+const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
+const CHEST_SCENE := preload("res://scenes/world/chest.tscn")
+
+# MeshLibrary item ids (assets/tileset.tres)
+const TILE_WALL := 0
+const TILE_CORNER_OUT := 1   # walls on two adjacent sides
+const TILE_FLOOR := 2
+const TILE_CORNER_IN := 3    # ceiling bevel where two walls meet at a convex corner
+
+## Optional fixed seed for debugging a specific layout (-1 = random).
+@export var debug_seed: int = -1
+
+@onready var nav_region: NavigationRegion3D = $NavigationRegion3D
+@onready var grid: GridMap = $NavigationRegion3D/GridMap
+@onready var entities: Node3D = $Entities
+@onready var player: Player = $Player
+var hud = null   # the HUD lives outside the low-res world viewport (see game_root.tscn)
+const HUD_SCENE := preload("res://scenes/ui/hud.tscn")
+
+var gen := DungeonGenerator.new()
+var theme: Dictionary = {}
+var dresser := LevelDresser.new()
+const ROOM_HEIGHT := 6.0          # sandbox hub ceiling (corridors stay at the tile kit's 3.75 m)
+const ROOM_HEIGHT_RANGE := Vector2(5.0, 8.0)   # other rooms: varies, bigger rooms tend taller
+var tall_rooms: Dictionary = {}    # room index -> ceiling height: high-ceiling rooms
+var vault_room := -1               # this floor's treasure room: a tall shaft with a jump puzzle
+var vault: JumpPuzzle = null
+var splits: Dictionary = {}        # room index -> RoomLayout (archetype: levels, ramps, perches...)
+var cell_level: Dictionary = {}    # cell -> floor height (raised / sunken / ramp middle)
+var room_base: Dictionary = {}     # room -> its floor height (rooms sit at different heights)
+var corridor_y: Dictionary = {}    # corridor cell -> floor height
+var corridor_ramps: Dictionary = {} # corridor stair cells (same format as RoomLayout ramps)
+var corridor_ceil: Dictionary = {}  # corridor cell -> ceiling height, where it climbs (flat, over the top of the climb)
+var deck_level: Dictionary = {}    # cell -> deck top (walkways over open floor; the floor stays at cell_level)
+## Chance a wisp (the ranged enemy) starts up on a deck when its room has one.
+const DECK_RANGED_CHANCE := 0.7
+var _rebake_pending := false
+var _enemies_alive := 0
+var _kills := 0
+var _required := 1
+var _portal = null
+var _leaving := false
+# ---- full clear: kill everything (Splitting minions too) for a chest at the mirror,
+# better the faster you were. The clock runs from spawn and stops while the game is
+# paused (every menu pauses). The big map doesn't stop it.
+const PAR_BASE := 15.0         # s
+const PAR_PER_ENEMY := 5.5     # s per enemy the floor starts with
+const PAR_PER_ROOM := 4.0      # s per room
+const PAR_FLOOR_TIGHTEN := 0.04  # par shrinks 4% per floor (you get stronger and faster)...
+const PAR_FLOOR_MIN := 0.65      # ...down to 65%
+const SILVER_MULT := 1.6       # silver up to this x par; any slower full clear is bronze
+const CLEAR_LOG := "user://clear_times.csv"   # every full clear, for tuning par
+## Opening the vault chest pushes both chest deadlines back, so the vault is never a
+## time loss if you're quick at it (and nothing pauses, so nothing to exploit).
+const VAULT_BONUS_BASE := 25.0
+const VAULT_BONUS_PER_FLOOR := 2.5
+const VAULT_BONUS_MAX := 45.0
+var _bonus := 0.0
+var _par_enemies := 0
+const CLEAR_COLORS := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+var _clear_t := 0.0
+var _par := 60.0
+var _cleared := false
+# ---- great rooms: shard trails, a high cache, an ambush on entry, sometimes launch vents ----
+const AMBUSH_DROP := 3.5           # enemies drop in from this high
+const VENT_CHANCE := 0.5           # each great room's random twist: launch vents
+var _room_of: Dictionary = {}      # cell -> room index
+var _ambush_left: Dictionary = {}  # great room -> ambushers still alive (-1 = not triggered yet)
+
+
+func _ready() -> void:
+	add_to_group("Dungeon")
+	hud = get_tree().get_first_node_in_group("HUD")
+	if hud == null:   # running dungeon.tscn directly (F6): make our own HUD
+		hud = HUD_SCENE.instantiate()
+		add_child(hud)
+	if Game.sandbox and Game.sandbox_great != "":
+		gen.make_sandbox_great(Game.sandbox_great == "vertical_shaft")
+	elif Game.sandbox:
+		gen.make_sandbox_hub()
+	else:
+		gen.generate(Game.floor_num, debug_seed)
+		# never ship a 1-room floor, and make sure one room is roomy enough for the vault
+		for k in 30:
+			if gen.rooms.size() >= 3 and not _vault_candidates().is_empty():
+				break
+			gen.generate(Game.floor_num)
+	_pick_tall_rooms()
+	# floor theme: textures, light, fog (never the same as the previous floor)
+	var ti := Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)
+	Game.last_theme = ti
+	theme = LevelTheme.THEMES[ti]
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	# corridors after the theme is set: they use its materials
+	gen.find_chamfers()                 # diagonal walls at rooms' outer corners
+	_build_corridors()
+	var cell_h := {}      # cell -> its room's ceiling height (where rooms touch)
+	for i in tall_rooms:
+		for c in gen.room_cells[i]:
+			cell_h[c] = tall_rooms[i]
+	for i in tall_rooms:
+		# sandbox rooms each show off a theme: build their walls in it
+		var rt: int = DungeonGenerator.SANDBOX_ROOMS[i - 1][3] if Game.sandbox and i > 0 else -1
+		PropMesh.set_theme(LevelTheme.THEMES[rt] if rt >= 0 else theme)
+		var lay: Dictionary = {}
+		if splits.has(i):
+			lay = {"levels": splits[i].levels, "ramps": splits[i].ramps, "round": splits[i].round_cells,
+				"decks": splits[i].decks, "rails": splits[i].rails, "posts": splits[i].posts,
+				"deck_ramps": splits[i].deck_ramps, "plats": splits[i].plats}
+		# each room is built at 0 under a holder lifted to its base height
+		var b := float(room_base.get(i, 0.0))
+		var holder := Node3D.new()
+		holder.position.y = b
+		nav_region.add_child(holder)
+		var ceil_holder := Node3D.new()
+		ceil_holder.position.y = b
+		add_child(ceil_holder)
+		var door_y := {}
+		for c: Vector2i in gen.room_cells[i]:
+			for d: Vector2i in DungeonGenerator.DIRS4:
+				var n: Vector2i = c + d
+				if gen.cells.has(n) and not gen.room_cells[i].has(n):
+					door_y[n] = float(cell_level.get(n, 0.0)) - b
+		var room_theme: Dictionary = LevelTheme.THEMES[rt] if rt >= 0 else theme
+		var style := "cave" if CAVE_THEMES.has(String(room_theme.id)) else "angled"
+		var rbody := TallRoom.build(holder, gen, i, cell_to_world, grid.scale.x, tall_rooms[i], cell_h, lay, ceil_holder, door_y, style)
+		if i == vault_room:
+			rbody.add_to_group("NoHook")      # vault walls / ceiling: hook-proof (rings only)
+			if rbody.has_meta("ceiling"):
+				(rbody.get_meta("ceiling") as Node).add_to_group("NoHook")
+	PropMesh.set_theme(theme)
+	if vault:
+		vault.build(nav_region, Color(theme.torch))
+		_block_vault_cells()
+	# torches, props and wall decor (marks solid props in gen.blocked, so do it before spawning)
+	dresser.gen = gen
+	dresser.theme = theme
+	dresser.rng = gen.rng
+	dresser.parent = entities
+	dresser.to_world = cell_to_world
+	dresser.s = grid.scale.x
+	dresser.tall_rooms = tall_rooms
+	dresser.vault_room = vault_room
+	dresser.room_base = room_base
+	dresser.shaft_rooms = _shafts
+	for i in splits:
+		for c in splits[i].ramps:
+			dresser.ramp_cells[c] = true
+		for c in (splits[i] as RoomLayout).void_cells:
+			dresser.void_cells[c] = true
+		dresser.layout_rooms[i] = true
+	dresser.solid_parent = nav_region   # solid things must sit under the nav region to be baked
+	if Game.sandbox:
+		_theme_sandbox_rooms()
+	dresser.dress(Game.sandbox)
+	_dress_layouts()
+	_dress_great_rooms()
+	_dress_shafts()
+	_dress_alcoves()
+	_place_merchant()
+
+	# Player goes in first so enemies can find them.
+	player.global_position = cell_to_world(gen.centers[gen.start_room]) + Vector3(0.75, 1.1, 0.75)
+	if not Game.sandbox:
+		_face_player_toward_exit()
+		_spawn_exit()
+		_spawn_enemies()
+		_spawn_loot()
+		_spawn_chests()
+
+	player.died.connect(_on_player_died)
+	player.damaged.connect(hud.flash_damage)
+	player.health_component.health_changed.connect(hud.set_health)
+	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+	if Game.sandbox and vault:
+		_spawn_vault_chest()
+	if Game.sandbox:
+		hud.set_sandbox()
+		hud.setup_minimap(gen, grid, null, true)
+		hud.show_message("SANDBOX\n%s" % theme.name)
+	else:
+		hud.set_floor(Game.floor_num)
+		hud.set_mirror(_kills, _required, _enemies_alive)
+		hud.setup_minimap(gen, grid, _portal, false)
+		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
+
+	# GridMap builds its collision on the next frame; bake navigation after that.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_bake_navigation()
+
+
+# ---------------- level geometry ----------------
+
+const ROT_ANGLES := [0.0, PI / 2.0, PI, -PI / 2.0]
+
+func _rot(v: Vector2i, a: float) -> Vector2i:
+	return Vector2i(roundi(v.x * cos(a) + v.y * sin(a)), roundi(-v.x * sin(a) + v.y * cos(a)))
+
+func _orient(a: float) -> int:
+	return grid.get_orthogonal_index_from_basis(Basis(Vector3.UP, a))
+
+## Picks the right kit piece + rotation for every floor cell based on which
+## neighbours are empty. (Wall piece's wall faces local -Z; corner-out has
+## walls on local -Z and +X; corner-in's bevel sits at the +X/-Z corner.)
+## Every room has a high ceiling (ROOM_HEIGHT) so there's room to wall-jump in a
+## fight; corridors stay low. Each floor's vault (treasure room) is taller still,
+## with a jump puzzle up to its chest. In the sandbox the storeroom is the vault,
+## for the floor picked in the F1 panel.
+func _pick_tall_rooms() -> void:
+	_shafts.clear()
+	tall_rooms.clear()
+	splits.clear()
+	cell_level.clear()
+	deck_level.clear()
+	vault_room = -1
+	vault = null
+	for i in gen.rooms.size():
+		# 5-8 m: a size-based lean plus some randomness
+		var size_k := clampf((gen.room_cells[i].size() - 30.0) / 110.0, 0.0, 1.0)
+		var hgt := lerpf(ROOM_HEIGHT_RANGE.x, ROOM_HEIGHT_RANGE.y, size_k * 0.6 + gen.rng.randf() * 0.4)
+		tall_rooms[i] = ROOM_HEIGHT if Game.sandbox and i == 0 else snappedf(hgt, 0.25)
+	var vault_floor := Game.floor_num
+	if Game.sandbox:
+		if Game.sandbox_great == "" and JumpPuzzle.room_fits(gen, 1):
+			vault_room = 1
+		vault_floor = Game.sandbox_vault_floor
+	else:
+		var cands := _vault_candidates()
+		if not cands.is_empty():
+			vault_room = cands[gen.rng.randi_range(0, cands.size() - 1)]
+	_add_recesses()
+	_pick_split_levels()
+	_assign_heights()
+	if vault_room < 0:
+		return
+	vault = JumpPuzzle.new()
+	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class == "grappler")
+	if vault.ok:
+		tall_rooms[vault_room] = maxf(vault.height, ROOM_HEIGHT)
+	else:
+		vault_room = -1
+		vault = null
+
+
+## Something fell into an abyss: the player loses some health and is put back where
+## they last stood; enemies are gone for good.
+func _on_void_entered(body: Node3D) -> void:
+	if body is Player:
+		(body as Player).void_out(VOID_DAMAGE)
+	elif body.is_in_group("Enemy") and body.get("health_component") != null:
+		var hc = body.get("health_component")
+		hc._invuln = 0.0
+		hc.damage(Attack.new(999999.0, null, 0.0))
+
+
+## Shaped walls: alcoves cut back into some rooms' walls (2 cells wide, 1-2 deep), where
+## there's solid rock behind - never next to another room or corridor. Some hold a little
+## loot. Not in the start / exit rooms, the vault or the sandbox.
+var _alcoves: Array = []      # [room, inner cell] for loot
+
+func _add_recesses() -> void:
+	_alcoves.clear()
+	if Game.sandbox:
+		return
+	for i in gen.rooms.size():
+		if i == gen.start_room or i == gen.exit_room or i == vault_room or gen.rng.randf() > 0.55:
+			continue
+		var own: Dictionary = gen.room_cells[i]
+		var want := gen.rng.randi_range(1, 3)
+		var edge: Array = []
+		for c in own:
+			for d in DungeonGenerator.DIRS4:
+				if not gen.cells.has(c + d):
+					edge.append([c, d])
+		edge.shuffle()
+		for e in edge:
+			if want <= 0:
+				break
+			var c: Vector2i = e[0]
+			var d: Vector2i = e[1]
+			var side := Vector2i(d.y, d.x)
+			# the wall must run straight here (both cells along it are this room's, walled)
+			if not own.has(c + side) or gen.cells.has(c + side + d):
+				continue
+			var depth := gen.rng.randi_range(1, 2)
+			var cut: Array = []
+			for k in range(1, depth + 1):
+				cut.append(c + d * k)
+				cut.append(c + side + d * k)
+			var ok := true
+			for q in cut:
+				if q.x < 1 or q.y < 1 or q.x >= DungeonGenerator.GRID_W - 1 or q.y >= DungeonGenerator.GRID_H - 1:
+					ok = false
+				for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+					var nb: Vector2i = q + dd
+					if gen.cells.has(nb) and not own.has(nb):
+						ok = false          # another room / corridor right behind: keep the rock
+			if not ok:
+				continue
+			for q in cut:
+				own[q] = true
+				gen.cells[q] = true
+			var r: Rect2i = gen.rooms[i]
+			for q in cut:
+				r = r.expand(q).expand(q + Vector2i.ONE)
+			gen.rooms[i] = r
+			_alcoves.append([i, cut[cut.size() - 1]])
+			want -= 1
+
+
+## Room archetypes (RoomLayout): column forests, sunken arenas, split-level halls,
+## terraced caverns. Not in the start room, exit room, vault or sandbox hub; some
+## rooms stay flat. Ramps, stairs and jump-only perches are kept clear of props/spawns.
+const LAYOUT_WEIGHTS := {"flat": 0.07, "column_forest": 0.06, "sunken_arena": 0.08, "split_hall": 0.07,
+	"terraced": 0.06, "spiral": 0.05, "central_abyss": 0.07, "pillar_gauntlet": 0.06, "asym_pillars": 0.05, "overlapping": 0.06,
+	"descending_pits": 0.05, "ramp_playground": 0.05, "floating_islands": 0.05, "broken_bridge": 0.05, "wall_run": 0.04,
+	"mezzanine": 0.07, "courtyard": 0.06}
+## Great rooms (big, floor 2+) pick from these instead.
+const GREAT_WEIGHTS := {"grand_atrium": 0.35, "descending_pits": 0.2, "broken_bridge": 0.2, "courtyard": 0.15,
+	"floating_islands": 0.1}
+const VOID_DAMAGE := 0.15      # fraction of max health for falling into an abyss
+
+func _pick_split_levels() -> void:
+	Enemy.pit_spots.clear()
+	# a Vertical Shaft on some floors: a medium room with a dead-end neighbour to lift
+	if not Game.sandbox and Game.floor_num >= 2 and gen.rng.randf() < SHAFT_CHANCE:
+		var cands: Array = []
+		for i in gen.rooms.size():
+			var r: Rect2i = gen.rooms[i]
+			if i == gen.start_room or i == gen.exit_room or i == vault_room or gen.shapes[i] != "rect":
+				continue                # the platform ring follows a rectangle's walls
+			if r.size.x < 8 or r.size.y < 8 or r.size.x > 16 or r.size.y > 16:
+				continue
+			if gen.room_cells[i].size() != r.size.x * r.size.y - 4:
+				continue                # a plain rectangle (no cuts or notches) for the platform ring
+			var top := _shaft_top(i)
+			if top >= 0 and _link_count(i) == 2:      # one way in, one way out
+				cands.append([i, top])
+		if not cands.is_empty():
+			var pick: Array = cands[gen.rng.randi_range(0, cands.size() - 1)]
+			_shafts[pick[0]] = pick[1]
+	for i in gen.rooms.size():
+		if i == gen.start_room or i == gen.exit_room or i == vault_room or (Game.sandbox and i == 0):
+			continue
+		# weighted pick; if it doesn't fit, try the others in random order
+		var order: Array = []
+		var r := gen.rng.randf()
+		var great := gen.shapes[i] == "great"
+		if _shafts.has(i):
+			continue                    # a Vertical Shaft: built later, once the heights are known
+		var table: Dictionary = GREAT_WEIGHTS if great else LAYOUT_WEIGHTS
+		for k in table:
+			r -= float(table[k])
+			if r <= 0.0:
+				order.append(k)
+				break
+		if great:
+			# the other big archetypes next, in random order
+			var big: Array = RoomLayout.GREAT_KINDS.duplicate()
+			big.shuffle()
+			for k in big:
+				if not order.has(k):
+					order.append(k)
+		if Game.sandbox:
+			# the F1 room picker, or a mix (each test room a different type)
+			order = [Game.sandbox_layout if Game.sandbox_layout != "" else RoomLayout.KINDS[i % RoomLayout.KINDS.size()]]
+			if Game.sandbox_great == "vertical_shaft":
+				if i == 1:
+					var st := _shaft_top(i)
+					if st >= 0:
+						_shafts[i] = st
+				continue
+			if Game.sandbox_great != "":
+				if not great:
+					continue            # the big-room test: only the great room gets a type
+				order = [Game.sandbox_great]
+		if order.is_empty() or order[0] == "flat":
+			continue
+		# fallbacks: the others in random order, the two that fit almost anywhere last
+		var rest: Array = RoomLayout.KINDS.duplicate()
+		rest.erase("column_forest")
+		rest.erase("asym_pillars")
+		rest.shuffle()
+		rest.append_array(["asym_pillars", "column_forest"])
+		for k in rest:
+			if not order.has(k):
+				order.append(k)
+		var lay: RoomLayout = null
+		for k in order:
+			var depth := maxi(2, Game.sandbox_vault_floor) if Game.sandbox else Game.floor_num
+			var cand := RoomLayout.new(gen, i, depth, gen.rng)
+			if cand.build(k):
+				lay = cand
+				break
+		if lay == null:
+			continue
+		splits[i] = lay
+		# headroom: 3.75 m over the highest floor you fight on, 2.5 m over the tallest top
+		tall_rooms[i] = maxf(float(tall_rooms[i]), maxf(lay.max_walk() + 3.75, lay.max_top() + 2.5))
+		for c in lay.levels:
+			cell_level[c] = lay.levels[c]
+		for c in lay.ramps:
+			cell_level[c] = (float(lay.ramps[c].lo) + float(lay.ramps[c].hi)) * 0.5
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.perch:
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.void_cells:
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.decks:
+			deck_level[c] = lay.decks[c]
+			gen.reserved[c] = true          # nothing tall under a deck (the floor stays walkable)
+		# spots over pits and chasms, at walkway height, for the wisps to hover out to
+		for c in lay.own:
+			if lay.void_cells.has(c) or (not lay.perch.has(c) and not lay.ramps.has(c) and lay.h(c) < -1.0):
+				var w := cell_to_world(c)
+				Enemy.pit_spots.append(Vector3(w.x, 0.0, w.z))
+		# the foot and top of every ramp stay clear too
+		for c in lay.ramps:
+			var u: Vector2i = lay.ramps[c].u
+			for e in [c + u, c - u]:
+				if not lay.ramps.has(e) and gen.room_cells[i].has(e):
+					gen.reserved[e] = true
+
+
+# ---------------- rooms at different heights ----------------
+# Each room gets a base height (steps of 1.5 m; the span grows with depth). Corridors
+# (almost always room-to-room) either climb with stairs on a straight run, or stay at
+# the higher room's height and arrive at a raised doorway in the lower room: a landing
+# with stairs down, or (some) step blocks you mantle up. Rooms are built at 0 and
+# lifted (holders in the build loop); cell_level / deck_level hold absolute heights.
+
+const HEIGHT_STEP := 1.5
+## Floor themes whose rooms get rough cave walls (the rest: clean angled ones).
+const CAVE_THEMES := ["amethyst", "grotto", "ember"]
+const SHAFT_CHANCE := 0.5          # a floor (2+) gets a Vertical Shaft
+
+## How high a Vertical Shaft climbs.
+static func shaft_height(f: int) -> float:
+	return 18.0 if f <= 3 else (24.0 if f <= 6 else 30.0)
+var _shafts: Dictionary = {}       # shaft room -> the room its high doorway leads to
+const CLIMB_CHANCE := 0.0          # corridors stay flat (stairs in them broke your stride); they climb only
+								   # into the vault or where a raised doorway won't fit, under a high flat ceiling
+const JUMP_ONLY_CHANCE := 0.3      # a raised doorway gets step blocks instead of stairs
+const STAIR_RISE := 1.0            # corridor stairs: up to 1 m per 1.5 m cell
+
+## How far apart (lowest to highest room) a floor's rooms can be.
+static func height_span(f: int) -> float:
+	if f <= 1:
+		return 3.0
+	if f <= 3:
+		return 4.5
+	if f <= 5:
+		return 6.0
+	if f <= 7:
+		return 9.0
+	return 12.0
+
+
+func _assign_heights() -> void:
+	room_base.clear()
+	corridor_y.clear()
+	corridor_ramps.clear()
+	corridor_ceil.clear()
+	for i in gen.rooms.size():
+		room_base[i] = 0.0
+	if Game.sandbox and _shafts.is_empty():
+		return                          # the sandbox stays level (except the shaft test)
+	var comps := _corridor_comps()
+	# base heights: a walk over the room graph from the vault (kept at 0) or the start
+	var span := height_span(maxi(2, Game.sandbox_vault_floor) if Game.sandbox else Game.floor_num)
+	var steps := int(span / HEIGHT_STEP)
+	var root := vault_room if vault_room >= 0 else gen.start_room
+	var done := {root: true}
+	room_base[root] = 0.0 if vault_room >= 0 else HEIGHT_STEP * gen.rng.randi_range(0, steps)
+	var queue: Array = [root]
+	while not queue.is_empty():
+		var i: int = queue.pop_front()
+		for comp in comps:
+			if not comp.doors.has(i):
+				continue
+			for j in comp.doors:
+				if done.has(j):
+					continue
+				var r := gen.rng.randf()
+				var delta := -3.0 if r < 0.15 else (-1.5 if r < 0.45 else (0.0 if r < 0.55 else (1.5 if r < 0.85 else 3.0)))
+				room_base[j] = clampf(float(room_base[i]) + delta, 0.0, span)
+				done[j] = true
+				queue.append(j)
+	# never a flat floor: even floor 1 asks you to climb somewhere
+	var lo := INF
+	var hi := -INF
+	for i in room_base:
+		lo = minf(lo, float(room_base[i]))
+		hi = maxf(hi, float(room_base[i]))
+	if hi - lo < 0.01 and gen.rooms.size() > 1:
+		var pick := gen.exit_room if gen.exit_room != root else (root + 1) % gen.rooms.size()
+		room_base[pick] = float(room_base[pick]) + HEIGHT_STEP
+	# shafts: at their lower neighbours' level, the top room a full storey or more above
+	for sh in _shafts:
+		var lowest := INF
+		for comp in comps:
+			if comp.doors.has(sh):
+				for r in comp.doors:
+					if r != sh and r != _shafts[sh]:
+						lowest = minf(lowest, float(room_base[r]))
+		if lowest < INF:
+			room_base[sh] = lowest
+		var top_h := shaft_height(maxi(2, Game.sandbox_vault_floor) if Game.sandbox else Game.floor_num)
+		room_base[_shafts[sh]] = float(room_base[sh]) + top_h
+	# corridors
+	for comp in comps:
+		var rs: Array = comp.doors.keys()
+		var shaft := -1
+		for r in rs:
+			if _shafts.has(r):
+				shaft = r
+		if shaft >= 0:
+			# into a shaft: its doorways are its own business (_build_shafts)
+			var hs := 0.0
+			for r in rs:
+				hs = maxf(hs, float(room_base[r]))
+			var leads_up: bool = rs.has(_shafts[shaft])
+			if not leads_up and rs.size() == 2 and absf(float(room_base[rs[0]]) - float(room_base[rs[1]])) > 0.01 \
+					and _climb(comp, rs[0], rs[1]):
+				continue
+			for c in comp.cells:
+				corridor_y[c] = hs
+			for r in rs:
+				if r != shaft and hs - float(room_base[r]) > 0.01:
+					_raise_doorway(r, comp, hs - float(room_base[r]))
+			continue
+		var hc := 0.0
+		for r in rs:
+			hc = maxf(hc, float(room_base[r]))
+		if rs.is_empty():
+			for c in comp.cells:
+				corridor_y[c] = 0.0
+			continue
+		# the vault's puzzle wants its floor clear: corridors into it climb if they can
+		var want_climb := gen.rng.randf() < CLIMB_CHANCE or rs.has(vault_room)
+		if rs.size() == 2 and absf(float(room_base[rs[0]]) - float(room_base[rs[1]])) > 0.01 \
+				and want_climb and _climb(comp, rs[0], rs[1]):
+			continue
+		for c in comp.cells:
+			corridor_y[c] = hc
+		var failed := false
+		for r in rs:
+			var dh := hc - float(room_base[r])
+			if dh > 0.01 and not _raise_doorway(r, comp, dh):
+				failed = true
+		if failed and rs.size() == 2 and _climb(comp, rs[0], rs[1]):
+			continue
+		if failed:
+			push_warning("Dungeon: a raised doorway didn't fit")
+	_build_shafts(comps)
+	_apply_heights()
+
+
+## Corridor components: {"cells": [...], "doors": {room: [[room cell, dir into the corridor], ...]}}.
+func _corridor_comps() -> Array:
+	var room_of := {}
+	for i in gen.rooms.size():
+		for c in gen.room_cells[i]:
+			room_of[c] = i
+	var comps: Array = []
+	var seen := {}
+	for c0 in gen.cells:
+		if room_of.has(c0) or seen.has(c0):
+			continue
+		var cells: Array = []
+		var doors := {}
+		var stack: Array = [c0]
+		seen[c0] = true
+		while not stack.is_empty():
+			var a: Vector2i = stack.pop_back()
+			cells.append(a)
+			for d: Vector2i in DungeonGenerator.DIRS4:
+				var n: Vector2i = a + d
+				if not gen.cells.has(n):
+					continue
+				if room_of.has(n):
+					var r: int = room_of[n]
+					if not doors.has(r):
+						doors[r] = []
+					doors[r].append([n, -d])
+				elif not seen.has(n):
+					seen[n] = true
+					stack.append(n)
+		comps.append({"cells": cells, "doors": doors})
+	return comps
+
+
+## A room for a shaft's high doorway to lead to: a neighbour reached only through the
+## shaft (so lifting it doesn't strand anything else). -1 if none.
+func _shaft_top(i: int) -> int:
+	var comps := _corridor_comps()
+	var links := {}
+	for comp in comps:
+		for r in comp.doors:
+			links[r] = int(links.get(r, 0)) + 1
+	var cands: Array = []
+	for comp in comps:
+		if comp.doors.has(i) and comp.doors.size() == 2:
+			for j in comp.doors:
+				if j != i and int(links[j]) == 1 and j != vault_room:
+					cands.append(j)
+	return cands[gen.rng.randi_range(0, cands.size() - 1)] if not cands.is_empty() else -1
+
+
+func _link_count(i: int) -> int:
+	var n := 0
+	for comp in _corridor_comps():
+		if comp.doors.has(i):
+			n += 1
+	return n
+
+
+## Build each Vertical Shaft now that its doorways' heights are known (else fall back
+## to raised doorways in a plain room).
+func _build_shafts(comps: Array) -> void:
+	for sh in _shafts:
+		var b := float(room_base[sh])
+		var doors: Array = []
+		var by_comp: Array = []
+		for comp in comps:
+			if not comp.doors.has(sh):
+				continue
+			var cells: Array = []
+			var dh := 0.0
+			for e in comp.doors[sh]:
+				var m: Vector2i = e[0]
+				var dm: Vector2i = e[1]
+				dh = maxf(dh, float(corridor_y.get(m + dm, 0.0)) - b)
+				if not cells.has(m):
+					cells.push_front(m)
+			for e in comp.doors[sh]:
+				for k in range(1, 3):
+					var q: Vector2i = (e[0] as Vector2i) - (e[1] as Vector2i) * k
+					if gen.room_cells[sh].has(q) and not cells.has(q):
+						cells.append(q)
+			doors.append({"cells": cells, "dh": dh})
+			by_comp.append([comp, dh])
+		var lay := RoomLayout.new(gen, sh, Game.floor_num, gen.rng)
+		if lay.build_shaft(doors):
+			splits[sh] = lay
+			continue
+		push_warning("Dungeon: Vertical Shaft didn't fit; plain room with raised doorways")
+		for e in by_comp:
+			if float(e[1]) > 0.01:
+				_raise_doorway(sh, e[0], float(e[1]))
+
+
+## The keep cells in front of each door from this corridor into room r, raised dh.
+func _raise_doorway(r: int, comp: Dictionary, dh: float) -> bool:
+	var cells: Array = []
+	for e in comp.doors[r]:
+		var m: Vector2i = e[0]
+		var dm: Vector2i = e[1]
+		for k in 3:
+			var q: Vector2i = m - dm * k
+			if gen.room_cells[r].has(q) and not cells.has(q):
+				cells.append(q)
+	var lay: RoomLayout = splits.get(r)
+	var fresh := lay == null
+	if fresh:
+		lay = RoomLayout.new(gen, r, Game.floor_num, gen.rng)
+	# jump-only only where the room has another way in (enemies can still get around)
+	var jump_only := gen.rng.randf() < JUMP_ONLY_CHANCE and dh <= 4.5 and _door_count(r) >= 2
+	if not lay.add_landing(cells, dh, jump_only):
+		return false
+	if fresh:
+		splits[r] = lay
+	return true
+
+
+func _door_count(r: int) -> int:
+	var n := 0
+	var seen := {}
+	for c in gen.room_cells[r]:
+		for d: Vector2i in DungeonGenerator.DIRS4:
+			var q: Vector2i = c + d
+			if gen.cells.has(q) and not gen.room_cells[r].has(q) and not seen.has(q):
+				seen[q] = true
+				n += 1
+	return n / 2          # doorways are ~2 cells wide
+
+
+## Stairs on a straight run of the corridor between rooms a and b. False if there's
+## no straight run long enough.
+func _climb(comp: Dictionary, a: int, b: int) -> bool:
+	var dh := float(room_base[b]) - float(room_base[a])
+	var n := ceili(absf(dh) / STAIR_RISE - 0.0001)
+	var inside := {}
+	for c in comp.cells:
+		inside[c] = true
+	var dist := {}
+	var front: Array = []
+	for e in comp.doors[a]:
+		var c: Vector2i = e[0] + e[1]
+		if not dist.has(c):
+			dist[c] = 0
+			front.append(c)
+	var maxd := 0
+	while not front.is_empty():
+		var nxt: Array = []
+		for c: Vector2i in front:
+			for d: Vector2i in DungeonGenerator.DIRS4:
+				var q: Vector2i = c + d
+				if inside.has(q) and not dist.has(q):
+					dist[q] = int(dist[c]) + 1
+					maxd = maxi(maxd, int(dist[q]))
+					nxt.append(q)
+		front = nxt
+	var rows := {}
+	for c in dist:
+		var t: int = dist[c]
+		if not rows.has(t):
+			rows[t] = []
+		rows[t].append(c)
+	var room_near := func(c: Vector2i) -> bool:
+		for d: Vector2i in DungeonGenerator.DIRS4:
+			if gen.cells.has(c + d) and not inside.has(c + d):
+				return true
+		return false
+	var best := -1
+	var best_u := Vector2i.ZERO
+	for st in range(1, maxd - n):
+		var u := Vector2i.ZERO
+		var ok := true
+		for t in range(st, st + n + 1):
+			if not rows.has(t) or (rows[t] as Array).size() != (rows[st] as Array).size():
+				ok = false
+				break
+		if not ok:
+			continue
+		for t in range(st, st + n):
+			for c: Vector2i in rows[t]:
+				if room_near.call(c):
+					ok = false
+					break
+				var found := Vector2i.ZERO
+				for d: Vector2i in DungeonGenerator.DIRS4:
+					if dist.get(c + d, -1) == t + 1:
+						if found != Vector2i.ZERO:
+							ok = false          # a corner, not a straight run
+						found = d
+				if found == Vector2i.ZERO or (u != Vector2i.ZERO and found != u):
+					ok = false
+				u = found
+				if not ok:
+					break
+			if not ok:
+				break
+		if ok and (best < 0 or absi(st + n / 2 - maxd / 2) < absi(best + n / 2 - maxd / 2)):
+			best = st
+			best_u = u
+	if best < 0:
+		return false
+	var ya := float(room_base[a])
+	var ceil_top := maxf(ya, float(room_base[b])) + CorridorBuilder.CEIL
+	for c in comp.cells:
+		corridor_ceil[c] = ceil_top
+		var t: int = dist.get(c, 0)
+		if t < best:
+			corridor_y[c] = ya
+		elif t >= best + n:
+			corridor_y[c] = float(room_base[b])
+		else:
+			var k := t - best
+			var e0 := ya + dh * k / n
+			var e1 := ya + dh * (k + 1) / n
+			corridor_ramps[c] = {"u": best_u if dh > 0.0 else -best_u, "lo": minf(e0, e1), "hi": maxf(e0, e1), "stairs": true}
+			corridor_y[c] = minf(e0, e1)
+	return true
+
+
+## Absolute heights for everything built after this: room cells and decks lifted by
+## their room's base, corridor cells at their own height; room ceilings tall enough
+## for raised doorways; new ramps / landings / step blocks kept clear of props.
+func _apply_heights() -> void:
+	Enemy.pit_spots.clear()
+	for i in gen.rooms.size():
+		var b := float(room_base.get(i, 0.0))
+		var lay: RoomLayout = splits.get(i)
+		for c in gen.room_cells[i]:
+			var rel := 0.0
+			if lay:
+				rel = lay.h(c)
+			if absf(b + rel) > 0.001:
+				cell_level[c] = b + rel
+			else:
+				cell_level.erase(c)
+		if lay == null:
+			continue
+		tall_rooms[i] = maxf(float(tall_rooms[i]), maxf(lay.max_walk() + 3.75, lay.max_top() + 2.5))
+		for c in lay.decks:
+			deck_level[c] = b + float(lay.decks[c])
+		for c in lay.ramps:
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.perch:
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.deck_ramps:
+			gen.reserved[c] = true
+		for c in lay.void_cells:
+			gen.blocked[c] = true
+			gen.reserved[c] = true
+		for c in lay.levels:
+			if lay.keep.has(c):
+				gen.reserved[c] = true          # raised doorway landings
+		for c in lay.own:
+			if lay.void_cells.has(c) or (not lay.perch.has(c) and not lay.ramps.has(c) and lay.h(c) < -1.0):
+				var w := cell_to_world(c)
+				Enemy.pit_spots.append(Vector3(w.x, b, w.z))
+	for c in corridor_y:
+		var y := float(corridor_y[c])
+		if corridor_ramps.has(c):
+			y = (float(corridor_ramps[c].lo) + float(corridor_ramps[c].hi)) * 0.5
+			gen.reserved[c] = true
+		if absf(y) > 0.001:
+			cell_level[c] = y
+
+
+## Some floors have a merchant (Game.shop_here: every 2-3 floors) in a room off the
+## main path. In the sandbox they stand in the hub.
+func _place_merchant() -> void:
+	if not Game.shop_here:
+		return
+	var rooms: Array = []
+	for i in gen.rooms.size():
+		if i != gen.start_room and i != gen.exit_room and i != vault_room:
+			rooms.append(i)
+	if Game.sandbox:
+		rooms = [0]
+	rooms.shuffle()
+	var sc: Vector2i = gen.centers[gen.start_room]
+	for t in rooms.size() * 8:
+		var i: int = rooms[t % rooms.size()]
+		var c := gen.random_cell_in_room(i, 1)
+		if gen.blocked.has(c) or gen.reserved.has(c):
+			continue
+		if absi(c.x - sc.x) + absi(c.y - sc.y) < 6:
+			continue        # not on top of where you arrive (it'd open the shop at once)
+		gen.blocked[c] = true
+		var m := Merchant.new()
+		entities.add_child(m)
+		m.global_position = cell_to_world(c)
+		return
+
+
+## A little loot tucked in about half the alcoves.
+func _dress_alcoves() -> void:
+	for a in _alcoves:
+		if gen.rng.randf() > 0.5:
+			continue
+		var c: Vector2i = a[1]
+		if gen.blocked.has(c):
+			continue
+		var at := cell_to_world(c) + Vector3.UP * 0.5
+		for k in gen.rng.randi_range(2, 4):
+			var cn = COIN_SCENE.instantiate()
+			cn.pop = false
+			entities.add_child(cn)
+			cn.global_position = at + Vector3(gen.rng.randf_range(-0.4, 0.4), 0, gen.rng.randf_range(-0.4, 0.4))
+
+
+## Rewards on reachable perches, and fog pooled in deep pits.
+func _dress_layouts() -> void:
+	var fog_mat: FogMaterial = null
+	for i in splits:
+		var lay: RoomLayout = splits[i]
+		for c in lay.reward:
+			var top := cell_to_world(c) + Vector3.UP * 0.5
+			for k in gen.rng.randi_range(3, 5):
+				var sh = SHARD_SCENE.instantiate()
+				sh.pop = false
+				entities.add_child(sh)
+				sh.global_position = top + Vector3(gen.rng.randf_range(-0.4, 0.4), 0, gen.rng.randf_range(-0.4, 0.4))
+			if gen.rng.randf() < 0.15:
+				var pot = POTION_SCENE.instantiate()
+				pot.pop = false
+				entities.add_child(pot)
+				pot.global_position = top
+		if lay.void_cells.is_empty():
+			continue
+		if fog_mat == null:
+			fog_mat = FogMaterial.new()
+			fog_mat.density = 1.6
+			var fc: Color = theme.fog
+			fog_mat.albedo = fc.lightened(0.35)
+			fog_mat.emission = fc.lightened(0.15) * 0.5
+			fog_mat.height_falloff = 0.0
+			fog_mat.edge_fade = 0.3
+		# the chasm's bounds: fog from its floor to a little under the walkway, and a
+		# trigger below the bridges that voids you out
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		for c in lay.void_cells:
+			var w := cell_to_world(c)
+			lo = lo.min(w)
+			hi = hi.max(w)
+		var s: float = grid.scale.x
+		var span := Vector3(hi.x - lo.x + s, 0.0, hi.z - lo.z + s)
+		var mid := Vector3((lo.x + hi.x) * 0.5, 0.0, (lo.z + hi.z) * 0.5)
+		var top := -1.0
+		var fv := FogVolume.new()
+		fv.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+		fv.material = fog_mat
+		fv.size = Vector3(span.x, top - RoomLayout.ABYSS, span.z)
+		entities.add_child(fv)
+		var rb := float(room_base.get(i, 0.0))
+		fv.global_position = Vector3(mid.x, (top + RoomLayout.ABYSS) * 0.5 + rb, mid.z)
+		var area := Area3D.new()
+		area.collision_layer = 0
+		area.collision_mask = 2 | 4            # the player and enemies
+		area.monitorable = false
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(span.x, 6.0, span.z)
+		cs.shape = box
+		area.add_child(cs)
+		entities.add_child(area)
+		area.global_position = Vector3(mid.x, -3.2 - 3.0 + rb, mid.z)    # top at 3.2 m below the walkway
+		area.body_entered.connect(_on_void_entered)
+	# volumetric fog only inside the pit volumes (no global haze from it). The environment
+	# resource outlives this floor, so switch it off again on floors without pits.
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		we.environment.volumetric_fog_enabled = fog_mat != null
+		we.environment.volumetric_fog_density = 0.0
+		we.environment.volumetric_fog_length = 32.0
+
+
+func _vault_candidates() -> Array:
+	var out: Array = []
+	for i in gen.rooms.size():
+		if i != gen.start_room and i != gen.exit_room and JumpPuzzle.room_fits(gen, i) and gen.shapes[i] != "great":
+			out.append(i)
+	return out
+
+
+## Low platforms stand on the floor: keep props and spawns out of those cells.
+func _block_vault_cells() -> void:
+	for p in vault.plats:
+		if float(p.top) > JumpPuzzle.SOLID_BELOW:
+			continue
+		var h: float = p.half
+		for c in gen.room_cells[vault_room]:
+			var w := cell_to_world(c)
+			if absf(w.x - p.p.x) < h + 0.75 and absf(w.z - p.p.y) < h + 0.75:
+				gen.blocked[c] = true
+
+
+func _spawn_vault_chest() -> void:
+	var c = CHEST_SCENE.instantiate()
+	c.vault = true
+	c.parts = 3
+	entities.add_child(c)
+	c.global_position = vault.chest_position()
+
+
+func _is_tall_cell(c: Vector2i) -> bool:
+	for i in tall_rooms:
+		if gen.room_cells[i].has(c):
+			return true
+	return false
+
+
+## Corridors: generated geometry (CorridorBuilder), floors/walls under the nav region,
+## ceilings outside it. (The GridMap stays, empty, for its cell <-> world maths.)
+func _build_corridors() -> void:
+	grid.clear()
+	var cells: Array = []
+	var tall := {}
+	for c in gen.cells.keys():
+		if _is_tall_cell(c):
+			tall[c] = true
+		else:
+			cells.append(c)
+	CorridorBuilder.build(nav_region, self, gen, cells, tall, cell_to_world, grid.scale.x, corridor_y, corridor_ramps, corridor_ceil)
+
+
+func _build_tiles() -> void:
+	grid.clear()
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for c in gen.cells.keys():
+		if _is_tall_cell(c):
+			continue   # built separately (TallRoom)
+		var walls: Array[Vector2i] = []
+		for d in dirs:
+			if not gen.is_floor(c + d):
+				walls.append(d)
+		var item := TILE_FLOOR
+		var angle := 0.0
+		match walls.size():
+			0:
+				for diag in [Vector2i(1, -1), Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+					if not gen.is_floor(c + diag) and gen.is_floor(c + Vector2i(diag.x, 0)) and gen.is_floor(c + Vector2i(0, diag.y)):
+						for a in ROT_ANGLES:
+							if _rot(Vector2i(1, 0), a) + _rot(Vector2i(0, -1), a) == diag:
+								item = TILE_CORNER_IN
+								angle = a
+						break
+			1:
+				item = TILE_WALL
+				for a in ROT_ANGLES:
+					if _rot(Vector2i(0, -1), a) == walls[0]:
+						angle = a
+			2:
+				item = TILE_CORNER_OUT
+				for a in ROT_ANGLES:
+					var r1 := _rot(Vector2i(0, -1), a)
+					var r2 := _rot(Vector2i(1, 0), a)
+					if (r1 == walls[0] and r2 == walls[1]) or (r1 == walls[1] and r2 == walls[0]):
+						angle = a
+			_:
+				push_warning("Dungeon: cell %s has %d walls; using floor" % [c, walls.size()])
+		grid.set_cell_item(Vector3i(c.x, 0, c.y), item, _orient(angle))
+
+
+## A dark slab just above the ceiling hides the occasional tiny gap where the
+## kit has no piece for a corner.
+func _add_ceiling_cap() -> void:
+	var s: float = grid.scale.x
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.02, 0.015, 0.03)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# One flat sheet per row-run (no side faces, so nothing can flicker against the
+	# tall rooms' walls), with holes over the tall rooms so their high ceilings show., with holes over the tall rooms so their high ceilings show
+	for z in DungeonGenerator.GRID_H:
+		var x := 0
+		while x < DungeonGenerator.GRID_W:
+			if _is_tall_cell(Vector2i(x, z)):
+				x += 1
+				continue
+			var x_end := x
+			while x_end < DungeonGenerator.GRID_W and not _is_tall_cell(Vector2i(x_end, z)):
+				x_end += 1
+			var box := PlaneMesh.new()
+			box.size = Vector2((x_end - x) * s, s)
+			box.material = mat
+			var mi := MeshInstance3D.new()
+			mi.mesh = box
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			mi.global_position = Vector3((x + x_end) * 0.5 * s, 2.5 * s + 0.12, (z + 0.5) * s)
+			x = x_end
+
+
+## Props call this when smashed: rebake (on a thread) once things settle.
+func request_nav_rebake() -> void:
+	if _rebake_pending:
+		return
+	_rebake_pending = true
+	await get_tree().create_timer(0.4).timeout
+	_rebake_pending = false
+	if nav_region.navigation_mesh and not nav_region.is_baking():
+		nav_region.bake_navigation_mesh(true)
+
+
+## Sandbox: give each test room its own theme by moving its cells onto a second
+## GridMap whose tile kit is re-textured. (Lighting/fog stay global: F1 theme.)
+func _theme_sandbox_rooms() -> void:
+	var libs := {}
+	for i in range(1, gen.rooms.size()):
+		var ti: int = DungeonGenerator.SANDBOX_ROOMS[i - 1][3]
+		if ti < 0:
+			continue
+		var t: Dictionary = LevelTheme.THEMES[ti]
+		dresser.room_themes[i] = t
+		if not libs.has(ti):
+			var g := GridMap.new()
+			g.mesh_library = LevelTheme.themed_library(grid.mesh_library, t)
+			g.cell_size = grid.cell_size
+			g.cell_center_y = grid.cell_center_y
+			g.transform = grid.transform
+			g.collision_layer = grid.collision_layer
+			g.collision_mask = grid.collision_mask
+			nav_region.add_child(g)
+			libs[ti] = g
+		var gm: GridMap = libs[ti]
+		for c in gen.room_cells[i]:
+			var key := Vector3i(c.x, 0, c.y)
+			gm.set_cell_item(key, grid.get_cell_item(key), grid.get_cell_item_orientation(key))
+			grid.set_cell_item(key, GridMap.INVALID_CELL_ITEM)
+
+
+func _bake_navigation() -> void:
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.5
+	nm.agent_height = 1.8
+	nm.agent_max_climb = 0.3
+	# Ceilings live outside the nav region (TallRoom / CorridorBuilder put them on their
+	# own bodies), so every height bakes: pits, decks, the Atrium's upper tier, and
+	# (soon) rooms and corridors at different heights. Just keep the abyss floors out.
+	var s: float = grid.scale.x
+	nm.filter_baking_aabb = AABB(Vector3(-2, -6.0, -2), Vector3(DungeonGenerator.GRID_W * s + 4, 40.0, DungeonGenerator.GRID_H * s + 4))
+	nav_region.navigation_mesh = nm
+	nav_region.bake_navigation_mesh(false)
+
+
+# ---------------- coordinates ----------------
+
+## World position of the centre of grid cell c (on the floor).
+## Cell centre at floor level (raised / sunken / ramp cells included).
+func cell_to_world(c: Vector2i) -> Vector3:
+	return grid.to_global(grid.map_to_local(Vector3i(c.x, 0, c.y))) + Vector3.UP * float(cell_level.get(c, 0.0))
+
+## Centre of a room's middle 2x2 block.
+func room_center(i: int) -> Vector3:
+	return cell_to_world(gen.centers[i]) + Vector3(0.75, 0, 0.75)
+
+func _face_player_toward_exit() -> void:
+	var to := room_center(gen.exit_room) - player.global_position
+	var head := player.get_node("Head") as Node3D
+	head.rotation.y = atan2(-to.x, -to.z)
+
+
+# ---------------- spawning ----------------
+
+func _spawn_exit() -> void:
+	var portal = PORTAL_SCENE.instantiate()
+	entities.add_child(portal)
+	portal.global_position = room_center(gen.exit_room)
+	portal.entered.connect(_on_exit_entered)
+	_portal = portal
+
+
+## Relative spawn weights per enemy type for the current floor (0 = not unlocked yet).
+## Each environment has its own three enemies. Until their rosters are built, every
+## environment borrows the Amethyst three (the originals).
+const ENV_ENEMIES := {
+	"amethyst": ["opalbuster", "wisp", "geodeback"],
+	"sandstone": ["scarab", "sentry", "burrower"],
+	"grotto": ["puffer", "lasher", "toad"],
+}
+## Swarmers come in packs: one pick spawns this many together in the same room.
+const PACK_SIZE := {"scarab": 3}
+
+func _enemy_weights() -> Dictionary:
+	var f: int = Game.floor_num
+	var env: String = String(theme.get("id", "amethyst")) if theme else "amethyst"
+	# environments without their own roster yet (crypt, frost, ember) can spawn every type
+	var roster: Array = ENV_ENEMIES.get(env, ENEMY_SCENES.keys())
+	var all := {
+		"opalbuster": 1.0,
+		"wisp": 0.7 + 0.05 * f,
+		# one Geodeback on floor 1 (guaranteed below), more common from floor 2
+		"geodeback": 0.0 if f < 2 else 0.25 + 0.06 * f,
+		"scarab": 0.5,             # per pack of three
+		"sentry": 0.6,
+		# one Burrower on floor 1 (guaranteed below), more common from floor 2
+		"burrower": 0.0 if f < 2 else 0.35,
+		"puffer": 0.8,
+		"lasher": 0.5,
+		"toad": 0.8,
+	}
+	var out := {}
+	for k in roster:
+		out[k] = float(all.get(k, 1.0))
+	return out
+
+
+func _pick_enemy_type() -> String:
+	var weights := _enemy_weights()
+	var total := 0.0
+	for k in weights:
+		total += weights[k]
+	var roll := gen.rng.randf() * total
+	for k in weights:
+		roll -= weights[k]
+		if roll <= 0.0:
+			return k
+	return "opalbuster"
+
+
+func _spawn_enemies() -> void:
+	var count: int = mini(3 + Game.floor_num * 2, 22)
+	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
+	_par = roundf((PAR_BASE + count * PAR_PER_ENEMY + gen.rooms.size() * PAR_PER_ROOM) * tighten)
+	_par_enemies = count
+	var rooms: Array = range(gen.rooms.size())
+	rooms.erase(gen.start_room)
+	# Start with one of every enemy type that's unlocked on this floor, so floors
+	# always have a mix; fill the rest by weight.
+	var kinds: Array[String] = []
+	var weights := _enemy_weights()
+	for k in weights:
+		if weights[k] > 0.0:
+			kinds.append(k)
+	if Game.floor_num == 1:
+		# floor 1 gets exactly one "big" enemy from its roster
+		for big in ["geodeback", "burrower"]:
+			if weights.has(big):
+				kinds.append(big)
+	while kinds.size() < count:
+		kinds.append(_pick_enemy_type())
+	kinds.shuffle()
+	rooms.shuffle()
+	# expand packs: a pack shares one room and uses up several of the floor's slots
+	var spawns: Array = []      # [kind, room index]
+	var gi := 0
+	for k in kinds:
+		var ri0: int = rooms[gi % rooms.size()]
+		gi += 1
+		for _j in int(PACK_SIZE.get(k, 1)):
+			spawns.append([k, ri0])
+	for n in count:
+		var ri: int = spawns[n][1]
+		var kind: String = spawns[n][0]
+		var e: Enemy = ENEMY_SCENES[kind].instantiate()
+		entities.add_child(e)
+		var c := gen.random_cell_in_room(ri, 1)
+		e.global_position = cell_to_world(c) + Vector3(gen.rng.randf_range(-0.4, 0.4), 0.05, gen.rng.randf_range(-0.4, 0.4))
+		# ranged enemies like the high ground: start up on a deck if the room has one
+		if e.flying:
+			var dc := _deck_cell_in_room(ri)
+			if dc != Vector2i(-9999, -9999) and gen.rng.randf() < DECK_RANGED_CHANCE:
+				e.global_position = _deck_point(dc) + Vector3.UP * 0.05
+		register_enemy(e, true)
+		# at least one elite per floor, more as you go deeper
+		if n == 0 or randf() < Game.elite_chance():
+			e.make_elite(_roll_elite_traits())
+	_required = maxi(1, ceili(count * Game.MIRROR_REQUIREMENT))
+
+
+## A random deck cell in room ri (Vector2i(-9999, -9999) if it has none).
+func _deck_cell_in_room(ri: int) -> Vector2i:
+	var cells: Array = []
+	for c in gen.room_cells[ri]:
+		if deck_level.has(c):
+			cells.append(c)
+	if cells.is_empty():
+		return Vector2i(-9999, -9999)
+	return cells[gen.rng.randi_range(0, cells.size() - 1)]
+
+
+## The top of the deck over cell c, in world space.
+func _deck_point(c: Vector2i) -> Vector3:
+	var w := cell_to_world(c)
+	return Vector3(w.x, w.y - float(cell_level.get(c, 0.0)) + float(deck_level[c]), w.z)
+
+
+func _roll_elite_traits() -> Array:
+	var pool: Array = Enemy.ELITE_TRAITS.keys()
+	pool.shuffle()
+	var n := 2 if Game.floor_num >= 3 and randf() < 0.35 else 1
+	return pool.slice(0, n)
+
+
+## Every enemy (including ones spawned mid-fight, like Splitting minions) goes through here.
+func register_enemy(e: Enemy, _counts_for_mirror: bool = true) -> void:
+	e.killed.connect(_on_enemy_killed)
+	_enemies_alive += 1
+	if hud and not Game.sandbox and _required > 0 and _kills > 0:
+		hud.set_mirror(_kills, _required, _enemies_alive)     # Splitting minions add to "left"
+
+
+func _spawn_loot() -> void:
+	for i in gen.rooms.size():
+		if i == gen.start_room:
+			continue
+		if gen.rng.randf() < 0.15:
+			var p = POTION_SCENE.instantiate()
+			p.pop = false
+			entities.add_child(p)
+			p.global_position = cell_to_world(gen.random_cell_in_room(i, 1)) + Vector3.UP * 0.35
+		for k in gen.rng.randi_range(0, 3):
+			var s = SHARD_SCENE.instantiate()
+			s.pop = false
+			entities.add_child(s)
+			s.global_position = cell_to_world(gen.random_cell_in_room(i, 1)) + Vector3.UP * 0.35
+		# a few shards up on the walkways: a reason to climb
+		var dc := _deck_cell_in_room(i)
+		if dc != Vector2i(-9999, -9999):
+			for k in gen.rng.randi_range(2, 4):
+				var s = SHARD_SCENE.instantiate()
+				s.pop = false
+				entities.add_child(s)
+				s.global_position = _deck_point(_deck_cell_in_room(i)) + Vector3.UP * 0.35
+
+
+## The vault chest, plus an ordinary one from floor 2 (or whenever there's no vault).
+func _spawn_chests() -> void:
+	var n := 1 if Game.floor_num >= 2 else 0
+	if vault:
+		_spawn_vault_chest()
+	else:
+		n = maxi(n, 1)
+	var rooms: Array = range(gen.rooms.size())
+	rooms.erase(gen.start_room)
+	rooms.erase(gen.exit_room)
+	rooms.erase(vault_room)
+	rooms.shuffle()
+	for i in mini(n, rooms.size()):
+		var c = CHEST_SCENE.instantiate()
+		entities.add_child(c)
+		c.global_position = cell_to_world(gen.random_cell_in_room(rooms[i], 1))
+
+
+# ---------------- events ----------------
+
+# ---------------- sandbox helpers (called by the F1 test panel) ----------------
+
+## Spawn an enemy a few metres in front of the player.
+func sandbox_spawn(kind: String, traits: Array) -> void:
+	var head := player.get_node("Head") as Node3D
+	var fwd := -head.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var target := player.global_position + fwd * 6.0 + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+	# don't spawn inside a wall
+	var q := PhysicsRayQueryParameters3D.create(player.global_position, target, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		target = hit.position - fwd * 1.2
+	var e: Enemy = ENEMY_SCENES[kind].instantiate()
+	entities.add_child(e)
+	e.global_position = Vector3(target.x, 0.05, target.z)
+	register_enemy(e, false)
+	if not traits.is_empty():
+		e.make_elite(traits)
+
+func sandbox_kill_all() -> void:
+	for node in get_tree().get_nodes_in_group("Enemy"):
+		var e := node as Enemy
+		if e and not e.is_dead:
+			e.health_component.damage(Attack.new(1.0e9, null, 0.0))
+
+func sandbox_loot(count: int = 6) -> void:
+	for i in count:
+		var d = preload("res://scenes/pickups/part_drop.tscn").instantiate()
+		d.item = ItemDB.roll_part(Game.floor_num, 1.0)
+		entities.add_child(d)
+		var a := TAU * float(i) / float(count)
+		d.global_position = Vector3(player.global_position.x, 0.0, player.global_position.z) + Vector3(cos(a), 0, sin(a)) * 2.5
+
+
+func _on_enemy_killed(e: Enemy) -> void:
+	_enemies_alive -= 1
+	if Game.sandbox:
+		return
+	if not e.is_minion:
+		_kills += 1
+	hud.set_mirror(_kills, _required, _enemies_alive)
+	if _enemies_alive <= 0 and not _cleared:
+		_full_clear()
+	elif _kills == _required and _portal and not _portal.awake:
+		_portal.set_awake(true)
+		hud.show_message("THE MIRROR AWAKENS")
+
+
+func _on_exit_entered() -> void:
+	if _leaving:
+		return
+	if not _portal.awake:
+		hud.show_message("THE MIRROR SLUMBERS\nslay %d more" % (_required - _kills))
+		return
+	_leaving = true
+	hud.descend()
+
+
+func _process(delta: float) -> void:
+	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
+		_check_ambush()
+	if Game.sandbox or _cleared or _leaving or player == null or not player.alive:
+		return
+	_clear_t += delta      # keeps running with the big map open (you're still moving)
+	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, "", _bonus)
+
+
+# ---------------- great rooms ----------------
+
+## A shard over every other platform in each Vertical Shaft (a reason to climb).
+func _dress_shafts() -> void:
+	for sh in _shafts:
+		var lay: RoomLayout = splits.get(sh)
+		if lay == null:
+			continue
+		var b := float(room_base.get(sh, 0.0))
+		for k in range(1, lay.plats.size(), 2):
+			var pl: Dictionary = lay.plats[k]
+			var c: Vector2i = pl.cells[0]
+			var w := cell_to_world(c)
+			var sh_node = SHARD_SCENE.instantiate()
+			sh_node.pop = false
+			entities.add_child(sh_node)
+			sh_node.global_position = Vector3(w.x, b + float(pl.top) + 0.9, w.z)
+
+
+func _dress_great_rooms() -> void:
+	_room_of.clear()
+	for i in gen.rooms.size():
+		for c in gen.room_cells[i]:
+			_room_of[c] = i
+	for i in gen.rooms.size():
+		if gen.shapes[i] != "great" or i == gen.start_room or i == gen.exit_room or i == vault_room:
+			continue
+		_shard_trail(i)
+		_high_cache(i)
+		if not Game.sandbox or Game.sandbox_great != "":
+			_ambush_left[i] = -1
+		if gen.rng.randf() < VENT_CHANCE or Game.sandbox:     # always in the sandbox test
+			_launch_vents(i)
+
+
+## Where you'd stand on cell c: its deck if it has one, else its floor.
+func _top_of(c: Vector2i) -> Vector3:
+	return _deck_point(c) if deck_level.has(c) else cell_to_world(c)
+
+
+## A line of shards along the room's high ground (decks, raised floors, pillar tops),
+## each within a hop of the last: quick XP for whoever follows it without stopping.
+func _shard_trail(i: int) -> void:
+	var high: Array = []
+	var lay: RoomLayout = splits.get(i)
+	for c in gen.room_cells[i]:
+		if lay and lay.void_cells.has(c):
+			continue
+		if deck_level.has(c) or float(cell_level.get(c, 0.0)) >= 1.4:
+			high.append(c)
+	if high.size() < 5:
+		return
+	var best: Array = []
+	for attempt in 4:
+		var start: Vector2i = high[gen.rng.randi_range(0, high.size() - 1)]
+		var trail: Array = [start]
+		var used := {start: true}
+		while trail.size() < 16:
+			var cur: Vector2i = trail.back()
+			var cur_y := _top_of(cur).y
+			var pick := Vector2i(-9999, -9999)
+			var pick_d := INF
+			for c: Vector2i in high:
+				if used.has(c):
+					continue
+				var d := Vector2(c - cur).length()
+				if d < 1.5 or d > 2.9 or absf(_top_of(c).y - cur_y) > 1.6:
+					continue
+				d += gen.rng.randf() * 0.3      # a little wander
+				if d < pick_d:
+					pick_d = d
+					pick = c
+			if pick == Vector2i(-9999, -9999):
+				break
+			trail.append(pick)
+			used[pick] = true
+		if trail.size() > best.size():
+			best = trail
+	if best.size() < 5:
+		return
+	for c: Vector2i in best:
+		var sh = SHARD_SCENE.instantiate()
+		sh.pop = false
+		entities.add_child(sh)
+		sh.global_position = _top_of(c) + Vector3.UP * 0.9
+
+
+## A chest on the room's highest reward spot (the crow's nest in walkway rooms, the top
+## pillar elsewhere): the climb is the price.
+func _high_cache(i: int) -> void:
+	var lay: RoomLayout = splits.get(i)
+	if lay == null or lay.reward.is_empty():
+		return
+	var c: Vector2i = lay.reward[0]
+	var ch = CHEST_SCENE.instantiate()
+	entities.add_child(ch)
+	ch.global_position = cell_to_world(c)
+
+
+func _check_ambush() -> void:
+	var lp := grid.to_local(player.global_position)
+	var m := grid.local_to_map(lp)
+	var room: int = _room_of.get(Vector2i(m.x, m.z), -1)
+	if room >= 0 and _ambush_left.has(room) and int(_ambush_left[room]) == -1:
+		_ambush(room)
+
+
+## Walk into a great room and enemies drop in around you. They count for the full
+## clear (par grows to match); killing them all spills a small cache where you stand.
+func _ambush(i: int) -> void:
+	var n := clampi(3 + (Game.floor_num - 1) / 2, 3, 8)     # 3 on floor 1, one more every 2 floors
+	_ambush_left[i] = n
+	_par += n * PAR_PER_ENEMY
+	var pc := grid.local_to_map(grid.to_local(player.global_position))
+	var here := Vector2i(pc.x, pc.z)
+	var cells: Array = []
+	var lay: RoomLayout = splits.get(i)
+	for c: Vector2i in gen.room_cells[i]:
+		if gen.blocked.has(c) and not deck_level.has(c):
+			continue
+		if lay and (lay.void_cells.has(c) or lay.perch.has(c) or lay.ramps.has(c)):
+			continue
+		var d := Vector2(c - here).length()
+		if d >= 4.0 and d <= 10.0:
+			cells.append(c)
+	if cells.is_empty():
+		return
+	hud.show_message("AMBUSH!")
+	for k in n:
+		var c: Vector2i = cells[gen.rng.randi_range(0, cells.size() - 1)]
+		var at := _top_of(c)
+		var e: Enemy = ENEMY_SCENES[_pick_enemy_type()].instantiate()
+		entities.add_child(e)
+		e.global_position = at + Vector3.UP * AMBUSH_DROP
+		register_enemy(e, true)
+		e.killed.connect(_on_ambusher_killed.bind(i))
+		FX.burst(entities, at + Vector3.UP * 0.3, Color(1.0, 0.35, 0.3), 18, 3.5)
+		FX.dust_ring(entities, at + Vector3.UP * 0.05, 1.2)
+
+
+func _on_ambusher_killed(_e: Enemy, i: int) -> void:
+	_ambush_left[i] = int(_ambush_left[i]) - 1
+	if int(_ambush_left[i]) > 0:
+		return
+	_ambush_left[i] = 0
+	var at := player.global_position + Vector3.UP * 0.6
+	for k in 4 + Game.floor_num:
+		var cn = COIN_SCENE.instantiate()
+		entities.add_child(cn)
+		cn.global_position = at
+	for k in 4 + Game.floor_num:
+		var sh = SHARD_SCENE.instantiate()
+		entities.add_child(sh)
+		sh.global_position = at
+	hud.show_pickup("Ambush beaten!", Color(1.0, 0.85, 0.4))
+
+
+## Glowing vents on the open floor that throw you up past the room's high ground.
+func _launch_vents(i: int) -> void:
+	var lay: RoomLayout = splits.get(i)
+	var top := 3.0
+	if lay:
+		top = maxf(lay.max_top(), 3.0)
+	var vy := sqrt(2.0 * 9.8 * (top + 1.2))
+	var cands: Array = []
+	var space := get_world_3d().direct_space_state
+	for c: Vector2i in gen.room_cells[i]:
+		if gen.blocked.has(c) or gen.reserved.has(c) or deck_level.has(c) or not gen.walls_of(c).is_empty():
+			continue
+		if absf(float(cell_level.get(c, 0.0))) > 0.01:
+			continue
+		# near the high ground, so the launch puts you somewhere
+		var near := false
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
+				var o := c + Vector2i(dx, dy)
+				if deck_level.has(o) or float(cell_level.get(o, 0.0)) >= 1.4:
+					near = true
+		if near:
+			cands.append(c)
+	cands.shuffle()
+	var placed: Array = []
+	for c: Vector2i in cands:
+		if placed.size() >= 3:
+			break
+		var far := true
+		for o: Vector2i in placed:
+			if Vector2(c - o).length() < 5.0:
+				far = false
+		if far:
+			placed.append(c)
+			_vent(cell_to_world(c), vy)
+
+
+func _vent(at: Vector3, vy: float) -> void:
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2                  # the player
+	entities.add_child(area)
+	area.global_position = at
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.6
+	cyl.height = 1.2
+	cs.shape = cyl
+	cs.position = Vector3.UP * 0.6
+	area.add_child(cs)
+	var col: Color = theme.torch
+	var disc := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.6
+	dm.bottom_radius = 0.6
+	dm.height = 0.06
+	disc.mesh = dm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col.darkened(0.3)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.0
+	disc.material_override = mat
+	disc.position = Vector3.UP * 0.03
+	area.add_child(disc)
+	var p := CPUParticles3D.new()
+	p.amount = 18
+	p.lifetime = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.45
+	p.direction = Vector3.UP
+	p.spread = 6.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 3.5
+	p.initial_velocity_max = 5.0
+	var pm := SphereMesh.new()
+	pm.radius = 0.05
+	pm.height = 0.1
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = col
+	pm.material = pmat
+	p.mesh = pm
+	area.add_child(p)
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 0.8
+	light.omni_range = 4.0
+	light.position = Vector3.UP * 0.5
+	area.add_child(light)
+	area.body_entered.connect(func(b: Node3D):
+		if b is Player:
+			(b as Player).vent_launch(vy))
+
+
+## Everything's dead: wake the mirror (if it wasn't), and a chest appears beside it,
+## its tier set by the clear time.
+func _full_clear() -> void:
+	_cleared = true
+	if _portal and not _portal.awake:
+		_portal.set_awake(true)
+	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
+	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
+	_log_clear(tier)
+	hud.show_message("FULL CLEAR  -  %s CHEST\ncleared in %s" % [tier.to_upper(), _clock(_clear_t)])
+	var c = CHEST_SCENE.instantiate()
+	c.tier = tier
+	entities.add_child(c)
+	c.global_position = _clear_chest_spot()
+	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS[tier], 24, 4.0)
+
+
+## The vault chest was opened: more time for the clear chest (before the clear only).
+func on_vault_opened() -> void:
+	if Game.sandbox or _cleared or _bonus > 0.0:
+		return
+	_bonus = roundf(minf(VAULT_BONUS_BASE + VAULT_BONUS_PER_FLOOR * Game.floor_num, VAULT_BONUS_MAX))
+	hud.flash_clear_bonus(_bonus)
+	hud.show_pickup("Vault opened: +%s on the chest times" % _clock(_bonus), Color(1.0, 0.85, 0.4))
+
+
+## Append this clear to user://clear_times.csv (floor, time, par, vault bonus, tier,
+## enemies, rooms, level, class) so par can be tuned from real runs.
+func _log_clear(tier: String) -> void:
+	if Game.dev_run:
+		return
+	var new_file := not FileAccess.file_exists(CLEAR_LOG)
+	var f := FileAccess.open(CLEAR_LOG, FileAccess.READ_WRITE if not new_file else FileAccess.WRITE)
+	if f == null:
+		return
+	if new_file:
+		f.store_line("floor,time,par,vault_bonus,tier,enemies,rooms,level,class")
+	f.seek_end()
+	f.store_line("%d,%.1f,%.0f,%.0f,%s,%d,%d,%d,%s" % [Game.floor_num, _clear_t, _par, _bonus, tier,
+			_par_enemies, gen.rooms.size(), Game.level, Game.player_class])
+	f.close()
+
+
+func _clock(t: float) -> String:
+	return "%d:%02d" % [int(t) / 60, int(t) % 60]
+
+
+## A floor cell of the exit room a couple of metres from the mirror (it stands in the room).
+func _clear_chest_spot() -> Vector3:
+	var best := Vector3.ZERO
+	var best_d := INF
+	var at: Vector3 = _portal.global_position if _portal else player.global_position
+	for c: Vector2i in gen.room_cells[gen.exit_room]:
+		if gen.blocked.has(c) or gen.reserved.has(c):
+			continue
+		if splits.has(gen.exit_room) and (splits[gen.exit_room] as RoomLayout).void_cells.has(c):
+			continue
+		var w := cell_to_world(c)
+		var d := absf(Vector2(w.x - at.x, w.z - at.z).length() - 3.0)
+		if d < best_d:
+			best_d = d
+			best = w
+	return best if best_d < INF else at + Vector3(2.0, 0.0, 0.0)
+
+
+func _on_player_died() -> void:
+	await get_tree().create_timer(1.2).timeout
+	hud.show_death()
+
+
+# ---------------- sandbox: movement practice range ----------------
+const RANGE_ORIGIN := Vector3(3000, 0, 3000)
+var _range_spawn := Vector3.INF
+
+## Teleport to (building on first use) a huge open practice arena.
+func sandbox_movement_range() -> void:
+	if _range_spawn == Vector3.INF:
+		_range_spawn = MovementRange.build(self, RANGE_ORIGIN)
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		we.environment.fog_density = 0.004          # see across the whole arena
+		we.environment.volumetric_fog_enabled = false
+		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+	player.global_position = _range_spawn
+	player.velocity = Vector3.ZERO

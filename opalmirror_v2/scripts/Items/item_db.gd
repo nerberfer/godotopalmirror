@@ -1,0 +1,920 @@
+extends RefCounted
+class_name ItemDB
+## All item data + rolling. Items are plain Dictionaries so they're easy to save:
+##   { "kind": "head"|"haft"|"gem"|"armor"|"boots", "type": "maul", "rarity": 0..4,
+##     "affixes": [ {"id": "crit", "v": 4.0}, ... ], "ilvl": floor it dropped on,
+##     "perks": ["dash", ...] (boots only) }
+## A weapon = one head + one haft + (optional) gem. The head decides the swing style.
+## Armor reduces damage; boots carry the movement abilities (dash, wall jump...).
+
+const RARITIES := [
+	{"name": "Common", "color": Color(0.78, 0.78, 0.76), "mult": 1.0, "affixes": 0, "weight": 60.0, "value": 3},
+	{"name": "Uncommon", "color": Color(0.45, 0.9, 0.45), "mult": 1.1, "affixes": 1, "weight": 26.0, "value": 6},
+	{"name": "Rare", "color": Color(0.4, 0.65, 1.0), "mult": 1.22, "affixes": 1, "weight": 10.0, "value": 12},
+	{"name": "Epic", "color": Color(0.78, 0.45, 1.0), "mult": 1.36, "affixes": 2, "weight": 3.5, "value": 25},
+	{"name": "Legendary", "color": Color(1.0, 0.62, 0.18), "mult": 1.55, "affixes": 3, "weight": 0.8, "value": 50},
+]
+
+## damage per hit, speed = swing-speed multiplier, reach (m), arc (half-angle deg),
+## crit chance, knockback, style = swing animation.
+const HEADS := {
+	"hatchet": {"name": "Hatchet", "damage": 25.0, "speed": 1.0, "reach": 2.4, "arc": 55.0, "crit": 0.05, "knock": 6.0, "style": "chop",
+		"desc": "Balanced chopper."},
+	"maul": {"name": "Maul", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
+		"desc": "Slow, crushing, sends foes flying."},
+	"sickle": {"name": "Sickle", "damage": 15.0, "speed": 1.5, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
+		"desc": "Fast, wide sweeps."},
+	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.95, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
+		"desc": "Narrow strikes, high crit chance."},
+	"spear": {"name": "Spear", "damage": 21.0, "speed": 1.1, "reach": 3.5, "arc": 22.0, "crit": 0.07, "knock": 7.0, "style": "thrust",
+		"desc": "Long reach, narrow thrust."},
+}
+
+## Haft bonuses (scaled by rarity).
+const HAFTS := {
+	"wood": {"name": "Ash Shaft", "damage_pct": 0.05, "speed_pct": 0.0, "reach": 0.0, "crit": 0.0, "desc": "Reliable."},
+	"bone": {"name": "Bone Shaft", "damage_pct": 0.0, "speed_pct": 0.12, "reach": 0.0, "crit": 0.0, "desc": "Light and quick."},
+	"iron": {"name": "Iron Shaft", "damage_pct": 0.18, "speed_pct": -0.08, "reach": 0.0, "crit": 0.0, "desc": "Heavy hitting."},
+	"crystal": {"name": "Crystal Shaft", "damage_pct": 0.0, "speed_pct": 0.0, "reach": 0.0, "crit": 0.08, "desc": "Finds weak points."},
+	"long": {"name": "Long Shaft", "damage_pct": 0.0, "speed_pct": -0.05, "reach": 0.6, "crit": 0.0, "desc": "Extra reach."},
+}
+
+## Gem on-hit effects (magnitude scaled by rarity).
+const GEMS := {
+	"opal": {"name": "Opal", "color": Color(0.6, 0.95, 0.95), "effect": "heal_on_kill", "amount": 5.0, "desc": "Heal %d on kill"},
+	"ruby": {"name": "Ruby", "color": Color(1.0, 0.4, 0.35), "effect": "burn", "amount": 0.4, "desc": "Burns for %d%% of hit damage"},
+	"sapphire": {"name": "Sapphire", "color": Color(0.45, 0.6, 1.0), "effect": "slow", "amount": 0.4, "desc": "Slows foes by %d%%"},
+	"emerald": {"name": "Emerald", "color": Color(0.4, 1.0, 0.55), "effect": "lifesteal", "amount": 0.06, "desc": "Lifesteal %d%%"},
+	"amethyst": {"name": "Amethyst", "color": Color(0.8, 0.5, 1.0), "effect": "crit_mult", "amount": 0.6, "desc": "+%d%% crit damage"},
+	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "stagger", "amount": 0.35, "desc": "Staggers for %.1fs"},
+}
+
+## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
+const ARMORS := {
+	"leather": {"name": "Leather Jerkin", "armor": 6.0, "hp": 10.0, "move": 0.04, "desc": "Light; keeps you quick."},
+	"chain": {"name": "Chain Hauberk", "armor": 12.0, "hp": 15.0, "move": 0.0, "desc": "Solid all-round protection."},
+	"plate": {"name": "Crystal Plate", "armor": 20.0, "hp": 20.0, "move": -0.06, "desc": "Heavy; shrugs off blows."},
+}
+
+## Everyone always has the full move set: crouch, slide, mantle, dash, air dash
+## and wall jump. Gear *enhances* those moves. Boots have a signature enhancement
+## and rarer boots roll more (Common/Uncommon 1, Rare/Epic 2, Legendary 3); Rare+
+## body armour rolls one or two as well. The same enhancement twice does nothing extra.
+const PERKS := {
+	"dash": {"name": "Quick dash", "desc": "Dash recharges much faster and goes 20% further"},
+	"air_dash": {"name": "Twin air dash", "desc": "Two air dashes per jump instead of one"},
+	"wall_jump": {"name": "Wall runner", "desc": "4+ wall jumps in a row instead of 2, each losing less height; slower wall slide"},
+	"high_jump": {"name": "Spring step", "desc": "Jump about 25% higher"},
+	"long_slide": {"name": "Long slide", "desc": "Slides go further and keep more speed"},
+	"double_jump": {"name": "Double jump", "desc": "Jump again in mid-air (rare: Epic+ gear only)"},
+}
+## Rare enhancements: only roll on gear of at least this rarity, and only this often per pick.
+const RARE_PERKS := {"double_jump": {"min_rarity": 3, "chance": 0.3}}
+const PERKS_BY_RARITY := [1, 1, 2, 2, 3]
+const ARMOR_PERKS_BY_RARITY := [0, 0, 1, 1, 2]
+const BOOTS := {
+	"runner": {"name": "Runner's Boots", "perk": "dash", "armor": 2.0, "move": 0.04, "desc": "Built for bursts of speed."},
+	"climber": {"name": "Climber's Wraps", "perk": "wall_jump", "armor": 3.0, "move": 0.0, "desc": "Grippy, clawed soles."},
+	"feather": {"name": "Featherstep Boots", "perk": "high_jump", "armor": 1.0, "move": 0.02, "desc": "Light as air."},
+	"wind": {"name": "Windwalkers", "perk": "air_dash", "armor": 1.0, "move": 0.03, "desc": "The wind carries you."},
+}
+## Base move set (no enhancements)
+const BASE_DASH_COOLDOWN := 1.0
+const BASE_WALL_JUMPS := 2
+
+## ---- Shields (off-hand, right mouse to block) ----
+## A shield is a FACE (the body: how much of a blocked hit gets through, how much
+## blocking slows you) + optional RIM (guard meter, refill, blocking arc) + optional
+## EMBLEM (the special move) + optional gem (an on-block effect). No face = no shield.
+const FACES := {
+	"hide": {"name": "Hide Buckler", "pass": 0.4, "move": 0.85, "desc": "Light; you barely slow down while blocking."},
+	"oak": {"name": "Oak Board", "pass": 0.28, "move": 0.7, "desc": "Sturdy planks bound in iron."},
+	"iron": {"name": "Iron Kite", "pass": 0.15, "move": 0.55, "desc": "Stops nearly everything; heavy to hold up."},
+	"crystal": {"name": "Crystal Pane", "pass": 0.22, "move": 0.72, "parry": 0.04, "desc": "Rings true: a slightly wider perfect-block window."},
+}
+const RIMS := {
+	"bronze": {"name": "Bronze Rim", "guard": 60.0, "regen": 32.0, "arc": 120.0, "desc": "Small guard that refills fast."},
+	"iron": {"name": "Iron Rim", "guard": 100.0, "regen": 18.0, "arc": 120.0, "desc": "A deep guard that refills slowly."},
+	"spiked": {"name": "Spiked Rim", "guard": 70.0, "regen": 22.0, "arc": 110.0, "thorns": 8.0, "desc": "Melee attackers you block are cut."},
+	"wide": {"name": "Broad Rim", "guard": 75.0, "regen": 22.0, "arc": 170.0, "desc": "Covers a much wider arc."},
+}
+const NO_RIM := {"guard": 40.0, "regen": 14.0, "arc": 100.0}   # every rim (even Rusted) beats this
+const EMBLEMS := {
+	"bash": {"name": "Ram Emblem", "move": "Bash", "desc": "Attack while blocking to shove forward, knocking foes back and staggering them."},
+	"parry": {"name": "Duelist Emblem", "move": "Parry", "desc": "Much wider perfect-block window. A perfect block stuns the attacker, and your next hit on them is a big crit."},
+	"reflect": {"name": "Mirror Emblem", "move": "Reflect", "desc": "Blocked projectiles fly back at whoever shot them (harder on a perfect block)."},
+	"bulwark": {"name": "Tower Emblem", "move": "Bulwark", "desc": "Blocks cost half the guard, cover a wider arc, and slow you less."},
+}
+const PERFECT_WINDOW := 0.18      # seconds after raising the shield that count as a perfect block
+## What each gem does in a shield (amount scales with the gem's rarity).
+const SHIELD_GEMS := {
+	"ruby": "Blocked attackers burn for half the blocked damage",
+	"sapphire": "Blocked attackers are chilled (40% slower)",
+	"emerald": "A perfect block heals %d%% of your max health",
+	"topaz": "Bash and perfect blocks stagger %.1fs longer",
+	"amethyst": "Perfect-block window +%.2fs",
+	"opal": "Kills refill %d guard",
+}
+
+## ---- Grapples (Grappler off-hand, right mouse to fire) ----
+## HOOK (required: what it does when it catches an enemy; every hook zips you to
+## walls) + optional CHAIN (range, reel speed) + GLOVE (cooldown / charges and a
+## special) + gem (an on-hook effect).
+const HOOKS := {
+	"claw": {"name": "Claw Hook", "enemy": "yank", "desc": "Yanks enemies to you and staggers them. Too heavy to move? It pulls you to them instead."},
+	"harpoon": {"name": "Harpoon", "enemy": "strike", "desc": "Zips you to the enemy and strikes on arrival (110% weapon damage, can crit)."},
+	"snare": {"name": "Snare Hook", "enemy": "root", "desc": "Pins the enemy in place for 2s and makes it take 20% more damage."},
+	"grapnel": {"name": "Grapnel", "enemy": "zip", "desc": "Built for climbing: on walls, rings and enemies alike it reels 25% faster, and every hook refunds your air dash and wall jumps."},
+}
+const CHAINS := {
+	"rope": {"name": "Hemp Rope", "range": 16.0, "reel": 15.0, "desc": "Light and quick."},
+	"iron": {"name": "Iron Chain", "range": 21.0, "reel": 16.0, "desc": "A solid all-rounder."},
+	"long": {"name": "Long Chain", "range": 30.0, "reel": 14.0, "desc": "Reaches across the biggest rooms."},
+	"spring": {"name": "Spring Coil", "range": 18.0, "reel": 17.0, "launch": 1.35, "desc": "Slingshots you: you keep much more speed when the reel ends."},
+}
+const NO_CHAIN := {"range": 11.0, "reel": 11.0}   # every chain (even Rusted) beats this
+const REEL_PER_RARITY := 0.08     # reel speed +8% per rarity step of the chain (no chain: the hook's)
+const GLOVES := {
+	"leather": {"name": "Leather Glove", "cooldown": 1.2, "charges": 1, "desc": "Quick to reload."},
+	"twin": {"name": "Twin-Reel Gauntlet", "cooldown": 1.9, "charges": 2, "desc": "Two hooks before you need to reload (each recharges on its own)."},
+	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Zipping to a wall lets you hang there for 1.5s and refreshes your wall jumps and air dash."},
+	"slam": {"name": "Brawler's Fist", "cooldown": 1.4, "charges": 1, "special": "slam", "desc": "Arriving at the end of a zip sends out a shockwave (40% weapon damage, knockback)."},
+}
+const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
+## What each gem does in a grapple.
+const HOOK_GEMS := {
+	"ruby": "Hooked enemies burn (50% weapon damage over 3s)",
+	"sapphire": "Hooked enemies are chilled (40% slower)",
+	"emerald": "Hooking an enemy heals %d%% of your max health",
+	"topaz": "Hooked enemies stagger %.1fs longer",
+	"amethyst": "Your next hit within 2s of hooking an enemy crits",
+	"opal": "Kills refund a grapple charge",
+}
+
+## ---- Staffs (Arcanist off-hand: right mouse casts, mouse wheel picks the scroll) ----
+## STAFF (required: charges, recharge, spell power, and how many scroll slots its
+## rarity opens) + SCROLLS (one spell each, 1-3 slots) + gem (an on-spell effect).
+## Charges recharge one at a time; spells are meant to support the weapon, not
+## replace it (sustained spell damage is roughly a quarter of melee).
+## Flasks: hold your healing doses. Q raises the flask, click drinks (slowly, and you
+## move slowly while you do), Q lowers it again. Rarity heals more (and Epic+ holds one
+## more dose). heal: fraction of max health; over: seconds it heals across (0 = at once);
+## drink: seconds to drink; slow: move speed while drinking.
+const FLASKS := {
+	"tonic": {"name": "Healer's Flask", "charges": 3, "heal": 0.40, "over": 0.0, "drink": 0.9, "slow": 0.45,
+		"color": Color(0.95, 0.25, 0.3), "desc": "A plain flask: heals at once."},
+	"draught": {"name": "Troll Draught", "charges": 2, "heal": 0.65, "over": 6.0, "drink": 0.7, "slow": 0.5,
+		"color": Color(0.45, 0.85, 0.35), "desc": "Two big doses that heal slowly over 6 s."},
+	"quick": {"name": "Quicksilver Vial", "charges": 3, "heal": 0.28, "over": 0.0, "drink": 0.45, "slow": 0.75,
+		"color": Color(0.7, 0.85, 1.0), "desc": "Small doses, downed in a flash; you barely slow."},
+	"deep": {"name": "Deep Flagon", "charges": 5, "heal": 0.30, "over": 0.0, "drink": 1.25, "slow": 0.3,
+		"color": Color(0.75, 0.3, 0.75), "desc": "Holds five doses, but takes a long swig."},
+}
+
+static func flask_heal(item: Dictionary) -> float:
+	return float(FLASKS[item.type].heal) * rmult(item)
+
+static func flask_charges(item: Dictionary) -> int:
+	return int(FLASKS[item.type].charges) + (1 if int(item.rarity) >= 3 and not item.get("rusted", false) else 0)
+
+static func flask_drink(item: Dictionary) -> float:
+	return float(FLASKS[item.type].drink) / sqrt(rmult(item))
+
+
+const STAFFS := {
+	"ash": {"name": "Ashwood Staff", "charges": 3, "recharge": 2.6, "power": 1.0, "slots": 1, "desc": "Even-handed."},
+	"crystal": {"name": "Crystal Staff", "charges": 2, "recharge": 2.4, "power": 1.3, "slots": 0, "desc": "Few charges, heavy spells, few scrolls."},
+	"bone": {"name": "Bone Staff", "charges": 4, "recharge": 3.0, "power": 0.85, "slots": 2, "desc": "A deep well of weaker spells, room for many scrolls."},
+	"storm": {"name": "Storm Rod", "charges": 3, "recharge": 1.9, "power": 0.8, "slots": 1, "desc": "Recharges fast."},
+}
+## Scroll slots = the staff's base + a bonus by rarity (Rare +1, Legendary +2), 1 to 3.
+const SCROLL_SLOT_BONUS := [0, 0, 1, 1, 2]
+
+
+static func scroll_slots(staff) -> int:
+	if staff == null:
+		return 0
+	return clampi(int(STAFFS[staff.type].slots) + int(SCROLL_SLOT_BONUS[staff.rarity]), 1, 3)
+## The staff's own spell: always on the wheel (after any scrolls), so a bare staff still works.
+const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Color(0.8, 0.55, 1.0),
+	"desc": "The staff's own spell: a plain bolt (70% weapon damage)."}
+
+
+## Name/colour for any castable spell id (a scroll type, or "arcane").
+static func spell_info(kind: String) -> Dictionary:
+	return ARCANE_BOLT if kind == "arcane" else SCROLLS[kind]
+
+
+const SCROLLS := {
+	"firebolt": {"name": "Scroll of Firebolt", "spell": "Firebolt", "color": Color(1.0, 0.5, 0.2),
+		"desc": "A bolt that bursts on impact (100% weapon damage, half to those nearby) and burns."},
+	"frost": {"name": "Scroll of Frost Shards", "spell": "Frost Shards", "color": Color(0.55, 0.8, 1.0),
+		"desc": "Three shards in a fan (40% weapon damage each) that chill (40% slower)."},
+	"spark": {"name": "Scroll of Chain Spark", "spell": "Chain Spark", "color": Color(0.75, 0.7, 1.0),
+		"desc": "Lightning at the enemy you aim at (70%), leaping to 3 more nearby."},
+	"stone": {"name": "Scroll of Stone Fist", "spell": "Stone Fist", "color": Color(0.8, 0.65, 0.45),
+		"desc": "The ground erupts where you aim a moment later (140% in an area), staggering."},
+	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
+		"desc": "Teleport 7 m the way you're looking (or as far as you can)."},
+	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
+		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
+}
+## What each gem does in a staff.
+const STAFF_GEMS := {
+	"ruby": "Spells burn what they hit",
+	"sapphire": "Spells chill what they hit (40% slower)",
+	"emerald": "Each spell that hits heals %d%% of your max health",
+	"topaz": "Spells stagger what they hit for %.1fs",
+	"amethyst": "Spells can crit (your weapon's crit chance and damage)",
+	"opal": "Kills with spells refund an extra charge",
+}
+
+## ---- Classes ----
+## Picked before each run. The class decides the off-hand (and which off-hand parts
+## drop), a passive, and the starting kit.
+const CLASSES := {
+	"guardian": {"name": "Guardian", "offhand": "Shield", "kinds": ["face", "rim", "emblem"],
+		"passive": "Stalwart: +25 max health, and you can dash backward",
+		"desc": "Hold the line: block, parry and bash with a modular shield.",
+		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
+	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
+		"passive": "Light-footed: dash recharges 25% faster, +6% move speed",
+		"desc": "Never stop moving: hook walls to fly across rooms, hook enemies to drag them in.",
+		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
+	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
+		"passive": "Siphon: every kill restores a spell charge",
+		"desc": "Fight at range: a staff of scroll spells on recharging charges, switched with the mouse wheel.",
+		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
+}
+const CLASS_BOONS := {
+	"guardian": {"max_health": 25.0, "back_dash": 1.0},
+	"grappler": {"move": 1.06, "dash_cd": 0.75},
+	"arcanist": {"kill_charge": 1.0},
+}
+
+## Equipment slots, in display order. kind = item kind it accepts.
+## required slots can be swapped but never left empty.
+const SLOT_DEFS := {
+	"head": {"kind": "head", "label": "head", "required": true},
+	"haft": {"kind": "haft", "label": "shaft", "required": true},
+	"gem": {"kind": "gem", "label": "gem", "required": false},
+	"armor": {"kind": "armor", "label": "armor", "required": false},
+	"boots": {"kind": "boots", "label": "boots", "required": false},
+	"face": {"kind": "face", "label": "face", "required": false},
+	"rim": {"kind": "rim", "label": "rim", "required": false},
+	"emblem": {"kind": "emblem", "label": "emblem", "required": false},
+	"hook": {"kind": "hook", "label": "hook", "required": false},
+	"chain": {"kind": "chain", "label": "chain", "required": false},
+	"glove": {"kind": "glove", "label": "glove", "required": false},
+	"staff": {"kind": "staff", "label": "staff", "required": false},
+	"scroll1": {"kind": "scroll", "label": "scroll", "required": false},
+	"scroll2": {"kind": "scroll", "label": "scroll", "required": false},
+	"scroll3": {"kind": "scroll", "label": "scroll", "required": false},
+	"sgem": {"kind": "gem", "label": "gem", "required": false},
+	"flask": {"kind": "flask", "label": "flask", "required": false},
+}
+
+## Random bonus pool: id -> [label format, min, max]
+const AFFIXES := {
+	"dmg_pct": ["+%d%% damage", 5.0, 15.0],
+	"spd_pct": ["+%d%% swing speed", 4.0, 12.0],
+	"crit": ["+%d%% crit chance", 2.0, 6.0],
+	"crit_mult": ["+%d%% crit damage", 10.0, 30.0],
+	"max_hp": ["+%d max health", 8.0, 20.0],
+	"move": ["+%d%% move speed", 3.0, 8.0],
+	"reach": ["+%.1fm reach", 0.1, 0.4],
+	"heal_kill": ["Heal %d on kill", 1.0, 4.0],
+	"coin_find": ["+%d%% coin find", 10.0, 30.0],
+	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
+}
+
+
+# ---------------------------------------------------------------- rolling
+
+## Higher luck shifts odds toward rarer items.
+## Rarity odds by floor (Common, Uncommon, Rare, Epic, Legendary). Higher tiers
+## simply don't exist early: no Epic before floor 2, no Legendary before floor 5,
+## so gear power climbs with enemy scaling instead of outrunning it.
+const RARITY_BY_FLOOR := [      # common, uncommon, rare, epic, legendary
+	[72.0, 24.0, 4.0, 0.0, 0.0],    # floor 1
+	[62.0, 30.0, 7.0, 1.0, 0.0],    # 2
+	[54.0, 33.0, 11.0, 2.0, 0.0],   # 3
+	[46.0, 35.0, 15.0, 4.0, 0.0],   # 4
+	[40.0, 35.0, 18.0, 6.0, 1.0],   # 5
+	[34.0, 35.0, 21.0, 8.0, 2.0],   # 6
+	[29.0, 34.0, 24.0, 10.0, 3.0],  # 7
+	[25.0, 33.0, 26.0, 12.0, 4.0],  # 8
+	[22.0, 31.0, 28.0, 14.0, 5.0],  # 9
+	[19.0, 30.0, 29.0, 16.0, 6.0],  # 10
+	[17.0, 29.0, 30.0, 17.0, 7.0],  # 11
+	[15.0, 28.0, 30.0, 19.0, 8.0],  # 12
+]
+
+## luck nudges odds toward the better tiers the floor allows (it can't unlock new ones).
+## Typical luck: normal enemy 0, breakable 0.3, chest/elite/merchant 0.6.
+static func roll_rarity(floor_num: int, luck: float = 0.0) -> int:
+	var base: Array = RARITY_BY_FLOOR[clampi(floor_num, 1, RARITY_BY_FLOOR.size()) - 1]
+	var total := 0.0
+	var weights: Array[float] = []
+	for i in RARITIES.size():
+		var w: float = base[i] * (1.0 + luck * 0.35 * i)
+		weights.append(w)
+		total += w
+	var r := randf() * total
+	for i in weights.size():
+		r -= weights[i]
+		if r <= 0.0:
+			return i
+	return 0
+
+## What drops: weapon parts most often, then armour and boots.
+## Drop weights. Off-hand kinds only drop for the class that uses them (see drop_kinds()).
+const DROP_KINDS := {"head": 0.2, "haft": 0.16, "gem": 0.14, "armor": 0.15, "boots": 0.15,
+	"face": 0.07, "rim": 0.07, "emblem": 0.06, "hook": 0.07, "chain": 0.07, "glove": 0.06,
+	"staff": 0.08, "scroll": 0.12, "flask": 0.06}
+
+## The off-hand part kinds of the current class.
+static func class_kinds() -> Array:
+	var c: Dictionary = CLASSES.get(Game.player_class, CLASSES.guardian)
+	return c.kinds
+
+## DROP_KINDS minus other classes' off-hand parts (weights renormalised).
+static func drop_kinds() -> Dictionary:
+	var mine := class_kinds()
+	var out := {}
+	var total := 0.0
+	for k in DROP_KINDS:
+		var offhand := false
+		for c in CLASSES:
+			if CLASSES[c].kinds.has(k):
+				offhand = true
+		if offhand and not mine.has(k):
+			continue
+		out[k] = DROP_KINDS[k]
+		total += DROP_KINDS[k]
+	for k in out:
+		out[k] /= total
+	return out
+
+static func table_for(kind: String) -> Dictionary:
+	match kind:
+		"head": return HEADS
+		"haft": return HAFTS
+		"gem": return GEMS
+		"armor": return ARMORS
+		"boots": return BOOTS
+		"face": return FACES
+		"rim": return RIMS
+		"emblem": return EMBLEMS
+		"hook": return HOOKS
+		"chain": return CHAINS
+		"glove": return GLOVES
+		"staff": return STAFFS
+		"scroll": return SCROLLS
+		"flask": return FLASKS
+	return {}
+
+static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> Dictionary:
+	if kind == "":
+		var r := randf()
+		var kinds := drop_kinds()
+		for k in kinds:
+			r -= kinds[k]
+			if r <= 0.0:
+				kind = k
+				break
+		if kind == "":
+			kind = "head"
+	var pool: Array = table_for(kind).keys()
+	return make_item(kind, pool[randi() % pool.size()], roll_rarity(floor_num, luck), floor_num)
+
+## A fresh item with its random bonuses (and boot perks) rolled.
+static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
+	var item := {"kind": kind, "type": type, "rarity": rarity, "affixes": [], "ilvl": ilvl}
+	reroll_affixes(item)
+	if kind == "boots" or (kind == "armor" and ARMOR_PERKS_BY_RARITY[rarity] > 0):
+		var perks: Array = [BOOTS[type].perk] if kind == "boots" else []
+		var want: int = PERKS_BY_RARITY[rarity] if kind == "boots" else ARMOR_PERKS_BY_RARITY[rarity]
+		var others: Array = PERKS.keys()
+		others.shuffle()
+		for p in others:
+			if perks.size() >= want:
+				break
+			if RARE_PERKS.has(p) and (rarity < RARE_PERKS[p].min_rarity or randf() >= RARE_PERKS[p].chance):
+				continue
+			if not perks.has(p):
+				perks.append(p)
+		item["perks"] = perks
+	return item
+
+static func reroll_affixes(item: Dictionary) -> void:
+	var n: int = RARITIES[item.rarity].affixes
+	var ids: Array = AFFIXES.keys()
+	ids.shuffle()
+	var out: Array = []
+	for i in n:
+		var a: Array = AFFIXES[ids[i]]
+		var v := randf_range(a[1], a[2]) * (1.0 + 0.08 * (int(item.ilvl) - 1))
+		out.append({"id": ids[i], "v": v})
+	item.affixes = out
+
+static func starter_weapon() -> Dictionary:
+	return {
+		"head": {"kind": "head", "type": "hatchet", "rarity": 0, "affixes": [], "ilvl": 1, "rusted": true},
+		"haft": {"kind": "haft", "type": "wood", "rarity": 0, "affixes": [], "ilvl": 1, "rusted": true},
+		"gem": null,
+		"flask": {"kind": "flask", "type": "tonic", "rarity": 0, "affixes": [], "ilvl": 1, "rusted": true},
+	}
+
+## A class's starting equipment: all Rusted (weaker than Common, crumbles when replaced).
+static func starting_kit(cls: String) -> Dictionary:
+	var eq := starter_weapon()
+	var kit: Dictionary = CLASSES.get(cls, CLASSES.guardian).kit
+	for slot in kit:
+		eq[slot] = {"kind": SLOT_DEFS[slot].kind, "type": kit[slot], "rarity": 0, "affixes": [], "ilvl": 1, "rusted": true}
+	return eq
+
+
+# ---------------------------------------------------------------- text / visuals
+
+## Rusted: a rarity below Common that only the starting kit has (flagged with "rusted": true,
+## rarity stays 0 so the per-rarity tables still work). It crumbles when replaced.
+const RUSTED := {"name": "Rusted", "color": Color(0.4, 0.39, 0.4), "mult": 0.85}
+const RUST_TINT := Color(0.7, 0.62, 0.58)    # sprites and icons of Rusted parts
+
+
+## Stat multiplier for an item's rarity (Rusted is weaker than Common).
+static func rmult(item: Dictionary) -> float:
+	if item.get("rusted", false):
+		return RUSTED.mult
+	return RARITIES[item.rarity].mult
+
+
+static func rarity_color(item: Dictionary) -> Color:
+	if item.get("rusted", false):
+		return RUSTED.color
+	return RARITIES[item.rarity].color
+
+static func base_name(item: Dictionary) -> String:
+	return table_for(item.kind)[item.type].name
+
+static func item_name(item: Dictionary) -> String:
+	return "%s %s" % [RUSTED.name if item.get("rusted", false) else RARITIES[item.rarity].name, base_name(item)]
+
+static func icon_path(item: Dictionary) -> String:
+	return "res://assets/weapons/icons/%s_%s.png" % [item.kind, item.type]
+
+static func sprite_path(item: Dictionary) -> String:
+	return "res://assets/weapons/%s_%s.png" % [item.kind, item.type]
+
+static func salvage_value(item: Dictionary) -> int:
+	if item.get("rusted", false):
+		return 0
+	return int(RARITIES[item.rarity].value * (1.0 + 0.1 * (int(item.ilvl) - 1)))
+
+static func price(item: Dictionary) -> int:
+	return salvage_value(item) * 4
+
+static func affix_text(a: Dictionary) -> String:
+	var spec: Array = AFFIXES[a.id]
+	return spec[0] % a.v
+
+const STYLE_NAMES := {"chop": "diagonal chop", "slam": "overhead slam", "sweep": "wide sweep", "thrust": "forward thrust"}
+const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "gem": "Gem", "armor": "Body Armor", "boots": "Boots",
+	"face": "Shield Face", "rim": "Shield Rim", "emblem": "Shield Emblem",
+	"hook": "Grapple Hook", "chain": "Grapple Chain", "glove": "Grapple Glove",
+	"staff": "Staff", "scroll": "Spell Scroll", "flask": "Flask"}
+## Player-facing slot names (internally the shaft is still called "haft").
+const SLOT_LABELS := {"head": "head", "haft": "shaft", "gem": "gem", "armor": "armor", "boots": "boots",
+	"face": "shield face", "rim": "shield rim", "emblem": "shield emblem", "sgem": "off-hand gem",
+	"hook": "hook", "chain": "chain", "glove": "glove",
+	"staff": "staff", "scroll1": "scroll", "scroll2": "scroll", "scroll3": "scroll", "flask": "flask"}
+
+## Damage reduction from an armour total.
+static func armor_dr(armor: float) -> float:
+	return armor / (armor + 50.0)
+
+static func _hex(c: Color) -> String:
+	return "#" + c.to_html(false)
+
+## Plain multi-line description (used where rich text isn't available).
+static func describe(item: Dictionary) -> String:
+	var t := tooltip_bb(item, {}, {}, false)
+	var re := RegEx.new()
+	re.compile("\\[[^\\]]*\\]")
+	return re.sub(t, "", true)
+
+## Rich-text (BBCode) tooltip. If `equipped`/`boons` are given and compare is
+## true, adds a "If equipped" section with green/red stat changes.
+static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary, compare: bool = true) -> String:
+	var m: float = rmult(item)
+	var dim := "#a8a2b4"
+	var good := "#7ee08a"
+	var out: Array[String] = []
+	out.append("[color=%s][b]%s[/b][/color]" % [_hex(rarity_color(item)), item_name(item)])
+	out.append("[color=%s]%s[/color]" % [dim, KIND_NAMES[item.kind]])
+	if item.get("rusted", false):
+		out.append("[color=#8c8789]Rusted: %d%% of Common strength. Crumbles to nothing when you equip anything over it.[/color]" % (RUSTED.mult * 100.0))
+	match item.kind:
+		"head":
+			var h: Dictionary = HEADS[item.type]
+			out.append("[color=%s]%s Swing: %s.[/color]" % [dim, h.desc, STYLE_NAMES[h.style]])
+			out.append("Damage [b]%d[/b]    Speed [b]x%.2f[/b]" % [h.damage * m, h.speed])
+			out.append("Reach [b]%.1fm[/b]    Arc [b]%d°[/b]    Crit [b]%d%%[/b]" % [h.reach, h.arc * 2.0, h.crit * 100.0])
+		"haft":
+			var f: Dictionary = HAFTS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, f.desc])
+			if f.damage_pct != 0.0: out.append("Damage [b]%+d%%[/b]" % (f.damage_pct * m * 100.0))
+			if f.speed_pct != 0.0: out.append("Swing speed [b]%+d%%[/b]" % (f.speed_pct * (m if f.speed_pct > 0 else 1.0) * 100.0))
+			if f.reach != 0.0: out.append("Reach [b]+%.1fm[/b]" % (f.reach * m))
+			if f.crit != 0.0: out.append("Crit chance [b]+%d%%[/b]" % (f.crit * m * 100.0))
+		"gem":
+			var g: Dictionary = GEMS[item.type]
+			var amt: float = g.amount * m
+			if g.effect in ["burn", "slow", "lifesteal", "crit_mult"]:
+				amt *= 100.0
+			out.append("On hit: [b]" + (g.desc % amt) + "[/b]")
+			if Game.player_class == "grappler":
+				out.append("In a grapple: [b]" + hook_gem_text(item) + "[/b]")
+			elif Game.player_class == "arcanist":
+				out.append("In a staff: [b]" + staff_gem_text(item) + "[/b]")
+			else:
+				out.append("In a shield: [b]" + shield_gem_text(item) + "[/b]")
+		"face":
+			var fa: Dictionary = FACES[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, fa.desc])
+			out.append("Blocked hits let through [b]%d%%[/b]" % (face_pass(item) * 100.0))
+			out.append("Speed while blocking [b]%d%%[/b]" % (fa.move * 100.0))
+		"rim":
+			var ri: Dictionary = RIMS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, ri.desc])
+			out.append("Guard [b]%d[/b]    Refill [b]%d/s[/b]    Arc [b]%d°[/b]" % [ri.guard * m, ri.regen * m, ri.arc])
+			if ri.has("thorns"):
+				out.append("Thorns [b]%d[/b]" % (ri.thorns * m))
+			out.append("[color=%s]Needs a shield face to block.[/color]" % dim)
+		"flask":
+			var fl: Dictionary = FLASKS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, fl.desc])
+			var over: float = fl.over
+			out.append("Heals [b]%d%%[/b] max health%s    Doses [b]%d[/b]" % [flask_heal(item) * 100.0,
+				(" over [b]%.0fs[/b]" % over) if over > 0.0 else " at once", flask_charges(item)])
+			out.append("Drink [b]%.2fs[/b]    Move [b]%d%%[/b] while drinking" % [flask_drink(item), float(fl.slow) * 100.0])
+			out.append("[color=%s]Q raises it, click to drink, Q lowers it.[/color]" % dim)
+		"staff":
+			var sf: Dictionary = STAFFS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, sf.desc])
+			out.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
+			out.append("Spell power [b]%d%%[/b]    Scroll slots [b]%d[/b]" % [staff_power(item) * 100.0, scroll_slots(item)])
+			out.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
+		"scroll":
+			var sc: Dictionary = SCROLLS[item.type]
+			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
+			if not item.get("rusted", false):
+				out.append("[color=%s]Rarer scrolls hit harder (+%d%%). Needs a staff slot.[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
+		"hook":
+			var hk: Dictionary = HOOKS[item.type]
+			var head_txt := "Every hook" if item.type == "grapnel" else "On an enemy"
+			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [head_txt, dim, hk.desc])
+			out.append("[color=%s]Every hook zips you to walls. Reel +%d%%[/color]" % [dim, int(item.rarity) * REEL_PER_RARITY * 100.0])
+		"chain":
+			var ch: Dictionary = CHAINS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, ch.desc])
+			out.append("Range [b]%d m[/b]    Reel [b]%.1f m/s[/b]" % [chain_range(item), float(ch.reel) * (1.0 + int(item.rarity) * REEL_PER_RARITY)])
+			out.append("[color=%s]Needs a hook.[/color]" % dim)
+		"glove":
+			var gl: Dictionary = GLOVES[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, gl.desc])
+			out.append("Cooldown [b]%.1fs[/b]    Charges [b]%d[/b]" % [glove_cooldown(item), gl.charges])
+			out.append("[color=%s]Needs a hook.[/color]" % dim)
+		"emblem":
+			var em: Dictionary = EMBLEMS[item.type]
+			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [em.move, dim, em.desc])
+			out.append("[color=%s]Needs a shield face to block.[/color]" % dim)
+		"armor":
+			var a: Dictionary = ARMORS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, a.desc])
+			out.append("Armor [b]%d[/b]  ([b]%d%%[/b] less damage)" % [a.armor * m, armor_dr(a.armor * m) * 100.0])
+			out.append("Max health [b]+%d[/b]" % (a.hp * m))
+			if a.move != 0.0:
+				out.append("Move speed [b]%+d%%[/b]" % (a.move * 100.0))
+			for p in item.get("perks", []):
+				out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
+		"boots":
+			var b: Dictionary = BOOTS[item.type]
+			out.append("[color=%s]%s[/color]" % [dim, b.desc])
+			for p in item.get("perks", [b.perk]):
+				if PERKS.has(p):
+					out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
+			if p_has(item, "dash"):
+				out.append("Dash cooldown [b]%.2fs[/b]" % dash_cooldown(item.rarity))
+			if p_has(item, "wall_jump"):
+				out.append("Wall jumps [b]%d[/b] before landing" % wall_jumps(item.rarity))
+			out.append("Armor [b]%d[/b]    Move speed [b]%+d%%[/b]" % [b.armor * m, b.move * 100.0])
+	if not item.affixes.is_empty():
+		out.append("[color=%s]Bonuses:[/color]" % dim)
+		for a in item.affixes:
+			out.append("[color=%s]  %s[/color]" % [good, affix_text(a)])
+	if compare and not equipped.is_empty():
+		var cur: Dictionary = equipped.get(item.kind) if equipped.get(item.kind) != null else {}
+		if cur != item:
+			out.append("")
+			out.append("[color=%s]If equipped:[/color]" % dim)
+			var after := equipped.duplicate()
+			after[item.kind] = item
+			out.append_array(compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)))
+	return "\n".join(out)
+
+## How much of a blocked hit a shield face lets through (rarer = less).
+static func face_pass(item: Dictionary) -> float:
+	return FACES[item.type].pass / rmult(item)
+
+static func shield_gem_amount(item: Dictionary) -> float:
+	var m: float = rmult(item)
+	match item.type:
+		"emerald": return 5.0 * m           # % max health
+		"topaz": return 0.5 * m             # seconds
+		"amethyst": return 0.06 * m         # seconds
+		"opal": return 20.0 * m             # guard
+	return m
+
+static func chain_range(item: Dictionary) -> float:
+	return CHAINS[item.type].range * sqrt(rmult(item))
+
+static func glove_cooldown(item: Dictionary) -> float:
+	return GLOVES[item.type].cooldown / rmult(item)
+
+static func staff_recharge(item: Dictionary) -> float:
+	return STAFFS[item.type].recharge / sqrt(rmult(item))
+
+static func staff_power(item: Dictionary) -> float:
+	return STAFFS[item.type].power * rmult(item)
+
+static func scroll_mult(item: Dictionary) -> float:
+	if item.get("rusted", false):
+		return RUSTED.mult
+	return 1.0 + 0.1 * int(item.rarity)
+
+static func staff_gem_amount(item: Dictionary) -> float:
+	var m: float = rmult(item)
+	match item.type:
+		"emerald": return 2.0 * m           # % max health
+		"topaz": return 0.4 * m             # seconds
+	return m
+
+static func staff_gem_text(item: Dictionary) -> String:
+	var t: String = STAFF_GEMS[item.type]
+	return t % staff_gem_amount(item) if t.contains("%d") or t.contains("%.") else t
+
+static func hook_gem_amount(item: Dictionary) -> float:
+	var m: float = rmult(item)
+	match item.type:
+		"emerald": return 3.0 * m           # % max health
+		"topaz": return 0.5 * m             # seconds
+	return m
+
+static func hook_gem_text(item: Dictionary) -> String:
+	var t: String = HOOK_GEMS[item.type]
+	return t % hook_gem_amount(item) if t.contains("%d") or t.contains("%.") else t
+
+static func shield_gem_text(item: Dictionary) -> String:
+	var t: String = SHIELD_GEMS[item.type]
+	return t % shield_gem_amount(item) if t.contains("%") else t
+
+static func p_has(item: Dictionary, perk: String) -> bool:
+	return item.get("perks", []).has(perk)
+
+## Quick dash cooldown (base is BASE_DASH_COOLDOWN).
+static func dash_cooldown(rarity: int) -> float:
+	return 0.6 - 0.04 * rarity
+
+## Wall runner: wall jumps in a row (base is BASE_WALL_JUMPS).
+static func wall_jumps(rarity: int) -> int:
+	return 4 + rarity / 3
+
+## Stat-by-stat changes between two stat dictionaries, coloured green/red.
+static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
+	var rows := [
+		["damage", "Damage", "%d", 1.0], ["attack_speed", "Swing speed", "x%.2f", 1.0],
+		["reach", "Reach", "%.1fm", 1.0], ["arc", "Arc", "%d°", 2.0], ["crit", "Crit", "%d%%", 100.0],
+		["crit_mult", "Crit damage", "x%.2f", 1.0], ["max_health", "Max health", "%d", 1.0],
+		["move_speed", "Move speed", "x%.2f", 1.0], ["heal_on_kill", "Heal on kill", "%d", 1.0],
+		["lifesteal", "Lifesteal", "%d%%", 100.0], ["burn", "Burn", "%d%%", 100.0],
+		["slow", "Slow", "%d%%", 100.0], ["stagger", "Stagger", "%.1fs", 1.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
+		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
+		["air_dashes", "Air dashes", "%d", 1.0],
+		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
+	]
+	var out: Array[String] = []
+	for r in rows:
+		var va: float = a.get(r[0], 0.0) * r[3]
+		var vb: float = b.get(r[0], 0.0) * r[3]
+		if absf(vb - va) < 0.005:
+			continue
+		var col := "#7ee08a" if vb > va else "#ff7a6e"
+		var arrow := "+" if vb > va else "-"
+		out.append("%s  %s > [color=%s]%s %s[/color]" % [r[1], r[2] % va, col, r[2] % vb, arrow])
+	for p in ["quick_dash", "high_jump", "long_slide", "double_jump"]:
+		if a.get(p, false) != b.get(p, false):
+			out.append(("[color=#7ee08a]+ %s[/color]" if b.get(p, false) else "[color=#ff7a6e]- %s[/color]") % PERKS["dash" if p == "quick_dash" else p].name)
+	if out.is_empty():
+		out.append("[color=#a8a2b4]No change[/color]")
+	return out
+
+
+# ---------------------------------------------------------------- stats
+
+## Combine equipped parts + run boons into the numbers the player actually uses.
+static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary:
+	var head: Dictionary = equipped.head
+	var haft: Dictionary = equipped.haft
+	var h: Dictionary = HEADS[head.type]
+	var hm: float = rmult(head)
+	var f: Dictionary = HAFTS[haft.type]
+	var fm: float = rmult(haft)
+	var s := {
+		"style": h.style,
+		"head": head.type, "haft": haft.type, "gem": "",
+		"damage": h.damage * hm,
+		"attack_speed": h.speed,
+		"reach": h.reach,
+		"arc": h.arc,
+		"crit": h.crit,
+		"crit_mult": 1.75,
+		"knockback": h.knock,
+		"max_health": 100.0,
+		"move_speed": 1.0,
+		"heal_on_kill": 0.0,
+		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "stagger": 0.0,
+		"coin_find": 0.0,
+		"xp_gain": 0.0,
+		"gem_color": Color(0.9, 0.9, 1.0),
+		# armour + boots; the move set is always there, gear only enhances it
+		"armor": 0.0, "damage_reduction": 0.0,
+		"quick_dash": false, "high_jump": false, "long_slide": false, "double_jump": false,
+		# shield (off-hand)
+		"shield": false, "block_pass": 1.0, "block_move": 1.0, "guard_max": 0.0, "guard_regen": 0.0,
+		"block_arc": 110.0, "parry_window": PERFECT_WINDOW, "emblem": "", "guard_cost": 1.0,
+		"thorns": 0.0, "sgem": "", "sgem_amt": 0.0,
+		# grapple (off-hand)
+		"grapple": false, "hook": "", "hook_range": 0.0, "hook_reel": 0.0, "hook_launch": 0.6,
+		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgem_amt": 0.0,
+		# staff (off-hand)
+		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [],
+		"mgem": "", "mgem_amt": 0.0,
+		# flask (healing doses)
+		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
+		"air_dashes": 1, "wall_jumps": BASE_WALL_JUMPS, "dash_cooldown": BASE_DASH_COOLDOWN,
+	}
+	var dmg_pct: float = f.damage_pct * fm
+	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
+	s.reach += f.reach * fm
+	s.crit += f.crit * fm
+	var gem = equipped.get("gem")
+	if gem != null:
+		var g: Dictionary = GEMS[gem.type]
+		var amt: float = g.amount * rmult(gem)
+		s.gem = gem.type
+		s.gem_color = g.color
+		match g.effect:
+			"heal_on_kill": s.heal_on_kill += amt
+			"crit_mult": s.crit_mult += amt
+			_: s[g.effect] += amt
+	var body = equipped.get("armor")
+	if body != null:
+		var a: Dictionary = ARMORS[body.type]
+		var am: float = rmult(body)
+		s.armor += a.armor * am
+		s.max_health += a.hp * am
+		s.move_speed += a.move
+	var boots = equipped.get("boots")
+	if boots != null:
+		var b: Dictionary = BOOTS[boots.type]
+		s.armor += b.armor * rmult(boots)
+		s.move_speed += b.move
+	# movement enhancements from boots and armour (strength from the best item carrying each)
+	var best := {}
+	for it in [body, boots]:
+		if it == null:
+			continue
+		var plist: Array = it.get("perks", [])
+		if it.kind == "boots" and plist.is_empty():
+			plist = [BOOTS[it.type].perk]
+		for p in plist:
+			best[p] = maxi(int(best.get(p, -1)), int(it.rarity))
+	if best.has("dash"):
+		s.quick_dash = true
+		s.dash_cooldown = dash_cooldown(best.dash)
+	if best.has("air_dash"):
+		s.air_dashes = 2
+	if best.has("wall_jump"):
+		s.wall_jumps = wall_jumps(best.wall_jump)
+	s.high_jump = best.has("high_jump")
+	s.long_slide = best.has("long_slide")
+	s.double_jump = best.has("double_jump")
+	s.damage_reduction = armor_dr(s.armor)
+	# shield
+	var face = equipped.get("face")
+	var rim = equipped.get("rim")
+	var emblem = equipped.get("emblem")
+	var sgem = equipped.get("sgem")
+	if face != null:
+		var fa: Dictionary = FACES[face.type]
+		var rm: Dictionary = RIMS[rim.type] if rim != null else NO_RIM
+		var rmult: float = rmult(rim) if rim != null else 1.0
+		s.shield = true
+		s.block_pass = face_pass(face)
+		s.block_move = fa.move
+		s.parry_window = PERFECT_WINDOW + float(fa.get("parry", 0.0))
+		s.guard_max = rm.guard * rmult
+		s.guard_regen = rm.regen * rmult
+		s.block_arc = rm.arc
+		s.thorns = float(rm.get("thorns", 0.0)) * rmult
+		if emblem != null:
+			s.emblem = emblem.type
+			match emblem.type:
+				"parry": s.parry_window += 0.14
+				"bulwark":
+					s.guard_cost = 0.5
+					s.block_arc = minf(s.block_arc + 50.0, 220.0)
+					s.block_move = lerpf(s.block_move, 1.0, 0.5)
+		if sgem != null:
+			s.sgem = sgem.type
+			s.sgem_amt = shield_gem_amount(sgem)
+			if sgem.type == "amethyst":
+				s.parry_window += s.sgem_amt
+	# grapple
+	var hook = equipped.get("hook")
+	var chain = equipped.get("chain")
+	var glove = equipped.get("glove")
+	if hook != null:
+		var cd: Dictionary = CHAINS[chain.type] if chain != null else NO_CHAIN
+		var gd: Dictionary = GLOVES[glove.type] if glove != null else NO_GLOVE
+		s.grapple = true
+		s.hook = hook.type
+		s.hook_range = chain_range(chain) if chain != null else NO_CHAIN.range
+		var reel_r: int = int(chain.rarity) if chain != null else int(hook.rarity)
+		s.hook_reel = float(cd.reel) * (1.0 + reel_r * REEL_PER_RARITY) * (1.25 if hook.type == "grapnel" else 1.0)
+		s.hook_launch = float(cd.get("launch", 0.6))
+		s.hook_cd = glove_cooldown(glove) if glove != null else NO_GLOVE.cooldown
+		s.hook_charges = int(gd.charges)
+		s.glove = String(gd.get("special", ""))
+		if sgem != null:
+			s.hgem = sgem.type
+			s.hgem_amt = hook_gem_amount(sgem)
+	# flask
+	var flask = equipped.get("flask")
+	if flask != null:
+		var fk: Dictionary = FLASKS[flask.type]
+		s.flask_charges = flask_charges(flask)
+		s.flask_heal = flask_heal(flask)
+		s.flask_over = float(fk.over)
+		s.flask_drink = flask_drink(flask)
+		s.flask_slow = float(fk.slow)
+	# staff
+	var staff = equipped.get("staff")
+	var scrolls: Array = []
+	if staff != null:
+		s.staff = true
+		s.spell_power = staff_power(staff)
+		s.spell_charges = int(STAFFS[staff.type].charges)
+		s.spell_cd = staff_recharge(staff) * boons.get("spell_cd", 1.0)
+		var open: int = scroll_slots(staff)
+		for k in 3:
+			var sc = equipped.get("scroll%d" % (k + 1))
+			if sc != null:
+				scrolls.append(sc)
+				if k < open:
+					s.spells.append(sc.type)
+					s.spell_mults.append(scroll_mult(sc))
+		s.spells.append("arcane")       # the staff's own spell, always available
+		s.spell_mults.append(1.0)
+		if sgem != null:
+			s.mgem = sgem.type
+			s.mgem_amt = staff_gem_amount(sgem)
+	for part in [head, haft, gem, body, boots, face, rim, emblem, sgem, hook, chain, glove, staff] + scrolls:
+		if part == null:
+			continue
+		for a in part.affixes:
+			match a.id:
+				"dmg_pct": dmg_pct += a.v / 100.0
+				"spd_pct": spd_pct += a.v / 100.0
+				"crit": s.crit += a.v / 100.0
+				"crit_mult": s.crit_mult += a.v / 100.0
+				"max_hp": s.max_health += a.v
+				"move": s.move_speed += a.v / 100.0
+				"reach": s.reach += a.v
+				"heal_kill": s.heal_on_kill += a.v
+				"coin_find": s.coin_find += a.v / 100.0
+				"xp_gain": s.xp_gain += a.v / 100.0
+	# run boons (from the mirror between floors)
+	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
+	s.reach += boons.get("reach", 0.0)
+	s.move_speed *= boons.get("move", 1.0)
+	s.max_health += boons.get("max_health", 0.0)
+	s.dash_cooldown *= boons.get("dash_cd", 1.0)
+	s.heal_on_kill += boons.get("heal_on_kill", 0.0)
+	s["dmg_taken"] = float(boons.get("dmg_taken", 1.0))       # skill tree: Thick Skin
+	s["jump_mult"] = sqrt(float(boons.get("jump", 1.0)))      # jump height scales with speed squared
+	s.crit = minf(s.crit, 0.75)
+	return s
