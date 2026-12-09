@@ -500,12 +500,13 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 	_weapon.scale = Vector2(fx, 1.0) * sc * WEAPON_SCALE
 
 
-func combo_trail(on: bool) -> void:
+## perfect: the step was chained on the beat; its trail glows warm.
+func combo_trail(on: bool, perfect: bool = false) -> void:
 	_trail_on = on
 	if on:
 		_trail.clear()
 		var c: Color = Game.stats.get("gem_color", Color.WHITE)
-		_trail.tint = Color(1, 1, 1).lerp(c, 0.45)
+		_trail.tint = Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
 
 
 func _sample_trail(delta: float) -> void:
@@ -626,5 +627,11 @@ class SwingTrail extends Node2D:
 			var outer1 := Color(tint, 0.8 * k1 * k1)
 			var inner0 := Color(tint, 0.45 * k0 * k0)
 			var inner1 := Color(tint, 0.45 * k1 * k1)
-			draw_polygon(PackedVector2Array([_a[i - 1], _a[i], _b[i], _b[i - 1]]),
-				PackedColorArray([outer0, outer1, inner1, inner0]))
+			# two triangles (a quad can twist when the blade turns fast, which won't triangulate)
+			_tri(_a[i - 1], _a[i], _b[i], outer0, outer1, inner1)
+			_tri(_a[i - 1], _b[i], _b[i - 1], outer0, inner1, inner0)
+
+	func _tri(p0: Vector2, p1: Vector2, p2: Vector2, c0: Color, c1: Color, c2: Color) -> void:
+		if absf((p1 - p0).cross(p2 - p0)) < 0.5 or p0.distance_to(p1) > 220.0:
+			return                                   # degenerate, or a jump across the screen
+		draw_polygon(PackedVector2Array([p0, p1, p2]), PackedColorArray([c0, c1, c2]))

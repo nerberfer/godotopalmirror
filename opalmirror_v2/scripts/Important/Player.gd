@@ -170,6 +170,17 @@ const EYE_HEIGHT := 1.0         # eye above the body centre
 const BOB_FREQ = 2.4
 const BOB_AMP = 0.08
 var t_bob = 0.0
+# ---- movement sounds ----
+var _step_i := 0                 # which head-bob cycle we're on: a footstep plays each new one
+var _slide_snd: AudioStreamPlayer
+var _bonk_cd := 0.0
+const BONK_SPEED := 8.0          # m/s into a wall (faster than running) for the body-thud
+# ---- combat x movement (see MeleeCombo / WeaponMovesets) ----
+var _dash_ago := 9.0             # seconds since the last dash started
+var _air_hangs := 3              # air-combo hangs left before you touch the ground again
+const DASH_ATTACK_WINDOW := 0.18 # an attack this soon after a dash ends is a dash attack
+const AIR_HANGS := 3
+const DOWN_ATTACK_PITCH := -40.0 # looking further down than this in the air: down attack
 
 # fov variables
 const BASE_FOV = 75.0
@@ -357,7 +368,9 @@ func _physics_process(delta):
 			if _meteor:
 				_meteor_land()
 			else:
+				_land_sound(_fall_speed)
 				_land(_fall_speed)
+			_air_hangs = AIR_HANGS
 		_fall_speed = 0.0
 		# a safe spot: stood on for a moment and not right at a drop (checked straight down
 		# a little ahead of you, so you aren't put back on the very edge you slipped off)
@@ -435,6 +448,9 @@ func _physics_process(delta):
 		_crouching = false
 		health_component.grant_invuln(DASH_TIME + 0.05)
 		_fov_kick = 10.0
+		Sfx.play("dash")
+		_dash_ago = 0.0
+		melee.movement_cancel()
 		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
 	if _dash_t > 0.0:
 		_dash_t -= delta
@@ -451,6 +467,7 @@ func _physics_process(delta):
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_fov_kick = 12.0
+			Sfx.play("jump", 1.0)
 			_finish_move(delta, false, run_speed_for(st))
 			return
 		if _dash_t <= 0.0:
@@ -504,6 +521,8 @@ func _physics_process(delta):
 			_crouching = false
 			_jump_buffer = 0.0
 			_coyote = 0.0
+			Sfx.play("jump")
+			melee.movement_cancel()
 		else:
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
 			if n != Vector3.ZERO:
@@ -521,6 +540,8 @@ func _physics_process(delta):
 				_jump_buffer = 0.0
 				_fov_kick = 5.0
 				FX.dust_ring(get_parent(), global_position + Vector3.UP * 0.8 - n * 0.3, 0.8)
+				Sfx.play("wall_jump", 0.0, 1.0 + 0.04 * (_walljumps - 1))
+				melee.movement_cancel()
 			elif _air_jumps > 0:
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
@@ -528,6 +549,8 @@ func _physics_process(delta):
 				_jump_cut_ok = true
 				_jump_buffer = 0.0
 				FX.burst(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
+				Sfx.play("air_jump")
+				melee.movement_cancel()
 
 	# --- mantle: airborne, pushing toward a ledge that's within reach ---
 	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5 and _try_mantle(dir2):
@@ -607,6 +630,16 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	# head bob (not while sliding or dashing)
 	if on_floor and not _sliding and _dash_t <= 0.0:
 		t_bob += delta * Vector2(velocity.x, velocity.z).length()
+		# a footstep at the bottom of each bob (one per head-bob cycle)
+		var step := int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))
+		if step != _step_i:
+			_step_i = step
+			var spd := Vector2(velocity.x, velocity.z).length()
+			if spd > 1.0:
+				Sfx.play("footstep", (-5.0 if _crouching else 0.0) + clampf((spd - RUN_SPEED) * 0.6, -4.0, 3.0))
+	if not _sliding and _slide_snd:
+		Sfx.fade_out(_slide_snd, _slide_snd.stream)
+		_slide_snd = null
 	# the eye really sits 1 m up (it used to be a 1 m lens offset, which slid the view
 	# forward through walls when looking down)
 	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * _cam_drop
@@ -628,7 +661,17 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	var target_fov: float = float(Game.settings.fov) + FOV_CHANGE * spd + _fov_kick
 	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
 	_was_on_floor = on_floor
+	_dash_ago += delta
+	var pre_move := Vector2(velocity.x, velocity.z)
 	move_and_slide()
+	_bonk_cd = maxf(_bonk_cd - delta, 0.0)
+	if is_on_wall() and _bonk_cd <= 0.0:
+		# slammed into a wall: a dull body thud, louder the harder you hit
+		var wn := get_wall_normal()
+		var into := -pre_move.dot(Vector2(wn.x, wn.z))
+		if into > BONK_SPEED:
+			_bonk_cd = 0.4
+			Sfx.play("wall_bonk", clampf((into - DASH_SPEED) * 0.5, -6.0, 0.0))
 	if not is_on_floor() and is_on_wall():
 		_wall_n = get_wall_normal()
 		_wall_t = 0.15
@@ -673,6 +716,7 @@ func _try_mantle(d2: Vector2) -> bool:
 	_sliding = false
 	_crouching = false
 	velocity = Vector3.ZERO
+	Sfx.play("mantle")
 	return true
 
 
@@ -702,6 +746,16 @@ func void_out(frac: float) -> void:
 
 
 ## Landing: long falls hurt (armour doesn't help). Mostly matters in the vault.
+## Landing sounds, by how fast you came down: a soft double step, or a heavy thud
+## from a fall that hurts.
+func _land_sound(impact: float) -> void:
+	_step_i = int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))     # no footstep right on top of it
+	if impact >= FALL_SAFE_SPEED:
+		Sfx.play("land_heavy")
+	elif impact > 2.0:
+		Sfx.play("land_light", lerpf(-10.0, 0.0, clampf((impact - 2.0) / (FALL_SAFE_SPEED - 2.0), 0.0, 1.0)))
+
+
 func _land(impact: float) -> void:
 	if impact <= FALL_SAFE_SPEED:
 		return
@@ -761,6 +815,7 @@ func _try_meteor() -> bool:
 ## No fall damage from a slam.
 func _meteor_land() -> void:
 	_meteor = false
+	Sfx.play("meteor_land")
 	var drop := maxf(_meteor_y - global_position.y, 0.0)
 	var st: Dictionary = Game.stats
 	var dmg: float = float(st.damage) * minf(1.0 + 0.3 * drop, 4.0)
@@ -825,6 +880,7 @@ func _smash_ahead(hv: Vector2) -> void:
 
 
 func _start_slide(hv: Vector2) -> void:
+	_slide_snd = Sfx.play("slide")
 	_sliding = true
 	_slide_t = 0.0
 	var long: bool = Game.stats.long_slide
@@ -930,9 +986,9 @@ func _resolve_hits() -> void:
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
-		sound_db: float = 0.0) -> Dictionary:
+		sound_db: float = 0.0, force_crit: bool = false) -> Dictionary:
 	var st: Dictionary = Game.stats
-	var crit: bool = randf() < st.crit
+	var crit: bool = force_crit or randf() < st.crit
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
 	if _crit_next_t > 0.0:
 		# Amethyst in the grapple: the first hit after hooking someone crits
@@ -973,8 +1029,49 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 				Sfx.play_at("hit_crit", contact, sound_db)
 	elif hit_sound != "" and not enemy.is_dead:
 		# a shield soaked it: steel on a hard surface
-		Sfx.play_at("clang_stone", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 4.0, 1.35)
+		Sfx.play_at("glance_stone", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 2.0, 1.15)
 	return {"crit": crit, "damage": dmg, "wounded": wounded}
+
+
+## What you're doing when you attack, for weapon openers: "dash", "slide", "down",
+## "air", or "" on foot.
+func attack_context() -> String:
+	if _dash_t > 0.0 or _dash_ago < DASH_TIME + DASH_ATTACK_WINDOW:
+		return "dash"
+	if _sliding:
+		return "slide"
+	if not is_on_floor() and _mantle_t <= 0.0 and _hook_state == "":
+		return "down" if rad_to_deg(camera.rotation.x) < DOWN_ATTACK_PITCH else "air"
+	return ""
+
+
+## Spear slide attack: plant the shaft and vault up and forward.
+func combo_vault(up_mult: float, forward: float) -> void:
+	velocity.y = _jump_v(Game.stats) * up_mult
+	var f := _look_flat()
+	velocity.x += f.x * forward
+	velocity.z += f.z * forward
+	_sliding = false
+	_crouching = false
+	_jump_cut_ok = false
+	_fov_kick = 10.0
+	Sfx.play("jump", 2.0, 0.9)
+
+
+## Downward air attack connected: bounce off the enemy and get an air dash back.
+func combo_pogo() -> void:
+	velocity.y = maxf(velocity.y, _jump_v(Game.stats) * 1.15)
+	_air_dashes = maxi(_air_dashes, 1)
+	_jump_cut_ok = false
+	Sfx.play("air_jump", 0.0, 1.1)
+
+
+## Air combos: each airborne swing holds you up a moment (a few per jump).
+func combo_hang() -> void:
+	if _air_hangs <= 0 or _meteor:
+		return
+	_air_hangs -= 1
+	velocity.y = maxf(velocity.y, 1.6)
 
 
 ## Any melee swing connected with an enemy.

@@ -183,11 +183,24 @@ that hit comes through and you can't block for a moment. Raise the shield just b
 for a **perfect block**: no damage, no guard cost, and melee attackers stagger. Shield parts drop like
 any other part.
 
-## Weapon combos (Hatchet, first draft)
-The Hatchet swings in a 3-hit combo: **forehand chop** (right to left), **backhand** (left to right,
-the axe turns in your hand so the edge leads) and an **overhead** finisher (x1.4 damage, bigger
-knockback). Click again during a swing to chain into the next one, or just hold the button: the whole
-chain plays once, then let go and press again to start over. Wait too long and the combo starts over. Other heads still use their single swing until they get combos of their own (`MeleeCombo.COMBOS`).
+## Weapon combos (every head, first draft)
+Each weapon has a combo chain (click to chain, or hold the button and the chain plays once) and
+movement openers: attacking while **dashing** (or just after), **sliding**, **airborne**, or airborne
+and **looking down** plays that weapon's opener, and pressing again continues the chain from step 2.
+Air swings hold you up briefly (air combos). **Dash or jump** during a swing's recovery to cancel it
+and keep your place in the chain. Clicking **on the beat** (late in the follow-through) makes the next
+swing wind up faster and hit harder, and its trail glows warm; holding never counts.
+- **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
+- **Maul:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
+  (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.
+- **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
+  Slide: hamstring (slows). Air: two-turn cyclone.
+- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault
+  (launches you up and forward). Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
+- **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
+  enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
+All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
+`scripts/Player/melee_combo.gd` plays it.
 - **Swept hits:** the blade travels a path across your view, frame by frame, so enemies are hit in the
   order it reaches them. Extra targets in one swing take 85%, then 70%.
 - **Hit-stop:** on contact the axe and the enemy freeze for ~0.065 s (0.12 s on the overhead, longer on
@@ -209,9 +222,18 @@ chain plays once, then let go and press again to start over. Wait too long and t
 `Sfx` (autoload, `scripts/Audio/sfx.gd`) plays everything: `Sfx.play(name)` for the player's own sounds,
 `Sfx.play_at(name, position)` for sounds out in the dungeon. Each name has a few variants on disk and gets a
 small random pitch shift. Sounds go through an SFX bus with a subtle dungeon reverb, and the Volume slider
-in Settings drives the master bus. The sounds themselves are synthesised by `tools/sfx_synth.py` (Python
-with numpy + scipy), so they can be retuned and regenerated, and nothing needs licensing. Add a sound by
-writing a function there, saving a few variants, and adding a line to `Sfx.SOUNDS`.
+in Settings drives the master bus. The mix (each sound's level) is the `SOUNDS` table in that script.
+
+The files are built by `tools/sfx_synth.py` (Python with numpy + scipy) the way the Opal Mirror Sound
+Forge layers sounds: Kenney CC0 recordings (`tools/refs/kenney`, copied from the Forge) slowed for weight,
+plus a little synthesis for sub and air, a lowpass, light drive and a filtered bitcrush. House rules: no
+sibilance (everything lowpassed, no blade/whoosh recordings with hiss), nothing bell-like or ringing (stone
+is a dull knock with grit), every file peaks at -3 dBFS. Add a sound by writing a function there and a line
+in `Sfx.SOUNDS`.
+
+Movement: footsteps (one per head-bob cycle, quieter crouched), jump, landing (soft double step, heavy thud
+on a fall that hurts), dash, slide (fades if you leave it early), wall jump, air jump, mantle, a body thud
+when you slam into a wall faster than you can run, and the Meteor Strike landing.
 
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've

@@ -14,17 +14,34 @@ extends Node
 const DIR := "res://assets/audio/sfx/"
 
 ## name: [variants, volume dB, pitch jitter (+/- fraction)]
+## Files all peak at -3 dBFS (tools/sfx_synth.py), so these levels are the mix.
 const SOUNDS := {
-	"whoosh_rl": [3, -2.0, 0.05],
-	"whoosh_lr": [3, -2.0, 0.05],
+	# combat
+	"whoosh_rl": [3, 1.0, 0.05],
+	"whoosh_lr": [3, 1.0, 0.05],
 	"whoosh_c": [3, -2.0, 0.06],
 	"whoosh_heavy": [3, 0.0, 0.04],
-	"hit_flesh": [5, -2.0, 0.08],
+	"hit_flesh": [5, -2.0, 0.07],
 	"hit_heavy": [3, 0.0, 0.05],
-	"hit_crit": [2, -9.0, 0.04],
-	"clang_stone": [3, -3.0, 0.07],
-	"spatter": [3, -13.0, 0.12],
+	"hit_crit": [2, -4.0, 0.04],
+	"glance_stone": [3, -2.0, 0.07],
+	"spatter": [3, -10.0, 0.1],
+	# movement
+	"footstep": [6, -16.0, 0.07],
+	"jump": [3, -11.0, 0.06],
+	"land_light": [3, -10.0, 0.06],
+	"land_heavy": [3, -4.0, 0.05],
+	"meteor_land": [2, 0.0, 0.04],
+	"dash": [3, -8.0, 0.06],
+	"air_jump": [3, -9.0, 0.06],
+	"wall_jump": [3, -8.0, 0.06],
+	"slide": [2, -9.0, 0.05],
+	"mantle": [2, -9.0, 0.06],
+	"wall_bonk": [3, -4.0, 0.06],
 }
+
+## Fired for every sound played (name). Used by tests/combat_harness.
+signal played(sname: String)
 
 const POOL_2D := 8
 const POOL_3D := 16
@@ -101,16 +118,31 @@ func _pitch(sname: String, pitch: float) -> float:
 	return pitch * (1.0 + randf_range(-j, j))
 
 
-## A sound heard as your own (no position): swings, UI.
-func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+## A sound heard as your own (no position): swings, footsteps, UI. Returns the player
+## (to stop it early with fade_out), or null.
+func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStreamPlayer:
 	var s := _pick(sname)
 	if s == null:
-		return
+		return null
+	played.emit(sname)
 	var p := _free_2d()
 	p.stream = s
 	p.volume_db = float(SOUNDS[sname][1]) + vol_db
 	p.pitch_scale = _pitch(sname, pitch)
 	p.play()
+	return p
+
+
+## Fade out a sound started with play() (e.g. the slide when you jump out of it). Does
+## nothing if that player has since moved on to another sound.
+func fade_out(p: AudioStreamPlayer, stream: AudioStream, time: float = 0.12) -> void:
+	if p == null or not p.playing or p.stream != stream:
+		return
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", p.volume_db - 30.0, time)
+	tw.tween_callback(func():
+		if p.stream == stream:
+			p.stop())
 
 
 ## A sound out in the world: impacts, clangs. Falls off with distance and pans.
@@ -118,6 +150,7 @@ func play_at(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.
 	var s := _pick(sname)
 	if s == null:
 		return
+	played.emit(sname)
 	var p := _free_3d()
 	if p == null:
 		play(sname, vol_db - 3.0, pitch)              # no world to put it in: play it flat
