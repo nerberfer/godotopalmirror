@@ -123,6 +123,9 @@ const EDGE_DROP := 1.2          # walkers won't step off a drop deeper than this
 const KNOCK_OVER := 11.0        # ...unless knocked this hard (a big hit can still send them over)
 const PIT_HOLD_CHANCE := 0.5
 
+## Colour of the blood a melee hit draws (BloodSpray). Set per enemy scene if it shouldn't be red.
+@export var blood_color: Color = Color(0.78, 0.04, 0.06)
+
 @onready var sprite: BillboardSprite = $Sprite
 @onready var nav: NavigationAgent3D = $NavigationAgent3D
 @onready var health_component: HealthComponent = $HealthComponent
@@ -147,10 +150,42 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _hitstop_t > 0.0:
+		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
 
 
+# ---------------- hit-stop ----------------
+# A melee hit freezes the enemy for a few hundredths of a second (the attacker's weapon
+# freezes too, the rest of the world keeps going). It shakes while frozen, and any
+# knockback from the hit starts once it thaws.
+var _hitstop_t := 0.0
+var _sprite_home := Vector3.INF
+
+func hitstop(time: float) -> void:
+	if is_dead and _hitstop_t <= 0.0:
+		return
+	if _sprite_home == Vector3.INF:
+		_sprite_home = sprite.position
+	_hitstop_t = maxf(_hitstop_t, time)
+	sprite.flash(time + 0.05)
+
+func _tick_hitstop(delta: float) -> bool:
+	if _hitstop_t <= 0.0:
+		return false
+	_hitstop_t -= delta
+	if _hitstop_t > 0.0:
+		var amp := 0.05 * clampf(_hitstop_t / 0.06, 0.4, 1.0)
+		sprite.position = _sprite_home + Vector3(randf_range(-amp, amp), randf_range(-amp, amp) * 0.5, 0.0)
+		velocity = Vector3.ZERO
+		return true
+	sprite.position = _sprite_home
+	return false
+
+
 func _physics_process(delta: float) -> void:
+	if _tick_hitstop(delta):
+		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
 	if is_dead:
@@ -471,20 +506,22 @@ func lunge(amount: float = 0.35) -> void:
 # ---------------- damage ----------------
 
 ## Use this (not health_component.damage) so armour multipliers apply.
-func take_hit(attack: Attack) -> void:
+## Returns true if the hit drew blood (false when dead already or a shield soaked it).
+func take_hit(attack: Attack) -> bool:
 	if is_dead:
-		return
+		return false
 	var num_pos := center() + Vector3.UP * body_height * 0.35
 	if shield_hits > 0:
 		shield_hits -= 1
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
 		_update_shield()
 		sprite.flash(0.05)
-		return
+		return false
 	attack.damage *= damage_taken_mult
 	DamageNumber.spawn(get_parent(), num_pos, attack.damage,
 		DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
 	health_component.damage(attack)
+	return true
 
 
 # ---------------- status effects (from gems) ----------------
@@ -666,7 +703,12 @@ func on_damage(attack: Attack) -> void:
 	if attack.attacker and attack.knockback > 0.0 and not unstoppable:
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0
-		_knock = away.normalized() * attack.knockback * (1.0 - knockback_resist)
+		away = away.normalized()
+		if attack.push_dir != Vector3.ZERO:
+			# a sideways chop shoves it sideways as well as back
+			var side := Vector3(attack.push_dir.x, 0.0, attack.push_dir.z)
+			away = (away * 0.75 + side * 0.65).normalized()
+		_knock = away * attack.knockback * (1.0 - knockback_resist)
 		_stun = maxf(_stun, 0.28 * (1.0 - knockback_resist))     # a flinch never shortens a stagger
 	var cur := state_machine.current_state
 	if cur is EnemyWander:

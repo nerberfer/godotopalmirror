@@ -57,6 +57,7 @@ const SETTINGS_DEFAULTS := {
 	"fov": 75.0,
 	"screen_shake": true,
 	"fullscreen": false,
+	"volume": 0.8,             # master volume 0..1
 }
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed

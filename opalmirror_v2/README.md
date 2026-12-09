@@ -183,6 +183,36 @@ that hit comes through and you can't block for a moment. Raise the shield just b
 for a **perfect block**: no damage, no guard cost, and melee attackers stagger. Shield parts drop like
 any other part.
 
+## Weapon combos (Hatchet, first draft)
+The Hatchet swings in a 3-hit combo: **forehand chop** (right to left), **backhand** (left to right,
+the axe turns in your hand so the edge leads) and an **overhead** finisher (x1.4 damage, bigger
+knockback). Click again during a swing to chain into the next one, or just hold the button: the whole
+chain plays once, then let go and press again to start over. Wait too long and the combo starts over. Other heads still use their single swing until they get combos of their own (`MeleeCombo.COMBOS`).
+- **Swept hits:** the blade travels a path across your view, frame by frame, so enemies are hit in the
+  order it reaches them. Extra targets in one swing take 85%, then 70%.
+- **Hit-stop:** on contact the axe and the enemy freeze for ~0.065 s (0.12 s on the overhead, longer on
+  crits) while the rest of the world keeps moving. The axe trembles and the enemy shakes, then its
+  knockback (sideways on side swings) kicks in.
+- **Forgiving walls:** a swing that would hit a close wall switches to a shape that fits (a wall on your
+  right turns the forehand into a backhand, a corridor into an overhead). Only close walls stop a swing,
+  floors and ceilings never do, and an enemy in the way always takes the hit first. A stop is a short
+  glance (sparks, recoil) that resets the combo.
+- **Blood:** droplets are simulated in the world but drawn on the full-resolution overlay, so they stay
+  smooth. They fly along the swing and splat on the floor. `Enemy.blood_color` sets the colour per enemy.
+- **Sound:** whooshes that travel with the blade (stereo), wet flesh hits (heavier on the overhead), a crit
+  sting, steel-on-stone clangs for glances and shields, and a patter of blood landing. See "Sound" below.
+- **Testing:** `tests/combat_harness.tscn` boots the sandbox and swings at a dummy (scenarios: open,
+  crowd, wall_close, wall_behind, wall_side, chain_slow, maul). Add `--write-movie /tmp/f/f.png` to
+  record every frame.
+
+## Sound
+`Sfx` (autoload, `scripts/Audio/sfx.gd`) plays everything: `Sfx.play(name)` for the player's own sounds,
+`Sfx.play_at(name, position)` for sounds out in the dungeon. Each name has a few variants on disk and gets a
+small random pitch shift. Sounds go through an SFX bus with a subtle dungeon reverb, and the Volume slider
+in Settings drives the master bus. The sounds themselves are synthesised by `tools/sfx_synth.py` (Python
+with numpy + scipy), so they can be retuned and regenerated, and nothing needs licensing. Add a sound by
+writing a function there, saving a few variants, and adding a line to `Sfx.SOUNDS`.
+
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've
 slain 60% of the floor's enemies (the HUD shows `mirror 3 / 5`). Once it wakes, stand in it and press **E** to
@@ -357,6 +387,8 @@ scripts/World/shockwave.gd, eruption.gd   Geodeback attack effects
 scripts/Visual/                billboard sprite with normal/emission maps, FX helpers, damage numbers
 scripts/Items/item_db.gd       ALL item data: parts, rarities, random bonuses, stat formulas
 scripts/Player/viewmodel.gd    on-screen weapon + shield: assembly from parts, swing / block / bash animations
+scripts/Player/melee_combo.gd  weapon combos: steps, swept hits, hit-stop, forgiving wall stops
+scripts/Visual/blood_spray.gd  hit blood and wall sparks, drawn crisp on the full-res overlay
 scripts/UI/inventory_ui.gd     Tab inventory
 scripts/World/part_drop.gd, chest.gd, volatile_blast.gd
 scripts/Important/game.gd      autoload "Game": run stats, upgrades, difficulty, save file

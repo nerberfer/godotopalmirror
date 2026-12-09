@@ -7,6 +7,8 @@ var damage: float = 25.0
 var attacker: Node3D = null
 var knockback: float = 0.0
 var crit: bool = false
+## Direction the blade was moving (melee). Adds a sideways shove to the knockback. Zero = straight away.
+var push_dir: Vector3 = Vector3.ZERO
 
 func _init(p_damage: float = 25.0, p_attacker: Node3D = null, p_knockback: float = 0.0) -> void:
 	damage = p_damage

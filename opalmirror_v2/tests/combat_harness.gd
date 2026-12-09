@@ -1,0 +1,177 @@
+extends Node
+## Combat test harness (not part of the game).
+## Boots the sandbox, places a dummy enemy (and optionally a wall) in front of the
+## player, presses attack on a schedule and prints what happened. Pair it with
+## Godot's movie writer to see the swing frame by frame:
+##   godot --path . res://tests/combat_harness.tscn --write-movie /tmp/out/f.png -- open
+## Scenarios (after `--`): open | wall_close | wall_behind | wall_side | crowd | idle
+
+var scenario := "open"
+var frame := 0
+var player: Node
+var enemies: Array = []
+var log_lines: PackedStringArray = []
+var presses: Array[int] = []
+var hold_until := -1            # if set, the first press is held down until this frame
+var end_frame := 200
+const T0 := 180                 # wait for the floor title banner to fade first
+var _last_state := ""
+
+
+func _ready() -> void:
+	print("harness ready")
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		scenario = args[0]
+	process_priority = -100
+	# survive the scene change into the sandbox
+	(func():
+		var root := get_tree().root
+		get_parent().remove_child(self)
+		root.add_child(self)
+		Game.start_sandbox()).call_deferred()
+
+
+func _physics_process(_delta: float) -> void:
+	frame += 1
+	if frame == 30:
+		_setup()
+		for i in presses.size():
+			presses[i] += T0
+		if hold_until > 0:
+			hold_until += T0
+		end_frame += T0
+	if player == null:
+		return
+	for p in presses:
+		if frame == p:
+			Input.action_press("attack")
+		elif frame == p + 1 and hold_until < 0:
+			Input.action_release("attack")
+	if hold_until > 0 and frame == hold_until:
+		Input.action_release("attack")
+	var m = player.melee
+	var state := "%s/%s/%s" % [m.phase, m.combo_step, m._shape_id]
+	if state != _last_state and frame > 30:
+		_last_state = state
+		var parts2: PackedStringArray = []
+		for e in enemies:
+			if is_instance_valid(e):
+				parts2.append("%.0f@%.2fm" % [e.health_component.health, Vector2(e.global_position.x - player.global_position.x, e.global_position.z - player.global_position.z).length()])
+		print("f%d phase=%s step=%d shape=%s hp=[%s]" % [frame, m.phase, m.combo_step, m._shape_id, ", ".join(parts2)])
+	if false:
+		var vm = player.viewmodel
+		var parts: PackedStringArray = []
+		for e in enemies:
+			if is_instance_valid(e):
+				parts.append("%.0f" % e.health_component.health)
+		print("f%d swinging=%s step=%s hp=[%s]" % [frame, vm.swinging, str(vm.get("combo_step")), ", ".join(parts)])
+	if frame == end_frame:
+		var fin: PackedStringArray = []
+		for e in enemies:
+			if is_instance_valid(e):
+				fin.append("%.0f" % e.health_component.health)
+		print("DONE ", scenario, " final hp=[", ", ".join(fin), "]")
+		get_tree().quit()
+
+
+func _setup() -> void:
+	player = get_tree().get_first_node_in_group("Player")
+	if player == null:
+		print("no player")
+		get_tree().quit(1)
+		return
+	player.health_component.god = true
+	Game.force_equip("head", "hatchet", 1)
+	Game.force_equip("haft", "wood", 1)
+	# find an open direction: the longest clear ray around the player
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var best_yaw := 0.0
+	var best_d := 0.0
+	for i in 16:
+		var yaw := TAU * i / 16.0
+		var dir := Vector3(-sin(yaw), 0, -cos(yaw))
+		var from: Vector3 = player.global_position
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 20.0, 1)
+		var hit := space.intersect_ray(q)
+		var d := 20.0 if hit.is_empty() else from.distance_to(hit.position)
+		if d > best_d:
+			best_d = d
+			best_yaw = yaw
+	player.head.rotation.y = best_yaw
+	player.camera.rotation.x = deg_to_rad(-6)
+	var fwd := Vector3(-sin(best_yaw), 0, -cos(best_yaw))
+	var right := Vector3(cos(best_yaw), 0, -sin(best_yaw))
+	print("open dir clear for %.1f m" % best_d)
+	var base: Vector3 = player.global_position
+	match scenario:
+		"open":
+			_enemy(base + fwd * 1.9)
+			presses = [40, 62, 84]
+		"chain_slow":
+			_enemy(base + fwd * 1.9)
+			presses = [40, 110, 180]
+			end_frame = 260
+		"crowd":
+			_enemy(base + fwd * 1.9 + right * 1.1)
+			_enemy(base + fwd * 2.0)
+			_enemy(base + fwd * 1.8 - right * 1.1)
+			presses = [40, 62, 84]
+		"wall_close":
+			# a wall right in your face, no enemy: the swing should glance off it
+			_wall(base + fwd * 0.9, best_yaw)
+			presses = [40, 62]
+		"wall_behind":
+			# an enemy in reach with a wall just behind it: the enemy must take the hit
+			_enemy(base + fwd * 1.7)
+			_wall(base + fwd * 2.5, best_yaw)
+			presses = [40, 62, 84]
+		"wall_side":
+			# a wall close on the right (where the chop starts), enemy dead ahead
+			_wall(base + right * 0.75 + fwd * 0.6, best_yaw + PI * 0.5)
+			_enemy(base + fwd * 1.9)
+			presses = [40, 62, 84]
+		"hold":
+			# press once and keep holding: the full chain plays once, then stops
+			_enemy(base + fwd * 1.9)
+			presses = [40]
+			hold_until = 40 + 150
+			end_frame = 240
+		"maul":
+			# a head without a combo keeps the old single swing
+			Game.force_equip("head", "maul", 1)
+			_enemy(base + fwd * 1.9)
+			presses = [40, 62, 84]
+		"idle":
+			presses = []
+			end_frame = 60
+
+
+func _enemy(pos: Vector3) -> void:
+	var dungeon := get_tree().get_first_node_in_group("Dungeon")
+	var e: Enemy = load("res://scenes/enemies/opalbuster.tscn").instantiate()
+	dungeon.entities.add_child(e)
+	e.global_position = pos + Vector3.UP * 0.05
+	e.health_component.MaxHealth = 100000.0
+	e.health_component.health = 100000.0
+	e.attack_timer = 9999.0
+	e.state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	enemies.append(e)
+
+
+func _wall(pos: Vector3, yaw: float) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 3.0, 0.3)
+	shape.shape = box
+	body.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = box.size
+	mesh.mesh = bm
+	body.add_child(mesh)
+	get_tree().current_scene.add_child(body)
+	body.global_position = Vector3(pos.x, player.global_position.y, pos.z)
+	body.rotation.y = yaw

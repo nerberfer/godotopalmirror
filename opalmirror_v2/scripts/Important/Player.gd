@@ -181,6 +181,7 @@ const FOV_CHANGE = 1.5
 var gravity = 9.8
 var alive := true
 var _shake := 0.0
+var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
 @onready var head = $Head
@@ -214,6 +215,9 @@ func _ready():
 	viewmodel = Viewmodel.new()
 	add_child(viewmodel)
 	viewmodel.impact.connect(_resolve_hits)
+	melee = MeleeCombo.new()
+	melee.setup(self, viewmodel)
+	add_child(melee)
 	# Soft warm light around the player so walls nearby are readable.
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.78, 0.5)
@@ -245,12 +249,18 @@ func _process(delta):
 		var step := minf(delta, _sw_t)
 		_sw_t -= step
 		health_component.heal(_sw_rate * step)
-	if Input.is_action_just_pressed("attack") and not viewmodel.swinging and not _flask_up:
-		if blocking:
+	if Input.is_action_just_pressed("attack") and not _flask_up:
+		if melee.is_busy():
+			melee.press()                    # buffered: chains into the next step of the combo
+		elif viewmodel.swinging:
+			pass
+		elif blocking:
 			if Game.stats.emblem == "bash":
 				_bash()
 		elif _try_meteor():
 			pass
+		elif melee.handles_current():
+			melee.press()
 		else:
 			viewmodel.swing(Game.stats.attack_speed)
 	viewmodel.set_motion(Vector2(velocity.x, velocity.z).length(), is_on_floor())
@@ -310,6 +320,7 @@ func _physics_process(delta):
 	var run_speed: float = RUN_SPEED * Game.stats.move_speed
 	if blocking:
 		run_speed *= float(Game.stats.block_move)
+	run_speed *= melee.move_mult()
 	if _drink_t > 0.0:
 		run_speed *= float(Game.stats.flask_slow)     # drinking: slow going, no dash
 	elif _flask_up:
@@ -880,7 +891,6 @@ func _resolve_hits() -> void:
 	var space := get_world_3d().direct_space_state
 	var landed := false
 	var hit_enemy := false
-	var momentum := _momentum_mult()
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var enemy := node as Enemy
 		if enemy == null or enemy.is_dead:
@@ -895,36 +905,11 @@ func _resolve_hits() -> void:
 		var q := PhysicsRayQueryParameters3D.create(eye, center, 1)
 		if not space.intersect_ray(q).is_empty():
 			continue
-		var crit: bool = randf() < st.crit
-		var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
-		if _crit_next_t > 0.0:
-			# Amethyst in the grapple: the first hit after hooking someone crits
-			_crit_next_t = 0.0
-			crit = true
-			dmg = st.damage * st.crit_mult
-		if enemy.has_meta("exposed"):
-			# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
-			enemy.remove_meta("exposed")
-			crit = true
-			dmg = st.damage * st.crit_mult * 1.5
-		dmg *= momentum
-		var atk := Attack.new(dmg, self, st.knockback)
-		atk.crit = crit
-		enemy.take_hit(atk)
-		# gem effects
-		if st.burn > 0.0:
-			enemy.apply_burn(dmg * st.burn, 3.0)
-		if st.slow > 0.0:
-			enemy.apply_slow(st.slow, 2.0)
-		if st.stagger > 0.0:
-			enemy.stagger(st.stagger)
-		if st.lifesteal > 0.0:
-			health_component.heal(dmg * st.lifesteal)
+		deal_melee_hit(enemy)
 		landed = true
 		hit_enemy = true
-	# Air Jump comes back when you hit something in the air
-	if hit_enemy and not is_on_floor() and Game.has_ability("air_jump"):
-		_air_jumps = maxi(_air_jumps, _max_air_jumps(st))
+	if hit_enemy:
+		on_melee_landed()
 	# swat strikeable projectiles (wisp seekers) out of the air
 	for node in get_tree().get_nodes_in_group("Strikeable"):
 		var n3 := node as Node3D
@@ -938,6 +923,65 @@ func _resolve_hits() -> void:
 	if landed:
 		_shake = maxf(_shake, 0.35)
 		viewmodel.kick(0.8)
+
+
+## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
+## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
+## was travelling (adds a sideways shove); `contact` is where it met the enemy.
+func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
+		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
+		sound_db: float = 0.0) -> Dictionary:
+	var st: Dictionary = Game.stats
+	var crit: bool = randf() < st.crit
+	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
+	if _crit_next_t > 0.0:
+		# Amethyst in the grapple: the first hit after hooking someone crits
+		_crit_next_t = 0.0
+		crit = true
+		dmg = st.damage * st.crit_mult
+	if enemy.has_meta("exposed"):
+		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
+		enemy.remove_meta("exposed")
+		crit = true
+		dmg = st.damage * st.crit_mult * 1.5
+	dmg *= _momentum_mult() * mult
+	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
+	atk.crit = crit
+	atk.push_dir = push
+	var wounded: bool = enemy.take_hit(atk)
+	# gem effects
+	if st.burn > 0.0:
+		enemy.apply_burn(dmg * st.burn, 3.0)
+	if st.slow > 0.0:
+		enemy.apply_slow(st.slow, 2.0)
+	if st.stagger > 0.0:
+		enemy.stagger(st.stagger)
+	if st.lifesteal > 0.0:
+		health_component.heal(dmg * st.lifesteal)
+	if wounded:
+		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.55
+		var away: Vector3 = center - camera.global_position
+		away.y = 0.0
+		away = away.normalized()
+		if contact == Vector3.INF:
+			contact = center - away * enemy.body_radius * 0.7
+		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
+		BloodSpray.spawn(self, contact, spray, blood * (1.4 if crit else 1.0), enemy.blood_color, enemy.global_position.y)
+		if hit_sound != "":
+			Sfx.play_at(hit_sound, contact, sound_db)
+			if crit:
+				Sfx.play_at("hit_crit", contact, sound_db)
+	elif hit_sound != "" and not enemy.is_dead:
+		# a shield soaked it: steel on a hard surface
+		Sfx.play_at("clang_stone", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 4.0, 1.35)
+	return {"crit": crit, "damage": dmg, "wounded": wounded}
+
+
+## Any melee swing connected with an enemy.
+func on_melee_landed() -> void:
+	# Air Jump comes back when you hit something in the air
+	if not is_on_floor() and Game.has_ability("air_jump"):
+		_air_jumps = maxi(_air_jumps, _max_air_jumps(Game.stats))
 
 
 ## Flask: Q raises it (your weapon and off-hand go down), click drinks a dose (it takes
