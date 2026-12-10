@@ -1,0 +1,354 @@
+extends Node
+## Sound effects and ambience (autoload "Sfx").
+##
+##   Sfx.play("jump")                      2D, for the player's own sounds
+##   Sfx.play_at("hit_flesh", world_pos)   3D, placed in the dungeon (falls off, pans)
+##   Sfx.play_ambience("sandstone")        the floor's ambience loop (crossfades)
+##
+## The sounds come from the Opal Mirror Sound Forge: export the library there and unzip it
+## over audio/ (res://audio/sfx/<category>/<name>.wav). The ambience loops are kept as OGG
+## (smaller; converted from the Forge's WAVs). A couple of sounds the Forge doesn't have
+## yet are built by tools/sfx_synth.py into assets/audio/sfx.
+##
+## Each name below lists its files: a play picks one (never the same twice in a row, so
+## two files alternate) and nudges its pitch. Files peak at -3 dBFS, so the dB column is
+## the mix.
+##
+## Buses (made here): Master <- SFX (dungeon reverb), Master <- Ambience.
+## Settings: "volume" drives Master, "ambience_volume" the Ambience bus.
+
+const F := "res://audio/sfx/"
+const L := "res://assets/audio/sfx/"
+
+## name: [files, volume dB, pitch jitter (+/- fraction)]
+const SOUNDS := {
+	# --- melee ---
+	"whoosh_light": [[F + "combat/swing_light.wav"], -3.0, 0.07],
+	"whoosh_heavy": [[F + "combat/swing_heavy.wav"], -2.0, 0.05],
+	"whoosh_thrust": [[F + "combat/thrust.wav"], -3.0, 0.07],
+	"hit_flesh": [[F + "combat/hit_flesh.wav"], -1.0, 0.07],
+	"hit_crystal": [[F + "combat/hit_crystal.wav"], -1.0, 0.07],
+	"hit_stone": [[F + "combat/hit_stone.wav"], -1.0, 0.07],
+	"crit_hit": [[F + "combat/crit_hit.wav"], -3.0, 0.04],
+	"glance": [[F + "combat/hit_stone.wav"], -2.0, 0.08],
+	"spatter": [[L + "spatter_1.wav", L + "spatter_2.wav", L + "spatter_3.wav"], -10.0, 0.1],
+	"block": [[F + "combat/block.wav"], -2.0, 0.05],
+	"perfect_block": [[F + "combat/perfect_block.wav"], 0.0, 0.03],
+	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
+	"shield_bash": [[F + "combat/shield_bash.wav"], -1.0, 0.05],
+	"reflect": [[F + "combat/reflect.wav"], -1.0, 0.04],
+	"ward_shatter": [[F + "combat/ward_shatter.wav"], -1.0, 0.04],
+	"grapple_fire": [[F + "combat/grapple_fire.wav"], -4.0, 0.05],
+	"grapple_hit": [[F + "combat/grapple_hit.wav"], -3.0, 0.05],
+	"grapple_zip": [[F + "combat/grapple_zip.wav"], -4.0, 0.04],
+	# --- movement ---
+	"footstep": [[F + "movement/footstep_stone.wav", F + "movement/footstep_stone_alt.wav"], -14.0, 0.06],
+	"jump": [[F + "movement/jump.wav"], -9.0, 0.05],
+	"air_jump": [[F + "movement/double_jump.wav"], -7.0, 0.05],
+	"land_light": [[F + "movement/land_soft.wav"], -8.0, 0.06],
+	"land_heavy": [[F + "movement/land_heavy.wav"], -4.0, 0.05],
+	"fall_damage": [[F + "movement/fall_damage.wav"], -2.0, 0.04],
+	"dash": [[F + "movement/dash.wav"], -7.0, 0.05],
+	"air_dash": [[F + "movement/air_dash.wav"], -7.0, 0.05],
+	"slide": [[F + "movement/slide.wav"], -8.0, 0.04],
+	"wall_jump": [[F + "movement/wall_jump.wav"], -7.0, 0.05],
+	"wall_jump_chain": [[F + "movement/wall_jump_chain.wav"], -7.0, 0.05],
+	"mantle": [[F + "movement/mantle.wav"], -8.0, 0.05],
+	"wall_bonk": [[L + "wall_bonk_1.wav", L + "wall_bonk_2.wav", L + "wall_bonk_3.wav"], -4.0, 0.06],
+	"vent_launch": [[F + "movement/vent_launch.wav"], -3.0, 0.04],
+	"void_fall": [[F + "movement/void_fall.wav"], -2.0, 0.02],
+	"meteor_plunge": [[F + "movement/meteor_plunge.wav"], -3.0, 0.03],
+	"meteor_land": [[F + "movement/meteor_slam.wav"], 0.0, 0.03],
+	# --- player ---
+	"hurt": [[F + "player/hurt.wav"], -3.0, 0.06],
+	"death": [[F + "player/death.wav"], 0.0, 0.0],
+	"last_stand": [[F + "player/last_stand.wav"], 0.0, 0.0],
+	"close_call": [[F + "player/close_call.wav"], -3.0, 0.04],
+	"heal": [[F + "player/heal.wav"], -5.0, 0.02],
+	# --- spells ---
+	"arcane_bolt": [[F + "spells/arcane_bolt.wav"], -4.0, 0.05],
+	"firebolt": [[F + "spells/firebolt.wav"], -3.0, 0.05],
+	"frost_shards": [[F + "spells/frost_shards.wav"], -3.0, 0.05],
+	"chain_spark": [[F + "spells/chain_spark.wav"], -3.0, 0.05],
+	"stone_fist": [[F + "spells/stone_fist.wav"], -2.0, 0.04],
+	"blink": [[F + "spells/blink.wav"], -3.0, 0.04],
+	"ward_cast": [[F + "spells/ward_cast.wav"], -3.0, 0.03],
+	# --- enemies ---
+	"enemy_hurt": [[F + "enemy/enemy_hurt.wav"], -10.0, 0.1],
+	"enemy_death": [[F + "enemy/enemy_death.wav"], -3.0, 0.08],
+	"golem_stomp": [[F + "enemy/golem_stomp.wav"], -2.0, 0.05],
+	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
+	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
+	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
+	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
+	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
+	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
+	# --- pickups ---
+	"coin": [[F + "pickup/coin.wav"], -12.0, 0.1],
+	"shard": [[F + "pickup/shard.wav"], -13.0, 0.1],
+	"part": [[F + "pickup/part.wav"], -5.0, 0.04],
+	"equip": [[F + "pickup/equip.wav"], -6.0, 0.04],
+	"flask_raise": [[F + "pickup/flask_raise.wav"], -7.0, 0.04],
+	"flask_drink": [[F + "pickup/flask_drink.wav"], -5.0, 0.03],
+	"potion_refill": [[F + "pickup/potion_refill.wav"], -5.0, 0.04],
+	# --- world ---
+	"chest_open": [[F + "world/chest_open.wav"], -3.0, 0.04],
+	"chest_open_vault": [[F + "world/chest_open_vault.wav"], -2.0, 0.0],
+	"chest_clear_bronze": [[F + "world/chest_clear_bronze.wav"], -2.0, 0.0],
+	"chest_clear_silver": [[F + "world/chest_clear_silver.wav"], -2.0, 0.0],
+	"chest_clear_gold": [[F + "world/chest_clear_gold.wav"], -2.0, 0.0],
+	"mirror_awaken": [[F + "world/mirror_awaken.wav"], -2.0, 0.0],
+	"mirror_slumber": [[F + "world/mirror_slumber.wav"], -5.0, 0.0],
+	"mirror_enter": [[F + "world/mirror_enter.wav"], -2.0, 0.0],
+	"breakable_smash": [[F + "world/breakable_smash.wav"], -3.0, 0.08],
+	"crumble_block": [[F + "world/crumble_block.wav"], -3.0, 0.06],
+	"merchant_buy": [[F + "world/merchant_buy.wav"], -4.0, 0.03],
+	"merchant_reroll": [[F + "world/merchant_reroll.wav"], -4.0, 0.03],
+	# --- UI ---
+	"ui_select": [[F + "ui/select.wav"], -8.0, 0.03],
+	"ui_back": [[F + "ui/back.wav"], -8.0, 0.03],
+	"ui_hover": [[F + "ui/hover.wav"], -14.0, 0.05],
+	"inventory_open": [[F + "ui/inventory_open.wav"], -7.0, 0.03],
+	"map_open": [[F + "ui/map_open.wav"], -7.0, 0.03],
+	"skill_unlock": [[F + "ui/skill_unlock.wav"], -4.0, 0.0],
+}
+
+## LevelTheme id -> ambience loop. Anything else gets the generic dungeon drone.
+const AMBIENCE := {
+	"sandstone": F + "ambience/sandstone_halls.ogg",
+	"amethyst": F + "ambience/amethyst_caverns.ogg",
+	"grotto": F + "ambience/mossy_grotto.ogg",
+	"ember": F + "ambience/ember_depths.ogg",
+	"frost": F + "ambience/frost_vault.ogg",
+	"crypt": F + "ambience/bone_crypt.ogg",
+	"": F + "ambience/dungeon_drone.ogg",
+}
+const AMBIENCE_DB := -10.0
+const AMBIENCE_FADE := 2.5
+
+## Enemy scene name (part of it) -> what a blade sounds like hitting it.
+const HIT_MATERIAL := {"opalbuster": "hit_crystal", "geodeback": "hit_crystal", "wisp": "hit_crystal",
+	"golem": "hit_stone", "granite": "hit_stone"}
+
+## Fired for every sound played (name). Used by tests/combat_harness.
+signal played(sname: String)
+
+const POOL_2D := 10
+const POOL_3D := 16
+
+var _streams := {}
+var _last := {}
+var _pool2d: Array[AudioStreamPlayer] = []
+var _pool3d: Array[AudioStreamPlayer3D] = []
+var _host3d: Node3D = null
+var _amb: Array[AudioStreamPlayer] = []      # two, for crossfades
+var _amb_on := 0
+var _amb_path := ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_make_buses()
+	for sname in SOUNDS:
+		var list: Array[AudioStream] = []
+		for path in SOUNDS[sname][0]:
+			if ResourceLoader.exists(path):
+				list.append(load(path))
+		_streams[sname] = list
+	for i in POOL_2D:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_pool2d.append(p)
+	for i in 2:
+		var a := AudioStreamPlayer.new()
+		a.bus = "Ambience"
+		a.volume_db = -80.0
+		add_child(a)
+		_amb.append(a)
+	Game.settings_changed.connect(_apply_volume)
+	_apply_volume()
+	get_tree().node_added.connect(_on_node_added)
+
+
+func _make_buses() -> void:
+	if AudioServer.get_bus_index("SFX") == -1:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, "SFX")
+		AudioServer.set_bus_send(i, "Master")
+		var verb := AudioEffectReverb.new()       # a stone dungeon, kept subtle
+		verb.predelay_msec = 22.0
+		verb.predelay_feedback = 0.25
+		verb.room_size = 0.55
+		verb.damping = 0.65
+		verb.spread = 0.9
+		verb.hipass = 0.12
+		verb.dry = 1.0
+		verb.wet = 0.16
+		AudioServer.add_bus_effect(i, verb)
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(0, lim)
+	if AudioServer.get_bus_index("Ambience") == -1:
+		AudioServer.add_bus()
+		var j := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(j, "Ambience")
+		AudioServer.set_bus_send(j, "Master")
+
+
+func _apply_volume() -> void:
+	var v := float(Game.settings.get("volume", 0.8))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(0, v <= 0.001)
+	var a := float(Game.settings.get("ambience_volume", 0.7))
+	var ai := AudioServer.get_bus_index("Ambience")
+	AudioServer.set_bus_volume_db(ai, linear_to_db(maxf(a, 0.0001)))
+	AudioServer.set_bus_mute(ai, a <= 0.001)
+
+
+func _pick(sname: String) -> AudioStream:
+	var list: Array = _streams.get(sname, [])
+	if list.is_empty():
+		return null
+	var i := randi() % list.size()
+	if list.size() > 1 and i == int(_last.get(sname, -1)):
+		i = (i + 1) % list.size()
+	_last[sname] = i
+	return list[i]
+
+
+func _pitch(sname: String, pitch: float) -> float:
+	var j := float(SOUNDS[sname][2])
+	return pitch * (1.0 + randf_range(-j, j))
+
+
+## A sound heard as your own (no position). Returns the player (for fade_out), or null.
+func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStreamPlayer:
+	var s := _pick(sname)
+	if s == null:
+		return null
+	played.emit(sname)
+	var p := _free_2d()
+	p.stream = s
+	p.volume_db = float(SOUNDS[sname][1]) + vol_db
+	p.pitch_scale = _pitch(sname, pitch)
+	p.play()
+	return p
+
+
+## A sound out in the world. Falls off with distance and pans.
+func play_at(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+	var s := _pick(sname)
+	if s == null:
+		return
+	played.emit(sname)
+	var p := _free_3d()
+	if p == null:
+		play(sname, vol_db - 3.0, pitch)
+		return
+	p.stream = s
+	p.global_position = pos
+	p.volume_db = float(SOUNDS[sname][1]) + vol_db
+	p.pitch_scale = _pitch(sname, pitch)
+	p.play()
+
+
+func play_later(sname: String, delay: float, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+	get_tree().create_timer(delay, false).timeout.connect(play.bind(sname, vol_db, pitch))
+
+
+func fade_out(p: AudioStreamPlayer, stream: AudioStream, time: float = 0.12) -> void:
+	if p == null or not p.playing or p.stream != stream:
+		return
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", p.volume_db - 30.0, time)
+	tw.tween_callback(func():
+		if p.stream == stream:
+			p.stop())
+
+
+## The sound of a blade hitting this enemy: crystal, stone or flesh.
+func hit_sound(enemy: Node) -> String:
+	var n := String(enemy.scene_file_path).get_file().to_lower()
+	for k in HIT_MATERIAL:
+		if n.contains(k):
+			return HIT_MATERIAL[k]
+	return "hit_flesh"
+
+
+# ---------------- ambience ----------------
+
+## Crossfade to a LevelTheme's ambience loop ("" = the generic drone).
+func play_ambience(theme_id: String) -> void:
+	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
+	if path == _amb_path or not ResourceLoader.exists(path):
+		return
+	_amb_path = path
+	var stream: AudioStream = load(path)
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+	var old := _amb[_amb_on]
+	_amb_on = 1 - _amb_on
+	var cur := _amb[_amb_on]
+	cur.stream = stream
+	cur.volume_db = -60.0
+	cur.play()
+	var tw := create_tween().set_parallel()
+	tw.tween_property(cur, "volume_db", AMBIENCE_DB, AMBIENCE_FADE)
+	if old.playing:
+		tw.tween_property(old, "volume_db", -60.0, AMBIENCE_FADE)
+		tw.chain().tween_callback(old.stop)
+
+
+func stop_ambience() -> void:
+	_amb_path = ""
+	for a in _amb:
+		if a.playing:
+			var tw := create_tween()
+			tw.tween_property(a, "volume_db", -60.0, 1.2)
+			tw.tween_callback(a.stop)
+
+
+# ---------------- UI: every button gets hover / press sounds ----------------
+
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton:
+		var b := n as BaseButton
+		b.mouse_entered.connect(func():
+			if not b.disabled:
+				play("ui_hover"))
+		b.pressed.connect(func():
+			var t := (b as Button).text.to_lower() if b is Button else ""
+			play("ui_back" if (t.begins_with("back") or t.begins_with("close") or t.begins_with("resume")) else "ui_select"))
+
+
+# ---------------- pools ----------------
+
+func _free_2d() -> AudioStreamPlayer:
+	for p in _pool2d:
+		if not p.playing:
+			return p
+	return _pool2d[0]
+
+
+func _free_3d() -> AudioStreamPlayer3D:
+	var host := get_tree().get_first_node_in_group("Dungeon") as Node3D
+	if host == null:
+		return null
+	if host != _host3d:
+		_host3d = host
+		_pool3d.clear()
+		for i in POOL_3D:
+			var p := AudioStreamPlayer3D.new()
+			p.bus = "SFX"
+			p.unit_size = 4.0
+			p.max_distance = 40.0
+			p.attenuation_filter_cutoff_hz = 9000.0
+			p.attenuation_filter_db = -12.0
+			host.add_child(p)
+			_pool3d.append(p)
+	for p in _pool3d:
+		if not p.playing:
+			return p
+	return _pool3d[0]

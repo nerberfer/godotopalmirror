@@ -18,6 +18,7 @@ boot_splash/show_image=false
 [autoload]
 
 Game="*res://scripts/Important/game.gd"
+Sfx="*res://scripts/Audio/sfx.gd"
 
 [display]
 

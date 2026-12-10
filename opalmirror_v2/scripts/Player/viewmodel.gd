@@ -26,6 +26,9 @@ const HEAD_IDLE_TILT := {"spear": -20.0, "sickle": -4.0}
 ## Overall size of the weapon on screen.
 const WEAPON_SCALE := 1.4
 const IDLE_ROT := -0.22
+## Combo swings for these heads are drawn bigger than their keyframes (1 = as keyed):
+## wind-ups pull further back and strikes carry further through.
+const ARC_EXAGGERATE := {"hatchet": 1.25}
 
 ## Swing keyframes: [duration, grip offset from BASE_POS, rotation (deg, added to idle), scale].
 ## Keyframe "strike" ends on the impact frame. Poses were laid out so the weapon
@@ -82,6 +85,18 @@ var _cast_k := 0.0
 var _rig: Node2D
 var _weapon: Node2D
 var _smear: Sprite2D
+# ---- combo-driven swings (MeleeCombo sets the pose every frame) ----
+var _combo := false
+var _facing := 1.0
+## Heads with a 3D model (Weapon3D.HEADS) are drawn by it; the 2D _weapon node still
+## carries the pose and just hides its sprites.
+var _w3d: Weapon3D
+var _w3d_rect: TextureRect
+var _use3d := false
+var _trail: SwingTrail
+var _trail_on := false
+var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
+var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
 var _speed := 0.0
@@ -97,6 +112,8 @@ func _ready() -> void:
 	_smear.centered = false
 	_smear.visible = false
 	_rig.add_child(_smear)
+	_trail = SwingTrail.new()
+	_rig.add_child(_trail)
 	_weapon = Node2D.new()
 	_rig.add_child(_weapon)
 	_weapon.rotation = _idle_rot()
@@ -115,6 +132,17 @@ func _ready() -> void:
 	_staff = Node2D.new()
 	_staff.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_staff)
+	_w3d = Weapon3D.new()
+	add_child(_w3d)
+	_w3d_rect = TextureRect.new()
+	_w3d_rect.texture = _w3d.get_texture()
+	_w3d_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_w3d_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_w3d_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_w3d_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_w3d_rect.visible = false
+	add_child(_w3d_rect)
+	move_child(_w3d_rect, 0)          # under the swing trail, shield, staff and glove
 	rebuild()
 	rebuild_shield()
 	Game.stats_changed.connect(rebuild)
@@ -268,6 +296,9 @@ func rebuild() -> void:
 	var head_s := _sprite(ItemDB.sprite_path(head))
 	_rust(head_s, head)
 	head_s.position = Vector2(-hm.attach.x, -grip_y - hm.attach.y + 4)
+	var head_h := float(head_s.texture.get_height())
+	_blade_a = head_s.position + Vector2(0.5, head_h * 0.15)
+	_blade_b = head_s.position + Vector2(0.5, head_h * 0.85)
 	_weapon.add_child(haft_s)
 	_weapon.add_child(head_s)
 	var gem = Game.equipped.get("gem")
@@ -278,6 +309,13 @@ func rebuild() -> void:
 	# Legendary/Epic parts shimmer slightly brighter
 	var best: int = maxi(head.rarity, haft.rarity)
 	_weapon.modulate = Color(1, 1, 1) * (1.0 + 0.06 * maxi(best - 2, 0))
+	_use3d = Weapon3D.supports(head.type)
+	_w3d_rect.visible = _use3d
+	_w3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _use3d else SubViewport.UPDATE_DISABLED
+	if _use3d:
+		_w3d.assemble(head, haft, gem)
+		for c in _weapon.get_children():
+			c.visible = false
 
 
 func _idle_rot() -> float:
@@ -310,6 +348,24 @@ func kick(amount: float = 1.0) -> void:
 func _process(delta: float) -> void:
 	_process_main(delta)
 	_process_flask(delta)
+	_update_3d()
+	_sample_trail(delta)
+
+
+## The 3D model follows the 2D pose: same grip point, roll, size and wrist turn.
+func _update_3d() -> void:
+	if not _use3d:
+		return
+	var real := get_viewport().get_visible_rect().size
+	var k := scale.x
+	if _w3d.size != Vector2i(real):
+		_w3d.size = Vector2i(real)
+	_w3d_rect.position = Vector2.ZERO
+	_w3d_rect.size = real / k
+	_w3d_rect.modulate = _weapon.modulate
+	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
+	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
+		absf(_weapon.scale.y) / WEAPON_SCALE, _facing if _combo else 1.0, swing)
 
 
 # ---------------- flask (Q) ----------------
@@ -362,7 +418,7 @@ func _process_flask(delta: float) -> void:
 	_staff.position += sink
 	if not _flask.visible:
 		return
-	var screen := get_viewport().get_visible_rect().size
+	var screen := _screen()
 	var held := Vector2(screen.x * 0.64, screen.y - 46.0) + _bob * 0.6
 	var mouth := Vector2(screen.x * 0.53, screen.y * 0.5)
 	# a swig: up to the mouth and tipped back, then down again
@@ -371,13 +427,24 @@ func _process_flask(delta: float) -> void:
 	_flask.rotation = lerpf(-0.12, -1.9, sw)
 
 
+## The screen in the weapon's own units. The world renders finer than the HUD's 480x270
+## (WorldView.RENDER_SCALE), so this layer is scaled up to match and all the poses and
+## offsets stay in 480x270 pixels.
+func _screen() -> Vector2:
+	var real := get_viewport().get_visible_rect().size
+	var k := maxf(real.y / 270.0, 1.0)
+	if not is_equal_approx(scale.x, k):
+		scale = Vector2(k, k)
+	return real / k
+
+
 func _process_main(delta: float) -> void:
 	_t += delta * (1.0 + _speed * 0.9)
 	var amp := clampf(_speed / 6.0, 0.0, 1.0)
 	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5)
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
-	var screen := get_viewport().get_visible_rect().size
+	var screen := _screen()
 	_rig.position = screen + CORNER_OFFSET + _bob + shake
 	# shield: carried face-out at your side; sweeps across and turns its back to you to block
 	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
@@ -425,12 +492,15 @@ func _process_main(delta: float) -> void:
 
 ## Plays the swing for the current head type. `speed` = attack speed multiplier.
 func swing(speed: float) -> void:
-	if swinging:
+	if swinging or _combo:
 		return
 	swinging = true
 	var style: String = Game.stats.get("style", "chop")
 	var data: Dictionary = SWINGS[style]
 	var keys: Array = data["keys"]
+	var whoosh := {"slam": "whoosh_heavy", "thrust": "whoosh_thrust"}.get(style, "whoosh_light") as String
+	Sfx.play_later(whoosh, maxf(float(keys[0][0]) / maxf(speed, 0.1) - 0.11, 0.0), 0.0,
+		clampf(sqrt(speed), 0.8, 1.25))
 	var tw := create_tween()
 	_swing_tw = tw
 	for i in keys.size():
@@ -446,6 +516,69 @@ func swing(speed: float) -> void:
 			tw.tween_callback(func(): impact.emit())
 	tw.tween_callback(_end_swing)
 
+
+
+# ---------------- combo-driven swings ----------------
+
+## A MeleeCombo swing is starting (or chaining into its next step).
+func combo_begin() -> void:
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	swinging = true
+	_combo = true
+
+
+## The combo is over: back to idle.
+func combo_end() -> void:
+	_combo = false
+	_facing = 1.0
+	_trail_on = false
+	swinging = false
+	_weapon.position = Vector2.ZERO
+	_weapon.rotation = _idle_rot()
+	_weapon.scale = Vector2.ONE * WEAPON_SCALE
+	rebuild()
+
+
+## Pose from the combo. facing: 1 = as drawn, -1 = mirrored (blended through 0 it reads
+## as the wrist turning). tremble: 0..1, the weapon shivers during hit-stop.
+func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float) -> void:
+	if not _combo:
+		return
+	var ex: float = ARC_EXAGGERATE.get(Game.equipped.head.type, 1.0)
+	pos *= ex
+	rot_deg *= ex
+	_facing = facing
+	var shiver := Vector2.ZERO
+	if tremble > 0.0:
+		shiver = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 2.5 * tremble
+	_weapon.position = pos + shiver
+	_weapon.rotation = _idle_rot() + deg_to_rad(rot_deg)
+	var fx := facing
+	if absf(fx) < 0.12:
+		fx = 0.12 * (1.0 if fx >= 0.0 else -1.0)      # never quite edge-on (it would vanish)
+	_weapon.scale = Vector2(fx, 1.0) * sc * WEAPON_SCALE
+
+
+## perfect: the step was chained on the beat; its trail glows warm.
+func combo_trail(on: bool, perfect: bool = false) -> void:
+	_trail_on = on
+	if on:
+		_trail.clear()
+		var c: Color = Game.stats.get("gem_color", Color.WHITE)
+		_trail.tint = Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
+
+
+func _sample_trail(delta: float) -> void:
+	if _trail_on and _use3d:
+		var b := _w3d.blade_screen()
+		if b.size() == 2:
+			var k := scale.x
+			_trail.push(b[0] / k - _rig.position, b[1] / k - _rig.position)
+	elif _trail_on:
+		var xf := _weapon.transform
+		_trail.push(xf * _blade_a, xf * _blade_b)
+	_trail.age(delta)
 
 # ---- Meteor Strike: raise the weapon overhead for the plunge, slam it down on landing ----
 
@@ -517,3 +650,53 @@ func _show_smear(data: Dictionary) -> void:
 	var tw := create_tween()
 	tw.tween_property(_smear, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(_smear.hide)
+
+
+## The pale arc a fast swing leaves behind: a ribbon between the blade's top and bottom
+## edge over the last few frames, fading from the newest sample to the oldest.
+class SwingTrail extends Node2D:
+	const LIFE := 0.1
+	var tint := Color.WHITE
+	var _a: Array[Vector2] = []
+	var _b: Array[Vector2] = []
+	var _age: Array[float] = []
+
+	func clear() -> void:
+		_a.clear()
+		_b.clear()
+		_age.clear()
+		queue_redraw()
+
+	func push(a: Vector2, b: Vector2) -> void:
+		if not _a.is_empty() and _a[-1].distance_to(a) < 0.5:
+			return
+		_a.append(a)
+		_b.append(b)
+		_age.append(0.0)
+
+	func age(delta: float) -> void:
+		for i in _age.size():
+			_age[i] += delta
+		while not _age.is_empty() and _age[0] > LIFE:
+			_a.pop_front()
+			_b.pop_front()
+			_age.pop_front()
+		queue_redraw()
+
+	func _draw() -> void:
+		for i in range(1, _a.size()):
+			var k0 := 1.0 - _age[i - 1] / LIFE
+			var k1 := 1.0 - _age[i] / LIFE
+			# newest samples brightest; the lower end of the edge a little softer
+			var outer0 := Color(tint, 0.8 * k0 * k0)
+			var outer1 := Color(tint, 0.8 * k1 * k1)
+			var inner0 := Color(tint, 0.45 * k0 * k0)
+			var inner1 := Color(tint, 0.45 * k1 * k1)
+			# two triangles (a quad can twist when the blade turns fast, which won't triangulate)
+			_tri(_a[i - 1], _a[i], _b[i], outer0, outer1, inner1)
+			_tri(_a[i - 1], _b[i], _b[i - 1], outer0, inner1, inner0)
+
+	func _tri(p0: Vector2, p1: Vector2, p2: Vector2, c0: Color, c1: Color, c2: Color) -> void:
+		if absf((p1 - p0).cross(p2 - p0)) < 0.5 or p0.distance_to(p1) > 220.0:
+			return                                   # degenerate, or a jump across the screen
+		draw_polygon(PackedVector2Array([p0, p1, p2]), PackedColorArray([c0, c1, c2]))

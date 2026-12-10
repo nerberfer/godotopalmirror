@@ -62,6 +62,8 @@ const SETTINGS_DEFAULTS := {
 	"fov": 75.0,
 	"screen_shake": true,
 	"fullscreen": false,
+	"volume": 0.8,             # master volume 0..1
+	"ambience_volume": 0.7,    # ambience loops 0..1
 }
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed
@@ -455,6 +457,7 @@ func _slot_open(slot: String) -> bool:
 ## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);
 ## whatever was equipped there goes back into that bag slot.
 func equip_from_bag(i: int, slot: String = "") -> void:
+	Sfx.play("equip")
 	var item = bag[i]
 	if item == null:
 		return
@@ -606,6 +609,7 @@ func buy(offer: Dictionary) -> String:
 					ItemDB.reroll_affixes(equipped[slot])
 			recalc()
 			inventory_changed.emit()
+	Sfx.play("merchant_reroll" if offer.type == "reforge" else "merchant_buy")
 	return ""
 
 

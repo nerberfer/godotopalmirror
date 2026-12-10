@@ -58,11 +58,14 @@ func _on_body_entered(body: Node3D) -> void:
 	if kind == "potion":
 		if not Game.add_potion():
 			return   # flask full: leave it for later
+		Sfx.play("potion_refill")
 		get_tree().call_group("HUD", "show_pickup", "+ Healing dose", Color(1.0, 0.5, 0.5))
 	elif kind == "coin":
 		Game.add_coins(1)
+		Sfx.play("coin")
 	else:
 		Game.add_xp(1)
+		Sfx.play("shard")
 	_collected = true
 	set_deferred("monitoring", false)
 	var tw := create_tween()
