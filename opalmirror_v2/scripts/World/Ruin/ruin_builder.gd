@@ -1,51 +1,218 @@
 extends RefCounted
 class_name RuinBuilder
-## Layers 3 + 4 of the new generator: shapes every space of a RuinGraph and builds it as
-## meshes (no grid, no tiles). Naves with clustered piers, arcades and ribbed pointed
-## vaults; rotundas with a domed oculus; caverns where rock has swallowed the ruins; small
-## chambers; hallways that curve, climb and turn to stairs where steep. Broken ceilings
-## pour cold light into the dark. Materials are the floor theme's (PropMesh), mapped in
-## world space, so nothing needs UVs.
+## Layers 3 + 4 of the new generator: shapes every space of a RuinGraph and builds it.
+## Floors, walls, vaults and hallways are generated meshes; the architecture placed on them
+## (piers, columns and their breaks, arcade arches, doorways, alcoves, vault bosses, fallen
+## drums) comes from the gothic kit (assets/models/kit, built by tools/kit). Repeated kit
+## pieces are drawn with one MultiMesh per piece and stone, so a floor stays cheap.
+##
+## Stone: every room picks a wall stone and a floor from the shared texture set
+## (assets/textures/ruin); biomes differ by light, layout and props, not stone colour.
+## All stone is mapped in world space (one repeat per 4 m), so nothing needs UVs and
+## stretched pieces (pillar shafts) never smear.
 
 const TORCH_SCENE := preload("res://scenes/world/torch.tscn")
+const KIT := "res://assets/models/kit/"
+const TEX := "res://assets/textures/ruin/"
 const DOOR_H := 4.0
 const HALL_SPRING := 4.0
 const SHAFT_COL := Color(0.72, 0.8, 1.0)
+const REPEAT_M := 4.0
+
+## wall stones: [texture, weight]. Bricks076A is the main built wall; 100 is older rougher
+## masonry; 095 is weathered and ruinous; 083 is pale and formal.
+const WALLS := [["Bricks076A", 5.0], ["Bricks100", 2.0], ["Bricks095", 2.0], ["Bricks083", 1.0]]
+const FLOORS := {
+	"built": [["Ground103", 4.0], ["Ground102", 2.0], ["Ground107", 2.0], ["Ground104", 1.0], ["Ground065", 1.0]],
+	"cave": [["Rock062", 4.0], ["Ground110", 2.0], ["Ground081", 2.0], ["Ground103", 1.0]],
+}
 
 var g: RuinGraph
-var solid: Node3D        # under the navigation region: walls, floors, piers, rubble
+var solid: Node3D        # under the navigation region: walls, floors, piers
 var roof: Node3D         # outside it: ceilings (so their tops never bake as floor)
 var props: Node3D        # torches, light shafts
 var theme: Dictionary
 var rng := RandomNumberGenerator.new()
 
-var _floor := SurfaceTool.new()
-var _wall := SurfaceTool.new()
-var _dark := SurfaceTool.new()        # piers, ribs, frames, rubble
-var _ceil := SurfaceTool.new()
+var _st := {}             # "kind|texture" -> SurfaceTool (kinds: floor, wall, dark, ceil, rock)
 var _steps := SurfaceTool.new()       # stair treads drawn over a smooth (collision) ramp
 var _ramp := SurfaceTool.new()        # collision only
-var shafts: Array = []                # [top Vector3, bottom Vector3, radius]
+var _mats := {}
+var _meshes := {}         # kit piece -> Mesh
+var _faces := {}          # kit piece -> PackedVector3Array (for collision)
+var _inst := {}           # "piece|texture" -> Array[Transform3D]
+var _bodies: Array = []   # [shape, Transform3D]
+var shafts: Array = []    # [top Vector3, bottom Vector3, radius]
+var _room := {"wall": "Bricks076A", "floor": "Ground103"}
 
 
 func build() -> void:
 	rng.seed = g.rng.seed + 17
-	for st in [_floor, _wall, _dark, _ceil, _steps, _ramp]:
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_steps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in g.spaces:
+		var cave: bool = s.kind == "cavern"
+		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
+		s.floor_tex = _pick(FLOORS["cave" if cave else "built"])
+		_use(s)
 		match String(s.kind):
 			"nave": _nave(s)
 			"rotunda": _rotunda(s)
 			"cavern": _cavern(s)
 			_: _chamber(s)
-		_door_frames(s)
+		_doorways(s)
 	for l in g.links:
+		_use(g.spaces[l.a])
 		_hall(l)
-	CorridorBuilder._commit(solid, [[_floor, PropMesh.floor_stone, true], [_wall, PropMesh.stone, true],
-		[_dark, PropMesh.stone_dark, true], [_steps, PropMesh.floor_stone, false], [_ramp, null, true]])
-	CorridorBuilder._commit(roof, [[_ceil, PropMesh.ceiling, true]])
+	_commit()
 	for sh in shafts:
 		_light_shaft(sh[0], sh[1], sh[2])
+
+
+func _pick(table: Array) -> String:
+	var total := 0.0
+	for e in table:
+		total += float(e[1])
+	var r := rng.randf() * total
+	for e in table:
+		r -= float(e[1])
+		if r <= 0.0:
+			return String(e[0])
+	return String(table[0][0])
+
+
+func _use(s: Dictionary) -> void:
+	_room = {"wall": s.wall_tex, "floor": s.floor_tex}
+
+
+func _s(kind: String) -> SurfaceTool:
+	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else _room.wall)
+	var key := kind + "|" + tex
+	if not _st.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_st[key] = st
+	return _st[key]
+
+
+func _mat(kind: String, tex: String) -> StandardMaterial3D:
+	var key := kind + "|" + tex
+	if _mats.has(key):
+		return _mats[key]
+	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" else "wall_")) + tex + ".png"
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(file)
+	var shade := {"floor": 0.95, "wall": 1.0, "rock": 0.9, "dark": 0.82, "ceil": 0.5}
+	var v: float = shade.get(kind, 1.0)
+	m.albedo_color = Color(v, v, v)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / REPEAT_M
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[key] = m
+	return m
+
+
+func _commit() -> void:
+	var low := []
+	var high := []
+	for key: String in _st:
+		var kind := key.get_slice("|", 0)
+		var tex := key.get_slice("|", 1)
+		(high if kind == "ceil" else low).append([_st[key], _mat(kind, tex), true])
+	low.append([_steps, _mat("floor", "Ground103"), false])
+	low.append([_ramp, null, true])
+	CorridorBuilder._commit(solid, low)
+	CorridorBuilder._commit(roof, high)
+	# kit pieces: one MultiMesh per piece and stone
+	for key: String in _inst:
+		var piece := key.get_slice("|", 0)
+		var tex := key.get_slice("|", 1)
+		var xs: Array = _inst[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh(piece)
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _mat("dark", tex)
+		solid.add_child(mmi)
+	if not _bodies.is_empty():
+		var body := StaticBody3D.new()
+		body.collision_layer = 1
+		body.collision_mask = 0
+		solid.add_child(body)
+		for b in _bodies:
+			var cs := CollisionShape3D.new()
+			cs.shape = b[0]
+			cs.transform = b[1]
+			body.add_child(cs)
+
+
+# ---------------- kit pieces ----------------
+
+func _mesh(piece: String) -> Mesh:
+	if not _meshes.has(piece):
+		var n: Node = (load(KIT + piece + ".glb") as PackedScene).instantiate()
+		var mi := n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		_meshes[piece] = mi.mesh
+		_faces[piece] = mi.mesh.get_faces()
+		n.free()
+	return _meshes[piece]
+
+
+## Place a kit piece. collide: "mesh" (exact, only for unscaled pieces), "none", or
+## [Shape3D, local Transform3D].
+func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
+	_mesh(piece)
+	_inst.get_or_add(piece + "|" + String(_room.wall), []).append(xf)
+	if collide is String and collide == "mesh":
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(_faces[piece])
+		sh.backface_collision = true
+		_bodies.append([sh, xf])
+	elif collide is Array:
+		_bodies.append([collide[0], xf * collide[1]])
+
+
+static func _upright(at: Vector3, yaw: float = 0.0, sy: float = 1.0) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1, sy, 1)), at)
+
+
+## A whole pillar from the kit, any height: base, stretched shaft, then a capital or a
+## break. kind "pier" (clustered) or "column". top = the height of the capital's top.
+func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: float = 0.0) -> void:
+	var r := 0.62 if kind == "pier" else 0.42
+	var shaft_top := top - 0.58
+	if broken:
+		shaft_top = maxf(top - 1.2, 0.8)
+	_kit(kind + "_base", _upright(at, yaw), "none")
+	var shaft_h := shaft_top - 0.56
+	if shaft_h > 0.05:
+		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h), "none")
+	if broken:
+		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
+	else:
+		_kit(kind + "_capital", _upright(at + Vector3.UP * shaft_top, yaw), "none")
+	var h := shaft_top + (1.1 if broken else 0.58)
+	var cyl := CylinderShape3D.new()
+	cyl.radius = r
+	cyl.height = h
+	_bodies.append([cyl, Transform3D(Basis(), at + Vector3.UP * h * 0.5)])
+
+
+## Fallen drums lying where a column toppled.
+func _fallen(at: Vector3) -> void:
+	var yaw := rng.randf() * TAU
+	var dir := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	for k in rng.randi_range(2, 3):
+		var p := at + dir * (k * 1.05) + dir.cross(Vector3.UP) * rng.randf_range(-0.25, 0.25)
+		# the drum lies along the kit's Y (Godot's -Z): turn it to lie along dir
+		_kit("drum_fallen", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5 + rng.randf_range(-0.2, 0.2)), p))
 
 
 # ---------------- primitives ----------------
@@ -63,15 +230,7 @@ static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3
 	tri(st, a, b, c)
 	tri(st, a, c, d)
 
-static func box(st: SurfaceTool, center: Vector3, half: Vector3, basis: Basis = Basis()) -> void:
-	var p := []
-	for k in 8:
-		p.append(center + basis * Vector3(half.x * (1 if k & 1 else -1), half.y * (1 if k & 2 else -1), half.z * (1 if k & 4 else -1)))
-	for f in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
-		quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])
-
-## A prism from a to b (any direction): columns, fallen drums, colonnettes.
-static func prism(st: SurfaceTool, a: Vector3, b: Vector3, r: float, sides: int = 8, caps: bool = true) -> void:
+static func prism(st: SurfaceTool, a: Vector3, b: Vector3, r: float, sides: int = 8) -> void:
 	var axis := (b - a).normalized()
 	var ref := Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT
 	var u := axis.cross(ref).normalized()
@@ -86,12 +245,10 @@ static func prism(st: SurfaceTool, a: Vector3, b: Vector3, r: float, sides: int 
 	for k in sides:
 		var j := (k + 1) % sides
 		quad(st, ra[k], ra[j], rb[j], rb[k])
-		if caps:
-			tri(st, a, ra[j], ra[k])
-			tri(st, b, rb[k], rb[j])
+		tri(st, a, ra[j], ra[k])
+		tri(st, b, rb[k], rb[j])
 
 ## A point on a pointed (gothic) arch of span w: u 0..1 runs left foot -> apex -> right foot.
-## k = arc radius / span (0.5 = round, ~0.6-0.8 = pointed).
 static func arch_pt(u: float, w: float, k: float = 0.62) -> Vector2:
 	var R := w * k
 	var xc := -w * 0.5 + R
@@ -103,8 +260,7 @@ static func arch_pt(u: float, w: float, k: float = 0.62) -> Vector2:
 		p.x = -p.x
 	return p
 
-## An arch-shaped band (an arch's stones) from foot a to foot b, standing up, `depth`
-## thick across, `thick` deep from soffit to back.
+## An arch-shaped band from foot a to foot b (vault ribs across any span).
 static func arch_band(st: SurfaceTool, a: Vector3, b: Vector3, depth: float, thick: float, k: float = 0.62, n: int = 10) -> void:
 	var w := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
 	var along := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
@@ -120,9 +276,9 @@ static func arch_band(st: SurfaceTool, a: Vector3, b: Vector3, depth: float, thi
 		var inner := [c - across, c + across]
 		var outer := [c - across + outward, c + across + outward]
 		if i > 0:
-			quad(st, prev_i[0], prev_i[1], inner[1], inner[0])        # soffit
-			quad(st, prev_i[2], outer[0], outer[1], prev_i[3])         # back
-			quad(st, prev_i[0], inner[0], outer[0], prev_i[2])         # faces
+			quad(st, prev_i[0], prev_i[1], inner[1], inner[0])
+			quad(st, prev_i[2], outer[0], outer[1], prev_i[3])
+			quad(st, prev_i[0], inner[0], outer[0], prev_i[2])
 			quad(st, prev_i[1], prev_i[3], outer[1], inner[1])
 		prev_i = [inner[0], inner[1], outer[0], outer[1]]
 
@@ -135,23 +291,23 @@ func _floor_poly(poly: PackedVector2Array, y: float) -> void:
 		var a := poly[idx[k]]
 		var b := poly[idx[k + 1]]
 		var c := poly[idx[k + 2]]
-		tri(_floor, Vector3(a.x, y, a.y), Vector3(c.x, y, c.y), Vector3(b.x, y, b.y))
+		tri(_s("floor"), Vector3(a.x, y, a.y), Vector3(c.x, y, c.y), Vector3(b.x, y, b.y))
 
 
 ## Walls along an outline in bands: bands = [[height, inset], ...] from the floor up; inset
 ## leans the wall inward (caverns), jitter roughens it. Doorways leave the lowest band open.
-func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0) -> Array:
+func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, kind: String = "wall") -> Array:
 	var poly: PackedVector2Array = s.poly
 	var y0: float = s.center.y
 	var c := Vector2(s.center.x, s.center.z)
-	var pts := []          # boundary points, subdivided
+	var pts := []
 	for k in poly.size():
 		var a := poly[k]
 		var b := poly[(k + 1) % poly.size()]
 		var n := maxi(int(ceil(a.distance_to(b) / seg)), 1)
 		for m in n:
 			pts.append(a.lerp(b, float(m) / n))
-	var cols := []         # per boundary point: one 3D point per band
+	var cols := []
 	for p: Vector2 in pts:
 		var near_door := _near_door(s, p, RuinGraph.DOOR_W * 0.5 + 0.7)
 		var inward := (c - p).normalized()
@@ -166,6 +322,7 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0) 
 			col.append(Vector3(q.x, y0 + h, q.y))
 		cols.append(col)
 	var np := pts.size()
+	var st := _s(kind)
 	for k in np:
 		var j := (k + 1) % np
 		var mid: Vector2 = (pts[k] + pts[j]) * 0.5
@@ -173,7 +330,7 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0) 
 		for bi in range(bands.size() - 1):
 			if bi == 0 and open:
 				continue
-			quad(_wall, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
+			quad(st, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
 	return cols
 
 
@@ -184,18 +341,12 @@ func _near_door(s: Dictionary, p: Vector2, r: float) -> bool:
 	return false
 
 
-## A pointed-arch frame on the room side of every doorway, with jambs.
-func _door_frames(s: Dictionary) -> void:
+## The kit's moulded pointed doorway in every doorway (jambs half in the room, half in the hall).
+func _doorways(s: Dictionary) -> void:
 	for d in s.doors:
 		var n: Vector3 = d.normal
 		var t := n.cross(Vector3.UP).normalized()
-		var hw: float = d.width * 0.5
-		var base: Vector3 = d.pos - n * 0.25
-		for side: float in [-1.0, 1.0]:
-			box(_dark, base + t * side * (hw + 0.3) + Vector3.UP * (DOOR_H - 1.0) * 0.5, Vector3(0.3, (DOOR_H - 1.0) * 0.5, 0.35),
-				Basis.looking_at(n))
-		arch_band(_dark, base - t * (hw + 0.3) + Vector3.UP * (DOOR_H - 1.0), base + t * (hw + 0.3) + Vector3.UP * (DOOR_H - 1.0),
-			0.7, 0.35, 0.62, 8)
+		_kit("doorway", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos))
 
 
 func _torch(pos: Vector3) -> void:
@@ -206,28 +357,15 @@ func _torch(pos: Vector3) -> void:
 	(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
 
 
-func _rubble(center: Vector3, spread: float, count: int) -> void:
-	for k in count:
-		var a := rng.randf() * TAU
-		var p := center + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, spread)
-		var h := Vector3(rng.randf_range(0.2, 0.7), rng.randf_range(0.15, 0.45), rng.randf_range(0.2, 0.6))
-		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.35))
-		box(_dark, p + Vector3.UP * h.y * 0.7, h, b)
-
-
-## A fallen column: drums lying where they toppled.
-func _fallen_column(at: Vector3, r: float, length: float) -> void:
-	var dir := Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU)
-	var p := at + Vector3.UP * r
-	var drum := length / 3.0
-	for k in 3:
-		var off := dir.cross(Vector3.UP) * rng.randf_range(-0.2, 0.2)
-		prism(_dark, p + dir * drum * k + off, p + dir * (drum * (k + 1) - 0.12) + off, r, 8)
-
-
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	shafts.append([top, Vector3(top.x, floor_y, top.z), r])
-	_rubble(Vector3(top.x, floor_y, top.z), r * 1.3, rng.randi_range(6, 10))
+	# what fell: a couple of toppled drums and a capital lying on its side
+	var at := Vector3(top.x, floor_y, top.z)
+	_fallen(at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.5)
+	if rng.randf() < 0.6:
+		var yaw := rng.randf() * TAU
+		var spot := at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * maxf(r * 0.6, 1.0)
+		_kit("pier_capital", Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5), spot + Vector3.UP * 0.7))
 
 
 # ---------------- spaces ----------------
@@ -242,76 +380,81 @@ func _nave(s: Dictionary) -> void:
 	var spring: float = s.height * 0.62                          # where the vault starts
 	_floor_poly(s.poly, y)
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [spring, 0.0]])
-	# piers: two arcades of clustered piers down the nave, arches between them
+	# two arcades of clustered piers carrying the kit's moulded arches (one bay = 4.2 m,
+	# the arch's own span, so nothing is stretched)
 	var bay: float = s.bay
 	var nb := int(floor((L - 2.0) / bay))
-	var pier_h := spring - 2.6
+	var pier_top := spring - 3.1                                 # the arch above reaches the springing
 	var off: float = W * 0.5 - s.aisle
-	var tops := {}
+	var arch_basis := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
 	for side: float in [-1.0, 1.0]:
 		var row := []
 		for k in nb + 1:
 			var p := c + ax * (-nb * bay * 0.5 + k * bay) + ac * side * off
 			var broken := rng.randf() < 0.12
-			var h := pier_h if not broken else pier_h * rng.randf_range(0.25, 0.55)
-			box(_dark, p + Vector3.UP * 0.25, Vector3(0.75, 0.25, 0.75), Basis.looking_at(ax))          # plinth
-			prism(_dark, p, p + Vector3.UP * h, 0.48, 8)
-			for q in 4:
-				var o := (ax if q % 2 == 0 else ac) * (0.5 if q < 2 else -0.5)
-				prism(_dark, p + o, p + o + Vector3.UP * h, 0.17, 6, false)                           # colonnettes
-			if not broken:
-				box(_dark, p + Vector3.UP * (h + 0.2), Vector3(0.7, 0.2, 0.7), Basis.looking_at(ax))  # capital
-				if rng.randf() < 0.35:
-					_torch(p - ac * side * 0.62 + Vector3.UP * 2.3)
-			else:
-				_fallen_column(p + ac * side * -1.5, 0.45, rng.randf_range(2.5, 4.0))
+			_pillar("pier", p, pier_top, broken)
+			if broken:
+				_fallen(p + ac * side * -1.6)
+			elif rng.randf() < 0.35:
+				_torch(p - ac * side * 0.72 + Vector3.UP * 2.3)
 			row.append([p, broken])
 		for k in row.size() - 1:
 			if not (row[k][1] or row[k + 1][1]):
-				arch_band(_dark, row[k][0] + Vector3.UP * (pier_h + 0.4), row[k + 1][0] + Vector3.UP * (pier_h + 0.4), 0.8, 0.5, 0.62, 10)
-		tops[side] = row
-	# the vault: a pointed barrel vault across the full width, one section per bay,
-	# with a rib at each bay line; one or two bays have caved in
+				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
+				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top), "none")
+	# shallow alcoves in the outer walls, in bays without a doorway
+	if spring >= 6.0:
+		for side: float in [-1.0, 1.0]:
+			for k in nb:
+				if rng.randf() > 0.35:
+					continue
+				var p := c + ax * (-nb * bay * 0.5 + (k + 0.5) * bay) + ac * side * (W * 0.5)
+				if _near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W + 2.2):
+					continue
+				var inward := -ac * side
+				var b := Basis(inward.cross(Vector3.UP), Vector3.UP, inward)
+				_kit("wall_alcove" if rng.randf() < 0.6 else "wall_alcove_triple", Transform3D(b, p + inward * 0.15))
+	# the vault: a pointed barrel vault, one section per bay, ribs at the bay lines with a
+	# carved boss at each rib's crown; a bay or two has caved in
 	var n_arc := 12
 	var sections := int(ceil(L / bay))
 	var broken_bays := {}
 	for k in rng.randi_range(1, 2):
 		broken_bays[rng.randi_range(1, sections - 2)] = true
 	var rise_k := 0.62
-	var vault_y := y + spring
+	var crown := arch_pt(0.5, W, rise_k).y
 	for b in sections:
 		var x0 := -L * 0.5 + b * (L / sections)
 		var x1 := -L * 0.5 + (b + 1) * (L / sections)
 		if broken_bays.has(b):
 			var mid := c + ax * (x0 + x1) * 0.5
-			_broken_ceiling(mid + Vector3.UP * (spring + arch_pt(0.5, W, rise_k).y), y, minf(W * 0.28, 3.2))
-			# the broken edge: a few stones hanging on at the springing
-			for side: float in [-1.0, 1.0]:
-				box(_ceil, mid + ac * side * (W * 0.5 - 0.6) + Vector3.UP * (spring + 0.5), Vector3(0.6, 0.6, (x1 - x0) * 0.45), Basis.looking_at(ac))
+			_broken_ceiling(mid + Vector3.UP * (spring + crown), y, minf(W * 0.28, 3.2))
 			continue
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
 			var a0 := c + ac * p0.x + Vector3.UP * (spring + p0.y)
 			var a1 := c + ac * p1.x + Vector3.UP * (spring + p1.y)
-			quad(_ceil, a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
+			quad(_s("ceil"), a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
 	for b in sections + 1:
 		var x := -L * 0.5 + b * (L / sections)
 		if broken_bays.has(b) or broken_bays.has(b - 1):
 			continue
 		var foot_l := c + ax * x - ac * W * 0.5 + Vector3.UP * spring
 		var foot_r := c + ax * x + ac * W * 0.5 + Vector3.UP * spring
-		arch_band(_ceil, foot_l, foot_r, 0.45, 0.4, rise_k, n_arc)
-	# gable ends: fill the arch shape above the end walls
-	for e: float in [-1.0, 1.0]:
+		arch_band(_s("ceil"), foot_l, foot_r, 0.45, 0.4, rise_k, n_arc)
+		if b > 0 and b < sections:
+			_kit("vault_boss", Transform3D(Basis(), c + ax * x + Vector3.UP * (spring + crown - 0.05)), "none")
+	for e: float in [-1.0, 1.0]:                                 # gable ends above the end walls
 		var base := c + ax * e * L * 0.5 + Vector3.UP * spring
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
-			tri(_wall, base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y)
-	# a raised step at one end (the old altar dais): something to mantle and fight around
-	var dais_c := c + ax * (L * 0.5 - 2.2)
-	box(_dark, dais_c + Vector3.UP * 0.4, Vector3(1.8, 0.4, W * 0.32), Basis.looking_at(ac))
+			tri(_s("wall"), base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y)
+	# the kit's dais at one end (the old altar step): something to mantle and fight round
+	var dais_c := c + ax * (L * 0.5 - 2.0)
+	var to_mid := -ax
+	_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
 	_torch(c + ax * (L * 0.5 - 0.35) + ac * 2.0 + Vector3.UP * 2.4)
 	_torch(c + ax * (L * 0.5 - 0.35) - ac * 2.0 + Vector3.UP * 2.4)
 
@@ -327,10 +470,10 @@ func _rotunda(s: Dictionary) -> void:
 	for k in poly.size():
 		var p := Vector3(poly[k].x, y, poly[k].y)
 		var inward := (c - p).normalized()
-		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.8):
-			prism(_dark, p + inward * 0.35, p + inward * 0.35 + Vector3.UP * spring, 0.32, 6)   # pilasters
+		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.9):
+			_pillar("column", p + inward * 0.5, spring, rng.randf() < 0.15)          # columns ring the walls
 			if k % 3 == 0:
-				_torch(p + inward * 0.75 + Vector3.UP * 2.3)
+				_torch(p + inward * 1.0 + Vector3.UP * 2.3)
 	# a low dome in rings, open at the top (an oculus); sometimes caved in wide
 	var caved := rng.randf() < 0.5
 	var hole := R * (0.55 if caved else 0.22)
@@ -343,18 +486,17 @@ func _rotunda(s: Dictionary) -> void:
 		var hh := spring + dome_h * sin(t * PI * 0.5)
 		var ring := []
 		for k in poly.size():
-			var p := poly[k]
-			var dir := (p - Vector2(c.x, c.z)).normalized()
+			var dir := (poly[k] - Vector2(c.x, c.z)).normalized()
 			ring.append(Vector3(c.x + dir.x * rr, y + hh, c.z + dir.y * rr))
 		if ri > 0:
 			for k in ring.size():
 				var j := (k + 1) % ring.size()
-				quad(_ceil, prev[k], prev[j], ring[j], ring[k])
+				quad(_s("ceil"), prev[k], prev[j], ring[j], ring[k])
 		prev = ring
 	_broken_ceiling(Vector3(c.x, y + spring + dome_h, c.z), y, hole)
-	# the plinth of a lost statue in the middle: hop onto it, fight round it
-	prism(_dark, c, c + Vector3.UP * 0.9, 2.2, 8)
-	prism(_dark, c + Vector3.UP * 0.9, c + Vector3.UP * rng.randf_range(1.4, 2.6), 0.55, 6)
+	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
+	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
+	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
 
 
 func _cavern(s: Dictionary) -> void:
@@ -363,7 +505,7 @@ func _cavern(s: Dictionary) -> void:
 	var H: float = s.height
 	_floor_poly(s.poly, y)
 	# rock: walls that lean in and roughen as they rise, closing into a jagged roof
-	var cols := _walls(s, [[0.0, 0.0], [DOOR_H, 0.25], [H * 0.6, 1.6], [H * 0.85, 3.4]], 0.6, 1.6)
+	var cols := _walls(s, [[0.0, 0.0], [DOOR_H, 0.25], [H * 0.6, 1.6], [H * 0.85, 3.4]], 0.6, 1.6, "rock")
 	var top := []
 	for col in cols:
 		top.append(col[col.size() - 1])
@@ -373,51 +515,47 @@ func _cavern(s: Dictionary) -> void:
 	for k in top.size():
 		var j := (k + 1) % top.size()
 		if open:
-			var ik := apex.lerp(top[k], hole / maxf(Vector2(top[k].x - c.x, top[k].z - c.z).length(), 0.1))
-			var ij := apex.lerp(top[j], hole / maxf(Vector2(top[j].x - c.x, top[j].z - c.z).length(), 0.1))
-			quad(_ceil, top[k], top[j], ij, ik)
+			var ik: Vector3 = apex.lerp(top[k], hole / maxf(Vector2(top[k].x - c.x, top[k].z - c.z).length(), 0.1))
+			var ij: Vector3 = apex.lerp(top[j], hole / maxf(Vector2(top[j].x - c.x, top[j].z - c.z).length(), 0.1))
+			quad(_s("rock"), top[k], top[j], ij, ik)
 		else:
-			tri(_ceil, top[k], top[j], apex)
+			tri(_s("rock"), top[k], top[j], apex)
 	if open:
 		_broken_ceiling(apex, y, hole)
-	# the ruin the rock swallowed: a run of columns (some standing, some fallen), an arch
-	# half-buried in the wall, boulders
+	# the ruin the rock swallowed: a colonnade (standing, broken, fallen) and an arch still
+	# standing against the wall
 	var dir := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
 	var R: float = s.r
 	for k in 4:
 		var p := c + dir * (-R * 0.45 + k * R * 0.3) + dir.cross(Vector3.UP) * R * 0.25
 		match rng.randi() % 3:
-			0: prism(_dark, p, p + Vector3.UP * rng.randf_range(3.0, 5.5), 0.5, 8)
-			1: prism(_dark, p, p + Vector3.UP * rng.randf_range(0.8, 1.8), 0.5, 8)
-			2: _fallen_column(p, 0.45, rng.randf_range(2.5, 4.0))
+			0: _pillar("column", p, rng.randf_range(3.5, 5.5))
+			1: _pillar("column", p, rng.randf_range(1.8, 3.0), true)
+			2: _fallen(p)
 	var wall_dir := -dir
-	var arch_c := c + wall_dir * (R * 0.72)
+	var arch_c := c + wall_dir * (R * 0.66)
 	var t := wall_dir.cross(Vector3.UP)
 	for side: float in [-1.0, 1.0]:
-		prism(_dark, arch_c + t * side * 1.6, arch_c + t * side * 1.6 + Vector3.UP * 3.0, 0.4, 8)
-	arch_band(_dark, arch_c - t * 1.6 + Vector3.UP * 3.0, arch_c + t * 1.6 + Vector3.UP * 3.0, 0.8, 0.5, 0.62, 10)
+		_pillar("column", arch_c + t * side * 2.1, 3.2)
+	_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2), "none")
 	_torch(arch_c + Vector3.UP * 2.2 - wall_dir * 0.2)
-	for k in rng.randi_range(3, 6):
-		var a := rng.randf() * TAU
-		var p := c + Vector3(cos(a), 0, sin(a)) * rng.randf_range(R * 0.2, R * 0.7)
-		var h := Vector3(rng.randf_range(0.6, 1.4), rng.randf_range(0.4, 1.1), rng.randf_range(0.6, 1.3))
-		box(_wall, p + Vector3.UP * h.y * 0.6, h, Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)))
-	_torch(c + dir * R * 0.4 + Vector3.UP * 0.1 + Vector3.UP * 2.0)
+	_torch(c + dir * R * 0.4 + Vector3.UP * 2.1)
 
 
 func _chamber(s: Dictionary) -> void:
 	var y: float = s.center.y
 	var H: float = s.height
 	_floor_poly(s.poly, y)
-	var cols := _walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H, 0.0]])
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H, 0.0]])
 	var idx := Geometry2D.triangulate_polygon(s.poly)
 	for k in range(0, idx.size(), 3):
 		var a: Vector2 = s.poly[idx[k]]
 		var b: Vector2 = s.poly[idx[k + 1]]
 		var cc: Vector2 = s.poly[idx[k + 2]]
-		tri(_ceil, Vector3(a.x, y + H, a.y), Vector3(b.x, y + H, b.y), Vector3(cc.x, y + H, cc.y))
+		tri(_s("ceil"), Vector3(a.x, y + H, a.y), Vector3(b.x, y + H, b.y), Vector3(cc.x, y + H, cc.y))
 	_torch(s.center + Vector3.UP * 2.3 + Vector3.RIGHT.rotated(Vector3.UP, s.angle) * (s.r - 0.5))
-	_rubble(s.center, s.r * 0.6, rng.randi_range(2, 4))
+	if rng.randf() < 0.5:
+		_fallen(s.center + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)))
 
 
 # ---------------- hallways ----------------
@@ -448,19 +586,18 @@ func _hall(l: Dictionary) -> void:
 			if absf(rise) / maxf(run, 0.01) > 0.16:
 				_stairs(prev.p, p, r, hw)
 			else:
-				quad(_floor, prev.fl, prev.fr, cur.fr, cur.fl)
-			# walls go a little below the floor so stairs never show a gap
-			quad(_wall, prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
-			quad(_wall, prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
+				quad(_s("floor"), prev.fl, prev.fr, cur.fr, cur.fl)
+			quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
+			quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
 			for k in n_arc:
-				quad(_ceil, prev.arc[k], prev.arc[k + 1], cur.arc[k + 1], cur.arc[k])
+				quad(_s("ceil"), prev.arc[k], prev.arc[k + 1], cur.arc[k + 1], cur.arc[k])
 			walked += Vector3(p - prev.p).length()
 			if walked > next_torch and i < path.size() - 2:
 				_torch(p + r * torch_side * (hw - 0.22) + Vector3.UP * 2.2)
 				torch_side = -torch_side
 				next_torch = walked + rng.randf_range(8.0, 11.0)
 			if i % 5 == 0:
-				arch_band(_dark, cur.wl, cur.wr, 0.5, 0.3, 0.6, n_arc)     # transverse ribs
+				arch_band(_s("ceil"), cur.wl, cur.wr, 0.5, 0.3, 0.6, n_arc)     # transverse ribs
 		cur.p = p
 		prev = cur
 
@@ -470,18 +607,16 @@ func _stairs(a: Vector3, b: Vector3, r: Vector3, hw: float) -> void:
 	var rise := b.y - a.y
 	var n := maxi(int(ceil(absf(rise) / 0.22)), 1)
 	for k in n:
-		var t0 := float(k) / n
-		var t1 := float(k + 1) / n
-		var p0 := a.lerp(b, t0)
-		var p1 := a.lerp(b, t1)
+		var p0 := a.lerp(b, float(k) / n)
+		var p1 := a.lerp(b, float(k + 1) / n)
 		var lo := minf(p0.y, p1.y)
 		var hi := maxf(p0.y, p1.y)
 		var front := p0 if rise > 0 else p1
 		var back := p1 if rise > 0 else p0
 		var fy := Vector3(front.x, hi, front.z)
 		var by := Vector3(back.x, hi, back.z)
-		quad(_steps, fy - r * hw, fy + r * hw, by + r * hw, by - r * hw)                       # tread
-		quad(_steps, Vector3(front.x, lo, front.z) - r * hw, Vector3(front.x, lo, front.z) + r * hw, fy + r * hw, fy - r * hw)   # riser
+		quad(_steps, fy - r * hw, fy + r * hw, by + r * hw, by - r * hw)
+		quad(_steps, Vector3(front.x, lo, front.z) - r * hw, Vector3(front.x, lo, front.z) + r * hw, fy + r * hw, fy - r * hw)
 
 
 # ---------------- light ----------------
@@ -513,7 +648,6 @@ func _light_shaft(top: Vector3, bottom: Vector3, r: float) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.albedo_color = Color(SHAFT_COL.r, SHAFT_COL.g, SHAFT_COL.b, 0.07)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.no_depth_test = false
 	cm.material = m
 	mi.mesh = cm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
