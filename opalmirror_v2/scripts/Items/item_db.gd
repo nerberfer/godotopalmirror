@@ -51,9 +51,10 @@ const GEMS := {
 
 ## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
 const ARMORS := {
-	"leather": {"name": "Leather Jerkin", "armor": 6.0, "hp": 10.0, "move": 0.04, "desc": "Light; keeps you quick."},
+	"leather": {"name": "Leather Jerkin", "armor": 6.0, "hp": 10.0, "move": 0.04, "stam_regen": 0.15, "desc": "Light; keeps you quick."},
+	"gambeson": {"name": "Padded Gambeson", "armor": 8.0, "hp": 10.0, "move": 0.02, "stam": 1.0, "desc": "Quilted and roomy; made for running."},
 	"chain": {"name": "Chain Hauberk", "armor": 12.0, "hp": 15.0, "move": 0.0, "desc": "Solid all-round protection."},
-	"plate": {"name": "Crystal Plate", "armor": 20.0, "hp": 20.0, "move": -0.06, "desc": "Heavy; shrugs off blows."},
+	"plate": {"name": "Crystal Plate", "armor": 20.0, "hp": 20.0, "move": -0.06, "stam_regen": -0.15, "desc": "Heavy; shrugs off blows, but winds you."},
 }
 
 ## Everyone always has the full move set: crouch, slide, mantle, dash, air dash
@@ -86,7 +87,7 @@ const BOOTS := {
 const BASE_DASH_COOLDOWN := 1.0
 ## Stamina (spent by dashes, air jumps and repeat wall jumps): bars, and bars per second.
 const BASE_STAMINA := 3.0
-const BASE_STAMINA_REGEN := 0.8
+const BASE_STAMINA_REGEN := 0.5     # one bar every 2 s; gear, skills and affixes build on it
 const BASE_WALL_JUMPS := 2
 
 ## ---- Shields (off-hand, right mouse to block) ----
@@ -245,7 +246,7 @@ const CLASSES := {
 		"desc": "Hold the line: block, parry and bash with a modular shield.",
 		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
-		"passive": "Light-footed: dash recharges 25% faster, +6% move speed",
+		"passive": "Light-footed: stamina regenerates 30% faster, +6% move speed",
 		"desc": "Never stop moving: hook walls to fly across rooms, hook enemies to drag them in.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
@@ -255,7 +256,7 @@ const CLASSES := {
 }
 const CLASS_BOONS := {
 	"guardian": {"max_health": 25.0, "back_dash": 1.0},
-	"grappler": {"move": 1.06, "dash_cd": 0.75},
+	"grappler": {"move": 1.06, "stam_regen": 1.3},
 	"arcanist": {"kill_charge": 1.0},
 }
 
@@ -293,6 +294,8 @@ const AFFIXES := {
 	"heal_kill": ["Heal %d on kill", 1.0, 4.0],
 	"coin_find": ["+%d%% coin find", 10.0, 30.0],
 	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
+	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
+	"stam_max": ["+%.1f stamina", 0.3, 0.6],
 }
 
 
@@ -604,8 +607,16 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			out.append("Max health [b]+%d[/b]" % (a.hp * m))
 			if a.move != 0.0:
 				out.append("Move speed [b]%+d%%[/b]" % (a.move * 100.0))
+			if a.has("stam"):
+				out.append("Stamina [b]%+.1f[/b]" % (a.stam * m))
+			if a.has("stam_regen"):
+				out.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
 			for p in item.get("perks", []):
 				out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
+			if p_has(item, "endurance"):
+				out.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
+			if p_has(item, "second_wind"):
+				out.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
 		"boots":
 			var b: Dictionary = BOOTS[item.type]
 			out.append("[color=%s]%s[/color]" % [dim, b.desc])
@@ -786,6 +797,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	}
 	var dmg_pct: float = f.damage_pct * fm
 	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
+	var stam_regen_pct := 0.0       # stamina regen affixes add together, then multiply
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
 	var gem = equipped.get("gem")
@@ -805,6 +817,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.armor += a.armor * am
 		s.max_health += a.hp * am
 		s.move_speed += a.move
+		s.stamina_max += float(a.get("stam", 0.0)) * am
+		s.stamina_regen *= 1.0 + float(a.get("stam_regen", 0.0))
 	var boots = equipped.get("boots")
 	if boots != null:
 		var b: Dictionary = BOOTS[boots.type]
@@ -929,6 +943,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				"heal_kill": s.heal_on_kill += a.v
 				"coin_find": s.coin_find += a.v / 100.0
 				"xp_gain": s.xp_gain += a.v / 100.0
+				"stam_regen": stam_regen_pct += a.v / 100.0
+				"stam_max": s.stamina_max += a.v
 	# run boons (from the mirror between floors)
 	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
@@ -936,6 +952,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s.move_speed *= boons.get("move", 1.0)
 	s.max_health += boons.get("max_health", 0.0)
 	s.dash_cooldown *= boons.get("dash_cd", 1.0)
+	s.stamina_regen *= (1.0 + stam_regen_pct) * float(boons.get("stam_regen", 1.0))
+	s.stamina_max += float(boons.get("stam_max", 0.0))
 	s.heal_on_kill += boons.get("heal_on_kill", 0.0)
 	s["dmg_taken"] = float(boons.get("dmg_taken", 1.0))       # skill tree: Thick Skin
 	s["jump_mult"] = sqrt(float(boons.get("jump", 1.0)))      # jump height scales with speed squared
