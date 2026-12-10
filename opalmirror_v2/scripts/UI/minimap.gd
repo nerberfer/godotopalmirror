@@ -23,6 +23,8 @@ const C_FRAME_HI := Color(0.72, 0.66, 0.82)
 const C_PLAYER := Color(1.0, 0.93, 0.6)
 const C_EXIT := Color(0.55, 0.92, 0.98)
 const C_CHEST := Color(1.0, 0.76, 0.3)
+const C_ENEMY := Color(0.95, 0.3, 0.26)
+const C_ELITE := Color(1.0, 0.55, 0.2)
 const C_OUTLINE := Color(0.02, 0.015, 0.03)
 
 var gen: DungeonGenerator
@@ -274,6 +276,21 @@ func _draw() -> void:
 			var at := (origin + _px_of(ch.global_position) * k).round()
 			draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), C_OUTLINE)
 			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), C_CHEST)
+	# living enemies, live positions, but only in parts of the map you've explored
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		var e3 := e as Node3D
+		if e3 == null or not e3.is_inside_tree():
+			continue
+		var hc = e3.get("health_component")
+		if hc and hc.get("dead"):
+			continue
+		if not _seen.has(_cell_of(e3.global_position)):
+			continue
+		var at := (origin + _px_of(e3.global_position) * k).round()
+		var elite: bool = not (e3.get("elite_traits") as Array).is_empty() if e3.get("elite_traits") is Array else false
+		var r := (2.0 if big else 1.5) + (1.0 if elite else 0.0)
+		draw_rect(Rect2(at - Vector2(r + 1, r + 1), Vector2(r * 2 + 2, r * 2 + 2)), C_OUTLINE)
+		draw_rect(Rect2(at - Vector2(r, r), Vector2(r * 2, r * 2)), C_ELITE if elite else C_ENEMY)
 	# exit mirror
 	if portal and is_instance_valid(portal) and _seen.has(_cell_of(portal.global_position)):
 		var at := (origin + _px_of(portal.global_position) * k).round()
