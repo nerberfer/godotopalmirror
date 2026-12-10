@@ -183,6 +183,57 @@ that hit comes through and you can't block for a moment. Raise the shield just b
 for a **perfect block**: no damage, no guard cost, and melee attackers stagger. Shield parts drop like
 any other part.
 
+## Weapon combos (every head, first draft)
+Each weapon has a combo chain (click to chain, or hold the button and the chain plays once) and
+movement openers: attacking while **dashing** (or just after), **sliding**, **airborne**, or airborne
+and **looking down** plays that weapon's opener, and pressing again continues the chain from step 2.
+Air swings hold you up briefly (air combos). **Dash or jump** during a swing's recovery to cancel it
+and keep your place in the chain. Clicking **on the beat** (late in the follow-through) makes the next
+swing wind up faster and hit harder, and its trail glows warm; holding never counts.
+- **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
+- **Maul:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
+  (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.
+- **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
+  Slide: hamstring (slows). Air: two-turn cyclone.
+- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault
+  (launches you up and forward). Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
+- **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
+  enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
+All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
+`scripts/Player/melee_combo.gd` plays it.
+- **Swept hits:** the blade travels a path across your view, frame by frame, so enemies are hit in the
+  order it reaches them. Extra targets in one swing take 85%, then 70%.
+- **Hit-stop:** on contact the axe and the enemy freeze for ~0.065 s (0.12 s on the overhead, longer on
+  crits) while the rest of the world keeps moving. The axe trembles and the enemy shakes, then its
+  knockback (sideways on side swings) kicks in.
+- **Forgiving walls:** a swing that would hit a close wall switches to a shape that fits (a wall on your
+  right turns the forehand into a backhand, a corridor into an overhead). Only close walls stop a swing,
+  floors and ceilings never do, and an enemy in the way always takes the hit first. A stop is a short
+  glance (sparks, recoil) that resets the combo.
+- **Blood:** droplets are simulated in the world but drawn on the full-resolution overlay, so they stay
+  smooth. They fly along the swing and splat on the floor. `Enemy.blood_color` sets the colour per enemy.
+- **Sound:** whooshes that travel with the blade (stereo), wet flesh hits (heavier on the overhead), a crit
+  sting, steel-on-stone clangs for glances and shields, and a patter of blood landing. See "Sound" below.
+- **Testing:** `tests/combat_harness.tscn` boots the sandbox and swings at a dummy (scenarios: open,
+  crowd, wall_close, wall_behind, wall_side, chain_slow, maul). Add `--write-movie /tmp/f/f.png` to
+  record every frame.
+
+## Sound
+All sound effects and ambience come from the **Opal Mirror Sound Forge** (a browser tool; see the
+project's sound-forge doc). To update them, export the library from the Forge and unzip it over
+`audio/`: files land at `audio/sfx/<category>/<name>.wav` and replace the old ones in place. The
+seven ambience loops are stored as OGG (convert the Forge's WAVs with
+`ffmpeg -i x.wav -c:a libvorbis -q:a 4 x.ogg`), one per floor theme plus a generic drone.
+`audio/opal_mirror_sounds.json` lists every sound and when it plays.
+
+`Sfx` (autoload, `scripts/Audio/sfx.gd`) plays everything: `Sfx.play(name)` for the player's own sounds,
+`Sfx.play_at(name, position)` for sounds out in the dungeon, `Sfx.play_ambience(theme_id)` for the
+floor's loop (it crossfades). Its `SOUNDS` table maps each game sound to its files and sets the mix;
+blade hits pick crystal, stone or flesh by enemy, and every menu button gets hover/press sounds
+automatically. Buses: SFX (subtle dungeon reverb, so files are dry) and Ambience; Settings has
+Volume and Ambience sliders. Two sounds the Forge doesn't have yet (wall slam, blood spatter) are
+built by `tools/sfx_synth.py` into `assets/audio/sfx`.
+
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've
 slain 60% of the floor's enemies (the HUD shows `mirror 3 / 5`). Once it wakes, stand in it and press **E** to
@@ -357,6 +408,8 @@ scripts/World/shockwave.gd, eruption.gd   Geodeback attack effects
 scripts/Visual/                billboard sprite with normal/emission maps, FX helpers, damage numbers
 scripts/Items/item_db.gd       ALL item data: parts, rarities, random bonuses, stat formulas
 scripts/Player/viewmodel.gd    on-screen weapon + shield: assembly from parts, swing / block / bash animations
+scripts/Player/melee_combo.gd  weapon combos: steps, swept hits, hit-stop, forgiving wall stops
+scripts/Visual/blood_spray.gd  hit blood and wall sparks, drawn crisp on the full-res overlay
 scripts/UI/inventory_ui.gd     Tab inventory
 scripts/World/part_drop.gd, chest.gd, volatile_blast.gd
 scripts/Important/game.gd      autoload "Game": run stats, upgrades, difficulty, save file

@@ -82,6 +82,12 @@ var _cast_k := 0.0
 var _rig: Node2D
 var _weapon: Node2D
 var _smear: Sprite2D
+# ---- combo-driven swings (MeleeCombo sets the pose every frame) ----
+var _combo := false
+var _trail: SwingTrail
+var _trail_on := false
+var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
+var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
 var _speed := 0.0
@@ -97,6 +103,8 @@ func _ready() -> void:
 	_smear.centered = false
 	_smear.visible = false
 	_rig.add_child(_smear)
+	_trail = SwingTrail.new()
+	_rig.add_child(_trail)
 	_weapon = Node2D.new()
 	_rig.add_child(_weapon)
 	_weapon.rotation = _idle_rot()
@@ -268,6 +276,9 @@ func rebuild() -> void:
 	var head_s := _sprite(ItemDB.sprite_path(head))
 	_rust(head_s, head)
 	head_s.position = Vector2(-hm.attach.x, -grip_y - hm.attach.y + 4)
+	var head_h := float(head_s.texture.get_height())
+	_blade_a = head_s.position + Vector2(0.5, head_h * 0.15)
+	_blade_b = head_s.position + Vector2(0.5, head_h * 0.85)
 	_weapon.add_child(haft_s)
 	_weapon.add_child(head_s)
 	var gem = Game.equipped.get("gem")
@@ -310,6 +321,7 @@ func kick(amount: float = 1.0) -> void:
 func _process(delta: float) -> void:
 	_process_main(delta)
 	_process_flask(delta)
+	_sample_trail(delta)
 
 
 # ---------------- flask (Q) ----------------
@@ -425,12 +437,15 @@ func _process_main(delta: float) -> void:
 
 ## Plays the swing for the current head type. `speed` = attack speed multiplier.
 func swing(speed: float) -> void:
-	if swinging:
+	if swinging or _combo:
 		return
 	swinging = true
 	var style: String = Game.stats.get("style", "chop")
 	var data: Dictionary = SWINGS[style]
 	var keys: Array = data["keys"]
+	var whoosh := {"slam": "whoosh_heavy", "thrust": "whoosh_thrust"}.get(style, "whoosh_light") as String
+	Sfx.play_later(whoosh, maxf(float(keys[0][0]) / maxf(speed, 0.1) - 0.11, 0.0), 0.0,
+		clampf(sqrt(speed), 0.8, 1.25))
 	var tw := create_tween()
 	_swing_tw = tw
 	for i in keys.size():
@@ -446,6 +461,59 @@ func swing(speed: float) -> void:
 			tw.tween_callback(func(): impact.emit())
 	tw.tween_callback(_end_swing)
 
+
+
+# ---------------- combo-driven swings ----------------
+
+## A MeleeCombo swing is starting (or chaining into its next step).
+func combo_begin() -> void:
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	swinging = true
+	_combo = true
+
+
+## The combo is over: back to idle.
+func combo_end() -> void:
+	_combo = false
+	_trail_on = false
+	swinging = false
+	_weapon.position = Vector2.ZERO
+	_weapon.rotation = _idle_rot()
+	_weapon.scale = Vector2.ONE * WEAPON_SCALE
+	rebuild()
+
+
+## Pose from the combo. facing: 1 = as drawn, -1 = mirrored (blended through 0 it reads
+## as the wrist turning). tremble: 0..1, the weapon shivers during hit-stop.
+func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float) -> void:
+	if not _combo:
+		return
+	var shiver := Vector2.ZERO
+	if tremble > 0.0:
+		shiver = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 2.5 * tremble
+	_weapon.position = pos + shiver
+	_weapon.rotation = _idle_rot() + deg_to_rad(rot_deg)
+	var fx := facing
+	if absf(fx) < 0.12:
+		fx = 0.12 * (1.0 if fx >= 0.0 else -1.0)      # never quite edge-on (it would vanish)
+	_weapon.scale = Vector2(fx, 1.0) * sc * WEAPON_SCALE
+
+
+## perfect: the step was chained on the beat; its trail glows warm.
+func combo_trail(on: bool, perfect: bool = false) -> void:
+	_trail_on = on
+	if on:
+		_trail.clear()
+		var c: Color = Game.stats.get("gem_color", Color.WHITE)
+		_trail.tint = Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
+
+
+func _sample_trail(delta: float) -> void:
+	if _trail_on:
+		var xf := _weapon.transform
+		_trail.push(xf * _blade_a, xf * _blade_b)
+	_trail.age(delta)
 
 # ---- Meteor Strike: raise the weapon overhead for the plunge, slam it down on landing ----
 
@@ -517,3 +585,53 @@ func _show_smear(data: Dictionary) -> void:
 	var tw := create_tween()
 	tw.tween_property(_smear, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(_smear.hide)
+
+
+## The pale arc a fast swing leaves behind: a ribbon between the blade's top and bottom
+## edge over the last few frames, fading from the newest sample to the oldest.
+class SwingTrail extends Node2D:
+	const LIFE := 0.1
+	var tint := Color.WHITE
+	var _a: Array[Vector2] = []
+	var _b: Array[Vector2] = []
+	var _age: Array[float] = []
+
+	func clear() -> void:
+		_a.clear()
+		_b.clear()
+		_age.clear()
+		queue_redraw()
+
+	func push(a: Vector2, b: Vector2) -> void:
+		if not _a.is_empty() and _a[-1].distance_to(a) < 0.5:
+			return
+		_a.append(a)
+		_b.append(b)
+		_age.append(0.0)
+
+	func age(delta: float) -> void:
+		for i in _age.size():
+			_age[i] += delta
+		while not _age.is_empty() and _age[0] > LIFE:
+			_a.pop_front()
+			_b.pop_front()
+			_age.pop_front()
+		queue_redraw()
+
+	func _draw() -> void:
+		for i in range(1, _a.size()):
+			var k0 := 1.0 - _age[i - 1] / LIFE
+			var k1 := 1.0 - _age[i] / LIFE
+			# newest samples brightest; the lower end of the edge a little softer
+			var outer0 := Color(tint, 0.8 * k0 * k0)
+			var outer1 := Color(tint, 0.8 * k1 * k1)
+			var inner0 := Color(tint, 0.45 * k0 * k0)
+			var inner1 := Color(tint, 0.45 * k1 * k1)
+			# two triangles (a quad can twist when the blade turns fast, which won't triangulate)
+			_tri(_a[i - 1], _a[i], _b[i], outer0, outer1, inner1)
+			_tri(_a[i - 1], _b[i], _b[i - 1], outer0, inner1, inner0)
+
+	func _tri(p0: Vector2, p1: Vector2, p2: Vector2, c0: Color, c1: Color, c2: Color) -> void:
+		if absf((p1 - p0).cross(p2 - p0)) < 0.5 or p0.distance_to(p1) > 220.0:
+			return                                   # degenerate, or a jump across the screen
+		draw_polygon(PackedVector2Array([p0, p1, p2]), PackedColorArray([c0, c1, c2]))

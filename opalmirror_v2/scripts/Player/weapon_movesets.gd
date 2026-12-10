@@ -1,0 +1,255 @@
+extends RefCounted
+class_name WeaponMovesets
+## Every weapon's attacks, as data. Read by MeleeCombo (scripts/Player/melee_combo.gd).
+## Tune here: timings, damage, poses, effects. First draft, meant for playtesting.
+##
+## A moveset has a "chain" (the click / hold combo) and optional context openers:
+##   "dash"  - attack during a dash or just after one
+##   "slide" - attack while sliding
+##   "air"   - attack while airborne
+##   "down"  - attack while airborne and looking well down (Meteor Strike wins if you have it
+##             and are high enough)
+## An opener replaces the chain's first step; pressing again continues the chain from step 2.
+##
+## Step fields (timings are seconds at the head's base swing speed; faster hafts/boons speed
+## them up):
+##   shape                       key into SHAPES
+##   wind active follow hold ret phases (see MeleeCombo)
+##   dmg knock                   multipliers (negative knock pulls the enemy toward you)
+##   stop                        hit-stop on contact (s)
+##   blood                       blood amount
+##   lunge                       forward push at the strike (m/s)
+##   heavy                       heavy hit sound, a bit of screen shake
+##   pierce                      no damage falloff on extra targets
+##   stagger slow                seconds of stagger / slow amount (0..1) applied on hit
+##   weakspot                    hits on the top of the body (head) always crit
+##   shield_break                strips enemy shields before the hit lands
+##   expose                      leaves the enemy exposed: the next hit is a heavy crit
+##   pogo                        a hit while airborne bounces you up and gives back an air dash
+##   vault                       [up, forward]: launches you at the strike (jump multiple, m/s)
+##   hang                        airborne: holds you up briefly (air combos)
+##   shockwave                   [radius m, damage mult]: ground shockwave in front at the end
+##   whoosh                      whoosh sound name (default by shape)
+## Moveset fields: air_hang (every step holds you up in the air, not just openers).
+
+## Shapes: the blade's path in view angles (x = degrees right of the crosshair, y = degrees
+## up), its half-width, and poses for the on-screen weapon.
+## Pose = [grip offset (480x270 px), rotation (deg, added to idle), scale, facing]
+## facing 1 = as drawn, -1 = mirrored; it's blended, so the weapon turns in the hand.
+## kind: "arc" (default), "thrust" (stabs straight out; reach grows from reach_from to
+## reach_to times your reach, and it pierces), "spin" (goes all the way round you: walls
+## never stop it). keys: optional [u, pose] list for the strike instead of wind -> strike;
+## two keys at the same u make the weapon jump (off one side of the screen, back on the other).
+## mirror: a shape to swap to if this one's path is blocked by a close wall.
+const SHAPES := {
+	"fore": {   # forehand: high right -> low left
+		"from": Vector2(58, 24), "to": Vector2(-58, -14), "width": 16.0,
+		"wind": [Vector2(22, -34), 46.0, 1.06, 1.0],
+		"strike": [Vector2(-150, -18), -72.0, 1.0, 1.0],
+		"follow": [Vector2(-178, 12), -88.0, 0.97, 1.0],
+		"mirror": "back", "whoosh": "whoosh_rl",
+	},
+	"back": {   # backhand: low left -> high right, edge leading
+		"from": Vector2(-58, -10), "to": Vector2(58, 18), "width": 16.0,
+		"wind": [Vector2(-176, -6), -86.0, 1.04, -1.0],
+		"strike": [Vector2(28, -44), 56.0, 1.0, -1.0],
+		"follow": [Vector2(52, -20), 72.0, 0.97, -1.0],
+		"mirror": "fore", "whoosh": "whoosh_lr",
+	},
+	"over": {   # overhead: straight down through the crosshair
+		"from": Vector2(4, 50), "to": Vector2(-4, -45), "width": 22.0,
+		"wind": [Vector2(-104, -118), 22.0, 1.14, 1.0],
+		"strike": [Vector2(-128, 46), -30.0, 1.02, 1.0],
+		"follow": [Vector2(-132, 84), -40.0, 0.98, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"spike": {  # narrow overhead (War Pick): you have to aim it
+		"from": Vector2(2, 45), "to": Vector2(-2, -40), "width": 10.0,
+		"wind": [Vector2(-96, -112), 18.0, 1.12, 1.0],
+		"strike": [Vector2(-122, 40), -26.0, 1.02, 1.0],
+		"follow": [Vector2(-126, 76), -34.0, 0.98, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"slam": {   # maul overhead: big, heavy
+		"from": Vector2(4, 55), "to": Vector2(-4, -55), "width": 24.0,
+		"wind": [Vector2(-96, -128), 26.0, 1.18, 1.0],
+		"strike": [Vector2(-130, 62), -34.0, 1.04, 1.0],
+		"follow": [Vector2(-134, 96), -44.0, 1.0, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"wide": {   # a very wide forehand (maul haymaker, sickle crescent, spear shaft sweep)
+		"from": Vector2(85, 12), "to": Vector2(-85, -8), "width": 18.0,
+		"wind": [Vector2(40, -24), 70.0, 1.06, 1.0],
+		"strike": [Vector2(-180, -10), -92.0, 1.0, 1.0],
+		"follow": [Vector2(-205, 14), -104.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"low": {    # low sweep at the legs (slide attacks)
+		"from": Vector2(70, -26), "to": Vector2(-70, -34), "width": 16.0,
+		"wind": [Vector2(40, 30), 70.0, 1.0, 1.0],
+		"strike": [Vector2(-160, 40), -95.0, 1.0, 1.0],
+		"follow": [Vector2(-185, 60), -100.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"rise": {   # upswing: low centre -> high
+		"from": Vector2(-6, -42), "to": Vector2(6, 42), "width": 20.0,
+		"wind": [Vector2(-80, 92), -25.0, 1.0, 1.0],
+		"strike": [Vector2(-110, -110), 18.0, 1.1, 1.0],
+		"follow": [Vector2(-110, -130), 24.0, 1.1, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"hook": {   # rising backhand hook (War Pick finisher)
+		"from": Vector2(-50, -20), "to": Vector2(40, 30), "width": 14.0,
+		"wind": [Vector2(-170, 10), -80.0, 1.04, -1.0],
+		"strike": [Vector2(20, -56), 60.0, 1.02, -1.0],
+		"follow": [Vector2(46, -40), 74.0, 0.98, -1.0],
+		"mirror": "", "whoosh": "whoosh_lr",
+	},
+	"thrust": { # straight stab at the crosshair; pierces
+		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 7.0,
+		"reach_from": 0.45, "reach_to": 1.15,
+		"wind": [Vector2(14, 26), 3.0, 0.9, 1.0],
+		"strike": [Vector2(-46, -44), -5.0, 1.3, 1.0],
+		"follow": [Vector2(-40, -36), -5.0, 1.25, 1.0],
+		"mirror": "", "whoosh": "whoosh_c",
+	},
+	"lunge": {  # long thrust (spear dash attack)
+		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
+		"reach_from": 0.5, "reach_to": 1.4,
+		"wind": [Vector2(20, 34), 4.0, 0.86, 1.0],
+		"strike": [Vector2(-50, -50), -6.0, 1.38, 1.0],
+		"follow": [Vector2(-44, -40), -6.0, 1.3, 1.0],
+		"mirror": "", "whoosh": "whoosh_c",
+	},
+	"ram": {    # short, wide shove with the haft (maul dash attack)
+		"kind": "thrust", "from": Vector2(0, -6), "to": Vector2(0, -6), "width": 20.0,
+		"reach_from": 0.3, "reach_to": 0.8,
+		"wind": [Vector2(10, 40), -60.0, 0.95, 1.0],
+		"strike": [Vector2(-70, -10), -80.0, 1.15, 1.0],
+		"follow": [Vector2(-64, -4), -80.0, 1.1, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"stab_down": {  # downward thrust while airborne (pogo); aimed at the crosshair
+		"kind": "thrust", "from": Vector2(0, 0), "to": Vector2(0, 0), "width": 12.0,
+		"reach_from": 0.4, "reach_to": 1.1,
+		"wind": [Vector2(-40, -60), 170.0, 1.0, 1.0],
+		"strike": [Vector2(-80, 20), 178.0, 1.3, 1.0],
+		"follow": [Vector2(-80, 30), 178.0, 1.25, 1.0],
+		"mirror": "", "whoosh": "whoosh_c",
+	},
+	"spin": {   # all the way round you
+		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-260, -4), "width": 26.0,
+		"wind": [Vector2(40, -20), 64.0, 1.06, 1.0],
+		"keys": [[0.0, [Vector2(40, -20), 64.0, 1.06, 1.0]], [0.4, [Vector2(-320, 0), -100.0, 1.0, 1.0]],
+			[0.4, [Vector2(220, 0), 100.0, 1.0, 1.0]], [1.0, [Vector2(-150, -10), -80.0, 1.0, 1.0]]],
+		"strike": [Vector2(-150, -10), -80.0, 1.0, 1.0],
+		"follow": [Vector2(-180, 10), -92.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"cyclone": {    # two full turns (sickle air attack); everything around is hit once per turn
+		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-620, 0), "width": 28.0, "rehit": 360.0,
+		"wind": [Vector2(40, -20), 64.0, 1.06, 1.0],
+		"keys": [[0.0, [Vector2(40, -20), 64.0, 1.06, 1.0]], [0.2, [Vector2(-320, 0), -100.0, 1.0, 1.0]],
+			[0.2, [Vector2(220, 0), 100.0, 1.0, 1.0]], [0.6, [Vector2(-320, 0), -100.0, 1.0, 1.0]],
+			[0.6, [Vector2(220, 0), 100.0, 1.0, 1.0]], [1.0, [Vector2(-150, -10), -80.0, 1.0, 1.0]]],
+		"strike": [Vector2(-150, -10), -80.0, 1.0, 1.0],
+		"follow": [Vector2(-180, 10), -92.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+}
+
+const MOVESETS := {
+	"hatchet": {
+		"air_hang": true,
+		"chain": [
+			{"shape": "fore", "wind": 0.15, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
+				"dmg": 1.0, "knock": 0.45, "stop": 0.065, "blood": 1.0, "lunge": 1.2},
+			{"shape": "back", "wind": 0.1, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
+				"dmg": 1.1, "knock": 0.45, "stop": 0.07, "blood": 1.0, "lunge": 1.0},
+			{"shape": "over", "wind": 0.21, "active": 0.075, "follow": 0.11, "hold": 0.0, "ret": 0.26,
+				"dmg": 1.4, "knock": 1.6, "stop": 0.12, "blood": 1.6, "lunge": 2.2, "heavy": true},
+		],
+		"dash": {"shape": "over", "wind": 0.09, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.2,
+			"dmg": 1.3, "knock": 1.0, "stop": 0.09, "blood": 1.3, "lunge": 4.0, "heavy": true},
+		"slide": {"shape": "low", "wind": 0.07, "active": 0.09, "follow": 0.08, "hold": 0.18, "ret": 0.18,
+			"dmg": 0.9, "knock": 0.3, "stop": 0.06, "blood": 1.0, "stagger": 0.5},
+		"air": {"shape": "over", "wind": 0.12, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.2,
+			"dmg": 1.15, "knock": 0.8, "stop": 0.08, "blood": 1.2, "hang": true},
+	},
+	"maul": {
+		"air_hang": false,
+		"chain": [
+			{"shape": "slam", "wind": 0.38, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
+				"dmg": 1.0, "knock": 0.3, "stop": 0.13, "blood": 1.4, "lunge": 1.5, "heavy": true,
+				"shockwave": [2.4, 0.55]},
+			{"shape": "wide", "wind": 0.26, "active": 0.14, "follow": 0.14, "hold": 0.25, "ret": 0.3,
+				"dmg": 1.15, "knock": 0.9, "stop": 0.11, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true},
+			{"shape": "spin", "wind": 0.24, "active": 0.34, "follow": 0.16, "hold": 0.0, "ret": 0.32,
+				"dmg": 1.3, "knock": 2.0, "stop": 0.1, "blood": 1.5, "heavy": true, "pierce": true},
+		],
+		"dash": {"shape": "ram", "wind": 0.06, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.25,
+			"dmg": 0.8, "knock": 2.6, "stop": 0.1, "blood": 0.8, "lunge": 4.0, "stagger": 0.8, "heavy": true},
+		"slide": {"shape": "rise", "wind": 0.12, "active": 0.1, "follow": 0.12, "hold": 0.2, "ret": 0.28,
+			"dmg": 1.1, "knock": 1.2, "stop": 0.11, "blood": 1.2, "stagger": 0.6, "heavy": true},
+		"air": {"shape": "slam", "wind": 0.2, "active": 0.1, "follow": 0.14, "hold": 0.2, "ret": 0.3,
+			"dmg": 1.2, "knock": 1.2, "stop": 0.12, "blood": 1.4, "heavy": true, "shockwave": [2.2, 0.6]},
+	},
+	"sickle": {
+		"air_hang": true,
+		"chain": [
+			{"shape": "fore", "wind": 0.07, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
+				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8},
+			{"shape": "back", "wind": 0.06, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
+				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8},
+			{"shape": "fore", "wind": 0.06, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
+				"dmg": 1.0, "knock": 0.3, "stop": 0.05, "blood": 0.9, "lunge": 0.8},
+			{"shape": "spin", "wind": 0.12, "active": 0.22, "follow": 0.1, "hold": 0.0, "ret": 0.2,
+				"dmg": 1.25, "knock": -1.0, "stop": 0.07, "blood": 1.2, "pierce": true, "whoosh": "whoosh_rl"},
+		],
+		"dash": {"shape": "wide", "wind": 0.06, "active": 0.1, "follow": 0.08, "hold": 0.15, "ret": 0.16,
+			"dmg": 1.1, "knock": 0.3, "stop": 0.06, "blood": 1.0, "lunge": 3.0, "slow": 0.4, "pierce": true},
+		"slide": {"shape": "low", "wind": 0.05, "active": 0.08, "follow": 0.06, "hold": 0.15, "ret": 0.15,
+			"dmg": 0.85, "knock": 0.2, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25},
+		"air": {"shape": "cyclone", "wind": 0.08, "active": 0.42, "follow": 0.1, "hold": 0.1, "ret": 0.18,
+			"dmg": 0.8, "knock": 0.2, "stop": 0.04, "blood": 0.8, "hang": true, "pierce": true},
+	},
+	"spear": {
+		"air_hang": true,
+		"chain": [
+			{"shape": "thrust", "wind": 0.12, "active": 0.08, "follow": 0.08, "hold": 0.2, "ret": 0.18,
+				"dmg": 1.0, "knock": 0.6, "stop": 0.06, "blood": 1.0, "lunge": 0.8, "pierce": true},
+			{"shape": "thrust", "wind": 0.09, "active": 0.08, "follow": 0.08, "hold": 0.2, "ret": 0.18,
+				"dmg": 1.05, "knock": 0.6, "stop": 0.06, "blood": 1.0, "lunge": 0.8, "pierce": true},
+			{"shape": "wide", "wind": 0.16, "active": 0.13, "follow": 0.12, "hold": 0.0, "ret": 0.25,
+				"dmg": 0.75, "knock": 2.2, "stop": 0.08, "blood": 0.7, "pierce": true},
+		],
+		"dash": {"shape": "lunge", "wind": 0.05, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.22,
+			"dmg": 1.4, "knock": 1.0, "stop": 0.09, "blood": 1.4, "lunge": 4.0, "pierce": true},
+		"slide": {"shape": "low", "wind": 0.06, "active": 0.08, "follow": 0.1, "hold": 0.15, "ret": 0.2,
+			"dmg": 0.7, "knock": 0.3, "stop": 0.05, "blood": 0.7, "stagger": 0.4, "vault": [1.45, 2.5]},
+		"air": {"shape": "thrust", "wind": 0.08, "active": 0.08, "follow": 0.08, "hold": 0.18, "ret": 0.18,
+			"dmg": 1.1, "knock": 0.6, "stop": 0.06, "blood": 1.0, "hang": true, "pierce": true},
+		"down": {"shape": "stab_down", "wind": 0.05, "active": 0.1, "follow": 0.08, "hold": 0.15, "ret": 0.18,
+			"dmg": 1.15, "knock": 0.3, "stop": 0.06, "blood": 1.1, "pogo": true, "pierce": true},
+	},
+	"pick": {
+		"air_hang": true,
+		"chain": [
+			{"shape": "spike", "wind": 0.14, "active": 0.07, "follow": 0.09, "hold": 0.2, "ret": 0.18,
+				"dmg": 1.0, "knock": 0.5, "stop": 0.07, "blood": 1.0, "lunge": 1.0, "weakspot": true, "shield_break": true},
+			{"shape": "spike", "wind": 0.1, "active": 0.07, "follow": 0.09, "hold": 0.2, "ret": 0.18,
+				"dmg": 1.05, "knock": 0.5, "stop": 0.07, "blood": 1.0, "lunge": 1.0, "weakspot": true, "shield_break": true},
+			{"shape": "hook", "wind": 0.14, "active": 0.09, "follow": 0.1, "hold": 0.0, "ret": 0.24,
+				"dmg": 1.15, "knock": -1.2, "stop": 0.09, "blood": 1.2, "stagger": 0.5},
+		],
+		"dash": {"shape": "thrust", "wind": 0.06, "active": 0.08, "follow": 0.1, "hold": 0.2, "ret": 0.2,
+			"dmg": 1.2, "knock": 0.6, "stop": 0.08, "blood": 1.1, "lunge": 3.5, "expose": true,
+			"weakspot": true, "shield_break": true},
+		"slide": {"shape": "low", "wind": 0.06, "active": 0.08, "follow": 0.08, "hold": 0.15, "ret": 0.18,
+			"dmg": 0.8, "knock": -0.8, "stop": 0.06, "blood": 0.8, "stagger": 0.9},
+		"air": {"shape": "spike", "wind": 0.1, "active": 0.07, "follow": 0.09, "hold": 0.18, "ret": 0.18,
+			"dmg": 1.1, "knock": 0.5, "stop": 0.07, "blood": 1.0, "hang": true, "weakspot": true},
+		"down": {"shape": "stab_down", "wind": 0.05, "active": 0.09, "follow": 0.08, "hold": 0.15, "ret": 0.18,
+			"dmg": 1.1, "knock": 0.3, "stop": 0.07, "blood": 1.0, "pogo": true, "weakspot": true, "shield_break": true},
+	},
+}

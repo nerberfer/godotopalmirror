@@ -35,6 +35,7 @@ func _ready() -> void:
 
 
 func open() -> void:
+	Sfx.play("inventory_open")
 	visible = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)

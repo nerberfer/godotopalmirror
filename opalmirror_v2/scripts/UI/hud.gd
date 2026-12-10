@@ -777,6 +777,8 @@ func _close_skills() -> void:
 
 func _on_skill_picked(id: String) -> void:
 	var err := Game.take_skill(id)
+	if err == "":
+		Sfx.play("skill_unlock")
 	_fill_skills()
 	_show_skill_card(id, err)
 
