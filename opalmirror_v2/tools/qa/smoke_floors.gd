@@ -25,7 +25,7 @@ func _process(_d: float) -> bool:
 		var vt := "none"
 		if dg != null and dg.get("vault") != null:
 			var v = dg.vault
-			vt = "ok=%s gates=%s plats=%d top=%.1f" % [v.ok, str(v.gates), v.plats.size(), v.plats.back().top if not v.plats.is_empty() else 0.0]
+			vt = "ok=%s plats=%d top=%.1f beats=%s" % [v.ok, v.plats.size(), v.chest_position().y if not v.plats.is_empty() else 0.0, ",".join(v.beats)]
 		print("FLOOR %d  theme=%s  enemies=%d  chests=%d  player=%s  vault[%s]" % [game.floor_num, LevelTheme.THEMES[LevelTheme.for_floor(game.floor_num)].id, enemies, chests, "ok" if player else "MISSING", vt])
 		if game.floor_num >= LevelTheme.LAST_FLOOR:
 			quit(0)

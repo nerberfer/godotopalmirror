@@ -384,11 +384,16 @@ func _build() -> void:
 	body.clip_contents = true
 	outer.add_child(body)
 	for tname in TABS:
+		# each page scrolls, so long ones (World) don't run off the panel
+		var scroll := ScrollContainer.new()
+		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.visible = false
+		body.add_child(scroll)
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 4)
-		page.set_anchors_preset(Control.PRESET_FULL_RECT)
-		page.visible = false
-		body.add_child(page)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(page)
 		_pages[tname] = page
 		var tb := _chip(tname, C_HEAD)
 		tb.custom_minimum_size = Vector2(70, 0)
@@ -422,7 +427,7 @@ static var _tab := "Items"       # remembered while the sandbox reloads
 func _show_tab(tname: String) -> void:
 	_tab = tname
 	for k in _pages:
-		(_pages[k] as Control).visible = k == tname
+		((_pages[k] as Control).get_parent() as Control).visible = k == tname     # the page's scroll box
 		(_tab_btns[k] as Button).set_pressed_no_signal(k == tname)
 
 
@@ -605,11 +610,11 @@ func _build_right() -> void:
 	vflow.add_theme_constant_override("h_separation", 2)
 	vflow.add_theme_constant_override("v_separation", 2)
 	r.add_child(vflow)
-	for f in range(1, 11):
+	for f in range(1, LevelTheme.LAST_FLOOR + 1):
 		var vb := _chip(str(f), C_TEXT)
 		vb.set_pressed_no_signal(f == Game.sandbox_vault_floor)
 		vb.toggled.connect(func(_on: bool): _pick_vault(f))
-		vb.mouse_entered.connect(func(): _popup.show_for(vb, "[b]Floor %d vault[/b]\nRebuild the north room as this floor's jump puzzle. Deeper floors are taller with longer jumps, and wall-jump shafts that need the Wall runner enhancement." % f))
+		vb.mouse_entered.connect(func(): _popup.show_for(vb, "[b]Floor %d vault[/b]\nRebuild the north room as this floor's jump puzzle. Deeper floors are taller, with more of your class's challenges and wall-jump chimneys." % f))
 		vflow.add_child(vb)
 
 

@@ -46,6 +46,15 @@ const LONG_SLIDE_CAP = 1.25
 const AIR_OVERSPEED_DECAY = 1.0  # carried speed fades a little in the air too
 const CROUCH_SPEED = 0.45      # x run speed while crouched (keep holding slide after a slide ends)
 const CROUCH_CAM_DROP = 0.6
+## Sliding / crouching shrinks the body so you fit under low overhangs (1.3 m instead of 2.3 m);
+## you stay low (crouch speed) while there's no room to stand.
+## Shield sled (Guardian): slide down a slope while blocking to surf it - gravity speeds
+## you up instead of friction slowing you, the slide doesn't time out, and you take no
+## fall damage until you've landed after it.
+const SLED_MAX := 15.0
+const SLED_GRIP := 1.0          # x the slope's pull
+const STAND_H := 2.3
+const LOW_H := 1.3
 const SLIDE_CAM_DROP = 0.8
 const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
 ## Stamina: dashes, air jumps and every wall jump after the first in one airtime cost stamina.
@@ -137,6 +146,10 @@ var _guard_broken := 0.0
 var _bash_t := 0.0
 var _bash_cd := 0.0
 var _bash_dir := Vector3.ZERO
+var _bash_speed := 10.0
+var _sled_t := 0.0           # shield sled: >0 while sledding and just after (no fall damage)
+var _low := false             # body shrunk (sliding, crouching, or stuck under something low)
+@onready var _body_col: CollisionShape3D = $CollisionShape3D
 # ---- grapple (Grappler off-hand) ----
 const HOOK_FLY_SPEED = 75.0
 const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
@@ -159,6 +172,7 @@ var _hook_t := 0.0
 var _hook_dist := 0.0
 var _zip_to_enemy := false
 var _hook_ring := false
+var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
 var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
@@ -232,6 +246,8 @@ func _ready():
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
 	stamina = _stamina_max()
+	_body_col.shape = _body_col.shape.duplicate()
+	collision_mask |= 64            # vault grates: they stop you, but not spells, hooks or Blink    # resized when low: don't touch the scene's shared shape
 	guard = float(Game.stats.guard_max)
 	hook_charges = int(Game.stats.hook_charges)
 	spell_charges = int(Game.stats.spell_charges)
@@ -283,8 +299,7 @@ func _process(delta):
 		elif viewmodel.swinging:
 			pass
 		elif blocking:
-			if Game.stats.emblem == "bash":
-				_bash()
+			_bash()      # every shield can bash; the Ram emblem makes it a heavy bash
 		elif _try_meteor():
 			pass
 		elif melee.handles_current():
@@ -356,8 +371,13 @@ func _physics_process(delta):
 	# --- shield bash: a short shove forward ---
 	if _bash_t > 0.0:
 		_bash_t -= delta
-		velocity.x = _bash_dir.x * BASH_SPEED
-		velocity.z = _bash_dir.z * BASH_SPEED
+		velocity.x = _bash_dir.x * _bash_speed
+		velocity.z = _bash_dir.z * _bash_speed
+		for w in get_tree().get_nodes_in_group("BashBreak"):
+			var to_w: Vector3 = (w as Node3D).global_position - global_position
+			to_w.y = 0.0
+			if to_w.length() < 2.2 and _bash_dir.dot(to_w.normalized()) > 0.4:
+				w.call("bash_break")
 		_finish_move(delta, on_floor, run_speed)
 		return
 	# --- mantle in progress: up first, then over the lip ---
@@ -414,6 +434,8 @@ func _physics_process(delta):
 	# --- timers ---
 	# dash charges come back one at a time
 	_dash_cd = maxf(_dash_cd - delta, 0.0)
+	if is_on_floor() and _sled_t > 0.0 and not _sliding:
+		_sled_t = maxf(_sled_t - delta, 0.0)      # sled fall-safety lasts until you're down
 	var smax := _stamina_max()
 	if _stam_delay > 0.0:
 		_stam_delay -= delta
@@ -510,20 +532,36 @@ func _physics_process(delta):
 		_crouching = false
 	if _crouching:
 		run_speed *= CROUCH_SPEED
+	var sled := false
 	if _sliding:
 		_slide_t += delta
-		var mag := maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
+		var fn := get_floor_normal() if on_floor else Vector3.UP
+		var slope := Vector2(fn.x, fn.z)
+		sled = blocking and on_floor and slope.length() > 0.1
+		if sled:
+			hv += slope.normalized() * gravity * slope.length() * SLED_GRIP * delta
+			hv = hv.limit_length(SLED_MAX)
+			_sled_t = 0.4
+		var mag := hv.length() if sled else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
 		if dir2 != Vector2.ZERO and hv.length() > 0.1:
 			hv = hv.normalized().slerp(dir2, minf(1.0, 1.5 * delta)) * mag
 		else:
 			hv = hv.normalized() * mag if hv.length() > 0.1 else Vector2.ZERO
 		var max_t: float = LONG_SLIDE_TIME if st.long_slide else SLIDE_MAX_TIME
-		if not Input.is_action_pressed("slide") or mag < SLIDE_MIN_SPEED or _slide_t > max_t or not on_floor:
+		if not Input.is_action_pressed("slide") or (not sled and (mag < SLIDE_MIN_SPEED or _slide_t > max_t)) or not on_floor:
 			_sliding = false
 			# still holding the key: settle into a crouch instead of popping up
 			if on_floor and Input.is_action_pressed("slide"):
 				_crouching = true
 				run_speed *= CROUCH_SPEED
+
+	# low body: while sliding / crouching, and for as long as there's no headroom to stand
+	var want_low := _sliding or _crouching
+	if not want_low and _low and test_move(global_transform, Vector3.UP * (STAND_H - LOW_H)):
+		want_low = true
+		if on_floor:
+			run_speed *= CROUCH_SPEED
+	_set_low(want_low)
 
 	if _sliding:
 		_smash_ahead(hv)
@@ -654,7 +692,7 @@ func run_speed_for(st: Dictionary) -> float:
 ## Shared end of the physics step: camera feel, then move.
 func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	# camera dips while sliding
-	var drop_to: float = SLIDE_CAM_DROP if _sliding else (CROUCH_CAM_DROP if _crouching else 0.0)
+	var drop_to: float = SLIDE_CAM_DROP if _sliding else (CROUCH_CAM_DROP if _crouching or _low else 0.0)
 	_cam_drop = lerpf(_cam_drop, drop_to, delta * 12.0)
 	# head bob (not while sliding or dashing)
 	if on_floor and not _sliding and _dash_t <= 0.0:
@@ -790,7 +828,7 @@ func _land_sound(impact: float) -> void:
 
 
 func _land(impact: float) -> void:
-	var vented := _vent_safe
+	var vented := _vent_safe or _sled_t > 0.0
 	_vent_safe = false
 	if impact <= FALL_SAFE_SPEED or vented:
 		return
@@ -819,6 +857,15 @@ func _max_dashes() -> int:
 	return 2 if Game.has_ability("double_dash") else 1
 
 ## Stamina bars: gear (ItemDB) plus one more with Double Dash.
+func _set_low(v: bool) -> void:
+	if v == _low or _body_col == null:
+		return
+	_low = v
+	var cap := _body_col.shape as CapsuleShape3D
+	var h: float = LOW_H if v else STAND_H
+	cap.height = h
+	_body_col.position.y = -FEET + h * 0.5      # feet stay put
+
 func _stamina_max() -> float:
 	return float(Game.stats.get("stamina_max", ItemDB.BASE_STAMINA)) + (1.0 if Game.has_ability("double_dash") else 0.0)
 
@@ -1448,6 +1495,8 @@ func _update_grapple(delta: float) -> void:
 func _hook_target() -> Vector3:
 	if _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
 		return _hook_enemy.center()
+	if _hook_ring and _hook_node != null and is_instance_valid(_hook_node):
+		return _hook_node.global_position       # moving vault rings
 	return _hook_point
 
 
@@ -1461,6 +1510,7 @@ func _fire_hook() -> void:
 	_hook_enemy = null
 	_hook_miss = false
 	_hook_ring = false
+	_hook_node = null
 	# vault hook rings get generous aim assist (inside RING_RANGE)
 	var best_ring := 1e9
 	for node in get_tree().get_nodes_in_group("HookRing"):
@@ -1478,6 +1528,7 @@ func _fire_hook() -> void:
 			continue
 		best_ring = dr
 		_hook_point = rn.global_position
+		_hook_node = rn
 		_hook_ring = true
 	if _hook_ring:
 		hook_charges -= 1
@@ -1516,6 +1567,7 @@ func _fire_hook() -> void:
 			_hook_point = hit.position
 			var col: Object = hit.collider
 			if col is Node and (col as Node).is_in_group("HookRing"):
+				_hook_node = col as Node3D
 				_hook_ring = from.distance_to(_hook_point) <= RING_RANGE
 				_hook_miss = not _hook_ring
 				if _hook_miss:
@@ -1547,6 +1599,11 @@ func _hook_land() -> void:
 		_walljumps = 0
 	if _hook_ring:
 		_hook_enemy = null
+		# a ring on a vault ledge you can pull: the ledge comes to you instead
+		if _hook_node != null and is_instance_valid(_hook_node) and _hook_node.has_meta("pull"):
+			(_hook_node.get_meta("pull") as Node).call("hook_pull", self)
+			_hook_ring = false
+			return
 		_start_zip(false)
 		return
 	var e := _hook_enemy
@@ -1665,14 +1722,17 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 	_hook_enemy = null
 
 
-## Ram emblem: attack while blocking to shove forward.
+## Attack while blocking to shove forward (every shield). The Ram emblem makes it a heavy bash:
+## further and faster, harder hits, longer stagger.
 func _bash() -> void:
 	Sfx.play("shield_bash")
 	if _bash_cd > 0.0 or guard < BASH_GUARD:
 		return
 	var st: Dictionary = Game.stats
-	_bash_cd = BASH_CD
-	_bash_t = BASH_TIME
+	var heavy: bool = st.emblem == "bash"
+	_bash_cd = BASH_CD * (0.75 if heavy else 1.0)
+	_bash_t = BASH_TIME * (1.35 if heavy else 1.0)
+	_bash_speed = BASH_SPEED * (1.25 if heavy else 1.0)
 	_bash_dir = _look_flat()
 	guard -= BASH_GUARD
 	_guard_delay = GUARD_DELAY
@@ -1688,8 +1748,8 @@ func _bash() -> void:
 		to.y = 0.0
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
-		e.take_hit(Attack.new(float(st.damage) * 0.4, self, 11.0))
-		e.stagger(1.0 + extra)
+		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
+		e.stagger((1.5 if heavy else 1.0) + extra)
 		hit = true
 	if hit:
 		_shake = maxf(_shake, 0.5)

@@ -247,16 +247,20 @@ func _pick_tall_rooms() -> void:
 			vault_room = 1
 		vault_floor = Game.sandbox_vault_floor
 	else:
-		var cands := _vault_candidates()
-		if not cands.is_empty():
-			vault_room = cands[gen.rng.randi_range(0, cands.size() - 1)]
+		# the roomiest candidate: vaults want space for leaps across the shaft
+		var best := 0
+		for i in _vault_candidates():
+			var sc := JumpPuzzle.room_score(gen, i)
+			if sc > best:
+				best = sc
+				vault_room = i
 	_add_recesses()
 	_pick_split_levels()
 	_assign_heights()
 	if vault_room < 0:
 		return
 	vault = JumpPuzzle.new()
-	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class == "grappler")
+	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class)
 	if vault.ok:
 		tall_rooms[vault_room] = maxf(vault.height, ROOM_HEIGHT)
 	else:
