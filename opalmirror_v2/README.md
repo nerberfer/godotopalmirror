@@ -218,6 +218,27 @@ All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shape
   crowd, wall_close, wall_behind, wall_side, chain_slow, maul). Add `--write-movie /tmp/f/f.png` to
   record every frame.
 
+## 3D weapons (hatchet first)
+
+The hatchet is now a low-poly 3D model instead of a sprite. It's drawn by its own camera
+in its own little world (`scripts/Player/weapon_3d.gd`), layered under the HUD, so it still
+can't clip into walls. The old 2D rig still works out every pose (idle, bob, combos, flask,
+meteor); the model follows it and adds depth: swings tip the head away into the scene and
+wind-ups pull it back. Hatchet combo arcs are drawn 1.25x bigger (`ARC_EXAGGERATE` in
+`viewmodel.gd`). Other heads still use their sprites until they get models.
+
+Models are modular: a head (`head_<type>.glb`, origin where it meets the haft, markers
+`gem_socket`, `blade_a`, `blade_b`) fits any haft (`haft_<type>.glb`, origin at `head_socket`,
+marker `grip`). Until the other hafts have models, the ash haft stands in, tinted (bone,
+iron, crystal) or stretched (long). Keep those origins and markers where they are and
+anything else about a model can change freely.
+
+To rebuild: `tools/weapon_models/` has the reference art, outline points (`parts.json`) and
+Blender scripts. `pip install bpy`, then from that folder run `python3 tex.py`,
+`python3 build.py -- out` and copy `out/*.glb` to `assets/models/weapons/`.
+`python3 render.py -- 24` renders a turnaround. Hand-editing in Blender is fine too, but pick
+one per part, since re-running the script overwrites hand edits.
+
 ## Sound
 All sound effects and ambience come from the **Opal Mirror Sound Forge** (a browser tool; see the
 project's sound-forge doc). To update them, export the library from the Forge and unzip it over

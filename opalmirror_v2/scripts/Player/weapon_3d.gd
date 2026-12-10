@@ -1,0 +1,151 @@
+extends SubViewport
+class_name Weapon3D
+## The first-person weapon as a real 3D model. It lives in its own little world with
+## its own camera and lights, rendered into a transparent layer under the HUD, so it
+## can never clip into walls (same promise as the old sprite).
+##
+## Viewmodel still works out every pose in 2D screen terms (idle, bob, combos, flask,
+## meteor...). pose() follows that and adds depth: the weapon leans back into the
+## scene, and swings tip the head away from you as they strike.
+##
+## Models are modular, built by tools/weapon_models: a head (origin where it meets the
+## haft, markers gem_socket / blade_a / blade_b) and a haft (origin at its head_socket,
+## marker grip). Any head fits any haft.
+
+const HEADS := {"hatchet": "res://assets/models/weapons/head_hatchet.glb"}
+const HAFTS := {"wood": "res://assets/models/weapons/haft_wood.glb"}
+const HAFT_FALLBACK := "wood"
+## Until every haft has its own model, the ash haft stands in, tinted / stretched.
+const HAFT_TINT := {"bone": Color(1.45, 1.38, 1.2), "iron": Color(0.62, 0.64, 0.7), "crystal": Color(0.7, 1.05, 1.3)}
+const HAFT_STRETCH := {"long": 1.32}
+
+const FOV := 34.0
+const DEPTH := 1.35         # metres from the camera to the grip (far + narrow lens = little distortion)
+const SIZE := 0.9           # overall model scale
+const BASE_TILT := 18.0     # the top of the weapon leans away from you (deg)
+const BASE_TURN := 200.0    # turn about the haft: 180 = blade toward the screen centre, a bit more shows its face
+const SWING_TILT := 0.6     # extra lean per degree of swing: chops travel through depth
+const TILT_RANGE := Vector2(-12.0, 58.0)   # never lean so far it points straight at or away from you
+
+var cam: Camera3D
+var pivot: Node3D           # sits on the grip
+var _model: Node3D
+var _blade_a: Node3D
+var _blade_b: Node3D
+
+
+static func supports(head_type: String) -> bool:
+	return HEADS.has(head_type)
+
+
+func _init() -> void:
+	own_world_3d = true
+	transparent_bg = true
+	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	size = Vector2i(960, 540)
+
+
+func _ready() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.55, 0.48)
+	env.ambient_light_energy = 0.55
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var key := DirectionalLight3D.new()          # warm, from above-left, like a held torch
+	key.light_color = Color(1.0, 0.82, 0.62)
+	key.light_energy = 1.25
+	key.rotation_degrees = Vector3(-38, -35, 0)
+	add_child(key)
+	var rim := DirectionalLight3D.new()          # cool edge from behind-right, keeps the silhouette readable
+	rim.light_color = Color(0.55, 0.65, 1.0)
+	rim.light_energy = 0.6
+	rim.rotation_degrees = Vector3(-15, 150, 0)
+	add_child(rim)
+	cam = Camera3D.new()
+	cam.fov = FOV
+	cam.near = 0.05
+	cam.far = 10.0
+	add_child(cam)
+	cam.current = true
+	pivot = Node3D.new()
+	add_child(pivot)
+
+
+## Builds the model for the equipped parts (head must be supported).
+func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
+	if _model:
+		_model.queue_free()
+	_model = Node3D.new()
+	pivot.add_child(_model)
+	var htype: String = haft.type
+	var haft_node: Node3D = (load(HAFTS.get(htype, HAFTS[HAFT_FALLBACK])) as PackedScene).instantiate()
+	_model.add_child(haft_node)
+	var stretch: float = HAFT_STRETCH.get(htype, 1.0) if not HAFTS.has(htype) else 1.0
+	haft_node.scale = Vector3(1, stretch, 1)
+	var tint: Color = HAFT_TINT.get(htype, Color.WHITE) if not HAFTS.has(htype) else Color.WHITE
+	_prep(haft_node, tint, haft)
+	var head_node: Node3D = (load(HEADS[head.type]) as PackedScene).instantiate()
+	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
+	_prep(head_node, Color.WHITE, head)
+	_blade_a = head_node.find_child("blade_a", true, false)
+	_blade_b = head_node.find_child("blade_b", true, false)
+	var grip: Node3D = haft_node.find_child("grip", true, false)
+	var gp := Vector3(0, -0.36, 0) if grip == null else grip.position * stretch
+	_model.position = -gp             # the grip sits on the pivot
+	if gem != null:
+		var sock: Node3D = head_node.find_child("gem_socket", true, false)
+		if sock:
+			for side in [1.0, -1.0]:  # set into both faces of the eye
+				var g := MeshInstance3D.new()
+				var m := SphereMesh.new()
+				m.radius = 0.011
+				m.height = 0.016
+				m.radial_segments = 6
+				m.rings = 2
+				var mat := StandardMaterial3D.new()
+				var c: Color = ItemDB.GEMS[gem.type].color
+				mat.albedo_color = c
+				mat.emission_enabled = true
+				mat.emission = c
+				mat.emission_energy_multiplier = 0.6
+				m.material = mat
+				g.mesh = m
+				g.position = Vector3(sock.position.x, sock.position.y, sock.position.z * side)
+				head_node.add_child(g)
+
+
+## Crisp texels, optional tint, rusted items look it.
+func _prep(n: Node, tint: Color, item: Dictionary) -> void:
+	if item.get("rusted", false):
+		tint *= ItemDB.RUST_TINT
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var src := mi.mesh.surface_get_material(0)      # each part is one surface
+		if src is StandardMaterial3D:
+			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			mat.albedo_color = mat.albedo_color * tint
+			mi.material_override = mat
+
+
+## screen_px: where the grip is, in this viewport's pixels. roll: screen-plane
+## rotation (rad, counter-clockwise). facing: 1 = as rested, -1 = turned round
+## (through 0 it shows the blade edge-on, the wrist turning). swing_deg: how far the
+## swing has carried the weapon from rest (negative = through the strike).
+func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: float) -> void:
+	if not cam:
+		return
+	pivot.position = cam.project_position(screen_px, DEPTH)
+	var turn := deg_to_rad(BASE_TURN) + acos(clampf(facing, -1.0, 1.0))
+	var tilt := deg_to_rad(clampf(BASE_TILT - swing_deg * SWING_TILT, TILT_RANGE.x, TILT_RANGE.y))
+	pivot.basis = (Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, -tilt) * Basis(Vector3.UP, turn)).scaled(Vector3.ONE * sc * SIZE)
+
+
+## The cutting edge's two ends on screen (this viewport's pixels), for the swing trail.
+func blade_screen() -> Array:
+	if not (_blade_a and _blade_b and cam):
+		return []
+	return [cam.unproject_position(_blade_a.global_position), cam.unproject_position(_blade_b.global_position)]

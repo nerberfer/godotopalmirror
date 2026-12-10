@@ -194,6 +194,16 @@ func _setup() -> void:
 			_enemy(base + fwd * 3.0 + _right() * 0.6)
 			at_frame[150] = func(): get_viewport().get_texture().get_image().save_png("/tmp/shot.png")
 			end_frame = 160
+		"shots3d":
+			# the hatchet at rest and through its held chain, a screenshot every few frames
+			Game.force_equip("head", "hatchet", 1)
+			_enemy(base + fwd * 2.2)
+			presses = [100]
+			hold_until = 100 + 120
+			for i in 12:
+				var f := 96 + i * 6
+				at_frame[f] = func(): get_viewport().get_texture().get_image().save_png("/tmp/w3d_%02d.png" % i)
+			end_frame = 180
 		"mouse":
 			# turn sensitivity check: the same mouse motion should turn you the same amount at any render size
 			at_frame[20] = func():
