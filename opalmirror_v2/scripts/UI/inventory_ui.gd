@@ -15,6 +15,7 @@ var _equip := {}                  # slot name (ItemDB.SLOT_DEFS) -> InvSlot
 var _bag: Array[InvSlot] = []
 var _salvage: InvSlot
 var _abilities: Label
+var _spell_keys: Label       # Arcanist: key reminder under the spell slots
 var _popup: HoverTip
 var _tip: RichTextLabel
 var _hint: Label
@@ -71,6 +72,8 @@ func _input(event: InputEvent) -> void:
 func refresh() -> void:
 	if not visible:
 		return
+	if _spell_keys:     # read each time, so it follows rebinding
+		_spell_keys.text = "Cast: %s     Switch spell: %s / %s" % [Game.key_name("block"), Game.key_name("spell_prev"), Game.key_name("spell_next")]
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
 			_equip[slot].set_item(Game.equipped.get(slot))
@@ -315,7 +318,10 @@ func _build() -> void:
 	match Game.player_class:
 		"guardian": _gear_row(left, "SHIELD  (right mouse)", ["face", "rim", "emblem", "sgem"])
 		"grappler": _gear_row(left, "GRAPPLE  (right mouse)", ["hook", "chain", "glove", "sgem"])
-		"arcanist": _gear_row(left, "STAFF  (cast %s)" % Game.key_name("block"), ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+		"arcanist":
+			_gear_row(left, "STAFF", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+			_spell_keys = _label("", 9, C_DIM)
+			left.add_child(_spell_keys)
 	_abilities = _label("", 9, C_DIM)
 	_abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_abilities.custom_minimum_size = Vector2(120, 0)
