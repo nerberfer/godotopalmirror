@@ -5,7 +5,7 @@ class_name BloodSpray
 ## The droplets are simulated in the 3D world (they arc, fall, and splat on the floor
 ## under the enemy), but drawn on the HUD's full-resolution overlay (group
 ## "WorldTextLayer"), like ReadableLabel, so they stay smooth and detailed while the
-## world itself renders at 480x270. Each droplet is stretched along its on-screen
+## world itself renders at low resolution. Each droplet is stretched along its on-screen
 ## motion, so fast ones read as streaks.
 ##
 ## One spray = a white-hot contact flash (2-3 frames), a puff of mist, a fan of

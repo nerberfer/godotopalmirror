@@ -374,7 +374,7 @@ func _process_flask(delta: float) -> void:
 	_staff.position += sink
 	if not _flask.visible:
 		return
-	var screen := get_viewport().get_visible_rect().size
+	var screen := _screen()
 	var held := Vector2(screen.x * 0.64, screen.y - 46.0) + _bob * 0.6
 	var mouth := Vector2(screen.x * 0.53, screen.y * 0.5)
 	# a swig: up to the mouth and tipped back, then down again
@@ -383,13 +383,24 @@ func _process_flask(delta: float) -> void:
 	_flask.rotation = lerpf(-0.12, -1.9, sw)
 
 
+## The screen in the weapon's own units. The world renders finer than the HUD's 480x270
+## (WorldView.RENDER_SCALE), so this layer is scaled up to match and all the poses and
+## offsets stay in 480x270 pixels.
+func _screen() -> Vector2:
+	var real := get_viewport().get_visible_rect().size
+	var k := maxf(real.y / 270.0, 1.0)
+	if not is_equal_approx(scale.x, k):
+		scale = Vector2(k, k)
+	return real / k
+
+
 func _process_main(delta: float) -> void:
 	_t += delta * (1.0 + _speed * 0.9)
 	var amp := clampf(_speed / 6.0, 0.0, 1.0)
 	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5)
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
-	var screen := get_viewport().get_visible_rect().size
+	var screen := _screen()
 	_rig.position = screen + CORNER_OFFSET + _bob + shake
 	# shield: carried face-out at your side; sweeps across and turns its back to you to block
 	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
