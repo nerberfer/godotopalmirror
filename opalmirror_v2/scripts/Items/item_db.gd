@@ -52,7 +52,7 @@ const GEMS := {
 ## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
 const ARMORS := {
 	"leather": {"name": "Leather Jerkin", "armor": 6.0, "hp": 10.0, "move": 0.04, "stam_regen": 0.15, "desc": "Light; keeps you quick."},
-	"gambeson": {"name": "Padded Gambeson", "armor": 8.0, "hp": 10.0, "move": 0.02, "stam": 1.0, "desc": "Quilted and roomy; made for running."},
+	"gambeson": {"name": "Padded Gambeson", "armor": 8.0, "hp": 10.0, "move": 0.02, "stam": 1.0, "weight": 0.4, "desc": "Quilted and roomy; made for running."},
 	"chain": {"name": "Chain Hauberk", "armor": 12.0, "hp": 15.0, "move": 0.0, "desc": "Solid all-round protection."},
 	"plate": {"name": "Crystal Plate", "armor": 20.0, "hp": 20.0, "move": -0.06, "stam_regen": -0.15, "desc": "Heavy; shrugs off blows, but winds you."},
 }
@@ -63,7 +63,7 @@ const ARMORS := {
 ## body armour rolls one or two as well. The same enhancement twice does nothing extra.
 const PERKS := {
 	"dash": {"name": "Quick dash", "desc": "Dashes cost 30% less stamina and go 20% further"},
-	"endurance": {"name": "Endurance", "desc": "+1 stamina bar (+2 on Epic+ gear)"},
+	"endurance": {"name": "Endurance", "desc": "+1 stamina bar (+2 on Epic+ gear); rare"},
 	"second_wind": {"name": "Second wind", "desc": "Stamina regenerates faster (+40%, more on rarer gear)"},
 	"air_dash": {"name": "Twin air dash", "desc": "Two air dashes per jump instead of one"},
 	"wall_jump": {"name": "Wall runner", "desc": "4+ wall jumps in a row instead of 2, each losing less height; slower wall slide"},
@@ -72,7 +72,8 @@ const PERKS := {
 	"double_jump": {"name": "Double jump", "desc": "Jump again in mid-air (rare: Epic+ gear only)"},
 }
 ## Rare enhancements: only roll on gear of at least this rarity, and only this often per pick.
-const RARE_PERKS := {"double_jump": {"min_rarity": 3, "chance": 0.3}}
+const RARE_PERKS := {"double_jump": {"min_rarity": 3, "chance": 0.3},
+	"endurance": {"min_rarity": 2, "chance": 0.35}}     # extra bars: rarer than regen (Marathon Treads always have it)
 const PERKS_BY_RARITY := [1, 1, 2, 2, 3]
 const ARMOR_PERKS_BY_RARITY := [0, 0, 1, 1, 2]
 const BOOTS := {
@@ -80,7 +81,7 @@ const BOOTS := {
 	"climber": {"name": "Climber's Wraps", "perk": "wall_jump", "armor": 3.0, "move": 0.0, "desc": "Grippy, clawed soles."},
 	"feather": {"name": "Featherstep Boots", "perk": "high_jump", "armor": 1.0, "move": 0.02, "desc": "Light as air."},
 	"wind": {"name": "Windwalkers", "perk": "air_dash", "armor": 1.0, "move": 0.03, "desc": "The wind carries you."},
-	"marathon": {"name": "Marathon Treads", "perk": "endurance", "armor": 2.0, "move": 0.02, "desc": "Made for the long haul."},
+	"marathon": {"name": "Marathon Treads", "perk": "endurance", "armor": 2.0, "move": 0.02, "weight": 0.4, "desc": "Made for the long haul."},
 	"pacer": {"name": "Pacer's Sandals", "perk": "second_wind", "armor": 1.0, "move": 0.03, "desc": "Easy on the lungs."},
 }
 ## Base move set (no enhancements)
@@ -295,7 +296,7 @@ const AFFIXES := {
 	"coin_find": ["+%d%% coin find", 10.0, 30.0],
 	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
 	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
-	"stam_max": ["+%.1f stamina", 0.3, 0.6],
+	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 }
 
 
@@ -395,8 +396,19 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 				break
 		if kind == "":
 			kind = "head"
-	var pool: Array = table_for(kind).keys()
-	return make_item(kind, pool[randi() % pool.size()], roll_rarity(floor_num, luck), floor_num)
+	# types roll evenly unless they carry a "weight" (default 1; extra-stamina-bar gear is rarer)
+	var table: Dictionary = table_for(kind)
+	var total := 0.0
+	for t in table:
+		total += float(table[t].get("weight", 1.0))
+	var pick := randf() * total
+	var type: String = table.keys()[0]
+	for t in table:
+		pick -= float(table[t].get("weight", 1.0))
+		if pick <= 0.0:
+			type = t
+			break
+	return make_item(kind, type, roll_rarity(floor_num, luck), floor_num)
 
 ## A fresh item with its random bonuses (and boot perks) rolled.
 static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
@@ -417,15 +429,24 @@ static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dic
 		item["perks"] = perks
 	return item
 
+## Affixes that only roll on gear of at least this rarity, and then only this often.
+const AFFIX_RARE := {"stam_max": {"min_rarity": 2, "chance": 0.25}}
+## Affixes with a fixed value (no item-level scaling).
+const AFFIX_FLAT := ["stam_max"]
+
 static func reroll_affixes(item: Dictionary) -> void:
 	var n: int = RARITIES[item.rarity].affixes
 	var ids: Array = AFFIXES.keys()
 	ids.shuffle()
 	var out: Array = []
-	for i in n:
-		var a: Array = AFFIXES[ids[i]]
-		var v := randf_range(a[1], a[2]) * (1.0 + 0.08 * (int(item.ilvl) - 1))
-		out.append({"id": ids[i], "v": v})
+	for id in ids:
+		if out.size() >= n:
+			break
+		if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+			continue
+		var a: Array = AFFIXES[id]
+		var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * (1.0 + 0.08 * (int(item.ilvl) - 1))
+		out.append({"id": id, "v": v})
 	item.affixes = out
 
 static func starter_weapon() -> Dictionary:
@@ -608,7 +629,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			if a.move != 0.0:
 				out.append("Move speed [b]%+d%%[/b]" % (a.move * 100.0))
 			if a.has("stam"):
-				out.append("Stamina [b]%+.1f[/b]" % (a.stam * m))
+				out.append("Stamina [b]%+d[/b] bar" % int(a.stam))
 			if a.has("stam_regen"):
 				out.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
 			for p in item.get("perks", []):
@@ -817,7 +838,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.armor += a.armor * am
 		s.max_health += a.hp * am
 		s.move_speed += a.move
-		s.stamina_max += float(a.get("stam", 0.0)) * am
+		s.stamina_max += float(a.get("stam", 0.0))      # whole bars, not scaled by rarity
 		s.stamina_regen *= 1.0 + float(a.get("stam_regen", 0.0))
 	var boots = equipped.get("boots")
 	if boots != null:
@@ -944,7 +965,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				"coin_find": s.coin_find += a.v / 100.0
 				"xp_gain": s.xp_gain += a.v / 100.0
 				"stam_regen": stam_regen_pct += a.v / 100.0
-				"stam_max": s.stamina_max += a.v
+				"stam_max": s.stamina_max += 1.0
 	# run boons (from the mirror between floors)
 	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
@@ -953,7 +974,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s.max_health += boons.get("max_health", 0.0)
 	s.dash_cooldown *= boons.get("dash_cd", 1.0)
 	s.stamina_regen *= (1.0 + stam_regen_pct) * float(boons.get("stam_regen", 1.0))
-	s.stamina_max += float(boons.get("stam_max", 0.0))
+	s.stamina_max = floorf(s.stamina_max + float(boons.get("stam_max", 0.0)) + 0.001)    # always whole bars
 	s.heal_on_kill += boons.get("heal_on_kill", 0.0)
 	s["dmg_taken"] = float(boons.get("dmg_taken", 1.0))       # skill tree: Thick Skin
 	s["jump_mult"] = sqrt(float(boons.get("jump", 1.0)))      # jump height scales with speed squared
