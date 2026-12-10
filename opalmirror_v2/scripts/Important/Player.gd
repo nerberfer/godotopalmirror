@@ -1188,10 +1188,9 @@ func _update_staff(delta: float) -> void:
 		viewmodel.set_spell_color(Color(0.6, 0.6, 0.7))
 	else:
 		var sc: Dictionary = ItemDB.spell_info(spells[spell_idx])
-		# keys are read every frame, so rebinding in Settings updates the label at once (KAN-19)
-		var label := "%s  [%s]" % [String(sc.spell), Game.key_name("block")]
-		if spells.size() > 1:
-			label += "  (%d/%d, %s/%s)" % [spell_idx + 1, spells.size(), Game.key_name("spell_prev"), Game.key_name("spell_next")]
+		# just the spell (and which of how many); the keys are listed under the spell slots
+		# in the inventory instead, where they don't crowd the HUD
+		var label := String(sc.spell) + ("  (%d/%d)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
 		get_tree().call_group("HUD", "set_spell", label, sc.color)
 		viewmodel.set_spell_color(sc.color)
 
