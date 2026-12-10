@@ -100,12 +100,14 @@ def fold_uv(p, bm, center):
 
 
 def lathe_uv(p, bm):
+    # uv_r: sample no wider than the painted shaft, so added detail reuses its wood
+    rmax = p.d.get('uv_r', 1e9)
     uv = bm.loops.layers.uv.verify()
     for f in bm.faces:
         for l in f.loops:
             co = l.vert.co
-            r = math.hypot(co.x, co.y); th = math.atan2(abs(co.y), co.x)
-            px = co.z / p.S + p.SO; py = p.AX + r / p.S * (1 - 2 * th / math.pi)
+            r = min(math.hypot(co.x, co.y) / p.S, rmax); th = math.atan2(abs(co.y), co.x)
+            px = co.z / p.S + p.SO; py = p.AX + r * (1 - 2 * th / math.pi)
             l[uv].uv = p.uv_of(px, py)
 
 
