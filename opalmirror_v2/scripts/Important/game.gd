@@ -182,7 +182,7 @@ func new_run() -> void:
 		if not equipped.has(slot):
 			equipped[slot] = null
 	boots_given = false
-	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0}
+	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0, "stam_regen": 1.0, "stam_max": 0.0}
 	# the class passive rides along as a permanent boon
 	var cb: Dictionary = ItemDB.CLASS_BOONS.get(player_class, {})
 	for k in cb:
@@ -287,18 +287,18 @@ const SKILL_TREE := {
 				{"name": "Thick Skin", "desc": "Take 8% less damage", "fx": {"dmg_taken": 0.92}},
 				{"name": "Close Call", "desc": "Dash through an attack to heal 5 and get the dash back.", "fx": {"ability": "close_call"}}]}]},
 	"agility": {"name": "Agility", "color": Color(0.45, 0.85, 1.0), "icon": 2,
-		"trunk": {"name": "Light Step", "desc": "+6% move speed", "fx": {"move": 1.06}},
+		"trunk": {"name": "Light Step", "desc": "+6% move speed, stamina regenerates 10% faster", "fx": {"move": 1.06, "stam_regen": 1.1}},
 		"arms": [
 			{"name": "Wind", "nodes": [
-				{"name": "Quick Dash", "desc": "Dash recharges 15% faster", "fx": {"dash_cd": 0.85}},
-				{"name": "Flow", "desc": "Dash and spells recharge 15% faster", "fx": {"dash_cd": 0.85, "spell_cd": 0.85}},
+				{"name": "Deep Breath", "desc": "+1 stamina bar", "fx": {"stam_max": 1.0}},
+				{"name": "Flow", "desc": "Stamina regenerates 25% faster, spells recharge 15% faster", "fx": {"stam_regen": 1.25, "spell_cd": 0.85}},
 				{"name": "Double Dash", "desc": "One more stamina bar, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
 			{"name": "Sky", "nodes": [
 				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
 				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},
 				{"name": "Air Jump", "desc": "Jump once more in midair. It comes back when you land or hit an enemy.", "fx": {"ability": "air_jump"}}]}]},
 }
-const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash"]
+const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash", "stam_max"]
 
 ## The node behind an id ("might.t", "might.0.2"...), or {}.
 func skill_node(id: String) -> Dictionary:

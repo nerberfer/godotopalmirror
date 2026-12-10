@@ -88,12 +88,14 @@ func refresh() -> void:
 	var ab: Array[String] = [
 		"Long slide" if st.long_slide else "Slide",
 		("High jump" if st.high_jump else "Jump") + (" + double jump" if st.double_jump else ""),
-		"Dash %.1fs" % float(st.dash_cooldown),
+		"Dash" + (" (quick)" if st.get("quick_dash", false) else ""),
 		"Air dash x%d" % int(st.air_dashes),
 		"Wall jump x%d" % int(st.wall_jumps),
 		"Mantle",
 	]
 	_abilities.text = "Moves: " + ", ".join(ab)
+	var smax: float = float(st.get("stamina_max", 3.0)) + (1.0 if Game.has_ability("double_dash") else 0.0)
+	_abilities.text += "\nStamina %.1f bars, %.2f / s" % [smax, float(st.get("stamina_regen", 0.5))]
 	if _hover == null or _hover.item == null:
 		_show_tip(null)
 
