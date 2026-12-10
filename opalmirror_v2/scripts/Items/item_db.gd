@@ -61,7 +61,9 @@ const ARMORS := {
 ## and rarer boots roll more (Common/Uncommon 1, Rare/Epic 2, Legendary 3); Rare+
 ## body armour rolls one or two as well. The same enhancement twice does nothing extra.
 const PERKS := {
-	"dash": {"name": "Quick dash", "desc": "Dash recharges much faster and goes 20% further"},
+	"dash": {"name": "Quick dash", "desc": "Dashes cost 30% less stamina and go 20% further"},
+	"endurance": {"name": "Endurance", "desc": "+1 stamina bar (+2 on Epic+ gear)"},
+	"second_wind": {"name": "Second wind", "desc": "Stamina regenerates faster (+40%, more on rarer gear)"},
 	"air_dash": {"name": "Twin air dash", "desc": "Two air dashes per jump instead of one"},
 	"wall_jump": {"name": "Wall runner", "desc": "4+ wall jumps in a row instead of 2, each losing less height; slower wall slide"},
 	"high_jump": {"name": "Spring step", "desc": "Jump about 25% higher"},
@@ -77,9 +79,14 @@ const BOOTS := {
 	"climber": {"name": "Climber's Wraps", "perk": "wall_jump", "armor": 3.0, "move": 0.0, "desc": "Grippy, clawed soles."},
 	"feather": {"name": "Featherstep Boots", "perk": "high_jump", "armor": 1.0, "move": 0.02, "desc": "Light as air."},
 	"wind": {"name": "Windwalkers", "perk": "air_dash", "armor": 1.0, "move": 0.03, "desc": "The wind carries you."},
+	"marathon": {"name": "Marathon Treads", "perk": "endurance", "armor": 2.0, "move": 0.02, "desc": "Made for the long haul."},
+	"pacer": {"name": "Pacer's Sandals", "perk": "second_wind", "armor": 1.0, "move": 0.03, "desc": "Easy on the lungs."},
 }
 ## Base move set (no enhancements)
 const BASE_DASH_COOLDOWN := 1.0
+## Stamina (spent by dashes, air jumps and repeat wall jumps): bars, and bars per second.
+const BASE_STAMINA := 3.0
+const BASE_STAMINA_REGEN := 0.8
 const BASE_WALL_JUMPS := 2
 
 ## ---- Shields (off-hand, right mouse to block) ----
@@ -605,8 +612,10 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			for p in item.get("perks", [b.perk]):
 				if PERKS.has(p):
 					out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
-			if p_has(item, "dash"):
-				out.append("Dash cooldown [b]%.2fs[/b]" % dash_cooldown(item.rarity))
+			if p_has(item, "endurance"):
+				out.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
+			if p_has(item, "second_wind"):
+				out.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
 			if p_has(item, "wall_jump"):
 				out.append("Wall jumps [b]%d[/b] before landing" % wall_jumps(item.rarity))
 			out.append("Armor [b]%d[/b]    Move speed [b]%+d%%[/b]" % [b.armor * m, b.move * 100.0])
@@ -691,6 +700,14 @@ static func dash_cooldown(rarity: int) -> float:
 static func wall_jumps(rarity: int) -> int:
 	return 4 + rarity / 3
 
+## Endurance: extra stamina bars.
+static func endurance(rarity: int) -> int:
+	return 2 if rarity >= 3 else 1
+
+## Second wind: extra stamina regen (fraction).
+static func second_wind(rarity: int) -> float:
+	return 0.4 + 0.05 * rarity
+
 ## Stat-by-stat changes between two stat dictionaries, coloured green/red.
 static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 	var rows := [
@@ -702,6 +719,7 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		["slow", "Slow", "%d%%", 100.0], ["stagger", "Stagger", "%.1fs", 1.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
+		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
 		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
 	]
 	var out: Array[String] = []
@@ -764,6 +782,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		# flask (healing doses)
 		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
 		"air_dashes": 1, "wall_jumps": BASE_WALL_JUMPS, "dash_cooldown": BASE_DASH_COOLDOWN,
+		"stamina_max": BASE_STAMINA, "stamina_regen": BASE_STAMINA_REGEN,
 	}
 	var dmg_pct: float = f.damage_pct * fm
 	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
@@ -808,6 +827,10 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.air_dashes = 2
 	if best.has("wall_jump"):
 		s.wall_jumps = wall_jumps(best.wall_jump)
+	if best.has("endurance"):
+		s.stamina_max += endurance(best.endurance)
+	if best.has("second_wind"):
+		s.stamina_regen *= 1.0 + second_wind(best.second_wind)
 	s.high_jump = best.has("high_jump")
 	s.long_slide = best.has("long_slide")
 	s.double_jump = best.has("double_jump")

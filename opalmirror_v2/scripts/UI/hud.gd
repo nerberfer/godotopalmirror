@@ -87,6 +87,8 @@ var _skill_hover := ""
 var _shop_leave := "Descend  >"   # what the shop's last button says / does
 var _shop_on_close: Callable
 var _guard_bar: ProgressBar
+const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
+var _stamina: Control
 var _spell_label: Label
 var _guard_fill: StyleBoxFlat
 var _flask_label: Label
@@ -218,6 +220,14 @@ func set_health(current: float, maximum: float) -> void:
 	_hp_bar.max_value = maximum
 	_hp_bar.value = current
 	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
+
+func set_stamina(cur: float, mx: float) -> void:
+	if _stamina:
+		_stamina.set_stamina(cur, mx)
+
+func flash_stamina() -> void:
+	if _stamina:
+		_stamina.flash()
 
 ## Shield guard meter under the health bar (only shown with a shield).
 func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
@@ -568,6 +578,10 @@ func _build_hud() -> void:
 	_guard_bar.add_theme_stylebox_override("background", gback)
 	_guard_bar.visible = false
 	root.add_child(_guard_bar)
+	# stamina pips just under the health bar (and the guard bar, when there is one)
+	_stamina = STAMINA_BAR.new()
+	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
+	root.add_child(_stamina)
 	_spell_label = _label("", 8, Color.WHITE)
 	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
 	root.add_child(_spell_label)
