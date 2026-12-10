@@ -194,6 +194,15 @@ func _setup() -> void:
 			_enemy(base + fwd * 3.0 + _right() * 0.6)
 			at_frame[150] = func(): get_viewport().get_texture().get_image().save_png("/tmp/shot.png")
 			end_frame = 160
+		"hafts3d":
+			# iron and crystal shafts on a short and a long head, one screenshot each
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			var combos := [["hatchet", "iron"], ["hatchet", "crystal"], ["maul", "iron"], ["maul", "crystal"]]
+			for i in combos.size():
+				var c: Array = combos[i]
+				at_frame[40 + i * 30] = func(): Game.force_equip("head", c[0], 1); Game.force_equip("haft", c[1], 1)
+				at_frame[60 + i * 30] = func(): get_viewport().get_texture().get_image().save_png("/tmp/hf3d_%d.png" % i)
+			end_frame = 40 + combos.size() * 30 + 10
 		"heads3d":
 			# every 3D head at rest, one screenshot each
 			_enemy(base + fwd * 3.0 + _right() * 0.6)

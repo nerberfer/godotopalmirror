@@ -230,7 +230,8 @@ wind-ups pull it back. Hatchet combo arcs are drawn 1.25x bigger (`ARC_EXAGGERAT
 Shaft pools (`POOL` in `weapon_3d.gd`): short (hatchet, war pick) on the ash haft; long (maul,
 spear) on the maul's pole; the sickle on its own wrapped grip. A haft type gets its own look
 by adding `haft_<pool>_<type>.glb` (e.g. `haft_long_iron.glb`); until then the pool's shaft is
-tinted or stretched. The four newer heads and the two new shafts are built by
+tinted or stretched. Iron and crystal shafts exist for the short and long pools
+(`tools/weapon_models/heads/haft_build.py`, designed rather than traced). The four newer heads and the two new shafts are built by
 `tools/weapon_models/heads/heads_build.py` from `heads.json`.
 
 Models are modular: a head (`head_<type>.glb`, origin where it meets the haft, markers
