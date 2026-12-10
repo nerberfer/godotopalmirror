@@ -108,6 +108,7 @@ func _ready() -> void:
 	var ti := Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)
 	Game.last_theme = ti
 	theme = LevelTheme.THEMES[ti]
+	Sfx.play_ambience(String(theme.get("id", "")))
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	LevelTheme.apply(theme, grid, we.environment if we else null)
 	PropMesh.set_theme(theme)

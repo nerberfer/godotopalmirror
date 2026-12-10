@@ -443,9 +443,9 @@ func swing(speed: float) -> void:
 	var style: String = Game.stats.get("style", "chop")
 	var data: Dictionary = SWINGS[style]
 	var keys: Array = data["keys"]
-	var whoosh := {"slam": "whoosh_heavy", "thrust": "whoosh_c", "sweep": "whoosh_rl"}.get(style, "whoosh_rl") as String
+	var whoosh := {"slam": "whoosh_heavy", "thrust": "whoosh_thrust"}.get(style, "whoosh_light") as String
 	Sfx.play_later(whoosh, maxf(float(keys[0][0]) / maxf(speed, 0.1) - 0.11, 0.0), 0.0,
-		clampf(sqrt(speed), 0.8, 1.25) * (1.15 if style == "thrust" else 1.0))
+		clampf(sqrt(speed), 0.8, 1.25))
 	var tw := create_tween()
 	_swing_tw = tw
 	for i in keys.size():

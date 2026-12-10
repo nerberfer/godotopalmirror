@@ -55,6 +55,7 @@ func _try_pickup(body: Node3D) -> void:
 		return
 	_cooldown = 1.0
 	if Game.add_to_bag(item):
+		Sfx.play("part")
 		get_tree().call_group("HUD", "show_pickup", "+ " + ItemDB.item_name(item), ItemDB.rarity_color(item))
 		FX.burst(get_parent(), global_position + Vector3.UP * 0.5, ItemDB.rarity_color(item), 12, 2.5, 0.12)
 		queue_free()

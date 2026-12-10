@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds Opal Mirror's sound effects into assets/audio/sfx/.
+"""Builds the few sound effects the Sound Forge doesn't cover (wall slam, blood spatter)
+into assets/audio/sfx/. The rest of the game's sounds are exported from the Forge into audio/sfx.
 
     python3 tools/sfx_synth.py          (needs numpy and scipy)
 
@@ -380,22 +381,12 @@ def main():
     for f in os.listdir(OUT):
         if f.endswith(".wav"):
             os.remove(os.path.join(OUT, f))
-    plan = {
-        "footstep": (footstep, 6), "jump": (jump, 3), "land_light": (land_light, 3),
-        "land_heavy": (land_heavy, 3), "meteor_land": (meteor_land, 2), "dash": (dash, 3),
-        "air_jump": (air_jump, 3), "wall_jump": (wall_jump, 3), "slide": (slide, 2),
-        "mantle": (mantle, 2), "wall_bonk": (wall_bonk, 3),
-        "glance_stone": (glance_stone, 3), "hit_flesh": (hit_flesh, 5), "hit_heavy": (hit_heavy, 3),
-        "hit_crit": (hit_crit, 2), "spatter": (spatter, 3),
-    }
+    # Everything else now comes from the Sound Forge (audio/sfx, exported from the Forge);
+    # these two have no Forge equivalent yet.
+    plan = {"wall_bonk": (wall_bonk, 3), "spatter": (spatter, 3)}
     for name, (fn, n) in plan.items():
         for i in range(n):
             save(f"{name}_{i + 1}", fn(i))
-    for i in range(3):
-        save(f"whoosh_rl_{i + 1}", whoosh(False, (0.8, -0.8)))
-        save(f"whoosh_lr_{i + 1}", whoosh(False, (-0.8, 0.8)))
-        save(f"whoosh_c_{i + 1}", whoosh(False))
-        save(f"whoosh_heavy_{i + 1}", whoosh(True))
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "files to", os.path.normpath(OUT))
 
 

@@ -1,0 +1,4168 @@
+[
+  {
+    "cat": "movement",
+    "id": "air_dash",
+    "name": "Air dash",
+    "notes": "Dash in mid-air (Windwalkers: twice per jump)",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.01,
+        "d": 0.22,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 600,
+        "q": 1.1,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3200,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.1,
+        "echoFb": 0.25,
+        "echoMix": 0.15,
+        "echoT": 0.09,
+        "verbDecay": 2.8,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.6,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.65,
+        "on": 1,
+        "rate": 1.25,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/movement/air_dash",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_amethyst",
+    "name": "Ambience — Amethyst Caverns",
+    "notes": "LevelTheme \"amethyst\": resonant glow, shifting crystal, slow drips",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 1200,
+        "f1": 1200,
+        "q": 1.5
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 7,
+        "verbMix": 0.55,
+        "verbPre": 0.06
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 1,
+        "fDepth": 1,
+        "tDepth": 0.25,
+        "tRate": 0.11
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.12,
+        "on": 1
+      },
+      "samp": {
+        "at": 3,
+        "every": 13,
+        "jit": 0.5,
+        "lvl": 0.3,
+        "on": 1,
+        "rate": 0.3,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "samp2": {
+        "at": 6,
+        "every": 17,
+        "jit": 0.6,
+        "lvl": 0.2,
+        "on": 1,
+        "rate": 0.3,
+        "ref": "b:impact-sounds/footstep_concrete_002.wav"
+      },
+      "tone": {
+        "chord": "0 7 12",
+        "f0": 55,
+        "fmIdx": 0.6,
+        "fmIdx1": 0.6,
+        "glide": 3,
+        "lvl": 0.35,
+        "seq": "0 0 3 3 5 5 3 0",
+        "seqStep": 12,
+        "spread": 8,
+        "voices": 3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/ambience/amethyst_caverns",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_crypt",
+    "name": "Ambience — Bone Crypt",
+    "notes": "LevelTheme \"crypt\": dead-still low drone, rattling bones, a distant tomb lid",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 350,
+        "f1": 350,
+        "q": 3
+      },
+      "fx": {
+        "air": 2400,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 8,
+        "verbMix": 0.6,
+        "verbPre": 0.07
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 1,
+        "fDepth": 0.7,
+        "vDepth": 6,
+        "vRate": 0.1
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "samp": {
+        "every": 5.5,
+        "jit": 0.9,
+        "lvl": 0.18,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactWood_light_002.wav"
+      },
+      "samp2": {
+        "at": 14,
+        "every": 31,
+        "lvl": 0.25,
+        "on": 1,
+        "rate": 0.35,
+        "ref": "b:rpg-audio/doorClose_3.wav"
+      },
+      "tone": {
+        "chord": "0 3 7",
+        "f0": 32.7,
+        "glide": 3,
+        "lvl": 0.3,
+        "seq": "0 0 -2 -2 -5 -5 -2 0",
+        "seqStep": 12,
+        "spread": 20,
+        "voices": 3
+      }
+    },
+    "path": "sfx/ambience/bone_crypt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_ember",
+    "name": "Ambience — Ember Depths",
+    "notes": "LevelTheme \"ember\": deep rumble, fire roar, distant eruptions",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 300,
+        "f1": 300,
+        "q": 1.5
+      },
+      "fx": {
+        "air": 2200,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.25,
+        "verbDecay": 4.5,
+        "verbMix": 0.4,
+        "verbPre": 0.04
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 3,
+        "fDepth": 1,
+        "tDepth": 0.1,
+        "tRate": 7
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.6,
+        "on": 1
+      },
+      "samp": {
+        "at": 2,
+        "every": 9,
+        "jit": 0.6,
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 0.3,
+        "ref": "b:impact-sounds/impactMining_003.wav"
+      },
+      "samp2": {
+        "every": 4.3,
+        "jit": 0.8,
+        "lvl": 0.2,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "tone": {
+        "chord": "0 6",
+        "f0": 36.7,
+        "glide": 3,
+        "lvl": 0.35,
+        "seq": "0 0 1 1 0 0 -1 0",
+        "seqStep": 12,
+        "spread": 25,
+        "voices": 4
+      }
+    },
+    "path": "sfx/ambience/ember_depths",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_frost",
+    "name": "Ambience — Frost Vault",
+    "notes": "LevelTheme \"frost\": thin cold air, howling wind sweeps, groaning ice",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 900,
+        "f1": 900,
+        "q": 3,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3500,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 7,
+        "verbMix": 0.55,
+        "verbPre": 0.06
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 2,
+        "fDepth": 1.5,
+        "vDepth": 10,
+        "vRate": 0.15
+      },
+      "noise": {
+        "lvl": 0.4,
+        "on": 1
+      },
+      "samp": {
+        "every": 8,
+        "jit": 0.6,
+        "lvl": 0.25,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/footstep_snow_003.wav"
+      },
+      "samp2": {
+        "at": 10,
+        "every": 21,
+        "lvl": 0.2,
+        "on": 1,
+        "rate": 0.3,
+        "ref": "b:rpg-audio/creak1.wav"
+      },
+      "tone": {
+        "chord": "0 12 19",
+        "f0": 65.4,
+        "glide": 3,
+        "lvl": 0.25,
+        "seq": "0 0 -2 -2 -4 -4 -2 0",
+        "seqStep": 12,
+        "spread": 6,
+        "voices": 2,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/ambience/frost_vault",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_grotto",
+    "name": "Ambience — Mossy Grotto",
+    "notes": "LevelTheme \"grotto\": wet stone, echoing drips, rustling moss",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 400,
+        "f1": 400,
+        "q": 2
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.35,
+        "echoMix": 0.2,
+        "echoT": 0.37,
+        "verbDecay": 5,
+        "verbMix": 0.5,
+        "verbPre": 0.05
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 2,
+        "fDepth": 0.8,
+        "tDepth": 0.2,
+        "tRate": 0.05
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.35,
+        "on": 1
+      },
+      "samp": {
+        "every": 2.7,
+        "jit": 0.7,
+        "lvl": 0.25,
+        "on": 1,
+        "rate": 1.6,
+        "ref": "b:impact-sounds/impactSoft_medium_002.wav"
+      },
+      "samp2": {
+        "at": 5,
+        "every": 19,
+        "lvl": 0.3,
+        "on": 1,
+        "rate": 0.4,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "tone": {
+        "chord": "0 7",
+        "f0": 41,
+        "glide": 3,
+        "lvl": 0.3,
+        "seq": "0 0 -1 -1 -3 -3 -1 0",
+        "seqStep": 12,
+        "spread": 10,
+        "voices": 2,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/ambience/mossy_grotto",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "amb_sandstone",
+    "name": "Ambience — Sandstone Halls",
+    "notes": "LevelTheme \"sandstone\": warm dry wind, trickling sand, distant stone knocks",
+    "patch": {
+      "dur": 96,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 500,
+        "q": 1.2
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 6,
+        "verbMix": 0.45,
+        "verbPre": 0.05
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 2,
+        "fDepth": 1.2,
+        "tDepth": 0.2,
+        "tRate": 0.07
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.45,
+        "on": 1
+      },
+      "samp": {
+        "every": 7,
+        "jit": 0.6,
+        "lvl": 0.25,
+        "on": 1,
+        "rate": 0.4,
+        "ref": "b:impact-sounds/footstep_snow_001.wav"
+      },
+      "samp2": {
+        "at": 9,
+        "every": 23,
+        "jit": 0.4,
+        "lvl": 0.3,
+        "on": 1,
+        "rate": 0.35,
+        "ref": "b:impact-sounds/impactWood_heavy_002.wav"
+      },
+      "tone": {
+        "chord": "0 7",
+        "f0": 49,
+        "glide": 3,
+        "lvl": 0.3,
+        "seq": "0 0 -2 -2 3 3 -2 0",
+        "seqStep": 12,
+        "spread": 14,
+        "voices": 3
+      }
+    },
+    "path": "sfx/ambience/sandstone_halls",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "arcane_bolt",
+    "name": "Arcane Bolt",
+    "notes": "Staff cast with no scroll",
+    "patch": {
+      "dur": 0.45,
+      "env": {
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.25,
+        "echoMix": 0.18,
+        "echoT": 0.11,
+        "verbDecay": 2.8,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.4,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 1.3,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "tone": {
+        "lvl": 0.45,
+        "pt": 0.6,
+        "spread": 15,
+        "voices": 2,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/spells/arcane_bolt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "blink",
+    "name": "Blink",
+    "notes": "Scroll of Blink",
+    "patch": {
+      "dur": 0.4,
+      "env": {
+        "d": 0.25,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.25,
+        "echoMix": 0.2,
+        "echoT": 0.08,
+        "verbDecay": 2.5,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "ref": "b:rpg-audio/cloth3.wav",
+        "rev": 1
+      },
+      "tone": {
+        "f0": 180,
+        "f1": 360,
+        "lvl": 0.25,
+        "pt": 0.4,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/spells/blink",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "block",
+    "name": "Shield block",
+    "notes": "Player.gd _on_blocked(): normal block",
+    "patch": {
+      "dur": 0.4,
+      "filt": {
+        "f0": 3500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactWood_heavy_000.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactSoft_heavy_004.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/block",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "breakable_smash",
+    "name": "Breakable smash",
+    "notes": "Player.gd _smash_ahead(): slide/dash into a breakable",
+    "patch": {
+      "env": {
+        "a": 0.001,
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.22,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactPlank_medium_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactWood_heavy_001.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/world/breakable_smash",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "burrow",
+    "name": "Burrow",
+    "notes": "Dune burrower digs in / surfaces",
+    "patch": {
+      "dur": 0.9,
+      "env": {
+        "a": 0.1,
+        "d": 0.5,
+        "r": 0.2,
+        "s": 0.3
+      },
+      "filt": {
+        "f0": 900,
+        "f1": 900
+      },
+      "fx": {
+        "air": 2000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/footstep_snow_002.wav"
+      },
+      "samp2": {
+        "at": 0.18,
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.45,
+        "ref": "b:impact-sounds/footstep_snow_004.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/enemy/burrow",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "chain_spark",
+    "name": "Chain Spark",
+    "notes": "Scroll of Chain Spark: a dark crackle",
+    "patch": {
+      "env": {
+        "d": 0.4,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 1400,
+        "f1": 900,
+        "q": 1.2,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 6,
+        "down": 3,
+        "verbMix": 0.22,
+        "verbPre": 0.015
+      },
+      "mod": {
+        "tDepth": 0.85,
+        "tRate": 34
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.8,
+        "on": 1
+      },
+      "tone": {
+        "f0": 55,
+        "f1": 50,
+        "lvl": 0.3
+      }
+    },
+    "path": "sfx/spells/chain_spark",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "chest_clear_bronze",
+    "name": "Clear chest — bronze",
+    "notes": "chest.gd: bronze full-clear chest (slowest clear; special: bell)",
+    "patch": {
+      "dur": 3,
+      "env": {
+        "a": 0.002,
+        "d": 2.5,
+        "r": 0.4
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3500,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 3.5,
+        "verbMix": 0.35,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactBell_heavy_004.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactPlate_medium_002.wav"
+      },
+      "tone": {
+        "f0": 98,
+        "f1": 98,
+        "fmIdx": 4,
+        "fmIdx1": 0.3,
+        "fmRatio": 3.5,
+        "lvl": 0.3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/chest_clear_bronze",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "chest_clear_gold",
+    "name": "Clear chest — gold",
+    "notes": "chest.gd: gold full-clear chest (fastest clear), two strikes (special: bell)",
+    "patch": {
+      "dur": 5,
+      "env": {
+        "a": 0.002,
+        "d": 4,
+        "r": 0.5
+      },
+      "filt": {
+        "f0": 5000,
+        "f1": 5000
+      },
+      "fx": {
+        "air": 5000,
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.3,
+        "echoMix": 0.2,
+        "echoT": 0.45,
+        "verbDecay": 6,
+        "verbMix": 0.45,
+        "verbPre": 0.04
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.45,
+        "ref": "b:impact-sounds/impactBell_heavy_000.wav"
+      },
+      "samp2": {
+        "at": 0.9,
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactBell_heavy_003.wav"
+      },
+      "tone": {
+        "f0": 196,
+        "f1": 196,
+        "fmIdx": 5,
+        "fmIdx1": 0.4,
+        "fmRatio": 3.5,
+        "lvl": 0.3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/chest_clear_gold",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "chest_clear_silver",
+    "name": "Clear chest — silver",
+    "notes": "chest.gd: silver full-clear chest (special: bell)",
+    "patch": {
+      "dur": 3.8,
+      "env": {
+        "a": 0.002,
+        "d": 3.2,
+        "r": 0.5
+      },
+      "filt": {
+        "f0": 4500,
+        "f1": 4500
+      },
+      "fx": {
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 4.5,
+        "verbMix": 0.4,
+        "verbPre": 0.035
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactBell_heavy_001.wav"
+      },
+      "samp2": {
+        "at": 0.02,
+        "lvl": 0.45,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactBell_heavy_002.wav"
+      },
+      "tone": {
+        "f0": 147,
+        "f1": 147,
+        "fmIdx": 5,
+        "fmIdx1": 0.4,
+        "fmRatio": 3.5,
+        "lvl": 0.3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/chest_clear_silver",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "chest_open",
+    "name": "Chest open",
+    "notes": "chest.gd: ordinary chest",
+    "patch": {
+      "dur": 0.7,
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "ref": "b:rpg-audio/creak3.wav"
+      },
+      "samp2": {
+        "at": 0.25,
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactWood_medium_004.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/world/chest_open",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "chest_open_vault",
+    "name": "Chest open — vault",
+    "notes": "chest.gd: vault chest at the top of the jump puzzle (special: keeps a bell)",
+    "patch": {
+      "dur": 1.8,
+      "env": {
+        "a": 0.3,
+        "d": 1.5,
+        "r": 0.3
+      },
+      "filt": {
+        "f0": 5000,
+        "f1": 5000
+      },
+      "fx": {
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 4,
+        "verbMix": 0.38,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.85,
+        "ref": "b:rpg-audio/creak3.wav"
+      },
+      "samp2": {
+        "at": 0.3,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactBell_heavy_003.wav"
+      },
+      "tone": {
+        "f0": 147,
+        "f1": 147,
+        "fmIdx": 3,
+        "fmIdx1": 0.3,
+        "fmRatio": 3.5,
+        "lvl": 0.2,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/chest_open_vault",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "player",
+    "id": "close_call",
+    "name": "Close Call",
+    "notes": "Player.gd _on_dodge(): dodged a hit mid-dash",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "d": 0.4
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 1600,
+        "q": 0.8,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.3,
+        "echoMix": 0.2,
+        "echoT": 0.12,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.35,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 1.2,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:rpg-audio/cloth2.wav",
+        "rev": 1
+      },
+      "tone": {
+        "f0": 200,
+        "f1": 300,
+        "lvl": 0.2,
+        "pt": 0.4,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/player/close_call",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "coin_pickup",
+    "name": "Coin pickup",
+    "notes": "Each coin collected: a soft pouch tick",
+    "patch": {
+      "dur": 0.25,
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 8,
+        "down": 3,
+        "verbDecay": 1.6,
+        "verbMix": 0.16,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.2,
+        "ref": "b:rpg-audio/handleSmallLeather.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:impact-sounds/impactWood_light_001.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/pickup/coin",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "crit_hit",
+    "name": "Critical hit",
+    "notes": "Any melee crit: deep thud layered over the hit",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "a": 0.001,
+        "d": 0.25,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1500
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.35,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactPunch_heavy_004.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactSoft_heavy_003.wav"
+      },
+      "tone": {
+        "f0": 90,
+        "f1": 32,
+        "lvl": 0.6,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/crit_hit",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "crumble_block",
+    "name": "Crumble block",
+    "notes": "crumble_block.gd: block gives way",
+    "patch": {
+      "dur": 0.9,
+      "env": {
+        "a": 0.05,
+        "d": 0.6,
+        "r": 0.15
+      },
+      "filt": {
+        "f0": 1200,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2200,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.4,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactMining_004.wav"
+      },
+      "samp2": {
+        "at": 0.15,
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactSoft_medium_003.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/world/crumble_block",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "crystal_eruption",
+    "name": "Crystal eruption",
+    "notes": "eruption.gd: crystals burst from the floor (dull crack and rumble)",
+    "patch": {
+      "dur": 0.9,
+      "env": {
+        "a": 0.001
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1500
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 3,
+        "verbMix": 0.32,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.35,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactMining_003.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactWood_heavy_002.wav"
+      },
+      "tone": {
+        "f0": 60,
+        "f1": 35,
+        "lvl": 0.4,
+        "pt": 0.6,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/crystal_eruption",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "dash",
+    "name": "Dash",
+    "notes": "Ground dash",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.01,
+        "d": 0.25,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 400,
+        "f1": 1600,
+        "q": 1.1,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.15,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.6,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "tone": {
+        "f0": 60,
+        "lvl": 0.15,
+        "pt": 0.8
+      }
+    },
+    "path": "sfx/movement/dash",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "double_jump",
+    "name": "Double jump",
+    "notes": "Air jump (Double jump perk on Epic+ boots)",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.01,
+        "d": 0.2,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 600,
+        "f1": 1800,
+        "q": 0.9,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.4,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.2,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "samp2": {
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 1.4,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "tone": {
+        "f0": 120,
+        "f1": 200,
+        "lvl": 0.2,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/double_jump",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ambience",
+    "id": "dungeon_drone",
+    "name": "Dungeon drone — generic",
+    "notes": "Fallback bed for any floor (seamless 48 s loop)",
+    "patch": {
+      "dur": 48,
+      "env": {
+        "a": 3,
+        "d": 1,
+        "r": 1,
+        "s": 1
+      },
+      "filt": {
+        "f0": 450,
+        "f1": 450,
+        "q": 1.5
+      },
+      "fx": {
+        "air": 2000,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 6,
+        "verbMix": 0.55,
+        "verbPre": 0.05
+      },
+      "loop": {
+        "on": 1,
+        "xf": 6
+      },
+      "mod": {
+        "fCyc": 1,
+        "fDepth": 0.6,
+        "vDepth": 8,
+        "vRate": 0.2
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "at": 4,
+        "every": 16,
+        "jit": 0.5,
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 0.25,
+        "ref": "b:impact-sounds/impactMining_002.wav"
+      },
+      "samp2": {
+        "at": 14,
+        "every": 24,
+        "lvl": 0.2,
+        "on": 1,
+        "rate": 0.3,
+        "ref": "b:rpg-audio/creak2.wav"
+      },
+      "tone": {
+        "f0": 41,
+        "glide": 3,
+        "lvl": 0.45,
+        "seq": "0 -2 0 3",
+        "seqStep": 12,
+        "spread": 18,
+        "voices": 4
+      }
+    },
+    "path": "sfx/ambience/dungeon_drone",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "enemy_death",
+    "name": "Enemy death",
+    "notes": "Player.gd on_kill(): an enemy crumbles",
+    "patch": {
+      "dur": 0.9,
+      "env": {
+        "a": 0.001,
+        "d": 0.4,
+        "r": 0.12
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1500
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.25,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactSoft_heavy_004.wav"
+      },
+      "samp2": {
+        "at": 0.06,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactMining_004.wav"
+      },
+      "tone": {
+        "f0": 120,
+        "f1": 40,
+        "lvl": 0.3,
+        "pt": 0.7,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/enemy/enemy_death",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "enemy_hurt",
+    "name": "Enemy hurt",
+    "notes": "Any enemy takes damage (under the hit sound)",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.001,
+        "d": 0.12,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1500
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 8,
+        "down": 3,
+        "drive": 0.3,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactPunch_medium_000.wav"
+      },
+      "tone": {
+        "f0": 160,
+        "f1": 90,
+        "lvl": 0.2,
+        "pt": 0.6
+      }
+    },
+    "path": "sfx/enemy/enemy_hurt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "equip",
+    "name": "Equip",
+    "notes": "Gear equipped in the inventory",
+    "patch": {
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.6,
+        "verbMix": 0.16,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "samp2": {
+        "at": 0.12,
+        "lvl": 0.6,
+        "on": 1,
+        "ref": "b:rpg-audio/handleSmallLeather2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/pickup/equip",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "fall_damage",
+    "name": "Fall damage",
+    "notes": "Player.gd _land() when a long fall hurts",
+    "patch": {
+      "env": {
+        "a": 0.001,
+        "d": 0.25,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 1000
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 8,
+        "down": 3,
+        "drive": 0.4,
+        "verbMix": 0.22,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactPunch_heavy_003.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactWood_heavy_002.wav"
+      },
+      "tone": {
+        "f0": 120,
+        "f1": 50,
+        "lvl": 0.3,
+        "pt": 0.6,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/movement/fall_damage",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "firebolt",
+    "name": "Firebolt",
+    "notes": "Scroll of Firebolt",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "a": 0.02,
+        "d": 0.45
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 2200,
+        "ft": 0.3
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.4,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.9,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "samp2": {
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "tone": {
+        "f0": 90,
+        "f1": 60,
+        "lvl": 0.2
+      }
+    },
+    "path": "sfx/spells/firebolt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "flask_drink",
+    "name": "Flask drink",
+    "notes": "Drinking a dose",
+    "patch": {
+      "dur": 0.75,
+      "env": {
+        "a": 0.02,
+        "d": 0.5,
+        "s": 0.4
+      },
+      "filt": {
+        "f0": 700,
+        "f1": 700
+      },
+      "fx": {
+        "air": 2000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.6,
+        "verbMix": 0.15,
+        "verbPre": 0.015
+      },
+      "mod": {
+        "tDepth": 0.85,
+        "tRate": 6.5
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "tone": {
+        "f0": 180,
+        "f1": 120,
+        "lvl": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/pickup/flask_drink",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "flask_raise",
+    "name": "Flask raise",
+    "notes": "Q raises the flask",
+    "patch": {
+      "dur": 0.4,
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.6,
+        "verbMix": 0.16,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/handleSmallLeather2.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/bookPlace1.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/pickup/flask_raise",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "footstep_stone",
+    "name": "Footstep — stone",
+    "notes": "Each step while running (headbob cycle)",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "a": 0.001,
+        "d": 0.1,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 4000,
+        "f1": 2500,
+        "q": 0.7
+      },
+      "fx": {
+        "air": 3200,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.85,
+        "ref": "b:impact-sounds/footstep_concrete_000.wav"
+      },
+      "samp2": {
+        "lvl": 0.45,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:rpg-audio/footstep03.wav"
+      },
+      "tone": {
+        "f0": 90,
+        "f1": 45,
+        "lvl": 0.35,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/footstep_stone",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "footstep_stone_alt",
+    "name": "Footstep — stone (alt)",
+    "notes": "Alternate with the first footstep so steps don’t repeat",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "a": 0.001,
+        "d": 0.1,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 4000,
+        "f1": 2500,
+        "q": 0.7
+      },
+      "fx": {
+        "air": 3200,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/footstep_concrete_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.45,
+        "on": 1,
+        "rate": 0.85,
+        "ref": "b:rpg-audio/footstep05.wav"
+      },
+      "tone": {
+        "f0": 85,
+        "f1": 42,
+        "lvl": 0.35,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/footstep_stone_alt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "frost_shards",
+    "name": "Frost Shards",
+    "notes": "Scroll of Frost Shards: an icy crunch",
+    "patch": {
+      "env": {
+        "a": 0.002,
+        "d": 0.25,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3200,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 3,
+        "verbMix": 0.32,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.25,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.9,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/footstep_snow_000.wav"
+      },
+      "samp2": {
+        "at": 0.05,
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/footstep_snow_003.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/spells/frost_shards",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "golem_stomp",
+    "name": "Golem stomp",
+    "notes": "Granite golem stomp / slam ability",
+    "patch": {
+      "dur": 1,
+      "env": {
+        "a": 0.001,
+        "d": 0.5,
+        "r": 0.15
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 1000
+      },
+      "fx": {
+        "air": 2200,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.25,
+        "verbDecay": 3.5,
+        "verbMix": 0.35,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.45,
+        "ref": "b:impact-sounds/impactWood_heavy_000.wav"
+      },
+      "samp2": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.45,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "tone": {
+        "f0": 45,
+        "f1": 30,
+        "lvl": 0.7,
+        "pt": 0.6,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/enemy/golem_stomp",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "grapple_fire",
+    "name": "Grapple fire",
+    "notes": "Player.gd _fire_hook()",
+    "patch": {
+      "dur": 0.4,
+      "env": {
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 800,
+        "f1": 1800,
+        "q": 0.7,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.35,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 1.3,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:rpg-audio/handleSmallLeather.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/grapple_fire",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "grapple_hit",
+    "name": "Grapple hit",
+    "notes": "Player.gd _hook_land(): the hook catches",
+    "patch": {
+      "dur": 0.4,
+      "filt": {
+        "f0": 3500,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactWood_light_003.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "ref": "b:impact-sounds/footstep_concrete_004.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/grapple_hit",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "grapple_zip",
+    "name": "Grapple zip",
+    "notes": "Player.gd _start_zip(): reeling in",
+    "patch": {
+      "dur": 0.7,
+      "env": {
+        "a": 0.05,
+        "d": 0.5,
+        "s": 0.3
+      },
+      "filt": {
+        "f0": 400,
+        "f1": 1600,
+        "q": 1.4,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "mod": {
+        "tDepth": 0.3,
+        "tRate": 18
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.6,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "tone": {
+        "f0": 70,
+        "f1": 130,
+        "lvl": 0.15
+      }
+    },
+    "path": "sfx/combat/grapple_zip",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "guard_break",
+    "name": "Guard break",
+    "notes": "Shield guard runs out",
+    "patch": {
+      "dur": 0.7,
+      "env": {
+        "a": 0.001
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 8,
+        "down": 3,
+        "drive": 0.35,
+        "verbDecay": 2.5,
+        "verbMix": 0.28,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactPlank_medium_001.wav"
+      },
+      "samp2": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactWood_heavy_004.wav"
+      },
+      "tone": {
+        "f0": 140,
+        "f1": 45,
+        "lvl": 0.3,
+        "pt": 0.6,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/combat/guard_break",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "player",
+    "id": "heal",
+    "name": "Heal",
+    "notes": "Health restored (flask finished, Opal kill heal)",
+    "patch": {
+      "dur": 1.1,
+      "env": {
+        "a": 0.1,
+        "d": 0.8,
+        "r": 0.2
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 3.5,
+        "verbMix": 0.4,
+        "verbPre": 0.03
+      },
+      "mod": {
+        "tDepth": 0.25
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "tone": {
+        "f0": 165,
+        "f1": 247,
+        "lvl": 0.45,
+        "pt": 0.8,
+        "spread": 8,
+        "voices": 2,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/player/heal",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "hit_crystal",
+    "name": "Hit — crystal",
+    "notes": "Melee hit on crystal enemies (wisps, geodebacks, opalbusters): a dull crack, no ring",
+    "patch": {
+      "env": {
+        "a": 0.001,
+        "d": 0.12,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.15,
+        "verbDecay": 2.2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.25,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactWood_heavy_001.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/footstep_snow_003.wav"
+      },
+      "tone": {
+        "f0": 90,
+        "f1": 50,
+        "lvl": 0.35,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/hit_crystal",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "hit_flesh",
+    "name": "Hit — flesh",
+    "notes": "Melee hit on soft enemies (toads, vines, scarabs)",
+    "patch": {
+      "dur": 0.45,
+      "env": {
+        "a": 0.001,
+        "d": 0.15,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.3,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactPunch_medium_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:rpg-audio/chop.wav"
+      },
+      "tone": {
+        "f0": 110,
+        "f1": 40,
+        "lvl": 0.5,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/hit_flesh",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "hit_stone",
+    "name": "Hit — stone",
+    "notes": "Melee hit on granite golems: dull knock with crumbling grit",
+    "patch": {
+      "env": {
+        "a": 0.001,
+        "d": 0.15,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1800
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 10,
+        "down": 2,
+        "drive": 0.2,
+        "verbMix": 0.22,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.75,
+        "ref": "b:impact-sounds/impactWood_heavy_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/footstep_concrete_003.wav"
+      },
+      "tone": {
+        "f0": 75,
+        "f1": 40,
+        "lvl": 0.4,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/hit_stone",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "inventory_open",
+    "name": "Inventory open",
+    "notes": "inventory_ui.gd opens",
+    "patch": {
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.4,
+        "verbMix": 0.15
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/bookOpen.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/ui/inventory_open",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "jump",
+    "name": "Jump",
+    "notes": "Ground jump (also each bunnyhop)",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "d": 0.12,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 1400,
+        "q": 0.8,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.6,
+        "verbMix": 0.15,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/footstep01.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/movement/jump",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "land_heavy",
+    "name": "Land — heavy",
+    "notes": "Landing from a long fall without damage",
+    "patch": {
+      "env": {
+        "a": 0.001,
+        "d": 0.2,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1500
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "drive": 0.15,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactSoft_heavy_001.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/footstep_concrete_003.wav"
+      },
+      "tone": {
+        "f0": 70,
+        "f1": 32,
+        "lvl": 0.5,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/land_heavy",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "land_soft",
+    "name": "Land — soft",
+    "notes": "Landing from a normal jump",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "a": 0.001,
+        "d": 0.08,
+        "r": 0.04
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.75,
+        "ref": "b:impact-sounds/footstep_concrete_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactSoft_medium_000.wav"
+      },
+      "tone": {
+        "f0": 80,
+        "f1": 40,
+        "lvl": 0.3,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/land_soft",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "player",
+    "id": "last_stand",
+    "name": "Last Stand",
+    "notes": "Player.gd _on_lethal(): left at 1 health",
+    "patch": {
+      "dur": 1.2,
+      "env": {
+        "d": 0.8,
+        "r": 0.3,
+        "s": 0.2
+      },
+      "filt": {
+        "f0": 900,
+        "f1": 600
+      },
+      "fx": {
+        "air": 2000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 4,
+        "verbMix": 0.35,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "lvl": 0.9,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactSoft_heavy_000.wav"
+      },
+      "samp2": {
+        "at": 0.38,
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactSoft_heavy_000.wav"
+      },
+      "tone": {
+        "f0": 55,
+        "f1": 50,
+        "lvl": 0.4,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/player/last_stand",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "mantle",
+    "name": "Mantle",
+    "notes": "Player.gd _try_mantle(): pulling up onto a ledge",
+    "patch": {
+      "env": {
+        "a": 0.05,
+        "d": 0.25,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "samp2": {
+        "at": 0.22,
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/footstep_concrete_001.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/movement/mantle",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "map_open",
+    "name": "Map open",
+    "notes": "Map opens",
+    "patch": {
+      "filt": {
+        "f0": 3000,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.4,
+        "verbMix": 0.15
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.85,
+        "ref": "b:rpg-audio/bookFlip1.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/ui/map_open",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "menu_back",
+    "name": "Menu back",
+    "notes": "Back / close a menu",
+    "patch": {
+      "dur": 0.25,
+      "env": {
+        "a": 0.001,
+        "d": 0.1,
+        "r": 0.03
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 8,
+        "down": 3,
+        "verbDecay": 1.6,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:ui-audio/switch12.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/bookClose.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/ui/back",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "menu_hover",
+    "name": "Menu hover",
+    "notes": "Mouse moves onto a button",
+    "patch": {
+      "dur": 0.15,
+      "filt": {
+        "f0": 2500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 8,
+        "down": 3,
+        "verbDecay": 1.2,
+        "verbMix": 0.15
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:ui-audio/rollover2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/ui/hover",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "menu_select",
+    "name": "Menu select",
+    "notes": "Confirm a menu choice",
+    "patch": {
+      "dur": 0.2,
+      "env": {
+        "a": 0.001,
+        "d": 0.1,
+        "r": 0.03
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 8,
+        "down": 3,
+        "verbDecay": 1.6,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.55,
+        "ref": "b:ui-audio/switch3.wav"
+      },
+      "samp2": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactWood_light_000.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/ui/select",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "merchant_buy",
+    "name": "Merchant — buy",
+    "notes": "merchant.gd: item bought",
+    "patch": {
+      "dur": 0.7,
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/handleSmallLeather.wav"
+      },
+      "samp2": {
+        "at": 0.2,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/bookClose.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/world/merchant_buy",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "merchant_reroll",
+    "name": "Merchant — reroll",
+    "notes": "merchant.gd: shop rerolled with coins",
+    "patch": {
+      "dur": 0.7,
+      "filt": {
+        "f0": 3000,
+        "f1": 3000
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "ref": "b:rpg-audio/handleSmallLeather2.wav"
+      },
+      "samp2": {
+        "at": 0.1,
+        "lvl": 0.6,
+        "on": 1,
+        "ref": "b:rpg-audio/bookFlip2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/world/merchant_reroll",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "meteor_plunge",
+    "name": "Meteor plunge",
+    "notes": "Player.gd _try_meteor(): diving attack starts",
+    "patch": {
+      "dur": 0.55,
+      "env": {
+        "a": 0.05,
+        "d": 0.45,
+        "s": 0.3
+      },
+      "filt": {
+        "f0": 1800,
+        "f1": 300,
+        "q": 1.4,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.25,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.8,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "tone": {
+        "f0": 180,
+        "f1": 50,
+        "lvl": 0.2
+      }
+    },
+    "path": "sfx/movement/meteor_plunge",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "meteor_slam",
+    "name": "Meteor slam",
+    "notes": "Player.gd _meteor_land(): the slam hits",
+    "patch": {
+      "dur": 0.9,
+      "env": {
+        "a": 0.001,
+        "d": 0.5,
+        "r": 0.15
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.3,
+        "verbDecay": 3.5,
+        "verbMix": 0.35,
+        "verbPre": 0.025
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.55,
+        "ref": "b:impact-sounds/impactWood_heavy_004.wav"
+      },
+      "samp2": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactMining_003.wav"
+      },
+      "tone": {
+        "f0": 60,
+        "f1": 28,
+        "lvl": 0.7,
+        "pt": 0.6,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/meteor_slam",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "mirror_awaken",
+    "name": "Mirror awakens",
+    "notes": "exit_portal.gd set_awake(true): enough enemies slain (special)",
+    "patch": {
+      "dur": 2.6,
+      "env": {
+        "a": 0.6,
+        "d": 1.4,
+        "r": 0.9,
+        "s": 0.4
+      },
+      "filt": {
+        "f0": 400
+      },
+      "fx": {
+        "air": 4000,
+        "bits": 10,
+        "down": 2,
+        "drive": 0.03,
+        "verbDecay": 4.5,
+        "verbMix": 0.4,
+        "verbPre": 0.03
+      },
+      "mod": {
+        "tDepth": 0.2
+      },
+      "noise": {
+        "color": "pink",
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactMining_001.wav"
+      },
+      "samp2": {
+        "at": 0.645,
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactBell_heavy_001.wav"
+      },
+      "tone": {
+        "f0": 73,
+        "f1": 73,
+        "lvl": 0.35,
+        "spread": 10,
+        "voices": 3,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/world/mirror_awaken",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "mirror_enter",
+    "name": "Step through the mirror",
+    "notes": "exit_portal.gd entered: floor transition (special)",
+    "patch": {
+      "dur": 1.6,
+      "env": {
+        "a": 0.9,
+        "r": 0.3,
+        "s": 0.6
+      },
+      "filt": {
+        "f0": 200,
+        "f1": 2500,
+        "q": 0.7,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 4000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 6,
+        "verbMix": 0.5,
+        "verbPre": 0.04
+      },
+      "noise": {
+        "color": "pink",
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactBell_heavy_000.wav",
+        "rev": 1
+      },
+      "samp2": {
+        "at": 1.1,
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactMining_001.wav"
+      },
+      "tone": {
+        "f0": 73,
+        "f1": 146,
+        "fmIdx": 1,
+        "fmIdx1": 3,
+        "lvl": 0.3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/world/mirror_enter",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "world",
+    "id": "mirror_slumber",
+    "name": "Mirror slumbers",
+    "notes": "Interacting with the dormant mirror",
+    "patch": {
+      "dur": 0.8,
+      "env": {
+        "a": 0.05,
+        "d": 0.6,
+        "r": 0.15
+      },
+      "filt": {
+        "f0": 900,
+        "f1": 900
+      },
+      "fx": {
+        "air": 2000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "tone": {
+        "f0": 73,
+        "f1": 73,
+        "lvl": 0.3,
+        "spread": 8,
+        "voices": 2,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/world/mirror_slumber",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "part_pickup",
+    "name": "Gear pickup",
+    "notes": "Weapon part / gear picked up",
+    "patch": {
+      "dur": 0.4,
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/handleSmallLeather.wav"
+      },
+      "samp2": {
+        "at": 0.06,
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactWood_light_002.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/pickup/part",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "perfect_block",
+    "name": "Perfect block",
+    "notes": "Perfect block / parry (Duelist emblem): a heavy, clean thunk",
+    "patch": {
+      "dur": 0.7,
+      "env": {
+        "a": 0.001,
+        "d": 0.2,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "drive": 0.2,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.025
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactWood_heavy_003.wav"
+      },
+      "samp2": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.75,
+        "ref": "b:impact-sounds/impactPunch_heavy_000.wav"
+      },
+      "tone": {
+        "f0": 70,
+        "f1": 40,
+        "lvl": 0.5,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/perfect_block",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "player",
+    "id": "player_death",
+    "name": "Player death",
+    "notes": "Player.gd on_death()",
+    "patch": {
+      "dur": 3.2,
+      "env": {
+        "a": 0.05,
+        "d": 2.5,
+        "r": 0.8,
+        "s": 0.25
+      },
+      "filt": {
+        "f0": 1500,
+        "f1": 180,
+        "q": 1.5
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 5.5,
+        "verbMix": 0.45,
+        "verbPre": 0.04
+      },
+      "mod": {
+        "vDepth": 12,
+        "vRate": 3
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.25,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactSoft_heavy_002.wav"
+      },
+      "samp2": {
+        "at": 0.15,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.45,
+        "ref": "b:impact-sounds/impactWood_heavy_003.wav"
+      },
+      "tone": {
+        "f0": 82,
+        "f1": 41,
+        "lvl": 0.45,
+        "spread": 30,
+        "voices": 3
+      }
+    },
+    "path": "sfx/player/death",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "player",
+    "id": "player_hurt",
+    "name": "Player hurt",
+    "notes": "Player.gd on_damage()",
+    "patch": {
+      "dur": 0.45,
+      "env": {
+        "a": 0.002,
+        "d": 0.25,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 900,
+        "q": 1.5
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 8,
+        "down": 3,
+        "drive": 0.35,
+        "verbDecay": 1.8,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/impactPunch_heavy_001.wav"
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "f0": 140,
+        "f1": 70,
+        "lvl": 0.35,
+        "pt": 0.7,
+        "spread": 25,
+        "voices": 2,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/player/hurt",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "potion_refill",
+    "name": "Potion refill",
+    "notes": "Flask charge refilled",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "a": 0.01,
+        "d": 0.4
+      },
+      "filt": {
+        "f0": 2500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 2800,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.15,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.5,
+        "on": 1,
+        "ref": "b:rpg-audio/handleSmallLeather.wav"
+      },
+      "tone": {
+        "f1": 330,
+        "lvl": 0.35,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/pickup/potion_refill",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "reflect",
+    "name": "Reflect",
+    "notes": "Player.gd try_reflect() (Mirror emblem): a reversed swoosh into a knock",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "a": 0.001,
+        "d": 0.4
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 3500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.28,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "ref": "b:rpg-audio/cloth3.wav",
+        "rev": 1
+      },
+      "samp2": {
+        "at": 0.22,
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactWood_medium_002.wav"
+      },
+      "tone": {
+        "f0": 140,
+        "f1": 220,
+        "lvl": 0.2,
+        "pt": 0.4,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/combat/reflect",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "pickup",
+    "id": "shard_pickup",
+    "name": "Shard pickup",
+    "notes": "Each XP shard collected: a soft rising hum",
+    "patch": {
+      "dur": 0.8,
+      "env": {
+        "a": 0.02,
+        "d": 0.6,
+        "r": 0.2
+      },
+      "filt": {
+        "f0": 2200,
+        "f1": 2200
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 3.5,
+        "verbMix": 0.4,
+        "verbPre": 0.03
+      },
+      "mod": {
+        "tDepth": 0.3,
+        "tRate": 10
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "tone": {
+        "f0": 196,
+        "f1": 294,
+        "lvl": 0.45,
+        "pt": 0.7,
+        "spread": 10,
+        "voices": 2,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/pickup/shard",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "shield_bash",
+    "name": "Shield bash",
+    "notes": "Player.gd _bash() (Ram emblem)",
+    "patch": {
+      "env": {
+        "a": 0.02,
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactPunch_heavy_002.wav"
+      },
+      "samp2": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/impactWood_heavy_003.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/shield_bash",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "ui",
+    "id": "skill_unlock",
+    "name": "Skill unlock",
+    "notes": "skill_tree_view.gd: a skill is learned (special: soft bell)",
+    "patch": {
+      "dur": 1.2,
+      "env": {
+        "d": 0.9,
+        "r": 0.2
+      },
+      "filt": {
+        "f0": 4500,
+        "f1": 4500
+      },
+      "fx": {
+        "bits": 10,
+        "down": 2,
+        "echoFb": 0.3,
+        "echoMix": 0.2,
+        "echoT": 0.15,
+        "verbDecay": 3.5,
+        "verbMix": 0.38,
+        "verbPre": 0.03
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactBell_heavy_003.wav"
+      },
+      "tone": {
+        "f0": 294,
+        "f1": 588,
+        "fmIdx": 1.5,
+        "fmIdx1": 0.2,
+        "fmRatio": 3,
+        "lvl": 0.3,
+        "pt": 0.3,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/ui/skill_unlock",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "slide",
+    "name": "Slide",
+    "notes": "Player.gd _start_slide()",
+    "patch": {
+      "dur": 0.7,
+      "env": {
+        "a": 0.02,
+        "d": 0.5,
+        "r": 0.2,
+        "s": 0.35
+      },
+      "filt": {
+        "f0": 1800,
+        "f1": 600
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.6,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "samp2": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/footstep_grass_001.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/movement/slide",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "spore_puff",
+    "name": "Spore puff",
+    "notes": "Spore puffer releases a cloud",
+    "patch": {
+      "dur": 0.6,
+      "env": {
+        "a": 0.01,
+        "d": 0.4,
+        "r": 0.12
+      },
+      "filt": {
+        "f0": 1200,
+        "f1": 350
+      },
+      "fx": {
+        "air": 2200,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.5,
+        "verbMix": 0.28,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.8,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:rpg-audio/cloth4.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/enemy/spore_puff",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "stone_fist",
+    "name": "Stone Fist",
+    "notes": "Scroll of Stone Fist",
+    "patch": {
+      "dur": 0.8,
+      "env": {
+        "a": 0.001,
+        "d": 0.4,
+        "r": 0.12
+      },
+      "filt": {
+        "f0": 3000,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.3,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "samp2": {
+        "at": 0.05,
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactWood_heavy_002.wav"
+      },
+      "tone": {
+        "f0": 50,
+        "f1": 28,
+        "lvl": 0.6,
+        "pt": 0.6,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/spells/stone_fist",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "swing_heavy",
+    "name": "Swing — heavy",
+    "notes": "Maul / war pick swing",
+    "patch": {
+      "dur": 0.55,
+      "env": {
+        "a": 0.07,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 250,
+        "f1": 1000,
+        "ft": 0.7,
+        "q": 1.6,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.2,
+        "verbMix": 0.2,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.7,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.75,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "samp2": {
+        "lvl": 0.45,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/swing_heavy",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "swing_light",
+    "name": "Swing — light",
+    "notes": "Hatchet / sickle swing",
+    "patch": {
+      "dur": 0.4,
+      "env": {
+        "a": 0.04,
+        "d": 0.2,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 1700,
+        "ft": 0.7,
+        "q": 2,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.18,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.7,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.15,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/swing_light",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "thrust",
+    "name": "Thrust",
+    "notes": "Spear attack",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "a": 0.01,
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 1200,
+        "f1": 500,
+        "q": 1.8,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.16,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.55,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.6,
+        "on": 1,
+        "rate": 1.3,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/thrust",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "toad_leap",
+    "name": "Toad leap",
+    "notes": "Toad leaper jumps",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.002,
+        "d": 0.1,
+        "r": 0.04
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 2500
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 1.8,
+        "verbMix": 0.18,
+        "verbPre": 0.015
+      },
+      "samp": {
+        "on": 1,
+        "rate": 1.1,
+        "ref": "b:impact-sounds/impactSoft_medium_001.wav"
+      },
+      "samp2": {
+        "lvl": 0.3,
+        "on": 1,
+        "rate": 1.2,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "f0": 200,
+        "f1": 90,
+        "lvl": 0.3,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/enemy/toad_leap",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "vent_launch",
+    "name": "Vent launch",
+    "notes": "Player.gd vent_launch(): orange jump vent",
+    "patch": {
+      "dur": 0.7,
+      "env": {
+        "a": 0.01,
+        "d": 0.55,
+        "r": 0.15
+      },
+      "filt": {
+        "f0": 250,
+        "f1": 2200,
+        "ft": 0.8,
+        "q": 1.2,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 9,
+        "down": 2,
+        "drive": 0.2,
+        "verbDecay": 3,
+        "verbMix": 0.3,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.8,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.8,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:impact-sounds/impactMining_000.wav"
+      },
+      "samp2": {
+        "at": 0.03,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:rpg-audio/cloth3.wav"
+      },
+      "tone": {
+        "f0": 50,
+        "f1": 140,
+        "lvl": 0.25,
+        "pt": 0.7
+      }
+    },
+    "path": "sfx/movement/vent_launch",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "vine_lash",
+    "name": "Vine lash",
+    "notes": "Vine lasher whips",
+    "patch": {
+      "dur": 0.45,
+      "env": {
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 800,
+        "f1": 1800,
+        "q": 0.8,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.015
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.4,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 1.2,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "samp2": {
+        "lvl": 0.25,
+        "on": 1,
+        "rate": 1.3,
+        "ref": "b:rpg-audio/creak2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/enemy/vine_lash",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "void_fall",
+    "name": "Void fall",
+    "notes": "Player.gd void_out(): fell into an abyss",
+    "patch": {
+      "dur": 1.6,
+      "env": {
+        "a": 0.05,
+        "d": 1.2,
+        "r": 0.4,
+        "s": 0.3
+      },
+      "filt": {
+        "f0": 2000,
+        "f1": 150
+      },
+      "fx": {
+        "air": 2500,
+        "bits": 9,
+        "down": 2,
+        "verbDecay": 5,
+        "verbMix": 0.45,
+        "verbPre": 0.04
+      },
+      "noise": {
+        "color": "brown",
+        "lvl": 0.8,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 0.5,
+        "ref": "b:impact-sounds/impactMining_002.wav",
+        "rev": 1
+      },
+      "samp2": {
+        "lvl": 0.4,
+        "on": 1,
+        "rate": 0.6,
+        "ref": "b:rpg-audio/cloth1.wav"
+      },
+      "tone": {
+        "f0": 110,
+        "f1": 35,
+        "lvl": 0.3,
+        "spread": 30,
+        "voices": 2
+      }
+    },
+    "path": "sfx/movement/void_fall",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "wall_jump",
+    "name": "Wall jump",
+    "notes": "First wall jump off a wall",
+    "patch": {
+      "dur": 0.35,
+      "env": {
+        "a": 0.02,
+        "d": 0.18,
+        "r": 0.06
+      },
+      "filt": {
+        "f0": 600,
+        "f1": 1800,
+        "q": 0.7,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 2.2,
+        "verbMix": 0.22,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.9,
+        "on": 1,
+        "rate": 0.9,
+        "ref": "b:impact-sounds/footstep_concrete_004.wav"
+      },
+      "samp2": {
+        "at": 0.04,
+        "lvl": 0.5,
+        "on": 1,
+        "rate": 1.15,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "f0": 110,
+        "f1": 55,
+        "lvl": 0.3,
+        "pt": 0.5,
+        "wave": "sine"
+      }
+    },
+    "path": "sfx/movement/wall_jump",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "movement",
+    "id": "wall_jump_chain",
+    "name": "Wall jump — chained",
+    "notes": "Later wall jumps in a row (they lose lift)",
+    "patch": {
+      "dur": 0.3,
+      "env": {
+        "a": 0.02,
+        "d": 0.15,
+        "r": 0.05
+      },
+      "filt": {
+        "f0": 700,
+        "f1": 1700,
+        "q": 0.7,
+        "type": "bandpass"
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbMix": 0.2,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.2,
+        "on": 1
+      },
+      "samp": {
+        "lvl": 0.7,
+        "on": 1,
+        "ref": "b:impact-sounds/footstep_concrete_001.wav"
+      },
+      "samp2": {
+        "at": 0.03,
+        "lvl": 0.35,
+        "on": 1,
+        "rate": 1.25,
+        "ref": "b:rpg-audio/cloth2.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/movement/wall_jump_chain",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "spells",
+    "id": "ward_cast",
+    "name": "Ward",
+    "notes": "Scroll of Ward: shell goes up (a low swell, no ring)",
+    "patch": {
+      "dur": 1.2,
+      "env": {
+        "a": 0.25,
+        "d": 0.8,
+        "r": 0.25
+      },
+      "filt": {
+        "f0": 500,
+        "f1": 1800,
+        "q": 1.2
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 4,
+        "verbMix": 0.4,
+        "verbPre": 0.03
+      },
+      "mod": {
+        "tDepth": 0.25,
+        "tRate": 7
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.25,
+        "on": 1
+      },
+      "tone": {
+        "f0": 110,
+        "lvl": 0.4,
+        "voices": 3,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/spells/ward_cast",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "combat",
+    "id": "ward_shatter",
+    "name": "Ward shatter",
+    "notes": "Player.gd _ward_break(): the shell crumbles",
+    "patch": {
+      "dur": 0.8,
+      "env": {
+        "a": 0.001,
+        "d": 0.35
+      },
+      "filt": {
+        "f0": 3500,
+        "f1": 1800
+      },
+      "fx": {
+        "air": 3000,
+        "bits": 10,
+        "down": 2,
+        "verbDecay": 3,
+        "verbMix": 0.32,
+        "verbPre": 0.02
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.3,
+        "on": 1
+      },
+      "samp": {
+        "on": 1,
+        "rate": 0.8,
+        "ref": "b:impact-sounds/impactMining_001.wav"
+      },
+      "samp2": {
+        "at": 0.03,
+        "lvl": 0.7,
+        "on": 1,
+        "rate": 0.7,
+        "ref": "b:impact-sounds/footstep_snow_001.wav"
+      },
+      "tone": {
+        "on": 0
+      }
+    },
+    "path": "sfx/combat/ward_shatter",
+    "updated": 1796851000000
+  },
+  {
+    "cat": "enemy",
+    "id": "wisp_bolt",
+    "name": "Wisp bolt",
+    "notes": "Crystal wisp fires a bolt: a low warble",
+    "patch": {
+      "env": {
+        "d": 0.4,
+        "r": 0.08
+      },
+      "filt": {
+        "f0": 2200,
+        "f1": 1200
+      },
+      "fx": {
+        "air": 2600,
+        "bits": 8,
+        "down": 3,
+        "echoFb": 0.25,
+        "echoMix": 0.18,
+        "echoT": 0.07,
+        "verbDecay": 2.2,
+        "verbMix": 0.25,
+        "verbPre": 0.015
+      },
+      "mod": {
+        "tDepth": 0.45,
+        "tRate": 18
+      },
+      "noise": {
+        "color": "pink",
+        "lvl": 0.35,
+        "on": 1
+      },
+      "tone": {
+        "f0": 260,
+        "f1": 160,
+        "lvl": 0.45,
+        "wave": "triangle"
+      }
+    },
+    "path": "sfx/enemy/wisp_bolt",
+    "updated": 1796851000000
+  }
+]

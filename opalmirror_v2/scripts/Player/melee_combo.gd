@@ -243,8 +243,7 @@ func _physics_process(delta: float) -> void:
 			_pose = _lerp_pose(_from_pose, _shape.wind, k)
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
-				var w := String(_step.get("whoosh", _shape.get("whoosh", "whoosh_c")))
-				Sfx.play(w, 0.0, sqrt(_speed) * (1.15 if _is_thrust() else 1.0))
+				Sfx.play(_whoosh(), 0.0, sqrt(_speed))
 			if _t >= _wind_len:
 				_next_phase("active")
 				_on_active_start()
@@ -299,6 +298,13 @@ func _finish(restart: bool) -> void:
 
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble)
+
+
+## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.
+func _whoosh() -> String:
+	if _is_thrust():
+		return "whoosh_thrust"
+	return "whoosh_heavy" if _head() in ["maul", "pick"] else "whoosh_light"
 
 
 func _is_thrust() -> bool:
@@ -626,7 +632,7 @@ func _glance(hit: Dictionary) -> void:
 	var pos: Vector3 = hit.position
 	var n: Vector3 = hit.normal
 	BloodSpray.sparks(player, pos + n * 0.03, n, _view_dir_world(_glance_dir), 1.0)
-	Sfx.play_at("glance_stone", pos)
+	Sfx.play_at("glance", pos)
 	FX.burst(player.get_parent(), pos + n * 0.06, Color(0.45, 0.4, 0.38, 0.9), 5, 1.4, 0.035, -6.0, 0.45)
 	player.add_shake(0.12)
 	_roll = clampf(_glance_dir.x * 0.025, -0.03, 0.03)

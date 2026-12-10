@@ -219,21 +219,20 @@ All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shape
   record every frame.
 
 ## Sound
+All sound effects and ambience come from the **Opal Mirror Sound Forge** (a browser tool; see the
+project's sound-forge doc). To update them, export the library from the Forge and unzip it over
+`audio/`: files land at `audio/sfx/<category>/<name>.wav` and replace the old ones in place. The
+seven ambience loops are stored as OGG (convert the Forge's WAVs with
+`ffmpeg -i x.wav -c:a libvorbis -q:a 4 x.ogg`), one per floor theme plus a generic drone.
+`audio/opal_mirror_sounds.json` lists every sound and when it plays.
+
 `Sfx` (autoload, `scripts/Audio/sfx.gd`) plays everything: `Sfx.play(name)` for the player's own sounds,
-`Sfx.play_at(name, position)` for sounds out in the dungeon. Each name has a few variants on disk and gets a
-small random pitch shift. Sounds go through an SFX bus with a subtle dungeon reverb, and the Volume slider
-in Settings drives the master bus. The mix (each sound's level) is the `SOUNDS` table in that script.
-
-The files are built by `tools/sfx_synth.py` (Python with numpy + scipy) the way the Opal Mirror Sound
-Forge layers sounds: Kenney CC0 recordings (`tools/refs/kenney`, copied from the Forge) slowed for weight,
-plus a little synthesis for sub and air, a lowpass, light drive and a filtered bitcrush. House rules: no
-sibilance (everything lowpassed, no blade/whoosh recordings with hiss), nothing bell-like or ringing (stone
-is a dull knock with grit), every file peaks at -3 dBFS. Add a sound by writing a function there and a line
-in `Sfx.SOUNDS`.
-
-Movement: footsteps (one per head-bob cycle, quieter crouched), jump, landing (soft double step, heavy thud
-on a fall that hurts), dash, slide (fades if you leave it early), wall jump, air jump, mantle, a body thud
-when you slam into a wall faster than you can run, and the Meteor Strike landing.
+`Sfx.play_at(name, position)` for sounds out in the dungeon, `Sfx.play_ambience(theme_id)` for the
+floor's loop (it crossfades). Its `SOUNDS` table maps each game sound to its files and sets the mix;
+blade hits pick crystal, stone or flesh by enemy, and every menu button gets hover/press sounds
+automatically. Buses: SFX (subtle dungeon reverb, so files are dry) and Ambience; Settings has
+Volume and Ambience sliders. Two sounds the Forge doesn't have yet (wall slam, blood spatter) are
+built by `tools/sfx_synth.py` into `assets/audio/sfx`.
 
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've
