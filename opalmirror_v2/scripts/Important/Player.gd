@@ -1138,7 +1138,9 @@ func _finish_drink() -> void:
 	var amount: float = health_component.MaxHealth * float(st.flask_heal)
 	var over: float = st.flask_over
 	if over > 0.0:
-		_regen_rate = amount / over
+		# a second dose mid-heal carries over what's left of the first instead of wasting it
+		var left := _regen_rate * _regen_t
+		_regen_rate = (amount + left) / over
 		_regen_t = over
 	else:
 		health_component.heal(amount)
