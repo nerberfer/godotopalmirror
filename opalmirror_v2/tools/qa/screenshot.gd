@@ -1,6 +1,7 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
-## QA_INVENTORY=1 opens the inventory first (to check UI text).
+## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_SANDBOX=1: the sandbox hub.
+## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
 func _process(_d: float) -> bool:
@@ -10,7 +11,10 @@ func _process(_d: float) -> bool:
 		return false
 	if _f == 3:
 		game.dev_floor = int(OS.get_environment("QA_FLOOR")) if OS.get_environment("QA_FLOOR") != "" else 1
-		game.start_run_as("guardian")
+		if OS.get_environment("QA_SANDBOX") != "":
+			game.start_sandbox()
+		else:
+			game.start_run_as("guardian")
 		game.god = true
 		_shot_at = _f + 200
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
@@ -19,6 +23,19 @@ func _process(_d: float) -> bool:
 			if inv != null and inv.has_method("open"):
 				inv.open()
 				break
+	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
+		var layer := CanvasLayer.new()
+		layer.layer = 50
+		root.add_child(layer)
+		var r := RichTextLabel.new()
+		r.bbcode_enabled = true
+		r.fit_content = true
+		r.position = Vector2(20, 120)
+		r.size = Vector2(440, 60)
+		r.add_theme_font_size_override("normal_font_size", root.get_node("Game").font_px(9))
+		r.add_theme_font_size_override("bold_font_size", root.get_node("Game").font_px(9))
+		r.text = "normal: Heals 34% max health at once\n[b]bold: Heals 34% max health at once[/b]"
+		layer.add_child(r)
 	if _f == _shot_at:
 		var img := root.get_texture().get_image()
 		img.save_png(OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/shot.png")

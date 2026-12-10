@@ -9,17 +9,24 @@ var _cooldown := 0.0
 
 @onready var icon: Sprite3D = $Icon
 @onready var beam: MeshInstance3D = $Beam
-@onready var label: Label3D = $Label3D
+@onready var _label3d: Label3D = $Label3D
+var label: ReadableLabel        # the name, drawn on the HUD overlay in the UI font
 @onready var light: OmniLight3D = $OmniLight3D
 
 func _ready() -> void:
-	label.font = Game.pixel_font         # in the 480x270 world: the pixel font, not the UI font
+	_label3d.visible = false
+	label = ReadableLabel.new()
+	label.position = _label3d.position
+	label.font_size = 9
+	label.show_within = 6.0
+	label.full_size_at = 3.0
+	add_child(label)
 	if item.is_empty():
 		item = ItemDB.roll_part(Game.floor_num)
 	var col := ItemDB.rarity_color(item)
 	icon.texture = load(ItemDB.icon_path(item))
 	label.text = ItemDB.item_name(item)
-	label.modulate = col
+	label.color = col
 	light.light_color = col
 	light.light_energy = 0.6 + 0.35 * item.rarity
 	var mat := StandardMaterial3D.new()

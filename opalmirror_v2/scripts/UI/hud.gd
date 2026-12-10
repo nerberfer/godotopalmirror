@@ -607,8 +607,11 @@ func _build_hud() -> void:
 	_place(sh_row, Vector2(1, 0), Vector2(-52, 6))
 	sh_row.add_theme_constant_override("separation", 3)
 	root.add_child(sh_row)
-	sh_row.add_child(_icon(ICON_COIN))
+	var coin_icon := _icon(ICON_COIN)
+	coin_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh_row.add_child(coin_icon)
 	_coin_label = _label("0", 10, Color(1.0, 0.85, 0.35))
+	_coin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh_row.add_child(_coin_label)
 
 	# interaction prompt (just under the crosshair)

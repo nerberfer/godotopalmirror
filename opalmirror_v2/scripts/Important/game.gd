@@ -78,6 +78,7 @@ const UI_TEXT_GRID := 2.0
 const PIXEL_FONT := "res://assets/fonts/opal_pixel.fnt"
 const WORLD_FONT := "res://assets/fonts/opal_pixel_outline.fnt"   # outline baked in, for Label3D
 var world_font: FontFile
+var ui_font: FontFile           # the UI font (also used for in-world labels drawn on the HUD overlay)
 var pixel_font: FontFile        # the old 9 px UI font: in-world Label3D text without a baked outline
 
 # ---- key bindings (saved in the "keys" section; anything not saved keeps its default) ----
@@ -114,13 +115,19 @@ func _ready() -> void:
 		uf.oversampling = UI_TEXT_GRID          # fixed: always 2x, whatever the window size
 		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
-	# Rich text fakes [b]/[i] by emboldening/slanting the font, which bitmap fonts can't do
-	# (you get hex "missing glyph" boxes). Point every rich-text style at the pixel font.
-	var ui_font := load(UI_FONT) as FontFile
+	# Rich text fakes [b]/[i] by emboldening/slanting the font: on the 2x pixel grid that comes
+	# out far too thick. Every rich-text style gets the plain UI font (a separate, untouched
+	# variation for bold so nothing synthesises weight); bold text stands out by colour instead.
+	ui_font = load(UI_FONT) as FontFile
 	if ui_font:
+		var plain := FontVariation.new()
+		plain.base_font = ui_font
+		plain.variation_embolden = 0.0
 		var theme := ThemeDB.get_default_theme()
-		for style in ["normal_font", "bold_font", "italics_font", "bold_italics_font", "mono_font"]:
+		for style in ["normal_font", "italics_font", "mono_font"]:
 			theme.set_font(style, "RichTextLabel", ui_font)
+		for style in ["bold_font", "bold_italics_font"]:
+			theme.set_font(style, "RichTextLabel", plain)
 	_init_keybinds()
 	_load()
 	_apply_settings()

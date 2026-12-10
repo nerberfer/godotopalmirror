@@ -23,16 +23,13 @@ func _ready() -> void:
 	spr.shaded = false
 	spr.position = Vector3(0, 1.2, 0)
 	add_child(spr)
-	var tag := Label3D.new()
-	tag.text = "MERCHANT"
-	tag.font = Game.world_font
-	tag.font_size = 32
-	tag.pixel_size = 0.01
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = Color(1.0, 0.85, 0.4)
-	tag.outline_size = 6
+	var tag := ReadableLabel.new()      # drawn on the HUD overlay in the UI font
+	tag.text = "Merchant"
+	tag.font_size = 12
+	tag.color = Color(1.0, 0.85, 0.4)
+	tag.show_within = 18.0
+	tag.full_size_at = 6.0
 	tag.position = Vector3(0, 2.75, 0)
-	tag.no_depth_test = false
 	add_child(tag)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.75, 0.4)

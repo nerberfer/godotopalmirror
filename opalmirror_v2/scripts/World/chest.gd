@@ -24,15 +24,12 @@ func _ready() -> void:
 	if tier != "":
 		sprite.modulate = TIER_COLOR[tier]
 		light.light_color = TIER_COLOR[tier]
-		var lbl := Label3D.new()
-		lbl.text = "%s CLEAR" % tier.to_upper()
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = TIER_COLOR[tier]
-		lbl.outline_size = 6
-		lbl.font = Game.pixel_font       # in the 480x270 world: the pixel font, not the UI font
-		lbl.pixel_size = 0.01
+		var lbl := ReadableLabel.new()   # drawn on the HUD overlay in the UI font
+		lbl.text = "%s Clear" % tier.capitalize()
+		lbl.color = TIER_COLOR[tier]
+		lbl.font_size = 10
+		lbl.show_within = 12.0
 		lbl.position = Vector3.UP * 1.4
-		lbl.no_depth_test = false
 		add_child(lbl)
 
 func _on_body_entered(body: Node3D) -> void:
