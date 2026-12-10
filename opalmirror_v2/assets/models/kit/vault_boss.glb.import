@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://deuhk2brcy0n8"
-path="res://.godot/imported/pier_break.glb-db72fb06eacbe561f2f1663f67206715.scn"
+uid="uid://c8bqclee2mvkq"
+path="res://.godot/imported/vault_boss.glb-937d7cd36b492478a380ab334a6f8616.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/pier_break.glb"
-dest_files=["res://.godot/imported/pier_break.glb-db72fb06eacbe561f2f1663f67206715.scn"]
+source_file="res://assets/models/kit/vault_boss.glb"
+dest_files=["res://.godot/imported/vault_boss.glb-937d7cd36b492478a380ab334a6f8616.scn"]
 
 [params]
 

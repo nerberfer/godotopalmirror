@@ -128,18 +128,57 @@ def pier_shaft():
 def pier_capital():
     m = M(); capital(m, 0.0, PIER_R + 0.12); return m
 
-def broken_top(r, sides):
-    m = M()
-    ring = [m.v(Vector((math.cos(2 * math.pi * i / sides) * r * 1.02, math.sin(2 * math.pi * i / sides) * r * 1.02, R.uniform(-0.12, 0.05)))) for i in range(sides)]
-    low = [m.v(Vector((math.cos(2 * math.pi * i / sides) * r * 1.02, math.sin(2 * math.pi * i / sides) * r * 1.02, -0.2))) for i in range(sides)]
-    for i in range(sides):
-        j = (i + 1) % sides
-        m.f((low[i], low[j], ring[j], ring[i]))
-        m.f((ring[i], ring[j], m.v(Vector((R.uniform(-0.1, 0.1), R.uniform(-0.1, 0.1), R.uniform(0.05, 0.3))))))
-    return m
+def fracture(m, keep_below, rough=0.03):
+    """Cut the piece with fracture planes and cap the cuts: a stone shaft snaps along a
+    slanting plane, often with a second, steeper shear taking a chunk off one side.
+    keep_below: [(point, normal)], material above each plane is removed. The fresh faces
+    get a slight roughness (a few cm), never spikes."""
+    bm = m.bm
+    for co, no in keep_below:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, clear_outer=True)
+        cut = [e for e in res['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+        if cut:
+            filled = bmesh.ops.holes_fill(bm, edges=cut, sides=0)
+            faces = filled['faces']
+            if faces:
+                bmesh.ops.triangulate(bm, faces=faces)
+                inner = set()
+                for f in bm.faces:
+                    pass
+                tri = bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if abs(f.normal.dot(Vector(no))) > 0.98])['faces']
+                sub = bmesh.ops.subdivide_edges(bm, edges=list({e for f in tri for e in f.edges}), cuts=1, use_grid_fill=True)
+                for v in sub['geom_inner'] + sub['geom_split']:
+                    if isinstance(v, bmesh.types.BMVert):
+                        v.co += Vector(no) * R.uniform(-rough, rough)
 
-def pier_break():
-    return broken_top(PIER_R + 0.12, 10)
+def broken_shaft(kind, variant):
+    """A 1.3 m length of shaft that ends in a break: stack it on a stretched shaft instead
+    of a capital. Origin at its foot."""
+    m = M()
+    if kind == 'pier':
+        r = PIER_R
+        m.lathe([(0.0, r), (1.3, r)], sides=8)
+        for i in range(8):
+            a = 2 * math.pi * i / 8 + math.pi / 8
+            sr = 0.14 if i % 2 == 0 else 0.1
+            m.lathe([(0.0, sr), (1.3, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.2))
+        rr = r + 0.15
+    else:
+        r = COL_R
+        m.lathe([(0.0, r), (1.3, r)], sides=10)
+        rr = r
+    rng = random.Random(100 + variant * 7 + (0 if kind == 'pier' else 50))
+    yaw = rng.uniform(0, math.tau)
+    d = Vector((math.cos(yaw), math.sin(yaw), 0))
+    tilt = rng.uniform(0.35, 0.6)                                    # slope of the main fracture
+    hi = rng.uniform(0.95, 1.15)
+    planes = [(Vector((0, 0, hi)), (d * math.sin(tilt) + Vector((0, 0, math.cos(tilt)))).normalized())]
+    if variant != 1:                                                  # a steeper shear takes a chunk off the high side
+        d2 = d.copy(); d2.rotate(Matrix.Rotation(rng.uniform(-0.6, 0.6), 3, 'Z'))
+        planes.append((Vector((0, 0, hi - 0.15)) - d2 * rr * 0.35, (-d2 * 0.85 + Vector((0, 0, 0.5))).normalized()))
+    fracture(m, planes, 0.0 if kind == 'pier' else 0.03)
+    return m
 
 def column_base():
     m = M(); base(m, COL_R); return m
@@ -150,8 +189,6 @@ def column_shaft():
 def column_capital():
     m = M(); capital(m, 0.0, COL_R + 0.06); return m
 
-def column_break():
-    return broken_top(COL_R, 10)
 
 def drum_fallen(length=1.0):
     m = M(); r = 0.36
@@ -376,9 +413,106 @@ def merlon_section(length=2.0, h=2.2):
     return m
 
 
+# ---------------- batch 2 ----------------
+
+def spiral_stair(radius=1.8, steps=16, rise=0.2, newel=0.28):
+    """One full turn (16 steps, 3.2 m up) round a central newel; stack turns for any height.
+    Origin at the centre of its foot; the first step points along +X."""
+    m = M()
+    m.lathe([(0.0, newel), (steps * rise, newel)], sides=8)
+    arc = 2 * math.pi * radius / steps
+    for k in range(steps):
+        a = 2 * math.pi * (k + 0.5) / steps
+        mid = (radius + newel * 0.5) / 2
+        z = (k + 1) * rise
+        m.box((math.cos(a) * mid, math.sin(a) * mid, z - 0.11), ((radius - newel * 0.5) / 2, arc * 0.62, 0.11), rot=a)
+    return m
+
+def gallery_deck(length=4.2, width=2.4, thick=0.35):
+    """A section of gallery walkway. Origin at the middle of its top surface; the wall side is
+    +Y, the open edge (-Y) has a moulded fascia. Put a balustrade on the open edge."""
+    m = M()
+    m.box((0, 0, -thick / 2), (length / 2, width / 2, thick / 2))
+    m.box((0, -width / 2 - 0.06, -0.12), (length / 2, 0.06, 0.12))                          # fascia band
+    m.box((0, -width / 2 - 0.03, -thick - 0.05), (length / 2, 0.08, 0.05))                   # drip moulding
+    return m
+
+def gallery_bracket(depth=2.2, h=1.6):
+    """A big stepped bracket under a gallery deck, against the wall (+Y). Origin at the top
+    against the wall, so it hangs under the deck's wall edge and reaches out under it."""
+    m = M()
+    steps = [(depth, 0.35), (depth * 0.72, 0.4), (depth * 0.45, 0.45), (depth * 0.22, 0.4)]
+    z = 0.0
+    for dd, hh in steps:
+        m.box((0, -dd / 2, z - hh / 2), (0.35, dd / 2, hh / 2))
+        z -= hh
+    return m
+
+def bridge_span(length=6.0, width=3.2, thick=0.5):
+    """A bridge: deck, a pointed arch under it, low parapets. Origin at the middle of the deck top."""
+    m = M()
+    m.box((0, 0, -thick / 2), (length / 2, width / 2, thick / 2))
+    for s in (-1, 1):                                                                       # parapets
+        m.box((0, s * (width / 2 - 0.15), 0.4), (length / 2, 0.15, 0.4))
+        m.box((0, s * (width / 2 - 0.15), 0.84), (length / 2 + 0.05, 0.2, 0.05))
+    pts, nrm = arch_curve(length, 0.62, 12, rise_scale=0.55)
+    rise = max(p.z for p in pts)
+    pts = [p + Vector((0, 0, -thick - rise)) for p in pts]
+    for p, n in zip(pts, nrm):
+        pass
+    prof = [(0.0, -width / 2), (0.0, width / 2), (-0.5, width / 2), (-0.5, -width / 2)]
+    m.sweep(pts, nrm, prof)
+    for s in (-1, 1):                                                                       # spandrels: fill between arch and deck
+        half = pts[: len(pts) // 2 + 1] if s < 0 else pts[len(pts) // 2:]
+        for wy in (-width / 2, width / 2):
+            prev = None
+            for p in half:
+                top = Vector((p.x, wy, -thick)); bot = Vector((p.x, wy, p.z))
+                if prev:
+                    m.f((m.v(prev[0]), m.v(bot), m.v(top), m.v(prev[1])))
+                prev = (bot, top)
+    return m
+
+def corner_pier_shaft():
+    """1 m of shaft for an inside wall corner (the walls along +X and +Y): three shafts
+    bundled into the corner. Stretch it like the other shafts."""
+    m = M()
+    m.lathe([(0.0, 0.22), (1.0, 0.22)], sides=8, at=Vector((0.12, 0.12, 0)), caps=False)
+    for a in (0.15, 1.42):
+        at = Vector((math.cos(a), math.sin(a), 0)) * 0.36 + Vector((0.05, 0.05, 0))
+        m.lathe([(0.0, 0.11), (1.0, 0.11)], sides=6, at=at, caps=False)
+    return m
+
+def vault_boss(r=0.38):
+    """A carved boss where vault ribs cross: a rosette with a short pendant. Origin at its top."""
+    m = M()
+    m.lathe([(0.0, r * 0.6), (-0.08, r), (-0.2, r * 0.95), (-0.28, r * 0.55), (-0.42, r * 0.3), (-0.5, 0.05)], sides=8)
+    for i in range(8):                                                                      # petals
+        a = 2 * math.pi * i / 8
+        m.box((math.cos(a) * r * 0.9, math.sin(a) * r * 0.9, -0.14), (0.09, 0.05, 0.06), rot=a)
+    return m
+
+def portcullis(w=3.2, h=4.0, bar=0.06):
+    """An iron grille for a 3.2 x 4 m doorway: bars, cross straps and spiked feet.
+    Origin at the bottom centre. (Iron, not stone: give it the iron material in game.)"""
+    m = M()
+    n = 8
+    for k in range(n):
+        x = -w / 2 + w * (k + 0.5) / n
+        m.box((x, 0, h / 2 + 0.1), (bar, bar, h / 2 - 0.1))
+        a = m.v((x - bar, -bar, 0.2)); b = m.v((x + bar, -bar, 0.2)); c = m.v((x + bar, bar, 0.2)); d = m.v((x - bar, bar, 0.2))
+        t = m.v((x, 0, 0.0))
+        for p, q in ((a, b), (b, c), (c, d), (d, a)):
+            m.f((p, q, t))
+    for z in (0.7, 1.7, 2.7, 3.7):
+        m.box((0, -bar * 1.6, z), (w / 2, bar * 0.6, bar * 1.4))
+    return m
+
 PIECES = {
-    'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital, 'pier_break': pier_break,
-    'column_base': column_base, 'column_shaft': column_shaft, 'column_capital': column_capital, 'column_break': column_break,
+    'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital,
+    'pier_broken_a': lambda: broken_shaft('pier', 0), 'pier_broken_b': lambda: broken_shaft('pier', 1), 'pier_broken_c': lambda: broken_shaft('pier', 2),
+    'column_base': column_base, 'column_shaft': column_shaft, 'column_capital': column_capital,
+    'column_broken_a': lambda: broken_shaft('column', 0), 'column_broken_b': lambda: broken_shaft('column', 1), 'column_broken_c': lambda: broken_shaft('column', 2),
     'drum_fallen': lambda: drum_fallen(1.0),
     'arch_arcade': lambda: arch_arcade(4.2),
     'rib': lambda: rib(1.0),
@@ -389,11 +523,16 @@ PIECES = {
     'buttress': lambda: buttress(),
     'balustrade': lambda: balustrade(),
     'stair_flight': lambda: stair_flight(),
-    'pebbles_small': lambda: [('mound', pebble_mound(1.2, 0.18)), ('pebbles', pebbles(1.2, 0.18, 30))],
-    'pebbles_large': lambda: [('mound', pebble_mound(2.0, 0.3)), ('pebbles', pebbles(2.0, 0.3, 48))],
     'dais': lambda: dais(),
     'corbel': lambda: corbel(),
     'merlon': lambda: merlon_section(),
+    'spiral_stair': lambda: spiral_stair(),
+    'gallery_deck': lambda: gallery_deck(),
+    'gallery_bracket': lambda: gallery_bracket(),
+    'bridge_span': lambda: bridge_span(),
+    'corner_pier_shaft': corner_pier_shaft,
+    'vault_boss': lambda: vault_boss(),
+    'portcullis': lambda: portcullis(),
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

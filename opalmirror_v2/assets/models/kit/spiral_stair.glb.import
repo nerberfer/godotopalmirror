@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ya1yimll6uyl"
-path="res://.godot/imported/pebbles_small.glb-feb022953a45d481630e1e267cb93482.scn"
+uid="uid://dy8c4wnusoa4r"
+path="res://.godot/imported/spiral_stair.glb-f54b10936bc3e11bda3c445e9eb74b0c.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/pebbles_small.glb"
-dest_files=["res://.godot/imported/pebbles_small.glb-feb022953a45d481630e1e267cb93482.scn"]
+source_file="res://assets/models/kit/spiral_stair.glb"
+dest_files=["res://.godot/imported/spiral_stair.glb-f54b10936bc3e11bda3c445e9eb74b0c.scn"]
 
 [params]
 

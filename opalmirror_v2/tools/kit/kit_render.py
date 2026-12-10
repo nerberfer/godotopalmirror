@@ -2,7 +2,8 @@ import bpy, math, sys, os
 from mathutils import Vector
 from PIL import Image
 ATLAS = sys.argv[sys.argv.index('--') + 1]
-Image.open(ATLAS).convert('RGB').crop((0, 0, 64, 64)).save('/tmp/kit_wall.png')
+_im = Image.open(ATLAS).convert('RGB')
+(_im if ATLAS.endswith('_wall.png') else _im.crop((0, 0, 64, 64))).save('/tmp/kit_wall.png')
 names = [l.split()[1] for l in open('tris.txt') if l.startswith('TRIS')]
 import os
 only = os.environ.get('ONLY')

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dvaen2h2hg5xt"
-path="res://.godot/imported/column_break.glb-80a4034ef7562527167ea70f2540e80f.scn"
+uid="uid://2mnt6tdr8g0w"
+path="res://.godot/imported/portcullis.glb-cd7602f8718ae1fec617ad19cd2a7452.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/column_break.glb"
-dest_files=["res://.godot/imported/column_break.glb-80a4034ef7562527167ea70f2540e80f.scn"]
+source_file="res://assets/models/kit/portcullis.glb"
+dest_files=["res://.godot/imported/portcullis.glb-cd7602f8718ae1fec617ad19cd2a7452.scn"]
 
 [params]
 

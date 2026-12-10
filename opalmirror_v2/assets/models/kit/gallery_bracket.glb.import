@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dr7y0kyyihv2r"
-path="res://.godot/imported/pebbles_large.glb-a0b5088affc6de5d7eaa7030f0e013b5.scn"
+uid="uid://buh2k8rguv4qb"
+path="res://.godot/imported/gallery_bracket.glb-a6658d4e49b45db07c1823d636f8a348.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/pebbles_large.glb"
-dest_files=["res://.godot/imported/pebbles_large.glb-a0b5088affc6de5d7eaa7030f0e013b5.scn"]
+source_file="res://assets/models/kit/gallery_bracket.glb"
+dest_files=["res://.godot/imported/gallery_bracket.glb-a6658d4e49b45db07c1823d636f8a348.scn"]
 
 [params]
 
