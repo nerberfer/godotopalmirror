@@ -23,7 +23,8 @@ class_name MeleeCombo
 ##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
 ##    Holding the button never counts, so holding stays the easy way to play.
 ##    The crosshair flashes when the beat window opens; a chime (rising with the streak)
-##    marks a timed step. Timed steps in a row build a streak (+12% / +20% / +30%), and the
+##    marks a timed step, pips under the crosshair show the streak, and a timed hit's
+##    damage number is amber with its multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
 ##    hit-stop). Timed steps that connect hand back stamina (a finisher more).
 ##
@@ -227,6 +228,8 @@ func _start_step() -> void:
 	if _perfect:
 		Sfx.play("perfect_block", -7.0 if not _finisher else -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
 		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
+	elif streak == 0:
+		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
 	_from_pose = _pose if phase != "" else IDLE_POSE
 	phase = "wind"
@@ -466,8 +469,10 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
+		player.melee_beat = _beat_mult() if _perfect else 0.0
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood), "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits, head_hit)
+		player.melee_beat = 0.0
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
 		if res.get("crit", false):

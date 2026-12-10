@@ -7,6 +7,7 @@ const CRIT_COLOR := Color(1.0, 0.86, 0.25)
 const BURN_COLOR := Color(1.0, 0.55, 0.2)
 const BLOCK_COLOR := Color(0.6, 0.9, 1.0)
 const HEAL_COLOR := Color(0.45, 1.0, 0.5)
+const BEAT_COLOR := Color(1.0, 0.68, 0.28)     # combo step on the beat (amber; crits stay yellow)
 
 
 static func spawn(parent: Node, pos: Vector3, value, color: Color = Color.WHITE, big: bool = false) -> void:

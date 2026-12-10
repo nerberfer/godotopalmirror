@@ -13,6 +13,10 @@ const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_GOLD := Color(1.0, 0.85, 0.4)
+const STREAK_PIPS := 3
+const C_PIP_OFF := Color(0.2, 0.18, 0.24, 0.8)
+const C_PIP_ON := Color(1.0, 0.68, 0.28)         # same amber as timed damage numbers
+const C_PIP_FIN := Color(1.0, 0.92, 0.6)
 const C_PANEL := Color(0.06, 0.05, 0.09, 0.92)
 const C_HP := Color(0.82, 0.22, 0.24)
 const C_HP_BACK := Color(0.2, 0.08, 0.1)
@@ -76,7 +80,7 @@ var _shop_info: RichTextLabel
 var _shop_shards: Label          # "You have N coins"
 var _coin_label: Label
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
-var _streak: Label               # combo streak, just under-right of the crosshair
+var _pips: HBoxContainer         # combo streak pips, under the crosshair
 var _cross_tw: Tween
 var _streak_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
@@ -92,7 +96,9 @@ var _shop_leave := "Descend  >"   # what the shop's last button says / does
 var _shop_on_close: Callable
 var _guard_bar: ProgressBar
 const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
-var _stamina: Control
+var _stamina: Control           # (old top-left meter: hidden, the arcs show stamina now)
+const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
+var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
 var _guard_fill: StyleBoxFlat
 var _flask_label: Label
@@ -226,23 +232,19 @@ func set_health(current: float, maximum: float) -> void:
 	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
 
 func set_stamina(cur: float, mx: float) -> void:
-	if _stamina:
-		_stamina.set_stamina(cur, mx)
+	if _arcs:
+		_arcs.set_stamina(cur, mx)
 
 func flash_stamina() -> void:
-	if _stamina:
-		_stamina.flash()
+	if _arcs:
+		_arcs.flash()
 
 ## Shield guard meter under the health bar (only shown with a shield).
+## The off-hand's resource (shield guard, grapple hooks, spell charges): the lower-right
+## arc by the crosshair.
 func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
-	if _guard_bar == null:
-		return
-	_guard_bar.visible = has_shield
-	if not has_shield:
-		return
-	_guard_bar.max_value = maxf(mx, 1.0)
-	_guard_bar.value = cur
-	_guard_fill.bg_color = Color(0.9, 0.35, 0.25) if broken else Color(0.62, 0.78, 0.95)
+	if _arcs:
+		_arcs.set_offhand(cur, mx, broken, has_shield)
 
 ## Arcanist: the selected spell, under the charge bar ("" hides it).
 func set_spell(text: String, col: Color) -> void:
@@ -582,10 +584,12 @@ func _build_hud() -> void:
 	_guard_bar.add_theme_stylebox_override("background", gback)
 	_guard_bar.visible = false
 	root.add_child(_guard_bar)
+	_guard_bar.visible = false      # shown by the crosshair arcs now
 	# stamina pips just under the health bar (and the guard bar, when there is one)
 	_stamina = STAMINA_BAR.new()
 	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
 	root.add_child(_stamina)
+	_stamina.visible = false      # shown by the crosshair arcs now
 	_spell_label = _label("", 8, Color.WHITE)
 	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
 	root.add_child(_spell_label)
@@ -667,11 +671,21 @@ func _build_hud() -> void:
 	_place(cross, Vector2(0.5, 0.5), Vector2(-3, -3))
 	root.add_child(cross)
 	_cross = cross
-	# combo streak ("x2", "Finisher!") by the crosshair
-	_streak = _label("", 10, Color(1.0, 0.85, 0.4))
-	_place(_streak, Vector2(0.5, 0.5), Vector2(8, 4))
-	_streak.modulate.a = 0.0
-	root.add_child(_streak)
+	# stamina (lower left) and off-hand (lower right) arcs around it
+	_arcs = CROSSHAIR_ARCS.new()
+	_place(_arcs, Vector2(0.5, 0.5), Vector2(0.5, 0.5))
+	root.add_child(_arcs)
+	# combo streak: three small pips under the crosshair that fill as timed steps chain
+	_pips = HBoxContainer.new()
+	_pips.add_theme_constant_override("separation", 1)
+	_place(_pips, Vector2(0.5, 0.5), Vector2(-4, 6))
+	for k in STREAK_PIPS:
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(2, 2)
+		pip.color = C_PIP_OFF
+		_pips.add_child(pip)
+	_pips.modulate.a = 0.0
+	root.add_child(_pips)
 
 	# big centre message
 	_message = _label("", 18, C_TEXT)
@@ -700,21 +714,28 @@ func beat_cue(window: float) -> void:
 	_cross_tw.tween_property(_cross, "modulate", Color.WHITE, maxf(window, 0.08))
 
 
-## A combo step landed on the beat: show the streak (or the finisher) by the crosshair.
+## A combo step started: timed ones fill the streak pips under the crosshair (a finisher
+## lights them all up warm), an untimed one empties them. They fade when you stop.
 func beat_hit(streak: int, finisher: bool) -> void:
-	if _streak == null:
+	if _pips == null:
 		return
 	if _streak_tw:
 		_streak_tw.kill()
-	_streak.text = "Finisher!" if finisher else ("x%d" % streak if streak > 1 else "On the beat")
-	_streak.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3) if finisher else Color(1.0, 0.85, 0.4))
-	_streak.modulate.a = 1.0
-	_streak.pivot_offset = _streak.size * 0.5
-	_streak.scale = Vector2.ONE * (1.5 if finisher else 1.25)
+	var k := 0
+	for pip in _pips.get_children():
+		(pip as ColorRect).color = (C_PIP_FIN if finisher else C_PIP_ON) if (finisher or k < streak) else C_PIP_OFF
+		k += 1
 	_streak_tw = create_tween()
-	_streak_tw.tween_property(_streak, "scale", Vector2.ONE, 0.15)
-	_streak_tw.tween_interval(0.9)
-	_streak_tw.tween_property(_streak, "modulate:a", 0.0, 0.35)
+	if streak <= 0:
+		_streak_tw.tween_property(_pips, "modulate:a", 0.0, 0.25)
+		return
+	_pips.modulate.a = 1.0
+	if finisher:
+		_pips.pivot_offset = _pips.size * 0.5
+		_pips.scale = Vector2.ONE * 1.6
+		_streak_tw.tween_property(_pips, "scale", Vector2.ONE, 0.2)
+	_streak_tw.tween_interval(1.4)
+	_streak_tw.tween_property(_pips, "modulate:a", 0.0, 0.4)
 	if _cross:
 		_cross.modulate = Color(1.0, 1.0, 1.0)
 
