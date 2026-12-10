@@ -194,6 +194,15 @@ func _setup() -> void:
 			_enemy(base + fwd * 3.0 + _right() * 0.6)
 			at_frame[150] = func(): get_viewport().get_texture().get_image().save_png("/tmp/shot.png")
 			end_frame = 160
+		"heads3d":
+			# every 3D head at rest, one screenshot each
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			var hs := ["hatchet", "pick", "maul", "spear", "sickle"]
+			for i in hs.size():
+				var h: String = hs[i]
+				at_frame[40 + i * 30] = func(): Game.force_equip("head", h, 1)
+				at_frame[60 + i * 30] = func(): get_viewport().get_texture().get_image().save_png("/tmp/h3d_%s.png" % h)
+			end_frame = 40 + hs.size() * 30 + 10
 		"shots3d":
 			# the hatchet at rest and through its held chain, a screenshot every few frames
 			Game.force_equip("head", "hatchet", 1)

@@ -220,12 +220,18 @@ All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shape
 
 ## 3D weapons (hatchet first)
 
-The hatchet is now a low-poly 3D model instead of a sprite. It's drawn by its own camera
+Every weapon head (hatchet, war pick, maul, spear, sickle) is now a low-poly 3D model instead of a sprite. It's drawn by its own camera
 in its own little world (`scripts/Player/weapon_3d.gd`), layered under the HUD, so it still
 can't clip into walls. The old 2D rig still works out every pose (idle, bob, combos, flask,
 meteor); the model follows it and adds depth: swings tip the head away into the scene and
 wind-ups pull it back. Hatchet combo arcs are drawn 1.25x bigger (`ARC_EXAGGERATE` in
-`viewmodel.gd`). Other heads still use their sprites until they get models.
+`viewmodel.gd`).
+
+Shaft pools (`POOL` in `weapon_3d.gd`): short (hatchet, war pick) on the ash haft; long (maul,
+spear) on the maul's pole; the sickle on its own wrapped grip. A haft type gets its own look
+by adding `haft_<pool>_<type>.glb` (e.g. `haft_long_iron.glb`); until then the pool's shaft is
+tinted or stretched. The four newer heads and the two new shafts are built by
+`tools/weapon_models/heads/heads_build.py` from `heads.json`.
 
 Models are modular: a head (`head_<type>.glb`, origin where it meets the haft, markers
 `gem_socket`, `blade_a`, `blade_b`) fits any haft (`haft_<type>.glb`, origin at `head_socket`,

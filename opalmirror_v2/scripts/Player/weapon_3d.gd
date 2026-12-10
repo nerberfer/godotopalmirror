@@ -12,12 +12,17 @@ class_name Weapon3D
 ## haft, markers gem_socket / blade_a / blade_b) and a haft (origin at its head_socket,
 ## marker grip). Any head fits any haft.
 
-const HEADS := {"hatchet": "res://assets/models/weapons/head_hatchet.glb"}
-const HAFTS := {"wood": "res://assets/models/weapons/haft_wood.glb"}
-const HAFT_FALLBACK := "wood"
-## Until every haft has its own model, the ash haft stands in, tinted / stretched.
+const DIR := "res://assets/models/weapons/"
+const HEADS := {"hatchet": "head_hatchet.glb", "pick": "head_pick.glb", "maul": "head_maul.glb",
+	"spear": "head_spear.glb", "sickle": "head_sickle.glb"}
+## Shaft pools: heads in a pool share the same look of shaft (and its length).
+## Short: hatchet + war pick. Long: maul + spear. The sickle has its own (a short grip).
+const POOL := {"hatchet": "short", "pick": "short", "maul": "long", "spear": "long", "sickle": "sickle"}
+## Each pool's stand-in shaft. A haft type gets its own look once haft_<pool>_<type>.glb
+## exists; until then the stand-in is tinted (bone, iron, crystal) or stretched (long).
+const POOL_HAFT := {"short": "haft_wood.glb", "long": "haft_long.glb", "sickle": "haft_sickle.glb"}
 const HAFT_TINT := {"bone": Color(1.45, 1.38, 1.2), "iron": Color(0.62, 0.64, 0.7), "crystal": Color(0.7, 1.05, 1.3)}
-const HAFT_STRETCH := {"long": 1.32}
+const HAFT_STRETCH := {"long": 1.25}
 
 const FOV := 34.0
 const DEPTH := 1.35         # metres from the camera to the grip (far + narrow lens = little distortion)
@@ -81,13 +86,15 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_model = Node3D.new()
 	pivot.add_child(_model)
 	var htype: String = haft.type
-	var haft_node: Node3D = (load(HAFTS.get(htype, HAFTS[HAFT_FALLBACK])) as PackedScene).instantiate()
+	var pool: String = POOL.get(head.type, "short")
+	var own := DIR + "haft_%s_%s.glb" % [pool, htype]
+	var has_own := ResourceLoader.exists(own)
+	var haft_node: Node3D = (load(own if has_own else DIR + POOL_HAFT[pool]) as PackedScene).instantiate()
 	_model.add_child(haft_node)
-	var stretch: float = HAFT_STRETCH.get(htype, 1.0) if not HAFTS.has(htype) else 1.0
+	var stretch: float = 1.0 if has_own else HAFT_STRETCH.get(htype, 1.0)
 	haft_node.scale = Vector3(1, stretch, 1)
-	var tint: Color = HAFT_TINT.get(htype, Color.WHITE) if not HAFTS.has(htype) else Color.WHITE
-	_prep(haft_node, tint, haft)
-	var head_node: Node3D = (load(HEADS[head.type]) as PackedScene).instantiate()
+	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
+	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
 	_prep(head_node, Color.WHITE, head)
 	_blade_a = head_node.find_child("blade_a", true, false)
