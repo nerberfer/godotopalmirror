@@ -12,10 +12,51 @@ const SPARK_RANGE := 18.0
 const SPARK_JUMP := 6.0
 const STONE_RANGE := 16.0
 const STONE_RADIUS := 2.6
-const BLINK_DIST := 7.0
+const BLINK_DIST := 7.0       # Blink goes where you aim, up to this far
+const BLINK_UP := 1.5          # ...but never more than this much higher (no blinking up walls to ledges)
 const BOLT_JUMP_V := 5.2       # Arcane Bolt fired steeply down in mid-air pops you up (about one jump)
 const BOLT_JUMP_DOT := 0.6     # how steeply down you have to aim
 const WARD_TIME := 5.0
+
+
+## Where Blink puts you: where you're aiming (the first thing your aim hits, or BLINK_DIST
+## out), but no more than BLINK_UP above where you are. Standing on what you aimed at if it's
+## a floor; just off it if it's a wall. Vault grates (layer 64) don't stop it. INF = nowhere fits.
+static func blink_target(p: Player, eye: Vector3, dir: Vector3) -> Vector3:
+	var space := p.get_world_3d().direct_space_state
+	var feet_off := 1.0                                   # Player.FEET: body centre -> feet
+	var end := eye + dir * BLINK_DIST
+	var q := PhysicsRayQueryParameters3D.create(eye, end, 1)
+	q.exclude = [p.get_rid()]
+	var r := space.intersect_ray(q)
+	var to: Vector3
+	if r.is_empty():
+		to = end - Vector3.UP * (eye.y - p.global_position.y)   # open air: aiming level keeps you level
+	else:
+		var hit: Vector3 = r.position
+		var n: Vector3 = r.normal
+		if n.y > 0.6:
+			to = hit + Vector3.UP * (feet_off + 0.05)     # a floor / ledge top: stand on it
+		else:
+			to = hit + n * 0.6 - Vector3.UP * (eye.y - p.global_position.y)   # a wall: just off it, eyes where you aimed
+	# no more than BLINK_UP higher (measured at the body's centre)
+	var cap := p.global_position.y + BLINK_UP
+	to.y = minf(to.y, cap)      # still over to where you aimed, just not up to it
+	# don't end up inside anything: try nudging up a little, then back toward where you are
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.5
+	shape.height = 2.3
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = shape
+	sq.collision_mask = 1
+	sq.exclude = [p.get_rid()]
+	var back := (p.global_position - to)
+	for k in 12:
+		var cand := to + Vector3.UP * (0.25 * (k % 3)) + back * (0.12 * (k / 3))
+		sq.transform = Transform3D(Basis.IDENTITY, cand + Vector3.UP * 0.15)
+		if space.intersect_shape(sq, 1).is_empty():
+			return cand
+	return Vector3.INF
 
 
 ## Cast `kind` from the player. Returns false if it fizzled (nothing to hit).
@@ -100,17 +141,10 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 						e.stagger(1.0)
 			)
 		"blink":
-			var space := p.get_world_3d().direct_space_state
-			var flat := Vector3(dir.x, 0, dir.z).normalized()
-			if flat == Vector3.ZERO:
+			var to := blink_target(p, eye, dir)
+			if to == Vector3.INF:
 				return false
 			var start := p.global_position
-			var q := PhysicsRayQueryParameters3D.create(start, start + flat * BLINK_DIST, 1)
-			q.exclude = [p.get_rid()]
-			var r := space.intersect_ray(q)
-			var to: Vector3 = start + flat * BLINK_DIST
-			if not r.is_empty():
-				to = (r.position as Vector3) - flat * 0.7
 			FX.burst(p.get_parent(), start, col, 14, 3.0)
 			p.global_position = to
 			p.health_component.grant_invuln(0.25)

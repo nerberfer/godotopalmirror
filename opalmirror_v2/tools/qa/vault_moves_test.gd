@@ -10,6 +10,8 @@ extends SceneTree
 ##   QA_CLASS=arcanist:
 ##     bolt_jump   jump, then fire Arcane Bolt straight down at the top: height gained
 ##     bolt_jump2  ... and a second bolt at the next top
+##     blink_floor / blink_open / blink_wall  Blink aimed at the floor 4 m ahead, straight
+##                 ahead into open air, and up at a 4 m wall 3 m away: where you end up
 ## Usage: QA_CLASS=guardian godot --headless --path . -s tools/qa/vault_moves_test.gd
 var _f := 0
 var _d: Node = null
@@ -30,6 +32,7 @@ var _side := 1
 var _next_kick := 0.0
 var _kicks := 0
 var _max_kicks := 9
+var _from := Vector3.ZERO
 const O := Vector3(3000, 0, 3000)
 
 func _physics_process(delta: float) -> bool:
@@ -42,7 +45,7 @@ func _physics_process(delta: float) -> bool:
 			if _f == 3:
 				var c := OS.get_environment("QA_CLASS")
 				_game.player_class = c if c != "" else "guardian"
-				_scen = ["bolt_jump", "bolt_jump2"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled", "chimney"]
+				_scen = ["bolt_jump", "bolt_jump2", "blink_floor", "blink_open", "blink_wall"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled", "chimney"]
 				_game.start_sandbox()
 			if _f == 40:
 				_d = get_first_node_in_group("Dungeon")
@@ -65,6 +68,8 @@ func _physics_process(delta: float) -> bool:
 			_base = O + Vector3(-60.0 + _x, 0, -40)
 			_p.velocity = Vector3.ZERO
 			_p.stamina = _p._stamina_max()
+			if _p.get("spell_charges") != null:
+				_p.spell_charges = int(_game.stats.spell_charges)
 			(_p.get_node("Head") as Node3D).rotation.y = 0.0     # look -z
 			_p.camera.rotation.x = 0.0
 			_t = 0.0
@@ -92,6 +97,8 @@ func _physics_process(delta: float) -> bool:
 					_next_kick = 0.0
 					_kicks = 0
 					_max_kicks = int(OS.get_environment("QA_KICKS")) if OS.get_environment("QA_KICKS") != "" else 9
+				if _cur == "blink_wall":
+					_geo.append(load("res://scripts/World/tall_room.gd").block(_d, Vector3(_base.x, _floor_y, _base.z - 3.5), Vector3(4.0, 4.0, 1.0)))
 				if _cur.begins_with("ramp"):
 					var jp = load("res://scripts/World/jump_puzzle.gd").new()
 					var before := _d.get_child_count()
@@ -138,6 +145,20 @@ func _physics_process(delta: float) -> bool:
 							_kicks += 1
 					if _t > 2.5:
 						print("VAULT %-11s %d kicks, feet peaked %.2f m up (+ 0.9 mantle = %.2f; chimney ledges are 3.25-3.4)" % [_cur, _kicks, _ymax - 1.0 - _floor_y, _ymax - 1.0 - _floor_y + 0.9])
+						_phase = "start"
+				"blink_floor", "blink_open", "blink_wall":
+					if _t > 0.2 and _bolts == 0:
+						_p.camera.rotation.x = {"blink_floor": -0.4, "blink_open": 0.0, "blink_wall": 0.4}[_cur]
+						_p.spell_idx = (_game.stats.spells as Array).find("blink")
+						Input.action_press("block")
+						_bolts = 1
+						_from = pos
+					elif _bolts == 1 and _t > 0.3:
+						Input.action_release("block")
+						var d: Vector3 = pos - _from
+						print("VAULT %-11s moved %.1f m ahead, %+.1f m up" % [_cur, -d.z, d.y])
+						_bolts = 2
+					if _t > 0.8:
 						_phase = "start"
 				"bolt_jump", "bolt_jump2":
 					if _t < 0.1:

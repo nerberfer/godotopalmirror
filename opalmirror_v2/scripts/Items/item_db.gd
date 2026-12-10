@@ -226,7 +226,7 @@ const SCROLLS := {
 		"desc": "The ground erupts where you aim a moment later (140% in an area), staggering."},
 	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
 		"weight": 0.0,
-		"desc": "Teleport 7 m the way you're looking (or as far as you can)."},
+		"desc": "Teleport to where you aim, up to 7 m away (and at most 1.5 m higher)."},
 	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
 		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
 }
