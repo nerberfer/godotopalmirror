@@ -9,14 +9,12 @@ var _cooldown := 0.0
 
 @onready var icon: Sprite3D = $Icon
 @onready var beam: MeshInstance3D = $Beam
-@onready var _label3d: Label3D = $Label3D
 var label: ReadableLabel        # the name, drawn on the HUD overlay in the UI font
 @onready var light: OmniLight3D = $OmniLight3D
 
 func _ready() -> void:
-	_label3d.visible = false
 	label = ReadableLabel.new()
-	label.position = _label3d.position
+	label.position = Vector3(0, 1.0, 0)
 	label.font_size = 9
 	label.show_within = 6.0
 	label.full_size_at = 3.0
