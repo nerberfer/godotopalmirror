@@ -13,6 +13,7 @@ var _cooldown := 0.0
 @onready var light: OmniLight3D = $OmniLight3D
 
 func _ready() -> void:
+	label.font = Game.pixel_font         # in the 480x270 world: the pixel font, not the UI font
 	if item.is_empty():
 		item = ItemDB.roll_part(Game.floor_num)
 	var col := ItemDB.rarity_color(item)

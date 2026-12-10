@@ -202,7 +202,7 @@ func _ready() -> void:
 		hud.set_floor(Game.floor_num)
 		hud.set_mirror(_kills, _required, _enemies_alive)
 		hud.setup_minimap(gen, grid, _portal, false)
-		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
+		hud.show_message("Floor %d\n%s" % [Game.floor_num, theme.name])
 
 	# GridMap builds its collision on the next frame; bake navigation after that.
 	await get_tree().physics_frame

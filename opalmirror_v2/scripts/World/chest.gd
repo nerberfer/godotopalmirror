@@ -29,6 +29,7 @@ func _ready() -> void:
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.modulate = TIER_COLOR[tier]
 		lbl.outline_size = 6
+		lbl.font = Game.pixel_font       # in the 480x270 world: the pixel font, not the UI font
 		lbl.pixel_size = 0.01
 		lbl.position = Vector3.UP * 1.4
 		lbl.no_depth_test = false

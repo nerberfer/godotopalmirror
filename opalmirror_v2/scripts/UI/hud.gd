@@ -339,7 +339,7 @@ func show_message(text: String) -> void:
 
 ## The run's end: through the last floor's mirror.
 func show_victory() -> void:
-	_death_title.text = "THE MIRROR IS BEHIND YOU"
+	_death_title.text = "The Mirror Is Behind You"
 	_death_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d" % [
 		Game.floor_num, Game.level, Game.kills, Game.coins]
@@ -705,7 +705,7 @@ func _panel(title: String, title_color: Color) -> Array:
 	return [bg, box, t]
 
 func _build_shop_panel() -> Control:
-	var p := _panel("MIRROR MERCHANT", Color(1.0, 0.85, 0.4))
+	var p := _panel("Mirror Merchant", Color(1.0, 0.85, 0.4))
 	var box: VBoxContainer = p[1]
 	_shop_shards = _label("", 8, C_ACCENT)
 	_shop_shards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -723,8 +723,8 @@ func _build_shop_panel() -> Control:
 	ScrollText.setup(_shop_info)        # long descriptions scroll with the mouse wheel
 	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_info.custom_minimum_size = Vector2(170, 196)
-	_shop_info.add_theme_font_size_override("normal_font_size", 9)
-	_shop_info.add_theme_font_size_override("bold_font_size", 9)
+	_shop_info.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	_shop_info.add_theme_font_size_override("bold_font_size", Game.font_px(9))
 	_shop_info.add_theme_color_override("default_color", C_TEXT)
 	_shop_info.text = "[color=#a8a2b4]Hover an item for details.[/color]"
 	row.add_child(_shop_info)
@@ -733,7 +733,7 @@ func _build_shop_panel() -> Control:
 # ---------------- skill tree (K) ----------------
 
 func _build_skill_panel() -> Control:
-	var p := _panel("SKILL TREE", C_ACCENT)
+	var p := _panel("Skill Tree", C_ACCENT)
 	var box: VBoxContainer = p[1]
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -850,7 +850,7 @@ func _show_skill_card(id: String, err: String) -> void:
 
 
 func _build_death_panel() -> Control:
-	var p := _panel("YOU DIED", Color(0.9, 0.3, 0.3))
+	var p := _panel("You Died", Color(0.9, 0.3, 0.3))
 	var box: VBoxContainer = p[1]
 	_death_title = p[2]
 	_death_stats = _label("", 10)
@@ -868,7 +868,7 @@ func _build_death_panel() -> Control:
 	return p[0]
 
 func _build_pause_panel() -> Control:
-	var p := _panel("PAUSED", C_TEXT)
+	var p := _panel("Paused", C_TEXT)
 	var box: VBoxContainer = p[1]
 	var resume := _button("Resume  (Esc)")
 	resume.pressed.connect(_close_pause)

@@ -23,8 +23,8 @@ Game="*res://scripts/Important/game.gd"
 
 window/size/viewport_width=480
 window/size/viewport_height=270
-window/size/window_width_override=1440
-window/size/window_height_override=810
+window/size/window_width_override=1920
+window/size/window_height_override=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -35,8 +35,8 @@ Player=""
 
 [gui]
 
-theme/custom_font="res://assets/fonts/opal_pixel.fnt"
-theme/default_font_size=12
+theme/custom_font="res://assets/fonts/enchanted_land_opal.otf"
+theme/default_font_size=14
 
 [input]
 

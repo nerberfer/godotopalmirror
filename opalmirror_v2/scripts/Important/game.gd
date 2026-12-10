@@ -66,9 +66,17 @@ const SETTINGS_DEFAULTS := {
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed
 
-const UI_FONT := "res://assets/fonts/opal_pixel.fnt"
+## UI text: Enchanted Land (Sharkshock; free for personal use, see enchanted_land_readme.txt),
+## with a flag added to the "1" (it read as an "l"),
+## drawn without smoothing on a grid twice as fine as the world's 480x270 pixels: the font is
+## rasterised at 2x its size and shown with nearest filtering, so every size stays crisp
+## pixel text (its pixels half a world pixel). In-world labels keep the outlined bitmap font.
+const UI_FONT := "res://assets/fonts/enchanted_land_opal.otf"
+const UI_TEXT_GRID := 2.0
+const PIXEL_FONT := "res://assets/fonts/opal_pixel.fnt"
 const WORLD_FONT := "res://assets/fonts/opal_pixel_outline.fnt"   # outline baked in, for Label3D
 var world_font: FontFile
+var pixel_font: FontFile        # the old 9 px UI font: in-world Label3D text without a baked outline
 
 # ---- key bindings (saved in the "keys" section; anything not saved keeps its default) ----
 ## Rebindable actions, in the order the Controls list shows them. Esc (quit) stays fixed.
@@ -91,10 +99,18 @@ var best_level: int = 1
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Bitmap fonts only scale when told to; sizes that are multiples of 3 stay pixel-perfect.
-	for path in [UI_FONT, WORLD_FONT]:
-		var f := load(path) as FontFile
-		if f:
-			f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	for path in [WORLD_FONT, PIXEL_FONT]:
+		var bf := load(path) as FontFile
+		if bf:
+			bf.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	pixel_font = load(PIXEL_FONT) as FontFile
+	var uf := load(UI_FONT) as FontFile
+	if uf:
+		uf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		uf.hinting = TextServer.HINTING_NORMAL
+		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		uf.oversampling = UI_TEXT_GRID          # fixed: always 2x, whatever the window size
+		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
 	# Rich text fakes [b]/[i] by emboldening/slanting the font, which bitmap fonts can't do
 	# (you get hex "missing glyph" boxes). Point every rich-text style at the pixel font.
@@ -109,9 +125,10 @@ func _ready() -> void:
 	new_run()
 
 
-## Snap a font size to a multiple of 3 so the 9px pixel font scales evenly.
+## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
+## its size): Enchanted Land's capitals are a bit smaller, so sizes go up ~15% to match.
 func font_px(size: int) -> int:
-	return maxi(9, int(round(size / 3.0)) * 3)
+	return maxi(10, int(round(size * 1.15)))
 
 
 ## Radians of turn per base-resolution (270p) pixel of mouse travel.
