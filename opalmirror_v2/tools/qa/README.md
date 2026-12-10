@@ -6,9 +6,11 @@ Headless Godot scripts for checking the game without playing it. Run them from t
 | Script | What it does | Run |
 |---|---|---|
 | `check_all.gd` | Loads every script and scene; lists anything that fails to compile or load. Run before pushing. | `godot --headless --path . -s tools/qa/check_all.gd` |
-| `smoke_floors.gd` | Starts a run and goes through all 12 floors, one line per floor (theme, enemies, chests). Runtime errors appear in the output. `QA_CLASS=arcanist` picks the class. | `godot --headless --path . -s tools/qa/smoke_floors.gd` |
+| `smoke_floors.gd` | Starts a run and goes through all 12 floors, one line per floor (theme, enemies, chests, and the vault: ledges, height, beats placed). Runtime errors appear in the output. `QA_CLASS=arcanist` picks the class. | `godot --headless --path . -s tools/qa/smoke_floors.gd` |
 | `ambush_check.gd` | Seeded floors: triggers every great-room ambush, waits, flags ambushers inside geometry, above a ceiling/deck, or landed on higher ground. `QA_FLOORS="3,6,9,12"`, `QA_SEEDS=6`. Last line is a summary. | `godot --headless --path . -s tools/qa/ambush_check.gd` |
 | `walljump_test.gd` | Movement range: a bot jumps into one wall repeatedly (the wall-climb exploit) and between two corridor walls; prints height gained, wall jumps and stamina left. `QA_PERKS=1` gives Wall runner + double jump. The bot is crude: use it to compare before/after, not as absolute numbers. | `godot --headless --path . -s tools/qa/walljump_test.gd` |
+| `reach_test.gd` | Movement range: how far a running jump, dash-jump, dash-jump + air dash, slide-jump and crouch-jump carry you on flat ground. The vault generator's gap sizes come from these numbers; rerun after movement changes. | `godot --headless --path . -s tools/qa/reach_test.gd` |
+| `vault_moves_test.gd` | Movement range: vault mechanics. Guardian: slide under a 1.5 m ceiling (and walking can't), ramp speeds running / sliding / shield-sledding. `QA_CLASS=arcanist`: bolt-jump heights. | `QA_CLASS=guardian godot --headless --path . -s tools/qa/vault_moves_test.gd` |
 | `screenshot.gd` | Starts a run on `QA_FLOOR` and saves what the player sees to `QA_OUT` (PNG). Needs a real or virtual display (on Linux: `xvfb-run -a godot --path . --rendering-driver opengl3 ...`). | `godot --path . -s tools/qa/screenshot.gd` |
 
 Notes

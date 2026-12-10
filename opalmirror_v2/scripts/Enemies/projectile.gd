@@ -18,6 +18,7 @@ var _t := 0.0
 var _done := false
 var _reflected := false        # sent back by the player's Mirror emblem: now it hurts enemies
 var _reflector: Node3D = null
+var knock := 4.0               # knockback on the player (vault turrets push harder)
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -72,6 +73,8 @@ func _on_body_entered(body: Node3D) -> void:
 			return
 		if body is Enemy:
 			(body as Enemy).take_hit(Attack.new(damage, _reflector, 4.0))
+		elif body.has_method("reflected_hit"):
+			body.call("reflected_hit")       # a vault turret hit by its own bolt
 		_vanish()
 		return
 	if body is Enemy:
@@ -82,7 +85,7 @@ func _on_body_entered(body: Node3D) -> void:
 		_explode()
 		return
 	if body is Player:
-		(body as Player).health_component.damage(Attack.new(damage, self, 4.0))
+		(body as Player).health_component.damage(Attack.new(damage, self, knock))
 	_vanish()
 
 

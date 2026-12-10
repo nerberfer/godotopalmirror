@@ -68,5 +68,7 @@ func _on_body_entered(body: Node3D) -> void:
 	if _done or body is Player:
 		return
 	_done = true
+	if body.has_method("rune_hit"):
+		body.call("rune_hit")            # vault rune (Arcanist)
 	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
 	queue_free()
