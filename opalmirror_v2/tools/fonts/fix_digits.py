@@ -1,5 +1,5 @@
 ## Opal edit of Enchanted Land's digits: the font's own digits, a flag on the 1 (read as l),
-## and bolder top bars on the 3 and 5 (they read as 8 and S at small sizes).
+## and the font's alternate 3 and 5 (the defaults read as 8 and S at small sizes).
 from fontTools.ttLib import TTFont
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -24,28 +24,11 @@ sx = x0 + dx + w * 0.30; ty = y1
 pts = [(sx, ty), (sx, ty - h * 0.17), (sx - w * 0.45, ty - h * 0.30), (sx - w * 0.45, ty - h * 0.19)]
 pen.moveTo(pts[0]); [pen.lineTo(p) for p in pts[1:]]; pen.closePath()
 g = pen.glyph(); f['glyf'][n] = g; g.recalcBounds(f['glyf']); f['hmtx'][n] = (adv + dx + track, g.xMin)
-def rect(L, B, R, T):
-    return [(L, B), (L, T), (R, T), (R, B)]       # clockwise (TrueType outer contour)
-## 3 and 5: the font's own glyphs, with their flat top bar made bolder and full width (and
-## the 5's upper-left stem) so they don't close up into an 8 and an S at small sizes.
-extra = {"three": [rect(40, 1085, 540, 1227)],
-         "five": [rect(60, 1080, 580, 1220), rect(60, 640, 230, 1220)]}
-from fontTools.pens.areaPen import AreaPen
-for name, rects in extra.items():
-    pen = TTGlyphPen(gs)
-    gs[name].draw(pen)
-    ap = AreaPen(gs); gs[name].draw(ap)
-    ccw = ap.value > 0          # draw the bars the same way round as the glyph, or overlaps cancel out
-    for r in rects:
-        if ccw:
-            r = list(reversed(r))
-        pen.moveTo(r[0])
-        for q in r[1:]:
-            pen.lineTo(q)
-        pen.closePath()
-    g = pen.glyph(); f['glyf'][name] = g; g.recalcBounds(f['glyf'])
-    a, l = orig['hmtx'][name]
-    f['hmtx'][name] = (a + track, g.xMin)
+## 3 and 5: the font's alternate glyphs (alt_three / alt_five); the defaults read as 8 and S.
+for name in ("three", "five"):
+    f['glyf'][name] = orig['glyf']["alt_" + name]
+    a, l = orig['hmtx']["alt_" + name]
+    f['hmtx'][name] = (a + track, l)
 for alt, s in (("alt_zero", "0"), ("alt_one", "1"), ("alt_two", "2")):
     f['glyf'][alt] = f['glyf'][cm[ord(s)]]; f['hmtx'][alt] = f['hmtx'][cm[ord(s)]]
 f.save(out)
