@@ -13,6 +13,8 @@ const SPARK_JUMP := 6.0
 const STONE_RANGE := 16.0
 const STONE_RADIUS := 2.6
 const BLINK_DIST := 7.0
+const BOLT_JUMP_V := 5.2       # Arcane Bolt fired steeply down in mid-air pops you up (about one jump)
+const BOLT_JUMP_DOT := 0.6     # how steeply down you have to aim
 const WARD_TIME := 5.0
 
 
@@ -30,6 +32,13 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 		"arcane":
 			var ab := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * SHARD_SPEED, base * 0.7 * cm, kind, col, 0.14)
 			ab.crit = crit
+			# bolt jump: aimed steeply down in mid-air, the recoil pops you up
+			if not p.is_on_floor() and -dir.y > BOLT_JUMP_DOT:
+				p.velocity.y = maxf(p.velocity.y, BOLT_JUMP_V)
+				var push := Vector3(-dir.x, 0, -dir.z) * 2.0
+				p.velocity.x += push.x
+				p.velocity.z += push.z
+				FX.burst(p.get_parent(), p.global_position + Vector3.DOWN * 0.8, col, 12, 2.5)
 		"firebolt":
 			var b := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * BOLT_SPEED, base * 1.0 * cm, kind, col, 0.2)
 			b.splash = 1.8

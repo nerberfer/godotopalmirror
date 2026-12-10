@@ -109,7 +109,7 @@ const RIMS := {
 }
 const NO_RIM := {"guard": 40.0, "regen": 14.0, "arc": 100.0}   # every rim (even Rusted) beats this
 const EMBLEMS := {
-	"bash": {"name": "Ram Emblem", "move": "Bash", "desc": "Attack while blocking to shove forward, knocking foes back and staggering them."},
+	"bash": {"name": "Ram Emblem", "move": "Heavy Bash", "desc": "Your bash (attack while blocking) charges further and faster, hits harder and staggers longer."},
 	"parry": {"name": "Duelist Emblem", "move": "Parry", "desc": "Much wider perfect-block window. A perfect block stuns the attacker, and your next hit on them is a big crit."},
 	"reflect": {"name": "Mirror Emblem", "move": "Reflect", "desc": "Blocked projectiles fly back at whoever shot them (harder on a perfect block)."},
 	"bulwark": {"name": "Tower Emblem", "move": "Bulwark", "desc": "Blocks cost half the guard, cover a wider arc, and slow you less."},
@@ -209,7 +209,8 @@ const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Co
 	"desc": "The staff's own spell: a plain bolt (70% weapon damage)."}
 
 
-## Name/colour for any castable spell id (a scroll type, or "arcane").
+## Name/colour for any castable spell id (a scroll type, or "arcane"; "blink" is built in now
+## but keeps its scroll entry, with drop weight 0, for its name/colour and old saves).
 static func spell_info(kind: String) -> Dictionary:
 	return ARCANE_BOLT if kind == "arcane" else SCROLLS[kind]
 
@@ -224,6 +225,7 @@ const SCROLLS := {
 	"stone": {"name": "Scroll of Stone Fist", "spell": "Stone Fist", "color": Color(0.8, 0.65, 0.45),
 		"desc": "The ground erupts where you aim a moment later (140% in an area), staggering."},
 	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
+		"weight": 0.0,
 		"desc": "Teleport 7 m the way you're looking (or as far as you can)."},
 	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
 		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
@@ -243,7 +245,7 @@ const STAFF_GEMS := {
 ## drop), a passive, and the starting kit.
 const CLASSES := {
 	"guardian": {"name": "Guardian", "offhand": "Shield", "kinds": ["face", "rim", "emblem"],
-		"passive": "Stalwart: +25 max health, and you can dash backward",
+		"passive": "Stalwart: +25 max health, you can dash backward, and attack while blocking to bash forward",
 		"desc": "Hold the line: block, parry and bash with a modular shield.",
 		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
@@ -251,7 +253,7 @@ const CLASSES := {
 		"desc": "Never stop moving: hook walls to fly across rooms, hook enemies to drag them in.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
-		"passive": "Siphon: every kill restores a spell charge",
+		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt and Blink",
 		"desc": "Fight at range: a staff of scroll spells on recharging charges, switched with the mouse wheel.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
@@ -944,7 +946,9 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				if k < open:
 					s.spells.append(sc.type)
 					s.spell_mults.append(scroll_mult(sc))
-		s.spells.append("arcane")       # the staff's own spell, always available
+		s.spells.append("arcane")       # the staff's own spells, always available
+		s.spell_mults.append(1.0)
+		s.spells.append("blink")
 		s.spell_mults.append(1.0)
 		if sgem != null:
 			s.mgem = sgem.type

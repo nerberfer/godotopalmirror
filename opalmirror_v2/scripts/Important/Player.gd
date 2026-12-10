@@ -137,6 +137,7 @@ var _guard_broken := 0.0
 var _bash_t := 0.0
 var _bash_cd := 0.0
 var _bash_dir := Vector3.ZERO
+var _bash_speed := 10.0
 # ---- grapple (Grappler off-hand) ----
 const HOOK_FLY_SPEED = 75.0
 const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
@@ -264,8 +265,7 @@ func _process(delta):
 		health_component.heal(_sw_rate * step)
 	if Input.is_action_just_pressed("attack") and not viewmodel.swinging and not _flask_up:
 		if blocking:
-			if Game.stats.emblem == "bash":
-				_bash()
+			_bash()      # every shield can bash; the Ram emblem makes it a heavy bash
 		elif _try_meteor():
 			pass
 		else:
@@ -334,8 +334,8 @@ func _physics_process(delta):
 	# --- shield bash: a short shove forward ---
 	if _bash_t > 0.0:
 		_bash_t -= delta
-		velocity.x = _bash_dir.x * BASH_SPEED
-		velocity.z = _bash_dir.z * BASH_SPEED
+		velocity.x = _bash_dir.x * _bash_speed
+		velocity.z = _bash_dir.z * _bash_speed
 		_finish_move(delta, on_floor, run_speed)
 		return
 	# --- mantle in progress: up first, then over the lip ---
@@ -1501,13 +1501,16 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 	_hook_enemy = null
 
 
-## Ram emblem: attack while blocking to shove forward.
+## Attack while blocking to shove forward (every shield). The Ram emblem makes it a heavy bash:
+## further and faster, harder hits, longer stagger.
 func _bash() -> void:
 	if _bash_cd > 0.0 or guard < BASH_GUARD:
 		return
 	var st: Dictionary = Game.stats
-	_bash_cd = BASH_CD
-	_bash_t = BASH_TIME
+	var heavy: bool = st.emblem == "bash"
+	_bash_cd = BASH_CD * (0.75 if heavy else 1.0)
+	_bash_t = BASH_TIME * (1.35 if heavy else 1.0)
+	_bash_speed = BASH_SPEED * (1.25 if heavy else 1.0)
 	_bash_dir = _look_flat()
 	guard -= BASH_GUARD
 	_guard_delay = GUARD_DELAY
@@ -1523,8 +1526,8 @@ func _bash() -> void:
 		to.y = 0.0
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
-		e.take_hit(Attack.new(float(st.damage) * 0.4, self, 11.0))
-		e.stagger(1.0 + extra)
+		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
+		e.stagger((1.5 if heavy else 1.0) + extra)
 		hit = true
 	if hit:
 		_shake = maxf(_shake, 0.5)
