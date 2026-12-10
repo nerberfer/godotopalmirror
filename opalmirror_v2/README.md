@@ -469,7 +469,7 @@ assets/props, assets/themes    prop sprites; per-theme wall/floor atlases
   (`name: [first_frame, last_frame, fps, loop]`), then add it to `ENEMY_SCENES` and `_pick_enemy_type()` in `dungeon.gd`.
 
 ## New level generator (prototype, sandbox only)
-F1 > World > New generator: a whole floor with no grid (`scripts/World/Ruin/`). `RuinGraph` places 4-7 spaces
+The sandbox now opens on a floor from the new generator (F1 > World: 4/6/7 rooms, or Old test hub). A whole floor with no grid (`scripts/World/Ruin/`). `RuinGraph` places 4-7 spaces
 anywhere (any angle, gentle height differences), links them through a no-crossing graph with loops (half the rooms
 or more have two ways in; long links get a small chamber halfway) and curves a hallway between each pair of
 doorways. `RuinBuilder` builds it all as meshes: naves (clustered piers, pointed arcades, ribbed vaults, a caved-in

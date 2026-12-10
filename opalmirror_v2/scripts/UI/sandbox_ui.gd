@@ -322,6 +322,7 @@ func _pick_layout(k: String) -> void:
 
 func _pick_great(k: String) -> void:
 	Game.sandbox_great = k
+	Game.sandbox_ruin = false      # great rooms live in the old test hub
 	visible = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -592,11 +593,11 @@ func _build_right() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
-	r.add_child(_label("New generator (prototype): a whole floor with no grid (reloads; the theme above still applies)", 9, C_DIM))
+	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", 9, C_DIM))
 	var nflow := HFlowContainer.new()
 	nflow.add_theme_constant_override("h_separation", 2)
 	r.add_child(nflow)
-	for opt in [["Off", 0], ["4 rooms", 4], ["6 rooms", 6], ["7 rooms", 7]]:
+	for opt in [["Old test hub", 0], ["4 rooms", 4], ["6 rooms", 6], ["7 rooms", 7]]:
 		var nb := _chip(opt[0], C_TEXT)
 		nb.set_pressed_no_signal((opt[1] == 0 and not Game.sandbox_ruin) or (Game.sandbox_ruin and opt[1] == Game.ruin_rooms))
 		nb.toggled.connect(func(_on: bool):

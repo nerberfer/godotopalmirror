@@ -31,9 +31,8 @@ func _ready() -> void:
 		var root := get_tree().root
 		get_parent().remove_child(self)
 		root.add_child(self)
-		if scenario.begins_with("ruin"):
-			Game.sandbox_ruin = true
-			Game.ruin_rooms = 6
+		Game.sandbox_ruin = scenario.begins_with("ruin")     # every other test uses the old test hub
+		Game.ruin_rooms = 6
 		Game.start_sandbox()).call_deferred()
 
 
