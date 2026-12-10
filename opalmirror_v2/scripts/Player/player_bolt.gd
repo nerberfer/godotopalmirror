@@ -54,7 +54,11 @@ static func fire(parent: Node, from: Vector3, vel: Vector3, dmg: float, k: Strin
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
+	var from := global_position
 	global_position += velocity * delta
+	# fast bolts move ~0.5 m per physics step, which can skip clean over a barrel's small
+	# collider, so check the whole stretch travelled this step for breakables (KAN-11)
+	Spells.smash_along(get_tree(), from, global_position, 0.25)
 	_life -= delta
 	if _life <= 0.0:
 		queue_free()

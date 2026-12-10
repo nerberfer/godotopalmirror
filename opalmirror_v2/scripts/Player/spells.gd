@@ -136,6 +136,24 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 ## Damage + the scroll's own effect + the staff gem's.
 ## Spells break barrels, crates and urns they hit or land near (KAN-11). Duck-typed like the
 ## player's slide smash, to avoid a preload loop through the Prop class.
+static func smash_along(tree: SceneTree, a: Vector3, b: Vector3, radius: float) -> void:
+	var a2 := Vector2(a.x, a.z)
+	var ab := Vector2(b.x, b.z) - a2
+	var len2 := maxf(ab.length_squared(), 0.0001)
+	for node in tree.get_nodes_in_group("Strikeable"):
+		if not node.has_method("smash_radius"):
+			continue
+		var n3 := node as Node3D
+		var p2 := Vector2(n3.global_position.x, n3.global_position.z)
+		var t := clampf((p2 - a2).dot(ab) / len2, 0.0, 1.0)
+		var y := lerpf(a.y, b.y, t)
+		# props stand on the floor and are about 1-1.5 m tall: the bolt must pass at that height
+		if y < n3.global_position.y - 0.2 or y > n3.global_position.y + 1.6:
+			continue
+		if p2.distance_to(a2 + ab * t) <= float(node.call("smash_radius")) + radius:
+			node.call("struck")
+
+
 static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
 	for node in tree.get_nodes_in_group("Strikeable"):
 		if not node.has_method("smash_radius"):
