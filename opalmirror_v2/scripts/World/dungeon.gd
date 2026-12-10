@@ -1528,12 +1528,26 @@ func _ambush(i: int) -> void:
 	if cells.is_empty():
 		return
 	hud.show_message("AMBUSH!")
+	var space := get_world_3d().direct_space_state
 	for k in n:
-		var c: Vector2i = cells[gen.rng.randi_range(0, cells.size() - 1)]
-		var at := _top_of(c)
 		var e: Enemy = ENEMY_SCENES[_pick_enemy_type()].instantiate()
+		# drop in from AMBUSH_DROP up, but never from inside or above whatever is overhead (a
+		# ceiling, or the deck above a deck): clamp the drop to the headroom, and pick another
+		# spot if there's no room (KAN-27: ambushers over high decks spawned in the ceiling)
+		var at := Vector3.ZERO
+		var drop := -1.0
+		for _try in 8:
+			var c: Vector2i = cells[gen.rng.randi_range(0, cells.size() - 1)]
+			at = _top_of(c)
+			var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.UP * (AMBUSH_DROP + 4.0), 1)
+			var hit := space.intersect_ray(q)
+			var room: float = (hit.position.y - at.y) if not hit.is_empty() else 99.0
+			drop = minf(AMBUSH_DROP, room - e.body_height - 0.4)
+			if drop >= 0.2:
+				break
+		drop = maxf(drop, 0.2)
 		entities.add_child(e)
-		e.global_position = at + Vector3.UP * AMBUSH_DROP
+		e.global_position = at + Vector3.UP * drop
 		register_enemy(e, true)
 		e.killed.connect(_on_ambusher_killed.bind(i))
 		FX.burst(entities, at + Vector3.UP * 0.3, Color(1.0, 0.35, 0.3), 18, 3.5)

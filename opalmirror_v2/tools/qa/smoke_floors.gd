@@ -1,0 +1,30 @@
+extends SceneTree
+## Starts a run and walks through every floor, printing per-floor counts. Errors show in stderr.
+var _f := 0
+var _next := 0
+var _started := false
+const WAIT := 150        # frames per floor (lets the dungeon build, bake nav, spawn)
+
+func _process(_d: float) -> bool:
+	_f += 1
+	var game = root.get_node_or_null("Game")
+	if game == null:
+		return false
+	if not _started and _f > 2:
+		_started = true
+		game.start_run_as(OS.get_environment("QA_CLASS") if OS.get_environment("QA_CLASS") != "" else "guardian")
+		game.dev_run = true
+		game.god = true
+		_next = _f + WAIT
+		return false
+	if _started and _f >= _next:
+		var enemies := get_nodes_in_group("Enemy").size()
+		var chests := get_nodes_in_group("Chest").size()
+		var player = get_first_node_in_group("Player")
+		print("FLOOR %d  theme=%s  enemies=%d  chests=%d  player=%s" % [game.floor_num, LevelTheme.THEMES[LevelTheme.for_floor(game.floor_num)].id, enemies, chests, "ok" if player else "MISSING"])
+		if game.floor_num >= LevelTheme.LAST_FLOOR:
+			quit(0)
+			return true
+		game.next_floor()
+		_next = _f + WAIT
+	return false
