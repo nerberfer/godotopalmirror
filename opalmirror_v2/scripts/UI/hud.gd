@@ -75,6 +75,10 @@ var _shop_box: VBoxContainer
 var _shop_info: RichTextLabel
 var _shop_shards: Label          # "You have N coins"
 var _coin_label: Label
+var _cross: TextureRect          # the crosshair (flashes on the combo beat)
+var _streak: Label               # combo streak, just under-right of the crosshair
+var _cross_tw: Tween
+var _streak_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
 var _level_label: Label
 var _xp_bar: ProgressBar
@@ -662,6 +666,12 @@ func _build_hud() -> void:
 	var cross := _icon(ICON_CROSS)
 	_place(cross, Vector2(0.5, 0.5), Vector2(-3, -3))
 	root.add_child(cross)
+	_cross = cross
+	# combo streak ("x2", "Finisher!") by the crosshair
+	_streak = _label("", 10, Color(1.0, 0.85, 0.4))
+	_place(_streak, Vector2(0.5, 0.5), Vector2(8, 4))
+	_streak.modulate.a = 0.0
+	root.add_child(_streak)
 
 	# big centre message
 	_message = _label("", 18, C_TEXT)
@@ -675,6 +685,39 @@ func _build_hud() -> void:
 	root.add_child(_minimap)
 	# the in-game HUD must never catch the mouse (menus have their own controls)
 	_ignore_mouse(root)
+
+## The combo's beat window just opened: the crosshair flashes gold and swells for its length.
+func beat_cue(window: float) -> void:
+	if _cross == null:
+		return
+	if _cross_tw:
+		_cross_tw.kill()
+	_cross.pivot_offset = _cross.size * 0.5
+	_cross.modulate = Color(1.0, 0.85, 0.35)
+	_cross.scale = Vector2.ONE * 1.8
+	_cross_tw = create_tween().set_parallel(true)
+	_cross_tw.tween_property(_cross, "scale", Vector2.ONE, maxf(window, 0.08)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_cross_tw.tween_property(_cross, "modulate", Color.WHITE, maxf(window, 0.08))
+
+
+## A combo step landed on the beat: show the streak (or the finisher) by the crosshair.
+func beat_hit(streak: int, finisher: bool) -> void:
+	if _streak == null:
+		return
+	if _streak_tw:
+		_streak_tw.kill()
+	_streak.text = "Finisher!" if finisher else ("x%d" % streak if streak > 1 else "On the beat")
+	_streak.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3) if finisher else Color(1.0, 0.85, 0.4))
+	_streak.modulate.a = 1.0
+	_streak.pivot_offset = _streak.size * 0.5
+	_streak.scale = Vector2.ONE * (1.5 if finisher else 1.25)
+	_streak_tw = create_tween()
+	_streak_tw.tween_property(_streak, "scale", Vector2.ONE, 0.15)
+	_streak_tw.tween_interval(0.9)
+	_streak_tw.tween_property(_streak, "modulate:a", 0.0, 0.35)
+	if _cross:
+		_cross.modulate = Color(1.0, 1.0, 1.0)
+
 
 func _ignore_mouse(n: Node) -> void:
 	if n is Control:

@@ -22,6 +22,10 @@ class_name MeleeCombo
 ##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
 ##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
 ##    Holding the button never counts, so holding stays the easy way to play.
+##    The crosshair flashes when the beat window opens; a chime (rising with the streak)
+##    marks a timed step. Timed steps in a row build a streak (+12% / +20% / +30%), and the
+##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
+##    hit-stop). Timed steps that connect hand back stamina (a finisher more).
 ##
 ## Forgiving wall stops:
 ##  1. When a step starts, a shape whose path is blocked by a close wall is swapped for its
@@ -49,7 +53,12 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
 const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
-const PERFECT_DMG := 1.12        # ...and hits this much harder
+const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
+const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
+const FINISHER_STAGGER := 0.7
+const FINISHER_STOP := 0.05      # extra hit-stop
+const BEAT_STAMINA := 0.25       # stamina back when a timed step connects...
+const FINISHER_STAMINA := 0.5    # ...and when a finisher does
 const WEAKSPOT := 0.7            # contact above this share of the body's height = head
 const WHOOSH_LEAD := 0.11
 
@@ -70,6 +79,10 @@ var _buffered := false
 var _held := false
 var _perfect := false            # this step was chained on the beat
 var _perfect_next := false
+var streak := 0                  # timed steps in a row (0 = none)
+var _finisher := false           # this step is a finisher (last of the chain, on the beat)
+var _cued := false               # the beat cue has fired for this step
+var _refunded := false           # stamina already handed back for this step
 var _resume_i := -1
 var _resume_t := 0.0
 var _freeze := 0.0
@@ -153,6 +166,14 @@ func _new_chain() -> void:
 	_start_step()
 
 
+## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
+func _beat_mult() -> float:
+	if not _perfect:
+		return 1.0
+	var m: float = float(PERFECT_DMG[mini(streak - 1, PERFECT_DMG.size() - 1)])
+	return m * (FINISHER_DMG if _finisher else 1.0)
+
+
 func _on_the_beat() -> bool:
 	if phase == "follow":
 		return _t >= float(_step.follow) * 0.45
@@ -199,6 +220,13 @@ func _start_step() -> void:
 	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1)
 	_perfect = _perfect_next
 	_perfect_next = false
+	streak = streak + 1 if _perfect else 0
+	_finisher = _perfect and _ctx == "" and not _can_chain()
+	_cued = false
+	_refunded = false
+	if _perfect:
+		Sfx.play("perfect_block", -7.0 if not _finisher else -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
+		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
 	_from_pose = _pose if phase != "" else IDLE_POSE
 	phase = "wind"
@@ -251,6 +279,10 @@ func _physics_process(delta: float) -> void:
 		"active":
 			_sweep()
 		"follow":
+			if not _cued and _can_chain() and _t >= float(_step.follow) * 0.45:
+				_cued = true      # the beat window just opened: flash the crosshair for its length
+				var window := (float(_step.follow) * 0.55 + 0.1) / maxf(_speed, 0.1)
+				player.get_tree().call_group("HUD", "beat_cue", window)
 			var k := _ease_out(clampf(_t / float(_step.follow), 0.0, 1.0))
 			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			if _t >= float(_step.follow):
@@ -425,7 +457,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var crit_any := false
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
-		var mult: float = float(_step.dmg) * fall * (PERFECT_DMG if _perfect else 1.0)
+		var mult: float = float(_step.dmg) * fall * _beat_mult()
 		var contact := _contact_point(enemy, eye, b)
 		var head_hit := false
 		if _step.get("weakspot", false):
@@ -447,10 +479,20 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.apply_slow(float(_step.slow), 2.0)
 			if _step.get("expose", false):
 				enemy.set_meta("exposed", true)
-	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1)
+	if _finisher:
+		for enemy in landed_now:
+			if not enemy.is_dead:
+				enemy.stagger(FINISHER_STAGGER)
+		player.add_shake(0.3)
+		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
+	if _perfect and not _refunded:
+		_refunded = true
+		player.stamina = minf(player.stamina + (FINISHER_STAMINA if _finisher else BEAT_STAMINA), player._stamina_max())
+	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1) \
+		+ (FINISHER_STOP if _finisher else 0.0)
 	if _freeze_len > 0.0 and _hits > landed_now.size():
 		hs = 0.03                                    # already froze earlier in this swing
-	hs = minf(hs, HITSTOP_CAP)
+	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
 	_freeze = hs
 	_freeze_len = hs
 	for enemy in landed_now:
