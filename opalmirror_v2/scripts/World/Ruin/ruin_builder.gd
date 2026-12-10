@@ -18,6 +18,8 @@ const DOOR_H := 4.0
 const HALL_SPRING := 4.0
 const SHAFT_COL := Color(0.72, 0.8, 1.0)
 const REPEAT_M := 4.0
+const ARCH_H := 2.43        # the kit's arcade arch, springing line to crown (outer edge)
+const TORCH_H := 2.3        # torches sit this high on whatever they're fixed to
 
 ## wall stones: [texture, weight]. Bricks076A is the main built wall; 100 is older rougher
 ## masonry; 095 is weathered and ruinous; 083 is pale and formal.
@@ -36,6 +38,7 @@ var rng := RandomNumberGenerator.new()
 
 var _st := {}             # "kind|texture" -> SurfaceTool (kinds: floor, wall, dark, ceil, rock)
 var _steps := SurfaceTool.new()       # stair treads drawn over a smooth (collision) ramp
+var _iron := SurfaceTool.new()        # torch brackets
 var _ramp := SurfaceTool.new()        # collision only
 var _mats := {}
 var _meshes := {}         # kit piece -> Mesh
@@ -56,6 +59,7 @@ func build() -> void:
 	rng.seed = g.rng.seed + 17
 	_steps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_iron.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in g.spaces:
 		var cave: bool = s.kind == "cavern"
 		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
@@ -146,6 +150,7 @@ func _commit() -> void:
 		(high if kind == "ceil" else low).append([_st[key], _mat(kind, tex), true])
 	low.append([_steps, _mat("floor", "Ground103"), false])
 	low.append([_ramp, null, true])
+	low.append([_iron, PropMesh.iron, false])
 	CorridorBuilder._commit(solid, low)
 	CorridorBuilder._commit(roof, high)
 	# kit pieces: one MultiMesh per piece and stone
@@ -396,12 +401,33 @@ func _doorways(s: Dictionary) -> void:
 		_kit("doorway", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos))
 
 
-func _torch(pos: Vector3) -> void:
+## A torch fixed to a surface: `on` is a point on the surface (at floor level), `out` points
+## away from it into the room. An iron bracket runs from the surface to the torch, so no
+## torch ever floats. Every torch goes through here.
+func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
+	out.y = 0.0
+	out = out.normalized()
+	var at := on + out * 0.3 + Vector3.UP * h
 	var tch = TORCH_SCENE.instantiate()
 	props.add_child(tch)
-	tch.global_position = pos
+	tch.global_position = at
 	(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
 	(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
+	var side := out.cross(Vector3.UP)
+	var wall := on + Vector3.UP * (h - 0.25)
+	_bar(wall, at - Vector3.UP * 0.12, side, 0.035)                          # the arm
+	_bar(wall - Vector3.UP * 0.12, wall + Vector3.UP * 0.12 + out * 0.02, side, 0.05)   # the wall plate
+
+
+func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
+	var d := (b - a).normalized()
+	var u := side.normalized() * r
+	var w := d.cross(side).normalized() * r
+	var ca := [a - u - w, a + u - w, a + u + w, a - u + w]
+	var cb := [b - u - w, b + u - w, b + u + w, b - u + w]
+	for k in 4:
+		var j := (k + 1) % 4
+		quad(_iron, ca[k], ca[j], cb[j], cb[k])
 
 
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
@@ -432,7 +458,7 @@ func _nave(s: Dictionary) -> void:
 	# the arch's own span, so nothing is stretched)
 	var bay: float = s.bay
 	var nb := int(floor((L - 2.0) / bay))
-	var pier_top := spring - 3.1                                 # the arch above reaches the springing
+	var pier_top := spring - ARCH_H                              # the arch above reaches the springing
 	var off: float = W * 0.5 - s.aisle
 	var arch_basis := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
 	for side: float in [-1.0, 1.0]:
@@ -446,13 +472,13 @@ func _nave(s: Dictionary) -> void:
 			_pillar("pier", p, pier_top, broken)
 			if broken:
 				_fallen(p + ac * side * -1.6)
-			elif rng.randf() < 0.35:
-				_torch(p - ac * side * 0.72 + Vector3.UP * 2.3)
+			elif k % 2 == 1 and pier_top > TORCH_H + 0.6:
+				_torch(p - ac * side * 0.62, -ac * side)       # matching pairs: the same piers on both arcades
 			row.append([p, broken])
 		for k in row.size() - 1:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
-				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top), "none")
+				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
 	# shallow alcoves in the outer walls, in bays without a doorway
 	if spring >= 6.0:
 		for side: float in [-1.0, 1.0]:
@@ -464,7 +490,10 @@ func _nave(s: Dictionary) -> void:
 					continue
 				var inward := -ac * side
 				var b := Basis(inward.cross(Vector3.UP), Vector3.UP, inward)
-				_kit("wall_alcove" if rng.randf() < 0.6 else "wall_alcove_triple", Transform3D(b, p + inward * 0.15))
+				var single := rng.randf() < 0.6
+				_kit("wall_alcove" if single else "wall_alcove_triple", Transform3D(b, p + inward * 0.15))
+				if single:
+					_torch(p + inward * 0.1, inward, 1.1)          # a light set in the niche, above its sill
 	# the vault: a pointed barrel vault, one section per bay, ribs at the bay lines with a
 	# carved boss at each rib's crown; a bay or two has caved in
 	var n_arc := 12
@@ -509,8 +538,8 @@ func _nave(s: Dictionary) -> void:
 			continue
 		var to_mid := -ax * e
 		_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
-		_torch(c + ax * e * (L * 0.5 - 0.35) + ac * 2.0 + Vector3.UP * 2.4)
-		_torch(c + ax * e * (L * 0.5 - 0.35) - ac * 2.0 + Vector3.UP * 2.4)
+		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
+			_torch(c + ax * e * L * 0.5 + ac * sd * 2.4, to_mid)
 		break
 
 
@@ -526,9 +555,10 @@ func _rotunda(s: Dictionary) -> void:
 		var p := Vector3(poly[k].x, y, poly[k].y)
 		var inward := (c - p).normalized()
 		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.9) and _clear(p + inward * 0.5, 0.5):
-			_pillar("column", p + inward * 0.5, spring, rng.randf() < 0.15)          # columns ring the walls
-			if k % 3 == 0:
-				_torch(p + inward * 1.0 + Vector3.UP * 2.3)
+			var broken := rng.randf() < 0.15
+			_pillar("column", p + inward * 0.5, spring, broken)                       # columns ring the walls
+			if k % 2 == 0 and not broken:
+				_torch(p + inward * 0.92, inward)                                      # every other column, facing the middle
 	# a low dome in rings, open at the top (an oculus); sometimes caved in wide
 	var caved := rng.randf() < 0.5
 	var hole := R * (0.55 if caved else 0.22)
@@ -598,9 +628,13 @@ func _cavern(s: Dictionary) -> void:
 		var t := wall_dir.cross(Vector3.UP)
 		for side: float in [-1.0, 1.0]:
 			_pillar("column", arch_c + t * side * 2.1, 3.2)
-		_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2), "none")
-		_torch(arch_c + Vector3.UP * 2.2 - wall_dir * 0.2)
-	_torch(c + dir * R * 0.4 + Vector3.UP * 2.1)
+		_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2))
+		_torch(arch_c + t * 2.1 - wall_dir * 0.42, -wall_dir)          # on the arch's column, facing the room
+	for d in s.doors:                                                  # a pair framing every doorway, on the flat rock
+		var n: Vector3 = d.normal
+		var tt := n.cross(Vector3.UP)
+		for sd: float in [-1.0, 1.0]:
+			_torch(d.pos + tt * sd * 2.7, -n)
 
 
 ## Caverns: give each doorway a straight stretch of wall (the outline's corners near it are
@@ -738,7 +772,18 @@ func _chamber(s: Dictionary) -> void:
 		var b: Vector2 = s.poly[idx[k + 1]]
 		var cc: Vector2 = s.poly[idx[k + 2]]
 		tri(_s("ceil"), Vector3(a.x, y + H, a.y), Vector3(b.x, y + H, b.y), Vector3(cc.x, y + H, cc.y))
-	_torch(s.center + Vector3.UP * 2.3 + Vector3.RIGHT.rotated(Vector3.UP, s.angle) * (s.r - 0.5))
+	var poly: PackedVector2Array = s.poly
+	var far_k := 0
+	var far_d := -1.0
+	for k in poly.size():
+		var m := (poly[k] + poly[(k + 1) % poly.size()]) * 0.5
+		var dd := _door_dist(s, m)
+		if dd > far_d:
+			far_d = dd
+			far_k = k
+	var wm := (poly[far_k] + poly[(far_k + 1) % poly.size()]) * 0.5
+	var wpos := Vector3(wm.x, y, wm.y)
+	_torch(wpos, (s.center - wpos))                                       # on the wall furthest from the doorways
 	if rng.randf() < 0.5:
 		_fallen(s.center + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)))     # (drums skip the clear zones)
 
@@ -778,7 +823,7 @@ func _hall(l: Dictionary) -> void:
 				quad(_s("ceil"), prev.arc[k], prev.arc[k + 1], cur.arc[k + 1], cur.arc[k])
 			walked += Vector3(p - prev.p).length()
 			if walked > next_torch and i < path.size() - 2:
-				_torch(p + r * torch_side * (hw - 0.22) + Vector3.UP * 2.2)
+				_torch(p + r * torch_side * hw, -r * torch_side, 2.2)            # on the hallway wall
 				torch_side = -torch_side
 				next_torch = walked + rng.randf_range(8.0, 11.0)
 			if i % 5 == 0:

@@ -198,11 +198,15 @@ def drum_fallen(length=1.0):
         v.co = Vector((v.co.x, v.co.z, v.co.y + r))
     return m
 
-def arch_arcade(span=4.2):
+def arch_arcade(span=4.2, t=0.55):
+    """An arcade arch for one bay. Its OUTER edge lands exactly on the pier centres
+    (x = +-span/2), so neighbouring arches meet side by side over a pier and never cross.
+    The soffit (inner curve) spans span - 2t. Origin at the middle of the springing line."""
     m = M()
-    pts, nrm = arch_curve(span, 0.62, 14)
-    # moulded arch: a stepped soffit (two orders) seen from both faces
-    prof = [(0.0, -0.22), (0.0, 0.22), (-0.18, 0.22), (-0.18, 0.4), (-0.55, 0.4), (-0.55, -0.4), (-0.18, -0.4), (-0.18, -0.22)]
+    w_in = span - 2 * t
+    pts, nrm = arch_curve(w_in, 0.62, 14)
+    # moulded arch, two orders, growing outward (away from the arch's centre) from the soffit
+    prof = [(0.0, -0.22), (0.0, 0.22), (-0.18, 0.22), (-0.18, 0.4), (-t, 0.4), (-t, -0.4), (-0.18, -0.4), (-0.18, -0.22)]
     m.sweep(pts, nrm, prof)
     return m
 
