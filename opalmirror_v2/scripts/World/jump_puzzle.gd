@@ -4,13 +4,15 @@ class_name JumpPuzzle
 ## chest at the top. The climb is a chain of "beats" - each one a single movement
 ## challenge - joined by as few plain hops as it takes to gain height:
 ##
-##   everyone   chimney  two facing glowing walls; wall-jump between them to a ledge
-##                       2.5-2.9 m up (the height gate, spread evenly up the shaft)
+##   everyone   chimney  two facing glowing walls; kick between them to a ledge 3.4-3.6 m
+##                       up - one kick isn't enough, two are (some are open: no floor)
+##              kick     a lone plate out in the room: jump at it, kick off, land on a
+##                       ledge beside where you started, 2.2-2.6 m higher
 ##              leap     a gap across the room only a dash-jump clears (1 stamina)
 ##              duct     a slide tunnel: a low ceiling over a crumbling floor - crouch-
 ##                       walking is too slow, sliding gets you through
 ##              pillar   a column between two ledges along a wall: air-strafe around it
-##              drop     a long jump across the room to a ledge 2 m lower
+##              (drop     a long jump to a ledge 2 m lower - not dealt any more, see TECH_BEATS)
 ##   Grappler   ring        a ledge 3-4 m up with a ring partway to zip from
 ##              ring_gap    a high ledge across the room with a ring over the gap
 ##              ring_track  the same, but the ring slides back and forth
@@ -27,6 +29,10 @@ class_name JumpPuzzle
 ##                       appear for a few seconds
 ##              grate    a grate across the path that only Blink gets through
 ##
+## The route goes one way round the room, every beat climbs (so ledges two steps apart
+## are always more than a jump apart in height), and nothing hangs within 3.5 m above a
+## ledge. A layout is rejected if a skilled player could get round a beat with a dash-jump
+## or a kick off some other wall (_skippable).
 ## Gaps come from measured movement (tools/qa/reach_test.gd): a running jump clears
 ## 6.0 m, crouch-walking 5.4, a dash-jump 12.8, + air dash 14.0; a jump peaks 1.04 m up
 ## and you mantle ledges 0.9 m above your feet. From floor 3 some plain ledges crumble.
@@ -39,9 +45,11 @@ const MANTLE := 0.9            # Player.MANTLE_REACH
 const JUMP_CLIMB := 1.94       # jump apex (1.04) + mantle: the most a plain jump climbs
 const RUN_REACH := 6.0         # measured, same height
 const DASH_REACH := 12.8       # measured: ground dash + jump
-const HEADROOM := 3.0          # vertical clearance between overlapping platforms
+const HEADROOM := 3.5          # nothing hangs lower than this over a ledge (you jump ~3.3 m high, head included)
 const I0 := 1.35               # usual distance of a platform's centre from the walls
-const SHAFT_DY := Vector2(2.5, 2.9)   # clean wall jumps on base gear reach ~3.2; jump + mantle 1.94
+const SHAFT_DY := Vector2(3.4, 3.6)   # measured (vault_moves_test chimney): two kicks + mantle 3.92, one kick 3.23
+const KICK1 := 3.25            # most one wall kick (from a jump) + mantle climbs
+const KICK2 := 3.95            # ... two kicks between two walls
 const SHAFT_GAP := 1.1          # half the space between the two plates (inner faces)
 const CRUMBLE_GLOW := Color(1.0, 0.32, 0.18)
 const RING_RANGE := 7.0          # Player.RING_RANGE: rings only catch from this close
@@ -52,7 +60,12 @@ const SOLID_BELOW := 2.8       # platforms this low are solid to the floor; high
 const BLINK := 7.0             # Spells.BLINK_DIST
 const DUCT_LOW := 1.5          # duct ceiling above the floor (Player.LOW_H 1.3 fits, 2.3 doesn't)
 
-const TECH_BEATS := ["leap", "duct", "pillar", "drop"]
+const TECH_BEATS := ["leap", "duct", "pillar", "kick", "kick"]   # kick plates come up twice as often
+## (the "drop" beat still exists but isn't dealt: a ledge 2 m down puts the climb after it
+## back within a jump of the ledges before, so those beats could be skipped)
+## Beats whose whole point is a ledge you can't reach without their move: checked so that
+## a plain jump, dash-jump or a kick off some other wall doesn't get you there anyway.
+const REACH_BEATS := ["shaft", "leap", "kick", "ring", "ring_gap", "ring_track", "pull", "boltjump", "rune", "grate", "crack"]
 const CLASS_BEATS := {
 	"grappler": ["ring", "ring_gap", "ring_track", "pull"],
 	"guardian": ["sled", "turret", "crack"],
@@ -80,6 +93,8 @@ var gates: Array[String] = []    # chimneys placed (QA)
 var beats: Array[String] = []    # every beat placed, in order (QA)
 var height := 8.0
 var ok := false
+var why := {}                 # QA: why strict attempts were rejected
+var tries := 0                 # QA: which attempt worked (over 20 = the strict checks were relaxed)
 var chest := -1                # index of the chest ledge (shortcut steps are added after it)
 
 var _r0 := Vector2.ZERO        # world (x,z) corners of the largest open rectangle in the room
@@ -116,14 +131,32 @@ func plan(g: DungeonGenerator, i: int, f: int, cell_to_world: Callable, scale: f
 	_find_rect()
 	_find_doors()
 	var t := clampf((f - 1) / 7.0, 0.0, 1.0)
-	var target := minf(7.0 + 1.0 * (f - 1), 16.0)
+	var target := minf(7.0 + 0.9 * (f - 1), 15.0)
 	var n := _gate_count(f)
-	for attempt in 30:
-		if attempt == 15 and n > 0:
+	for attempt in 20:
+		if attempt == 12 and n > 0:
 			n -= 1          # stubborn room: one chimney fewer
-		if _try(t, target, n, attempt < 20):
+		if _try(t, target, n, true):
 			ok = true
+			tries = attempt + 1
 			break
+	if not ok:
+		# nothing passed every check: of 12 relaxed layouts keep the one with the fewest skips
+		var best := {}
+		var best_score := 1e9
+		for attempt in 12:
+			if not _try(t, target, n, false):
+				continue
+			var score := float(_skip_count()) * 10.0
+			for bn in CLASS_BEATS[cls]:
+				score -= 3.0 * beats.count(bn)
+			if score < best_score:
+				best_score = score
+				best = _snapshot()
+				tries = 21 + attempt
+		if not best.is_empty():
+			_restore(best)
+			ok = true
 	if not ok:
 		ok = _try(0.0, minf(target, 6.0), 0, false)
 	var top := 4.0
@@ -156,7 +189,7 @@ func _gate_count(f: int) -> int:
 ## How many class showpieces and movement-tech beats this floor wants.
 func _deck() -> Array:
 	var n_cls := 1 if floor_n <= 1 else (2 if floor_n <= 4 else 3)
-	var n_tech := clampi(1 + floor_n / 3, 1, 4)
+	var n_tech := clampi(2 + floor_n / 3, 2, 5)
 	var out: Array = []
 	var pool: Array = CLASS_BEATS[cls].duplicate()
 	pool.shuffle()
@@ -329,13 +362,13 @@ func _clear(p: Vector2, half: float, top: float, ignore: int) -> bool:
 		if _gap(p, half, q.p, q.half) < 0.5 and absf(top - q.top) < HEADROOM:
 			return false
 	var fp := Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0).grow(0.3)
-	for kk in kicks + blocks:
+	for kk in _solids():
 		var r: Rect2 = kk.rect
-		if fp.intersects(r) and top > kk.y0 - 2.4 and top < kk.y1 + 0.3:
+		if fp.intersects(r) and top > kk.y0 - HEADROOM and top < kk.y1 + 0.3:
 			return false
 	for rm in ramps:
 		for rp in rm.pts:
-			if _gap(p, half, Vector2(rp.x, rp.z), rm.w * 0.5) < 0.4 and top > rp.y - 2.4 and top < rp.y + HEADROOM:
+			if _gap(p, half, Vector2(rp.x, rp.z), rm.w * 0.5) < 0.4 and top > rp.y - HEADROOM and top < rp.y + HEADROOM:
 				return false
 	var pts: Array = []
 	pts.append_array(rings)
@@ -350,6 +383,20 @@ func _clear(p: Vector2, half: float, top: float, ignore: int) -> bool:
 	if _wall_dist(p) < half + 0.05:
 		return false
 	return true
+
+
+## Everything solid that isn't a ledge: plates, blocks and switch targets, as {rect, y0, y1}.
+func _solids() -> Array:
+	var out: Array = []
+	out.append_array(kicks)
+	out.append_array(blocks)
+	for tg in targets:
+		var pos: Vector3 = tg.pos
+		if tg.kind == "rune":
+			out.append({"rect": Rect2(Vector2(pos.x, pos.z) - Vector2(0.45, 0.45), Vector2(0.9, 0.9)), "y0": pos.y - 0.45, "y1": pos.y + 0.45})
+		else:
+			out.append({"rect": Rect2(Vector2(pos.x, pos.z) - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), "y0": pos.y - 0.6, "y1": pos.y + 1.8})
+	return out
 
 
 func _mover_points() -> Array:
@@ -373,7 +420,7 @@ func _path_clear(p0: Vector2, y0: float, p1: Vector2, y1: float, ignore: Array) 
 			var pl: Dictionary = plats[j]
 			if _gap(q, 0.5, pl.p, pl.half) < 0.2 and y > float(pl.top) - 2.6 and y < float(pl.top) + 0.4:
 				return false
-		for kk in kicks + blocks:
+		for kk in _solids():
 			var r: Rect2 = kk.rect
 			if r.grow(0.5).has_point(q) and y > kk.y0 - 2.4 and y < kk.y1 + 0.2:
 				return false
@@ -394,6 +441,11 @@ func _across(a: Dictionary, lo: float, hi: float, dy: float, hb: float) -> Dicti
 	for inset in [I0, I0 + 1.0]:
 		var u := 0.0
 		while u < per:
+			# keep going the same way round: land 15-60% of a lap further on
+			var ahead := fposmod((u - float(a.u)) * _dir, per)
+			if ahead < per * 0.15 or ahead > per * 0.6:
+				u += 0.4
+				continue
 			var at := _at(u, inset)
 			var g := _gap(a.p, a.half, at.p, hb)
 			if g >= lo and g <= hi and _clear(at.p, hb, top, -1) \
@@ -458,8 +510,8 @@ func _try(t: float, target: float, n_gates: int, strict: bool) -> bool:
 			hops_in_row = 0
 			continue
 		var did := false
-		# beat to beat where we can; a plain hop between them only for height or room
-		if a.top < target - 1.0 and not deck.is_empty() and (hops_in_row >= 1 or rng.randf() < 0.7):
+		# beat to beat; a plain hop between them only when no beat fits here
+		if a.top < target - 1.0 and not deck.is_empty():
 			for name in deck.duplicate():
 				if _beat(name, a, t):
 					deck.erase(name)
@@ -469,7 +521,10 @@ func _try(t: float, target: float, n_gates: int, strict: bool) -> bool:
 		if did:
 			hops_in_row = 0
 			continue
-		var dy := rng.randf_range(lerpf(0.8, 1.1, t), lerpf(1.3, 1.75, t))
+		if hops_in_row >= 3 and strict:
+			why["hops"] = int(why.get("hops", 0)) + 1
+			return false          # stairs, not a puzzle
+		var dy := rng.randf_range(lerpf(1.2, 1.4, t), lerpf(1.6, 1.8, t))
 		var final_hop: bool = a.top + dy >= target
 		if not _hop_basic(a, t, dy, final_hop):
 			return false
@@ -477,9 +532,18 @@ func _try(t: float, target: float, n_gates: int, strict: bool) -> bool:
 	if not gate_at.is_empty():
 		return false
 	# a vault that skipped most of its beats is just stairs: reroll (early attempts only)
-	if strict and wanted - deck.size() < maxi(1, wanted - 1):
+	var cls_placed := 0
+	for bn in beats:
+		if bn in CLASS_BEATS[cls]:
+			cls_placed += 1
+	var cls_wanted := 1 if floor_n <= 1 else 2
+	if strict and cls_placed < cls_wanted:
+		why["beats_missing"] = int(why.get("beats_missing", 0)) + 1
 		return false
 	chest = plats.size() - 1
+	if strict and _skippable():
+		why["skip:" + _skip_note] = int(why.get("skip:" + _skip_note, 0)) + 1
+		return false
 	return true
 
 
@@ -488,6 +552,7 @@ func _beat(name: String, a: Dictionary, t: float) -> bool:
 		"leap": return _beat_leap(a, t)
 		"duct": return _beat_duct(a, t)
 		"pillar": return _beat_pillar(a, t)
+		"kick": return _beat_kick(a, t)
 		"drop": return _beat_drop(a, t)
 		"ring": return _beat_ring(a, t)
 		"ring_gap": return _beat_ring_gap(a, t, false)
@@ -508,12 +573,8 @@ func _hop_basic(a: Dictionary, t: float, dy: float, final_hop: bool) -> bool:
 	var plain := _plain_reach(dy)
 	var want: float
 	var max_gap: float
-	if not final_hop and t > 0.2 and rng.randf() < lerpf(0.1, 0.25, t):
-		want = plain * rng.randf_range(1.15, 1.35)      # dash hop
-		max_gap = want + 0.3
-	else:
-		max_gap = plain * 0.95
-		want = minf(lerpf(0.75, 0.9, t) * plain * rng.randf_range(0.95, 1.0), max_gap)
+	max_gap = plain * 0.95
+	want = minf(lerpf(0.7, 0.85, t) * plain * rng.randf_range(0.95, 1.0), max_gap)
 	var top: float = a.top + dy
 	for inset_try in [move_toward(a.inset, I0, 1.0), I0 + 1.0, I0 + 2.0]:
 		var inset: float = inset_try
@@ -532,37 +593,81 @@ func _hop_basic(a: Dictionary, t: float, dy: float, final_hop: bool) -> bool:
 	return false
 
 
-## Chimney: A sits between two tall plates; the next ledge is just past the far end,
-## SHAFT_DY higher. Climb by wall-jumping between the plates.
+## Chimney: two facing glowing plates and a ledge SHAFT_DY up past their far end; climb by
+## kicking between them (it takes both kicks). Either A sits between the plates, or (open
+## chimney) the plates stand just past A over thin air and you jump in from the side.
 func _hop_shaft(a: Dictionary, t: float) -> bool:
 	var room_half := minf(_r1.x - _r0.x, _r1.y - _r0.y) * 0.5
-	if a.inset > I0 + 0.3 or a.half > SHAFT_GAP - 0.15 or I0 + SHAFT_GAP + 0.3 > room_half - 0.3:
+	if a.inset > I0 + 0.3 or I0 + SHAFT_GAP + 0.3 > room_half - 0.3:
 		return false
+	var open: bool = a.half > SHAFT_GAP - 0.15 or rng.randf() < 0.5
 	var out: Vector2 = _at(a.u, a.inset).out
 	var hb := maxf(_half(t), 0.8)
-	var ub: float = a.u + _dir * (a.half + 0.25 + hb)
+	var length := 2.0 * minf(a.half, 0.8) + 0.4
+	var cu: float = a.u if not open else a.u + _dir * (a.half + 0.4 + length * 0.5)
+	var ub: float = cu + _dir * (length * 0.5 + 0.05 + hb)
 	for probe in [a.u - _dir * (a.half + 0.5), ub + _dir * (hb + 0.3)]:
 		if _at(probe, I0).out != out:
 			return false
+	var cp: Vector2 = _at(cu, a.inset).p
 	var at := _at(ub, a.inset)
 	var top: float = a.top + rng.randf_range(SHAFT_DY.x, SHAFT_DY.y)
 	var tang := Vector2(absf(out.y), absf(out.x))
-	var length: float = 2.0 * a.half + 0.4
 	var new_kicks: Array = []
 	for side in [1.0, -1.0]:
-		var centre: Vector2 = a.p + out * (SHAFT_GAP + 0.15) * side
+		var centre: Vector2 = cp + out * (SHAFT_GAP + 0.15) * side
 		var size := tang * length + Vector2(absf(out.x), absf(out.y)) * 0.3
-		new_kicks.append({"rect": Rect2(centre - size * 0.5, size), "y0": a.top - 0.5, "y1": top + 0.6})
-	if not _clear(at.p, hb, top, plats.size() - 1):     # beside A and under 3 m up: that's the point
+		new_kicks.append({"rect": Rect2(centre - size * 0.5, size), "y0": a.top - (2.5 if open else 0.5), "y1": top + 0.6})
+	if not _clear(at.p, hb, top, plats.size() - 1):     # beside A and only ~3.3 m up: that's the point
 		return false
 	for kick in new_kicks:
 		for k in plats.size() - 1:
 			var q: Dictionary = plats[k]
 			var fp: Rect2 = Rect2(q.p - Vector2(q.half, q.half), Vector2(q.half, q.half) * 2.0).grow(0.3)
-			if fp.intersects(kick.rect) and q.top > kick.y0 - 2.0 and q.top < kick.y1 + 0.3:
+			if fp.intersects(kick.rect) and q.top > kick.y0 - HEADROOM and q.top < kick.y1 + 0.3:
 				return false
+	var bi := _add(at.p, top, hb, a.inset, ub, "shaft")
+	for kick in new_kicks:
+		kick["owner"] = bi
 	kicks.append_array(new_kicks)
-	_add(at.p, top, hb, a.inset, ub, "shaft")
+	return true
+
+
+## Kick plate: a lone glowing plate out in the room facing A. Jump at it on a slant, kick off
+## at the top of the jump, and you come back to land on B - beside A along the wall, 2.2-2.6 m
+## higher (a jump and mantle tops out at 1.94; one kick + mantle at 3.16).
+func _beat_kick(a: Dictionary, t: float) -> bool:
+	var hb := maxf(_half(t), 0.65)
+	var cd := rng.randf_range(3.1, 3.6)              # A centre to B centre, along the wall
+	if cd - a.half - hb < 0.6:
+		return false
+	var ub: float = a.u + _dir * cd
+	if not _straight(a.u, ub + _dir * hb, a.inset):
+		return false
+	var at := _at(ub, a.inset)
+	var out: Vector2 = at.out
+	var top: float = a.top + rng.randf_range(2.2, 2.6)
+	if not _clear(at.p, hb, top, -1):
+		return false
+	var mid: Vector2 = _at(a.u + _dir * cd * 0.5, a.inset).p
+	var face := maxf(a.half, hb) + 2.2               # from the ledges' centre line to the plate face
+	var centre: Vector2 = mid - out * (face + 0.15)
+	if _wall_dist(centre) < 1.2:
+		return false
+	var tang := Vector2(absf(out.y), absf(out.x))
+	var size := tang * 2.4 + Vector2(absf(out.x), absf(out.y)) * 0.3
+	var plate := {"rect": Rect2(centre - size * 0.5, size), "y0": a.top - 0.6, "y1": a.top + 3.2}
+	for k in plats.size():
+		var q: Dictionary = plats[k]
+		var fp: Rect2 = Rect2(q.p - Vector2(q.half, q.half), Vector2(q.half, q.half) * 2.0).grow(0.4)
+		if fp.intersects(plate.rect) and q.top > plate.y0 - HEADROOM and q.top < plate.y1 + 0.3:
+			return false
+	for kk in _solids():
+		if (kk.rect as Rect2).grow(0.6).intersects(plate.rect) and plate.y1 > kk.y0 and plate.y0 < kk.y1:
+			return false
+	var bi := _add(at.p, top, hb, a.inset, ub, "kick")
+	plate["owner"] = bi
+	kicks.append(plate)
 	return true
 
 
@@ -570,10 +675,10 @@ func _hop_shaft(a: Dictionary, t: float) -> bool:
 
 ## Leap: a ledge across the room that only a dash-jump reaches.
 func _beat_leap(a: Dictionary, t: float) -> bool:
-	var dy := rng.randf_range(-0.8, 0.3)
+	var dy := rng.randf_range(1.0, 1.4)
 	var hb := maxf(_half(t), 0.7)
-	var lo := _plain_reach(dy) + 1.6
-	var c := _across(a, lo, minf(lo + 3.0, DASH_REACH - 2.2), dy, hb)
+	var lo := _plain_reach(dy) + 1.5
+	var c := _across(a, lo, lo + 2.0, dy, hb)
 	if c.is_empty():
 		return false
 	_add(c.p, a.top + dy, hb, c.inset, c.u, "leap")
@@ -582,17 +687,20 @@ func _beat_leap(a: Dictionary, t: float) -> bool:
 
 ## Duct: from A, slide into a tunnel (low ceiling) whose floor crumbles, out onto C.
 func _beat_duct(a: Dictionary, t: float) -> bool:
+	if a.half < 0.85:
+		return false          # needs a run-up to slide in
 	var th := 1.3                     # tunnel ledge half-size: 2.6 m long
 	var ch := maxf(_half(t), 0.8)
 	var top: float = a.top
 	var ut: float = a.u + _dir * (a.half + 0.2 + th)
-	var uc: float = ut + _dir * (th + 0.2 + ch)
+	var uc: float = ut + _dir * (th + 0.7 + ch)
 	if not _straight(a.u, uc + _dir * ch, a.inset):
 		return false
 	var tp: Vector2 = _at(ut, a.inset).p
 	var cp: Vector2 = _at(uc, a.inset).p
 	var ai := plats.size() - 1
-	if not _clear(tp, th, top, ai) or not _clear(cp, ch, top, ai):
+	var ctop := top + rng.randf_range(1.0, 1.2)       # out of the tunnel and up
+	if not _clear(tp, th, top, ai) or not _clear(cp, ch, ctop, ai):
 		return false
 	var bar_rect := Rect2(tp - Vector2(th, th), Vector2(th, th) * 2.0).grow(0.05)
 	var bar := {"rect": bar_rect, "y0": top + DUCT_LOW, "y1": top + DUCT_LOW + 1.8, "kind": "bar"}
@@ -604,13 +712,13 @@ func _beat_duct(a: Dictionary, t: float) -> bool:
 	var ti := _add(tp, top, th, a.inset, ut, "duct")
 	plats[ti].crumble = true
 	blocks.append(bar)
-	_add(cp, top, ch, a.inset, uc, "duct")
+	_add(cp, ctop, ch, a.inset, uc, "duct")
 	return true
 
 
 ## Pillar: the next ledge along the wall, with a column in the way - curve around it.
 func _beat_pillar(a: Dictionary, t: float) -> bool:
-	var dy := rng.randf_range(-0.2, 0.5)
+	var dy := rng.randf_range(1.0, 1.3)
 	var hb := _half(t)
 	var g := _plain_reach(dy) * rng.randf_range(0.72, 0.8)
 	var ub: float = a.u + _dir * (a.half + g + hb)
@@ -749,10 +857,10 @@ func _beat_pull(a: Dictionary, t: float) -> bool:
 ## Sled: a ramp down from A along the wall, then a jump (anywhere across the room) that
 ## a run doesn't clear but a shield sled (or a dash) does.
 func _beat_sled(a: Dictionary, t: float) -> bool:
-	var drop := rng.randf_range(2.0, 2.6)
+	var drop := rng.randf_range(1.8, 2.3)
 	if a.top - drop < 1.0:
 		return false
-	var length := drop / tan(deg_to_rad(rng.randf_range(24.0, 28.0)))
+	var length := drop / tan(deg_to_rad(rng.randf_range(26.0, 30.0)))
 	var w := 1.6
 	var u0: float = a.u + _dir * a.half
 	var u1: float = u0 + _dir * length
@@ -782,27 +890,28 @@ func _beat_sled(a: Dictionary, t: float) -> bool:
 	return true
 
 
-## Turret: three narrow ledges in a row along the wall, a turret at the far end firing
+## Turret: two narrow ledges in a row along the wall, a turret at the far end firing
 ## back down the row.
 func _beat_turret(a: Dictionary, t: float) -> bool:
 	var nh := 0.5
 	var u: float = a.u
 	var prev: Dictionary = a
-	var top: float = a.top + rng.randf_range(0.0, 0.4)
+	var rise := rng.randf_range(0.7, 0.9)       # each ledge of the row a step up
+	var top: float = a.top + rise * 2.0
 	var ids: Array = []
 	var ai := plats.size() - 1
 	var ps: Array = []
-	for k in 3:
-		var g := rng.randf_range(1.3, 1.9)
+	for k in 2:
+		var g := rng.randf_range(1.2, 1.6)
 		u = prev.u + _dir * (prev.half + g + nh) if k > 0 else a.u + _dir * (a.half + g + nh)
 		var at := _at(u, a.inset)
 		ps.append({"p": at.p, "u": u})
 		prev = {"u": u, "half": nh}
-	var post_u: float = u + _dir * (nh + 1.4)
+	var post_u: float = u + _dir * (nh + 1.1)
 	if not _straight(a.u, post_u + _dir * 0.6, a.inset):
 		return false
-	for q in ps:
-		if not _clear(q.p, nh, top, ai):
+	for k in ps.size():
+		if not _clear(ps[k].p, nh, a.top + rise * (k + 1), ai):
 			return false
 	var post_p: Vector2 = _at(post_u, a.inset).p
 	var post := {"rect": Rect2(post_p - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), "y0": top - 1.0, "y1": top + 1.0, "kind": "post"}
@@ -810,8 +919,8 @@ func _beat_turret(a: Dictionary, t: float) -> bool:
 		var q: Dictionary = plats[k]
 		if _gap(q.p, q.half, post_p, 0.4) < 0.4 and float(q.top) > post.y0 - 2.4 and float(q.top) < post.y1 + 0.3:
 			return false
-	for q in ps:
-		ids.append(_add(q.p, top, nh, a.inset, q.u, "turret"))
+	for k in ps.size():
+		ids.append(_add(ps[k].p, a.top + rise * (k + 1), nh, a.inset, ps[k].u, "turret"))
 	blocks.append(post)
 	var aim2: Vector2 = (a.p - post_p).normalized()
 	targets.append({"kind": "turret", "pos": Vector3(post_p.x, top + 1.35, post_p.y), "aim": Vector3(aim2.x, 0, aim2.y),
@@ -826,7 +935,7 @@ func _beat_wall(a: Dictionary, t: float, kind: String) -> bool:
 	if not _straight(a.u, ub + _dir * hb, a.inset):
 		return false
 	var at := _at(ub, a.inset)
-	var top: float = a.top
+	var top: float = a.top + rng.randf_range(0.9, 1.2)     # bash through, then up
 	if not _clear(at.p, hb, top, plats.size() - 1):
 		return false
 	var seam: Vector2 = _at(a.u + _dir * (a.half + 0.175), a.inset).p
@@ -838,18 +947,18 @@ func _beat_wall(a: Dictionary, t: float, kind: String) -> bool:
 	return true
 
 
-## A wall panel across the path at `seam`: from the room wall out past the ledges by 1.6 m,
-## from below the ledge to 3.2 m above it.
+## A wall panel across the path at `seam`: from the room wall out past the ledges by 3 m,
+## from below the ledge to 4.2 m above it.
 func _panel(seam: Vector2, out: Vector2, a: Dictionary, half: float, kind: String) -> Dictionary:
 	var tang := Vector2(absf(out.y), absf(out.x))
 	var across := Vector2(absf(out.x), absf(out.y))
-	var reach: float = a.inset + half + 1.6          # wall to past the outer edge
+	var reach: float = a.inset + half + 3.0          # wall to well past the outer edge: no way round
 	var wall_pt: Vector2 = seam + out * a.inset
 	var centre: Vector2 = wall_pt - out * reach * 0.5
 	var size: Vector2 = tang * 0.35 + across * reach
 	var r := Rect2(centre - size * 0.5, size)
 	var y0: float = a.top - 0.8
-	var y1: float = a.top + 3.2
+	var y1: float = a.top + 4.2
 	for k in plats.size() - 1:
 		var q: Dictionary = plats[k]
 		if Rect2(q.p - Vector2(q.half, q.half), Vector2(q.half, q.half) * 2.0).grow(0.3).intersects(r) \
@@ -862,15 +971,15 @@ func _panel(seam: Vector2, out: Vector2, a: Dictionary, half: float, kind: Strin
 
 ## Grate (only Blink gets through) between A and a runway along the wall.
 func _beat_grate(a: Dictionary, t: float) -> bool:
-	var gap := 2.5
-	var rh := 0.8
+	var gap := 2.4
+	var rh := 1.2                     # two 2.4 m ledges: wherever on A you blink from, you land on one
 	var u1: float = a.u + _dir * (a.half + gap + rh)
-	var u3: float = u1 + _dir * rh * 4.0
+	var u3: float = u1 + _dir * rh * 2.0
 	if not _straight(a.u, u3 + _dir * (rh + 0.8), a.inset):
 		return false
 	var ai := plats.size() - 1
 	var ps: Array = []
-	for k in 3:
+	for k in 2:
 		var uu: float = u1 + _dir * rh * 2.0 * k
 		var p: Vector2 = _at(uu, a.inset).p
 		if not _clear(p, rh, a.top, ai):
@@ -928,7 +1037,7 @@ func _beat_rune(a: Dictionary, t: float) -> bool:
 		if not _clear(p, sh, y, plats.size() - 1):
 			return false
 		steps.append({"p": p, "y": y})
-	var rune := Vector3(c.p.x, top + 2.4, c.p.y)
+	var rune := Vector3(c.p.x, top + 4.2, c.p.y)     # well over head height (you jump ~3.3 m)
 	var ri := reveals.size()
 	reveals.append({"duration": 5.0})
 	for st in steps:
@@ -938,6 +1047,172 @@ func _beat_rune(a: Dictionary, t: float) -> bool:
 	targets.append({"kind": "rune", "pos": rune, "aim": Vector3(dir.x, 0, dir.y), "reveal": ri})
 	_add(c.p, top, hb, c.inset, c.u, "rune")
 	return true
+
+
+## Can a skilled player get past a beat without doing it? Checks every ledge against every
+## later one with what anyone can always do - a running jump, a dash-jump (+ air dash), a
+## mantle, and kicking off a room wall, a corner, or any plate or block - but not the
+## beat's own trick (its plates, rings, runes...). A beat is skippable if its ledge can be
+## reached straight from the one before it (for beats that are about reaching it), or if
+## any ledge can be reached from one two or more steps earlier with a beat in between.
+var _skip_note := ""
+
+
+## How many ways round the beats a layout has (the relaxed pick minimises this).
+func _skip_count() -> int:
+	var n := 0
+	var saved := chest
+	for j in range(1, chest + 1):
+		if plats[j].hidden >= 0:
+			continue
+		for i in range(0, j):
+			if plats[i].hidden >= 0:
+				continue
+			var pj: Dictionary = plats[j]
+			if i == j - 1:
+				if String(pj.gate) in REACH_BEATS and String(plats[i].gate) != String(pj.gate) and _generic(i, j, j):
+					n += 1
+				continue
+			var skips_beat := false
+			for k in range(i + 1, j + 1):
+				var gk := String(plats[k].gate)
+				if gk != "" and not (gk in ["drop", "sled", "shortcut"]) and plats[k].hidden < 0:
+					skips_beat = true
+					break
+			if skips_beat and _generic(i, j, j if String(pj.gate) != "" else -1):
+				n += 1
+	chest = saved
+	return n
+
+
+func _snapshot() -> Dictionary:
+	return {"plats": plats.duplicate(true), "kicks": kicks.duplicate(true), "blocks": blocks.duplicate(true),
+		"ramps": ramps.duplicate(true), "targets": targets.duplicate(true), "reveals": reveals.duplicate(true),
+		"movers": movers.duplicate(true), "rings": rings.duplicate(), "gates": gates.duplicate(),
+		"beats": beats.duplicate(), "chest": chest}
+
+
+func _restore(b: Dictionary) -> void:
+	plats = b.plats
+	kicks = b.kicks
+	blocks = b.blocks
+	ramps = b.ramps
+	targets = b.targets
+	reveals = b.reveals
+	movers = b.movers
+	rings = b.rings
+	gates = b.gates
+	beats = b.beats
+	chest = b.chest
+
+func _skippable() -> bool:
+	var n := chest + 1
+	for j in range(1, n):
+		var pj: Dictionary = plats[j]
+		if pj.hidden >= 0:
+			continue
+		for i in range(0, j):
+			var pi_: Dictionary = plats[i]
+			if pi_.hidden >= 0:
+				continue
+			if i == j - 1:
+				# (only a beat's first ledge: the rest of a row / runway follow on from it)
+				if String(pj.gate) in REACH_BEATS and String(plats[i].gate) != String(pj.gate) and _generic(i, j, j):
+					_skip_note = "direct_" + String(pj.gate) + "/" + _move_note
+					return true
+				continue
+			# jumping ahead: fine only if nothing in between is a beat
+			var skips_beat := false
+			for k in range(i + 1, j + 1):
+				var gk := String(plats[k].gate)
+				if gk != "" and not (gk in ["drop", "sled", "shortcut"]) and plats[k].hidden < 0:
+					skips_beat = true          # (skipping a way down isn't cheating)
+					break
+			var own := j if String(pj.gate) != "" else -1
+			if skips_beat and _generic(i, j, own):
+				_skip_note = "ahead/" + _move_note
+				return true
+	return false
+
+
+## One move from ledge i to ledge j with the always-available moves. `own`: the ledge
+## whose beat we're testing (its plates don't count, and for a leap neither does the dash).
+var _move_note := ""
+
+func _generic(i: int, j: int, own: int) -> bool:
+	var a: Dictionary = plats[i]
+	var b: Dictionary = plats[j]
+	var dy: float = float(b.top) - float(a.top)
+	var g := _gap(a.p, a.half, b.p, b.half)
+	if _blocked_between(a, b):
+		return false
+	# jumps: dash-jump + air dash (a run when testing a leap)
+	var leap: bool = own >= 0 and String(plats[own].gate) == "leap"
+	var v := 6.4 if leap else 13.7
+	if dy <= JUMP_CLIMB:
+		var d := dy if dy <= 0.85 else dy - 0.55
+		var disc := JUMP_VY * JUMP_VY - 2.0 * G * d
+		if disc >= 0.0:
+			var air := (JUMP_VY + sqrt(disc)) / G
+			if g <= v * air + (0.0 if leap else 1.2):
+				_move_note = "jump"
+				return true
+	# kicks off room walls: from a ledge near a wall, out and away from it
+	var near := 0
+	for w in 4:
+		var da := _side_dist(a.p, w) - float(a.half)
+		if da < 1.3:
+			near += 1
+			if dy <= KICK1 and g <= 3.5 and _side_dist(b.p, w) - float(b.half) >= da + 0.5:
+				_move_note = "roomwall"
+				return true
+	if near >= 2 and dy <= KICK2 and g <= 3.0:
+		_move_note = "corner"
+		return true                  # a corner: two walls to kick between
+	# kicks off plates and blocks (not the tested beat's own)
+	var walls := 0
+	for kk in kicks + blocks:
+		if kk.get("kind", "") in ["bar", "grate"]:
+			continue
+		if own >= 0 and int(kk.get("owner", -2)) == own:
+			continue
+		var r: Rect2 = kk.rect
+		if float(a.top) + 0.5 > float(kk.y1) or float(a.top) + 2.5 < float(kk.y0):
+			continue
+		var ga := _gap(a.p, a.half, r.get_center(), maxf(r.size.x, r.size.y) * 0.5)
+		var gb := _gap(b.p, b.half, r.get_center(), maxf(r.size.x, r.size.y) * 0.5)
+		if ga <= 3.0 and gb <= 3.5 and dy <= KICK1:
+			_move_note = "plate"
+			return true
+		if ga <= 1.3:
+			walls += 1
+	if walls >= 2 and dy <= KICK2 and g <= 3.0:
+		_move_note = "plates"
+		return true
+	return false
+
+
+## Distance from a point to room wall w (0 -x, 1 +x, 2 -z, 3 +z).
+func _side_dist(p: Vector2, w: int) -> float:
+	match w:
+		0: return p.x - _r0.x
+		1: return _r1.x - p.x
+		2: return p.y - _r0.y
+	return _r1.y - p.y
+
+
+## Does a crack / grate panel stand between two ledges?
+func _blocked_between(a: Dictionary, b: Dictionary) -> bool:
+	for kk in blocks:
+		if not (kk.kind in ["crack", "grate"]):
+			continue
+		var r: Rect2 = kk.rect
+		if float(b.top) < float(kk.y0) or float(b.top) > float(kk.y1):
+			continue
+		for k in range(1, 40):
+			if r.has_point((a.p as Vector2).lerp(b.p, k / 40.0)):
+				return true
+	return false
 
 
 ## After the route is planned: each turret's "reflect it back" reward - hidden steps from the

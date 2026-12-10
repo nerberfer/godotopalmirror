@@ -6,6 +6,7 @@ extends SceneTree
 ##     ramp_run    run down a 2.3 m ramp: speed at the bottom
 ##     ramp_slide  slide down it: speed at the bottom
 ##     ramp_sled   slide down it while blocking (shield sled): speed at the bottom
+##     chimney     two plates 2.2 m apart (a vault chimney): kick between them, max height
 ##   QA_CLASS=arcanist:
 ##     bolt_jump   jump, then fire Arcane Bolt straight down at the top: height gained
 ##     bolt_jump2  ... and a second bolt at the next top
@@ -25,6 +26,10 @@ var _vmax := 0.0
 var _ymax := 0.0
 var _bolts := 0
 var _geo: Array = []
+var _side := 1
+var _next_kick := 0.0
+var _kicks := 0
+var _max_kicks := 9
 const O := Vector3(3000, 0, 3000)
 
 func _physics_process(delta: float) -> bool:
@@ -37,7 +42,7 @@ func _physics_process(delta: float) -> bool:
 			if _f == 3:
 				var c := OS.get_environment("QA_CLASS")
 				_game.player_class = c if c != "" else "guardian"
-				_scen = ["bolt_jump", "bolt_jump2"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled"]
+				_scen = ["bolt_jump", "bolt_jump2"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled", "chimney"]
 				_game.start_sandbox()
 			if _f == 40:
 				_d = get_first_node_in_group("Dungeon")
@@ -79,6 +84,14 @@ func _physics_process(delta: float) -> bool:
 				if _cur.begins_with("duct"):
 					# ceiling block 1.5 m above the floor, 2.6 m deep, starting 6 m ahead
 					_geo.append(load("res://scripts/World/tall_room.gd").block(_d, Vector3(_base.x, _floor_y + 1.5, _base.z - 7.3), Vector3(2.6, 1.8, 2.6)))
+				if _cur == "chimney":
+					var tr = load("res://scripts/World/tall_room.gd")
+					for sx in [-1.25, 1.25]:
+						_geo.append(tr.block(_d, Vector3(_base.x + sx, _floor_y, _base.z), Vector3(0.3, 6.0, 1.8)))
+					_side = 1
+					_next_kick = 0.0
+					_kicks = 0
+					_max_kicks = int(OS.get_environment("QA_KICKS")) if OS.get_environment("QA_KICKS") != "" else 9
 				if _cur.begins_with("ramp"):
 					var jp = load("res://scripts/World/jump_puzzle.gd").new()
 					var before := _d.get_child_count()
@@ -111,6 +124,20 @@ func _physics_process(delta: float) -> bool:
 						_vmax = Vector2(_p.velocity.x, _p.velocity.z).length()
 					if pos.z < _base.z - 6.5 or _t > 4.0:
 						print("VAULT %-11s speed at the bottom %.1f m/s (run speed 6.2)" % [_cur, _vmax])
+						_phase = "start"
+				"chimney":
+					Input.action_press("right" if _side > 0 else "left")
+					Input.action_release("left" if _side > 0 else "right")
+					var touching: bool = _p._wall_normal() != Vector3.ZERO and not _p.is_on_floor()
+					Input.action_release("jump")
+					if _t < 0.1 or (_t > 0.2 and touching and _t >= _next_kick and _p.velocity.y < 0.6 and _kicks < _max_kicks):
+						Input.action_press("jump")
+						_next_kick = _t + 0.15
+						if _t > 0.2:
+							_side = -_side
+							_kicks += 1
+					if _t > 2.5:
+						print("VAULT %-11s %d kicks, feet peaked %.2f m up (+ 0.9 mantle = %.2f; chimney ledges are 3.25-3.4)" % [_cur, _kicks, _ymax - 1.0 - _floor_y, _ymax - 1.0 - _floor_y + 0.9])
 						_phase = "start"
 				"bolt_jump", "bolt_jump2":
 					if _t < 0.1:
