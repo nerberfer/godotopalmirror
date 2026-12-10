@@ -22,7 +22,8 @@ class_name MeleeCombo
 ##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
 ##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
 ##    Holding the button never counts, so holding stays the easy way to play.
-##    The crosshair flashes when the beat window opens; a chime (rising with the streak)
+##    A gold ring closes in on the crosshair from the start of each step and lands as the
+##    beat window opens (it glows while open); a chime (rising with the streak)
 ##    marks a timed step, pips under the crosshair show the streak, and a timed hit's
 ##    damage number is amber with its multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
@@ -82,7 +83,8 @@ var _perfect := false            # this step was chained on the beat
 var _perfect_next := false
 var streak := 0                  # timed steps in a row (0 = none)
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
-var _cued := false               # the beat cue has fired for this step
+var _cued := false               # (unused: the approach ring replaced the flash)
+var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
 var _refunded := false           # stamina already handed back for this step
 var _resume_i := -1
 var _resume_t := 0.0
@@ -175,6 +177,20 @@ func _beat_mult() -> float:
 	return m * (FINISHER_DMG if _finisher else 1.0)
 
 
+## For the HUD's approach ring: x = how close the beat window is (0 when the step starts,
+## 1 when it opens), y = 1 while it's open. x < 0: no beat coming (no next step, already
+## clicked, recovering).
+func beat_state() -> Vector2:
+	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
+		return Vector2(-1.0, 0.0)
+	var open_at := _wind_len + float(_step.active) + float(_step.follow) * 0.45
+	if _clock < open_at:
+		return Vector2(_clock / open_at, 0.0)
+	if _on_the_beat():
+		return Vector2(1.0, 1.0)
+	return Vector2(-1.0, 0.0)
+
+
 func _on_the_beat() -> bool:
 	if phase == "follow":
 		return _t >= float(_step.follow) * 0.45
@@ -225,6 +241,7 @@ func _start_step() -> void:
 	_finisher = _perfect and _ctx == "" and not _can_chain()
 	_cued = false
 	_refunded = false
+	_clock = 0.0
 	if _perfect:
 		Sfx.play("perfect_block", -7.0 if not _finisher else -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
 		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
@@ -268,6 +285,7 @@ func _physics_process(delta: float) -> void:
 		_apply_pose(clampf(_freeze / maxf(_freeze_len, 0.001), 0.0, 1.0))
 		return
 	_t += delta * _speed
+	_clock += delta * _speed
 	match phase:
 		"wind":
 			var k := _ease_in_out(clampf(_t / _wind_len, 0.0, 1.0))
@@ -282,10 +300,6 @@ func _physics_process(delta: float) -> void:
 		"active":
 			_sweep()
 		"follow":
-			if not _cued and _can_chain() and _t >= float(_step.follow) * 0.45:
-				_cued = true      # the beat window just opened: flash the crosshair for its length
-				var window := (float(_step.follow) * 0.55 + 0.1) / maxf(_speed, 0.1)
-				player.get_tree().call_group("HUD", "beat_cue", window)
 			var k := _ease_out(clampf(_t / float(_step.follow), 0.0, 1.0))
 			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			if _t >= float(_step.follow):

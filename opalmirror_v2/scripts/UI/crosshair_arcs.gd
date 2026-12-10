@@ -5,6 +5,9 @@ extends Control
 ##   lower-right - the off-hand: grapple hooks / spell charges as one segment each, shield
 ##                 guard as a smooth fill (red while broken / empty)
 ## Both fade out once everything is full and nothing has changed for a moment.
+##   approach ring - a thin gold ring that closes in on the crosshair during a combo step and
+##                 lands as the beat window opens (MeleeCombo.beat_state); it glows while the
+##                 window is open, and goes once you've clicked.
 
 const RADIUS := 13.0
 const WIDTH := 1.75
@@ -19,6 +22,9 @@ const C_BROKEN := Color(0.95, 0.35, 0.25)
 const C_EMPTY := Color(0.06, 0.05, 0.08, 0.85)
 const C_FLASH := Color(0.8, 0.15, 0.12)
 const SHOW_FOR := 1.2                     # seconds after the last change before fading
+const RING_FROM := 17.0                   # approach ring: starting radius...
+const RING_TO := 4.5                      # ...and where it lands (just around the crosshair)
+const C_RING := Color(1.0, 0.8, 0.35)
 
 var stam := 3.0
 var stam_max := 3.0
@@ -29,6 +35,9 @@ var hand_shown := false
 var _flash := 0.0
 var _idle := 0.0
 var _alpha := 0.0
+var _beat := Vector2(-1.0, 0.0)
+var _player: Node = null
+var _pulse := 0.0
 
 
 func _ready() -> void:
@@ -58,6 +67,11 @@ func set_offhand(cur: float, mx: float, broken: bool, shown: bool) -> void:
 
 func _process(delta: float) -> void:
 	_flash = maxf(_flash - delta, 0.0)
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("Player")
+	var m = _player.get("melee") if _player else null
+	_beat = m.beat_state() if m != null else Vector2(-1.0, 0.0)
+	_pulse = _pulse + delta * 18.0 if _beat.y > 0.0 else 0.0
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
 	var want := 0.0 if _idle > SHOW_FOR else 1.0
@@ -66,6 +80,17 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _beat.x >= 0.0:
+		var k: float = clampf(_beat.x, 0.0, 1.0)
+		var r := lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k))
+		var c := C_RING
+		if _beat.y > 0.0:
+			c = c.lightened(0.35)
+			r += 0.4 * sin(_pulse)
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, c, 1.4, false)
+		else:
+			c.a = lerpf(0.15, 0.85, k)
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, c, 0.9, false)
 	if _alpha <= 0.01:
 		return
 	var stam_col := C_STAM.lerp(C_FLASH, _flash / 0.35)
