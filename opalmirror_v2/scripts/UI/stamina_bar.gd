@@ -18,7 +18,7 @@ var _flash := 0.0
 func set_stamina(v: float, mx: float) -> void:
 	value = v
 	maximum = mx
-	custom_minimum_size = Vector2(ceilf(mx) * (PIP_W + GAP), PIP_H)
+	custom_minimum_size = Vector2(mx * (PIP_W + GAP), PIP_H)
 	queue_redraw()
 
 func flash() -> void:
@@ -31,12 +31,13 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	var n := int(ceilf(maximum))
+	var n := int(ceilf(maximum - 0.001))
 	for i in n:
-		var r := Rect2(Vector2(i * (PIP_W + GAP), 0), Vector2(PIP_W, PIP_H))
+		# a fractional last bar (4.1 stamina = 4 pips + a 0.1-wide sliver) is drawn at its real width
+		var cap := minf(1.0, maximum - i)
+		var r := Rect2(Vector2(i * (PIP_W + GAP), 0), Vector2(maxf(PIP_W * cap, 2.0), PIP_H))
 		draw_rect(r.grow(1.0), C_EDGE)
 		draw_rect(r, C_EMPTY.lerp(Color(0.6, 0.1, 0.1), _flash / 0.35))
-		var cap := minf(1.0, maximum - i)          # a fractional last pip (e.g. 3.5 bars)
-		var fill := clampf(value - i, 0.0, cap) / maxf(cap, 0.01)
+		var fill := clampf(value - i, 0.0, cap)    # in bars, 0..cap
 		if fill > 0.0:
-			draw_rect(Rect2(r.position, Vector2(PIP_W * fill, PIP_H)), C_FULL if fill >= 1.0 else C_FILL)
+			draw_rect(Rect2(r.position, Vector2(PIP_W * fill, PIP_H)), C_FULL if fill >= cap - 0.001 else C_FILL)
