@@ -47,7 +47,9 @@ var _room := {"wall": "Bricks076A", "floor": "Ground103"}
 var _zones: Array = []    # the current room's doorway clear zones: [door xz, inward xz, across xz]
 const CLEAR_DEPTH := 4.0  # how far into a room a doorway's way in stays clear
 const CLEAR_HALF := 2.4   # half its width (a 3.2 m door plus room either side)
-const PORTAL_R := 3.4     # caverns: the built facade round a doorway, before the rock takes over
+const ROCK_BAND := 1.0    # caverns: flat rock hugging each door frame's outline
+const ROCK_EASE := 2.0    # ...then easing into full roughness over this distance
+const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either side of a doorway
 
 
 func build() -> void:
@@ -122,7 +124,7 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" else "wall_")) + tex + ".png"
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(file)
-	var shade := {"floor": 0.95, "wall": 1.0, "rock": 0.9, "dark": 0.82, "ceil": 0.5}
+	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.5}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0)
 	m.albedo_color = Color(v, v, v)
 	m.uv1_triplanar = true
@@ -239,12 +241,16 @@ func _fallen(at: Vector3) -> void:
 
 # ---------------- primitives ----------------
 
+## One triangle. Godot's front face is wound clockwise as seen from its normal's side; our
+## materials draw both sides and flip the normal on back faces, so normal and winding must
+## agree or the face is lit as if it pointed the other way (dark, unlit walls). The normal
+## is (b - a) x (c - a), so the vertices go in as a, c, b.
 static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var n := (b - a).cross(c - a)
 	if n.length_squared() < 1e-10:
 		return
 	n = n.normalized()
-	for v in [a, b, c]:
+	for v in [a, c, b]:
 		st.set_normal(n)
 		st.add_vertex(v)
 
@@ -326,43 +332,45 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 	for k in poly.size():
 		var a := poly[k]
 		var b := poly[(k + 1) % poly.size()]
-		var n := maxi(int(ceil(a.distance_to(b) / seg)), 1)
+		var len := a.distance_to(b)
+		var t := (b - a) / maxf(len, 0.001)
+		var cuts := []
+		var n := maxi(int(ceil(len / seg)), 1)
 		for m in n:
-			pts.append(a.lerp(b, float(m) / n))
+			cuts.append(len * m / n)
+		for d in s.doors:                          # exact door edges: the opening matches the frame
+			var o := Vector2(d.pos.x, d.pos.z)
+			if absf((o - a).dot(Vector2(-t.y, t.x))) < 0.3:
+				var al := (o - a).dot(t)
+				for e in [al - RuinGraph.DOOR_W * 0.5, al + RuinGraph.DOOR_W * 0.5]:
+					if e > 0.05 and e < len - 0.05:
+						cuts.append(e)
+		cuts.sort()
+		var last := -1.0
+		for e: float in cuts:
+			if e - last > 0.04:
+				pts.append(a + t * e)
+				last = e
 	var cols := []
-	var built := []          # per point: inside a doorway's built facade (rock rooms only)
-	var rocky := kind == "rock"
 	for p: Vector2 in pts:
 		var inward := (c - p).normalized()
-		# rock rooms: round each doorway the wall is a flat, upright built facade (the old
-		# doorway the cave swallowed), easing into leaning rough rock further out
-		var calm := 1.0
-		if rocky:
-			var dd := _door_dist(s, p)
-			calm = clampf((dd - PORTAL_R) / 2.5, 0.0, 1.0)
-			built.append(dd < PORTAL_R)
 		var col := []
 		for bi in bands.size():
 			var h: float = bands[bi][0]
 			var inset: float = bands[bi][1]
-			var jx := 0.0
-			if jitter > 0.0:
-				jx = rng.randf_range(-jitter, jitter) * calm
-			if rocky and bi < bands.size() - 1:
-				inset *= calm                   # upright near the door; the roof band still closes in
-			var q: Vector2 = p + inward * (inset + jx)
+			var q: Vector2 = p + inward * (inset + (rng.randf_range(-jitter, jitter) if jitter > 0.0 else 0.0))
 			col.append(Vector3(q.x, y0 + h, q.y))
 		cols.append(col)
 	var np := pts.size()
+	var st := _s(kind)
 	for k in np:
 		var j := (k + 1) % np
 		var mid: Vector2 = (pts[k] + pts[j]) * 0.5
-		var open := _near_door(s, mid, RuinGraph.DOOR_W * 0.5)
-		var st := _s("wall" if rocky and built[k] and built[j] else kind)
+		var open := _in_opening(s, mid)
 		for bi in range(bands.size() - 1):
 			if bi == 0 and open:
 				continue
-			quad(st if bi < 2 else _s(kind), cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
+			quad(st, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
 	return cols
 
 
@@ -550,12 +558,9 @@ func _cavern(s: Dictionary) -> void:
 	var y: float = s.center.y
 	var c: Vector3 = s.center
 	var H: float = s.height
+	_straighten(s)
 	_floor_poly(s.poly, y)
-	# rock: walls that lean in and roughen as they rise, closing into a jagged roof
-	var cols := _walls(s, [[0.0, 0.0], [DOOR_H, 0.25], [H * 0.6, 1.6], [H * 0.85, 3.4]], 0.6, 1.6, "rock")
-	var top := []
-	for col in cols:
-		top.append(col[col.size() - 1])
+	var top := _rock_walls(s, H * 0.85)
 	var apex := c + Vector3.UP * (H + rng.randf_range(0.5, 2.0))
 	var open := rng.randf() < 0.45
 	var hole := 2.4
@@ -596,6 +601,130 @@ func _cavern(s: Dictionary) -> void:
 		_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2), "none")
 		_torch(arch_c + Vector3.UP * 2.2 - wall_dir * 0.2)
 	_torch(c + dir * R * 0.4 + Vector3.UP * 2.1)
+
+
+## Caverns: give each doorway a straight stretch of wall (the outline's corners near it are
+## pulled onto the door's line), so the flat band round the frame lies on one plane.
+func _straighten(s: Dictionary) -> void:
+	var poly: PackedVector2Array = s.poly
+	for d in s.doors:
+		var o := Vector2(d.pos.x, d.pos.z)
+		var n := Vector2(d.normal.x, d.normal.z)
+		var t := Vector2(-n.y, n.x)
+		for k in poly.size():
+			var v := poly[k] - o
+			var along := v.dot(t)
+			if absf(along) < ROCK_STRAIGHT and absf(v.dot(n)) < 3.0:
+				poly[k] = o + t * along
+	s.poly = poly
+
+
+## One continuous rock surface round a cavern: a fine grid along the outline and up the wall.
+## Each point leans in (more with height) and is pushed about by layered noise, scaled by
+## how far it is from the nearest door frame: flat for ROCK_BAND round the frame's outline
+## (jambs and arch), easing into full roughness over ROCK_EASE. Doorway openings are cut on
+## exact grid lines, so the hole always matches the frame. Returns the top ring.
+func _rock_walls(s: Dictionary, top_h: float) -> Array:
+	var poly: PackedVector2Array = s.poly
+	var y0: float = s.center.y
+	var c := Vector2(s.center.x, s.center.z)
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi()
+	noise.frequency = 0.22
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.55
+	# columns: points along the outline, ~0.6 m apart, plus exact door edges
+	var pts := []            # [Vector2 point, inward Vector2]
+	for k in poly.size():
+		var a := poly[k]
+		var b := poly[(k + 1) % poly.size()]
+		var cuts := [0.0]
+		var len := a.distance_to(b)
+		var t := (b - a) / maxf(len, 0.001)
+		for d in s.doors:
+			var o := Vector2(d.pos.x, d.pos.z)
+			var al := (o - a).dot(t)
+			if absf((o - a).dot(Vector2(-t.y, t.x))) < 0.3:
+				for e in [al - RuinGraph.DOOR_W * 0.5, al + RuinGraph.DOOR_W * 0.5]:
+					if e > 0.05 and e < len - 0.05:
+						cuts.append(e)
+		var n := maxi(int(ceil(len / 0.6)), 1)
+		for m in n:
+			cuts.append(len * m / n)
+		cuts.sort()
+		var last := -1.0
+		for e: float in cuts:
+			if e - last > 0.04:
+				pts.append(a + t * e)
+				last = e
+	# rows: exact door height, then up the wall
+	var rows := [0.0, 1.0, 2.0, 3.0, DOOR_H]
+	var hh := DOOR_H
+	while hh < top_h - 0.5:
+		hh += 1.0
+		rows.append(minf(hh, top_h))
+	if rows[rows.size() - 1] < top_h - 0.01:
+		rows.append(top_h)
+	var grid := []
+	var flat := []           # per column: inside a doorway opening (for cutting)
+	for p: Vector2 in pts:
+		var inward := (c - p).normalized()
+		var col := []
+		for v: float in rows:
+			var calm := clampf((_frame_dist(s, p, v) - ROCK_BAND) / ROCK_EASE, 0.0, 1.0)
+			calm = calm * calm * (3.0 - 2.0 * calm)
+			var f := v / top_h
+			var lean := 3.6 * pow(f, 1.5)                                       # the walls close in overhead
+			var wpos := Vector3(p.x, y0 + v, p.y)
+			var rough := noise.get_noise_3dv(wpos) * 1.6 + noise.get_noise_3dv(wpos * 2.7) * 0.5
+			if v < 0.6:
+				rough = absf(rough) * 0.5                                       # meet the floor: only bulge inward
+			var q := p + inward * (lean + rough) * calm
+			col.append(Vector3(q.x, y0 + v, q.y))
+		grid.append(col)
+	var np := pts.size()
+	var st := _s("rock")
+	for k in np:
+		var j := (k + 1) % np
+		var mid: Vector2 = (pts[k] + pts[j]) * 0.5
+		var in_door := _in_opening(s, mid)
+		for r in rows.size() - 1:
+			if in_door and rows[r + 1] <= DOOR_H + 0.001:
+				continue
+			quad(st, grid[k][r], grid[j][r], grid[j][r + 1], grid[k][r + 1])
+	var top := []
+	for col in grid:
+		top.append(col[col.size() - 1])
+	return top
+
+
+## Distance (along the wall and up it) from a wall point to the nearest door frame's outline:
+## the frame's jambs and arch, taken as a round-topped shape 4.2 m wide, 4.7 m tall.
+func _frame_dist(s: Dictionary, p: Vector2, v: float) -> float:
+	var best := INF
+	for d in s.doors:
+		var o := Vector2(d.pos.x, d.pos.z)
+		var n := Vector2(d.normal.x, d.normal.z)
+		var u := absf((p - o).dot(Vector2(-n.y, n.x)))
+		var off := absf((p - o).dot(n))
+		var hw := 2.1
+		var spring := 4.7 - hw
+		var dd: float
+		if v <= spring:
+			dd = maxf(u - hw, 0.0)
+		else:
+			dd = maxf(Vector2(u, v - spring).length() - hw, 0.0)
+		best = minf(best, Vector2(dd, off).length())
+	return best
+
+
+func _in_opening(s: Dictionary, p: Vector2) -> bool:
+	for d in s.doors:
+		var o := Vector2(d.pos.x, d.pos.z)
+		var n := Vector2(d.normal.x, d.normal.z)
+		if absf((p - o).dot(Vector2(-n.y, n.x))) < RuinGraph.DOOR_W * 0.5 and absf((p - o).dot(n)) < 0.5:
+			return true
+	return false
 
 
 func _chamber(s: Dictionary) -> void:
@@ -677,35 +806,18 @@ func _stairs(a: Vector3, b: Vector3, r: Vector3, hw: float) -> void:
 
 # ---------------- light ----------------
 
-## Cold daylight through a broken roof: a spotlight and a faint shaft of dusty air.
+## Cold daylight through a broken roof: soft, wide light with no edge to it (no beam, no
+## cone): a broad glow just under the opening and a fainter one lower down, so the area
+## under a hole is gently brighter and cooler rather than spotlit.
 func _light_shaft(top: Vector3, bottom: Vector3, r: float) -> void:
 	var h := top.y - bottom.y
-	var sl := SpotLight3D.new()
-	sl.light_color = SHAFT_COL
-	sl.light_energy = 3.0
-	sl.spot_range = h + 4.0
-	sl.spot_angle = clampf(rad_to_deg(atan(r * 1.6 / maxf(h, 1.0))) + 6.0, 14.0, 50.0)
-	sl.shadow_enabled = false
-	props.add_child(sl)
-	sl.global_position = top + Vector3.UP * 1.5
-	sl.rotation_degrees = Vector3(-90, 0, 0)
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r * 0.9
-	cm.bottom_radius = r * 1.35
-	cm.height = h
-	cm.radial_segments = 10
-	cm.rings = 1
-	cm.cap_top = false
-	cm.cap_bottom = false
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = Color(SHAFT_COL.r, SHAFT_COL.g, SHAFT_COL.b, 0.07)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cm.material = m
-	mi.mesh = cm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	props.add_child(mi)
-	mi.global_position = (top + bottom) * 0.5
+	for k in 2:
+		var ol := OmniLight3D.new()
+		ol.light_color = SHAFT_COL
+		ol.light_energy = 1.1 if k == 0 else 0.6
+		ol.omni_range = maxf(h * 0.9, r * 3.0) + 3.0
+		ol.omni_attenuation = 1.6                 # gentle falloff: no visible boundary
+		ol.shadow_enabled = false
+		ol.light_specular = 0.2
+		props.add_child(ol)
+		ol.global_position = top.lerp(bottom, 0.25 if k == 0 else 0.65)

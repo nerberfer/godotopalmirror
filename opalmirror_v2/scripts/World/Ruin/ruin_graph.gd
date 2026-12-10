@@ -13,7 +13,8 @@ const DOOR_W := 3.2
 const HALL_W := 3.6
 const GAP := 7.0              # least room left between two spaces for a hallway
 const LONG_HALL := 26.0       # links longer than this get a small chamber halfway
-const MAX_GRADE := 0.32       # steepest hallway climb (rise / run); steeper reads as a stair
+const MAX_GRADE := 0.32
+const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern       # steepest hallway climb (rise / run); steeper reads as a stair
 
 var rng := RandomNumberGenerator.new()
 var spaces: Array = []
@@ -312,32 +313,48 @@ func _link(i: int, j: int) -> void:
 
 func _door(s: Dictionary, toward: Vector2, link_index: int) -> Dictionary:
 	var c := _xz(s.center)
-	var poly: PackedVector2Array = s.poly
 	var dir := (toward - c).normalized()
+	var h := _hit(s, dir)
+	# caverns: keep doorways well apart, so the flat rock round each frame stays a short
+	# band and never runs into the next one (try turning a little either way)
+	if String(s.kind) == "cavern":
+		for off in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0]:
+			var hh := _hit(s, dir.rotated(deg_to_rad(off)))
+			var ok := true
+			for d in s.doors:
+				if Vector2(d.pos.x, d.pos.z).distance_to(hh[0]) < CAVE_DOOR_GAP:
+					ok = false
+			if ok:
+				h = hh
+				break
+	var hit: Vector2 = h[0]
+	if String(s.kind) == "nave":
+		hit = _nave_bay(s, hit)
+	var d := {"link": link_index, "pos": Vector3(hit.x, s.center.y, hit.y),
+		"normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
+	s.doors.append(d)
+	return d
+
+
+## Where a ray from the room's centre leaves its outline: [point, outward normal], kept off the corners.
+func _hit(s: Dictionary, dir: Vector2) -> Array:
+	var c := _xz(s.center)
+	var poly: PackedVector2Array = s.poly
 	var far := c + dir * 200.0
-	var hit := c
-	var edge_n := dir
 	for k in poly.size():
 		var e0 := poly[k]
 		var e1 := poly[(k + 1) % poly.size()]
 		var x = Geometry2D.segment_intersects_segment(c, far, e0, e1)
 		if x != null:
-			hit = x
 			var t := (e1 - e0).normalized()
-			edge_n = Vector2(t.y, -t.x)       # outward for a counter-clockwise outline
+			var edge_n := Vector2(t.y, -t.x)       # outward for a counter-clockwise outline
 			if edge_n.dot(dir) < 0.0:
 				edge_n = -edge_n
-			# keep the door off the corners
-			var along := (hit - e0).dot(t)
+			var along := (Vector2(x) - e0).dot(t)
 			var len := e0.distance_to(e1)
-			hit = e0 + t * clampf(along, DOOR_W * 0.5 + 0.6, maxf(len - DOOR_W * 0.5 - 0.6, DOOR_W * 0.5 + 0.6))
-			break
-	if String(s.kind) == "nave":
-		hit = _nave_bay(s, hit)
-	var d := {"link": link_index, "pos": Vector3(hit.x, s.center.y, hit.y),
-		"normal": Vector3(edge_n.x, 0, edge_n.y), "width": DOOR_W}
-	s.doors.append(d)
-	return d
+			var hit := e0 + t * clampf(along, DOOR_W * 0.5 + 0.6, maxf(len - DOOR_W * 0.5 - 0.6, DOOR_W * 0.5 + 0.6))
+			return [hit, edge_n]
+	return [c, dir]
 
 
 ## A doorway in a nave's long wall goes in the middle of a bay (between two piers of the

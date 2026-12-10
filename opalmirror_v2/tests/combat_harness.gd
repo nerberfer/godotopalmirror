@@ -133,11 +133,26 @@ func _setup() -> void:
 			var sp: Dictionary = rg.spaces[i]
 			print("  ", i, " ", sp.kind, " ", sp.purpose, " y=", sp.center.y, " doors=", sp.doors.size())
 		var shots := []
-		for sp in rg.spaces:
+		if scenario == "ruinlit":
+			# close looks at cavern doorways and walls, with a lamp at the camera (inspection only)
+			var lamp := OmniLight3D.new()
+			lamp.omni_range = 18.0
+			lamp.light_energy = 2.5
+			player.add_child(lamp)
+			lamp.position = Vector3(0, 1.6, 0)
+			for sp in rg.spaces:
+				if sp.kind != "cavern":
+					continue
+				for d in sp.doors:
+					var n: Vector3 = d.normal
+					var t := n.cross(Vector3.UP)
+					shots.append([d.pos - n * 6.0, d.pos])
+					shots.append([d.pos - n * 4.0 + t * 3.0, d.pos - t * 3.0])
+		for sp in ([] if scenario == "ruinlit" else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in rg.links:
+		for l in ([] if scenario == "ruinlit" else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
