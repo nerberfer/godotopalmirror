@@ -468,6 +468,15 @@ assets/props, assets/themes    prop sprites; per-theme wall/floor atlases
   (color, `_n` normal map, `_e` glow map), set `hframes` and the `anims` dictionary
   (`name: [first_frame, last_frame, fps, loop]`), then add it to `ENEMY_SCENES` and `_pick_enemy_type()` in `dungeon.gd`.
 
+## New level generator (prototype, sandbox only)
+F1 > World > New generator: a whole floor with no grid (`scripts/World/Ruin/`). `RuinGraph` places 4-7 spaces
+anywhere (any angle, gentle height differences), links them through a no-crossing graph with loops (half the rooms
+or more have two ways in; long links get a small chamber halfway) and curves a hallway between each pair of
+doorways. `RuinBuilder` builds it all as meshes: naves (clustered piers, pointed arcades, ribbed vaults, a caved-in
+bay or two), rotundas (domed, open oculus, statue plinth), caverns where rock has swallowed the ruins (columns
+standing and fallen, a buried arch, boulders) and hallways that climb with stairs. Broken ceilings let cold light
+fall through. FPS readout bottom-left. Design and the plan ahead: the project doc "level-generator".
+
 ## Level generation notes
 Your tile kit has four pieces: `floor`, `wall` (one wall), `corner-out` (two adjacent walls), and
 `corner-in` (a ceiling bevel). None of them has walls on two *opposite* sides. So rooms are drawn on a

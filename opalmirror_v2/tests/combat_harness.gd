@@ -31,6 +31,9 @@ func _ready() -> void:
 		var root := get_tree().root
 		get_parent().remove_child(self)
 		root.add_child(self)
+		if scenario.begins_with("ruin"):
+			Game.sandbox_ruin = true
+			Game.ruin_rooms = 6
 		Game.start_sandbox()).call_deferred()
 
 
@@ -121,6 +124,34 @@ func _setup() -> void:
 	var right := Vector3(cos(best_yaw), 0, -sin(best_yaw))
 	print("open dir clear for %.1f m" % best_d)
 	var base: Vector3 = player.global_position
+	if scenario.begins_with("ruin"):
+		# new generator: a screenshot from inside each space, looking at its first doorway,
+		# then one from the middle of each hallway
+		var dg = get_tree().get_first_node_in_group("Dungeon")
+		var rg: RuinGraph = dg.ruin
+		print("ruin spaces=", rg.spaces.size(), " links=", rg.links.size(), " start=", rg.start, " exit=", rg.exit)
+		for i in rg.spaces.size():
+			var sp: Dictionary = rg.spaces[i]
+			print("  ", i, " ", sp.kind, " ", sp.purpose, " y=", sp.center.y, " doors=", sp.doors.size())
+		var shots := []
+		for sp in rg.spaces:
+			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
+			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
+			shots.append([from, d])
+		for l in rg.links:
+			var pth: PackedVector3Array = l.path
+			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
+		for i in shots.size():
+			var sh: Array = shots[i]
+			at_frame[20 + i * 12] = func():
+				player.global_position = sh[0] + Vector3(0, 0.1, 0)
+				player.velocity = Vector3.ZERO
+				var to: Vector3 = sh[1] - sh[0]
+				player.head.rotation.y = atan2(-to.x, -to.z)
+				player.camera.rotation.x = deg_to_rad(8)
+			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
+		end_frame = 40 + shots.size() * 12
+		return
 	if scenario.begins_with("all:"):
 		# every attack of one head: chain (held), then dash, slide, air and down openers
 		Game.force_equip("head", scenario.substr(4), 1)

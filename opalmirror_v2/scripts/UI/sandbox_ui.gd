@@ -592,6 +592,23 @@ func _build_right() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
+	r.add_child(_label("New generator (prototype): a whole floor with no grid (reloads; the theme above still applies)", 9, C_DIM))
+	var nflow := HFlowContainer.new()
+	nflow.add_theme_constant_override("h_separation", 2)
+	r.add_child(nflow)
+	for opt in [["Off", 0], ["4 rooms", 4], ["6 rooms", 6], ["7 rooms", 7]]:
+		var nb := _chip(opt[0], C_TEXT)
+		nb.set_pressed_no_signal((opt[1] == 0 and not Game.sandbox_ruin) or (Game.sandbox_ruin and opt[1] == Game.ruin_rooms))
+		nb.toggled.connect(func(_on: bool):
+			Game.sandbox_ruin = opt[1] > 0
+			if opt[1] > 0:
+				Game.ruin_rooms = opt[1]
+			visible = false
+			get_tree().paused = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			get_tree().reload_current_scene())
+		nflow.add_child(nb)
+
 	r.add_child(_label("Big room test: a hub + one great room of this type (reloads; Off = the usual hub)", 9, C_DIM))
 	var gflow := HFlowContainer.new()
 	gflow.add_theme_constant_override("h_separation", 2)

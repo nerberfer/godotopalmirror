@@ -92,6 +92,9 @@ func _ready() -> void:
 	if hud == null:   # running dungeon.tscn directly (F6): make our own HUD
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
+	if Game.sandbox and Game.sandbox_ruin:
+		_ready_ruin()
+		return
 	if Game.sandbox and Game.sandbox_great != "":
 		gen.make_sandbox_great(Game.sandbox_great == "vertical_shaft")
 	elif Game.sandbox:
@@ -1755,3 +1758,103 @@ func sandbox_movement_range() -> void:
 		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
 	player.global_position = _range_spawn
 	player.velocity = Vector3.ZERO
+
+
+
+# ---------------- new generator (prototype; see the project doc "level-generator") ----------------
+
+var ruin: RuinGraph = null
+
+## Sandbox only for now: a whole floor from RuinGraph + RuinBuilder (no grid, no tiles),
+## a few enemies in the fight rooms, and an FPS readout.
+func _ready_ruin() -> void:
+	var ti := Game.sandbox_theme
+	Game.last_theme = ti
+	theme = LevelTheme.THEMES[ti]
+	Sfx.play_ambience(String(theme.get("id", "")))
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	ruin = RuinGraph.new()
+	ruin.generate(Game.ruin_rooms, debug_seed)
+	var roof := Node3D.new()
+	add_child(roof)
+	var b := RuinBuilder.new()
+	b.g = ruin
+	b.solid = nav_region
+	b.roof = roof
+	b.props = entities
+	b.theme = theme
+	b.build()
+	var st: Dictionary = ruin.spaces[ruin.start]
+	player.global_position = st.center + Vector3(0, 1.1, 0)
+	if not st.doors.is_empty():
+		var to: Vector3 = st.doors[0].pos - st.center
+		(player.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
+	player.died.connect(_on_player_died)
+	player.damaged.connect(hud.flash_damage)
+	player.health_component.health_changed.connect(hud.set_health)
+	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+	hud.set_sandbox()
+	hud.show_message("NEW GENERATOR\n%s" % theme.name)
+	_fps_readout()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var lo := Vector3(1e9, 1e9, 1e9)
+	var hi := -lo
+	for sp in ruin.spaces:
+		for v: Vector2 in sp.poly:
+			lo = lo.min(Vector3(v.x, sp.center.y, v.y))
+			hi = hi.max(Vector3(v.x, sp.center.y, v.y))
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.5
+	nm.agent_height = 1.8
+	nm.agent_max_climb = 0.3
+	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
+	nav_region.navigation_mesh = nm
+	nav_region.bake_navigation_mesh(false)
+	await nav_region.bake_finished
+	for i in ruin.spaces.size():
+		var sp: Dictionary = ruin.spaces[i]
+		if sp.purpose != "fight":
+			continue
+		for k in 2:
+			var e: Enemy = ENEMY_SCENES[_pick_ruin_enemy()].instantiate()
+			entities.add_child(e)
+			var a := randf() * TAU
+			e.global_position = sp.center + Vector3(cos(a), 0.05, sin(a)) * 2.5
+			register_enemy(e, false)
+
+
+func _pick_ruin_enemy() -> String:
+	var weights := _enemy_weights()
+	var total := 0.0
+	for k in weights:
+		total += weights[k]
+	var roll := randf() * total
+	for k in weights:
+		roll -= weights[k]
+		if roll <= 0.0:
+			return k
+	return "opalbuster"
+
+
+## Frames per second in the corner, so performance can be checked on real machines.
+func _fps_readout() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 20
+	var lb := Label.new()
+	lb.position = Vector2(4, 250)
+	lb.add_theme_font_size_override("font_size", 8)
+	lb.modulate = Color(0.8, 1.0, 0.8)
+	cl.add_child(lb)
+	hud.add_child(cl)
+	var tm := Timer.new()
+	tm.wait_time = 0.5
+	tm.autostart = true
+	tm.timeout.connect(func(): lb.text = "%d fps" % Engine.get_frames_per_second())
+	cl.add_child(tm)
