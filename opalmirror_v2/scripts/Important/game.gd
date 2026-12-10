@@ -292,7 +292,7 @@ const SKILL_TREE := {
 			{"name": "Wind", "nodes": [
 				{"name": "Quick Dash", "desc": "Dash recharges 15% faster", "fx": {"dash_cd": 0.85}},
 				{"name": "Flow", "desc": "Dash and spells recharge 15% faster", "fx": {"dash_cd": 0.85, "spell_cd": 0.85}},
-				{"name": "Double Dash", "desc": "Hold two dash charges, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
+				{"name": "Double Dash", "desc": "One more stamina bar, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
 			{"name": "Sky", "nodes": [
 				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
 				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},

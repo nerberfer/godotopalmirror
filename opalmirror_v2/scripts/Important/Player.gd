@@ -48,11 +48,23 @@ const CROUCH_SPEED = 0.45      # x run speed while crouched (keep holding slide 
 const CROUCH_CAM_DROP = 0.6
 const SLIDE_CAM_DROP = 0.8
 const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
-const WALLJUMP_UP = 5.2
+## Stamina: dashes, air jumps and every wall jump after the first in one airtime cost stamina.
+## Jumps, bunny hops, slides, crouches, mantles and the first wall jump are free, so moving
+## well (hopping, strafing) is how you save it. Max and regen come from gear (ItemDB).
+const STAMINA_DELAY := 0.6       # regen pauses this long after spending
+const COST_DASH := 1.0
+const COST_DASH_QUICK := 0.7     # with the Quick dash perk
+const COST_AIR_JUMP := 1.0
+const COST_WALL_JUMP := 1.0      # wall jumps after the first one in an airtime
+const DASH_GAP := 0.3            # minimum time between dashes
+## Same-wall rule: no wall jump off the wall you just jumped from (normal within ~30 deg and
+## within this distance). You have to go between walls, not climb one.
+const SAME_WALL_DIST := 2.5
+const WALLJUMP_UP = 4.8
 ## Upward kick of each wall jump in a row (x WALLJUMP_UP): the first is full, later ones
 ## lose most of their lift so chained wall jumps aren't a free climb. Wall runner keeps more.
-const WALLJUMP_FALLOFF := [1.0, 0.55, 0.42, 0.35, 0.3]
-const WALLJUMP_FALLOFF_GRIP := [1.0, 0.8, 0.7, 0.62, 0.55, 0.5]
+const WALLJUMP_FALLOFF := [1.0, 0.5, 0.35, 0.25, 0.2]
+const WALLJUMP_FALLOFF_GRIP := [1.0, 0.7, 0.55, 0.45, 0.38, 0.32]
 const WALLJUMP_OUT = 6.0
 const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
@@ -77,7 +89,11 @@ var _slide_dust_t := 0.0
 var _jump_buffer := 0.0
 var _dash_t := 0.0
 var _dash_cd := 0.0            # time until the next dash charge comes back
-var _dash_stock := 1           # dash charges ready (2 max with Double Dash)
+var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
+var stamina := 3.0
+var _stam_delay := 0.0
+var _last_wall_n := Vector3.ZERO
+var _last_wall_pos := Vector3.ZERO
 # ---- skill-tree capstones ----
 const METEOR_SPEED = 17.0      # Meteor Strike: how hard you plunge
 const METEOR_RADIUS = 3.6
@@ -215,7 +231,7 @@ func _ready():
 	health_component.block_hook = _block_check
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
-	_dash_stock = _max_dashes()
+	stamina = _stamina_max()
 	guard = float(Game.stats.guard_max)
 	hook_charges = int(Game.stats.hook_charges)
 	spell_charges = int(Game.stats.spell_charges)
@@ -397,15 +413,14 @@ func _physics_process(delta):
 
 	# --- timers ---
 	# dash charges come back one at a time
-	var max_dash := _max_dashes()
-	if _dash_stock < max_dash:
-		_dash_cd -= delta
-		if _dash_cd <= 0.0:
-			_dash_stock += 1
-			_dash_cd = float(Game.stats.dash_cooldown) if _dash_stock < max_dash else 0.0
-	else:
-		_dash_stock = max_dash
-		_dash_cd = 0.0
+	_dash_cd = maxf(_dash_cd - delta, 0.0)
+	var smax := _stamina_max()
+	if _stam_delay > 0.0:
+		_stam_delay -= delta
+	elif stamina < smax:
+		stamina = minf(stamina + float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * delta, smax)
+	stamina = minf(stamina, smax)
+	get_tree().call_group("HUD", "set_stamina", stamina, smax)
 	_dodge_t = maxf(_dodge_t - delta, 0.0)
 	_slide_boost_cd = maxf(_slide_boost_cd - delta, 0.0)
 	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
@@ -417,6 +432,7 @@ func _physics_process(delta):
 		_air_dashes = _max_air_dashes(st)
 		_air_jumps = _max_air_jumps(st)
 		_walljumps = 0
+		_last_wall_n = Vector3.ZERO
 	else:
 		_coyote = maxf(_coyote - delta, 0.0)
 	if Input.is_action_just_pressed("jump"):
@@ -432,12 +448,11 @@ func _physics_process(delta):
 		if back < -0.01:
 			dash_dir = dash_dir - fwd * back
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
-	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_stock > 0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0):
+	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
+			and _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH):
 		_dash_dir = dash_dir
 		_dash_t = DASH_TIME
-		_dash_stock -= 1
-		if _dash_cd <= 0.0:
-			_dash_cd = float(st.dash_cooldown)
+		_dash_cd = DASH_GAP
 		_dodge_t = DASH_TIME + 0.05
 		_dodged = false
 		if _meteor:
@@ -526,24 +541,37 @@ func _physics_process(delta):
 			melee.movement_cancel()
 		else:
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
+			if n != Vector3.ZERO and _last_wall_n != Vector3.ZERO and n.dot(_last_wall_n) > 0.85 \
+					and Vector2(global_position.x - _last_wall_pos.x, global_position.z - _last_wall_pos.z).length() < SAME_WALL_DIST:
+				n = Vector3.ZERO      # same wall as the last jump: no climbing one wall
+			if n != Vector3.ZERO and _walljumps > 0 and not _spend(COST_WALL_JUMP):
+				n = Vector3.ZERO      # out of stamina: the first wall jump is free, the rest cost
 			if n != Vector3.ZERO:
+				var speed_before := hv.length()
 				var out := Vector2(n.x, n.z) * WALLJUMP_OUT
 				# keep the speed you had along the wall, kick away from it
 				var along := hv - Vector2(n.x, n.z) * hv.dot(Vector2(n.x, n.z))
 				hv = along + out
+				# never faster sideways than you arrived (or the kick itself): stops wall jumps
+				# flinging you across rooms, especially jumping off backwards (KAN-14)
+				hv = hv.limit_length(maxf(speed_before, WALLJUMP_OUT))
 				var fall_off: Array = WALLJUMP_FALLOFF_GRIP if int(st.wall_jumps) > ItemDB.BASE_WALL_JUMPS else WALLJUMP_FALLOFF
 				var lift: float = WALLJUMP_UP * float(fall_off[mini(_walljumps, fall_off.size() - 1)])
 				velocity.y = maxf(velocity.y, lift)
+				# only the first wall jump of an airtime hands back your air dash; none hand back
+				# the air jump (repeat wall jumps + air jumps made climbing far too easy)
+				if _walljumps == 0:
+					_air_dashes = _max_air_dashes(st)
 				_walljumps += 1
-				_air_dashes = _max_air_dashes(st)
-				_air_jumps = _max_air_jumps(st)
+				_last_wall_n = n
+				_last_wall_pos = global_position
 				_jump_cut_ok = false
 				_jump_buffer = 0.0
 				_fov_kick = 5.0
 				FX.dust_ring(get_parent(), global_position + Vector3.UP * 0.8 - n * 0.3, 0.8)
 				Sfx.play("wall_jump" if _walljumps <= 1 else "wall_jump_chain")
 				melee.movement_cancel()
-			elif _air_jumps > 0:
+			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
 				velocity.y = _jump_v(st) * (DOUBLE_JUMP_VELOCITY / JUMP_VELOCITY)
@@ -790,6 +818,21 @@ func _max_air_dashes(st: Dictionary) -> int:
 func _max_dashes() -> int:
 	return 2 if Game.has_ability("double_dash") else 1
 
+## Stamina bars: gear (ItemDB) plus one more with Double Dash.
+func _stamina_max() -> float:
+	return float(Game.stats.get("stamina_max", ItemDB.BASE_STAMINA)) + (1.0 if Game.has_ability("double_dash") else 0.0)
+
+## Pay for a move; false (and a red flash on the meter) if you can't afford it.
+func _spend(cost: float) -> bool:
+	if Game.god:
+		return true
+	if stamina + 0.001 < cost:
+		get_tree().call_group("HUD", "flash_stamina")
+		return false
+	stamina -= cost
+	_stam_delay = STAMINA_DELAY
+	return true
+
 ## Momentum Edge: 0% at a run, up to MOMENTUM_MAX at full dash speed.
 func _momentum_mult() -> float:
 	if not Game.has_ability("momentum"):
@@ -849,7 +892,7 @@ func _on_dodge(attack: Attack) -> void:
 	if _dodge_t <= 0.0 or _dodged or attack.attacker == null or not Game.has_ability("close_call"):
 		return
 	_dodged = true
-	_dash_stock = mini(_dash_stock + 1, _max_dashes())
+	stamina = minf(stamina + COST_DASH, _stamina_max())
 	health_component.heal(5.0)
 	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "CLOSE CALL", Color(0.6, 1.0, 0.7), true)
 	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.6, 1.0, 0.7), 12, 3.0)
