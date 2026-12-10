@@ -72,8 +72,8 @@ const SAME_WALL_DIST := 2.5
 const WALLJUMP_UP = 4.8
 ## Upward kick of each wall jump in a row (x WALLJUMP_UP): the first is full, later ones
 ## lose most of their lift so chained wall jumps aren't a free climb. Wall runner keeps more.
-const WALLJUMP_FALLOFF := [1.0, 0.5, 0.35, 0.25, 0.2]
-const WALLJUMP_FALLOFF_GRIP := [1.0, 0.7, 0.55, 0.45, 0.38, 0.32]
+const WALLJUMP_FALLOFF := [1.0, 0.75, 0.35, 0.25, 0.2]     # the 2nd kick counts (a two-kick chimney beats one kick)
+const WALLJUMP_FALLOFF_GRIP := [1.0, 0.8, 0.65, 0.5, 0.4, 0.32]
 const WALLJUMP_OUT = 6.0
 const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
