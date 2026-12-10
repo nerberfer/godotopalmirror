@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
-"""Synthesises Opal Mirror's sound effects into assets/audio/sfx/.
-
-Every sound is built from scratch (filtered noise, sine partials, envelopes), so
-there's nothing to license, and anything can be retuned here and regenerated:
+"""Builds the few sound effects the Sound Forge doesn't cover (wall slam, blood spatter)
+into assets/audio/sfx/. The rest of the game's sounds are exported from the Forge into audio/sfx.
 
     python3 tools/sfx_synth.py          (needs numpy and scipy)
 
-Each sound gets a few variants (name_1.wav, name_2.wav ...) with randomised
-details, so repeated hits don't sound identical. Seeds are fixed, so running it
-again gives the same files. The game picks a variant and nudges its pitch
-(scripts/Audio/sfx.gd); the dungeon reverb is added live on the SFX bus, so
-these are kept dry.
+Sounds are layered the way the Opal Mirror Sound Forge does it: one or two Kenney CC0
+recordings (tools/refs/kenney, copied from the Forge), usually slowed for weight, plus a
+little synthesis for sub body or air. Then a lowpass, a touch of drive, a light bitcrush
+for grit, and a level match. The dungeon reverb is added live on the SFX bus in Godot,
+so files are kept dry.
+
+House rules (from playtesting):
+  * No sibilance: everything is lowpassed (2-5 kHz), and the bitcrush is filtered after
+    crushing, because crushing is what makes fizz. The Kenney blade recordings
+    (knifeSlice) are 50% hiss, so they're not used.
+  * Nothing bell-like or ringing: no metal, bell, glass or plate recordings, no pure
+    sine partials that hang on. Stone is a dull knock with crumbling grit.
+  * No peaking: every file peaks at -3 dBFS through a soft limiter; loudness between
+    sounds is set in scripts/Audio/sfx.gd.
+
+Each sound gets a few variants (name_1.wav ...). Seeds are fixed, so a re-run gives the
+same files.
 """
 import os
 import numpy as np
@@ -18,69 +28,152 @@ from scipy import signal
 from scipy.io import wavfile
 
 SR = 44100
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "audio", "sfx")
-rng = np.random.default_rng(7)
+HERE = os.path.dirname(os.path.abspath(__file__))
+REFS = os.path.join(HERE, "refs", "kenney")
+OUT = os.path.join(HERE, "..", "assets", "audio", "sfx")
+rng = np.random.default_rng(11)
+_cache = {}
 
 
-# ---------------- building blocks ----------------
+# ---------------- recordings ----------------
+
+def ref(name, rate=1.0, start=0.0, length=None):
+    """A Kenney recording (e.g. "impact-sounds/footstep_concrete_000"), mono, played at
+    `rate` (0.8 = slower and lower, the Forge's "speed")."""
+    if name not in _cache:
+        sr, x = wavfile.read(os.path.join(REFS, name + ".wav"))
+        x = x.astype(np.float64)
+        if x.ndim == 2:
+            x = x.mean(axis=1)
+        x /= 32768.0 if np.max(np.abs(x)) > 1.5 else 1.0
+        _cache[name] = x
+    x = _cache[name]
+    if start > 0.0:
+        x = x[int(start * SR):]
+    if length is not None:
+        x = x[:int(length * SR)]
+        x = fade(x, 0.0, min(0.02, length * 0.3))
+    if abs(rate - 1.0) > 1e-3:
+        n = int(len(x) / rate)
+        x = np.interp(np.arange(n) * rate, np.arange(len(x)), x)
+    return x
+
+
+def pick(prefix, count, i):
+    return f"{prefix}{i % count:03d}" if "impact-sounds" in prefix else f"{prefix}{i % count}"
+
+
+# ---------------- synthesis bits ----------------
 
 def t_axis(dur):
     return np.arange(int(dur * SR)) / SR
 
 
-def noise(n):
-    return rng.standard_normal(n)
+def noise(n, color="white"):
+    w = rng.standard_normal(n)
+    if color == "brown":
+        w = np.cumsum(w)
+        w = signal.sosfilt(signal.butter(1, 20, "highpass", fs=SR, output="sos"), w)
+    elif color == "pink":
+        w = signal.lfilter([0.049922035, -0.095993537, 0.050612699, -0.004408786],
+                           [1, -2.494956002, 2.017265875, -0.522189400], w)
+    return w / (np.max(np.abs(w)) + 1e-12)
 
 
 def filt(x, kind, freq, order=2):
-    sos = signal.butter(order, freq, btype=kind, fs=SR, output="sos")
-    return signal.sosfilt(sos, x)
+    return signal.sosfilt(signal.butter(order, freq, btype=kind, fs=SR, output="sos"), x)
 
 
-def svf_bandpass(x, fc, q):
-    """Band-pass whose centre frequency moves over time (fc: array, one value per sample)."""
-    y = np.zeros_like(x)
+def sweep_lowpass(x, f0, f1):
+    """Lowpass whose cutoff glides from f0 to f1 (the Forge's sweeping filter)."""
+    out = np.zeros_like(x)
+    blk = 256
+    zi = None
+    for i in range(0, len(x), blk):
+        u = i / max(len(x) - 1, 1)
+        fc = f0 * (f1 / f0) ** u
+        sos = signal.butter(2, min(fc, SR * 0.45), "lowpass", fs=SR, output="sos")
+        if zi is None:
+            zi = signal.sosfilt_zi(sos) * 0.0
+        out[i:i + blk], zi = signal.sosfilt(sos, x[i:i + blk], zi=zi)
+    return out
+
+
+def sub(dur, f0, f1, tau, glide=0.04):
+    """A short sine thump gliding down in pitch: body and weight, no ring (it dies fast)."""
+    t = t_axis(dur)
+    f = f1 + (f0 - f1) * np.exp(-t / glide)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / tau)
+    return x * (1 - np.exp(-t / 0.002))
+
+
+def crumble(dur, density=0.3, lp=900):
+    """Stone grit: sparse low noise bursts, falling off. Dull, not crackly."""
+    t = t_axis(dur)
+    n = noise(len(t), "brown") * (rng.random(len(t)) < density)
+    n = filt(n, "lowpass", lp) * np.exp(-t / (dur * 0.3))
+    return n / (np.max(np.abs(n)) + 1e-12)
+
+
+def air(dur, f0, f1, f_end, peak_at, q=1.1):
+    """Moving air: band-passed noise sweeping up to the fastest point and back down."""
+    t = t_axis(dur)
+    u = t / dur
+    fc = np.where(u < peak_at, f0 + (f1 - f0) * (u / peak_at) ** 1.5,
+                  f1 + (f_end - f1) * ((u - peak_at) / (1 - peak_at)))
+    w = rng.standard_normal(len(t))
+    y = np.zeros(len(t))
     low = band = 0.0
     damp = 1.0 / q
-    for i in range(len(x)):
+    for i in range(len(t)):
         f = 2.0 * np.sin(np.pi * min(fc[i], SR * 0.2) / SR)
-        high = x[i] - low - damp * band
+        high = w[i] - low - damp * band
         band += f * high
         low += f * band
         y[i] = band
-    return y
+    env = np.where(u < peak_at, (u / peak_at) ** 2, np.exp(-(u - peak_at) / (1 - peak_at) * 4.0))
+    return y * env / (np.max(np.abs(y * env)) + 1e-12)
 
 
-def exp_env(t, tau):
-    return np.exp(-t / tau)
+# ---------------- mixing / mastering ----------------
 
-
-def sweep_sine(t, f0, f1, tau):
-    """A sine whose pitch glides exponentially from f0 to f1 (a drum-like thump)."""
-    f = f1 + (f0 - f1) * np.exp(-t / tau)
-    return np.sin(2 * np.pi * np.cumsum(f) / SR)
-
-
-def place(dst, src, at):
+def place(dst, src, at=0.0, gain=1.0):
     i = int(at * SR)
     n = min(len(src), len(dst) - i)
     if n > 0:
-        dst[i:i + n] += src[:n]
+        dst[i:i + n] += src[:n] * gain
+    return dst
 
 
-def fade_out(x, dur=0.01):
-    n = min(int(dur * SR), len(x))
-    x[-n:] *= np.linspace(1, 0, n)
+def fade(x, fin=0.0, fout=0.01):
+    x = x.copy()
+    if fin > 0:
+        n = min(int(fin * SR), len(x))
+        x[:n] *= np.linspace(0, 1, n)
+    if fout > 0:
+        n = min(int(fout * SR), len(x))
+        x[-n:] *= np.linspace(1, 0, n)
     return x
 
 
-def finish(x, peak=0.89, drive=1.0):
-    if drive > 1.0:
-        x = np.tanh(x * drive) / np.tanh(drive)
-    m = np.max(np.abs(x))
-    if m > 0:
-        x = x / m * peak
-    return x
+def master(x, lp=3000, lp_end=None, drive=0.0, bits=10, down=2, peak=0.7):
+    """Forge chain: filter -> drive -> bitcrush, then (our addition) a lowpass after the
+    crush to remove its fizz, a high-pass for rumble, and a soft limit to -3 dBFS."""
+    x = filt(x, "highpass", 35)
+    x = sweep_lowpass(x, lp, lp_end) if lp_end else filt(x, "lowpass", lp)
+    x /= np.max(np.abs(x)) + 1e-12
+    if drive > 0:
+        k = 1.0 + drive * 6.0
+        x = np.tanh(x * k) / np.tanh(k)
+    if bits:
+        held = np.repeat(x[::down], down)[:len(x)] if down > 1 else x
+        q = 2 ** (bits - 1)
+        x = np.round(held * q) / q
+        x = filt(x, "lowpass", min(lp * 1.6, 5500), order=4)   # keep the grit, lose the fizz
+    x = fade(x, 0.0, 0.015)
+    x /= np.max(np.abs(x)) + 1e-12
+    x = np.tanh(x * 1.2) / np.tanh(1.2)                          # soft limit
+    return x * peak
 
 
 def save(name, x):
@@ -89,139 +182,212 @@ def save(name, x):
     wavfile.write(os.path.join(OUT, name + ".wav"), SR, (data * 32767).astype(np.int16))
 
 
-# ---------------- whooshes ----------------
-
-def whoosh(dur, f_lo, f_peak, f_end, peak_at, body=0.35, q=1.3, pan=None, dark=4500):
-    """Air cut by a blade: band-passed noise whose pitch rises to the fastest moment and
-    falls away (a little doppler), loudest at `peak_at` (0..1 of the duration).
-    pan: None for mono, or (start, end) in -1..1 for a stereo file that travels."""
-    t = t_axis(dur)
-    u = t / dur
-    rise = np.clip(u / peak_at, 0, 1)
-    fall = np.clip((u - peak_at) / (1 - peak_at), 0, 1)
-    fc = np.where(u < peak_at, f_lo + (f_peak - f_lo) * rise ** 1.6,
-                  f_peak + (f_end - f_peak) * (1 - (1 - fall) ** 2))
-    n = noise(len(t))
-    air = svf_bandpass(n, fc, q)
-    low = svf_bandpass(noise(len(t)), fc * 0.42, 0.9) * body
-    env = np.where(u < peak_at, rise ** 2.2, np.exp(-fall * 4.5))
-    x = (air + low) * env
-    # a breath of high air on top at the fastest point
-    hiss = filt(noise(len(t)), "highpass", 4500) * np.exp(-((u - peak_at) / 0.12) ** 2) * 0.12
-    x = filt(x + hiss, "lowpass", dark)            # heavier blades sound darker
-    x = fade_out(x, 0.02)
-    x = finish(x, 0.8)
-    if pan is None:
-        return x
-    p = np.linspace(pan[0], pan[1], len(t))      # travels from one side to the other
-    ang = (p + 1) * np.pi / 4
-    return np.stack([x * np.cos(ang), x * np.sin(ang)], axis=1)
+def stereo(x, p0, p1):
+    p = np.linspace(p0, p1, len(x))
+    a = (p + 1) * np.pi / 4
+    return np.stack([x * np.cos(a), x * np.sin(a)], axis=1)
 
 
-# ---------------- impacts ----------------
+def r(a, b):
+    return float(rng.uniform(a, b))
 
-def flesh_hit(heavy=False):
-    """A blade biting into a body: a crack, a low thump, a wet squelch, a little bone crunch."""
-    dur = 0.55 if heavy else 0.38
-    t = t_axis(dur)
+
+CONC = "impact-sounds/footstep_concrete_"
+RPGF = "rpg-audio/footstep0"
+SOFTH = "impact-sounds/impactSoft_heavy_"
+SOFTM = "impact-sounds/impactSoft_medium_"
+PUNCHM = "impact-sounds/impactPunch_medium_"
+PUNCHH = "impact-sounds/impactPunch_heavy_"
+WOODH = "impact-sounds/impactWood_heavy_"
+
+
+# ---------------- movement ----------------
+
+def footstep(i):
+    x = np.zeros(int(0.3 * SR))
+    place(x, ref(pick(CONC, 5, i), r(0.8, 0.9)), 0, 1.0)
+    place(x, ref(pick(RPGF, 10, i * 3 + 1), r(0.75, 0.85)), 0.004, 0.45)
+    place(x, sub(0.12, 90, 45, 0.03), 0, 0.3)
+    return master(x, lp=3000)
+
+
+def jump(i):
+    x = np.zeros(int(0.4 * SR))
+    place(x, ref(pick(CONC, 5, i + 2), r(0.85, 0.95)), 0, 0.8)             # push off
+    place(x, ref(f"rpg-audio/cloth{2 + i % 2}", r(1.0, 1.1), length=0.3), 0.01, 0.6)
+    place(x, sub(0.1, 110, 60, 0.025), 0, 0.2)
+    return master(x, lp=2800)
+
+
+def land_light(i):
+    x = np.zeros(int(0.35 * SR))
+    place(x, ref(pick(CONC, 5, i), r(0.8, 0.88)), 0, 1.0)
+    place(x, ref(pick(CONC, 5, i + 3), r(0.75, 0.85)), r(0.025, 0.045), 0.75)  # second foot
+    place(x, ref(pick(RPGF, 10, i * 2), 0.75), 0.005, 0.35)
+    place(x, sub(0.15, 85, 40, 0.04), 0, 0.35)
+    return master(x, lp=2600)
+
+
+def land_heavy(i):
+    x = np.zeros(int(0.7 * SR))
+    place(x, ref(pick(SOFTH, 5, i), r(0.72, 0.8)), 0, 1.0)
+    place(x, ref(pick(CONC, 5, i + 1), 0.7), 0, 0.8)
+    place(x, ref(pick(CONC, 5, i + 4), 0.75), 0.03, 0.6)
+    place(x, ref("rpg-audio/cloth3", 0.8, length=0.35), 0, 0.3)
+    place(x, sub(0.3, 65, 30, 0.08), 0, 0.6)
+    place(x, crumble(0.45, 0.25, 800), 0.02, 0.22)
+    return master(x, lp=2200, drive=0.2)
+
+
+def meteor_land(i):
+    x = np.zeros(int(1.0 * SR))
+    place(x, ref(pick(SOFTH, 5, i + 2), r(0.58, 0.64)), 0, 1.0)
+    place(x, ref(pick(PUNCHH, 5, i), r(0.62, 0.68)), 0, 0.7)
+    place(x, ref(pick(CONC, 5, i), 0.6), 0.01, 0.6)
+    place(x, sub(0.5, 55, 24, 0.14, glide=0.06), 0, 0.85)
+    place(x, crumble(0.8, 0.3, 700), 0.04, 0.35)
+    return master(x, lp=1600, drive=0.3)
+
+
+def dash(i):
+    d = 0.42
+    x = np.zeros(int(d * SR))
+    place(x, ref("rpg-audio/cloth3", r(1.1, 1.2)), 0, 0.7)
+    place(x, air(0.32, 300, r(1100, 1300), 450, 0.3), 0, 0.55)
+    place(x, sub(0.25, 60, 110, 0.08, glide=0.1), 0, 0.2)
+    return master(x, lp=2300)
+
+
+def air_jump(i):
+    x = np.zeros(int(0.45 * SR))
+    place(x, ref("rpg-audio/cloth1", r(1.05, 1.15), length=0.3), 0, 0.6)
+    place(x, ref(pick(SOFTM, 5, i), r(0.68, 0.75)), 0, 0.8)                 # a soft whump
+    place(x, air(0.25, 250, 800, 300, 0.25), 0, 0.35)
+    return master(x, lp=2200)
+
+
+def wall_jump(i):
+    x = np.zeros(int(0.45 * SR))
+    place(x, ref(pick(CONC, 5, i + 1), r(0.72, 0.8)), 0, 1.0)              # boot on stone
+    place(x, ref(pick(SOFTM, 5, i + 2), r(0.8, 0.88)), 0, 0.6)
+    place(x, ref("rpg-audio/cloth2", r(1.0, 1.1), length=0.3), 0.02, 0.4)
+    place(x, sub(0.14, 95, 45, 0.035), 0, 0.35)
+    return master(x, lp=2600)
+
+
+def slide(i):
+    """A one-shot: the drop into the slide, then gritty scraping that fades out."""
+    d = 0.9
+    t = t_axis(d)
     x = np.zeros(len(t))
-    # crack: the first few milliseconds
-    crack = filt(noise(len(t)), "highpass", 2500) * exp_env(t, 0.004)
-    x += crack * (0.55 if heavy else 0.5)
-    # thump: body mass
-    f0, f1 = (85, 34) if heavy else (105, 46)
-    thump = sweep_sine(t, f0, f1, 0.03) * exp_env(t, 0.09 if heavy else 0.055)
-    thump += sweep_sine(t, f0 * 2.1, f1 * 2.0, 0.02) * exp_env(t, 0.03) * 0.3
-    x += thump * (1.0 if heavy else 0.85)
-    # squelch: wet, uneven, with a formant that wanders
-    form = rng.uniform(550, 900)
-    wet = filt(noise(len(t)), "bandpass", [form * 0.55, form * 2.2])
-    # irregular wobble (smoothed random, not a sine: a sine buzzes like a motor)
-    wob = filt(noise(len(t)), "lowpass", rng.uniform(25, 40))
-    wobble = 0.5 + 0.5 * np.clip(wob / (np.max(np.abs(wob)) + 1e-9) * 1.6, -1, 1)
-    wet *= wobble * (1 - np.exp(-t / 0.004)) * exp_env(t, 0.11 if heavy else 0.07)
-    x += wet * (0.7 if heavy else 0.55)
-    # a second smaller splash as it tears out
-    tail = filt(noise(int(0.12 * SR)), "bandpass", [700, 2600]) * exp_env(t_axis(0.12), 0.03)
-    place(x, tail * 0.3, rng.uniform(0.035, 0.06))
-    # crunch: a scatter of tiny bony clicks
-    clicks = int(rng.integers(10, 16) if heavy else rng.integers(4, 8))
-    for _ in range(clicks):
-        c = filt(noise(int(0.004 * SR)), "bandpass", [1400, 4200]) * np.hanning(int(0.004 * SR))
-        place(x, c * rng.uniform(0.25, 0.6), rng.uniform(0.002, 0.07 if heavy else 0.04))
-    # a low body that rings on the heavy one
+    place(x, ref(pick(CONC, 5, i), 0.8), 0, 0.6)
+    place(x, ref("rpg-audio/cloth1", r(0.78, 0.85)), 0, 0.5)
+    scrape = filt(noise(len(t), "brown"), "bandpass", [180, 900])
+    grain = filt(rng.standard_normal(len(t)), "lowpass", 35)
+    grain = 0.55 + 0.45 * np.clip(grain / (np.max(np.abs(grain)) + 1e-12) * 1.8, -1, 1)
+    env = (1 - np.exp(-t / 0.03)) * np.clip((d - t) / (d * 0.55), 0, 1) ** 1.5
+    place(x, scrape / (np.max(np.abs(scrape)) + 1e-12) * grain * env, 0, 0.7)
+    return master(x, lp=1800)
+
+
+def mantle(i):
+    x = np.zeros(int(0.5 * SR))
+    place(x, ref("rpg-audio/dropLeather", r(0.85, 0.95)), 0, 0.7)          # hands on the lip
+    place(x, ref("rpg-audio/cloth2", r(0.9, 1.0), length=0.3), 0.05, 0.5)
+    place(x, ref(pick(CONC, 5, i + 2), 0.8), r(0.17, 0.2), 0.7)             # boot onto the ledge
+    return master(x, lp=2600)
+
+
+def wall_bonk(i):
+    """You slam into a wall: a dull body thud on stone, a little grit."""
+    x = np.zeros(int(0.55 * SR))
+    place(x, ref(pick(PUNCHH, 5, i + 1), r(0.82, 0.9)), 0, 0.8)
+    place(x, ref(pick(CONC, 5, i), 0.7), 0, 0.9)
+    place(x, ref(pick(WOODH, 3, i), 0.6), 0, 0.35)
+    place(x, sub(0.2, 75, 35, 0.05), 0, 0.5)
+    place(x, crumble(0.35, 0.2, 700), 0.01, 0.2)
+    return master(x, lp=1800, drive=0.25)
+
+
+# ---------------- combat ----------------
+
+def glance_stone(i):
+    """Steel glancing off stone, kept dull: a hard knock and grit, nothing that rings."""
+    x = np.zeros(int(0.5 * SR))
+    place(x, ref(pick(WOODH, 3, i), r(0.72, 0.8)), 0, 0.8)
+    place(x, ref(pick(CONC, 5, i + 2), 0.7), 0, 0.9)
+    place(x, ref("rpg-audio/chop", r(0.72, 0.8)), 0, 0.45)
+    place(x, sub(0.12, 130, 60, 0.03), 0, 0.35)
+    place(x, crumble(0.3, 0.25, 1100), 0.01, 0.3)
+    return master(x, lp=2200)
+
+
+def hit_flesh(i):
+    """The Forge's "Sword hit - flesh": punch + chop + sub, filter closing, driven."""
+    x = np.zeros(int(0.45 * SR))
+    place(x, ref(pick(PUNCHM, 5, i), r(0.76, 0.84)), 0, 1.0)
+    place(x, ref("rpg-audio/chop", r(0.66, 0.74)), 0, 0.7)
+    place(x, sub(0.25, 110, 40, 0.06), 0, 0.5)
+    return master(x, lp=4500, lp_end=1200, drive=0.3, bits=9)
+
+
+def hit_heavy(i):
+    x = np.zeros(int(0.6 * SR))
+    place(x, ref(pick(PUNCHH, 5, i), r(0.72, 0.78)), 0, 1.0)
+    place(x, ref("rpg-audio/chop", r(0.58, 0.64)), 0, 0.6)
+    place(x, ref(pick(SOFTH, 5, i + 1), 0.8), 0, 0.5)
+    place(x, sub(0.35, 85, 30, 0.09), 0, 0.6)
+    return master(x, lp=3500, lp_end=900, drive=0.35, bits=9)
+
+
+def hit_crit(i):
+    """Sits under a critical hit: a deep boom, no metallic ring."""
+    x = np.zeros(int(0.6 * SR))
+    place(x, ref(pick(SOFTH, 5, i + 3), r(0.52, 0.58)), 0, 1.0)
+    place(x, sub(0.45, 58, 26, 0.12, glide=0.05), 0, 0.8)
+    return master(x, lp=900, drive=0.2)
+
+
+def whoosh(heavy, pan=None):
+    d = 0.4 if heavy else 0.3
+    x = np.zeros(int(d * SR))
     if heavy:
-        x += np.sin(2 * np.pi * 160 * t) * exp_env(t, 0.06) * 0.25
-    return finish(fade_out(x, 0.03), 0.89, drive=1.8)
+        place(x, air(d, 160, r(650, 750), 240, 0.6), 0, 1.0)
+        place(x, ref("rpg-audio/cloth3", r(0.75, 0.82)), 0.03, 0.4)
+        y = master(x, lp=1500, bits=None)
+    else:
+        place(x, air(d, 260, r(1000, 1200), 420, 0.55), 0, 1.0)
+        place(x, ref("rpg-audio/cloth3", r(1.25, 1.35)), 0.02, 0.35)
+        y = master(x, lp=2400, bits=None)
+    return y if pan is None else stereo(y, pan[0], pan[1])
 
 
-def crit_sting():
-    """A thin metallic shing that sits on top of a critical hit."""
-    t = t_axis(0.5)
-    x = np.zeros(len(t))
-    base = rng.uniform(1900, 2300)
-    for r, a, tau in [(1.0, 0.6, 0.18), (1.47, 0.4, 0.12), (2.21, 0.35, 0.09), (3.03, 0.25, 0.06)]:
-        x += np.sin(2 * np.pi * base * r * t + rng.uniform(0, 6)) * a * exp_env(t, tau)
-    x *= 1 - np.exp(-t / 0.002)
-    x += filt(noise(len(t)), "highpass", 6000) * exp_env(t, 0.01) * 0.3
-    return finish(fade_out(x, 0.05), 0.7)
-
-
-def clang_stone():
-    """Steel glancing off stone: a hard strike, inharmonic ringing that dies quickly, grit."""
-    dur = 0.55
-    t = t_axis(dur)
-    x = np.zeros(len(t))
-    x += filt(noise(len(t)), "highpass", 1500) * exp_env(t, 0.006) * 0.8
-    f0 = rng.uniform(720, 900)
-    for r, a, tau in [(1.0, 0.7, 0.15), (1.58, 0.5, 0.11), (2.33, 0.45, 0.08),
-                      (3.11, 0.3, 0.06), (4.19, 0.25, 0.04), (5.62, 0.18, 0.03)]:
-        f = f0 * r * rng.uniform(0.985, 1.015)
-        beat = 1 + 0.15 * np.sin(2 * np.pi * rng.uniform(4, 9) * t)     # a little shimmer
-        x += np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * a * exp_env(t, tau) * beat
-    # stone: a dull knock and crumbling grit
-    x += sweep_sine(t, 180, 110, 0.02) * exp_env(t, 0.04) * 0.6
-    grit = filt(noise(len(t)), "bandpass", [600, 3500]) * exp_env(t, 0.05)
-    grit *= (rng.random(len(t)) < 0.25)
-    x += filt(grit, "lowpass", 5000) * 0.5
-    return finish(fade_out(x, 0.05), 0.89, drive=1.4)
-
-
-def spatter():
-    """Blood landing on stone a moment after a hit: a patter of small wet ticks."""
-    dur = 0.4
-    t = t_axis(dur)
-    x = np.zeros(len(t))
-    n = int(rng.integers(7, 12))
-    times = np.sort(rng.uniform(0.0, 0.3, n))
-    for i, at in enumerate(times):
-        ln = int(rng.uniform(0.004, 0.012) * SR)
-        f = rng.uniform(900, 2600)
-        tick = filt(noise(ln), "bandpass", [f * 0.6, f * 1.6]) * exp_env(np.arange(ln) / SR, ln / SR / 3)
-        place(x, tick * rng.uniform(0.3, 1.0) * (1 - i / (n + 2)), at)
-    return finish(fade_out(x, 0.02), 0.6)
+def spatter(i):
+    d = 0.4
+    x = np.zeros(int(d * SR))
+    times = np.sort(rng.uniform(0.0, 0.3, int(rng.integers(7, 12))))
+    for k, at in enumerate(times):
+        ln = int(r(0.004, 0.012) * SR)
+        f = r(500, 1400)
+        tick = filt(rng.standard_normal(ln), "bandpass", [f * 0.6, f * 1.5]) * np.exp(-np.arange(ln) / (ln / 3))
+        place(x, tick, at, r(0.3, 1.0) * (1 - k / (len(times) + 2)))
+    return master(x, lp=1800, bits=None, peak=0.5)
 
 
 # ---------------- write everything ----------------
 
 def main():
-    # player swings (stereo, they travel with the blade)
-    for i in range(3):
-        save(f"whoosh_rl_{i + 1}", whoosh(0.27 * rng.uniform(0.92, 1.08), 320, rng.uniform(1250, 1550), 520, 0.55, pan=(0.8, -0.8), dark=4200))
-        save(f"whoosh_lr_{i + 1}", whoosh(0.27 * rng.uniform(0.92, 1.08), 320, rng.uniform(1250, 1550), 520, 0.55, pan=(-0.8, 0.8), dark=4200))
-        save(f"whoosh_c_{i + 1}", whoosh(0.27 * rng.uniform(0.92, 1.08), 320, rng.uniform(1200, 1500), 500, 0.55, dark=4200))
-        save(f"whoosh_heavy_{i + 1}", whoosh(0.38 * rng.uniform(0.95, 1.05), 170, rng.uniform(800, 950), 300, 0.6, body=0.7, q=1.1, dark=2600))
-    for i in range(5):
-        save(f"hit_flesh_{i + 1}", flesh_hit(False))
-    for i in range(3):
-        save(f"hit_heavy_{i + 1}", flesh_hit(True))
-    for i in range(2):
-        save(f"hit_crit_{i + 1}", crit_sting())
-    for i in range(3):
-        save(f"clang_stone_{i + 1}", clang_stone())
-    for i in range(3):
-        save(f"spatter_{i + 1}", spatter())
-    print("wrote", len(os.listdir(OUT)), "files to", os.path.normpath(OUT))
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.endswith(".wav"):
+            os.remove(os.path.join(OUT, f))
+    # Everything else now comes from the Sound Forge (audio/sfx, exported from the Forge);
+    # these two have no Forge equivalent yet.
+    plan = {"wall_bonk": (wall_bonk, 3), "spatter": (spatter, 3)}
+    for name, (fn, n) in plan.items():
+        for i in range(n):
+            save(f"{name}_{i + 1}", fn(i))
+    print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "files to", os.path.normpath(OUT))
 
 
 if __name__ == "__main__":

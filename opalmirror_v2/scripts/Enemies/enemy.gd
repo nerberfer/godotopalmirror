@@ -334,8 +334,21 @@ func pick_ability() -> String:
 	for ab in options:
 		roll -= ab.weight
 		if roll <= 0.0:
+			_ability_sound(ab)
 			return ab.name
+	_ability_sound(options.back())
 	return options.back().name
+
+
+## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
+const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
+	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption"}
+
+func _ability_sound(ab: Node) -> void:
+	var key := String(ab.get_script().resource_path).get_file().get_basename()
+	if ABILITY_SOUNDS.has(key):
+		Sfx.play_at(ABILITY_SOUNDS[key], global_position + Vector3.UP * 0.5)
 
 ## Did the last move bump into level geometry (not the player / other enemies)?
 ## Returns the wall normal, or Vector3.ZERO.
@@ -521,6 +534,7 @@ func take_hit(attack: Attack) -> bool:
 	DamageNumber.spawn(get_parent(), num_pos, attack.damage,
 		DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
 	health_component.damage(attack)
+	Sfx.play_at("enemy_hurt", num_pos)
 	return true
 
 
@@ -715,6 +729,7 @@ func on_damage(attack: Attack) -> void:
 		state_machine.transition_to((cur as EnemyWander).alert_state)
 
 func on_death() -> void:
+	Sfx.play_at("enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
 	remove_from_group("Enemy")
 	collision_layer = 0

@@ -16,6 +16,8 @@ var hold_until := -1            # if set, the first press is held down until thi
 var end_frame := 200
 const T0 := 180                 # wait for the floor title banner to fade first
 var _last_state := ""
+var actions: Array = []         # [frame, action, pressed] for movement tests
+var at_frame := {}              # frame -> Callable, for one-off setup mid-test
 
 
 func _ready() -> void:
@@ -36,6 +38,12 @@ func _physics_process(_delta: float) -> void:
 	frame += 1
 	if frame == 30:
 		_setup()
+		for a in actions:
+			a[0] = int(a[0]) + T0
+		var shifted := {}
+		for k in at_frame:
+			shifted[int(k) + T0] = at_frame[k]
+		at_frame = shifted
 		for i in presses.size():
 			presses[i] += T0
 		if hold_until > 0:
@@ -43,6 +51,14 @@ func _physics_process(_delta: float) -> void:
 		end_frame += T0
 	if player == null:
 		return
+	for a in actions:
+		if frame == int(a[0]):
+			if a[2]:
+				Input.action_press(a[1])
+			else:
+				Input.action_release(a[1])
+	if at_frame.has(frame):
+		(at_frame[frame] as Callable).call()
 	for p in presses:
 		if frame == p:
 			Input.action_press("attack")
@@ -82,6 +98,7 @@ func _setup() -> void:
 		get_tree().quit(1)
 		return
 	player.health_component.god = true
+	Sfx.played.connect(func(n): print("f%d sound %s" % [frame, n]))
 	Game.force_equip("head", "hatchet", 1)
 	Game.force_equip("haft", "wood", 1)
 	# find an open direction: the longest clear ray around the player
@@ -104,6 +121,22 @@ func _setup() -> void:
 	var right := Vector3(cos(best_yaw), 0, -sin(best_yaw))
 	print("open dir clear for %.1f m" % best_d)
 	var base: Vector3 = player.global_position
+	if scenario.begins_with("all:"):
+		# every attack of one head: chain (held), then dash, slide, air and down openers
+		Game.force_equip("head", scenario.substr(4), 1)
+		_enemy(base + fwd * 2.2)
+		presses = [40]
+		hold_until = 40 + 200
+		actions = [[260, "sprint", true], [261, "sprint", false], [263, "attack", true], [264, "attack", false],
+			[330, "forward", true], [334, "slide", true], [340, "attack", true], [341, "attack", false],
+			[380, "slide", false], [381, "forward", false],
+			[420, "jump", true], [424, "attack", true], [425, "attack", false], [440, "jump", false],
+			[520, "jump", true], [540, "jump", false]]
+		at_frame = {521: func(): player.camera.rotation.x = deg_to_rad(-60),
+			526: func(): Input.action_press("attack"), 527: func(): Input.action_release("attack"),
+			600: func(): player.camera.rotation.x = deg_to_rad(-6)}
+		end_frame = 640
+		return
 	match scenario:
 		"open":
 			_enemy(base + fwd * 1.9)
@@ -137,6 +170,15 @@ func _setup() -> void:
 			presses = [40]
 			hold_until = 40 + 150
 			end_frame = 240
+		"move":
+			# walk, jump, dash, slide, then dash into a wall
+			actions = [[20, "forward", true], [110, "jump", true], [111, "jump", false],
+				[185, "sprint", true], [186, "sprint", false],
+				[215, "slide", true], [265, "slide", false], [285, "forward", false],
+				[331, "forward", true], [332, "sprint", true], [333, "sprint", false], [370, "forward", false]]
+			at_frame = {320: func():
+				_wall(player.global_position + _flat_fwd() * 2.6, player.head.rotation.y)}
+			end_frame = 420
 		"maul":
 			# a head without a combo keeps the old single swing
 			Game.force_equip("head", "maul", 1)
@@ -145,6 +187,12 @@ func _setup() -> void:
 		"idle":
 			presses = []
 			end_frame = 60
+
+
+func _flat_fwd() -> Vector3:
+	var f: Vector3 = -player.head.global_transform.basis.z
+	f.y = 0.0
+	return f.normalized()
 
 
 func _enemy(pos: Vector3) -> void:

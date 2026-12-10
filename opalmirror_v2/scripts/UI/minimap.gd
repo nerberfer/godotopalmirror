@@ -108,6 +108,8 @@ func _corridor_stub(i: int) -> Array:
 
 func toggle_big() -> void:
 	big = not big
+	if big:
+		Sfx.play("map_open")
 	_layout()
 
 
