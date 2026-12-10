@@ -21,7 +21,12 @@ func _process(_d: float) -> bool:
 		var enemies := get_nodes_in_group("Enemy").size()
 		var chests := get_nodes_in_group("Chest").size()
 		var player = get_first_node_in_group("Player")
-		print("FLOOR %d  theme=%s  enemies=%d  chests=%d  player=%s" % [game.floor_num, LevelTheme.THEMES[LevelTheme.for_floor(game.floor_num)].id, enemies, chests, "ok" if player else "MISSING"])
+		var dg = get_first_node_in_group("Dungeon")
+		var vt := "none"
+		if dg != null and dg.get("vault") != null:
+			var v = dg.vault
+			vt = "ok=%s gates=%s plats=%d top=%.1f" % [v.ok, str(v.gates), v.plats.size(), v.plats.back().top if not v.plats.is_empty() else 0.0]
+		print("FLOOR %d  theme=%s  enemies=%d  chests=%d  player=%s  vault[%s]" % [game.floor_num, LevelTheme.THEMES[LevelTheme.for_floor(game.floor_num)].id, enemies, chests, "ok" if player else "MISSING", vt])
 		if game.floor_num >= LevelTheme.LAST_FLOOR:
 			quit(0)
 			return true

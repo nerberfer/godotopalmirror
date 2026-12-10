@@ -9,9 +9,9 @@ class_name JumpPuzzle
 ##            (deeper: steps you have to mantle the end of).
 ##   dash   - from floor 2, some gaps are 15-40% longer than any plain jump: dash
 ##            first, or air dash mid-jump.
-##   shaft  - the gate. Two facing walls (glowing plates) with the next ledge 4.4 m+
-##            up: zig-zag up them with wall jumps. Each wall jump in a row lifts you
-##            less; the base 2 leave you short, "Wall runner" (4+, less falloff) gets there.
+##   shaft  - the gate. Two facing walls (glowing plates) with the next ledge 2.5-2.9 m
+##            up: zig-zag up them with wall jumps. A skill gate, not a gear check: clean
+##            wall jumps on base gear get there, a plain jump + mantle doesn't.
 ## Floor 1 has no shaft, floor 2 sometimes, floor 3+ always, two from floor 7.
 ##
 ## GRAPPLER vaults: the walls, ceiling and ledges are hook-proof; only glowing
@@ -31,7 +31,9 @@ const BASE_VERT := 4.2         # most a base-kit player can climb in one go (hig
 const BASE_HORIZ := 16.0       # ...and how far they can get sideways (dash + jump + air dash, generous)
 const HEADROOM := 3.0          # vertical clearance between overlapping platforms
 const I0 := 1.35               # usual distance of a platform's centre from the walls
-const SHAFT_DY := Vector2(4.4, 4.8)   # base kit tops out ~4.0; Wall runner reaches ~5.4
+const SHAFT_DY := Vector2(2.5, 2.9)   # a skill gate: clean wall jumps on base gear reach ~3.2 (Wall runner ~4.0);
+                                      # a plain (high) jump + mantle tops out ~2.25, so you can't skip the wall jumps
+const NO_WALL_VERT := 2.3      # most anyone climbs without wall jumps (high jump + mantle): the shaft must not be bypassable
 const SHAFT_GAP := 1.1          # half the space between the two plates (inner faces)
 const CRUMBLE_GLOW := Color(1.0, 0.32, 0.18)
 const RING_RANGE := 7.0          # Player.RING_RANGE: rings only catch from this close
@@ -285,7 +287,7 @@ func _try(t: float, target: float, n_gates: int) -> bool:
 	var last: Dictionary = plats.back()
 	if last.half < 1.0:
 		return false
-	# with gates, a perk-less player must not be able to reach the top
+	# with gates, the top mustn't be reachable without them (no wall jumps / one ring per airtime)
 	if not gates.is_empty() and _base_can_reach_top():
 		return false
 	return true
@@ -369,7 +371,7 @@ func _hop_shaft(a: Dictionary, t: float) -> bool:
 		var centre: Vector2 = a.p + out * (SHAFT_GAP + 0.15) * side
 		var size := tang * length + Vector2(absf(out.x), absf(out.y)) * 0.3
 		new_kicks.append({"rect": Rect2(centre - size * 0.5, size), "y0": a.top - 0.5, "y1": top + 0.6})
-	if not _clear(at.p, hb, top, -1):
+	if not _clear(at.p, hb, top, plats.size() - 1):     # it sits beside A, under 3 m up: that's the point
 		return false
 	# the plates mustn't crowd any platform but A
 	for kick in new_kicks:
@@ -451,8 +453,9 @@ func _hop_ring_chain(a: Dictionary, t: float) -> bool:
 func _base_can_reach_top() -> bool:
 	var reached := {}
 	var queue: Array[int] = []
+	var vert := BASE_VERT if grapple_mode else NO_WALL_VERT
 	for k in plats.size():
-		if plats[k].top <= BASE_VERT:
+		if plats[k].top <= vert:
 			reached[k] = true
 			queue.append(k)
 	while not queue.is_empty():
@@ -463,7 +466,7 @@ func _base_can_reach_top() -> bool:
 				continue
 			var b: Dictionary = plats[j]
 			var dy: float = b.top - a.top
-			if dy > BASE_VERT:
+			if dy > vert:
 				continue
 			if _gap(a.p, a.half, b.p, b.half) <= BASE_HORIZ:
 				reached[j] = true
