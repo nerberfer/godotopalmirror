@@ -16,7 +16,12 @@ const GAME_SCENE := "res://scenes/game_root.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const BAG_SIZE := 15
 ## Fraction of a floor's enemies you must slay before the mirror (exit) wakes up.
-const MIRROR_REQUIREMENT := 0.6
+const MIRROR_REQUIREMENT := 0.6          # floor 1 share of enemies to slay before the mirror wakes...
+const MIRROR_REQUIREMENT_PER_FLOOR := 0.025   # ...+2.5% per floor (KAN-15)...
+const MIRROR_REQUIREMENT_MAX := 0.85        # ...up to 85% (floor 11+)
+
+func mirror_requirement() -> float:
+	return minf(MIRROR_REQUIREMENT + MIRROR_REQUIREMENT_PER_FLOOR * (floor_num - 1), MIRROR_REQUIREMENT_MAX)
 
 # ---- mode ----
 var sandbox := false
@@ -555,7 +560,8 @@ func use_potion() -> bool:
 func roll_shop() -> Array:
 	var offers: Array = []
 	for i in 3:
-		var it := ItemDB.roll_part(floor_num, 0.3 + 0.15 * i)
+		# a floor ahead with more luck than chests, so stock is worth buying late (KAN-22)
+		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
 	offers.append({"type": "reforge", "price": 20 + 6 * floor_num, "label": "Reforge (reroll weapon bonuses)"})

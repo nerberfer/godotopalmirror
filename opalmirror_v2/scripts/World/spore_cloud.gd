@@ -19,6 +19,7 @@ var _light: OmniLight3D
 var _cloud := false
 var _tick := 0.0
 var _puff := 0.0
+var source_name := "Spore Puffer's spores"
 var _puddle: MeshInstance3D
 
 ## flight 0 = burst into a cloud on the spot.

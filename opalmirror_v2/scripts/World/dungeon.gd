@@ -1251,7 +1251,7 @@ func _spawn_enemies() -> void:
 		# at least one elite per floor, more as you go deeper
 		if n == 0 or randf() < Game.elite_chance():
 			e.make_elite(_roll_elite_traits())
-	_required = maxi(1, ceili(count * Game.MIRROR_REQUIREMENT))
+	_required = maxi(1, ceili(count * Game.mirror_requirement()))
 
 
 ## A random deck cell in room ri (Vector2i(-9999, -9999) if it has none).

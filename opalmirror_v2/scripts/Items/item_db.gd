@@ -163,7 +163,7 @@ const HOOK_GEMS := {
 const FLASKS := {
 	"tonic": {"name": "Healer's Flask", "charges": 3, "heal": 0.40, "over": 0.0, "drink": 0.9, "slow": 0.45,
 		"color": Color(0.95, 0.25, 0.3), "desc": "A plain flask: heals at once."},
-	"draught": {"name": "Troll Draught", "charges": 2, "heal": 0.65, "over": 6.0, "drink": 0.7, "slow": 0.5,
+	"draught": {"name": "Troll Draught", "charges": 2, "heal": 0.45, "over": 6.0, "drink": 0.7, "slow": 0.5,
 		"color": Color(0.45, 0.85, 0.35), "desc": "Two big doses that heal slowly over 6 s."},
 	"quick": {"name": "Quicksilver Vial", "charges": 3, "heal": 0.28, "over": 0.0, "drink": 0.45, "slow": 0.75,
 		"color": Color(0.7, 0.85, 1.0), "desc": "Small doses, downed in a flash; you barely slow."},

@@ -44,6 +44,26 @@ func set_max(new_max: float, new_health: float = -1.0) -> void:
 	health = clampf(new_health if new_health >= 0.0 else health, 0.0, MaxHealth)
 	health_changed.emit(health, MaxHealth)
 
+## Who landed the most recent hit, as a name for the death screen (KAN-26).
+var last_hit_by := ""
+
+static func describe_attacker(a: Node) -> String:
+	if a == null or not is_instance_valid(a):
+		return "a fall"
+	for key in ["display_name", "source_name"]:
+		var v = a.get(key)
+		if v is String and v != "":
+			return v
+	# projectiles, shockwaves and the like: name whoever fired them, if they remember
+	for key in ["shooter", "owner_enemy", "source", "attacker"]:
+		var o = a.get(key)
+		if o is Node and is_instance_valid(o) and o != a:
+			var n = o.get("display_name")
+			if n is String and n != "":
+				return n
+	return "something in the dark"
+
+
 func damage(attack: Attack) -> void:
 	if dead or god:
 		return
@@ -55,6 +75,7 @@ func damage(attack: Attack) -> void:
 		attack = block_hook.call(attack)
 		if attack == null:
 			return
+	last_hit_by = describe_attacker(attack.attacker)
 	health = maxf(health - attack.damage * damage_mult, 0.0)
 	_invuln = invuln_time
 	if health <= 0.0 and death_hook.is_valid() and death_hook.call():

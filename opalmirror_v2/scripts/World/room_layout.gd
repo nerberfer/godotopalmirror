@@ -19,6 +19,9 @@ class_name RoomLayout
 const DIRS4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const RAMP_RISE := 0.85        # max rise per 1.5 m cell (~30 degrees)
 const WALK_STEP := 0.3         # what enemies can step (navmesh agent_max_climb)
+## Single step-ups between tiers, blocks and perches (KAN-17: was 1.5, which needed a mantle and
+## broke a bunny hop). 0.9 m clears with a plain jump (apex 1.08 m) and some margin.
+const STEP := 0.9
 const HOP_UP := 1.6            # base kit: jump (1.08 m) + mantle (0.9 m), with margin
 const HOP_GAP := 1             # cells of air a hop up may cross (level / down hops: one more)
 const MIN_REGION := 8          # smaller terraces merge into a neighbour
@@ -640,7 +643,7 @@ func _column_forest() -> bool:
 	var tall_cap := 4.5 + minf(floor_num, 6) * 0.25
 	for c in cols:
 		var r := rng.randf()
-		var hgt := 1.5
+		var hgt := STEP
 		if r >= 0.65:
 			hgt = [4.5, 5.0, 5.5, 6.0][rng.randi_range(0, 3)]
 		elif r >= 0.3:
@@ -662,7 +665,7 @@ func _column_chains(cols: Array) -> void:
 	for t in tall.slice(0, 2):
 		var cur: Vector2i = t
 		while _lv(cur) > HOP_UP + 0.01:
-			var want := _lv(cur) - 1.5
+			var want := _lv(cur) - STEP
 			var placed := Vector2i(-9999, -9999)
 			var dirs: Array = DIRS4.duplicate()
 			dirs.shuffle()
@@ -712,7 +715,7 @@ func _sunken_arena() -> bool:
 		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
 	if hi.x - lo.x < 3 or hi.y - lo.y < 3:
 		return false
-	var opts: Array = [1.5] if floor_num <= 1 else ([1.5, 2.5] if floor_num <= 3 else [2.5, 3.5])
+	var opts: Array = [STEP] if floor_num <= 1 else ([STEP, 2.5] if floor_num <= 3 else [2.5, 3.5])
 	var depth: float = opts[rng.randi_range(0, opts.size() - 1)]
 	if pit.size() < 36:
 		depth = minf(depth, 2.5)       # small pits: shorter ramps
@@ -740,7 +743,7 @@ func _sunken_arena() -> bool:
 			if _cheb(c, o) < 3:
 				clear = false
 		if clear:
-			levels[c] = ([0.0, 0.0, 1.5][rng.randi_range(0, 2)]) if depth > 1.5 else 1.5
+			levels[c] = ([0.0, 0.0, STEP][rng.randi_range(0, 2)]) if depth > 1.5 else STEP
 			perch[c] = true
 			placed.append(c)
 	_pit = pit
@@ -778,7 +781,7 @@ func _split_hall() -> bool:
 	var doors := {}
 	for c in keep:
 		doors[band_of[c]] = true
-	var steps: Array = [1.5] if floor_num <= 1 else [1.5, 1.5, 2.5]
+	var steps: Array = [STEP] if floor_num <= 1 else [STEP, STEP, 2.5]
 	var hs: Array = []
 	for b in n:
 		if doors.has(b):
@@ -813,7 +816,7 @@ func _terraced() -> bool:
 		for i in gw:
 			row.append(rng.randf())
 		noise.append(row)
-	var tiers: Array = [-1.5, 0.0, 1.5] if floor_num <= 2 else [-1.5, 0.0, 1.5, 3.0]
+	var tiers: Array = [-STEP, 0.0, STEP] if floor_num <= 2 else [-STEP, 0.0, STEP, 3.0]
 	var nk := _near_keep(1)
 	for c in own:
 		var fx := float(c.x - rect.position.x) / sp
@@ -1005,7 +1008,7 @@ func _central_abyss() -> bool:
 		if not near:
 			continue
 		void_cells.erase(c)
-		levels[c] = [0.0, 0.0, 1.5][rng.randi_range(0, 2)]
+		levels[c] = [0.0, 0.0, STEP][rng.randi_range(0, 2)]
 		perch[c] = true
 		placed.append(c)
 	return true
@@ -1073,7 +1076,7 @@ func _pillar_gauntlet() -> bool:
 	if run.size() < 4:
 		return false
 	for k in run.size():
-		_block([run[k]], 1.5 if k % 2 == 0 else float(hi[rng.randi_range(0, hi.size() - 1)]))
+		_block([run[k]], STEP if k % 2 == 0 else float(hi[rng.randi_range(0, hi.size() - 1)]))
 	for t in range(3, L - 3, 4):
 		for side in [[mid - 3, 0], [mid + 3, 2]]:
 			var c := _gcell(along_x, t + int(side[1]), int(side[0]))
@@ -1102,7 +1105,7 @@ func _asym_pillars() -> bool:
 	spots.shuffle()
 	var shapes := [[Vector2i(0, 0)], [Vector2i(0, 0), Vector2i(1, 0)], [Vector2i(0, 0), Vector2i(0, 1)],
 		[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]]
-	var heights := [1.5, 1.5, 3.0, 4.5, 5.5]
+	var heights := [STEP, STEP, 3.0, 4.5, 5.5]
 	var placed := 0
 	var want := maxi(3, own.size() / 30)
 	for c in spots:
@@ -1137,7 +1140,7 @@ func _overlapping() -> bool:
 		var cur: Vector2i = all_c[rng.randi_range(0, all_c.size() - 1)]
 		var d: Vector2i = DIRS4[rng.randi_range(0, 3)]
 		var side := Vector2i(d.y, d.x)
-		var hgt := 1.5
+		var hgt := STEP
 		var built: Array = []
 		for step in 4:
 			var cells: Array = [cur, cur + side, cur + d, cur + d + side]
@@ -1149,7 +1152,7 @@ func _overlapping() -> bool:
 				break
 			_block(cells, hgt)
 			built += cells
-			hgt += 1.5
+			hgt += STEP
 			cur = cur + d * 3
 		if built.size() >= 8:
 			chains += 1
@@ -1173,7 +1176,7 @@ func _descending_pits() -> bool:
 	var outer := _largest_rect(cand, 7)
 	if outer.size() < 49:
 		return false
-	var lvls: Array = [-1.5, -3.0]
+	var lvls: Array = [-STEP, -3.0]
 	if floor_num >= 4:
 		lvls.append(-4.0)
 	var cur := outer
@@ -1220,7 +1223,7 @@ func _ramp_playground() -> bool:
 		if int(wd[c]) >= 1 and not nk.has(c):
 			cand[c] = true
 	var made := 0
-	var hs: Array = [1.5, 3.0] if floor_num >= 2 else [1.5]
+	var hs: Array = [STEP, 3.0] if floor_num >= 2 else [STEP]
 	for hgt in hs:
 		var free := {}
 		for c in cand:
@@ -1283,7 +1286,7 @@ func _floating_islands() -> bool:
 		for q in blk:
 			void_cells.erase(q)
 			isl[q] = true
-		_block(blk, [0.0, 0.0, 1.5][rng.randi_range(0, 2)])
+		_block(blk, [0.0, 0.0, STEP][rng.randi_range(0, 2)])
 	return isl.size() >= 4
 
 
@@ -1453,7 +1456,7 @@ func _spiral() -> bool:
 		hgt += rise
 	for c in corners[3]:
 		levels[c] = top
-	_block(_sblk(b, 2, 2, n, n), top + 1.5)
+	_block(_sblk(b, 2, 2, n, n), top + STEP)
 	return true
 
 
@@ -1679,7 +1682,7 @@ func add_landing(cells: Array, dh: float, jump_only: bool) -> bool:
 		return true
 	if dh <= HOP_UP:
 		return true                     # a mantle up: no help needed
-	# step blocks: 1.5 m apart, leading away from the landing's front
+	# step blocks: STEP apart, leading away from the landing's front
 	for c: Vector2i in cells:
 		for d: Vector2i in DIRS4:
 			if not floor_cells.has(c + d):
@@ -1687,12 +1690,12 @@ func add_landing(cells: Array, dh: float, jump_only: bool) -> bool:
 			var chain: Array = []
 			var k := 1
 			var ok := true
-			while dh - 1.5 * k > 0.01:
+			while dh - STEP * k > 0.01:
 				var q: Vector2i = c + d * k
 				if not floor_cells.has(q) or keep.has(q):
 					ok = false
 					break
-				chain.append([q, dh - 1.5 * k])
+				chain.append([q, dh - STEP * k])
 				k += 1
 			if ok and floor_cells.has(c + d * k):
 				for e in chain:
@@ -1721,7 +1724,7 @@ func _crows_nest() -> Vector2i:
 	if cands.is_empty():
 		return Vector2i(-9999, -9999)
 	var nest: Vector2i = cands[rng.randi_range(0, cands.size() - 1)]
-	levels[nest] = top + 1.5
+	levels[nest] = top + STEP
 	perch[nest] = true
 	return nest
 

@@ -38,9 +38,9 @@ const THEMES := [
 	{
 		"id": "ember", "name": "Ember Depths", "wall_decals": [0, 1], "floor_decals": [0],
 		"atlas": "res://assets/themes/ember.png", "normal": "res://assets/themes/ember_n.png", "emission": "res://assets/themes/ember_e.png",
-		"ambient": Color(0.46, 0.32, 0.26), "ambient_energy": 0.2, "glow": 1.1,
-		"fog": Color(0.11, 0.035, 0.02), "fog_density": 0.05, "bg": Color(0.02, 0.006, 0.003),
-		"torch": Color(1.0, 0.45, 0.2), "flame": Color(1.15, 0.8, 0.7),
+		"ambient": Color(0.52, 0.38, 0.3), "ambient_energy": 0.34, "glow": 1.1,      # brighter (KAN-21)
+		"fog": Color(0.13, 0.05, 0.03), "fog_density": 0.036, "bg": Color(0.03, 0.01, 0.005),
+		"torch": Color(1.0, 0.62, 0.34), "flame": Color(1.15, 0.8, 0.7),
 		"crystal": 3, "banner": 0, "stone": Color(0.75, 0.62, 0.58),
 		"roles": {"shrine": 2.0, "ruins": 2.5, "crystal_garden": 1.5, "storeroom": 1.0, "ossuary": 1.0, "plain": 1.0},
 		"wall_decor": ["banner"],

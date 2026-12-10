@@ -337,7 +337,9 @@ func show_victory() -> void:
 
 
 func show_death() -> void:
-	_death_stats.text = "Reached floor %d\nLevel %d    Kills: %d    Coins: %d\n\nBest: floor %d, level %d" % [
+	var p := get_tree().get_first_node_in_group("Player")
+	var killer: String = p.health_component.last_hit_by if p and p.get("health_component") else ""
+	_death_stats.text = ("Killed by: %s\n\n" % killer if killer != "" else "") + "Reached floor %d\nLevel %d    Kills: %d    Coins: %d\n\nBest: floor %d, level %d" % [
 		Game.floor_num, Game.level, Game.kills, Game.coins, Game.best_floor, Game.best_level]
 	_open_menu(_death_panel)
 

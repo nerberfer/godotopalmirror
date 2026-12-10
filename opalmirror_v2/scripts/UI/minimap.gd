@@ -244,7 +244,6 @@ func _draw() -> void:
 	var origin: Vector2          # where image pixel (0, 0) lands
 	var panel: Rect2
 	if big:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55))
 		# fit the seen part of the map
 		var lo := Vector2(1e9, 1e9)
 		var hi := Vector2(-1e9, -1e9)
@@ -260,7 +259,7 @@ func _draw() -> void:
 		k = minf(k, 3.0)
 		origin = ((size - span * k) * 0.5 - lo * k).round()
 		panel = Rect2(origin + lo * k - Vector2(8, 8), span * k + Vector2(16, 16))
-		_frame(panel, true)
+		_frame(panel, false)      # outline only: the game stays visible around the map (KAN-20)
 	else:
 		panel = Rect2(Vector2.ZERO, size)
 		draw_rect(panel, C_BG)
