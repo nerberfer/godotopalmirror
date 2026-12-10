@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://chd1rqua0wgdf"
-path="res://.godot/imported/column_broken.glb-356ec45a36791c12863b948147028288.scn"
+uid="uid://ya1yimll6uyl"
+path="res://.godot/imported/pebbles_small.glb-feb022953a45d481630e1e267cb93482.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/column_broken.glb"
-dest_files=["res://.godot/imported/column_broken.glb-356ec45a36791c12863b948147028288.scn"]
+source_file="res://assets/models/kit/pebbles_small.glb"
+dest_files=["res://.godot/imported/pebbles_small.glb-feb022953a45d481630e1e267cb93482.scn"]
 
 [params]
 

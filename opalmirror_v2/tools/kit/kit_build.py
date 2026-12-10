@@ -107,39 +107,51 @@ def base(m, r):
     m.box((0, 0, 0.15), (r * 1.55, r * 1.55, 0.15))                                  # square plinth
     m.lathe([(0.3, r * 1.4), (0.38, r * 1.45), (0.48, r * 1.2), (0.56, r * 1.05)], sides=8)   # torus moulding
 
-def pier_clustered(h=6.0, broken=False):
-    m = M(); r = 0.45
-    base(m, r)
-    top = h - 0.6 if not broken else h * R.uniform(0.3, 0.55)
-    m.lathe([(0.56, r), (top, r)], sides=8)
+# Modular pillars: base + shaft + capital, any height. The shaft is exactly 1 m tall
+# (z 0..1) so the generator stretches it to the height it needs; the stone is mapped in
+# world space in game, so stretching never smears it. The base is 0.56 m tall; a capital
+# (or a jagged break) sits on the top of the shaft.
+PIER_R, COL_R = 0.45, 0.36
+
+def pier_base():
+    m = M(); base(m, PIER_R); return m
+
+def pier_shaft():
+    m = M(); r = PIER_R
+    m.lathe([(0.0, r), (1.0, r)], sides=8, caps=False)
     for i in range(8):                                                               # engaged shafts
         a = 2 * math.pi * i / 8 + math.pi / 8
         sr = 0.14 if i % 2 == 0 else 0.1
-        at = Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.2)
-        t = top if not broken else top - R.uniform(0.0, 0.6)
-        m.lathe([(0.56, sr), (t, sr)], sides=6, at=at)
-    if not broken:
-        capital(m, h - 0.6, r + 0.12)
-    else:                                                                            # jagged break
-        ring = []
-        for i in range(8):
-            a = 2 * math.pi * i / 8 + math.pi / 8
-            ring.append(m.v(Vector((math.cos(a) * r * 1.05, math.sin(a) * r * 1.05, top + R.uniform(-0.15, 0.25)))))
-        for i in range(8):
-            m.f((ring[i], ring[(i + 1) % 8], m.v(Vector((0, 0, top + R.uniform(0.0, 0.3))))))
+        m.lathe([(0.0, sr), (1.0, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.2), caps=False)
     return m
 
-def column(h=4.0, broken=False):
-    m = M(); r = 0.36
-    base(m, r)
-    top = h - 0.6 if not broken else h * R.uniform(0.25, 0.5)
-    n = 4
-    for k in range(n):                                                               # drums, slightly offset
-        z0 = 0.56 + (top - 0.56) * k / n; z1 = 0.56 + (top - 0.56) * (k + 1) / n
-        m.lathe([(z0, r), (z1 - 0.02, r)], sides=10, rot=k * 0.1)
-    if not broken:
-        capital(m, h - 0.6, r + 0.06)
+def pier_capital():
+    m = M(); capital(m, 0.0, PIER_R + 0.12); return m
+
+def broken_top(r, sides):
+    m = M()
+    ring = [m.v(Vector((math.cos(2 * math.pi * i / sides) * r * 1.02, math.sin(2 * math.pi * i / sides) * r * 1.02, R.uniform(-0.12, 0.05)))) for i in range(sides)]
+    low = [m.v(Vector((math.cos(2 * math.pi * i / sides) * r * 1.02, math.sin(2 * math.pi * i / sides) * r * 1.02, -0.2))) for i in range(sides)]
+    for i in range(sides):
+        j = (i + 1) % sides
+        m.f((low[i], low[j], ring[j], ring[i]))
+        m.f((ring[i], ring[j], m.v(Vector((R.uniform(-0.1, 0.1), R.uniform(-0.1, 0.1), R.uniform(0.05, 0.3))))))
     return m
+
+def pier_break():
+    return broken_top(PIER_R + 0.12, 10)
+
+def column_base():
+    m = M(); base(m, COL_R); return m
+
+def column_shaft():
+    m = M(); m.lathe([(0.0, COL_R), (0.98, COL_R)], sides=10, caps=False); return m
+
+def column_capital():
+    m = M(); capital(m, 0.0, COL_R + 0.06); return m
+
+def column_break():
+    return broken_top(COL_R, 10)
 
 def drum_fallen(length=1.0):
     m = M(); r = 0.36
@@ -205,6 +217,71 @@ def extrude_side(m, prof, half_w):
         m.f((a[i], a[j], b[j], b[i]))
     m.f(a[::-1]); m.f(b)
 
+def extrude_front(m, poly, y0, y1):
+    """A polygon in the wall plane [(x, z), ...] (counter-clockwise seen from the front, -Y), thick from y0 to y1."""
+    f = [m.v((x, y0, z)) for x, z in poly]
+    b = [m.v((x, y1, z)) for x, z in poly]
+    n = len(poly)
+    for i in range(n):
+        j = (i + 1) % n
+        m.f((f[i], f[j], b[j], b[i]))
+    m.f(f); m.f(b[::-1])
+
+def niche(m, cx, w, sill, spring, k, depth, face_y, n=8):
+    """A shallow pointed niche cut into a wall whose face is at y=face_y: the wall face
+    around it (as solid pieces), the niche's back, sill and arched head."""
+    pts, _ = arch_curve(w, k, n)
+    apex = spring + pts[n // 2].z
+    left, right = cx - w / 2, cx + w / 2
+    back = face_y + depth - 0.02           # just in front of the wall behind (no shared plane)
+    # the arched head: soffit strip from the front edge to the back
+    for i in range(n):
+        a, b = pts[i], pts[i + 1]
+        A = (cx + a.x, spring + a.z); B = (cx + b.x, spring + b.z)
+        q = [m.v((A[0], face_y, A[1])), m.v((B[0], face_y, B[1])), m.v((B[0], back, B[1])), m.v((A[0], back, A[1]))]
+        m.f(q)
+    # back and sides of the recess
+    m.f([m.v((left, back, sill)), m.v((right, back, sill)), m.v((right, back, spring)), m.v((left, back, spring))])
+    back_arch = [m.v((cx + p.x, back, spring + p.z)) for p in pts]
+    m.f(back_arch[::-1] if len(back_arch) > 2 else back_arch)
+    # (the niche's sides and sill are the faces of the wall pieces around it)
+    return apex, pts
+
+def wall_alcove(w=4.2, h=6.0, t=0.6, niches=1):
+    """A wall section with shallow pointed alcoves (1 wide one or 3 narrow): for candles,
+    statues and cover. Origin at the floor, wall face toward -Y."""
+    m = M(); d = 0.4                                   # niche depth
+    face = -t / 2
+    m.box((0, d / 2, h / 2), (w / 2, (t - d) / 2, h / 2))                                       # the solid back of the wall
+    if niches == 1:
+        spans = [(0.0, 1.5)]; sill, spring = 0.8, 2.8
+    else:
+        spans = [(-1.2, 0.8), (0.0, 0.8), (1.2, 0.8)]; sill, spring = 1.0, 2.3
+    top = 0.0
+    for cx, nw in spans:
+        apex, pts = niche(m, cx, nw, sill, spring, 0.7, d, face)
+        top = max(top, apex)
+        # spandrels: the wall face between the arch and a flat line at the apex
+        for side in (-1, 1):
+            half = pts[: len(pts) // 2 + 1] if side < 0 else pts[len(pts) // 2:]
+            poly = [(cx + p.x, spring + p.z) for p in half]
+            corner = (cx + side * nw / 2, apex)
+            poly = poly + [corner] if side < 0 else [corner] + poly
+            extrude_front(m, poly if side < 0 else poly[::-1], face, face + d)
+    # the rest of the front layer around the niches
+    xs = sorted([cx - nw / 2 for cx, nw in spans] + [cx + nw / 2 for cx, nw in spans])
+    edges = [-w / 2] + xs + [w / 2]
+    for i in range(0, len(edges), 2):
+        x0, x1 = edges[i], edges[i + 1]
+        if x1 - x0 > 1e-3:
+            m.box(((x0 + x1) / 2, face + d / 2, h / 2), ((x1 - x0) / 2, d / 2, h / 2))           # piers between niches
+    for cx, nw in spans:                                                                        # below each sill, above each arch
+        m.box((cx, face + d / 2, sill / 2), (nw / 2, d / 2, sill / 2))
+        m.box((cx, face + d / 2, (top + h) / 2), (nw / 2, d / 2, (h - top) / 2))
+    for cx, nw in spans:                                                                        # projecting sill
+        m.box((cx, face - 0.08, sill - 0.05), (nw / 2 + 0.12, 0.1, 0.05))
+    return m
+
 def buttress(h=6.0):
     """A stepped buttress to stand against a wall (good for wall-running between them).
     Origin at its foot against the wall; it juts out along -Y."""
@@ -237,13 +314,43 @@ def stair_flight(width=3.6, steps=8, rise=0.2, run=0.35):
         m.f((a, b, c, d))
     return m
 
-def rubble(n=9, spread=1.4):
+def pebble_mound(radius=1.4, height=0.22):
+    """The walkable part of a rubble pile: a low, gentle mound (collision in game)."""
+    m = M(); rings, segs = 4, 12
+    centre = m.v((0, 0, height))
+    prev = None
+    for ri in range(1, rings + 1):
+        t = ri / rings
+        ring = []
+        for k in range(segs):
+            a = 2 * math.pi * k / segs
+            rr = radius * t * R.uniform(0.9, 1.08)
+            z = height * (1 - t * t) ** 1.5 * R.uniform(0.85, 1.1) if ri < rings else 0.0
+            ring.append(m.v((math.cos(a) * rr, math.sin(a) * rr, z)))
+        for k in range(segs):
+            j = (k + 1) % segs
+            if prev is None:
+                m.f((centre, ring[k], ring[j]))
+            else:
+                m.f((prev[k], ring[k], ring[j], prev[j]))
+        prev = ring
+    return m
+
+def pebbles(radius=1.4, height=0.22, n=36):
+    """Loose pebbles and chips lying on the mound (drawn only; you walk the mound)."""
     m = M()
     for k in range(n):
-        a = R.uniform(0, math.tau); d = R.uniform(0, spread)
-        h = (R.uniform(0.2, 0.55), R.uniform(0.15, 0.4), R.uniform(0.12, 0.35))
-        m.box((math.cos(a) * d, math.sin(a) * d, h[2] * 0.7), h, rot=R.uniform(0, math.tau),
-              tilt=Vector((R.uniform(-0.4, 0.4), R.uniform(-0.4, 0.4), 0)))
+        a = R.uniform(0, math.tau); t = math.sqrt(R.uniform(0, 1)) * 1.05
+        x, y = math.cos(a) * radius * t, math.sin(a) * radius * t
+        z = height * max(1 - t * t, 0) ** 1.5
+        s = R.uniform(0.05, 0.16)
+        rot = R.uniform(0, math.tau)
+        pts = [Vector((s * R.uniform(0.8, 1.3), 0, 0)), Vector((-s * R.uniform(0.8, 1.3), 0, 0)), Vector((0, s * R.uniform(0.6, 1.1), 0)),
+               Vector((0, -s * R.uniform(0.6, 1.1), 0)), Vector((0, 0, s * R.uniform(0.4, 0.8))), Vector((0, 0, -s * 0.3))]
+        mat = Matrix.Rotation(rot, 3, 'Z')
+        vs = [m.v(Vector((x, y, z)) + mat @ p) for p in pts]
+        for f in ((0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)):
+            m.f([vs[i] for i in f])
     return m
 
 def dais(w=4.0, d=2.4, h=0.8):
@@ -270,20 +377,20 @@ def merlon_section(length=2.0, h=2.2):
 
 
 PIECES = {
-    'pier_clustered': lambda: pier_clustered(6.0),
-    'pier_clustered_broken': lambda: pier_clustered(6.0, broken=True),
-    'column': lambda: column(4.0),
-    'column_broken': lambda: column(4.0, broken=True),
+    'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital, 'pier_break': pier_break,
+    'column_base': column_base, 'column_shaft': column_shaft, 'column_capital': column_capital, 'column_break': column_break,
     'drum_fallen': lambda: drum_fallen(1.0),
     'arch_arcade': lambda: arch_arcade(4.2),
     'rib': lambda: rib(1.0),
     'doorway': lambda: doorway(),
     'wall_bay': lambda: wall_bay(),
+    'wall_alcove': lambda: wall_alcove(niches=1),
+    'wall_alcove_triple': lambda: wall_alcove(niches=3),
     'buttress': lambda: buttress(),
     'balustrade': lambda: balustrade(),
     'stair_flight': lambda: stair_flight(),
-    'rubble_a': lambda: rubble(9, 1.4),
-    'rubble_b': lambda: rubble(14, 2.0),
+    'pebbles_small': lambda: [('mound', pebble_mound(1.2, 0.18)), ('pebbles', pebbles(1.2, 0.18, 30))],
+    'pebbles_large': lambda: [('mound', pebble_mound(2.0, 0.3)), ('pebbles', pebbles(2.0, 0.3, 48))],
     'dais': lambda: dais(),
     'corbel': lambda: corbel(),
     'merlon': lambda: merlon_section(),
@@ -293,11 +400,18 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 mat = bpy.data.materials.new('kit_stone')
 report = {}
 for name, fn in PIECES.items():
-    o, tris = fn().finish(name)
-    o.data.materials.append(mat)
+    parts = fn()
+    if not isinstance(parts, list):
+        parts = [(name, parts)]
+    objs, tris = [], 0
+    for part_name, part in parts:
+        o, t = part.finish(part_name if len(parts) > 1 else name)
+        o.data.materials.append(mat); objs.append(o); tris += t
     report[name] = tris
-    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', use_selection=True, export_format='GLB')
+    for o in objs: bpy.data.objects.remove(o)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(f'{OUT}/gothic_kit.blend'))
 for k, v in report.items():
     print(f'TRIS {k:24s} {v:5d}' + ('   OVER BUDGET' if v > 1000 else ''))

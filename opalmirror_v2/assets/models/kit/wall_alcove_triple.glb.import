@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ctmy76x7mcmum"
-path="res://.godot/imported/pier_clustered_broken.glb-790f29dada38066a3e0ff27385bce865.scn"
+uid="uid://cbu408av2k4di"
+path="res://.godot/imported/wall_alcove_triple.glb-31dacea7311d7314b4472aca59ca0596.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/pier_clustered_broken.glb"
-dest_files=["res://.godot/imported/pier_clustered_broken.glb-790f29dada38066a3e0ff27385bce865.scn"]
+source_file="res://assets/models/kit/wall_alcove_triple.glb"
+dest_files=["res://.godot/imported/wall_alcove_triple.glb-31dacea7311d7314b4472aca59ca0596.scn"]
 
 [params]
 

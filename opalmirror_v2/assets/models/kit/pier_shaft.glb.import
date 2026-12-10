@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cwk30185gd0yn"
-path="res://.godot/imported/column.glb-a1bd943dd40a09de1abfc7802e674f2c.scn"
+uid="uid://bqb8mxa7s46iy"
+path="res://.godot/imported/pier_shaft.glb-0caf0606ced589921f74bb7f2a0a47b1.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/column.glb"
-dest_files=["res://.godot/imported/column.glb-a1bd943dd40a09de1abfc7802e674f2c.scn"]
+source_file="res://assets/models/kit/pier_shaft.glb"
+dest_files=["res://.godot/imported/pier_shaft.glb-0caf0606ced589921f74bb7f2a0a47b1.scn"]
 
 [params]
 

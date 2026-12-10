@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dlb2layr3v8c0"
-path="res://.godot/imported/pier_clustered.glb-5850531c0b7f32ab3658a2d7ca6b06aa.scn"
+uid="uid://dr7y0kyyihv2r"
+path="res://.godot/imported/pebbles_large.glb-a0b5088affc6de5d7eaa7030f0e013b5.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/pier_clustered.glb"
-dest_files=["res://.godot/imported/pier_clustered.glb-5850531c0b7f32ab3658a2d7ca6b06aa.scn"]
+source_file="res://assets/models/kit/pebbles_large.glb"
+dest_files=["res://.godot/imported/pebbles_large.glb-a0b5088affc6de5d7eaa7030f0e013b5.scn"]
 
 [params]
 

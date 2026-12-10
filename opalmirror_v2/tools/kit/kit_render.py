@@ -4,6 +4,9 @@ from PIL import Image
 ATLAS = sys.argv[sys.argv.index('--') + 1]
 Image.open(ATLAS).convert('RGB').crop((0, 0, 64, 64)).save('/tmp/kit_wall.png')
 names = [l.split()[1] for l in open('tris.txt') if l.startswith('TRIS')]
+import os
+only = os.environ.get('ONLY')
+if only: names = [n for n in names if n in only.split(',')]
 tris = {l.split()[1]: l.split()[2] for l in open('tris.txt') if l.startswith('TRIS')}
 for n in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -13,12 +16,12 @@ for n in names:
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.05, 0.045, 0.045, 1)
     bpy.ops.import_scene.gltf(filepath=f'out/{n}.glb')
-    o = [x for x in sc.objects if x.type == 'MESH'][0]
+    objs = [x for x in sc.objects if x.type == 'MESH']; o = objs[0]
     m = bpy.data.materials.new('s'); m.use_nodes = True
     t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load('/tmp/kit_wall.png'); t.interpolation = 'Closest'
     m.node_tree.links.new(t.outputs['Color'], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
     m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.95
-    o.data.materials.clear(); o.data.materials.append(m)
+    for x in objs: x.data.materials.clear(); x.data.materials.append(m)
     pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
     lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
     c = (lo + hi) / 2; ext = (hi - lo).length
