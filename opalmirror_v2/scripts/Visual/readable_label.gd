@@ -2,7 +2,7 @@ extends Node3D
 class_name ReadableLabel
 ## In-world text (damage numbers, elite nameplates, sandbox signs) that stays crisp.
 ##
-## The 3D world renders at 480x270, so text drawn *in* it turns to mush. Instead
+## The 3D world renders at low resolution, so text drawn *in* it turns to mush. Instead
 ## this node lives in the world for position only and draws a Label on a
 ## full-resolution overlay in the HUD (group "WorldTextLayer"), pinned to where
 ## it sits on screen. Glyphs are always drawn at one crisp size; the label is then

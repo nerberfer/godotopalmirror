@@ -179,6 +179,61 @@ func _setup() -> void:
 			at_frame = {320: func():
 				_wall(player.global_position + _flat_fwd() * 2.6, player.head.rotation.y)}
 			end_frame = 420
+		"res":
+			# the same view rendered at three world resolutions, one screenshot each
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			end_frame = 120
+			var sizes := [Vector2i(480, 270), Vector2i(640, 360), Vector2i(960, 540)]
+			for i in sizes.size():
+				var sz: Vector2i = sizes[i]
+				at_frame[40 + i * 20] = func(): _set_res(sz)
+				at_frame[50 + i * 20] = func():
+					get_viewport().get_texture().get_image().save_png("/tmp/res_%dx%d.png" % [sz.x, sz.y])
+		"shot":
+			# one screenshot of the normal view, for checking the look
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			at_frame[150] = func(): get_viewport().get_texture().get_image().save_png("/tmp/shot.png")
+			end_frame = 160
+		"hafts3d":
+			# iron and crystal shafts on a short and a long head, one screenshot each
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			var combos := [["hatchet", "iron"], ["hatchet", "crystal"], ["maul", "iron"], ["maul", "crystal"]]
+			for i in combos.size():
+				var c: Array = combos[i]
+				at_frame[40 + i * 30] = func(): Game.force_equip("head", c[0], 1); Game.force_equip("haft", c[1], 1)
+				at_frame[60 + i * 30] = func(): get_viewport().get_texture().get_image().save_png("/tmp/hf3d_%d.png" % i)
+			end_frame = 40 + combos.size() * 30 + 10
+		"heads3d":
+			# every 3D head at rest, one screenshot each
+			_enemy(base + fwd * 3.0 + _right() * 0.6)
+			var hs := ["hatchet", "pick", "maul", "spear", "sickle"]
+			for i in hs.size():
+				var h: String = hs[i]
+				at_frame[40 + i * 30] = func(): Game.force_equip("head", h, 1)
+				at_frame[60 + i * 30] = func(): get_viewport().get_texture().get_image().save_png("/tmp/h3d_%s.png" % h)
+			end_frame = 40 + hs.size() * 30 + 10
+		"shots3d":
+			# the hatchet at rest and through its held chain, a screenshot every few frames
+			Game.force_equip("head", "hatchet", 1)
+			_enemy(base + fwd * 2.2)
+			presses = [100]
+			hold_until = 100 + 120
+			for i in 12:
+				var f := 96 + i * 6
+				at_frame[f] = func(): get_viewport().get_texture().get_image().save_png("/tmp/w3d_%02d.png" % i)
+			end_frame = 180
+		"mouse":
+			# turn sensitivity check: the same mouse motion should turn you the same amount at any render size
+			at_frame[20] = func():
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				var y0: float = player.head.rotation.y
+				var ev := InputEventMouseMotion.new()
+				ev.relative = Vector2(40, 0)
+				Input.parse_input_event(ev)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				print("TURN %.5f" % (player.head.rotation.y - y0))
+			end_frame = 40
 		"maul":
 			# a head without a combo keeps the old single swing
 			Game.force_equip("head", "maul", 1)
@@ -187,6 +242,17 @@ func _setup() -> void:
 		"idle":
 			presses = []
 			end_frame = 60
+
+
+func _right() -> Vector3:
+	var f := _flat_fwd()
+	return Vector3(-f.z, 0.0, f.x)
+
+
+func _set_res(sz: Vector2i) -> void:
+	var vp := get_tree().current_scene.get_node("WorldView/WorldViewport") as SubViewport
+	vp.size = sz
+	player.viewmodel.scale = Vector2.ONE * (sz.x / 480.0)   # weapon poses are in 480x270 pixels
 
 
 func _flat_fwd() -> Vector3:
