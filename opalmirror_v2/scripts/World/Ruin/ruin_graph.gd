@@ -61,8 +61,8 @@ func _make_space(kind: String) -> Dictionary:
 			s.height = rng.randf_range(9.0, 11.0)
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 		"rotunda":
-			s.r = rng.randf_range(7.0, 9.0)
-			s.sides = 12
+			s.r = rng.randf_range(7.5, 9.0)
+			s.sides = 8                      # long enough faces for a framed doorway
 			s.height = rng.randf_range(8.0, 10.0)
 			s.radius = s.r
 		"cavern":
@@ -332,10 +332,34 @@ func _door(s: Dictionary, toward: Vector2, link_index: int) -> Dictionary:
 			var len := e0.distance_to(e1)
 			hit = e0 + t * clampf(along, DOOR_W * 0.5 + 0.6, maxf(len - DOOR_W * 0.5 - 0.6, DOOR_W * 0.5 + 0.6))
 			break
+	if String(s.kind) == "nave":
+		hit = _nave_bay(s, hit)
 	var d := {"link": link_index, "pos": Vector3(hit.x, s.center.y, hit.y),
 		"normal": Vector3(edge_n.x, 0, edge_n.y), "width": DOOR_W}
 	s.doors.append(d)
 	return d
+
+
+## A doorway in a nave's long wall goes in the middle of a bay (between two piers of the
+## arcade), never behind a pier. Same bay layout as RuinBuilder._nave.
+func _nave_bay(s: Dictionary, hit: Vector2) -> Vector2:
+	var c := _xz(s.center)
+	var ax := Vector2.from_angle(s.angle)
+	var ac := Vector2(-ax.y, ax.x)
+	var u := (hit - c).dot(ax)
+	var v := (hit - c).dot(ac)
+	if absf(absf(v) - float(s.width) * 0.5) > 0.6:
+		return hit                     # an end wall: the nave's middle is open
+	var bay: float = s.bay
+	var nb := int(floor((float(s.length) - 2.0) / bay))
+	var best := u
+	var bd := INF
+	for k in nb:
+		var x := -nb * bay * 0.5 + (k + 0.5) * bay
+		if absf(x - u) < bd:
+			bd = absf(x - u)
+			best = x
+	return c + ax * best + ac * v
 
 
 static func _xz(v: Vector3) -> Vector2:

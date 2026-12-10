@@ -44,6 +44,10 @@ var _inst := {}           # "piece|texture" -> Array[Transform3D]
 var _bodies: Array = []   # [shape, Transform3D]
 var shafts: Array = []    # [top Vector3, bottom Vector3, radius]
 var _room := {"wall": "Bricks076A", "floor": "Ground103"}
+var _zones: Array = []    # the current room's doorway clear zones: [door xz, inward xz, across xz]
+const CLEAR_DEPTH := 4.0  # how far into a room a doorway's way in stays clear
+const CLEAR_HALF := 2.4   # half its width (a 3.2 m door plus room either side)
+const PORTAL_R := 3.4     # caverns: the built facade round a doorway, before the rock takes over
 
 
 func build() -> void:
@@ -83,6 +87,22 @@ func _pick(table: Array) -> String:
 
 func _use(s: Dictionary) -> void:
 	_room = {"wall": s.wall_tex, "floor": s.floor_tex}
+	_zones.clear()
+	for d in s.doors:
+		var n := Vector2(d.normal.x, d.normal.z)
+		_zones.append([Vector2(d.pos.x, d.pos.z), -n, Vector2(-n.y, n.x)])
+
+
+## Is the floor at p (with r of room round it) clear of every doorway's way in?
+func _clear(p: Vector3, r: float) -> bool:
+	var q := Vector2(p.x, p.z)
+	for z in _zones:
+		var d: Vector2 = q - z[0]
+		var along: float = d.dot(z[1])
+		var across: float = absf(d.dot(z[2]))
+		if along > -1.0 and along < CLEAR_DEPTH + r and across < CLEAR_HALF + r:
+			return false
+	return true
 
 
 func _s(kind: String) -> SurfaceTool:
@@ -211,6 +231,8 @@ func _fallen(at: Vector3) -> void:
 	var dir := Vector3.RIGHT.rotated(Vector3.UP, yaw)
 	for k in rng.randi_range(2, 3):
 		var p := at + dir * (k * 1.05) + dir.cross(Vector3.UP) * rng.randf_range(-0.25, 0.25)
+		if not _clear(p, 0.6):
+			continue
 		# the drum lies along the kit's Y (Godot's -Z): turn it to lie along dir
 		_kit("drum_fallen", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5 + rng.randf_range(-0.2, 0.2)), p))
 
@@ -308,30 +330,47 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 		for m in n:
 			pts.append(a.lerp(b, float(m) / n))
 	var cols := []
+	var built := []          # per point: inside a doorway's built facade (rock rooms only)
+	var rocky := kind == "rock"
 	for p: Vector2 in pts:
-		var near_door := _near_door(s, p, RuinGraph.DOOR_W * 0.5 + 0.7)
 		var inward := (c - p).normalized()
+		# rock rooms: round each doorway the wall is a flat, upright built facade (the old
+		# doorway the cave swallowed), easing into leaning rough rock further out
+		var calm := 1.0
+		if rocky:
+			var dd := _door_dist(s, p)
+			calm = clampf((dd - PORTAL_R) / 2.5, 0.0, 1.0)
+			built.append(dd < PORTAL_R)
 		var col := []
 		for bi in bands.size():
 			var h: float = bands[bi][0]
 			var inset: float = bands[bi][1]
 			var jx := 0.0
-			if jitter > 0.0 and not (near_door and bi <= 1):
-				jx = rng.randf_range(-jitter, jitter)
+			if jitter > 0.0:
+				jx = rng.randf_range(-jitter, jitter) * calm
+			if rocky and bi < bands.size() - 1:
+				inset *= calm                   # upright near the door; the roof band still closes in
 			var q: Vector2 = p + inward * (inset + jx)
 			col.append(Vector3(q.x, y0 + h, q.y))
 		cols.append(col)
 	var np := pts.size()
-	var st := _s(kind)
 	for k in np:
 		var j := (k + 1) % np
 		var mid: Vector2 = (pts[k] + pts[j]) * 0.5
 		var open := _near_door(s, mid, RuinGraph.DOOR_W * 0.5)
+		var st := _s("wall" if rocky and built[k] and built[j] else kind)
 		for bi in range(bands.size() - 1):
 			if bi == 0 and open:
 				continue
-			quad(st, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
+			quad(st if bi < 2 else _s(kind), cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
 	return cols
+
+
+func _door_dist(s: Dictionary, p: Vector2) -> float:
+	var best := INF
+	for d in s.doors:
+		best = minf(best, Vector2(d.pos.x, d.pos.z).distance_to(p))
+	return best
 
 
 func _near_door(s: Dictionary, p: Vector2, r: float) -> bool:
@@ -365,7 +404,8 @@ func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	if rng.randf() < 0.6:
 		var yaw := rng.randf() * TAU
 		var spot := at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * maxf(r * 0.6, 1.0)
-		_kit("pier_capital", Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5), spot + Vector3.UP * 0.7))
+		if _clear(spot, 0.9):
+			_kit("pier_capital", Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5), spot + Vector3.UP * 0.7))
 
 
 # ---------------- spaces ----------------
@@ -391,6 +431,9 @@ func _nave(s: Dictionary) -> void:
 		var row := []
 		for k in nb + 1:
 			var p := c + ax * (-nb * bay * 0.5 + k * bay) + ac * side * off
+			if not _clear(p, 0.7):
+				row.append([p, true])          # no pier here: the arches either side go too
+				continue
 			var broken := rng.randf() < 0.12
 			_pillar("pier", p, pier_top, broken)
 			if broken:
@@ -452,11 +495,15 @@ func _nave(s: Dictionary) -> void:
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
 			tri(_s("wall"), base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y)
 	# the kit's dais at one end (the old altar step): something to mantle and fight round
-	var dais_c := c + ax * (L * 0.5 - 2.0)
-	var to_mid := -ax
-	_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
-	_torch(c + ax * (L * 0.5 - 0.35) + ac * 2.0 + Vector3.UP * 2.4)
-	_torch(c + ax * (L * 0.5 - 0.35) - ac * 2.0 + Vector3.UP * 2.4)
+	for e: float in [1.0, -1.0]:
+		var dais_c := c + ax * e * (L * 0.5 - 2.0)
+		if not _clear(dais_c, 2.2):
+			continue
+		var to_mid := -ax * e
+		_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
+		_torch(c + ax * e * (L * 0.5 - 0.35) + ac * 2.0 + Vector3.UP * 2.4)
+		_torch(c + ax * e * (L * 0.5 - 0.35) - ac * 2.0 + Vector3.UP * 2.4)
+		break
 
 
 func _rotunda(s: Dictionary) -> void:
@@ -470,7 +517,7 @@ func _rotunda(s: Dictionary) -> void:
 	for k in poly.size():
 		var p := Vector3(poly[k].x, y, poly[k].y)
 		var inward := (c - p).normalized()
-		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.9):
+		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.9) and _clear(p + inward * 0.5, 0.5):
 			_pillar("column", p + inward * 0.5, spring, rng.randf() < 0.15)          # columns ring the walls
 			if k % 3 == 0:
 				_torch(p + inward * 1.0 + Vector3.UP * 2.3)
@@ -528,17 +575,26 @@ func _cavern(s: Dictionary) -> void:
 	var R: float = s.r
 	for k in 4:
 		var p := c + dir * (-R * 0.45 + k * R * 0.3) + dir.cross(Vector3.UP) * R * 0.25
+		if not _clear(p, 0.6):
+			continue
 		match rng.randi() % 3:
 			0: _pillar("column", p, rng.randf_range(3.5, 5.5))
 			1: _pillar("column", p, rng.randf_range(1.8, 3.0), true)
 			2: _fallen(p)
+	# the standing arch: turn round the room until its spot is clear of every doorway
 	var wall_dir := -dir
+	for tries in 8:
+		var probe := c + wall_dir * (R * 0.66)
+		if _clear(probe, 2.6):
+			break
+		wall_dir = wall_dir.rotated(Vector3.UP, TAU / 8.0)
 	var arch_c := c + wall_dir * (R * 0.66)
-	var t := wall_dir.cross(Vector3.UP)
-	for side: float in [-1.0, 1.0]:
-		_pillar("column", arch_c + t * side * 2.1, 3.2)
-	_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2), "none")
-	_torch(arch_c + Vector3.UP * 2.2 - wall_dir * 0.2)
+	if _clear(arch_c, 2.6):
+		var t := wall_dir.cross(Vector3.UP)
+		for side: float in [-1.0, 1.0]:
+			_pillar("column", arch_c + t * side * 2.1, 3.2)
+		_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2), "none")
+		_torch(arch_c + Vector3.UP * 2.2 - wall_dir * 0.2)
 	_torch(c + dir * R * 0.4 + Vector3.UP * 2.1)
 
 
@@ -555,7 +611,7 @@ func _chamber(s: Dictionary) -> void:
 		tri(_s("ceil"), Vector3(a.x, y + H, a.y), Vector3(b.x, y + H, b.y), Vector3(cc.x, y + H, cc.y))
 	_torch(s.center + Vector3.UP * 2.3 + Vector3.RIGHT.rotated(Vector3.UP, s.angle) * (s.r - 0.5))
 	if rng.randf() < 0.5:
-		_fallen(s.center + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)))
+		_fallen(s.center + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)))     # (drums skip the clear zones)
 
 
 # ---------------- hallways ----------------
