@@ -64,6 +64,7 @@ const FEET = 1.0               # capsule centre -> feet
 # Fall damage comes from how fast you're falling when you land, not how far you
 # fell: a wall slide, air dash or double jump on the way down saves you.
 const FALL_SAFE_SPEED = 8.9    # m/s: about a 4 m drop from a standstill
+var _vent_safe := false      # set by vent_launch: skip fall damage on the next landing
 const FALL_DMG = 0.085         # fraction of max health per m/s beyond it
 const FALL_DMG_CAP = 0.6       # never more than this much in one landing (from full health)
 const COYOTE = 0.12            # you can still jump this long after leaving a ledge
@@ -692,7 +693,9 @@ func void_out(frac: float) -> void:
 
 ## Landing: long falls hurt (armour doesn't help). Mostly matters in the vault.
 func _land(impact: float) -> void:
-	if impact <= FALL_SAFE_SPEED:
+	var vented := _vent_safe
+	_vent_safe = false
+	if impact <= FALL_SAFE_SPEED or vented:
 		return
 	var frac := minf((impact - FALL_SAFE_SPEED) * FALL_DMG, FALL_DMG_CAP)
 	var amount: float = float(Game.stats.max_health) * frac
@@ -1185,7 +1188,10 @@ func _update_staff(delta: float) -> void:
 		viewmodel.set_spell_color(Color(0.6, 0.6, 0.7))
 	else:
 		var sc: Dictionary = ItemDB.spell_info(spells[spell_idx])
-		var label := String(sc.spell) + ("  (%d/%d, wheel)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
+		# keys are read every frame, so rebinding in Settings updates the label at once (KAN-19)
+		var label := "%s  [%s]" % [String(sc.spell), Game.key_name("block")]
+		if spells.size() > 1:
+			label += "  (%d/%d, %s/%s)" % [spell_idx + 1, spells.size(), Game.key_name("spell_prev"), Game.key_name("spell_next")]
 		get_tree().call_group("HUD", "set_spell", label, sc.color)
 		viewmodel.set_spell_color(sc.color)
 
@@ -1494,6 +1500,7 @@ func launch(v: Vector3) -> void:
 ## A launch vent: straight up, fast. Air jumps and dashes come back for the landing.
 func vent_launch(vy: float) -> void:
 	velocity.y = maxf(velocity.y, vy)
+	_vent_safe = true      # the landing after a vent never hurts (KAN-25)
 	_fov_kick = 8.0
 	_air_jumps = _max_air_jumps(Game.stats)
 	_air_dashes = _max_air_dashes(Game.stats)

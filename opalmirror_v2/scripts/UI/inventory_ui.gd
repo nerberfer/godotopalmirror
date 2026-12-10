@@ -314,7 +314,7 @@ func _build() -> void:
 	match Game.player_class:
 		"guardian": _gear_row(left, "SHIELD  (right mouse)", ["face", "rim", "emblem", "sgem"])
 		"grappler": _gear_row(left, "GRAPPLE  (right mouse)", ["hook", "chain", "glove", "sgem"])
-		"arcanist": _gear_row(left, "STAFF  (right mouse, wheel)", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+		"arcanist": _gear_row(left, "STAFF  (cast %s)" % Game.key_name("block"), ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
 	_abilities = _label("", 9, C_DIM)
 	_abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_abilities.custom_minimum_size = Vector2(120, 0)

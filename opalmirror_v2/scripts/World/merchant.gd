@@ -5,7 +5,7 @@ class_name Merchant
 ## so what you buy stays sold; press E again to reopen.
 
 const SPRITE := preload("res://assets/sprites/merchant.png")
-const TALK_RANGE := 1.8
+const TALK_RANGE := 3.2       # was 1.8: too close (KAN-8)
 
 var offers: Array = []
 var _area: Area3D

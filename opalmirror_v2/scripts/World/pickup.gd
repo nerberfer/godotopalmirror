@@ -4,6 +4,7 @@ extends Area3D
 @export_enum("shard", "coin", "potion") var kind: String = "shard"
 @export var heal_amount: float = 30.0
 @export var magnet_range: float = 3.0
+const POTION_MAGNET_MULT := 1.8
 @export var frames: int = 1
 @export var fps: float = 6.0
 
@@ -41,12 +42,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		sprite.position.y = sin(_t * 3.0) * 0.06
 	# shards and coins drift toward a nearby player
-	if kind == "shard" or kind == "coin":
+	# healing doses too (KAN-13), from farther and faster, but only while the flask has room
+	var pulls := kind == "shard" or kind == "coin" or (kind == "potion" and Game.potions < Game.max_potions())
+	if pulls:
 		var p := get_tree().get_first_node_in_group("Player") as Node3D
 		if p:
+			var rng := magnet_range * (POTION_MAGNET_MULT if kind == "potion" else 1.0)
 			var d := p.global_position - global_position
-			if d.length() < magnet_range:
-				global_position += d.normalized() * delta * (6.0 - d.length())
+			if d.length() < rng:
+				global_position += d.normalized() * delta * (rng + 3.0 - d.length()) * (1.5 if kind == "potion" else 1.0)
 
 func _on_body_entered(body: Node3D) -> void:
 	if _collected or not (body is Player):

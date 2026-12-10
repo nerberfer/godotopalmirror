@@ -83,6 +83,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 					return
 				FX.burst(p.get_parent(), at + Vector3.UP * 0.3, col, 22, 5.0)
 				FX.dust_ring(p.get_parent(), at + Vector3.UP * 0.05, STONE_RADIUS)
+				smash_near(p.get_tree(), at, STONE_RADIUS)
 				for node in p.get_tree().get_nodes_in_group("Enemy"):
 					var e := node as Enemy
 					if e and not e.is_dead and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < STONE_RADIUS + e.body_radius:
@@ -124,6 +125,7 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 		return
 	if target != null and not target.is_dead:
 		_hurt(p, target, b.damage, b.crit, b.kind)
+	smash_near(b.get_tree(), b.global_position, b.splash)
 	if b.splash > 0.0:
 		for node in b.get_tree().get_nodes_in_group("Enemy"):
 			var e := node as Enemy
@@ -132,6 +134,18 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 
 
 ## Damage + the scroll's own effect + the staff gem's.
+## Spells break barrels, crates and urns they hit or land near (KAN-11). Duck-typed like the
+## player's slide smash, to avoid a preload loop through the Prop class.
+static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
+	for node in tree.get_nodes_in_group("Strikeable"):
+		if not node.has_method("smash_radius"):
+			continue
+		var n3 := node as Node3D
+		var flat := Vector2(n3.global_position.x - at.x, n3.global_position.z - at.z).length()
+		if flat <= float(node.call("smash_radius")) + radius + 0.35 and absf(n3.global_position.y - at.y) < 2.0:
+			node.call("struck")
+
+
 static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String) -> void:
 	var st: Dictionary = Game.stats
 	var atk := Attack.new(dmg, p, 3.0)
