@@ -1,0 +1,16 @@
+# Automated QA tools
+
+Headless Godot scripts for checking the game without playing it. Run them from the
+`opalmirror_v2` folder with Godot 4.4.1 (`godot` below is the Godot executable).
+
+| Script | What it does | Run |
+|---|---|---|
+| `check_all.gd` | Loads every script and scene; lists anything that fails to compile or load. Run before pushing. | `godot --headless --path . -s tools/qa/check_all.gd` |
+| `smoke_floors.gd` | Starts a run and goes through all 12 floors, one line per floor (theme, enemies, chests). Runtime errors appear in the output. `QA_CLASS=arcanist` picks the class. | `godot --headless --path . -s tools/qa/smoke_floors.gd` |
+| `ambush_check.gd` | Seeded floors: triggers every great-room ambush, waits, flags ambushers inside geometry, above a ceiling/deck, or landed on higher ground. `QA_FLOORS="3,6,9,12"`, `QA_SEEDS=6`. Last line is a summary. | `godot --headless --path . -s tools/qa/ambush_check.gd` |
+| `screenshot.gd` | Starts a run on `QA_FLOOR` and saves what the player sees to `QA_OUT` (PNG). Needs a real or virtual display (on Linux: `xvfb-run -a godot --path . --rendering-driver opengl3 ...`). | `godot --path . -s tools/qa/screenshot.gd` |
+
+Notes
+- Runs are flagged as dev runs, so they never touch best-run records or the clear-time log.
+- Seeds go through `Dungeon.debug_seed`, so a flagged floor can be reproduced: same floor + seed = same layout.
+- To make a new checker, copy `ambush_check.gd`: it already handles loading seeded floors one after another; replace the "ambush" and "check" phases.
