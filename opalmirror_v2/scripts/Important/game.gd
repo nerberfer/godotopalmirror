@@ -112,7 +112,7 @@ func _ready() -> void:
 		uf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		uf.hinting = TextServer.HINTING_NORMAL
 		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-		uf.oversampling = UI_TEXT_GRID          # fixed: always 2x, whatever the window size
+		uf.oversampling = UI_TEXT_GRID          # set to match the window in _fit_text_grid()
 		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
 	# Rich text fakes [b]/[i] by emboldening/slanting the font: on the 2x pixel grid that comes
@@ -128,10 +128,30 @@ func _ready() -> void:
 			theme.set_font(style, "RichTextLabel", ui_font)
 		for style in ["bold_font", "bold_italics_font"]:
 			theme.set_font(style, "RichTextLabel", plain)
+	get_tree().root.size_changed.connect(_fit_text_grid)
+	_fit_text_grid()
 	_init_keybinds()
 	_load()
 	_apply_settings()
 	new_run()
+
+
+## Keep UI text pixels a whole number of screen pixels: the UI is laid out on 480x270 and
+## scaled by s to the window, and a text pixel is s / oversampling screen pixels. Pick the
+## largest whole number k <= s/2 (so text is always at least twice as fine as the world) and
+## rasterise at s / k: at 1920x1080 (s=4) that's 2x as before; at 2560x1440-ish windows
+## (s~5.3) text pixels are 2 screen pixels with ~2.7x the detail, instead of uneven 2-3s.
+func _fit_text_grid() -> void:
+	if ui_font == null:
+		ui_font = load(UI_FONT) as FontFile
+	var win := Vector2(get_tree().root.size)
+	var s := minf(win.x / 480.0, win.y / 270.0)
+	if s <= 0.0:
+		return
+	var k := maxf(1.0, floorf(s / UI_TEXT_GRID + 0.001))
+	var o := s / k
+	if absf(ui_font.oversampling - o) > 0.001:
+		ui_font.oversampling = o
 
 
 ## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
