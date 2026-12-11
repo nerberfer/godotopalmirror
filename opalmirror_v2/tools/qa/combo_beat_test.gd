@@ -36,6 +36,8 @@ var _known_was := false
 var _ring_log: Array = []
 var _ring_was := ""
 var _ring_f := 0
+var _swings := 0
+var _phase_was := ""
 
 func _physics_process(delta: float) -> bool:
 	_f += 1
@@ -75,6 +77,7 @@ func _physics_process(delta: float) -> bool:
 			_gaps.clear()
 			_ring_log.clear()
 			_ring_was = ""
+			_swings = 0
 			_last_hit_f = -1
 			_phase = "place"
 		"place":
@@ -108,6 +111,9 @@ func _physics_process(delta: float) -> bool:
 				_click_in -= 1
 				if _click_in == 0:
 					m.press()                          # the click after the move fires the special
+			if m.phase == "wind" and _phase_was != "wind":
+				_swings += 1
+			_phase_was = m.phase
 			if m.armed:
 				_armed_seen += 1
 			var rm: String = m.ring_state().get("mode", "")
@@ -172,7 +178,7 @@ func _physics_process(delta: float) -> bool:
 			if m.phase in ["active", "follow"] and m._contact_known and _pred >= 0.0:
 				_errs.append("%d" % roundi((m._contact - _pred) / m._speed * 1000.0))
 				_pred = -1.0
-			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late", "offmove"] and m._t < 0.02):
+			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late", "offmove", "held"] and m._t < 0.02):
 				_last_step = int(m.step_i)
 				_pressed_this_step = false
 				_log.append("step %d%s streak %d finisher %s x%.2f" % [m.step_i + 1,
@@ -183,6 +189,7 @@ func _physics_process(delta: float) -> bool:
 						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i,
 						" ".join(_gaps.slice(0, 8))])
 				print("RING   %-6s %s" % [_cur, ", ".join(_ring_log.slice(0, 7))])
+				print("SWINGS %-6s %d in %.1f s" % [_cur, _swings, _t - 0.3])
 				_armed_seen = 0
 				_click_in = -1
 				_phase = "start"

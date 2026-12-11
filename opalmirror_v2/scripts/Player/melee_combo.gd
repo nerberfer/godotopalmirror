@@ -26,8 +26,9 @@ class_name MeleeCombo
 ##  - Rhythm: a click from CLICK_EARLY before to CLICK_LATE after the blade reaches its target is "on the
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
-##    The chain only moves on with a timed click: a click off the beat (or holding the
-##    button) starts the combo over from step 1, and only the first click per step counts.
+##    The chain only moves on with a timed click: a click off the beat starts the combo over
+##    from step 1, and only the first click per step counts. Holding the button re-swings
+##    step 1 only once the last swing has fully recovered.
 ##    A faint ring closes in on the crosshair from the start of each step and lands on
 ##    contact (brightening as the window opens); it grows warmer and stronger with the streak (orange when the next
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
@@ -59,7 +60,7 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
-const TEMPO := 0.47              # every combo plays at this speed (x attack speed): slower, weightier
+const TEMPO := 0.4               # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
 const CLICK_EARLY := 0.08        # s: the click window opens this long before the blade reaches the target...
 const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
@@ -67,7 +68,7 @@ const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long be
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
-const BEAT_MIN := 0.95           # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
+const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
 const WIND_MAX := 4.0            # this many times its natural length
@@ -462,8 +463,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if not Input.is_action_pressed("attack"):
 		_held = false
-	elif _held and phase in ["follow", "hold"] and _can_chain():
-		_buffered = true                             # holding chains the next step
+	elif _held and phase == "ret" and _t >= float(_step.ret) * 0.9:
+		_buffered = true                             # holding: swing again only once fully recovered
 	if _freeze > 0.0:
 		_freeze -= delta
 		_apply_pose(clampf(_freeze / maxf(_freeze_len, 0.001), 0.0, 1.0))
