@@ -26,6 +26,10 @@ const HAFT_STRETCH := {"long": 1.25}
 ## Per head: scale of the head model (x: blade width, y: length, z: thickness). The sickle's
 ## crescent read as a thin wire, so it is widened and thickened here (the model is unchanged).
 const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
+## Per head: extra turn about the haft (deg), on top of BASE_TURN. The war pick's spike pointed
+## straight across the screen; turned, it points more forward into the scene.
+const HEAD_TURN := {"pick": 30.0}
+var head_turn := 0.0
 
 const FOV := 34.0
 const DEPTH := 1.35         # metres from the camera to the grip (far + narrow lens = little distortion)
@@ -100,6 +104,7 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
 	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
+	head_turn = float(HEAD_TURN.get(head.type, 0.0))
 	_prep(head_node, Color.WHITE, head)
 	if head.type == "sickle":
 		_sickle_collar(head_node.scale)
@@ -182,7 +187,7 @@ func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: 
 	if not cam:
 		return
 	pivot.position = cam.project_position(screen_px, DEPTH)
-	var turn := deg_to_rad(BASE_TURN) + acos(clampf(facing, -1.0, 1.0))
+	var turn := deg_to_rad(BASE_TURN + head_turn) + acos(clampf(facing, -1.0, 1.0))
 	var tilt := deg_to_rad(clampf(BASE_TILT - swing_deg * SWING_TILT, TILT_RANGE.x, TILT_RANGE.y))
 	pivot.basis = (Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, -tilt) * Basis(Vector3.UP, turn)).scaled(Vector3.ONE * sc * SIZE)
 
