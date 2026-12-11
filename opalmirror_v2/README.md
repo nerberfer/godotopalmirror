@@ -186,10 +186,10 @@ any other part.
 ## Weapon combos (every head, first draft)
 Each weapon has a combo chain and special steps (dash, slide, air, and air looking down). The chain
 moves on with an input **on the beat**: click just as the blade hits or in the moment right after
-(up to 0.2 s): the crosshair ring lands on the hit and glows while a click still counts. Or move
-any time from the hit through the follow-through (a faint opal outline shows while that still
+(up to 0.35 s): the crosshair ring lands on the hit and glows while a click still counts. Or move
+any time from the hit through the follow-through and a moment after (a faint opal outline shows while that still
 counts). On the beat, either **click** for the next swing, or **dash, jump or slide** to prime
-that move's special: the ring stays lit in opal for 0.6 s, shrinking as time runs out, and your next click fires
+that move's special: the ring stays lit in opal for 0.9 s, shrinking as time runs out, and your next click fires
 it (counted as timed). No click in time and the combo ends. Specials can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
 their trail glows warm; early, late or held clicks start the combo over, and moving off the beat

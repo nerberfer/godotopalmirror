@@ -7,7 +7,7 @@ extends SceneTree
 ##   noclick: dashes on step 1's hit and never clicks -> the primed special runs out, streak 0
 ##   offmove: dashes late (in the hold) instead of clicking -> the combo just ends, stays on step 1
 ##   early:  clicks during the wind-up, before the beat window -> the combo starts over every swing
-##   late:   clicks at the end of the follow-through (the old timing) -> the combo starts over every swing
+##   late:   clicks just after the click window closes -> the combo starts over every swing
 ##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
 ## Prints each step (streak, finisher, damage multiplier) and the stamina gained per run
 ## (with stamina regen off, so it's only the special-step refund), and how far the predicted
@@ -57,6 +57,14 @@ func _physics_process(delta: float) -> bool:
 				quit(0)
 				return true
 			_cur = _scen.pop_front()
+			var mc = _p.melee                     # each scenario starts from a clean combo
+			mc.cancel()
+			mc.step_i = 0
+			mc.streak = 0
+			mc._specials.clear()
+			for a in ["sprint", "jump", "attack"]:
+				Input.action_release(a)
+			_release = ""
 			for n in get_nodes_in_group("Enemy"):
 				n.queue_free()
 			_d.sandbox_spawn("geodeback", [])
@@ -129,7 +137,7 @@ func _physics_process(delta: float) -> bool:
 			if _cur == "offmove":
 				if m.phase == "":
 					m.press()
-				elif m.phase == "hold" and not _pressed_this_step:
+				elif m.phase == "hold" and m._t > (m.MOVE_HOLD + 0.05) * m._speed and not _pressed_this_step:
 					_pressed_this_step = true
 					_release = "sprint"
 					Input.action_press(_release)       # dash after the beat: ends the combo
@@ -155,8 +163,9 @@ func _physics_process(delta: float) -> bool:
 			if _cur == "late":
 				if m.phase == "" :
 					m.press()
-				elif m.phase == "hold" and not _pressed_this_step:
-					m.press()                     # after the follow-through: too late
+				elif m.phase in ["follow", "hold"] and m._contact_known and not _pressed_this_step \
+						and (m._clock - m._contact) / m._speed > m.CLICK_LATE + 0.05:
+					m.press()                     # just after the click window: too late
 					_pressed_this_step = true
 			if m.phase == "wind" and m._t >= m._wind_len - 0.02:
 				_pred = m._contact
@@ -168,7 +177,7 @@ func _physics_process(delta: float) -> bool:
 				_pressed_this_step = false
 				_log.append("step %d%s streak %d finisher %s x%.2f" % [m.step_i + 1,
 						"(" + m._ctx + ")" if m._ctx != "" else "", m.streak, m._finisher, m._beat_mult()])
-			if _t > 4.0:
+			if _t > 5.0:
 				Input.action_release("attack")
 				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s | primed frames %d, now streak %d step %d | s between chained hits %s" % [_cur,
 						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i,

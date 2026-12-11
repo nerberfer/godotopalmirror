@@ -59,20 +59,20 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
-const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
+const TEMPO := 0.47              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
-const CLICK_EARLY := 0.03        # s: the click window opens this long before the blade reaches the target...
-const CLICK_LATE := 0.2          # ...and closes this long after (hit-stop on top): you click in response to the hit
-const MOVE_EARLY := 0.07         # s: a dash/jump/slide counts from this long before contact to the end of
-                                 # the follow-through (moving is how you leave the swing)
+const CLICK_EARLY := 0.08        # s: the click window opens this long before the blade reaches the target...
+const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
+const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
+const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
-const BEAT_MIN := 0.7            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
+const BEAT_MIN := 0.95           # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
 const WIND_MAX := 4.0            # this many times its natural length
-const ARM_TIME := 0.6            # s: a primed special stays ready this long, whatever the move
-const APPROACH := 0.35           # s: the crosshair ring appears this long before contact (same speed every swing)
+const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
+const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
@@ -269,8 +269,10 @@ func _on_the_beat() -> bool:
 	return d >= -CLICK_EARLY * _speed and d <= CLICK_LATE * _speed
 
 
-## A dash/jump/slide counts from just before contact to the end of the follow-through.
+## A dash/jump/slide counts from just before contact, through the follow-through, a moment into the hold.
 func _move_on_beat() -> bool:
+	if phase == "hold":
+		return _t <= MOVE_HOLD * _speed
 	if phase not in ["wind", "active", "follow"]:
 		return false
 	return _clock - _contact >= -MOVE_EARLY * _speed
