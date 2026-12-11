@@ -4,7 +4,8 @@ extends SceneTree
 ## the wind-up, mid-strike and late in the follow-through (held poses: the 3D weapon renders a
 ## frame or two behind, so captures at a phase change show an in-between pose).
 ## Writes /tmp/sk_NN.png and /tmp/sk_list.txt ("path|label tag" per line).
-## QA_HEAD=pick (QA_HAFT=wood) swaps in another weapon head.
+## QA_HEAD=pick (QA_HAFT=wood) swaps in another weapon head. QA_DIST: dummy distance (default
+## 1.8 m; use ~2.6 for the spear, whose thrusts start reaching at ~1.6 m).
 ## Usage: QA_CLASS=grappler xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 -s tools/qa/moves_frames.gd
 var _f := 0
 var _game = null
@@ -52,7 +53,7 @@ func _physics_process(_d: float) -> bool:
 		var head := _p.get_node("Head") as Node3D
 		var fwd := -head.global_transform.basis.z
 		fwd.y = 0.0
-		e.global_position = _p.global_position + fwd.normalized() * 1.8 + Vector3.DOWN * 0.95
+		e.global_position = _p.global_position + fwd.normalized() * float(OS.get_environment("QA_DIST") if OS.get_environment("QA_DIST") != "" else "1.8") + Vector3.DOWN * 0.95
 		return false
 	if _f < 80:
 		return false
