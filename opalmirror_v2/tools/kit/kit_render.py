@@ -4,11 +4,11 @@ from PIL import Image
 ATLAS = sys.argv[sys.argv.index('--') + 1]
 _im = Image.open(ATLAS).convert('RGB')
 (_im if ATLAS.endswith('_wall.png') else _im.crop((0, 0, 64, 64))).save('/tmp/kit_wall.png')
-names = [l.split()[1] for l in open('tris.txt') if l.startswith('TRIS')]
+names = [l.split()[1] for l in open(os.environ.get('TRIS','tris.txt')) if l.startswith('TRIS')]
 import os
 only = os.environ.get('ONLY')
 if only: names = [n for n in names if n in only.split(',')]
-tris = {l.split()[1]: l.split()[2] for l in open('tris.txt') if l.startswith('TRIS')}
+tris = {l.split()[1]: l.split()[2] for l in open(os.environ.get('TRIS','tris.txt')) if l.startswith('TRIS')}
 for n in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -16,11 +16,16 @@ for n in names:
     sc.render.resolution_x = sc.render.resolution_y = 300; sc.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.05, 0.045, 0.045, 1)
-    bpy.ops.import_scene.gltf(filepath=f'out/{n}.glb')
+    bpy.ops.import_scene.gltf(filepath=f"{os.environ.get('KIT','out')}/{n}.glb")
     objs = [x for x in sc.objects if x.type == 'MESH']; o = objs[0]
     m = bpy.data.materials.new('s'); m.use_nodes = True
     t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load('/tmp/kit_wall.png'); t.interpolation = 'Closest'
-    m.node_tree.links.new(t.outputs['Color'], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    _col = t.outputs['Color']
+    if objs[0].data.color_attributes:
+        _va = m.node_tree.nodes.new('ShaderNodeVertexColor'); _va.layer_name = objs[0].data.color_attributes[0].name
+        _mx = m.node_tree.nodes.new('ShaderNodeMix'); _mx.data_type = 'RGBA'; _mx.blend_type = 'MULTIPLY'; _mx.inputs[0].default_value = 1.0
+        m.node_tree.links.new(_col, _mx.inputs[6]); m.node_tree.links.new(_va.outputs['Color'], _mx.inputs[7]); _col = _mx.outputs[2]
+    m.node_tree.links.new(_col, m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
     m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.95
     for x in objs: x.data.materials.clear(); x.data.materials.append(m)
     pts = [o.matrix_world @ Vector(c) for c in o.bound_box]

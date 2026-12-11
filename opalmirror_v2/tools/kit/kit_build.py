@@ -10,6 +10,10 @@ from mathutils import Vector, Matrix
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'out'
 os.makedirs(OUT, exist_ok=True)
 R = random.Random(11)
+BEVEL = 0.035                       # style B chamfer width (m)
+CAP, CAP_COMPLEX = 1000, 1200       # triangle budgets; the bigger one for moulded pieces
+COMPLEX = ('arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
+NO_BEVEL = ('stair_step',)          # scaled in every direction in game: a chamfer would stretch
 
 
 class M:
@@ -62,10 +66,17 @@ class M:
         self.f(rings[0][::-1]); self.f(rings[-1])
         return rings
 
-    def finish(self, name):
+    def finish(self, name, bevel_angle=None):
         bm = self.bm
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if bevel_angle is not None:
+            # style B: a small chamfer on every sharp edge (curves and flat diagonals are left alone)
+            sharp = [e for e in bm.edges if e.is_manifold and e.calc_face_angle(0.0) > math.radians(bevel_angle)]
+            if sharp:
+                bmesh.ops.bevel(bm, geom=sharp, offset=BEVEL, offset_type='OFFSET', segments=1,
+                                affect='EDGES', clamp_overlap=True, profile=0.5)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         uv = bm.loops.layers.uv.verify()
         for face in bm.faces:                       # box projection, 1 texture repeat per 1.5 m
@@ -560,6 +571,14 @@ def stair_step():
     m.box((0, STEP_RUN / 2, 0.5), (0.5, STEP_RUN / 2, 0.5))
     return m
 
+def stair_tread():
+    """The top 20 cm of a step, never scaled in height (so its chamfered nosing stays true):
+    1 m wide unit (x, centred; the game scales x to the flight's width), STEP_RUN deep,
+    z = 0 .. STEP_RISE. Sits on a stair_step block that fills down to the flight's foot."""
+    m = M()
+    m.box((0, STEP_RUN / 2, STEP_RISE / 2), (0.5, STEP_RUN / 2, STEP_RISE / 2))
+    return m
+
 def stair_rail():
     """One step's worth of railing wall, sitting on a tread along the flight's outer edge:
     0.6 m thick (x, centred), STEP_RUN long, flat bottom on the tread (z = 0), its top
@@ -701,6 +720,7 @@ PIECES = {
     'great_pier_base': great_pier_base, 'great_pier_shaft': great_pier_shaft, 'great_pier_capital': great_pier_capital,
     'great_arch': lambda: great_arch(),
     'stair_step': lambda: stair_step(),
+    'stair_tread': lambda: stair_tread(),
     'stair_rail': lambda: stair_rail(),
     'stair_newel': lambda: stair_newel(),
     'landing': lambda: landing(),
@@ -711,22 +731,54 @@ PIECES = {
     'stair_niche_arch': lambda: stair_niche_arch(),
 }
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-mat = bpy.data.materials.new('kit_stone')
-report = {}
-for name, fn in PIECES.items():
-    parts = fn()
-    if not isinstance(parts, list):
-        parts = [(name, parts)]
-    objs, tris = [], 0
-    for part_name, part in parts:
-        o, t = part.finish(part_name if len(parts) > 1 else name)
-        o.data.materials.append(mat); objs.append(o); tris += t
-    report[name] = tris
+def bake_ao(objs):
+    """Crevice shading (ambient occlusion) baked into each vertex's colour: grooves, inside
+    corners and undersides darken; open faces stay full bright. Lifted so nothing goes black."""
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 48
+    sc.render.bake.target = 'VERTEX_COLORS'
+    for o in objs:
+        ca = o.data.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+        o.data.color_attributes.active_color_name = 'Col'
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', use_selection=True, export_format='GLB')
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.bake(type='AO')
+    for o in objs:
+        for d in o.data.color_attributes['Col'].data:
+            v = 0.5 + 0.5 * (d.color[0] ** 1.3)
+            d.color = (v, v, v, 1.0)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+sc.world = bpy.data.worlds.new('w')
+mat = bpy.data.materials.new('kit_stone')
+report = {}
+import copy
+for name, fn in PIECES.items():
+    cap = CAP_COMPLEX if any(k in name for k in COMPLEX) else CAP
+    chosen = None
+    for ang in ((35, 50, 70, None) if name not in NO_BEVEL else (None,)):
+        R.seed(hash(name) & 0xffff)                 # same random detail on every attempt
+        parts = fn()
+        if not isinstance(parts, list):
+            parts = [(name, parts)]
+        objs, tris = [], 0
+        for part_name, part in parts:
+            o, t = part.finish(part_name if len(parts) > 1 else name, ang)
+            objs.append(o); tris += t
+        if tris <= cap or ang is None:
+            chosen = (objs, tris, ang); break
+        for o in objs: bpy.data.objects.remove(o)
+    objs, tris, ang = chosen
+    for o in objs: o.data.materials.append(mat)
+    if name not in NO_BEVEL:
+        bake_ao(objs)
+    report[name] = (tris, cap, ang)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', use_selection=True, export_format='GLB',
+                              export_vertex_color='ACTIVE')
     for o in objs: bpy.data.objects.remove(o)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(f'{OUT}/gothic_kit.blend'))
-for k, v in report.items():
-    print(f'TRIS {k:24s} {v:5d}' + ('   OVER BUDGET' if v > 1000 else ''))
+for k, (v, cap, ang) in report.items():
+    print(f'TRIS {k:24s} {v:5d} / {cap}  bevel>{ang}' + ('   OVER BUDGET' if v > cap else ''))

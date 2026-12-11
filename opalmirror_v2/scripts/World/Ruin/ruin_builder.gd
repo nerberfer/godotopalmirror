@@ -126,7 +126,7 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" else "wall_")) + tex + ".png"
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(file)
-	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.5}   # Rock030 is the darkest stone: lift it
+	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.5, "kit": 1.0}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0)
 	m.albedo_color = Color(v, v, v)
 	m.uv1_triplanar = true
@@ -134,6 +134,13 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	m.uv1_scale = Vector3.ONE / REPEAT_M
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	m.roughness = 0.95
+	var nfile := file.replace(".png", "_n.png")             # the stone's depth (joints, bevels)
+	if ResourceLoader.exists(nfile):
+		m.normal_enabled = true
+		m.normal_texture = load(nfile)
+		m.normal_scale = 1.0
+	if kind == "kit":
+		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats[key] = m
 	return m
@@ -162,7 +169,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _mat("dark", tex)
+		mmi.material_override = _mat("kit", tex)
 		solid.add_child(mmi)
 	if not _bodies.is_empty():
 		var body := StaticBody3D.new()
@@ -881,9 +888,10 @@ func _flight_in_hall(path: PackedVector3Array, f: Dictionary, width: float) -> v
 		var right := up_dir.cross(Vector3.UP).normalized()
 		var top := foot + (k + 1) * RuinGraph.STEP_RISE
 		var base := foot - 0.3                                   # sink a little under the floor
-		var o := Vector3(at[0].x, base, at[0].z)
-		var xf := Transform3D(Basis(right * width, Vector3.UP * (top - base), -up_dir * 1.12), o)
-		_kit("stair_step", xf, "none")
+		var tread := top - RuinGraph.STEP_RISE
+		# the block under the step (stretched to the flight's foot), then the chamfered tread on top
+		_kit("stair_step", Transform3D(Basis(right * width, Vector3.UP * (tread - base), -up_dir * 1.12), Vector3(at[0].x, base, at[0].z)), "none")
+		_kit("stair_tread", Transform3D(Basis(right * width, Vector3.UP, -up_dir), Vector3(at[0].x, tread, at[0].z)), "none")
 
 
 ## Position and level tangent at a distance along a path (measured on the ground plan).
