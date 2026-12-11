@@ -190,7 +190,8 @@ moves on with an input **on the beat**: click just as the blade hits or in the m
 any time from the hit through the follow-through and a moment after (a faint opal outline shows while that still
 counts). On the beat, either **click** for the next swing, or **dash, jump or slide** to prime
 that move's special: the ring stays lit in opal for 0.9 s, shrinking as time runs out, and your next click fires
-it (counted as timed). No click in time and the combo ends. Specials can be
+it (counted as timed). No click in time and the combo ends. Specials surge you a few metres where you're looking as they swing (the way back in after moving
+out), and they can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
 their trail glows warm; early or late clicks start the combo over, but only after the swing fully recovers, and that swing doesn't hold the enemy (so spam-clicking is slow and leaves you open); holding the button does the same, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.

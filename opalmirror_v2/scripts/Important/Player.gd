@@ -117,6 +117,8 @@ var _second_wind := true       # Last Stand: once per floor (a new floor makes a
 var _sw_t := 0.0
 var _sw_rate := 0.0
 var _dash_dir := Vector3.ZERO
+var _surge_t := 0.0              # a combo special's surge (MeleeCombo): carried along at _surge_v
+var _surge_v := Vector3.ZERO
 var _air_dashes := 1
 var _air_jumps := 0
 var _jump_cut_ok := false      # the current rise came from a jump (so releasing Space can shorten it)
@@ -491,6 +493,15 @@ func _physics_process(delta):
 		_dash_ago = 0.0
 		melee.movement("dash")
 		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
+	if _surge_t > 0.0 and _dash_t <= 0.0:
+		_surge_t -= delta
+		velocity = Vector3(_surge_v.x, _surge_v.y if not on_floor or _surge_v.y > 0.0 else 0.0, _surge_v.z)
+		_smash_ahead(Vector2(_surge_v.x, _surge_v.z))
+		if _surge_t <= 0.0:
+			velocity *= 0.3                    # arrive and plant: most of the speed goes into the hit
+			_post_dash_t = POST_DASH_GRACE
+		_finish_move(delta, on_floor, run_speed)
+		return
 	if _dash_t > 0.0:
 		_dash_t -= delta
 		var dv: Vector3 = _dash_dir * DASH_SPEED * float(Game.stats.move_speed) * (QUICK_DASH_MULT if st.quick_dash else 1.0)
@@ -1173,6 +1184,14 @@ func combo_pogo() -> void:
 
 
 ## Air combos: each airborne swing holds you up a moment (a few per jump).
+## A combo special surges you `dist` metres along `dir` over `time` seconds (the wind-up), so
+## you arrive as the blade lands: the way back in after a dash, slide or jump out.
+func combo_surge(dir: Vector3, dist: float, time: float) -> void:
+	_surge_v = dir * dist / maxf(time, 0.05)
+	_surge_t = time
+	_fov_kick = maxf(_fov_kick, 8.0)
+
+
 func combo_hang() -> void:
 	if _air_hangs <= 0 or _meteor:
 		return

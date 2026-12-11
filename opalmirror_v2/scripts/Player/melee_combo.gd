@@ -83,6 +83,8 @@ const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enem
                                  # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
 const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat plus this
+const SURGE := {"dash": 3.5, "slide": 3.0, "air": 3.0}   # m a movement special surges where you look
+                                 # (step "surge" overrides; the old "lunge" nudge is skipped for them)
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
@@ -143,7 +145,8 @@ var _hits := 0
 var _rehits := 0
 var _key_seg := -1
 var _shock_done := false
-var _rings_done := 0             # slash rings already shown this strike (step "ring")
+var _rings_done := 0
+var _surge_dist := 0.0           # this step's surge (m), 0 = none             # slash rings already shown this strike (step "ring")
 var _glance_dir := Vector2.ZERO
 var _glance_end: Array = IDLE_POSE
 var _roll := 0.0
@@ -521,6 +524,12 @@ func _start_step() -> void:
 		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
 		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
 	_contact = _predict_contact()
+	_surge_dist = _surge_for()
+	if _surge_dist > 0.0:
+		# arrive as the blade first lands (multi-pass strikes: the first pass, not the beat's last one)
+		var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
+		player.combo_surge(_surge_dir(), _surge_dist, clampf(arrive / maxf(_speed, 0.001), 0.12, 0.4))
+		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
 	phase = "wind"
 	_t = 0.0
@@ -669,7 +678,7 @@ func _on_active_start() -> void:
 	viewmodel.combo_trail(true, _perfect, _ctx != "")
 	var on_floor := player.is_on_floor()
 	var lunge := float(_step.get("lunge", 0.0))
-	if lunge > 0.0 and (on_floor or _ctx == "dash"):
+	if lunge > 0.0 and _surge_dist <= 0.0 and (on_floor or _ctx == "dash"):
 		var fwd := _flat_forward()
 		var q := PhysicsRayQueryParameters3D.create(player.global_position, player.global_position + fwd * 1.0, 1)
 		if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
@@ -838,6 +847,23 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.combo_pogo()
 	player.on_melee_landed()
 	return true
+
+
+## How far a movement special surges (dash / slide / air specials; the "down" stab doesn't).
+func _surge_for() -> float:
+	if _ctx == "" or not SURGE.has(_ctx):
+		return 0.0
+	return float(_step.get("surge", SURGE[_ctx]))
+
+
+## Where you look; flat for dash and slide, and for the air special it may dive (never climb).
+func _surge_dir() -> Vector3:
+	var f: Vector3 = -player.camera.global_transform.basis.z
+	if _ctx != "air":
+		f.y = 0.0
+	else:
+		f.y = clampf(f.y, -0.7, 0.0)
+	return f.normalized() if f.length() > 0.01 else _flat_forward()
 
 
 ## Where the weapon rests, as a combo pose: swings start from and return to it. (Viewmodel
