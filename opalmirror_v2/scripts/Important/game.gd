@@ -115,7 +115,10 @@ func _ready() -> void:
 	if uf:
 		uf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		uf.hinting = TextServer.HINTING_NORMAL
-		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		# half-step positioning: Godot 4.5+ otherwise snaps each letter to a whole 480x270 UI
+		# pixel (2-3 screen pixels at 1440p), which spaces letters unevenly ("Da ma ge"). Half
+		# steps keep each letter on the text's own pixel grid, as Godot 4.4 did.
+		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_ONE_HALF
 		uf.oversampling = UI_TEXT_GRID          # set to match the window in _fit_text_grid()
 		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
