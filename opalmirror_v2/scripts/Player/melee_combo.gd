@@ -297,6 +297,9 @@ func finisher_next() -> bool:
 func ring_state() -> Dictionary:
 	if armed:
 		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
+	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
+			and _held_s() >= CHARGE_TAP:
+		return {"mode": ""}                          # holding into a charge: only the charge ring closes
 	if phase == "charge":
 		if _held_s() < CHARGE_TAP:
 			return {"mode": ""}
