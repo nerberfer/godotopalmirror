@@ -173,14 +173,12 @@ const SHAPES := {
 		"follow": [Vector2(-170, 44), -58.0, 1.18, 1.0],
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
-	"scissor": {    # sickle air: an arc across and straight back; each pass hits all round you
-		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-620, 0), "width": 28.0, "rehit": 360.0,
-		"wind": [Vector2(-60, -10), 100.0, 1.06, 1.0],
-		"keys": [[0.0, [Vector2(-60, -10), 100.0, 1.06, 1.0]], [0.45, [Vector2(-330, -10), -60.0, 1.0, 1.0]],
-			[0.55, [Vector2(-330, -10), -60.0, 1.0, -1.0]], [1.0, [Vector2(-60, -10), 100.0, 1.0, -1.0]]],
-		"strike": [Vector2(-60, -10), 100.0, 1.0, -1.0],
-		"follow": [Vector2(-40, 0), 105.0, 0.97, -1.0],
-		"mirror": "", "whoosh": "whoosh_rl",
+	"fall_reap": {  # sickle air: blade lifted high overhead, hooked steeply down in front and pulled in
+		"from": Vector2(6, 50), "to": Vector2(-4, -30), "width": 20.0,
+		"wind": [Vector2(-120, -60), 20.0, 1.08, 1.0],
+		"strike": [Vector2(-150, 40), -60.0, 1.15, 1.0],
+		"follow": [Vector2(-160, 55), -70.0, 1.12, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	# ---- war pick (precision: a point that punctures, a hook that pries; works up and down) ----
 	"peck": {   # raised high right, a quick narrow spike down onto the crosshair (pick step 1)
@@ -297,7 +295,8 @@ const MOVESETS := {
 		"tempo": 0.42, "beat": 0.85,   # the quickest beat
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> hook (reaches
 		# right, pulls in to centre) -> crescent (cocks right, flat sweep across, ring all round).
-		# Specials flip to start on the side the blade is on, so they flow from any step.
+		# Specials flip to start on the side the blade is on, so they flow from any step. The
+		# finisher is the wide one (arc + ring, all round); the air attack is vertical and single.
 		"air_hang": true, "flip_specials": true,
 		"chain": [
 			{"shape": "fore", "wind": 0.07, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
@@ -319,9 +318,9 @@ const MOVESETS := {
 		"slide": {"shape": "hamstring", "wind": 0.05, "active": 0.08, "follow": 0.06, "hold": 0.15, "ret": 0.15,
 			"dmg": 0.85, "knock": -0.5, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25,
 			"sfx": "whoosh_thrust", "pitch": 0.9},
-		"air": {"shape": "scissor", "wind": 0.08, "active": 0.4, "follow": 0.1, "hold": 0.1, "ret": 0.18,
-			"dmg": 0.8, "knock": 0.2, "stop": 0.04, "blood": 0.8, "hang": true, "pierce": true, "ring": 2,
-			"sfx": "whoosh_light", "pitch": 1.2},
+		"air": {"shape": "fall_reap", "wind": 0.09, "active": 0.09, "follow": 0.08, "hold": 0.12, "ret": 0.18,
+			"dmg": 1.1, "knock": -0.5, "stop": 0.07, "blood": 1.0, "hang": true,
+			"sfx": "whoosh_heavy", "pitch": 1.1},
 	},
 	"spear": {
 		"tempo": 0.4, "beat": 1.05,   # steady thrusts
