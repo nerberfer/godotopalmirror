@@ -41,6 +41,14 @@ var _n := 0
 var _last_pos := Vector3.INF
 var _seen_lo := Vector2i(1 << 20, 1 << 20)
 var _seen_hi := Vector2i(-1, -1)
+# Painted incrementally: what each pixel is gets worked out once at setup, and only pixels
+# that change are repainted (a full repaint of a big floor took 20-150 ms).
+var _wallpx := PackedByteArray()     # 1: a floor pixel on the edge (inked as wall)
+var _near := PackedInt32Array()      # outside pixels within 3 px of a wall pixel: that wall pixel (else -1)
+var _room_px := {}                   # room index -> its pixel indices
+var _pending: Array[int] = []        # pixels to repaint
+var _pending_walls: Array[int] = []  # newly seen wall pixels (the hatching round them changes)
+var _prev_room := -1
 
 
 func setup_ruin(graph: RuinGraph, exit_portal: Node3D, reveal_everything: bool) -> void:
@@ -105,8 +113,21 @@ func setup_ruin(graph: RuinGraph, exit_portal: Node3D, reveal_everything: bool) 
 					if px.x >= 0 and px.y >= 0 and px.x < _w and px.y < _h:
 						_tick[px.y * _w + px.x] = 1
 					t += M_PER_PX * 0.5
+	_precompute()
 	_img = Image.create(_w, _h, false, Image.FORMAT_RGBA8)
-	_tex = null
+	for y in _h:                                         # blank vellum, once
+		for x in _w:
+			_img.set_pixel(x, y, PAPER.darkened(_grain(x, y) * 0.08))
+	_pending.clear()
+	_pending_walls.clear()
+	if reveal_everything:
+		for idx in _owner.size():
+			if _owner[idx] >= 0:
+				_pending.append(idx)
+				if _wallpx[idx] == 1:
+					_pending_walls.append(idx)
+	_tex = ImageTexture.create_from_image(_img)
+	_prev_room = -1
 	_dirty = true
 	_cur_room = -1
 	_last_pos = Vector3.INF
@@ -116,6 +137,78 @@ func setup_ruin(graph: RuinGraph, exit_portal: Node3D, reveal_everything: bool) 
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_layout()
+
+
+## Which pixels are wall edges, which outside pixels sit within 3 px of one (and which), and
+## each room's pixels.
+func _precompute() -> void:
+	var n := _w * _h
+	_wallpx.resize(n)
+	_wallpx.fill(0)
+	_near.resize(n)
+	_near.fill(-1)
+	_room_px.clear()
+	var queue: Array[int] = []
+	var dist := PackedByteArray()
+	dist.resize(n)
+	dist.fill(255)
+	for idx in n:
+		var own := _owner[idx]
+		if own < 0:
+			continue
+		if own < _n:
+			(_room_px.get_or_add(own, []) as Array).append(idx)
+		var x := idx % _w
+		var y := idx / _w
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx := x + d.x
+			var ny := y + d.y
+			if nx < 0 or ny < 0 or nx >= _w or ny >= _h or _owner[ny * _w + nx] == -1:
+				_wallpx[idx] = 1
+				_near[idx] = idx
+				dist[idx] = 0
+				queue.append(idx)
+				break
+	var qi := 0
+	while qi < queue.size():                         # spread out 3 px over the rock round the walls
+		var idx: int = queue[qi]
+		qi += 1
+		if dist[idx] >= 3:
+			continue
+		var x := idx % _w
+		var y := idx / _w
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var nx := x + dx
+				var ny := y + dy
+				if nx < 0 or ny < 0 or nx >= _w or ny >= _h:
+					continue
+				var j := ny * _w + nx
+				if _owner[j] == -1 and dist[j] == 255:
+					dist[j] = dist[idx] + 1
+					_near[j] = _near[idx]
+					queue.append(j)
+
+
+## One pixel, as it should look now.
+func _paint(idx: int) -> void:
+	var x := idx % _w
+	var y := idx / _w
+	var own := _owner[idx]
+	var col: Color
+	if own >= 0 and _seen_px[idx] == 1:
+		if _wallpx[idx] == 1:
+			col = INK
+		else:
+			col = V_ROOM_HI if own == _cur_room else (V_ROOM if own < _n else V_HALL)
+			if own >= _n and _tick[idx] == 1:
+				col = col.lerp(INK, 0.55)
+			col = col.darkened(_grain(x, y) * 0.07)
+	elif own == -1 and (x + y) % 3 == 0 and _near[idx] >= 0 and _seen_px[_near[idx]] == 1:
+		col = INK_SOFT                                    # hatching just outside the walls (solid rock)
+	else:
+		col = PAPER.darkened(_grain(x, y) * 0.08)
+	_img.set_pixel(x, y, col)
 
 
 func _process(_delta: float) -> void:
@@ -143,8 +236,8 @@ func _process(_delta: float) -> void:
 
 ## A whole room, plus the first few metres of each hallway at its doorways.
 func _reveal_room(i: int) -> void:
-	for idx in _owner.size():
-		if _owner[idx] == i and _seen_px[idx] == 0:
+	for idx in _room_px.get(i, []):
+		if _seen_px[idx] == 0:
 			_mark(idx)
 	for d in rg.spaces[i].doors:
 		_reveal_around(Vector2(d.pos.x, d.pos.z), STUB_R, true)
@@ -165,6 +258,9 @@ func _reveal_around(c: Vector2, r: float, halls_only: bool) -> void:
 
 func _mark(idx: int) -> void:
 	_seen_px[idx] = 1
+	_pending.append(idx)
+	if _wallpx[idx] == 1:
+		_pending_walls.append(idx)
 	var x := idx % _w
 	var y := idx / _w
 	_seen_lo = Vector2i(mini(_seen_lo.x, x), mini(_seen_lo.y, y))
@@ -174,53 +270,32 @@ func _mark(idx: int) -> void:
 
 func _rebuild() -> void:
 	_dirty = false
-	for y in _h:                                         # blank vellum, unevenly aged
-		for x in _w:
-			_img.set_pixel(x, y, PAPER.darkened(_grain(x, y) * 0.08))
-	if _seen_hi.x < 0:
+	if _cur_room != _prev_room:                          # the highlighted room changed: repaint both
+		for r in [_prev_room, _cur_room]:
+			for idx in _room_px.get(r, []):
+				_pending.append(idx)
+		_prev_room = _cur_room
+	for idx in _pending:
+		_paint(idx)
+	for idx in _pending_walls:                           # the hatching round newly seen walls
+		var x := idx % _w
+		var y := idx / _w
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var nx := x + dx
+				var ny := y + dy
+				if nx >= 0 and ny >= 0 and nx < _w and ny < _h and _owner[ny * _w + nx] == -1:
+					_paint(ny * _w + nx)
+	_pending.clear()
+	_pending_walls.clear()
+	if _tex == null:
 		_tex = ImageTexture.create_from_image(_img)
-		return
-	var lo := (_seen_lo - Vector2i(3, 3)).max(Vector2i.ZERO)
-	var hi := (_seen_hi + Vector2i(3, 3)).min(Vector2i(_w - 1, _h - 1))
-	for y in range(lo.y, hi.y + 1):
-		for x in range(lo.x, hi.x + 1):
-			var idx := y * _w + x
-			var own := _owner[idx]
-			if own >= 0 and _seen_px[idx] == 1:
-				var wall := false
-				for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-					var nx := x + d.x
-					var ny := y + d.y
-					if nx < 0 or ny < 0 or nx >= _w or ny >= _h or _owner[ny * _w + nx] == -1:
-						wall = true
-						break
-				if wall:
-					_img.set_pixel(x, y, INK)
-					continue
-				var col := V_ROOM_HI if own == _cur_room else (V_ROOM if own < _n else V_HALL)
-				if own >= _n and _tick[idx] == 1:
-					col = col.lerp(INK, 0.55)
-				_img.set_pixel(x, y, col.darkened(_grain(x, y) * 0.07))
-			elif own == -1 and (x + y) % 3 == 0 and _near_seen_inside(x, y, 3):
-				_img.set_pixel(x, y, INK_SOFT)              # hatching just outside the walls (solid rock)
-	_tex = ImageTexture.create_from_image(_img)
+	else:
+		_tex.update(_img)
 
 
 static func _grain(x: int, y: int) -> float:
 	return float(((x * 73856093) ^ (y * 19349663) ^ ((x * y) * 83492791)) & 255) / 255.0
-
-
-func _near_seen_inside(x: int, y: int, r: int) -> bool:
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var nx := x + dx
-			var ny := y + dy
-			if nx < 0 or ny < 0 or nx >= _w or ny >= _h:
-				continue
-			var idx := ny * _w + nx
-			if _owner[idx] >= 0 and _seen_px[idx] == 1:
-				return true
-	return false
 
 
 func _draw() -> void:

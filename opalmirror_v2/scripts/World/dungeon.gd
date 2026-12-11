@@ -1126,8 +1126,8 @@ func _bake_navigation() -> void:
 	nm.cell_size = 0.25
 	nm.cell_height = 0.25
 	nm.agent_radius = 0.5
-	nm.agent_height = 1.8
-	nm.agent_max_climb = 0.3
+	nm.agent_height = 2.0           # (whole 0.25 m voxels: no rounding on every bake)
+	nm.agent_max_climb = 0.25       # (steps are 0.2 m)
 	# Ceilings live outside the nav region (TallRoom / CorridorBuilder put them on their
 	# own bodies), so every height bakes: pits, decks, the Atrium's upper tier, and
 	# (soon) rooms and corridors at different heights. Just keep the abyss floors out.
@@ -1834,8 +1834,8 @@ func _ready_ruin() -> void:
 	nm.cell_size = 0.25
 	nm.cell_height = 0.25
 	nm.agent_radius = 0.5
-	nm.agent_height = 1.8
-	nm.agent_max_climb = 0.3
+	nm.agent_height = 2.0           # (whole 0.25 m voxels: no rounding on every bake)
+	nm.agent_max_climb = 0.25       # (steps are 0.2 m)
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
@@ -2242,3 +2242,46 @@ func _ruin_lod_tick() -> void:
 		for n in ruin_builder.details.get(grp, []):
 			if is_instance_valid(n):
 				n.visible = show
+				if n is Node3D and not (n is GeometryInstance3D):
+					n.process_mode = Node.PROCESS_MODE_INHERIT if show else Node.PROCESS_MODE_DISABLED   # hidden torches stop flickering
+	_idle_far_enemies(depth)
+
+
+const IDLE_LINKS := 1            # enemies more than this many links from the player's room idle...
+const IDLE_DIST := 30.0          # ...if they're also this far away and unhurt (so nothing chasing you freezes)
+
+## Far-away enemies stop thinking and moving until the player comes within a link of their
+## room. One that's close, hurt or already following the player never idles.
+func _idle_far_enemies(depth: Dictionary) -> void:
+	var pp := player.global_position
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		var en := e as Node3D
+		if en == null or not en.is_inside_tree() or en.get("is_dead"):
+			continue
+		var room := _ruin_room_at(en.global_position)
+		var d := int(depth.get(room, 99)) if room >= 0 else 0
+		var hc = en.get("health_component")
+		var hurt: bool = hc != null and float(hc.health) < float(hc.MaxHealth)
+		var idle := d > IDLE_LINKS and en.global_position.distance_to(pp) > IDLE_DIST and not hurt
+		var want := Node.PROCESS_MODE_DISABLED if idle else Node.PROCESS_MODE_INHERIT
+		if en.process_mode != want:
+			en.process_mode = want
+
+
+## The room a point is in (or the nearer end of the hallway it's in); -1 if neither.
+func _ruin_room_at(p: Vector3) -> int:
+	var q := Vector2(p.x, p.z)
+	for i in ruin.spaces.size():
+		var sp: Dictionary = ruin.spaces[i]
+		if absf(p.y - float(sp.center.y)) < 10.0 and Geometry2D.is_point_in_polygon(q, sp.poly):
+			return i
+	var best := INF
+	var room := -1
+	for l in ruin.links:
+		var path: PackedVector3Array = l.path
+		for k in path.size():
+			var dd := Vector2(path[k].x, path[k].z).distance_to(q)
+			if dd < best:
+				best = dd
+				room = l.a if k < path.size() / 2 else l.b
+	return room if best < RuinGraph.HALL_W * 2.0 else -1

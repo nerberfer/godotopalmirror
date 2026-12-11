@@ -50,6 +50,7 @@ func generate(room_count: int, seed_value: int = -1) -> void:
 		s.center.y = snappedf(s.center.y, STEP_RISE)
 	for e in edges:
 		_link(e[0], e[1])
+	_untangle()
 
 
 # ---------------- spaces ----------------
@@ -185,6 +186,34 @@ func _place() -> void:
 			heading += rng.randf_range(-0.9, 0.9)
 			at += Vector2.from_angle(heading) * (float(spaces[i - 1].radius) + float(s.radius) + GAP)
 		s.center = Vector3(at.x, 0, at.y) + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
+	_relax()
+	# the exit (the last, grandest room) must sit at the floor's edge: if another of the last
+	# rooms ended up further out, trade places with it and settle again
+	var n := spaces.size()
+	var mid := Vector3.ZERO
+	for s in spaces:
+		mid += s.center
+	mid /= n
+	var far_i := n - 1
+	for i in range(maxi(n - 3, 1), n):
+		if _xz(spaces[i].center - mid).length() > _xz(spaces[far_i].center - mid).length():
+			far_i = i
+	if far_i != n - 1:
+		var tmp: Vector3 = spaces[far_i].center
+		spaces[far_i].center = spaces[n - 1].center
+		spaces[n - 1].center = tmp
+		_relax()
+	# heights: gentle differences between rooms; hallways climb between them
+	for s in spaces:
+		s.center.y = snappedf(rng.randf_range(-3.5, 3.5), 0.5)
+	spaces[0].center.y = 0.0
+	for s in spaces:
+		s.poly = outline(s)
+
+
+## Push the rooms apart until every pair has room for a hallway between them, pulling them
+## gently toward the middle so the floor stays compact.
+func _relax() -> void:
 	for it in 600:
 		var moved := false
 		for i in spaces.size():
@@ -203,12 +232,6 @@ func _place() -> void:
 			s.center *= 0.999
 		if not moved and it > 60:
 			break
-	# heights: gentle differences between rooms; hallways climb between them
-	for s in spaces:
-		s.center.y = snappedf(rng.randf_range(-3.5, 3.5), 0.5)
-	spaces[0].center.y = 0.0
-	for s in spaces:
-		s.poly = outline(s)
 
 
 # ---------------- links ----------------
@@ -365,6 +388,15 @@ func _link(i: int, j: int) -> void:
 	var li := links.size()
 	var da := _door(a, _xz(b.center), li, b.center.y)
 	var db := _door(b, _xz(a.center), li, a.center.y)
+	links.append({"a": i, "b": j, "da": da, "db": db})
+	_route(li)
+
+
+## The hallway's floor line for link li, from its doorway at a to its doorway at b.
+func _route(li: int) -> void:
+	var l: Dictionary = links[li]
+	var da: Dictionary = l.da
+	var db: Dictionary = l.db
 	var p0: Vector3 = da.pos
 	var p3: Vector3 = db.pos
 	var run := _xz(p0).distance_to(_xz(p3))
@@ -418,7 +450,54 @@ func _link(i: int, j: int) -> void:
 		var q := dense[di - 1].lerp(dense[di], t)
 		q.y = _profile(sd, p0.y, flights)
 		path.append(q)
-	links.append({"a": i, "b": j, "path": path, "flights": flights})
+	l.path = path
+	l.flights = flights
+
+
+## Two hallways leaving the same room can get their doorways in the wrong order, so they
+## cross just outside it and their walls cut through each other: swap those two doorways
+## (position and facing) and route both again, until nothing crosses.
+func _untangle() -> void:
+	for it in 6:
+		var swapped := false
+		for i in links.size():
+			for j in range(i + 1, links.size()):
+				var li: Dictionary = links[i]
+				var lj: Dictionary = links[j]
+				var room := -1
+				for r in [li.a, li.b]:
+					if r == lj.a or r == lj.b:
+						room = r
+				if room < 0 or not _paths_cross(li.path, lj.path):
+					continue
+				var di: Dictionary = li.da if li.a == room else li.db
+				var dj: Dictionary = lj.da if lj.a == room else lj.db
+				for k in ["pos", "normal", "upper"]:
+					var t = di.get(k)
+					if dj.has(k):
+						di[k] = dj[k]
+					else:
+						di.erase(k)
+					if t != null:
+						dj[k] = t
+					else:
+						dj.erase(k)
+				_route(i)
+				_route(j)
+				swapped = true
+		if not swapped:
+			return
+
+
+static func _paths_cross(p: PackedVector3Array, q: PackedVector3Array) -> bool:
+	for a in range(1, p.size()):
+		for b in range(1, q.size()):
+			if absf(p[a].y - q[b].y) > 6.0:
+				continue
+			if Geometry2D.segment_intersects_segment(Vector2(p[a - 1].x, p[a - 1].z), Vector2(p[a].x, p[a].z),
+					Vector2(q[b - 1].x, q[b - 1].z), Vector2(q[b].x, q[b].z)) != null:
+				return true
+	return false
 
 
 ## Floor height along a hallway: level, except up (or down) each flight in a straight line
@@ -450,15 +529,18 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 	# caverns: keep doorways well apart, so the flat rock round each frame stays a short
 	# band and never runs into the next one (try turning a little either way)
 	if String(s.kind) == "cavern":
+		var best_gap := -1.0
 		for off in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0]:
 			var hh := _hit(s, dir.rotated(deg_to_rad(off)))
-			var ok := true
+			var gap := INF
 			for d in s.doors:
-				if Vector2(d.pos.x, d.pos.z).distance_to(hh[0]) < CAVE_DOOR_GAP:
-					ok = false
-			if ok:
+				gap = minf(gap, Vector2(d.pos.x, d.pos.z).distance_to(hh[0]))
+			if gap >= CAVE_DOOR_GAP:
 				h = hh
 				break
+			if gap > best_gap:                 # (none far enough: the one furthest from the rest)
+				best_gap = gap
+				h = hh
 	var hit: Vector2 = h[0]
 	if String(s.kind) == "nave":
 		hit = _nave_bay(s, hit)

@@ -42,7 +42,7 @@ func _ready() -> void:
 				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
 		if scenario.begins_with("floor"):
 			# a real floor (not the sandbox): "floor3", "floor2shop"
-			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("shop"))
+			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("mapcost").trim_suffix("shop"))
 			Game.start_run()
 			Game.shop_here = scenario.ends_with("shop")
 			return
@@ -136,6 +136,38 @@ func _setup() -> void:
 	var right := Vector3(cos(best_yaw), 0, -sin(best_yaw))
 	print("open dir clear for %.1f m" % best_d)
 	var base: Vector3 = player.global_position
+	if scenario.begins_with("floor") and scenario.ends_with("mapcost"):
+		var rg: RuinGraph = get_tree().get_first_node_in_group("Dungeon").ruin
+		at_frame[10] = func():
+			var mp = get_tree().get_first_node_in_group("HUD")._minimap
+			print("MAP sheet %dx%d px" % [mp._w, mp._h])
+			var t0 := Time.get_ticks_usec()
+			mp._rebuild()
+			print("MAP rebuild (start room seen) %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+			t0 = Time.get_ticks_usec()
+			mp._reveal_around(Vector2(rg.links[0].path[3].x, rg.links[0].path[3].z), 7.0, true)
+			mp._rebuild()
+			print("MAP hallway step %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+			t0 = Time.get_ticks_usec()
+			mp._reveal_room(rg.exit)
+			mp._rebuild()
+			print("MAP enter a room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+			t0 = Time.get_ticks_usec()
+			for i in rg.spaces.size():
+				mp._reveal_room(i)
+			for l in rg.links:
+				for pt: Vector3 in l.path:
+					mp._reveal_around(Vector2(pt.x, pt.z), 7.0, true)
+			mp._rebuild()
+			print("MAP reveal the whole floor at once %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+			mp._cur_room = rg.exit
+			t0 = Time.get_ticks_usec()
+			mp._rebuild()
+			print("MAP change room highlight %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+		at_frame[12] = func(): get_tree().call_group("HUD", "_unhandled_input", _press("map"))
+		at_frame[22] = func(): get_viewport().get_texture().get_image().save_png("/tmp/map_incremental.png")
+		end_frame = 26
+		return
 	if scenario.begins_with("floor"):
 		var dg = get_tree().get_first_node_in_group("Dungeon")
 		var rg: RuinGraph = dg.ruin
@@ -148,7 +180,11 @@ func _setup() -> void:
 				var g = dg.ground_at(e.global_position.x, e.global_position.z, e.global_position.y + 1.0)
 				if absf(e.global_position.y - g.y) > 0.6 and not e.flying:
 					off += 1
-			print("  enemies=", get_tree().get_nodes_in_group("Enemy").size(), " grounded-off=", off)
+			var idle := 0
+			for e in get_tree().get_nodes_in_group("Enemy"):
+				if e.process_mode == Node.PROCESS_MODE_DISABLED:
+					idle += 1
+			print("  enemies=", get_tree().get_nodes_in_group("Enemy").size(), " grounded-off=", off, " idle=", idle)
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
@@ -176,7 +212,10 @@ func _setup() -> void:
 				if not e.is_dead:
 					e.health_component.damage(Attack.new(1.0e9, null, 0.0))
 		at_frame[90] = func():
-			print("  after kills: kills=", dg._kills, " awake=", dg._portal.awake, " cleared=", dg._cleared)
+			print("  after kills: kills=", dg._kills, " awake=", dg._portal.awake, " cleared=", dg._cleared, " alive_count=", dg._enemies_alive)
+			for e in get_tree().get_nodes_in_group("Enemy"):
+				if not e.is_dead:
+					print("    still alive: ", e.name, " minion=", e.is_minion, " idle=", e.process_mode == Node.PROCESS_MODE_DISABLED)
 			for ch in get_tree().get_nodes_in_group("Chest"):
 				var g = dg.ground_at(ch.global_position.x, ch.global_position.z, ch.global_position.y + 1.0)
 				print("  chest tier=", ch.get("tier"), " y=%.2f ground=%.2f" % [ch.global_position.y, g.y])
@@ -222,6 +261,26 @@ func _setup() -> void:
 					print("  drop y=%.2f" % d.global_position.y)
 				print("  torches placed: ", dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("torch")).size(), " requested: ", dg.ruin_builder.torches.size())
 			end_frame = 160
+			return
+		if scenario == "ruinmapcost":
+			# how long the minimap takes to redraw on a big floor (explored and fully revealed)
+			at_frame[10] = func():
+				var hud = get_tree().get_first_node_in_group("HUD")
+				var mp = hud._minimap
+				print("MAP sheet %dx%d px" % [mp._w, mp._h])
+				var t0 := Time.get_ticks_usec()
+				mp._rebuild()
+				print("MAP rebuild (start room seen) %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+				mp._seen_px.fill(1)
+				mp._seen_lo = Vector2i.ZERO
+				mp._seen_hi = Vector2i(mp._w - 1, mp._h - 1)
+				t0 = Time.get_ticks_usec()
+				mp._rebuild()
+				print("MAP rebuild (all seen) %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+				t0 = Time.get_ticks_usec()
+				mp._reveal_room(rg.exit)
+				print("MAP reveal room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+			end_frame = 20
 			return
 		if scenario == "ruinperf":
 			# rendering cost at a few spots (draw calls, objects, triangles, lights): start room,

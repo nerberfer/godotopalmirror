@@ -1,0 +1,83 @@
+extends SceneTree
+## Generates many floors with RuinGraph (no rendering) and reports layout problems:
+## rooms overlapping, hallways cutting through other rooms or crossing each other, doorways
+## crowded together, stairs squeezed steeper than the standard step, an exit not at the edge.
+##   godot --headless --path . -s tools/qa/ruin_graph_check.gd
+
+const N := 300
+
+func _init() -> void:
+	var counts := {}
+	var examples := {}
+	var note := func(kind: String, seed_v: int, detail: String) -> void:
+		counts[kind] = counts.get(kind, 0) + 1
+		if not examples.has(kind):
+			examples[kind] = "seed %d: %s" % [seed_v, detail]
+	for sd in N:
+		var g := RuinGraph.new()
+		g.generate(6 + sd % 4, 1000 + sd)
+		var n := g.spaces.size()
+		# rooms overlapping
+		for i in n:
+			for j in range(i + 1, n):
+				var inter := Geometry2D.intersect_polygons(g.spaces[i].poly, g.spaces[j].poly)
+				if not inter.is_empty():
+					note.call("rooms overlap", 1000 + sd, "%d %s / %d %s" % [i, g.spaces[i].kind, j, g.spaces[j].kind])
+		# hallways through other rooms, and crossing other hallways
+		for li in g.links.size():
+			var l: Dictionary = g.links[li]
+			var path: PackedVector3Array = l.path
+			for k in range(2, path.size() - 2):
+				var q := Vector2(path[k].x, path[k].z)
+				for i in n:
+					if i == l.a or i == l.b:
+						continue
+					if Geometry2D.is_point_in_polygon(q, g.spaces[i].poly):
+						note.call("hallway through a room", 1000 + sd, "link %d-%d through %d (%s)" % [l.a, l.b, i, g.spaces[i].kind])
+			for lj in range(li + 1, g.links.size()):
+				var m: Dictionary = g.links[lj]
+				var crossed := false
+				for a in range(1, path.size()):
+					for b in range(1, m.path.size()):
+						var x = Geometry2D.segment_intersects_segment(Vector2(path[a - 1].x, path[a - 1].z), Vector2(path[a].x, path[a].z),
+							Vector2(m.path[b - 1].x, m.path[b - 1].z), Vector2(m.path[b].x, m.path[b].z))
+						if x != null and absf(path[a].y - m.path[b].y) < 6.0:
+							crossed = true
+				if crossed:
+					var shared: bool = l.a == m.a or l.a == m.b or l.b == m.a or l.b == m.b
+					note.call("hallways cross (share a room)" if shared else "hallways cross (open)", 1000 + sd, "%d-%d and %d-%d" % [l.a, l.b, m.a, m.b])
+			for f in l.get("flights", []):
+				if float(f.run) < RuinGraph.STEP_RUN - 0.01:
+					note.call("stair squeezed steeper", 1000 + sd, "run %.2f m per step" % f.run)
+		# doorways crowded on one room
+		for i in n:
+			var ds: Array = g.spaces[i].doors
+			for a in ds.size():
+				for b in range(a + 1, ds.size()):
+					var dd := Vector3(ds[a].pos).distance_to(ds[b].pos)
+					if dd < 0.5:
+						note.call("doorways on top of each other", 1000 + sd, "room %d (%s)" % [i, g.spaces[i].kind])
+					elif dd < RuinGraph.DOOR_W + 1.0:
+						note.call("doorways crowded", 1000 + sd, "room %d (%s) %.1f m apart" % [i, g.spaces[i].kind, dd])
+		# the exit should be one of the two rooms furthest from the floor's middle
+		var mid := Vector3.ZERO
+		for sp in g.spaces:
+			mid += sp.center
+		mid /= n
+		var dists := []
+		for i in n:
+			dists.append([Vector2(g.spaces[i].center.x - mid.x, g.spaces[i].center.z - mid.z).length(), i])
+		dists.sort_custom(func(x, y): return x[0] > y[0])
+		if dists[0][1] != g.exit and dists[1][1] != g.exit:
+			note.call("exit not at the edge", 1000 + sd, "exit %d is #%d furthest" % [g.exit, dists.map(func(e): return e[1]).find(g.exit) + 1])
+		if g.exit == g.start:
+			note.call("start is the exit", 1000 + sd, "")
+		var grand: bool = g.spaces[g.exit].kind in ["great", "chasm"]
+		if not grand:
+			note.call("exit not a grand room", 1000 + sd, g.spaces[g.exit].kind)
+	print("CHECKED %d floors" % N)
+	for k in counts:
+		print("  %-26s %4d   e.g. %s" % [k, counts[k], examples[k]])
+	if counts.is_empty():
+		print("  no problems found")
+	quit()

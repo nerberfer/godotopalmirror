@@ -17,7 +17,6 @@ const KIT := "res://assets/models/kit/"
 const TEX := "res://assets/textures/ruin/"
 const DOOR_H := 4.0
 const HALL_SPRING := 4.0
-const SHAFT_COL := Color(0.72, 0.8, 1.0)
 const REPEAT_M := 4.0
 const ARCH_H := 2.43        # the kit's arcade arch, springing line to crown (outer edge)
 const TORCH_H := 2.3        # torches sit this high on whatever they're fixed to
@@ -34,19 +33,17 @@ const FLOORS := {
 var g: RuinGraph
 var solid: Node3D        # under the navigation region: walls, floors, piers
 var roof: Node3D         # outside it: ceilings (so their tops never bake as floor)
-var props: Node3D        # torches, light shafts
+var props: Node3D        # torches and braziers
 var theme: Dictionary
 var rng := RandomNumberGenerator.new()
 
 var _st := {}             # "kind|texture" -> SurfaceTool (kinds: floor, wall, dark, ceil, rock)
-var _iron := SurfaceTool.new()        # torch brackets
 var _ramp := SurfaceTool.new()        # collision only
 var _mats := {}
 var _meshes := {}         # kit piece -> Mesh
 var _faces := {}          # kit piece -> PackedVector3Array (for collision)
 var _inst := {}           # "piece|texture" -> Array[Transform3D]
 var _bodies: Array = []   # [shape, Transform3D]
-var shafts: Array = []    # [top Vector3, bottom Vector3, radius]
 var _room := {"wall": "Bricks076A", "floor": "Ground103"}
 var _zones: Array = []    # the current room's doorway clear zones: [door xz, inward xz, across xz]
 const CLEAR_DEPTH := 4.0  # how far into a room a doorway's way in stays clear
@@ -59,7 +56,6 @@ const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either
 func build() -> void:
 	rng.seed = g.rng.seed + 17
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_iron.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for si in g.spaces.size():
 		var s: Dictionary = g.spaces[si]
 		_group = "s%d" % si
@@ -87,8 +83,6 @@ func build() -> void:
 		_group = b[2]
 		_brazier(b[0], b[1])
 	_commit()
-	for sh in shafts:
-		_light_shaft(sh[0], sh[1], sh[2])
 
 
 func _pick(table: Array) -> String:
@@ -596,8 +590,6 @@ var _group := ""
 var group_rooms: Dictionary = {}
 var details: Dictionary = {}
 var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the vault is built
-var _hang_broken := {}
-var _hang_sections := 0
 var _hang_pending := []
 var _sconces: Dictionary = {}   # group -> wall torches' iron sconces
 
@@ -664,28 +656,8 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		mmi.material_override = _iron_kit_mat()
 		props.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
-	var mesh := _iron.commit()
-	if mesh.get_surface_count() > 0:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = PropMesh.iron
-		props.add_child(mi)
 
 
-func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
-	var d := (b - a).normalized()
-	var u := side.normalized() * r
-	var w := d.cross(side).normalized() * r
-	var ca := [a - u - w, a + u - w, a + u + w, a - u + w]
-	var cb := [b - u - w, b + u - w, b + u + w, b - u + w]
-	for k in 4:
-		var j := (k + 1) % 4
-		quad(_iron, ca[k], ca[j], cb[j], cb[k])
-
-
-## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay
-## still standing, and the broken edge of the stone shell shown with its real thickness
-## (so it reads as a collapse, not as a strip of missing ceiling).
 ## Tall vaults are out of the torches' reach: hang one or two iron braziers from the crown
 ## (under intact vault, between the ribs) to light the ceiling and apex. Recorded here; the
 ## vault's caved bays are known once _barrel_vault has picked them, so this runs after.
@@ -764,6 +736,9 @@ func _kit_iron(piece: String, xf: Transform3D) -> void:
 	_inst.get_or_add(_group + "|" + piece + "|IRON", []).append(xf)
 
 
+## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay
+## still standing, and the broken edge of the stone shell shown with its real thickness
+## (so it reads as a collapse, not as a strip of missing ceiling).
 func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: float, spring: float, rise_k: float, n_arc: int) -> void:
 	const SUB := 6
 	const SHELL := 0.45
@@ -809,26 +784,6 @@ func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: f
 					var o1: Vector3 = outward.call(e[4]) * SHELL
 					quad_out(_s("rib"), e0, e1, e1 + o1, e0 + o0, core)
 
-
-var _sky: Texture2D = null
-
-## A dim, overcast sky in coarse pixels (one texture shared by every opening).
-func _sky_tex() -> Texture2D:
-	if _sky == null:
-		var nt := NoiseTexture2D.new()
-		nt.width = 48
-		nt.height = 48
-		nt.seamless = true
-		var fn := FastNoiseLite.new()
-		fn.frequency = 0.06
-		fn.fractal_octaves = 3
-		nt.noise = fn
-		var gr := Gradient.new()
-		gr.set_color(0, Color(0.17, 0.19, 0.24))
-		gr.set_color(1, Color(0.4, 0.43, 0.5))
-		nt.color_ramp = gr
-		_sky = nt
-	return _sky
 
 
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
@@ -1180,7 +1135,7 @@ func _chasm(s: Dictionary) -> void:
 		_kit("bridge_span", Transform3D(bb, at.call(half * gh * 0.5, 0)))
 		var mid: Vector3 = at.call(half * gh * 0.5, 0)
 		nospawn.append([Vector2(mid.x, mid.z), 3.6])
-	_pillar("pier", at.call(0, 0, -D), y - 0.5, false, -float(s.angle))
+	_pillar("pier", at.call(0, 0, -D), D - 0.5, false, -float(s.angle))      # (height above its own base, deep in the chasm)
 	# galleries along both side walls across the chasm: the way round
 	for sd: float in [-1.0, 1.0]:
 		var inward := -ac * sd
@@ -1257,43 +1212,6 @@ func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, 
 			for k in steps:
 				_kit("stair_rail", Transform3D(Basis(right, Vector3.UP, -up), foot + up * (k * run) + x + Vector3.UP * ((k + 1) * rise)))
 			_kit("stair_newel", Transform3D(Basis(right, Vector3.UP, -up), foot + x))
-
-
-## Cold daylight in a tall window: a glowing pointed pane behind the frame (unlit, so it
-## reads as light from outside).
-func _window_glow(sill: Vector3, inward: Vector3) -> void:
-	var t := inward.cross(Vector3.UP).normalized()
-	var w := 2.2
-	var spring := 7.0 - w * 0.75
-	var pts := PackedVector3Array()
-	pts.append(sill - t * w * 0.5)
-	pts.append(sill - t * w * 0.5 + Vector3.UP * spring)
-	for i in range(1, 12):
-		var a := arch_pt(float(i) / 12.0, w, 0.72)
-		pts.append(sill + t * a.x + Vector3.UP * (spring + a.y))
-	pts.append(sill + t * w * 0.5 + Vector3.UP * spring)
-	pts.append(sill + t * w * 0.5)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var mid := sill + Vector3.UP * spring * 0.5
-	for i in pts.size():
-		var a: Vector3 = pts[i]
-		var b: Vector3 = pts[(i + 1) % pts.size()]
-		for v in [mid, a, b]:
-			var rel: Vector3 = v - sill
-			st.set_uv(Vector2(rel.dot(t) / 3.0, -rel.y / 3.0))
-			st.add_vertex(v)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_texture = _sky_tex()
-	sm.albedo_color = Color(0.85, 0.88, 0.92)
-	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = sm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	solid.add_child(mi)
 
 
 func _rotunda(s: Dictionary) -> void:
@@ -1631,18 +1549,3 @@ static func _along(path: PackedVector3Array, sd: float) -> Array:
 
 # ---------------- light ----------------
 
-## Cold daylight through a broken roof: soft, wide light with no edge to it (no beam, no
-## cone): a broad glow just under the opening and a fainter one lower down, so the area
-## under a hole is gently brighter and cooler rather than spotlit.
-func _light_shaft(top: Vector3, bottom: Vector3, r: float) -> void:
-	var h := top.y - bottom.y
-	for k in 2:
-		var ol := OmniLight3D.new()
-		ol.light_color = SHAFT_COL
-		ol.light_energy = 1.1 if k == 0 else 0.6
-		ol.omni_range = maxf(h * 0.9, r * 3.0) + 3.0
-		ol.omni_attenuation = 1.6                 # gentle falloff: no visible boundary
-		ol.shadow_enabled = false
-		ol.light_specular = 0.2
-		props.add_child(ol)
-		ol.global_position = top.lerp(bottom, 0.25 if k == 0 else 0.65)
