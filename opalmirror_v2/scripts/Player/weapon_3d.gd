@@ -101,6 +101,8 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
 	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
 	_prep(head_node, Color.WHITE, head)
+	if head.type == "sickle":
+		_sickle_collar(head_node.scale)
 	_blade_a = head_node.find_child("blade_a", true, false)
 	_blade_b = head_node.find_child("blade_b", true, false)
 	var grip: Node3D = haft_node.find_child("grip", true, false)
@@ -127,6 +129,35 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 				g.position = Vector3(sock.position.x, sock.position.y, sock.position.z * side)
 				g.scale = Vector3.ONE / head_node.scale     # keep the gem round
 				head_node.add_child(g)
+
+
+## The sickle blade's mesh starts ~2.7 cm above the haft, off to one side of it: an iron
+## collar round the top of the grip and a flat tang up to the blade close the gap.
+func _sickle_collar(head_scale: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.3, 0.29, 0.28)
+	mat.metallic = 0.6
+	mat.roughness = 0.55
+	var collar := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.0125
+	cyl.bottom_radius = 0.0135
+	cyl.height = 0.026
+	cyl.radial_segments = 8
+	cyl.rings = 1
+	cyl.material = mat
+	collar.mesh = cyl
+	collar.position = Vector3(0, 0.004, 0)
+	_model.add_child(collar)
+	var tang := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var x0 := -0.0216 * head_scale.x            # the blade root's spine side ...
+	var x1 := 0.002                             # ... to its edge side (on the haft's axis)
+	box.size = Vector3(x1 - x0, 0.036, 0.004 * head_scale.z)
+	box.material = mat
+	tang.mesh = box
+	tang.position = Vector3((x0 + x1) * 0.5, 0.016, 0)
+	_model.add_child(tang)
 
 
 ## Crisp texels, optional tint, rusted items look it.
