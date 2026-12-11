@@ -1346,6 +1346,8 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	viewmodel.shield_hit(perfect)
 	_shake = maxf(_shake, 0.25)
 	Sfx.play("perfect_block" if perfect else "block")
+	if perfect:
+		melee.perfect_block()                  # the enemy's beat, blocked: primes a counter
 	var pos := global_position + fwd_point(1.1)
 	if perfect:
 		DamageNumber.spawn(get_parent(), pos, "PERFECT", Color(0.6, 0.95, 1.0), true)
@@ -1786,6 +1788,7 @@ func _on_animation_player_animation_finished(_anim_name):
 
 func on_damage(attack: Attack) -> void:
 	Sfx.play("hurt")
+	melee.player_hit()
 	_shake = 1.0
 	if _drink_t > 0.0:
 		_drink_t = 0.0          # a hit spoils the swig: no heal, but the dose isn't used

@@ -35,6 +35,7 @@ func finish() -> void:
 	emit_signal("Transitioned", self, return_state)
 
 func exit():
+	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0

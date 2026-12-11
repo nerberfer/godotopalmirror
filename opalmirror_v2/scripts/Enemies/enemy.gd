@@ -46,6 +46,9 @@ const ELITE_TRAITS := {
 ## Global damage tuning on top of floor scaling (+15%; the Geodeback opts out with 1.0).
 @export var damage_scale: float = 1.15
 @export_range(0.0, 1.0) var knockback_resist: float = 0.0
+## How many of the player's combo hits can hold it (delay its attacks) before it breaks free
+## and strikes back. -1: from knockback_resist (light 3, medium 2, heavy 1).
+@export var poise: float = -1.0
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -99,6 +102,17 @@ const STUN_RESIST_MAX := 0.8
 const STUN_RESIST_DECAY := 0.2     # per second
 const STUN_INTERRUPT := 0.3        # stuns at least this long cancel an attack wind-up
 var _stun_resist := 0.0
+## Combo hold (the player's turn): a landed combo hit delays this enemy's next attack until
+## just after the player's next beat. Each hit spends poise; when it runs out the enemy breaks
+## free, attacks at once and can't be held for HOLD_BREAK_CD. It still moves (slowly) while held.
+const HOLD_BREAK_CD := 3.0
+const HOLD_MOVE := 0.45            # move speed while held
+var _poise := 0.0
+var _hold_t := 0.0
+var _hold_cd := 0.0
+## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
+## on this beat primes a counter. Large when nothing is coming.
+var strike_in := 99.0
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
 var _knock := Vector3.ZERO
@@ -264,7 +278,7 @@ func _physics_process(delta: float) -> void:
 func move(dir: Vector3, spd: float) -> void:
 	dir.y = 0.0
 	_move_dir = dir.normalized() if dir.length() > 0.001 else Vector3.ZERO
-	_move_speed = spd
+	_move_speed = spd * (HOLD_MOVE if _hold_t > 0.0 else 1.0)
 
 func stop() -> void:
 	_move_dir = Vector3.ZERO
@@ -332,7 +346,7 @@ func path_direction_to_player() -> Vector3:
 ## Weighted random pick among attacks that are off cooldown and in range.
 ## Returns the ability's node name, or "" if none fit right now.
 func pick_ability() -> String:
-	if attack_timer > 0.0 or not player_alive():
+	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
 	var dist := distance_to_player()
 	var sees := can_see_player()
@@ -510,6 +524,7 @@ func _animate(delta: float) -> void:
 
 ## Red tint + glowing eyes while winding up an attack.
 func telegraph(time: float) -> void:
+	strike_in = time
 	if not telegraph_tint:
 		return
 	var tw := create_tween()
@@ -586,6 +601,45 @@ func mark_vulnerable(mult: float, time: float) -> void:
 	_vuln_t = time
 
 
+func _poise_max() -> float:
+	if poise > 0.0:
+		return poise
+	return 3.0 if knockback_resist < 0.3 else (2.0 if knockback_resist < 0.7 else 1.0)
+
+
+## A landed combo hit: hold the enemy (no new attacks, a wind-up is cut short) for `time`,
+## spending `cost` poise. Out of poise: it breaks free and strikes back instead.
+## Returns true if it is held.
+func beat_hold(time: float, cost: float) -> bool:
+	if unstoppable or is_dead or dummy or _hold_cd > 0.0:
+		return false
+	if _hold_t <= 0.0:
+		_poise = _poise_max()                    # not held right now: a fresh exchange
+	_poise -= cost
+	if _poise < -0.01:
+		_break_free()
+		return false
+	_hold_t = maxf(_hold_t, time)
+	var cur := state_machine.current_state if state_machine else null
+	if cur is EnemyAbility and strike_in > 0.0 and strike_in < 50.0:
+		strike_in = 99.0
+		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
+	return true
+
+
+## Out of poise: shrug off the hold and attack straight away (the enemy's turn).
+func _break_free() -> void:
+	_hold_t = 0.0
+	_poise = 0.0
+	_hold_cd = HOLD_BREAK_CD
+	attack_timer = 0.0
+	FX.burst(get_parent(), center() + Vector3.UP * 0.4, Color(1.0, 0.45, 0.35), 10, 2.5, 0.1, 1.0, 0.4)
+
+
+func is_held() -> bool:
+	return _hold_t > 0.0
+
+
 func stagger(time: float) -> void:
 	if unstoppable or is_dead:
 		return
@@ -604,6 +658,12 @@ func stagger(time: float) -> void:
 
 func _tick_status(delta: float) -> void:
 	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
+	strike_in = minf(strike_in - delta, 99.0) if strike_in > -1.0 else 99.0
+	_hold_cd = maxf(_hold_cd - delta, 0.0)
+	if _hold_t > 0.0:
+		_hold_t -= delta
+		if _hold_t <= 0.0:
+			attack_timer = minf(attack_timer, 0.15)  # the player dropped the beat: an opening
 	_hard_stun = maxf(_hard_stun - delta, 0.0)
 	# dizzy sparks over its head while properly stunned
 	if _hard_stun > 0.0:

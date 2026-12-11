@@ -195,6 +195,12 @@ the finisher (+10% finisher damage per different special in the chain). Timed st
 their trail glows warm; early or late clicks start the combo over, holding the button just repeats the first swing slowly, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
 Air swings hold you up briefly (air combos). Only timed special steps give stamina back.
+
+Combo hits hold the enemy they land on: it can't start an attack until just after your next beat.
+Each hit spends its poise (light enemies take about a full combo, heavy ones one hit); out of poise
+it breaks free and strikes straight back. That's its turn: dash, jump or slide as its attack lands,
+or perfect-block it, and you get a **COUNTER**: your next click is a timed special that carries on
+your streak.
 - **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
 - **Maul:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
   (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.

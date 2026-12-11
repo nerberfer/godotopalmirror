@@ -1,0 +1,178 @@
+extends SceneTree
+## The enemy's turn: combo hold, poise, breaking free, and dodge / block counters.
+## Usage: godot --headless --path . -s tools/qa/counter_test.gd
+##   hold:    three combo holds on an Opalbuster (poise 3) hold it and stop it picking an
+##            attack; the fourth breaks it free (can't be held, attacks at once)
+##   wind-up: a hold during an attack's wind-up cuts the attack short
+##   counter: a dash as an enemy attack is about to land primes a counter; the click is a
+##            timed dash special that carries on the streak
+##   cancel:  getting hit right after priming a counter cancels it
+##   fight:   a bot clicks on the beat against a real Opalbuster for 8 s (no god mode) and
+##            reports the damage taken, how often the enemy started an attack, and broke free
+## Prints one PASS/FAIL line per check.
+var _f := 0
+var _game = null
+var _p = null
+var _m = null
+var _e = null
+var _results: Array = []
+var _fight_t := 0.0
+var _dmg0 := 0.0
+var _attacks := 0
+var _breaks := 0
+var _was_winding := false
+var _was_cd := false
+var _pressed := false
+var _release := ""
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	_results.append("%s %s %s" % ["PASS" if ok else "FAIL", name, info])
+
+
+func _spawn(kind: String) -> void:
+	for n in get_nodes_in_group("Enemy"):
+		n.remove_from_group("Enemy")
+		n.queue_free()
+	get_first_node_in_group("Dungeon").sandbox_spawn(kind, [])
+
+
+## The enemy spawned last, placed 1.6 m in front of the player.
+func _grab() -> Node:
+	var e = get_first_node_in_group("Enemy")
+	if e == null:
+		return null
+	var head := _p.get_node("Head") as Node3D
+	var fwd := -head.global_transform.basis.z
+	fwd.y = 0.0
+	e.global_position = _p.global_position + fwd.normalized() * 1.6 + Vector3.DOWN * 0.95
+	return e
+
+
+func _physics_process(delta: float) -> bool:
+	_f += 1
+	_game = root.get_node_or_null("Game")
+	if _game == null:
+		return false
+	if _f == 3:
+		_game.player_class = "guardian"
+		_game.start_sandbox()
+		return false
+	if _f < 50:
+		return false
+	if _f == 50:
+		_p = get_first_node_in_group("Player")
+		_m = _p.melee
+		_game.god = true
+		_spawn("opalbuster")
+		return false
+	if _f == 55:
+		_e = _grab()
+		return false
+	if _f == 60:
+		# hold: poise 3 -> three holds, then it breaks free
+		var held := [_e.beat_hold(1.0, 1.0), _e.beat_hold(1.0, 1.0), _e.beat_hold(1.0, 1.0)]
+		_e.attack_timer = 0.0
+		var picks_while_held: String = _e.pick_ability()
+		var fourth: bool = _e.beat_hold(1.0, 1.0)
+		_check("hold", held == [true, true, true] and picks_while_held == "" and not fourth \
+				and not _e.is_held() and _e.attack_timer <= 0.0 and not _e.beat_hold(1.0, 1.0),
+				"held=%s pick_while_held='%s' fourth_held=%s" % [held, picks_while_held, fourth])
+		_spawn("opalbuster")
+		return false
+	if _f == 65:
+		_e = _grab()
+		return false
+	if _f == 70:
+		# wind-up: start an attack, hold it halfway through the wind-up
+		_e.attack_timer = 0.0
+		var ab: String = ""
+		for i in 20:
+			ab = _e.pick_ability()
+			if ab != "":
+				break
+		if ab != "":
+			_e.state_machine.transition_to(ab)
+		return false
+	if _f == 80:
+		var winding: bool = _e.strike_in < 50.0
+		_e.beat_hold(1.0, 1.0)
+		_check("wind-up", winding and _e.strike_in > 50.0 and _e.state_machine.current_state.get("windup") == null,
+				"was_winding=%s state=%s" % [winding, _e.state_machine.current_state.name])
+		return false
+	if _f == 90:
+		# counter: an attack lands in 0.2 s; dash now
+		_m.streak = 1
+		_e.strike_in = 0.2
+		Input.action_press("sprint")
+		_release = "sprint"
+		return false
+	if _f == 93:
+		Input.action_release(_release)
+		_check("counter primed", _m.armed and _m._counter_t >= 0.0, "armed=%s ctx=%s" % [_m.armed, _m._armed_ctx])
+		return false
+	if _f == 100:
+		_m.press()
+		return false
+	if _f == 101:
+		_check("counter fires", _m.phase == "wind" and _m._perfect and _m._ctx == "dash" and _m.streak == 2,
+				"phase=%s perfect=%s ctx=%s streak=%d" % [_m.phase, _m._perfect, _m._ctx, _m.streak])
+		_m.cancel()
+		return false
+	if _f == 160:
+		# cancel: prime a counter, then get hit
+		_e.strike_in = 0.2
+		Input.action_press("sprint")
+		_release = "sprint"
+		return false
+	if _f == 163:
+		Input.action_release(_release)
+		var primed: bool = _m.armed
+		_m.player_hit()
+		_check("counter cancelled by a hit", primed and not _m.armed, "primed=%s armed_after=%s" % [primed, _m.armed])
+		return false
+	if _f == 200:
+		# fight: real Opalbuster, no god mode, timed clicks
+		_game.god = false
+		_p.health_component.MaxHealth = 1.0e6
+		_p.health_component.health = 1.0e6
+		_dmg0 = _p.health_component.health
+		_spawn("opalbuster")
+		return false
+	if _f == 205:
+		_e = _grab()
+		_e.health_component.MaxHealth = 1.0e7
+		_e.health_component.heal(1.0e7)
+		_fight_t = 0.0
+		return false
+	if _f > 205:
+		_fight_t += delta
+		var head := _p.get_node("Head") as Node3D
+		var fwd := -head.global_transform.basis.z
+		fwd.y = 0.0
+		var spot: Vector3 = _p.global_position + fwd.normalized() * 1.6
+		if Vector2(_e.global_position.x - spot.x, _e.global_position.z - spot.z).length() > 0.5:
+			_e.global_position = Vector3(spot.x, _e.global_position.y, spot.z)   # keep it in reach
+		var winding: bool = _e.strike_in < 50.0
+		if winding and not _was_winding:
+			_attacks += 1
+		_was_winding = winding
+		var cd: bool = _e._hold_cd > 0.0
+		if cd and not _was_cd:
+			_breaks += 1
+		_was_cd = cd
+		if _m.phase == "":
+			_m.press()
+			_pressed = true
+		elif _m.phase == "wind":
+			_pressed = false
+		elif _m._contact_known and not _pressed and (_m._clock - _m._contact) / _m._speed >= 0.12:
+			_m.press()
+			_pressed = true
+		if _fight_t >= 8.0:
+			print("FIGHT  8 s timed clicks vs Opalbuster: damage taken %.0f, enemy started %d attacks, broke free %d times, combo streak now %d" % [
+					_dmg0 - _p.health_component.health, _attacks, _breaks, _m.streak])
+			for r in _results:
+				print("COUNTER " + r)
+			quit(0)
+	return false
