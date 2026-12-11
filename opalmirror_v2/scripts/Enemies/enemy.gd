@@ -658,7 +658,7 @@ func _break_free() -> void:
 func launch(speed: float) -> void:
 	if unstoppable or is_dead or flying:
 		return
-	_launch = speed * (1.0 - knockback_resist * 0.7)
+	_launch = speed * (1.0 - knockback_resist * 0.5)
 	_stun = maxf(_stun, 0.5)
 
 
