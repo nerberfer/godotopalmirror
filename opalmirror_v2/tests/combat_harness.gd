@@ -370,6 +370,45 @@ func _setup() -> void:
 					print("BRIDGE gap %d (%d span%s, %.1f m, %s): %s  (ended %.1f m past the edge, y %.1f)" % [gi, gp[3], "s" if gp[3] > 1 else "", gp[2], "jump + air dash" if gp[3] >= 2 else "running jump", "made it" if ok else "FELL", u, player.global_position.y - gp[4]])
 			end_frame = 170 + gaps.size() * 160
 			return
+		if scenario == "ruinsink":
+			# walk straight over fallen stones sunk low enough to step over (the walkable ones)
+			var rb = dg.ruin_builder
+			var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+			var low := []
+			var n_all := 0
+			for d in rb.debris_log:
+				if String(d[0]).begins_with("drum") or d[3]:
+					continue
+				n_all += 1
+				var xf: Transform3D = d[1]
+				var a: AABB = rb._mesh(String(d[0])).get_aabb()
+				var top := -INF
+				for k in 8:
+					top = maxf(top, (xf * a.get_endpoint(k)).y)
+				var q := PhysicsRayQueryParameters3D.create(xf.origin + Vector3(1.2, 1.0, 0), xf.origin + Vector3(1.2, -2.0, 0), 1)
+				var h: Dictionary = spc.intersect_ray(q)
+				if h.is_empty():
+					continue
+				if top - h.position.y < 0.3:
+					low.append([xf.origin, h.position.y, top - h.position.y])
+			print("SINK %d of %d loose stones are low enough to walk over" % [low.size(), n_all])
+			at_frame[16] = func():
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+			for k in mini(low.size(), 6):
+				var t0f := 20 + k * 90
+				var e: Array = low[k]
+				at_frame[t0f] = func():
+					player.global_position = Vector3(e[0].x - 2.5, e[1] + 1.05, e[0].z)
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(-1.0, 0.0)          # facing +x
+					Input.action_press("forward")
+				at_frame[t0f + 60] = func():
+					Input.action_release("forward")
+					var past: float = player.global_position.x - e[0].x
+					print("SINK stone %d (top %.2f m): %s, %.1f m past it" % [k, e[2], "walked over" if past > 0.8 else "BLOCKED", past])
+			end_frame = 40 + mini(low.size(), 6) * 90
+			return
 		if scenario == "ruinrubble":
 			# look at each fallen heap and a few mounds, then climb every heap to its terrace
 			var rb = dg.ruin_builder
@@ -386,6 +425,11 @@ func _setup() -> void:
 				var out: Vector3 = r[1]
 				views.append([foot + out * 5.0 + out.cross(Vector3.UP) * 2.5 + Vector3.UP * 0.2, foot + Vector3.UP * 1.6])
 				views.append([foot - out * 2.5 + Vector3.UP * float(r[2]), foot + out * 4.0])          # from the terrace, down the gap
+			for cs in rb.collapse_spots:
+				var pf: Vector3 = cs[0]
+				var inn: Vector3 = cs[1]
+				var alg := inn.cross(Vector3.UP)
+				views.append([pf + inn * 7.0 + alg * 4.0 + Vector3.UP * 0.4, pf + Vector3.UP * 2.0])
 			for k in range(n_heap, mini(rb.rubble_spots.size(), n_heap + 3)):
 				var sp: Vector3 = rb.rubble_spots[k]
 				var dd := Vector3(1, 0, 0.6).normalized()
@@ -401,6 +445,9 @@ func _setup() -> void:
 					player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 				at_frame[32 + i * 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/rubble_%02d.png" % i)
 			var t0 := 40 + views.size() * 14
+			at_frame[t0 - 4] = func():                   # (no enemies in the way of the climbs)
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
 			for k in n_heap:
 				var r: Array = rb.rubble_routes[k]
 				var foot: Vector3 = r[0]
@@ -422,7 +469,56 @@ func _setup() -> void:
 					var past: float = -(player.global_position - foot).dot(out)
 					var ok := up > h - 0.3 and past > 0.3
 					print("RUBBLE climb %d %s: feet %.2f of %.1f m up, %.1f m past the edge" % [k, "ok" if ok else "FAILED", up, h, past])
-			end_frame = t0 + n_heap * 260 + 20
+			# and each fallen pier's heap, up onto its stump
+			var t1: int = t0 + n_heap * 260
+			for k in rb.collapse_spots.size():
+				var cs: Array = rb.collapse_spots[k]
+				var pf: Vector3 = cs[0]
+				var inn: Vector3 = cs[1]
+				var hh: float = cs[2]
+				var tk: int = t1 + k * 260
+				var st := {"top": false}
+				at_frame[tk] = func():
+					player.global_position = pf + inn * 5.0 + Vector3.UP * 1.1
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(inn.x, inn.z)
+					player.camera.rotation.x = 0.0
+					Input.action_press("forward")
+					print("    stump %d at %s, into %s, player put at %s" % [k, str(pf.snapped(Vector3.ONE * 0.1)), str(inn.snapped(Vector3.ONE * 0.01)), str(player.global_position.snapped(Vector3.ONE * 0.1))])
+				for j in 8:
+					at_frame[tk + 20 + j * 28] = func():
+						if not st.top:
+							Input.action_press("jump")
+					at_frame[tk + 24 + j * 28] = func(): Input.action_release("jump")
+				for fr in range(tk + 22, tk + 236, 2):          # (as a player would: stop once on top of the stump)
+					if not at_frame.has(fr):
+						at_frame[fr] = func():
+							var d0 := Vector2(player.global_position.x - pf.x, player.global_position.z - pf.z).length()
+							if d0 < 0.45 and player.global_position.y - 1.0 - pf.y > hh - 0.4:
+								Input.action_release("forward")
+								st.top = true
+								player.velocity.x = 0.0                  # (a player lets go and stops)
+								player.velocity.z = 0.0
+				at_frame[tk + 236] = func(): Input.action_release("forward")
+				at_frame[tk + 250] = func():
+					var up: float = player.global_position.y - 1.0 - pf.y
+					var d := Vector2(player.global_position.x - pf.x, player.global_position.z - pf.z).length()
+					var ok := up > hh - 0.35 and d < 1.0
+					print("RUBBLE stump %d %s: feet %.2f of %.2f m up, %.2f m from its middle" % [k, "ok" if ok else "FAILED", up, hh, d])
+					if not ok:
+						var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+						var fdir := -inn
+						var feet: Vector3 = player.global_position + Vector3.DOWN * 1.0
+						for hgt: float in [0.1, 0.5, 1.0, 1.5, 2.0]:
+							var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * hgt, feet + Vector3.UP * hgt + fdir * 2.0, 1)
+							q.exclude = [player.get_rid()]
+							var hit: Dictionary = spc.intersect_ray(q)
+							if not hit.is_empty():
+								var col: Node = hit.collider
+								var own = col.shape_owner_get_owner(col.shape_find_owner(hit.shape)) if col is CollisionObject3D else null
+								print("    at +%.1f m: blocked %.2f m ahead by %s (%s) normal %s" % [hgt, feet.distance_to(hit.position) , String(own.name) if own else "?", str(own.shape.get_class()) if own else "", str(Vector3(hit.normal).snapped(Vector3.ONE * 0.01))])
+				at_frame[tk + 252] = func(): get_viewport().get_texture().get_image().save_png("/tmp/stump_fail_%d.png" % k)
+			end_frame = t1 + rb.collapse_spots.size() * 260 + 20
 			return
 		if scenario == "ruinclimb":
 			# walk the player up every hallway flight and every terrace stair (holding forward,

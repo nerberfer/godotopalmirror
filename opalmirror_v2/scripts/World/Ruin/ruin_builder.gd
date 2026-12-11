@@ -48,10 +48,27 @@ var _stage_cap := 3              # (likewise: the most worn it may be; a capital
 ## the chance a terrace has a route up its wall: a heap of fallen stone under a gap where
 ## the balustrade fell, by level; and how many loose mounds of it lie about a room
 const ROUTE_CHANCE := [0.0, 0.0, 0.4, 0.6]
-const MOUNDS := [[0.0, 0.0], [0.0, 0.3], [1.0, 0.4], [2.0, 0.5]]   # [sure, chance of one more]
+## loose stone sinks into the floor: [chance, how]: so low you walk over it (top at most a
+## step), half sunk, or lying on the floor
+const SINK := [[0.45, "walk"], [0.3, "half"], [0.25, "lie"]]
+const OCC := 0.25                 # the floor plan's cell (m)
+const HEAP_CHANCE := 0.2        # a fallen pier's stones heaped into a way up onto its stump (else strewn low)
 const STONES := ["rubble_block_a", "rubble_block_b", "rubble_block_c"]
 const STONE_H := {"rubble_block_a": 0.45, "rubble_block_b": 0.5, "rubble_block_c": 0.4, "rubble_slab": 0.3}
 var rubble_routes: Array = []    # [foot (floor, at the wall's face), out (away from the wall), height, group, wall texture]
+## Each room's floor plan: what's been put where, so nothing is put on top of it. Cells of
+## OCC metres, per build group; _keep marks floor that must stay clear of fallen stone (a
+## nave's ends, where its mezzanine or dais may go).
+var _occ := {}                   # group -> {Vector2i: true}
+var _keep := {}                  # group -> [[centre, along, half length, half width]]
+## Every piece of fallen stone: [piece, transform, cluster, leans] (one cluster per thing that
+## fell; leans: a heap built against a wall or stump, which it touches by design). For the
+## overlap check (tools/qa/ruin_overlap_check.gd).
+var debris_log: Array = []
+var _cluster := 0
+var _later: Array = []           # fallen stone for the current room, put down once all its structure is in
+var _poly := PackedVector2Array()   # the current room's outline (fallen stone keeps off its walls)
+var collapse_spots: Array = []   # [pier foot, into the nave, stump height]: fallen piers (for tests)
 var rubble_spots: Array = []     # where heaps and mounds went (heaps first), for tests
 ## the share of a room's wall torches that have burnt out, by level (at least half stay lit)
 const DARK_SHARE := [0.0, 0.15, 0.3, 0.45]
@@ -111,6 +128,7 @@ func build() -> void:
 		_group = "s%d" % si
 		group_rooms[_group] = [si]
 		_ruin = room_ruin[si]
+		_poly = s.poly
 		var cave: bool = s.kind == "cavern"
 		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
 		s.floor_tex = group_floor[top.call(top, si)]
@@ -123,6 +141,10 @@ func build() -> void:
 			"cavern": _cavern(s)
 			_: _chamber(s)
 		_doorways(s)
+		for f: Callable in _later:          # (now everything standing has claimed its floor)
+			f.call()
+		_later.clear()
+		_poly = PackedVector2Array()
 	for li in g.links.size():
 		var l: Dictionary = g.links[li]
 		_group = "l%d" % li
@@ -353,7 +375,7 @@ func _mesh(piece: String) -> Mesh:
 ## Place a kit piece. collide: "mesh" (the piece's own collision boxes, written down in
 ## tools/kit/boxes and stored in its glb; its exact mesh if it has none), "none", or
 ## [Shape3D, local Transform3D].
-func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
+func _kit(piece: String, xf: Transform3D, collide = "mesh") -> Array:
 	if WEARS.has(piece):
 		var stage := mini(_wear_stage() if _force_stage < 0 else _force_stage, _stage_cap)
 		_force_stage = -1
@@ -368,14 +390,18 @@ func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
 	if collide is String and collide == "mesh" and _boxes.has(piece):
 		for b in _boxes[piece]:
 			var bx: Transform3D = xf * b[1]
-			var sc := bx.basis.get_scale()
+			var sc := bx.basis.get_scale().abs()
+			# a mirrored piece (one side of a chasm): the same box, turned instead of mirrored
+			var ob := bx.basis.orthonormalized()
+			if ob.determinant() < 0.0:
+				ob.x = -ob.x
 			if not sc.is_equal_approx(Vector3.ONE):
 				# a stretched piece: stretch the box itself (a scaled collision shape misbehaves)
 				var big := BoxShape3D.new()
 				big.size = (b[0] as BoxShape3D).size * sc
-				_bodies.append([big, Transform3D(bx.basis.orthonormalized(), bx.origin), piece])
+				_bodies.append([big, Transform3D(ob, bx.origin), piece])
 			else:
-				_bodies.append([b[0], bx, piece])
+				_bodies.append([b[0], Transform3D(ob, bx.origin), piece])
 	elif collide is String and collide == "mesh":
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(_faces[piece])
@@ -383,6 +409,7 @@ func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
 		_bodies.append([sh, xf, piece])
 	elif collide is Array:
 		_bodies.append([collide[0], xf * collide[1]])
+	return [piece, xf]          # (what went down: the variant, and its turn)
 
 
 ## Which stage of wear the next piece is at, for the current room's level.
@@ -417,22 +444,160 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 		_stage_cap = 1                         # it carries an arch or a bridge: chipped at most
 		_kit(kind + "_capital", _upright(at + Vector3.UP * shaft_top, yaw), "none")
 	var h := shaft_top + (1.1 if broken else 0.58)
+	_claim(at, maxf(r + 0.25, _foot(kind + "_base") * 0.8))
 	var cyl := CylinderShape3D.new()
 	cyl.radius = r
 	cyl.height = h
 	_bodies.append([cyl, Transform3D(Basis(), at + Vector3.UP * h * 0.5)])
 
 
+func _cells(p: Vector3, r: float) -> Array:
+	var out := []
+	r += OCC * 0.5                 # (whole cells: round outward)
+	var n := ceili(r / OCC)
+	var c := Vector2i(floori(p.x / OCC), floori(p.z / OCC))
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			if Vector2(i, j).length() * OCC <= r:
+				out.append(c + Vector2i(i, j))
+	return out
+
+
+func _occupied(p: Vector3, r: float) -> bool:
+	var m: Dictionary = _occ.get(_group, {})
+	for k in _cells(p, r):
+		if m.has(k):
+			return true
+	return false
+
+
+func _claim(p: Vector3, r: float) -> void:
+	var m: Dictionary = _occ.get_or_add(_group, {})
+	for k in _cells(p, r):
+		m[k] = true
+
+
+## Is the floor at p (r round it) free for fallen stone: clear of doorways, stairs and
+## terrace edges, of anything already put there, and of floor kept for something else?
+func _spot(p: Vector3, r: float) -> bool:
+	if not _clear(p, r) or _occupied(p, r):
+		return false
+	if not _poly.is_empty():
+		var q := Vector2(p.x, p.z)
+		if not Geometry2D.is_point_in_polygon(q, _poly):
+			return false
+		for k in _poly.size():
+			var a: Vector2 = _poly[k]
+			var b: Vector2 = _poly[(k + 1) % _poly.size()]
+			if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)) < r + 0.45:
+				return false                    # (off the walls, and out of their alcoves)
+	for ns in nospawn:
+		if Vector2(p.x, p.z).distance_to(ns[0]) < float(ns[1]) + r:
+			return false
+	for k in _keep.get(_group, []):
+		var d: Vector3 = p - k[0]
+		if absf(d.dot(k[1])) < float(k[2]) + r and absf(d.dot(k[1].cross(Vector3.UP))) < float(k[3]) + r:
+			return false
+	return true
+
+
+## Put down a piece of fallen stone (logged for the overlap check).
+func _debris(piece: String, xf: Transform3D, leans: bool = false) -> void:
+	var put := _kit(piece, xf)
+	debris_log.append([put[0], put[1], _cluster, leans])
+
+
+## How much floor a piece covers, turned any way: half its footprint's diagonal.
+func _foot(piece: String) -> float:
+	var a := _mesh(piece).get_aabb()
+	return Vector2(a.size.x, a.size.z).length() * 0.5
+
+
+## How far a loose stone sinks into the floor (see SINK).
+func _sink(piece: String, tilt: float = 0.0) -> float:
+	var hgt: float = STONE_H.get(piece, 0.45)
+	var r := _wear.randf()
+	for e in SINK:
+		r -= float(e[0])
+		if r <= 0.0:
+			match String(e[1]):
+				"walk": return maxf(hgt - 0.22 + _foot(piece) * sin(absf(tilt)), 0.04)   # its highest corner no higher than a step
+				"half": return hgt * 0.4
+			break
+	return 0.05
+
+
+## A pier that has come down: a broken stump, and what fell round it. into points into
+## the nave (the way it fell); along runs down the arcade.
+func _collapsed_pier(p: Vector3, into: Vector3, along: Vector3, yaw: float) -> void:
+	var top := _wear.randf_range(2.2, 3.2)
+	_pillar("pier", p, top, true, yaw)
+	var h := maxf(top - 1.2, 0.8) + 1.1                  # (the stump's height, as _pillar breaks it)
+	_later.append(_collapse_debris.bind(p, into, along, h))
+
+
+## What fell from a collapsed pier (put down once the room's structure is in).
+func _collapse_debris(p: Vector3, into: Vector3, along: Vector3, h: float) -> void:
+	_cluster += 1
+	var put := func(piece: String, xf: Transform3D, _grp: String, _tex: String) -> void:
+		_debris(piece, xf, true)
+	# room for a heap: the strip of floor it would climb along
+	var strip := true
+	for o: float in [1.2, 2.2, 3.2]:
+		if not _spot(p + into * o, 0.8):
+			strip = false
+	if strip and _wear.randf() < HEAP_CHANCE:
+		# the arch stones heaped against the stump on the nave side, climbing to its top
+		_rubble_heap(put, p + into * 0.62, into, h, _group, String(_room.wall))
+		for o: float in [1.2, 2.2, 3.2, 4.2]:
+			_claim(p + into * o, 1.0)
+		nospawn.append([Vector2(p.x, p.z) + Vector2(into.x, into.z) * 2.0, 2.2])
+		collapse_spots.append([p, into, h])
+	else:
+		# or they lie spread low across the floor where they fell
+		_cluster += 1
+		for i in _wear.randi_range(4, 6):
+			var q := p + into * _wear.randf_range(1.2, 3.4) + along * _wear.randf_range(-1.6, 1.6)
+			var pc: String = ["rubble_block_a", "rubble_block_b", "rubble_block_c", "rubble_slab"][_wear.randi() % 4]
+			if not _spot(q, _foot(pc)):
+				continue
+			var tl := _wear.randf_range(-0.2, 0.2)
+			var lie := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, tl)
+			_debris(pc, Transform3D(lie, q + Vector3.DOWN * _sink(pc, tl)))
+			_claim(q, _foot(pc))
+	# the drums of its shaft rolled out into the aisle, and a voussoir or two further off
+	_fallen(p - into * 1.6 + along * _wear.randf_range(-0.8, 0.8))
+	_cluster += 1
+	for k in _wear.randi_range(1, 3):
+		var q := p + into * _wear.randf_range(3.5, 6.0) + along * _wear.randf_range(-2.5, 2.5)
+		var pc: String = ["rubble_block_c", "rubble_slab", "rubble_block_a"][_wear.randi() % 3]
+		if not _spot(q, _foot(pc)):
+			continue
+		var tl := _wear.randf_range(-0.15, 0.15)
+		var lie := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, tl)
+		_debris(pc, Transform3D(lie, q + Vector3.DOWN * _sink(pc, tl)))
+		_claim(q, _foot(pc))
+
+
 ## Fallen drums lying where a column toppled.
 func _fallen(at: Vector3) -> void:
+	if not _poly.is_empty():
+		_later.append(_fallen_now.bind(at))
+	else:
+		_fallen_now(at)
+
+
+func _fallen_now(at: Vector3) -> void:
 	var yaw := rng.randf() * TAU
 	var dir := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	_cluster += 1
 	for k in rng.randi_range(2, 3):
 		var p := at + dir * (k * 1.05) + dir.cross(Vector3.UP) * rng.randf_range(-0.25, 0.25)
-		if not _clear(p, 0.6):
+		if not _spot(p, 0.6):
 			continue
 		# the drum lies along the kit's Y (Godot's -Z): turn it to lie along dir
-		_kit("drum_fallen", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5 + rng.randf_range(-0.2, 0.2)), p))
+		_debris("drum_fallen", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5 + rng.randf_range(-0.2, 0.2)), p))
+		_claim(p, 0.6)
 
 
 # ---------------- primitives ----------------
@@ -707,55 +872,16 @@ func place_rubble(space: PhysicsDirectSpaceState3D) -> void:
 	var put := func(piece: String, xf: Transform3D, grp: String, tex: String) -> void:
 		_mesh(piece)
 		xs.get_or_add(grp + "|" + piece + "|" + tex, []).append(xf)
+		debris_log.append([piece, xf, _cluster, true])
 		for b in _boxes.get(piece, []):
 			var cs := CollisionShape3D.new()
 			cs.shape = b[0]
 			cs.transform = xf * b[1]
 			body.add_child(cs)
 	for r in rubble_routes:
+		_cluster += 1
 		_rubble_heap(put, r[0], r[1], float(r[2]), String(r[3]), String(r[4]))
 		rubble_spots.append(r[0])
-	var ball := SphereShape3D.new()
-	ball.radius = 1.5
-	for si in g.spaces.size():
-		var s: Dictionary = g.spaces[si]
-		if s.kind == "chasm":
-			continue                                  # (its bridge is drama enough, and stone would block it)
-		var m: Array = MOUNDS[room_ruin[si]]
-		var n := int(m[0]) + (1 if _wear.randf() < float(m[1]) else 0)
-		_use(s)
-		var placed := []
-		for tries in n * 12:
-			if placed.size() >= n:
-				break
-			var a := _wear.randf() * TAU
-			var rr := sqrt(_wear.randf()) * float(s.radius) * 0.65
-			var p := Vector3(s.center.x + cos(a) * rr, s.center.y, s.center.z + sin(a) * rr)
-			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 1.0, 1)
-			var hit := space.intersect_ray(q)
-			if hit.is_empty() or absf(hit.position.y - s.center.y) > 0.25 or hit.normal.y < 0.95:
-				continue                              # not the room's own floor (a stair, a dais, a drop)
-			var gp: Vector3 = hit.position
-			if not _clear(gp, 1.5):
-				continue
-			var pq := PhysicsShapeQueryParameters3D.new()
-			pq.shape = ball
-			pq.transform = Transform3D(Basis(), gp + Vector3.UP * 1.7)
-			pq.collision_mask = 1
-			if not space.intersect_shape(pq, 1).is_empty():
-				continue                              # room to walk round it: no wall, pier or prop near
-			var crowd := false
-			for ns in nospawn:
-				if Vector2(gp.x, gp.z).distance_to(ns[0]) < float(ns[1]) + 1.5:
-					crowd = true
-			for o: Vector3 in placed:
-				if o.distance_to(gp) < 5.0:
-					crowd = true
-			if crowd:
-				continue
-			placed.append(gp)
-			rubble_spots.append(gp)
-			_rubble_mound(put, gp, room_ruin[si], "s%d" % si, String(s.wall_tex))
 	for key: String in xs:
 		var grp := key.get_slice("|", 0)
 		var arr: Array = xs[key]
@@ -798,14 +924,17 @@ func _rubble_heap(put: Callable, foot: Vector3, out: Vector3, h: float, grp: Str
 	for k in 3:
 		var pc: String = STONES[_wear.randi() % STONES.size()]
 		var p := foot + out * (0.75 + n_steps * 1.0 + _wear.randf_range(0.2, 1.4)) + across * _wear.randf_range(-1.6, 1.6)
-		var lean := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, _wear.randf_range(-0.2, 0.2))
-		put.call(pc, Transform3D(lean, p + Vector3.DOWN * 0.06), grp, tex)
+		var tl := _wear.randf_range(-0.2, 0.2)
+		var lean := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, tl)
+		put.call(pc, Transform3D(lean, p + Vector3.DOWN * _sink(pc, tl)), grp, tex)
 
 
 ## A loose mound of fallen stone on a room's floor: a ring of blocks leaning together, and
 ## (in the more ruined rooms) one more lying across their tops. About knee to waist high.
 func _rubble_mound(put: Callable, at: Vector3, level: int, grp: String, tex: String) -> void:
 	var n := 3 + _wear.randi() % 2 + (1 if level >= 3 else 0)
+	var sunk := _sink("rubble_block_a", 0.22)     # (the whole mound sinks together; its blocks lean)
+	at += Vector3.DOWN * maxf(sunk - 0.05, 0.0)
 	var a0 := _wear.randf() * TAU
 	for i in n:
 		var a := a0 + TAU * i / n + _wear.randf_range(-0.3, 0.3)
@@ -814,7 +943,7 @@ func _rubble_mound(put: Callable, at: Vector3, level: int, grp: String, tex: Str
 		var tang := d.cross(Vector3.UP)
 		var b := Basis(tang, _wear.randf_range(0.05, 0.22)) * Basis(Vector3.UP, a + _wear.randf_range(-0.6, 0.6))
 		put.call(pc, Transform3D(b, at + d * _wear.randf_range(0.45, 0.75) + Vector3.DOWN * 0.05), grp, tex)
-	if level >= 2 or _wear.randf() < 0.5:
+	if sunk < 0.2 and (level >= 2 or _wear.randf() < 0.5):          # (a sunken mound has nothing lying across it)
 		var pc: String = ["rubble_slab", "rubble_block_c", "rubble_block_a"][_wear.randi() % 3]
 		var b := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, _wear.randf_range(-0.08, 0.08))
 		put.call(pc, Transform3D(b, at + Vector3.UP * 0.36), grp, tex)
@@ -1075,12 +1204,30 @@ func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	for z in _void_bands:
 		if absf((at - z[0]).dot(z[1])) < z[2] + r + 1.5:
 			return
-	_fallen(at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.5)
+	_later.append(_ceiling_debris.bind(at, r))
+
+
+## What fell through a caved-in vault (put down once the room's structure is in).
+func _ceiling_debris(at: Vector3, r: float) -> void:
+	_fallen_now(at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.5)
 	if rng.randf() < 0.6:
 		var yaw := rng.randf() * TAU
 		var spot := at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * maxf(r * 0.6, 1.0)
-		if _clear(spot, 0.9):
-			_kit("pier_capital", Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5), spot + Vector3.UP * 0.7))
+		if _spot(spot, 0.9):
+			_cluster += 1
+			_debris("pier_capital", Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5), spot + Vector3.UP * 0.7))
+			_claim(spot, 0.9)
+	# and in the more ruined rooms, a mound of the vault's own stones under the hole
+	if _ruin >= 2:
+		for tries in 4:
+			var mp := at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.4
+			if _spot(mp, 1.5):
+				_cluster += 1
+				var put := func(piece: String, xf: Transform3D, _grp: String, _tex: String) -> void:
+					_debris(piece, xf)
+				_rubble_mound(put, mp, _ruin, _group, String(_room.wall))
+				_claim(mp, 1.5)
+				break
 
 
 # ---------------- spaces ----------------
@@ -1125,12 +1272,37 @@ func _nave(s: Dictionary) -> void:
 	var pier_top := spring - ARCH_H                              # the arch above reaches the springing
 	var off: float = W * 0.5 - s.aisle
 	var arch_basis := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
+	for e: float in [-1.0, 1.0]:                                # (a mezzanine and its stair, or the dais)
+		_keep.get_or_add(_group, []).append([c + ax * e * (L * 0.5 - 6.0), ax, 6.0, W * 0.5])
+	# collapses: the more ruined the room, the more bays where a pier has come down and taken
+	# its arches with it; mostly on both arcades at once (the vault fell across the nave),
+	# sometimes on one. What fell lies heaped against the stump (a way up onto it) and
+	# strewn across the floor; the arches either side of the gap are the worse for it.
+	var fallen_at := {}            # Vector2i(side, k) -> true
+	var n_fall: int = [0, 1 if _wear.randf() < 0.3 else 0, _wear.randi_range(1, 2), _wear.randi_range(2, 3)][_ruin]
+	var mid_k := []                # piers well clear of the ends (a mezzanine and its stair may be built there)
+	for k in range(1, nb):
+		if absf(-nb * bay * 0.5 + k * bay) <= L * 0.5 - 12.0:
+			mid_k.append(k)
+	for i in n_fall:
+		if mid_k.is_empty():
+			break
+		var k: int = mid_k[_wear.randi() % mid_k.size()]
+		var both := _wear.randf() < 0.6
+		var one := -1 if _wear.randf() < 0.5 else 1
+		for sd: int in [-1, 1]:
+			if both or sd == one:
+				fallen_at[Vector2i(sd, k)] = true
 	for side: float in [-1.0, 1.0]:
 		var row := []
 		for k in nb + 1:
 			var p := c + ax * (-nb * bay * 0.5 + k * bay) + ac * side * off
 			if not _clear(p, 0.7):
 				row.append([p, true])          # no pier here: the arches either side go too
+				continue
+			if fallen_at.has(Vector2i(int(side), k)):
+				_collapsed_pier(p, -ac * side, ax, -float(s.angle))
+				row.append([p, true, true])
 				continue
 			var broken := rng.randf() < 0.12
 			_pillar("pier", p, pier_top, broken, -float(s.angle))   # square capitals line up with the arches
@@ -1142,6 +1314,9 @@ func _nave(s: Dictionary) -> void:
 		for k in row.size() - 1:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
+				# next to a fallen pier, an arch is badly broken itself
+				if (k >= 1 and row[k - 1].size() > 2) or (k + 2 < row.size() and row[k + 2].size() > 2):
+					_force_stage = 2 + _wear.randi() % 2
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
 	_barrel_vault(c, ax, ac, L, W, spring, bay, y)
 	# a mezzanine one level up across one end with no doorway near it (half the time), or
@@ -1157,8 +1332,9 @@ func _nave(s: Dictionary) -> void:
 				return
 	for e: float in [1.0, -1.0]:
 		var dais_c := c + ax * e * (L * 0.5 - 2.0)
-		if not _clear(dais_c, 2.2):
+		if not _clear(dais_c, 2.2) or _occupied(dais_c, 2.0):
 			continue
+		_claim(dais_c, 2.2)
 		var to_mid := -ax * e
 		_kit("dais", Transform3D(Basis(Vector3.UP.cross(to_mid), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
 		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
@@ -1311,6 +1487,8 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 	if Geometry2D.is_polygon_clockwise(poly):
 		poly.reverse()
 	_floor_poly(poly, c.y + th)
+	# no fallen stone on the terrace or against its wall (only a route's heap goes there)
+	_keep.get_or_add(_group, []).append([at.call((split + far) * 0.5 - 0.15, 0.0), fa, (far - split) * 0.5 + 0.15, hw])
 	var face := -fa
 	var tb := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
 	var n_tw := int(ceil(W / 4.2))
@@ -1349,10 +1527,21 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 	# now and then the balustrade has fallen from the terrace's edge and lies heaped at the
 	# foot of the wall: a way up without the stair
 	var route := -1
-	if not far_ok.is_empty() and _wear.randf() < ROUTE_CHANCE[_ruin]:
-		route = far_ok[_wear.randi() % far_ok.size()]
+	var free_ok := []
+	for k in far_ok:
+		var v_k: float = -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
+		var ok := true
+		for o: float in [1.5, 2.5, 3.5]:
+			if not _spot(at.call(split - o, v_k), 0.8):
+				ok = false
+		if ok:
+			free_ok.append(k)
+	if not free_ok.is_empty() and _wear.randf() < ROUTE_CHANCE[_ruin]:
+		route = free_ok[_wear.randi() % free_ok.size()]
 		var v_r := -n_bal * 2.0 * 0.5 + (route + 0.5) * 2.0
 		rubble_routes.append([at.call(split, v_r), -fa, th, _group, String(_room.wall)])
+		for o: float in [1.2, 2.2, 3.2, 4.2]:
+			_claim(at.call(split - o, v_r), 1.0)
 	for k in n_bal:
 		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
 		if k == route:
@@ -1490,6 +1679,7 @@ func _great_pier(at: Vector3, top: float) -> void:
 	if shaft_h > 0.05:
 		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, shaft_h, 1)), at + Vector3.UP * 1.1), "none")
 	_kit("great_pier_capital", Transform3D(Basis(), Vector3(at.x, top, at.z)), "none")
+	_claim(at, 1.4)
 	var col := CylinderShape3D.new()
 	col.radius = 1.0
 	col.height = top - at.y + 1.3
@@ -1525,7 +1715,9 @@ func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, 
 			var x := right * sd * (hw - 0.3)
 			for k in steps:
 				_kit("stair_rail", Transform3D(Basis(right, Vector3.UP, -up), foot + up * (k * run) + x + Vector3.UP * ((k + 1) * rise)))
+				_claim(foot + up * (k * run) + x, 0.6)
 			_kit("stair_newel", Transform3D(Basis(right, Vector3.UP, -up), foot + x))
+			_claim(foot + x, 0.7)
 
 
 func _rotunda(s: Dictionary) -> void:
