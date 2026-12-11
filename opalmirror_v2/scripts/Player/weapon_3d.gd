@@ -23,6 +23,9 @@ const POOL := {"hatchet": "short", "pick": "short", "maul": "long", "spear": "lo
 const POOL_HAFT := {"short": "haft_wood.glb", "long": "haft_long.glb", "sickle": "haft_sickle.glb"}
 const HAFT_TINT := {"bone": Color(1.45, 1.38, 1.2), "iron": Color(0.62, 0.64, 0.7), "crystal": Color(0.7, 1.05, 1.3)}
 const HAFT_STRETCH := {"long": 1.25}
+## Per head: scale of the head model (x: blade width, y: length, z: thickness). The sickle's
+## crescent read as a thin wire, so it is widened and thickened here (the model is unchanged).
+const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 
 const FOV := 34.0
 const DEPTH := 1.35         # metres from the camera to the grip (far + narrow lens = little distortion)
@@ -96,6 +99,7 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
 	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
+	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
 	_prep(head_node, Color.WHITE, head)
 	_blade_a = head_node.find_child("blade_a", true, false)
 	_blade_b = head_node.find_child("blade_b", true, false)
@@ -121,6 +125,7 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 				m.material = mat
 				g.mesh = m
 				g.position = Vector3(sock.position.x, sock.position.y, sock.position.z * side)
+				g.scale = Vector3.ONE / head_node.scale     # keep the gem round
 				head_node.add_child(g)
 
 

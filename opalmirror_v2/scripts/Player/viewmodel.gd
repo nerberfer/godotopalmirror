@@ -22,7 +22,10 @@ const GEM_SIZE := Vector2(10, 10)
 const CORNER_OFFSET := Vector2(-98, -4)
 ## Extra resting tilt per head (degrees, negative = leans toward screen centre).
 ## Long, straight weapons look stiff held upright, so the spear leans in.
-const HEAD_IDLE_TILT := {"spear": -20.0, "sickle": -4.0}
+const HEAD_IDLE_TILT := {"spear": -20.0, "sickle": -12.0}
+## Per head: [grip offset (px), size] for the whole weapon, idle and swinging. The sickle sits
+## lower and closer so its short handle runs off the bottom of the screen like the others.
+const HEAD_REST := {"sickle": [Vector2(36, 95), 1.3]}
 ## Overall size of the weapon on screen.
 const WEAPON_SCALE := 1.4
 const IDLE_ROT := -0.22
@@ -318,6 +321,10 @@ func rebuild() -> void:
 			c.visible = false
 
 
+func _rest() -> Array:
+	return HEAD_REST.get(Game.equipped.head.type, [Vector2.ZERO, 1.0])
+
+
 func _idle_rot() -> float:
 	var head_type: String = Game.equipped.head.type
 	return IDLE_ROT + deg_to_rad(HEAD_IDLE_TILT.get(head_type, 0.0))
@@ -365,7 +372,7 @@ func _update_3d() -> void:
 	_w3d_rect.modulate = _weapon.modulate
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
-		absf(_weapon.scale.y) / WEAPON_SCALE, _facing if _combo else 1.0, swing)
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing if _combo else 1.0, swing)
 
 
 # ---------------- flask (Q) ----------------
@@ -445,7 +452,7 @@ func _process_main(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
 	var screen := _screen()
-	_rig.position = screen + CORNER_OFFSET + _bob + shake
+	_rig.position = screen + CORNER_OFFSET + _rest()[0] + _bob + shake
 	# shield: carried face-out at your side; sweeps across and turns its back to you to block
 	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
 	_shield_hit = move_toward(_shield_hit, 0.0, delta * 5.0)

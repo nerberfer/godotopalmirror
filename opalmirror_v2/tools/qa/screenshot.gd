@@ -2,6 +2,7 @@ extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
 ## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_SANDBOX=1: the sandbox hub.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
+## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
@@ -15,7 +16,7 @@ func _process(_d: float) -> bool:
 		if OS.get_environment("QA_SANDBOX") != "":
 			game.start_sandbox()
 		else:
-			game.start_run_as("guardian")
+			game.start_run_as(OS.get_environment("QA_CLASS") if OS.get_environment("QA_CLASS") != "" else "guardian")
 		game.god = true
 		_shot_at = _f + 200
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
