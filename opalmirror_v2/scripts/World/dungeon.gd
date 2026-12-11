@@ -1781,6 +1781,7 @@ func _ready_ruin() -> void:
 	LevelTheme.apply(theme, grid, we.environment if we else null)
 	PropMesh.set_theme(theme)
 	ruin = RuinGraph.new()
+	ruin.force_kind = Game.ruin_force_kind
 	ruin.generate(Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num), debug_seed)
 	var roof := Node3D.new()
 	add_child(roof)
@@ -1908,6 +1909,10 @@ func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 
 		if not space.intersect_shape(pq, 1).is_empty():
 			continue
 		var near := false
+		if ruin_builder:
+			for ns in ruin_builder.nospawn:          # not on a stair or a terrace edge
+				if Vector2(g.x, g.z).distance_to(ns[0]) < ns[1]:
+					near = true
 		for t: Vector3 in _taken:                 # not on top of something already placed
 			if t.distance_to(g) < radius + 0.9:
 				near = true
@@ -1961,7 +1966,7 @@ static func ruin_rooms_for_floor(f: int) -> int:
 ## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.
 func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector3:
 	var sp: Dictionary = ruin.spaces[i]
-	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + 1.5, radius)
+	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + float(sp.get("tier_h", 0.0)) + 1.5, radius)
 
 
 ## Exit mirror, enemies, potions, shards, chests and the merchant on a new-generator floor.

@@ -12,8 +12,9 @@ os.makedirs(OUT, exist_ok=True)
 R = random.Random(11)
 BEVEL = 0.035                       # style B chamfer width (m)
 CAP, CAP_COMPLEX = 1000, 1200       # triangle budgets; the bigger one for moulded pieces
-COMPLEX = ('arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
+COMPLEX = ('brazier_bowl', 'arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
 NO_BEVEL = ('stair_step',)          # scaled in every direction in game: a chamfer would stretch
+NO_CHAMFER = ('brazier_bowl', 'brazier_chain', 'brazier_anchor', 'torch_sconce')   # round iron: no chamfers (still shaded)
 
 
 class M:
@@ -571,6 +572,144 @@ def stair_step():
     m.box((0, STEP_RUN / 2, 0.5), (0.5, STEP_RUN / 2, 0.5))
     return m
 
+# ---------------- hanging braziers (firelight for high vaults) ----------------
+# Iron, scaled up for rooms whose vaults are 12-20 m high so they read from the floor.
+
+def chain_link(m, centre, length, width, wire, turn, axis=Vector((0, 0, 1)), sides=4, pts=6):
+    """One oval chain link: a `sides`-sided wire swept round a rounded-rectangle loop of
+    `pts` points, `length` along `axis`, `width` across, turned `turn` radians about it."""
+    axis = axis.normalized()
+    ref = Vector((1, 0, 0)) if abs(axis.x) < 0.9 else Vector((0, 1, 0))
+    side = (ref - axis * ref.dot(axis)).normalized()
+    side = (Matrix.Rotation(turn, 3, axis) @ side).normalized()
+    plane_n = axis.cross(side)
+    hl, hw = length / 2 - wire, width / 2 - wire
+    loop = []
+    for k in range(pts):
+        a = 2 * math.pi * k / pts
+        loop.append(centre + axis * (math.cos(a) * hl) + side * (math.sin(a) * hw))
+    rings = []
+    for k, p in enumerate(loop):
+        t = (loop[(k + 1) % pts] - loop[k - 1]).normalized()
+        out = t.cross(plane_n).normalized()
+        if out.dot(p - centre) < 0:
+            out = -out
+        rings.append([m.v(p + (out * math.cos(math.pi / 4 + 2 * math.pi * i / sides) + plane_n * math.sin(math.pi / 4 + 2 * math.pi * i / sides)) * wire)
+                      for i in range(sides)])
+    for k in range(pts):
+        a, b = rings[k], rings[(k + 1) % pts]
+        for i in range(sides):
+            j = (i + 1) % sides
+            m.f((a[i], a[j], b[j], b[i]))
+
+CHAIN_PITCH = 0.25                  # 4 links a metre (even, so stacked metres keep alternating)
+
+def brazier_chain():
+    """One metre of heavy chain, hanging straight down from its origin (z = 0 .. -1): stack
+    as many as a vault needs; the links alternate and the pattern carries on across joins."""
+    m = M()
+    for k in range(4):
+        chain_link(m, Vector((0, 0, -CHAIN_PITCH * (k + 0.5))), 0.34, 0.2, 0.035, (math.pi / 2) * (k % 2))
+    return m
+
+def brazier_anchor():
+    """Where a brazier's chain meets the vault: an iron rose plate with an eye ring under it.
+    Origin at the plate's top (against the stone); the chain hangs from z = -0.42."""
+    m = M()
+    m.lathe([(0.0, 0.42), (-0.05, 0.44), (-0.1, 0.36), (-0.13, 0.18), (-0.16, 0.1), (-0.17, 0.0)], sides=10, caps=False)
+    for k in range(6):                                      # rivet heads round the plate
+        a = 2 * math.pi * k / 6
+        m.box((math.cos(a) * 0.33, math.sin(a) * 0.33, -0.065), (0.035, 0.035, 0.02))
+    chain_link(m, Vector((0, 0, -0.29)), 0.28, 0.24, 0.04, 0.0, sides=4, pts=8)    # the eye
+    return m
+
+def brazier_bowl():
+    """A hanging fire bowl: a ring at the top (origin, where the chain attaches), four chains
+    down to lugs on the rim, an iron bowl with a raised band and four straps, and a bed of
+    coals (the game adds the flames and light). About 1.4 m across, 1.9 m from ring to foot."""
+    m = M()
+    chain_link(m, Vector((0, 0, -0.14)), 0.3, 0.26, 0.045, 0.0, sides=4, pts=8)         # suspension ring
+    top = Vector((0, 0, -0.27))
+    rim_z = -1.25
+    R = 0.7
+    lugs = [Vector((math.cos(a) * (R + 0.04), math.sin(a) * (R + 0.04), rim_z + 0.05)) for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4)]
+    for li, lug in enumerate(lugs):
+        d = lug - top
+        n = 3
+        pitch = d.length / n
+        for k in range(n):
+            chain_link(m, top + d * ((k + 0.5) / n), pitch + 0.09, 0.15, 0.03, (math.pi / 2) * (k % 2) + li * 0.3, axis=d, sides=4, pts=6)
+    # the bowl: outer wall with a raised band, a foot ring, the lip, then the coals inside
+    z0 = rim_z
+    m.lathe([(z0 - 0.62, 0.12), (z0 - 0.6, 0.2), (z0 - 0.52, 0.24), (z0 - 0.46, 0.4), (z0 - 0.33, 0.56),
+             (z0 - 0.3, 0.61), (z0 - 0.24, 0.61), (z0 - 0.2, 0.64), (z0 - 0.06, 0.7), (z0 + 0.02, 0.74),
+             (z0 + 0.06, 0.72), (z0 + 0.04, 0.64), (z0 - 0.08, 0.5), (z0 - 0.02, 0.32), (z0 + 0.06, 0.0)],
+            sides=12, rot=0.0, caps=False)
+    m.lathe([(z0 - 0.62, 0.12), (z0 - 0.63, 0.0)], sides=12, rot=0.0, caps=False)           # the foot's underside
+    for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4):          # straps over the band, up to each lug
+        c, s_ = math.cos(a), math.sin(a)
+        for (za, ra), (zb, rb) in (((z0 - 0.46, 0.43), (z0 - 0.3, 0.63)), ((z0 - 0.3, 0.63), (z0 + 0.03, 0.76))):
+            mid_r, mid_z = (ra + rb) / 2, (za + zb) / 2
+            tilt = math.atan2(rb - ra, zb - za)
+            m.box((c * mid_r, s_ * mid_r, mid_z), (0.02, 0.06, math.hypot(rb - ra, zb - za) / 2 + 0.02),
+                  rot=a, tilt=Vector((0, tilt, 0)))
+    return m
+
+def torch_sconce():
+    """A wall torch in the braziers' iron: a notched, riveted wall plate; a forged shaft with a
+    knob at its foot, held by two collars; a cup on two curved arms carrying a cage of three
+    bands and upright prongs ending in spikes (the front one tallest), with coals inside.
+    Origin on the wall at the flame's height; the torch stands out from the wall along -Y
+    (into the room); the flame's centre is 0.2 m out from the wall at the origin's height."""
+    m = M()
+    out = -0.2                                              # the cage's centre line, off the wall
+    # wall plate with notched corners, and rivets
+    pl = [(-0.12, -0.36), (-0.09, -0.33), (0.09, -0.33), (0.12, -0.36), (0.12, -0.74), (0.09, -0.77), (-0.09, -0.77), (-0.12, -0.74)]
+    front = [m.v((x, -0.025, z)) for x, z in pl]
+    back = [m.v((x, 0.0, z)) for x, z in pl]
+    m.f(front); m.f(back[::-1])
+    for i in range(len(pl)):
+        j = (i + 1) % len(pl)
+        m.f((front[i], back[i], back[j], front[j]))
+    for x, z in ((-0.085, -0.38), (0.085, -0.38), (-0.085, -0.72), (0.085, -0.72)):
+        m.box((x, -0.03, z), (0.012, 0.008, 0.012))
+    # the forged shaft: a knob at the foot, slim, thickening up to the cup
+    m.lathe([(-1.0, 0.0), (-0.99, 0.022), (-0.96, 0.03), (-0.93, 0.02), (-0.7, 0.019), (-0.45, 0.023), (-0.24, 0.027), (-0.2, 0.03)],
+            sides=6, at=Vector((0, out, 0)), caps=False)
+    # two collars round the shaft, tied back to the plate
+    for z in (-0.4, -0.7):
+        m.lathe([(z - 0.022, 0.034), (z + 0.022, 0.034)], sides=6, at=Vector((0, out, 0)), caps=True)
+        m.box((0, (out - 0.025) / 2, z), (0.02, abs(out) / 2 - 0.02, 0.016))
+    # the cup and its two curved arms out to the cage's bottom band
+    m.lathe([(-0.24, 0.03), (-0.2, 0.05), (-0.18, 0.045)], sides=6, at=Vector((0, out, 0)), caps=True)
+    R = 0.13
+    for sd in (-1, 1):
+        for (x0, z0), (x1, z1) in (((0.04, -0.2), (0.1, -0.19)), ((0.1, -0.19), (R, -0.14))):
+            cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+            ln = math.hypot(x1 - x0, z1 - z0)
+            m.box((sd * cx, out, cz), (ln / 2 + 0.008, 0.012, 0.01), tilt=Vector((0, -sd * math.atan2(z1 - z0, x1 - x0), 0)))
+    # the cage: three bands (outer and inner faces), a floor of coals
+    for zb in (-0.14, -0.02, 0.1):
+        m.lathe([(zb, R), (zb + 0.04, R)], sides=10, at=Vector((0, out, 0)), caps=False)
+        m.lathe([(zb + 0.04, R - 0.012), (zb, R - 0.012)], sides=10, at=Vector((0, out, 0)), caps=False)
+        m.lathe([(zb + 0.04, R), (zb + 0.04, R - 0.012)], sides=10, at=Vector((0, out, 0)), caps=False)
+    m.lathe([(-0.13, R - 0.01), (-0.11, R - 0.03), (-0.08, 0.06), (-0.07, 0.0)], sides=10, at=Vector((0, out, 0)), caps=False)   # coals
+    # upright prongs round the cage, each ending in a spike; the front one rises tallest
+    for k, a in enumerate((-math.pi / 2, math.pi / 6, 5 * math.pi / 6, math.pi / 2)):
+        px, py = math.cos(a) * R, out + math.sin(a) * R
+        tall = 0.34 if k == 0 else 0.22                     # k == 0: the one facing the room
+        if k == 3:
+            continue                                        # (none against the wall)
+        m.box((px, py, (-0.16 + 0.14) / 2), (0.014, 0.014, 0.15))
+        base = [m.v((px - 0.014, py - 0.014, 0.14)), m.v((px + 0.014, py - 0.014, 0.14)),
+                m.v((px + 0.014, py + 0.014, 0.14)), m.v((px - 0.014, py + 0.014, 0.14))]
+        tip = m.v((px, py, tall))
+        for i in range(4):
+            m.f((base[i], base[(i + 1) % 4], tip))
+    # a short arm from the cage's back band to the plate, so the cage sits steady
+    m.box((0, (out + R) / 2 - 0.005, 0.0), (0.012, abs(out + R) / 2 + 0.01, 0.012))
+    return m
+
 def stair_tread():
     """The top 20 cm of a step, never scaled in height (so its chamfered nosing stays true):
     1 m wide unit (x, centred; the game scales x to the flight's width), STEP_RUN deep,
@@ -723,6 +862,10 @@ PIECES = {
     'stair_tread': lambda: stair_tread(),
     'stair_rail': lambda: stair_rail(),
     'stair_newel': lambda: stair_newel(),
+    'brazier_anchor': lambda: brazier_anchor(),
+    'brazier_chain': lambda: brazier_chain(),
+    'brazier_bowl': lambda: brazier_bowl(),
+    'torch_sconce': lambda: torch_sconce(),
     'landing': lambda: landing(),
     'terrace_wall': lambda: terrace_wall(),
     'parapet': lambda: parapet(),
@@ -758,7 +901,7 @@ import copy
 for name, fn in PIECES.items():
     cap = CAP_COMPLEX if any(k in name for k in COMPLEX) else CAP
     chosen = None
-    for ang in ((35, 50, 70, None) if name not in NO_BEVEL else (None,)):
+    for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)):
         R.seed(hash(name) & 0xffff)                 # same random detail on every attempt
         parts = fn()
         if not isinstance(parts, list):

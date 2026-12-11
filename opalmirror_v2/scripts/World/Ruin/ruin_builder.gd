@@ -12,6 +12,7 @@ class_name RuinBuilder
 ## stretched pieces (pillar shafts) never smear.
 
 const TORCH_SCENE := preload("res://scenes/world/torch.tscn")
+const FLAME_TEX := preload("res://assets/sprites/flame.png")   # the torch's flame without its wooden handle (for iron sconces and braziers)
 const KIT := "res://assets/models/kit/"
 const TEX := "res://assets/textures/ruin/"
 const DOOR_H := 4.0
@@ -20,6 +21,7 @@ const SHAFT_COL := Color(0.72, 0.8, 1.0)
 const REPEAT_M := 4.0
 const ARCH_H := 2.43        # the kit's arcade arch, springing line to crown (outer edge)
 const TORCH_H := 2.3        # torches sit this high on whatever they're fixed to
+const TORCH_REACH := 10.0   # vaults higher than this (crown above the floor) get hanging braziers
 
 ## wall stones: [texture, weight]. Bricks076A is the main built wall; 100 is older rougher
 ## masonry; 095 is weathered and ruinous; 083 is pale and formal.
@@ -65,6 +67,7 @@ func build() -> void:
 		_use(s)
 		match String(s.kind):
 			"nave": _nave(s)
+			"great": _great(s)
 			"rotunda": _rotunda(s)
 			"cavern": _cavern(s)
 			_: _chamber(s)
@@ -72,6 +75,9 @@ func build() -> void:
 	for l in g.links:
 		_use(g.spaces[l.a])
 		_hall(l)
+	_hang_braziers()
+	for b in braziers:
+		_brazier(b[0], b[1])
 	_commit()
 	for sh in shafts:
 		_light_shaft(sh[0], sh[1], sh[2])
@@ -160,6 +166,12 @@ static func _emit_smooth(st: SurfaceTool) -> void:
 			t[1] = t[2]
 			t[2] = tmp
 			t[3] = -t[3]
+	if OS.get_environment("RUIN_NORMALS") != "":
+		var up := 0
+		for t in tris:
+			if t[3].y > 0.0:
+				up += 1
+		print("NORMALS ceil faces=", tris.size(), " facing up=", up)
 	var sums := {}
 	for t in tris:
 		for v: Vector3 in [t[0], t[1], t[2]]:
@@ -174,6 +186,16 @@ static func _emit_smooth(st: SurfaceTool) -> void:
 					acc += nn
 			st.set_normal(acc.normalized() if acc.length_squared() > 1e-8 else fn)
 			st.add_vertex(v)
+
+
+var _iron_mat: StandardMaterial3D = null
+
+func _iron_kit_mat() -> StandardMaterial3D:
+	if _iron_mat == null:
+		_iron_mat = (PropMesh.iron as StandardMaterial3D).duplicate()
+		_iron_mat.vertex_color_use_as_albedo = true            # the pieces' baked crevice shading
+		_iron_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _iron_mat
 
 
 func _commit() -> void:
@@ -201,7 +223,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _mat("kit", tex)
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _mat("kit", tex)
 		solid.add_child(mmi)
 	if not _bodies.is_empty():
 		var body := StaticBody3D.new()
@@ -443,8 +465,14 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 				continue
 			# an opening: the wall comes down to what fills it (the door frame's arch, or the
 			# top of an alcove panel), so no gap is left round the frame
-			var lo_k := maxf(cols[k][bi].y, y0 + _hole_top(hole, pts[k]))
-			var lo_j := maxf(cols[j][bi].y, y0 + _hole_top(hole, pts[j]))
+			var bot: float = y0 + hole.get("bot", 0.0)
+			var b_lo: float = cols[k][bi].y
+			var b_hi: float = cols[k][bi + 1].y
+			if bot > b_lo + 0.001:                 # wall below an opening that starts higher up
+				var top_cut := minf(bot, b_hi)
+				quad(st, cols[k][bi], cols[j][bi], Vector3(cols[j][bi].x, top_cut, cols[j][bi].z), Vector3(cols[k][bi].x, top_cut, cols[k][bi].z))
+			var lo_k := maxf(b_lo, bot + _hole_top(hole, pts[k]))
+			var lo_j := maxf(b_lo, bot + _hole_top(hole, pts[j]))
 			var hi_k: float = cols[k][bi + 1].y
 			var hi_j: float = cols[j][bi + 1].y
 			if lo_k >= hi_k - 0.001 and lo_j >= hi_j - 0.001:
@@ -462,7 +490,7 @@ func _hole_at(s: Dictionary, p: Vector2) -> Dictionary:
 		var n := Vector2(d.normal.x, d.normal.z)
 		var t := Vector2(-n.y, n.x)
 		if absf((p - o).dot(t)) < RuinGraph.DOOR_W * 0.5 and absf((p - o).dot(n)) < 0.5:
-			return {"kind": "door", "o": o, "t": t}
+			return {"kind": "door", "o": o, "t": t, "bot": d.pos.y - s.center.y}
 	for ins in s.get("insets", []):
 		var o: Vector2 = ins[0]
 		var t: Vector2 = ins[2]
@@ -519,6 +547,12 @@ func _doorways(s: Dictionary) -> void:
 ## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
+var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
+var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the vault is built
+var _hang_broken := {}
+var _hang_sections := 0
+var _hang_pending := []
+var _sconces: Array = []   # wall torches' iron sconces
 
 func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 	out.y = 0.0
@@ -541,7 +575,7 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 			n.y = 0.0
 			if n.length() > 0.3:
 				out = n.normalized()
-		var at := surf + out * 0.3
+		var at := surf + out * 0.2                # the flame sits in the sconce's cage, 0.2 m off the wall
 		var crowded := false
 		for p in placed:
 			if p.distance_to(at) < 1.6:
@@ -558,11 +592,24 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		lt.omni_range = 12.0
 		lt.omni_attenuation = 1.9
 		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
-		(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
-		var side := out.cross(Vector3.UP)
-		var wall := surf - Vector3.UP * 0.25
-		_bar(wall, at - Vector3.UP * 0.12, side, 0.035)                          # the arm
-		_bar(wall - Vector3.UP * 0.12, wall + Vector3.UP * 0.12 + out * 0.02, side, 0.05)   # the wall plate
+		var fs := tch.get_node("Sprite3D") as Sprite3D
+		fs.modulate = theme.flame
+		fs.texture = FLAME_TEX
+		fs.position.y = 0.1                       # sitting on the cage's coals
+		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
+		var side := Vector3.UP.cross(out).normalized()
+		_sconces.append(Transform3D(Basis(side, Vector3.UP, out), surf))
+	if not _sconces.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh("torch_sconce")
+		mm.instance_count = _sconces.size()
+		for i in _sconces.size():
+			mm.set_instance_transform(i, _sconces[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _iron_kit_mat()
+		props.add_child(mmi)
 	var mesh := _iron.commit()
 	if mesh.get_surface_count() > 0:
 		var mi := MeshInstance3D.new()
@@ -585,6 +632,79 @@ func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
 ## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay
 ## still standing, and the broken edge of the stone shell shown with its real thickness
 ## (so it reads as a collapse, not as a strip of missing ceiling).
+## Tall vaults are out of the torches' reach: hang one or two iron braziers from the crown
+## (under intact vault, between the ribs) to light the ceiling and apex. Recorded here; the
+## vault's caved bays are known once _barrel_vault has picked them, so this runs after.
+func _vault_hang(c: Vector3, ax: Vector3, L: float, W: float, spring: float, bay: float) -> void:
+	_hang_pending.append([c, ax, L, W, spring, bay])
+
+
+func _hang_braziers() -> void:
+	for hp in _hang_pending:
+		var c: Vector3 = hp[0]
+		var ax: Vector3 = hp[1]
+		var L: float = hp[2]
+		var W: float = hp[3]
+		var spring: float = hp[4]
+		var crown := arch_pt(0.5, W, 0.62).y
+		var apex_h := spring + crown
+		if apex_h < TORCH_REACH:
+			continue                                   # the torches light this vault already
+		var sections := int(ceil(L / hp[5]))
+		var sec := L / sections
+		var want := [0.0] if L < 26.0 else [-L * 0.25, L * 0.25]
+		for u0: float in want:
+			var best := INF
+			var bu := 0.0
+			for b in sections:
+				if _hang_broken_for(c).has(b):
+					continue
+				var u := -L * 0.5 + (b + 0.5) * sec
+				if absf(u - u0) < absf(best - u0):
+					best = u
+					bu = u
+			if best == INF:
+				continue
+			braziers.append([c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5)])
+
+
+var _broken_by_vault := {}
+
+func _hang_broken_for(c: Vector3) -> Dictionary:
+	return _broken_by_vault.get(Vector3i(c.round()), {})
+
+
+## A hanging brazier: the anchor at the vault's crown, whole metres of chain, the bowl, and
+## its fire (the torch's flame and light, made big: it lights the vault from below the apex).
+func _brazier(apex: Vector3, drop: float) -> void:
+	_kit_iron("brazier_anchor", Transform3D(Basis(), apex))
+	var y := apex.y - 0.42
+	var n := int(ceil(drop))
+	for k in n:
+		_kit_iron("brazier_chain", Transform3D(Basis(Vector3.UP, 0.0), Vector3(apex.x, y, apex.z)))
+		y -= 1.0
+	_kit_iron("brazier_bowl", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(apex.x, y, apex.z)))
+	var fire = TORCH_SCENE.instantiate()
+	props.add_child(fire)
+	fire.global_position = Vector3(apex.x, y - 1.05, apex.z)
+	var lt := fire.get_node("OmniLight3D") as OmniLight3D
+	lt.light_color = theme.torch
+	lt.omni_range = 18.0
+	lt.omni_attenuation = 1.05                      # reaches across the vault, fading gently
+	fire.set("base_energy", 2.8)
+	fire.position.y += 0.6                          # above the rim, so the light washes up into the vault
+	var sp := fire.get_node("Sprite3D") as Sprite3D
+	sp.modulate = theme.flame
+	sp.texture = FLAME_TEX
+	sp.scale = Vector3.ONE * 3.0
+	sp.position.y = -0.36                           # on the bowl's coals (the light sits higher)
+
+
+func _kit_iron(piece: String, xf: Transform3D) -> void:
+	_mesh(piece)
+	_inst.get_or_add(piece + "|IRON", []).append(xf)
+
+
 func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: float, spring: float, rise_k: float, n_arc: int) -> void:
 	const SUB := 6
 	const SHELL := 0.45
@@ -653,9 +773,8 @@ func _sky_tex() -> Texture2D:
 
 
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
-	shafts.append([top, Vector3(top.x, floor_y, top.z), r])
-	# beyond the hole: a pale, cold sky (unlit), so the opening reads as broken roof with dim
-	# daylight beyond, not as a dark patch the same tone as the shadowed vault
+	# beyond the hole: darkness (no sky, no daylight anywhere in the game); the broken edge
+	# of the vault catches the brazier and torch light, so the hole still reads
 	var sky := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(r * 7.0, r * 7.0)
@@ -663,9 +782,8 @@ func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	sky.mesh = pm
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_texture = _sky_tex()
-	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sm.uv1_scale = Vector3(2, 2, 1)
+	sm.albedo_color = Color(0.012, 0.011, 0.016)
+	sm.disable_fog = true
 	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	sky.material_override = sm
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -741,8 +859,24 @@ func _nave(s: Dictionary) -> void:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
-	# the vault: a pointed barrel vault, one section per bay, ribs at the bay lines with a
-	# carved boss at each rib's crown; a bay or two has caved in
+	_barrel_vault(c, ax, ac, L, W, spring, bay, y)
+	# the kit's dais at one end (the old altar step): something to mantle and fight round
+	for e: float in [1.0, -1.0]:
+		var dais_c := c + ax * e * (L * 0.5 - 2.0)
+		if not _clear(dais_c, 2.2):
+			continue
+		var to_mid := -ax * e
+		_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
+		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
+			_torch(c + ax * e * L * 0.5 + ac * sd * 2.4, to_mid)
+		break
+
+
+## A pointed barrel vault over a long room (c at the floor centre, spring above it): one
+## section per bay, ribs at the bay lines with a carved boss at each rib's crown, gables
+## over the end walls; a bay or two has caved in.
+func _barrel_vault(c: Vector3, ax: Vector3, ac: Vector3, L: float, W: float, spring: float, bay: float, y: float) -> void:
+	_vault_hang(c, ax, L, W, spring, bay)
 	var n_arc := 18
 	var sections := int(ceil(L / bay))
 	var broken_bays := {}
@@ -750,6 +884,7 @@ func _nave(s: Dictionary) -> void:
 		broken_bays[rng.randi_range(1, sections - 2)] = true
 	var rise_k := 0.62
 	var crown := arch_pt(0.5, W, rise_k).y
+	_broken_by_vault[Vector3i(c.round())] = broken_bays
 	for b in sections:
 		var x0 := -L * 0.5 + b * (L / sections)
 		var x1 := -L * 0.5 + (b + 1) * (L / sections)
@@ -777,16 +912,192 @@ func _nave(s: Dictionary) -> void:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
 			tri_toward(_s("wall"), base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y, c + Vector3.UP * spring)
-	# the kit's dais at one end (the old altar step): something to mantle and fight round
-	for e: float in [1.0, -1.0]:
-		var dais_c := c + ax * e * (L * 0.5 - 2.0)
-		if not _clear(dais_c, 2.2):
+
+
+# ---------------- great hall ----------------
+
+## A split-level great hall: a lower floor, a terrace one level (3 m) up across the far end
+## faced by the kit's terrace wall and edged with balustrades, reached by a grand stair (one
+## wide flight, or a pair); great compound piers carrying great arches down both sides on
+## whichever level they stand; tall lancet windows glowing with cold daylight in the outer
+## walls; the same vault as a nave.
+func _great(s: Dictionary) -> void:
+	var y: float = s.center.y
+	var c: Vector3 = s.center
+	var ax := Vector3.RIGHT.rotated(Vector3.UP, -s.angle)
+	var ac := ax.cross(Vector3.UP)
+	var L: float = s.length
+	var W: float = s.width
+	var hl := L * 0.5
+	var hw := W * 0.5
+	var th: float = s.tier_h
+	var split: float = hl - float(s.tier_depth)
+	var spring: float = s.height * 0.62
+	var bay: float = s.bay
+	var nb := int(floor((L - 2.0) / bay))
+	var off: float = hw - float(s.aisle)
+	var at := func(u: float, v: float, h: float = 0.0) -> Vector3:
+		return c + ax * u + ac * v + Vector3.UP * h
+	var floor_at := func(u: float) -> float:
+		return th if u > split else 0.0
+	# floors: the lower floor, and the terrace's top
+	var lo_poly := PackedVector2Array()
+	var hi_poly := PackedVector2Array()
+	for q in [[-hl, -hw], [split, -hw], [split, hw], [-hl, hw]]:
+		var w: Vector3 = at.call(q[0], q[1])
+		lo_poly.append(Vector2(w.x, w.z))
+	for q in [[split, -hw], [hl, -hw], [hl, hw], [split, hw]]:
+		var w: Vector3 = at.call(q[0], q[1])
+		hi_poly.append(Vector2(w.x, w.z))
+	if Geometry2D.is_polygon_clockwise(lo_poly):
+		lo_poly.reverse()
+	if Geometry2D.is_polygon_clockwise(hi_poly):
+		hi_poly.reverse()
+	_floor_poly(lo_poly, y)
+	_floor_poly(hi_poly, y + th)
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [th + DOOR_H, 0.0], [spring, 0.0]])
+	# the terrace's face: the kit's retaining wall, wall to wall
+	var face := -ax
+	var tb := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
+	var n_tw := int(ceil(W / 4.2))
+	for k in n_tw:
+		var v := -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2
+		_kit("terrace_wall", Transform3D(tb, at.call(split, v)))
+	# the stair(s): 15 steps of 20 x 40 cm, from the lower floor to the terrace's edge
+	var steps := int(round(th / RuinGraph.STEP_RISE))
+	var run := steps * RuinGraph.STEP_RUN
+	var flights := []                      # [centre v, width]
+	if String(s.stairs) == "twin":
+		flights = [[-off + 3.6, 3.6], [off - 3.6, 3.6]]
+	else:
+		flights = [[0.0, 6.0]]
+	for f in flights:
+		_straight_flight(at.call(split - run, f[0]), ax, ac, f[1], steps, true)
+		nospawn.append([Vector2(at.call(split - run * 0.5, f[0]).x, at.call(split - run * 0.5, f[0]).z), maxf(run, f[1]) * 0.6])
+	# balustrade along the terrace edge, open where each stair arrives
+	var n_bal := int(floor(W / 2.0))
+	for k in n_bal:
+		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
+		var gap := false
+		for f in flights:
+			if absf(v - f[0]) < f[1] * 0.5 + 0.9:
+				gap = true
+		if gap:
 			continue
-		var to_mid := -ax * e
-		_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
-		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
-			_torch(c + ax * e * L * 0.5 + ac * sd * 2.4, to_mid)
-		break
+		_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax), at.call(split + 0.35, v, th)))
+	# great piers down both sides, standing on whichever level they're on, carrying great
+	# arches whose crowns reach the vault's springing
+	var pier_top := spring - 4.91 - 1.3                 # (the great arch rises 4.91 m off a 1.3 m capital)
+	var arch_basis := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
+	for side: float in [-1.0, 1.0]:
+		var row := []
+		for k in nb + 1:
+			var u := -nb * bay * 0.5 + k * bay
+			var fl: float = th if u > split + 0.5 else 0.0          # a pier on the terrace's edge rises from the lower floor
+			var p: Vector3 = at.call(u, side * off, fl)
+			if not _clear(p, 1.4):
+				row.append([p, true])
+				continue
+			_great_pier(p, y + pier_top)
+			if k % 2 == 1 and k < nb:
+				_torch(p - ac * side * 1.25, -ac * side)
+			row.append([p, false])
+		for k in row.size() - 1:
+			if not (row[k][1] or row[k + 1][1]):
+				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
+				_kit("great_arch", Transform3D(arch_basis, Vector3(mid.x, y + pier_top + 1.3, mid.z)), "none")
+	# torches flanking the stair foot, on the terrace face
+	for f in flights:
+		for sd: float in [-1.0, 1.0]:
+			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -ax, 2.0)
+	# tall lancet windows in the outer walls, between the piers, where there's no doorway
+	for side: float in [-1.0, 1.0]:
+		for k in nb:
+			var u := -nb * bay * 0.5 + (k + 0.5) * bay
+			var fl: float = floor_at.call(u)
+			var wp: Vector3 = at.call(u, side * hw, fl + 3.2)
+			if _near_door(s, Vector2(wp.x, wp.z), RuinGraph.DOOR_W + 2.4) or wp.y + 7.4 > y + spring:
+				continue
+			var inward := -ac * side
+			_kit("window_tall", Transform3D(Basis(inward.cross(Vector3.UP), Vector3.UP, inward), wp + inward * 0.05), "none")
+	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
+
+
+## A whole great pier, base to capital (top = the capital's foot, absolute height).
+func _great_pier(at: Vector3, top: float) -> void:
+	_kit("great_pier_base", Transform3D(Basis(), at), "none")
+	var shaft_h := top - at.y - 1.1
+	if shaft_h > 0.05:
+		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, shaft_h, 1)), at + Vector3.UP * 1.1), "none")
+	_kit("great_pier_capital", Transform3D(Basis(), Vector3(at.x, top, at.z)), "none")
+	var col := CylinderShape3D.new()
+	col.radius = 1.0
+	col.height = top - at.y + 1.3
+	_bodies.append([col, Transform3D(Basis(), Vector3(at.x, at.y + col.height * 0.5, at.z))])
+
+
+## A straight stair from `foot` (the first step's front edge, on the floor) climbing along
+## `up`: kit steps, a walkable ramp under them, and (rails) railings with newels both sides.
+func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, steps: int, rails: bool) -> void:
+	var rise := RuinGraph.STEP_RISE
+	var run := RuinGraph.STEP_RUN
+	for k in steps:
+		var front := foot + up * (k * run)
+		var tread := foot.y + k * rise
+		var base := foot.y - 0.1
+		if tread - base > 0.01:
+			_kit("stair_step", Transform3D(Basis(right * width, Vector3.UP * (tread - base), -up), Vector3(front.x, base, front.z)), "none")
+		_kit("stair_tread", Transform3D(Basis(right * width, Vector3.UP, -up), Vector3(front.x, tread, front.z)), "none")
+	var top := foot + up * (steps * run) + Vector3.UP * (steps * rise)
+	var hw := width * 0.5
+	quad(_ramp, foot - right * hw, foot + right * hw, top + right * hw, top - right * hw)   # what you walk on
+	# the flight's sides, closed down to the floor
+	for sd: float in [-1.0, 1.0]:
+		var e := right * sd * hw
+		tri_toward(_s("wall"), foot + e, top + e, Vector3(top.x, foot.y, top.z) + e, foot + e * 2.0 - right * sd * 0.0 + right * sd * 5.0)
+	if rails:
+		for sd: float in [-1.0, 1.0]:
+			var x := right * sd * (hw - 0.3)
+			for k in steps:
+				_kit("stair_rail", Transform3D(Basis(right, Vector3.UP, -up), foot + up * (k * run) + x + Vector3.UP * ((k + 1) * rise)))
+			_kit("stair_newel", Transform3D(Basis(right, Vector3.UP, -up), foot + x))
+
+
+## Cold daylight in a tall window: a glowing pointed pane behind the frame (unlit, so it
+## reads as light from outside).
+func _window_glow(sill: Vector3, inward: Vector3) -> void:
+	var t := inward.cross(Vector3.UP).normalized()
+	var w := 2.2
+	var spring := 7.0 - w * 0.75
+	var pts := PackedVector3Array()
+	pts.append(sill - t * w * 0.5)
+	pts.append(sill - t * w * 0.5 + Vector3.UP * spring)
+	for i in range(1, 12):
+		var a := arch_pt(float(i) / 12.0, w, 0.72)
+		pts.append(sill + t * a.x + Vector3.UP * (spring + a.y))
+	pts.append(sill + t * w * 0.5 + Vector3.UP * spring)
+	pts.append(sill + t * w * 0.5)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mid := sill + Vector3.UP * spring * 0.5
+	for i in pts.size():
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[(i + 1) % pts.size()]
+		for v in [mid, a, b]:
+			var rel: Vector3 = v - sill
+			st.set_uv(Vector2(rel.dot(t) / 3.0, -rel.y / 3.0))
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_texture = _sky_tex()
+	sm.albedo_color = Color(0.85, 0.88, 0.92)
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	solid.add_child(mi)
 
 
 func _rotunda(s: Dictionary) -> void:
@@ -805,9 +1116,8 @@ func _rotunda(s: Dictionary) -> void:
 			_pillar("column", p + inward * 0.5, spring, broken, atan2(-inward.z, inward.x))   # columns ring the walls, squared to the room
 			if k % 2 == 0 and not broken:
 				_torch(p + inward * 0.92, inward)                                      # every other column, facing the middle
-	# a low dome in rings, open at the top (an oculus); sometimes caved in wide
-	var caved := rng.randf() < 0.5
-	var hole := R * (0.55 if caved else 0.22)
+	# a low dome in rings, closed at the crown
+	var hole := 0.0
 	var rings := 8
 	var dome_h := R * 0.55
 	var prev := []
@@ -824,7 +1134,8 @@ func _rotunda(s: Dictionary) -> void:
 				var j := (k + 1) % ring.size()
 				quad(_s("ceil"), prev[k], prev[j], ring[j], ring[k])
 		prev = ring
-	_broken_ceiling(Vector3(c.x, y + spring + dome_h, c.z), y, hole)
+	if true:                                 # a dome is always beyond the column torches' reach
+		braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5)])
 	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
 	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
 	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
@@ -838,18 +1149,11 @@ func _cavern(s: Dictionary) -> void:
 	_floor_poly(s.poly, y)
 	var top := _rock_walls(s, H * 0.85)
 	var apex := c + Vector3.UP * (H + rng.randf_range(0.5, 2.0))
-	var open := rng.randf() < 0.45
-	var hole := 2.4
 	for k in top.size():
 		var j := (k + 1) % top.size()
-		if open:
-			var ik: Vector3 = apex.lerp(top[k], hole / maxf(Vector2(top[k].x - c.x, top[k].z - c.z).length(), 0.1))
-			var ij: Vector3 = apex.lerp(top[j], hole / maxf(Vector2(top[j].x - c.x, top[j].z - c.z).length(), 0.1))
-			quad(_s("rock"), top[k], top[j], ij, ik)
-		else:
-			tri(_s("rock"), top[k], top[j], apex)
-	if open:
-		_broken_ceiling(apex, y, hole)
+		tri_toward(_s("rock"), top[k], top[j], apex, c + Vector3.UP)        # the rock roof, facing down into the cave
+	if apex.y - y >= 7.0:                    # cave torches sit round the walls, far from the roof's middle
+		braziers.append([apex - Vector3.UP * 0.3, clampf((apex.y - y) * 0.28, 3.0, 4.5)])
 	# the ruin the rock swallowed: a colonnade (standing, broken, fallen) and an arch still
 	# standing against the wall
 	var dir := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)

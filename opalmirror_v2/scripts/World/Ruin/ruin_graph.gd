@@ -19,7 +19,11 @@ const STEP_RUN := 0.4
 const FLIGHT_MAX := 10        # steps per flight before a landing
 const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern       # steepest hallway climb (rise / run); steeper reads as a stair
 
+const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
+const TIER_H := 3.0           # one level up: a great hall's terrace
+
 var rng := RandomNumberGenerator.new()
+var force_kind := ""          # tests: make room 1 this kind
 var spaces: Array = []
 var links: Array = []
 var start := 0
@@ -52,6 +56,11 @@ func _pick_kind(i: int) -> String:
 	var kinds := ["nave", "nave", "rotunda", "cavern", "cavern"]
 	if i == 0:
 		return "nave"          # every floor has at least one great nave
+	if i == 1:
+		if force_kind != "":
+			return force_kind
+		if rng.randf() < 0.45:
+			return "great"     # about half the floors have a great hall
 	return kinds[rng.randi() % kinds.size()]
 
 
@@ -79,6 +88,19 @@ func _make_space(kind: String) -> Dictionary:
 			s.r = 3.6
 			s.height = 5.6
 			s.radius = s.r
+		"great":
+			# a split-level great hall: a lower floor, and a terrace one level up across the
+			# far end reached by a grand stair (or a pair of them)
+			var bays := rng.randi_range(3, 4)
+			s.bay = GREAT_BAY
+			s.length = bays * GREAT_BAY + 2.0
+			s.width = rng.randf_range(19.0, 22.0)
+			s.aisle = 3.6
+			s.height = 20.0
+			s.tier_depth = GREAT_BAY + 1.0                   # the terrace's depth (m)
+			s.tier_h = TIER_H
+			s.stairs = "twin" if rng.randf() < 0.45 else "central"
+			s.radius = Vector2(s.length, s.width).length() * 0.5
 	return s
 
 
@@ -88,7 +110,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 	var c := Vector2(s.center.x, s.center.z)
 	var rot: float = s.angle
 	match String(s.kind):
-		"nave":
+		"nave", "great":
 			var hl: float = s.length * 0.5
 			var hw: float = s.width * 0.5
 			for v in [Vector2(-hl, -hw), Vector2(hl, -hw), Vector2(hl, hw), Vector2(-hl, hw)]:
@@ -298,8 +320,8 @@ func _link(i: int, j: int) -> void:
 	var a: Dictionary = spaces[i]
 	var b: Dictionary = spaces[j]
 	var li := links.size()
-	var da := _door(a, _xz(b.center), li)
-	var db := _door(b, _xz(a.center), li)
+	var da := _door(a, _xz(b.center), li, b.center.y)
+	var db := _door(b, _xz(a.center), li, a.center.y)
 	var p0: Vector3 = da.pos
 	var p3: Vector3 = db.pos
 	var run := _xz(p0).distance_to(_xz(p3))
@@ -374,9 +396,11 @@ static func _profile(sd: float, y_start: float, flights: Array) -> float:
 
 
 
-func _door(s: Dictionary, toward: Vector2, link_index: int) -> Dictionary:
+func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.0) -> Dictionary:
 	var c := _xz(s.center)
 	var dir := (toward - c).normalized()
+	if String(s.kind) == "great":
+		return _great_door(s, dir, link_index, toward_y)
 	var h := _hit(s, dir)
 	# caverns: keep doorways well apart, so the flat rock round each frame stays a short
 	# band and never runs into the next one (try turning a little either way)
@@ -440,6 +464,49 @@ func _nave_bay(s: Dictionary, hit: Vector2) -> Vector2:
 			bd = absf(x - u)
 			best = x
 	return c + ax * best + ac * v
+
+
+## A great hall's doorways sit at fixed places on either level: the end wall's middle, or a
+## side wall in the middle of a bay well clear of the stair and terrace edge. A doorway
+## goes on the terrace when the room it leads to is higher (so the hallway climbs less).
+func _great_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float) -> Dictionary:
+	var c := _xz(s.center)
+	var ax := Vector2.from_angle(s.angle)
+	var ac := Vector2(-ax.y, ax.x)
+	var hl: float = s.length * 0.5
+	var hw: float = s.width * 0.5
+	var split: float = hl - float(s.tier_depth)
+	var nb := int(floor((float(s.length) - 2.0) / GREAT_BAY))
+	var want_up: bool = toward_y >= float(s.center.y) + 1.5
+	var best := {}
+	var best_score := INF
+	for up in ([true, false] if want_up else [false, true]):
+		var socks := []
+		socks.append([c + ax * (hl if up else -hl), ax * (1.0 if up else -1.0)])
+		for k in nb:
+			var u := -nb * GREAT_BAY * 0.5 + (k + 0.5) * GREAT_BAY
+			if (up and u > split + 2.5) or (not up and u < split - float(GREAT_BAY) * 0.85):
+				for sd: float in [-1.0, 1.0]:
+					socks.append([c + ax * u + ac * sd * hw, ac * sd])
+		for sk in socks:
+			var free := true
+			for d in s.doors:
+				if Vector2(d.pos.x, d.pos.z).distance_to(sk[0]) < DOOR_W + 2.0:
+					free = false
+			if not free:
+				continue
+			var score: float = 1.0 - (sk[1] as Vector2).dot(dir)
+			if score < best_score:
+				best_score = score
+				best = {"link": link_index, "pos": Vector3(sk[0].x, s.center.y + (TIER_H if up else 0.0), sk[0].y),
+					"normal": Vector3(sk[1].x, 0, sk[1].y), "width": DOOR_W, "upper": up}
+		if not best.is_empty():
+			break
+	if best.is_empty():                     # (every socket taken: fall back to the ray)
+		var h := _hit(s, dir)
+		best = {"link": link_index, "pos": Vector3(h[0].x, s.center.y, h[0].y), "normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
+	s.doors.append(best)
+	return best
 
 
 static func _xz(v: Vector3) -> Vector2:

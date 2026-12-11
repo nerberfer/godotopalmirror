@@ -34,6 +34,7 @@ var sandbox_vault_floor := 1   # sandbox: the storeroom is a vault with this flo
 var sandbox_layout := ""       # sandbox: room type for every test room ("" = a mix)
 var sandbox_ruin := true        # sandbox: build the floor with the new generator (RuinGraph); false = the old test hub
 var ruin_rooms := 6
+var ruin_force_kind := ""      # tests: make room 1 of every new floor this kind ("great", ...)
 var ruin_floors := true        # normal floors use the new generator (false = the old grid floors)
 var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one great room of this type
 
