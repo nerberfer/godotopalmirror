@@ -4,6 +4,7 @@ extends SceneTree
 ## the wind-up, mid-strike and late in the follow-through (held poses: the 3D weapon renders a
 ## frame or two behind, so captures at a phase change show an in-between pose).
 ## Writes /tmp/sk_NN.png and /tmp/sk_list.txt ("path|label tag" per line).
+## QA_HEAD=pick (QA_HAFT=wood) swaps in another weapon head.
 ## Usage: QA_CLASS=grappler xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 -s tools/qa/moves_frames.gd
 var _f := 0
 var _game = null
@@ -39,6 +40,11 @@ func _physics_process(_d: float) -> bool:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
 		_game.god = true
+		if OS.get_environment("QA_HEAD") != "":
+			_game.equipped.head.type = OS.get_environment("QA_HEAD")
+			_game.equipped.haft.type = OS.get_environment("QA_HAFT") if OS.get_environment("QA_HAFT") != "" else "wood"
+			_game.recalc()
+			_p.viewmodel.rebuild()
 		get_first_node_in_group("Dungeon").sandbox_spawn("dummy", [])
 		return false
 	if _f == 70:
