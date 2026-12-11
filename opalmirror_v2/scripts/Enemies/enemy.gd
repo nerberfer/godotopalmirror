@@ -392,6 +392,12 @@ func wall_hit_normal() -> Vector3:
 ## Deal damage to the player from this enemy.
 func hit_player(mult: float, knockback: float = 4.0) -> void:
 	if player_alive():
+		var cur := state_machine.current_state if state_machine else null
+		var dodges: Array = (cur as EnemyAbility).dodged_by if cur is EnemyAbility else []
+		if player.melee.try_dodge(dodges):
+			return                               # the right move at the right time: avoided, counter primed
+		if "dash" not in dodges and player._dash_ago <= Player.DASH_TIME + 0.05:
+			player.health_component._invuln = 0.0    # a dash doesn't get you out of this one
 		var before := player.health_component.health
 		player.health_component.damage(Attack.new(attack_damage * mult, self, knockback))
 		if "vampiric" in elite_traits:

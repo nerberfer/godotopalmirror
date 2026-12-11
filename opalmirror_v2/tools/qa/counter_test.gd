@@ -4,9 +4,10 @@ extends SceneTree
 ##   hold:    three combo holds on an Opalbuster (poise 3) hold it and stop it picking an
 ##            attack; the fourth breaks it free (can't be held, attacks at once)
 ##   wind-up: a hold during an attack's wind-up cuts the attack short
-##   counter: a dash as an enemy attack is about to land primes a counter; the click is a
-##            timed dash special that carries on the streak
-##   cancel:  getting hit right after priming a counter cancels it
+##   dodge:   an Opalbuster Slam (dodged by "dash") with a dash 0.2 s before it lands -> no
+##            damage, counter primed; the click is a timed dash special that carries on the streak
+##   wrong move: the same Slam with a jump instead -> you take the hit, no counter
+##   cancel:  getting hit right after priming a counter (here: a perfect block) cancels it
 ##   fight:   a bot clicks on the beat against a real Opalbuster for 8 s (no god mode) and
 ##            reports the damage taken, how often the enemy started an attack, and broke free
 ## Prints one PASS/FAIL line per check.
@@ -101,37 +102,62 @@ func _physics_process(delta: float) -> bool:
 				"was_winding=%s state=%s" % [winding, _e.state_machine.current_state.name])
 		return false
 	if _f == 90:
-		# counter: an attack lands in 0.2 s; dash now
+		# dodge: real Slam (wind-up 0.5 s), dash 0.2 s before it lands
+		_game.god = false
+		_p.health_component.MaxHealth = 1.0e6
+		_p.health_component.health = 1.0e6
+		_p.health_component._invuln = 0.0
 		_m.streak = 1
-		_e.strike_in = 0.2
+		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
+		_e.state_machine.transition_to("Slam")
+		_dmg0 = _p.health_component.health
+		return false
+	if _f == 108:                                        # 0.3 s into the 0.5 s wind-up
 		Input.action_press("sprint")
 		_release = "sprint"
 		return false
-	if _f == 93:
+	if _f == 110:
 		Input.action_release(_release)
-		_check("counter primed", _m.armed and _m._counter_t >= 0.0, "armed=%s ctx=%s" % [_m.armed, _m._armed_ctx])
 		return false
-	if _f == 100:
+	if _f == 130:
+		_check("dodge (dash vs Slam)", _dmg0 - _p.health_component.health < 0.5 and _m.armed and _m._armed_ctx == "dash",
+				"damage=%.0f armed=%s ctx=%s" % [_dmg0 - _p.health_component.health, _m.armed, _m._armed_ctx])
 		_m.press()
 		return false
-	if _f == 101:
+	if _f == 131:
 		_check("counter fires", _m.phase == "wind" and _m._perfect and _m._ctx == "dash" and _m.streak == 2,
 				"phase=%s perfect=%s ctx=%s streak=%d" % [_m.phase, _m._perfect, _m._ctx, _m.streak])
 		_m.cancel()
 		return false
-	if _f == 160:
-		# cancel: prime a counter, then get hit
-		_e.strike_in = 0.2
-		Input.action_press("sprint")
-		_release = "sprint"
+	if _f == 200:
+		# wrong move: the same Slam, jump instead
+		_p.health_component._invuln = 0.0
+		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
+		_e.attack_timer = 0.0
+		_e.get_node("StateMachine/Slam")._cd = 0.0
+		_e.state_machine.transition_to("Slam")
+		_dmg0 = _p.health_component.health
 		return false
-	if _f == 163:
+	if _f == 218:
+		Input.action_press("jump")
+		_release = "jump"
+		return false
+	if _f == 220:
 		Input.action_release(_release)
+		return false
+	if _f == 240:
+		_check("wrong move (jump vs Slam)", _dmg0 - _p.health_component.health > 0.5 and not _m.armed,
+				"damage=%.0f armed=%s" % [_dmg0 - _p.health_component.health, _m.armed])
+		_game.god = true
+		return false
+	if _f == 260:
+		# cancel: prime a counter (a perfect block), then get hit
+		_m.perfect_block()
 		var primed: bool = _m.armed
 		_m.player_hit()
 		_check("counter cancelled by a hit", primed and not _m.armed, "primed=%s armed_after=%s" % [primed, _m.armed])
 		return false
-	if _f == 200:
+	if _f == 300:
 		# fight: real Opalbuster, no god mode, timed clicks
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
@@ -139,13 +165,13 @@ func _physics_process(delta: float) -> bool:
 		_dmg0 = _p.health_component.health
 		_spawn("opalbuster")
 		return false
-	if _f == 205:
+	if _f == 305:
 		_e = _grab()
 		_e.health_component.MaxHealth = 1.0e7
 		_e.health_component.heal(1.0e7)
 		_fight_t = 0.0
 		return false
-	if _f > 205:
+	if _f > 305:
 		_fight_t += delta
 		var head := _p.get_node("Head") as Node3D
 		var fwd := -head.global_transform.basis.z

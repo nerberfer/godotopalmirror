@@ -25,10 +25,10 @@ class_name MeleeCombo
 ##    click is already queued). A strike itself can't be cut.
 ##  - The enemy's turn: each combo hit that can chain holds the enemy it lands on (no new attacks,
 ##    a wind-up is cut short) until just after your next beat, spending its poise; out of poise
-##    it breaks free and strikes back (Enemy.beat_hold). Dodging that attack on ITS beat (a dash,
-##    jump or slide DODGE_EARLY..DODGE_LATE around it landing) or a perfect block primes a
-##    counter: the next click is a timed special that carries on your streak. Getting hit
-##    straight after cancels it.
+##    it breaks free and strikes back (Enemy.beat_hold). Dodging that attack with a move it lists
+##    (EnemyAbility.dodged_by, DODGE_TIME before it lands; checked in Enemy.hit_player) avoids
+##    it and primes a counter, as does a perfect block: the next click is a timed special that
+##    carries on your streak.
 ##  - Rhythm: a click from CLICK_EARLY before to CLICK_LATE after the blade reaches its target is "on the
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
@@ -78,9 +78,8 @@ const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average n
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
 const WIND_MAX := 4.0            # this many times its natural length
-const DODGE_EARLY := 0.3         # s: a dash/jump/slide this long before an enemy attack lands...
-const DODGE_LATE := 0.1          # ...to this long after it primes a counter (as does a perfect block)
-const COUNTER_RANGE := 9.0       # m: only attacks from enemies this close count
+const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enemy attack lands dodges it,
+                                 # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
 const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat plus this
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
@@ -124,7 +123,9 @@ var armed := false               # a dash/jump/slide landed on the beat: the nex
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
 var _armed_t := 0.0
 var _armed_step := 0             # ...as this chain step
-var _counter_t := -1.0           # time since a counter was primed (-1: none pending)
+var _counter_t := -1.0
+var _last_move := ""             # the last dash/jump/slide ("dash", "jump", "slide")...
+var _last_move_ago := 99.0       # ...and how long ago (for dodging enemy attacks)           # time since a counter was primed (-1: none pending)
 var _move_chain := false         # clicked while primed but the strike is still going: chain when it ends
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
@@ -334,15 +335,14 @@ func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
 ## beat it ends the combo if the step is recovering (a strike can't be cut), unless a timed
 ## click is already queued.
 func movement(kind: String) -> void:
+	_last_move = kind
+	_last_move_ago = 0.0
 	if armed or phase == "glance":
 		return
 	var ctx := _move_special(kind)
 	var queued := _buffered and _perfect_next
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1)                      # moved on your own beat
-		return
-	if _enemy_beat():
-		_counter(ctx)                                # dodged an enemy attack as it lands
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		cancel()
@@ -367,14 +367,16 @@ func _move_special(kind: String) -> String:
 	return kind
 
 
-## Is an enemy attack landing right now (within the dodge window)?
-func _enemy_beat() -> bool:
-	for node in get_tree().get_nodes_in_group("Enemy"):
-		var e := node as Enemy
-		if e != null and not e.is_dead and e.strike_in <= DODGE_EARLY and e.strike_in >= -DODGE_LATE \
-				and e.global_position.distance_to(player.global_position) <= COUNTER_RANGE:
-			return true
-	return false
+## An enemy attack is landing on you. If your last move is one it lists and came just before,
+## you dodge it: no hit, and a counter is primed. Called from Enemy.hit_player.
+func try_dodge(dodges: Array) -> bool:
+	if _last_move == "" or _last_move not in dodges or _last_move_ago > DODGE_TIME:
+		return false
+	var ctx := _move_special(_last_move)
+	_last_move = ""
+	if not armed:
+		_counter(ctx)
+	return true
 
 
 ## Prime a counter: the next click is a timed special that carries on the streak.
@@ -513,6 +515,7 @@ func _physics_process(delta: float) -> void:
 		_roll_applied = want
 	if phase == "" and armed:
 		_since_beat += delta * _speed
+	_last_move_ago += delta
 	if _counter_t >= 0.0:
 		_counter_t += delta
 	if armed and not _move_chain:

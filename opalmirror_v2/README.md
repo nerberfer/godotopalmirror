@@ -198,9 +198,11 @@ Air swings hold you up briefly (air combos). Only timed special steps give stami
 
 Combo hits hold the enemy they land on: it can't start an attack until just after your next beat.
 Each hit spends its poise (light enemies take about a full combo, heavy ones one hit); out of poise
-it breaks free and strikes straight back. That's its turn: dash, jump or slide as its attack lands,
-or perfect-block it, and you get a **COUNTER**: your next click is a timed special that carries on
-your streak.
+it breaks free and strikes straight back. That's its turn. Each attack has its own answer: dash out of a slam
+or charge, jump a stomp's shockwave or a rolling shell, dash or slide under a dive or a snare vine.
+Do the right move just before it lands (or perfect-block it) and you avoid it and get a
+**COUNTER**: your next click is a timed special that carries on your streak. The wrong move
+doesn't help, and a dash's brief invulnerability only covers attacks you can dash out of.
 - **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
 - **Maul:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
   (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.

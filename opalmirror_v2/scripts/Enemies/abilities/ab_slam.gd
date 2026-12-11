@@ -9,6 +9,10 @@ class_name AbSlam
 var _t := 0.0
 var _struck := false
 
+
+func _init() -> void:
+	dodged_by = ["dash"]
+
 func enter():
 	_t = windup
 	_struck = false

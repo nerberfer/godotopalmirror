@@ -13,6 +13,11 @@ class_name EnemyAbility
 @export var damage_mult: float = 1.0
 ## Telegraph time before the attack lands.
 @export var windup: float = 0.6
+## Movement that gets you out of this attack: "dash", "jump", "slide". Doing one of these just
+## before it lands (MeleeCombo.DODGE_TIME) avoids the hit and primes a counter. Any other move
+## doesn't help, and a dash's invulnerability doesn't cover attacks that don't list "dash".
+## Each ability sets its own in _init(); a scene can override it.
+@export var dodged_by: Array[String] = []
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 

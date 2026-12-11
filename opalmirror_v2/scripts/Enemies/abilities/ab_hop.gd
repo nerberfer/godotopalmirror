@@ -11,6 +11,7 @@ class_name AbHop
 const SHOCKWAVE := preload("res://scripts/World/shockwave.gd")
 
 func _init() -> void:
+	dodged_by = ["dash"]
 	min_range = 3.0
 	max_range = 12.0
 	cooldown = 2.4

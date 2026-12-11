@@ -14,6 +14,7 @@ var _t := 0.0
 var _air_t := 0.0
 
 func _init() -> void:
+	dodged_by = ["dash"]
 	min_range = 0.0
 	max_range = 14.0
 	cooldown = 3.5

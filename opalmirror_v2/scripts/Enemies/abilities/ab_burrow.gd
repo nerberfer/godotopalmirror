@@ -17,6 +17,10 @@ var _t := 0.0
 var _dust := 0.0
 var _layer := 0
 
+
+func _init() -> void:
+	dodged_by = ["dash"]
+
 func enter():
 	_phase = Phase.SINK
 	_t = windup

@@ -27,6 +27,10 @@ class_name AbSnare
 
 enum Phase { AIM, LOCK, WHIP, RETRACT }
 
+
+func _init() -> void:
+	dodged_by = ["dash", "slide"]
+
 func _ready() -> void:
 	var e := enemy
 	if e:

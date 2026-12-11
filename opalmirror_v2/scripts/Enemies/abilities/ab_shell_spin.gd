@@ -15,6 +15,10 @@ var _t := 0.0
 var _dir := Vector3.ZERO
 var _hit_cd := 0.0
 
+
+func _init() -> void:
+	dodged_by = ["jump"]
+
 func enter():
 	_phase = Phase.WITHDRAW
 	_t = windup

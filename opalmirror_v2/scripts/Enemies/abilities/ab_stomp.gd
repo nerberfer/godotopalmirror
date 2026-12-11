@@ -13,6 +13,10 @@ const SHOCKWAVE := preload("res://scripts/World/shockwave.gd")
 var _t := 0.0
 var _struck := false
 
+
+func _init() -> void:
+	dodged_by = ["jump"]
+
 func enter():
 	_t = windup
 	_struck = false

@@ -16,6 +16,7 @@ var _target_y := 0.0
 var _hit_cd := 0.0
 
 func _init() -> void:
+	dodged_by = ["dash"]
 	min_range = 0.0
 	max_range = 12.0
 	cooldown = 4.0

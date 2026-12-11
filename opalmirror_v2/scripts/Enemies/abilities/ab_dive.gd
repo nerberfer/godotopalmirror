@@ -14,6 +14,10 @@ var _t := 0.0
 var _dir := Vector3.ZERO
 var _hit := false
 
+
+func _init() -> void:
+	dodged_by = ["dash", "slide"]
+
 func enter():
 	_phase = Phase.WINDUP
 	_t = windup
