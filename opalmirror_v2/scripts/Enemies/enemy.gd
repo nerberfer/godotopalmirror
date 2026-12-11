@@ -114,6 +114,7 @@ var _hold_cd := 0.0
 ## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
 ## on this beat primes a counter. Large when nothing is coming.
 var strike_in := 99.0
+var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
 var _knock := Vector3.ZERO
@@ -271,6 +272,9 @@ func _physics_process(delta: float) -> void:
 			floor_y = _hover_base
 		var target_y := floor_y + hover_height + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
 		velocity.y = (target_y - global_position.y) * 4.0
+	elif _launch > 0.0:
+		velocity.y = _launch                     # knocked up (MeleeCombo "launch" step field)
+		_launch = 0.0
 	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -648,6 +652,14 @@ func _break_free() -> void:
 	_hold_cd = HOLD_BREAK_CD
 	attack_timer = 0.0
 	FX.burst(get_parent(), center() + Vector3.UP * 0.4, Color(1.0, 0.45, 0.35), 10, 2.5, 0.1, 1.0, 0.4)
+
+
+## Knock it up into the air (`speed` m/s upward, less for heavy enemies). Flyers ignore it.
+func launch(speed: float) -> void:
+	if unstoppable or is_dead or flying:
+		return
+	_launch = speed * (1.0 - knockback_resist * 0.7)
+	_stun = maxf(_stun, 0.5)
 
 
 func is_held() -> bool:

@@ -37,7 +37,8 @@ class_name WeaponMovesets
 ## flip_specials (dash/slide/air/down swings are mirrored to start on the side of the screen
 ## the blade is on, so they flow from any step).
 ## Step fields (besides timing and damage): knock < 0 pulls the enemy in; ring: n pale slash
-## rings round you during the strike (spins); sfx / pitch: this step's swing sound.
+## rings round you during the strike (spins); sfx / pitch: this step's swing sound; launch: m/s
+## upward kick to the enemy hit (knock-up); shockwave: [radius, damage, all round you?].
 
 ## Shapes: the blade's path in view angles (x = degrees right of the crosshair, y = degrees
 ## up), its half-width, and poses for the on-screen weapon.
@@ -272,6 +273,29 @@ const SHAPES := {
 		"follow": [Vector2(63, -16), -30.0, 1.32, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
+	# ---- mace (impact: crush and scatter groups; big arcs that carry into each other) ----
+	"earthshaker": {    # mace finisher: heaved up overhead from the left, slammed down (+ ring all round)
+		"from": Vector2(4, 58), "to": Vector2(-4, -58), "width": 26.0,
+		"wind": [Vector2(-96, -142), 30.0, 1.22, 1.0],
+		"strike": [Vector2(-130, 64), -36.0, 1.05, 1.0],
+		"follow": [Vector2(-134, 100), -46.0, 1.0, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"battering": {  # mace dash: thrust out head first, spikes leading
+		"kind": "thrust", "from": Vector2(0, -6), "to": Vector2(0, -6), "width": 20.0,
+		"reach_from": 0.3, "reach_to": 0.9,
+		"wind": [Vector2(60, 50), -20.0, 0.9, 1.0],
+		"strike": [Vector2(-40, -30), -25.0, 1.3, 1.0],
+		"follow": [Vector2(-36, -24), -25.0, 1.26, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"meteor_drop": {    # mace air: lifted straight overhead, plunged straight down
+		"from": Vector2(0, 60), "to": Vector2(0, -60), "width": 24.0,
+		"wind": [Vector2(-110, -150), 10.0, 1.25, 1.0],
+		"strike": [Vector2(-120, 80), -40.0, 1.05, 1.0],
+		"follow": [Vector2(-122, 110), -48.0, 1.0, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
 	"spin": {   # all the way round you
 		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-260, -4), "width": 26.0,
 		"wind": [Vector2(40, -20), 64.0, 1.06, 1.0],
@@ -312,24 +336,32 @@ const MOVESETS := {
 		"air": {"shape": "over", "wind": 0.12, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.2,
 			"dmg": 1.15, "knock": 0.8, "stop": 0.08, "blood": 1.2, "hang": true},
 	},
-	"maul": {
+	"maul": {   # shown as "Mace"
 		"tempo": 0.5, "beat": 1.3,   # heavy, slow beat, but a snappier swing than the light weapons
+		# Impact: crush and scatter groups. Smash (high right -> low centre) -> Haymaker (drawn back
+		# right, flat across to far left) -> Earthshaker (heaved up and over from the left, slammed
+		# down with a shockwave ring all round you; replaces the 360 spin).
 		"air_hang": false,
 		"chain": [
 			{"shape": "slam", "wind": 0.38, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
 				"dmg": 1.0, "knock": 0.3, "stop": 0.13, "blood": 1.4, "lunge": 1.5, "heavy": true,
-				"shockwave": [2.4, 0.55]},
+				"shockwave": [2.4, 0.55], "sfx": "whoosh_heavy", "pitch": 0.9},
 			{"shape": "wide", "wind": 0.26, "active": 0.14, "follow": 0.14, "hold": 0.25, "ret": 0.3,
-				"dmg": 1.15, "knock": 0.9, "stop": 0.11, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true},
-			{"shape": "spin", "wind": 0.24, "active": 0.34, "follow": 0.16, "hold": 0.0, "ret": 0.32,
-				"dmg": 1.3, "knock": 2.0, "stop": 0.1, "blood": 1.5, "heavy": true, "pierce": true},
+				"dmg": 1.15, "knock": 0.9, "stop": 0.11, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true,
+				"sfx": "whoosh_heavy", "pitch": 1.0},
+			{"shape": "earthshaker", "wind": 0.26, "active": 0.12, "follow": 0.16, "hold": 0.0, "ret": 0.32,
+				"dmg": 1.3, "knock": 2.0, "stop": 0.14, "blood": 1.5, "heavy": true, "pierce": true,
+				"shockwave": [2.6, 1.0, true], "sfx": "whoosh_heavy", "pitch": 0.75},
 		],
-		"dash": {"shape": "ram", "wind": 0.06, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.25,
-			"dmg": 0.8, "knock": 2.6, "stop": 0.1, "blood": 0.8, "lunge": 4.0, "stagger": 0.8, "heavy": true},
+		"dash": {"shape": "battering", "wind": 0.06, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.25,
+			"dmg": 0.8, "knock": 2.6, "stop": 0.1, "blood": 0.8, "stagger": 0.8, "heavy": true,
+			"sfx": "whoosh_thrust", "pitch": 0.7},
 		"slide": {"shape": "rise", "wind": 0.12, "active": 0.1, "follow": 0.12, "hold": 0.2, "ret": 0.28,
-			"dmg": 1.1, "knock": 1.2, "stop": 0.11, "blood": 1.2, "stagger": 0.6, "heavy": true},
-		"air": {"shape": "slam", "wind": 0.2, "active": 0.1, "follow": 0.14, "hold": 0.2, "ret": 0.3,
-			"dmg": 1.2, "knock": 1.2, "stop": 0.12, "blood": 1.4, "heavy": true, "shockwave": [2.2, 0.6]},
+			"dmg": 1.1, "knock": 0.6, "stop": 0.11, "blood": 1.2, "stagger": 0.6, "heavy": true, "launch": 11.0,
+			"sfx": "whoosh_heavy", "pitch": 1.1},
+		"air": {"shape": "meteor_drop", "wind": 0.2, "active": 0.1, "follow": 0.14, "hold": 0.2, "ret": 0.3,
+			"dmg": 1.2, "knock": 1.2, "stop": 0.13, "blood": 1.4, "heavy": true, "shockwave": [3.0, 0.7],
+			"sfx": "whoosh_heavy", "pitch": 0.7},
 	},
 	"sickle": {
 		"tempo": 0.42, "beat": 0.85,   # the quickest beat

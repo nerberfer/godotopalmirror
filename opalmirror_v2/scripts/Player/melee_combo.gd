@@ -834,6 +834,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if _can_chain() and not _sloppy:
 				# your turn: hold it until just after your next beat (spends its poise)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK, 0.5 if _ctx != "" else 1.0)
+			if float(_step.get("launch", 0.0)) > 0.0:
+				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
 				enemy.stagger(float(_step.stagger))
 			if float(_step.get("slow", 0.0)) > 0.0:
@@ -937,12 +939,14 @@ func _flip_pose(p: Array) -> Array:
 	return [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
 
 
-## A ground shockwave in front of you (maul slams): hurts and staggers everything nearby.
+## A ground shockwave in front of you (mace slams), or all round you (shockwave [r, dmg, true]):
+## hurts and staggers everything nearby.
 func _shockwave() -> void:
 	var sw: Array = _step.shockwave
 	var radius := float(sw[0])
 	var fwd := _flat_forward()
-	var from := player.global_position + fwd * 1.7 + Vector3.UP * 0.5
+	var around: bool = sw.size() > 2 and bool(sw[2])     # a ring all round you, not a patch in front
+	var from := player.global_position + (Vector3.ZERO if around else fwd * 1.7) + Vector3.UP * 0.5
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 4.0, 1)
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
@@ -961,7 +965,7 @@ func _shockwave() -> void:
 		_hit_ids[enemy.get_instance_id()] = true
 		if not enemy.is_dead:
 			enemy.stagger(0.3)
-	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * 0.6)
+	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * (1.0 if around else 0.6))
 	Sfx.play_at("land_heavy", pt)
 	player.add_shake(0.35)
 
