@@ -38,11 +38,13 @@ var room_ruin: Array = []       # room index -> its level (1..3)
 var _ruin := 1                  # the level of the room or hallway being built
 var _wear := RandomNumberGenerator.new()   # its own stream, so the layout never shifts with it
 const RUIN_NAMES := ["", "worn", "ruined", "collapsed"]
-## kit pieces with worn variants (<piece>_worn / _ruined / _collapsed), and how often each
-## stage turns up at each level: [intact, worn, ruined, collapsed]
-const WEARS := {"balustrade": true, "arch_arcade": true}
+## kit pieces with worn variants, and how many of each stage (<piece>_worn / _ruined /
+## _collapsed when there's one, else _worn_a, _worn_b, ...); then how often each stage turns
+## up at each level: [intact, worn, ruined, collapsed]
+const WEARS := {"balustrade": 1, "arch_arcade": 1, "drum_fallen": 2, "pier_capital": 2}
 const WEAR_MIX := [[], [0.45, 0.45, 0.1, 0.0], [0.1, 0.3, 0.45, 0.15], [0.0, 0.15, 0.4, 0.45]]
 var _force_stage := -1           # (set just before a _kit call: that piece's stage of wear)
+var _stage_cap := 3              # (likewise: the most worn it may be; a capital carrying an arch stays whole enough to)
 ## the chance a terrace has a route up its wall: a heap of fallen stone under a gap where
 ## the balustrade fell, by level; and how many loose mounds of it lie about a room
 const ROUTE_CHANCE := [0.0, 0.0, 0.4, 0.6]
@@ -348,21 +350,32 @@ func _mesh(piece: String) -> Mesh:
 	return _meshes[piece]
 
 
-## Place a kit piece. collide: "mesh" (exact, only for unscaled pieces), "none", or
+## Place a kit piece. collide: "mesh" (the piece's own collision boxes, written down in
+## tools/kit/boxes and stored in its glb; its exact mesh if it has none), "none", or
 ## [Shape3D, local Transform3D].
 func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
 	if WEARS.has(piece):
-		var stage := _wear_stage() if _force_stage < 0 else _force_stage
+		var stage := mini(_wear_stage() if _force_stage < 0 else _force_stage, _stage_cap)
 		_force_stage = -1
+		_stage_cap = 3
 		if stage > 0:
-			piece += "_" + RUIN_NAMES[stage]
+			var n_var: int = WEARS[piece]
+			piece += "_" + RUIN_NAMES[stage] + ("" if n_var == 1 else "_" + "abcdefgh"[_wear.randi() % n_var])
 			if _wear.randf() < 0.5:                 # seen from the other side (the pieces are symmetric front to back)
 				xf.basis = xf.basis * Basis(Vector3.UP, PI)
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + String(_room.wall), []).append(xf)
 	if collide is String and collide == "mesh" and _boxes.has(piece):
 		for b in _boxes[piece]:
-			_bodies.append([b[0], xf * b[1], piece])
+			var bx: Transform3D = xf * b[1]
+			var sc := bx.basis.get_scale()
+			if not sc.is_equal_approx(Vector3.ONE):
+				# a stretched piece: stretch the box itself (a scaled collision shape misbehaves)
+				var big := BoxShape3D.new()
+				big.size = (b[0] as BoxShape3D).size * sc
+				_bodies.append([big, Transform3D(bx.basis.orthonormalized(), bx.origin), piece])
+			else:
+				_bodies.append([b[0], bx, piece])
 	elif collide is String and collide == "mesh":
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(_faces[piece])
@@ -401,6 +414,7 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 	if broken:
 		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
 	else:
+		_stage_cap = 1                         # it carries an arch or a bridge: chipped at most
 		_kit(kind + "_capital", _upright(at + Vector3.UP * shaft_top, yaw), "none")
 	var h := shaft_top + (1.1 if broken else 0.58)
 	var cyl := CylinderShape3D.new()

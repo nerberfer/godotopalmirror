@@ -23,6 +23,9 @@ class M:
         self.bm = bmesh.new()
         self.members = []           # slender parts (for wear: where a snap can happen)
         self.blocks = False
+        self.lathes = []            # [first vert, end vert]: turned stones (balusters, shafts)
+        self.sweeps = []            # [path, normals, stones, first vert, end vert]: curved stone runs
+                                    # (kit_boxes.py writes their joint lines down from these)
 
     def _member(self, kind, at, length, thick):
         self.members.append({'kind': kind, 'at': at, 'length': length, 'thick': thick, 'slender': length > 3.0 * thick})
@@ -38,6 +41,8 @@ class M:
 
     def lathe(self, prof, sides=8, rot=math.pi / 8, at=Vector(), caps=True):
         """prof: [(z, r), ...] bottom to top."""
+        self.bm.verts.ensure_lookup_table()
+        self.lathes.append([len(self.bm.verts), len(self.bm.verts) + len(prof) * sides])   # (kit_boxes.py: one upright box each)
         rings = []
         for z, r in prof:
             rings.append([self.v(at + Vector((math.cos(rot + 2 * math.pi * i / sides) * r, math.sin(rot + 2 * math.pi * i / sides) * r, z))) for i in range(sides)])
@@ -77,6 +82,8 @@ class M:
             b = t.cross(n).normalized()
             ring_pts.append([p + n * u + b * w for u, w in profile])
         m = len(profile)
+        self.bm.verts.ensure_lookup_table()
+        v_first = len(self.bm.verts)
         if stones:
             self.blocks = True          # built of separate blocks (wear lets whole stones fall)
         groups = [(0, len(path) - 1)] if not stones else [(k, min(k + stones, len(path) - 1)) for k in range(0, len(path) - 1, stones)]
@@ -100,6 +107,7 @@ class M:
                     return path[k].lerp(path[k + 1], f), (path[k + 1] - path[k]).normalized()
                 want -= L
         self._member('beam', at, total, thick)
+        self.sweeps.append([[p.copy() for p in path], [n.copy() for n in normals], stones, v_first, len(self.bm.verts)])
         return rings
 
     def finish(self, name, bevel_angle=None):

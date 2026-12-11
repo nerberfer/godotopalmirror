@@ -1,6 +1,7 @@
-"""Add box collision to a kit glb: one oriented box per stone (connected shell), stored as
-empty nodes named col_box_<n> whose transform carries the box (scale = full size). The mesh
-and its binary data are untouched. Usage: python3 glb_boxes.py in.glb out.glb"""
+"""Helpers for kit collision boxes (used by kit_boxes.py): reading a glb's mesh, telling its
+separate stones apart, testing points against them, growing a box inside a stone, and
+writing boxes back as empty nodes named col_box_<n> whose transform carries the box
+(scale = full size). The mesh and its binary data are never touched."""
 import json, struct, sys
 import numpy as np
 
@@ -59,18 +60,6 @@ def inside(pts, tris):
     hit = (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
     return hit.sum(1) % 2 == 1
 
-def fit(V, T, depth=0):
-    R, c, s = obb(V)
-    g = (np.stack(np.meshgrid(*[np.linspace(-0.4, 0.4, 5)] * 3, indexing="ij"), -1).reshape(-1, 3)) * s
-    fill = inside(c + g @ R.T, T).mean()
-    if fill >= 0.72 or depth >= 3 or s.max() < 0.45 or len(V) < 16:
-        return [(R, c, s, fill)]
-    ax = int(np.argmax(s))
-    side = ((V - c) @ R[:, ax]) > 0
-    if side.all() or not side.any():
-        return [(R, c, s, fill)]
-    return fit(V[side], T, depth + 1) + fit(V[~side], T, depth + 1)
-
 def obb(V):
     """smallest of: upright (yaw only) boxes and the principal-axis box"""
     best = None
@@ -90,28 +79,66 @@ def obb(V):
             best = (vol, R, c + R @ ((lo + hi) / 2), hi - lo)
     return best[1], best[2], best[3]
 
-def main(src, dst):
-    js, bin_ = read(src)
-    mnode = next(i for i, n in enumerate(js["nodes"]) if "mesh" in n)
-    assert all(k not in js["nodes"][mnode] for k in ("rotation", "scale", "matrix")) and not any(js["nodes"][mnode].get("translation", [0, 0, 0])), "mesh node must be at the origin"
-    P, I = [], []
-    for pr in js["meshes"][js["nodes"][mnode]["mesh"]]["primitives"]:
-        p = acc(js, bin_, pr["attributes"]["POSITION"]).astype(np.float64)
-        I.append(acc(js, bin_, pr["indices"]).astype(np.int64) + sum(len(x) for x in P)); P.append(p)
-    P = np.vstack(P); I = np.concatenate(I)
+def grow_box(V, T, seed=None):
+    """The biggest box (axis-aligned in these coordinates) grown inside one stone; see
+    simple_boxes. Returns (lo, hi) or None."""
+    g2 = np.stack(np.meshgrid(np.linspace(0, 1, 6), np.linspace(0, 1, 6), indexing="ij"), -1).reshape(-1, 2)
+    if True:
+        lo0, hi0 = V.min(0), V.max(0)
+        ext = hi0 - lo0
+        c = (lo0 + hi0) / 2 if seed is None else seed
+        if not inside(c[None], T)[0]:
+            return None
+        lo = c - 0.005; hi = c + 0.005
+        def face_ok(a, side, lo, hi):
+            o = [k for k in range(3) if k != a]
+            pts = np.zeros((len(g2), 3))
+            pts[:, a] = lo[a] if side == 0 else hi[a]
+            for t, k in enumerate(o):
+                pts[:, k] = lo[k] + g2[:, t] * (hi[k] - lo[k])
+            return inside(pts, T).all()
+        order = list(np.argsort(-ext))
+        def grow(lo, hi, phase):
+            grew = True
+            while grew:
+                grew = False
+                for a in phase:
+                    for side in (0, 1):
+                        nlo, nhi = lo.copy(), hi.copy()
+                        if side == 0: nlo[a] = max(lo[a] - 0.01, lo0[a])
+                        else: nhi[a] = min(hi[a] + 0.01, hi0[a])
+                        if ((nlo != lo).any() or (nhi != hi).any()) and face_ok(a, side, nlo, nhi):
+                            lo, hi = nlo, nhi; grew = True
+            return lo, hi
+        lo, hi = grow(lo, hi, [order[0]])
+        L = order[0]
+        best = None
+        # a broken end can stop the box widening: try it a little shorter at either end
+        for t0 in (0.0, 0.1, 0.2, 0.3):
+            for t1 in (0.0, 0.1, 0.2, 0.3):
+                a_lo, a_hi = lo.copy(), hi.copy()
+                span = hi[L] - lo[L]
+                a_lo[L] += span * t0; a_hi[L] -= span * t1
+                a_lo, a_hi = grow(a_lo, a_hi, order[1:])
+                a_lo, a_hi = grow(a_lo, a_hi, order)
+                v = np.prod(a_hi - a_lo)
+                if best is None or v > best[0] * 1.15:
+                    best = (v, a_lo, a_hi)
+        lo, hi = best[1], best[2]
+        if (hi - lo).min() < 0.03:
+            return None
+        return lo, hi
+
+
+def write_boxes(js, bin_, dst, boxes):
+    """Add the boxes [(R, centre, size, _)] to the glb as col_box nodes and write it out."""
     js["nodes"] = [n for n in js["nodes"] if not n.get("name", "").startswith("col_box")]
     scene = js["scenes"][js.get("scene", 0)]
     scene["nodes"] = [i for i in scene["nodes"] if i < len(js["nodes"])]
     out = []
-    boxes = []
-    for V, T in shells(P, I):
-        if len(V) >= 8:
-            boxes += fit(V, T)
-    fills = []
     for R, c, s, fl in boxes:
         if s.min() < 0.04:
             continue
-        fills.append(fl)
         # quaternion from R (columns = box axes)
         m = R; t = np.trace(m)
         if t > 0:
@@ -129,8 +156,5 @@ def main(src, dst):
     b = bin_ + b"\0" * (-len(bin_) % 4)
     blob = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(j) + 8 + len(b)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(b), 0x004E4942) + b
     open(dst, "wb").write(blob)
-    lo, hi = P.min(0), P.max(0)
-    print("%s: %d boxes, fill %.2f-%.2f" % (dst.split("/")[-1], len(out), min(fills), max(fills)))
 
-if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+

@@ -8,9 +8,12 @@ for o in list(bpy.data.objects):
     if o.name.startswith("col_box"):
         bpy.ops.mesh.primitive_cube_add(size=1)
         c = bpy.context.object; c.matrix_world = o.matrix_world
-        c.display_type = 'WIRE'; c.show_in_front = True
         c.data.materials.append(mat)
-        w = c.modifiers.new("w", 'WIREFRAME'); w.thickness = 0.012
+grey = bpy.data.materials.new("g"); grey.diffuse_color = (0.75, 0.75, 0.75, 1)
+for o in list(bpy.data.objects):
+    if o.type == 'MESH' and not o.name.startswith("Cube"):
+        o.data.materials.clear(); o.data.materials.append(grey)
+        o.display_type = 'WIRE'
 lo = mathutils.Vector((9, 9, 9)); hi = -lo
 for o in bpy.data.objects:
     if o.type == 'MESH' and not o.name.startswith("Cube"):
@@ -24,7 +27,7 @@ d = mathutils.Vector((0.9, -2.2, 0.9)).normalized()
 cam.location = ctr + d * r * 3
 cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
 sc.render.engine = 'BLENDER_WORKBENCH'
-sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'MATERIAL'
+sc.display.shading.light = 'STUDIO'; sc.display.shading.show_xray = True; sc.display.shading.xray_alpha = 0.35; sc.display.shading.color_type = 'MATERIAL'
 sc.render.resolution_x = 560; sc.render.resolution_y = 400
 sc.render.filepath = out
 bpy.ops.render.render(write_still=True)

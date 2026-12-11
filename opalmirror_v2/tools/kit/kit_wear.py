@@ -158,7 +158,9 @@ def chip(bm, rng, protect, scale, bite=0.3):
         ss = shells(bm)
         s = rng.choice(ss)
         vs = shell_verts(s)
-        v = rng.choice(vs)
+        # stone goes first at its tops: the higher a corner, the likelier it's knocked off
+        z0 = min(x.co.z for x in vs); z1 = max(x.co.z for x in vs); span = max(z1 - z0, 1e-3)
+        v = rng.choices(vs, weights=[(0.25 + (x.co.z - z0) / span) ** 1.5 for x in vs])[0]
         fn = [f.normal for f in v.link_faces if f in s]
         if len(fn) < 2:
             continue
@@ -305,7 +307,7 @@ def _thickness(faces):
 
 # ---------------- what fell ----------------
 
-def prune(bm, anchors, ground_z, protect=(), crumb=0.12, sliver=0.05):
+def prune(bm, anchors, ground_z, protect=(), crumb=0.12, sliver=0.07):     # (no blades or shards left standing)
     """Remove crumbs and slivers (stone that thin would have crumbled: a blade left between
     two cuts), then everything not resting on the ground (or an anchor box), directly or
     through shells it touches."""
