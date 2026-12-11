@@ -30,6 +30,9 @@ var _release := ""
 var _click_in := -1
 var _armed_seen := 0
 var _errs: Array = []
+var _gaps: Array = []
+var _last_hit_f := -1
+var _known_was := false
 
 func _physics_process(delta: float) -> bool:
 	_f += 1
@@ -58,6 +61,8 @@ func _physics_process(delta: float) -> bool:
 			_last_step = -1
 			_log.clear()
 			_errs.clear()
+			_gaps.clear()
+			_last_hit_f = -1
 			_phase = "place"
 		"place":
 			_t += delta
@@ -92,6 +97,12 @@ func _physics_process(delta: float) -> bool:
 					m.press()                          # the click after the move fires the special
 			if m.armed:
 				_armed_seen += 1
+			var known: bool = m.phase in ["active", "follow"] and m._contact_known
+			if known and not _known_was:
+				if _last_hit_f >= 0 and m.streak > 0:
+					_gaps.append("%.2f" % ((_f - _last_hit_f) / 60.0))
+				_last_hit_f = _f
+			_known_was = known
 			if _cur in ["mixed", "noclick"]:
 				if m.phase == "" and not m.armed and _click_in < 0 and (_cur == "mixed" or _last_step < 0):
 					m.press()
@@ -146,8 +157,9 @@ func _physics_process(delta: float) -> bool:
 						"(" + m._ctx + ")" if m._ctx != "" else "", m.streak, m._finisher, m._beat_mult()])
 			if _t > 4.0:
 				Input.action_release("attack")
-				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s | primed frames %d, now streak %d step %d" % [_cur,
-						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i])
+				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s | primed frames %d, now streak %d step %d | s between chained hits %s" % [_cur,
+						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i,
+						" ".join(_gaps.slice(0, 8))])
 				_armed_seen = 0
 				_click_in = -1
 				_phase = "start"

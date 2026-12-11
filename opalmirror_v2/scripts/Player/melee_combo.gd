@@ -65,6 +65,10 @@ const BEAT_EARLY := 0.07         # s: the beat window opens this long before the
 const BEAT_LATE := 0.08          # ...and closes this long after (hit-stop time comes on top)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
+const BEAT_MIN := 0.7            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
+                                 # never quicker than this (at base attack speed; hit-stop comes on top)
+const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
+const WIND_MAX := 4.0            # this many times its natural length
 const ARM_MIN := 0.3             # s: a primed special stays ready at least this long...
 const ARM_MAX := 0.9             # ...and while the move lasts (dashing, sliding, airborne), up to this
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
@@ -100,6 +104,8 @@ var _finisher := false           # this step is a finisher (last of the chain, o
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
 var _refunded := false           # stamina already handed back for this step
+var _since_beat := 0.0           # step time since the last contact (the beat the next step counts from)
+var _beat_cache := {}            # weapon head -> its beat (step time)
 var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
 var _armed_t := 0.0
@@ -180,6 +186,23 @@ func press() -> void:
 		if not _perfect_next:
 			player.get_tree().call_group("HUD", "beat_miss")
 		_buffered = true
+
+
+## The combo's beat (step time): the weapon's average natural gap from one hit to the next
+## (rest of the strike, follow-through, next wind-up, next strike up to contact), at least BEAT_MIN.
+func _beat_len() -> float:
+	var head := _head()
+	if _beat_cache.has(head):
+		return _beat_cache[head]
+	var c := _chain()
+	var total := 0.0
+	for i in c.size():
+		var a: Dictionary = c[i]
+		var b: Dictionary = c[(i + 1) % c.size()]
+		total += (1.0 - WHIFF_AT) * float(a.active) + float(a.follow) + float(b.wind) + WHIFF_AT * float(b.active)
+	var beat := maxf(total / maxf(c.size(), 1), BEAT_MIN * TEMPO)
+	_beat_cache[head] = beat
+	return beat
 
 
 ## The special version of a step that what you're doing calls for ("dash", "slide", "air",
@@ -382,6 +405,12 @@ func _start_step() -> void:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
 	_contact_known = false
+	if _perfect:
+		# chained on the beat: stretch the wind-up so this hit lands one beat after the last one
+		var natural := _wind_len
+		_wind_len = 0.0
+		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
+		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
 	_contact = _predict_contact()
 	_from_pose = _pose if phase != "" else IDLE_POSE
 	phase = "wind"
@@ -405,6 +434,8 @@ func _physics_process(delta: float) -> void:
 	if player and player.camera and want != _roll_applied:
 		player.camera.rotation.z += want - _roll_applied
 		_roll_applied = want
+	if phase == "" and armed:
+		_since_beat += delta * _speed
 	if armed and not _move_chain:
 		_armed_t += delta
 		if _armed_t > ARM_MAX or (_armed_t > ARM_MIN and player.attack_context() == ""):
@@ -423,7 +454,11 @@ func _physics_process(delta: float) -> void:
 		_apply_pose(clampf(_freeze / maxf(_freeze_len, 0.001), 0.0, 1.0))
 		return
 	_t += delta * _speed
+	var clock_was := _clock
 	_clock += delta * _speed
+	_since_beat += delta * _speed
+	if not _contact_known and clock_was < _contact and _clock >= _contact:
+		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
 	match phase:
@@ -620,6 +655,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if not _contact_known:
 		_contact_known = true
 		_contact = _clock                            # the real contact: the beat is now
+		_since_beat = 0.0
 	var tangent := b - a
 	var push: Vector3
 	if tangent.length() < 0.01:
