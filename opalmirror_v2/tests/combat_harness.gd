@@ -621,7 +621,17 @@ func _setup() -> void:
 			lamp3.light_energy = 2.2
 			player.add_child(lamp3)
 			lamp3.position = Vector3(0, 1.6, 0)
+			if OS.get_environment("JOIN_SHOTS") != "":
+				for l in rg.links:                         # thick doorways, looking through from each side
+					if not l.get("join", false) or shots.size() >= 8:
+						continue
+					var na: Vector3 = l.da.normal
+					shots.append([Vector3(l.da.pos) - na * 7.0 + Vector3.UP * 1.7, Vector3(l.db.pos) + na * 6.0 + Vector3.UP * 1.4])
+					var nb: Vector3 = l.db.normal
+					shots.append([Vector3(l.db.pos) - nb * 4.0 + nb.cross(Vector3.UP) * 2.5 + Vector3.UP * 1.7, Vector3(l.db.pos) + Vector3.UP * 2.5])
 			for sp in rg.spaces:
+				if OS.get_environment("JOIN_SHOTS") != "":
+					break
 				if OS.get_environment("DOOR_WIDE") != "" and sp.kind == OS.get_environment("DOOR_WIDE"):
 					for d in sp.doors:                    # the whole doorway and the wall over it
 						shots.append([d.pos - Vector3(d.normal) * 7.0 + Vector3.UP * 1.6, d.pos + Vector3.UP * 3.5])

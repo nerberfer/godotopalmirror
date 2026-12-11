@@ -21,12 +21,23 @@ const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern 
 
 const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
 const TIER_H := 3.0           # one level up: a great hall's terrace
+const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
+const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
+const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
 const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m bridge spans on piers)
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
 var spaces: Array = []
 var links: Array = []
+var joins: Array = []         # thick doorways: {a, b, pa, na, pb, nb} (2D door spots and outward normals)
+var pruned_links := 0
+var nudged_rooms := 0
+var _clips: Array = []        # this round's hallways with no clear way: [room in the way, where]
+var clipped_links := 0       # (tests) hallways that couldn't find a clear route
+var _propose := false        # door functions: only suggest a doorway, don't add it
+var extra: Array = []         # (tests) links added to join the floor up or give a room a second way in
+var cluster: Array = []       # per room: the group of rooms joined wall to wall (moved as one)
 var start := 0
 var exit := 0
 
@@ -36,21 +47,243 @@ func generate(room_count: int, seed_value: int = -1) -> void:
 		rng.seed = seed_value
 	else:
 		rng.randomize()
+	# build the floor, then check it before it's used: every room reachable from the start
+	# through doorways, every link with its doorway at both ends. A floor that fails is
+	# thrown away and made again (the same seed always gives the same floor)
+	for attempt in 12:
+		_build_graph(room_count)
+		var why := verify()
+		if why == "":
+			return
+		push_warning("RuinGraph: floor rejected (%s), making another" % why)
+	push_error("RuinGraph: no valid floor in 12 attempts")
+
+
+func _build_graph(room_count: int) -> void:
 	spaces.clear()
 	links.clear()
+	joins.clear()
+	extra.clear()
 	var kinds := _plan_kinds(room_count)
 	for i in room_count:
 		spaces.append(_make_space(kinds[i]))
 	_place()
-	var edges := _pick_links()
-	_split_long(edges)
-	_assign_purposes()
-	_ease_heights(edges)
-	for s in spaces:                       # floors on the step grid, so every climb is whole steps
-		s.center.y = snappedf(s.center.y, STEP_RISE)
-	for e in edges:
-		_link(e[0], e[1])
-	_untangle()
+	# link the rooms; a hallway that can't find a clear way round a room (from any doorway
+	# choice) nudges that room aside, and the floor is linked again (a few rounds at most)
+	for round in 4:
+		_clips.clear()
+		spaces.resize(room_count)              # (drop last round's halfway chambers)
+		for sp in spaces:
+			sp.doors = []
+		links.clear()
+		extra.clear()
+		var edges := _pick_links()
+		_split_long(edges)
+		_assign_purposes()
+		_ease_heights(edges)
+		for sp in spaces:                      # floors on the step grid, so every climb is whole steps
+			sp.center.y = snappedf(sp.center.y, STEP_RISE)
+		# thick doorways first, so the other doorways of those rooms keep clear of them
+		edges.sort_custom(func(x, y): return _join_of(x[0], x[1]) != null and _join_of(y[0], y[1]) == null)
+		for e in edges:
+			_link(e[0], e[1])
+		_untangle()
+		if _clips.is_empty() or round == 3:
+			break
+		nudged_rooms += _clips.size()
+		for c in _clips:
+			var r: int = c[0]
+			if r >= room_count:
+				continue                           # (a halfway chamber: it's placed again anyway)
+			var away := _xz(spaces[r].center) - (c[1] as Vector2)
+			away = away.normalized() if away.length() > 0.01 else Vector2.from_angle(rng.randf() * TAU)
+			for k in room_count:
+				if cluster[k] == cluster[r]:
+					spaces[k].center += Vector3(away.x, 0, away.y) * 3.0
+		spaces.resize(room_count)
+		_relax()
+	_prune_through()
+
+
+## Doorway choices on room s for a hallway to room o: aimed straight at it, then turned
+## 25 and 50 degrees either way (repeats dropped).
+func _door_options(s: Dictionary, o: Dictionary, li: int) -> Array:
+	var out := []
+	var to := _xz(o.center) - _xz(s.center)
+	_propose = true
+	for turn in [0.0, 25.0, -25.0, 50.0, -50.0]:
+		var aim := _xz(s.center) + to.rotated(deg_to_rad(turn))
+		var d := _door(s, aim, li, o.center.y)
+		var dup := false
+		for e in out:
+			if Vector3(e.pos).distance_to(d.pos) < 0.5:
+				dup = true
+		if not dup:
+			out.append(d)
+	_propose = false
+	return out
+
+
+static func _path_len(path: PackedVector3Array) -> float:
+	var t := 0.0
+	for k in range(1, path.size()):
+		t += Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+	return t
+
+
+## How many points of a hallway (with its walls, HALL_CLEAR either side of its line) come
+## inside or too near a room's outline: any room for most of its length, and its own two
+## rooms too once it is more than 2.5 m from their doorways (a hallway curling round its
+## own room's corner).
+const HALL_CLEAR := HALL_W * 0.5 + 0.9
+func _clip_count(path: PackedVector3Array, ia: int, ib: int) -> int:
+	var hits := 0
+	var along := 0.0
+	var total := _path_len(path)
+	for k in path.size():
+		if k > 0:
+			along += Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+		var q := Vector2(path[k].x, path[k].z)
+		for r in spaces.size():
+			if (r == ia and along < 2.5) or (r == ib and total - along < 2.5):
+				continue
+			var poly: PackedVector2Array = spaces[r].poly
+			if Geometry2D.is_point_in_polygon(q, poly) or _poly_dist(poly, q) < HALL_CLEAR:
+				hits += 1
+				break
+	return hits
+
+
+## The first room a hallway comes too near (as _clip_count), and where: [room, point] or [].
+func _clip_first(path: PackedVector3Array, ia: int, ib: int) -> Array:
+	var along := 0.0
+	var total := _path_len(path)
+	for k in path.size():
+		if k > 0:
+			along += Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+		var q := Vector2(path[k].x, path[k].z)
+		for r in spaces.size():
+			if (r == ia and along < 2.5) or (r == ib and total - along < 2.5):
+				continue
+			var poly: PackedVector2Array = spaces[r].poly
+			if Geometry2D.is_point_in_polygon(q, poly) or _poly_dist(poly, q) < HALL_CLEAR:
+				return [r, q]
+	return []
+
+
+static func _poly_dist(poly: PackedVector2Array, q: Vector2) -> float:
+	var best := INF
+	for k in poly.size():
+		var c := Geometry2D.get_closest_point_to_segment(q, poly[k], poly[(k + 1) % poly.size()])
+		best = minf(best, c.distance_to(q))
+	return best
+
+
+## A hallway whose curve runs through a third room, or that goes the long way round (over
+## 60 m, or more than twice as far as its doorways are apart), is dropped, as long as every room can still
+## be reached without it (verify() rejects the floor if a clipping one has to stay).
+func _prune_through() -> void:
+	var li := links.size() - 1
+	while li >= 0:
+		var l: Dictionary = links[li]
+		var roundabout := false
+		if not l.get("join", false):
+			var straight := _xz(l.da.pos).distance_to(_xz(l.db.pos))
+			var plen := _path_len(l.path)
+			roundabout = plen > 60.0 or plen > maxf(straight * 2.0, straight + 14.0)
+		var crowds := false
+		if not l.get("join", false):
+			for m in links:
+				if m != l and not m.get("join", false) and _paths_crowd(l.path, m.path):
+					crowds = true
+		if not l.get("join", false) and (_through_room(l) >= 0 or roundabout or crowds) and _reachable_without(li):
+			pruned_links += 1
+			spaces[l.a].doors.erase(l.da)
+			spaces[l.b].doors.erase(l.db)
+			links.remove_at(li)
+		li -= 1
+	for k in links.size():                    # doorways name their link by index
+		links[k].da.link = k
+		links[k].db.link = k
+
+
+## The room (not its own two) that link l's hallway passes through, or -1.
+func _through_room(l: Dictionary) -> int:
+	if l.get("join", false):
+		return -1
+	var path: PackedVector3Array = l.path
+	var along := 0.0
+	var total := _path_len(path)
+	for k in path.size():
+		if k > 0:
+			along += Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+		var q := Vector2(path[k].x, path[k].z)
+		for i in spaces.size():
+			if (i == l.a and along < 2.5) or (i == l.b and total - along < 2.5):
+				continue
+			var poly: PackedVector2Array = spaces[i].poly
+			if Geometry2D.is_point_in_polygon(q, poly) or _poly_dist(poly, q) < HALL_CLEAR - 0.3:
+				return i
+	return -1
+
+
+func _reachable_without(skip: int) -> bool:
+	var adj := {}
+	for k in links.size():
+		if k == skip:
+			continue
+		adj.get_or_add(links[k].a, []).append(links[k].b)
+		adj.get_or_add(links[k].b, []).append(links[k].a)
+	var seen := {start: true}
+	var todo := [start]
+	while not todo.is_empty():
+		var x: int = todo.pop_back()
+		for y in adj.get(x, []):
+			if not seen.has(y):
+				seen[y] = true
+				todo.append(y)
+	return seen.size() == spaces.size()
+
+
+## The floor's final check: "" if it's sound, else what's wrong. Every room must be
+## reachable from the start, have at least one doorway, and every link must have a
+## doorway in each of its rooms and a path between them.
+func verify() -> String:
+	var n := spaces.size()
+	if n == 0:
+		return "no rooms"
+	if start == exit:
+		return "start is the exit"
+	var adj := {}
+	for li in links.size():
+		var l: Dictionary = links[li]
+		if not spaces[l.a].doors.has(l.da) or not spaces[l.b].doors.has(l.db):
+			return "link %d-%d is missing a doorway" % [l.a, l.b]
+		if not l.has("path") or (l.path as PackedVector3Array).size() < 2:
+			return "link %d-%d has no path" % [l.a, l.b]
+		for lj in range(li + 1, links.size()):
+			var m: Dictionary = links[lj]
+			if not l.get("join", false) and not m.get("join", false) and _paths_crowd(l.path, m.path):
+				return "hallways %d-%d and %d-%d run into each other" % [l.a, l.b, m.a, m.b]
+		var thru := _through_room(l)
+		if thru >= 0:
+			return "hallway %d-%d runs into room %d" % [l.a, l.b, thru]
+		adj.get_or_add(l.a, []).append(l.b)
+		adj.get_or_add(l.b, []).append(l.a)
+	var seen := {start: true}
+	var todo := [start]
+	while not todo.is_empty():
+		var x: int = todo.pop_back()
+		for y in adj.get(x, []):
+			if not seen.has(y):
+				seen[y] = true
+				todo.append(y)
+	for i in n:
+		if spaces[i].doors.is_empty():
+			return "room %d (%s) has no doorway" % [i, spaces[i].kind]
+		if not seen.has(i):
+			return "room %d (%s) can't be reached from the start" % [i, spaces[i].kind]
+	return ""
 
 
 # ---------------- spaces ----------------
@@ -61,7 +294,8 @@ func _plan_kinds(n: int) -> Array:
 	var early := ["rotunda", "cavern", "nave", "cavern", "rotunda"]
 	var mid := ["nave", "cavern", "rotunda", "nave"]
 	var grand := ["great", "chasm"]
-	grand.shuffle()
+	if rng.randf() < 0.5:                      # (the floor's own rng: a seed always gives the same floor)
+		grand.reverse()
 	var out := []
 	for i in n:
 		var f := float(i) / maxf(n - 1, 1)
@@ -180,12 +414,27 @@ func _place() -> void:
 	# further on and the exit ends up at the floor's edge
 	var heading := rng.randf() * TAU
 	var at := Vector2.ZERO
+	cluster.clear()
 	for i in spaces.size():
+		cluster.append(i)
 		var s: Dictionary = spaces[i]
 		if i > 0:
 			heading += rng.randf_range(-0.9, 0.9)
+			# about half the time (rooms that can take it): set it wall to wall against the
+			# last room, a thick doorway between them, so a fast line runs straight through
+			if i < spaces.size() - 1 and rng.randf() < JOIN_CHANCE:
+				var joined := false
+				for turn in [0.0, 0.5, -0.5, 1.0, -1.0]:          # (a few headings before giving up)
+					if _try_join(i - 1, i, heading + turn):
+						heading += turn
+						joined = true
+						break
+				if joined:
+					at = _xz(s.center)
+					continue
 			at += Vector2.from_angle(heading) * (float(spaces[i - 1].radius) + float(s.radius) + GAP)
 		s.center = Vector3(at.x, 0, at.y) + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
+		s.poly = outline(s)
 	_relax()
 	# the exit (the last, grandest room) must sit at the floor's edge: if another of the last
 	# rooms ended up further out, trade places with it and settle again
@@ -198,15 +447,20 @@ func _place() -> void:
 	for i in range(maxi(n - 3, 1), n):
 		if _xz(spaces[i].center - mid).length() > _xz(spaces[far_i].center - mid).length():
 			far_i = i
-	if far_i != n - 1:
+	if far_i != n - 1 and cluster[far_i] == far_i and cluster[n - 1] == n - 1 and not _clustered(far_i) and not _clustered(n - 1):
 		var tmp: Vector3 = spaces[far_i].center
 		spaces[far_i].center = spaces[n - 1].center
 		spaces[n - 1].center = tmp
 		_relax()
-	# heights: gentle differences between rooms; hallways climb between them
-	for s in spaces:
-		s.center.y = snappedf(rng.randf_range(-3.5, 3.5), 0.5)
-	spaces[0].center.y = 0.0
+	# heights: gentle differences between rooms; hallways climb between them (rooms joined
+	# wall to wall share one floor height)
+	var hy := {}
+	for i in n:
+		if not hy.has(cluster[i]):
+			hy[cluster[i]] = snappedf(rng.randf_range(-3.5, 3.5), 0.5)
+	var y0: float = hy[cluster[0]]
+	for i in n:
+		spaces[i].center.y = float(hy[cluster[i]]) - y0
 	for s in spaces:
 		s.poly = outline(s)
 
@@ -214,10 +468,14 @@ func _place() -> void:
 ## Push the rooms apart until every pair has room for a hallway between them, pulling them
 ## gently toward the middle so the floor stays compact.
 func _relax() -> void:
+	var n := spaces.size()
 	for it in 600:
 		var moved := false
-		for i in spaces.size():
-			for j in range(i + 1, spaces.size()):
+		var shift := {}
+		for i in n:
+			for j in range(i + 1, n):
+				if cluster[i] == cluster[j]:
+					continue                     # joined wall to wall: they move together
 				var a: Dictionary = spaces[i]
 				var b: Dictionary = spaces[j]
 				var d := Vector2(b.center.x - a.center.x, b.center.z - a.center.z)
@@ -225,13 +483,117 @@ func _relax() -> void:
 				var l := d.length()
 				if l < need:
 					var push := (d / maxf(l, 0.01) if l > 0.01 else Vector2.from_angle(rng.randf() * TAU)) * (need - l) * 0.5
-					a.center -= Vector3(push.x, 0, push.y)
-					b.center += Vector3(push.x, 0, push.y)
+					shift[cluster[i]] = shift.get(cluster[i], Vector2.ZERO) - push
+					shift[cluster[j]] = shift.get(cluster[j], Vector2.ZERO) + push
 					moved = true
-		for s in spaces:
-			s.center *= 0.999
+		# each group moves as one (by its members' summed pushes, shared out), and the whole
+		# floor is pulled gently toward the middle
+		var size := {}
+		var mid := {}
+		for i in n:
+			size[cluster[i]] = size.get(cluster[i], 0) + 1
+			mid[cluster[i]] = mid.get(cluster[i], Vector2.ZERO) + _xz(spaces[i].center)
+		for i in n:
+			var c: int = cluster[i]
+			var mv: Vector2 = shift.get(c, Vector2.ZERO) / float(size[c]) - mid[c] / float(size[c]) * 0.001
+			spaces[i].center += Vector3(mv.x, 0, mv.y)
 		if not moved and it > 60:
 			break
+	for s in spaces:
+		s.poly = outline(s)
+
+
+func _clustered(i: int) -> bool:
+	for k in spaces.size():
+		if k != i and cluster[k] == cluster[i]:
+			return true
+	return false
+
+
+## Set room j against room i (already placed) along heading: a doorway in i's wall facing
+## that way, j turned so a doorway of its own faces it squarely, JOIN metres apart, both
+## doorways in their usual places (a nave's bay or end, a rotunda's face). Rejected (and
+## j placed as usual) if it would touch any other room.
+func _try_join(i: int, j: int, heading: float) -> bool:
+	var a: Dictionary = spaces[i]
+	var b: Dictionary = spaces[j]
+	if not (String(a.kind) in JOINABLE and String(b.kind) in JOINABLE):
+		return false
+	a.poly = outline(a)
+	var h := _hit(a, Vector2.from_angle(heading))
+	var pa: Vector2 = h[0]
+	if String(a.kind) == "nave":
+		pa = _nave_bay(a, pa)
+	var na: Vector2 = h[1]
+	for jn in joins:                                         # (keep clear of its other thick doorway)
+		var other_p = null
+		if jn.a == i:
+			other_p = _xz(a.center) + jn.ra
+		elif jn.b == i:
+			other_p = _xz(a.center) + jn.rb
+		if other_p != null and (other_p as Vector2).distance_to(pa) < DOOR_W + 2.0:
+			return false
+	var pb := pa + na * JOIN                                 # j's doorway, facing back at i's
+	var nb := -na
+	match String(b.kind):
+		"rotunda", "chamber":
+			var sides: int = b.get("sides", 8)
+			# face 0's middle (between corners 0 and 1) faces outward along angle + half a side
+			b.angle = nb.angle() - PI / sides
+			var c := pb + na * float(b.r) * cos(PI / sides)
+			b.center = Vector3(c.x, 0, c.y)
+		"nave":
+			var bay: float = b.bay
+			var nbays := int(floor((float(b.length) - 2.0) / bay))
+			if rng.randf() < 0.5:                            # through its end wall, down its length
+				b.angle = na.angle()
+				var c := pb + na * float(b.length) * 0.5
+				b.center = Vector3(c.x, 0, c.y)
+			else:                                            # into the middle of a bay in a side wall
+				b.angle = na.angle() - PI * 0.5
+				var u := -nbays * bay * 0.5 + (rng.randi_range(1, nbays - 2) + 0.5) * bay
+				var c := pb - Vector2(u, -float(b.width) * 0.5).rotated(b.angle)
+				b.center = Vector3(c.x, 0, c.y)
+		"cavern":
+			b.angle = rng.randf() * TAU
+			b.center = Vector3.ZERO
+			b.poly = outline(b)
+			var hb := _hit(b, nb)
+			var off: Vector2 = pb - (hb[0] as Vector2)
+			b.center = Vector3(off.x, 0, off.y)
+	b.poly = outline(b)
+	# the doorway must land where the room's own rules would put one
+	var check := _hit(b, nb)
+	if (check[0] as Vector2).distance_to(pb) > 0.3:
+		return false
+	if String(b.kind) != "cavern" and (check[1] as Vector2).dot(nb) < 0.98:
+		return false                     # (a cavern's wall is straightened onto the doorway's line)
+	# nothing else touched: grown outlines clear of every other placed room
+	var grown := Geometry2D.offset_polygon(b.poly, 1.0)
+	for k in j:
+		var other: Dictionary = spaces[k]
+		if not other.has("poly"):
+			continue
+		if k == i:
+			if not Geometry2D.intersect_polygons(b.poly, other.poly).is_empty():
+				return false
+			continue
+		if not grown.is_empty() and not Geometry2D.intersect_polygons(grown[0], other.poly).is_empty():
+			return false
+		if _xz(b.center).distance_to(_xz(other.center)) < float(b.radius) + float(other.radius) + GAP:
+			return false
+	var cid: int = cluster[i]
+	cluster[j] = cid
+	# (doorway spots kept relative to each room's centre: groups move as one while settling)
+	joins.append({"a": i, "b": j, "ra": pa - _xz(a.center), "na": na, "rb": pb - _xz(b.center), "nb": nb})
+	return true
+
+
+func _join_of(i: int, j: int):
+	for jn in joins:
+		if (jn.a == i and jn.b == j) or (jn.a == j and jn.b == i):
+			return jn
+	return null
 
 
 # ---------------- links ----------------
@@ -259,6 +621,14 @@ func _pick_links() -> Array:
 			if ok:
 				cand.append([i, j, a.distance_to(b)])
 	cand.sort_custom(func(x, y): return x[2] < y[2])
+	for jn in joins:                                         # thick doorways are always links
+		var have := false
+		for e in cand:
+			if (e[0] == jn.a and e[1] == jn.b) or (e[0] == jn.b and e[1] == jn.a):
+				have = true
+		if not have:
+			cand.append([mini(jn.a, jn.b), maxi(jn.a, jn.b), 0.0])
+	cand.sort_custom(func(x, y): return (0.0 if _join_of(x[0], x[1]) != null else x[2]) < (0.0 if _join_of(y[0], y[1]) != null else y[2]))
 	var parent := range(n)
 	var find := func(f: Callable, x: int) -> int:
 		while parent[x] != x:
@@ -274,14 +644,92 @@ func _pick_links() -> Array:
 			chosen.append(e)
 		else:
 			spare.append(e)
+	# the clear-line candidates can leave the floor in separate pieces: join each piece to
+	# the rest by its nearest pair of rooms (avoiding any line through a third room when
+	# there's a choice) until it's all one floor
+	while true:
+		var comp := {}
+		for i in n:
+			comp[i] = find.call(find, i)
+		var best := []
+		var best_score := INF
+		for i in n:
+			for j in range(i + 1, n):
+				if comp[i] == comp[j]:
+					continue
+				var a := _xz(spaces[i].center)
+				var b := _xz(spaces[j].center)
+				var gap: float = a.distance_to(b) - float(spaces[i].radius) - float(spaces[j].radius)
+				var blocked := 0.0
+				for k in n:
+					if k != i and k != j and Geometry2D.get_closest_point_to_segment(_xz(spaces[k].center), a, b).distance_to(_xz(spaces[k].center)) < float(spaces[k].radius) + HALL_W:
+						blocked = 1000.0
+				if gap + blocked < best_score:
+					best_score = gap + blocked
+					best = [i, j, a.distance_to(b)]
+		if best.is_empty():
+			break
+		parent[find.call(find, best[0])] = find.call(find, best[1])
+		chosen.append(best)
+		extra.append([best[0], best[1], "joins two pieces"])
 	# start and exit: the two rooms furthest apart along the tree
 	start = 0
 	exit = n - 1
+	# a second way into every room that has only one, where a clear line allows it
+	var deg := {}
+	for e in chosen:
+		deg[e[0]] = deg.get(e[0], 0) + 1
+		deg[e[1]] = deg.get(e[1], 0) + 1
+	for i in n:
+		if deg.get(i, 0) >= 2:
+			continue
+		var added := false
+		for e in spare:
+			if (e[0] == i or e[1] == i) and not chosen.has(e):
+				chosen.append(e)
+				deg[e[0]] = deg.get(e[0], 0) + 1
+				deg[e[1]] = deg.get(e[1], 0) + 1
+				added = true
+				break
+		if added:
+			continue
+		# no clear-line candidate: the nearest room not yet linked to it whose straight line
+		# passes clear of every other room, if it isn't too far
+		var bj := -1
+		var bgap := LONG_HALL
+		for j in n:
+			if j == i or _has_edge(chosen, i, j):
+				continue
+			var a := _xz(spaces[i].center)
+			var b := _xz(spaces[j].center)
+			var gap: float = a.distance_to(b) - float(spaces[i].radius) - float(spaces[j].radius)
+			if gap >= bgap:
+				continue
+			var clear := true
+			for k in n:
+				if k != i and k != j and Geometry2D.get_closest_point_to_segment(_xz(spaces[k].center), a, b).distance_to(_xz(spaces[k].center)) < float(spaces[k].radius) + HALL_W:
+					clear = false
+			if clear:
+				bgap = gap
+				bj = j
+		if bj >= 0:
+			chosen.append([mini(i, bj), maxi(i, bj), _xz(spaces[i].center).distance_to(_xz(spaces[bj].center))])
+			extra.append([mini(i, bj), maxi(i, bj), "second way in"])
+			deg[i] = deg.get(i, 0) + 1
+			deg[bj] = deg.get(bj, 0) + 1
 	for e in spare:
 		if _enough_loops(chosen):
 			break
-		chosen.append(e)
+		if not chosen.has(e):
+			chosen.append(e)
 	return chosen
+
+
+func _has_edge(edges: Array, i: int, j: int) -> bool:
+	for e in edges:
+		if (e[0] == i and e[1] == j) or (e[0] == j and e[1] == i):
+			return true
+	return false
 
 
 func _enough_loops(edges: Array) -> bool:
@@ -363,15 +811,27 @@ func _ease_heights(edges: Array) -> void:
 		for e in edges:
 			var a: Dictionary = spaces[e[0]]
 			var b: Dictionary = spaces[e[1]]
+			if cluster.size() > maxi(e[0], e[1]) and cluster[e[0]] == cluster[e[1]]:
+				continue                         # joined wall to wall: always level
 			var run: float = maxf(_xz(a.center).distance_to(_xz(b.center)) - a.radius - b.radius, 2.0)
 			var dy: float = b.center.y - a.center.y
 			var over := absf(dy) - run * MAX_GRADE
 			if over > 0.0:
-				a.center.y += signf(dy) * over * 0.5
-				b.center.y -= signf(dy) * over * 0.5
+				_lift(e[0], signf(dy) * over * 0.5)
+				_lift(e[1], -signf(dy) * over * 0.5)
 				worst = maxf(worst, over)
 		if worst < 0.01:
 			break
+
+
+## Raise (or lower) a room, and every room joined wall to wall with it.
+func _lift(i: int, dy: float) -> void:
+	if i >= cluster.size():
+		spaces[i].center.y += dy
+		return
+	for k in cluster.size():
+		if cluster[k] == cluster[i]:
+			spaces[k].center.y += dy
 
 
 func _assign_purposes() -> void:
@@ -386,17 +846,60 @@ func _link(i: int, j: int) -> void:
 	var a: Dictionary = spaces[i]
 	var b: Dictionary = spaces[j]
 	var li := links.size()
-	var da := _door(a, _xz(b.center), li, b.center.y)
-	var db := _door(b, _xz(a.center), li, a.center.y)
-	links.append({"a": i, "b": j, "da": da, "db": db})
-	_route(li)
+	var jn = _join_of(i, j)
+	if jn != null:
+		# a thick doorway: the two doorways fixed when the rooms were set together, and a
+		# short level passage straight between them
+		var pi: Vector2 = _xz(a.center) + (jn.ra if jn.a == i else jn.rb)
+		var ni: Vector2 = jn.na if jn.a == i else jn.nb
+		var pj: Vector2 = _xz(b.center) + (jn.rb if jn.a == i else jn.ra)
+		var nj: Vector2 = jn.nb if jn.a == i else jn.na
+		var da := {"link": li, "pos": Vector3(pi.x, a.center.y, pi.y), "normal": Vector3(ni.x, 0, ni.y), "width": DOOR_W}
+		var db := {"link": li, "pos": Vector3(pj.x, b.center.y, pj.y), "normal": Vector3(nj.x, 0, nj.y), "width": DOOR_W}
+		a.doors.append(da)
+		b.doors.append(db)
+		links.append({"a": i, "b": j, "da": da, "db": db, "join": true,
+			"path": PackedVector3Array([da.pos, db.pos]), "flights": []})
+		return
+	# a few doorway choices at each end (turning the aim a little either way); the pair
+	# whose hallway keeps clear of every room's walls and corners wins, the shortest of
+	# those, then the one that faces most squarely
+	var opts_a := _door_options(a, b, li)
+	var opts_b := _door_options(b, a, li)
+	var best := []
+	var best_score := INF
+	for ka in opts_a.size():
+		for kb in opts_b.size():
+			var r := _route_between(opts_a[ka], opts_b[kb])
+			var clip := _clip_count(r[0], i, j)
+			var cross := 0
+			for other in links:
+				if not other.get("join", false) and (_paths_cross(r[0], other.path) or _paths_crowd(r[0], other.path)):
+					cross += 1
+			var score: float = clip * 1000.0 + cross * 400.0 + _path_len(r[0]) + (ka + kb) * 3.0
+			if score < best_score:
+				best_score = score
+				best = [opts_a[ka], opts_b[kb], r]
+	if best_score >= 1000.0:
+		clipped_links += 1
+		var cf := _clip_first(best[2][0], i, j)
+		if not cf.is_empty():
+			_clips.append(cf)
+	a.doors.append(best[0])
+	b.doors.append(best[1])
+	links.append({"a": i, "b": j, "da": best[0], "db": best[1], "path": best[2][0], "flights": best[2][1]})
 
 
 ## The hallway's floor line for link li, from its doorway at a to its doorway at b.
 func _route(li: int) -> void:
 	var l: Dictionary = links[li]
-	var da: Dictionary = l.da
-	var db: Dictionary = l.db
+	var r := _route_between(l.da, l.db)
+	l.path = r[0]
+	l.flights = r[1]
+
+
+## [path, flights] for a hallway from doorway da to doorway db.
+func _route_between(da: Dictionary, db: Dictionary) -> Array:
 	var p0: Vector3 = da.pos
 	var p3: Vector3 = db.pos
 	var run := _xz(p0).distance_to(_xz(p3))
@@ -453,8 +956,7 @@ func _route(li: int) -> void:
 		var q := dense[di - 1].lerp(dense[di], t)
 		q.y = _profile(sd, p0.y, flights)
 		path.append(q)
-	l.path = path
-	l.flights = flights
+	return [path, flights]
 
 
 ## Two hallways leaving the same room can get their doorways in the wrong order, so they
@@ -471,7 +973,7 @@ func _untangle() -> void:
 				for r in [li.a, li.b]:
 					if r == lj.a or r == lj.b:
 						room = r
-				if room < 0 or not _paths_cross(li.path, lj.path):
+				if room < 0 or li.get("join", false) or lj.get("join", false) or not _paths_cross(li.path, lj.path):
 					continue
 				var di: Dictionary = li.da if li.a == room else li.db
 				var dj: Dictionary = lj.da if lj.a == room else lj.db
@@ -485,11 +987,50 @@ func _untangle() -> void:
 						dj[k] = t
 					else:
 						dj.erase(k)
+				var before := [li.path, li.flights, lj.path, lj.flights]
+				var clip0 := _clip_count(li.path, li.a, li.b) + _clip_count(lj.path, lj.a, lj.b)
 				_route(i)
 				_route(j)
+				if _clip_count(li.path, li.a, li.b) + _clip_count(lj.path, lj.a, lj.b) > clip0:
+					for k in ["pos", "normal", "upper"]:             # (undo: it would clip a room)
+						var t = di.get(k)
+						if dj.has(k):
+							di[k] = dj[k]
+						else:
+							di.erase(k)
+						if t != null:
+							dj[k] = t
+						else:
+							dj.erase(k)
+					li.path = before[0]
+					li.flights = before[1]
+					lj.path = before[2]
+					lj.flights = before[3]
+					continue
 				swapped = true
 		if not swapped:
 			return
+
+
+## Two hallways running so close (beyond 3 m from their ends) that their walls would meet.
+static func _paths_crowd(p: PackedVector3Array, q: PackedVector3Array) -> bool:
+	var lp := _path_len(p)
+	var lq := _path_len(q)
+	var ap := 0.0
+	for a in p.size():
+		if a > 0:
+			ap += Vector2(p[a].x - p[a - 1].x, p[a].z - p[a - 1].z).length()
+		if ap < 3.0 or lp - ap < 3.0:
+			continue
+		var aq := 0.0
+		for b in q.size():
+			if b > 0:
+				aq += Vector2(q[b].x - q[b - 1].x, q[b].z - q[b - 1].z).length()
+			if aq < 3.0 or lq - aq < 3.0:
+				continue
+			if absf(p[a].y - q[b].y) < 6.0 and Vector2(p[a].x - q[b].x, p[a].z - q[b].z).length() < HALL_W + 1.0:
+				return true
+	return false
 
 
 static func _paths_cross(p: PackedVector3Array, q: PackedVector3Array) -> bool:
@@ -547,9 +1088,25 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 	var hit: Vector2 = h[0]
 	if String(s.kind) == "nave":
 		hit = _nave_bay(s, hit)
+	# keep clear of the room's other doorways (a thick doorway's spot is fixed early)
+	if String(s.kind) != "cavern":
+		for off in [0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0, 80.0, -80.0]:
+			var hh := _hit(s, dir.rotated(deg_to_rad(off)))
+			var q: Vector2 = hh[0]
+			if String(s.kind) == "nave":
+				q = _nave_bay(s, q)
+			var free := true
+			for d in s.doors:
+				if Vector2(d.pos.x, d.pos.z).distance_to(q) < DOOR_W + 1.0:
+					free = false
+			if free:
+				h = hh
+				hit = q
+				break
 	var d := {"link": link_index, "pos": Vector3(hit.x, s.center.y, hit.y),
 		"normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
-	s.doors.append(d)
+	if not _propose:
+		s.doors.append(d)
 	return d
 
 
@@ -635,7 +1192,8 @@ func _great_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float) 
 	if best.is_empty():                     # (every socket taken: fall back to the ray)
 		var h := _hit(s, dir)
 		best = {"link": link_index, "pos": Vector3(h[0].x, s.center.y, h[0].y), "normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
-	s.doors.append(best)
+	if not _propose:
+		s.doors.append(best)
 	return best
 
 
@@ -668,7 +1226,8 @@ func _chasm_door(s: Dictionary, dir: Vector2, link_index: int) -> Dictionary:
 	if best.is_empty():
 		var h := _hit(s, dir)
 		best = {"link": link_index, "pos": Vector3(h[0].x, s.center.y, h[0].y), "normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
-	s.doors.append(best)
+	if not _propose:
+		s.doors.append(best)
 	return best
 
 

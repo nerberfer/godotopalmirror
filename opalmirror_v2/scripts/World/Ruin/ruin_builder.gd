@@ -56,13 +56,32 @@ const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either
 func build() -> void:
 	rng.seed = g.rng.seed + 17
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# floors: rooms joined wall to wall, and rooms linked on the same level, share one floor
+	# stone (picked for the group's first room), so walking between them never jumps from
+	# one ground to another; walls still vary room to room
+	var root := range(g.spaces.size())
+	var top := func(f: Callable, x: int) -> int:
+		while root[x] != x:
+			x = root[x]
+		return x
+	for l in g.links:
+		if absf(float(g.spaces[l.a].center.y) - float(g.spaces[l.b].center.y)) < 0.01:
+			var ra: int = top.call(top, l.a)
+			var rb: int = top.call(top, l.b)
+			if ra != rb:
+				root[maxi(ra, rb)] = mini(ra, rb)
+	var group_floor := {}
+	for si in g.spaces.size():
+		var r: int = top.call(top, si)
+		if not group_floor.has(r):
+			group_floor[r] = _pick(FLOORS["cave" if g.spaces[r].kind == "cavern" else "built"])
 	for si in g.spaces.size():
 		var s: Dictionary = g.spaces[si]
 		_group = "s%d" % si
 		group_rooms[_group] = [si]
 		var cave: bool = s.kind == "cavern"
 		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
-		s.floor_tex = _pick(FLOORS["cave" if cave else "built"])
+		s.floor_tex = group_floor[top.call(top, si)]
 		_use(s)
 		match String(s.kind):
 			"nave": _nave(s)

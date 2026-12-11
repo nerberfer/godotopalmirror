@@ -17,6 +17,22 @@ func _init() -> void:
 		var g := RuinGraph.new()
 		g.generate(6 + sd % 4, 1000 + sd)
 		var n := g.spaces.size()
+		counts["(hallways with no clear route)"] = counts.get("(hallways with no clear route)", 0) + g.clipped_links
+		counts["(hallways dropped)"] = counts.get("(hallways dropped)", 0) + g.pruned_links
+		examples["(hallways with no clear route)"] = ""
+		examples["(hallways dropped)"] = ""
+		counts["(rooms nudged)"] = counts.get("(rooms nudged)", 0) + g.nudged_rooms
+		examples["(rooms nudged)"] = ""
+		var why := g.verify()
+		if why != "":
+			note.call("floor failed verification", 1000 + sd, why)
+		var deg := {}
+		for l in g.links:
+			deg[l.a] = deg.get(l.a, 0) + 1
+			deg[l.b] = deg.get(l.b, 0) + 1
+		for i in n:
+			if deg.get(i, 0) < 2:
+				note.call("room with one way in", 1000 + sd, "room %d (%s)" % [i, g.spaces[i].kind])
 		# rooms overlapping
 		for i in n:
 			for j in range(i + 1, n):
@@ -27,6 +43,14 @@ func _init() -> void:
 		for li in g.links.size():
 			var l: Dictionary = g.links[li]
 			var path: PackedVector3Array = l.path
+			if g._through_room(l) >= 0:
+				note.call("hallway clips a room", 1000 + sd, "link %d-%d into %d" % [l.a, l.b, g._through_room(l)])
+			if l.get("join", false):
+				counts["(thick doorways)"] = counts.get("(thick doorways)", 0) + 1
+				examples.get_or_add("(thick doorways)", "seed %d" % (1000 + sd))
+				var gap := Vector3(l.da.pos).distance_to(l.db.pos)
+				if absf(gap - RuinGraph.JOIN) > 0.05 or absf(l.da.pos.y - l.db.pos.y) > 0.01 or Vector3(l.da.normal).dot(l.db.normal) > -0.98:
+					note.call("thick doorway misaligned", 1000 + sd, "link %d-%d gap %.2f m" % [l.a, l.b, gap])
 			# each end of the hallway sits on one of its room's doorways, square to the wall
 			for e in 2:
 				var at: Vector3 = path[0] if e == 0 else path[path.size() - 1]
@@ -43,7 +67,11 @@ func _init() -> void:
 					if i == l.a or i == l.b:
 						continue
 					if Geometry2D.is_point_in_polygon(q, g.spaces[i].poly):
-						note.call("hallway through a room", 1000 + sd, "link %d-%d through %d (%s)" % [l.a, l.b, i, g.spaces[i].kind])
+						var why2 := "clear-line link"
+						for ex in g.extra:
+							if (ex[0] == l.a and ex[1] == l.b) or (ex[0] == l.b and ex[1] == l.a):
+								why2 = ex[2]
+						note.call("hallway through a room (%s)" % why2, 1000 + sd, "link %d-%d through %d (%s)" % [l.a, l.b, i, g.spaces[i].kind])
 			for lj in range(li + 1, g.links.size()):
 				var m: Dictionary = g.links[lj]
 				var crossed := false
