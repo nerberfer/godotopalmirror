@@ -83,7 +83,7 @@ const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enem
                                  # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
 const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat plus this
-const SURGE := {"dash": 3.5, "slide": 3.0, "air": 3.0}   # m a movement special surges where you look
+const SURGE := {"dash": 3.5, "slide": 3.0}   # m a dash / slide special surges where you look (not air)
                                  # (step "surge" overrides; the old "lunge" nudge is skipped for them)
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
@@ -849,20 +849,17 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	return true
 
 
-## How far a movement special surges (dash / slide / air specials; the "down" stab doesn't).
+## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
 func _surge_for() -> float:
 	if _ctx == "" or not SURGE.has(_ctx):
 		return 0.0
 	return float(_step.get("surge", SURGE[_ctx]))
 
 
-## Where you look; flat for dash and slide, and for the air special it may dive (never climb).
+## Where you look, flat.
 func _surge_dir() -> Vector3:
 	var f: Vector3 = -player.camera.global_transform.basis.z
-	if _ctx != "air":
-		f.y = 0.0
-	else:
-		f.y = clampf(f.y, -0.7, 0.0)
+	f.y = 0.0
 	return f.normalized() if f.length() > 0.01 else _flat_forward()
 
 
