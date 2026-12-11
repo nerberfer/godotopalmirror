@@ -12,6 +12,7 @@ Headless Godot scripts for checking the game without playing it. Run them from t
 | `reach_test.gd` | Movement range: how far a running jump, dash-jump, dash-jump + air dash, slide-jump and crouch-jump carry you on flat ground. The vault generator's gap sizes come from these numbers; rerun after movement changes. | `godot --headless --path . -s tools/qa/reach_test.gd` |
 | `vault_moves_test.gd` | Movement range: vault mechanics. Guardian: slide under a 1.5 m ceiling (and walking can't), ramp speeds running / sliding / shield-sledding, chimney height with one or two kicks (`QA_KICKS=1`). `QA_CLASS=arcanist`: bolt-jump heights. | `QA_CLASS=guardian godot --headless --path . -s tools/qa/vault_moves_test.gd` |
 | `combo_beat_test.gd` | Sandbox: a bot swings at a tough enemy, clicking on the beat, clicking early, and holding the button. Prints each combo step's streak, finisher and damage multiplier, and the stamina handed back (regen off). | `godot --headless --path . -s tools/qa/combo_beat_test.gd` |
+| `dummy_test.gd` | Sandbox: spawns the F1 Test Dummy, hits it hard and waits; PASS if it is still alive, hasn't moved and the player took no damage. | `godot --headless --path . -s tools/qa/dummy_test.gd` |
 | `screenshot.gd` | Starts a run on `QA_FLOOR` and saves what the player sees to `QA_OUT` (PNG). Needs a real or virtual display (on Linux: `xvfb-run -a godot --path . --rendering-driver opengl3 ...`). | `godot --path . -s tools/qa/screenshot.gd` |
 
 Notes

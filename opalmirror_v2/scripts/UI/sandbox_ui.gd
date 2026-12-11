@@ -17,7 +17,8 @@ const C_BORDER := Color(0.3, 0.28, 0.4)
 const PANEL_SIZE := Vector2(464, 296)
 const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
-		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"]]
+		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
+		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
 	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
@@ -28,6 +29,7 @@ const ENEMY_DESC := {
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted flytrap. Long lash up close; its snare vine yanks you in from range. Dodge through it or break sight.",
+	"dummy": "An Opalbuster that never moves or attacks and can't die. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }
 

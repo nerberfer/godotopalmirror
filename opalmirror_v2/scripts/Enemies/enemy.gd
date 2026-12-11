@@ -81,6 +81,8 @@ var damage_taken_mult := 1.0
 @export var display_name: String = "Enemy"
 var elite_traits: Array = []
 var is_minion := false
+## Sandbox test dummy: no AI, never moves, health refills every frame (see make_dummy).
+var dummy := false
 var base_modulate := Color.WHITE
 var shield_hits := 0
 var _shield_mesh: MeshInstance3D
@@ -183,7 +185,18 @@ func _tick_hitstop(delta: float) -> bool:
 	return false
 
 
+## Sandbox test dummy: switch the AI off and make it unkillable. It still flinches, flashes
+## and shows damage, so hits and combos can be checked against it.
+func make_dummy() -> void:
+	dummy = true
+	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	stop()
+	health_component.set_max(1.0e9, 1.0e9)
+
+
 func _physics_process(delta: float) -> void:
+	if dummy and not is_dead:
+		health_component.health = health_component.MaxHealth
 	if _tick_hitstop(delta):
 		return
 	if attack_timer > 0.0:
@@ -217,6 +230,8 @@ func _physics_process(delta: float) -> void:
 				horiz = to.normalized() * YANK_SPEED
 			else:
 				_yank_t = 0.0
+	if dummy:
+		horiz = Vector3.ZERO                         # knockback and grapple yanks don't shift it
 	if flying:
 		horiz = _pit_hover(delta, horiz)
 	elif is_on_floor() and horiz.length() > 0.05 and _yank_t <= 0.0 and not (_stun > 0.0 and horiz.length() > KNOCK_OVER):

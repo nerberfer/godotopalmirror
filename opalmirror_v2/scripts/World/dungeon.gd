@@ -1347,10 +1347,12 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 	fwd.y = 0.0
 	fwd = fwd.normalized()
 	var spot := _spot_near_player(fwd, 6.0, 0.7)
-	var e: Enemy = ENEMY_SCENES[kind].instantiate()
+	var e: Enemy = ENEMY_SCENES["opalbuster" if kind == "dummy" else kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
+	if kind == "dummy":
+		e.make_dummy()
 	if not traits.is_empty():
 		e.make_elite(traits)
 
