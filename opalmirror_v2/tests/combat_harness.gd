@@ -133,6 +133,42 @@ func _setup() -> void:
 			var sp: Dictionary = rg.spaces[i]
 			print("  ", i, " ", sp.kind, " ", sp.purpose, " y=", sp.center.y, " doors=", sp.doors.size())
 		var shots := []
+		if scenario == "ruinspawn":
+			# spawn checks: generated enemies, sandbox enemy + loot from a room that isn't at height 0
+			var hi_room = rg.spaces[0]
+			for sp in rg.spaces:
+				if absf(sp.center.y) > absf(hi_room.center.y):
+					hi_room = sp
+			at_frame[20] = func():
+				player.global_position = hi_room.center + Vector3(0, 0.2, 0)
+				player.velocity = Vector3.ZERO
+			at_frame[50] = func():
+				dg.sandbox_spawn("opalbuster", [])
+				dg.sandbox_loot(4)
+			at_frame[140] = func():
+				print("room floor y=%.2f  player y=%.2f" % [hi_room.center.y, player.global_position.y])
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					var below = dg.ground_at(e.global_position.x, e.global_position.z, e.global_position.y + 1.0)
+					print("  enemy y=%.2f ground=%.2f %s" % [e.global_position.y, below.y, "OK" if absf(e.global_position.y - below.y) < 0.6 else "OFF"])
+				for d in get_tree().get_nodes_in_group("Pickup") + dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("part_drop")):
+					print("  drop y=%.2f" % d.global_position.y)
+				print("  torches placed: ", dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("torch")).size(), " requested: ", dg.ruin_builder.torches.size())
+			end_frame = 160
+			return
+		if scenario == "ruinarch":
+			# look up at nave arcades from the aisle and the middle (lamp at camera, inspection only)
+			var lamp2 := OmniLight3D.new()
+			lamp2.omni_range = 22.0
+			lamp2.light_energy = 3.0
+			player.add_child(lamp2)
+			lamp2.position = Vector3(0, 1.6, 0)
+			for sp in rg.spaces:
+				if sp.kind != "nave":
+					continue
+				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
+				var ac := ax.cross(Vector3.UP)
+				shots.append([sp.center + ac * 1.0, sp.center + ac * 6.0 + ax * 2.1 + Vector3.UP * 4.0])
+				shots.append([sp.center - ac * 1.0 + ax * 3.0, sp.center - ac * 6.0 + ax * 7.0 + Vector3.UP * 4.0])
 		if scenario == "ruinlit":
 			# close looks at cavern doorways and walls, with a lamp at the camera (inspection only)
 			var lamp := OmniLight3D.new()
@@ -148,11 +184,11 @@ func _setup() -> void:
 					var t := n.cross(Vector3.UP)
 					shots.append([d.pos - n * 6.0, d.pos])
 					shots.append([d.pos - n * 4.0 + t * 3.0, d.pos - t * 3.0])
-		for sp in ([] if scenario == "ruinlit" else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario == "ruinlit" else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
@@ -162,7 +198,7 @@ func _setup() -> void:
 				player.velocity = Vector3.ZERO
 				var to: Vector3 = sh[1] - sh[0]
 				player.head.rotation.y = atan2(-to.x, -to.z)
-				player.camera.rotation.x = deg_to_rad(8)
+				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario == "ruinarch" else deg_to_rad(8)
 			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
 		end_frame = 40 + shots.size() * 12
 		return

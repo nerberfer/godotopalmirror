@@ -150,7 +150,6 @@ func _commit() -> void:
 		(high if kind == "ceil" else low).append([_st[key], _mat(kind, tex), true])
 	low.append([_steps, _mat("floor", "Ground103"), false])
 	low.append([_ramp, null, true])
-	low.append([_iron, PropMesh.iron, false])
 	CorridorBuilder._commit(solid, low)
 	CorridorBuilder._commit(roof, high)
 	# kit pieces: one MultiMesh per piece and stone
@@ -402,21 +401,56 @@ func _doorways(s: Dictionary) -> void:
 
 
 ## A torch fixed to a surface: `on` is a point on the surface (at floor level), `out` points
-## away from it into the room. An iron bracket runs from the surface to the torch, so no
-## torch ever floats. Every torch goes through here.
+## away from it into the room. Torches are only recorded here; place_torches() puts them in
+## once the level's collision exists, by casting a ray at the surface from the room side and
+## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
+## pier shafts and alcoves can never swallow a torch or leave one floating.
+var torches: Array = []      # [on, out, h]
+
 func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 	out.y = 0.0
-	out = out.normalized()
-	var at := on + out * 0.3 + Vector3.UP * h
-	var tch = TORCH_SCENE.instantiate()
-	props.add_child(tch)
-	tch.global_position = at
-	(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
-	(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
-	var side := out.cross(Vector3.UP)
-	var wall := on + Vector3.UP * (h - 0.25)
-	_bar(wall, at - Vector3.UP * 0.12, side, 0.035)                          # the arm
-	_bar(wall - Vector3.UP * 0.12, wall + Vector3.UP * 0.12 + out * 0.02, side, 0.05)   # the wall plate
+	torches.append([on, out.normalized(), h])
+
+
+func place_torches(space: PhysicsDirectSpaceState3D) -> void:
+	var placed: Array[Vector3] = []
+	for t in torches:
+		var on: Vector3 = t[0]
+		var out: Vector3 = t[1]
+		var h: float = t[2]
+		var aim := on + Vector3.UP * h
+		var surf := aim
+		var q := PhysicsRayQueryParameters3D.create(aim + out * 2.5, aim - out * 1.5, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			surf = hit.position
+			var n: Vector3 = hit.normal
+			n.y = 0.0
+			if n.length() > 0.3:
+				out = n.normalized()
+		var at := surf + out * 0.3
+		var crowded := false
+		for p in placed:
+			if p.distance_to(at) < 1.6:
+				crowded = true
+		if crowded:
+			continue
+		placed.append(at)
+		var tch = TORCH_SCENE.instantiate()
+		props.add_child(tch)
+		tch.global_position = at
+		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
+		(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
+		var side := out.cross(Vector3.UP)
+		var wall := surf - Vector3.UP * 0.25
+		_bar(wall, at - Vector3.UP * 0.12, side, 0.035)                          # the arm
+		_bar(wall - Vector3.UP * 0.12, wall + Vector3.UP * 0.12 + out * 0.02, side, 0.05)   # the wall plate
+	var mesh := _iron.commit()
+	if mesh.get_surface_count() > 0:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = PropMesh.iron
+		props.add_child(mi)
 
 
 func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
@@ -469,10 +503,10 @@ func _nave(s: Dictionary) -> void:
 				row.append([p, true])          # no pier here: the arches either side go too
 				continue
 			var broken := rng.randf() < 0.12
-			_pillar("pier", p, pier_top, broken)
+			_pillar("pier", p, pier_top, broken, -float(s.angle))   # square capitals line up with the arches
 			if broken:
 				_fallen(p + ac * side * -1.6)
-			elif k % 2 == 1 and pier_top > TORCH_H + 0.6:
+			elif k % 2 == 1 and k < nb and pier_top > TORCH_H + 0.6:   # not the end piers: the end wall has its own pair
 				_torch(p - ac * side * 0.62, -ac * side)       # matching pairs: the same piers on both arcades
 			row.append([p, broken])
 		for k in row.size() - 1:
@@ -556,7 +590,7 @@ func _rotunda(s: Dictionary) -> void:
 		var inward := (c - p).normalized()
 		if not _near_door(s, poly[k], RuinGraph.DOOR_W * 0.5 + 0.9) and _clear(p + inward * 0.5, 0.5):
 			var broken := rng.randf() < 0.15
-			_pillar("column", p + inward * 0.5, spring, broken)                       # columns ring the walls
+			_pillar("column", p + inward * 0.5, spring, broken, atan2(-inward.z, inward.x))   # columns ring the walls, squared to the room
 			if k % 2 == 0 and not broken:
 				_torch(p + inward * 0.92, inward)                                      # every other column, facing the middle
 	# a low dome in rings, open at the top (an oculus); sometimes caved in wide
@@ -619,15 +653,15 @@ func _cavern(s: Dictionary) -> void:
 	# the standing arch: turn round the room until its spot is clear of every doorway
 	var wall_dir := -dir
 	for tries in 8:
-		var probe := c + wall_dir * (R * 0.66)
+		var probe := c + wall_dir * (R * 0.5)
 		if _clear(probe, 2.6):
 			break
 		wall_dir = wall_dir.rotated(Vector3.UP, TAU / 8.0)
-	var arch_c := c + wall_dir * (R * 0.66)
+	var arch_c := c + wall_dir * (R * 0.5)
 	if _clear(arch_c, 2.6):
 		var t := wall_dir.cross(Vector3.UP)
 		for side: float in [-1.0, 1.0]:
-			_pillar("column", arch_c + t * side * 2.1, 3.2)
+			_pillar("column", arch_c + t * side * 2.1, 3.2, false, atan2(-t.z, t.x))
 		_kit("arch_arcade", Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), arch_c + Vector3.UP * 3.2))
 		_torch(arch_c + t * 2.1 - wall_dir * 0.42, -wall_dir)          # on the arch's column, facing the room
 	for d in s.doors:                                                  # a pair framing every doorway, on the flat rock

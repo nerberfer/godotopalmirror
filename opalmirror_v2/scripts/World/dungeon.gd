@@ -1354,7 +1354,7 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		target = hit.position - fwd * 1.2
 	var e: Enemy = ENEMY_SCENES[kind].instantiate()
 	entities.add_child(e)
-	e.global_position = Vector3(target.x, 0.05, target.z)
+	e.global_position = ground_at(target.x, target.z, player.global_position.y + 1.5) + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if not traits.is_empty():
 		e.make_elite(traits)
@@ -1371,7 +1371,8 @@ func sandbox_loot(count: int = 6) -> void:
 		d.item = ItemDB.roll_part(Game.floor_num, 1.0)
 		entities.add_child(d)
 		var a := TAU * float(i) / float(count)
-		d.global_position = Vector3(player.global_position.x, 0.0, player.global_position.z) + Vector3(cos(a), 0, sin(a)) * 2.5
+		var at := player.global_position + Vector3(cos(a), 0, sin(a)) * 2.5
+		d.global_position = ground_at(at.x, at.z, player.global_position.y + 1.5)
 
 
 func _on_enemy_killed(e: Enemy) -> void:
@@ -1764,6 +1765,7 @@ func sandbox_movement_range() -> void:
 # ---------------- new generator (prototype; see the project doc "level-generator") ----------------
 
 var ruin: RuinGraph = null
+var ruin_builder: RuinBuilder = null
 
 ## Sandbox only for now: a whole floor from RuinGraph + RuinBuilder (no grid, no tiles),
 ## a few enemies in the fight rooms, and an FPS readout.
@@ -1780,6 +1782,7 @@ func _ready_ruin() -> void:
 	var roof := Node3D.new()
 	add_child(roof)
 	var b := RuinBuilder.new()
+	ruin_builder = b
 	b.g = ruin
 	b.solid = nav_region
 	b.roof = roof
@@ -1800,6 +1803,7 @@ func _ready_ruin() -> void:
 	_fps_readout()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	b.place_torches(get_world_3d().direct_space_state)
 	var lo := Vector3(1e9, 1e9, 1e9)
 	var hi := -lo
 	for sp in ruin.spaces:
@@ -1816,18 +1820,46 @@ func _ready_ruin() -> void:
 	nm.agent_max_climb = 0.3
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
-	nav_region.bake_navigation_mesh(false)
-	await nav_region.bake_finished
+	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
 	for i in ruin.spaces.size():
 		var sp: Dictionary = ruin.spaces[i]
 		if sp.purpose != "fight":
 			continue
 		for k in 2:
+			var spot := _clear_spot(sp.center, float(sp.radius) * 0.6, sp.center.y + 1.5)
+			if spot == Vector3.INF:
+				continue
 			var e: Enemy = ENEMY_SCENES[_pick_ruin_enemy()].instantiate()
 			entities.add_child(e)
-			var a := randf() * TAU
-			e.global_position = sp.center + Vector3(cos(a), 0.05, sin(a)) * 2.5
+			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
+
+
+## The ground under a point: cast down from `from_y` (below any ceiling) and return where it
+## lands, so spawns never end up under a floor or floating, whatever height a room sits at.
+func ground_at(x: float, z: float, from_y: float) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, from_y, z), Vector3(x, from_y - 40.0, z), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else Vector3(x, from_y - 1.5, z)
+
+
+## A spot on the ground near `around` with room for an enemy (nothing within 0.7 m at body
+## height): tries a few places, Vector3.INF if none is clear.
+func _clear_spot(around: Vector3, spread: float, from_y: float) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = 0.7
+	for tries in 16:
+		var a := randf() * TAU
+		var r := randf_range(0.0, spread)
+		var g := ground_at(around.x + cos(a) * r, around.z + sin(a) * r, from_y)
+		var pq := PhysicsShapeQueryParameters3D.new()
+		pq.shape = ball
+		pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.1)
+		pq.collision_mask = 1
+		if space.intersect_shape(pq, 1).is_empty():
+			return g
+	return Vector3.INF
 
 
 func _pick_ruin_enemy() -> String:
