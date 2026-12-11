@@ -111,18 +111,26 @@ func _ready() -> void:
 		if bf:
 			bf.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	pixel_font = load(PIXEL_FONT) as FontFile
-	var uf := load(UI_FONT) as FontFile
+	# Godot 4.8 can hold two copies of the UI font: the one the theme gives plain Labels and
+	# the one load() returns. Configure the theme's copy and use it everywhere, or Labels
+	# keep the import defaults (wrong text grid, uneven letter spacing).
+	var uf := ThemeDB.get_default_theme().default_font as FontFile
+	if uf == null or uf.resource_path != UI_FONT:
+		uf = load(UI_FONT) as FontFile
+	ui_font = uf
 	if uf:
 		uf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		uf.hinting = TextServer.HINTING_NORMAL
-		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		# half-step positioning: Godot 4.5+ otherwise snaps each letter to a whole 480x270 UI
+		# pixel (2-3 screen pixels at 1440p), which spaces letters unevenly ("Da ma ge"). Half
+		# steps keep each letter on the text's own pixel grid, as Godot 4.4 did.
+		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_ONE_HALF
 		uf.oversampling = UI_TEXT_GRID          # set to match the window in _fit_text_grid()
 		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
 	# Rich text fakes [b]/[i] by emboldening/slanting the font: on the 2x pixel grid that comes
 	# out far too thick. Every rich-text style gets the plain UI font (a separate, untouched
 	# variation for bold so nothing synthesises weight); bold text stands out by colour instead.
-	ui_font = load(UI_FONT) as FontFile
 	if ui_font:
 		var plain := FontVariation.new()
 		plain.base_font = ui_font
@@ -147,9 +155,10 @@ func _ready() -> void:
 ## (s~5.3) text pixels are 2 screen pixels with ~2.7x the detail, instead of uneven 2-3s.
 func _fit_text_grid() -> void:
 	if ui_font == null:
-		ui_font = load(UI_FONT) as FontFile
-	var win := Vector2(get_tree().root.size)
-	var s := minf(win.x / 480.0, win.y / 270.0)
+		return
+	# the scale Godot actually draws the UI at (more reliable than working it out from the
+	# window size, e.g. when the game runs embedded in the editor)
+	var s := get_tree().root.get_final_transform().x.x
 	if s <= 0.0:
 		return
 	var k := maxf(1.0, floorf(s / UI_TEXT_GRID + 0.001))

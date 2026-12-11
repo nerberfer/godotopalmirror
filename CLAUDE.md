@@ -1,0 +1,37 @@
+# Opal Mirror: notes for Claude
+
+A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_v2/`; `opalmirror/` is the old version.
+
+## People and workflow
+- Drayton (`Drayton's-Branch`) and Noah (`Noahs-Branch`) each push only to their own branch.
+- `playtest` is for shared testing. Claude merges a branch into it only when Drayton asks; it is usually a fast-forward from `Drayton's-Branch`. `main` gets an occasional checkpoint from `playtest`, also only on request.
+- Before working, fetch and bring `Drayton's-Branch` up to date with `origin/playtest` if playtest has new commits (Noah's work).
+- Drayton pulls with GitHub Desktop on Windows, at 2560x1440. To get playtest work, Noah merges `playtest` into his branch; a plain pull won't bring it.
+- Never commit `.import` churn or a `project.godot` rewritten by the editor. Discard it (`git checkout -- opalmirror_v2/assets`).
+- Keep Godot runs few and targeted: they are slow and cost tokens. Prefer `check_all` plus one test or screenshot that covers the change.
+
+## Engine
+- Godot 4.8 (Noah's code uses 4.8-only API such as `Basis.scaled_local`, so 4.4 can't parse the project).
+- The UI is 480x270 with canvas_items stretch and aspect expand. The world renders in `scripts/Visual/world_view.gd` (a SubViewportContainer at 2x detail). Its grow direction must be END, or Godot 4.5+ pushes it into the top-left corner.
+- Since 4.5, Controls grow from their centre unless the grow direction is set.
+
+## Text and font
+- The UI font is `assets/fonts/enchanted_land_opal.otf` (an edited Enchanted Land). Edits are scripted in `tools/fonts/` with fontTools.
+- `Game._fit_text_grid()` sets font oversampling to s/k, where s is the root final-transform scale and k = floor(s/2), so text pixels stay whole screen pixels.
+- Subpixel positioning is ONE_HALF; otherwise 4.5+ spaces letters unevenly.
+- In 4.8 the theme's default font (used by plain Labels) is a different FontFile instance from `load(UI_FONT)`. `Game._ready` configures the theme's copy and uses it as `Game.ui_font`; never configure a separately loaded copy.
+- No faux bold. In-world labels use ReadableLabel with the UI font.
+
+## Systems touched recently
+- Melee combo: `scripts/Player/melee_combo.gd` (TEMPO, beat window, streak/finisher multipliers, stamina refund). The chain continues only on a timed click; a miss restarts it.
+- Crosshair: `scripts/UI/crosshair_arcs.gd` draws the stamina arc (lower left), the off-hand arc (lower right), the approach ring, the ripple and the miss flash. It is wired in `scripts/UI/hud.gd`.
+- Movement, stamina, vaults, Aimed Blink: `scripts/Important/Player.gd` and the vault generator. Gap sizes come from `reach_test`.
+- Noah's level generation: ruin builder, doorways, hallways, bridges.
+
+## QA (`opalmirror_v2/tools/qa/README.md` has the full list)
+- Run from `opalmirror_v2/`. Linux binary in past sessions: `/home/claude/godot48/godot`. If it's missing, download `Godot_v4.8-stable_linux.x86_64.zip` from the godotengine/godot GitHub release `4.8-stable`.
+- On a fresh checkout, first run `godot --headless --path . --import`.
+- `check_all.gd` before every push. Use `screenshot.gd` under `xvfb-run` with `--resolution 2560x1440` for visual checks (`QA_INVENTORY=1` opens the inventory).
+
+## Commits
+Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, and push with `git -c push.negotiate=true push origin "Drayton's-Branch"`.
