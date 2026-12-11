@@ -88,7 +88,7 @@ const BOOTS := {
 const BASE_DASH_COOLDOWN := 1.0
 ## Stamina (spent by dashes, air jumps and repeat wall jumps): bars, and bars per second.
 const BASE_STAMINA := 3.0
-const BASE_STAMINA_REGEN := 0.5     # one bar every 2 s; gear, skills and affixes build on it
+const BASE_STAMINA_REGEN := 0.25    # one bar every 4 s (timed special attacks are the main refill); gear, skills and affixes build on it
 const BASE_WALL_JUMPS := 2
 
 ## ---- Shields (off-hand, right mouse to block) ----

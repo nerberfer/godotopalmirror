@@ -561,12 +561,17 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 
 
 ## perfect: the step was chained on the beat; its trail glows warm.
-func combo_trail(on: bool, perfect: bool = false) -> void:
+## special: a dash/slide/air/down step; its trail is cool opal and lingers a little longer.
+func combo_trail(on: bool, perfect: bool = false, special: bool = false) -> void:
 	_trail_on = on
 	if on:
 		_trail.clear()
 		var c: Color = Game.stats.get("gem_color", Color.WHITE)
-		_trail.tint = Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
+		var tint := Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
+		if special:
+			tint = tint.lerp(Color(0.62, 0.9, 1.0), 0.5 if perfect else 0.75)
+		_trail.tint = tint
+		_trail.life = SwingTrail.LIFE * (1.6 if special else 1.0)
 
 
 func _sample_trail(delta: float) -> void:
@@ -656,6 +661,7 @@ func _show_smear(data: Dictionary) -> void:
 ## edge over the last few frames, fading from the newest sample to the oldest.
 class SwingTrail extends Node2D:
 	const LIFE := 0.1
+	var life := LIFE
 	var tint := Color.WHITE
 	var _a: Array[Vector2] = []
 	var _b: Array[Vector2] = []
@@ -677,7 +683,7 @@ class SwingTrail extends Node2D:
 	func age(delta: float) -> void:
 		for i in _age.size():
 			_age[i] += delta
-		while not _age.is_empty() and _age[0] > LIFE:
+		while not _age.is_empty() and _age[0] > life:
 			_a.pop_front()
 			_b.pop_front()
 			_age.pop_front()
@@ -685,8 +691,8 @@ class SwingTrail extends Node2D:
 
 	func _draw() -> void:
 		for i in range(1, _a.size()):
-			var k0 := 1.0 - _age[i - 1] / LIFE
-			var k1 := 1.0 - _age[i] / LIFE
+			var k0 := 1.0 - _age[i - 1] / life
+			var k1 := 1.0 - _age[i] / life
 			# newest samples brightest; the lower end of the edge a little softer
 			var outer0 := Color(tint, 0.8 * k0 * k0)
 			var outer1 := Color(tint, 0.8 * k1 * k1)

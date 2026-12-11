@@ -3,13 +3,14 @@ class_name WeaponMovesets
 ## Every weapon's attacks, as data. Read by MeleeCombo (scripts/Player/melee_combo.gd).
 ## Tune here: timings, damage, poses, effects. First draft, meant for playtesting.
 ##
-## A moveset has a "chain" (the click / hold combo) and optional context openers:
+## A moveset has a "chain" (the click / hold combo) and optional special steps:
 ##   "dash"  - attack during a dash or just after one
 ##   "slide" - attack while sliding
 ##   "air"   - attack while airborne
 ##   "down"  - attack while airborne and looking well down (Meteor Strike wins if you have it
 ##             and are high enough)
-## An opener replaces the chain's first step; pressing again continues the chain from step 2.
+## A special step replaces whichever chain step you're on (and can be the finisher); the
+## chain carries on from the next step.
 ##
 ## Step fields (timings are seconds at the head's base swing speed; faster hafts/boons speed
 ## them up):

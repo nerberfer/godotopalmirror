@@ -65,8 +65,8 @@ const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
-const BEAT_STAMINA := 0.25       # stamina back when a timed step connects...
-const FINISHER_STAMINA := 0.5    # ...and when a finisher does
+const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
+const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const WEAKSPOT := 0.7            # contact above this share of the body's height = head
 const WHOOSH_LEAD := 0.11
 
@@ -76,7 +76,7 @@ var viewmodel: Viewmodel
 var phase := ""                  # "" = idle
 var step_i := 0                  # chain index of the step playing (0 for openers too)
 var combo_step := 0              # 1-based, for tests / HUD; 0 when idle
-var _ctx := ""                   # opener playing ("dash", "slide", "air", "down") or "" for the chain
+var _ctx := ""                   # special step playing ("dash", "slide", "air", "down") or "" for the plain chain step
 var _step: Dictionary
 var _shape: Dictionary
 var _shape_id := ""
@@ -93,6 +93,8 @@ var _cued := false               # (unused: the approach ring replaced the flash
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
 var _refunded := false           # stamina already handed back for this step
 var _resume_i := -1
+var _resume_perfect := false     # the dash/jump that cancelled the last step was on the beat
+var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _resume_t := 0.0
 var _freeze := 0.0
 var _freeze_len := 0.0
@@ -159,21 +161,27 @@ func press() -> void:
 		_buffered = true
 
 
-## Starts a chain: an opener if what you're doing has one, else resume after a cancel,
-## else step 1.
+## The special version of a step that what you're doing calls for ("dash", "slide", "air",
+## "down"), or "" for the plain chain step.
+func _special() -> String:
+	var ctx: String = player.attack_context()
+	return ctx if ctx != "" and _moveset().has(ctx) else ""
+
+
+## Starts a chain: resume after a dash/jump cancel, else step 1. Either way, if you're dashing,
+## sliding or airborne, the step plays as its special version.
 func _new_chain() -> void:
 	_held = Input.is_action_pressed("attack")
-	var ctx: String = player.attack_context()
-	if ctx != "" and _moveset().has(ctx):
-		_ctx = ctx
-		step_i = 0
-	elif _resume_t > 0.0 and _resume_i > 0 and _resume_i < _chain().size():
-		_ctx = ""
+	_ctx = _special()
+	if _resume_t > 0.0 and _resume_i > 0 and _resume_i < _chain().size():
 		step_i = _resume_i
+		_perfect_next = _resume_perfect           # a dash/jump on the beat counts as the timed click
 	else:
-		_ctx = ""
 		step_i = 0
+		_perfect_next = false
+		_specials.clear()
 	_resume_t = 0.0
+	_resume_perfect = false
 	_start_step()
 
 
@@ -182,7 +190,9 @@ func _beat_mult() -> float:
 	if not _perfect:
 		return 1.0
 	var m: float = float(PERFECT_DMG[mini(streak - 1, PERFECT_DMG.size() - 1)])
-	return m * (FINISHER_DMG if _finisher else 1.0)
+	if _finisher:
+		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
+	return m
 
 
 ## For the HUD's approach ring: x = how close the beat window is (0 when the step starts,
@@ -190,7 +200,7 @@ func _beat_mult() -> float:
 ## clicked, recovering).
 ## True if the next step of the chain would be its last (so timing it makes a finisher).
 func finisher_next() -> bool:
-	return _ctx == "" and step_i + 2 == _chain().size() or (_ctx != "" and _chain().size() == 2)
+	return step_i + 2 == _chain().size()
 
 
 func beat_state() -> Vector2:
@@ -215,8 +225,10 @@ func _on_the_beat() -> bool:
 
 
 ## Dash or jump during the recovery: end the step now, keep your place in the chain.
+## Doing it on the beat counts as the timed click, so the next step keeps the streak.
 func movement_cancel() -> void:
 	if phase in ["follow", "hold", "ret"]:
+		_resume_perfect = _can_chain() and (_on_the_beat() or (_buffered and _perfect_next))
 		_resume_i = step_i + 1 if _can_chain() else -1
 		_resume_t = RESUME_TIME
 		_end_now()
@@ -240,10 +252,11 @@ func _end_now() -> void:
 
 
 func _start_step() -> void:
+	step_i = step_i % _chain().size()
 	if _ctx != "":
 		_step = _moveset()[_ctx]
+		_specials[_ctx] = true
 	else:
-		step_i = step_i % _chain().size()
 		_step = _chain()[step_i]
 	combo_step = step_i + 1
 	_shape_id = _pick_shape(String(_step.shape))
@@ -253,7 +266,7 @@ func _start_step() -> void:
 	_perfect = _perfect_next
 	_perfect_next = false
 	streak = streak + 1 if _perfect else 0
-	_finisher = _perfect and _ctx == "" and not _can_chain()
+	_finisher = _perfect and not _can_chain()
 	_cued = false
 	_refunded = false
 	_clock = 0.0
@@ -354,7 +367,7 @@ func _restart_chain() -> void:
 
 
 func _chain_next() -> void:
-	_ctx = ""
+	_ctx = _special()
 	step_i += 1
 	_start_step()
 
@@ -392,7 +405,7 @@ func _is_spin() -> bool:
 # ---------------- the strike ----------------
 
 func _on_active_start() -> void:
-	viewmodel.combo_trail(true, _perfect)
+	viewmodel.combo_trail(true, _perfect, _ctx != "")
 	var on_floor := player.is_on_floor()
 	var lunge := float(_step.get("lunge", 0.0))
 	if lunge > 0.0 and (on_floor or _ctx == "dash"):
@@ -449,7 +462,7 @@ func _strike_pose(k: float) -> Array:
 		if u1 > u0 and k <= u1:
 			if i != _key_seg:
 				if _key_seg >= 0:
-					viewmodel.combo_trail(true, _perfect)   # jumped across the screen: restart the trail
+					viewmodel.combo_trail(true, _perfect, _ctx != "")   # jumped across the screen: restart the trail
 				_key_seg = i
 			return _lerp_pose(keys[i][1], keys[i + 1][1], clampf((k - u0) / (u1 - u0), 0.0, 1.0))
 	return keys[-1][1]
@@ -529,9 +542,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.stagger(FINISHER_STAGGER)
 		player.add_shake(0.3)
 		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
-	if _perfect and not _refunded:
-		_refunded = true
-		player.stamina = minf(player.stamina + (FINISHER_STAMINA if _finisher else BEAT_STAMINA), player._stamina_max())
+	if _perfect and _ctx != "" and not _refunded:
+		_refunded = true                             # only timed special steps give stamina back
+		player.stamina = minf(player.stamina + SPECIAL_STAMINA, player._stamina_max())
 	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1) \
 		+ (FINISHER_STOP if _finisher else 0.0)
 	if _freeze_len > 0.0 and _hits > landed_now.size():
