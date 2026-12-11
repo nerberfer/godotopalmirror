@@ -6,7 +6,7 @@ extends Control
 ##                 guard as a smooth fill (red while broken / empty)
 ## Both fade out once everything is full and nothing has changed for a moment.
 ##   approach ring - a thin gold ring that closes in on the crosshair during a combo step and
-##                 lands as the beat window opens (MeleeCombo.beat_state); it glows while the
+##                 lands on the blade's contact (MeleeCombo.beat_state); it glows while the
 ##                 window is open, and goes once you've clicked.
 
 const RADIUS := 13.0

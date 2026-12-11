@@ -19,12 +19,13 @@ class_name MeleeCombo
 ##    step 2. Air steps can hold you up briefly (air combos).
 ##  - Cancels: dashing or jumping during a step's recovery ends it at once; press within
 ##    RESUME_TIME and the chain carries on from the next step.
-##  - Rhythm: a click from the moment the blade can hit through the follow-through (and a
-##    moment into the hold) is "on the beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
+##  - Rhythm: a click within BEAT_EARLY / BEAT_LATE of the blade reaching its target is "on the
+##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
+##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
 ##    The chain only moves on with a timed click: a click off the beat (or holding the
 ##    button) starts the combo over from step 1, and only the first click per step counts.
-##    A faint ring closes in on the crosshair from the start of each step and lands as the
-##    beat window opens; it grows warmer and stronger with the streak (orange when the next
+##    A faint ring closes in on the crosshair from the start of each step and lands on
+##    contact (brightening as the window opens); it grows warmer and stronger with the streak (orange when the next
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
 ##    streak) marks a timed step, and its damage numbers are amber with the multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
@@ -57,9 +58,11 @@ const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
-const BEAT_FROM := HIT_FROM      # the beat window opens as the blade can first hit (this far into
-                                 # the strike), so you click on impact...
-const BEAT_HOLD := 0.05          # ...and stays open through the follow-through and this long into the hold
+const BEAT_EARLY := 0.07         # s: the beat window opens this long before the blade reaches the target...
+const BEAT_LATE := 0.08          # ...and closes this long after (hit-stop time comes on top)
+const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
+const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
+const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
@@ -94,6 +97,9 @@ var _clock := 0.0                # step time since this step began (paused by hi
 var _refunded := false           # stamina already handed back for this step
 var _resume_i := -1
 var _resume_perfect := false     # the dash/jump that cancelled the last step was on the beat
+var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
+var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
+var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _resume_t := 0.0
 var _freeze := 0.0
@@ -151,13 +157,13 @@ func press() -> void:
 	if phase == "":
 		if handles_current():
 			_new_chain()
-	elif phase == "wind":
-		pass                                         # mashing during the wind-up does nothing
-	else:
-		if not _buffered:
-			_perfect_next = _on_the_beat()     # only the first click counts: no fishing for the beat
-			if not _perfect_next:
-				player.get_tree().call_group("HUD", "beat_miss")
+	elif not _buffered:
+		if phase == "wind" and _clock - _contact < -(BEAT_EARLY + BEAT_IGNORE) * _speed:
+			return                                   # well before the beat: ignored (no penalty)
+		_perfect_next = _on_the_beat()         # only the first click counts: no fishing for the beat
+		_next_ctx = _special()
+		if not _perfect_next:
+			player.get_tree().call_group("HUD", "beat_miss")
 		_buffered = true
 
 
@@ -206,29 +212,66 @@ func finisher_next() -> bool:
 func beat_state() -> Vector2:
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
-	var open_at := _wind_len + float(_step.active) * BEAT_FROM
-	if _clock < open_at:
-		return Vector2(_clock / open_at, 0.0)
+	var k := clampf(_clock / maxf(_contact, 0.001), 0.0, 1.0)     # the ring lands on contact
 	if _on_the_beat():
-		return Vector2(1.0, 1.0)
+		return Vector2(k, 1.0)
+	if _clock < _contact:
+		return Vector2(k, 0.0)
 	return Vector2(-1.0, 0.0)
 
 
+## The beat is the moment the blade reaches its target: a short window around it.
 func _on_the_beat() -> bool:
-	if phase == "active":
-		return _t >= float(_step.active) * BEAT_FROM
-	if phase == "follow":
+	if phase in ["", "glance"]:
+		return false
+	var d := _clock - _contact
+	return d >= -BEAT_EARLY * _speed and d <= BEAT_LATE * _speed
+
+
+## When (step time) the blade will reach a target: the first point along the strike's path that
+## touches an enemy in reach. Nothing in the way: WHIFF_AT through the strike.
+func _predict_contact() -> float:
+	var active := float(_step.active)
+	var eye: Vector3 = player.camera.global_position
+	var cam_pitch := float(player.camera.rotation.x)
+	var width := float(_shape.width)
+	var u_from := clampf(_t / active, 0.0, 1.0) if phase == "active" else 0.0
+	var enemies: Array = []
+	for node in get_tree().get_nodes_in_group("Enemy"):
+		var e := node as Enemy
+		if e != null and not e.is_dead:
+			enemies.append(e)
+	var prev: Vector2 = _shape.from
+	for i in range(1, PREDICT_SAMPLES + 1):
+		var u := float(i) / PREDICT_SAMPLES
+		var k := _ease_in_out(u)
+		if k < HIT_FROM:
+			continue
+		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
+		if u >= u_from:
+			var reach := _reach_now(k)
+			for e in enemies:
+				var box := _view_box(e, eye, cam_pitch, reach)
+				if box.size != Vector2.ZERO and _touches(prev, p, box, width):
+					return _wind_len + u * active
+		prev = p
+	return _wind_len + WHIFF_AT * active
+
+
+func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
+	if _seg_rect_dist(a, b, box) <= width:
 		return true
-	if phase == "hold":
-		return _t <= BEAT_HOLD
-	return false
+	# spins go past +-180 degrees: check the enemy one turn either way too
+	return _is_spin() and (_seg_rect_dist(a, b, Rect2(box.position + Vector2(360, 0), box.size)) <= width \
+		or _seg_rect_dist(a, b, Rect2(box.position - Vector2(360, 0), box.size)) <= width)
 
 
 ## Dash or jump during the recovery: end the step now, keep your place in the chain.
 ## Doing it on the beat counts as the timed click, so the next step keeps the streak.
 func movement_cancel() -> void:
 	if phase in ["follow", "hold", "ret"]:
-		_resume_perfect = _can_chain() and (_on_the_beat() or (_buffered and _perfect_next))
+		# on the beat, or right after it in the follow-through (a dash can't cut the strike itself)
+		_resume_perfect = _can_chain() and (_on_the_beat() or phase == "follow" or (_buffered and _perfect_next))
 		_resume_i = step_i + 1 if _can_chain() else -1
 		_resume_t = RESUME_TIME
 		_end_now()
@@ -276,6 +319,8 @@ func _start_step() -> void:
 	elif streak == 0:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
+	_contact_known = false
+	_contact = _predict_contact()
 	_from_pose = _pose if phase != "" else IDLE_POSE
 	phase = "wind"
 	_t = 0.0
@@ -314,6 +359,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta * _speed
 	_clock += delta * _speed
+	if not _contact_known and phase in ["wind", "active"]:
+		_contact = _predict_contact()              # you can turn during the swing: keep it current
 	match phase:
 		"wind":
 			var k := _ease_in_out(clampf(_t / _wind_len, 0.0, 1.0))
@@ -368,6 +415,8 @@ func _restart_chain() -> void:
 
 func _chain_next() -> void:
 	_ctx = _special()
+	if _ctx == "":
+		_ctx = _next_ctx                             # e.g. dashed through the hit, dash over by now
 	step_i += 1
 	_start_step()
 
@@ -482,12 +531,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var box := _view_box(enemy, eye, cam_pitch, reach)
 		if box.size == Vector2.ZERO:
 			continue
-		var touched := _seg_rect_dist(a, b, box) <= width
-		if not touched and _is_spin():
-			# spins go past +-180 degrees: check the enemy one turn either way too
-			touched = _seg_rect_dist(a, b, Rect2(box.position + Vector2(360, 0), box.size)) <= width \
-				or _seg_rect_dist(a, b, Rect2(box.position - Vector2(360, 0), box.size)) <= width
-		if not touched:
+		if not _touches(a, b, box, width):
 			continue
 		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.5
 		var q := PhysicsRayQueryParameters3D.create(eye, center, 1)
@@ -496,6 +540,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		landed_now.append(enemy)
 	if landed_now.is_empty():
 		return false
+	if not _contact_known:
+		_contact_known = true
+		_contact = _clock                            # the real contact: the beat is now
 	var tangent := b - a
 	var push: Vector3
 	if tangent.length() < 0.01:

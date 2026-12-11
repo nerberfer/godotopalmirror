@@ -1,25 +1,29 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
-##   timed:  clicks right after impact (on the beat) -> streak, finisher, no stamina back (plain steps)
+##   timed:  clicks the moment the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
 ##   mixed:  as timed, but steps 2+ play as dash attacks -> they can be the finisher (with the
 ##           variety bonus) and each timed one hands back stamina
-##   early:  clicks at the very start of the strike, before the blade can hit -> the combo starts over every swing
+##   early:  clicks during the wind-up, before the beat window -> the combo starts over every swing
+##   late:   clicks at the end of the follow-through (the old timing) -> the combo starts over every swing
 ##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
 ## Prints each step (streak, finisher, damage multiplier) and the stamina gained per run
-## (with stamina regen off, so it's only the special-step refund).
+## (with stamina regen off, so it's only the special-step refund), and how far the predicted
+## contact (end of wind-up) was from the real one, in ms.
 ## Usage: godot --headless --path . -s tools/qa/combo_beat_test.gd
 var _f := 0
 var _p: Node = null
 var _d: Node = null
 var _game: Node = null
 var _phase := "boot"
-var _scen := ["timed", "mixed", "early", "held"]
+var _scen := ["timed", "mixed", "early", "late", "held"]
 var _cur := ""
 var _t := 0.0
 var _last_step := -1
 var _stam0 := 0.0
 var _pressed_this_step := false
 var _log: Array = []
+var _pred := -1.0
+var _errs: Array = []
 
 func _physics_process(delta: float) -> bool:
 	_f += 1
@@ -47,6 +51,7 @@ func _physics_process(delta: float) -> bool:
 			_t = 0.0
 			_last_step = -1
 			_log.clear()
+			_errs.clear()
 			_phase = "place"
 		"place":
 			_t += delta
@@ -82,19 +87,35 @@ func _physics_process(delta: float) -> bool:
 				if m.phase == "":
 					m.press()
 					_pressed_this_step = true
-				elif m.phase == "follow" and not _pressed_this_step:
-					m.press()                     # on the beat (just after impact)
+				elif m.phase in ["active", "follow"] and m._contact_known and not _pressed_this_step:
+					m.press()                     # on the beat: the frame the blade lands
 					_pressed_this_step = true
-			if _cur == "early" and m.phase == "active" and m._t < float(m._step.active) * 0.2 and not _pressed_this_step:
-				m.press()                         # too early: before the blade can hit
-				_pressed_this_step = true
-			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur == "early" and m._t < 0.02):
+			if _cur == "early" and m.phase == "":
+				m.press()
+			if _cur == "early" and m.phase == "wind" and not _pressed_this_step:
+				var d: float = (m._clock - m._contact) / m._speed
+				if d > -(m.BEAT_EARLY + 0.1) and d < -(m.BEAT_EARLY + 0.03):
+					m.press()                     # too early: just before the window opens
+					_pressed_this_step = true
+			if _cur == "late":
+				if m.phase == "" :
+					m.press()
+				elif m.phase == "hold" and not _pressed_this_step:
+					m.press()                     # after the follow-through: too late
+					_pressed_this_step = true
+			if m.phase == "wind" and m._t >= m._wind_len - 0.02:
+				_pred = m._contact
+			if m.phase in ["active", "follow"] and m._contact_known and _pred >= 0.0:
+				_errs.append("%d" % roundi((m._contact - _pred) / m._speed * 1000.0))
+				_pred = -1.0
+			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late"] and m._t < 0.02):
 				_last_step = int(m.step_i)
 				_pressed_this_step = false
 				_log.append("step %d%s streak %d finisher %s x%.2f" % [m.step_i + 1,
 						"(" + m._ctx + ")" if m._ctx != "" else "", m.streak, m._finisher, m._beat_mult()])
 			if _t > 4.0:
 				Input.action_release("attack")
-				print("COMBO %-6s %s | stamina +%.2f" % [_cur, ", ".join(_log.slice(0, 8)), _p.stamina - _stam0])
+				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s" % [_cur, ", ".join(_log.slice(0, 8)),
+						_p.stamina - _stam0, " ".join(_errs.slice(0, 8))])
 				_phase = "start"
 	return false

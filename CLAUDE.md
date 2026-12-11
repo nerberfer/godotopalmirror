@@ -23,7 +23,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - No faux bold. In-world labels use ReadableLabel with the UI font.
 
 ## Systems touched recently
-- Melee combo: `scripts/Player/melee_combo.gd` (TEMPO, beat window, streak/finisher multipliers). The chain continues only on a timed click; a miss restarts it. A dash or jump inside the beat window counts as the timed click.
+- Melee combo: `scripts/Player/melee_combo.gd` (TEMPO, beat window, streak/finisher multipliers). The chain continues only on a timed click; a miss restarts it. The beat is the blade reaching its target (predicted along the swing path, pinned on the real hit), with a BEAT_EARLY/BEAT_LATE window; the crosshair ring lands on it. A dash or jump on the beat or in the follow-through keeps the streak. Timed steps don't speed up (PERFECT_WIND 1.0).
 - Special steps (dash/slide/air/down in `weapon_movesets.gd`) replace whichever chain step you're on and can be the finisher (+10% finisher damage per different special in the chain). Only timed special steps refund stamina (1.0); plain timed hits refund none. Base stamina regen is 0.25/s. Special-step trails are cool opal and linger longer.
 - Crosshair: `scripts/UI/crosshair_arcs.gd` draws the stamina arc (lower left), the off-hand arc (lower right), the approach ring, the ripple and the miss flash. It is wired in `scripts/UI/hud.gd`.
 - Movement, stamina, vaults, Aimed Blink: `scripts/Important/Player.gd` and the vault generator. Gap sizes come from `reach_test`.
