@@ -97,6 +97,15 @@ const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
+const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
+const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
+const CHARGE_MAX := 2.5          # s: it lets go by itself after this long
+const CHARGE_DMG := 2.0          # full charge: damage x this (part charge in between)...
+const CHARGE_KNOCK := 1.6        # ...and knockback x this
+const CHARGE_REACH := 1.5        # full charge cleaves: reach x this, no falloff on extra targets...
+const CHARGE_STAGGER := 0.8      # ...and staggers
+const CHARGE_PULL := 0.3         # the weapon draws back this much past its wind-up pose
+const CHARGE_MOVE := 0.5         # move speed while charging
 const WEAKSPOT := 0.7            # contact above this share of the body's height = head
 const WHOOSH_LEAD := 0.11
 
@@ -156,6 +165,13 @@ var _glance_end: Array = IDLE_POSE
 var _roll := 0.0
 var _roll_applied := 0.0
 var _whooshed := false
+var _press_ms := 0               # when attack was last pressed (Time ticks)
+var _charge_t := 0.0             # s in the charge phase
+var _charge_k := 0.0             # this strike's charge (0 none .. 1 full)
+var _full_said := false
+var _charge_step := 0.0         # step time spent charging (contact comes that much later)
+var _strike_from: Array = []     # a charged strike starts from the drawn-back pose
+var _broken := false             # a charge let go off the beat: the combo ends after this strike
 
 
 func setup(p: Player, vm: Viewmodel) -> void:
@@ -184,15 +200,18 @@ func is_busy() -> bool:
 
 
 func move_mult() -> float:
+	if phase == "charge":
+		return CHARGE_MOVE
 	return ATTACK_MOVE if phase in ["wind", "active", "glance"] else 1.0
 
 
 func _can_chain() -> bool:
-	return step_i + 1 < _chain().size()
+	return not _broken and step_i + 1 < _chain().size()
 
 
 ## Attack pressed.
 func press() -> void:
+	_press_ms = Time.get_ticks_msec()
 	if armed:
 		if phase == "":
 			_fire_armed()
@@ -278,6 +297,10 @@ func finisher_next() -> bool:
 func ring_state() -> Dictionary:
 	if armed:
 		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
+	if phase == "charge":
+		if _held_s() < CHARGE_TAP:
+			return {"mode": ""}
+		return {"mode": "charge", "k": _charge_t / CHARGE_TIME, "late": _charge_t > CHARGE_TIME + CLICK_LATE}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
 	var d := (_clock - _contact) / maxf(_speed, 0.001)          # real seconds from contact
@@ -334,9 +357,9 @@ func _predict_contact() -> float:
 			for e in enemies:
 				var box := _view_box(e, eye, cam_pitch, reach)
 				if box.size != Vector2.ZERO and _touches(prev, p, box, width):
-					return _wind_len + _last_pass(u) * active
+					return _wind_len + _charge_step + _last_pass(u) * active
 		prev = p
-	return _wind_len + _last_pass(WHIFF_AT / _passes()) * active
+	return _wind_len + _charge_step + _last_pass(WHIFF_AT / _passes()) * active
 
 
 ## Multi-pass strikes (rehit: the scissor goes across and back) hit the same spot once per
@@ -374,6 +397,8 @@ func movement(kind: String) -> void:
 	if armed or phase == "glance":
 		return
 	var ctx := _move_special(kind)
+	if phase == "charge":
+		cancel()                                     # backing out of a charge: the move opens a combo
 	var queued := _buffered and _perfect_next
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1)                      # moved on your own beat
@@ -396,6 +421,8 @@ func perfect_block() -> void:
 
 ## The player took damage: a counter primed just now didn't dodge anything after all.
 func player_hit() -> void:
+	if phase == "charge":
+		cancel()                                     # hit while charging: it's lost
 	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE:
 		_disarm()
 	_counter_t = -1.0
@@ -515,6 +542,12 @@ func _start_step() -> void:
 	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
 		_shape = _flipped(_shape)                    # start on the side the blade is on
 	_rings_done = 0
+	_charge_k = 0.0
+	_charge_t = 0.0
+	_charge_step = 0.0
+	_strike_from = []
+	_full_said = false
+	_broken = false
 	var base_speed := float(ItemDB.HEADS[_head()].speed)
 	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * _tempo()
 	_perfect = _perfect_next
@@ -609,9 +642,13 @@ func _physics_process(delta: float) -> void:
 				_whooshed = true
 				Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
 			if _t >= _wind_len:
-				_next_phase("active")
-				_on_active_start()
-				_sweep()
+				if _moveset().get("charge", false) and Input.is_action_pressed("attack"):
+					_next_phase("charge")            # still holding: charge it
+					_extend_holds(CHARGE_TIME + CLICK_LATE + 0.15)
+				else:
+					_strike()
+		"charge":
+			_charge_phase(delta)
 		"active":
 			_sweep()
 		"follow":
@@ -643,7 +680,55 @@ func _physics_process(delta: float) -> void:
 		"glance":
 			_glance_anim()
 	if phase != "":
-		_apply_pose(0.0)
+		_apply_pose(0.35 if phase == "charge" and _charge_t >= CHARGE_TIME else 0.0)
+
+
+func _strike() -> void:
+	_next_phase("active")
+	_on_active_start()
+	_sweep()
+
+
+func _held_s() -> float:
+	return (Time.get_ticks_msec() - _press_ms) / 1000.0
+
+
+## Holding attack at the end of the wind-up: the weapon draws back further while the charge
+## fills (the ring closes in opal and lands when it's full). Letting go strikes. A quick press
+## is just a click; let go with the ring full (or just after) and it's on the beat: the combo
+## carries on. Let go early or late and it still hits, but the combo ends with it.
+func _charge_phase(delta: float) -> void:
+	_charge_t += delta
+	var k := clampf(_charge_t / CHARGE_TIME, 0.0, 1.0)
+	_pose = _lerp_pose(_shape.strike, _shape.wind, 1.0 + CHARGE_PULL * _ease_out(k))
+	if k >= 1.0 and not _full_said:
+		_full_said = true
+		Sfx.play("perfect_block", -6.0, 0.8)
+		viewmodel.kick(0.4)
+	if Input.is_action_pressed("attack") and _charge_t < CHARGE_MAX:
+		return
+	var tap := _held_s() < CHARGE_TAP
+	if not tap:
+		var on_beat := _charge_t >= CHARGE_TIME - CLICK_EARLY and _charge_t <= CHARGE_TIME + CLICK_LATE
+		_charge_k = 1.0 if on_beat else k
+		if not on_beat:
+			_broken = true                           # off the beat: big hit, but the combo ends
+			_perfect = false
+			_finisher = false
+			streak = 0
+			player.get_tree().call_group("HUD", "beat_miss")
+	_strike_from = _pose
+	_charge_step = _clock - _wind_len                # contact comes this much later
+	_strike()
+	_contact = _predict_contact()
+
+
+## Enemies held by the combo stay held through a charge that's let go on time.
+func _extend_holds(t: float) -> void:
+	for node in get_tree().get_nodes_in_group("Enemy"):
+		var e := node as Enemy
+		if e != null and not e.is_dead:
+			e.extend_hold(t)
 
 
 func _chain_next() -> void:
@@ -694,7 +779,9 @@ func _is_spin() -> bool:
 # ---------------- the strike ----------------
 
 func _on_active_start() -> void:
-	viewmodel.combo_trail(true, _perfect, _ctx != "")
+	viewmodel.combo_trail(true, _perfect, _ctx != "" or _charge_k >= 1.0)
+	if _charge_k >= 1.0:
+		player.add_shake(0.12)
 	var on_floor := player.is_on_floor()
 	var lunge := float(_step.get("lunge", 0.0))
 	if lunge > 0.0 and _surge_dist <= 0.0 and (on_floor or _ctx == "dash"):
@@ -709,7 +796,7 @@ func _on_active_start() -> void:
 
 
 func _reach_now(k: float) -> float:
-	var reach := float(Game.stats.reach)
+	var reach := float(Game.stats.reach) * (CHARGE_REACH if _charge_k >= 1.0 else 1.0)
 	if _is_thrust():
 		return reach * lerpf(float(_shape.reach_from), float(_shape.reach_to), k)
 	return reach
@@ -756,7 +843,7 @@ func _sweep() -> void:
 
 func _strike_pose(k: float) -> Array:
 	if not _shape.has("keys"):
-		return _lerp_pose(_shape.wind, _shape.strike, k)
+		return _lerp_pose(_shape.wind if _strike_from.is_empty() else _strike_from, _shape.strike, k)
 	var keys: Array = _shape.keys
 	for i in range(keys.size() - 1):
 		var u0 := float(keys[i][0])
@@ -805,15 +892,15 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		tangent = Vector2(0, -1)
 	else:
 		push = _view_dir_world(tangent.normalized())
-	var knock := float(_step.knock)
+	var knock := float(_step.knock) * lerpf(1.0, CHARGE_KNOCK, _charge_k)
 	if knock < 0.0:
 		push = Vector3.ZERO                          # pulls come straight in
-	var pierce: bool = _step.get("pierce", false) or _is_thrust()
-	var heavy: bool = _step.get("heavy", false)
+	var pierce: bool = _step.get("pierce", false) or _is_thrust() or _charge_k >= 1.0
+	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
-		var mult: float = float(_step.dmg) * fall * _beat_mult()
+		var mult: float = float(_step.dmg) * fall * _beat_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var contact := _contact_point(enemy, eye, b)
 		var head_hit := false
 		if _step.get("weakspot", false):
@@ -838,6 +925,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
 				enemy.stagger(float(_step.stagger))
+			if _charge_k >= 1.0:
+				enemy.stagger(CHARGE_STAGGER)
 			if float(_step.get("slow", 0.0)) > 0.0:
 				enemy.apply_slow(float(_step.slow), 2.0)
 			if _step.get("expose", false):

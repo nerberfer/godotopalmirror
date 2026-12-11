@@ -204,9 +204,15 @@ or charge, jump a stomp's shockwave or a rolling shell, dash or slide under a di
 Do the right move just before it lands (or perfect-block it) and you avoid it and get a
 **COUNTER**: your next click is a timed special that carries on your streak. The wrong move
 doesn't help, and a dash's brief invulnerability only covers attacks you can dash out of.
-- **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
-- **Mace:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
-  (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.
+- **Hatchet:** Cleave (diagonal chop down), Riser (rising backhand), Splitter (overhead chop down the
+  centre). Dash: Running Cut (flat chop at chest height). Slide: Hock Chop at the legs (staggers). Air:
+  Felling, one heavy chop. **Hold attack to charge any step**: the weapon draws back and the ring closes
+  in opal; let go when it's full for double damage that cleaves through to the enemy behind and staggers.
+  Let go on time and the combo carries on; early or late and it still hits, but the combo ends. You walk
+  slowly while charging, a hit cancels it, and a dash, jump or slide backs out of it.
+- **Mace:** Smash (small shockwave in front), Haymaker, Earthshaker finisher (shockwave ring all round
+  you). Dash: Battering Ram (head-first, big stagger). Slide: Uppercut that knocks enemies up. Air:
+  Meteor Drop with a bigger shockwave.
 - **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
   Slide: hamstring (slows). Air: two-turn cyclone.
 - **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault

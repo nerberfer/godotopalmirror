@@ -32,6 +32,7 @@ class_name WeaponMovesets
 ##   vault                       [up, forward]: launches you at the strike (jump multiple, m/s)
 ##   hang                        airborne: holds you up briefly (air combos)
 ##   shockwave                   [radius m, damage mult]: ground shockwave in front at the end
+## Moveset field charge: holding attack through a wind-up charges the step (MeleeCombo.CHARGE_*).
 ##   whoosh                      whoosh sound name (default by shape)
 ## Moveset fields: air_hang (every step holds you up in the air, not just openers);
 ## flip_specials (dash/slide/air/down swings are mirrored to start on the side of the screen
@@ -91,6 +92,48 @@ const SHAPES := {
 		"strike": [Vector2(-180, -10), -92.0, 1.0, 1.0],
 		"follow": [Vector2(-205, 14), -104.0, 0.97, 1.0],
 		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"cleave": {  # hatchet step 1: raised high right, chopped diagonally down to low left
+		"from": Vector2(52, 42), "to": Vector2(-48, -36), "width": 15.0,
+		"wind": [Vector2(28, -50), 46.0, 1.07, 1.0],
+		"strike": [Vector2(-138, 34), -74.0, 1.0, 1.0],
+		"follow": [Vector2(-166, 72), -90.0, 0.97, 1.0],
+		"mirror": "riser", "whoosh": "whoosh_rl",
+	},
+	"riser": {   # hatchet step 2: from low left, a rising backhand cut up to high right, edge leading
+		"from": Vector2(-50, -38), "to": Vector2(48, 44), "width": 15.0,
+		"wind": [Vector2(-170, 66), -92.0, 1.04, -1.0],
+		"strike": [Vector2(32, -54), 54.0, 1.0, -1.0],
+		"follow": [Vector2(54, -62), 70.0, 0.97, -1.0],
+		"mirror": "cleave", "whoosh": "whoosh_lr",
+	},
+	"splitter": {  # hatchet finisher: whipped up overhead from the right, chopped straight down the centre
+		"from": Vector2(2, 58), "to": Vector2(-2, -52), "width": 12.0,
+		"wind": [Vector2(-92, -126), 28.0, 1.16, 1.0],
+		"strike": [Vector2(-112, 58), -40.0, 1.04, 1.0],
+		"follow": [Vector2(-116, 98), -52.0, 1.0, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
+	},
+	"running_cut": {  # hatchet dash: a flat chop at chest height, right to left as you pass
+		"from": Vector2(84, 4), "to": Vector2(-84, 0), "width": 17.0,
+		"wind": [Vector2(52, -44), 84.0, 1.05, 1.0],
+		"strike": [Vector2(-186, -28), -96.0, 1.0, 1.0],
+		"follow": [Vector2(-212, -4), -106.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"hock": {    # hatchet slide: a low hooked chop down at the legs
+		"from": Vector2(62, -18), "to": Vector2(-56, -42), "width": 15.0,
+		"wind": [Vector2(40, 6), 62.0, 1.02, 1.0],
+		"strike": [Vector2(-150, 74), -102.0, 1.0, 1.0],
+		"follow": [Vector2(-172, 100), -112.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"felling": {  # hatchet air: raised far back overhead, one heavy chop driven down past the crosshair
+		"from": Vector2(0, 52), "to": Vector2(0, -64), "width": 16.0,
+		"wind": [Vector2(-80, -134), 36.0, 1.2, 1.0],
+		"strike": [Vector2(-104, 84), -50.0, 1.06, 1.0],
+		"follow": [Vector2(-108, 124), -60.0, 1.02, 1.0],
+		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	"low": {    # low sweep at the legs (slide attacks)
 		"from": Vector2(70, -26), "to": Vector2(-70, -34), "width": 16.0,
@@ -321,21 +364,24 @@ const MOVESETS := {
 	"hatchet": {
 		"tempo": 0.4, "beat": 1.0,   # balanced
 		"air_hang": true,
+		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
+		"flip_specials": true,
 		"chain": [
-			{"shape": "fore", "wind": 0.15, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
+			{"shape": "cleave", "wind": 0.15, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
 				"dmg": 1.0, "knock": 0.45, "stop": 0.065, "blood": 1.0, "lunge": 1.2},
-			{"shape": "back", "wind": 0.1, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
-				"dmg": 1.1, "knock": 0.45, "stop": 0.07, "blood": 1.0, "lunge": 1.0},
-			{"shape": "over", "wind": 0.21, "active": 0.075, "follow": 0.11, "hold": 0.0, "ret": 0.26,
-				"dmg": 1.4, "knock": 1.6, "stop": 0.12, "blood": 1.6, "lunge": 2.2, "heavy": true},
+			{"shape": "riser", "wind": 0.1, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
+				"dmg": 1.1, "knock": 0.45, "stop": 0.07, "blood": 1.0, "lunge": 1.0, "pitch": 1.08},
+			{"shape": "splitter", "wind": 0.2, "active": 0.07, "follow": 0.11, "hold": 0.0, "ret": 0.26,
+				"dmg": 1.5, "knock": 1.4, "stop": 0.12, "blood": 1.6, "lunge": 2.2, "heavy": true, "pitch": 0.95},
 		],
-		"dash": {"shape": "over", "wind": 0.09, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.2,
-			"dmg": 1.3, "knock": 1.0, "stop": 0.09, "blood": 1.3, "lunge": 4.0, "heavy": true},
-		"slide": {"shape": "low", "wind": 0.07, "active": 0.09, "follow": 0.08, "hold": 0.18, "ret": 0.18,
-			"dmg": 0.9, "knock": 0.3, "stop": 0.06, "blood": 1.0, "stagger": 0.5},
-		"air": {"shape": "over", "wind": 0.12, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.2,
-			"dmg": 1.15, "knock": 0.8, "stop": 0.08, "blood": 1.2, "hang": true},
+		"dash": {"shape": "running_cut", "wind": 0.08, "active": 0.1, "follow": 0.1, "hold": 0.18, "ret": 0.2,
+			"dmg": 1.2, "knock": 0.9, "stop": 0.08, "blood": 1.2, "heavy": true, "pitch": 1.05},
+		"slide": {"shape": "hock", "wind": 0.07, "active": 0.09, "follow": 0.08, "hold": 0.18, "ret": 0.18,
+			"dmg": 0.95, "knock": 0.3, "stop": 0.07, "blood": 1.0, "stagger": 0.5, "pitch": 0.92},
+		"air": {"shape": "felling", "wind": 0.14, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.22,
+			"dmg": 1.35, "knock": 1.0, "stop": 0.1, "blood": 1.4, "heavy": true, "hang": true, "pitch": 0.85},
 	},
+
 	"maul": {   # shown as "Mace"
 		"tempo": 0.5, "beat": 1.3,   # heavy, slow beat, but a snappier swing than the light weapons
 		# Impact: crush and scatter groups. Smash (high right -> low centre) -> Haymaker (drawn back

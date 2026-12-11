@@ -645,6 +645,12 @@ func beat_hold(time: float, cost: float) -> bool:
 	return true
 
 
+## Keeps a hold going (no poise spent) while the player charges: only if already held.
+func extend_hold(time: float) -> void:
+	if _hold_t > 0.0:
+		_hold_t = maxf(_hold_t, time)
+
+
 ## Out of poise: shrug off the hold and attack straight away (the enemy's turn).
 func _break_free() -> void:
 	_hold_t = 0.0

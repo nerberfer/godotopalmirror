@@ -129,6 +129,18 @@ func _draw() -> void:
 				var mc := C_RING_ARMED
 				mc.a = 0.22
 				draw_arc(centre, RING_TO, 0.0, TAU, 40, mc, RING_W, false)
+			"charge":                                    # charging: closes in opal, full when it lands
+				var cc := C_RING_ARMED
+				var ck: float = clampf(float(_ring.get("k", 0.0)), 0.0, 1.0)
+				if _ring.get("late", false):
+					cc.a = 0.25
+					draw_arc(centre, RING_TO, 0.0, TAU, 40, cc, RING_W, false)
+				elif ck >= 1.0:
+					cc.a = top + 0.3
+					draw_arc(centre, RING_TO, 0.0, TAU, 40, cc, RING_W * 1.5, false)
+				else:
+					cc.a = lerpf(0.1, top + 0.1, ck)
+					draw_arc(centre, lerpf(RING_FROM, RING_TO, ck * ck * (3.0 - 2.0 * ck)), 0.0, TAU, 40, cc, RING_W, false)
 			"armed":                                     # primed: click before it runs out
 				var ac := C_RING_ARMED
 				ac.a = top + 0.2
