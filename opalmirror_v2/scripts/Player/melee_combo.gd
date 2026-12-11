@@ -143,6 +143,7 @@ var _hits := 0
 var _rehits := 0
 var _key_seg := -1
 var _shock_done := false
+var _rings_done := 0             # slash rings already shown this strike (step "ring")
 var _glance_dir := Vector2.ZERO
 var _glance_end: Array = IDLE_POSE
 var _roll := 0.0
@@ -477,6 +478,9 @@ func _start_step() -> void:
 	combo_step = step_i + 1
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
+	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
+		_shape = _flipped(_shape)                    # start on the side the blade is on
+	_rings_done = 0
 	var base_speed := float(ItemDB.HEADS[_head()].speed)
 	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * _tempo()
 	_perfect = _perfect_next
@@ -500,7 +504,7 @@ func _start_step() -> void:
 		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
 		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
 	_contact = _predict_contact()
-	_from_pose = _pose if phase != "" else IDLE_POSE
+	_from_pose = _pose if phase != "" else _idle_pose()
 	phase = "wind"
 	_t = 0.0
 	_buffered = false
@@ -558,7 +562,7 @@ func _physics_process(delta: float) -> void:
 			_pose = _lerp_pose(_from_pose, _shape.wind, k)
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
-				Sfx.play(_whoosh(), 0.0, sqrt(_speed))
+				Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
 			if _t >= _wind_len:
 				_next_phase("active")
 				_on_active_start()
@@ -582,7 +586,7 @@ func _physics_process(delta: float) -> void:
 				_next_phase("ret")
 		"ret":
 			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
-			_pose = _lerp_pose(_shape.follow, IDLE_POSE, k)
+			_pose = _lerp_pose(_shape.follow, _idle_pose(), k)
 			if _buffered and _perfect_next and _t >= float(_step.ret) * 0.4:
 				_perfect_next = false
 				_new_chain()                         # timed click after the finisher: a fresh combo
@@ -627,6 +631,8 @@ func _apply_pose(tremble: float) -> void:
 
 ## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.
 func _whoosh() -> String:
+	if _step.has("sfx"):
+		return String(_step.sfx)
 	if _is_thrust():
 		return "whoosh_thrust"
 	return "whoosh_heavy" if _head() in ["maul", "pick"] else "whoosh_light"
@@ -683,6 +689,12 @@ func _sweep() -> void:
 		_path_prev = p
 	if not landed and _hits == 0 and k >= WALL_FROM and not _is_spin() and _wall_stop(p):
 		return
+	var rings := int(_step.get("ring", 0))
+	if _rings_done < rings and u >= float(_rings_done) / rings:
+		_rings_done += 1
+		_slash_ring()
+		if _rings_done > 1:
+			Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
 	if u >= 1.0:
 		if _step.has("shockwave") and not _shock_done:
 			_shock_done = true
@@ -809,6 +821,49 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.combo_pogo()
 	player.on_melee_landed()
 	return true
+
+
+## Where the weapon rests, as a combo pose: swings start from and return to it. (Viewmodel
+## offsets the resting weapon per head, e.g. the sickle sits lower; swings use the normal grip.)
+func _idle_pose() -> Array:
+	return [viewmodel.rest_offset(), 0.0, 1.0, 1.0]
+
+
+## A pale ring of cut air round you (spins: shows the strike reaches behind you too).
+func _slash_ring() -> void:
+	var c: Color = Game.stats.get("gem_color", Color.WHITE)
+	FX.slash_ring(player.get_parent(), player.camera.global_position + Vector3.DOWN * 0.55,
+			float(Game.stats.reach) * 0.85, Color(0.9, 0.95, 1.0).lerp(c, 0.25))
+
+
+## Is this shape's wind-up on the other side of the screen from where the blade is now?
+func _wrong_side(sh: Dictionary) -> bool:
+	var c: float = viewmodel.pose_centre_x()
+	var now: float = (_pose[0] as Vector2).x
+	var start: float = ((sh.wind as Array)[0] as Vector2).x
+	return (now < c) != (start < c)
+
+
+## A shape mirrored left-right on screen: its path and every pose.
+func _flipped(sh: Dictionary) -> Dictionary:
+	var f := sh.duplicate(true)
+	f.from = Vector2(-(sh.from as Vector2).x, (sh.from as Vector2).y)
+	f.to = Vector2(-(sh.to as Vector2).x, (sh.to as Vector2).y)
+	for key in ["wind", "strike", "follow"]:
+		f[key] = _flip_pose(sh[key])
+	if sh.has("keys"):
+		var keys: Array = []
+		for kp in sh.keys:
+			keys.append([kp[0], _flip_pose(kp[1])])
+		f.keys = keys
+	return f
+
+
+func _flip_pose(p: Array) -> Array:
+	var c: float = viewmodel.pose_centre_x()
+	var idle := rad_to_deg(viewmodel._idle_rot())
+	var pos: Vector2 = p[0]
+	return [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
 
 
 ## A ground shockwave in front of you (maul slams): hurts and staggers everything nearby.
@@ -1003,7 +1058,7 @@ func _glance_anim() -> void:
 		_glance_end = _pose
 	else:
 		var k := _ease_in_out(clampf((_t - GLANCE_TIME) / (total - GLANCE_TIME), 0.0, 1.0))
-		_pose = _lerp_pose(_glance_end, IDLE_POSE, k)
+		_pose = _lerp_pose(_glance_end, _idle_pose(), k)
 	if _t >= total:
 		_finish(_buffered)
 

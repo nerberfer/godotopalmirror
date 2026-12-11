@@ -94,3 +94,40 @@ static func floor_decal(parent: Node, pos: Vector3, tex: Texture2D, size: float,
 	parent.add_child(mi)
 	mi.global_position = pos + Vector3.UP * 0.04
 	return mi
+
+
+## A flat ring of pale streaks flying outward round a point (a spinning slash's reach).
+static func slash_ring(parent: Node, pos: Vector3, radius: float, color: Color) -> void:
+	var p := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.12, 0.12)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad.material = mat
+	p.mesh = quad
+	p.amount = 48
+	p.lifetime = 0.32
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = radius
+	p.emission_ring_inner_radius = radius * 0.55
+	p.emission_ring_height = 0.05
+	p.gravity = Vector3.ZERO
+	p.spread = 0.0
+	p.initial_velocity_min = 0.0
+	p.initial_velocity_max = 0.0
+	p.radial_accel_min = 8.0
+	p.radial_accel_max = 12.0
+	var fade := Gradient.new()
+	fade.set_color(0, color)
+	fade.set_color(1, Color(color.r, color.g, color.b, 0.0))
+	p.color_ramp = fade
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)

@@ -33,7 +33,11 @@ class_name WeaponMovesets
 ##   hang                        airborne: holds you up briefly (air combos)
 ##   shockwave                   [radius m, damage mult]: ground shockwave in front at the end
 ##   whoosh                      whoosh sound name (default by shape)
-## Moveset fields: air_hang (every step holds you up in the air, not just openers).
+## Moveset fields: air_hang (every step holds you up in the air, not just openers);
+## flip_specials (dash/slide/air/down swings are mirrored to start on the side of the screen
+## the blade is on, so they flow from any step).
+## Step fields (besides timing and damage): knock < 0 pulls the enemy in; ring: n pale slash
+## rings round you during the strike (spins); sfx / pitch: this step's swing sound.
 
 ## Shapes: the blade's path in view angles (x = degrees right of the crosshair, y = degrees
 ## up), its half-width, and poses for the on-screen weapon.
@@ -140,6 +144,44 @@ const SHAPES := {
 		"follow": [Vector2(-80, 30), 178.0, 1.25, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
+	# ---- sickle (reaping: hooks pull in, the finisher and air attack cut all round you) ----
+	"reap": {   # blade laid out flat to the right, hooked and pulled in low and close (sickle step 3)
+		"from": Vector2(50, -8), "to": Vector2(0, -14), "width": 20.0,
+		"wind": [Vector2(-150, 10), 100.0, 0.92, 1.0],
+		"strike": [Vector2(-150, 14), -50.0, 1.15, 1.0],
+		"follow": [Vector2(-165, 24), -60.0, 1.15, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"crescent": {   # sickle finisher: flat to the right, one big arc over and off to the left; hits all round you
+		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-260, -4), "width": 26.0,
+		"wind": [Vector2(-60, -10), 100.0, 1.06, 1.0],
+		"strike": [Vector2(-330, -10), -60.0, 1.0, 1.0],
+		"follow": [Vector2(-360, 0), -70.0, 0.97, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"passing": {    # sickle dash: raised on the left, dragged across and left trailing out to the right
+		"from": Vector2(-35, -4), "to": Vector2(100, -2), "width": 18.0,
+		"wind": [Vector2(-260, -10), 0.0, 1.0, -1.0],
+		"strike": [Vector2(-60, 10), 100.0, 1.0, -1.0],
+		"follow": [Vector2(-20, 24), 110.0, 0.97, -1.0],
+		"mirror": "", "whoosh": "whoosh_lr",
+	},
+	"hamstring": {  # sickle slide: out low to the right, hooked behind the legs and yanked in close
+		"from": Vector2(60, -30), "to": Vector2(2, -36), "width": 18.0,
+		"wind": [Vector2(-80, 30), 100.0, 0.95, 1.0],
+		"strike": [Vector2(-160, 36), -50.0, 1.18, 1.0],
+		"follow": [Vector2(-170, 44), -58.0, 1.18, 1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
+	"scissor": {    # sickle air: an arc across and straight back; each pass hits all round you
+		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-620, 0), "width": 28.0, "rehit": 360.0,
+		"wind": [Vector2(-60, -10), 100.0, 1.06, 1.0],
+		"keys": [[0.0, [Vector2(-60, -10), 100.0, 1.06, 1.0]], [0.45, [Vector2(-330, -10), -60.0, 1.0, 1.0]],
+			[0.55, [Vector2(-330, -10), -60.0, 1.0, -1.0]], [1.0, [Vector2(-60, -10), 100.0, 1.0, -1.0]]],
+		"strike": [Vector2(-60, -10), 100.0, 1.0, -1.0],
+		"follow": [Vector2(-40, 0), 105.0, 0.97, -1.0],
+		"mirror": "", "whoosh": "whoosh_rl",
+	},
 	"spin": {   # all the way round you
 		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-260, -4), "width": 26.0,
 		"wind": [Vector2(40, -20), 64.0, 1.06, 1.0],
@@ -201,23 +243,33 @@ const MOVESETS := {
 	},
 	"sickle": {
 		"tempo": 0.42, "beat": 0.85,   # the quickest beat
-		"air_hang": true,
+		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> hook (reaches
+		# right, pulls in to centre) -> crescent (cocks right, flat sweep across, ring all round).
+		# Specials flip to start on the side the blade is on, so they flow from any step.
+		"air_hang": true, "flip_specials": true,
 		"chain": [
 			{"shape": "fore", "wind": 0.07, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
-				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8},
+				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8,
+				"sfx": "whoosh_light", "pitch": 1.1},
 			{"shape": "back", "wind": 0.06, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
-				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8},
-			{"shape": "fore", "wind": 0.06, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
-				"dmg": 1.0, "knock": 0.3, "stop": 0.05, "blood": 0.9, "lunge": 0.8},
-			{"shape": "spin", "wind": 0.12, "active": 0.22, "follow": 0.1, "hold": 0.0, "ret": 0.2,
-				"dmg": 1.25, "knock": -1.0, "stop": 0.07, "blood": 1.2, "pierce": true, "whoosh": "whoosh_rl"},
+				"dmg": 0.9, "knock": 0.3, "stop": 0.045, "blood": 0.8, "lunge": 0.8,
+				"sfx": "whoosh_light", "pitch": 0.95},
+			{"shape": "reap", "wind": 0.08, "active": 0.08, "follow": 0.06, "hold": 0.16, "ret": 0.14,
+				"dmg": 1.0, "knock": -0.5, "stop": 0.06, "blood": 0.9, "lunge": 0.4,
+				"sfx": "whoosh_thrust", "pitch": 1.25},
+			{"shape": "crescent", "wind": 0.12, "active": 0.2, "follow": 0.1, "hold": 0.0, "ret": 0.2,
+				"dmg": 1.25, "knock": 0.6, "stop": 0.07, "blood": 1.2, "pierce": true, "ring": 1,
+				"sfx": "whoosh_heavy", "pitch": 1.2},
 		],
-		"dash": {"shape": "wide", "wind": 0.06, "active": 0.1, "follow": 0.08, "hold": 0.15, "ret": 0.16,
-			"dmg": 1.1, "knock": 0.3, "stop": 0.06, "blood": 1.0, "lunge": 3.0, "slow": 0.4, "pierce": true},
-		"slide": {"shape": "low", "wind": 0.05, "active": 0.08, "follow": 0.06, "hold": 0.15, "ret": 0.15,
-			"dmg": 0.85, "knock": 0.2, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25},
-		"air": {"shape": "cyclone", "wind": 0.08, "active": 0.42, "follow": 0.1, "hold": 0.1, "ret": 0.18,
-			"dmg": 0.8, "knock": 0.2, "stop": 0.04, "blood": 0.8, "hang": true, "pierce": true},
+		"dash": {"shape": "passing", "wind": 0.06, "active": 0.1, "follow": 0.08, "hold": 0.15, "ret": 0.16,
+			"dmg": 1.1, "knock": 0.3, "stop": 0.06, "blood": 1.0, "lunge": 3.0, "slow": 0.4, "pierce": true,
+			"sfx": "whoosh_light", "pitch": 0.8},
+		"slide": {"shape": "hamstring", "wind": 0.05, "active": 0.08, "follow": 0.06, "hold": 0.15, "ret": 0.15,
+			"dmg": 0.85, "knock": -0.5, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25,
+			"sfx": "whoosh_thrust", "pitch": 0.9},
+		"air": {"shape": "scissor", "wind": 0.08, "active": 0.4, "follow": 0.1, "hold": 0.1, "ret": 0.18,
+			"dmg": 0.8, "knock": 0.2, "stop": 0.04, "blood": 0.8, "hang": true, "pierce": true, "ring": 2,
+			"sfx": "whoosh_light", "pitch": 1.2},
 	},
 	"spear": {
 		"tempo": 0.4, "beat": 1.05,   # steady thrusts

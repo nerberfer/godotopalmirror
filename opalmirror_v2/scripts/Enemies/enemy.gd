@@ -800,7 +800,7 @@ func _update_shield() -> void:
 
 func on_damage(attack: Attack) -> void:
 	sprite.flash()
-	if attack.attacker and attack.knockback > 0.0 and not unstoppable:
+	if attack.attacker and attack.knockback != 0.0 and not unstoppable:      # < 0: pulled in
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0
 		away = away.normalized()

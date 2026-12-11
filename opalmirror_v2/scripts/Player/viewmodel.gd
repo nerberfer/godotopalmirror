@@ -321,6 +321,17 @@ func rebuild() -> void:
 			c.visible = false
 
 
+## The combo-pose x (grip offset) at which the grip sits in the middle of the screen
+## (during combos the rig has no rest offset).
+func pose_centre_x() -> float:
+	return 240.0 - (_screen().x + CORNER_OFFSET.x)
+
+
+## The resting weapon's grip offset for this head (combos blend from and back to it).
+func rest_offset() -> Vector2:
+	return _rest()[0]
+
+
 func _rest() -> Array:
 	return HEAD_REST.get(Game.equipped.head.type, [Vector2.ZERO, 1.0])
 
@@ -452,7 +463,7 @@ func _process_main(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
 	var screen := _screen()
-	_rig.position = screen + CORNER_OFFSET + _rest()[0] + _bob + shake
+	_rig.position = screen + CORNER_OFFSET + (Vector2.ZERO if _combo else rest_offset()) + _bob + shake
 	# shield: carried face-out at your side; sweeps across and turns its back to you to block
 	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
 	_shield_hit = move_toward(_shield_hit, 0.0, delta * 5.0)
