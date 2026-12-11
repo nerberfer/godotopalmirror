@@ -697,6 +697,12 @@ func beat_cue(window: float) -> void:
 	_cross_tw.tween_property(_cross, "modulate", Color.WHITE, maxf(window, 0.08))
 
 
+## A click off the beat: the crosshair ring flashes faintly red.
+func beat_miss() -> void:
+	if _arcs:
+		_arcs.miss()
+
+
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
 func beat_hit(streak: int, finisher: bool) -> void:
 	if _arcs and streak > 0:

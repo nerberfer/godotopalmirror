@@ -46,11 +46,17 @@ var _streak := 0
 var _fin_next := false
 var _ripple := 0.0                         # 1 -> 0 after a timed step (an expanding ring)
 var _ripple_fin := false
+var _miss := 0.0                           # 1 -> 0 after a click off the beat (a faint red flash)
 var centre := Vector2.ZERO                 # where to draw (the crosshair's centre in this control)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## A click off the beat: a faint red flash round the crosshair (the combo starts over).
+func miss() -> void:
+	_miss = 1.0
 
 
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
@@ -89,6 +95,7 @@ func _process(delta: float) -> void:
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
+	_miss = maxf(_miss - delta * 4.0, 0.0)
 	_pulse = _pulse + delta * 18.0 if _beat.y > 0.0 else 0.0
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
@@ -98,6 +105,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _miss > 0.0:
+		draw_arc(centre, RING_TO + 1.0, 0.0, TAU, 40, Color(0.95, 0.3, 0.25, 0.5 * _miss), RING_W, false)
 	if _ripple > 0.0:
 		var rc: Color = C_RING_FIN if _ripple_fin else C_RING[2]
 		rc.a = 0.6 * _ripple

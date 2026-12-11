@@ -21,7 +21,8 @@ class_name MeleeCombo
 ##    RESUME_TIME and the chain carries on from the next step.
 ##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
 ##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
-##    Holding the button never counts, so holding stays the easy way to play.
+##    The chain only moves on with a timed click: a click off the beat (or holding the
+##    button) starts the combo over from step 1, and only the first click per step counts.
 ##    A faint ring closes in on the crosshair from the start of each step and lands as the
 ##    beat window opens; it grows warmer and stronger with the streak (orange when the next
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
@@ -53,9 +54,11 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
-const TEMPO := 0.65              # every combo plays at this speed (x attack speed): slower, weightier
+const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
+const BEAT_FROM := 0.3           # the beat window opens this far through the follow-through...
+const BEAT_HOLD := 0.2           # ...and stays open this long into the hold (step time)
 const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
@@ -149,7 +152,9 @@ func press() -> void:
 		pass                                         # mashing during the wind-up does nothing
 	else:
 		if not _buffered:
-			_perfect_next = _on_the_beat()
+			_perfect_next = _on_the_beat()     # only the first click counts: no fishing for the beat
+			if not _perfect_next:
+				player.get_tree().call_group("HUD", "beat_miss")
 		_buffered = true
 
 
@@ -190,7 +195,7 @@ func finisher_next() -> bool:
 func beat_state() -> Vector2:
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
-	var open_at := _wind_len + float(_step.active) + float(_step.follow) * 0.45
+	var open_at := _wind_len + float(_step.active) + float(_step.follow) * BEAT_FROM
 	if _clock < open_at:
 		return Vector2(_clock / open_at, 0.0)
 	if _on_the_beat():
@@ -200,9 +205,9 @@ func beat_state() -> Vector2:
 
 func _on_the_beat() -> bool:
 	if phase == "follow":
-		return _t >= float(_step.follow) * 0.45
+		return _t >= float(_step.follow) * BEAT_FROM
 	if phase == "hold":
-		return _t <= 0.1
+		return _t <= BEAT_HOLD
 	return false
 
 
@@ -311,14 +316,18 @@ func _physics_process(delta: float) -> void:
 			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			if _t >= float(_step.follow):
 				viewmodel.combo_trail(false)
-				if _buffered and _can_chain():
+				if _buffered and _can_chain() and _perfect_next:
 					_chain_next()
+				elif _buffered:
+					_restart_chain()                 # clicked off the beat: the combo starts over
 				else:
 					_next_phase("hold")
 		"hold":
 			_pose = _shape.follow
-			if _buffered and _can_chain():
+			if _buffered and _can_chain() and _perfect_next:
 				_chain_next()
+			elif _buffered:
+				_restart_chain()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
@@ -333,6 +342,12 @@ func _physics_process(delta: float) -> void:
 			_glance_anim()
 	if phase != "":
 		_apply_pose(0.0)
+
+
+## Clicked off the beat (or held the button): the next swing is the first of the combo again.
+func _restart_chain() -> void:
+	_perfect_next = false
+	_new_chain()
 
 
 func _chain_next() -> void:

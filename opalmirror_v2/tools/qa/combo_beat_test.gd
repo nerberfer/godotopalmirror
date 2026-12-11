@@ -1,7 +1,8 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
 ##   timed:  clicks late in each follow-through (on the beat) -> streak, finisher, stamina back
-##   held:   holds the button (never on the beat) -> no streak, no refund
+##   early:  clicks during the strike, before the beat -> the combo starts over every swing
+##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
 ## Prints each step (streak, finisher, damage multiplier) and the stamina gained per run
 ## (with stamina regen off, so it's only the beat refund).
 ## Usage: godot --headless --path . -s tools/qa/combo_beat_test.gd
@@ -10,7 +11,7 @@ var _p: Node = null
 var _d: Node = null
 var _game: Node = null
 var _phase := "boot"
-var _scen := ["timed", "held"]
+var _scen := ["timed", "early", "held"]
 var _cur := ""
 var _t := 0.0
 var _last_step := -1
@@ -73,14 +74,17 @@ func _physics_process(delta: float) -> bool:
 				Input.action_press("attack")
 				if m.phase == "":
 					m.press()
-			else:
+			elif _cur == "timed":
 				if m.phase == "":
 					m.press()
 					_pressed_this_step = true
 				elif m.phase == "follow" and not _pressed_this_step and m._t >= float(m._step.follow) * 0.7:
 					m.press()                     # on the beat
 					_pressed_this_step = true
-			if m.phase == "wind" and int(m.step_i) != _last_step:
+			if _cur == "early" and m.phase == "active" and not _pressed_this_step:
+				m.press()                         # too early: off the beat
+				_pressed_this_step = true
+			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur == "early" and m._t < 0.02):
 				_last_step = int(m.step_i)
 				_pressed_this_step = false
 				_log.append("step %d streak %d finisher %s x%.2f" % [m.step_i + 1, m.streak, m._finisher, m._beat_mult()])
