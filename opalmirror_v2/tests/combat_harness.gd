@@ -282,6 +282,117 @@ func _setup() -> void:
 				print("MAP reveal room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 			end_frame = 20
 			return
+		if scenario == "ruinclimb":
+			# walk the player up every hallway flight and every terrace stair (holding forward,
+			# facing up the climb) and report any that stall before the top
+			var tests := []
+			for l in rg.links:
+				for f in l.flights:
+					var len_f: float = f.steps * f.run
+					var lo_s: float = f.s0 if f.dir > 0 else f.s0 + len_f
+					var hi_s: float = f.s0 + len_f if f.dir > 0 else f.s0
+					var lo: Vector3 = RuinBuilder._along(l.path, lo_s - f.dir * 1.5)[0]
+					var hi: Vector3 = RuinBuilder._along(l.path, hi_s + f.dir * 1.0)[0]
+					tests.append(["hall %d-%d" % [l.a, l.b], lo, hi, l.path, lo_s - f.dir * 1.5, hi_s + f.dir * 1.0])
+			for sp in rg.spaces:
+				if sp.kind == "great":
+					var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
+					var ac := ax.cross(Vector3.UP)
+					var split: float = sp.length * 0.5 - float(sp.tier_depth)
+					var off: float = sp.width * 0.5 - float(sp.aisle)
+					var vs := [-off + 3.6, off - 3.6] if String(sp.stairs) == "twin" else [0.0]
+					for v in vs:
+						tests.append(["great stair", sp.center + ax * (split - 7.5) + ac * v, sp.center + ax * (split + 1.0) + ac * v + Vector3.UP * 3.0])
+			print("CLIMB tests: ", tests.size())
+			var t_i := [0]
+			var res := []
+			for k in tests.size():
+				var t0f := 20 + k * 150
+				at_frame[t0f] = func():
+					var t: Array = tests[k]
+					player.global_position = t[1] + Vector3.UP * 0.2
+					player.velocity = Vector3.ZERO
+					var to: Vector3 = t[2] - t[1]
+					player.head.rotation.y = atan2(-to.x, -to.z)
+					Input.action_press("forward")
+				at_frame[t0f + 8] = func(): res.append(player.global_position.y)
+				if tests[k].size() > 3:
+					# steer along the hallway's curve as a player would (aim 1.5 m ahead on the path)
+					for fr in range(t0f + 4, t0f + 136, 3):
+						at_frame[fr] = func():
+							var t: Array = tests[k]
+							var pth: PackedVector3Array = t[3]
+							var sa: float = t[4]
+							var sb: float = t[5]
+							var sgn := 1.0 if sb > sa else -1.0
+							var best := sa
+							var bd := INF
+							var sv := sa
+							while (sv - sb) * sgn <= 0.0:
+								var q: Vector3 = RuinBuilder._along(pth, sv)[0]
+								var dd := Vector2(q.x - player.global_position.x, q.z - player.global_position.z).length()
+								if dd < bd:
+									bd = dd
+									best = sv
+								sv += 0.25 * sgn
+							var aim: Vector3 = RuinBuilder._along(pth, best + 1.5 * sgn)[0] - player.global_position
+							if Vector2(aim.x, aim.z).length() > 0.2:
+								player.head.rotation.y = atan2(-aim.x, -aim.z)
+				at_frame[t0f + 140] = func():
+					Input.action_release("forward")
+					var t: Array = tests[k]
+					var got: float = player.global_position.y - float(res[res.size() - 1])
+					var need: float = t[2].y - t[1].y
+					var reach := Vector2(player.global_position.x - t[2].x, player.global_position.z - t[2].z).length()
+					var passed := Vector2(player.global_position.x - t[1].x, player.global_position.z - t[1].z).length() >= Vector2(t[2].x - t[1].x, t[2].z - t[1].z).length() - 0.5
+					var ok := got >= need - 0.5 and passed            # (reaching the top or going on up the next flight)
+					print("CLIMB %s %s: climbed %.1f of %.1f m, %.1f m short of the top%s" % [t[0], "ok" if ok else "STALLED", got, need, 0.0 if passed else reach, "" if ok else " at " + str(player.global_position.snapped(Vector3.ONE * 0.1))])
+					if not ok:
+						player.camera.rotation.x = deg_to_rad(-20)
+						var fdir: Vector3 = -player.head.global_transform.basis.z
+						fdir.y = 0.0
+						fdir = fdir.normalized()
+						var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+						var feet: Vector3 = player.global_position + Vector3.DOWN * 0.9
+						for h: float in [0.05, 0.25, 0.5, 1.0]:
+							var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * h, feet + Vector3.UP * h + fdir * 1.2, 1)
+							q.exclude = [player.get_rid()]
+							var hit: Dictionary = spc.intersect_ray(q)
+							if not hit.is_empty():
+								var col: Node = hit.collider
+								var shape_i: int = hit.shape
+								var owner_node = col.shape_owner_get_owner(col.shape_find_owner(shape_i)) if col is CollisionObject3D else null
+								print("    blocked at +%.2f m by %s/%s (%s) normal %s dist %.2f" % [h, col.get_parent().name, col.name, String(owner_node.name) if owner_node else "?", str(Vector3(hit.normal).snapped(Vector3.ONE * 0.01)), feet.distance_to(hit.position)])
+								if h < 0.1 and owner_node is CollisionShape3D and owner_node.shape is ConcavePolygonShape3D:
+									var fc: PackedVector3Array = owner_node.shape.get_faces()
+									var xf: Transform3D = owner_node.global_transform
+									var hp: Vector3 = hit.position
+									for ti in range(0, fc.size(), 3):
+										var va: Vector3 = xf * fc[ti]
+										var vb: Vector3 = xf * fc[ti + 1]
+										var vc: Vector3 = xf * fc[ti + 2]
+										var cen := (va + vb + vc) / 3.0
+										if cen.distance_to(hp) < 1.0:
+											var nn := (vb - va).cross(vc - va).normalized()
+											print("      tri ny=%.2f  %s %s %s" % [absf(nn.y), str(va.snapped(Vector3.ONE * 0.01)), str(vb.snapped(Vector3.ONE * 0.01)), str(vc.snapped(Vector3.ONE * 0.01))])
+									var lk = null
+									for l in rg.links:
+										if "hall %d-%d" % [l.a, l.b] == String(tests[k][0]):
+											lk = l
+									if lk != null:
+										for pp: Vector3 in lk.path:
+											if Vector2(pp.x - hp.x, pp.z - hp.z).length() < 3.0:
+												print("      path ", pp.snapped(Vector3.ONE * 0.01))
+										print("      flights ", lk.flights)
+						var dq := PhysicsRayQueryParameters3D.create(player.global_position, player.global_position + Vector3.DOWN * 3.0, 1)
+						dq.exclude = [player.get_rid()]
+						var dh: Dictionary = spc.intersect_ray(dq)
+						if not dh.is_empty():
+							print("    standing on %s/%s at y %.2f normal %s" % [dh.collider.get_parent().name, dh.collider.name, dh.position.y, str(Vector3(dh.normal).snapped(Vector3.ONE * 0.01))])
+				at_frame[t0f + 145] = func():
+					get_viewport().get_texture().get_image().save_png("/tmp/climb_%02d.png" % k)
+			end_frame = 40 + tests.size() * 150
+			return
 		if scenario == "ruinperf":
 			# rendering cost at a few spots (draw calls, objects, triangles, lights): start room,
 			# a middle room, the exit room, each looking at its first doorway
@@ -456,7 +567,7 @@ func _setup() -> void:
 					if shots.size() < 12:
 						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
 			print("  flights: ", nfl)
-		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinclimb"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])

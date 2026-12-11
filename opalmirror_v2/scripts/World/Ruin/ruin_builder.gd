@@ -267,7 +267,9 @@ func _commit() -> void:
 			var cs := CollisionShape3D.new()
 			cs.shape = b[0]
 			cs.transform = b[1]
-			body.add_child(cs)
+			if b.size() > 2:
+				cs.name = String(b[2])            # (which kit piece: helps when tracking collision)
+			body.add_child(cs, true)
 
 
 # ---------------- kit pieces ----------------
@@ -291,7 +293,7 @@ func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(_faces[piece])
 		sh.backface_collision = true
-		_bodies.append([sh, xf])
+		_bodies.append([sh, xf, piece])
 	elif collide is Array:
 		_bodies.append([collide[0], xf * collide[1]])
 
@@ -844,7 +846,7 @@ func _nave(s: Dictionary) -> void:
 	for al in alcoves:
 		var p: Vector3 = al[0]
 		var inward: Vector3 = al[1]
-		var b := Basis(inward.cross(Vector3.UP), Vector3.UP, inward)
+		var b := Basis(Vector3.UP.cross(inward), Vector3.UP, inward)
 		_kit("wall_alcove" if al[2] else "wall_alcove_triple", Transform3D(b, p - inward * 0.3))
 		if al[2]:
 			_torch(p - inward * 0.3, inward, 1.1)          # a light set in the niche, above its sill
@@ -890,7 +892,7 @@ func _nave(s: Dictionary) -> void:
 		if not _clear(dais_c, 2.2):
 			continue
 		var to_mid := -ax * e
-		_kit("dais", Transform3D(Basis(to_mid.cross(Vector3.UP), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
+		_kit("dais", Transform3D(Basis(Vector3.UP.cross(to_mid), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
 		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
 			_torch(c + ax * e * L * 0.5 + ac * sd * 2.4, to_mid)
 		break
@@ -1021,7 +1023,7 @@ func _great(s: Dictionary) -> void:
 			if _near_door(s, Vector2(wp.x, wp.z), RuinGraph.DOOR_W + 2.4) or wp.y + 7.4 > y + spring:
 				continue
 			var inward := -ac * side
-			_kit("window_tall", Transform3D(Basis(inward.cross(Vector3.UP), Vector3.UP, inward), wp + inward * 0.05), "none")
+			_kit("window_tall", Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), wp + inward * 0.05), "none")
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
 
 
@@ -1201,7 +1203,12 @@ func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, 
 		_kit("stair_tread", Transform3D(Basis(right * width, Vector3.UP, -up), Vector3(front.x, tread, front.z)), "none")
 	var top := foot + up * (steps * run) + Vector3.UP * (steps * rise)
 	var hw := width * 0.5
-	quad(_ramp, foot - right * hw, foot + right * hw, top + right * hw, top - right * hw)   # what you walk on
+	# what you walk on: the ramp reaches the top 0.3 m early, then runs flat 0.9 m out onto the
+	# level above, over the terrace wall's coping (its lip would otherwise stop you dead)
+	var ramp_top := top - up * 0.3
+	var flat_end := top + up * 0.6
+	quad(_ramp, foot - right * hw, foot + right * hw, ramp_top + right * hw, ramp_top - right * hw)
+	quad(_ramp, ramp_top - right * hw, ramp_top + right * hw, flat_end + right * hw, flat_end - right * hw)
 	# the flight's sides, closed down to the floor
 	for sd: float in [-1.0, 1.0]:
 		var e := right * sd * hw
@@ -1470,8 +1477,9 @@ func _hall(l: Dictionary) -> void:
 		for d in g.spaces[l.a if e == 0 else l.b].doors:
 			if Vector3(d.pos).distance_to(at) < 0.05:
 				end_n[e] = d.normal
+	# each point's level tangent and right-hand direction
+	var rights := []
 	for i in path.size():
-		var p := path[i]
 		var tng: Vector3 = (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)])
 		tng.y = 0.0
 		tng = tng.normalized()
@@ -1479,18 +1487,57 @@ func _hall(l: Dictionary) -> void:
 			tng = Vector3(end_n[0].x, 0, end_n[0].z).normalized()
 		elif i == path.size() - 1 and end_n[1] != Vector3.ZERO:
 			tng = -Vector3(end_n[1].x, 0, end_n[1].z).normalized()
-		var r := tng.cross(Vector3.UP).normalized()
-		var cur := {"fl": p - r * hw, "fr": p + r * hw,
-			"wl": p - r * hw + Vector3.UP * HALL_SPRING, "wr": p + r * hw + Vector3.UP * HALL_SPRING, "arc": []}
+		rights.append(tng.cross(Vector3.UP).normalized())
+	# on a bend the inside edge is shorter than the centre line: it can fold over itself (a
+	# ridge you catch on, and black gaps) or, on a stair, climb the same height over a much
+	# shorter run (a slope too steep to walk). Pull each side's edge in, point by point,
+	# until no edge segment folds back or rises steeper than about 40 degrees.
+	var hws_l := PackedFloat32Array()
+	var hws_r := PackedFloat32Array()
+	hws_l.resize(path.size())
+	hws_r.resize(path.size())
+	hws_l.fill(hw)
+	hws_r.fill(hw)
+	for _pass in 12:
+		var changed := false
+		for i in range(1, path.size()):
+			var rise := absf(path[i].y - path[i - 1].y)
+			var c_run := Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)
+			if c_run.length() < 0.02:
+				continue
+			for side in [-1.0, 1.0]:
+				var arr: PackedFloat32Array = hws_l if side < 0.0 else hws_r
+				var ea: Vector3 = path[i - 1] + rights[i - 1] * side * arr[i - 1]
+				var eb: Vector3 = path[i] + rights[i] * side * arr[i]
+				var e_run := Vector2(eb.x - ea.x, eb.z - ea.z)
+				var bad := e_run.dot(c_run) < c_run.length_squared() * 0.25   # folded back or crushed
+				bad = bad or (rise > 0.02 and e_run.length() < rise / 0.84)
+				if bad and (arr[i - 1] > 0.45 or arr[i] > 0.45):
+					arr[i - 1] = maxf(arr[i - 1] * 0.85, 0.45)
+					arr[i] = maxf(arr[i] * 0.85, 0.45)
+					changed = true
+				if side < 0.0:
+					hws_l = arr
+				else:
+					hws_r = arr
+		if not changed:
+			break
+	for i in path.size():
+		var p := path[i]
+		var r: Vector3 = rights[i]
+		var hw_l: float = hws_l[i]
+		var hw_r: float = hws_r[i]
+		var cur := {"fl": p - r * hw_l, "fr": p + r * hw_r,
+			"wl": p - r * hw_l + Vector3.UP * HALL_SPRING, "wr": p + r * hw_r + Vector3.UP * HALL_SPRING, "arc": []}
 		for k in n_arc + 1:
 			var a := arch_pt(float(k) / n_arc, RuinGraph.HALL_W, 0.6)
-			cur.arc.append(p + r * a.x + Vector3.UP * (HALL_SPRING + a.y))
+			var ax_k := a.x * (hw_l if a.x < 0.0 else hw_r) / hw
+			cur.arc.append(p + r * ax_k + Vector3.UP * (HALL_SPRING + a.y))
 		if i > 0:
 			var rise: float = p.y - prev.p.y
 			var run := Vector2(p.x - prev.p.x, p.z - prev.p.z).length()
 			quad(_ramp, prev.fl, prev.fr, cur.fr, cur.fl)                  # what you walk on
-			if absf(rise) / maxf(run, 0.01) < 0.05:          # level floor; flights get kit steps (below)
-				quad(_s("floor"), prev.fl, prev.fr, cur.fr, cur.fl)
+			quad(_s("floor"), prev.fl, prev.fr, cur.fr, cur.fl)            # (under the kit steps on a flight: no gap can open beside them)
 			quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
 			quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
 			for k in n_arc:

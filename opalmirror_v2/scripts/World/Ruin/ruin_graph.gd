@@ -422,10 +422,13 @@ func _route(li: int) -> void:
 		var nf := int(ceil(float(n) / FLIGHT_MAX))
 		if n * run_k > total * 0.9:
 			run_k = total * 0.9 / n                         # (never with MAX_GRADE, but just in case)
+		# the flights (with short landings between them) gathered in the middle of the
+		# hallway, where its curve is straightest: a stair on a tight bend is too steep on
+		# its inside to walk
 		var free := total - n * run_k
-		var margin := minf(2.0, free * 0.25) if nf > 1 else free * 0.5
-		var landing := (free - margin * 2.0) / maxf(nf - 1, 1)
-		var at := margin
+		var landing := clampf(free * 0.15, 1.2, 2.4) if nf > 1 else 0.0
+		var group_len := n * run_k + landing * (nf - 1)
+		var at := maxf((total - group_len) * 0.5, 0.5)
 		var done := 0
 		for f in nf:
 			var cnt := (n - done) / (nf - f)

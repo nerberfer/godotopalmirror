@@ -881,7 +881,7 @@ def bake_ao(objs):
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 48
     sc.render.bake.target = 'VERTEX_COLORS'
     for o in objs:
-        ca = o.data.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+        ca = o.data.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')    # per face corner: a deep niche's shade doesn't bleed onto the faces round it
         o.data.color_attributes.active_color_name = 'Col'
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
