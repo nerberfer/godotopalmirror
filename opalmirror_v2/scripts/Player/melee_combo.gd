@@ -74,7 +74,6 @@ const CLICK_EARLY := 0.08        # s: the click window opens this long before th
 const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
-const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
 const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
@@ -224,8 +223,6 @@ func press() -> void:
 		if handles_current():
 			_new_chain()
 	elif not _buffered:
-		if phase == "wind" and _clock - _contact < -(CLICK_EARLY + BEAT_IGNORE) * _speed:
-			return                                   # well before the beat: ignored (no penalty)
 		_perfect_next = _on_the_beat()         # only the first click counts: no fishing for the beat
 		_next_ctx = _special()
 		if not _perfect_next:
