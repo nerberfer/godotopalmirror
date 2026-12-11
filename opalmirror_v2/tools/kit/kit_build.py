@@ -512,6 +512,144 @@ def portcullis(w=3.2, h=4.0, bar=0.06):
         m.box((0, -bar * 1.6, z), (w / 2, bar * 0.6, bar * 1.4))
     return m
 
+# ---------------- batch 3: grand rooms (split levels, Dark Souls scale) ----------------
+# Level step = 3 m (one storey of a split-level hall); bays stay 4.2 m (great bays 8.4 m).
+GREAT_R = 0.95
+
+def great_pier_base():
+    """Plinth for a great compound pier (12 shafts): a stepped square base 2.6 m wide."""
+    m = M(); r = GREAT_R
+    m.box((0, 0, 0.25), (1.3, 1.3, 0.25))
+    m.box((0, 0, 0.62), (1.15, 1.15, 0.12))
+    m.lathe([(0.74, r * 1.18), (0.86, r * 1.24), (1.0, r * 1.08), (1.1, r * 1.0)], sides=12)
+    return m
+
+def great_pier_shaft():
+    """1 m of great compound pier (stretch to any height): a core with 12 attached shafts."""
+    m = M(); r = GREAT_R
+    m.lathe([(0.0, r), (1.0, r)], sides=12, caps=False)
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        sr = 0.2 if i % 3 == 0 else 0.13
+        m.lathe([(0.0, sr), (1.0, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25), caps=False)
+    return m
+
+def great_pier_capital():
+    """Capital for a great pier: a deep bell and a broad abacus (origin at the shaft top)."""
+    m = M(); r = GREAT_R + 0.2
+    m.lathe([(0.0, r), (0.35, r * 1.18), (0.75, r * 1.42), (0.9, r * 1.48)], sides=12)
+    m.box((0, 0, 1.02), (r * 1.55, r * 1.55, 0.12))
+    m.box((0, 0, 1.22), (r * 1.62, r * 1.62, 0.08))
+    return m
+
+def great_arch(span=8.4, t=0.9):
+    """A great arch for a double bay (8.4 m), outer edge on the pier centres like arch_arcade:
+    three moulded orders. Origin at the middle of its springing line."""
+    m = M()
+    w_in = span - 2 * t
+    pts, nrm = arch_curve(w_in, 0.62, 18)
+    prof = [(0.0, -0.35), (0.0, 0.35), (-0.25, 0.35), (-0.25, 0.55), (-0.55, 0.55), (-0.55, 0.7),
+            (-t, 0.7), (-t, -0.7), (-0.55, -0.7), (-0.55, -0.55), (-0.25, -0.55), (-0.25, -0.35)]
+    m.sweep(pts, nrm, prof)
+    return m
+
+def grand_stair(width=6.0, steps=15, rise=0.2, run=0.4):
+    """A grand flight: 6 m wide, 3 m up over 6 m, between solid stringer walls with moulded
+    copings and heavy newel blocks top and bottom. Origin at the bottom front edge, climbing +Y."""
+    m = M()
+    L = steps * run; H = steps * rise
+    for k in range(steps):                                                           # solid treads
+        m.box((0, run * (k + 0.5), rise * (k + 0.5)), (width / 2, run / 2, rise * (k + 0.5)))
+    for s in (-1, 1):
+        x = s * (width / 2 + 0.3)
+        a = m.v((x - 0.3, 0, 0)); b = m.v((x - 0.3, L, 0)); c = m.v((x - 0.3, L, H + 0.9)); d = m.v((x - 0.3, 0, 0.9))
+        a2 = m.v((x + 0.3, 0, 0)); b2 = m.v((x + 0.3, L, 0)); c2 = m.v((x + 0.3, L, H + 0.9)); d2 = m.v((x + 0.3, 0, 0.9))
+        m.f((a, b, c, d)); m.f((a2, d2, c2, b2)); m.f((d, c, c2, d2)); m.f((a, a2, b2, b))
+        m.f((a, d, d2, a2)); m.f((b, b2, c2, c))
+        for (yy, zz) in ((0.0, 0.0), (L, H)):                                        # newel blocks
+            m.box((x, yy, zz + 0.65), (0.42, 0.42, 0.65))
+            m.box((x, yy, zz + 1.36), (0.48, 0.48, 0.06))
+    return m
+
+def landing(w=6.0, d=6.0, h=3.0):
+    """A stair landing / raised platform one level (3 m) up: a solid block with a moulded
+    cornice round its top edge and a plinth course. Origin at the floor centre."""
+    m = M()
+    m.box((0, 0, (h - 0.24) / 2), (w / 2, d / 2, (h - 0.24) / 2))
+    m.box((0, 0, h - 0.12), (w / 2 + 0.12, d / 2 + 0.12, 0.12))                      # cornice = the top surface
+    m.box((0, 0, 0.18), (w / 2 + 0.08, d / 2 + 0.08, 0.18))
+    return m
+
+def terrace_wall(length=4.2, h=3.0):
+    """The face of a split level: a retaining wall one level (3 m) tall with a plinth, a
+    moulded coping and a pilaster at one end. Origin at its foot, face toward -Y."""
+    m = M()
+    m.box((0, 0.4, (h - 0.2) / 2), (length / 2, 0.4, (h - 0.2) / 2))
+    m.box((0, -0.06, 0.2), (length / 2, 0.08, 0.2))
+    m.box((0, 0.35, h - 0.1), (length / 2, 0.5, 0.1))                                     # coping = the top
+    m.box((-length / 2 + 0.3, -0.12, h / 2), (0.3, 0.12, h / 2))
+    return m
+
+def parapet(length=4.2, h=1.05):
+    """A solid parapet for upper levels and balconies (the heavy alternative to a balustrade),
+    with a coping and a sunk panel. Origin at its foot."""
+    m = M()
+    m.box((0, 0, h / 2), (length / 2, 0.2, h / 2))
+    m.box((0, 0, h + 0.06), (length / 2 + 0.04, 0.28, 0.06))
+    m.box((0, -0.21, h * 0.5), (length / 2 - 0.4, 0.01, h * 0.28))
+    return m
+
+def balcony(length=4.2, depth=2.6, thick=0.5):
+    """A balcony section jutting from a wall (+Y) one or two levels up: a deck with a deep
+    moulded edge carried on two big carved corbels. Origin at the middle of the deck top."""
+    m = M()
+    m.box((0, 0, -thick / 2), (length / 2, depth / 2, thick / 2))
+    m.box((0, -depth / 2 - 0.08, -0.18), (length / 2, 0.08, 0.18))
+    m.box((0, -depth / 2 - 0.04, -thick - 0.06), (length / 2, 0.12, 0.06))
+    for s in (-1, 1):
+        x = s * (length / 2 - 0.6)
+        for k, (dd, hh) in enumerate(((depth * 0.95, 0.4), (depth * 0.7, 0.45), (depth * 0.45, 0.5), (depth * 0.2, 0.5))):
+            z = -thick - sum(h for _, h in ((depth * 0.95, 0.4), (depth * 0.7, 0.45), (depth * 0.45, 0.5), (depth * 0.2, 0.5))[:k])
+            m.box((x, depth / 2 - dd / 2, z - hh / 2), (0.35, dd / 2, hh / 2))
+    return m
+
+def window_tall(w=2.2, h=7.0, depth=0.9):
+    """A tall lancet window frame for great walls (a light source in grand halls): a deep
+    moulded surround with a pointed head and a mullion. Origin at the sill centre; the
+    opening is w wide, h tall."""
+    m = M()
+    spring = h - w * 0.75
+    for s in (-1, 1):
+        m.box((s * (w / 2 + 0.25), 0, spring / 2), (0.25, depth / 2, spring / 2))
+    pts, nrm = arch_curve(w + 0.1, 0.72, 12)
+    pts = [p + Vector((0, 0, spring)) for p in pts]
+    m.sweep(pts, nrm, [(0.0, -depth / 2), (0.0, depth / 2), (-0.25, depth / 2), (-0.5, depth / 2 - 0.15), (-0.5, -depth / 2 + 0.15), (-0.25, -depth / 2)])
+    m.box((0, 0, spring / 2 + 0.1), (0.09, 0.12, spring / 2 + 0.1))                       # mullion
+    m.box((0, 0, -0.1), (w / 2 + 0.55, depth / 2 + 0.1, 0.1))                              # sill
+    return m
+
+def stair_niche_arch(w=6.0, h=3.0, depth=1.0):
+    """The arched opening under a landing or stair (the dark passage beneath a grand stair):
+    a flat-faced wall slab with a pointed opening, to face a landing's side. Origin at the floor."""
+    m = M()
+    op = 2.4; spring = 1.6
+    for s in (-1, 1):
+        m.box((s * (op / 2 + (w / 2 - op / 2) / 2), 0, h / 2), ((w / 2 - op / 2) / 2, depth / 2, h / 2))
+    pts, nrm = arch_curve(op, 0.62, 10)
+    rise = max(p.z for p in pts)
+    top = spring + rise
+    m.box((0, 0, (top + h) / 2), (op / 2 - 0.001, depth / 2 - 0.001, (h - top) / 2))
+    for side in (-1, 1):
+        half = pts[: len(pts) // 2 + 1] if side < 0 else pts[len(pts) // 2:]
+        poly = [(p.x, spring + p.z) for p in half]
+        corner = (side * op / 2, top)
+        poly = poly + [corner] if side < 0 else [corner] + poly
+        extrude_front(m, poly if side < 0 else poly[::-1], -depth / 2, depth / 2)
+    for i in range(len(pts) - 1):                                                     # soffit
+        a, b = pts[i], pts[i + 1]
+        m.f([m.v((a.x, -depth / 2, spring + a.z)), m.v((b.x, -depth / 2, spring + b.z)), m.v((b.x, depth / 2, spring + b.z)), m.v((a.x, depth / 2, spring + a.z))])
+    return m
+
 PIECES = {
     'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital,
     'pier_broken_a': lambda: broken_shaft('pier', 0), 'pier_broken_b': lambda: broken_shaft('pier', 1), 'pier_broken_c': lambda: broken_shaft('pier', 2),
@@ -537,6 +675,15 @@ PIECES = {
     'corner_pier_shaft': corner_pier_shaft,
     'vault_boss': lambda: vault_boss(),
     'portcullis': lambda: portcullis(),
+    'great_pier_base': great_pier_base, 'great_pier_shaft': great_pier_shaft, 'great_pier_capital': great_pier_capital,
+    'great_arch': lambda: great_arch(),
+    'grand_stair': lambda: grand_stair(),
+    'landing': lambda: landing(),
+    'terrace_wall': lambda: terrace_wall(),
+    'parapet': lambda: parapet(),
+    'balcony': lambda: balcony(),
+    'window_tall': lambda: window_tall(),
+    'stair_niche_arch': lambda: stair_niche_arch(),
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
