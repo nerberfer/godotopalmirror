@@ -241,29 +241,39 @@ func _room_sheets(s: Dictionary) -> MeshInstance3D:
 	return mi
 
 
-## A hallway's stack of fog sheets: a strip along its path, rising and falling with it.
+## A hallway's stack of fog sheets: one continuous ribbon along its path (shared edges at
+## every bend, so no two pieces overlap and double up into bands), rising and falling with it.
 func _hall_sheets(l: Dictionary) -> MeshInstance3D:
 	if not l.has("path") or (l.path as PackedVector3Array).size() < 2:
 		return null
 	var path: PackedVector3Array = l.path
-	var hw := RuinGraph.HALL_W * 0.5
+	var n := path.size()
+	var hw := RuinGraph.HALL_W * 0.5 + 0.3          # (a little past the walls: they fade it)
+	# each point: its side direction (averaged across a bend) and its lift (on a stair the path
+	# runs along the slope between the step noses: lift the sheets clear of them)
+	var side: Array[Vector3] = []
+	var lift: Array[float] = []
+	for i in n:
+		var a := path[maxi(i - 1, 0)]
+		var b := path[mini(i + 1, n - 1)]
+		var d := Vector3(b.x - a.x, 0.0, b.z - a.z)
+		side.append(d.normalized().cross(Vector3.UP) if d.length() > 1e-4 else Vector3.RIGHT)
+		var sl := 0.0
+		if i > 0 and absf(path[i].y - path[i - 1].y) > 0.05:
+			sl = 1.0
+		if i < n - 1 and absf(path[i + 1].y - path[i].y) > 0.05:
+			sl = 1.0
+		lift.append(sl * RuinGraph.STEP_RISE * 1.2)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in LAYERS:
 		var t := pow(float(k) / float(LAYERS - 1), 1.6)
 		var dy := 0.05 + (HEIGHT - 0.05) * t
 		st.set_color(Color(t, 0, 0))
-		for i in path.size() - 1:
-			var a := path[i]
-			var b := path[i + 1]
-			var d := Vector3(b.x - a.x, 0.0, b.z - a.z)
-			if d.length() < 1e-3:
-				continue
-			var sd := d.normalized().cross(Vector3.UP) * (hw + 0.3)     # (a little past the walls: the mask fades it)
-			# on a stair the path runs along the slope, between the step noses: lift the sheets
-			# clear of them, or every step slices through the low ones in bright bands
-			var lift := 0.0 if absf(b.y - a.y) < 0.05 else RuinGraph.STEP_RISE * 1.2
-			var q := [a - sd + Vector3.UP * (dy + lift), a + sd + Vector3.UP * (dy + lift), b + sd + Vector3.UP * (dy + lift), b - sd + Vector3.UP * (dy + lift)]
+		for i in n - 1:
+			var p0 := path[i] + Vector3.UP * (dy + lift[i])
+			var p1 := path[i + 1] + Vector3.UP * (dy + lift[i + 1])
+			var q := [p0 - side[i] * hw, p0 + side[i] * hw, p1 + side[i + 1] * hw, p1 - side[i + 1] * hw]
 			for idx in [0, 1, 2, 0, 2, 3]:
 				st.add_vertex(q[idx])
 	var mi := MeshInstance3D.new()
