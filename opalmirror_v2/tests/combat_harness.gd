@@ -601,6 +601,7 @@ func _setup() -> void:
 			end_frame = t1 + rb.collapse_spots.size() * 260 + 20
 			return
 		if scenario == "ruinclimb":
+			var rb = dg.ruin_builder
 			# walk the player up every hallway flight and every terrace stair (holding forward,
 			# facing up the climb) and report any that stall before the top
 			var tests := []
@@ -612,7 +613,8 @@ func _setup() -> void:
 					var lo: Vector3 = RuinBuilder._along(l.path, lo_s - f.dir * 1.5)[0]
 					var hi: Vector3 = RuinBuilder._along(l.path, hi_s + f.dir * 1.0)[0]
 					tests.append(["hall %d-%d" % [l.a, l.b], lo, hi, l.path, lo_s - f.dir * 1.5, hi_s + f.dir * 1.0])
-			for sp in rg.spaces:
+			for si in rg.spaces.size():
+				var sp: Dictionary = rg.spaces[si]
 				if sp.kind == "great":
 					var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
 					var ac := ax.cross(Vector3.UP)
@@ -620,6 +622,9 @@ func _setup() -> void:
 					var off: float = sp.width * 0.5 - float(sp.aisle)
 					var vs := [-off + 3.6, off - 3.6] if String(sp.stairs) == "twin" else [0.0]
 					for v in vs:
+						if v in rb.stair_gaps.get("s%d" % si, []):
+							print("CLIMB skip: great stair %d at %.1f is broken (a jump)" % [si, v])
+							continue
 						tests.append(["great stair", sp.center + ax * (split - 7.5) + ac * v, sp.center + ax * (split + 1.0) + ac * v + Vector3.UP * 3.0])
 			print("CLIMB tests: ", tests.size())
 			var t_i := [0]
@@ -743,6 +748,21 @@ func _setup() -> void:
 				var side := out.cross(Vector3.UP)
 				shots.append([on + out * 2.0 + side * 0.8, on + Vector3.UP * (float(t[2]) - 0.35)])
 				n_t += 1
+		if scenario == "ruinreview":
+			# one view of each new collapse (great halls, caverns): roof off, plain light, no fog
+			dg.ruin_builder.roof.visible = false
+			var sun := DirectionalLight3D.new()
+			sun.light_energy = 1.2
+			sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(30), 0)
+			dg.add_child(sun)
+			var we = dg.get_node_or_null("WorldEnvironment")
+			if we:
+				we.environment.fog_enabled = false
+				we.environment.volumetric_fog_enabled = false
+				we.environment.ambient_light_energy = 1.5
+			for r in dg.ruin_builder.review_spots:
+				print("REVIEW %02d %s" % [shots.size(), r[0]])
+				shots.append([r[1], r[2]])
 		if scenario == "ruingreat":
 			# cut-away inspection: roof hidden, daylight, no fog, looking down from above
 			var cut := OS.get_environment("NOCUT") == ""
@@ -899,11 +919,11 @@ func _setup() -> void:
 					if shots.size() < 12:
 						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
 			print("  flights: ", nfl)
-		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinclimb"] else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinclimb", "ruinreview"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinreview"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
@@ -916,7 +936,7 @@ func _setup() -> void:
 					dgx._ruin_lod_tick()                     # (teleporting: refresh room detail at once)
 				var to: Vector3 = sh[1] - sh[0]
 				player.head.rotation.y = atan2(-to.x, -to.z)
-				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else deg_to_rad(8)
+				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinreview"] else deg_to_rad(8)
 			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
 		end_frame = 40 + shots.size() * 12
 		return

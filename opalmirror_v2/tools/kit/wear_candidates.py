@@ -16,13 +16,17 @@ WEAR_RULES = {
     'balustrade': dict(protect=[((-1.0, -0.2, 0.0), (-0.84, 0.2, 0.5)), ((0.84, -0.2, 0.0), (1.0, 0.2, 0.5))]),
     'pier_capital': dict(protect=[((-0.56, -0.56, -0.01), (0.56, 0.56, 0.12))]),        # where it sits on the shaft
     'drum_fallen': dict(protect=[((-0.18, -0.52, 0.18), (0.18, -0.2, 0.54))]),          # the core of one end: some of it is always left
+    'great_drum_fallen': dict(protect=[((-1.3, -0.62, -0.01), (1.3, 0.62, 0.95))]),     # its lower part: it wears from the top down
     'arch_arcade': dict(protect=[((-2.15, -0.45, -0.01), (-1.5, 0.45, 0.6)), ((1.5, -0.45, -0.01), (2.15, 0.45, 0.6))]),
 }
 # pieces built differently for wear (an arch of separate voussoirs)
 def _drum():
     m = drum_fallen(1.0); m.members = []          # (laid down after turning: its turned-upright member no longer applies)
     return m
-WEAR_BUILD = {'arch_arcade': lambda: arch_arcade(4.2, stones=2), 'drum_fallen': _drum}
+def _great_drum():
+    m = great_drum_fallen(1.2); m.members = []
+    return m
+WEAR_BUILD = {'arch_arcade': lambda: arch_arcade(4.2, stones=2), 'drum_fallen': _drum, 'great_drum_fallen': _great_drum}
 # extra shaping after the wear, by name (POST=octagon,no_abacus)
 import bmesh as _bm
 from kit_wear import shells as _shells, cut_shell as _cut

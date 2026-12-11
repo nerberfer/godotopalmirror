@@ -43,7 +43,10 @@ for n in NAMES:
         lo, hi = Vector(FRAME[:3]), Vector(FRAME[3:])          # (Blender coordinates, Z up)
     c = (lo + hi) / 2; ext = (hi - lo).length
     cam.ortho_scale = ext * 1.0
-    d = Vector((0.55, -1.0, 0.45)).normalized() if VIEW == 'three' else Vector((0.0, -1.0, 0.12)).normalized()
+    if VIEW.startswith('dir:'):                     # any direction, from the piece out toward the camera
+        d = Vector([float(x) for x in VIEW[4:].split(',')]).normalized()
+    else:
+        d = Vector((0.55, -1.0, 0.45)).normalized() if VIEW == 'three' else Vector((0.0, -1.0, 0.12)).normalized()
     co.location = c + d * ext * 3
     co.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
     sc.render.filepath = f'{OUTP}_{n}.png'

@@ -218,7 +218,16 @@ def broken_shaft(kind, variant):
     """A 1.3 m length of shaft that ends in a break: stack it on a stretched shaft instead
     of a capital. Origin at its foot."""
     m = M()
-    if kind == 'pier':
+    ht = 1.3
+    if kind == 'great':                                               # a great compound pier's break (12 shafts)
+        r = GREAT_R; ht = 1.8
+        m.lathe([(0.0, r), (ht, r)], sides=12)
+        for i in range(12):
+            a = 2 * math.pi * i / 12
+            sr = 0.2 if i % 3 == 0 else 0.13
+            m.lathe([(0.0, sr), (ht, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25))
+        rr = r + 0.25
+    elif kind == 'pier':
         r = PIER_R
         m.lathe([(0.0, r), (1.3, r)], sides=8)
         for i in range(8):
@@ -230,16 +239,19 @@ def broken_shaft(kind, variant):
         r = COL_R
         m.lathe([(0.0, r), (1.3, r)], sides=10)
         rr = r
-    rng = random.Random(100 + variant * 7 + (0 if kind == 'pier' else 50))
+    rng = random.Random(100 + variant * 7 + {'pier': 0, 'column': 50, 'great': 80}[kind])
     yaw = rng.uniform(0, math.tau)
     d = Vector((math.cos(yaw), math.sin(yaw), 0))
     tilt = rng.uniform(0.35, 0.6)                                    # slope of the main fracture
-    hi = rng.uniform(0.95, 1.15)
+    hi = rng.uniform(0.95, 1.15) * ht / 1.3
     planes = [(Vector((0, 0, hi)), (d * math.sin(tilt) + Vector((0, 0, math.cos(tilt)))).normalized())]
     if variant != 1:                                                  # a steeper shear takes a chunk off the high side
         d2 = d.copy(); d2.rotate(Matrix.Rotation(rng.uniform(-0.6, 0.6), 3, 'Z'))
         planes.append((Vector((0, 0, hi - 0.15)) - d2 * rr * 0.35, (-d2 * 0.85 + Vector((0, 0, 0.5))).normalized()))
-    fracture(m, planes, 0.0 if kind == 'pier' else 0.03)
+    if kind == 'great' and variant == 0:                              # a second shear across the front corner: one more plane
+        d3 = d.copy(); d3.rotate(Matrix.Rotation(math.radians(115), 3, 'Z'))
+        planes.append((Vector((0, 0, hi - 0.55)) + d3 * rr * 0.55, (d3 * 0.8 + Vector((0, 0, 0.6))).normalized()))
+    fracture(m, planes, 0.0 if kind in ('pier', 'great') else 0.03)
     return m
 
 def column_base():
@@ -682,6 +694,20 @@ def great_pier_shaft():
         m.lathe([(0.0, sr), (1.0, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25), caps=False)
     return m
 
+def great_drum_fallen(length=1.2):      # (not in PIECES for now: fallen great drums looked awkward)
+    """A drum of a great compound pier lying on its side (axis along Y), resting on the
+    ground: the core and its 12 attached shafts, capped at both ends. Origin on the ground."""
+    m = M(); r = GREAT_R
+    m.lathe([(-length / 2, r), (length / 2, r)], sides=12)
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        sr = 0.2 if i % 3 == 0 else 0.13
+        m.lathe([(-length / 2, sr), (length / 2, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25))
+    lift = r + 0.2 * 1.25                                                            # (an attached shaft's outer edge)
+    for v in m.bm.verts:                                                             # lie it down on Y
+        v.co = Vector((v.co.x, v.co.z, v.co.y + lift))
+    return m
+
 def great_pier_capital():
     """Capital for a great pier: a deep bell and a broad abacus (origin at the shaft top)."""
     m = M(); r = GREAT_R + 0.2
@@ -972,6 +998,121 @@ def stair_niche_arch(w=6.0, h=3.0, depth=1.0):
         m.f([m.v((a.x, -depth / 2, spring + a.z)), m.v((b.x, -depth / 2, spring + b.z)), m.v((b.x, depth / 2, spring + b.z)), m.v((a.x, depth / 2, spring + a.z))])
     return m
 
+# Rocks for caverns (rock, not cut stone), after Noah's references: broad flat facets
+# with crisp (chamfered) edges, cracks that split a stone into blocks, and stones stacked in
+# clusters. Each rock is a box cut down by fracture planes (the same cut the broken columns
+# use); a crack is the rock cut in two along one more plane with a hairline gap; a cluster
+# is several rocks merged. Base flat on the ground, origin there. Built whole: wear them
+# with kit_wear afterwards only if chosen.
+
+def carve(m, mid, rr, length, depth=0.06, half_w=0.025):
+    """A crack carved into the surface, never through the stone: a V-groove (three parallel
+    lines where planes meet the surface, the middle one pressed in by depth), deepest in its
+    middle and fading to nothing at both ends (length apart)."""
+    bm = m.bm
+    a = rr.uniform(0, math.tau)
+    n = Vector((math.cos(a), math.sin(a), rr.uniform(-0.6, 0.6))).normalized()
+    p = mid + n * rr.uniform(-0.15, 0.15)
+    lines = []
+    for off in (-half_w, 0.0, half_w):
+        res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=p + n * off, plane_no=n, clear_outer=False, clear_inner=False)
+        lines.append([v for v in res['geom_cut'] if isinstance(v, bmesh.types.BMVert)])
+    cut = lines[1]
+    if not cut:
+        return
+    upper = [v for v in cut if v.co.z > mid.z * 0.6]               # (it starts somewhere up the face, not at the ground)
+    anchor = rr.choice(upper or cut).co.copy()
+    for v in cut:
+        w = 1.0 - (v.co - anchor).length / (length * 0.5)
+        if w <= 0.0 or v.co.z < 0.02:
+            continue
+        out = Vector((v.co.x - mid.x, v.co.y - mid.y, (v.co.z - mid.z) * 0.5)).normalized()
+        v.co -= out * depth * (w ** 0.5)
+
+def rock(c, h, seed, cuts=9, rise=0.5, carves=0, split=False):
+    """c: where it stands; h: half extents before cutting; rise: how much the cuts favour the
+    top (a tall rock tapers); carves: cracks carved into its surface; split: a novelty, one
+    crack right through it, top to bottom (two blocks, a few cm apart). Twice the cuts: half
+    aimed at the box's corners (biting deep), the rest anywhere."""
+    rr = random.Random(seed)
+    yaw = rr.uniform(0, math.tau)
+    tilt = Vector((rr.uniform(-0.08, 0.08), rr.uniform(-0.08, 0.08), 0))
+    m = M(); m.box((c[0], c[1], c[2] + h[2]), h, rot=yaw, tilt=tilt)
+    pts = [v.co.copy() for v in m.bm.verts]
+    mid = sum(pts, Vector()) / len(pts)
+    planes = []
+    for i in range(cuts * 2):
+        if i % 2 == 0:                                       # at a corner: between two sides, up toward the top
+            a = yaw + math.pi / 4 + (i // 2 % 4) * math.pi / 2 + rr.uniform(-0.35, 0.35)
+            el = rr.uniform(0.25, 0.55 + rise * 0.5)
+            bite = rr.uniform(0.45, 0.72)
+        else:
+            a = rr.uniform(0, math.tau)
+            el = rr.uniform(-0.05, 0.45 + rise * 0.6)
+            bite = rr.uniform(0.6, 0.88)
+        n = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        sup = max((p - mid).dot(n) for p in pts)
+        planes.append((mid + n * sup * bite, n))
+    planes.append((Vector((0, 0, c[2])), Vector((0, 0, -1))))   # flat on the ground (every stone stands on it)
+    if split:
+        ca = rr.uniform(0, math.tau)
+        cn = Vector((math.cos(ca), math.sin(ca), rr.uniform(-0.12, 0.12))).normalized()
+        cp = mid + cn * rr.uniform(-0.12, 0.12) * min(h[0], h[1])
+        m.bm.free()
+        halves = []
+        for sign in (1, -1):
+            hm = M(); hm.box((c[0], c[1], c[2] + h[2]), h, rot=yaw, tilt=tilt)
+            fracture(hm, planes + [(cp, cn * sign)], 0.0)
+            if sign < 0:
+                for v in hm.bm.verts:
+                    v.co += cn * 0.045
+            halves.append(hm)
+        for hm in halves:
+            for k in range(carves):
+                carve(hm, mid, rr, length=rr.uniform(0.6, 1.0) * max(h[0], h[1], h[2]) * 2)
+        return halves
+    fracture(m, planes, 0.0)
+    for k in range(carves):
+        carve(m, mid, rr, length=rr.uniform(0.6, 1.0) * max(h[0], h[1], h[2]) * 2)
+    return [m]
+
+ROCKS = {   # (merged into PIECES below; chamfered at 70 deg only, as approved)
+    # single stones
+    'boulder_a': lambda: rock((0, 0, 0), (0.45, 0.35, 0.3), 31, cuts=8, rise=0.3, carves=1),
+    'boulder_b': lambda: rock((0, 0, 0), (0.75, 0.55, 0.45), 32, cuts=9, rise=0.5, carves=2),
+    'boulder_c': lambda: rock((0, 0, 0), (0.9, 0.7, 0.95), 33, cuts=10, rise=0.8, carves=1, split=True),   # the novelty: split right through
+    # a tall stone with smaller ones set into its foot (references 1 and 3)
+    'rock_cluster_a': lambda: (rock((0, 0, 0), (0.75, 0.6, 1.15), 41, cuts=11, rise=1.0, carves=2)
+        + rock((0.7, 0.2, 0), (0.5, 0.45, 0.45), 42, rise=0.4, carves=1)
+        + rock((-0.6, -0.3, 0), (0.45, 0.4, 0.38), 43, rise=0.4)
+        + rock((0.15, -0.7, 0), (0.38, 0.32, 0.26), 44, cuts=7, rise=0.3)
+        + rock((-0.35, 0.6, 0), (0.3, 0.26, 0.22), 46, cuts=7, rise=0.3)
+        + rock((1.05, -0.45, 0), (0.22, 0.2, 0.15), 45, cuts=6, rise=0.2)),
+    # a low, wide heap of broken rock (reference 2): what a scree is made of
+    'rock_cluster_b': lambda: (rock((0, 0, 0), (0.7, 0.55, 0.62), 51, cuts=9, rise=0.7, carves=2)
+        + rock((0.72, 0.28, 0), (0.55, 0.45, 0.38), 52, rise=0.4, carves=1)
+        + rock((-0.75, 0.15, 0), (0.5, 0.4, 0.32), 53, rise=0.4)
+        + rock((0.1, 0.72, 0), (0.42, 0.34, 0.26), 54, cuts=7, rise=0.3)
+        + rock((-0.3, -0.7, 0), (0.38, 0.3, 0.22), 55, cuts=7, rise=0.3)
+        + rock((1.0, -0.55, 0), (0.25, 0.22, 0.15), 56, cuts=6, rise=0.2)
+        + rock((-1.1, -0.45, 0), (0.2, 0.18, 0.12), 57, cuts=6, rise=0.2)),
+    # small clusters close to the ground: knee high at most
+    'rock_cluster_c': lambda: (rock((0, 0, 0), (0.55, 0.45, 0.3), 61, cuts=8, rise=0.3, carves=1)
+        + rock((0.6, 0.3, 0), (0.35, 0.3, 0.2), 62, cuts=7, rise=0.2)
+        + rock((-0.55, 0.2, 0), (0.3, 0.26, 0.16), 63, cuts=7, rise=0.2)
+        + rock((0.1, -0.55, 0), (0.22, 0.2, 0.12), 64, cuts=6, rise=0.1)),
+    'rock_cluster_d': lambda: (rock((0, 0, 0), (0.7, 0.4, 0.22), 71, cuts=8, rise=0.2, carves=1)
+        + rock((0.75, -0.25, 0), (0.4, 0.32, 0.25), 72, cuts=7, rise=0.3)
+        + rock((-0.8, 0.2, 0), (0.32, 0.28, 0.18), 73, cuts=7, rise=0.2)
+        + rock((0.2, 0.5, 0), (0.25, 0.2, 0.12), 74, cuts=6, rise=0.1)
+        + rock((-0.3, -0.5, 0), (0.2, 0.18, 0.1), 75, cuts=6, rise=0.1)),
+    'rock_cluster_e': lambda: (rock((0, 0, 0), (0.45, 0.4, 0.35), 81, cuts=8, rise=0.4, carves=1)
+        + rock((0.5, -0.35, 0), (0.4, 0.3, 0.22), 82, cuts=7, rise=0.2, carves=1)
+        + rock((-0.25, 0.55, 0), (0.38, 0.28, 0.2), 83, cuts=7, rise=0.2)
+        + rock((-0.6, -0.3, 0), (0.25, 0.22, 0.14), 84, cuts=6, rise=0.1)
+        + rock((0.85, 0.3, 0), (0.2, 0.17, 0.1), 85, cuts=6, rise=0.1)),
+}
+
 PIECES = {
     'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital,
     'pier_broken_a': lambda: broken_shaft('pier', 0), 'pier_broken_b': lambda: broken_shaft('pier', 1), 'pier_broken_c': lambda: broken_shaft('pier', 2),
@@ -997,6 +1138,7 @@ PIECES = {
     'vault_boss': lambda: vault_boss(),
     'portcullis': lambda: portcullis(),
     'great_pier_base': great_pier_base, 'great_pier_shaft': great_pier_shaft, 'great_pier_capital': great_pier_capital,
+    'great_pier_broken_a': lambda: broken_shaft('great', 0), 'great_pier_broken_b': lambda: broken_shaft('great', 1), 'great_pier_broken_c': lambda: broken_shaft('great', 2),
     'great_arch': lambda: great_arch(),
     'stair_step': lambda: stair_step(),
     'stair_tread': lambda: stair_tread(),
@@ -1013,6 +1155,8 @@ PIECES = {
     'window_tall': lambda: window_tall(),
     'stair_niche_arch': lambda: stair_niche_arch(),
 }
+for _n, _fn in ROCKS.items():
+    PIECES[_n] = (lambda f: lambda: merge(f()))(_fn)
 
 def bake_ao(objs):
     """Crevice shading (ambient occlusion) baked into each vertex's colour: grooves, inside
@@ -1044,7 +1188,7 @@ for name, fn in PIECES.items():
         continue
     cap = CAP_COMPLEX if any(k in name for k in COMPLEX) else CAP
     chosen = None
-    for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)):
+    for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)) if name not in ROCKS else (70, None):
         R.seed(hash(name) & 0xffff)                 # same random detail on every attempt
         parts = fn()
         if not isinstance(parts, list):
