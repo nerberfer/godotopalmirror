@@ -27,10 +27,14 @@ const SHOW_FOR := 1.2                     # seconds after the last change before
 const RING_FROM := 12.0                   # approach ring: starting radius...
 const RING_TO := 4.5                      # ...and where it lands (just around the crosshair)
 const RING_W := 0.6
-## ring colour and strongest alpha by streak (0, 1, 2+); orange when the next step is a finisher
-const C_RING := [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.45), Color(1.0, 0.74, 0.32)]
+## ring colour, strongest alpha and thickness by streak (0, 1, 2+): one warm family that gets
+## brighter and thicker (no orange: warm-to-red reads as a mistake next to the red miss flash).
+## Finisher next: bright pale gold, drawn as a double ring.
+const C_RING := [Color(0.95, 0.95, 0.95), Color(1.0, 0.96, 0.86), Color(1.0, 0.92, 0.68)]
 const A_RING := [0.35, 0.5, 0.65]
-const C_RING_FIN := Color(1.0, 0.55, 0.25)
+const W_RING := [1.0, 1.3, 1.6]
+const C_RING_FIN := Color(1.0, 0.94, 0.74)
+const FIN_GAP := 1.6                       # px between the finisher's two rings
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 
 var stam := 3.0
@@ -118,13 +122,14 @@ func _draw() -> void:
 		var lvl := mini(_streak, 2)
 		var c: Color = C_RING_FIN if _fin_next else C_RING[lvl]
 		var top: float = A_RING[lvl] + (0.1 if _fin_next else 0.0)
+		var w: float = RING_W * (1.6 if _fin_next else float(W_RING[lvl]))
 		match mode:
 			"approach":                                  # closing in, lands on the hit
 				c.a = lerpf(0.05, top, k)
-				draw_arc(centre, lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k)), 0.0, TAU, 40, c, RING_W, false)
+				_streak_ring(lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k)), c, w)
 			"glow":                                      # landed: click while it glows
 				c.a = (top + 0.25) * (0.35 + 0.65 * k)
-				draw_arc(centre, RING_TO, 0.0, TAU, 40, c, RING_W * 1.5, false)
+				_streak_ring(RING_TO, c, w * 1.5)
 			"move":                                      # a dash/jump/slide still counts
 				var mc := C_RING_ARMED
 				mc.a = 0.22
@@ -155,6 +160,15 @@ func _draw() -> void:
 			_segments(HAND_ARC, int(round(hand_max)), hand, col, C_HAND_PART)
 		else:
 			_fill(HAND_ARC, hand / hand_max, col)
+
+
+## The timing ring; a second, fainter ring outside it when the next timed hit is the finisher.
+func _streak_ring(r: float, c: Color, w: float) -> void:
+	draw_arc(centre, r, 0.0, TAU, 40, c, w, false)
+	if _fin_next:
+		var c2 := c
+		c2.a *= 0.6
+		draw_arc(centre, r + FIN_GAP, 0.0, TAU, 40, c2, w * 0.7, false)
 
 
 ## n segments along the arc; `value` of them full (the next one part-filled).
