@@ -28,6 +28,7 @@ const HEAD_IDLE_TILT := {"spear": -20.0, "sickle": -12.0}
 const HEAD_REST := {"sickle": [Vector2(36, 95), 1.3]}
 ## Overall size of the weapon on screen.
 const WEAPON_SCALE := 1.4
+const RETURN_TIME := 0.16      # s: easing back to rest when a combo ends or is cut short
 const IDLE_ROT := -0.22
 ## Combo swings for these heads are drawn bigger than their keyframes (1 = as keyed):
 ## wind-ups pull further back and strikes carry further through.
@@ -383,7 +384,7 @@ func _update_3d() -> void:
 	_w3d_rect.modulate = _weapon.modulate
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
-		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing if _combo else 1.0, swing)
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing)
 
 
 # ---------------- flask (Q) ----------------
@@ -547,15 +548,29 @@ func combo_begin() -> void:
 
 
 ## The combo is over: back to idle.
+## A dash or jump can cut a swing anywhere, so the weapon eases back to rest (RETURN_TIME)
+## instead of snapping there.
 func combo_end() -> void:
+	# where it is now, in rest terms (at rest the rig gains this head's rest offset)
+	var pos := _weapon.position - (rest_offset() if _combo else Vector2.ZERO)
+	var rot := _weapon.rotation
+	var size := absf(_weapon.scale.y)
+	var fc := _facing
 	_combo = false
-	_facing = 1.0
 	_trail_on = false
 	swinging = false
-	_weapon.position = Vector2.ZERO
-	_weapon.rotation = _idle_rot()
-	_weapon.scale = Vector2.ONE * WEAPON_SCALE
 	rebuild()
+	_weapon.position = pos
+	_weapon.rotation = rot
+	_weapon.scale = Vector2.ONE * size
+	_facing = fc
+	if _swing_tw and _swing_tw.is_valid():
+		_swing_tw.kill()
+	_swing_tw = create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_swing_tw.tween_property(_weapon, "position", Vector2.ZERO, RETURN_TIME)
+	_swing_tw.tween_property(_weapon, "rotation", _idle_rot(), RETURN_TIME)
+	_swing_tw.tween_property(_weapon, "scale", Vector2.ONE * WEAPON_SCALE, RETURN_TIME)
+	_swing_tw.tween_property(self, "_facing", 1.0, RETURN_TIME)
 
 
 ## Pose from the combo. facing: 1 = as drawn, -1 = mirrored (blended through 0 it reads
