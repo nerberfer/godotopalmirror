@@ -788,6 +788,9 @@ func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: f
 
 
 
+var _void_bands := []        # [centre, across, half width]: chasm drops (no rubble falls there)
+
+
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	# beyond the hole: darkness (no sky, no daylight anywhere in the game); the broken edge
 	# of the vault catches the brazier and torch light, so the hole still reads
@@ -805,8 +808,12 @@ func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	roof.add_child(sky)
 	sky.global_position = top + Vector3.UP * 4.0
-	# what fell: a couple of toppled drums and a capital lying on its side
+	# what fell: a couple of toppled drums and a capital lying on its side (not over a chasm:
+	# it would hang in the void, or block the bridge)
 	var at := Vector3(top.x, floor_y, top.z)
+	for z in _void_bands:
+		if absf((at - z[0]).dot(z[1])) < z[2] + r + 1.5:
+			return
 	_fallen(at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.5)
 	if rng.randf() < 0.6:
 		var yaw := rng.randf() * TAU
@@ -1128,52 +1135,66 @@ func _chasm(s: Dictionary) -> void:
 		quad_out(_s("wall"), at.call(half * gh, -hw), at.call(half * gh, hw), at.call(half * gh, hw, -D), at.call(half * gh, -hw, -D), at.call(half * (gh + 5.0), 0, -D * 0.5))
 	for sd: float in [-1.0, 1.0]:
 		quad_out(_s("wall"), at.call(-gh, sd * hw), at.call(gh, sd * hw), at.call(gh, sd * hw, -D), at.call(-gh, sd * hw, -D), at.call(0, sd * (hw + 5.0), -D * 0.5))
-	# the bridge: two spans meeting on a pier from the deep; sometimes one has fallen
+	# the bridge: 4 m spans from lip to lip, each joint on a pier from the deep. The spans
+	# meeting either side are always whole; in a broken bridge some middle spans have
+	# crumbled away (a single gap is a running jump, pier to pier; two side by side leave
+	# a lone pier top to hop onto, or an air dash across). Never three in a row.
 	var bb := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
-	var fallen := (1.0 if rng.randf() < 0.5 else -1.0) if bool(s.broken) else 0.0
-	for half: float in [-1.0, 1.0]:
-		if half == fallen:
+	var n_sp := int(round(float(s.gap) / 4.0))
+	var pitch: float = float(s.gap) / n_sp
+	var gone := []
+	gone.resize(n_sp)
+	gone.fill(false)
+	if bool(s.broken):
+		for k in range(1, n_sp - 1):
+			gone[k] = rng.randf() < 0.4
+		var any := false
+		for k in range(1, n_sp - 1):
+			any = any or gone[k]
+		if not any:
+			gone[rng.randi_range(1, n_sp - 2)] = true
+		for k in range(3, n_sp - 1):
+			if gone[k] and gone[k - 1] and gone[k - 2]:
+				gone[k - 1] = false
+	s.bridge_gone = gone                                         # (tests walk it)
+	var sx := (pitch + 0.08) / 6.0                              # the kit span is 6 m: fit the pitch (a hair over, no seam)
+	for k in n_sp:
+		if gone[k]:
 			continue
-		_kit("bridge_span", Transform3D(bb, at.call(half * gh * 0.5, 0)))
-		var mid: Vector3 = at.call(half * gh * 0.5, 0)
-		nospawn.append([Vector2(mid.x, mid.z), 3.6])
-	_pillar("pier", at.call(0, 0, -D), D - 0.5, false, -float(s.angle))      # (height above its own base, deep in the chasm)
-	# galleries along both side walls across the chasm: the way round
-	for sd: float in [-1.0, 1.0]:
-		var inward := -ac * sd
-		var b := Basis(Vector3.UP.cross(inward).normalized(), Vector3.UP, inward)
-		var n := 3
-		var seg := float(s.gap) / n
-		for k in n:
-			var u := -gh + (k + 0.5) * seg
-			var top: Vector3 = at.call(u, sd * hw)
-			_kit("gallery_deck", Transform3D(b.scaled_local(Vector3(seg / 4.2, 1, 1)), top + inward * 1.2), "none")
-			var box := BoxShape3D.new()
-			box.size = Vector3(seg, 0.35, 2.4)
-			_bodies.append([box, Transform3D(b, top + inward * 1.2 + Vector3.DOWN * 0.175)])
-			_kit("gallery_bracket", Transform3D(b, top + Vector3.DOWN * 0.35), "none")
-			var mid: Vector3 = top + inward * 1.2
-			nospawn.append([Vector2(mid.x, mid.z), 2.4])
-		for k in 7:
-			_kit("balustrade", Transform3D(bb, at.call(-gh + 1.0 + k * 2.0, sd * (hw - 2.25))))
-	# balustrades along both edges of the chasm, open at the bridge and the galleries
+		var mid: Vector3 = at.call(-gh + (k + 0.5) * pitch, 0)
+		_kit("bridge_span", Transform3D(bb.scaled_local(Vector3(sx, 1, 1)), mid), "none")
+		var deck := BoxShape3D.new()                             # (boxes: a stretched mesh collider is unreliable)
+		deck.size = Vector3(pitch + 0.08, 0.5, 3.2)
+		_bodies.append([deck, Transform3D(bb, mid + Vector3.DOWN * 0.25)])
+		for sd: float in [-1.0, 1.0]:
+			var par := BoxShape3D.new()
+			par.size = Vector3(pitch + 0.08, 0.89, 0.4)
+			_bodies.append([par, Transform3D(bb, mid + bb.z * sd * 1.4 + Vector3.UP * 0.445)])
+		nospawn.append([Vector2(mid.x, mid.z), pitch * 0.6 + 1.0])
+	for k in range(1, n_sp):
+		_pillar("pier", at.call(-gh + k * pitch, 0, -D), D - 0.5, false, -float(s.angle))   # (height above its own base, deep in the chasm)
+	# balustrades along both edges of the chasm, wall to wall, open only at the bridge (the
+	# one way over)
 	for half: float in [-1.0, 1.0]:
-		var n_b := int(floor((W - 4.8) / 2.0))
+		var n_b := int(floor((W - 0.6) / 2.0))
 		for k in n_b:
 			var v := -n_b * 1.0 + (k + 0.5) * 2.0
 			if absf(v) < 2.5:
 				continue
 			_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v)))
-	# torches along the side walls, over both floors and along the galleries
+	# torches along the side walls, over both floors and above the drop
 	for sd: float in [-1.0, 1.0]:
-		for u: float in [-hl + 4.0, -gh - 3.0, 0.0, gh + 3.0, hl - 4.0]:
+		for u: float in [-hl + 4.0, -gh - 3.0, -gh * 0.5, 0.0, gh * 0.5, gh + 3.0, hl - 4.0]:
 			if not _near_door(s, Vector2(at.call(u, sd * hw).x, at.call(u, sd * hw).z), RuinGraph.DOOR_W):
 				_torch(at.call(u, sd * hw), -ac * sd)
+	_void_bands.append([c, ax, gh])
 	_barrel_vault(c, ax, ac, L, W, spring, 4.2, y)
-	# a brazier hung low over the middle of the chasm: it lights the bridge and the chasm's
-	# lip (the main way across) while the drop stays black
+	_void_bands.clear()
+	# braziers hung low over the chasm: they light the bridge and the chasm's lips (the only
+	# way across) while the drop stays black
 	var apex_h := spring + arch_pt(0.5, W, 0.62).y
-	braziers.append([at.call(0, 0, apex_h), apex_h - 8.0, _group])
+	for u: float in [-gh * 0.55, 0.0, gh * 0.55]:               # three along the long bridge
+		braziers.append([at.call(u, 0, apex_h), apex_h - 8.0, _group])
 
 
 ## A whole great pier, base to capital (top = the capital's foot, absolute height).
@@ -1553,6 +1574,27 @@ func _hall(l: Dictionary) -> void:
 		prev = cur
 	for f in l.get("flights", []):
 		_flight_in_hall(path, f, RuinGraph.HALL_W + 0.3)
+
+
+## Slide a point along a doorway's normal (n, pointing out of the room) onto the room's
+## wall line, if the wall is within 0.6 m of it.
+static func _onto_wall(poly: PackedVector2Array, v: Vector3, n: Vector2) -> Vector3:
+	var o := Vector2(v.x, v.z)
+	var best := INF
+	for k in poly.size():
+		var a := poly[k]
+		var e := poly[(k + 1) % poly.size()] - a
+		var den := n.x * e.y - n.y * e.x                     # o + n t = a + e u
+		if absf(den) < 0.0001:
+			continue
+		var d := a - o
+		var t := (d.x * e.y - d.y * e.x) / den
+		var u := (d.x * n.y - d.y * n.x) / den
+		if u >= -0.001 and u <= 1.001 and absf(t) < absf(best):
+			best = t
+	if absf(best) > 0.6:
+		return v
+	return v + Vector3(n.x, 0.0, n.y) * best
 
 
 ## A flight of kit steps up a hallway (the hall's ramp under them is what you walk on).

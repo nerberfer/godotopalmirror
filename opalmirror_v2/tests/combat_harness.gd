@@ -185,6 +185,16 @@ func _setup() -> void:
 				if e.process_mode == Node.PROCESS_MODE_DISABLED:
 					idle += 1
 			print("  enemies=", get_tree().get_nodes_in_group("Enemy").size(), " grounded-off=", off, " idle=", idle)
+			var stc: Vector3 = rg.spaces[rg.start].center
+			var cap := CapsuleShape3D.new()
+			cap.radius = 0.45
+			cap.height = 1.8
+			var cq := PhysicsShapeQueryParameters3D.new()
+			cq.shape = cap
+			cq.transform = Transform3D(Basis(), player.global_position + Vector3.UP * 0.05)
+			cq.exclude = [player.get_rid()]
+			var stuck: bool = not player.get_world_3d().direct_space_state.intersect_shape(cq, 1).is_empty()
+			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck])
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
@@ -281,6 +291,79 @@ func _setup() -> void:
 				mp._reveal_room(rg.exit)
 				print("MAP reveal room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 			end_frame = 20
+			return
+		if scenario == "ruinbridge":
+			# run at every gap in every broken chasm bridge and jump it (air dash over a double
+			# gap): does the player land on the far side?
+			var gaps := []
+			for sp in rg.spaces:
+				if sp.kind != "chasm" or not sp.has("bridge_gone"):
+					continue
+				var gone: Array = sp.bridge_gone
+				var n_sp := gone.size()
+				var pitch: float = float(sp.gap) / n_sp
+				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
+				print("BRIDGE spans: ", gone.map(func(x): return "_" if x else "#"))
+				var k := 0
+				while k < n_sp:
+					if gone[k]:
+						var run := 0
+						while k + run < n_sp and gone[k + run]:
+							run += 1
+						var edge: Vector3 = sp.center + ax * (-float(sp.gap) * 0.5 + k * pitch)
+						gaps.append([edge, ax, run * pitch, run, sp.center.y])
+						k += run
+					else:
+						k += 1
+			print("BRIDGE gaps: ", gaps.size())
+			at_frame[140] = func():                      # (no enemies wandering onto the bridge mid-test)
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+			for gi in gaps.size():
+				var t0f := 150 + gi * 160          # (after the level has settled)
+				var st := {"jumped": -1}
+				at_frame[t0f] = func():
+					var gp: Array = gaps[gi]
+					player.global_position = gp[0] - gp[1] * 3.5 + Vector3.UP * 1.2
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(-gp[1].x, -gp[1].z)
+					Input.action_press("forward")
+				for fr in range(t0f + 2, t0f + 120):
+					at_frame[fr] = func():
+						var gp: Array = gaps[gi]
+						var u: float = (player.global_position - gp[0]).dot(gp[1])
+						if OS.get_environment("BRIDGE_TRACE") != "" and (fr - t0f) % 6 == 0:
+							print("   f%d u=%.2f y=%.2f vel=%s floor=%s fwd=%s pos=%s pm=%d hp=%s" % [fr - t0f, u, player.global_position.y - gp[4], str(player.velocity.snapped(Vector3.ONE * 0.1)), player.is_on_floor(), Input.is_action_pressed("forward"), str(player.global_position.snapped(Vector3.ONE * 0.1)), player.process_mode, str(player.health_component.health)])
+							if fr - t0f == 60:
+								var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+								for h: float in [-0.8, -0.4, 0.0, 0.5]:
+									for lat: float in [-0.3, 0.0, 0.3]:
+										var o: Vector3 = player.global_position + Vector3.UP * h + gp[1].cross(Vector3.UP) * lat
+										var q := PhysicsRayQueryParameters3D.create(o, o + gp[1] * 1.5, 0xFFFFFFFF)
+										q.exclude = [player.get_rid()]
+										var hit := spc.intersect_ray(q)
+										if not hit.is_empty():
+											var col: Node = hit.collider
+											print("     hit h%.1f lat%.1f %s/%s layer %d normal %s dist %.2f" % [h, lat, col.get_parent().name, col.name, col.collision_layer if col is CollisionObject3D else -1, str(Vector3(hit.normal).snapped(Vector3.ONE * 0.01)), o.distance_to(hit.position)])
+						if st.jumped >= 0 and not st.has("landed") and u > gp[2] + 0.5 and player.is_on_floor() and player.global_position.y > gp[4]:
+							st["landed"] = true                  # across: stop before the next gap
+							Input.action_release("forward")
+						if st.jumped < 0 and u > -0.35:
+							Input.action_press("jump")
+							st.jumped = fr
+						elif st.jumped >= 0 and fr == st.jumped + 1:
+							Input.action_release("jump")
+						elif st.jumped >= 0 and gp[3] >= 2 and fr == st.jumped + 14:
+							Input.action_press("sprint")
+						elif st.jumped >= 0 and gp[3] >= 2 and fr == st.jumped + 15:
+							Input.action_release("sprint")
+				at_frame[t0f + 150] = func():
+					Input.action_release("forward")
+					var gp: Array = gaps[gi]
+					var u: float = (player.global_position - gp[0]).dot(gp[1])
+					var ok: bool = (u > gp[2] or st.has("landed")) and (player.global_position.y > gp[4] or st.has("landed"))
+					print("BRIDGE gap %d (%d span%s, %.1f m, %s): %s  (ended %.1f m past the edge, y %.1f)" % [gi, gp[3], "s" if gp[3] > 1 else "", gp[2], "jump + air dash" if gp[3] >= 2 else "running jump", "made it" if ok else "FELL", u, player.global_position.y - gp[4]])
+			end_frame = 170 + gaps.size() * 160
 			return
 		if scenario == "ruinclimb":
 			# walk the player up every hallway flight and every terrace stair (holding forward,
@@ -539,7 +622,11 @@ func _setup() -> void:
 			player.add_child(lamp3)
 			lamp3.position = Vector3(0, 1.6, 0)
 			for sp in rg.spaces:
-				if sp.kind == "cavern" or shots.size() >= 12:
+				if OS.get_environment("DOOR_WIDE") != "" and sp.kind == OS.get_environment("DOOR_WIDE"):
+					for d in sp.doors:                    # the whole doorway and the wall over it
+						shots.append([d.pos - Vector3(d.normal) * 7.0 + Vector3.UP * 1.6, d.pos + Vector3.UP * 3.5])
+					continue
+				if sp.kind == "cavern" or shots.size() >= 12 or OS.get_environment("DOOR_WIDE") != "":
 					continue
 				for d in sp.doors:
 					var n: Vector3 = d.normal

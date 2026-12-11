@@ -21,7 +21,7 @@ const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern 
 
 const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
 const TIER_H := 3.0           # one level up: a great hall's terrace
-const CHASM_GAP := 14.0       # the chasm's width across a chasm hall (two 7 m bridge spans)
+const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m bridge spans on piers)
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
@@ -130,14 +130,14 @@ func _make_space(kind: String) -> Dictionary:
 			s.stairs = "twin" if rng.randf() < 0.45 else "central"
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 		"chasm":
-			# a hall split across its middle by a drop into the void: crossed by a bridge of two
-			# spans on a pier from the deep (sometimes one span has fallen), with galleries on
-			# brackets along both side walls as the way round
-			s.length = rng.randf_range(36.0, 40.0)
+			# a hall split across its middle by a drop into the void: crossed by a bridge of 4 m
+			# spans on piers from the deep, and no other way over. The spans meeting either side
+			# are always whole; usually one or more of the middle ones have crumbled away
+			s.length = rng.randf_range(46.0, 50.0)
 			s.width = rng.randf_range(22.0, 26.0)
 			s.height = 20.0
 			s.gap = CHASM_GAP
-			s.broken = rng.randf() < 0.4
+			s.broken = rng.randf() < 0.75
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 	return s
 

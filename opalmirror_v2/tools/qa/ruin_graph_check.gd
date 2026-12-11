@@ -27,6 +27,16 @@ func _init() -> void:
 		for li in g.links.size():
 			var l: Dictionary = g.links[li]
 			var path: PackedVector3Array = l.path
+			# each end of the hallway sits on one of its room's doorways, square to the wall
+			for e in 2:
+				var at: Vector3 = path[0] if e == 0 else path[path.size() - 1]
+				var sp: Dictionary = g.spaces[l.a if e == 0 else l.b]
+				var on_door := false
+				for d in sp.doors:
+					if Vector3(d.pos).distance_to(at) < 0.05:
+						on_door = true
+				if not on_door:
+					note.call("hallway end off its doorway", 1000 + sd, "link %d-%d end %d (%s)" % [l.a, l.b, e, sp.kind])
 			for k in range(2, path.size() - 2):
 				var q := Vector2(path[k].x, path[k].z)
 				for i in n:

@@ -1798,10 +1798,12 @@ func _ready_ruin() -> void:
 	b.theme = theme
 	b.build()
 	var st: Dictionary = ruin.spaces[ruin.start]
+	# until the colliders exist, hold the player just inside the first doorway (always kept
+	# clear); _place_ruin_player then picks the final, checked spot
 	player.global_position = st.center + Vector3(0, 1.1, 0)
 	if not st.doors.is_empty():
-		var to: Vector3 = st.doors[0].pos - st.center
-		(player.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
+		player.global_position = Vector3(st.doors[0].pos) - Vector3(st.doors[0].normal) * 2.5 + Vector3.UP * 1.1
+	player.velocity = Vector3.ZERO
 	player.died.connect(_on_player_died)
 	player.damaged.connect(hud.flash_damage)
 	player.health_component.health_changed.connect(hud.set_health)
@@ -1815,6 +1817,7 @@ func _ready_ruin() -> void:
 		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	_place_ruin_player(st)
 	b.place_torches(get_world_3d().direct_space_state)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell
@@ -1902,6 +1905,54 @@ func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
 
 ## A spot on the ground near `around` with room for an enemy (nothing within 0.7 m at body
 ## height): tries a few places, Vector3.INF if none is clear.
+## Put the player on open floor in the start room, with room all round them: the middle if
+## it is clear (a rotunda's plinth, a dais or a pier can stand there), else the nearest clear
+## spot on rings round it, then just inside a doorway. Faces the first doorway.
+func _place_ruin_player(st: Dictionary) -> void:
+	var space := get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.75                              # the player's own capsule plus a margin
+	body.height = 2.2
+	var c: Vector3 = st.center
+	var cands: Array = [c]
+	for ring: float in [1.5, 3.0, 4.5, 6.0]:
+		for k in 12:
+			var a := k * TAU / 12.0
+			cands.append(c + Vector3(cos(a), 0, sin(a)) * ring)
+	for d in st.doors:
+		cands.append(Vector3(d.pos) - Vector3(d.normal) * 2.5)
+	var spot := Vector3.INF
+	for p: Vector3 in cands:
+		var rq := PhysicsRayQueryParameters3D.create(Vector3(p.x, c.y + 2.0, p.z), Vector3(p.x, c.y - 2.0, p.z), 1)
+		rq.exclude = [player.get_rid()]
+		var rh := space.intersect_ray(rq)
+		if rh.is_empty() or absf(rh.position.y - c.y) > 0.5:
+			continue                                # off the floor, or up on a plinth or dais
+		var gnd: Vector3 = rh.position
+		var pq := PhysicsShapeQueryParameters3D.new()
+		pq.shape = body
+		pq.transform = Transform3D(Basis(), gnd + Vector3.UP * 1.2)
+		pq.collision_mask = 1
+		pq.exclude = [player.get_rid()]
+		if not space.intersect_shape(pq, 1).is_empty():
+			continue
+		var on_stair := false
+		for ns in ruin_builder.nospawn:
+			if Vector2(gnd.x, gnd.z).distance_to(ns[0]) < ns[1]:
+				on_stair = true
+		if on_stair:
+			continue
+		spot = gnd
+		break
+	if spot == Vector3.INF:
+		return                                      # (stays just inside the first doorway)
+	player.global_position = spot + Vector3.UP * 1.1
+	player.velocity = Vector3.ZERO
+	if not st.doors.is_empty():
+		var to: Vector3 = Vector3(st.doors[0].pos) - spot
+		(player.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
+
+
 func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 0.7) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var ball := SphereShape3D.new()
