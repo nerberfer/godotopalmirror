@@ -29,7 +29,7 @@ const ENEMY_DESC := {
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted flytrap. Long lash up close; its snare vine yanks you in from range. Dodge through it or break sight.",
-	"dummy": "An Opalbuster that never moves or attacks and can't die. For testing hits, combos and damage.",
+	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }
 

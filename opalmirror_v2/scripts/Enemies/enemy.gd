@@ -84,8 +84,9 @@ var damage_taken_mult := 1.0
 @export var display_name: String = "Enemy"
 var elite_traits: Array = []
 var is_minion := false
-## Sandbox test dummy: no AI, never moves, health refills every frame (see make_dummy).
+## Sandbox test dummy: no AI, never attacks, health refills every frame (see make_dummy).
 var dummy := false
+var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
 var shield_hits := 0
 var _shield_mesh: MeshInstance3D
@@ -199,10 +200,12 @@ func _tick_hitstop(delta: float) -> bool:
 	return false
 
 
-## Sandbox test dummy: switch the AI off and make it unkillable. It still flinches, flashes
-## and shows damage, so hits and combos can be checked against it.
+## Sandbox test dummy: switch the AI off and make it unkillable. It still flinches, flashes,
+## shows damage and is knocked back and pulled like any enemy (so knockback and pulls can be
+## checked), then walks back to where it was spawned.
 func make_dummy() -> void:
 	dummy = true
+	_dummy_home = global_position
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	stop()
 	health_component.set_max(1.0e9, 1.0e9)
@@ -225,6 +228,13 @@ func _physics_process(delta: float) -> void:
 		if _shadow:
 			_shadow.global_position = Vector3(global_position.x, _floor_y() + 0.03, global_position.z)
 		return
+	if dummy:
+		var home := _dummy_home - global_position
+		home.y = 0.0
+		if home.length() > 0.3:
+			move(home, walk_speed)                   # walk back to its spot after a knock
+		else:
+			stop()
 	var horiz := _move_dir * _move_speed * (1.0 - _slow_f if _slow_t > 0.0 else 1.0)
 	if _stun > 0.0:
 		_stun -= delta
@@ -244,8 +254,6 @@ func _physics_process(delta: float) -> void:
 				horiz = to.normalized() * YANK_SPEED
 			else:
 				_yank_t = 0.0
-	if dummy:
-		horiz = Vector3.ZERO                         # knockback and grapple yanks don't shift it
 	if flying:
 		horiz = _pit_hover(delta, horiz)
 	elif is_on_floor() and horiz.length() > 0.05 and _yank_t <= 0.0 and not (_stun > 0.0 and horiz.length() > KNOCK_OVER):

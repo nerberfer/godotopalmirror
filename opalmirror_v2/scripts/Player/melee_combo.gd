@@ -327,9 +327,26 @@ func _predict_contact() -> float:
 			for e in enemies:
 				var box := _view_box(e, eye, cam_pitch, reach)
 				if box.size != Vector2.ZERO and _touches(prev, p, box, width):
-					return _wind_len + u * active
+					return _wind_len + _last_pass(u) * active
 		prev = p
-	return _wind_len + WHIFF_AT * active
+	return _wind_len + _last_pass(WHIFF_AT / _passes()) * active
+
+
+## Multi-pass strikes (rehit: the scissor goes across and back) hit the same spot once per
+## pass; the beat is the LAST pass, so you respond to the end of the attack. u: a point in the
+## strike (0..1) -> the same angle in the last pass.
+func _last_pass(u: float) -> float:
+	if not _shape.has("rehit"):
+		return u
+	var pass_len := 1.0 / _passes()
+	return u + floorf((1.0 - u) / pass_len + 0.0001) * pass_len
+
+
+func _passes() -> int:
+	if not _shape.has("rehit"):
+		return 1
+	var span := absf((_shape.to as Vector2).x - (_shape.from as Vector2).x)
+	return maxi(int(round(span / float(_shape.rehit))), 1)
 
 
 func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
@@ -748,8 +765,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		landed_now.append(enemy)
 	if landed_now.is_empty():
 		return false
-	if not _contact_known:
-		_contact_known = true
+	if not _contact_known and _rehits >= _passes() - 1:
+		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
 		_since_beat = 0.0
 	var tangent := b - a
