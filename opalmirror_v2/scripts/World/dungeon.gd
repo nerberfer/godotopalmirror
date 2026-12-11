@@ -18,6 +18,7 @@ const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
 const CHEST_SCENE := preload("res://scenes/world/chest.tscn")
+const CHEST_RULE_ROOM := 0.75     # chance the chest goes to a room with a chest rule, when the floor has one
 
 # MeshLibrary item ids (assets/tileset.tres)
 const TILE_WALL := 0
@@ -2065,9 +2066,9 @@ func _ruin_floor_content() -> void:
 	portal.rotation.y = atan2(door_to.x, door_to.z)          # faces the way in
 	portal.entered.connect(_on_exit_entered)
 	_portal = portal
+	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
 	_ruin_enemies()
 	_ruin_loot()
-	_ruin_chests()
 	_ruin_merchant()
 	hud.set_mirror(_kills, _required, _enemies_alive)
 	hud.setup_ruin_minimap(ruin, _portal, false)
@@ -2201,8 +2202,26 @@ func _ruin_chests() -> void:
 	if rooms.size() > 1:
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
+	# rooms with a chest rule (a dais, a stair up to a terrace) are the likelier place for it
+	if ruin_builder and randf() < CHEST_RULE_ROOM:
+		rooms.sort_custom(func(a, b): return ruin_builder.chest_spots.has("s%d" % a) and not ruin_builder.chest_spots.has("s%d" % b))
+	var want := String(Game.get_meta("chest_test_kind", ""))      # (tests: put it in a room of this kind)
+	if want != "":
+		rooms.sort_custom(func(a, b): return ruin.spaces[a].kind == want and ruin.spaces[b].kind != want)
 	for i in rooms:
-		var at := _room_spot(i, 0.9, 0.7)
+		var at := Vector3.INF
+		# the room's own rule first (on a dais, or past the top of its stair: RuinBuilder.chest_spots)
+		var rule = ruin_builder.chest_spots.get("s%d" % i) if ruin_builder else null
+		if rule != null:
+			at = ground_hit(rule.x, rule.z, rule.y + 1.5, 3.0)
+			if at != Vector3.INF and absf(at.y - rule.y) > 0.3:
+				at = Vector3.INF                      # (something else is there: fall back)
+			if at == Vector3.INF:
+				push_warning("RuinBuilder: chest rule for room %d (%s) not usable, placed freely" % [i, ruin.spaces[i].kind])
+			if at != Vector3.INF:
+				_taken.append(at)
+		if at == Vector3.INF:
+			at = _room_spot(i, 0.9, 0.7)
 		if at == Vector3.INF:
 			continue
 		var c = CHEST_SCENE.instantiate()

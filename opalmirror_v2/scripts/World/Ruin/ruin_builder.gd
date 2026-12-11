@@ -68,6 +68,12 @@ var debris_log: Array = []
 var _cluster := 0
 var _later: Array = []           # fallen stone for the current room, put down once all its structure is in
 var _poly := PackedVector2Array()   # the current room's outline (fallen stone keeps off its walls)
+## Where a room's chest goes, by the room's own rules (group -> point on the surface it
+## stands on): on a dais, in the middle of its top; in a room with a stair up to a terrace or
+## mezzanine deep enough, on the terrace in front of the stair's top, at least CHEST_CLEAR from it.
+var chest_spots := {}
+const CHEST_CLEAR := 5.0
+const CHEST_HALF := 0.5          # (half the chest's depth: the clear space is to its near side)
 var collapse_spots: Array = []   # [pier foot, into the nave, stump height]: fallen piers (for tests)
 var rubble_spots: Array = []     # where heaps and mounds went (heaps first), for tests
 ## the share of a room's wall torches that have burnt out, by level (at least half stay lit)
@@ -1337,6 +1343,7 @@ func _nave(s: Dictionary) -> void:
 		_claim(dais_c, 2.2)
 		var to_mid := -ax * e
 		_kit("dais", Transform3D(Basis(Vector3.UP.cross(to_mid), Vector3.UP, to_mid), dais_c))   # front step faces down the nave
+		chest_spots[_group] = dais_c + Vector3.UP * 0.8          # (the middle of its top)
 		for sd: float in [-1.0, 1.0]:                       # a pair on the end wall, flanking the dais
 			_torch(c + ax * e * L * 0.5 + ac * sd * 2.4, to_mid)
 		break
@@ -1496,6 +1503,15 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		_kit("terrace_wall", Transform3D(tb, at.call(split, -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2)))
 	var steps := int(round(th / RuinGraph.STEP_RISE))
 	var run := steps * RuinGraph.STEP_RUN
+	# the chest: up the stair nearest the middle, then CHEST_CLEAR on across the terrace
+	if not flights.is_empty():
+		var fc: Array = flights[0]
+		for f in flights:
+			if absf(float(f[0])) < absf(float(fc[0])):
+				fc = f
+		var u := split + CHEST_CLEAR + CHEST_HALF
+		if u <= far - 0.8:                      # (a shallow mezzanine has no room for it: no rule there)
+			chest_spots[_group] = at.call(u, float(fc[0]), th)
 	for f in flights:
 		_straight_flight(at.call(split - run, f[0]), fa, fv, f[1], steps, true)
 		var mid: Vector3 = at.call(split - run * 0.5, f[0])

@@ -40,6 +40,8 @@ func _ready() -> void:
 				Game.set_meta("ruin_rooms_test", int(arg.trim_prefix("rooms=")))
 			if arg.begins_with("seed="):
 				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
+			if arg.begins_with("chest="):
+				Game.set_meta("chest_test_kind", arg.trim_prefix("chest="))
 			if arg.begins_with("ruin="):
 				Game.set_meta("ruin_level_test", int(arg.trim_prefix("ruin=")))
 		if scenario.begins_with("floor"):
@@ -197,6 +199,26 @@ func _setup() -> void:
 			cq.exclude = [player.get_rid()]
 			var stuck: bool = not player.get_world_3d().direct_space_state.intersect_shape(cq, 1).is_empty()
 			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s  safe-spot=%s (start room floor %.1f m)" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck, "recorded" if player._safe_pos != Vector3.ZERO else "NONE", stc.y])
+			for ch in get_tree().get_nodes_in_group("Chest"):
+				var cp: Vector3 = ch.global_position
+				var rule_room := ""
+				for key in dg.ruin_builder.chest_spots:
+					var rs: Vector3 = dg.ruin_builder.chest_spots[key]
+					if Vector2(rs.x - cp.x, rs.z - cp.z).length() < 0.2:
+						rule_room = "%s (%s)" % [key, rg.spaces[int(String(key).substr(1))].kind]
+				print("  CHEST at %s: %s" % [str(cp.snapped(Vector3.ONE * 0.1)), ("by rule in " + rule_room) if rule_room != "" else "free spot"])
+				if OS.get_environment("CHEST_SHOT") != "" and rule_room != "":
+					var sp0: Dictionary = rg.spaces[int(rule_room.substr(1).get_slice(" ", 0))]
+					var back: Vector3 = (Vector3(sp0.center.x, cp.y, sp0.center.z) - cp)
+					back = back.normalized() if back.length() > 0.5 else Vector3.FORWARD
+					at_frame[frame + 4] = func():
+						player.global_position = cp + back * 5.0 + Vector3.UP * 2.6
+						player.velocity = Vector3.ZERO
+						var to: Vector3 = cp - player.global_position
+						player.head.rotation.y = atan2(-to.x, -to.z)
+						player.camera.rotation.x = atan2(to.y + 1.0, Vector2(to.x, to.z).length())
+					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/chest_rule.png")
+					end_frame = maxi(end_frame, frame + 20)
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
