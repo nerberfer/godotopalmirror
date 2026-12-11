@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c6foadoche1rx"
-path="res://.godot/imported/stair_flight.glb-0eca88fa952453b7fc7110f3acd7b8b7.scn"
+uid="uid://qbmeh31i84f8"
+path="res://.godot/imported/stair_newel.glb-57e476802c76c410f5b65e037bfff483.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/stair_flight.glb"
-dest_files=["res://.godot/imported/stair_flight.glb-0eca88fa952453b7fc7110f3acd7b8b7.scn"]
+source_file="res://assets/models/kit/stair_newel.glb"
+dest_files=["res://.godot/imported/stair_newel.glb-57e476802c76c410f5b65e037bfff483.scn"]
 
 [params]
 

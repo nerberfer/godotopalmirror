@@ -351,17 +351,6 @@ def balustrade(length=2.0, h=1.0):
         m.box((s * (length / 2 - 0.08), 0, h / 2 + 0.03), (0.08, 0.18, h / 2 + 0.03))           # end posts
     return m
 
-def stair_flight(width=3.6, steps=8, rise=0.2, run=0.35):
-    """Origin at the bottom front edge; climbs along +Y. Stringer walls both sides."""
-    m = M()
-    for k in range(steps):
-        m.box((0, run * (k + 0.5), rise * (k + 0.5)), (width / 2, run / 2, rise * (k + 0.5)))
-    for s in (-1, 1):                                                                     # stringers
-        a = m.v((s * (width / 2 + 0.2), 0, 0)); b = m.v((s * (width / 2 + 0.2), run * steps, 0))
-        c = m.v((s * (width / 2 + 0.2), run * steps, rise * steps + 0.35)); d = m.v((s * (width / 2 + 0.2), 0, 0.35))
-        m.f((a, b, c, d))
-    return m
-
 def pebble_mound(radius=1.4, height=0.22):
     """The walkable part of a rubble pile: a low, gentle mound (collision in game)."""
     m = M(); rings, segs = 4, 12
@@ -560,41 +549,51 @@ def great_arch(span=8.4, t=0.9):
     m.sweep(pts, nrm, prof)
     return m
 
-def grand_stair(width=6.0, steps=15, rise=0.2, run=0.4):
-    """A grand flight: 6 m wide, 3 m up over 6 m, between solid stringer walls with moulded
-    copings and heavy newel blocks top and bottom. Origin at the bottom front edge, climbing +Y."""
+STEP_RISE, STEP_RUN = 0.2, 0.4      # every stair in the game: 20 cm up, 40 cm deep
+
+def stair_step():
+    """One step, as a unit block: 1 m wide (x, centred), STEP_RUN deep (+Y from the front
+    edge), 1 m tall from z = 0. The game scales x to the flight's width and z down to the
+    flight's base, so a flight of any length is these blocks in a row; it stands and is
+    walkable on its own, railings or not."""
     m = M()
-    L = steps * run; H = steps * rise
-    for k in range(steps):                                                           # solid treads
-        m.box((0, run * (k + 0.5), rise * (k + 0.5)), (width / 2, run / 2, rise * (k + 0.5)))
-    rail = 0.85                                     # height of the wall top above the step edges
-    for s in (-1, 1):
-        x = s * (width / 2 + 0.3)
-        # the wall's top runs parallel to the line through every step's front edge (nosing):
-        # nosing k is at y = k * run, z = (k + 1) * rise
-        z0 = rise + rail                            # above the first nosing
-        z1 = steps * rise + rail                    # above the last nosing
-        y1 = (steps - 1) * run
-        out = []
-        for xx in (x - 0.3, x + 0.3):
-            out.append([m.v((xx, 0, 0)), m.v((xx, L, 0)), m.v((xx, L, z1)), m.v((xx, y1, z1)), m.v((xx, 0, z0))])
-        a, b = out
+    m.box((0, STEP_RUN / 2, 0.5), (0.5, STEP_RUN / 2, 0.5))
+    return m
+
+def stair_rail():
+    """One step's worth of railing wall, sitting on a tread along the flight's outer edge:
+    0.6 m thick (x, centred), STEP_RUN long, flat bottom on the tread (z = 0), its top
+    following the nosing line (0.85 m above the front edge, rising STEP_RISE to the back),
+    with a sloped coping. Lay one on every step for a railing of any length."""
+    m = M()
+    t, h = 0.3, 0.85
+    out = []
+    for xx in (-t, t):
+        out.append([m.v((xx, 0, 0)), m.v((xx, STEP_RUN, 0)), m.v((xx, STEP_RUN, h + STEP_RISE)), m.v((xx, 0, h))])
+    a, b = out
+    m.f(a); m.f(b[::-1])
+    for i in range(4):
+        j = (i + 1) % 4
+        m.f((a[i], b[i], b[j], a[j]))
+    # coping: a slightly wider slab lying on the slope, overlapping the next segment's a touch
+    for (lo, hi_) in ((h, h + 0.12),):
+        c = []
+        for xx in (-0.38, 0.38):
+            c.append([m.v((xx, -0.01, lo)), m.v((xx, STEP_RUN + 0.01, lo + STEP_RISE)),
+                      m.v((xx, STEP_RUN + 0.01, hi_ + STEP_RISE)), m.v((xx, -0.01, hi_))])
+        a, b = c
         m.f(a); m.f(b[::-1])
-        for i in range(5):
-            j = (i + 1) % 5
+        for i in range(4):
+            j = (i + 1) % 4
             m.f((a[i], b[i], b[j], a[j]))
-        # sloped coping: a moulded rail lying along the slope from newel to newel
-        sl = math.atan2(rise, run)
-        lc = math.hypot(y1, z1 - z0)
-        mid = Vector((x, y1 / 2, (z0 + z1) / 2 + 0.06))
-        cop = Matrix.Translation(mid) @ Matrix.Rotation(sl, 4, 'X')
-        pts = [cop @ Vector((sx * 0.38, sy * lc / 2, sz * 0.07)) for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
-        vs = [m.v(p) for p in pts]
-        for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
-            m.f([vs[k] for k in q])
-        for (yy, zz) in ((0.0, 0.0), (L, steps * rise)):                     # newel blocks
-            m.box((x, yy, zz + 0.65), (0.42, 0.42, 0.65))
-            m.box((x, yy, zz + 1.36), (0.48, 0.48, 0.06))
+    return m
+
+def stair_newel():
+    """The heavy post at either end of a railing: origin at its foot, centre of the post."""
+    m = M()
+    m.box((0, 0, 0.65), (0.42, 0.42, 0.65))
+    m.box((0, 0, 1.36), (0.48, 0.48, 0.06))
+    m.box((0, 0, 1.47), (0.36, 0.36, 0.05))
     return m
 
 def landing(w=6.0, d=6.0, h=3.0):
@@ -689,7 +688,6 @@ PIECES = {
     'wall_alcove_triple': lambda: wall_alcove(niches=3),
     'buttress': lambda: buttress(),
     'balustrade': lambda: balustrade(),
-    'stair_flight': lambda: stair_flight(),
     'dais': lambda: dais(),
     'corbel': lambda: corbel(),
     'merlon': lambda: merlon_section(),
@@ -702,7 +700,9 @@ PIECES = {
     'portcullis': lambda: portcullis(),
     'great_pier_base': great_pier_base, 'great_pier_shaft': great_pier_shaft, 'great_pier_capital': great_pier_capital,
     'great_arch': lambda: great_arch(),
-    'grand_stair': lambda: grand_stair(),
+    'stair_step': lambda: stair_step(),
+    'stair_rail': lambda: stair_rail(),
+    'stair_newel': lambda: stair_newel(),
     'landing': lambda: landing(),
     'terrace_wall': lambda: terrace_wall(),
     'parapet': lambda: parapet(),

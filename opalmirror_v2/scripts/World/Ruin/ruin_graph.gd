@@ -14,6 +14,9 @@ const HALL_W := 3.6
 const GAP := 7.0              # least room left between two spaces for a hallway
 const LONG_HALL := 26.0       # links longer than this get a small chamber halfway
 const MAX_GRADE := 0.32
+const STEP_RISE := 0.2        # every stair: 20 cm up, 40 cm deep (the kit's stair_step)
+const STEP_RUN := 0.4
+const FLIGHT_MAX := 10        # steps per flight before a landing
 const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern       # steepest hallway climb (rise / run); steeper reads as a stair
 
 var rng := RandomNumberGenerator.new()
@@ -37,6 +40,8 @@ func generate(room_count: int, seed_value: int = -1) -> void:
 	_split_long(edges)
 	_assign_purposes()
 	_ease_heights(edges)
+	for s in spaces:                       # floors on the step grid, so every climb is whole steps
+		s.center.y = snappedf(s.center.y, STEP_RISE)
 	for e in edges:
 		_link(e[0], e[1])
 
@@ -301,14 +306,72 @@ func _link(i: int, j: int) -> void:
 	var reach := run * 0.38
 	var p1: Vector3 = p0 + da.normal * reach
 	var p2: Vector3 = p3 + db.normal * reach
-	var steps := maxi(int(run / 1.2), 6)
+	# the curve, finely sampled, with its length so far at each sample
+	var dense := PackedVector3Array()
+	var acc := PackedFloat32Array()
+	var total := 0.0
+	for k in 121:
+		var q := p0.bezier_interpolate(p1, p2, p3, k / 120.0)
+		if k > 0:
+			total += _xz(q).distance_to(_xz(dense[k - 1]))
+		dense.append(q)
+		acc.append(total)
+	# the climb as flights of whole steps with level landings between, level at both ends
+	var dy := p3.y - p0.y
+	var n := int(round(absf(dy) / STEP_RISE))
+	var flights := []
+	var run_k := STEP_RUN
+	if n > 0:
+		var nf := int(ceil(float(n) / FLIGHT_MAX))
+		if n * run_k > total * 0.9:
+			run_k = total * 0.9 / n                         # (never with MAX_GRADE, but just in case)
+		var free := total - n * run_k
+		var margin := minf(2.0, free * 0.25) if nf > 1 else free * 0.5
+		var landing := (free - margin * 2.0) / maxf(nf - 1, 1)
+		var at := margin
+		var done := 0
+		for f in nf:
+			var cnt := (n - done) / (nf - f)
+			flights.append({"s0": at, "steps": cnt, "run": run_k, "y0": p0.y + signf(dy) * done * STEP_RISE, "dir": signf(dy)})
+			at += cnt * run_k + landing
+			done += cnt
+	# the path: a point about every 1.2 m plus one at each flight's ends, at the profile's height
+	var marks := []
+	var count := maxi(int(total / 1.2), 6)
+	for k in count + 1:
+		marks.append(total * k / count)
+	for f in flights:
+		marks.append(f.s0 + 0.001)
+		marks.append(f.s0 + f.steps * f.run - 0.001)
+	marks.sort()
 	var path := PackedVector3Array()
-	for k in steps + 1:
-		var t := float(k) / steps
-		var q := p0.bezier_interpolate(p1, p2, p3, t)
-		q.y = lerpf(p0.y, p3.y, smoothstep(0.0, 1.0, t))
+	var di := 1
+	for sd: float in marks:
+		while di < 120 and acc[di] < sd:
+			di += 1
+		var t := clampf((sd - acc[di - 1]) / maxf(acc[di] - acc[di - 1], 0.0001), 0.0, 1.0)
+		var q := dense[di - 1].lerp(dense[di], t)
+		q.y = _profile(sd, p0.y, flights)
 		path.append(q)
-	links.append({"a": i, "b": j, "path": path})
+	links.append({"a": i, "b": j, "path": path, "flights": flights})
+
+
+## Floor height along a hallway: level, except up (or down) each flight in a straight line
+## from its first step's foot to its last step's top.
+static func _profile(sd: float, y_start: float, flights: Array) -> float:
+	var y := y_start
+	for f in flights:
+		var length: float = f.steps * f.run
+		if sd <= f.s0:
+			return y
+		var t := clampf((sd - f.s0) / length, 0.0, 1.0)
+		y = f.y0 + f.dir * f.steps * STEP_RISE * t
+		if t < 1.0:
+			return y
+	return y
+
+
+
 
 
 func _door(s: Dictionary, toward: Vector2, link_index: int) -> Dictionary:

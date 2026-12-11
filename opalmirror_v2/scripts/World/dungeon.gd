@@ -1346,15 +1346,10 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 	var fwd := -head.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var target := player.global_position + fwd * 6.0 + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-	# don't spawn inside a wall
-	var q := PhysicsRayQueryParameters3D.create(player.global_position, target, 1)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty():
-		target = hit.position - fwd * 1.2
+	var spot := _spot_near_player(fwd, 6.0, 0.7)
 	var e: Enemy = ENEMY_SCENES[kind].instantiate()
 	entities.add_child(e)
-	e.global_position = ground_at(target.x, target.z, player.global_position.y + 1.5) + Vector3.UP * 0.05
+	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if not traits.is_empty():
 		e.make_elite(traits)
@@ -1371,8 +1366,7 @@ func sandbox_loot(count: int = 6) -> void:
 		d.item = ItemDB.roll_part(Game.floor_num, 1.0)
 		entities.add_child(d)
 		var a := TAU * float(i) / float(count)
-		var at := player.global_position + Vector3(cos(a), 0, sin(a)) * 2.5
-		d.global_position = ground_at(at.x, at.z, player.global_position.y + 1.5)
+		d.global_position = _spot_near_player(Vector3(cos(a), 0, sin(a)), 2.5, 0.3)
 
 
 func _on_enemy_killed(e: Enemy) -> void:
@@ -1838,9 +1832,43 @@ func _ready_ruin() -> void:
 ## The ground under a point: cast down from `from_y` (below any ceiling) and return where it
 ## lands, so spawns never end up under a floor or floating, whatever height a room sits at.
 func ground_at(x: float, z: float, from_y: float) -> Vector3:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(x, from_y, z), Vector3(x, from_y - 40.0, z), 1)
+	var g := ground_hit(x, z, from_y)
+	return g if g != Vector3.INF else Vector3(x, from_y - 1.5, z)
+
+
+## Like ground_at, but Vector3.INF when there's no floor under the point (over the void
+## outside the level), so callers can reject the spot instead of dropping things into it.
+func ground_hit(x: float, z: float, from_y: float, depth: float = 40.0) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, from_y, z), Vector3(x, from_y - depth, z), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.position if not hit.is_empty() else Vector3(x, from_y - 1.5, z)
+	return hit.position if not hit.is_empty() else Vector3.INF
+
+
+## A floor spot near the player for sandbox spawns: tries `dist` along `dir`, then nearer and
+## swung to either side, keeping only spots the player can see from eye height, that have
+## real floor under them no more than 3 m below the player, and room for something of
+## `radius`. Falls back to the player's own feet.
+func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var eye := player.global_position + Vector3.UP * 1.5
+	var ball := SphereShape3D.new()
+	ball.radius = radius
+	for d: float in [dist, dist * 0.7, dist * 0.45, 1.5]:
+		for swing: float in [0.0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, PI]:
+			var to := dir.rotated(Vector3.UP, swing) * d
+			var target := eye + to
+			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, target, 1)).is_empty():
+				continue
+			var g := ground_hit(target.x, target.z, eye.y, 4.5)
+			if g == Vector3.INF:
+				continue
+			var pq := PhysicsShapeQueryParameters3D.new()
+			pq.shape = ball
+			pq.transform = Transform3D(Basis(), g + Vector3.UP * (radius + 0.15))
+			pq.collision_mask = 1
+			if space.intersect_shape(pq, 1).is_empty():
+				return g
+	return ground_at(player.global_position.x, player.global_position.z, eye.y)
 
 
 ## A spot on the ground near `around` with room for an enemy (nothing within 0.7 m at body
@@ -1852,7 +1880,9 @@ func _clear_spot(around: Vector3, spread: float, from_y: float) -> Vector3:
 	for tries in 16:
 		var a := randf() * TAU
 		var r := randf_range(0.0, spread)
-		var g := ground_at(around.x + cos(a) * r, around.z + sin(a) * r, from_y)
+		var g := ground_hit(around.x + cos(a) * r, around.z + sin(a) * r, from_y, 6.0)
+		if g == Vector3.INF:
+			continue
 		var pq := PhysicsShapeQueryParameters3D.new()
 		pq.shape = ball
 		pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.1)

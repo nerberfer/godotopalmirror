@@ -139,6 +139,14 @@ func _setup() -> void:
 			for sp in rg.spaces:
 				if absf(sp.center.y) > absf(hi_room.center.y):
 					hi_room = sp
+			var start_pos := {}
+			at_frame[12] = func():
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					var near = rg.spaces[0]
+					for sp in rg.spaces:
+						if Vector2(sp.center.x - e.global_position.x, sp.center.z - e.global_position.z).length() < Vector2(near.center.x - e.global_position.x, near.center.z - e.global_position.z).length():
+							near = sp
+					start_pos[e] = [e.global_position, near.kind, near.center.y]
 			at_frame[20] = func():
 				player.global_position = hi_room.center + Vector3(0, 0.2, 0)
 				player.velocity = Vector3.ZERO
@@ -149,7 +157,8 @@ func _setup() -> void:
 				print("room floor y=%.2f  player y=%.2f" % [hi_room.center.y, player.global_position.y])
 				for e in get_tree().get_nodes_in_group("Enemy"):
 					var below = dg.ground_at(e.global_position.x, e.global_position.z, e.global_position.y + 1.0)
-					print("  enemy y=%.2f ground=%.2f %s" % [e.global_position.y, below.y, "OK" if absf(e.global_position.y - below.y) < 0.6 else "OFF"])
+					var sp0 = start_pos.get(e, [Vector3.ZERO, "?", 0.0])
+					print("  enemy %s fly=%s y=%.2f ground=%.2f %s | spawned %s in %s (floor %.2f) moved %.1f m" % [e.get_script().get_path().get_file(), e.flying, e.global_position.y, below.y, "OK" if absf(e.global_position.y - below.y) < 0.6 or e.flying else "OFF", sp0[0], sp0[1], sp0[2], Vector2(e.global_position.x - sp0[0].x, e.global_position.z - sp0[0].z).length()])
 				for d in get_tree().get_nodes_in_group("Pickup") + dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("part_drop")):
 					print("  drop y=%.2f" % d.global_position.y)
 				print("  torches placed: ", dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("torch")).size(), " requested: ", dg.ruin_builder.torches.size())
@@ -184,11 +193,31 @@ func _setup() -> void:
 					var t := n.cross(Vector3.UP)
 					shots.append([d.pos - n * 6.0, d.pos])
 					shots.append([d.pos - n * 4.0 + t * 3.0, d.pos - t * 3.0])
-		for sp in ([] if scenario in ["ruinlit", "ruinarch"] else rg.spaces):
+		if scenario == "ruinstairs":
+			# each hallway flight from its foot looking up, and from its top looking down (with a lamp)
+			var lamp2 := OmniLight3D.new()
+			lamp2.omni_range = 14.0
+			lamp2.light_energy = 2.0
+			player.add_child(lamp2)
+			lamp2.position = Vector3(0, 1.6, 0)
+			var nfl := 0
+			for l in rg.links:
+				for f in l.flights:
+					nfl += 1
+					var len_f: float = f.steps * f.run
+					var lo_s: float = f.s0 if f.dir > 0 else f.s0 + len_f
+					var hi_s: float = f.s0 + len_f if f.dir > 0 else f.s0
+					var lo: Vector3 = RuinBuilder._along(l.path, lo_s - f.dir * 2.5)[0]
+					var hi: Vector3 = RuinBuilder._along(l.path, hi_s)[0]
+					shots.append([lo, hi])
+					if shots.size() < 12:
+						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
+			print("  flights: ", nfl)
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario in ["ruinlit", "ruinarch"] else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():

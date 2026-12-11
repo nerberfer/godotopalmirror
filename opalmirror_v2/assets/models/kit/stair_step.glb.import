@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c471iv4t51t56"
-path="res://.godot/imported/grand_stair.glb-2ed046502167b8ceeccffd29d1295726.scn"
+uid="uid://dwg02tx81pfcu"
+path="res://.godot/imported/stair_step.glb-45ff4f02ea30d3c63e21bf2e93112d4d.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/grand_stair.glb"
-dest_files=["res://.godot/imported/grand_stair.glb-2ed046502167b8ceeccffd29d1295726.scn"]
+source_file="res://assets/models/kit/stair_step.glb"
+dest_files=["res://.godot/imported/stair_step.glb-45ff4f02ea30d3c63e21bf2e93112d4d.scn"]
 
 [params]
 

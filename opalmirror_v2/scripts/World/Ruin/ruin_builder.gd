@@ -37,7 +37,6 @@ var theme: Dictionary
 var rng := RandomNumberGenerator.new()
 
 var _st := {}             # "kind|texture" -> SurfaceTool (kinds: floor, wall, dark, ceil, rock)
-var _steps := SurfaceTool.new()       # stair treads drawn over a smooth (collision) ramp
 var _iron := SurfaceTool.new()        # torch brackets
 var _ramp := SurfaceTool.new()        # collision only
 var _mats := {}
@@ -57,7 +56,6 @@ const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either
 
 func build() -> void:
 	rng.seed = g.rng.seed + 17
-	_steps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_iron.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in g.spaces:
@@ -148,7 +146,6 @@ func _commit() -> void:
 		var kind := key.get_slice("|", 0)
 		var tex := key.get_slice("|", 1)
 		(high if kind == "ceil" else low).append([_st[key], _mat(kind, tex), true])
-	low.append([_steps, _mat("floor", "Ground103"), false])
 	low.append([_ramp, null, true])
 	CorridorBuilder._commit(solid, low)
 	CorridorBuilder._commit(roof, high)
@@ -847,9 +844,7 @@ func _hall(l: Dictionary) -> void:
 			var rise: float = p.y - prev.p.y
 			var run := Vector2(p.x - prev.p.x, p.z - prev.p.z).length()
 			quad(_ramp, prev.fl, prev.fr, cur.fr, cur.fl)                  # what you walk on
-			if absf(rise) / maxf(run, 0.01) > 0.16:
-				_stairs(prev.p, p, r, hw)
-			else:
+			if absf(rise) / maxf(run, 0.01) < 0.05:          # level floor; flights get kit steps (below)
 				quad(_s("floor"), prev.fl, prev.fr, cur.fr, cur.fl)
 			quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
 			quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
@@ -864,23 +859,46 @@ func _hall(l: Dictionary) -> void:
 				arch_band(_s("ceil"), cur.wl, cur.wr, 0.5, 0.3, 0.6, n_arc)     # transverse ribs
 		cur.p = p
 		prev = cur
+	for f in l.get("flights", []):
+		_flight_in_hall(path, f, RuinGraph.HALL_W + 0.3)
 
 
-## Treads and risers between two hallway points (drawn only; you walk the ramp under them).
-func _stairs(a: Vector3, b: Vector3, r: Vector3, hw: float) -> void:
-	var rise := b.y - a.y
-	var n := maxi(int(ceil(absf(rise) / 0.22)), 1)
-	for k in n:
-		var p0 := a.lerp(b, float(k) / n)
-		var p1 := a.lerp(b, float(k + 1) / n)
-		var lo := minf(p0.y, p1.y)
-		var hi := maxf(p0.y, p1.y)
-		var front := p0 if rise > 0 else p1
-		var back := p1 if rise > 0 else p0
-		var fy := Vector3(front.x, hi, front.z)
-		var by := Vector3(back.x, hi, back.z)
-		quad(_steps, fy - r * hw, fy + r * hw, by + r * hw, by - r * hw)
-		quad(_steps, Vector3(front.x, lo, front.z) - r * hw, Vector3(front.x, lo, front.z) + r * hw, fy + r * hw, fy - r * hw)
+## A flight of kit steps up a hallway (the hall's ramp under them is what you walk on).
+## Each step is one stair_step block, scaled to the hall's width and down to the flight's
+## foot, set along the curve and facing up the climb.
+func _flight_in_hall(path: PackedVector3Array, f: Dictionary, width: float) -> void:
+	var length: float = f.steps * f.run
+	var foot: float = f.y0 if f.dir > 0 else f.y0 - f.steps * RuinGraph.STEP_RISE
+	for k in int(f.steps):
+		# step k counted from the bottom of the flight
+		var s_front: float = f.s0 + k * f.run if f.dir > 0 else f.s0 + length - k * f.run
+		var s_mid: float = s_front + f.run * 0.5 * f.dir
+		var at := _along(path, s_front)
+		var mid := _along(path, s_mid)
+		var up_dir: Vector3 = (mid[0] - at[0])
+		up_dir.y = 0.0
+		up_dir = up_dir.normalized() if up_dir.length() > 0.001 else Vector3(mid[1]) * f.dir
+		var right := up_dir.cross(Vector3.UP).normalized()
+		var top := foot + (k + 1) * RuinGraph.STEP_RISE
+		var base := foot - 0.3                                   # sink a little under the floor
+		var o := Vector3(at[0].x, base, at[0].z)
+		var xf := Transform3D(Basis(right * width, Vector3.UP * (top - base), -up_dir * 1.12), o)
+		_kit("stair_step", xf, "none")
+
+
+## Position and level tangent at a distance along a path (measured on the ground plan).
+static func _along(path: PackedVector3Array, sd: float) -> Array:
+	var done := 0.0
+	for i in range(1, path.size()):
+		var a := Vector2(path[i - 1].x, path[i - 1].z)
+		var b := Vector2(path[i].x, path[i].z)
+		var d := a.distance_to(b)
+		if done + d >= sd or i == path.size() - 1:
+			var t := clampf((sd - done) / maxf(d, 0.0001), 0.0, 1.0)
+			var tg := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
+			return [path[i - 1].lerp(path[i], t), tg]
+		done += d
+	return [path[0], Vector3.FORWARD]
 
 
 # ---------------- light ----------------
