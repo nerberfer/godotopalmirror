@@ -18,6 +18,10 @@ func _ready() -> void:
 func _fit() -> void:
 	var logical := get_viewport().get_visible_rect().size     # HUD-space size (480x270, wider with aspect expand)
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	position = Vector2.ZERO
+	# grow from the top-left corner: Godot 4.5+ otherwise grows the box out from its centre
+	# when it's resized, which pushed the world into the top-left quarter of the screen
+	grow_horizontal = Control.GROW_DIRECTION_END
+	grow_vertical = Control.GROW_DIRECTION_END
 	scale = Vector2.ONE / RENDER_SCALE
 	size = logical * RENDER_SCALE
+	position = Vector2.ZERO

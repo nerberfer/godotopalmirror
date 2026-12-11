@@ -148,8 +148,9 @@ func _ready() -> void:
 func _fit_text_grid() -> void:
 	if ui_font == null:
 		ui_font = load(UI_FONT) as FontFile
-	var win := Vector2(get_tree().root.size)
-	var s := minf(win.x / 480.0, win.y / 270.0)
+	# the scale Godot actually draws the UI at (more reliable than working it out from the
+	# window size, e.g. when the game runs embedded in the editor)
+	var s := get_tree().root.get_final_transform().x.x
 	if s <= 0.0:
 		return
 	var k := maxf(1.0, floorf(s / UI_TEXT_GRID + 0.001))
