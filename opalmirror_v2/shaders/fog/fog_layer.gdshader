@@ -8,6 +8,8 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform sampler2D sim : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear, repeat_enable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;   // the solid scene behind (fade where a sheet meets it)
+uniform float soft = 0.35;           // metres over which a sheet fades out as it nears a wall, floor or step
 uniform sampler2D mask : filter_linear, repeat_disable;     // the open floor from above (1 open, 0 solid)
 uniform vec2 mask_origin;
 uniform float mask_size = 1.0;
@@ -72,6 +74,20 @@ void fragment() {
 	// thin out only where a sheet meets the eye, so it never fills the screen, but the fog
 	// round your feet stays (you see it part as you move)
 	float near = smoothstep(0.1, 0.6, CAMERA_POSITION_WORLD.y - wp.y) * smoothstep(0.2, 0.9, length(wp - CAMERA_POSITION_WORLD));
+	// fade out where the sheet nears the solid scene behind it (walls, steps, raised floor),
+	// so no sheet ever ends in a hard line
+	float depth = texture(depth_tex, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(SCREEN_UV, depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
+#endif
+	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+	vec3 scene_w = (INV_VIEW_MATRIX * vec4(view.xyz / view.w, 1.0)).xyz;
+	// only surfaces at or above the sheet (walls, steps, a raised floor) fade it: the floor it
+	// lies over doesn't, or the thick low sheets would all but vanish
+	float rising = smoothstep(-0.04, 0.04, scene_w.y - wp.y);
+	near *= mix(1.0, smoothstep(0.0, soft, length(scene_w - wp)), rising);
 	ALBEDO = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.7;
 	ALPHA = a * near;
 }
