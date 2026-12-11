@@ -94,6 +94,13 @@ def arch_curve(w, k=0.62, n=12, rise_scale=1.0):
         nn = (c - p); nn.y = 0
         nrm.append(nn.normalized() if nn.length > 1e-6 else Vector((0, 0, -1)))
         pts.append(p)
+    # at the crown the two arcs meet at an angle; give the crown (and its neighbours,
+    # blended) a straight-down normal so the moulding grows straight up instead of folding
+    mid = n // 2
+    nrm[mid] = Vector((0, 0, -1))
+    for k in (mid - 1, mid + 1):
+        if 0 <= k <= n:
+            nrm[k] = (nrm[k] + Vector((0, 0, -1))).normalized()
     return pts, nrm
 
 
@@ -560,13 +567,32 @@ def grand_stair(width=6.0, steps=15, rise=0.2, run=0.4):
     L = steps * run; H = steps * rise
     for k in range(steps):                                                           # solid treads
         m.box((0, run * (k + 0.5), rise * (k + 0.5)), (width / 2, run / 2, rise * (k + 0.5)))
+    rail = 0.85                                     # height of the wall top above the step edges
     for s in (-1, 1):
         x = s * (width / 2 + 0.3)
-        a = m.v((x - 0.3, 0, 0)); b = m.v((x - 0.3, L, 0)); c = m.v((x - 0.3, L, H + 0.9)); d = m.v((x - 0.3, 0, 0.9))
-        a2 = m.v((x + 0.3, 0, 0)); b2 = m.v((x + 0.3, L, 0)); c2 = m.v((x + 0.3, L, H + 0.9)); d2 = m.v((x + 0.3, 0, 0.9))
-        m.f((a, b, c, d)); m.f((a2, d2, c2, b2)); m.f((d, c, c2, d2)); m.f((a, a2, b2, b))
-        m.f((a, d, d2, a2)); m.f((b, b2, c2, c))
-        for (yy, zz) in ((0.0, 0.0), (L, H)):                                        # newel blocks
+        # the wall's top runs parallel to the line through every step's front edge (nosing):
+        # nosing k is at y = k * run, z = (k + 1) * rise
+        z0 = rise + rail                            # above the first nosing
+        z1 = steps * rise + rail                    # above the last nosing
+        y1 = (steps - 1) * run
+        out = []
+        for xx in (x - 0.3, x + 0.3):
+            out.append([m.v((xx, 0, 0)), m.v((xx, L, 0)), m.v((xx, L, z1)), m.v((xx, y1, z1)), m.v((xx, 0, z0))])
+        a, b = out
+        m.f(a); m.f(b[::-1])
+        for i in range(5):
+            j = (i + 1) % 5
+            m.f((a[i], b[i], b[j], a[j]))
+        # sloped coping: a moulded rail lying along the slope from newel to newel
+        sl = math.atan2(rise, run)
+        lc = math.hypot(y1, z1 - z0)
+        mid = Vector((x, y1 / 2, (z0 + z1) / 2 + 0.06))
+        cop = Matrix.Translation(mid) @ Matrix.Rotation(sl, 4, 'X')
+        pts = [cop @ Vector((sx * 0.38, sy * lc / 2, sz * 0.07)) for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
+        vs = [m.v(p) for p in pts]
+        for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
+            m.f([vs[k] for k in q])
+        for (yy, zz) in ((0.0, 0.0), (L, steps * rise)):                     # newel blocks
             m.box((x, yy, zz + 0.65), (0.42, 0.42, 0.65))
             m.box((x, yy, zz + 1.36), (0.48, 0.48, 0.06))
     return m
@@ -624,7 +650,6 @@ def window_tall(w=2.2, h=7.0, depth=0.9):
     pts, nrm = arch_curve(w + 0.1, 0.72, 12)
     pts = [p + Vector((0, 0, spring)) for p in pts]
     m.sweep(pts, nrm, [(0.0, -depth / 2), (0.0, depth / 2), (-0.25, depth / 2), (-0.5, depth / 2 - 0.15), (-0.5, -depth / 2 + 0.15), (-0.25, -depth / 2)])
-    m.box((0, 0, spring / 2 + 0.1), (0.09, 0.12, spring / 2 + 0.1))                       # mullion
     m.box((0, 0, -0.1), (w / 2 + 0.55, depth / 2 + 0.1, 0.1))                              # sill
     return m
 
