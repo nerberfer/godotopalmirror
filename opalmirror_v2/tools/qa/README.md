@@ -1,7 +1,7 @@
 # Automated QA tools
 
 Headless Godot scripts for checking the game without playing it. Run them from the
-`opalmirror_v2` folder with Godot 4.4.1 (`godot` below is the Godot executable).
+`opalmirror_v2` folder with Godot 4.8 (`godot` below is the Godot executable).
 
 | Script | What it does | Run |
 |---|---|---|
