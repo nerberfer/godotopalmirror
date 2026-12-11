@@ -146,8 +146,9 @@ func _physics_process(delta: float) -> bool:
 		Input.action_release(_release)
 		return false
 	if _f == 240:
-		_check("wrong move (jump vs Slam)", _dmg0 - _p.health_component.health > 0.5 and not _m.armed,
-				"damage=%.0f armed=%s" % [_dmg0 - _p.health_component.health, _m.armed])
+		# the jump still primes a plain opener (untimed), but no counter
+		_check("wrong move (jump vs Slam)", _dmg0 - _p.health_component.health > 0.5 and (not _m.armed or _m._opener),
+				"damage=%.0f armed=%s opener=%s" % [_dmg0 - _p.health_component.health, _m.armed, _m._opener])
 		_game.god = true
 		return false
 	if _f == 260:

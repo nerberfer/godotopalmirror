@@ -123,9 +123,9 @@ const SHAPES := {
 	"lunge": {  # long thrust (spear dash attack)
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
 		"reach_from": 0.5, "reach_to": 1.4,
-		"wind": [Vector2(20, 34), 4.0, 0.86, 1.0],
-		"strike": [Vector2(-50, -50), -6.0, 1.38, 1.0],
-		"follow": [Vector2(-44, -40), -6.0, 1.3, 1.0],
+		"wind": [Vector2(105, 50), -22.0, 0.9, 1.0],
+		"strike": [Vector2(45, -5), -26.0, 1.35, 1.0],
+		"follow": [Vector2(48, -2), -26.0, 1.32, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"ram": {    # short, wide shove with the haft (maul dash attack)
@@ -136,12 +136,12 @@ const SHAPES := {
 		"follow": [Vector2(-64, -4), -80.0, 1.1, 1.0],
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
-	"stab_down": {  # downward thrust while airborne (pogo); aimed at the crosshair
+	"stab_down": {  # spear down: raised steeply, driven straight down out of view (pogo); aimed at the crosshair
 		"kind": "thrust", "from": Vector2(0, 0), "to": Vector2(0, 0), "width": 12.0,
 		"reach_from": 0.4, "reach_to": 1.1,
-		"wind": [Vector2(-40, -60), 170.0, 1.0, 1.0],
-		"strike": [Vector2(-80, 20), 178.0, 1.3, 1.0],
-		"follow": [Vector2(-80, 30), 178.0, 1.25, 1.0],
+		"wind": [Vector2(30, -60), 10.0, 1.0, 1.0],
+		"strike": [Vector2(60, 100), -45.0, 1.2, 1.0],
+		"follow": [Vector2(60, 110), -45.0, 1.18, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	# ---- sickle (reaping: hooks pull in, the finisher and air attack cut all round you) ----
@@ -224,29 +224,29 @@ const SHAPES := {
 		"follow": [Vector2(-128, 80), -58.0, 0.98, 1.0],
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
-	"piton": {  # pick down: spike driven straight down (pogo); aimed at the crosshair
+	"piton": {  # pick down: raised, spike chopped straight down out of view (pogo); aimed at the crosshair
 		"kind": "thrust", "from": Vector2(0, 0), "to": Vector2(0, 0), "width": 12.0,
 		"reach_from": 0.4, "reach_to": 1.1,
-		"wind": [Vector2(-50, -70), 165.0, 1.0, 1.0],
-		"strike": [Vector2(-90, 25), 175.0, 1.3, 1.0],
-		"follow": [Vector2(-90, 34), 175.0, 1.25, 1.0],
+		"wind": [Vector2(0, -80), 30.0, 1.05, 1.0],
+		"strike": [Vector2(-60, 110), -60.0, 1.15, 1.0],
+		"follow": [Vector2(-60, 118), -60.0, 1.12, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	# ---- spear (reach: keep them at the tip; variety from where it's held) ----
 	"jab": {    # spear step 1: quick underhand stab from the hip, slightly rising; pierces
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(30, 40), -35.0, 0.88, 1.0],
-		"strike": [Vector2(-50, -30), -15.0, 1.3, 1.0],
-		"follow": [Vector2(-45, -24), -15.0, 1.25, 1.0],
+		"wind": [Vector2(95, 45), -22.0, 0.95, 1.0],
+		"strike": [Vector2(40, 0), -28.0, 1.25, 1.0],
+		"follow": [Vector2(44, 4), -28.0, 1.22, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"overhand": {   # spear step 2: raised to the shoulder, stabbed down onto the crosshair from above
 		"kind": "thrust", "from": Vector2(0, 2), "to": Vector2(0, 2), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(20, -60), 10.0, 0.92, 1.0],
-		"strike": [Vector2(-70, -80), -30.0, 1.3, 1.0],
-		"follow": [Vector2(-66, -72), -30.0, 1.25, 1.0],
+		"wind": [Vector2(60, -50), -10.0, 0.95, 1.0],
+		"strike": [Vector2(50, -10), -25.0, 1.3, 1.0],
+		"follow": [Vector2(54, -6), -25.0, 1.27, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"spear_cut": {  # spear finisher: the head leads a wide slash at full reach, right to left
@@ -259,17 +259,17 @@ const SHAPES := {
 	"vault_stab": {     # spear slide: a low stab at the legs as the spear is planted to vault
 		"kind": "thrust", "from": Vector2(0, -22), "to": Vector2(0, -22), "width": 9.0,
 		"reach_from": 0.5, "reach_to": 1.2,
-		"wind": [Vector2(-60, 30), -60.0, 0.9, 1.0],
-		"strike": [Vector2(-120, 40), -45.0, 1.25, 1.0],
-		"follow": [Vector2(-120, 48), -45.0, 1.22, 1.0],
+		"wind": [Vector2(100, 60), -30.0, 0.95, 1.0],
+		"strike": [Vector2(70, 40), -35.0, 1.25, 1.0],
+		"follow": [Vector2(72, 44), -35.0, 1.22, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"fall_thrust": {    # spear air: lifted high, driven steeply down onto the crosshair
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
 		"reach_from": 0.45, "reach_to": 1.2,
-		"wind": [Vector2(30, -90), 22.0, 0.88, 1.0],
-		"strike": [Vector2(-80, -95), -40.0, 1.35, 1.0],
-		"follow": [Vector2(-78, -88), -40.0, 1.3, 1.0],
+		"wind": [Vector2(30, -60), 10.0, 0.95, 1.0],
+		"strike": [Vector2(60, -20), -30.0, 1.35, 1.0],
+		"follow": [Vector2(63, -16), -30.0, 1.32, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"spin": {   # all the way round you

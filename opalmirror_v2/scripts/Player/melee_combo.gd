@@ -22,7 +22,8 @@ class_name MeleeCombo
 ##    fires that move's special version, counted as timed. The crosshair ring stays lit in opal
 ##    meanwhile, shrinking as the time runs out. No click in time: the combo ends.
 ##    Off the beat, a dash/jump/slide during a step's recovery ends the combo (unless a timed
-##    click is already queued). A strike itself can't be cut.
+##    click is already queued). A strike itself can't be cut. With no combo going, a move
+##    primes an opener the same way: a click in time fires its special as an untimed step 1.
 ##  - The enemy's turn: each combo hit that can chain holds the enemy it lands on (no new attacks,
 ##    a wind-up is cut short) until just after your next beat, spending its poise; out of poise
 ##    it breaks free and strikes back (Enemy.beat_hold). Dodging that attack with a move it lists
@@ -128,6 +129,7 @@ var _armed_ctx := ""             # ...this one ("" = the weapon has none: the pl
 var _armed_t := 0.0
 var _armed_step := 0             # ...as this chain step
 var _counter_t := -1.0
+var _opener := false             # primed by a move with no combo going: fires as an untimed step 1
 var _last_move := ""             # the last dash/jump/slide ("dash", "jump", "slide")...
 var _last_move_ago := 99.0       # ...and how long ago (for dodging enemy attacks)           # time since a counter was primed (-1: none pending)
 var _move_chain := false         # clicked while primed but the strike is still going: chain when it ends
@@ -146,7 +148,8 @@ var _rehits := 0
 var _key_seg := -1
 var _shock_done := false
 var _rings_done := 0
-var _surge_dist := 0.0           # this step's surge (m), 0 = none             # slash rings already shown this strike (step "ring")
+var _surge_dist := 0.0
+var _wind_wait := 0.0            # step time held in the ready pose before the wind-up moves (steady beat)           # this step's surge (m), 0 = none             # slash rings already shown this strike (step "ring")
 var _glance_dir := Vector2.ZERO
 var _glance_end: Array = IDLE_POSE
 var _roll := 0.0
@@ -376,11 +379,17 @@ func movement(kind: String) -> void:
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		cancel()
+	if phase == "":
+		# no combo going (or it just ended): the move opens one. The ring lights, and a click
+		# in time fires its special as step 1, untimed (no stamina back, no streak)
+		_prime(ctx, 0)
+		_opener = true
+		_specials.clear()
 
 
 ## A perfect block: primes a counter (the plain step, no move special).
 func perfect_block() -> void:
-	if not armed:
+	if not armed or _opener:
 		_counter("", false)                          # the block already says PERFECT
 
 
@@ -404,7 +413,7 @@ func try_dodge(dodges: Array) -> bool:
 		return false
 	var ctx := _move_special(_last_move)
 	_last_move = ""
-	if not armed:
+	if not armed or _opener:                         # a dodge upgrades a plain opener to a counter
 		_counter(ctx)
 	return true
 
@@ -426,6 +435,7 @@ func _counter(ctx: String, label: bool = true) -> void:
 
 func _prime(ctx: String, next_step: int) -> void:
 	armed = true
+	_opener = false
 	_armed_ctx = ctx if _moveset().has(ctx) else ""
 	_armed_t = 0.0
 	_armed_step = next_step
@@ -438,7 +448,8 @@ func _fire_armed() -> void:
 	_held = Input.is_action_pressed("attack")
 	step_i = _armed_step
 	_ctx = _armed_pick()
-	_perfect_next = true
+	_perfect_next = not _opener                      # an opener from a plain move isn't timed
+	_opener = false
 	armed = false
 	_start_step()
 
@@ -463,6 +474,7 @@ func _lower() -> void:
 ## The primed move ran out with no click: the combo is over.
 func _disarm() -> void:
 	armed = false
+	_opener = false
 	if phase == "":
 		step_i = 0
 		streak = 0
@@ -473,6 +485,7 @@ func _disarm() -> void:
 ## Something else took over (meteor, flask, death...): drop the swing at once.
 func cancel() -> void:
 	armed = false
+	_opener = false
 	if phase != "":
 		_end_now()
 
@@ -516,6 +529,7 @@ func _start_step() -> void:
 	elif streak == 0:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
+	_wind_wait = 0.0
 	_contact_known = false
 	if _perfect:
 		# chained on the beat: stretch the wind-up so this hit lands one beat after the last one
@@ -523,6 +537,9 @@ func _start_step() -> void:
 		_wind_len = 0.0
 		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
 		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
+		# extra time is spent holding the ready pose first, so the wind-up itself keeps its
+		# natural speed (stretching the motion made slow, floaty wind-ups)
+		_wind_wait = maxf(_wind_len - natural, 0.0)
 	_contact = _predict_contact()
 	_surge_dist = _surge_for()
 	if _surge_dist > 0.0:
@@ -584,7 +601,7 @@ func _physics_process(delta: float) -> void:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
 	match phase:
 		"wind":
-			var k := _ease_in_out(clampf(_t / _wind_len, 0.0, 1.0))
+			var k := _ease_in_out(clampf((_t - _wind_wait) / maxf(_wind_len - _wind_wait, 0.001), 0.0, 1.0))
 			_pose = _lerp_pose(_from_pose, _shape.wind, k)
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
