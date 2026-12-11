@@ -20,7 +20,7 @@ class_name MeleeCombo
 ##  - Cancels: dashing or jumping during a step's recovery ends it at once; press within
 ##    RESUME_TIME and the chain carries on from the next step.
 ##  - Rhythm: a click from the moment the blade can hit through the follow-through (and a
-##    moment into the hold) is "on the beat" - you click on impact: the next step winds up faster and hits harder, and its trail glows.
+##    moment into the hold) is "on the beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The chain only moves on with a timed click: a click off the beat (or holding the
 ##    button) starts the combo over from step 1, and only the first click per step counts.
 ##    A faint ring closes in on the crosshair from the start of each step and lands as the
@@ -28,7 +28,7 @@ class_name MeleeCombo
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
 ##    streak) marks a timed step, and its damage numbers are amber with the multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
-##    hit-stop). Timed steps that connect hand back stamina (a finisher more).
+##    hit-stop). Timed special steps (dash/slide/air/down) that connect hand back stamina.
 ##
 ## Forgiving wall stops:
 ##  1. When a step starts, a shape whose path is blocked by a close wall is swapped for its
@@ -60,7 +60,7 @@ const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this t
 const BEAT_FROM := HIT_FROM      # the beat window opens as the blade can first hit (this far into
                                  # the strike), so you click on impact...
 const BEAT_HOLD := 0.05          # ...and stays open through the follow-through and this long into the hold
-const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
+const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
