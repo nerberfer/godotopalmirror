@@ -66,7 +66,7 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
-const TEMPO := 0.4               # every combo plays at this speed (x attack speed): slower, weightier
+const TEMPO := 0.4               # default combo speed (x attack speed); a moveset's "tempo" overrides it
                                  # swings with a beat window you can actually aim for
 const CLICK_EARLY := 0.08        # s: the click window opens this long before the blade reaches the target...
 const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
@@ -204,6 +204,10 @@ func press() -> void:
 		_buffered = true
 
 
+func _tempo() -> float:
+	return float(_moveset().get("tempo", TEMPO))
+
+
 ## The combo's beat (step time): the weapon's average natural gap from one hit to the next
 ## (rest of the strike, follow-through, next wind-up, next strike up to contact), at least BEAT_MIN.
 func _beat_len() -> float:
@@ -216,7 +220,9 @@ func _beat_len() -> float:
 		var a: Dictionary = c[i]
 		var b: Dictionary = c[(i + 1) % c.size()]
 		total += (1.0 - WHIFF_AT) * float(a.active) + float(a.follow) + float(b.wind) + WHIFF_AT * float(b.active)
-	var beat := maxf(total / maxf(c.size(), 1), BEAT_MIN * TEMPO)
+	var beat := maxf(total / maxf(c.size(), 1), BEAT_MIN * _tempo())
+	if _moveset().has("beat"):
+		beat = float(_moveset().beat) * _tempo()     # the weapon's own beat (seconds -> step time)
 	_beat_cache[head] = beat
 	return beat
 
@@ -469,7 +475,7 @@ func _start_step() -> void:
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
 	var base_speed := float(ItemDB.HEADS[_head()].speed)
-	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * TEMPO
+	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * _tempo()
 	_perfect = _perfect_next
 	_perfect_next = false
 	streak = streak + 1 if _perfect else 0

@@ -3,7 +3,9 @@ class_name WeaponMovesets
 ## Every weapon's attacks, as data. Read by MeleeCombo (scripts/Player/melee_combo.gd).
 ## Tune here: timings, damage, poses, effects. First draft, meant for playtesting.
 ##
-## A moveset has a "chain" (the click / hold combo) and optional special steps:
+## A moveset has "tempo" (how fast its swings play, x attack speed; MeleeCombo.TEMPO if absent),
+## "beat" (seconds between timed hits at base attack speed, hit-stop on top; the weapon's average
+## natural gap if absent), a "chain" (the click / hold combo) and optional special steps:
 ##   "dash"  - attack during a dash or just after one
 ##   "slide" - attack while sliding
 ##   "air"   - attack while airborne
@@ -161,6 +163,7 @@ const SHAPES := {
 
 const MOVESETS := {
 	"hatchet": {
+		"tempo": 0.4, "beat": 1.0,   # balanced
 		"air_hang": true,
 		"chain": [
 			{"shape": "fore", "wind": 0.15, "active": 0.085, "follow": 0.08, "hold": 0.2, "ret": 0.17,
@@ -178,6 +181,7 @@ const MOVESETS := {
 			"dmg": 1.15, "knock": 0.8, "stop": 0.08, "blood": 1.2, "hang": true},
 	},
 	"maul": {
+		"tempo": 0.5, "beat": 1.3,   # heavy, slow beat, but a snappier swing than the light weapons
 		"air_hang": false,
 		"chain": [
 			{"shape": "slam", "wind": 0.38, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
@@ -196,6 +200,7 @@ const MOVESETS := {
 			"dmg": 1.2, "knock": 1.2, "stop": 0.12, "blood": 1.4, "heavy": true, "shockwave": [2.2, 0.6]},
 	},
 	"sickle": {
+		"tempo": 0.42, "beat": 0.85,   # the quickest beat
 		"air_hang": true,
 		"chain": [
 			{"shape": "fore", "wind": 0.07, "active": 0.07, "follow": 0.05, "hold": 0.16, "ret": 0.14,
@@ -215,6 +220,7 @@ const MOVESETS := {
 			"dmg": 0.8, "knock": 0.2, "stop": 0.04, "blood": 0.8, "hang": true, "pierce": true},
 	},
 	"spear": {
+		"tempo": 0.4, "beat": 1.05,   # steady thrusts
 		"air_hang": true,
 		"chain": [
 			{"shape": "thrust", "wind": 0.12, "active": 0.08, "follow": 0.08, "hold": 0.2, "ret": 0.18,
@@ -234,6 +240,7 @@ const MOVESETS := {
 			"dmg": 1.15, "knock": 0.3, "stop": 0.06, "blood": 1.1, "pogo": true, "pierce": true},
 	},
 	"pick": {
+		"tempo": 0.4, "beat": 1.15,   # deliberate
 		"air_hang": true,
 		"chain": [
 			{"shape": "spike", "wind": 0.14, "active": 0.07, "follow": 0.09, "hold": 0.2, "ret": 0.18,
