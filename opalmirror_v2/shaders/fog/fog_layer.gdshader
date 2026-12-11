@@ -15,7 +15,7 @@ uniform float wall_fade = 0.7;       // metres over which it thins toward a wall
 uniform vec2 sim_origin;
 uniform float sim_size = 25.6;
 uniform float height = 0.9;          // the fog's top above the floor (m)
-uniform float thickness = 0.128;     // opacity of one sheet at full density, in full light
+uniform float thickness = 0.09;      // opacity of one sheet at full density, in full light (wispy: it builds up only where it pools)
 uniform vec3 tint = vec3(0.86, 0.84, 0.80);
 uniform float drift_speed = 0.06;
 uniform int n_lights = 0;
@@ -37,7 +37,9 @@ void fragment() {
 	// slow drifting body of the fog, two octaves sliding past each other
 	float n1 = texture(noise, xz * 0.045 + vec2(t, t * 0.6)).r;
 	float n2 = texture(noise, xz * 0.11 - vec2(t * 1.3, -t * 0.4) + layer * 0.37).r;
-	float body = smoothstep(0.25, 0.85, n1 * 0.65 + n2 * 0.45);
+	// each sheet has its own wisps (offset noise), so the stack never reads as solid slices
+	float n3 = texture(noise, xz * 0.21 + vec2(layer * 3.7, t * 2.1)).r;
+	float body = smoothstep(0.35, 0.9, n1 * 0.55 + n2 * 0.35 + n3 * 0.3);
 	// the top is ragged: higher sheets only where the noise lifts it
 	float top = mix(0.6, 1.0, n2);
 	float hm = layer * height;                                 // this sheet's height above the floor (m)
@@ -48,6 +50,9 @@ void fragment() {
 	float open = (texture(mask, mu).r + texture(mask, mu + vec2(f, 0.0)).r + texture(mask, mu - vec2(f, 0.0)).r
 		+ texture(mask, mu + vec2(0.0, f)).r + texture(mask, mu - vec2(0.0, f)).r) * 0.2;
 	profile *= smoothstep(0.35, 0.95, open);
+	// ... and pools round the feet of piers, columns and fallen stone
+	float pool = texture(mask, mu).g;
+	profile *= 1.0 + pool * 3.5 * (1.0 - smoothstep(0.15, 0.7, hm));
 	// what the simulation has done to it near the player (full fog outside the grid)
 	vec2 suv = (xz - sim_origin) / sim_size;
 	float dens = 1.0;

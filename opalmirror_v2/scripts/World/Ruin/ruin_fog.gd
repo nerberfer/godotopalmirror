@@ -260,7 +260,10 @@ func _hall_sheets(l: Dictionary) -> MeshInstance3D:
 			if d.length() < 1e-3:
 				continue
 			var sd := d.normalized().cross(Vector3.UP) * (hw + 0.3)     # (a little past the walls: the mask fades it)
-			var q := [a - sd + Vector3.UP * dy, a + sd + Vector3.UP * dy, b + sd + Vector3.UP * dy, b - sd + Vector3.UP * dy]
+			# on a stair the path runs along the slope, between the step noses: lift the sheets
+			# clear of them, or every step slices through the low ones in bright bands
+			var lift := 0.0 if absf(b.y - a.y) < 0.05 else RuinGraph.STEP_RISE * 1.2
+			var q := [a - sd + Vector3.UP * (dy + lift), a + sd + Vector3.UP * (dy + lift), b + sd + Vector3.UP * (dy + lift), b - sd + Vector3.UP * (dy + lift)]
 			for idx in [0, 1, 2, 0, 2, 3]:
 				st.add_vertex(q[idx])
 	var mi := MeshInstance3D.new()
@@ -293,7 +296,7 @@ func _build_mask(b: RuinBuilder, g: RuinGraph) -> Array:
 	vp.disable_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var bg := ColorRect.new()
-	bg.color = Color.BLACK
+	bg.color = Color.BLACK               # (red: open floor; green: where fog pools, round things that stand on it)
 	bg.size = Vector2(MASK_PX, MASK_PX)
 	vp.add_child(bg)
 	for s in g.spaces:
@@ -302,7 +305,7 @@ func _build_mask(b: RuinBuilder, g: RuinGraph) -> Array:
 		for p: Vector2 in s.poly:
 			pts.append((p - lo) * k)
 		pg.polygon = pts
-		pg.color = Color.WHITE
+		pg.color = Color(1, 0, 0)
 		vp.add_child(pg)
 	for l in g.links:
 		if not l.has("path"):
@@ -311,16 +314,44 @@ func _build_mask(b: RuinBuilder, g: RuinGraph) -> Array:
 		for p: Vector3 in l.path:
 			ln.add_point((Vector2(p.x, p.z) - lo) * k)
 		ln.width = RuinGraph.HALL_W * k
-		ln.default_color = Color.WHITE
+		ln.default_color = Color(1, 0, 0)
 		ln.joint_mode = Line2D.LINE_JOINT_ROUND
 		vp.add_child(ln)
+	# fog pools round the feet of what stands in it: piers, columns and fallen stone
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var pools := []
+	for fb in b.fog_blockers:
+		pools.append([fb[0], float(fb[1]) + 1.8])
+	for d in b.debris_log:
+		var xf: Transform3D = d[1]
+		pools.append([Vector2(xf.origin.x, xf.origin.z), b._foot(String(d[0])) + 0.9])
+	for pl in pools:
+		var h := Polygon2D.new()
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		pts.append(((pl[0] as Vector2) - lo) * k)
+		cols.append(Color(0, 0.8, 0))
+		for a in 17:
+			pts.append(((pl[0] as Vector2) + Vector2.from_angle(TAU * a / 16.0) * float(pl[1]) - lo) * k)
+			cols.append(Color(0, 0, 0))
+		var tris := []
+		for a in 16:
+			tris.append(PackedInt32Array([0, a + 1, a + 2]))
+		h.polygon = pts
+		h.vertex_colors = cols
+		h.polygons = tris
+		h.material = add
+		vp.add_child(h)
 	for fb in b.fog_blockers:
 		var c := Polygon2D.new()
 		var pts := PackedVector2Array()
 		for a in 12:
 			pts.append(((fb[0] as Vector2) + Vector2.from_angle(TAU * a / 12.0) * float(fb[1]) - lo) * k)
 		c.polygon = pts
-		c.color = Color.BLACK
+		c.material = CanvasItemMaterial.new()
+		(c.material as CanvasItemMaterial).blend_mode = CanvasItemMaterial.BLEND_MODE_MUL     # (solid: no open floor, keep its pool)
+		c.color = Color(0, 1, 1)
 		vp.add_child(c)
 	add_child(vp)
 	return [vp.get_texture(), lo, world]
