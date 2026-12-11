@@ -216,6 +216,41 @@ func _setup() -> void:
 				print("  torches placed: ", dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("torch")).size(), " requested: ", dg.ruin_builder.torches.size())
 			end_frame = 160
 			return
+		if scenario == "ruincave":
+			# straight up at every nave's caved-in bay
+			for sp in rg.spaces:
+				if sp.kind != "nave":
+					continue
+				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
+				for sh0 in dg.ruin_builder.shafts:
+					var top: Vector3 = sh0[0]
+					if Vector2(top.x - sp.center.x, top.z - sp.center.z).length() < float(sp.radius):
+						shots.append([Vector3(top.x, sp.center.y, top.z) - ax * 5.0, top + ax * 1.5])
+		if scenario == "ruinceil":
+			# no lamp: looking up past the room's own torches at every ceiling, then up a hallway
+			for sp in rg.spaces:
+				var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
+				var inn: Vector3 = (sp.center - d).normalized()
+				shots.append([sp.center - inn * float(sp.radius) * 0.3, sp.center + inn * float(sp.radius) * 0.6 + Vector3.UP * float(sp.height) * 0.8])
+			for l in rg.links:
+				if shots.size() >= 10:
+					break
+				var pth: PackedVector3Array = l.path
+				shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 2] + Vector3.UP * 3.5])
+		if scenario == "ruinvault":
+			# straight up at each nave's vault from the middle, then at its outer walls (alcoves)
+			for sp in rg.spaces:
+				if sp.kind != "nave":
+					continue
+				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
+				var ac := ax.cross(Vector3.UP)
+				shots.append([sp.center + ax * 2.0, sp.center + ax * 9.0 + Vector3.UP * 9.0])
+				shots.append([sp.center + ac * 1.0, sp.center + ac * 6.0 + Vector3.UP * 7.0])
+				for ins in sp.get("insets", []):
+					var w := Vector3(ins[0].x, sp.center.y, ins[0].y)
+					var inn: Vector3 = (sp.center - w).normalized()
+					shots.append([w + inn * 5.0 + ax.cross(Vector3.UP) * 0.0, w + Vector3.UP * 2.0])
+					break
 		if scenario == "ruinarch":
 			# look up at nave arcades from the aisle and the middle (lamp at camera, inspection only)
 			var lamp2 := OmniLight3D.new()
@@ -245,6 +280,22 @@ func _setup() -> void:
 					var t := n.cross(Vector3.UP)
 					shots.append([d.pos - n * 6.0, d.pos])
 					shots.append([d.pos - n * 4.0 + t * 3.0, d.pos - t * 3.0])
+		if scenario == "ruindoors":
+			# built rooms' doorways from inside: the threshold and jamb bases, then the arch's top
+			var lamp3 := OmniLight3D.new()
+			lamp3.omni_range = 14.0
+			lamp3.light_energy = 2.2
+			player.add_child(lamp3)
+			lamp3.position = Vector3(0, 1.6, 0)
+			for sp in rg.spaces:
+				if sp.kind == "cavern" or shots.size() >= 12:
+					continue
+				for d in sp.doors:
+					var n: Vector3 = d.normal
+					var t := n.cross(Vector3.UP)
+					shots.append([d.pos - n * 2.6 + t * 1.6, d.pos + t * 1.7 - n * 0.3 + Vector3.UP * 0.3])
+					shots.append([d.pos - n * 2.6 - t * 1.6, d.pos - t * 1.7 - n * 0.3 + Vector3.UP * 0.3])
+					break
 		if scenario == "ruinstairs":
 			# each hallway flight from its foot looking up, and from its top looking down (with a lamp)
 			var lamp2 := OmniLight3D.new()
@@ -265,11 +316,11 @@ func _setup() -> void:
 					if shots.size() < 12:
 						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
 			print("  flights: ", nfl)
-		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs"] else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs"] else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
@@ -279,7 +330,7 @@ func _setup() -> void:
 				player.velocity = Vector3.ZERO
 				var to: Vector3 = sh[1] - sh[0]
 				player.head.rotation.y = atan2(-to.x, -to.z)
-				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario == "ruinarch" else deg_to_rad(8)
+				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave"] else deg_to_rad(8)
 			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
 		end_frame = 40 + shots.size() * 12
 		return

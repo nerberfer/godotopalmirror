@@ -115,6 +115,8 @@ func _s(kind: String) -> SurfaceTool:
 	if not _st.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if kind == "ceil":
+			st.set_meta("smooth", [])                # vaults and domes shade smoothly, not in strips
 		_st[key] = st
 	return _st[key]
 
@@ -126,24 +128,52 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" else "wall_")) + tex + ".png"
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(file)
-	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.5, "kit": 1.0}   # Rock030 is the darkest stone: lift it
+	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0)
 	m.albedo_color = Color(v, v, v)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE / REPEAT_M
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC   # stays sharp at a glancing angle
 	m.roughness = 0.95
 	var nfile := file.replace(".png", "_n.png")             # the stone's depth (joints, bevels)
 	if ResourceLoader.exists(nfile):
 		m.normal_enabled = true
 		m.normal_texture = load(nfile)
-		m.normal_scale = 1.0
+		m.normal_scale = 0.6                                   # gentle: torchlight skims these walls
 	if kind == "kit":
 		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats[key] = m
 	return m
+
+
+## Emit a smooth surface's triangles with each corner's normal the average of the faces
+## that share it (faces meeting at a sharp angle, over 50 degrees, keep their own).
+static func _emit_smooth(st: SurfaceTool) -> void:
+	var tris: Array = st.get_meta("smooth")
+	# a ceiling is seen (and lit) from below: every face must face down into the room, or
+	# torchlight stops dead at the springing line
+	for t in tris:
+		if t[3].y > 0.0:
+			var tmp: Vector3 = t[1]
+			t[1] = t[2]
+			t[2] = tmp
+			t[3] = -t[3]
+	var sums := {}
+	for t in tris:
+		for v: Vector3 in [t[0], t[1], t[2]]:
+			var key := Vector3i((v * 100.0).round())
+			sums[key] = (sums.get(key, []) as Array) + [t[3]]
+	for t in tris:
+		var fn: Vector3 = t[3]
+		for v: Vector3 in [t[0], t[1], t[2]]:
+			var acc := Vector3.ZERO
+			for nn: Vector3 in sums[Vector3i((v * 100.0).round())]:
+				if nn.dot(fn) > 0.64:
+					acc += nn
+			st.set_normal(acc.normalized() if acc.length_squared() > 1e-8 else fn)
+			st.add_vertex(v)
 
 
 func _commit() -> void:
@@ -152,7 +182,9 @@ func _commit() -> void:
 	for key: String in _st:
 		var kind := key.get_slice("|", 0)
 		var tex := key.get_slice("|", 1)
-		(high if kind == "ceil" else low).append([_st[key], _mat(kind, tex), true])
+		if _st[key].has_meta("smooth"):
+			_emit_smooth(_st[key])
+		(high if kind == "ceil" or kind == "rib" else low).append([_st[key], _mat(kind, tex), true])
 	low.append([_ramp, null, true])
 	CorridorBuilder._commit(solid, low)
 	CorridorBuilder._commit(roof, high)
@@ -258,6 +290,9 @@ static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	if n.length_squared() < 1e-10:
 		return
 	n = n.normalized()
+	if st.has_meta("smooth"):                     # curved ceilings: normals averaged at commit
+		(st.get_meta("smooth") as Array).append([a, c, b, n])
+		return
 	for v in [a, c, b]:
 		st.set_normal(n)
 		st.add_vertex(v)
@@ -265,6 +300,24 @@ static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	tri(st, a, b, c)
 	tri(st, a, c, d)
+
+## A quad facing away from `core` (whatever order its corners come in).
+static func quad_out(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, core: Vector3) -> void:
+	var n := (b - a).cross(c - a)
+	if n.dot((a + b + c + d) * 0.25 - core) < 0.0:
+		quad(st, a, d, c, b)
+	else:
+		quad(st, a, b, c, d)
+
+
+## A triangle facing toward `toward`.
+static func tri_toward(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, toward: Vector3) -> void:
+	var n := (b - a).cross(c - a)
+	if n.dot(toward - (a + b + c) / 3.0) < 0.0:
+		tri(st, a, c, b)
+	else:
+		tri(st, a, b, c)
+
 
 static func prism(st: SurfaceTool, a: Vector3, b: Vector3, r: float, sides: int = 8) -> void:
 	var axis := (b - a).normalized()
@@ -312,10 +365,11 @@ static func arch_band(st: SurfaceTool, a: Vector3, b: Vector3, depth: float, thi
 		var inner := [c - across, c + across]
 		var outer := [c - across + outward, c + across + outward]
 		if i > 0:
-			quad(st, prev_i[0], prev_i[1], inner[1], inner[0])
-			quad(st, prev_i[2], outer[0], outer[1], prev_i[3])
-			quad(st, prev_i[0], inner[0], outer[0], prev_i[2])
-			quad(st, prev_i[1], prev_i[3], outer[1], inner[1])
+			var core: Vector3 = (prev_i[0] + prev_i[1] + prev_i[2] + prev_i[3] + inner[0] + inner[1] + outer[0] + outer[1]) / 8.0
+			quad_out(st, prev_i[0], prev_i[1], inner[1], inner[0], core)
+			quad_out(st, prev_i[2], outer[0], outer[1], prev_i[3], core)
+			quad_out(st, prev_i[0], inner[0], outer[0], prev_i[2], core)
+			quad_out(st, prev_i[1], prev_i[3], outer[1], inner[1], core)
 		prev_i = [inner[0], inner[1], outer[0], outer[1]]
 
 
@@ -346,11 +400,19 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 		var n := maxi(int(ceil(len / seg)), 1)
 		for m in n:
 			cuts.append(len * m / n)
-		for d in s.doors:                          # exact door edges: the opening matches the frame
-			var o := Vector2(d.pos.x, d.pos.z)
+		var holes := []                            # [centre on the outline, half width]
+		for d in s.doors:
+			holes.append([Vector2(d.pos.x, d.pos.z), RuinGraph.DOOR_W * 0.5])
+		for ins in s.get("insets", []):
+			holes.append([ins[0], ins[1]])
+		for hl in holes:                           # exact edges: each opening matches what fills it
+			var o: Vector2 = hl[0]
 			if absf((o - a).dot(Vector2(-t.y, t.x))) < 0.3:
 				var al := (o - a).dot(t)
-				for e in [al - RuinGraph.DOOR_W * 0.5, al + RuinGraph.DOOR_W * 0.5]:
+				for e in [al - hl[1], al + hl[1]]:
+					if e > 0.05 and e < len - 0.05:
+						cuts.append(e)
+				for e in [al - hl[1] * 0.5, al, al + hl[1] * 0.5]:     # (so an arch's curve has points)
 					if e > 0.05 and e < len - 0.05:
 						cuts.append(e)
 		cuts.sort()
@@ -374,12 +436,59 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 	for k in np:
 		var j := (k + 1) % np
 		var mid: Vector2 = (pts[k] + pts[j]) * 0.5
-		var open := _in_opening(s, mid)
+		var hole := _hole_at(s, mid)
 		for bi in range(bands.size() - 1):
-			if bi == 0 and open:
+			if hole.is_empty():
+				quad(st, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
 				continue
-			quad(st, cols[k][bi], cols[j][bi], cols[j][bi + 1], cols[k][bi + 1])
+			# an opening: the wall comes down to what fills it (the door frame's arch, or the
+			# top of an alcove panel), so no gap is left round the frame
+			var lo_k := maxf(cols[k][bi].y, y0 + _hole_top(hole, pts[k]))
+			var lo_j := maxf(cols[j][bi].y, y0 + _hole_top(hole, pts[j]))
+			var hi_k: float = cols[k][bi + 1].y
+			var hi_j: float = cols[j][bi + 1].y
+			if lo_k >= hi_k - 0.001 and lo_j >= hi_j - 0.001:
+				continue
+			var bk := Vector3(cols[k][bi].x, minf(lo_k, hi_k), cols[k][bi].z)
+			var bj := Vector3(cols[j][bi].x, minf(lo_j, hi_j), cols[j][bi].z)
+			quad(st, bk, bj, cols[j][bi + 1], cols[k][bi + 1])
 	return cols
+
+
+## The opening (doorway or alcove) a wall point is in: {} if none, else {kind, o, t, top}.
+func _hole_at(s: Dictionary, p: Vector2) -> Dictionary:
+	for d in s.doors:
+		var o := Vector2(d.pos.x, d.pos.z)
+		var n := Vector2(d.normal.x, d.normal.z)
+		var t := Vector2(-n.y, n.x)
+		if absf((p - o).dot(t)) < RuinGraph.DOOR_W * 0.5 and absf((p - o).dot(n)) < 0.5:
+			return {"kind": "door", "o": o, "t": t}
+	for ins in s.get("insets", []):
+		var o: Vector2 = ins[0]
+		var t: Vector2 = ins[2]
+		if absf((p - o).dot(t)) < ins[1] and absf((p - o).dot(Vector2(-t.y, t.x))) < 0.5:
+			return {"kind": "inset", "o": o, "t": t, "top": ins[3]}
+	return {}
+
+
+## How high an opening reaches at wall point p (above the room's floor).
+func _hole_top(hole: Dictionary, p: Vector2) -> float:
+	var u := absf((p - hole.o).dot(hole.t))
+	if hole.kind == "inset":
+		return hole.top
+	return door_arch_y(u) - 0.06          # just inside the frame's soffit: hidden by the frame
+
+
+## The kit doorway's opening: height of its pointed arch's underside at distance u from the
+## door's centre line (matches kit_build.py's doorway: span 3.3, k 0.62, springing 2.56 m).
+static func door_arch_y(u: float) -> float:
+	var w := 3.3
+	var rr := w * 0.62
+	var xc := -w * 0.5 + rr
+	var rise := 1.6 / (w * 0.62 * 0.98)
+	var x := -minf(absf(u), w * 0.5)
+	var z := sqrt(maxf(rr * rr - (x - xc) * (x - xc), 0.0)) * rise
+	return 2.56 + z
 
 
 func _door_dist(s: Dictionary, p: Vector2) -> float:
@@ -443,6 +552,11 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		var tch = TORCH_SCENE.instantiate()
 		props.add_child(tch)
 		tch.global_position = at
+		# these rooms are tall: the light carries up the walls and into the vault and fades out
+		# gradually (a short range ends in a hard line partway up the wall)
+		var lt := tch.get_node("OmniLight3D") as OmniLight3D
+		lt.omni_range = 12.0
+		lt.omni_attenuation = 1.9
 		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
 		(tch.get_node("Sprite3D") as Sprite3D).modulate = theme.flame
 		var side := out.cross(Vector3.UP)
@@ -468,8 +582,95 @@ func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
 		quad(_iron, ca[k], ca[j], cb[j], cb[k])
 
 
+## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay
+## still standing, and the broken edge of the stone shell shown with its real thickness
+## (so it reads as a collapse, not as a strip of missing ceiling).
+func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: float, spring: float, rise_k: float, n_arc: int) -> void:
+	const SUB := 6
+	const SHELL := 0.45
+	var arc_len := 0.0                             # the vault's length round its curve
+	for ai in n_arc:
+		arc_len += arch_pt(float(ai) / n_arc, W, rise_k).distance_to(arch_pt(float(ai + 1) / n_arc, W, rise_k))
+	var hu := rng.randf_range(0.3, 0.42)           # hole size along the bay (fraction) ...
+	var ht := clampf(hu * (x1 - x0) / arc_len * rng.randf_range(1.1, 1.6), 0.08, 0.3)   # ... and round the arch: a ragged, roughly round hole
+	var cu := rng.randf_range(-0.1, 0.1)
+	var hole := {}
+	for si in SUB:
+		for ai in n_arc:
+			var u := (si + 0.5) / SUB - 0.5 - cu
+			var t := (ai + 0.5) / n_arc - 0.5
+			if pow(u / hu, 2) + pow(t / ht, 2) < 1.0 + rng.randf_range(-0.35, 0.35):
+				hole[Vector2i(si, ai)] = true
+	var corner := func(si: int, ai: int) -> Vector3:
+		var p := arch_pt(float(ai) / n_arc, W, rise_k)
+		return c + ax * lerpf(x0, x1, float(si) / SUB) + ac * p.x + Vector3.UP * (spring + p.y)
+	var outward := func(ai: int) -> Vector3:            # away from the room, through the shell
+		var p := arch_pt(clampf(float(ai) / n_arc, 0.0, 1.0), W, rise_k)
+		var q := arch_pt(clampf(float(ai) / n_arc + 0.001, 0.0, 1.0), W, rise_k)
+		var tg := (ac * (q.x - p.x) + Vector3.UP * (q.y - p.y)).normalized()
+		var o := tg.cross(ax).normalized()
+		return o if o.y > -0.01 else -o
+	for si in SUB:
+		for ai in n_arc:
+			if hole.has(Vector2i(si, ai)):
+				continue
+			var a: Vector3 = corner.call(si, ai)
+			var b2: Vector3 = corner.call(si, ai + 1)
+			var c2: Vector3 = corner.call(si + 1, ai + 1)
+			var d2: Vector3 = corner.call(si + 1, ai)
+			quad(_s("ceil"), a, b2, c2, d2)
+			var core := (a + b2 + c2 + d2) * 0.25
+			# the broken edge, wherever this cell borders the hole
+			for e in [[Vector2i(si - 1, ai), a, b2, ai, ai + 1], [Vector2i(si + 1, ai), d2, c2, ai, ai + 1],
+					[Vector2i(si, ai - 1), a, d2, ai, ai], [Vector2i(si, ai + 1), b2, c2, ai + 1, ai + 1]]:
+				if hole.has(e[0]):
+					var e0: Vector3 = e[1]
+					var e1: Vector3 = e[2]
+					var o0: Vector3 = outward.call(e[3]) * SHELL
+					var o1: Vector3 = outward.call(e[4]) * SHELL
+					quad_out(_s("rib"), e0, e1, e1 + o1, e0 + o0, core)
+
+
+var _sky: Texture2D = null
+
+## A dim, overcast sky in coarse pixels (one texture shared by every opening).
+func _sky_tex() -> Texture2D:
+	if _sky == null:
+		var nt := NoiseTexture2D.new()
+		nt.width = 48
+		nt.height = 48
+		nt.seamless = true
+		var fn := FastNoiseLite.new()
+		fn.frequency = 0.06
+		fn.fractal_octaves = 3
+		nt.noise = fn
+		var gr := Gradient.new()
+		gr.set_color(0, Color(0.17, 0.19, 0.24))
+		gr.set_color(1, Color(0.4, 0.43, 0.5))
+		nt.color_ramp = gr
+		_sky = nt
+	return _sky
+
+
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	shafts.append([top, Vector3(top.x, floor_y, top.z), r])
+	# beyond the hole: a pale, cold sky (unlit), so the opening reads as broken roof with dim
+	# daylight beyond, not as a dark patch the same tone as the shadowed vault
+	var sky := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r * 7.0, r * 7.0)
+	pm.flip_faces = true                         # seen from below
+	sky.mesh = pm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_texture = _sky_tex()
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sm.uv1_scale = Vector3(2, 2, 1)
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sky.material_override = sm
+	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	roof.add_child(sky)
+	sky.global_position = top + Vector3.UP * 4.0
 	# what fell: a couple of toppled drums and a capital lying on its side
 	var at := Vector3(top.x, floor_y, top.z)
 	_fallen(at + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * r * 0.5)
@@ -491,7 +692,30 @@ func _nave(s: Dictionary) -> void:
 	var W: float = s.width
 	var spring: float = s.height * 0.62                          # where the vault starts
 	_floor_poly(s.poly, y)
+	# shallow alcoves in the outer walls, in bays without a doorway: set into the wall (the
+	# wall is cut away behind each panel, its face flush with the wall)
+	var bay0: float = s.bay
+	var nb0 := int(floor((L - 2.0) / bay0))
+	var alcoves := []
+	s.insets = []
+	if spring >= 6.0:
+		for side: float in [-1.0, 1.0]:
+			for k in nb0:
+				if rng.randf() > 0.35:
+					continue
+				var p := c + ax * (-nb0 * bay0 * 0.5 + (k + 0.5) * bay0) + ac * side * (W * 0.5)
+				if _near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W + 2.2):
+					continue
+				alcoves.append([p, -ac * side, rng.randf() < 0.6])
+				s.insets.append([Vector2(p.x, p.z), 2.1, Vector2(ax.x, ax.z), 6.0])
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [spring, 0.0]])
+	for al in alcoves:
+		var p: Vector3 = al[0]
+		var inward: Vector3 = al[1]
+		var b := Basis(inward.cross(Vector3.UP), Vector3.UP, inward)
+		_kit("wall_alcove" if al[2] else "wall_alcove_triple", Transform3D(b, p - inward * 0.3))
+		if al[2]:
+			_torch(p - inward * 0.3, inward, 1.1)          # a light set in the niche, above its sill
 	# two arcades of clustered piers carrying the kit's moulded arches (one bay = 4.2 m,
 	# the arch's own span, so nothing is stretched)
 	var bay: float = s.bay
@@ -517,24 +741,9 @@ func _nave(s: Dictionary) -> void:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
-	# shallow alcoves in the outer walls, in bays without a doorway
-	if spring >= 6.0:
-		for side: float in [-1.0, 1.0]:
-			for k in nb:
-				if rng.randf() > 0.35:
-					continue
-				var p := c + ax * (-nb * bay * 0.5 + (k + 0.5) * bay) + ac * side * (W * 0.5)
-				if _near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W + 2.2):
-					continue
-				var inward := -ac * side
-				var b := Basis(inward.cross(Vector3.UP), Vector3.UP, inward)
-				var single := rng.randf() < 0.6
-				_kit("wall_alcove" if single else "wall_alcove_triple", Transform3D(b, p + inward * 0.15))
-				if single:
-					_torch(p + inward * 0.1, inward, 1.1)          # a light set in the niche, above its sill
 	# the vault: a pointed barrel vault, one section per bay, ribs at the bay lines with a
 	# carved boss at each rib's crown; a bay or two has caved in
-	var n_arc := 12
+	var n_arc := 18
 	var sections := int(ceil(L / bay))
 	var broken_bays := {}
 	for k in rng.randi_range(1, 2):
@@ -547,6 +756,7 @@ func _nave(s: Dictionary) -> void:
 		if broken_bays.has(b):
 			var mid := c + ax * (x0 + x1) * 0.5
 			_broken_ceiling(mid + Vector3.UP * (spring + crown), y, minf(W * 0.28, 3.2))
+			_caved_bay(c, ax, ac, x0, x1, W, spring, rise_k, n_arc)
 			continue
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
@@ -556,11 +766,9 @@ func _nave(s: Dictionary) -> void:
 			quad(_s("ceil"), a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
 	for b in sections + 1:
 		var x := -L * 0.5 + b * (L / sections)
-		if broken_bays.has(b) or broken_bays.has(b - 1):
-			continue
 		var foot_l := c + ax * x - ac * W * 0.5 + Vector3.UP * spring
 		var foot_r := c + ax * x + ac * W * 0.5 + Vector3.UP * spring
-		arch_band(_s("ceil"), foot_l, foot_r, 0.45, 0.4, rise_k, n_arc)
+		arch_band(_s("rib"), foot_l, foot_r, 0.45, -0.32, rise_k, n_arc)
 		if b > 0 and b < sections:
 			_kit("vault_boss", Transform3D(Basis(), c + ax * x + Vector3.UP * (spring + crown - 0.05)), "none")
 	for e: float in [-1.0, 1.0]:                                 # gable ends above the end walls
@@ -568,7 +776,7 @@ func _nave(s: Dictionary) -> void:
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
-			tri(_s("wall"), base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y)
+			tri_toward(_s("wall"), base, base + ac * p0.x + Vector3.UP * p0.y, base + ac * p1.x + Vector3.UP * p1.y, c + Vector3.UP * spring)
 	# the kit's dais at one end (the old altar step): something to mantle and fight round
 	for e: float in [1.0, -1.0]:
 		var dais_c := c + ax * e * (L * 0.5 - 2.0)
@@ -600,7 +808,7 @@ func _rotunda(s: Dictionary) -> void:
 	# a low dome in rings, open at the top (an oculus); sometimes caved in wide
 	var caved := rng.randf() < 0.5
 	var hole := R * (0.55 if caved else 0.22)
-	var rings := 5
+	var rings := 8
 	var dome_h := R * 0.55
 	var prev := []
 	for ri in rings + 1:
@@ -831,16 +1039,28 @@ func _chamber(s: Dictionary) -> void:
 func _hall(l: Dictionary) -> void:
 	var path: PackedVector3Array = l.path
 	var hw := RuinGraph.HALL_W * 0.5
-	var n_arc := 8
+	var n_arc := 12
 	var prev := {}
 	var walked := 0.0
 	var next_torch := rng.randf_range(4.0, 7.0)
 	var torch_side := 1.0
+	# the doorways at either end: the hallway starts and ends square to them, so its floor and
+	# walls meet the room's edge exactly (no wedge-shaped gap where the hallway curves away)
+	var end_n := [Vector3.ZERO, Vector3.ZERO]
+	for e in 2:
+		var at: Vector3 = path[0] if e == 0 else path[path.size() - 1]
+		for d in g.spaces[l.a if e == 0 else l.b].doors:
+			if Vector3(d.pos).distance_to(at) < 0.05:
+				end_n[e] = d.normal
 	for i in path.size():
 		var p := path[i]
 		var tng: Vector3 = (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)])
 		tng.y = 0.0
 		tng = tng.normalized()
+		if i == 0 and end_n[0] != Vector3.ZERO:
+			tng = Vector3(end_n[0].x, 0, end_n[0].z).normalized()
+		elif i == path.size() - 1 and end_n[1] != Vector3.ZERO:
+			tng = -Vector3(end_n[1].x, 0, end_n[1].z).normalized()
 		var r := tng.cross(Vector3.UP).normalized()
 		var cur := {"fl": p - r * hw, "fr": p + r * hw,
 			"wl": p - r * hw + Vector3.UP * HALL_SPRING, "wr": p + r * hw + Vector3.UP * HALL_SPRING, "arc": []}
@@ -863,7 +1083,7 @@ func _hall(l: Dictionary) -> void:
 				torch_side = -torch_side
 				next_torch = walked + rng.randf_range(8.0, 11.0)
 			if i % 5 == 0:
-				arch_band(_s("ceil"), cur.wl, cur.wr, 0.5, 0.3, 0.6, n_arc)     # transverse ribs
+				arch_band(_s("rib"), cur.wl, cur.wr, 0.5, -0.22, 0.6, n_arc)     # transverse ribs
 		cur.p = p
 		prev = cur
 	for f in l.get("flights", []):
