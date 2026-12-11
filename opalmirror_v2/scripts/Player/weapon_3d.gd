@@ -28,7 +28,7 @@ const HAFT_STRETCH := {"long": 1.25}
 const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 ## Per head: extra turn about the haft (deg), on top of BASE_TURN. The war pick's spike pointed
 ## straight across the screen; turned, it points more forward into the scene.
-const HEAD_TURN := {"pick": 30.0}
+const HEAD_TURN := {"pick": -45.0}
 var head_turn := 0.0
 
 const FOV := 34.0
