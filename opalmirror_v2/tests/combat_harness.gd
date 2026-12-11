@@ -36,6 +36,10 @@ func _ready() -> void:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("kind="):
 				Game.ruin_force_kind = arg.trim_prefix("kind=")
+			if arg.begins_with("rooms="):
+				Game.set_meta("ruin_rooms_test", int(arg.trim_prefix("rooms=")))
+			if arg.begins_with("seed="):
+				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
 		if scenario.begins_with("floor"):
 			# a real floor (not the sandbox): "floor3", "floor2shop"
 			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("shop"))
@@ -219,6 +223,27 @@ func _setup() -> void:
 				print("  torches placed: ", dg.entities.get_children().filter(func(n): return n.scene_file_path.contains("torch")).size(), " requested: ", dg.ruin_builder.torches.size())
 			end_frame = 160
 			return
+		if scenario == "ruinperf":
+			# rendering cost at a few spots (draw calls, objects, triangles, lights): start room,
+			# a middle room, the exit room, each looking at its first doorway
+			var spots := [rg.start, rg.spaces.size() / 2, rg.exit, rg.start]
+			for k in spots.size():
+				var sp: Dictionary = rg.spaces[spots[k]]
+				var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
+				if k == 3:                                   # straight down at the floor: almost nothing in view
+					shots.append([sp.center, sp.center + Vector3(0.01, -5.0, 0)])
+				else:
+					shots.append([sp.center + (sp.center - d).normalized() * 3.0, d + Vector3.UP * 1.5])
+			for k in spots.size():
+				at_frame[29 + k * 12 - 1] = func():
+					var lights := 0
+					for n in dg.find_children("*", "OmniLight3D", true, false):
+						if n.is_visible_in_tree():
+							lights += 1
+					print("PERF spot=%d draws=%d objects=%d tris=%d lights=%d" % [k,
+						Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+						Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+						Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), lights])
 		if scenario == "ruintorch":
 			# close up on a few wall torches, in game lighting
 			var n_t := 0
@@ -372,11 +397,11 @@ func _setup() -> void:
 					if shots.size() < 12:
 						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
 			print("  flights: ", nfl)
-		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch"] else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch"] else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
@@ -384,9 +409,12 @@ func _setup() -> void:
 			at_frame[20 + i * 12] = func():
 				player.global_position = sh[0] + Vector3(0, 0.1, 0)
 				player.velocity = Vector3.ZERO
+				var dgx = get_tree().get_first_node_in_group("Dungeon")
+				if dgx and dgx.has_method("_ruin_lod_tick"):
+					dgx._ruin_lod_tick()                     # (teleporting: refresh room detail at once)
 				var to: Vector3 = sh[1] - sh[0]
 				player.head.rotation.y = atan2(-to.x, -to.z)
-				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch"] else deg_to_rad(8)
+				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else deg_to_rad(8)
 			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
 		end_frame = 40 + shots.size() * 12
 		return

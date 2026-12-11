@@ -60,7 +60,10 @@ func build() -> void:
 	rng.seed = g.rng.seed + 17
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_iron.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s in g.spaces:
+	for si in g.spaces.size():
+		var s: Dictionary = g.spaces[si]
+		_group = "s%d" % si
+		group_rooms[_group] = [si]
 		var cave: bool = s.kind == "cavern"
 		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
 		s.floor_tex = _pick(FLOORS["cave" if cave else "built"])
@@ -73,11 +76,15 @@ func build() -> void:
 			"cavern": _cavern(s)
 			_: _chamber(s)
 		_doorways(s)
-	for l in g.links:
+	for li in g.links.size():
+		var l: Dictionary = g.links[li]
+		_group = "l%d" % li
+		group_rooms[_group] = [l.a, l.b]
 		_use(g.spaces[l.a])
 		_hall(l)
 	_hang_braziers()
 	for b in braziers:
+		_group = b[2]
 		_brazier(b[0], b[1])
 	_commit()
 	for sh in shafts:
@@ -118,7 +125,7 @@ func _clear(p: Vector3, r: float) -> bool:
 
 func _s(kind: String) -> SurfaceTool:
 	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else _room.wall)
-	var key := kind + "|" + tex
+	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -150,6 +157,8 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 		m.normal_scale = 0.6                                   # gentle: torchlight skims these walls
 	if kind == "kit":
 		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading
+	if kind in ["wall", "rock", "floor"]:
+		m.set_meta("occludes", true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats[key] = m
 	return m
@@ -200,21 +209,49 @@ func _iron_kit_mat() -> StandardMaterial3D:
 
 
 func _commit() -> void:
-	var low := []
-	var high := []
+	# each room's / hallway's surfaces in meshes of their own (so they cull separately)
+	var low := {}
+	var high := {}
 	for key: String in _st:
-		var kind := key.get_slice("|", 0)
-		var tex := key.get_slice("|", 1)
+		var grp := key.get_slice("|", 0)
+		var kind := key.get_slice("|", 1)
+		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		(high if kind == "ceil" or kind == "rib" else low).append([_st[key], _mat(kind, tex), true])
-	low.append([_ramp, null, true])
-	CorridorBuilder._commit(solid, low)
-	CorridorBuilder._commit(roof, high)
-	# kit pieces: one MultiMesh per piece and stone
+		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _mat(kind, tex), true])
+	for grp: String in low:
+		var holder := Node3D.new()
+		holder.name = grp
+		solid.add_child(holder)
+		var body := CorridorBuilder._commit(holder, low[grp])
+		# its walls, rock and floors block the view: what's wholly behind them isn't drawn
+		var occ_v := PackedVector3Array()
+		for mi in body.get_children():
+			if mi is MeshInstance3D:
+				var m := (mi as MeshInstance3D).material_override
+				if m != null and m.has_meta("occludes"):
+					occ_v.append_array((mi as MeshInstance3D).mesh.get_faces())
+		if not occ_v.is_empty():
+			var idx := PackedInt32Array()
+			idx.resize(occ_v.size())
+			for i in occ_v.size():
+				idx[i] = i
+			var occ := ArrayOccluder3D.new()
+			occ.set_arrays(occ_v, idx)
+			var oi := OccluderInstance3D.new()
+			oi.occluder = occ
+			holder.add_child(oi)
+	for grp: String in high:
+		var holder := Node3D.new()
+		holder.name = grp
+		roof.add_child(holder)
+		CorridorBuilder._commit(holder, high[grp])
+	CorridorBuilder._commit(solid, [[_ramp, null, true]])
+	# kit pieces: one MultiMesh per room / hallway, piece and stone
 	for key: String in _inst:
-		var piece := key.get_slice("|", 0)
-		var tex := key.get_slice("|", 1)
+		var grp := key.get_slice("|", 0)
+		var piece := key.get_slice("|", 1)
+		var tex := key.get_slice("|", 2)
 		var xs: Array = _inst[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -226,6 +263,7 @@ func _commit() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _mat("kit", tex)
 		solid.add_child(mmi)
+		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
@@ -254,7 +292,7 @@ func _mesh(piece: String) -> Mesh:
 ## [Shape3D, local Transform3D].
 func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
 	_mesh(piece)
-	_inst.get_or_add(piece + "|" + String(_room.wall), []).append(xf)
+	_inst.get_or_add(_group + "|" + piece + "|" + String(_room.wall), []).append(xf)
 	if collide is String and collide == "mesh":
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(_faces[piece])
@@ -549,15 +587,23 @@ func _doorways(s: Dictionary) -> void:
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
 var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
+# The level is built in groups, one per room ("s<i>") and per hallway ("l<i>"), each with its
+# own meshes and kit batches, so Godot can cull what's out of view and a light only touches
+# the meshes near it. group_rooms: group -> the room indices it belongs to (a hallway: both
+# ends); details: group -> nodes that make up its fine detail (kit pieces, torches, braziers),
+# hidden when the player is far away (RuinBuilder only records them; the dungeon toggles).
+var _group := ""
+var group_rooms: Dictionary = {}
+var details: Dictionary = {}
 var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the vault is built
 var _hang_broken := {}
 var _hang_sections := 0
 var _hang_pending := []
-var _sconces: Array = []   # wall torches' iron sconces
+var _sconces: Dictionary = {}   # group -> wall torches' iron sconces
 
 func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 	out.y = 0.0
-	torches.append([on, out.normalized(), h])
+	torches.append([on, out.normalized(), h, _group])
 
 
 func place_torches(space: PhysicsDirectSpaceState3D) -> void:
@@ -587,30 +633,37 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		var tch = TORCH_SCENE.instantiate()
 		props.add_child(tch)
 		tch.global_position = at
+		details.get_or_add(String(t[3]), []).append(tch)
 		# these rooms are tall: the light carries up the walls and into the vault and fades out
 		# gradually (a short range ends in a hard line partway up the wall)
 		var lt := tch.get_node("OmniLight3D") as OmniLight3D
 		lt.omni_range = 12.0
 		lt.omni_attenuation = 1.9
+		lt.distance_fade_enabled = true            # switched off beyond 30 m from the player
+		lt.distance_fade_begin = 24.0
+		lt.distance_fade_length = 6.0
 		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
 		var fs := tch.get_node("Sprite3D") as Sprite3D
 		fs.modulate = theme.flame
 		fs.texture = FLAME_TEX
 		fs.position.y = 0.1                       # sitting on the cage's coals
+		fs.visibility_range_end = 34.0            # the flame goes with its light
 		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
 		var side := Vector3.UP.cross(out).normalized()
-		_sconces.append(Transform3D(Basis(side, Vector3.UP, out), surf))
-	if not _sconces.is_empty():
+		_sconces.get_or_add(String(t[3]), []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
+	for grp: String in _sconces:
+		var xs: Array = _sconces[grp]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = _mesh("torch_sconce")
-		mm.instance_count = _sconces.size()
-		for i in _sconces.size():
-			mm.set_instance_transform(i, _sconces[i])
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = _iron_kit_mat()
 		props.add_child(mmi)
+		details.get_or_add(grp, []).append(mmi)
 	var mesh := _iron.commit()
 	if mesh.get_surface_count() > 0:
 		var mi := MeshInstance3D.new()
@@ -637,7 +690,7 @@ func _bar(a: Vector3, b: Vector3, side: Vector3, r: float) -> void:
 ## (under intact vault, between the ribs) to light the ceiling and apex. Recorded here; the
 ## vault's caved bays are known once _barrel_vault has picked them, so this runs after.
 func _vault_hang(c: Vector3, ax: Vector3, L: float, W: float, spring: float, bay: float) -> void:
-	_hang_pending.append([c, ax, L, W, spring, bay])
+	_hang_pending.append([c, ax, L, W, spring, bay, _group])
 
 
 func _hang_braziers() -> void:
@@ -666,7 +719,7 @@ func _hang_braziers() -> void:
 					bu = u
 			if best == INF:
 				continue
-			braziers.append([c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5)])
+			braziers.append([c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5), hp[6]])
 
 
 var _broken_by_vault := {}
@@ -688,7 +741,11 @@ func _brazier(apex: Vector3, drop: float) -> void:
 	var fire = TORCH_SCENE.instantiate()
 	props.add_child(fire)
 	fire.global_position = Vector3(apex.x, y - 1.05, apex.z)
+	details.get_or_add(_group, []).append(fire)
 	var lt := fire.get_node("OmniLight3D") as OmniLight3D
+	lt.distance_fade_enabled = true             # off beyond 30 m (a little later: it lights a vault)
+	lt.distance_fade_begin = 28.0
+	lt.distance_fade_length = 6.0
 	lt.light_color = theme.torch
 	lt.omni_range = 18.0
 	lt.omni_attenuation = 1.05                      # reaches across the vault, fading gently
@@ -699,11 +756,12 @@ func _brazier(apex: Vector3, drop: float) -> void:
 	sp.texture = FLAME_TEX
 	sp.scale = Vector3.ONE * 3.0
 	sp.position.y = -0.36                           # on the bowl's coals (the light sits higher)
+	sp.visibility_range_end = 40.0
 
 
 func _kit_iron(piece: String, xf: Transform3D) -> void:
 	_mesh(piece)
-	_inst.get_or_add(piece + "|IRON", []).append(xf)
+	_inst.get_or_add(_group + "|" + piece + "|IRON", []).append(xf)
 
 
 func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: float, spring: float, rise_k: float, n_arc: int) -> void:
@@ -1158,7 +1216,7 @@ func _chasm(s: Dictionary) -> void:
 	# a brazier hung low over the middle of the chasm: it lights the bridge and the chasm's
 	# lip (the main way across) while the drop stays black
 	var apex_h := spring + arch_pt(0.5, W, 0.62).y
-	braziers.append([at.call(0, 0, apex_h), apex_h - 8.0])
+	braziers.append([at.call(0, 0, apex_h), apex_h - 8.0, _group])
 
 
 ## A whole great pier, base to capital (top = the capital's foot, absolute height).
@@ -1273,7 +1331,7 @@ func _rotunda(s: Dictionary) -> void:
 				quad(_s("ceil"), prev[k], prev[j], ring[j], ring[k])
 		prev = ring
 	if true:                                 # a dome is always beyond the column torches' reach
-		braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5)])
+		braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5), _group])
 	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
 	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
 	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
@@ -1291,7 +1349,7 @@ func _cavern(s: Dictionary) -> void:
 		var j := (k + 1) % top.size()
 		tri_toward(_s("rock"), top[k], top[j], apex, c + Vector3.UP)        # the rock roof, facing down into the cave
 	if apex.y - y >= 7.0:                    # cave torches sit round the walls, far from the roof's middle
-		braziers.append([apex - Vector3.UP * 0.3, clampf((apex.y - y) * 0.28, 3.0, 4.5)])
+		braziers.append([apex - Vector3.UP * 0.3, clampf((apex.y - y) * 0.28, 3.0, 4.5), _group])
 	# the ruin the rock swallowed: a colonnade (standing, broken, fallen) and an arch still
 	# standing against the wall
 	var dir := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)

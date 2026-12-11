@@ -1780,9 +1780,13 @@ func _ready_ruin() -> void:
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	LevelTheme.apply(theme, grid, we.environment if we else null)
 	PropMesh.set_theme(theme)
+	get_viewport().use_occlusion_culling = true    # rooms behind walls aren't drawn (see RuinBuilder._commit)
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
-	ruin.generate(Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num), debug_seed)
+	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
+	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num)
+	n_rooms = int(Game.get_meta("ruin_rooms_test", n_rooms))
+	ruin.generate(n_rooms, seed_v)
 	var roof := Node3D.new()
 	add_child(roof)
 	var b := RuinBuilder.new()
@@ -1812,6 +1816,12 @@ func _ready_ruin() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
+	_ruin_lod_tick()
+	var lod := Timer.new()                        # rooms far from the player drop to their shell
+	lod.wait_time = 0.25
+	lod.autostart = true
+	lod.timeout.connect(_ruin_lod_tick)
+	add_child(lod)
 	var lo := Vector3(1e9, 1e9, 1e9)
 	var hi := -lo
 	for sp in ruin.spaces:
@@ -2167,3 +2177,68 @@ func _void_catch(y: float, lo: Vector3, hi: Vector3) -> void:
 	add_child(area)
 	area.global_position = Vector3((lo.x + hi.x) * 0.5, y, (lo.z + hi.z) * 0.5)
 	area.body_entered.connect(_on_void_entered)
+
+
+# ---------------- level detail by distance (new generator) ----------------
+
+const LOD_LINKS := 2             # rooms more than this many links away show only their stone shell
+var _lod_shown := {}             # group -> bool
+var _lod_here: Array = []        # the room(s) the player was last found in
+
+## Which rooms the player is in (or the two ends of the hallway they're walking).
+func _player_rooms() -> Array:
+	var p := player.global_position
+	var q := Vector2(p.x, p.z)
+	var found := []
+	for i in ruin.spaces.size():
+		var sp: Dictionary = ruin.spaces[i]
+		if absf(p.y - float(sp.center.y)) < 10.0 and Geometry2D.is_point_in_polygon(q, sp.poly):
+			found.append(i)
+	if found.is_empty():
+		var best := INF
+		for l in ruin.links:
+			for pt: Vector3 in l.path:
+				var dd := Vector2(pt.x, pt.z).distance_to(q)
+				if dd < best:
+					best = dd
+					found = [l.a, l.b]
+		if best > RuinGraph.HALL_W * 2.0:
+			found = []
+	return found if not found.is_empty() else _lod_here
+
+
+## Show each room's and hallway's fine detail (kit pieces, torches, braziers) only within
+## LOD_LINKS links of where the player is; further away, just the walls, floors and ceilings.
+func _ruin_lod_tick() -> void:
+	if ruin == null or ruin_builder == null or player == null:
+		return
+	var here := _player_rooms()
+	if here.is_empty():
+		return
+	_lod_here = here
+	var adj := {}
+	for l in ruin.links:
+		adj.get_or_add(l.a, []).append(l.b)
+		adj.get_or_add(l.b, []).append(l.a)
+	var depth := {}
+	var todo := []
+	for r in here:
+		depth[r] = 0
+		todo.append(r)
+	while not todo.is_empty():
+		var x: int = todo.pop_front()
+		for y in adj.get(x, []):
+			if not depth.has(y):
+				depth[y] = depth[x] + 1
+				todo.append(y)
+	for grp: String in ruin_builder.group_rooms:
+		var dmin := 99
+		for r in ruin_builder.group_rooms[grp]:
+			dmin = mini(dmin, int(depth.get(r, 99)))
+		var show := dmin <= LOD_LINKS
+		if _lod_shown.get(grp, true) == show and _lod_shown.has(grp):
+			continue
+		_lod_shown[grp] = show
+		for n in ruin_builder.details.get(grp, []):
+			if is_instance_valid(n):
+				n.visible = show
