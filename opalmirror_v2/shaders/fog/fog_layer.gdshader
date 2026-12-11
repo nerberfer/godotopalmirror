@@ -1,0 +1,72 @@
+// Ground fog, drawn as a stack of thin translucent sheets over each room's floor (vertex
+// COLOR.r = the sheet's height in the stack, 0 bottom .. 1 top). Its density comes from the
+// simulation round the player (fog_sim.gdshader) and drifting noise further off. It has no
+// light of its own: it takes its colour from the torches and braziers near it, and where
+// none reach it fades away, so it glows in their pools and vanishes in the dark between.
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+
+uniform sampler2D sim : filter_linear, repeat_disable;
+uniform sampler2D noise : filter_linear, repeat_enable;
+uniform sampler2D mask : filter_linear, repeat_disable;     // the open floor from above (1 open, 0 solid)
+uniform vec2 mask_origin;
+uniform float mask_size = 1.0;
+uniform float wall_fade = 0.7;       // metres over which it thins toward a wall
+uniform vec2 sim_origin;
+uniform float sim_size = 25.6;
+uniform float height = 1.9;          // the fog's top above the floor (m)
+uniform float thickness = 0.16;      // opacity of one sheet at full density, in full light
+uniform vec3 tint = vec3(0.86, 0.84, 0.80);
+uniform float drift_speed = 0.06;
+uniform int n_lights = 0;
+uniform vec4 light_pr[12];           // world position, range
+uniform vec4 light_ce[12];           // colour x energy
+uniform float glow = 0.9;            // how strongly light makes the fog visible
+
+varying vec3 wp;
+varying float layer;
+
+void vertex() {
+	layer = COLOR.r;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 xz = wp.xz;
+	float t = TIME * drift_speed;
+	// slow drifting body of the fog, two octaves sliding past each other
+	float n1 = texture(noise, xz * 0.045 + vec2(t, t * 0.6)).r;
+	float n2 = texture(noise, xz * 0.11 - vec2(t * 1.3, -t * 0.4) + layer * 0.37).r;
+	float body = smoothstep(0.25, 0.85, n1 * 0.65 + n2 * 0.45);
+	// the top is ragged: higher sheets only where the noise lifts it
+	float top = mix(0.6, 1.0, n2);
+	float hm = layer * height;                                 // this sheet's height above the floor (m)
+	float profile = (1.0 - smoothstep(top - 0.4, top, layer)) * mix(1.0, 0.25, smoothstep(0.45, 1.1, hm));   // thick to the knee, wisps above
+	// thin toward the walls (the floor map, softened over wall_fade)
+	vec2 mu = (xz - mask_origin) / mask_size;
+	float f = wall_fade / mask_size;
+	float open = (texture(mask, mu).r + texture(mask, mu + vec2(f, 0.0)).r + texture(mask, mu - vec2(f, 0.0)).r
+		+ texture(mask, mu + vec2(0.0, f)).r + texture(mask, mu - vec2(0.0, f)).r) * 0.2;
+	profile *= smoothstep(0.35, 0.95, open);
+	// what the simulation has done to it near the player (full fog outside the grid)
+	vec2 suv = (xz - sim_origin) / sim_size;
+	float dens = 1.0;
+	if (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) {
+		float edge = smoothstep(0.0, 0.08, min(min(suv.x, suv.y), min(1.0 - suv.x, 1.0 - suv.y)));
+		dens = mix(1.0, texture(sim, suv).b, edge);
+	}
+	// light from the nearest torches and braziers
+	vec3 lit = vec3(0.0);
+	for (int i = 0; i < n_lights; i++) {
+		vec3 d = light_pr[i].xyz - wp;
+		float k = clamp(1.0 - length(d) / light_pr[i].w, 0.0, 1.0);
+		lit += light_ce[i].rgb * k * k;
+	}
+	float lum = dot(lit, vec3(0.3, 0.55, 0.15));
+	float a = thickness * body * profile * dens * clamp(lum * glow, 0.0, 1.0);
+	// thin out only where a sheet meets the eye, so it never fills the screen, but the fog
+	// round your feet stays (you see it part as you move)
+	float near = smoothstep(0.1, 0.6, CAMERA_POSITION_WORLD.y - wp.y) * smoothstep(0.2, 0.9, length(wp - CAMERA_POSITION_WORLD));
+	ALBEDO = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.7;
+	ALPHA = a * near;
+}

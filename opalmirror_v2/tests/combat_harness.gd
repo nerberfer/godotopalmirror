@@ -40,6 +40,8 @@ func _ready() -> void:
 				Game.set_meta("ruin_rooms_test", int(arg.trim_prefix("rooms=")))
 			if arg.begins_with("seed="):
 				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
+			if arg == "nofog":
+				Game.set_meta("fog_off", true)
 			if arg.begins_with("chest="):
 				Game.set_meta("chest_test_kind", arg.trim_prefix("chest="))
 			if arg.begins_with("ruin="):
@@ -391,6 +393,62 @@ func _setup() -> void:
 					var ok: bool = (u > gp[2] or st.has("landed")) and (player.global_position.y > gp[4] or st.has("landed"))
 					print("BRIDGE gap %d (%d span%s, %.1f m, %s): %s  (ended %.1f m past the edge, y %.1f)" % [gi, gp[3], "s" if gp[3] > 1 else "", gp[2], "jump + air dash" if gp[3] >= 2 else "running jump", "made it" if ok else "FELL", u, player.global_position.y - gp[4]])
 			end_frame = 170 + gaps.size() * 160
+			return
+		if scenario == "ruinfog":
+			# the ground fog by a torch, looking down at it: settled, after backing away through it
+			# (the wake ahead of you), after a dash back, mid-swing, and refilled
+			var tt: Array = dg.ruin_builder.torches[mini(int(OS.get_environment("FOG_TORCH") if OS.get_environment("FOG_TORCH") != "" else "0"), dg.ruin_builder.torches.size() - 1)]
+			var on: Vector3 = tt[0]
+			var out: Vector3 = tt[1]
+			var side := out.cross(Vector3.UP)
+			var snap := func(tag: String):
+				get_viewport().get_texture().get_image().save_png("/tmp/fog_%s.png" % tag)
+				var f: RuinFog = RuinFog.active
+				if f:
+					var im: Image = f._vp[1 - f._turn].get_texture().get_image()
+					im.convert(Image.FORMAT_RGBAF)
+					var dm := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGB8)
+					for y in im.get_height():
+						for x in im.get_width():
+							var c := im.get_pixel(x, y)
+							dm.set_pixel(x, y, Color(clampf(0.5 + c.r * 0.08, 0, 1), c.b, clampf(0.5 + c.g * 0.08, 0, 1)))
+					dm.save_png("/tmp/fogsim_%s.png" % tag)
+			at_frame[16] = func():
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+				player.global_position = Vector3(on.x, player.global_position.y, on.z) + out * 2.5
+				player.velocity = Vector3.ZERO
+				player.head.rotation.y = atan2(-out.x, -out.z) + PI        # facing away from the torch, into the lit floor
+				player.camera.rotation.x = -0.7
+				if OS.get_environment("FOG_HALL") != "":             # or partway down a hallway, looking along it
+					for l in dg.ruin.links:
+						if l.has("path") and (l.path as PackedVector3Array).size() > 3 and not l.get("join", false):
+							var pth: PackedVector3Array = l.path
+							var m0: Vector3 = pth[pth.size() / 2 - 1]
+							var m1: Vector3 = pth[pth.size() / 2]
+							player.global_position = m0 + Vector3.UP * 1.05
+							var dd: Vector3 = m1 - m0
+							player.head.rotation.y = atan2(-dd.x, -dd.z) + PI
+							player.camera.rotation.x = -0.35
+							break
+			at_frame[70] = func(): snap.call("a_still")
+			at_frame[72] = func(): Input.action_press("back")
+			at_frame[110] = func(): Input.action_release("back")
+			at_frame[118] = func(): snap.call("b_walked")
+			at_frame[124] = func():
+				Input.action_press("back")
+				Input.action_press("sprint")
+			at_frame[127] = func(): Input.action_release("sprint")
+			at_frame[136] = func(): Input.action_release("back")
+			at_frame[142] = func(): snap.call("c_dashed")
+			at_frame[150] = func(): Input.action_press("attack")
+			at_frame[153] = func(): Input.action_release("attack")
+			at_frame[166] = func(): snap.call("d_swing")
+			at_frame[200] = func(): snap.call("d2_swing")
+			at_frame[340] = func():
+				snap.call("e_refilled")
+				print("FOG blade sweeps through the fog: %d" % RuinFog.segments)
+			end_frame = 350
 			return
 		if scenario == "ruinsink":
 			# walk straight over fallen stones sunk low enough to step over (the walkable ones)

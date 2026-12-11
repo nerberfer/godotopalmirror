@@ -74,6 +74,7 @@ var _poly := PackedVector2Array()   # the current room's outline (fallen stone k
 var chest_spots := {}
 const CHEST_CLEAR := 5.0
 const CHEST_HALF := 0.5          # (half the chest's depth: the clear space is to its near side)
+var fog_blockers: Array = []     # [Vector2 xz, radius]: piers and columns the ground fog flows round
 var collapse_spots: Array = []   # [pier foot, into the nave, stump height]: fallen piers (for tests)
 var rubble_spots: Array = []     # where heaps and mounds went (heaps first), for tests
 ## the share of a room's wall torches that have burnt out, by level (at least half stay lit)
@@ -451,6 +452,7 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 		_kit(kind + "_capital", _upright(at + Vector3.UP * shaft_top, yaw), "none")
 	var h := shaft_top + (1.1 if broken else 0.58)
 	_claim(at, maxf(r + 0.25, _foot(kind + "_base") * 0.8))
+	fog_blockers.append([Vector2(at.x, at.z), r])
 	var cyl := CylinderShape3D.new()
 	cyl.radius = r
 	cyl.height = h
@@ -1696,6 +1698,7 @@ func _great_pier(at: Vector3, top: float) -> void:
 		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, shaft_h, 1)), at + Vector3.UP * 1.1), "none")
 	_kit("great_pier_capital", Transform3D(Basis(), Vector3(at.x, top, at.z)), "none")
 	_claim(at, 1.4)
+	fog_blockers.append([Vector2(at.x, at.z), 1.0])
 	var col := CylinderShape3D.new()
 	col.radius = 1.0
 	col.height = top - at.y + 1.3

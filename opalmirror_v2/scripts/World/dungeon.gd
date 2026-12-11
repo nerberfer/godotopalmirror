@@ -1821,6 +1821,10 @@ func _ready_ruin() -> void:
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
 	b.place_rubble(get_world_3d().direct_space_state)
+	if not Game.get_meta("fog_off", false):       # ground fog in every room (torchlit, pushed aside by movers)
+		var fog := RuinFog.new()
+		add_child(fog)
+		fog.setup(b, ruin, player)
 	await get_tree().physics_frame                # (the rubble's boxes, before anything is placed round them)
 	_place_ruin_player(st)
 	_ruin_lod_tick()
