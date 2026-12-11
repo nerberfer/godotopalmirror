@@ -1,8 +1,10 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
 ##   timed:  clicks the moment the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
-##   mixed:  instead of clicking, dashes on step 1's hit and jumps on step 2's -> steps 2 and 3 come
-##           out as dash and air specials, step 3 is the finisher (variety bonus), stamina back
+##   mixed:  dashes on step 1's hit and jumps on step 2's, each followed by a click 0.15 s later
+##           -> steps 2 and 3 come out as dash and air specials, step 3 is the finisher (variety
+##           bonus), stamina back
+##   noclick: dashes on step 1's hit and never clicks -> the primed special runs out, streak 0
 ##   offmove: dashes late (in the hold) instead of clicking -> the combo just ends, stays on step 1
 ##   early:  clicks during the wind-up, before the beat window -> the combo starts over every swing
 ##   late:   clicks at the end of the follow-through (the old timing) -> the combo starts over every swing
@@ -16,7 +18,7 @@ var _p: Node = null
 var _d: Node = null
 var _game: Node = null
 var _phase := "boot"
-var _scen := ["timed", "mixed", "offmove", "early", "late", "held"]
+var _scen := ["timed", "mixed", "noclick", "offmove", "early", "late", "held"]
 var _cur := ""
 var _t := 0.0
 var _last_step := -1
@@ -25,6 +27,8 @@ var _pressed_this_step := false
 var _log: Array = []
 var _pred := -1.0
 var _release := ""
+var _click_in := -1
+var _armed_seen := 0
 var _errs: Array = []
 
 func _physics_process(delta: float) -> bool:
@@ -82,15 +86,23 @@ func _physics_process(delta: float) -> bool:
 			if _release != "":
 				Input.action_release(_release)
 				_release = ""
-			if _cur == "mixed":
-				if m.phase == "":
+			if _click_in > 0:
+				_click_in -= 1
+				if _click_in == 0:
+					m.press()                          # the click after the move fires the special
+			if m.armed:
+				_armed_seen += 1
+			if _cur in ["mixed", "noclick"]:
+				if m.phase == "" and not m.armed and _click_in < 0 and (_cur == "mixed" or _last_step < 0):
 					m.press()
 					_pressed_this_step = true
 				elif m.phase in ["active", "follow"] and m._contact_known and not _pressed_this_step:
 					_pressed_this_step = true
 					if int(m.step_i) < 2:
 						_release = "sprint" if int(m.step_i) == 0 else "jump"
-						Input.action_press(_release)   # move on the beat instead of clicking
+						Input.action_press(_release)   # move on the beat...
+						if _cur == "mixed":
+							_click_in = 9              # ...then click ~0.15 s later
 			if _cur == "offmove":
 				if m.phase == "":
 					m.press()
@@ -134,7 +146,9 @@ func _physics_process(delta: float) -> bool:
 						"(" + m._ctx + ")" if m._ctx != "" else "", m.streak, m._finisher, m._beat_mult()])
 			if _t > 4.0:
 				Input.action_release("attack")
-				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s" % [_cur, ", ".join(_log.slice(0, 8)),
-						_p.stamina - _stam0, " ".join(_errs.slice(0, 8))])
+				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s | primed frames %d, now streak %d step %d" % [_cur,
+						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i])
+				_armed_seen = 0
+				_click_in = -1
 				_phase = "start"
 	return false

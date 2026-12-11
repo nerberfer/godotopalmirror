@@ -29,6 +29,7 @@ const RING_W := 0.6
 const C_RING := [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.45), Color(1.0, 0.74, 0.32)]
 const A_RING := [0.35, 0.5, 0.65]
 const C_RING_FIN := Color(1.0, 0.55, 0.25)
+const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 
 var stam := 3.0
 var stam_max := 3.0
@@ -40,6 +41,7 @@ var _flash := 0.0
 var _idle := 0.0
 var _alpha := 0.0
 var _beat := Vector2(-1.0, 0.0)
+var _armed := false
 var _player: Node = null
 var _pulse := 0.0
 var _streak := 0
@@ -94,6 +96,7 @@ func _process(delta: float) -> void:
 	_beat = m.beat_state() if m != null else Vector2(-1.0, 0.0)
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
+	_armed = m != null and bool(m.armed)
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_miss = maxf(_miss - delta * 4.0, 0.0)
 	_pulse = _pulse + delta * 18.0 if _beat.y > 0.0 else 0.0
@@ -115,7 +118,7 @@ func _draw() -> void:
 		var k: float = clampf(_beat.x, 0.0, 1.0)
 		var r := lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k))
 		var lvl := mini(_streak, 2)
-		var c: Color = C_RING_FIN if _fin_next else C_RING[lvl]
+		var c: Color = C_RING_ARMED if _armed else (C_RING_FIN if _fin_next else C_RING[lvl])
 		var top: float = A_RING[lvl] + (0.1 if _fin_next else 0.0)
 		if _beat.y > 0.0:
 			c.a = top + 0.15 + 0.1 * sin(_pulse)       # window open: a touch brighter, breathing

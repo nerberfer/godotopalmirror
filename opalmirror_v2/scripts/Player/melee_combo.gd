@@ -17,10 +17,12 @@ class_name MeleeCombo
 ##  - Openers: attacking while dashing (or just after), sliding, airborne, or airborne and
 ##    looking down plays that weapon's opener instead of step 1; the chain continues from
 ##    step 2. Air steps can hold you up briefly (air combos).
-##  - Movement on the beat: a dash, jump or slide in the beat window is the timed input. The
-##    next step comes out at once (when the strike ends) as that move's special version, no
-##    click needed. Off the beat, a dash/jump/slide during a step's recovery ends the combo
-##    (unless a timed click is already queued). A strike itself can't be cut.
+##  - Movement on the beat: a dash, jump or slide in the beat window is the timed input. It
+##    "primes" the next step: your place and streak are held while the move lasts (ARM_MIN to
+##    ARM_MAX), and your next click fires that move's special version, counted as timed. The
+##    crosshair ring stays lit in opal meanwhile. Move ends with no click: the combo ends.
+##    Off the beat, a dash/jump/slide during a step's recovery ends the combo (unless a timed
+##    click is already queued). A strike itself can't be cut.
 ##  - Rhythm: a click within BEAT_EARLY / BEAT_LATE of the blade reaching its target is "on the
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
@@ -63,6 +65,8 @@ const BEAT_EARLY := 0.07         # s: the beat window opens this long before the
 const BEAT_LATE := 0.08          # ...and closes this long after (hit-stop time comes on top)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
+const ARM_MIN := 0.3             # s: a primed special stays ready at least this long...
+const ARM_MAX := 0.9             # ...and while the move lasts (dashing, sliding, airborne), up to this
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
@@ -96,8 +100,11 @@ var _finisher := false           # this step is a finisher (last of the chain, o
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
 var _refunded := false           # stamina already handed back for this step
-var _move_chain := false         # a dash/jump/slide landed on the beat: chain as soon as the strike ends
-var _move_ctx := ""              # ...into this special step ("" = the plain step)
+var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
+var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
+var _armed_t := 0.0
+var _armed_step := 0             # ...as this chain step
+var _move_chain := false         # clicked while primed but the strike is still going: chain when it ends
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
@@ -154,6 +161,14 @@ func _can_chain() -> bool:
 
 ## Attack pressed.
 func press() -> void:
+	if armed:
+		if phase == "":
+			_fire_armed()
+		elif not _buffered:
+			_buffered = true                         # still striking: fire as soon as the strike ends
+			_perfect_next = true
+			_move_chain = true
+		return
 	if phase == "":
 		if handles_current():
 			_new_chain()
@@ -181,6 +196,7 @@ func _new_chain() -> void:
 	step_i = 0
 	_perfect_next = false
 	_move_chain = false
+	armed = false
 	_specials.clear()
 	_start_step()
 
@@ -204,6 +220,8 @@ func finisher_next() -> bool:
 
 
 func beat_state() -> Vector2:
+	if armed:
+		return Vector2(1.0, 1.0)                     # primed: the ring stays lit until you click
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
 	var k := clampf(_clock / maxf(_contact, 0.001), 0.0, 1.0)     # the ring lands on contact
@@ -265,26 +283,64 @@ func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
 ## beat it ends the combo if the step is recovering (a strike can't be cut), unless a timed
 ## click is already queued.
 func movement(kind: String) -> void:
-	if phase == "" or phase == "glance":
+	if phase == "" or phase == "glance" or armed:
 		return
 	var queued := _buffered and _perfect_next
 	if _can_chain() and _on_the_beat() and not (_buffered and not _perfect_next):
 		var ctx := kind
 		if kind == "jump":
 			ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
-		_move_ctx = ctx if _moveset().has(ctx) else ""
-		_perfect_next = true
-		_buffered = true
-		_move_chain = true
+		armed = true
+		_armed_ctx = ctx if _moveset().has(ctx) else ""
+		_armed_t = 0.0
+		_armed_step = step_i + 1
 		if phase in ["follow", "hold"]:
-			_chain_next()
+			_lower()                                 # the swing is over: weapon down, place held
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		cancel()
 
 
+## Primed: the click fires the special step, counted as timed.
+func _fire_armed() -> void:
+	_held = Input.is_action_pressed("attack")
+	step_i = _armed_step
+	_ctx = _armed_pick()
+	_perfect_next = true
+	armed = false
+	_start_step()
+
+
+## The special step a primed click fires: what you're doing now, else the move that primed it.
+func _armed_pick() -> String:
+	var now := _special()
+	return now if now != "" else _armed_ctx
+
+
+## End the swing but keep the chain (step, streak, specials): primed and waiting for a click.
+func _lower() -> void:
+	phase = ""
+	combo_step = 0
+	_buffered = false
+	_move_chain = false
+	_pose = IDLE_POSE
+	viewmodel.combo_trail(false)
+	viewmodel.combo_end()
+
+
+## The primed move ran out with no click: the combo is over.
+func _disarm() -> void:
+	armed = false
+	if phase == "":
+		step_i = 0
+		streak = 0
+		_specials.clear()
+		player.get_tree().call_group("HUD", "beat_hit", 0, false)
+
+
 ## Something else took over (meteor, flask, death...): drop the swing at once.
 func cancel() -> void:
+	armed = false
 	if phase != "":
 		_end_now()
 
@@ -349,6 +405,10 @@ func _physics_process(delta: float) -> void:
 	if player and player.camera and want != _roll_applied:
 		player.camera.rotation.z += want - _roll_applied
 		_roll_applied = want
+	if armed and not _move_chain:
+		_armed_t += delta
+		if _armed_t > ARM_MAX or (_armed_t > ARM_MIN and player.attack_context() == ""):
+			_disarm()
 	if phase == "":
 		return
 	if not player.alive or not handles_current():
@@ -420,7 +480,8 @@ func _restart_chain() -> void:
 
 func _chain_next() -> void:
 	if _move_chain:
-		_ctx = _move_ctx                             # moved on the beat: that move's special step
+		_ctx = _armed_pick()                         # primed by a move on the beat, then clicked
+		armed = false
 	else:
 		_ctx = _special()
 		if _ctx == "":
@@ -509,7 +570,10 @@ func _sweep() -> void:
 			_shockwave()
 		if _move_chain:
 			viewmodel.combo_trail(false)
-			_chain_next()                            # moved on the beat: straight into the special step
+			_chain_next()                            # primed and clicked: straight into the special step
+			return
+		if armed:
+			_lower()                                 # primed: wait for the click with the weapon down
 			return
 		_next_phase("follow")
 

@@ -186,8 +186,9 @@ any other part.
 ## Weapon combos (every head, first draft)
 Each weapon has a combo chain and special steps (dash, slide, air, and air looking down). The chain
 moves on with an input **on the beat**: the moment the blade reaches the enemy (the crosshair ring
-lands then). On the beat, either **click** for the next swing, or **dash, jump or slide** and the
-next step comes out straight away as that move's special version, no click needed. Specials can be
+lands then). On the beat, either **click** for the next swing, or **dash, jump or slide** to prime
+that move's special: the ring stays lit in opal while the move lasts, and your next click fires it
+(counted as timed). Let the move end without clicking and the combo ends. Specials can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
 their trail glows warm; early, late or held clicks start the combo over, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
