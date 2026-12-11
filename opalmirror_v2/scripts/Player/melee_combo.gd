@@ -22,10 +22,10 @@ class_name MeleeCombo
 ##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
 ##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
 ##    Holding the button never counts, so holding stays the easy way to play.
-##    A gold ring closes in on the crosshair from the start of each step and lands as the
-##    beat window opens (it glows while open); a chime (rising with the streak)
-##    marks a timed step, pips under the crosshair show the streak, and a timed hit's
-##    damage number is amber with its multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
+##    A faint ring closes in on the crosshair from the start of each step and lands as the
+##    beat window opens; it grows warmer and stronger with the streak (orange when the next
+##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
+##    streak) marks a timed step, and its damage numbers are amber with the multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
 ##    hit-stop). Timed steps that connect hand back stamina (a finisher more).
 ##
@@ -53,6 +53,8 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
+const TEMPO := 0.65              # every combo plays at this speed (x attack speed): slower, weightier
+                                 # swings with a beat window you can actually aim for
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
 const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
@@ -180,6 +182,11 @@ func _beat_mult() -> float:
 ## For the HUD's approach ring: x = how close the beat window is (0 when the step starts,
 ## 1 when it opens), y = 1 while it's open. x < 0: no beat coming (no next step, already
 ## clicked, recovering).
+## True if the next step of the chain would be its last (so timing it makes a finisher).
+func finisher_next() -> bool:
+	return _ctx == "" and step_i + 2 == _chain().size() or (_ctx != "" and _chain().size() == 2)
+
+
 func beat_state() -> Vector2:
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
@@ -234,7 +241,7 @@ func _start_step() -> void:
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
 	var base_speed := float(ItemDB.HEADS[_head()].speed)
-	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1)
+	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * TEMPO
 	_perfect = _perfect_next
 	_perfect_next = false
 	streak = streak + 1 if _perfect else 0

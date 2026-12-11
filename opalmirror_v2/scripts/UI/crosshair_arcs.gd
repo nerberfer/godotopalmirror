@@ -22,9 +22,13 @@ const C_BROKEN := Color(0.95, 0.35, 0.25)
 const C_EMPTY := Color(0.06, 0.05, 0.08, 0.85)
 const C_FLASH := Color(0.8, 0.15, 0.12)
 const SHOW_FOR := 1.2                     # seconds after the last change before fading
-const RING_FROM := 17.0                   # approach ring: starting radius...
+const RING_FROM := 12.0                   # approach ring: starting radius...
 const RING_TO := 4.5                      # ...and where it lands (just around the crosshair)
-const C_RING := Color(1.0, 0.8, 0.35)
+const RING_W := 0.6
+## ring colour and strongest alpha by streak (0, 1, 2+); orange when the next step is a finisher
+const C_RING := [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.45), Color(1.0, 0.74, 0.32)]
+const A_RING := [0.35, 0.5, 0.65]
+const C_RING_FIN := Color(1.0, 0.55, 0.25)
 
 var stam := 3.0
 var stam_max := 3.0
@@ -38,10 +42,21 @@ var _alpha := 0.0
 var _beat := Vector2(-1.0, 0.0)
 var _player: Node = null
 var _pulse := 0.0
+var _streak := 0
+var _fin_next := false
+var _ripple := 0.0                         # 1 -> 0 after a timed step (an expanding ring)
+var _ripple_fin := false
+var centre := Vector2.ZERO                 # where to draw (the crosshair's centre in this control)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## A combo step landed on the beat: a ring ripples out from the crosshair.
+func ripple(finisher: bool) -> void:
+	_ripple = 1.0
+	_ripple_fin = finisher
 
 
 func set_stamina(cur: float, mx: float) -> void:
@@ -71,6 +86,9 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("Player")
 	var m = _player.get("melee") if _player else null
 	_beat = m.beat_state() if m != null else Vector2(-1.0, 0.0)
+	_streak = int(m.streak) if m != null else 0
+	_fin_next = m != null and _streak > 0 and m.finisher_next()
+	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_pulse = _pulse + delta * 18.0 if _beat.y > 0.0 else 0.0
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
@@ -80,17 +98,22 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _ripple > 0.0:
+		var rc: Color = C_RING_FIN if _ripple_fin else C_RING[2]
+		rc.a = 0.6 * _ripple
+		draw_arc(centre, lerpf(RING_TO, RING_FROM + 4.0, 1.0 - _ripple), 0.0, TAU, 40, rc, RING_W, false)
 	if _beat.x >= 0.0:
 		var k: float = clampf(_beat.x, 0.0, 1.0)
 		var r := lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k))
-		var c := C_RING
+		var lvl := mini(_streak, 2)
+		var c: Color = C_RING_FIN if _fin_next else C_RING[lvl]
+		var top: float = A_RING[lvl] + (0.1 if _fin_next else 0.0)
 		if _beat.y > 0.0:
-			c = c.lightened(0.35)
-			r += 0.4 * sin(_pulse)
-			draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, c, 1.4, false)
+			c.a = top + 0.15 + 0.1 * sin(_pulse)       # window open: a touch brighter, breathing
+			draw_arc(centre, r, 0.0, TAU, 40, c, RING_W * 1.5, false)
 		else:
-			c.a = lerpf(0.15, 0.85, k)
-			draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, c, 0.9, false)
+			c.a = lerpf(0.05, top, k)
+			draw_arc(centre, r, 0.0, TAU, 40, c, RING_W, false)
 	if _alpha <= 0.01:
 		return
 	var stam_col := C_STAM.lerp(C_FLASH, _flash / 0.35)
@@ -129,4 +152,4 @@ func _arc(a0: float, a1: float, col: Color) -> void:
 	var c := col
 	c.a *= _alpha
 	var pts := maxi(3, int(absf(a1 - a0) / 3.0))
-	draw_arc(Vector2.ZERO, RADIUS, deg_to_rad(a0), deg_to_rad(a1), pts, c, WIDTH, false)
+	draw_arc(centre, RADIUS, deg_to_rad(a0), deg_to_rad(a1), pts, c, WIDTH, false)

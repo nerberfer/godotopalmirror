@@ -13,10 +13,6 @@ const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_GOLD := Color(1.0, 0.85, 0.4)
-const STREAK_PIPS := 3
-const C_PIP_OFF := Color(0.2, 0.18, 0.24, 0.8)
-const C_PIP_ON := Color(1.0, 0.68, 0.28)         # same amber as timed damage numbers
-const C_PIP_FIN := Color(1.0, 0.92, 0.6)
 const C_PANEL := Color(0.06, 0.05, 0.09, 0.92)
 const C_HP := Color(0.82, 0.22, 0.24)
 const C_HP_BACK := Color(0.2, 0.08, 0.1)
@@ -80,9 +76,7 @@ var _shop_info: RichTextLabel
 var _shop_shards: Label          # "You have N coins"
 var _coin_label: Label
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
-var _pips: HBoxContainer         # combo streak pips, under the crosshair
 var _cross_tw: Tween
-var _streak_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
 var _level_label: Label
 var _xp_bar: ProgressBar
@@ -673,19 +667,8 @@ func _build_hud() -> void:
 	_cross = cross
 	# stamina (lower left) and off-hand (lower right) arcs around it
 	_arcs = CROSSHAIR_ARCS.new()
-	_place(_arcs, Vector2(0.5, 0.5), Vector2(0.5, 0.5))
-	root.add_child(_arcs)
-	# combo streak: three small pips under the crosshair that fill as timed steps chain
-	_pips = HBoxContainer.new()
-	_pips.add_theme_constant_override("separation", 1)
-	_place(_pips, Vector2(0.5, 0.5), Vector2(-4, 6))
-	for k in STREAK_PIPS:
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(2, 2)
-		pip.color = C_PIP_OFF
-		_pips.add_child(pip)
-	_pips.modulate.a = 0.0
-	root.add_child(_pips)
+	cross.add_child(_arcs)                      # drawn around the crosshair's exact centre
+	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
 	_message = _label("", 18, C_TEXT)
@@ -714,30 +697,10 @@ func beat_cue(window: float) -> void:
 	_cross_tw.tween_property(_cross, "modulate", Color.WHITE, maxf(window, 0.08))
 
 
-## A combo step started: timed ones fill the streak pips under the crosshair (a finisher
-## lights them all up warm), an untimed one empties them. They fade when you stop.
+## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
 func beat_hit(streak: int, finisher: bool) -> void:
-	if _pips == null:
-		return
-	if _streak_tw:
-		_streak_tw.kill()
-	var k := 0
-	for pip in _pips.get_children():
-		(pip as ColorRect).color = (C_PIP_FIN if finisher else C_PIP_ON) if (finisher or k < streak) else C_PIP_OFF
-		k += 1
-	_streak_tw = create_tween()
-	if streak <= 0:
-		_streak_tw.tween_property(_pips, "modulate:a", 0.0, 0.25)
-		return
-	_pips.modulate.a = 1.0
-	if finisher:
-		_pips.pivot_offset = _pips.size * 0.5
-		_pips.scale = Vector2.ONE * 1.6
-		_streak_tw.tween_property(_pips, "scale", Vector2.ONE, 0.2)
-	_streak_tw.tween_interval(1.4)
-	_streak_tw.tween_property(_pips, "modulate:a", 0.0, 0.4)
-	if _cross:
-		_cross.modulate = Color(1.0, 1.0, 1.0)
+	if _arcs and streak > 0:
+		_arcs.ripple(finisher)
 
 
 func _ignore_mouse(n: Node) -> void:
