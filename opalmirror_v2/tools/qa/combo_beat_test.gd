@@ -1,7 +1,7 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
-##   timed:  clicks the moment the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
-##   mixed:  dashes on step 1's hit and jumps on step 2's, each followed by a click 0.15 s later
+##   timed:  clicks 0.12 s after the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
+##   mixed:  dashes on step 1's hit and jumps late in step 2's follow-through, each followed by a click 0.15 s later
 ##           -> steps 2 and 3 come out as dash and air specials, step 3 is the finisher (variety
 ##           bonus), stamina back
 ##   noclick: dashes on step 1's hit and never clicks -> the primed special runs out, streak 0
@@ -107,8 +107,9 @@ func _physics_process(delta: float) -> bool:
 				if m.phase == "" and not m.armed and _click_in < 0 and (_cur == "mixed" or _last_step < 0):
 					m.press()
 					_pressed_this_step = true
-				elif m.phase in ["active", "follow"] and m._contact_known and not _pressed_this_step:
-					_pressed_this_step = true
+				elif m._contact_known and not _pressed_this_step and (m.phase in ["active", "follow"] \
+						if int(m.step_i) == 0 else m.phase == "follow" and m._t >= float(m._step.follow) * 0.7):
+					_pressed_this_step = true      # dash at contact; jump late in the follow-through
 					if int(m.step_i) < 2:
 						_release = "sprint" if int(m.step_i) == 0 else "jump"
 						Input.action_press(_release)   # move on the beat...
@@ -129,14 +130,15 @@ func _physics_process(delta: float) -> bool:
 				if m.phase == "":
 					m.press()
 					_pressed_this_step = true
-				elif m.phase in ["active", "follow"] and m._contact_known and not _pressed_this_step:
-					m.press()                     # on the beat: the frame the blade lands
+				elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed_this_step \
+						and (m._clock - m._contact) / m._speed >= 0.12:
+					m.press()                     # on the beat: reacting to the hit, 0.12 s after it
 					_pressed_this_step = true
 			if _cur == "early" and m.phase == "":
 				m.press()
 			if _cur == "early" and m.phase == "wind" and not _pressed_this_step:
 				var d: float = (m._clock - m._contact) / m._speed
-				if d > -(m.BEAT_EARLY + 0.1) and d < -(m.BEAT_EARLY + 0.03):
+				if d > -(m.CLICK_EARLY + 0.1) and d < -(m.CLICK_EARLY + 0.03):
 					m.press()                     # too early: just before the window opens
 					_pressed_this_step = true
 			if _cur == "late":

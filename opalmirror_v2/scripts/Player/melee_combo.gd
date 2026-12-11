@@ -23,7 +23,7 @@ class_name MeleeCombo
 ##    crosshair ring stays lit in opal meanwhile. Move ends with no click: the combo ends.
 ##    Off the beat, a dash/jump/slide during a step's recovery ends the combo (unless a timed
 ##    click is already queued). A strike itself can't be cut.
-##  - Rhythm: a click within BEAT_EARLY / BEAT_LATE of the blade reaching its target is "on the
+##  - Rhythm: a click from CLICK_EARLY before to CLICK_LATE after the blade reaches its target is "on the
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
 ##    The chain only moves on with a timed click: a click off the beat (or holding the
@@ -61,8 +61,10 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
-const BEAT_EARLY := 0.07         # s: the beat window opens this long before the blade reaches the target...
-const BEAT_LATE := 0.08          # ...and closes this long after (hit-stop time comes on top)
+const CLICK_EARLY := 0.03        # s: the click window opens this long before the blade reaches the target...
+const CLICK_LATE := 0.2          # ...and closes this long after (hit-stop on top): you click in response to the hit
+const MOVE_EARLY := 0.07         # s: a dash/jump/slide counts from this long before contact to the end of
+                                 # the follow-through (moving is how you leave the swing)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
 const BEAT_MIN := 0.7            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
@@ -179,7 +181,7 @@ func press() -> void:
 		if handles_current():
 			_new_chain()
 	elif not _buffered:
-		if phase == "wind" and _clock - _contact < -(BEAT_EARLY + BEAT_IGNORE) * _speed:
+		if phase == "wind" and _clock - _contact < -(CLICK_EARLY + BEAT_IGNORE) * _speed:
 			return                                   # well before the beat: ignored (no penalty)
 		_perfect_next = _on_the_beat()         # only the first click counts: no fishing for the beat
 		_next_ctx = _special()
@@ -247,7 +249,8 @@ func beat_state() -> Vector2:
 		return Vector2(1.0, 1.0)                     # primed: the ring stays lit until you click
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
-	var k := clampf(_clock / maxf(_contact, 0.001), 0.0, 1.0)     # the ring lands on contact
+	var mid := _contact + (CLICK_LATE - CLICK_EARLY) * 0.5 * _speed
+	var k := clampf(_clock / maxf(mid, 0.001), 0.0, 1.0)         # the ring lands mid-window, just after contact
 	if _on_the_beat():
 		return Vector2(k, 1.0)
 	if _clock < _contact:
@@ -255,12 +258,20 @@ func beat_state() -> Vector2:
 	return Vector2(-1.0, 0.0)
 
 
-## The beat is the moment the blade reaches its target: a short window around it.
+## The beat is the moment the blade reaches its target. A click counts from just before it to a
+## moment after (you click in response to the hit).
 func _on_the_beat() -> bool:
 	if phase in ["", "glance"]:
 		return false
 	var d := _clock - _contact
-	return d >= -BEAT_EARLY * _speed and d <= BEAT_LATE * _speed
+	return d >= -CLICK_EARLY * _speed and d <= CLICK_LATE * _speed
+
+
+## A dash/jump/slide counts from just before contact to the end of the follow-through.
+func _move_on_beat() -> bool:
+	if phase not in ["wind", "active", "follow"]:
+		return false
+	return _clock - _contact >= -MOVE_EARLY * _speed
 
 
 ## When (step time) the blade will reach a target: the first point along the strike's path that
@@ -309,7 +320,7 @@ func movement(kind: String) -> void:
 	if phase == "" or phase == "glance" or armed:
 		return
 	var queued := _buffered and _perfect_next
-	if _can_chain() and _on_the_beat() and not (_buffered and not _perfect_next):
+	if _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		var ctx := kind
 		if kind == "jump":
 			ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
