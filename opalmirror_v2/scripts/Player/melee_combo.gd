@@ -821,6 +821,9 @@ func _sweep() -> void:
 		var reach := _reach_now(k)
 		landed = _hit_enemies(_path_prev, p, reach)
 		_strike_projectiles(_path_prev, p, reach)
+		if RuinFog.active:                          # the blade cuts through the ground fog
+			var eye: Vector3 = player.camera.global_position
+			RuinFog.stir_segment(eye + _view_dir(_path_prev) * reach * 0.8, eye + _view_dir(p) * reach * 0.8, get_physics_process_delta_time())
 		_path_prev = p
 	if not landed and _hits == 0 and k >= WALL_FROM and not _is_spin() and _wall_stop(p):
 		return

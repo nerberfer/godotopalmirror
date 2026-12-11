@@ -18,6 +18,7 @@ const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
 const CHEST_SCENE := preload("res://scenes/world/chest.tscn")
+const CHEST_RULE_ROOM := 0.75     # chance the chest goes to a room with a chest rule, when the floor has one
 
 # MeshLibrary item ids (assets/tileset.tres)
 const TILE_WALL := 0
@@ -1798,6 +1799,7 @@ func _ready_ruin() -> void:
 	b.roof = roof
 	b.props = entities
 	b.theme = theme
+	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
 	b.build()
 	var st: Dictionary = ruin.spaces[ruin.start]
 	# until the colliders exist, hold the player just inside the first doorway (always kept
@@ -1819,8 +1821,14 @@ func _ready_ruin() -> void:
 		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	_place_ruin_player(st)
 	b.place_torches(get_world_3d().direct_space_state)
+	b.place_rubble(get_world_3d().direct_space_state)
+	if not Game.get_meta("fog_off", false):       # ground fog in every room (torchlit, pushed aside by movers)
+		var fog := RuinFog.new()
+		add_child(fog)
+		fog.setup(b, ruin, player)
+	await get_tree().physics_frame                # (the rubble's boxes, before anything is placed round them)
+	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell
 	lod.wait_time = 0.25
@@ -1845,6 +1853,7 @@ func _ready_ruin() -> void:
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
 	_void_catch(lo.y - 25.0, lo, hi)
+	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
 		_ruin_floor_content()
 		return
@@ -2022,6 +2031,17 @@ func _fps_readout() -> void:
 var _taken: Array = []          # spots already used by spawns (so nothing stacks)
 
 ## Rooms per floor: 6 or 7 on floor 1, growing to 9.
+## How ruined a floor is (1 worn, 2 ruined, 3 collapsed): deeper floors are further gone,
+## and now and then a floor is a step better or worse kept than its depth.
+static func ruin_level_for_floor(f: int, seed_v: int) -> int:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_v + 5
+	var lvl := 1 + (f - 1) / 3
+	var x := r.randf()
+	lvl += -1 if x < 0.15 else (1 if x > 0.85 else 0)
+	return clampi(lvl, 1, 3)
+
+
 static func ruin_rooms_for_floor(f: int) -> int:
 	return clampi(6 + randi() % 2 + (f - 1) / 3, 6, 9)
 
@@ -2052,9 +2072,9 @@ func _ruin_floor_content() -> void:
 	portal.rotation.y = atan2(door_to.x, door_to.z)          # faces the way in
 	portal.entered.connect(_on_exit_entered)
 	_portal = portal
+	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
 	_ruin_enemies()
 	_ruin_loot()
-	_ruin_chests()
 	_ruin_merchant()
 	hud.set_mirror(_kills, _required, _enemies_alive)
 	hud.setup_ruin_minimap(ruin, _portal, false)
@@ -2188,8 +2208,26 @@ func _ruin_chests() -> void:
 	if rooms.size() > 1:
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
+	# rooms with a chest rule (a dais, a stair up to a terrace) are the likelier place for it
+	if ruin_builder and randf() < CHEST_RULE_ROOM:
+		rooms.sort_custom(func(a, b): return ruin_builder.chest_spots.has("s%d" % a) and not ruin_builder.chest_spots.has("s%d" % b))
+	var want := String(Game.get_meta("chest_test_kind", ""))      # (tests: put it in a room of this kind)
+	if want != "":
+		rooms.sort_custom(func(a, b): return ruin.spaces[a].kind == want and ruin.spaces[b].kind != want)
 	for i in rooms:
-		var at := _room_spot(i, 0.9, 0.7)
+		var at := Vector3.INF
+		# the room's own rule first (on a dais, or past the top of its stair: RuinBuilder.chest_spots)
+		var rule = ruin_builder.chest_spots.get("s%d" % i) if ruin_builder else null
+		if rule != null:
+			at = ground_hit(rule.x, rule.z, rule.y + 1.5, 3.0)
+			if at != Vector3.INF and absf(at.y - rule.y) > 0.3:
+				at = Vector3.INF                      # (something else is there: fall back)
+			if at == Vector3.INF:
+				push_warning("RuinBuilder: chest rule for room %d (%s) not usable, placed freely" % [i, ruin.spaces[i].kind])
+			if at != Vector3.INF:
+				_taken.append(at)
+		if at == Vector3.INF:
+			at = _room_spot(i, 0.9, 0.7)
 		if at == Vector3.INF:
 			continue
 		var c = CHEST_SCENE.instantiate()

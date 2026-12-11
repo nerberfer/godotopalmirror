@@ -40,6 +40,12 @@ func _ready() -> void:
 				Game.set_meta("ruin_rooms_test", int(arg.trim_prefix("rooms=")))
 			if arg.begins_with("seed="):
 				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
+			if arg == "nofog":
+				Game.set_meta("fog_off", true)
+			if arg.begins_with("chest="):
+				Game.set_meta("chest_test_kind", arg.trim_prefix("chest="))
+			if arg.begins_with("ruin="):
+				Game.set_meta("ruin_level_test", int(arg.trim_prefix("ruin=")))
 		if scenario.begins_with("floor"):
 			# a real floor (not the sandbox): "floor3", "floor2shop"
 			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("mapcost").trim_suffix("shop"))
@@ -194,7 +200,27 @@ func _setup() -> void:
 			cq.transform = Transform3D(Basis(), player.global_position + Vector3.UP * 0.05)
 			cq.exclude = [player.get_rid()]
 			var stuck: bool = not player.get_world_3d().direct_space_state.intersect_shape(cq, 1).is_empty()
-			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck])
+			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s  safe-spot=%s (start room floor %.1f m)" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck, "recorded" if player._safe_pos != Vector3.ZERO else "NONE", stc.y])
+			for ch in get_tree().get_nodes_in_group("Chest"):
+				var cp: Vector3 = ch.global_position
+				var rule_room := ""
+				for key in dg.ruin_builder.chest_spots:
+					var rs: Vector3 = dg.ruin_builder.chest_spots[key]
+					if Vector2(rs.x - cp.x, rs.z - cp.z).length() < 0.2:
+						rule_room = "%s (%s)" % [key, rg.spaces[int(String(key).substr(1))].kind]
+				print("  CHEST at %s: %s" % [str(cp.snapped(Vector3.ONE * 0.1)), ("by rule in " + rule_room) if rule_room != "" else "free spot"])
+				if OS.get_environment("CHEST_SHOT") != "" and rule_room != "":
+					var sp0: Dictionary = rg.spaces[int(rule_room.substr(1).get_slice(" ", 0))]
+					var back: Vector3 = (Vector3(sp0.center.x, cp.y, sp0.center.z) - cp)
+					back = back.normalized() if back.length() > 0.5 else Vector3.FORWARD
+					at_frame[frame + 4] = func():
+						player.global_position = cp + back * 5.0 + Vector3.UP * 2.6
+						player.velocity = Vector3.ZERO
+						var to: Vector3 = cp - player.global_position
+						player.head.rotation.y = atan2(-to.x, -to.z)
+						player.camera.rotation.x = atan2(to.y + 1.0, Vector2(to.x, to.z).length())
+					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/chest_rule.png")
+					end_frame = maxi(end_frame, frame + 20)
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
@@ -292,6 +318,9 @@ func _setup() -> void:
 				print("MAP reveal room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 			end_frame = 20
 			return
+		if scenario == "ruinfeel":
+			_feel_course()
+			return
 		if scenario == "ruinbridge":
 			# run at every gap in every broken chasm bridge and jump it (air dash over a double
 			# gap): does the player land on the far side?
@@ -365,7 +394,214 @@ func _setup() -> void:
 					print("BRIDGE gap %d (%d span%s, %.1f m, %s): %s  (ended %.1f m past the edge, y %.1f)" % [gi, gp[3], "s" if gp[3] > 1 else "", gp[2], "jump + air dash" if gp[3] >= 2 else "running jump", "made it" if ok else "FELL", u, player.global_position.y - gp[4]])
 			end_frame = 170 + gaps.size() * 160
 			return
+		if scenario == "ruinfog":
+			# the ground fog by a torch, looking down at it: settled, after backing away through it
+			# (the wake ahead of you), after a dash back, mid-swing, and refilled
+			var tt: Array = dg.ruin_builder.torches[mini(int(OS.get_environment("FOG_TORCH") if OS.get_environment("FOG_TORCH") != "" else "0"), dg.ruin_builder.torches.size() - 1)]
+			var on: Vector3 = tt[0]
+			var out: Vector3 = tt[1]
+			var side := out.cross(Vector3.UP)
+			var snap := func(tag: String):
+				get_viewport().get_texture().get_image().save_png("/tmp/fog_%s.png" % tag)
+				var f: RuinFog = RuinFog.active
+				if f:
+					var im: Image = f._vp[1 - f._turn].get_texture().get_image()
+					im.convert(Image.FORMAT_RGBAF)
+					var dm := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGB8)
+					for y in im.get_height():
+						for x in im.get_width():
+							var c := im.get_pixel(x, y)
+							dm.set_pixel(x, y, Color(clampf(0.5 + c.r * 0.08, 0, 1), c.b, clampf(0.5 + c.g * 0.08, 0, 1)))
+					dm.save_png("/tmp/fogsim_%s.png" % tag)
+			at_frame[16] = func():
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+				player.global_position = Vector3(on.x, player.global_position.y, on.z) + out * 2.5
+				player.velocity = Vector3.ZERO
+				player.head.rotation.y = atan2(-out.x, -out.z) + PI        # facing away from the torch, into the lit floor
+				player.camera.rotation.x = -0.7
+				if OS.get_environment("FOG_HALL") != "":             # or partway down a hallway, looking along it
+					for l in dg.ruin.links:
+						if l.has("path") and (l.path as PackedVector3Array).size() > 3 and not l.get("join", false):
+							var pth: PackedVector3Array = l.path
+							var m0: Vector3 = pth[pth.size() / 2 - 1]
+							var m1: Vector3 = pth[pth.size() / 2]
+							player.global_position = m0 + Vector3.UP * 1.05
+							var dd: Vector3 = m1 - m0
+							player.head.rotation.y = atan2(-dd.x, -dd.z) + PI
+							player.camera.rotation.x = -0.35
+							break
+			at_frame[70] = func(): snap.call("a_still")
+			at_frame[72] = func(): Input.action_press("back")
+			at_frame[110] = func(): Input.action_release("back")
+			at_frame[118] = func(): snap.call("b_walked")
+			at_frame[124] = func():
+				Input.action_press("back")
+				Input.action_press("sprint")
+			at_frame[127] = func(): Input.action_release("sprint")
+			at_frame[136] = func(): Input.action_release("back")
+			at_frame[142] = func(): snap.call("c_dashed")
+			at_frame[150] = func(): Input.action_press("attack")
+			at_frame[153] = func(): Input.action_release("attack")
+			at_frame[166] = func(): snap.call("d_swing")
+			at_frame[200] = func(): snap.call("d2_swing")
+			at_frame[340] = func():
+				snap.call("e_refilled")
+				print("FOG blade sweeps through the fog: %d" % RuinFog.segments)
+			end_frame = 350
+			return
+		if scenario == "ruinsink":
+			# walk straight over fallen stones sunk low enough to step over (the walkable ones)
+			var rb = dg.ruin_builder
+			var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+			var low := []
+			var n_all := 0
+			for d in rb.debris_log:
+				if String(d[0]).begins_with("drum") or d[3]:
+					continue
+				n_all += 1
+				var xf: Transform3D = d[1]
+				var a: AABB = rb._mesh(String(d[0])).get_aabb()
+				var top := -INF
+				for k in 8:
+					top = maxf(top, (xf * a.get_endpoint(k)).y)
+				var q := PhysicsRayQueryParameters3D.create(xf.origin + Vector3(1.2, 1.0, 0), xf.origin + Vector3(1.2, -2.0, 0), 1)
+				var h: Dictionary = spc.intersect_ray(q)
+				if h.is_empty():
+					continue
+				if top - h.position.y < 0.3:
+					low.append([xf.origin, h.position.y, top - h.position.y])
+			print("SINK %d of %d loose stones are low enough to walk over" % [low.size(), n_all])
+			at_frame[16] = func():
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+			for k in mini(low.size(), 6):
+				var t0f := 20 + k * 90
+				var e: Array = low[k]
+				at_frame[t0f] = func():
+					player.global_position = Vector3(e[0].x - 2.5, e[1] + 1.05, e[0].z)
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(-1.0, 0.0)          # facing +x
+					Input.action_press("forward")
+				at_frame[t0f + 60] = func():
+					Input.action_release("forward")
+					var past: float = player.global_position.x - e[0].x
+					print("SINK stone %d (top %.2f m): %s, %.1f m past it" % [k, e[2], "walked over" if past > 0.8 else "BLOCKED", past])
+			end_frame = 40 + mini(low.size(), 6) * 90
+			return
+		if scenario == "ruinrubble":
+			# look at each fallen heap and a few mounds, then climb every heap to its terrace
+			var rb = dg.ruin_builder
+			var n_heap: int = rb.rubble_routes.size()
+			print("RUBBLE floor level %d, rooms %s, heaps %d, mounds %d" % [rb.ruin_base, str(rb.room_ruin), n_heap, rb.rubble_spots.size() - n_heap])
+			var lamp := OmniLight3D.new()
+			lamp.omni_range = 14.0
+			lamp.light_energy = 1.2
+			player.add_child(lamp)
+			lamp.position = Vector3(0, 1.6, 0)
+			var views := []
+			for r in rb.rubble_routes:
+				var foot: Vector3 = r[0]
+				var out: Vector3 = r[1]
+				views.append([foot + out * 5.0 + out.cross(Vector3.UP) * 2.5 + Vector3.UP * 0.2, foot + Vector3.UP * 1.6])
+				views.append([foot - out * 2.5 + Vector3.UP * float(r[2]), foot + out * 4.0])          # from the terrace, down the gap
+			for cs in rb.collapse_spots:
+				var pf: Vector3 = cs[0]
+				var inn: Vector3 = cs[1]
+				var alg := inn.cross(Vector3.UP)
+				views.append([pf + inn * 7.0 + alg * 4.0 + Vector3.UP * 0.4, pf + Vector3.UP * 2.0])
+			for k in range(n_heap, mini(rb.rubble_spots.size(), n_heap + 3)):
+				var sp: Vector3 = rb.rubble_spots[k]
+				var dd := Vector3(1, 0, 0.6).normalized()
+				views.append([sp + dd * 4.0 + Vector3.UP * 0.3, sp + Vector3.UP * 0.4])
+			for i in views.size():
+				var v: Array = views[i]
+				at_frame[20 + i * 14] = func():
+					player.global_position = v[0] + Vector3.UP * 1.0
+					player.velocity = Vector3.ZERO
+					dg._ruin_lod_tick()
+					var to: Vector3 = v[1] - v[0] - Vector3.UP * 1.6
+					player.head.rotation.y = atan2(-to.x, -to.z)
+					player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+				at_frame[32 + i * 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/rubble_%02d.png" % i)
+			var t0 := 40 + views.size() * 14
+			at_frame[t0 - 4] = func():                   # (no enemies in the way of the climbs)
+				for e in get_tree().get_nodes_in_group("Enemy"):
+					e.queue_free()
+			for k in n_heap:
+				var r: Array = rb.rubble_routes[k]
+				var foot: Vector3 = r[0]
+				var out: Vector3 = r[1]
+				var h: float = r[2]
+				var tk := t0 + k * 260
+				at_frame[tk] = func():
+					player.global_position = foot + out * 5.0 + Vector3.UP * 1.1
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(out.x, out.z)
+					player.camera.rotation.x = 0.0
+					Input.action_press("forward")
+				for j in 8:
+					at_frame[tk + 20 + j * 28] = func(): Input.action_press("jump")
+					at_frame[tk + 24 + j * 28] = func(): Input.action_release("jump")
+				at_frame[tk + 250] = func():
+					Input.action_release("forward")
+					var up: float = player.global_position.y - 1.0 - foot.y
+					var past: float = -(player.global_position - foot).dot(out)
+					var ok := up > h - 0.3 and past > 0.3
+					print("RUBBLE climb %d %s: feet %.2f of %.1f m up, %.1f m past the edge" % [k, "ok" if ok else "FAILED", up, h, past])
+			# and each fallen pier's heap, up onto its stump
+			var t1: int = t0 + n_heap * 260
+			for k in rb.collapse_spots.size():
+				var cs: Array = rb.collapse_spots[k]
+				var pf: Vector3 = cs[0]
+				var inn: Vector3 = cs[1]
+				var hh: float = cs[2]
+				var tk: int = t1 + k * 260
+				var st := {"top": false}
+				at_frame[tk] = func():
+					player.global_position = pf + inn * 5.0 + Vector3.UP * 1.1
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(inn.x, inn.z)
+					player.camera.rotation.x = 0.0
+					Input.action_press("forward")
+					print("    stump %d at %s, into %s, player put at %s" % [k, str(pf.snapped(Vector3.ONE * 0.1)), str(inn.snapped(Vector3.ONE * 0.01)), str(player.global_position.snapped(Vector3.ONE * 0.1))])
+				for j in 8:
+					at_frame[tk + 20 + j * 28] = func():
+						if not st.top:
+							Input.action_press("jump")
+					at_frame[tk + 24 + j * 28] = func(): Input.action_release("jump")
+				for fr in range(tk + 22, tk + 236, 2):          # (as a player would: stop once on top of the stump)
+					if not at_frame.has(fr):
+						at_frame[fr] = func():
+							var d0 := Vector2(player.global_position.x - pf.x, player.global_position.z - pf.z).length()
+							if d0 < 0.45 and player.global_position.y - 1.0 - pf.y > hh - 0.4:
+								Input.action_release("forward")
+								st.top = true
+								player.velocity.x = 0.0                  # (a player lets go and stops)
+								player.velocity.z = 0.0
+				at_frame[tk + 236] = func(): Input.action_release("forward")
+				at_frame[tk + 250] = func():
+					var up: float = player.global_position.y - 1.0 - pf.y
+					var d := Vector2(player.global_position.x - pf.x, player.global_position.z - pf.z).length()
+					var ok := up > hh - 0.35 and d < 1.0
+					print("RUBBLE stump %d %s: feet %.2f of %.2f m up, %.2f m from its middle" % [k, "ok" if ok else "FAILED", up, hh, d])
+					if not ok:
+						var spc: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+						var fdir := -inn
+						var feet: Vector3 = player.global_position + Vector3.DOWN * 1.0
+						for hgt: float in [0.1, 0.5, 1.0, 1.5, 2.0]:
+							var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * hgt, feet + Vector3.UP * hgt + fdir * 2.0, 1)
+							q.exclude = [player.get_rid()]
+							var hit: Dictionary = spc.intersect_ray(q)
+							if not hit.is_empty():
+								var col: Node = hit.collider
+								var own = col.shape_owner_get_owner(col.shape_find_owner(hit.shape)) if col is CollisionObject3D else null
+								print("    at +%.1f m: blocked %.2f m ahead by %s (%s) normal %s" % [hgt, feet.distance_to(hit.position) , String(own.name) if own else "?", str(own.shape.get_class()) if own else "", str(Vector3(hit.normal).snapped(Vector3.ONE * 0.01))])
+				at_frame[tk + 252] = func(): get_viewport().get_texture().get_image().save_png("/tmp/stump_fail_%d.png" % k)
+			end_frame = t1 + rb.collapse_spots.size() * 260 + 20
+			return
 		if scenario == "ruinclimb":
+			var rb = dg.ruin_builder
 			# walk the player up every hallway flight and every terrace stair (holding forward,
 			# facing up the climb) and report any that stall before the top
 			var tests := []
@@ -377,7 +613,8 @@ func _setup() -> void:
 					var lo: Vector3 = RuinBuilder._along(l.path, lo_s - f.dir * 1.5)[0]
 					var hi: Vector3 = RuinBuilder._along(l.path, hi_s + f.dir * 1.0)[0]
 					tests.append(["hall %d-%d" % [l.a, l.b], lo, hi, l.path, lo_s - f.dir * 1.5, hi_s + f.dir * 1.0])
-			for sp in rg.spaces:
+			for si in rg.spaces.size():
+				var sp: Dictionary = rg.spaces[si]
 				if sp.kind == "great":
 					var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
 					var ac := ax.cross(Vector3.UP)
@@ -385,6 +622,9 @@ func _setup() -> void:
 					var off: float = sp.width * 0.5 - float(sp.aisle)
 					var vs := [-off + 3.6, off - 3.6] if String(sp.stairs) == "twin" else [0.0]
 					for v in vs:
+						if v in rb.stair_gaps.get("s%d" % si, []):
+							print("CLIMB skip: great stair %d at %.1f is broken (a jump)" % [si, v])
+							continue
 						tests.append(["great stair", sp.center + ax * (split - 7.5) + ac * v, sp.center + ax * (split + 1.0) + ac * v + Vector3.UP * 3.0])
 			print("CLIMB tests: ", tests.size())
 			var t_i := [0]
@@ -508,6 +748,21 @@ func _setup() -> void:
 				var side := out.cross(Vector3.UP)
 				shots.append([on + out * 2.0 + side * 0.8, on + Vector3.UP * (float(t[2]) - 0.35)])
 				n_t += 1
+		if scenario == "ruinreview":
+			# one view of each new collapse (great halls, caverns): roof off, plain light, no fog
+			dg.ruin_builder.roof.visible = false
+			var sun := DirectionalLight3D.new()
+			sun.light_energy = 1.2
+			sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(30), 0)
+			dg.add_child(sun)
+			var we = dg.get_node_or_null("WorldEnvironment")
+			if we:
+				we.environment.fog_enabled = false
+				we.environment.volumetric_fog_enabled = false
+				we.environment.ambient_light_energy = 1.5
+			for r in dg.ruin_builder.review_spots:
+				print("REVIEW %02d %s" % [shots.size(), r[0]])
+				shots.append([r[1], r[2]])
 		if scenario == "ruingreat":
 			# cut-away inspection: roof hidden, daylight, no fog, looking down from above
 			var cut := OS.get_environment("NOCUT") == ""
@@ -664,11 +919,11 @@ func _setup() -> void:
 					if shots.size() < 12:
 						shots.append([RuinBuilder._along(l.path, hi_s + f.dir * 1.5)[0] + Vector3.UP * 0.4, RuinBuilder._along(l.path, lo_s)[0]])
 			print("  flights: ", nfl)
-		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinclimb"] else rg.spaces):
+		for sp in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinclimb", "ruinreview"] else rg.spaces):
 			var d: Vector3 = sp.doors[0].pos if not sp.doors.is_empty() else sp.center + Vector3.FORWARD
 			var from: Vector3 = sp.center + (sp.center - d).normalized() * float(sp.radius) * 0.45
 			shots.append([from, d])
-		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else rg.links):
+		for l in ([] if scenario in ["ruinlit", "ruinarch", "ruinstairs", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinreview"] else rg.links):
 			var pth: PackedVector3Array = l.path
 			shots.append([pth[pth.size() / 2 - 2], pth[pth.size() / 2 + 3]])
 		for i in shots.size():
@@ -681,7 +936,7 @@ func _setup() -> void:
 					dgx._ruin_lod_tick()                     # (teleporting: refresh room detail at once)
 				var to: Vector3 = sh[1] - sh[0]
 				player.head.rotation.y = atan2(-to.x, -to.z)
-				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf"] else deg_to_rad(8)
+				player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length()) if scenario in ["ruinarch", "ruindoors", "ruinvault", "ruinceil", "ruincave", "ruingreat", "ruintorch", "ruinperf", "ruinreview"] else deg_to_rad(8)
 			at_frame[29 + i * 12] = func(): get_viewport().get_texture().get_image().save_png("/tmp/ruin_%02d.png" % i)
 		end_frame = 40 + shots.size() * 12
 		return
@@ -860,3 +1115,140 @@ func _press(action: String) -> InputEventAction:
 	ev.action = action
 	ev.pressed = true
 	return ev
+
+
+
+## A test course high above the level for movement feel: step up a low lip, dash up a
+## higher one, stand just past an edge, drop off cleanly beyond it (also landing on one,
+## and being pulled up when pushing back), slip past the corner of a lintel when jumping,
+## and the landing shadow.
+func _block(c: Vector3, size: Vector3) -> void:
+	var b := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = size
+	cs.shape = bx
+	b.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	b.add_child(mi)
+	get_tree().current_scene.add_child(b)
+	b.global_position = c
+
+
+func _feel_course() -> void:
+	const Y := 200.0
+	_block(Vector3(520, Y - 0.5, 0), Vector3(80, 1, 40))                  # ground, top at Y
+	_block(Vector3(500, Y + 0.125, -9), Vector3(4, 0.25, 16))             # A: 0.25 m lip
+	_block(Vector3(510, Y + 0.2, -9), Vector3(4, 0.4, 16))                # B/C: 0.4 m lip
+	_block(Vector3(520, Y + 1.5, 0), Vector3(4, 3, 4))                    # D/E: a 3 m block, edges at z = +-2
+	_block(Vector3(535.35 + 0.0, Y + 2.6 + 0.25, 0), Vector3(10, 0.5, 4)) # F: lintel, bottom 2.6 m up, edge at x = 530.35
+	var st := {}
+	var put := func(p: Vector3, yaw: float) -> void:
+		player.global_position = p
+		player.velocity = Vector3.ZERO
+		player.head.rotation.y = yaw
+	at_frame[0] = func():
+		for e in get_tree().get_nodes_in_group("Enemy"):
+			e.queue_free()
+	# A: walk into a 0.25 m lip
+	at_frame[10] = func():
+		put.call(Vector3(500, Y + 1.0, 1.5), 0.0)
+		Input.action_press("forward")
+	at_frame[70] = func():
+		Input.action_release("forward")
+		print("FEEL A walk up a 0.25 m lip: feet at %+.2f m (want +0.25)" % (player.global_position.y - 1.0 - Y))
+	# B: walk into a 0.4 m lip (should stop)
+	at_frame[80] = func():
+		put.call(Vector3(510, Y + 1.0, 1.5), 0.0)
+		Input.action_press("forward")
+	at_frame[140] = func():
+		print("FEEL B walk into a 0.4 m lip: feet at %+.2f m (want +0.00: too high to walk)" % (player.global_position.y - 1.0 - Y))
+		put.call(Vector3(510, Y + 1.0, 3.0), 0.0)
+	# C: dash into it
+	at_frame[150] = func():
+		Input.action_press("sprint")
+	at_frame[151] = func():
+		Input.action_release("sprint")
+	at_frame[200] = func():
+		Input.action_release("forward")
+		print("FEEL C dash into a 0.4 m lip: feet at %+.2f m (want +0.40)" % (player.global_position.y - 1.0 - Y))
+	# D: standing 0.30 m past an edge: should stay put
+	at_frame[210] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 0.02, 2.30), 0.0)
+	at_frame[260] = func():
+		print("FEEL D 0.30 m past an edge, no input: feet at %+.2f m (want +3.00, still standing), z %.2f" % [player.global_position.y - 1.0 - Y, player.global_position.z])
+	# E: 0.42 m past the edge: should drop off cleanly and quickly
+	at_frame[270] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 0.02, 2.42), 0.0)
+		st["e0"] = frame
+	for f in range(271, 330):
+		at_frame[f] = func():
+			if not st.has("e_off") and player.global_position.y - 1.0 - Y < 2.5:
+				st["e_off"] = frame - int(st["e0"])
+	at_frame[330] = func():
+		print("FEEL E 0.42 m past an edge: dropped 0.5 m after %s frames (free fall takes about 19)" % str(st.get("e_off", "60+")))
+	# E2: land on the edge from 1 m up, 0.40 m past it, no input
+	at_frame[425] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 1.0, 2.40), 0.0)
+		st["e2"] = frame
+	for f in range(426, 500):
+		at_frame[f] = func():
+			if not st.has("e2_off") and player.global_position.y - 1.0 - Y < 2.4:
+				st["e2_off"] = frame - int(st["e2"])
+	at_frame[500] = func():
+		print("FEEL E2 land on an edge 0.40 m past it: below the edge after %s frames; ended feet %+.2f m" % [str(st.get("e2_off", "75+")), player.global_position.y - 1.0 - Y])
+	# E3: same, pushing back toward the ledge
+	at_frame[510] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 1.0, 2.40), 0.0)
+		Input.action_press("forward")
+	at_frame[530] = func():
+		Input.action_release("forward")
+	at_frame[580] = func():
+		print("FEEL E3 land on an edge 0.40 m past it, pushing toward it: feet %+.2f m (want +3.00: pulled up onto it)" % (player.global_position.y - 1.0 - Y))
+	# F: jump with the lintel's corner 0.15 m into your head
+	at_frame[590] = func():
+		put.call(Vector3(530.0, Y + 1.0, 0.0), 0.0)
+		st["top"] = 0.0
+		st["mark"] = false
+	at_frame[600] = func():
+		Input.action_press("jump")
+	for f in range(601, 670):
+		at_frame[f] = func():
+			if (frame - T0) % 8 == 0 and OS.has_environment("FEEL_TRACE"):
+				print("   f%d x %.2f y %.2f vel %s floor %s ceil %s" % [frame - T0, player.global_position.x, player.global_position.y - 1.0 - Y, str(player.velocity.snapped(Vector3.ONE * 0.01)), player.is_on_floor(), player.is_on_ceiling()])
+			st["top"] = maxf(float(st["top"]), player.global_position.y - 1.0 - Y)
+			if player._land_mark != null and player._land_mark.visible:
+				st["mark"] = true
+	at_frame[630] = func():
+		Input.action_release("jump")
+	at_frame[670] = func():
+		print("FEEL F jump under a lintel's corner: feet rose %.2f m (blocked would be about 0.30; clear about 1.0), now x %.2f" % [float(st["top"]), player.global_position.x])
+		print("FEEL G landing mark shown while airborne: %s" % str(st["mark"]))
+	# H: the void-fall safe spot is recorded in low rooms too (it used to need y above -1.5)
+	at_frame[675] = func():
+		var low: float = player.safe_min_y + 0.6
+		_block(Vector3(600, low - 0.5, 0), Vector3(10, 1, 10))
+		player._safe_pos = Vector3.ZERO
+		put.call(Vector3(600, low + 1.02, 0), 0.0)
+		st["low"] = low
+	at_frame[720] = func():
+		var sp: Vector3 = player._safe_pos
+		print("FEEL H stood on ground at y %.1f (lowest room's floor %.1f): safe spot %s" % [float(st["low"]), player.safe_min_y + 1.5, ("recorded at y %.1f" % (sp.y - 1.0)) if sp != Vector3.ZERO else "NOT recorded"])
+	# I: a look at the landing shadow in a real room, mid-jump, looking down
+	at_frame[745] = func():
+		var rg2: RuinGraph = get_tree().get_first_node_in_group("Dungeon").ruin
+		var sp0: Dictionary = rg2.spaces[rg2.start]
+		put.call(Vector3(sp0.center) + Vector3(2.5, 1.05, 2.5), 0.0)
+		player.camera.rotation.x = -0.45
+	at_frame[775] = func():
+		Input.action_press("jump")
+		Input.action_press("forward")
+	at_frame[784] = func():
+		get_viewport().get_texture().get_image().save_png("/tmp/feel_shadow.png")
+	at_frame[792] = func():
+		Input.action_release("jump")
+		Input.action_release("forward")
+	end_frame = 800

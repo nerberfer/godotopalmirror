@@ -56,6 +56,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var from := global_position
 	global_position += velocity * delta
+	RuinFog.stir(global_position, velocity, 0.5, 8.0)      # (cuts a lane through the ground fog)
 	# fast bolts move ~0.5 m per physics step, which can skip clean over a barrel's small
 	# collider, so check the whole stretch travelled this step for breakables (KAN-11)
 	Spells.smash_along(get_tree(), from, global_position, 0.25)

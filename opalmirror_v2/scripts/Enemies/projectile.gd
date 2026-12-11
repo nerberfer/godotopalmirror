@@ -42,6 +42,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_life -= delta
+	RuinFog.stir(global_position, velocity, 0.5, 8.0)      # (cuts a lane through the ground fog)
 	if frames > 1:
 		sprite.frame = int(_t * fps) % frames
 	velocity.y -= fall_accel * delta

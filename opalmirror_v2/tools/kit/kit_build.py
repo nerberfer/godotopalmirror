@@ -12,7 +12,7 @@ os.makedirs(OUT, exist_ok=True)
 R = random.Random(11)
 BEVEL = 0.035                       # style B chamfer width (m)
 CAP, CAP_COMPLEX = 1000, 1200       # triangle budgets; the bigger one for moulded pieces
-COMPLEX = ('brazier_bowl', 'arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
+COMPLEX = ('_worn', 'brazier_bowl', 'arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
 NO_BEVEL = ('stair_step',)          # scaled in every direction in game: a chamfer would stretch
 NO_CHAMFER = ('brazier_bowl', 'brazier_chain', 'brazier_anchor', 'torch_sconce')   # round iron: no chamfers (still shaded)
 
@@ -21,6 +21,14 @@ class M:
     """Geometry for one piece."""
     def __init__(self):
         self.bm = bmesh.new()
+        self.members = []           # slender parts (for wear: where a snap can happen)
+        self.blocks = False
+        self.lathes = []            # [first vert, end vert]: turned stones (balusters, shafts)
+        self.sweeps = []            # [path, normals, stones, first vert, end vert]: curved stone runs
+                                    # (kit_boxes.py writes their joint lines down from these)
+
+    def _member(self, kind, at, length, thick):
+        self.members.append({'kind': kind, 'at': at, 'length': length, 'thick': thick, 'slender': length > 3.0 * thick})
 
     def v(self, p):
         return self.bm.verts.new(p)
@@ -33,6 +41,8 @@ class M:
 
     def lathe(self, prof, sides=8, rot=math.pi / 8, at=Vector(), caps=True):
         """prof: [(z, r), ...] bottom to top."""
+        self.bm.verts.ensure_lookup_table()
+        self.lathes.append([len(self.bm.verts), len(self.bm.verts) + len(prof) * sides])   # (kit_boxes.py: one upright box each)
         rings = []
         for z, r in prof:
             rings.append([self.v(at + Vector((math.cos(rot + 2 * math.pi * i / sides) * r, math.sin(rot + 2 * math.pi * i / sides) * r, z))) for i in range(sides)])
@@ -42,6 +52,10 @@ class M:
                 self.f((a[i], a[j], b[j], b[i]))
         if caps:
             self.f(rings[0][::-1]); self.f(rings[-1])
+        z0, z1 = prof[0][0], prof[-1][0]
+        if caps and z1 > z0:
+            rmax = max(r for z, r in prof)
+            self._member('up', lambda t, at=at.copy(), z0=z0, z1=z1: (at + Vector((0, 0, z0 + (z1 - z0) * t)), Vector((0, 0, 1))), z1 - z0, 2 * rmax)
         return rings
 
     def box(self, c, h, rot=0.0, tilt=Vector()):
@@ -50,21 +64,50 @@ class M:
              for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
         for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
             self.f([p[k] for k in q])
+        k = max(range(3), key=lambda i: h[i])
+        ax = Vector((0, 0, 0)); ax[k] = 1.0
+        d = (m @ ax.to_4d()).to_3d().normalized()
+        second = sorted(h)[1]
+        kind = 'up' if abs(d.z) > 0.7 else 'beam'
+        self._member(kind, lambda t, c=Vector(c), d=d, hk=h[k], kind=kind: ((c - d * hk + d * 2 * hk * t) if kind == 'beam' else (c - d * hk + d * 2 * hk * t), d if d.z >= 0 else -d), 2 * h[k], 2 * second)
 
-    def sweep(self, path, normals, profile, closed=True):
-        """Sweep a 2D profile [(u, v)] along a path; u runs along the given normal, v across (Y)."""
-        rings = []
+    def sweep(self, path, normals, profile, closed=True, stones=0):
+        """Sweep a 2D profile [(u, v)] along a path; u runs along the given normal, v across (Y).
+        stones: build it as separate blocks of this many segments each (an arch of voussoirs,
+        each its own closed stone), for pieces that will be worn."""
+        ring_pts = []
         for k, p in enumerate(path):
             t = (path[min(k + 1, len(path) - 1)] - path[max(k - 1, 0)]).normalized()
             n = normals[k]
             b = t.cross(n).normalized()
-            rings.append([self.v(p + n * u + b * w) for u, w in profile])
+            ring_pts.append([p + n * u + b * w for u, w in profile])
         m = len(profile)
-        for a, c in zip(rings, rings[1:]):
-            for i in range(m if closed else m - 1):
-                j = (i + 1) % m
-                self.f((a[i], a[j], c[j], c[i]))
-        self.f(rings[0][::-1]); self.f(rings[-1])
+        self.bm.verts.ensure_lookup_table()
+        v_first = len(self.bm.verts)
+        if stones:
+            self.blocks = True          # built of separate blocks (wear lets whole stones fall)
+        groups = [(0, len(path) - 1)] if not stones else [(k, min(k + stones, len(path) - 1)) for k in range(0, len(path) - 1, stones)]
+        rings = []
+        for g0, g1 in groups:
+            rs = [[self.v(q) for q in ring_pts[k]] for k in range(g0, g1 + 1)]
+            for a, c in zip(rs, rs[1:]):
+                for i in range(m if closed else m - 1):
+                    j = (i + 1) % m
+                    self.f((a[i], a[j], c[j], c[i]))
+            self.f(rs[0][::-1]); self.f(rs[-1])
+            rings += rs if not rings else rs[1:]
+        seg = [(path[k + 1] - path[k]).length for k in range(len(path) - 1)]
+        total = sum(seg)
+        thick = max(max(abs(u) for u, w in profile), max(abs(w) for u, w in profile) * 0.5)
+        def at(t, path=list(path), seg=seg, total=total):
+            want = t * total
+            for k, L in enumerate(seg):
+                if want <= L or k == len(seg) - 1:
+                    f = min(want / L, 1.0) if L > 0 else 0.0
+                    return path[k].lerp(path[k + 1], f), (path[k + 1] - path[k]).normalized()
+                want -= L
+        self._member('beam', at, total, thick)
+        self.sweeps.append([[p.copy() for p in path], [n.copy() for n in normals], stones, v_first, len(self.bm.verts)])
         return rings
 
     def finish(self, name, bevel_angle=None):
@@ -160,7 +203,7 @@ def fracture(m, keep_below, rough=0.03):
         if cut:
             filled = bmesh.ops.holes_fill(bm, edges=cut, sides=0)
             faces = filled['faces']
-            if faces:
+            if faces and rough > 0.0:                # (rough 0: a crisp, flat cleaved face)
                 bmesh.ops.triangulate(bm, faces=faces)
                 inner = set()
                 for f in bm.faces:
@@ -175,7 +218,16 @@ def broken_shaft(kind, variant):
     """A 1.3 m length of shaft that ends in a break: stack it on a stretched shaft instead
     of a capital. Origin at its foot."""
     m = M()
-    if kind == 'pier':
+    ht = 1.3
+    if kind == 'great':                                               # a great compound pier's break (12 shafts)
+        r = GREAT_R; ht = 1.8
+        m.lathe([(0.0, r), (ht, r)], sides=12)
+        for i in range(12):
+            a = 2 * math.pi * i / 12
+            sr = 0.2 if i % 3 == 0 else 0.13
+            m.lathe([(0.0, sr), (ht, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25))
+        rr = r + 0.25
+    elif kind == 'pier':
         r = PIER_R
         m.lathe([(0.0, r), (1.3, r)], sides=8)
         for i in range(8):
@@ -187,16 +239,19 @@ def broken_shaft(kind, variant):
         r = COL_R
         m.lathe([(0.0, r), (1.3, r)], sides=10)
         rr = r
-    rng = random.Random(100 + variant * 7 + (0 if kind == 'pier' else 50))
+    rng = random.Random(100 + variant * 7 + {'pier': 0, 'column': 50, 'great': 80}[kind])
     yaw = rng.uniform(0, math.tau)
     d = Vector((math.cos(yaw), math.sin(yaw), 0))
     tilt = rng.uniform(0.35, 0.6)                                    # slope of the main fracture
-    hi = rng.uniform(0.95, 1.15)
+    hi = rng.uniform(0.95, 1.15) * ht / 1.3
     planes = [(Vector((0, 0, hi)), (d * math.sin(tilt) + Vector((0, 0, math.cos(tilt)))).normalized())]
     if variant != 1:                                                  # a steeper shear takes a chunk off the high side
         d2 = d.copy(); d2.rotate(Matrix.Rotation(rng.uniform(-0.6, 0.6), 3, 'Z'))
         planes.append((Vector((0, 0, hi - 0.15)) - d2 * rr * 0.35, (-d2 * 0.85 + Vector((0, 0, 0.5))).normalized()))
-    fracture(m, planes, 0.0 if kind == 'pier' else 0.03)
+    if kind == 'great' and variant == 0:                              # a second shear across the front corner: one more plane
+        d3 = d.copy(); d3.rotate(Matrix.Rotation(math.radians(115), 3, 'Z'))
+        planes.append((Vector((0, 0, hi - 0.55)) + d3 * rr * 0.55, (d3 * 0.8 + Vector((0, 0, 0.6))).normalized()))
+    fracture(m, planes, 0.0 if kind in ('pier', 'great') else 0.03)
     return m
 
 def column_base():
@@ -217,7 +272,7 @@ def drum_fallen(length=1.0):
         v.co = Vector((v.co.x, v.co.z, v.co.y + r))
     return m
 
-def arch_arcade(span=4.2, t=0.55):
+def arch_arcade(span=4.2, t=0.55, stones=0):
     """An arcade arch for one bay. Its OUTER edge lands exactly on the pier centres
     (x = +-span/2), so neighbouring arches meet side by side over a pier and never cross.
     The soffit (inner curve) spans span - 2t. Origin at the middle of the springing line."""
@@ -226,7 +281,7 @@ def arch_arcade(span=4.2, t=0.55):
     pts, nrm = arch_curve(w_in, 0.62, 14)
     # moulded arch, two orders, growing outward (away from the arch's centre) from the soffit
     prof = [(0.0, -0.22), (0.0, 0.22), (-0.18, 0.22), (-0.18, 0.4), (-t, 0.4), (-t, -0.4), (-0.18, -0.4), (-0.18, -0.22)]
-    m.sweep(pts, nrm, prof)
+    m.sweep(pts, nrm, prof, stones=stones)
     return m
 
 def rib(span=1.0):
@@ -362,6 +417,103 @@ def balustrade(length=2.0, h=1.0):
     for s in (-1, 1):
         m.box((s * (length / 2 - 0.08), 0, h / 2 + 0.03), (0.08, 0.18, h / 2 + 0.03))           # end posts
     return m
+
+def merge(parts):
+    """One piece from several separately built (and separately broken) parts."""
+    m = M()
+    for part in parts:
+        m.members += part.members
+        vm = {v: m.v(v.co.copy()) for v in part.bm.verts}
+        for f in part.bm.faces:
+            m.f([vm[v] for v in f.verts])
+        part.bm.free()
+    return m
+
+
+def _rail(x0, x1, z, half_d, half_h):
+    m = M(); m.box(((x0 + x1) / 2, 0, z), ((x1 - x0) / 2, half_d, half_h)); return m
+
+
+def _baluster(x, h=1.0):
+    m = M()
+    m.lathe([(0.16, 0.05), (0.3, 0.09), (0.45, 0.11), (0.62, 0.06), (0.75, 0.05), (h - 0.12, 0.07)], sides=6, at=Vector((x, 0, 0)))
+    return m
+
+
+def _n(x, y, z):
+    return Vector((x, y, z)).normalized()
+
+
+def balustrade_worn(variant, length=2.0, h=1.0):   # (hand-made first try; superseded by kit_wear.py)
+    """The balustrade after centuries: the same stone with pieces gone, never added.
+    Every change is a fracture cut (material above the plane removed, the fresh face left
+    slightly rough), the way the broken columns are made: slanting snaps, flat spalls
+    cleaved off faces, chipped corners. Where a bite is taken out of one part (a notch),
+    the part is split first and each side cut, so nothing is ever filled in.
+    a: weathered (chips, a spall, a notch in the hand rail, one baluster snapped with its
+       top still hanging from the rail).  b: ruined (a stretch of hand rail fallen, the
+       balusters under it snapped, a post's top broken)."""
+    half = length / 2
+    xs = [-half + length * (k + 0.5) / 6 for k in range(6)]
+    parts = []
+    post = lambda s: (lambda m: (m.box((s * (half - 0.08), 0, h / 2 + 0.03), (0.08, 0.18, h / 2 + 0.03)), m)[1])(M())
+    if variant == 'a':
+        lp, rp = post(-1), post(1)
+        fracture(lp, [(Vector((-half + 0.07, -0.08, h + 0.02)), _n(-0.45, -0.7, 0.55))], 0.0)       # top front corner chipped
+        fracture(rp, [(Vector((half - 0.08, -0.15, 0.62)), _n(0.05, -1.0, 0.27))], 0.0)            # a flat spall cleaved off the face
+        fracture(rp, [(Vector((half - 0.02, 0.14, 0.12)), _n(0.6, 0.6, -0.5))], 0.0)                # base corner knocked off
+        parts += [lp, rp]
+        # hand rail: a V bitten out of its top, a little right of centre
+        ra, rb = _rail(-half + 0.16, 0.12, h - 0.06, 0.14, 0.06), _rail(0.12, half - 0.16, h - 0.06, 0.14, 0.06)
+        fracture(ra, [(Vector((0.12, 0, h - 0.03)), _n(0.55, 0.12, 0.83))], 0.012)
+        fracture(rb, [(Vector((0.12, 0, h - 0.04)), _n(-0.5, -0.1, 0.86))], 0.012)
+        fracture(ra, [(Vector((-0.6, -0.1, h)), _n(-0.1, -0.75, 0.66))], 0.0)                     # worn front arris
+        parts += [ra, rb]
+        # base rail: a chip off its front top edge
+        ba, bb = _rail(-half + 0.16, -0.55, 0.08, 0.16, 0.08), _rail(-0.55, half - 0.16, 0.08, 0.16, 0.08)
+        fracture(ba, [(Vector((-0.55, -0.1, 0.15)), _n(0.55, -0.6, 0.58))], 0.0)
+        fracture(bb, [(Vector((-0.55, -0.1, 0.14)), _n(-0.45, -0.65, 0.6))], 0.0)
+        parts += [ba, bb]
+        for k, x in enumerate(xs):
+            if k == 4:
+                lo, hi = _baluster(x, h), _baluster(x, h)                                          # snapped: the top still hangs from the rail
+                fracture(lo, [(Vector((x, 0, 0.5)), _n(0.45, 0.3, 0.84))], 0.012)
+                fracture(hi, [(Vector((x, 0, 0.71)), _n(0.35, -0.25, -0.9))], 0.012)
+                parts += [lo, hi]
+            elif k == 1:
+                b = _baluster(x, h)
+                fracture(b, [(Vector((x - 0.05, -0.06, 0.45)), _n(-0.35, -0.9, 0.25))], 0.0)       # a spall off the belly
+                parts.append(b)
+            else:
+                parts.append(_baluster(x, h))
+    else:
+        lp, rp = post(-1), post(1)
+        fracture(lp, [(Vector((-half + 0.08, 0, h + 0.01)), _n(-0.5, 0.15, 0.85))], 0.02)           # top snapped off, sloping out
+        fracture(lp, [(Vector((-half + 0.02, -0.16, 0.35)), _n(-0.55, -0.75, 0.35))], 0.0)         # outer front corner gone
+        fracture(rp, [(Vector((half - 0.08, 0.15, 0.55)), _n(0.0, 1.0, 0.3))], 0.0)               # back face spalled
+        fracture(rp, [(Vector((half - 0.02, -0.12, h + 0.04)), _n(0.55, -0.55, 0.62))], 0.0)       # top corner chipped
+        parts += [lp, rp]
+        # hand rail: fallen between about -0.05 and 0.62, both ends snapped at a slant
+        ra, rb = _rail(-half + 0.16, 0.0, h - 0.06, 0.14, 0.06), _rail(0.55, half - 0.16, h - 0.06, 0.14, 0.06)
+        fracture(ra, [(Vector((-0.06, 0, h - 0.06)), _n(0.85, 0.2, 0.48))], 0.015)
+        fracture(rb, [(Vector((0.62, 0, h - 0.06)), _n(-0.8, -0.15, 0.58))], 0.015)
+        parts += [ra, rb]
+        # base rail: a chunk gone from the front under the gap
+        ba, bb = _rail(-half + 0.16, 0.3, 0.08, 0.16, 0.08), _rail(0.3, half - 0.16, 0.08, 0.16, 0.08)
+        fracture(ba, [(Vector((0.3, -0.05, 0.12)), _n(0.6, -0.55, 0.58))], 0.012)
+        fracture(bb, [(Vector((0.3, -0.05, 0.1)), _n(-0.5, -0.6, 0.62))], 0.012)
+        parts += [ba, bb]
+        for k, x in enumerate(xs):
+            b = _baluster(x, h)
+            if k == 3:
+                fracture(b, [(Vector((x, 0, 0.56)), _n(-0.4, 0.25, 0.88))], 0.012)                  # snapped under the gap
+            elif k == 4:
+                fracture(b, [(Vector((x, 0, 0.3)), _n(0.35, -0.3, 0.89))], 0.012)                   # just a stump left
+            elif k == 0:
+                fracture(b, [(Vector((x + 0.04, -0.05, 0.6)), _n(0.3, -0.92, 0.2))], 0.0)          # cleaved side
+            parts.append(b)
+    return merge(parts)
+
 
 def pebble_mound(radius=1.4, height=0.22):
     """The walkable part of a rubble pile: a low, gentle mound (collision in game)."""
@@ -540,6 +692,20 @@ def great_pier_shaft():
         a = 2 * math.pi * i / 12
         sr = 0.2 if i % 3 == 0 else 0.13
         m.lathe([(0.0, sr), (1.0, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25), caps=False)
+    return m
+
+def great_drum_fallen(length=1.2):      # (not in PIECES for now: fallen great drums looked awkward)
+    """A drum of a great compound pier lying on its side (axis along Y), resting on the
+    ground: the core and its 12 attached shafts, capped at both ends. Origin on the ground."""
+    m = M(); r = GREAT_R
+    m.lathe([(-length / 2, r), (length / 2, r)], sides=12)
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        sr = 0.2 if i % 3 == 0 else 0.13
+        m.lathe([(-length / 2, sr), (length / 2, sr)], sides=6, at=Vector((math.cos(a), math.sin(a), 0)) * (r + sr * 0.25))
+    lift = r + 0.2 * 1.25                                                            # (an attached shaft's outer edge)
+    for v in m.bm.verts:                                                             # lie it down on Y
+        v.co = Vector((v.co.x, v.co.z, v.co.y + lift))
     return m
 
 def great_pier_capital():
@@ -832,6 +998,121 @@ def stair_niche_arch(w=6.0, h=3.0, depth=1.0):
         m.f([m.v((a.x, -depth / 2, spring + a.z)), m.v((b.x, -depth / 2, spring + b.z)), m.v((b.x, depth / 2, spring + b.z)), m.v((a.x, depth / 2, spring + a.z))])
     return m
 
+# Rocks for caverns (rock, not cut stone), after Noah's references: broad flat facets
+# with crisp (chamfered) edges, cracks that split a stone into blocks, and stones stacked in
+# clusters. Each rock is a box cut down by fracture planes (the same cut the broken columns
+# use); a crack is the rock cut in two along one more plane with a hairline gap; a cluster
+# is several rocks merged. Base flat on the ground, origin there. Built whole: wear them
+# with kit_wear afterwards only if chosen.
+
+def carve(m, mid, rr, length, depth=0.06, half_w=0.025):
+    """A crack carved into the surface, never through the stone: a V-groove (three parallel
+    lines where planes meet the surface, the middle one pressed in by depth), deepest in its
+    middle and fading to nothing at both ends (length apart)."""
+    bm = m.bm
+    a = rr.uniform(0, math.tau)
+    n = Vector((math.cos(a), math.sin(a), rr.uniform(-0.6, 0.6))).normalized()
+    p = mid + n * rr.uniform(-0.15, 0.15)
+    lines = []
+    for off in (-half_w, 0.0, half_w):
+        res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=p + n * off, plane_no=n, clear_outer=False, clear_inner=False)
+        lines.append([v for v in res['geom_cut'] if isinstance(v, bmesh.types.BMVert)])
+    cut = lines[1]
+    if not cut:
+        return
+    upper = [v for v in cut if v.co.z > mid.z * 0.6]               # (it starts somewhere up the face, not at the ground)
+    anchor = rr.choice(upper or cut).co.copy()
+    for v in cut:
+        w = 1.0 - (v.co - anchor).length / (length * 0.5)
+        if w <= 0.0 or v.co.z < 0.02:
+            continue
+        out = Vector((v.co.x - mid.x, v.co.y - mid.y, (v.co.z - mid.z) * 0.5)).normalized()
+        v.co -= out * depth * (w ** 0.5)
+
+def rock(c, h, seed, cuts=9, rise=0.5, carves=0, split=False):
+    """c: where it stands; h: half extents before cutting; rise: how much the cuts favour the
+    top (a tall rock tapers); carves: cracks carved into its surface; split: a novelty, one
+    crack right through it, top to bottom (two blocks, a few cm apart). Twice the cuts: half
+    aimed at the box's corners (biting deep), the rest anywhere."""
+    rr = random.Random(seed)
+    yaw = rr.uniform(0, math.tau)
+    tilt = Vector((rr.uniform(-0.08, 0.08), rr.uniform(-0.08, 0.08), 0))
+    m = M(); m.box((c[0], c[1], c[2] + h[2]), h, rot=yaw, tilt=tilt)
+    pts = [v.co.copy() for v in m.bm.verts]
+    mid = sum(pts, Vector()) / len(pts)
+    planes = []
+    for i in range(cuts * 2):
+        if i % 2 == 0:                                       # at a corner: between two sides, up toward the top
+            a = yaw + math.pi / 4 + (i // 2 % 4) * math.pi / 2 + rr.uniform(-0.35, 0.35)
+            el = rr.uniform(0.25, 0.55 + rise * 0.5)
+            bite = rr.uniform(0.45, 0.72)
+        else:
+            a = rr.uniform(0, math.tau)
+            el = rr.uniform(-0.05, 0.45 + rise * 0.6)
+            bite = rr.uniform(0.6, 0.88)
+        n = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        sup = max((p - mid).dot(n) for p in pts)
+        planes.append((mid + n * sup * bite, n))
+    planes.append((Vector((0, 0, c[2])), Vector((0, 0, -1))))   # flat on the ground (every stone stands on it)
+    if split:
+        ca = rr.uniform(0, math.tau)
+        cn = Vector((math.cos(ca), math.sin(ca), rr.uniform(-0.12, 0.12))).normalized()
+        cp = mid + cn * rr.uniform(-0.12, 0.12) * min(h[0], h[1])
+        m.bm.free()
+        halves = []
+        for sign in (1, -1):
+            hm = M(); hm.box((c[0], c[1], c[2] + h[2]), h, rot=yaw, tilt=tilt)
+            fracture(hm, planes + [(cp, cn * sign)], 0.0)
+            if sign < 0:
+                for v in hm.bm.verts:
+                    v.co += cn * 0.045
+            halves.append(hm)
+        for hm in halves:
+            for k in range(carves):
+                carve(hm, mid, rr, length=rr.uniform(0.6, 1.0) * max(h[0], h[1], h[2]) * 2)
+        return halves
+    fracture(m, planes, 0.0)
+    for k in range(carves):
+        carve(m, mid, rr, length=rr.uniform(0.6, 1.0) * max(h[0], h[1], h[2]) * 2)
+    return [m]
+
+ROCKS = {   # (merged into PIECES below; chamfered at 70 deg only, as approved)
+    # single stones
+    'boulder_a': lambda: rock((0, 0, 0), (0.45, 0.35, 0.3), 31, cuts=8, rise=0.3, carves=1),
+    'boulder_b': lambda: rock((0, 0, 0), (0.75, 0.55, 0.45), 32, cuts=9, rise=0.5, carves=2),
+    'boulder_c': lambda: rock((0, 0, 0), (0.9, 0.7, 0.95), 33, cuts=10, rise=0.8, carves=1, split=True),   # the novelty: split right through
+    # a tall stone with smaller ones set into its foot (references 1 and 3)
+    'rock_cluster_a': lambda: (rock((0, 0, 0), (0.75, 0.6, 1.15), 41, cuts=11, rise=1.0, carves=2)
+        + rock((0.7, 0.2, 0), (0.5, 0.45, 0.45), 42, rise=0.4, carves=1)
+        + rock((-0.6, -0.3, 0), (0.45, 0.4, 0.38), 43, rise=0.4)
+        + rock((0.15, -0.7, 0), (0.38, 0.32, 0.26), 44, cuts=7, rise=0.3)
+        + rock((-0.35, 0.6, 0), (0.3, 0.26, 0.22), 46, cuts=7, rise=0.3)
+        + rock((1.05, -0.45, 0), (0.22, 0.2, 0.15), 45, cuts=6, rise=0.2)),
+    # a low, wide heap of broken rock (reference 2): what a scree is made of
+    'rock_cluster_b': lambda: (rock((0, 0, 0), (0.7, 0.55, 0.62), 51, cuts=9, rise=0.7, carves=2)
+        + rock((0.72, 0.28, 0), (0.55, 0.45, 0.38), 52, rise=0.4, carves=1)
+        + rock((-0.75, 0.15, 0), (0.5, 0.4, 0.32), 53, rise=0.4)
+        + rock((0.1, 0.72, 0), (0.42, 0.34, 0.26), 54, cuts=7, rise=0.3)
+        + rock((-0.3, -0.7, 0), (0.38, 0.3, 0.22), 55, cuts=7, rise=0.3)
+        + rock((1.0, -0.55, 0), (0.25, 0.22, 0.15), 56, cuts=6, rise=0.2)
+        + rock((-1.1, -0.45, 0), (0.2, 0.18, 0.12), 57, cuts=6, rise=0.2)),
+    # small clusters close to the ground: knee high at most
+    'rock_cluster_c': lambda: (rock((0, 0, 0), (0.55, 0.45, 0.3), 61, cuts=8, rise=0.3, carves=1)
+        + rock((0.6, 0.3, 0), (0.35, 0.3, 0.2), 62, cuts=7, rise=0.2)
+        + rock((-0.55, 0.2, 0), (0.3, 0.26, 0.16), 63, cuts=7, rise=0.2)
+        + rock((0.1, -0.55, 0), (0.22, 0.2, 0.12), 64, cuts=6, rise=0.1)),
+    'rock_cluster_d': lambda: (rock((0, 0, 0), (0.7, 0.4, 0.22), 71, cuts=8, rise=0.2, carves=1)
+        + rock((0.75, -0.25, 0), (0.4, 0.32, 0.25), 72, cuts=7, rise=0.3)
+        + rock((-0.8, 0.2, 0), (0.32, 0.28, 0.18), 73, cuts=7, rise=0.2)
+        + rock((0.2, 0.5, 0), (0.25, 0.2, 0.12), 74, cuts=6, rise=0.1)
+        + rock((-0.3, -0.5, 0), (0.2, 0.18, 0.1), 75, cuts=6, rise=0.1)),
+    'rock_cluster_e': lambda: (rock((0, 0, 0), (0.45, 0.4, 0.35), 81, cuts=8, rise=0.4, carves=1)
+        + rock((0.5, -0.35, 0), (0.4, 0.3, 0.22), 82, cuts=7, rise=0.2, carves=1)
+        + rock((-0.25, 0.55, 0), (0.38, 0.28, 0.2), 83, cuts=7, rise=0.2)
+        + rock((-0.6, -0.3, 0), (0.25, 0.22, 0.14), 84, cuts=6, rise=0.1)
+        + rock((0.85, 0.3, 0), (0.2, 0.17, 0.1), 85, cuts=6, rise=0.1)),
+}
+
 PIECES = {
     'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital,
     'pier_broken_a': lambda: broken_shaft('pier', 0), 'pier_broken_b': lambda: broken_shaft('pier', 1), 'pier_broken_c': lambda: broken_shaft('pier', 2),
@@ -857,6 +1138,7 @@ PIECES = {
     'vault_boss': lambda: vault_boss(),
     'portcullis': lambda: portcullis(),
     'great_pier_base': great_pier_base, 'great_pier_shaft': great_pier_shaft, 'great_pier_capital': great_pier_capital,
+    'great_pier_broken_a': lambda: broken_shaft('great', 0), 'great_pier_broken_b': lambda: broken_shaft('great', 1), 'great_pier_broken_c': lambda: broken_shaft('great', 2),
     'great_arch': lambda: great_arch(),
     'stair_step': lambda: stair_step(),
     'stair_tread': lambda: stair_tread(),
@@ -873,6 +1155,8 @@ PIECES = {
     'window_tall': lambda: window_tall(),
     'stair_niche_arch': lambda: stair_niche_arch(),
 }
+for _n, _fn in ROCKS.items():
+    PIECES[_n] = (lambda f: lambda: merge(f()))(_fn)
 
 def bake_ao(objs):
     """Crevice shading (ambient occlusion) baked into each vertex's colour: grooves, inside
@@ -898,10 +1182,13 @@ sc.world = bpy.data.worlds.new('w')
 mat = bpy.data.materials.new('kit_stone')
 report = {}
 import copy
+ONLY = [n for n in os.environ.get('ONLY', '').split(',') if n]
 for name, fn in PIECES.items():
+    if ONLY and name not in ONLY:
+        continue
     cap = CAP_COMPLEX if any(k in name for k in COMPLEX) else CAP
     chosen = None
-    for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)):
+    for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)) if name not in ROCKS else (70, None):
         R.seed(hash(name) & 0xffff)                 # same random detail on every attempt
         parts = fn()
         if not isinstance(parts, list):
