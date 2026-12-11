@@ -33,6 +33,9 @@ var _errs: Array = []
 var _gaps: Array = []
 var _last_hit_f := -1
 var _known_was := false
+var _ring_log: Array = []
+var _ring_was := ""
+var _ring_f := 0
 
 func _physics_process(delta: float) -> bool:
 	_f += 1
@@ -62,6 +65,8 @@ func _physics_process(delta: float) -> bool:
 			_log.clear()
 			_errs.clear()
 			_gaps.clear()
+			_ring_log.clear()
+			_ring_was = ""
 			_last_hit_f = -1
 			_phase = "place"
 		"place":
@@ -97,6 +102,12 @@ func _physics_process(delta: float) -> bool:
 					m.press()                          # the click after the move fires the special
 			if m.armed:
 				_armed_seen += 1
+			var rm: String = m.ring_state().get("mode", "")
+			if rm != _ring_was:
+				if _ring_was != "":
+					_ring_log.append("%s %.2fs" % [_ring_was, (_f - _ring_f) / 60.0])
+				_ring_was = rm
+				_ring_f = _f
 			var known: bool = m.phase in ["active", "follow"] and m._contact_known
 			if known and not _known_was:
 				if _last_hit_f >= 0 and m.streak > 0:
@@ -162,6 +173,7 @@ func _physics_process(delta: float) -> bool:
 				print("COMBO %-6s %s | stamina +%.2f | contact error ms %s | primed frames %d, now streak %d step %d | s between chained hits %s" % [_cur,
 						", ".join(_log.slice(0, 8)), _p.stamina - _stam0, " ".join(_errs.slice(0, 8)), _armed_seen, m.streak, m.step_i,
 						" ".join(_gaps.slice(0, 8))])
+				print("RING   %-6s %s" % [_cur, ", ".join(_ring_log.slice(0, 7))])
 				_armed_seen = 0
 				_click_in = -1
 				_phase = "start"

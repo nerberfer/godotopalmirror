@@ -18,9 +18,9 @@ class_name MeleeCombo
 ##    looking down plays that weapon's opener instead of step 1; the chain continues from
 ##    step 2. Air steps can hold you up briefly (air combos).
 ##  - Movement on the beat: a dash, jump or slide in the beat window is the timed input. It
-##    "primes" the next step: your place and streak are held while the move lasts (ARM_MIN to
-##    ARM_MAX), and your next click fires that move's special version, counted as timed. The
-##    crosshair ring stays lit in opal meanwhile. Move ends with no click: the combo ends.
+##    "primes" the next step: your place and streak are held for ARM_TIME, and your next click
+##    fires that move's special version, counted as timed. The crosshair ring stays lit in opal
+##    meanwhile, shrinking as the time runs out. No click in time: the combo ends.
 ##    Off the beat, a dash/jump/slide during a step's recovery ends the combo (unless a timed
 ##    click is already queued). A strike itself can't be cut.
 ##  - Rhythm: a click from CLICK_EARLY before to CLICK_LATE after the blade reaches its target is "on the
@@ -71,8 +71,8 @@ const BEAT_MIN := 0.7            # s: the combo's beat is the weapon's average n
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
 const WIND_MAX := 4.0            # this many times its natural length
-const ARM_MIN := 0.3             # s: a primed special stays ready at least this long...
-const ARM_MAX := 0.9             # ...and while the move lasts (dashing, sliding, airborne), up to this
+const ARM_TIME := 0.6            # s: a primed special stays ready this long, whatever the move
+const APPROACH := 0.35           # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
@@ -236,26 +236,28 @@ func _beat_mult() -> float:
 	return m
 
 
-## For the HUD's approach ring: x = how close the beat window is (0 when the step starts,
-## 1 when it opens), y = 1 while it's open. x < 0: no beat coming (no next step, already
-## clicked, recovering).
 ## True if the next step of the chain would be its last (so timing it makes a finisher).
 func finisher_next() -> bool:
 	return step_i + 2 == _chain().size()
 
 
-func beat_state() -> Vector2:
+## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
+## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
+## counts), "armed" (k 1->0: primed time left), or "" (nothing to show).
+func ring_state() -> Dictionary:
 	if armed:
-		return Vector2(1.0, 1.0)                     # primed: the ring stays lit until you click
+		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
-		return Vector2(-1.0, 0.0)
-	var mid := _contact + (CLICK_LATE - CLICK_EARLY) * 0.5 * _speed
-	var k := clampf(_clock / maxf(mid, 0.001), 0.0, 1.0)         # the ring lands mid-window, just after contact
+		return {"mode": ""}
+	var d := (_clock - _contact) / maxf(_speed, 0.001)          # real seconds from contact
+	if d < 0.0:
+		var k := 1.0 + d / APPROACH
+		return {"mode": "approach", "k": k} if k > 0.0 else {"mode": ""}
 	if _on_the_beat():
-		return Vector2(k, 1.0)
-	if _clock < _contact:
-		return Vector2(k, 0.0)
-	return Vector2(-1.0, 0.0)
+		return {"mode": "glow", "k": clampf(1.0 - d / CLICK_LATE, 0.0, 1.0)}
+	if _move_on_beat():
+		return {"mode": "move"}
+	return {"mode": ""}
 
 
 ## The beat is the moment the blade reaches its target. A click counts from just before it to a
@@ -449,7 +451,7 @@ func _physics_process(delta: float) -> void:
 		_since_beat += delta * _speed
 	if armed and not _move_chain:
 		_armed_t += delta
-		if _armed_t > ARM_MAX or (_armed_t > ARM_MIN and player.attack_context() == ""):
+		if _armed_t > ARM_TIME:
 			_disarm()
 	if phase == "":
 		return

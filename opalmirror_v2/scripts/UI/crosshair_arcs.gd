@@ -5,9 +5,11 @@ extends Control
 ##   lower-right - the off-hand: grapple hooks / spell charges as one segment each, shield
 ##                 guard as a smooth fill (red while broken / empty)
 ## Both fade out once everything is full and nothing has changed for a moment.
-##   approach ring - a thin gold ring that closes in on the crosshair during a combo step and
-##                 lands on the blade's contact (MeleeCombo.beat_state); it glows while the
-##                 window is open, and goes once you've clicked.
+##   approach ring - a thin gold ring that closes in on the crosshair at the same speed every
+##                 swing and lands on the blade's contact (MeleeCombo.ring_state), then glows
+##                 and fades over the click window. After that, a faint opal outline while a
+##                 dash/jump/slide still counts; a primed special is a bright opal ring that
+##                 shrinks around as its time runs out.
 
 const RADIUS := 13.0
 const WIDTH := 1.75
@@ -40,10 +42,8 @@ var hand_shown := false
 var _flash := 0.0
 var _idle := 0.0
 var _alpha := 0.0
-var _beat := Vector2(-1.0, 0.0)
-var _armed := false
+var _ring := {"mode": ""}
 var _player: Node = null
-var _pulse := 0.0
 var _streak := 0
 var _fin_next := false
 var _ripple := 0.0                         # 1 -> 0 after a timed step (an expanding ring)
@@ -93,13 +93,11 @@ func _process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("Player")
 	var m = _player.get("melee") if _player else null
-	_beat = m.beat_state() if m != null else Vector2(-1.0, 0.0)
+	_ring = m.ring_state() if m != null else {"mode": ""}
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
-	_armed = m != null and bool(m.armed)
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_miss = maxf(_miss - delta * 4.0, 0.0)
-	_pulse = _pulse + delta * 18.0 if _beat.y > 0.0 else 0.0
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
 	var want := 0.0 if _idle > SHOW_FOR else 1.0
@@ -114,18 +112,27 @@ func _draw() -> void:
 		var rc: Color = C_RING_FIN if _ripple_fin else C_RING[2]
 		rc.a = 0.6 * _ripple
 		draw_arc(centre, lerpf(RING_TO, RING_FROM + 4.0, 1.0 - _ripple), 0.0, TAU, 40, rc, RING_W, false)
-	if _beat.x >= 0.0:
-		var k: float = clampf(_beat.x, 0.0, 1.0)
-		var r := lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k))
+	var mode: String = _ring.get("mode", "")
+	if mode != "":
+		var k: float = clampf(float(_ring.get("k", 1.0)), 0.0, 1.0)
 		var lvl := mini(_streak, 2)
-		var c: Color = C_RING_ARMED if _armed else (C_RING_FIN if _fin_next else C_RING[lvl])
+		var c: Color = C_RING_FIN if _fin_next else C_RING[lvl]
 		var top: float = A_RING[lvl] + (0.1 if _fin_next else 0.0)
-		if _beat.y > 0.0:
-			c.a = top + 0.15 + 0.1 * sin(_pulse)       # window open: a touch brighter, breathing
-			draw_arc(centre, r, 0.0, TAU, 40, c, RING_W * 1.5, false)
-		else:
-			c.a = lerpf(0.05, top, k)
-			draw_arc(centre, r, 0.0, TAU, 40, c, RING_W, false)
+		match mode:
+			"approach":                                  # closing in, lands on the hit
+				c.a = lerpf(0.05, top, k)
+				draw_arc(centre, lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k)), 0.0, TAU, 40, c, RING_W, false)
+			"glow":                                      # landed: click while it glows
+				c.a = (top + 0.25) * (0.35 + 0.65 * k)
+				draw_arc(centre, RING_TO, 0.0, TAU, 40, c, RING_W * 1.5, false)
+			"move":                                      # a dash/jump/slide still counts
+				var mc := C_RING_ARMED
+				mc.a = 0.22
+				draw_arc(centre, RING_TO, 0.0, TAU, 40, mc, RING_W, false)
+			"armed":                                     # primed: click before it runs out
+				var ac := C_RING_ARMED
+				ac.a = top + 0.2
+				draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
 	if _alpha <= 0.01:
 		return
 	var stam_col := C_STAM.lerp(C_FLASH, _flash / 0.35)
