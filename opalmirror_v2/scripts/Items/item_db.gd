@@ -20,7 +20,7 @@ const RARITIES := [
 const HEADS := {
 	"hatchet": {"name": "Hatchet", "damage": 25.0, "speed": 1.0, "reach": 2.4, "arc": 55.0, "crit": 0.05, "knock": 6.0, "style": "chop",
 		"desc": "Balanced chopper."},
-	"maul": {"name": "Maul", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
+	"maul": {"name": "Mace", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
 		"desc": "Slow, crushing, sends foes flying."},
 	"sickle": {"name": "Sickle", "damage": 15.0, "speed": 1.5, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
 		"desc": "Fast, wide sweeps."},

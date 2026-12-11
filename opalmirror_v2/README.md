@@ -56,7 +56,7 @@ hop, or let go of the keys and you drift to a stop.
 ## Classes
 **Start Run** asks for a class. The class decides your **off-hand** (and only that off-hand's parts drop),
 a passive and your starting kit. The movement set is the same for everyone.
-- **Guardian**: shield. Stalwart: +25 max health, and you can dash backward. Starts with a Maul + Ash Shaft, Oak Board face, Leather armor.
+- **Guardian**: shield. Stalwart: +25 max health, and you can dash backward. Starts with a Mace + Ash Shaft, Oak Board face, Leather armor.
 - **Grappler**: grapple. Light-footed: dash recharges 25% faster, +6% move speed. Starts with a Sickle +
   Bone Shaft, Claw Hook, Hemp Rope.
 - **Arcanist**: staff. Siphon: every kill (weapon or spell) restores a spell charge. Starts with a Spear + Long Shaft, Ashwood Staff,
@@ -205,7 +205,7 @@ Do the right move just before it lands (or perfect-block it) and you avoid it an
 **COUNTER**: your next click is a timed special that carries on your streak. The wrong move
 doesn't help, and a dash's brief invulnerability only covers attacks you can dash out of.
 - **Hatchet:** forehand, backhand, overhead. Dash: lunging overhead. Slide: low sweep that staggers. Air: cleave.
-- **Maul:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
+- **Mace:** overhead slam with a ground shockwave, wide haymaker, full 360 spin. Dash: shoulder ram
   (big stagger). Slide: upswing. Air: slam with a shockwave where it lands.
 - **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
   Slide: hamstring (slows). Air: two-turn cyclone.
@@ -342,7 +342,7 @@ stock stays sold. Item bonuses "Coin find" and "XP gain" boost the coins and XP 
 merchant is on the floor: you come across them.
 
 **Modular weapons:** a weapon is a **head** + **haft** + optional **gem**:
-- **Heads** set damage, reach, arc and the swing animation: Hatchet (chop), Maul (slow overhead slam),
+- **Heads** set damage, reach, arc and the swing animation: Hatchet (chop), Mace (slow overhead slam),
   Sickle (fast wide sweep), War Pick (high crit), Spear (long thrust).
 - **Shafts** (called `haft` in code) tweak it: Ash (balanced), Bone (faster), Iron (harder hits), Crystal (crit), Long (reach).
 - **Gems** add on-hit effects: Opal (heal on kill), Ruby (burn), Sapphire (slow), Emerald (lifesteal),
