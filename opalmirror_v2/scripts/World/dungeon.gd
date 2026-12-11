@@ -1843,6 +1843,7 @@ func _ready_ruin() -> void:
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
 	_void_catch(lo.y - 25.0, lo, hi)
+	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
 		_ruin_floor_content()
 		return

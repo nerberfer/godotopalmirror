@@ -89,6 +89,9 @@ var _vent_safe := false      # set by vent_launch: skip fall damage on the next 
 const FALL_DMG = 0.085         # fraction of max health per m/s beyond it
 const FALL_DMG_CAP = 0.6       # never more than this much in one landing (from full health)
 const COYOTE = 0.12            # you can still jump this long after leaving a ledge
+const STEP_UP = 0.3            # walk up a lip this high without jumping (stray stone, a step)
+const STEP_UP_DASH = 0.45      # dashing pops you up onto a slightly higher lip
+const HEAD_NUDGE = 0.35        # jumping into the corner of an arch or frame slips you past it
 const JUMP_BUFFER = 0.12       # a jump pressed this early still counts on landing
 
 var _coyote := 0.0
@@ -193,6 +196,9 @@ var _drink_t := 0.0             # drinking: time left in the swig
 var _regen_t := 0.0             # slow-healing draught: time left
 var _regen_rate := 0.0
 var _safe_pos := Vector3.ZERO   # last spot you stood on solidly (an abyss puts you back here)
+var safe_min_y := -1.5          # only spots above this count as safe (a floor sets it from its lowest room)
+var _step_ease := 0.0           # camera catch-up after a step up (m still to rise)
+var _land_mark: MeshInstance3D  # the faint mark where you'll land, while you're in the air
 var _ground_t := 0.0            # how long you've been on the ground
 const BASE_HEIGHT := 270.0   # mouse travel is measured in these pixels, whatever the window size
 
@@ -270,6 +276,7 @@ func _ready():
 	glow.omni_range = 5.5
 	glow.position = Vector3.ZERO
 	camera.add_child(glow)
+	_make_land_mark()
 
 
 ## Wheel notches press and release in the same frame, so polling misses them: catch the events.
@@ -413,7 +420,7 @@ func _physics_process(delta):
 		# a safe spot: stood on for a moment and not right at a drop (checked straight down
 		# a little ahead of you, so you aren't put back on the very edge you slipped off)
 		_ground_t += delta
-		if _ground_t > 0.25 and global_position.y > -1.5:
+		if _ground_t > 0.25 and global_position.y > safe_min_y:
 			var ahead := Vector3(velocity.x, 0.0, velocity.z).normalized() * 0.6
 			var q := PhysicsRayQueryParameters3D.create(global_position + ahead + Vector3.UP * 0.2,
 				global_position + ahead + Vector3.DOWN * 1.6, 1)
@@ -710,7 +717,8 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 		_slide_snd = null
 	# the eye really sits 1 m up (it used to be a 1 m lens offset, which slid the view
 	# forward through walls when looking down)
-	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * _cam_drop
+	_step_ease = move_toward(_step_ease, 0.0, delta * 3.0)
+	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * (_cam_drop + _step_ease)
 	# sliding: lean into it, and kick up dust as you go
 	var roll := 0.0
 	if _sliding:
@@ -731,7 +739,11 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	_was_on_floor = on_floor
 	_dash_ago += delta
 	var pre_move := Vector2(velocity.x, velocity.z)
+	var pre_vy := velocity.y
 	move_and_slide()
+	_head_nudge(pre_vy, pre_move)
+	_step_up(pre_move, delta)
+	_update_land_mark()
 	_bonk_cd = maxf(_bonk_cd - delta, 0.0)
 	if is_on_wall() and _bonk_cd <= 0.0:
 		# slammed into a wall: a dull body thud, louder the harder you hit
@@ -743,6 +755,141 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	if not is_on_floor() and is_on_wall():
 		_wall_n = get_wall_normal()
 		_wall_t = 0.15
+
+
+## Walking (or dashing) into a low lip lifts you onto it instead of stopping you: try the
+## same move from STEP_UP higher, then settle down onto whatever's there. Only onto level
+## stone (never an enemy), and only when you were pushing into it.
+func _step_up(pre_move: Vector2, delta: float) -> void:
+	if not is_on_wall() or pre_move.length() < 1.0:
+		return
+	var dashing := _dash_t > 0.0
+	if not (_was_on_floor or is_on_floor() or dashing):
+		return
+	var wn := get_wall_normal()
+	if pre_move.normalized().dot(-Vector2(wn.x, wn.z)) < 0.4:
+		return
+	var rise := STEP_UP_DASH if dashing else STEP_UP
+	var fwd := Vector3(pre_move.x, 0.0, pre_move.y).normalized() * maxf(pre_move.length() * delta, 0.12)
+	var xf := global_transform
+	if test_move(xf, Vector3.UP * rise):
+		return                                   # no headroom
+	xf.origin += Vector3.UP * rise
+	if test_move(xf, fwd):
+		return                                   # still blocked up there: a real wall
+	xf.origin += fwd
+	var hit := KinematicCollision3D.new()
+	if not test_move(xf, Vector3.DOWN * (rise + 0.05), hit):
+		return                                   # nothing to stand on (it was a gap's edge)
+	if hit.get_normal().y < 0.75 or not (hit.get_collider() is StaticBody3D):
+		return
+	var land: Vector3 = xf.origin + hit.get_travel()
+	var lift := land.y - global_position.y
+	if lift < 0.03:
+		return
+	global_position = land
+	velocity.x = pre_move.x
+	velocity.z = pre_move.y
+	velocity.y = minf(velocity.y, 0.0)
+	_step_ease = minf(_step_ease + lift, 0.5)     # the view rises smoothly, not in a snap
+	apply_floor_snap()
+
+
+## Jumping into the edge of an arch, a doorframe or a low vault: if you only clipped its
+## corner, slide sideways past it (up to HEAD_NUDGE) and keep rising.
+func _head_nudge(pre_vy: float, pre_move: Vector2) -> void:
+	if pre_vy < 1.0 or not is_on_ceiling():
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > -0.3:
+			continue
+		var off := global_position - c.get_position()
+		off.y = 0.0
+		if off.length() < 0.12:
+			return                               # hit square on: a real ceiling
+		var push := off.normalized() * clampf(0.55 - off.length(), 0.05, HEAD_NUDGE)
+		if test_move(global_transform, push):
+			return
+		var moved := global_transform
+		moved.origin += push
+		if test_move(moved, Vector3.UP * 0.25):
+			return                               # still blocked overhead once past
+		global_position += push
+		velocity.y = pre_vy
+		velocity.x = pre_move.x                  # (no sideways shove from the corner itself)
+		velocity.z = pre_move.y
+		return
+
+
+## A soft dark spot on the ground where you're going to land, while you're airborne, so
+## you can judge a jump (you can't see your own feet).
+func _make_land_mark() -> void:
+	var tex := GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 1))
+	g.set_color(1, Color(0, 0, 0, 0))
+	g.add_point(0.55, Color(0, 0, 0, 0.6))
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 64
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = tex
+	m.albedo_color = Color(1, 1, 1, 0.55)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.orientation = PlaneMesh.FACE_Y
+	_land_mark = MeshInstance3D.new()
+	_land_mark.mesh = q
+	_land_mark.material_override = m
+	_land_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_land_mark.top_level = true
+	_land_mark.visible = false
+	add_child(_land_mark)
+
+
+func _update_land_mark() -> void:
+	if _land_mark == null:
+		return
+	if is_on_floor() or not alive:
+		_land_mark.visible = false
+		return
+	# follow your arc forward (current speed, gravity; air control ignored) to where it
+	# meets the ground: that's where you're looking mid-jump, unlike the spot below you
+	var space := get_world_3d().direct_space_state
+	var p := global_position + Vector3.DOWN * (FEET - 0.1)
+	var v := velocity
+	var hit := {}
+	var travelled := 0.0
+	for i in 40:
+		var nv: Vector3 = v + Vector3.DOWN * float(gravity) * 0.05
+		var np: Vector3 = p + (v + nv) * 0.5 * 0.05
+		var q := PhysicsRayQueryParameters3D.create(p, np, 1)
+		q.exclude = [get_rid()]
+		hit = space.intersect_ray(q)
+		travelled += p.distance_to(np)
+		if not hit.is_empty():
+			break
+		p = np
+		v = nv
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.5 or travelled < 0.35:
+		_land_mark.visible = false
+		return
+	var n: Vector3 = hit.normal
+	var side := n.cross(Vector3.FORWARD if absf(n.z) < 0.9 else Vector3.RIGHT).normalized()
+	_land_mark.global_transform = Transform3D(Basis(side, n, side.cross(n)).orthonormalized(), (hit.position as Vector3) + n * 0.03)
+	# fainter and a little wider the further away the landing is
+	var k := clampf(travelled / 14.0, 0.0, 1.0)
+	_land_mark.scale = Vector3.ONE * lerpf(0.8, 1.3, k)
+	(_land_mark.material_override as StandardMaterial3D).albedo_color.a = lerpf(0.55, 0.3, k)
+	_land_mark.visible = true
 
 
 ## Looks for a ledge just ahead whose top is between knee height and MANTLE_REACH

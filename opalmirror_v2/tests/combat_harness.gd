@@ -194,7 +194,7 @@ func _setup() -> void:
 			cq.transform = Transform3D(Basis(), player.global_position + Vector3.UP * 0.05)
 			cq.exclude = [player.get_rid()]
 			var stuck: bool = not player.get_world_3d().direct_space_state.intersect_shape(cq, 1).is_empty()
-			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck])
+			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s  safe-spot=%s (start room floor %.1f m)" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck, "recorded" if player._safe_pos != Vector3.ZERO else "NONE", stc.y])
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
@@ -291,6 +291,9 @@ func _setup() -> void:
 				mp._reveal_room(rg.exit)
 				print("MAP reveal room %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 			end_frame = 20
+			return
+		if scenario == "ruinfeel":
+			_feel_course()
 			return
 		if scenario == "ruinbridge":
 			# run at every gap in every broken chasm bridge and jump it (air dash over a double
@@ -860,3 +863,140 @@ func _press(action: String) -> InputEventAction:
 	ev.action = action
 	ev.pressed = true
 	return ev
+
+
+
+## A test course high above the level for movement feel: step up a low lip, dash up a
+## higher one, stand just past an edge, drop off cleanly beyond it (also landing on one,
+## and being pulled up when pushing back), slip past the corner of a lintel when jumping,
+## and the landing shadow.
+func _block(c: Vector3, size: Vector3) -> void:
+	var b := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = size
+	cs.shape = bx
+	b.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	b.add_child(mi)
+	get_tree().current_scene.add_child(b)
+	b.global_position = c
+
+
+func _feel_course() -> void:
+	const Y := 200.0
+	_block(Vector3(520, Y - 0.5, 0), Vector3(80, 1, 40))                  # ground, top at Y
+	_block(Vector3(500, Y + 0.125, -9), Vector3(4, 0.25, 16))             # A: 0.25 m lip
+	_block(Vector3(510, Y + 0.2, -9), Vector3(4, 0.4, 16))                # B/C: 0.4 m lip
+	_block(Vector3(520, Y + 1.5, 0), Vector3(4, 3, 4))                    # D/E: a 3 m block, edges at z = +-2
+	_block(Vector3(535.35 + 0.0, Y + 2.6 + 0.25, 0), Vector3(10, 0.5, 4)) # F: lintel, bottom 2.6 m up, edge at x = 530.35
+	var st := {}
+	var put := func(p: Vector3, yaw: float) -> void:
+		player.global_position = p
+		player.velocity = Vector3.ZERO
+		player.head.rotation.y = yaw
+	at_frame[0] = func():
+		for e in get_tree().get_nodes_in_group("Enemy"):
+			e.queue_free()
+	# A: walk into a 0.25 m lip
+	at_frame[10] = func():
+		put.call(Vector3(500, Y + 1.0, 1.5), 0.0)
+		Input.action_press("forward")
+	at_frame[70] = func():
+		Input.action_release("forward")
+		print("FEEL A walk up a 0.25 m lip: feet at %+.2f m (want +0.25)" % (player.global_position.y - 1.0 - Y))
+	# B: walk into a 0.4 m lip (should stop)
+	at_frame[80] = func():
+		put.call(Vector3(510, Y + 1.0, 1.5), 0.0)
+		Input.action_press("forward")
+	at_frame[140] = func():
+		print("FEEL B walk into a 0.4 m lip: feet at %+.2f m (want +0.00: too high to walk)" % (player.global_position.y - 1.0 - Y))
+		put.call(Vector3(510, Y + 1.0, 3.0), 0.0)
+	# C: dash into it
+	at_frame[150] = func():
+		Input.action_press("sprint")
+	at_frame[151] = func():
+		Input.action_release("sprint")
+	at_frame[200] = func():
+		Input.action_release("forward")
+		print("FEEL C dash into a 0.4 m lip: feet at %+.2f m (want +0.40)" % (player.global_position.y - 1.0 - Y))
+	# D: standing 0.30 m past an edge: should stay put
+	at_frame[210] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 0.02, 2.30), 0.0)
+	at_frame[260] = func():
+		print("FEEL D 0.30 m past an edge, no input: feet at %+.2f m (want +3.00, still standing), z %.2f" % [player.global_position.y - 1.0 - Y, player.global_position.z])
+	# E: 0.42 m past the edge: should drop off cleanly and quickly
+	at_frame[270] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 0.02, 2.42), 0.0)
+		st["e0"] = frame
+	for f in range(271, 330):
+		at_frame[f] = func():
+			if not st.has("e_off") and player.global_position.y - 1.0 - Y < 2.5:
+				st["e_off"] = frame - int(st["e0"])
+	at_frame[330] = func():
+		print("FEEL E 0.42 m past an edge: dropped 0.5 m after %s frames (free fall takes about 19)" % str(st.get("e_off", "60+")))
+	# E2: land on the edge from 1 m up, 0.40 m past it, no input
+	at_frame[425] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 1.0, 2.40), 0.0)
+		st["e2"] = frame
+	for f in range(426, 500):
+		at_frame[f] = func():
+			if not st.has("e2_off") and player.global_position.y - 1.0 - Y < 2.4:
+				st["e2_off"] = frame - int(st["e2"])
+	at_frame[500] = func():
+		print("FEEL E2 land on an edge 0.40 m past it: below the edge after %s frames; ended feet %+.2f m" % [str(st.get("e2_off", "75+")), player.global_position.y - 1.0 - Y])
+	# E3: same, pushing back toward the ledge
+	at_frame[510] = func():
+		put.call(Vector3(520, Y + 3.0 + 1.0 + 1.0, 2.40), 0.0)
+		Input.action_press("forward")
+	at_frame[530] = func():
+		Input.action_release("forward")
+	at_frame[580] = func():
+		print("FEEL E3 land on an edge 0.40 m past it, pushing toward it: feet %+.2f m (want +3.00: pulled up onto it)" % (player.global_position.y - 1.0 - Y))
+	# F: jump with the lintel's corner 0.15 m into your head
+	at_frame[590] = func():
+		put.call(Vector3(530.0, Y + 1.0, 0.0), 0.0)
+		st["top"] = 0.0
+		st["mark"] = false
+	at_frame[600] = func():
+		Input.action_press("jump")
+	for f in range(601, 670):
+		at_frame[f] = func():
+			if (frame - T0) % 8 == 0 and OS.has_environment("FEEL_TRACE"):
+				print("   f%d x %.2f y %.2f vel %s floor %s ceil %s" % [frame - T0, player.global_position.x, player.global_position.y - 1.0 - Y, str(player.velocity.snapped(Vector3.ONE * 0.01)), player.is_on_floor(), player.is_on_ceiling()])
+			st["top"] = maxf(float(st["top"]), player.global_position.y - 1.0 - Y)
+			if player._land_mark != null and player._land_mark.visible:
+				st["mark"] = true
+	at_frame[630] = func():
+		Input.action_release("jump")
+	at_frame[670] = func():
+		print("FEEL F jump under a lintel's corner: feet rose %.2f m (blocked would be about 0.30; clear about 1.0), now x %.2f" % [float(st["top"]), player.global_position.x])
+		print("FEEL G landing mark shown while airborne: %s" % str(st["mark"]))
+	# H: the void-fall safe spot is recorded in low rooms too (it used to need y above -1.5)
+	at_frame[675] = func():
+		var low: float = player.safe_min_y + 0.6
+		_block(Vector3(600, low - 0.5, 0), Vector3(10, 1, 10))
+		player._safe_pos = Vector3.ZERO
+		put.call(Vector3(600, low + 1.02, 0), 0.0)
+		st["low"] = low
+	at_frame[720] = func():
+		var sp: Vector3 = player._safe_pos
+		print("FEEL H stood on ground at y %.1f (lowest room's floor %.1f): safe spot %s" % [float(st["low"]), player.safe_min_y + 1.5, ("recorded at y %.1f" % (sp.y - 1.0)) if sp != Vector3.ZERO else "NOT recorded"])
+	# I: a look at the landing shadow in a real room, mid-jump, looking down
+	at_frame[745] = func():
+		var rg2: RuinGraph = get_tree().get_first_node_in_group("Dungeon").ruin
+		var sp0: Dictionary = rg2.spaces[rg2.start]
+		put.call(Vector3(sp0.center) + Vector3(2.5, 1.05, 2.5), 0.0)
+		player.camera.rotation.x = -0.45
+	at_frame[775] = func():
+		Input.action_press("jump")
+		Input.action_press("forward")
+	at_frame[784] = func():
+		get_viewport().get_texture().get_image().save_png("/tmp/feel_shadow.png")
+	at_frame[792] = func():
+		Input.action_release("jump")
+		Input.action_release("forward")
+	end_frame = 800
