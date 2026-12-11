@@ -531,8 +531,13 @@ func take_hit(attack: Attack) -> bool:
 		sprite.flash(0.05)
 		return false
 	attack.damage *= damage_taken_mult
-	DamageNumber.spawn(get_parent(), num_pos, attack.damage,
-		DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
+	if attack.beat > 1.0:
+		# a combo step on the beat: amber, with its timing multiplier
+		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
+			DamageNumber.CRIT_COLOR if attack.crit else DamageNumber.BEAT_COLOR, attack.crit)
+	else:
+		DamageNumber.spawn(get_parent(), num_pos, attack.damage,
+			DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
 	health_component.damage(attack)
 	Sfx.play_at("enemy_hurt", num_pos)
 	return true

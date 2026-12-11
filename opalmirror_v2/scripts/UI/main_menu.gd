@@ -39,7 +39,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 6)
 	center.add_child(box)
 
-	var title := _label("OPAL MIRROR", 36, C_ACCENT)
+	var title := _label("Opal Mirror", 36, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var sub := _label("a crystal-cave dungeon crawl", 11, C_DIM)
@@ -107,7 +107,7 @@ func _build_class_picker() -> void:
 	back.custom_minimum_size = Vector2(60, 0)
 	back.pressed.connect(func(): _classes.visible = false)
 	top.add_child(back)
-	var head := _label("CHOOSE YOUR CLASS", 14, C_ACCENT)
+	var head := _label("Choose Your Class", 14, C_ACCENT)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(head)

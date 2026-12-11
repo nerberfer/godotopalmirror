@@ -19,7 +19,7 @@ var text := "":
 var color := Color.WHITE
 var alpha := 1.0                 # tween-able fade
 var pop := 1.0                   # tween-able size multiplier (crit punch)
-var font_size := 9               # overlay px; the pixel font is 9 tall, so 9 = crisp 1:1
+var font_size := 9               # size in old pixel-font terms (Game.font_px converts it)
 var show_within := 12.0          # metres
 var full_size_at := 4.0          # distance (m) at which it's drawn at font_size; smaller beyond
 var max_scale := 1.25            # cap when very close
@@ -34,8 +34,10 @@ func _ready() -> void:
 		return
 	_label = Label.new()
 	_label.text = text
-	_label.add_theme_font_override("font", Game.world_font)   # outline baked into the glyphs
-	_label.add_theme_font_size_override("font_size", font_size)
+	_label.add_theme_font_override("font", Game.ui_font)
+	_label.add_theme_font_size_override("font_size", Game.font_px(font_size))
+	_label.add_theme_constant_override("outline_size", 2)
+	_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03, 1.0))
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false

@@ -369,7 +369,7 @@ func _build() -> void:
 	# header
 	var top := HBoxContainer.new()
 	outer.add_child(top)
-	top.add_child(_label("SANDBOX", 12, C_GOLD))
+	top.add_child(_label("Sandbox", 12, C_GOLD))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)

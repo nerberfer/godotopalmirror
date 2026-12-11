@@ -83,7 +83,7 @@ func refresh() -> void:
 	_salvage.set_item(null)
 	if _hover and _popup.visible_for(_hover):
 		_show_popup(_hover)    # the part under the cursor changed (equip / swap)
-	_bag_title.text = "BAG  %d / %d" % [Game.bag_count(), Game.BAG_SIZE]
+	_bag_title.text = "Bag  %d / %d" % [Game.bag_count(), Game.BAG_SIZE]
 	var st: Dictionary = Game.stats
 	var ab: Array[String] = [
 		"Long slide" if st.long_slide else "Slide",
@@ -118,7 +118,7 @@ func _stats_bb() -> String:
 	for row in rows:
 		table += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % row
 	table += "[/table]"
-	var lines: Array[String] = ["[color=#8ee6f2][b]CHARACTER[/b][/color]", table]
+	var lines: Array[String] = ["[color=#8ee6f2][b]Character[/b][/color]", table]
 	var fx: Array[String] = []
 	if st.heal_on_kill > 0.0: fx.append("Heal %d on kill" % st.heal_on_kill)
 	if st.lifesteal > 0.0: fx.append("Lifesteal %d%%" % (st.lifesteal * 100.0))
@@ -255,8 +255,8 @@ func _rich(min_size: Vector2) -> RichTextLabel:
 	r.fit_content = false        # fixed height so hovering never resizes the panel
 	ScrollText.setup(r)          # long text scrolls (mouse wheel) instead of overflowing
 	r.custom_minimum_size = min_size
-	r.add_theme_font_size_override("normal_font_size", 9)
-	r.add_theme_font_size_override("bold_font_size", 9)
+	r.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	r.add_theme_font_size_override("bold_font_size", Game.font_px(9))
 	r.add_theme_color_override("default_color", C_TEXT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
@@ -314,14 +314,14 @@ func _build() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 4)
 	cols.add_child(left)
-	_gear_row(left, "WEAPON", ["head", "haft", "gem"])
-	_gear_row(left, "GEAR", ["armor", "boots", "flask"])
+	_gear_row(left, "Weapon", ["head", "haft", "gem"])
+	_gear_row(left, "Gear", ["armor", "boots", "flask"])
 	# the off-hand row depends on the class
 	match Game.player_class:
-		"guardian": _gear_row(left, "SHIELD  (right mouse)", ["face", "rim", "emblem", "sgem"])
-		"grappler": _gear_row(left, "GRAPPLE  (right mouse)", ["hook", "chain", "glove", "sgem"])
+		"guardian": _gear_row(left, "Shield  (right mouse)", ["face", "rim", "emblem", "sgem"])
+		"grappler": _gear_row(left, "Grapple  (right mouse)", ["hook", "chain", "glove", "sgem"])
 		"arcanist":
-			_gear_row(left, "STAFF", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
 			_spell_keys = _label("", 9, C_DIM)
 			left.add_child(_spell_keys)
 	_abilities = _label("", 9, C_DIM)
@@ -333,7 +333,7 @@ func _build() -> void:
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 4)
 	cols.add_child(mid)
-	_bag_title = _label("BAG", 12, C_HEAD)
+	_bag_title = _label("Bag", 12, C_HEAD)
 	mid.add_child(_bag_title)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -360,7 +360,7 @@ func _build() -> void:
 	# ---- column 3: details
 	var right := VBoxContainer.new()
 	cols.add_child(right)
-	right.add_child(_label("DETAILS", 12, C_HEAD))
+	right.add_child(_label("Details", 12, C_HEAD))
 	_tip = _rich(Vector2(140, 214))
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_tip)

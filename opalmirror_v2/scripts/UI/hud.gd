@@ -75,6 +75,8 @@ var _shop_box: VBoxContainer
 var _shop_info: RichTextLabel
 var _shop_shards: Label          # "You have N coins"
 var _coin_label: Label
+var _cross: TextureRect          # the crosshair (flashes on the combo beat)
+var _cross_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
 var _level_label: Label
 var _xp_bar: ProgressBar
@@ -88,7 +90,9 @@ var _shop_leave := "Descend  >"   # what the shop's last button says / does
 var _shop_on_close: Callable
 var _guard_bar: ProgressBar
 const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
-var _stamina: Control
+var _stamina: Control           # (old top-left meter: hidden, the arcs show stamina now)
+const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
+var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
 var _guard_fill: StyleBoxFlat
 var _flask_label: Label
@@ -222,23 +226,19 @@ func set_health(current: float, maximum: float) -> void:
 	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
 
 func set_stamina(cur: float, mx: float) -> void:
-	if _stamina:
-		_stamina.set_stamina(cur, mx)
+	if _arcs:
+		_arcs.set_stamina(cur, mx)
 
 func flash_stamina() -> void:
-	if _stamina:
-		_stamina.flash()
+	if _arcs:
+		_arcs.flash()
 
 ## Shield guard meter under the health bar (only shown with a shield).
+## The off-hand's resource (shield guard, grapple hooks, spell charges): the lower-right
+## arc by the crosshair.
 func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
-	if _guard_bar == null:
-		return
-	_guard_bar.visible = has_shield
-	if not has_shield:
-		return
-	_guard_bar.max_value = maxf(mx, 1.0)
-	_guard_bar.value = cur
-	_guard_fill.bg_color = Color(0.9, 0.35, 0.25) if broken else Color(0.62, 0.78, 0.95)
+	if _arcs:
+		_arcs.set_offhand(cur, mx, broken, has_shield)
 
 ## Arcanist: the selected spell, under the charge bar ("" hides it).
 func set_spell(text: String, col: Color) -> void:
@@ -351,7 +351,7 @@ func show_message(text: String) -> void:
 
 ## The run's end: through the last floor's mirror.
 func show_victory() -> void:
-	_death_title.text = "THE MIRROR IS BEHIND YOU"
+	_death_title.text = "The Mirror Is Behind You"
 	_death_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d" % [
 		Game.floor_num, Game.level, Game.kills, Game.coins]
@@ -590,10 +590,12 @@ func _build_hud() -> void:
 	_guard_bar.add_theme_stylebox_override("background", gback)
 	_guard_bar.visible = false
 	root.add_child(_guard_bar)
+	_guard_bar.visible = false      # shown by the crosshair arcs now
 	# stamina pips just under the health bar (and the guard bar, when there is one)
 	_stamina = STAMINA_BAR.new()
 	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
 	root.add_child(_stamina)
+	_stamina.visible = false      # shown by the crosshair arcs now
 	_spell_label = _label("", 8, Color.WHITE)
 	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
 	root.add_child(_spell_label)
@@ -619,8 +621,11 @@ func _build_hud() -> void:
 	_place(sh_row, Vector2(1, 0), Vector2(-52, 6))
 	sh_row.add_theme_constant_override("separation", 3)
 	root.add_child(sh_row)
-	sh_row.add_child(_icon(ICON_COIN))
+	var coin_icon := _icon(ICON_COIN)
+	coin_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh_row.add_child(coin_icon)
 	_coin_label = _label("0", 10, Color(1.0, 0.85, 0.35))
+	_coin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh_row.add_child(_coin_label)
 
 	# interaction prompt (just under the crosshair)
@@ -671,6 +676,11 @@ func _build_hud() -> void:
 	var cross := _icon(ICON_CROSS)
 	_place(cross, Vector2(0.5, 0.5), Vector2(-3, -3))
 	root.add_child(cross)
+	_cross = cross
+	# stamina (lower left) and off-hand (lower right) arcs around it
+	_arcs = CROSSHAIR_ARCS.new()
+	cross.add_child(_arcs)                      # drawn around the crosshair's exact centre
+	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
 	_message = _label("", 18, C_TEXT)
@@ -684,6 +694,32 @@ func _build_hud() -> void:
 	root.add_child(_minimap)
 	# the in-game HUD must never catch the mouse (menus have their own controls)
 	_ignore_mouse(root)
+
+## The combo's beat window just opened: the crosshair flashes gold and swells for its length.
+func beat_cue(window: float) -> void:
+	if _cross == null:
+		return
+	if _cross_tw:
+		_cross_tw.kill()
+	_cross.pivot_offset = _cross.size * 0.5
+	_cross.modulate = Color(1.0, 0.85, 0.35)
+	_cross.scale = Vector2.ONE * 1.8
+	_cross_tw = create_tween().set_parallel(true)
+	_cross_tw.tween_property(_cross, "scale", Vector2.ONE, maxf(window, 0.08)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_cross_tw.tween_property(_cross, "modulate", Color.WHITE, maxf(window, 0.08))
+
+
+## A click off the beat: the crosshair ring flashes faintly red.
+func beat_miss() -> void:
+	if _arcs:
+		_arcs.miss()
+
+
+## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
+func beat_hit(streak: int, finisher: bool) -> void:
+	if _arcs and streak > 0:
+		_arcs.ripple(finisher)
+
 
 func _ignore_mouse(n: Node) -> void:
 	if n is Control:
@@ -717,7 +753,7 @@ func _panel(title: String, title_color: Color) -> Array:
 	return [bg, box, t]
 
 func _build_shop_panel() -> Control:
-	var p := _panel("MIRROR MERCHANT", Color(1.0, 0.85, 0.4))
+	var p := _panel("Mirror Merchant", Color(1.0, 0.85, 0.4))
 	var box: VBoxContainer = p[1]
 	_shop_shards = _label("", 8, C_ACCENT)
 	_shop_shards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -735,8 +771,8 @@ func _build_shop_panel() -> Control:
 	ScrollText.setup(_shop_info)        # long descriptions scroll with the mouse wheel
 	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_info.custom_minimum_size = Vector2(170, 196)
-	_shop_info.add_theme_font_size_override("normal_font_size", 9)
-	_shop_info.add_theme_font_size_override("bold_font_size", 9)
+	_shop_info.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	_shop_info.add_theme_font_size_override("bold_font_size", Game.font_px(9))
 	_shop_info.add_theme_color_override("default_color", C_TEXT)
 	_shop_info.text = "[color=#a8a2b4]Hover an item for details.[/color]"
 	row.add_child(_shop_info)
@@ -745,7 +781,7 @@ func _build_shop_panel() -> Control:
 # ---------------- skill tree (K) ----------------
 
 func _build_skill_panel() -> Control:
-	var p := _panel("SKILL TREE", C_ACCENT)
+	var p := _panel("Skill Tree", C_ACCENT)
 	var box: VBoxContainer = p[1]
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -864,7 +900,7 @@ func _show_skill_card(id: String, err: String) -> void:
 
 
 func _build_death_panel() -> Control:
-	var p := _panel("YOU DIED", Color(0.9, 0.3, 0.3))
+	var p := _panel("You Died", Color(0.9, 0.3, 0.3))
 	var box: VBoxContainer = p[1]
 	_death_title = p[2]
 	_death_stats = _label("", 10)
@@ -882,7 +918,7 @@ func _build_death_panel() -> Control:
 	return p[0]
 
 func _build_pause_panel() -> Control:
-	var p := _panel("PAUSED", C_TEXT)
+	var p := _panel("Paused", C_TEXT)
 	var box: VBoxContainer = p[1]
 	var resume := _button("Resume  (Esc)")
 	resume.pressed.connect(_close_pause)

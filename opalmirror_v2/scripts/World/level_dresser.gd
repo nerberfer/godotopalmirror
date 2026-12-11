@@ -92,7 +92,7 @@ func _use(t: Dictionary) -> void:
 func _sign(i: int) -> void:
 	var l := ReadableLabel.new()
 	var t: Dictionary = room_themes.get(i, theme)
-	l.text = "%s\n%s" % [String(t.name).to_upper(), roles[i].replace("_", " ")]
+	l.text = "%s\n%s" % [String(t.name), roles[i].replace("_", " ")]
 	l.font_size = 12
 	l.show_within = 30.0
 	l.full_size_at = 7.0

@@ -19,9 +19,16 @@ class_name MeleeCombo
 ##    step 2. Air steps can hold you up briefly (air combos).
 ##  - Cancels: dashing or jumping during a step's recovery ends it at once; press within
 ##    RESUME_TIME and the chain carries on from the next step.
-##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
-##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
-##    Holding the button never counts, so holding stays the easy way to play.
+##  - Rhythm: a click from the moment the blade can hit through the follow-through (and a
+##    moment into the hold) is "on the beat" - you click on impact: the next step winds up faster and hits harder, and its trail glows.
+##    The chain only moves on with a timed click: a click off the beat (or holding the
+##    button) starts the combo over from step 1, and only the first click per step counts.
+##    A faint ring closes in on the crosshair from the start of each step and lands as the
+##    beat window opens; it grows warmer and stronger with the streak (orange when the next
+##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
+##    streak) marks a timed step, and its damage numbers are amber with the multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
+##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
+##    hit-stop). Timed steps that connect hand back stamina (a finisher more).
 ##
 ## Forgiving wall stops:
 ##  1. When a step starts, a shape whose path is blocked by a close wall is swapped for its
@@ -47,9 +54,19 @@ const EXTRA_TARGET := [1.0, 0.85, 0.7]   # damage for the 1st, 2nd, 3rd+ enemy i
 const ATTACK_MOVE := 0.82        # move speed while winding up / striking
 const HIT_FROM := 0.3            # the blade must be this far along its path before it can hit...
 const WALL_FROM := 0.2           # ...or glance off a wall
+const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
+                                 # swings with a beat window you can actually aim for
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
+const BEAT_FROM := HIT_FROM      # the beat window opens as the blade can first hit (this far into
+                                 # the strike), so you click on impact...
+const BEAT_HOLD := 0.05          # ...and stays open through the follow-through and this long into the hold
 const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
-const PERFECT_DMG := 1.12        # ...and hits this much harder
+const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
+const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
+const FINISHER_STAGGER := 0.7
+const FINISHER_STOP := 0.05      # extra hit-stop
+const BEAT_STAMINA := 0.25       # stamina back when a timed step connects...
+const FINISHER_STAMINA := 0.5    # ...and when a finisher does
 const WEAKSPOT := 0.7            # contact above this share of the body's height = head
 const WHOOSH_LEAD := 0.11
 
@@ -70,6 +87,11 @@ var _buffered := false
 var _held := false
 var _perfect := false            # this step was chained on the beat
 var _perfect_next := false
+var streak := 0                  # timed steps in a row (0 = none)
+var _finisher := false           # this step is a finisher (last of the chain, on the beat)
+var _cued := false               # (unused: the approach ring replaced the flash)
+var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
+var _refunded := false           # stamina already handed back for this step
 var _resume_i := -1
 var _resume_t := 0.0
 var _freeze := 0.0
@@ -131,7 +153,9 @@ func press() -> void:
 		pass                                         # mashing during the wind-up does nothing
 	else:
 		if not _buffered:
-			_perfect_next = _on_the_beat()
+			_perfect_next = _on_the_beat()     # only the first click counts: no fishing for the beat
+			if not _perfect_next:
+				player.get_tree().call_group("HUD", "beat_miss")
 		_buffered = true
 
 
@@ -153,11 +177,40 @@ func _new_chain() -> void:
 	_start_step()
 
 
+## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
+func _beat_mult() -> float:
+	if not _perfect:
+		return 1.0
+	var m: float = float(PERFECT_DMG[mini(streak - 1, PERFECT_DMG.size() - 1)])
+	return m * (FINISHER_DMG if _finisher else 1.0)
+
+
+## For the HUD's approach ring: x = how close the beat window is (0 when the step starts,
+## 1 when it opens), y = 1 while it's open. x < 0: no beat coming (no next step, already
+## clicked, recovering).
+## True if the next step of the chain would be its last (so timing it makes a finisher).
+func finisher_next() -> bool:
+	return _ctx == "" and step_i + 2 == _chain().size() or (_ctx != "" and _chain().size() == 2)
+
+
+func beat_state() -> Vector2:
+	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
+		return Vector2(-1.0, 0.0)
+	var open_at := _wind_len + float(_step.active) * BEAT_FROM
+	if _clock < open_at:
+		return Vector2(_clock / open_at, 0.0)
+	if _on_the_beat():
+		return Vector2(1.0, 1.0)
+	return Vector2(-1.0, 0.0)
+
+
 func _on_the_beat() -> bool:
+	if phase == "active":
+		return _t >= float(_step.active) * BEAT_FROM
 	if phase == "follow":
-		return _t >= float(_step.follow) * 0.45
+		return true
 	if phase == "hold":
-		return _t <= 0.1
+		return _t <= BEAT_HOLD
 	return false
 
 
@@ -196,9 +249,19 @@ func _start_step() -> void:
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
 	var base_speed := float(ItemDB.HEADS[_head()].speed)
-	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1)
+	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * TEMPO
 	_perfect = _perfect_next
 	_perfect_next = false
+	streak = streak + 1 if _perfect else 0
+	_finisher = _perfect and _ctx == "" and not _can_chain()
+	_cued = false
+	_refunded = false
+	_clock = 0.0
+	if _perfect:
+		Sfx.play("perfect_block", -7.0 if not _finisher else -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
+		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
+	elif streak == 0:
+		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
 	_from_pose = _pose if phase != "" else IDLE_POSE
 	phase = "wind"
@@ -237,6 +300,7 @@ func _physics_process(delta: float) -> void:
 		_apply_pose(clampf(_freeze / maxf(_freeze_len, 0.001), 0.0, 1.0))
 		return
 	_t += delta * _speed
+	_clock += delta * _speed
 	match phase:
 		"wind":
 			var k := _ease_in_out(clampf(_t / _wind_len, 0.0, 1.0))
@@ -255,14 +319,18 @@ func _physics_process(delta: float) -> void:
 			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			if _t >= float(_step.follow):
 				viewmodel.combo_trail(false)
-				if _buffered and _can_chain():
+				if _buffered and _can_chain() and _perfect_next:
 					_chain_next()
+				elif _buffered:
+					_restart_chain()                 # clicked off the beat: the combo starts over
 				else:
 					_next_phase("hold")
 		"hold":
 			_pose = _shape.follow
-			if _buffered and _can_chain():
+			if _buffered and _can_chain() and _perfect_next:
 				_chain_next()
+			elif _buffered:
+				_restart_chain()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
@@ -277,6 +345,12 @@ func _physics_process(delta: float) -> void:
 			_glance_anim()
 	if phase != "":
 		_apply_pose(0.0)
+
+
+## Clicked off the beat (or held the button): the next swing is the first of the combo again.
+func _restart_chain() -> void:
+	_perfect_next = false
+	_new_chain()
 
 
 func _chain_next() -> void:
@@ -425,7 +499,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var crit_any := false
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
-		var mult: float = float(_step.dmg) * fall * (PERFECT_DMG if _perfect else 1.0)
+		var mult: float = float(_step.dmg) * fall * _beat_mult()
 		var contact := _contact_point(enemy, eye, b)
 		var head_hit := false
 		if _step.get("weakspot", false):
@@ -434,8 +508,10 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
+		player.melee_beat = _beat_mult() if _perfect else 0.0
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood), "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits, head_hit)
+		player.melee_beat = 0.0
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
 		if res.get("crit", false):
@@ -447,10 +523,20 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.apply_slow(float(_step.slow), 2.0)
 			if _step.get("expose", false):
 				enemy.set_meta("exposed", true)
-	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1)
+	if _finisher:
+		for enemy in landed_now:
+			if not enemy.is_dead:
+				enemy.stagger(FINISHER_STAGGER)
+		player.add_shake(0.3)
+		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
+	if _perfect and not _refunded:
+		_refunded = true
+		player.stamina = minf(player.stamina + (FINISHER_STAMINA if _finisher else BEAT_STAMINA), player._stamina_max())
+	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1) \
+		+ (FINISHER_STOP if _finisher else 0.0)
 	if _freeze_len > 0.0 and _hits > landed_now.size():
 		hs = 0.03                                    # already froze earlier in this swing
-	hs = minf(hs, HITSTOP_CAP)
+	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
 	_freeze = hs
 	_freeze_len = hs
 	for enemy in landed_now:

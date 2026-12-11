@@ -223,6 +223,7 @@ const FOV_CHANGE = 1.5
 var gravity = 9.8
 var alive := true
 var _shake := 0.0
+var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
 var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
@@ -1105,6 +1106,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push
+	atk.beat = melee_beat
 	var wounded: bool = enemy.take_hit(atk)
 	# gem effects
 	if st.burn > 0.0:
