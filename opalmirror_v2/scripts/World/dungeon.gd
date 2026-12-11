@@ -1796,6 +1796,7 @@ func _ready_ruin() -> void:
 	b.roof = roof
 	b.props = entities
 	b.theme = theme
+	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
 	b.build()
 	var st: Dictionary = ruin.spaces[ruin.start]
 	# until the colliders exist, hold the player just inside the first doorway (always kept
@@ -1817,8 +1818,10 @@ func _ready_ruin() -> void:
 		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	_place_ruin_player(st)
 	b.place_torches(get_world_3d().direct_space_state)
+	b.place_rubble(get_world_3d().direct_space_state)
+	await get_tree().physics_frame                # (the rubble's boxes, before anything is placed round them)
+	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell
 	lod.wait_time = 0.25
@@ -2021,6 +2024,17 @@ func _fps_readout() -> void:
 var _taken: Array = []          # spots already used by spawns (so nothing stacks)
 
 ## Rooms per floor: 6 or 7 on floor 1, growing to 9.
+## How ruined a floor is (1 worn, 2 ruined, 3 collapsed): deeper floors are further gone,
+## and now and then a floor is a step better or worse kept than its depth.
+static func ruin_level_for_floor(f: int, seed_v: int) -> int:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_v + 5
+	var lvl := 1 + (f - 1) / 3
+	var x := r.randf()
+	lvl += -1 if x < 0.15 else (1 if x > 0.85 else 0)
+	return clampi(lvl, 1, 3)
+
+
 static func ruin_rooms_for_floor(f: int) -> int:
 	return clampi(6 + randi() % 2 + (f - 1) / 3, 6, 9)
 

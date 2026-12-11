@@ -40,6 +40,8 @@ func _ready() -> void:
 				Game.set_meta("ruin_rooms_test", int(arg.trim_prefix("rooms=")))
 			if arg.begins_with("seed="):
 				Game.set_meta("ruin_seed", int(arg.trim_prefix("seed=")))
+			if arg.begins_with("ruin="):
+				Game.set_meta("ruin_level_test", int(arg.trim_prefix("ruin=")))
 		if scenario.begins_with("floor"):
 			# a real floor (not the sandbox): "floor3", "floor2shop"
 			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("mapcost").trim_suffix("shop"))
@@ -367,6 +369,60 @@ func _setup() -> void:
 					var ok: bool = (u > gp[2] or st.has("landed")) and (player.global_position.y > gp[4] or st.has("landed"))
 					print("BRIDGE gap %d (%d span%s, %.1f m, %s): %s  (ended %.1f m past the edge, y %.1f)" % [gi, gp[3], "s" if gp[3] > 1 else "", gp[2], "jump + air dash" if gp[3] >= 2 else "running jump", "made it" if ok else "FELL", u, player.global_position.y - gp[4]])
 			end_frame = 170 + gaps.size() * 160
+			return
+		if scenario == "ruinrubble":
+			# look at each fallen heap and a few mounds, then climb every heap to its terrace
+			var rb = dg.ruin_builder
+			var n_heap: int = rb.rubble_routes.size()
+			print("RUBBLE floor level %d, rooms %s, heaps %d, mounds %d" % [rb.ruin_base, str(rb.room_ruin), n_heap, rb.rubble_spots.size() - n_heap])
+			var lamp := OmniLight3D.new()
+			lamp.omni_range = 14.0
+			lamp.light_energy = 1.2
+			player.add_child(lamp)
+			lamp.position = Vector3(0, 1.6, 0)
+			var views := []
+			for r in rb.rubble_routes:
+				var foot: Vector3 = r[0]
+				var out: Vector3 = r[1]
+				views.append([foot + out * 5.0 + out.cross(Vector3.UP) * 2.5 + Vector3.UP * 0.2, foot + Vector3.UP * 1.6])
+				views.append([foot - out * 2.5 + Vector3.UP * float(r[2]), foot + out * 4.0])          # from the terrace, down the gap
+			for k in range(n_heap, mini(rb.rubble_spots.size(), n_heap + 3)):
+				var sp: Vector3 = rb.rubble_spots[k]
+				var dd := Vector3(1, 0, 0.6).normalized()
+				views.append([sp + dd * 4.0 + Vector3.UP * 0.3, sp + Vector3.UP * 0.4])
+			for i in views.size():
+				var v: Array = views[i]
+				at_frame[20 + i * 14] = func():
+					player.global_position = v[0] + Vector3.UP * 1.0
+					player.velocity = Vector3.ZERO
+					dg._ruin_lod_tick()
+					var to: Vector3 = v[1] - v[0] - Vector3.UP * 1.6
+					player.head.rotation.y = atan2(-to.x, -to.z)
+					player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+				at_frame[32 + i * 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/rubble_%02d.png" % i)
+			var t0 := 40 + views.size() * 14
+			for k in n_heap:
+				var r: Array = rb.rubble_routes[k]
+				var foot: Vector3 = r[0]
+				var out: Vector3 = r[1]
+				var h: float = r[2]
+				var tk := t0 + k * 260
+				at_frame[tk] = func():
+					player.global_position = foot + out * 5.0 + Vector3.UP * 1.1
+					player.velocity = Vector3.ZERO
+					player.head.rotation.y = atan2(out.x, out.z)
+					player.camera.rotation.x = 0.0
+					Input.action_press("forward")
+				for j in 8:
+					at_frame[tk + 20 + j * 28] = func(): Input.action_press("jump")
+					at_frame[tk + 24 + j * 28] = func(): Input.action_release("jump")
+				at_frame[tk + 250] = func():
+					Input.action_release("forward")
+					var up: float = player.global_position.y - 1.0 - foot.y
+					var past: float = -(player.global_position - foot).dot(out)
+					var ok := up > h - 0.3 and past > 0.3
+					print("RUBBLE climb %d %s: feet %.2f of %.1f m up, %.1f m past the edge" % [k, "ok" if ok else "FAILED", up, h, past])
+			end_frame = t0 + n_heap * 260 + 20
 			return
 		if scenario == "ruinclimb":
 			# walk the player up every hallway flight and every terrace stair (holding forward,

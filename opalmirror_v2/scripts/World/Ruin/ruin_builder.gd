@@ -31,6 +31,28 @@ const FLOORS := {
 }
 
 var g: RuinGraph
+## How ruined the floor is: 1 worn, 2 ruined, 3 collapsed (set by the dungeon from the
+## floor's depth). Each room sits at the floor's level or one step either side.
+var ruin_base := 1
+var room_ruin: Array = []       # room index -> its level (1..3)
+var _ruin := 1                  # the level of the room or hallway being built
+var _wear := RandomNumberGenerator.new()   # its own stream, so the layout never shifts with it
+const RUIN_NAMES := ["", "worn", "ruined", "collapsed"]
+## kit pieces with worn variants (<piece>_worn / _ruined / _collapsed), and how often each
+## stage turns up at each level: [intact, worn, ruined, collapsed]
+const WEARS := {"balustrade": true, "arch_arcade": true}
+const WEAR_MIX := [[], [0.45, 0.45, 0.1, 0.0], [0.1, 0.3, 0.45, 0.15], [0.0, 0.15, 0.4, 0.45]]
+var _force_stage := -1           # (set just before a _kit call: that piece's stage of wear)
+## the chance a terrace has a route up its wall: a heap of fallen stone under a gap where
+## the balustrade fell, by level; and how many loose mounds of it lie about a room
+const ROUTE_CHANCE := [0.0, 0.0, 0.4, 0.6]
+const MOUNDS := [[0.0, 0.0], [0.0, 0.3], [1.0, 0.4], [2.0, 0.5]]   # [sure, chance of one more]
+const STONES := ["rubble_block_a", "rubble_block_b", "rubble_block_c"]
+const STONE_H := {"rubble_block_a": 0.45, "rubble_block_b": 0.5, "rubble_block_c": 0.4, "rubble_slab": 0.3}
+var rubble_routes: Array = []    # [foot (floor, at the wall's face), out (away from the wall), height, group, wall texture]
+var rubble_spots: Array = []     # where heaps and mounds went (heaps first), for tests
+## the share of a room's wall torches that have burnt out, by level (at least half stay lit)
+const DARK_SHARE := [0.0, 0.15, 0.3, 0.45]
 var solid: Node3D        # under the navigation region: walls, floors, piers
 var roof: Node3D         # outside it: ceilings (so their tops never bake as floor)
 var props: Node3D        # torches and braziers
@@ -42,6 +64,7 @@ var _ramp := SurfaceTool.new()        # collision only
 var _mats := {}
 var _meshes := {}         # kit piece -> Mesh
 var _faces := {}          # kit piece -> PackedVector3Array (for collision)
+var _boxes := {}          # kit piece -> Array of [BoxShape3D, local Transform3D] (pieces that carry col_box nodes)
 var _inst := {}           # "piece|texture" -> Array[Transform3D]
 var _bodies: Array = []   # [shape, Transform3D]
 var _room := {"wall": "Bricks076A", "floor": "Ground103"}
@@ -55,6 +78,12 @@ const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either
 
 func build() -> void:
 	rng.seed = g.rng.seed + 17
+	_wear.seed = g.rng.seed + 31
+	ruin_base = clampi(ruin_base, 1, 3)
+	room_ruin.clear()
+	for si in g.spaces.size():
+		var r := _wear.randf()
+		room_ruin.append(clampi(ruin_base + (-1 if r < 0.25 else (1 if r > 0.75 else 0)), 1, 3))
 	_ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# floors: rooms joined wall to wall, and rooms linked on the same level, share one floor
 	# stone (picked for the group's first room), so walking between them never jumps from
@@ -79,6 +108,7 @@ func build() -> void:
 		var s: Dictionary = g.spaces[si]
 		_group = "s%d" % si
 		group_rooms[_group] = [si]
+		_ruin = room_ruin[si]
 		var cave: bool = s.kind == "cavern"
 		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
 		s.floor_tex = group_floor[top.call(top, si)]
@@ -95,6 +125,7 @@ func build() -> void:
 		var l: Dictionary = g.links[li]
 		_group = "l%d" % li
 		group_rooms[_group] = [l.a, l.b]
+		_ruin = maxi(room_ruin[l.a], room_ruin[l.b])
 		_use(g.spaces[l.a])
 		_hall(l)
 	_hang_braziers()
@@ -299,6 +330,20 @@ func _mesh(piece: String) -> Mesh:
 		var mi := n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		_meshes[piece] = mi.mesh
 		_faces[piece] = mi.mesh.get_faces()
+		# worn pieces carry their own simple collision: one box per stone, as empty nodes
+		# named col_box_<n> whose scale is the box's size (see tools/kit/glb_boxes.py)
+		var bx := []
+		for e: Node in n.find_children("col_box*", "Node3D", true, false):
+			var xf := Transform3D()
+			var at: Node = e
+			while at != n:
+				xf = (at as Node3D).transform * xf
+				at = at.get_parent()
+			var box := BoxShape3D.new()
+			box.size = xf.basis.get_scale()
+			bx.append([box, Transform3D(xf.basis.orthonormalized(), xf.origin)])
+		if not bx.is_empty():
+			_boxes[piece] = bx
 		n.free()
 	return _meshes[piece]
 
@@ -306,15 +351,36 @@ func _mesh(piece: String) -> Mesh:
 ## Place a kit piece. collide: "mesh" (exact, only for unscaled pieces), "none", or
 ## [Shape3D, local Transform3D].
 func _kit(piece: String, xf: Transform3D, collide = "mesh") -> void:
+	if WEARS.has(piece):
+		var stage := _wear_stage() if _force_stage < 0 else _force_stage
+		_force_stage = -1
+		if stage > 0:
+			piece += "_" + RUIN_NAMES[stage]
+			if _wear.randf() < 0.5:                 # seen from the other side (the pieces are symmetric front to back)
+				xf.basis = xf.basis * Basis(Vector3.UP, PI)
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + String(_room.wall), []).append(xf)
-	if collide is String and collide == "mesh":
+	if collide is String and collide == "mesh" and _boxes.has(piece):
+		for b in _boxes[piece]:
+			_bodies.append([b[0], xf * b[1], piece])
+	elif collide is String and collide == "mesh":
 		var sh := ConcavePolygonShape3D.new()
 		sh.set_faces(_faces[piece])
 		sh.backface_collision = true
 		_bodies.append([sh, xf, piece])
 	elif collide is Array:
 		_bodies.append([collide[0], xf * collide[1]])
+
+
+## Which stage of wear the next piece is at, for the current room's level.
+func _wear_stage() -> int:
+	var mix: Array = WEAR_MIX[_ruin]
+	var r := _wear.randf()
+	for k in mix.size():
+		r -= float(mix[k])
+		if r <= 0.0:
+			return k
+	return mix.size() - 1
 
 
 static func _upright(at: Vector3, yaw: float = 0.0, sy: float = 1.0) -> Transform3D:
@@ -614,6 +680,143 @@ var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the va
 var _hang_pending := []
 var _sconces: Dictionary = {}   # group -> wall torches' iron sconces
 
+## Fallen stone, put in once the level's collision exists (so it lands on real floor):
+## heaps under the terrace edges marked in rubble_routes, stepped so they climb to the top,
+## and loose mounds lying about the more ruined rooms, low enough to vault and fight round.
+## Each stone collides as its own box.
+func place_rubble(space: PhysicsDirectSpaceState3D) -> void:
+	var xs := {}                  # "group|piece|texture" -> Array[Transform3D]
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	solid.add_child(body)
+	var put := func(piece: String, xf: Transform3D, grp: String, tex: String) -> void:
+		_mesh(piece)
+		xs.get_or_add(grp + "|" + piece + "|" + tex, []).append(xf)
+		for b in _boxes.get(piece, []):
+			var cs := CollisionShape3D.new()
+			cs.shape = b[0]
+			cs.transform = xf * b[1]
+			body.add_child(cs)
+	for r in rubble_routes:
+		_rubble_heap(put, r[0], r[1], float(r[2]), String(r[3]), String(r[4]))
+		rubble_spots.append(r[0])
+	var ball := SphereShape3D.new()
+	ball.radius = 1.5
+	for si in g.spaces.size():
+		var s: Dictionary = g.spaces[si]
+		if s.kind == "chasm":
+			continue                                  # (its bridge is drama enough, and stone would block it)
+		var m: Array = MOUNDS[room_ruin[si]]
+		var n := int(m[0]) + (1 if _wear.randf() < float(m[1]) else 0)
+		_use(s)
+		var placed := []
+		for tries in n * 12:
+			if placed.size() >= n:
+				break
+			var a := _wear.randf() * TAU
+			var rr := sqrt(_wear.randf()) * float(s.radius) * 0.65
+			var p := Vector3(s.center.x + cos(a) * rr, s.center.y, s.center.z + sin(a) * rr)
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 1.0, 1)
+			var hit := space.intersect_ray(q)
+			if hit.is_empty() or absf(hit.position.y - s.center.y) > 0.25 or hit.normal.y < 0.95:
+				continue                              # not the room's own floor (a stair, a dais, a drop)
+			var gp: Vector3 = hit.position
+			if not _clear(gp, 1.5):
+				continue
+			var pq := PhysicsShapeQueryParameters3D.new()
+			pq.shape = ball
+			pq.transform = Transform3D(Basis(), gp + Vector3.UP * 1.7)
+			pq.collision_mask = 1
+			if not space.intersect_shape(pq, 1).is_empty():
+				continue                              # room to walk round it: no wall, pier or prop near
+			var crowd := false
+			for ns in nospawn:
+				if Vector2(gp.x, gp.z).distance_to(ns[0]) < float(ns[1]) + 1.5:
+					crowd = true
+			for o: Vector3 in placed:
+				if o.distance_to(gp) < 5.0:
+					crowd = true
+			if crowd:
+				continue
+			placed.append(gp)
+			rubble_spots.append(gp)
+			_rubble_mound(put, gp, room_ruin[si], "s%d" % si, String(s.wall_tex))
+	for key: String in xs:
+		var grp := key.get_slice("|", 0)
+		var arr: Array = xs[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh(key.get_slice("|", 1))
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _mat("kit", key.get_slice("|", 2))
+		solid.add_child(mmi)
+		details.get_or_add(grp, []).append(mmi)
+
+
+## A heap of fallen stone against a wall, climbing in steps (each a slab on stacked blocks)
+## to within a jump of its top: foot is on the floor at the wall's face, out points away.
+func _rubble_heap(put: Callable, foot: Vector3, out: Vector3, h: float, grp: String, tex: String) -> void:
+	var across := out.cross(Vector3.UP)
+	var face := Basis(across, Vector3.UP, -out)          # the stones' long side along the wall
+	var n_steps := maxi(1, ceili((h - 1.0) / 0.8))
+	var step := (h - 0.65) / n_steps                      # the last step leaves 0.65 m: one jump to the top
+	for i in n_steps:
+		var top := h - 0.65 - step * i                    # nearest the wall: highest
+		var c := foot + out * (0.75 + i * 1.0)
+		var yaw := _wear.randf_range(-0.12, 0.12)
+		var b := face * Basis(Vector3.UP, yaw)
+		put.call("rubble_slab", Transform3D(b, c + Vector3.UP * (top - 0.3)), grp, tex)
+		# blocks stacked under it, two side by side, down to the floor
+		for sd: float in [-0.38, 0.38]:
+			var y := top - 0.3 + 0.04
+			while y > 0.02:
+				var pc: String = STONES[_wear.randi() % 2]           # (the shorter blocks: a and b)
+				y -= float(STONE_H[pc])
+				var bb := face * Basis(Vector3.UP, _wear.randf_range(-0.25, 0.25) + (PI * 0.5 if _wear.randf() < 0.3 else 0.0))
+				put.call(pc, Transform3D(bb, c + across * sd + out * _wear.randf_range(-0.08, 0.08) + Vector3.UP * maxf(y, -0.15)), grp, tex)
+				y += 0.03
+	# and stones that rolled further out
+	for k in 3:
+		var pc: String = STONES[_wear.randi() % STONES.size()]
+		var p := foot + out * (0.75 + n_steps * 1.0 + _wear.randf_range(0.2, 1.4)) + across * _wear.randf_range(-1.6, 1.6)
+		var lean := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, _wear.randf_range(-0.2, 0.2))
+		put.call(pc, Transform3D(lean, p + Vector3.DOWN * 0.06), grp, tex)
+
+
+## A loose mound of fallen stone on a room's floor: a ring of blocks leaning together, and
+## (in the more ruined rooms) one more lying across their tops. About knee to waist high.
+func _rubble_mound(put: Callable, at: Vector3, level: int, grp: String, tex: String) -> void:
+	var n := 3 + _wear.randi() % 2 + (1 if level >= 3 else 0)
+	var a0 := _wear.randf() * TAU
+	for i in n:
+		var a := a0 + TAU * i / n + _wear.randf_range(-0.3, 0.3)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var pc: String = STONES[_wear.randi() % STONES.size()]
+		var tang := d.cross(Vector3.UP)
+		var b := Basis(tang, _wear.randf_range(0.05, 0.22)) * Basis(Vector3.UP, a + _wear.randf_range(-0.6, 0.6))
+		put.call(pc, Transform3D(b, at + d * _wear.randf_range(0.45, 0.75) + Vector3.DOWN * 0.05), grp, tex)
+	if level >= 2 or _wear.randf() < 0.5:
+		var pc: String = ["rubble_slab", "rubble_block_c", "rubble_block_a"][_wear.randi() % 3]
+		var b := Basis(Vector3.UP, _wear.randf() * TAU) * Basis(Vector3.RIGHT, _wear.randf_range(-0.08, 0.08))
+		put.call(pc, Transform3D(b, at + Vector3.UP * 0.36), grp, tex)
+
+
+## The ruin level of a build group ("s<i>" a room, "l<i>" a hallway).
+func _group_ruin(grp: String) -> int:
+	var rs: Array = group_rooms.get(grp, [])
+	var lvl := ruin_base
+	if not rs.is_empty():
+		lvl = 0
+		for r in rs:
+			lvl = maxi(lvl, int(room_ruin[r]) if r < room_ruin.size() else ruin_base)
+	return lvl
+
+
 func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 	out.y = 0.0
 	torches.append([on, out.normalized(), h, _group])
@@ -621,6 +824,7 @@ func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 
 func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 	var placed: Array[Vector3] = []
+	var lit := []                 # [at, out, surf, group]
 	for t in torches:
 		var on: Vector3 = t[0]
 		var out: Vector3 = t[1]
@@ -643,10 +847,34 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		if crowded:
 			continue
 		placed.append(at)
+		lit.append([at, out, surf, String(t[3])])
+	# the more ruined the room, the more of its torches have burnt out (an empty sconce
+	# stays on the wall); at least half of them, and never the last one, still burn
+	var by_grp := {}
+	for k in lit.size():
+		by_grp.get_or_add(String(lit[k][3]), []).append(k)
+	var dark := {}
+	for grp: String in by_grp:
+		var ks: Array = by_grp[grp]
+		var lvl := _group_ruin(grp)
+		var n := mini(roundi(ks.size() * DARK_SHARE[lvl]), ks.size() / 2)
+		for i in n:
+			var j := i + _wear.randi() % (ks.size() - i)
+			var tmp = ks[i]; ks[i] = ks[j]; ks[j] = tmp
+			dark[ks[i]] = true
+	for k in lit.size():
+		var at: Vector3 = lit[k][0]
+		var out: Vector3 = lit[k][1]
+		var surf: Vector3 = lit[k][2]
+		var grp := String(lit[k][3])
+		if dark.has(k):
+			var side0 := Vector3.UP.cross(out).normalized()
+			_sconces.get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
+			continue
 		var tch = TORCH_SCENE.instantiate()
 		props.add_child(tch)
 		tch.global_position = at
-		details.get_or_add(String(t[3]), []).append(tch)
+		details.get_or_add(grp, []).append(tch)
 		# these rooms are tall: the light carries up the walls and into the vault and fades out
 		# gradually (a short range ends in a hard line partway up the wall)
 		var lt := tch.get_node("OmniLight3D") as OmniLight3D
@@ -663,7 +891,7 @@ func place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		fs.visibility_range_end = 34.0            # the flame goes with its light
 		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
 		var side := Vector3.UP.cross(out).normalized()
-		_sconces.get_or_add(String(t[3]), []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
+		_sconces.get_or_add(grp, []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
 	for grp: String in _sconces:
 		var xs: Array = _sconces[grp]
 		var mm := MultiMesh.new()
@@ -1083,16 +1311,41 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		for sd: float in [-1.0, 1.0]:                              # torches flanking the stair foot
 			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -fa, 2.0)
 	var n_bal := int(floor(W / 2.0))
+	var gaps := []
+	var far_ok := []          # slots well clear of the stairs and galleries: where a heap may climb
 	for k in n_bal:
 		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
 		var gap := false
+		var near := false
 		for f in flights:
 			if absf(v - f[0]) < f[1] * 0.5 + 0.9:
 				gap = true
+			if absf(v - f[0]) < f[1] * 0.5 + 3.5:
+				near = true
 		for sd: float in gal_sides:
 			if v * sd > hw - 2.6:
 				gap = true
-		if not gap:
+			if v * sd > hw - 5.0:
+				near = true
+		if absf(v) > hw - 2.5:
+			near = true
+		gaps.append(gap)
+		if not gap and not near:
+			far_ok.append(k)
+	# now and then the balustrade has fallen from the terrace's edge and lies heaped at the
+	# foot of the wall: a way up without the stair
+	var route := -1
+	if not far_ok.is_empty() and _wear.randf() < ROUTE_CHANCE[_ruin]:
+		route = far_ok[_wear.randi() % far_ok.size()]
+		var v_r := -n_bal * 2.0 * 0.5 + (route + 0.5) * 2.0
+		rubble_routes.append([at.call(split, v_r), -fa, th, _group, String(_room.wall)])
+	for k in n_bal:
+		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
+		if k == route:
+			continue
+		if not gaps[k]:
+			if route >= 0 and absi(k - route) == 1:
+				_force_stage = 3                       # what's left either side of the fall
 			_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th)))
 	nospawn.append([Vector2(at.call(split + 0.6, 0).x, at.call(split + 0.6, 0).z), 0.0])
 

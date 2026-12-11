@@ -12,7 +12,7 @@ os.makedirs(OUT, exist_ok=True)
 R = random.Random(11)
 BEVEL = 0.035                       # style B chamfer width (m)
 CAP, CAP_COMPLEX = 1000, 1200       # triangle budgets; the bigger one for moulded pieces
-COMPLEX = ('brazier_bowl', 'arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
+COMPLEX = ('_worn', 'brazier_bowl', 'arch', 'capital', 'doorway', 'window', 'alcove', 'balcony', 'great_', 'spiral', 'dais', 'gallery')
 NO_BEVEL = ('stair_step',)          # scaled in every direction in game: a chamfer would stretch
 NO_CHAMFER = ('brazier_bowl', 'brazier_chain', 'brazier_anchor', 'torch_sconce')   # round iron: no chamfers (still shaded)
 
@@ -21,6 +21,11 @@ class M:
     """Geometry for one piece."""
     def __init__(self):
         self.bm = bmesh.new()
+        self.members = []           # slender parts (for wear: where a snap can happen)
+        self.blocks = False
+
+    def _member(self, kind, at, length, thick):
+        self.members.append({'kind': kind, 'at': at, 'length': length, 'thick': thick, 'slender': length > 3.0 * thick})
 
     def v(self, p):
         return self.bm.verts.new(p)
@@ -42,6 +47,10 @@ class M:
                 self.f((a[i], a[j], b[j], b[i]))
         if caps:
             self.f(rings[0][::-1]); self.f(rings[-1])
+        z0, z1 = prof[0][0], prof[-1][0]
+        if caps and z1 > z0:
+            rmax = max(r for z, r in prof)
+            self._member('up', lambda t, at=at.copy(), z0=z0, z1=z1: (at + Vector((0, 0, z0 + (z1 - z0) * t)), Vector((0, 0, 1))), z1 - z0, 2 * rmax)
         return rings
 
     def box(self, c, h, rot=0.0, tilt=Vector()):
@@ -50,21 +59,47 @@ class M:
              for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
         for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
             self.f([p[k] for k in q])
+        k = max(range(3), key=lambda i: h[i])
+        ax = Vector((0, 0, 0)); ax[k] = 1.0
+        d = (m @ ax.to_4d()).to_3d().normalized()
+        second = sorted(h)[1]
+        kind = 'up' if abs(d.z) > 0.7 else 'beam'
+        self._member(kind, lambda t, c=Vector(c), d=d, hk=h[k], kind=kind: ((c - d * hk + d * 2 * hk * t) if kind == 'beam' else (c - d * hk + d * 2 * hk * t), d if d.z >= 0 else -d), 2 * h[k], 2 * second)
 
-    def sweep(self, path, normals, profile, closed=True):
-        """Sweep a 2D profile [(u, v)] along a path; u runs along the given normal, v across (Y)."""
-        rings = []
+    def sweep(self, path, normals, profile, closed=True, stones=0):
+        """Sweep a 2D profile [(u, v)] along a path; u runs along the given normal, v across (Y).
+        stones: build it as separate blocks of this many segments each (an arch of voussoirs,
+        each its own closed stone), for pieces that will be worn."""
+        ring_pts = []
         for k, p in enumerate(path):
             t = (path[min(k + 1, len(path) - 1)] - path[max(k - 1, 0)]).normalized()
             n = normals[k]
             b = t.cross(n).normalized()
-            rings.append([self.v(p + n * u + b * w) for u, w in profile])
+            ring_pts.append([p + n * u + b * w for u, w in profile])
         m = len(profile)
-        for a, c in zip(rings, rings[1:]):
-            for i in range(m if closed else m - 1):
-                j = (i + 1) % m
-                self.f((a[i], a[j], c[j], c[i]))
-        self.f(rings[0][::-1]); self.f(rings[-1])
+        if stones:
+            self.blocks = True          # built of separate blocks (wear lets whole stones fall)
+        groups = [(0, len(path) - 1)] if not stones else [(k, min(k + stones, len(path) - 1)) for k in range(0, len(path) - 1, stones)]
+        rings = []
+        for g0, g1 in groups:
+            rs = [[self.v(q) for q in ring_pts[k]] for k in range(g0, g1 + 1)]
+            for a, c in zip(rs, rs[1:]):
+                for i in range(m if closed else m - 1):
+                    j = (i + 1) % m
+                    self.f((a[i], a[j], c[j], c[i]))
+            self.f(rs[0][::-1]); self.f(rs[-1])
+            rings += rs if not rings else rs[1:]
+        seg = [(path[k + 1] - path[k]).length for k in range(len(path) - 1)]
+        total = sum(seg)
+        thick = max(max(abs(u) for u, w in profile), max(abs(w) for u, w in profile) * 0.5)
+        def at(t, path=list(path), seg=seg, total=total):
+            want = t * total
+            for k, L in enumerate(seg):
+                if want <= L or k == len(seg) - 1:
+                    f = min(want / L, 1.0) if L > 0 else 0.0
+                    return path[k].lerp(path[k + 1], f), (path[k + 1] - path[k]).normalized()
+                want -= L
+        self._member('beam', at, total, thick)
         return rings
 
     def finish(self, name, bevel_angle=None):
@@ -160,7 +195,7 @@ def fracture(m, keep_below, rough=0.03):
         if cut:
             filled = bmesh.ops.holes_fill(bm, edges=cut, sides=0)
             faces = filled['faces']
-            if faces:
+            if faces and rough > 0.0:                # (rough 0: a crisp, flat cleaved face)
                 bmesh.ops.triangulate(bm, faces=faces)
                 inner = set()
                 for f in bm.faces:
@@ -217,7 +252,7 @@ def drum_fallen(length=1.0):
         v.co = Vector((v.co.x, v.co.z, v.co.y + r))
     return m
 
-def arch_arcade(span=4.2, t=0.55):
+def arch_arcade(span=4.2, t=0.55, stones=0):
     """An arcade arch for one bay. Its OUTER edge lands exactly on the pier centres
     (x = +-span/2), so neighbouring arches meet side by side over a pier and never cross.
     The soffit (inner curve) spans span - 2t. Origin at the middle of the springing line."""
@@ -226,7 +261,7 @@ def arch_arcade(span=4.2, t=0.55):
     pts, nrm = arch_curve(w_in, 0.62, 14)
     # moulded arch, two orders, growing outward (away from the arch's centre) from the soffit
     prof = [(0.0, -0.22), (0.0, 0.22), (-0.18, 0.22), (-0.18, 0.4), (-t, 0.4), (-t, -0.4), (-0.18, -0.4), (-0.18, -0.22)]
-    m.sweep(pts, nrm, prof)
+    m.sweep(pts, nrm, prof, stones=stones)
     return m
 
 def rib(span=1.0):
@@ -362,6 +397,103 @@ def balustrade(length=2.0, h=1.0):
     for s in (-1, 1):
         m.box((s * (length / 2 - 0.08), 0, h / 2 + 0.03), (0.08, 0.18, h / 2 + 0.03))           # end posts
     return m
+
+def merge(parts):
+    """One piece from several separately built (and separately broken) parts."""
+    m = M()
+    for part in parts:
+        m.members += part.members
+        vm = {v: m.v(v.co.copy()) for v in part.bm.verts}
+        for f in part.bm.faces:
+            m.f([vm[v] for v in f.verts])
+        part.bm.free()
+    return m
+
+
+def _rail(x0, x1, z, half_d, half_h):
+    m = M(); m.box(((x0 + x1) / 2, 0, z), ((x1 - x0) / 2, half_d, half_h)); return m
+
+
+def _baluster(x, h=1.0):
+    m = M()
+    m.lathe([(0.16, 0.05), (0.3, 0.09), (0.45, 0.11), (0.62, 0.06), (0.75, 0.05), (h - 0.12, 0.07)], sides=6, at=Vector((x, 0, 0)))
+    return m
+
+
+def _n(x, y, z):
+    return Vector((x, y, z)).normalized()
+
+
+def balustrade_worn(variant, length=2.0, h=1.0):   # (hand-made first try; superseded by kit_wear.py)
+    """The balustrade after centuries: the same stone with pieces gone, never added.
+    Every change is a fracture cut (material above the plane removed, the fresh face left
+    slightly rough), the way the broken columns are made: slanting snaps, flat spalls
+    cleaved off faces, chipped corners. Where a bite is taken out of one part (a notch),
+    the part is split first and each side cut, so nothing is ever filled in.
+    a: weathered (chips, a spall, a notch in the hand rail, one baluster snapped with its
+       top still hanging from the rail).  b: ruined (a stretch of hand rail fallen, the
+       balusters under it snapped, a post's top broken)."""
+    half = length / 2
+    xs = [-half + length * (k + 0.5) / 6 for k in range(6)]
+    parts = []
+    post = lambda s: (lambda m: (m.box((s * (half - 0.08), 0, h / 2 + 0.03), (0.08, 0.18, h / 2 + 0.03)), m)[1])(M())
+    if variant == 'a':
+        lp, rp = post(-1), post(1)
+        fracture(lp, [(Vector((-half + 0.07, -0.08, h + 0.02)), _n(-0.45, -0.7, 0.55))], 0.0)       # top front corner chipped
+        fracture(rp, [(Vector((half - 0.08, -0.15, 0.62)), _n(0.05, -1.0, 0.27))], 0.0)            # a flat spall cleaved off the face
+        fracture(rp, [(Vector((half - 0.02, 0.14, 0.12)), _n(0.6, 0.6, -0.5))], 0.0)                # base corner knocked off
+        parts += [lp, rp]
+        # hand rail: a V bitten out of its top, a little right of centre
+        ra, rb = _rail(-half + 0.16, 0.12, h - 0.06, 0.14, 0.06), _rail(0.12, half - 0.16, h - 0.06, 0.14, 0.06)
+        fracture(ra, [(Vector((0.12, 0, h - 0.03)), _n(0.55, 0.12, 0.83))], 0.012)
+        fracture(rb, [(Vector((0.12, 0, h - 0.04)), _n(-0.5, -0.1, 0.86))], 0.012)
+        fracture(ra, [(Vector((-0.6, -0.1, h)), _n(-0.1, -0.75, 0.66))], 0.0)                     # worn front arris
+        parts += [ra, rb]
+        # base rail: a chip off its front top edge
+        ba, bb = _rail(-half + 0.16, -0.55, 0.08, 0.16, 0.08), _rail(-0.55, half - 0.16, 0.08, 0.16, 0.08)
+        fracture(ba, [(Vector((-0.55, -0.1, 0.15)), _n(0.55, -0.6, 0.58))], 0.0)
+        fracture(bb, [(Vector((-0.55, -0.1, 0.14)), _n(-0.45, -0.65, 0.6))], 0.0)
+        parts += [ba, bb]
+        for k, x in enumerate(xs):
+            if k == 4:
+                lo, hi = _baluster(x, h), _baluster(x, h)                                          # snapped: the top still hangs from the rail
+                fracture(lo, [(Vector((x, 0, 0.5)), _n(0.45, 0.3, 0.84))], 0.012)
+                fracture(hi, [(Vector((x, 0, 0.71)), _n(0.35, -0.25, -0.9))], 0.012)
+                parts += [lo, hi]
+            elif k == 1:
+                b = _baluster(x, h)
+                fracture(b, [(Vector((x - 0.05, -0.06, 0.45)), _n(-0.35, -0.9, 0.25))], 0.0)       # a spall off the belly
+                parts.append(b)
+            else:
+                parts.append(_baluster(x, h))
+    else:
+        lp, rp = post(-1), post(1)
+        fracture(lp, [(Vector((-half + 0.08, 0, h + 0.01)), _n(-0.5, 0.15, 0.85))], 0.02)           # top snapped off, sloping out
+        fracture(lp, [(Vector((-half + 0.02, -0.16, 0.35)), _n(-0.55, -0.75, 0.35))], 0.0)         # outer front corner gone
+        fracture(rp, [(Vector((half - 0.08, 0.15, 0.55)), _n(0.0, 1.0, 0.3))], 0.0)               # back face spalled
+        fracture(rp, [(Vector((half - 0.02, -0.12, h + 0.04)), _n(0.55, -0.55, 0.62))], 0.0)       # top corner chipped
+        parts += [lp, rp]
+        # hand rail: fallen between about -0.05 and 0.62, both ends snapped at a slant
+        ra, rb = _rail(-half + 0.16, 0.0, h - 0.06, 0.14, 0.06), _rail(0.55, half - 0.16, h - 0.06, 0.14, 0.06)
+        fracture(ra, [(Vector((-0.06, 0, h - 0.06)), _n(0.85, 0.2, 0.48))], 0.015)
+        fracture(rb, [(Vector((0.62, 0, h - 0.06)), _n(-0.8, -0.15, 0.58))], 0.015)
+        parts += [ra, rb]
+        # base rail: a chunk gone from the front under the gap
+        ba, bb = _rail(-half + 0.16, 0.3, 0.08, 0.16, 0.08), _rail(0.3, half - 0.16, 0.08, 0.16, 0.08)
+        fracture(ba, [(Vector((0.3, -0.05, 0.12)), _n(0.6, -0.55, 0.58))], 0.012)
+        fracture(bb, [(Vector((0.3, -0.05, 0.1)), _n(-0.5, -0.6, 0.62))], 0.012)
+        parts += [ba, bb]
+        for k, x in enumerate(xs):
+            b = _baluster(x, h)
+            if k == 3:
+                fracture(b, [(Vector((x, 0, 0.56)), _n(-0.4, 0.25, 0.88))], 0.012)                  # snapped under the gap
+            elif k == 4:
+                fracture(b, [(Vector((x, 0, 0.3)), _n(0.35, -0.3, 0.89))], 0.012)                   # just a stump left
+            elif k == 0:
+                fracture(b, [(Vector((x + 0.04, -0.05, 0.6)), _n(0.3, -0.92, 0.2))], 0.0)          # cleaved side
+            parts.append(b)
+    return merge(parts)
+
 
 def pebble_mound(radius=1.4, height=0.22):
     """The walkable part of a rubble pile: a low, gentle mound (collision in game)."""
@@ -898,7 +1030,10 @@ sc.world = bpy.data.worlds.new('w')
 mat = bpy.data.materials.new('kit_stone')
 report = {}
 import copy
+ONLY = [n for n in os.environ.get('ONLY', '').split(',') if n]
 for name, fn in PIECES.items():
+    if ONLY and name not in ONLY:
+        continue
     cap = CAP_COMPLEX if any(k in name for k in COMPLEX) else CAP
     chosen = None
     for ang in ((35, 50, 70, None) if name not in NO_BEVEL and name not in NO_CHAMFER else (None,)):
