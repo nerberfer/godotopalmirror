@@ -1958,9 +1958,9 @@ func _fps_readout() -> void:
 
 var _taken: Array = []          # spots already used by spawns (so nothing stacks)
 
-## Rooms per floor: 4 on floor 1, growing to 7.
+## Rooms per floor: 6 or 7 on floor 1, growing to 9.
 static func ruin_rooms_for_floor(f: int) -> int:
-	return clampi(4 + (f - 1) / 2, 4, 7)
+	return clampi(6 + randi() % 2 + (f - 1) / 3, 6, 9)
 
 
 ## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.
@@ -1973,8 +1973,11 @@ func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector
 func _ruin_floor_content() -> void:
 	_taken.clear()
 	_taken.append(player.global_position + Vector3.DOWN * 1.1)
-	# the exit mirror: a roomy clear spot near the middle of the exit room
-	var ex := _room_spot(ruin.exit, 1.6, 0.3)
+	# the exit mirror: on the exit room's far side, toward the floor's edge (away from the
+	# middle of the floor), in a roomy clear spot
+	var ex := _edge_spot(ruin.exit)
+	if ex == Vector3.INF:
+		ex = _room_spot(ruin.exit, 1.6, 0.3)
 	if ex == Vector3.INF:
 		ex = _room_spot(ruin.exit, 1.2, 0.6)
 	if ex == Vector3.INF:
@@ -1994,9 +1997,47 @@ func _ruin_floor_content() -> void:
 	hud.setup_ruin_minimap(ruin, _portal, false)
 
 
-## Same counts, mix, elites, mirror requirement and par as the old floors.
+## A clear spot on the side of room i facing away from the floor's middle (the mirror's place).
+func _edge_spot(i: int) -> Vector3:
+	var mid := Vector3.ZERO
+	for sp in ruin.spaces:
+		mid += sp.center
+	mid /= ruin.spaces.size()
+	var sp: Dictionary = ruin.spaces[i]
+	var away: Vector3 = sp.center - mid
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
+	for f: float in [0.55, 0.45, 0.35, 0.25]:
+		var p: Vector3 = sp.center + away * float(sp.radius) * f
+		var g := _clear_spot(p, 2.0, sp.center.y + float(sp.get("tier_h", 0.0)) + 1.5, 1.6)
+		if g != Vector3.INF:
+			return g
+	return Vector3.INF
+
+
+## How far each room is from the start, in links (the floor's rooms grow grander and harder
+## the further on they are).
+func _room_depths() -> Dictionary:
+	var adj := {}
+	for l in ruin.links:
+		adj.get_or_add(l.a, []).append(l.b)
+		adj.get_or_add(l.b, []).append(l.a)
+	var depth := {ruin.start: 0}
+	var todo := [ruin.start]
+	while not todo.is_empty():
+		var x: int = todo.pop_front()
+		for y in adj.get(x, []):
+			if not depth.has(y):
+				depth[y] = depth[x] + 1
+				todo.append(y)
+	return depth
+
+
+## Same counts, mix, elites, mirror requirement and par as the old floors; the further a room
+## is from the start, the more of them it gets and the likelier they are elite.
 func _ruin_enemies() -> void:
-	var count: int = mini(3 + Game.floor_num * 2, 22)
+	# the old floors' count, but never fewer than one more than the floor has rooms
+	var count: int = maxi(mini(3 + Game.floor_num * 2, 22), ruin.spaces.size() + 1)
 	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
 	_par = roundf((PAR_BASE + count * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
 	_par_enemies = count
@@ -2014,12 +2055,27 @@ func _ruin_enemies() -> void:
 	while kinds.size() < count:
 		kinds.append(_pick_enemy_type())
 	kinds.shuffle()
-	rooms.shuffle()
+	var depth := _room_depths()
+	var max_d := 1
+	for r in rooms:
+		max_d = maxi(max_d, int(depth.get(r, 1)))
+	var weight := {}
+	var total := 0.0
+	for r in rooms:
+		var w := 1.0 + 2.0 * float(depth.get(r, 1)) / max_d          # the last rooms get about 3x the first
+		if ruin.spaces[r].purpose == "passage":
+			w *= 0.4                                                   # small chambers on long hallways: a few
+		weight[r] = w
+		total += w
 	var spawns: Array = []
-	var gi := 0
 	for k in kinds:
-		var ri0: int = rooms[gi % rooms.size()]
-		gi += 1
+		var roll := randf() * total
+		var ri0: int = rooms[0]
+		for r in rooms:
+			roll -= weight[r]
+			if roll <= 0.0:
+				ri0 = r
+				break
 		for _j in int(PACK_SIZE.get(k, 1)):
 			spawns.append([k, ri0])
 	var placed := 0
@@ -2034,7 +2090,8 @@ func _ruin_enemies() -> void:
 		entities.add_child(e)
 		e.global_position = spot + Vector3.UP * 0.05
 		register_enemy(e, true)
-		if placed == 0 or randf() < Game.elite_chance():
+		var late := float(depth.get(ri, 1)) / max_d
+		if (placed == 0 and late >= 0.5) or randf() < Game.elite_chance() * (0.5 + late):
 			e.make_elite(_roll_elite_traits())
 		placed += 1
 	_required = maxi(1, ceili(placed * Game.mirror_requirement()))

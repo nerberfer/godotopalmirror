@@ -21,6 +21,7 @@ const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern 
 
 const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
 const TIER_H := 3.0           # one level up: a great hall's terrace
+const CHASM_GAP := 14.0       # the chasm's width across a chasm hall (two 7 m bridge spans)
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
@@ -37,8 +38,9 @@ func generate(room_count: int, seed_value: int = -1) -> void:
 		rng.randomize()
 	spaces.clear()
 	links.clear()
+	var kinds := _plan_kinds(room_count)
 	for i in room_count:
-		spaces.append(_make_space(_pick_kind(i)))
+		spaces.append(_make_space(kinds[i]))
 	_place()
 	var edges := _pick_links()
 	_split_long(edges)
@@ -51,6 +53,31 @@ func generate(room_count: int, seed_value: int = -1) -> void:
 
 
 # ---------------- spaces ----------------
+
+## The floor's rooms in the order you'll meet them: modest rooms first, grander ones later,
+## and the exit always a grand room (a great hall or a chasm bridge hall).
+func _plan_kinds(n: int) -> Array:
+	var early := ["rotunda", "cavern", "nave", "cavern", "rotunda"]
+	var mid := ["nave", "cavern", "rotunda", "nave"]
+	var grand := ["great", "chasm"]
+	grand.shuffle()
+	var out := []
+	for i in n:
+		var f := float(i) / maxf(n - 1, 1)
+		if i == n - 1:
+			out.append(grand[0])
+		elif i == n - 2 and n >= 6:
+			out.append(grand[1] if rng.randf() < 0.6 else "nave")
+		elif f < 0.4:
+			out.append(early[rng.randi() % early.size()])
+		else:
+			out.append(mid[rng.randi() % mid.size()])
+	if not out.has("nave"):
+		out[mini(2, n - 2)] = "nave"
+	if force_kind != "" and not out.has(force_kind):
+		out[maxi(n - 2, 1)] = force_kind
+	return out
+
 
 func _pick_kind(i: int) -> String:
 	var kinds := ["nave", "nave", "rotunda", "cavern", "cavern"]
@@ -68,21 +95,21 @@ func _make_space(kind: String) -> Dictionary:
 	var s := {"kind": kind, "purpose": "fight", "center": Vector3.ZERO, "angle": rng.randf() * TAU, "doors": []}
 	match kind:
 		"nave":
-			var bays := rng.randi_range(5, 7)
+			var bays := rng.randi_range(6, 8)
 			s.bay = 4.2
 			s.length = bays * 4.2 + 2.0
-			s.width = rng.randf_range(11.0, 13.0)
+			s.width = rng.randf_range(12.0, 15.0)
 			s.aisle = 2.8
-			s.height = rng.randf_range(9.0, 11.0)
+			s.height = rng.randf_range(10.5, 12.5)
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 		"rotunda":
-			s.r = rng.randf_range(7.5, 9.0)
+			s.r = rng.randf_range(8.5, 10.5)
 			s.sides = 8                      # long enough faces for a framed doorway
 			s.height = rng.randf_range(8.0, 10.0)
 			s.radius = s.r
 		"cavern":
-			s.r = rng.randf_range(8.5, 11.5)
-			s.height = rng.randf_range(8.0, 12.0)
+			s.r = rng.randf_range(10.0, 13.5)
+			s.height = rng.randf_range(9.0, 13.0)
 			s.radius = s.r * 1.15
 		"chamber":
 			s.r = 3.6
@@ -91,15 +118,25 @@ func _make_space(kind: String) -> Dictionary:
 		"great":
 			# a split-level great hall: a lower floor, and a terrace one level up across the
 			# far end reached by a grand stair (or a pair of them)
-			var bays := rng.randi_range(3, 4)
+			var bays := rng.randi_range(4, 5)
 			s.bay = GREAT_BAY
 			s.length = bays * GREAT_BAY + 2.0
-			s.width = rng.randf_range(19.0, 22.0)
+			s.width = rng.randf_range(22.0, 26.0)
 			s.aisle = 3.6
 			s.height = 20.0
 			s.tier_depth = GREAT_BAY + 1.0                   # the terrace's depth (m)
 			s.tier_h = TIER_H
 			s.stairs = "twin" if rng.randf() < 0.45 else "central"
+			s.radius = Vector2(s.length, s.width).length() * 0.5
+		"chasm":
+			# a hall split across its middle by a drop into the void: crossed by a bridge of two
+			# spans on a pier from the deep (sometimes one span has fallen), with galleries on
+			# brackets along both side walls as the way round
+			s.length = rng.randf_range(36.0, 40.0)
+			s.width = rng.randf_range(22.0, 26.0)
+			s.height = 20.0
+			s.gap = CHASM_GAP
+			s.broken = rng.randf() < 0.4
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 	return s
 
@@ -110,7 +147,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 	var c := Vector2(s.center.x, s.center.z)
 	var rot: float = s.angle
 	match String(s.kind):
-		"nave", "great":
+		"nave", "great", "chasm":
 			var hl: float = s.length * 0.5
 			var hw: float = s.width * 0.5
 			for v in [Vector2(-hl, -hw), Vector2(hl, -hw), Vector2(hl, hw), Vector2(-hl, hw)]:
@@ -138,9 +175,16 @@ func outline(s: Dictionary) -> PackedVector2Array:
 func _place() -> void:
 	# scatter, then push apart until every pair has room for a hallway between them,
 	# pulling gently toward the middle so the floor stays compact
-	for s in spaces:
-		var a := rng.randf() * TAU
-		s.center = Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 30.0)
+	# strung out in order along a winding line from the start, so the grander rooms lie
+	# further on and the exit ends up at the floor's edge
+	var heading := rng.randf() * TAU
+	var at := Vector2.ZERO
+	for i in spaces.size():
+		var s: Dictionary = spaces[i]
+		if i > 0:
+			heading += rng.randf_range(-0.9, 0.9)
+			at += Vector2.from_angle(heading) * (float(spaces[i - 1].radius) + float(s.radius) + GAP)
+		s.center = Vector3(at.x, 0, at.y) + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
 	for it in 600:
 		var moved := false
 		for i in spaces.size():
@@ -156,7 +200,7 @@ func _place() -> void:
 					b.center += Vector3(push.x, 0, push.y)
 					moved = true
 		for s in spaces:
-			s.center *= 0.995
+			s.center *= 0.999
 		if not moved and it > 60:
 			break
 	# heights: gentle differences between rooms; hallways climb between them
@@ -208,9 +252,8 @@ func _pick_links() -> Array:
 		else:
 			spare.append(e)
 	# start and exit: the two rooms furthest apart along the tree
-	var far := _farthest_pair(chosen)
-	start = far[0]
-	exit = far[1]
+	start = 0
+	exit = n - 1
 	for e in spare:
 		if _enough_loops(chosen):
 			break
@@ -401,6 +444,8 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 	var dir := (toward - c).normalized()
 	if String(s.kind) == "great":
 		return _great_door(s, dir, link_index, toward_y)
+	if String(s.kind) == "chasm":
+		return _chasm_door(s, dir, link_index)
 	var h := _hit(s, dir)
 	# caverns: keep doorways well apart, so the flat rock round each frame stays a short
 	# band and never runs into the next one (try turning a little either way)
@@ -503,6 +548,39 @@ func _great_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float) 
 		if not best.is_empty():
 			break
 	if best.is_empty():                     # (every socket taken: fall back to the ray)
+		var h := _hit(s, dir)
+		best = {"link": link_index, "pos": Vector3(h[0].x, s.center.y, h[0].y), "normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
+	s.doors.append(best)
+	return best
+
+
+## A chasm hall's doorways: each end wall's middle, or a side wall in the middle of either
+## solid half (never onto the chasm).
+func _chasm_door(s: Dictionary, dir: Vector2, link_index: int) -> Dictionary:
+	var c := _xz(s.center)
+	var ax := Vector2.from_angle(s.angle)
+	var ac := Vector2(-ax.y, ax.x)
+	var hl: float = s.length * 0.5
+	var hw: float = s.width * 0.5
+	var mid_half: float = (hl + float(s.gap) * 0.5) * 0.5
+	var socks := [[c + ax * hl, ax], [c - ax * hl, -ax]]
+	for su: float in [-1.0, 1.0]:
+		for sd: float in [-1.0, 1.0]:
+			socks.append([c + ax * su * mid_half + ac * sd * hw, ac * sd])
+	var best := {}
+	var best_score := INF
+	for sk in socks:
+		var free := true
+		for d in s.doors:
+			if Vector2(d.pos.x, d.pos.z).distance_to(sk[0]) < DOOR_W + 2.0:
+				free = false
+		if not free:
+			continue
+		var score: float = 1.0 - (sk[1] as Vector2).dot(dir)
+		if score < best_score:
+			best_score = score
+			best = {"link": link_index, "pos": Vector3(sk[0].x, s.center.y, sk[0].y), "normal": Vector3(sk[1].x, 0, sk[1].y), "width": DOOR_W}
+	if best.is_empty():
 		var h := _hit(s, dir)
 		best = {"link": link_index, "pos": Vector3(h[0].x, s.center.y, h[0].y), "normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
 	s.doors.append(best)

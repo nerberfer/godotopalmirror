@@ -232,27 +232,36 @@ func _setup() -> void:
 				n_t += 1
 		if scenario == "ruingreat":
 			# cut-away inspection: roof hidden, daylight, no fog, looking down from above
-			dg.ruin_builder.roof.visible = false
+			var cut := OS.get_environment("NOCUT") == ""
+			dg.ruin_builder.roof.visible = not cut
 			var sun := DirectionalLight3D.new()
+			sun.visible = cut
 			sun.light_energy = 1.2
 			sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(30), 0)
 			dg.add_child(sun)
 			var we = dg.get_node_or_null("WorldEnvironment")
-			if we:
+			if we and cut:
 				we.environment.fog_enabled = false
 				we.environment.volumetric_fog_enabled = false
 				we.environment.ambient_light_energy = 1.5
+			var look_kind: String = Game.ruin_force_kind if Game.ruin_force_kind != "" else "great"
 			for sp in rg.spaces:
-				if sp.kind != "great":
+				if sp.kind != look_kind:
 					continue
 				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
 				var ac := ax.cross(Vector3.UP)
 				var c: Vector3 = sp.center
-				shots.append([c - ax * 22.0 + ac * 10.0 + Vector3.UP * 20.0, c])
-				shots.append([c + ax * 22.0 - ac * 10.0 + Vector3.UP * 20.0, c])
-				shots.append([c - ac * 24.0 + Vector3.UP * 24.0, c + Vector3.UP * 2.0])
+				var hl: float = sp.get("length", 20.0) * 0.5
+				var hw: float = sp.get("width", 20.0) * 0.5
+				shots.append([c - ax * (hl - 3.0) + ac * 2.0, c + ax * 4.0 + Vector3.UP * 1.0])            # down the room
+				shots.append([c - ax * (hl - 6.0) + ac * (hw - 1.5), c + ax * 2.0 - ac * 2.0])             # from a side wall
+				shots.append([c + ax * (hl - 3.0) - ac * 2.0, c - ax * 4.0 + Vector3.UP * 1.0])            # back the other way
+				if look_kind == "chasm":
+					shots.append([c - ax * 10.5 + ac * 4.0 + Vector3.UP * 0.2, c + Vector3.DOWN * 6.0])     # at the edge, down into it
+					shots.append([c - ax * 9.0 + ac * (hw - 1.2), c + ax * 6.0 + ac * (hw - 1.2)])         # along a gallery
+				break
 			for sp in rg.spaces:
-				if sp.kind != "great":
+				if sp.kind != "great" or look_kind != "great":
 					continue
 				var ax := Vector3.RIGHT.rotated(Vector3.UP, -sp.angle)
 				var ac := ax.cross(Vector3.UP)

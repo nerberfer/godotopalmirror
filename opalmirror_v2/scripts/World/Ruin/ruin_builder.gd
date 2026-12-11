@@ -68,6 +68,7 @@ func build() -> void:
 		match String(s.kind):
 			"nave": _nave(s)
 			"great": _great(s)
+			"chasm": _chasm(s)
 			"rotunda": _rotunda(s)
 			"cavern": _cavern(s)
 			_: _chamber(s)
@@ -860,7 +861,17 @@ func _nave(s: Dictionary) -> void:
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
 	_barrel_vault(c, ax, ac, L, W, spring, bay, y)
-	# the kit's dais at one end (the old altar step): something to mantle and fight round
+	# a mezzanine one level up across one end with no doorway near it (half the time), or
+	# else the kit's dais (the old altar step): something to climb, mantle and fight round
+	if rng.randf() < 0.5:
+		for e: float in [1.0, -1.0]:
+			var free := true
+			for d in s.doors:
+				if (Vector3(d.pos) - c).dot(ax * e) > L * 0.5 - 7.0:
+					free = false
+			if free:
+				_terrace(c, ax * e, L * 0.5 - 5.2, L * 0.5, W, RuinGraph.TIER_H, [[0.0, 3.6]])
+				return
 	for e: float in [1.0, -1.0]:
 		var dais_c := c + ax * e * (L * 0.5 - 2.0)
 		if not _clear(dais_c, 2.2):
@@ -940,51 +951,33 @@ func _great(s: Dictionary) -> void:
 		return c + ax * u + ac * v + Vector3.UP * h
 	var floor_at := func(u: float) -> float:
 		return th if u > split else 0.0
-	# floors: the lower floor, and the terrace's top
+	# the lower floor (the terrace builds its own top)
 	var lo_poly := PackedVector2Array()
-	var hi_poly := PackedVector2Array()
 	for q in [[-hl, -hw], [split, -hw], [split, hw], [-hl, hw]]:
 		var w: Vector3 = at.call(q[0], q[1])
 		lo_poly.append(Vector2(w.x, w.z))
-	for q in [[split, -hw], [hl, -hw], [hl, hw], [split, hw]]:
-		var w: Vector3 = at.call(q[0], q[1])
-		hi_poly.append(Vector2(w.x, w.z))
 	if Geometry2D.is_polygon_clockwise(lo_poly):
 		lo_poly.reverse()
-	if Geometry2D.is_polygon_clockwise(hi_poly):
-		hi_poly.reverse()
 	_floor_poly(lo_poly, y)
-	_floor_poly(hi_poly, y + th)
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [th + DOOR_H, 0.0], [spring, 0.0]])
-	# the terrace's face: the kit's retaining wall, wall to wall
-	var face := -ax
-	var tb := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
-	var n_tw := int(ceil(W / 4.2))
-	for k in n_tw:
-		var v := -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2
-		_kit("terrace_wall", Transform3D(tb, at.call(split, v)))
-	# the stair(s): 15 steps of 20 x 40 cm, from the lower floor to the terrace's edge
-	var steps := int(round(th / RuinGraph.STEP_RISE))
-	var run := steps * RuinGraph.STEP_RUN
+	# side galleries at the terrace's height, running back from it along each side wall that
+	# has no doorway on the lower floor (a doorway's arch would cut through the gallery)
+	var gal_sides := []
+	for side: float in [-1.0, 1.0]:
+		var blocked := false
+		for d in s.doors:
+			if not d.get("upper", false) and Vector3(d.normal).dot(ac * side) > 0.9:
+				blocked = true
+		if not blocked:
+			gal_sides.append(side)
 	var flights := []                      # [centre v, width]
 	if String(s.stairs) == "twin":
 		flights = [[-off + 3.6, 3.6], [off - 3.6, 3.6]]
 	else:
 		flights = [[0.0, 6.0]]
-	for f in flights:
-		_straight_flight(at.call(split - run, f[0]), ax, ac, f[1], steps, true)
-		nospawn.append([Vector2(at.call(split - run * 0.5, f[0]).x, at.call(split - run * 0.5, f[0]).z), maxf(run, f[1]) * 0.6])
-	# balustrade along the terrace edge, open where each stair arrives
-	var n_bal := int(floor(W / 2.0))
-	for k in n_bal:
-		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
-		var gap := false
-		for f in flights:
-			if absf(v - f[0]) < f[1] * 0.5 + 0.9:
-				gap = true
-		if gap:
-			continue
-		_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax), at.call(split + 0.35, v, th)))
+	_terrace(c, ax, split, hl, W, th, flights, gal_sides)
+	for side: float in gal_sides:
+		_gallery(c, ax, side, hw, split, -hl + 1.0, th)
 	# great piers down both sides, standing on whichever level they're on, carrying great
 	# arches whose crowns reach the vault's springing
 	var pier_top := spring - 4.91 - 1.3                 # (the great arch rises 4.91 m off a 1.3 m capital)
@@ -1006,10 +999,6 @@ func _great(s: Dictionary) -> void:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
 				_kit("great_arch", Transform3D(arch_basis, Vector3(mid.x, y + pier_top + 1.3, mid.z)), "none")
-	# torches flanking the stair foot, on the terrace face
-	for f in flights:
-		for sd: float in [-1.0, 1.0]:
-			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -ax, 2.0)
 	# tall lancet windows in the outer walls, between the piers, where there's no doorway
 	for side: float in [-1.0, 1.0]:
 		for k in nb:
@@ -1021,6 +1010,155 @@ func _great(s: Dictionary) -> void:
 			var inward := -ac * side
 			_kit("window_tall", Transform3D(Basis(inward.cross(Vector3.UP), Vector3.UP, inward), wp + inward * 0.05), "none")
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
+
+
+## A raised level across one end of a long room: `fa` points toward the raised end, the
+## terrace runs from `split` to `far` along it (distances from c), `th` up. Its face is the
+## kit's retaining wall; balustrades line its edge, open where each stair arrives and where
+## a side gallery joins (gal_sides: -1 / 1). flights: [[centre across, width], ...].
+func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: float, flights: Array, gal_sides: Array = []) -> void:
+	var fv := fa.cross(Vector3.UP)
+	var hw := W * 0.5
+	var at := func(u: float, v: float, h: float = 0.0) -> Vector3:
+		return c + fa * u + fv * v + Vector3.UP * h
+	var poly := PackedVector2Array()
+	for q in [[split, -hw], [far, -hw], [far, hw], [split, hw]]:
+		var w: Vector3 = at.call(q[0], q[1])
+		poly.append(Vector2(w.x, w.z))
+	if Geometry2D.is_polygon_clockwise(poly):
+		poly.reverse()
+	_floor_poly(poly, c.y + th)
+	var face := -fa
+	var tb := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
+	var n_tw := int(ceil(W / 4.2))
+	for k in n_tw:
+		_kit("terrace_wall", Transform3D(tb, at.call(split, -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2)))
+	var steps := int(round(th / RuinGraph.STEP_RISE))
+	var run := steps * RuinGraph.STEP_RUN
+	for f in flights:
+		_straight_flight(at.call(split - run, f[0]), fa, fv, f[1], steps, true)
+		var mid: Vector3 = at.call(split - run * 0.5, f[0])
+		nospawn.append([Vector2(mid.x, mid.z), maxf(run, f[1]) * 0.6])
+		for sd: float in [-1.0, 1.0]:                              # torches flanking the stair foot
+			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -fa, 2.0)
+	var n_bal := int(floor(W / 2.0))
+	for k in n_bal:
+		var v := -n_bal * 2.0 * 0.5 + (k + 0.5) * 2.0
+		var gap := false
+		for f in flights:
+			if absf(v - f[0]) < f[1] * 0.5 + 0.9:
+				gap = true
+		for sd: float in gal_sides:
+			if v * sd > hw - 2.6:
+				gap = true
+		if not gap:
+			_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th)))
+	nospawn.append([Vector2(at.call(split + 0.6, 0).x, at.call(split + 0.6, 0).z), 0.0])
+
+
+## A gallery along a side wall at height th, from u0 back to u1 (along fa from c): the kit's
+## gallery decks on stepped brackets, a balustrade along the open edge and across the end.
+func _gallery(c: Vector3, fa: Vector3, side: float, hw: float, u0: float, u1: float, th: float) -> void:
+	var fv := fa.cross(Vector3.UP)
+	var inward := -fv * side
+	var b := Basis(Vector3.UP.cross(inward).normalized(), Vector3.UP, inward)
+	var dirn := signf(u1 - u0)
+	var n := int(floor(absf(u1 - u0) / 4.2))
+	var u := u0
+	for k in n:
+		var um := u0 + dirn * (k + 0.5) * 4.2
+		var top := c + fa * um + fv * side * hw + Vector3.UP * th
+		_kit("gallery_deck", Transform3D(b, top + inward * 1.2))
+		_kit("gallery_bracket", Transform3D(b, top + Vector3.DOWN * 0.35), "none")
+		for e: float in [-1.05, 1.05]:
+			_kit("balustrade", Transform3D(Basis(fa, Vector3.UP, fa.cross(Vector3.UP)), top + inward * 2.25 + fa * e))
+		u = u0 + dirn * (k + 1) * 4.2
+	var end := c + fa * u + fv * side * hw + Vector3.UP * th
+	_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), end + inward * 1.2 - fa * dirn * 0.2))
+	if n > 0:
+		_torch(c + fa * (u0 + u) * 0.5 + fv * side * hw, inward, th + TORCH_H)   # a light along the gallery
+
+
+# ---------------- chasm bridge hall ----------------
+
+## A grand hall split across its middle by a chasm dropping into the void: a bridge of two
+## spans on a pier rising from the deep (sometimes one span has fallen), galleries on
+## brackets along both side walls (the way round), balustrades along every edge, a vault
+## overhead.
+func _chasm(s: Dictionary) -> void:
+	var y: float = s.center.y
+	var c: Vector3 = s.center
+	var ax := Vector3.RIGHT.rotated(Vector3.UP, -s.angle)
+	var ac := ax.cross(Vector3.UP)
+	var L: float = s.length
+	var W: float = s.width
+	var hl := L * 0.5
+	var hw := W * 0.5
+	var gh: float = float(s.gap) * 0.5
+	var spring: float = s.height * 0.62
+	var D := 28.0                                            # how far the chasm's sides go down
+	var at := func(u: float, v: float, h: float = 0.0) -> Vector3:
+		return c + ax * u + ac * v + Vector3.UP * h
+	for half: float in [-1.0, 1.0]:                          # the two floors either side
+		var poly := PackedVector2Array()
+		for q in [[half * gh, -hw], [half * hl, -hw], [half * hl, hw], [half * gh, hw]]:
+			var w: Vector3 = at.call(q[0], q[1])
+			poly.append(Vector2(w.x, w.z))
+		if Geometry2D.is_polygon_clockwise(poly):
+			poly.reverse()
+		_floor_poly(poly, y)
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [spring, 0.0]])
+	# the chasm's sides, falling away into the dark
+	for half: float in [-1.0, 1.0]:
+		quad_out(_s("wall"), at.call(half * gh, -hw), at.call(half * gh, hw), at.call(half * gh, hw, -D), at.call(half * gh, -hw, -D), at.call(half * (gh + 5.0), 0, -D * 0.5))
+	for sd: float in [-1.0, 1.0]:
+		quad_out(_s("wall"), at.call(-gh, sd * hw), at.call(gh, sd * hw), at.call(gh, sd * hw, -D), at.call(-gh, sd * hw, -D), at.call(0, sd * (hw + 5.0), -D * 0.5))
+	# the bridge: two spans meeting on a pier from the deep; sometimes one has fallen
+	var bb := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
+	var fallen := (1.0 if rng.randf() < 0.5 else -1.0) if bool(s.broken) else 0.0
+	for half: float in [-1.0, 1.0]:
+		if half == fallen:
+			continue
+		_kit("bridge_span", Transform3D(bb, at.call(half * gh * 0.5, 0)))
+		var mid: Vector3 = at.call(half * gh * 0.5, 0)
+		nospawn.append([Vector2(mid.x, mid.z), 3.6])
+	_pillar("pier", at.call(0, 0, -D), y - 0.5, false, -float(s.angle))
+	# galleries along both side walls across the chasm: the way round
+	for sd: float in [-1.0, 1.0]:
+		var inward := -ac * sd
+		var b := Basis(Vector3.UP.cross(inward).normalized(), Vector3.UP, inward)
+		var n := 3
+		var seg := float(s.gap) / n
+		for k in n:
+			var u := -gh + (k + 0.5) * seg
+			var top: Vector3 = at.call(u, sd * hw)
+			_kit("gallery_deck", Transform3D(b.scaled_local(Vector3(seg / 4.2, 1, 1)), top + inward * 1.2), "none")
+			var box := BoxShape3D.new()
+			box.size = Vector3(seg, 0.35, 2.4)
+			_bodies.append([box, Transform3D(b, top + inward * 1.2 + Vector3.DOWN * 0.175)])
+			_kit("gallery_bracket", Transform3D(b, top + Vector3.DOWN * 0.35), "none")
+			var mid: Vector3 = top + inward * 1.2
+			nospawn.append([Vector2(mid.x, mid.z), 2.4])
+		for k in 7:
+			_kit("balustrade", Transform3D(bb, at.call(-gh + 1.0 + k * 2.0, sd * (hw - 2.25))))
+	# balustrades along both edges of the chasm, open at the bridge and the galleries
+	for half: float in [-1.0, 1.0]:
+		var n_b := int(floor((W - 4.8) / 2.0))
+		for k in n_b:
+			var v := -n_b * 1.0 + (k + 0.5) * 2.0
+			if absf(v) < 2.5:
+				continue
+			_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v)))
+	# torches along the side walls, over both floors and along the galleries
+	for sd: float in [-1.0, 1.0]:
+		for u: float in [-hl + 4.0, -gh - 3.0, 0.0, gh + 3.0, hl - 4.0]:
+			if not _near_door(s, Vector2(at.call(u, sd * hw).x, at.call(u, sd * hw).z), RuinGraph.DOOR_W):
+				_torch(at.call(u, sd * hw), -ac * sd)
+	_barrel_vault(c, ax, ac, L, W, spring, 4.2, y)
+	# a brazier hung low over the middle of the chasm: it lights the bridge and the chasm's
+	# lip (the main way across) while the drop stays black
+	var apex_h := spring + arch_pt(0.5, W, 0.62).y
+	braziers.append([at.call(0, 0, apex_h), apex_h - 8.0])
 
 
 ## A whole great pier, base to capital (top = the capital's foot, absolute height).
