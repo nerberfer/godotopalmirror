@@ -192,7 +192,7 @@ counts). On the beat, either **click** for the next swing, or **dash, jump or sl
 that move's special: the ring stays lit in opal for 0.9 s, shrinking as time runs out, and your next click fires
 it (counted as timed). No click in time and the combo ends. Specials can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
-their trail glows warm; early or late clicks start the combo over, holding the button just repeats the first swing slowly, and moving off the beat
+their trail glows warm; early or late clicks start the combo over, but only after the swing fully recovers, and that swing doesn't hold the enemy (so spam-clicking is slow and leaves you open); holding the button does the same, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
 Air swings hold you up briefly (air combos). Only timed special steps give stamina back.
 

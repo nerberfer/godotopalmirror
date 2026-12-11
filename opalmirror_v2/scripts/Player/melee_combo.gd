@@ -33,8 +33,9 @@ class_name MeleeCombo
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
 ##    The chain only moves on with a timed click: a click off the beat starts the combo over
-##    from step 1, and only the first click per step counts. Holding the button re-swings
-##    step 1 only once the last swing has fully recovered.
+##    from step 1, but only once the swing has fully recovered, and that "sloppy" swing doesn't
+##    hold enemies; only the first click per step counts. Holding the button re-swings step 1
+##    the same way. So spam-clicking is slower than the beat and leaves you open.
 ##    A faint ring closes in on the crosshair from the start of each step and lands on
 ##    contact (brightening as the window opens); it grows warmer and stronger with the streak (orange when the next
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
@@ -119,6 +120,7 @@ var _clock := 0.0                # step time since this step began (paused by hi
 var _refunded := false           # stamina already handed back for this step
 var _since_beat := 0.0           # step time since the last contact (the beat the next step counts from)
 var _beat_cache := {}            # weapon head -> its beat (step time)
+var _sloppy := false             # this swing came from a mistimed click or a held button: no enemy hold
 var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
 var _armed_t := 0.0
@@ -235,7 +237,8 @@ func _special() -> String:
 
 
 ## Starts a chain at step 1 (its special version if you're dashing, sliding or airborne).
-func _new_chain() -> void:
+func _new_chain(sloppy: bool = false) -> void:
+	_sloppy = sloppy
 	_held = Input.is_action_pressed("attack")
 	_ctx = _special()
 	step_i = 0
@@ -569,36 +572,29 @@ func _physics_process(delta: float) -> void:
 				viewmodel.combo_trail(false)
 				if _buffered and _can_chain() and _perfect_next:
 					_chain_next()
-				elif _buffered:
-					_restart_chain()                 # clicked off the beat: the combo starts over
 				else:
-					_next_phase("hold")
+					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
 			_pose = _shape.follow
 			if _buffered and _can_chain() and _perfect_next:
 				_chain_next()
-			elif _buffered:
-				_restart_chain()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
 			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
 			_pose = _lerp_pose(_shape.follow, IDLE_POSE, k)
-			if _buffered and _t >= float(_step.ret) * 0.4:
+			if _buffered and _perfect_next and _t >= float(_step.ret) * 0.4:
 				_perfect_next = false
-				_new_chain()                         # the chain is over: start a fresh one
+				_new_chain()                         # timed click after the finisher: a fresh combo
+			elif _buffered and _t >= float(_step.ret):
+				_perfect_next = false
+				_new_chain(true)                     # mistimed or held: start over, fully recovered
 			elif _t >= float(_step.ret):
 				_finish(_buffered)
 		"glance":
 			_glance_anim()
 	if phase != "":
 		_apply_pose(0.0)
-
-
-## Clicked off the beat (or held the button): the next swing is the first of the combo again.
-func _restart_chain() -> void:
-	_perfect_next = false
-	_new_chain()
 
 
 func _chain_next() -> void:
@@ -778,7 +774,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if res.get("crit", false):
 			crit_any = true
 		if not enemy.is_dead:
-			if _can_chain():
+			if _can_chain() and not _sloppy:
 				# your turn: hold it until just after your next beat (spends its poise)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK, 0.5 if _ctx != "" else 1.0)
 			if float(_step.get("stagger", 0.0)) > 0.0:

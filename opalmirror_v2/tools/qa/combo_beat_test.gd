@@ -5,6 +5,7 @@ extends SceneTree
 ##           -> steps 2 and 3 come out as dash and air specials, step 3 is the finisher (variety
 ##           bonus), stamina back
 ##   noclick: dashes on step 1's hit and never clicks -> the primed special runs out, streak 0
+##   spam:   clicks every 0.1 s -> fewer swings than the timed run, no streak
 ##   offmove: dashes late (in the hold) instead of clicking -> the combo just ends, stays on step 1
 ##   early:  clicks during the wind-up, before the beat window -> the combo starts over every swing
 ##   late:   clicks just after the click window closes -> the combo starts over every swing
@@ -18,7 +19,7 @@ var _p: Node = null
 var _d: Node = null
 var _game: Node = null
 var _phase := "boot"
-var _scen := ["timed", "mixed", "noclick", "offmove", "early", "late", "held"]
+var _scen := ["timed", "mixed", "noclick", "offmove", "early", "late", "held", "spam"]
 var _cur := ""
 var _t := 0.0
 var _last_step := -1
@@ -147,6 +148,8 @@ func _physics_process(delta: float) -> bool:
 					_pressed_this_step = true
 					_release = "sprint"
 					Input.action_press(_release)       # dash after the beat: ends the combo
+			if _cur == "spam" and _f % 6 == 0:
+				m.press()
 			if _cur == "held":
 				Input.action_press("attack")
 				if m.phase == "":
@@ -178,7 +181,7 @@ func _physics_process(delta: float) -> bool:
 			if m.phase in ["active", "follow"] and m._contact_known and _pred >= 0.0:
 				_errs.append("%d" % roundi((m._contact - _pred) / m._speed * 1000.0))
 				_pred = -1.0
-			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late", "offmove", "held"] and m._t < 0.02):
+			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late", "offmove", "held", "spam"] and m._t < 0.02):
 				_last_step = int(m.step_i)
 				_pressed_this_step = false
 				_log.append("step %d%s streak %d finisher %s x%.2f" % [m.step_i + 1,
