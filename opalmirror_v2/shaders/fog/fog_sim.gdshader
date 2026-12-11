@@ -19,7 +19,7 @@ uniform vec2 prev_origin;          // ... and of the previous step's (the grid m
 uniform float size = 25.6;         // world metres the grid covers
 uniform float cell = 0.2;
 uniform float dt = 0.016;
-uniform float refill = 0.35;       // how fast cleared fog flows back (per second, toward full)
+uniform float refill = 0.12;       // how fast cleared fog flows back (per second, toward full): slow, so you leave a trail
 uniform float drag = 1.4;          // how fast the air settles (per second)
 uniform float vort = 1.6;          // vorticity confinement strength
 uniform bool reset = false;        // (the first step: still air, full fog)

@@ -14,8 +14,8 @@ uniform float mask_size = 1.0;
 uniform float wall_fade = 0.7;       // metres over which it thins toward a wall
 uniform vec2 sim_origin;
 uniform float sim_size = 25.6;
-uniform float height = 1.9;          // the fog's top above the floor (m)
-uniform float thickness = 0.16;      // opacity of one sheet at full density, in full light
+uniform float height = 0.9;          // the fog's top above the floor (m)
+uniform float thickness = 0.128;     // opacity of one sheet at full density, in full light
 uniform vec3 tint = vec3(0.86, 0.84, 0.80);
 uniform float drift_speed = 0.06;
 uniform int n_lights = 0;
@@ -41,7 +41,7 @@ void fragment() {
 	// the top is ragged: higher sheets only where the noise lifts it
 	float top = mix(0.6, 1.0, n2);
 	float hm = layer * height;                                 // this sheet's height above the floor (m)
-	float profile = (1.0 - smoothstep(top - 0.4, top, layer)) * mix(1.0, 0.25, smoothstep(0.45, 1.1, hm));   // thick to the knee, wisps above
+	float profile = (1.0 - smoothstep(top - 0.4, top, layer)) * mix(1.0, 0.3, smoothstep(0.35, 0.8, hm));   // thick to the knee, wisps above
 	// thin toward the walls (the floor map, softened over wall_fade)
 	vec2 mu = (xz - mask_origin) / mask_size;
 	float f = wall_fade / mask_size;

@@ -14,7 +14,7 @@ const GRID := 128                 # cells a side
 const CELL := 0.2                 # metres a cell
 const SIZE := GRID * CELL         # 25.6 m round the player
 const LAYERS := 10                # sheets in the stack (closer together low down, where it's thick)
-const HEIGHT := 1.9               # the fog's wispy top above the floor; its body is knee deep
+const HEIGHT := 0.9               # the fog's wispy top above the floor; its body is knee deep
 const MAX_STIRS := 32
 const MAX_LIGHTS := 12
 const MASK_PX := 2048
@@ -156,8 +156,11 @@ func _gather(feet: Vector3, delta: float) -> Array:
 	var flat := Vector3(v.x, 0.0, v.z)
 	var sp := flat.length()
 	if sp > 0.4:
-		# the wake: wider, harder and further pushed the faster you go (a dash parts it like a bow wave)
+		# the wake: wider, harder and further pushed the faster you go
 		out.append([feet + flat * 0.05, flat, 0.7 + sp * 0.09, 6.0, sp * 0.8, 3.0 + sp * 0.8])
+		# and a bow wave out ahead, in view: the fog in front parts before you reach it
+		# (about 0.8 m ahead at a run, 2 m in a dash)
+		out.append([feet + flat * 0.13, flat * 1.2, 0.8 + sp * 0.08, 4.0, sp * 1.6, 1.5 + sp * 0.5])
 	var body := player as CharacterBody3D
 	if body != null:
 		var air := not body.is_on_floor()
