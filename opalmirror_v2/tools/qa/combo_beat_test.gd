@@ -1,8 +1,9 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
 ##   timed:  clicks the moment the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
-##   mixed:  as timed, but steps 2+ play as dash attacks -> they can be the finisher (with the
-##           variety bonus) and each timed one hands back stamina
+##   mixed:  instead of clicking, dashes on step 1's hit and jumps on step 2's -> steps 2 and 3 come
+##           out as dash and air specials, step 3 is the finisher (variety bonus), stamina back
+##   offmove: dashes late (in the hold) instead of clicking -> the combo just ends, stays on step 1
 ##   early:  clicks during the wind-up, before the beat window -> the combo starts over every swing
 ##   late:   clicks at the end of the follow-through (the old timing) -> the combo starts over every swing
 ##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
@@ -15,7 +16,7 @@ var _p: Node = null
 var _d: Node = null
 var _game: Node = null
 var _phase := "boot"
-var _scen := ["timed", "mixed", "early", "late", "held"]
+var _scen := ["timed", "mixed", "offmove", "early", "late", "held"]
 var _cur := ""
 var _t := 0.0
 var _last_step := -1
@@ -23,6 +24,7 @@ var _stam0 := 0.0
 var _pressed_this_step := false
 var _log: Array = []
 var _pred := -1.0
+var _release := ""
 var _errs: Array = []
 
 func _physics_process(delta: float) -> bool:
@@ -77,13 +79,30 @@ func _physics_process(delta: float) -> bool:
 		"swing":
 			_t += delta
 			var m = _p.melee
+			if _release != "":
+				Input.action_release(_release)
+				_release = ""
+			if _cur == "mixed":
+				if m.phase == "":
+					m.press()
+					_pressed_this_step = true
+				elif m.phase in ["active", "follow"] and m._contact_known and not _pressed_this_step:
+					_pressed_this_step = true
+					if int(m.step_i) < 2:
+						_release = "sprint" if int(m.step_i) == 0 else "jump"
+						Input.action_press(_release)   # move on the beat instead of clicking
+			if _cur == "offmove":
+				if m.phase == "":
+					m.press()
+				elif m.phase == "hold" and not _pressed_this_step:
+					_pressed_this_step = true
+					_release = "sprint"
+					Input.action_press(_release)       # dash after the beat: ends the combo
 			if _cur == "held":
 				Input.action_press("attack")
 				if m.phase == "":
 					m.press()
-			elif _cur in ["timed", "mixed"]:
-				if _cur == "mixed" and _last_step >= 0:
-					_p._dash_ago = 0.0                # "just dashed": later steps play as dash attacks
+			elif _cur == "timed":
 				if m.phase == "":
 					m.press()
 					_pressed_this_step = true
@@ -108,7 +127,7 @@ func _physics_process(delta: float) -> bool:
 			if m.phase in ["active", "follow"] and m._contact_known and _pred >= 0.0:
 				_errs.append("%d" % roundi((m._contact - _pred) / m._speed * 1000.0))
 				_pred = -1.0
-			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late"] and m._t < 0.02):
+			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur in ["early", "late", "offmove"] and m._t < 0.02):
 				_last_step = int(m.step_i)
 				_pressed_this_step = false
 				_log.append("step %d%s streak %d finisher %s x%.2f" % [m.step_i + 1,

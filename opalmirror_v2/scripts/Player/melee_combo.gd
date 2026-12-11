@@ -17,8 +17,10 @@ class_name MeleeCombo
 ##  - Openers: attacking while dashing (or just after), sliding, airborne, or airborne and
 ##    looking down plays that weapon's opener instead of step 1; the chain continues from
 ##    step 2. Air steps can hold you up briefly (air combos).
-##  - Cancels: dashing or jumping during a step's recovery ends it at once; press within
-##    RESUME_TIME and the chain carries on from the next step.
+##  - Movement on the beat: a dash, jump or slide in the beat window is the timed input. The
+##    next step comes out at once (when the strike ends) as that move's special version, no
+##    click needed. Off the beat, a dash/jump/slide during a step's recovery ends the combo
+##    (unless a timed click is already queued). A strike itself can't be cut.
 ##  - Rhythm: a click within BEAT_EARLY / BEAT_LATE of the blade reaching its target is "on the
 ##    beat" - you click on impact: the next step hits harder and its trail glows (same swing speed).
 ##    The contact moment is predicted along the blade's path, then pinned when a hit lands.
@@ -57,7 +59,6 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
-const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
 const BEAT_EARLY := 0.07         # s: the beat window opens this long before the blade reaches the target...
 const BEAT_LATE := 0.08          # ...and closes this long after (hit-stop time comes on top)
 const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
@@ -95,13 +96,12 @@ var _finisher := false           # this step is a finisher (last of the chain, o
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
 var _refunded := false           # stamina already handed back for this step
-var _resume_i := -1
-var _resume_perfect := false     # the dash/jump that cancelled the last step was on the beat
+var _move_chain := false         # a dash/jump/slide landed on the beat: chain as soon as the strike ends
+var _move_ctx := ""              # ...into this special step ("" = the plain step)
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
-var _resume_t := 0.0
 var _freeze := 0.0
 var _freeze_len := 0.0
 var _from_pose: Array = IDLE_POSE
@@ -174,20 +174,14 @@ func _special() -> String:
 	return ctx if ctx != "" and _moveset().has(ctx) else ""
 
 
-## Starts a chain: resume after a dash/jump cancel, else step 1. Either way, if you're dashing,
-## sliding or airborne, the step plays as its special version.
+## Starts a chain at step 1 (its special version if you're dashing, sliding or airborne).
 func _new_chain() -> void:
 	_held = Input.is_action_pressed("attack")
 	_ctx = _special()
-	if _resume_t > 0.0 and _resume_i > 0 and _resume_i < _chain().size():
-		step_i = _resume_i
-		_perfect_next = _resume_perfect           # a dash/jump on the beat counts as the timed click
-	else:
-		step_i = 0
-		_perfect_next = false
-		_specials.clear()
-	_resume_t = 0.0
-	_resume_perfect = false
+	step_i = 0
+	_perfect_next = false
+	_move_chain = false
+	_specials.clear()
 	_start_step()
 
 
@@ -266,21 +260,32 @@ func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
 		or _seg_rect_dist(a, b, Rect2(box.position - Vector2(360, 0), box.size)) <= width)
 
 
-## Dash or jump during the recovery: end the step now, keep your place in the chain.
-## Doing it on the beat counts as the timed click, so the next step keeps the streak.
-func movement_cancel() -> void:
-	if phase in ["follow", "hold", "ret"]:
-		# on the beat, or right after it in the follow-through (a dash can't cut the strike itself)
-		_resume_perfect = _can_chain() and (_on_the_beat() or phase == "follow" or (_buffered and _perfect_next))
-		_resume_i = step_i + 1 if _can_chain() else -1
-		_resume_t = RESUME_TIME
-		_end_now()
+## A dash ("dash"), jump ("jump") or slide ("slide") started. On the beat it is the timed input:
+## the next step comes out as that move's special version as soon as the strike ends. Off the
+## beat it ends the combo if the step is recovering (a strike can't be cut), unless a timed
+## click is already queued.
+func movement(kind: String) -> void:
+	if phase == "" or phase == "glance":
+		return
+	var queued := _buffered and _perfect_next
+	if _can_chain() and _on_the_beat() and not (_buffered and not _perfect_next):
+		var ctx := kind
+		if kind == "jump":
+			ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
+		_move_ctx = ctx if _moveset().has(ctx) else ""
+		_perfect_next = true
+		_buffered = true
+		_move_chain = true
+		if phase in ["follow", "hold"]:
+			_chain_next()
+		return
+	if phase in ["follow", "hold", "ret"] and not queued:
+		cancel()
 
 
 ## Something else took over (meteor, flask, death...): drop the swing at once.
 func cancel() -> void:
 	if phase != "":
-		_resume_t = 0.0
 		_end_now()
 
 
@@ -290,6 +295,7 @@ func _end_now() -> void:
 	step_i = 0
 	_ctx = ""
 	_buffered = false
+	_move_chain = false
 	_pose = IDLE_POSE
 	viewmodel.combo_end()
 
@@ -343,7 +349,6 @@ func _physics_process(delta: float) -> void:
 	if player and player.camera and want != _roll_applied:
 		player.camera.rotation.z += want - _roll_applied
 		_roll_applied = want
-	_resume_t = maxf(_resume_t - delta, 0.0)
 	if phase == "":
 		return
 	if not player.alive or not handles_current():
@@ -414,9 +419,13 @@ func _restart_chain() -> void:
 
 
 func _chain_next() -> void:
-	_ctx = _special()
-	if _ctx == "":
-		_ctx = _next_ctx                             # e.g. dashed through the hit, dash over by now
+	if _move_chain:
+		_ctx = _move_ctx                             # moved on the beat: that move's special step
+	else:
+		_ctx = _special()
+		if _ctx == "":
+			_ctx = _next_ctx                         # e.g. clicked mid-dash, dash over by now
+	_move_chain = false
 	step_i += 1
 	_start_step()
 
@@ -498,6 +507,10 @@ func _sweep() -> void:
 		if _step.has("shockwave") and not _shock_done:
 			_shock_done = true
 			_shockwave()
+		if _move_chain:
+			viewmodel.combo_trail(false)
+			_chain_next()                            # moved on the beat: straight into the special step
+			return
 		_next_phase("follow")
 
 

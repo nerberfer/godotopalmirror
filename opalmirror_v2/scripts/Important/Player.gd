@@ -489,7 +489,7 @@ func _physics_process(delta):
 		_fov_kick = 10.0
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
-		melee.movement_cancel()
+		melee.movement("dash")
 		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
 	if _dash_t > 0.0:
 		_dash_t -= delta
@@ -577,7 +577,7 @@ func _physics_process(delta):
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			Sfx.play("jump")
-			melee.movement_cancel()
+			melee.movement("jump")
 		else:
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
 			if n != Vector3.ZERO and _last_wall_n != Vector3.ZERO and n.dot(_last_wall_n) > 0.85 \
@@ -609,7 +609,7 @@ func _physics_process(delta):
 				_fov_kick = 5.0
 				FX.dust_ring(get_parent(), global_position + Vector3.UP * 0.8 - n * 0.3, 0.8)
 				Sfx.play("wall_jump" if _walljumps <= 1 else "wall_jump_chain")
-				melee.movement_cancel()
+				melee.movement("jump")
 			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
@@ -618,7 +618,7 @@ func _physics_process(delta):
 				_jump_buffer = 0.0
 				FX.burst(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
 				Sfx.play("air_jump")
-				melee.movement_cancel()
+				melee.movement("jump")
 
 	# --- mantle: airborne, pushing toward a ledge that's within reach ---
 	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5 and _try_mantle(dir2):
@@ -984,6 +984,7 @@ func _smash_ahead(hv: Vector2) -> void:
 func _start_slide(hv: Vector2) -> void:
 	_slide_snd = Sfx.play("slide")
 	_sliding = true
+	melee.movement("slide")
 	_slide_t = 0.0
 	var long: bool = Game.stats.long_slide
 	var mag := hv.length()
