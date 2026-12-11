@@ -92,7 +92,7 @@ func _ready() -> void:
 	if hud == null:   # running dungeon.tscn directly (F6): make our own HUD
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
-	if Game.sandbox and Game.sandbox_ruin:
+	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
 		_ready_ruin()
 		return
 	if Game.sandbox and Game.sandbox_great != "":
@@ -1707,7 +1707,7 @@ func _log_clear(tier: String) -> void:
 		f.store_line("floor,time,par,vault_bonus,tier,enemies,rooms,level,class")
 	f.seek_end()
 	f.store_line("%d,%.1f,%.0f,%.0f,%s,%d,%d,%d,%s" % [Game.floor_num, _clear_t, _par, _bonus, tier,
-			_par_enemies, gen.rooms.size(), Game.level, Game.player_class])
+			_par_enemies, ruin.spaces.size() if ruin else gen.rooms.size(), Game.level, Game.player_class])
 	f.close()
 
 
@@ -1717,6 +1717,15 @@ func _clock(t: float) -> String:
 
 ## A floor cell of the exit room a couple of metres from the mirror (it stands in the room).
 func _clear_chest_spot() -> Vector3:
+	if ruin:
+		var at0: Vector3 = _portal.global_position if _portal else player.global_position
+		for k in 12:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 12.0)
+			var g := ground_hit(at0.x + dir.x * 3.0, at0.z + dir.z * 3.0, at0.y + 1.5, 4.0)
+			if g != Vector3.INF and get_world_3d().direct_space_state.intersect_ray(
+					PhysicsRayQueryParameters3D.create(at0 + Vector3.UP, g + Vector3.UP, 1)).is_empty():
+				return g
+		return at0 + Vector3(2.0, 0.0, 0.0)
 	var best := Vector3.ZERO
 	var best_d := INF
 	var at: Vector3 = _portal.global_position if _portal else player.global_position
@@ -1764,7 +1773,7 @@ var ruin_builder: RuinBuilder = null
 ## Sandbox only for now: a whole floor from RuinGraph + RuinBuilder (no grid, no tiles),
 ## a few enemies in the fight rooms, and an FPS readout.
 func _ready_ruin() -> void:
-	var ti := Game.sandbox_theme
+	var ti := Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)
 	Game.last_theme = ti
 	theme = LevelTheme.THEMES[ti]
 	Sfx.play_ambience(String(theme.get("id", "")))
@@ -1772,7 +1781,7 @@ func _ready_ruin() -> void:
 	LevelTheme.apply(theme, grid, we.environment if we else null)
 	PropMesh.set_theme(theme)
 	ruin = RuinGraph.new()
-	ruin.generate(Game.ruin_rooms, debug_seed)
+	ruin.generate(Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num), debug_seed)
 	var roof := Node3D.new()
 	add_child(roof)
 	var b := RuinBuilder.new()
@@ -1792,9 +1801,13 @@ func _ready_ruin() -> void:
 	player.damaged.connect(hud.flash_damage)
 	player.health_component.health_changed.connect(hud.set_health)
 	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
-	hud.set_sandbox()
-	hud.show_message("NEW GENERATOR\n%s" % theme.name)
-	_fps_readout()
+	if Game.sandbox:
+		hud.set_sandbox()
+		hud.show_message("NEW GENERATOR\n%s" % theme.name)
+		_fps_readout()
+	else:
+		hud.set_floor(Game.floor_num)
+		hud.show_message("FLOOR %d\n%s" % [Game.floor_num, theme.name])
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
@@ -1815,6 +1828,11 @@ func _ready_ruin() -> void:
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
+	_void_catch(lo.y - 25.0, lo, hi)
+	if not Game.sandbox:
+		_ruin_floor_content()
+		return
+	hud.setup_ruin_minimap(ruin, null, true)
 	for i in ruin.spaces.size():
 		var sp: Dictionary = ruin.spaces[i]
 		if sp.purpose != "fight":
@@ -1873,11 +1891,11 @@ func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
 
 ## A spot on the ground near `around` with room for an enemy (nothing within 0.7 m at body
 ## height): tries a few places, Vector3.INF if none is clear.
-func _clear_spot(around: Vector3, spread: float, from_y: float) -> Vector3:
+func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 0.7) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var ball := SphereShape3D.new()
-	ball.radius = 0.7
-	for tries in 16:
+	ball.radius = radius
+	for tries in 24:
 		var a := randf() * TAU
 		var r := randf_range(0.0, spread)
 		var g := ground_hit(around.x + cos(a) * r, around.z + sin(a) * r, from_y, 6.0)
@@ -1885,10 +1903,19 @@ func _clear_spot(around: Vector3, spread: float, from_y: float) -> Vector3:
 			continue
 		var pq := PhysicsShapeQueryParameters3D.new()
 		pq.shape = ball
-		pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.1)
+		pq.transform = Transform3D(Basis(), g + Vector3.UP * maxf(1.1, radius + 0.15))
 		pq.collision_mask = 1
-		if space.intersect_shape(pq, 1).is_empty():
-			return g
+		if not space.intersect_shape(pq, 1).is_empty():
+			continue
+		var near := false
+		for t: Vector3 in _taken:                 # not on top of something already placed
+			if t.distance_to(g) < radius + 0.9:
+				near = true
+				break
+		if near:
+			continue
+		_taken.append(g)
+		return g
 	return Vector3.INF
 
 
@@ -1920,3 +1947,161 @@ func _fps_readout() -> void:
 	tm.autostart = true
 	tm.timeout.connect(func(): lb.text = "%d fps" % Engine.get_frames_per_second())
 	cl.add_child(tm)
+
+
+# ---------------- full floors on the new generator ----------------
+
+var _taken: Array = []          # spots already used by spawns (so nothing stacks)
+
+## Rooms per floor: 4 on floor 1, growing to 7.
+static func ruin_rooms_for_floor(f: int) -> int:
+	return clampi(4 + (f - 1) / 2, 4, 7)
+
+
+## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.
+func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector3:
+	var sp: Dictionary = ruin.spaces[i]
+	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + 1.5, radius)
+
+
+## Exit mirror, enemies, potions, shards, chests and the merchant on a new-generator floor.
+func _ruin_floor_content() -> void:
+	_taken.clear()
+	_taken.append(player.global_position + Vector3.DOWN * 1.1)
+	# the exit mirror: a roomy clear spot near the middle of the exit room
+	var ex := _room_spot(ruin.exit, 1.6, 0.3)
+	if ex == Vector3.INF:
+		ex = _room_spot(ruin.exit, 1.2, 0.6)
+	if ex == Vector3.INF:
+		ex = ruin.spaces[ruin.exit].center
+	var portal = PORTAL_SCENE.instantiate()
+	entities.add_child(portal)
+	portal.global_position = ex
+	var door_to: Vector3 = ruin.spaces[ruin.exit].doors[0].pos - ex if not ruin.spaces[ruin.exit].doors.is_empty() else Vector3.FORWARD
+	portal.rotation.y = atan2(door_to.x, door_to.z)          # faces the way in
+	portal.entered.connect(_on_exit_entered)
+	_portal = portal
+	_ruin_enemies()
+	_ruin_loot()
+	_ruin_chests()
+	_ruin_merchant()
+	hud.set_mirror(_kills, _required, _enemies_alive)
+	hud.setup_ruin_minimap(ruin, _portal, false)
+
+
+## Same counts, mix, elites, mirror requirement and par as the old floors.
+func _ruin_enemies() -> void:
+	var count: int = mini(3 + Game.floor_num * 2, 22)
+	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
+	_par = roundf((PAR_BASE + count * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
+	_par_enemies = count
+	var rooms: Array = range(ruin.spaces.size())
+	rooms.erase(ruin.start)
+	var kinds: Array[String] = []
+	var weights := _enemy_weights()
+	for k in weights:
+		if weights[k] > 0.0:
+			kinds.append(k)
+	if Game.floor_num == 1:
+		for big in ["geodeback", "burrower"]:
+			if weights.has(big):
+				kinds.append(big)
+	while kinds.size() < count:
+		kinds.append(_pick_enemy_type())
+	kinds.shuffle()
+	rooms.shuffle()
+	var spawns: Array = []
+	var gi := 0
+	for k in kinds:
+		var ri0: int = rooms[gi % rooms.size()]
+		gi += 1
+		for _j in int(PACK_SIZE.get(k, 1)):
+			spawns.append([k, ri0])
+	var placed := 0
+	for n in count:
+		var ri: int = spawns[n][1]
+		var spot := _room_spot(ri)
+		if spot == Vector3.INF:
+			spot = _room_spot(ri, 0.5, 0.85)
+		if spot == Vector3.INF:
+			continue
+		var e: Enemy = ENEMY_SCENES[spawns[n][0]].instantiate()
+		entities.add_child(e)
+		e.global_position = spot + Vector3.UP * 0.05
+		register_enemy(e, true)
+		if placed == 0 or randf() < Game.elite_chance():
+			e.make_elite(_roll_elite_traits())
+		placed += 1
+	_required = maxi(1, ceili(placed * Game.mirror_requirement()))
+
+
+func _ruin_loot() -> void:
+	for i in ruin.spaces.size():
+		if i == ruin.start:
+			continue
+		if randf() < 0.15:
+			var at := _room_spot(i, 0.3, 0.8)
+			if at != Vector3.INF:
+				var p = POTION_SCENE.instantiate()
+				p.pop = false
+				entities.add_child(p)
+				p.global_position = at + Vector3.UP * 0.35
+		for k in randi_range(0, 3):
+			var at := _room_spot(i, 0.3, 0.8)
+			if at == Vector3.INF:
+				continue
+			var s = SHARD_SCENE.instantiate()
+			s.pop = false
+			entities.add_child(s)
+			s.global_position = at + Vector3.UP * 0.35
+
+
+## One chest a floor (no vault on these floors yet), in a room that isn't the start or exit.
+func _ruin_chests() -> void:
+	var rooms: Array = range(ruin.spaces.size())
+	rooms.erase(ruin.start)
+	if rooms.size() > 1:
+		rooms.erase(ruin.exit)
+	rooms.shuffle()
+	for i in rooms:
+		var at := _room_spot(i, 0.9, 0.7)
+		if at == Vector3.INF:
+			continue
+		var c = CHEST_SCENE.instantiate()
+		entities.add_child(c)
+		c.global_position = at
+		return
+
+
+func _ruin_merchant() -> void:
+	if not Game.shop_here:
+		return
+	var rooms: Array = range(ruin.spaces.size())
+	rooms.erase(ruin.start)
+	if rooms.size() > 1:
+		rooms.erase(ruin.exit)
+	rooms.shuffle()
+	for i in rooms:
+		var at := _room_spot(i, 1.0, 0.7)
+		if at == Vector3.INF or at.distance_to(player.global_position) < 8.0:
+			continue
+		var m := Merchant.new()
+		entities.add_child(m)
+		m.global_position = at
+		return
+
+
+## A wide catch area far below the floor: anything that ever falls out of the level is a
+## void fall (player back to safe ground, enemies gone), never an endless drop.
+func _void_catch(y: float, lo: Vector3, hi: Vector3) -> void:
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 0xFFFFFFFF
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(hi.x - lo.x + 200.0, 10.0, hi.z - lo.z + 200.0)
+	cs.shape = box
+	area.add_child(cs)
+	add_child(area)
+	area.global_position = Vector3((lo.x + hi.x) * 0.5, y, (lo.z + hi.z) * 0.5)
+	area.body_entered.connect(_on_void_entered)

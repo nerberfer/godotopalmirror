@@ -1,0 +1,342 @@
+extends Minimap
+class_name RuinMap
+## The map for floors built by the new generator (RuinGraph): drawn from the real room
+## outlines and hallway curves, in the look of an old surveyor's sheet: aged vellum, sepia
+## ink walls with a band of hatching outside them, steps ticked across the hallway stairs.
+## - Fog of war: a room is inked in whole the moment you step into it, with the first few
+##   metres of every hallway leaving it; hallways are inked around you as you walk them.
+## - Corner view follows the player, north up; M opens the whole sheet.
+## Markers: you (red-ink arrow), the exit mirror (opal diamond, pulsing once awake),
+## unopened chests (gilt), living enemies in explored parts (red ink; elites larger).
+
+const M_PER_PX := 0.5            # map scale: 2 pixels per metre
+const PAD := 6                   # blank pixels round the edge of the sheet
+const REVEAL_R := 7.0            # hallway revealed this far around you (m)
+const STUB_R := 5.0              # hallway shown leading out of a revealed room (m)
+
+const PAPER := Color(0.42, 0.36, 0.27)        # the sheet: aged vellum, blank where unexplored
+const V_ROOM := Color(0.66, 0.59, 0.46)       # an explored floor, washed lighter
+const V_ROOM_HI := Color(0.78, 0.71, 0.56)    # the room you're standing in
+const V_HALL := Color(0.58, 0.51, 0.39)
+const INK := Color(0.12, 0.08, 0.06)
+const INK_SOFT := Color(0.2, 0.14, 0.1)
+const SHEET_BG := Color(0.42, 0.36, 0.27, 0.93)
+const IRON_OUT := Color(0.02, 0.018, 0.016)
+const IRON := Color(0.24, 0.21, 0.19)
+const IRON_HI := Color(0.42, 0.38, 0.33)
+const STUD := Color(0.62, 0.5, 0.3)
+const M_PLAYER := Color(0.62, 0.1, 0.08)
+const M_CHEST := Color(0.9, 0.7, 0.28)
+const M_ENEMY := Color(0.55, 0.08, 0.06)
+const M_ELITE := Color(0.85, 0.35, 0.08)
+
+var rg: RuinGraph
+var _w := 0
+var _h := 0
+var _origin := Vector2.ZERO          # world xz at pixel (0, 0)
+var _owner := PackedInt32Array()     # pixel -> space index, n + link index, or -1
+var _seen_px := PackedByteArray()
+var _tick := PackedByteArray()       # 1 where a stair step is ticked across a hallway
+var _n := 0
+var _last_pos := Vector3.INF
+var _seen_lo := Vector2i(1 << 20, 1 << 20)
+var _seen_hi := Vector2i(-1, -1)
+
+
+func setup_ruin(graph: RuinGraph, exit_portal: Node3D, reveal_everything: bool) -> void:
+	rg = graph
+	portal = exit_portal
+	_n = rg.spaces.size()
+	var hw := RuinGraph.HALL_W * 0.5
+	var lo := Vector2(1e9, 1e9)
+	var hi := Vector2(-1e9, -1e9)
+	for sp in rg.spaces:
+		for v: Vector2 in sp.poly:
+			lo = lo.min(v)
+			hi = hi.max(v)
+	for l in rg.links:
+		for p: Vector3 in l.path:
+			lo = lo.min(Vector2(p.x, p.z) - Vector2(hw, hw))
+			hi = hi.max(Vector2(p.x, p.z) + Vector2(hw, hw))
+	_origin = lo - Vector2(PAD, PAD) * M_PER_PX
+	_w = int(ceil((hi.x - lo.x) / M_PER_PX)) + PAD * 2
+	_h = int(ceil((hi.y - lo.y) / M_PER_PX)) + PAD * 2
+	_owner.resize(_w * _h)
+	_owner.fill(-1)
+	_seen_px.resize(_w * _h)
+	_seen_px.fill(1 if reveal_everything else 0)
+	_tick.resize(_w * _h)
+	_tick.fill(0)
+	# rooms: fill each outline
+	for i in _n:
+		var poly: PackedVector2Array = rg.spaces[i].poly
+		var a := _pix(_bbox_lo(poly))
+		var b := _pix(_bbox_hi(poly))
+		for y in range(maxi(a.y, 0), mini(b.y + 1, _h)):
+			for x in range(maxi(a.x, 0), mini(b.x + 1, _w)):
+				if Geometry2D.is_point_in_polygon(_world(x, y), poly):
+					_owner[y * _w + x] = i
+	# hallways: every pixel within half the hall's width of its centre line
+	for j in rg.links.size():
+		var path: PackedVector3Array = rg.links[j].path
+		for k in range(1, path.size()):
+			var p0 := Vector2(path[k - 1].x, path[k - 1].z)
+			var p1 := Vector2(path[k].x, path[k].z)
+			var a := _pix(p0.min(p1) - Vector2(hw, hw))
+			var b := _pix(p0.max(p1) + Vector2(hw, hw))
+			for y in range(maxi(a.y, 0), mini(b.y + 1, _h)):
+				for x in range(maxi(a.x, 0), mini(b.x + 1, _w)):
+					var idx := y * _w + x
+					if _owner[idx] != -1:
+						continue
+					var q := _world(x, y)
+					if q.distance_to(Geometry2D.get_closest_point_to_segment(q, p0, p1)) <= hw:
+						_owner[idx] = _n + j
+		# stair steps: a tick across the hallway at the front of every other step
+		for f in rg.links[j].get("flights", []):
+			for st in range(0, int(f.steps), 2):
+				var sd: float = f.s0 + st * f.run
+				var at: Array = RuinBuilder._along(path, sd)
+				var right := Vector2(at[1].z, -at[1].x)
+				var c := Vector2(at[0].x, at[0].z)
+				var t := -hw
+				while t <= hw:
+					var px := _pix(c + right * t)
+					if px.x >= 0 and px.y >= 0 and px.x < _w and px.y < _h:
+						_tick[px.y * _w + px.x] = 1
+					t += M_PER_PX * 0.5
+	_img = Image.create(_w, _h, false, Image.FORMAT_RGBA8)
+	_tex = null
+	_dirty = true
+	_cur_room = -1
+	_last_pos = Vector3.INF
+	_seen_lo = Vector2i(0, 0) if reveal_everything else Vector2i(1 << 20, 1 << 20)
+	_seen_hi = Vector2i(_w - 1, _h - 1) if reveal_everything else Vector2i(-1, -1)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_contents = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_layout()
+
+
+func _process(_delta: float) -> void:
+	if rg == null:
+		return
+	var p := get_tree().get_first_node_in_group("Player") as Node3D
+	if p == null:
+		return
+	var pos := p.global_position
+	if _last_pos == Vector3.INF or Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length() > 0.75:
+		_last_pos = pos
+		var px := _pix(Vector2(pos.x, pos.z))
+		var own := _owner[px.y * _w + px.x] if px.x >= 0 and px.y >= 0 and px.x < _w and px.y < _h else -1
+		var room := own if own >= 0 and own < _n else -1
+		if room != _cur_room:
+			_cur_room = room
+			_dirty = true
+			if room >= 0:
+				_reveal_room(room)
+		_reveal_around(Vector2(pos.x, pos.z), REVEAL_R, true)
+	if _dirty:
+		_rebuild()
+	queue_redraw()
+
+
+## A whole room, plus the first few metres of each hallway at its doorways.
+func _reveal_room(i: int) -> void:
+	for idx in _owner.size():
+		if _owner[idx] == i and _seen_px[idx] == 0:
+			_mark(idx)
+	for d in rg.spaces[i].doors:
+		_reveal_around(Vector2(d.pos.x, d.pos.z), STUB_R, true)
+
+
+func _reveal_around(c: Vector2, r: float, halls_only: bool) -> void:
+	var a := _pix(c - Vector2(r, r))
+	var b := _pix(c + Vector2(r, r))
+	for y in range(maxi(a.y, 0), mini(b.y + 1, _h)):
+		for x in range(maxi(a.x, 0), mini(b.x + 1, _w)):
+			var idx := y * _w + x
+			var own := _owner[idx]
+			if own < 0 or _seen_px[idx] == 1 or (halls_only and own < _n):
+				continue
+			if _world(x, y).distance_to(c) <= r:
+				_mark(idx)
+
+
+func _mark(idx: int) -> void:
+	_seen_px[idx] = 1
+	var x := idx % _w
+	var y := idx / _w
+	_seen_lo = Vector2i(mini(_seen_lo.x, x), mini(_seen_lo.y, y))
+	_seen_hi = Vector2i(maxi(_seen_hi.x, x), maxi(_seen_hi.y, y))
+	_dirty = true
+
+
+func _rebuild() -> void:
+	_dirty = false
+	for y in _h:                                         # blank vellum, unevenly aged
+		for x in _w:
+			_img.set_pixel(x, y, PAPER.darkened(_grain(x, y) * 0.08))
+	if _seen_hi.x < 0:
+		_tex = ImageTexture.create_from_image(_img)
+		return
+	var lo := (_seen_lo - Vector2i(3, 3)).max(Vector2i.ZERO)
+	var hi := (_seen_hi + Vector2i(3, 3)).min(Vector2i(_w - 1, _h - 1))
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var idx := y * _w + x
+			var own := _owner[idx]
+			if own >= 0 and _seen_px[idx] == 1:
+				var wall := false
+				for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nx := x + d.x
+					var ny := y + d.y
+					if nx < 0 or ny < 0 or nx >= _w or ny >= _h or _owner[ny * _w + nx] == -1:
+						wall = true
+						break
+				if wall:
+					_img.set_pixel(x, y, INK)
+					continue
+				var col := V_ROOM_HI if own == _cur_room else (V_ROOM if own < _n else V_HALL)
+				if own >= _n and _tick[idx] == 1:
+					col = col.lerp(INK, 0.55)
+				_img.set_pixel(x, y, col.darkened(_grain(x, y) * 0.07))
+			elif own == -1 and (x + y) % 3 == 0 and _near_seen_inside(x, y, 3):
+				_img.set_pixel(x, y, INK_SOFT)              # hatching just outside the walls (solid rock)
+	_tex = ImageTexture.create_from_image(_img)
+
+
+static func _grain(x: int, y: int) -> float:
+	return float(((x * 73856093) ^ (y * 19349663) ^ ((x * y) * 83492791)) & 255) / 255.0
+
+
+func _near_seen_inside(x: int, y: int, r: int) -> bool:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var nx := x + dx
+			var ny := y + dy
+			if nx < 0 or ny < 0 or nx >= _w or ny >= _h:
+				continue
+			var idx := ny * _w + nx
+			if _owner[idx] >= 0 and _seen_px[idx] == 1:
+				return true
+	return false
+
+
+func _draw() -> void:
+	if rg == null or _tex == null:
+		return
+	var p := get_tree().get_first_node_in_group("Player") as Node3D
+	var ppx := _pxf(p.global_position) if p else Vector2.ZERO
+	var k := 1.0
+	var origin: Vector2
+	var panel: Rect2
+	if big:
+		var lo := (Vector2(_seen_lo) - Vector2(5, 5)).max(Vector2.ZERO) if _seen_hi.x >= 0 else Vector2.ZERO
+		var hi := (Vector2(_seen_hi) + Vector2(6, 6)).min(Vector2(_w, _h)) if _seen_hi.x >= 0 else Vector2.ONE
+		var span := (hi - lo).max(Vector2.ONE)
+		k = clampf(floorf(minf((size.x - 40.0) / span.x, (size.y - 50.0) / span.y)), 1.0, 3.0)
+		origin = ((size - span * k) * 0.5 - lo * k).round()
+		panel = Rect2(origin + lo * k - Vector2(4, 4), span * k + Vector2(8, 8))
+		draw_rect(panel, SHEET_BG)
+		draw_texture_rect_region(_tex, Rect2(origin + lo * k, span * k), Rect2(lo, span))   # only the explored part
+		_iron_frame(panel)
+	else:
+		panel = Rect2(Vector2.ZERO, size)
+		draw_rect(panel, SHEET_BG)
+		origin = (size * 0.5 - ppx).round()
+		draw_texture_rect(_tex, Rect2(origin, Vector2(_tex.get_size()) * k), false)
+	# chests
+	for ch in get_tree().get_nodes_in_group("Chest"):
+		if ch.get("opened") or not _seen_at(ch.global_position):
+			continue
+		var at := (origin + _pxf(ch.global_position) * k).round()
+		draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), INK)
+		draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), M_CHEST)
+	# enemies, only where you've explored
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		var e3 := e as Node3D
+		if e3 == null or not e3.is_inside_tree():
+			continue
+		var hc = e3.get("health_component")
+		if hc and hc.get("dead"):
+			continue
+		if not _seen_at(e3.global_position):
+			continue
+		var at := (origin + _pxf(e3.global_position) * k).round()
+		var elite: bool = not (e3.get("elite_traits") as Array).is_empty() if e3.get("elite_traits") is Array else false
+		var r := (1.5 if big else 1.0) + (1.0 if elite else 0.0)
+		draw_rect(Rect2(at - Vector2(r, r), Vector2(r * 2, r * 2)), M_ELITE if elite else M_ENEMY)
+	# the exit mirror: an opal diamond, its colour drifting through the opal's hues once awake
+	if portal and is_instance_valid(portal) and _seen_at(portal.global_position):
+		var at := (origin + _pxf(portal.global_position) * k).round()
+		var awake: bool = portal.get("awake") == true
+		var t := Time.get_ticks_msec() * 0.001
+		var col := Color.from_hsv(fmod(0.45 + t * 0.12, 1.0), 0.35, 1.0) if awake else Color(0.5, 0.55, 0.6)
+		var s := (4.0 if big else 3.0) * (1.0 + (0.2 * sin(t * 6.0) if awake else 0.0))
+		_diamond(at, s + 1.0, INK)
+		_diamond(at, s, col)
+	# you: a red-ink arrow pointing where you look
+	if p:
+		var at := origin + ppx * k
+		var hd := p.get_node_or_null("Head") as Node3D
+		var fwd := -(hd if hd else p).global_transform.basis.z
+		var ang := atan2(fwd.z, fwd.x)
+		var s := 5.0 if big else 4.0
+		var pts := PackedVector2Array([at + Vector2.from_angle(ang) * s, at + Vector2.from_angle(ang + 2.45) * s * 0.85,
+			at - Vector2.from_angle(ang) * s * 0.15, at + Vector2.from_angle(ang - 2.45) * s * 0.85])
+		draw_colored_polygon(pts, M_PLAYER)
+		pts.append(pts[0])
+		draw_polyline(pts, INK, 1.0)
+	if not big:
+		_iron_frame(panel)
+	else:
+		var f := get_theme_default_font()
+		var txt := "M to close"
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		draw_string(f, Vector2(panel.get_center().x - tw * 0.5, panel.end.y + 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, IRON_HI)
+
+
+## A dark iron frame with brass studs at the corners and midpoints.
+func _iron_frame(r: Rect2) -> void:
+	draw_rect(r.grow(2), IRON_OUT, false, 1.0)
+	draw_rect(r.grow(1), IRON, false, 1.0)
+	draw_rect(r, IRON, false, 1.0)
+	draw_rect(r.grow(-1), IRON_HI.darkened(0.3), false, 1.0)
+	for c in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end,
+			Vector2(r.get_center().x, r.position.y), Vector2(r.get_center().x, r.end.y)]:
+		draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), IRON_OUT)
+		draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), STUD)
+
+
+func _seen_at(pos: Vector3) -> bool:
+	var px := _pix(Vector2(pos.x, pos.z))
+	if px.x < 0 or px.y < 0 or px.x >= _w or px.y >= _h:
+		return false
+	return _seen_px[px.y * _w + px.x] == 1
+
+
+func _pix(w: Vector2) -> Vector2i:
+	return Vector2i(floori((w.x - _origin.x) / M_PER_PX), floori((w.y - _origin.y) / M_PER_PX))
+
+
+func _pxf(pos: Vector3) -> Vector2:
+	return Vector2((pos.x - _origin.x) / M_PER_PX, (pos.z - _origin.y) / M_PER_PX)
+
+
+func _world(x: int, y: int) -> Vector2:
+	return _origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * M_PER_PX
+
+
+static func _bbox_lo(poly: PackedVector2Array) -> Vector2:
+	var lo := Vector2(1e9, 1e9)
+	for v in poly:
+		lo = lo.min(v)
+	return lo
+
+
+static func _bbox_hi(poly: PackedVector2Array) -> Vector2:
+	var hi := Vector2(-1e9, -1e9)
+	for v in poly:
+		hi = hi.max(v)
+	return hi

@@ -33,6 +33,12 @@ func _ready() -> void:
 		root.add_child(self)
 		Game.sandbox_ruin = scenario.begins_with("ruin")     # every other test uses the old test hub
 		Game.ruin_rooms = 6
+		if scenario.begins_with("floor"):
+			# a real floor (not the sandbox): "floor3", "floor2shop"
+			Game.dev_floor = int(scenario.trim_prefix("floor").trim_suffix("shop"))
+			Game.start_run()
+			Game.shop_here = scenario.ends_with("shop")
+			return
 		Game.start_sandbox()).call_deferred()
 
 
@@ -123,6 +129,52 @@ func _setup() -> void:
 	var right := Vector3(cos(best_yaw), 0, -sin(best_yaw))
 	print("open dir clear for %.1f m" % best_d)
 	var base: Vector3 = player.global_position
+	if scenario.begins_with("floor"):
+		var dg = get_tree().get_first_node_in_group("Dungeon")
+		var rg: RuinGraph = dg.ruin
+		at_frame[20] = func():
+			print("FLOOR ", Game.floor_num, " rooms=", rg.spaces.size(), " par=", dg._par, " required=", dg._required, " alive=", dg._enemies_alive)
+			var pg = dg.ground_at(dg._portal.global_position.x, dg._portal.global_position.z, dg._portal.global_position.y + 1.0)
+			print("  mirror y=%.2f ground=%.2f awake=%s room=%d" % [dg._portal.global_position.y, pg.y, dg._portal.awake, rg.exit])
+			var off := 0
+			for e in get_tree().get_nodes_in_group("Enemy"):
+				var g = dg.ground_at(e.global_position.x, e.global_position.z, e.global_position.y + 1.0)
+				if absf(e.global_position.y - g.y) > 0.6 and not e.flying:
+					off += 1
+			print("  enemies=", get_tree().get_nodes_in_group("Enemy").size(), " grounded-off=", off)
+			var kinds := {}
+			for n in dg.entities.get_children():
+				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
+				if key.contains("chest") or key.contains("shard") or key.contains("potion") or key.contains("erchant") or key.contains("exit"):
+					kinds[key] = kinds.get(key, 0) + 1
+			print("  placed: ", kinds)
+		var tour := []
+		for l in rg.links:
+			for k in range(0, l.path.size(), 2):
+				tour.append(l.path[k])
+		for i in rg.spaces.size():
+			tour.append(rg.spaces[i].center)
+		for t in tour.size():
+			at_frame[100 + t] = func():
+				player.global_position = tour[t] + Vector3.UP * 0.3
+				player.velocity = Vector3.ZERO
+		at_frame[101 + tour.size()] = func(): get_viewport().get_texture().get_image().save_png("/tmp/floor_corner2.png")
+		at_frame[103 + tour.size()] = func(): get_tree().call_group("HUD", "_unhandled_input", _press("map"))
+		at_frame[112 + tour.size()] = func(): get_viewport().get_texture().get_image().save_png("/tmp/floor_bigmap2.png")
+		at_frame[30] = func(): get_viewport().get_texture().get_image().save_png("/tmp/floor_corner.png")
+		at_frame[34] = func(): get_tree().call_group("HUD", "_unhandled_input", _press("map"))
+		at_frame[44] = func(): get_viewport().get_texture().get_image().save_png("/tmp/floor_bigmap.png")
+		at_frame[52] = func():
+			for e in get_tree().get_nodes_in_group("Enemy"):
+				if not e.is_dead:
+					e.health_component.damage(Attack.new(1.0e9, null, 0.0))
+		at_frame[90] = func():
+			print("  after kills: kills=", dg._kills, " awake=", dg._portal.awake, " cleared=", dg._cleared)
+			for ch in get_tree().get_nodes_in_group("Chest"):
+				var g = dg.ground_at(ch.global_position.x, ch.global_position.z, ch.global_position.y + 1.0)
+				print("  chest tier=", ch.get("tier"), " y=%.2f ground=%.2f" % [ch.global_position.y, g.y])
+		end_frame = 120 + tour.size()
+		return
 	if scenario.begins_with("ruin"):
 		# new generator: a screenshot from inside each space, looking at its first doorway,
 		# then one from the middle of each hallway
@@ -399,3 +451,10 @@ func _wall(pos: Vector3, yaw: float) -> void:
 	get_tree().current_scene.add_child(body)
 	body.global_position = Vector3(pos.x, player.global_position.y, pos.z)
 	body.rotation.y = yaw
+
+
+func _press(action: String) -> InputEventAction:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	return ev

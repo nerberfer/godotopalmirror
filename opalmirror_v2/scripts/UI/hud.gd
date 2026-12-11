@@ -255,6 +255,18 @@ func setup_minimap(gen: DungeonGenerator, grid: GridMap, portal: Node3D, reveal_
 	_minimap.setup(gen, grid, portal, reveal_all)
 
 
+## New-generator floors: swap the grid map for the vellum sheet drawn from the room outlines.
+func setup_ruin_minimap(graph: RuinGraph, portal: Node3D, reveal_all: bool) -> void:
+	if not (_minimap is RuinMap):
+		var parent := _minimap.get_parent()
+		var at := _minimap.get_index()
+		_minimap.queue_free()
+		_minimap = RuinMap.new()
+		parent.add_child(_minimap)
+		parent.move_child(_minimap, at)
+	(_minimap as RuinMap).setup_ruin(graph, portal, reveal_all)
+
+
 func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
