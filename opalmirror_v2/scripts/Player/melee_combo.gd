@@ -79,7 +79,8 @@ const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits th
 const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
-const WIND_MAX := 4.0            # this many times its natural length
+const WIND_MAX := 4.0
+const WIND_DRIFT := 0.5          # how far into the wind-up the weapon drifts while waiting for the beat            # this many times its natural length
 const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enemy attack lands dodges it,
                                  # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
@@ -537,8 +538,9 @@ func _start_step() -> void:
 		_wind_len = 0.0
 		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
 		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
-		# extra time is spent holding the ready pose first, so the wind-up itself keeps its
-		# natural speed (stretching the motion made slow, floaty wind-ups)
+		# extra time is spent drifting part-way into the wind-up first; the rest of the wind-up
+		# then plays at its natural speed (stretching all of it made slow, floaty wind-ups, and
+		# holding still in the last pose looked like a stall)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
 	_contact = _predict_contact()
 	_surge_dist = _surge_for()
@@ -601,7 +603,7 @@ func _physics_process(delta: float) -> void:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
 	match phase:
 		"wind":
-			var k := _ease_in_out(clampf((_t - _wind_wait) / maxf(_wind_len - _wind_wait, 0.001), 0.0, 1.0))
+			var k := _wind_k()
 			_pose = _lerp_pose(_from_pose, _shape.wind, k)
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
@@ -878,6 +880,18 @@ func _surge_dir() -> Vector3:
 	var f: Vector3 = -player.camera.global_transform.basis.z
 	f.y = 0.0
 	return f.normalized() if f.length() > 0.01 else _flat_forward()
+
+
+## Wind-up progress (0..1). With a wait for the beat (_wind_wait), the weapon first drifts
+## WIND_DRIFT of the way from the last swing's end, easing out, then the rest of the wind-up
+## plays at natural speed; with no wait it's one eased wind-up.
+func _wind_k() -> float:
+	if _wind_wait <= 0.0:
+		return _ease_in_out(clampf(_t / maxf(_wind_len, 0.001), 0.0, 1.0))
+	if _t < _wind_wait:
+		return WIND_DRIFT * _ease_out(_t / _wind_wait)
+	var u := clampf((_t - _wind_wait) / maxf(_wind_len - _wind_wait, 0.001), 0.0, 1.0)
+	return WIND_DRIFT + (1.0 - WIND_DRIFT) * _ease_in_out(u)
 
 
 ## Where the weapon rests, as a combo pose: swings start from and return to it. (Viewmodel

@@ -241,10 +241,10 @@ const SHAPES := {
 		"follow": [Vector2(44, 4), -28.0, 1.22, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
-	"overhand": {   # spear step 2: raised to the shoulder, stabbed down onto the crosshair from above
+	"overhand": {   # spear step 2: drawn up and back to the shoulder, driven down onto the crosshair
 		"kind": "thrust", "from": Vector2(0, 2), "to": Vector2(0, 2), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(60, -50), -10.0, 0.95, 1.0],
+		"wind": [Vector2(115, -40), -14.0, 0.85, 1.0],
 		"strike": [Vector2(50, -10), -25.0, 1.3, 1.0],
 		"follow": [Vector2(54, -6), -25.0, 1.27, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
