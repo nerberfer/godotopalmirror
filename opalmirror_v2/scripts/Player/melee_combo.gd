@@ -19,8 +19,8 @@ class_name MeleeCombo
 ##    step 2. Air steps can hold you up briefly (air combos).
 ##  - Cancels: dashing or jumping during a step's recovery ends it at once; press within
 ##    RESUME_TIME and the chain carries on from the next step.
-##  - Rhythm: a click late in the follow-through (or right at the start of the hold) is
-##    "on the beat": the next step winds up faster and hits harder, and its trail glows.
+##  - Rhythm: a click from the moment the blade can hit through the follow-through (and a
+##    moment into the hold) is "on the beat" - you click on impact: the next step winds up faster and hits harder, and its trail glows.
 ##    The chain only moves on with a timed click: a click off the beat (or holding the
 ##    button) starts the combo over from step 1, and only the first click per step counts.
 ##    A faint ring closes in on the crosshair from the start of each step and lands as the
@@ -57,8 +57,9 @@ const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.55              # every combo plays at this speed (x attack speed): slower, weightier
                                  # swings with a beat window you can actually aim for
 const RESUME_TIME := 0.6         # after a dash/jump cancel, press within this to continue the chain
-const BEAT_FROM := 0.3           # the beat window opens this far through the follow-through...
-const BEAT_HOLD := 0.2           # ...and stays open this long into the hold (step time)
+const BEAT_FROM := HIT_FROM      # the beat window opens as the blade can first hit (this far into
+                                 # the strike), so you click on impact...
+const BEAT_HOLD := 0.05          # ...and stays open through the follow-through and this long into the hold
 const PERFECT_WIND := 0.6        # on-the-beat: the next wind-up takes this much of the time...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
@@ -195,7 +196,7 @@ func finisher_next() -> bool:
 func beat_state() -> Vector2:
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return Vector2(-1.0, 0.0)
-	var open_at := _wind_len + float(_step.active) + float(_step.follow) * BEAT_FROM
+	var open_at := _wind_len + float(_step.active) * BEAT_FROM
 	if _clock < open_at:
 		return Vector2(_clock / open_at, 0.0)
 	if _on_the_beat():
@@ -204,8 +205,10 @@ func beat_state() -> Vector2:
 
 
 func _on_the_beat() -> bool:
+	if phase == "active":
+		return _t >= float(_step.active) * BEAT_FROM
 	if phase == "follow":
-		return _t >= float(_step.follow) * BEAT_FROM
+		return true
 	if phase == "hold":
 		return _t <= BEAT_HOLD
 	return false

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
-##   timed:  clicks late in each follow-through (on the beat) -> streak, finisher, stamina back
-##   early:  clicks during the strike, before the beat -> the combo starts over every swing
+##   timed:  clicks right after impact (on the beat) -> streak, finisher, stamina back
+##   early:  clicks at the very start of the strike, before the blade can hit -> the combo starts over every swing
 ##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
 ## Prints each step (streak, finisher, damage multiplier) and the stamina gained per run
 ## (with stamina regen off, so it's only the beat refund).
@@ -78,11 +78,11 @@ func _physics_process(delta: float) -> bool:
 				if m.phase == "":
 					m.press()
 					_pressed_this_step = true
-				elif m.phase == "follow" and not _pressed_this_step and m._t >= float(m._step.follow) * 0.7:
-					m.press()                     # on the beat
+				elif m.phase == "follow" and not _pressed_this_step:
+					m.press()                     # on the beat (just after impact)
 					_pressed_this_step = true
-			if _cur == "early" and m.phase == "active" and not _pressed_this_step:
-				m.press()                         # too early: off the beat
+			if _cur == "early" and m.phase == "active" and m._t < float(m._step.active) * 0.2 and not _pressed_this_step:
+				m.press()                         # too early: before the blade can hit
 				_pressed_this_step = true
 			if m.phase == "wind" and (int(m.step_i) != _last_step or _cur == "early" and m._t < 0.02):
 				_last_step = int(m.step_i)
