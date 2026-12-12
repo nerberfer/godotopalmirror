@@ -369,6 +369,14 @@ func flash_damage(_amount: float = 0.0) -> void:
 var _unlock_title: Label
 var _unlock_body: Label
 var _unlock_tw: Tween
+## The big message sits above the reticle, where the opal chest's reward note goes; while that
+## note is up (they can come together: the floor chest also levels you up), it moves below.
+func _place_message() -> void:
+	var low := _unlock_title != null and _unlock_title.modulate.a > 0.05
+	_message.offset_top = 40.0 if low else -60.0
+	_message.offset_bottom = _message.offset_top + 30.0
+
+
 func show_unlock(text: String) -> void:
 	var lines := text.split("\n")
 	_unlock_title.text = lines[0]
@@ -380,11 +388,13 @@ func show_unlock(text: String) -> void:
 	_unlock_tw = create_tween().set_parallel(true)
 	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(6.0)
 	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(6.0)
+	_place_message()                                 # a message already up moves out of the way
 	Sfx.play("skill_unlock")
 
 
 func show_message(text: String) -> void:
 	_message.text = text
+	_place_message()
 	_message.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_interval(1.4)
