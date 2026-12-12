@@ -53,7 +53,7 @@ var floor_num: int = 1
 const STYLE_UNLOCKS := ["dash", "jump", "slide", "encore"]   # Encore: a timed finisher loops the string on
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
-var style_strings := 0          # strings at your max rank this floor
+var style_strings := 0          # strings at your max rank this floor (once every strike is learned: the best Encore xN in one string)
 var style_mastery := 0          # opal chests earned after every strike was unlocked (raises the requirement)
 var reforge_charges := 0        # opal chest reward once every strike is unlocked: reroll one item's bonuses
 const OPAL_CHARGES := {"gold": 3, "silver": 2, "bronze": 1}
@@ -286,6 +286,14 @@ func opal_strings() -> int:
 	if style_unlocks < STYLE_UNLOCKS.size():
 		return 1
 	return 1 + style_mastery
+
+
+## Once every strike is learned (Unbroken), the opal chest asks for one long Encore string
+## instead of several strings (Drayton, Dec 2026): style_strings holds the floor's best Encore xN
+## in a single string, and the chest needs Encore x opal_strings() (x1, then one more loop for
+## each opal chest earned since).
+func opal_counts_encores() -> bool:
+	return style_unlocks >= STYLE_UNLOCKS.size()
 
 
 ## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.

@@ -543,6 +543,8 @@ func try_dodge(dodges: Array) -> bool:
 ## A string that meets it counts toward the floor's opal chest (Game.opal_strings()). Your
 ## rank itself is the opal chests you've earned (Game.style_rank), not the current combo.
 func _style_finish() -> void:
+	if Game.opal_counts_encores():
+		return                                       # Unbroken: the chest counts Encore loops instead
 	if _string_counted or _string_hits < step_i + 1 + _encores * _chain().size():
 		return                                       # counted already (Encore loops), or a step whiffed
 	var moves := {}
@@ -692,6 +694,9 @@ func _start_step() -> void:
 	if looped:
 		_encores += 1
 		player.get_tree().call_group("HUD", "encore", _encores)   # a big pop, ripple and edge flash
+		if Game.opal_counts_encores() and _encores > Game.style_strings:
+			Game.style_strings = _encores            # Unbroken: the floor's best Encore xN in one string
+			player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
 	elif step_i == 0:                                # a new string
 		_specials.clear()

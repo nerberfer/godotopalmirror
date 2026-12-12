@@ -820,7 +820,8 @@ func _update_style(delta: float) -> void:
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
-	sp.goal = STYLE_GOALS[Game.style_cap()]          # shown in the sandbox too, to practise the checks
+	sp.goal = ("Encore x%d in one string" % Game.opal_strings()) if Game.opal_counts_encores() \
+		else STYLE_GOALS[Game.style_cap()]          # (in the sandbox too)
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
 	sp.flash = _style_flash

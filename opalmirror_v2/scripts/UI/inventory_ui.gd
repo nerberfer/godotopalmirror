@@ -322,8 +322,11 @@ func _refresh_style() -> void:
 		st.border_color = col.darkened(0.3) if learned else Color(0.22, 0.2, 0.26)
 	var nxt := _next_unlock()
 	var need := Game.opal_strings()
-	_next_label.text = "Next: %s  (%d/%d strings)" % [Game.unlock_title(nxt) if nxt != "" else "reforge charges",
-		mini(Game.style_strings, need), need]
+	if Game.opal_counts_encores():
+		_next_label.text = "Next: reforge charges  (best Encore x%d / x%d)" % [mini(Game.style_strings, need), need]
+	else:
+		_next_label.text = "Next: %s  (%d/%d strings)" % [Game.unlock_title(nxt) if nxt != "" else "reforge charges",
+			mini(Game.style_strings, need), need]
 
 
 func _draw_pips() -> void:
@@ -364,9 +367,14 @@ func _next_bb() -> String:
 	var title := ("Next: %s" % Game.unlock_title(nxt)) if nxt != "" else "Next: reforge charges"
 	var gives := ("It teaches the %s." % Game.unlock_title(nxt)) if nxt != "" \
 		else "It gives reforge charges: 3 for gold, 2 for silver, 1 for bronze."
-	var many := "" if need == 1 else ("%d times: " % need)
-	return "[b]%s[/b]\nEarn an opal chest:\n1. Land %s%s, with every strike hitting  [color=#9be6ff](%d/%d)[/color]\n2. Clear the floor\nThe floor's chest turns opal. %s" % [
-		title, many, GOAL_STEPS[Game.style_cap()], have, need, gives]
+	var step1: String
+	if Game.opal_counts_encores():                   # Unbroken: Encore loops, not strings
+		step1 = "Reach Encore x%d in one string (each loop: a move on the beat after a timed finisher)" % need
+	else:
+		var many := "" if need == 1 else ("%d times: " % need)
+		step1 = "Land %s%s, with every strike hitting" % [many, GOAL_STEPS[Game.style_cap()]]
+	return "[b]%s[/b]\nEarn an opal chest:\n1. %s  [color=#9be6ff](%d/%d)[/color]\n2. Clear the floor\nThe floor's chest turns opal. %s" % [
+		title, step1, have, need, gives]
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
