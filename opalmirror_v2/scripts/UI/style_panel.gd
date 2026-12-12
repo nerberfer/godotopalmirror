@@ -21,11 +21,24 @@ var moves := 0
 var mult := 1.0
 var flawless := 0                 # Flawless hits in the last string
 var encores := 0                  # Encore loops in the last string (shown from the first)
+var score := 0.0                  # the last string's total damage (its score)...
+var _shown := 0.0                 # ...as drawn: it counts up to it
+const C_SCORE := Color(1.0, 0.97, 0.9)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
 var goal := ""                    # the string the opal chest wants ("" hides the opal block)
 var strings := 0                  # opal strings landed this floor...
 var need := 1                     # ...of this many
 var flash := 0.0                  # 0..1: the rank word flashes opal (an opal string landed)
+
+
+func _process(delta: float) -> void:
+	var was := _shown
+	if score < _shown:
+		_shown = score                               # a new string: start again from 0
+	else:
+		_shown = move_toward(_shown, score, maxf(score - _shown, 30.0) * delta * 8.0)
+	if roundi(was) != roundi(_shown):
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -40,8 +53,13 @@ func _draw() -> void:
 	for i in n:
 		var cx := r - PIP - (n - 1 - i) * PIP_GAP
 		_pip(Vector2(cx, 25.0), i <= rank, C_GOLD, C_EMPTY, i == rank)
+	# the string's score (its total damage, counting up) big at the right, its moves and
+	# multiplier small beside it
 	var stats := "%d move%s%s×%.2f" % [moves, "" if moves == 1 else "s", SEP, mult]   # (hits: the combo line)
-	_text(font, stats, r, 39.0, small, C_DIM)
+	var sc_left := r
+	if score > 0.0:
+		sc_left = _text(font, "%d" % roundi(_shown), r, 40.0, Game.font_px(12), C_SCORE.lerp(C_GOLD, flash)) - 4.0
+	_text(font, stats + (SEP if score > 0.0 else ""), sc_left, 39.0, small, C_DIM)
 	# the string's total, as the popup says it ("Combo x5"), and its Flawless hits in gold
 	var fl := "%d flawless" % flawless
 	var fl_left := _text(font, fl, r, 49.0, small, C_GOLD if flawless > 0 else C_DIM)

@@ -100,6 +100,7 @@ const VARIETY_BONUS := 0.1       # finisher damage per different special step us
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
+const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
 const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
 const COUNTER_ARM := 1.3         # s: a counter stays primed this long (ARM_TIME for a move on the beat): after
                                  # dodging through an attack you often have to turn round to strike back
@@ -116,7 +117,7 @@ const CHARGE_REACH := 1.5        # full charge cleaves: reach x this, no falloff
 const CHARGE_STAGGER := 0.8      # ...and staggers
 const CHARGE_PULL := 0.3         # the weapon draws back this much past its wind-up pose
 const CHARGE_MOVE := 0.5         # move speed while charging
-const WEAKSPOT := 0.7            # contact above this share of the body's height = head
+const WEAK_DMG := 1.3            # any weapon's hit on an exposed (hidden-type) weak spot (Enemy.expose_weak)
 const WHOOSH_LEAD := 0.11
 
 var player: Player
@@ -158,6 +159,17 @@ var _string_clean := true
 var _pass_moves := {}             # moves used since the string or the last Encore loop began (Double Encore)
 
 
+## The string's score (Drayton): the total damage it has dealt, shown big on the style panel. It
+## grows with everything that raises the multiplier (timing, movement specials, counters, grades,
+## Encore), so it reads as how well the whole string went. Restarts with the string (and on a whiff).
+var string_damage := 0.0
+func _add_score(dmg: float) -> void:
+	if dmg <= 0.0:
+		return
+	string_damage += dmg
+	player.get_tree().call_group("HUD", "combo_score", string_damage)
+
+
 func _whiff() -> void:
 	_whiffed = true
 	_string_clean = false
@@ -170,6 +182,7 @@ func _whiff() -> void:
 	_specials.clear()
 	_pass_moves.clear()
 	if had:
+		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
@@ -369,6 +382,8 @@ func _beat_mult() -> float:
 	var m := streak_mult(streak + _quality) * (1.0 + ENCORE_DMG * _encores)
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
+	if _step_counter and _step_counter_kind != "block":
+		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
 	return m
 
 
@@ -791,6 +806,7 @@ func _start_step() -> void:
 		_string_counter = false
 		_encores = 0
 		_string_counted = false
+		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_step_counter = _counter_pending
 	_step_counter_kind = _counter_kind if _counter_pending else ""
@@ -1249,17 +1265,22 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var contact := _contact_point(enemy, eye, b)
-		var head_hit := false
-		if _step.get("weakspot", false):
-			var frac: float = (contact.y - enemy.global_position.y) / maxf(enemy.body_height, 0.1)
-			head_hit = frac >= WEAKSPOT
+		# weak spots (Enemy.weak_band): war pick "weakspot" steps always crit there; an exposed
+		# hidden spot (the Sentry's eye after its Sandblast) takes more from every weapon
+		var on_weak: bool = enemy.on_weak_spot(contact)
+		var head_hit: bool = on_weak and _step.get("weakspot", false)
+		if on_weak and enemy.weak_hidden:
+			mult *= WEAK_DMG
+			enemy.weak_struck()
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
 		player.melee_beat = _beat_mult() if _perfect else 0.0
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
+		var hp_was: float = enemy.health_component.health
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit)
+		_add_score(hp_was - enemy.health_component.health)
 		if _step_grade == 2 and not enemy.is_dead:
 			enemy.flash_white()
 		player.melee_beat = 0.0
@@ -1441,8 +1462,10 @@ func _shockwave() -> void:
 		if d.length() > radius + enemy.body_radius or absf(enemy.global_position.y - pt.y) > 1.6:
 			continue
 		var away := Vector3(d.x, 0.0, d.y).normalized() if d.length() > 0.05 else fwd
+		var hp_was: float = enemy.health_component.health
 		player.deal_melee_hit(enemy, float(sw[1]), 1.2, away,
 			enemy.global_position + Vector3.UP * enemy.body_height * 0.3, 0.6, "hit_heavy", -6.0)
+		_add_score(hp_was - enemy.health_component.health)
 		_hit_ids[enemy.get_instance_id()] = true
 		if not enemy.is_dead:
 			enemy.stagger(0.3)

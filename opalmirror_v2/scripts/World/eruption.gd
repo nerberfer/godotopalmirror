@@ -74,5 +74,7 @@ func _erupt() -> void:
 		if flat.length() < RADIUS and feet < 1.5:
 			if Enemy.strike_player(p, damage, self, 3.0, dodged_by):
 				p.launch(Vector3.UP * 6.5)
+		elif flat.length() < RADIUS + 1.5 and feet < 1.5:
+			p.melee.try_dodge(dodged_by)         # dashed off the rune in time: a counter
 		if flat.length() < 14.0:
 			p.add_shake(0.25)

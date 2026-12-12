@@ -22,6 +22,11 @@ var knock := 4.0               # knockback on the player (vault turrets push har
 ## Moves that dodge it (Enemy.strike_player): dashing or sliding through a bolt or crystal avoids
 ## it and primes a counter; it flies on past. Exploding orbs: dash only.
 var dodged_by: Array = ["dash", "slide"]
+## A well-timed dodge that gets out of its way counts too: when it passes within EVADE_SHOT of you
+## (closest approach), a listed move just before primes the counter (EnemyAbility.evade's rule).
+const EVADE_SHOT := 2.0
+var _closest := 99.0
+var _evaded := false
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -75,6 +80,14 @@ func _physics_process(delta: float) -> void:
 					_explode()
 				return
 	global_position += velocity * delta
+	if not _evaded and not _reflected and shooter is Enemy:
+		var pl := get_tree().get_first_node_in_group("Player") as Player
+		if pl and pl.alive:
+			var dd := global_position.distance_to(pl.global_position)
+			if dd > _closest + 0.05 and _closest < EVADE_SHOT:
+				_evaded = true                   # it's past you: a dodge just before counts
+				pl.melee.try_dodge(dodged_by)
+			_closest = minf(_closest, dd)
 	if _life <= 0.0:
 		if explode_radius > 0.0:
 			_explode()
@@ -104,6 +117,7 @@ func _on_body_entered(body: Node3D) -> void:
 		_explode()
 		return
 	if body is Player:
+		_evaded = true
 		if not Enemy.strike_player(body as Player, damage, self, knock, dodged_by):
 			return                     # dodged through: it flies on past
 	_vanish()

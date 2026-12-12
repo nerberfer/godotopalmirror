@@ -14,7 +14,7 @@ var _t := 0.0
 var _air_t := 0.0
 
 func _init() -> void:
-	dodged_by = ["dash"]
+	dodged_by = ["dash", "slide"]
 	min_range = 0.0
 	max_range = 14.0
 	cooldown = 3.5
@@ -95,6 +95,8 @@ func _land() -> void:
 		var d := enemy.global_position.distance_to(enemy.player.global_position + Vector3.DOWN)
 		if d < land_radius:
 			enemy.hit_player(damage_mult, 6.0)
+		else:
+			evade(d, land_radius)                    # dodged clear of the landing in time: a counter
 		if d < 12.0:
 			enemy.player.add_shake(0.6)
 

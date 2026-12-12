@@ -2,6 +2,8 @@ extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
 ## QA_INVENTORY=1 opens the inventory first (to check UI text); QA_STYLE=n sets n strikes learned. QA_SANDBOX=1: the sandbox hub.
 ## QA_UNLOCK=1 shows the opal chest reward note (the next strike learned).
+## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
+## score and Encore lines, to check the right side of the HUD.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
@@ -33,6 +35,14 @@ func _process(_d: float) -> bool:
 		var g = root.get_node("Game")
 		g.style_unlocks = 0
 		call_group("HUD", "show_unlock", g.opal_reward("gold"))
+	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":
+		call_group("HUD", "combo_string_start")
+		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")
+		call_group("HUD", "combo_hit", 3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash")
+		call_group("HUD", "combo_hit", 5, "Fall reap", ["Jump"], false, 1.5, 2, "")
+		call_group("HUD", "encore", 2, false)
+		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 2.1, 1, "")
+		call_group("HUD", "combo_score", 1234.0)
 	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
 		var layer := CanvasLayer.new()
 		layer.layer = 50

@@ -56,8 +56,8 @@ func process(delta: float):
 				if d < hit_radius + 0.5:
 					_hit = true
 					enemy.hit_player(damage_mult, 6.0)
-				elif near_dodge(d, hit_radius + 0.5):
-					_hit = true                      # dashed through just clear of it: still a dodge
+				elif evade(d, hit_radius + 0.5):
+					_hit = true                      # dodged out of its way in time: a counter
 			if _t <= 0.0 or (enemy.get_slide_collision_count() > 0 and _t < dive_time - 0.1):
 				_skid()
 		Phase.SKID:

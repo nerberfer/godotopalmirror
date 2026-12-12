@@ -16,7 +16,7 @@ var _hit := false
 
 
 func _init() -> void:
-	dodged_by = ["dash"]
+	dodged_by = ["dash", "slide"]
 
 func enter():
 	_phase = Phase.WINDUP
@@ -47,8 +47,8 @@ func process(delta: float):
 				_hit = true
 				enemy.hit_player(damage_mult, 10.0)
 				enemy.player.add_shake(0.7)
-			elif not _hit and near_dodge(enemy.distance_to_player(), enemy.body_radius + 1.0):
-				_hit = true                          # dashed through just clear of it: still a dodge
+			elif not _hit and evade(enemy.distance_to_player(), enemy.body_radius + 1.0):
+				_hit = true                          # dodged out of its way in time: a counter
 			if _t <= 0.0:
 				finish()
 		Phase.STUNNED:

@@ -38,12 +38,14 @@ func _process(delta: float) -> void:
 	if _cd > 0.0:
 		_cd -= delta
 
-## Travelling attacks (dives, charges): dashing past it close enough counts as dodging through,
-## even if the move carried you just clear of the hit itself. Call while it travels, with the
-## distance at which it would hit; NEAR_PASS more is still "through". True once dodged.
-const NEAR_PASS := 1.0
-func near_dodge(dist: float, hit_dist: float) -> bool:
-	if dist > hit_dist + NEAR_PASS or not enemy.player_alive():
+## A well-timed dodge that evades the attack is a dodge (Drayton, Dec 2026: having to dodge INTO
+## an attack felt awkward): when an attack lands or passes without hitting you, a listed move made
+## just before it (MeleeCombo.DODGE_TIME) while you were close (within EVADE_MARGIN of where it
+## would hit) primes the counter, whichever way you went. Walking out of range gives nothing.
+## Call where the attack misses, with your distance and the distance at which it would have hit.
+const EVADE_MARGIN := 2.5
+func evade(dist: float, hit_dist: float) -> bool:
+	if dist > hit_dist + EVADE_MARGIN or not enemy.player_alive():
 		return false
 	return enemy.player.melee.try_dodge(dodged_by)
 

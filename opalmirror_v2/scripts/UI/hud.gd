@@ -842,6 +842,7 @@ func _update_style(delta: float) -> void:
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
+	sp.score = _str_score
 	if Game.opal_full_circle():
 		sp.goal = "a Full Circle"                  # (the inventory tooltips explain it)
 	elif Game.opal_counts_encores():
@@ -900,7 +901,14 @@ func combo_whiff() -> void:
 
 
 ## A new string started: clear the list.
+## The string's total damage so far (MeleeCombo._add_score): the style panel counts up to it.
+var _str_score := 0.0
+func combo_score(total: float) -> void:
+	_str_score = total
+
+
 func combo_string_start() -> void:
+	_str_score = 0.0
 	_str_hits = 0
 	_str_moves = 0
 	_str_mult = 1.0

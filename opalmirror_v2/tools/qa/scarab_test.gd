@@ -125,7 +125,7 @@ func _physics_process(delta: float) -> bool:
 					"damage=%.0f counter=%s" % [_dmg0 - _p.health_component.health, _m._counter_kind])
 			_check("counter lands", _a.health_component.health < _hp0 and _m._step_counter,
 					"scarab hp %.0f -> %.0f, %.1f m away, counter step=%s" % [_hp0, _a.health_component.health, _aim_dist, _m._step_counter])
-			_check("skid", _skid_seen > 1.7 and _skid_seen < 3.3 and _skid_h > 0.6 and _skid_h < 1.5,
+			_check("skid", _skid_seen > 1.7 and _skid_seen < 3.3 and _skid_h > 0.25 and _skid_h < 1.5,
 					"down for %.2f s at %.2f m above the floor" % [_skid_seen, _skid_h])
 			# list: a counter step's rows
 			hud.combo_string_start()

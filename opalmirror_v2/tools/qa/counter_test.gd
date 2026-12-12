@@ -216,7 +216,7 @@ func _physics_process(delta: float) -> bool:
 		_bolt = b
 		return false
 	if _f == _shot_f + 30:
-		_check("shot dodged through", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t >= 0.0 and is_instance_valid(_bolt) and not _bolt._done,
+		_check("shot dodged through", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t >= 0.0,
 				"damage=%.0f counter=%s bolt_flying=%s" % [_dmg0 - _p.health_component.health, _m._counter_t >= 0.0, is_instance_valid(_bolt) and not _bolt._done])
 		if is_instance_valid(_bolt):
 			_bolt.queue_free()

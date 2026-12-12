@@ -57,6 +57,15 @@ const ELITE_TRAITS := {
 ## Potions were too common: every enemy's chance is scaled by this.
 const POTION_DROP_MULT := 0.5
 
+@export_group("Weak spot")
+## The weak spot, as a band of the body's height (0 feet .. 1 top). Hits there with a war pick
+## "weakspot" step always crit. The default (the top 30%, always open, no marker) is the old head.
+@export var weak_band := Vector2(0.7, 1.0)
+## Hidden spots are only open after expose_weak() (e.g. the Sand Sentry's eye after its Sandblast):
+## while open, a glowing marker shows it and every weapon's hits there do MeleeCombo.WEAK_DMG.
+@export var weak_hidden := false
+@export var weak_color := Color(0.6, 1.0, 0.45)
+
 @export_group("Body")
 @export var body_height: float = 2.0
 @export var body_radius: float = 0.4
@@ -172,6 +181,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_weak(delta)
 	if _hitstop_t > 0.0:
 		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
@@ -406,7 +416,7 @@ func _group_clear(land: float) -> bool:
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
-	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz", "ab_blast": "sand_blast"}
 
 func _ability_sound(ab: Node) -> void:
 	var key := String(ab.get_script().resource_path).get_file().get_basename()
@@ -585,6 +595,90 @@ func telegraph(time: float) -> void:
 	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
+# ---------------- weak spot ----------------
+var _weak_t := 0.0
+var _weak_mark: MeshInstance3D
+var _weak_light: OmniLight3D
+
+func weak_open() -> bool:
+	return not weak_hidden or _weak_t > 0.0
+
+## Is a contact point (world) on the open weak spot?
+func on_weak_spot(contact: Vector3) -> bool:
+	if not weak_open():
+		return false
+	var frac := (contact.y - global_position.y) / maxf(body_height, 0.1)
+	return frac >= weak_band.x - 0.05 and frac <= weak_band.y + 0.05
+
+## Open a hidden weak spot for `time` s: a glowing marker pulses over it until it closes.
+func expose_weak(time: float) -> void:
+	_weak_t = maxf(_weak_t, time)
+	if _weak_mark == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 32
+		tex.height = 32
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.no_depth_test = true
+		m.albedo_texture = tex
+		m.albedo_color = weak_color
+		var q := QuadMesh.new()
+		q.size = Vector2(0.55, 0.55)
+		_weak_mark = MeshInstance3D.new()
+		_weak_mark.mesh = q
+		_weak_mark.material_override = m
+		_weak_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_weak_mark)
+		_weak_light = OmniLight3D.new()
+		_weak_light.light_color = weak_color
+		_weak_light.omni_range = 3.0
+		add_child(_weak_light)
+	_weak_mark.visible = true
+	_weak_light.visible = true
+
+## A hit landed on the open weak spot: the marker flares.
+var weak_hits := 0               # (counted for tests)
+func weak_struck() -> void:
+	weak_hits += 1
+	if _weak_mark:
+		_weak_mark.scale = Vector3.ONE * 1.8
+	FX.burst(get_parent(), global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5,
+			weak_color, 10, 3.0, 0.1, 1.0, 0.4)
+
+func _tick_weak(delta: float) -> void:
+	if _weak_t <= 0.0:
+		return
+	_weak_t -= delta
+	if _weak_mark == null:
+		return
+	if _weak_t <= 0.0 or is_dead:
+		_weak_mark.visible = false
+		_weak_light.visible = false
+		return
+	# over the spot, nudged toward the camera so the body's sprite doesn't hide it
+	var at := global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var to := cam.global_position - at
+		to.y = 0.0
+		at += to.normalized() * (body_radius + 0.1)
+	_weak_mark.global_position = at
+	_weak_light.global_position = at
+	var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.012)
+	_weak_mark.scale = _weak_mark.scale.lerp(Vector3.ONE * pulse, clampf(delta * 8.0, 0.0, 1.0))
+	_weak_light.light_energy = 1.2 * pulse * clampf(_weak_t / 0.4, 0.0, 1.0)
+
+
 ## A Flawless hit: the body flashes white for a moment.
 func flash_white() -> void:
 	var tw := create_tween()
@@ -739,7 +833,8 @@ func stagger(time: float) -> void:
 
 func _tick_status(delta: float) -> void:
 	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
-	strike_in = minf(strike_in - delta, 99.0) if strike_in > -1.0 else 99.0
+	if strike_in < 50.0:                     # (99 = nothing coming: left alone, or it crept under 50
+		strike_in = strike_in - delta if strike_in > -1.0 else 99.0   # after ~50 s and looked like an attack)
 	winding = maxf(winding - delta, 0.0)
 	_hold_cd = maxf(_hold_cd - delta, 0.0)
 	if _hold_t > 0.0:

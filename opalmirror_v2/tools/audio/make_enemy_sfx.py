@@ -5,6 +5,8 @@
 Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   scarab_buzz  the Scarab's dive wind-up (WIND_QUICK 0.9 s): wings rev up, the pitch and
                loudness climb to the moment it dives, so you can hear which one is coming.
+  sand_blast   the Sand Sentry's Sandblast (WIND_STD 1.2 s wind-up, then the blast): a hiss of
+               sand that climbs and thickens, then a hard, gritty burst.
 """
 import os
 import wave
@@ -45,6 +47,34 @@ def scarab_buzz(length: float = 0.9) -> np.ndarray:
     return (tone + noise) * flutter * env
 
 
+def sand_blast(windup: float = 1.2, tail: float = 0.55) -> np.ndarray:
+    n_w = int(SR * windup)
+    n_t = int(SR * tail)
+    rng = np.random.default_rng(11)
+    t = np.arange(n_w) / SR
+    u = t / windup
+    noise = rng.standard_normal(n_w)
+    # hiss: noise through a rising band (a crude moving one-pole high/low pair)
+    out = np.zeros(n_w)
+    lo = hi = 0.0
+    for i in range(n_w):
+        a_lo = 0.08 + 0.35 * u[i]           # brighter as it builds
+        lo += a_lo * (noise[i] - lo)
+        hi += 0.02 * (lo - hi)
+        out[i] = lo - hi
+    grit = (rng.random(n_w) < 0.002 + 0.02 * u) * rng.standard_normal(n_w) * 1.5
+    swell = (0.1 + 0.9 * u ** 2) * np.minimum(1.0, t / 0.05)
+    wind = (out + grit * 0.3) * swell * 0.7
+    # the blast: a low thump and a wash of grit, decaying
+    tt = np.arange(n_t) / SR
+    thump = np.sin(2 * np.pi * (70 - 30 * tt / tail) * tt) * np.exp(-tt * 9)
+    wash = rng.standard_normal(n_t)
+    wash = np.convolve(wash, np.ones(3) / 3, mode="same") * np.exp(-tt * 6)
+    burst = thump * 1.4 + wash * 0.9
+    return np.concatenate([wind, burst])
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
+    _write("sand_blast", sand_blast())
