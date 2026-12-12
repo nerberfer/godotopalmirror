@@ -150,6 +150,7 @@ var _quality := 0.0               # extra streak links from Solid / Flawless hit
 ## (`_string_clean` stays false until a fresh string starts at step 1).
 var _whiffed := false
 var _string_clean := true
+var _pass_moves := {}             # moves used since the string or the last Encore loop began (Double Encore)
 
 
 func _whiff() -> void:
@@ -162,6 +163,7 @@ func _whiff() -> void:
 	_string_hits = 0
 	_string_counted = false
 	_specials.clear()
+	_pass_moves.clear()
 	if had:
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
@@ -713,14 +715,21 @@ func _start_step() -> void:
 	_step_encore = looped
 	_ticked = false
 	if looped:
-		_encores += 1
-		player.get_tree().call_group("HUD", "encore", _encores)   # a big pop, ripple and edge flash
+		# Double Encore (Drayton, Dec 2026): the pass that just looped used all three moves (dash,
+		# jump and slide, counting the move that started it): the Encore count goes up by two
+		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
+		_pass_moves.clear()
+		_encores += 2 if double else 1
+		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
+		if double:
+			player.add_shake(0.12)
 		if Game.opal_counts_encores() and _string_clean and _encores > Game.style_strings:
 			Game.style_strings = _encores            # Unbroken: the floor's best Encore xN in one string
 			player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
 	elif step_i == 0:                                # a new string
 		_specials.clear()
+		_pass_moves.clear()
 		_string_clean = true
 		_string_hits = 0
 		_string_counter = false
@@ -736,6 +745,7 @@ func _start_step() -> void:
 	if _ctx != "":
 		_step = _moveset()[_ctx]
 		_specials[_ctx] = true
+		_pass_moves["jump" if _ctx in ["air", "down"] else _ctx] = true
 	else:
 		_step = _chain()[step_i]
 	combo_step = step_i + 1

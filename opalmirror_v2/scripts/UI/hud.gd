@@ -119,6 +119,7 @@ var _str_hits := 0
 var _str_moves := 0
 var _str_mult := 1.0
 var _str_flawless := 0
+var _last_double := false         # the last Encore loop was a Double Encore
 var _str_encores := 0
 
 
@@ -873,9 +874,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		_str_flawless += 1
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
-	if "Encore" in tags:
-		_str_encores += 1
-		_combo_list.add_row("Encore x%d" % _str_encores, true, false, false, true)
+	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
+		_combo_list.add_row(("Double Encore x%d" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
 	if not moved.is_empty() or "Counter" in tags:
 		_str_moves += 1
@@ -906,10 +906,12 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 const C_ENCORE := Color(1.0, 0.7, 0.86)
 var _encore_pop: Label
 var _encore_tw: Tween
-func encore(n: int) -> void:
+func encore(n: int, double: bool = false) -> void:
+	_str_encores = n
+	_last_double = double
 	if _encore_pop == null:
 		return
-	_encore_pop.text = "Encore x%d" % n
+	_encore_pop.text = ("DOUBLE ENCORE x%d" if double else "Encore x%d") % n
 	if _encore_tw:
 		_encore_tw.kill()
 	_encore_pop.modulate.a = 1.0
@@ -923,8 +925,9 @@ func encore(n: int) -> void:
 	if _ward_fx:
 		_ward_fx.visible = true
 		_ward_mat.set_shader_parameter("tint", C_ENCORE)
-		_set_ward_flash(0.4)
-		create_tween().tween_method(_set_ward_flash, 0.4, 0.0, 0.5)
+		var f := 0.65 if double else 0.4
+		_set_ward_flash(f)
+		create_tween().tween_method(_set_ward_flash, f, 0.0, 0.7 if double else 0.5)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
