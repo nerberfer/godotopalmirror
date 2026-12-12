@@ -386,8 +386,8 @@ func show_unlock(text: String) -> void:
 	_unlock_title.modulate.a = 1.0
 	_unlock_body.modulate.a = 1.0
 	_unlock_tw = create_tween().set_parallel(true)
-	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(6.0)
-	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(6.0)
+	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(4.0)
+	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(4.0)
 	_place_message()                                 # a message already up moves out of the way
 	Sfx.play("skill_unlock")
 

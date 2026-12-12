@@ -1618,7 +1618,9 @@ func _update_staff(delta: float) -> void:
 	_spell_scroll = 0
 	if not spells.is_empty():
 		spell_idx = clampi(spell_idx, 0, spells.size() - 1)
-		if Input.is_action_just_pressed("block") and spell_charges > 0 and not viewmodel.swinging and not _flask_up:
+		# casts at any time, mid-swing too (Drayton, Dec 2026): the staff is in the other hand, so a
+		# spell never waits on or cuts into the melee combo
+		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
 			var kind: String = spells[spell_idx]
 			if Spells.cast(self, kind, float(st.spell_mults[spell_idx])):
 				spell_charges -= 1
