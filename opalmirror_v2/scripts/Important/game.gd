@@ -42,7 +42,7 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 var floor_num: int = 1
 # ---- combo style (MeleeCombo rank): special strikes are unlocked through the run, in order,
 # from opal clear chests (gold time + OPAL_STRINGS strings at your max rank on that floor) ----
-const OPAL_STRINGS := 3          # from floor 3; floors 1-2 hold too little enemy health for 3 full strings
+const OPAL_STRINGS := 3          # most strings an opal chest needs (fewer at low skill levels: opal_strings)
 const STYLE_UNLOCKS := ["dash", "jump", "slide"]   # Encore comes after these (not built yet)
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
@@ -268,10 +268,11 @@ func special_unlocked(ctx: String) -> bool:
 	return i < 0 or i < style_unlocks
 
 
-## Max-rank strings the opal chest needs on this floor (1, 2, then OPAL_STRINGS): floor 1 has
-## about 290 enemy health, floor 2 about 530, and a full string does 70-200.
+## Max-rank strings the opal chest needs, by your skill level (unlocks): 1 with nothing
+## unlocked, 2 with dash, then OPAL_STRINGS. (Early floors hold little enemy health: floor 1
+## about 290, floor 2 about 530, and a full string does 70-200.)
 func opal_strings() -> int:
-	return mini(floor_num, OPAL_STRINGS)
+	return mini(style_unlocks + 1, OPAL_STRINGS)
 
 
 ## The highest style rank your unlocks let you reach (1 Swift .. 4 Unbroken).
