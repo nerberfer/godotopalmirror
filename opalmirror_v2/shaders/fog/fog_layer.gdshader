@@ -17,7 +17,7 @@ uniform float wall_fade = 0.7;       // metres over which it thins toward a wall
 uniform vec2 sim_origin;
 uniform float sim_size = 25.6;
 uniform float height = 0.9;          // the fog's top above the floor (m)
-uniform float thickness = 0.09;      // opacity of one sheet at full density, in full light (wispy: it builds up only where it pools)
+uniform float thickness = 0.0765;      // opacity of one sheet at full density, in full light (wispy: it builds up only where it pools)
 uniform vec3 tint = vec3(0.86, 0.84, 0.80);
 uniform float drift_speed = 0.06;
 uniform int n_lights = 0;
@@ -65,7 +65,18 @@ void fragment() {
 	float dens = 1.0;
 	if (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) {
 		float edge = smoothstep(0.0, 0.08, min(min(suv.x, suv.y), min(1.0 - suv.x, 1.0 - suv.y)));
-		dens = mix(1.0, texture(sim, suv).b, edge);
+		// feather the cleared edge: sample the sim through a slow wispy warp and blur it over
+		// about half a metre, so the fog thins into the clearing instead of ending in a line
+		vec2 wv = vec2(texture(noise, xz * 0.35 + vec2(t * 1.7, layer * 0.5)).r,
+			texture(noise, xz * 0.35 + vec2(5.3 - t * 1.2, 2.1 + layer * 0.5)).r) - 0.5;
+		vec2 su = suv + wv * (0.9 / sim_size);
+		float b = 0.55 / sim_size;
+		float sd = texture(sim, su).b * 0.28
+			+ (texture(sim, su + vec2(b, 0.0)).b + texture(sim, su - vec2(b, 0.0)).b
+			+ texture(sim, su + vec2(0.0, b)).b + texture(sim, su - vec2(0.0, b)).b) * 0.12
+			+ (texture(sim, su + vec2(b, b) * 1.6).b + texture(sim, su - vec2(b, b) * 1.6).b
+			+ texture(sim, su + vec2(b, -b) * 1.6).b + texture(sim, su - vec2(b, -b) * 1.6).b) * 0.06;
+		dens = mix(1.0, sd * sd * (3.0 - 2.0 * sd) * 0.6 + sd * 0.4, edge);
 	}
 	// light from the nearest torches and braziers
 	vec3 lit = vec3(0.0);
@@ -112,7 +123,7 @@ void fragment() {
 	// lies over doesn't, or the thick low sheets would all but vanish
 	float rising = smoothstep(-0.04, 0.04, scene_w.y - wp.y);
 	near *= mix(1.0, smoothstep(0.0, soft, length(scene_w - wp)), rising);
-	vec3 torch = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.7;
+	vec3 torch = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.63;
 	ALBEDO = (torch * a + gc * ga) / max(a + ga, 1e-4);
 	ALPHA = (a + ga) * near;
 }

@@ -95,7 +95,7 @@ void fragment() {
 			+ 0.04 * sin(ang * 5.0 - time * 1.1));
 		if (dist < rr * 1.6 && dist > 1e-3) {
 			vec2 dir = off / dist;
-			float inside = 1.0 - smoothstep(rr * 0.6, rr, dist);
+			float inside = 1.0 - smoothstep(rr * 0.35, rr * 1.15, dist);
 			float x = (dist - rr) / (rr * 0.3);
 			float rim = exp(-x * x);
 			// more push out ahead (where you're going) than behind
