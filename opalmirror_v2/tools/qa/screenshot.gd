@@ -1,6 +1,6 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
-## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_SANDBOX=1: the sandbox hub.
+## QA_INVENTORY=1 opens the inventory first (to check UI text); QA_STYLE=n sets n strikes learned. QA_SANDBOX=1: the sandbox hub.
 ## QA_UNLOCK=1 shows the opal chest reward note (the next strike learned).
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
@@ -20,6 +20,9 @@ func _process(_d: float) -> bool:
 			game.start_run_as(OS.get_environment("QA_CLASS") if OS.get_environment("QA_CLASS") != "" else "guardian")
 		game.god = true
 		_shot_at = _f + 200
+	if _f == _shot_at - 31 and OS.get_environment("QA_STYLE") != "":
+		var gs = root.get_node("Game")
+		gs.style_unlocks = int(OS.get_environment("QA_STYLE"))   # QA_STYLE=n: n strikes learned
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")

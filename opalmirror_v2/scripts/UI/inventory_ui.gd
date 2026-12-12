@@ -81,6 +81,7 @@ func _input(event: InputEvent) -> void:
 func refresh() -> void:
 	if not visible:
 		return
+	_refresh_style()
 	if _spell_keys:     # read each time, so it follows rebinding
 		_spell_keys.text = "Cast: %s     Switch spell: %s / %s" % [Game.key_name("block"), Game.key_name("spell_prev"), Game.key_name("spell_next")]
 	for slot in ItemDB.SLOT_DEFS:
@@ -256,6 +257,115 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 
 # ---------------- construction ----------------
 
+# ---------------- style rank (bottom of the details column) ----------------
+## Your skill rank and its diamonds, a chip per strike Encore included (lit once learned), and
+## one short line for what's next. The detail lives in hover tips: each chip says how to use
+## that strike, the "next" line says how to earn it.
+const C_GOLD := Color(1.0, 0.9, 0.62)
+const C_OPAL := Color(0.62, 0.9, 1.0)
+const C_ENCORE := Color(1.0, 0.7, 0.86)
+const C_LOCKED := Color(0.4, 0.38, 0.44)
+const STYLE_GOALS := ["", "a full timed string", "a dash strike in a full string",
+	"two different strikes in a string", "all three strikes in a string"]
+var _rank_label: Label
+var _rank_pips: Control
+var _chips: Array = []          # [chip, label, unlock id]
+var _next_label: Label
+
+
+func _build_style(parent: Control) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	parent.add_child(box)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 4)
+	box.add_child(top)
+	_rank_label = _label("", 12, C_GOLD)
+	top.add_child(_rank_label)
+	_rank_pips = Control.new()
+	_rank_pips.custom_minimum_size = Vector2(44, 12)
+	_rank_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rank_pips.draw.connect(_draw_pips)
+	top.add_child(_rank_pips)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	box.add_child(row)
+	for u in Game.STYLE_UNLOCKS:
+		var chip := PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.1, 0.09, 0.14)
+		st.set_border_width_all(1)
+		st.set_content_margin_all(1)
+		st.content_margin_left = 3
+		st.content_margin_right = 3
+		chip.add_theme_stylebox_override("panel", st)
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP
+		var l := _label(Game.unlock_title(u).get_slice(" ", 0), 8)
+		chip.add_child(l)
+		row.add_child(chip)
+		chip.mouse_entered.connect(func(): _popup.show_for(chip, _chip_bb(u), _chip_color(u)))
+		_chips.append([chip, l, u])
+	_next_label = _label("", 8, C_DIM)
+	_next_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_next_label.mouse_entered.connect(func(): _popup.show_for(_next_label, _next_bb(), C_OPAL))
+	box.add_child(_next_label)
+
+
+func _refresh_style() -> void:
+	if _rank_label == null:
+		return
+	_rank_label.text = Game.STYLE_RANKS[Game.style_rank()]
+	_rank_pips.queue_redraw()
+	for c in _chips:
+		var learned := Game.STYLE_UNLOCKS.find(c[2]) < Game.style_unlocks
+		var col := _chip_color(c[2]) if learned else C_LOCKED
+		(c[1] as Label).add_theme_color_override("font_color", col)
+		var st: StyleBoxFlat = (c[0] as PanelContainer).get_theme_stylebox("panel")
+		st.border_color = col.darkened(0.3) if learned else Color(0.22, 0.2, 0.26)
+	var nxt := _next_unlock()
+	var need := Game.opal_strings()
+	_next_label.text = "Next: %s  (%d/%d strings)" % [Game.unlock_title(nxt) if nxt != "" else "reforge charges",
+		mini(Game.style_strings, need), need]
+
+
+func _draw_pips() -> void:
+	var n: int = Game.STYLE_RANKS.size()
+	var rank := Game.style_rank()
+	for i in n:
+		var c := Vector2(4.0 + i * 8.0, 6.0)
+		var pts := PackedVector2Array([c + Vector2(0, -3), c + Vector2(3, 0), c + Vector2(0, 3), c + Vector2(-3, 0)])
+		if i <= rank:
+			_rank_pips.draw_colored_polygon(pts, C_GOLD)
+		var o := pts.duplicate()
+		o.append(pts[0])
+		_rank_pips.draw_polyline(o, Color.WHITE if i == rank else (C_GOLD if i <= rank else C_LOCKED), 1.0)
+
+
+func _next_unlock() -> String:
+	return "" if Game.style_unlocks >= Game.STYLE_UNLOCKS.size() else String(Game.STYLE_UNLOCKS[Game.style_unlocks])
+
+
+func _chip_color(u: String) -> Color:
+	return C_ENCORE if u == "encore" else C_OPAL
+
+
+func _chip_bb(u: String) -> String:
+	var learned := Game.STYLE_UNLOCKS.find(u) < Game.style_unlocks
+	var title := Game.unlock_title(u)
+	var head := "[b]%s[/b]  %s\n" % [title, "[color=#9be6ff]learned[/color]" if learned else "[color=#77737f]not learned yet[/color]"]
+	return head + Game.unlock_howto(u)
+
+
+func _next_bb() -> String:
+	var need := Game.opal_strings()
+	var have := mini(Game.style_strings, need)
+	var goal: String = STYLE_GOALS[Game.style_cap()]
+	var nxt := _next_unlock()
+	var reward := ("teaches [b]%s[/b]" % Game.unlock_title(nxt)) if nxt != "" else "gives reforge charges (gold 3, silver 2, bronze 1)"
+	return "[b]Earning an opal chest[/b]\nThis floor, land %d string%s with %s (every strike of it hitting): %d / %d so far.\nThen clear the floor: its chest turns opal, its loot is a rarity better, and it %s.\nEach opal chest raises your rank." % [
+		need, "" if need == 1 else "s", goal, have, need, reward]
+
+
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -378,7 +488,8 @@ func _build() -> void:
 	var right := VBoxContainer.new()
 	cols.add_child(right)
 	right.add_child(_label("Details", 12, C_HEAD))
-	_tip = _rich(Vector2(140, 214))
+	_tip = _rich(Vector2(140, 168))                 # (scrolls; leaves room for the style block)
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_tip)
+	_build_style(right)
 	_hint.text = "Tab / Esc to close"

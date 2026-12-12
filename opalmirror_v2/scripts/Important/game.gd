@@ -293,16 +293,8 @@ func opal_strings() -> int:
 ## (shown by HUD.show_unlock).
 func opal_reward(grade: String) -> String:
 	var learned := style_unlock_next()
-	var atk := key_name("attack")
-	if learned == "encore":
-		return "Encore learned\nAfter a finisher, dash, jump or slide on the beat\nthen %s: the string loops back to its first strike\nEach loop hits harder" % atk
 	if learned != "":
-		var key := key_name({"dash": "sprint", "jump": "jump", "slide": "slide"}.get(learned, learned))
-		var fire := "then %s to fire a %s strike" % [atk, learned]
-		if learned == "jump":
-			fire = "then %s in the air (look down to strike down)" % atk
-		return "%s strike%s learned\nIn a combo, %s (%s) as the ring closes\n%s\nA %s can also start a combo" % [
-			learned.capitalize(), "s" if learned == "jump" else "", learned, key, fire, learned]
+		return "%s learned\n%s" % [unlock_title(learned), unlock_howto(learned)]
 	style_mastery += 1
 	var n: int = OPAL_CHARGES.get(grade, 1)
 	reforge_charges += n
@@ -334,6 +326,26 @@ func style_rank() -> int:
 ## and a counter): one step past what you've learned.
 func style_cap() -> int:
 	return mini(style_unlocks + 1, STYLE_RANKS.size() - 1)
+
+
+## A style unlock's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
+func unlock_title(u: String) -> String:
+	if u == "encore":
+		return "Encore"
+	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
+
+
+## How to use a style unlock, in plain lines naming the player's keys (the opal chest's reward
+## note and the inventory's style tooltips).
+func unlock_howto(u: String) -> String:
+	var atk := key_name("attack")
+	if u == "encore":
+		return "After a finisher, dash, jump or slide on the beat\nthen %s: the string loops back to its first strike\nEach loop hits harder" % atk
+	var key := key_name({"dash": "sprint", "jump": "jump", "slide": "slide"}.get(u, u))
+	var fire := "then %s to fire a %s strike" % [atk, u]
+	if u == "jump":
+		fire = "then %s in the air (look down to strike down)" % atk
+	return "In a combo, %s (%s) as the ring closes\n%s\nA %s can also start a combo" % [u, key, fire, u]
 
 
 ## An opal chest was opened: learn the next special strike. Returns its name ("" if none left).
