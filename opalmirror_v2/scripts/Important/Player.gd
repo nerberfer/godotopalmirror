@@ -161,6 +161,7 @@ const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
 const ZIP_STOP = 1.3
 const YANK_TIME = 0.7
 const CLING_TIME = 1.5
+const CLING_STOP = 0.6          # Climber's Grip, grapple held: reel all the way in to the wall (ZIP_STOP stops short of it)
 const RING_RANGE = 7.0           # vault hook rings only catch from this close
 const ZIP_UP_CAP = 5.5           # most upward speed a reel can leave you with (no rocketing up walls)
 const RING_LAUNCH = 0.85         # rings sling you on past them
@@ -370,6 +371,8 @@ func _physics_process(delta):
 		velocity = Vector3.ZERO
 		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("slide"):
 			_cling_t = 0.0      # let go: the jump below becomes a wall jump
+		elif not Input.is_action_pressed("block"):
+			_cling_t = 0.0      # let go of the grapple: you drop
 		else:
 			_fall_speed = 0.0
 			_finish_move(delta, false, RUN_SPEED)
@@ -1847,6 +1850,12 @@ func _start_zip(to_enemy: bool) -> void:
 	_fov_kick = 7.0
 
 
+## Climber's Grip, zipping to a wall with the grapple still held: it reels you all the way in.
+func _clinging_in() -> bool:
+	return Game.stats.glove == "cling" and not _zip_to_enemy and not _hook_ring \
+			and Input.is_action_pressed("block")
+
+
 ## Reel toward the hook. Returns true while still zipping.
 func _zip_step(delta: float) -> bool:
 	var st: Dictionary = Game.stats
@@ -1855,6 +1864,10 @@ func _zip_step(delta: float) -> bool:
 		_zip_to_enemy = false
 	var to := target - (global_position + Vector3.UP * 0.3)
 	var stop: float = ZIP_STOP + (_hook_enemy.body_radius if _zip_to_enemy else 0.0)
+	if _clinging_in():
+		stop = CLING_STOP                # reel right up to the wall to hang on it
+		if is_on_wall() and to.length() < ZIP_STOP + 0.5:
+			stop = to.length() + 0.01
 	_hook_t -= delta
 	var jumped := Input.is_action_just_pressed("jump")
 	if to.length() < stop or _hook_t <= 0.0 or jumped:
@@ -1897,7 +1910,9 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 			viewmodel.swing(float(st.attack_speed) * 1.5)
 			_shake = maxf(_shake, 0.5)
 		velocity *= 0.3
-	elif not jumped and st.glove == "cling" and _wall_normal() != Vector3.ZERO:
+	elif not jumped and st.glove == "cling" and Input.is_action_pressed("block") and not _hook_ring \
+			and _wall_normal() != Vector3.ZERO:
+		# Climber's Grip (KAN-33): keep holding the grapple into a wall and you hang there
 		_cling_t = CLING_TIME
 		_walljumps = 0
 		_air_dashes = _max_air_dashes(st)

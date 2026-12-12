@@ -27,6 +27,7 @@ var dodged_by: Array = ["dash", "slide"]
 const EVADE_SHOT := 2.0
 var _closest := 99.0
 var _evaded := false
+var _from_enemy := false
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -35,6 +36,7 @@ func launch(vel: Vector3, dmg: float, from: Node3D, grav: float = 0.0, home: flo
 	velocity = vel
 	damage = dmg
 	shooter = from
+	_from_enemy = from is Enemy        # read once: the shooter may die (and be freed) mid-flight
 	fall_accel = grav
 	homing = home
 	explode_radius = explode
@@ -80,7 +82,7 @@ func _physics_process(delta: float) -> void:
 					_explode()
 				return
 	global_position += velocity * delta
-	if not _evaded and not _reflected and shooter is Enemy:
+	if not _evaded and not _reflected and _from_enemy:
 		var pl := get_tree().get_first_node_in_group("Player") as Player
 		if pl and pl.alive:
 			var dd := global_position.distance_to(pl.global_position)
