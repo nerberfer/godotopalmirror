@@ -155,7 +155,6 @@ var _next_ctx := ""              # special step called for when the timed click 
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
-var _loop_streak0 := 0           # the streak when this Encore loop began (the note climb restarts)
 var _ticked := false             # this swing's click-moment tick has played
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
@@ -546,13 +545,14 @@ func _style_finish() -> void:
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
-## Pitch for the timing sounds: each link of the string climbs a note of a pentatonic scale (an
-## octave up after five), and each Encore loop starts the climb one scale step higher, so a long
-## string keeps rising like a little melody. Capped at CUE_MAX_SEMIS so it never gets shrill.
+## Pitch for the timing sounds: one rule only, it climbs a pentatonic scale one note per link of
+## the string (an octave up after five) and never falls, Encore loops included; at the top
+## (CUE_MAX_SEMIS) it holds. (Restarting the climb on each Encore and a lower finisher tone made
+## the rising and falling confusing.)
 const CUE_SCALE := [0, 2, 4, 7, 9]
 const CUE_MAX_SEMIS := 16
 func _cue_pitch() -> float:
-	var i := maxi(streak - _loop_streak0, 0) + _encores    # Encore: start a step higher
+	var i := maxi(streak, 0)
 	var semis: int = CUE_SCALE[i % CUE_SCALE.size()] + 12 * (i / CUE_SCALE.size())
 	return pow(2.0, mini(semis, CUE_MAX_SEMIS) / 12.0)
 
@@ -676,13 +676,11 @@ func _start_step() -> void:
 	_ticked = false
 	if looped:
 		_encores += 1
-		_loop_streak0 = streak
 	elif step_i == 0:                                # a new string
 		_specials.clear()
 		_string_hits = 0
 		_string_counter = false
 		_encores = 0
-		_loop_streak0 = 0
 		_string_counted = false
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_step_counter = _counter_pending
@@ -808,15 +806,12 @@ func _physics_process(delta: float) -> void:
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
 	# the click moment: a soft tap when it arrives (the hit's own sound comes earlier, so it is
-	# no guide to the timing); fuller and lower before a finisher. It also plays on a finisher
-	# you can Encore from (there it marks the move's moment)
+	# no guide to the timing). It also plays on a finisher you can Encore from (there it marks
+	# the move's moment)
 	if not _ticked and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		if finisher_next():
-			Sfx.play("combo_tick", 3.0, _cue_pitch() * 0.8)
-		else:
-			Sfx.play("combo_tick", 0.0, _cue_pitch())
+		Sfx.play("combo_tick", 2.0 if finisher_next() else 0.0, _cue_pitch())   # finisher: same note, a touch louder
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
