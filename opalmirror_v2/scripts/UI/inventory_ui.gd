@@ -265,8 +265,6 @@ const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
 const C_LOCKED := Color(0.4, 0.38, 0.44)
-const STYLE_GOALS := ["", "a full timed string", "a dash strike in a full string",
-	"two different strikes in a string", "all three strikes in a string"]
 var _rank_label: Label
 var _rank_pips: Control
 var _chips: Array = []          # [chip, label, unlock id]
@@ -356,14 +354,19 @@ func _chip_bb(u: String) -> String:
 	return head + Game.unlock_howto(u)
 
 
+## The "Next" tooltip: what the next opal chest gives and the two steps to earn it.
+const GOAL_STEPS := ["", "a full string, every click on time", "a full string with a dash strike in it",
+	"a string with two different special strikes", "a string with all three special strikes"]
 func _next_bb() -> String:
 	var need := Game.opal_strings()
 	var have := mini(Game.style_strings, need)
-	var goal: String = STYLE_GOALS[Game.style_cap()]
 	var nxt := _next_unlock()
-	var reward := ("teaches [b]%s[/b]" % Game.unlock_title(nxt)) if nxt != "" else "gives reforge charges (gold 3, silver 2, bronze 1)"
-	return "[b]Earning an opal chest[/b]\nThis floor, land %d string%s with %s (every strike of it hitting): %d / %d so far.\nThen clear the floor: its chest turns opal, its loot is a rarity better, and it %s.\nEach opal chest raises your rank." % [
-		need, "" if need == 1 else "s", goal, have, need, reward]
+	var title := ("Next: %s" % Game.unlock_title(nxt)) if nxt != "" else "Next: reforge charges"
+	var gives := ("It teaches the %s." % Game.unlock_title(nxt)) if nxt != "" \
+		else "It gives reforge charges: 3 for gold, 2 for silver, 1 for bronze."
+	var many := "" if need == 1 else ("%d times: " % need)
+	return "[b]%s[/b]\nEarn an opal chest:\n1. Land %s%s, with every strike hitting  [color=#9be6ff](%d/%d)[/color]\n2. Clear the floor\nThe floor's chest turns opal. %s" % [
+		title, many, GOAL_STEPS[Game.style_cap()], have, need, gives]
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:

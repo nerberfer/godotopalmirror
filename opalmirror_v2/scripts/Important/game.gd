@@ -335,17 +335,15 @@ func unlock_title(u: String) -> String:
 	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
 
 
-## How to use a style unlock, in plain lines naming the player's keys (the opal chest's reward
-## note and the inventory's style tooltips).
+## How to use a style unlock, in plain lines (the opal chest's reward note and the inventory's
+## style tooltips). No keybinds (Drayton): the moves are named, not their keys.
 func unlock_howto(u: String) -> String:
-	var atk := key_name("attack")
-	if u == "encore":
-		return "After a finisher, dash, jump or slide on the beat\nthen %s: the string loops back to its first strike\nEach loop hits harder" % atk
-	var key := key_name({"dash": "sprint", "jump": "jump", "slide": "slide"}.get(u, u))
-	var fire := "then %s to fire a %s strike" % [atk, u]
-	if u == "jump":
-		fire = "then %s in the air (look down to strike down)" % atk
-	return "In a combo, %s (%s) as the ring closes\n%s\nA %s can also start a combo" % [u, key, fire, u]
+	match u:
+		"encore":
+			return "After a finisher, dash, jump or slide as the ring closes, then attack\nThe string loops back to its first strike, keeping its multiplier\nEach loop hits harder"
+		"jump":
+			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
+	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
 
 
 ## An opal chest was opened: learn the next special strike. Returns its name ("" if none left).
