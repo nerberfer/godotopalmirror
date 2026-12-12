@@ -35,6 +35,8 @@ const A_RING := [0.35, 0.5, 0.65]
 const W_RING := [1.0, 1.3, 1.6]
 const C_RING_FIN := Color(1.0, 0.94, 0.74)
 const FIN_GAP := 1.6                       # px between the finisher's two rings
+const C_ENCORE := Color(1.0, 0.7, 0.86)       # Encore loops (as in the string list)
+var _ripple_encore := false
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 
 var stam := 3.0
@@ -66,9 +68,10 @@ func miss() -> void:
 
 
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
-func ripple(finisher: bool) -> void:
+func ripple(finisher: bool, encore := false) -> void:
 	_ripple = 1.0
 	_ripple_fin = finisher
+	_ripple_encore = encore
 
 
 func set_stamina(cur: float, mx: float) -> void:
@@ -113,7 +116,7 @@ func _draw() -> void:
 	if _miss > 0.0:
 		draw_arc(centre, RING_TO + 1.0, 0.0, TAU, 40, Color(0.95, 0.3, 0.25, 0.5 * _miss), RING_W, false)
 	if _ripple > 0.0:
-		var rc: Color = C_RING_FIN if _ripple_fin else C_RING[2]
+		var rc: Color = C_ENCORE if _ripple_encore else (C_RING_FIN if _ripple_fin else C_RING[2])
 		rc.a = 0.6 * _ripple
 		draw_arc(centre, lerpf(RING_TO, RING_FROM + 4.0, 1.0 - _ripple), 0.0, TAU, 40, rc, RING_W, false)
 	var mode: String = _ring.get("mode", "")

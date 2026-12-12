@@ -556,7 +556,8 @@ func _cue_vol() -> float:
 ## Display names for the moves (combo popups and the string list).
 const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
-	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram"}
+	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram",
+	"fall_thrust": "Falling cut"}
 
 static func move_name(shape_id: String) -> String:
 	if MOVE_NAMES.has(shape_id):
@@ -672,6 +673,8 @@ func _start_step() -> void:
 	_ticked = false
 	if looped:
 		_encores += 1
+		player.get_tree().call_group("HUD", "encore", _encores)   # a big pop, ripple and edge flash
+		player.add_shake(0.08)
 	elif step_i == 0:                                # a new string
 		_specials.clear()
 		_string_hits = 0
@@ -956,7 +959,7 @@ func _is_spin() -> bool:
 # ---------------- the strike ----------------
 
 func _on_active_start() -> void:
-	viewmodel.combo_trail(true, _perfect, _ctx != "" or _charge_k >= 1.0)
+	viewmodel.combo_trail(true, _perfect, _ctx != "" or _charge_k >= 1.0, _step_encore)
 	if _charge_k >= 1.0:
 		player.add_shake(0.12)
 	var on_floor := player.is_on_floor()
@@ -976,7 +979,7 @@ func _reach_now(k: float) -> float:
 	var reach := float(Game.stats.reach) * (CHARGE_REACH if _charge_k >= 1.0 else 1.0)
 	if _is_thrust():
 		return reach * lerpf(float(_shape.reach_from), float(_shape.reach_to), k)
-	return reach
+	return reach * float(_shape.get("reach_mult", 1.0))       # a shape can reach past the weapon
 
 
 ## Move the blade along its path for this frame and resolve what it touches.

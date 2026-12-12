@@ -308,16 +308,15 @@ const SHAPES := {
 		"follow": [Vector2(72, 44), -35.0, 1.22, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
-	"fall_thrust": {    # spear air: lifted high, driven steeply down and ahead. Its hit angles down with
-		# the stab (from just under the crosshair to well below it), so jumping and looking ahead
-		# catches an enemy below you at range; aimed level it only met enemies that filled the view
-		"kind": "thrust", "from": Vector2(0, -6), "to": Vector2(0, -38), "width": 10.0,
-		"reach_from": 0.45, "reach_to": 1.2,
-		"wind": [Vector2(30, -60), 10.0, 0.95, 1.0],
-		"strike": [Vector2(60, -20), -30.0, 1.35, 1.0],
-		"follow": [Vector2(63, -16), -30.0, 1.32, 1.0],
+	"fall_thrust": {    # spear air: a vertical swipe, top to bottom: raised overhead, the head chopped
+		# straight down the centre past the crosshair (a level thrust missed what was below you)
+		"from": Vector2(0, 48), "to": Vector2(0, -46), "width": 14.0, "reach_mult": 1.2,
+		"wind": [Vector2(24, -122), 22.0, 1.2, 1.0],
+		"strike": [Vector2(44, 58), -24.0, 1.28, 1.0],
+		"follow": [Vector2(46, 84), -26.0, 1.24, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
+
 	# ---- mace (impact: crush and scatter groups; big arcs that carry into each other) ----
 	"earthshaker": {    # mace finisher: heaved up overhead from the left, slammed down (+ ring all round)
 		"from": Vector2(4, 58), "to": Vector2(-4, -58), "width": 26.0,

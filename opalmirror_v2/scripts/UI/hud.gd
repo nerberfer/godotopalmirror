@@ -749,6 +749,15 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
+	# "ENCORE xN", popped just above the reticle when a loop begins
+	_encore_pop = _label("", 12, C_ENCORE)
+	_encore_pop.custom_minimum_size = Vector2(160, 0)
+	_encore_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_encore_pop, Vector2(0.5, 0.5), Vector2(-80, -36))
+	_encore_pop.pivot_offset = Vector2(80, 8)
+	_encore_pop.modulate.a = 0.0
+	root.add_child(_encore_pop)
+	_ignore_mouse(_encore_pop)
 	# the per-hit popup just below and right of the reticle
 	_combo_pop = _label("", 6, C_STYLE_DIM)
 	_combo_pop.custom_minimum_size = Vector2(120, 0)
@@ -832,6 +841,31 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_combo_pop_tw = create_tween().set_parallel(true)
 	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.5).set_delay(0.35)
 	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
+
+
+## An Encore loop began: "ENCORE xN" pops big just above the reticle in Encore's colour, the
+## crosshair ripples pink and the screen edges flash it briefly.
+const C_ENCORE := Color(1.0, 0.7, 0.86)
+var _encore_pop: Label
+var _encore_tw: Tween
+func encore(n: int) -> void:
+	if _encore_pop == null:
+		return
+	_encore_pop.text = "ENCORE x%d" % n
+	if _encore_tw:
+		_encore_tw.kill()
+	_encore_pop.modulate.a = 1.0
+	_encore_pop.scale = Vector2.ONE * 1.5
+	_encore_tw = create_tween().set_parallel(true)
+	_encore_tw.tween_property(_encore_pop, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_encore_tw.tween_property(_encore_pop, "modulate:a", 0.0, 0.45).set_delay(0.6)
+	if _arcs:
+		_arcs.ripple(false, true)
+	if _ward_fx:
+		_ward_fx.visible = true
+		_ward_mat.set_shader_parameter("tint", C_ENCORE)
+		_set_ward_flash(0.4)
+		create_tween().tween_method(_set_ward_flash, 0.4, 0.0, 0.5)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
