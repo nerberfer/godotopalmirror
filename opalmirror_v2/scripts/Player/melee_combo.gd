@@ -697,7 +697,7 @@ func _start_step() -> void:
 	_shape = SHAPES[_shape_id]
 	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
 		_shape = _flipped(_shape)                    # start on the side the blade is on
-	if _shape.has("path") and Game.swing3d:
+	if Game.swing3d:
 		_step = _stretched(_step)
 	_rings_done = 0
 	_missed = false
@@ -1323,13 +1323,20 @@ func _view_dir(p: Vector2) -> Vector3:
 	var yaw := deg_to_rad(p.x)
 	var pitch := deg_to_rad(p.y)
 	var local := Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-	return (player.camera.global_transform.basis * local).normalized()
+	return (_aim_basis() * local).normalized()
 
 
 ## World direction the blade is travelling, for knockback and blood.
 func _view_dir_world(t: Vector2) -> Vector3:
-	var b: Basis = player.camera.global_transform.basis
+	var b: Basis = _aim_basis()
 	return (b.x * t.x + b.y * t.y).normalized()
+
+
+## The camera's orientation without its roll: hits aim along where you look, not the tilt the
+## view takes from slides and swings (the swing camera's roll made the mace miss).
+func _aim_basis() -> Basis:
+	var cam: Camera3D = player.camera
+	return cam.global_transform.basis * Basis(Vector3.BACK, -cam.rotation.z)
 
 
 ## Where on the enemy the blade meets it: along the blade's line, on the near side of
@@ -1515,7 +1522,7 @@ var _path_idx := [0.0, 0.0, 0.0]     # where the wind-up, strike and follow-thro
 ## to the follow-through (whose ease-out starts fast), so the blade carries; the old flat
 ## swings ease in and out, which stopped the blade dead at the end of the strike.
 func _strike_k(u: float) -> float:
-	if _shape.has("path") and Game.swing3d:
+	if Game.swing3d and not _is_thrust():     # a thrust's reach grows over the stab: it keeps the old curve
 		return u * (0.4 + 0.6 * u)
 	return _ease_in_out(u)
 
@@ -1538,7 +1545,7 @@ func _stretched(st: Dictionary) -> Dictionary:
 ## through the strike, held through the carry, then easing home.
 var swing_cam := Vector2.ZERO
 func _update_swing_cam() -> void:
-	if not (_shape.has("path") and Game.swing3d) or phase in ["", "charge"]:
+	if not Game.swing3d or phase in ["", "charge"]:
 		swing_cam = Vector2.ZERO
 		return
 	var d: Vector2 = (_shape.to as Vector2) - (_shape.from as Vector2)
