@@ -57,7 +57,7 @@ static func describe_attacker(a: Node) -> String:
 	# projectiles, shockwaves and the like: name whoever fired them, if they remember
 	for key in ["shooter", "owner_enemy", "source", "attacker"]:
 		var o = a.get(key)
-		if o is Node and is_instance_valid(o) and o != a:
+		if is_instance_valid(o) and o is Node and o != a:   # validity first: `is` on a freed shooter halts
 			var n = o.get("display_name")
 			if n is String and n != "":
 				return n

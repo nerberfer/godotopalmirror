@@ -29,6 +29,10 @@ const C_ENCORE := Color(1.0, 0.7, 0.86)
 var goal := ""                    # the string the opal chest wants ("" hides the opal block)
 var strings := 0                  # opal strings landed this floor...
 var need := 1                     # ...of this many
+## Encore mode (every strike learned): the chest wants ONE string reaching Encore x need, so
+## `strings` is the floor's best Encore so far. Diamonds there read as "do it N times"
+## (Drayton), so it shows "best xN" and a single diamond instead.
+var best_mode := false
 var flash := 0.0                  # 0..1: the rank word flashes opal (an opal string landed)
 
 
@@ -73,6 +77,12 @@ func _draw() -> void:
 	# opal chest on one line: the string it wants, then "opal chest" and one diamond per string
 	# needed (one line, not two, so the Encore line still clears the string list below)
 	var px := r - PIP
+	if best_mode:
+		_pip(Vector2(px, 58.0 + y), strings >= need, C_OPAL, C_OPAL_EMPTY, false)
+		var l2 := _text(font, "opal chest", px - PIP - 5.0, 61.0 + y, small, C_OPAL)
+		l2 = _text(font, "best x%d" % strings + SEP, l2, 61.0 + y, small, C_OPAL if strings > 0 else C_DIM)
+		_text(font, goal + SEP, l2, 61.0 + y, small, C_DIM)
+		return
 	for i in range(need - 1, -1, -1):
 		_pip(Vector2(px - (need - 1 - i) * PIP_GAP, 58.0 + y), i < strings, C_OPAL, C_OPAL_EMPTY, false)
 	var left := px - (need - 1) * PIP_GAP - PIP - 5.0

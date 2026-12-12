@@ -851,6 +851,7 @@ func _update_style(delta: float) -> void:
 		sp.goal = STYLE_GOALS[Game.style_cap()]       # (in the sandbox too)
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
+	sp.best_mode = Game.opal_counts_encores() and not Game.opal_full_circle()
 	sp.flash = _style_flash
 	sp.queue_redraw()
 

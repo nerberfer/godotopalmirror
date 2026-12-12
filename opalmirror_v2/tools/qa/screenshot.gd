@@ -25,6 +25,9 @@ func _process(_d: float) -> bool:
 	if _f == _shot_at - 31 and OS.get_environment("QA_STYLE") != "":
 		var gs = root.get_node("Game")
 		gs.style_unlocks = int(OS.get_environment("QA_STYLE"))   # QA_STYLE=n: n strikes learned
+		if OS.get_environment("QA_MASTERY") != "":               # QA_MASTERY=m (with QA_STYLE=4): m opal chests since
+			gs.style_mastery = int(OS.get_environment("QA_MASTERY"))
+			gs.style_strings = int(OS.get_environment("QA_BEST"))  # QA_BEST=b: the floor's best Encore so far
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")

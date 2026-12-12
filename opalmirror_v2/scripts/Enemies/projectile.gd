@@ -28,6 +28,7 @@ const EVADE_SHOT := 2.0
 var _closest := 99.0
 var _evaded := false
 var _from_enemy := false
+var source_name := ""              # read by HealthComponent.describe_attacker
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -37,6 +38,8 @@ func launch(vel: Vector3, dmg: float, from: Node3D, grav: float = 0.0, home: flo
 	damage = dmg
 	shooter = from
 	_from_enemy = from is Enemy        # read once: the shooter may die (and be freed) mid-flight
+	if _from_enemy:
+		source_name = (from as Enemy).display_name   # the death screen still names it after it dies
 	fall_accel = grav
 	homing = home
 	explode_radius = explode
