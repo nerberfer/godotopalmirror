@@ -303,16 +303,18 @@ func opal_counts_encores() -> bool:
 
 
 ## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.
-## Returns what to tell the player: a title line, then plain how-to lines for new players
-## (shown by HUD.show_unlock).
+## Returns what to tell the player: a title line, then one line pointing to the inventory, where
+## the strike chip's and the "Next" line's tooltips explain it (Drayton, Dec 2026: the whole
+## how-to on screen was too much). Shown by HUD.show_unlock.
 func opal_reward(grade: String) -> String:
+	var more := "Open your inventory (%s) for details" % key_name("inventory")
 	var learned := style_unlock_next()
 	if learned != "":
-		return "%s learned\n%s" % [unlock_title(learned), unlock_howto(learned)]
+		return "%s learned\n%s" % [unlock_title(learned), more]
 	style_mastery += 1
 	var n: int = OPAL_CHARGES.get(grade, 1)
 	reforge_charges += n
-	return "+%d reforge charge%s\nIn the inventory, press %s on an item\nto reroll its bonuses" % [n, "" if n == 1 else "s", key_name("reforge")]
+	return "+%d reforge charge%s\n%s" % [n, "" if n == 1 else "s", more]
 
 
 ## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
