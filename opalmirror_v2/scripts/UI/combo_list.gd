@@ -6,6 +6,8 @@ class_name ComboList
 ## string starts, dimming a little once the string is over.
 
 const ROW := 11.0                 # px between rows
+const MAX_ROWS := 6               # lines shown (more would reach the style panel above): a longer
+                                  # string shows its newest links under a faded "+N earlier"
 const DOT_X := 3.0                # dot centre, from the right edge
 const HOLD := 2.5                 # s after the last hit before the list dims...
 const DIM := 0.6                  # ...to this
@@ -43,17 +45,22 @@ func _draw() -> void:
 	var font: Font = Game.ui_font
 	var fs := Game.font_px(8)
 	var x := size.x - DOT_X
-	var n := _rows.size()
+	var shown: Array = _rows
+	var hidden := 0
+	if _rows.size() > MAX_ROWS:
+		hidden = _rows.size() - (MAX_ROWS - 1)
+		shown = [["+%d earlier" % hidden, C_LINE, true]] + _rows.slice(hidden)
+	var n := shown.size()
 	for i in n:
 		var y := size.y - 6.0 - (n - 1 - i) * ROW        # pinned to the bottom
 		if i > 0:
 			draw_line(Vector2(x, y - ROW + 2.0), Vector2(x, y - 2.0), C_LINE, 1.0)
-		var c: Color = _rows[i][1]
-		if _rows[i][2]:
+		var c: Color = shown[i][1]
+		if shown[i][2]:
 			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c, false, 1.0)   # a move: hollow dot
 		else:
 			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
-		var text: String = _rows[i][0]
+		var text: String = shown[i][0]
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var base := y + fs * 0.35
 		draw_string(font, Vector2(x - 5.0 - w + 1.0, base + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.9))
