@@ -26,6 +26,13 @@ uniform bool reset = false;        // (the first step: still air, full fog)
 uniform int n_stirs = 0;
 uniform vec4 stir_pv[32];          // world x, z, velocity x, z
 uniform vec4 stir_rs[32];          // radius, drag (carry the air along), push (shove it aside), carve (thin the fog)
+// the aura: the fog draws back from the moving player in a ring, as if it knew they were there
+uniform vec4 aura_pv;              // centre x, z (a little ahead of the player), heading x, z
+uniform vec4 aura_rs;              // radius (grows with speed), strength 0..1, spin (+1/-1), -
+uniform float time = 0.0;
+uniform float aura_push = 7.0;     // m/s^2 outward at the rim
+uniform float aura_swirl = 3.2;    // m/s^2 round the rim (the edge curls round you)
+uniform float aura_carve = 2.6;    // how fast the inside thins (per second)
 
 vec4 at(vec2 w) {
 	vec2 uv = (w - prev_origin) / size;
@@ -76,6 +83,28 @@ void fragment() {
 		vel += (sv - vel) * clamp(k * stir_rs[i].y * dt, 0.0, 1.0);
 		if (dist > 1e-3) vel += off / dist * k * stir_rs[i].z * dt;
 		dens *= 1.0 - clamp(k * stir_rs[i].w * dt, 0.0, 1.0);
+	}
+	// the aura: a ring that breathes (and is lobed, slowly turning, so it never looks drawn
+	// with a compass); inside it the fog thins, at its edge it's shoved out and turned round you
+	float ar = aura_rs.x;
+	if (ar > 0.05 && aura_rs.y > 0.01) {
+		vec2 off = w - aura_pv.xy;
+		float dist = length(off);
+		float ang = atan(off.y, off.x);
+		float rr = ar * (1.0 + 0.11 * sin(time * 1.3) + 0.07 * sin(ang * 3.0 + time * 0.7 * aura_rs.z)
+			+ 0.04 * sin(ang * 5.0 - time * 1.1));
+		if (dist < rr * 1.6 && dist > 1e-3) {
+			vec2 dir = off / dist;
+			float inside = 1.0 - smoothstep(rr * 0.6, rr, dist);
+			float x = (dist - rr) / (rr * 0.3);
+			float rim = exp(-x * x);
+			// more push out ahead (where you're going) than behind
+			float ahead = 0.55 + 0.45 * dot(dir, aura_pv.zw);
+			float s = aura_rs.y;
+			vel += dir * aura_push * s * ahead * (rim + inside * 0.4) * dt;
+			vel += vec2(-dir.y, dir.x) * aura_rs.z * aura_swirl * s * rim * dt;
+			dens *= 1.0 - clamp(inside * aura_carve * s * dt, 0.0, 1.0);
+		}
 	}
 	// settle, flow back, and hold still against solid stone
 	vel *= exp(-drag * dt);

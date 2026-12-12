@@ -37,6 +37,18 @@ var _was_air := false
 var _fall_v := 0.0
 var _puff_t := 0.0
 var _puff_at := Vector3.ZERO
+# the aura: the fog draws back from you in a ring that grows with your speed, pushed out
+# ahead of you, its edge curling round you and slowly breathing (see fog_sim's aura)
+const AURA_BASE := 0.8            # ring radius (m) as you start to move...
+const AURA_PER_SPEED := 0.2       # ... plus this per m/s (about 2 m at a run, 3.8 m in a dash)
+const AURA_MAX := 4.5
+const AURA_GROW := 9.0            # m/s the ring opens at
+const AURA_SHRINK := 1.1          # ... and closes at once you slow (it lingers)
+var _aura_r := 0.0
+var _aura_k := 0.0                # strength 0..1
+var _aura_at := Vector3.ZERO
+var _aura_dir := Vector2.ZERO
+var _aura_spin := 1.0             # which way the edge circles you (per floor)
 
 
 ## Something moving through the fog: drag the air along at vel, push it aside, thin it out.
@@ -58,6 +70,7 @@ static func stir_segment(a: Vector3, b: Vector3, dt: float, radius: float = 0.45
 func setup(b: RuinBuilder, g: RuinGraph, who: Node3D) -> void:
 	player = who
 	active = self
+	_aura_spin = 1.0 if randf() < 0.5 else -1.0
 	_queue.clear()
 	var mask := _build_mask(b, g)
 	for i in 2:
@@ -121,6 +134,7 @@ func _process(delta: float) -> void:
 	var i := _turn
 	var j := 1 - _turn
 	var stirs := _gather(feet, delta)
+	_aura(feet, delta)
 	var pv := PackedVector4Array()
 	var rs := PackedVector4Array()
 	pv.resize(MAX_STIRS)
@@ -137,6 +151,11 @@ func _process(delta: float) -> void:
 	m.set_shader_parameter("stir_pv", pv)
 	m.set_shader_parameter("stir_rs", rs)
 	m.set_shader_parameter("reset", not _started)
+	var ad := _aura_dir * minf(_aura_r * 0.3, 1.0)
+	m.set_shader_parameter("aura_pv", Vector4(_aura_at.x + ad.x, _aura_at.z + ad.y, _aura_dir.x, _aura_dir.y))
+	m.set_shader_parameter("aura_rs", Vector4(_aura_r, _aura_k, _aura_spin, 0.0))
+	m.set_shader_parameter("time", Time.get_ticks_msec() * 0.001)
+	_layer_mat.set_shader_parameter("aura", Vector4(_aura_at.x, _aura_at.z, _aura_r, _aura_k))
 	_vp[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 	_origin[i] = o
 	# the sheets read the step finished last frame
@@ -158,9 +177,7 @@ func _gather(feet: Vector3, delta: float) -> Array:
 	if sp > 0.4:
 		# the wake: wider, harder and further pushed the faster you go
 		out.append([feet + flat * 0.05, flat, 0.7 + sp * 0.09, 6.0, sp * 0.8, 3.0 + sp * 0.8])
-		# and a bow wave out ahead, in view: the fog in front parts before you reach it
-		# (about 0.8 m ahead at a run, 2 m in a dash)
-		out.append([feet + flat * 0.13, flat * 1.2, 0.8 + sp * 0.08, 4.0, sp * 1.6, 1.5 + sp * 0.5])
+		# (the parting out ahead of you is the aura, in fog_sim)
 	var body := player as CharacterBody3D
 	if body != null:
 		var air := not body.is_on_floor()
@@ -188,6 +205,19 @@ func _gather(feet: Vector3, delta: float) -> Array:
 			out.append(q)
 	_queue.clear()
 	return out
+
+
+## The ring round the player: sized by speed, quick to open, slow to close.
+func _aura(feet: Vector3, delta: float) -> void:
+	var v: Vector3 = player.get("velocity") if player.get("velocity") != null else Vector3.ZERO
+	var flat := Vector2(v.x, v.z)
+	var sp := flat.length()
+	var want := 0.0 if sp < 0.4 else minf(AURA_BASE + sp * AURA_PER_SPEED, AURA_MAX)
+	_aura_r = move_toward(_aura_r, want, (AURA_GROW if want > _aura_r else AURA_SHRINK) * delta)
+	_aura_k = move_toward(_aura_k, 1.0 if sp > 0.4 else 0.0, (6.0 if sp > 0.4 else 0.8) * delta)
+	if sp > 0.4:
+		_aura_dir = _aura_dir.lerp(flat / sp, minf(1.0, 8.0 * delta))
+	_aura_at = feet
 
 
 ## The nearest lit torches and braziers, for the fog's colour.
