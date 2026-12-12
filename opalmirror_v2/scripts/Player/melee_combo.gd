@@ -837,7 +837,7 @@ func _physics_process(delta: float) -> void:
 			_sweep()
 		"follow":
 			var k := _ease_out(clampf(_t / float(_step.follow), 0.0, 1.0))
-			if _path_pts.is_empty() or not _strike_from.is_empty():
+			if _path_pts.is_empty():
 				_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			else:
 				_pose = _path_at(lerpf(_path_idx[1], _path_idx[2], k))
@@ -905,6 +905,8 @@ func _charge_phase(delta: float) -> void:
 			streak = 0
 			player.get_tree().call_group("HUD", "beat_miss")
 	_strike_from = _pose
+	if not _path_pts.is_empty():                     # the curved strike starts from the drawn-back pose
+		_path_pts[int(_path_idx[0])] = _full_pose(_pose)
 	_charge_step = _clock - _wind_len                # contact comes this much later
 	_strike()
 	_contact = _predict_contact()
@@ -1033,7 +1035,7 @@ func _sweep() -> void:
 
 
 func _strike_pose(k: float) -> Array:
-	if not _path_pts.is_empty() and _strike_from.is_empty():
+	if not _path_pts.is_empty():
 		return _path_at(lerpf(_path_idx[0], _path_idx[1], k))
 	if not _shape.has("keys"):
 		return _lerp_pose(_shape.wind if _strike_from.is_empty() else _strike_from, _shape.strike, k)
@@ -1523,7 +1525,7 @@ func _strike_k(u: float) -> float:
 ## stays the same; there is just less waiting in it (the wind-up drifts less to fill it).
 const STRETCH_MAX := 0.26
 func _stretched(st: Dictionary) -> Dictionary:
-	var L := clampf(float(Game.swing_len), 1.0, 2.5)
+	var L := clampf(Game.swing_len_of(_head()), 1.0, 2.5)
 	var d := st.duplicate()
 	d.active = minf(float(st.active) * L, maxf(float(st.active), STRETCH_MAX))
 	d.wind = float(st.wind) * (1.0 + 0.4 * (L - 1.0))

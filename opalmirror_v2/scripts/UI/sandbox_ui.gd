@@ -702,16 +702,25 @@ func _build_style() -> void:
 		Game.swing3d = not Game.swing3d
 		swing_btn.text = "3D swings: on" if Game.swing3d else "3D swings: off (old flat)")
 	r.add_child(swing_btn)
-	var len_btn := _button("Strike length x%.1f" % Game.swing_len, func(): pass)
+	# per weapon: the values for whatever head is equipped when pressed
+	var len_btn := _button("Strike length", func(): pass)
+	var cam_btn := _button("Swing camera", func(): pass)
+	var show := func():
+		var h: String = Game.equipped.head.type
+		len_btn.text = "%s strike x%.1f" % [h.capitalize(), Game.swing_len_of(h)]
+		cam_btn.text = "%s camera x%.1f" % [h.capitalize(), Game.swing_cam_of(h)]
+	show.call()
 	len_btn.pressed.connect(func():
+		var h: String = Game.equipped.head.type
 		var opts := [1.0, 1.5, 2.0, 2.5]
-		Game.swing_len = opts[(opts.find(Game.swing_len) + 1) % opts.size()]
-		len_btn.text = "Strike length x%.1f" % Game.swing_len)
-	var cam_btn := _button("Swing camera x%.1f" % Game.swing_cam, func(): pass)
+		Game.swing_len[h] = opts[(opts.find(Game.swing_len_of(h)) + 1) % opts.size()]
+		show.call())
 	cam_btn.pressed.connect(func():
+		var h: String = Game.equipped.head.type
 		var opts := [0.0, 0.5, 1.0, 1.5, 2.0]
-		Game.swing_cam = opts[(opts.find(Game.swing_cam) + 1) % opts.size()]
-		cam_btn.text = "Swing camera x%.1f" % Game.swing_cam)
+		Game.swing_cam[h] = opts[(opts.find(Game.swing_cam_of(h)) + 1) % opts.size()]
+		show.call())
+	r.visibility_changed.connect(show)
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 3)
 	r.add_child(srow)

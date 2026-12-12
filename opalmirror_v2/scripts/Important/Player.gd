@@ -333,7 +333,7 @@ func _process(delta):
 		camera.v_offset = 0.0
 	# the camera moves with a 3D swing (MeleeCombo.swing_cam: x across, y up, -1..1): the view
 	# rolls with it and dips a touch, eased so it trails the weapon like a body behind the arm
-	var sc: Vector2 = melee.swing_cam * float(Game.swing_cam) if Game.settings.screen_shake else Vector2.ZERO
+	var sc: Vector2 = melee.swing_cam * Game.swing_cam_of(melee._head()) if Game.settings.screen_shake else Vector2.ZERO
 	_swing_cam = _swing_cam.lerp(sc, minf(delta * 12.0, 1.0))
 	camera.v_offset += _swing_cam.y * SWING_CAM_DIP
 
