@@ -1,8 +1,8 @@
 extends Control
 ## Resource arcs around the crosshair (drawn centred on this control's position):
-##   lower-left  - stamina, one segment per bar (a refilling bar fills in; flashes red when
+##   lower-right - stamina, one segment per bar (a refilling bar fills in; flashes red when
 ##                 you try a move you can't afford)
-##   lower-right - the off-hand: grapple hooks / spell charges as one segment each, shield
+##   lower-left  - the off-hand: grapple hooks / spell charges as one segment each, shield
 ##                 guard as a smooth fill (red while broken / empty)
 ## Both fade out once everything is full and nothing has changed for a moment.
 ##   approach ring - a thin gold ring that closes in on the crosshair at the same speed every
@@ -14,12 +14,14 @@ extends Control
 const RADIUS := 13.0
 const WIDTH := 1.75
 const GAP_DEG := 9.0
-const STAM_ARC := Vector2(105.0, 170.0)   # degrees, screen space (0 = right, 90 = down): fills from .x (bottom) outwards
-const HAND_ARC := Vector2(75.0, 10.0)
-const C_STAM := Color(0.98, 0.84, 0.36)
-const C_STAM_PART := Color(0.62, 0.48, 0.2)
-const C_HAND := Color(0.62, 0.78, 0.95)
-const C_HAND_PART := Color(0.4, 0.52, 0.68)
+const STAM_ARC := Vector2(75.0, 10.0)     # degrees, screen space (0 = right, 90 = down): fills from .x (bottom) outwards
+const HAND_ARC := Vector2(105.0, 170.0)   # the off-hand on the left, next to the off-hand item
+## Stamina is opal (what dash, jump and slide spend: opal means movement everywhere); the off-hand
+## is yellow. Each stays on its own side (off-hand on the off-hand side).
+const C_STAM := Color(0.62, 0.9, 1.0)
+const C_STAM_PART := Color(0.3, 0.48, 0.5)
+const C_HAND := Color(0.98, 0.84, 0.36)
+const C_HAND_PART := Color(0.62, 0.48, 0.2)
 const C_BROKEN := Color(0.95, 0.35, 0.25)
 const C_EMPTY := Color(0.06, 0.05, 0.08, 0.85)
 const C_FLASH := Color(0.8, 0.15, 0.12)
@@ -161,8 +163,8 @@ func _draw() -> void:
 					mc = C_ENCORE
 					mc.a = 0.4
 				draw_arc(centre, RING_TO, 0.0, TAU, 40, mc, RING_W, false)
-			"charge":                                    # charging: closes in opal, full when it lands
-				var cc := C_RING_ARMED
+			"charge":                                    # charging: closes in pale gold (opal means movement), full when it lands
+				var cc := C_RING_FIN
 				var ck: float = clampf(float(_ring.get("k", 0.0)), 0.0, 1.0)
 				if _ring.get("late", false):
 					cc.a = 0.25

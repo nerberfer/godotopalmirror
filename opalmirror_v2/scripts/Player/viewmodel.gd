@@ -608,7 +608,7 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 
 ## perfect: the step was chained on the beat; its trail glows warm.
 ## special: a dash/slide/air/down step; its trail is cool opal and lingers a little longer.
-func combo_trail(on: bool, perfect: bool = false, special: bool = false, encore: bool = false) -> void:
+func combo_trail(on: bool, perfect: bool = false, special: bool = false, encore: bool = false, charged: bool = false) -> void:
 	_trail_on = on
 	if on:
 		_trail.clear()
@@ -616,10 +616,12 @@ func combo_trail(on: bool, perfect: bool = false, special: bool = false, encore:
 		var tint := Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
 		if special:
 			tint = tint.lerp(Color(0.62, 0.9, 1.0), 0.5 if perfect else 0.75)
+		if charged:
+			tint = Color(1.0, 0.94, 0.74)             # a full hatchet charge: pale gold (opal means movement)
 		if encore:
 			tint = Color(1.0, 0.7, 0.86)              # an Encore loop's first strike: pink opal
 		_trail.tint = tint
-		_trail.life = SwingTrail.LIFE * (1.6 if special else 1.0)
+		_trail.life = SwingTrail.LIFE * (1.6 if special or charged else 1.0)
 
 
 func _sample_trail(delta: float) -> void:

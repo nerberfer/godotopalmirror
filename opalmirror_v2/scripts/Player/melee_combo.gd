@@ -990,7 +990,7 @@ func _is_spin() -> bool:
 # ---------------- the strike ----------------
 
 func _on_active_start() -> void:
-	viewmodel.combo_trail(true, _perfect, _ctx != "" or _charge_k >= 1.0, _step_encore)
+	viewmodel.combo_trail(true, _perfect, _ctx != "", _step_encore, _charge_k >= 1.0)
 	if _charge_k >= 1.0:
 		player.add_shake(0.12)
 	var on_floor := player.is_on_floor()
