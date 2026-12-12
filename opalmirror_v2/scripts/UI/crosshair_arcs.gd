@@ -157,6 +157,9 @@ func _draw() -> void:
 			"move":                                      # a dash/jump/slide still counts
 				var mc := C_RING_ARMED
 				mc.a = 0.22
+				if _ring.get("encore", false):           # after a finisher: only a move goes on (Encore)
+					mc = C_ENCORE
+					mc.a = 0.4
 				draw_arc(centre, RING_TO, 0.0, TAU, 40, mc, RING_W, false)
 			"charge":                                    # charging: closes in opal, full when it lands
 				var cc := C_RING_ARMED

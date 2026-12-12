@@ -375,7 +375,7 @@ func ring_state() -> Dictionary:
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
 	if not _click_chains():                                      # Encore: only a move goes on
-		return {"mode": "move"} if _move_on_beat() else {"mode": ""}
+		return {"mode": "move", "encore": true} if _move_on_beat() else {"mode": ""}
 	var d := -beat_in()                                          # real seconds from the cue
 	if d < 0.0:
 		var k := 1.0 + d / APPROACH
