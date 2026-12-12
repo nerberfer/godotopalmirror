@@ -132,6 +132,7 @@ var _clock := 0.0                # step time since this step began (paused by hi
 var _refunded := false           # stamina already handed back for this step
 var _since_beat := 0.0           # step time since the last contact (the beat the next step counts from)
 var _beat_cache := {}            # weapon head -> its beat (step time)
+var _missed := false             # a mistimed click this swing: later clicks are ignored until it ends
 var _sloppy := false             # this swing came from a mistimed click or a held button: no enemy hold
 var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
@@ -222,11 +223,15 @@ func press() -> void:
 	if phase == "":
 		if handles_current():
 			_new_chain()
-	elif not _buffered:
-		_perfect_next = _on_the_beat()         # only the first click counts: no fishing for the beat
-		_next_ctx = _special()
-		if not _perfect_next:
+	elif not _buffered and not _missed:
+		# only the first click counts: no fishing for the beat. A mistimed click isn't stored:
+		# the combo just ends with this swing (click again once it has recovered)
+		if not _on_the_beat():
+			_missed = true
 			player.get_tree().call_group("HUD", "beat_miss")
+			return
+		_perfect_next = true
+		_next_ctx = _special()
 		_buffered = true
 
 
@@ -527,6 +532,7 @@ func cancel() -> void:
 
 func _end_now() -> void:
 	phase = ""
+	_missed = false
 	combo_step = 0
 	step_i = 0
 	_ctx = ""
@@ -549,6 +555,7 @@ func _start_step() -> void:
 	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
 		_shape = _flipped(_shape)                    # start on the side the blade is on
 	_rings_done = 0
+	_missed = false
 	_charge_k = 0.0
 	_charge_t = 0.0
 	_charge_step = 0.0
