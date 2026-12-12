@@ -715,17 +715,24 @@ func _start_step() -> void:
 	_step_encore = looped
 	_ticked = false
 	if looped:
-		# Double Encore (Drayton, Dec 2026): the pass that just looped used all three moves (dash,
-		# jump and slide, counting the move that started it): the Encore count goes up by two
+		# Full Circle (Drayton, Dec 2026; was "Double Encore"): the pass that just looped used all
+		# three moves (dash, jump and slide, counting the move that started it): the Encore count
+		# goes up by two
 		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
 		_pass_moves.clear()
 		_encores += 2 if double else 1
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
 		if double:
 			player.add_shake(0.12)
-		if Game.opal_counts_encores() and _string_clean and _encores > Game.style_strings:
-			Game.style_strings = _encores            # Unbroken: the floor's best Encore xN in one string
-			player.get_tree().call_group("HUD", "style_string", Game.style_strings)
+		if Game.opal_counts_encores() and _string_clean:
+			var got := Game.style_strings
+			if Game.opal_full_circle():
+				got = maxi(got, 1 if double else 0)  # the first chest after Unbroken: a Full Circle
+			else:
+				got = maxi(got, _encores)            # then: the floor's best Encore xN in one string
+			if got > Game.style_strings:
+				Game.style_strings = got
+				player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
 	elif step_i == 0:                                # a new string
 		_specials.clear()

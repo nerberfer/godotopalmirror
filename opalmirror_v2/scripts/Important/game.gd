@@ -283,9 +283,15 @@ func special_unlocked(ctx: String) -> bool:
 ## Strings an opal chest needs: one while there's still a strike to learn (Encore will be the
 ## last), then one more for each opal chest after that (style_mastery).
 func opal_strings() -> int:
-	if style_unlocks < STYLE_UNLOCKS.size():
-		return 1
-	return 1 + style_mastery
+	if style_unlocks < STYLE_UNLOCKS.size() or style_mastery == 0:
+		return 1                                     # (the first chest after Unbroken: one Full Circle)
+	return 2 + style_mastery                         # Encore x3, x4... (one Full Circle alone is x2)
+
+
+## The first opal chest after Unbroken asks for a Full Circle (an Encore loop whose pass used a
+## dash, a jump and a slide strike: it counts as two Encores), to teach it (Drayton, Dec 2026).
+func opal_full_circle() -> bool:
+	return opal_counts_encores() and style_mastery == 0
 
 
 ## Once every strike is learned (Unbroken), the opal chest asks for one long Encore string
@@ -348,7 +354,7 @@ func unlock_title(u: String) -> String:
 func unlock_howto(u: String) -> String:
 	match u:
 		"encore":
-			return "After a finisher, dash, jump or slide as the ring closes, then attack\nThe string loops back to its first strike, keeping its multiplier\nEach loop hits harder"
+			return "After a finisher, dash, jump or slide as the ring closes, then attack\nThe string loops back to its first strike, keeping its multiplier\nEach loop hits harder\nFull Circle: use a dash, a jump and a slide strike in one loop,\nthen Encore: it counts as two Encores"
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]

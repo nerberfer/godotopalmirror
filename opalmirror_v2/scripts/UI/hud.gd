@@ -119,7 +119,9 @@ var _str_hits := 0
 var _str_moves := 0
 var _str_mult := 1.0
 var _str_flawless := 0
-var _last_double := false         # the last Encore loop was a Double Encore
+var _last_double := false         # the last Encore loop was a Full Circle
+var _circle_pop: Label
+var _circle_tw: Tween
 var _str_encores := 0
 
 
@@ -792,6 +794,15 @@ func _build_style(root: Control) -> void:
 	_encore_pop.modulate.a = 0.0
 	root.add_child(_encore_pop)
 	_ignore_mouse(_encore_pop)
+	# "Full Circle!": under the reticle, big, punched in (an Encore loop that used all three moves)
+	_circle_pop = _label("Full Circle!", 14, C_ENCORE)
+	_circle_pop.custom_minimum_size = Vector2(160, 0)
+	_circle_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_circle_pop, Vector2(0.5, 0.5), Vector2(-80, 16))
+	_circle_pop.pivot_offset = Vector2(80, 8)
+	_circle_pop.modulate.a = 0.0
+	root.add_child(_circle_pop)
+	_ignore_mouse(_circle_pop)
 	# the per-hit popup just below and right of the reticle
 	_combo_pop = _label("", 6, C_STYLE_DIM)
 	_combo_pop.custom_minimum_size = Vector2(120, 0)
@@ -821,8 +832,12 @@ func _update_style(delta: float) -> void:
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
-	sp.goal = ("Encore x%d in one string" % Game.opal_strings()) if Game.opal_counts_encores() \
-		else STYLE_GOALS[Game.style_cap()]          # (in the sandbox too)
+	if Game.opal_full_circle():
+		sp.goal = "a Full Circle"                  # (the inventory tooltips explain it)
+	elif Game.opal_counts_encores():
+		sp.goal = "Encore x%d in one string" % Game.opal_strings()
+	else:
+		sp.goal = STYLE_GOALS[Game.style_cap()]       # (in the sandbox too)
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
 	sp.flash = _style_flash
@@ -875,7 +890,7 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
-		_combo_list.add_row(("Double Encore x%d" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
+		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
 	if not moved.is_empty() or "Counter" in tags:
 		_str_moves += 1
@@ -911,7 +926,16 @@ func encore(n: int, double: bool = false) -> void:
 	_last_double = double
 	if _encore_pop == null:
 		return
-	_encore_pop.text = ("DOUBLE ENCORE x%d" if double else "Encore x%d") % n
+	_encore_pop.text = "Encore x%d" % n
+	if double and _circle_pop:                     # Full Circle: punched in under the reticle
+		if _circle_tw:
+			_circle_tw.kill()
+		_circle_pop.modulate.a = 1.0
+		_circle_pop.scale = Vector2.ONE * 1.6
+		_circle_tw = create_tween().set_parallel(true)
+		_circle_tw.tween_property(_circle_pop, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_circle_tw.tween_property(_circle_pop, "modulate:a", 0.0, 0.5).set_delay(0.9)
+		Sfx.play("perfect_block", -2.0, 1.25)
 	if _encore_tw:
 		_encore_tw.kill()
 	_encore_pop.modulate.a = 1.0

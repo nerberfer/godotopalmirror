@@ -322,7 +322,9 @@ func _refresh_style() -> void:
 		st.border_color = col.darkened(0.3) if learned else Color(0.22, 0.2, 0.26)
 	var nxt := _next_unlock()
 	var need := Game.opal_strings()
-	if Game.opal_counts_encores():
+	if Game.opal_full_circle():
+		_next_label.text = "Next: reforge charges  (Full Circle %d/1)" % mini(Game.style_strings, 1)
+	elif Game.opal_counts_encores():
 		_next_label.text = "Next: reforge charges  (best Encore x%d / x%d)" % [mini(Game.style_strings, need), need]
 	else:
 		_next_label.text = "Next: %s  (%d/%d strings)" % [Game.unlock_title(nxt) if nxt != "" else "reforge charges",
@@ -368,8 +370,10 @@ func _next_bb() -> String:
 	var gives := ("It teaches the %s." % Game.unlock_title(nxt)) if nxt != "" \
 		else "It gives reforge charges: 3 for gold, 2 for silver, 1 for bronze."
 	var step1: String
-	if Game.opal_counts_encores():                   # Unbroken: Encore loops, not strings
-		step1 = "Reach Encore x%d in one string (each loop: a move on the beat after a timed finisher)" % need
+	if Game.opal_full_circle():                      # the first chest after Unbroken teaches the Full Circle
+		step1 = "Land a Full Circle: in one loop of the chain use a dash, a jump and a slide strike, then Encore. It counts as two Encores (more damage, and faster to the next chests)"
+	elif Game.opal_counts_encores():                 # then: one long Encore string
+		step1 = "Reach Encore x%d in one string (each loop: a move on the beat after a timed finisher; a Full Circle counts two)" % need
 	else:
 		var many := "" if need == 1 else ("%d times: " % need)
 		step1 = "Land %s%s, with every strike hitting" % [many, GOAL_STEPS[Game.style_cap()]]
