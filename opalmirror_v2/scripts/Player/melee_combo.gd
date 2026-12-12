@@ -70,8 +70,8 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.4               # default combo speed (x attack speed); a moveset's "tempo" overrides it
                                  # swings with a beat window you can actually aim for
-const CLICK_EARLY := 0.15        # s: the click window opens this long before the next swing can start (the end
-const CLICK_LATE := 0.25         # of the follow-through) and closes this long after (hit-stop on top)
+const CLICK_EARLY := 0.15        # s: the click window opens this long before the weapon finishes crossing the
+const CLICK_LATE := 0.25         # screen (end of the strike) and closes this long after (hit-stop on top)
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
@@ -97,7 +97,7 @@ const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
-const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the next swing could have started
+const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
 const CHARGE_MAX := 2.5          # s: it lets go by itself after this long
@@ -327,9 +327,9 @@ func ring_state() -> Dictionary:
 	return {"mode": ""}
 
 
-## The click cue is the moment the next swing can start: the end of this one's follow-through.
-## A click counts from a moment before it to a moment after. (The hits themselves still land on
-## the steady beat: the next wind-up stretches so contact comes one beat after the last.)
+## The click cue is the moment the weapon has finished crossing the screen (end of the strike).
+## A click counts from a moment before it to a moment after; the next swing still waits out the
+## follow-through, and its hit lands on the steady beat (the wind-up stretches to fit).
 func _on_the_beat() -> bool:
 	if phase in ["", "glance"]:
 		return false
@@ -339,7 +339,7 @@ func _on_the_beat() -> bool:
 
 ## Real seconds until the click cue (negative once it has passed).
 func beat_in() -> float:
-	var cue := _wind_len + _charge_step + float(_step.active) + float(_step.follow)
+	var cue := _wind_len + _charge_step + float(_step.active)
 	return (cue - _clock) / maxf(_speed, 0.001)
 
 
@@ -656,7 +656,7 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
-	if _missed and _buffered and phase in ["follow", "hold", "ret"] and beat_in() <= -MISS_DELAY:
+	if _missed and _buffered and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
 	match phase:
