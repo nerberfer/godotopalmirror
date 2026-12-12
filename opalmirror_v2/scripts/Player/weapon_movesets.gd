@@ -206,9 +206,13 @@ const SHAPES := {
 	"lunge": {  # long thrust (spear dash attack)
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
 		"reach_from": 0.5, "reach_to": 1.4,
-		"wind": [Vector2(105, 50), -22.0, 0.9, 1.0],
-		"strike": [Vector2(45, -5), -26.0, 1.35, 1.0],
-		"follow": [Vector2(48, -2), -26.0, 1.32, 1.0],
+		"wind": [Vector2(160, 80), -20.0, 0.95, 1.0, 32.0, 0.0, 0.65],
+		"strike": [Vector2(-30, -52), -26.0, 1.35, 1.0, 35.0, 0.0, 1.6],
+		"follow": [Vector2(-32, -54), -26.0, 1.32, 1.0, 35.0, 0.0, 1.6],
+		"path": {
+			"strike": [[Vector2(40, 0), -24.0, 1.2, 1.0, 34.0, 0.0, 1.0]],
+			"follow": [[Vector2(-38, -58), -26.0, 1.35, 1.0, 35.0, 0.0, 1.7]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"ram": {    # short, wide shove with the haft (maul dash attack)
@@ -346,17 +350,27 @@ const SHAPES := {
 	"jab": {    # spear step 1: quick underhand stab from the hip, slightly rising; pierces
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(95, 45), -22.0, 0.95, 1.0],
-		"strike": [Vector2(40, 0), -28.0, 1.25, 1.0],
-		"follow": [Vector2(44, 4), -28.0, 1.22, 1.0],
+		"wind": [Vector2(150, 70), -20.0, 1.0, 1.0, 32.0, 0.0, 0.7],
+		"strike": [Vector2(-12, -47), -28.0, 1.25, 1.0, 35.0, 0.0, 1.45],
+		"follow": [Vector2(-15, -49), -28.0, 1.22, 1.0, 35.0, 0.0, 1.45],
+		"path": {
+			"wind": [[Vector2(110, 40), -22.0, 1.0, 1.0, 33.0, 0.0, 0.85]],
+			"strike": [[Vector2(31, -6), -26.0, 1.15, 1.0, 34.0, 0.0, 1.05]],
+			"follow": [[Vector2(-22, -54), -28.0, 1.25, 1.0, 35.0, 0.0, 1.55]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"overhand": {   # spear step 2: drawn up and back to the shoulder, driven down onto the crosshair
 		"kind": "thrust", "from": Vector2(0, 2), "to": Vector2(0, 2), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(115, -40), -14.0, 0.85, 1.0],
-		"strike": [Vector2(50, -10), -25.0, 1.3, 1.0],
-		"follow": [Vector2(54, -6), -25.0, 1.27, 1.0],
+		"wind": [Vector2(150, -50), -10.0, 0.9, 1.0, 25.0, 0.0, 0.7],
+		"strike": [Vector2(-12, -50), -25.0, 1.3, 1.0, 38.0, 0.0, 1.45],
+		"follow": [Vector2(-15, -52), -25.0, 1.27, 1.0, 38.0, 0.0, 1.45],
+		"path": {
+			"wind": [[Vector2(130, -10), -16.0, 0.9, 1.0, 28.0, 0.0, 0.8]],
+			"strike": [[Vector2(40, -36), -18.0, 1.15, 1.0, 33.0, 0.0, 1.05]],
+			"follow": [[Vector2(-22, -56), -25.0, 1.3, 1.0, 38.0, 0.0, 1.55]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"spear_cut": {  # spear finisher: the head leads a wide slash at full reach, right to left
@@ -369,9 +383,13 @@ const SHAPES := {
 	"vault_stab": {     # spear slide: a low stab at the legs as the spear is planted to vault
 		"kind": "thrust", "from": Vector2(0, -22), "to": Vector2(0, -22), "width": 9.0,
 		"reach_from": 0.5, "reach_to": 1.2,
-		"wind": [Vector2(100, 60), -30.0, 0.95, 1.0],
-		"strike": [Vector2(70, 40), -35.0, 1.25, 1.0],
-		"follow": [Vector2(72, 44), -35.0, 1.22, 1.0],
+		"wind": [Vector2(170, 90), -28.0, 0.95, 1.0, 30.0, 0.0, 0.7],
+		"strike": [Vector2(9, -9), -35.0, 1.25, 1.0, 33.0, 0.0, 1.4],
+		"follow": [Vector2(6, -12), -35.0, 1.22, 1.0, 33.0, 0.0, 1.4],
+		"path": {
+			"strike": [[Vector2(100, 45), -32.0, 1.1, 1.0, 31.0, 0.0, 1.0]],
+			"follow": [[Vector2(4, -14), -35.0, 1.25, 1.0, 33.0, 0.0, 1.5]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"fall_thrust": {    # spear air: a vertical swipe, top to bottom: raised overhead, the head chopped
