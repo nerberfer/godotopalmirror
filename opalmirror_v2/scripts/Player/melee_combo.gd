@@ -260,7 +260,7 @@ func press() -> void:
 		# click again nearer the cue to get the restart.
 		if _missed or not _on_the_beat():
 			if not _missed:
-				player.get_tree().call_group("HUD", "beat_miss")
+				player.get_tree().call_group("HUD", "beat_miss", -beat_in())   # how early (-) or late (+)
 				Sfx.play("combo_miss")
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
@@ -903,7 +903,7 @@ func _charge_phase(delta: float) -> void:
 			_perfect = false
 			_finisher = false
 			streak = 0
-			player.get_tree().call_group("HUD", "beat_miss")
+			player.get_tree().call_group("HUD", "beat_miss", _charge_t - CHARGE_TIME)
 	_strike_from = _pose
 	if not _path_pts.is_empty():                     # the curved strike starts from the drawn-back pose
 		_path_pts[int(_path_idx[0])] = _full_pose(_pose)

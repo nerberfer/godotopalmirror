@@ -55,6 +55,9 @@ var _fin_next := false
 var _ripple := 0.0                         # 1 -> 0 after a timed step (an expanding ring)
 var _ripple_fin := false
 var _miss := 0.0                           # 1 -> 0 after a click off the beat (a faint red flash)
+var _miss_d := 0.0                         # how early (-) or late (+) that click was, in seconds
+const C_TARGET := Color(0.95, 0.95, 0.95, 0.28)   # the fixed target circle the timing ring lands on
+const C_GHOST := Color(1.0, 0.42, 0.34)    # where the ring was on a mistimed click
 var centre := Vector2.ZERO                 # where to draw (the crosshair's centre in this control)
 
 
@@ -62,9 +65,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## A click off the beat: a faint red flash round the crosshair (the combo starts over).
-func miss() -> void:
+## A click off the beat: a faint red flash round the crosshair (the combo starts over), and a
+## red ghost ring where the timing ring was when you clicked: still outside the target circle if
+## you were early, already shrunk inside it if you were late. d: seconds from the cue (- early).
+func miss(d: float = 0.0) -> void:
 	_miss = 1.0
+	_miss_d = d
 
 
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
@@ -104,7 +110,7 @@ func _process(delta: float) -> void:
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
-	_miss = maxf(_miss - delta * 4.0, 0.0)
+	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
 	var want := 0.0 if _idle > SHOW_FOR else 1.0
@@ -114,7 +120,21 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if _miss > 0.0:
-		draw_arc(centre, RING_TO + 1.0, 0.0, TAU, 40, Color(0.95, 0.3, 0.25, 0.5 * _miss), RING_W, false)
+		# the target circle, and the ring where it was when you clicked: early = still outside it,
+		# late = already shrunk inside it (so you can see which way to adjust)
+		var tc := C_TARGET
+		tc.a *= _miss * 1.6
+		draw_arc(centre, RING_TO, 0.0, TAU, 40, tc, RING_W, false)
+		var gr := RING_TO
+		if _miss_d < 0.0:
+			var gk := clampf(1.0 + _miss_d / MeleeCombo.APPROACH, 0.0, 1.0)
+			gr = lerpf(RING_FROM, RING_TO, gk * gk * (3.0 - 2.0 * gk))
+			gr = maxf(gr, RING_TO + 1.5)
+		else:
+			gr = clampf(RING_TO - 1.5 - 2.0 * _miss_d / maxf(MeleeCombo.CLICK_LATE, 0.01), 1.2, RING_TO - 1.5)
+		var gc := C_GHOST
+		gc.a = 0.85 * _miss
+		draw_arc(centre, gr, 0.0, TAU, 32, gc, RING_W * 1.2, false)
 	if _ripple > 0.0:
 		var rc: Color = C_ENCORE if _ripple_encore else (C_RING_FIN if _ripple_fin else C_RING[2])
 		rc.a = 0.6 * _ripple
@@ -128,6 +148,7 @@ func _draw() -> void:
 		var w: float = RING_W * (1.6 if _fin_next else float(W_RING[lvl]))
 		match mode:
 			"approach":                                  # closing in, lands on the hit
+				draw_arc(centre, RING_TO, 0.0, TAU, 40, C_TARGET, RING_W, false)   # where it must land
 				c.a = lerpf(0.05, top, k)
 				_streak_ring(lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k)), c, w)
 			"glow":                                      # landed: click while it glows

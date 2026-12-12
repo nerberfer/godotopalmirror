@@ -762,9 +762,10 @@ func beat_cue(window: float) -> void:
 
 
 ## A click off the beat: the crosshair ring flashes faintly red.
-func beat_miss() -> void:
+## d: real seconds from the click cue when you clicked (- early, + late).
+func beat_miss(d: float = 0.0) -> void:
 	if _arcs:
-		_arcs.miss()
+		_arcs.miss(d)
 
 
 ## The style rank panel: right side, below the minimap, with the string list under it.
