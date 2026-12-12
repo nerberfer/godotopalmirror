@@ -308,8 +308,10 @@ const SHAPES := {
 		"follow": [Vector2(72, 44), -35.0, 1.22, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
-	"fall_thrust": {    # spear air: lifted high, driven steeply down onto the crosshair
-		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
+	"fall_thrust": {    # spear air: lifted high, driven steeply down and ahead. Its hit angles down with
+		# the stab (from just under the crosshair to well below it), so jumping and looking ahead
+		# catches an enemy below you at range; aimed level it only met enemies that filled the view
+		"kind": "thrust", "from": Vector2(0, -6), "to": Vector2(0, -38), "width": 10.0,
 		"reach_from": 0.45, "reach_to": 1.2,
 		"wind": [Vector2(30, -60), 10.0, 0.95, 1.0],
 		"strike": [Vector2(60, -20), -30.0, 1.35, 1.0],
