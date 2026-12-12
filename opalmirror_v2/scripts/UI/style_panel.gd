@@ -1,8 +1,9 @@
 extends Control
 class_name StylePanel
-## The style rank panel (right side, under the minimap), Drayton's mockup A: your skill rank
-## (the opal chests you've earned) as a big pale-gold word, one diamond per rank under it
-## (filled up to yours, yours outlined in white), the current string's stats, then "opal chest"
+## The style panel (right side, under the minimap), from Drayton's mockup A, reordered (Dec 2026:
+## the score is the headline, the rank a reminder): the last string's score (total damage) big,
+## its stats, then your skill rank (the opal chests you've earned) as a small pale-gold word with
+## one diamond per rank (filled up to yours, yours outlined in white), then "opal chest"
 ## with one opal diamond per string this floor's chest needs (filled as you land them) and a
 ## short line naming the string it wants. Right-aligned, in the UI font.
 
@@ -46,24 +47,23 @@ func _draw() -> void:
 	var big := Game.font_px(20)
 	var small := Game.font_px(8)
 	var r := size.x
-	var name_c := C_GOLD.lerp(C_OPAL, flash) if rank > 0 else C_DIM
-	_text(font, Game.STYLE_RANKS[rank], r, 17.0, big, name_c)
-	# rank diamonds, left to right, ending at the right edge
+	# Drayton: the string's score is the headline; the style rank is just a reminder
+	# the string's score (its total damage, counting up), big at the top
+	var sc_c := C_SCORE.lerp(C_GOLD, flash) if score > 0.0 else C_EMPTY
+	_text(font, "%d" % roundi(_shown), r, 17.0, big, sc_c)
+	# its moves and multiplier, then its length and Flawless hits
+	var stats := "%d move%s%s×%.2f" % [moves, "" if moves == 1 else "s", SEP, mult]
+	_text(font, stats, r, 28.0, small, C_DIM)
+	var fl := "%d flawless" % flawless
+	var fl_left := _text(font, fl, r, 39.0, small, C_GOLD if flawless > 0 else C_DIM)
+	_text(font, "Combo x%d" % hits + SEP, fl_left, 39.0, small, Color(0.93, 0.9, 0.84))
+	# the style rank, small: its word, then one diamond per rank ending at the right edge
 	var n: int = Game.STYLE_RANKS.size()
 	for i in n:
 		var cx := r - PIP - (n - 1 - i) * PIP_GAP
-		_pip(Vector2(cx, 25.0), i <= rank, C_GOLD, C_EMPTY, i == rank)
-	# the string's score (its total damage, counting up) big at the right, its moves and
-	# multiplier small beside it
-	var stats := "%d move%s%s×%.2f" % [moves, "" if moves == 1 else "s", SEP, mult]   # (hits: the combo line)
-	var sc_left := r
-	if score > 0.0:
-		sc_left = _text(font, "%d" % roundi(_shown), r, 40.0, Game.font_px(12), C_SCORE.lerp(C_GOLD, flash)) - 4.0
-	_text(font, stats + (SEP if score > 0.0 else ""), sc_left, 39.0, small, C_DIM)
-	# the string's total, as the popup says it ("Combo x5"), and its Flawless hits in gold
-	var fl := "%d flawless" % flawless
-	var fl_left := _text(font, fl, r, 49.0, small, C_GOLD if flawless > 0 else C_DIM)
-	_text(font, "Combo x%d" % hits + SEP, fl_left, 49.0, small, Color(0.93, 0.9, 0.84))
+		_pip(Vector2(cx, 47.0), i <= rank, C_GOLD, C_EMPTY, i == rank)
+	var name_c := C_GOLD.lerp(C_OPAL, flash) if rank > 0 else C_DIM
+	_text(font, Game.STYLE_RANKS[rank], r - n * PIP_GAP - 2.0, 50.0, Game.font_px(10), name_c)
 	var y := 0.0                                     # how far the opal block moves down
 	if encores > 0:                                  # the string has looped: its Encore count, big, in its colour
 		_text(font, "Encore x%d" % encores, r, 60.0, Game.font_px(12), C_ENCORE)
