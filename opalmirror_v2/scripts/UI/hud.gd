@@ -102,11 +102,26 @@ var _log: VBoxContainer
 var _inventory: InventoryUI
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
+# style rank (right side): rank name, a bar that runs down until it slips, the max-string goal
+const C_STYLE := Color(1.0, 0.9, 0.62)
+const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
+const C_OPAL := Color(0.62, 0.9, 1.0)
+const STYLE_GOALS := ["", "Full timed string", "Finisher with a dash strike",
+	"Finisher with two different strikes", "Finisher with all three strikes, or two and a counter"]
+var _style_box: Control
+var _style_name: Label
+var _style_fill: ColorRect
+var _style_goal: Label
+var _style_count: Label
+var _style_shown := -1
+var _style_flash := 0.0
+var _melee: MeleeCombo = null
 
 
 ## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
 func _process(delta: float) -> void:
 	_pulse_t += delta
+	_update_style(delta)
 	if _low_mat:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
@@ -689,6 +704,7 @@ func _build_hud() -> void:
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.modulate.a = 0.0
 	root.add_child(_message)
+	_build_style(root)
 	# minimap (top-right, under the shards); M toggles the full map
 	_minimap = Minimap.new()
 	root.add_child(_minimap)
@@ -713,6 +729,75 @@ func beat_cue(window: float) -> void:
 func beat_miss() -> void:
 	if _arcs:
 		_arcs.miss()
+
+
+## The style rank panel: right side, below the minimap.
+func _build_style(root: Control) -> void:
+	_style_box = Control.new()
+	_style_box.custom_minimum_size = Vector2(140, 50)
+	_place(_style_box, Vector2(1, 0.5), Vector2(-146, -6))
+	root.add_child(_style_box)
+	_style_name = _label("", 16, C_STYLE)
+	_style_name.custom_minimum_size = Vector2(140, 0)
+	_style_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_box.add_child(_style_name)
+	var back := ColorRect.new()
+	back.color = Color(0.1, 0.09, 0.08, 0.8)
+	back.position = Vector2(80, 22)
+	back.size = Vector2(60, 3)
+	_style_box.add_child(back)
+	_style_fill = ColorRect.new()
+	_style_fill.color = C_STYLE
+	_style_fill.position = back.position
+	_style_fill.size = back.size
+	_style_box.add_child(_style_fill)
+	_style_goal = _label("", 6, C_STYLE_DIM)
+	_style_goal.custom_minimum_size = Vector2(140, 0)
+	_style_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_goal.position = Vector2(0, 26)
+	_style_box.add_child(_style_goal)
+	_style_count = _label("", 6, C_OPAL)
+	_style_count.custom_minimum_size = Vector2(140, 0)
+	_style_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_count.position = Vector2(0, 36)
+	_style_box.add_child(_style_count)
+	_ignore_mouse(_style_box)
+
+
+func _update_style(delta: float) -> void:
+	if _style_box == null:
+		return
+	if _melee == null or not is_instance_valid(_melee):
+		var p := get_tree().get_first_node_in_group("Player")
+		_melee = p.get("melee") if p else null
+		if _melee == null:
+			_style_box.visible = false
+			return
+	_style_box.visible = not _menu_open
+	var r: int = _melee.rank
+	if r != _style_shown:
+		_style_shown = r
+		_style_name.text = Game.STYLE_RANKS[r]
+		_style_name.add_theme_color_override("font_color", C_STYLE if r > 0 else C_STYLE_DIM)
+	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
+	if _style_flash > 0.0:
+		_style_name.add_theme_color_override("font_color", C_STYLE.lerp(C_OPAL, _style_flash))
+	var k: float = clampf(_melee._rank_t / MeleeCombo.RANK_HOLD, 0.0, 1.0) if r > 0 else 0.0
+	_style_fill.size.x = roundf(60.0 * k)
+	var cap := Game.style_cap()
+	_style_goal.text = "Max: " + STYLE_GOALS[cap]
+	if Game.sandbox:
+		_style_count.text = ""
+	else:
+		_style_count.text = "Opal chest  %d/%d" % [mini(Game.style_strings, Game.opal_strings()), Game.opal_strings()]
+
+
+## A string at your max rank landed: the rank flashes opal.
+func style_string(n: int) -> void:
+	_style_flash = 1.0
+	_style_shown = -1
+	if not Game.sandbox and n == Game.opal_strings():
+		show_pickup("Opal chest ready: clear in gold time", C_OPAL)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.

@@ -9,9 +9,10 @@ const COIN := preload("res://scenes/pickups/coin.tscn")
 @export var luck: float = 0.8
 ## Vault chest (top of the jump puzzle): an extra part, luckier rolls, loot kept on the platform.
 var vault := false
-## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
+## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time, "opal" for gold
+## time plus Game.opal_strings() max-rank strings ("" = ordinary).
 var tier := ""
-const TIER_COLOR := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
 var opened := false
 
@@ -78,6 +79,12 @@ func _on_body_entered(body: Node3D) -> void:
 ## part (Uncommon or better), some of each. Bronze: coins and a little XP.
 func _open_clear_chest(away: Vector3) -> void:
 	var f := Game.floor_num
+	var shown := tier
+	if tier == "opal":                               # gold loot, and the next special strike
+		tier = "gold"
+		var learned := Game.style_unlock_next()
+		if learned != "":
+			get_tree().call_group("HUD", "show_message", "%s STRIKE LEARNED\n%s + attack, on the beat" % [learned.to_upper(), learned.capitalize()])
 	var n_parts := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var min_rarity := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var luck := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}[tier] as float
@@ -100,4 +107,5 @@ func _open_clear_chest(away: Vector3) -> void:
 		var cn = COIN.instantiate()
 		get_parent().add_child(cn)
 		cn.global_position = global_position + Vector3.UP * 0.6
-	get_tree().call_group("HUD", "show_pickup", "%s clear chest!" % tier.capitalize(), TIER_COLOR[tier])
+	get_tree().call_group("HUD", "show_pickup", "%s clear chest!" % shown.capitalize(), TIER_COLOR[shown])
+	tier = shown

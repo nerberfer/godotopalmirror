@@ -10,7 +10,7 @@ const C_FRAME := Color(0.3, 0.27, 0.39)
 const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
-const TIER := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+const TIER := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 const PAD := 5
 const GAP := 6
 const H := 15            # frame height
@@ -67,7 +67,7 @@ func current_tier() -> String:
 	if tier != "":
 		return tier
 	if t <= gold_deadline():
-		return "gold"
+		return "opal" if not sandbox and Game.style_strings >= Game.opal_strings() else "gold"
 	return "silver" if t <= silver_deadline() else "bronze"
 
 
@@ -103,7 +103,7 @@ func _segments() -> Array:
 		# the chest you're still on track for, and until when
 		var cur := current_tier()
 		var goal := "%s chest" % cur
-		if cur == "gold":
+		if cur in ["gold", "opal"]:
 			goal += " " + clock_text(gold_deadline())
 		elif cur == "silver":
 			goal += " " + clock_text(silver_deadline())

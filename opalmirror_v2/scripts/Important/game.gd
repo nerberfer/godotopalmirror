@@ -40,6 +40,13 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 
 # ---- current run ----
 var floor_num: int = 1
+# ---- combo style (MeleeCombo rank): special strikes are unlocked through the run, in order,
+# from opal clear chests (gold time + OPAL_STRINGS strings at your max rank on that floor) ----
+const OPAL_STRINGS := 3          # from floor 3; floors 1-2 hold too little enemy health for 3 full strings
+const STYLE_UNLOCKS := ["dash", "jump", "slide"]   # Encore comes after these (not built yet)
+const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
+var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
+var style_strings := 0          # strings at your max rank this floor
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
@@ -220,6 +227,8 @@ func _apply_settings() -> void:
 
 func new_run() -> void:
 	floor_num = 1
+	style_unlocks = 0
+	style_strings = 0
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0
@@ -252,6 +261,32 @@ func new_run() -> void:
 
 
 ## How many doses your flask holds (0 without a flask).
+## Whether a special strike ("dash", "slide", "air", "down") is unlocked yet this run.
+func special_unlocked(ctx: String) -> bool:
+	var move := "jump" if ctx in ["air", "down"] else ctx
+	var i := STYLE_UNLOCKS.find(move)
+	return i < 0 or i < style_unlocks
+
+
+## Max-rank strings the opal chest needs on this floor (1, 2, then OPAL_STRINGS): floor 1 has
+## about 290 enemy health, floor 2 about 530, and a full string does 70-200.
+func opal_strings() -> int:
+	return mini(floor_num, OPAL_STRINGS)
+
+
+## The highest style rank your unlocks let you reach (1 Swift .. 4 Unbroken).
+func style_cap() -> int:
+	return mini(style_unlocks + 1, STYLE_RANKS.size() - 1)
+
+
+## An opal chest was opened: learn the next special strike. Returns its name ("" if none left).
+func style_unlock_next() -> String:
+	if style_unlocks >= STYLE_UNLOCKS.size():
+		return ""
+	style_unlocks += 1
+	return STYLE_UNLOCKS[style_unlocks - 1]
+
+
 func max_potions() -> int:
 	return int(stats.get("flask_charges", 0))
 
@@ -667,6 +702,7 @@ func start_run() -> void:
 	dev_run = dev_floor > 1
 	if dev_run:
 		_dev_setup(dev_floor)
+		style_unlocks = mini(dev_floor - 1, STYLE_UNLOCKS.size())   # as if every floor gave its chest
 	dev_floor = 1
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
@@ -674,6 +710,7 @@ func start_run() -> void:
 func start_sandbox() -> void:
 	sandbox = true
 	new_run()
+	style_unlocks = STYLE_UNLOCKS.size()
 	potions = max_potions()
 	coins = 500
 	shop_here = true
@@ -698,6 +735,7 @@ func next_floor() -> void:
 		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
 		return
 	floor_num += 1
+	style_strings = 0
 	if not sandbox:
 		roll_shop_floor()
 	_record_best()
@@ -708,6 +746,7 @@ func restart_run() -> void:
 	_record_best()
 	new_run()
 	if sandbox:
+		style_unlocks = STYLE_UNLOCKS.size()
 		potions = max_potions()
 		coins = 500
 		shop_here = true

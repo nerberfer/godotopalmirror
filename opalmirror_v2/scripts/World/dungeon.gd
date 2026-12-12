@@ -76,7 +76,7 @@ const VAULT_BONUS_PER_FLOOR := 2.5
 const VAULT_BONUS_MAX := 45.0
 var _bonus := 0.0
 var _par_enemies := 0
-const CLEAR_COLORS := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+const CLEAR_COLORS := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 var _clear_t := 0.0
 var _par := 60.0
 var _cleared := false
@@ -1678,6 +1678,8 @@ func _full_clear() -> void:
 	if _portal and not _portal.awake:
 		_portal.set_awake(true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
+	if tier == "gold" and not Game.sandbox and Game.style_strings >= Game.opal_strings():
+		tier = "opal"                                # gold time and enough max-rank strings
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
 	hud.show_message("FULL CLEAR  -  %s CHEST\ncleared in %s" % [tier.to_upper(), _clock(_clear_t)])

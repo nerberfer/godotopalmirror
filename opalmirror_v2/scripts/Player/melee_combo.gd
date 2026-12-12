@@ -97,6 +97,7 @@ const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
+const RANK_HOLD := 8.0           # s: the style rank drops a level after this long without a timed hit
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
@@ -148,6 +149,12 @@ var _move_chain := false         # clicked while primed but the strike is still 
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
+var rank := 0                    # style rank (Game.STYLE_RANKS): raised by full strings, capped by your unlocks
+var _rank_t := 0.0               # s until the rank drops a level
+var _string_hits := 0            # steps of this string that hit something
+var _step_hit := false           # this step has hit something
+var _string_counter := false     # this string has a counter in it
+var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _freeze := 0.0
 var _freeze_len := 0.0
@@ -233,6 +240,7 @@ func press() -> void:
 		if _missed or not _on_the_beat():
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss")
+				_rank_drop()
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
 				_buffered = true
@@ -270,7 +278,7 @@ func _beat_len() -> float:
 ## "down"), or "" for the plain chain step.
 func _special() -> String:
 	var ctx: String = player.attack_context()
-	return ctx if ctx != "" and _moveset().has(ctx) else ""
+	return ctx if ctx != "" and _moveset().has(ctx) and Game.special_unlocked(ctx) else ""
 
 
 ## Starts a chain at step 1 (its special version if you're dashing, sliding or airborne).
@@ -417,9 +425,15 @@ func movement(kind: String) -> void:
 	if armed or phase == "glance":
 		return
 	var ctx := _move_special(kind)
+	var queued := _buffered and _perfect_next
+	if ctx == "":
+		# this move's strike isn't learned yet: no priming, no opener. Moving during recovery
+		# still ends the combo, as off the beat
+		if phase == "charge" or phase in ["follow", "hold", "ret"] and not queued:
+			cancel()
+		return
 	if phase == "charge":
 		cancel()                                     # backing out of a charge: the move opens a combo
-	var queued := _buffered and _perfect_next
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1)                      # moved on your own beat
 		return
@@ -441,6 +455,7 @@ func perfect_block() -> void:
 
 ## The player took damage: a counter primed just now didn't dodge anything after all.
 func player_hit() -> void:
+	_rank_drop()
 	if phase == "charge":
 		cancel()                                     # hit while charging: it's lost
 	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE:
@@ -449,9 +464,10 @@ func player_hit() -> void:
 
 
 func _move_special(kind: String) -> String:
+	var ctx := kind
 	if kind == "jump":
-		return "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
-	return kind
+		ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
+	return ctx if Game.special_unlocked(ctx) else ""    # not learned yet: the move is just a move
 
 
 ## An enemy attack is landing on you. If your last move is one it lists and came just before,
@@ -466,6 +482,40 @@ func try_dodge(dodges: Array) -> bool:
 	return true
 
 
+## A finisher landed. If every step of the string hit, its shape sets the style rank: a full
+## timed string is Swift, with a special Soaring, two different specials Sweeping, all three (or
+## two and a counter) Unbroken, never past what your unlocks allow (Game.style_cap). A string
+## at your cap counts toward the floor's opal chest (Game.opal_strings()).
+func _style_finish() -> void:
+	if _string_hits < step_i + 1:
+		return                                       # a step whiffed: doesn't count
+	var moves := {}
+	for ctx in _specials:
+		moves["jump" if ctx in ["air", "down"] else ctx] = true   # air and down are both the jump strike
+	var n := moves.size()
+	var lvl := 1
+	if n >= 1:
+		lvl = 2
+	if n >= 2:
+		lvl = 3
+	if n >= 3 or (n >= 2 and _string_counter):
+		lvl = 4
+	var cap := Game.style_cap()
+	lvl = mini(lvl, cap)
+	rank = maxi(rank, lvl)
+	_rank_t = RANK_HOLD
+	if lvl >= cap:
+		Game.style_strings += 1
+		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
+
+
+## Missed the beat or got hit: the style rank drops a level.
+func _rank_drop() -> void:
+	if rank > 0:
+		rank -= 1
+		_rank_t = RANK_HOLD
+
+
 ## Prime a counter: the next click is a timed special that carries on the streak.
 func _counter(ctx: String, label: bool = true) -> void:
 	var next := 0
@@ -476,6 +526,7 @@ func _counter(ctx: String, label: bool = true) -> void:
 		next = step_i + 1
 	_prime(ctx, next)
 	_counter_t = 0.0
+	_counter_pending = true
 	if label:
 		DamageNumber.spawn(player.get_parent(), player.global_position + Vector3.UP * 1.9, "COUNTER",
 				Color(0.62, 0.9, 1.0), true)
@@ -523,6 +574,7 @@ func _lower() -> void:
 func _disarm() -> void:
 	armed = false
 	_opener = false
+	_counter_pending = false
 	if phase == "":
 		step_i = 0
 		streak = 0
@@ -552,6 +604,14 @@ func _end_now() -> void:
 
 func _start_step() -> void:
 	step_i = step_i % _chain().size()
+	if step_i == 0:                                  # a new string
+		_specials.clear()
+		_string_hits = 0
+		_string_counter = false
+	if _counter_pending:
+		_string_counter = true
+		_counter_pending = false
+	_step_hit = false
 	if _ctx != "":
 		_step = _moveset()[_ctx]
 		_specials[_ctx] = true
@@ -631,6 +691,11 @@ func _physics_process(delta: float) -> void:
 	_last_move_ago += delta
 	if _counter_t >= 0.0:
 		_counter_t += delta
+	if rank > 0:
+		_rank_t -= delta
+		if _rank_t <= 0.0:
+			rank -= 1                                # idle too long: the rank slips a level
+			_rank_t = RANK_HOLD * 0.5
 	if armed and not _move_chain:
 		_armed_t += delta
 		if _armed_t > ARM_TIME:
@@ -908,6 +973,13 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		landed_now.append(enemy)
 	if landed_now.is_empty():
 		return false
+	if not _step_hit:
+		_step_hit = true
+		_string_hits += 1
+		if _perfect and rank > 0:
+			_rank_t = RANK_HOLD                      # timed hits keep the rank up
+		if _finisher:
+			_style_finish()
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
