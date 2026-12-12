@@ -448,6 +448,7 @@ const SHAPES := {
 const MOVESETS := {
 	"hatchet": {
 		"tempo": 0.4, "beat": 1.0,   # balanced
+		"sweet": [0.45, 0.85],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		"air_hang": true,
 		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
 		"flip_specials": true,
@@ -469,6 +470,7 @@ const MOVESETS := {
 
 	"maul": {   # shown as "Mace"
 		"tempo": 0.5, "beat": 1.3,   # heavy, slow beat, but a snappier swing than the light weapons
+		"sweet": [0.3, 0.75],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Impact: crush and scatter groups. Smash (high right -> low centre) -> Haymaker (drawn back
 		# right, flat across to far left) -> Earthshaker (heaved up and over from the left, slammed
 		# down with a shockwave ring all round you; replaces the 360 spin).
@@ -496,6 +498,7 @@ const MOVESETS := {
 	},
 	"sickle": {
 		"tempo": 0.42, "beat": 0.85,   # the quickest beat
+		"sweet": [0.6, 0.95],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> hook (reaches
 		# right, pulls in to centre) -> crescent (cocks right, flat sweep across, ring all round).
 		# Specials flip to start on the side the blade is on, so they flow from any step. The
@@ -527,6 +530,7 @@ const MOVESETS := {
 	},
 	"spear": {
 		"tempo": 0.4, "beat": 1.05,   # steady thrusts
+		"sweet": [0.7, 1.0],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Reach: keep them at the tip. Thrusts all go to the centre, so variety comes from the
 		# grip: jab (underhand, from the hip) -> overhand (from the shoulder, down from above)
 		# -> cut (the head leads a wide slash at full reach, pushing them back out to the tip).
@@ -556,6 +560,7 @@ const MOVESETS := {
 	},
 	"pick": {
 		"tempo": 0.4, "beat": 1.15,   # deliberate
+		"sweet": [0.5, 0.85],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Precision. Works up and down like mining: peck (high right -> low centre), cross (high
 		# left -> low centre), pry (low centre -> up and back to high right, where peck starts).
 		"air_hang": true,

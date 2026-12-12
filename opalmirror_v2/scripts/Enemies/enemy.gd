@@ -549,6 +549,12 @@ func telegraph(time: float) -> void:
 	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
+## A Flawless hit: the body flashes white for a moment.
+func flash_white() -> void:
+	var tw := create_tween()
+	sprite.modulate = Color(2.4, 2.4, 2.4)
+	tw.tween_property(sprite, "modulate", base_modulate, 0.18)
+
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
 	var tw := create_tween()

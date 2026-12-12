@@ -28,9 +28,15 @@ func clear_rows() -> void:
 	queue_redraw()
 
 
-func add_row(text: String, special: bool, finisher: bool, move := false, encore := false) -> void:
+## grade (attacks only): 0 Glance (dimmed), 1 Solid (as is), 2 Flawless (bright, bigger, with
+## a gold mark), so a run of clean hits stands out in the string.
+func add_row(text: String, special: bool, finisher: bool, move := false, encore := false, grade := 1) -> void:
 	var c := C_ENCORE if encore else (C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)))
-	_rows.append([text, c, move or encore])
+	if grade == 0:
+		c = c.darkened(0.45)
+	elif grade == 2:
+		c = c.lightened(0.35)
+	_rows.append([text, c, move or encore, grade])
 	_age = 0.0
 	modulate.a = 1.0
 	queue_redraw()
@@ -64,7 +70,12 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
 		var text: String = shown[i][0]
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var base := y + fs * 0.35
-		draw_string(font, Vector2(x - 5.0 - w + 1.0, base + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.9))
-		draw_string(font, Vector2(x - 5.0 - w, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		var flawless: bool = shown[i].size() > 3 and int(shown[i][3]) == 2
+		var rfs := Game.font_px(10) if flawless else fs
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
+		var base := y + rfs * 0.35
+		draw_string(font, Vector2(x - 5.0 - w + 1.0, base + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(0, 0, 0, 0.9))
+		draw_string(font, Vector2(x - 5.0 - w, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, c)
+		if flawless:                                  # a gold diamond beside the dot
+			var d := Vector2(x - 5.0 - w - 4.0, y)
+			draw_colored_polygon(PackedVector2Array([d + Vector2(0, -2), d + Vector2(2, 0), d + Vector2(0, 2), d + Vector2(-2, 0)]), C_FINISH)

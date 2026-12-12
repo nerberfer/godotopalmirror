@@ -842,7 +842,7 @@ func combo_string_start() -> void:
 
 
 ## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
-func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0) -> void:
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1) -> void:
 	if _combo_list == null:
 		return
 	_str_hits = count
@@ -857,12 +857,14 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		_str_moves += 1
 		var how: String = moved[0] if not moved.is_empty() else "Block"
 		_combo_list.add_row(how + (" counter" if "Counter" in tags else ""), true, false, true)
-	_combo_list.add_row(move + ("  Charged" if "Charged" in tags else ""), special, finisher)
+	_combo_list.add_row(move + ("  Charged" if "Charged" in tags else ""), special, finisher, false, false, grade)
 	var text := "Combo x%d" % count
 	for t in tags:
 		text += " + " + String(t)
 	if finisher:
 		text += "  Finisher"
+	if grade != 1:
+		text += "  " + String(MeleeCombo.GRADE_NAMES[grade])
 	_combo_pop.text = text
 	_combo_pop.add_theme_color_override("font_color", C_STYLE if finisher else (C_OPAL if special else C_STYLE_DIM))
 	if _combo_pop_tw:

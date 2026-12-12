@@ -132,6 +132,19 @@ var _held := false
 var _perfect := false            # this step was chained on the beat
 var _perfect_next := false
 var streak := 0                  # timed steps in a row (0 = none)
+## Hit grades (Glance / Solid / Flawless): how cleanly each step's blade met the enemy, from
+## distance (the weapon's sweet range, moveset "sweet" as a fraction of reach) and the point in
+## the strike (the middle of the arc; thrusts only grade range). The grade doesn't change that
+## hit's damage: Solid adds GRADE_LINK[1] and Flawless GRADE_LINK[2] extra links to the streak's
+## multiplier (`_quality`), so consistently clean hits snowball. Flawless also lands heavy.
+const GRADE_NAMES := ["Glance", "Solid", "Flawless"]
+const GRADE_LINK := [0.0, 0.5, 1.0]
+const SWEET := [0.5, 0.9]         # default sweet range, x reach
+const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
+const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
+const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
+var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
+var _step_grade := 1
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
@@ -321,7 +334,7 @@ func _new_chain(sloppy: bool = false) -> void:
 func _beat_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m := streak_mult(streak) * (1.0 + ENCORE_DMG * _encores)
+	var m := streak_mult(streak + _quality) * (1.0 + ENCORE_DMG * _encores)
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	return m
@@ -329,11 +342,15 @@ func _beat_mult() -> float:
 
 ## Damage multiplier for a streak of timed hits: PERFECT_DMG, then rising STREAK_STEP a hit,
 ## so longer strings (a four-step chain, Encore) keep paying more.
-static func streak_mult(n: int) -> float:
-	if n <= 0:
+static func streak_mult(n: float) -> float:
+	if n <= 0.0:
 		return 1.0
+	if n <= 1.0:
+		return lerpf(1.0, float(PERFECT_DMG[0]), n)
 	if n <= PERFECT_DMG.size():
-		return float(PERFECT_DMG[n - 1])
+		var i := int(floor(n)) - 1
+		var f: float = n - floor(n)
+		return lerpf(float(PERFECT_DMG[i]), float(PERFECT_DMG[mini(i + 1, PERFECT_DMG.size() - 1)]), f)
 	return float(PERFECT_DMG[-1]) + STREAK_STEP * (n - PERFECT_DMG.size())
 
 
@@ -642,6 +659,7 @@ func _disarm() -> void:
 	if phase == "":
 		step_i = 0
 		streak = 0
+		_quality = 0.0
 		_specials.clear()
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
@@ -716,6 +734,8 @@ func _start_step() -> void:
 	# (an opener) still starts the streak with its movement.
 	var move_link := 1 if _ctx != "" else 0
 	streak = streak + 1 + move_link if _perfect else move_link
+	if not _perfect:
+		_quality = 0.0
 	_finisher = _perfect and _is_last()
 	_cued = false
 	_refunded = false
@@ -903,6 +923,7 @@ func _charge_phase(delta: float) -> void:
 			_perfect = false
 			_finisher = false
 			streak = 0
+			_quality = 0.0
 			player.get_tree().call_group("HUD", "beat_miss", _charge_t - CHARGE_TIME)
 	_strike_from = _pose
 	if not _path_pts.is_empty():                     # the curved strike starts from the drawn-back pose
@@ -1052,6 +1073,25 @@ func _strike_pose(k: float) -> Array:
 	return keys[-1][1]
 
 
+## How cleanly the blade meets this enemy: 0 Glance, 1 Solid, 2 Flawless. In the weapon's sweet
+## range and mid-arc = Flawless; one of the two (or just outside the range mid-arc) = Solid.
+func _grade(enemy: Enemy, eye: Vector3) -> int:
+	var reach := float(Game.stats.reach) * (float(_shape.reach_to) if _is_thrust() else float(_shape.get("reach_mult", 1.0)))
+	var flat := enemy.global_position + Vector3.UP * enemy.body_height * 0.5 - eye
+	var dist := maxf(flat.length() - enemy.body_radius, 0.0)
+	var f := dist / maxf(reach, 0.1)
+	var sw: Array = _moveset().get("sweet", SWEET)
+	var score := 0
+	if f >= float(sw[0]) and f <= float(sw[1]):
+		score += 2
+	elif f >= float(sw[0]) - SWEET_NEAR and f <= float(sw[1]) + SWEET_NEAR:
+		score += 1
+	var u := clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0)
+	if _is_thrust() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
+		score += 1
+	return 2 if score >= 3 else (1 if score == 2 else 0)
+
+
 ## Enemies whose body (as a box in view angles) the blade's path segment passes over.
 func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var eye: Vector3 = player.camera.global_position
@@ -1075,12 +1115,16 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		landed_now.append(enemy)
 	if landed_now.is_empty():
 		return false
-	if not _step_hit:
+	var new_step := not _step_hit
+	if new_step:
+		_step_grade = 0
+		for enemy in landed_now:
+			_step_grade = maxi(_step_grade, _grade(enemy, eye))
 		_step_hit = true
 		_string_hits += 1
 		if _finisher:
 			_style_finish()
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult())
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade)
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1111,8 +1155,11 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
 		player.melee_beat = _beat_mult() if _perfect else 0.0
+		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
-				float(_step.blood), "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits, head_hit)
+				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit)
+		if _step_grade == 2 and not enemy.is_dead:
+			enemy.flash_white()
 		player.melee_beat = 0.0
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
@@ -1146,6 +1193,19 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if _freeze_len > 0.0 and _hits > landed_now.size():
 		hs = 0.03                                    # already froze earlier in this swing
 	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
+	if new_step:
+		if _step_grade == 2:                         # Flawless: lands heavy
+			hs *= FLAWLESS_STOP
+			player.add_shake(0.35)
+			player._fov_kick = maxf(player._fov_kick, 4.0)
+			Sfx.play("hit_heavy", 2.0, 0.62)
+			Sfx.play("crit_hit", -4.0, 0.7)
+			FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 1.0, 0.95), 16, 3.5)
+			viewmodel.kick(0.6)
+		elif _step_grade == 0:                       # Glance: a light, skidding contact
+			hs *= 0.6
+		if _perfect and not _sloppy:
+			_quality += float(GRADE_LINK[_step_grade])   # clean hits snowball the multiplier
 	_freeze = hs
 	_freeze_len = hs
 	for enemy in landed_now:
