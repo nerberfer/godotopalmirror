@@ -835,6 +835,23 @@ func style_string(n: int) -> void:
 		show_pickup("Opal chest ready" if Game.sandbox else "Opal chest ready: clear the floor", C_OPAL)
 
 
+## A strike hit nothing: the combo count starts over (the swings carry on). A quiet "Miss" pops
+## where the hit text goes.
+func combo_whiff() -> void:
+	if _combo_pop == null:
+		return
+	_combo_pop.text = "Miss"
+	_combo_pop.add_theme_color_override("font_color", Color(0.85, 0.45, 0.4))
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 0.85
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.4).set_delay(0.25)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.65)
+
+
 ## A new string started: clear the list.
 func combo_string_start() -> void:
 	_str_hits = 0

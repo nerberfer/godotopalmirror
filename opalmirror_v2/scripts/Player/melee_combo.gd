@@ -144,6 +144,27 @@ const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid wi
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
 const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
+## A strike that hits nothing resets the combo count (Drayton, Dec 2026): the swings keep their
+## rhythm and the chain goes on, but the count, multiplier, grade bonus and Encore count start
+## over, the string list restarts, and the string no longer counts toward the opal chest
+## (`_string_clean` stays false until a fresh string starts at step 1).
+var _whiffed := false
+var _string_clean := true
+
+
+func _whiff() -> void:
+	_whiffed = true
+	_string_clean = false
+	var had := _string_hits > 0 or streak > 0 or _encores > 0   # swinging at air with nothing going: no fuss
+	streak = 0
+	_quality = 0.0
+	_encores = 0
+	_string_hits = 0
+	_string_counted = false
+	_specials.clear()
+	if had:
+		player.get_tree().call_group("HUD", "combo_string_start")
+		player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
@@ -545,7 +566,7 @@ func try_dodge(dodges: Array) -> bool:
 func _style_finish() -> void:
 	if Game.opal_counts_encores():
 		return                                       # Unbroken: the chest counts Encore loops instead
-	if _string_counted or _string_hits < step_i + 1 + _encores * _chain().size():
+	if _string_counted or not _string_clean or _string_hits < step_i + 1 + _encores * _chain().size():
 		return                                       # counted already (Encore loops), or a step whiffed
 	var moves := {}
 	for ctx in _specials:
@@ -694,12 +715,13 @@ func _start_step() -> void:
 	if looped:
 		_encores += 1
 		player.get_tree().call_group("HUD", "encore", _encores)   # a big pop, ripple and edge flash
-		if Game.opal_counts_encores() and _encores > Game.style_strings:
+		if Game.opal_counts_encores() and _string_clean and _encores > Game.style_strings:
 			Game.style_strings = _encores            # Unbroken: the floor's best Encore xN in one string
 			player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
 	elif step_i == 0:                                # a new string
 		_specials.clear()
+		_string_clean = true
 		_string_hits = 0
 		_string_counter = false
 		_encores = 0
@@ -710,6 +732,7 @@ func _start_step() -> void:
 		_string_counter = true
 		_counter_pending = false
 	_step_hit = false
+	_whiffed = false
 	if _ctx != "":
 		_step = _moveset()[_ctx]
 		_specials[_ctx] = true
@@ -1050,6 +1073,8 @@ func _sweep() -> void:
 		if _step.has("shockwave") and not _shock_done:
 			_shock_done = true
 			_shockwave()
+		if not _step_hit and _hit_ids.is_empty() and not _whiffed:
+			_whiff()
 		if _move_chain:
 			viewmodel.combo_trail(false)
 			_chain_next()                            # primed and clicked: straight into the special step
