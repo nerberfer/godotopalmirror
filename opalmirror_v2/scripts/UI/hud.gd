@@ -107,7 +107,7 @@ const C_STYLE := Color(1.0, 0.9, 0.62)
 const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const STYLE_GOALS := ["", "a full timed string", "dash strike in a full string",
-	"two different strikes in a string", "all three strikes, or two and a counter"]
+	"two different strikes in a string", "all three strikes in a string"]
 var _style_box: Control
 var _style_panel: StylePanel
 var _style_flash := 0.0

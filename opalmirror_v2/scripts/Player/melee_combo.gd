@@ -98,6 +98,7 @@ const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
+const DODGE_COUNTERS := false    # a dodge primes a counter (off for now: a dodge just avoids the hit)
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
@@ -487,14 +488,14 @@ func try_dodge(dodges: Array) -> bool:
 		return false
 	var ctx := _move_special(_last_move)
 	_last_move = ""
-	if not armed or _opener:                         # a dodge upgrades a plain opener to a counter
+	if DODGE_COUNTERS and (not armed or _opener):    # a dodge upgrades a plain opener to a counter
 		_counter(ctx)
 	return true
 
 
 ## A finisher landed. If every step of the string hit, check its shape against what your
 ## skill rank asks for (Game.style_cap): a full timed string at Unrefined, a special in it at
-## Swift, two different specials at Soaring, all three (or two and a counter) from Sweeping.
+## Swift, two different specials at Soaring, all three from Sweeping.
 ## A string that meets it counts toward the floor's opal chest (Game.opal_strings()). Your
 ## rank itself is the opal chests you've earned (Game.style_rank), not the current combo.
 func _style_finish() -> void:
@@ -509,7 +510,7 @@ func _style_finish() -> void:
 		lvl = 2
 	if n >= 2:
 		lvl = 3
-	if n >= 3 or (n >= 2 and _string_counter):
+	if n >= 3:
 		lvl = 4
 	if lvl >= Game.style_cap():
 		Game.style_strings += 1
