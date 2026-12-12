@@ -1,13 +1,14 @@
 extends Control
 class_name ComboList
-## The current string under the style rank: one line per landed step, newest at the bottom,
-## right-aligned, with a dot per step and a line joining the dots down the list. Specials are
-## opal, the finisher pale gold. Fades out a while after the string's last hit.
+## The last combo string, in the bottom-right corner: one line per landed step, newest at the
+## bottom (the list is pinned to the bottom edge), right-aligned, with a dot per step and a
+## line joining the dots. Specials are opal, the finisher pale gold. It stays up until the next
+## string starts, dimming a little once the string is over.
 
 const ROW := 11.0                 # px between rows
 const DOT_X := 3.0                # dot centre, from the right edge
-const HOLD := 2.5                 # s the list stays up after the last hit...
-const FADE := 0.8                 # ...then fades over this long
+const HOLD := 2.5                 # s after the last hit before the list dims...
+const DIM := 0.6                  # ...to this
 const C_PLAIN := Color(0.93, 0.9, 0.84)
 const C_SPECIAL := Color(0.62, 0.9, 1.0)
 const C_FINISH := Color(1.0, 0.92, 0.68)
@@ -34,17 +35,16 @@ func _process(delta: float) -> void:
 		return
 	_age += delta
 	if _age > HOLD:
-		modulate.a = clampf(1.0 - (_age - HOLD) / FADE, 0.0, 1.0)
-		if modulate.a <= 0.0:
-			clear_rows()
+		modulate.a = move_toward(modulate.a, DIM, delta)
 
 
 func _draw() -> void:
 	var font: Font = Game.ui_font
 	var fs := Game.font_px(8)
 	var x := size.x - DOT_X
-	for i in _rows.size():
-		var y := 6.0 + i * ROW
+	var n := _rows.size()
+	for i in n:
+		var y := size.y - 6.0 - (n - 1 - i) * ROW        # pinned to the bottom
 		if i > 0:
 			draw_line(Vector2(x, y - ROW + 2.0), Vector2(x, y - 2.0), C_LINE, 1.0)
 		var c: Color = _rows[i][1]

@@ -1342,12 +1342,21 @@ func _spawn_chests() -> void:
 # ---------------- sandbox helpers (called by the F1 test panel) ----------------
 
 ## Spawn an enemy a few metres in front of the player.
+var _spawn_batch: Array = []       # F1 spawns placed this frame
+var _spawn_batch_frame := -1
+
 func sandbox_spawn(kind: String, traits: Array) -> void:
 	var head := player.get_node("Head") as Node3D
 	var fwd := -head.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var spot := _spot_near_player(fwd, 6.0, 0.7)
+	# several in one click are placed in the same frame, before any is in physics: keep the
+	# spots already handed out apart, or they all land on one spot and shove each other into walls
+	if Engine.get_physics_frames() != _spawn_batch_frame:
+		_spawn_batch_frame = Engine.get_physics_frames()
+		_spawn_batch.clear()
+	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
+	_spawn_batch.append(spot)
 	var e: Enemy = ENEMY_SCENES["opalbuster" if kind == "dummy" else kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
@@ -1893,7 +1902,7 @@ func ground_hit(x: float, z: float, from_y: float, depth: float = 40.0) -> Vecto
 ## swung to either side, keeping only spots the player can see from eye height, that have
 ## real floor under them no more than 3 m below the player, and room for something of
 ## `radius`. Falls back to the player's own feet.
-func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
+func _spot_near_player(dir: Vector3, dist: float, radius: float, avoid: Array = []) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var eye := player.global_position + Vector3.UP * 1.5
 	var ball := SphereShape3D.new()
@@ -1906,6 +1915,12 @@ func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
 				continue
 			var g := ground_hit(target.x, target.z, eye.y, 4.5)
 			if g == Vector3.INF:
+				continue
+			var taken := false
+			for a: Vector3 in avoid:                 # spots handed out this frame (bodies not in physics yet)
+				if Vector2(a.x - g.x, a.z - g.z).length() < radius * 2.0 + 0.8:
+					taken = true
+			if taken:
 				continue
 			var pq := PhysicsShapeQueryParameters3D.new()
 			pq.shape = ball
