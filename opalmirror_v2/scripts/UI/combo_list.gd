@@ -12,6 +12,7 @@ const DIM := 0.6                  # ...to this
 const C_PLAIN := Color(0.93, 0.9, 0.84)
 const C_SPECIAL := Color(0.62, 0.9, 1.0)
 const C_FINISH := Color(1.0, 0.92, 0.68)
+const C_MOVE := Color(0.46, 0.7, 0.78)     # the movement that set up a special (Dash, Jump, Slide)
 const C_LINE := Color(0.62, 0.6, 0.56, 0.7)
 
 var _rows: Array = []             # [text, color]
@@ -23,8 +24,8 @@ func clear_rows() -> void:
 	queue_redraw()
 
 
-func add_row(text: String, special: bool, finisher: bool) -> void:
-	_rows.append([text, C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)])
+func add_row(text: String, special: bool, finisher: bool, move := false) -> void:
+	_rows.append([text, C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)), move])
 	_age = 0.0
 	modulate.a = 1.0
 	queue_redraw()
@@ -48,7 +49,10 @@ func _draw() -> void:
 		if i > 0:
 			draw_line(Vector2(x, y - ROW + 2.0), Vector2(x, y - 2.0), C_LINE, 1.0)
 		var c: Color = _rows[i][1]
-		draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
+		if _rows[i][2]:
+			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c, false, 1.0)   # a move: hollow dot
+		else:
+			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
 		var text: String = _rows[i][0]
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var base := y + fs * 0.35

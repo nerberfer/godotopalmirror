@@ -797,7 +797,12 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool) -> void:
 	if _combo_list == null:
 		return
 	var special := not tags.is_empty()
-	_combo_list.add_row(move + ("  " + " ".join(tags) if special else ""), special, finisher)
+	# a special reads as two links: the movement that set it up, then the attack it fired
+	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
+	if not moved.is_empty() or "Counter" in tags:
+		var how: String = moved[0] if not moved.is_empty() else "Block"
+		_combo_list.add_row(how + (" counter" if "Counter" in tags else ""), true, false, true)
+	_combo_list.add_row(move + ("  Charged" if "Charged" in tags else ""), special, finisher)
 	var text := "Combo x%d" % count
 	for t in tags:
 		text += " + " + String(t)
