@@ -473,6 +473,7 @@ func movement(kind: String) -> void:
 		cancel()                                     # backing out of a charge: the move opens a combo
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1)                      # moved on your own beat
+		Sfx.play("combo_on_beat", 0.0, _cue_pitch())  # the same confirm as a timed click (Encore too)
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		cancel()
@@ -787,9 +788,10 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
-	# the click moment: a soft tick when it arrives (the hit's own sound comes earlier, so it is
-	# no guide to the timing); fuller and lower before a finisher
-	if not _ticked and phase in ["active", "follow", "hold"] and _click_chains() and not _missed \
+	# the click moment: a soft tap when it arrives (the hit's own sound comes earlier, so it is
+	# no guide to the timing); fuller and lower before a finisher. It also plays on a finisher
+	# you can Encore from (there it marks the move's moment)
+	if not _ticked and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
 		if finisher_next():

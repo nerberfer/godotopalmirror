@@ -34,8 +34,8 @@ const SOUNDS := {
 	"spatter": [[L + "spatter_1.wav", L + "spatter_2.wav", L + "spatter_3.wav"], -10.0, 0.1],
 	"block": [[F + "combat/block.wav"], -2.0, 0.05],
 	"perfect_block": [[F + "combat/perfect_block.wav"], 0.0, 0.03],
-	"combo_tick": [[F + "combat/combo_tick.wav"], -9.0, 0.0],        # the click moment (tools/audio/make_combo_sfx.py)
-	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -7.0, 0.0],  # a timed click, as you click
+	"combo_tick": [[F + "combat/combo_tick.wav"], -12.0, 0.0],        # the click moment (tools/audio/make_combo_sfx.py)
+	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # a timed click, as you click
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
 	"shield_bash": [[F + "combat/shield_bash.wav"], -1.0, 0.05],

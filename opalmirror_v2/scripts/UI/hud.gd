@@ -118,6 +118,7 @@ var _combo_pop_tw: Tween
 var _str_hits := 0
 var _str_moves := 0
 var _str_mult := 1.0
+var _str_encores := 0
 
 
 ## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
@@ -794,6 +795,7 @@ func combo_string_start() -> void:
 	_str_hits = 0
 	_str_moves = 0
 	_str_mult = 1.0
+	_str_encores = 0
 	if _combo_list:
 		_combo_list.clear_rows()
 
@@ -807,7 +809,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:
-		_combo_list.add_row("Encore", true, false, true)
+		_str_encores += 1
+		_combo_list.add_row("Encore x%d" % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
 	if not moved.is_empty() or "Counter" in tags:
 		_str_moves += 1

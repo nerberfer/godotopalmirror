@@ -1,4 +1,5 @@
-"""Combo timing sounds for MeleeCombo: the cue tick, the on-beat click, the miss thud.
+"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud. Kept soft
+and short (Drayton: the first, metallic versions were too ding-y to hear every swing).
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -21,21 +22,23 @@ def save(path, x, peak=0.8):
 
 
 def tick():
-    # soft metallic tick: a few inharmonic partials, very short, plus a tiny noise transient
-    n = int(SR * 0.09)
+    # soft woody tap (was a metallic tick, too ding-y): a low knock with a short noise body and
+    # almost no ring
+    n = int(SR * 0.06)
     t = np.arange(n) / SR
-    x = sum(a * np.sin(2 * np.pi * f * t) for f, a in [(2350, 1.0), (3710, 0.45), (5230, 0.2)])
-    x *= env(n, 0.0015, 0.018)
-    click = rng.standard_normal(n) * env(n, 0.0003, 0.002) * 0.25
-    return x + click
+    x = np.sin(2 * np.pi * 900 * t) + 0.35 * np.sin(2 * np.pi * 1450 * t)
+    x *= env(n, 0.001, 0.009)
+    k = 6
+    body = np.convolve(rng.standard_normal(n), np.ones(k) / k, mode="same") * env(n, 0.0005, 0.006) * 0.6
+    return x + body
 
 
 def on_beat():
-    # crisp bright ting: two clean partials, quick attack, short ring
-    n = int(SR * 0.22)
+    # muted tock (was a bright ting): a rounded, lower double tap that confirms without ringing
+    n = int(SR * 0.09)
     t = np.arange(n) / SR
-    x = np.sin(2 * np.pi * 1760 * t) + 0.55 * np.sin(2 * np.pi * 2640 * t) + 0.2 * np.sin(2 * np.pi * 3520 * t)
-    x *= env(n, 0.002, 0.055)
+    x = np.sin(2 * np.pi * 660 * t) + 0.4 * np.sin(2 * np.pi * 990 * t) + 0.12 * np.sin(2 * np.pi * 1980 * t)
+    x *= env(n, 0.0015, 0.016)
     return x
 
 

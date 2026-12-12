@@ -16,6 +16,7 @@ const C_PLAIN := Color(0.93, 0.9, 0.84)
 const C_SPECIAL := Color(0.62, 0.9, 1.0)
 const C_FINISH := Color(1.0, 0.92, 0.68)
 const C_MOVE := Color(0.46, 0.7, 0.78)     # the movement that set up a special (Dash, Jump, Slide)
+const C_ENCORE := Color(1.0, 0.7, 0.86)   # Encore links: their own colour, with the count
 const C_LINE := Color(0.62, 0.6, 0.56, 0.7)
 
 var _rows: Array = []             # [text, color]
@@ -27,8 +28,9 @@ func clear_rows() -> void:
 	queue_redraw()
 
 
-func add_row(text: String, special: bool, finisher: bool, move := false) -> void:
-	_rows.append([text, C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)), move])
+func add_row(text: String, special: bool, finisher: bool, move := false, encore := false) -> void:
+	var c := C_ENCORE if encore else (C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)))
+	_rows.append([text, c, move or encore])
 	_age = 0.0
 	modulate.a = 1.0
 	queue_redraw()
