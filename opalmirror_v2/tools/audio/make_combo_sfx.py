@@ -1,5 +1,7 @@
 """Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud. Kept soft
-and short (Drayton: the first, metallic versions were too ding-y to hear every swing).
+and short (Drayton: the first, metallic versions were too ding-y to hear every swing). The tap
+and the confirm are Shepard tones, one file per scale step (combo_tick_0..4, combo_on_beat_0..4):
+played in turn and wrapping round, they seem to rise forever.
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -21,24 +23,43 @@ def save(path, x, peak=0.8):
         w.writeframes((x * 32767).astype(np.int16).tobytes())
 
 
-def tick():
-    # soft woody tap (was a metallic tick, too ding-y): a low knock with a short noise body and
-    # almost no ring
+SCALE = [0, 2, 4, 7, 9]           # pentatonic steps (semitones) within an octave
+BASE = 330.0                      # Hz of step 0's middle octave
+CENTRE = 880.0                    # Hz where the Shepard loudness bell peaks
+SIGMA = 1.1                       # its width, in octaves
+
+
+def shepard_partials(step):
+    """(freq, gain) for one note of a Shepard tone: the note in several octaves, loudest near
+    CENTRE and fading to nothing at the ends. Stepping through SCALE and wrapping round sounds
+    like it rises forever: the top octave fades out as the bottom one fades in."""
+    f0 = BASE * 2 ** (SCALE[step] / 12.0)
+    out = []
+    for k in range(-3, 4):
+        f = f0 * 2 ** k
+        if 60 < f < 9000:
+            g = np.exp(-(np.log2(f / CENTRE) ** 2) / (2 * SIGMA ** 2))
+            out.append((f, g))
+    return out
+
+
+def tick(step):
+    # soft woody tap: the Shepard note, very short, with a short noise body and almost no ring
     n = int(SR * 0.06)
     t = np.arange(n) / SR
-    x = np.sin(2 * np.pi * 900 * t) + 0.35 * np.sin(2 * np.pi * 1450 * t)
-    x *= env(n, 0.001, 0.009)
+    x = sum(g * np.sin(2 * np.pi * f * t) for f, g in shepard_partials(step))
+    x *= env(n, 0.001, 0.010)
     k = 6
-    body = np.convolve(rng.standard_normal(n), np.ones(k) / k, mode="same") * env(n, 0.0005, 0.006) * 0.6
+    body = np.convolve(rng.standard_normal(n), np.ones(k) / k, mode="same") * env(n, 0.0005, 0.006) * 0.5
     return x + body
 
 
-def on_beat():
-    # muted tock (was a bright ting): a rounded, lower double tap that confirms without ringing
+def on_beat(step):
+    # muted tock: the same note, a little longer and rounder
     n = int(SR * 0.09)
     t = np.arange(n) / SR
-    x = np.sin(2 * np.pi * 660 * t) + 0.4 * np.sin(2 * np.pi * 990 * t) + 0.12 * np.sin(2 * np.pi * 1980 * t)
-    x *= env(n, 0.0015, 0.016)
+    x = sum(g * np.sin(2 * np.pi * f * t) for f, g in shepard_partials(step))
+    x *= env(n, 0.0015, 0.018)
     return x
 
 
@@ -56,7 +77,8 @@ def miss():
 
 
 out = sys.argv[1]
-save(out + "/combo_tick.wav", tick(), 0.7)
-save(out + "/combo_on_beat.wav", on_beat(), 0.7)
+for st in range(len(SCALE)):
+    save(out + "/combo_tick_%d.wav" % st, tick(st), 0.7)
+    save(out + "/combo_on_beat_%d.wav" % st, on_beat(st), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")
