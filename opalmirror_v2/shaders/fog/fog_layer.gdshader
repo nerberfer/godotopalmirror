@@ -27,8 +27,8 @@ uniform float glow = 0.9;            // how strongly light makes the fog visible
 // the aura's rim: where the fog has drawn back from the player its heaped edge holds a faint
 // cold opal light of its own, even in the dark
 uniform vec4 aura;                   // player x, z, ring radius, strength 0..1
-uniform float rim_glow = 0.05;       // opacity of one sheet's rim light
-uniform vec3 opal = vec3(0.74, 0.86, 0.96);
+uniform float rim_glow = 0.02;       // opacity of one sheet's rim light
+uniform vec3 opal = vec3(0.80, 0.86, 0.92);
 
 varying vec3 wp;
 varying float layer;
@@ -89,10 +89,10 @@ void fragment() {
 			float edge = smoothstep(0.06, 0.45, length(vec2(gx, gz)));
 			float low = 1.0 - smoothstep(0.15, 0.6, hm);
 			ga = rim_glow * edge * by * low * (0.4 + 0.6 * body) * smoothstep(0.35, 0.95, open);
-			// opal: milky, with a slow shift of colour through it
+			// opal: milky, cold, only a breath of colour shifting through it
 			float hue = n2 * 1.7 + layer * 0.3 + TIME * 0.05;
 			vec3 fire = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
-			gc = mix(opal, fire, 0.3);
+			gc = mix(opal, fire, 0.05);
 		}
 	}
 	// thin out only where a sheet meets the eye, so it never fills the screen, but the fog

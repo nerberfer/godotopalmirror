@@ -39,11 +39,13 @@ var _puff_t := 0.0
 var _puff_at := Vector3.ZERO
 # the aura: the fog draws back from you in a ring that grows with your speed, pushed out
 # ahead of you, its edge curling round you and slowly breathing (see fog_sim's aura)
-const AURA_BASE := 0.8            # ring radius (m) as you start to move...
-const AURA_PER_SPEED := 0.2       # ... plus this per m/s (about 2 m at a run, 3.8 m in a dash)
-const AURA_MAX := 4.5
-const AURA_GROW := 9.0            # m/s the ring opens at
-const AURA_SHRINK := 1.1          # ... and closes at once you slow (it lingers)
+const AURA_BASE := 1.2            # ring radius (m) as you start to move...
+const AURA_PER_SPEED := 0.3       # ... plus this per m/s (about 3 m at a run, 5.7 m in a dash)
+const AURA_MAX := 6.75
+const AURA_GROW := 12.0           # m/s the ring opens at
+const AURA_SHRINK := 0.55         # ... and closes at once you slow (it lingers)
+const RUN_SPEED := 6.2            # (Player.RUN_SPEED: how big the ring is the moment you press a key)
+var _intent := Vector2.ZERO       # the move keys, as a world direction
 var _aura_r := 0.0
 var _aura_k := 0.0                # strength 0..1
 var _aura_at := Vector3.ZERO
@@ -151,7 +153,7 @@ func _process(delta: float) -> void:
 	m.set_shader_parameter("stir_pv", pv)
 	m.set_shader_parameter("stir_rs", rs)
 	m.set_shader_parameter("reset", not _started)
-	var ad := _aura_dir * minf(_aura_r * 0.3, 1.0)
+	var ad := _aura_dir * minf(_aura_r * 0.35, 1.8)
 	m.set_shader_parameter("aura_pv", Vector4(_aura_at.x + ad.x, _aura_at.z + ad.y, _aura_dir.x, _aura_dir.y))
 	m.set_shader_parameter("aura_rs", Vector4(_aura_r, _aura_k, _aura_spin, 0.0))
 	m.set_shader_parameter("time", Time.get_ticks_msec() * 0.001)
@@ -178,6 +180,11 @@ func _gather(feet: Vector3, delta: float) -> Array:
 		# the wake: wider, harder and further pushed the faster you go
 		out.append([feet + flat * 0.05, flat, 0.7 + sp * 0.09, 6.0, sp * 0.8, 3.0 + sp * 0.8])
 		# (the parting out ahead of you is the aura, in fog_sim)
+	if _intent != Vector2.ZERO and _aura_r > 0.3:
+		# the plough: out ahead where the keys point, the fog is shoved aside before you get there
+		var ia := Vector3(_intent.x, 0.0, _intent.y).normalized()
+		var go := maxf(sp, RUN_SPEED * _intent.length())
+		out.append([feet + ia * _aura_r * 0.9, ia * go * 0.4, _aura_r * 0.75, 1.5, 5.0 + go * 0.9, 2.0 + go * 0.25])
 	var body := player as CharacterBody3D
 	if body != null:
 		var air := not body.is_on_floor()
@@ -207,17 +214,37 @@ func _gather(feet: Vector3, delta: float) -> Array:
 	return out
 
 
-## The ring round the player: sized by speed, quick to open, slow to close.
+## The ring round the player: sized by speed, quick to open, slow to close. It reads what
+## you're asking for (the move keys, turned by where you look) as well as how you're moving,
+## so it opens and leans the way you're about to go before your speed catches up.
 func _aura(feet: Vector3, delta: float) -> void:
 	var v: Vector3 = player.get("velocity") if player.get("velocity") != null else Vector3.ZERO
 	var flat := Vector2(v.x, v.z)
 	var sp := flat.length()
-	var want := 0.0 if sp < 0.4 else minf(AURA_BASE + sp * AURA_PER_SPEED, AURA_MAX)
+	_intent = _wish()
+	var moving := sp > 0.4 or _intent != Vector2.ZERO
+	# as fast as you are going, or as fast as you're asking to go, whichever is more
+	var go := maxf(sp, RUN_SPEED * _intent.length())
+	var want := 0.0 if not moving else minf(AURA_BASE + go * AURA_PER_SPEED, AURA_MAX)
 	_aura_r = move_toward(_aura_r, want, (AURA_GROW if want > _aura_r else AURA_SHRINK) * delta)
-	_aura_k = move_toward(_aura_k, 1.0 if sp > 0.4 else 0.0, (6.0 if sp > 0.4 else 0.8) * delta)
-	if sp > 0.4:
-		_aura_dir = _aura_dir.lerp(flat / sp, minf(1.0, 8.0 * delta))
+	_aura_k = move_toward(_aura_k, 1.0 if moving else 0.0, (6.0 if moving else 0.4) * delta)
+	# lean toward the keys first (snappy), else along the way you're carried
+	var head := _intent.normalized() if _intent != Vector2.ZERO else (flat / sp if sp > 0.4 else Vector2.ZERO)
+	if head != Vector2.ZERO:
+		_aura_dir = _aura_dir.lerp(head, minf(1.0, 14.0 * delta))
 	_aura_at = feet
+
+
+## The move keys as a flat world direction (length 0..1).
+func _wish() -> Vector2:
+	var iv := Input.get_vector("left", "right", "forward", "back")
+	if iv == Vector2.ZERO:
+		return Vector2.ZERO
+	var h = player.get("head")
+	var b: Basis = (h as Node3D).global_transform.basis if h is Node3D else player.global_transform.basis
+	var d := b * Vector3(iv.x, 0.0, iv.y)
+	var f := Vector2(d.x, d.z)
+	return f.normalized() * minf(iv.length(), 1.0) if f.length() > 1e-3 else Vector2.ZERO
 
 
 ## The nearest lit torches and braziers, for the fog's colour.
