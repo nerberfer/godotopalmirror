@@ -27,6 +27,7 @@ func mirror_requirement() -> float:
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
+var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
 var dev_run := false      # a developer run: F1 dev menu, no best-run records     # test arena: no floors, spawn things from the F1 panel
 var god := false         # sandbox: ignore damage
 var player_class := "guardian"   # picked before each run (ItemDB.CLASSES): decides the off-hand

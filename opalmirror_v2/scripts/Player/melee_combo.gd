@@ -411,7 +411,7 @@ func _predict_contact() -> float:
 	var prev: Vector2 = _shape.from
 	for i in range(1, PREDICT_SAMPLES + 1):
 		var u := float(i) / PREDICT_SAMPLES
-		var k := _ease_in_out(u)
+		var k := _strike_k(u)
 		if k < HIT_FROM:
 			continue
 		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
@@ -753,6 +753,7 @@ func _start_step() -> void:
 		player.combo_surge(_surge_dir(), _surge_dist, clampf(arrive / maxf(_speed, 0.001), 0.12, 0.4))
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
+	_build_path()
 	phase = "wind"
 	_t = 0.0
 	_buffered = false
@@ -817,7 +818,7 @@ func _physics_process(delta: float) -> void:
 	match phase:
 		"wind":
 			var k := _wind_k()
-			_pose = _lerp_pose(_from_pose, _shape.wind, k)
+			_pose = _path_at(k * _path_idx[0]) if not _path_pts.is_empty() else _lerp_pose(_from_pose, _shape.wind, k)
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
 				Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
@@ -833,7 +834,10 @@ func _physics_process(delta: float) -> void:
 			_sweep()
 		"follow":
 			var k := _ease_out(clampf(_t / float(_step.follow), 0.0, 1.0))
-			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
+			if _path_pts.is_empty() or not _strike_from.is_empty():
+				_pose = _lerp_pose(_shape.strike, _shape.follow, k)
+			else:
+				_pose = _path_at(lerpf(_path_idx[1], _path_idx[2], k))
 			if _t >= float(_step.follow):
 				viewmodel.combo_trail(false)
 				if _buffered and _click_chains() and _perfect_next:
@@ -936,7 +940,8 @@ func _finish(restart: bool) -> void:
 
 
 func _apply_pose(tremble: float) -> void:
-	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble)
+	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
+		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
 
 
 ## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.
@@ -985,7 +990,7 @@ func _reach_now(k: float) -> float:
 ## Move the blade along its path for this frame and resolve what it touches.
 func _sweep() -> void:
 	var u := clampf(_t / float(_step.active), 0.0, 1.0)
-	var k := _ease_in_out(u)
+	var k := _strike_k(u)
 	var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
 	_pose = _strike_pose(k)
 	if _shape.has("rehit"):
@@ -1025,6 +1030,8 @@ func _sweep() -> void:
 
 
 func _strike_pose(k: float) -> Array:
+	if not _path_pts.is_empty() and _strike_from.is_empty():
+		return _path_at(lerpf(_path_idx[0], _path_idx[1], k))
 	if not _shape.has("keys"):
 		return _lerp_pose(_shape.wind if _strike_from.is_empty() else _strike_from, _shape.strike, k)
 	var keys: Array = _shape.keys
@@ -1202,6 +1209,14 @@ func _flipped(sh: Dictionary) -> Dictionary:
 	f.to = Vector2(-(sh.to as Vector2).x, (sh.to as Vector2).y)
 	for key in ["wind", "strike", "follow"]:
 		f[key] = _flip_pose(sh[key])
+	if sh.has("path"):
+		var path := {}
+		for ph in sh.path:
+			var mids: Array = []
+			for mp in sh.path[ph]:
+				mids.append(_flip_pose(mp))
+			path[ph] = mids
+		f.path = path
 	if sh.has("keys"):
 		var keys: Array = []
 		for kp in sh.keys:
@@ -1214,7 +1229,10 @@ func _flip_pose(p: Array) -> Array:
 	var c: float = viewmodel.pose_centre_x()
 	var idle := rad_to_deg(viewmodel._idle_rot())
 	var pos: Vector2 = p[0]
-	return [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
+	var out := [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
+	if p.size() >= 7:
+		out.append_array([p[4], -float(p[5]), p[6]])     # same lean and depth; the wrist rolls the other way
+	return out
 
 
 ## A ground shockwave in front of you (mace slams), or all round you (shockwave [r, dmg, true]):
@@ -1408,6 +1426,8 @@ func _glance_anim() -> void:
 		var pos := p0 - _glance_dir * Vector2(1, -1) * 42.0 * back + Vector2(wob, wob * 0.4) + Vector2(0, 10) * back
 		var rot := float(_from_pose[1]) + _glance_dir.x * 24.0 * back
 		_pose = [pos, rot, float(_from_pose[2]) * (1.0 - 0.04 * back), _from_pose[3]]
+		if _from_pose.size() >= 7:
+			_pose.append_array(_from_pose.slice(4))
 		_glance_end = _pose
 	else:
 		var k := _ease_in_out(clampf((_t - GLANCE_TIME) / (total - GLANCE_TIME), 0.0, 1.0))
@@ -1460,7 +1480,83 @@ func _flat_forward() -> Vector3:
 
 
 func _lerp_pose(a: Array, b: Array, k: float) -> Array:
-	return [(a[0] as Vector2).lerp(b[0], k), lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)]
+	if a.size() < 7 and b.size() < 7:
+		return [(a[0] as Vector2).lerp(b[0], k), lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)]
+	var fa := _full_pose(a)
+	var fb := _full_pose(b)
+	var out := [(fa[0] as Vector2).lerp(fb[0], k)]
+	for i in range(1, 7):
+		out.append(lerpf(fa[i], fb[i], k))
+	return out
+
+
+# ---------------- 3D swing paths ----------------
+## A pose can carry three more channels for the 3D weapon, after [grip, rot, size, facing]:
+##   tilt: degrees the head leans away from you into the scene (without it, the lean follows
+##         the swing as before: Weapon3D.BASE_TILT - rot * SWING_TILT)
+##   twist: degrees turned about the haft on top of facing (the wrist rolling the edge round)
+##   depth: times the usual distance from the eye (< 1 drawn in close, > 1 reaching out)
+## A shape's "path" adds in-between poses per phase: {"wind": [...], "strike": [...],
+## "follow": [...]}. The weapon follows a smooth curve (Catmull-Rom) through every pose of the
+## move, from where it was, through the wind-up, strike and follow-through, so swings arc and
+## carry through instead of sliding in straight lines between three poses. Phase timing is
+## unchanged (the strike keeps the hit's own easing, so blade and hit stay in step).
+var _path_pts: Array = []
+var _path_idx := [0.0, 0.0, 0.0]     # where the wind-up, strike and follow-through end in _path_pts
+
+
+## How far through its path the strike is at u (0..1 of its time); the hit and the drawn
+## weapon both use it. 3D swings speed up all the way through contact and hand that speed on
+## to the follow-through (whose ease-out starts fast), so the blade carries; the old flat
+## swings ease in and out, which stopped the blade dead at the end of the strike.
+func _strike_k(u: float) -> float:
+	if _shape.has("path") and Game.swing3d:
+		return u * (0.4 + 0.6 * u)
+	return _ease_in_out(u)
+
+
+func _full_pose(p: Array) -> Array:
+	if p.size() >= 7:
+		return p
+	var tilt := clampf(Weapon3D.BASE_TILT - float(p[1]) * Weapon3D.SWING_TILT, Weapon3D.TILT_RANGE.x, Weapon3D.TILT_RANGE.y)
+	return [p[0], p[1], p[2], p[3], tilt, 0.0, 1.0]
+
+
+func _build_path() -> void:
+	_path_pts = []
+	if not _shape.has("path") or not Game.swing3d:
+		return
+	var path: Dictionary = _shape.path
+	var pts: Array = [_full_pose(_from_pose)]
+	var i := 0
+	for ph in ["wind", "strike", "follow"]:
+		for mp in path.get(ph, []):
+			pts.append(_full_pose(mp))
+		pts.append(_full_pose(_shape[ph]))
+		_path_idx[i] = float(pts.size() - 1)
+		i += 1
+	_path_pts = pts
+
+
+## The pose at s along the path (s = index into _path_pts, fractional between poses).
+func _path_at(s: float) -> Array:
+	var n := _path_pts.size()
+	var i := clampi(int(floor(s)), 0, n - 2)
+	var t := clampf(s - i, 0.0, 1.0)
+	var p0: Array = _path_pts[maxi(i - 1, 0)]
+	var p1: Array = _path_pts[i]
+	var p2: Array = _path_pts[i + 1]
+	var p3: Array = _path_pts[mini(i + 2, n - 1)]
+	var out := []
+	for c in 7:
+		out.append(_catmull(p0[c], p1[c], p2[c], p3[c], t))
+	return out
+
+
+func _catmull(p0, p1, p2, p3, t: float):
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
 
 
 func _ease_in_out(x: float) -> float:

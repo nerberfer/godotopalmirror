@@ -696,6 +696,12 @@ func _build_style() -> void:
 		_refresh_style()))
 	_style_info = _label("", 9, C_DIM)
 	r.add_child(_style_info)
+	# compare the 3D swing paths (sickle so far) with the old flat swings
+	var swing_btn := _button("3D swings: on" if Game.swing3d else "3D swings: off (old flat)", func(): pass)
+	swing_btn.pressed.connect(func():
+		Game.swing3d = not Game.swing3d
+		swing_btn.text = "3D swings: on" if Game.swing3d else "3D swings: off (old flat)")
+	r.add_child(swing_btn)
 
 
 func _refresh_style() -> void:

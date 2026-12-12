@@ -23,3 +23,4 @@ Notes
 - Runs are flagged as dev runs, so they never touch best-run records or the clear-time log.
 - Seeds go through `Dungeon.debug_seed`, so a flagged floor can be reproduced: same floor + seed = same layout.
 - To make a new checker, copy `ambush_check.gd`: it already handles loading seeded floors one after another; replace the "ambush" and "check" phases.
+- `swing_onion.gd` + `onion_sheet.py`: renders a weapon's combo moves pose by pose (QA_HEAD, QA_SHAPES) and builds a time-ordered grid and an onion skin per move in /tmp/onion. Run under xvfb at 1280x720.

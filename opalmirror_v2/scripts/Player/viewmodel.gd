@@ -105,6 +105,11 @@ var _t := 0.0
 var _bob := Vector2.ZERO
 var _speed := 0.0
 var _kick := 0.0
+## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
+## y = twist about the haft (deg), z = depth (x the usual distance). _x_mix blends the lean
+## from the automatic one (follows the swing) to x.
+var _x3 := Vector3(0.0, 0.0, 1.0)
+var _x_mix := 0.0
 
 
 func _ready() -> void:
@@ -384,7 +389,7 @@ func _update_3d() -> void:
 	_w3d_rect.modulate = _weapon.modulate
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
-		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing)
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 
 
 # ---------------- flask (Q) ----------------
@@ -571,13 +576,21 @@ func combo_end() -> void:
 	_swing_tw.tween_property(_weapon, "rotation", _idle_rot(), RETURN_TIME)
 	_swing_tw.tween_property(_weapon, "scale", Vector2.ONE * WEAPON_SCALE, RETURN_TIME)
 	_swing_tw.tween_property(self, "_facing", 1.0, RETURN_TIME)
+	_swing_tw.tween_property(self, "_x3", Vector3(_x3.x, 0.0, 1.0), RETURN_TIME)
+	_swing_tw.tween_property(self, "_x_mix", 0.0, RETURN_TIME)
 
 
 ## Pose from the combo. facing: 1 = as drawn, -1 = mirrored (blended through 0 it reads
 ## as the wrist turning). tremble: 0..1, the weapon shivers during hit-stop.
-func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float) -> void:
+func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float, extra: Array = []) -> void:
 	if not _combo:
 		return
+	if extra.size() >= 3:               # 3D swing channels: lean into the scene, twist, depth
+		_x3 = Vector3(extra[0], extra[1], extra[2])
+		_x_mix = 1.0
+	else:
+		_x3 = Vector3(0.0, 0.0, 1.0)
+		_x_mix = 0.0
 	var ex: float = ARC_EXAGGERATE.get(Game.equipped.head.type, 1.0)
 	pos *= ex
 	rot_deg *= ex
