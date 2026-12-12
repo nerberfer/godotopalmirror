@@ -154,6 +154,7 @@ var _next_ctx := ""              # special step called for when the timed click 
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
+var _loop_streak0 := 0           # the streak when this Encore loop began (the note climb restarts)
 var _ticked := false             # this swing's click-moment tick has played
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
@@ -544,9 +545,15 @@ func _style_finish() -> void:
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
-## Pitch for the timing sounds: rises a little with the streak.
+## Pitch for the timing sounds: each link of the string climbs a note of a pentatonic scale (an
+## octave up after five), and each Encore loop starts the climb one scale step higher, so a long
+## string keeps rising like a little melody. Capped at CUE_MAX_SEMIS so it never gets shrill.
+const CUE_SCALE := [0, 2, 4, 7, 9]
+const CUE_MAX_SEMIS := 16
 func _cue_pitch() -> float:
-	return minf(1.0 + 0.05 * streak, 1.4)
+	var i := maxi(streak - _loop_streak0, 0) + _encores    # Encore: start a step higher
+	var semis: int = CUE_SCALE[i % CUE_SCALE.size()] + 12 * (i / CUE_SCALE.size())
+	return pow(2.0, mini(semis, CUE_MAX_SEMIS) / 12.0)
 
 
 ## Display names for the moves (combo popups and the string list).
@@ -668,11 +675,13 @@ func _start_step() -> void:
 	_ticked = false
 	if looped:
 		_encores += 1
+		_loop_streak0 = streak
 	elif step_i == 0:                                # a new string
 		_specials.clear()
 		_string_hits = 0
 		_string_counter = false
 		_encores = 0
+		_loop_streak0 = 0
 		_string_counted = false
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_step_counter = _counter_pending
