@@ -1,7 +1,7 @@
 """Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud. Kept soft
-and short (Drayton: the first, metallic versions were too ding-y to hear every swing). The tap
-and the confirm are Shepard tones, one file per scale step (combo_tick_0..4, combo_on_beat_0..4):
-played in turn and wrapping round, they seem to rise forever.
+and short (Drayton: the first, metallic versions were too ding-y to hear every swing). Both are
+struck percussion (noise through a few resonant modes) at one steady pitch: a melodic climb
+(plain, then Shepard tones) read as going up and down and sounded too arcade-like.
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -23,44 +23,36 @@ def save(path, x, peak=0.8):
         w.writeframes((x * 32767).astype(np.int16).tobytes())
 
 
-SCALE = [0, 2, 4, 7, 9]           # pentatonic steps (semitones) within an octave
-BASE = 330.0                      # Hz of step 0's middle octave
-CENTRE = 880.0                    # Hz where the Shepard loudness bell peaks
-SIGMA = 1.1                       # its width, in octaves
+def resonate(x, freq, decay):
+    """Ring an excitation through a two-pole resonator (a struck mode of a wood block)."""
+    r = np.exp(-1.0 / (decay * SR))
+    th = 2 * np.pi * freq / SR
+    a1, a2 = -2 * r * np.cos(th), r * r
+    y = np.zeros_like(x)
+    y1 = y2 = 0.0
+    for n in range(len(x)):
+        v = x[n] - a1 * y1 - a2 * y2
+        y[n] = v
+        y2, y1 = y1, v
+    return y
 
 
-def shepard_partials(step):
-    """(freq, gain) for one note of a Shepard tone: the note in several octaves, loudest near
-    CENTRE and fading to nothing at the ends. Stepping through SCALE and wrapping round sounds
-    like it rises forever: the top octave fades out as the bottom one fades in."""
-    f0 = BASE * 2 ** (SCALE[step] / 12.0)
-    out = []
-    for k in range(-3, 4):
-        f = f0 * 2 ** k
-        if 60 < f < 9000:
-            g = np.exp(-(np.log2(f / CENTRE) ** 2) / (2 * SIGMA ** 2))
-            out.append((f, g))
-    return out
+def struck(length, modes, hit_len=0.0015):
+    """A short noise strike ringing a few inharmonic modes: natural, not a synth beep."""
+    n = int(SR * length)
+    hit = rng.standard_normal(n) * env(n, 0.0002, hit_len)
+    out = sum(g * resonate(hit, f, d) for f, d, g in modes)
+    return out * env(n, 0.0005, length / 3)
 
 
-def tick(step):
-    # soft woody tap: the Shepard note, very short, with a short noise body and almost no ring
-    n = int(SR * 0.06)
-    t = np.arange(n) / SR
-    x = sum(g * np.sin(2 * np.pi * f * t) for f, g in shepard_partials(step))
-    x *= env(n, 0.001, 0.010)
-    k = 6
-    body = np.convolve(rng.standard_normal(n), np.ones(k) / k, mode="same") * env(n, 0.0005, 0.006) * 0.5
-    return x + body
+def tick():
+    # dry wood-block tap, one steady pitch
+    return struck(0.07, [(1150, 0.012, 1.0), (3100, 0.006, 0.35), (5200, 0.003, 0.15)])
 
 
-def on_beat(step):
-    # muted tock: the same note, a little longer and rounder
-    n = int(SR * 0.09)
-    t = np.arange(n) / SR
-    x = sum(g * np.sin(2 * np.pi * f * t) for f, g in shepard_partials(step))
-    x *= env(n, 0.0015, 0.018)
-    return x
+def on_beat():
+    # soft, thicker knock: lower and a touch longer, like a padded block
+    return struck(0.1, [(520, 0.02, 1.0), (1330, 0.01, 0.4), (2600, 0.005, 0.12)], 0.002)
 
 
 def miss():
@@ -77,8 +69,7 @@ def miss():
 
 
 out = sys.argv[1]
-for st in range(len(SCALE)):
-    save(out + "/combo_tick_%d.wav" % st, tick(st), 0.7)
-    save(out + "/combo_on_beat_%d.wav" % st, on_beat(st), 0.7)
+save(out + "/combo_tick.wav", tick(), 0.7)
+save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")

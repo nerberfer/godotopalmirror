@@ -269,7 +269,7 @@ func press() -> void:
 			return
 		_perfect_next = true
 		if _click_chains():                          # heard as you click (not after a finisher: that click
-			Sfx.play("combo_on_beat_%d" % _cue_step())  # only starts a fresh string, once at rest)
+			Sfx.play("combo_on_beat", _cue_vol())  # only starts a fresh string, once at rest)
 		_next_ctx = _special()
 		_buffered = true
 
@@ -474,7 +474,7 @@ func movement(kind: String) -> void:
 		cancel()                                     # backing out of a charge: the move opens a combo
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1)                      # moved on your own beat
-		Sfx.play("combo_on_beat_%d" % _cue_step())  # the same confirm as a timed click (Encore too)
+		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click (Encore too)
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		cancel()
@@ -545,14 +545,12 @@ func _style_finish() -> void:
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
-## The timing sounds' note: one step of a pentatonic Shepard scale per link of the string,
-## wrapping round (combo_tick_0..4, combo_on_beat_0..4: each note is stacked in several octaves
-## that fade in at the bottom and out at the top), so the climb seems to rise forever, Encore
-## loops included, without ever getting shrill. (A plain pitch climb had to stop at a ceiling,
-## and restarting it on Encore made the rise and fall confusing.)
-const CUE_STEPS := 5
-func _cue_step() -> int:
-	return maxi(streak, 0) % CUE_STEPS
+## The timing sounds keep one steady pitch (a melodic climb read as going up and down and
+## sounded too arcade-like); the streak shows as a gentle rise in volume instead, never falling.
+const CUE_VOL_STEP := 0.5        # dB louder per link...
+const CUE_VOL_MAX := 4.0         # ...up to this
+func _cue_vol() -> float:
+	return minf(CUE_VOL_STEP * maxi(streak, 0), CUE_VOL_MAX)
 
 
 ## Display names for the moves (combo popups and the string list).
@@ -809,7 +807,7 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		Sfx.play("combo_tick_%d" % _cue_step(), 2.0 if finisher_next() else 0.0)   # finisher: same note, a touch louder
+		Sfx.play("combo_tick", _cue_vol() + (1.5 if finisher_next() else 0.0))   # finisher: same note, a touch louder
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
