@@ -118,6 +118,7 @@ var _combo_pop_tw: Tween
 var _str_hits := 0
 var _str_moves := 0
 var _str_mult := 1.0
+var _str_flawless := 0
 var _str_encores := 0
 
 
@@ -817,6 +818,7 @@ func _update_style(delta: float) -> void:
 	sp.hits = _str_hits                              # the last string's own numbers: moving after it
 	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
 	sp.mult = _str_mult
+	sp.flawless = _str_flawless
 	sp.goal = "" if Game.sandbox else STYLE_GOALS[Game.style_cap()]
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
@@ -836,6 +838,7 @@ func combo_string_start() -> void:
 	_str_hits = 0
 	_str_moves = 0
 	_str_mult = 1.0
+	_str_flawless = 0
 	_str_encores = 0
 	if _combo_list:
 		_combo_list.clear_rows()
@@ -847,6 +850,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		return
 	_str_hits = count
 	_str_mult = mult
+	if grade == 2:
+		_str_flawless += 1
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:

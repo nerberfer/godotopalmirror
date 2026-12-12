@@ -19,6 +19,7 @@ var rank := 0
 var hits := 0
 var moves := 0
 var mult := 1.0
+var flawless := 0                 # Flawless hits in the last string
 var goal := ""                    # the string the opal chest wants ("" hides the opal block)
 var strings := 0                  # opal strings landed this floor...
 var need := 1                     # ...of this many
@@ -39,15 +40,19 @@ func _draw() -> void:
 		_pip(Vector2(cx, 25.0), i <= rank, C_GOLD, C_EMPTY, i == rank)
 	var stats := "%d hit%s%s%d move%s%s×%.2f" % [hits, "" if hits == 1 else "s", SEP, moves, "" if moves == 1 else "s", SEP, mult]
 	_text(font, stats, r, 39.0, small, C_DIM)
+	# the string's total, as the popup says it ("Combo x5"), and its Flawless hits in gold
+	var fl := "%d flawless" % flawless
+	var fl_left := _text(font, fl, r, 49.0, small, C_GOLD if flawless > 0 else C_DIM)
+	_text(font, "Combo x%d" % hits + SEP, fl_left, 49.0, small, Color(0.93, 0.9, 0.84))
 	if goal == "":
 		return
 	# opal chest: label, then one diamond per string needed
 	var px := r - PIP
 	for i in range(need - 1, -1, -1):
-		_pip(Vector2(px - (need - 1 - i) * PIP_GAP, 48.0), i < strings, C_OPAL, C_OPAL_EMPTY, false)
+		_pip(Vector2(px - (need - 1 - i) * PIP_GAP, 58.0), i < strings, C_OPAL, C_OPAL_EMPTY, false)
 	var left := px - (need - 1) * PIP_GAP - PIP - 5.0
-	_text(font, "opal chest", left, 51.0, small, C_OPAL)
-	_text(font, goal, r, 61.0, small, C_DIM)
+	_text(font, "opal chest", left, 61.0, small, C_OPAL)
+	_text(font, goal, r, 71.0, small, C_DIM)
 
 
 ## A diamond: filled, or just its outline; `ring` adds a white outline (your rank).
