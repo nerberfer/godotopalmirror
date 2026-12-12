@@ -70,11 +70,10 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.4               # default combo speed (x attack speed); a moveset's "tempo" overrides it
                                  # swings with a beat window you can actually aim for
-const CLICK_EARLY := 0.08        # s: the click window opens this long before the blade reaches the target...
-const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
+const CLICK_EARLY := 0.15        # s: the click window opens this long before the weapon finishes crossing the
+const CLICK_LATE := 0.25         # screen (end of the strike) and closes this long after (hit-stop on top)
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
-const BEAT_IGNORE := 0.15        # s: clicks earlier than this before the window are ignored, not misses
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
 const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
@@ -97,6 +96,8 @@ const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
+const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
+const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
 const CHARGE_MAX := 2.5          # s: it lets go by itself after this long
@@ -133,6 +134,7 @@ var _clock := 0.0                # step time since this step began (paused by hi
 var _refunded := false           # stamina already handed back for this step
 var _since_beat := 0.0           # step time since the last contact (the beat the next step counts from)
 var _beat_cache := {}            # weapon head -> its beat (step time)
+var _missed := false             # a mistimed click this swing: the chain is broken (a near one restarts it a little late)
 var _sloppy := false             # this swing came from a mistimed click or a held button: no enemy hold
 var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
@@ -224,12 +226,20 @@ func press() -> void:
 		if handles_current():
 			_new_chain()
 	elif not _buffered:
-		if phase == "wind" and _clock - _contact < -(CLICK_EARLY + BEAT_IGNORE) * _speed:
-			return                                   # well before the beat: ignored (no penalty)
-		_perfect_next = _on_the_beat()         # only the first click counts: no fishing for the beat
+		# A mistimed click breaks the chain for good this swing (no fishing for the beat). A near
+		# miss (or a late click) is kept: the combo restarts at step 1 (sloppy: no hold, streak
+		# lost) MISS_DELAY after the next swing could start. A click well before that is dropped;
+		# click again nearer the cue to get the restart.
+		if _missed or not _on_the_beat():
+			if not _missed:
+				player.get_tree().call_group("HUD", "beat_miss")
+			_missed = true
+			if beat_in() <= CLICK_EARLY + NEAR_MISS:
+				_buffered = true
+				_perfect_next = false
+			return
+		_perfect_next = true
 		_next_ctx = _special()
-		if not _perfect_next:
-			player.get_tree().call_group("HUD", "beat_miss")
 		_buffered = true
 
 
@@ -306,7 +316,7 @@ func ring_state() -> Dictionary:
 		return {"mode": "charge", "k": _charge_t / CHARGE_TIME, "late": _charge_t > CHARGE_TIME + CLICK_LATE}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
-	var d := (_clock - _contact) / maxf(_speed, 0.001)          # real seconds from contact
+	var d := -beat_in()                                          # real seconds from the cue
 	if d < 0.0:
 		var k := 1.0 + d / APPROACH
 		return {"mode": "approach", "k": k} if k > 0.0 else {"mode": ""}
@@ -317,13 +327,20 @@ func ring_state() -> Dictionary:
 	return {"mode": ""}
 
 
-## The beat is the moment the blade reaches its target. A click counts from just before it to a
-## moment after (you click in response to the hit).
+## The click cue is the moment the weapon has finished crossing the screen (end of the strike).
+## A click counts from a moment before it to a moment after; the next swing still waits out the
+## follow-through, and its hit lands on the steady beat (the wind-up stretches to fit).
 func _on_the_beat() -> bool:
 	if phase in ["", "glance"]:
 		return false
-	var d := _clock - _contact
-	return d >= -CLICK_EARLY * _speed and d <= CLICK_LATE * _speed
+	var d := -beat_in()
+	return d >= -CLICK_EARLY and d <= CLICK_LATE
+
+
+## Real seconds until the click cue (negative once it has passed).
+func beat_in() -> float:
+	var cue := _wind_len + _charge_step + float(_step.active)
+	return (cue - _clock) / maxf(_speed, 0.001)
 
 
 ## A dash/jump/slide counts from just before contact, through the follow-through, a moment into the hold.
@@ -523,6 +540,7 @@ func cancel() -> void:
 
 func _end_now() -> void:
 	phase = ""
+	_missed = false
 	combo_step = 0
 	step_i = 0
 	_ctx = ""
@@ -545,6 +563,7 @@ func _start_step() -> void:
 	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
 		_shape = _flipped(_shape)                    # start on the side the blade is on
 	_rings_done = 0
+	_missed = false
 	_charge_k = 0.0
 	_charge_t = 0.0
 	_charge_step = 0.0
@@ -637,6 +656,9 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
+	if _missed and _buffered and _can_chain() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
+		viewmodel.combo_trail(false)
+		_new_chain(true)                             # missed: start over, a little after the cue
 	match phase:
 		"wind":
 			var k := _wind_k()
@@ -672,9 +694,9 @@ func _physics_process(delta: float) -> void:
 		"ret":
 			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
 			_pose = _lerp_pose(_shape.follow, _idle_pose(), k)
-			if _buffered and _perfect_next and _t >= float(_step.ret) * 0.4:
+			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
-				_new_chain()                         # timed click after the finisher: a fresh combo
+				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
 			elif _buffered and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain(true)                     # mistimed or held: start over, fully recovered

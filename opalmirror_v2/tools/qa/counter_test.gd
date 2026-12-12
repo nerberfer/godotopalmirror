@@ -193,7 +193,7 @@ func _physics_process(delta: float) -> bool:
 			_pressed = true
 		elif _m.phase == "wind":
 			_pressed = false
-		elif _m._contact_known and not _pressed and (_m._clock - _m._contact) / _m._speed >= 0.12:
+		elif _m._contact_known and not _pressed and _m.beat_in() <= -0.05:
 			_m.press()
 			_pressed = true
 		if _fight_t >= 8.0:

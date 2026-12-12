@@ -111,7 +111,7 @@ func _physics_process(delta: float) -> bool:
 						_stage = 2
 						_t = 0.0
 				2:
-					if _t >= 0.12:
+					if _m.beat_in() <= -0.05:
 						_hold(true)                   # click on the beat
 						if _cur != "mid":
 							_rel_at = _f + 3
