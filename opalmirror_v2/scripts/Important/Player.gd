@@ -545,6 +545,14 @@ func _physics_process(delta):
 			_start_slide(hv)
 			_crouching = false
 			hv = Vector2(velocity.x, velocity.z)
+		elif melee.phase != "" and Game.special_unlocked("slide"):
+			# mid-swing you're slowed or stopped against the enemy, but a slide there is a combo
+			# move (the slide strike), so it slides from a standstill instead of crouching
+			var f := _look_flat()
+			var dir := dir2 if dir2 != Vector2.ZERO else Vector2(f.x, f.z)
+			_start_slide(dir * maxf(hv.length(), 0.1))
+			_crouching = false
+			hv = Vector2(velocity.x, velocity.z)
 		else:
 			_crouching = true
 	if _crouching and (not Input.is_action_pressed("slide") or not on_floor):
