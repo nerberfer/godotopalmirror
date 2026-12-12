@@ -26,7 +26,8 @@ func mirror_requirement() -> float:
 # ---- mode ----
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
-var dev_run := false      # this run started past floor 1: no best-run records     # test arena: no floors, spawn things from the F1 panel
+var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
+var dev_run := false      # a developer run: F1 dev menu, no best-run records     # test arena: no floors, spawn things from the F1 panel
 var god := false         # sandbox: ignore damage
 var player_class := "guardian"   # picked before each run (ItemDB.CLASSES): decides the off-hand
 var sandbox_theme := 0   # sandbox: which LevelTheme the test rooms use
@@ -734,8 +735,9 @@ func start_run() -> void:
 	sandbox = false
 	god = false
 	new_run()
-	dev_run = dev_floor > 1
-	if dev_run:
+	dev_run = dev_start or dev_floor > 1
+	dev_start = false
+	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
 		style_unlocks = mini(dev_floor - 1, STYLE_UNLOCKS.size())   # as if every floor gave its chest
 	dev_floor = 1

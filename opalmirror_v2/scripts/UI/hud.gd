@@ -156,7 +156,7 @@ func _ready() -> void:
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
-	if Game.sandbox or Game.dev_run:                 # dev runs (started past floor 1) get the F1 menu too
+	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
 		_sandbox_ui.closed.connect(func(): _menu_open = false)
