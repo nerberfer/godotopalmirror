@@ -5,8 +5,12 @@ extends SceneTree
 ##            attack; the fourth breaks it free (can't be held, attacks at once)
 ##   wind-up: a hold during an attack's wind-up cuts the attack short
 ##   dodge:   an Opalbuster Slam (dodged by "dash") with a dash 0.2 s before it lands -> no
-##            damage; dodge counters are off for now (MeleeCombo.DODGE_COUNTERS), so no counter
-##            is primed and the next click is not a timed step
+##            damage, a counter is primed, and the next click fires a timed counter step
+##   free hold: a counter's hit holds an enemy that just broke free and refills its poise
+##   wait:    an off-beat dash late in a step's recovery, with an attack about to land, doesn't end
+##            the combo; dodging it counters into the next chain step
+##   shot:    a bolt flying into you right after a dash passes through (no damage, counter)
+##   breaker: a breaker attack ends the string from floor 3, not on floor 1
 ##   wrong move: the same Slam with a jump instead -> you take the hit, no counter
 ##   cancel:  getting hit right after priming a counter (here: a perfect block) cancels it
 ##   fight:   a bot clicks on the beat against a real Opalbuster for 8 s (no god mode) and
@@ -26,6 +30,9 @@ var _was_winding := false
 var _was_cd := false
 var _pressed := false
 var _release := ""
+var _wait_ret := true
+var _shot_f := -1000
+var _bolt = null
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -121,12 +128,12 @@ func _physics_process(delta: float) -> bool:
 		Input.action_release(_release)
 		return false
 	if _f == 130:
-		_check("dodge (dash vs Slam)", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t < 0.0,
+		_check("dodge (dash vs Slam)", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t >= 0.0,
 				"damage=%.0f counter_primed=%s" % [_dmg0 - _p.health_component.health, _m._counter_t >= 0.0])
 		_m.press()
 		return false
 	if _f == 131:
-		_check("no dodge counter", not _m._perfect,
+		_check("dodge counter", _m._perfect and _m._step_counter,
 				"phase=%s perfect=%s ctx=%s streak=%d" % [_m.phase, _m._perfect, _m._ctx, _m.streak])
 		_m.cancel()
 		return false
@@ -159,7 +166,80 @@ func _physics_process(delta: float) -> bool:
 		_m.player_hit()
 		_check("counter cancelled by a hit", primed and not _m.armed, "primed=%s armed_after=%s" % [primed, _m.armed])
 		return false
-	if _f == 300:
+	if _f == 262:
+		# free hold: break it free, then a counter's hit still holds it, with full poise again
+		_spawn("opalbuster")
+		return false
+	if _f == 266:
+		_e = _grab()
+		for i in 4:
+			_e.beat_hold(1.0, 1.0)
+		var cd: bool = _e._hold_cd > 0.0
+		var free: bool = _e.beat_hold(1.0, 1.0, true)
+		var after: bool = _e.beat_hold(1.0, 1.0)
+		_check("free hold", cd and free and after and _e._poise > 0.9, "broke_free=%s free=%s next=%s poise=%.1f" % [cd, free, after, _e._poise])
+		_m.cancel()
+		_m.press()
+		return false
+	if _f == 400 and _wait_ret:
+		_wait_ret = false
+		_check("dodge wait keeps the string", false, "never reached the recovery")
+		_shot_f = _f + 5
+	if _f > 266 and _f < 400 and _wait_ret:
+		if _m.phase == "ret":
+			_wait_ret = false
+			var step: int = _m.step_i
+			_e.strike_in = 0.3                       # an attack lands in 0.3 s
+			_m.movement("dash")
+			var kept: bool = _m.phase != ""
+			var dodged: bool = _m.try_dodge(["dash"])
+			_check("dodge wait keeps the string", kept and dodged and _m.armed and _m._armed_step == step + 1 and _m._counter_pending,
+					"kept=%s dodged=%s armed=%s armed_step=%d step=%d" % [kept, dodged, _m.armed, _m._armed_step, step])
+			_m.cancel()
+			_e.strike_in = 99.0
+			_shot_f = _f + 5
+		return false
+	if _f == _shot_f:
+		# shot: a bolt fired at you from 3 m, dash just before it arrives
+		_game.god = false
+		_p.health_component.MaxHealth = 1.0e6
+		_p.health_component.health = 1.0e6
+		_p.health_component._invuln = 0.0
+		_dmg0 = _p.health_component.health
+		_e.global_position += Vector3(0, -50, 0)       # out of the way
+		var b = load("res://scenes/enemies/projectiles/sand_bolt.tscn").instantiate()
+		_p.get_parent().add_child(b)
+		var fwd := -(_p.get_node("Head") as Node3D).global_transform.basis.z
+		b.global_position = _p.global_position + fwd * 2.5
+		b.launch(-fwd * 9.0, 10.0, null)
+		_m.movement("dash")                            # as the dash key would (no i-frames: only the dodge saves you)
+		_bolt = b
+		return false
+	if _f == _shot_f + 30:
+		_check("shot dodged through", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t >= 0.0 and is_instance_valid(_bolt) and not _bolt._done,
+				"damage=%.0f counter=%s bolt_flying=%s" % [_dmg0 - _p.health_component.health, _m._counter_t >= 0.0, is_instance_valid(_bolt) and not _bolt._done])
+		if is_instance_valid(_bolt):
+			_bolt.queue_free()
+		_m.cancel()
+		# breaker: floor 3 ends the string, floor 1 doesn't
+		_e = _grab()
+		var slam = _e.get_node("StateMachine/Slam")
+		slam.breaker = true
+		var res := []
+		for fl in [1, 3]:
+			_game.floor_num = fl
+			_m.streak = 4
+			_e.state_machine.transition_to("Slam")
+			_p.health_component._invuln = 0.0
+			_m._last_move = ""
+			_e.hit_player(1.0)
+			res.append(_m.streak)
+		_game.floor_num = 1
+		slam.breaker = false
+		_check("breaker", res == [4, 0], "streak after floor1/floor3 = %s" % [res])
+		_game.god = true
+		return false
+	if _f == _shot_f + 40:
 		# fight: real Opalbuster, no god mode, timed clicks
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
@@ -167,13 +247,13 @@ func _physics_process(delta: float) -> bool:
 		_dmg0 = _p.health_component.health
 		_spawn("opalbuster")
 		return false
-	if _f == 305:
+	if _f == _shot_f + 45:
 		_e = _grab()
 		_e.health_component.MaxHealth = 1.0e7
 		_e.health_component.heal(1.0e7)
 		_fight_t = 0.0
 		return false
-	if _f > 305:
+	if _f > _shot_f + 45 and _shot_f > 0:
 		_fight_t += delta
 		var head := _p.get_node("Head") as Node3D
 		var fwd := -head.global_transform.basis.z

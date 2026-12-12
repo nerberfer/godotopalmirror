@@ -38,6 +38,7 @@ func process(delta: float):
 				_go_under(true)
 				enemy.play_anim("tunnel", 1.0, true)
 		Phase.TUNNEL:
+			enemy.strike_in = rumble_time + minf(_t, enemy.distance_to_player() / tunnel_speed)
 			_dust -= delta
 			if _dust <= 0.0:
 				_dust = 0.12
@@ -47,6 +48,7 @@ func process(delta: float):
 				_t = rumble_time
 				enemy.play_anim("tunnel", 2.2)
 		Phase.RUMBLE:
+			enemy.strike_in = _t
 			_dust -= delta
 			if _dust <= 0.0:
 				_dust = 0.08

@@ -18,6 +18,9 @@ class_name EnemyAbility
 ## doesn't help, and a dash's invulnerability doesn't cover attacks that don't list "dash".
 ## Each ability sets its own in _init(); a scene can override it.
 @export var dodged_by: Array[String] = []
+## A combo breaker: landing it ends the player's string (from floor Enemy.BREAKER_FLOOR). Give it its
+## own tell and a wind-up of at least WIND_HEAVY.
+@export var breaker: bool = false
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 
@@ -41,6 +44,7 @@ func finish() -> void:
 
 func exit():
 	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
+	enemy.winding = 0.0
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0

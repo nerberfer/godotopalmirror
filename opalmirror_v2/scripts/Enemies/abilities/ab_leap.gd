@@ -64,6 +64,10 @@ func physics_process(delta: float):
 		return
 	_air_t += delta
 	enemy.velocity.y -= Enemy.GRAVITY * delta
+	# lands when it comes down (Enemy.strike_in): time to fall back to the player's floor
+	var drop := enemy.global_position.y - (enemy.player.global_position.y - 1.0) if enemy.player_alive() else 0.0
+	var vy := enemy.velocity.y
+	enemy.strike_in = (vy + sqrt(maxf(vy * vy + 2.0 * Enemy.GRAVITY * drop, 0.0))) / Enemy.GRAVITY
 	if (_air_t > 0.2 and enemy.is_on_floor()) or _air_t > 3.0:
 		_land()
 

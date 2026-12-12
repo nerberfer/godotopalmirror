@@ -19,6 +19,9 @@ var _done := false
 var _reflected := false        # sent back by the player's Mirror emblem: now it hurts enemies
 var _reflector: Node3D = null
 var knock := 4.0               # knockback on the player (vault turrets push harder)
+## Moves that dodge it (Enemy.strike_player): dashing or sliding through a bolt or crystal avoids
+## it and primes a counter; it flies on past. Exploding orbs: dash only.
+var dodged_by: Array = ["dash", "slide"]
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -31,9 +34,24 @@ func launch(vel: Vector3, dmg: float, from: Node3D, grav: float = 0.0, home: flo
 	homing = home
 	explode_radius = explode
 	_life = life
+	if explode > 0.0:
+		dodged_by = ["dash"]
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
+	add_to_group("EnemyShot")
+
+
+## Seconds until it reaches `p` at its current speed (99 if it's heading away or spent).
+## MeleeCombo._threat_soon reads it, so a dodge move mid-string doesn't end the combo early.
+func eta(p: Node3D) -> float:
+	if _done or _reflected:
+		return 99.0
+	var to := p.global_position - global_position
+	var closing := velocity.dot(to.normalized())
+	if closing <= 0.5:
+		return 99.0
+	return to.length() / closing
 	if strikeable:
 		add_to_group("Strikeable")
 
@@ -86,7 +104,8 @@ func _on_body_entered(body: Node3D) -> void:
 		_explode()
 		return
 	if body is Player:
-		(body as Player).health_component.damage(Attack.new(damage, self, knock))
+		if not Enemy.strike_player(body as Player, damage, self, knock, dodged_by):
+			return                     # dodged through: it flies on past
 	_vanish()
 
 
@@ -128,7 +147,7 @@ func _explode() -> void:
 	else:
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive and global_position.distance_to(p.global_position) < explode_radius:
-			p.health_component.damage(Attack.new(damage, self, 7.0))
+			Enemy.strike_player(p, damage, self, 7.0, dodged_by)
 	FX.burst(get_parent(), global_position, Color(0.8, 0.45, 1.0), 30, 5.0, 0.22)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.8, 0.5, 1.0)

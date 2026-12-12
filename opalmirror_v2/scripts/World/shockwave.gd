@@ -8,6 +8,10 @@ var speed := 8.0
 var max_radius := 9.0
 var damage := 10.0
 var source: Node3D = null
+## Jumping over the ring is the dodge: being in the air from a jump as it passes avoids it and
+## primes a counter (the jump can come a little earlier than for a strike: JUMP_WINDOW).
+const JUMP_WINDOW := 0.8
+var dodged_by: Array = ["jump"]
 var _r := 0.3
 var _hit := false
 var _mesh: MeshInstance3D
@@ -55,9 +59,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 	var feet_height := (p.global_position.y - 1.0) - global_position.y
-	if absf(flat.length() - _r) < THICKNESS + 0.35 and feet_height < 0.45:
-		_hit = true
-		p.health_component.damage(Attack.new(damage, self, 8.0))
+	if absf(flat.length() - _r) < THICKNESS + 0.35:
+		if feet_height < 0.45:
+			_hit = true
+			Enemy.strike_player(p, damage, self, 8.0, [])   # on the ground as it passes: no dodge
+		elif feet_height < 2.5:
+			_hit = true                  # cleared it in the air: a counter if it was a jump just now
+			p.melee.try_dodge(dodged_by, JUMP_WINDOW)
 
 func _update_mesh() -> void:
 	_torus.inner_radius = maxf(_r - THICKNESS, 0.01)

@@ -15,6 +15,8 @@ var _rune: MeshInstance3D
 var _spike: BillboardSprite
 var _erupted := false
 var _hit := false
+## Dashing off the rune through the burst avoids it (and primes a counter) if you're still on it.
+var dodged_by: Array = ["dash", "slide"]
 
 func setup(pos: Vector3, p_delay: float, dmg: float) -> void:
 	delay = p_delay
@@ -70,7 +72,7 @@ func _erupt() -> void:
 		var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 		var feet := p.global_position.y - 1.0 - global_position.y
 		if flat.length() < RADIUS and feet < 1.5:
-			p.health_component.damage(Attack.new(damage, self, 3.0))
-			p.launch(Vector3.UP * 6.5)
+			if Enemy.strike_player(p, damage, self, 3.0, dodged_by):
+				p.launch(Vector3.UP * 6.5)
 		if flat.length() < 14.0:
 			p.add_shake(0.25)

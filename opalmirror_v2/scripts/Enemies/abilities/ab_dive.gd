@@ -33,6 +33,10 @@ func process(delta: float):
 			if _t <= 0.0:
 				_launch()
 		Phase.DIVE:
+			if not _hit and enemy.player_alive():   # lands when it reaches you (Enemy.strike_in)
+				enemy.strike_in = maxf(enemy.center().distance_to(enemy.player.global_position) - hit_radius - 0.5, 0.0) / dive_speed
+			elif _hit:
+				enemy.strike_in = 99.0
 			if not _hit and enemy.player_alive() and enemy.center().distance_to(enemy.player.global_position) < hit_radius + 0.5:
 				_hit = true
 				enemy.hit_player(damage_mult, 6.0)

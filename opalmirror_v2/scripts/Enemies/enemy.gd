@@ -113,7 +113,10 @@ var _hold_t := 0.0
 var _hold_cd := 0.0
 ## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
 ## on this beat primes a counter. Large when nothing is coming.
-var strike_in := 99.0
+var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
+var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
+## Combo breakers (EnemyAbility.breaker) end the player's string only from this floor (Drayton: none on floors 1-2).
+const BREAKER_FLOOR := 3
 var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
@@ -406,17 +409,31 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 	if player_alive():
 		var cur := state_machine.current_state if state_machine else null
 		var dodges: Array = (cur as EnemyAbility).dodged_by if cur is EnemyAbility else []
-		if player.melee.try_dodge(dodges):
-			return                               # the right move at the right time: avoided, counter primed
-		if "dash" not in dodges and player._dash_ago <= Player.DASH_TIME + 0.05:
-			player.health_component._invuln = 0.0    # a dash doesn't get you out of this one
 		var before := player.health_component.health
-		player.health_component.damage(Attack.new(attack_damage * mult, self, knockback))
+		if not strike_player(player, attack_damage * mult, self, knockback, dodges):
+			return                               # the right move at the right time: avoided, counter primed
+		if cur is EnemyAbility and (cur as EnemyAbility).breaker and Game.floor_num >= BREAKER_FLOOR \
+				and player.health_component.health < before:
+			player.melee.break_string()          # a combo breaker: this one ends your string
 		if "vampiric" in elite_traits:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
+
+## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
+## rings directly), so dodges apply to all of them. You are in the attack's hitbox when this is called:
+## a listed move (MeleeCombo.try_dodge) made just before avoids it and primes a counter; stepping out
+## of range just means this is never called (avoided, no counter). Returns true if the hit landed.
+static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodges: Array, window: float = -1.0) -> bool:
+	if p == null or not p.alive:
+		return false
+	if p.melee.try_dodge(dodges, MeleeCombo.DODGE_TIME if window < 0.0 else window):
+		return false
+	if "dash" not in dodges and p._dash_ago <= Player.DASH_TIME + 0.05:
+		p.health_component._invuln = 0.0         # a dash doesn't get you out of this one
+	p.health_component.damage(Attack.new(dmg, src, knock))
+	return true
 
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
 ## Tries sliding along the edge first, so they don't just freeze.
@@ -543,6 +560,7 @@ func _animate(delta: float) -> void:
 ## Red tint + glowing eyes while winding up an attack.
 func telegraph(time: float) -> void:
 	strike_in = time
+	winding = time
 	if not telegraph_tint:
 		return
 	var tw := create_tween()
@@ -634,10 +652,16 @@ func _poise_max() -> float:
 ## A landed combo hit: hold the enemy (no new attacks, a wind-up is cut short) for `time`,
 ## spending `cost` poise. Out of poise: it breaks free and strikes back instead.
 ## Returns true if it is held.
-func beat_hold(time: float, cost: float) -> bool:
-	if unstoppable or is_dead or dummy or _hold_cd > 0.0:
+## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
+## poise and starts a fresh exchange (full poise).
+func beat_hold(time: float, cost: float, free: bool = false) -> bool:
+	if unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
-	if _hold_t <= 0.0:
+	if free:
+		_hold_cd = 0.0
+		_poise = _poise_max()
+		cost = 0.0
+	elif _hold_t <= 0.0:
 		_poise = _poise_max()                    # not held right now: a fresh exchange
 	_poise -= cost
 	if _poise < -0.01:
@@ -645,8 +669,9 @@ func beat_hold(time: float, cost: float) -> bool:
 		return false
 	_hold_t = maxf(_hold_t, time)
 	var cur := state_machine.current_state if state_machine else null
-	if cur is EnemyAbility and strike_in > 0.0 and strike_in < 50.0:
+	if cur is EnemyAbility and winding > 0.0:
 		strike_in = 99.0
+		winding = 0.0
 		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
 	return true
 
@@ -697,6 +722,7 @@ func stagger(time: float) -> void:
 func _tick_status(delta: float) -> void:
 	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
 	strike_in = minf(strike_in - delta, 99.0) if strike_in > -1.0 else 99.0
+	winding = maxf(winding - delta, 0.0)
 	_hold_cd = maxf(_hold_cd - delta, 0.0)
 	if _hold_t > 0.0:
 		_hold_t -= delta

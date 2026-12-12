@@ -39,6 +39,10 @@ func process(delta: float):
 				enemy.play_anim("charge", 1.0, true)
 				FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.6)
 		Phase.DASH:
+			if not _hit and enemy.player_alive():   # lands when it reaches you (Enemy.strike_in)
+				enemy.strike_in = maxf(enemy.distance_to_player() - enemy.body_radius - 1.0, 0.0) / dash_speed
+			elif _hit:
+				enemy.strike_in = 99.0
 			if not _hit and enemy.player_alive() and enemy.distance_to_player() < enemy.body_radius + 1.0:
 				_hit = true
 				enemy.hit_player(damage_mult, 10.0)

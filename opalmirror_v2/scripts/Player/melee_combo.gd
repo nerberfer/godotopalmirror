@@ -99,7 +99,9 @@ const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
-const DODGE_COUNTERS := false    # a dodge primes a counter (off for now: a dodge just avoids the hit)
+const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
+const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
+const DODGE_WAIT := 0.4          # s: an off-beat move mid-string waits this long for an incoming attack before ending the combo
 const MISS_SLOW := 1.15          # a miss restart's hit lands no sooner than this many beats after the last
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
@@ -197,6 +199,7 @@ var _step_encore := false        # this step opened an Encore loop
 var _string_counted := false     # this string already counted toward the opal chest
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
+var _dodge_wait := 0.0           # an off-beat move while an attack is about to land: the combo waits to see if it dodges
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _freeze := 0.0
 var _freeze_len := 0.0
@@ -508,7 +511,10 @@ func movement(kind: String) -> void:
 		# this move's strike isn't learned yet: no priming, no opener. Moving during recovery
 		# still ends the combo, as off the beat
 		if phase == "charge" or phase in ["follow", "hold", "ret"] and not queued:
-			cancel()
+			if phase != "charge" and _threat_soon():
+				_dodge_wait = DODGE_WAIT             # maybe a dodge: a counter would carry the string on
+			else:
+				cancel()
 		return
 	if phase == "charge":
 		cancel()                                     # backing out of a charge: the move opens a combo
@@ -517,6 +523,9 @@ func movement(kind: String) -> void:
 		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click (Encore too)
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
+		if _threat_soon():
+			_dodge_wait = DODGE_WAIT                 # maybe a dodge: a counter would carry the string on
+			return
 		cancel()
 	if phase == "":
 		# no combo going (or it just ended): the move opens one. The ring lights, and a click
@@ -550,14 +559,44 @@ func _move_special(kind: String) -> String:
 
 ## An enemy attack is landing on you. If your last move is one it lists and came just before,
 ## you dodge it: no hit, and a counter is primed. Called from Enemy.hit_player.
-func try_dodge(dodges: Array) -> bool:
-	if _last_move == "" or _last_move not in dodges or _last_move_ago > DODGE_TIME:
+## `window` widens the timing for hazards you clear by being in the air (a ring you jump).
+func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
+	if _last_move == "" or _last_move not in dodges or _last_move_ago > window:
 		return false
 	var ctx := _move_special(_last_move)
 	_last_move = ""
-	if DODGE_COUNTERS and (not armed or _opener):    # a dodge upgrades a plain opener to a counter
-		_counter(ctx)
+	_dodge_wait = 0.0
+	if DODGE_COUNTERS:
+		if armed and not _opener:
+			_counter_pending = true                  # already primed on your own beat: it counts as a counter too
+			_counter_t = 0.0
+			DamageNumber.spawn(player.get_parent(), player.global_position + Vector3.UP * 1.9, "COUNTER",
+					Color(0.62, 0.9, 1.0), true)
+		else:
+			_counter(ctx)                            # a dodge upgrades a plain opener to a counter
 	return true
+
+
+## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move
+## that would end the combo waits instead: if it dodges, the counter carries the string on.
+func _threat_soon() -> bool:
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and not e.is_dead and e.strike_in > -0.05 and e.strike_in < DODGE_WAIT:
+			return true
+	for n in player.get_tree().get_nodes_in_group("EnemyShot"):
+		if n.has_method("eta") and float(n.eta(player)) < DODGE_WAIT:
+			return true
+	return false
+
+
+## A combo breaker landed (Enemy.hit_player, from floor Enemy.BREAKER_FLOOR): the string is over,
+## streak and Encore lost, as on a whiff, and the swing stops.
+func break_string() -> void:
+	_whiff()
+	_dodge_wait = 0.0
+	_counter_pending = false
+	cancel()
 
 
 ## A finisher landed. If every step of the string hit, check its shape against what your
@@ -846,6 +885,10 @@ func _physics_process(delta: float) -> void:
 	if phase == "" and armed:
 		_since_beat += delta * _speed
 	_last_move_ago += delta
+	if _dodge_wait > 0.0:
+		_dodge_wait -= delta
+		if _dodge_wait <= 0.0 and not armed and phase in ["follow", "hold", "ret"]:
+			cancel()                                 # nothing was dodged: the move ends the combo after all
 	if _counter_t >= 0.0:
 		_counter_t += delta
 	if armed and not _move_chain:
@@ -1215,7 +1258,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if not enemy.is_dead:
 			if _can_chain() and not _sloppy:
 				# your turn: hold it until just after your next beat (spends its poise)
-				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK, 0.5 if _ctx != "" else 1.0)
+				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
+				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK, 0.5 if _ctx != "" else 1.0, _step_counter)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
@@ -1269,6 +1313,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
 func _surge_for() -> float:
+	if _ctx == "" and _step_counter:
+		return COUNTER_SURGE                         # a plain counter (no strike learned) still gets back in
 	if _ctx == "" or not SURGE.has(_ctx):
 		return 0.0
 	return float(_step.get("surge", SURGE[_ctx]))
