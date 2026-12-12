@@ -656,7 +656,7 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
-	if _missed and _buffered and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
+	if _missed and _buffered and _can_chain() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
 	match phase:
@@ -694,9 +694,9 @@ func _physics_process(delta: float) -> void:
 		"ret":
 			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
 			_pose = _lerp_pose(_shape.follow, _idle_pose(), k)
-			if _buffered and _perfect_next and _t >= float(_step.ret) * 0.4:
+			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
-				_new_chain()                         # timed click after the finisher: a fresh combo
+				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
 			elif _buffered and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain(true)                     # mistimed or held: start over, fully recovered
