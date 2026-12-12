@@ -100,6 +100,7 @@ const VARIETY_BONUS := 0.1       # finisher damage per different special step us
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
 const DODGE_COUNTERS := false    # a dodge primes a counter (off for now: a dodge just avoids the hit)
+const MISS_SLOW := 1.15          # a miss restart's hit lands no sooner than this many beats after the last
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
@@ -737,6 +738,15 @@ func _start_step() -> void:
 		# extra time is spent drifting part-way into the wind-up first; the rest of the wind-up
 		# then plays at its natural speed (stretching all of it made slow, floaty wind-ups, and
 		# holding still in the last pose looked like a stall)
+		_wind_wait = maxf(_wind_len - natural, 0.0)
+	elif _sloppy:
+		# a restart after a miss never lands sooner than a timed hit would, plus a little: with the
+		# quick restart (MISS_DELAY) and a natural-speed wind-up, missing on purpose (clicking just
+		# after the window) was the fastest way to swing on the sickle
+		var natural := _wind_len
+		_wind_len = 0.0
+		var reach_in := _predict_contact()
+		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
 	_contact = _predict_contact()
 	_surge_dist = _surge_for()
