@@ -43,7 +43,7 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 var floor_num: int = 1
 # ---- combo style (MeleeCombo rank): special strikes are unlocked through the run, in order,
 # from opal clear chests (opal_strings() full strings of the shape your rank asks for, on that floor) ----
-const STYLE_UNLOCKS := ["dash", "jump", "slide"]   # Encore comes after these (not built yet)
+const STYLE_UNLOCKS := ["dash", "jump", "slide", "encore"]   # Encore: a timed finisher loops the string on
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
 var style_strings := 0          # strings at your max rank this floor
@@ -285,6 +285,8 @@ func opal_strings() -> int:
 ## Returns what to tell the player.
 func opal_reward(grade: String) -> String:
 	var learned := style_unlock_next()
+	if learned == "encore":
+		return "ENCORE LEARNED\nClick on a finisher's beat to keep the string going"
 	if learned != "":
 		return "%s STRIKE LEARNED\n%s + attack, on the beat" % [learned.to_upper(), learned.capitalize()]
 	style_mastery += 1

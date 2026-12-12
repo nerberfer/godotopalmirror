@@ -98,6 +98,7 @@ const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
+const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
 const DODGE_COUNTERS := false    # a dodge primes a counter (off for now: a dodge just avoids the hit)
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
@@ -153,6 +154,9 @@ var _next_ctx := ""              # special step called for when the timed click 
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
+var _encores := 0                # Encore loops in this string
+var _step_encore := false        # this step opened an Encore loop
+var _string_counted := false     # this string already counted toward the opal chest
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
@@ -214,8 +218,16 @@ func move_mult() -> float:
 	return ATTACK_MOVE if phase in ["wind", "active", "glance"] else 1.0
 
 
+## The chain can go on from this step: not its last step, or (Encore learned) a timed finisher,
+## which then loops back to step 1 without ending the string.
 func _can_chain() -> bool:
-	return not _broken and step_i + 1 < _chain().size()
+	if _broken:
+		return false
+	return not _is_last() or (_perfect and Game.special_unlocked("encore"))
+
+
+func _is_last() -> bool:
+	return step_i + 1 >= _chain().size()
 
 
 ## Attack pressed.
@@ -297,7 +309,7 @@ func _new_chain(sloppy: bool = false) -> void:
 func _beat_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m := streak_mult(streak)
+	var m := streak_mult(streak) * (1.0 + ENCORE_DMG * _encores)
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	return m
@@ -499,8 +511,8 @@ func try_dodge(dodges: Array) -> bool:
 ## A string that meets it counts toward the floor's opal chest (Game.opal_strings()). Your
 ## rank itself is the opal chests you've earned (Game.style_rank), not the current combo.
 func _style_finish() -> void:
-	if _string_hits < step_i + 1:
-		return                                       # a step whiffed: doesn't count
+	if _string_counted or _string_hits < step_i + 1 + _encores * _chain().size():
+		return                                       # counted already (Encore loops), or a step whiffed
 	var moves := {}
 	for ctx in _specials:
 		moves["jump" if ctx in ["air", "down"] else ctx] = true   # air and down are both the jump strike
@@ -513,6 +525,7 @@ func _style_finish() -> void:
 	if n >= 3:
 		lvl = 4
 	if lvl >= Game.style_cap():
+		_string_counted = true
 		Game.style_strings += 1
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
@@ -534,6 +547,8 @@ func _tags() -> Array:
 	var t: Array = []
 	if _ctx != "":
 		t.append({"dash": "Dash", "slide": "Slide", "air": "Jump", "down": "Jump"}.get(_ctx, _ctx.capitalize()))
+	if _step_encore:
+		t.append("Encore")
 	if _step_counter:
 		t.append("Counter")
 	if _charge_k >= 1.0:
@@ -628,11 +643,17 @@ func _end_now() -> void:
 
 
 func _start_step() -> void:
+	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
 	step_i = step_i % _chain().size()
-	if step_i == 0:                                  # a new string
+	_step_encore = looped
+	if looped:
+		_encores += 1
+	elif step_i == 0:                                # a new string
 		_specials.clear()
 		_string_hits = 0
 		_string_counter = false
+		_encores = 0
+		_string_counted = false
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_step_counter = _counter_pending
 	if _counter_pending:
@@ -666,7 +687,7 @@ func _start_step() -> void:
 	# (an opener) still starts the streak with its movement.
 	var move_link := 1 if _ctx != "" else 0
 	streak = streak + 1 + move_link if _perfect else move_link
-	_finisher = _perfect and not _can_chain()
+	_finisher = _perfect and _is_last()
 	_cued = false
 	_refunded = false
 	_clock = 0.0

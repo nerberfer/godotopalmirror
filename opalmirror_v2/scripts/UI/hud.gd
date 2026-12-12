@@ -806,6 +806,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_str_mult = mult
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
+	if "Encore" in tags:
+		_combo_list.add_row("Encore", true, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
 	if not moved.is_empty() or "Counter" in tags:
 		_str_moves += 1
