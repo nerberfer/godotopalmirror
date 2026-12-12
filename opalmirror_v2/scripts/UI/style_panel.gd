@@ -1,10 +1,10 @@
 extends Control
 class_name StylePanel
 ## The style rank panel (right side, under the minimap), laid out like the chosen mockup:
-## the rank in big pale gold, a bar that runs down until the rank slips, a stats line for
-## the current string (hits, special moves, damage multiplier), and the whole ladder of rank
-## names with yours lit (ranks past your unlocks dimmer). Below: the max-string goal and the
-## opal chest count. Everything right-aligned, drawn in the UI font.
+## your skill rank (the opal chests you've earned) in big pale gold, a bar filling toward this
+## floor's opal chest, a stats line for the current string (hits, special moves, damage
+## multiplier), and the whole ladder of rank names with yours lit. Below: the string the next
+## opal chest asks for and the count. Everything right-aligned, drawn in the UI font.
 
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_DIM := Color(0.62, 0.6, 0.56)
@@ -16,7 +16,7 @@ const SEP := "  ·  "
 
 var rank := 0
 var cap := 1
-var timer := 0.0                  # 0..1: the bar
+var timer := 0.0                  # 0..1: the bar (strings toward the opal chest)
 var hits := 0
 var moves := 0
 var mult := 1.0
@@ -42,7 +42,7 @@ func _draw() -> void:
 	var x := r
 	var names: Array = Game.STYLE_RANKS
 	for i in range(names.size() - 1, -1, -1):
-		var c := C_GOLD if i == rank else (C_DIM if i <= cap else C_LOCKED)
+		var c := C_GOLD if i == rank else (C_DIM if i < rank else C_LOCKED)
 		x = _text(font, names[i], x, 44.0, small, c)
 		if i > 0:
 			x = _text(font, SEP, x, 44.0, small, C_LOCKED)

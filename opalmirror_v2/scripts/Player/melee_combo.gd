@@ -97,7 +97,6 @@ const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
-const RANK_HOLD := 8.0           # s: the style rank drops a level after this long without a timed hit
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
@@ -149,8 +148,6 @@ var _move_chain := false         # clicked while primed but the strike is still 
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
-var rank := 0                    # style rank (Game.STYLE_RANKS): raised by full strings, capped by your unlocks
-var _rank_t := 0.0               # s until the rank drops a level
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
@@ -241,7 +238,6 @@ func press() -> void:
 		if _missed or not _on_the_beat():
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss")
-				_rank_drop()
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
 				_buffered = true
@@ -456,7 +452,6 @@ func perfect_block() -> void:
 
 ## The player took damage: a counter primed just now didn't dodge anything after all.
 func player_hit() -> void:
-	_rank_drop()
 	if phase == "charge":
 		cancel()                                     # hit while charging: it's lost
 	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE:
@@ -483,10 +478,11 @@ func try_dodge(dodges: Array) -> bool:
 	return true
 
 
-## A finisher landed. If every step of the string hit, its shape sets the style rank: a full
-## timed string is Swift, with a special Soaring, two different specials Sweeping, all three (or
-## two and a counter) Unbroken, never past what your unlocks allow (Game.style_cap). A string
-## at your cap counts toward the floor's opal chest (Game.opal_strings()).
+## A finisher landed. If every step of the string hit, check its shape against what your
+## skill rank asks for (Game.style_cap): a full timed string at Unrefined, a special in it at
+## Swift, two different specials at Soaring, all three (or two and a counter) from Sweeping.
+## A string that meets it counts toward the floor's opal chest (Game.opal_strings()). Your
+## rank itself is the opal chests you've earned (Game.style_rank), not the current combo.
 func _style_finish() -> void:
 	if _string_hits < step_i + 1:
 		return                                       # a step whiffed: doesn't count
@@ -501,11 +497,7 @@ func _style_finish() -> void:
 		lvl = 3
 	if n >= 3 or (n >= 2 and _string_counter):
 		lvl = 4
-	var cap := Game.style_cap()
-	lvl = mini(lvl, cap)
-	rank = maxi(rank, lvl)
-	_rank_t = RANK_HOLD
-	if lvl >= cap:
+	if lvl >= Game.style_cap():
 		Game.style_strings += 1
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
@@ -532,13 +524,6 @@ func _tags() -> Array:
 	if _charge_k >= 1.0:
 		t.append("Charged")
 	return t
-
-
-## Missed the beat or got hit: the style rank drops a level.
-func _rank_drop() -> void:
-	if rank > 0:
-		rank -= 1
-		_rank_t = RANK_HOLD
 
 
 ## Prime a counter: the next click is a timed special that carries on the streak.
@@ -718,11 +703,6 @@ func _physics_process(delta: float) -> void:
 	_last_move_ago += delta
 	if _counter_t >= 0.0:
 		_counter_t += delta
-	if rank > 0:
-		_rank_t -= delta
-		if _rank_t <= 0.0:
-			rank -= 1                                # idle too long: the rank slips a level
-			_rank_t = RANK_HOLD * 0.5
 	if armed and not _move_chain:
 		_armed_t += delta
 		if _armed_t > ARM_TIME:
@@ -1003,8 +983,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if not _step_hit:
 		_step_hit = true
 		_string_hits += 1
-		if _perfect and rank > 0:
-			_rank_t = RANK_HOLD                      # timed hits keep the rank up
 		if _finisher:
 			_style_finish()
 		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher)

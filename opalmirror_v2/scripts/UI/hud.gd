@@ -102,7 +102,7 @@ var _log: VBoxContainer
 var _inventory: InventoryUI
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
-# style rank (right side): rank name, a bar that runs down until it slips, the max-string goal
+# style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
 const C_STYLE := Color(1.0, 0.9, 0.62)
 const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
 const C_OPAL := Color(0.62, 0.9, 1.0)
@@ -766,19 +766,19 @@ func _update_style(delta: float) -> void:
 	var m := _melee
 	var sp := _style_panel
 	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
-	sp.rank = m.rank
+	sp.rank = Game.style_rank()
 	sp.cap = Game.style_cap()
-	sp.timer = clampf(m._rank_t / MeleeCombo.RANK_HOLD, 0.0, 1.0) if m.rank > 0 else 0.0
+	sp.timer = clampf(float(Game.style_strings) / Game.opal_strings(), 0.0, 1.0)
 	sp.hits = m._string_hits
 	sp.moves = m._specials.size()
 	sp.mult = float(MeleeCombo.PERFECT_DMG[mini(m.streak - 1, MeleeCombo.PERFECT_DMG.size() - 1)]) if m.streak > 0 else 1.0
-	sp.goal = "Max: " + STYLE_GOALS[sp.cap]
+	sp.goal = "Opal string: " + STYLE_GOALS[sp.cap]
 	sp.opal = "" if Game.sandbox else "Opal chest  %d/%d" % [mini(Game.style_strings, Game.opal_strings()), Game.opal_strings()]
 	sp.flash = _style_flash
 	sp.queue_redraw()
 
 
-## A string at your max rank landed: the rank flashes opal.
+## A string counting toward the opal chest landed: the rank flashes opal.
 func style_string(n: int) -> void:
 	_style_flash = 1.0
 	if not Game.sandbox and n == Game.opal_strings():

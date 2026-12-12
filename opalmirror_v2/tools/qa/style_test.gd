@@ -1,10 +1,11 @@
 extends SceneTree
-## Style rank ladder (MeleeCombo.rank, Game.style_unlocks / style_strings) in the sandbox, against
-## a tough enemy. Each run sets how many special strikes are unlocked, then:
-##   timed0:  nothing unlocked, a full timed string     -> Swift, counts as a max string (1)
-##   mixed0:  nothing unlocked, dash/jump on the beat    -> no priming at all, no rank
-##   dash1:   dash unlocked, dash on step 1's beat then timed clicks -> Soaring, max string (1)
-##   dash3:   all unlocked, the same dash string        -> Soaring, below the max (Unbroken): 0
+## Opal strings and locked strikes in the sandbox, against a tough enemy. Each run sets how
+## many strikes are unlocked (= skill rank, opal chests earned), then lands a string:
+##   timed0:  nothing unlocked, a full timed string  -> counts toward the opal chest (1)
+##   mixed0:  nothing unlocked, dash/jump on the beat -> no priming at all, no string
+##   dash1:   dash unlocked, dash on step 1's beat then timed clicks -> counts (1)
+##   dash3:   all unlocked, the same dash string      -> doesn't count (needs all three): 0
+## Rank stays what the unlocks make it (Swift with dash...), whatever the combo does.
 ## Usage: godot --headless --path . -s tools/qa/style_test.gd
 var _f := 0
 var _p: Node = null
@@ -58,7 +59,6 @@ func _physics_process(delta: float) -> bool:
 			mc.step_i = 0
 			mc.streak = 0
 			mc._specials.clear()
-			mc.rank = 0
 			_game.style_unlocks = UNLOCKS[_cur]
 			_game.style_strings = 0
 			for a in ["sprint", "jump", "attack"]:
@@ -187,8 +187,8 @@ func _physics_process(delta: float) -> bool:
 						"(" + m._ctx + ")" if m._ctx != "" else "", m.streak, m._finisher, m._beat_mult()])
 			if _t > 5.0:
 				Input.action_release("attack")
-				print("STYLE %-6s %s | primed frames %d | rank %s, max strings %d" % [_cur, ", ".join(_log.slice(0, 4)),
-						_armed_seen, _game.STYLE_RANKS[m.rank], _game.style_strings])
+				print("STYLE %-6s %s | primed frames %d | rank %s, opal strings %d" % [_cur, ", ".join(_log.slice(0, 4)),
+						_armed_seen, _game.STYLE_RANKS[_game.style_rank()], _game.style_strings])
 				_armed_seen = 0
 				_click_in = -1
 				_phase = "start"

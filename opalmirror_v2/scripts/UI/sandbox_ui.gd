@@ -664,42 +664,28 @@ func _build_world() -> void:
 
 # ---- style rank ----
 var _unlock_btns: Array = []
-var _rank_btns: Array = []
 var _style_info: Label
 
 func _build_style() -> void:
 	var r: VBoxContainer = _pages["Style"]
-	r.add_child(_label("Strikes unlocked this run (opal chests teach them in this order)", 9, C_DIM))
+	r.add_child(_label("Skill rank = opal chests earned (each teaches the next strike; past Sweeping they give reforge charges)", 9, C_DIM))
 	var urow := HBoxContainer.new()
 	urow.add_theme_constant_override("separation", 2)
 	r.add_child(urow)
-	for i in Game.STYLE_UNLOCKS.size() + 1:
-		var nm: String = "None" if i == 0 else "+ " + String(Game.STYLE_UNLOCKS[i - 1]).capitalize()
-		var b := _chip(nm, C_TEXT)
+	for i in Game.STYLE_RANKS.size():
+		var what: String = "" if i == 0 else (" +" + String(Game.STYLE_UNLOCKS[i - 1]).capitalize() if i <= Game.STYLE_UNLOCKS.size() else "")
+		var b := _chip(String(Game.STYLE_RANKS[i]) + what, C_GOLD)
 		b.toggled.connect(func(_on: bool):
-			Game.style_unlocks = i
-			_say("Strikes unlocked: %s." % ("none" if i == 0 else ", ".join(Game.STYLE_UNLOCKS.slice(0, i))))
+			Game.style_unlocks = mini(i, Game.STYLE_UNLOCKS.size())
+			Game.style_mastery = maxi(i - Game.STYLE_UNLOCKS.size(), 0)
+			_say("Skill rank %s: %s unlocked." % [Game.STYLE_RANKS[i], "nothing" if i == 0 else ", ".join(Game.STYLE_UNLOCKS.slice(0, mini(i, Game.STYLE_UNLOCKS.size())))])
 			_refresh_style())
 		urow.add_child(b)
 		_unlock_btns.append(b)
-	r.add_child(_label("Style rank now (it still rises, drops and slips as you play)", 9, C_DIM))
-	var rrow := HBoxContainer.new()
-	rrow.add_theme_constant_override("separation", 2)
-	r.add_child(rrow)
-	for i in Game.STYLE_RANKS.size():
-		var b := _chip(Game.STYLE_RANKS[i], C_GOLD)
-		b.toggled.connect(func(_on: bool):
-			var m := _melee()
-			if m:
-				m.rank = i
-				m._rank_t = MeleeCombo.RANK_HOLD
-			_refresh_style())
-		rrow.add_child(b)
-		_rank_btns.append(b)
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 3)
 	r.add_child(arow)
-	arow.add_child(_button("+1 max string", func():
+	arow.add_child(_button("+1 opal string", func():
 		Game.style_strings += 1
 		_refresh_style()))
 	arow.add_child(_button("Reset strings", func():
@@ -712,21 +698,12 @@ func _build_style() -> void:
 	r.add_child(_style_info)
 
 
-func _melee() -> MeleeCombo:
-	var p := get_tree().get_first_node_in_group("Player")
-	return p.get("melee") if p else null
-
-
 func _refresh_style() -> void:
 	if _style_info == null:
 		return
 	for i in _unlock_btns.size():
-		(_unlock_btns[i] as Button).set_pressed_no_signal(i == Game.style_unlocks)
-	var m := _melee()
-	var rk: int = m.rank if m else 0
-	for i in _rank_btns.size():
-		(_rank_btns[i] as Button).set_pressed_no_signal(i == rk)
-	_style_info.text = "Max-rank strings this floor: %d of %d for the opal chest.  Reforge charges: %d.  Opal chests since all strikes: %d." % [
+		(_unlock_btns[i] as Button).set_pressed_no_signal(i == Game.style_rank())
+	_style_info.text = "Opal strings this floor: %d of %d for the opal chest.  Reforge charges: %d.  Opal chests since all strikes: %d." % [
 		Game.style_strings, Game.opal_strings(), Game.reforge_charges, Game.style_mastery]
 
 

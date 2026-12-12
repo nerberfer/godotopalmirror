@@ -310,7 +310,15 @@ func reforge_item(item) -> String:
 	return ""
 
 
-## The highest style rank your unlocks let you reach (1 Swift .. 4 Unbroken).
+## Your skill rank (index into STYLE_RANKS): the opal chests you've earned this run, so it
+## never drops and carries across floors. Unrefined, Swift (dash), Soaring (jump), Sweeping
+## (slide), Unbroken (Encore, later) and stays there.
+func style_rank() -> int:
+	return mini(style_unlocks + style_mastery, STYLE_RANKS.size() - 1)
+
+
+## The string shape your rank asks for (1 full timed string .. 4 all three specials, or two
+## and a counter): one step past what you've learned.
 func style_cap() -> int:
 	return mini(style_unlocks + 1, STYLE_RANKS.size() - 1)
 
