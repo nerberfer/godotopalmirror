@@ -6,6 +6,7 @@ extends SceneTree
 ##   wind-up: a hold during an attack's wind-up cuts the attack short
 ##   dodge:   an Opalbuster Slam (dodged by "dash") with a dash 0.2 s before it lands -> no
 ##            damage, counter primed; the click is a timed dash special that carries on the streak
+##            (+2: the dash and the attack are both links)
 ##   wrong move: the same Slam with a jump instead -> you take the hit, no counter
 ##   cancel:  getting hit right after priming a counter (here: a perfect block) cancels it
 ##   fight:   a bot clicks on the beat against a real Opalbuster for 8 s (no god mode) and
@@ -125,7 +126,7 @@ func _physics_process(delta: float) -> bool:
 		_m.press()
 		return false
 	if _f == 131:
-		_check("counter fires", _m.phase == "wind" and _m._perfect and _m._ctx == "dash" and _m.streak == 2,
+		_check("counter fires", _m.phase == "wind" and _m._perfect and _m._ctx == "dash" and _m.streak == 3,
 				"phase=%s perfect=%s ctx=%s streak=%d" % [_m.phase, _m._perfect, _m._ctx, _m.streak])
 		_m.cancel()
 		return false

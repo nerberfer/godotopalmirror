@@ -432,6 +432,9 @@ func movement(kind: String) -> void:
 	_last_move_ago = 0.0
 	if armed or phase == "glance":
 		return
+	if phase in ["follow", "hold", "ret"] and not _can_chain():
+		return       # after a string's last step the move is just a move until the weapon is back at
+		             # rest (as for clicks): only Encore flows through a finisher into more of the string
 	var ctx := _move_special(kind)
 	var queued := _buffered and _perfect_next
 	if ctx == "":
