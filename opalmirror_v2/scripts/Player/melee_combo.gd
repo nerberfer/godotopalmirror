@@ -154,6 +154,7 @@ var _next_ctx := ""              # special step called for when the timed click 
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
+var _ticked := false             # this swing's click-moment tick has played
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
 var _string_counted := false     # this string already counted toward the opal chest
@@ -259,12 +260,15 @@ func press() -> void:
 		if _missed or not _on_the_beat():
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss")
+				Sfx.play("combo_miss")
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
 				_buffered = true
 				_perfect_next = false
 			return
 		_perfect_next = true
+		if _click_chains():                          # heard as you click (not after a finisher: that click
+			Sfx.play("combo_on_beat", 0.0, _cue_pitch())  # only starts a fresh string, once at rest)
 		_next_ctx = _special()
 		_buffered = true
 
@@ -539,6 +543,11 @@ func _style_finish() -> void:
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
+## Pitch for the timing sounds: rises a little with the streak.
+func _cue_pitch() -> float:
+	return minf(1.0 + 0.05 * streak, 1.4)
+
+
 ## Display names for the moves (combo popups and the string list).
 const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
@@ -655,6 +664,7 @@ func _start_step() -> void:
 	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
 	step_i = step_i % _chain().size()
 	_step_encore = looped
+	_ticked = false
 	if looped:
 		_encores += 1
 	elif step_i == 0:                                # a new string
@@ -700,8 +710,8 @@ func _start_step() -> void:
 	_cued = false
 	_refunded = false
 	_clock = 0.0
-	if _perfect:
-		Sfx.play("perfect_block", -7.0 if not _finisher else -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
+	if _perfect and _finisher:                       # (a timed click already rang as you clicked)
+		Sfx.play("perfect_block", -3.0, minf(1.0 + 0.1 * (streak - 1), 1.4))
 		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
 	elif streak == 0:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
@@ -777,6 +787,15 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
+	# the click moment: a soft tick when it arrives (the hit's own sound comes earlier, so it is
+	# no guide to the timing); fuller and lower before a finisher
+	if not _ticked and phase in ["active", "follow", "hold"] and _click_chains() and not _missed \
+			and beat_in() <= 0.0:
+		_ticked = true
+		if finisher_next():
+			Sfx.play("combo_tick", 3.0, _cue_pitch() * 0.8)
+		else:
+			Sfx.play("combo_tick", 0.0, _cue_pitch())
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
