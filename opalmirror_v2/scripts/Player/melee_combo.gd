@@ -96,6 +96,7 @@ const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
+const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the next swing could have started
 const CHARGE_TIME := 0.8         # s: holding attack through a wind-up (movesets with "charge") fills a charge this long
 const CHARGE_TAP := 0.18         # s: a press shorter than this is a click, not a charge
@@ -133,7 +134,7 @@ var _clock := 0.0                # step time since this step began (paused by hi
 var _refunded := false           # stamina already handed back for this step
 var _since_beat := 0.0           # step time since the last contact (the beat the next step counts from)
 var _beat_cache := {}            # weapon head -> its beat (step time)
-var _missed := false             # a mistimed click this swing: it restarts the combo a little late; later clicks are ignored
+var _missed := false             # a mistimed click this swing: the chain is broken (a near one restarts it a little late)
 var _sloppy := false             # this swing came from a mistimed click or a held button: no enemy hold
 var armed := false               # a dash/jump/slide landed on the beat: the next click fires its special
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
@@ -224,14 +225,18 @@ func press() -> void:
 	if phase == "":
 		if handles_current():
 			_new_chain()
-	elif not _buffered and not _missed:
-		# only the first click counts: no fishing for the beat. A mistimed click restarts the
-		# combo at step 1 (sloppy: no hold, streak lost), MISS_DELAY after the next swing could start
-		if not _on_the_beat():
+	elif not _buffered:
+		# A mistimed click breaks the chain for good this swing (no fishing for the beat). A near
+		# miss (or a late click) is kept: the combo restarts at step 1 (sloppy: no hold, streak
+		# lost) MISS_DELAY after the next swing could start. A click well before that is dropped;
+		# click again nearer the cue to get the restart.
+		if _missed or not _on_the_beat():
+			if not _missed:
+				player.get_tree().call_group("HUD", "beat_miss")
 			_missed = true
-			_buffered = true
-			_perfect_next = false
-			player.get_tree().call_group("HUD", "beat_miss")
+			if beat_in() <= CLICK_EARLY + NEAR_MISS:
+				_buffered = true
+				_perfect_next = false
 			return
 		_perfect_next = true
 		_next_ctx = _special()
