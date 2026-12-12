@@ -6,8 +6,8 @@ class_name ComboList
 ## string starts, dimming a little once the string is over.
 
 const ROW := 11.0                 # px between rows
-const MAX_ROWS := 6               # lines shown (more would reach the style panel above): a longer
-                                  # string shows its newest links under a faded "+N earlier"
+const MAX_ROWS := 7               # the longest string before Encore; past that (Encore) the newest
+                                  # links show under a faded "+N earlier", clear of the panel above
 const DOT_X := 3.0                # dot centre, from the right edge
 const HOLD := 2.5                 # s after the last hit before the list dims...
 const DIM := 0.6                  # ...to this

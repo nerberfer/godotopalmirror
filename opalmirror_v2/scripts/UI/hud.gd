@@ -734,14 +734,14 @@ func beat_miss() -> void:
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -6))
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -18))
 	root.add_child(_style_box)
 	_style_panel = StylePanel.new()
 	_style_panel.size = Vector2(200, 70)
 	_style_box.add_child(_style_panel)
 	_combo_list = ComboList.new()                    # the last string: bottom-right corner
 	_combo_list.custom_minimum_size = Vector2(200, 80)
-	_place(_combo_list, Vector2(1, 1), Vector2(-206, -86))
+	_place(_combo_list, Vector2(1, 1), Vector2(-206, -83))
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
