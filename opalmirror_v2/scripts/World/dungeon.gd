@@ -1772,6 +1772,7 @@ func sandbox_movement_range() -> void:
 
 var ruin: RuinGraph = null
 var ruin_builder: RuinBuilder = null
+var ruin_props: RuinProps = null
 
 ## Sandbox only for now: a whole floor from RuinGraph + RuinBuilder (no grid, no tiles),
 ## a few enemies in the fight rooms, and an FPS readout.
@@ -1828,6 +1829,13 @@ func _ready_ruin() -> void:
 		add_child(fog)
 		fog.setup(b, ruin, player)
 	await get_tree().physics_frame                # (the rubble's boxes, before anything is placed round them)
+	# props: loose bones and the like (no collision); then the props check drops any that
+	# break a rule against the finished floor
+	if not Game.get_meta("props_off", false):
+		ruin_props = RuinProps.new()
+		ruin_props.place(b, ruin, get_world_3d().direct_space_state)
+		ruin_props.verify(get_world_3d().direct_space_state)
+		ruin_props.build()
 	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell
