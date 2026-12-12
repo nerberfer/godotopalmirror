@@ -76,6 +76,19 @@ func miss(d: float = 0.0) -> void:
 
 
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
+## An Encore loop (Drayton, Dec 2026: the old pink screen-edge flash and shake read like being
+## hit): a burst out from the crosshair instead, a pink ring flying out with short streaks.
+## Good things burst out from the centre; damage presses in from the edges. Full Circle: a
+## second, trailing ring and more streaks.
+const BURST_TIME := 0.32
+const BURST_R := 38.0
+var _burst := 0.0
+var _burst_double := false
+func encore_burst(double: bool) -> void:
+	_burst = 1.0
+	_burst_double = double
+
+
 func ripple(finisher: bool, encore := false) -> void:
 	_ripple = 1.0
 	_ripple_fin = finisher
@@ -112,6 +125,7 @@ func _process(delta: float) -> void:
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
+	_burst = maxf(_burst - delta / BURST_TIME, 0.0)
 	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
@@ -137,6 +151,22 @@ func _draw() -> void:
 		var gc := C_GHOST
 		gc.a = 0.85 * _miss
 		draw_arc(centre, gr, 0.0, TAU, 32, gc, RING_W * 1.2, false)
+	if _burst > 0.0:
+		var k := 1.0 - _burst
+		var e := 1.0 - (1.0 - k) * (1.0 - k)           # fast out, easing off
+		var bc := C_ENCORE
+		bc.a = 0.85 * _burst
+		draw_arc(centre, lerpf(RING_TO, BURST_R, e), 0.0, TAU, 48, bc, 1.4, false)
+		if _burst_double:
+			var e2 := clampf(e * 0.78, 0.0, 1.0)
+			draw_arc(centre, lerpf(RING_TO, BURST_R, e2), 0.0, TAU, 48, bc, 1.0, false)
+		var n := 12 if _burst_double else 8
+		for i in n:
+			var a := TAU * float(i) / n + PI / n
+			var d := Vector2(cos(a), sin(a))
+			var r0 := lerpf(RING_FROM - 2.0, BURST_R - 6.0, e)
+			var r1 := r0 + lerpf(7.0, 2.0, e)
+			draw_line(centre + d * r0, centre + d * r1, bc, 1.0)
 	if _ripple > 0.0:
 		var rc: Color = C_ENCORE if _ripple_encore else (C_RING_FIN if _ripple_fin else C_RING[2])
 		rc.a = 0.6 * _ripple

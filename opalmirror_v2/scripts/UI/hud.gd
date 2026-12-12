@@ -904,10 +904,22 @@ func combo_whiff() -> void:
 ## The string's total damage so far (MeleeCombo._add_score): the style panel counts up to it.
 var _str_score := 0.0
 func combo_score(total: float) -> void:
+	_flush_string()
 	_str_score = total
 
 
+## A new string started (or a whiff restarted it). The last string's list and numbers stay up
+## until the new one actually lands a hit (Drayton: one stray swing wiped them), so this only
+## marks them to clear; the first combo_hit / combo_score of the new string clears them.
+var _string_pending := false
 func combo_string_start() -> void:
+	_string_pending = true
+
+
+func _flush_string() -> void:
+	if not _string_pending:
+		return
+	_string_pending = false
 	_str_score = 0.0
 	_str_hits = 0
 	_str_moves = 0
@@ -923,6 +935,7 @@ func combo_string_start() -> void:
 func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "") -> void:
 	if _combo_list == null:
 		return
+	_flush_string()
 	_str_hits = count
 	_str_mult = mult
 	if grade == 2:
@@ -992,13 +1005,7 @@ func encore(n: int, double: bool = false) -> void:
 	_encore_tw.tween_property(_encore_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	_encore_tw.tween_property(_encore_pop, "offset_top", -8.0, 1.1)
 	if _arcs:
-		_arcs.ripple(false, true)
-	if _ward_fx:
-		_ward_fx.visible = true
-		_ward_mat.set_shader_parameter("tint", C_ENCORE)
-		var f := 0.65 if double else 0.4
-		_set_ward_flash(f)
-		create_tween().tween_method(_set_ward_flash, f, 0.0, 0.7 if double else 0.5)
+		_arcs.encore_burst(double)                 # out from the centre (the edge flash read as a hit)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.

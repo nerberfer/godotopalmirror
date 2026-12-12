@@ -786,8 +786,8 @@ func _start_step() -> void:
 		_pass_moves.clear()
 		_encores += 2 if double else 1
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
-		if double:
-			player.add_shake(0.12)
+		# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
+		player._fov_kick = maxf(player._fov_kick, 8.0 if double else 5.0)
 		if Game.opal_counts_encores() and _string_clean:
 			var got := Game.style_strings
 			if Game.opal_full_circle():

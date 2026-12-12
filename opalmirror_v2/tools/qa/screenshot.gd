@@ -43,6 +43,8 @@ func _process(_d: float) -> bool:
 		call_group("HUD", "encore", 2, false)
 		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 2.1, 1, "")
 		call_group("HUD", "combo_score", 1234.0)
+	if _f == _shot_at - 1 and OS.get_environment("QA_BURST") != "":
+		call_group("HUD", "encore", 3, true)       # QA_BURST=1: the Encore burst mid-flight (Full Circle)
 	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
 		var layer := CanvasLayer.new()
 		layer.layer = 50
