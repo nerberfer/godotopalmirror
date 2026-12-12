@@ -42,8 +42,7 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 # ---- current run ----
 var floor_num: int = 1
 # ---- combo style (MeleeCombo rank): special strikes are unlocked through the run, in order,
-# from opal clear chests (gold time + OPAL_STRINGS strings at your max rank on that floor) ----
-const OPAL_STRINGS := 3          # most strings an opal chest needs (fewer at low skill levels: opal_strings)
+# from opal clear chests (opal_strings() full strings of the shape your rank asks for, on that floor) ----
 const STYLE_UNLOCKS := ["dash", "jump", "slide"]   # Encore comes after these (not built yet)
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
@@ -274,14 +273,12 @@ func special_unlocked(ctx: String) -> bool:
 	return i < 0 or i < style_unlocks
 
 
-## Max-rank strings an opal chest needs, by your skill level: 1 with nothing unlocked, 2 with
-## dash, then OPAL_STRINGS; once every strike is unlocked, one more for each opal chest since.
-## (Early floors hold little enemy health: floor 1 about 290, floor 2 about 530, and a full
-## string does 70-200.)
+## Strings an opal chest needs: one while there's still a strike to learn (Encore will be the
+## last), then one more for each opal chest after that (style_mastery).
 func opal_strings() -> int:
 	if style_unlocks < STYLE_UNLOCKS.size():
-		return mini(style_unlocks + 1, OPAL_STRINGS)
-	return OPAL_STRINGS + style_mastery
+		return 1
+	return 1 + style_mastery
 
 
 ## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.
