@@ -380,6 +380,8 @@ func _place_message() -> void:
 func show_unlock(text: String) -> void:
 	var lines := text.split("\n")
 	_unlock_title.text = lines[0]
+	# Encore keeps its own pink everywhere (string list, popups); the strikes are opal (movement)
+	_unlock_title.add_theme_color_override("font_color", C_ENCORE if lines[0].begins_with("Encore") else C_OPAL)
 	_unlock_body.text = "\n".join(lines.slice(1))
 	if _unlock_tw:
 		_unlock_tw.kill()
