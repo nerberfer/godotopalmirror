@@ -49,6 +49,9 @@ const ELITE_TRAITS := {
 ## How many of the player's combo hits can hold it (delay its attacks) before it breaks free
 ## and strikes back. -1: from knockback_resist (light 3, medium 2, heavy 1).
 @export var poise: float = -1.0
+## Pack enemies (scarabs) take turns: while one of the same kind is winding up or on its way in,
+## the others don't start an attack.
+@export var takes_turns: bool = false
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -115,8 +118,6 @@ var _hold_cd := 0.0
 ## on this beat primes a counter. Large when nothing is coming.
 var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
 var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
-## Combo breakers (EnemyAbility.breaker) end the player's string only from this floor (Drayton: none on floors 1-2).
-const BREAKER_FLOOR := 3
 var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
@@ -375,19 +376,37 @@ func pick_ability() -> String:
 	if options.is_empty():
 		return ""
 	var roll := randf() * total
+	var pick: EnemyAbility = options.back()
 	for ab in options:
 		roll -= ab.weight
 		if roll <= 0.0:
-			_ability_sound(ab)
-			return ab.name
-	_ability_sound(options.back())
-	return options.back().name
+			pick = ab
+			break
+	if not _group_clear(pick.windup):
+		return ""                                # someone else's attack lands about then: wait a moment
+	_ability_sound(pick)
+	return pick.name
+
+
+## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
+## EnemyAbility.GROUP_GAP apart, so a counter doesn't walk straight into the next hit, and a pack
+## (takes_turns) sends one at a time. `land`: when this attack would land (its wind-up).
+func _group_clear(land: float) -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == self or e.is_dead or e.strike_in > 50.0:
+			continue
+		if takes_turns and e.scene_file_path == scene_file_path:
+			return false                         # a pack-mate is already coming
+		if absf(e.strike_in - land) < EnemyAbility.GROUP_GAP:
+			return false
+	return true
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
-	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption"}
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:
 	var key := String(ab.get_script().resource_path).get_file().get_basename()
@@ -412,8 +431,7 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 		var before := player.health_component.health
 		if not strike_player(player, attack_damage * mult, self, knockback, dodges):
 			return                               # the right move at the right time: avoided, counter primed
-		if cur is EnemyAbility and (cur as EnemyAbility).breaker and Game.floor_num >= BREAKER_FLOOR \
-				and player.health_component.health < before:
+		if cur is EnemyAbility and (cur as EnemyAbility).breaker and player.health_component.health < before:
 			player.melee.break_string()          # a combo breaker: this one ends your string
 		if "vampiric" in elite_traits:
 			var dealt := before - player.health_component.health
@@ -713,7 +731,7 @@ func stagger(time: float) -> void:
 	_stun = maxf(_stun, t)
 	_hard_stun = maxf(_hard_stun, t)
 	# a real stun knocks it out of whatever attack it was winding up
-	if t >= STUN_INTERRUPT and state_machine:
+	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
 		if cur is EnemyAbility:
 			(cur as EnemyAbility).finish()

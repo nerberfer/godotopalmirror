@@ -101,6 +101,9 @@ const NEAR_MISS := 0.3           # s: a miss this close before the click window 
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
 const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
+const COUNTER_ARM := 1.3         # s: a counter stays primed this long (ARM_TIME for a move on the beat): after
+                                 # dodging through an attack you often have to turn round to strike back
+const COUNTER_STOP := 1.2        # m: a plain counter's surge stops this far short of the enemy you look at
 const DODGE_WAIT := 0.4          # s: an off-beat move mid-string waits this long for an incoming attack before ending the combo
 const MISS_SLOW := 1.15          # a miss restart's hit lands no sooner than this many beats after the last
 const MISS_DELAY := 0.25         # s: a mistimed click swings again this long after the cue (never before the follow-through ends)
@@ -185,6 +188,7 @@ var _armed_step := 0             # ...as this chain step
 var _counter_t := -1.0
 var _opener := false             # primed by a move with no combo going: fires as an untimed step 1
 var _last_move := ""             # the last dash/jump/slide ("dash", "jump", "slide")...
+var _last_move_kind := ""        # (the move a dodge was made with, for the string list)
 var _last_move_ago := 99.0       # ...and how long ago (for dodging enemy attacks)           # time since a counter was primed (-1: none pending)
 var _move_chain := false         # clicked while primed but the strike is still going: chain when it ends
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
@@ -199,7 +203,9 @@ var _step_encore := false        # this step opened an Encore loop
 var _string_counted := false     # this string already counted toward the opal chest
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
-var _dodge_wait := 0.0           # an off-beat move while an attack is about to land: the combo waits to see if it dodges
+var _dodge_wait := 0.0
+var _counter_kind := ""          # what primed the pending counter: "dash"/"jump"/"slide" (a dodge) or "block"
+var _step_counter_kind := ""     # ...for the step it fired (shown in the string list)           # an off-beat move while an attack is about to land: the combo waits to see if it dodges
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _freeze := 0.0
 var _freeze_len := 0.0
@@ -539,6 +545,8 @@ func movement(kind: String) -> void:
 func perfect_block() -> void:
 	if not armed or _opener:
 		_counter("", false)                          # the block already says PERFECT
+		_counter_kind = "block"
+		player.get_tree().call_group("HUD", "combo_counter", "block")
 
 
 ## The player took damage: a counter primed just now didn't dodge anything after all.
@@ -564,16 +572,18 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 	if _last_move == "" or _last_move not in dodges or _last_move_ago > window:
 		return false
 	var ctx := _move_special(_last_move)
+	_last_move_kind = _last_move
 	_last_move = ""
 	_dodge_wait = 0.0
 	if DODGE_COUNTERS:
+		var kind := _last_move_kind
 		if armed and not _opener:
 			_counter_pending = true                  # already primed on your own beat: it counts as a counter too
 			_counter_t = 0.0
-			DamageNumber.spawn(player.get_parent(), player.global_position + Vector3.UP * 1.9, "COUNTER",
-					Color(0.62, 0.9, 1.0), true)
 		else:
-			_counter(ctx)                            # a dodge upgrades a plain opener to a counter
+			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
+		_counter_kind = kind
+		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	return true
 
 
@@ -590,7 +600,7 @@ func _threat_soon() -> bool:
 	return false
 
 
-## A combo breaker landed (Enemy.hit_player, from floor Enemy.BREAKER_FLOOR): the string is over,
+## A combo breaker landed (Enemy.hit_player; later-floor enemies only): the string is over,
 ## streak and Encore lost, as on a whiff, and the swing stops.
 func break_string() -> void:
 	_whiff()
@@ -783,6 +793,7 @@ func _start_step() -> void:
 		_string_counted = false
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_step_counter = _counter_pending
+	_step_counter_kind = _counter_kind if _counter_pending else ""
 	if _counter_pending:
 		_string_counter = true
 		_counter_pending = false
@@ -816,7 +827,7 @@ func _start_step() -> void:
 	# the streak counts every link of the chain: a special is two (the movement that set it up,
 	# then the attack), so working movement in raises the multiplier faster. An untimed special
 	# (an opener) still starts the streak with its movement.
-	var move_link := 1 if _ctx != "" else 0
+	var move_link := 1 if _ctx != "" or _step_counter else 0   # a counter's dodge or block is a link too
 	streak = streak + 1 + move_link if _perfect else move_link
 	if not _perfect:
 		_quality = 0.0
@@ -893,7 +904,7 @@ func _physics_process(delta: float) -> void:
 		_counter_t += delta
 	if armed and not _move_chain:
 		_armed_t += delta
-		if _armed_t > ARM_TIME:
+		if _armed_t > (COUNTER_ARM if _counter_pending else ARM_TIME):
 			_disarm()
 	if phase == "":
 		return
@@ -1214,7 +1225,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_string_hits += 1
 		if _finisher:
 			_style_finish()
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade)
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
+				_step_counter_kind)
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1313,11 +1325,26 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
 func _surge_for() -> float:
+	var d := 0.0
 	if _ctx == "" and _step_counter:
-		return COUNTER_SURGE                         # a plain counter (no strike learned) still gets back in
-	if _ctx == "" or not SURGE.has(_ctx):
-		return 0.0
-	return float(_step.get("surge", SURGE[_ctx]))
+		d = COUNTER_SURGE                            # a plain counter (no strike learned) still gets back in
+	elif _ctx != "" and SURGE.has(_ctx):
+		d = float(_step.get("surge", SURGE[_ctx]))
+	if d > 0.0 and _step_counter:
+		# a counter stops at striking range of whatever is ahead where you look instead of
+		# running through it (you're often right next to it after dodging through)
+		var eye: Vector3 = player.camera.global_position
+		var f := _surge_dir()
+		for n in player.get_tree().get_nodes_in_group("Enemy"):
+			var e := n as Enemy
+			if e == null or e.is_dead:
+				continue
+			var to := e.global_position - eye
+			to.y = 0.0
+			if to.length() < 0.01 or f.dot(to.normalized()) < 0.85:
+				continue
+			d = minf(d, maxf(to.length() - e.body_radius - COUNTER_STOP, 0.0))
+	return d
 
 
 ## Where you look, flat.

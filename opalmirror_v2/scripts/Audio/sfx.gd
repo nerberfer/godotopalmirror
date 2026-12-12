@@ -85,6 +85,7 @@ const SOUNDS := {
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
+	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
 	# --- pickups ---
 	"coin": [[F + "pickup/coin.wav"], -12.0, 0.1],

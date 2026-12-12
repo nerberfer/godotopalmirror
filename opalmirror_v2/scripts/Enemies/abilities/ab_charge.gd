@@ -47,6 +47,8 @@ func process(delta: float):
 				_hit = true
 				enemy.hit_player(damage_mult, 10.0)
 				enemy.player.add_shake(0.7)
+			elif not _hit and near_dodge(enemy.distance_to_player(), enemy.body_radius + 1.0):
+				_hit = true                          # dashed through just clear of it: still a dodge
 			if _t <= 0.0:
 				finish()
 		Phase.STUNNED:

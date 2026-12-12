@@ -861,6 +861,27 @@ func style_string(n: int) -> void:
 		show_pickup("Opal chest ready" if Game.sandbox else "Opal chest ready: clear the floor", C_OPAL)
 
 
+const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
+const C_COUNTER := Color(0.66, 1.0, 0.78)
+
+
+## A dodge (or perfect block) just primed a counter: say so by the reticle right away, in the
+## counter colour, before the counter strike lands and adds its rows to the string list.
+func combo_counter(kind: String) -> void:
+	if _combo_pop == null:
+		return
+	_combo_pop.text = "Perfect block  Counter!" if kind == "block" else String(COUNTER_NAMES.get(kind, "Dodge")) + "  Counter!"
+	_combo_pop.add_theme_color_override("font_color", C_COUNTER)
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 1.0
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.4).set_delay(0.6)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 1.0)
+
+
 ## A strike hit nothing: the combo count starts over (the swings carry on). A quiet "Miss" pops
 ## where the hit text goes.
 func combo_whiff() -> void:
@@ -890,7 +911,8 @@ func combo_string_start() -> void:
 
 
 ## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
-func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1) -> void:
+## `counter`: what set up a counter step ("dash"/"jump"/"slide" dodge, "block"), else "".
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "") -> void:
 	if _combo_list == null:
 		return
 	_str_hits = count
@@ -902,14 +924,21 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
 		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
-	if not moved.is_empty() or "Counter" in tags:
+	if counter != "":
+		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
 		_str_moves += 1
-		var how: String = moved[0] if not moved.is_empty() else "Block"
-		_combo_list.add_row(how + (" counter" if "Counter" in tags else ""), true, false, true)
-	_combo_list.add_row(move + ("  Charged" if "Charged" in tags else ""), special, finisher, false, false, grade)
+		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
+	elif not moved.is_empty():
+		_str_moves += 1
+		_combo_list.add_row(moved[0], true, false, true)
+	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
+			special, finisher, false, false, grade, counter != "")
 	var text := "Combo x%d" % count
 	for t in tags:
-		text += " + " + String(t)
+		var tag := String(t)
+		if tag == "Counter" and counter != "":
+			tag = "Block counter" if counter == "block" else "Dodge counter"
+		text += " + " + tag
 	if finisher:
 		text += "  Finisher"
 	if grade != 1:

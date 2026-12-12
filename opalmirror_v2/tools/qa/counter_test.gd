@@ -10,7 +10,7 @@ extends SceneTree
 ##   wait:    an off-beat dash late in a step's recovery, with an attack about to land, doesn't end
 ##            the combo; dodging it counters into the next chain step
 ##   shot:    a bolt flying into you right after a dash passes through (no damage, counter)
-##   breaker: a breaker attack ends the string from floor 3, not on floor 1
+##   breaker: an attack flagged as a breaker ends the string when it lands
 ##   wrong move: the same Slam with a jump instead -> you take the hit, no counter
 ##   cancel:  getting hit right after priming a counter (here: a perfect block) cancels it
 ##   fight:   a bot clicks on the beat against a real Opalbuster for 8 s (no god mode) and
@@ -226,17 +226,16 @@ func _physics_process(delta: float) -> bool:
 		var slam = _e.get_node("StateMachine/Slam")
 		slam.breaker = true
 		var res := []
-		for fl in [1, 3]:
-			_game.floor_num = fl
+		for brk in [false, true]:
+			slam.breaker = brk
 			_m.streak = 4
 			_e.state_machine.transition_to("Slam")
 			_p.health_component._invuln = 0.0
 			_m._last_move = ""
 			_e.hit_player(1.0)
 			res.append(_m.streak)
-		_game.floor_num = 1
 		slam.breaker = false
-		_check("breaker", res == [4, 0], "streak after floor1/floor3 = %s" % [res])
+		_check("breaker", res == [4, 0], "streak after a plain / breaker hit = %s" % [res])
 		_game.god = true
 		return false
 	if _f == _shot_f + 40:
