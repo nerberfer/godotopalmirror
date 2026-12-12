@@ -360,6 +360,25 @@ func flash_damage(_amount: float = 0.0) -> void:
 	var tw := create_tween()
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
+## An opal chest's reward (Game.opal_reward): first line as an opal title, the rest as plain
+## how-to lines under it, held long enough for a new player to read.
+var _unlock_title: Label
+var _unlock_body: Label
+var _unlock_tw: Tween
+func show_unlock(text: String) -> void:
+	var lines := text.split("\n")
+	_unlock_title.text = lines[0]
+	_unlock_body.text = "\n".join(lines.slice(1))
+	if _unlock_tw:
+		_unlock_tw.kill()
+	_unlock_title.modulate.a = 1.0
+	_unlock_body.modulate.a = 1.0
+	_unlock_tw = create_tween().set_parallel(true)
+	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(6.0)
+	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(6.0)
+	Sfx.play("skill_unlock")
+
+
 func show_message(text: String) -> void:
 	_message.text = text
 	_message.modulate.a = 1.0
@@ -701,6 +720,20 @@ func _build_hud() -> void:
 	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
+	_unlock_title = _label("", 18, C_OPAL)
+	_unlock_title.custom_minimum_size = Vector2(300, 0)
+	_unlock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_unlock_title, Vector2(0.5, 0.5), Vector2(-150, -82))
+	_unlock_title.modulate.a = 0.0
+	root.add_child(_unlock_title)
+	_ignore_mouse(_unlock_title)
+	_unlock_body = _label("", 8, C_TEXT)
+	_unlock_body.custom_minimum_size = Vector2(300, 0)
+	_unlock_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_unlock_body, Vector2(0.5, 0.5), Vector2(-150, -58))
+	_unlock_body.modulate.a = 0.0
+	root.add_child(_unlock_body)
+	_ignore_mouse(_unlock_body)
 	_message = _label("", 18, C_TEXT)
 	_message.custom_minimum_size = Vector2(300, 30)
 	_place(_message, Vector2(0.5, 0.5), Vector2(-150, -60))

@@ -89,7 +89,7 @@ func _open_clear_chest(away: Vector3) -> void:
 		n_parts = maxi(n_parts, 1)
 		min_rarity += 1
 		luck += 1.0
-		get_tree().call_group("HUD", "show_message", Game.opal_reward(tier))
+		get_tree().call_group("HUD", "show_unlock", Game.opal_reward(tier))
 	for i in n_parts:
 		var item := ItemDB.roll_part(f, luck)
 		if int(item.rarity) < min_rarity:

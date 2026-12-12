@@ -282,17 +282,24 @@ func opal_strings() -> int:
 
 
 ## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.
-## Returns what to tell the player.
+## Returns what to tell the player: a title line, then plain how-to lines for new players
+## (shown by HUD.show_unlock).
 func opal_reward(grade: String) -> String:
 	var learned := style_unlock_next()
+	var atk := key_name("attack")
 	if learned == "encore":
-		return "ENCORE LEARNED\nClick on a finisher's beat to keep the string going"
+		return "Encore learned\nAfter a finisher, dash, jump or slide on the beat\nthen %s: the string loops back to its first strike\nEach loop hits harder" % atk
 	if learned != "":
-		return "%s STRIKE LEARNED\n%s + attack, on the beat" % [learned.to_upper(), learned.capitalize()]
+		var key := key_name({"dash": "sprint", "jump": "jump", "slide": "slide"}.get(learned, learned))
+		var fire := "then %s to fire a %s strike" % [atk, learned]
+		if learned == "jump":
+			fire = "then %s in the air (look down to strike down)" % atk
+		return "%s strike%s learned\nIn a combo, %s (%s) as the ring closes\n%s\nA %s can also start a combo" % [
+			learned.capitalize(), "s" if learned == "jump" else "", learned, key, fire, learned]
 	style_mastery += 1
 	var n: int = OPAL_CHARGES.get(grade, 1)
 	reforge_charges += n
-	return "+%d REFORGE CHARGE%s\n%s in the inventory rerolls an item's bonuses" % [n, "" if n == 1 else "S", key_name("reforge")]
+	return "+%d reforge charge%s\nIn the inventory, press %s on an item\nto reroll its bonuses" % [n, "" if n == 1 else "s", key_name("reforge")]
 
 
 ## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.

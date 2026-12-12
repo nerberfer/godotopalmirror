@@ -1,6 +1,7 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
 ## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_SANDBOX=1: the sandbox hub.
+## QA_UNLOCK=1 shows the opal chest reward note (the next strike learned).
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
@@ -25,6 +26,10 @@ func _process(_d: float) -> bool:
 			if inv != null and inv.has_method("open"):
 				inv.open()
 				break
+	if _f == _shot_at - 30 and OS.get_environment("QA_UNLOCK") != "":
+		var g = root.get_node("Game")
+		g.style_unlocks = 0
+		call_group("HUD", "show_unlock", g.opal_reward("gold"))
 	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
 		var layer := CanvasLayer.new()
 		layer.layer = 50
