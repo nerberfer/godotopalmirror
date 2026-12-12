@@ -106,8 +106,8 @@ var _menu_open := false
 const C_STYLE := Color(1.0, 0.9, 0.62)
 const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
 const C_OPAL := Color(0.62, 0.9, 1.0)
-const STYLE_GOALS := ["", "Full timed string", "Finisher with a dash strike",
-	"Finisher with two different strikes", "Finisher with all three strikes, or two and a counter"]
+const STYLE_GOALS := ["", "a full timed string", "dash strike in a full string",
+	"two different strikes in a string", "all three strikes, or two and a counter"]
 var _style_box: Control
 var _style_panel: StylePanel
 var _style_flash := 0.0
@@ -740,7 +740,7 @@ func _build_style(root: Control) -> void:
 	_style_panel.size = Vector2(200, 70)
 	_style_box.add_child(_style_panel)
 	_combo_list = ComboList.new()
-	_combo_list.position = Vector2(0, 72)
+	_combo_list.position = Vector2(0, 68)
 	_combo_list.size = Vector2(200, 80)
 	_style_box.add_child(_combo_list)
 	_ignore_mouse(_style_box)
@@ -767,13 +767,12 @@ func _update_style(delta: float) -> void:
 	var sp := _style_panel
 	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
 	sp.rank = Game.style_rank()
-	sp.cap = Game.style_cap()
-	sp.timer = clampf(float(Game.style_strings) / Game.opal_strings(), 0.0, 1.0)
 	sp.hits = m._string_hits
 	sp.moves = m._specials.size()
 	sp.mult = float(MeleeCombo.PERFECT_DMG[mini(m.streak - 1, MeleeCombo.PERFECT_DMG.size() - 1)]) if m.streak > 0 else 1.0
-	sp.goal = "Opal string: " + STYLE_GOALS[sp.cap]
-	sp.opal = "" if Game.sandbox else "Opal chest  %d/%d" % [mini(Game.style_strings, Game.opal_strings()), Game.opal_strings()]
+	sp.goal = "" if Game.sandbox else STYLE_GOALS[Game.style_cap()]
+	sp.strings = mini(Game.style_strings, Game.opal_strings())
+	sp.need = Game.opal_strings()
 	sp.flash = _style_flash
 	sp.queue_redraw()
 
