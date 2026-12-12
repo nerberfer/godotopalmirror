@@ -61,6 +61,15 @@ func _input(event: InputEvent) -> void:
 		if ScrollText.wheel(_tip, event):
 			get_viewport().set_input_as_handled()
 			return
+	if event.is_action_pressed("reforge") and not event.is_echo():
+		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
+			var why := Game.reforge_item(_hover.item)
+			_hint.text = why if why != "" else "Reforged: new bonuses. %d charge%s left." % [Game.reforge_charges, "" if Game.reforge_charges == 1 else "s"]
+			if why == "":
+				refresh()
+				_show_tip(_hover.item)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("salvage") and not event.is_echo():
 		if _hover and _hover.area == "bag":
 			_salvage_bag(_hover.index)
@@ -160,7 +169,7 @@ func _on_hover(s: InvSlot) -> void:
 		return
 	_show_tip(s.item)
 	if s.area == "bag" and s.item != null:
-		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)]
+		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
 		if _locked(s.slot_name):
@@ -171,6 +180,14 @@ func _on_hover(s: InvSlot) -> void:
 			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
 		else:
 			_hint.text = "Equipped %s. Right-click to take it off." % label
+		if s.item != null:
+			_hint.text += _reforge_hint()
+
+func _reforge_hint() -> String:
+	if Game.reforge_charges <= 0:
+		return ""
+	return "   %s: reforge (%d left)" % [Game.key_name("reforge"), Game.reforge_charges]
+
 
 func _on_click(s: InvSlot) -> void:
 	if s.area == "bag" and s.item != null:

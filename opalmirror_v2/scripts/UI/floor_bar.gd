@@ -67,7 +67,7 @@ func current_tier() -> String:
 	if tier != "":
 		return tier
 	if t <= gold_deadline():
-		return "opal" if not sandbox and Game.style_strings >= Game.opal_strings() else "gold"
+		return "gold"
 	return "silver" if t <= silver_deadline() else "bronze"
 
 
@@ -102,8 +102,11 @@ func _segments() -> Array:
 	else:
 		# the chest you're still on track for, and until when
 		var cur := current_tier()
-		var goal := "%s chest" % cur
-		if cur in ["gold", "opal"]:
+		var opal := not sandbox and Game.style_strings >= Game.opal_strings()
+		var goal := "%s%s chest" % ["opal " if opal else "", cur]
+		if opal:
+			tc = TIER["opal"]
+		if cur == "gold":
 			goal += " " + clock_text(gold_deadline())
 		elif cur == "silver":
 			goal += " " + clock_text(silver_deadline())

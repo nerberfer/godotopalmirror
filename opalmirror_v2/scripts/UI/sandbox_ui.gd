@@ -58,6 +58,7 @@ func _ready() -> void:
 
 func open() -> void:
 	visible = true
+	_refresh_style()
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_refresh_weapon()
@@ -371,7 +372,7 @@ func _build() -> void:
 	# header
 	var top := HBoxContainer.new()
 	outer.add_child(top)
-	top.add_child(_label("Sandbox", 12, C_GOLD))
+	top.add_child(_label("Sandbox" if Game.sandbox else "Dev menu", 12, C_GOLD))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -386,7 +387,7 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.clip_contents = true
 	outer.add_child(body)
-	for tname in TABS:
+	for tname in _tabs():
 		# each page scrolls, so long ones (World) don't run off the panel
 		var scroll := ScrollContainer.new()
 		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -405,6 +406,9 @@ func _build() -> void:
 		_tab_btns[tname] = tb
 	_build_weapon()
 	_build_right()
+	_build_style()
+	if not _pages.has(_tab):
+		_tab = "Items"
 	_show_tab(_tab)
 
 	# footer: one-line status + nav buttons
@@ -422,7 +426,12 @@ func _build() -> void:
 	foot.add_child(_button("Close", close))
 
 
-const TABS := ["Items", "Enemies", "Player", "World"]
+const TABS := ["Items", "Enemies", "Player", "Style", "World"]
+
+## The tabs this menu shows: in a dev run (a real run started past floor 1) the world
+## generation tab is left out; it only rebuilds the sandbox.
+func _tabs() -> Array:
+	return TABS if Game.sandbox else TABS.filter(func(t): return t != "World")
 var _pages: Dictionary = {}
 var _tab_btns: Dictionary = {}
 static var _tab := "Items"       # remembered while the sandbox reloads
@@ -524,6 +533,15 @@ func _build_right() -> void:
 	spawn.add_child(_button("Kill all", _kill_all))
 
 	r = _pages["Player"]
+	if Game.sandbox:                                 # a class switch restarts the sandbox
+		_build_class_row(r)
+	_build_cheats(r)
+	if not _pages.has("World"):
+		return
+	_build_world()
+
+
+func _build_class_row(r: VBoxContainer) -> void:
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 2)
 	r.add_child(crow)
@@ -536,6 +554,9 @@ func _build_right() -> void:
 		cb.toggled.connect(func(_on: bool): _pick_class(id))
 		cb.mouse_entered.connect(func(): _popup.show_for(cb, "[b]%s[/b] (%s)\n%s\n%s\n[color=#a8a2b4]Restarts the sandbox with that class's kit.[/color]" % [cdef.name, cdef.offhand, cdef.desc, cdef.passive]))
 		crow.add_child(cb)
+
+
+func _build_cheats(r: VBoxContainer) -> void:
 	r.add_child(_label("Cheats for testing.", 9, C_DIM))
 	var pl := HBoxContainer.new()
 	pl.add_theme_constant_override("separation", 3)
@@ -551,7 +572,9 @@ func _build_right() -> void:
 			Game.add_xp(Game.xp_need() - Game.xp)
 		_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])))
 
-	r = _pages["World"]
+
+func _build_world() -> void:
+	var r: VBoxContainer = _pages["World"]
 	r.add_child(_label("Theme (reloads the sandbox)", 9, C_DIM))
 	var tflow := HFlowContainer.new()
 	tflow.add_theme_constant_override("h_separation", 2)
@@ -637,6 +660,74 @@ func _build_right() -> void:
 		vb.mouse_entered.connect(func(): _popup.show_for(vb, "[b]Floor %d vault[/b]\nRebuild the north room as this floor's jump puzzle. Deeper floors are taller, with more of your class's challenges and wall-jump chimneys." % f))
 		vflow.add_child(vb)
 
+
+
+# ---- style rank ----
+var _unlock_btns: Array = []
+var _rank_btns: Array = []
+var _style_info: Label
+
+func _build_style() -> void:
+	var r: VBoxContainer = _pages["Style"]
+	r.add_child(_label("Strikes unlocked this run (opal chests teach them in this order)", 9, C_DIM))
+	var urow := HBoxContainer.new()
+	urow.add_theme_constant_override("separation", 2)
+	r.add_child(urow)
+	for i in Game.STYLE_UNLOCKS.size() + 1:
+		var nm: String = "None" if i == 0 else "+ " + String(Game.STYLE_UNLOCKS[i - 1]).capitalize()
+		var b := _chip(nm, C_TEXT)
+		b.toggled.connect(func(_on: bool):
+			Game.style_unlocks = i
+			_say("Strikes unlocked: %s." % ("none" if i == 0 else ", ".join(Game.STYLE_UNLOCKS.slice(0, i))))
+			_refresh_style())
+		urow.add_child(b)
+		_unlock_btns.append(b)
+	r.add_child(_label("Style rank now (it still rises, drops and slips as you play)", 9, C_DIM))
+	var rrow := HBoxContainer.new()
+	rrow.add_theme_constant_override("separation", 2)
+	r.add_child(rrow)
+	for i in Game.STYLE_RANKS.size():
+		var b := _chip(Game.STYLE_RANKS[i], C_GOLD)
+		b.toggled.connect(func(_on: bool):
+			var m := _melee()
+			if m:
+				m.rank = i
+				m._rank_t = MeleeCombo.RANK_HOLD
+			_refresh_style())
+		rrow.add_child(b)
+		_rank_btns.append(b)
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 3)
+	r.add_child(arow)
+	arow.add_child(_button("+1 max string", func():
+		Game.style_strings += 1
+		_refresh_style()))
+	arow.add_child(_button("Reset strings", func():
+		Game.style_strings = 0
+		_refresh_style()))
+	arow.add_child(_button("+3 reforge charges", func():
+		Game.reforge_charges += 3
+		_refresh_style()))
+	_style_info = _label("", 9, C_DIM)
+	r.add_child(_style_info)
+
+
+func _melee() -> MeleeCombo:
+	var p := get_tree().get_first_node_in_group("Player")
+	return p.get("melee") if p else null
+
+
+func _refresh_style() -> void:
+	if _style_info == null:
+		return
+	for i in _unlock_btns.size():
+		(_unlock_btns[i] as Button).set_pressed_no_signal(i == Game.style_unlocks)
+	var m := _melee()
+	var rk: int = m.rank if m else 0
+	for i in _rank_btns.size():
+		(_rank_btns[i] as Button).set_pressed_no_signal(i == rk)
+	_style_info.text = "Max-rank strings this floor: %d of %d for the opal chest.  Reforge charges: %d.  Opal chests since all strikes: %d." % [
+		Game.style_strings, Game.opal_strings(), Game.reforge_charges, Game.style_mastery]
 
 
 # ---- widgets ----

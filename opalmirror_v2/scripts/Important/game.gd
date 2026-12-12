@@ -47,6 +47,9 @@ const STYLE_UNLOCKS := ["dash", "jump", "slide"]   # Encore comes after these (n
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
 var style_strings := 0          # strings at your max rank this floor
+var style_mastery := 0          # opal chests earned after every strike was unlocked (raises the requirement)
+var reforge_charges := 0        # opal chest reward once every strike is unlocked: reroll one item's bonuses
+const OPAL_CHARGES := {"gold": 3, "silver": 2, "bronze": 1}
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
@@ -100,7 +103,7 @@ const KEYBINDS := [
 	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
 	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
 	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
-	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
+	["salvage", "Salvage (in inventory)"], ["reforge", "Reforge item (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
 ]
 const BINDS_PER_ACTION := 2
 var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
@@ -229,6 +232,8 @@ func new_run() -> void:
 	floor_num = 1
 	style_unlocks = 0
 	style_strings = 0
+	style_mastery = 0
+	reforge_charges = 0
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0
@@ -268,11 +273,40 @@ func special_unlocked(ctx: String) -> bool:
 	return i < 0 or i < style_unlocks
 
 
-## Max-rank strings the opal chest needs, by your skill level (unlocks): 1 with nothing
-## unlocked, 2 with dash, then OPAL_STRINGS. (Early floors hold little enemy health: floor 1
-## about 290, floor 2 about 530, and a full string does 70-200.)
+## Max-rank strings an opal chest needs, by your skill level: 1 with nothing unlocked, 2 with
+## dash, then OPAL_STRINGS; once every strike is unlocked, one more for each opal chest since.
+## (Early floors hold little enemy health: floor 1 about 290, floor 2 about 530, and a full
+## string does 70-200.)
 func opal_strings() -> int:
-	return mini(style_unlocks + 1, OPAL_STRINGS)
+	if style_unlocks < STYLE_UNLOCKS.size():
+		return mini(style_unlocks + 1, OPAL_STRINGS)
+	return OPAL_STRINGS + style_mastery
+
+
+## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.
+## Returns what to tell the player.
+func opal_reward(grade: String) -> String:
+	var learned := style_unlock_next()
+	if learned != "":
+		return "%s STRIKE LEARNED\n%s + attack, on the beat" % [learned.to_upper(), learned.capitalize()]
+	style_mastery += 1
+	var n: int = OPAL_CHARGES.get(grade, 1)
+	reforge_charges += n
+	return "+%d REFORGE CHARGE%s\n%s in the inventory rerolls an item's bonuses" % [n, "" if n == 1 else "S", key_name("reforge")]
+
+
+## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
+func reforge_item(item) -> String:
+	if reforge_charges <= 0:
+		return "No reforge charges"
+	if item == null or int(ItemDB.RARITIES[int(item.rarity)].affixes) <= 0:
+		return "Nothing to reroll on that item"
+	ItemDB.reroll_affixes(item)
+	reforge_charges -= 1
+	recalc()
+	inventory_changed.emit()
+	Sfx.play("merchant_reroll")
+	return ""
 
 
 ## The highest style rank your unlocks let you reach (1 Swift .. 4 Unbroken).
@@ -810,6 +844,11 @@ func _init_keybinds() -> void:
 		var kk := InputEventKey.new()
 		kk.physical_keycode = KEY_R     # near WASD (R also restarts, but only on the death screen)
 		InputMap.action_add_event("skills", kk)
+	if not InputMap.has_action("reforge"):
+		InputMap.add_action("reforge")
+		var fk := InputEventKey.new()
+		fk.physical_keycode = KEY_F
+		InputMap.action_add_event("reforge", fk)
 	if not InputMap.has_action("salvage"):
 		InputMap.add_action("salvage")
 		var x := InputEventKey.new()

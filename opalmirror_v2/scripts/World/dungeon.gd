@@ -1678,16 +1678,16 @@ func _full_clear() -> void:
 	if _portal and not _portal.awake:
 		_portal.set_awake(true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
-	if tier == "gold" and not Game.sandbox and Game.style_strings >= Game.opal_strings():
-		tier = "opal"                                # gold time and enough max-rank strings
+	var opal := not Game.sandbox and Game.style_strings >= Game.opal_strings()   # enough max-rank strings
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
-	hud.show_message("FULL CLEAR  -  %s CHEST\ncleared in %s" % [tier.to_upper(), _clock(_clear_t)])
+	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])
 	var c = CHEST_SCENE.instantiate()
 	c.tier = tier
+	c.opal = opal
 	entities.add_child(c)
 	c.global_position = _clear_chest_spot()
-	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS[tier], 24, 4.0)
+	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS["opal" if opal else tier], 24, 4.0)
 
 
 ## The vault chest was opened: more time for the clear chest (before the clear only).

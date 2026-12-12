@@ -156,7 +156,7 @@ func _ready() -> void:
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
-	if Game.sandbox:
+	if Game.sandbox or Game.dev_run:                 # dev runs (started past floor 1) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
 		_sandbox_ui.closed.connect(func(): _menu_open = false)
@@ -782,7 +782,7 @@ func _update_style(delta: float) -> void:
 func style_string(n: int) -> void:
 	_style_flash = 1.0
 	if not Game.sandbox and n == Game.opal_strings():
-		show_pickup("Opal chest ready: clear in gold time", C_OPAL)
+		show_pickup("Opal chest ready: clear the floor", C_OPAL)
 
 
 ## A new string started: clear the list.
