@@ -17,13 +17,18 @@ uniform float wall_fade = 0.7;       // metres over which it thins toward a wall
 uniform vec2 sim_origin;
 uniform float sim_size = 25.6;
 uniform float height = 0.9;          // the fog's top above the floor (m)
-uniform float thickness = 0.09;      // opacity of one sheet at full density, in full light (wispy: it builds up only where it pools)
+uniform float thickness = 0.0765;      // opacity of one sheet at full density, in full light (wispy: it builds up only where it pools)
 uniform vec3 tint = vec3(0.86, 0.84, 0.80);
 uniform float drift_speed = 0.06;
 uniform int n_lights = 0;
 uniform vec4 light_pr[12];           // world position, range
 uniform vec4 light_ce[12];           // colour x energy
 uniform float glow = 0.9;            // how strongly light makes the fog visible
+// the aura's rim: where the fog has drawn back from the player its heaped edge holds a faint
+// cold opal light of its own, even in the dark
+uniform vec4 aura;                   // player x, z, ring radius, strength 0..1
+uniform float rim_glow = 0.02;       // opacity of one sheet's rim light
+uniform vec3 opal = vec3(0.80, 0.86, 0.92);
 
 varying vec3 wp;
 varying float layer;
@@ -60,7 +65,18 @@ void fragment() {
 	float dens = 1.0;
 	if (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) {
 		float edge = smoothstep(0.0, 0.08, min(min(suv.x, suv.y), min(1.0 - suv.x, 1.0 - suv.y)));
-		dens = mix(1.0, texture(sim, suv).b, edge);
+		// feather the cleared edge: sample the sim through a slow wispy warp and blur it over
+		// about half a metre, so the fog thins into the clearing instead of ending in a line
+		vec2 wv = vec2(texture(noise, xz * 0.35 + vec2(t * 1.7, layer * 0.5)).r,
+			texture(noise, xz * 0.35 + vec2(5.3 - t * 1.2, 2.1 + layer * 0.5)).r) - 0.5;
+		vec2 su = suv + wv * (0.9 / sim_size);
+		float b = 0.55 / sim_size;
+		float sd = texture(sim, su).b * 0.28
+			+ (texture(sim, su + vec2(b, 0.0)).b + texture(sim, su - vec2(b, 0.0)).b
+			+ texture(sim, su + vec2(0.0, b)).b + texture(sim, su - vec2(0.0, b)).b) * 0.12
+			+ (texture(sim, su + vec2(b, b) * 1.6).b + texture(sim, su - vec2(b, b) * 1.6).b
+			+ texture(sim, su + vec2(b, -b) * 1.6).b + texture(sim, su - vec2(b, -b) * 1.6).b) * 0.06;
+		dens = mix(1.0, sd * sd * (3.0 - 2.0 * sd) * 0.6 + sd * 0.4, edge);
 	}
 	// light from the nearest torches and braziers
 	vec3 lit = vec3(0.0);
@@ -71,6 +87,25 @@ void fragment() {
 	}
 	float lum = dot(lit, vec3(0.3, 0.55, 0.15));
 	float a = thickness * body * profile * dens * clamp(lum * glow, 0.0, 1.0);
+	// the rim light: where the sim's fog changes fastest (the edge of what's been cleared), near you
+	float ga = 0.0;
+	vec3 gc = opal;
+	if (aura.w > 0.01 && aura.z > 0.05) {
+		float da = length(xz - aura.xy);
+		float by = aura.w * (1.0 - smoothstep(aura.z * 1.3, aura.z * 1.9 + 0.6, da));
+		if (by > 0.0) {
+			float e = 0.3 / sim_size;
+			float gx = texture(sim, suv + vec2(e, 0.0)).b - texture(sim, suv - vec2(e, 0.0)).b;
+			float gz = texture(sim, suv + vec2(0.0, e)).b - texture(sim, suv - vec2(0.0, e)).b;
+			float edge = smoothstep(0.06, 0.45, length(vec2(gx, gz)));
+			float low = 1.0 - smoothstep(0.15, 0.6, hm);
+			ga = rim_glow * edge * by * low * (0.4 + 0.6 * body) * smoothstep(0.35, 0.95, open);
+			// opal: milky, cold, only a breath of colour shifting through it
+			float hue = n2 * 1.7 + layer * 0.3 + TIME * 0.05;
+			vec3 fire = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
+			gc = mix(opal, fire, 0.05);
+		}
+	}
 	// thin out only where a sheet meets the eye, so it never fills the screen, but the fog
 	// round your feet stays (you see it part as you move)
 	float near = smoothstep(0.1, 0.6, CAMERA_POSITION_WORLD.y - wp.y) * smoothstep(0.2, 0.9, length(wp - CAMERA_POSITION_WORLD));
@@ -88,6 +123,7 @@ void fragment() {
 	// lies over doesn't, or the thick low sheets would all but vanish
 	float rising = smoothstep(-0.04, 0.04, scene_w.y - wp.y);
 	near *= mix(1.0, smoothstep(0.0, soft, length(scene_w - wp)), rising);
-	ALBEDO = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.7;
-	ALPHA = a * near;
+	vec3 torch = tint * lit / max(lum, 1e-3) * min(lum, 1.6) * 0.63;
+	ALBEDO = (torch * a + gc * ga) / max(a + ga, 1e-4);
+	ALPHA = (a + ga) * near;
 }
