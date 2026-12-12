@@ -28,6 +28,8 @@ var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
+var swing_len := 2.0       # 3D swings: strike length x this (wind-up and carry a share of it), same beat (F1 Style tab)
+var swing_cam := 1.0       # 3D swings: how much the camera rolls and dips with the swing, 0 = off (F1 Style tab)
 var dev_run := false      # a developer run: F1 dev menu, no best-run records     # test arena: no floors, spawn things from the F1 panel
 var god := false         # sandbox: ignore damage
 var player_class := "guardian"   # picked before each run (ItemDB.CLASSES): decides the off-hand

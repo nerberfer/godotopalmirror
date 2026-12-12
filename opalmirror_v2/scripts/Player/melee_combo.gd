@@ -697,6 +697,8 @@ func _start_step() -> void:
 	_shape = SHAPES[_shape_id]
 	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
 		_shape = _flipped(_shape)                    # start on the side the blade is on
+	if _shape.has("path") and Game.swing3d:
+		_step = _stretched(_step)
 	_rings_done = 0
 	_missed = false
 	_charge_k = 0.0
@@ -770,6 +772,7 @@ func _start_step() -> void:
 # ---------------- per frame ----------------
 
 func _physics_process(delta: float) -> void:
+	_update_swing_cam()
 	_roll = move_toward(_roll, 0.0, delta * 0.9)
 	var want := _roll if Game.settings.screen_shake else 0.0
 	if player and player.camera and want != _roll_applied:
@@ -1513,6 +1516,44 @@ func _strike_k(u: float) -> float:
 	if _shape.has("path") and Game.swing3d:
 		return u * (0.4 + 0.6 * u)
 	return _ease_in_out(u)
+
+
+## A 3D swing spends more of its beat visibly swinging: the strike lasts Game.swing_len times
+## as long (at most STRETCH_MAX of step time), the wind-up and carry a share of that. The beat
+## stays the same; there is just less waiting in it (the wind-up drifts less to fill it).
+const STRETCH_MAX := 0.26
+func _stretched(st: Dictionary) -> Dictionary:
+	var L := clampf(float(Game.swing_len), 1.0, 2.5)
+	var d := st.duplicate()
+	d.active = minf(float(st.active) * L, maxf(float(st.active), STRETCH_MAX))
+	d.wind = float(st.wind) * (1.0 + 0.4 * (L - 1.0))
+	d.follow = float(st.follow) * (1.0 + 0.5 * (L - 1.0))
+	return d
+
+
+## Where the camera leans with a 3D swing, -1..1 across (x) and up (y), read by Player each
+## frame: a little the other way while winding up (the body coiling), sweeping with the blade
+## through the strike, held through the carry, then easing home.
+var swing_cam := Vector2.ZERO
+func _update_swing_cam() -> void:
+	if not (_shape.has("path") and Game.swing3d) or phase in ["", "charge"]:
+		swing_cam = Vector2.ZERO
+		return
+	var d: Vector2 = (_shape.to as Vector2) - (_shape.from as Vector2)
+	d = d / maxf(d.length(), 1.0)
+	var k := 0.0
+	match phase:
+		"wind":
+			k = -0.35 * _ease_in_out(clampf(_t / maxf(_wind_len, 0.001), 0.0, 1.0))
+		"active", "glance":
+			k = lerpf(-0.35, 1.0, _strike_k(clampf(_t / float(_step.active), 0.0, 1.0)))
+		"follow":
+			k = lerpf(1.0, 0.75, _ease_out(clampf(_t / float(_step.follow), 0.0, 1.0)))
+		"hold":
+			k = 0.6
+		_:
+			k = 0.0
+	swing_cam = Vector2(d.x, d.y) * k
 
 
 func _full_pose(p: Array) -> Array:

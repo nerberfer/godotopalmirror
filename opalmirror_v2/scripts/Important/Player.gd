@@ -231,6 +231,10 @@ const FOV_CHANGE = 1.5
 var gravity = 9.8
 var alive := true
 var _shake := 0.0
+var _swing_cam := Vector2.ZERO     # eased MeleeCombo.swing_cam
+var _swing_roll_was := 0.0         # the swing roll added to camera.rotation.z last frame
+const SWING_CAM_ROLL := 4.0        # degrees of roll at full swing (x Game.swing_cam)
+const SWING_CAM_DIP := 0.035       # metres the view dips/rises with a vertical swing
 var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
 var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
@@ -327,6 +331,11 @@ func _process(delta):
 	else:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
+	# the camera moves with a 3D swing (MeleeCombo.swing_cam: x across, y up, -1..1): the view
+	# rolls with it and dips a touch, eased so it trails the weapon like a body behind the arm
+	var sc: Vector2 = melee.swing_cam * float(Game.swing_cam) if Game.settings.screen_shake else Vector2.ZERO
+	_swing_cam = _swing_cam.lerp(sc, minf(delta * 12.0, 1.0))
+	camera.v_offset += _swing_cam.y * SWING_CAM_DIP
 
 
 ## Mouse look reads straight from the main window, because the 3D world is
@@ -749,7 +758,9 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 			_slide_dust_t = 0.05
 			FX.burst(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
 	if alive:
-		camera.rotation.z = lerpf(camera.rotation.z, roll, delta * 10.0)
+		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
+		camera.rotation.z = lerpf(camera.rotation.z - _swing_roll_was, roll, delta * 10.0) + swing_roll
+		_swing_roll_was = swing_roll
 	viewmodel.set_crouch(1.0 if _sliding else (0.6 if _crouching else 0.0))
 	# FOV widens with speed, plus a kick on dashes and wall jumps
 	var spd := clampf(Vector2(velocity.x, velocity.z).length(), 0.5, run_speed * 2.5)
