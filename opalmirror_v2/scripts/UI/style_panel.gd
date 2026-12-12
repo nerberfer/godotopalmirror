@@ -20,6 +20,8 @@ var hits := 0
 var moves := 0
 var mult := 1.0
 var flawless := 0                 # Flawless hits in the last string
+var encores := 0                  # Encore loops in the last string (shown from the first)
+const C_ENCORE := Color(1.0, 0.7, 0.86)
 var goal := ""                    # the string the opal chest wants ("" hides the opal block)
 var strings := 0                  # opal strings landed this floor...
 var need := 1                     # ...of this many
@@ -38,21 +40,26 @@ func _draw() -> void:
 	for i in n:
 		var cx := r - PIP - (n - 1 - i) * PIP_GAP
 		_pip(Vector2(cx, 25.0), i <= rank, C_GOLD, C_EMPTY, i == rank)
-	var stats := "%d hit%s%s%d move%s%s×%.2f" % [hits, "" if hits == 1 else "s", SEP, moves, "" if moves == 1 else "s", SEP, mult]
+	var stats := "%d move%s%s×%.2f" % [moves, "" if moves == 1 else "s", SEP, mult]   # (hits: the combo line)
 	_text(font, stats, r, 39.0, small, C_DIM)
 	# the string's total, as the popup says it ("Combo x5"), and its Flawless hits in gold
 	var fl := "%d flawless" % flawless
 	var fl_left := _text(font, fl, r, 49.0, small, C_GOLD if flawless > 0 else C_DIM)
 	_text(font, "Combo x%d" % hits + SEP, fl_left, 49.0, small, Color(0.93, 0.9, 0.84))
+	var y := 0.0                                     # how far the opal block moves down
+	if encores > 0:                                  # the string has looped: its Encore count, big, in its colour
+		_text(font, "Encore x%d" % encores, r, 60.0, Game.font_px(12), C_ENCORE)
+		y = 11.0
 	if goal == "":
 		return
-	# opal chest: label, then one diamond per string needed
+	# opal chest on one line: the string it wants, then "opal chest" and one diamond per string
+	# needed (one line, not two, so the Encore line still clears the string list below)
 	var px := r - PIP
 	for i in range(need - 1, -1, -1):
-		_pip(Vector2(px - (need - 1 - i) * PIP_GAP, 58.0), i < strings, C_OPAL, C_OPAL_EMPTY, false)
+		_pip(Vector2(px - (need - 1 - i) * PIP_GAP, 58.0 + y), i < strings, C_OPAL, C_OPAL_EMPTY, false)
 	var left := px - (need - 1) * PIP_GAP - PIP - 5.0
-	_text(font, "opal chest", left, 61.0, small, C_OPAL)
-	_text(font, goal, r, 71.0, small, C_DIM)
+	left = _text(font, "opal chest", left, 61.0 + y, small, C_OPAL)
+	_text(font, goal + SEP, left, 61.0 + y, small, C_DIM)
 
 
 ## A diamond: filled, or just its outline; `ring` adds a white outline (your rank).

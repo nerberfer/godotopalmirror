@@ -780,7 +780,7 @@ func _build_style(root: Control) -> void:
 	_style_box.add_child(_style_panel)
 	_combo_list = ComboList.new()                    # the last string: bottom-right corner
 	_combo_list.custom_minimum_size = Vector2(200, 80)
-	_place(_combo_list, Vector2(1, 1), Vector2(-206, -83))
+	_place(_combo_list, Vector2(1, 1), Vector2(-206, -80))
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
@@ -819,7 +819,8 @@ func _update_style(delta: float) -> void:
 	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
-	sp.goal = "" if Game.sandbox else STYLE_GOALS[Game.style_cap()]
+	sp.encores = _str_encores
+	sp.goal = STYLE_GOALS[Game.style_cap()]          # shown in the sandbox too, to practise the checks
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
 	sp.flash = _style_flash
@@ -829,8 +830,8 @@ func _update_style(delta: float) -> void:
 ## A string counting toward the opal chest landed: the rank flashes opal.
 func style_string(n: int) -> void:
 	_style_flash = 1.0
-	if not Game.sandbox and n == Game.opal_strings():
-		show_pickup("Opal chest ready: clear the floor", C_OPAL)
+	if n == Game.opal_strings():
+		show_pickup("Opal chest ready" if Game.sandbox else "Opal chest ready: clear the floor", C_OPAL)
 
 
 ## A new string started: clear the list.
