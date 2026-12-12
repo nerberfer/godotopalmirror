@@ -70,8 +70,8 @@ const HIT_FROM := 0.3            # the blade must be this far along its path bef
 const WALL_FROM := 0.2           # ...or glance off a wall
 const TEMPO := 0.4               # default combo speed (x attack speed); a moveset's "tempo" overrides it
                                  # swings with a beat window you can actually aim for
-const CLICK_EARLY := 0.08        # s: the click window opens this long before the blade reaches the target...
-const CLICK_LATE := 0.35         # ...and closes this long after (hit-stop on top): you click in response to the hit
+const CLICK_EARLY := 0.15        # s: the click window opens this long before the next swing can start (the end
+const CLICK_LATE := 0.25         # of the follow-through) and closes this long after (hit-stop on top)
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
@@ -303,7 +303,7 @@ func ring_state() -> Dictionary:
 		return {"mode": "charge", "k": _charge_t / CHARGE_TIME, "late": _charge_t > CHARGE_TIME + CLICK_LATE}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
-	var d := (_clock - _contact) / maxf(_speed, 0.001)          # real seconds from contact
+	var d := -beat_in()                                          # real seconds from the cue
 	if d < 0.0:
 		var k := 1.0 + d / APPROACH
 		return {"mode": "approach", "k": k} if k > 0.0 else {"mode": ""}
@@ -314,13 +314,20 @@ func ring_state() -> Dictionary:
 	return {"mode": ""}
 
 
-## The beat is the moment the blade reaches its target. A click counts from just before it to a
-## moment after (you click in response to the hit).
+## The click cue is the moment the next swing can start: the end of this one's follow-through.
+## A click counts from a moment before it to a moment after. (The hits themselves still land on
+## the steady beat: the next wind-up stretches so contact comes one beat after the last.)
 func _on_the_beat() -> bool:
 	if phase in ["", "glance"]:
 		return false
-	var d := _clock - _contact
-	return d >= -CLICK_EARLY * _speed and d <= CLICK_LATE * _speed
+	var d := -beat_in()
+	return d >= -CLICK_EARLY and d <= CLICK_LATE
+
+
+## Real seconds until the click cue (negative once it has passed).
+func beat_in() -> float:
+	var cue := _wind_len + _charge_step + float(_step.active) + float(_step.follow)
+	return (cue - _clock) / maxf(_speed, 0.001)
 
 
 ## A dash/jump/slide counts from just before contact, through the follow-through, a moment into the hold.

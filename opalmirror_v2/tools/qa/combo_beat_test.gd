@@ -1,6 +1,6 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
-##   timed:  clicks 0.12 s after the blade lands (on the beat) -> streak, finisher, no stamina back (plain steps)
+##   timed:  clicks 0.05 s after the next swing can start (on the beat) -> streak, finisher, no stamina back (plain steps)
 ##   mixed:  dashes on step 1's hit and jumps late in step 2's follow-through, each followed by a click 0.15 s later
 ##           -> steps 2 and 3 come out as dash and air specials, step 3 is the finisher (variety
 ##           bonus), stamina back
@@ -159,13 +159,13 @@ func _physics_process(delta: float) -> bool:
 					m.press()
 					_pressed_this_step = true
 				elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed_this_step \
-						and (m._clock - m._contact) / m._speed >= 0.12:
-					m.press()                     # on the beat: reacting to the hit, 0.12 s after it
+						and m.beat_in() <= -0.05:
+					m.press()                     # on the beat: just after the next swing can start
 					_pressed_this_step = true
 			if _cur == "early" and m.phase == "":
 				m.press()
-			if _cur == "early" and m.phase == "wind" and not _pressed_this_step:
-				var d: float = (m._clock - m._contact) / m._speed
+			if _cur == "early" and m.phase in ["wind", "active", "follow"] and not _pressed_this_step:
+				var d: float = -m.beat_in()
 				if d > -(m.CLICK_EARLY + 0.1) and d < -(m.CLICK_EARLY + 0.03):
 					m.press()                     # too early: just before the window opens
 					_pressed_this_step = true
@@ -173,7 +173,7 @@ func _physics_process(delta: float) -> bool:
 				if m.phase == "" :
 					m.press()
 				elif m.phase in ["follow", "hold"] and m._contact_known and not _pressed_this_step \
-						and (m._clock - m._contact) / m._speed > m.CLICK_LATE + 0.05:
+						and -m.beat_in() > m.CLICK_LATE + 0.05:
 					m.press()                     # just after the click window: too late
 					_pressed_this_step = true
 			if m.phase == "wind" and m._t >= m._wind_len - 0.02:
