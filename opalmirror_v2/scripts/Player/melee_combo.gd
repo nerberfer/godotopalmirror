@@ -154,6 +154,7 @@ var _rank_t := 0.0               # s until the rank drops a level
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
+var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
 var _freeze := 0.0
@@ -509,6 +510,30 @@ func _style_finish() -> void:
 		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
+## Display names for the moves (combo popups and the string list).
+const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "wide": "Haymaker",
+	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
+	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram"}
+
+static func move_name(shape_id: String) -> String:
+	if MOVE_NAMES.has(shape_id):
+		return MOVE_NAMES[shape_id]
+	var n := shape_id.replace("_", " ")
+	return n.substr(0, 1).to_upper() + n.substr(1)
+
+
+## What's special about this step, for the popup: the move it came from, counter, charge.
+func _tags() -> Array:
+	var t: Array = []
+	if _ctx != "":
+		t.append({"dash": "Dash", "slide": "Slide", "air": "Jump", "down": "Jump"}.get(_ctx, _ctx.capitalize()))
+	if _step_counter:
+		t.append("Counter")
+	if _charge_k >= 1.0:
+		t.append("Charged")
+	return t
+
+
 ## Missed the beat or got hit: the style rank drops a level.
 func _rank_drop() -> void:
 	if rank > 0:
@@ -608,6 +633,8 @@ func _start_step() -> void:
 		_specials.clear()
 		_string_hits = 0
 		_string_counter = false
+		player.get_tree().call_group("HUD", "combo_string_start")
+	_step_counter = _counter_pending
 	if _counter_pending:
 		_string_counter = true
 		_counter_pending = false
@@ -980,6 +1007,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_rank_t = RANK_HOLD                      # timed hits keep the rank up
 		if _finisher:
 			_style_finish()
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher)
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now

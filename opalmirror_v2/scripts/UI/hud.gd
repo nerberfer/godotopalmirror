@@ -109,13 +109,12 @@ const C_OPAL := Color(0.62, 0.9, 1.0)
 const STYLE_GOALS := ["", "Full timed string", "Finisher with a dash strike",
 	"Finisher with two different strikes", "Finisher with all three strikes, or two and a counter"]
 var _style_box: Control
-var _style_name: Label
-var _style_fill: ColorRect
-var _style_goal: Label
-var _style_count: Label
-var _style_shown := -1
+var _style_panel: StylePanel
 var _style_flash := 0.0
 var _melee: MeleeCombo = null
+var _combo_list: ComboList
+var _combo_pop: Label
+var _combo_pop_tw: Tween
 
 
 ## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
@@ -731,37 +730,27 @@ func beat_miss() -> void:
 		_arcs.miss()
 
 
-## The style rank panel: right side, below the minimap.
+## The style rank panel: right side, below the minimap, with the string list under it.
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
-	_style_box.custom_minimum_size = Vector2(140, 50)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-146, -6))
+	_style_box.custom_minimum_size = Vector2(200, 150)
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -6))
 	root.add_child(_style_box)
-	_style_name = _label("", 16, C_STYLE)
-	_style_name.custom_minimum_size = Vector2(140, 0)
-	_style_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_box.add_child(_style_name)
-	var back := ColorRect.new()
-	back.color = Color(0.1, 0.09, 0.08, 0.8)
-	back.position = Vector2(80, 22)
-	back.size = Vector2(60, 3)
-	_style_box.add_child(back)
-	_style_fill = ColorRect.new()
-	_style_fill.color = C_STYLE
-	_style_fill.position = back.position
-	_style_fill.size = back.size
-	_style_box.add_child(_style_fill)
-	_style_goal = _label("", 6, C_STYLE_DIM)
-	_style_goal.custom_minimum_size = Vector2(140, 0)
-	_style_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_goal.position = Vector2(0, 26)
-	_style_box.add_child(_style_goal)
-	_style_count = _label("", 6, C_OPAL)
-	_style_count.custom_minimum_size = Vector2(140, 0)
-	_style_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_count.position = Vector2(0, 36)
-	_style_box.add_child(_style_count)
+	_style_panel = StylePanel.new()
+	_style_panel.size = Vector2(200, 70)
+	_style_box.add_child(_style_panel)
+	_combo_list = ComboList.new()
+	_combo_list.position = Vector2(0, 72)
+	_combo_list.size = Vector2(200, 80)
+	_style_box.add_child(_combo_list)
 	_ignore_mouse(_style_box)
+	# the per-hit popup just below and right of the reticle
+	_combo_pop = _label("", 6, C_STYLE_DIM)
+	_combo_pop.custom_minimum_size = Vector2(120, 0)
+	_place(_combo_pop, Vector2(0.5, 0.5), Vector2(10, 6))
+	_combo_pop.modulate.a = 0.0
+	root.add_child(_combo_pop)
+	_ignore_mouse(_combo_pop)
 
 
 func _update_style(delta: float) -> void:
@@ -774,30 +763,55 @@ func _update_style(delta: float) -> void:
 			_style_box.visible = false
 			return
 	_style_box.visible = not _menu_open
-	var r: int = _melee.rank
-	if r != _style_shown:
-		_style_shown = r
-		_style_name.text = Game.STYLE_RANKS[r]
-		_style_name.add_theme_color_override("font_color", C_STYLE if r > 0 else C_STYLE_DIM)
+	var m := _melee
+	var sp := _style_panel
 	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
-	if _style_flash > 0.0:
-		_style_name.add_theme_color_override("font_color", C_STYLE.lerp(C_OPAL, _style_flash))
-	var k: float = clampf(_melee._rank_t / MeleeCombo.RANK_HOLD, 0.0, 1.0) if r > 0 else 0.0
-	_style_fill.size.x = roundf(60.0 * k)
-	var cap := Game.style_cap()
-	_style_goal.text = "Max: " + STYLE_GOALS[cap]
-	if Game.sandbox:
-		_style_count.text = ""
-	else:
-		_style_count.text = "Opal chest  %d/%d" % [mini(Game.style_strings, Game.opal_strings()), Game.opal_strings()]
+	sp.rank = m.rank
+	sp.cap = Game.style_cap()
+	sp.timer = clampf(m._rank_t / MeleeCombo.RANK_HOLD, 0.0, 1.0) if m.rank > 0 else 0.0
+	sp.hits = m._string_hits
+	sp.moves = m._specials.size()
+	sp.mult = float(MeleeCombo.PERFECT_DMG[mini(m.streak - 1, MeleeCombo.PERFECT_DMG.size() - 1)]) if m.streak > 0 else 1.0
+	sp.goal = "Max: " + STYLE_GOALS[sp.cap]
+	sp.opal = "" if Game.sandbox else "Opal chest  %d/%d" % [mini(Game.style_strings, Game.opal_strings()), Game.opal_strings()]
+	sp.flash = _style_flash
+	sp.queue_redraw()
 
 
 ## A string at your max rank landed: the rank flashes opal.
 func style_string(n: int) -> void:
 	_style_flash = 1.0
-	_style_shown = -1
 	if not Game.sandbox and n == Game.opal_strings():
 		show_pickup("Opal chest ready: clear in gold time", C_OPAL)
+
+
+## A new string started: clear the list.
+func combo_string_start() -> void:
+	if _combo_list:
+		_combo_list.clear_rows()
+
+
+## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
+func combo_hit(count: int, move: String, tags: Array, finisher: bool) -> void:
+	if _combo_list == null:
+		return
+	var special := not tags.is_empty()
+	_combo_list.add_row(move + ("  " + " ".join(tags) if special else ""), special, finisher)
+	var text := "Combo x%d" % count
+	for t in tags:
+		text += " + " + String(t)
+	if finisher:
+		text += "  Finisher"
+	_combo_pop.text = text
+	_combo_pop.add_theme_color_override("font_color", C_STYLE if finisher else (C_OPAL if special else C_STYLE_DIM))
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 0.85
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.5).set_delay(0.35)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
