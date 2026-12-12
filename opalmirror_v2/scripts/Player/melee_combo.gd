@@ -219,7 +219,7 @@ func move_mult() -> float:
 
 
 ## The chain can go on from this step: not its last step, or (Encore learned) a timed finisher,
-## which then loops back to step 1 without ending the string.
+## which a move on the beat loops back to step 1 without ending the string (`_click_chains`).
 func _can_chain() -> bool:
 	if _broken:
 		return false
@@ -228,6 +228,13 @@ func _can_chain() -> bool:
 
 func _is_last() -> bool:
 	return step_i + 1 >= _chain().size()
+
+
+## A click can chain from this step. Encore only goes on through movement: after a finisher a
+## dash/jump/slide on the beat loops the string, a click ends it (Drayton: the click into step 1
+## felt confusing, chaining with movement felt very nice).
+func _click_chains() -> bool:
+	return not _broken and not _is_last()
 
 
 ## Attack pressed.
@@ -345,6 +352,8 @@ func ring_state() -> Dictionary:
 		return {"mode": "charge", "k": _charge_t / CHARGE_TIME, "late": _charge_t > CHARGE_TIME + CLICK_LATE}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
+	if not _click_chains():                                      # Encore: only a move goes on
+		return {"mode": "move"} if _move_on_beat() else {"mode": ""}
 	var d := -beat_in()                                          # real seconds from the cue
 	if d < 0.0:
 		var k := 1.0 + d / APPROACH
@@ -768,7 +777,7 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
-	if _missed and _buffered and _can_chain() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
+	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
 	match phase:
@@ -793,13 +802,13 @@ func _physics_process(delta: float) -> void:
 			_pose = _lerp_pose(_shape.strike, _shape.follow, k)
 			if _t >= float(_step.follow):
 				viewmodel.combo_trail(false)
-				if _buffered and _can_chain() and _perfect_next:
+				if _buffered and _click_chains() and _perfect_next:
 					_chain_next()
 				else:
 					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
 			_pose = _shape.follow
-			if _buffered and _can_chain() and _perfect_next:
+			if _buffered and _click_chains() and _perfect_next:
 				_chain_next()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
