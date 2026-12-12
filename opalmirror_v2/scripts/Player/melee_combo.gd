@@ -90,7 +90,8 @@ const ARM_TIME := 0.9            # s: a primed special stays ready this long, wh
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
-const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd+ timed step in a row)
+const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd timed step in a row)...
+const STREAK_STEP := 0.1         # ...and this much more for each one after (the sickle's 4th step, Encore)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
@@ -295,10 +296,20 @@ func _new_chain(sloppy: bool = false) -> void:
 func _beat_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m: float = float(PERFECT_DMG[mini(streak - 1, PERFECT_DMG.size() - 1)])
+	var m := streak_mult(streak)
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	return m
+
+
+## Damage multiplier for a streak of timed hits: PERFECT_DMG, then rising STREAK_STEP a hit,
+## so longer strings (a four-step chain, Encore) keep paying more.
+static func streak_mult(n: int) -> float:
+	if n <= 0:
+		return 1.0
+	if n <= PERFECT_DMG.size():
+		return float(PERFECT_DMG[n - 1])
+	return float(PERFECT_DMG[-1]) + STREAK_STEP * (n - PERFECT_DMG.size())
 
 
 ## True if the next step of the chain would be its last (so timing it makes a finisher).
@@ -646,7 +657,11 @@ func _start_step() -> void:
 	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * _tempo()
 	_perfect = _perfect_next
 	_perfect_next = false
-	streak = streak + 1 if _perfect else 0
+	# the streak counts every link of the chain: a special is two (the movement that set it up,
+	# then the attack), so working movement in raises the multiplier faster. An untimed special
+	# (an opener) still starts the streak with its movement.
+	var move_link := 1 if _ctx != "" else 0
+	streak = streak + 1 + move_link if _perfect else move_link
 	_finisher = _perfect and not _can_chain()
 	_cued = false
 	_refunded = false
@@ -985,7 +1000,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_string_hits += 1
 		if _finisher:
 			_style_finish()
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher)
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult())
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now

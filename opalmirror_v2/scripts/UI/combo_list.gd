@@ -5,8 +5,9 @@ class_name ComboList
 ## line joining the dots. Specials are opal, the finisher pale gold. It stays up until the next
 ## string starts, dimming a little once the string is over.
 
-const ROW := 11.0                 # px between rows
-const MAX_ROWS := 7               # the longest string before Encore; past that (Encore) the newest
+const ROW := 10.0                 # px between rows
+const MAX_ROWS := 8               # the longest string before Encore (a four-step chain, every step a
+                                  # special: four moves, four attacks); past that (Encore) the newest
                                   # links show under a faded "+N earlier", clear of the panel above
 const DOT_X := 3.0                # dot centre, from the right edge
 const HOLD := 2.5                 # s after the last hit before the list dims...

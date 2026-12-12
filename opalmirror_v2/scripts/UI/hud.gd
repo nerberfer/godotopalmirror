@@ -115,6 +115,9 @@ var _melee: MeleeCombo = null
 var _combo_list: ComboList
 var _combo_pop: Label
 var _combo_pop_tw: Tween
+var _str_hits := 0
+var _str_moves := 0
+var _str_mult := 1.0
 
 
 ## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
@@ -734,7 +737,7 @@ func beat_miss() -> void:
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -18))
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -22))
 	root.add_child(_style_box)
 	_style_panel = StylePanel.new()
 	_style_panel.size = Vector2(200, 70)
@@ -769,9 +772,9 @@ func _update_style(delta: float) -> void:
 	var sp := _style_panel
 	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
 	sp.rank = Game.style_rank()
-	sp.hits = m._string_hits
-	sp.moves = m._specials.size()
-	sp.mult = float(MeleeCombo.PERFECT_DMG[mini(m.streak - 1, MeleeCombo.PERFECT_DMG.size() - 1)]) if m.streak > 0 else 1.0
+	sp.hits = _str_hits                              # the last string's own numbers: moving after it
+	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
+	sp.mult = _str_mult
 	sp.goal = "" if Game.sandbox else STYLE_GOALS[Game.style_cap()]
 	sp.strings = mini(Game.style_strings, Game.opal_strings())
 	sp.need = Game.opal_strings()
@@ -788,18 +791,24 @@ func style_string(n: int) -> void:
 
 ## A new string started: clear the list.
 func combo_string_start() -> void:
+	_str_hits = 0
+	_str_moves = 0
+	_str_mult = 1.0
 	if _combo_list:
 		_combo_list.clear_rows()
 
 
 ## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
-func combo_hit(count: int, move: String, tags: Array, finisher: bool) -> void:
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0) -> void:
 	if _combo_list == null:
 		return
+	_str_hits = count
+	_str_mult = mult
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
 	if not moved.is_empty() or "Counter" in tags:
+		_str_moves += 1
 		var how: String = moved[0] if not moved.is_empty() else "Block"
 		_combo_list.add_row(how + (" counter" if "Counter" in tags else ""), true, false, true)
 	_combo_list.add_row(move + ("  Charged" if "Charged" in tags else ""), special, finisher)
