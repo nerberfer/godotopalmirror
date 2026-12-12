@@ -283,7 +283,9 @@ func move_mult() -> float:
 func _can_chain() -> bool:
 	if _broken:
 		return false
-	return not _is_last() or (_perfect and Game.special_unlocked("encore"))
+	# Encore only loops a clean string (Drayton, Dec 2026): every attack so far landed. After a
+	# whiff the finisher ends the string (a looped Encore then couldn't count for the opal chest)
+	return not _is_last() or (_perfect and _string_clean and Game.special_unlocked("encore"))
 
 
 func _is_last() -> bool:
