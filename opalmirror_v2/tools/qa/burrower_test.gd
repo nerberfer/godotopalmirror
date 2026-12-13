@@ -114,28 +114,44 @@ func _test_burrow() -> void:
 
 func _test_sweep_and_cadence() -> void:
 	var sweep = e.get_node("StateMachine/SandSweep")
-	for mode in ["stand", "slide", "jump", "dash clear"]:
+	for mode in ["stand", "slide", "jump", "dash clear", "left", "right"]:
 		_reset()
 		e.state_machine.transition_to("SandSweep")
 		sweep.process(0.86)
 		if mode == "stand":
 			var bounds: AABB = sweep._arc.mesh.get_aabb()
-			check("sweep warning arc", absf(bounds.size.x - 2.0 * 3.25 * sin(deg_to_rad(75.0))) < 0.01 and absf(bounds.size.z - 3.25) < 0.01)
+			check("sweep warning arc", absf(bounds.size.x - 8.0) < 0.01 and absf(bounds.size.z - 4.0) < 0.01)
 		if mode == "jump":
 			_move("jump")
 			p.global_position.y += 0.7
 		elif mode == "dash clear":
 			_move("dash")
-			p.global_position.z = -4.0
+			p.global_position.z = -4.5
 		elif mode == "slide":
 			_move("slide")
+		if mode in ["left", "right"]:
+			p.global_position.x += 2.0 if mode == "left" else -2.0
 		sweep.process(0.35)
 		if mode == "stand":
-			check("sweep impact crest", absf(sweep._arc.mesh.get_aabb().end.y - 0.55) < 0.01)
+			check("leading edge height", absf(sweep._edge.mesh.get_aabb().end.y - 0.55) < 0.01)
+		check("no simultaneous hit " + mode, p.health_component.health == hp and m._counter_kind == "")
+		sweep.process(0.11)
+		if mode in ["left", "right"]:
+			check("left hits before right " + mode, (p.health_component.health < hp) == (mode == "left"))
+		sweep.process(0.24)
 		var expected: String = {"jump": "jump", "dash clear": "dash"}.get(mode, "")
 		check("sweep " + mode, (p.health_component.health < hp) == (expected == "") and m._counter_kind == expected)
-		sweep.process(0.5)
-		check("sweep arc clears " + mode, sweep._arc == null)
+		sweep.process(0.6)
+		check("sweep arc clears " + mode, sweep._arc == null and sweep._edge == null)
+	_reset()
+	e.state_machine.transition_to("SandSweep")
+	sweep.process(0.86)
+	p.global_position.z = -5.0
+	sweep.process(0.76)
+	p.global_position = e.global_position + Vector3(-2.0, 1.0, 0.0)
+	sweep.process(0.1)
+	check("recovery does not hit", p.health_component.health == hp)
+	sweep.finish()
 	var chase = e.get_node("StateMachine/EnemyChase")
 	_reset()
 	chase._last_attack = "Bite"

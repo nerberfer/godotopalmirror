@@ -1,16 +1,19 @@
 extends EnemyAbility
 ## A low fan of sand. Jump above it or step clear of the marked sector.
-const REACH := 3.25
-const HALF_ANGLE := deg_to_rad(75.0)
+const REACH := 4.0
+const HALF_ANGLE := deg_to_rad(90.0)
 const CLEAR_HEIGHT := 0.55
 const ARC_SEGMENTS := 36
 const RIM_WIDTH := 0.22
 const FLOOR_OFFSET := 0.055
-const FLASH_TIME := 0.2
+const SWEEP_TIME := 0.4
+const EDGE_WIDTH := deg_to_rad(10.0)
 
 var _left := 0.0
 var _locked := false
 var _struck := false
+var _resolved := false
+var _edge: MeshInstance3D
 var _dir := Vector3.FORWARD
 var _sprite: QuadMesh
 var _arc: MeshInstance3D
@@ -29,8 +32,10 @@ func enter():
 	_left = windup
 	_locked = false
 	_struck = false
+	_resolved = false
 
 func process(delta: float):
+	var previous := _angle()
 	_left -= delta
 	if not enemy.player_alive():
 		finish()
@@ -40,41 +45,64 @@ func process(delta: float):
 	if not _locked and _left <= MeleeCombo.DODGE_TIME:
 		_locked = true
 		_dir = enemy.direction_to_player()
-		_show_arc(false)
-	if not _struck and _left <= 0.0:
-		_struck = true
-		_sprite.center_offset = Vector3.ZERO
-		enemy.lunge(0.45, _dir.rotated(Vector3.UP, HALF_ANGLE))
-		_show_arc(true)
-		_sweep(enemy.player)
-	if is_instance_valid(_arc):
+		_show_arc()
+	if _locked:
+		var p := enemy.player
+		var angle := _angle()
+		var target := p.global_position
+		if not _inside(target) and p.melee.can_evade() and _inside(p.melee.move_origin):
+			target = p.melee.move_origin
+		var target_angle := _angle_to(target)
+		var in_path := _inside(target) and target_angle >= angle - EDGE_WIDTH
+		enemy.strike_in = 99.0
+		if not _resolved and in_path and _left > -SWEEP_TIME:
+			var travel := maxf(target_angle - angle, 0.0) * SWEEP_TIME / (2.0 * HALF_ANGLE)
+			enemy.strike_in = maxf(_left, 0.0) + travel
+		if not _struck and _left <= 0.0:
+			_struck = true
+			_sprite.center_offset = Vector3.ZERO
+			_edge = _make_edge()
+			Sfx.play_at("whoosh_heavy", enemy.center(), 0.0, 0.9)
 		_arc.global_position = enemy.floor_point()
+		_arc_material.albedo_color.a = 0.35 if _struck else lerpf(0.45, 0.95, 1.0 - _left / MeleeCombo.DODGE_TIME)
 		if _struck:
-			_arc_material.albedo_color.a = clampf(1.0 + _left / FLASH_TIME, 0.0, 1.0)
-		else:
-			_arc_material.albedo_color.a = lerpf(0.45, 0.95, 1.0 - _left / MeleeCombo.DODGE_TIME)
-	if _left <= -0.45:
+			_edge.global_transform = Transform3D(Basis(Vector3.UP, atan2(-_dir.x, -_dir.z) + angle), enemy.floor_point())
+			if not _resolved and _left + delta >= -SWEEP_TIME and _inside(target) and target_angle >= previous - EDGE_WIDTH and target_angle <= angle:
+				_resolved = true
+				enemy.strike_in = 99.0
+				_sweep(p)
+			_edge.visible = _left > -SWEEP_TIME
+	if _left <= -(SWEEP_TIME + 0.45):
 		finish()
 
-## Draw the same 150-degree sector used by _inside. A solid rim shows where
-## the sweep ends. At impact the rim rises to the height a jump must clear.
-func _show_arc(impact: bool) -> void:
-	if not is_instance_valid(_arc):
-		_arc = MeshInstance3D.new()
-		_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_arc_material = StandardMaterial3D.new()
-		_arc_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_arc_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_arc_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_arc_material.vertex_color_use_as_albedo = true
-		_arc.material_override = _arc_material
-		enemy.add_child(_arc)
-		_arc.top_level = true
+func _angle() -> float:
+	return lerpf(-HALF_ANGLE, HALF_ANGLE, clampf(-_left / SWEEP_TIME, 0.0, 1.0))
+
+func _angle_to(pos: Vector3) -> float:
+	var offset := pos - enemy.global_position
+	offset.y = 0.0
+	return _dir.signed_angle_to(offset, Vector3.UP)
+
+func _make_effect(mesh: ImmediateMesh) -> MeshInstance3D:
+	var effect := MeshInstance3D.new()
+	effect.mesh = mesh
+	effect.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	effect.material_override = material
+	enemy.add_child(effect)
+	effect.top_level = true
+	return effect
+
+## The ground marker shows the full sector before its leading edge moves.
+func _show_arc() -> void:
 	var mesh := ImmediateMesh.new()
 	var floor := Vector3.UP * FLOOR_OFFSET
-	var fill := Color(0.9, 0.46, 0.13, 0.26 if impact else 0.15)
-	var edge := Color(1.0, 0.83, 0.40, 1.0 if impact else 0.85)
-	var crest := Color(1.0, 0.62, 0.19, 0.10)
+	var fill := Color(0.9, 0.46, 0.13, 0.15)
+	var edge := Color(1.0, 0.83, 0.40, 0.85)
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in ARC_SEGMENTS:
 		var a := _dir.rotated(Vector3.UP, lerpf(-HALF_ANGLE, HALF_ANGLE, float(i) / ARC_SEGMENTS))
@@ -86,12 +114,29 @@ func _show_arc(impact: bool) -> void:
 		_triangle(mesh, floor, inner_a, inner_b, fill, fill, fill)
 		_triangle(mesh, inner_a, outer_a, outer_b, fill, edge, edge)
 		_triangle(mesh, inner_a, outer_b, inner_b, fill, edge, fill)
-		if impact:
-			var top := Vector3.UP * (CLEAR_HEIGHT - FLOOR_OFFSET)
-			_triangle(mesh, outer_a, outer_b, outer_b + top, edge, edge, crest)
-			_triangle(mesh, outer_a, outer_b + top, outer_a + top, edge, crest, crest)
 	mesh.surface_end()
-	_arc.mesh = mesh
+	_arc = _make_effect(mesh)
+	_arc_material = _arc.material_override as StandardMaterial3D
+
+## A low, bright edge from the Burrower's body to the rim, with a short sand trail.
+func _make_edge() -> MeshInstance3D:
+	var mesh := ImmediateMesh.new()
+	var floor := Vector3.UP * FLOOR_OFFSET
+	var tip := floor + Vector3.FORWARD * REACH
+	var base := floor + Vector3.FORWARD * enemy.body_radius
+	var tail := floor + Vector3.FORWARD.rotated(Vector3.UP, -EDGE_WIDTH) * REACH
+	var top := Vector3.UP * (CLEAR_HEIGHT - FLOOR_OFFSET)
+	var gold := Color(1.0, 0.75, 0.3, 0.9)
+	var bright := Color(1.0, 0.96, 0.75, 1.0)
+	var dust := Color(0.94, 0.53, 0.15, 0.0)
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_triangle(mesh, base, tip, tip + top, gold, gold, bright)
+	_triangle(mesh, base, tip + top, base + top, gold, bright, bright)
+	_triangle(mesh, base, tail, tip, gold, dust, gold)
+	_triangle(mesh, base + top, tip + top, tail, bright, bright, dust)
+	mesh.surface_end()
+	return _make_effect(mesh)
+
 
 func _triangle(mesh: ImmediateMesh, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	mesh.surface_set_color(ca)
@@ -105,7 +150,7 @@ func _triangle(mesh: ImmediateMesh, a: Vector3, b: Vector3, c: Vector3, ca: Colo
 func _inside(pos: Vector3) -> bool:
 	var offset := pos - enemy.global_position
 	offset.y = 0.0
-	return offset.length() <= REACH and offset.dot(_dir) >= offset.length() * cos(HALF_ANGLE)
+	return offset.length() <= REACH and absf(_angle_to(pos)) <= HALF_ANGLE
 
 func _sweep(p: Player) -> void:
 	if _inside(p.global_position):
@@ -119,6 +164,10 @@ func _sweep(p: Player) -> void:
 		p.melee.try_evade()
 
 func exit():
+	if is_instance_valid(_edge):
+		_edge.hide()
+		_edge.queue_free()
+		_edge = null
 	if is_instance_valid(_arc):
 		_arc.hide()
 		_arc.queue_free()
