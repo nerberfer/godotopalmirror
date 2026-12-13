@@ -37,6 +37,9 @@ const SLIDE_BOOST = 2.0        # Ctrl / C (always available; "Long slide" boots 
 const SLIDE_FRICTION = 4.5
 const SLIDE_MIN_SPEED = 3.5
 const SLIDE_MAX_TIME = 0.5
+const SLIDE_STAIR_SNAP := STEP_UP_DASH
+const SLIDE_DOWNHILL_GRACE := 0.14
+const SLIDE_DOWNHILL_CAP := 15.0
 const SLIDE_CAP = 1.1          # a slide from a run tops out at this x run speed...
 const SLIDE_BOOST_CD = 1.5     # ...and the boost only comes back after this long, so slide-spam is slower than running
 const LONG_SLIDE_BOOST = 3.0
@@ -127,6 +130,7 @@ var _air_jumps := 0
 var _jump_cut_ok := false      # the current rise came from a jump (so releasing Space can shorten it)
 var _sliding := false
 var _slide_t := 0.0
+var _slide_downhill_t := 0.0
 var _slide_boost_cd := 0.0
 var _crouching := false
 var _wall_n := Vector3.ZERO
@@ -573,7 +577,7 @@ func _physics_process(delta):
 		run_speed *= CROUCH_SPEED
 	var sled := false
 	if _sliding:
-		_slide_t += delta
+		_slide_downhill_t = maxf(0.0, _slide_downhill_t - delta)
 		var fn := get_floor_normal() if on_floor else Vector3.UP
 		var slope := Vector2(fn.x, fn.z)
 		sled = blocking and on_floor and slope.length() > 0.1
@@ -581,13 +585,17 @@ func _physics_process(delta):
 			hv += slope.normalized() * gravity * slope.length() * SLED_GRIP * delta
 			hv = hv.limit_length(SLED_MAX)
 			_sled_t = 0.4
-		var mag := hv.length() if sled else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
+		var step_below := not on_floor and velocity.y <= 0.0 and _slide_has_step_below()
+		var downhill := step_below or (on_floor and (slope.dot(hv.normalized()) > 0.01 or _slide_downhill_t > 0.0))
+		if not sled and not downhill:
+			_slide_t += delta
+		var mag := hv.length() if sled or downhill else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
 		if dir2 != Vector2.ZERO and hv.length() > 0.1:
 			hv = hv.normalized().slerp(dir2, minf(1.0, 1.5 * delta)) * mag
 		else:
 			hv = hv.normalized() * mag if hv.length() > 0.1 else Vector2.ZERO
 		var max_t: float = LONG_SLIDE_TIME if st.long_slide else SLIDE_MAX_TIME
-		if not Input.is_action_pressed("slide") or (not sled and (mag < SLIDE_MIN_SPEED or _slide_t > max_t)) or not on_floor:
+		if not Input.is_action_pressed("slide") or (not sled and (mag < SLIDE_MIN_SPEED or _slide_t > max_t)) or (not on_floor and not step_below):
 			_sliding = false
 			# still holding the key: settle into a crouch instead of popping up
 			if on_floor and Input.is_action_pressed("slide"):
@@ -773,7 +781,28 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	_dash_ago += delta
 	var pre_move := Vector2(velocity.x, velocity.z)
 	var pre_vy := velocity.y
+	var sliding_down := _sliding and pre_vy <= 0.0 and (on_floor or _slide_has_step_below())
+	var start_y := global_position.y
+	var snap := floor_snap_length
+	if sliding_down:
+		floor_snap_length = maxf(snap, SLIDE_STAIR_SNAP)
 	move_and_slide()
+	if sliding_down:
+		# Descending rounded tread corners can briefly push the capsule upward.
+		if not is_on_floor():
+			apply_floor_snap()
+		floor_snap_length = snap
+		var drop := start_y - global_position.y
+		if not is_on_wall() and drop > 0.01 and (is_on_floor() or _slide_has_step_below()):
+			_slide_downhill_t = SLIDE_DOWNHILL_GRACE
+			# Convert the drop into speed. A snapped step adds energy once, at landing.
+			# Shield sled already accelerates along ramp normals.
+			if not blocking or get_floor_normal().y > 0.995:
+				var speed := pre_move.length()
+				var boosted := sqrt(speed * speed + 2.0 * gravity * drop)
+				var horizontal := pre_move.normalized() * minf(boosted, maxf(speed, SLIDE_DOWNHILL_CAP))
+				velocity.x = horizontal.x
+				velocity.z = horizontal.y
 	_head_nudge(pre_vy, pre_move)
 	_step_up(pre_move, delta)
 	_update_land_mark()
@@ -788,6 +817,15 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	if not is_on_floor() and is_on_wall():
 		_wall_n = get_wall_normal()
 		_wall_t = 0.15
+
+
+## Stair corners can have an unwalkable capsule normal with a tread underfoot.
+## Keep the slide across that short gap only when level geometry is within a step.
+func _slide_has_step_below() -> bool:
+	var feet := global_position - Vector3.UP * FEET
+	var query := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.08, feet - Vector3.UP * SLIDE_STAIR_SNAP, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and hit.collider is StaticBody3D and hit.normal.y >= cos(floor_max_angle)
 
 
 ## Walking (or dashing) into a low lip lifts you onto it instead of stopping you: try the
@@ -1166,6 +1204,7 @@ func _start_slide(hv: Vector2) -> void:
 	_sliding = true
 	melee.movement("slide")
 	_slide_t = 0.0
+	_slide_downhill_t = 0.0
 	var long: bool = Game.stats.long_slide
 	var mag := hv.length()
 	if _slide_boost_cd <= 0.0:
