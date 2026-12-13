@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch pushed through 5eb7835. Playtest remains at 3463357.
+- Drayton's-Branch pushed through c3ac916. Playtest remains at 3463357.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
@@ -16,20 +16,18 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
   the move started against the actual path. A nearby miss alone gives nothing.
 - 80a1a55 gives the Burrower poise 5 and a locked 90-degree bite. Slide under it
   or dash/slide out. Do not award a counter for dashing through the jaws.
-- 5eb7835 shortens the tunnel to 0.6 s, marks the spot for 0.4 s, and exposes the
-  head for 2.2 s. Jump over or move off the rune to counter. No sweep or breaker.
-- No half-finished code. CLAUDE.md has the decisions. Other regions still use the
-  old near-miss rules until redesigned individually.
-- Final headless Godot 4.8 run passed. check_all 126 files, zero failed.
-  burrower_test 52, sentry_test 28, scarab_test 10, counter_test 10 checks passed.
-  The bolt test initially mixed a hit and counter. It now isolates each shot and
-  passed twice. The full-range tunnel test caught a navigation detour, fixed by
-  using a direct approach on clear ground. Headless certificate, keyboard and
-  cleanup warnings persist. No visual playtest or screenshots.
+- 5eb7835 marked the eruption and gave the exposed head a 2.2 s punish window.
+- 362bb84 slowed the approach to 8 m/s for at most 1.25 s, from up to 10 m.
+- 15f6255 gave Bite a visible recoil, audible rasp, and a lunge up to 1.2 m.
+- c3ac916 added a low jumpable Sand Sweep, circling, and a 50% chance to attempt
+  a different second attack before retreating. Each attack has an audible cue.
+  Scarab Dive and all three Sentry attacks already had wind-up sounds. Record
+  a sound cue for every future attack. No half-finished code.
+- Godot 4.8 headless: check_all 128 files, 0 failed. Burrower 60 checks, Sentry
+  28, Scarab 10 on retry, counter 10. Visual and audio feel need playtesting.
 
 ## Next steps, in order
-1. Drayton playtests the Sandstone trio. Check exit counters, bite aim and head
-   alignment, and try the tunnel in rooms with corners, stairs and ledges.
+1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Address feedback before Grotto. Keep movement choices per attack. Ask first.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
