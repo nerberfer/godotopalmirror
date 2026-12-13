@@ -414,7 +414,7 @@ func _group_clear(land: float) -> bool:
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
-const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
+const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_bite": "golem_stomp", "ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz", "ab_blast": "sand_blast"}
 
@@ -692,9 +692,9 @@ func calm(time: float = 0.25) -> void:
 	tw.parallel().tween_property(sprite, "glow", 1.0, time)
 
 ## Quick forward jab toward the player.
-func lunge(amount: float = 0.35) -> void:
+func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 	var base := sprite.position
-	var dir := direction_to_player() * amount
+	var dir := (direction_to_player() if aim.is_zero_approx() else aim) * amount
 	var tw := create_tween()
 	tw.tween_property(sprite, "position", base + dir, 0.07)
 	tw.tween_property(sprite, "position", base, 0.18)
