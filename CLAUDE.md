@@ -17,7 +17,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 
 ## Text and font
 - The UI font is `assets/fonts/enchanted_land_opal.otf` (an edited Enchanted Land). Edits are scripted in `tools/fonts/` with fontTools.
-- `Game._fit_text_grid()` sets font oversampling to s/k, where s is the root final-transform scale and k = floor(s/2), so text pixels stay whole screen pixels.
+- `Game._fit_text_grid()` sets font oversampling to the root final-transform scale on startup and resize. Drayton, Dec 13 2026: keep the finer lettering consistent because switching to two-screen-pixel glyphs at 1080p made class descriptions harder to read.
 - Subpixel positioning is ONE_HALF; otherwise 4.5+ spaces letters unevenly.
 - In 4.8 the theme's default font (used by plain Labels) is a different FontFile instance from `load(UI_FONT)`. `Game._ready` configures the theme's copy and uses it as `Game.ui_font`; never configure a separately loaded copy.
 - No faux bold. In-world labels use ReadableLabel with the UI font.

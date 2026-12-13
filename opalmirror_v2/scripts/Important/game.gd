@@ -91,11 +91,8 @@ signal settings_changed
 
 ## UI text: Enchanted Land (Sharkshock; free for personal use, see enchanted_land_readme.txt),
 ## with a flag added to the "1" (it read as an "l"),
-## drawn without smoothing on a grid twice as fine as the world's 480x270 pixels: the font is
-## rasterised at 2x its size and shown with nearest filtering, so every size stays crisp
-## pixel text (its pixels half a world pixel). In-world labels keep the outlined bitmap font.
+## drawn without smoothing at screen resolution. In-world labels keep their bitmap font.
 const UI_FONT := "res://assets/fonts/enchanted_land_opal.otf"
-const UI_TEXT_GRID := 2.0
 const PIXEL_FONT := "res://assets/fonts/opal_pixel.fnt"
 const WORLD_FONT := "res://assets/fonts/opal_pixel_outline.fnt"   # outline baked in, for Label3D
 var world_font: FontFile
@@ -142,7 +139,6 @@ func _ready() -> void:
 		# pixel (2-3 screen pixels at 1440p), which spaces letters unevenly ("Da ma ge"). Half
 		# steps keep each letter on the text's own pixel grid, as Godot 4.4 did.
 		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_ONE_HALF
-		uf.oversampling = UI_TEXT_GRID          # set to match the window in _fit_text_grid()
 		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
 	# Rich text fakes [b]/[i] by emboldening/slanting the font: on the 2x pixel grid that comes
@@ -165,23 +161,14 @@ func _ready() -> void:
 	new_run()
 
 
-## Keep UI text pixels a whole number of screen pixels: the UI is laid out on 480x270 and
-## scaled by s to the window, and a text pixel is s / oversampling screen pixels. Pick the
-## largest whole number k <= s/2 (so text is always at least twice as fine as the world) and
-## rasterise at s / k: at 1920x1080 (s=4) that's 2x as before; at 2560x1440-ish windows
-## (s~5.3) text pixels are 2 screen pixels with ~2.7x the detail, instead of uneven 2-3s.
+## Match the actual canvas scale, including editor embedding. Switching to two-pixel
+## glyphs at 1080p made text visibly coarser than in a slightly smaller window.
 func _fit_text_grid() -> void:
 	if ui_font == null:
 		return
-	# the scale Godot actually draws the UI at (more reliable than working it out from the
-	# window size, e.g. when the game runs embedded in the editor)
-	var s := get_tree().root.get_final_transform().x.x
-	if s <= 0.0:
-		return
-	var k := maxf(1.0, floorf(s / UI_TEXT_GRID + 0.001))
-	var o := s / k
-	if absf(ui_font.oversampling - o) > 0.001:
-		ui_font.oversampling = o
+	var scale := get_tree().root.get_final_transform().x.x
+	if scale > 0.0 and not is_equal_approx(ui_font.oversampling, scale):
+		ui_font.oversampling = scale
 
 
 ## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
