@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch and playtest at 2aa32ef (Claude fast-forwarded playtest Dec 13 after Codex ran out; all tests passed: check_all 128/0, Burrower 85, Sentry 30, Scarab 10 (one layout flake, passed on retry), counter 10, orphan_shot, encore_clean, cast_combo).
+- Playtest at d6e5f62 with the Sandstone work (Claude fast-forwarded playtest Dec 13 after Codex ran out; all tests passed: check_all 128/0, Burrower 85, Sentry 30, Scarab 10 (one layout flake, passed on retry), counter 10, orphan_shot, encore_clean, cast_combo).
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
@@ -30,9 +30,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 - Godot 4.8 headless: check_all 128 files, 0 failed. Burrower 85 checks, Sentry
   30, Scarab 10 on retry, counter 10. Visual and audio feel need playtesting.
 
+- 1883be1 lets players gain speed downhill and stay sliding across shallow stair drops. Godot 4.8 check_all 128/0, vault_moves_test and reach_test passed. Ramp and stair tests kept the slide and reached about 9.4 and 9.0 m/s from 6.4 m/s.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Address feedback before Grotto. Keep movement choices per attack. Ask first.
+2. Discuss class integration, poise feedback, and gear synergies with Drayton before starting Grotto. No class, poise, or equipment changes yet.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
