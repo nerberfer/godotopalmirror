@@ -3,23 +3,23 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Work only on Drayton's-Branch. Base 3463357 was on playtest. The following commits
-  are local, not on playtest. Check origin before continuing. Background Git lacked
-  credentials. Drayton can use Push origin in GitHub Desktop. Do not control his windows
-  while he playtests. Leave the existing editor changes to .import and project.godot alone.
-- b390aae replaces the Sentry cone with a sandy jumpable ring and keeps its eye vent.
-- 861544f widens Burst to nine bolts over 80 degrees. Dash and slide still counter both shots.
-- d6b76ed keeps UI lettering at screen resolution across the 1080p resize threshold.
-- No half-finished code. No Burrower changes. See CLAUDE.md for the design log.
-- Godot 4.8 stable Windows, isolated headless copy. Import passed on retry. Baseline
-  check_all, counter_test, scarab_test and sentry_test passed. Final check_all 123 files,
-  zero failed. All 11 sentry_test checks passed (including floor-one mace counter aimed
-  low to account for its descending arc and fan geometry). font_grid_test passed at
-  1080p, 1823x1025, 1440p, 4K and back to 1080p. No visual verification. Headless
-  logs include certificate store, unsupported display and cleanup warnings.
+- Drayton's-Branch pushed through b00c699. Playtest remains at 3463357.
+  Background Git works now. Do not take over Drayton’s windows while he playtests.
+  Keep existing editor .import and project.godot churn out of commits.
+- b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
+  nine-shot fan, since replaced. d6b76ed keeps UI text fine across window sizes.
+- 7baff28 replaces the fan with a chest-high 90-degree laser. Crouch clears it,
+  timed slide counters, Mirror reverses the arc. It fades from 8.5 to 10 m.
+- b00c699 lowers the Sentry bolt to hit the crouched capsule. Only dash counters it.
+- Nothing half-done. No Burrower changes. Decisions are in CLAUDE.md.
+- Godot 4.8 stable Windows, isolated headless copy. check_all 125 files, 0 failed.
+  sentry_test and counter_test passed. orphan_shot_test missed once, passed on rerun.
+  Earlier scarab_test and font_grid_test passed. Headless logs had certificate store,
+  unsupported display and cleanup warnings. No visual verification. The laser tests
+  simulate wall clipping with preset distances. Check actual cover during playtesting.
 
 ## Next steps, in order
-1. Get Drayton's feedback on jumping the ring, weaving through the fan and UI text.
+1. Get Drayton's playtest feedback on the three Sentry cues, fade and reflection.
 2. Dune Burrower (last Sandstone enemy; floors 1-2, so plain chain / dash strike only, no
    breaker). Plan already proposed to Drayton (he hasn't changed it):
    - Bite: wind-up WIND_STD (was 0.55 s), dash/slide on its cue counters (`evade` on a miss;
