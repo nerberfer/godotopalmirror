@@ -1,8 +1,9 @@
 extends EnemyAbility
 class_name AbBurrow
-## Track for 0.6 s, lock the rune, then erupt. Only the sink is interruptible.
+## Track for up to 1.25 s, lock the rune, then erupt. Only the sink is interruptible.
 const RUNE := preload("res://assets/sprites/rune_circle.png")
-const TUNNEL := 0.6
+const TUNNEL := 1.25
+const TUNNEL_SPEED := 8.0
 const RUMBLE := 0.4
 const EXPOSE := 2.2
 const EXPOSED_HEIGHT := 1.65
@@ -49,9 +50,9 @@ func process(delta: float):
 				_go_under(true)
 				enemy.play_anim("tunnel", 1.0, true)
 		Phase.TUNNEL:
-			enemy.strike_in = _t + RUMBLE
+			enemy.strike_in = minf(_t, maxf(0.0, enemy.distance_to_player() - STOP_SHORT) / TUNNEL_SPEED) + RUMBLE
 			_trail(delta, 0.6)
-			if _t <= 0.0:
+			if _t <= 0.0 or enemy.distance_to_player() <= STOP_SHORT + 0.05:
 				_phase = Phase.RUMBLE
 				_t = RUMBLE
 				enemy.stop()
@@ -79,7 +80,7 @@ func physics_process(delta: float):
 	if _phase != Phase.TUNNEL or not enemy.player_alive():
 		enemy.stop()
 		return
-	# Cover the full aggro range without overshooting a nearby player.
+	# Approach at a readable speed without overshooting a nearby player.
 	var gap := maxf(0.0, enemy.distance_to_player() - STOP_SHORT)
 	# Take the direct line on open ground. A remote navigation waypoint can
 	# otherwise pull the short tunnel sideways even with a clear approach.
@@ -88,7 +89,7 @@ func physics_process(delta: float):
 	var query := PhysicsRayQueryParameters3D.create(start, target, 1)
 	var clear := enemy.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 	var dir := enemy.direction_to_player() if clear else enemy.path_direction_to_player()
-	enemy.move(dir, minf(max_range / TUNNEL, gap / delta))
+	enemy.move(dir, minf(TUNNEL_SPEED, gap / delta))
 
 func _go_under(under: bool) -> void:
 	if enemy._shadow:

@@ -7,6 +7,7 @@ var e = null
 var m = null
 var hp := 0.0
 var locked_at := Vector3.INF
+var tunnel_start := 0
 
 func check(label: String, ok: bool) -> void:
 	print("BURROWER ", "PASS " if ok else "FAIL ", label)
@@ -73,10 +74,10 @@ func _test_burrow() -> void:
 	var original = body.shape
 	_reset()
 	e.state_machine.transition_to("Burrow")
-	check("sink cue and ETA", is_equal_approx(e.winding, 0.5) and is_equal_approx(e.strike_in, 1.5))
+	check("sink cue and ETA", is_equal_approx(e.winding, 0.5) and is_equal_approx(e.strike_in, 2.15))
 	burrow.process(0.51)
 	check("tunnelling", e.collision_layer == 0 and e.unstoppable and not e.beat_hold(1.0, 1.0))
-	burrow.process(0.61)
+	burrow.process(1.26)
 	var marker = burrow._marker
 	check("rumble marker", is_instance_valid(marker) and marker.global_position.distance_to(e.global_position) < 0.1)
 	e.state_machine.transition_to("EnemyChase")
@@ -86,7 +87,7 @@ func _test_burrow() -> void:
 		p.global_position.z = -1.2
 		e.state_machine.transition_to("Burrow")
 		burrow.process(0.51)
-		burrow.process(0.61)
+		burrow.process(1.26)
 		burrow.process(0.18)
 		check("locked " + mode, is_equal_approx(e.strike_in, 0.22) and burrow._marker.visible)
 		if mode == "safe":
@@ -141,16 +142,18 @@ func _physics_process(_delta: float) -> bool:
 		ground.add_child(col)
 		root.add_child(ground)
 		ground.global_position = Vector3(0, 99.5, 0)
-		p.global_position.z = -14.0
+		p.global_position.z = -10.0
 		p.set_physics_process(false)
 		e.velocity = Vector3.ZERO
 		e.state_machine.transition_to("Burrow")
 	elif _frame > 55:
 		var burrow = e.get_node("StateMachine/Burrow")
+		if burrow._phase == 1 and tunnel_start == 0:
+			tunnel_start = _frame
 		if is_instance_valid(burrow._marker) and locked_at == Vector3.INF:
 			locked_at = e.global_position
 			print("LOCK distance=", e.distance_to_player())
-			check("full range", e.distance_to_player() <= 2.0)
+			check("full range at readable speed", e.distance_to_player() <= 2.0 and _frame - tunnel_start >= 60)
 			p.global_position.x += 4.0
 		if e.weak_open():
 			check("stopped at rune", locked_at.distance_to(e.global_position) < 0.1)
