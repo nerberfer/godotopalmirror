@@ -92,8 +92,8 @@ damage_mult = 0.8
 return_state = "EnemyKite"
 projectile = ExtResource("p_bolt")
 anim = "charge_fan"
-count = 3
-spread_deg = 30.0
+count = 9
+spread_deg = 80.0
 speed = 7.0
 
 [node name="Shockwave" type="Node" parent="StateMachine"]
