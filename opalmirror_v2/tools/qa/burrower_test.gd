@@ -6,6 +6,7 @@ var p = null
 var e = null
 var m = null
 var hp := 0.0
+var locked_at := Vector3.INF
 
 func check(label: String, ok: bool) -> void:
 	print("BURROWER ", "PASS " if ok else "FAIL ", label)
@@ -66,6 +67,49 @@ func _test_bite() -> void:
 	_bite("already safe", "dash", Vector3(4, 0, -2), false, "", true)
 	_bite("walk away", "", Vector3.FORWARD * 3.5, false, "")
 
+func _test_burrow() -> void:
+	var burrow = e.get_node("StateMachine/Burrow")
+	var body = e.get_node("CollisionShape3D")
+	var original = body.shape
+	_reset()
+	e.state_machine.transition_to("Burrow")
+	check("sink cue and ETA", is_equal_approx(e.winding, 0.5) and is_equal_approx(e.strike_in, 1.5))
+	burrow.process(0.51)
+	check("tunnelling", e.collision_layer == 0 and e.unstoppable and not e.beat_hold(1.0, 1.0))
+	burrow.process(0.61)
+	var marker = burrow._marker
+	check("rumble marker", is_instance_valid(marker) and marker.global_position.distance_to(e.global_position) < 0.1)
+	e.state_machine.transition_to("EnemyChase")
+	check("interrupt restores body", marker.is_queued_for_deletion() and e.collision_layer == 4 and e.collision_mask == 7 and not e.unstoppable)
+	for mode in ["hit", "jump", "dash", "slide", "inside", "walk", "safe"]:
+		_reset()
+		p.global_position.z = -1.2
+		e.state_machine.transition_to("Burrow")
+		burrow.process(0.51)
+		burrow.process(0.61)
+		burrow.process(0.18)
+		check("locked " + mode, is_equal_approx(e.strike_in, 0.22) and burrow._marker.visible)
+		if mode == "safe":
+			p.global_position.z = -2.5
+		if mode in ["inside", "dash", "safe"]:
+			_move("dash")
+		elif mode in ["slide", "jump"]:
+			_move(mode)
+		if mode == "jump":
+			p.global_position.y += 0.65
+		if mode in ["dash", "slide", "walk", "safe"]:
+			p.global_position.z = -3.0
+		burrow.process(0.23)
+		var hit: bool = mode in ["hit", "inside"]
+		var counter: String = mode if mode in ["jump", "dash", "slide"] else ""
+		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 9.0) == hit and m._counter_kind == counter)
+		check("exposed head " + mode, e.on_weak_spot(e.global_position + Vector3.UP * 1.4) and not e.on_weak_spot(e.global_position + Vector3.UP * 0.3) and e.beat_hold(1.0, 1.0))
+		burrow.process(2.15)
+		check("held low " + mode, e.state_machine.current_state == burrow and body.shape.height < 1.7 and burrow._marker == null)
+		burrow.process(0.06)
+		check("recovered " + mode, e.state_machine.current_state != burrow and body.shape == original and is_equal_approx(e.body_height, 2.6) and not e.weak_open())
+
+
 func _physics_process(_delta: float) -> bool:
 	_frame += 1
 	var game = root.get_node_or_null("Game")
@@ -86,5 +130,32 @@ func _physics_process(_delta: float) -> bool:
 	if _frame == 55:
 		e = get_first_node_in_group("Enemy")
 		_test_bite()
-		quit(1 if _failed else 0)
+		_test_burrow()
+		_reset()
+		# A clear lane over the dungeon for a full-speed approach.
+		var ground := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(40, 1, 40)
+		col.shape = box
+		ground.add_child(col)
+		root.add_child(ground)
+		ground.global_position = Vector3(0, 99.5, 0)
+		p.global_position.z = -14.0
+		p.set_physics_process(false)
+		e.velocity = Vector3.ZERO
+		e.state_machine.transition_to("Burrow")
+	elif _frame > 55:
+		var burrow = e.get_node("StateMachine/Burrow")
+		if is_instance_valid(burrow._marker) and locked_at == Vector3.INF:
+			locked_at = e.global_position
+			print("LOCK distance=", e.distance_to_player())
+			check("full range", e.distance_to_player() <= 2.0)
+			p.global_position.x += 4.0
+		if e.weak_open():
+			check("stopped at rune", locked_at.distance_to(e.global_position) < 0.1)
+			quit(1 if _failed else 0)
+		elif _frame > 250:
+			check("live eruption timed out", false)
+			quit(1)
 	return false

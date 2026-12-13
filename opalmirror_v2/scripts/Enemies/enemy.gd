@@ -655,6 +655,12 @@ func weak_struck() -> void:
 	FX.burst(get_parent(), global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5,
 			weak_color, 10, 3.0, 0.1, 1.0, 0.4)
 
+func close_weak() -> void:
+	_weak_t = 0.0
+	if _weak_mark:
+		_weak_mark.visible = false
+		_weak_light.visible = false
+
 func _tick_weak(delta: float) -> void:
 	if _weak_t <= 0.0:
 		return
@@ -662,8 +668,7 @@ func _tick_weak(delta: float) -> void:
 	if _weak_mark == null:
 		return
 	if _weak_t <= 0.0 or is_dead:
-		_weak_mark.visible = false
-		_weak_light.visible = false
+		close_weak()
 		return
 	# over the spot, nudged toward the camera so the body's sprite doesn't hide it
 	var at := global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5
