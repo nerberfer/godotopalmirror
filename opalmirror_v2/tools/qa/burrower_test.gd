@@ -118,6 +118,9 @@ func _test_sweep_and_cadence() -> void:
 		_reset()
 		e.state_machine.transition_to("SandSweep")
 		sweep.process(0.86)
+		if mode == "stand":
+			var bounds: AABB = sweep._arc.mesh.get_aabb()
+			check("sweep warning arc", absf(bounds.size.x - 2.0 * 3.25 * sin(deg_to_rad(75.0))) < 0.01 and absf(bounds.size.z - 3.25) < 0.01)
 		if mode == "jump":
 			_move("jump")
 			p.global_position.y += 0.7
@@ -127,9 +130,12 @@ func _test_sweep_and_cadence() -> void:
 		elif mode == "slide":
 			_move("slide")
 		sweep.process(0.35)
+		if mode == "stand":
+			check("sweep impact crest", absf(sweep._arc.mesh.get_aabb().end.y - 0.55) < 0.01)
 		var expected: String = {"jump": "jump", "dash clear": "dash"}.get(mode, "")
 		check("sweep " + mode, (p.health_component.health < hp) == (expected == "") and m._counter_kind == expected)
 		sweep.process(0.5)
+		check("sweep arc clears " + mode, sweep._arc == null)
 	var chase = e.get_node("StateMachine/EnemyChase")
 	_reset()
 	chase._last_attack = "Bite"
