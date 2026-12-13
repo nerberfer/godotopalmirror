@@ -126,6 +126,12 @@ func _opacity() -> float:
 
 func _cross_player(p: Player, previous: float) -> void:
 	var d := _distance(p.global_position)
+	if d < 0.0 and p.melee.can_evade():
+		var start := p.melee.move_origin
+		var old := _distance(start)
+		if old >= previous and old <= _radius and absf(start.y + HEIGHT - Player.FEET - global_position.y) <= 0.6:
+			_passed = p.melee.try_evade()
+		return
 	if d < previous - 0.5 or d > _radius:
 		return
 	_passed = true

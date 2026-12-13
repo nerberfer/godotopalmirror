@@ -200,6 +200,7 @@ var _armed_t := 0.0
 var _armed_step := 0             # ...as this chain step
 var _counter_t := -1.0
 var _opener := false             # primed by a move with no combo going: fires as an untimed step 1
+var move_origin := Vector3.ZERO  # Player position before a dodge, for testing the original attack path.
 var _last_move := ""             # the last dash/jump/slide ("dash", "jump", "slide")...
 var _last_move_kind := ""        # (the move a dodge was made with, for the string list)
 var _last_move_ago := 99.0       # ...and how long ago (for dodging enemy attacks)           # time since a counter was primed (-1: none pending)
@@ -521,6 +522,7 @@ func _touches(a: Vector2, b: Vector2, box: Rect2, width: float) -> bool:
 ## beat it ends the combo if the step is recovering (a strike can't be cut), unless a timed
 ## click is already queued.
 func movement(kind: String) -> void:
+	move_origin = player.global_position
 	_last_move = kind
 	_last_move_ago = 0.0
 	if armed or phase == "glance":
@@ -580,6 +582,15 @@ func _move_special(kind: String) -> String:
 	if kind == "jump":
 		ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
 	return ctx if Game.special_unlocked(ctx) else ""    # not learned yet: the move is just a move
+
+
+## Physical exits use the same timing and consume the same move as a contact dodge.
+## Each attack checks its own shape at move_origin and at the current position.
+func can_evade() -> bool:
+	return _last_move in ["dash", "slide"] and _last_move_ago <= DODGE_TIME
+
+func try_evade() -> bool:
+	return try_dodge(["dash", "slide"])
 
 
 ## An enemy attack is landing on you. If your last move is one it lists and came just before,

@@ -78,6 +78,20 @@ func _check_laser() -> void:
 			arc._physics_process(0.15)
 			_check("10 m limit", arc.is_queued_for_deletion() and arc._radius == 10.0)
 		if mode == "crouch":
+			var home: Vector3 = _p.global_position
+			var edge: Vector3 = arc.global_position - Vector3.UP * 0.7
+			_p.global_position = edge + arc._ray(0.95) * 6.0
+			_m.movement("dash")
+			_p.global_position = edge + arc._ray(1.1) * 6.0
+			arc._passed = false
+			arc._cross_player(_p, 5.9)
+			_check("dash out of laser", _m._counter_kind == "dash")
+			_reset_contact()
+			_m.movement("dash")
+			arc._passed = false
+			arc._cross_player(_p, 5.9)
+			_check("dash already outside", not _m.armed)
+			_p.global_position = home
 			arc._limits.fill(3.0)
 			arc._draw_arc(1.0)
 			_check("wall cutoff", arc.mesh.get_surface_count() == 0 and arc._distance(_p.global_position) < 0.0)
@@ -223,7 +237,9 @@ func _physics_process(delta: float) -> bool:
 			_check_laser()
 			# Keep the player fixed. Reset the airborne Sentry before each shot.
 			_p.set_physics_process(false)
-			_e.process_mode = Node.PROCESS_MODE_DISABLED
+			_e.state_machine.set_process(false)
+			_e.state_machine.set_physics_process(false)
+			_e.set_physics_process(false)
 			_p.blocking = false
 			_game.stats.emblem = ""
 			_stage = 4
@@ -232,21 +248,29 @@ func _physics_process(delta: float) -> bool:
 			_check("hit", false, "the wave never came")
 			_done()
 	if _stage == 4 and _f >= _t0:
-		var modes := ["crouch", "slide", "dash"]
+		var modes := ["crouch", "slide", "dash", "exit", "already clear"]
 		var idx := floori(float(_f - _t0) / 60.0)
 		var frame := (_f - _t0) % 60
 		var mode: String = modes[idx]
 		if frame == 0:
+			for shot in get_nodes_in_group("EnemyShot"):
+				shot.queue_free()
 			_reset_contact()
 			_e.global_position = _p.global_position + _fwd() * 6.0 + Vector3.DOWN
 			_e.velocity = Vector3.ZERO
 			_p._set_low(mode != "dash")
 			_e.get_node("StateMachine/Bolt")._fire()
+		if frame == 30 and mode == "already clear":
+			_p.global_position += _fwd().cross(Vector3.UP) * 1.0
 		if frame == 35 and mode != "crouch":
-			_m.movement(mode)
+			if mode in ["exit", "already clear"]:
+				_m.movement("slide")
+				_p.global_position += _fwd().cross(Vector3.UP) * 1.0
+			else:
+				_m.movement(mode)
 		if frame == 59:
 			var hit: bool = _p.health_component.health < _dmg0
-			_check("bolt " + mode, hit == (mode != "dash") and (_m._counter_kind == "dash") == (mode == "dash") and _m._counter_kind != "slide", "hit=%s counter=%s" % [hit, _m._counter_kind])
+			_check("bolt " + mode, hit == (mode in ["crouch", "slide"]) and _m._counter_kind == {"exit": "slide", "dash": "dash"}.get(mode, ""), "hit=%s counter=%s" % [hit, _m._counter_kind])
 			if idx == modes.size() - 1:
 				_done()
 	return false

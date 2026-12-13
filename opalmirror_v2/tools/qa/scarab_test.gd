@@ -134,9 +134,22 @@ func _physics_process(delta: float) -> bool:
 			_check("list", rows == ["Dash dodge", "Backhand  Counter"] and hud._combo_pop.text.contains("Dodge counter"),
 					"rows=%s popup='%s'" % [rows, hud._combo_pop.text])
 			_check("dodge popup", pop.begins_with("Dash dodge"), "popup at the dodge was '%s'" % pop)
+			# A move that was already clear must not steal the next dodge.
+			dive._dir = Vector3.FORWARD
+			dive._launch_pos = _a.center() - Vector3.FORWARD * 4.0
+			_p.global_position = _a.center() + Vector3.RIGHT * 2.0
+			_m.movement("slide")
+			_p.global_position += Vector3.RIGHT
+			_check("already clear", not dive._left_path(), "slide started outside")
+			_p.global_position = _a.center() + Vector3.FORWARD
+			_m.movement("slide")
+			_p.global_position += Vector3.RIGHT * 2.0
+			_check("no early counter", not dive._left_path(), "still approaching")
+			_a.global_position += Vector3.FORWARD * 1.1
+			_check("slide clear", dive._left_path() and _m._counter_kind == "slide", "passed the old position")
 			for r in _results:
 				print("SCARAB " + r)
-			quit(0)
+			quit(1 if _results.any(func(r): return r.begins_with("FAIL")) else 0)
 		return false
 	if _f >= 56 + 400:
 		_check("finished", false, "the dive never ended")
