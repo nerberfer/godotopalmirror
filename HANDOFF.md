@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch pushed through b00c699. Playtest remains at 3463357.
+- Drayton's-Branch pushed through 0c34293. Playtest remains at 3463357.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
@@ -11,15 +11,16 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 - 7baff28 replaces the fan with a chest-high 90-degree laser. Crouch clears it,
   timed slide counters, Mirror reverses the arc. It fades from 8.5 to 10 m.
 - b00c699 lowers the Sentry bolt to hit the crouched capsule. Only dash counters it.
+- 0c34293 replaces the floating laser preview with a golden eye charge. The full arc appears at release.
 - Nothing half-done. No Burrower changes. Decisions are in CLAUDE.md.
 - Godot 4.8 stable Windows, isolated headless copy. check_all 125 files, 0 failed.
-  sentry_test and counter_test passed. orphan_shot_test missed once, passed on rerun.
+  sentry_test passed including eye charge, interruption and release. Earlier counter_test passed. orphan_shot_test missed once, passed on rerun.
   Earlier scarab_test and font_grid_test passed. Headless logs had certificate store,
   unsupported display and cleanup warnings. No visual verification. The laser tests
   simulate wall clipping with preset distances. Check actual cover during playtesting.
 
 ## Next steps, in order
-1. Get Drayton's playtest feedback on the three Sentry cues, fade and reflection.
+1. Get Drayton's playtest feedback on the new laser eye charge, fade and reflection.
 2. Dune Burrower (last Sandstone enemy; floors 1-2, so plain chain / dash strike only, no
    breaker). Plan already proposed to Drayton (he hasn't changed it):
    - Bite: wind-up WIND_STD (was 0.55 s), dash/slide on its cue counters (`evade` on a miss;
