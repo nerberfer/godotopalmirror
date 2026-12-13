@@ -61,8 +61,8 @@ const POTION_DROP_MULT := 0.5
 ## The weak spot, as a band of the body's height (0 feet .. 1 top). Hits there with a war pick
 ## "weakspot" step always crit. The default (the top 30%, always open, no marker) is the old head.
 @export var weak_band := Vector2(0.7, 1.0)
-## Hidden spots are only open after expose_weak() (e.g. the Sand Sentry's eye after its Sandblast):
-## while open, a glowing marker shows it and every weapon's hits there do MeleeCombo.WEAK_DMG.
+## Hidden spots open after expose_weak(). Exposure raises damage taken across the body.
+## The band still identifies the spot for War Pick precision hits.
 @export var weak_hidden := false
 @export var weak_color := Color(0.6, 1.0, 0.45)
 
@@ -596,6 +596,7 @@ func telegraph(time: float) -> void:
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
 # ---------------- weak spot ----------------
+const EXPOSED_DAMAGE_MULT := 1.3
 var _weak_t := 0.0
 var _weak_mark: MeshInstance3D
 var _weak_light: OmniLight3D
@@ -646,7 +647,7 @@ func expose_weak(time: float) -> void:
 	_weak_mark.visible = true
 	_weak_light.visible = true
 
-## A hit landed on the open weak spot: the marker flares.
+## A hit landed while exposed: the marker flares.
 var weak_hits := 0               # (counted for tests)
 func weak_struck() -> void:
 	weak_hits += 1
@@ -707,6 +708,9 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 
 # ---------------- damage ----------------
 
+func exposure_damage_multiplier() -> float:
+	return EXPOSED_DAMAGE_MULT if weak_hidden and _weak_t > 0.0 else 1.0
+
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
 func take_hit(attack: Attack) -> bool:
@@ -719,7 +723,10 @@ func take_hit(attack: Attack) -> bool:
 		_update_shield()
 		sprite.flash(0.05)
 		return false
-	attack.damage *= damage_taken_mult
+	var exposed_mult := exposure_damage_multiplier()
+	attack.damage *= damage_taken_mult * exposed_mult
+	if exposed_mult > 1.0 and attack.damage > 0.0:
+		weak_struck()
 	if attack.beat > 1.0:
 		# a combo step on the beat: amber, with its timing multiplier
 		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
@@ -860,7 +867,7 @@ func _tick_status(delta: float) -> void:
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
 			_burn_tick = 0.5
-			var d := _burn_dps * 0.5
+			var d := _burn_dps * 0.5 * exposure_damage_multiplier()
 			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
 			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
 			health_component.damage(Attack.new(d, null, 0.0))

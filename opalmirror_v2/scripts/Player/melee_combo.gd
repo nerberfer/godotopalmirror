@@ -117,7 +117,6 @@ const CHARGE_REACH := 1.5        # full charge cleaves: reach x this, no falloff
 const CHARGE_STAGGER := 0.8      # ...and staggers
 const CHARGE_PULL := 0.3         # the weapon draws back this much past its wind-up pose
 const CHARGE_MOVE := 0.5         # move speed while charging
-const WEAK_DMG := 1.3            # any weapon's hit on an exposed (hidden-type) weak spot (Enemy.expose_weak)
 const WHOOSH_LEAD := 0.11
 
 var player: Player
@@ -1278,13 +1277,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var contact := _contact_point(enemy, eye, b)
-		# weak spots (Enemy.weak_band): war pick "weakspot" steps always crit there; an exposed
-		# hidden spot (the Sentry's eye after its Sandblast) takes more from every weapon
+		# War pick precision crits use the weak spot. Exposure damage is handled by Enemy.
 		var on_weak: bool = enemy.on_weak_spot(contact)
 		var head_hit: bool = on_weak and _step.get("weakspot", false)
-		if on_weak and enemy.weak_hidden:
-			mult *= WEAK_DMG
-			enemy.weak_struck()
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")

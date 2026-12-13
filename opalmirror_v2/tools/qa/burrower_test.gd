@@ -171,6 +171,23 @@ func _test_sweep_and_cadence() -> void:
 	chase._retreat = 0.0
 
 
+func _test_exposure_damage() -> void:
+	_reset()
+	var before: float = e.health_component.health
+	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
+	var baseline: float = before - e.health_component.health
+	e.health_component._invuln = 0.0
+	e.expose_weak(2.2)
+	before = e.health_component.health
+	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
+	check("exposure boosts damage without hit location", baseline > 0.0 and absf(before - e.health_component.health - baseline * 1.3) < 0.01)
+	e.close_weak()
+	e.health_component._invuln = 0.0
+	before = e.health_component.health
+	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
+	check("damage returns to normal after exposure", absf(before - e.health_component.health - baseline) < 0.01)
+
+
 func _physics_process(_delta: float) -> bool:
 	_frame += 1
 	var game = root.get_node_or_null("Game")
@@ -193,6 +210,7 @@ func _physics_process(_delta: float) -> bool:
 		_test_bite()
 		_test_burrow()
 		_test_sweep_and_cadence()
+		_test_exposure_damage()
 		_reset()
 		# A clear lane over the dungeon for a full-speed approach.
 		var ground := StaticBody3D.new()
