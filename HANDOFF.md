@@ -32,9 +32,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - 1883be1 lets players gain speed downhill and stay sliding across shallow stair drops. Godot 4.8 check_all 128/0, vault_moves_test and reach_test passed. Ramp and stair tests kept the slide and reached about 9.4 and 9.0 m/s from 6.4 m/s.
 
+- 7756e85 lets the Grappler release a latched hook into a dash strike from the start. On-beat hooks carry the chain and count in the dash slot. Wall reel momentum, light pulls and heavy arrivals are covered. Godot 4.8 check_all 128/0, grapple_combo_test 14/14, counter_test 10/10 and cast_combo_test passed.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Discuss class integration, poise feedback, and gear synergies with Drayton before starting Grotto. No class, poise, or equipment changes yet.
+2. Playtest the Grappler follow-up on walls, light enemies and heavy enemies. Defer poise feedback to the final enemy animation pass. Discuss other class and gear ideas before starting Grotto.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
