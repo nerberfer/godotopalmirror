@@ -250,7 +250,7 @@ const CLASSES := {
 		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: stamina regenerates 30% faster, +6% move speed",
-		"desc": "Never stop moving: hook walls to fly across rooms, hook enemies to drag them in.",
+		"desc": "Hook walls to zip or enemies to pull them close. Follow a grapple with a lunging strike.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt and Blink",

@@ -172,6 +172,7 @@ const RING_LAUNCH = 0.85         # rings sling you on past them
 const ZIP_DELAY = 0.07           # a beat after the hook catches before the reel bites...
 const ZIP_RAMP = 0.15            # ...then it winds up to full speed over this long
 var _zip_age := 0.0
+var _grapple_strike_t := 0.0
 var hook_charges := 0
 var _hook_reload := 0.0
 var _hook_state := ""            # "", "fly" (hook in the air), "zip" (reeling you in), "hold" (chain on a yanked / pinned enemy)
@@ -1361,6 +1362,8 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 ## What you're doing when you attack, for weapon openers: "dash", "slide", "down",
 ## "air", or "" on foot.
 func attack_context() -> String:
+	if grapple_strike_ready():
+		return "grapple"
 	if _dash_t > 0.0 or _dash_ago < DASH_TIME + DASH_ATTACK_WINDOW:
 		return "dash"
 	if _sliding:
@@ -1686,6 +1689,7 @@ func _update_staff(delta: float) -> void:
 
 ## Fire on right mouse, recharge, keep the chain drawn, feed the HUD charge bar.
 func _update_grapple(delta: float) -> void:
+	_grapple_strike_t = maxf(0.0, _grapple_strike_t - delta)
 	var st: Dictionary = Game.stats
 	_crit_next_t = maxf(_crit_next_t - delta, 0.0)
 	if not st.grapple:
@@ -1735,6 +1739,7 @@ func _hook_target() -> Vector3:
 
 
 func _fire_hook() -> void:
+	_grapple_strike_t = 0.0
 	Sfx.play("grapple_fire")
 	var st: Dictionary = Game.stats
 	var from: Vector3 = camera.global_position
@@ -1853,12 +1858,14 @@ func _hook_land() -> void:
 					e.stagger(0.8 + (float(st.hgem_amt) if st.hgem == "topaz" else 0.0))
 					_hook_state = "hold"
 					_hook_t = YANK_TIME
+					_prime_grapple_move()
 			"snare":
 				e.stagger(0.4)
 				e.apply_slow(0.8, 2.0)
 				e.mark_vulnerable(1.2, 2.0)
 				_hook_state = "hold"
 				_hook_t = 0.35
+				_prime_grapple_move()
 			_:
 				_start_zip(true)
 		return
@@ -1889,6 +1896,36 @@ func _start_zip(to_enemy: bool) -> void:
 	_sliding = false
 	_crouching = false
 	_fov_kick = 7.0
+	_prime_grapple_move()
+
+
+func _prime_grapple_move() -> void:
+	if grapple_strike_ready() and melee.handles_current():
+		melee.movement("grapple")
+
+
+func grapple_strike_ready() -> bool:
+	if Game.player_class != "grappler" or not Game.stats.grapple:
+		return false
+	if _grapple_strike_t > 0.0:
+		return true
+	if _hook_state == "zip" and not _zip_to_enemy:
+		return true
+	return _hook_state in ["zip", "hold"] and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead
+
+
+## The swing takes over the reel. A light target keeps its existing yank.
+func release_grapple_for_strike() -> void:
+	if _hook_state != "":
+		_hook_state = ""
+		_hook_enemy = null
+		_hook_node = null
+		_hook_ring = false
+		_zip_to_enemy = false
+		_grapple_vis.hide()
+		viewmodel.set_hook_out(false)
+	_cling_t = 0.0
+	_grapple_strike_t = 0.0
 
 
 ## Climber's Grip, zipping to a wall with the grapple still held: it reels you all the way in.
@@ -1912,6 +1949,8 @@ func _zip_step(delta: float) -> bool:
 	_hook_t -= delta
 	var jumped := Input.is_action_just_pressed("jump")
 	if to.length() < stop or _hook_t <= 0.0 or jumped:
+		if to.length() < stop and not jumped and not (_zip_to_enemy and st.hook == "harpoon"):
+			_grapple_strike_t = DASH_ATTACK_WINDOW
 		_end_zip(to.normalized(), jumped)
 		return false
 	_zip_age += delta

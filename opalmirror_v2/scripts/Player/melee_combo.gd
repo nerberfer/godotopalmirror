@@ -309,6 +309,7 @@ func press() -> void:
 			_buffered = true                         # still striking: fire as soon as the strike ends
 			_perfect_next = true
 			_move_chain = true
+			_next_ctx = _armed_pick()
 		return
 	if phase == "":
 		if handles_current():
@@ -361,7 +362,8 @@ func _beat_len() -> float:
 ## "down"), or "" for the plain chain step.
 func _special() -> String:
 	var ctx: String = player.attack_context()
-	return ctx if ctx != "" and _moveset().has(ctx) and Game.special_unlocked(ctx) else ""
+	var special := _move_special(ctx)
+	return special if _moveset().has(_weapon_move(special)) else ""
 
 
 ## Starts a chain at step 1 (its special version if you're dashing, sliding or airborne).
@@ -577,6 +579,8 @@ func player_hit() -> void:
 
 
 func _move_special(kind: String) -> String:
+	if kind == "grapple":
+		return "grapple" if _moveset().has("dash") else ""
 	var ctx := kind
 	if kind == "jump":
 		ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
@@ -717,7 +721,7 @@ func _counter(ctx: String, label: bool = true) -> void:
 func _prime(ctx: String, next_step: int) -> void:
 	armed = true
 	_opener = false
-	_armed_ctx = ctx if _moveset().has(ctx) else ""
+	_armed_ctx = ctx if _moveset().has(_weapon_move(ctx)) else ""
 	_armed_t = 0.0
 	_armed_step = next_step
 	if phase in ["follow", "hold", "ret"]:
@@ -738,7 +742,9 @@ func _fire_armed() -> void:
 ## The special step a primed click fires: what you're doing now, else the move that primed it.
 func _armed_pick() -> String:
 	var now := _special()
-	return now if now != "" else _armed_ctx
+	if now != "":
+		return now
+	return _armed_ctx
 
 
 ## End the swing but keep the chain (step, streak, specials): primed and waiting for a click.
@@ -785,6 +791,10 @@ func _end_now() -> void:
 	viewmodel.combo_end()
 
 
+func _weapon_move(ctx: String) -> String:
+	return "dash" if ctx == "grapple" else ctx
+
+
 func _start_step() -> void:
 	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
 	step_i = step_i % _chain().size()
@@ -828,9 +838,10 @@ func _start_step() -> void:
 	_step_hit = false
 	_whiffed = false
 	if _ctx != "":
-		_step = _moveset()[_ctx]
-		_specials[_ctx] = true
-		_pass_moves["jump" if _ctx in ["air", "down"] else _ctx] = true
+		var weapon_move := _weapon_move(_ctx)
+		_step = _moveset()[weapon_move]
+		_specials[weapon_move] = true
+		_pass_moves["jump" if weapon_move in ["air", "down"] else weapon_move] = true
 	else:
 		_step = _chain()[step_i]
 	combo_step = step_i + 1
@@ -891,11 +902,14 @@ func _start_step() -> void:
 		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
 	_contact = _predict_contact()
-	_surge_dist = _surge_for()
+	# Arrive as the blade first lands (first pass on multi-pass strikes).
+	var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
+	var surge_time := clampf(arrive / maxf(_speed, 0.001), 0.12, 0.4)
+	_surge_dist = _surge_for(surge_time)
+	if _ctx == "grapple":
+		player.release_grapple_for_strike()
 	if _surge_dist > 0.0:
-		# arrive as the blade first lands (multi-pass strikes: the first pass, not the beat's last one)
-		var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
-		player.combo_surge(_surge_dir(), _surge_dist, clampf(arrive / maxf(_speed, 0.001), 0.12, 0.4))
+		player.combo_surge(_surge_dir(), _surge_dist, surge_time)
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
 	_build_path()
@@ -1070,7 +1084,7 @@ func _extend_holds(t: float) -> void:
 
 func _chain_next() -> void:
 	if _move_chain:
-		_ctx = _armed_pick()                         # primed by a move on the beat, then clicked
+		_ctx = _next_ctx if _next_ctx == "grapple" else _armed_pick()
 		armed = false
 	else:
 		_ctx = _special()
@@ -1122,7 +1136,7 @@ func _on_active_start() -> void:
 		player.add_shake(0.12)
 	var on_floor := player.is_on_floor()
 	var lunge := float(_step.get("lunge", 0.0))
-	if lunge > 0.0 and _surge_dist <= 0.0 and (on_floor or _ctx == "dash"):
+	if lunge > 0.0 and _surge_dist <= 0.0 and _ctx != "grapple" and (on_floor or _ctx == "dash"):
 		var fwd := _flat_forward()
 		var q := PhysicsRayQueryParameters3D.create(player.global_position, player.global_position + fwd * 1.0, 1)
 		if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
@@ -1353,13 +1367,16 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
-func _surge_for() -> float:
+func _surge_for(time: float = 0.0) -> float:
 	var d := 0.0
 	if _ctx == "" and _step_counter:
 		d = COUNTER_SURGE                            # a plain counter (no strike learned) still gets back in
-	elif _ctx != "" and SURGE.has(_ctx):
-		d = float(_step.get("surge", SURGE[_ctx]))
-	if d > 0.0 and _step_counter:
+	elif SURGE.has(_weapon_move(_ctx)):
+		d = float(_step.get("surge", SURGE[_weapon_move(_ctx)]))
+	if _ctx == "grapple":
+		# Carry the reel speed along the swing direction without adding it twice.
+		d = maxf(d, player.velocity.dot(_surge_dir()) * time)
+	if d > 0.0 and (_step_counter or _ctx == "grapple"):
 		# a counter stops at striking range of whatever is ahead where you look instead of
 		# running through it (you're often right next to it after dodging through)
 		var eye: Vector3 = player.camera.global_position
