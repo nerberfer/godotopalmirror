@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch pushed through 181ba92. Playtest remains at 3463357.
+- Drayton's-Branch pushed through d9e8eda. Playtest remains at 3463357.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
@@ -26,8 +26,9 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 - 0b3ebd2 widened Sand Sweep to 180 degrees and 4 m, with a 0.55 m edge that travels left to right over 0.4 s. Check visibility on uneven ground.
 - 516022e moved the x1.3 exposure bonus to enemy damage intake so all hits benefit during the exposure window. War Pick precision crits still use the hit location.
 - 181ba92 replaces the green marker with an animation-matched gold silhouette that fades over the final 0.3 s. Check its readability in combat.
+- d9e8eda separates the Sentry ring hiss and impact. Holds and strong staggers still interrupt the wind-up. The hiss stops on interruption and the impact plays with the spawned ring.
 - Godot 4.8 headless: check_all 128 files, 0 failed. Burrower 85 checks, Sentry
-  28, Scarab 10 on retry, counter 10. Visual and audio feel need playtesting.
+  30, Scarab 10 on retry, counter 10. Visual and audio feel need playtesting.
 
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
