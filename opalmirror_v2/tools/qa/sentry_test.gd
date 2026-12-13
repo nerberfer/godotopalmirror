@@ -31,37 +31,70 @@ func _place() -> void:
 	hd.rotation.x = 0.0
 
 
-func _check_fan() -> void:
-	var burst = _e.get_node("StateMachine/Burst")
-	burst._fire()
-	var shots := []
-	for shot in get_nodes_in_group("EnemyShot"):
-		if shot.shooter == _e:
-			shots.append(shot)
-	_check("fan count", shots.size() == 9, str(shots.size()))
-	if shots.size() != 9:
-		return
-	var spacing_ok := true
-	for i in shots.size():
-		var shot = shots[i]
-		var dir: Vector3 = shot.velocity
-		dir.y = 0.0
-		var center: Vector3 = shots[4].velocity
-		center.y = 0.0
-		var angle := rad_to_deg(center.signed_angle_to(dir, Vector3.UP))
-		spacing_ok = spacing_ok and absf(angle - (i - 4) * 10.0) < 0.01
-		spacing_ok = spacing_ok and shot.dodged_by == ["dash", "slide"] and is_equal_approx(shot.velocity.length(), 7.0)
-	_check("fan angles, speed and dodges", spacing_ok)
-	# At the midpoint between rays the capsule must clear both bolt radii.
-	var clearance: float = _p.get_node("CollisionShape3D").shape.radius + shots[0].get_node("CollisionShape3D").shape.radius
-	var half_gap := sin(deg_to_rad(5.0))
-	_check("tight at 4 m, open at 10 m", 3.5 * half_gap < clearance and 9.5 * half_gap > clearance, str(clearance))
+func _reset_contact() -> void:
+	_m.cancel()
+	_m._last_move = ""
+	_m._counter_kind = ""
+	_p.health_component._invuln = 0.0
+	_dmg0 = _p.health_component.health
+
+func _check_laser() -> void:
+	# Keep the physics probes above the random dungeon geometry.
+	_p.global_position += Vector3.UP * 100.0
+	_e.global_position = _p.global_position + _fwd() * 6.0 + Vector3.DOWN
+	var laser = _e.get_node("StateMachine/Laser")
+	_e.state_machine.transition_to("Laser")
+	laser.process(0.6)
+	var preview = laser._arc
+	_check("laser cue", not preview.is_physics_processing() and is_equal_approx(laser.windup, 1.2))
+	_e.state_machine.transition_to("EnemyKite")
+	_check("interrupt", preview.is_queued_for_deletion())
+	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:
+		_reset_contact()
+		_p._set_low(mode in ["crouch", "slide"])
+		_e.state_machine.transition_to("Laser")
+		laser.process(1.21)
+		var arc = laser._arc
+		if mode == "stand":
+			var side: Vector3 = _fwd().rotated(Vector3.UP, deg_to_rad(46.0))
+			_check("arc geometry", arc._distance(arc.global_position - side * 6.0) < 0.0 and absf(arc.eta(_p) - 5.0 / 7.0) < 0.001)
+		for i in 46:
+			if i == 39:
+				if mode in ["slide", "dash"]:
+					_m.movement(mode)
+				if mode == "mirror":
+					_game.stats.emblem = "reflect"
+					_p.blocking = true
+					_p._block_t = 0.0
+			arc._physics_process(1.0 / 60.0)
+		var hit: bool = _p.health_component.health < _dmg0
+		var expected: bool = mode in ["stand", "dash"]
+		_check("laser " + mode, hit == expected and (_m._counter_kind == "slide") == (mode == "slide"), "hit=%s counter=%s" % [hit, _m._counter_kind])
+		if mode == "stand":
+			arc._physics_process((9.25 - arc._radius) / 7.0)
+			_check("fade", absf(arc._opacity() - 0.5) < 0.01)
+			arc._physics_process(0.15)
+			_check("10 m limit", arc.is_queued_for_deletion() and arc._radius == 10.0)
+		if mode == "crouch":
+			arc._limits.fill(3.0)
+			arc._draw_arc(1.0)
+			_check("wall cutoff", arc.mesh.get_surface_count() == 0 and arc._distance(_p.global_position) < 0.0)
+		if mode == "mirror":
+			_p.blocking = false
+			var hp: float = _e.health_component.health
+			for i in 60:
+				if arc.is_queued_for_deletion():
+					break
+				arc._physics_process(1.0 / 60.0)
+			_check("return hits Sentry", arc._returning and _e.health_component.health < hp and arc.is_queued_for_deletion())
+		arc.queue_free()
+		_e.state_machine.transition_to("EnemyKite")
 
 
 func _done() -> void:
 	for r in _results:
 		print("SENTRY " + r)
-	quit(0)
+	quit(1 if _results.any(func(r): return r.begins_with("FAIL")) else 0)
 
 
 func _physics_process(delta: float) -> bool:
@@ -185,7 +218,7 @@ func _physics_process(delta: float) -> bool:
 		_place()
 		if _e.get_node("StateMachine/Shockwave")._phase == 1 and _f - _t0 > 100:
 			_check("hit", _dmg0 - _p.health_component.health > 0.5, "damage=%.0f" % (_dmg0 - _p.health_component.health))
-			_check_fan()
+			_check_laser()
 			_done()
 		elif _f - _t0 > 200:
 			_check("hit", false, "the wave never came")
