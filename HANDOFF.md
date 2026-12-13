@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch pushed through d9e8eda. Playtest remains at 3463357.
+- Drayton's-Branch and playtest at 2aa32ef (Claude fast-forwarded playtest Dec 13 after Codex ran out; all tests passed: check_all 128/0, Burrower 85, Sentry 30, Scarab 10 (one layout flake, passed on retry), counter 10, orphan_shot, encore_clean, cast_combo).
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
