@@ -172,16 +172,30 @@ func _test_sweep_and_cadence() -> void:
 
 
 func _test_exposure_damage() -> void:
+	var source := Image.create_empty(8, 4, false, Image.FORMAT_RGBA8)
+	source.fill_rect(Rect2i(1, 0, 6, 3), Color.WHITE)
+	var mask: Image = e.sprite._outline_image(source, 2, 1)
+	check("outline stays on each frame edge", mask.get_pixel(0, 0).a == 0.0
+			and mask.get_pixel(2, 1).a == 0.0 and mask.get_pixel(3, 1).a == 1.0
+			and mask.get_pixel(4, 1).a == 1.0)
 	_reset()
 	var before: float = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
 	var baseline: float = before - e.health_component.health
 	e.health_component._invuln = 0.0
 	e.expose_weak(2.2)
+	var outline: StandardMaterial3D = e.sprite.material_overlay
+	var material: StandardMaterial3D = e.sprite.material_override
+	var frame: int = e.sprite.frame
+	e.sprite.frame = (frame + 1) % e.sprite.hframes
+	check("gold outline follows animation", outline.albedo_color == e.EXPOSURE_GOLD and outline.uv1_offset == material.uv1_offset and not outline.no_depth_test)
+	e._tick_weak(2.05)
+	check("outline fades with exposure still active", outline.albedo_color.a > 0.0 and outline.albedo_color.a < 1.0)
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
 	check("exposure boosts damage without hit location", baseline > 0.0 and absf(before - e.health_component.health - baseline * 1.3) < 0.01)
 	e.close_weak()
+	check("outline cleared", e.sprite.material_overlay == null)
 	e.health_component._invuln = 0.0
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))

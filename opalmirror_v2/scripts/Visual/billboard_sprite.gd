@@ -61,6 +61,8 @@ var glow: float = 1.0:
 
 var _mat: StandardMaterial3D
 var _flash_t := 0.0
+var _outline: StandardMaterial3D
+static var _outline_atlases := {}
 
 
 func _ready() -> void:
@@ -125,6 +127,10 @@ func _rebuild() -> void:
 		_mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	_mat.uv1_scale = Vector3(1.0 / hframes, 1.0 / vframes, 1.0)
 	material_override = _mat
+	if _outline:
+		var outline_color := _outline.albedo_color
+		_outline = null
+		set_outline(outline_color)
 	_apply_frame()
 	_apply_glow()
 
@@ -134,8 +140,65 @@ func _apply_frame() -> void:
 		return
 	var f := clampi(frame, 0, frame_count() - 1)
 	_mat.uv1_offset = Vector3(float(f % hframes) / hframes, float(f / hframes) / vframes, 0.0)
+	if _outline:
+		_outline.uv1_offset = _mat.uv1_offset
 
 
 func _apply_glow() -> void:
 	if _mat and emission_map:
 		_mat.emission_energy_multiplier = emission_strength * glow
+
+
+## Draw a one-texel line just inside the sprite silhouette. Keep the same
+## billboard, frame UVs and depth testing as the sprite underneath.
+func set_outline(color: Color) -> void:
+	if color.a <= 0.0:
+		material_overlay = null
+		if _outline:
+			_outline.albedo_color = color
+		return
+	if _mat == null:
+		return
+	if _outline == null:
+		var key := [texture, hframes, vframes]
+		if not _outline_atlases.has(key):
+			_outline_atlases[key] = ImageTexture.create_from_image(_outline_image(texture.get_image(), hframes, vframes))
+		_outline = StandardMaterial3D.new()
+		_outline.albedo_texture = _outline_atlases[key]
+		_outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_outline.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_outline.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_outline.billboard_mode = _mat.billboard_mode
+		_outline.billboard_keep_scale = true
+		_outline.cull_mode = _mat.cull_mode
+		_outline.uv1_scale = _mat.uv1_scale
+		_outline.uv1_offset = _mat.uv1_offset
+	_outline.albedo_color = color
+	material_overlay = _outline
+
+static func _outline_image(source: Image, columns: int, rows: int) -> Image:
+	source.convert(Image.FORMAT_RGBA8)
+	var width := source.get_width()
+	var height := source.get_height()
+	var frame_width := width / columns
+	var frame_height := height / rows
+	var pixels := source.get_data()
+	var mask := PackedByteArray()
+	mask.resize(width * height * 4)
+	var row_bytes := width * 4
+	for y in height:
+		var frame_y := y % frame_height
+		for x in width:
+			var i := y * row_bytes + x * 4 + 3
+			if pixels[i] < 128:
+				continue
+			var frame_x := x % frame_width
+			# Treat frame edges as transparent so adjacent animation cells cannot merge.
+			if (frame_x == 0 or frame_x == frame_width - 1 or frame_y == 0 or frame_y == frame_height - 1
+					or pixels[i - 4] < 128 or pixels[i + 4] < 128
+					or pixels[i - row_bytes] < 128 or pixels[i + row_bytes] < 128):
+				mask[i - 3] = 255
+				mask[i - 2] = 255
+				mask[i - 1] = 255
+				mask[i] = 255
+	return Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, mask)

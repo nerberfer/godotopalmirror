@@ -64,7 +64,7 @@ const POTION_DROP_MULT := 0.5
 ## Hidden spots open after expose_weak(). Exposure raises damage taken across the body.
 ## The band still identifies the spot for War Pick precision hits.
 @export var weak_hidden := false
-@export var weak_color := Color(0.6, 1.0, 0.45)
+
 
 @export_group("Body")
 @export var body_height: float = 2.0
@@ -598,8 +598,8 @@ func telegraph(time: float) -> void:
 # ---------------- weak spot ----------------
 const EXPOSED_DAMAGE_MULT := 1.3
 var _weak_t := 0.0
-var _weak_mark: MeshInstance3D
-var _weak_light: OmniLight3D
+const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
+const EXPOSURE_FADE := 0.3
 
 func weak_open() -> bool:
 	return not weak_hidden or _weak_t > 0.0
@@ -611,78 +611,29 @@ func on_weak_spot(contact: Vector3) -> bool:
 	var frac := (contact.y - global_position.y) / maxf(body_height, 0.1)
 	return frac >= weak_band.x - 0.05 and frac <= weak_band.y + 0.05
 
-## Open a hidden weak spot for `time` s: a glowing marker pulses over it until it closes.
+## Open a hidden weak spot and outline the whole enemy during exposure.
 func expose_weak(time: float) -> void:
 	_weak_t = maxf(_weak_t, time)
-	if _weak_mark == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(1, 1, 1, 0))
-		var tex := GradientTexture2D.new()
-		tex.gradient = g
-		tex.fill = GradientTexture2D.FILL_RADIAL
-		tex.fill_from = Vector2(0.5, 0.5)
-		tex.fill_to = Vector2(1.0, 0.5)
-		tex.width = 32
-		tex.height = 32
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		m.no_depth_test = true
-		m.albedo_texture = tex
-		m.albedo_color = weak_color
-		var q := QuadMesh.new()
-		q.size = Vector2(0.55, 0.55)
-		_weak_mark = MeshInstance3D.new()
-		_weak_mark.mesh = q
-		_weak_mark.material_override = m
-		_weak_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_weak_mark)
-		_weak_light = OmniLight3D.new()
-		_weak_light.light_color = weak_color
-		_weak_light.omni_range = 3.0
-		add_child(_weak_light)
-	_weak_mark.visible = true
-	_weak_light.visible = true
+	if weak_hidden and _weak_t > 0.0:
+		sprite.set_outline(EXPOSURE_GOLD)
 
-## A hit landed while exposed: the marker flares.
-var weak_hits := 0               # (counted for tests)
-func weak_struck() -> void:
-	weak_hits += 1
-	if _weak_mark:
-		_weak_mark.scale = Vector3.ONE * 1.8
-	FX.burst(get_parent(), global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5,
-			weak_color, 10, 3.0, 0.1, 1.0, 0.4)
+var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:
 	_weak_t = 0.0
-	if _weak_mark:
-		_weak_mark.visible = false
-		_weak_light.visible = false
+	if weak_hidden:
+		sprite.set_outline(Color.TRANSPARENT)
 
 func _tick_weak(delta: float) -> void:
 	if _weak_t <= 0.0:
 		return
 	_weak_t -= delta
-	if _weak_mark == null:
-		return
 	if _weak_t <= 0.0 or is_dead:
 		close_weak()
-		return
-	# over the spot, nudged toward the camera so the body's sprite doesn't hide it
-	var at := global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var to := cam.global_position - at
-		to.y = 0.0
-		at += to.normalized() * (body_radius + 0.1)
-	_weak_mark.global_position = at
-	_weak_light.global_position = at
-	var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.012)
-	_weak_mark.scale = _weak_mark.scale.lerp(Vector3.ONE * pulse, clampf(delta * 8.0, 0.0, 1.0))
-	_weak_light.light_energy = 1.2 * pulse * clampf(_weak_t / 0.4, 0.0, 1.0)
+	elif weak_hidden and _weak_t < EXPOSURE_FADE:
+		var tint := EXPOSURE_GOLD
+		tint.a = _weak_t / EXPOSURE_FADE
+		sprite.set_outline(tint)
 
 
 ## A Flawless hit: the body flashes white for a moment.
@@ -726,7 +677,7 @@ func take_hit(attack: Attack) -> bool:
 	var exposed_mult := exposure_damage_multiplier()
 	attack.damage *= damage_taken_mult * exposed_mult
 	if exposed_mult > 1.0 and attack.damage > 0.0:
-		weak_struck()
+		weak_hits += 1
 	if attack.beat > 1.0:
 		# a combo step on the beat: amber, with its timing multiplier
 		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
