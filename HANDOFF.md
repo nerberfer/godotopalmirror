@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Drayton's-Branch pushed through c3ac916. Playtest remains at 3463357.
+- Drayton's-Branch pushed through 9e7671d. Playtest remains at 3463357.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
@@ -23,7 +23,8 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
   a different second attack before retreating. Each attack has an audible cue.
   Scarab Dive and all three Sentry attacks already had wind-up sounds. Record
   a sound cue for every future attack. No half-finished code.
-- Godot 4.8 headless: check_all 128 files, 0 failed. Burrower 60 checks, Sentry
+- 9e7671d replaced the Sand Sweep dust markers with a continuous sector and a 0.55 m impact crest. Check visibility over uneven ground in playtest.
+- Godot 4.8 headless: check_all 128 files, 0 failed. Burrower 66 checks, Sentry
   28, Scarab 10 on retry, counter 10. Visual and audio feel need playtesting.
 
 ## Next steps, in order
