@@ -44,11 +44,12 @@ func _check_laser() -> void:
 	_e.global_position = _p.global_position + _fwd() * 6.0 + Vector3.DOWN
 	var laser = _e.get_node("StateMachine/Laser")
 	_e.state_machine.transition_to("Laser")
+	var eye = laser._eye
+	var start_alpha: float = eye.modulate.a
 	laser.process(0.6)
-	var preview = laser._arc
-	_check("laser cue", not preview.is_physics_processing() and is_equal_approx(laser.windup, 1.2))
+	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.2))
 	_e.state_machine.transition_to("EnemyKite")
-	_check("interrupt", preview.is_queued_for_deletion())
+	_check("interrupt", not eye.visible and laser._arc == null)
 	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:
 		_reset_contact()
 		_p._set_low(mode in ["crouch", "slide"])
@@ -56,6 +57,7 @@ func _check_laser() -> void:
 		laser.process(1.21)
 		var arc = laser._arc
 		if mode == "stand":
+			_check("eye to arc", not eye.visible and arc.mesh.get_surface_count() == 1)
 			var side: Vector3 = _fwd().rotated(Vector3.UP, deg_to_rad(46.0))
 			_check("arc geometry", arc._distance(arc.global_position - side * 6.0) < 0.0 and absf(arc.eta(_p) - 5.0 / 7.0) < 0.001)
 		for i in 46:

@@ -37,12 +37,10 @@ func _ready() -> void:
 	_limits.fill(REACH)
 	set_physics_process(false)
 
-func preview(e: Enemy, progress: float) -> void:
+func launch(e: Enemy, mult: float, moves: Array[String]) -> void:
 	global_transform = Transform3D(Basis.IDENTITY, e.floor_point() + Vector3.UP * HEIGHT)
 	_forward = e.direction_to_player()
-	_draw_arc(lerpf(0.15, 1.0, progress), maxf(0.02, progress))
-
-func launch(e: Enemy, mult: float, moves: Array[String]) -> void:
+	_draw_arc(1.0)
 	_source = e
 	source_name = e.display_name
 	damage = e.attack_damage * mult
@@ -61,7 +59,7 @@ func _clip_walls() -> void:
 		if not hit.is_empty():
 			_limits[i] = global_position.distance_to(hit.position)
 
-func _draw_arc(alpha: float, fraction: float = 1.0) -> void:
+func _draw_arc(alpha: float) -> void:
 	_beam.clear_surfaces()
 	var edge := Color(0.25, 0.95, 1.0) if _returning else Color(1.0, 0.61, 0.12)
 	var core := Color(1.0, 1.0, 0.88, alpha)
@@ -74,8 +72,8 @@ func _draw_arc(alpha: float, fraction: float = 1.0) -> void:
 		if not started:
 			_beam.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material)
 			started = true
-		var a := _ray(0.5 + (float(i) / SLICES - 0.5) * fraction) * _radius
-		var b := _ray(0.5 + (float(i + 1) / SLICES - 0.5) * fraction) * _radius
+		var a := _ray(float(i) / SLICES) * _radius
+		var b := _ray(float(i + 1) / SLICES) * _radius
 		# Crossed ribbons keep the beam visible even at eye level.
 		for offset in [up, -up, a.normalized() * HALF_WIDTH, -a.normalized() * HALF_WIDTH]:
 			_beam.surface_set_color(core)
