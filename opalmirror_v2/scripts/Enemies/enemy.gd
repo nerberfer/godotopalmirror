@@ -49,10 +49,22 @@ const ELITE_TRAITS := {
 ## How many of the player's combo hits can hold it (delay its attacks) before it breaks free
 ## and strikes back. -1: from knockback_resist (light 3, medium 2, heavy 1).
 @export var poise: float = -1.0
+## Pack enemies (scarabs) take turns: while one of the same kind is winding up or on its way in,
+## the others don't start an attack.
+@export var takes_turns: bool = false
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
 const POTION_DROP_MULT := 0.5
+
+@export_group("Weak spot")
+## The weak spot, as a band of the body's height (0 feet .. 1 top). Hits there with a war pick
+## "weakspot" step always crit. The default (the top 30%, always open, no marker) is the old head.
+@export var weak_band := Vector2(0.7, 1.0)
+## Hidden spots are only open after expose_weak() (e.g. the Sand Sentry's eye after its Sandblast):
+## while open, a glowing marker shows it and every weapon's hits there do MeleeCombo.WEAK_DMG.
+@export var weak_hidden := false
+@export var weak_color := Color(0.6, 1.0, 0.45)
 
 @export_group("Body")
 @export var body_height: float = 2.0
@@ -113,7 +125,8 @@ var _hold_t := 0.0
 var _hold_cd := 0.0
 ## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
 ## on this beat primes a counter. Large when nothing is coming.
-var strike_in := 99.0
+var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
+var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
 var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
@@ -168,6 +181,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_weak(delta)
 	if _hitstop_t > 0.0:
 		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
@@ -372,19 +386,37 @@ func pick_ability() -> String:
 	if options.is_empty():
 		return ""
 	var roll := randf() * total
+	var pick: EnemyAbility = options.back()
 	for ab in options:
 		roll -= ab.weight
 		if roll <= 0.0:
-			_ability_sound(ab)
-			return ab.name
-	_ability_sound(options.back())
-	return options.back().name
+			pick = ab
+			break
+	if not _group_clear(pick.windup):
+		return ""                                # someone else's attack lands about then: wait a moment
+	_ability_sound(pick)
+	return pick.name
+
+
+## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
+## EnemyAbility.GROUP_GAP apart, so a counter doesn't walk straight into the next hit, and a pack
+## (takes_turns) sends one at a time. `land`: when this attack would land (its wind-up).
+func _group_clear(land: float) -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == self or e.is_dead or e.strike_in > 50.0:
+			continue
+		if takes_turns and e.scene_file_path == scene_file_path:
+			return false                         # a pack-mate is already coming
+		if absf(e.strike_in - land) < EnemyAbility.GROUP_GAP:
+			return false
+	return true
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
-	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption"}
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz", "ab_blast": "sand_blast"}
 
 func _ability_sound(ab: Node) -> void:
 	var key := String(ab.get_script().resource_path).get_file().get_basename()
@@ -406,17 +438,30 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 	if player_alive():
 		var cur := state_machine.current_state if state_machine else null
 		var dodges: Array = (cur as EnemyAbility).dodged_by if cur is EnemyAbility else []
-		if player.melee.try_dodge(dodges):
-			return                               # the right move at the right time: avoided, counter primed
-		if "dash" not in dodges and player._dash_ago <= Player.DASH_TIME + 0.05:
-			player.health_component._invuln = 0.0    # a dash doesn't get you out of this one
 		var before := player.health_component.health
-		player.health_component.damage(Attack.new(attack_damage * mult, self, knockback))
+		if not strike_player(player, attack_damage * mult, self, knockback, dodges):
+			return                               # the right move at the right time: avoided, counter primed
+		if cur is EnemyAbility and (cur as EnemyAbility).breaker and player.health_component.health < before:
+			player.melee.break_string()          # a combo breaker: this one ends your string
 		if "vampiric" in elite_traits:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
+
+## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
+## rings directly), so dodges apply to all of them. You are in the attack's hitbox when this is called:
+## a listed move (MeleeCombo.try_dodge) made just before avoids it and primes a counter; stepping out
+## of range just means this is never called (avoided, no counter). Returns true if the hit landed.
+static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodges: Array, window: float = -1.0) -> bool:
+	if p == null or not p.alive:
+		return false
+	if p.melee.try_dodge(dodges, MeleeCombo.DODGE_TIME if window < 0.0 else window):
+		return false
+	if "dash" not in dodges and p._dash_ago <= Player.DASH_TIME + 0.05:
+		p.health_component._invuln = 0.0         # a dash doesn't get you out of this one
+	p.health_component.damage(Attack.new(dmg, src, knock))
+	return true
 
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
 ## Tries sliding along the edge first, so they don't just freeze.
@@ -543,11 +588,102 @@ func _animate(delta: float) -> void:
 ## Red tint + glowing eyes while winding up an attack.
 func telegraph(time: float) -> void:
 	strike_in = time
+	winding = time
 	if not telegraph_tint:
 		return
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
+
+# ---------------- weak spot ----------------
+var _weak_t := 0.0
+var _weak_mark: MeshInstance3D
+var _weak_light: OmniLight3D
+
+func weak_open() -> bool:
+	return not weak_hidden or _weak_t > 0.0
+
+## Is a contact point (world) on the open weak spot?
+func on_weak_spot(contact: Vector3) -> bool:
+	if not weak_open():
+		return false
+	var frac := (contact.y - global_position.y) / maxf(body_height, 0.1)
+	return frac >= weak_band.x - 0.05 and frac <= weak_band.y + 0.05
+
+## Open a hidden weak spot for `time` s: a glowing marker pulses over it until it closes.
+func expose_weak(time: float) -> void:
+	_weak_t = maxf(_weak_t, time)
+	if _weak_mark == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 32
+		tex.height = 32
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.no_depth_test = true
+		m.albedo_texture = tex
+		m.albedo_color = weak_color
+		var q := QuadMesh.new()
+		q.size = Vector2(0.55, 0.55)
+		_weak_mark = MeshInstance3D.new()
+		_weak_mark.mesh = q
+		_weak_mark.material_override = m
+		_weak_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_weak_mark)
+		_weak_light = OmniLight3D.new()
+		_weak_light.light_color = weak_color
+		_weak_light.omni_range = 3.0
+		add_child(_weak_light)
+	_weak_mark.visible = true
+	_weak_light.visible = true
+
+## A hit landed on the open weak spot: the marker flares.
+var weak_hits := 0               # (counted for tests)
+func weak_struck() -> void:
+	weak_hits += 1
+	if _weak_mark:
+		_weak_mark.scale = Vector3.ONE * 1.8
+	FX.burst(get_parent(), global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5,
+			weak_color, 10, 3.0, 0.1, 1.0, 0.4)
+
+func _tick_weak(delta: float) -> void:
+	if _weak_t <= 0.0:
+		return
+	_weak_t -= delta
+	if _weak_mark == null:
+		return
+	if _weak_t <= 0.0 or is_dead:
+		_weak_mark.visible = false
+		_weak_light.visible = false
+		return
+	# over the spot, nudged toward the camera so the body's sprite doesn't hide it
+	var at := global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var to := cam.global_position - at
+		to.y = 0.0
+		at += to.normalized() * (body_radius + 0.1)
+	_weak_mark.global_position = at
+	_weak_light.global_position = at
+	var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.012)
+	_weak_mark.scale = _weak_mark.scale.lerp(Vector3.ONE * pulse, clampf(delta * 8.0, 0.0, 1.0))
+	_weak_light.light_energy = 1.2 * pulse * clampf(_weak_t / 0.4, 0.0, 1.0)
+
+
+## A Flawless hit: the body flashes white for a moment.
+func flash_white() -> void:
+	var tw := create_tween()
+	sprite.modulate = Color(2.4, 2.4, 2.4)
+	tw.tween_property(sprite, "modulate", base_modulate, 0.18)
 
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
@@ -628,10 +764,16 @@ func _poise_max() -> float:
 ## A landed combo hit: hold the enemy (no new attacks, a wind-up is cut short) for `time`,
 ## spending `cost` poise. Out of poise: it breaks free and strikes back instead.
 ## Returns true if it is held.
-func beat_hold(time: float, cost: float) -> bool:
-	if unstoppable or is_dead or dummy or _hold_cd > 0.0:
+## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
+## poise and starts a fresh exchange (full poise).
+func beat_hold(time: float, cost: float, free: bool = false) -> bool:
+	if unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
-	if _hold_t <= 0.0:
+	if free:
+		_hold_cd = 0.0
+		_poise = _poise_max()
+		cost = 0.0
+	elif _hold_t <= 0.0:
 		_poise = _poise_max()                    # not held right now: a fresh exchange
 	_poise -= cost
 	if _poise < -0.01:
@@ -639,8 +781,9 @@ func beat_hold(time: float, cost: float) -> bool:
 		return false
 	_hold_t = maxf(_hold_t, time)
 	var cur := state_machine.current_state if state_machine else null
-	if cur is EnemyAbility and strike_in > 0.0 and strike_in < 50.0:
+	if cur is EnemyAbility and winding > 0.0:
 		strike_in = 99.0
+		winding = 0.0
 		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
 	return true
 
@@ -682,7 +825,7 @@ func stagger(time: float) -> void:
 	_stun = maxf(_stun, t)
 	_hard_stun = maxf(_hard_stun, t)
 	# a real stun knocks it out of whatever attack it was winding up
-	if t >= STUN_INTERRUPT and state_machine:
+	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
 		if cur is EnemyAbility:
 			(cur as EnemyAbility).finish()
@@ -690,7 +833,9 @@ func stagger(time: float) -> void:
 
 func _tick_status(delta: float) -> void:
 	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
-	strike_in = minf(strike_in - delta, 99.0) if strike_in > -1.0 else 99.0
+	if strike_in < 50.0:                     # (99 = nothing coming: left alone, or it crept under 50
+		strike_in = strike_in - delta if strike_in > -1.0 else 99.0   # after ~50 s and looked like an attack)
+	winding = maxf(winding - delta, 0.0)
 	_hold_cd = maxf(_hold_cd - delta, 0.0)
 	if _hold_t > 0.0:
 		_hold_t -= delta

@@ -50,6 +50,7 @@ func _ready() -> void:
 	var start := _button("Start Run")
 	start.pressed.connect(func():
 		Game.dev_floor = 1
+		Game.dev_start = false
 		_classes.visible = true)
 	box.add_child(start)
 	var sandbox := _button("Sandbox  (test weapons & enemies)")
@@ -68,6 +69,7 @@ func _ready() -> void:
 	dev.add_child(spin)
 	dev_go.pressed.connect(func():
 		Game.dev_floor = int(spin.value)
+		Game.dev_start = true
 		_classes.visible = true)
 	box.add_child(dev)
 	var settings_btn := _button("Settings")

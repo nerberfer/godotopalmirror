@@ -11,7 +11,10 @@ const COIN := preload("res://scenes/pickups/coin.tscn")
 var vault := false
 ## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
 var tier := ""
-const TIER_COLOR := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+## Opal version of the clear chest (Game.opal_strings() max-rank strings on the floor, any time):
+## its loot one rarity better, plus the next strike or reforge charges (Game.opal_reward).
+var opal := false
+const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
 var opened := false
 
@@ -22,11 +25,12 @@ func _ready() -> void:
 	add_to_group("Chest")
 	body_entered.connect(_on_body_entered)
 	if tier != "":
-		sprite.modulate = TIER_COLOR[tier]
-		light.light_color = TIER_COLOR[tier]
+		var col: Color = TIER_COLOR["opal" if opal else tier]
+		sprite.modulate = col
+		light.light_color = col
 		var lbl := ReadableLabel.new()   # drawn on the HUD overlay in the UI font
-		lbl.text = "%s Clear" % tier.capitalize()
-		lbl.color = TIER_COLOR[tier]
+		lbl.text = "%s%s Clear" % ["Opal " if opal else "", tier.capitalize()]
+		lbl.color = col
 		lbl.font_size = 10
 		lbl.show_within = 12.0
 		lbl.position = Vector3.UP * 1.4
@@ -81,6 +85,11 @@ func _open_clear_chest(away: Vector3) -> void:
 	var n_parts := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var min_rarity := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var luck := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}[tier] as float
+	if opal:                                         # one rarity better, and the style reward
+		n_parts = maxi(n_parts, 1)
+		min_rarity += 1
+		luck += 1.0
+		get_tree().call_group("HUD", "show_unlock", Game.opal_reward(tier))
 	for i in n_parts:
 		var item := ItemDB.roll_part(f, luck)
 		if int(item.rarity) < min_rarity:
@@ -100,4 +109,4 @@ func _open_clear_chest(away: Vector3) -> void:
 		var cn = COIN.instantiate()
 		get_parent().add_child(cn)
 		cn.global_position = global_position + Vector3.UP * 0.6
-	get_tree().call_group("HUD", "show_pickup", "%s clear chest!" % tier.capitalize(), TIER_COLOR[tier])
+	get_tree().call_group("HUD", "show_pickup", "%s%s clear chest!" % ["Opal " if opal else "", tier.capitalize()], TIER_COLOR["opal" if opal else tier])

@@ -19,7 +19,7 @@ var _layer := 0
 
 
 func _init() -> void:
-	dodged_by = ["dash"]
+	dodged_by = ["dash", "slide"]
 
 func enter():
 	_phase = Phase.SINK
@@ -38,6 +38,7 @@ func process(delta: float):
 				_go_under(true)
 				enemy.play_anim("tunnel", 1.0, true)
 		Phase.TUNNEL:
+			enemy.strike_in = rumble_time + minf(_t, enemy.distance_to_player() / tunnel_speed)
 			_dust -= delta
 			if _dust <= 0.0:
 				_dust = 0.12
@@ -47,6 +48,7 @@ func process(delta: float):
 				_t = rumble_time
 				enemy.play_anim("tunnel", 2.2)
 		Phase.RUMBLE:
+			enemy.strike_in = _t
 			_dust -= delta
 			if _dust <= 0.0:
 				_dust = 0.08
@@ -88,6 +90,8 @@ func _erupt() -> void:
 	if d <= erupt_radius and absf(p.global_position.y - enemy.global_position.y) < 1.8:
 		enemy.hit_player(damage_mult, 3.0)
 		p.velocity.y = maxf(p.velocity.y, launch_vy)
+	else:
+		evade(d, erupt_radius)                       # dodged off the spot in time: a counter
 	if enemy.distance_to_player() < 14.0:
 		p.add_shake(0.35)
 

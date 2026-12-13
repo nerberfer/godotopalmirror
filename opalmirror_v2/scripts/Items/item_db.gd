@@ -146,7 +146,7 @@ const REEL_PER_RARITY := 0.08     # reel speed +8% per rarity step of the chain 
 const GLOVES := {
 	"leather": {"name": "Leather Glove", "cooldown": 1.2, "charges": 1, "desc": "Quick to reload."},
 	"twin": {"name": "Twin-Reel Gauntlet", "cooldown": 1.9, "charges": 2, "desc": "Two hooks before you need to reload (each recharges on its own)."},
-	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Zipping to a wall lets you hang there for 1.5s and refreshes your wall jumps and air dash."},
+	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Keep holding the grapple as you zip into a wall to hang there for up to 1.5s (let go to drop). Refreshes your wall jumps and air dash."},
 	"slam": {"name": "Brawler's Fist", "cooldown": 1.4, "charges": 1, "special": "slam", "desc": "Arriving at the end of a zip sends out a shockwave (40% weapon damage, knockback)."},
 }
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this

@@ -34,6 +34,9 @@ const SOUNDS := {
 	"spatter": [[L + "spatter_1.wav", L + "spatter_2.wav", L + "spatter_3.wav"], -10.0, 0.1],
 	"block": [[F + "combat/block.wav"], -2.0, 0.05],
 	"perfect_block": [[F + "combat/perfect_block.wav"], 0.0, 0.03],
+	"combo_tick": [[F + "combat/combo_tick.wav"], -12.0, 0.0],        # wood-block tap at the click moment (tools/audio/make_combo_sfx.py)
+	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
+	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
 	"shield_bash": [[F + "combat/shield_bash.wav"], -1.0, 0.05],
 	"reflect": [[F + "combat/reflect.wav"], -1.0, 0.04],
@@ -82,6 +85,8 @@ const SOUNDS := {
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
+	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
+	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
 	# --- pickups ---
 	"coin": [[F + "pickup/coin.wav"], -12.0, 0.1],

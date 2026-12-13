@@ -18,6 +18,17 @@ class_name EnemyAbility
 ## doesn't help, and a dash's invulnerability doesn't cover attacks that don't list "dash".
 ## Each ability sets its own in _init(); a scene can override it.
 @export var dodged_by: Array[String] = []
+## A combo breaker: landing it ends the player's string. Only enemies made for later floors get
+## these (Drayton: early-floor enemies have none); give it its own tell and a wind-up of WIND_HEAVY.
+@export var breaker: bool = false
+
+## Wind-up tiers (Drayton, Dec 12 2026): fixed, not scaled to the weapon, chosen against every
+## weapon's beat (0.85-1.3 s) and the counter.
+const WIND_QUICK := 0.9          # ~one sickle beat: cheap pack attacks only (scarab dive)
+const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you're in, then dodge
+const WIND_HEAVY := 2.0          # 1.5 mace beats: big hits and breakers
+const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
+const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 
@@ -27,13 +38,25 @@ func _process(delta: float) -> void:
 	if _cd > 0.0:
 		_cd -= delta
 
+## A well-timed dodge that evades the attack is a dodge (Drayton, Dec 2026: having to dodge INTO
+## an attack felt awkward): when an attack lands or passes without hitting you, a listed move made
+## just before it (MeleeCombo.DODGE_TIME) while you were close (within EVADE_MARGIN of where it
+## would hit) primes the counter, whichever way you went. Walking out of range gives nothing.
+## Call where the attack misses, with your distance and the distance at which it would have hit.
+const EVADE_MARGIN := 2.5
+func evade(dist: float, hit_dist: float) -> bool:
+	if dist > hit_dist + EVADE_MARGIN or not enemy.player_alive():
+		return false
+	return enemy.player.melee.try_dodge(dodged_by)
+
+
 func usable(dist: float, sees: bool) -> bool:
 	return _cd <= 0.0 and dist >= min_range and dist <= max_range and (sees or not needs_sight)
 
 ## Call when the attack is over.
 func finish() -> void:
 	_cd = cooldown
-	enemy.attack_timer = enemy.attack_gap
+	enemy.attack_timer = maxf(enemy.attack_gap, RECOVER_MIN)   # a counter always lands before the next one starts
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0
 	enemy.calm()
@@ -41,6 +64,7 @@ func finish() -> void:
 
 func exit():
 	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
+	enemy.winding = 0.0
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0

@@ -76,7 +76,7 @@ const VAULT_BONUS_PER_FLOOR := 2.5
 const VAULT_BONUS_MAX := 45.0
 var _bonus := 0.0
 var _par_enemies := 0
-const CLEAR_COLORS := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+const CLEAR_COLORS := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 var _clear_t := 0.0
 var _par := 60.0
 var _cleared := false
@@ -1342,12 +1342,21 @@ func _spawn_chests() -> void:
 # ---------------- sandbox helpers (called by the F1 test panel) ----------------
 
 ## Spawn an enemy a few metres in front of the player.
+var _spawn_batch: Array = []       # F1 spawns placed this frame
+var _spawn_batch_frame := -1
+
 func sandbox_spawn(kind: String, traits: Array) -> void:
 	var head := player.get_node("Head") as Node3D
 	var fwd := -head.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var spot := _spot_near_player(fwd, 6.0, 0.7)
+	# several in one click are placed in the same frame, before any is in physics: keep the
+	# spots already handed out apart, or they all land on one spot and shove each other into walls
+	if Engine.get_physics_frames() != _spawn_batch_frame:
+		_spawn_batch_frame = Engine.get_physics_frames()
+		_spawn_batch.clear()
+	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
+	_spawn_batch.append(spot)
 	var e: Enemy = ENEMY_SCENES["opalbuster" if kind == "dummy" else kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
@@ -1678,14 +1687,16 @@ func _full_clear() -> void:
 	if _portal and not _portal.awake:
 		_portal.set_awake(true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
+	var opal := not Game.sandbox and Game.style_strings >= Game.opal_strings()   # enough max-rank strings
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
-	hud.show_message("FULL CLEAR  -  %s CHEST\ncleared in %s" % [tier.to_upper(), _clock(_clear_t)])
+	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])
 	var c = CHEST_SCENE.instantiate()
 	c.tier = tier
+	c.opal = opal
 	entities.add_child(c)
 	c.global_position = _clear_chest_spot()
-	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS[tier], 24, 4.0)
+	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS["opal" if opal else tier], 24, 4.0)
 
 
 ## The vault chest was opened: more time for the clear chest (before the clear only).
@@ -1899,7 +1910,7 @@ func ground_hit(x: float, z: float, from_y: float, depth: float = 40.0) -> Vecto
 ## swung to either side, keeping only spots the player can see from eye height, that have
 ## real floor under them no more than 3 m below the player, and room for something of
 ## `radius`. Falls back to the player's own feet.
-func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
+func _spot_near_player(dir: Vector3, dist: float, radius: float, avoid: Array = []) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var eye := player.global_position + Vector3.UP * 1.5
 	var ball := SphereShape3D.new()
@@ -1912,6 +1923,12 @@ func _spot_near_player(dir: Vector3, dist: float, radius: float) -> Vector3:
 				continue
 			var g := ground_hit(target.x, target.z, eye.y, 4.5)
 			if g == Vector3.INF:
+				continue
+			var taken := false
+			for a: Vector3 in avoid:                 # spots handed out this frame (bodies not in physics yet)
+				if Vector2(a.x - g.x, a.z - g.z).length() < radius * 2.0 + 0.8:
+					taken = true
+			if taken:
 				continue
 			var pq := PhysicsShapeQueryParameters3D.new()
 			pq.shape = ball

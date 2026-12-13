@@ -53,16 +53,28 @@ class_name WeaponMovesets
 const SHAPES := {
 	"fore": {   # forehand: high right -> low left
 		"from": Vector2(58, 24), "to": Vector2(-58, -14), "width": 16.0,
-		"wind": [Vector2(22, -34), 46.0, 1.06, 1.0],
-		"strike": [Vector2(-150, -18), -72.0, 1.0, 1.0],
-		"follow": [Vector2(-178, 12), -88.0, 0.97, 1.0],
+		"wind": [Vector2(30, -44), 50.0, 1.06, 1.0, -25.0, 0.0, 0.8],
+		"strike": [Vector2(-150, -18), -72.0, 1.0, 1.0, 40.0, 0.0, 1.08],
+		"follow": [Vector2(-180, 16), -90.0, 0.97, 1.0, 15.0, 0.0, 0.92],
+		"path": {
+			"wind": [[Vector2(40, -10), 20.0, 1.0, 1.0, -10.0, 0.0, 0.84]],
+			"strike": [[Vector2(-30, -56), 10.0, 1.0, 1.0, 35.0, 0.0, 1.16],
+				[Vector2(-95, -40), -40.0, 1.0, 1.0, 55.0, 0.0, 1.32]],
+			"follow": [[Vector2(-190, 10), -95.0, 0.97, 1.0, 20.0, 0.0, 0.87]],
+		},
 		"mirror": "back", "whoosh": "whoosh_rl",
 	},
 	"back": {   # backhand: low left -> high right, edge leading
 		"from": Vector2(-58, -10), "to": Vector2(58, 18), "width": 16.0,
-		"wind": [Vector2(-176, -6), -86.0, 1.04, -1.0],
-		"strike": [Vector2(28, -44), 56.0, 1.0, -1.0],
-		"follow": [Vector2(52, -20), 72.0, 0.97, -1.0],
+		"wind": [Vector2(-172, -30), -74.0, 1.04, -1.0, 38.0, 0.0, 0.87],
+		"strike": [Vector2(28, -44), 56.0, 1.0, -1.0, 30.0, 0.0, 1.08],
+		"follow": [Vector2(40, -36), 66.0, 0.97, -1.0, 22.0, 0.0, 0.92],
+		"path": {
+			"wind": [[Vector2(-168, 2), -92.0, 1.0, -1.0, 32.0, 0.0, 0.84]],
+			"strike": [[Vector2(-110, -36), -50.0, 1.0, -1.0, 45.0, 0.0, 1.24],
+				[Vector2(-40, -56), 5.0, 1.0, -1.0, 55.0, 0.0, 1.32]],
+			"follow": [[Vector2(56, -46), 78.0, 0.97, -1.0, 20.0, 0.0, 0.87]],
+		},
 		"mirror": "fore", "whoosh": "whoosh_lr",
 	},
 	"over": {   # overhead: straight down through the crosshair
@@ -95,44 +107,71 @@ const SHAPES := {
 	},
 	"cleave": {  # hatchet step 1: raised high right, chopped diagonally down to low left
 		"from": Vector2(52, 42), "to": Vector2(-48, -36), "width": 15.0,
-		"wind": [Vector2(28, -50), 46.0, 1.07, 1.0],
-		"strike": [Vector2(-138, 34), -74.0, 1.0, 1.0],
-		"follow": [Vector2(-166, 72), -90.0, 0.97, 1.0],
+		"wind": [Vector2(36, -60), 52.0, 1.07, 1.0, -15.0, 0.0, 0.82],
+		"strike": [Vector2(-138, 34), -74.0, 1.0, 1.0, 45.0, 0.0, 1.05],
+		"follow": [Vector2(-166, 72), -90.0, 0.97, 1.0, 28.0, 0.0, 0.92],
+		"path": {
+			"wind": [[Vector2(40, -20), 25.0, 1.02, 1.0, 5.0, 0.0, 0.9]],
+			"strike": [[Vector2(-20, -50), 15.0, 1.02, 1.0, 40.0, 0.0, 1.12], [Vector2(-80, -10), -35.0, 1.0, 1.0, 60.0, 0.0, 1.25]],
+			"follow": [[Vector2(-176, 84), -98.0, 0.97, 1.0, 25.0, 0.0, 0.9]],
+		},
 		"mirror": "riser", "whoosh": "whoosh_rl",
 	},
 	"riser": {   # hatchet step 2: from low left, a rising backhand cut up to high right, edge leading
 		"from": Vector2(-50, -38), "to": Vector2(48, 44), "width": 15.0,
-		"wind": [Vector2(-170, 66), -92.0, 1.04, -1.0],
-		"strike": [Vector2(32, -54), 54.0, 1.0, -1.0],
-		"follow": [Vector2(54, -62), 70.0, 0.97, -1.0],
+		"wind": [Vector2(-168, 56), -88.0, 1.04, -1.0, 35.0, 0.0, 0.9],
+		"strike": [Vector2(32, -54), 54.0, 1.0, -1.0, 35.0, 0.0, 1.05],
+		"follow": [Vector2(54, -62), 70.0, 0.97, -1.0, 18.0, 0.0, 0.92],
+		"path": {
+			"wind": [[Vector2(-160, 74), -100.0, 1.04, -1.0, 30.0, 0.0, 0.88]],
+			"strike": [[Vector2(-100, 30), -45.0, 1.02, -1.0, 50.0, 0.0, 1.15], [Vector2(-30, -20), 10.0, 1.0, -1.0, 58.0, 0.0, 1.25]],
+			"follow": [[Vector2(64, -72), 78.0, 0.97, -1.0, 15.0, 0.0, 0.9]],
+		},
 		"mirror": "cleave", "whoosh": "whoosh_lr",
 	},
 	"splitter": {  # hatchet finisher: whipped up overhead from the right, chopped straight down the centre
 		"from": Vector2(2, 58), "to": Vector2(-2, -52), "width": 12.0,
-		"wind": [Vector2(-92, -126), 28.0, 1.16, 1.0],
-		"strike": [Vector2(-112, 58), -40.0, 1.04, 1.0],
-		"follow": [Vector2(-116, 98), -52.0, 1.0, 1.0],
+		"wind": [Vector2(-96, -110), 26.0, 1.16, 1.0, -20.0, 0.0, 0.85],
+		"strike": [Vector2(-112, 58), -40.0, 1.04, 1.0, 40.0, 0.0, 1.0],
+		"follow": [Vector2(-116, 98), -52.0, 1.0, 1.0, 28.0, 0.0, 0.9],
+		"path": {
+			"wind": [[Vector2(-80, -70), 15.0, 1.1, 1.0, 0.0, 0.0, 0.9]],
+			"strike": [[Vector2(-100, -60), 5.0, 1.12, 1.0, 35.0, 0.0, 1.15], [Vector2(-108, 0), -20.0, 1.08, 1.0, 65.0, 0.0, 1.3]],
+			"follow": [[Vector2(-118, 110), -58.0, 1.0, 1.0, 25.0, 0.0, 0.88]],
+		},
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	"running_cut": {  # hatchet dash: a flat chop at chest height, right to left as you pass
 		"from": Vector2(84, 4), "to": Vector2(-84, 0), "width": 17.0,
-		"wind": [Vector2(52, -44), 84.0, 1.05, 1.0],
-		"strike": [Vector2(-186, -28), -96.0, 1.0, 1.0],
-		"follow": [Vector2(-212, -4), -106.0, 0.97, 1.0],
+		"wind": [Vector2(52, -44), 84.0, 1.05, 1.0, 20.0, 0.0, 0.85],
+		"strike": [Vector2(-186, -28), -96.0, 1.0, 1.0, 30.0, 0.0, 0.95],
+		"follow": [Vector2(-212, -4), -106.0, 0.97, 1.0, 18.0, 0.0, 0.9],
+		"path": {
+			"strike": [[Vector2(-20, -40), 30.0, 1.02, 1.0, 55.0, 0.0, 1.2], [Vector2(-100, -34), -40.0, 1.0, 1.0, 55.0, 0.0, 1.2]],
+			"follow": [[Vector2(-222, -8), -112.0, 0.97, 1.0, 15.0, 0.0, 0.88]],
+		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
 	"hock": {    # hatchet slide: a low hooked chop down at the legs
 		"from": Vector2(62, -18), "to": Vector2(-56, -42), "width": 15.0,
-		"wind": [Vector2(40, 6), 62.0, 1.02, 1.0],
-		"strike": [Vector2(-150, 74), -102.0, 1.0, 1.0],
-		"follow": [Vector2(-172, 100), -112.0, 0.97, 1.0],
+		"wind": [Vector2(40, 6), 62.0, 1.02, 1.0, 20.0, 0.0, 0.88],
+		"strike": [Vector2(-150, 74), -102.0, 1.0, 1.0, 35.0, 0.0, 0.95],
+		"follow": [Vector2(-172, 100), -112.0, 0.97, 1.0, 22.0, 0.0, 0.9],
+		"path": {
+			"strike": [[Vector2(-20, 20), 10.0, 1.0, 1.0, 55.0, 0.0, 1.2], [Vector2(-90, 50), -60.0, 1.0, 1.0, 55.0, 0.0, 1.15]],
+			"follow": [[Vector2(-180, 108), -118.0, 0.97, 1.0, 20.0, 0.0, 0.88]],
+		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
 	"felling": {  # hatchet air: raised far back overhead, one heavy chop driven down past the crosshair
 		"from": Vector2(0, 52), "to": Vector2(0, -64), "width": 16.0,
-		"wind": [Vector2(-80, -134), 36.0, 1.2, 1.0],
-		"strike": [Vector2(-104, 84), -50.0, 1.06, 1.0],
-		"follow": [Vector2(-108, 124), -60.0, 1.02, 1.0],
+		"wind": [Vector2(-84, -116), 34.0, 1.2, 1.0, -25.0, 0.0, 0.85],
+		"strike": [Vector2(-104, 84), -50.0, 1.06, 1.0, 40.0, 0.0, 1.0],
+		"follow": [Vector2(-108, 124), -60.0, 1.02, 1.0, 22.0, 0.0, 0.88],
+		"path": {
+			"strike": [[Vector2(-92, -60), 10.0, 1.15, 1.0, 35.0, 0.0, 1.15], [Vector2(-100, 10), -25.0, 1.1, 1.0, 65.0, 0.0, 1.3]],
+			"follow": [[Vector2(-110, 134), -64.0, 1.02, 1.0, 20.0, 0.0, 0.85]],
+		},
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	"low": {    # low sweep at the legs (slide attacks)
@@ -167,9 +206,13 @@ const SHAPES := {
 	"lunge": {  # long thrust (spear dash attack)
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
 		"reach_from": 0.5, "reach_to": 1.4,
-		"wind": [Vector2(105, 50), -22.0, 0.9, 1.0],
-		"strike": [Vector2(45, -5), -26.0, 1.35, 1.0],
-		"follow": [Vector2(48, -2), -26.0, 1.32, 1.0],
+		"wind": [Vector2(160, 80), -20.0, 0.95, 1.0, 32.0, 0.0, 0.65],
+		"strike": [Vector2(-30, -52), -26.0, 1.35, 1.0, 35.0, 0.0, 1.6],
+		"follow": [Vector2(-32, -54), -26.0, 1.32, 1.0, 35.0, 0.0, 1.6],
+		"path": {
+			"strike": [[Vector2(40, 0), -24.0, 1.2, 1.0, 34.0, 0.0, 1.0]],
+			"follow": [[Vector2(-38, -58), -26.0, 1.35, 1.0, 35.0, 0.0, 1.7]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"ram": {    # short, wide shove with the haft (maul dash attack)
@@ -191,37 +234,64 @@ const SHAPES := {
 	# ---- sickle (reaping: hooks pull in, the finisher and air attack cut all round you) ----
 	"reap": {   # blade laid out flat to the right, hooked and pulled in low and close (sickle step 3)
 		"from": Vector2(50, -8), "to": Vector2(0, -14), "width": 20.0,
-		"wind": [Vector2(-150, 10), 100.0, 0.92, 1.0],
-		"strike": [Vector2(-150, 14), -50.0, 1.15, 1.0],
-		"follow": [Vector2(-165, 24), -60.0, 1.15, 1.0],
+		"wind": [Vector2(-150, 10), 100.0, 0.92, 1.0, 50.0, 0.0, 1.32],
+		"strike": [Vector2(-150, 14), -50.0, 1.15, 1.0, 28.0, 0.0, 0.84],
+		"follow": [Vector2(-165, 24), -60.0, 1.15, 1.0, 22.0, 0.0, 0.81],
+		"path": {
+			"wind": [[Vector2(-110, 0), 70.0, 0.95, 1.0, 30.0, 0.0, 1.16]],
+			"strike": [[Vector2(-142, 10), 55.0, 1.0, 1.0, 58.0, 0.0, 1.32],
+				[Vector2(-150, 14), 0.0, 1.08, 1.0, 30.0, 0.0, 1.0]],
+			"follow": [[Vector2(-172, 30), -68.0, 1.15, 1.0, 18.0, 0.0, 0.8]],
+		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
 	"crescent": {   # sickle finisher: flat to the right, one big arc over and off to the left; hits all round you
 		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-260, -4), "width": 26.0,
-		"wind": [Vector2(-60, -10), 100.0, 1.06, 1.0],
-		"strike": [Vector2(-330, -10), -60.0, 1.0, 1.0],
-		"follow": [Vector2(-360, 0), -70.0, 0.97, 1.0],
+		"wind": [Vector2(-60, -10), 100.0, 1.06, 1.0, 38.0, 0.0, 0.87],
+		"strike": [Vector2(-330, -10), -60.0, 1.0, 1.0, 20.0, 0.0, 0.84],
+		"follow": [Vector2(-360, 0), -70.0, 0.97, 1.0, 10.0, 0.0, 0.81],
+		"path": {
+			"wind": [[Vector2(-40, 10), 85.0, 1.0, 1.0, 30.0, 0.0, 0.87]],
+			"strike": [[Vector2(-150, -30), 20.0, 1.0, 1.0, 60.0, 0.0, 1.32],
+				[Vector2(-250, -20), -30.0, 1.0, 1.0, 40.0, 0.0, 1.16]],
+			"follow": [[Vector2(-370, 8), -78.0, 0.97, 1.0, 5.0, 0.0, 0.8]],
+		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
 	"passing": {    # sickle dash: raised on the left, dragged across and left trailing out to the right
 		"from": Vector2(-35, -4), "to": Vector2(100, -2), "width": 18.0,
-		"wind": [Vector2(-260, -10), 0.0, 1.0, -1.0],
-		"strike": [Vector2(-60, 10), 100.0, 1.0, -1.0],
-		"follow": [Vector2(-20, 24), 110.0, 0.97, -1.0],
+		"wind": [Vector2(-260, -10), 0.0, 1.0, -1.0, -15.0, 0.0, 0.8],
+		"strike": [Vector2(-60, 10), 100.0, 1.0, -1.0, 25.0, 0.0, 1.0],
+		"follow": [Vector2(-20, 24), 110.0, 0.97, -1.0, 12.0, 0.0, 0.87],
+		"path": {
+			"strike": [[Vector2(-190, -20), 40.0, 1.0, -1.0, 50.0, 0.0, 1.32],
+				[Vector2(-110, 0), 80.0, 1.0, -1.0, 45.0, 0.0, 1.16]],
+			"follow": [[Vector2(-10, 28), 118.0, 0.97, -1.0, 10.0, 0.0, 0.84]],
+		},
 		"mirror": "", "whoosh": "whoosh_lr",
 	},
 	"hamstring": {  # sickle slide: out low to the right, hooked behind the legs and yanked in close
 		"from": Vector2(60, -30), "to": Vector2(2, -36), "width": 18.0,
-		"wind": [Vector2(-80, 30), 100.0, 0.95, 1.0],
-		"strike": [Vector2(-160, 36), -50.0, 1.18, 1.0],
-		"follow": [Vector2(-170, 44), -58.0, 1.18, 1.0],
+		"wind": [Vector2(-80, 30), 100.0, 0.95, 1.0, 55.0, 0.0, 1.32],
+		"strike": [Vector2(-160, 36), -50.0, 1.18, 1.0, 28.0, 0.0, 0.84],
+		"follow": [Vector2(-170, 44), -58.0, 1.18, 1.0, 22.0, 0.0, 0.81],
+		"path": {
+			"strike": [[Vector2(-110, 36), 60.0, 1.0, 1.0, 60.0, 0.0, 1.32],
+				[Vector2(-150, 36), 0.0, 1.1, 1.0, 30.0, 0.0, 1.0]],
+			"follow": [[Vector2(-176, 50), -66.0, 1.18, 1.0, 18.0, 0.0, 0.8]],
+		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
 	"fall_reap": {  # sickle air: blade lifted high overhead, hooked steeply down in front and pulled in
 		"from": Vector2(6, 50), "to": Vector2(-4, -30), "width": 20.0,
-		"wind": [Vector2(-120, -60), 20.0, 1.08, 1.0],
-		"strike": [Vector2(-150, 40), -60.0, 1.15, 1.0],
-		"follow": [Vector2(-160, 55), -70.0, 1.12, 1.0],
+		"wind": [Vector2(-120, -48), 20.0, 1.08, 1.0, -8.0, 0.0, 0.84],
+		"strike": [Vector2(-150, 40), -60.0, 1.15, 1.0, 25.0, 0.0, 0.84],
+		"follow": [Vector2(-160, 55), -70.0, 1.12, 1.0, 12.0, 0.0, 0.8],
+		"path": {
+			"strike": [[Vector2(-130, -50), 5.0, 1.1, 1.0, 30.0, 0.0, 1.24],
+				[Vector2(-140, -5), -30.0, 1.12, 1.0, 60.0, 0.0, 1.32]],
+			"follow": [[Vector2(-162, 60), -75.0, 1.12, 1.0, 10.0, 0.0, 0.8]],
+		},
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	# ---- war pick (precision: a point that punctures, a hook that pries; works up and down) ----
@@ -280,17 +350,27 @@ const SHAPES := {
 	"jab": {    # spear step 1: quick underhand stab from the hip, slightly rising; pierces
 		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(95, 45), -22.0, 0.95, 1.0],
-		"strike": [Vector2(40, 0), -28.0, 1.25, 1.0],
-		"follow": [Vector2(44, 4), -28.0, 1.22, 1.0],
+		"wind": [Vector2(150, 70), -20.0, 1.0, 1.0, 32.0, 0.0, 0.7],
+		"strike": [Vector2(-12, -47), -28.0, 1.25, 1.0, 35.0, 0.0, 1.45],
+		"follow": [Vector2(-15, -49), -28.0, 1.22, 1.0, 35.0, 0.0, 1.45],
+		"path": {
+			"wind": [[Vector2(110, 40), -22.0, 1.0, 1.0, 33.0, 0.0, 0.85]],
+			"strike": [[Vector2(31, -6), -26.0, 1.15, 1.0, 34.0, 0.0, 1.05]],
+			"follow": [[Vector2(-22, -54), -28.0, 1.25, 1.0, 35.0, 0.0, 1.55]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"overhand": {   # spear step 2: drawn up and back to the shoulder, driven down onto the crosshair
 		"kind": "thrust", "from": Vector2(0, 2), "to": Vector2(0, 2), "width": 7.0,
 		"reach_from": 0.45, "reach_to": 1.15,
-		"wind": [Vector2(115, -40), -14.0, 0.85, 1.0],
-		"strike": [Vector2(50, -10), -25.0, 1.3, 1.0],
-		"follow": [Vector2(54, -6), -25.0, 1.27, 1.0],
+		"wind": [Vector2(150, -50), -10.0, 0.9, 1.0, 25.0, 0.0, 0.7],
+		"strike": [Vector2(-12, -50), -25.0, 1.3, 1.0, 38.0, 0.0, 1.45],
+		"follow": [Vector2(-15, -52), -25.0, 1.27, 1.0, 38.0, 0.0, 1.45],
+		"path": {
+			"wind": [[Vector2(130, -10), -16.0, 0.9, 1.0, 28.0, 0.0, 0.8]],
+			"strike": [[Vector2(40, -36), -18.0, 1.15, 1.0, 33.0, 0.0, 1.05]],
+			"follow": [[Vector2(-22, -56), -25.0, 1.3, 1.0, 38.0, 0.0, 1.55]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	"spear_cut": {  # spear finisher: the head leads a wide slash at full reach, right to left
@@ -303,19 +383,24 @@ const SHAPES := {
 	"vault_stab": {     # spear slide: a low stab at the legs as the spear is planted to vault
 		"kind": "thrust", "from": Vector2(0, -22), "to": Vector2(0, -22), "width": 9.0,
 		"reach_from": 0.5, "reach_to": 1.2,
-		"wind": [Vector2(100, 60), -30.0, 0.95, 1.0],
-		"strike": [Vector2(70, 40), -35.0, 1.25, 1.0],
-		"follow": [Vector2(72, 44), -35.0, 1.22, 1.0],
+		"wind": [Vector2(170, 90), -28.0, 0.95, 1.0, 30.0, 0.0, 0.7],
+		"strike": [Vector2(9, -9), -35.0, 1.25, 1.0, 33.0, 0.0, 1.4],
+		"follow": [Vector2(6, -12), -35.0, 1.22, 1.0, 33.0, 0.0, 1.4],
+		"path": {
+			"strike": [[Vector2(100, 45), -32.0, 1.1, 1.0, 31.0, 0.0, 1.0]],
+			"follow": [[Vector2(4, -14), -35.0, 1.25, 1.0, 33.0, 0.0, 1.5]],
+		},
 		"mirror": "", "whoosh": "whoosh_c",
 	},
-	"fall_thrust": {    # spear air: lifted high, driven steeply down onto the crosshair
-		"kind": "thrust", "from": Vector2(0, -1), "to": Vector2(0, -1), "width": 8.0,
-		"reach_from": 0.45, "reach_to": 1.2,
-		"wind": [Vector2(30, -60), 10.0, 0.95, 1.0],
-		"strike": [Vector2(60, -20), -30.0, 1.35, 1.0],
-		"follow": [Vector2(63, -16), -30.0, 1.32, 1.0],
+	"fall_thrust": {    # spear air: a vertical swipe, top to bottom: raised overhead, the head chopped
+		# straight down the centre past the crosshair (a level thrust missed what was below you)
+		"from": Vector2(0, 48), "to": Vector2(0, -46), "width": 14.0, "reach_mult": 1.2,
+		"wind": [Vector2(24, -122), 22.0, 1.2, 1.0],
+		"strike": [Vector2(44, 58), -24.0, 1.28, 1.0],
+		"follow": [Vector2(46, 84), -26.0, 1.24, 1.0],
 		"mirror": "", "whoosh": "whoosh_c",
 	},
+
 	# ---- mace (impact: crush and scatter groups; big arcs that carry into each other) ----
 	"earthshaker": {    # mace finisher: heaved up overhead from the left, slammed down (+ ring all round)
 		"from": Vector2(4, 58), "to": Vector2(-4, -58), "width": 26.0,
@@ -363,6 +448,7 @@ const SHAPES := {
 const MOVESETS := {
 	"hatchet": {
 		"tempo": 0.4, "beat": 1.0,   # balanced
+		"sweet": [0.45, 0.85],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		"air_hang": true,
 		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
 		"flip_specials": true,
@@ -384,6 +470,7 @@ const MOVESETS := {
 
 	"maul": {   # shown as "Mace"
 		"tempo": 0.5, "beat": 1.3,   # heavy, slow beat, but a snappier swing than the light weapons
+		"sweet": [0.3, 0.75],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Impact: crush and scatter groups. Smash (high right -> low centre) -> Haymaker (drawn back
 		# right, flat across to far left) -> Earthshaker (heaved up and over from the left, slammed
 		# down with a shockwave ring all round you; replaces the 360 spin).
@@ -411,6 +498,7 @@ const MOVESETS := {
 	},
 	"sickle": {
 		"tempo": 0.42, "beat": 0.85,   # the quickest beat
+		"sweet": [0.6, 0.95],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> hook (reaches
 		# right, pulls in to centre) -> crescent (cocks right, flat sweep across, ring all round).
 		# Specials flip to start on the side the blade is on, so they flow from any step. The
@@ -442,6 +530,7 @@ const MOVESETS := {
 	},
 	"spear": {
 		"tempo": 0.4, "beat": 1.05,   # steady thrusts
+		"sweet": [0.7, 1.0],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Reach: keep them at the tip. Thrusts all go to the centre, so variety comes from the
 		# grip: jab (underhand, from the hip) -> overhand (from the shoulder, down from above)
 		# -> cut (the head leads a wide slash at full reach, pushing them back out to the tip).
@@ -471,6 +560,7 @@ const MOVESETS := {
 	},
 	"pick": {
 		"tempo": 0.4, "beat": 1.15,   # deliberate
+		"sweet": [0.5, 0.85],   # hit grade: sweet range, x reach (MeleeCombo._grade)
 		# Precision. Works up and down like mining: peck (high right -> low centre), cross (high
 		# left -> low centre), pry (low centre -> up and back to high right, where peck starts).
 		"air_hang": true,

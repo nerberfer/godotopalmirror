@@ -183,12 +183,17 @@ func _prep(n: Node, tint: Color, item: Dictionary) -> void:
 ## rotation (rad, counter-clockwise). facing: 1 = as rested, -1 = turned round
 ## (through 0 it shows the blade edge-on, the wrist turning). swing_deg: how far the
 ## swing has carried the weapon from rest (negative = through the strike).
-func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: float) -> void:
+## x3 (3D swing paths): x = lean (deg) used with weight `mix` over the automatic one,
+## y = extra twist about the haft (deg), z = depth (x DEPTH: the grip stays on the same screen
+## spot, but the model comes closer or goes further, so perspective sizes it).
+func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: float,
+		x3: Vector3 = Vector3(0.0, 0.0, 1.0), mix: float = 0.0) -> void:
 	if not cam:
 		return
-	pivot.position = cam.project_position(screen_px, DEPTH)
-	var turn := deg_to_rad(BASE_TURN + head_turn) + acos(clampf(facing, -1.0, 1.0))
-	var tilt := deg_to_rad(clampf(BASE_TILT - swing_deg * SWING_TILT, TILT_RANGE.x, TILT_RANGE.y))
+	pivot.position = cam.project_position(screen_px, DEPTH * clampf(x3.z, 0.4, 2.5))
+	var turn := deg_to_rad(BASE_TURN + head_turn + x3.y) + acos(clampf(facing, -1.0, 1.0))
+	var auto := clampf(BASE_TILT - swing_deg * SWING_TILT, TILT_RANGE.x, TILT_RANGE.y)
+	var tilt := deg_to_rad(lerpf(auto, clampf(x3.x, -70.0, 85.0), mix))
 	pivot.basis = (Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, -tilt) * Basis(Vector3.UP, turn)).scaled(Vector3.ONE * sc * SIZE)
 
 

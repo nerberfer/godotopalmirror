@@ -39,6 +39,8 @@ func process(delta: float):
 				enemy.damage_taken_mult = 0.25
 				enemy.play_anim("spin", 1.0, true)
 		Phase.SPIN:
+			if enemy.player_alive():
+				enemy.strike_in = maxf(enemy.distance_to_player() - enemy.body_radius - 0.9, 0.0) / spin_speed
 			if _hit_cd <= 0.0 and enemy.player_alive() and enemy.distance_to_player() < enemy.body_radius + 0.9:
 				_hit_cd = hit_cooldown
 				enemy.hit_player(damage_mult, 11.0)

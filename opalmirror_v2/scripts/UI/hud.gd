@@ -102,11 +102,33 @@ var _log: VBoxContainer
 var _inventory: InventoryUI
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
+# style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
+const C_STYLE := Color(1.0, 0.9, 0.62)
+const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
+const C_OPAL := Color(0.62, 0.9, 1.0)
+const STYLE_GOALS := ["", "a full timed string", "dash strike in a full string",
+	"two different strikes in a string", "all three strikes in a string"]
+var _style_box: Control
+var _style_panel: StylePanel
+var _style_flash := 0.0
+var _melee: MeleeCombo = null
+var _combo_list: ComboList
+var _combo_pop: Label
+var _combo_pop_tw: Tween
+var _str_hits := 0
+var _str_moves := 0
+var _str_mult := 1.0
+var _str_flawless := 0
+var _last_double := false         # the last Encore loop was a Full Circle
+var _circle_pop: Label
+var _circle_tw: Tween
+var _str_encores := 0
 
 
 ## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
 func _process(delta: float) -> void:
 	_pulse_t += delta
+	_update_style(delta)
 	if _low_mat:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
@@ -142,7 +164,7 @@ func _ready() -> void:
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
-	if Game.sandbox:
+	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
 		_sandbox_ui.closed.connect(func(): _menu_open = false)
@@ -342,8 +364,39 @@ func flash_damage(_amount: float = 0.0) -> void:
 	var tw := create_tween()
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
+## An opal chest's reward (Game.opal_reward): first line as an opal title, the rest as plain
+## how-to lines under it, held long enough for a new player to read.
+var _unlock_title: Label
+var _unlock_body: Label
+var _unlock_tw: Tween
+## The big message sits above the reticle, where the opal chest's reward note goes; while that
+## note is up (they can come together: the floor chest also levels you up), it moves below.
+func _place_message() -> void:
+	var low := _unlock_title != null and _unlock_title.modulate.a > 0.05
+	_message.offset_top = 40.0 if low else -60.0
+	_message.offset_bottom = _message.offset_top + 30.0
+
+
+func show_unlock(text: String) -> void:
+	var lines := text.split("\n")
+	_unlock_title.text = lines[0]
+	# Encore keeps its own pink everywhere (string list, popups); the strikes are opal (movement)
+	_unlock_title.add_theme_color_override("font_color", C_ENCORE if lines[0].begins_with("Encore") else C_OPAL)
+	_unlock_body.text = "\n".join(lines.slice(1))
+	if _unlock_tw:
+		_unlock_tw.kill()
+	_unlock_title.modulate.a = 1.0
+	_unlock_body.modulate.a = 1.0
+	_unlock_tw = create_tween().set_parallel(true)
+	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(4.0)
+	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(4.0)
+	_place_message()                                 # a message already up moves out of the way
+	Sfx.play("skill_unlock")
+
+
 func show_message(text: String) -> void:
 	_message.text = text
+	_place_message()
 	_message.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_interval(1.4)
@@ -683,12 +736,27 @@ func _build_hud() -> void:
 	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
+	_unlock_title = _label("", 18, C_OPAL)
+	_unlock_title.custom_minimum_size = Vector2(300, 0)
+	_unlock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_unlock_title, Vector2(0.5, 0.5), Vector2(-150, -82))
+	_unlock_title.modulate.a = 0.0
+	root.add_child(_unlock_title)
+	_ignore_mouse(_unlock_title)
+	_unlock_body = _label("", 8, C_TEXT)
+	_unlock_body.custom_minimum_size = Vector2(300, 0)
+	_unlock_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_unlock_body, Vector2(0.5, 0.5), Vector2(-150, -58))
+	_unlock_body.modulate.a = 0.0
+	root.add_child(_unlock_body)
+	_ignore_mouse(_unlock_body)
 	_message = _label("", 18, C_TEXT)
 	_message.custom_minimum_size = Vector2(300, 30)
 	_place(_message, Vector2(0.5, 0.5), Vector2(-150, -60))
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.modulate.a = 0.0
 	root.add_child(_message)
+	_build_style(root)
 	# minimap (top-right, under the shards); M toggles the full map
 	_minimap = Minimap.new()
 	root.add_child(_minimap)
@@ -710,9 +778,237 @@ func beat_cue(window: float) -> void:
 
 
 ## A click off the beat: the crosshair ring flashes faintly red.
-func beat_miss() -> void:
+## d: real seconds from the click cue when you clicked (- early, + late).
+func beat_miss(d: float = 0.0) -> void:
 	if _arcs:
-		_arcs.miss()
+		_arcs.miss(d)
+
+
+## The style rank panel: right side, below the minimap, with the string list under it.
+func _build_style(root: Control) -> void:
+	_style_box = Control.new()
+	_style_box.custom_minimum_size = Vector2(200, 150)
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -22))
+	root.add_child(_style_box)
+	_style_panel = StylePanel.new()
+	_style_panel.size = Vector2(200, 70)
+	_style_box.add_child(_style_panel)
+	_combo_list = ComboList.new()                    # the last string: bottom-right corner
+	_combo_list.custom_minimum_size = Vector2(200, 80)
+	_place(_combo_list, Vector2(1, 1), Vector2(-206, -80))
+	root.add_child(_combo_list)
+	_ignore_mouse(_combo_list)
+	_ignore_mouse(_style_box)
+	# "ENCORE xN", popped just above the reticle when a loop begins
+	_encore_pop = _label("", 8, C_ENCORE)
+	_encore_pop.custom_minimum_size = Vector2(120, 0)
+	_place(_encore_pop, Vector2(0.5, 0.5), Vector2(10, -4))
+	_encore_pop.modulate.a = 0.0
+	root.add_child(_encore_pop)
+	_ignore_mouse(_encore_pop)
+	# "Full Circle!": under the reticle, big, punched in (an Encore loop that used all three moves)
+	_circle_pop = _label("Full Circle!", 14, C_ENCORE)
+	_circle_pop.custom_minimum_size = Vector2(160, 0)
+	_circle_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_circle_pop, Vector2(0.5, 0.5), Vector2(-80, 16))
+	_circle_pop.pivot_offset = Vector2(80, 8)
+	_circle_pop.modulate.a = 0.0
+	root.add_child(_circle_pop)
+	_ignore_mouse(_circle_pop)
+	# the per-hit popup just below and right of the reticle
+	_combo_pop = _label("", 6, C_STYLE_DIM)
+	_combo_pop.custom_minimum_size = Vector2(120, 0)
+	_place(_combo_pop, Vector2(0.5, 0.5), Vector2(10, 6))
+	_combo_pop.modulate.a = 0.0
+	root.add_child(_combo_pop)
+	_ignore_mouse(_combo_pop)
+
+
+func _update_style(delta: float) -> void:
+	if _style_box == null:
+		return
+	if _melee == null or not is_instance_valid(_melee):
+		var p := get_tree().get_first_node_in_group("Player")
+		_melee = p.get("melee") if p else null
+		if _melee == null:
+			_style_box.visible = false
+			return
+	_style_box.visible = not _menu_open
+	_combo_list.visible = not _menu_open
+	var m := _melee
+	var sp := _style_panel
+	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
+	sp.rank = Game.style_rank()
+	sp.hits = _str_hits                              # the last string's own numbers: moving after it
+	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
+	sp.mult = _str_mult
+	sp.flawless = _str_flawless
+	sp.encores = _str_encores
+	sp.score = _str_score
+	if Game.opal_full_circle():
+		sp.goal = "a Full Circle"                  # (the inventory tooltips explain it)
+	elif Game.opal_counts_encores():
+		sp.goal = "Encore x%d in one string" % Game.opal_strings()
+	else:
+		sp.goal = STYLE_GOALS[Game.style_cap()]       # (in the sandbox too)
+	sp.strings = mini(Game.style_strings, Game.opal_strings())
+	sp.need = Game.opal_strings()
+	sp.best_mode = Game.opal_counts_encores() and not Game.opal_full_circle()
+	sp.flash = _style_flash
+	sp.queue_redraw()
+
+
+## A string counting toward the opal chest landed: the rank flashes opal.
+func style_string(n: int) -> void:
+	_style_flash = 1.0
+	if n == Game.opal_strings():
+		show_pickup("Opal chest ready" if Game.sandbox else "Opal chest ready: clear the floor", C_OPAL)
+
+
+const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
+const C_COUNTER := Color(0.66, 1.0, 0.78)
+
+
+## A dodge (or perfect block) just primed a counter: say so by the reticle right away, in the
+## counter colour, before the counter strike lands and adds its rows to the string list.
+func combo_counter(kind: String) -> void:
+	if _combo_pop == null:
+		return
+	_combo_pop.text = "Perfect block  Counter!" if kind == "block" else String(COUNTER_NAMES.get(kind, "Dodge")) + "  Counter!"
+	_combo_pop.add_theme_color_override("font_color", C_COUNTER)
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 1.0
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.4).set_delay(0.6)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 1.0)
+
+
+## A strike hit nothing: the combo count starts over (the swings carry on). A quiet "Miss" pops
+## where the hit text goes.
+func combo_whiff() -> void:
+	if _combo_pop == null:
+		return
+	_combo_pop.text = "Miss"
+	_combo_pop.add_theme_color_override("font_color", Color(0.85, 0.45, 0.4))
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 0.85
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.4).set_delay(0.25)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.65)
+
+
+## A new string started: clear the list.
+## The string's total damage so far (MeleeCombo._add_score): the style panel counts up to it.
+var _str_score := 0.0
+func combo_score(total: float) -> void:
+	_flush_string()
+	_str_score = total
+
+
+## A new string started (or a whiff restarted it). The last string's list and numbers stay up
+## until the new one actually lands a hit (Drayton: one stray swing wiped them), so this only
+## marks them to clear; the first combo_hit / combo_score of the new string clears them.
+var _string_pending := false
+func combo_string_start() -> void:
+	_string_pending = true
+
+
+func _flush_string() -> void:
+	if not _string_pending:
+		return
+	_string_pending = false
+	_str_score = 0.0
+	_str_hits = 0
+	_str_moves = 0
+	_str_mult = 1.0
+	_str_flawless = 0
+	_str_encores = 0
+	if _combo_list:
+		_combo_list.clear_rows()
+
+
+## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
+## `counter`: what set up a counter step ("dash"/"jump"/"slide" dodge, "block"), else "".
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "") -> void:
+	if _combo_list == null:
+		return
+	_flush_string()
+	_str_hits = count
+	_str_mult = mult
+	if grade == 2:
+		_str_flawless += 1
+	var special := not tags.is_empty()
+	# a special reads as two links: the movement that set it up, then the attack it fired
+	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
+		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
+	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
+	if counter != "":
+		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
+		_str_moves += 1
+		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
+	elif not moved.is_empty():
+		_str_moves += 1
+		_combo_list.add_row(moved[0], true, false, true)
+	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
+			special, finisher, false, false, grade, counter != "")
+	var text := "Combo x%d" % count
+	for t in tags:
+		var tag := String(t)
+		if tag == "Counter" and counter != "":
+			tag = "Block counter" if counter == "block" else "Dodge counter"
+		text += " + " + tag
+	if finisher:
+		text += "  Finisher"
+	if grade != 1:
+		text += "  " + String(MeleeCombo.GRADE_NAMES[grade])
+	_combo_pop.text = text
+	_combo_pop.add_theme_color_override("font_color", C_STYLE if finisher else (C_OPAL if special else C_STYLE_DIM))
+	if _combo_pop_tw:
+		_combo_pop_tw.kill()
+	_combo_pop.modulate.a = 0.85
+	_combo_pop.offset_top = 6.0
+	_combo_pop.offset_bottom = 6.0
+	_combo_pop_tw = create_tween().set_parallel(true)
+	_combo_pop_tw.tween_property(_combo_pop, "modulate:a", 0.0, 0.5).set_delay(0.35)
+	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
+
+
+## An Encore loop began: "Encore xN" pops beside the reticle like the hit text (just above it,
+## a size bigger, Encore's colour), the crosshair ripples pink and the screen edges flash it.
+const C_ENCORE := Color(1.0, 0.7, 0.86)
+var _encore_pop: Label
+var _encore_tw: Tween
+func encore(n: int, double: bool = false) -> void:
+	_str_encores = n
+	_last_double = double
+	if _encore_pop == null:
+		return
+	_encore_pop.text = "Encore x%d" % n
+	if double and _circle_pop:                     # Full Circle: punched in under the reticle
+		if _circle_tw:
+			_circle_tw.kill()
+		_circle_pop.modulate.a = 1.0
+		_circle_pop.scale = Vector2.ONE * 1.6
+		_circle_tw = create_tween().set_parallel(true)
+		_circle_tw.tween_property(_circle_pop, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_circle_tw.tween_property(_circle_pop, "modulate:a", 0.0, 0.5).set_delay(0.9)
+		Sfx.play("perfect_block", -2.0, 1.25)
+	if _encore_tw:
+		_encore_tw.kill()
+	_encore_pop.modulate.a = 1.0
+	_encore_pop.offset_top = -4.0
+	_encore_pop.offset_bottom = -4.0
+	_encore_tw = create_tween().set_parallel(true)
+	_encore_tw.tween_property(_encore_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	_encore_tw.tween_property(_encore_pop, "offset_top", -8.0, 1.1)
+	if _arcs:
+		_arcs.encore_burst(double)                 # out from the centre (the edge flash read as a hit)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.

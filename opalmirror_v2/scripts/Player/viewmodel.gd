@@ -105,6 +105,11 @@ var _t := 0.0
 var _bob := Vector2.ZERO
 var _speed := 0.0
 var _kick := 0.0
+## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
+## y = twist about the haft (deg), z = depth (x the usual distance). _x_mix blends the lean
+## from the automatic one (follows the swing) to x.
+var _x3 := Vector3(0.0, 0.0, 1.0)
+var _x_mix := 0.0
 
 
 func _ready() -> void:
@@ -384,7 +389,7 @@ func _update_3d() -> void:
 	_w3d_rect.modulate = _weapon.modulate
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
-		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing)
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 
 
 # ---------------- flask (Q) ----------------
@@ -571,13 +576,21 @@ func combo_end() -> void:
 	_swing_tw.tween_property(_weapon, "rotation", _idle_rot(), RETURN_TIME)
 	_swing_tw.tween_property(_weapon, "scale", Vector2.ONE * WEAPON_SCALE, RETURN_TIME)
 	_swing_tw.tween_property(self, "_facing", 1.0, RETURN_TIME)
+	_swing_tw.tween_property(self, "_x3", Vector3(_x3.x, 0.0, 1.0), RETURN_TIME)
+	_swing_tw.tween_property(self, "_x_mix", 0.0, RETURN_TIME)
 
 
 ## Pose from the combo. facing: 1 = as drawn, -1 = mirrored (blended through 0 it reads
 ## as the wrist turning). tremble: 0..1, the weapon shivers during hit-stop.
-func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float) -> void:
+func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, tremble: float, extra: Array = []) -> void:
 	if not _combo:
 		return
+	if extra.size() >= 3:               # 3D swing channels: lean into the scene, twist, depth
+		_x3 = Vector3(extra[0], extra[1], extra[2])
+		_x_mix = 1.0
+	else:
+		_x3 = Vector3(0.0, 0.0, 1.0)
+		_x_mix = 0.0
 	var ex: float = ARC_EXAGGERATE.get(Game.equipped.head.type, 1.0)
 	pos *= ex
 	rot_deg *= ex
@@ -595,7 +608,7 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 
 ## perfect: the step was chained on the beat; its trail glows warm.
 ## special: a dash/slide/air/down step; its trail is cool opal and lingers a little longer.
-func combo_trail(on: bool, perfect: bool = false, special: bool = false) -> void:
+func combo_trail(on: bool, perfect: bool = false, special: bool = false, encore: bool = false, charged: bool = false) -> void:
 	_trail_on = on
 	if on:
 		_trail.clear()
@@ -603,8 +616,12 @@ func combo_trail(on: bool, perfect: bool = false, special: bool = false) -> void
 		var tint := Color(1.0, 0.86, 0.55) if perfect else Color(1, 1, 1).lerp(c, 0.45)
 		if special:
 			tint = tint.lerp(Color(0.62, 0.9, 1.0), 0.5 if perfect else 0.75)
+		if charged:
+			tint = Color(1.0, 0.94, 0.74)             # a full hatchet charge: pale gold (opal means movement)
+		if encore:
+			tint = Color(1.0, 0.7, 0.86)              # an Encore loop's first strike: pink opal
 		_trail.tint = tint
-		_trail.life = SwingTrail.LIFE * (1.6 if special else 1.0)
+		_trail.life = SwingTrail.LIFE * (1.6 if special or charged else 1.0)
 
 
 func _sample_trail(delta: float) -> void:

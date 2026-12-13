@@ -95,6 +95,11 @@ func process(delta: float):
 			if not _hit:
 				_check_hit(_len * k)
 			if _t <= 0.0:
+				if not _hit and enemy.player_alive():
+					# dodged off the line in time: a counter
+					var rel := enemy.player.global_position - _origin()
+					var along := clampf(rel.dot(_dir), 0.0, _len)
+					evade((rel - _dir * along).length(), hit_width)
 				_phase = Phase.RETRACT
 				_t = 0.3
 		Phase.RETRACT:
