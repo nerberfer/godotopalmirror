@@ -78,3 +78,15 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     _write("sand_blast", sand_blast())
+    # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
+    # because a combo hold or stagger can cancel its wind-up.
+    with wave.open(os.path.join(OUT, "sand_blast.wav"), "rb") as source:
+        params = source.getparams()
+        charge = np.frombuffer(source.readframes(int(SR * 1.2)), dtype="<i2").copy()
+        slam = source.readframes(source.getnframes())
+    fade = int(SR * 0.025)
+    charge[-fade:] = (charge[-fade:] * (np.arange(fade, 0, -1) / fade)).astype("<i2")
+    for name, data in [("sentry_ring_charge", charge.tobytes()), ("sentry_ring_slam", slam)]:
+        with wave.open(os.path.join(OUT, name + ".wav"), "wb") as output:
+            output.setparams(params)
+            output.writeframes(data)

@@ -1,6 +1,8 @@
 extends EnemyAbility
 class_name AbBlast
 ## Sand Sentry lifts and slams down. Only the travelling ring deals damage.
+const CHARGE := preload("res://audio/sfx/enemy/sentry_ring_charge.wav")
+const IMPACT := preload("res://audio/sfx/enemy/sentry_ring_slam.wav")
 const WAVE := preload("res://scripts/World/shockwave.gd")
 const SAND := Color(0.95, 0.71, 0.38)
 const SPEED := 8.0
@@ -11,7 +13,8 @@ const SLAM := 0.16
 enum Phase { WINDUP, VENT }
 var _phase := Phase.WINDUP
 var _t := 0.0
-var _home_y := 0.0
+var _body_sprite: QuadMesh
+var _cue: AudioStreamPlayer3D
 var _swirl := 0.0
 var _wave: WAVE
 
@@ -26,7 +29,17 @@ func enter():
 	_phase = Phase.WINDUP
 	_t = windup
 	_swirl = 0.0
-	_home_y = enemy.sprite.position.y
+	_body_sprite = enemy.sprite.mesh as QuadMesh
+	if _cue == null:
+		_cue = AudioStreamPlayer3D.new()
+		_cue.bus = &"SFX"
+		_cue.max_distance = 40.0
+		_cue.volume_db = -4.0
+		enemy.add_child(_cue)
+		enemy.health_component.died.connect(_cue.stop)
+		_cue.position.y = 0.5
+	_cue.stream = CHARGE
+	_cue.play()
 	enemy.stop()
 	enemy.play_attack_anim("charge_fan", windup)
 	enemy.telegraph(windup)
@@ -38,7 +51,7 @@ func process(delta: float):
 			finish()
 		return
 	var lift := smoothstep(0.0, windup - SLAM, windup - _t)
-	enemy.sprite.position.y = _home_y + 0.65 * lift * smoothstep(0.0, SLAM, _t)
+	_body_sprite.center_offset = Vector3.UP * (0.65 * lift * smoothstep(0.0, SLAM, _t))
 	_swirl -= delta
 	if _t > 0.0:
 		if _swirl <= 0.0:
@@ -46,6 +59,7 @@ func process(delta: float):
 			FX.dust_ring(enemy.get_parent(), enemy.floor_point(), enemy.body_radius + 1.0 - 0.6 * lift)
 		return
 	_phase = Phase.VENT
+	enemy.winding = 0.0
 	_t = vent_time
 	var origin := enemy.floor_point()
 	FX.dust_ring(enemy.get_parent(), origin, 1.0)
@@ -53,6 +67,9 @@ func process(delta: float):
 	enemy.get_parent().add_child(_wave)
 	_wave.setup(origin, SPEED, REACH, enemy.attack_damage * damage_mult, enemy)
 	_wave.set_color(SAND)
+	_cue.stop()
+	_cue.stream = IMPACT
+	_cue.play()
 	enemy.expose_weak(vent_time)
 	enemy.play_anim("stunned", 1.0, true)
 	enemy.calm(0.2)
@@ -64,5 +81,6 @@ func physics_process(_delta: float):
 
 func exit():
 	if _phase == Phase.WINDUP:
-		enemy.sprite.position.y = _home_y
+		_body_sprite.center_offset = Vector3.ZERO
+		_cue.stop()
 	super.exit()

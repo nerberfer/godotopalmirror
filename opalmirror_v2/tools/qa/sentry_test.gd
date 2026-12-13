@@ -164,6 +164,14 @@ func _physics_process(delta: float) -> bool:
 		_check("poise", held == [true, true, true, true, false], "holds %s" % [held])
 		return false
 	if _f == 70:
+		var blast = _e.get_node("StateMachine/Shockwave")
+		_e._hold_cd = 0.0
+		_e._hold_t = 0.0
+		_e.state_machine.transition_to("Shockwave")
+		blast.process(0.7)
+		var lifting: bool = blast._body_sprite.center_offset.y > 0.0
+		var held: bool = _e.beat_hold(0.5, 1.0)
+		_check("interrupted ring resets lift and silences cue", lifting and held and blast._body_sprite.center_offset.y == 0.0 and not blast._cue.playing and not is_instance_valid(blast._wave) and not _e.weak_open())
 		_e._hold_cd = 0.0
 		_e._hold_t = 0.0
 		_place()
@@ -179,6 +187,8 @@ func _physics_process(delta: float) -> bool:
 			_m.movement("jump")
 			_jumped = true
 		if blast._phase == 1:
+			if _vent_seen == 0.0:
+				_check("slam cue follows ring release", is_instance_valid(blast._wave) and blast._cue.stream == blast.IMPACT and _e.winding == 0.0)
 			_vent_seen += delta
 			if _vent_seen < 0.35:
 				return false
