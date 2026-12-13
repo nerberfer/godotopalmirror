@@ -96,6 +96,6 @@ count = 3
 spread_deg = 30.0
 speed = 7.0
 
-[node name="Blast" type="Node" parent="StateMachine"]
+[node name="Shockwave" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 return_state = "EnemyKite"

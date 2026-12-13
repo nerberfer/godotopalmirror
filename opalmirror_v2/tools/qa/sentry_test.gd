@@ -1,17 +1,5 @@
 extends SceneTree
-## Sand Sentry rework (Sandstone, Dec 2026): Sandblast up close, dodging through it, the vent
-## (its eye opens as a weak spot), and poise for a full string.
-## Usage: godot --headless --path . -s tools/qa/sentry_test.gd
-##   close:    at 2.5 m it only picks the Sandblast (bolts are for range)
-##   wind-up:  the Sandblast winds up for WIND_STD (1.2 s)
-##   poise:    four holds, the fifth breaks free
-##   dodge:    dashing back out of the blast just before it lands (evading, not through): no
-##             damage, a dash counter primed
-##   vent:     after the blast its eye is open for ~2.4 s: a contact at eye height is on the
-##             weak spot, one at its feet isn't
-##   eye hit:  the counter strike, aimed level at the eye, lands on the weak spot
-##   hit:      standing in the blast without moving: you take the hit
-## Prints one PASS/FAIL line per check.
+## Sentry jump counter, eye exposure, poise and grounded ring damage.
 var _f := 0
 var _game = null
 var _p = null
@@ -19,7 +7,7 @@ var _m = null
 var _e = null
 var _results: Array = []
 var _dmg0 := 0.0
-var _dashed := false
+var _jumped := false
 var _t0 := 0
 var _vent_seen := 0.0
 var _hp0 := 0.0
@@ -70,6 +58,7 @@ func _physics_process(delta: float) -> bool:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
 		_game.god = false
+		_game.style_unlocks = 0  # Floor 1 uses the plain counter, even after a jump.
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
 		for n in get_nodes_in_group("Enemy"):
@@ -92,7 +81,7 @@ func _physics_process(delta: float) -> bool:
 					c._cd = 0.0
 			var a: String = _e.pick_ability()
 			picks[a] = true
-		_check("close", picks.keys() == ["Blast"], "picked %s at 2.5 m" % [picks.keys()])
+		_check("close", picks.keys() == ["Shockwave"], "picked %s at 2.5 m" % [picks.keys()])
 		var held := []
 		for i in 5:
 			held.append(_e.beat_hold(1.0, 1.0))
@@ -102,20 +91,22 @@ func _physics_process(delta: float) -> bool:
 		_e._hold_cd = 0.0
 		_e._hold_t = 0.0
 		_place()
-		_e.state_machine.transition_to("Blast")
+		_e.state_machine.transition_to("Shockwave")
 		_check("wind-up", absf(_e.winding - 1.2) < 0.05, "winding=%.2f" % _e.winding)
 		_dmg0 = _p.health_component.health
 		_stage = 1
 		return false
 	if _stage == 1:
-		var blast = _e.get_node("StateMachine/Blast")
-		if not _dashed and blast._phase == 0 and _e.winding < 0.15:
-			# a well-timed dash BACK out of it (not through): evading on the cue counts
-			_p.global_position = _e.global_position + Vector3.UP * 1.0 - _fwd() * 5.6
-			_m.movement("dash")
-			_dashed = true
+		var blast = _e.get_node("StateMachine/Shockwave")
+		if not _jumped and blast._phase == 0 and _e.winding < 0.15:
+			_p.velocity.y = _p.JUMP_VELOCITY
+			_m.movement("jump")
+			_jumped = true
 		if blast._phase == 1:
-			_check("dodge", _dmg0 - _p.health_component.health < 0.5 and _m._counter_kind == "dash",
+			_vent_seen += delta
+			if _vent_seen < 0.35:
+				return false
+			_check("dodge", _dmg0 - _p.health_component.health < 0.5 and _m._counter_kind == "jump",
 					"damage=%.0f counter=%s" % [_dmg0 - _p.health_component.health, _m._counter_kind])
 			var eye: Vector3 = _e.global_position + Vector3.UP * _e.body_height * 0.59
 			_check("vent", _e.weak_open() and _e.on_weak_spot(eye) and not _e.on_weak_spot(_e.global_position + Vector3.UP * 0.3),
@@ -123,15 +114,16 @@ func _physics_process(delta: float) -> bool:
 			_stage = 15
 		return false
 	if _stage == 15:
+		_vent_seen += delta
 		if _p.is_on_floor():
-			# counter, aimed level at the eye (from striking range, on the ground)
+			# Aim low so the descending mace contacts the eye before the end of its arc.
 			_place()
 			var eye: Vector3 = _e.global_position + Vector3.UP * _e.body_height * 0.59
 			var to: Vector3 = _e.global_position - _p.global_position
 			to.y = 0.0
 			var hd := _p.get_node("Head") as Node3D
 			hd.look_at(hd.global_position + to, Vector3.UP)
-			var eye_to: Vector3 = eye - (_p.camera as Node3D).global_position
+			var eye_to: Vector3 = eye - Vector3.UP * 0.95 - (_p.camera as Node3D).global_position
 			hd.rotation.x = 0.0
 			(_p.camera as Node3D).rotation.x = atan2(eye_to.y, Vector2(eye_to.x, eye_to.z).length())
 			_hp0 = _e.health_component.health
@@ -148,14 +140,14 @@ func _physics_process(delta: float) -> bool:
 		if _f - _t0 > 200:
 			_check("eye hit", _e.weak_hits > 0 and _e.health_component.health < _hp0,
 					"weak hits=%d hp %.0f -> %.0f" % [_e.weak_hits, _hp0, _e.health_component.health])
-			_check("vent time", _vent_seen > 1.5 and _vent_seen < 3.4, "open for %.2f s after the blast" % _vent_seen)
+			_check("vent time", _vent_seen > 2.2 and _vent_seen < 2.6, "open for %.2f s after the wave" % _vent_seen)
 			(_p.camera as Node3D).rotation.x = 0.0
 			_m.cancel()
 			_e._hold_cd = 0.0
 			_e._hold_t = 0.0
 			_place()
-			_e.get_node("StateMachine/Blast")._cd = 0.0
-			_e.state_machine.transition_to("Blast")
+			_e.get_node("StateMachine/Shockwave")._cd = 0.0
+			_e.state_machine.transition_to("Shockwave")
 			_p.health_component._invuln = 0.0
 			_m._last_move = ""
 			_dmg0 = _p.health_component.health
@@ -164,10 +156,10 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _stage == 3:
 		_place()
-		if _e.get_node("StateMachine/Blast")._phase == 1:
+		if _e.get_node("StateMachine/Shockwave")._phase == 1 and _f - _t0 > 100:
 			_check("hit", _dmg0 - _p.health_component.health > 0.5, "damage=%.0f" % (_dmg0 - _p.health_component.health))
 			_done()
 		elif _f - _t0 > 200:
-			_check("hit", false, "the blast never came")
+			_check("hit", false, "the wave never came")
 			_done()
 	return false

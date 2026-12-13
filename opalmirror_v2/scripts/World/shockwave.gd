@@ -76,3 +76,10 @@ func _update_mesh() -> void:
 func set_color(c: Color) -> void:
 	_mat.albedo_color = Color(c.r, c.g, c.b, 0.85)
 	_mat.emission = c
+
+func time_to_contact(player: Node3D) -> float:
+	var offset := player.global_position - global_position
+	var dist := Vector2(offset.x, offset.z).length() - THICKNESS - 0.35
+	if _hit or dist >= max_radius or dist + 2.0 * (THICKNESS + 0.35) < _r:
+		return 99.0
+	return maxf(0.0, dist - _r) / speed
