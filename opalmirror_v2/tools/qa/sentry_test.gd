@@ -219,8 +219,32 @@ func _physics_process(delta: float) -> bool:
 		if _e.get_node("StateMachine/Shockwave")._phase == 1 and _f - _t0 > 100:
 			_check("hit", _dmg0 - _p.health_component.health > 0.5, "damage=%.0f" % (_dmg0 - _p.health_component.health))
 			_check_laser()
-			_done()
+			# Keep the player fixed. Reset the airborne Sentry before each shot.
+			_p.set_physics_process(false)
+			_e.process_mode = Node.PROCESS_MODE_DISABLED
+			_p.blocking = false
+			_game.stats.emblem = ""
+			_stage = 4
+			_t0 = _f + 1
 		elif _f - _t0 > 200:
 			_check("hit", false, "the wave never came")
 			_done()
+	if _stage == 4 and _f >= _t0:
+		var modes := ["crouch", "slide", "dash"]
+		var idx := floori(float(_f - _t0) / 60.0)
+		var frame := (_f - _t0) % 60
+		var mode: String = modes[idx]
+		if frame == 0:
+			_reset_contact()
+			_e.global_position = _p.global_position + _fwd() * 6.0 + Vector3.DOWN
+			_e.velocity = Vector3.ZERO
+			_p._set_low(mode != "dash")
+			_e.get_node("StateMachine/Bolt")._fire()
+		if frame == 35 and mode != "crouch":
+			_m.movement(mode)
+		if frame == 59:
+			var hit: bool = _p.health_component.health < _dmg0
+			_check("bolt " + mode, hit == (mode != "dash") and (_m._counter_kind == "dash") == (mode == "dash") and _m._counter_kind != "slide", "hit=%s counter=%s" % [hit, _m._counter_kind])
+			if idx == modes.size() - 1:
+				_done()
 	return false
