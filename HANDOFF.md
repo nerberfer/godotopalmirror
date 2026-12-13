@@ -1,38 +1,25 @@
 # Handoff
 
-Last updated: Dec 12 2026, by Claude (Claude Code), before Drayton's weekly Claude limit.
-Next agent: Codex (backup implementer) for the rest of this week, then Claude again.
+Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 ## Where things are
-- Branch `Drayton's-Branch` = `playtest` = commit `2c33ba8` (playtest fast-forwarded Dec 12).
-  `main` untouched. Noah must merge `playtest` into his branch to get this work.
-- Task: the enemy rework. Redesign every enemy attack around the combo system (timed strings,
-  movement specials, counters, Encore, Full Circle). Full design log: CLAUDE.md, "Enemy redesign
-  decisions" and "Sandstone enemies".
-
-## Done this session (all pushed, all on playtest)
-- `5d0e937` CLAUDE.md: enemy redesign decisions.
-- `97e56b2` Groundwork: dodge counters on (free hold, timed); hazards (bolts, crystals, spikes,
-  rings) dodgeable through `Enemy.strike_player`; `strike_in` tracks travelling attacks;
-  `Enemy.winding`; breaker flag; mid-string dodge wait (`_threat_soon`).
-- `7af7b7e` Scarab rework (dive WIND_QUICK, 2 s skid, packs take turns, `scarab_buzz` sound);
-  counters shown in the string list (mint "Dash dodge" + "<attack>  Counter" rows); wind-up
-  tiers, RECOVER_MIN, GROUP_GAP; COUNTER_ARM 1.3 s; counter surge stops short.
-- `1f51d4b` Sand Sentry rework (Sandblast up close, then a 2.4 s vent with its eye as a weak
-  spot; bolts at range); evade counters (a well-timed dodge in any direction counts:
-  `EnemyAbility.evade`); dodge counters x1.3; generic weak spots (`Enemy.weak_band`,
-  `weak_hidden`, `expose_weak`); string score; FIX: idle enemies' `strike_in` crept under 50
-  and looked like phantom attacks (scarabs not attacking).
-- `56404f6` Style panel: the string score is the big headline, the rank a small reminder.
-- `2c33ba8` The last string stays on the HUD until a new one lands a hit; Encore now bursts
-  out from the crosshair (ring + streaks) with an FOV push, no edge flash or shake.
-
-Tests at `2c33ba8`: `check_all` 0 failed; `counter_test`, `scarab_test`, `sentry_test` all
-PASS (sandbox layout can make a single run flaky: rerun before blaming code); `style_test`
-runs (it prints results, not PASS/FAIL).
+- Work only on Drayton's-Branch. Base 3463357 was on playtest. The following commits
+  are local, not on playtest. Check origin before continuing. Background Git lacked
+  credentials. Drayton can use Push origin in GitHub Desktop. Do not control his windows
+  while he playtests. Leave the existing editor changes to .import and project.godot alone.
+- b390aae replaces the Sentry cone with a sandy jumpable ring and keeps its eye vent.
+- 861544f widens Burst to nine bolts over 80 degrees. Dash and slide still counter both shots.
+- d6b76ed keeps UI lettering at screen resolution across the 1080p resize threshold.
+- No half-finished code. No Burrower changes. See CLAUDE.md for the design log.
+- Godot 4.8 stable Windows, isolated headless copy. Import passed on retry. Baseline
+  check_all, counter_test, scarab_test and sentry_test passed. Final check_all 123 files,
+  zero failed. All 11 sentry_test checks passed (including floor-one mace counter aimed
+  low to account for its descending arc and fan geometry). font_grid_test passed at
+  1080p, 1823x1025, 1440p, 4K and back to 1080p. No visual verification. Headless
+  logs include certificate store, unsupported display and cleanup warnings.
 
 ## Next steps, in order
-1. Sand Sentry: wait for Drayton's playtest notes, then tweak. Nothing pending in code.
+1. Get Drayton's feedback on jumping the ring, weaving through the fan and UI text.
 2. Dune Burrower (last Sandstone enemy; floors 1-2, so plain chain / dash strike only, no
    breaker). Plan already proposed to Drayton (he hasn't changed it):
    - Bite: wind-up WIND_STD (was 0.55 s), dash/slide on its cue counters (`evade` on a miss;
@@ -49,7 +36,7 @@ runs (it prints results, not PASS/FAIL).
      85 until the floor-sizing pass.
    - Add `tools/qa/burrower_test.gd` in the style of `sentry_test.gd`; add it to the QA README;
      record the decisions in CLAUDE.md under "Sandstone enemies".
-   - Ask Drayton before changing anything from this plan.
+   - Confirm the plan with Drayton first, especially his tentative dash/jump pairing.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
@@ -58,7 +45,7 @@ runs (it prints results, not PASS/FAIL).
 6. Later-floor enemies designed with combo-breaker attacks (`EnemyAbility.breaker`).
 
 ## Open questions for Drayton
-- Sentry feel after playtest (Sandblast range/cone, vent length, bolt speed).
+- How should the two later ring users differ from the Sentry? Revisit on their floors.
 - Should a perfect-block counter also get the x1.3 counter damage? (Now: dodge counters only.)
 
 ## Environment notes
