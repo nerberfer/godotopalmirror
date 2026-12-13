@@ -112,6 +112,43 @@ func _test_burrow() -> void:
 		check("recovered " + mode, e.state_machine.current_state != burrow and body.shape == original and is_equal_approx(e.body_height, 2.6) and not e.weak_open())
 
 
+func _test_sweep_and_cadence() -> void:
+	var sweep = e.get_node("StateMachine/SandSweep")
+	for mode in ["stand", "slide", "jump", "dash clear"]:
+		_reset()
+		e.state_machine.transition_to("SandSweep")
+		sweep.process(0.86)
+		if mode == "jump":
+			_move("jump")
+			p.global_position.y += 0.7
+		elif mode == "dash clear":
+			_move("dash")
+			p.global_position.z = -4.0
+		elif mode == "slide":
+			_move("slide")
+		sweep.process(0.35)
+		var expected: String = {"jump": "jump", "dash clear": "dash"}.get(mode, "")
+		check("sweep " + mode, (p.health_component.health < hp) == (expected == "") and m._counter_kind == expected)
+		sweep.process(0.5)
+	var chase = e.get_node("StateMachine/EnemyChase")
+	_reset()
+	chase._last_attack = "Bite"
+	chase._follow_up = false
+	e.state_machine.transition_to("EnemyChase")
+	chase.process(0.1)
+	check("retreat after one", e.state_machine.current_state == chase and chase._retreat > 0.0)
+	_reset()
+	chase._follow_up = true
+	chase._retreat = 0.0
+	sweep._cd = 0.0
+	chase.process(0.1)
+	check("sometimes follow with sweep", e.state_machine.current_state == sweep and not chase._follow_up)
+	sweep.finish()
+	check("retreat after follow-up", e.state_machine.current_state == chase and chase._retreat > 0.0)
+	chase._last_attack = ""
+	chase._retreat = 0.0
+
+
 func _physics_process(_delta: float) -> bool:
 	_frame += 1
 	var game = root.get_node_or_null("Game")
@@ -133,6 +170,7 @@ func _physics_process(_delta: float) -> bool:
 		e = get_first_node_in_group("Enemy")
 		_test_bite()
 		_test_burrow()
+		_test_sweep_and_cadence()
 		_reset()
 		# A clear lane over the dungeon for a full-speed approach.
 		var ground := StaticBody3D.new()

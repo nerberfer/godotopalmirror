@@ -371,7 +371,7 @@ func path_direction_to_player() -> Vector3:
 
 ## Weighted random pick among attacks that are off cooldown and in range.
 ## Returns the ability's node name, or "" if none fit right now.
-func pick_ability() -> String:
+func pick_ability(allowed: Array[String] = []) -> String:
 	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
 	var dist := distance_to_player()
@@ -380,7 +380,7 @@ func pick_ability() -> String:
 	var total := 0.0
 	for child in state_machine.get_children():
 		var ab := child as EnemyAbility
-		if ab and ab.usable(dist, sees):
+		if ab and (allowed.is_empty() or String(ab.name) in allowed) and ab.usable(dist, sees):
 			options.append(ab)
 			total += ab.weight
 	if options.is_empty():

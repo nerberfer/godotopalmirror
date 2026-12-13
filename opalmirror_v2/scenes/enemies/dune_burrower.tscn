@@ -8,7 +8,8 @@
 [ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
 [ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
-[ext_resource type="Script" uid="uid://cdra1ardfm5ql" path="res://scripts/Enemies/enemy_chase.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy_burrower.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sand_sweep.gd" id="sweep"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_bite.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_burrow.gd" id="s3"]
 
@@ -65,11 +66,10 @@ script = ExtResource("s0")
 
 [node name="EnemyChase" type="Node" parent="StateMachine"]
 script = ExtResource("s1")
-stop_distance = 1.8
 
 [node name="Bite" type="Node" parent="StateMachine"]
 script = ExtResource("s2")
-max_range = 2.4
+max_range = 3.0
 cooldown = 1.3
 weight = 2.0
 
@@ -81,3 +81,9 @@ cooldown = 5.5
 weight = 2.0
 windup = 0.5
 damage_mult = 1.3
+
+[node name="SandSweep" type="Node" parent="StateMachine"]
+script = ExtResource("sweep")
+max_range = 3.25
+cooldown = 2.2
+weight = 2.0
