@@ -8,6 +8,11 @@ extends RefCounted
 ## Bones (tools/kit/bone_build.py, models in assets/models/props): placed sparingly. Many
 ## rooms get none; at most one a floor is a charnel room with many. Darker, more ruined rooms lean toward
 ## more bones and toward the worn versions. Beast bones only come broken and lie by walls.
+##
+## Pots (tools/kit/pottery_build.py): a little more common than bones, in small groups along
+## walls and in corners; at most one a floor is a storeroom with many. More ruined rooms lean
+## toward worn pots. Each is a RuinPot: it doesn't block you, and bursts into pieces when you
+## walk, dash, slide or swing into it (jars and urns may spill loot).
 
 const DIR := "res://assets/models/props/"
 const TEX := "res://assets/textures/props/"
@@ -25,6 +30,11 @@ const BONES := [
 	[0.18, ["bone_rib_a", "bone_rib_b", "bone_rib_c"], "floor"],
 	[0.12, ["bone_long_l_snap_a", "bone_long_l_snap_b", "bone_long_l_half_a", "bone_long_l_half_b"], "wall"],
 ]
+## A room's share of pots: [chance, how many (min, max)]. At most one storeroom a floor.
+const POT_DENSITY := {"none": [0.42, 0, 0], "few": [0.44, 1, 3], "store": [0.14, 6, 10]}
+## Pot shapes: [weight, shape, spills loot]. Each has an _a and a _b.
+const POTS := [[0.25, "pot_jar", true], [0.2, "pot_urn", true], [0.25, "pot_flask", false], [0.3, "pot_bowl", false]]
+const POT_GAP := 0.04            # between two pots of a group
 const DOOR_CLEAR := 4.2          # floor round a doorway kept bare (CLEAR_DEPTH and a bit)
 const CHEST_CLEAR := 1.6
 const GAP := 0.35                # between two props
@@ -37,9 +47,12 @@ var rng := RandomNumberGenerator.new()
 var placed: Array = []
 ## What the props check removed: [piece, room, reason].
 var dropped: Array = []
-var room_density := {}           # room index -> "none" / "few" / "charnel"
+var room_density := {}           # room index -> "none" / "few" / "charnel" (bones)
+var room_pots := {}              # room index -> "none" / "few" / "store"
+var pots: Array = []             # the RuinPot nodes, once built
 var _meshes := {}
 var _mat: StandardMaterial3D
+var _clay: StandardMaterial3D
 
 
 func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceState3D) -> void:
@@ -62,6 +75,7 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 			tries += 1
 			if _try_bone(i, s, lvl, space):
 				got += 1
+		_place_pots(i, s, lvl, space)
 
 
 ## Rules every prop must keep, checked against the finished floor; a prop that breaks one is
@@ -83,6 +97,14 @@ func verify(space: PhysicsDirectSpaceState3D) -> int:
 func build() -> void:
 	var by := {}
 	for p in placed:
+		if p.get("pot", false):
+			var aabb := _mesh(p.piece).get_aabb()
+			var pot := RuinPot.make(_mesh(p.piece), String(p.shape) + "_frags", _clay_mat(), float(p.r), aabb.size.y, bool(p.loot))
+			b.solid.add_child(pot)
+			pot.global_transform = p.xf
+			b.details.get_or_add(String(p.group), []).append(pot)
+			pots.append(pot)
+			continue
 		by.get_or_add(String(p.group) + "|" + String(p.piece), []).append(p.xf)
 	for key: String in by:
 		var arr: Array = by[key]
@@ -156,6 +178,65 @@ func _try_bone(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D
 		return false
 	placed.append(p)
 	return true
+
+
+func _place_pots(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D) -> void:
+	var r := rng.randf()
+	var tier := "none"
+	if r < float(POT_DENSITY.store[0]):
+		tier = "store"
+	elif r < float(POT_DENSITY.store[0]) + float(POT_DENSITY.few[0]):
+		tier = "few"
+	if tier == "store" and room_pots.values().has("store"):
+		tier = "few"                             # one storeroom a floor at most
+	room_pots[i] = tier
+	var n := rng.randi_range(int(POT_DENSITY[tier][1]), int(POT_DENSITY[tier][2]))
+	var got := 0
+	var tries := 0
+	while got < n and tries < 30:
+		tries += 1
+		got += _pot_group(i, s, lvl, space, mini(n - got, rng.randi_range(1, 3 if tier == "few" else 4)))
+
+
+## A group of pots side by side along a wall (or tucked in a corner): returns how many stood.
+func _pot_group(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D, count: int) -> int:
+	var spot := _by_wall(s.poly, rng.randf() < 0.4)
+	if spot.is_empty():
+		return 0
+	var along: Vector2 = (spot[1] as Vector2).normalized()
+	var at: Vector2 = spot[0]
+	var placed_n := 0
+	var last_r := 0.0
+	for k in count:
+		var pick := _pick_pot()
+		var shape: String = String(pick[1]) + ("_a" if rng.randf() < 0.5 else "_b")
+		var piece := shape + ("_worn" if rng.randf() < float(WORN[clampi(lvl, 0, 3)]) else "")
+		var aabb := _mesh(piece).get_aabb()
+		var r := maxf(aabb.size.x, aabb.size.z) * 0.5
+		var c := at
+		if k > 0:
+			c = at + along * (last_r + r + POT_GAP + rng.randf_range(0.0, 0.18)) + along.orthogonal() * rng.randf_range(-0.08, 0.08)
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(c.x, float(s.center.y) + 0.002, c.y))
+		var o := xf.origin
+		var ends := PackedVector3Array([o, o + Vector3(r, 0, 0), o - Vector3(r, 0, 0), o + Vector3(0, 0, r), o - Vector3(0, 0, r)])
+		var p := {"piece": piece, "shape": shape, "xf": xf, "room": i, "group": "s%d" % i, "ends": ends,
+				"pot": true, "r": r, "loot": bool(pick[2])}
+		if _breaks(p, space) != "":
+			continue
+		placed.append(p)
+		placed_n += 1
+		at = c
+		last_r = r
+	return placed_n
+
+
+func _pick_pot() -> Array:
+	var r := rng.randf()
+	for e in POTS:
+		r -= float(e[0])
+		if r <= 0.0:
+			return e
+	return POTS[0]
 
 
 ## A spot by the room's wall: [point, the wall's direction]. Corners: where the outline
@@ -256,6 +337,12 @@ func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
 		return "on the chest's spot"
 	for o in placed:
 		if o != p and o.room == p.room:
+			if p.get("pot", false) and o.get("pot", false):
+				var oc: Vector3 = (o.xf as Transform3D).origin
+				var pc: Vector3 = (p.xf as Transform3D).origin
+				if Vector2(pc.x - oc.x, pc.z - oc.z).length() < float(p.r) + float(o.r) + POT_GAP * 0.5:
+					return "crowding another pot"
+				continue
 			for e: Vector3 in p.ends:
 				for f: Vector3 in o.ends:
 					if Vector2(e.x, e.z).distance_to(Vector2(f.x, f.z)) < GAP:
@@ -269,6 +356,16 @@ func _mesh(piece: String) -> Mesh:
 		_meshes[piece] = (n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 		n.free()
 	return _meshes[piece]
+
+
+func _clay_mat() -> StandardMaterial3D:
+	if _clay == null:
+		_clay = StandardMaterial3D.new()
+		_clay.albedo_texture = load(TEX + "clay.png")
+		_clay.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		_clay.vertex_color_use_as_albedo = true
+		_clay.roughness = 0.85
+	return _clay
 
 
 func _bone_mat() -> StandardMaterial3D:

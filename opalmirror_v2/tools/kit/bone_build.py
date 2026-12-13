@@ -81,13 +81,17 @@ class Bone:
         except ValueError:
             return None
 
-    def transform(self, m, since=0):
-        self.bm.verts.ensure_lookup_table()
-        for v in self.bm.verts[since:]:
+    def transform(self, m, since=None):
+        for v in self.new_verts(since):
             v.co = m @ v.co
 
     def mark(self):
-        return len(self.bm.verts)
+        """The vertices there now, so what is built after can be told apart. (A count is not
+        enough: Blender reuses the slots of deleted vertices for new ones.)"""
+        return set(self.bm.verts)
+
+    def new_verts(self, since=None):
+        return list(self.bm.verts) if since is None else [v for v in self.bm.verts if v not in since]
 
     def finish(self, name):
         bm = self.bm
@@ -177,8 +181,7 @@ def clump(b, rng, radius, n):
 def _rest(b, since, pivot_x):
     """Tip a broken piece about its whole end (at pivot_x) until its broken end touches the
     floor too, the way it would lie."""
-    b.bm.verts.ensure_lookup_table()
-    vs = b.bm.verts[since:]
+    vs = b.new_verts(since)
     lo = min(v.co.z for v in vs)
     for v in vs:
         v.co.z -= lo
@@ -218,8 +221,7 @@ def broken_bone(b, rng, length, r, bow, sides, mode):
             cut_shell(b.bm, shells(b.bm)[-1], Vector((at + gap * 0.5, 0, 0)), -slant, 0.0, rng)
         _rest(b, m, -length * 0.5 if side == 'left' else length * 0.5)
         if mode == 'snap':                            # the halves knocked apart, each turned about its own middle
-            b.bm.verts.ensure_lookup_table()
-            vs = b.bm.verts[m:]
+            vs = b.new_verts(m)
             c = sum((v.co for v in vs), Vector()) / len(vs)
             c.z = 0.0
             push = (1.0 if side == 'right' else -1.0) * rng.uniform(0.03, 0.07)

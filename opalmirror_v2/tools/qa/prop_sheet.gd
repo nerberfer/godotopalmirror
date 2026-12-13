@@ -42,6 +42,8 @@ func _init() -> void:
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
+	if tex == "clay":
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED     # (pots are thin walls: their breaks show both sides)
 	# lay them out in rows, spaced by size
 	var x := -1.3 if near else -4.5
 	var z := 0.0

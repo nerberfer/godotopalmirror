@@ -228,24 +228,29 @@ func struck() -> void:
 
 
 func _drop_loot() -> void:
+	spill(get_parent(), global_position)
+
+
+## What a smashed breakable spills at `at` (also the ruin's jars and urns, RuinPot): rarely a
+## weapon part or a potion, often shards, sometimes coins.
+static func spill(parent: Node, at: Vector3) -> void:
 	var roll := randf()
-	var parent := get_parent()
 	if roll < 0.04:
 		var part = PART_DROP.instantiate()
 		part.item = ItemDB.roll_part(Game.floor_num, 0.3)
 		parent.add_child(part)
-		part.global_position = global_position + Vector3(0, 0.1, 0)
+		part.global_position = at + Vector3(0, 0.1, 0)
 	elif roll < 0.07:
 		var pot = POTION.instantiate()
 		parent.add_child(pot)
-		pot.global_position = global_position + Vector3.UP * 0.5
+		pot.global_position = at + Vector3.UP * 0.5
 	elif roll < 0.55:
 		for i in randi_range(1, 3):
 			var s = SHARD.instantiate()
 			parent.add_child(s)
-			s.global_position = global_position + Vector3.UP * 0.5
+			s.global_position = at + Vector3.UP * 0.5
 	elif roll < 0.75:
 		for i in randi_range(1, 2):
 			var cn = COIN.instantiate()
 			parent.add_child(cn)
-			cn.global_position = global_position + Vector3.UP * 0.5
+			cn.global_position = at + Vector3.UP * 0.5

@@ -209,14 +209,26 @@ func _setup() -> void:
 				var tiers := []
 				for ri in rp.room_density:
 					tiers.append("%d:%s=%d" % [ri, rp.room_density[ri], per.get(ri, 0)])
-				print("  PROPS %d placed, %d dropped by the check  rooms %s" % [rp.placed.size(), rp.dropped.size(), " ".join(tiers)])
+				var n_pots: int = rp.placed.filter(func(q): return q.get("pot", false)).size()
+				var pot_tiers := []
+				for ri in rp.room_pots:
+					pot_tiers.append("%d:%s" % [ri, rp.room_pots[ri]])
+				print("  PROPS %d placed (%d pots), %d dropped by the check  rooms %s  pots %s" % [rp.placed.size(), n_pots, rp.dropped.size(), " ".join(tiers), " ".join(pot_tiers)])
 				# PROP_SHOT: a look at the room with the most bones, from standing height
 				if OS.get_environment("PROP_SHOT") != "" and not per.is_empty():
-					var best: int = per.keys()[0]
-					for ri in per:
-						if per[ri] > per[best]:
+					# PROP_SHOT=pots: the room with the most pots (one is then broken for a second shot)
+					var want_pots := OS.get_environment("PROP_SHOT") == "pots"
+					var count := {}
+					for pp in rp.placed:
+						if not want_pots or pp.get("pot", false):
+							count[pp.room] = count.get(pp.room, 0) + 1
+					if count.is_empty():
+						count = per
+					var best: int = count.keys()[0]
+					for ri in count:
+						if count[ri] > count[best]:
 							best = ri
-					var pts: Array = rp.placed.filter(func(q): return q.room == best)
+					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)))
 					var sc: Vector3 = rg.spaces[best].center
 					var pspace: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
 					var c: Vector3 = (pts[0].xf as Transform3D).origin
@@ -240,7 +252,17 @@ func _setup() -> void:
 						player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 					at_frame[frame + 8] = func(): dg._ruin_lod_tick()   # (the room's detail shown before the shot)
 					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room.png")
-					end_frame = maxi(end_frame, frame + 20)
+					if want_pots:
+						at_frame[frame + 16] = func():
+							var near: RuinPot = null
+							for pot: RuinPot in rp.pots:
+								if near == null or pot.global_position.distance_to(c) < near.global_position.distance_to(c):
+									near = pot
+							if near:
+								near.shatter((c - eye).normalized() * 3.0)
+						at_frame[frame + 26] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room_b.png")
+						at_frame[frame + 200] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room_c.png")
+					end_frame = maxi(end_frame, frame + (206 if OS.get_environment("PROP_SHOT") == "pots" else 20))
 			for ch in get_tree().get_nodes_in_group("Chest"):
 				var cp: Vector3 = ch.global_position
 				var rule_room := ""
@@ -260,7 +282,7 @@ func _setup() -> void:
 						player.head.rotation.y = atan2(-to.x, -to.z)
 						player.camera.rotation.x = atan2(to.y + 1.0, Vector2(to.x, to.z).length())
 					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/chest_rule.png")
-					end_frame = maxi(end_frame, frame + 20)
+					end_frame = maxi(end_frame, frame + (206 if OS.get_environment("PROP_SHOT") == "pots" else 20))
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
