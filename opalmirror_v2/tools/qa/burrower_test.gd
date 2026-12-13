@@ -62,11 +62,12 @@ func _test_bite() -> void:
 	_bite("dash into jaws", "dash", Vector3.FORWARD, true, "")
 	_bite("dash through jaws", "dash", Vector3.BACK, true, "")
 	_bite("dash aside", "dash", Vector3(2.0, 0, -1.0), false, "dash")
-	_bite("dash back", "dash", Vector3.FORWARD * 3.5, false, "dash")
+	_bite("small backstep still hit", "", Vector3.FORWARD * 3.25, true, "")
+	_bite("dash back", "dash", Vector3.FORWARD * 4.2, false, "dash")
 	_bite("slide underneath", "slide", Vector3.FORWARD, false, "slide")
-	_bite("slide out", "slide", Vector3.FORWARD * 3.5, false, "slide")
+	_bite("slide out", "slide", Vector3.FORWARD * 4.2, false, "slide")
 	_bite("already safe", "dash", Vector3(4, 0, -2), false, "", true)
-	_bite("walk away", "", Vector3.FORWARD * 3.5, false, "")
+	_bite("walk away", "", Vector3.FORWARD * 4.2, false, "")
 
 func _test_burrow() -> void:
 	var burrow = e.get_node("StateMachine/Burrow")

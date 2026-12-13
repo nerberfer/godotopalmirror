@@ -2,6 +2,7 @@ extends EnemyAbility
 ## Dune Burrower. The final dodge window is aimed at a fixed sector.
 const LOCK := MeleeCombo.DODGE_TIME
 const REACH := 2.7
+const LUNGE := 1.2
 const HALF_ANGLE := PI / 4.0
 const RECOVERY := 0.45
 
@@ -9,6 +10,8 @@ var _left := 0.0
 var _locked := false
 var _struck := false
 var _dir := Vector3.FORWARD
+var _advance := 0.0
+var _jaw: QuadMesh
 
 func _init() -> void:
 	dodged_by = ["slide"]
@@ -18,6 +21,9 @@ func enter():
 	enemy.stop()
 	enemy.telegraph(windup)
 	enemy.play_attack_anim("bite", windup)
+	_jaw = enemy.sprite.mesh as QuadMesh
+	_advance = 0.0
+	Sfx.play_at("burrow", enemy.center(), 2.0, 0.75)
 	_left = windup
 	_locked = false
 	_struck = false
@@ -27,21 +33,29 @@ func physics_process(_delta: float):
 
 func process(delta: float):
 	_left -= delta
+	if not _struck:
+		_jaw.center_offset = Vector3.DOWN * (0.24 * smoothstep(windup, 0.0, _left))
 	if not _locked and _left <= LOCK:
 		if not enemy.player_alive():
 			finish()
 			return
 		_locked = true
 		_dir = enemy.direction_to_player()
+		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65)
 		for angle in [-HALF_ANGLE, 0.0, HALF_ANGLE]:
-			var edge := _dir.rotated(Vector3.UP, angle) * REACH
+			var edge := _dir * LUNGE + _dir.rotated(Vector3.UP, angle) * REACH
 			FX.dust_ring(enemy.get_parent(), enemy.floor_point() + edge, 0.25)
 	if not _struck and _left <= 0.0:
 		_struck = true
-		enemy.lunge(0.3, _dir)
+		_jaw.center_offset = Vector3.ZERO
+		var collision := enemy.move_and_collide(_dir * LUNGE, true)
+		_advance = LUNGE if collision == null else collision.get_travel().length()
+		Sfx.play_at("whoosh_heavy", enemy.center())
+		enemy.lunge(0.38, _dir)
 		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + _dir * 1.2, 0.8)
 		if enemy.player_alive():
 			_bite(enemy.player)
+		enemy.move_and_collide(_dir * LUNGE)
 	if _left <= -RECOVERY:
 		finish()
 
@@ -51,11 +65,12 @@ func _flat(pos: Vector3) -> Vector3:
 	return offset
 
 func _inside(offset: Vector3) -> bool:
-	return offset.length() <= REACH and offset.dot(_dir) >= offset.length() * cos(HALF_ANGLE)
+	var forward := offset.dot(_dir)
+	return forward >= offset.length() * cos(HALF_ANGLE) and (offset - _dir * minf(forward, _advance)).length() <= REACH
 
 func _bite(p: Player) -> void:
 	var now := _flat(p.global_position)
-	if _inside(now):
+	if _inside(now) and enemy.can_see_player():
 		enemy.hit_player(damage_mult, 5.0)
 	elif p.melee.can_evade():
 		var start := _flat(p.melee.move_origin)
@@ -67,3 +82,8 @@ func _bite(p: Player) -> void:
 			enemy.hit_player(damage_mult, 5.0)
 		else:
 			p.melee.try_evade()
+
+func exit():
+	if _jaw:
+		_jaw.center_offset = Vector3.ZERO
+	super.exit()
