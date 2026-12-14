@@ -84,15 +84,33 @@ func _init() -> void:
 	for i in 10:
 		await physics_frame
 	await _shot(vp, out + "_0.png")
+	RuinPot.prewarm(pots.map(func(p): return p.frags))   # (as RuinProps does while building the level)
+	var ts := Time.get_ticks_usec()
+	var each := []
 	for p: RuinPot in pots:
+		var t1 := Time.get_ticks_usec()
 		p.shatter(Vector3(0, 0, -2.5))      # pushed away from the camera, like being walked into
+		each.append("%.1f" % ((Time.get_ticks_usec() - t1) / 1000.0))
+	var shatter_ms := (Time.get_ticks_usec() - ts) / 1000.0
+	print("POTBREAK each shatter (ms): ", ", ".join(each))
+	var phys := 0.0
 	var frames := [7, 30, 66, 140, 280]    # 0.12 s, 0.5 s, 1.1 s (lying), 2.3 s (fading), 4.7 s (gone)
 	var done := 0
+	var worst := 0.0
+	var sum := 0.0
+	var n := 0
 	for k in frames.size():
 		for i in int(frames[k]) - done:
+			var t0 := Time.get_ticks_usec()
 			await physics_frame
+			var ms := (Time.get_ticks_usec() - t0) / 1000.0
+			worst = maxf(worst, ms)
+			sum += ms
+			n += 1
+			phys = maxf(phys, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 		done = frames[k]
 		await _shot(vp, out + "_%d.png" % (k + 1))
+	print("POTBREAK %d pots: shatter calls %.2f ms; physics step worst %.2f ms; frame time (incl. software rendering) mean %.2f ms, worst %.2f ms" % [pots.size(), shatter_ms, phys, sum / n, worst])
 	print("POTBREAK saved ", out)
 	quit()
 

@@ -182,9 +182,13 @@ def pot(b, name, at=Matrix(), full=False, with_lid=True):
     """Build a pot (and its lid, seated) into b."""
     body_fn, H, R, t, segs, handles, lidded, depth, v = SHAPES[name]
     body = body_fn(H, R, v)
-    revolve(b, hollow(body, t, None if full else depth), segs, at)
+    revolve(b, hollow(body, t, None if full else depth), segs, at)   # (wound facing out, as spun)
+    before = set(b.bm.faces)
     for spec in handle_specs(name):
         handle(b, at, *spec)
+    hf = [f for f in b.bm.faces if f not in before]
+    if hf:                                    # the handles' tubes: let Blender face them out
+        bmesh.ops.recalc_face_normals(b.bm, faces=hf)
     if lidded and with_lid:
         lid(b, name, at @ Matrix.Translation((0, 0, H)))
     return body
@@ -417,7 +421,7 @@ for out, kind, seed in jobs:
         worn(b, name, rng)
     else:
         pot(b, name)
-    o, tris = b.finish(out)
+    o, tris = b.finish(out, 1.0, False)
     assert tris <= TRI_CAP, (out, tris)
     o.data.materials.append(cmat)
     bake_ao([o])

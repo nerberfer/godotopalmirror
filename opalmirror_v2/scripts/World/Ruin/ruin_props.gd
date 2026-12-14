@@ -198,11 +198,17 @@ func verify(space: PhysicsDirectSpaceState3D) -> int:
 ## Put the meshes in the world: one MultiMesh per piece per room group, hidden with the room
 ## when it's far (RuinBuilder.details). No collision of any kind.
 func build() -> void:
+	var shapes := {}
+	for p in placed:
+		if p.get("pot", false):
+			shapes[String(p.shape) + "_frags"] = true
+	RuinPot.prewarm(shapes.keys())
 	var by := {}
 	for p in placed:
 		if p.get("pot", false):
 			var aabb := _mesh(p.piece).get_aabb()
 			var pot := RuinPot.make(_mesh(p.piece), String(p.shape) + "_frags", _clay_mat(), float(p.r), aabb.size.y, bool(p.loot))
+			pot.inward = p.get("inward", Vector3.ZERO)
 			b.solid.add_child(pot)
 			pot.global_transform = p.xf
 			b.details.get_or_add(String(p.group), []).append(pot)
@@ -358,6 +364,7 @@ func _pot_group(site: Array, count: int, space: PhysicsDirectSpaceState3D) -> in
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(c.x, y + 0.002, c.y))
 			var o := xf.origin
 			var p := {"piece": pk[0], "shape": pk[1], "xf": xf, "pot": true, "r": r, "loot": pk[3],
+					"inward": Vector3(inward.x, 0.0, inward.y),
 					"ends": PackedVector3Array([o, o + Vector3(r, 0, 0), o - Vector3(r, 0, 0), o + Vector3(0, 0, r), o - Vector3(0, 0, r)])}
 			if room >= 0:
 				p.room = room

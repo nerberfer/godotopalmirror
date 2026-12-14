@@ -96,11 +96,14 @@ class Bone:
     def new_verts(self, since=None):
         return list(self.bm.verts) if since is None else [v for v in self.bm.verts if v not in since]
 
-    def finish(self, name, scale=1.0):
+    def finish(self, name, scale=1.0, recalc=True):
         """The finished mesh as an object, resting on the floor; scale grows it (and its UVs,
-        so the texture keeps its pixel size)."""
+        so the texture keeps its pixel size). recalc=False keeps the faces' winding as built
+        (a pot's spun double wall confuses Blender's recalculation, which turned its outer
+        faces inward)."""
         bm = self.bm
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if recalc:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         lo = min(v.co.z for v in bm.verts)
         for v in bm.verts:                       # rest on the floor

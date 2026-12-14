@@ -1,18 +1,21 @@
 class_name RuinPot
 extends Node3D
 ## A clay pot in the ruins (made by RuinProps; models from tools/kit/pottery_build.py). It never
-## blocks the player: walking, dashing or sliding into it, a swing or a spell bursts it into
-## its 3-4 fracture pieces (pot_<shape>_frags.glb), physics bodies that fall apart, tumble
-## against the floor and walls, then fade out over FADE seconds and are deleted (Noah: no
-## litter left behind). The pieces collide only with the world and each other (layer 9,
-## "debris"), so they land instead of falling through the floor, but never with the player
-## or enemies. Jars and urns may spill what the old breakables did (Prop.spill).
+## blocks the player: walking, dashing or sliding into it, a swing or a spell breaks it into
+## its 3-4 fracture pieces (pot_<shape>_frags.glb), which fall open, land on the pot's own
+## floor, then fade out over FADE seconds and are deleted (Noah: no litter left behind).
+## The pieces are animated here, not by the physics engine (Noah, 2026-12-14: physics bodies
+## with convex hulls built at each break dragged the frame rate down): each has a velocity,
+## gravity and a spin, and only the floor plane under the pot to land on (a pot's floor is
+## level: the props check sees to it). Nothing collides with anything, and the pieces cast
+## no shadows. Their push toward the nearest wall is turned back into the room (inward), so
+## they don't slide into it. Jars and urns may spill what the old breakables did (Prop.spill).
 ##
 ## In group "Strikeable" like the old breakables: struck() and smash_radius() are what the
 ## player's swing, slide and dash smash (Player._smash_ahead) and spells (Spells.smash_along,
 ## smash_near) call.
 
-const DEBRIS_LAYER := 256          # physics layer 9: thrown pieces
+const GRAVITY := 9.8
 const FADE_AFTER := 1.2            # seconds of tumbling before the pieces start to fade
 const FADE := 2.5                  # seconds to fade from solid to gone (then deleted)
 const CONTACT := 0.42              # the player's body radius, for walking into a pot
@@ -28,7 +31,8 @@ var loot := false
 var broken := false
 var mat: Material
 var _mesh: MeshInstance3D
-var _bodies: Array = []
+var _bodies: Array = []            # [MeshInstance3D, velocity, angular velocity (axis * rad/s), corners (local)]
+var inward := Vector3.ZERO         # into the room from the nearest wall (RuinProps), if known
 var _t := 0.0
 var _fade_mat: StandardMaterial3D  # the pieces' own copy of the clay, whose alpha fades
 var _player: Node3D
@@ -77,7 +81,8 @@ func _physics_process(delta: float) -> void:
 			shatter(v)
 
 
-## Burst into pieces, flung out from the middle and along push (the mover's velocity).
+## Break into pieces that fall open, pushed out from the middle and along push (the mover's
+## velocity).
 func shatter(push: Vector3) -> void:
 	if broken or not is_inside_tree():
 		return
@@ -91,27 +96,25 @@ func shatter(push: Vector3) -> void:
 		flat_push = flat_push.normalized() * 6.0
 	_fade_mat = (mat as StandardMaterial3D).duplicate() if mat is StandardMaterial3D else StandardMaterial3D.new()
 	for e in _pieces(frags):
-		var body := RigidBody3D.new()
-		body.collision_layer = DEBRIS_LAYER
-		body.collision_mask = 1 | DEBRIS_LAYER
-		body.mass = 0.6
-		body.continuous_cd = true
 		var mi := MeshInstance3D.new()
 		mi.mesh = e[0]
 		mi.material_override = _fade_mat
-		body.add_child(mi)
-		var cs := CollisionShape3D.new()
-		cs.shape = (e[0] as Mesh).create_convex_shape(true, true)
-		body.add_child(cs)
-		parent.add_child(body)
-		body.global_transform = global_transform * (e[1] as Transform3D)
-		var out: Vector3 = body.global_position - mid
-		out.y = maxf(out.y, 0.0)
-		out = out.normalized() if out.length() > 0.01 else Vector3.UP
-		# big pieces: they fall open more than they fly
-		body.linear_velocity = out * randf_range(0.5, 1.1) + flat_push * 0.35 + Vector3.UP * randf_range(0.2, 0.7)
-		body.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 2.5
-		_bodies.append(body)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		mi.global_transform = global_transform * (e[1] as Transform3D)
+		var out: Vector3 = mi.global_position - mid
+		out.y = 0.0
+		out = out.normalized() if out.length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+		var v := out * randf_range(0.5, 1.1) + flat_push * 0.35 + Vector3.UP * randf_range(0.2, 0.7)
+		if inward != Vector3.ZERO and v.dot(inward) < 0.0:
+			v -= inward * v.dot(inward) * 1.6          # (turned back off the wall)
+		# it tips over away from the middle, with a little twist
+		var w := out.cross(Vector3.DOWN).normalized() * randf_range(2.0, 4.0) + Vector3.UP * randf_range(-1.5, 1.5)
+		var aabb: AABB = (e[0] as Mesh).get_aabb()
+		var corners: Array[Vector3] = []
+		for k in 8:
+			corners.append(aabb.get_endpoint(k))
+		_bodies.append([mi, v, w, corners])
 	FX.burst(parent, mid, CLAY, 10, 2.2)
 	var sfx := get_node_or_null("/root/Sfx")       # (not named: QA scripts run before autoloads)
 	if sfx:
@@ -122,24 +125,57 @@ func shatter(push: Vector3) -> void:
 		load("res://scripts/World/prop.gd").spill(parent, global_position)
 
 
-## Let the pieces tumble, then fade them all out together and delete them.
+## Move the pieces: fall, land on the floor plane (a little bounce, then friction), and once
+## they've tumbled a moment fade them all out together and delete them.
 func _settle(delta: float) -> void:
 	_t += delta
+	var floor_y := global_position.y
+	for pc in _bodies:
+		var mi: MeshInstance3D = pc[0]
+		var v: Vector3 = pc[1]
+		var w: Vector3 = pc[2]
+		v.y -= GRAVITY * delta
+		var xf := mi.global_transform
+		xf.origin += v * delta
+		if w.length() > 0.001:
+			xf.basis = Basis(w.normalized(), w.length() * delta) * xf.basis
+		# the lowest corner on the floor
+		var low := INF
+		for c: Vector3 in pc[3]:
+			low = minf(low, (xf * c).y)
+		if low < floor_y:
+			xf.origin.y += floor_y - low
+			if v.y < 0.0:
+				v.y = -v.y * 0.2 if v.y < -1.0 else 0.0
+			v.x *= 1.0 - minf(6.0 * delta, 1.0)
+			v.z *= 1.0 - minf(6.0 * delta, 1.0)
+			w *= 1.0 - minf(5.0 * delta, 1.0)
+		xf.basis = xf.basis.orthonormalized()
+		mi.global_transform = xf
+		pc[1] = v
+		pc[2] = w
 	if _t < FADE_AFTER:
 		return
 	var k := clampf((_t - FADE_AFTER) / FADE, 0.0, 1.0)
 	if _fade_mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
 		_fade_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_fade_mat.cull_mode = BaseMaterial3D.CULL_BACK
-	var c := _fade_mat.albedo_color
-	c.a = 1.0 - k * k * (3.0 - 2.0 * k)
-	_fade_mat.albedo_color = c
+	var col := _fade_mat.albedo_color
+	col.a = 1.0 - k * k * (3.0 - 2.0 * k)
+	_fade_mat.albedo_color = col
 	if k >= 1.0:
-		for body in _bodies:
-			if is_instance_valid(body):
-				body.queue_free()
+		for pc in _bodies:
+			if is_instance_valid(pc[0]):
+				(pc[0] as Node).queue_free()
 		_bodies.clear()
 		set_physics_process(false)      # (the pot itself stays, hidden: the room's detail list holds it)
+
+
+## Load the pieces of these pots, and the loot spill, now (while the level is built): the
+## first break of each shape, and the first spill, stalled a frame (about 0.8 s) loading them.
+static func prewarm(names: Array) -> void:
+	for n in names:
+		_pieces(String(n))
+	load("res://scripts/World/prop.gd")       # (the loot spill: it preloads every pickup)
 
 
 static func _pieces(name: String) -> Array:
