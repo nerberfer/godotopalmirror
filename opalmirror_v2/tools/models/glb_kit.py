@@ -121,9 +121,10 @@ class Material:
 class Mesh:
     """Flat-shaded triangles grouped by material. Every triangle gets its own vertices."""
 
-    def __init__(self, name, outline=0.0):
-        self.name, self.outline = name, outline
+    def __init__(self, name, outline=0.0, smooth=False):
+        self.name, self.outline, self.smooth = name, outline, smooth
         self.groups = {}      # Material -> [pos list, uv list]
+        self.binder = None    # for skinned meshes: fn(positions (n,3)) -> (joints (n,4) int, weights (n,4))
 
     def _g(self, mat):
         return self.groups.setdefault(mat, [[], []])
@@ -286,8 +287,8 @@ class Mesh:
 
 
 class Node:
-    def __init__(self, name, mesh=None, t=(0, 0, 0), r=(0, 0, 0), s=(1, 1, 1)):
-        self.name, self.mesh = name, mesh
+    def __init__(self, name, mesh=None, t=(0, 0, 0), r=(0, 0, 0), s=(1, 1, 1), skin=None):
+        self.name, self.mesh, self.skin = name, mesh, skin      # skin: list of joint Nodes
         self.t, self.r, self.s = np.array(t, float), quat(*r), np.array(s, float)
         self.children = []
 
@@ -297,7 +298,8 @@ class Node:
 
 
 class Anim:
-    """Baked keyframes: fn(time) -> {node_name: {'t': xyz, 'r': euler deg, 's': xyz}} (offsets from rest)."""
+    """Baked keyframes: fn(time) -> {node_name: {'t': xyz, 'r': euler deg, 's': xyz}} (offsets from rest),
+    or absolute values with 'T' (translation) and 'Q' (quaternion xyzw)."""
 
     def __init__(self, name, length, fn, fps=24):
         self.name, self.length, self.fn, self.fps = name, length, fn, fps
@@ -376,19 +378,49 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0)):
 
     outline_mat = Material("outline", color=(*outline_color, 1.0), unlit=True)
 
+    def acc_u16(arr):
+        arr = np.ascontiguousarray(arr, np.uint16)
+        J["accessors"].append({"bufferView": view(arr.tobytes(), 34962), "componentType": 5123, "count": len(arr), "type": "VEC4"})
+        return len(J["accessors"]) - 1
+
+    def skin_attrs(mesh, pos, attrs):
+        if mesh.binder is not None:
+            j, w = mesh.binder(np.asarray(pos, float))
+            w = np.asarray(w, float); w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+            attrs["JOINTS_0"] = acc_u16(j); attrs["WEIGHTS_0"] = acc(w, "VEC4", 34962)
+        return attrs
+
+    def smooth_normals(mesh):
+        # one normal per position, averaged over every (single-sided) triangle that touches it
+        allp = [np.asarray(p, float) for m, (p, _) in mesh.groups.items() if not m.double]
+        if not allp:
+            return None
+        P = np.concatenate(allp).reshape(-1, 3, 3)
+        fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        keys = np.round(P.reshape(-1, 3) / 1e-4).astype(np.int64)
+        table = {}
+        for k, n in zip(map(tuple, keys), np.repeat(fn, 3, axis=0)):
+            table[k] = table.get(k, 0) + n
+        return table
+
     def mesh_index(mesh):
         prims = []
         all_pos = []
+        table = smooth_normals(mesh) if mesh.smooth else None
         for mat, (pos, uv) in mesh.groups.items():
             pos = np.asarray(pos, float); uv = np.asarray(uv, float)
             tri = pos.reshape(-1, 3, 3)
             n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
             nrm = np.repeat(n, 3, axis=0)
-            prims.append({"attributes": {"POSITION": acc(pos, "VEC3", 34962, True),
-                                         "NORMAL": acc(nrm, "VEC3", 34962),
-                                         "TEXCOORD_0": acc(uv, "VEC2", 34962)},
-                          "material": mat_index(mat)})
+            if table is not None and not mat.double:
+                keys = np.round(pos / 1e-4).astype(np.int64)
+                sm = np.array([table[tuple(k)] for k in keys])
+                sm /= np.maximum(np.linalg.norm(sm, axis=1, keepdims=True), 1e-12)
+                nrm = np.where((np.einsum('ij,ij->i', sm, nrm) > 0.2)[:, None], sm, nrm)   # keep hard creases
+            attrs = {"POSITION": acc(pos, "VEC3", 34962, True), "NORMAL": acc(nrm, "VEC3", 34962),
+                     "TEXCOORD_0": acc(uv, "VEC2", 34962)}
+            prims.append({"attributes": skin_attrs(mesh, pos, attrs), "material": mat_index(mat)})
             if not mat.double:
                 all_pos.append(pos)
         if mesh.outline > 0 and all_pos:
@@ -396,27 +428,35 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0)):
             on = np.cross(op.reshape(-1, 3, 3)[:, 1] - op.reshape(-1, 3, 3)[:, 0],
                           op.reshape(-1, 3, 3)[:, 2] - op.reshape(-1, 3, 3)[:, 0])
             on /= np.maximum(np.linalg.norm(on, axis=1, keepdims=True), 1e-12)
-            prims.append({"attributes": {"POSITION": acc(op, "VEC3", 34962, True),
-                                         "NORMAL": acc(np.repeat(on, 3, axis=0), "VEC3", 34962)},
-                          "material": mat_index(outline_mat)})
+            attrs = {"POSITION": acc(op, "VEC3", 34962, True), "NORMAL": acc(np.repeat(on, 3, axis=0), "VEC3", 34962)}
+            prims.append({"attributes": skin_attrs(mesh, op, attrs), "material": mat_index(outline_mat)})
         J["meshes"].append({"name": mesh.name, "primitives": prims})
         return len(J["meshes"]) - 1
 
-    by_name = {}
+    by_name, world, order = {}, {}, []
 
-    def add_node(nd):
-        i = len(J["nodes"]); J["nodes"].append(None); by_name[nd.name] = (i, nd)
+    def number(nd, parent_m):                 # pass 1: indices and rest world matrices
+        by_name[nd.name] = (len(order), nd); order.append(nd)
+        world[id(nd)] = parent_m @ trs_matrix(nd.t, nd.r, nd.s)
+        for c in nd.children:
+            number(c, world[id(nd)])
+
+    number(root, np.eye(4))
+    J["nodes"] = [None] * len(order)
+    for i, nd in enumerate(order):            # pass 2: write them
         d = {"name": nd.name}
         if np.any(nd.t != 0): d["translation"] = nd.t.tolist()
         if not np.allclose(nd.r, [0, 0, 0, 1]): d["rotation"] = nd.r.tolist()
         if not np.allclose(nd.s, 1): d["scale"] = nd.s.tolist()
         if nd.mesh is not None: d["mesh"] = mesh_index(nd.mesh)
-        kids = [add_node(c) for c in nd.children]
-        if kids: d["children"] = kids
+        if nd.skin:
+            ibm = np.array([np.linalg.inv(world[id(j)]).T.reshape(-1) for j in nd.skin])   # column-major
+            J.setdefault("skins", []).append({"joints": [by_name[j.name][0] for j in nd.skin],
+                                              "inverseBindMatrices": acc(ibm, "MAT4")})
+            d["skin"] = len(J["skins"]) - 1
+        if nd.children:
+            d["children"] = [by_name[c.name][0] for c in nd.children]
         J["nodes"][i] = d
-        return i
-
-    add_node(root)
 
     if anims:
         J["animations"] = []
@@ -430,12 +470,17 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0)):
         for nm in names:
             idx, nd = by_name[nm]
             for key, chan in (("t", "translation"), ("r", "rotation"), ("s", "scale")):
-                if not any(key in f.get(nm, {}) for f in frames):
+                absk = {"t": "T", "r": "Q"}.get(key)
+                if not any(key in f.get(nm, {}) or (absk and absk in f.get(nm, {})) for f in frames):
                     continue
                 vals = []
                 for f in frames:
                     o = f.get(nm, {})
-                    if key == "t":
+                    if key == "t" and "T" in o:
+                        vals.append(np.asarray(o["T"], float))
+                    elif key == "r" and "Q" in o:
+                        vals.append(np.asarray(o["Q"], float))
+                    elif key == "t":
                         vals.append(nd.t + np.array(o.get("t", (0, 0, 0))))
                     elif key == "s":
                         vals.append(nd.s * np.array(o.get("s", (1, 1, 1))))
@@ -466,6 +511,15 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0)):
         f.write(struct.pack("<II", len(js), 0x4E4F534A)); f.write(js)
         f.write(struct.pack("<II", len(bin_), 0x004E4942)); f.write(bin_)
     return J
+
+
+def trs_matrix(t, q, s):
+    x, y, z, w = q
+    r = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                  [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                  [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    m = np.eye(4); m[:3, :3] = r * np.asarray(s, float)[None, :]; m[:3, 3] = t
+    return m
 
 
 def quat_mul(a, b):

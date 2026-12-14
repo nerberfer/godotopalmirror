@@ -645,7 +645,7 @@ def _smooth(pts, n=4):
     return np.array(out)
 
 
-def dune_burrower():
+def dune_burrower_v2():
     """A huge coiled worm, built along the body line of the concept art and textured with the art.
     The art is a side view: the model's +Z side is that view (the head points to -X)."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -983,6 +983,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
+    from burrower_rig import dune_burrower          # v3: the rigged one (imports helpers from this file)
     for name, fn in (('sand_sentry', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
         root, anims = fn()
         J = write_glb(os.path.join(out, name + '.glb'), root, anims,

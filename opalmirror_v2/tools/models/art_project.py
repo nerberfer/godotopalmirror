@@ -15,8 +15,9 @@ from glb_kit import Material, Mesh
 
 
 class ArtProjector:
-    def __init__(self, path, px_per_m, cx, ground, pitch, crop, down=4, colors=48, bg_tol=60):
+    def __init__(self, path, px_per_m, cx, ground, pitch, crop, down=4, colors=48, bg_tol=60, delight=0.0):
         self.path, self.k, self.cx, self.ground, self.crop, self.down = path, px_per_m, cx, ground, crop, down
+        self.delight = delight
         self.sp, self.cp = math.sin(math.radians(pitch)), math.cos(math.radians(pitch))
         self.view = np.array([0.0, self.sp, self.cp])
         self.full = Image.open(path).convert('RGB')
@@ -51,6 +52,8 @@ class ArtProjector:
         is_bg = np.abs(fa - self.bg).sum(2) < tol
         blk = is_bg[:h * d, :w * d].reshape(h, d, w, d).mean((1, 3)) > 0.3
         small = full.resize((w, h), Image.BOX)
+        if self.delight > 0:
+            small = Image.fromarray(self._delight(np.asarray(small).astype(float), ~blk), 'RGB')
         small = small.quantize(colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
         a = np.asarray(small).astype(np.int32).copy()
         fill = blk.copy()
@@ -68,9 +71,30 @@ class ArtProjector:
         self.tex_size = (w, h)
         return Image.fromarray(a.astype(np.uint8), 'RGB').convert('RGBA')
 
+    def _delight(self, a, mask, radius=10):
+        """Take the painted light and shadow out: divide by the blurred brightness of the painted area, so
+        the broad shading goes and the small detail (ribs, cracks, legs) stays. `delight` sets how much."""
+        lum = a @ np.array([0.3, 0.59, 0.11])
+        m = mask.astype(float)
+
+        def box(x):
+            c = np.pad(x, radius + 1, mode='edge').cumsum(0).cumsum(1)
+            r2 = 2 * radius + 1
+            return (c[r2:, r2:] - c[:-r2, r2:] - c[r2:, :-r2] + c[:-r2, :-r2])[:x.shape[0], :x.shape[1]]
+        blur = box(lum * m) / np.maximum(box(m), 1e-6)
+        target = np.median(lum[mask]) if mask.any() else lum.mean()
+        f = np.clip((target / np.maximum(blur, 1.0)) ** self.delight, 0.55, 2.2)
+        return np.clip(a * f[..., None], 0, 255).astype(np.uint8)
+
     def tile(self, box, colors=16):
         im = self.full.crop(box)
         im = im.resize((max(4, im.width // self.down), max(4, im.height // self.down)), Image.BOX)
+        if self.delight > 0:                 # match the de-lit art: bring the tile to the same middle brightness
+            a = np.asarray(im).astype(float)
+            ref = np.asarray(self.texture.convert('RGB')).astype(float) @ np.array([0.3, 0.59, 0.11])
+            lum = (a @ np.array([0.3, 0.59, 0.11])).mean()
+            a = np.clip(a * ((np.median(ref) / max(lum, 1.0)) ** self.delight), 0, 255).astype(np.uint8)
+            im = Image.fromarray(a, 'RGB')
         return im.quantize(colors, dither=Image.Dither.NONE).convert('RGBA')
 
     # ---- projection
