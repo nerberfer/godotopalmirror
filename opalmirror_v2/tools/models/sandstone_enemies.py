@@ -169,8 +169,8 @@ def sand_sentry_obelisk():
     return root, anims
 
 
-# ===================================================================== Sand Sentry (v2: from Drayton's concept art)
-def sand_sentry():
+# ===================================================================== Sand Sentry (v2: first try at the concept art)
+def sand_sentry_v2():
     """A leaning stack of cracked red-purple blocks held together by dark flesh, with four
     bloodshot eyes that weep down onto a pile of rubble."""
     stone = Material('sentry2_stone', stone_tile('#5e3446', '#46283e', '#8a4448', '#2e1c30', 31, cracks=4))
@@ -290,6 +290,189 @@ def sand_sentry():
             j = 0.03 * k * (1 - fire)
             out[nm] = {'t': (j * wave(t, 0.08, i), j * wave(t, 0.1, i + 1), 0)}
         out['Core'] = {'r': (-6 * k + 14 * math.sin(math.pi * fire), 0, 0)}
+        return out
+
+    return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
+
+
+# ===================================================================== Sand Sentry (v3: textured from the concept art)
+ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', 'sand_sentry_concept.png')
+ART_PX_PER_M = 265.0          # concept art pixels per metre (the tower is ~690 px tall = 2.6 m)
+ART_CX, ART_GROUND = 770.0, 735.0
+ART_PITCH = 8.0               # the art looks down on the tower slightly
+ART_DOWN = 4                  # the art's own pixels are ~4-5 image px; texture is stored at 1/4
+ART_CROP = (276, 28, 1236, 764)
+
+
+def _art_texture():
+    """The concept art, cropped, brought down to its own pixel size and reduced to a small palette.
+    The beige background (and its soft edge) is replaced by the nearest tower colour, so faces that
+    reach a little past the painted silhouette never show beige."""
+    full = Image.open(ART).convert('RGB').crop(ART_CROP)
+    w, h = full.width // ART_DOWN, full.height // ART_DOWN
+    bg = np.array([185, 174, 154])
+    fa = np.asarray(full).astype(np.int32)
+    is_bg = np.abs(fa - bg).sum(2) < 70                       # generous: also eats the blended edge pixels
+    # a texel is background if most of its block is background
+    blk = is_bg[:h * ART_DOWN, :w * ART_DOWN].reshape(h, ART_DOWN, w, ART_DOWN).mean((1, 3)) > 0.3
+    small = full.resize((w, h), Image.BOX)
+    small = small.quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
+    a = np.asarray(small).astype(np.int32).copy()
+    fill = blk.copy()
+    while fill.any():                                         # grow the tower's colours outward, one texel a step
+        pa = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode='edge')
+        pf = np.pad(fill, 1, mode='constant', constant_values=True)
+        got = np.zeros_like(fill)
+        new = a.copy()
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            nb = pa[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]; nf = pf[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+            take = fill & ~nf & ~got
+            new[take] = nb[take]; got |= take
+        if not got.any():
+            break
+        a = new; fill &= ~got
+    return Image.fromarray(a.astype(np.uint8), 'RGB').convert('RGBA'), (w, h)
+
+
+def _art_tile(box):
+    """A small tile cut straight from the art (image px box), for faces the art doesn't show."""
+    im = Image.open(ART).convert('RGB').crop(box)
+    im = im.resize((max(4, im.width // ART_DOWN), max(4, im.height // ART_DOWN)), Image.BOX)
+    return im.quantize(16, dither=Image.Dither.NONE).convert('RGBA')
+
+
+def _chunk(mesh, mat, w, h, m, seed):
+    """A rubble block: chamfered, slightly tapered, with a broken uneven top (not a clean box)."""
+    rng = np.random.default_rng(seed)
+    c = 0.22
+    shape = np.array([[1, -1 + c], [1, 1 - c], [1 - c, 1], [-1 + c, 1], [-1, 1 - c], [-1, -1 + c], [-1 + c, -1], [1 - c, -1]]) * 0.5
+    jag = rng.uniform(-0.12, 0.0, 8) * h
+    mesh.loft(mat, shape, [(0.0, w, w), (h * 0.8, w * 0.97, w * 0.97), (h, w * 0.8, w * 0.8, 0, 0, jag)], m,
+              top_peak=(rng.uniform(-0.05, 0.05) * w, h * 0.97, 0))
+
+
+def sand_sentry():
+    """Built to the concept art's silhouette; every face the art shows is textured with the art itself."""
+    tex, (tw, th) = _art_texture()
+    art = Material('sentry_art', tex, rough=0.9)
+    sp, cp = math.sin(math.radians(ART_PITCH)), math.cos(math.radians(ART_PITCH))
+    view = np.array([0.0, sp, cp])                       # toward the art's camera
+
+    def art_uv(p):
+        px = ART_CX + p[0] * ART_PX_PER_M
+        py = ART_GROUND - (p[1] * cp - p[2] * sp) * ART_PX_PER_M
+        return ((px - ART_CROP[0]) / (ART_CROP[2] - ART_CROP[0]), (py - ART_CROP[1]) / (ART_CROP[3] - ART_CROP[1]))
+
+    def wy(py, z=0.0):                                     # world y for an art row at depth z
+        return ((ART_GROUND - py) / ART_PX_PER_M + z * sp) / cp
+
+    def wx(px):
+        return (px - ART_CX) / ART_PX_PER_M
+
+    stone_side = Material('sentry_stone_side', _art_tile((642, 100, 706, 228)))
+    stone_red = Material('sentry_stone_red', _art_tile((722, 80, 794, 144)))
+    flesh = Material('sentry_flesh', _art_tile((664, 600, 728, 664)), rough=0.7)
+    rubble_t = Material('sentry_rubble', _art_tile((546, 600, 598, 700)))
+    pool_m = Material('sentry_pool', to_img(paint_noise(16, 16, ['#8a2a26', '#6a1c22', '#b8402e', '#4a141c'], [45, 30, 15, 10], 52, cluster=2)), rough=0.25)
+
+    def finish(mesh, origin=(0, 0, 0), keep=()):
+        """Re-texture every triangle that faces the art's camera with the art, then move to the node origin."""
+        out = Mesh(mesh.name, mesh.outline)
+        o = np.asarray(origin, float)
+        for mat, (pos, uv) in mesh.groups.items():
+            P = np.asarray(pos, float).reshape(-1, 3, 3); U = np.asarray(uv, float).reshape(-1, 3, 2)
+            for tri, tuv in zip(P, U):
+                n = np.cross(tri[1] - tri[0], tri[2] - tri[0]); n /= np.linalg.norm(n)
+                if mat not in keep and np.dot(n, view) > 0.1:
+                    out.tri(art, *(tri - o), *[art_uv(q) for q in tri])
+                else:
+                    out.tri(mat, *(tri - o), *map(tuple, tuv))
+        return out
+
+    YAW = 23.6                    # every block in the art is turned the same way: left face and front face show
+    OL = 0.0                     # the art has its own dark edges, so no extra outline
+    root = Node('SandSentry')
+
+    # --- rubble around the base, each block placed on its column of the art: (left px, right px, top px, z)
+    rb = Mesh('Rubble', OL)
+    for x0, x1, top, z, mat in ((480, 548, 650, 0.25, rubble_t), (540, 602, 568, 0.15, rubble_t), (598, 648, 592, 0.42, stone_side),
+                                (648, 700, 602, 0.5, stone_side), (700, 742, 650, 0.62, rubble_t), (742, 790, 690, 0.66, rubble_t),
+                                (788, 838, 640, 0.56, stone_side), (830, 882, 598, 0.46, stone_side), (930, 1002, 572, 0.1, stone_red),
+                                (995, 1048, 676, 0.2, stone_red), (1040, 1080, 708, 0.3, rubble_t), (430, 490, 705, 0.3, rubble_t)):
+        w = (x1 - x0) / ART_PX_PER_M / (math.cos(math.radians(YAW)) + math.sin(math.radians(YAW)))
+        h = wy(top, z)
+        _chunk(rb, mat, w, h, M(T(wx((x0 + x1) / 2), -0.02, z), Ry(YAW)), seed=int(x0))
+    rb.box(stone_red, (0.44, 0.74, 0.44), M(T(wx(890), 0.37, 0.05), Ry(YAW)))           # lower-right block
+    rng = np.random.default_rng(51)
+    for i in range(10):                                                                  # small chips on the ground
+        a = rng.uniform(0, TAU); d = rng.uniform(1.0, 1.7)
+        rb.rock(rubble_t, rng.uniform(0.04, 0.08), 300 + i, T(math.cos(a) * d, 0.02, math.sin(a) * d * 0.7))
+    root.add(Node('Rubble', finish(rb)))
+
+    pool = Mesh('Pool')
+    pts = [(math.cos(a) * r * 1.45, math.sin(a) * r * 0.32) for a, r in
+           zip(np.linspace(0, TAU, 16, endpoint=False), rng.uniform(0.75, 1.0, 16))]
+    pool.slab(pool_m, pts, 0.0, M(T(0.0, 0.01, 0.55), Rx(-90)), back=False, front_uv='planar')
+    root.add(Node('Pool', pool))
+
+    # --- flesh core: a lumpy column behind the eyes
+    core = Node('Core')
+    root.add(core)
+    cm = Mesh('CoreMesh', OL)
+    cm.lathe(flesh, [(0.46, 0.0), (0.44, 0.35), (0.4, 0.75), (0.36, 1.1), (0.38, 1.4), (0.33, 1.75), (0.28, 2.0)], 10,
+             m=T(wx(765), 0, -0.08))
+    for i, (px, py, r) in enumerate([(690, 330, 0.16), (840, 330, 0.12), (700, 560, 0.18), (830, 480, 0.12), (790, 640, 0.17)]):
+        cm.rock(flesh, r, 310 + i, T(wx(px), wy(py, 0.15), 0.18), squash=1.0)
+    core.add(Node('CoreMesh', finish(cm)))
+
+    # --- the three blocks of the stack (own nodes, so they can shift)
+    for nm, (x0, x1, y0, y1), size, z, mat in (
+            ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red),
+            ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side),
+            ('BlockRight', (785, 895, 378, 525), (0.4, 0.56, 0.36), -0.02, stone_red)):
+        cx = wx((x0 + x1) / 2); cy = wy((y0 + y1) / 2, z)
+        bm = Mesh(nm, OL)
+        bm.box(mat, size, M(T(cx, cy, z), Ry(YAW)))
+        core.add(Node(nm, finish(bm, (cx, cy, z)), t=(cx, cy, z)))
+
+    # --- eyes: spheres textured with the art's eyes, so they can roll and look around
+    eyes = [('Eye0', 810, 180, 0.2, 0.3), ('Eye1', 763, 314, 0.17, 0.32), ('Eye2', 835, 440, 0.17, 0.3), ('Eye3', 750, 553, 0.19, 0.36)]
+    for nm, px, py, r, z in eyes:
+        c = (wx(px), wy(py, z), z)
+        em = Mesh(nm, 0.0)
+        em.ellipsoid(flesh, r, r, r * 0.8, segs=10, rings=7, m=M(T(*c), Rx(90)))
+        core.add(Node(nm, finish(em, c), t=c))
+
+    # --- a few loose chips drifting around, like the specks in the art
+    debris = Node('Debris', t=(0, 1.4, 0))
+    core.add(debris)
+    for i, (px, py) in enumerate([(540, 520), (915, 370), (1010, 600), (520, 610), (925, 345)]):
+        ch = Mesh(f'Chip{i}', 0.0)
+        ch.box(rubble_t, (0.05, 0.05, 0.05), M(Ry(i * 37), Rx(i * 23)))
+        debris.add(Node(f'Chip{i}', ch, t=(wx(px), wy(py) - 1.4, 0.1 * (i % 3))))
+
+    blocks = ('BlockTop', 'BlockLeft', 'BlockRight')
+
+    def idle(t):
+        out = {'Debris': {'r': (0, 25 * wave(t, 4.0), 0), 't': (0, 0.04 * wave(t, 2.0), 0)}}
+        for i, (nm, *_rest) in enumerate(eyes):            # each eye glances around on its own rhythm
+            out[nm] = {'r': (7 * wave(t, 4.0 / (1 + i % 2), i * 1.3), 12 * wave(t, 4.0 / (1 + (i + 1) % 2), i * 2.1), 0)}
+        for i, nm in enumerate(blocks):                    # blocks grind slightly against the flesh
+            out[nm] = {'t': (0, 0.015 * wave(t, 2.0, i * 1.9), 0), 'r': (0, 1.5 * wave(t, 4.0, i), 0)}
+        out['Core'] = {'s': (1 + 0.012 * wave(t, 1.0), 1, 1 + 0.012 * wave(t, 1.0))}   # breathing
+        return out
+
+    def charge_bolt(t):           # 1.0 s: every eye stares and swells, blocks shudder, then it fires
+        k = min(t / 0.7, 1.0)
+        fire = max(0.0, (t - 0.7) / 0.3)
+        sw = 1 + 0.25 * k - 0.25 * fire
+        out = {'Debris': {'r': (0, 60 * k, 0)}}
+        for nm, *_rest in eyes:
+            out[nm] = {'s': (sw, sw, sw)}
+        for i, nm in enumerate(blocks):
+            j = 0.025 * k * (1 - fire)
+            out[nm] = {'t': (j * wave(t, 0.08, i), j * wave(t, 0.1, i + 1), 0)}
+        out['Core'] = {'r': (-5 * k + 12 * math.sin(math.pi * fire), 0, 0)}
         return out
 
     return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
@@ -496,7 +679,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     for name, fn in (('sand_sentry', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
         root, anims = fn()
-        J = write_glb(os.path.join(out, name + '.glb'), root, anims)
+        J = write_glb(os.path.join(out, name + '.glb'), root, anims,
+                      outline_color=(0.1, 0.05, 0.08) if name == 'sand_sentry' else (0.0, 0.0, 0.0))
         tris = sum(J['accessors'][p['attributes']['POSITION']]['count'] for m in J['meshes'] for p in m['primitives']) // 3
         print(f'{name}.glb  nodes={len(J["nodes"])}  tris={tris} (incl. outline)  anims={[a.name for a in anims]}')
 

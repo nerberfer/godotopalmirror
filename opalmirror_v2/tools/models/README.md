@@ -6,7 +6,7 @@ Not wired into the game yet; the sprites are still what spawns.
 - `glb_kit.py`: small toolkit that builds low-poly, flat-shaded, pixel-textured meshes in Python and writes .glb
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
-- `sandstone_enemies.py`: the three enemies. The Sentry follows the bleeding-eyes concept art; the first obelisk version is kept as `sand_sentry_obelisk.glb`. `python3 tools/models/sandstone_enemies.py` writes
+- `sandstone_enemies.py`: the three enemies. The Sentry is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
   `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
 - Animations: Sentry `idle`, `charge_bolt`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
   Godot imports them into an AnimationPlayer.
