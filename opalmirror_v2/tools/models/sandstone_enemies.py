@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from art_project import ArtProjector
 from glb_kit import (Anim, Material, Mesh, Node, M, Rx, Ry, Rz, S, T, hexc, paint_noise, to_img,
                      write_glb, PX_PER_M)
 
@@ -478,8 +479,8 @@ def sand_sentry():
     return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
 
 
-# ===================================================================== Dune Burrower
-def dune_burrower():
+# ===================================================================== Dune Burrower (v1: from the sprite)
+def dune_burrower_v1():
     plate_rows = ['#b2a182', '#91836d', '#815631', '#815631', '#815631', '#815631', '#604630', '#604630',
                   '#4c2e21', '#4c2e21', '#2a1810', '#0d0809']
     a = band_tile(plate_rows, 32, 5, speck={'#815631': '#604630', '#604630': '#4c2e21'})
@@ -586,6 +587,200 @@ def dune_burrower():
         return out
 
     return root, [Anim('idle', 3.2, idle), Anim('bite', 0.8, bite)]
+
+
+# ===================================================================== Dune Burrower (v2: textured from the concept art)
+def _tube_rings(path, radii, sides):
+    """Rings of a tube along a polyline, with one continuous (parallel-transported) frame."""
+    path = np.asarray(path, float); n = len(path)
+    t = np.gradient(path, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]
+    u = np.cross(t[0], [0, 0, 1.0]) if abs(t[0][2]) < 0.9 else np.cross(t[0], [0, 1.0, 0])
+    u /= np.linalg.norm(u)
+    rings, L = [], [0.0]
+    for i in range(n):
+        if i:
+            L.append(L[-1] + np.linalg.norm(path[i] - path[i - 1]))
+            u = u - t[i] * np.dot(u, t[i]); u /= np.linalg.norm(u)
+        v = np.cross(t[i], u)
+        rings.append([path[i] + radii[i] * (math.cos(a) * u + math.sin(a) * v)
+                      for a in np.linspace(0, TAU, sides, endpoint=False)])
+    return rings, L
+
+
+def _tube_into(meshes, seg_of, mat, path, radii, sides=10, cap_start=True, cap_end=True):
+    """Build a tube; segment i (path[i] -> path[i+1]) goes into meshes[seg_of(i)]."""
+    rings, L = _tube_rings(path, radii, sides)
+    circ = TAU * max(radii)
+    for i in range(len(path) - 1):
+        targets = [seg_of(i)]
+        if i + 1 < len(path) - 1 and seg_of(i + 1) != seg_of(i):
+            targets.append(seg_of(i + 1))      # the last span before a joint is copied into the next piece, so bends don't crack
+        v0, v1 = -L[i] * PX_PER_M / mat.th, -L[i + 1] * PX_PER_M / mat.th
+        for m in (meshes[k] for k in targets):
+            for s in range(sides):
+                s2 = (s + 1) % sides
+                u0 = s / sides * circ * PX_PER_M / mat.tw; u1 = (s + 1) / sides * circ * PX_PER_M / mat.tw
+                m.quad(mat, rings[i][s], rings[i][s2], rings[i + 1][s2], rings[i + 1][s], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
+    if cap_start:
+        c = np.asarray(path[0], float)
+        for s in range(sides):
+            meshes[seg_of(0)].ptri(mat, c, rings[0][(s + 1) % sides], rings[0][s])
+    if cap_end:
+        c = np.asarray(path[-1], float)
+        for s in range(sides):
+            meshes[seg_of(len(path) - 2)].ptri(mat, c, rings[-1][s], rings[-1][(s + 1) % sides])
+
+
+def _smooth(pts, n=4):
+    """Catmull-Rom through control points, n samples per span."""
+    pts = np.asarray(pts, float)
+    P = np.vstack([pts[0] * 2 - pts[1], pts, pts[-1] * 2 - pts[-2]])
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            s = k / n
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (-p0 + 3 * p1 - 3 * p2 + p3) * s ** 3))
+    out.append(pts[-1])
+    return np.array(out)
+
+
+def dune_burrower():
+    """A huge coiled worm, built along the body line of the concept art and textured with the art.
+    The art is a side view: the model's +Z side is that view (the head points to -X)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    A = ArtProjector(os.path.join(here, 'art', 'dune_burrower_concept.png'), px_per_m=240.0, cx=800.0, ground=660.0,
+                     pitch=6.0, crop=(60, 20, 1500, 720), down=4)
+    hide = A.material
+    body_t = Material('burrower_body', A.tile((940, 600, 1004, 640)))
+    dark_t = Material('burrower_dark', A.tile((1000, 380, 1100, 460)))
+    for m_ in (body_t, dark_t):                  # tiles keep the art's own density (60 texels/m), not the default 40
+        m_.tw, m_.th = m_.tw * PX_PER_M / (A.k / A.down), m_.th * PX_PER_M / (A.k / A.down)
+    hook_t = Material('burrower_hook', A.tile((440, 160, 470, 260)))
+    shadow = Material('burrower_shadow', to_img(paint_noise(8, 8, ['#3a2e3e', '#2e2434', '#4a3a48'], [60, 25, 15], 61)), rough=1.0)
+    W = A.w
+    R = lambda px: px / A.k                     # art pixels -> metres
+
+    # ---- the long body: tail, along the ground in front, up the right side, over the top and back down
+    body_ctrl = [(170, 606, 0.2, 4), (230, 614, 0.25, 9), (320, 626, 0.3, 20), (420, 622, 0.38, 30), (520, 614, 0.45, 48),
+                 (650, 598, 0.5, 64), (800, 598, 0.5, 66), (950, 598, 0.5, 66), (1100, 596, 0.48, 64), (1250, 584, 0.38, 62),
+                 (1318, 530, 0.2, 66), (1325, 450, -0.05, 64), (1300, 360, -0.32, 66), (1240, 290, -0.56, 68),
+                 (1150, 268, -0.72, 66), (1060, 270, -0.8, 64), (975, 295, -0.8, 62), (915, 350, -0.72, 60),
+                 (880, 440, -0.65, 58), (865, 560, -0.6, 58), (860, 662, -0.6, 58)]
+    pts = _smooth([W(px, py, z) for px, py, z, _ in body_ctrl], 3)
+    rad = np.interp(np.linspace(0, len(body_ctrl) - 1, len(pts)), range(len(body_ctrl)), [R(r) for *_, r in body_ctrl])
+    body = Mesh('Body')
+    _tube_into([body], lambda i: 0, body_t, pts, rad, sides=12, cap_start=False)
+    # an inner turn of the coil (fills the dark ring in the art) and the hump behind the neck
+    cen = np.array([1070.0, 420.0])
+    ring_ctrl = []
+    for k, ang in enumerate(np.linspace(-80, 250, 12)):
+        a_ = math.radians(ang)
+        ring_ctrl.append((cen[0] + math.cos(a_) * 105, cen[1] - math.sin(a_) * 105, -1.15 + 0.1 * math.sin(a_), 62))
+    ring_ctrl = [(1110, 662, -1.15, 62)] + ring_ctrl + [(985, 662, -1.2, 62)]
+    rp = _smooth([W(px, py, z) for px, py, z, _ in ring_ctrl], 3)
+    _tube_into([body], lambda i: 0, body_t, rp, np.full(len(rp), R(62)), sides=10, cap_start=False, cap_end=False)
+    body.ellipsoid(body_t, R(130), R(110), 0.45, segs=10, rings=5, m=T(*W(645, 590, -0.1)))
+    body.slab(dark_t, [(math.cos(a_) * R(70), math.sin(a_) * R(70)) for a_ in np.linspace(0, TAU, 10, endpoint=False)], 0.0,
+              T(*W(1070, 420, -1.25)), back=True, front_uv='planar', side_mat=body_t)
+    # shadow puddle under it all, like the art's dark smear
+    for x0, x1, zc, dz in ((300, 1460, 0.45, 0.12), (700, 1380, -0.3, 0.4)):
+        p0, p1 = W(x0, 660), W(x1, 660)
+        n = 12
+        ring = [((p0[0] + p1[0]) / 2 + math.cos(a) * (p1[0] - p0[0]) / 2, (math.sin(a) * dz)) for a in np.linspace(0, TAU, n, endpoint=False)]
+        body.slab(shadow, ring, 0.0, M(T(0, 0.008, zc), Rx(-90)), back=False, front_uv='planar')
+
+    # ---- the neck: rises out of the hump left of centre, arches over to the left, head hangs down
+    neck_ctrl = [(610, 655, 0.15, 70), (660, 560, 0.12, 96), (740, 470, 0.08, 92), (800, 360, 0.05, 74), (795, 250, 0.05, 70),
+                 (765, 165, 0.05, 62), (715, 110, 0.05, 54), (645, 85, 0.05, 44), (570, 97, 0.05, 40), (512, 130, 0.05, 36),
+                 (488, 160, 0.05, 32)]
+    npts = _smooth([W(px, py, z) for px, py, z, _ in neck_ctrl], 3)
+    nrad = np.interp(np.linspace(0, len(neck_ctrl) - 1, len(npts)), range(len(neck_ctrl)), [R(r) for *_, r in neck_ctrl])
+    # joints: which control point each moving piece starts at
+    joints = [('Neck0', 2), ('Neck1', 4), ('Neck2', 6), ('Head', 8)]
+    piece_meshes = [Mesh('NeckBase')] + [Mesh(nm) for nm, _ in joints]
+    starts = [0] + [ci * 3 for _, ci in joints]
+
+    def seg_of(i):
+        k = 0
+        for j, s in enumerate(starts):
+            if i >= s:
+                k = j
+        return k
+    _tube_into(piece_meshes, seg_of, body_t, npts, nrad, sides=12, cap_start=False)
+
+    # mouth: a dark disc closing the head end
+    head_end = npts[-1]
+
+    # ---- hooks around the mouth, traced from the three hooked mandibles in the art
+    hooks = [('HookL', [(488, 150, 0.12), (458, 190, 0.13), (448, 240, 0.13), (455, 292, 0.12), (480, 322, 0.1), (498, 318, 0.09)], 20),
+             ('HookM', [(520, 165, 0.02), (520, 225, 0.03), (545, 278, 0.04), (590, 298, 0.04), (635, 288, 0.03), (660, 250, 0.02), (668, 215, 0.0)], 18),
+             ('HookR', [(600, 150, -0.12), (660, 168, -0.14), (690, 215, -0.15), (688, 265, -0.14), (665, 300, -0.12), (640, 310, -0.1)], 16)]
+    hook_meshes = []
+    for nm, ctrl, r0 in hooks:
+        hp = _smooth([W(*c) for c in ctrl], 3)
+        hr = np.linspace(R(r0), R(5), len(hp))
+        hm = Mesh(nm)
+        _tube_into([hm], lambda i: 0, hook_t, hp, hr, sides=6, cap_end=False)
+        hook_meshes.append((nm, hm, hp[0]))
+
+    # ---- blood hanging from the hooks (thin strands, as painted)
+    drips = Mesh('Drips')
+    for px, y0, y1, wpx, z in ((487, 318, 525, 6, 0.15), (548, 300, 432, 5, 0.04), (604, 300, 342, 4, 0.03), (628, 298, 335, 4, 0.03),
+                               (700, 190, 272, 4, -0.05), (590, 160, 215, 4, 0.03), (470, 300, 400, 5, 0.17)):
+        a, b = W(px, y0, z), W(px, y1, z)
+        drips.box(body_t, (R(wpx), a[1] - b[1], 0.02), T(a[0], (a[1] + b[1]) / 2, z))
+
+    # ---- project the art onto everything at once (so hidden parts know they're hidden)
+    origins = {'Neck0': npts[starts[1]], 'Neck1': npts[starts[2]], 'Neck2': npts[starts[3]], 'Head': npts[starts[4]]}
+    parts = [(body, (0, 0, 0), {shadow}), (piece_meshes[0], (0, 0, 0), set())]
+    for (nm, _), pm in zip(joints, piece_meshes[1:]):
+        parts.append((pm, origins[nm], set()))
+    for nm, hm, h0 in hook_meshes:
+        parts.append((hm, h0, set()))
+    parts += [(drips, origins['Head'], set())]
+    done = A.project(parts)
+
+    root = Node('DuneBurrower')
+    root.add(Node('Body', done[0]))
+    base = Node('NeckBase', done[1]); root.add(base)
+    parent, prev_o = base, np.zeros(3)
+    nodes = {}
+    for k, (nm, _) in enumerate(joints):
+        o = origins[nm]
+        nd = Node(nm, done[2 + k], t=o - prev_o)
+        parent.add(nd); nodes[nm] = nd
+        parent, prev_o = nd, o
+    head = nodes['Head']
+    for j, (nm, _, h0) in enumerate(hook_meshes):
+        head.add(Node(nm, done[2 + len(joints) + j], t=h0 - origins['Head']))
+    head.add(Node('Drips', done[2 + len(joints) + len(hook_meshes)]))
+
+    neck = [nm for nm, _ in joints]
+
+    def idle(t):                    # 4 s: the neck sways and breathes, the hooks flex
+        out = {}
+        for i, nm in enumerate(neck):
+            out[nm] = {'r': (2.5 * wave(t, 4.0, -i * 0.6), 3 * wave(t, 4.0, -i * 0.5 + 1), 2.5 * wave(t, 2.0, -i * 0.7))}
+        for i, (nm, *_r) in enumerate(hooks):
+            out[nm] = {'r': (0, 0, 7 * wave(t, 1.0, i * 1.1))}
+        out['Body'] = {'s': (1, 1 + 0.015 * wave(t, 2.0), 1 + 0.015 * wave(t, 2.0))}
+        return out
+
+    def bite(t):                    # 0.8 s: rears up and back with the hooks spread, then slams down-forward (-X)
+        if t < 0.45:
+            k = t / 0.45; back, spread = k, k
+        else:
+            k = min((t - 0.45) / 0.12, 1.0); rec = max(0.0, (t - 0.6) / 0.2)
+            back = 1 - 2.2 * k + 1.2 * rec; spread = 1 - 1.6 * k + 0.6 * rec
+        out = {}
+        for i, nm in enumerate(neck):
+            out[nm] = {'r': (0, 0, -9 * back * (0.6 + 0.2 * i))}       # -Z roll lifts the head up and back
+        for i, (nm, *_r) in enumerate(hooks):
+            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 22 * spread)}
+        return out
+
+    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite)]
 
 
 # ===================================================================== Scarab Swarmer

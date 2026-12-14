@@ -14,3 +14,9 @@ Not wired into the game yet; the sprites are still what spawns.
 - `preview/`: tiny Godot project that renders shots at 480x270 (copy the .glb files to `preview/models/`,
   the tileset atlas next to `project.godot`, and write a `jobs.json`). It has a `.gdignore` so the game
   project skips it.
+- `art_project.py`: the projection step used for the concept-art versions. The model is built in metres so that,
+  seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
+  behind another part) get the art. Everything else gets a tile cut from the art.
+- The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
+  and its head points to -X. Its neck is a chain of four joints (Neck0, Neck1, Neck2, Head) with three hooks, so it can
+  sway and bite without skinning.
