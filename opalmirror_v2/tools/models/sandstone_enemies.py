@@ -691,9 +691,9 @@ def dune_burrower():
         body.slab(shadow, ring, 0.0, M(T(0, 0.008, zc), Rx(-90)), back=False, front_uv='planar')
 
     # ---- the neck: rises out of the hump left of centre, arches over to the left, head hangs down
-    neck_ctrl = [(610, 655, 0.15, 70), (660, 560, 0.12, 96), (740, 470, 0.08, 92), (800, 360, 0.05, 74), (795, 250, 0.05, 70),
-                 (765, 165, 0.05, 62), (715, 110, 0.05, 54), (645, 85, 0.05, 44), (570, 97, 0.05, 42), (512, 130, 0.05, 46),
-                 (488, 160, 0.05, 50)]
+    neck_ctrl = [(610, 655, 0.15, 70), (660, 560, 0.12, 96), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
+                 (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.05, 90), (512, 130, 0.05, 90),
+                 (488, 160, 0.05, 90)]
     npts = _smooth([W(px, py, z) for px, py, z, _ in neck_ctrl], 3)
     nrad = np.interp(np.linspace(0, len(neck_ctrl) - 1, len(npts)), range(len(neck_ctrl)), [R(r) for *_, r in neck_ctrl])
     # joints: which control point each moving piece starts at
@@ -752,10 +752,10 @@ def dune_burrower():
     maw_rot = np.c_[xv, yv, zv]                            # local +Y = the way the mouth faces
     maw_pos = npts[-1] + yv * 0.02
     lip = Mesh('MawLip', OUTLINE)
-    lip.lathe(lip_m, [(R(48), -0.06), (0.22, 0.0), (0.3, 0.07), (0.33, 0.12), (0.29, 0.16)], 14, cap_bottom=False, cap_top=False)
-    lip.lathe(gullet_m, [(0.27, 0.155), (0.2, 0.06), (0.12, -0.06), (0.05, -0.16), (0.001, -0.2)], 14, cap_bottom=False, cap_top=False)
+    lip.lathe(lip_m, [(R(90) / 1.1 * 0.95, -0.06), (0.33, 0.0), (0.35, 0.07), (0.355, 0.12), (0.32, 0.16)], 14, cap_bottom=False, cap_top=False)
+    lip.lathe(gullet_m, [(0.3, 0.155), (0.22, 0.06), (0.13, -0.06), (0.05, -0.16), (0.001, -0.2)], 14, cap_bottom=False, cap_top=False)
     rings = []
-    for ri, (rr, yy, n_, ln) in enumerate(((0.27, 0.15, 16, 0.11), (0.2, 0.06, 13, 0.09), (0.13, -0.04, 10, 0.07))):
+    for ri, (rr, yy, n_, ln) in enumerate(((0.3, 0.15, 16, 0.11), (0.22, 0.06, 13, 0.09), (0.14, -0.04, 10, 0.07))):
         tm = Mesh(f'Teeth{ri}')
         for k in range(n_):
             a0 = TAU * (k + 0.5 * ri) / n_
@@ -781,7 +781,7 @@ def dune_burrower():
     for j, (nm, _, h0) in enumerate(hook_meshes):
         head.add(Node(nm, done[2 + len(joints) + j], t=h0 - origins['Head']))
     head.add(Node('Drips', done[2 + len(joints) + len(hook_meshes)]))
-    maw = Node('Maw', lip, t=maw_pos - origins['Head'], s=(1.75, 1.4, 1.75))
+    maw = Node('Maw', lip, t=maw_pos - origins['Head'], s=(1.1, 1.0, 1.1))
     maw.r = mat_to_quat(maw_rot)
     head.add(maw)
     for ri, tm in enumerate(rings):
