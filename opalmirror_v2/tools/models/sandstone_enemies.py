@@ -692,8 +692,8 @@ def dune_burrower():
 
     # ---- the neck: rises out of the hump left of centre, arches over to the left, head hangs down
     neck_ctrl = [(610, 655, 0.15, 70), (660, 560, 0.12, 96), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
-                 (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.05, 90), (512, 130, 0.05, 90),
-                 (488, 160, 0.05, 90)]
+                 (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.1, 90), (512, 135, 0.3, 90),
+                 (490, 165, 0.55, 90)]
     npts = _smooth([W(px, py, z) for px, py, z, _ in neck_ctrl], 3)
     nrad = np.interp(np.linspace(0, len(neck_ctrl) - 1, len(npts)), range(len(neck_ctrl)), [R(r) for *_, r in neck_ctrl])
     # joints: which control point each moving piece starts at
@@ -707,7 +707,7 @@ def dune_burrower():
             if i >= s:
                 k = j
         return k
-    _tube_into(piece_meshes, seg_of, body_t, npts, nrad, sides=12, cap_start=False)
+    _tube_into(piece_meshes, seg_of, body_t, npts, nrad, sides=12, cap_start=False, cap_end=False)
 
     # mouth: a dark disc closing the head end
     head_end = npts[-1]
@@ -736,9 +736,7 @@ def dune_burrower():
     parts = [(body, (0, 0, 0), {shadow}), (piece_meshes[0], (0, 0, 0), set())]
     for (nm, _), pm in zip(joints, piece_meshes[1:]):
         parts.append((pm, origins[nm], set()))
-    for nm, hm, h0 in hook_meshes:
-        parts.append((hm, h0, set()))
-    parts += [(drips, origins['Head'], set())]
+    # (the hooks and drips are added after the maw, growing out of its lip)
     done = A.project(parts)
 
     # ---- the maw: a big round lamprey mouth on the head end, rings of teeth spiralling into a red throat
@@ -747,15 +745,20 @@ def dune_burrower():
                         emissive=(0.3, 0.03, 0.02), emissive_tex=True, rough=0.4)
     tooth_m = Material('burrower_teeth', to_img(paint_noise(4, 4, ['#d8c8a8', '#bfae8c', '#e8dcc0'], [50, 30, 20], 73)), rough=0.5)
     end_dir = npts[-1] - npts[-2]; end_dir /= np.linalg.norm(end_dir)
-    yv = end_dir * 0.55 + np.array([0, -0.2, 0.8]); yv /= np.linalg.norm(yv)   # turned toward the viewer so it reads
+    yv = end_dir                                     # the mouth faces straight out of the end of the neck
     xv = np.cross([0, 0, 1.0], yv); xv /= np.linalg.norm(xv); zv = np.cross(xv, yv)
     maw_rot = np.c_[xv, yv, zv]                            # local +Y = the way the mouth faces
-    maw_pos = npts[-1] + yv * 0.02
+    maw_pos = npts[-1]
+    re = R(90)                                             # the neck's radius at the end
+    # the neck's own skin carries on and flares into the lip, then rolls over into the mouth
     lip = Mesh('MawLip', OUTLINE)
-    lip.lathe(lip_m, [(R(90) / 1.1 * 0.95, -0.06), (0.33, 0.0), (0.35, 0.07), (0.355, 0.12), (0.32, 0.16)], 14, cap_bottom=False, cap_top=False)
-    lip.lathe(gullet_m, [(0.3, 0.155), (0.22, 0.06), (0.13, -0.06), (0.05, -0.16), (0.001, -0.2)], 14, cap_bottom=False, cap_top=False)
+    lip.lathe(body_t, [(re * 0.99, -0.14), (re * 1.0, -0.04), (re * 1.06, 0.04), (re * 1.12, 0.1)], 12, cap_bottom=False, cap_top=False)
+    lip.lathe(lip_m, [(re * 1.12, 0.1), (re * 1.1, 0.145), (re * 1.0, 0.165), (re * 0.9, 0.15)], 12, cap_bottom=False, cap_top=False)
+    throat = Mesh('Throat')
+    throat.lathe(gullet_m, [(re * 0.92, 0.152), (re * 0.72, 0.06), (re * 0.45, -0.06), (re * 0.18, -0.16), (0.001, -0.2)], 12,
+                 cap_bottom=False, cap_top=False)
     rings = []
-    for ri, (rr, yy, n_, ln) in enumerate(((0.3, 0.15, 16, 0.11), (0.22, 0.06, 13, 0.09), (0.14, -0.04, 10, 0.07))):
+    for ri, (rr, yy, n_, ln) in enumerate(((re * 0.86, 0.14, 16, 0.1), (re * 0.64, 0.05, 13, 0.085), (re * 0.42, -0.04, 10, 0.07))):
         tm = Mesh(f'Teeth{ri}')
         for k in range(n_):
             a0 = TAU * (k + 0.5 * ri) / n_
@@ -778,14 +781,27 @@ def dune_burrower():
         parent.add(nd); nodes[nm] = nd
         parent, prev_o = nd, o
     head = nodes['Head']
-    for j, (nm, _, h0) in enumerate(hook_meshes):
-        head.add(Node(nm, done[2 + len(joints) + j], t=h0 - origins['Head']))
-    head.add(Node('Drips', done[2 + len(joints) + len(hook_meshes)]))
-    maw = Node('Maw', lip, t=maw_pos - origins['Head'], s=(1.1, 1.0, 1.1))
+    maw = Node('Maw', lip, t=maw_pos - origins['Head'])
     maw.r = mat_to_quat(maw_rot)
     head.add(maw)
+    gape_n = Node('Gape', throat)                 # only the inside opens and closes; the lip stays on the neck
+    maw.add(gape_n)
     for ri, tm in enumerate(rings):
-        maw.add(Node(f'Teeth{ri}', tm))
+        gape_n.add(Node(f'Teeth{ri}', tm))
+    # three hooked mandibles growing out of the lip's lower edge, curving out, forward and back in
+    blood = Material('burrower_blood', to_img(paint_noise(4, 8, ['#8a1a1e', '#6a1218', '#b02a26'], [50, 35, 15], 74)), rough=0.3)
+    for (nm, *_r), ang, ln in zip(hooks, (35, 90, 145), (1.0, 1.15, 1.0)):
+        a_ = math.radians(ang)
+        u = np.array([math.cos(a_), 0, math.sin(a_)])
+        root_p = u * re * 1.08 + [0, 0.1, 0]
+        hm = Mesh(nm, OUTLINE * 0.6)
+        ctrl = [np.zeros(3), u * 0.12 * ln + [0, 0.1 * ln, 0], u * 0.18 * ln + [0, 0.26 * ln, 0],
+                u * 0.1 * ln + [0, 0.4 * ln, 0], u * -0.02 * ln + [0, 0.42 * ln, 0]]
+        hp = _smooth(ctrl, 3)
+        _tube_into([hm], lambda i: 0, hook_t, hp, np.linspace(0.06, 0.012, len(hp)), sides=6, cap_end=False)
+        tip = hp[-1]
+        hm.box(blood, (0.018, 0.012, 0.018), T(*(tip + [0, -0.006, 0])))
+        maw.add(Node(nm, hm, t=root_p))
 
     neck = [nm for nm, _ in joints]
 
@@ -796,7 +812,7 @@ def dune_burrower():
         for i, (nm, *_r) in enumerate(hooks):
             out[nm] = {'r': (0, 0, 7 * wave(t, 1.0, i * 1.1))}
         out['Body'] = {'s': (1, 1 + 0.015 * wave(t, 2.0), 1 + 0.015 * wave(t, 2.0))}
-        out['Maw'] = {'s': (1 + 0.06 * wave(t, 1.0), 1, 1 + 0.06 * wave(t, 1.0))}
+        out['Gape'] = {'s': (1 + 0.05 * wave(t, 1.0), 1, 1 + 0.05 * wave(t, 1.0))}
         for ri in range(3):                         # the tooth rings grind round in opposite directions
             out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 90 * t / 4.0, 0)}
         return out
@@ -812,8 +828,9 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, -9 * back * (0.6 + 0.2 * i))}       # -Z roll lifts the head up and back
         for i, (nm, *_r) in enumerate(hooks):
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 22 * spread)}
-        gape = 1 + 0.45 * max(spread, -0.4)             # the mouth gapes on the wind-up and clamps on the hit
-        out['Maw'] = {'s': (gape, 1, gape)}
+        gape = 1 + 0.12 * max(spread, -0.4)             # the throat and teeth gape on the wind-up and clamp on the hit
+        out['Gape'] = {'s': (gape, 1, gape)}
+        out['Maw'] = {'s': (1 + 0.08 * max(spread, 0), 1, 1 + 0.08 * max(spread, 0))}   # the lip stretches a little
         for ri in range(3):
             out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 120 * t, 0)}
         return out
