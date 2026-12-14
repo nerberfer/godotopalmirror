@@ -319,8 +319,8 @@ func _process(delta):
 			melee.press()                    # buffered: chains into the next step of the combo
 		elif viewmodel.swinging:
 			pass
-		elif blocking:
-			_bash()      # every shield can bash; the Ram emblem makes it a heavy bash
+		elif blocking and not melee.counter_ready():
+			_bash()      # (a primed counter fires instead, so a perfect block mid-string flows on)      # every shield can bash; the Ram emblem makes it a heavy bash
 		elif _try_meteor():
 			pass
 		elif melee.handles_current():
@@ -1496,6 +1496,10 @@ func _update_shield(delta: float) -> void:
 	var st: Dictionary = Game.stats
 	_bash_cd = maxf(_bash_cd - delta, 0.0)
 	_guard_broken = maxf(_guard_broken - delta, 0.0)
+	# Guardian: a fresh press cancels a combo swing in its wind-up or recovery (MeleeCombo.guard_cancel)
+	if st.shield and viewmodel.swinging and Input.is_action_just_pressed("block") and not _flask_up \
+			and _guard_broken <= 0.0 and _mantle_t <= 0.0:
+		melee.guard_cancel(float(st.parry_window))
 	var want: bool = st.shield and Input.is_action_pressed("block") and not _flask_up and _guard_broken <= 0.0 \
 			and not viewmodel.swinging and _mantle_t <= 0.0
 	if want and not blocking:

@@ -57,6 +57,9 @@ Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Cl
 - 0597dd8 (Claude) draws the Arcanist cast countdown ring in Arcane Bolt violet, Its combat-only gating (alerted enemy within 24 m) was removed in the next commit at Drayton's request: the ring always shows. The movement spell name no longer previews while moving; a movement-primed cast flashes its name as it fires (Drayton chose this over proximity and a 3 s recent-action rule). Drayton: leave the opal opener ring alone, it teaches movement attacks. Godot 4.8 check_all 128/0, cast_combo_test 44/44, counter_test 10/10; screenshots in and out of combat checked.
 - Working copies: Claude works in its own cloud clone with Godot 4.8 Linux. On Drayton's laptop, Codex left copies under Documents/Codex/2026-12-13/.../work: `slide` and `sentry` are git clones (slide is the newest), `qa` and `release-2aa32ef` are unzipped test snapshots without git. GitHub is the source of truth.
 
+- Guardian shield cancel (Claude, Dec 13): block cancels a swing's wind-up or recovery; a perfect block continues the string as a counter, anything else ends it; plain attacks locked until the swing would have ended. Tests: guard_cancel_test 8/8, counter_test 10/10, check_all 128/0. Needs Drayton's playtest, especially the lock length (about 1.5 s from early follow-through).
+- Arcanist movement scroll sockets moved into the Staff row of the inventory.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Playtest Arcanist socket swaps, movement-only reticle spell names, cast countdowns and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.

@@ -226,6 +226,15 @@ var _string_counted := false     # this string already counted toward the opal c
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
+## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing in its wind-up
+## or recovery (never the strike). Plain attacks stay locked until the cancelled swing would have
+## ended (`_guard_lock`, real s), so blocking never makes you faster. The string waits for the
+## shield's perfect-block window (`_guard_wait`): a perfect block continues it as a block counter
+## (overriding the lock); anything else ends it. Only perfect blocks are rewarded (Drayton).
+const GUARD_PHASES := ["wind", "charge", "follow", "hold", "ret"]
+var _guard_lock := 0.0
+var _guard_wait := 0.0
+var _guard_next := -1            # step a perfect block counters into (-1: no string to continue)
 var _counter_kind := ""          # what primed the pending counter: "dash"/"jump"/"slide" (a dodge) or "block"
 var _step_counter_kind := ""     # ...for the step it fired (shown in the string list)           # an off-beat move while an attack is about to land: the combo waits to see if it dodges
 var _specials := {}              # special steps used in this chain (for the finisher's variety bonus)
@@ -311,6 +320,8 @@ func _click_chains() -> bool:
 ## Attack pressed.
 func press() -> void:
 	_press_ms = Time.get_ticks_msec()
+	if _guard_lock > 0.0 and not armed:
+		return                                       # a guard-cancelled swing hasn't run its time yet
 	if _spell_time > 0.0 and not armed:
 		if _buffered:
 			return
@@ -673,8 +684,51 @@ func movement(kind: String) -> void:
 		_specials.clear()
 
 
+## The shield went up mid-swing (Guardian). Cancels the swing during its wind-up or recovery and
+## holds the string for `window` (the perfect-block window); false during the strike itself.
+func guard_cancel(window: float) -> bool:
+	if phase not in GUARD_PHASES or _step.is_empty():
+		return false
+	var rest := float(_step.follow) + float(_step.hold) + float(_step.ret)
+	var left := 0.0                                  # step time until the swing would have ended
+	match phase:
+		"wind": left = _wind_len - _t + float(_step.active) + rest
+		"charge": left = float(_step.active) + rest
+		"follow": left = rest - _t
+		"hold": left = float(_step.hold) - _t + float(_step.ret)
+		"ret": left = float(_step.ret) - _t
+	_guard_lock = maxf(left, 0.0) / maxf(_speed, 0.01)
+	if phase in ["wind", "charge"]:
+		_guard_next = step_i                         # hadn't swung yet: that step becomes the counter
+	else:
+		_guard_next = step_i + 1 if _can_chain() and not _missed else -1
+	_guard_wait = window + 0.05
+	_dodge_wait = 0.0
+	armed = false
+	_opener = false
+	_lower()                                         # weapon down, place and streak held
+	return true
+
+
+## A guard-cancelled string can be continued by a perfect-block counter.
+func counter_ready() -> bool:
+	return armed and _counter_pending
+
+
 ## A perfect block: primes a counter (the plain step, no move special).
 func perfect_block() -> void:
+	if _guard_wait > 0.0:                            # blocked out of a swing: the string goes on
+		_guard_wait = 0.0
+		_guard_lock = 0.0
+		if _guard_next >= 0:
+			_prime("", _guard_next)
+			_counter_t = 0.0
+			_counter_pending = true
+		else:
+			_counter("", false)
+		_counter_kind = "block"
+		player.get_tree().call_group("HUD", "combo_counter", "block")
+		return
 	if not armed or _opener:
 		_counter("", false)                          # the block already says PERFECT
 		_counter_kind = "block"
@@ -892,6 +946,17 @@ func _disarm() -> void:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
 
+## A guard cancel that wasn't a perfect block: the string ends (streak lost).
+func _guard_drop() -> void:
+	step_i = 0
+	streak = 0
+	_quality = 0.0
+	_encores = 0
+	_specials.clear()
+	_end_now()
+	player.get_tree().call_group("HUD", "beat_hit", 0, false)
+
+
 ## Something else took over (meteor, flask, death...): drop the swing at once.
 func cancel() -> void:
 	armed = false
@@ -1070,6 +1135,11 @@ func _physics_process(delta: float) -> void:
 	if phase == "" and (armed or _spell_time > 0.0):
 		_since_beat += delta * _speed
 	_last_move_ago += delta
+	_guard_lock = maxf(_guard_lock - delta, 0.0)
+	if _guard_wait > 0.0:
+		_guard_wait -= delta
+		if _guard_wait <= 0.0 and phase == "" and not armed:
+			_guard_drop()                            # no perfect block: the string is over
 	if _dodge_wait > 0.0:
 		_dodge_wait -= delta
 		if _dodge_wait <= 0.0 and not armed and phase in ["follow", "hold", "ret"]:
