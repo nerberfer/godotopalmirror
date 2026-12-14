@@ -433,13 +433,17 @@ def dune_burrower():
                     + (-2 * u ** 3 + 3 * u ** 2) * p1 + (u ** 3 - u ** 2) * h * m1)
         return at
 
-    # The whip's base swing (up, side): lift and cock back, a slow creep at the top of the wind-up, a fast low
-    # sweep round the front (the swept ground is the hit area), an overshoot, then an easy drift home.
-    WHIP_LEN = 1.6
-    whip_base = smooth_keys([(0.0, 0, 0), (0.25, 22, 14), (0.55, 50, 32), (0.68, 54, 36), (0.80, 30, 95),
-                             (0.90, 8, 150), (1.02, 4, 168), (1.25, 6, 120), (1.48, 1, 20), (1.6, 0, 0)])
-    whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.55, -8, -12, 1.15), (0.70, -9, -13, 1.15), (0.88, -6, 14, 1.05),
-                             (1.02, -4, 16, 1.0), (1.6, 0, 0, 1.0)])      # neck dip, neck lean, gape
+    # The whip (the Sand Sweep attack: 1.2 s wind-up, then a 0.4 s sweep from the worm's right, round the front, to
+    # its left, then 0.45 s to recover). It stays on the ground: the tail draws in and wraps round the worm's right
+    # side, then lashes out in one wide low arc and slides back home. Keys: (time, up, side).
+    WHIP_LEN = 2.05
+    whip_base = smooth_keys([(0.0, 0, 0), (0.4, 2, -22), (0.95, 3, -48), (1.14, 3, -54), (1.22, 6, -30),
+                             (1.40, 7, 95), (1.60, 3, 215), (1.70, 2, 228), (1.88, 1, 120), (2.05, 0, 0)])
+    # the last stretch of tail curls in while it is wound up, lets go at the strike (the springs snap it out), and
+    # tucks in again after it so the tail draws home curled instead of sweeping back across the front
+    whip_coil = smooth_keys([(0.0, 0), (0.45, -25), (1.0, -45), (1.15, -50), (1.26, 0), (1.66, 0), (1.80, 110), (1.94, 70), (2.05, 0)])
+    whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.9, -6, -14, 1.12), (1.16, -8, -16, 1.18), (1.40, -4, 10, 1.05),
+                             (1.62, -3, 18, 1.0), (2.05, 0, 0, 1.0)])     # neck dip, neck lean, gape
 
     def _whip_chain():
         """Three springy stretches of tail, each trailing the one before it, so the swing travels down the body
@@ -466,12 +470,13 @@ def dune_burrower():
 
     whip_pivots = [whip_pivot, whip_pivot * 0.62, whip_pivot * 0.32, whip_pivot * 0.14]
 
-    def tail_whip(t):               # 1.6 s
+    def tail_whip(t):               # 2.05 s
         i = min(int(round(t / whip_dt)), len(whip_sim) - 1)
         st = whip_sim[i]
-        cock = math.sin(math.pi * min(max((t - 0.12) / 0.66, 0.0), 1.0)) ** 2   # the tip curls up like a scorpion in the wind-up
+        coil = float(whip_coil(t)[0])
         segs = [(st[0], 0.0)] + [(st[k] - st[k - 1], 0.0) for k in (1, 2, 3)]
-        segs[3] = (segs[3][0] + np.array([30 * cock, 0.0]), 0.0)
+        segs[2] = (segs[2][0] + np.array([0.0, 0.4 * coil]), 0.0)
+        segs[3] = (segs[3][0] + np.array([0.0, coil]), 0.0)
 
         def fn(P, S):
             Q = P
@@ -534,5 +539,5 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('tail_whip', 1.6, tail_whip, fps=60),
+    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
                   Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt)]

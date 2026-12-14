@@ -96,7 +96,7 @@ func process(delta: float):
 				_resolved = true
 				enemy.strike_in = 99.0
 				_sweep(p)
-			_edge.visible = _left > -SWEEP_TIME
+			_edge.visible = _left > -SWEEP_TIME and not enemy.has_node("Model")     # a 3D model's tail shows the sweep itself
 	if _left <= -(SWEEP_TIME + 0.45):
 		finish()
 

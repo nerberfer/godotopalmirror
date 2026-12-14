@@ -23,6 +23,8 @@ class_name EnemyModel
 @export var model_scale := 1.0
 @export var model_offset := Vector3.ZERO
 @export var turn_speed := 5.0
+## Seconds to blend from one clip into the next.
+@export var blend_time := 0.12
 
 var enemy: Node3D
 var sprite: Node3D
@@ -102,9 +104,12 @@ func _play() -> void:
 	_game_anim = game_anim
 	_last_t = t
 	if restart:
+		if clip != _clip:
+			ap.play(clip, blend_time)        # ease from one clip into the next instead of popping
+		else:
+			ap.play(clip)
+			ap.seek(0.0, true)
 		_clip = clip
-		ap.play(clip)
-		ap.seek(0.0, true)
 	if strike_at.has(clip):
 		# play_attack_anim: speed = impact_frame / windup (impact frame 2), so windup = 2 / speed
 		ap.speed_scale = float(strike_at[clip]) * speed / 2.0
