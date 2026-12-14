@@ -140,9 +140,9 @@ func _test(game, p) -> void:
 	m.cancel()
 	var neutral: bool = spells.cast(p, "arcane", 1.0)
 	var open_ring: Dictionary = m.ring_state()
-	_check("successful neutral cast opens the opal countdown immediately",
+	_check("successful neutral cast opens the spell countdown immediately, in spell colour",
 			neutral and open_ring.mode == "armed" and is_equal_approx(open_ring.k, 1.0)
-			and m.step_i == -1 and m.streak == 0)
+			and open_ring.get("spell", false) and m.step_i == -1 and m.streak == 0)
 	var neutral_string: int = m._string_serial
 	m._physics_process(0.4)
 	_check("countdown shrinks before the projectile resolves", m.ring_state().k < 1.0)
@@ -157,8 +157,13 @@ func _test(game, p) -> void:
 	_on_weapon_beat(m)
 	m.movement("dash")
 	var hud = get_first_node_in_group("HUD")
+	p._combat_t = 0.0
 	p._update_staff(0.0)
-	_check("movement prime shows its scroll name",
+	_check("out of combat, a movement prime keeps its scroll but hides the name",
+			not hud._primed_spell_label.visible and m.primed_spell_slot() != "")
+	p._combat_t = p.COMBAT_LINGER
+	p._update_staff(0.0)
+	_check("movement prime shows its scroll name in combat",
 			hud._primed_spell_label.visible and hud._primed_spell_label.text == "Firebolt")
 	var kind: String = p._staff_spell(m.staff_spell_route()).kind
 	var fired: bool = spells.cast(p, kind, 1.0)

@@ -40,6 +40,8 @@ const FIN_GAP := 1.6                       # px between the finisher's two rings
 const C_ENCORE := Color(1.0, 0.7, 0.86)       # Encore loops (as in the string list)
 var _ripple_encore := false
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
+## The Arcanist's cast countdown uses Arcane Bolt's colour, so it reads apart from movement opal (Drayton).
+const C_RING_SPELL: Color = ItemDB.ARCANE_BOLT.color
 
 var stam := 3.0
 var stam_max := 3.0
@@ -122,6 +124,9 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("Player")
 	var m = _player.get("melee") if _player else null
 	_ring = m.ring_state() if m != null else {"mode": ""}
+	# Out of combat, a primed move or spell keeps working but its ring stays hidden (Drayton).
+	if _ring.get("mode", "") == "armed" and _player.has_method("in_combat") and not _player.in_combat():
+		_ring = {"mode": ""}
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
@@ -206,7 +211,7 @@ func _draw() -> void:
 					cc.a = lerpf(0.1, top + 0.1, ck)
 					draw_arc(centre, lerpf(RING_FROM, RING_TO, ck * ck * (3.0 - 2.0 * ck)), 0.0, TAU, 40, cc, RING_W, false)
 			"armed":                                     # primed: click before it runs out
-				var ac := C_RING_ARMED
+				var ac := C_RING_SPELL if _ring.get("spell", false) else C_RING_ARMED
 				ac.a = top + 0.2
 				draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
 	if _alpha <= 0.01:

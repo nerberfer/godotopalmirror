@@ -342,6 +342,17 @@ func ballistic_velocity(target: Vector3, apex: float) -> Vector3:
 	var flat := Vector3(target.x - p0.x, 0.0, target.z - p0.z) / maxf(t, 0.1)
 	return Vector3(flat.x, vy, flat.z)
 
+## True once it has noticed the player (out of its idle wander). The sandbox dummy always counts,
+## so combat cues show while practising on it. Used for display only (Player.in_combat).
+func is_alerted() -> bool:
+	if is_dead:
+		return false
+	if dummy:
+		return true
+	var cur: State = state_machine.current_state if state_machine else null
+	return cur != null and not (cur is EnemyWander)
+
+
 func player_alive() -> bool:
 	return player != null and player.alive
 

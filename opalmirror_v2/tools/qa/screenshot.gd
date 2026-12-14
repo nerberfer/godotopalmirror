@@ -5,6 +5,8 @@ extends SceneTree
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
 ## score and Encore lines, to check the right side of the HUD.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
+## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet) in combat; QA_SPELLRING=out
+## holds it out of combat, where it should be hidden. Use with QA_CLASS=arcanist.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
@@ -66,6 +68,12 @@ func _process(_d: float) -> bool:
 		if pl:
 			pl.stamina = 1.4             # part-used stamina and guard, so the crosshair arcs show
 			pl.guard = float(root.get_node("Game").stats.guard_max) * 0.6
+	if OS.get_environment("QA_SPELLRING") != "" and _f > _shot_at - 40 and _f < _shot_at:
+		var sp = get_first_node_in_group("Player")
+		if sp:
+			sp.melee._spell_time = sp.melee.ARM_TIME * 0.7
+			sp._combat_t = 0.0 if OS.get_environment("QA_SPELLRING") == "out" else sp.COMBAT_LINGER
+			sp._combat_scan = 1.0
 	if _f == _shot_at:
 		var img := root.get_texture().get_image()
 		img.save_png(OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/shot.png")

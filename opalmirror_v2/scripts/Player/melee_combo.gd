@@ -511,10 +511,11 @@ func finisher_next() -> bool:
 
 ## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
 ## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
-## counts), "armed" (k 1->0: primed time left), or "" (nothing to show).
+## counts), "armed" (k 1->0: primed time left; "spell": the Arcanist's cast countdown), or ""
+## (nothing to show).
 func ring_state() -> Dictionary:
 	if _spell_time > 0.0:
-		return {"mode": "armed", "k": _spell_time / ARM_TIME}
+		return {"mode": "armed", "k": _spell_time / ARM_TIME, "spell": true}   # drawn in Arcane Bolt violet
 	if armed:
 		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
 	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
