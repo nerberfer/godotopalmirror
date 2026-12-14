@@ -13,6 +13,7 @@ func _ready():
 	Game.ruin_rooms = int(cfg.get("rooms", 5))
 	Game.sandbox_theme = 0
 	Game.set_meta("ruin_seed", int(cfg.get("seed", 7)))
+	Game.set_meta("fog_off", not bool(cfg.get("fog", false)))      # the knee-deep ground fog (off by default)
 	var d: Node = (load("res://scenes/dungeon.tscn") as PackedScene).instantiate()
 	add_child(d)
 	for i in 90:
@@ -21,6 +22,11 @@ func _ready():
 		e.queue_free()
 	for c in d.find_children("*", "CanvasLayer", true, false):
 		c.visible = false
+	var bright: float = float(cfg.get("bright", 1.6))       # lift the room a little for previews
+	for we in d.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = we.environment
+		env.ambient_light_energy *= bright
+		env.tonemap_exposure *= sqrt(bright)
 	# a mid-sized room, a clear spot on its floor (big enough for the worm), and a camera direction with a clear view
 	var space := get_world_3d().direct_space_state
 	var rooms: Array = []
@@ -48,7 +54,7 @@ func _ready():
 						break
 				if ok:      # and nothing between the camera and the worm's whole footprint
 					var cp: Vector3 = g + offs.rotated(Vector3.UP, a)
-					for tgt in [Vector3(-3.2, 0.4, 0.4), Vector3(1.6, 0.4, 0.4), Vector3(-1, 0.4, 2.5), Vector3(0.5, 0.4, 2.0), Vector3(-1, 2.6, 0)]:
+					for tgt in [Vector3(-3.2, 0.4, 0.4), Vector3(1.6, 0.4, 0.4), Vector3(-1, 0.4, 2.5), Vector3(0.5, 0.4, 2.0), Vector3(-1, 2.6, 0), Vector3(2.8, 1.2, 0), Vector3(-2.8, 1.2, 0), Vector3(2.2, 1.2, 2.2), Vector3(-2.2, 1.2, 2.2)]:
 						var q2 := PhysicsRayQueryParameters3D.create(cp, g + tgt.rotated(Vector3.UP, a), 1)
 						if not space.intersect_ray(q2).is_empty():
 							ok = false
