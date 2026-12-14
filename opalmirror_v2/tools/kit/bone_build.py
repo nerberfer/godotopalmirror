@@ -23,8 +23,9 @@ from mathutils import Vector, Matrix
 
 TRI_CAP = 1000
 # Bones are built at real-ish sizes below, then grown x BONE_SCALE on export (Noah, 2026-12-14:
-# 2.5 times the size they were): a forearm about 0.65 m, a thigh 1.1 m, a beast bone 2.2 m.
-BONE_SCALE = 2.5
+# the originals were far too small, 2.5x made some distractingly large; now twice the
+# originals): a forearm about 0.5 m, a thigh 0.9 m, a snapped beast bone about 2 m.
+BONE_SCALE = 2.0
 
 
 class Bone:
