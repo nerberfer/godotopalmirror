@@ -48,9 +48,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 - a2665a7 makes Dash, Jump and Slide physical scroll sockets available from the start. Ward has a Utility socket. Staffs boost one movement socket by 15%, plus rarity.
 - 16d3b30 lets on-beat casts repeat the chosen socket and lets movement switch it. Before a socket is chosen, the weapon cue casts Arcane Bolt. Off-beat casts use the swing timing penalty. Godot 4.8 check_all 128/0, Arcanist 32/32, Grappler 14/14 and counter 10/10 on retry. Initial counter run lost its sandbox target.
 
+- f8c0c90 limits the reticle spell popup to movement primes. Godot 4.8 check_all 128/0 and cast_combo_test 34/34 passed. Playtest stays at d6e5f62.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest Arcanist socket swaps, reticle spell names, repeated casts and utility access before Guardian. Defer poise feedback to the final enemy animation pass.
+2. Playtest Arcanist socket swaps, movement-only reticle spell names, repeated casts and utility access before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
