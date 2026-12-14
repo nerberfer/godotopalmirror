@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Claude is primary and Codex is backup.
 
 ## Where things are
-- Playtest at d6e5f62 with the Sandstone work (Claude fast-forwarded playtest Dec 13 after Codex ran out; all tests passed: check_all 128/0, Burrower 85, Sentry 30, Scarab 10 (one layout flake, passed on retry), counter 10, orphan_shot, encore_clean, cast_combo).
+- Playtest fast-forwarded to Drayton's-Branch on Dec 13 (Claude, at Drayton's request): all of today's Arcanist, Guardian, full-unlock, opal chest and combo affix work. Last test pass: check_all 128/0, opal 9, combo_affix 10, guard_cancel 9, cast_combo 44, counter 10, grapple 14, sentry 30, burrower 85, scarab 10, encore_clean 1.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
 - b390aae added the sandy jumpable shockwave with eye vent. 861544f widened the
