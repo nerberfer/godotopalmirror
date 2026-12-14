@@ -157,14 +157,9 @@ func _test(game, p) -> void:
 	_on_weapon_beat(m)
 	m.movement("dash")
 	var hud = get_first_node_in_group("HUD")
-	p._action_t = 99.0
 	p._update_staff(0.0)
-	_check("with no recent attack, cast or hit, a movement prime keeps its scroll but hides the name",
+	_check("a movement prime keeps its scroll without previewing the name",
 			not hud._primed_spell_label.visible and m.primed_spell_slot() != "")
-	p._action_t = 0.0
-	p._update_staff(0.0)
-	_check("movement prime shows its scroll name after a recent action",
-			hud._primed_spell_label.visible and hud._primed_spell_label.text == "Firebolt")
 	var kind: String = p._staff_spell(m.staff_spell_route()).kind
 	var fired: bool = spells.cast(p, kind, 1.0)
 	var bolt = _last_bolt(p.get_parent(), "firebolt")
@@ -172,7 +167,6 @@ func _test(game, p) -> void:
 			fired and bolt != null and not m.armed and m.primed_spell_slot().is_empty()
 			and m.ring_state().mode == "armed" and m.staff_spell_route() == "dash")
 	p._update_staff(0.0)
-	_check("spell countdown leaves the reticle spell name hidden", not hud._primed_spell_label.visible)
 	m._physics_process(0.1)
 	var ring_before_hit: float = m.ring_state().k
 	target.health_component._invuln = 0.0
@@ -242,12 +236,18 @@ func _physics_process(_delta: float) -> bool:
 		_first_input_cast = _last_bolt(p.get_parent(), "firebolt")
 		_check("staff input casts its movement scroll, opens the ring and pays one charge",
 				_first_input_cast != null and p.spell_charges == 1 and p.melee._spell_time > 0.0)
+		var hud = get_first_node_in_group("HUD")
+		_check("the movement-primed cast flashes its spell name as it fires",
+				hud._primed_spell_label.visible and hud._primed_spell_label.text == "Firebolt")
 	elif _frame == 80:
+		get_first_node_in_group("HUD")._primed_spell_t = 0.5      # a re-flash would reset it to SPELL_FLASH
 		Input.action_press("block")
 	elif _frame == 85:
 		Input.action_release("block")
 		var p = get_first_node_in_group("Player")
 		var repeat = _last_bolt(p.get_parent(), "firebolt")
+		_check("a repeat cast from the remembered socket doesn't flash the name again",
+				get_first_node_in_group("HUD")._primed_spell_t < 0.5)
 		_check("staff input repeats the scroll before impact and spends the second charge",
 				repeat != null and repeat != _first_input_cast and p.spell_charges == 0
 				and p.melee._spell_time > 0.0 and p.melee.streak == 0)

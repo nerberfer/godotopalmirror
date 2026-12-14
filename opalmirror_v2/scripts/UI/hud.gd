@@ -130,6 +130,7 @@ var _str_encores := 0
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
+	_tick_primed_spell(delta)
 	if _low_mat:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
@@ -263,12 +264,27 @@ func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
 	if _arcs:
 		_arcs.set_offhand(cur, mx, broken, has_shield)
 
-## Arcanist movement follow-up shown beside the reticle.
-func set_primed_spell(text: String, color: Color) -> void:
+## Arcanist: a movement-primed cast flashes its spell name beside the reticle as it fires
+## (Drayton, Dec 13 2026: a preview on every move popped up constantly while bunnyhopping).
+const SPELL_FLASH := 0.9           # s on screen, fading over the last SPELL_FADE
+const SPELL_FADE := 0.3
+var _primed_spell_t := 0.0
+
+func flash_primed_spell(text: String, color: Color) -> void:
 	if _primed_spell_label:
 		_primed_spell_label.text = text
-		_primed_spell_label.visible = not text.is_empty()
+		_primed_spell_label.visible = true
+		_primed_spell_label.modulate.a = 1.0
 		_primed_spell_label.add_theme_color_override("font_color", color)
+		_primed_spell_t = SPELL_FLASH
+
+func _tick_primed_spell(delta: float) -> void:
+	if _primed_spell_t <= 0.0 or _primed_spell_label == null:
+		return
+	_primed_spell_t -= delta
+	_primed_spell_label.modulate.a = clampf(_primed_spell_t / SPELL_FADE, 0.0, 1.0)
+	if _primed_spell_t <= 0.0:
+		_primed_spell_label.hide()
 
 
 ## Selected regular spell under the charge bar.

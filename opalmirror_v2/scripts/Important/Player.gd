@@ -306,9 +306,6 @@ func _input(event: InputEvent) -> void:
 func _process(delta):
 	if not alive or get_tree().paused:
 		return
-	_action_t += delta
-	if Input.is_action_just_pressed("attack"):
-		_action_t = 0.0
 	_update_shield(delta)
 	_update_grapple(delta)
 	_update_staff(delta)
@@ -1640,17 +1637,6 @@ func on_kill() -> void:
 
 # ---------------- staff ----------------
 
-## The movement-primed spell name shows only within ACTION_WINDOW of your own attack, cast or a
-## hit taken (Drayton, Dec 13 2026: it popped up constantly while bunnyhopping; proximity to
-## enemies was tried and dropped). Display only: the prime itself works the same.
-const ACTION_WINDOW := 3.0
-var _action_t := 99.0              # s since the last attack press, successful cast or hit taken
-
-
-func recently_acted() -> bool:
-	return _action_t < ACTION_WINDOW
-
-
 ## Recharge, scroll switching (mouse wheel), casting (right mouse), Ward timer, HUD.
 func _update_staff(delta: float) -> void:
 	var st: Dictionary = Game.stats
@@ -1660,7 +1646,6 @@ func _update_staff(delta: float) -> void:
 			_ward_break()
 	get_tree().call_group("HUD", "set_ward", ward_hp / maxf(ward_max, 0.01) if ward_t > 0.0 else 0.0)
 	if not st.staff:
-		get_tree().call_group("HUD", "set_primed_spell", "", Color.WHITE)
 		return
 	var spells: Array = st.spells
 	var mx := int(st.spell_charges)
@@ -1682,10 +1667,13 @@ func _update_staff(delta: float) -> void:
 		var cast := _staff_spell(slot)
 		var kind: String = cast.kind
 		var info := ItemDB.spell_info(kind)
-		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if not melee.primed_spell_slot().is_empty() and recently_acted() else "", info.color)
 		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
+			# Drayton, Dec 13 2026: no preview while moving (it popped up constantly while
+			# bunnyhopping); the name flashes beside the reticle when a movement-primed cast fires.
+			var from_move := not melee.primed_spell_slot().is_empty()
 			if Spells.cast(self, kind, float(cast.mult)):
-				_action_t = 0.0
+				if from_move:
+					get_tree().call_group("HUD", "flash_primed_spell", String(info.spell), info.color)
 				spell_charges -= 1
 				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
 					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
@@ -2097,7 +2085,6 @@ func _on_animation_player_animation_finished(_anim_name):
 
 func on_damage(attack: Attack) -> void:
 	Sfx.play("hurt")
-	_action_t = 0.0
 	melee.player_hit()
 	_shake = 1.0
 	if _drink_t > 0.0:
