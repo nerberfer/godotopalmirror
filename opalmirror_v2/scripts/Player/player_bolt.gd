@@ -9,6 +9,7 @@ var kind := ""              # scroll type that fired it
 var splash := 0.0           # burst radius on impact (0 = none)
 var color := Color.WHITE
 var crit := false
+var spell_link := 0
 var _life := 2.5
 var _done := false
 

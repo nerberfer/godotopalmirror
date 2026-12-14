@@ -72,6 +72,7 @@ const TEMPO := 0.4               # default combo speed (x attack speed); a moves
                                  # swings with a beat window you can actually aim for
 const CLICK_EARLY := 0.15        # s: the click window opens this long before the weapon finishes crossing the
 const CLICK_LATE := 0.25         # screen (end of the strike) and closes this long after (hit-stop on top)
+const SPELL_TRAVEL_GRACE := 0.8   # a timed cast has this long to deal damage
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
@@ -171,6 +172,10 @@ func _add_score(dmg: float) -> void:
 
 func _whiff() -> void:
 	_whiffed = true
+	_spell_pending = 0
+	_spell_cue = -INF
+	_spell_scored = 0
+	_spell_links = 0
 	_string_clean = false
 	var had := _string_hits > 0 or streak > 0 or _encores > 0   # swinging at air with nothing going: no fuss
 	streak = 0
@@ -207,6 +212,14 @@ var _move_chain := false         # clicked while primed but the strike is still 
 var _contact := 0.0              # step time (_clock) when the blade reaches its target: the beat
 var _contact_known := false      # true once a hit has actually landed (else _contact is a prediction)
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
+var _spell_serial := 0
+var _spell_pending := 0
+var _spell_wait := 0.0
+var _spell_cue := -INF
+var _spell_scored := 0
+var _spell_mult := 1.0
+var _spell_scored_mult := 1.0
+var _spell_links := 0
 var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
@@ -302,6 +315,17 @@ func _click_chains() -> bool:
 ## Attack pressed.
 func press() -> void:
 	_press_ms = Time.get_ticks_msec()
+	if _spell_pending != 0:
+		_spell_pending = 0
+		if phase == "":
+			_end_now()
+	if _spell_cue != -INF:
+		var timed := _on_spell_beat()
+		_spell_cue = -INF
+		if timed:
+			_prime(_special(), step_i + 1)
+		else:
+			_end_now()
 	if armed:
 		if phase == "":
 			_fire_armed()
@@ -379,6 +403,49 @@ func _new_chain(sloppy: bool = false) -> void:
 	_start_step()
 
 
+## A damaging cast reserves a place on the beat. Only real damage confirms it.
+func begin_spell_link() -> int:
+	if Game.player_class != "arcanist" or _spell_pending != 0 or armed or _buffered or _missed:
+		return 0
+	if not _on_spell_beat() and not (_step_hit and _click_chains() and _on_the_beat()):
+		return 0
+	_spell_serial += 1
+	_spell_pending = _spell_serial
+	_spell_wait = SPELL_TRAVEL_GRACE
+	_spell_mult = streak_mult(streak + 1 + _quality) * (1.0 + ENCORE_DMG * _encores)
+	return _spell_pending
+
+func discard_spell_link(id: int) -> void:
+	if id != 0 and id == _spell_pending:
+		_spell_pending = 0
+
+func _on_spell_beat() -> bool:
+	return _spell_cue <= CLICK_EARLY and _spell_cue >= -CLICK_LATE
+
+func spell_damage_multiplier(id: int) -> float:
+	if id != 0 and (id == _spell_pending or id == _spell_scored):
+		return _spell_mult if id == _spell_pending else _spell_scored_mult
+	return 1.0
+
+func spell_landed(id: int, kind: String, damage: float) -> void:
+	if id == 0 or damage <= 0.0 or not player.alive:
+		return
+	if id == _spell_pending:
+		_spell_pending = 0
+		_spell_scored = id
+		_spell_scored_mult = _spell_mult
+		_spell_cue = _beat_len() / maxf(_speed, 0.001)
+		_since_beat = 0.0
+		_spell_links += 1
+		streak += 1
+		Sfx.play("combo_on_beat", _cue_vol())
+		player.get_tree().call_group("HUD", "beat_hit", streak, false)
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits + _spell_links,
+				ItemDB.spell_info(kind).spell, [], false, _spell_scored_mult)
+	if id == _spell_scored:
+		_add_score(damage)
+
+
 ## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
 func _beat_mult() -> float:
 	if not _perfect:
@@ -414,6 +481,13 @@ func finisher_next() -> bool:
 ## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
 ## counts), "armed" (k 1->0: primed time left), or "" (nothing to show).
 func ring_state() -> Dictionary:
+	if _spell_pending != 0:
+		return {"mode": ""}
+	if _spell_cue != -INF:
+		if _spell_cue > 0.0:
+			var k := 1.0 - _spell_cue / APPROACH
+			return {"mode": "approach", "k": k} if k > 0.0 else {"mode": ""}
+		return {"mode": "glow", "k": clampf(1.0 + _spell_cue / CLICK_LATE, 0.0, 1.0)}
 	if armed:
 		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
 	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
@@ -532,6 +606,15 @@ func movement(kind: String) -> void:
 		return       # after a string's last step the move is just a move until the weapon is back at
 		             # rest (as for clicks): only Encore flows through a finisher into more of the string
 	var ctx := _move_special(kind)
+	if _spell_cue != -INF:
+		var next := step_i + 1
+		var timed := _on_spell_beat()
+		_spell_cue = -INF
+		if timed and ctx != "":
+			_prime(ctx, next)
+			Sfx.play("combo_on_beat", _cue_vol())
+			return
+		_end_now()
 	var queued := _buffered and _perfect_next
 	if ctx == "":
 		# this move's strike isn't learned yet: no priming, no opener. Moving during recovery
@@ -704,8 +787,13 @@ func _tags() -> Array:
 
 ## Prime a counter: the next click is a timed special that carries on the streak.
 func _counter(ctx: String, label: bool = true) -> void:
+	var after_spell := _spell_cue != -INF or _spell_pending != 0
+	_spell_cue = -INF
+	_spell_pending = 0
 	var next := 0
-	if phase == "wind":
+	if after_spell:
+		next = step_i + 1
+	elif phase == "wind":
 		next = step_i                                # hadn't swung yet: that step becomes the counter
 		_lower()
 	elif phase != "" and _can_chain():
@@ -777,11 +865,15 @@ func _disarm() -> void:
 func cancel() -> void:
 	armed = false
 	_opener = false
-	if phase != "":
+	if phase != "" or _spell_pending != 0 or _spell_cue != -INF:
 		_end_now()
 
 
 func _end_now() -> void:
+	_spell_pending = 0
+	_spell_cue = -INF
+	_spell_scored = 0
+	_spell_links = 0
 	phase = ""
 	_missed = false
 	combo_step = 0
@@ -798,6 +890,8 @@ func _weapon_move(ctx: String) -> String:
 
 
 func _start_step() -> void:
+	_spell_pending = 0
+	_spell_cue = -INF
 	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
 	step_i = step_i % _chain().size()
 	_step_encore = looped
@@ -827,6 +921,8 @@ func _start_step() -> void:
 		_pass_moves.clear()
 		_string_clean = true
 		_string_hits = 0
+		_spell_links = 0
+		_spell_scored = 0
 		_string_counter = false
 		_encores = 0
 		_string_counted = false
@@ -937,7 +1033,23 @@ func _physics_process(delta: float) -> void:
 	if player and player.camera and want != _roll_applied:
 		player.camera.rotation.z += want - _roll_applied
 		_roll_applied = want
-	if phase == "" and armed:
+	if _spell_pending != 0:
+		_spell_wait -= delta
+		if _spell_wait <= 0.0:
+			_spell_pending = 0
+			_spell_cue = -INF
+			if phase == "":
+				_end_now()
+	if _spell_cue != -INF and _spell_pending == 0:
+		var was := _spell_cue
+		_spell_cue -= delta
+		if was > 0.0 and _spell_cue <= 0.0:
+			Sfx.play("combo_tick")
+		if _spell_cue < -CLICK_LATE:
+			_spell_cue = -INF
+			if phase == "":
+				_end_now()
+	if phase == "" and (armed or _spell_pending != 0 or _spell_cue != -INF):
 		_since_beat += delta * _speed
 	_last_move_ago += delta
 	if _dodge_wait > 0.0:
@@ -1026,7 +1138,10 @@ func _physics_process(delta: float) -> void:
 				_perfect_next = false
 				_new_chain(true)                     # mistimed or held: start over, fully recovered
 			elif _t >= float(_step.ret):
-				_finish(_buffered)
+				if _spell_pending != 0 or _spell_cue != -INF:
+					_lower()
+				else:
+					_finish(_buffered)
 		"glance":
 			_glance_anim()
 	if phase != "":
@@ -1269,7 +1384,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_string_hits += 1
 		if _finisher:
 			_style_finish()
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits + _spell_links, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
 				_step_counter_kind)
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)

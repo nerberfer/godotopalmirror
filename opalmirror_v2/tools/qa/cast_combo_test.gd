@@ -48,8 +48,70 @@ func _physics_process(_d: float) -> bool:
 		var full: Dictionary = _p.deal_melee_hit(target, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "")
 		var scaled := is_equal_approx(float(arcanist.damage), float(full.damage) * 0.8)
 		print("CAST ", "PASS " if scaled else "FAIL ", "arcanist weapon damage is 80%")
-		quit(0 if cast_ok and still and utility_ok and scaled else 1)
+		game.player_class = "arcanist"
+		var links_ok := _test_spell_links(spells, target)
+		quit(0 if cast_ok and still and utility_ok and scaled and links_ok else 1)
 	elif _f > 200:
 		print("CAST FAIL never got a swing going")
 		quit(1)
 	return false
+
+func _timed_weapon() -> void:
+	var m = _p.melee
+	m.cancel()
+	m.press()
+	m.phase = "follow"
+	m._clock = m._wind_len + float(m._step.active)
+	m._step_hit = true
+	m._string_hits = 1
+	m.streak = 1
+
+func _test_spell_links(spells, target) -> bool:
+	_timed_weapon()
+	var m = _p.melee
+	spells.cast(_p, "arcane", 1.0)
+	var id: int = m._spell_pending
+	var bolt = null
+	for child in _p.get_parent().get_children():
+		if child.get("kind") == "arcane" and child.get("spell_link") == id:
+			bolt = child
+			break
+	var reserved: bool = id > 0 and bolt != null and m.streak == 1
+	target.health_component._invuln = 0.0
+	if reserved:
+		bolt._on_body_entered(target)
+	var first_hit: bool = m.streak == 2 and m._spell_links == 1 and m.step_i == 0 and m.string_damage > 0.0
+	var score: float = m.string_damage
+	target.health_component._invuln = 0.0
+	spells._hurt(_p, target, 2.0, false, "frost", id)
+	var multi_hit: bool = m.streak == 2 and m._spell_links == 1 and m.string_damage > score
+	m._lower()
+	m._spell_cue = 0.0
+	var second: int = m.begin_spell_link()
+	target.health_component._invuln = 0.0
+	spells._hurt(_p, target, 2.0, false, "spark", second)
+	var chained: bool = second != 0 and second != id and m.streak == 3 and m._spell_links == 2 and m.step_i == 0
+	m._spell_cue = 0.0
+	m.press()
+	var weapon: bool = m._perfect and m.step_i == 1 and m._spell_links == 2 and m.streak == 4
+	_timed_weapon()
+	var missed: int = m.begin_spell_link()
+	m._lower()
+	m._physics_process(0.81)
+	target.health_component._invuln = 0.0
+	spells._hurt(_p, target, 2.0, false, "arcane", missed)
+	var expired: bool = missed != 0 and m._spell_links == 0 and m._spell_pending == 0 and m._spell_cue == -INF
+	_timed_weapon()
+	m._clock = 0.0
+	var offbeat: bool = m.begin_spell_link() == 0
+	var results := {
+		"timed cast waits for a damaging hit": reserved and first_hit,
+		"one link per cast even when it hits again": multi_hit,
+		"spell chains to spell then weapon without spending a weapon step": chained and weapon,
+		"late impact cannot revive the chain and early cast gets no link": expired and offbeat,
+	}
+	var ok := true
+	for label in results:
+		print("CAST ", "PASS " if results[label] else "FAIL ", label)
+		ok = ok and results[label]
+	return ok

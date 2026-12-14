@@ -69,10 +69,12 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 	var col: Color = ItemDB.spell_info(kind).color
 	var crit: bool = st.mgem == "amethyst" and randf() < float(st.crit)
 	var cm: float = float(st.crit_mult) if crit else 1.0
+	var link := 0 if kind in ["blink", "ward"] else p.melee.begin_spell_link()
 	match kind:
 		"arcane":
 			var ab := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * SHARD_SPEED, base * 0.7 * cm, kind, col, 0.14)
 			ab.crit = crit
+			ab.spell_link = link
 			# bolt jump: aimed steeply down in mid-air, the recoil pops you up
 			if not p.is_on_floor() and -dir.y > BOLT_JUMP_DOT:
 				p.velocity.y = maxf(p.velocity.y, BOLT_JUMP_V)
@@ -84,14 +86,17 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			var b := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * BOLT_SPEED, base * 1.0 * cm, kind, col, 0.2)
 			b.splash = 1.8
 			b.crit = crit
+			b.spell_link = link
 		"frost":
 			for a in [-7.0, 0.0, 7.0]:
 				var d := dir.rotated(Vector3.UP, deg_to_rad(a))
 				var b := PlayerBolt.fire(p.get_parent(), eye + d * 0.6, d * SHARD_SPEED, base * 0.4 * cm, kind, col, 0.13)
 				b.crit = crit
+				b.spell_link = link
 		"spark":
 			var first := _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
 			if first == null:
+				p.melee.discard_spell_link(link)
 				return false
 			var hit: Array = [first]
 			var from := eye + dir * 0.5 + Vector3.DOWN * 0.3
@@ -99,7 +104,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			var cur: Enemy = first
 			for k in 4:
 				_beam(p.get_parent(), from, cur.center(), col)
-				_hurt(p, cur, dmg, crit, kind)
+				_hurt(p, cur, dmg, crit, kind, link)
 				from = cur.center()
 				dmg *= 0.8
 				var nxt: Enemy = null
@@ -137,7 +142,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 				for node in p.get_tree().get_nodes_in_group("Enemy"):
 					var e := node as Enemy
 					if e and not e.is_dead and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < STONE_RADIUS + e.body_radius:
-						_hurt(p, e, dmg, crit, kind)
+						_hurt(p, e, dmg, crit, kind, link)
 						e.stagger(1.0)
 			)
 		"blink":
@@ -169,13 +174,13 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 	if p == null:
 		return
 	if target != null and not target.is_dead:
-		_hurt(p, target, b.damage, b.crit, b.kind)
+		_hurt(p, target, b.damage, b.crit, b.kind, b.spell_link)
 	smash_near(b.get_tree(), b.global_position, b.splash)
 	if b.splash > 0.0:
 		for node in b.get_tree().get_nodes_in_group("Enemy"):
 			var e := node as Enemy
 			if e and e != target and not e.is_dead and e.center().distance_to(b.global_position) < b.splash + e.body_radius:
-				_hurt(p, e, b.damage * 0.5, b.crit, b.kind)
+				_hurt(p, e, b.damage * 0.5, b.crit, b.kind, b.spell_link)
 
 
 ## Damage + the scroll's own effect + the staff gem's.
@@ -209,13 +214,17 @@ static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
 			node.call("struck")
 
 
-static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String) -> void:
+static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, link: int) -> void:
 	var st: Dictionary = Game.stats
-	var atk := Attack.new(dmg, p, 3.0)
+	var mult := p.melee.spell_damage_multiplier(link) if p.alive else 1.0
+	var atk := Attack.new(dmg * mult, p, 3.0)
+	atk.beat = mult
 	atk.crit = crit
 	var was_alive := not e.is_dead
 	e.set_meta("spell_hit", true)
+	var hp_before := e.health_component.health
 	e.take_hit(atk)
+	p.melee.spell_landed(link, kind, hp_before - e.health_component.health)
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
 		"frost": e.apply_slow(0.4, 2.0)
