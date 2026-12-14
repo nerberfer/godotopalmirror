@@ -438,10 +438,12 @@ func spell_cast(kind: String) -> Dictionary:
 	if not slot.is_empty():
 		_spell_socket = slot
 	_spell_ctx = _move_special(kind) if kind in ["blink", "ward"] else ""
-	_spell_time = ARM_TIME
+	_spell_time = _spell_arm()
 	var mult := 1.0
 	if _spell_next > 0:
-		mult = streak_mult(streak + _quality) * (1.0 + ENCORE_DMG * _encores)
+		mult = streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+	if _spell_next > 0 or streak > 0:
+		mult *= 1.0 + _aff("c_weave") / 100.0         # the Weave affix: spells during a weapon string
 	return {"string": _string_serial if _spell_next > 0 or _spell_opened_string else 0, "mult": mult}
 
 
@@ -494,11 +496,52 @@ func _open_spell_string() -> void:
 	player.get_tree().call_group("HUD", "combo_string_start")
 
 
+## A combo affix's total from the gear worn (ItemDB.COMBO_AFFIXES), 0 without it.
+func _aff(id: String) -> float:
+	return float(Game.stats.get("combo", {}).get(id, 0.0))
+
+
+func _encore_dmg() -> float:
+	return ENCORE_DMG + _aff("c_encore") / 100.0
+
+
+func _arm_time() -> float:
+	return ARM_TIME + _aff("c_prime")
+
+
+func _spell_arm() -> float:
+	return ARM_TIME + _aff("c_link")
+
+
+func _dodge_time() -> float:
+	return DODGE_TIME + _aff("c_dodge")
+
+
+## Extra damage from combo affixes on this step's hit (finisher, timing, its special, grade,
+## counter); multiplies the hit on top of `_beat_mult`.
+func _affix_mult() -> float:
+	var m := 1.0
+	if _perfect:
+		m *= 1.0 + _aff("c_beat") / 100.0
+	if _finisher:
+		m *= 1.0 + (_aff("c_finisher") + _aff("c_variety") * _specials.size()) / 100.0
+	match _ctx:
+		"dash": m *= 1.0 + _aff("c_dash") / 100.0
+		"air", "down": m *= 1.0 + _aff("c_jump") / 100.0
+		"slide": m *= 1.0 + _aff("c_slide") / 100.0
+		"grapple": m *= 1.0 + _aff("c_line") / 100.0
+	if _step_grade == 2:
+		m *= 1.0 + _aff("c_flawless") / 100.0
+	if _step_counter:
+		m *= 1.0 + (_aff("c_counter") + (_aff("c_shield") if _step_counter_kind == "block" else 0.0)) / 100.0
+	return m
+
+
 ## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
 func _beat_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m := streak_mult(streak + _quality) * (1.0 + ENCORE_DMG * _encores)
+	var m := streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	if _step_counter and _step_counter_kind != "block":
@@ -531,9 +574,9 @@ func finisher_next() -> bool:
 ## (nothing to show).
 func ring_state() -> Dictionary:
 	if _spell_time > 0.0:
-		return {"mode": "armed", "k": _spell_time / ARM_TIME, "spell": true}   # drawn in Arcane Bolt violet
+		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true}   # drawn in Arcane Bolt violet
 	if armed:
-		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
+		return {"mode": "armed", "k": clampf(1.0 - _armed_t / _arm_time(), 0.0, 1.0)}
 	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
 			and _held_s() >= CHARGE_TAP:
 		return {"mode": ""}                          # holding into a charge: only the charge ring closes
@@ -755,7 +798,7 @@ func _move_special(kind: String) -> String:
 ## Physical exits use the same timing and consume the same move as a contact dodge.
 ## Each attack checks its own shape at move_origin and at the current position.
 func can_evade() -> bool:
-	return _last_move in ["dash", "slide"] and _last_move_ago <= DODGE_TIME
+	return _last_move in ["dash", "slide"] and _last_move_ago <= _dodge_time()
 
 func try_evade() -> bool:
 	return try_dodge(["dash", "slide"])
@@ -765,6 +808,8 @@ func try_evade() -> bool:
 ## you dodge it: no hit, and a counter is primed. Called from Enemy.hit_player.
 ## `window` widens the timing for hazards you clear by being in the air (a ring you jump).
 func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
+	if window == DODGE_TIME:
+		window = _dodge_time()                       # the Wide dodge affix
 	if _last_move == "" or _last_move not in dodges or _last_move_ago > window:
 		return false
 	var ctx := _move_special(_last_move)
@@ -970,6 +1015,8 @@ func _start_step() -> void:
 		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
 		_pass_moves.clear()
 		_encores += 2 if double else 1
+		if double and _aff("c_circle") > 0.0:        # the Full Circle affix: stamina back
+			player.stamina = minf(player.stamina + _aff("c_circle"), player._stamina_max())
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
 		# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
 		player._fov_kick = maxf(player._fov_kick, 8.0 if double else 5.0)
@@ -1023,6 +1070,8 @@ func _start_step() -> void:
 	# (an opener) still starts the streak with its movement.
 	var move_link := 1 if _ctx != "" or _step_counter else 0   # a counter's dodge or block is a link too
 	streak = streak + 1 + move_link if _perfect else move_link
+	if step_i == 0 and not looped and not _perfect and not _step_counter and _aff("c_headstart") > 0.0:
+		streak += int(_aff("c_headstart"))           # the Head start affix: a new string starts at a link
 	if not _perfect:
 		_quality = 0.0
 	_finisher = _perfect and _is_last()
@@ -1112,7 +1161,7 @@ func _physics_process(delta: float) -> void:
 		_counter_t += delta
 	if armed and not _move_chain:
 		_armed_t += delta
-		if _armed_t > (COUNTER_ARM if _counter_pending else ARM_TIME):
+		if _armed_t > (COUNTER_ARM if _counter_pending else _arm_time()):
 			_disarm()
 	if phase == "":
 		return
@@ -1458,7 +1507,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var crit_any := false
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
-		var mult: float = float(_step.dmg) * fall * _beat_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
+		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var contact := _contact_point(enemy, eye, b)
 		# War pick precision crits use the weak spot. Exposure damage is handled by Enemy.
 		var on_weak: bool = enemy.on_weak_spot(contact)
@@ -1483,7 +1532,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if _can_chain() and not _sloppy:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
-				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK, 0.5 if _ctx != "" else 1.0, _step_counter)
+				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
+						(0.5 if _ctx != "" else 1.0) * (1.0 - _aff("c_hold") / 100.0), _step_counter)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
@@ -1502,7 +1552,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # only timed special steps give stamina back
-		player.stamina = minf(player.stamina + SPECIAL_STAMINA, player._stamina_max())
+		player.stamina = minf(player.stamina + SPECIAL_STAMINA + _aff("c_momentum"), player._stamina_max())
 	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1) \
 		+ (FINISHER_STOP if _finisher else 0.0)
 	if _freeze_len > 0.0 and _hits > landed_now.size():
@@ -1544,7 +1594,7 @@ func _surge_for(time: float = 0.0) -> float:
 		d = float(_step.get("surge", SURGE[_weapon_move(_ctx)]))
 	if _ctx == "grapple":
 		# Carry the reel speed along the swing direction without adding it twice.
-		d = maxf(d, player.velocity.dot(_surge_dir()) * time)
+		d = maxf(d, player.velocity.dot(_surge_dir()) * time * (1.0 + _aff("c_carry") / 100.0))
 	if d > 0.0 and (_step_counter or _ctx == "grapple"):
 		# a counter stops at striking range of whatever is ahead where you look instead of
 		# running through it (you're often right next to it after dodging through)

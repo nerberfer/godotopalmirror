@@ -306,6 +306,53 @@ const AFFIXES := {
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 }
 
+## Combo affixes (Drayton, Dec 13 2026): each rewards one move or habit, so loot points players at
+## the part of the combo system their floor teaches. "tier" = the first floor (item level) it
+## rolls on: basics and class affixes from 1, combining moves from 3, mastery from 5. "rarity" =
+## the lowest rarity that rolls it; "slots" = the part kinds; "move" = the move it names (its
+## how-to shows under it); "flat" = always the same value. Read through Game.stats.combo[id].
+const WEAPON_PARTS := ["head", "haft", "gem"]
+const WEAR_PARTS := ["armor", "boots"]
+const COMBO_AFFIXES := {
+	"c_finisher": {"text": "Finisher hits +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash": {"text": "Dash strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
+	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
+	"c_slide": {"text": "Slide strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
+	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_hold": {"text": "Holds cost %d%% less poise", "min": 10.0, "max": 25.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_dodge": {"text": "Dodge window +%.2fs", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_prime": {"text": "Primed moves wait +%.1fs longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_encore": {"text": "Each Encore loop +%d%% more damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
+	"c_circle": {"text": "A Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
+	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
+	"c_headstart": {"text": "Every string starts at %d link", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
+	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
+	"c_line": {"text": "Grapple strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["hook", "chain", "glove"], "move": ""},
+	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
+	"c_link": {"text": "Spell countdown +%.2fs", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+}
+
+## Share of affix rolls that are combo affixes, by item level (floor): early loot stays simple.
+static func combo_share(ilvl: int) -> float:
+	return 0.3 if ilvl <= 2 else (0.45 if ilvl <= 4 else 0.6)
+
+## The combo affixes this item can roll.
+static func combo_pool(item: Dictionary) -> Array:
+	var out: Array = []
+	for id in COMBO_AFFIXES:
+		var c: Dictionary = COMBO_AFFIXES[id]
+		if int(item.ilvl) >= int(c.tier) and int(item.rarity) >= int(c.rarity) and String(item.kind) in c.slots:
+			out.append(id)
+	return out
+
+static func affix_scale(ilvl: int) -> float:
+	return 1.0 + 0.08 * (ilvl - 1)
+
 
 # ---------------------------------------------------------------- rolling
 
@@ -445,15 +492,29 @@ static func reroll_affixes(item: Dictionary) -> void:
 	var n: int = RARITIES[item.rarity].affixes
 	var ids: Array = AFFIXES.keys()
 	ids.shuffle()
+	var combo := combo_pool(item)
+	combo.shuffle()
+	var share := combo_share(int(item.ilvl))
 	var out: Array = []
-	for id in ids:
-		if out.size() >= n:
-			break
-		if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+	var used := {}
+	for i in n:
+		if not combo.is_empty() and randf() < share:          # a combo affix (never the same one twice)
+			var cid: String = combo.pop_back()
+			var c: Dictionary = COMBO_AFFIXES[cid]
+			var cv: float = float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))
+			out.append({"id": cid, "v": cv})
 			continue
-		var a: Array = AFFIXES[id]
-		var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * (1.0 + 0.08 * (int(item.ilvl) - 1))
-		out.append({"id": id, "v": v})
+		while not ids.is_empty():
+			var id: String = ids.pop_back()
+			if used.has(id):
+				continue
+			if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+				continue
+			var a: Array = AFFIXES[id]
+			var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * affix_scale(int(item.ilvl))
+			out.append({"id": id, "v": v})
+			used[id] = true
+			break
 	item.affixes = out
 
 static func starter_weapon() -> Dictionary:
@@ -514,6 +575,8 @@ static func price(item: Dictionary) -> int:
 	return salvage_value(item) * 4
 
 static func affix_text(a: Dictionary) -> String:
+	if COMBO_AFFIXES.has(a.id):
+		return String(COMBO_AFFIXES[a.id].text) % a.v
 	var spec: Array = AFFIXES[a.id]
 	return spec[0] % a.v
 
@@ -664,6 +727,9 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		out.append("[color=%s]Bonuses:[/color]" % dim)
 		for a in item.affixes:
 			out.append("[color=%s]  %s[/color]" % [good, affix_text(a)])
+			var mv: String = COMBO_AFFIXES[a.id].move if COMBO_AFFIXES.has(a.id) else ""
+			if mv != "":                             # teach the move it rewards (same text as its inventory chip)
+				out.append("[color=%s]    %s[/color]" % [dim, Game.move_howto(mv).replace("\n", "\n    ")])
 	if compare and not equipped.is_empty():
 		var cur: Dictionary = equipped.get(item.kind) if equipped.get(item.kind) != null else {}
 		if cur != item:
@@ -828,6 +894,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	var dmg_pct: float = f.damage_pct * fm
 	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
 	var stam_regen_pct := 0.0       # stamina regen affixes add together, then multiply
+	s["combo"] = {}                 # combo affixes: id -> summed value (COMBO_AFFIXES)
+	var combo_cap := {}
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
 	var gem = equipped.get("gem")
@@ -980,6 +1048,12 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				"xp_gain": s.xp_gain += a.v / 100.0
 				"stam_regen": stam_regen_pct += a.v / 100.0
 				"stam_max": s.stamina_max += 1.0
+				_:
+					if COMBO_AFFIXES.has(a.id):   # summed, capped at twice the top roll for the best item level worn
+						var c: Dictionary = COMBO_AFFIXES[a.id]
+						var top: float = float(c.max) * (1.0 if c.get("flat", false) else affix_scale(int(part.ilvl)))
+						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
+						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
 	# run boons (from the mirror between floors)
 	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
@@ -993,4 +1067,6 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s["dmg_taken"] = float(boons.get("dmg_taken", 1.0))       # skill tree: Thick Skin
 	s["jump_mult"] = sqrt(float(boons.get("jump", 1.0)))      # jump height scales with speed squared
 	s.crit = minf(s.crit, 0.75)
+	for id in s.combo:
+		s.combo[id] = minf(float(s.combo[id]), float(combo_cap.get(id, 999.0)))
 	return s

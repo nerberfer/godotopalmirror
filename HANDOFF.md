@@ -62,6 +62,8 @@ Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Cl
 
 - Every run now starts with every strike and Encore (Drayton, Dec 13). Skill rank and the unlock ladder are gone; the opal chest rewards a floor with no health lost (opal gold: a legendary part, silver: an epic, bronze: uncommon+). HUD line "No damage · opal chest", inventory "Combo moves" chips with how-to tips. Tests: opal_test 9/9, check_all 128/0, sentry 30, burrower 85, scarab 10, counter 10, cast_combo 44, grapple 14, guard_cancel 9, encore_clean 1. style_test removed (it tested the old ladder).
 
+- Combo affixes built from the plan doc Drayton approved (20 affixes by floor tier, class off-hand ones from floor 1). combo_affix_test 10/10; check_all 128/0; cast_combo 44, counter 10, guard_cancel 9, grapple 14, encore_clean 1, opal 9. Numbers are first guesses: tune in playtest. The item tooltip wasn't checked by screenshot.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Playtest Arcanist socket swaps, movement-only reticle spell names, cast countdowns and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
