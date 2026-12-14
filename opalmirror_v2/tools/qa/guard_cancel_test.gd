@@ -1,7 +1,7 @@
 extends SceneTree
 ## Guardian shield cancel (MeleeCombo.guard_cancel): raising the shield mid-swing.
 ## Usage: godot --headless --path . -s tools/qa/guard_cancel_test.gd
-##   strike:   the strike itself can't be cancelled
+##   strike:   the strike can be cancelled too; before it lands, the counter fires that same step
 ##   recovery: a cancel in recovery lowers the weapon, keeps the streak for the perfect-block
 ##             window, and locks plain attacks as a missed click would (until MISS_DELAY after the cue)
 ##   perfect:  a perfect block in that window primes a block counter into the next chain step
@@ -74,8 +74,17 @@ func _physics_process(_delta: float) -> bool:
 	match _stage:
 		1:  # strike: can't cancel; then chain to step 2 and cancel in its recovery
 			if _m.phase == "active" and _m.step_i == 0:
-				var ok: bool = not _m.guard_cancel(0.18)
-				_check("strike can't be cancelled", ok and _m.phase == "active", "phase=%s" % _m.phase)
+				var landed: bool = _m._hits > 0
+				var step: int = _m.step_i
+				var ok: bool = _m.guard_cancel(0.18)
+				_m.perfect_block()
+				var want: int = step + 1 if landed else step
+				_check("the strike can be cancelled too", ok and _m.phase == "" and _m.armed and _m._armed_step == want,
+						"ok=%s phase=%s armed_step=%d want=%d landed=%s" % [ok, _m.phase, _m._armed_step, want, landed])
+				_m.cancel()
+				_m._guard_lock = 0.0
+				_m._guard_restart = false
+				_m.press()
 				_stage = 2
 		2:
 			_on_beat_click()

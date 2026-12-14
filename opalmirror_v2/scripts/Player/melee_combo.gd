@@ -226,14 +226,14 @@ var _string_counted := false     # this string already counted toward the opal c
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
-## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing in its wind-up
-## or recovery (never the strike). Plain attacks wait as after a missed click (Drayton: locking
+## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing at any point,
+## strike included (Drayton: perfect-block anything coming in; the strike is most of a 3D swing). Plain attacks wait as after a missed click (Drayton: locking
 ## until the whole swing would have ended felt sluggish): until MISS_DELAY after the swing's click
 ## cue (`_guard_lock`, real s), and the next swing is a miss restart (`_guard_restart`: wind-up
 ## stretched to MISS_SLOW beats after the last hit, no hold), so blocking never makes you faster. The string waits for the
 ## shield's perfect-block window (`_guard_wait`): a perfect block continues it as a block counter
 ## (overriding the lock); anything else ends it. Only perfect blocks are rewarded (Drayton).
-const GUARD_PHASES := ["wind", "charge", "follow", "hold", "ret"]
+const GUARD_PHASES := ["wind", "charge", "active", "follow", "hold", "ret"]
 var _guard_lock := 0.0
 var _guard_restart := false
 var _guard_wait := 0.0
@@ -692,15 +692,15 @@ func movement(kind: String) -> void:
 		_specials.clear()
 
 
-## The shield went up mid-swing (Guardian). Cancels the swing during its wind-up or recovery and
-## holds the string for `window` (the perfect-block window); false during the strike itself.
+## The shield went up mid-swing (Guardian). Cancels the swing at any point and holds the string
+## for `window` (the perfect-block window).
 func guard_cancel(window: float) -> bool:
 	if phase not in GUARD_PHASES or _step.is_empty():
 		return false
 	_guard_lock = maxf(beat_in() + MISS_DELAY, 0.0)    # as a missed click: MISS_DELAY after the cue
 	_guard_restart = true
-	if phase in ["wind", "charge"]:
-		_guard_next = step_i                         # hadn't swung yet: that step becomes the counter
+	if phase in ["wind", "charge"] or phase == "active" and _hits == 0:
+		_guard_next = step_i                         # hadn't landed yet: that step becomes the counter
 	else:
 		_guard_next = step_i + 1 if _can_chain() and not _missed else -1
 	_guard_wait = window + 0.05
