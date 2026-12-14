@@ -460,8 +460,8 @@ func _build() -> void:
 		"guardian": _gear_row(left, "Shield  (right mouse)", ["face", "rim", "emblem", "sgem"])
 		"grappler": _gear_row(left, "Grapple  (right mouse)", ["hook", "chain", "glove", "sgem"])
 		"arcanist":
-			_gear_row(left, "Staff", ["staff", "sgem"])
-			_gear_row(left, "Movement scrolls", ["scroll1", "scroll2", "scroll3"])
+			# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem
+			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
 			_spell_keys = _label("", 9, C_DIM)
 			left.add_child(_spell_keys)
 	_abilities = _label("", 9, C_DIM)
