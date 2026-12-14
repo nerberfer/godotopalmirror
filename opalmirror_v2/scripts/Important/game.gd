@@ -293,7 +293,7 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"encore":
-			return "After a finisher, dash, jump or slide as the ring closes, then attack\nThe string loops back to its first strike, keeping its multiplier\nEach loop hits harder\nFull Circle: use a dash, a jump and a slide strike in one loop,\nthen Encore: it counts as two Encores"
+			return "Keep a string going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the string starts again from its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the string hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and its Encore counts twice"
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
