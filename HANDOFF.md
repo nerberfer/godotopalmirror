@@ -45,9 +45,12 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - 3df5998 adds three staff inventory spell assignments and a reticle cue. Each slot defaults to Arcane Bolt and works before the weapon strike unlock. Only casts from a movement prime add spell links. Regular casts remain available, with Blink and Ward priming the Dash slot. This supersedes the previous neutral spell opener and timing rules. Godot 4.8 check_all 128/0, cast_combo_test 24/24, counter_test 10/10 and grapple_combo_test 14/14 passed.
 
+- a2665a7 makes Dash, Jump and Slide physical scroll sockets available from the start. Ward has a Utility socket. Staffs boost one movement socket by 15%, plus rarity.
+- 16d3b30 lets on-beat casts repeat the chosen socket and lets movement switch it. Before a socket is chosen, the weapon cue casts Arcane Bolt. Off-beat casts use the swing timing penalty. Godot 4.8 check_all 128/0, Arcanist 32/32, Grappler 14/14 and counter 10/10 on retry. Initial counter run lost its sandbox target.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest Arcanist movement spell assignments and the reticle cue before Guardian. Defer poise feedback to the final enemy animation pass.
+2. Playtest Arcanist socket swaps, reticle spell names, repeated casts and utility access before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
