@@ -79,8 +79,8 @@ def flat(c):
     return to_img(np.full((4, 4, 3), hexc(c), np.uint8))
 
 
-# ===================================================================== Sand Sentry
-def sand_sentry():
+# ===================================================================== Sand Sentry (v1: obelisk)
+def sand_sentry_obelisk():
     stone = Material('sentry_stone', stone_tile('#5d5854', '#4c453b', '#80715d', '#312d28', 11))
     base_stone = Material('sentry_base', stone_tile('#4c453b', '#312d28', '#5d5854', '#22272e', 12, cracks=1))
     rim = Material('sentry_eye_rim', to_img(paint_noise(8, 8, ['#80715d', '#b2a182', '#5d5854'], [60, 25, 15], 3)))
@@ -167,6 +167,132 @@ def sand_sentry():
 
     anims = [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
     return root, anims
+
+
+# ===================================================================== Sand Sentry (v2: from Drayton's concept art)
+def sand_sentry():
+    """A leaning stack of cracked red-purple blocks held together by dark flesh, with four
+    bloodshot eyes that weep down onto a pile of rubble."""
+    stone = Material('sentry2_stone', stone_tile('#5e3446', '#46283e', '#8a4448', '#2e1c30', 31, cracks=4))
+    stone_lit = Material('sentry2_stone_warm', stone_tile('#7e3e46', '#5e3446', '#a04e4a', '#3a2238', 32, cracks=3))
+    rubble = Material('sentry2_rubble', stone_tile('#6a4456', '#4e3048', '#8a5260', '#2e1c30', 33, cracks=2))
+    flesh = Material('sentry2_flesh', to_img(paint_noise(16, 16, ['#3a2535', '#2a1a28', '#4e3445', '#1a0f18'], [45, 30, 15, 10], 34, cluster=2)), rough=0.7)
+    sclera = Material('sentry2_sclera', to_img(paint_noise(8, 8, ['#c8705e', '#a8463c', '#e09078'], [50, 30, 20], 35)), rough=0.3)
+    iris = Material('sentry2_iris', to_img(paint_noise(8, 8, ['#c0302a', '#9a2020', '#e04a3a'], [50, 30, 20], 36)),
+                    emissive=(0.55, 0.08, 0.05), emissive_tex=True, rough=0.3)
+    ring = Material('sentry2_iris_ring', flat('#5a0e10'), rough=0.4)
+    pupil = Material('sentry2_pupil', flat('#120406'), rough=0.2)
+    shine = Material('sentry2_shine', flat('#ffd0c0'), unlit=True)
+    blood = Material('sentry2_blood', to_img(paint_noise(4, 8, ['#c0302a', '#a02020', '#e04a3a'], [55, 30, 15], 37)),
+                     emissive=(0.25, 0.03, 0.02), emissive_tex=True, rough=0.25)
+
+    pool_mat = Material('sentry2_pool', to_img(paint_noise(8, 8, ['#7a1a1e', '#5a1218', '#9a2626'], [55, 30, 15], 39)), rough=0.2)
+    root = Node('SandSentry')
+
+    # --- ground: rubble pile and a pool of blood (static)
+    gm = Mesh('Rubble', OUTLINE)
+    rng = np.random.default_rng(38)
+    for i in range(22):
+        a = rng.uniform(0, TAU); d = rng.uniform(0.45, 1.0)
+        s_ = rng.uniform(0.18, 0.36)
+        h_ = s_ * rng.uniform(0.8, 1.8) * (1.3 - 0.6 * d)
+        gm.box((rubble, stone, stone_lit)[i % 3], (s_, h_, s_ * rng.uniform(0.8, 1.2)),
+               M(T(math.cos(a) * d, h_ / 2 - 0.03, math.sin(a) * d * 0.8), Ry(rng.uniform(0, 90)), Rz(rng.uniform(-12, 12))))
+    for i in range(9):
+        a = rng.uniform(0, TAU); d = rng.uniform(0.9, 1.5)
+        gm.rock(rubble, rng.uniform(0.05, 0.1), 80 + i, T(math.cos(a) * d, 0.03, math.sin(a) * d))
+    gm.box(stone_lit, (0.6, 0.6, 0.6), M(T(0.5, 0.3, 0.15), Ry(14)))        # big block, lower right
+    gm.box(stone, (0.5, 0.42, 0.5), M(T(-0.5, 0.21, 0.1), Ry(-20)))         # lower left
+    root.add(Node('Rubble', gm))
+    pool = Mesh('Pool')
+    pts = [(math.cos(a) * r, math.sin(a) * r * 0.55) for a, r in
+           zip(np.linspace(0, TAU, 14, endpoint=False), rng.uniform(0.35, 0.75, 14))]
+    pool.slab(pool_mat, pts, 0.0, M(T(0.05, 0.012, 0.75), Rx(-90)), back=False, front_uv='planar')
+    root.add(Node('Pool', pool))
+
+    # --- the living core: a lumpy column of dark flesh the blocks are stuck to
+    core = Node('Core')
+    root.add(core)
+    cm = Mesh('CoreMesh', OUTLINE)
+    cm.lathe(flesh, [(0.42, 0.1), (0.36, 0.5), (0.4, 0.85), (0.33, 1.2), (0.37, 1.5), (0.3, 1.85), (0.22, 2.1)], 9,
+             m=T(0, 0, -0.04))
+    for i, (x, y, z, r) in enumerate([(0.2, 0.95, 0.22, 0.16), (-0.2, 1.45, 0.24, 0.14), (0.1, 1.75, 0.2, 0.15)]):
+        cm.rock(flesh, r, 90 + i, T(x, y, z), squash=1.0)
+    core.add(Node('CoreMesh', cm))
+
+    # --- the blocks (each its own node, so they can shift and grind)
+    for nm, size, pos, rot, mat in (
+            ('BlockTop', (0.95, 0.8, 0.85), (0.06, 2.25, -0.04), (3, 16, 4), stone_lit),
+            ('BlockLeft', (0.66, 0.68, 0.66), (-0.42, 1.3, 0.0), (0, -12, -7), stone),
+            ('BlockRight', (0.5, 0.42, 0.52), (0.46, 1.5, -0.04), (0, 22, 5), stone_lit)):
+        bm = Mesh(nm, OUTLINE)
+        bm.box(mat, size)
+        core.add(Node(nm, bm, t=pos, r=rot))
+
+    # --- eyes: socket of flesh, red eyeball, iris, pupil, glint. Each eye looks around on its own.
+    eyes = [('Eye0', (0.14, 2.0, 0.36), 0.2), ('Eye1', (-0.08, 1.64, 0.3), 0.18),
+            ('Eye2', (0.25, 1.17, 0.33), 0.17), ('Eye3', (-0.02, 0.74, 0.36), 0.22)]
+    for nm, pos, r in eyes:
+        socket = Mesh(nm + 'Socket', OUTLINE * 0.7)
+        socket.lathe(flesh, [(r * 1.45, -0.55 * r), (r * 1.35, 0.15 * r), (r * 1.08, 0.5 * r)], 8, m=Rx(90),
+                     cap_bottom=False, cap_top=False)
+        socket.ellipsoid(flesh, r * 1.3, r * 0.45, r * 0.7, segs=7, rings=3, m=T(0, r * 0.85, -r * 0.1))   # heavy upper lid
+        core.add(Node(nm + 'Socket', socket, t=pos))
+        eye = Node(nm, t=pos)
+        core.add(eye)
+        em = Mesh(nm + 'Ball')
+        em.ellipsoid(sclera, r, r, r, segs=8, rings=6, m=Rx(90))
+        disc = lambda rad, n=10: [(math.cos(a) * rad, math.sin(a) * rad) for a in np.linspace(0, TAU, n, endpoint=False)]
+        em.slab(ring, disc(r * 0.72), 0.0, T(0, 0, r * 0.93), back=False)
+        em.slab(iris, disc(r * 0.6), 0.0, T(0, 0, r * 0.97), back=False, front_uv='planar')
+        em.slab(pupil, disc(r * 0.3, 8), 0.0, T(0, 0, r * 1.0), back=False)
+        em.slab(shine, disc(r * 0.09, 5), 0.0, T(-r * 0.22, r * 0.22, r * 1.01), back=False)
+        eye.add(Node(nm + 'Ball', em))
+
+    # --- blood running from the eyes
+    drips = Node('Drips')
+    core.add(drips)
+    dm = Mesh('DripMesh')
+    for (x, y0, y1, z, w) in ((0.2, 1.86, 1.38, 0.44, 0.03), (0.1, 1.86, 1.62, 0.45, 0.022), (-0.04, 1.52, 0.86, 0.4, 0.028),
+                              (0.3, 1.04, 0.72, 0.42, 0.025), (0.02, 0.5, 0.02, 0.5, 0.034), (0.09, 0.52, 0.32, 0.49, 0.02)):
+        dm.box(blood, (w, y0 - y1, 0.02), T(x, (y0 + y1) / 2, z))
+        dm.box(blood, (w * 1.6, w * 1.4, 0.026), T(x, y1, z))          # bead at the end of each run
+    drips.add(Node('DripMesh', dm))
+
+    # --- loose chips floating around the column
+    debris = Node('Debris', t=(0, 1.3, 0))
+    core.add(debris)
+    for i in range(5):
+        a = TAU * i / 5 + 0.4
+        pm_ = Mesh(f'Chip{i}', OUTLINE * 0.5)
+        pm_.box(rubble, (0.06, 0.06, 0.06), M(Ry(i * 33), Rx(i * 21)))
+        debris.add(Node(f'Chip{i}', pm_, t=(math.cos(a) * (0.75 + 0.1 * (i % 2)), 0.5 * math.sin(i * 1.7), math.sin(a) * 0.7)))
+
+    rest_rot = {'BlockTop': (3, 16, 4), 'BlockLeft': (0, -12, -7), 'BlockRight': (0, 22, 5)}
+
+    def idle(t):
+        out = {'Debris': {'r': (0, 360 * t / 4.0, 0)}}
+        for i, (nm, _, _) in enumerate(eyes):          # each eye glances around on its own rhythm
+            out[nm] = {'r': (9 * wave(t, 4.0 / (1 + i % 2), i * 1.3), 18 * wave(t, 4.0 / (1 + (i + 1) % 2), i * 2.1), 0)}
+        for i, nm in enumerate(rest_rot):                # blocks grind slightly against the flesh
+            out[nm] = {'t': (0, 0.02 * wave(t, 2.0, i * 1.9), 0), 'r': (0, 2.5 * wave(t, 4.0, i), 0)}
+        out['Core'] = {'s': (1 + 0.015 * wave(t, 1.0), 1, 1 + 0.015 * wave(t, 1.0))}   # breathing
+        return out
+
+    def charge_bolt(t):           # 1.0 s: every eye snaps to the player and swells, blocks shudder, then fire
+        k = min(t / 0.7, 1.0)
+        fire = max(0.0, (t - 0.7) / 0.3)
+        sw = 1 + 0.3 * k - 0.3 * fire
+        out = {'Debris': {'r': (0, 360 * t / 4.0 + 150 * k, 0)}}
+        for nm, _, _ in eyes:
+            out[nm] = {'s': (sw, sw, sw)}
+        for i, nm in enumerate(rest_rot):
+            j = 0.03 * k * (1 - fire)
+            out[nm] = {'t': (j * wave(t, 0.08, i), j * wave(t, 0.1, i + 1), 0)}
+        out['Core'] = {'r': (-6 * k + 14 * math.sin(math.pi * fire), 0, 0)}
+        return out
+
+    return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
 
 
 # ===================================================================== Dune Burrower
@@ -368,7 +494,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
-    for name, fn in (('sand_sentry', sand_sentry), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
+    for name, fn in (('sand_sentry', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
         root, anims = fn()
         J = write_glb(os.path.join(out, name + '.glb'), root, anims)
         tris = sum(J['accessors'][p['attributes']['POSITION']]['count'] for m in J['meshes'] for p in m['primitives']) // 3

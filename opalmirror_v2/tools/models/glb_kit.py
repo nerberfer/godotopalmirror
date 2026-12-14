@@ -256,6 +256,12 @@ class Mesh:
         for a, b, c in f:
             self.ptri(mat, v[a], v[b], v[c], off=(rng.integers(0, 8) / 8, 0))
 
+    def box(self, mat, size, m=np.eye(4), off=(0.0, 0.0)):
+        sx, sy, sz = (np.asarray(size, float) / 2)
+        c = xf(m, [[x, y, z] for x in (-sx, sx) for y in (-sy, sy) for z in (-sz, sz)])
+        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            self.ppoly(mat, [c[i] for i in f], off)
+
     def slab(self, mat, pts2d, depth, m=np.eye(4), side_mat=None, front_uv='fit', back=True):
         """Extrude a 2D outline (CCW, in the XY plane) toward +Z by `depth`.
         front_uv='fit' maps the outline's bounds to the full texture (for painted decals)."""
