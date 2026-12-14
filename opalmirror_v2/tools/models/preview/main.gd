@@ -27,7 +27,7 @@ func _ready():
 	var floor_m := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(14, 0.2, 14)
 	floor_m.mesh = pm; floor_m.position.y = -0.1; floor_m.material_override = _tri(_region(Rect2i(64, 0, 64, 64)), Color(1, 0.92, 0.8)); add_child(floor_m); room.append(floor_m)
 	var wall := MeshInstance3D.new(); var wm := BoxMesh.new(); wm.size = Vector3(14, 6, 0.5)
-	wall.mesh = wm; wall.position = Vector3(0, 3, -3.2); wall.material_override = _tri(_region(Rect2i(0, 0, 64, 64)), Color(1, 0.92, 0.8)); add_child(wall); room.append(wall)
+	wall.mesh = wm; wall.position = Vector3(0, 3, -3.6); wall.material_override = _tri(_region(Rect2i(0, 0, 64, 64)), Color(1, 0.92, 0.8)); add_child(wall); room.append(wall)
 	var torch := OmniLight3D.new(); torch.light_color = Color(1.0, 0.62, 0.3); torch.light_energy = 2.2
 	torch.omni_range = 9; torch.position = Vector3(-1.2, 2.2, 1.8); torch.shadow_enabled = true; add_child(torch); room.append(torch)
 	var fill := OmniLight3D.new(); fill.light_color = Color(0.6, 0.55, 0.9); fill.light_energy = 0.6
