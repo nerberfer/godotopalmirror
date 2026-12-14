@@ -98,4 +98,6 @@ strike_at = {"bite": 1.0, "burrow": 2.4, "tail_whip": 1.2}
 one_shots = Array[String](["erupt"])
 forward = Vector3(0, 0, 1)
 model_scale = 0.8
+move_map = {"idle": "slither"}
+move_forward = Vector3(-1, 0, 0)
 model_offset = Vector3(0, 0, 0)

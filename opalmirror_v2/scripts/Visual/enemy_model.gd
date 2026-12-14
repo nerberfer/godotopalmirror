@@ -25,6 +25,14 @@ class_name EnemyModel
 @export var turn_speed := 5.0
 ## Seconds to blend from one clip into the next.
 @export var blend_time := 0.12
+## Clips to swap while the enemy is travelling, e.g. {"idle": "slither"}: the game plays one anim ("walk") whether
+## it stands or moves, so the model picks its moving clip from the enemy's speed.
+@export var move_map: Dictionary = {}
+## Ground speed (m/s) at which a moving clip plays at normal speed.
+@export var move_ref_speed := 3.0
+## The model's own direction of travel in its moving clips (e.g. a worm crawls along its length), if it differs
+## from `forward`. Zero: use `forward`.
+@export var move_forward := Vector3.ZERO
 
 var enemy: Node3D
 var sprite: Node3D
@@ -97,6 +105,10 @@ func _play() -> void:
 	var t: float = enemy.get("_anim_t")
 	var speed: float = enemy.get("_anim_speed")
 	var clip := _clip_for(game_anim)
+	var ground := _ground_speed()
+	var moving := move_map.has(clip) and ground > 0.3
+	if moving:
+		clip = move_map[clip]
 	if not ap.has_animation(clip):
 		return
 	# restart on a new clip, or when the same game anim starts over (another bite)
@@ -105,26 +117,40 @@ func _play() -> void:
 	_last_t = t
 	if restart:
 		if clip != _clip:
-			ap.play(clip, blend_time)        # ease from one clip into the next instead of popping
+			# ease from one clip into the next instead of popping (slower into and out of travelling)
+			var moving_change := move_map.values().has(clip) or move_map.values().has(_clip)
+			ap.play(clip, blend_time * (2.5 if moving_change else 1.0))
 		else:
 			ap.play(clip)
 			ap.seek(0.0, true)
 		_clip = clip
-	if strike_at.has(clip):
+	if moving:
+		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
+	elif strike_at.has(clip):
 		# play_attack_anim: speed = impact_frame / windup (impact frame 2), so windup = 2 / speed
 		ap.speed_scale = float(strike_at[clip]) * speed / 2.0
 	else:
 		ap.speed_scale = speed
 
 
+func _ground_speed() -> float:
+	var v = enemy.get("velocity")
+	return Vector2(v.x, v.z).length() if v is Vector3 else 0.0
+
+
 func _face(snap: bool, delta: float) -> void:
 	if not enemy.has_method("direction_to_player") or enemy.get("player") == null:
 		return
 	var d: Vector3 = enemy.direction_to_player()
+	var fwd := forward
+	if not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
+		d = enemy.velocity               # travelling (and above ground): head the way it goes
+		if move_forward != Vector3.ZERO:
+			fwd = move_forward
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
-	var want := atan2(d.x, d.z) - atan2(forward.x, forward.z)
+	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
 	var r := _model.rotation
 	r.y = want if snap else lerp_angle(r.y, want, clampf(turn_speed * delta, 0.0, 1.0))
 	_model.rotation = r
