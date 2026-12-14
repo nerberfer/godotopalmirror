@@ -175,11 +175,12 @@ def dune_burrower():
     R = lambda px: px / A.k
 
     # ------------------------------------------------------------------ shapes, in the art's layout
-    body_ctrl = [(170, 606, 0.2, 4), (230, 614, 0.25, 9), (320, 626, 0.3, 20), (420, 622, 0.38, 30), (520, 614, 0.45, 48),
-                 (650, 598, 0.5, 64), (800, 598, 0.5, 66), (950, 598, 0.5, 66), (1100, 596, 0.48, 64), (1250, 584, 0.38, 62),
-                 (1318, 530, 0.2, 66), (1325, 450, -0.05, 64), (1300, 360, -0.32, 66), (1240, 290, -0.56, 68),
-                 (1150, 268, -0.72, 66), (1060, 270, -0.8, 64), (975, 295, -0.8, 64), (915, 350, -0.72, 68),
-                 (880, 440, -0.65, 74), (865, 560, -0.6, 80), (860, 662, -0.6, 84)]
+    # one even thickness from the coil to the neck (only the tail tapers), so nothing reads thin as the body pours through
+    body_ctrl = [(170, 656, 0.2, 5), (230, 652, 0.25, 11), (320, 638, 0.3, 26), (420, 622, 0.38, 42), (520, 604, 0.45, 60),
+                 (650, 586, 0.5, 76), (800, 582, 0.5, 80), (950, 582, 0.5, 80), (1100, 582, 0.48, 80), (1250, 576, 0.38, 80),
+                 (1318, 524, 0.2, 80), (1325, 450, -0.05, 80), (1300, 360, -0.32, 80), (1240, 290, -0.56, 80),
+                 (1150, 268, -0.72, 80), (1060, 270, -0.8, 80), (975, 295, -0.8, 80), (915, 350, -0.72, 82),
+                 (880, 440, -0.65, 84), (865, 560, -0.6, 85), (860, 662, -0.6, 86)]
     neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
                  (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.1, 90), (512, 135, 0.3, 90),
                  (490, 165, 0.55, 90)]
@@ -199,13 +200,13 @@ def dune_burrower():
     extras = Mesh('CoilBack', smooth=True)      # the inner coil turn and the hole's centre (static)
     hump = Mesh('Hump', smooth=True)            # the mound the neck comes up out of (static)
     cen = np.array([1070.0, 420.0])
-    ring_ctrl = [(1110, 662, -1.15, 62)]
+    ring_ctrl = [(1110, 662, -1.15, 78)]
     for ang in np.linspace(-80, 250, 12):
         a_ = math.radians(ang)
         ring_ctrl.append((cen[0] + math.cos(a_) * 105, cen[1] - math.sin(a_) * 105, -1.15 + 0.1 * math.sin(a_), 62))
     ring_ctrl.append((985, 662, -1.2, 62))
     rp = _smooth([W(px, py, z) for px, py, z, _ in ring_ctrl], 3)
-    _tube_into([extras], lambda i: 0, body_t, rp, np.full(len(rp), R(62)), sides=10, cap_start=False, cap_end=False)
+    _tube_into([extras], lambda i: 0, body_t, rp, np.full(len(rp), R(78)), sides=10, cap_start=False, cap_end=False)
     hump.ellipsoid(body_t, R(130), R(110), 0.45, segs=10, rings=5, m=T(*W(645, 590, -0.1)))
     extras.slab(dark_t, [(math.cos(a_) * R(70), math.sin(a_) * R(70)) for a_ in np.linspace(0, TAU, 10, endpoint=False)], 0.0,
                 T(*W(1070, 420, -1.25)), back=True, front_uv='planar', side_mat=body_t)

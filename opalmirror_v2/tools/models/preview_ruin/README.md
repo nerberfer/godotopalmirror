@@ -1,0 +1,12 @@
+# Ruin-room previews
+
+Renders a model inside a real floor from the new ruin generator (Sandstone Halls), with the game's own
+torches and ground fog. It needs a branch that has `scripts/World/Ruin/` (playtest or newer) and Godot 4.5.
+
+1. Copy `shot.gd`, `shot.tscn`, the .glb and a `jobs.json` into `<project>/_om_preview/`.
+2. `godot --headless --path <project> --import`
+3. `xvfb-run -a godot --rendering-driver opengl3 --path <project> res://_om_preview/shot.tscn`
+
+`jobs.json`: `[{"rooms": 5, "seed": 7, "cam": [x, y, z], "look": [x, y, z], "frames": [[anim, time, name, yaw], ...]}]`.
+The camera offsets are relative to the model. The script picks a clear spot and a direction with an unblocked view.
+Frames go to `/tmp/om/shots/`. Delete `_om_preview/` afterwards.
