@@ -254,7 +254,7 @@ const CLASSES := {
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt and Blink",
-		"desc": "Fight at range: a staff of scroll spells on recharging charges, switched with the mouse wheel.",
+		"desc": "Cast scrolls with a staff. Weapon hits deal 80% damage. Blink and Ward set up a lunging strike.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
 const CLASS_BOONS := {

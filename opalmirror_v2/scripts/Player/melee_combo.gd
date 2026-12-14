@@ -579,8 +579,8 @@ func player_hit() -> void:
 
 
 func _move_special(kind: String) -> String:
-	if kind == "grapple":
-		return "grapple" if _moveset().has("dash") else ""
+	if kind in ["grapple", "blink", "ward"]:
+		return kind if _moveset().has("dash") else ""
 	var ctx := kind
 	if kind == "jump":
 		ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
@@ -741,6 +741,8 @@ func _fire_armed() -> void:
 
 ## The special step a primed click fires: what you're doing now, else the move that primed it.
 func _armed_pick() -> String:
+	if _armed_ctx in ["blink", "ward"]:
+		return _armed_ctx
 	var now := _special()
 	if now != "":
 		return now
@@ -792,7 +794,7 @@ func _end_now() -> void:
 
 
 func _weapon_move(ctx: String) -> String:
-	return "dash" if ctx == "grapple" else ctx
+	return "dash" if ctx in ["grapple", "blink", "ward"] else ctx
 
 
 func _start_step() -> void:

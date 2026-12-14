@@ -29,7 +29,26 @@ func _physics_process(_d: float) -> bool:
 		var still: bool = _p.melee.phase != ""
 		print("CAST %s cast mid-swing (in %s): charges %d -> %d, combo still running: %s (%s)" % [
 				"PASS" if cast_ok and still else "FAIL", _phase0, _charges0, _p.spell_charges, still, _p.melee.phase])
-		quit(0)
+		var utility_ok := true
+		var spells = load("res://scripts/Player/spells.gd")
+		game.style_unlocks = 0
+		for spell in ["ward", "blink"]:
+			_p.melee.cancel()
+			var cast: bool = spells.cast(_p, spell, 1.0)
+			var primed: bool = _p.melee.armed and _p.melee._armed_ctx == spell
+			_p.melee.press()
+			var ok: bool = cast and primed and _p.melee._ctx == spell and _p.melee._specials.has("dash") and _p.melee._surge_dist > 0.0
+			print("CAST ", "PASS " if ok else "FAIL ", spell, " primes dash strike with dash locked")
+			utility_ok = utility_ok and ok
+		var target = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
+		_p.get_parent().add_child(target)
+		game.stats.crit = 0.0
+		var arcanist: Dictionary = _p.deal_melee_hit(target, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "")
+		game.player_class = "guardian"
+		var full: Dictionary = _p.deal_melee_hit(target, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "")
+		var scaled := is_equal_approx(float(arcanist.damage), float(full.damage) * 0.8)
+		print("CAST ", "PASS " if scaled else "FAIL ", "arcanist weapon damage is 80%")
+		quit(0 if cast_ok and still and utility_ok and scaled else 1)
 	elif _f > 200:
 		print("CAST FAIL never got a swing going")
 		quit(1)

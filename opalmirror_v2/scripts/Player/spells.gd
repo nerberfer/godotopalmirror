@@ -157,6 +157,8 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			_ward_shell(p, col)
 			p.get_tree().call_group("HUD", "ward_flash", "cast")
 			DamageNumber.spawn(p.get_parent(), p.global_position + p.fwd_point(2.0) + Vector3.UP * 0.8, "WARD", col)
+	if Game.player_class == "arcanist" and kind in ["blink", "ward"] and p.melee.handles_current():
+		p.melee.movement(kind)
 	return true
 
 

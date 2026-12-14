@@ -188,6 +188,7 @@ var _cling_t := 0.0
 var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
 # ---- staff (Arcanist off-hand) ----
+const ARCANIST_WEAPON_MULT := 0.8
 var spell_charges := 0
 var spell_idx := 0
 var _spell_scroll := 0          # wheel notches since last frame
@@ -1324,6 +1325,8 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
 	dmg *= _momentum_mult() * mult
+	if Game.player_class == "arcanist":
+		dmg *= ARCANIST_WEAPON_MULT
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push

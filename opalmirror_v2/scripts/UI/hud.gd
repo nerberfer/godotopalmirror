@@ -947,7 +947,7 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
 		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
-	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple"])
+	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
 		_str_moves += 1
