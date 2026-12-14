@@ -61,7 +61,8 @@ func _ready() -> void:
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
 	if sprite:
 		_home = sprite.position
-		(sprite as GeometryInstance3D).transparency = 1.0       # the quad disappears; its children (effects) don't
+		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
+		(sprite as GeometryInstance3D).transparency = 1.0
 		(sprite as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_face(true, 0.0)
 
