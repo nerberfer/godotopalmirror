@@ -739,6 +739,19 @@ def dune_burrower():
     # (the hooks and drips are added after the maw, growing out of its lip)
     done = A.project(parts)
 
+    # ---- make it shorter: squeeze the tail and pull the coil in toward the neck. This runs after the
+    # projection, so the art stays stuck to the same parts of the body.
+    x_tail, x_coil = A.wx(560), A.wx(870)
+
+    def squeeze(x):
+        if x < x_tail:
+            return x_tail + (x - x_tail) * 0.4
+        if x > x_coil:
+            return x_coil + (x - x_coil) * 0.68
+        return x
+    for mat, g in done[0].groups.items():
+        g[0] = [np.array([squeeze(p[0]), p[1], p[2]]) for p in g[0]]
+
     # ---- the maw: a big round lamprey mouth on the head end, rings of teeth spiralling into a red throat
     lip_m = Material('burrower_lip', to_img(paint_noise(8, 8, ['#8a3a2a', '#6a2a22', '#a8503a', '#4a1a18'], [45, 30, 15, 10], 71)), rough=0.6)
     gullet_m = Material('burrower_gullet', to_img(paint_noise(8, 8, ['#4a1010', '#2a0808', '#6a1818'], [45, 40, 15], 72)),
@@ -835,7 +848,50 @@ def dune_burrower():
             out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 120 * t, 0)}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite)]
+    # ---- dirt that bursts up where the head goes in / comes out (hidden at rest)
+    dirt_m = Material('burrower_dirt', to_img(paint_noise(8, 8, ['#6a4a3a', '#4a3428', '#8a6448', '#3a2820'], [45, 30, 15, 10], 75)))
+    dm_ = Mesh('Dirt', OUTLINE * 0.6)
+    rng = np.random.default_rng(76)
+    for i in range(14):
+        a_ = TAU * i / 14 + rng.uniform(-0.2, 0.2); d_ = rng.uniform(0.35, 0.75)
+        dm_.rock(dirt_m, rng.uniform(0.08, 0.16), 400 + i, T(math.cos(a_) * d_, rng.uniform(0.0, 0.25), math.sin(a_) * d_), squash=0.8)
+    dm_.lathe(dirt_m, [(0.85, 0.0), (0.6, 0.18), (0.4, 0.08)], 12, cap_bottom=False, cap_top=False)    # a raised rim
+    dig = np.array([A.wx(470), 0.0, 0.35])
+    root.add(Node('Dirt', dm_, t=dig, s=(0.001, 0.001, 0.001)))
+    top = ('Body', 'NeckBase')
+    ease = lambda x: x * x * (3 - 2 * x)
+
+    def burrow(t):                  # 1.4 s: rears up, dives head first, the whole body pours into the ground
+        out = {}
+        up = ease(min(t / 0.3, 1.0))
+        dive = ease(min(max(t - 0.25, 0.0) / 0.55, 1.0))
+        sink = ease(min(max(t - 0.4, 0.0) / 1.0, 1.0))
+        for i, nm in enumerate(neck):
+            out[nm] = {'r': (0, 0, -8 * up * (1 - dive) + 22 * dive * (0.5 + 0.25 * i))}
+        for nm in top:
+            out[nm] = {'t': (0.25 * sink, -3.4 * sink, 0)}
+        burst = min(max(t - 0.45, 0.0) / 0.25, 1.0)
+        settle = max(t - 0.9, 0.0) / 0.5
+        s_ = max(0.001, burst * (1 - 0.35 * min(settle, 1.0)))
+        out['Dirt'] = {'s': (1000 * s_, 1000 * s_ * (1 + 0.6 * (1 - min(settle, 1.0))), 1000 * s_)}
+        out['Gape'] = {'s': (1 - 0.3 * dive, 1, 1 - 0.3 * dive)}
+        return out
+
+    def erupt(t):                   # 1.0 s: dirt bursts, it shoots up out of the ground mouth-first and lands in its coil
+        out = {}
+        rise = ease(min(t / 0.55, 1.0))
+        over = math.sin(math.pi * min(max(t - 0.45, 0.0) / 0.4, 1.0))
+        for nm in top:
+            out[nm] = {'t': (0.25 * (1 - rise), -3.4 * (1 - rise) + 0.25 * over, 0)}
+        for i, nm in enumerate(neck):
+            out[nm] = {'r': (0, 0, -14 * over * (0.5 + 0.2 * i) + 18 * (1 - rise))}
+        burst = min(t / 0.15, 1.0); fade = max(t - 0.5, 0.0) / 0.5
+        s_ = max(0.001, burst * (1 - min(fade, 1.0)))
+        out['Dirt'] = {'s': (1000 * s_, 1000 * s_ * 1.5, 1000 * s_)}
+        out['Gape'] = {'s': (1 + 0.15 * over, 1, 1 + 0.15 * over)}
+        return out
+
+    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('burrow', 1.4, burrow), Anim('erupt', 1.0, erupt)]
 
 
 # ===================================================================== Scarab Swarmer
