@@ -1,7 +1,7 @@
 ## Break a row of pots on a stone floor and capture the burst: before, mid-air, settled.
 ##   godot --path . --fixed-fps 60 -s tools/qa/pot_break.gd -- <out_prefix>
-## Writes <out_prefix>_0.png (intact), _1.png (0.12 s), _2.png (0.4 s), _3.png (settled),
-## _4.png (close on the first pot's pieces).
+## Writes <out_prefix>_0.png (intact), then _1.._5.png at 0.12 s, 0.5 s, 1.1 s, 2.3 s (fading)
+## and 4.7 s (faded and deleted).
 ## POTS=pot_jar_a,pot_urn_a picks the pots (default: one of each shape).
 extends SceneTree
 
@@ -54,7 +54,7 @@ func _init() -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.85
 	var pots: Array = []
-	var x := -float(names.size() - 1) * 0.55
+	var x := -float(names.size() - 1) * 0.8
 	for n in names:
 		var ps := load(DIR + n + ".glb") as PackedScene
 		var inst := ps.instantiate()
@@ -67,7 +67,7 @@ func _init() -> void:
 		root.add_child(pot)
 		pot.position = Vector3(x, 0, 0)
 		pots.append(pot)
-		x += 1.1
+		x += 1.6
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.75, 0.48)
 	light.light_energy = 2.4
@@ -79,26 +79,20 @@ func _init() -> void:
 	cam.fov = 70
 	root.add_child(cam)
 	await process_frame
-	cam.look_at_from_position(Vector3(0, 1.25, 2.2), Vector3(0, 0.15, -0.3))
+	cam.look_at_from_position(Vector3(0, 1.9, 3.6), Vector3(0, 0.35, -0.3))
 	cam.make_current()
 	for i in 10:
 		await physics_frame
 	await _shot(vp, out + "_0.png")
 	for p: RuinPot in pots:
 		p.shatter(Vector3(0, 0, -2.5))      # pushed away from the camera, like being walked into
-	for i in 7:
-		await physics_frame
-	await _shot(vp, out + "_1.png")
-	for i in 17:
-		await physics_frame
-	await _shot(vp, out + "_2.png")
-	for i in 240:
-		await physics_frame
-	await _shot(vp, out + "_3.png")
-	# close up on where the first pot was: the settled pieces' broken edges
-	var p0: Vector3 = (pots[0] as Node3D).global_position
-	cam.look_at_from_position(p0 + Vector3(0.25, 0.75, 0.75), p0 + Vector3(0, 0.0, -0.1))
-	await _shot(vp, out + "_4.png")
+	var frames := [7, 30, 66, 140, 280]    # 0.12 s, 0.5 s, 1.1 s (lying), 2.3 s (fading), 4.7 s (gone)
+	var done := 0
+	for k in frames.size():
+		for i in int(frames[k]) - done:
+			await physics_frame
+		done = frames[k]
+		await _shot(vp, out + "_%d.png" % (k + 1))
 	print("POTBREAK saved ", out)
 	quit()
 

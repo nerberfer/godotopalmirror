@@ -2,17 +2,19 @@ class_name RuinPot
 extends Node3D
 ## A clay pot in the ruins (made by RuinProps; models from tools/kit/pottery_build.py). It never
 ## blocks the player: walking, dashing or sliding into it, a swing or a spell bursts it into
-## its fracture pieces (pot_<shape>_frags.glb), physics bodies that fly apart, tumble against
-## the floor and walls, and freeze where they come to rest. The pieces collide only with the
-## world and each other (layer 9, "debris"), never with the player or enemies. Jars and urns
-## may spill what the old breakables did (Prop.spill).
+## its 3-4 fracture pieces (pot_<shape>_frags.glb), physics bodies that fall apart, tumble
+## against the floor and walls, then fade out over FADE seconds and are deleted (Noah: no
+## litter left behind). The pieces collide only with the world and each other (layer 9,
+## "debris"), so they land instead of falling through the floor, but never with the player
+## or enemies. Jars and urns may spill what the old breakables did (Prop.spill).
 ##
 ## In group "Strikeable" like the old breakables: struck() and smash_radius() are what the
 ## player's swing, slide and dash smash (Player._smash_ahead) and spells (Spells.smash_along,
 ## smash_near) call.
 
 const DEBRIS_LAYER := 256          # physics layer 9: thrown pieces
-const SETTLE := 3.5                # seconds before every piece is frozen where it lies
+const FADE_AFTER := 1.2            # seconds of tumbling before the pieces start to fade
+const FADE := 2.5                  # seconds to fade from solid to gone (then deleted)
 const CONTACT := 0.42              # the player's body radius, for walking into a pot
 const CLAY := Color(0.55, 0.36, 0.28)
 
@@ -28,6 +30,7 @@ var mat: Material
 var _mesh: MeshInstance3D
 var _bodies: Array = []
 var _t := 0.0
+var _fade_mat: StandardMaterial3D  # the pieces' own copy of the clay, whose alpha fades
 var _player: Node3D
 
 
@@ -86,15 +89,16 @@ func shatter(push: Vector3) -> void:
 	var flat_push := Vector3(push.x, 0.0, push.z)
 	if flat_push.length() > 6.0:
 		flat_push = flat_push.normalized() * 6.0
+	_fade_mat = (mat as StandardMaterial3D).duplicate() if mat is StandardMaterial3D else StandardMaterial3D.new()
 	for e in _pieces(frags):
 		var body := RigidBody3D.new()
 		body.collision_layer = DEBRIS_LAYER
 		body.collision_mask = 1 | DEBRIS_LAYER
-		body.mass = 0.15
+		body.mass = 0.6
 		body.continuous_cd = true
 		var mi := MeshInstance3D.new()
 		mi.mesh = e[0]
-		mi.material_override = mat
+		mi.material_override = _fade_mat
 		body.add_child(mi)
 		var cs := CollisionShape3D.new()
 		cs.shape = (e[0] as Mesh).create_convex_shape(true, true)
@@ -104,8 +108,9 @@ func shatter(push: Vector3) -> void:
 		var out: Vector3 = body.global_position - mid
 		out.y = maxf(out.y, 0.0)
 		out = out.normalized() if out.length() > 0.01 else Vector3.UP
-		body.linear_velocity = out * randf_range(0.7, 1.5) + flat_push * 0.4 + Vector3.UP * randf_range(0.5, 1.3)
-		body.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 6.0
+		# big pieces: they fall open more than they fly
+		body.linear_velocity = out * randf_range(0.5, 1.1) + flat_push * 0.35 + Vector3.UP * randf_range(0.2, 0.7)
+		body.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 2.5
 		_bodies.append(body)
 	FX.burst(parent, mid, CLAY, 10, 2.2)
 	var sfx := get_node_or_null("/root/Sfx")       # (not named: QA scripts run before autoloads)
@@ -117,26 +122,24 @@ func shatter(push: Vector3) -> void:
 		load("res://scripts/World/prop.gd").spill(parent, global_position)
 
 
-## Freeze each piece once it has stopped (or SETTLE has passed): it becomes a plain mesh
-## where it lies, with no body left to simulate.
+## Let the pieces tumble, then fade them all out together and delete them.
 func _settle(delta: float) -> void:
 	_t += delta
-	var left := false
-	for body: RigidBody3D in _bodies:
-		if not is_instance_valid(body):
-			continue
-		if _t > SETTLE or (_t > 0.6 and body.sleeping):
-			var mi := body.get_child(0) as MeshInstance3D
-			var xf := mi.global_transform
-			body.remove_child(mi)
-			get_parent().add_child(mi)
-			mi.global_transform = xf
-			body.queue_free()
-		else:
-			left = true
-	if not left:
+	if _t < FADE_AFTER:
+		return
+	var k := clampf((_t - FADE_AFTER) / FADE, 0.0, 1.0)
+	if _fade_mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		_fade_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_fade_mat.cull_mode = BaseMaterial3D.CULL_BACK
+	var c := _fade_mat.albedo_color
+	c.a = 1.0 - k * k * (3.0 - 2.0 * k)
+	_fade_mat.albedo_color = c
+	if k >= 1.0:
+		for body in _bodies:
+			if is_instance_valid(body):
+				body.queue_free()
 		_bodies.clear()
-		set_physics_process(false)
+		set_physics_process(false)      # (the pot itself stays, hidden: the room's detail list holds it)
 
 
 static func _pieces(name: String) -> Array:

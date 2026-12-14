@@ -2,7 +2,7 @@
 # each a lathe spin of a profile so it reads as wheel-thrown, in two shapes (_a, _b). Pots are
 # hollow (an outer and an inner wall joined at the lip). Each comes intact and worn (_worn:
 # dents broken out of its lip, the wall kept closed), and as a set of fracture pieces
-# (_frags: 6-10 chunks of the wall with its full thickness, cracks zigzagging along a finer
+# (_frags: 3-4 large pieces of the wall with its full thickness, cracks zigzagging along a finer
 # triangulation; handles go with a neighbouring piece, a lid stays whole). In game a pot
 # that is struck bursts into its pieces as physics bodies that tumble and settle (RuinPot);
 # nothing collides with the player.
@@ -22,6 +22,7 @@ import bpy, bmesh, math, random
 from mathutils import Vector, Matrix, Euler
 
 TRI_CAP = 1000
+FRAG_CAP = 1200       # a broken piece (lives a few seconds; the kit allows 1,200 for moulded pieces)
 
 
 # --- shapes ----------------------------------------------------------------------------------
@@ -57,11 +58,15 @@ def urn_body(H, R, v):
 def lid_profile(R_rim):
     """A domed lid with a knob, solid, its flange sitting just inside the urn's rim."""
     r = R_rim * 1.06
-    return [(0.0, 0.0), (0.0, R_rim * 0.86), (-0.012, R_rim * 0.84), (-0.012, R_rim * 0.92),   # the flange
-            (0.0, r), (0.012, r * 0.98), (0.03, r * 0.72), (0.042, 0.02), (0.046, 0.017),
-            (0.058, 0.024), (0.066, 0.0)]
+    k = SCALE
+    return [(0.0, 0.0), (0.0, R_rim * 0.86), (-0.012 * k, R_rim * 0.84), (-0.012 * k, R_rim * 0.92),   # the flange
+            (0.0, r), (0.012 * k, r * 0.98), (0.03 * k, r * 0.72), (0.042 * k, 0.02 * k), (0.046 * k, 0.017 * k),
+            (0.058 * k, 0.024 * k), (0.066 * k, 0.0)]
 
 
+# Twice the spec's sizes (Noah, 2026-12-13: the spec's pots read half the size they
+# should): a jar stands about 1.2 m, a bowl 0.24 m. Every size below is the spec's, x SCALE.
+SCALE = 2.0
 SHAPES = {
     # name: body, height, radius, wall, segments, handles, lid, inner depth when intact
     'pot_bowl_a': (bowl_body, 0.12, 0.125, 0.008, 9, 0, False, None, 0),
@@ -73,6 +78,8 @@ SHAPES = {
     'pot_urn_a': (urn_body, 0.45, 0.15, 0.01, 10, 0, True, 0.06, 0),
     'pot_urn_b': (urn_body, 0.42, 0.155, 0.01, 10, 0, True, 0.06, 1),
 }
+SHAPES = {k: (v[0], v[1] * SCALE, v[2] * SCALE, v[3] * SCALE) + v[4:7] + (None if v[7] is None else v[7] * SCALE, v[8])
+          for k, v in SHAPES.items()}
 
 
 # --- building ---------------------------------------------------------------------------------
@@ -165,9 +172,9 @@ def handle_specs(name):
     for k in range(handles):
         a = math.pi * (k * 2 / handles) + 0.3
         if handles == 2:       # jar: neck to shoulder, either side
-            out.append((a, top[0], top[1] * 0.98, sh[0] + (H - sh[0]) * 0.35, sh[1] * 0.93, R * 0.18, 0.011))
+            out.append((a, top[0], top[1] * 0.98, sh[0] + (H - sh[0]) * 0.35, sh[1] * 0.93, R * 0.18, 0.011 * SCALE))
         else:                  # flask: one small loop from the neck to the shoulder
-            out.append((a, H * 0.86, top[1], H * 0.55, body[4][1] * 0.98, R * 0.3, 0.0055))
+            out.append((a, H * 0.86, top[1], H * 0.55, body[4][1] * 0.98, R * 0.3, 0.0055 * SCALE))
     return out
 
 
@@ -214,7 +221,7 @@ def worn(b, name, rng):
                 co.z = min(co.z, H - dep * k * rng.uniform(0.75, 1.0))
 
 
-FRAGS = {'pot_bowl': 6, 'pot_flask': 6, 'pot_jar': 10, 'pot_urn': 8}
+FRAGS = {'pot_bowl': 3, 'pot_flask': 3, 'pot_jar': 4, 'pot_urn': 3}   # (an urn's lid is a 4th piece)
 
 
 def fracture(name, rng):
@@ -240,13 +247,15 @@ def fracture(name, rng):
     faces = list(bm.faces)
     area = [f.calc_area() for f in faces]
     n = FRAGS[name.rsplit('_', 1)[0]]
-    seeds = [Vector((0, 0, 0))]          # the foot breaks off as one piece
-    while len(seeds) < n:
-        f = rng.choices(faces, weights=area)[0]
-        c = f.calc_center_median()
-        if all((c - q).length > H * 0.18 for q in seeds):
-            seeds.append(c)
-    w = [rng.uniform(0.8, 1.2) for _ in seeds]
+    # a few big pieces: seeds spread round the pot at mid heights, so each piece is a large
+    # curved wedge of the wall (the foot splits between them)
+    a0 = rng.uniform(0, 2 * math.pi)
+    seeds = []
+    for k in range(n):
+        a = a0 + 2 * math.pi * k / n + rng.uniform(-0.35, 0.35)
+        h = H * rng.uniform(0.3, 0.7)
+        seeds.append(Vector((math.cos(a) * R, math.sin(a) * R, h)))
+    w = [rng.uniform(0.85, 1.15) for _ in seeds]
     cell = [min(range(n), key=lambda k: (f.calc_center_median() - seeds[k]).length * w[k]) for f in faces]
     # no slivers: a patch of a cell cut off from the rest joins the cell around it
     idx = {f: i for i, f in enumerate(faces)}
@@ -393,7 +402,7 @@ for out, kind, seed in jobs:
             o.data.materials.append(cmat)
             objs.append(o)
             tris.append(n_t)
-        assert max(tris) <= TRI_CAP, (out, tris)
+        assert max(tris) <= FRAG_CAP, (out, tris)
         bake_ao(objs)
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs:
