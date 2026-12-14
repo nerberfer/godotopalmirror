@@ -1,0 +1,379 @@
+"""3D test versions of the three Sandstone Halls enemies (floors 1-2):
+Sand Sentry, Dune Burrower and Scarab Swarmer.
+
+    python3 tools/models/sandstone_enemies.py [out_dir]
+
+Writes sand_sentry.glb, dune_burrower.glb and sand_scarab.glb (default: assets/models/enemies/).
+Colours are taken from the existing sprites so the models sit in the same palette.
+Each model faces +Z; Godot's forward is -Z, so the enemy scene turns the model 180°.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glb_kit import (Anim, Material, Mesh, Node, M, Rx, Ry, Rz, S, T, hexc, paint_noise, to_img,
+                     write_glb, PX_PER_M)
+
+OUTLINE = 0.018          # ~ two thirds of a texel at 40 px/m
+TAU = 2 * math.pi
+
+
+def wave(t, period, phase=0.0):
+    return math.sin(TAU * t / period + phase)
+
+
+# ===================================================================== textures
+def stone_tile(base, dark, light, deep, seed, w=32, h=32, cracks=2):
+    a = paint_noise(w, h, [base, dark, light, deep], [70, 18, 9, 3], seed)
+    rng = np.random.default_rng(seed + 1)
+    for _ in range(cracks):                         # wandering hairline cracks (wrap = tileable)
+        x, y = rng.integers(0, w), rng.integers(0, h)
+        for _ in range(rng.integers(6, 12)):
+            a[y % h, x % w] = hexc('#181819')
+            x += rng.integers(-1, 2); y += 1
+    return to_img(a)
+
+
+def band_tile(rows, w, seed, speck=None):
+    """Horizontal bands (one colour per row) with optional speckle colours per row."""
+    rng = np.random.default_rng(seed)
+    a = np.zeros((len(rows), w, 3), np.uint8)
+    for y, c in enumerate(rows):
+        a[y, :] = hexc(c)
+        if speck and speck.get(c):
+            m = rng.random(w) < 0.25
+            a[y, m] = hexc(speck[c])
+    return a
+
+
+def wing_tex(seed):
+    w, h = 24, 48
+    img = Image.new('RGBA', (w, h))
+    d = ImageDraw.Draw(img)
+    grad = ['#3a5a2a', '#549f49', '#6a8d3f', '#a05f26', '#c13b1c', '#de5825']
+    for y in range(h):
+        c = grad[min(len(grad) - 1, int(y / h * len(grad)))]
+        d.line([(0, y), (w, y)], fill=c)
+    rng = np.random.default_rng(seed)
+    for x in (5, 11, 17):                     # veins from the root (top) outward
+        xx = x
+        for y in range(h):
+            img.putpixel((int(xx) % w, y), (20, 29, 19, 255))
+            xx += rng.uniform(-0.25, 0.35)
+    for y in (14, 30):
+        d.line([(0, y), (w, y + 2)], fill=(20, 29, 19, 255))
+    return img
+
+
+def membrane_tex():
+    a = paint_noise(16, 32, ['#827b6a', '#6e6758', '#9a927e'], [60, 25, 15], 7)
+    a[:, ::5] = hexc('#3a3630')
+    return to_img(a)
+
+
+def flat(c):
+    return to_img(np.full((4, 4, 3), hexc(c), np.uint8))
+
+
+# ===================================================================== Sand Sentry
+def sand_sentry():
+    stone = Material('sentry_stone', stone_tile('#5d5854', '#4c453b', '#80715d', '#312d28', 11))
+    base_stone = Material('sentry_base', stone_tile('#4c453b', '#312d28', '#5d5854', '#22272e', 12, cracks=1))
+    rim = Material('sentry_eye_rim', to_img(paint_noise(8, 8, ['#80715d', '#b2a182', '#5d5854'], [60, 25, 15], 3)))
+    socket = Material('sentry_socket', flat('#181819'), rough=1.0)
+    glow = Material('sentry_glow', flat('#6b9058'), emissive=(0.42, 0.95, 0.38), unlit=True)
+    core = Material('sentry_core', flat('#e6ffd2'), emissive=(0.9, 1.0, 0.82), unlit=True)
+
+    root = Node('SandSentry')
+    # --- base: a stepped plinth that stays on the ground
+    base = Mesh('Base', OUTLINE)
+    sq = np.array([[1, 1], [1, -1], [-1, -1], [-1, 1]], float) * 0.5
+    base.loft(base_stone, sq, [(0.0, 1.25, 0.95), (0.14, 1.2, 0.9), (0.14, 1.0, 0.75), (0.26, 0.96, 0.72)])
+    rng = np.random.default_rng(4)
+    for i, (x, z) in enumerate([(-0.75, 0.35), (0.7, -0.3), (0.55, 0.55)]):   # loose chips
+        base.rock(base_stone, 0.12, 20 + i, T(x, 0.05, z))
+    root.add(Node('Base', base))
+
+    # --- the floating obelisk
+    body = Node('Body', t=(0, 0.36, 0))
+    root.add(body)
+    ob = Mesh('Obelisk', OUTLINE)
+    # chamfered rectangle footprint
+    c = 0.18
+    shape = np.array([[1, -1 + c], [1, 1 - c], [1 - c, 1], [-1 + c, 1], [-1, 1 - c], [-1, -1 + c], [-1 + c, -1], [1 - c, -1]])
+    jag = np.array([0.0, -0.12, 0.05, -0.2, 0.08, -0.05, 0.12, -0.15])   # broken top
+    ob.loft(stone, shape, [(0.0, 0.40, 0.29), (0.9, 0.38, 0.27), (1.7, 0.35, 0.25), (2.05, 0.33, 0.235, 0, 0, jag)],
+            top_peak=(0.05, 1.98, -0.02))
+    body.add(Node('ObeliskMesh', ob))
+
+    # --- eye on the front face (+Z); the face leans back slightly, so tilt the parts to match
+    lean = math.degrees(math.atan2(0.29 - 0.25, 1.7)) * 0.9
+    face_z = 0.29 * 0.95 - 0.004
+    eye = Node('Eye', t=(0, 1.3, face_z - 0.03), r=(-lean, 0, 0))
+    body.add(eye)
+    em = Mesh('EyeParts', OUTLINE * 0.6)
+    almond = [(math.cos(a) * 0.3, math.sin(a) * 0.14 * (1 if math.sin(a) >= 0 else 1)) for a in np.linspace(0, TAU, 12, endpoint=False)]
+    almond = [(x, y * (1 - 0.35 * (abs(x) / 0.3) ** 2)) for x, y in almond]
+    em.slab(rim, almond, 0.07, front_uv='planar')
+    octo = [(math.cos(a) * 0.12, math.sin(a) * 0.12) for a in np.linspace(TAU / 16, TAU + TAU / 16, 8, endpoint=False)]
+    em.slab(socket, octo, 0.085, back=False)
+    eye.add(Node('EyeMesh', em))
+    pupil = Node('Pupil', t=(0, 0, 0.085))
+    eye.add(pupil)
+    pm = Mesh('PupilMesh')
+    pm.slab(glow, [(math.cos(a) * 0.07, math.sin(a) * 0.07) for a in np.linspace(0, TAU, 8, endpoint=False)], 0.012, back=False)
+    pm.slab(core, [(math.cos(a) * 0.025 - 0.01, math.sin(a) * 0.025 + 0.01) for a in np.linspace(0, TAU, 6, endpoint=False)], 0.02, back=False)
+    pupil.add(Node('PupilMeshNode', pm))
+
+    # --- glyphs: little raised runes that glow, lower on the front face
+    gm = Mesh('Glyphs')
+    rng = np.random.default_rng(9)
+    x = -0.26
+    while x < 0.22:
+        for _ in range(rng.integers(2, 4)):
+            w_, h_ = rng.choice([0.025, 0.05]), rng.choice([0.025, 0.05, 0.075])
+            ox, oy = rng.uniform(0, 0.05), rng.uniform(0, 0.1)
+            gm.slab(glow, [(x + ox, 0.32 + oy), (x + ox + w_, 0.32 + oy), (x + ox + w_, 0.32 + oy + h_), (x + ox, 0.32 + oy + h_)],
+                    0.012, M(T(0, 0, 0.29 * 0.99 + 0.002), Rx(-lean)), back=False)
+        x += 0.1
+    body.add(Node('Glyphs', gm))
+
+    # --- three pebbles circling the obelisk (new for 3D; easy to delete)
+    orbit = Node('Orbit', t=(0, 0.75, 0))
+    body.add(orbit)
+    for i in range(3):
+        a = TAU * i / 3
+        pr = Mesh(f'Pebble{i}', OUTLINE * 0.7)
+        pr.rock(stone, 0.09, 40 + i)
+        orbit.add(Node(f'Pebble{i}', pr, t=(math.cos(a) * 0.62, 0.15 * math.sin(a * 2), math.sin(a) * 0.62)))
+
+    def idle(t):
+        return {'Body': {'t': (0, 0.06 * wave(t, 2.0), 0)},
+                'Orbit': {'r': (0, -360 * t / 4.0, 0)},
+                'Pupil': {'s': (1 + 0.12 * wave(t, 1.0),) * 3}}
+
+    def charge_bolt(t):           # 1.0 s: eye swells, obelisk rocks back, then snaps forward on the shot
+        k = min(t / 0.7, 1.0)
+        snap = max(0.0, (t - 0.7) / 0.3)
+        lean_ = -7 * k + 11 * math.sin(math.pi * snap) if t > 0.7 else -7 * k
+        sc = 1 + 0.9 * k if t <= 0.7 else 1.9 - 1.0 * snap
+        return {'Body': {'r': (lean_, 0, 0), 't': (0, 0.1 * k * (1 - snap), 0)},
+                'Pupil': {'s': (sc, sc, 1)},
+                'Orbit': {'r': (0, -360 * t / 4.0 - 200 * k, 0)}}
+
+    anims = [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
+    return root, anims
+
+
+# ===================================================================== Dune Burrower
+def dune_burrower():
+    plate_rows = ['#b2a182', '#91836d', '#815631', '#815631', '#815631', '#815631', '#604630', '#604630',
+                  '#4c2e21', '#4c2e21', '#2a1810', '#0d0809']
+    a = band_tile(plate_rows, 32, 5, speck={'#815631': '#604630', '#604630': '#4c2e21'})
+    rng = np.random.default_rng(6)
+    for x in rng.choice(32, 5, replace=False):          # plate seams
+        a[2:10, x] = hexc('#4c2e21')
+    plate = Material('burrower_plate', to_img(a))
+    crown = Material('burrower_crown', to_img(paint_noise(16, 16, ['#7a3a22', '#5a2a1a', '#a0522d', '#3a1a10'], [55, 25, 12, 8], 8)))
+    maw = Material('burrower_maw', to_img(paint_noise(8, 8, ['#6a1018', '#3a0a10', '#8a1a22'], [50, 35, 15], 2)), rough=0.5)
+    throat = Material('burrower_throat', flat('#1a0508'), rough=1.0)
+    tooth = Material('burrower_tooth', flat('#e8e0d0'), rough=0.6)
+    bone = Material('burrower_bone', to_img(paint_noise(8, 8, ['#b2a182', '#91836d', '#d0c4a8'], [55, 30, 15], 3)))
+    limb = Material('burrower_limb', to_img(paint_noise(8, 8, ['#815631', '#604630', '#4c2e21'], [50, 35, 15], 4)))
+    rubble = Material('burrower_rubble', stone_tile('#564d59', '#3c3d4d', '#737184', '#89777f', 13, cracks=1))
+
+    root = Node('DuneBurrower')
+    rm = Mesh('Rubble', OUTLINE)
+    for i, (x, z, r) in enumerate([(-0.55, 0.2, 0.2), (0.5, 0.3, 0.24), (0.2, -0.5, 0.18), (-0.35, -0.4, 0.15),
+                                   (0.05, 0.55, 0.12), (0.6, -0.15, 0.12)]):
+        rm.rock(rubble, r, 60 + i, T(x, r * 0.35, z))
+    # a low crater ring of sand-stone around the hole
+    rm.lathe(rubble, [(0.62, 0.0), (0.5, 0.12), (0.4, 0.06)], 9, cap_bottom=False, cap_top=False)
+    root.add(Node('Rubble', rm))
+
+    SEG_H = 12 / PX_PER_M          # one plate texture tall (0.3 m)
+    radii = [0.36, 0.35, 0.34, 0.32, 0.31, 0.29]
+    parent = root
+    segs = []
+    for i, r in enumerate(radii):
+        sm = Mesh(f'Seg{i}', OUTLINE)
+        # each plate flares at the top so the segments read as overlapping rings
+        sm.lathe(plate, [(r * 0.86, 0.0), (r * 0.95, SEG_H * 0.55), (r * 1.06, SEG_H * 0.9), (r * 0.9, SEG_H)], 7,
+                 cap_bottom=i == 0, cap_top=False, m=Ry(i * 23))
+        node = Node(f'Seg{i}', sm, t=(0, -0.12 if i == 0 else SEG_H * 0.92, 0), r=(-4 if i else -6, 0, 3 if i % 2 else -2))
+        parent.add(node); parent = node; segs.append(node)
+        if i in (1, 3):                 # pairs of jointed claws
+            for side in (-1, 1):
+                lm = Mesh(f'Claw{i}{"LR"[side > 0]}', OUTLINE * 0.7)
+                lm.tube(limb, [[0, 0, 0], [side * 0.22, 0.12, 0.02], [side * 0.36, 0.02, 0.06], [side * 0.46, 0.12, 0.08]],
+                        [0.055, 0.045, 0.035, 0.0], 4)
+                lm.tube(limb, [[side * 0.36, 0.02, 0.06], [side * 0.43, -0.06, 0.1]], [0.03, 0.0], 4)
+                node.add(Node(f'Claw{i}{"LR"[side > 0]}', lm, t=(side * r * 0.85, SEG_H * 0.5, 0.02)))
+
+    head = Node('Head', t=(0, SEG_H * 0.95, 0.04), r=(28, 0, 0))
+    parent.add(head)
+    hm = Mesh('HeadMesh', OUTLINE)
+    hm.ellipsoid(crown, 0.3, 0.28, 0.26, segs=8, rings=5, m=T(0, 0.22, -0.02))
+    # crown of five big spikes, fanned behind the mouth like the sprite's frill
+    for k, (ang, ln) in enumerate([(90, 0.55), (35, 0.42), (145, 0.42), (-5, 0.32), (185, 0.32)]):
+        a = math.radians(ang)
+        d = np.array([math.cos(a), math.sin(a), -0.55]); d /= np.linalg.norm(d)
+        base_c = np.array([0, 0.24, -0.05]) + d * 0.18
+        side_ = np.cross(d, [0, 0, 1.0]); side_ /= np.linalg.norm(side_)
+        thick = np.cross(d, side_)
+        tip = base_c + d * ln
+        b = [base_c + side_ * 0.12, base_c + thick * 0.05, base_c - side_ * 0.12, base_c - thick * 0.05]
+        for q in range(4):
+            hm.ptri(crown, b[q], b[(q + 1) % 4], tip)
+    head.add(Node('HeadMesh', hm))
+
+    mouth = Node('Maw', t=(0, 0.22, 0.2))
+    head.add(mouth)
+    mm = Mesh('MawMesh', OUTLINE * 0.6)
+    mm.lathe(maw, [(0.21, 0.0), (0.2, 0.07), (0.15, 0.09)], 8, m=Rx(90), cap_bottom=False, cap_top=False)
+    mm.lathe(throat, [(0.155, 0.085), (0.0, 0.02)], 8, m=Rx(90), cap_bottom=False, cap_top=False)
+    for k in range(10):               # a ring of teeth pointing into the throat
+        a = TAU * k / 10
+        u = np.array([math.cos(a), math.sin(a), 0.0])
+        base_c = u * 0.165 + np.array([0, 0, 0.085])
+        tip = u * 0.07 + np.array([0, 0, 0.06])
+        t1 = np.cross(u, [0, 0, 1.0]) * 0.035
+        mm.ptri(tooth, base_c + t1, base_c - t1, tip)
+        mm.ptri(tooth, base_c - t1, base_c + t1 + [0, 0, -0.02], tip)
+    mouth.add(Node('MawMesh', mm))
+
+    for side in (-1, 1):              # pale mandible arms that hug the mouth
+        mn = Mesh(f'Mandible{"LR"[side > 0]}', OUTLINE * 0.7)
+        mn.tube(bone, [[0, 0, 0], [side * 0.1, -0.12, 0.1], [side * 0.06, -0.3, 0.2], [side * -0.04, -0.36, 0.28]],
+                [0.045, 0.04, 0.03, 0.0], 4)
+        head.add(Node(f'Mandible{"LR"[side > 0]}', mn, t=(side * 0.24, 0.16, 0.12)))
+
+    def idle(t):
+        out = {}
+        for i in range(len(radii)):
+            out[f'Seg{i}'] = {'r': (2.5 * wave(t, 1.6, -i * 0.7), 0, 5 * wave(t, 1.6, -i * 0.6))}
+        out['Head'] = {'r': (3 * wave(t, 1.6, -4.5), 8 * wave(t, 3.2), 0)}
+        out['Maw'] = {'s': (1 + 0.06 * wave(t, 0.8),) * 3}
+        for side in 'LR':
+            out[f'Mandible{side}'] = {'r': (0, 0, (8 if side == 'L' else -8) * wave(t, 0.8))}
+        return out
+
+    def bite(t):                      # 0.8 s: rear back with the mouth wide, then snap forward
+        out = {}
+        if t < 0.45:
+            k = t / 0.45; lean, open_ = -6 * k, 1 + 0.45 * k
+        else:
+            k = min((t - 0.45) / 0.15, 1.0); back = max(0.0, (t - 0.6) / 0.2)
+            lean, open_ = -6 + 16 * k - 10 * back, 1.45 - 0.75 * k + 0.3 * back
+        for i in range(len(radii)):
+            out[f'Seg{i}'] = {'r': (lean * (0.4 + 0.15 * i), 0, 0)}
+        out['Maw'] = {'s': (open_, open_, 1)}
+        for side in 'LR':
+            out[f'Mandible{side}'] = {'r': (0, 0, (1 if side == 'L' else -1) * 25 * (open_ - 1))}
+        return out
+
+    return root, [Anim('idle', 3.2, idle), Anim('bite', 0.8, bite)]
+
+
+# ===================================================================== Scarab Swarmer
+def sand_scarab():
+    shell_rows = ['#141d13', '#225755', '#225755', '#2f6e6a', '#225755', '#141d13', '#672f21', '#a13a27',
+                  '#c13b1c', '#a13a27', '#672f21', '#141d13']
+    a = band_tile(shell_rows, 16, 21, speck={'#225755': '#141d13', '#a13a27': '#de5825'})
+    shell = Material('scarab_shell', to_img(a), rough=0.45)
+    thorax = Material('scarab_thorax', to_img(paint_noise(16, 16, ['#225755', '#141d13', '#2f6e6a', '#de5825'], [55, 25, 14, 6], 22)), rough=0.5)
+    leg = Material('scarab_leg', to_img(paint_noise(8, 8, ['#141d13', '#225755', '#1e3a2a'], [50, 25, 25], 23)))
+    horn_rows = ['#c13b1c', '#de5825', '#a13a27', '#de5825', '#f0a040', '#de5825']
+    horn = Material('scarab_horn', to_img(band_tile(horn_rows, 8, 24)))
+    wing = Material('scarab_wing', wing_tex(25), double=True)
+    membrane = Material('scarab_membrane', membrane_tex(), double=True)
+    eye = Material('scarab_eye', flat('#de5825'), emissive=(1.0, 0.45, 0.15), unlit=True)
+
+    root = Node('SandScarab')
+    body = Node('Body', t=(0, 0.85, 0))
+    root.add(body)
+
+    bm = Mesh('BodyMesh', OUTLINE)
+    # abdomen: an egg along -Z, rings around its length so the shell rows become stripes
+    bm.ellipsoid(shell, 0.3, 0.45, 0.24, segs=8, rings=6, m=M(T(0, 0.02, -0.2), Rx(90)))
+    bm.ellipsoid(thorax, 0.19, 0.17, 0.16, segs=7, rings=4, m=T(0, 0.05, 0.15))
+    bm.ellipsoid(thorax, 0.13, 0.11, 0.12, segs=6, rings=4, m=T(0, 0.02, 0.32))
+    rng = np.random.default_rng(3)
+    for k in range(7):                                  # spiny ridge on the back, like the sprite's bristles
+        z = -0.42 + k * 0.1
+        bm.tube(horn, [[0, 0.17 + 0.04 * math.sin(k), z], [rng.uniform(-0.03, 0.03), 0.27, z - 0.02]], [0.025, 0.0], 3)
+    for side in (-1, 1):
+        bm.ellipsoid(eye, 0.035, 0.035, 0.035, segs=5, rings=3, m=T(side * 0.09, 0.07, 0.42))
+    body.add(Node('BodyMesh', bm))
+
+    for side in (-1, 1):                                 # long curved horns / antennae
+        hn = Mesh(f'Horn{"LR"[side > 0]}', OUTLINE * 0.6)
+        pts = [[0, 0, 0], [side * 0.06, 0.1, 0.06], [side * 0.12, 0.22, 0.16], [side * 0.15, 0.28, 0.29],
+               [side * 0.12, 0.25, 0.39], [side * 0.07, 0.17, 0.42]]
+        hn.tube(horn, pts, [0.03, 0.027, 0.023, 0.018, 0.012, 0.0], 4)
+        body.add(Node(f'Horn{"LR"[side > 0]}', hn, t=(side * 0.06, 0.08, 0.38)))
+
+    for k, z in enumerate((0.22, 0.12, 0.02)):           # six legs, three per side
+        for side in (-1, 1):
+            nm = f'Leg{k}{"LR"[side > 0]}'
+            lg = Mesh(nm, OUTLINE * 0.6)
+            sp = (k - 1) * 0.12
+            lg.tube(leg, [[0, 0, 0], [side * 0.2, 0.08, sp * 0.6], [side * 0.32, -0.22, sp], [side * 0.36, -0.42, sp * 1.3]],
+                    [0.022, 0.019, 0.015, 0.0], 4)
+            body.add(Node(nm, lg, t=(side * 0.12, -0.04, z)))
+
+    # wings: a coloured upper pair and a grey membrane pair, hinged at the thorax
+    for side in (-1, 1):
+        for kind, mat, size, yaw in (('Wing', wing, (0.5, 0.95), 14), ('Membrane', membrane, (0.42, 0.85), 30)):
+            nm = f'{kind}{"LR"[side > 0]}'
+            wm = Mesh(nm)
+            w_, l_ = size
+            outline_pts = [(0, 0), (w_ * 0.5, -0.05), (w_, -l_ * 0.45), (w_ * 0.8, -l_), (w_ * 0.35, -l_ * 0.85), (0.02, -l_ * 0.3)]
+            if side < 0:
+                outline_pts = [(-x, y) for x, y in outline_pts][::-1]
+            wm.slab(mat, outline_pts, 0.0, M(Rx(90)), back=False)      # lie flat, pointing back (-Z)
+            hinge = Node(nm, wm, t=(side * 0.08, 0.16 + (0.02 if kind == 'Wing' else 0.0), 0.12),
+                         r=(28, side * yaw, side * 30))
+            body.add(hinge)
+
+    def fly(t):                     # 0.5 s loop, wings beat 6 times
+        out = {'Body': {'t': (0, 0.05 * wave(t, 0.5), 0), 'r': (3 * wave(t, 0.5, 1.0), 0, 2 * wave(t, 0.5, 2.0))}}
+        for side, sg in (('L', -1), ('R', 1)):
+            out[f'Wing{side}'] = {'r': (0, 0, sg * 40 * wave(t, 0.5 / 6))}
+            out[f'Membrane{side}'] = {'r': (0, 0, sg * 50 * wave(t, 0.5 / 6, 0.8))}
+            for k in range(3):
+                out[f'Leg{k}{side}'] = {'r': (6 * wave(t, 0.5, k), 0, sg * 6 * wave(t, 0.5, k + 1))}
+            out[f'Horn{side}'] = {'r': (4 * wave(t, 0.25, 0.5), 0, 0)}
+        return out
+
+    def dive_windup(t):            # 0.6 s: rears up nose-high, wings flare and buzz faster
+        k = min(t / 0.6, 1.0)
+        out = {'Body': {'t': (0, 0.25 * k, -0.15 * k), 'r': (-35 * k, 0, 0)}}
+        for side, sg in (('L', -1), ('R', 1)):
+            out[f'Wing{side}'] = {'r': (0, sg * 20 * k, sg * (35 * k + 25 * wave(t, 0.06)))}
+            out[f'Membrane{side}'] = {'r': (0, sg * 25 * k, sg * (40 * k + 30 * wave(t, 0.06, 0.8)))}
+            for i in range(3):
+                out[f'Leg{i}{side}'] = {'r': (40 * k, 0, sg * 10 * k)}
+            out[f'Horn{side}'] = {'r': (-15 * k, 0, 0)}
+        return out
+
+    return root, [Anim('fly', 0.5, fly, fps=48), Anim('dive_windup', 0.6, dive_windup, fps=48)]
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies')
+    os.makedirs(out, exist_ok=True)
+    for name, fn in (('sand_sentry', sand_sentry), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
+        root, anims = fn()
+        J = write_glb(os.path.join(out, name + '.glb'), root, anims)
+        tris = sum(J['accessors'][p['attributes']['POSITION']]['count'] for m in J['meshes'] for p in m['primitives']) // 3
+        print(f'{name}.glb  nodes={len(J["nodes"])}  tris={tris} (incl. outline)  anims={[a.name for a in anims]}')
+
+
+if __name__ == '__main__':
+    main()
