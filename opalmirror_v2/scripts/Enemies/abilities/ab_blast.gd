@@ -5,6 +5,8 @@ const CHARGE := preload("res://audio/sfx/enemy/sentry_ring_charge.wav")
 const IMPACT := preload("res://audio/sfx/enemy/sentry_ring_slam.wav")
 const WAVE := preload("res://scripts/World/shockwave.gd")
 const SAND := Color(0.95, 0.71, 0.38)
+const SHARD := preload("res://assets/models/fx/sentry_shard.glb")
+const CRACK := Color(1.0, 0.25, 0.18)          # the sentry's bleeding red
 const SPEED := 8.0
 const REACH := 4.5
 const SLAM := 0.16
@@ -67,6 +69,8 @@ func process(delta: float):
 	enemy.get_parent().add_child(_wave)
 	_wave.setup(origin, SPEED, REACH, enemy.attack_damage * damage_mult, enemy)
 	_wave.set_color(SAND)
+	if enemy.has_node("Model"):
+		_wave.use_shards(SHARD, CRACK)          # 3D style: a ring of the sentry's red stone bursting from the floor
 	_cue.stop()
 	_cue.stream = IMPACT
 	_cue.play()
