@@ -739,7 +739,15 @@ func movement(kind: String) -> void:
 	move_origin = player.global_position
 	_last_move = kind
 	_last_move_ago = 0.0
-	if armed or phase == "glance":
+	var utility_spell := kind in ["blink", "ward"]
+	if armed:
+		if utility_spell and not primed_spell_slot().is_empty():
+			# Convert the spent scroll window into the utility spell's weapon follow-up.
+			_armed_ctx = _move_special(kind)
+			_armed_spell_slot = ""
+			_armed_t = 0.0
+		return
+	if phase == "glance":
 		return
 	if phase in ["follow", "hold", "ret"] and not _can_chain():
 		return       # after a string's last step the move is just a move until the weapon is back at
@@ -749,8 +757,6 @@ func movement(kind: String) -> void:
 	if Game.player_class == "arcanist" and Game.stats.staff:
 		if kind in ItemDB.MOVEMENT_SCROLL_SLOTS:
 			spell_slot = kind
-		elif kind in ["blink", "ward"]:
-			spell_slot = "dash"
 	var can_prime := ctx != "" or spell_slot != ""
 	if _spell_cue != -INF:
 		var next := step_i + 1

@@ -91,7 +91,7 @@ func _slot_list() -> Array:
 	match Game.player_class:
 		"guardian": out += ["face", "rim", "emblem", "sgem"]
 		"grappler": out += ["hook", "chain", "glove", "sgem"]
-		"arcanist": out += ["staff", "scroll1", "scroll2", "scroll3", "scroll_utility", "sgem"]
+		"arcanist": out += ["staff", "scroll1", "scroll2", "scroll3", "sgem"]
 	return out
 
 func _slot_kind(slot: String) -> String:

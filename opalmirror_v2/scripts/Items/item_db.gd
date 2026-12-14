@@ -208,8 +208,7 @@ const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Co
 	"desc": "The staff's own spell: a plain bolt (70% weapon damage)."}
 
 
-## Name/colour for any castable spell id (a scroll type, or "arcane"; "blink" is built in now
-## but keeps its scroll entry, with drop weight 0, for its name/colour and old saves).
+## Name and colour for any castable scroll or the staff's Arcane Bolt.
 static func spell_info(kind: String) -> Dictionary:
 	return ARCANE_BOLT if kind == "arcane" else SCROLLS[kind]
 
@@ -224,7 +223,6 @@ const SCROLLS := {
 	"stone": {"name": "Scroll of Stone Fist", "spell": "Stone Fist", "color": Color(0.8, 0.65, 0.45),
 		"desc": "The ground erupts where you aim a moment later (140% in an area), staggering."},
 	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
-		"weight": 0.0,
 		"desc": "Teleport to where you aim, up to 7 m away (and at most 1.5 m higher)."},
 	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
 		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
@@ -252,7 +250,7 @@ const CLASSES := {
 		"desc": "Hook walls to zip or enemies to pull them close. Follow a grapple with a lunging strike.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
-		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt and Blink",
+		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt",
 		"desc": "Assign spells to dash, jump and slide. Cast after moving to link spells into combos. Weapon hits deal 80% damage.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
@@ -280,7 +278,6 @@ const SLOT_DEFS := {
 	"scroll1": {"kind": "scroll", "label": "Dash", "required": false},
 	"scroll2": {"kind": "scroll", "label": "Jump", "required": false},
 	"scroll3": {"kind": "scroll", "label": "Slide", "required": false},
-	"scroll_utility": {"kind": "scroll", "label": "Utility", "required": false},
 	"sgem": {"kind": "gem", "label": "gem", "required": false},
 	"flask": {"kind": "flask", "label": "flask", "required": false},
 }
@@ -290,11 +287,7 @@ static func slot_accepts(slot: String, item) -> bool:
 		return false
 	if item == null:
 		return true
-	if SLOT_DEFS[slot].kind != item.kind:
-		return false
-	if item.kind == "scroll":
-		return item.type == "ward" if slot == "scroll_utility" else item.type not in ["ward", "blink"]
-	return true
+	return SLOT_DEFS[slot].kind == item.kind
 
 
 ## Random bonus pool: id -> [label format, min, max]
@@ -533,7 +526,7 @@ const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "gem": "Gem", "armo
 const SLOT_LABELS := {"head": "head", "haft": "shaft", "gem": "gem", "armor": "armor", "boots": "boots",
 	"face": "shield face", "rim": "shield rim", "emblem": "shield emblem", "sgem": "off-hand gem",
 	"hook": "hook", "chain": "chain", "glove": "glove",
-	"staff": "staff", "scroll1": "Dash", "scroll2": "Jump", "scroll3": "Slide", "scroll_utility": "Utility", "flask": "flask"}
+	"staff": "staff", "scroll1": "Dash", "scroll2": "Jump", "scroll3": "Slide", "flask": "flask"}
 
 ## Damage reduction from an armour total.
 static func armor_dr(armor: float) -> float:
@@ -610,13 +603,14 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			out.append("[color=%s]%s[/color]" % [dim, sf.desc])
 			out.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
 			out.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
-			out.append("[b]%s socket[/b]  +%d%% spell damage" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
+			out.append("[b]%s socket[/b]  +%d%% spell power" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
 			out.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
 		"scroll":
 			var sc: Dictionary = SCROLLS[item.type]
 			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
-			if not item.get("rusted", false):
-				out.append("[color=%s]Rarer scrolls hit harder (+%d%%). Needs a staff slot.[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
+			out.append("[color=%s]Fits Dash, Jump or Slide.[/color]" % dim)
+			if item.type != "blink" and not item.get("rusted", false):
+				out.append("[color=%s]Scroll power +%d%%[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
 		"hook":
 			var hk: Dictionary = HOOKS[item.type]
 			var head_txt := "Every hook" if item.type == "grapnel" else "On an enemy"
@@ -964,14 +958,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				s.spell_mults.append(mult)
 			var bonus := 1.0 + staff_socket_bonus(staff) if STAFFS[staff.type].boost == move else 1.0
 			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus}
-		var utility = equipped.get("scroll_utility")
-		if utility != null and slot_accepts("scroll_utility", utility):
-			scrolls.append(utility)
-			s.spells.append(utility.type)
-			s.spell_mults.append(scroll_mult(utility))
 		s.spells.append("arcane")       # the staff's own spells, always available
-		s.spell_mults.append(1.0)
-		s.spells.append("blink")
 		s.spell_mults.append(1.0)
 		if sgem != null:
 			s.mgem = sgem.type

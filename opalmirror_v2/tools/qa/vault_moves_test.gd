@@ -54,6 +54,10 @@ func _physics_process(delta: float) -> bool:
 				_p = get_first_node_in_group("Player")
 				_d.sandbox_movement_range()
 				_game.god = false
+				if _game.player_class == "arcanist":
+					var items = load("res://scripts/Items/item_db.gd")
+					_game.equipped.scroll1 = items.make_item("scroll", "blink", 0, 1)
+					_game.recalc()
 				_phase = "start"
 		"start":
 			if _scen.is_empty():

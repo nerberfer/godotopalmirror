@@ -264,7 +264,9 @@ func _pick_tall_rooms() -> void:
 	if vault_room < 0:
 		return
 	vault = JumpPuzzle.new()
-	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class)
+	var has_blink: bool = "blink" in Game.stats.spells or Game.bag.any(func(item):
+		return item != null and item.kind == "scroll" and item.type == "blink")
+	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class, has_blink)
 	if vault.ok:
 		tall_rooms[vault_room] = maxf(vault.height, ROOM_HEIGHT)
 	else:

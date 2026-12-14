@@ -32,24 +32,36 @@ func _test(game, p) -> void:
 	var physical: Dictionary = game.stats.movement_spells
 	_check("all three empty sockets cast Arcane Bolt at the start",
 			physical.dash.kind == "arcane" and physical.jump.kind == "arcane" and physical.slide.kind == "arcane")
+	_check("Arcane Bolt is the only inherent staff spell", game.stats.spells == ["arcane"])
 	var fire: Dictionary = items.make_item("scroll", "firebolt", 0, 1)
 	var frost: Dictionary = items.make_item("scroll", "frost", 0, 1)
 	var ward: Dictionary = items.make_item("scroll", "ward", 0, 1)
 	game.bag[0] = fire
 	game.bag[1] = frost
+	var blink: Dictionary = items.make_item("scroll", "blink", 0, 1)
 	game.bag[2] = ward
+	game.bag[3] = blink
 	game.equip_from_bag(0, "scroll1")
 	game.equip_from_bag(1, "scroll3")
+	for slot in items.MOVEMENT_SCROLL_SLOTS.values():
+		_check(slot + " accepts Ward and Blink", items.slot_accepts(slot, ward) and items.slot_accepts(slot, blink))
 	game.equip_from_bag(2, "scroll2")
-	_check("utility scroll cannot occupy a movement socket",
-			game.equipped.get("scroll2") == null and game.bag[2] == ward)
-	game.equip_from_bag(2)
-	_check("Ward quick-equips to Utility and stays on the regular wheel",
-			game.equipped.scroll_utility == ward and "ward" in game.stats.spells)
+	game.equip_from_bag(3, "scroll3")
+	_check("equipped Ward and Blink appear on the wheel and in their assigned movement routes",
+			p._staff_spell("jump").kind == "ward" and p._staff_spell("slide").kind == "blink"
+			and "blink" in game.stats.spells and "ward" in game.stats.spells)
+	p.spell_idx = game.stats.spells.find("blink")
+	_check("neutral cast can select equipped Blink", p._staff_spell("").kind == "blink")
+	game.unequip("scroll2")
+	game.unequip("scroll3")
+	game.equipped.scroll3 = frost
+	game.recalc()
+	_check("unequipping Ward and Blink removes them from the wheel",
+			"ward" not in game.stats.spells and "blink" not in game.stats.spells)
 	var ui = load("res://scripts/UI/inventory_ui.gd").new()
 	root.add_child(ui)
 	_check("inventory has named sockets instead of assignment menus",
-			ui._equip.has("scroll1") and ui._equip.has("scroll2") and ui._equip.has("scroll3") and ui._equip.has("scroll_utility")
+			ui._equip.has("scroll1") and ui._equip.has("scroll2") and ui._equip.has("scroll3") and not ui._equip.has("scroll_utility")
 			and items.SLOT_DEFS.scroll1.label == "Dash" and items.SLOT_DEFS.scroll2.label == "Jump"
 			and items.SLOT_DEFS.scroll3.label == "Slide")
 	_check("all staff types get a 15 percent common socket bonus",
@@ -68,8 +80,6 @@ func _test(game, p) -> void:
 			and is_equal_approx(game.stats.movement_spells.dash.mult, items.scroll_mult(fire)))
 	game.equipped.staff = staff
 	game.recalc()
-	p.spell_idx = game.stats.spells.find("blink")
-	_check("regular cast uses selected utility", p._staff_spell("").kind == "blink")
 	var expected := {"dash": "firebolt", "jump": "arcane", "slide": "frost"}
 	for slot in expected:
 		m.cancel()
@@ -93,13 +103,25 @@ func _test(game, p) -> void:
 	game.player_class = "arcanist"
 	_check("weapon damage is still 80 percent", is_equal_approx(float(arcanist.damage), float(full.damage) * 0.8))
 
-	for move in ["ward", "blink"]:
+	for scroll in [ward, blink]:
+		game.equipped.scroll2 = scroll
+		game.recalc()
 		m.cancel()
-		var cast: bool = spells.cast(p, move, 1.0)
-		_check(move + " is a regular utility cast that primes the dash slot",
-				cast and m.primed_spell_slot() == "dash" and m._armed_ctx == move)
+		m.movement("jump")
+		var route_spell: Dictionary = p._staff_spell(m.staff_spell_route())
+		var cast: bool = spells.cast(p, route_spell.kind, route_spell.mult)
+		_check(scroll.type + " spends the movement spell opening without adding a damage link",
+				cast and route_spell.kind == scroll.type and m.primed_spell_slot().is_empty()
+				and m._armed_ctx == scroll.type and m._spell_pending == 0)
 		m.press()
-		_check(move + " can still prime a lunging weapon strike", m._ctx == move and m._surge_dist > 0.0)
+		_check(scroll.type + " primes a lunging weapon strike", m._ctx == scroll.type and m._surge_dist > 0.0)
+
+	var vault = load("res://scripts/World/jump_puzzle.gd").new()
+	vault.cls = "arcanist"
+	vault.floor_n = 5
+	_check("vault does not require Blink before the scroll is available", "grate" not in vault._deck())
+	vault._has_blink = true
+	_check("vault can still use a grate once Blink is available", "grate" in vault._deck())
 
 	m.cancel()
 	_on_weapon_beat(m)
