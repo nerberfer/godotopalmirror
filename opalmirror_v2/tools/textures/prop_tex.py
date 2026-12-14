@@ -20,3 +20,5 @@ base_arg = sys.argv[6] if len(sys.argv) > 6 else '205,192,165'   # pale dry bone
 base = mean if base_arg == 'own' else np.array([float(v) for v in base_arg.split(',')], np.float32)
 a = (a - mean) * (1 - wash) + base                        # the variation, scaled, round the base colour
 Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).quantize(colours, dither=Image.Dither.NONE).convert('RGB').save(out)
+# wood.png: Wood049 (grey weathered timber), its own colour, variation lifted, 8 colours.
+#   python3 prop_tex.py <Wood049_1K-PNG_Color.png> wood.png 1.5 -0.5 8 own

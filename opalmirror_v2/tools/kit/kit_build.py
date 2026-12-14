@@ -1113,7 +1113,78 @@ ROCKS = {   # (merged into PIECES below; chamfered at 70 deg only, as approved)
         + rock((0.85, 0.3, 0), (0.2, 0.17, 0.1), 85, cuts=6, rise=0.1)),
 }
 
+# ---------------- wall ledges (2026-12-14) ----------------
+# Ledges that stand out from a wall over a drop, for jump paths (chasm halls: RuinBuilder.
+# _chasm_ledges). A full piece is 2.8 m along the wall, a half 1.4 m; 1.1 m deep.
+LEDGE_W = 2.8
+LEDGE_D = 1.1
+
+def ledge_stone(w=LEDGE_W, d=LEDGE_D):
+    """A stone ledge on carved corbels. Origin at the middle of its top surface's wall edge;
+    it juts out along -Y."""
+    m = M()
+    m.box((0, -d / 2, -0.15), (w / 2, d / 2, 0.15))
+    m.box((0, -d - 0.04, -0.21), (w / 2, 0.05, 0.08))                                      # drip moulding
+    n = 3 if w > 2.0 else 2
+    for i in range(n):
+        x = -w / 2 + 0.35 + i * (w - 0.7) / max(n - 1, 1)
+        for k in range(3):
+            dk = d * 0.85 * (1.0 - k * 0.3)
+            m.box((x, -dk / 2, -0.3 - 0.11 - k * 0.22), (0.2 - k * 0.03, dk / 2, 0.11))
+    return m
+
+def ledge_gallery(w=LEDGE_W, d=LEDGE_D + 0.2):
+    """What's left of a fallen gallery: a deck stub broken off at one end, its bracket, and a
+    stretch of balustrade along its side (never along the front: that edge is mantled).
+    Origin at the middle of its top surface's wall edge; it juts out along -Y."""
+    m = M()
+    whole = w * 0.78
+    x0 = -w / 2
+    m.box((x0 + whole / 2, -d / 2, -0.175), (whole / 2, d / 2, 0.175))
+    m.box((x0 + whole / 2, -d - 0.06, -0.12), (whole / 2, 0.06, 0.12))                      # fascia
+    # the broken end: a few blocks of deck still hanging on, shorter toward the front
+    for k, (len_k, dep_k) in enumerate(((0.32, 0.95), (0.2, 0.6), (0.12, 0.3))):
+        xs = x0 + whole + sum(l for l, _ in ((0.32, 0.95), (0.2, 0.6), (0.12, 0.3))[:k])
+        m.box((xs + len_k / 2, -d * dep_k / 2, -0.175 - k * 0.03), (len_k / 2, d * dep_k / 2, 0.175 - k * 0.03),
+              tilt=Vector((0, 0.04 * (k + 1), 0)))
+    for k, (dd, hh) in enumerate(((d * 0.9, 0.3), (d * 0.62, 0.35), (d * 0.36, 0.35))):
+        z = -0.35 - sum(h for _, h in ((d * 0.9, 0.3), (d * 0.62, 0.35), (d * 0.36, 0.35))[:k])
+        m.box((x0 + 0.45, -dd / 2, z - hh / 2), (0.3, dd / 2, hh / 2))                       # bracket
+    # balustrade along the unbroken side
+    xr = x0 + 0.12
+    m.box((xr, -d / 2, 0.9), (0.08, d / 2 - 0.05, 0.06))                                    # rail
+    m.box((xr, -d / 2, 0.06), (0.09, d / 2 - 0.05, 0.06))                                   # plinth
+    for k in range(4):
+        y = -0.15 - k * (d - 0.3) / 3
+        m.box((xr, y, 0.48), (0.05, 0.05, 0.36))
+    return m
+
+def ledge_timber(w=LEDGE_W, d=LEDGE_D):
+    """A timber platform: planks on beams set into the wall, propped by struts, one plank
+    split off short. Origin at the middle of its top surface's wall edge; it juts out
+    along -Y. (Wood: the builder gives it the timber material.)"""
+    m = M()
+    n = 5
+    pd = d / n
+    for k in range(n):
+        y = -pd * (k + 0.5)
+        short = 0.55 if k == n - 2 else 0.0
+        lx = w - short
+        m.box((-w / 2 + lx / 2, y, -0.04), (lx / 2, pd / 2 - 0.012, 0.04))
+    for x in (-w / 2 + 0.25, 0.0, w / 2 - 0.25):
+        m.box((x, -(d + 0.04) / 2, -0.17), (0.09, (d + 0.04) / 2, 0.09))                   # beams (not past the planks: heads catch on them)
+        # a strut from the wall up to the beam's end
+        L = math.hypot(d * 0.85, 0.9)
+        m.box((x, -d * 0.425, -0.26 - 0.45), (0.06, L / 2, 0.06), tilt=Vector((-math.atan2(0.9, d * 0.85), 0, 0)))
+    return m
+
 PIECES = {
+    'ledge_stone': lambda: ledge_stone(),
+    'ledge_stone_half': lambda: ledge_stone(LEDGE_W / 2),
+    'ledge_gallery': lambda: ledge_gallery(),
+    'ledge_gallery_half': lambda: ledge_gallery(LEDGE_W / 2),
+    'ledge_timber': lambda: ledge_timber(),
+    'ledge_timber_half': lambda: ledge_timber(LEDGE_W / 2),
     'pier_base': pier_base, 'pier_shaft': pier_shaft, 'pier_capital': pier_capital,
     'pier_broken_a': lambda: broken_shaft('pier', 0), 'pier_broken_b': lambda: broken_shaft('pier', 1), 'pier_broken_c': lambda: broken_shaft('pier', 2),
     'column_base': column_base, 'column_shaft': column_shaft, 'column_capital': column_capital,

@@ -857,6 +857,11 @@ func _setup() -> void:
 				if look_kind == "chasm":
 					shots.append([c - ax * 10.5 + ac * 4.0 + Vector3.UP * 0.2, c + Vector3.DOWN * 6.0])     # at the edge, down into it
 					shots.append([c - ax * 9.0 + ac * (hw - 1.2), c + ax * 6.0 + ac * (hw - 1.2)])         # along a gallery
+					var g2: float = float(sp.gap) * 0.5
+					for sd in sp.get("chasm_ledges", {}):                                                   # along each ledge path, from both ends
+						for e: float in [-1.0, 1.0]:
+							shots.append([c + ax * e * (g2 + 2.5) + ac * sd * (hw - 3.5) + Vector3.UP * 0.6, c - ax * e * (g2 * 0.1) + ac * sd * hw + Vector3.UP * 1.0])
+						shots.append([c + ac * -sd * (hw - 3.0) + Vector3.UP * 0.5, c + ac * sd * hw + Vector3.UP * 1.5])                # straight across at it
 				break
 			for sp in rg.spaces:
 				if sp.kind != "great" or look_kind != "great":

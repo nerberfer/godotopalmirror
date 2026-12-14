@@ -276,7 +276,22 @@ static func _emit_smooth(st: SurfaceTool) -> void:
 			st.add_vertex(v)
 
 
+var _wood_mat: StandardMaterial3D = null
 var _iron_mat: StandardMaterial3D = null
+
+## timber kit pieces (ledge_timber): grey weathered wood, mapped on the piece itself so the
+## grain runs along its planks whichever way it's turned
+func _wood_kit_mat() -> StandardMaterial3D:
+	if _wood_mat == null:
+		_wood_mat = StandardMaterial3D.new()
+		_wood_mat.albedo_texture = load("res://assets/textures/props/wood.png")
+		_wood_mat.uv1_triplanar = true
+		_wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		_wood_mat.roughness = 0.95
+		_wood_mat.vertex_color_use_as_albedo = true
+		_wood_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _wood_mat
+
 
 func _iron_kit_mat() -> StandardMaterial3D:
 	if _iron_mat == null:
@@ -339,7 +354,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _mat("kit", tex)
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -1885,20 +1900,28 @@ func _chasm(s: Dictionary) -> void:
 		nospawn.append([Vector2(mid.x, mid.z), pitch * 0.6 + 1.0])
 	for k in range(1, n_sp):
 		_pillar("pier", at.call(-gh + k * pitch, 0, -D), D - 0.5, false, -float(s.angle))   # (height above its own base, deep in the chasm)
-	# balustrades along both edges of the chasm, wall to wall, open only at the bridge (the
-	# one way over)
+	# ledges along the side walls over the drop: a jump path across beside the bridge
+	var ledges := _chasm_ledges(s, at, ac, gh, hw)
+	# balustrades along both edges of the chasm, wall to wall, open at the bridge and where
+	# a ledge path starts against a side wall
 	for half: float in [-1.0, 1.0]:
 		var n_b := int(floor((W - 0.6) / 2.0))
 		for k in n_b:
 			var v := -n_b * 1.0 + (k + 0.5) * 2.0
 			if absf(v) < 2.5:
 				continue
+			if absf(v) > hw - 2.6 and ledges.has(signf(v)):
+				continue
 			_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v)))
 	# torches along the side walls, over both floors and above the drop
 	for sd: float in [-1.0, 1.0]:
 		for u: float in [-hl + 4.0, -gh - 3.0, -gh * 0.5, 0.0, gh * 0.5, gh + 3.0, hl - 4.0]:
 			if not _near_door(s, Vector2(at.call(u, sd * hw).x, at.call(u, sd * hw).z), RuinGraph.DOOR_W):
-				_torch(at.call(u, sd * hw), -ac * sd)
+				var on_ledge := false                              # (a ledge takes the torch's place)
+				for l: Array in ledges.get(sd, []):
+					on_ledge = on_ledge or absf(u - float(l[0])) < float(l[1]) * 0.5 + 0.6
+				if not on_ledge:
+					_torch(at.call(u, sd * hw), -ac * sd)
 	_void_bands.append([c, ax, gh])
 	_barrel_vault(c, ax, ac, L, W, spring, 4.2, y)
 	_void_bands.clear()
@@ -1907,6 +1930,118 @@ func _chasm(s: Dictionary) -> void:
 	var apex_h := spring + arch_pt(0.5, W, 0.62).y
 	for u: float in [-gh * 0.55, 0.0, gh * 0.55]:               # three along the long bridge
 		braziers.append([at.call(u, 0, apex_h), apex_h - 8.0, _group])
+
+
+const CHASM_PATH_CHANCE := 0.4                 # chasm halls with a ledge path along a side wall
+const CHASM_PATH_BOTH := 0.1                   # ... of those, the rare one with a path on both walls
+## The jumps a chasm ledge path is built from: [kind, weight, gap (m of air), rise (m up to
+## the next ledge)]. Sized from tools/qa/ledge_path_test.gd's envelopes, leaving each jump
+## out of reach of the simpler moves:
+##   hop       a running jump (a breather)
+##   kick      too high for a running jump (it tops out about 2 m up with the mantle): jump,
+##             kick off the side wall near the top, mantle on
+##   kickdash  too far and too high for a jump and a kick: jump, kick off the wall (it hands
+##             your air dash back), air dash
+##   dash      too far for a running jump (6 m): a dash jump, or a jump and an air dash
+const CHASM_CLIMBS := [
+	["kick", 2.0, Vector2(3.0, 4.2), Vector2(2.5, 2.8)],
+	["kickdash", 1.5, Vector2(7.2, 8.0), Vector2(2.2, 2.4)],
+	["hop", 0.8, Vector2(2.2, 3.2), Vector2(-0.4, 0.4)],
+]
+const CHASM_MIDDLE := ["dash", 0.0, Vector2(7.5, 9.0), Vector2(-0.4, 0.4)]
+const CHASM_LEDGE_TOP := 5.0                    # highest a ledge top goes above the floor
+
+## Some chasm halls get a ledge path along one side wall (rarely both): stone ledges on
+## corbels or timber platforms over the drop, a 2.8 m piece or a 1.4 m half. It is hard from
+## both ends: from each floor it climbs (wall kicks, kick and dash; at most one easy hop) to
+## a high ledge, and the two high ledges are a dash apart in the middle, so whichever way you
+## cross, you climb with the wall and dash over before dropping down the other side.
+## Returns {side: [[u, width, height, kind], ...]} for the torches and balustrades.
+func _chasm_ledges(s: Dictionary, at: Callable, ac: Vector3, gh: float, hw: float) -> Dictionary:
+	var out := {}
+	s.chasm_ledges = out                                      # (tests jump them)
+	if rng.randf() >= CHASM_PATH_CHANCE and OS.get_environment("CHASM_PATH") == "":   # (CHASM_PATH=1: always, for looking at them)
+		return out
+	var sides := [-1.0 if rng.randf() < 0.5 else 1.0]
+	if rng.randf() < CHASM_PATH_BOTH:
+		sides = [-1.0, 1.0]
+	for sd: float in sides:
+		var style := "ledge_stone" if rng.randf() < 0.5 else "ledge_timber"
+		var halves := []
+		var mid := 0.0
+		for attempt in 400:
+			halves = [_climb_half(), _climb_half()]
+			if halves[0].is_empty() or halves[1].is_empty():
+				continue
+			mid = 2.0 * gh - _half_len(halves[0]) - _half_len(halves[1])
+			var dh: float = halves[1][-1][2] - halves[0][-1][2]
+			if mid >= CHASM_MIDDLE[2].x and mid <= CHASM_MIDDLE[2].y and absf(dh) <= CHASM_MIDDLE[3].y:
+				break
+			halves = []
+		if halves.is_empty():
+			continue
+		var list := []
+		for e: int in 2:                                       # each half from its own floor's edge
+			var dir := -1.0 if e == 0 else 1.0
+			var u := 0.0
+			for p: Array in halves[e]:
+				var w: float = p[1]
+				u += float(p[0]) + w * 0.5
+				var piece := style + ("_half" if w < 2.0 else "")
+				var bz: Vector3 = -ac * sd
+				var uu := dir * (gh - u)
+				_kit(piece, Transform3D(Basis(Vector3.UP.cross(bz), Vector3.UP, bz), at.call(uu, sd * hw, float(p[2]))))
+				list.append([uu, w, float(p[2]), p[3]])
+				u += w * 0.5
+		out[sd] = list
+		if OS.get_environment("CHASM_PATH") != "":
+			var desc := func(h: Array) -> String:
+				return ", ".join(h.map(func(p): return "%s %.1f m -> +%.1f" % [p[3], p[0], p[2]]))
+			print("CHASM PATH %s side %d: from one end %s | dash %.1f m | from the other %s" % [style, sd, desc.call(halves[0]), mid, desc.call(halves[1])])
+	return out
+
+
+## one end of a ledge path, from the floor's edge out over the drop: 1-3 jumps, at least one
+## of them a climb (kick or kickdash), at most one hop, rising to a high ledge (at least
+## 2.2 m up, under CHASM_LEDGE_TOP). [[gap, width, height, kind], ...], or [] if it failed.
+func _climb_half() -> Array:
+	var plan := []
+	var h := 0.0
+	var climbs := 0
+	var hops := 0
+	for k in rng.randi_range(1, 3):
+		var ok := []
+		var total := 0.0
+		for j: Array in CHASM_CLIMBS:
+			if h + j[3].y > CHASM_LEDGE_TOP or (j[0] == "hop" and (hops > 0 or h + j[3].x < -0.4)):
+				continue
+			ok.append(j)
+			total += float(j[1])
+		if ok.is_empty():
+			break
+		var r := rng.randf() * total
+		var j: Array = ok[-1]
+		for q: Array in ok:
+			r -= float(q[1])
+			if r <= 0.0:
+				j = q
+				break
+		h = snappedf(h + rng.randf_range(j[3].x, j[3].y), 0.1)
+		plan.append([rng.randf_range(j[2].x, j[2].y), 1.4 if rng.randf() < 0.3 else 2.8, h, j[0]])
+		if j[0] == "hop":
+			hops += 1
+		else:
+			climbs += 1
+	if climbs == 0 or h < 2.2:
+		return []
+	return plan
+
+
+func _half_len(plan: Array) -> float:
+	var n := 0.0
+	for p: Array in plan:
+		n += float(p[0]) + float(p[1])
+	return n
 
 
 ## A whole great pier, base to capital (top = the capital's foot, absolute height).
