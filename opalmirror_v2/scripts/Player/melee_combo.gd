@@ -479,6 +479,16 @@ func spell_landed(string_id: int, damage: float) -> void:
 		_add_score(damage)
 
 
+## The string a status applied right now belongs to (0: no string going). Its damage-over-time
+## ticks count toward that string's score while it is still the current one (EnemyStatus).
+func status_string() -> int:
+	return _string_serial if (phase != "" or armed or _string_hits > 0) else 0
+
+
+func status_landed(string_id: int, damage: float) -> void:
+	spell_landed(string_id, damage)
+
+
 ## Keep weapon step one available for the first swing after a spell opener.
 func _open_spell_string() -> void:
 	step_i = -1
@@ -1617,7 +1627,7 @@ func _gem_on_hit(enemy: Enemy, dmg: float) -> void:
 	if _finisher and _aff("c_ignite") > 0.0:
 		enemy.apply_burn(dmg * _aff("c_ignite") / 100.0, IGNITE_TIME)
 	if _step_counter and _step_counter_kind != "block" and _aff("c_chill") > 0.0:
-		enemy.apply_slow(_aff("c_chill") / 100.0, CHILL_TIME)
+		enemy.apply_chill(_aff("c_chill") / 100.0, CHILL_TIME)
 
 
 ## Gem triggers once per step: a Flawless hit shocks enemies near the one it struck; a counter heals.
@@ -1629,15 +1639,19 @@ func _gem_on_step(landed: Array, dmg: float) -> void:
 	var src: Enemy = landed[0]
 	var from: Vector3 = src.center()
 	var zapped := false
+	# arcs pass on through charged enemies (EnemyStatus.arc), and Charge what they hit
+	var hit := {}
+	for x in landed:
+		hit[x] = true
 	for n in player.get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
-		if e == null or e.is_dead or landed.has(e) or e.center().distance_to(from) > SHOCK_RADIUS:
+		if e == null or e.is_dead or hit.has(e) or e.center().distance_to(from) > SHOCK_RADIUS:
 			continue
-		var hp_was: float = e.health_component.health
-		e.take_hit(Attack.new(dmg * _aff("c_shock") / 100.0, player, 0.0))
-		_add_score(hp_was - e.health_component.health)
-		Spells._beam(player.get_parent(), from, e.center(), SHOCK_COLOR)
+		EnemyStatus.arc(src, e, dmg * _aff("c_shock") / 100.0, player, hit, SHOCK_COLOR)
 		zapped = true
+	for x in hit.keys():
+		if not landed.has(x) and is_instance_valid(x) and not x.is_dead:
+			x.apply_charge()
 	if zapped:
 		Sfx.play_at("chain_spark", from, -6.0)
 

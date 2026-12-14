@@ -1305,6 +1305,24 @@ func _resolve_hits() -> void:
 		viewmodel.kick(0.8)
 
 
+## Topaz: a hit on a charged enemy arcs to the nearest other charged enemy within ARC_RANGE
+## (and on through any charged ones near that).
+func _topaz_arc(from: Enemy, dmg: float) -> void:
+	var best: Enemy = null
+	var best_d := EnemyStatus.ARC_RANGE
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == from or o.is_dead or not o.status.charged():
+			continue
+		var d := o.center().distance_to(from.center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		EnemyStatus.arc(from, best, dmg, self, {from: true})
+		Sfx.play_at("chain_spark", from.center(), -8.0)
+
+
 ## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
 ## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
@@ -1333,14 +1351,20 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.crit = crit
 	atk.push_dir = push
 	atk.beat = melee_beat
+	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
 	# gem effects
 	if st.burn > 0.0:
 		enemy.apply_burn(dmg * st.burn, 3.0)
 	if st.slow > 0.0:
-		enemy.apply_slow(st.slow, 2.0)
-	if st.stagger > 0.0:
-		enemy.stagger(st.stagger)
+		enemy.apply_chill(st.slow, 2.0)
+	if st.poison > 0.0:
+		enemy.apply_poison(1, float(st.damage) * st.poison)
+	if st.charge > 0.0 and not enemy.is_dead:
+		# Topaz: a hit on an already charged enemy arcs on to the next charged one
+		if was_charged:
+			_topaz_arc(enemy, dmg * st.charge)
+		enemy.apply_charge()
 	if st.lifesteal > 0.0:
 		health_component.heal(dmg * st.lifesteal)
 	if wounded:
@@ -1600,18 +1624,19 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 		FX.burst(get_parent(), pos, Color(0.85, 0.8, 0.7), 8, 2.0)
 	if enemy == null or enemy.is_dead:
 		return
-	var extra_stagger: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	if perfect:
 		if st.emblem == "parry":
-			enemy.stagger(1.6 + extra_stagger)
+			enemy.stagger(1.6)
 			enemy.set_meta("exposed", true)
 		elif not shot:
-			enemy.stagger(0.45 + extra_stagger)
+			enemy.stagger(0.45)
 	if not shot and float(st.thorns) > 0.0:
 		enemy.take_hit(Attack.new(float(st.thorns), self, 0.0))
 	match st.sgem:
 		"ruby": enemy.apply_burn(raw * 0.5, 3.0)
-		"sapphire": enemy.apply_slow(0.4, 2.5)
+		"sapphire": enemy.apply_chill(0.4, 2.5)
+		"topaz": enemy.apply_charge()
+		"malachite": enemy.apply_poison(3, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.sgem_amt))
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back.
@@ -1878,7 +1903,7 @@ func _hook_land() -> void:
 					_start_zip(true)
 				else:
 					e.yank(self, YANK_TIME)
-					e.stagger(0.8 + (float(st.hgem_amt) if st.hgem == "topaz" else 0.0))
+					e.stagger(0.8)
 					_hook_state = "hold"
 					_hook_t = YANK_TIME
 					_prime_grapple_move()
@@ -1902,11 +1927,12 @@ func _on_hook_enemy(e: Enemy) -> void:
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 0.6, "HOOKED", Color(0.8, 0.9, 1.0))
 	match st.hgem:
 		"ruby": e.apply_burn(float(st.damage) * 0.5, 3.0)
-		"sapphire": e.apply_slow(0.4, 2.5)
+		"sapphire": e.apply_chill(0.4, 2.5)
 		"emerald":
 			var heal: float = health_component.MaxHealth * float(st.hgem_amt) / 100.0
 			health_component.heal(heal)
-		"topaz": e.stagger(float(st.hgem_amt))
+		"topaz": e.apply_charge()
+		"malachite": e.apply_poison(3, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.hgem_amt))
 		"amethyst": _crit_next_t = 2.0
 
 
@@ -2046,7 +2072,6 @@ func _bash() -> void:
 	_guard_delay = GUARD_DELAY
 	viewmodel.bash()
 	_fov_kick = 6.0
-	var extra: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	var hit := false
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var e := node as Enemy
@@ -2057,7 +2082,9 @@ func _bash() -> void:
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
 		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
-		e.stagger((1.5 if heavy else 1.0) + extra)
+		e.stagger(1.5 if heavy else 1.0)
+		if st.sgem == "topaz":
+			e.apply_charge()
 		hit = true
 	if hit:
 		_shake = maxf(_shake, 0.5)

@@ -236,11 +236,12 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	p.melee.spell_landed(string_id, hp_before - e.health_component.health)
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
-		"frost": e.apply_slow(0.4, 2.0)
+		"frost": e.apply_chill(0.4, 2.0)
 	match st.mgem:
 		"ruby": e.apply_burn(dmg * 0.4, 3.0)
-		"sapphire": e.apply_slow(0.4, 2.5)
-		"topaz": e.stagger(float(st.mgem_amt))
+		"sapphire": e.apply_chill(0.4, 2.5)
+		"topaz": e.apply_charge()
+		"malachite": e.apply_poison(2, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.mgem_amt))
 		"emerald":
 			var heal: float = p.health_component.MaxHealth * float(st.mgem_amt) / 100.0
 			p.health_component.heal(heal)

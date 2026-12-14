@@ -164,7 +164,7 @@ func _gems(items, game, p) -> void:
 	m._step_counter = true
 	m._step_counter_kind = "dash"
 	m._gem_on_hit(near, 90.0)
-	_check("a finisher ignites", is_equal_approx(near._burn_dps, 45.0 / m.IGNITE_TIME), "%.2f dps" % near._burn_dps)
+	_check("a finisher ignites", is_equal_approx(near.status.burn_dps, 45.0 / m.IGNITE_TIME), "%.2f dps" % near.status.burn_dps)
 	_check("a dodge counter chills", is_equal_approx(near._slow_f, 0.3), "%.2f" % near._slow_f)
 	m._step_grade = 2
 	p.health_component.health = 50.0

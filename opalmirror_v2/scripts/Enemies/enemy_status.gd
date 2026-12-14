@@ -1,0 +1,301 @@
+class_name EnemyStatus
+extends RefCounted
+## Statuses on one enemy (legendary synergy plan, step 1; Drayton, Dec 14 2026): Burn, Poison,
+## Chill and Charge, and the reactions between any two of them. Rules: status damage is never a
+## link, never holds, never saves a whiff, and counts toward the string score of the string that
+## applied it. Nothing here spends poise, holds, staggers or cuts a wind-up; Chill's freeze only
+## pauses the enemy (movement, wind-up, attack timer) and skips committed attacks.
+
+const TICK := 0.5                  # damage-over-time tick (s)
+const POISON_TIME := 6.0           # each new stack refreshes this
+const POISON_CAP := 10
+const POISON_PER_STACK := 0.04     # of weapon damage per second (Malachite's base amount)
+const CHARGE_TIME := 4.0
+const ARC_RANGE := 4.0             # a charged enemy passes an arc on to another charged one this close
+const ARC_JUMPS := 6               # at most this many jumps in one arc chain
+const CHILL_FREEZE_AT := 5         # chill applications that freeze (they reset when the chill wears off)
+const FREEZE_TIME := 0.8
+const FREEZE_IMMUNE := 6.0         # after a freeze it can't freeze again (or build up) for this long
+const REACT_CD := 4.0              # each reaction at most once every 4 s per enemy
+const THERMAL_SHOCK := 0.5         # Burn + Chill: this much of the remaining burn at once
+const OVERLOAD := 0.5              # Burn + Charge: arcs carry this much of the source's remaining burn
+
+const C_POISON := Color(0.45, 0.85, 0.3)
+const C_CHILL := Color(0.55, 0.78, 1.0)
+const C_FREEZE := Color(0.7, 0.9, 1.25)
+const C_CHARGE := Color(1.0, 0.9, 0.35)
+const REACTIONS := {
+	"toxic_flare": {"name": "Toxic Flare", "color": Color(0.85, 0.75, 0.2)},
+	"thermal_shock": {"name": "Thermal Shock", "color": Color(1.0, 0.6, 0.75)},
+	"overload": {"name": "Overload", "color": Color(1.0, 0.7, 0.25)},
+	"numbing_venom": {"name": "Numbing Venom", "color": Color(0.45, 0.85, 0.8)},
+	"galvanic": {"name": "Galvanic", "color": Color(0.75, 0.95, 0.3)},
+	"brittle": {"name": "Brittle", "color": Color(0.85, 0.9, 1.0)},
+}
+
+var e: Enemy
+var burn_t := 0.0
+var burn_dps := 0.0
+var _burn_tick := 0.0
+var poison_stacks := 0
+var poison_t := 0.0
+var poison_dps := 0.0              # per stack
+var _poison_tick := 0.0
+var chill_t := 0.0
+var chill_build := 0
+var freeze_t := 0.0
+var freeze_cd := 0.0
+var charge_t := 0.0
+var _react_cd := {}
+var _serial := 0                   # the string that last applied a status (its ticks score for it)
+var _fx_t := 0.0
+
+
+func _init(owner: Enemy) -> void:
+	e = owner
+
+
+func burning() -> bool: return burn_t > 0.0
+func poisoned() -> bool: return poison_stacks > 0 and poison_t > 0.0
+func chilled() -> bool: return chill_t > 0.0
+func charged() -> bool: return charge_t > 0.0
+func frozen() -> bool: return freeze_t > 0.0
+
+## How many of the four statuses are on it (for the Prism Amethyst later).
+func count() -> int:
+	return int(burning()) + int(poisoned()) + int(chilled()) + int(charged())
+
+
+# ---------------- applying ----------------
+
+func _mark_string() -> void:
+	var p := e.player
+	if p != null and is_instance_valid(p) and p.melee != null:
+		var s: int = p.melee.status_string()
+		if s != 0:
+			_serial = s
+
+
+## Burn: one burn at a time, the stronger one kept (unchanged rule).
+func add_burn(total_damage: float, time: float) -> void:
+	if e.is_dead or time <= 0.0:
+		return
+	var was := burning()
+	burn_dps = maxf(burn_dps if was else 0.0, total_damage / time)
+	burn_t = maxf(burn_t, time)
+	_mark_string()
+	if not was:
+		if chilled():
+			_thermal_shock()
+		if poisoned():
+			_react_pop("toxic_flare")
+
+
+## Poison: up to POISON_CAP stacks, each `dps` a second; a new stack refreshes the timer.
+func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
+	if e.is_dead or stacks <= 0:
+		return
+	var was := poisoned()
+	poison_stacks = mini((poison_stacks if was else 0) + stacks, POISON_CAP)
+	poison_dps = maxf(poison_dps if was else 0.0, dps)
+	poison_t = maxf(poison_t, time)
+	_mark_string()
+	if not was:
+		if burning():
+			_react_pop("toxic_flare")
+		if chilled():
+			_react_pop("numbing_venom")
+
+
+## Chill: the movement slow (Enemy.apply_slow) plus one step of build-up toward a freeze.
+func add_chill(fraction: float, time: float) -> void:
+	if e.is_dead:
+		return
+	var was := chilled()
+	e.apply_slow(fraction, time)
+	chill_t = maxf(chill_t, time)
+	_mark_string()
+	if not was:
+		if burning():
+			_thermal_shock()
+		if poisoned():
+			_react_pop("numbing_venom")
+	if freeze_cd > 0.0 or frozen():
+		return
+	chill_build += 1
+	if chill_build >= CHILL_FREEZE_AT:
+		_try_freeze()
+
+
+func add_charge(time: float = CHARGE_TIME) -> void:
+	if e.is_dead:
+		return
+	if not charged():
+		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_CHARGE, 8, 2.5, 0.08, 1.0, 0.3)
+	charge_t = maxf(charge_t, time)
+	_mark_string()
+
+
+# ---------------- freeze ----------------
+
+## Freezes it in place for FREEZE_TIME: no movement, its wind-up and attack timer pause.
+## Not during a committed attack (Grotto design: those must be dodged); the build-up stays full
+## and the next chill tries again. Not on unstoppable enemies.
+func _try_freeze() -> void:
+	if e.unstoppable:
+		chill_build = 0
+		return
+	var sm := e.state_machine
+	var cur = sm.current_state if sm else null
+	if cur is EnemyAbility and (cur as EnemyAbility).committed and (e.winding > 0.0 or e.strike_in < 50.0):
+		return
+	chill_build = 0
+	freeze_t = FREEZE_TIME
+	freeze_cd = FREEZE_IMMUNE + FREEZE_TIME
+	if sm and not e.dummy:
+		sm.process_mode = Node.PROCESS_MODE_DISABLED
+	e.velocity = Vector3.ZERO
+	FX.burst(e.get_parent(), e.center(), C_FREEZE, 18, 3.0, 0.12, 1.0, 0.5)
+	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.7 + e.body_radius), "Frozen", C_FREEZE)
+	Sfx.play_at("hit_crystal", e.center(), -3.0, 1.35)
+
+
+func _thaw() -> void:
+	freeze_t = 0.0
+	var sm := e.state_machine
+	if sm and not e.dummy and not e.is_dead:
+		sm.process_mode = Node.PROCESS_MODE_INHERIT
+	e.sprite.modulate = e.base_modulate
+
+
+# ---------------- ticking ----------------
+
+## Called every physics frame (also while frozen).
+func tick(delta: float) -> void:
+	for k in _react_cd.keys():
+		_react_cd[k] = maxf(float(_react_cd[k]) - delta, 0.0)
+	freeze_cd = maxf(freeze_cd - delta, 0.0)
+	if freeze_t > 0.0:
+		freeze_t -= delta
+		if freeze_t <= 0.0:
+			_thaw()
+	if charge_t > 0.0:
+		charge_t -= delta
+	if chill_t > 0.0:
+		chill_t -= delta
+		if chill_t <= 0.0:
+			chill_build = 0                  # the build-up wears off with the chill
+	if burn_t > 0.0:
+		burn_t -= delta
+		_burn_tick -= delta
+		if _burn_tick <= 0.0:
+			_burn_tick = TICK
+			var d := burn_dps * TICK * e.exposure_damage_multiplier()
+			_dot(d, DamageNumber.BURN_COLOR)
+			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
+	if poisoned():
+		# Numbing Venom: poison lasts twice as long on a chilled enemy
+		poison_t -= delta * (0.5 if chilled() else 1.0)
+		# Toxic Flare: poison ticks twice as fast while it burns
+		var every := TICK * (0.5 if burning() else 1.0)
+		_poison_tick -= delta
+		if _poison_tick <= 0.0:
+			_poison_tick = every
+			var d := poison_dps * poison_stacks * TICK * e.exposure_damage_multiplier()   # full tick: Flare doubles the rate
+			_dot(d, C_POISON)
+			FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
+		if poison_t <= 0.0:
+			poison_stacks = 0
+	_fx_t -= delta
+	if _fx_t <= 0.0:
+		_fx_t = 0.2
+		if chilled():
+			FX.burst(e.get_parent(), e.center(), C_CHILL, 3, 0.8, 0.1, 1.0, 0.5)
+		if charged():
+			FX.burst(e.get_parent(), e.center() + Vector3.UP * randf_range(-0.2, 0.4), C_CHARGE, 2, 2.5, 0.05, 0.0, 0.18)
+	if frozen():
+		e.sprite.modulate = C_FREEZE
+
+
+## A damage-over-time tick: no link, no hold; scores for the string that applied it.
+func _dot(d: float, col: Color) -> void:
+	if d <= 0.0 or e.is_dead:
+		return
+	var hp_was: float = e.health_component.health
+	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col)
+	e.health_component.damage(Attack.new(d, null, 0.0))
+	_score(hp_was - e.health_component.health)
+
+
+func _score(dealt: float) -> void:
+	var p := e.player
+	if _serial != 0 and p != null and is_instance_valid(p) and p.melee != null:
+		p.melee.status_landed(_serial, dealt)
+
+
+# ---------------- reactions ----------------
+
+func react_ready(id: String) -> bool:
+	return float(_react_cd.get(id, 0.0)) <= 0.0
+
+
+## Shows the reaction's name over the enemy; returns false while it is on cooldown.
+func _react_pop(id: String) -> bool:
+	if not react_ready(id):
+		return false
+	_react_cd[id] = REACT_CD
+	var r: Dictionary = REACTIONS[id]
+	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.9 + e.body_radius), r.name, r.color)
+	return true
+
+
+## Burn + Chill: when the second one lands, half the remaining burn at once.
+func _thermal_shock() -> void:
+	if not _react_pop("thermal_shock"):
+		return
+	_dot(burn_dps * maxf(burn_t, 0.0) * THERMAL_SHOCK * e.exposure_damage_multiplier(), REACTIONS.thermal_shock.color)
+	FX.burst(e.get_parent(), e.center(), Color(1.0, 0.8, 0.85), 14, 3.0, 0.1, 1.0, 0.4)
+
+
+## One arc of shock from `src` (an enemy, or null) to `dst` for `dmg`. Reactions on the way:
+## Brittle (a chilled target can crit), Galvanic (a poisoned target gains a stack), Overload (a
+## burning source passes half its burn). Then, if `dst` is charged, the arc jumps on to the nearest
+## other charged enemy within ARC_RANGE that this chain hasn't hit. `hit` collects the chain.
+static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, col: Color = C_CHARGE, depth: int = 0) -> void:
+	if dst == null or dst.is_dead or hit.has(dst) or depth >= ARC_JUMPS:
+		return
+	hit[dst] = true
+	var ds := dst.status
+	var crit := false
+	if ds.chilled() and ds._react_pop("brittle"):
+		var st: Dictionary = Game.stats
+		if randf() < float(st.get("crit", 0.0)):
+			crit = true
+			dmg *= float(st.get("crit_mult", 1.5))
+	if src != null and is_instance_valid(src) and src.status.burning() and ds._react_pop("overload"):
+		ds.add_burn(src.status.burn_dps * src.status.burn_t * OVERLOAD, 3.0)
+	if ds.poisoned() and ds._react_pop("galvanic"):
+		ds.add_poison(1, ds.poison_dps)
+	var from: Vector3 = src.center() if src != null and is_instance_valid(src) else dst.center() + Vector3.UP
+	Spells._beam(dst.get_parent(), from, dst.center(), col)
+	if dmg > 0.0:
+		var hp_was: float = dst.health_component.health
+		var atk := Attack.new(dmg, p, 0.0)
+		atk.crit = crit
+		dst.take_hit(atk)
+		if p != null and is_instance_valid(p) and p.melee != null:
+			p.melee._add_score(hp_was - dst.health_component.health)
+	if not ds.charged():
+		return
+	var best: Enemy = null
+	var best_d := ARC_RANGE
+	for n in dst.get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o.is_dead or hit.has(o) or not o.status.charged():
+			continue
+		var d := o.center().distance_to(dst.center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		arc(dst, best, dmg, p, hit, col, depth + 1)

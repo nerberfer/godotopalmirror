@@ -46,7 +46,12 @@ const GEMS := {
 	"sapphire": {"name": "Sapphire", "color": Color(0.45, 0.6, 1.0), "effect": "slow", "amount": 0.4, "desc": "Slows foes by %d%%"},
 	"emerald": {"name": "Emerald", "color": Color(0.4, 1.0, 0.55), "effect": "lifesteal", "amount": 0.06, "desc": "Lifesteal %d%%"},
 	"amethyst": {"name": "Amethyst", "color": Color(0.8, 0.5, 1.0), "effect": "crit_mult", "amount": 0.6, "desc": "+%d%% crit damage"},
-	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "stagger", "amount": 0.35, "desc": "Staggers for %.1fs"},
+	# Topaz: Charge (EnemyStatus). It used to stagger, which cuts wind-ups like a hold (items never do).
+	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "charge", "amount": 0.25,
+		"desc": "Charges foes; a hit on a charged foe arcs %d%% to another"},
+	# Malachite: deep banded green, apart from Emerald. Poison stacks (EnemyStatus).
+	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 0.04,
+		"desc": "Poisons: each stack deals %d%% weapon damage a second"},
 }
 
 ## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
@@ -120,7 +125,8 @@ const SHIELD_GEMS := {
 	"ruby": "Blocked attackers burn for half the blocked damage",
 	"sapphire": "Blocked attackers are chilled (40% slower)",
 	"emerald": "A perfect block heals %d%% of your max health",
-	"topaz": "Bash and perfect blocks stagger %.1fs longer",
+	"topaz": "Bashed and blocked attackers are charged",
+	"malachite": "Blocked attackers are poisoned (3 stacks)",
 	"amethyst": "Perfect-block window +%.2fs",
 	"opal": "Kills refill %d guard",
 }
@@ -155,7 +161,8 @@ const HOOK_GEMS := {
 	"ruby": "Hooked enemies burn (50% weapon damage over 3s)",
 	"sapphire": "Hooked enemies are chilled (40% slower)",
 	"emerald": "Hooking an enemy heals %d%% of your max health",
-	"topaz": "Hooked enemies stagger %.1fs longer",
+	"topaz": "Hooked enemies are charged",
+	"malachite": "Hooked enemies are poisoned (3 stacks)",
 	"amethyst": "Your next hit within 2s of hooking an enemy crits",
 	"opal": "Kills refund a grapple charge",
 }
@@ -232,7 +239,8 @@ const STAFF_GEMS := {
 	"ruby": "Spells burn what they hit",
 	"sapphire": "Spells chill what they hit (40% slower)",
 	"emerald": "Each spell that hits heals %d%% of your max health",
-	"topaz": "Spells stagger what they hit for %.1fs",
+	"topaz": "Spells charge what they hit",
+	"malachite": "Spells poison what they hit (2 stacks)",
 	"amethyst": "Spells can crit (your weapon's crit chance and damage)",
 	"opal": "Kills with spells refund an extra charge",
 }
@@ -642,7 +650,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		"gem":
 			var g: Dictionary = GEMS[item.type]
 			var amt: float = g.amount * m
-			if g.effect in ["burn", "slow", "lifesteal", "crit_mult"]:
+			if g.effect in ["burn", "slow", "lifesteal", "crit_mult", "charge", "poison"]:
 				amt *= 100.0
 			out.append("On hit: [b]" + (g.desc % amt) + "[/b]")
 			if Game.player_class == "grappler":
@@ -758,7 +766,6 @@ static func shield_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
 		"emerald": return 5.0 * m           # % max health
-		"topaz": return 0.5 * m             # seconds
 		"amethyst": return 0.06 * m         # seconds
 		"opal": return 20.0 * m             # guard
 	return m
@@ -784,7 +791,6 @@ static func staff_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
 		"emerald": return 2.0 * m           # % max health
-		"topaz": return 0.4 * m             # seconds
 	return m
 
 static func staff_gem_text(item: Dictionary) -> String:
@@ -795,7 +801,6 @@ static func hook_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
 		"emerald": return 3.0 * m           # % max health
-		"topaz": return 0.5 * m             # seconds
 	return m
 
 static func hook_gem_text(item: Dictionary) -> String:
@@ -833,7 +838,7 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		["crit_mult", "Crit damage", "x%.2f", 1.0], ["max_health", "Max health", "%d", 1.0],
 		["move_speed", "Move speed", "x%.2f", 1.0], ["heal_on_kill", "Heal on kill", "%d", 1.0],
 		["lifesteal", "Lifesteal", "%d%%", 100.0], ["burn", "Burn", "%d%%", 100.0],
-		["slow", "Slow", "%d%%", 100.0], ["stagger", "Stagger", "%.1fs", 1.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
+		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%d%%", 100.0], ["charge", "Charge arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
 		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
@@ -879,7 +884,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"max_health": 100.0,
 		"move_speed": 1.0,
 		"heal_on_kill": 0.0,
-		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "stagger": 0.0,
+		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "poison": 0.0, "charge": 0.0,
 		"coin_find": 0.0,
 		"xp_gain": 0.0,
 		"gem_color": Color(0.9, 0.9, 1.0),

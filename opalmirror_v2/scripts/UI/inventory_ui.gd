@@ -133,7 +133,8 @@ func _stats_bb() -> String:
 	if st.lifesteal > 0.0: fx.append("Lifesteal %d%%" % (st.lifesteal * 100.0))
 	if st.burn > 0.0: fx.append("Burn %d%% of hits" % (st.burn * 100.0))
 	if st.slow > 0.0: fx.append("Slow foes %d%%" % (st.slow * 100.0))
-	if st.stagger > 0.0: fx.append("Stagger %.1fs" % st.stagger)
+	if st.poison > 0.0: fx.append("Poison %d%% a stack" % (st.poison * 100.0))
+	if st.charge > 0.0: fx.append("Charge, arcs %d%%" % (st.charge * 100.0))
 	if st.coin_find > 0.0: fx.append("Coin find +%d%%" % (st.coin_find * 100.0))
 	if st.xp_gain > 0.0: fx.append("XP gain +%d%%" % (st.xp_gain * 100.0))
 	if not fx.is_empty():

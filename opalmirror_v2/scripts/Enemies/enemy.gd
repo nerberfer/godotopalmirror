@@ -104,9 +104,8 @@ var shield_hits := 0
 var _shield_mesh: MeshInstance3D
 var _slow_t := 0.0
 var _slow_f := 0.0
-var _burn_t := 0.0
-var _burn_dps := 0.0
-var _burn_tick := 0.0
+## Burn, Poison, Chill (and its freeze) and Charge, and their reactions (EnemyStatus).
+var status := EnemyStatus.new(self)
 var _stun := 0.0
 ## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
 ## it shortens the next stun. Hit flinches (on_damage) don't build it.
@@ -182,7 +181,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_weak(delta)
-	if _hitstop_t > 0.0:
+	if _hitstop_t > 0.0 or status.frozen():
 		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
 
@@ -230,6 +229,12 @@ func _physics_process(delta: float) -> void:
 	if dummy and not is_dead:
 		health_component.health = health_component.MaxHealth
 	if _tick_hitstop(delta):
+		return
+	if status.frozen() and not is_dead:
+		# frozen by chill: nothing moves or counts down (its wind-up and attack timer pause);
+		# damage over time still ticks
+		status.tick(delta)
+		velocity = Vector3.ZERO
 		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
@@ -697,8 +702,19 @@ func apply_slow(fraction: float, time: float) -> void:
 	_slow_t = maxf(_slow_t, time)
 
 func apply_burn(total_damage: float, time: float) -> void:
-	_burn_dps = maxf(_burn_dps if _burn_t > 0.0 else 0.0, total_damage / time)
-	_burn_t = maxf(_burn_t, time)
+	status.add_burn(total_damage, time)
+
+## Chill sources (Sapphire, the chill gem trigger, Frost): the slow plus freeze build-up.
+## Move slows (a step's "slow", the snare) use apply_slow and don't build up.
+func apply_chill(fraction: float, time: float) -> void:
+	status.add_chill(fraction, time)
+
+## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
+func apply_poison(stacks: int, dps: float) -> void:
+	status.add_poison(stacks, dps)
+
+func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
+	status.add_charge(time)
 
 const YANK_SPEED := 17.0
 
@@ -813,18 +829,7 @@ func _tick_status(delta: float) -> void:
 			FX.burst(get_parent(), center() + Vector3.UP * (0.55 + body_radius), Color(1.0, 0.9, 0.4), 2, 0.7, 0.08, 1.0, 0.35)
 	if _slow_t > 0.0:
 		_slow_t -= delta
-	if _burn_t > 0.0:
-		_burn_t -= delta
-		_burn_tick -= delta
-		if _burn_tick <= 0.0:
-			_burn_tick = 0.5
-			var d := _burn_dps * 0.5 * exposure_damage_multiplier()
-			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
-			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
-			health_component.damage(Attack.new(d, null, 0.0))
-	# frost motes while slowed (burn already spawns embers above)
-	if _slow_t > 0.0 and Engine.get_process_frames() % 12 == 0:
-		FX.burst(get_parent(), center(), Color(0.55, 0.75, 1.0), 3, 0.8, 0.1, 1.0, 0.5)
+	status.tick(delta)
 
 
 # ---------------- elites ----------------
