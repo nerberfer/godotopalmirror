@@ -1664,7 +1664,7 @@ func _update_staff(delta: float) -> void:
 	_spell_scroll = 0
 	if not spells.is_empty():
 		spell_idx = clampi(spell_idx, 0, spells.size() - 1)
-		var slot := melee.primed_spell_slot()
+		var slot := melee.staff_spell_route()
 		var cast := _staff_spell(slot)
 		var kind: String = cast.kind
 		var info := ItemDB.spell_info(kind)
@@ -1688,10 +1688,12 @@ func _update_staff(delta: float) -> void:
 		# in the inventory instead, where they don't crowd the HUD
 		var label := String(sc.spell) + ("  (%d/%d)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
 		get_tree().call_group("HUD", "set_spell", label, sc.color)
-		viewmodel.set_spell_color(ItemDB.spell_info(_staff_spell(melee.primed_spell_slot()).kind).color)
+		viewmodel.set_spell_color(ItemDB.spell_info(_staff_spell(melee.staff_spell_route()).kind).color)
 
 
 func _staff_spell(slot: String) -> Dictionary:
+	if slot == "arcane":
+		return {"kind": "arcane", "mult": 1.0}
 	if Game.stats.movement_spells.has(slot):
 		return Game.stats.movement_spells[slot]
 	return {"kind": Game.stats.spells[spell_idx], "mult": Game.stats.spell_mults[spell_idx]}

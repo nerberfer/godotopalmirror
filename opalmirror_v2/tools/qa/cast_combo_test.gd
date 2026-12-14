@@ -2,6 +2,7 @@ extends SceneTree
 ## Arcanist staff routes, movement timing, spell impact and the normal cast.
 var _frame := 0
 var _failed := false
+var _first_input_cast := 0
 
 func _check(label: String, ok: bool) -> void:
 	print("CAST ", "PASS " if ok else "FAIL ", label)
@@ -102,42 +103,78 @@ func _test(game, p) -> void:
 
 	m.cancel()
 	_on_weapon_beat(m)
-	var unchanged: bool = m.begin_spell_link() == 0 and m.streak == 2 and not m._missed
-	_check("neutral cast mid-swing leaves the swing and earns no link", unchanged and m.phase == "follow")
+	var route: String = m.staff_spell_route()
+	var timed_id: int = m.begin_spell_link()
+	_check("before choosing a socket, the weapon beat defaults to Arcane Bolt",
+			route == "arcane" and p._staff_spell(route).kind == "arcane" and timed_id > 0)
 	m.cancel()
 	_check("neutral cast cannot open a string", m.begin_spell_link() == 0)
 	m.movement("dash")
-	var kind: String = p._staff_spell(m.primed_spell_slot()).kind
+	var kind: String = p._staff_spell(m.staff_spell_route()).kind
 	var fired: bool = spells.cast(p, kind, 1.0)
 	var id: int = m._spell_pending
 	var bolt = _bolt_for(p.get_parent(), id)
-	_check("assigned spell fires and immediately spends the movement opening",
+	_check("socket cast immediately spends the movement opening",
 			fired and bolt != null and bolt.kind == "firebolt" and id != 0 and not m.armed)
 	m._physics_process(1.0)
 	target.health_component._invuln = 0.0
 	if bolt != null:
 		bolt._on_body_entered(target)
-	_check("impact opens the string and leaves weapon step one",
-			m._spell_links == 1 and m.step_i == -1 and m._spell_cue > 0.0 and m.streak == 1)
+	_check("impact opens the string and remembers Dash without consuming a weapon step",
+			m._spell_links == 1 and m.step_i == -1 and m._spell_cue > 0.0 and m.streak == 1
+			and m.staff_spell_route() == "dash" and p._staff_spell(m.staff_spell_route()).kind == "firebolt")
 	m._spell_cue = 0.0
-	_check("spell cue still requires another move before casting for a link", m.begin_spell_link() == 0)
-	m.movement("jump")
+	var repeat: int = m.begin_spell_link()
+	m.spell_landed(repeat, "firebolt", 2.0)
+	_check("on-beat cast repeats the socket without another move",
+			repeat > 0 and m._spell_links == 2 and m.streak == 2 and m.staff_spell_route() == "dash")
+	m._spell_cue = 0.0
+	m.movement("slide")
+	_check("a new movement overrides the old socket",
+			m.staff_spell_route() == "slide" and p._staff_spell(m.staff_spell_route()).kind == "frost")
 	var next: int = m.begin_spell_link(3)
 	m.spell_source_finished(next)
 	m.spell_landed(next, "frost", 2.0)
 	m.spell_landed(next, "frost", 1.0)
-	_check("timed movement and volley add one link to the same string",
-			next > 0 and m._spell_links == 2 and m.step_i == -1 and m.streak == 2)
+	_check("volley adds one link and remembers Slide",
+			next > 0 and m._spell_links == 3 and m.step_i == -1 and m.streak == 3 and m.staff_spell_route() == "slide")
 	m._spell_cue = 0.0
 	m.press()
 	_check("the next weapon attack uses step one and continues the string",
-			m.step_i == 0 and m._perfect and m._spell_links == 2 and m.streak == 3)
+			m.step_i == 0 and m._perfect and m._spell_links == 3 and m.streak == 4)
+	m.phase = "follow"
+	m._clock = m._wind_len + float(m._step.active)
+	m._step_hit = true
+	_check("socket choice carries through a weapon hit", m.staff_spell_route() == "slide")
 	_on_weapon_beat(m)
 	m.movement("slide")
 	var miss: int = m.begin_spell_link()
 	m.spell_source_finished(miss)
 	_check("missed movement spell does not restore a spent prime",
 			miss > 0 and not m.armed and m._spell_cue == -INF and m._spell_pending == 0)
+	_on_weapon_beat(m)
+	var cue: float = m._clock
+	m._clock = cue - 0.65 * m._speed
+	_check("very early repeat still costs the chance to extend",
+			m.begin_spell_link() == 0 and m._missed)
+	_on_weapon_beat(m)
+	m._clock += 0.35 * m._speed
+	var late: int = m.begin_spell_link()
+	m.spell_landed(late, "arcane", 2.0)
+	var waiting: bool = m._spell_pending == late and m._spell_links == 0
+	m.phase = "hold"
+	m._tick_spell_restart(0.2)
+	_check("late spell waits for recovery and starts a fresh string",
+			late > 0 and waiting and m._spell_links == 1 and m.streak == 1 and m.step_i == -1)
+	m.cancel()
+	m.movement("dash")
+	var old_slot: int = m.begin_spell_link()
+	m.spell_landed(old_slot, "firebolt", 2.0)
+	m._spell_cue = 0.23
+	var restart: int = m.begin_spell_link()
+	m.spell_landed(restart, "firebolt", 2.0)
+	m._tick_spell_restart(0.6)
+	_check("a fresh string forgets the previous socket", m.staff_spell_route() == "arcane" and m.streak == 1)
 	ui.queue_free()
 
 func _physics_process(_delta: float) -> bool:
@@ -164,6 +201,19 @@ func _physics_process(_delta: float) -> bool:
 		var routed = _bolt_for(p.get_parent(), p.melee._spell_pending)
 		_check("staff input casts the slot instead of the selected Blink and pays one charge",
 				routed != null and routed.kind == "firebolt" and p.spell_charges == 1 and p.melee._spell_pending > 0)
+		_first_input_cast = p.melee._spell_pending
+		p.melee.spell_landed(_first_input_cast, "firebolt", 2.0)
+	elif _frame == 80:
+		var p = get_first_node_in_group("Player")
+		p.melee._spell_cue = 0.05
+		Input.action_press("block")
+	elif _frame == 85:
+		Input.action_release("block")
+		var p = get_first_node_in_group("Player")
+		var id: int = p.melee._spell_pending
+		var repeat = _bolt_for(p.get_parent(), id)
+		_check("next real cast on the cue repeats Firebolt with one charge",
+				id > 0 and id != _first_input_cast and repeat != null and repeat.kind == "firebolt" and p.spell_charges == 0)
 		quit(1 if _failed else 0)
 	elif _frame > 200:
 		quit(1)
