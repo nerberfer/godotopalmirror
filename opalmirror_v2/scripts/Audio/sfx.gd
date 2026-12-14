@@ -85,6 +85,9 @@ const SOUNDS := {
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
+	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -5.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
+	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up
+	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
 	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],

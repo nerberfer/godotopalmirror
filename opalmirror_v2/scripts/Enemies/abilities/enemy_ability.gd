@@ -21,6 +21,10 @@ class_name EnemyAbility
 ## A combo breaker: landing it ends the player's string. Only enemies made for later floors get
 ## these (Drayton: early-floor enemies have none); give it its own tell and a wind-up of WIND_HEAVY.
 @export var breaker: bool = false
+## A committed attack (Drayton, Dec 13 2026): a combo hold or a stagger can't cut its wind-up, so
+## once it starts it comes. The hold still pins the enemy afterwards. Sandstone has none; Grotto
+## enemies get one committed sequence each, later floors more (the player dodges and then punishes).
+@export var committed: bool = false
 
 ## Wind-up tiers (Drayton, Dec 12 2026): fixed, not scaled to the weapon, chosen against every
 ## weapon's beat (0.85-1.3 s) and the counter.

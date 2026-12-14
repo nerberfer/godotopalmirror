@@ -415,7 +415,7 @@ func _group_clear(land: float) -> bool:
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
-	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
+	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:
@@ -744,7 +744,7 @@ func beat_hold(time: float, cost: float, free: bool = false) -> bool:
 		return false
 	_hold_t = maxf(_hold_t, time)
 	var cur := state_machine.current_state if state_machine else null
-	if cur is EnemyAbility and winding > 0.0:
+	if cur is EnemyAbility and winding > 0.0 and not (cur as EnemyAbility).committed:
 		strike_in = 99.0
 		winding = 0.0
 		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
@@ -790,7 +790,7 @@ func stagger(time: float) -> void:
 	# a real stun knocks it out of whatever attack it was winding up
 	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
-		if cur is EnemyAbility:
+		if cur is EnemyAbility and not (cur as EnemyAbility).committed:
 			(cur as EnemyAbility).finish()
 	FX.burst(get_parent(), center() + Vector3.UP * 0.6, Color(1.0, 0.9, 0.4), 8, 2.0, 0.1, 1.0, 0.4)
 
