@@ -1,12 +1,16 @@
-extends AbSlam
+extends AbSandSweep
 class_name AbToadSwipe
-## TOAD LEAPER - Swipe (Drayton, Dec 13 2026). A swish (toad_swish) and a WIND_STD wind-up, then a
-## low sweep in front of it (reach): jump over it. In the air as it passes, a jump just before
-## (SHOCKWAVE.JUMP_WINDOW) is a counter. Dodged or missed, it skips back RETREAT m, so you close
-## the gap with a dash strike or a grapple and keep moving.
+## TOAD LEAPER - Swipe (Drayton, Dec 14 2026: the first version had no tell and a step back beat it).
+## Its cue (toad_swish) plays as it's chosen. A moss-green half-disc (REACH 4 m) is drawn on the
+## floor for the whole WIND_STD wind-up, turning with you while the toad creeps in to CREEP_TO m;
+## it locks for the last MeleeCombo.DODGE_TIME, then a low edge (CLEAR_HEIGHT) sweeps right to left
+## over SWEEP_TIME (the Burrower's sweeps the other way). From CREEP_TO m you can't walk 4 m clear
+## in that time: jump over the passing edge (a counter), or dash/slide out of the marked area.
+## Dodged or missed, it skips back RETREAT m, so you close the gap with a dash strike or grapple.
 const RETREAT := 4.5
-const CLEAR_H := 0.3              # feet this far up as it passes clear the sweep
-const SHOCKWAVE := preload("res://scripts/World/shockwave.gd")
+const CREEP_TO := 1.5
+
+var _landed := false
 
 
 func _init() -> void:
@@ -16,29 +20,48 @@ func _init() -> void:
 	max_range = 2.6
 	cooldown = 2.0
 	weight = 3.0
-	reach = 2.5
-	anim = "swipe"
+	REACH = 4.0
+	sweep_sign = -1.0
+	early_marker = true
+	cue_sound = ""                       # toad_swish plays when it's chosen (Enemy.ABILITY_SOUNDS)
+	cue_anim = "swipe"
+	fill_col = Color(0.36, 0.72, 0.28, 0.16)
+	rim_col = Color(0.62, 1.0, 0.45, 0.85)
+	edge_col = Color(0.45, 0.85, 0.3, 0.9)
+	edge_bright = Color(0.85, 1.0, 0.7, 1.0)
+	dust_col = Color(0.3, 0.55, 0.2, 0.0)
 
 
-func process(delta: float):
-	_t -= delta
-	if not _struck and _t <= 0.0:
-		_struck = true
-		enemy.lunge(0.3)
-		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + enemy.direction_to_player() * 1.2, 0.8)
-		var landed := false
-		if enemy.player_alive() and enemy.distance_to_player() <= reach + 0.4:
-			var p: Player = enemy.player
-			var feet := p.global_position.y - Player.FEET
-			if not p.is_on_floor() and feet - enemy.global_position.y > CLEAR_H:
-				p.melee.try_dodge(["jump"], SHOCKWAVE.JUMP_WINDOW)   # over it: a counter if the jump was just before
-			else:
-				landed = true
-				enemy.hit_player(damage_mult, 5.0)
-		if not landed:
-			_retreat()
-	if _struck and _t <= -0.45:
-		finish()
+func enter():
+	_landed = false
+	super()
+
+
+## Creep in so the marker can't be walked out of once it locks.
+func _wind_up(_delta: float) -> void:
+	if enemy.distance_to_player() > CREEP_TO:
+		enemy.move(enemy.direction_to_player(), enemy.run_speed)
+	else:
+		enemy.stop()
+
+
+func physics_process(_delta: float):
+	if _locked or enemy.distance_to_player() <= CREEP_TO:
+		enemy.stop()
+
+
+func _sweep(p: Player) -> void:
+	if _inside(p.global_position) and enemy.can_see_player() and enemy.height_gap() < CLEAR_HEIGHT \
+			and enemy.height_gap() > -1.0:
+		_landed = Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 5.0, [])
+		return
+	super(p)
+
+
+func finish() -> void:
+	super()
+	if not _landed:
+		_retreat()
 
 
 ## A skip backwards, away from you (decays like a knockback: Enemy._knock).

@@ -68,6 +68,8 @@ script = ExtResource("s0")
 [node name="EnemyChase" type="Node" parent="StateMachine"]
 script = ExtResource("s1")
 stop_distance = 1.6
+keep_min = 4.5
+keep_max = 6.5
 
 [node name="Hop" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
@@ -80,10 +82,8 @@ script = ExtResource("s2")
 [node name="Tongue" type="Node" parent="StateMachine"]
 script = ExtResource("s4")
 damage_mult = 0.8
-lead = 0.3
+lead = 0.35
 aim_col = Color(1, 0.55, 0.5, 1)
 vine_col = Color(0.75, 0.3, 0.3, 1)
 vine_width = 0.09
-show_aim = false
-origin_height = 1.8
 origin_forward = 0.4

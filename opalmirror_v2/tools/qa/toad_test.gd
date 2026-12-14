@@ -5,7 +5,9 @@ extends SceneTree
 ##   committed: a combo hold doesn't cut the tongue's wind-up; it does cut the swipe's
 ##   tongue:    standing in its line you're hit and pulled; sliding (crouched) under it is a counter
 ##   chain:     after the tongue it can go straight into a committed hop; without it the throat opens
-##   swipe:     jumping over it is a counter and it skips back
+##   swipe:     a marker from the start; a step back doesn't clear it; jumping it counters, then
+##              it skips back; dashing out of the marker is an evade
+##   hop:       the rune follows you; walking away once it's in the air doesn't save you
 ##   chained:   a second dodge while a counter is ready restarts its window and adds a link
 ## Prints one PASS/FAIL line per check.
 var _f := 0
@@ -14,6 +16,10 @@ var _p = null
 var _m = null
 var _e = null
 var _results: Array = []
+var _hop_t := 0
+var _hp := 0.0
+var _stepped := false
+var _hop_done := false
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -141,48 +147,108 @@ func _physics_process(_delta: float) -> bool:
 		tongue.finish()
 		_check("without the hop, its throat opens", _e.weak_open() and _state() != "Hop", "open %s state %s" % [_e.weak_open(), _state()])
 		_e.close_weak()
-		# swipe: jump over it
+		_swipe_cases()
 		_reset()
-		_place(2.0)
-		_e.state_machine.transition_to("Swipe")
-		_p.set_physics_process(true)
-		_p.global_position += Vector3.UP * 1.2
-		_p.velocity = Vector3.UP * 2.0
+		_place(5.0)
+		_e.state_machine.transition_to("Hop")
+		_hop_t = _f
+		_hp = _p.health_component.health
 		return false
-	if _f == 103:
-		var swipe = _e.state_machine.get_node("Swipe")
-		_m._last_move = "jump"
-		_m._last_move_ago = 0.2
-		var hp0: float = _p.health_component.health
-		swipe._t = 0.0
-		swipe.process(0.0)
-		_check("jumping over the swipe: a counter, and it skips back", _p.health_component.health == hp0
-				and _m._counter_kind == "jump" and _e._knock.length() > 10.0,
-				"on floor %s damage %.1f counter '%s' knock %.1f" % [_p.is_on_floor(), hp0 - _p.health_component.health,
-				_m._counter_kind, _e._knock.length()])
-		_p.set_physics_process(false)
-		# chained dodges: slide, then jump, then the counter
-		_reset()
-		_m._last_move = "slide"
-		_m._last_move_ago = 0.0
-		_m.try_dodge(["slide"])
-		_m._armed_t = 1.0
-		_m._last_move = "jump"
-		_m._last_move_ago = 0.0
-		var dodged: bool = _m.try_dodge(["jump"])
-		_check("a second dodge restarts the counter's window", dodged and _m.armed and _m._armed_t == 0.0 and _m._chain_dodges == 1,
-				"armed %s t %.2f chain %d" % [_m.armed, _m._armed_t, _m._chain_dodges])
-		_m.streak = 2
-		_m.press()
-		_check("the counter adds a link for each dodge", _m.streak == 5 and _m._chain_dodges == 0,
-				"streak %d (2 + timed 1 + two dodges)" % _m.streak)
-		_done()
-		return true
+	if _hop_t > 0 and _f == _hop_t + 6:
+		var hop = _e.state_machine.get_node("Hop")
+		var r0: Vector3 = hop._rune.global_position
+		_p.global_position += _side() * 2.0
+		hop.process(0.0)
+		var moved: float = hop._rune.global_position.distance_to(r0)
+		_check("the hop's rune follows you during the wind-up", is_instance_valid(hop._rune) and moved > 1.5, "moved %.2f" % moved)
+		return false
+	if _hop_t > 0 and _f > _hop_t + 6 and not _stepped:
+		var hop = _e.state_machine.get_node("Hop")
+		if hop._phase == hop.Phase.AIR and hop._air_t > 0.1:
+			_stepped = true
+			_p.global_position += _side() * 2.5          # walk away once it's in the air
+		return false
+	if _stepped and not _hop_done:
+		var hop = _e.state_machine.get_node("Hop")
+		if _state() != "Hop" or hop._phase == hop.Phase.LAND:
+			_hop_done = true
+			_check("walking away after it jumps doesn't save you", _p.health_component.health < _hp,
+					"damage %.1f, toad %.2f m from you" % [_hp - _p.health_component.health, _e.distance_to_player()])
+			_chain_cases()
+			_done()
+			return true
+		return false
 	if _f > 400:
 		_check("finished", false)
 		_done()
 		return true
 	return false
+
+
+func _side() -> Vector3:
+	return _fwd().cross(Vector3.UP).normalized()
+
+
+func _move(kind: String) -> void:
+	if kind == "dash":
+		_p._dash_ago = 0.05
+		_p.health_component.grant_invuln(0.15)
+	if kind == "slide":
+		_p._set_low(true)
+	_m.movement(kind)
+
+
+## The swipe, driven by hand: the marker shows from the start; a step back can't clear it; jumping
+## the edge is a counter (and it skips back); a dash out of the marker is a physical evade.
+func _swipe_cases() -> void:
+	var swipe = _e.state_machine.get_node("Swipe")
+	for mode in ["stand", "step back", "jump", "dash out"]:
+		_reset()
+		_p._set_low(false)
+		_place(1.5)
+		_e._knock = Vector3.ZERO
+		var hp0: float = _p.health_component.health
+		_e.state_machine.transition_to("Swipe")
+		swipe.process(0.3)
+		if mode == "stand":
+			_check("the swipe's marker shows during the wind-up", is_instance_valid(swipe._arc) and not swipe._locked)
+		swipe.process(0.56)
+		if mode == "step back":
+			_p.global_position -= _fwd() * 6.2 * 0.35          # running straight back until it swings
+		elif mode == "jump":
+			_move("jump")
+			_p.global_position.y += 0.7
+		elif mode == "dash out":
+			_move("dash")
+			_p.global_position -= _fwd() * 3.5
+		for k in 14:
+			if _state() == "Swipe":
+				swipe.process(0.1)
+		var hit: bool = _p.health_component.health < hp0
+		var want: String = {"jump": "jump", "dash out": "dash"}.get(mode, "")
+		_check("swipe " + mode, hit == (want == "") and _m._counter_kind == want,
+				"hit %s counter '%s' dist %.2f" % [hit, _m._counter_kind, _e.distance_to_player()])
+		if mode == "jump":
+			_check("after a dodged swipe it skips back", _e._knock.length() > 10.0, "knock %.1f" % _e._knock.length())
+		_e.state_machine.transition_to("EnemyChase")
+
+
+## Chained dodges: slide, then jump, then the counter.
+func _chain_cases() -> void:
+	_reset()
+	_m._last_move = "slide"
+	_m._last_move_ago = 0.0
+	_m.try_dodge(["slide"])
+	_m._armed_t = 1.0
+	_m._last_move = "jump"
+	_m._last_move_ago = 0.0
+	var dodged: bool = _m.try_dodge(["jump"])
+	_check("a second dodge restarts the counter's window", dodged and _m.armed and _m._armed_t == 0.0 and _m._chain_dodges == 1,
+			"armed %s t %.2f chain %d" % [_m.armed, _m._armed_t, _m._chain_dodges])
+	_m.streak = 2
+	_m.press()
+	_check("the counter adds a link for each dodge", _m.streak == 5 and _m._chain_dodges == 0,
+			"streak %d (2 + timed 1 + two dodges)" % _m.streak)
 
 
 func _done() -> void:

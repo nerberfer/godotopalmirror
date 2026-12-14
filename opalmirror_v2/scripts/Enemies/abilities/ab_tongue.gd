@@ -10,6 +10,8 @@ class_name AbTongue
 ## chains onto the first counter (MeleeCombo chained dodges). Without the hop, its throat opens now.
 const HEIGHT := 1.6
 const THROAT_OPEN := 1.5           # s the throat sac stays open (weak spot) after the sequence
+const PAST := 3.0                  # m the tongue reaches beyond its max range: backing off won't clear it
+const AIM_W := 0.07                # aim line radius: a thick bar at chest height reads as "go under"
 @export var chain_chance := 0.5
 
 var _under := false
@@ -24,7 +26,7 @@ func _init() -> void:
 	max_range = 7.0
 	cooldown = 3.5
 	weight = 2.5
-	lock_time = 0.3
+	lock_time = 0.2
 	whip_time = 0.15
 	hit_width = 0.6
 	pull_speed = 9.0
@@ -48,10 +50,10 @@ func _track() -> void:
 		return
 	_dir = flat.normalized()
 	var from := _origin()
-	var q := PhysicsRayQueryParameters3D.create(from, from + _dir * max_range, 1)
+	var q := PhysicsRayQueryParameters3D.create(from, from + _dir * (max_range + PAST), 1)
 	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
-	_len = from.distance_to(hit.position) if not hit.is_empty() else max_range
-	_place(_aim, 0.035, _len)
+	_len = from.distance_to(hit.position) if not hit.is_empty() else max_range + PAST
+	_place(_aim, AIM_W, _len)
 
 
 func _check_hit(reach: float) -> void:

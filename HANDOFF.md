@@ -3,7 +3,7 @@
 Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Claude is primary and Codex is backup.
 
 ## Where things are
-- Grotto rework started (Dec 14, Claude, Drayton approved): Toad Leaper, committed attacks and chained dodges (see CLAUDE.md). Not on playtest yet. Next: Vine Lasher, then Spore Puffer, one at a time with a plan first. Tests: check_all 130/0, toad 11, counter 10, guard_cancel 9, sentry 30, scarab 10, burrower 85, cast_combo 44, grapple_combo 14, encore_clean 1, combo_affix 10, opal 9.
+- Grotto rework started (Dec 14, Claude, Drayton approved): Toad Leaper, committed attacks and chained dodges (see CLAUDE.md). Second toad pass after Drayton's playtest (no tells, step back beat the swipe, tongue never fired): ground/air markers, locked areas you can't walk out of, the toad holds range. Not on playtest yet. Next: Vine Lasher, then Spore Puffer, one at a time with a plan first. Tests: check_all 130/0, toad 18, counter 10, guard_cancel 9, sentry 30, scarab 10, burrower 85, cast_combo 44, grapple_combo 14, encore_clean 1, combo_affix 10, opal 9.
 - Playtest fast-forwarded to Drayton's-Branch on Dec 13 (Claude, at Drayton's request): all of today's Arcanist, Guardian, full-unlock, opal chest and combo affix work. Last test pass: check_all 128/0, opal 9, combo_affix 10, guard_cancel 9, cast_combo 44, counter 10, grapple 14, sentry 30, burrower 85, scarab 10, encore_clean 1.
   Background Git works now. Do not take over Drayton’s windows while he playtests.
   Keep existing editor .import and project.godot churn out of commits.
