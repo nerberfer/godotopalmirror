@@ -50,6 +50,9 @@ def axis_rot(axis, deg):
                      [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
 
 
+DEBUG = {}          # handles for tools/checks (see check_whip.py)
+
+
 class Path:
     """A dense centre line with arc lengths, parallel-transport frames and radii."""
 
@@ -434,14 +437,16 @@ def dune_burrower():
         return at
 
     # The whip (the Sand Sweep attack: 1.2 s wind-up, then a 0.4 s sweep from the worm's right, round the front, to
-    # its left, then 0.45 s to recover). It stays on the ground: the tail draws in and wraps round the worm's right
-    # side, then lashes out in one wide low arc and slides back home. Keys: (time, up, side).
+    # its left, then 0.45 s to recover). It stays on the ground. Wind-up: the tail draws forward off the neck and its
+    # end coils round the worm's right side. Strike: the base lashes round the front while the coil lets go, so the
+    # tail unrolls into one wide low arc. Recovery: the end curls back in and the tail wraps home round the front of
+    # the body. Keys: (time, up, side); positive side swings the tail from the worm's right round the front.
     WHIP_LEN = 2.05
-    whip_base = smooth_keys([(0.0, 0, 0), (0.4, 2, -22), (0.95, 3, -48), (1.14, 3, -54), (1.22, 6, -30),
-                             (1.40, 7, 95), (1.60, 3, 215), (1.70, 2, 228), (1.88, 1, 120), (2.05, 0, 0)])
-    # the last stretch of tail curls in while it is wound up, lets go at the strike (the springs snap it out), and
-    # tucks in again after it so the tail draws home curled instead of sweeping back across the front
-    whip_coil = smooth_keys([(0.0, 0), (0.45, -25), (1.0, -45), (1.15, -50), (1.26, 0), (1.66, 0), (1.80, 110), (1.94, 70), (2.05, 0)])
+    whip_base = smooth_keys([(0.0, 0, 0), (0.45, 2, 16), (1.0, 3, 26), (1.15, 3, 24), (1.24, 5, 45),
+                             (1.40, 6, 125), (1.60, 3, 215), (1.70, 2, 222), (1.84, 2, 160), (1.96, 1, 50), (2.05, 0, 0)])
+    # positive coil curls the end of the tail forward, round toward the body
+    whip_coil = smooth_keys([(0.0, 0), (0.45, 60), (1.0, 120), (1.15, 130), (1.30, 10), (1.62, 0), (1.74, 60),
+                             (1.88, 150), (1.98, 70), (2.05, 0)])
     whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.9, -6, -14, 1.12), (1.16, -8, -16, 1.18), (1.40, -4, 10, 1.05),
                              (1.62, -3, 18, 1.0), (2.05, 0, 0, 1.0)])     # neck dip, neck lean, gape
 
@@ -464,18 +469,20 @@ def dune_burrower():
                 x[k] = x[k] + v[k] * dt
                 out[i, k + 1] = x[k]
                 target = x[k]
-        fade = np.clip((WHIP_LEN - np.arange(n) * dt) / 0.12, 0, 1)[:, None, None]   # land exactly on rest
-        return out * fade, dt
+        # the springs trail the base by a little; fold that lag away over the last moments so it lands on rest
+        fade = np.clip((WHIP_LEN - np.arange(n) * dt) / 0.25, 0, 1)[:, None, None]
+        out[:, 1:] = out[:, 1:] * fade + out[:, :1] * (1 - fade)
+        return out, dt
     whip_sim, whip_dt = _whip_chain()
 
     whip_pivots = [whip_pivot, whip_pivot * 0.62, whip_pivot * 0.32, whip_pivot * 0.14]
 
-    def tail_whip(t):               # 2.05 s
+    def whip_fn(t):
         i = min(int(round(t / whip_dt)), len(whip_sim) - 1)
         st = whip_sim[i]
         coil = float(whip_coil(t)[0])
         segs = [(st[0], 0.0)] + [(st[k] - st[k - 1], 0.0) for k in (1, 2, 3)]
-        segs[2] = (segs[2][0] + np.array([0.0, 0.4 * coil]), 0.0)
+        segs[2] = (segs[2][0] + np.array([0.0, 0.8 * coil]), 0.0)
         segs[3] = (segs[3][0] + np.array([0.0, coil]), 0.0)
 
         def fn(P, S):
@@ -485,12 +492,18 @@ def dune_burrower():
                 Q = bend(Q, S, piv, lambda sh, a=ang: axis_rot([0, 1, 0], a[1] * sh) @ axis_rot([0, 0, 1], -a[0] * sh),
                          toward_start=True, curl=(-0.5 if k == 0 else 0.4))
             return Q
-        out = body_sp.keys(body_sp.deform(fn))
+        return fn
+
+    def tail_whip(t):               # 2.05 s
+        out = body_sp.keys(body_sp.deform(whip_fn(t)))
         out.update(link_sp.keys(link_sp.rest()))
         dip, lean, gape = whip_body(t)
         out.update(neck_sp.keys(neck_bend(dip, lean)))
         out['Gape'] = {'s': (gape, 1, gape)}
         return out
+
+    DEBUG.update(body_sp=body_sp, neck_sp=neck_sp, link_sp=link_sp, whip_fn=whip_fn, whip_pivot=whip_pivot,
+                 neck_bend=neck_bend, whip_body=whip_body, WHIP_LEN=WHIP_LEN)
 
     def burrow(t):                  # 2.4 s: rears, dives head first, and the whole worm follows it down the one hole
         rear = ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.2, 0.4))
