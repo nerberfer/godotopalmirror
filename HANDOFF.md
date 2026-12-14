@@ -37,9 +37,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 - 49d0ee2 lowers Arcanist weapon damage to 80% and lets Blink and Ward prime the dash strike before its unlock.
 - 7078f3a lets a damaging spell cast on the beat add one link when it deals damage within 0.8 s. It sets a new beat without taking a weapon step. Headless check_all 128/0, cast_combo_test 8/8, counter_test 10/10 and grapple_combo_test 14/14.
 
+- 2761193 lets damaging spells open a string from idle and starts the next timing ring on impact. A timed cast sounds immediately. Removed the 0.8 s cutoff in favor of projectile resolution or abandonment on a new attack. Headless check_all 128/0, cast_combo_test 12/12, grapple_combo_test 14/14 and counter_test 10/10 passed.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest Arcanist spell cadence, charge economy, and Blink/Ward follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
+2. Playtest Arcanist spell openers and impact-based cadence with Arcane Bolt and Stone Fist before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
