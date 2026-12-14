@@ -7,6 +7,11 @@ const REACH := 10.0
 const HALF_ANGLE := PI / 4.0
 const SLICES := 64
 const START := 1.0
+## Hard pixel bands across the beam, edge to core (the 3D enemy style: the Sentry's bleeding reds, dark rim).
+const BLOOD := [Color(0.16, 0.03, 0.06), Color(0.16, 0.03, 0.06), Color(0.62, 0.08, 0.1), Color(0.62, 0.08, 0.1),
+		Color(0.9, 0.2, 0.15), Color(1.0, 0.42, 0.28), Color(1.0, 0.72, 0.55), Color(1.0, 0.93, 0.82)]
+const MIRROR := [Color(0.03, 0.12, 0.2), Color(0.03, 0.12, 0.2), Color(0.08, 0.45, 0.62), Color(0.08, 0.45, 0.62),
+		Color(0.2, 0.75, 0.9), Color(0.4, 0.9, 1.0), Color(0.7, 0.97, 1.0), Color(0.92, 1.0, 1.0)]
 
 var damage := 0.0
 var source_name := ""
@@ -33,6 +38,8 @@ func _ready() -> void:
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material.vertex_color_use_as_albedo = true
+	_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_material.albedo_texture = _bands(BLOOD)
 	_limits.resize(SLICES)
 	_limits.fill(REACH)
 	set_physics_process(false)
@@ -61,9 +68,7 @@ func _clip_walls() -> void:
 
 func _draw_arc(alpha: float) -> void:
 	_beam.clear_surfaces()
-	var edge := Color(0.25, 0.95, 1.0) if _returning else Color(1.0, 0.61, 0.12)
-	var core := Color(1.0, 1.0, 0.88, alpha)
-	edge.a = alpha * 0.65
+	var tint := Color(1, 1, 1, alpha)
 	var up := Vector3.UP * HALF_WIDTH
 	var started := false
 	for i in SLICES:
@@ -74,19 +79,24 @@ func _draw_arc(alpha: float) -> void:
 			started = true
 		var a := _ray(float(i) / SLICES) * _radius
 		var b := _ray(float(i + 1) / SLICES) * _radius
-		# Crossed ribbons keep the beam visible even at eye level.
+		# Crossed ribbons keep the beam visible even at eye level. v runs 1 (core) to 0 (rim) across each half.
 		for offset in [up, -up, a.normalized() * HALF_WIDTH, -a.normalized() * HALF_WIDTH]:
-			_beam.surface_set_color(core)
-			_beam.surface_add_vertex(a)
-			_beam.surface_add_vertex(b)
-			_beam.surface_set_color(edge)
-			_beam.surface_add_vertex(a + offset)
-			_beam.surface_add_vertex(a + offset)
-			_beam.surface_add_vertex(b + offset)
-			_beam.surface_set_color(core)
-			_beam.surface_add_vertex(b)
+			_beam.surface_set_color(tint)
+			_beam.surface_set_uv(Vector2(0.5, 1.0)); _beam.surface_add_vertex(a)
+			_beam.surface_set_uv(Vector2(0.5, 1.0)); _beam.surface_add_vertex(b)
+			_beam.surface_set_uv(Vector2(0.5, 0.0)); _beam.surface_add_vertex(a + offset)
+			_beam.surface_set_uv(Vector2(0.5, 0.0)); _beam.surface_add_vertex(a + offset)
+			_beam.surface_set_uv(Vector2(0.5, 0.0)); _beam.surface_add_vertex(b + offset)
+			_beam.surface_set_uv(Vector2(0.5, 1.0)); _beam.surface_add_vertex(b)
 	if started:
 		_beam.surface_end()
+
+## A 1 x n strip of the band colours, rim at v=0, core at v=1.
+static func _bands(cols: Array) -> ImageTexture:
+	var img := Image.create(1, cols.size(), false, Image.FORMAT_RGBA8)
+	for k in cols.size():
+		img.set_pixel(0, k, cols[k])
+	return ImageTexture.create_from_image(img)
 
 ## Negative outside the fan or behind cover.
 func _distance(pos: Vector3) -> float:
@@ -144,6 +154,7 @@ func _cross_player(p: Player, previous: float) -> void:
 
 func reflect(by: Player, mult: float) -> void:
 	_returning = true
+	_material.albedo_texture = _bands(MIRROR)
 	_reflector = by
 	damage *= mult
 	FX.burst(get_parent(), by.global_position + Vector3.UP * (HEIGHT - Player.FEET), Color(0.6, 0.95, 1.0), 12, 3.0)
