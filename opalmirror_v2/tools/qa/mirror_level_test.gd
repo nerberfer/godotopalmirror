@@ -1,0 +1,69 @@
+extends SceneTree
+## Levels only at the mirror (Drayton, Dec 14 2026).
+## Usage: godot --headless --path . -s tools/qa/mirror_level_test.gd
+##   bank:    XP picked up during a floor banks: no level, no skill point, nothing to spend
+##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, points); the
+##            next floor opens paused on the level-up screen, where points can be spent
+##   save:    unspent points stay after Continue, but can't be spent until the next mirror
+## Prints one PASS/FAIL line per check.
+var _f := 0
+var _game = null
+var _old_player = null
+var _results: Array = []
+var _max_before := 0.0
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	_results.append("%s %s %s" % ["PASS" if ok else "FAIL", name, info])
+
+
+func _physics_process(_delta: float) -> bool:
+	_f += 1
+	_game = root.get_node_or_null("Game")
+	if _game == null:
+		return false
+	if _f == 3:
+		_game.start_run_as("guardian")
+		return false
+	if _f < 60:
+		return false
+	if _f == 60:
+		_check("a shard is worth 2 XP and level 2 needs 40", _game.SHARD_XP == 2 and _game.xp_need(1) == 30 and _game.xp_need(2) == 40)
+		_game.add_xp(80)                                 # 30 + 40: two levels' worth
+		_check("XP banks during the floor", _game.level == 1 and _game.skill_points == 0 and _game.pending_levels() == 2,
+				"level %d, points %d, pending %d" % [_game.level, _game.skill_points, _game.pending_levels()])
+		_game.skill_points = 1
+		_check("points can't be spent mid-floor", _game.take_skill("might.t") == "Spend skill points at the mirror")
+		_game.skill_points = 0
+		_game.health = 50.0
+		_max_before = float(_game.stats.max_health)
+		_old_player = get_first_node_in_group("Player")
+		_game.next_floor()
+		return false
+	if _old_player != null:
+		var p = get_first_node_in_group("Player")
+		if p == null or p == _old_player or _f < 75:
+			return false
+		_old_player = null
+		return false
+	if _f < 140:
+		return false
+	var hud = get_first_node_in_group("HUD")
+	_check("the mirror applies the banked levels", _game.level == 3 and _game.skill_points == 2 and _game.floor_num == 2,
+			"level %d, points %d, floor %d" % [_game.level, _game.skill_points, _game.floor_num])
+	_check("each level adds max health and heals", is_equal_approx(float(_game.stats.max_health), _max_before + 8.0)
+			and is_equal_approx(float(_game.health), 74.0), "max %.0f, health %.1f" % [_game.stats.max_health, _game.health])
+	_check("the next floor opens paused on the level-up screen", paused and hud._skill_panel.visible and _game.at_mirror
+			and hud._skill_close.text == "Continue", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
+	_check("points can be spent there", _game.take_skill("might.t") == "" and _game.skill_points == 1)
+	hud._close_skills()
+	_check("Continue starts the floor", not paused and not _game.at_mirror and not _game.level_screen)
+	_check("a saved point waits for the next mirror", _game.skill_points == 1
+			and _game.take_skill("might.0.0") == "Spend skill points at the mirror")
+	var failed := false
+	for r in _results:
+		print("MIRROR ", r)
+		if String(r).begins_with("FAIL"):
+			failed = true
+	quit(1 if failed else 0)
+	return true

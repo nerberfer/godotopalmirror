@@ -304,7 +304,7 @@ func _shards() -> void:
 	_say("+100 coins.")
 
 func _level_up() -> void:
-	Game.add_xp(Game.xp_need() - Game.xp)
+	Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 	_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])
 
 func _loot() -> void:
@@ -569,7 +569,7 @@ func _build_cheats(r: VBoxContainer) -> void:
 	pl.add_child(_button("+1 level", _level_up))
 	pl.add_child(_button("+5 levels", func():
 		for i in 5:
-			Game.add_xp(Game.xp_need() - Game.xp)
+			Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 		_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])))
 
 

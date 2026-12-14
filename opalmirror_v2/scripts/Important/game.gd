@@ -59,6 +59,9 @@ var last_theme: int = -1        # LevelTheme index of the previous floor (no rep
 var xp: int = 0                 # towards the next level
 var level: int = 1
 var skill_points: int = 0
+var at_mirror := false          # the level-up screen after the mirror is open: skill points can be spent
+var level_screen := false       # show the level-up screen when the next floor loads
+var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
 var skills: Dictionary = {}     # learned skill-tree node ids ("might.t", "might.0.1"...) -> true
 var abilities: Dictionary = {}  # capstone abilities learned this run ("meteor", "air_jump"...) -> true
 var coins: int = 0
@@ -228,6 +231,9 @@ func new_run() -> void:
 	_xp_frac = 0.0
 	level = 1
 	skill_points = 0
+	at_mirror = false
+	level_screen = false
+	mirror_from = 1
 	skills = {}
 	abilities = {}
 	coins = 0
@@ -334,33 +340,67 @@ func elite_chance() -> float:
 # ---------------- XP and levels ----------------
 
 ## Shards are experience. Each level needs a little more; a level up gives +4 max
-## health, +2% damage and a skill point for the tree (K).
+## health, +2% damage, a small heal and a skill point for the tree.
+## Levels only at the mirror (Drayton, Dec 14 2026): XP banks during a floor, and stepping through
+## the mirror applies the levels it covers and opens the level-up screen on the next floor, the only
+## place skill points are spent (they can be saved). The sandbox levels at once (there's no mirror).
+## Shards are worth SHARD_XP and the curve is flatter than before, for about two levels a floor.
 const LEVEL_HEALTH := 4.0
 const LEVEL_DAMAGE := 1.02
+const SHARD_XP := 2
 
 func xp_need(lv: int = -1) -> int:
 	if lv < 0:
 		lv = level
-	return 30 + 20 * (lv - 1)
+	return 30 + 10 * (lv - 1)
 
 var _xp_frac := 0.0     # XP gain bonuses leave fractions; they carry over
 
-## XP gain (an item bonus) scales what you pick up.
-func add_xp(n: int) -> void:
+## XP gain (an item bonus) scales what you pick up. It banks until the mirror; `now` (and the
+## sandbox) levels at once (dev menu buttons).
+func add_xp(n: int, now: bool = false) -> void:
 	_xp_frac += n * (1.0 + float(stats.get("xp_gain", 0.0)))
 	var whole := int(_xp_frac)
 	_xp_frac -= whole
 	xp += whole
-	while xp >= xp_need():
-		xp -= xp_need()
-		level += 1
-		skill_points += 1
-		boons.max_health += LEVEL_HEALTH
-		boons.damage *= LEVEL_DAMAGE
-		recalc()
-		health = minf(health + LEVEL_HEALTH * 2.0, stats.max_health)
-		leveled_up.emit(level)
+	if now or sandbox:
+		while xp >= xp_need():
+			_level_once()
+			leveled_up.emit(level)
 	xp_changed.emit(xp, xp_need(), level)
+
+## Levels the banked XP covers (applied at the mirror).
+func pending_levels() -> int:
+	var n := 0
+	var x := xp
+	var lv := level
+	while x >= xp_need(lv):
+		x -= xp_need(lv)
+		lv += 1
+		n += 1
+	return n
+
+## Skill points can be spent on the level-up screen after the mirror (and anywhere in the sandbox
+## and developer runs, for testing).
+func can_spend() -> bool:
+	return at_mirror or sandbox or dev_run
+
+func _level_once() -> void:
+	xp -= xp_need()
+	level += 1
+	skill_points += 1
+	boons.max_health += LEVEL_HEALTH
+	boons.damage *= LEVEL_DAMAGE
+	recalc()
+	health = minf(health + LEVEL_HEALTH * 2.0, stats.max_health)
+
+## Stepping through the mirror: apply the banked levels. The next floor opens the level-up
+## screen if anything was gained or points are waiting.
+func _mirror_levels() -> void:
+	mirror_from = level
+	while xp >= xp_need():
+		_level_once()
+	level_screen = not sandbox and (level > mirror_from or skill_points > 0)
 
 
 ## The skill tree grows out from the centre (your level) into three paths. Each path
@@ -452,6 +492,8 @@ func take_skill(id: String) -> String:
 		return "Learn the node before it first"
 	if skill_points <= 0:
 		return "No skill points (level up to earn one)"
+	if not can_spend():
+		return "Spend skill points at the mirror"
 	var fx: Dictionary = node.fx
 	for k in fx:
 		if k == "ability":
@@ -738,6 +780,7 @@ func next_floor() -> void:
 		_record_best()
 		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
 		return
+	_mirror_levels()
 	floor_num += 1
 	floor_hurt = false
 	if not sandbox:
@@ -971,6 +1014,7 @@ func _dev_setup(f: int) -> void:
 		skill_points += 1
 		boons.max_health += LEVEL_HEALTH
 		boons.damage *= LEVEL_DAMAGE
+	level_screen = skill_points > 0                  # spend them before the floor starts
 	coins = DEV_COINS_PER_FLOOR * (floor_num - 1)
 	# every slot this class can use gets a found part, rarity rolled for this floor
 	var kit: Dictionary = ItemDB.CLASSES.get(player_class, ItemDB.CLASSES.guardian).kit

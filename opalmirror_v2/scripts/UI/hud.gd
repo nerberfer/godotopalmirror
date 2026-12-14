@@ -82,6 +82,9 @@ var _level_label: Label
 var _xp_bar: ProgressBar
 var _skill_panel: Control
 var _skill_tree: SkillTreeView
+var _skill_title: Label          # "Skill Tree", or "Level N" on the level-up screen after the mirror
+var _skill_gain: Label           # the level-up screen: what the levels gave
+var _skill_close: Button         # "Close (K)", or "Continue" on the level-up screen
 var _skill_info: Label
 var _skill_card: RichTextLabel
 var _skill_learned: RichTextLabel
@@ -133,13 +136,18 @@ func _process(delta: float) -> void:
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
 		_low_mat.set_shader_parameter("strength", (0.35 + 0.45 * low + 0.2 * beat * low) if low > 0.0 else 0.0)
 	if _xp_fill and _skill_hint:
-		var has_pts := Game.skill_points > 0
-		_skill_hint.visible = has_pts
-		if has_pts:
+		# banked levels wait for the mirror (the sandbox and dev runs can spend points any time)
+		var pend := Game.pending_levels()
+		var spend_now := Game.can_spend() and not Game.at_mirror and Game.skill_points > 0
+		_skill_hint.visible = pend > 0 or spend_now
+		if _skill_hint.visible:
 			var k := 0.5 + 0.5 * sin(_pulse_t * 5.0)
 			_xp_fill.bg_color = C_XP.lerp(Color(1.0, 0.85, 0.4), k)
 			_level_label.add_theme_color_override("font_color", C_ACCENT.lerp(Color(1.0, 0.85, 0.4), k))
-			_skill_hint.text = "Skill point%s ready  -  %s" % ["s" if Game.skill_points > 1 else "", Game.key_name("skills")]
+			if pend > 0:
+				_skill_hint.text = "+%d level%s at the mirror" % [pend, "s" if pend > 1 else ""]
+			else:
+				_skill_hint.text = "Skill point%s ready  -  %s" % ["s" if Game.skill_points > 1 else "", Game.key_name("skills")]
 			_skill_hint.modulate.a = 0.6 + 0.4 * k
 		else:
 			_xp_fill.bg_color = C_XP
@@ -176,6 +184,8 @@ func _ready() -> void:
 	_on_coins(Game.coins)
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)
+	if Game.level_screen:
+		show_level_screen.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
@@ -522,12 +532,12 @@ func _on_coins(n: int) -> void:
 
 func _on_xp(x: int, need: int, lv: int) -> void:
 	_xp_bar.max_value = need
-	_xp_bar.value = x
+	_xp_bar.value = mini(x, need)                    # banked past a level: full until the mirror
 	_level_label.text = "Lv %d" % lv
 
 func _on_level_up(lv: int) -> void:
 	show_message("LEVEL %d" % lv)
-	show_pickup("Level up! +%d max health, +2%% damage, +1 skill point (%s)" % [int(Game.LEVEL_HEALTH), Game.key_name("skills")], Color(0.75, 0.95, 1.0))
+	show_pickup("Level up! +%d max health, +2%% damage, +1 skill point (%s)" % [int(Game.LEVEL_HEALTH), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
 
 func _on_potions(n: int) -> void:
 	# the icon is your equipped flask (its inventory icon; rusty if Rusted)
@@ -1094,6 +1104,7 @@ func _build_shop_panel() -> Control:
 func _build_skill_panel() -> Control:
 	var p := _panel("Skill Tree", C_ACCENT)
 	var box: VBoxContainer = p[1]
+	_skill_title = p[2]
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -1106,6 +1117,12 @@ func _build_skill_panel() -> Control:
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 4)
 	row.add_child(side)
+	_skill_gain = _label("", 10, Color(0.75, 0.95, 1.0))     # the level-up screen: what the levels gave
+	_skill_gain.custom_minimum_size = Vector2(158, 0)
+	_skill_gain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_skill_gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skill_gain.visible = false
+	side.add_child(_skill_gain)
 	_skill_card = _skill_text(Vector2(158, 96))
 	side.add_child(_skill_card)
 	_skill_learned = _skill_text(Vector2(158, 62))
@@ -1113,9 +1130,9 @@ func _build_skill_panel() -> Control:
 	_skill_info = _label("", 8, Color(1.0, 0.85, 0.4))
 	_skill_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	side.add_child(_skill_info)
-	var close := _button("Close  (%s)" % Game.key_name("skills"))
-	close.pressed.connect(_close_skills)
-	side.add_child(close)
+	_skill_close = _button("Close  (%s)" % Game.key_name("skills"))
+	_skill_close.pressed.connect(_close_skills)
+	side.add_child(_skill_close)
 	return p[0]
 
 ## A boxed, word-wrapped text panel for the skill tree's side column.
@@ -1139,10 +1156,36 @@ func _skill_text(size: Vector2) -> RichTextLabel:
 
 func show_skills() -> void:
 	_skill_hover = ""
+	_skill_title.text = "Skill Tree"
+	_skill_gain.visible = false
+	_skill_card.custom_minimum_size.y = 96
+	_skill_close.text = "Close  (%s)" % Game.key_name("skills")
 	_fill_skills()
 	_open_menu(_skill_panel)
 
+## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
+## the mirror, with what the levels gave; the only place skill points are spent.
+func show_level_screen() -> void:
+	Game.level_screen = false
+	Game.at_mirror = true
+	_skill_hover = ""
+	var gained := Game.level - Game.mirror_from
+	_skill_title.text = ("Level %d" % Game.level) if gained > 0 else "The Mirror"
+	_skill_gain.visible = true
+	_skill_card.custom_minimum_size.y = 64            # room for the gains line above it
+	if gained > 0:
+		_skill_gain.text = "+%d level%s:  +%d max health, +%d%% damage, healed" % [gained, "s" if gained > 1 else "",
+				int(Game.LEVEL_HEALTH) * gained, roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0)]
+	else:
+		_skill_gain.text = "Spend your saved skill points, or keep them for later."
+	_skill_close.text = "Continue"
+	_fill_skills()
+	_open_menu(_skill_panel)
+	if gained > 0:
+		Sfx.play("skill_unlock")
+
 func _close_skills() -> void:
+	Game.at_mirror = false
 	_skill_panel.visible = false
 	_menu_open = false
 	get_tree().paused = false
@@ -1174,7 +1217,7 @@ func _fill_skills() -> void:
 				var col: Color = C_GOLD if id.ends_with(".2") and id.get_slice_count(".") == 3 else Color(path.color)
 				lines.append("[color=#%s]%s[/color]" % [col.to_html(false), nd.name])
 	if not any:
-		lines.append("[color=#%s]Nothing yet. Each level gives a point.[/color]" % C_DIM.to_html(false))
+		lines.append("[color=#%s]Nothing yet. Each level gives a point at the mirror.[/color]" % C_DIM.to_html(false))
 	_skill_learned.text = "\n".join(lines)
 	_skill_learned.scroll_active = lines.size() > 5
 	_show_skill_card(_skill_hover, "")
@@ -1205,6 +1248,8 @@ func _show_skill_card(id: String, err: String) -> void:
 		state = "[color=#%s]Learn the node before it first[/color]" % C_DIM.to_html(false)
 	elif Game.skill_points <= 0:
 		state = "[color=#%s]No skill points (level up)[/color]" % C_DIM.to_html(false)
+	elif not Game.can_spend():
+		state = "[color=#%s]Spend skill points at the mirror[/color]" % C_DIM.to_html(false)
 	else:
 		state = "[color=#%s]Click to learn (1 point)[/color]" % C_GOLD.to_html(false)
 	_skill_card.text = "%s\n%s\n[color=#%s]%s[/color]\n%s" % [head, nd.desc, C_DIM.to_html(false), where, state]

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
 ## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost. QA_SANDBOX=1: the sandbox hub.
-## QA_OPALNOTE=1 shows the opal gold chest's note.
+## QA_OPALNOTE=1 shows the opal gold chest's note. QA_LEVELUP=1 opens the level-up screen after the mirror.
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
 ## score and Encore lines, to check the right side of the HUD.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
@@ -31,6 +31,12 @@ func _process(_d: float) -> bool:
 			if inv != null and inv.has_method("open"):
 				inv.open()
 				break
+	if _f == _shot_at - 30 and OS.get_environment("QA_LEVELUP") != "":
+		var g = root.get_node("Game")                    # QA_LEVELUP=1: the level-up screen after the mirror (2 levels)
+		g.mirror_from = g.level
+		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))
+		g._mirror_levels()
+		call_group("HUD", "show_level_screen")
 	if _f == _shot_at - 30 and OS.get_environment("QA_OPALNOTE") != "":
 		call_group("HUD", "show_unlock", "Untouched\nA legendary part")   # the opal gold chest's note
 	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":

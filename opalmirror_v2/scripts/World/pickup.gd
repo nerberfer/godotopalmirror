@@ -64,7 +64,7 @@ func _on_body_entered(body: Node3D) -> void:
 		Game.add_coins(1)
 		Sfx.play("coin")
 	else:
-		Game.add_xp(1)
+		Game.add_xp(Game.SHARD_XP)
 		Sfx.play("shard")
 	_collected = true
 	set_deferred("monitoring", false)
