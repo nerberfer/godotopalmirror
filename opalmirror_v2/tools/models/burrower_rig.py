@@ -121,7 +121,11 @@ class Spine:
         out = []
         for s in self.js - self.s0:
             i = int(np.clip(np.searchsorted(S, s), 0, len(S) - 1))
-            out.append((Q[i], rot_between(t0[i], t1[i]) @ self.path.F[self.i0 + i]))
+            # place the joint between the two nearest path points (not on the nearer one), so evenly spaced joints
+            # stay evenly spaced and the skin between them never bunches or stretches
+            h = max(i - 1, 0)
+            f = 0.0 if i == h else float(np.clip((s - S[h]) / max(S[i] - S[h], 1e-9), 0.0, 1.0))
+            out.append((Q[h] * (1 - f) + Q[i] * f, rot_between(t0[i], t1[i]) @ self.path.F[self.i0 + i]))
         return out
 
     def keys(self, pose):
@@ -414,16 +418,27 @@ def dune_burrower():
             # travelling head first (toward -X), so the tail swings round to trail out behind the coil (toward +X)
             P = bend(P, S, whip_pivot, lambda sh: axis_rot([0, 1, 0], 280 * sh) @ axis_rot([0, 0, 1], -3 * sh),
                      toward_start=True, curl=-0.5)
-            Q = P.copy()
-            Tg = np.gradient(P, axis=0); Tg[:, 1] = 0.0
-            Tg /= np.maximum(np.linalg.norm(Tg, axis=1)[:, None], 1e-6)
-            nrm = np.cross(np.array([0.0, 1.0, 0.0]), Tg)               # sideways, along the floor
+            # every offset fades in and out smoothly along the body, so neighbouring stretches never pull apart
+            def fade(x0, x1):                                           # 0 at x0, 1 at x1 (either order)
+                u = np.clip((S - x0) / (x1 - x0), 0.0, 1.0)
+                return u * u * (3 - 2 * u)
             run = np.clip(1.0 - S / whip_pivot, 0.0, 1.0)              # 0 at the coil, 1 at the tail tip
+            tail_w = fade(whip_pivot + 0.8, whip_pivot - 0.2)           # the ground run, easing out into the coil
+            coil_w = fade(whip_pivot - 0.3, whip_pivot + 0.4) * fade(S[-1], S[-1] - 0.7)   # 0 where the link joins
             wavep = ph + TAU * (whip_pivot - S) / 2.2                  # the wave travels toward the tip
-            lateral = (0.06 + 0.22 * run) * np.sin(wavep) * (S < whip_pivot + 0.4)
-            lift = 0.05 * np.maximum(np.sin(wavep + 1.2), 0.0) * (S < whip_pivot)
-            bob = 0.035 * np.sin(2 * ph) * (S >= whip_pivot)            # the coil rises a little with each push
-            Q += nrm * lateral[:, None]
+            # Swing: each stretch of the ground run is turned (about the vertical) by an angle that follows the wave,
+            # and the run is rebuilt link by link from the coil outward, so it bends without stretching or tearing.
+            turn = (0.10 + 0.32 * run) * np.sin(wavep) * tail_w
+            Q = P.copy()
+            order = np.where(S < whip_pivot + 0.8)[0][::-1]
+            for j, k in enumerate(order):
+                if k + 1 >= len(P):
+                    continue
+                c, s_ = math.cos(turn[k]), math.sin(turn[k])
+                seg = P[k] - P[k + 1]
+                Q[k] = Q[k + 1] + np.array([c * seg[0] + s_ * seg[2], seg[1], -s_ * seg[0] + c * seg[2]])
+            lift = 0.05 * np.maximum(np.sin(wavep + 1.2), 0.0) * tail_w
+            bob = 0.035 * np.sin(2 * ph) * coil_w                       # the coil rises a little with each push
             Q[:, 1] += lift + bob
             return Q
         out = body_sp.keys(body_sp.deform(fn))
