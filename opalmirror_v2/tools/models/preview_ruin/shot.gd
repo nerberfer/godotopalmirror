@@ -70,11 +70,12 @@ func _ready():
 	var scn: Node3D = (load("res://_om_preview/" + String(cfg.get("model", "dune_burrower")) + ".glb") as PackedScene).instantiate()
 	add_child(scn)
 	scn.global_position = ground + Vector3.UP * float(cfg.get("lift", 0.0))     # flying enemies hover
+	var base_pos := scn.global_position
 	var player = get_tree().get_first_node_in_group("Player")
 	if player:
 		player.global_position = ground + Vector3(0, 1.1, 30)
 		player.process_mode = Node.PROCESS_MODE_DISABLED
-	cam = Camera3D.new(); cam.fov = 75; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.fov = float(cfg.get("fov", 75.0)); add_child(cam); cam.current = true
 	var ap: AnimationPlayer = scn.find_children("*", "AnimationPlayer", true, false)[0]
 	for job in jobs:
 		cam.global_position = ground + Vector3(job.cam[0], job.cam[1], job.cam[2]).rotated(Vector3.UP, yaw)
@@ -82,6 +83,8 @@ func _ready():
 		for f in job.frames:
 			ap.play(f[0]); ap.seek(f[1], true); ap.pause()
 			scn.rotation_degrees.y = f[3] + rad_to_deg(yaw)
+			if f.size() > 6:      # optional travel: [dx, dy, dz] from the model's spot, in the view's frame
+				scn.global_position = base_pos + Vector3(f[4], f[5], f[6]).rotated(Vector3.UP, yaw)
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(OUT + f[2] + ".png")

@@ -101,7 +101,7 @@ def sand_scarab():
         m_ = Material(name, A.tile(box))
         m_.tw, m_.th = m_.tw * PX_PER_M / (A.k / A.down), m_.th * PX_PER_M / (A.k / A.down)
         return m_
-    body_t = tile('scarab_body', (640, 430, 720, 480))
+    body_t = tile('scarab_body', (680, 320, 760, 370))
     shell_t = tile('scarab_shell', (880, 140, 960, 190))
     # thin parts are mostly seen edge-on, so their sides get plain painted colours from the art rather than a cut tile
     leg_t = Material('scarab_leg', to_img(paint_noise(8, 8, ['#1e3f3c', '#142826', '#2a5550', '#3a2030'], [50, 25, 18, 7], 82)))
@@ -139,15 +139,18 @@ def sand_scarab():
         eyes.ellipsoid(eye_m, R(er), R(er), R(er) * 0.7, segs=8, rings=5, m=T(*W(ex, ey, ez)))
 
     # ------------------------------------------------------------------ wings (flat, raised and swept back, angled outward)
-    def wing(name, outline_px, hinge_px, z0, out=0.35):
+    def wing(name, outline_px, hinge_px, z0):
+        """The root sits on the body's surface; the membrane angles out quickly near the root (to clear the
+        body) and then more gently toward the tip."""
         hx = A.wx(hinge_px[0])
+        out_z = lambda d: 1.1 * min(d, 0.2) + 0.3 * max(d - 0.2, 0)
         pts = [W(px, py, 0) for px, py in outline_px]
         tris = [(np.array(pts[i]), np.array(pts[j]), np.array(pts[k])) for i, j, k in ear_clip([(p[0], p[1]) for p in pts])]
         m_ = Mesh(name, smooth=False)
         for a, b, c in subdivide(tris, 2):
             q = []
             for p in (a, b, c):
-                z = z0 + max(hx - p[0], 0) * out
+                z = z0 + out_z(max(hx - p[0], 0))
                 q.append(np.array([p[0], A.wy(A.screen(np.array([p[0], p[1], 0]))[1], z), z]))
             n = np.cross(q[1] - q[0], q[2] - q[0])
             if n[2] < 0:
@@ -158,8 +161,15 @@ def sand_scarab():
                 (600, 190), (722, 205)]
     lower_px = [(782, 182), (640, 186), (500, 200), (380, 242), (262, 322), (160, 420), (70, 552), (200, 520), (340, 470),
                 (470, 430), (545, 398), (642, 330), (762, 300)]
-    wing_u, hinge_u = wing('WingUpper', upper_px, (730, 165), 0.17)
-    wing_l, hinge_l = wing('WingLower', lower_px, (772, 240), 0.27)
+    def surface_z(px, py):                     # how far the body's surface stands out (z) at an art pixel
+        best = 0.0
+        for (cx, cy), (rx, ry, rz) in ((abd_c, abd_r), (tho_c, tho_r), (hed_c, hed_r)):
+            u, v = (px - cx) / rx, (py - cy) / ry
+            best = max(best, rz * math.sqrt(max(1 - u * u - v * v, 0.0)))
+        return best
+    hu, hl = (742, 170), (772, 236)
+    wing_u, hinge_u = wing('WingUpper', upper_px, hu, surface_z(*hu) - 0.01)
+    wing_l, hinge_l = wing('WingLower', lower_px, hl, surface_z(*hl) - 0.01)
 
     # ------------------------------------------------------------------ legs, horns, palps (tubes along the drawn lines)
     def limb(name, mat, ctrl, radii, zs, outline=OUTLINE, sides=8):
