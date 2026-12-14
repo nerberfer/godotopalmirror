@@ -93,9 +93,9 @@ weight = 2.0
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "bite": "bite", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
-strike_at = {"bite": 0.52, "burrow": 1.2}
-one_shots = Array[String](["erupt", "tail_whip"])
+anim_map = {"walk": "idle", "bite": "bite", "SandSweep:burrow": "tail_whip", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
+strike_at = {"bite": 0.52, "burrow": 1.2, "tail_whip": 1.2}
+one_shots = Array[String](["erupt"])
 forward = Vector3(0, 0, 1)
 model_scale = 0.8
 model_offset = Vector3(0, 0, 0)
