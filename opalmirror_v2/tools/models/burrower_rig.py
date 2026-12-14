@@ -412,27 +412,79 @@ def dune_burrower():
         out['Maw'] = {'s': (1 + 0.08 * max(spread, 0), 1, 1 + 0.08 * max(spread, 0))}
         return out
 
-    def whip_angles(t):
-        """(up, side) of the swing at time t. Wind-up: the tail lifts and cocks back; strike: it sweeps low and
-        fast round the front (the swept ground is the hit area); follow-through, then it drags back home."""
-        wind = ramp(t, 0.0, 0.6)
-        strike = ramp(t, 0.72, 0.9)
-        settle = ramp(t, 1.05, 1.6)
-        over = math.sin(math.pi * ramp(t, 0.84, 1.1)) * (1 - settle)
-        up = 55 * wind * (1 - strike) + 6 * strike * (1 - settle)
-        side = 30 * wind * (1 - strike) + (150 * strike + 20 * over) * (1 - settle)
-        return up, side
+    def smooth_keys(keys):
+        """A curve through (time, value...) keys that keeps its speed through each key (Catmull-Rom), so the
+        motion flows from one pose into the next instead of stopping at every key."""
+        ts = [k[0] for k in keys]
+        vs = [np.asarray(k[1:], float) for k in keys]
+
+        def at(t):
+            if t <= ts[0]:
+                return vs[0]
+            if t >= ts[-1]:
+                return vs[-1]
+            i = max(j for j in range(len(ts) - 1) if ts[j] <= t)
+            t0, t1 = ts[i], ts[i + 1]
+            p0, p1 = vs[i], vs[i + 1]
+            m0 = (vs[i + 1] - vs[i - 1]) / (ts[i + 1] - ts[i - 1]) if 0 < i else np.zeros_like(p0)
+            m1 = (vs[i + 2] - vs[i]) / (ts[i + 2] - ts[i]) if i + 2 < len(ts) else np.zeros_like(p0)
+            h = t1 - t0; u = (t - t0) / h
+            return ((2 * u ** 3 - 3 * u ** 2 + 1) * p0 + (u ** 3 - 2 * u ** 2 + u) * h * m0
+                    + (-2 * u ** 3 + 3 * u ** 2) * p1 + (u ** 3 - u ** 2) * h * m1)
+        return at
+
+    # The whip's base swing (up, side): lift and cock back, a slow creep at the top of the wind-up, a fast low
+    # sweep round the front (the swept ground is the hit area), an overshoot, then an easy drift home.
+    WHIP_LEN = 1.6
+    whip_base = smooth_keys([(0.0, 0, 0), (0.25, 22, 14), (0.55, 50, 32), (0.68, 54, 36), (0.80, 30, 95),
+                             (0.90, 8, 150), (1.02, 4, 168), (1.25, 6, 120), (1.48, 1, 20), (1.6, 0, 0)])
+    whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.55, -8, -12, 1.15), (0.70, -9, -13, 1.15), (0.88, -6, 14, 1.05),
+                             (1.02, -4, 16, 1.0), (1.6, 0, 0, 1.0)])      # neck dip, neck lean, gape
+
+    def _whip_chain():
+        """Three springy stretches of tail, each trailing the one before it, so the swing travels down the body
+        as a wave and the tip cracks through last. Simulated once at a fine step and sampled by the animation."""
+        dt = 1.0 / 480
+        n = int(WHIP_LEN / dt) + 1
+        out = np.zeros((n, 4, 2))
+        x = [np.zeros(2) for _ in range(3)]
+        v = [np.zeros(2) for _ in range(3)]
+        params = [(24.0, 0.55), (21.0, 0.45), (18.0, 0.40)]
+        for i in range(n):
+            t = i * dt
+            target = np.asarray(whip_base(t), float)
+            out[i, 0] = target
+            for k, (w, z) in enumerate(params):
+                acc = w * w * (target - x[k]) - 2 * z * w * v[k]
+                v[k] = v[k] + acc * dt
+                x[k] = x[k] + v[k] * dt
+                out[i, k + 1] = x[k]
+                target = x[k]
+        fade = np.clip((WHIP_LEN - np.arange(n) * dt) / 0.12, 0, 1)[:, None, None]   # land exactly on rest
+        return out * fade, dt
+    whip_sim, whip_dt = _whip_chain()
+
+    whip_pivots = [whip_pivot, whip_pivot * 0.62, whip_pivot * 0.32, whip_pivot * 0.14]
 
     def tail_whip(t):               # 1.6 s
-        up, side = whip_angles(t)
-        up_l, side_l = whip_angles(max(0.0, t - 0.09))
-        cock = math.sin(math.pi * ramp(t, 0.15, 0.8))         # the tip curls up like a scorpion during the wind-up
-        out = body_sp.keys(tail_swing(up, side, (up_l - up) * 0.9 + 35 * cock, (side_l - side) * 0.9))
+        i = min(int(round(t / whip_dt)), len(whip_sim) - 1)
+        st = whip_sim[i]
+        cock = math.sin(math.pi * min(max((t - 0.12) / 0.66, 0.0), 1.0)) ** 2   # the tip curls up like a scorpion in the wind-up
+        segs = [(st[0], 0.0)] + [(st[k] - st[k - 1], 0.0) for k in (1, 2, 3)]
+        segs[3] = (segs[3][0] + np.array([30 * cock, 0.0]), 0.0)
+
+        def fn(P, S):
+            Q = P
+            for k, (ang, _) in enumerate(segs):
+                piv = whip_pivots[k]
+                Q = bend(Q, S, piv, lambda sh, a=ang: axis_rot([0, 1, 0], a[1] * sh) @ axis_rot([0, 0, 1], -a[0] * sh),
+                         toward_start=True, curl=(-0.5 if k == 0 else 0.4))
+            return Q
+        out = body_sp.keys(body_sp.deform(fn))
         out.update(link_sp.keys(link_sp.rest()))
-        wind = ramp(t, 0.0, 0.6); strike = ramp(t, 0.72, 0.9); settle = ramp(t, 1.05, 1.6)
-        lean = -12 * wind * (1 - strike) + 16 * strike * (1 - settle)        # the neck leans into the swing
-        out.update(neck_sp.keys(neck_bend(-8 * wind * (1 - settle), lean)))
-        out['Gape'] = {'s': (1 + 0.15 * wind * (1 - settle), 1, 1 + 0.15 * wind * (1 - settle))}
+        dip, lean, gape = whip_body(t)
+        out.update(neck_sp.keys(neck_bend(dip, lean)))
+        out['Gape'] = {'s': (gape, 1, gape)}
         return out
 
     def burrow(t):                  # 2.4 s: rears, dives head first, and the whole worm follows it down the one hole
@@ -482,5 +534,5 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('tail_whip', 1.6, tail_whip),
+    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('tail_whip', 1.6, tail_whip, fps=60),
                   Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt)]
