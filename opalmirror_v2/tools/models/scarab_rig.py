@@ -177,14 +177,25 @@ def sand_scarab():
         m_ = Mesh(name, outline, smooth=True)
         _tube_into([m_], lambda i: 0, mat, pts, np.array([R(r) for r in radii]), sides=sides)
         return m_, pts[0]
-    legs = {
-        'LegBack': limb('LegBack', leg_t, [(600, 440), (520, 490), (440, 570), (380, 635), (300, 648), (200, 650), (90, 650)],
-                        [20, 18, 14, 12, 10, 9, 5], [0.12, 0.18, 0.25, 0.3, 0.34, 0.38, 0.42]),
-        'LegMid': limb('LegMid', leg_t, [(850, 400), (860, 470), (880, 560), (905, 640), (950, 690), (1000, 700), (1040, 690)],
-                       [20, 17, 14, 12, 10, 8, 4], [0.14, 0.2, 0.26, 0.3, 0.33, 0.36, 0.38]),
-        'LegFront': limb('LegFront', leg_t, [(1110, 440), (1170, 520), (1220, 590), (1270, 640), (1340, 650), (1420, 640)],
-                         [18, 15, 12, 10, 8, 4], [0.12, 0.2, 0.27, 0.32, 0.36, 0.4]),
+    # legs in three pieces (thigh, shin, foot) hinged at the knee and ankle, so they can dangle and swing
+    leg_defs = {
+        'LegBack': ([(600, 440), (520, 490), (440, 570), (380, 635), (300, 648), (200, 650), (90, 650)],
+                    [20, 18, 14, 12, 10, 9, 5], [0.12, 0.18, 0.25, 0.3, 0.34, 0.38, 0.42], (2, 4)),
+        'LegMid': ([(850, 400), (860, 470), (880, 560), (905, 640), (950, 690), (1000, 700), (1040, 690)],
+                   [20, 17, 14, 12, 10, 8, 4], [0.14, 0.2, 0.26, 0.3, 0.33, 0.36, 0.38], (2, 4)),
+        'LegFront': ([(1110, 440), (1170, 520), (1220, 590), (1270, 640), (1340, 650), (1420, 640)],
+                     [18, 15, 12, 10, 8, 4], [0.12, 0.2, 0.27, 0.32, 0.36, 0.4], (2, 4)),
     }
+    legs = {}
+    leg_chain = {}                                    # leg -> [thigh, shin, foot] part names
+    for nm, (ctrl, radii, zs, (k1, k2)) in leg_defs.items():
+        names = [nm, nm + 'Knee', nm + 'Foot']
+        for seg, (i0, i1) in zip(names, ((0, k1), (k1, k2), (k2, len(ctrl) - 1))):
+            m_, o = limb(seg, leg_t, ctrl[i0:i1 + 1], radii[i0:i1 + 1], zs[i0:i1 + 1])
+            if i0 > 0:                                # a knuckle where it meets the piece before
+                m_.ellipsoid(leg_t, R(radii[i0]) * 1.15, R(radii[i0]) * 1.15, R(radii[i0]) * 1.15, segs=8, rings=5, m=T(*o))
+            legs[seg] = (m_, o)
+        leg_chain[nm] = names
     horns = {
         'Horn': limb('Horn', horn_t, [(1110, 265), (1190, 238), (1290, 245), (1380, 290), (1435, 370), (1450, 450), (1440, 525)],
                      [38, 34, 30, 25, 18, 11, 3], [0.1, 0.12, 0.15, 0.18, 0.2, 0.21, 0.2], sides=10),
@@ -219,10 +230,22 @@ def sand_scarab():
     origins = {'WingUpper': hinge_u, 'WingLower': hinge_l}
     origins.update({nm: o for nm, (_m, o) in list(legs.items()) + list(horns.items())})
     sides = {}
+    parent_of = {}
+    for chain in leg_chain.values():
+        for p_, c_ in zip(chain, chain[1:]):
+            parent_of[c_] = p_
+    made = {}
+    flip = lambda v: np.array([v[0], v[1], -v[2]])
     for nm, o in origins.items():
-        near = Node(nm + 'R', done[nm], t=o - P0)
-        far = Node(nm + 'L', mirrored(done[nm], nm + 'L'), t=np.array([o[0], o[1], -o[2]]) - P0)
-        bod.add(near, far)
+        par = parent_of.get(nm)
+        po = origins[par] if par else P0
+        near = Node(nm + 'R', done[nm], t=o - po)
+        far = Node(nm + 'L', mirrored(done[nm], nm + 'L'), t=flip(o) - (flip(po) if par else P0))
+        if par:
+            made[par][0].add(near); made[par][1].add(far)
+        else:
+            bod.add(near, far)
+        made[nm] = (near, far)
         sides[nm] = (near.name, far.name)
 
     # ------------------------------------------------------------------ animation helpers
@@ -237,11 +260,27 @@ def sand_scarab():
         pair(out, 'WingUpper', rx=-flap * 0.9 - droop, ry=spread * 0.8 - sweep, rz=-sweep * 0.3)
         pair(out, 'WingLower', rx=-flap - droop, ry=spread - sweep, rz=-sweep * 0.3)
 
-    def legs_tucked(out, k, twitch=0.0, t=0.0):
-        """k = 0: as drawn (standing); 1: folded up under the body for flight."""
-        for i, (nm, rz, rx) in enumerate((('LegBack', -38, 22), ('LegMid', 25, 30), ('LegFront', 42, 25))):
-            tw = twitch * wave(t, 0.25 + 0.07 * i, i * 1.7)
-            pair(out, nm, rx=rx * k + 6 * tw, rz=rz * k + 10 * tw)
+    # (hip rx, hip rz, knee rz, ankle rz) per leg; rz + swings a backward-pointing piece down, a forward one up
+    LEG_POSES = {
+        'stand': {'LegBack': (0, 0, 0, 0), 'LegMid': (0, 0, 0, 0), 'LegFront': (0, 0, 0, 0)},
+        'fly': {'LegBack': (22, -22, 55, 35), 'LegMid': (28, -12, -25, -55), 'LegFront': (24, -8, -35, -50)},
+        'trail': {'LegBack': (18, -8, 15, 10), 'LegMid': (24, -40, -10, -20), 'LegFront': (20, -60, -20, -20)},
+        'reach': {'LegBack': (10, -30, 40, 20), 'LegMid': (16, 25, 10, -10), 'LegFront': (12, 30, 15, 10)},
+    }
+
+    def legs_pose(out, a, b=None, k=0.0, t=0.0, sway=1.0, flail=0.0):
+        """Blend two poses (k from a to b) and add a loose, lagging sway: each piece follows the one above it a
+        little late, so the legs hang and swing rather than move as rigid sticks."""
+        b = b or a
+        for i, nm in enumerate(('LegBack', 'LegMid', 'LegFront')):
+            pa, pb = LEG_POSES[a][nm], LEG_POSES[b][nm]
+            hx, hz, kz, az = [pa[j] + (pb[j] - pa[j]) * k for j in range(4)]
+            ph = i * 1.3
+            sw = lambda amp, lag, per=1.0: amp * wave(t, per, ph - lag)
+            fl = lambda amp, per, lag: flail * amp * wave(t, per, ph * 2.1 - lag)
+            pair(out, nm, rx=hx + sw(4 * sway, 0) + fl(12, 1 / 3, 0), rz=hz + sw(6 * sway, 0) + fl(25, 0.25, 0))
+            pair(out, nm + 'Knee', rz=kz + sw(12 * sway, 0.9) + fl(40, 0.25, 0.8))
+            pair(out, nm + 'Foot', rz=az + sw(20 * sway, 1.8) + fl(50, 0.25, 1.6))
 
     def jaws(out, open_, t=0.0, chew=0.0):
         """open_: + spreads the horns apart, - pinches them together."""
@@ -254,7 +293,7 @@ def sand_scarab():
         out = {}
         beat = wave(t, 0.125)       # 8 beats a second
         wings(out, flap=38 * beat, spread=40)
-        legs_tucked(out, 1.0)
+        legs_pose(out, 'fly', t=t * 2.0)               # (fly loops every 0.5 s: two sways per loop keeps it seamless)
         jaws(out, 0.15 * wave(t, 0.5), t, chew=0.5)
         out['Body'] = {'t': (0, 0.03 * wave(t, 0.5, 1.0) - 0.012 * beat, 0), 'r': (2 * wave(t, 0.5), 0, 3 * wave(t, 0.5, 0.6))}
         return out
@@ -265,7 +304,7 @@ def sand_scarab():
         tip = ramp(t, 0.72, 0.9)
         rate = 0.125 - 0.03 * rear
         wings(out, flap=(38 + 22 * rear) * wave(t, rate), spread=40 + 25 * rear * (1 - tip), sweep=20 * tip)
-        legs_tucked(out, 1.0 - 0.4 * rear * (1 - tip))       # legs reach out a little, ready to grab
+        legs_pose(out, 'fly', 'reach', k=rear * (1 - tip), t=t, sway=1.0 - 0.6 * rear)   # legs reach out, ready to grab
         jaws(out, 1.2 * rear * (1 - 0.3 * tip), t)
         out['Body'] = {'t': (-0.22 * rear * (1 - tip) + 0.05 * tip, 0.2 * rear * (1 - 0.5 * tip), 0),
                        'r': (0, 0, 28 * rear * (1 - tip) - 22 * tip)}
@@ -274,7 +313,7 @@ def sand_scarab():
     def dive(t):                    # 0.3 s loop: nose down, wings swept back and buzzing, horns open in front
         out = {}
         wings(out, flap=12 * wave(t, 0.05), spread=10, sweep=45)
-        legs_tucked(out, 1.0)
+        legs_pose(out, 'trail', t=t / 0.3, sway=0.5)        # streaming back in the rush of air
         jaws(out, 1.0 + 0.15 * wave(t, 0.15), t)
         out['Body'] = {'r': (3 * wave(t, 0.3), 0, -32), 't': (0, 0.01 * wave(t, 0.15), 0)}
         return out
@@ -282,7 +321,7 @@ def sand_scarab():
     def stunned(t):                 # 1.0 s loop: rolled over, wobbling, wings fluttering limp, legs twitching
         out = {}
         wings(out, flap=10 * wave(t, 0.33) + 6 * wave(t, 0.11), spread=20 + 8 * wave(t, 1.0), droop=25)
-        legs_tucked(out, 0.5, twitch=1.0, t=t)
+        legs_pose(out, 'fly', 'stand', k=0.4, t=t, sway=0.5, flail=1.0)      # kicking and flailing
         jaws(out, -0.4 + 0.5 * wave(t, 1.0, 0.5), t)
         out['Body'] = {'r': (32 + 10 * wave(t, 1.0), 0, 8 * wave(t, 1.0, 1.2)), 't': (0, -0.08 + 0.03 * wave(t, 0.5), 0)}
         return out

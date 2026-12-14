@@ -22,7 +22,7 @@ func _ready():
 		e.queue_free()
 	for c in d.find_children("*", "CanvasLayer", true, false):
 		c.visible = false
-	var bright: float = float(cfg.get("bright", 1.6))       # lift the room a little for previews
+	var bright: float = float(cfg.get("bright", 1.0))       # 1.0: the game's own light (the head lamp does the rest)
 	for we in d.find_children("*", "WorldEnvironment", true, false):
 		var env: Environment = we.environment
 		env.ambient_light_energy *= bright
@@ -76,6 +76,13 @@ func _ready():
 		player.global_position = ground + Vector3(0, 1.1, 30)
 		player.process_mode = Node.PROCESS_MODE_DISABLED
 	cam = Camera3D.new(); cam.fov = float(cfg.get("fov", 75.0)); add_child(cam); cam.current = true
+	# the game lights enemies with the player's head lamp (player.tscn: Head/Camera3D/SpotLight3D); copy it onto this camera
+	var lamp := SpotLight3D.new()
+	lamp.light_color = Color(0.845465, 0.654641, 0.369617)
+	lamp.spot_range = 8.06742
+	lamp.spot_angle = 58.572
+	lamp.position = Vector3(0, -0.277168, 0.0940579)
+	cam.add_child(lamp)
 	var ap: AnimationPlayer = scn.find_children("*", "AnimationPlayer", true, false)[0]
 	for job in jobs:
 		cam.global_position = ground + Vector3(job.cam[0], job.cam[1], job.cam[2]).rotated(Vector3.UP, yaw)
