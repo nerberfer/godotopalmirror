@@ -463,20 +463,72 @@ def sand_sentry():
         out['Core'] = {'s': (1 + 0.012 * wave(t, 1.0), 1, 1 + 0.012 * wave(t, 1.0))}   # breathing
         return out
 
-    def charge_bolt(t):           # 1.0 s: every eye stares and swells, blocks shudder, then it fires
-        k = min(t / 0.7, 1.0)
-        fire = max(0.0, (t - 0.7) / 0.3)
-        sw = 1 + 0.25 * k - 0.25 * fire
-        out = {'Debris': {'r': (0, 60 * k, 0)}}
+    def _ease(x):
+        x = min(max(x, 0.0), 1.0)
+        return x * x * (3 - 2 * x)
+
+    def _ramp(t, a, b):
+        return _ease((t - a) / (b - a))
+
+    def charge_bolt(t):           # 1.0 s: every eye swells and stares, blocks shudder, then a kick back as it fires
+        k = _ramp(t, 0.0, 0.7)
+        fire = _ramp(t, 0.7, 0.78)
+        rec = _ramp(t, 0.78, 1.0)
+        kick = fire * (1 - rec)
+        sw = 1 + 0.45 * k * (1 - fire) + 0.15 * kick
+        out = {'Debris': {'r': (0, 120 * k, 0), 't': (0, 0.15 * k * (1 - rec), 0)}}
         for nm, *_rest in eyes:
             out[nm] = {'s': (sw, sw, sw)}
         for i, nm in enumerate(blocks):
-            j = 0.025 * k * (1 - fire)
-            out[nm] = {'t': (j * wave(t, 0.08, i), j * wave(t, 0.1, i + 1), 0)}
-        out['Core'] = {'r': (-5 * k + 12 * math.sin(math.pi * fire), 0, 0)}
+            j = 0.05 * k * (1 - fire)
+            out[nm] = {'t': (j * wave(t, 0.06, i), j * wave(t, 0.08, i + 1), 0.08 * kick)}
+        out['Core'] = {'r': (-8 * k * (1 - fire) + 14 * kick, 0, 0), 's': (1 + 0.04 * k * (1 - fire), 1 - 0.05 * kick, 1 + 0.04 * k * (1 - fire))}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt)]
+    def laser(t):                 # 2.4 s: leans back, the top eye swells huge, holds the beam with a rumble, then settles
+        aim = _ramp(t, 0.0, 1.1)
+        beam = _ramp(t, 1.1, 1.2) * (1 - _ramp(t, 1.9, 2.2))
+        rel = _ramp(t, 1.9, 2.4)
+        out = {'Debris': {'r': (0, 200 * t, 0), 't': (0, 0.25 * aim * (1 - rel), 0)}}
+        big = 1 + 0.8 * aim * (1 - rel) + 0.12 * beam * wave(t, 0.1)
+        out['Eye0'] = {'s': (big, big, big * (1 + 0.3 * beam))}
+        for nm, *_rest in eyes[1:]:
+            sq = 1 - 0.6 * aim * (1 - rel)            # the other eyes squint shut while the top one charges
+            out[nm] = {'s': (1, sq, 1)}
+        rumble = 0.02 * beam
+        for i, nm in enumerate(blocks):
+            out[nm] = {'t': (rumble * wave(t, 0.05, i), rumble * wave(t, 0.07, i + 2), 0), 'r': (0, 0, 3 * aim * (1 - rel) * (1, -1, 1)[i])}
+        out['Core'] = {'r': (-12 * aim * (1 - rel) + 4 * beam, 0, 0)}
+        return out
+
+    def shockwave(t):             # 1.3 s: lifts off the ground and spreads its blocks, then slams down (the ring goes out on impact)
+        up = _ramp(t, 0.0, 0.7)
+        slam = _ramp(t, 0.78, 0.86)
+        rec = _ramp(t, 0.95, 1.3)
+        h = 0.7 * up * (1 - slam)
+        squash = slam * (1 - rec)
+        out = {'Core': {'t': (0, h, 0), 's': (1 + 0.12 * squash, 1 - 0.18 * squash + 0.05 * up * (1 - slam), 1 + 0.12 * squash),
+                        'r': (6 * up * (1 - slam), 0, 0)}}
+        spread = up * (1 - slam)
+        for i, (nm, d) in enumerate(zip(blocks, ((0, 0.12, 0), (-0.14, 0.04, 0), (0.14, 0.04, 0)))):
+            out[nm] = {'t': (d[0] * spread, d[1] * spread - 0.04 * squash, 0), 'r': ((8, -10, 10)[i] * spread, 0, (0, 12, -12)[i] * spread)}
+        for nm, *_rest in eyes:
+            s = 1 + 0.2 * up * (1 - slam) - 0.2 * squash
+            out[nm] = {'s': (s, s, s)}
+        out['Debris'] = {'t': (0, 0.4 * spread, 0), 'r': (0, 90 * t, 0)}
+        return out
+
+    def stunned(t):               # 2.0 s loop: blocks sag and wobble, eyes roll and droop half shut
+        out = {'Core': {'r': (4 * wave(t, 2.0), 0, 7 * wave(t, 2.0, 1.2)), 's': (1.02, 0.95, 1.02)}}
+        for i, nm in enumerate(blocks):
+            out[nm] = {'t': (0.03 * wave(t, 1.0, i), -0.05, 0), 'r': (0, 0, (8, 14, -14)[i] + 5 * wave(t, 1.0, i * 2))}
+        for i, (nm, *_rest) in enumerate(eyes):
+            out[nm] = {'s': (1, 0.45, 1), 'r': (25 * wave(t, 1.0, i), 40 * wave(t, 2.0, i * 1.7), 0)}
+        out['Debris'] = {'t': (0, -0.25, 0), 'r': (0, 15 * wave(t, 2.0), 0)}
+        return out
+
+    return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt), Anim('laser', 2.4, laser),
+                  Anim('shockwave', 1.3, shockwave), Anim('stunned', 2.0, stunned)]
 
 
 # ===================================================================== Dune Burrower (v1: from the sprite)

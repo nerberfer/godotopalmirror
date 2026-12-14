@@ -8,5 +8,5 @@ torches and ground fog. It needs a branch that has `scripts/World/Ruin/` (playte
 3. `xvfb-run -a godot --rendering-driver opengl3 --path <project> res://_om_preview/shot.tscn`
 
 `jobs.json`: `[{"rooms": 5, "seed": 7, "cam": [x, y, z], "look": [x, y, z], "frames": [[anim, time, name, yaw], ...]}]`.
-The camera offsets are relative to the model. The script picks a clear spot and a direction with an unblocked view.
+`fog` (default false) turns the ground fog on, `bright` (default 1.6) scales the ambient light, `model` picks the .glb. The camera offsets are relative to the model. The script picks a clear spot and a direction with an unblocked view.
 Frames go to `/tmp/om/shots/`. Delete `_om_preview/` afterwards.
