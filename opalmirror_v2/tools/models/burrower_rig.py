@@ -118,6 +118,18 @@ class Spine:
         Q = fn(P0.copy(), S)
         t0 = np.gradient(P0, axis=0); t0 /= np.linalg.norm(t0, axis=1)[:, None]
         t1 = np.gradient(Q, axis=0); t1 /= np.linalg.norm(t1, axis=1)[:, None]
+        # How each point turned. Walk from the end that stays put and carry the turn along, correcting it a little at
+        # each step. (Taking the shortest turn from the rest tangent at every point on its own flips the frames half a
+        # revolution once the body bends past ~180 degrees, which pinches the skin to nothing there.)
+        n = len(P0)
+        moved = np.linalg.norm(Q - P0, axis=1)
+        order = range(n - 1, -1, -1) if moved[-1] <= moved[0] else range(n)
+        M = [None] * n
+        prev = None
+        for i in order:
+            R = np.eye(3) if prev is None else prev
+            M[i] = rot_between(R @ t0[i], t1[i]) @ R
+            prev = M[i]
         out = []
         for s in self.js - self.s0:
             i = int(np.clip(np.searchsorted(S, s), 0, len(S) - 1))
@@ -125,7 +137,7 @@ class Spine:
             # stay evenly spaced and the skin between them never bunches or stretches
             h = max(i - 1, 0)
             f = 0.0 if i == h else float(np.clip((s - S[h]) / max(S[i] - S[h], 1e-9), 0.0, 1.0))
-            out.append((Q[h] * (1 - f) + Q[i] * f, rot_between(t0[i], t1[i]) @ self.path.F[self.i0 + i]))
+            out.append((Q[h] * (1 - f) + Q[i] * f, M[i] @ self.path.F[self.i0 + i]))
         return out
 
     def keys(self, pose):
@@ -506,7 +518,7 @@ def dune_burrower():
     # rolls up into a loop off the worm's right side, like a spring cocked against the swing; the recovery curls it
     # forward, in round the body.
     whip_coil = smooth_keys([(0.0, 0, 0), (0.25, -10, 0), (0.7, -170, 0), (1.0, -270, 0), (1.15, -285, 0), (1.34, 0, 0),
-                             (1.62, 0, 0), (1.74, 0, 60), (1.88, 0, 150), (1.98, 0, 70), (2.05, 0, 0)])
+                             (1.62, 0, 0), (1.74, 0, 40), (1.88, 0, 95), (1.98, 0, 45), (2.05, 0, 0)])
     whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.9, -6, -14, 1.12), (1.16, -8, -16, 1.18), (1.40, -4, 10, 1.05),
                              (1.62, -3, 18, 1.0), (2.05, 0, 0, 1.0)])     # neck dip, neck lean, gape
 
