@@ -34,9 +34,12 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - 7756e85 lets the Grappler release a latched hook into a dash strike from the start. On-beat hooks carry the chain and count in the dash slot. Wall reel momentum, light pulls and heavy arrivals are covered. Godot 4.8 check_all 128/0, grapple_combo_test 14/14, counter_test 10/10 and cast_combo_test passed.
 
+- 49d0ee2 lowers Arcanist weapon damage to 80% and lets Blink and Ward prime the dash strike before its unlock.
+- 7078f3a lets a damaging spell cast on the beat add one link when it deals damage within 0.8 s. It sets a new beat without taking a weapon step. Headless check_all 128/0, cast_combo_test 8/8, counter_test 10/10 and grapple_combo_test 14/14.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest the Grappler follow-up on walls, light enemies and heavy enemies. Defer poise feedback to the final enemy animation pass. Discuss other class and gear ideas before starting Grotto.
+2. Playtest Arcanist spell cadence, charge economy, and Blink/Ward follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
