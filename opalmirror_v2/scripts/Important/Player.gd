@@ -1310,7 +1310,7 @@ func _resolve_hits() -> void:
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
-		sound_db: float = 0.0, force_crit: bool = false) -> Dictionary:
+		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
 	var st: Dictionary = Game.stats
 	var crit: bool = force_crit or randf() < st.crit
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
@@ -1325,6 +1325,8 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
 	dmg *= _momentum_mult() * mult
+	if crit and weak_spot:
+		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: weak-spot crits hit harder
 	if Game.player_class == "arcanist":
 		dmg *= ARCANIST_WEAPON_MULT
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)

@@ -7,6 +7,8 @@ extends SceneTree
 ##   stacking: the same affix from two items adds up, capped at twice the top roll
 ##   effects:  finisher, timing, move, Flawless and counter damage, dodge window, primed time,
 ##             spell countdown and Encore damage follow the gear
+##   gems:     gems roll only the gem triggers (and nothing else rolls them); no poise affix;
+##             ignite, chill, shock, counter heal, Encore heal and weak-spot crits do what they say
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _results: Array = []
@@ -31,6 +33,7 @@ func _physics_process(_delta: float) -> bool:
 	_tooltip(items)
 	_stacking(items, game)
 	_effects(game, get_first_node_in_group("Player").melee)
+	_gems(items, game, get_first_node_in_group("Player"))
 	var failed := false
 	for r in _results:
 		print("AFFIX ", r)
@@ -90,8 +93,7 @@ func _stacking(items, game) -> void:
 	eq.haft = haft
 	var s: Dictionary = items.compute_stats(eq, game.boons)
 	_check("two +30% Finisher affixes add to +60%", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 60.0), str(s.combo))
-	var gem: Dictionary = {"kind": "gem", "type": eq.gem.type if eq.get("gem") != null else "ruby", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_finisher", "v": 30.0}]}
-	eq.gem = gem
+	eq.armor = {"kind": "armor", "type": "leather", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_finisher", "v": 30.0}]}
 	s = items.compute_stats(eq, game.boons)
 	_check("a third one is capped at twice the top roll", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 60.0), str(s.combo))
 
@@ -128,3 +130,58 @@ func _effects(game, m) -> void:
 	m._step_counter = false
 	m._specials.clear()
 	_check("no affixes, no change", is_equal_approx(m._affix_mult(), 1.0))
+
+
+func _gems(items, game, p) -> void:
+	var bad: Array = []
+	var seen := {1: {}, 5: {}}
+	for floor_n in [1, 3, 5]:
+		for rarity in range(1, 5):
+			for i in 60:
+				var it: Dictionary = {"kind": "gem", "type": "ruby", "rarity": rarity, "affixes": [], "ilvl": floor_n}
+				items.reroll_affixes(it)
+				for a in it.affixes:
+					if not items.COMBO_AFFIXES.has(a.id) or not ("gem" in items.COMBO_AFFIXES[a.id].slots):
+						bad.append(a.id)
+					if seen.has(floor_n):
+						seen[floor_n][a.id] = true
+	_check("gems roll only gem triggers", bad.is_empty(), str(bad.slice(0, 3)))
+	_check("floor 1 gems: ignite and shock; floor 5: all six", seen[1].size() == 2 and seen[5].size() == 6,
+			"%s / %s" % [seen[1].keys(), seen[5].keys()])
+	_check("no poise or hold affix", not items.COMBO_AFFIXES.has("c_hold"))
+	var m = p.melee
+	var near = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
+	var side = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
+	var far = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
+	for e in [near, side, far]:
+		p.get_parent().add_child(e)
+		e.health_component.set_max(10000.0, 10000.0)
+	near.global_position = p.global_position + Vector3(0, 0, -20)
+	side.global_position = near.global_position + Vector3(2, 0, 0)
+	far.global_position = near.global_position + Vector3(10, 0, 0)
+	game.stats.combo = {"c_ignite": 50.0, "c_chill": 30.0, "c_shock": 40.0, "c_mend": 5.0, "c_weak": 50.0, "c_encore_mend": 3.0}
+	m._finisher = true
+	m._step_counter = true
+	m._step_counter_kind = "dash"
+	m._gem_on_hit(near, 90.0)
+	_check("a finisher ignites", is_equal_approx(near._burn_dps, 45.0 / m.IGNITE_TIME), "%.2f dps" % near._burn_dps)
+	_check("a dodge counter chills", is_equal_approx(near._slow_f, 0.3), "%.2f" % near._slow_f)
+	m._step_grade = 2
+	p.health_component.health = 50.0
+	var side_hp: float = side.health_component.health
+	var far_hp: float = far.health_component.health
+	m._gem_on_step([near], 100.0)
+	_check("a Flawless hit shocks the enemy beside it for 40%", is_equal_approx(side_hp - side.health_component.health, 40.0)
+			and is_equal_approx(far.health_component.health, far_hp), "side -%.1f, far -%.1f" % [side_hp - side.health_component.health, far_hp - far.health_component.health])
+	_check("a counter heals", is_equal_approx(p.health_component.health, 55.0), "%.1f" % p.health_component.health)
+	m._step_counter = false
+	m._finisher = false
+	m._step_grade = 1
+	game.stats.crit = 0.0
+	near.health_component._invuln = 0.0
+	var plain: Dictionary = p.deal_melee_hit(near, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, false)
+	near.health_component._invuln = 0.0
+	var weak: Dictionary = p.deal_melee_hit(near, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, true)
+	_check("a weak-spot crit hits 50% harder", is_equal_approx(float(weak.damage), float(plain.damage) * 1.5),
+			"%.1f vs %.1f" % [weak.damage, plain.damage])
+	game.stats.combo = {}

@@ -311,8 +311,9 @@ const AFFIXES := {
 ## rolls on: basics and class affixes from 1, combining moves from 3, mastery from 5. "rarity" =
 ## the lowest rarity that rolls it; "slots" = the part kinds; "move" = the move it names (its
 ## how-to shows under it); "flat" = always the same value. Read through Game.stats.combo[id].
-const WEAPON_PARTS := ["head", "haft", "gem"]
+const WEAPON_PARTS := ["head", "haft"]      # gems roll only the gem triggers below (Drayton, Dec 14 2026)
 const WEAR_PARTS := ["armor", "boots"]
+const GEM_PARTS := ["gem"]
 const COMBO_AFFIXES := {
 	"c_finisher": {"text": "Finisher hits +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
@@ -322,7 +323,6 @@ const COMBO_AFFIXES := {
 	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
-	"c_hold": {"text": "Holds cost %d%% less poise", "min": 10.0, "max": 25.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge window +%.2fs", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Primed moves wait +%.1fs longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_encore": {"text": "Each Encore loop +%d%% more damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
@@ -335,6 +335,14 @@ const COMBO_AFFIXES := {
 	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
 	"c_link": {"text": "Spell countdown +%.2fs", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
+	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
+	"c_ignite": {"text": "Finishers burn for %d%% of their damage", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_shock": {"text": "Flawless hits shock enemies within 3 m for %d%% of the hit", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_weak": {"text": "Weak-spot crits +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_chill": {"text": "Dodge counters chill what they hit (%d%% slower for 3 s)", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
 }
 
 ## Share of affix rolls that are combo affixes, by item level (floor): early loot stays simple.
@@ -494,7 +502,7 @@ static func reroll_affixes(item: Dictionary) -> void:
 	ids.shuffle()
 	var combo := combo_pool(item)
 	combo.shuffle()
-	var share := combo_share(int(item.ilvl))
+	var share := 1.0 if String(item.kind) in GEM_PARTS else combo_share(int(item.ilvl))   # gems: triggers only
 	var out: Array = []
 	var used := {}
 	for i in n:
@@ -504,6 +512,8 @@ static func reroll_affixes(item: Dictionary) -> void:
 			var cv: float = float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))
 			out.append({"id": cid, "v": cv})
 			continue
+		if String(item.kind) in GEM_PARTS:
+			continue                                 # no stat affixes on gems
 		while not ids.is_empty():
 			var id: String = ids.pop_back()
 			if used.has(id):

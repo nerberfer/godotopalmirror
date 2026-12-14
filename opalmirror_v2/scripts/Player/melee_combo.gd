@@ -99,6 +99,10 @@ const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
+const IGNITE_TIME := 3.0      # gem trigger: a finisher's burn lasts this long
+const CHILL_TIME := 3.0       # gem trigger: a dodge counter's chill
+const SHOCK_RADIUS := 3.0     # gem trigger: a Flawless hit shocks enemies this close to the one it struck
+const SHOCK_COLOR := Color(0.65, 0.85, 1.0)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
 const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
 const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
@@ -1025,6 +1029,8 @@ func _start_step() -> void:
 		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
 		_pass_moves.clear()
 		_encores += 2 if double else 1
+		if _aff("c_encore_mend") > 0.0:              # gem trigger: each loop heals (Full Circle counts two)
+			player.health_component.heal(_aff("c_encore_mend") * (2.0 if double else 1.0))
 		if double and _aff("c_circle") > 0.0:        # the Full Circle affix: stamina back
 			player.stamina = minf(player.stamina + _aff("c_circle"), player._stamina_max())
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
@@ -1518,6 +1524,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var pierce: bool = _step.get("pierce", false) or _is_thrust() or _charge_k >= 1.0
 	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
+	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
@@ -1532,8 +1539,11 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
-				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit)
+				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit, on_weak)
 		_add_score(hp_was - enemy.health_component.health)
+		if first_dmg < 0.0:
+			first_dmg = float(res.get("damage", 0.0))
+		_gem_on_hit(enemy, float(res.get("damage", 0.0)))
 		if _step_grade == 2 and not enemy.is_dead:
 			enemy.flash_white()
 		player.melee_beat = 0.0
@@ -1546,7 +1556,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
-						(0.5 if _ctx != "" else 1.0) * (1.0 - _aff("c_hold") / 100.0), _step_counter)
+						0.5 if _ctx != "" else 1.0, _step_counter)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
@@ -1572,6 +1582,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		hs = 0.03                                    # already froze earlier in this swing
 	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
 	if new_step:
+		_gem_on_step(landed_now, first_dmg)
 		if _step_grade == 2:                         # Flawless: lands heavy
 			hs *= FLAWLESS_STOP
 			player.add_shake(0.35)
@@ -1596,6 +1607,39 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.combo_pogo()
 	player.on_melee_landed()
 	return true
+
+
+## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026): combo events, never
+## poise or holds. Per enemy hit: finishers ignite, dodge counters chill.
+func _gem_on_hit(enemy: Enemy, dmg: float) -> void:
+	if enemy.is_dead:
+		return
+	if _finisher and _aff("c_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_ignite") / 100.0, IGNITE_TIME)
+	if _step_counter and _step_counter_kind != "block" and _aff("c_chill") > 0.0:
+		enemy.apply_slow(_aff("c_chill") / 100.0, CHILL_TIME)
+
+
+## Gem triggers once per step: a Flawless hit shocks enemies near the one it struck; a counter heals.
+func _gem_on_step(landed: Array, dmg: float) -> void:
+	if _step_counter and _aff("c_mend") > 0.0:
+		player.health_component.heal(_aff("c_mend"))
+	if _step_grade != 2 or _aff("c_shock") <= 0.0 or landed.is_empty() or dmg <= 0.0:
+		return
+	var src: Enemy = landed[0]
+	var from: Vector3 = src.center()
+	var zapped := false
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e.is_dead or landed.has(e) or e.center().distance_to(from) > SHOCK_RADIUS:
+			continue
+		var hp_was: float = e.health_component.health
+		e.take_hit(Attack.new(dmg * _aff("c_shock") / 100.0, player, 0.0))
+		_add_score(hp_was - e.health_component.health)
+		Spells._beam(player.get_parent(), from, e.center(), SHOCK_COLOR)
+		zapped = true
+	if zapped:
+		Sfx.play_at("chain_spark", from, -6.0)
 
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
