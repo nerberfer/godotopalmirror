@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
+Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Claude is primary and Codex is backup.
 
 ## Where things are
 - Playtest at d6e5f62 with the Sandstone work (Claude fast-forwarded playtest Dec 13 after Codex ran out; all tests passed: check_all 128/0, Burrower 85, Sentry 30, Scarab 10 (one layout flake, passed on retry), counter 10, orphan_shot, encore_clean, cast_combo).
@@ -54,6 +54,9 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - 443b73c replaces impact timing with a 0.9 s opal countdown on cast. An attack takes the next weapon step, while another spell renews the window. Spell damage contributes to score without advancing the string. Godot 4.8 check_all 128/0, cast_combo_test 43/43, counter_test 10/10 and Arcanist vault_moves_test passed. The Blink test was moved to an open area after a sandbox layout blocked teleport.
 
+- 0597dd8 (Claude) draws the Arcanist cast countdown ring in Arcane Bolt violet, and shows the movement-primed spell name and the primed ring only in combat (an alerted enemy within 24 m, 1.5 s linger). Display only. Godot 4.8 check_all 128/0, cast_combo_test 44/44, counter_test 10/10; screenshots in and out of combat checked.
+- Working copies: Claude works in its own cloud clone with Godot 4.8 Linux. On Drayton's laptop, Codex left copies under Documents/Codex/2026-12-13/.../work: `slide` and `sentry` are git clones (slide is the newest), `qa` and `release-2aa32ef` are unzipped test snapshots without git. GitHub is the source of truth.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Playtest Arcanist socket swaps, movement-only reticle spell names, cast countdowns and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
@@ -65,7 +68,6 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 6. Later-floor enemies designed with combo-breaker attacks (`EnemyAbility.breaker`).
 
 ## Open questions for Drayton
-- Should movement scroll names appear only while a nearby enemy is alerted? The current cue still appears during traversal.
 - How should the two later ring users differ from the Sentry? Revisit on their floors.
 - Should a perfect-block counter also get the x1.3 counter damage? (Now: dodge counters only.)
 
