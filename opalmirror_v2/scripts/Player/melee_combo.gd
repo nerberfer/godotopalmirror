@@ -419,11 +419,19 @@ func begin_spell_link(sources: int = 1) -> int:
 		_spell_pending = 0
 		if phase == "":
 			_end_now()
-	var timed := not (armed or _buffered or _missed) and (_on_spell_beat()
-			or (_step_hit and _click_chains() and _on_the_beat()))
-	var opening := not timed and phase == "" and not armed and _spell_cue == -INF
+	var movement_ready := armed and not _counter_pending and not _buffered and _armed_ctx != ""
+	var timed := (movement_ready and not _opener) or (not (armed or _buffered or _missed)
+			and (_on_spell_beat() or (_step_hit and _click_chains() and _on_the_beat())))
+	var opening := (movement_ready and _opener) or (not timed and phase == "" and not armed and _spell_cue == -INF)
 	if not timed and not opening:
 		return 0
+	if movement_ready:
+		# Casting spends this movement window. Projectile resolution now owns the beat.
+		armed = false
+		_opener = false
+		_armed_ctx = ""
+		_armed_t = 0.0
+		_dodge_wait = 0.0
 	_spell_serial += 1
 	_spell_pending = _spell_serial
 	_spell_sources = sources

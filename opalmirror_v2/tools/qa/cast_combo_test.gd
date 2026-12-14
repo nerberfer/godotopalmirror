@@ -42,6 +42,7 @@ func _physics_process(_d: float) -> bool:
 			utility_ok = utility_ok and ok
 		var target = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
 		_p.get_parent().add_child(target)
+		target.health_component.set_max(10000.0, 10000.0)
 		game.stats.crit = 0.0
 		var arcanist: Dictionary = _p.deal_melee_hit(target, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "")
 		game.player_class = "guardian"
@@ -50,7 +51,8 @@ func _physics_process(_d: float) -> bool:
 		print("CAST ", "PASS " if scaled else "FAIL ", "arcanist weapon damage is 80%")
 		game.player_class = "arcanist"
 		var links_ok := _test_spell_links(spells, target)
-		quit(0 if cast_ok and still and utility_ok and scaled and links_ok else 1)
+		var movement_ok := _test_movement_casts(game, spells, target)
+		quit(0 if cast_ok and still and utility_ok and scaled and links_ok and movement_ok else 1)
 	elif _f > 200:
 		print("CAST FAIL never got a swing going")
 		quit(1)
@@ -148,6 +150,43 @@ func _test_spell_links(spells, target) -> bool:
 		print("CAST ", "PASS " if results[label] else "FAIL ", label)
 		ok = ok and results[label]
 	return ok
+
+
+func _test_movement_casts(game, spells, target) -> bool:
+	var m = _p.melee
+	var all_ok := true
+	game.style_unlocks = 3
+	for move in ["dash", "slide", "jump", "blink", "ward"]:
+		_timed_weapon()
+		m.movement(move)
+		var primed: bool = m.armed and m.phase == ""
+		# Start the spell at the very end of the movement window.
+		m._armed_t = m.ARM_TIME - 0.01
+		var cast: bool = spells.cast(_p, "arcane", 1.0)
+		var id: int = m._spell_pending
+		var bolt = _bolt_for(id)
+		var consumed: bool = id > 0 and not m.armed and m._armed_ctx == "" and m.streak == 1
+		m._physics_process(1.0)
+		target.health_component._invuln = 0.0
+		if bolt != null:
+			bolt._on_body_entered(target)
+		var result: bool = primed and cast and consumed and m.streak == 2 and m._spell_links == 1 and m._spell_cue > 0.0
+		print("CAST ", "PASS " if result else "FAIL ", move, " spends the prime on cast and resumes on impact")
+		all_ok = all_ok and result
+	m.cancel()
+	game.style_unlocks = 0
+	m.movement("blink")
+	var opener: int = m.begin_spell_link()
+	m.spell_landed(opener, "arcane", 1.0)
+	var opener_ok: bool = opener > 0 and m.step_i == -1 and m.streak == 1 and not m.armed
+	print("CAST ", "PASS " if opener_ok else "FAIL ", "primed opener leaves the first weapon step available")
+	_timed_weapon()
+	m.movement("ward")
+	var miss: int = m.begin_spell_link()
+	m.spell_source_finished(miss)
+	var miss_ok: bool = miss > 0 and not m.armed and m._spell_cue == -INF and m._spell_pending == 0
+	print("CAST ", "PASS " if miss_ok else "FAIL ", "missed spell does not restore a spent prime")
+	return all_ok and opener_ok and miss_ok
 
 
 func _bolt_for(id: int):
