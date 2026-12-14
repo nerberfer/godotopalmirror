@@ -50,9 +50,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - f8c0c90 limits the reticle spell popup to movement primes. Godot 4.8 check_all 128/0 and cast_combo_test 34/34 passed. Playtest stays at d6e5f62.
 
+- e61f068 removes Utility and makes Ward and lootable Blink equip to any movement socket. A movement-primed utility cast spends the spell opening and leaves the dash strike. Grates are generated only if the player has Blink. Godot 4.8 check_all 128/0, cast_combo_test 40/40 and Arcanist vault_moves_test passed on the corrected run.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest Arcanist socket swaps, movement-only reticle spell names, repeated casts and utility access before Guardian. Defer poise feedback to the final enemy animation pass.
+2. Playtest Arcanist socket swaps, movement-only reticle spell names, repeated casts and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
