@@ -38,9 +38,17 @@ func _ready():
 	var ground := Vector3.INF
 	var yaw := 0.0
 	var offs := Vector3(cfg.cam[0], cfg.cam[1], cfg.cam[2])
+	# torch lights of the floor: pick the clear spot and view with the most torchlight on the model and on what's
+	# behind it, so previews show a well-lit room as the game builds it
+	var lights: Array = []
+	for l in d.find_children("*", "OmniLight3D", true, false):
+		if l.visible:
+			lights.append(l)
+	var best_score := -1.0
+	var best_room = null
 	for sp in rooms:
-		for k in 6:
-			var g: Vector3 = d._clear_spot(sp.center, float(sp.radius) * 0.35, sp.center.y + 1.5, 1.8)
+		for k in 8:
+			var g: Vector3 = d._clear_spot(sp.center, float(sp.radius) * 0.5, sp.center.y + 1.5, 1.8)
 			if g == Vector3.INF:
 				continue
 			for ai in 12:
@@ -52,21 +60,27 @@ func _ready():
 					if not space.intersect_ray(q).is_empty():
 						ok = false
 						break
-				if ok:      # and nothing between the camera and the worm's whole footprint
-					var cp: Vector3 = g + offs.rotated(Vector3.UP, a)
+				var cp: Vector3 = g + offs.rotated(Vector3.UP, a)
+				if ok:      # and nothing between the camera and the model's whole footprint
 					for tgt in [Vector3(-3.2, 0.4, 0.4), Vector3(1.6, 0.4, 0.4), Vector3(-1, 0.4, 2.5), Vector3(0.5, 0.4, 2.0), Vector3(-1, 2.6, 0), Vector3(2.8, 1.2, 0), Vector3(-2.8, 1.2, 0), Vector3(2.2, 1.2, 2.2), Vector3(-2.2, 1.2, 2.2)]:
 						var q2 := PhysicsRayQueryParameters3D.create(cp, g + tgt.rotated(Vector3.UP, a), 1)
 						if not space.intersect_ray(q2).is_empty():
 							ok = false
 							break
-				if ok:
-					ground = g; yaw = a
-					break
-			if ground != Vector3.INF:
-				break
-		if ground != Vector3.INF:
-			print("room radius ", sp.radius, " ground ", ground, " yaw ", rad_to_deg(yaw))
-			break
+				if not ok:
+					continue
+				var fwd: Vector3 = (g - cp).normalized()
+				var score := 0.0
+				for l in lights:
+					var lp: Vector3 = l.global_position
+					var dm := lp.distance_to(g + Vector3.UP)
+					score += l.light_energy / (1.0 + 0.15 * dm * dm)                     # light on the model
+					if (lp - cp).normalized().dot(fwd) > 0.55:                           # a lit wall in view
+						score += 0.5 * l.light_energy / (1.0 + 0.05 * dm * dm)
+				if score > best_score:
+					best_score = score; ground = g; yaw = a; best_room = sp
+	if best_room != null:
+		print("room radius ", best_room.radius, " ground ", ground, " yaw ", rad_to_deg(yaw), " light score ", best_score, " of ", lights.size(), " lights")
 	var scn: Node3D = (load("res://_om_preview/" + String(cfg.get("model", "dune_burrower")) + ".glb") as PackedScene).instantiate()
 	add_child(scn)
 	scn.global_position = ground + Vector3.UP * float(cfg.get("lift", 0.0))     # flying enemies hover
@@ -82,6 +96,7 @@ func _ready():
 	lamp.spot_range = 8.06742
 	lamp.spot_angle = 58.572
 	lamp.position = Vector3(0, -0.277168, 0.0940579)
+	lamp.light_energy = float(cfg.get("lamp", 1.0))       # >1 to see a preview more clearly than in play
 	cam.add_child(lamp)
 	var ap: AnimationPlayer = scn.find_children("*", "AnimationPlayer", true, false)[0]
 	for job in jobs:
