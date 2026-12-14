@@ -41,6 +41,8 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - 043fd47 lets a damage spell spend a primed movement window immediately and resume the beat on impact. Headless check_all 128/0, Arcanist 19/19 and counter 10/10 passed.
 
+- 8ef3fec gives off-beat damage spells the swing's timing penalty. Very early spells still deal damage without a link. Near and late hits start fresh after recovery. Godot 4.8 check_all 128/0, cast_combo_test 24/24, counter and Grappler regressions passed.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Playtest Arcanist spell openers and impact-based cadence with Arcane Bolt and Stone Fist before Guardian. Defer poise feedback to the final enemy animation pass.
