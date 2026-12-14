@@ -7,6 +7,12 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                loudness climb to the moment it dives, so you can hear which one is coming.
   sand_blast   the Sand Sentry's Sandblast (WIND_STD 1.2 s wind-up, then the blast): a hiss of
                sand that climbs and thickens, then a hard, gritty burst.
+  toad_slurp   the Toad Leaper's tongue wind-up (WIND_STD 1.2 s): wet bubbling that speeds up and
+               rises, ending on a sharp smack as the tongue fires.
+  toad_croak   the Toad Leaper's hop wind-up (WIND_STD 1.2 s): three low croaks, each higher and
+               closer together, the last swelling into the leap.
+  toad_swish   the Toad Leaper's swipe wind-up (WIND_STD 1.2 s): a low rustle drawing back, then a
+               fast airy swish as the sweep comes.
 """
 import os
 import wave
@@ -74,7 +80,102 @@ def sand_blast(windup: float = 1.2, tail: float = 0.55) -> np.ndarray:
     return np.concatenate([wind, burst])
 
 
+def toad_slurp(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(23)
+    # wet bubbles: short decaying sine blips, more of them and higher as it builds
+    out = np.zeros(t.size)
+    k = 0.0
+    while k < length - 0.08:
+        uu = k / length
+        n0 = int(k * SR)
+        n = int(SR * 0.05)
+        tt = np.arange(n) / SR
+        f = 180 + 420 * uu + rng.uniform(-40, 40)
+        blip = np.sin(2 * np.pi * (f + 900 * tt) * tt) * np.exp(-tt * 70) * (0.3 + 0.7 * uu)
+        out[n0:n0 + n] += blip[: max(0, min(n, t.size - n0))]
+        k += 0.11 - 0.07 * uu + rng.uniform(0, 0.02)
+    gurgle = rng.standard_normal(t.size)
+    gurgle = np.convolve(gurgle, np.ones(40) / 40, mode="same") * (0.2 + 0.6 * u ** 2)
+    # the smack as it fires
+    n = int(SR * 0.08)
+    tt = np.arange(n) / SR
+    smack = (rng.standard_normal(n) * 0.8 + np.sin(2 * np.pi * 300 * tt)) * np.exp(-tt * 60)
+    out[-n:] += smack * 1.6
+    env = np.minimum(1.0, t / 0.05)
+    return (out + gurgle) * env
+
+
+def toad_croak(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    out = np.zeros(t.size)
+    rng = np.random.default_rng(31)
+    # three croaks: a buzzy low tone with a fast pulse, each higher and the gaps shorter
+    starts = [0.0, 0.42, 0.74]
+    lens = [0.3, 0.26, 0.46]
+    for i, (s0, ln) in enumerate(zip(starts, lens)):
+        n0 = int(s0 * SR)
+        n = int(ln * SR)
+        tt = np.arange(n) / SR
+        f0 = 85 + 25 * i + 40 * (tt / ln) * (i == 2)
+        ph = 2 * np.pi * np.cumsum(f0) / SR
+        tone = sum(np.sin(k * ph) / k for k in range(1, 7))
+        pulse = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 28 * tt))
+        env = np.minimum(1.0, tt / 0.02) * np.minimum(1.0, (ln - tt) / 0.05)
+        env *= 0.6 + 0.4 * i
+        out[n0:n0 + n] += tone * (0.6 + 0.4 * pulse) * env
+    out += np.convolve(rng.standard_normal(t.size), np.ones(8) / 8, mode="same") * 0.05
+    return out
+
+
+def toad_swish(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(41)
+    noise = rng.standard_normal(t.size)
+    # draw back: a low, slow rustle
+    rustle = np.convolve(noise, np.ones(60) / 60, mode="same") * (0.5 + 0.5 * np.sin(2 * np.pi * 9 * t) ** 2)
+    rustle *= np.minimum(1.0, t / 0.08) * (1.0 - smooth(u, 0.75, 0.85)) * 2.0
+    # the swish: band-passed noise sweeping up fast over the last 0.2 s
+    sw = np.zeros(t.size)
+    lo = hi = 0.0
+    for i in range(t.size):
+        if u[i] < 0.8:
+            continue
+        k = (u[i] - 0.8) / 0.2
+        a = 0.05 + 0.5 * k
+        lo += a * (noise[i] - lo)
+        hi += 0.03 * (lo - hi)
+        sw[i] = (lo - hi) * np.sin(np.pi * k) * 1.8
+    return rustle + sw
+
+
+def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
+    y = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return y * y * (3 - 2 * y)
+
+
 if __name__ == "__main__":
+    import sys
+    only = sys.argv[1:]
+    if only:                     # e.g. toad_slurp toad_croak: write just these
+        os.makedirs(OUT, exist_ok=True)
+        for name in only:
+            _write(name, globals()[name]())
+        sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     _write("sand_blast", sand_blast())
+    # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
+    # because a combo hold or stagger can cancel its wind-up.
+    with wave.open(os.path.join(OUT, "sand_blast.wav"), "rb") as source:
+        params = source.getparams()
+        charge = np.frombuffer(source.readframes(int(SR * 1.2)), dtype="<i2").copy()
+        slam = source.readframes(source.getnframes())
+    fade = int(SR * 0.025)
+    charge[-fade:] = (charge[-fade:] * (np.arange(fade, 0, -1) / fade)).astype("<i2")
+    for name, data in [("sentry_ring_charge", charge.tobytes()), ("sentry_ring_slam", slam)]:
+        with wave.open(os.path.join(OUT, name + ".wav"), "wb") as output:
+            output.setparams(params)
+            output.writeframes(data)

@@ -191,26 +191,24 @@ static func flask_drink(item: Dictionary) -> float:
 
 
 const STAFFS := {
-	"ash": {"name": "Ashwood Staff", "charges": 3, "recharge": 2.6, "power": 1.0, "slots": 1, "desc": "Even-handed."},
-	"crystal": {"name": "Crystal Staff", "charges": 2, "recharge": 2.4, "power": 1.3, "slots": 0, "desc": "Few charges, heavy spells, few scrolls."},
-	"bone": {"name": "Bone Staff", "charges": 4, "recharge": 3.0, "power": 0.85, "slots": 2, "desc": "A deep well of weaker spells, room for many scrolls."},
-	"storm": {"name": "Storm Rod", "charges": 3, "recharge": 1.9, "power": 0.8, "slots": 1, "desc": "Recharges fast."},
+	"ash": {"name": "Ashwood Staff", "charges": 3, "recharge": 2.6, "power": 1.0, "boost": "dash", "desc": "Even-handed."},
+	"crystal": {"name": "Crystal Staff", "charges": 2, "recharge": 2.4, "power": 1.3, "boost": "jump", "desc": "Few charges, heavy spells."},
+	"bone": {"name": "Bone Staff", "charges": 4, "recharge": 3.0, "power": 0.85, "boost": "slide", "desc": "A deep well of weaker spells."},
+	"storm": {"name": "Storm Rod", "charges": 3, "recharge": 1.9, "power": 0.8, "boost": "dash", "desc": "Recharges fast."},
 }
-## Scroll slots = the staff's base + a bonus by rarity (Rare +1, Legendary +2), 1 to 3.
-const SCROLL_SLOT_BONUS := [0, 0, 1, 1, 2]
+const STAFF_SOCKET_RARITY := [0.0, 0.0, 0.05, 0.05, 0.10]
+const MOVEMENT_SCROLL_SLOTS := {"dash": "scroll1", "jump": "scroll2", "slide": "scroll3"}
+
+static func staff_socket_bonus(staff: Dictionary) -> float:
+	return 0.15 + float(STAFF_SOCKET_RARITY[int(staff.rarity)])
 
 
-static func scroll_slots(staff) -> int:
-	if staff == null:
-		return 0
-	return clampi(int(STAFFS[staff.type].slots) + int(SCROLL_SLOT_BONUS[staff.rarity]), 1, 3)
 ## The staff's own spell: always on the wheel (after any scrolls), so a bare staff still works.
 const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Color(0.8, 0.55, 1.0),
 	"desc": "The staff's own spell: a plain bolt (70% weapon damage)."}
 
 
-## Name/colour for any castable spell id (a scroll type, or "arcane"; "blink" is built in now
-## but keeps its scroll entry, with drop weight 0, for its name/colour and old saves).
+## Name and colour for any castable scroll or the staff's Arcane Bolt.
 static func spell_info(kind: String) -> Dictionary:
 	return ARCANE_BOLT if kind == "arcane" else SCROLLS[kind]
 
@@ -225,7 +223,6 @@ const SCROLLS := {
 	"stone": {"name": "Scroll of Stone Fist", "spell": "Stone Fist", "color": Color(0.8, 0.65, 0.45),
 		"desc": "The ground erupts where you aim a moment later (140% in an area), staggering."},
 	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
-		"weight": 0.0,
 		"desc": "Teleport to where you aim, up to 7 m away (and at most 1.5 m higher)."},
 	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
 		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
@@ -250,11 +247,11 @@ const CLASSES := {
 		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: stamina regenerates 30% faster, +6% move speed",
-		"desc": "Never stop moving: hook walls to fly across rooms, hook enemies to drag them in.",
+		"desc": "Hook walls to zip or enemies to pull them close. Follow a grapple with a lunging strike.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
-		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt and Blink",
-		"desc": "Fight at range: a staff of scroll spells on recharging charges, switched with the mouse wheel.",
+		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt",
+		"desc": "Assign spells to dash, jump and slide. Cast after moving to link spells into combos. Weapon hits deal 80% damage.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
 const CLASS_BOONS := {
@@ -278,12 +275,20 @@ const SLOT_DEFS := {
 	"chain": {"kind": "chain", "label": "chain", "required": false},
 	"glove": {"kind": "glove", "label": "glove", "required": false},
 	"staff": {"kind": "staff", "label": "staff", "required": false},
-	"scroll1": {"kind": "scroll", "label": "scroll", "required": false},
-	"scroll2": {"kind": "scroll", "label": "scroll", "required": false},
-	"scroll3": {"kind": "scroll", "label": "scroll", "required": false},
+	"scroll1": {"kind": "scroll", "label": "Dash", "required": false},
+	"scroll2": {"kind": "scroll", "label": "Jump", "required": false},
+	"scroll3": {"kind": "scroll", "label": "Slide", "required": false},
 	"sgem": {"kind": "gem", "label": "gem", "required": false},
 	"flask": {"kind": "flask", "label": "flask", "required": false},
 }
+
+static func slot_accepts(slot: String, item) -> bool:
+	if not SLOT_DEFS.has(slot):
+		return false
+	if item == null:
+		return true
+	return SLOT_DEFS[slot].kind == item.kind
+
 
 ## Random bonus pool: id -> [label format, min, max]
 const AFFIXES := {
@@ -300,6 +305,53 @@ const AFFIXES := {
 	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 }
+
+## Combo affixes (Drayton, Dec 13 2026): each rewards one move or habit, so loot points players at
+## the part of the combo system their floor teaches. "tier" = the first floor (item level) it
+## rolls on: basics and class affixes from 1, combining moves from 3, mastery from 5. "rarity" =
+## the lowest rarity that rolls it; "slots" = the part kinds; "move" = the move it names (its
+## how-to shows under it); "flat" = always the same value. Read through Game.stats.combo[id].
+const WEAPON_PARTS := ["head", "haft", "gem"]
+const WEAR_PARTS := ["armor", "boots"]
+const COMBO_AFFIXES := {
+	"c_finisher": {"text": "Finisher hits +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash": {"text": "Dash strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
+	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
+	"c_slide": {"text": "Slide strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
+	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_hold": {"text": "Holds cost %d%% less poise", "min": 10.0, "max": 25.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_dodge": {"text": "Dodge window +%.2fs", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_prime": {"text": "Primed moves wait +%.1fs longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_encore": {"text": "Each Encore loop +%d%% more damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
+	"c_circle": {"text": "A Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
+	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
+	"c_headstart": {"text": "Every string starts at %d link", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
+	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
+	"c_line": {"text": "Grapple strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["hook", "chain", "glove"], "move": ""},
+	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
+	"c_link": {"text": "Spell countdown +%.2fs", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+}
+
+## Share of affix rolls that are combo affixes, by item level (floor): early loot stays simple.
+static func combo_share(ilvl: int) -> float:
+	return 0.3 if ilvl <= 2 else (0.45 if ilvl <= 4 else 0.6)
+
+## The combo affixes this item can roll.
+static func combo_pool(item: Dictionary) -> Array:
+	var out: Array = []
+	for id in COMBO_AFFIXES:
+		var c: Dictionary = COMBO_AFFIXES[id]
+		if int(item.ilvl) >= int(c.tier) and int(item.rarity) >= int(c.rarity) and String(item.kind) in c.slots:
+			out.append(id)
+	return out
+
+static func affix_scale(ilvl: int) -> float:
+	return 1.0 + 0.08 * (ilvl - 1)
 
 
 # ---------------------------------------------------------------- rolling
@@ -440,15 +492,29 @@ static func reroll_affixes(item: Dictionary) -> void:
 	var n: int = RARITIES[item.rarity].affixes
 	var ids: Array = AFFIXES.keys()
 	ids.shuffle()
+	var combo := combo_pool(item)
+	combo.shuffle()
+	var share := combo_share(int(item.ilvl))
 	var out: Array = []
-	for id in ids:
-		if out.size() >= n:
-			break
-		if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+	var used := {}
+	for i in n:
+		if not combo.is_empty() and randf() < share:          # a combo affix (never the same one twice)
+			var cid: String = combo.pop_back()
+			var c: Dictionary = COMBO_AFFIXES[cid]
+			var cv: float = float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))
+			out.append({"id": cid, "v": cv})
 			continue
-		var a: Array = AFFIXES[id]
-		var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * (1.0 + 0.08 * (int(item.ilvl) - 1))
-		out.append({"id": id, "v": v})
+		while not ids.is_empty():
+			var id: String = ids.pop_back()
+			if used.has(id):
+				continue
+			if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+				continue
+			var a: Array = AFFIXES[id]
+			var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * affix_scale(int(item.ilvl))
+			out.append({"id": id, "v": v})
+			used[id] = true
+			break
 	item.affixes = out
 
 static func starter_weapon() -> Dictionary:
@@ -509,6 +575,8 @@ static func price(item: Dictionary) -> int:
 	return salvage_value(item) * 4
 
 static func affix_text(a: Dictionary) -> String:
+	if COMBO_AFFIXES.has(a.id):
+		return String(COMBO_AFFIXES[a.id].text) % a.v
 	var spec: Array = AFFIXES[a.id]
 	return spec[0] % a.v
 
@@ -521,7 +589,7 @@ const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "gem": "Gem", "armo
 const SLOT_LABELS := {"head": "head", "haft": "shaft", "gem": "gem", "armor": "armor", "boots": "boots",
 	"face": "shield face", "rim": "shield rim", "emblem": "shield emblem", "sgem": "off-hand gem",
 	"hook": "hook", "chain": "chain", "glove": "glove",
-	"staff": "staff", "scroll1": "scroll", "scroll2": "scroll", "scroll3": "scroll", "flask": "flask"}
+	"staff": "staff", "scroll1": "Dash", "scroll2": "Jump", "scroll3": "Slide", "flask": "flask"}
 
 ## Damage reduction from an armour total.
 static func armor_dr(armor: float) -> float:
@@ -597,13 +665,15 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			var sf: Dictionary = STAFFS[item.type]
 			out.append("[color=%s]%s[/color]" % [dim, sf.desc])
 			out.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
-			out.append("Spell power [b]%d%%[/b]    Scroll slots [b]%d[/b]" % [staff_power(item) * 100.0, scroll_slots(item)])
+			out.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
+			out.append("[b]%s socket[/b]  +%d%% spell power" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
 			out.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
 		"scroll":
 			var sc: Dictionary = SCROLLS[item.type]
 			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
-			if not item.get("rusted", false):
-				out.append("[color=%s]Rarer scrolls hit harder (+%d%%). Needs a staff slot.[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
+			out.append("[color=%s]Fits Dash, Jump or Slide.[/color]" % dim)
+			if item.type != "blink" and not item.get("rusted", false):
+				out.append("[color=%s]Scroll power +%d%%[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
 		"hook":
 			var hk: Dictionary = HOOKS[item.type]
 			var head_txt := "Every hook" if item.type == "grapnel" else "On an enemy"
@@ -657,6 +727,9 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		out.append("[color=%s]Bonuses:[/color]" % dim)
 		for a in item.affixes:
 			out.append("[color=%s]  %s[/color]" % [good, affix_text(a)])
+			var mv: String = COMBO_AFFIXES[a.id].move if COMBO_AFFIXES.has(a.id) else ""
+			if mv != "":                             # teach the move it rewards (same text as its inventory chip)
+				out.append("[color=%s]    %s[/color]" % [dim, Game.move_howto(mv).replace("\n", "\n    ")])
 	if compare and not equipped.is_empty():
 		var cur: Dictionary = equipped.get(item.kind) if equipped.get(item.kind) != null else {}
 		if cur != item:
@@ -811,7 +884,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"grapple": false, "hook": "", "hook_range": 0.0, "hook_reel": 0.0, "hook_launch": 0.6,
 		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgem_amt": 0.0,
 		# staff (off-hand)
-		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [],
+		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [], "movement_spells": {},
 		"mgem": "", "mgem_amt": 0.0,
 		# flask (healing doses)
 		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
@@ -821,6 +894,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	var dmg_pct: float = f.damage_pct * fm
 	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
 	var stam_regen_pct := 0.0       # stamina regen affixes add together, then multiply
+	s["combo"] = {}                 # combo affixes: id -> summed value (COMBO_AFFIXES)
+	var combo_cap := {}
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
 	var gem = equipped.get("gem")
@@ -938,17 +1013,20 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.spell_power = staff_power(staff)
 		s.spell_charges = int(STAFFS[staff.type].charges)
 		s.spell_cd = staff_recharge(staff) * boons.get("spell_cd", 1.0)
-		var open: int = scroll_slots(staff)
-		for k in 3:
-			var sc = equipped.get("scroll%d" % (k + 1))
-			if sc != null:
+		for move in MOVEMENT_SCROLL_SLOTS:
+			var slot: String = MOVEMENT_SCROLL_SLOTS[move]
+			var sc = equipped.get(slot)
+			var kind := "arcane"
+			var mult := 1.0
+			if sc != null and slot_accepts(slot, sc):
+				kind = sc.type
+				mult = scroll_mult(sc)
 				scrolls.append(sc)
-				if k < open:
-					s.spells.append(sc.type)
-					s.spell_mults.append(scroll_mult(sc))
+				s.spells.append(kind)
+				s.spell_mults.append(mult)
+			var bonus := 1.0 + staff_socket_bonus(staff) if STAFFS[staff.type].boost == move else 1.0
+			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus}
 		s.spells.append("arcane")       # the staff's own spells, always available
-		s.spell_mults.append(1.0)
-		s.spells.append("blink")
 		s.spell_mults.append(1.0)
 		if sgem != null:
 			s.mgem = sgem.type
@@ -970,6 +1048,12 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				"xp_gain": s.xp_gain += a.v / 100.0
 				"stam_regen": stam_regen_pct += a.v / 100.0
 				"stam_max": s.stamina_max += 1.0
+				_:
+					if COMBO_AFFIXES.has(a.id):   # summed, capped at twice the top roll for the best item level worn
+						var c: Dictionary = COMBO_AFFIXES[a.id]
+						var top: float = float(c.max) * (1.0 if c.get("flat", false) else affix_scale(int(part.ilvl)))
+						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
+						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
 	# run boons (from the mirror between floors)
 	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
@@ -983,4 +1067,6 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s["dmg_taken"] = float(boons.get("dmg_taken", 1.0))       # skill tree: Thick Skin
 	s["jump_mult"] = sqrt(float(boons.get("jump", 1.0)))      # jump height scales with speed squared
 	s.crit = minf(s.crit, 0.75)
+	for id in s.combo:
+		s.combo[id] = minf(float(s.combo[id]), float(combo_cap.get(id, 999.0)))
 	return s

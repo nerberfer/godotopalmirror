@@ -9,6 +9,9 @@ var kind := ""              # scroll type that fired it
 var splash := 0.0           # burst radius on impact (0 = none)
 var color := Color.WHITE
 var crit := false
+var spell_string := 0
+var beat := 1.0
+var caster: Player
 var _life := 2.5
 var _done := false
 
@@ -62,7 +65,7 @@ func _physics_process(delta: float) -> void:
 	Spells.smash_along(get_tree(), from, global_position, 0.25)
 	_life -= delta
 	if _life <= 0.0:
-		queue_free()
+		_finish()
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -72,4 +75,9 @@ func _on_body_entered(body: Node3D) -> void:
 	if body.has_method("rune_hit"):
 		body.call("rune_hit")            # vault rune (Arcanist)
 	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
+	_finish()
+
+
+func _finish() -> void:
+	_done = true
 	queue_free()

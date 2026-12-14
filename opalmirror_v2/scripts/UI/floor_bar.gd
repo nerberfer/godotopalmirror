@@ -102,7 +102,7 @@ func _segments() -> Array:
 	else:
 		# the chest you're still on track for, and until when
 		var cur := current_tier()
-		var opal := not sandbox and Game.style_strings >= Game.opal_strings()
+		var opal := not sandbox and Game.opal_on()
 		var goal := "%s%s chest" % ["opal " if opal else "", cur]
 		if opal:
 			tc = TIER["opal"]

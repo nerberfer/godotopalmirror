@@ -4,7 +4,7 @@ class_name AbDive
 ##   WINDUP (WIND_QUICK 0.9 s): stops in the air, wings flared, buzzing up in pitch
 ##          (scarab_buzz), still turning to follow you.
 ##   DIVE:  rams in a straight line through where you stood when it committed. Dash or slide
-##          THROUGH it as it arrives to dodge it and prime a counter; stepping aside just avoids it.
+##          through it on contact or out of its path. Walking clear gives no counter.
 ##   SKID:  it overshoots and skids along low, at chest height, for SKID_TIME: open to a string
 ##          (hops across the pack count as one string). A counter's free hold keeps it there.
 ##   RISE:  climbs back up to rejoin the swarm.
@@ -23,6 +23,7 @@ var _phase := Phase.WINDUP
 var _t := 0.0
 var _dir := Vector3.ZERO
 var _hit := false
+var _launch_pos := Vector3.ZERO
 var _hover := 0.0
 var _skid_v := Vector3.ZERO
 
@@ -56,8 +57,8 @@ func process(delta: float):
 				if d < hit_radius + 0.5:
 					_hit = true
 					enemy.hit_player(damage_mult, 6.0)
-				elif evade(d, hit_radius + 0.5):
-					_hit = true                      # dodged out of its way in time: a counter
+				elif _left_path():
+					_hit = true
 			if _t <= 0.0 or (enemy.get_slide_collision_count() > 0 and _t < dive_time - 0.1):
 				_skid()
 		Phase.SKID:
@@ -88,11 +89,27 @@ func _launch() -> void:
 	_phase = Phase.DIVE
 	_t = dive_time
 	var target := enemy.player.global_position + Vector3.DOWN * 0.4
-	_dir = (target - enemy.center()).normalized()
+	_launch_pos = enemy.center()
+	_dir = (target - _launch_pos).normalized()
 	enemy.kinematic = true
 	enemy.unstoppable = true
 	enemy.velocity = _dir * dive_speed
 	enemy.play_anim("dive", 1.0, true)
+
+## Award a miss only once the dive reaches the old position and will pass clear.
+func _left_path() -> bool:
+	var melee := enemy.player.melee
+	if not melee.can_evade():
+		return false
+	var along := (melee.move_origin - _launch_pos).dot(_dir)
+	var closest := _launch_pos + _dir * along
+	if along < 0.0 or (enemy.center() - closest).dot(_dir) < 0.0:
+		return false
+	var now := enemy.player.global_position
+	var ahead := maxf(0.0, (now - enemy.center()).dot(_dir))
+	if now.distance_to(enemy.center() + _dir * ahead) <= hit_radius + 0.5:
+		return false
+	return closest.distance_to(melee.move_origin) <= hit_radius + 0.5 and melee.try_evade()
 
 ## Down at chest height, sliding on: its window.
 func _skid() -> void:

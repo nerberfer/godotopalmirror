@@ -94,6 +94,7 @@ var _stamina: Control           # (old top-left meter: hidden, the arcs show sta
 const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
 var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
+var _primed_spell_label: Label
 var _guard_fill: StyleBoxFlat
 var _flask_label: Label
 var _flask_icon: TextureRect
@@ -106,11 +107,8 @@ var _menu_open := false
 const C_STYLE := Color(1.0, 0.9, 0.62)
 const C_STYLE_DIM := Color(0.62, 0.6, 0.56)
 const C_OPAL := Color(0.62, 0.9, 1.0)
-const STYLE_GOALS := ["", "a full timed string", "dash strike in a full string",
-	"two different strikes in a string", "all three strikes in a string"]
 var _style_box: Control
 var _style_panel: StylePanel
-var _style_flash := 0.0
 var _melee: MeleeCombo = null
 var _combo_list: ComboList
 var _combo_pop: Label
@@ -129,6 +127,7 @@ var _str_encores := 0
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
+	_tick_primed_spell(delta)
 	if _low_mat:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
@@ -262,7 +261,30 @@ func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
 	if _arcs:
 		_arcs.set_offhand(cur, mx, broken, has_shield)
 
-## Arcanist: the selected spell, under the charge bar ("" hides it).
+## Arcanist: a movement-primed cast flashes its spell name beside the reticle as it fires
+## (Drayton, Dec 13 2026: a preview on every move popped up constantly while bunnyhopping).
+const SPELL_FLASH := 0.9           # s on screen, fading over the last SPELL_FADE
+const SPELL_FADE := 0.3
+var _primed_spell_t := 0.0
+
+func flash_primed_spell(text: String, color: Color) -> void:
+	if _primed_spell_label:
+		_primed_spell_label.text = text
+		_primed_spell_label.visible = true
+		_primed_spell_label.modulate.a = 1.0
+		_primed_spell_label.add_theme_color_override("font_color", color)
+		_primed_spell_t = SPELL_FLASH
+
+func _tick_primed_spell(delta: float) -> void:
+	if _primed_spell_t <= 0.0 or _primed_spell_label == null:
+		return
+	_primed_spell_t -= delta
+	_primed_spell_label.modulate.a = clampf(_primed_spell_t / SPELL_FADE, 0.0, 1.0)
+	if _primed_spell_t <= 0.0:
+		_primed_spell_label.hide()
+
+
+## Selected regular spell under the charge bar.
 func set_spell(text: String, col: Color) -> void:
 	if _spell_label == null:
 		return
@@ -364,8 +386,8 @@ func flash_damage(_amount: float = 0.0) -> void:
 	var tw := create_tween()
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
-## An opal chest's reward (Game.opal_reward): first line as an opal title, the rest as plain
-## how-to lines under it, held long enough for a new player to read.
+## A short note above the reticle (the opal chest's reward): first line as an opal title, the
+## rest as plain lines under it.
 var _unlock_title: Label
 var _unlock_body: Label
 var _unlock_tw: Tween
@@ -822,6 +844,11 @@ func _build_style(root: Control) -> void:
 	_combo_pop.modulate.a = 0.0
 	root.add_child(_combo_pop)
 	_ignore_mouse(_combo_pop)
+	_primed_spell_label = _label("", 8, Color.WHITE)
+	_place(_primed_spell_label, Vector2(0.5, 0.5), Vector2(14, -17))
+	root.add_child(_primed_spell_label)
+	_ignore_mouse(_primed_spell_label)
+	_primed_spell_label.hide()
 
 
 func _update_style(delta: float) -> void:
@@ -837,32 +864,20 @@ func _update_style(delta: float) -> void:
 	_combo_list.visible = not _menu_open
 	var m := _melee
 	var sp := _style_panel
-	_style_flash = maxf(_style_flash - delta * 1.5, 0.0)
-	sp.rank = Game.style_rank()
 	sp.hits = _str_hits                              # the last string's own numbers: moving after it
 	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
 	sp.score = _str_score
-	if Game.opal_full_circle():
-		sp.goal = "a Full Circle"                  # (the inventory tooltips explain it)
-	elif Game.opal_counts_encores():
-		sp.goal = "Encore x%d in one string" % Game.opal_strings()
-	else:
-		sp.goal = STYLE_GOALS[Game.style_cap()]       # (in the sandbox too)
-	sp.strings = mini(Game.style_strings, Game.opal_strings())
-	sp.need = Game.opal_strings()
-	sp.best_mode = Game.opal_counts_encores() and not Game.opal_full_circle()
-	sp.flash = _style_flash
+	sp.show_opal = not Game.sandbox                  # (the sandbox has no clear chest)
+	sp.opal = Game.opal_on()
 	sp.queue_redraw()
 
 
-## A string counting toward the opal chest landed: the rank flashes opal.
-func style_string(n: int) -> void:
-	_style_flash = 1.0
-	if n == Game.opal_strings():
-		show_pickup("Opal chest ready" if Game.sandbox else "Opal chest ready: clear the floor", C_OPAL)
+## The first health lost on a floor: the opal chest is gone (its diamond goes dark).
+func opal_lost() -> void:
+	show_pickup("Hit taken: no opal chest this floor", C_STYLE_DIM)
 
 
 const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
@@ -947,7 +962,7 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
 		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
-	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide"])
+	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
 		_str_moves += 1

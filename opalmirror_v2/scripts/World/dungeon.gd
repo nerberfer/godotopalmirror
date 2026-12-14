@@ -264,7 +264,9 @@ func _pick_tall_rooms() -> void:
 	if vault_room < 0:
 		return
 	vault = JumpPuzzle.new()
-	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class)
+	var has_blink: bool = "blink" in Game.stats.spells or Game.bag.any(func(item):
+		return item != null and item.kind == "scroll" and item.type == "blink")
+	vault.plan(gen, vault_room, vault_floor, cell_to_world, grid.scale.x, gen.rng, Game.player_class, has_blink)
 	if vault.ok:
 		tall_rooms[vault_room] = maxf(vault.height, ROOM_HEIGHT)
 	else:
@@ -1687,7 +1689,7 @@ func _full_clear() -> void:
 	if _portal and not _portal.awake:
 		_portal.set_awake(true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
-	var opal := not Game.sandbox and Game.style_strings >= Game.opal_strings()   # enough max-rank strings
+	var opal := not Game.sandbox and Game.opal_on()   # no health lost this floor
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
 	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])

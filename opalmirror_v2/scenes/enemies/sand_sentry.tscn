@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/sand_bolt.tscn" id="p_bolt"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_blast.gd" id="s3"]
 
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_laser.gd" id="laser"]
+
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.55
 height = 2.6
@@ -39,7 +41,6 @@ anims = {"float": [0, 3, 3.0], "charge_bolt": [4, 6, 1.0, false], "charge_fan": 
 idle_anim = "float"
 weak_band = Vector2(0.48, 0.7)
 weak_hidden = true
-weak_color = Color(0.6, 1, 0.45, 1)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
@@ -76,13 +77,15 @@ max_range = 15.0
 cooldown = 1.6
 weight = 1.5
 windup = 0.8
+dodged_by = Array[String](["dash"])
+aim_offset = 0.0
 return_state = "EnemyKite"
 projectile = ExtResource("p_bolt")
 anim = "charge_bolt"
 speed = 7.0
 
-[node name="Burst" type="Node" parent="StateMachine"]
-script = ExtResource("s2")
+[node name="Laser" type="Node" parent="StateMachine"]
+script = ExtResource("laser")
 min_range = 3.5
 max_range = 10.0
 cooldown = 5.0
@@ -90,12 +93,7 @@ weight = 1.0
 windup = 1.2
 damage_mult = 0.8
 return_state = "EnemyKite"
-projectile = ExtResource("p_bolt")
-anim = "charge_fan"
-count = 3
-spread_deg = 30.0
-speed = 7.0
 
-[node name="Blast" type="Node" parent="StateMachine"]
+[node name="Shockwave" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 return_state = "EnemyKite"

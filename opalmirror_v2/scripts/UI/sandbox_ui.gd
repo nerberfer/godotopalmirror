@@ -167,6 +167,8 @@ func _fill_types() -> void:
 	_type_btns.clear()
 	var kind := _slot_kind(_sel_slot)
 	var types: Array = ItemDB.table_for(kind).keys()
+	if kind == "scroll":
+		types = types.filter(func(t): return ItemDB.slot_accepts(_sel_slot, {"kind": kind, "type": t}))
 	if not ItemDB.SLOT_DEFS[_sel_slot].required:
 		types = [""] + types
 	for t in types:
@@ -452,8 +454,6 @@ func _build_weapon() -> void:
 	w.add_child(srow)
 	for sl in _slot_list():
 		var nm: String = "off-hand gem" if sl == "sgem" else String(ItemDB.SLOT_LABELS[sl])
-		if sl.begins_with("scroll"):
-			nm = "scroll " + sl.substr(6)
 		var b := _chip(nm.capitalize(), C_TEXT)
 		b.toggled.connect(func(_on: bool): _pick_slot(sl))
 		srow.add_child(b)
@@ -662,34 +662,20 @@ func _build_world() -> void:
 
 
 
-# ---- style rank ----
-var _unlock_btns: Array = []
+# ---- style: the opal chest (no damage this floor) and the swing settings ----
 var _style_info: Label
 
 func _build_style() -> void:
 	var r: VBoxContainer = _pages["Style"]
-	r.add_child(_label("Skill rank = opal chests earned (each teaches the next strike; past Sweeping they give reforge charges)", 9, C_DIM))
-	var urow := HBoxContainer.new()
-	urow.add_theme_constant_override("separation", 2)
-	r.add_child(urow)
-	for i in Game.STYLE_RANKS.size():
-		var what: String = "" if i == 0 else (" +" + String(Game.STYLE_UNLOCKS[i - 1]).capitalize() if i <= Game.STYLE_UNLOCKS.size() else "")
-		var b := _chip(String(Game.STYLE_RANKS[i]) + what, C_GOLD)
-		b.toggled.connect(func(_on: bool):
-			Game.style_unlocks = mini(i, Game.STYLE_UNLOCKS.size())
-			Game.style_mastery = maxi(i - Game.STYLE_UNLOCKS.size(), 0)
-			_say("Skill rank %s: %s unlocked." % [Game.STYLE_RANKS[i], "nothing" if i == 0 else ", ".join(Game.STYLE_UNLOCKS.slice(0, mini(i, Game.STYLE_UNLOCKS.size())))])
-			_refresh_style())
-		urow.add_child(b)
-		_unlock_btns.append(b)
+	r.add_child(_label("Every run has the whole combo system. The opal chest needs a floor with no health lost.", 9, C_DIM))
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 3)
 	r.add_child(arow)
-	arow.add_child(_button("+1 opal string", func():
-		Game.style_strings += 1
+	arow.add_child(_button("Lose opal (hit taken)", func():
+		Game.floor_hurt = true
 		_refresh_style()))
-	arow.add_child(_button("Reset strings", func():
-		Game.style_strings = 0
+	arow.add_child(_button("Restore opal", func():
+		Game.floor_hurt = false
 		_refresh_style()))
 	arow.add_child(_button("+3 reforge charges", func():
 		Game.reforge_charges += 3
@@ -731,10 +717,8 @@ func _build_style() -> void:
 func _refresh_style() -> void:
 	if _style_info == null:
 		return
-	for i in _unlock_btns.size():
-		(_unlock_btns[i] as Button).set_pressed_no_signal(i == Game.style_rank())
-	_style_info.text = "Opal strings this floor: %d of %d for the opal chest.  Reforge charges: %d.  Opal chests since all strikes: %d." % [
-		Game.style_strings, Game.opal_strings(), Game.reforge_charges, Game.style_mastery]
+	_style_info.text = "Opal chest this floor: %s.  Reforge charges: %d." % [
+		"still on" if Game.opal_on() else "lost", Game.reforge_charges]
 
 
 # ---- widgets ----

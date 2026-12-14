@@ -20,6 +20,8 @@ var _game: Node = null
 var _scen: Array = []
 var _cur := ""
 var _t := 0.0
+var _entry_speed := 0.0
+var _failed := false
 var _phase := "boot"
 var _x := 0.0
 var _floor_y := 0.0
@@ -45,17 +47,21 @@ func _physics_process(delta: float) -> bool:
 			if _f == 3:
 				var c := OS.get_environment("QA_CLASS")
 				_game.player_class = c if c != "" else "guardian"
-				_scen = ["bolt_jump", "bolt_jump2", "blink_floor", "blink_open", "blink_wall"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled", "chimney"]
+				_scen = ["bolt_jump", "bolt_jump2", "blink_floor", "blink_open", "blink_wall"] if _game.player_class == "arcanist" else ["duct_slide", "duct_walk", "ramp_run", "ramp_slide", "ramp_sled", "stairs_slide", "chimney"]
 				_game.start_sandbox()
 			if _f == 40:
 				_d = get_first_node_in_group("Dungeon")
 				_p = get_first_node_in_group("Player")
 				_d.sandbox_movement_range()
 				_game.god = false
+				if _game.player_class == "arcanist":
+					var items = load("res://scripts/Items/item_db.gd")
+					_game.equipped.scroll1 = items.make_item("scroll", "blink", 0, 1)
+					_game.recalc()
 				_phase = "start"
 		"start":
 			if _scen.is_empty():
-				quit(0)
+				quit(1 if _failed else 0)
 				return true
 			for g in _geo:
 				if is_instance_valid(g):
@@ -74,8 +80,9 @@ func _physics_process(delta: float) -> bool:
 			_p.camera.rotation.x = 0.0
 			_t = 0.0
 			_vmax = 0.0
+			_entry_speed = 0.0
 			_bolts = 0
-			if _cur.begins_with("ramp"):
+			if _cur.begins_with("ramp") or _cur == "stairs_slide":
 				# a 3x3 block 2.3 m tall, a ramp from its edge down 2.3 m over 4.5 m toward -z
 				_geo.append(load("res://scripts/World/tall_room.gd").block(_d, _base + Vector3(0, 0, 0), Vector3(3, 2.3, 3)))
 				_p.global_position = _base + Vector3(0, 2.3 + 1.05, 1.0)
@@ -99,7 +106,11 @@ func _physics_process(delta: float) -> bool:
 					_max_kicks = int(OS.get_environment("QA_KICKS")) if OS.get_environment("QA_KICKS") != "" else 9
 				if _cur == "blink_wall":
 					_geo.append(load("res://scripts/World/tall_room.gd").block(_d, Vector3(_base.x, _floor_y, _base.z - 3.5), Vector3(4.0, 4.0, 1.0)))
-				if _cur.begins_with("ramp"):
+				if _cur == "stairs_slide":
+					var tr = load("res://scripts/World/tall_room.gd")
+					for tread in range(9):
+						_geo.append(tr.block(_d, Vector3(_base.x, 0.0, _base.z - 1.75 - tread * 0.5), Vector3(3, 2.05 - tread * 0.23, 0.5)))
+				elif _cur.begins_with("ramp"):
 					var jp = load("res://scripts/World/jump_puzzle.gd").new()
 					var before := _d.get_child_count()
 					jp._ramp(_d, Vector3(_base.x, _floor_y, _base.z - 1.5), Vector3(_base.x, _floor_y - 2.3, _base.z - 1.5 - 4.5), 1.6, StandardMaterial3D.new())
@@ -121,16 +132,22 @@ func _physics_process(delta: float) -> bool:
 						var through: bool = pos.z < _base.z - 8.8
 						print("VAULT %-11s %s (reached %.1f m, ceiling spans 6.0-8.6 m)" % [_cur, "THROUGH" if through else "stopped", _base.z - pos.z])
 						_phase = "start"
-				"ramp_run", "ramp_slide", "ramp_sled":
+				"ramp_run", "ramp_slide", "ramp_sled", "stairs_slide":
 					Input.action_press("forward")
-					if pos.z < _base.z - 1.6 and _cur != "ramp_run":
+					if pos.z < _base.z - 0.7 and _cur != "ramp_run":
+						if _entry_speed == 0.0:
+							_entry_speed = Vector2(_p.velocity.x, _p.velocity.z).length()
 						Input.action_press("slide")
 						if _cur == "ramp_sled":
 							Input.action_press("block")
 					if pos.z > _base.z - 6.0:
 						_vmax = Vector2(_p.velocity.x, _p.velocity.z).length()
-					if pos.z < _base.z - 6.5 or _t > 4.0:
+					if pos.z < _base.z - 5.8 or _t > 4.0:
 						print("VAULT %-11s speed at the bottom %.1f m/s (run speed 6.2)" % [_cur, _vmax])
+						if _cur in ["ramp_slide", "stairs_slide"]:
+							var ok: bool = _p._sliding and _vmax > _entry_speed + 1.0 and _t < 4.0
+							print("VAULT ", "PASS " if ok else "FAIL ", _cur, " remains sliding and gains speed (", _entry_speed, " -> ", _vmax, ")")
+							_failed = _failed or not ok
 						_phase = "start"
 				"chimney":
 					Input.action_press("right" if _side > 0 else "left")

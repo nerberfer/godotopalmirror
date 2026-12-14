@@ -61,10 +61,10 @@ const POTION_DROP_MULT := 0.5
 ## The weak spot, as a band of the body's height (0 feet .. 1 top). Hits there with a war pick
 ## "weakspot" step always crit. The default (the top 30%, always open, no marker) is the old head.
 @export var weak_band := Vector2(0.7, 1.0)
-## Hidden spots are only open after expose_weak() (e.g. the Sand Sentry's eye after its Sandblast):
-## while open, a glowing marker shows it and every weapon's hits there do MeleeCombo.WEAK_DMG.
+## Hidden spots open after expose_weak(). Exposure raises damage taken across the body.
+## The band still identifies the spot for War Pick precision hits.
 @export var weak_hidden := false
-@export var weak_color := Color(0.6, 1.0, 0.45)
+
 
 @export_group("Body")
 @export var body_height: float = 2.0
@@ -371,7 +371,7 @@ func path_direction_to_player() -> Vector3:
 
 ## Weighted random pick among attacks that are off cooldown and in range.
 ## Returns the ability's node name, or "" if none fit right now.
-func pick_ability() -> String:
+func pick_ability(allowed: Array[String] = []) -> String:
 	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
 	var dist := distance_to_player()
@@ -380,7 +380,7 @@ func pick_ability() -> String:
 	var total := 0.0
 	for child in state_machine.get_children():
 		var ab := child as EnemyAbility
-		if ab and ab.usable(dist, sees):
+		if ab and (allowed.is_empty() or String(ab.name) in allowed) and ab.usable(dist, sees):
 			options.append(ab)
 			total += ab.weight
 	if options.is_empty():
@@ -415,8 +415,8 @@ func _group_clear(land: float) -> bool:
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
-	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_leap",
-	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz", "ab_blast": "sand_blast"}
+	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:
 	var key := String(ab.get_script().resource_path).get_file().get_basename()
@@ -596,9 +596,10 @@ func telegraph(time: float) -> void:
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
 # ---------------- weak spot ----------------
+const EXPOSED_DAMAGE_MULT := 1.3
 var _weak_t := 0.0
-var _weak_mark: MeshInstance3D
-var _weak_light: OmniLight3D
+const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
+const EXPOSURE_FADE := 0.3
 
 func weak_open() -> bool:
 	return not weak_hidden or _weak_t > 0.0
@@ -610,73 +611,29 @@ func on_weak_spot(contact: Vector3) -> bool:
 	var frac := (contact.y - global_position.y) / maxf(body_height, 0.1)
 	return frac >= weak_band.x - 0.05 and frac <= weak_band.y + 0.05
 
-## Open a hidden weak spot for `time` s: a glowing marker pulses over it until it closes.
+## Open a hidden weak spot and outline the whole enemy during exposure.
 func expose_weak(time: float) -> void:
 	_weak_t = maxf(_weak_t, time)
-	if _weak_mark == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(1, 1, 1, 0))
-		var tex := GradientTexture2D.new()
-		tex.gradient = g
-		tex.fill = GradientTexture2D.FILL_RADIAL
-		tex.fill_from = Vector2(0.5, 0.5)
-		tex.fill_to = Vector2(1.0, 0.5)
-		tex.width = 32
-		tex.height = 32
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		m.no_depth_test = true
-		m.albedo_texture = tex
-		m.albedo_color = weak_color
-		var q := QuadMesh.new()
-		q.size = Vector2(0.55, 0.55)
-		_weak_mark = MeshInstance3D.new()
-		_weak_mark.mesh = q
-		_weak_mark.material_override = m
-		_weak_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_weak_mark)
-		_weak_light = OmniLight3D.new()
-		_weak_light.light_color = weak_color
-		_weak_light.omni_range = 3.0
-		add_child(_weak_light)
-	_weak_mark.visible = true
-	_weak_light.visible = true
+	if weak_hidden and _weak_t > 0.0:
+		sprite.set_outline(EXPOSURE_GOLD)
 
-## A hit landed on the open weak spot: the marker flares.
-var weak_hits := 0               # (counted for tests)
-func weak_struck() -> void:
-	weak_hits += 1
-	if _weak_mark:
-		_weak_mark.scale = Vector3.ONE * 1.8
-	FX.burst(get_parent(), global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5,
-			weak_color, 10, 3.0, 0.1, 1.0, 0.4)
+var weak_hits := 0  # Counted by the Sentry QA.
+
+func close_weak() -> void:
+	_weak_t = 0.0
+	if weak_hidden:
+		sprite.set_outline(Color.TRANSPARENT)
 
 func _tick_weak(delta: float) -> void:
 	if _weak_t <= 0.0:
 		return
 	_weak_t -= delta
-	if _weak_mark == null:
-		return
 	if _weak_t <= 0.0 or is_dead:
-		_weak_mark.visible = false
-		_weak_light.visible = false
-		return
-	# over the spot, nudged toward the camera so the body's sprite doesn't hide it
-	var at := global_position + Vector3.UP * body_height * (weak_band.x + weak_band.y) * 0.5
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var to := cam.global_position - at
-		to.y = 0.0
-		at += to.normalized() * (body_radius + 0.1)
-	_weak_mark.global_position = at
-	_weak_light.global_position = at
-	var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.012)
-	_weak_mark.scale = _weak_mark.scale.lerp(Vector3.ONE * pulse, clampf(delta * 8.0, 0.0, 1.0))
-	_weak_light.light_energy = 1.2 * pulse * clampf(_weak_t / 0.4, 0.0, 1.0)
+		close_weak()
+	elif weak_hidden and _weak_t < EXPOSURE_FADE:
+		var tint := EXPOSURE_GOLD
+		tint.a = _weak_t / EXPOSURE_FADE
+		sprite.set_outline(tint)
 
 
 ## A Flawless hit: the body flashes white for a moment.
@@ -692,15 +649,18 @@ func calm(time: float = 0.25) -> void:
 	tw.parallel().tween_property(sprite, "glow", 1.0, time)
 
 ## Quick forward jab toward the player.
-func lunge(amount: float = 0.35) -> void:
+func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 	var base := sprite.position
-	var dir := direction_to_player() * amount
+	var dir := (direction_to_player() if aim.is_zero_approx() else aim) * amount
 	var tw := create_tween()
 	tw.tween_property(sprite, "position", base + dir, 0.07)
 	tw.tween_property(sprite, "position", base, 0.18)
 
 
 # ---------------- damage ----------------
+
+func exposure_damage_multiplier() -> float:
+	return EXPOSED_DAMAGE_MULT if weak_hidden and _weak_t > 0.0 else 1.0
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
@@ -714,7 +674,10 @@ func take_hit(attack: Attack) -> bool:
 		_update_shield()
 		sprite.flash(0.05)
 		return false
-	attack.damage *= damage_taken_mult
+	var exposed_mult := exposure_damage_multiplier()
+	attack.damage *= damage_taken_mult * exposed_mult
+	if exposed_mult > 1.0 and attack.damage > 0.0:
+		weak_hits += 1
 	if attack.beat > 1.0:
 		# a combo step on the beat: amber, with its timing multiplier
 		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
@@ -781,7 +744,7 @@ func beat_hold(time: float, cost: float, free: bool = false) -> bool:
 		return false
 	_hold_t = maxf(_hold_t, time)
 	var cur := state_machine.current_state if state_machine else null
-	if cur is EnemyAbility and winding > 0.0:
+	if cur is EnemyAbility and winding > 0.0 and not (cur as EnemyAbility).committed:
 		strike_in = 99.0
 		winding = 0.0
 		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
@@ -827,7 +790,7 @@ func stagger(time: float) -> void:
 	# a real stun knocks it out of whatever attack it was winding up
 	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
-		if cur is EnemyAbility:
+		if cur is EnemyAbility and not (cur as EnemyAbility).committed:
 			(cur as EnemyAbility).finish()
 	FX.burst(get_parent(), center() + Vector3.UP * 0.6, Color(1.0, 0.9, 0.4), 8, 2.0, 0.1, 1.0, 0.4)
 
@@ -855,7 +818,7 @@ func _tick_status(delta: float) -> void:
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
 			_burn_tick = 0.5
-			var d := _burn_dps * 0.5
+			var d := _burn_dps * 0.5 * exposure_damage_multiplier()
 			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
 			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
 			health_component.damage(Attack.new(d, null, 0.0))

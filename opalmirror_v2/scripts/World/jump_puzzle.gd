@@ -78,6 +78,7 @@ var s := 1.5
 var to_world: Callable
 var rng: RandomNumberGenerator
 var cls := "guardian"
+var _has_blink := false
 var floor_n := 1
 
 ## {p: Vector2 (x,z), top, half, inset, u, gate (beat name or ""), crumble, hidden (reveal idx or -1), pull (mover idx or -1)}
@@ -120,8 +121,9 @@ static func room_score(g: DungeonGenerator, i: int) -> int:
 
 
 ## Plans the puzzle for floor `f` and class `c`. Call build() later (after the room's walls exist).
-func plan(g: DungeonGenerator, i: int, f: int, cell_to_world: Callable, scale: float, r: RandomNumberGenerator, c: String = "guardian") -> void:
+func plan(g: DungeonGenerator, i: int, f: int, cell_to_world: Callable, scale: float, r: RandomNumberGenerator, c: String = "guardian", has_blink: bool = false) -> void:
 	cls = c if CLASS_BEATS.has(c) else "guardian"
+	_has_blink = has_blink
 	floor_n = f
 	gen = g
 	room = i
@@ -192,6 +194,8 @@ func _deck() -> Array:
 	var n_tech := clampi(2 + floor_n / 3, 2, 5)
 	var out: Array = []
 	var pool: Array = CLASS_BEATS[cls].duplicate()
+	if cls == "arcanist" and not _has_blink:
+		pool.erase("grate")
 	pool.shuffle()
 	for k in n_cls:
 		out.append(pool[k % pool.size()])

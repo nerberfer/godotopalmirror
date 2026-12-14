@@ -25,6 +25,8 @@ var dodged_by: Array = ["dash", "slide"]
 ## A well-timed dodge that gets out of its way counts too: when it passes within EVADE_SHOT of you
 ## (closest approach), a listed move just before primes the counter (EnemyAbility.evade's rule).
 const EVADE_SHOT := 2.0
+## The Sentry bolt accepts dash on contact, dash or slide out of its lane.
+@export var check_lane := false
 var _closest := 99.0
 var _evaded := false
 var _from_enemy := false
@@ -87,7 +89,9 @@ func _physics_process(delta: float) -> void:
 	global_position += velocity * delta
 	if not _evaded and not _reflected and _from_enemy:
 		var pl := get_tree().get_first_node_in_group("Player") as Player
-		if pl and pl.alive:
+		if pl and pl.alive and check_lane:
+			_check_lane_exit(pl, delta)
+		elif pl and pl.alive:
 			var dd := global_position.distance_to(pl.global_position)
 			if dd > _closest + 0.05 and _closest < EVADE_SHOT:
 				_evaded = true                   # it's past you: a dodge just before counts
@@ -98,6 +102,21 @@ func _physics_process(delta: float) -> void:
 			_explode()
 		else:
 			_vanish()
+
+## Test the old position when the shot crosses it. Moving along the lane is not an exit.
+func _check_lane_exit(p: Player, delta: float) -> void:
+	if not p.melee.can_evade():
+		return
+	var dir := velocity.normalized()
+	var start := p.melee.move_origin
+	var passed := (global_position - start).dot(dir)
+	if passed < 0.0 or passed > velocity.length() * delta:
+		return
+	var radius := (get_node("CollisionShape3D").shape as SphereShape3D).radius
+	radius += (p.get_node("CollisionShape3D").shape as CapsuleShape3D).radius
+	var side := dir.cross(Vector3.UP).normalized()
+	if (global_position - dir * passed).distance_to(start) <= radius and absf((p.global_position - global_position).dot(side)) > radius:
+		_evaded = p.melee.try_evade()
 
 func _on_body_entered(body: Node3D) -> void:
 	if _done:
