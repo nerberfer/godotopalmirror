@@ -69,7 +69,7 @@ func _ready():
 			break
 	var scn: Node3D = (load("res://_om_preview/" + String(cfg.get("model", "dune_burrower")) + ".glb") as PackedScene).instantiate()
 	add_child(scn)
-	scn.global_position = ground
+	scn.global_position = ground + Vector3.UP * float(cfg.get("lift", 0.0))     # flying enemies hover
 	var player = get_tree().get_first_node_in_group("Player")
 	if player:
 		player.global_position = ground + Vector3(0, 1.1, 30)

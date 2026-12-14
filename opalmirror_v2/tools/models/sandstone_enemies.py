@@ -1036,7 +1036,9 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
     from burrower_rig import dune_burrower          # v3: the rigged one (imports helpers from this file)
-    for name, fn in (('sand_sentry', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower), ('sand_scarab', sand_scarab)):
+    from scarab_rig import sand_scarab as sand_scarab_art     # v2: from the concept art
+    for name, fn in (('sand_sentry', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower),
+                     ('sand_scarab', sand_scarab_art), ('sand_scarab_v1', sand_scarab)):
         root, anims = fn()
         J = write_glb(os.path.join(out, name + '.glb'), root, anims,
                       outline_color=(0.1, 0.05, 0.08) if name == 'sand_sentry' else (0.0, 0.0, 0.0))
