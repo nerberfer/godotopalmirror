@@ -442,11 +442,13 @@ def dune_burrower():
     # tail unrolls into one wide low arc. Recovery: the end curls back in and the tail wraps home round the front of
     # the body. Keys: (time, up, side); positive side swings the tail from the worm's right round the front.
     WHIP_LEN = 2.05
-    whip_base = smooth_keys([(0.0, 0, 0), (0.45, 2, 16), (1.0, 3, 26), (1.15, 3, 24), (1.24, 5, 45),
+    whip_base = smooth_keys([(0.0, 0, 0), (0.35, 2, 46), (0.7, 3, 54), (1.0, 3, 54), (1.15, 3, 52), (1.24, 5, 68),
                              (1.40, 6, 125), (1.60, 3, 215), (1.70, 2, 222), (1.84, 2, 160), (1.96, 1, 50), (2.05, 0, 0)])
-    # positive coil curls the end of the tail forward, round toward the body
-    whip_coil = smooth_keys([(0.0, 0), (0.45, 60), (1.0, 120), (1.15, 130), (1.30, 10), (1.62, 0), (1.74, 60),
-                             (1.88, 150), (1.98, 70), (2.05, 0)])
+    # Coil of the end of the tail, (wind-up, recovery). The wind-up curls it backward, away from the strike, so it
+    # rolls up into a loop off the worm's right side, like a spring cocked against the swing; the recovery curls it
+    # forward, in round the body.
+    whip_coil = smooth_keys([(0.0, 0, 0), (0.25, -10, 0), (0.7, -170, 0), (1.0, -270, 0), (1.15, -285, 0), (1.34, 0, 0),
+                             (1.62, 0, 0), (1.74, 0, 60), (1.88, 0, 150), (1.98, 0, 70), (2.05, 0, 0)])
     whip_body = smooth_keys([(0.0, 0, 0, 1.0), (0.9, -6, -14, 1.12), (1.16, -8, -16, 1.18), (1.40, -4, 10, 1.05),
                              (1.62, -3, 18, 1.0), (2.05, 0, 0, 1.0)])     # neck dip, neck lean, gape
 
@@ -475,15 +477,16 @@ def dune_burrower():
         return out, dt
     whip_sim, whip_dt = _whip_chain()
 
+    WIND_PIVOT, WIND_CURL = whip_pivot * 0.475, 0.8
     whip_pivots = [whip_pivot, whip_pivot * 0.62, whip_pivot * 0.32, whip_pivot * 0.14]
 
     def whip_fn(t):
         i = min(int(round(t / whip_dt)), len(whip_sim) - 1)
         st = whip_sim[i]
-        coil = float(whip_coil(t)[0])
+        wind, rec = (float(x) for x in whip_coil(t))
         segs = [(st[0], 0.0)] + [(st[k] - st[k - 1], 0.0) for k in (1, 2, 3)]
-        segs[2] = (segs[2][0] + np.array([0.0, 0.8 * coil]), 0.0)
-        segs[3] = (segs[3][0] + np.array([0.0, coil]), 0.0)
+        for k, share in ((2, 0.8), (3, 1.0)):
+            segs[k] = (segs[k][0] + np.array([0.0, share * rec]), 0.0)
 
         def fn(P, S):
             Q = P
@@ -491,7 +494,8 @@ def dune_burrower():
                 piv = whip_pivots[k]
                 Q = bend(Q, S, piv, lambda sh, a=ang: axis_rot([0, 1, 0], a[1] * sh) @ axis_rot([0, 0, 1], -a[0] * sh),
                          toward_start=True, curl=(-0.5 if k == 0 else 0.4))
-            return Q
+            # the wind-up coil: an even curl of the end of the tail, round the outside of the neck
+            return bend(Q, S, WIND_PIVOT, lambda sh: axis_rot([0, 1, 0], wind * sh), toward_start=True, curl=WIND_CURL)
         return fn
 
     def tail_whip(t):               # 2.05 s
