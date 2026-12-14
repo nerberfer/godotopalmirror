@@ -485,7 +485,7 @@ func primed_spell_slot() -> String:
 	return _armed_spell_slot if armed and not _counter_pending and not _buffered else ""
 
 
-## During an approach or click cue, show the spell that pressing cast would fire.
+## Select the spell that pressing cast would fire during a movement prime or timing cue.
 func staff_spell_route() -> String:
 	var slot := primed_spell_slot()
 	if not slot.is_empty():

@@ -110,6 +110,10 @@ func _test(game, p) -> void:
 	m.cancel()
 	_check("neutral cast cannot open a string", m.begin_spell_link() == 0)
 	m.movement("dash")
+	var hud = get_first_node_in_group("HUD")
+	p._update_staff(0.0)
+	_check("movement prime shows its spell next to the reticle",
+			hud._primed_spell_label.visible and hud._primed_spell_label.text == "Firebolt")
 	var kind: String = p._staff_spell(m.staff_spell_route()).kind
 	var fired: bool = spells.cast(p, kind, 1.0)
 	var id: int = m._spell_pending
@@ -123,6 +127,8 @@ func _test(game, p) -> void:
 	_check("impact opens the string and remembers Dash without consuming a weapon step",
 			m._spell_links == 1 and m.step_i == -1 and m._spell_cue > 0.0 and m.streak == 1
 			and m.staff_spell_route() == "dash" and p._staff_spell(m.staff_spell_route()).kind == "firebolt")
+	p._update_staff(0.0)
+	_check("repeat timing cue leaves the reticle spell name hidden", not hud._primed_spell_label.visible)
 	m._spell_cue = 0.0
 	var repeat: int = m.begin_spell_link()
 	m.spell_landed(repeat, "firebolt", 2.0)

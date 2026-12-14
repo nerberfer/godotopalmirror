@@ -1668,7 +1668,7 @@ func _update_staff(delta: float) -> void:
 		var cast := _staff_spell(slot)
 		var kind: String = cast.kind
 		var info := ItemDB.spell_info(kind)
-		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if not slot.is_empty() else "", info.color)
+		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if not melee.primed_spell_slot().is_empty() else "", info.color)
 		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
 			if Spells.cast(self, kind, float(cast.mult)):
 				spell_charges -= 1
