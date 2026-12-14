@@ -72,7 +72,6 @@ const TEMPO := 0.4               # default combo speed (x attack speed); a moves
                                  # swings with a beat window you can actually aim for
 const CLICK_EARLY := 0.15        # s: the click window opens this long before the weapon finishes crossing the
 const CLICK_LATE := 0.25         # screen (end of the strike) and closes this long after (hit-stop on top)
-const SPELL_TRAVEL_GRACE := 0.8   # a timed cast has this long to deal damage
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
@@ -214,8 +213,11 @@ var _contact_known := false      # true once a hit has actually landed (else _co
 var _next_ctx := ""              # special step called for when the timed click came (dash ends quickly)
 var _spell_serial := 0
 var _spell_pending := 0
-var _spell_wait := 0.0
+var _spell_sources := 0
+var _spell_opener := false
+var _spell_opened_string := false
 var _spell_cue := -INF
+var _spell_period := 1.0
 var _spell_scored := 0
 var _spell_mult := 1.0
 var _spell_scored_mult := 1.0
@@ -359,6 +361,11 @@ func press() -> void:
 		_buffered = true
 
 
+func _current_speed() -> float:
+	var base := float(ItemDB.HEADS[_head()].speed)
+	return maxf(float(Game.stats.attack_speed) / maxf(base, 0.1), 0.1) * _tempo()
+
+
 func _tempo() -> float:
 	return float(_moveset().get("tempo", TEMPO))
 
@@ -403,21 +410,40 @@ func _new_chain(sloppy: bool = false) -> void:
 	_start_step()
 
 
-## A damaging cast reserves a place on the beat. Only real damage confirms it.
-func begin_spell_link() -> int:
-	if Game.player_class != "arcanist" or _spell_pending != 0 or armed or _buffered or _missed:
+## A spell can open from idle or extend on the beat. The cast is confirmed
+## immediately, then its first damaging impact commits the link.
+func begin_spell_link(sources: int = 1) -> int:
+	if Game.player_class != "arcanist":
 		return 0
-	if not _on_spell_beat() and not (_step_hit and _click_chains() and _on_the_beat()):
+	if _spell_pending != 0:
+		_spell_pending = 0
+		if phase == "":
+			_end_now()
+	var timed := not (armed or _buffered or _missed) and (_on_spell_beat()
+			or (_step_hit and _click_chains() and _on_the_beat()))
+	var opening := not timed and phase == "" and not armed and _spell_cue == -INF
+	if not timed and not opening:
 		return 0
 	_spell_serial += 1
 	_spell_pending = _spell_serial
-	_spell_wait = SPELL_TRAVEL_GRACE
-	_spell_mult = streak_mult(streak + 1 + _quality) * (1.0 + ENCORE_DMG * _encores)
+	_spell_sources = sources
+	_spell_opener = opening
+	_spell_cue = -INF
+	_spell_mult = 1.0 if opening else streak_mult(streak + 1 + _quality) * (1.0 + ENCORE_DMG * _encores)
+	if timed:
+		Sfx.play("combo_on_beat", _cue_vol())
 	return _spell_pending
 
-func discard_spell_link(id: int) -> void:
-	if id != 0 and id == _spell_pending:
+## A volley stays pending until its last projectile lands or expires.
+func spell_source_finished(id: int) -> void:
+	if id == 0 or id != _spell_pending:
+		return
+	_spell_sources -= 1
+	if _spell_sources == 0:
 		_spell_pending = 0
+		if phase == "":
+			_end_now()
+
 
 func _on_spell_beat() -> bool:
 	return _spell_cue <= CLICK_EARLY and _spell_cue >= -CLICK_LATE
@@ -431,19 +457,42 @@ func spell_landed(id: int, kind: String, damage: float) -> void:
 	if id == 0 or damage <= 0.0 or not player.alive:
 		return
 	if id == _spell_pending:
+		if _spell_opener:
+			_open_spell_string()
 		_spell_pending = 0
 		_spell_scored = id
 		_spell_scored_mult = _spell_mult
-		_spell_cue = _beat_len() / maxf(_speed, 0.001)
+		_spell_period = _beat_len() / maxf(_speed, 0.001)
+		_spell_cue = _spell_period
 		_since_beat = 0.0
 		_spell_links += 1
 		streak += 1
-		Sfx.play("combo_on_beat", _cue_vol())
 		player.get_tree().call_group("HUD", "beat_hit", streak, false)
 		player.get_tree().call_group("HUD", "combo_hit", _string_hits + _spell_links,
 				ItemDB.spell_info(kind).spell, [], false, _spell_scored_mult)
 	if id == _spell_scored:
 		_add_score(damage)
+
+
+## Keep weapon step one available for the first swing after a spell opener.
+func _open_spell_string() -> void:
+	step_i = -1
+	_speed = _current_speed()
+	_spell_opened_string = true
+	_counter_pending = false
+	_counter_t = -1.0
+	_string_clean = true
+	_string_hits = 0
+	_string_counter = false
+	_string_counted = false
+	_spell_links = 0
+	_encores = 0
+	_quality = 0.0
+	streak = 0
+	string_damage = 0.0
+	_specials.clear()
+	_pass_moves.clear()
+	player.get_tree().call_group("HUD", "combo_string_start")
 
 
 ## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
@@ -485,8 +534,7 @@ func ring_state() -> Dictionary:
 		return {"mode": ""}
 	if _spell_cue != -INF:
 		if _spell_cue > 0.0:
-			var k := 1.0 - _spell_cue / APPROACH
-			return {"mode": "approach", "k": k} if k > 0.0 else {"mode": ""}
+			return {"mode": "approach", "k": 1.0 - _spell_cue / _spell_period}
 		return {"mode": "glow", "k": clampf(1.0 + _spell_cue / CLICK_LATE, 0.0, 1.0)}
 	if armed:
 		return {"mode": "armed", "k": clampf(1.0 - _armed_t / ARM_TIME, 0.0, 1.0)}
@@ -850,6 +898,8 @@ func _lower() -> void:
 
 ## The primed move ran out with no click: the combo is over.
 func _disarm() -> void:
+	if _spell_opened_string:
+		_end_now()
 	armed = false
 	_opener = false
 	_counter_pending = false
@@ -874,6 +924,7 @@ func _end_now() -> void:
 	_spell_cue = -INF
 	_spell_scored = 0
 	_spell_links = 0
+	_spell_opened_string = false
 	phase = ""
 	_missed = false
 	combo_step = 0
@@ -916,7 +967,7 @@ func _start_step() -> void:
 				Game.style_strings = got
 				player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
-	elif step_i == 0:                                # a new string
+	elif step_i == 0 and not _spell_opened_string:  # a new string
 		_specials.clear()
 		_pass_moves.clear()
 		_string_clean = true
@@ -928,6 +979,7 @@ func _start_step() -> void:
 		_string_counted = false
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
+	_spell_opened_string = false
 	_step_counter = _counter_pending
 	_step_counter_kind = _counter_kind if _counter_pending else ""
 	if _counter_pending:
@@ -957,8 +1009,7 @@ func _start_step() -> void:
 	_strike_from = []
 	_full_said = false
 	_broken = false
-	var base_speed := float(ItemDB.HEADS[_head()].speed)
-	_speed = maxf(float(Game.stats.attack_speed) / maxf(base_speed, 0.1), 0.1) * _tempo()
+	_speed = _current_speed()
 	_perfect = _perfect_next
 	_perfect_next = false
 	# the streak counts every link of the chain: a special is two (the movement that set it up,
@@ -1033,13 +1084,6 @@ func _physics_process(delta: float) -> void:
 	if player and player.camera and want != _roll_applied:
 		player.camera.rotation.z += want - _roll_applied
 		_roll_applied = want
-	if _spell_pending != 0:
-		_spell_wait -= delta
-		if _spell_wait <= 0.0:
-			_spell_pending = 0
-			_spell_cue = -INF
-			if phase == "":
-				_end_now()
 	if _spell_cue != -INF and _spell_pending == 0:
 		var was := _spell_cue
 		_spell_cue -= delta

@@ -71,11 +71,7 @@ func _test_spell_links(spells, target) -> bool:
 	var m = _p.melee
 	spells.cast(_p, "arcane", 1.0)
 	var id: int = m._spell_pending
-	var bolt = null
-	for child in _p.get_parent().get_children():
-		if child.get("kind") == "arcane" and child.get("spell_link") == id:
-			bolt = child
-			break
+	var bolt = _bolt_for(id)
 	var reserved: bool = id > 0 and bolt != null and m.streak == 1
 	target.health_component._invuln = 0.0
 	if reserved:
@@ -95,23 +91,67 @@ func _test_spell_links(spells, target) -> bool:
 	m.press()
 	var weapon: bool = m._perfect and m.step_i == 1 and m._spell_links == 2 and m.streak == 4
 	_timed_weapon()
+	var travelling: int = m.begin_spell_link()
+	m._lower()
+	m._physics_process(1.15)
+	var waited: bool = travelling != 0 and m._spell_pending == travelling
+	target.health_component._invuln = 0.0
+	spells._hurt(_p, target, 2.0, false, "arcane", travelling)
+	var late_hit: bool = waited and m._spell_links == 1 and m._spell_cue > 0.0
+	_timed_weapon()
 	var missed: int = m.begin_spell_link()
 	m._lower()
-	m._physics_process(0.81)
+	m.spell_source_finished(missed)
 	target.health_component._invuln = 0.0
 	spells._hurt(_p, target, 2.0, false, "arcane", missed)
 	var expired: bool = missed != 0 and m._spell_links == 0 and m._spell_pending == 0 and m._spell_cue == -INF
 	_timed_weapon()
 	m._clock = 0.0
 	var offbeat: bool = m.begin_spell_link() == 0
+	m.cancel()
+	spells.cast(_p, "arcane", 1.0)
+	var open_id: int = m._spell_pending
+	var opener = _bolt_for(open_id)
+	var reserved_open: bool = opener != null and open_id > 0 and m._spell_links == 0 and m._spell_cue == -INF
+	if reserved_open:
+		target.health_component._invuln = 0.0
+		opener._on_body_entered(target)
+	var opened: bool = reserved_open and m._spell_links == 1 and m.streak == 1 and m._spell_cue > 0.0 and m.step_i == -1 and m.ring_state().mode == "approach"
+	m._spell_cue = 0.0
+	m.press()
+	var first_swing: bool = m._perfect and m.step_i == 0 and m._spell_links == 1 and m.streak == 2
+	m.cancel()
+	var replaced: int = m.begin_spell_link()
+	m.press()
+	target.health_component._invuln = 0.0
+	spells._hurt(_p, target, 2.0, false, "arcane", replaced)
+	var replacement: bool = replaced != 0 and m._spell_pending == 0 and m._spell_links == 0 and m.phase == "wind"
+	m.cancel()
+	var volley: int = m.begin_spell_link(3)
+	m.spell_source_finished(volley)
+	m.spell_source_finished(volley)
+	var volley_pending: bool = volley != 0 and m._spell_pending == volley
+	m.spell_source_finished(volley)
+	var volley_miss: bool = volley_pending and m._spell_pending == 0 and m._spell_cue == -INF
 	var results := {
 		"timed cast waits for a damaging hit": reserved and first_hit,
 		"one link per cast even when it hits again": multi_hit,
 		"spell chains to spell then weapon without spending a weapon step": chained and weapon,
-		"late impact cannot revive the chain and early cast gets no link": expired and offbeat,
+		"travelling spell can confirm after the old cutoff": late_hit,
+		"resolved misses and offbeat casts add no link": expired and offbeat,
+		"spell impact opens the string and preserves weapon step one": opened and first_swing,
+		"new attack abandons the pending cast": replacement,
+		"volley stays pending until the last miss": volley_miss,
 	}
 	var ok := true
 	for label in results:
 		print("CAST ", "PASS " if results[label] else "FAIL ", label)
 		ok = ok and results[label]
 	return ok
+
+
+func _bolt_for(id: int):
+	for child in _p.get_parent().get_children():
+		if child.get("kind") == "arcane" and child.get("spell_link") == id:
+			return child
+	return null

@@ -69,12 +69,18 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 	var col: Color = ItemDB.spell_info(kind).color
 	var crit: bool = st.mgem == "amethyst" and randf() < float(st.crit)
 	var cm: float = float(st.crit_mult) if crit else 1.0
-	var link := 0 if kind in ["blink", "ward"] else p.melee.begin_spell_link()
+	var first: Enemy = null
+	if kind == "spark":
+		first = _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
+		if first == null:
+			return false
+	var link := 0 if kind in ["blink", "ward"] else p.melee.begin_spell_link(3 if kind == "frost" else 1)
 	match kind:
 		"arcane":
 			var ab := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * SHARD_SPEED, base * 0.7 * cm, kind, col, 0.14)
 			ab.crit = crit
 			ab.spell_link = link
+			ab.caster = p
 			# bolt jump: aimed steeply down in mid-air, the recoil pops you up
 			if not p.is_on_floor() and -dir.y > BOLT_JUMP_DOT:
 				p.velocity.y = maxf(p.velocity.y, BOLT_JUMP_V)
@@ -87,17 +93,15 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			b.splash = 1.8
 			b.crit = crit
 			b.spell_link = link
+			b.caster = p
 		"frost":
 			for a in [-7.0, 0.0, 7.0]:
 				var d := dir.rotated(Vector3.UP, deg_to_rad(a))
 				var b := PlayerBolt.fire(p.get_parent(), eye + d * 0.6, d * SHARD_SPEED, base * 0.4 * cm, kind, col, 0.13)
 				b.crit = crit
 				b.spell_link = link
+				b.caster = p
 		"spark":
-			var first := _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
-			if first == null:
-				p.melee.discard_spell_link(link)
-				return false
 			var hit: Array = [first]
 			var from := eye + dir * 0.5 + Vector3.DOWN * 0.3
 			var dmg := base * 0.7 * cm
@@ -121,6 +125,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 					break
 				hit.append(nxt)
 				cur = nxt
+			p.melee.spell_source_finished(link)
 		"stone":
 			var space := p.get_world_3d().direct_space_state
 			var q := PhysicsRayQueryParameters3D.create(eye, eye + dir * STONE_RANGE, 1)
@@ -144,6 +149,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 					if e and not e.is_dead and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < STONE_RADIUS + e.body_radius:
 						_hurt(p, e, dmg, crit, kind, link)
 						e.stagger(1.0)
+				p.melee.spell_source_finished(link)
 			)
 		"blink":
 			var to := blink_target(p, eye, dir)
@@ -169,9 +175,9 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 
 ## A bolt landed. Splash for Firebolt; on-hit effects for everything.
 static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
-	var p := b.get_tree().get_first_node_in_group("Player") as Player
+	var p := b.caster
 	FX.burst(b.get_parent(), b.global_position, b.color, 10 if b.splash <= 0.0 else 18, 3.0)
-	if p == null:
+	if not is_instance_valid(p):
 		return
 	if target != null and not target.is_dead:
 		_hurt(p, target, b.damage, b.crit, b.kind, b.spell_link)
