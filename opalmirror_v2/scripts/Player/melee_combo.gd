@@ -671,7 +671,7 @@ func movement(kind: String) -> void:
 	var ctx := _move_special(kind)
 	var spell_slot := ""
 	if Game.player_class == "arcanist" and Game.stats.staff:
-		if kind in Game.MOVEMENT_SPELL_SLOTS:
+		if kind in ItemDB.MOVEMENT_SCROLL_SLOTS:
 			spell_slot = kind
 		elif kind in ["blink", "ward"]:
 			spell_slot = "dash"

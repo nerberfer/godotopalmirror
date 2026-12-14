@@ -15,7 +15,6 @@ var _equip := {}                  # slot name (ItemDB.SLOT_DEFS) -> InvSlot
 var _bag: Array[InvSlot] = []
 var _salvage: InvSlot
 var _abilities: Label
-var _movement_spells: Dictionary = {}
 var _spell_keys: Label       # Arcanist: key reminder under the spell slots
 var _popup: HoverTip
 var _tip: RichTextLabel
@@ -84,12 +83,10 @@ func refresh() -> void:
 		return
 	_refresh_style()
 	if _spell_keys:     # read each time, so it follows rebinding
-		_refresh_movement_spells()
 		_spell_keys.text = "Cast: %s     Switch spell: %s / %s" % [Game.key_name("block"), Game.key_name("spell_prev"), Game.key_name("spell_next")]
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
 			_equip[slot].set_item(Game.equipped.get(slot))
-			_equip[slot].modulate = Color(1, 1, 1, 0.35) if _locked(slot) else Color.WHITE
 	for i in _bag.size():
 		_bag[i].set_item(Game.bag[i])
 	_salvage.set_item(null)
@@ -175,10 +172,13 @@ func _on_hover(s: InvSlot) -> void:
 		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
-		if _locked(s.slot_name):
-			_hint.text = "Locked: your staff opens %d scroll slot%s. A scroll here won't cast." % [ItemDB.scroll_slots(Game.equipped.get("staff")), "" if ItemDB.scroll_slots(Game.equipped.get("staff")) == 1 else "s"]
-		elif s.item == null:
-			_hint.text = "Empty %s slot. Drag a matching item here." % label
+		if s.item == null:
+			if s.slot_name in ItemDB.MOVEMENT_SCROLL_SLOTS.values():
+				_hint.text = "%s casts Arcane Bolt until a damage scroll is equipped." % label
+			elif s.slot_name == "scroll_utility":
+				_hint.text = "Equip Ward here to add it to the regular spell wheel."
+			else:
+				_hint.text = "Empty %s slot. Drag a matching item here." % label
 		elif ItemDB.SLOT_DEFS[s.slot_name].required:
 			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
 		else:
@@ -195,6 +195,8 @@ func _reforge_hint() -> String:
 func _on_click(s: InvSlot) -> void:
 	if s.area == "bag" and s.item != null:
 		var slot := Game.slot_for(s.item)
+		if slot.is_empty():
+			return
 		var had = Game.equipped.get(slot)
 		Game.equip_from_bag(s.index)
 		_hint.text = ("Equipped. The old %s went into that bag slot." % ItemDB.SLOT_LABELS[slot]) if had != null else "Equipped."
@@ -214,10 +216,6 @@ func _salvage_bag(i: int) -> void:
 func _set_hint(t: String) -> void:
 	_hint.text = t
 
-## A scroll slot the equipped staff hasn't opened.
-func _locked(slot: String) -> bool:
-	return slot.begins_with("scroll") and int(slot.substr(6)) > ItemDB.scroll_slots(Game.equipped.get("staff"))
-
 ## Drag-and-drop rules.
 func _on_drop(from: InvSlot, to: InvSlot) -> void:
 	var it = from.item
@@ -228,9 +226,8 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 			Game.swap_bag(from.index, to.index)
 			_hint.text = "Moved."
 		["bag", "equip"]:
-			var want: String = ItemDB.SLOT_DEFS[to.slot_name].kind
-			if it.kind != want:
-				_hint.text = "That's %s - it goes in the %s slot." % [ItemDB.KIND_NAMES[it.kind].to_lower(), ItemDB.SLOT_LABELS[Game.slot_for(it)]]
+			if not ItemDB.slot_accepts(to.slot_name, it):
+				_hint.text = "That doesn't fit the %s slot." % ItemDB.SLOT_DEFS[to.slot_name].label
 				return
 			Game.equip_from_bag(from.index, to.slot_name)
 			_hint.text = "Equipped %s." % ItemDB.item_name(it)
@@ -245,7 +242,7 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 				_hint.text = "Drop it on an empty slot or a matching item."
 		["equip", "equip"]:
 			if Game.swap_equipped(from.slot_name, to.slot_name):
-				_hint.text = "Moved." if not _locked(to.slot_name) else "Moved, but your staff hasn't opened that slot yet."
+				_hint.text = "Moved."
 			else:
 				_hint.text = "That doesn't go in the %s slot." % ItemDB.SLOT_LABELS[to.slot_name]
 		["bag", "salvage"]:
@@ -430,38 +427,6 @@ func _gear_row(parent: Control, title: String, slots: Array) -> void:
 		v.add_child(cap)
 		eq.add_child(v)
 
-func _build_movement_spells(parent: Control) -> void:
-	for slot in Game.MOVEMENT_SPELL_SLOTS:
-		var row := HBoxContainer.new()
-		var caption := _label(String(slot).capitalize(), 9, C_DIM)
-		caption.custom_minimum_size.x = 30
-		row.add_child(caption)
-		var picker := OptionButton.new()
-		picker.add_theme_font_size_override("font_size", 9)
-		picker.get_popup().add_theme_font_size_override("font_size", 9)
-		picker.custom_minimum_size.x = 87
-		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		picker.item_selected.connect(_assign_movement_spell.bind(slot, picker))
-		row.add_child(picker)
-		parent.add_child(row)
-		_movement_spells[slot] = picker
-
-
-func _refresh_movement_spells() -> void:
-	var choices := Game.movement_spell_options()
-	for slot in _movement_spells:
-		var picker: OptionButton = _movement_spells[slot]
-		picker.clear()
-		for kind in choices:
-			picker.add_item(ItemDB.spell_info(kind).spell)
-			picker.set_item_metadata(picker.item_count - 1, kind)
-		picker.select(maxi(0, choices.find(Game.movement_spells[slot])))
-
-
-func _assign_movement_spell(index: int, slot: String, picker: OptionButton) -> void:
-	Game.assign_movement_spell(slot, String(picker.get_item_metadata(index)))
-
-
 func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -497,10 +462,10 @@ func _build() -> void:
 		"guardian": _gear_row(left, "Shield  (right mouse)", ["face", "rim", "emblem", "sgem"])
 		"grappler": _gear_row(left, "Grapple  (right mouse)", ["hook", "chain", "glove", "sgem"])
 		"arcanist":
-			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+			_gear_row(left, "Staff", ["staff", "sgem", "scroll_utility"])
+			_gear_row(left, "Movement scrolls", ["scroll1", "scroll2", "scroll3"])
 			_spell_keys = _label("", 9, C_DIM)
 			left.add_child(_spell_keys)
-			_build_movement_spells(left)
 	_abilities = _label("", 9, C_DIM)
 	_abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_abilities.custom_minimum_size = Vector2(120, 0)

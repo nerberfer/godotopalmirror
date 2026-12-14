@@ -191,19 +191,18 @@ static func flask_drink(item: Dictionary) -> float:
 
 
 const STAFFS := {
-	"ash": {"name": "Ashwood Staff", "charges": 3, "recharge": 2.6, "power": 1.0, "slots": 1, "desc": "Even-handed."},
-	"crystal": {"name": "Crystal Staff", "charges": 2, "recharge": 2.4, "power": 1.3, "slots": 0, "desc": "Few charges, heavy spells, few scrolls."},
-	"bone": {"name": "Bone Staff", "charges": 4, "recharge": 3.0, "power": 0.85, "slots": 2, "desc": "A deep well of weaker spells, room for many scrolls."},
-	"storm": {"name": "Storm Rod", "charges": 3, "recharge": 1.9, "power": 0.8, "slots": 1, "desc": "Recharges fast."},
+	"ash": {"name": "Ashwood Staff", "charges": 3, "recharge": 2.6, "power": 1.0, "boost": "dash", "desc": "Even-handed."},
+	"crystal": {"name": "Crystal Staff", "charges": 2, "recharge": 2.4, "power": 1.3, "boost": "jump", "desc": "Few charges, heavy spells."},
+	"bone": {"name": "Bone Staff", "charges": 4, "recharge": 3.0, "power": 0.85, "boost": "slide", "desc": "A deep well of weaker spells."},
+	"storm": {"name": "Storm Rod", "charges": 3, "recharge": 1.9, "power": 0.8, "boost": "dash", "desc": "Recharges fast."},
 }
-## Scroll slots = the staff's base + a bonus by rarity (Rare +1, Legendary +2), 1 to 3.
-const SCROLL_SLOT_BONUS := [0, 0, 1, 1, 2]
+const STAFF_SOCKET_RARITY := [0.0, 0.0, 0.05, 0.05, 0.10]
+const MOVEMENT_SCROLL_SLOTS := {"dash": "scroll1", "jump": "scroll2", "slide": "scroll3"}
+
+static func staff_socket_bonus(staff: Dictionary) -> float:
+	return 0.15 + float(STAFF_SOCKET_RARITY[int(staff.rarity)])
 
 
-static func scroll_slots(staff) -> int:
-	if staff == null:
-		return 0
-	return clampi(int(STAFFS[staff.type].slots) + int(SCROLL_SLOT_BONUS[staff.rarity]), 1, 3)
 ## The staff's own spell: always on the wheel (after any scrolls), so a bare staff still works.
 const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Color(0.8, 0.55, 1.0),
 	"desc": "The staff's own spell: a plain bolt (70% weapon damage)."}
@@ -278,12 +277,25 @@ const SLOT_DEFS := {
 	"chain": {"kind": "chain", "label": "chain", "required": false},
 	"glove": {"kind": "glove", "label": "glove", "required": false},
 	"staff": {"kind": "staff", "label": "staff", "required": false},
-	"scroll1": {"kind": "scroll", "label": "scroll", "required": false},
-	"scroll2": {"kind": "scroll", "label": "scroll", "required": false},
-	"scroll3": {"kind": "scroll", "label": "scroll", "required": false},
+	"scroll1": {"kind": "scroll", "label": "Dash", "required": false},
+	"scroll2": {"kind": "scroll", "label": "Jump", "required": false},
+	"scroll3": {"kind": "scroll", "label": "Slide", "required": false},
+	"scroll_utility": {"kind": "scroll", "label": "Utility", "required": false},
 	"sgem": {"kind": "gem", "label": "gem", "required": false},
 	"flask": {"kind": "flask", "label": "flask", "required": false},
 }
+
+static func slot_accepts(slot: String, item) -> bool:
+	if not SLOT_DEFS.has(slot):
+		return false
+	if item == null:
+		return true
+	if SLOT_DEFS[slot].kind != item.kind:
+		return false
+	if item.kind == "scroll":
+		return item.type == "ward" if slot == "scroll_utility" else item.type not in ["ward", "blink"]
+	return true
+
 
 ## Random bonus pool: id -> [label format, min, max]
 const AFFIXES := {
@@ -521,7 +533,7 @@ const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "gem": "Gem", "armo
 const SLOT_LABELS := {"head": "head", "haft": "shaft", "gem": "gem", "armor": "armor", "boots": "boots",
 	"face": "shield face", "rim": "shield rim", "emblem": "shield emblem", "sgem": "off-hand gem",
 	"hook": "hook", "chain": "chain", "glove": "glove",
-	"staff": "staff", "scroll1": "scroll", "scroll2": "scroll", "scroll3": "scroll", "flask": "flask"}
+	"staff": "staff", "scroll1": "Dash", "scroll2": "Jump", "scroll3": "Slide", "scroll_utility": "Utility", "flask": "flask"}
 
 ## Damage reduction from an armour total.
 static func armor_dr(armor: float) -> float:
@@ -597,7 +609,8 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			var sf: Dictionary = STAFFS[item.type]
 			out.append("[color=%s]%s[/color]" % [dim, sf.desc])
 			out.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
-			out.append("Spell power [b]%d%%[/b]    Scroll slots [b]%d[/b]" % [staff_power(item) * 100.0, scroll_slots(item)])
+			out.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
+			out.append("[b]%s socket[/b]  +%d%% spell damage" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
 			out.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
 		"scroll":
 			var sc: Dictionary = SCROLLS[item.type]
@@ -811,7 +824,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"grapple": false, "hook": "", "hook_range": 0.0, "hook_reel": 0.0, "hook_launch": 0.6,
 		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgem_amt": 0.0,
 		# staff (off-hand)
-		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [],
+		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [], "movement_spells": {},
 		"mgem": "", "mgem_amt": 0.0,
 		# flask (healing doses)
 		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
@@ -938,14 +951,24 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.spell_power = staff_power(staff)
 		s.spell_charges = int(STAFFS[staff.type].charges)
 		s.spell_cd = staff_recharge(staff) * boons.get("spell_cd", 1.0)
-		var open: int = scroll_slots(staff)
-		for k in 3:
-			var sc = equipped.get("scroll%d" % (k + 1))
-			if sc != null:
+		for move in MOVEMENT_SCROLL_SLOTS:
+			var slot: String = MOVEMENT_SCROLL_SLOTS[move]
+			var sc = equipped.get(slot)
+			var kind := "arcane"
+			var mult := 1.0
+			if sc != null and slot_accepts(slot, sc):
+				kind = sc.type
+				mult = scroll_mult(sc)
 				scrolls.append(sc)
-				if k < open:
-					s.spells.append(sc.type)
-					s.spell_mults.append(scroll_mult(sc))
+				s.spells.append(kind)
+				s.spell_mults.append(mult)
+			var bonus := 1.0 + staff_socket_bonus(staff) if STAFFS[staff.type].boost == move else 1.0
+			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus}
+		var utility = equipped.get("scroll_utility")
+		if utility != null and slot_accepts("scroll_utility", utility):
+			scrolls.append(utility)
+			s.spells.append(utility.type)
+			s.spell_mults.append(scroll_mult(utility))
 		s.spells.append("arcane")       # the staff's own spells, always available
 		s.spell_mults.append(1.0)
 		s.spells.append("blink")

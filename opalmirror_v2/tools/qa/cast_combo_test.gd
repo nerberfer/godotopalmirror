@@ -27,41 +27,61 @@ func _test(game, p) -> void:
 	var m = p.melee
 	var spells = load("res://scripts/Player/spells.gd")
 	game.style_unlocks = 0
-	_check("new run starts with three Arcane Bolt assignments",
-			game.movement_spells == {"dash": "arcane", "jump": "arcane", "slide": "arcane"})
-	game.stats.spells = ["arcane", "blink", "ward", "firebolt", "frost", "firebolt"]
-	game.stats.spell_mults = [1.0, 1.0, 1.0, 0.8, 1.0, 1.3]
-	game.assign_movement_spell("dash", "firebolt")
-	game.assign_movement_spell("slide", "frost")
-	game.assign_movement_spell("jump", "ward")
-	_check("utility cannot be assigned and stronger matching scroll is used",
-			game.movement_spells.jump == "arcane" and game.movement_spell_index("dash") == 5)
+	var items = load("res://scripts/Items/item_db.gd")
+	var physical: Dictionary = game.stats.movement_spells
+	_check("all three empty sockets cast Arcane Bolt at the start",
+			physical.dash.kind == "arcane" and physical.jump.kind == "arcane" and physical.slide.kind == "arcane")
+	var fire: Dictionary = items.make_item("scroll", "firebolt", 0, 1)
+	var frost: Dictionary = items.make_item("scroll", "frost", 0, 1)
+	var ward: Dictionary = items.make_item("scroll", "ward", 0, 1)
+	game.bag[0] = fire
+	game.bag[1] = frost
+	game.bag[2] = ward
+	game.equip_from_bag(0, "scroll1")
+	game.equip_from_bag(1, "scroll3")
+	game.equip_from_bag(2, "scroll2")
+	_check("utility scroll cannot occupy a movement socket",
+			game.equipped.get("scroll2") == null and game.bag[2] == ward)
+	game.equip_from_bag(2)
+	_check("Ward quick-equips to Utility and stays on the regular wheel",
+			game.equipped.scroll_utility == ward and "ward" in game.stats.spells)
 	var ui = load("res://scripts/UI/inventory_ui.gd").new()
 	root.add_child(ui)
-	ui._refresh_movement_spells()
-	var picker: OptionButton = ui._movement_spells.jump
-	_check("inventory has three slots with equipped damage spells only",
-			ui._movement_spells.size() == 3 and picker.item_count == 3 and picker.get_item_metadata(0) == "arcane")
-	picker.select(1)
-	picker.item_selected.emit(1)
-	_check("inventory selection updates the jump assignment", game.movement_spells.jump == "firebolt")
-	game.assign_movement_spell("jump", "arcane")
-	p.spell_idx = 1
-	_check("regular cast uses the selected utility", p._staff_cast_index() == 1)
-	for slot in ["dash", "jump", "slide"]:
+	_check("inventory has named sockets instead of assignment menus",
+			ui._equip.has("scroll1") and ui._equip.has("scroll2") and ui._equip.has("scroll3") and ui._equip.has("scroll_utility")
+			and items.SLOT_DEFS.scroll1.label == "Dash" and items.SLOT_DEFS.scroll2.label == "Jump"
+			and items.SLOT_DEFS.scroll3.label == "Slide")
+	_check("all staff types get a 15 percent common socket bonus",
+			is_equal_approx(items.staff_socket_bonus(items.make_item("staff", "crystal", 0, 1)), 0.15)
+			and is_equal_approx(items.staff_socket_bonus(items.make_item("staff", "bone", 0, 1)), 0.15))
+	var staff = game.equipped.staff
+	game.equipped.staff = items.make_item("staff", "ash", 2, 1)
+	game.recalc()
+	_check("Rare Ashwood boosts only Dash, independently of base staff power",
+			is_equal_approx(game.stats.movement_spells.dash.mult, items.scroll_mult(fire) * 1.2)
+			and is_equal_approx(game.stats.movement_spells.slide.mult, items.scroll_mult(frost)))
+	game.equipped.staff = items.make_item("staff", "crystal", 4, 1)
+	game.recalc()
+	_check("Legendary Crystal boosts even an empty Jump socket",
+			is_equal_approx(game.stats.movement_spells.jump.mult, 1.25)
+			and is_equal_approx(game.stats.movement_spells.dash.mult, items.scroll_mult(fire)))
+	game.equipped.staff = staff
+	game.recalc()
+	p.spell_idx = game.stats.spells.find("blink")
+	_check("regular cast uses selected utility", p._staff_spell("").kind == "blink")
+	var expected := {"dash": "firebolt", "jump": "arcane", "slide": "frost"}
+	for slot in expected:
 		m.cancel()
 		m.movement(slot)
-		var index: int = p._staff_cast_index()
-		var expected: String = game.movement_spells[slot]
 		_check(slot + " selects its spell before movement strike unlock",
-				m.primed_spell_slot() == slot and m._armed_ctx == "" and game.stats.spells[index] == expected)
+				m.primed_spell_slot() == slot and m._armed_ctx == "" and p._staff_spell(slot).kind == expected[slot])
 	m.cancel()
-	game.stats.spells = ["arcane", "blink", "ward"]
-	game.stats.spell_mults = [1.0, 1.0, 1.0]
-	_check("removed scroll falls back to Arcane Bolt", game.movement_spell_index("dash") == 0)
-	game.stats.spells.append("firebolt")
-	game.stats.spell_mults.append(1.0)
-	_check("equipping assigned scroll restores its use", game.movement_spell_index("dash") == 3)
+	var removed: bool = game.unequip("scroll3")
+	_check("taking off a scroll restores Arcane Bolt in that socket",
+			removed and game.stats.movement_spells.slide.kind == "arcane")
+	game.equipped.scroll3 = frost
+	game.recalc()
+
 	var target = load("res://scenes/enemies/dune_burrower.tscn").instantiate()
 	p.get_parent().add_child(target)
 	target.health_component.set_max(10000.0, 10000.0)
@@ -87,7 +107,7 @@ func _test(game, p) -> void:
 	m.cancel()
 	_check("neutral cast cannot open a string", m.begin_spell_link() == 0)
 	m.movement("dash")
-	var kind: String = game.stats.spells[p._staff_cast_index()]
+	var kind: String = p._staff_spell(m.primed_spell_slot()).kind
 	var fired: bool = spells.cast(p, kind, 1.0)
 	var id: int = m._spell_pending
 	var bolt = _bolt_for(p.get_parent(), id)
@@ -134,7 +154,7 @@ func _physics_process(_delta: float) -> bool:
 		p.global_position += Vector3.UP * 100.0
 		p.melee.cancel()
 		p.melee.movement("dash")
-		p.spell_idx = 1
+		p.spell_idx = game.stats.spells.find("blink")
 		p.spell_charges = 2
 		p._spell_reload = 0.0
 		Input.action_press("block")

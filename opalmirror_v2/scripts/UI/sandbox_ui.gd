@@ -91,7 +91,7 @@ func _slot_list() -> Array:
 	match Game.player_class:
 		"guardian": out += ["face", "rim", "emblem", "sgem"]
 		"grappler": out += ["hook", "chain", "glove", "sgem"]
-		"arcanist": out += ["staff", "scroll1", "scroll2", "scroll3", "sgem"]
+		"arcanist": out += ["staff", "scroll1", "scroll2", "scroll3", "scroll_utility", "sgem"]
 	return out
 
 func _slot_kind(slot: String) -> String:
@@ -167,6 +167,8 @@ func _fill_types() -> void:
 	_type_btns.clear()
 	var kind := _slot_kind(_sel_slot)
 	var types: Array = ItemDB.table_for(kind).keys()
+	if kind == "scroll":
+		types = types.filter(func(t): return ItemDB.slot_accepts(_sel_slot, {"kind": kind, "type": t}))
 	if not ItemDB.SLOT_DEFS[_sel_slot].required:
 		types = [""] + types
 	for t in types:
@@ -452,8 +454,6 @@ func _build_weapon() -> void:
 	w.add_child(srow)
 	for sl in _slot_list():
 		var nm: String = "off-hand gem" if sl == "sgem" else String(ItemDB.SLOT_LABELS[sl])
-		if sl.begins_with("scroll"):
-			nm = "scroll " + sl.substr(6)
 		var b := _chip(nm.capitalize(), C_TEXT)
 		b.toggled.connect(func(_on: bool): _pick_slot(sl))
 		srow.add_child(b)

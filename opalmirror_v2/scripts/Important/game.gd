@@ -52,8 +52,6 @@ var floor_num: int = 1
 # from opal clear chests (opal_strings() full strings of the shape your rank asks for, on that floor) ----
 const STYLE_UNLOCKS := ["dash", "jump", "slide", "encore"]   # Encore: a timed finisher loops the string on
 const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
-const MOVEMENT_SPELL_SLOTS := ["dash", "jump", "slide"]
-var movement_spells := {"dash": "arcane", "jump": "arcane", "slide": "arcane"}
 var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
 var style_strings := 0          # strings at your max rank this floor (once every strike is learned: the best Encore xN in one string)
 var style_mastery := 0          # opal chests earned after every strike was unlocked (raises the requirement)
@@ -227,8 +225,6 @@ func _apply_settings() -> void:
 func new_run() -> void:
 	floor_num = 1
 	style_unlocks = 0
-	for slot in MOVEMENT_SPELL_SLOTS:
-		movement_spells[slot] = "arcane"
 	style_strings = 0
 	style_mastery = 0
 	reforge_charges = 0
@@ -363,33 +359,6 @@ func style_unlock_next() -> String:
 
 func max_potions() -> int:
 	return int(stats.get("flask_charges", 0))
-
-func movement_spell_options() -> Array[String]:
-	var options: Array[String] = ["arcane"]
-	for kind in stats.get("spells", []):
-		if kind not in ["blink", "ward"] and kind not in options:
-			options.append(kind)
-	return options
-
-
-func assign_movement_spell(slot: String, kind: String) -> void:
-	if slot in MOVEMENT_SPELL_SLOTS and kind in movement_spell_options():
-		movement_spells[slot] = kind
-
-
-## Only equipped scrolls can cast. Fall back to Arcane Bolt until an assigned
-## scroll is equipped again. If two scrolls match, use the stronger one.
-func movement_spell_index(slot: String) -> int:
-	if slot not in MOVEMENT_SPELL_SLOTS:
-		return -1
-	var kind: String = movement_spells[slot]
-	var spells: Array = stats.spells
-	var index := -1
-	for i in spells.size():
-		if spells[i] == kind and (index < 0 or stats.spell_mults[i] > stats.spell_mults[index]):
-			index = i
-	return index if index >= 0 else spells.find("arcane")
-
 
 ## Recompute player stats; keeps health proportional when max health changes.
 func recalc() -> void:
@@ -610,25 +579,17 @@ func add_to_bag(item: Dictionary) -> bool:
 func slot_for(item: Dictionary) -> String:
 	var first := ""
 	for slot in ItemDB.SLOT_DEFS:
-		if ItemDB.SLOT_DEFS[slot].kind == item.kind:
+		if ItemDB.slot_accepts(slot, item):
 			if item.kind == "scroll" or (item.kind == "gem" and slot == "sgem"):
 				# several slots take this kind: prefer an empty, usable one
 				if first == "":
 					first = slot
-				if equipped.get(slot) == null and _slot_open(slot):
+				if equipped.get(slot) == null:
 					return slot
 				continue
 			return slot
 	return first
 
-
-## Scroll slots past what the staff's rarity opens don't cast.
-func _slot_open(slot: String) -> bool:
-	if not slot.begins_with("scroll"):
-		return true
-	var staff = equipped.get("staff")
-	var open: int = ItemDB.scroll_slots(staff) if staff != null else 1
-	return int(slot.substr(6)) <= open
 
 ## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);
 ## whatever was equipped there goes back into that bag slot.
@@ -639,7 +600,7 @@ func equip_from_bag(i: int, slot: String = "") -> void:
 		return
 	if slot == "":
 		slot = slot_for(item)
-	if slot == "" or ItemDB.SLOT_DEFS[slot].kind != item.kind:
+	if not ItemDB.slot_accepts(slot, item):
 		return
 	bag[i] = _retire(equipped.get(slot))
 	equipped[slot] = item
@@ -678,7 +639,7 @@ func unequip_to(slot: String, i: int) -> bool:
 			return false
 		bag[i] = cur
 		equipped[slot] = null
-	elif bag[i].kind == ItemDB.SLOT_DEFS[slot].kind:
+	elif ItemDB.slot_accepts(slot, bag[i]):
 		equipped[slot] = bag[i]
 		bag[i] = _retire(cur)
 	else:
@@ -689,7 +650,7 @@ func unequip_to(slot: String, i: int) -> bool:
 
 ## Swap two equipped slots that take the same kind (scrolls between scroll slots).
 func swap_equipped(a: String, b: String) -> bool:
-	if a == b or ItemDB.SLOT_DEFS[a].kind != ItemDB.SLOT_DEFS[b].kind:
+	if a == b or not ItemDB.slot_accepts(a, equipped.get(b)) or not ItemDB.slot_accepts(b, equipped.get(a)):
 		return false
 	var t = equipped.get(a)
 	equipped[a] = equipped.get(b)
