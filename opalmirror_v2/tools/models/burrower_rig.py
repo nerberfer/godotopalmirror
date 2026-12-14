@@ -401,6 +401,42 @@ def dune_burrower():
 
     BITE_LEN, BITE_AT = 1.5, 1.0
 
+    SLITHER = 0.9
+
+    def slither(t):                 # 0.9 s loop: moving over the sand
+        """The worm travels head first along its length (toward -X; the game turns the model to its heading). A wave
+        rolls down the body from the neck to the tail tip, swinging the ground run side to side and lifting
+        it a little in step, so the worm reads as crawling rather than sliding. The coil bobs with each push and the
+        neck sways against the body."""
+        ph = TAU * t / SLITHER
+
+        def fn(P, S):
+            # travelling head first (toward -X), so the tail swings round to trail out behind the coil (toward +X)
+            P = bend(P, S, whip_pivot, lambda sh: axis_rot([0, 1, 0], 280 * sh) @ axis_rot([0, 0, 1], -3 * sh),
+                     toward_start=True, curl=-0.5)
+            Q = P.copy()
+            Tg = np.gradient(P, axis=0); Tg[:, 1] = 0.0
+            Tg /= np.maximum(np.linalg.norm(Tg, axis=1)[:, None], 1e-6)
+            nrm = np.cross(np.array([0.0, 1.0, 0.0]), Tg)               # sideways, along the floor
+            run = np.clip(1.0 - S / whip_pivot, 0.0, 1.0)              # 0 at the coil, 1 at the tail tip
+            wavep = ph + TAU * (whip_pivot - S) / 2.2                  # the wave travels toward the tip
+            lateral = (0.06 + 0.22 * run) * np.sin(wavep) * (S < whip_pivot + 0.4)
+            lift = 0.05 * np.maximum(np.sin(wavep + 1.2), 0.0) * (S < whip_pivot)
+            bob = 0.035 * np.sin(2 * ph) * (S >= whip_pivot)            # the coil rises a little with each push
+            Q += nrm * lateral[:, None]
+            Q[:, 1] += lift + bob
+            return Q
+        out = body_sp.keys(body_sp.deform(fn))
+        out.update(link_sp.keys(link_sp.rest()))
+        out.update(neck_sp.keys(neck_bend(-4 + 3 * math.sin(2 * ph), 9 * math.sin(ph + 0.6),
+                                          sway=(0.05 * math.sin(ph + 0.6), 0.03 * math.sin(2 * ph + 0.4), 0.0))))
+        out['Gape'] = {'s': (1 + 0.04 * math.sin(2 * ph), 1, 1 + 0.04 * math.sin(2 * ph))}
+        for ri in range(3):
+            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 90 * t / SLITHER, 0)}
+        for i, nm in enumerate(hooks):
+            out[nm] = {'r': (0, 0, 9 * math.sin(2 * ph + i * 1.1))}
+        return out
+
     def bite(t):                    # 1.5 s: a big, slow rear back with the maw stretched wide and shaking, then the slam
         # The wind-up has to read from across a room: the head draws far back and up, the mouth and hooks open as far
         # as they go, and it trembles at the top before it slams forward and down at BITE_AT (the hit).
@@ -563,5 +599,5 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('bite', BITE_LEN, bite, fps=48), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
+    return root, [Anim('idle', 4.0, idle), Anim('bite', BITE_LEN, bite, fps=48), Anim('slither', SLITHER, slither, fps=40), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
                   Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt)]
