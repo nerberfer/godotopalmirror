@@ -254,38 +254,25 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 
 # ---------------- construction ----------------
 
-# ---------------- style rank (bottom of the details column) ----------------
-## Your skill rank and its diamonds, a chip per strike Encore included (lit once learned), and
-## one short line for what's next. The detail lives in hover tips: each chip says how to use
-## that strike, the "next" line says how to earn it.
+# ---------------- combo moves and opal chest (bottom of the details column) ----------------
+## A chip per special move, Encore included (every run has them all), whose hover tip says how to
+## use it, and one line for this floor's opal chest (no health lost yet?) with its rewards in a tip.
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
-const C_LOCKED := Color(0.4, 0.38, 0.44)
-var _rank_label: Label
-var _rank_pips: Control
-var _chips: Array = []          # [chip, label, unlock id]
-var _next_label: Label
+var _chips: Array = []          # [chip, label, move id]
+var _opal_label: Label
 
 
 func _build_style(parent: Control) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	parent.add_child(box)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 4)
-	box.add_child(top)
-	_rank_label = _label("", 12, C_GOLD)
-	top.add_child(_rank_label)
-	_rank_pips = Control.new()
-	_rank_pips.custom_minimum_size = Vector2(44, 12)
-	_rank_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_rank_pips.draw.connect(_draw_pips)
-	top.add_child(_rank_pips)
+	box.add_child(_label("Combo moves", 10, C_GOLD))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
 	box.add_child(row)
-	for u in Game.STYLE_UNLOCKS:
+	for u in Game.STYLE_MOVES:
 		var chip := PanelContainer.new()
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color(0.1, 0.09, 0.14)
@@ -293,56 +280,26 @@ func _build_style(parent: Control) -> void:
 		st.set_content_margin_all(1)
 		st.content_margin_left = 3
 		st.content_margin_right = 3
+		st.border_color = _chip_color(u).darkened(0.3)
 		chip.add_theme_stylebox_override("panel", st)
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP
-		var l := _label(Game.unlock_title(u).get_slice(" ", 0), 8)
+		var l := _label(Game.move_title(u).get_slice(" ", 0), 8, _chip_color(u))
 		chip.add_child(l)
 		row.add_child(chip)
 		chip.mouse_entered.connect(func(): _popup.show_for(chip, _chip_bb(u), _chip_color(u)))
 		_chips.append([chip, l, u])
-	_next_label = _label("", 8, C_DIM)
-	_next_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	_next_label.mouse_entered.connect(func(): _popup.show_for(_next_label, _next_bb(), C_OPAL))
-	box.add_child(_next_label)
+	_opal_label = _label("", 8, C_DIM)
+	_opal_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_opal_label.mouse_entered.connect(func(): _popup.show_for(_opal_label, _opal_bb(), C_OPAL))
+	box.add_child(_opal_label)
 
 
 func _refresh_style() -> void:
-	if _rank_label == null:
+	if _opal_label == null:
 		return
-	_rank_label.text = Game.STYLE_RANKS[Game.style_rank()]
-	_rank_pips.queue_redraw()
-	for c in _chips:
-		var learned := Game.STYLE_UNLOCKS.find(c[2]) < Game.style_unlocks
-		var col := _chip_color(c[2]) if learned else C_LOCKED
-		(c[1] as Label).add_theme_color_override("font_color", col)
-		var st: StyleBoxFlat = (c[0] as PanelContainer).get_theme_stylebox("panel")
-		st.border_color = col.darkened(0.3) if learned else Color(0.22, 0.2, 0.26)
-	var nxt := _next_unlock()
-	var need := Game.opal_strings()
-	if Game.opal_full_circle():
-		_next_label.text = "Next: reforge charges  (Full Circle %d/1)" % mini(Game.style_strings, 1)
-	elif Game.opal_counts_encores():
-		_next_label.text = "Next: reforge charges  (best Encore x%d / x%d)" % [mini(Game.style_strings, need), need]
-	else:
-		_next_label.text = "Next: %s  (%d/%d strings)" % [Game.unlock_title(nxt) if nxt != "" else "reforge charges",
-			mini(Game.style_strings, need), need]
-
-
-func _draw_pips() -> void:
-	var n: int = Game.STYLE_RANKS.size()
-	var rank := Game.style_rank()
-	for i in n:
-		var c := Vector2(4.0 + i * 8.0, 6.0)
-		var pts := PackedVector2Array([c + Vector2(0, -3), c + Vector2(3, 0), c + Vector2(0, 3), c + Vector2(-3, 0)])
-		if i <= rank:
-			_rank_pips.draw_colored_polygon(pts, C_GOLD)
-		var o := pts.duplicate()
-		o.append(pts[0])
-		_rank_pips.draw_polyline(o, Color.WHITE if i == rank else (C_GOLD if i <= rank else C_LOCKED), 1.0)
-
-
-func _next_unlock() -> String:
-	return "" if Game.style_unlocks >= Game.STYLE_UNLOCKS.size() else String(Game.STYLE_UNLOCKS[Game.style_unlocks])
+	_opal_label.visible = not Game.sandbox
+	_opal_label.text = "Opal chest: no damage so far" if Game.opal_on() else "Opal chest: lost (hit taken)"
+	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)
 
 
 func _chip_color(u: String) -> Color:
@@ -350,32 +307,11 @@ func _chip_color(u: String) -> Color:
 
 
 func _chip_bb(u: String) -> String:
-	var learned := Game.STYLE_UNLOCKS.find(u) < Game.style_unlocks
-	var title := Game.unlock_title(u)
-	var head := "[b]%s[/b]  %s\n" % [title, "[color=#9be6ff]learned[/color]" if learned else "[color=#77737f]not learned yet[/color]"]
-	return head + Game.unlock_howto(u)
+	return "[b]%s[/b]\n%s" % [Game.move_title(u), Game.move_howto(u)]
 
 
-## The "Next" tooltip: what the next opal chest gives and the two steps to earn it.
-const GOAL_STEPS := ["", "a full string, every click on time", "a full string with a dash strike in it",
-	"a string with two different special strikes", "a string with all three special strikes"]
-func _next_bb() -> String:
-	var need := Game.opal_strings()
-	var have := mini(Game.style_strings, need)
-	var nxt := _next_unlock()
-	var title := ("Next: %s" % Game.unlock_title(nxt)) if nxt != "" else "Next: reforge charges"
-	var gives := ("It teaches the %s." % Game.unlock_title(nxt)) if nxt != "" \
-		else "It gives reforge charges: 3 for gold, 2 for silver, 1 for bronze."
-	var step1: String
-	if Game.opal_full_circle():                      # the first chest after Unbroken teaches the Full Circle
-		step1 = "Land a Full Circle: in one loop of the chain use a dash, a jump and a slide strike, then Encore. It counts as two Encores (more damage, and faster to the next chests)"
-	elif Game.opal_counts_encores():                 # then: one long Encore string
-		step1 = "Reach Encore x%d in one string (each loop: a move on the beat after a timed finisher; a Full Circle counts two)" % need
-	else:
-		var many := "" if need == 1 else ("%d times: " % need)
-		step1 = "Land %s%s, with every strike hitting" % [many, GOAL_STEPS[Game.style_cap()]]
-	return "[b]%s[/b]\nEarn an opal chest:\n1. %s  [color=#9be6ff](%d/%d)[/color]\n2. Clear the floor\nThe floor's chest turns opal. %s" % [
-		title, step1, have, need, gives]
+func _opal_bb() -> String:
+	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part\nOpal silver: an epic part\nOpal bronze: a better part\nPerfect blocks and Ward don't count as hits."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:

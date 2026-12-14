@@ -60,11 +60,15 @@ Last updated Dec 13 2026 by Claude (took over from Codex at 443b73c/925a0c7). Cl
 - Guardian shield cancel (Claude, Dec 13): block cancels a swing at any point (strike included since Drayton found the strike was most of the swing); a perfect block continues the string as a counter, anything else ends it; plain attacks locked until the swing would have ended. Tests: guard_cancel_test 8/8, counter_test 10/10, check_all 128/0. Drayton found the first lock (until the swing would have ended, ~1.5 s) sluggish; it now matches a missed click (~0.2 s, then a miss restart). Needs another playtest.
 - Arcanist movement scroll sockets moved into the Staff row of the inventory.
 
+- Every run now starts with every strike and Encore (Drayton, Dec 13). Skill rank and the unlock ladder are gone; the opal chest rewards a floor with no health lost (opal gold: a legendary part, silver: an epic, bronze: uncommon+). HUD line "No damage · opal chest", inventory "Combo moves" chips with how-to tips. Tests: opal_test 9/9, check_all 128/0, sentry 30, burrower 85, scarab 10, counter 10, cast_combo 44, grapple 14, guard_cancel 9, encore_clean 1. style_test removed (it tested the old ladder).
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
 2. Playtest Arcanist socket swaps, movement-only reticle spell names, cast countdowns and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
-   short plan per enemy to Drayton first, as for Sandstone.
+   short plan per enemy to Drayton first, as for Sandstone. Design them to ask for longer, more
+   varied strings than Sandstone (Drayton: floors teach the combo system now that it's all unlocked).
+   Possibly first-time prompts for moves (offered, not decided).
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
 5. String-damage sim and floor sizing (health and counts per floor; keep packs and groups; from
    floor 5 long strings and Encore should be close to necessary).

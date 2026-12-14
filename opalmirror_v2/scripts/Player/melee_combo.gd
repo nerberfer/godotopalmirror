@@ -151,8 +151,8 @@ const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
 ## A strike that hits nothing resets the combo count (Drayton, Dec 2026): the swings keep their
 ## rhythm and the chain goes on, but the count, multiplier, grade bonus and Encore count start
-## over, the string list restarts, and the string no longer counts toward the opal chest
-## (`_string_clean` stays false until a fresh string starts at step 1).
+## over and the string list restarts. `_string_clean` stays false until a fresh string starts
+## at step 1, and only a clean string can Encore.
 var _whiffed := false
 var _string_clean := true
 var _pass_moves := {}             # moves used since the string or the last Encore loop began (Double Encore)
@@ -178,7 +178,6 @@ func _whiff() -> void:
 	_quality = 0.0
 	_encores = 0
 	_string_hits = 0
-	_string_counted = false
 	_specials.clear()
 	_pass_moves.clear()
 	if had:
@@ -222,7 +221,6 @@ var _string_counter := false     # this string has a counter in it
 var _ticked := false             # this swing's click-moment tick has played
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
-var _string_counted := false     # this string already counted toward the opal chest
 var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
@@ -299,14 +297,14 @@ func move_mult() -> float:
 	return ATTACK_MOVE if phase in ["wind", "active", "glance"] else 1.0
 
 
-## The chain can go on from this step: not its last step, or (Encore learned) a timed finisher,
+## The chain can go on from this step: not its last step, or a timed finisher (Encore),
 ## which a move on the beat loops back to step 1 without ending the string (`_click_chains`).
 func _can_chain() -> bool:
 	if _broken:
 		return false
 	# Encore only loops a clean string (Drayton, Dec 2026): every attack so far landed. After a
-	# whiff the finisher ends the string (a looped Encore then couldn't count for the opal chest)
-	return not _is_last() or (_perfect and _string_clean and Game.special_unlocked("encore"))
+	# whiff the finisher ends the string
+	return not _is_last() or (_perfect and _string_clean)
 
 
 func _is_last() -> bool:
@@ -487,7 +485,6 @@ func _open_spell_string() -> void:
 	_string_clean = true
 	_string_hits = 0
 	_string_counter = false
-	_string_counted = false
 	_encores = 0
 	_quality = 0.0
 	streak = 0
@@ -752,7 +749,7 @@ func _move_special(kind: String) -> String:
 	var ctx := kind
 	if kind == "jump":
 		ctx = "down" if rad_to_deg(float(player.camera.rotation.x)) < Player.DOWN_ATTACK_PITCH else "air"
-	return ctx if Game.special_unlocked(ctx) else ""    # not learned yet: the move is just a move
+	return ctx
 
 
 ## Physical exits use the same timing and consume the same move as a contact dodge.
@@ -806,33 +803,6 @@ func break_string() -> void:
 	_dodge_wait = 0.0
 	_counter_pending = false
 	cancel()
-
-
-## A finisher landed. If every step of the string hit, check its shape against what your
-## skill rank asks for (Game.style_cap): a full timed string at Unrefined, a special in it at
-## Swift, two different specials at Soaring, all three from Sweeping.
-## A string that meets it counts toward the floor's opal chest (Game.opal_strings()). Your
-## rank itself is the opal chests you've earned (Game.style_rank), not the current combo.
-func _style_finish() -> void:
-	if Game.opal_counts_encores():
-		return                                       # Unbroken: the chest counts Encore loops instead
-	if _string_counted or not _string_clean or _string_hits < step_i + 1 + _encores * _chain().size():
-		return                                       # counted already (Encore loops), or a step whiffed
-	var moves := {}
-	for ctx in _specials:
-		moves["jump" if ctx in ["air", "down"] else ctx] = true   # air and down are both the jump strike
-	var n := moves.size()
-	var lvl := 1
-	if n >= 1:
-		lvl = 2
-	if n >= 2:
-		lvl = 3
-	if n >= 3:
-		lvl = 4
-	if lvl >= Game.style_cap():
-		_string_counted = true
-		Game.style_strings += 1
-		player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 
 
 ## The timing sounds keep one steady pitch (a melodic climb read as going up and down and
@@ -1003,15 +973,6 @@ func _start_step() -> void:
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
 		# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
 		player._fov_kick = maxf(player._fov_kick, 8.0 if double else 5.0)
-		if Game.opal_counts_encores() and _string_clean:
-			var got := Game.style_strings
-			if Game.opal_full_circle():
-				got = maxi(got, 1 if double else 0)  # the first chest after Unbroken: a Full Circle
-			else:
-				got = maxi(got, _encores)            # then: the floor's best Encore xN in one string
-			if got > Game.style_strings:
-				Game.style_strings = got
-				player.get_tree().call_group("HUD", "style_string", Game.style_strings)
 		player.add_shake(0.08)
 	elif step_i == 0 and not _spell_opened_string:  # a new string
 		_specials.clear()
@@ -1022,7 +983,6 @@ func _start_step() -> void:
 		_spell_socket = ""
 		_string_counter = false
 		_encores = 0
-		_string_counted = false
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_spell_opened_string = false
@@ -1476,8 +1436,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
 		_step_hit = true
 		_string_hits += 1
-		if _finisher:
-			_style_finish()
 		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
 				_step_counter_kind)
 	if not _contact_known and _rehits >= _passes() - 1:

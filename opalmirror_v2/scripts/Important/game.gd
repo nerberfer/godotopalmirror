@@ -48,15 +48,12 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 
 # ---- current run ----
 var floor_num: int = 1
-# ---- combo style (MeleeCombo rank): special strikes are unlocked through the run, in order,
-# from opal clear chests (opal_strings() full strings of the shape your rank asks for, on that floor) ----
-const STYLE_UNLOCKS := ["dash", "jump", "slide", "encore"]   # Encore: a timed finisher loops the string on
-const STYLE_RANKS := ["Unrefined", "Swift", "Soaring", "Sweeping", "Unbroken"]
-var style_unlocks := 0          # how many of STYLE_UNLOCKS you have (sandbox: all)
-var style_strings := 0          # strings at your max rank this floor (once every strike is learned: the best Encore xN in one string)
-var style_mastery := 0          # opal chests earned after every strike was unlocked (raises the requirement)
-var reforge_charges := 0        # opal chest reward once every strike is unlocked: reroll one item's bonuses
-const OPAL_CHARGES := {"gold": 3, "silver": 2, "bronze": 1}
+# ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
+# special strikes and Encore); enemies on later floors ask for longer, more varied strings.
+# The opal clear chest rewards a floor cleared without losing any health. ----
+const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
+var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
+var reforge_charges := 0        # reroll one item's bonuses (no source right now; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
@@ -224,9 +221,7 @@ func _apply_settings() -> void:
 
 func new_run() -> void:
 	floor_num = 1
-	style_unlocks = 0
-	style_strings = 0
-	style_mastery = 0
+	floor_hurt = false
 	reforge_charges = 0
 	last_theme = -1
 	xp = 0
@@ -259,49 +254,17 @@ func new_run() -> void:
 	health = stats.max_health
 
 
-## How many doses your flask holds (0 without a flask).
-## Whether a special strike ("dash", "slide", "air", "down") is unlocked yet this run.
-func special_unlocked(ctx: String) -> bool:
-	var move := "jump" if ctx in ["air", "down"] else ctx
-	var i := STYLE_UNLOCKS.find(move)
-	return i < 0 or i < style_unlocks
+## Every special strike and Encore is available from the start of every run (Drayton, Dec 13
+## 2026: the full combo system is the game; later floors' enemies teach longer strings instead).
+func special_unlocked(_ctx: String) -> bool:
+	return true
 
 
-## Strings an opal chest needs: one while there's still a strike to learn (Encore will be the
-## last), then one more for each opal chest after that (style_mastery).
-func opal_strings() -> int:
-	if style_unlocks < STYLE_UNLOCKS.size() or style_mastery == 0:
-		return 1                                     # (the first chest after Unbroken: one Full Circle)
-	return 2 + style_mastery                         # Encore x3, x4... (one Full Circle alone is x2)
-
-
-## The first opal chest after Unbroken asks for a Full Circle (an Encore loop whose pass used a
-## dash, a jump and a slide strike: it counts as two Encores), to teach it (Drayton, Dec 2026).
-func opal_full_circle() -> bool:
-	return opal_counts_encores() and style_mastery == 0
-
-
-## Once every strike is learned (Unbroken), the opal chest asks for one long Encore string
-## instead of several strings (Drayton, Dec 2026): style_strings holds the floor's best Encore xN
-## in a single string, and the chest needs Encore x opal_strings() (x1, then one more loop for
-## each opal chest earned since).
-func opal_counts_encores() -> bool:
-	return style_unlocks >= STYLE_UNLOCKS.size()
-
-
-## An opal chest's style reward: the next strike, or (all learned) reforge charges by its grade.
-## Returns what to tell the player: a title line, then one line pointing to the inventory, where
-## the strike chip's and the "Next" line's tooltips explain it (Drayton, Dec 2026: the whole
-## how-to on screen was too much). Shown by HUD.show_unlock.
-func opal_reward(grade: String) -> String:
-	var more := "Open your inventory (%s) for details" % key_name("inventory")
-	var learned := style_unlock_next()
-	if learned != "":
-		return "%s learned\n%s" % [unlock_title(learned), more]
-	style_mastery += 1
-	var n: int = OPAL_CHARGES.get(grade, 1)
-	reforge_charges += n
-	return "+%d reforge charge%s\n%s" % [n, "" if n == 1 else "s", more]
+## The opal chest: a floor cleared without losing any health (Drayton, Dec 13 2026). Enemy hits,
+## chip damage through a normal block, pit falls and hazards all count; perfect blocks and the
+## Ward soaking a hit don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
+func opal_on() -> bool:
+	return not floor_hurt
 
 
 ## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
@@ -318,29 +281,16 @@ func reforge_item(item) -> String:
 	return ""
 
 
-## Your skill rank (index into STYLE_RANKS): the opal chests you've earned this run, so it
-## never drops and carries across floors. Unrefined, Swift (dash), Soaring (jump), Sweeping
-## (slide), Unbroken (Encore, later) and stays there.
-func style_rank() -> int:
-	return mini(style_unlocks + style_mastery, STYLE_RANKS.size() - 1)
-
-
-## The string shape your rank asks for (1 full timed string .. 4 all three specials, or two
-## and a counter): one step past what you've learned.
-func style_cap() -> int:
-	return mini(style_unlocks + 1, STYLE_RANKS.size() - 1)
-
-
-## A style unlock's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
-func unlock_title(u: String) -> String:
+## A special move's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
+func move_title(u: String) -> String:
 	if u == "encore":
 		return "Encore"
 	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
 
 
-## How to use a style unlock, in plain lines (the opal chest's reward note and the inventory's
-## style tooltips). No keybinds (Drayton): the moves are named, not their keys.
-func unlock_howto(u: String) -> String:
+## How to use a special move, in plain lines (the inventory's move tooltips). No keybinds
+## (Drayton): the moves are named, not their keys.
+func move_howto(u: String) -> String:
 	match u:
 		"encore":
 			return "After a finisher, dash, jump or slide as the ring closes, then attack\nThe string loops back to its first strike, keeping its multiplier\nEach loop hits harder\nFull Circle: use a dash, a jump and a slide strike in one loop,\nthen Encore: it counts as two Encores"
@@ -349,14 +299,7 @@ func unlock_howto(u: String) -> String:
 	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
 
 
-## An opal chest was opened: learn the next special strike. Returns its name ("" if none left).
-func style_unlock_next() -> String:
-	if style_unlocks >= STYLE_UNLOCKS.size():
-		return ""
-	style_unlocks += 1
-	return STYLE_UNLOCKS[style_unlocks - 1]
-
-
+## How many doses your flask holds (0 without a flask).
 func max_potions() -> int:
 	return int(stats.get("flask_charges", 0))
 
@@ -765,7 +708,6 @@ func start_run() -> void:
 	dev_start = false
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
-		style_unlocks = mini(dev_floor - 1, STYLE_UNLOCKS.size())   # as if every floor gave its chest
 	dev_floor = 1
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
@@ -773,7 +715,6 @@ func start_run() -> void:
 func start_sandbox() -> void:
 	sandbox = true
 	new_run()
-	style_unlocks = STYLE_UNLOCKS.size()
 	potions = max_potions()
 	coins = 500
 	shop_here = true
@@ -798,7 +739,7 @@ func next_floor() -> void:
 		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
 		return
 	floor_num += 1
-	style_strings = 0
+	floor_hurt = false
 	if not sandbox:
 		roll_shop_floor()
 	_record_best()
@@ -809,7 +750,6 @@ func restart_run() -> void:
 	_record_best()
 	new_run()
 	if sandbox:
-		style_unlocks = STYLE_UNLOCKS.size()
 		potions = max_potions()
 		coins = 500
 		shop_here = true

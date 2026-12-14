@@ -11,9 +11,12 @@ const COIN := preload("res://scenes/pickups/coin.tscn")
 var vault := false
 ## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
 var tier := ""
-## Opal version of the clear chest (Game.opal_strings() max-rank strings on the floor, any time):
-## its loot one rarity better, plus the next strike or reforge charges (Game.opal_reward).
+## Opal version of the clear chest: the floor was cleared without losing any health (Game.opal_on).
+## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
+## than bronze (Drayton, Dec 13 2026).
 var opal := false
+const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
+const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "A better part"}
 const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
 var opened := false
@@ -85,15 +88,15 @@ func _open_clear_chest(away: Vector3) -> void:
 	var n_parts := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var min_rarity := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var luck := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}[tier] as float
-	if opal:                                         # one rarity better, and the style reward
+	if opal:                                         # no health lost this floor
 		n_parts = maxi(n_parts, 1)
-		min_rarity += 1
 		luck += 1.0
-		get_tree().call_group("HUD", "show_unlock", Game.opal_reward(tier))
+		get_tree().call_group("HUD", "show_unlock", "Untouched\n%s" % OPAL_NOTE[tier])
 	for i in n_parts:
 		var item := ItemDB.roll_part(f, luck)
-		if int(item.rarity) < min_rarity:
-			item = ItemDB.make_item(item.kind, item.type, min_rarity, f)
+		var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else min_rarity   # one guaranteed part
+		if int(item.rarity) < need:
+			item = ItemDB.make_item(item.kind, item.type, need, f)
 		var d = PART_DROP.instantiate()
 		d.item = item
 		get_parent().add_child(d)

@@ -41,7 +41,7 @@ func _test() -> void:
 	_p._hook_miss = true
 	_p._hook_land()
 	_p._dash_ago = 0.01
-	_check("miss does not arm grapple and regular dash strike still locked", not _m.armed and _m._special() == "")
+	_check("miss does not arm the grapple", not _m.armed)
 	_reset()
 	_p._hook_land()
 	_check("wall anchor primes the strike", _p._hook_state == "zip" and _m.armed)
@@ -82,7 +82,6 @@ func _physics_process(_delta: float) -> bool:
 		game.player_class = "grappler"
 		game.start_sandbox()
 	elif _frame == 50:
-		game.style_unlocks = 0
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
 		_p.global_position = Vector3(0.0, 100.0, 0.0)

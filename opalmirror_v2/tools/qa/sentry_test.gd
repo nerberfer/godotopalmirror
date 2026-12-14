@@ -90,7 +90,7 @@ func _check_laser() -> void:
 			_m.movement("dash")
 			arc._passed = false
 			arc._cross_player(_p, 5.9)
-			_check("dash already outside", not _m.armed)
+			_check("dash already outside", _m._counter_kind == "")   # no dodge (the dash still primes a plain opener)
 			_p.global_position = home
 			arc._limits.fill(3.0)
 			arc._draw_arc(1.0)
@@ -134,7 +134,6 @@ func _physics_process(delta: float) -> bool:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
 		_game.god = false
-		_game.style_unlocks = 0  # Floor 1 uses the plain counter, even after a jump.
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
 		for n in get_nodes_in_group("Enemy"):

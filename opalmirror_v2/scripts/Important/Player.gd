@@ -563,7 +563,7 @@ func _physics_process(delta):
 			_start_slide(hv)
 			_crouching = false
 			hv = Vector2(velocity.x, velocity.z)
-		elif melee.phase != "" and Game.special_unlocked("slide"):
+		elif melee.phase != "":
 			# mid-swing you're slowed or stopped against the enemy, but a slide there is a combo
 			# move (the slide strike), so it slides from a standstill instead of crouching
 			var f := _look_flat()
@@ -2089,6 +2089,9 @@ func _on_animation_player_animation_finished(_anim_name):
 
 func on_damage(attack: Attack) -> void:
 	Sfx.play("hurt")
+	if not Game.floor_hurt and not Game.sandbox:
+		Game.floor_hurt = true                       # health lost: this floor's chest won't be opal
+		get_tree().call_group("HUD", "opal_lost")
 	melee.player_hit()
 	_shake = 1.0
 	if _drink_t > 0.0:

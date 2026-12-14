@@ -28,7 +28,6 @@ func _on_weapon_beat(m) -> void:
 func _test(game, p) -> void:
 	var m = p.melee
 	var spells = load("res://scripts/Player/spells.gd")
-	game.style_unlocks = 0
 	var items = load("res://scripts/Items/item_db.gd")
 	var physical: Dictionary = game.stats.movement_spells
 	_check("all three empty sockets cast Arcane Bolt at the start",
@@ -85,8 +84,8 @@ func _test(game, p) -> void:
 	for slot in expected:
 		m.cancel()
 		m.movement(slot)
-		_check(slot + " selects its spell before movement strike unlock",
-				m.primed_spell_slot() == slot and m._armed_ctx == "" and p._staff_spell(slot).kind == expected[slot])
+		_check(slot + " selects its socket's spell",
+				m.primed_spell_slot() == slot and p._staff_spell(slot).kind == expected[slot])
 	m.cancel()
 	var removed: bool = game.unequip("scroll3")
 	_check("taking off a scroll restores Arcane Bolt in that socket",

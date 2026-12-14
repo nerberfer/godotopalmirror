@@ -212,7 +212,6 @@ func _physics_process(_delta: float) -> bool:
 		p = get_first_node_in_group("Player")
 		m = p.melee
 		game.god = false
-		game.style_unlocks = 0
 		p.health_component.MaxHealth = 10000.0
 		p.health_component.health = 10000.0
 		for n in get_nodes_in_group("Enemy"):
