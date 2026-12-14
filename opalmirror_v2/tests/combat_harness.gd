@@ -205,7 +205,7 @@ func _setup() -> void:
 				var rp: RuinProps = dg.ruin_props
 				var per := {}
 				for pp in rp.placed:
-					if int(pp.room) >= 0:                      # (hallway props have no room)
+					if int(pp.room) >= 0 and not pp.get("pot", false):    # (bones; hallway props have no room)
 						per[pp.room] = per.get(pp.room, 0) + 1
 				var tiers := []
 				for ri in rp.room_density:
@@ -220,9 +220,10 @@ func _setup() -> void:
 				if OS.get_environment("PROP_SHOT") != "" and not per.is_empty():
 					# PROP_SHOT=pots: the room with the most pots (one is then broken for a second shot)
 					var want_pots := OS.get_environment("PROP_SHOT") == "pots"
+					var want_bones := OS.get_environment("PROP_SHOT") == "bones"
 					var count := {}
 					for pp in rp.placed:
-						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)):
+						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)) and (not want_bones or not pp.get("pot", false)):
 							count[pp.room] = count.get(pp.room, 0) + 1
 					if count.is_empty():
 						count = per
@@ -230,7 +231,7 @@ func _setup() -> void:
 					for ri in count:
 						if count[ri] > count[best]:
 							best = ri
-					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)))
+					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)) and (not want_bones or not q.get("pot", false)))
 					var sc: Vector3 = rg.spaces[best].center
 					var pspace: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
 					var c: Vector3 = (pts[0].xf as Transform3D).origin

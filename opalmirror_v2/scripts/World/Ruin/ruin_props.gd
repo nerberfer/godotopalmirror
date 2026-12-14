@@ -5,8 +5,10 @@ extends RefCounted
 ## (after torches and rubble), and before the props check (verify), which drops anything
 ## that breaks a rule. Nothing here collides: props never impede movement.
 ##
-## Bones (tools/kit/bone_build.py, models in assets/models/props): placed sparingly. Many
-## rooms get none; at most one a floor is a charnel room with many. Darker, more ruined rooms lean toward
+## Bones (tools/kit/bone_build.py, models in assets/models/props): placed sparingly, in heaps
+## by the walls. Many rooms get none; a few get one heap of 3-5; at most one a floor is a
+## charnel room with 2-3 heaps of 4-7. Thighs and beast bones also lie alone: most rooms get
+## one or two. Darker, more ruined rooms lean toward
 ## more bones and toward the worn versions. Beast bones only come broken and lie by walls.
 ##
 ## Pots (tools/kit/pottery_build.py): about 30 a floor (Noah), in groups of 3-7 packed against
@@ -18,7 +20,13 @@ extends RefCounted
 const DIR := "res://assets/models/props/"
 const TEX := "res://assets/textures/props/"
 ## A room's share of bones: [chance, how many (min, max)]. Rolled once per room.
-const DENSITY := {"none": [0.5, 0, 0], "few": [0.36, 1, 3], "charnel": [0.14, 6, 11]}
+## Bones come in heaps (Noah, 2026-12-14): [chance, heaps (min, max), bones a heap (min, max)].
+const DENSITY := {"none": [0.5, 0, 0, 0, 0], "few": [0.36, 1, 1, 3, 5], "charnel": [0.14, 2, 3, 4, 7]}
+const HEAP_GAP := 0.08           # between two bones of one heap (they may lie close)
+## The biggest bones (beast bones, thighs) also lie alone (Noah, 2026-12-14): most rooms get
+## one or two, whatever their heaps.
+const LONE_CHANCE := 0.7
+const LONE := Vector2i(1, 2)
 ## More ruin, more bones: the none / charnel chances shift by the room's ruin level (0-3).
 const RUIN_SHIFT := [0.0, 0.05, 0.1, 0.15]
 ## Share of worn bones by ruin level.
@@ -74,14 +82,103 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 		if tier == "charnel" and room_density.values().has("charnel"):
 			tier = "few"                         # sparingly: one charnel room a floor at most
 		room_density[i] = tier
-		var n := rng.randi_range(int(DENSITY[tier][1]), int(DENSITY[tier][2]))
-		var tries := 0
-		var got := 0
-		while got < n and tries < n * 25:
-			tries += 1
-			if _try_bone(i, s, lvl, space):
-				got += 1
+		var heaps := rng.randi_range(int(DENSITY[tier][1]), int(DENSITY[tier][2]))
+		var made := 0
+		for _t in heaps * 4:
+			if made >= heaps:
+				break
+			if _bone_heap(i, s, lvl, space, rng.randi_range(int(DENSITY[tier][3]), int(DENSITY[tier][4]))) > 0:
+				made += 1
+		if rng.randf() < LONE_CHANCE:
+			var lone := rng.randi_range(LONE.x, LONE.y)
+			var lay := 0
+			for _t in lone * 8:
+				if lay >= lone:
+					break
+				if _lone_bone(i, s, lvl, space):
+					lay += 1
 	_place_pot_groups(space)
+
+
+## One big bone on its own (a thigh or a beast bone): along a wall, or out on the floor at
+## any angle.
+func _lone_bone(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D) -> bool:
+	var kind: Array = BONES[2] if rng.randf() < 0.5 else BONES[4]
+	var pieces: Array = kind[1]
+	var piece: String = pieces[rng.randi() % pieces.size()]
+	if rng.randf() < float(WORN[clampi(lvl, 0, 3)]):
+		piece += "_worn"
+	var at := Vector2.INF
+	var yaw := rng.randf() * TAU
+	if rng.randf() < 0.6:
+		var spot := _by_wall(s.poly, false)
+		if spot.is_empty():
+			return false
+		at = spot[0]
+		yaw = -(spot[1] as Vector2).angle() + rng.randf_range(-0.4, 0.4)
+	else:
+		at = _in_room(s.poly)
+	if at == Vector2.INF:
+		return false
+	var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, float(s.center.y) + 0.002, at.y))
+	var p := {"piece": piece, "xf": xf, "room": i, "group": "s%d" % i, "ends": _ends(piece, xf)}
+	if _breaks(p, space) != "":
+		return false
+	placed.append(p)
+	return true
+
+
+## A heap of bones by a wall: a long bone laid along the wall first, then ribs, clumps and
+## smaller bones piled round it, each at the free spot nearest the heap's middle. Returns how
+## many lay (a heap of fewer than three is taken back).
+func _bone_heap(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D, count: int) -> int:
+	var spot := _by_wall(s.poly, rng.randf() < 0.4)
+	if spot.is_empty():
+		return 0
+	var anchor: Vector2 = spot[0]
+	var along: Vector2 = (spot[1] as Vector2).normalized()
+	var inward := along.orthogonal()
+	if not Geometry2D.is_point_in_polygon(anchor + inward * 0.6, s.poly):
+		inward = -inward
+	var heap := rng.randi()
+	var lay: Array[Vector2] = []
+	for k in count:
+		var kind: Array = BONES[rng.randi_range(1, 2) if rng.randf() < 0.5 else 4] if k == 0 else _pick_kind()
+		var pieces: Array = kind[1]
+		var piece: String = pieces[rng.randi() % pieces.size()]
+		if rng.randf() < float(WORN[clampi(lvl, 0, 3)]):
+			piece += "_worn"
+		var mid := anchor
+		if not lay.is_empty():
+			mid = Vector2.ZERO
+			for q in lay:
+				mid += q
+			mid /= lay.size()
+		var best: Dictionary = {}
+		var best_d := INF
+		for _c in (6 if lay.is_empty() else 16):
+			var c := anchor + along * rng.randf_range(-0.3, 0.3)
+			if not lay.is_empty():
+				c = anchor + along * rng.randf_range(-1.8, 1.8) + inward * rng.randf_range(0.0, 1.4)
+			var d := c.distance_to(mid)
+			if d >= best_d:
+				continue
+			# long bones lie roughly along the wall, the rest any way
+			var yaw := -along.angle() + rng.randf_range(-0.5, 0.5) if String(kind[2]) == "wall" else rng.randf() * TAU
+			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(c.x, float(s.center.y) + 0.002, c.y))
+			var p := {"piece": piece, "xf": xf, "room": i, "group": "s%d" % i, "ends": _ends(piece, xf), "heap": heap}
+			if _breaks(p, space) != "":
+				continue
+			best = p
+			best_d = d
+		if best.is_empty():
+			continue
+		placed.append(best)
+		lay.append(Vector2((best.xf as Transform3D).origin.x, (best.xf as Transform3D).origin.z))
+	if lay.size() < 3:
+		placed.resize(placed.size() - lay.size())
+		return 0
+	return lay.size()
 
 
 ## Rules every prop must keep, checked against the finished floor; a prop that breaks one is
@@ -151,39 +248,6 @@ func _pick_kind() -> Array:
 		if r <= 0.0:
 			return e
 	return BONES[0]
-
-
-func _try_bone(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D) -> bool:
-	var kind := _pick_kind()
-	var pieces: Array = kind[1]
-	var piece: String = pieces[rng.randi() % pieces.size()]
-	if rng.randf() < float(WORN[clampi(lvl, 0, 3)]):
-		piece += "_worn"
-	var poly: PackedVector2Array = s.poly
-	var at := Vector2.ZERO
-	var yaw := 0.0
-	match String(kind[2]):
-		"wall", "corner":
-			var spot := _by_wall(poly, String(kind[2]) == "corner")
-			if spot.is_empty():
-				return false
-			at = spot[0]
-			# long bones lie roughly along the wall
-			yaw = -spot[1].angle() + rng.randf_range(-0.4, 0.4) if String(kind[2]) == "wall" else rng.randf() * TAU
-		_:
-			at = _in_room(poly)
-			yaw = rng.randf() * TAU
-	if at == Vector2.INF:
-		return false
-	var y: float = s.center.y
-	var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * rng.randf_range(0.9, 1.1))
-	var xf := Transform3D(basis, Vector3(at.x, y + 0.002, at.y))
-	var ends := _ends(piece, xf)
-	var p := {"piece": piece, "xf": xf, "room": i, "group": "s%d" % i, "ends": ends}
-	if _breaks(p, space) != "":
-		return false
-	placed.append(p)
-	return true
 
 
 ## About 30 pots a floor, in groups: each group picks a room (by floor area) or a hallway
@@ -471,9 +535,10 @@ func _crowds(p: Dictionary) -> String:
 				if Vector2(pc.x - oc.x, pc.z - oc.z).length() < float(p.r) + float(o.r) + POT_GAP * 0.5:
 					return "crowding another pot"
 				continue
+			var gap := HEAP_GAP if p.has("heap") and o.get("heap", -1) == p.heap else GAP
 			for e: Vector3 in p.ends:
 				for f: Vector3 in o.ends:
-					if Vector2(e.x, e.z).distance_to(Vector2(f.x, f.z)) < GAP:
+					if Vector2(e.x, e.z).distance_to(Vector2(f.x, f.z)) < gap:
 						return "crowding another prop"
 	return ""
 

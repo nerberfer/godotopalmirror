@@ -22,6 +22,9 @@ from kit_wear import chip, spall, cut_shell, shells
 from mathutils import Vector, Matrix
 
 TRI_CAP = 1000
+# Bones are built at real-ish sizes below, then grown x BONE_SCALE on export (Noah, 2026-12-14:
+# 2.5 times the size they were): a forearm about 0.65 m, a thigh 1.1 m, a beast bone 2.2 m.
+BONE_SCALE = 2.5
 
 
 class Bone:
@@ -93,13 +96,20 @@ class Bone:
     def new_verts(self, since=None):
         return list(self.bm.verts) if since is None else [v for v in self.bm.verts if v not in since]
 
-    def finish(self, name):
+    def finish(self, name, scale=1.0):
+        """The finished mesh as an object, resting on the floor; scale grows it (and its UVs,
+        so the texture keeps its pixel size)."""
         bm = self.bm
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         lo = min(v.co.z for v in bm.verts)
         for v in bm.verts:                       # rest on the floor
             v.co.z -= lo
+            v.co *= scale
+        if scale != 1.0:
+            for f in bm.faces:
+                for l in f.loops:
+                    l[self.uv].uv = l[self.uv].uv * scale
         me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
         for p in me.polygons:
             p.use_smooth = False                 # flat shaded, crisp facets
@@ -294,7 +304,7 @@ for name, fn, seed, aged in jobs:
     b = Bone()
     fn(b, rng)
     rep = age(b, seed * 31, 0.55, aged) if aged else ''
-    o, tris = b.finish(name)
+    o, tris = b.finish(name, BONE_SCALE)
     assert tris <= TRI_CAP, (name, tris)
     o.data.materials.append(bmat)
     bake_ao([o])
