@@ -18,7 +18,7 @@ from glb_kit import (Anim, Material, Mesh, Node, M, Rx, T, PX_PER_M, mat_to_quat
 from sandstone_enemies import OUTLINE, TAU, _smooth, _tube_into, wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-JOINT_SPACING = 0.22          # metres of spine per joint
+JOINT_SPACING = 0.15          # metres of spine per joint
 
 
 def ease(x):
@@ -178,9 +178,9 @@ def dune_burrower():
     body_ctrl = [(170, 606, 0.2, 4), (230, 614, 0.25, 9), (320, 626, 0.3, 20), (420, 622, 0.38, 30), (520, 614, 0.45, 48),
                  (650, 598, 0.5, 64), (800, 598, 0.5, 66), (950, 598, 0.5, 66), (1100, 596, 0.48, 64), (1250, 584, 0.38, 62),
                  (1318, 530, 0.2, 66), (1325, 450, -0.05, 64), (1300, 360, -0.32, 66), (1240, 290, -0.56, 68),
-                 (1150, 268, -0.72, 66), (1060, 270, -0.8, 64), (975, 295, -0.8, 62), (915, 350, -0.72, 60),
-                 (880, 440, -0.65, 58), (865, 560, -0.6, 58), (860, 662, -0.6, 58)]
-    neck_ctrl = [(610, 655, 0.15, 70), (660, 560, 0.12, 96), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
+                 (1150, 268, -0.72, 66), (1060, 270, -0.8, 64), (975, 295, -0.8, 64), (915, 350, -0.72, 68),
+                 (880, 440, -0.65, 74), (865, 560, -0.6, 80), (860, 662, -0.6, 84)]
+    neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
                  (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.1, 90), (512, 135, 0.3, 90),
                  (490, 165, 0.55, 90)]
 
@@ -244,7 +244,7 @@ def dune_burrower():
     tn = nfine[1] - nfine[0]; tn /= np.linalg.norm(tn)
     # the link runs just under the sand, so its back shows as a ridge: body and neck read as one worm
     mid = (bfine[-1] + nfine[0]) / 2; mid[1] = -0.06
-    link = _smooth([bfine[-1], bfine[-1] + tb * 0.15, mid, nfine[0] - tn * 0.15, nfine[0]], 10)
+    link = _smooth([bfine[-1], bfine[-1] + tb * 0.3, mid, nfine[0] - tn * 0.3, nfine[0]], 12)
     end_dir = (nfine[-1] - nfine[-2]) / np.linalg.norm(nfine[-1] - nfine[-2])
     hole = np.array([nfine[-1][0] - 0.25, 0.0, nfine[-1][2] + 0.55])        # where the head goes into the ground
     dive = _smooth([nfine[-1], nfine[-1] + end_dir * 0.3, hole + [0.0, 0.55, -0.05], hole + [0, 0.0, 0.0],
