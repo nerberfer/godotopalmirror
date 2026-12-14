@@ -14,6 +14,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_blast.gd" id="s3"]
 
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_laser.gd" id="laser"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/sand_sentry.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.55
@@ -97,3 +99,13 @@ return_state = "EnemyKite"
 [node name="Shockwave" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 return_state = "EnemyKite"
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "idle", "charge_bolt": "charge_bolt", "Laser:charge_fan": "laser", "Shockwave:charge_fan": "shockwave", "charge_fan": "shockwave", "stunned": "stunned"}
+strike_at = {"charge_bolt": 0.7, "laser": 1.1, "shockwave": 0.8}
+one_shots = Array[String]([])
+forward = Vector3(0, 0, 1)
+model_scale = 1.0
+model_offset = Vector3(0, 0, 0)

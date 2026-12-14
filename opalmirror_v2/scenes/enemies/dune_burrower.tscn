@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sand_sweep.gd" id="sweep"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_bite.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_burrow.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/dune_burrower.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.6
@@ -87,3 +89,13 @@ script = ExtResource("sweep")
 max_range = 3.25
 cooldown = 2.2
 weight = 2.0
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"walk": "idle", "bite": "bite", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
+strike_at = {"bite": 0.52, "burrow": 1.2}
+one_shots = Array[String](["erupt", "tail_whip"])
+forward = Vector3(0, 0, 1)
+model_scale = 0.8
+model_offset = Vector3(0, 0, 0)
