@@ -227,12 +227,15 @@ var _step_counter := false       # this step is a counter
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
 ## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing in its wind-up
-## or recovery (never the strike). Plain attacks stay locked until the cancelled swing would have
-## ended (`_guard_lock`, real s), so blocking never makes you faster. The string waits for the
+## or recovery (never the strike). Plain attacks wait as after a missed click (Drayton: locking
+## until the whole swing would have ended felt sluggish): until MISS_DELAY after the swing's click
+## cue (`_guard_lock`, real s), and the next swing is a miss restart (`_guard_restart`: wind-up
+## stretched to MISS_SLOW beats after the last hit, no hold), so blocking never makes you faster. The string waits for the
 ## shield's perfect-block window (`_guard_wait`): a perfect block continues it as a block counter
 ## (overriding the lock); anything else ends it. Only perfect blocks are rewarded (Drayton).
 const GUARD_PHASES := ["wind", "charge", "follow", "hold", "ret"]
 var _guard_lock := 0.0
+var _guard_restart := false
 var _guard_wait := 0.0
 var _guard_next := -1            # step a perfect block counters into (-1: no string to continue)
 var _counter_kind := ""          # what primed the pending counter: "dash"/"jump"/"slide" (a dodge) or "block"
@@ -322,6 +325,11 @@ func press() -> void:
 	_press_ms = Time.get_ticks_msec()
 	if _guard_lock > 0.0 and not armed:
 		return                                       # a guard-cancelled swing hasn't run its time yet
+	if _guard_restart and phase == "" and not armed and _spell_time <= 0.0:
+		_guard_restart = false
+		if handles_current():
+			_new_chain(true)                         # like a miss restart: never sooner than a timed hit
+		return
 	if _spell_time > 0.0 and not armed:
 		if _buffered:
 			return
@@ -689,15 +697,8 @@ func movement(kind: String) -> void:
 func guard_cancel(window: float) -> bool:
 	if phase not in GUARD_PHASES or _step.is_empty():
 		return false
-	var rest := float(_step.follow) + float(_step.hold) + float(_step.ret)
-	var left := 0.0                                  # step time until the swing would have ended
-	match phase:
-		"wind": left = _wind_len - _t + float(_step.active) + rest
-		"charge": left = float(_step.active) + rest
-		"follow": left = rest - _t
-		"hold": left = float(_step.hold) - _t + float(_step.ret)
-		"ret": left = float(_step.ret) - _t
-	_guard_lock = maxf(left, 0.0) / maxf(_speed, 0.01)
+	_guard_lock = maxf(beat_in() + MISS_DELAY, 0.0)    # as a missed click: MISS_DELAY after the cue
+	_guard_restart = true
 	if phase in ["wind", "charge"]:
 		_guard_next = step_i                         # hadn't swung yet: that step becomes the counter
 	else:
@@ -720,6 +721,7 @@ func perfect_block() -> void:
 	if _guard_wait > 0.0:                            # blocked out of a swing: the string goes on
 		_guard_wait = 0.0
 		_guard_lock = 0.0
+		_guard_restart = false
 		if _guard_next >= 0:
 			_prime("", _guard_next)
 			_counter_t = 0.0
@@ -1132,8 +1134,10 @@ func _physics_process(delta: float) -> void:
 		_spell_time = maxf(0.0, _spell_time - delta)
 		if _spell_time == 0.0 and phase == "" and not armed:
 			_end_now()
-	if phase == "" and (armed or _spell_time > 0.0):
+	if phase == "" and (armed or _spell_time > 0.0 or _guard_restart):
 		_since_beat += delta * _speed
+	if _guard_restart and phase == "" and _since_beat > _beat_len() * MISS_SLOW:
+		_guard_restart = false                       # long enough: the next swing is a normal one
 	_last_move_ago += delta
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:

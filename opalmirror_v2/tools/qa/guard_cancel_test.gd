@@ -3,7 +3,7 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/guard_cancel_test.gd
 ##   strike:   the strike itself can't be cancelled
 ##   recovery: a cancel in recovery lowers the weapon, keeps the streak for the perfect-block
-##             window, and locks plain attacks until the swing would have ended
+##             window, and locks plain attacks as a missed click would (until MISS_DELAY after the cue)
 ##   perfect:  a perfect block in that window primes a block counter into the next chain step
 ##             (overriding the lock), and the click fires it as a timed step: the streak goes on
 ##   plain:    no perfect block: when the window runs out the string ends (streak 0)
@@ -87,7 +87,7 @@ func _physics_process(_delta: float) -> bool:
 				var lock: float = _m._guard_lock
 				_m.press()                                   # plain click during the lock: ignored
 				_check("recovery cancel holds the string and locks attacks",
-						did and _m.phase == "" and _m.streak == _streak_before and lock > 0.2 and _m.phase == "" and not _m.armed,
+						did and _m.phase == "" and _m.streak == _streak_before and lock > 0.0 and lock <= _m.MISS_DELAY + 0.01 and not _m.armed,
 						"did=%s phase=%s streak=%d lock=%.2f" % [did, _m.phase, _m.streak, lock])
 				_m.perfect_block()
 				_check("perfect block primes a counter into the next step",
@@ -111,7 +111,11 @@ func _physics_process(_delta: float) -> bool:
 				_stage = 5
 		5:  # wind-up: once the lock is over, start a swing and cancel it in its wind-up
 			if _m._guard_lock <= 0.0 and _m.phase == "":
+				var restart: bool = _m._guard_restart
 				_m.press()
+				if restart:
+					_check("the first swing after a cancel is a miss restart", _m.phase == "wind" and _m._sloppy,
+							"phase=%s sloppy=%s" % [_m.phase, _m._sloppy])
 			elif _m.phase == "wind":
 				var step: int = _m.step_i
 				_m.guard_cancel(0.18)
