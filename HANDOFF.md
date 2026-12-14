@@ -52,9 +52,11 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 
 - e61f068 removes Utility and makes Ward and lootable Blink equip to any movement socket. A movement-primed utility cast spends the spell opening and leaves the dash strike. Grates are generated only if the player has Blink. Godot 4.8 check_all 128/0, cast_combo_test 40/40 and Arcanist vault_moves_test passed on the corrected run.
 
+- 443b73c replaces impact timing with a 0.9 s opal countdown on cast. An attack takes the next weapon step, while another spell renews the window. Spell damage contributes to score without advancing the string. Godot 4.8 check_all 128/0, cast_combo_test 43/43, counter_test 10/10 and Arcanist vault_moves_test passed. The Blink test was moved to an open area after a sandbox layout blocked teleport.
+
 ## Next steps, in order
 1. Drayton playtests the Sandstone trio. Check the Burrower lunge, Sweep cue and mix of follow-ups and retreats.
-2. Playtest Arcanist socket swaps, movement-only reticle spell names, repeated casts and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
+2. Playtest Arcanist socket swaps, movement-only reticle spell names, cast countdowns and Ward/Blink weapon follow-ups before Guardian. Defer poise feedback to the final enemy animation pass.
 3. Grotto enemies (floors 3-4: Spore Puffer, Vine Lasher, Toad Leaper), one at a time: propose a
    short plan per enemy to Drayton first, as for Sandstone.
 4. Amethyst (floors 5-6: Opalbuster, Geodeback, Crystal Wisp).
@@ -63,6 +65,7 @@ Last updated Dec 13 2026 by Codex. Claude is primary and Codex is backup.
 6. Later-floor enemies designed with combo-breaker attacks (`EnemyAbility.breaker`).
 
 ## Open questions for Drayton
+- Should movement scroll names appear only while a nearby enemy is alerted? The current cue still appears during traversal.
 - How should the two later ring users differ from the Sentry? Revisit on their floors.
 - Should a perfect-block counter also get the x1.3 counter damage? (Now: dodge counters only.)
 
