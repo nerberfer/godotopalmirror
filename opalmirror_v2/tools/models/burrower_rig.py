@@ -399,20 +399,27 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, 7 * wave(t, 1.0, i * 1.1))}
         return out
 
-    def bite(t):                    # 0.8 s: rears up and back, mouth wide, slams forward and down
-        if t < 0.45:
-            back = ease(t / 0.45); spread = back
+    BITE_LEN, BITE_AT = 1.5, 1.0
+
+    def bite(t):                    # 1.5 s: a big, slow rear back with the maw stretched wide and shaking, then the slam
+        # The wind-up has to read from across a room: the head draws far back and up, the mouth and hooks open as far
+        # as they go, and it trembles at the top before it slams forward and down at BITE_AT (the hit).
+        if t < BITE_AT - 0.08:
+            back = ease(t / 0.75); spread = ease(t / 0.8)
         else:
-            k = ramp(t, 0.45, 0.57); rec = ramp(t, 0.6, 0.8)
-            back = 1 - 2.2 * k + 1.2 * rec; spread = 1 - 1.6 * k + 0.6 * rec
-        out = neck_sp.keys(neck_bend(-30 * back))
-        out.update(body_sp.keys(body_sp.rest()))
+            k = ramp(t, BITE_AT - 0.08, BITE_AT + 0.04); rec = ramp(t, BITE_AT + 0.12, BITE_LEN)
+            back = 1 - 2.0 * k + 1.0 * rec; spread = 1 - 1.5 * k + 0.5 * rec
+        shiver = math.sin(t * 2 * math.pi * 14) * ramp(t, 0.55, 0.75) * (1 - ramp(t, BITE_AT - 0.1, BITE_AT - 0.04))
+        out = neck_sp.keys(neck_bend(-48 * back + 2.5 * shiver, 3.0 * shiver))
+        out.update(body_sp.keys(tail_curl(6 + 10 * max(back, 0), 0.0)))      # the tail tenses with it
         out.update(link_sp.keys(link_sp.rest()))
         for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 22 * spread)}
-        gape = 1 + 0.12 * max(spread, -0.4)
+            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (38 * spread + 4 * shiver))}
+        gape = 1 + 0.3 * max(spread, -0.3)
         out['Gape'] = {'s': (gape, 1, gape)}
-        out['Maw'] = {'s': (1 + 0.08 * max(spread, 0), 1, 1 + 0.08 * max(spread, 0))}
+        out['Maw'] = {'s': (1 + 0.16 * max(spread, 0), 1, 1 + 0.16 * max(spread, 0))}
+        for ri in range(3):
+            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 140 * t, 0)}           # the tooth rings grind as it winds up
         return out
 
     def smooth_keys(keys):
@@ -556,5 +563,5 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
         return out
 
-    return root, [Anim('idle', 4.0, idle), Anim('bite', 0.8, bite), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
+    return root, [Anim('idle', 4.0, idle), Anim('bite', BITE_LEN, bite, fps=48), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
                   Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt)]

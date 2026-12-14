@@ -1,10 +1,10 @@
 extends EnemyAbility
 class_name AbBurrow
-## Track for up to 1.25 s, lock the rune, then erupt. Only the sink is interruptible.
-const RUNE := preload("res://assets/sprites/rune_circle.png")
+## Track for up to 1.25 s, stop, then the dust over the burrower grows to the eruption's size and the ground
+## rumbles before it erupts. Only the sink is interruptible.
 const TUNNEL := 1.25
 const TUNNEL_SPEED := 8.0
-const RUMBLE := 0.4
+const RUMBLE := 0.8               # long enough to read the dust swelling to the eruption's size
 const EXPOSE := 2.2
 const EXPOSED_HEIGHT := 1.65
 const STOP_SHORT := 1.15
@@ -57,11 +57,15 @@ func process(delta: float):
 				_t = RUMBLE
 				enemy.stop()
 				enemy.play_anim("tunnel", 2.2)
-				_marker = FX.floor_decal(enemy, enemy.floor_point(), RUNE, erupt_radius * 2.0, Color(1.0, 0.67, 0.22, 0.9))
-				_marker.top_level = true
+				_dust = 0.0
+				Sfx.play_at("burrow", enemy.floor_point(), 0.0, 0.6)
 		Phase.RUMBLE:
 			enemy.strike_in = _t
-			_trail(delta, erupt_radius)
+			# the tunnel's dust swells out to the eruption's size, faster and faster, while the ground shakes
+			var k := clampf(1.0 - _t / RUMBLE, 0.0, 1.0)
+			_trail(delta, lerpf(0.6, erupt_radius, k * k * (3.0 - 2.0 * k)), lerpf(0.08, 0.035, k))
+			if enemy.player_alive() and enemy.distance_to_player() < erupt_radius * 3.0:
+				enemy.player.add_shake(0.012 + 0.03 * k)
 			if _t <= 0.0:
 				_phase = Phase.EXPOSED
 				_t = EXPOSE
@@ -70,10 +74,10 @@ func process(delta: float):
 			if _t <= 0.0:
 				finish()
 
-func _trail(delta: float, radius: float) -> void:
+func _trail(delta: float, radius: float, every: float = 0.08) -> void:
 	_dust -= delta
 	if _dust <= 0.0:
-		_dust = 0.08
+		_dust = every
 		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), radius)
 
 func physics_process(delta: float):

@@ -147,6 +147,7 @@ func _show_arc() -> void:
 	_arc = _make_effect(mesh)
 	_arc_material = _arc.material_override as StandardMaterial3D
 	_arc.global_transform = Transform3D(_facing(), enemy.floor_point())
+	_arc.visible = not enemy.has_node("Model")      # a 3D model's tail is the tell; no floor sector under it
 
 ## Turns the marker (built facing FORWARD) to face _dir.
 func _facing() -> Basis:
