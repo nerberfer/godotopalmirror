@@ -9,8 +9,9 @@ extends RefCounted
 ## rooms get none; at most one a floor is a charnel room with many. Darker, more ruined rooms lean toward
 ## more bones and toward the worn versions. Beast bones only come broken and lie by walls.
 ##
-## Pots (tools/kit/pottery_build.py): a little more common than bones, in small groups along
-## walls and in corners; at most one a floor is a storeroom with many. More ruined rooms lean
+## Pots (tools/kit/pottery_build.py): about 30 a floor (Noah), in groups of 3-7 packed against
+## walls, big pots at the back and small ones in front, in rooms (bigger rooms more often,
+## and a room can take several groups) and along hallway walls. More ruined rooms lean
 ## toward worn pots. Each is a RuinPot: it doesn't block you, and bursts into pieces when you
 ## walk, dash, slide or swing into it (jars and urns may spill loot).
 
@@ -30,8 +31,13 @@ const BONES := [
 	[0.18, ["bone_rib_a", "bone_rib_b", "bone_rib_c"], "floor"],
 	[0.12, ["bone_long_l_snap_a", "bone_long_l_snap_b", "bone_long_l_half_a", "bone_long_l_half_b"], "wall"],
 ]
-## A room's share of pots: [chance, how many (min, max)]. At most one storeroom a floor.
-const POT_DENSITY := {"none": [0.42, 0, 0], "few": [0.44, 1, 3], "store": [0.14, 6, 10]}
+## Pots a floor (min, max), and pots in a group (min, max).
+const POTS_PER_FLOOR := Vector2i(26, 34)
+const POT_GROUP := Vector2i(3, 7)
+## A hallway pot group keeps this far from either end of the hall (its doorways).
+const HALL_END_CLEAR := 2.5
+## Chance a jar or urn holds loot (with ~30 pots a floor, about what ~11 pots gave before).
+const POT_LOOT := 0.35
 ## Pot shapes: [weight, shape, spills loot]. Each has an _a and a _b.
 const POTS := [[0.25, "pot_jar", true], [0.2, "pot_urn", true], [0.25, "pot_flask", false], [0.3, "pot_bowl", false]]
 const POT_GAP := 0.04            # between two pots of a group
@@ -48,7 +54,7 @@ var placed: Array = []
 ## What the props check removed: [piece, room, reason].
 var dropped: Array = []
 var room_density := {}           # room index -> "none" / "few" / "charnel" (bones)
-var room_pots := {}              # room index -> "none" / "few" / "store"
+var room_pots := {}              # "s<room>" / "l<hall>" -> pots placed there
 var pots: Array = []             # the RuinPot nodes, once built
 var _meshes := {}
 var _mat: StandardMaterial3D
@@ -75,7 +81,7 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 			tries += 1
 			if _try_bone(i, s, lvl, space):
 				got += 1
-		_place_pots(i, s, lvl, space)
+	_place_pot_groups(space)
 
 
 ## Rules every prop must keep, checked against the finished floor; a prop that breaks one is
@@ -180,54 +186,168 @@ func _try_bone(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D
 	return true
 
 
-func _place_pots(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D) -> void:
-	var r := rng.randf()
-	var tier := "none"
-	if r < float(POT_DENSITY.store[0]):
-		tier = "store"
-	elif r < float(POT_DENSITY.store[0]) + float(POT_DENSITY.few[0]):
-		tier = "few"
-	if tier == "store" and room_pots.values().has("store"):
-		tier = "few"                             # one storeroom a floor at most
-	room_pots[i] = tier
-	var n := rng.randi_range(int(POT_DENSITY[tier][1]), int(POT_DENSITY[tier][2]))
+## About 30 pots a floor, in groups: each group picks a room (by floor area) or a hallway
+## (by length), halving that place's chance for the next, packs 3-7 pots against a wall
+## there, and counts what stood (a group that can't stand three is taken back).
+func _place_pot_groups(space: PhysicsDirectSpaceState3D) -> void:
+	var sites: Array = []                       # [weight, "room" / "hall", index]
+	for i in g.spaces.size():
+		var poly: PackedVector2Array = g.spaces[i].get("poly", PackedVector2Array())
+		if poly.size() >= 3:
+			sites.append([absf(_area(poly)), "room", i])
+	for li in g.links.size():
+		var hl := _hall_len(li)
+		if hl >= HALL_END_CLEAR * 2.0 + 2.0:
+			sites.append([hl * 3.0, "hall", li])
+	if sites.is_empty():
+		return
+	var total := 0.0
+	for st in sites:
+		total += float(st[0])
+	var target := rng.randi_range(POTS_PER_FLOOR.x, POTS_PER_FLOOR.y)
 	var got := 0
 	var tries := 0
-	while got < n and tries < 30:
+	while got < target and tries < 60:
 		tries += 1
-		got += _pot_group(i, s, lvl, space, mini(n - got, rng.randi_range(1, 3 if tier == "few" else 4)))
+		var r := rng.randf() * total
+		var site: Array = sites[0]
+		for st in sites:
+			r -= float(st[0])
+			if r <= 0.0:
+				site = st
+				break
+		var want := mini(rng.randi_range(POT_GROUP.x, POT_GROUP.y), maxi(target - got, POT_GROUP.x))
+		var n := _pot_group(site, want, space)
+		if n > 0:
+			var key := ("s%d" if site[1] == "room" else "l%d") % int(site[2])
+			room_pots[key] = int(room_pots.get(key, 0)) + n
+			# spread them out: a place that has taken a group is half as likely to take another
+			total -= float(site[0]) * 0.5
+			site[0] = float(site[0]) * 0.5
+		got += n
 
 
-## A group of pots side by side along a wall (or tucked in a corner): returns how many stood.
-func _pot_group(i: int, s: Dictionary, lvl: int, space: PhysicsDirectSpaceState3D, count: int) -> int:
-	var spot := _by_wall(s.poly, rng.randf() < 0.4)
-	if spot.is_empty():
-		return 0
-	var along: Vector2 = (spot[1] as Vector2).normalized()
-	var at: Vector2 = spot[0]
-	var placed_n := 0
-	var last_r := 0.0
+## A group of pots packed against a wall: the biggest first, each later one at the free spot
+## nearest the group's middle (so they heap rather than line up), smaller ones further out.
+## Returns how many stood.
+func _pot_group(site: Array, count: int, space: PhysicsDirectSpaceState3D) -> int:
+	var anchor := Vector2.INF
+	var along := Vector2.RIGHT
+	var inward := Vector2.UP
+	var y := 0.0
+	var lvl := 0
+	var room := -1
+	var hall := -1
+	if site[1] == "room":
+		room = int(site[2])
+		var s: Dictionary = g.spaces[room]
+		var spot := _by_wall(s.poly, rng.randf() < 0.35)
+		if spot.is_empty():
+			return 0
+		anchor = spot[0]
+		along = (spot[1] as Vector2).normalized()
+		inward = along.orthogonal()
+		if not Geometry2D.is_point_in_polygon(anchor + inward * 0.6, s.poly):
+			inward = -inward
+		y = float(s.center.y)
+		lvl = _room_ruin(room)
+	else:
+		hall = int(site[2])
+		var path: PackedVector3Array = g.links[hall].path
+		var at := rng.randf_range(HALL_END_CLEAR + 1.0, _hall_len(hall) - HALL_END_CLEAR - 1.0)
+		var pt := _hall_at(path, at)
+		along = Vector2(pt[1].x, pt[1].z).normalized()
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		inward = -along.orthogonal() * side
+		anchor = Vector2(pt[0].x, pt[0].z) - inward * (RuinGraph.HALL_W * 0.5 - 0.42)
+		y = float(pt[0].y)
+		lvl = b.ruin_base
+	# choose the group's pots, biggest first
+	var picks: Array = []
 	for k in count:
 		var pick := _pick_pot()
 		var shape: String = String(pick[1]) + ("_a" if rng.randf() < 0.5 else "_b")
 		var piece := shape + ("_worn" if rng.randf() < float(WORN[clampi(lvl, 0, 3)]) else "")
 		var aabb := _mesh(piece).get_aabb()
-		var r := maxf(aabb.size.x, aabb.size.z) * 0.5
-		var c := at
-		if k > 0:
-			c = at + along * (last_r + r + POT_GAP + rng.randf_range(0.0, 0.18)) + along.orthogonal() * rng.randf_range(-0.08, 0.08)
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(c.x, float(s.center.y) + 0.002, c.y))
-		var o := xf.origin
-		var ends := PackedVector3Array([o, o + Vector3(r, 0, 0), o - Vector3(r, 0, 0), o + Vector3(0, 0, r), o - Vector3(0, 0, r)])
-		var p := {"piece": piece, "shape": shape, "xf": xf, "room": i, "group": "s%d" % i, "ends": ends,
-				"pot": true, "r": r, "loot": bool(pick[2])}
-		if _breaks(p, space) != "":
+		picks.append([piece, shape, maxf(aabb.size.x, aabb.size.z) * 0.5, bool(pick[2]) and rng.randf() < POT_LOOT, aabb.size.y])
+	picks.sort_custom(func(a, c): return a[4] > c[4])
+	var stood: Array[Vector2] = []
+	for pk in picks:
+		var r: float = pk[2]
+		var mid := anchor
+		if not stood.is_empty():
+			mid = Vector2.ZERO
+			for q in stood:
+				mid += q
+			mid /= stood.size()
+		var best: Dictionary = {}
+		var best_d := INF
+		for _c in (1 if stood.is_empty() else 16):
+			# the first stands against the wall; the rest spread along it and out in front,
+			# the bigger ones kept back toward the wall
+			var c := anchor + inward * maxf(r - 0.3, 0.0)
+			if not stood.is_empty():
+				c = anchor + along * rng.randf_range(-1.4, 1.4) + inward * rng.randf_range(0.0, 1.0)
+			var d := c.distance_to(mid) + inward.dot(c - anchor) * r * 1.5
+			if d >= best_d:
+				continue
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(c.x, y + 0.002, c.y))
+			var o := xf.origin
+			var p := {"piece": pk[0], "shape": pk[1], "xf": xf, "pot": true, "r": r, "loot": pk[3],
+					"ends": PackedVector3Array([o, o + Vector3(r, 0, 0), o - Vector3(r, 0, 0), o + Vector3(0, 0, r), o - Vector3(0, 0, r)])}
+			if room >= 0:
+				p.room = room
+				p.group = "s%d" % room
+			else:
+				p.room = -1 - hall
+				p.hall = hall
+				p.y = y
+				p.group = "l%d" % hall
+			if _breaks(p, space) != "":
+				continue
+			best = p
+			best_d = d
+		if best.is_empty():
+			if stood.is_empty():
+				return 0                         # (the wall spot itself won't take a pot)
 			continue
-		placed.append(p)
-		placed_n += 1
-		at = c
-		last_r = r
-	return placed_n
+		placed.append(best)
+		stood.append(Vector2((best.xf as Transform3D).origin.x, (best.xf as Transform3D).origin.z))
+	if stood.size() < POT_GROUP.x:           # a group is at least three, or nothing
+		placed.resize(placed.size() - stood.size())
+		return 0
+	return stood.size()
+
+
+func _area(poly: PackedVector2Array) -> float:
+	var a := 0.0
+	for k in poly.size():
+		var p := poly[k]
+		var q := poly[(k + 1) % poly.size()]
+		a += p.x * q.y - q.x * p.y
+	return a * 0.5
+
+
+func _hall_len(li: int) -> float:
+	var l: Dictionary = g.links[li]
+	if not l.has("path"):
+		return 0.0
+	var path: PackedVector3Array = l.path
+	var d := 0.0
+	for k in range(1, path.size()):
+		d += Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+	return d
+
+
+## The point a distance along a hallway's path, and the way the path runs there.
+func _hall_at(path: PackedVector3Array, dist: float) -> Array:
+	for k in range(1, path.size()):
+		var seg := Vector2(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z).length()
+		if dist <= seg or k == path.size() - 1:
+			var t := clampf(dist / maxf(seg, 0.001), 0.0, 1.0)
+			return [path[k - 1].lerp(path[k], t), path[k] - path[k - 1]]
+		dist -= seg
+	return [path[-1], path[-1] - path[0]]
 
 
 func _pick_pot() -> Array:
@@ -310,6 +430,9 @@ func _ends(piece: String, xf: Transform3D) -> PackedVector3Array:
 ## Which rule a prop breaks ("" if none): off its room's floor, near a doorway, a chest, a
 ## stair or terrace edge, in fallen stone or a pier, or crowding another prop.
 func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
+	if p.has("hall"):
+		var why := _breaks_hall(p, space)
+		return why if why != "" else _crowds(p)
 	var s: Dictionary = g.spaces[int(p.room)]
 	var poly: PackedVector2Array = s.poly
 	var y: float = s.center.y
@@ -335,6 +458,11 @@ func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
 	var cp = b.chest_spots.get(String(p.group))
 	if cp != null and Vector2(p.xf.origin.x, p.xf.origin.z).distance_to(Vector2(cp.x, cp.z)) < CHEST_CLEAR:
 		return "on the chest's spot"
+	return _crowds(p)
+
+
+## Too close to another prop in the same room or hallway.
+func _crowds(p: Dictionary) -> String:
 	for o in placed:
 		if o != p and o.room == p.room:
 			if p.get("pot", false) and o.get("pot", false):
@@ -347,6 +475,38 @@ func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
 				for f: Vector3 in o.ends:
 					if Vector2(e.x, e.z).distance_to(Vector2(f.x, f.z)) < GAP:
 						return "crowding another prop"
+	return ""
+
+
+## A hallway prop: on the hall's own level floor (not a stair or the void), inside its walls,
+## clear of both ends (its doorways) and of every room.
+func _breaks_hall(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
+	var path: PackedVector3Array = g.links[int(p.hall)].path
+	var y: float = p.y
+	var ends := [Vector2(path[0].x, path[0].z), Vector2(path[-1].x, path[-1].z)]
+	for e: Vector3 in p.ends:
+		var q := Vector2(e.x, e.z)
+		var near := INF
+		for k in range(1, path.size()):
+			near = minf(near, Geometry2D.get_closest_point_to_segment(q, Vector2(path[k - 1].x, path[k - 1].z),
+					Vector2(path[k].x, path[k].z)).distance_to(q))
+		if near > RuinGraph.HALL_W * 0.5 - 0.05:
+			return "outside the hallway"
+		for en: Vector2 in ends:
+			if q.distance_to(en) < HALL_END_CLEAR:
+				return "in a doorway's way in"
+		for sp in g.spaces:
+			var poly: PackedVector2Array = sp.get("poly", PackedVector2Array())
+			if poly.size() >= 3 and Geometry2D.is_point_in_polygon(q, poly):
+				return "in a room"
+		for ns in b.nospawn:
+			if q.distance_to(ns[0]) < float(ns[1]):
+				return "on a stair"
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(e.x, y + 2.5, e.z), Vector3(e.x, y - 1.5, e.z)))
+		if hit.is_empty():
+			return "no floor"
+		if absf(float(hit.position.y) - y) > 0.12 or (hit.normal as Vector3).y < 0.95:
+			return "not on the hallway's floor"
 	return ""
 
 

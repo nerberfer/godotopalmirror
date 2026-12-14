@@ -205,22 +205,24 @@ func _setup() -> void:
 				var rp: RuinProps = dg.ruin_props
 				var per := {}
 				for pp in rp.placed:
-					per[pp.room] = per.get(pp.room, 0) + 1
+					if int(pp.room) >= 0:                      # (hallway props have no room)
+						per[pp.room] = per.get(pp.room, 0) + 1
 				var tiers := []
 				for ri in rp.room_density:
 					tiers.append("%d:%s=%d" % [ri, rp.room_density[ri], per.get(ri, 0)])
 				var n_pots: int = rp.placed.filter(func(q): return q.get("pot", false)).size()
-				var pot_tiers := []
-				for ri in rp.room_pots:
-					pot_tiers.append("%d:%s" % [ri, rp.room_pots[ri]])
-				print("  PROPS %d placed (%d pots), %d dropped by the check  rooms %s  pots %s" % [rp.placed.size(), n_pots, rp.dropped.size(), " ".join(tiers), " ".join(pot_tiers)])
+				var pot_sites := []
+				for key in rp.room_pots:
+					pot_sites.append("%s=%d" % [key, rp.room_pots[key]])
+				var n_hall: int = rp.placed.filter(func(q): return q.has("hall")).size()
+				print("  PROPS %d placed (%d pots, %d in hallways), %d dropped by the check  bones by room %s  pots %s" % [rp.placed.size(), n_pots, n_hall, rp.dropped.size(), " ".join(tiers), " ".join(pot_sites)])
 				# PROP_SHOT: a look at the room with the most bones, from standing height
 				if OS.get_environment("PROP_SHOT") != "" and not per.is_empty():
 					# PROP_SHOT=pots: the room with the most pots (one is then broken for a second shot)
 					var want_pots := OS.get_environment("PROP_SHOT") == "pots"
 					var count := {}
 					for pp in rp.placed:
-						if not want_pots or pp.get("pot", false):
+						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)):
 							count[pp.room] = count.get(pp.room, 0) + 1
 					if count.is_empty():
 						count = per
