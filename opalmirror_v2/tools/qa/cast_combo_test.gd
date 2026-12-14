@@ -52,7 +52,8 @@ func _physics_process(_d: float) -> bool:
 		game.player_class = "arcanist"
 		var links_ok := _test_spell_links(spells, target)
 		var movement_ok := _test_movement_casts(game, spells, target)
-		quit(0 if cast_ok and still and utility_ok and scaled and links_ok and movement_ok else 1)
+		var misses_ok := _test_offbeat_casts(spells, target)
+		quit(0 if cast_ok and still and utility_ok and scaled and links_ok and movement_ok and misses_ok else 1)
 	elif _f > 200:
 		print("CAST FAIL never got a swing going")
 		quit(1)
@@ -187,6 +188,58 @@ func _test_movement_casts(game, spells, target) -> bool:
 	var miss_ok: bool = miss > 0 and not m.armed and m._spell_cue == -INF and m._spell_pending == 0
 	print("CAST ", "PASS " if miss_ok else "FAIL ", "missed spell does not restore a spent prime")
 	return all_ok and opener_ok and miss_ok
+
+
+func _place_cast_on_weapon_cue(m, seconds_early: float) -> void:
+	m._clock = m._wind_len + float(m._step.active) - seconds_early * m._speed
+
+func _test_offbeat_casts(spells, target) -> bool:
+	var m = _p.melee
+	_timed_weapon()
+	_place_cast_on_weapon_cue(m, m.CLICK_EARLY + m.NEAR_MISS + 0.1)
+	var early: int = m.begin_spell_link()
+	var closed: bool = early == 0 and m._missed
+	_place_cast_on_weapon_cue(m, 0.0)
+	var on_same_beat: int = m.begin_spell_link()
+	# A second cast can now only make a fresh opener, even though this one was on cue.
+	var early_ok: bool = closed and on_same_beat > 0 and m._spell_opener and m.spell_damage_multiplier(on_same_beat) == 1.0
+	print("CAST ", "PASS " if early_ok else "FAIL ", "very early spell closes the chance to extend")
+	var all_ok := early_ok
+	for offset in [0.24, -0.36]:
+		_timed_weapon()
+		m.streak = 5
+		_place_cast_on_weapon_cue(m, offset)
+		var id: int = m.begin_spell_link()
+		var base_damage: bool = id > 0 and m.spell_damage_multiplier(id) == 1.0
+		target.health_component._invuln = 0.0
+		spells._hurt(_p, target, 5.0, false, "arcane", id)
+		m.spell_source_finished(id)
+		m._tick_spell_restart(0.01)
+		var still_recovering: bool = m._spell_pending == id and m._spell_links == 0
+		m.phase = "hold"
+		_place_cast_on_weapon_cue(m, -m.MISS_DELAY - 0.01)
+		m._tick_spell_restart(0.6)
+		var restarted: bool = m.streak == 1 and m._spell_links == 1 and m.step_i == -1 and m._spell_cue > 0.0 and m.string_damage > 0.0
+		var ok := base_damage and still_recovering and restarted
+		print("CAST ", "PASS " if ok else "FAIL ", "near or late spell waits for recovery and restarts (", offset, " s early)")
+		all_ok = all_ok and ok
+	m.cancel()
+	var opening: int = m.begin_spell_link()
+	m.spell_landed(opening, "arcane", 2.0)
+	m._spell_cue = 0.22
+	var second: int = m.begin_spell_link()
+	m.spell_landed(second, "arcane", 2.0)
+	m._tick_spell_restart(0.1)
+	var waits: bool = m._spell_pending == second
+	m._tick_spell_restart(0.5)
+	var spell_only: bool = second > 0 and waits and m.streak == 1 and m._spell_links == 1 and m._spell_cue > 0.0
+	print("CAST ", "PASS " if spell_only else "FAIL ", "offbeat cast also restarts a spell-only string after recovery")
+	_timed_weapon()
+	m._step_hit = false
+	var fresh: int = m.begin_spell_link()
+	var fresh_ok: bool = fresh > 0 and m._spell_opener and not m._missed
+	print("CAST ", "PASS " if fresh_ok else "FAIL ", "on-beat cast after a missed swing can start fresh")
+	return all_ok and spell_only and fresh_ok
 
 
 func _bolt_for(id: int):

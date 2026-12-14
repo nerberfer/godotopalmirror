@@ -171,7 +171,8 @@ func _add_score(dmg: float) -> void:
 
 func _whiff() -> void:
 	_whiffed = true
-	_spell_pending = 0
+	if not _spell_restarting:
+		_spell_pending = 0
 	_spell_cue = -INF
 	_spell_scored = 0
 	_spell_links = 0
@@ -216,6 +217,10 @@ var _spell_pending := 0
 var _spell_sources := 0
 var _spell_opener := false
 var _spell_opened_string := false
+var _spell_restarting := false
+var _spell_restart_delay := 0.0
+var _spell_restart_kind := ""
+var _spell_restart_damage := 0.0
 var _spell_cue := -INF
 var _spell_period := 1.0
 var _spell_scored := 0
@@ -423,8 +428,20 @@ func begin_spell_link(sources: int = 1) -> int:
 	var timed := (movement_ready and not _opener) or (not (armed or _buffered or _missed)
 			and (_on_spell_beat() or (_step_hit and _click_chains() and _on_the_beat())))
 	var opening := (movement_ready and _opener) or (not timed and phase == "" and not armed and _spell_cue == -INF)
+	var restarting := false
+	var delay := 0.0
 	if not timed and not opening:
-		return 0
+		if armed or _buffered:
+			return 0 # A queued swing or counter has already taken this beat.
+		var cue := _spell_cue if _spell_cue != -INF else beat_in()
+		var on_cue := _spell_cue == -INF and _on_the_beat()
+		if not on_cue:
+			_spell_timing_miss(cue)
+		if cue > CLICK_EARLY + NEAR_MISS:
+			return 0
+		opening = true
+		restarting = true
+		delay = maxf(0.0, MISS_DELAY + cue)
 	if movement_ready:
 		# Casting spends this movement window. Projectile resolution now owns the beat.
 		armed = false
@@ -436,18 +453,33 @@ func begin_spell_link(sources: int = 1) -> int:
 	_spell_pending = _spell_serial
 	_spell_sources = sources
 	_spell_opener = opening
+	_spell_restarting = restarting
+	_spell_restart_damage = 0.0
+	_spell_restart_delay = delay
 	_spell_cue = -INF
 	_spell_mult = 1.0 if opening else streak_mult(streak + 1 + _quality) * (1.0 + ENCORE_DMG * _encores)
 	if timed:
 		Sfx.play("combo_on_beat", _cue_vol())
 	return _spell_pending
 
+func _spell_timing_miss(cue: float) -> void:
+	if not _missed:
+		player.get_tree().call_group("HUD", "beat_miss", -cue)
+		Sfx.play("combo_miss")
+	if _spell_cue != -INF:
+		_spell_cue = -INF
+		if phase == "":
+			_end_now()
+			return
+	_missed = true
+
+
 ## A volley stays pending until its last projectile lands or expires.
 func spell_source_finished(id: int) -> void:
 	if id == 0 or id != _spell_pending:
 		return
 	_spell_sources -= 1
-	if _spell_sources == 0:
+	if _spell_sources == 0 and _spell_restart_damage <= 0.0:
 		_spell_pending = 0
 		if phase == "":
 			_end_now()
@@ -465,21 +497,46 @@ func spell_landed(id: int, kind: String, damage: float) -> void:
 	if id == 0 or damage <= 0.0 or not player.alive:
 		return
 	if id == _spell_pending:
-		if _spell_opener:
-			_open_spell_string()
-		_spell_pending = 0
-		_spell_scored = id
-		_spell_scored_mult = _spell_mult
-		_spell_period = _beat_len() / maxf(_speed, 0.001)
-		_spell_cue = _spell_period
-		_since_beat = 0.0
-		_spell_links += 1
-		streak += 1
-		player.get_tree().call_group("HUD", "beat_hit", streak, false)
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits + _spell_links,
-				ItemDB.spell_info(kind).spell, [], false, _spell_scored_mult)
+		if _spell_restarting:
+			_spell_restart_kind = kind
+			_spell_restart_damage += damage
+			return
+		_confirm_spell(id, kind)
 	if id == _spell_scored:
 		_add_score(damage)
+
+
+func _confirm_spell(id: int, kind: String) -> void:
+	if _spell_opener:
+		_open_spell_string()
+	_spell_pending = 0
+	_spell_scored = id
+	_spell_scored_mult = _spell_mult
+	_spell_period = _beat_len() / maxf(_speed, 0.001)
+	_spell_cue = _spell_period
+	_since_beat = 0.0
+	_spell_links += 1
+	streak += 1
+	player.get_tree().call_group("HUD", "beat_hit", streak, false)
+	player.get_tree().call_group("HUD", "combo_hit", _string_hits + _spell_links,
+			ItemDB.spell_info(kind).spell, [], false, _spell_scored_mult)
+
+
+func _tick_spell_restart(delta: float) -> void:
+	if not player.alive or not _spell_restarting or _spell_pending == 0:
+		return
+	_spell_restart_delay = maxf(0.0, _spell_restart_delay - delta)
+	if _spell_restart_delay > 0.0 or _spell_restart_damage <= 0.0:
+		return
+	# Match a sloppy weapon restart. A finisher must return to rest first.
+	if phase != "":
+		if _is_last() or phase not in ["hold", "ret"] or beat_in() > -MISS_DELAY:
+			return
+		_lower()
+	_confirm_spell(_spell_pending, _spell_restart_kind)
+	_add_score(_spell_restart_damage)
+	_spell_restart_damage = 0.0
+	_spell_restarting = false
 
 
 ## Keep weapon step one available for the first swing after a spell opener.
@@ -487,6 +544,7 @@ func _open_spell_string() -> void:
 	step_i = -1
 	_speed = _current_speed()
 	_spell_opened_string = true
+	_missed = false
 	_counter_pending = false
 	_counter_t = -1.0
 	_string_clean = true
@@ -929,6 +987,8 @@ func cancel() -> void:
 
 func _end_now() -> void:
 	_spell_pending = 0
+	_spell_restarting = false
+	_spell_restart_damage = 0.0
 	_spell_cue = -INF
 	_spell_scored = 0
 	_spell_links = 0
@@ -1104,6 +1164,7 @@ func _physics_process(delta: float) -> void:
 	if phase == "" and (armed or _spell_pending != 0 or _spell_cue != -INF):
 		_since_beat += delta * _speed
 	_last_move_ago += delta
+	_tick_spell_restart(delta)
 	if _dodge_wait > 0.0:
 		_dodge_wait -= delta
 		if _dodge_wait <= 0.0 and not armed and phase in ["follow", "hold", "ret"]:
