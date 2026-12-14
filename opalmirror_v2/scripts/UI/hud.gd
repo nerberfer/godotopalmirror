@@ -94,6 +94,7 @@ var _stamina: Control           # (old top-left meter: hidden, the arcs show sta
 const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
 var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
+var _primed_spell_label: Label
 var _guard_fill: StyleBoxFlat
 var _flask_label: Label
 var _flask_icon: TextureRect
@@ -262,7 +263,15 @@ func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
 	if _arcs:
 		_arcs.set_offhand(cur, mx, broken, has_shield)
 
-## Arcanist: the selected spell, under the charge bar ("" hides it).
+## Arcanist movement follow-up shown beside the reticle.
+func set_primed_spell(text: String, color: Color) -> void:
+	if _primed_spell_label:
+		_primed_spell_label.text = text
+		_primed_spell_label.visible = not text.is_empty()
+		_primed_spell_label.add_theme_color_override("font_color", color)
+
+
+## Selected regular spell under the charge bar.
 func set_spell(text: String, col: Color) -> void:
 	if _spell_label == null:
 		return
@@ -822,6 +831,11 @@ func _build_style(root: Control) -> void:
 	_combo_pop.modulate.a = 0.0
 	root.add_child(_combo_pop)
 	_ignore_mouse(_combo_pop)
+	_primed_spell_label = _label("", 8, Color.WHITE)
+	_place(_primed_spell_label, Vector2(0.5, 0.5), Vector2(14, -17))
+	root.add_child(_primed_spell_label)
+	_ignore_mouse(_primed_spell_label)
+	_primed_spell_label.hide()
 
 
 func _update_style(delta: float) -> void:

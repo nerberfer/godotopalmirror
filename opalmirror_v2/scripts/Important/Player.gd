@@ -1646,6 +1646,7 @@ func _update_staff(delta: float) -> void:
 			_ward_break()
 	get_tree().call_group("HUD", "set_ward", ward_hp / maxf(ward_max, 0.01) if ward_t > 0.0 else 0.0)
 	if not st.staff:
+		get_tree().call_group("HUD", "set_primed_spell", "", Color.WHITE)
 		return
 	var spells: Array = st.spells
 	var mx := int(st.spell_charges)
@@ -1663,11 +1664,13 @@ func _update_staff(delta: float) -> void:
 	_spell_scroll = 0
 	if not spells.is_empty():
 		spell_idx = clampi(spell_idx, 0, spells.size() - 1)
-		# casts at any time, mid-swing too (Drayton, Dec 2026): the staff is in the other hand, so a
-		# spell never waits on or cuts into the melee combo
+		var slot_index := Game.movement_spell_index(melee.primed_spell_slot())
+		var cast_index := _staff_cast_index()
+		var kind: String = spells[cast_index]
+		var info := ItemDB.spell_info(kind)
+		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if slot_index >= 0 else "", info.color)
 		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
-			var kind: String = spells[spell_idx]
-			if Spells.cast(self, kind, float(st.spell_mults[spell_idx])):
+			if Spells.cast(self, kind, float(st.spell_mults[cast_index])):
 				spell_charges -= 1
 				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
 					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
@@ -1685,7 +1688,12 @@ func _update_staff(delta: float) -> void:
 		# in the inventory instead, where they don't crowd the HUD
 		var label := String(sc.spell) + ("  (%d/%d)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
 		get_tree().call_group("HUD", "set_spell", label, sc.color)
-		viewmodel.set_spell_color(sc.color)
+		viewmodel.set_spell_color(ItemDB.spell_info(spells[_staff_cast_index()]).color)
+
+
+func _staff_cast_index() -> int:
+	var index := Game.movement_spell_index(melee.primed_spell_slot())
+	return index if index >= 0 else spell_idx
 
 
 # ---------------- grapple ----------------

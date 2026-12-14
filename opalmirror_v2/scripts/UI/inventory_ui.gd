@@ -15,6 +15,7 @@ var _equip := {}                  # slot name (ItemDB.SLOT_DEFS) -> InvSlot
 var _bag: Array[InvSlot] = []
 var _salvage: InvSlot
 var _abilities: Label
+var _movement_spells: Dictionary = {}
 var _spell_keys: Label       # Arcanist: key reminder under the spell slots
 var _popup: HoverTip
 var _tip: RichTextLabel
@@ -83,6 +84,7 @@ func refresh() -> void:
 		return
 	_refresh_style()
 	if _spell_keys:     # read each time, so it follows rebinding
+		_refresh_movement_spells()
 		_spell_keys.text = "Cast: %s     Switch spell: %s / %s" % [Game.key_name("block"), Game.key_name("spell_prev"), Game.key_name("spell_next")]
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
@@ -428,6 +430,38 @@ func _gear_row(parent: Control, title: String, slots: Array) -> void:
 		v.add_child(cap)
 		eq.add_child(v)
 
+func _build_movement_spells(parent: Control) -> void:
+	for slot in Game.MOVEMENT_SPELL_SLOTS:
+		var row := HBoxContainer.new()
+		var caption := _label(String(slot).capitalize(), 9, C_DIM)
+		caption.custom_minimum_size.x = 30
+		row.add_child(caption)
+		var picker := OptionButton.new()
+		picker.add_theme_font_size_override("font_size", 9)
+		picker.get_popup().add_theme_font_size_override("font_size", 9)
+		picker.custom_minimum_size.x = 87
+		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picker.item_selected.connect(_assign_movement_spell.bind(slot, picker))
+		row.add_child(picker)
+		parent.add_child(row)
+		_movement_spells[slot] = picker
+
+
+func _refresh_movement_spells() -> void:
+	var choices := Game.movement_spell_options()
+	for slot in _movement_spells:
+		var picker: OptionButton = _movement_spells[slot]
+		picker.clear()
+		for kind in choices:
+			picker.add_item(ItemDB.spell_info(kind).spell)
+			picker.set_item_metadata(picker.item_count - 1, kind)
+		picker.select(maxi(0, choices.find(Game.movement_spells[slot])))
+
+
+func _assign_movement_spell(index: int, slot: String, picker: OptionButton) -> void:
+	Game.assign_movement_spell(slot, String(picker.get_item_metadata(index)))
+
+
 func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -466,6 +500,7 @@ func _build() -> void:
 			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
 			_spell_keys = _label("", 9, C_DIM)
 			left.add_child(_spell_keys)
+			_build_movement_spells(left)
 	_abilities = _label("", 9, C_DIM)
 	_abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_abilities.custom_minimum_size = Vector2(120, 0)
