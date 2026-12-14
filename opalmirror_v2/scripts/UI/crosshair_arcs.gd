@@ -124,9 +124,6 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("Player")
 	var m = _player.get("melee") if _player else null
 	_ring = m.ring_state() if m != null else {"mode": ""}
-	# Out of combat, a primed move or spell keeps working but its ring stays hidden (Drayton).
-	if _ring.get("mode", "") == "armed" and _player.has_method("in_combat") and not _player.in_combat():
-		_ring = {"mode": ""}
 	_streak = int(m.streak) if m != null else 0
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)

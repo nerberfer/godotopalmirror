@@ -306,7 +306,6 @@ func _input(event: InputEvent) -> void:
 func _process(delta):
 	if not alive or get_tree().paused:
 		return
-	_tick_combat(delta)
 	_update_shield(delta)
 	_update_grapple(delta)
 	_update_staff(delta)
@@ -1638,32 +1637,6 @@ func on_kill() -> void:
 
 # ---------------- staff ----------------
 
-## Combat cues (Drayton, Dec 13 2026): the movement-primed spell name and the opal primed ring
-## only show while an enemy nearby has noticed you, so traversal between rooms stays quiet.
-## Display only: priming, sockets and timing work the same everywhere.
-const COMBAT_RANGE := 24.0         # m: an alerted enemy this close counts
-const COMBAT_LINGER := 1.5         # s the cues stay on after the last alerted enemy (no flicker)
-var _combat_t := 0.0
-var _combat_scan := 0.0
-
-
-func in_combat() -> bool:
-	return _combat_t > 0.0
-
-
-func _tick_combat(delta: float) -> void:
-	_combat_t = maxf(_combat_t - delta, 0.0)
-	_combat_scan -= delta
-	if _combat_scan > 0.0:
-		return
-	_combat_scan = 0.2
-	for e in get_tree().get_nodes_in_group("Enemy"):
-		if is_instance_valid(e) and e.has_method("is_alerted") and e.is_alerted() \
-				and global_position.distance_to(e.global_position) < COMBAT_RANGE:
-			_combat_t = COMBAT_LINGER
-			return
-
-
 ## Recharge, scroll switching (mouse wheel), casting (right mouse), Ward timer, HUD.
 func _update_staff(delta: float) -> void:
 	var st: Dictionary = Game.stats
@@ -1695,7 +1668,7 @@ func _update_staff(delta: float) -> void:
 		var cast := _staff_spell(slot)
 		var kind: String = cast.kind
 		var info := ItemDB.spell_info(kind)
-		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if not melee.primed_spell_slot().is_empty() and in_combat() else "", info.color)
+		get_tree().call_group("HUD", "set_primed_spell", String(info.spell) if not melee.primed_spell_slot().is_empty() else "", info.color)
 		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
 			if Spells.cast(self, kind, float(cast.mult)):
 				spell_charges -= 1
