@@ -5,10 +5,10 @@ extends SceneTree
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 -s tools/qa/slash_shot.gd
 const LINEUP := [
 	["sentry", {"timed": false, "grade": 1, "mult": 1.0}, "off the beat, x1"],
-	["scarab", {"timed": true, "grade": 1, "mult": 1.15}, "x1.15 warm white"],
-	["burrower", {"timed": true, "grade": 1, "mult": 1.7}, "x1.7 gold, glow"],
-	["toad", {"timed": true, "grade": 1, "mult": 2.6}, "x2.6 opal, crossed, streaks"],
-	["opalbuster", {"timed": true, "grade": 2, "mult": 3.8}, "x3.8 Flawless, third cut, blaze"],
+	["scarab", {"timed": true, "grade": 1, "mult": 1.5}, "x1.5 warm white"],
+	["burrower", {"timed": true, "grade": 1, "mult": 2.8}, "x2.8 gold, glow"],
+	["toad", {"timed": true, "grade": 1, "mult": 3.8}, "x3.8 opal, crossed, streaks"],
+	["opalbuster", {"timed": true, "grade": 2, "mult": 5.6}, "x5.6 Flawless, third cut, blaze"],
 ]
 var _f := 0
 var _enemies: Array = []

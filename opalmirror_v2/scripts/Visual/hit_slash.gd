@@ -7,8 +7,8 @@ class_name HitSlash
 ## multiplier climbs (MeleeCombo._run_mult, the number the HUD shows). Colour: steel off the beat,
 ## then warm white, pale gold, gold, and from OPAL_FROM a saturated opal fire (cyan, violet,
 ## pink bands drifting along the blade, a tinted core and a violet edge, so it never reads as
-## white). Size and thickness grow with it; a glow from x1.6, a crossing cut from x2, light
-## streaks flying out from the opal tier and a third cut from x3. The hit grade scales it a
+## white). Size and thickness grow with it; a glow from GLOW_FROM, a crossing cut from
+## CROSS_FROM, light streaks flying out from the opal tier and a third cut from THIRD_FROM. The hit grade scales it a
 ## little and a Flawless adds a glint; a finisher is a touch bigger and always crossed.
 ##
 ## Like BloodSpray it is anchored in the world but drawn on the HUD's full-resolution overlay
@@ -22,28 +22,30 @@ const TOWARD_AIM := 0.6          # how far the mark moves from the blade's conta
 const EDGE := 0.1                # kept this fraction of the screen in from every edge
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
-## Length in metres: SIZE_MIN at x1, SIZE_MAX at SIZE_TOP and over, a little more past x3.
+## Length in metres: SIZE_MIN at x1, SIZE_MAX at SIZE_TOP, a little more past it.
+## Drayton, Dec 15 2026: scale up slowly, so colour and size take long strings and Encore to climb
+## (the multiplier gains ~0.1 a link: gold ~x2.8 is about 18 links, opal x3.6 about 26).
 const SIZE_MIN := 0.5
 const SIZE_MAX := 1.3
-const SIZE_TOP := 3.0
+const SIZE_TOP := 5.0
 const GRADE_SCALE := [0.85, 1.0, 1.12]   # Glance, Solid, Flawless
 const FINISHER_SCALE := 1.15
 
 ## Forge colours by multiplier (blended between rows), until the opal tier takes over.
 const FORGE := [
-	[1.0, Color(0.62, 0.64, 0.7)],     # off the beat: steel
-	[1.15, Color(1.0, 0.95, 0.86)],    # warm white
-	[1.45, Color(1.0, 0.86, 0.5)],     # pale gold
-	[1.9, Color(1.0, 0.7, 0.18)],      # gold
+	[1.12, Color(0.62, 0.64, 0.7)],    # off the beat and the first timed hit: steel
+	[1.4, Color(1.0, 0.95, 0.86)],     # warm white
+	[2.0, Color(1.0, 0.86, 0.5)],      # pale gold
+	[2.8, Color(1.0, 0.7, 0.18)],      # gold
 ]
-const OPAL_FROM := 2.4           # opal fire from here (a hard switch, so the new tier reads)
+const OPAL_FROM := 3.6           # opal fire from here (a hard switch, so the new tier reads)
 const OPAL_BANDS := [Color(0.18, 0.78, 1.0), Color(0.55, 0.38, 1.0), Color(1.0, 0.32, 0.74), Color(0.2, 0.95, 0.7)]
 const C_EDGE := Color(0.03, 0.02, 0.05, 0.5)
 const C_EDGE_OPAL := Color(0.16, 0.04, 0.26, 0.75)
-const GLOW_FROM := 1.6
-const CROSS_FROM := 2.0
-const THIRD_FROM := 3.0
-const BLAZE_FROM := 3.5          # more streaks, brighter glow
+const GLOW_FROM := 2.2
+const CROSS_FROM := 3.0
+const THIRD_FROM := 4.5
+const BLAZE_FROM := 5.5          # more streaks, brighter glow
 
 static var _glow_tex: Texture2D
 
@@ -77,7 +79,7 @@ static func forge_color(mult: float) -> Color:
 ## Length in metres for a multiplier and grade (0 Glance, 1 Solid, 2 Flawless).
 static func size_for(mult: float, grade: int, finisher: bool) -> float:
 	var t := clampf((mult - 1.0) / (SIZE_TOP - 1.0), 0.0, 1.0)
-	var s := lerpf(SIZE_MIN, SIZE_MAX, t) + 0.15 * clampf(mult - SIZE_TOP, 0.0, 1.0)
+	var s := lerpf(SIZE_MIN, SIZE_MAX, t) + 0.15 * clampf(mult - SIZE_TOP, 0.0, 1.5) / 1.5
 	return s * float(GRADE_SCALE[clampi(grade, 0, 2)]) * (FINISHER_SCALE if finisher else 1.0)
 
 
