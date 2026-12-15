@@ -57,7 +57,9 @@ var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
 var _hook: Node3D
-var _eye: Node3D                   # RopeEye: where the rope leaves the launcher
+var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
+var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
+var _wrap: Node3D                  # RopeWrap: the rope round the hand into the palm, shown while the hook is out
 var has_shield := false
 var has_arm := false
 
@@ -258,6 +260,8 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool) -> void:
 	_arm_root.basis = w3d.cam.global_basis * Basis.from_euler(ARM_ROT * (PI / 180.0)) * ARM_BASIS
 	if _hook:
 		_hook.visible = not hook_out
+	if _wrap:
+		_wrap.visible = hook_out
 
 
 func set_arm_visible(on: bool) -> void:
@@ -269,6 +273,8 @@ func _build_left() -> void:
 		c.queue_free()
 	_hook = null
 	_eye = null
+	_hook_eye = null
+	_wrap = null
 	has_arm = _cls == "grappler"
 	_arm_root.visible = has_arm
 	if has_arm:
@@ -277,6 +283,10 @@ func _build_left() -> void:
 			_arm_root.add_child(arm)
 			_hook = arm.find_child("Hook", true, false)
 			_eye = arm.find_child("RopeEye", true, false)
+			_hook_eye = arm.find_child("HookEye", true, false)
+			_wrap = arm.find_child("RopeWrap", true, false)
+			if _wrap:
+				_wrap.visible = false
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
@@ -288,14 +298,14 @@ func rope_eye_frac():
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
 func hook_model() -> Array:
-	if not (_hook and _eye):
+	if not (_hook and _hook_eye):
 		return []
 	var mi := _hook as MeshInstance3D
 	if mi == null:
 		mi = _hook.find_child("*", true, false) as MeshInstance3D
 	if mi == null:
 		return []
-	return [mi, _eye.position - mi.position]
+	return [mi, _hook_eye.position - mi.position]
 
 
 func _q(deg: Vector3) -> Quaternion:
