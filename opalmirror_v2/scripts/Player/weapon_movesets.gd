@@ -230,15 +230,15 @@ const SHAPES := {
 		"mirror": "", "whoosh": "whoosh_c",
 	},
 	# ---- sickle (reaping: hooks pull in, the finisher and air attack cut all round you) ----
-	"reap": {   # blade laid out flat to the right, hooked and pulled in low and close (sickle step 3)
-		"from": Vector2(50, -8), "to": Vector2(0, -14), "width": 20.0,
-		"wind": [Vector2(-150, 10), 40.0, 0.92, 1.0, 50.0, -40.0, 1.32],
-		"strike": [Vector2(-150, 14), -30.0, 1.15, 1.0, -2.0, -20.0, 0.84],
-		"follow": [Vector2(-165, 24), -30.0, 1.15, 1.0, 2.0, -20.0, 0.81],
+	"reap": {   # sickle step 3: blade laid out to the right, hooked and dragged across low, pulled in to the left
+		"from": Vector2(55, -6), "to": Vector2(-45, -14), "width": 20.0,
+		"wind": [Vector2(60, 20), 55.0, 0.95, 1.0, 30.0, -10.0, 1.2],
+		"strike": [Vector2(-160, 35), -10.0, 1.05, 1.0, 10.0, -20.0, 0.95],
+		"follow": [Vector2(-185, 45), -10.0, 1.05, 1.0, -10.0, -20.0, 0.88],
 		"path": {
-			"wind": [[Vector2(-110, 0), 40.0, 0.95, 1.0, 30.0, -10.0, 1.16]],
-			"strike": [[Vector2(-142, 10), 15.0, 1.0, 1.0, 38.0, -40.0, 1.32], [Vector2(-150, 14), 0.0, 1.08, 1.0, 30.0, -20.0, 1.0]],
-			"follow": [[Vector2(-172, 30), -28.0, 1.15, 1.0, -2.0, -20.0, 0.8]],
+			"wind": [[Vector2(20, 10), 50.0, 0.95, 1.0, 20.0, 0.0, 1.1]],
+			"strike": [[Vector2(-20, 10), 40.0, 1.0, 1.0, 40.0, -20.0, 1.3], [Vector2(-90, 20), 20.0, 1.0, 1.0, 35.0, -20.0, 1.15]],
+			"follow": [[Vector2(-195, 50), -25.0, 1.05, 1.0, -15.0, -20.0, 0.85]],
 		},
 		"mirror": "", "whoosh": "whoosh_rl",
 	},
