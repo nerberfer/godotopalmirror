@@ -214,6 +214,7 @@ def _strap(m, mat, buckle, w, d, s, r, width=0.016):
 
 ARM_D = np.array([0.18, -0.42, -1.0]) / np.linalg.norm([0.18, -0.42, -1.0])
 WRIST = np.array([0.03, -0.006, -0.04])
+WRIST_CUT = 0.012   # m along the arm from WRIST: past this it's the forearm (a separate node)
 
 
 def _steel(name, seed, size=16, light='#b4b8c4', mid='#9a9eac', dark='#6a6e7c', grime='#3e3a38', **kw):  # noqa
@@ -688,8 +689,24 @@ def hand(cls, mirror=False):
                     pos[t + q] = pos[t + q] * np.array([-1.0, 1.0, 1.0])
                 pos[t + 1], pos[t + 2] = pos[t + 2], pos[t + 1]
                 uv[t + 1], uv[t + 2] = uv[t + 2], uv[t + 1]
+    # the forearm (everything past the wrist) is its own node, pivoting at the wrist, so the game can
+    # bend it toward the elbow while the fist stays on the grip
+    wr = WRIST * np.array([-1.0 if mirror else 1.0, 1.0, 1.0])
+    ad = ARM_D * np.array([-1.0 if mirror else 1.0, 1.0, 1.0])
+    fa = Mesh('Forearm', outline=OUT, smooth=False)
+    for mat, (pos, uv) in list(m.groups.items()):
+        keep_p, keep_u, arm_p, arm_u = [], [], [], []
+        for t in range(0, len(pos), 3):
+            c = (pos[t] + pos[t + 1] + pos[t + 2]) / 3.0
+            far = float(np.dot(c - wr, ad)) > WRIST_CUT
+            (arm_p if far else keep_p).extend([pos[t] - wr, pos[t + 1] - wr, pos[t + 2] - wr] if far else pos[t:t + 3])
+            (arm_u if far else keep_u).extend(uv[t:t + 3])
+        m.groups[mat] = (keep_p, keep_u)
+        if arm_p:
+            fa.groups[mat] = (arm_p, arm_u)
+    m.groups = {k: g for k, g in m.groups.items() if g[0]}
     root = Node('HandR' if mirror else 'HandL')
-    root.add(Node('Fist', m), *_EXTRA)
+    root.add(Node('Fist', m), Node('Forearm', fa, t=tuple(wr)), *_EXTRA)
     return root
 
 

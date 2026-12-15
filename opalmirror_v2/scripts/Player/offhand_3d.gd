@@ -11,8 +11,10 @@ class_name Offhand3D
 
 const HANDS := "res://assets/models/hands/hand_%s_%s.glb"
 const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
-const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
+const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
+const MAX_BEND := 80.0                        # most the right wrist bends (deg)
+const ELBOW := Vector3(0.8, -0.9, -0.5)        # where the right forearm runs back to (camera space, off-screen)
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(14, 240, -14)
 const BLOCK_ROT := Vector3(-6, 188, 4)
@@ -32,6 +34,10 @@ const ARM_DEPTH := 1.1
 var w3d: Weapon3D
 var _cls := ""
 var _hand_r: Node3D
+var _hand_y := 0.0
+var _hand_phi := NAN
+var _forearm: Node3D               # the right forearm, bent at the wrist toward ELBOW
+var _forearm_rest := Transform3D.IDENTITY
 var _shield_root: Node3D           # posed each frame
 var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
@@ -56,8 +62,13 @@ func set_class(cls: String) -> void:
 	if _hand_r:
 		_hand_r.queue_free()
 	_hand_r = _load(HANDS % [cls, "r"])
+	_forearm = null
 	if _hand_r:
-		w3d.pivot.add_child(_hand_r)
+		add_child(_hand_r)
+		_forearm = _hand_r.find_child("Forearm", true, false) as Node3D
+		if _forearm:
+			_forearm_rest = _forearm.transform
+	_hand_phi = NAN
 	_build_left()
 
 
@@ -65,8 +76,39 @@ func set_class(cls: String) -> void:
 func fit_hand(head_type: String) -> void:
 	if not _hand_r:
 		return
-	_hand_r.position = Vector3(0, float(HAND_Y.get(head_type, 0.0)), 0)
-	_hand_r.rotation_degrees = Vector3(0, HAND_YAW - w3d.head_turn, 0)
+	_hand_y = float(HAND_Y.get(head_type, 0.0))
+	_hand_phi = NAN
+
+
+## Each frame, after Weapon3D.pose: the right fist stays closed round the grip, but turns about
+## the haft so the forearm always runs back toward the elbow (ELBOW, off-screen bottom right).
+## Fixed to the weapon, the arm spun with every wrist turn and swung its sleeve end into view.
+func pose_hand(delta: float) -> void:
+	if not _hand_r or not w3d.cam:
+		return
+	var P := w3d.pivot.global_transform
+	var s := P.basis.get_scale().x
+	var R := P.basis.orthonormalized()
+	var grip := P * Vector3(0, _hand_y, 0)
+	var t := R.inverse() * (ELBOW - grip).normalized()     # toward the elbow, in grip terms
+	var phi := atan2(t.x, t.z) - atan2(ARM_R.x, ARM_R.z)
+	if is_nan(_hand_phi):
+		_hand_phi = phi
+	else:
+		# haft pointing near the elbow: the best turn is unstable there, so it follows more slowly
+		var rate := lerpf(6.0, 40.0, clampf(Vector2(t.x, t.z).length() * 2.0, 0.0, 1.0))
+		_hand_phi = lerp_angle(_hand_phi, phi, 1.0 - exp(-delta * rate))
+	var hb := R * Basis(Vector3.UP, _hand_phi)
+	_hand_r.global_transform = Transform3D(hb.scaled(Vector3.ONE * s), grip)
+	# where the turn alone can't point the arm home (the haft aimed near the elbow), the wrist bends
+	if _forearm:
+		var wrist := _hand_r.global_transform * _forearm_rest.origin
+		var d0 := (hb * ARM_R).normalized()
+		var d1 := (ELBOW - wrist).normalized()
+		var ang := minf(d0.angle_to(d1), deg_to_rad(MAX_BEND))
+		var axis := d0.cross(d1)
+		var bend := Basis.IDENTITY if ang < 0.001 or axis.length() < 1e-5 else Basis(axis.normalized(), ang)
+		_forearm.global_transform = Transform3D((bend * hb * _forearm_rest.basis).scaled(Vector3.ONE * s), wrist)
 
 
 ## Rebuild the shield from the equipped face / rim / emblem / gem (no face = no shield).

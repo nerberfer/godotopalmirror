@@ -412,6 +412,7 @@ func _update_3d() -> void:
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 	if _off:
+		_off.pose_hand(get_process_delta_time())
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
 			_shield.visible = false
