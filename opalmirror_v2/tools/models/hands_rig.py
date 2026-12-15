@@ -19,42 +19,87 @@ import sys
 import numpy as np
 
 import glb_kit
-from glb_kit import Material, Mesh, Node, T, write_glb, paint_noise, to_img, hexc
+from glb_kit import Material, Mesh, Node, T, write_glb, to_img, hexc
 
-glb_kit.PX_PER_M = 120.0       # hands sit right in front of the camera: finer texels than the enemies
+HI = 8                         # texture detail: each texture is drawn HI times finer than its pattern's design size
+glb_kit.PX_PER_M = 120.0 * HI  # hands sit right in front of the camera: smooth, finely drawn textures (filtered,
+                               # not pixelated), the same pattern scale as before
 OUT = 0.0035
 RG = 0.027                     # grip radius (a haft)
 FT = 0.021                     # finger thickness
 
 
+def _fbm(h, w, seed, feat, octaves=3, aniso=(1.0, 1.0)):
+    """Tileable smooth noise in 0..1: white noise low-passed in the frequency domain, a few octaves. feat: the
+    blob size in px; aniso stretches it (x, y), e.g. (0.15, 4) for brushed streaks running down the texture."""
+    rng = np.random.default_rng(seed)
+    fy, fx = np.fft.fftfreq(h)[:, None], np.fft.fftfreq(w)[None, :]
+    out = np.zeros((h, w))
+    for o in range(octaves):
+        f = feat / 2 ** o
+        sig = np.exp(-((fx * f * aniso[0]) ** 2 + (fy * f * aniso[1]) ** 2) * 2.0)
+        n = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((h, w))) * sig))
+        out += n / (n.std() + 1e-9) * 0.5 ** o
+    out -= out.min()
+    return out / (out.max() + 1e-9)
+
+
+def _ramp(t, colors, weights=None):
+    """Map 0..1 noise onto a palette, darkest to lightest, each colour taking an equal share of the texels."""
+    cols = sorted((hexc(c).astype(float) for c in colors), key=lambda c: c @ (0.3, 0.59, 0.11))
+    if len(cols) == 1:
+        return np.broadcast_to(cols[0], t.shape + (3,)).copy()
+    q = np.quantile(t, np.linspace(0.0, 1.0, len(cols)))
+    return np.stack([np.interp(t, q, [c[k] for c in cols]) for k in range(3)], -1)
+
+
+def _grain(a, seed, amt=6.0):
+    """Fine per-texel grain so flat areas aren't plastic."""
+    rng = np.random.default_rng(seed + 999)
+    return np.clip(a + rng.normal(0, amt, a.shape[:2])[..., None], 0, 255)
+
+
 def _mat(name, colors, weights, seed, size=16, cluster=1, **kw):
-    return Material(name, to_img(paint_noise(size, size, colors, weights, seed, cluster=cluster)), **kw)
+    """A softly mottled material (leather, cloth, skin, brass): the palette blended through smooth noise."""
+    return Material(name, _soft_img(colors, seed, size, cluster), **kw)
+
+
+def _soft_img(colors, seed, size=16, cluster=1):
+    n = size * HI
+    t = _fbm(n, n, seed, feat=max(3.0, cluster * HI * 0.9))
+    return to_img(_grain(_ramp(t, colors), seed).astype(np.uint8))
 
 
 def _mail(name):
-    """Riveted mail: staggered rows of light rings on a dark ground."""
-    a = np.zeros((8, 8, 3), np.uint8)
-    a[:] = hexc('#2e3038')
-    for j in range(8):
-        for i in range(8):
-            k = (i + 2 * (j // 2 % 2)) % 4
-            if j % 2 == 0 and k in (1, 2):
-                a[j, i] = hexc('#8a8c98')
-            elif j % 2 == 1 and k in (0, 3):
-                a[j, i] = hexc('#5c5e6c')
-    return Material(name, to_img(a), rough=0.5, metal=0.5)
+    """Riveted mail: staggered rows of small round rings on a dark ground, lit from above."""
+    n = 8 * HI
+    a = np.zeros((n, n, 3)); a[:] = hexc('#24262e')
+    yy, xx = np.mgrid[0:n, 0:n] + 0.5
+    cell = 2 * HI                                    # a ring every 2 design px
+    for row in range(-1, n // cell + 2):
+        for col in range(-1, n // cell + 2):
+            cx = (col + 0.5 * (row % 2)) * cell; cy = row * cell * 0.8
+            dx = (xx - cx + n / 2) % n - n / 2; dy = (yy - cy + n / 2) % n - n / 2
+            r = np.hypot(dx, dy)
+            k = np.clip(1.0 - np.abs(r - cell * 0.42) / (cell * 0.14), 0, 1)
+            lit = 0.65 + 0.35 * np.clip(-dy / (cell * 0.5), -1, 1)
+            c = hexc('#9a9ca8') * lit[..., None]
+            a = a * (1 - k[..., None]) + c * k[..., None]
+    return Material(name, to_img(_grain(a, 7, 4).astype(np.uint8)), rough=0.5, metal=0.5)
 
 
 def _bands(name, cols, seed, w=8, h=8):
-    """Horizontal stripes (wraps, lacing, trim)."""
-    rng = np.random.default_rng(seed)
-    a = np.zeros((h, w, 3), np.uint8)
-    for j in range(h):
-        a[j] = hexc(cols[j % len(cols)])
-        for i in range(w):
-            if rng.random() < 0.15:
-                a[j, i] = (a[j, i] * 0.85).astype(np.uint8)
-    return Material(name, to_img(a), rough=0.9)
+    """Horizontal stripes (wraps, lacing, trim): soft-edged, with a faint weave and wear."""
+    W, Hh = w * HI, h * HI
+    y = (np.arange(Hh) + 0.5) / HI
+    pal = np.array([hexc(cols[j % len(cols)]) for j in range(h)], float)
+    j0 = np.floor(y - 0.5).astype(int) % h; j1 = (j0 + 1) % h
+    f = np.clip((y - 0.5 - np.floor(y - 0.5) - 0.35) / 0.3, 0, 1)
+    row = pal[j0] * (1 - f[:, None]) + pal[j1] * f[:, None]
+    a = np.repeat(row[:, None, :], W, 1)
+    weave = 0.92 + 0.08 * np.sin(np.arange(W) * math.pi / 2)[None, :]
+    wear = 0.85 + 0.15 * _fbm(Hh, W, seed, HI * 1.5)
+    return Material(name, to_img(_grain(a * (weave * wear)[..., None], seed, 4).astype(np.uint8)), rough=0.9)
 
 
 def _frame(d, up=(0, 1.0, 0)):
@@ -197,12 +242,19 @@ def _limb(m, mat, w, d, s0, s1, r0, r1, seed, folds=0.0, flat=0.86, bulge=0.0, n
     return back, side
 
 
-def _strap(m, mat, buckle, w, d, s, r, width=0.016):
+def _strap(m, mat, buckle, w, d, s, r, width=0.016, flat=0.88):
     """A strap round the limb at distance s, with a buckle and its tongue on the back."""
     d_, u, v = _frame(d)
     back = v if v[0] > 0 else -v
     side = np.cross(d_, back)
-    m.tube(mat, [w + d_ * s, w + d_ * (s + width)], [r, r], sides=12)
+    # an oval band that hugs the limb (flattened side to side like it), not a round hoop standing off it
+    ang = np.linspace(0, 2 * math.pi, 17)
+    rings = [[w + d_ * sv + r * (math.cos(a) * back + flat * math.sin(a) * side) for a in ang] for sv in (s, s + width)]
+    circ = 2 * math.pi * r * (1 + flat) / 2
+    for j in range(16):
+        u0 = j / 16 * circ * glb_kit.PX_PER_M / mat.tw; u1 = (j + 1) / 16 * circ * glb_kit.PX_PER_M / mat.tw
+        v1 = -width * glb_kit.PX_PER_M / mat.th
+        m.quad(mat, rings[0][j], rings[0][j + 1], rings[1][j + 1], rings[1][j], (u0, 0), (u1, 0), (u1, v1), (u0, v1))
     bp = w + d_ * (s + width / 2) + back * (r + 0.002)
     mm = np.eye(4); mm[:3, 0], mm[:3, 1], mm[:3, 2], mm[:3, 3] = side, d_, back, bp
     m.box(buckle, (0.02, width + 0.008, 0.004), mm)
@@ -218,30 +270,37 @@ WRIST_CUT = 0.012   # m along the arm from WRIST: past this it's the forearm (a 
 
 
 def _steel(name, seed, size=16, light='#b4b8c4', mid='#9a9eac', dark='#6a6e7c', grime='#3e3a38', **kw):  # noqa
-    """Worn plate steel: vertical brushed streaks, a few bright scratches, grime in blotches."""
+    """Worn plate steel: soft brushed streaks down the plate, a few fine bright scratches, grime in soft blotches."""
+    n = size * HI
     rng = np.random.default_rng(seed)
-    a = np.zeros((size, size, 3), np.uint8)
-    col = rng.choice(3, size=size, p=[0.6, 0.32, 0.08])
-    for i in range(size):
-        a[:, i] = hexc([mid, light, dark][col[i]])
-    for _ in range(size // 2):
-        j, i = rng.integers(0, size, 2)
-        a[j, i:i + rng.integers(2, 5)] = hexc('#dce0e8')
-    blot = rng.random((size, size)) < 0.03
-    a[blot] = hexc(grime)
-    kw.setdefault('rough', 0.3); kw.setdefault('metal', 0.75)
-    return Material(name, to_img(a), **kw)
+    t = _fbm(n, n, seed, feat=HI * 2.5, aniso=(0.35, 4.0))
+    a = _ramp(t, [dark, mid, light], [8, 60, 32])
+    for _ in range(size // 2):                                                   # scratches
+        y0, x0 = rng.integers(0, n, 2); L = rng.integers(2 * HI, 5 * HI); sl = rng.uniform(-0.3, 0.3)
+        for i in range(L):
+            yy, xx = int(y0 + i * sl) % n, (x0 + i) % n
+            a[yy, xx] = a[yy, xx] * 0.4 + hexc('#dce0e8') * 0.6
+    g = _fbm(n, n, seed + 5, feat=HI * 2.0)
+    k = np.clip((g - 0.78) / 0.12, 0, 1)[..., None] * 0.7                        # grime
+    a = a * (1 - k) + hexc(grime) * k
+    kw.setdefault('rough', 0.45); kw.setdefault('metal', 0.65)       # satin, so the plate never flares white
+    return Material(name, to_img(_grain(a, seed, 3).astype(np.uint8)), **kw)
 
 
 def _quilt(name, base, line, seed, size=8):
-    """Diamond-quilted padding."""
-    a = np.zeros((size, size, 3), np.uint8)
-    a[:] = hexc(base)
-    for j in range(size):
-        for i in range(size):
-            if (i + j) % size == 0 or (i - j) % size == 0:
-                a[j, i] = hexc(line)
-    return Material(name, to_img(a), rough=0.95)
+    """Diamond-quilted padding: stitched seams, each diamond puffed (lighter in the middle)."""
+    n = size * HI
+    yy, xx = (np.mgrid[0:n, 0:n] + 0.5) / HI
+    d1 = np.abs(((xx + yy) % size) - size / 2); d2 = np.abs(((xx - yy) % size) - size / 2)
+    edge = size / 2 - np.maximum(d1, d2)              # 0 on a seam, larger toward a diamond's middle
+    puff = np.clip(np.minimum(size / 2 - d1, size / 2 - d2) / (size / 4), 0, 1)
+    b, l = hexc(base).astype(float), hexc(line).astype(float)
+    a = b[None, None] * (0.8 + 0.3 * np.sqrt(puff))[..., None]
+    seam = np.clip(1 - (size / 2 - np.maximum(d1, d2)) / 0.45, 0, 1)
+    seam = np.clip(1 - np.minimum(size / 2 - d1, size / 2 - d2) / 0.4, 0, 1)
+    a = a * (1 - seam[..., None]) + l * seam[..., None]
+    a = a * (0.9 + 0.1 * _fbm(n, n, seed, HI * 2))[..., None]
+    return Material(name, to_img(_grain(a, seed, 4).astype(np.uint8)), rough=0.95)
 
 
 def guardian(m, left=True):
@@ -272,7 +331,7 @@ def guardian(m, left=True):
         p = mcp + out * 0.009
         m.ellipsoid(steel, 0.0085, 0.0085, 0.0085, segs=6, rings=4, m=T(*p))
     for y in (-0.04, 0.04):
-        m.rock(brass, 0.004, 15, T(RG + 0.056, y, -0.012), squash=1.0)
+        m.rock(brass, 0.004, 15, T(RG + 0.042, y, -0.012), squash=1.0)
     # wrist lames, overlapping toward the cuff
     w = WRIST
     d, u, v = _frame(ARM_D)
@@ -327,7 +386,7 @@ def guardian(m, left=True):
         m.tube(brass, [lift(p, 0.002) for p in rows[k]], [0.0042] * 19, sides=5)
     for sv in (v0 + 0.08, v1 - 0.1):
         t = (sv - v0) / (v1 - v0)
-        _strap(m, leather, brass, w, ARM_D, sv, (0.062 + 0.012 * t + 0.005 * math.sin(math.pi * t)) * 1.0 + 0.006)
+        _strap(m, leather, brass, w, ARM_D, sv, (0.062 + 0.012 * t + 0.005 * math.sin(math.pi * t)) + 0.0025)
     # an etched band of brass round the middle of the upper plate
     em = [lift(p, 0.003) for p in rows[5][1:8]]
     m.tube(brass, em, [0.0055] * len(em), sides=4)
@@ -352,17 +411,16 @@ def _rot_axis_x2y():
 
 def _rust(name, seed, base=('#3e322e', '#4a3a32', '#2e2624'), rust=('#7a4424', '#9a5a2a', '#5a3420'), amount=0.28,
           size=16, **kw):
-    """Dark iron eaten by orange rust in blotches."""
-    rng = np.random.default_rng(seed)
-    a = paint_noise(size, size, list(base), [45, 35, 20], seed, cluster=1).astype(np.int32)
-    blot = rng.random((size // 2 + 2, size // 2 + 2))
-    blot = np.kron(blot, np.ones((2, 2)))[:size, :size]
-    blot = (blot + np.roll(blot, 1, 0) + np.roll(blot, 1, 1)) / 3
-    r = paint_noise(size, size, list(rust), [45, 35, 20], seed + 1)
-    mask = blot < amount
-    a[mask] = r[mask]
+    """Dark iron eaten by orange rust in soft-edged blotches."""
+    n = size * HI
+    a = _ramp(_fbm(n, n, seed, HI * 1.2), list(base), [45, 35, 20])
+    r = _ramp(_fbm(n, n, seed + 1, HI * 0.8), list(rust), [45, 35, 20])
+    blot = _fbm(n, n, seed + 2, HI * 1.2)
+    thr = np.quantile(blot, amount)
+    k = np.clip((thr - blot) / 0.05 + 0.5, 0, 1)[..., None]
+    a = a * (1 - k) + r * k
     kw.setdefault('rough', 0.6); kw.setdefault('metal', 0.45)
-    return Material(name, to_img(a.astype(np.uint8)), **kw)
+    return Material(name, to_img(_grain(a, seed).astype(np.uint8)), **kw)
 
 
 def _link(m, mat, p, d, w, r, turn):
@@ -438,7 +496,7 @@ def grappler(m, left=True):
     coil = _bands('copper_coil', ['#c87c3e', '#8a4e26', '#d89050', '#6a3a1e'], 33, h=4)
     cloth = _mat('sleeve_cloth', ['#3a302c', '#2e2624', '#463a34'], [45, 35, 20], 34, cluster=2, rough=0.95)
     strap = _mat('strap', ['#1e1614', '#2a1e1a', '#16100e'], [50, 30, 20], 35, rough=0.8)
-    cable = Material('cable', to_img(paint_noise(4, 4, ['#d4a050', '#b88a40'], [60, 40], 36)), rough=0.3, metal=0.7)
+    cable = _mat('cable', ['#d4a050', '#b88a40'], [60, 40], 36, size=4, rough=0.3, metal=0.7)
 
     # the glove: dark leather fingers with a rivet on every proximal segment
     _palm(m, leather_r)
@@ -540,18 +598,19 @@ def grappler(m, left=True):
 
 
 def _runes(name, seed, ground='#2a2040', ink='#9a7ae8', w=16, h=4, glow=(0.5, 0.35, 1.0)):
-    """A band of little glowing glyphs."""
+    """A band of little glowing glyphs (drawn on the design grid, then smoothed so the strokes are clean)."""
     rng = np.random.default_rng(seed)
-    a = np.zeros((h, w, 3), np.uint8)
-    a[:] = hexc(ground)
+    g = np.zeros((h, w))
     for i0 in range(0, w, 4):
-        g = rng.random((h, 3)) < 0.5
-        g[rng.integers(0, h), :] = True
-        for j in range(h):
-            for i in range(3):
-                if g[j, i]:
-                    a[j, i0 + i] = hexc(ink)
-    return Material(name, to_img(a), emissive=glow, emissive_tex=True, rough=0.6)
+        cell = rng.random((h, 3)) < 0.5
+        cell[rng.integers(0, h), :] = True
+        g[:, i0:i0 + 3] = cell
+    big = np.kron(g, np.ones((HI, HI)))
+    k = np.ones(HI // 2) / (HI // 2)
+    big = np.apply_along_axis(lambda r: np.convolve(np.r_[r[-HI:], r, r[:HI]], k, 'same')[HI:-HI], 1, big)
+    big = np.apply_along_axis(lambda r: np.convolve(np.r_[r[-HI:], r, r[:HI]], k, 'same')[HI:-HI], 0, big)
+    a = hexc(ground).astype(float) * (1 - big[..., None]) + hexc(ink).astype(float) * big[..., None]
+    return Material(name, to_img(a.astype(np.uint8)), emissive=glow, emissive_tex=True, rough=0.6)
 
 
 def arcanist(m, left=True):
@@ -563,16 +622,16 @@ def arcanist(m, left=True):
     nails = _mat('nails', ['#3a2a3a', '#2a1e2a'], [60, 40], 40, size=4, rough=0.4)
     glove = _mat('half_glove', ['#5a3a7a', '#6a4a8e', '#4a3068', '#7a58a0'], [40, 30, 20, 10], 41, rough=0.7)
     gold = _mat('gold', ['#d4a84a', '#e8c464', '#a07c30'], [50, 30, 20], 34, size=4, rough=0.25, metal=0.85)
-    crystal = Material('focus_crystal', to_img(paint_noise(4, 4, ['#b89aff', '#8a5ae8', '#e0d0ff'], [40, 40, 20], 42)),
+    crystal = Material('focus_crystal', _soft_img(['#b89aff', '#8a5ae8', '#e0d0ff'], 42, 4),
                        emissive=(0.65, 0.4, 1.0), emissive_tex=True, rough=0.1)
-    gem2 = Material('ring_gem', to_img(paint_noise(4, 4, ['#4ae0c8', '#2aa898', '#a0fff0'], [40, 40, 20], 35)),
+    gem2 = Material('ring_gem', _soft_img(['#4ae0c8', '#2aa898', '#a0fff0'], 35, 4),
                     emissive=(0.2, 0.8, 0.7), emissive_tex=True, rough=0.2)
     bracer = _mat('arc_bracer', ['#3a2a22', '#46342a', '#2e221c'], [45, 35, 20], 43, rough=0.8)
     runes = _runes('rune_plate', 44, glow=(0.8, 0.55, 1.4))
     hem_runes = _runes('hem_runes', 45, ground='#2c2244', ink='#d4a84a', glow=(0.35, 0.25, 0.05))
     robe = _mat('robe', ['#2e2448', '#33284e', '#3a2e5a', '#261e3c'], [40, 30, 20, 10], 36, cluster=2, rough=0.95)
     inner = _mat('inner_sleeve', ['#1e1a2a', '#26203a', '#181420'], [50, 30, 20], 46, rough=0.95)
-    vial = Material('vial', to_img(paint_noise(4, 4, ['#ff6a8a', '#ff9ab0', '#c83a5a'], [50, 30, 20], 47)),
+    vial = Material('vial', _soft_img(['#ff6a8a', '#ff9ab0', '#c83a5a'], 47, 4),
                     emissive=(0.9, 0.25, 0.4), emissive_tex=True, rough=0.1)
     glass = _mat('vial_glass', ['#c8d8e0', '#a8bcc8'], [60, 40], 48, size=4, rough=0.1, metal=0.2)
     # the half glove: palm and proximal finger segments in violet leather, bare beyond, dark nails
@@ -677,10 +736,89 @@ CLASSES = {'guardian': guardian, 'grappler': grappler, 'arcanist': arcanist}
 _EXTRA = []          # extra nodes a class adds beside the fist (the grappler's detachable hook)
 
 
+def _parts(m):
+    """Connected pieces of the mesh (triangles sharing a corner), across materials: (tris (n,3,3), label per tri,
+    [(mat, index in its group)] per tri)."""
+    tris, ref = [], []
+    for mat, (pos, _uv) in m.groups.items():
+        P = np.asarray(pos, float).reshape(-1, 3, 3)
+        tris.append(P); ref += [(mat, i) for i in range(len(P))]
+    T_ = np.concatenate(tris)
+    parent = np.arange(len(T_))
+
+    def root(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+    seen = {}
+    for i, k in enumerate(map(tuple, np.round(T_.reshape(-1, 3) / 1e-5).astype(np.int64))):
+        if k in seen:
+            a, b = root(i // 3), root(seen[k])
+            if a != b:
+                parent[a] = b
+        else:
+            seen[k] = i // 3
+    return T_, np.array([root(i) for i in range(len(T_))]), ref
+
+
+_BARY = np.array([[1 / 3, 1 / 3, 1 / 3], [.6, .2, .2], [.2, .6, .2], [.2, .2, .6], [.5, .5, 0], [0, .5, .5], [.5, 0, .5],
+                  [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+
+
+def _seat(m, small=600, reach=0.03, sink=0.0006):
+    """Small pieces (rivets, studs, buckles, knots, bands) that ended up hovering off the surface they belong on are
+    moved straight onto it, just sunk in, so nothing floats beside the glove."""
+    T_, lab, ref = _parts(m)
+    S = np.einsum('kj,njd->nkd', _BARY, T_)
+    for c in np.unique(lab):
+        mine = lab == c
+        if mine.sum() > small:
+            continue
+        a = S[mine].reshape(-1, 3)
+        lo, hi = a.min(0) - reach, a.max(0) + reach
+        o = S[~mine].reshape(-1, 3)
+        o = o[np.all((o > lo) & (o < hi), axis=1)]
+        if not len(o):
+            continue
+        best, gap, pa, po = None, 1e9, None, None
+        for i in range(0, len(a), 256):
+            d2 = ((a[i:i + 256, None, :] - o[None, :, :]) ** 2).sum(-1)
+            j = np.unravel_index(np.argmin(d2), d2.shape)
+            if d2[j] < gap:
+                gap, pa, po = d2[j], a[i + j[0]], o[j[1]]
+        gap = math.sqrt(gap)
+        if gap <= sink or gap > reach:
+            continue
+        shift = (po - pa) * (gap + sink) / gap
+        for t in np.where(mine)[0]:
+            mat, i = ref[t]
+            pos = m.groups[mat][0]
+            for q in range(3):
+                pos[3 * i + q] = np.asarray(pos[3 * i + q], float) + shift
+
+
+def _wrist_sides(m, wr, ad, small=0.04):
+    """Which triangles go to the forearm node: past WRIST_CUT along the arm. A small piece (a rivet, a band, a lame)
+    goes whole to the side its middle is on, so bending the wrist never tears it in two."""
+    T_, lab, ref = _parts(m)
+    along = np.einsum('nkd,d->nk', T_ - wr, ad)
+    far = along.mean(1) > WRIST_CUT
+    for c in np.unique(lab):
+        mine = lab == c
+        al = along[mine]
+        if al.max() - al.min() < small:
+            far[mine] = al.mean() > WRIST_CUT
+    out = {mat: [False] * (len(g[0]) // 3) for mat, g in m.groups.items()}
+    for t, (mat, i) in enumerate(ref):
+        out[mat][i] = bool(far[t])
+    return out
+
+
 def hand(cls, mirror=False):
     m = Mesh('Hand', outline=OUT, smooth=False)
     _EXTRA.clear()
     CLASSES[cls](m, not mirror)
+    _seat(m)
     if mirror:
         for g in m.groups.values():
             pos, uv = g
@@ -694,11 +832,11 @@ def hand(cls, mirror=False):
     wr = WRIST * np.array([-1.0 if mirror else 1.0, 1.0, 1.0])
     ad = ARM_D * np.array([-1.0 if mirror else 1.0, 1.0, 1.0])
     fa = Mesh('Forearm', outline=OUT, smooth=False)
+    side_of = _wrist_sides(m, wr, ad)
     for mat, (pos, uv) in list(m.groups.items()):
         keep_p, keep_u, arm_p, arm_u = [], [], [], []
         for t in range(0, len(pos), 3):
-            c = (pos[t] + pos[t + 1] + pos[t + 2]) / 3.0
-            far = float(np.dot(c - wr, ad)) > WRIST_CUT
+            far = side_of[mat][t // 3]
             (arm_p if far else keep_p).extend([pos[t] - wr, pos[t + 1] - wr, pos[t + 2] - wr] if far else pos[t:t + 3])
             (arm_u if far else keep_u).extend(uv[t:t + 3])
         m.groups[mat] = (keep_p, keep_u)
@@ -714,8 +852,8 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'models', 'hands')
     os.makedirs(out, exist_ok=True)
     for c in CLASSES:
-        write_glb(os.path.join(out, f'hand_{c}_r.glb'), hand(c, True), [])
-        write_glb(os.path.join(out, f'hand_{c}_l.glb'), hand(c, False), [])
+        write_glb(os.path.join(out, f'hand_{c}_r.glb'), hand(c, True), [], smooth_tex=True)
+        write_glb(os.path.join(out, f'hand_{c}_l.glb'), hand(c, False), [], smooth_tex=True)
         print(c)
 
 

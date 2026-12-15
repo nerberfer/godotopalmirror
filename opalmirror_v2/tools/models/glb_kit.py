@@ -321,12 +321,14 @@ def outline_tris(pos, width):
 
 
 # ----------------------------------------------------------------- writer
-def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0)):
+def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=False):
+    """smooth_tex: filtered, mipmapped textures (finely drawn ones) instead of crisp nearest-neighbour texels."""
+    filt = {"magFilter": 9729, "minFilter": 9987} if smooth_tex else {"magFilter": 9728, "minFilter": 9728}
     bin_ = bytearray()
     J = {"asset": {"version": "2.0", "generator": "opalmirror glb_kit.py"}, "scene": 0,
          "scenes": [{"nodes": [0]}], "nodes": [], "meshes": [], "materials": [], "accessors": [],
          "bufferViews": [], "buffers": [], "textures": [], "images": [],
-         "samplers": [{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}],
+         "samplers": [dict(filt, wrapS=10497, wrapT=10497)],
          "extensionsUsed": ["KHR_materials_unlit", "KHR_materials_emissive_strength"]}
 
     def view(data, target=None):

@@ -66,7 +66,7 @@ func set_class(cls: String) -> void:
 	_cls = cls
 	if _hand_r:
 		_hand_r.queue_free()
-	_hand_r = _load(HANDS % [cls, "r"])
+	_hand_r = _load(HANDS % [cls, "r"], true)
 	_forearm = null
 	if _hand_r:
 		add_child(_hand_r)
@@ -186,7 +186,7 @@ func build_shield(equipped: Dictionary) -> void:
 		gem.mesh = sm
 		gem.position = Vector3(0, 0.026, 0.1)      # on the emblem's boss
 		_shield_parts.add_child(gem)
-	var hl := _load(HANDS % [_cls, "l"])
+	var hl := _load(HANDS % [_cls, "l"], true)
 	if hl:
 		_shield_parts.add_child(hl)
 		hl.position = GRIP
@@ -230,7 +230,7 @@ func _build_left() -> void:
 	has_arm = _cls == "grappler"
 	_arm_root.visible = has_arm
 	if has_arm:
-		var arm := _load(HANDS % [_cls, "l"])
+		var arm := _load(HANDS % [_cls, "l"], true)
 		if arm:
 			_arm_root.add_child(arm)
 			_hook = arm.find_child("Hook", true, false)
@@ -240,17 +240,18 @@ func _q(deg: Vector3) -> Quaternion:
 	return Quaternion.from_euler(deg * (PI / 180.0))
 
 
-func _load(path: String) -> Node3D:
+## smooth: the hands' finely drawn textures are filtered (the shields keep crisp texels).
+func _load(path: String, smooth := false) -> Node3D:
 	if not ResourceLoader.exists(path):
 		push_warning("Offhand3D: missing " + path)
 		return null
 	var n := (load(path) as PackedScene).instantiate() as Node3D
-	_prep(n, null)
+	_prep(n, null, smooth)
 	return n
 
 
-## Crisp texels; rusted parts look it; shield materials kept for the flash.
-func _prep(n: Node, item) -> void:
+## Crisp texels (or filtered, for the hands); rusted parts look it; shield materials kept for the flash.
+func _prep(n: Node, item, smooth := false) -> void:
 	var tint := Color.WHITE
 	if item != null and item.get("rusted", false):
 		tint = ItemDB.RUST_TINT
@@ -263,7 +264,8 @@ func _prep(n: Node, item) -> void:
 			if not (src is StandardMaterial3D):
 				continue
 			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if smooth \
+					else BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			mat.albedo_color = mat.albedo_color * tint
 			mi.set_surface_override_material(s, mat)
 			# the flash lights the shield's own surfaces (not its outline, nor parts that already glow)
