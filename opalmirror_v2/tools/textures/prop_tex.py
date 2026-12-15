@@ -22,3 +22,12 @@ a = (a - mean) * (1 - wash) + base                        # the variation, scale
 Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).quantize(colours, dither=Image.Dither.NONE).convert('RGB').save(out)
 # wood.png: Wood049 (grey weathered timber), its own colour, variation lifted, 8 colours.
 #   python3 prop_tex.py <Wood049_1K-PNG_Color.png> wood.png 1.5 -0.5 8 own
+# fern_leaf/fern_leaf_<colour>.png (the greens for tools/kit/fern_build.py, one per fern species):
+#   LeafSet022 (ambientCG), cropped to leaf surface beside a midrib, away from the edge:
+#   PIL: Image.open('LeafSet022_1K-JPG_Color.jpg').crop((850, 140, 890, 290)).save('leaf_crop.png')
+#   python3 prop_tex.py leaf_crop.png fern_leaf/fern_leaf_moss.png 0.8 0.0 8 96,124,74    (broad)
+#   python3 prop_tex.py leaf_crop.png fern_leaf/fern_leaf_sage.png 0.8 0.0 8 106,134,96   (sword)
+#   python3 prop_tex.py leaf_crop.png fern_leaf/fern_leaf_jade.png 0.8 0.0 8 84,128,94    (lacy)
+#   python3 prop_tex.py leaf_crop.png fern_leaf/fern_leaf_olive.png 0.8 0.0 8 108,116,84  (plume; greyed:
+#     Noah, 2026-12-15: 112,122,68 read too bright and yellow, and torchlight warms it further)
+#   python3 prop_tex.py leaf_crop.png fern_leaf/fern_leaf_pine.png 0.8 0.0 8 70,106,86    (lady)
