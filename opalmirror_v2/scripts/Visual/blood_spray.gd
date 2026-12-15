@@ -31,8 +31,10 @@ var _spattered := false          # the patter of drops landing plays once, at th
 
 
 ## pos: contact point. dir: where the blood flies (world). power: ~1 for a normal hit.
-## floor_y: height droplets land at (the enemy's feet).
-static func spawn(from: Node3D, pos: Vector3, dir: Vector3, power: float, color: Color, floor_y: float) -> void:
+## floor_y: height droplets land at (the enemy's feet). flash: false skips the white contact
+## flash (melee hits draw a HitSlash there instead).
+static func spawn(from: Node3D, pos: Vector3, dir: Vector3, power: float, color: Color, floor_y: float,
+		flash: bool = true) -> void:
 	if not from.is_inside_tree():
 		return
 	var layer := from.get_tree().get_first_node_in_group("WorldTextLayer") as Control
@@ -45,6 +47,8 @@ static func spawn(from: Node3D, pos: Vector3, dir: Vector3, power: float, color:
 		return
 	var b := BloodSpray.new()
 	b._setup(cam, pos, dir, power, color, floor_y)
+	if not flash:
+		b._flash_t = 0.0
 	layer.add_child(b)
 	layer.move_child(b, 0)                       # under damage numbers
 
