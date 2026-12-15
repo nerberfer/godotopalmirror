@@ -8,6 +8,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - Before working, fetch and bring `Drayton's-Branch` up to date with `origin/playtest` if playtest has new commits (Noah's work).
 - Drayton pulls with GitHub Desktop on Windows, at 2560x1440. To get playtest work, Noah merges `playtest` into his branch; a plain pull won't bring it.
 - Never commit `.import` churn or a `project.godot` rewritten by the editor. Discard it (`git checkout -- opalmirror_v2/assets`).
+- Texture imports keep `detect_3d/compress_to=0` (also the project default in `[importer_defaults]`). With 1, the editor switches a texture to VRAM compression the first time it shows it in 3D (a .glb thumbnail is enough) and rewrites its .import, which headless imports never do; that was the recurring .import churn on Drayton's machine (Dec 15 2026). Pixel-art textures stay lossless. `project.godot` is kept in the 4.8 editor's own layout (multi-line input events) so the editor doesn't rewrite it.
 - Keep Godot runs few and targeted: they are slow and cost tokens. Prefer `check_all` plus one test or screenshot that covers the change.
 
 ## Engine
