@@ -876,11 +876,15 @@ func _setup() -> void:
 					if e != 0.0 and OS.get_environment("UPDOOR") != "":
 						shots.clear()
 						for d in sp.doors:
-							if d.get("upper", false):
+							if d.get("upper", false) or OS.get_environment("UPDOOR") == "all":
 								var nrm: Vector3 = d.normal
 								shots.append([d.pos + nrm * 5.0 + Vector3.UP * 1.7, d.pos + Vector3.UP * 1.5])     # from the hallway
 								shots.append([d.pos - nrm * 4.5 + Vector3.UP * 1.7, d.pos + Vector3.UP * 1.5])     # from the mezzanine
 								shots.append([d.pos - nrm * 1.0 + (nrm.cross(Vector3.UP)) * 2.5 + Vector3.UP * 1.7, d.pos + nrm * 1.0 + Vector3.UP * 1.0])   # beside it, looking through
+								shots.append([d.pos - nrm * 2.2 + Vector3.UP * 1.7, d.pos + Vector3.UP * 2.0])     # close, from inside
+								if OS.get_environment("UPDOOR_ARCH") != "":
+									shots.append([d.pos - nrm * 1.2 + Vector3.UP * 1.7, d.pos + Vector3.UP * 4.2])     # up at the arch, from just inside
+									shots.append([d.pos - nrm * 0.6 + (nrm.cross(Vector3.UP)) * 1.0 + Vector3.UP * 1.0, d.pos - (nrm.cross(Vector3.UP)) * 1.0 + Vector3.UP * 3.6])   # across, up under it
 					elif e != 0.0:
 						shots.clear()
 						shots.append([c - ax * e * (hl - 2.5) + Vector3.UP * 1.7, c + ax * e * hl + Vector3.UP * 4.0])     # toward the stair and its doors

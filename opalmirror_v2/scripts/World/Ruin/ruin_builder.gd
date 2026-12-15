@@ -17,6 +17,8 @@ const KIT := "res://assets/models/kit/"
 const TEX := "res://assets/textures/ruin/"
 const DOOR_H := 4.0
 const HALL_SPRING := 4.0
+const ARCH_CUTS := 24          # wall points across a doorway, so its edge follows the arch
+const MOUTH_KEEP := 1.6          # a hallway keeps its full width this far from each doorway
 const REPEAT_M := 4.0
 const ARCH_H := 2.43        # the kit's arcade arch, springing line to crown (outer edge)
 const TORCH_H := 2.3        # torches sit this high on whatever they're fixed to
@@ -839,7 +841,11 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 				for e in [al - hl[1], al + hl[1]]:
 					if e > 0.05 and e < len - 0.05:
 						cuts.append(e)
-				for e in [al - hl[1] * 0.5, al, al + hl[1] * 0.5]:     # (so an arch's curve has points)
+				# points across the opening so the wall's edge follows the arch: with only a few,
+				# the straight runs between them sagged below the frame's soffit and the wall
+				# showed as a band inside the arch (Noah, Dec 15 2026)
+				for q in range(1, ARCH_CUTS):
+					var e: float = al - hl[1] + 2.0 * hl[1] * q / ARCH_CUTS
 					if e > 0.05 and e < len - 0.05:
 						cuts.append(e)
 		cuts.sort()
@@ -909,7 +915,9 @@ func _hole_top(hole: Dictionary, p: Vector2) -> float:
 	var u := absf((p - hole.o).dot(hole.t))
 	if hole.kind == "inset":
 		return hole.top
-	return door_arch_y(u) - 0.06          # just inside the frame's soffit: hidden by the frame
+	# up inside the frame's arch, so it's hidden there. (It stopped 6 cm below the soffit: the
+	# wall hung under the arch as a fin, and the soffit read as wall: Noah, Dec 15 2026.)
+	return door_arch_y(u) + 0.08
 
 
 ## The kit doorway's opening: height of its pointed arch's underside at distance u from the
@@ -1675,7 +1683,8 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 	var tb := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
 	for k in n_tw:
 		if k != notch:
-			_kit("terrace_wall", Transform3D(tb, at.call(split, -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2)))
+			# (a little low: its top was level with the terrace floor and the two flickered)
+			_kit("terrace_wall", Transform3D(tb, at.call(split, -n_tw * 4.2 * 0.5 + (k + 0.5) * 4.2, -0.03)))
 	# the chest: up the stair nearest the middle, then CHEST_CLEAR on across the terrace
 	if not flights.is_empty():
 		var fc: Array = flights[0]
@@ -2860,6 +2869,17 @@ func _hall(l: Dictionary) -> void:
 	hws_r.resize(path.size())
 	hws_l.fill(hw)
 	hws_r.fill(hw)
+	# its full width kept out of each doorway (the mouth of a hallway pulled narrower put its
+	# wall across the opening, inside the frame: Noah, Dec 15 2026)
+	var keep := []
+	var along := 0.0
+	var from_start := PackedFloat32Array()
+	for i in path.size():
+		if i > 0:
+			along += Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length()
+		from_start.append(along)
+	for i in path.size():
+		keep.append(from_start[i] < MOUTH_KEEP or along - from_start[i] < MOUTH_KEEP)
 	for _pass in 12:
 		var changed := false
 		for i in range(1, path.size()):
@@ -2874,9 +2894,11 @@ func _hall(l: Dictionary) -> void:
 				var e_run := Vector2(eb.x - ea.x, eb.z - ea.z)
 				var bad := e_run.dot(c_run) < c_run.length_squared() * 0.25   # folded back or crushed
 				bad = bad or (rise > 0.02 and e_run.length() < rise / 0.84)
-				if bad and (arr[i - 1] > 0.45 or arr[i] > 0.45):
-					arr[i - 1] = maxf(arr[i - 1] * 0.85, 0.45)
-					arr[i] = maxf(arr[i] * 0.85, 0.45)
+				if bad and ((arr[i - 1] > 0.45 and not keep[i - 1]) or (arr[i] > 0.45 and not keep[i])):
+					if not keep[i - 1]:
+						arr[i - 1] = maxf(arr[i - 1] * 0.85, 0.45)
+					if not keep[i]:
+						arr[i] = maxf(arr[i] * 0.85, 0.45)
 					changed = true
 				if side < 0.0:
 					hws_l = arr

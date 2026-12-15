@@ -21,6 +21,7 @@ const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern 
 
 const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
 const TIER_H := 3.0
+const HALL_STUB := 2.0        # a hallway runs straight this far out of each doorway (less on short ones)
 const NAVE_MEZZ_D := 5.2      # a nave mezzanine's depth (RuinBuilder builds it)           # one level up: a great hall's terrace
 const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
 const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
@@ -929,18 +930,29 @@ func _route(li: int) -> void:
 func _route_between(da: Dictionary, db: Dictionary) -> Array:
 	var p0: Vector3 = da.pos
 	var p3: Vector3 = db.pos
-	var run := _xz(p0).distance_to(_xz(p3))
+	# a short straight run out of each doorway before the curve, so a hallway that turns
+	# hard (two doorways near a room's corner) doesn't swing its wall across the opening
+	var stub := clampf(_xz(p0).distance_to(_xz(p3)) * 0.12, 0.0, HALL_STUB)
+	var s0: Vector3 = p0 + da.normal * stub
+	var s3: Vector3 = p3 + db.normal * stub
+	var run := _xz(s0).distance_to(_xz(s3))
 	var reach := run * 0.38
-	var p1: Vector3 = p0 + da.normal * reach
-	var p2: Vector3 = p3 + db.normal * reach
+	var p1: Vector3 = s0 + da.normal * reach
+	var p2: Vector3 = s3 + db.normal * reach
 	# the curve, finely sampled, with its length so far at each sample
 	var dense := PackedVector3Array()
 	var acc := PackedFloat32Array()
 	var total := 0.0
+	var line := []
+	for k in 6:
+		line.append(p0.lerp(s0, k / 6.0))
 	for k in 121:
-		var q := p0.bezier_interpolate(p1, p2, p3, k / 120.0)
-		if k > 0:
-			total += _xz(q).distance_to(_xz(dense[k - 1]))
+		line.append(s0.bezier_interpolate(p1, p2, s3, k / 120.0))
+	for k in range(1, 7):
+		line.append(s3.lerp(p3, k / 6.0))
+	for q: Vector3 in line:
+		if not dense.is_empty():
+			total += _xz(q).distance_to(_xz(dense[dense.size() - 1]))
 		dense.append(q)
 		acc.append(total)
 	# the climb as flights of whole steps with level landings between, level at both ends
@@ -977,7 +989,7 @@ func _route_between(da: Dictionary, db: Dictionary) -> Array:
 	var path := PackedVector3Array()
 	var di := 1
 	for sd: float in marks:
-		while di < 120 and acc[di] < sd:
+		while di < dense.size() - 1 and acc[di] < sd:
 			di += 1
 		var t := clampf((sd - acc[di - 1]) / maxf(acc[di] - acc[di - 1], 0.0001), 0.0, 1.0)
 		var q := dense[di - 1].lerp(dense[di], t)
