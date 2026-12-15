@@ -127,15 +127,15 @@ const SHAPES := {
 		},
 		"mirror": "cleave", "whoosh": "whoosh_rl",
 	},
-	"splitter": {  # hatchet finisher: whipped up overhead from the right, chopped straight down the centre
+	"splitter": {  # hatchet finisher: raised high, head back over the shoulder, chopped down through the centre
 		"from": Vector2(2, 58), "to": Vector2(-2, -52), "width": 12.0,
-		"wind": [Vector2(-96, -110), -14.0, 1.16, 1.0, -20.0, 0.0, 0.85],
-		"strike": [Vector2(-112, 58), -50.0, 1.04, 1.0, 30.0, -20.0, 1.0],
-		"follow": [Vector2(-116, 98), -52.0, 1.0, 1.0, 18.0, -10.0, 0.9],
+		"wind": [Vector2(-95, -160), -25.0, 1.12, 1.0, -20.0, 0.0, 0.85],
+		"strike": [Vector2(-125, -45), -55.0, 1.04, 1.0, 30.0, -10.0, 1.15],
+		"follow": [Vector2(-130, -15), -56.0, 1.0, 1.0, 20.0, -10.0, 1.0],
 		"path": {
-			"wind": [[Vector2(-80, -70), -25.0, 1.1, 1.0, 0.0, 0.0, 0.9]],
-			"strike": [[Vector2(-100, -60), -35.0, 1.12, 1.0, 35.0, -20.0, 1.15], [Vector2(-108, 0), -40.0, 1.08, 1.0, 45.0, -20.0, 1.3]],
-			"follow": [[Vector2(-118, 110), -58.0, 1.0, 1.0, 15.0, -10.0, 0.88]],
+			"wind": [[Vector2(-80, -100), -15.0, 1.06, 1.0, 0.0, 0.0, 0.9]],
+			"strike": [[Vector2(-110, -140), -45.0, 1.1, 1.0, 25.0, -10.0, 1.1], [Vector2(-120, -90), -50.0, 1.08, 1.0, 35.0, -10.0, 1.3]],
+			"follow": [[Vector2(-130, -5), -58.0, 1.0, 1.0, 20.0, -10.0, 1.0]],
 		},
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
