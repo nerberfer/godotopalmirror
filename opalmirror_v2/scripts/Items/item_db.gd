@@ -596,25 +596,66 @@ const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "
 	"toxic_wake": ["slide"], "glacial_run": ["slide"], "frostglide": ["dash", "slide"],
 	"thunderfall": ["jump"], "needlepoint": ["dash"], "vein_runner": ["dash", "slide"]}
 
-## Move ("dash", "jump", "slide", "encore") -> the themes of the kit's effects attached to it, in
-## theme order: combo affixes with that move and a theme, and legendary properties of that move.
-static func move_themes(equipped: Dictionary) -> Dictionary:
+## Move ("dash", "jump", "slide", "encore") -> its themed effects in the kit, as [theme, text]
+## pairs in theme order: combo affixes with that move and a theme (text with the rolled value),
+## and legendary properties of that move ("Name: what it does").
+static func move_effects(equipped: Dictionary) -> Dictionary:
 	var found := {}
 	for slot in equipped:
 		var it = equipped[slot]
 		if not (it is Dictionary) or it.is_empty():
 			continue
 		for a in it.get("affixes", []):
-			var mv: String = COMBO_AFFIXES.get(a.id, {}).get("move", "")
+			var ca: Dictionary = COMBO_AFFIXES.get(a.id, {})
+			var mv: String = ca.get("move", "")
 			if mv != "" and AFFIX_THEMES.has(a.id):
-				_add_role(found, [mv, AFFIX_THEMES[a.id][0]])
+				var v: float = float(a.get("v", ca.max))
+				found.get_or_add(mv, []).append([AFFIX_THEMES[a.id][0], String(ca.text) % v])
 		var pr: String = it.get("prop", "")
 		if PROP_MOVES.has(pr):
 			for mv in PROP_MOVES[pr]:
-				_add_role(found, [mv, LEGENDARY_PROPS[pr].theme])
-	var out := {}
+				found.get_or_add(mv, []).append([LEGENDARY_PROPS[pr].theme, "%s: %s" % [LEGENDARY_PROPS[pr].name, LEGENDARY_PROPS[pr].text]])
 	for mv in found:
-		out[mv] = sorted_themes(found[mv])
+		found[mv].sort_custom(func(x, y): return THEME_ORDER.find(x[0]) < THEME_ORDER.find(y[0]))
+	return found
+
+## Move -> the themes of its effects (move_effects), each once, in theme order.
+static func move_themes(equipped: Dictionary) -> Dictionary:
+	var out := {}
+	var fx := move_effects(equipped)
+	for mv in fx:
+		var th: Array = []
+		for e in fx[mv]:
+			if not th.has(e[0]):
+				th.append(e[0])
+		out[mv] = th
+	return out
+
+## Every themed effect the character has, from Game.stats (gear plus F1 test effects), as
+## [theme, text, tooltip or ""] in theme order: gem on-hit effects, themed combo affixes
+## (infusions, triggers), amplifiers and legendary properties (name; the tooltip says what it does).
+const _AMP_PCT := ["burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct"]
+static func kit_effects(st: Dictionary) -> Array:
+	var out: Array = []
+	if float(st.get("burn", 0.0)) > 0.0: out.append(["burn", "Hits burn for %d%%" % (st.burn * 100.0), ""])
+	if float(st.get("poison", 0.0)) > 0.0: out.append(["poison", "Hits poison (%.1f/s a stack)" % st.poison, ""])
+	if float(st.get("charge", 0.0)) > 0.0: out.append(["charge", "Hits charge, arcs %d%%" % (st.charge * 100.0), ""])
+	if float(st.get("slow", 0.0)) > 0.0: out.append(["chill", "Hits chill %d%%" % (st.slow * 100.0), ""])
+	if float(st.get("lifesteal", 0.0)) > 0.0: out.append(["blood", "Lifesteal %d%%" % (st.lifesteal * 100.0), ""])
+	if float(st.get("heal_on_kill", 0.0)) > 0.0: out.append(["blood", "Heal %d on kill" % st.heal_on_kill, ""])
+	var combo: Dictionary = st.get("combo", {})
+	for id in combo:
+		if AFFIX_THEMES.has(id) and COMBO_AFFIXES.has(id) and float(combo[id]) > 0.0:
+			out.append([AFFIX_THEMES[id][0], String(COMBO_AFFIXES[id].text) % float(combo[id]), ""])
+	for id in AFFIX_THEMES:
+		if AFFIXES.has(id) and AFFIX_SLOTS.has(id) and float(st.get(id, 0.0)) > 0.0:
+			var v: float = float(st[id]) * (100.0 if id in _AMP_PCT else 1.0)
+			out.append([AFFIX_THEMES[id][0], String(AFFIXES[id][0]) % v, ""])
+	for id in st.get("props", {}):
+		if LEGENDARY_PROPS.has(id):
+			var pr: Dictionary = LEGENDARY_PROPS[id]
+			out.append([pr.theme, pr.name, pr.text])
+	out.sort_custom(func(x, y): return THEME_ORDER.find(x[0]) < THEME_ORDER.find(y[0]))
 	return out
 
 ## Themes in display order.
