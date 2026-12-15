@@ -8,8 +8,10 @@ class_name HitSlash
 ## then warm white, pale gold, gold, and from OPAL_FROM a saturated opal fire (cyan, violet,
 ## pink bands drifting along the blade, a tinted core and a violet edge, so it never reads as
 ## white). Size and thickness grow with it; a glow from GLOW_FROM, a crossing cut from
-## CROSS_FROM, light streaks flying out from the opal tier and a third cut from THIRD_FROM. The hit grade scales it a
-## little and a Flawless adds a glint; a finisher is a touch bigger and always crossed.
+## RING_FROM an impact ring bursting out of the cut, light streaks flying out from the opal tier
+## and from FLARE_FROM a flare at the blade's tip (Drayton: one slash, other indicators instead of
+## more cuts). The hit grade scales it a
+## little and a Flawless adds a glint; a finisher is a touch bigger and always rings.
 ##
 ## Like BloodSpray it is anchored in the world but drawn on the HUD's full-resolution overlay
 ## (group "WorldTextLayer"), so it stays crisp and always shows on top of the enemy, sprite
@@ -43,8 +45,9 @@ const OPAL_BANDS := [Color(0.18, 0.78, 1.0), Color(0.55, 0.38, 1.0), Color(1.0, 
 const C_EDGE := Color(0.03, 0.02, 0.05, 0.5)
 const C_EDGE_OPAL := Color(0.16, 0.04, 0.26, 0.75)
 const GLOW_FROM := 2.2
-const CROSS_FROM := 3.0
-const THIRD_FROM := 4.5
+const RING_FROM := 3.0           # an impact ring bursts out of the cut (a finisher always gets one)
+const RING_TIME := 0.32
+const FLARE_FROM := 4.5          # a flare at the blade's tip
 const BLAZE_FROM := 5.5          # more streaks, brighter glow
 
 static var _glow_tex: Texture2D
@@ -193,15 +196,10 @@ func _draw() -> void:
 	if _mult >= GLOW_FROM:
 		_glow(center, ang, len_px, alpha, clampf((_mult - GLOW_FROM) / (BLAZE_FROM - GLOW_FROM), 0.15, 1.0))
 	_slash(center, ang, len_px * grow, width, reveal, alpha)
-	if _finisher or _mult >= CROSS_FROM:
-		# a crossing cut, a beat behind the first
-		var r2 := clampf((_age - DRAW_TIME * 0.6) / DRAW_TIME, 0.0, 1.0)
-		if r2 > 0.0:
-			_slash(center, ang + deg_to_rad(-70.0) * _bow, len_px * 0.8 * grow, width * 0.75, r2, alpha, -1.0)
-	if _mult >= THIRD_FROM:
-		var r3 := clampf((_age - DRAW_TIME * 1.2) / DRAW_TIME, 0.0, 1.0)
-		if r3 > 0.0:
-			_slash(center, ang + deg_to_rad(62.0) * _bow, len_px * 0.62 * grow, width * 0.6, r3, alpha)
+	if (_finisher or _mult >= RING_FROM) and reveal >= 1.0:
+		_ring(center, ang, len_px)
+	if _mult >= FLARE_FROM and reveal >= 1.0:
+		_flare(center + Vector2.from_angle(ang) * len_px * 0.46, len_px, alpha)
 	if _opal and reveal >= 1.0:
 		_streaks(center, len_px, alpha)
 	if _flawless and reveal >= 1.0:
@@ -209,17 +207,58 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## An impact ring bursting out of the cut, flattened along it, thinning as it grows.
+func _ring(center: Vector2, ang: float, len_px: float) -> void:
+	var t := clampf((_age - DRAW_TIME) / RING_TIME, 0.0, 1.0)
+	if t >= 1.0:
+		return
+	var e := 1.0 - pow(1.0 - t, 3.0)
+	var r := len_px * lerpf(0.25, 0.85, e)
+	var c := _col(0.5, (1.0 - t) * 0.9)
+	draw_set_transform(center, ang, Vector2(1.0, 0.5))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, c, maxf(len_px * 0.05 * (1.0 - t), 1.5), true)
+
+
+## A flare at the blade's tip: a bright point with long thin rays that spin out and fade.
+func _flare(at: Vector2, len_px: float, alpha: float) -> void:
+	var t := clampf((_age - DRAW_TIME) / (LIFE - DRAW_TIME), 0.0, 1.0)
+	var a := alpha * (1.0 - t * 0.8)
+	var r := len_px * 0.34 * (0.7 + 0.5 * (1.0 - pow(1.0 - minf(t * 3.0, 1.0), 2.0)))
+	var c := _col(0.95, a)
+	_glow_at(at, len_px * 0.22, Color(c.r, c.g, c.b, a * 0.6))
+	draw_set_transform(at, 0.4 * _bow + t * 0.8, Vector2.ONE)
+	for i in 4:
+		var d := Vector2.from_angle(PI * 0.5 * i)
+		var side := Vector2(-d.y, d.x) * r * 0.06
+		draw_colored_polygon(PackedVector2Array([d * r, side, Vector2.ZERO, -side]), c)
+		var d2 := Vector2.from_angle(PI * 0.5 * i + PI * 0.25)
+		var side2 := Vector2(-d2.y, d2.x) * r * 0.04
+		draw_colored_polygon(PackedVector2Array([d2 * r * 0.45, side2, Vector2.ZERO, -side2]), c)
+	draw_circle(Vector2.ZERO, r * 0.1, Color(1.0, 1.0, 1.0, a))
+
+
+func _glow_at(at: Vector2, r: float, c: Color) -> void:
+	_make_glow()
+	draw_set_transform(at, 0.0, Vector2.ONE)
+	draw_texture_rect(_glow_tex, Rect2(-r, -r, r * 2.0, r * 2.0), false, c)
+
+
+static func _make_glow() -> void:
+	if _glow_tex != null:
+		return
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+	_glow_tex = ImageTexture.create_from_image(img)
+
+
 ## A soft glow behind the cut, in its colour, stretched along it.
 func _glow(center: Vector2, ang: float, len_px: float, alpha: float, power: float) -> void:
-	if _glow_tex == null:
-		var n := 64
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
-				var a := clampf(1.0 - d, 0.0, 1.0)
-				img.set_pixel(x, y, Color(1, 1, 1, a * a))
-		_glow_tex = ImageTexture.create_from_image(img)
+	_make_glow()
 	var c := _col(0.6, 1.0)
 	c.a = alpha * lerpf(0.25, 0.55, power)
 	var r := len_px * lerpf(0.4, 0.62, power)

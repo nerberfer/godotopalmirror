@@ -7,8 +7,8 @@ const LINEUP := [
 	["sentry", {"timed": false, "grade": 1, "mult": 1.0}, "off the beat, x1"],
 	["scarab", {"timed": true, "grade": 1, "mult": 1.5}, "x1.5 warm white"],
 	["burrower", {"timed": true, "grade": 1, "mult": 2.8}, "x2.8 gold, glow"],
-	["toad", {"timed": true, "grade": 1, "mult": 3.8}, "x3.8 opal, crossed, streaks"],
-	["opalbuster", {"timed": true, "grade": 2, "mult": 5.6}, "x5.6 Flawless, third cut, blaze"],
+	["toad", {"timed": true, "grade": 1, "mult": 3.8}, "x3.8 opal, ring, streaks"],
+	["opalbuster", {"timed": true, "grade": 2, "mult": 5.6}, "x5.6 Flawless, ring, tip flare, blaze"],
 ]
 var _f := 0
 var _enemies: Array = []
