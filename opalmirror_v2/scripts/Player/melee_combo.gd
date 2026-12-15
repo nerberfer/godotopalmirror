@@ -1290,14 +1290,13 @@ func _physics_process(delta: float) -> void:
 				else:
 					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
-			_pose = _shape.follow
+			_pose = _lerp_pose(_shape.follow, _idle_pose(), _recover_k(_t))
 			if _buffered and _click_chains() and _perfect_next:
 				_chain_next()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
-			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
-			_pose = _lerp_pose(_shape.follow, _idle_pose(), k)
+			_pose = _lerp_pose(_shape.follow, _idle_pose(), _recover_k(float(_step.hold) + _t))
 			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
@@ -1839,10 +1838,27 @@ func _surge_dir() -> Vector3:
 func _wind_k() -> float:
 	if _wind_wait <= 0.0:
 		return _ease_in_out(clampf(_t / maxf(_wind_len, 0.001), 0.0, 1.0))
+	# drift, then finish the wind-up: two curves that meet at WIND_DRIFT still moving (the slower
+	# of the two average speeds), so the weapon never stops dead halfway through the wind-up
+	var t2 := maxf(_wind_len - _wind_wait, 0.001)
+	var v := minf(WIND_DRIFT / _wind_wait, (1.0 - WIND_DRIFT) / t2)
 	if _t < _wind_wait:
-		return WIND_DRIFT * _ease_out(_t / _wind_wait)
-	var u := clampf((_t - _wind_wait) / maxf(_wind_len - _wind_wait, 0.001), 0.0, 1.0)
-	return WIND_DRIFT + (1.0 - WIND_DRIFT) * _ease_in_out(u)
+		return _hermite(0.0, WIND_DRIFT, 0.0, v * _wind_wait, _t / _wind_wait)
+	var u := clampf((_t - _wind_wait) / t2, 0.0, 1.0)
+	return _hermite(WIND_DRIFT, 1.0, v * t2, 0.0, u)
+
+
+## Cubic from a to b over u 0..1, starting at slope m0 and ending at slope m1 (per unit u).
+func _hermite(a: float, b: float, m0: float, m1: float, u: float) -> float:
+	var u2 := u * u
+	var u3 := u2 * u
+	return (2.0 * u3 - 3.0 * u2 + 1.0) * a + (u3 - 2.0 * u2 + u) * m0 + (-2.0 * u3 + 3.0 * u2) * b + (u3 - u2) * m1
+
+
+## Recovery after the follow-through, at time t since it ended: one smooth ease from the follow
+## pose home across hold + ret. (The weapon used to freeze through the hold, then set off again.)
+func _recover_k(t: float) -> float:
+	return _ease_in_out(clampf(t / maxf(float(_step.hold) + float(_step.ret), 0.001), 0.0, 1.0))
 
 
 ## Where the weapon rests, as a combo pose: swings start from and return to it. (Viewmodel

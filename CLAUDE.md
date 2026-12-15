@@ -8,6 +8,11 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - Before working, fetch and bring `Drayton's-Branch` up to date with `origin/playtest` if playtest has new commits (Noah's work).
 - Drayton pulls with GitHub Desktop on Windows, at 2560x1440. To get playtest work, Noah merges `playtest` into his branch; a plain pull won't bring it.
 - Never commit `.import` churn or a `project.godot` rewritten by the editor. Discard it (`git checkout -- opalmirror_v2/assets`).
+- Generated files (Drayton, Dec 15 2026: "avoid these files that aren't necessary"; unneeded .import changes kept piling up in his GitHub Desktop, 128 at worst). Rules for every session, Noah's included:
+  - Texture imports keep `detect_3d/compress_to=0` (the project default in `[importer_defaults]`, so new textures, including those a .glb extracts, get it). Never commit one with 1. Reason: with 1, the 4.8 editor switches a texture to VRAM compression the first time it draws it in 3D (a .glb thumbnail is enough) and rewrites its .import; headless imports never do, so it only shows up on Drayton's and Noah's machines. Pixel-art textures stay lossless.
+  - A new asset's `.import` files (and a .glb's extracted `_N.png` textures and their `.import`s) are committed as Godot 4.8 writes them, together with the asset. Reason: otherwise every machine generates its own and shows them as changes.
+  - `project.godot` stays in the 4.8 editor's own layout (multi-line input events). Edit it by hand only in that layout. Reason: anything else gets rewritten when the editor saves.
+  - Before pushing a commit that adds or changes models, textures, scenes or `project.godot`, open the real editor once on a scratch copy (`xvfb-run -a godot --editor --path . --rendering-driver opengl3 <a scene using the asset> --quit-after 2500`) and check `git status` is clean. Headless `--import` alone doesn't catch editor-only rewrites.
 - Keep Godot runs few and targeted: they are slow and cost tokens. Prefer `check_all` plus one test or screenshot that covers the change.
 
 ## Engine

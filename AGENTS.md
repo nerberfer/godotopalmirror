@@ -26,6 +26,10 @@ designer and decides; agents implement, test, review and record.
 - Never commit `.import` churn or an editor-rewritten `project.godot`
   (`git checkout -- opalmirror_v2/assets`). New assets' own `.import` files and new scripts'
   `.uid` files are fine.
+- Generated files: follow CLAUDE.md "Generated files" (texture imports keep
+  `detect_3d/compress_to=0`, commit new assets' 4.8 `.import` files with them, keep
+  `project.godot` in the editor's layout, and check a real editor run leaves git clean before
+  pushing asset changes). Drayton doesn't want unneeded file changes in GitHub Desktop.
 - Small commits, one piece each, pushed when that piece works (tests pass).
 
 ## Design decisions
