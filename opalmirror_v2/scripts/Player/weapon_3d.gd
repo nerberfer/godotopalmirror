@@ -199,13 +199,17 @@ func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: 
 
 ## Where the weapon strikes, in the pivot's own frame (metres along its unscaled axes): the middle
 ## of the edge, or the spike's tip on the pick. Authored 3D swings hit where this point goes.
-func strike_local() -> Vector3:
+## back: the back of the head instead (the pick's back spike, for a backhand).
+func strike_local(back: bool = false) -> Vector3:
 	if not (_blade_a and _blade_b and pivot):
 		return Vector3(0, 0.4, 0)
 	var inv := pivot.global_transform.affine_inverse()
 	var s := pivot.basis.get_scale().x
+	var a := inv * _blade_a.global_position * s
 	var b := inv * _blade_b.global_position * s
-	return b if head_turn != 0.0 else (inv * _blade_a.global_position * s + b) * 0.5
+	if head_turn != 0.0:
+		return a if back else b
+	return (a + b) * 0.5
 
 
 ## The cutting edge's two ends on screen (this viewport's pixels), for the swing trail.

@@ -707,14 +707,14 @@ func _predict_contact() -> float:
 	var prev: Vector2 = _shape.from
 	var tracked := _tracked()
 	if tracked:
-		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK))
+		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk("back", 0.0) > 0.0)
 	for i in range(1, PREDICT_SAMPLES + 1):
 		var u := float(i) / PREDICT_SAMPLES
 		var k := _strike_k(u)
 		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
 		if tracked:
 			var tu := _track_u("active", u * active)
-			p = viewmodel.track_view(_shape.track3d, tu)
+			p = viewmodel.track_view(_shape.track3d, tu, _trk("back", 0.0) > 0.0)
 			if tu < _trk("hit", TRACK_HIT):
 				prev = p
 				continue
@@ -1214,6 +1214,10 @@ func _start_step() -> void:
 		player.combo_surge(_surge_dir(), _surge_dist, surge_time)
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
+	# chained straight out of an authored swing: the next one starts from where that left the weapon
+	_from_track = viewmodel.combo_track() if phase != "" else []
+	_from_tu = viewmodel.combo_track_u()
+	_from_tw = viewmodel.combo_track_w() if phase != "" else 0.0
 	_build_path()
 	phase = "wind"
 	_t = 0.0
@@ -1226,7 +1230,7 @@ func _start_step() -> void:
 	_whooshed = false
 	_path_prev = _shape.from
 	if _tracked():
-		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK))
+		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk("back", 0.0) > 0.0)
 	viewmodel.combo_begin()
 
 
@@ -1432,12 +1436,25 @@ func _tracked() -> bool:
 	return Game.swing3d and not _shape.is_empty() and not (_shape.get("track3d", []) as Array).is_empty()
 
 
+var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
+var _from_tu := 0.0
+var _from_tw := 0.0
+
+
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
 	var track: Array = _shape.get("track3d", []) if Game.swing3d and not _shape.is_empty() else []
+	# out of the last authored swing over the wind-up: held as the start of the blend into this one, or
+	# faded into this step's own pose path when it has no authored swing
+	var fw := 0.0
+	if phase == "wind" and not _from_track.is_empty():
+		fw = _from_tw
+		if track.is_empty():
+			var a := clampf(_t / (maxf(_wind_len, 0.001) * 0.85), 0.0, 1.0)
+			fw *= 1.0 - a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
 	if track.is_empty():
-		viewmodel.set_combo_track([], 0.0, 0.0)
+		viewmodel.set_combo_track([], 0.0, 0.0, _from_track, _from_tu, fw)
 		return
 	var u := _track_u(phase, _t)
 	var w := 1.0
@@ -1451,7 +1468,7 @@ func _apply_pose(tremble: float) -> void:
 			w = 1.0 - _recover_k(_t)
 		"ret":
 			w = 1.0 - _recover_k(float(_step.hold) + _t)
-	viewmodel.set_combo_track(track, u, w)
+	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
 
 
 func _trk(key: String, def: float) -> float:
@@ -1534,7 +1551,7 @@ func _sweep() -> void:
 	if _tracked():
 		# an authored swing hits where its weapon really is: the striking point, seen on screen
 		var tu := _track_u("active", _t)
-		p = viewmodel.track_view(_shape.track3d, tu)
+		p = viewmodel.track_view(_shape.track3d, tu, _trk("back", 0.0) > 0.0)
 		can_hit = tu >= _trk("hit", TRACK_HIT)
 		if not can_hit:
 			_path_prev = p
