@@ -120,6 +120,9 @@ var _kick := 0.0
 ## from the automatic one (follows the swing) to x.
 var _x3 := Vector3(0.0, 0.0, 1.0)
 var _x_mix := 0.0
+var _track: Array = []          # an authored 3D swing (WeaponMovesets "track3d": camera-space keys)
+var _track_u := 0.0             # how far along it (0..1)
+var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
 
 
 func _ready() -> void:
@@ -412,7 +415,17 @@ func _update_3d() -> void:
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
+	var tw := _track_w if _combo else 0.0
+	if tw > 0.0:
+		var tk := _track_at(_track_u)
+		var sc := _w3d.pivot.basis.get_scale().x
+		var q0 := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
+		_w3d.pivot.position = _w3d.pivot.position.lerp(tk[0], tw)
+		_w3d.pivot.basis = Basis(q0.slerp((tk[1] as Basis).get_rotation_quaternion(), tw)).scaled(Vector3.ONE * sc)
+		if _off:
+			_off.track_elbow = tk[2]
 	if _off:
+		_off.track_w = tw
 		_off.pose_hand(not (swinging or _combo))
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
@@ -643,6 +656,39 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 	if absf(fx) < 0.12:
 		fx = 0.12 * (1.0 if fx >= 0.0 else -1.0)      # never quite edge-on (it would vanish)
 	_weapon.scale = Vector2(fx, 1.0) * sc * WEAPON_SCALE
+
+
+## An authored 3D swing (keyframed in Blender, tools/models/swings): the weapon and arm follow it
+## instead of the 2D pose, by weight w (the swing blends in from rest and back out on recovery).
+func set_combo_track(track: Array, u: float, w: float) -> void:
+	_track = track
+	_track_u = u
+	_track_w = w if _combo and not track.is_empty() else 0.0
+
+
+## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)].
+func _track_at(u: float) -> Array:
+	var ks := _track
+	var a: Dictionary = ks[0]
+	var b: Dictionary = ks[0]
+	var k := 0.0
+	for i in ks.size() - 1:
+		if u <= float(ks[i + 1].t) or i == ks.size() - 2:
+			a = ks[i]
+			b = ks[i + 1]
+			k = clampf((u - float(a.t)) / maxf(float(b.t) - float(a.t), 0.001), 0.0, 1.0)
+			break
+	k = k * k * (3.0 - 2.0 * k)
+	var qa := _track_basis(a).get_rotation_quaternion()
+	var qb := _track_basis(b).get_rotation_quaternion()
+	return [(a.grip as Vector3).lerp(b.grip, k), Basis(qa.slerp(qb, k)), (a.elbow as Vector3).lerp(b.elbow, k)]
+
+
+static func _track_basis(key: Dictionary) -> Basis:
+	var y := (key.axis as Vector3).normalized()      # along the haft, toward the head
+	var x := (key.edge as Vector3)                   # the way the cutting edge faces
+	x = (x - y * x.dot(y)).normalized()
+	return Basis(x, y, x.cross(y))
 
 
 ## perfect: the step was chained on the beat; its trail glows warm.

@@ -57,6 +57,7 @@ class_name MeleeCombo
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
+const TRACK_STRIKE := 0.6      # an authored 3D swing (shape "track3d") reaches its impact key here
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -1414,6 +1415,33 @@ func _finish(restart: bool) -> void:
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
+	var track: Array = _shape.get("track3d", []) if Game.swing3d and not _shape.is_empty() else []
+	if track.is_empty():
+		viewmodel.set_combo_track([], 0.0, 0.0)
+		return
+	# an authored 3D swing: blend into its first key over the wind-up, run it through the strike and
+	# follow-through (TRACK_STRIKE of it by the end of the active frames), blend back out on recovery
+	var u := 0.0
+	var w := 0.0
+	match phase:
+		"wind":
+			var k := _wind_k()
+			w = k * k * (3.0 - 2.0 * k)
+		"charge":
+			w = 1.0
+		"active":
+			u = TRACK_STRIKE * clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0)
+			w = 1.0
+		"follow":
+			u = lerpf(TRACK_STRIKE, 1.0, _ease_out(clampf(_t / maxf(float(_step.follow), 0.001), 0.0, 1.0)))
+			w = 1.0
+		"hold":
+			u = 1.0
+			w = 1.0 - _recover_k(_t)
+		"ret":
+			u = 1.0
+			w = 1.0 - _recover_k(float(_step.hold) + _t)
+	viewmodel.set_combo_track(track, u, w)
 
 
 ## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.

@@ -137,6 +137,12 @@ const SHAPES := {
 			"strike": [[Vector2(-66, -150), 5.0, 1.1, 1.0, 0.0, -60.0, 1.1], [Vector2(-74, -100), 5.0, 1.08, 1.0, 15.0, -60.0, 1.3]],
 			"follow": [[Vector2(-83, -10), 15.0, 1.0, 1.0, 35.0, -50.0, 1.0]],
 		},
+		"track3d": [   # keyframed in Blender (tools/models/swings/axe_chop.py): camera-space grip, haft, edge, elbow
+			{"t": 0.00, "grip": Vector3(0.300, -0.020, -1.200), "axis": Vector3(0.188, 0.423, 0.887), "edge": Vector3(-0.088, 0.906, -0.413), "elbow": Vector3(0.600, -0.350, -0.850)},
+			{"t": 0.35, "grip": Vector3(0.240, 0.020, -1.200), "axis": Vector3(0.000, 1.000, 0.000), "edge": Vector3(-0.208, -0.000, -0.978), "elbow": Vector3(0.550, -0.500, -0.900)},
+			{"t": 0.60, "grip": Vector3(0.140, -0.120, -1.150), "axis": Vector3(-0.147, 0.707, -0.692), "edge": Vector3(-0.147, -0.707, -0.692), "elbow": Vector3(0.400, -0.750, -0.850)},
+			{"t": 1.00, "grip": Vector3(0.100, -0.200, -1.150), "axis": Vector3(-0.207, 0.087, -0.974), "edge": Vector3(-0.018, -0.996, -0.085), "elbow": Vector3(0.350, -0.850, -0.800)},
+		],
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
 	"running_cut": {  # hatchet dash: a flat chop at chest height, right to left as you pass

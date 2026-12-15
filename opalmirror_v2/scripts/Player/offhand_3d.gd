@@ -93,6 +93,8 @@ var flex := 0.0          # this frame's wrist bend and forearm roll, deg (after 
 var dev := 0.0
 var twist := 0.0
 var raw := Vector3.ZERO  # the same before the limits (flex, dev, twist)
+var track_w := 0.0       # an authored swing (Viewmodel.set_combo_track) is in charge by this much: its
+var track_elbow := Vector3.ZERO   # weapon pose is kept as is (it was made for a real arm) and the forearm aims here
 var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the model's forearm -> rest
 var _h0 := Basis.IDENTITY          # the resting hand (camera space)
 var _has_h0 := false
@@ -139,6 +141,14 @@ func pose_hand(at_rest: bool) -> void:
 	var v2 := Vector3(sin(yv) * cos(ev), sin(ev), cos(yv) * cos(ev))
 	var F := F0 * Basis(a, deg_to_rad(twist))
 	var H2 := F * Basis(Quaternion(v2, a))
+	if track_w > 0.0:
+		# the authored pose, its forearm swung from the hand's own line to the elbow it was made with
+		var Ht := Basis(H2.get_rotation_quaternion().slerp(H.get_rotation_quaternion(), track_w))
+		var el := ELBOW.lerp(track_elbow, track_w)
+		var wr := grip + Ht * (_forearm_rest.origin * s) if _forearm else grip
+		var Ft := Basis(Quaternion((Ht * a).normalized(), (el - wr).normalized())) * Ht
+		H2 = Ht
+		F = Basis(F.get_rotation_quaternion().slerp(Ft.get_rotation_quaternion(), track_w))
 	# the weapon follows the hand it's held in
 	w3d.pivot.basis = (H2 * yawb.inverse()).scaled(Vector3.ONE * s)
 	_hand_r.global_transform = Transform3D(H2.scaled(Vector3.ONE * s), grip)
