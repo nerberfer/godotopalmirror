@@ -244,6 +244,7 @@ var _swing_roll_was := 0.0         # the swing roll added to camera.rotation.z l
 const SWING_CAM_ROLL := 4.0        # degrees of roll at full swing (x Game.swing_cam)
 const SWING_CAM_DIP := 0.035       # metres the view dips/rises with a vertical swing
 var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
+var melee_bonus := 1.0          # ...and that step's one-hit bonus (finisher, dodge counter), shown apart
 var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
@@ -1362,6 +1363,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.crit = crit
 	atk.push_dir = push
 	atk.beat = melee_beat
+	atk.beat_bonus = melee_bonus
 	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
 	# gem effects

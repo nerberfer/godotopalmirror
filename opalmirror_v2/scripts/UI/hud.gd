@@ -984,7 +984,9 @@ func _flush_string() -> void:
 
 ## A combo step hit: a quiet popup by the reticle ("Combo x2 + Dash"), and a row in the list.
 ## `counter`: what set up a counter step ("dash"/"jump"/"slide" dodge, "block"), else "".
-func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "") -> void:
+## `mult`: the string's running multiplier (only climbs while the string lasts); `bonus`: this
+## hit's one-off finisher / dodge counter bonus on top, shown apart as "+N%".
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "", bonus: float = 1.0) -> void:
 	if _combo_list == null:
 		return
 	_flush_string()
@@ -1014,6 +1016,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		text += " + " + tag
 	if finisher:
 		text += "  Finisher"
+	if bonus > 1.001:
+		text += "  " + MeleeCombo.bonus_text(bonus)
 	if grade != 1:
 		text += "  " + String(MeleeCombo.GRADE_NAMES[grade])
 	_combo_pop.text = text

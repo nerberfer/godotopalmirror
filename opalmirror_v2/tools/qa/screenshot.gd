@@ -100,10 +100,10 @@ func _process(_d: float) -> bool:
 	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":
 		call_group("HUD", "combo_string_start")
 		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")
-		call_group("HUD", "combo_hit", 3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash")
+		call_group("HUD", "combo_hit", 3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash", 1.3)
 		call_group("HUD", "combo_hit", 5, "Fall reap", ["Jump"], false, 1.5, 2, "")
 		call_group("HUD", "encore", 2, false)
-		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 2.1, 1, "")
+		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 1.68, 1, "", 1.25)
 		call_group("HUD", "combo_score", 1234.0)
 	if _f == _shot_at - 1 and OS.get_environment("QA_BURST") != "":
 		call_group("HUD", "encore", 3, true)       # QA_BURST=1: the Encore burst mid-flight (Full Circle)
