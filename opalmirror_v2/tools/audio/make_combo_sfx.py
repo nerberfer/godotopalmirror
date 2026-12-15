@@ -53,25 +53,42 @@ def struck(length, modes, hit_len=0.0015):
 
 
 TICK_STEPS = 6          # whole tones: six to the octave
-TICK_BASE = 220.0       # lowest octave of step 0
-TICK_CENTRE = 1100.0    # loudest pitch of the bell curve (about the old tap's pitch)
-TICK_SPREAD = 1.1       # bell width in octaves
+TICK_BASE = 55.0        # lowest octave of step 0 (far below the bell, so it fades in unheard)
+TICK_OCTAVES = 8        # 55 Hz .. ~14 kHz
+TICK_CENTRE = 900.0     # loudest pitch of the bell curve (about the old tap's pitch)
+TICK_SPREAD = 1.0       # bell width in octaves
 
 
-def shepard_modes(step, octaves=5, decay=0.03):
-    """One note as struck modes an octave apart, weighted by a fixed curve over log pitch."""
+def shepard_modes(step, octaves=TICK_OCTAVES, decay=0.03):
+    """One note as struck modes an octave apart, weighted by a fixed curve over log pitch.
+    Every mode rings for the same time, so the curve holds as the note decays."""
     modes = []
     f0 = TICK_BASE * 2 ** (step / TICK_STEPS)
     for k in range(octaves):
         f = f0 * 2 ** k
+        if f > SR * 0.4:
+            break
         g = np.exp(-0.5 * (np.log2(f / TICK_CENTRE) / TICK_SPREAD) ** 2)
-        modes.append((f, decay * (1100 / f) ** 0.3, g))
+        modes.append((f, decay, g))
     return modes
+
+
+def shepard_struck(length, modes, hit_len=0.0012):
+    """Like struck(), but each mode is scaled to its own peak first: a resonator rings louder the
+    lower and longer it is, which made the bottom octave dominate and the climb drop an octave
+    at the wrap (Drayton: after the 6th tap it reset instead of rising)."""
+    n = int(SR * length)
+    hit = rng.standard_normal(n) * env(n, 0.0002, hit_len)
+    out = np.zeros(n)
+    for f, d, g in modes:
+        y = resonate(hit, f, d)
+        out += g * y / max(np.max(np.abs(y)), 1e-9)
+    return out * env(n, 0.0005, length / 3)
 
 
 def tick(step):
     # a pitched wood tap: the Shepard note plus a faint dry click on top
-    x = struck(0.11, shepard_modes(step), 0.0012)
+    x = shepard_struck(0.11, shepard_modes(step))
     click = struck(0.03, [(4800, 0.003, 1.0)], 0.0006)
     x[:len(click)] += click * 0.15 * np.max(np.abs(x)) / max(np.max(np.abs(click)), 1e-9)
     return x
@@ -98,8 +115,8 @@ def miss():
 out = sys.argv[1]
 def encore(step):
     # "ba-ding": a quick soft tap, then the same note struck again, ringing longer
-    a = struck(0.08, shepard_modes(step), 0.0012) * 0.6
-    b = struck(0.3, shepard_modes(step, decay=0.09), 0.0012)
+    a = shepard_struck(0.08, shepard_modes(step))
+    b = shepard_struck(0.3, shepard_modes(step, decay=0.09))
     gap = int(SR * 0.075)
     out = np.zeros(gap + len(b))
     out[:len(a)] += a / np.max(np.abs(a)) * 0.55
