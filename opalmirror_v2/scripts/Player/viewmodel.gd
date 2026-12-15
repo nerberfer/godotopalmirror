@@ -115,6 +115,7 @@ var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
 var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
+var _arm_bob := Vector2.ZERO     # the launcher arm's bob (follows _bob)
 var _speed := 0.0
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
@@ -471,7 +472,7 @@ func _update_3d() -> void:
 		_off.set_arm_visible(arm)
 		if arm:
 			_grapple.visible = false
-			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out)
+			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out, _arm_bob)
 		if _off.has_staff:
 			_staff.visible = false
 			var ck := sin(_cast_k * PI * 0.5)
@@ -590,7 +591,9 @@ func _process_main(delta: float) -> void:
 	# grapple glove: punches toward the middle when the hook fires, eases back
 	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
 	var fk := sin(_fire_k * PI * 0.5)
-	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	# the launcher arm steps in tandem with the weapon (the same bob, a touch softer and a beat behind)
+	_arm_bob = _arm_bob.lerp(_bob, minf(1.0, delta * 14.0))
+	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + _arm_bob * 0.85
 	_grapple.position = gpos + Vector2(28, -26) * fk + shake
 	_grapple.rotation = 0.2 - 0.15 * fk
 	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
