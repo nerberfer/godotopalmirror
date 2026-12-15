@@ -201,6 +201,71 @@ func _setup() -> void:
 			cq.exclude = [player.get_rid()]
 			var stuck: bool = not player.get_world_3d().direct_space_state.intersect_shape(cq, 1).is_empty()
 			print("  SPAWN start=%s off-centre=%.1f m  feet-above-floor=%.2f  stuck=%s  safe-spot=%s (start room floor %.1f m)" % [rg.spaces[rg.start].kind, Vector2(player.global_position.x - stc.x, player.global_position.z - stc.z).length(), player.global_position.y - 1.1 - stc.y, stuck, "recorded" if player._safe_pos != Vector3.ZERO else "NONE", stc.y])
+			if dg.ruin_props:
+				var rp: RuinProps = dg.ruin_props
+				var per := {}
+				for pp in rp.placed:
+					if int(pp.room) >= 0 and not pp.get("pot", false):    # (bones; hallway props have no room)
+						per[pp.room] = per.get(pp.room, 0) + 1
+				var tiers := []
+				for ri in rp.room_density:
+					tiers.append("%d:%s=%d" % [ri, rp.room_density[ri], per.get(ri, 0)])
+				var n_pots: int = rp.placed.filter(func(q): return q.get("pot", false)).size()
+				var pot_sites := []
+				for key in rp.room_pots:
+					pot_sites.append("%s=%d" % [key, rp.room_pots[key]])
+				var n_hall: int = rp.placed.filter(func(q): return q.has("hall")).size()
+				print("  PROPS %d placed (%d pots, %d in hallways), %d dropped by the check  bones by room %s  pots %s" % [rp.placed.size(), n_pots, n_hall, rp.dropped.size(), " ".join(tiers), " ".join(pot_sites)])
+				# PROP_SHOT: a look at the room with the most bones, from standing height
+				if OS.get_environment("PROP_SHOT") != "" and not per.is_empty():
+					# PROP_SHOT=pots: the room with the most pots (one is then broken for a second shot)
+					var want_pots := OS.get_environment("PROP_SHOT") == "pots"
+					var want_bones := OS.get_environment("PROP_SHOT") == "bones"
+					var count := {}
+					for pp in rp.placed:
+						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)) and (not want_bones or not pp.get("pot", false)):
+							count[pp.room] = count.get(pp.room, 0) + 1
+					if count.is_empty():
+						count = per
+					var best: int = count.keys()[0]
+					for ri in count:
+						if count[ri] > count[best]:
+							best = ri
+					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)) and (not want_bones or not q.get("pot", false)))
+					var sc: Vector3 = rg.spaces[best].center
+					var pspace: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+					var c: Vector3 = (pts[0].xf as Transform3D).origin
+					var eye := c + Vector3.UP * 2.0
+					for q in pts:                    # a bone seen from 2.5 m toward the room's middle, nothing between
+						var o: Vector3 = (q.xf as Transform3D).origin
+						var away := Vector3(sc.x - o.x, 0, sc.z - o.z)
+						away = away.normalized() if away.length() > 0.3 else Vector3.BACK
+						var e := o + away * 2.5 + Vector3.UP * 1.9
+						var rq := PhysicsRayQueryParameters3D.create(e, o + Vector3.UP * 0.05)
+						rq.exclude = [player.get_rid()]
+						if pspace.intersect_ray(rq).is_empty():
+							c = o
+							eye = e
+							break
+					at_frame[frame + 4] = func():
+						player.global_position = eye - Vector3.UP * 0.8
+						player.velocity = Vector3.ZERO
+						var to: Vector3 = c - eye
+						player.head.rotation.y = atan2(-to.x, -to.z)
+						player.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+					at_frame[frame + 8] = func(): dg._ruin_lod_tick()   # (the room's detail shown before the shot)
+					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room.png")
+					if want_pots:
+						at_frame[frame + 16] = func():
+							var near: RuinPot = null
+							for pot: RuinPot in rp.pots:
+								if near == null or pot.global_position.distance_to(c) < near.global_position.distance_to(c):
+									near = pot
+							if near:
+								near.shatter((c - eye).normalized() * 3.0)
+						at_frame[frame + 26] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room_b.png")
+						at_frame[frame + 200] = func(): get_viewport().get_texture().get_image().save_png("/tmp/props_room_c.png")
+					end_frame = maxi(end_frame, frame + (206 if OS.get_environment("PROP_SHOT") == "pots" else 20))
 			for ch in get_tree().get_nodes_in_group("Chest"):
 				var cp: Vector3 = ch.global_position
 				var rule_room := ""
@@ -220,7 +285,7 @@ func _setup() -> void:
 						player.head.rotation.y = atan2(-to.x, -to.z)
 						player.camera.rotation.x = atan2(to.y + 1.0, Vector2(to.x, to.z).length())
 					at_frame[frame + 14] = func(): get_viewport().get_texture().get_image().save_png("/tmp/chest_rule.png")
-					end_frame = maxi(end_frame, frame + 20)
+					end_frame = maxi(end_frame, frame + (206 if OS.get_environment("PROP_SHOT") == "pots" else 20))
 			var kinds := {}
 			for n in dg.entities.get_children():
 				var key: String = n.scene_file_path.get_file() if n.scene_file_path != "" else n.get_class() + (":" + n.get_script().get_path().get_file() if n.get_script() else "")
