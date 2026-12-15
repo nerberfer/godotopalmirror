@@ -17,6 +17,11 @@ var _hit := false
 var _mesh: MeshInstance3D
 var _torus: TorusMesh
 var _mat: StandardMaterial3D
+## Optional stone ring (use_shards): spikes of rock thrown up from the floor along the ring.
+const SHARD_GAP := 0.4
+const MAX_SHARDS := 96
+var _shard_sets: Array[MultiMeshInstance3D] = []
+var _rand: Array = []          # per slot: [angle jitter, height, outward tilt, spin]
 
 func setup(origin: Vector3, spd: float, rng: float, dmg: float, src: Node3D) -> void:
 	global_position = origin + Vector3.UP * 0.08
@@ -50,6 +55,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	_update_mesh()
+	_update_shards()
 	var fade := 1.0 - _r / max_radius
 	_mat.albedo_color.a = 0.85 * fade
 	if _hit:
@@ -83,3 +89,50 @@ func time_to_contact(player: Node3D) -> float:
 	if _hit or dist >= max_radius or dist + 2.0 * (THICKNESS + 0.35) < _r:
 		return 99.0
 	return maxf(0.0, dist - _r) / speed
+
+
+## Show the ring as stone spikes (the mesh of `shard_scene`, base at its origin) bursting up out of the floor, over a
+## thin glowing crack of `crack` colour. Call after adding it to the tree.
+func use_shards(shard_scene: PackedScene, crack: Color) -> void:
+	var inst := shard_scene.instantiate()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = (mi as MeshInstance3D).mesh
+		mm.instance_count = MAX_SHARDS
+		mm.visible_instance_count = 0
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mmi)
+		_shard_sets.append(mmi)
+	inst.free()
+	var rng := RandomNumberGenerator.new()
+	for i in MAX_SHARDS:
+		_rand.append([rng.randf_range(-0.35, 0.35), rng.randf_range(0.55, 1.25), rng.randf_range(0.2, 0.55), rng.randf() * TAU])
+	# the floor glow becomes a thin crack under the spikes
+	_mat.albedo_color = Color(crack.r, crack.g, crack.b, 0.7)
+	_mat.emission = crack
+	_mesh.scale = Vector3(1, 0.12, 1)
+	_update_shards()
+
+
+func _update_shards() -> void:
+	if _shard_sets.is_empty():
+		return
+	var n := clampi(int(TAU * _r / SHARD_GAP), 8, MAX_SHARDS)
+	var life := clampf(_r / max_radius, 0.0, 1.0)
+	var grow := smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.7, 1.0, life))   # burst up, then sink at the end
+	for mmi in _shard_sets:
+		mmi.multimesh.visible_instance_count = n
+	for i in n:
+		var rd: Array = _rand[i]
+		var a: float = (float(i) + float(rd[0])) / n * TAU
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var h: float = rd[1] * grow
+		var b := Basis(Vector3.UP, rd[3])                                    # turn each spike its own way
+		b = Basis(out.cross(Vector3.UP).normalized(), -float(rd[2])) * b     # and lean it outward
+		b = b.scaled_local(Vector3(maxf(grow, 0.05), maxf(h, 0.02), maxf(grow, 0.05)))
+		var xf := Transform3D(b, out * _r + Vector3.DOWN * 0.1)
+		for mmi in _shard_sets:
+			mmi.multimesh.set_instance_transform(i, xf)
