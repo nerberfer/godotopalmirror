@@ -95,6 +95,16 @@ var _facing := 1.0
 ## Heads with a 3D model (Weapon3D.HEADS) are drawn by it; the 2D _weapon node still
 ## carries the pose and just hides its sprites.
 var _w3d: Weapon3D
+## 3D hands and off-hand (Offhand3D, in _w3d's world): the class's right glove on the grip, the Guardian's
+## shield with the left gauntlet on it, the Grappler's launcher arm. They take over from the shield and glove
+## sprites, which still run (hidden) so the 3D models follow the same carry / block / bash / fire motion.
+## Set OFFHAND_3D false to go back to the sprites.
+const OFFHAND_3D := true
+const REST_LIFT := Vector2(-6, -26)             # with hands: the weapon rests higher so the forearm shows
+const SHIELD_3D_CARRY := Vector2(8, 7)          # 3D shield centre, from the shield sprite's carried spot...
+const SHIELD_3D_BLOCK := Vector2(23, -15)       # ... and from its raised spot
+const ARM_3D := Vector2(44, -28)                # the launcher fist, from the glove sprite's spot
+var _off: Offhand3D
 var _w3d_rect: TextureRect
 var _use3d := false
 var _trail: SwingTrail
@@ -143,6 +153,11 @@ func _ready() -> void:
 	add_child(_staff)
 	_w3d = Weapon3D.new()
 	add_child(_w3d)
+	if OFFHAND_3D:
+		_off = Offhand3D.new()
+		_off.w3d = _w3d
+		_w3d.add_child(_off)
+		_off.set_class(Game.player_class)
 	_w3d_rect = TextureRect.new()
 	_w3d_rect.texture = _w3d.get_texture()
 	_w3d_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -170,6 +185,9 @@ func rebuild_shield() -> void:
 			c.queue_free()
 	var face = Game.equipped.get("face")
 	_shield.visible = face != null
+	if _off:
+		_off.set_class(Game.player_class)
+		_off.build_shield(Game.equipped)
 	if face == null:
 		return
 	var half := SHIELD_SIZE * 0.5
@@ -323,6 +341,9 @@ func rebuild() -> void:
 	_w3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _use3d else SubViewport.UPDATE_DISABLED
 	if _use3d:
 		_w3d.assemble(head, haft, gem)
+		if _off:
+			_off.set_class(Game.player_class)
+			_off.fit_hand(head.type)
 		for c in _weapon.get_children():
 			c.visible = false
 
@@ -335,7 +356,7 @@ func pose_centre_x() -> float:
 
 ## The resting weapon's grip offset for this head (combos blend from and back to it).
 func rest_offset() -> Vector2:
-	return _rest()[0]
+	return _rest()[0] + (REST_LIFT if _off else Vector2.ZERO)
 
 
 func _rest() -> Array:
@@ -390,6 +411,18 @@ func _update_3d() -> void:
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
+	if _off:
+		# the 3D off-hand rides on the (hidden) sprites' motion
+		if _off.has_shield:
+			_shield.visible = false
+			var kb := _block_k * _block_k * (3.0 - 2.0 * _block_k)
+			_off.pose_shield((_shield.position + SHIELD_3D_CARRY.lerp(SHIELD_3D_BLOCK, kb)) * k, kb,
+				sin(_bash_k * PI), _flash)
+		var arm := _off.has_arm and Game.equipped.get("hook") != null     # the launcher needs a hook
+		_off.set_arm_visible(arm)
+		if arm:
+			_grapple.visible = false
+			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out)
 
 
 # ---------------- flask (Q) ----------------
