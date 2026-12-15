@@ -115,6 +115,11 @@ var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
 var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
+var _arm_bob := Vector2.ZERO     # the launcher arm's bob (follows _bob)
+var _arm_ready := 0.0            # 0 at ease (hanging loose) .. 1 up and aimed (firing, hook out)
+var _arm_ready_t := 0.0          # how long it stays up after the hook comes back
+const ARM_READY_HOLD := 1.0
+const ARM_RELAX := Vector2(-24, 50)  # where the fist sits at ease, from the aimed spot (UI px): down by your side
 var _speed := 0.0
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
@@ -471,7 +476,7 @@ func _update_3d() -> void:
 		_off.set_arm_visible(arm)
 		if arm:
 			_grapple.visible = false
-			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out)
+			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out, _arm_bob, 1.0 - _arm_ready)
 		if _off.has_staff:
 			_staff.visible = false
 			var ck := sin(_cast_k * PI * 0.5)
@@ -590,7 +595,18 @@ func _process_main(delta: float) -> void:
 	# grapple glove: punches toward the middle when the hook fires, eases back
 	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
 	var fk := sin(_fire_k * PI * 0.5)
-	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	# the launcher arm steps in tandem with the weapon (the same bob, a touch softer and a beat behind)
+	_arm_bob = _arm_bob.lerp(_bob, minf(1.0, delta * 14.0))
+	# at ease unless the grapple is in use: up fast when it fires, down slowly a moment after it comes back
+	if _hook_out or _fire_k > 0.0:
+		_arm_ready_t = ARM_READY_HOLD
+	else:
+		_arm_ready_t = maxf(_arm_ready_t - delta, 0.0)
+	var up := _arm_ready_t > 0.0
+	_arm_ready = move_toward(_arm_ready, 1.0 if up else 0.0, delta * (9.0 if up else 1.8))
+	var relax := 1.0 - _arm_ready
+	var rk := relax * relax * (3.0 - 2.0 * relax)
+	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + _arm_bob * (0.85 + 0.5 * relax) + ARM_RELAX * rk
 	_grapple.position = gpos + Vector2(28, -26) * fk + shake
 	_grapple.rotation = 0.2 - 0.15 * fk
 	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
