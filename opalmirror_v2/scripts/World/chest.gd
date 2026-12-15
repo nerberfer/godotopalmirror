@@ -15,6 +15,7 @@ var tier := ""
 ## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
 ## than bronze (Drayton, Dec 13 2026).
 var opal := false
+const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
 const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
 const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "A better part"}
 const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
@@ -92,6 +93,11 @@ func _open_clear_chest(away: Vector3) -> void:
 		n_parts = maxi(n_parts, 1)
 		luck += 1.0
 		get_tree().call_group("HUD", "show_unlock", "Untouched\n%s" % OPAL_NOTE[tier])
+		# reforge charges let players steer toward a synergy (Drayton, Dec 14 2026): one rerolls an
+		# item's affixes and, on a legendary, its property
+		var rf: int = OPAL_REFORGE[tier]
+		Game.reforge_charges += rf
+		get_tree().call_group("HUD", "show_pickup", "+%d reforge charge%s" % [rf, "" if rf == 1 else "s"], Color(0.6, 0.95, 0.95))
 	for i in n_parts:
 		var item := ItemDB.roll_part(f, luck)
 		var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else min_rarity   # one guaranteed part

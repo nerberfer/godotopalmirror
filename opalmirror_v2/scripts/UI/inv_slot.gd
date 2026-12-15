@@ -200,7 +200,7 @@ func set_item(it, highlight: bool = false) -> void:
 
 ## One small square per theme along the bottom of the icon, right to left, each in a dark ring:
 ## a build reads at a glance across the bag (Drayton, Dec 15 2026). A source is a full pip, a boost
-## a hollow one.
+## a hollow one, a legendary property (payoff) a full one with a bright centre.
 func _draw_pips() -> void:
 	if item == null:
 		return
@@ -212,8 +212,10 @@ func _draw_pips() -> void:
 		var c := ItemDB.theme_color(th)
 		_pips.draw_rect(Rect2(x, y, 5, 5), Color(0.05, 0.04, 0.06))
 		_pips.draw_rect(Rect2(x + 1, y + 1, 3, 3), c)
-		if t[th] != "source":
+		if t[th] == "boost":
 			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(0.05, 0.04, 0.06))
+		elif t[th] == "payoff":                      # a legendary property: a bright centre
+			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(1.0, 0.95, 0.8))
 		x -= 4
 
 

@@ -194,6 +194,7 @@ var spell_idx := 0
 var _spell_scroll := 0          # wheel notches since last frame
 var _spell_reload := 0.0
 var ward_hp := 0.0
+var legend: PlayerLegends       # blood shield, trails, Cinder Step, Frostglide (legendary properties)
 var ward_t := 0.0
 var ward_max := 1.0
 var _mantle_t := 0.0
@@ -263,6 +264,9 @@ func _ready():
 	health_component.damage_mult = _damage_mult()
 	health_component.health_changed.connect(func(cur, _mx): Game.health = cur)
 	health_component.block_hook = _block_check
+	legend = PlayerLegends.new(self)
+	health_component.overflow_hook = legend.overflow
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
 	stamina = _stamina_max()
@@ -371,6 +375,8 @@ func _physics_process(delta):
 		velocity.z = lerp(velocity.z, 0.0, delta * 6.0)
 		move_and_slide()
 		return
+	if legend != null:
+		legend.tick(delta)
 	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
 	if _cling_t > 0.0:
 		_cling_t -= delta
@@ -499,7 +505,7 @@ func _physics_process(delta):
 			dash_dir = dash_dir - fwd * back
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
 	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
-			and _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH):
+			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
 		_dash_t = DASH_TIME
 		_dash_cd = DASH_GAP
@@ -589,9 +595,10 @@ func _physics_process(delta):
 			_sled_t = 0.4
 		var step_below := not on_floor and velocity.y <= 0.0 and _slide_has_step_below()
 		var downhill := step_below or (on_floor and (slope.dot(hv.normalized()) > 0.01 or _slide_downhill_t > 0.0))
-		if not sled and not downhill:
+		var glide: bool = legend != null and legend.on_frost()   # Frostglide: full speed on frozen ground
+		if not sled and not downhill and not glide:
 			_slide_t += delta
-		var mag := hv.length() if sled or downhill else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
+		var mag := hv.length() if sled or downhill or glide else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
 		if dir2 != Vector2.ZERO and hv.length() > 0.1:
 			hv = hv.normalized().slerp(dir2, minf(1.0, 1.5 * delta)) * mag
 		else:
@@ -1343,6 +1350,10 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
 	dmg *= _momentum_mult() * mult
+	if crit and Game.has_prop("prism"):
+		dmg *= 1.0 + 0.15 * enemy.status.count()        # Prism: +15% a status on the target
+	if legend != null:
+		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
 	if crit and weak_spot:
 		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: weak-spot crits hit harder
 	if Game.player_class == "arcanist":
@@ -1510,6 +1521,7 @@ func fwd_point(dist: float) -> Vector3:
 func _on_stats_changed() -> void:
 	health_component.set_max(Game.stats.max_health, Game.health)
 	health_component.damage_mult = _damage_mult()
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	guard = minf(guard, float(Game.stats.guard_max))
 	if not Game.stats.shield:
 		blocking = false
@@ -1569,6 +1581,10 @@ func _block_check(attack: Attack):
 		else:
 			get_tree().call_group("HUD", "ward_flash", "hit")
 		FX.burst(get_parent(), global_position + fwd_point(0.8), Color(1.0, 0.9, 0.5), 8, 2.0)
+		if attack.damage <= 0.05:
+			return null
+	if legend != null and legend.blood > 0.0:          # a blood shield soaks next (Blood Ward / Vein Runner)
+		attack.damage = legend.soak(attack.damage)
 		if attack.damage <= 0.05:
 			return null
 	if not blocking or attack.attacker == null or not is_instance_valid(attack.attacker):

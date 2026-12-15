@@ -18,6 +18,9 @@ const FREEZE_IMMUNE := 6.0         # after a freeze it can't freeze again (or bu
 const REACT_CD := 4.0              # each reaction at most once every 4 s per enemy
 const THERMAL_SHOCK := 0.5         # Burn + Chill: this much of the remaining burn at once
 const OVERLOAD := 0.5              # Burn + Charge: arcs carry this much of the source's remaining burn
+const WILDFIRE_CAP := 3.0          # Wildfire: stacked burns up to this x the strongest single one
+const STORM_CHARGE := 8.0          # Storm: Charge lasts this long
+const STORM_PASSES := 2            # Storm: an arc can pass through the same enemy this many times
 
 const C_POISON := Color(0.45, 0.85, 0.3)
 const C_CHILL := Color(0.55, 0.78, 1.0)
@@ -48,6 +51,7 @@ var charge_t := 0.0
 var _react_cd := {}
 var _serial := 0                   # the string that last applied a status (its ticks score for it)
 var _fx_t := 0.0
+var burn_peak := 0.0               # the strongest single burn while burning (Wildfire's cap)
 
 
 func _init(owner: Enemy) -> void:
@@ -67,6 +71,13 @@ func count() -> int:
 
 # ---------------- applying ----------------
 
+## Amplifier stats (ItemDB amplifier affixes) and legendary properties, from the player's gear.
+static func amp(key: String) -> float:
+	return float(Game.stats.get(key, 0.0))
+
+static func prop(id: String) -> bool:
+	return Game.has_prop(id)
+
 func _mark_string() -> void:
 	var p := e.player
 	if p != null and is_instance_valid(p) and p.melee != null:
@@ -75,12 +86,19 @@ func _mark_string() -> void:
 			_serial = s
 
 
-## Burn: one burn at a time, the stronger one kept (unchanged rule).
+## Burn: one burn at a time, the stronger one kept. Wildfire: burns add up, to 3x the strongest.
+## `time` gets the burn-time amplifier; burn damage % applies as it ticks.
 func add_burn(total_damage: float, time: float) -> void:
 	if e.is_dead or time <= 0.0:
 		return
 	var was := burning()
-	burn_dps = maxf(burn_dps if was else 0.0, total_damage / time)
+	var dps := total_damage / time
+	time += amp("burn_time")
+	burn_peak = maxf(burn_peak if was else 0.0, dps)
+	if was and prop("wildfire"):
+		burn_dps = minf(burn_dps + dps, burn_peak * WILDFIRE_CAP)
+	else:
+		burn_dps = maxf(burn_dps if was else 0.0, dps)
 	burn_t = maxf(burn_t, time)
 	_mark_string()
 	if not was:
@@ -95,7 +113,7 @@ func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 	if e.is_dead or stacks <= 0:
 		return
 	var was := poisoned()
-	poison_stacks = mini((poison_stacks if was else 0) + stacks, POISON_CAP)
+	poison_stacks = mini((poison_stacks if was else 0) + stacks, cap())
 	poison_dps = maxf(poison_dps if was else 0.0, dps)
 	poison_t = maxf(poison_t, time)
 	_mark_string()
@@ -106,10 +124,18 @@ func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 			_react_pop("numbing_venom")
 
 
+## The poison stack cap, with the stack-cap amplifier.
+func cap() -> int:
+	return POISON_CAP + int(amp("poison_cap"))
+
+
 ## Chill: the movement slow (Enemy.apply_slow) plus one step of build-up toward a freeze.
+## Amplifiers: stronger (capped at ItemDB.CHILL_MAX) and longer.
 func add_chill(fraction: float, time: float) -> void:
 	if e.is_dead:
 		return
+	fraction = minf(fraction * (1.0 + amp("chill_pct")), ItemDB.CHILL_MAX)
+	time += amp("chill_time")
 	var was := chilled()
 	e.apply_slow(fraction, time)
 	chill_t = maxf(chill_t, time)
@@ -129,6 +155,8 @@ func add_chill(fraction: float, time: float) -> void:
 func add_charge(time: float = CHARGE_TIME) -> void:
 	if e.is_dead:
 		return
+	if prop("storm"):
+		time = maxf(time, STORM_CHARGE)
 	if not charged():
 		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_CHARGE, 8, 2.5, 0.08, 1.0, 0.3)
 	charge_t = maxf(charge_t, time)
@@ -189,7 +217,7 @@ func tick(delta: float) -> void:
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
 			_burn_tick = TICK
-			var d := burn_dps * TICK * e.exposure_damage_multiplier()
+			var d := burn_dps * TICK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
 			_dot(d, DamageNumber.BURN_COLOR)
 			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
 	if poisoned():
@@ -200,7 +228,7 @@ func tick(delta: float) -> void:
 		_poison_tick -= delta
 		if _poison_tick <= 0.0:
 			_poison_tick = every
-			var d := poison_dps * poison_stacks * TICK * e.exposure_damage_multiplier()   # full tick: Flare doubles the rate
+			var d := poison_tick()   # full tick: Flare doubles the rate
 			_dot(d, C_POISON)
 			FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
 		if poison_t <= 0.0:
@@ -216,6 +244,11 @@ func tick(delta: float) -> void:
 		e.sprite.modulate = C_FREEZE
 
 
+## One poison tick's damage (every stack, the poison amplifier).
+func poison_tick() -> float:
+	return poison_dps * poison_stacks * TICK * (1.0 + amp("poison_pct")) * e.exposure_damage_multiplier()
+
+
 ## A damage-over-time tick: no link, no hold; scores for the string that applied it.
 func _dot(d: float, col: Color) -> void:
 	if d <= 0.0 or e.is_dead:
@@ -223,7 +256,13 @@ func _dot(d: float, col: Color) -> void:
 	var hp_was: float = e.health_component.health
 	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col)
 	e.health_component.damage(Attack.new(d, null, 0.0))
-	_score(hp_was - e.health_component.health)
+	var dealt: float = hp_was - e.health_component.health
+	_score(dealt)
+	if prop("heartstone") and dealt > 0.0:          # lifesteal from status damage, at half rate
+		var p := e.player
+		var ls := float(Game.stats.get("lifesteal", 0.0))
+		if p != null and is_instance_valid(p) and ls > 0.0:
+			p.health_component.heal(dealt * ls * 0.5)
 
 
 func _score(dealt: float) -> void:
@@ -252,49 +291,65 @@ func _react_pop(id: String) -> bool:
 func _thermal_shock() -> void:
 	if not _react_pop("thermal_shock"):
 		return
-	_dot(burn_dps * maxf(burn_t, 0.0) * THERMAL_SHOCK * e.exposure_damage_multiplier(), REACTIONS.thermal_shock.color)
+	_dot(burn_dps * maxf(burn_t, 0.0) * THERMAL_SHOCK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier(), REACTIONS.thermal_shock.color)
 	FX.burst(e.get_parent(), e.center(), Color(1.0, 0.8, 0.85), 14, 3.0, 0.1, 1.0, 0.4)
 
 
 ## One arc of shock from `src` (an enemy, or null) to `dst` for `dmg`. Reactions on the way:
 ## Brittle (a chilled target can crit), Galvanic (a poisoned target gains a stack), Overload (a
 ## burning source passes half its burn). Then, if `dst` is charged, the arc jumps on to the nearest
-## other charged enemy within ARC_RANGE that this chain hasn't hit. `hit` collects the chain.
+## other charged enemy within ARC_RANGE (+ the arc-reach amplifier) that this chain hasn't hit.
+## `hit` counts the chain's hits per enemy (Storm: twice). Conductor: the root arc may also jump to
+## uncharged enemies, 1 jump for every 3 links of the streak. Shock damage % applies to each hit.
+static var _extra_jumps := 0
 static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, col: Color = C_CHARGE, depth: int = 0) -> void:
-	if dst == null or dst.is_dead or hit.has(dst) or depth >= ARC_JUMPS:
+	var passes := STORM_PASSES if prop("storm") else 1
+	if dst == null or dst.is_dead or int(hit.get(dst, 0)) >= passes or depth >= ARC_JUMPS:
 		return
-	hit[dst] = true
+	if depth == 0:
+		_extra_jumps = 0
+		if prop("conductor") and p != null and is_instance_valid(p) and p.melee != null:
+			_extra_jumps = int(p.melee.streak / 3)
+	hit[dst] = int(hit.get(dst, 0)) + 1
 	var ds := dst.status
 	var crit := false
+	var dealt := dmg * (1.0 + amp("shock_pct"))
 	if ds.chilled() and ds._react_pop("brittle"):
 		var st: Dictionary = Game.stats
 		if randf() < float(st.get("crit", 0.0)):
 			crit = true
-			dmg *= float(st.get("crit_mult", 1.5))
+			dealt *= float(st.get("crit_mult", 1.5))
 	if src != null and is_instance_valid(src) and src.status.burning() and ds._react_pop("overload"):
 		ds.add_burn(src.status.burn_dps * src.status.burn_t * OVERLOAD, 3.0)
 	if ds.poisoned() and ds._react_pop("galvanic"):
 		ds.add_poison(1, ds.poison_dps)
 	var from: Vector3 = src.center() if src != null and is_instance_valid(src) else dst.center() + Vector3.UP
 	Spells._beam(dst.get_parent(), from, dst.center(), col)
-	if dmg > 0.0:
+	if dealt > 0.0:
 		var hp_was: float = dst.health_component.health
-		var atk := Attack.new(dmg, p, 0.0)
+		var atk := Attack.new(dealt, p, 0.0)
 		atk.crit = crit
 		dst.take_hit(atk)
 		if p != null and is_instance_valid(p) and p.melee != null:
 			p.melee._add_score(hp_was - dst.health_component.health)
+	var free := false
 	if not ds.charged():
-		return
+		if _extra_jumps <= 0:
+			return
+		free = true                                  # Conductor: jump on anyway
 	var best: Enemy = null
-	var best_d := ARC_RANGE
+	var best_d := ARC_RANGE + amp("arc_range")
 	for n in dst.get_tree().get_nodes_in_group("Enemy"):
 		var o := n as Enemy
-		if o == null or o.is_dead or hit.has(o) or not o.status.charged():
+		if o == null or o == dst or o.is_dead or int(hit.get(o, 0)) >= passes:
+			continue
+		if not o.status.charged() and _extra_jumps <= 0:
 			continue
 		var d := o.center().distance_to(dst.center())
 		if d <= best_d:
 			best_d = d
 			best = o
 	if best != null:
+		if free or not best.status.charged():
+			_extra_jumps -= 1
 		arc(dst, best, dmg, p, hit, col, depth + 1)

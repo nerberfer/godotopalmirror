@@ -953,6 +953,23 @@ func on_damage(attack: Attack) -> void:
 	if cur is EnemyWander:
 		state_machine.transition_to((cur as EnemyWander).alert_state)
 
+## Blight (legendary Malachite): a poisoned enemy's stacks jump to the nearest enemy within 6 m.
+func _blight() -> void:
+	var best: Enemy = null
+	var best_d := 6.0
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == self or o.is_dead:
+			continue
+		var d := o.center().distance_to(center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		best.apply_poison(status.poison_stacks, status.poison_dps)
+		Spells._beam(get_parent(), center(), best.center(), EnemyStatus.C_POISON)
+
+
 func on_death() -> void:
 	Sfx.play_at("enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
@@ -961,6 +978,8 @@ func on_death() -> void:
 	collision_mask = 1
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	Game.kills += 1
+	if status.poisoned() and Game.has_prop("blight"):
+		_blight()
 	if Game.stats.heal_on_kill > 0.0 and player:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):

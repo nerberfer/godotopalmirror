@@ -141,6 +141,27 @@ func _reroll() -> void:
 	_pick_rarity(int(cur.rarity))
 	_say("Random bonuses re-rolled.")
 
+## Dev: make the selected slot's item legendary and step through its slot's legendary properties.
+func _next_prop() -> void:
+	var cur = Game.equipped.get(_sel_slot)
+	if cur == null:
+		_say("Nothing in that slot.")
+		return
+	if int(cur.rarity) < 4:
+		cur = ItemDB.make_item(_slot_kind(_sel_slot), cur.type, 4, Game.floor_num)
+		Game.equipped[_sel_slot] = cur
+		_sel_rarity = 4
+	var pool := ItemDB.props_for(cur)
+	if pool.is_empty():
+		_say("No legendary property for a %s." % ItemDB.SLOT_LABELS[_sel_slot])
+		return
+	var i := pool.find(cur.get("prop", ""))
+	cur["prop"] = pool[(i + 1) % pool.size()]
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_say("%s: %s" % [ItemDB.LEGENDARY_PROPS[cur.prop].name, ItemDB.LEGENDARY_PROPS[cur.prop].text])
+	_refresh_weapon()
+
 func _offhand_gem_text(t: String) -> String:
 	var it := {"kind": "gem", "type": t, "rarity": _rarity()}
 	match Game.player_class:
@@ -488,6 +509,7 @@ func _build_weapon() -> void:
 	acts.add_theme_constant_override("separation", 3)
 	w.add_child(acts)
 	acts.add_child(_button("Re-roll this item's bonuses", _reroll))
+	acts.add_child(_button("Next legendary property", _next_prop))
 	acts.add_child(_button("Drop 6 random parts", _loot))
 	_fill_types()
 
