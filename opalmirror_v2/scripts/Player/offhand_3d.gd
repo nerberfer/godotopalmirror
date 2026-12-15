@@ -55,8 +55,9 @@ const SUPINATE := 70.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
 const GRAB_OUT := 3.5                           # letting go is slower
 const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
-# at ease: while the grapple isn't in use the arm hangs lower and loose, wrist dropped, instead of held up and aimed
-const RELAX_ROT := Vector3(-8, 22, -18)          # added to ARM_ROT when fully relaxed (deg): lowered, wrist turned in
+# at ease: while the grapple isn't in use the arm sits lower and loose, a closed fist turned toward thumb-up, instead of held up and aimed
+const RELAX_ROT := Vector3(0, -12, 0)            # added to ARM_ROT when fully relaxed (deg): turned a little toward the middle
+const RELAX_TWIST := 30.0                        # at ease the fist rolls this far toward thumb-up about the forearm (deg)
 const SWAY_ROLL := 0.5                          # deg of roll per px of walk bob (the arm rocks with the step)
 const SWAY_PITCH := 0.6
 # the Arcanist's staff, held upright in the left hand (camera space: X right, Y up, Z toward you): it leans in toward
@@ -300,9 +301,10 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler((ARM_ROT + RELAX_ROT * rk) * (PI / 180.0)) * ARM_BASIS
 	if _arm:
 		# roll palm-up about the forearm, through the wrist
-		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk))
+		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk + RELAX_TWIST * rk * (1.0 - gk)))
 		_arm.transform = Transform3D(b, ARM_WRIST - b * ARM_WRIST)
-	var closed := grab >= GRAB_CLOSE
+	# closed on the rope, or a loose fist at ease; open only while aimed and ready
+	var closed := grab >= GRAB_CLOSE or (relax > 0.5 and not hook_out)
 	if _hook:
 		_hook.visible = not hook_out
 	if _glove and _glove_grip:
