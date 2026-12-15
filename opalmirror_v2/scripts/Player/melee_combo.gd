@@ -1438,14 +1438,16 @@ func _apply_pose(tremble: float) -> void:
 			var wl := maxf(_wind_len, 0.001)
 			var al := maxf(float(_step.active), 0.001)
 			if phase == "wind":
-				var a := clampf(_t / wl / 0.5, 0.0, 1.0)
-				w = a * a * (3.0 - 2.0 * a)
-				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 1.2, TRACK_COCK * 0.25, clampf(_t / wl, 0.0, 1.0))
+				# the arm comes over from wherever the last swing left it across the whole wind-up, gently
+				# at both ends (it can start on the far side of the screen)
+				var a := clampf(_t / (wl * 0.85), 0.0, 1.0)
+				w = a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
+				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 0.8, TRACK_COCK * 0.5, clampf(_t / wl, 0.0, 1.0))
 			else:
 				w = 1.0
 				var d := TRACK_STRIKE - TRACK_COCK
 				# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
-				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 0.25 * al / wl, d * 2.2, clampf(_t / al, 0.0, 1.0))
+				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 0.5 * al / wl, d * 2.2, clampf(_t / al, 0.0, 1.0))
 		"charge":
 			u = TRACK_COCK
 			w = 1.0

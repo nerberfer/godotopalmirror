@@ -25,9 +25,9 @@ FOREARM = 0.9                         # how far out along that line the elbow ta
 # it and leads the cut; each key's roll about the haft is solved so the wrist stays nearly straight.
 KEYS = [  # t, haft angle (deg; 0 upright, + head forward and down), plane turn toward the crosshair (deg),
           # grip (camera space), where the forearm should run from the fist
-    (0.0, -15, -5, (0.27, -0.14, -1.2), (0.15, -0.9, 0.42)),    # lifting out of the guard
-    (0.25, -55, -15, (0.30, -0.06, -1.25), (0.15, -0.95, 0.25)),  # wound up
-    (0.45, 0, 20, (0.28, 0.02, -1.25), (0.15, -0.8, 0.55)),       # over the top
+    (0.0, -10, -5, (0.27, -0.14, -1.2), (0.15, -0.9, 0.42)),    # lifting out of the guard
+    (0.25, -70, -30, (0.36, 0.07, -1.15), (0.3, -0.9, 0.3)),     # wound up: up and back over the right shoulder
+    (0.45, 0, 15, (0.3, 0.05, -1.25), (0.2, -0.8, 0.55)),        # over the top
     (0.7, 40, 22, (0.22, -0.1, -1.2), (0.15, -0.6, 0.78)),        # impact: head into the crosshair, edge first
     (1.0, 65, 22, (0.21, -0.3, -1.2), (0.15, -0.5, 0.85)),        # follow-through
 ]
