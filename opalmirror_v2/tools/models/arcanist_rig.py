@@ -14,7 +14,15 @@ Drayton picked the Scholar (it is the game's Arcanist hand, both sides). The oth
 Staffs (one per staff type: ash, bone, crystal, storm), held in the left hand. Model origin = the middle of the grip,
 the shaft along +Y. Each has an empty gem bezel under the head (GemSocket: the game sets the equipped staff gem in it)
 and a Tip node where the spell-coloured cast glow sits. Drayton: no scrolls shown on the staff, and a thinner outline
-than the hands and weapons.
+than the hands and weapons. Heads (Drayton picked each from in-game concept sheets, Dec 15 2026):
+  ash      - charred ember: a burnt top with glowing cracks, four charred claws gripping a live coal, sparks above
+             (picked over leafy tines, antler boughs, a crook, a knothole burl, a wooden bloom, an owl totem and a
+             feathered hoop)
+  bone     - jawbone crescent: a mandible rising round a violet orb, teeth turned in (the first round skull looked silly;
+             a ram skull and a rib cage were the other tries)
+  crystal  - geode cluster: a riveted steel cup with a tall crystal and six leaning shards (over a single point and a
+             floating ring)
+  storm    - lightning fork: zig-zag copper prongs round the orb (over a copper crescent and gyroscope rings)
 
 Run: python3 arcanist_rig.py            (writes assets/models/hands/hand_arcanist_*.glb and assets/models/staff/)
      python3 arcanist_rig.py concepts DIR  (every hand direction, for comparison)"""
@@ -400,11 +408,8 @@ def _gem_setting0(m, y, shaft_r):
 ANCHORS = {}     # staff anchor points the game uses: 'gem' (GemSocket) and 'tip' (where the cast glow sits)
 
 
-
 def staff_ash(m):
     wood = _wood('ashwood', 101)
-    leaf = _mat('leaf', ['#4a8a3a', '#5aa04a', '#3a6e2e', '#6ab45a'], [40, 30, 20, 10], 102, rough=0.7)
-    orb = _glow('ash_orb', '#5ad070', 103, amt=0.7)
     path, radii = [], []
     for k in range(24):                                  # a slightly crooked shaft
         y = -0.85 + 1.25 * k / 23
@@ -413,33 +418,12 @@ def staff_ash(m):
     m.tube(wood, path, radii, sides=9)
     _grip_wrap(m, 104)
     _gem_setting(m, 0.33, 0.02)
-    # the head: the shaft splits into three tines curling up round a glowing seed
-    top = np.array(path[-1])
-    oc = top + (0, 0.1, 0)
-    for a in np.linspace(0, 2 * math.pi, 3, endpoint=False) + 0.3:
-        o = np.array([math.cos(a), 0, math.sin(a)])
-        pts = [top - (0, 0.02, 0) + o * 0.006, top + (0, 0.03, 0) + o * 0.02, oc - (0, 0.03, 0) + o * 0.034,
-               oc + (0, 0.02, 0) + o * 0.03, oc + (0, 0.055, 0) + o * 0.012, oc + (0, 0.07, 0) - o * 0.002]
-        m.tube(wood, pts, [0.011, 0.01, 0.008, 0.006, 0.004, 0.0015], sides=6)
-    m.ellipsoid(orb, 0.026, 0.028, 0.026, segs=10, rings=6, m=T(*oc))
-    ANCHORS['tip'] = tuple(oc)
-    # two leaves sprouting from the fork, out to the sides
-    for sd in (1, -1):
-        base = top + (0, 0.025, 0) + np.array([0, 0, sd * 0.012])
-        pts = [(0, 0), (0.012, 0.02), (0.016, 0.05), (0.0, 0.075), (-0.012, 0.045), (-0.008, 0.02)]
-        mm = np.eye(4)
-        z = np.array([0, 0.25, sd]); z /= np.linalg.norm(z)
-        yv = np.array([0.15, 0.45, sd * 0.9]); yv -= z * np.dot(z, yv); yv /= np.linalg.norm(yv)
-        xv = np.cross(yv, z)
-        mm[:3, 0], mm[:3, 1], mm[:3, 2], mm[:3, 3] = z, yv, np.cross(z, yv), base
-        m.slab(leaf, pts, 0.002, mm, front_uv='planar')
-        m.tube(wood, [base, base + yv * 0.04], [0.0025, 0.0012], sides=4)   # the leaf's rib
+    _ash_ember(m, wood, np.array(path[-1]))
 
 
 def staff_bone(m):
     bone = _bone_mat('bone', 111)
     bone_dk = _mat('bone_dark', ['#9a8a6a', '#8a7a5c', '#aa9a7a'], [40, 35, 25], 112, rough=0.85)
-    eye = _glow('skull_eyes', '#cc8cff', 113, amt=1.2)
     # vertebrae: a knobbly shaft
     path, radii = [], []
     for k in range(60):
@@ -456,23 +440,56 @@ def staff_bone(m):
             m.tube(bone_dk, [(0, yy, sd * 0.02), (0.004, yy - 0.004, sd * 0.03)], [0.005, 0.002], sides=5)
     _grip_wrap(m, 114)
     _gem_setting(m, 0.33, 0.021)
-    # the skull: cranium, brow, cheekbones, a jaw, two curling horns; glowing eyes
-    sk = np.array([0.0, 0.43, 0.0])
-    ANCHORS['tip'] = (0.02, 0.43, 0.0)
-    m.ellipsoid(bone, 0.04, 0.042, 0.043, segs=12, rings=7, m=T(*sk))
-    m.ellipsoid(bone, 0.034, 0.026, 0.032, segs=10, rings=5, m=T(*(sk + (0.02, -0.024, 0))))      # face
-    m.tube(bone, [sk + (0.036, 0.004, -0.03), sk + (0.044, 0.006, 0), sk + (0.036, 0.004, 0.03)], [0.007, 0.008, 0.007],
-           sides=6)                                                                                  # brow ridge
+    _head_jaw(m, bone, bone_dk)
+
+
+def _head_jaw(m, bone, bone_dk):
+    """A great lower jaw rising in a crescent, teeth turned inward, holding a violet orb in its bite."""
+    orb = _glow('bone_orb', '#b07aff', 118, amt=1.1)
+    teeth = _mat('teeth', ['#e0d4b8', '#d0c4a4'], [60, 40], 119, size=4, rough=0.6)
+    oc = np.array([0.0, 0.47, 0.0])
+    ANCHORS['tip'] = tuple(oc)
+    m.lathe(bone, [(0.019, 0.355), (0.026, 0.37), (0.02, 0.39)], 10, cap_bottom=False)            # the chin
     for sd in (-1, 1):
-        e = sk + (0.036, -0.008, sd * 0.016)
-        m.ellipsoid(bone_dk, 0.008, 0.009, 0.009, segs=8, rings=4, m=T(*e))
-        m.ellipsoid(eye, 0.004, 0.005, 0.005, segs=6, rings=4, m=T(*(e + (0.006, 0, 0))))
-        hp = [sk + (0.0, 0.026, sd * 0.032), sk + (-0.012, 0.05, sd * 0.05), sk + (-0.035, 0.056, sd * 0.052),
-              sk + (-0.046, 0.04, sd * 0.045), sk + (-0.04, 0.026, sd * 0.04)]
-        m.tube(bone_dk, hp, [0.011, 0.009, 0.007, 0.005, 0.0015], sides=7)
-    m.tube(bone_dk, [sk + (0.03, -0.038, -0.018), sk + (0.046, -0.04, 0), sk + (0.03, -0.038, 0.018)],
-           [0.006, 0.007, 0.006], sides=6)                                                           # jaw / teeth row
-    m.tube(bone, [(0, 0.36, 0), sk - (0, 0.03, 0)], [0.019, 0.016], sides=9)
+        pts = [(0, 0.375, sd * 0.012), (0, 0.39, sd * 0.034), (0, 0.42, sd * 0.05), (0, 0.46, sd * 0.054),
+               (0, 0.5, sd * 0.048), (0, 0.53, sd * 0.034), (0, 0.548, sd * 0.024)]
+        pts = [np.array(p) for p in pts]
+        m.tube(bone, pts, [0.011, 0.0105, 0.01, 0.0095, 0.009, 0.008, 0.006], sides=7)
+        m.tube(bone_dk, [pts[-1], pts[-1] + (0, 0.022, sd * 0.008), pts[-1] + (0, 0.03, sd * 0.002)],
+               [0.006, 0.004, 0.0015], sides=5)                                                      # the jaw's hinge prong
+        for k in range(1, 6):                                                                      # teeth, pointing in
+            p = (pts[k] + pts[k + 1]) / 2
+            inward = np.array([0, oc[1] - p[1], -p[2]]); inward /= np.linalg.norm(inward)
+            for dx in (-0.0045, 0.0045):
+                q = p + inward * 0.008 + (dx, 0, 0)
+                m.tube(teeth, [q, q + inward * 0.012], [0.0034, 0.0005], sides=5)
+    m.ellipsoid(orb, 0.023, 0.023, 0.023, segs=10, rings=6, m=T(*oc))
+
+
+def _ash_ember(m, wood, top):
+    """Ash as in cinders: the top of the shaft is charred black with glowing cracks, splitting into four burnt claws
+    that grip a live coal; a few sparks drift above it."""
+    char = _mat('char', ['#1e1612', '#2a201a', '#16100c', '#342820'], [40, 30, 20, 10], 107, rough=0.95)
+    crack = _glow('ember_crack', '#ff7a2a', 108, amt=1.2)
+    coal = _glow('ash_coal', '#ff8a3a', 109, amt=1.0)
+    m.tube(char, [top - (0, 0.12, 0), top - (0, 0.06, 0), top + (0, 0.015, 0)], [0.0212, 0.0222, 0.024], sides=9)
+    for k in range(7):                                                            # glowing cracks in the char
+        a = 2.4 * k + 0.3
+        y0 = top[1] - 0.1 + 0.017 * k
+        o = np.array([math.cos(a), 0, math.sin(a)])
+        o2 = np.array([math.cos(a + 0.35), 0, math.sin(a + 0.35)])
+        m.tube(crack, [o * 0.0232 + (0, y0, 0), o2 * 0.0236 + (0, y0 + 0.022, 0)], [0.0022, 0.0012], sides=4)
+    oc = top + (0, 0.07, 0)
+    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + math.pi / 4:
+        o = np.array([math.cos(a), 0, math.sin(a)])
+        pts = [top + o * 0.012, top + (0, 0.03, 0) + o * 0.03, oc - (0, 0.01, 0) + o * 0.036,
+               oc + (0, 0.02, 0) + o * 0.026, oc + (0, 0.035, 0) + o * 0.012]
+        m.tube(char, pts, [0.009, 0.008, 0.0065, 0.0045, 0.0015], sides=6)
+        m.tube(crack, [pts[1] + o * 0.007, pts[2] + o * 0.006], [0.0015, 0.001], sides=4)
+    m.rock(coal, 0.026, 110, m=T(*oc), squash=0.85)
+    ANCHORS['tip'] = tuple(oc)
+    for q, r in (((0.004, 0.06, 0.012), 0.004), ((-0.004, 0.085, -0.01), 0.003), ((0.002, 0.105, 0.004), 0.0022)):
+        m.ellipsoid(crack, r, r * 1.4, r, segs=5, rings=3, m=T(*(oc + q)))
 
 
 def staff_crystal(m):
@@ -485,15 +502,29 @@ def staff_crystal(m):
                 cap_bottom=False, cap_top=False)
     _grip_wrap(m, 124)
     _gem_setting(m, 0.33, 0.019)
-    # four prongs gripping a long crystal point
+    _crystal_cluster(m, steel, crystal)
+
+
+def _crystal_cluster(m, steel, crystal):
+    """A geode cluster: a steel cup on the shaft with a tall central crystal and six shorter shards leaning out."""
     base = np.array([0, 0.4, 0])
-    m.lathe(steel, [(0.018, 0.0), (0.026, 0.012), (0.02, 0.022)], 10, T(*base), cap_bottom=False)
-    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + math.pi / 4:
+    m.lathe(steel, [(0.018, 0.0), (0.03, 0.012), (0.036, 0.026), (0.032, 0.032), (0.022, 0.03)], 12, T(*base),
+            cap_bottom=False)
+    for y in (0.012, 0.026):                                                     # rivets round the cup
+        for a in np.linspace(0, 2 * math.pi, 8, endpoint=False):
+            r = 0.031 if y < 0.02 else 0.037
+            m.ellipsoid(steel, 0.0022, 0.0022, 0.0022, segs=5, rings=3,
+                        m=T(r * math.cos(a), base[1] + y, r * math.sin(a)))
+    m.tube(crystal, [base + (0, 0.015, 0), base + (0, 0.05, 0), base + (0, 0.13, 0), base + (0, 0.19, 0)],
+           [0.012, 0.018, 0.015, 0.0], sides=6)
+    shards = ((0.0, 0.11, 0.34), (1.6, 0.085, 0.45), (3.2, 0.1, 0.38), (4.7, 0.075, 0.5), (0.8, 0.06, 0.6),
+              (3.9, 0.06, 0.62))
+    for a, L, lean in shards:
         o = np.array([math.cos(a), 0, math.sin(a)])
-        m.tube(steel, [base + (0, 0.01, 0) + o * 0.02, base + (0, 0.04, 0) + o * 0.026, base + (0, 0.07, 0) + o * 0.02,
-                       base + (0, 0.08, 0) + o * 0.014], [0.004, 0.0035, 0.003, 0.0012], sides=5)
-    m.tube(crystal, [base + (0, 0.01, 0), base + (0, 0.04, 0), base + (0, 0.12, 0), base + (0, 0.2, 0)],
-           [0.012, 0.022, 0.018, 0.0], sides=6)
+        d = np.array([0, 1.0, 0]) + o * lean; d /= np.linalg.norm(d)
+        p0 = base + (0, 0.022, 0) + o * 0.012
+        w = 0.0085 * L / 0.1
+        m.tube(crystal, [p0, p0 + d * L * 0.3, p0 + d * L * 0.8, p0 + d * L], [w * 0.8, w, w * 0.8, 0.0], sides=5)
     ANCHORS['tip'] = (0.0, 0.5, 0.0)
 
 
@@ -512,16 +543,24 @@ def staff_storm(m):
         a = 2 * math.pi * 11 * t
         hel.append((0.0215 * math.cos(a), 0.34 + 0.07 * t, 0.0215 * math.sin(a)))
     m.tube(copper, hel, [0.0032] * 80, sides=5)
-    # the crescent cradle and the orb
-    oc = np.array([0, 0.5, 0])
-    m.lathe(iron, [(0.017, 0.41), (0.024, 0.43), (0.014, 0.45)], 10, cap_bottom=False)
-    for sd in (1, -1):
-        pts = [(0, 0.44, sd * 0.01), (0, 0.46, sd * 0.03), (0, 0.5, sd * 0.042), (0, 0.54, sd * 0.034),
-               (0, 0.565, sd * 0.018)]   # in the YZ plane: seen from the front (+X) they frame the orb
-        m.tube(copper, pts, [0.006, 0.0055, 0.005, 0.0035, 0.0012], sides=6)
+    _storm_fork(m, iron, copper, orb)
+
+
+def _storm_fork(m, iron, copper, orb):
+    """Two copper prongs bent like lightning bolts rising from an iron collar, the orb crackling between them."""
+    m.lathe(iron, [(0.017, 0.41), (0.026, 0.425), (0.026, 0.44), (0.016, 0.455)], 10, cap_bottom=False)
+    oc = np.array([0, 0.52, 0])
+    for sd in (1, -1):                                                           # zig-zag bolts in the YZ plane
+        pts = [(0, 0.44, sd * 0.012), (0, 0.47, sd * 0.04), (0, 0.5, sd * 0.03), (0, 0.535, sd * 0.052),
+               (0, 0.565, sd * 0.036), (0, 0.61, sd * 0.05)]
+        pts = [np.array(q, float) for q in pts]
+        r0, r1 = (0.0065, 0.006, 0.0055, 0.005, 0.0045), (0.006, 0.0055, 0.005, 0.0045, 0.0008)
+        for a, b, ra, rb in zip(pts, pts[1:], r0, r1):
+            m.tube(copper, [a, b], [ra, rb], sides=5)
+            m.ellipsoid(copper, ra, ra, ra, segs=6, rings=3, m=T(*a))
+    m.tube(iron, [(0, 0.455, 0), (0, 0.49, 0)], [0.008, 0.004], sides=6)        # a spike under the orb
     m.ellipsoid(orb, 0.024, 0.024, 0.024, segs=10, rings=6, m=T(*oc))
     ANCHORS['tip'] = tuple(oc)
-    m.tube(copper, [(0.0, 0.53, 0.0), (0.0, 0.6, 0.0)], [0.003, 0.0004], sides=4)   # a lightning rod tip
 
 
 STAFFS = {'ash': staff_ash, 'bone': staff_bone, 'crystal': staff_crystal, 'storm': staff_storm}
