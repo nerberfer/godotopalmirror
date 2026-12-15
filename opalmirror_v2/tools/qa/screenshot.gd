@@ -9,6 +9,7 @@ extends SceneTree
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
+## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
 ## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
 ## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
@@ -29,6 +30,14 @@ func _process(_d: float) -> bool:
 		_shot_at = _f + 200
 	if _f == _shot_at - 31 and OS.get_environment("QA_HURT") != "":
 		root.get_node("Game").floor_hurt = true                  # QA_HURT=1: the opal chest is lost
+	if _f == _shot_at - 33 and OS.get_environment("QA_ALLFX") != "":    # every F1 effect on (sandbox)
+		var g = root.get_node("Game")
+		var db = load("res://scripts/Items/item_db.gd")
+		for id in db.LEGENDARY_PROPS:
+			g.dev_effects.props[id] = 1.0
+		for id in db.AFFIX_THEMES:
+			g.dev_effects.affix[id] = float(db.COMBO_AFFIXES[id].max) if db.COMBO_AFFIXES.has(id) else float(db.AFFIXES[id][2])
+		g.recalc()
 	if _f == _shot_at - 32 and OS.get_environment("QA_ITEMS") != "":
 		var g = root.get_node("Game")
 		var db = load("res://scripts/Items/item_db.gd")
