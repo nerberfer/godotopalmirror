@@ -1,13 +1,12 @@
-"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud and the
-Encore cue. Kept soft and short (Drayton: the first, metallic versions were too ding-y to hear
+"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm and the miss thud. Kept soft and short (Drayton: the first, metallic versions were too ding-y to hear
 every swing). All struck percussion (noise through a few resonant modes), not synth beeps.
 The cue tap is a Shepard climb (Drayton, Dec 15 2026, second try): combo_tick_0..5 step up a
 whole tone each, every note stacked in octaves under a fixed bell-shaped loudness curve, so the
 sixth step wraps to the first and the climb seems to keep rising through a long string. The
 first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
 and down; this one keeps even steps, only on the tap, in the wood-block timbre.
-combo_encore_cue marks the click moment of an Encore-able finisher: a different sound, a rising
-two-strike lift with a breath of air under it, saying "move now".
+A separate Encore cue on the finisher (two strikes rising over air) was tried and dropped
+(Drayton: confusing); the finisher plays the climb's next note like any other swing.
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -76,32 +75,6 @@ def tick(step):
     return x
 
 
-def encore_cue():
-    # two quick strikes rising a fourth (lower, then higher and longer) over soft rising air
-    n = int(SR * 0.32)
-    out = np.zeros(n)
-    a = struck(0.12, shepard_modes(1, decay=0.035), 0.0012)
-    b = struck(0.24, shepard_modes(6, decay=0.07), 0.0012) * 1.25   # a fourth up: 5 semitones
-    gap = int(SR * 0.065)
-    out[:len(a)] += a * 0.7
-    out[gap:gap + len(b)] += b[:n - gap]
-    # air: noise through a resonator gliding up, swelling into the second strike
-    t = np.arange(n) / SR
-    noise = rng.standard_normal(n)
-    f = 900 + 2600 * np.clip(t / 0.2, 0, 1)
-    air = np.zeros(n)
-    y1 = y2 = 0.0
-    r = 0.985
-    for i in range(n):
-        th = 2 * np.pi * f[i] / SR
-        v = noise[i] + 2 * r * np.cos(th) * y1 - r * r * y2
-        air[i] = v
-        y2, y1 = y1, v
-    swell = np.clip(t / 0.08, 0, 1) * np.exp(-np.clip(t - 0.08, 0, None) / 0.07)
-    air = air / np.max(np.abs(air)) * swell
-    return out / np.max(np.abs(out)) + air * 0.18
-
-
 def on_beat():
     # soft, thicker knock: lower and a touch longer, like a padded block
     return struck(0.1, [(520, 0.02, 1.0), (1330, 0.01, 0.4), (2600, 0.005, 0.12)], 0.002)
@@ -123,7 +96,6 @@ def miss():
 out = sys.argv[1]
 for i in range(TICK_STEPS):
     save(out + "/combo_tick_%d.wav" % i, tick(i), 0.7)
-save(out + "/combo_encore_cue.wav", encore_cue(), 0.75)
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")

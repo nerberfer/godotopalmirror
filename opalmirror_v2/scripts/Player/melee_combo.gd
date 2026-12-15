@@ -1297,18 +1297,14 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		if _is_last():
-			# an Encore-able finisher: its own lift, the cue to move (Drayton, Dec 15 2026)
-			Sfx.play("combo_encore_cue", _cue_vol())
-		else:
-			# a Shepard climb, one whole tone a swing, seeming to rise for the whole string and
-			# through Encore (Drayton, Dec 15 2026); the streak only climbs, so a lower one is a
-			# new string
-			if streak <= 0 or streak < _tick_streak:
-				_tick_n = 0
-			_tick_streak = streak
-			Sfx.play("combo_tick_%d" % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
-			_tick_n += 1
+		# a Shepard climb, one whole tone a swing (an Encore-able finisher included), seeming to
+		# rise for the whole string and through Encore (Drayton, Dec 15 2026); the streak only
+		# climbs, so a lower one is a new string
+		if streak <= 0 or streak < _tick_streak:
+			_tick_n = 0
+		_tick_streak = streak
+		Sfx.play("combo_tick_%d" % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
+		_tick_n += 1
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
