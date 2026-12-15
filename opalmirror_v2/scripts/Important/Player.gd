@@ -187,6 +187,7 @@ var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
 var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
+const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under the launcher's eye on screen)
 # ---- staff (Arcanist off-hand) ----
 const ARCANIST_WEAPON_MULT := 0.8
 var spell_charges := 0
@@ -1790,16 +1791,23 @@ func _update_grapple(delta: float) -> void:
 		_hook_t -= delta
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
-	# chain + hook in the world
-	_grapple_vis.visible = _hook_state != ""
+	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
+	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
+	var eye = viewmodel.rope_eye_frac()
+	if eye != null:
+		hand = camera.project_position(eye * camera.get_viewport().get_visible_rect().size, ROPE_DEPTH)
+	_grapple_vis.source = viewmodel
 	if _hook_state != "":
-		var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 		var end := _hook_target()
+		var k := 1.0
 		if _hook_state == "fly":
-			var k := 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
+			k = 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
 			end = hand.lerp(end, k)
-		_grapple_vis.draw(hand, end, String(st.hook))
-	viewmodel.set_hook_out(_hook_state != "")
+		_grapple_vis.visible = true
+		_grapple_vis.draw(hand, end, String(st.hook), _hook_state, k)
+	else:
+		_grapple_vis.retract(hand)        # the hook reels back into the launcher, then hides
+	viewmodel.set_hook_out(_hook_state != "" or _grapple_vis.visible)
 	var shown := float(hook_charges) + (_hook_reload / maxf(float(st.hook_cd), 0.01) if hook_charges < mx else 0.0)
 	get_tree().call_group("HUD", "set_guard", shown, float(mx), hook_charges == 0, true)
 
@@ -1996,9 +2004,7 @@ func release_grapple_for_strike() -> void:
 		_hook_enemy = null
 		_hook_node = null
 		_hook_ring = false
-		_zip_to_enemy = false
-		_grapple_vis.hide()
-		viewmodel.set_hook_out(false)
+		_zip_to_enemy = false              # the rope reels back in (_update_grapple)
 	_cling_t = 0.0
 	_grapple_strike_t = 0.0
 

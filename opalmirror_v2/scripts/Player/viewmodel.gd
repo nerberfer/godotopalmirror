@@ -284,6 +284,16 @@ func rebuild_grapple() -> void:
 	_grapple.add_child(_hook_sprite)
 
 
+## Where the grapple rope leaves the 3D launcher, as a screen fraction (null: no 3D arm shown).
+func rope_eye_frac():
+	return _off.rope_eye_frac() if _off and _use3d else null
+
+
+## The 3D launcher's docked hook, for the hook flying in the world: [MeshInstance3D, eye offset] or [].
+func hook_model() -> Array:
+	return _off.hook_model() if _off else []
+
+
 ## The hook has left the launcher (chain out) or come back.
 func set_hook_out(out: bool) -> void:
 	if out and not _hook_out:

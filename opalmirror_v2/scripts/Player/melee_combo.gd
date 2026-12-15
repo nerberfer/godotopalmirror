@@ -226,7 +226,7 @@ var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
 var _ticked := false             # this swing's click-moment tick has played
-const TICK_STEPS := 6            # combo_tick_0..5: the Shepard climb's notes
+const TICK_STEPS := 12           # combo_tick_0..11: the Shepard climb's notes
 var _tick_n := 0                 # ticks so far in this string (the climb's step)
 var _tick_streak := 0            # streak at the last tick: a lower one means a new string
 var _encores := 0                # Encore loops in this string
@@ -1297,7 +1297,7 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		# a Shepard climb, one whole tone a swing (an Encore-able finisher included), seeming to
+		# a Shepard climb, one half step a swing (an Encore-able finisher included), seeming to
 		# rise for the whole string and through Encore (Drayton, Dec 15 2026); the streak only
 		# climbs, so a lower one is a new string
 		if streak <= 0 or streak < _tick_streak:

@@ -57,6 +57,7 @@ var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
 var _hook: Node3D
+var _eye: Node3D                   # RopeEye: where the rope leaves the launcher
 var has_shield := false
 var has_arm := false
 
@@ -267,6 +268,7 @@ func _build_left() -> void:
 	for c in _arm_root.get_children():
 		c.queue_free()
 	_hook = null
+	_eye = null
 	has_arm = _cls == "grappler"
 	_arm_root.visible = has_arm
 	if has_arm:
@@ -274,6 +276,26 @@ func _build_left() -> void:
 		if arm:
 			_arm_root.add_child(arm)
 			_hook = arm.find_child("Hook", true, false)
+			_eye = arm.find_child("RopeEye", true, false)
+
+
+## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
+func rope_eye_frac():
+	if not (has_arm and _arm_root.visible and _eye and w3d.cam):
+		return null
+	return w3d.cam.unproject_position(_eye.global_position) / Vector2(w3d.size)
+
+
+## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
+func hook_model() -> Array:
+	if not (_hook and _eye):
+		return []
+	var mi := _hook as MeshInstance3D
+	if mi == null:
+		mi = _hook.find_child("*", true, false) as MeshInstance3D
+	if mi == null:
+		return []
+	return [mi, _eye.position - mi.position]
 
 
 func _q(deg: Vector3) -> Quaternion:
