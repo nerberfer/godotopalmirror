@@ -321,8 +321,9 @@ def outline_tris(pos, width):
 
 
 # ----------------------------------------------------------------- writer
-def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=False):
-    """smooth_tex: filtered, mipmapped textures (finely drawn ones) instead of crisp nearest-neighbour texels."""
+def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=False, indexed=False):
+    """smooth_tex: filtered, mipmapped textures (finely drawn ones) instead of crisp nearest-neighbour texels.
+    indexed: share identical vertices through an index buffer (much smaller files for smooth, dense meshes)."""
     filt = {"magFilter": 9729, "minFilter": 9987} if smooth_tex else {"magFilter": 9728, "minFilter": 9728}
     bin_ = bytearray()
     J = {"asset": {"version": "2.0", "generator": "opalmirror glb_kit.py"}, "scene": 0,
@@ -405,6 +406,18 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
             table[k] = table.get(k, 0) + n
         return table
 
+    def indexed_prim(pos, nrm, uv):
+        cols = [np.asarray(pos, np.float32), np.asarray(nrm, np.float32)] + ([np.asarray(uv, np.float32)] if uv is not None else [])
+        allv = np.concatenate(cols, 1)
+        uniq, inv = np.unique(np.round(allv, 6), axis=0, return_inverse=True)
+        inv = np.asarray(inv, np.uint32).reshape(-1)
+        attrs = {"POSITION": acc(uniq[:, 0:3], "VEC3", 34962, True), "NORMAL": acc(uniq[:, 3:6], "VEC3", 34962)}
+        if uv is not None:
+            attrs["TEXCOORD_0"] = acc(uniq[:, 6:8], "VEC2", 34962)
+        J["accessors"].append({"bufferView": view(np.ascontiguousarray(inv).tobytes(), 34963), "componentType": 5125,
+                               "count": len(inv), "type": "SCALAR"})
+        return {"attributes": attrs, "indices": len(J["accessors"]) - 1}
+
     def mesh_index(mesh):
         prims = []
         all_pos = []
@@ -420,9 +433,12 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
                 sm = np.array([table[tuple(k)] for k in keys])
                 sm /= np.maximum(np.linalg.norm(sm, axis=1, keepdims=True), 1e-12)
                 nrm = np.where((np.einsum('ij,ij->i', sm, nrm) > 0.2)[:, None], sm, nrm)   # keep hard creases
-            attrs = {"POSITION": acc(pos, "VEC3", 34962, True), "NORMAL": acc(nrm, "VEC3", 34962),
-                     "TEXCOORD_0": acc(uv, "VEC2", 34962)}
-            prims.append({"attributes": skin_attrs(mesh, pos, attrs), "material": mat_index(mat)})
+            if indexed and mesh.binder is None:
+                prims.append({**indexed_prim(pos, nrm, uv), "material": mat_index(mat)})
+            else:
+                attrs = {"POSITION": acc(pos, "VEC3", 34962, True), "NORMAL": acc(nrm, "VEC3", 34962),
+                         "TEXCOORD_0": acc(uv, "VEC2", 34962)}
+                prims.append({"attributes": skin_attrs(mesh, pos, attrs), "material": mat_index(mat)})
             if not mat.double:
                 all_pos.append(pos)
         if mesh.outline > 0 and all_pos:
@@ -430,8 +446,11 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
             on = np.cross(op.reshape(-1, 3, 3)[:, 1] - op.reshape(-1, 3, 3)[:, 0],
                           op.reshape(-1, 3, 3)[:, 2] - op.reshape(-1, 3, 3)[:, 0])
             on /= np.maximum(np.linalg.norm(on, axis=1, keepdims=True), 1e-12)
-            attrs = {"POSITION": acc(op, "VEC3", 34962, True), "NORMAL": acc(np.repeat(on, 3, axis=0), "VEC3", 34962)}
-            prims.append({"attributes": skin_attrs(mesh, op, attrs), "material": mat_index(outline_mat)})
+            if indexed and mesh.binder is None:
+                prims.append({**indexed_prim(op, np.tile([0.0, 1.0, 0.0], (len(op), 1)), None), "material": mat_index(outline_mat)})   # unlit: one normal lets corners share
+            else:
+                attrs = {"POSITION": acc(op, "VEC3", 34962, True), "NORMAL": acc(np.repeat(on, 3, axis=0), "VEC3", 34962)}
+                prims.append({"attributes": skin_attrs(mesh, op, attrs), "material": mat_index(outline_mat)})
         J["meshes"].append({"name": mesh.name, "primitives": prims})
         return len(J["meshes"]) - 1
 
