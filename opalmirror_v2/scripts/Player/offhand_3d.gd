@@ -158,12 +158,17 @@ func pose_hand(at_rest: bool) -> void:
 	if track_w > 0.0:
 		# the authored pose, its forearm swung from the hand's own line to the elbow it was made with
 		var Ht := Basis(H2.get_rotation_quaternion().slerp(H.get_rotation_quaternion(), track_w))
-		var el := _elbow.lerp(track_elbow, track_w)
+		# the forearm always runs from that hand to the (blended) elbow: blending the forearm on its own
+		# would bend the wrist mid-blend. At no blend this is the same forearm the pose gives.
+		var el := _elbow.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)).lerp(track_elbow, track_w)
 		var wr := grip + Ht * (_forearm_rest.origin * s) if _forearm else grip
+		# part way through a blend the two arms' elbows don't suit the in-between hand: let the elbow
+		# swing toward the hand's own forearm line so the wrist stays straight
+		var mid := 4.0 * track_w * (1.0 - track_w)
+		el = el.lerp(wr + (Ht * a).normalized() * el.distance_to(wr), mid)
 		track_bend = rad_to_deg((Ht * a).normalized().angle_to((el - wr).normalized()))
-		var Ft := Basis(Quaternion((Ht * a).normalized(), (el - wr).normalized())) * Ht
+		F = Basis(Quaternion((Ht * a).normalized(), (el - wr).normalized())) * Ht
 		H2 = Ht
-		F = Basis(F.get_rotation_quaternion().slerp(Ft.get_rotation_quaternion(), track_w))
 	# the weapon follows the hand it's held in
 	w3d.pivot.basis = (H2 * yawb.inverse()).scaled(Vector3.ONE * s)
 	_hand_r.global_transform = Transform3D(H2.scaled(Vector3.ONE * s), grip)

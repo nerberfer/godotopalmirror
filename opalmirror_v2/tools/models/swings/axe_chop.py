@@ -24,12 +24,12 @@ FOREARM = 0.9                         # how far out along that line the elbow ta
 # comes up from below and behind the fist (into the screen from the bottom right), so the blade is in line with
 # it and leads the cut; each key's roll about the haft is solved so the wrist stays nearly straight.
 KEYS = [  # t, haft angle (deg; 0 upright, + head forward and down), plane turn toward the crosshair (deg),
-          # grip (camera space), where the forearm should run from the fist
+          # grip (camera space), where the forearm should run from the fist, [edge-lead weight]
     (0.0, -10, -5, (0.27, -0.14, -1.2), (0.15, -0.9, 0.42)),    # lifting out of the guard
-    (0.25, -70, -30, (0.36, 0.07, -1.15), (0.3, -0.9, 0.3)),     # wound up: up and back over the right shoulder
-    (0.45, 0, 15, (0.3, 0.05, -1.25), (0.2, -0.8, 0.55)),        # over the top
-    (0.7, 40, 22, (0.22, -0.1, -1.2), (0.15, -0.6, 0.78)),        # impact: head into the crosshair, edge first
-    (1.0, 65, 22, (0.21, -0.3, -1.2), (0.15, -0.5, 0.85)),        # follow-through
+    (0.22, -75, -25, (0.31, -0.01, -1.18), (0.25, -0.9, 0.35)),   # wound up: up and back over the right shoulder
+    (0.48, 0, 15, (0.28, 0.08, -1.25), (0.2, -0.8, 0.55)),       # over the top
+    (0.65, 40, 22, (0.22, -0.1, -1.2), (0.15, -0.6, 0.78)),      # impact: head into the crosshair, edge first
+    (1.0, 65, 22, (0.19, -0.4, -1.32), (0.2, -0.85, 0.5), 40),  # follow-through: carried on down below the view
 ]
 
 
@@ -45,7 +45,9 @@ def keys():
     import numpy as np
     an = np.array(ARM_N) / np.linalg.norm(ARM_N)
     out = []
-    for t, th, yw, g, fd in KEYS:
+    for key in KEYS:
+        t, th, yw, g, fd = key[:5]
+        lw = key[5] if len(key) > 5 else 60.0      # how much the edge leading matters (not once the cut is done)
         fd = np.array(fd) / np.linalg.norm(fd)
         a = math.radians(th)
         y = _rot_y(yw) @ np.array([0, math.cos(a), -math.sin(a)])
@@ -55,7 +57,7 @@ def keys():
         for ang in range(0, 360, 2):
             x = u * math.cos(math.radians(ang)) + v * math.sin(math.radians(ang))
             d = np.c_[x, y, np.cross(x, y)] @ _rot_y(HAND_YAW) @ an
-            sc = math.degrees(math.acos(np.clip(d @ fd, -1, 1))) + 60 * (1 - x @ lead)
+            sc = math.degrees(math.acos(np.clip(d @ fd, -1, 1))) + lw * (1 - x @ lead)
             if best is None or sc < best[0]:
                 best = (sc, x, d)
         _, x, d = best

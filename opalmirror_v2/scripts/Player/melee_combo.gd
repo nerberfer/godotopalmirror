@@ -57,8 +57,8 @@ class_name MeleeCombo
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
-const TRACK_STRIKE := 0.7      # an authored 3D swing (shape "track3d") reaches its impact key here
-const TRACK_COCK := 0.25       # ... and its wound-up key here, at the end of the wind-up
+const TRACK_STRIKE := 0.65     # an authored 3D swing (shape "track3d") reaches its impact key here
+const TRACK_COCK := 0.22       # ... and its wound-up key here, at the end of the wind-up
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -1442,12 +1442,12 @@ func _apply_pose(tremble: float) -> void:
 				# at both ends (it can start on the far side of the screen)
 				var a := clampf(_t / (wl * 0.85), 0.0, 1.0)
 				w = a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
-				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 0.8, TRACK_COCK * 0.5, clampf(_t / wl, 0.0, 1.0))
+				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 0.6, TRACK_COCK * 1.0, clampf(_t / wl, 0.0, 1.0))
 			else:
 				w = 1.0
 				var d := TRACK_STRIKE - TRACK_COCK
 				# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
-				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 0.5 * al / wl, d * 2.2, clampf(_t / al, 0.0, 1.0))
+				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 1.0 * al / wl, d * 2.0, clampf(_t / al, 0.0, 1.0))
 		"charge":
 			u = TRACK_COCK
 			w = 1.0
@@ -1455,7 +1455,8 @@ func _apply_pose(tremble: float) -> void:
 			# leaves the hit at strike speed and settles at the end
 			var fl := maxf(float(_step.follow), 0.001)
 			var al2 := maxf(float(_step.active), 0.001)
-			u = _hermite(TRACK_STRIKE, 1.0, (TRACK_STRIKE - TRACK_COCK) * 2.2 * fl / al2, 0.0, clampf(_t / fl, 0.0, 1.0))
+			var m0 := minf((TRACK_STRIKE - TRACK_COCK) * 2.0 * fl / al2, (1.0 - TRACK_STRIKE) * 2.8)   # no overshoot
+			u = _hermite(TRACK_STRIKE, 1.0, m0, 0.0, clampf(_t / fl, 0.0, 1.0))
 			w = 1.0
 		"hold":
 			u = 1.0
