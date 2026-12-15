@@ -50,9 +50,25 @@ const GEMS := {
 	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "charge", "amount": 0.25,
 		"desc": "Charges foes; a hit on a charged foe arcs %d%% to another"},
 	# Malachite: deep banded green, apart from Emerald. Poison stacks (EnemyStatus).
-	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 0.04,
-		"desc": "Poisons: each stack deals %d%% weapon damage a second"},
+	# Its poison is flat (STATUS_BASE.poison), scaled by the gem's own rarity and item level, not by the
+	# weapon (Drayton, Dec 14 2026: tying it to weapon damage made the slow, heavy Mace the poison weapon).
+	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 1.0,
+		"desc": "Poisons: each stack deals %.1f damage a second"},
 }
+
+## Damage of statuses and spells that don't come from a weapon hit. Drayton, Dec 14 2026: they scale
+## with the item that causes them (base x rarity x item level, the affix curve), then damage % affixes
+## and run boons; never with weapon damage, which would favour the heaviest head.
+const STATUS_BASE := {
+	"poison": 1.0,       # damage a second per stack (Malachite)
+	"burn": 12.0,        # an off-hand Ruby's burn on a hooked enemy, over 3 s
+	"spell": 25.0,       # a staff's spell damage before staff power and scroll (about a Hatchet hit)
+}
+
+## An item's own power for STATUS_BASE amounts: rarity x item level.
+static func item_power(item: Dictionary) -> float:
+	return rmult(item) * affix_scale(int(item.get("ilvl", 1)))
+
 
 ## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
 const ARMORS := {
@@ -158,7 +174,7 @@ const GLOVES := {
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
 ## What each gem does in a grapple.
 const HOOK_GEMS := {
-	"ruby": "Hooked enemies burn (50% weapon damage over 3s)",
+	"ruby": "Hooked enemies burn for %d over 3s",
 	"sapphire": "Hooked enemies are chilled (40% slower)",
 	"emerald": "Hooking an enemy heals %d%% of your max health",
 	"topaz": "Hooked enemies are charged",
@@ -650,7 +666,9 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		"gem":
 			var g: Dictionary = GEMS[item.type]
 			var amt: float = g.amount * m
-			if g.effect in ["burn", "slow", "lifesteal", "crit_mult", "charge", "poison"]:
+			if g.effect == "poison":
+				amt = STATUS_BASE.poison * item_power(item)
+			if g.effect in ["burn", "slow", "lifesteal", "crit_mult", "charge"]:
 				amt *= 100.0
 			out.append("On hit: [b]" + (g.desc % amt) + "[/b]")
 			if Game.player_class == "grappler":
@@ -800,6 +818,7 @@ static func staff_gem_text(item: Dictionary) -> String:
 static func hook_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
+		"ruby": return STATUS_BASE.burn * item_power(item)
 		"emerald": return 3.0 * m           # % max health
 	return m
 
@@ -838,7 +857,7 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		["crit_mult", "Crit damage", "x%.2f", 1.0], ["max_health", "Max health", "%d", 1.0],
 		["move_speed", "Move speed", "x%.2f", 1.0], ["heal_on_kill", "Heal on kill", "%d", 1.0],
 		["lifesteal", "Lifesteal", "%d%%", 100.0], ["burn", "Burn", "%d%%", 100.0],
-		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%d%%", 100.0], ["charge", "Charge arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
+		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Charge arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
 		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
@@ -884,7 +903,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"max_health": 100.0,
 		"move_speed": 1.0,
 		"heal_on_kill": 0.0,
-		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "poison": 0.0, "charge": 0.0,
+		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "poison": 0.0, "charge": 0.0, "ogem_power": 0.0, "spell_base": 0.0,
 		"coin_find": 0.0,
 		"xp_gain": 0.0,
 		"gem_color": Color(0.9, 0.9, 1.0),
@@ -922,6 +941,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		match g.effect:
 			"heal_on_kill": s.heal_on_kill += amt
 			"crit_mult": s.crit_mult += amt
+			"poison": s.poison += STATUS_BASE.poison * item_power(gem)
 			_: s[g.effect] += amt
 	var body = equipped.get("armor")
 	if body != null:
@@ -1070,7 +1090,14 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
 						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
 	# run boons (from the mirror between floors)
-	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	s.damage *= dmg_scale
+	# statuses and spells: their source item's power, then damage % and boons (STATUS_BASE)
+	s.poison *= dmg_scale
+	if sgem != null:
+		s.ogem_power = item_power(sgem) * dmg_scale
+	if staff != null:
+		s.spell_base = STATUS_BASE.spell * affix_scale(int(staff.get("ilvl", 1))) * dmg_scale   # rarity is in spell_power
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
 	s.reach += boons.get("reach", 0.0)
 	s.move_speed *= boons.get("move", 1.0)

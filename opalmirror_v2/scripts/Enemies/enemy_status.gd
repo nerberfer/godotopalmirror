@@ -9,7 +9,6 @@ extends RefCounted
 const TICK := 0.5                  # damage-over-time tick (s)
 const POISON_TIME := 6.0           # each new stack refreshes this
 const POISON_CAP := 10
-const POISON_PER_STACK := 0.04     # of weapon damage per second (Malachite's base amount)
 const CHARGE_TIME := 4.0
 const ARC_RANGE := 4.0             # a charged enemy passes an arc on to another charged one this close
 const ARC_JUMPS := 6               # at most this many jumps in one arc chain

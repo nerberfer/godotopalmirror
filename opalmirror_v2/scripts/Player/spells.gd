@@ -63,7 +63,7 @@ static func blink_target(p: Player, eye: Vector3, dir: Vector3) -> Vector3:
 static func cast(p: Player, kind: String, mult: float) -> bool:
 	var st: Dictionary = Game.stats
 	var power: float = float(st.spell_power) * mult
-	var base: float = float(st.damage) * power
+	var base: float = float(st.spell_base) * power   # the staff's own damage, never the weapon's (ItemDB.STATUS_BASE)
 	var eye: Vector3 = p.camera.global_position
 	var dir: Vector3 = -p.camera.global_transform.basis.z
 	var col: Color = ItemDB.spell_info(kind).color
@@ -241,7 +241,7 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 		"ruby": e.apply_burn(dmg * 0.4, 3.0)
 		"sapphire": e.apply_chill(0.4, 2.5)
 		"topaz": e.apply_charge()
-		"malachite": e.apply_poison(2, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.mgem_amt))
+		"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
 		"emerald":
 			var heal: float = p.health_component.MaxHealth * float(st.mgem_amt) / 100.0
 			p.health_component.heal(heal)

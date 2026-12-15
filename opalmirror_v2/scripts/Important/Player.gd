@@ -1359,7 +1359,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	if st.slow > 0.0:
 		enemy.apply_chill(st.slow, 2.0)
 	if st.poison > 0.0:
-		enemy.apply_poison(1, float(st.damage) * st.poison)
+		enemy.apply_poison(1, float(st.poison))
 	if st.charge > 0.0 and not enemy.is_dead:
 		# Topaz: a hit on an already charged enemy arcs on to the next charged one
 		if was_charged:
@@ -1636,7 +1636,7 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 		"ruby": enemy.apply_burn(raw * 0.5, 3.0)
 		"sapphire": enemy.apply_chill(0.4, 2.5)
 		"topaz": enemy.apply_charge()
-		"malachite": enemy.apply_poison(3, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.sgem_amt))
+		"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back.
@@ -1926,13 +1926,13 @@ func _on_hook_enemy(e: Enemy) -> void:
 	var st: Dictionary = Game.stats
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 0.6, "HOOKED", Color(0.8, 0.9, 1.0))
 	match st.hgem:
-		"ruby": e.apply_burn(float(st.damage) * 0.5, 3.0)
+		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
 		"sapphire": e.apply_chill(0.4, 2.5)
 		"emerald":
 			var heal: float = health_component.MaxHealth * float(st.hgem_amt) / 100.0
 			health_component.heal(heal)
 		"topaz": e.apply_charge()
-		"malachite": e.apply_poison(3, float(st.damage) * EnemyStatus.POISON_PER_STACK * float(st.hgem_amt))
+		"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
 		"amethyst": _crit_next_t = 2.0
 
 

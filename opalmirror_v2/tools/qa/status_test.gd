@@ -91,7 +91,6 @@ func _physics_process(_delta: float) -> bool:
 func _static_checks(game, p) -> void:
 	var m = p.melee
 	game.stats.crit = 0.0
-	var base_dmg = float(game.stats.damage)
 
 	# --- poison: stacks, cap, damage, refresh
 	var a = _enemy(p, Vector3(0, 0, -20))
@@ -208,15 +207,26 @@ func _static_checks(game, p) -> void:
 	# --- gems: Topaz charges and arcs, Malachite poisons
 	var items = load("res://scripts/Items/item_db.gd")
 	_check("Topaz no longer staggers", items.GEMS.topaz.effect == "charge")
+	# poison and spells scale with their own item, never with the weapon (Drayton: not the Mace's)
 	var eq: Dictionary = game.equipped.duplicate()
-	eq["gem"] = {"kind": "gem", "type": "malachite", "rarity": 0, "affixes": []}
-	var st: Dictionary = items.compute_stats(eq, game.boons)
-	_check("Malachite gives 4% poison a stack", is_equal_approx(float(st.get("poison", 0.0)), 0.04), str(st.get("poison")))
+	eq["gem"] = {"kind": "gem", "type": "malachite", "rarity": 0, "affixes": [], "ilvl": 1}
+	eq["staff"] = {"kind": "staff", "type": "ash", "rarity": 0, "affixes": [], "ilvl": 1}
+	eq["head"] = {"kind": "head", "type": "maul", "rarity": 4, "affixes": [], "ilvl": 1}
+	var st_maul: Dictionary = items.compute_stats(eq, {})
+	eq["head"] = {"kind": "head", "type": "sickle", "rarity": 0, "affixes": [], "ilvl": 1}
+	var st_sickle: Dictionary = items.compute_stats(eq, {})
+	_check("Malachite: about 1 damage a second a stack, whatever the weapon (gear damage % aside)", absf(float(st_maul.poison) - float(st_sickle.poison)) < 0.001
+			and absf(float(st_maul.poison) - 1.0) < 0.1, "%.2f / %.2f" % [st_maul.poison, st_sickle.poison])
+	_check("spell damage doesn't follow the weapon", is_equal_approx(float(st_maul.spell_base), float(st_sickle.spell_base))
+			and absf(float(st_maul.spell_base) - 25.0) < 2.5, "%.1f / %.1f" % [st_maul.spell_base, st_sickle.spell_base])
+	eq["gem"] = {"kind": "gem", "type": "malachite", "rarity": 4, "affixes": [], "ilvl": 12}
+	var st_late: Dictionary = items.compute_stats(eq, {})
+	_check("...it grows with the gem's rarity and item level", absf(float(st_late.poison) / float(st_sickle.poison) - 1.55 * 1.88) < 0.01, "%.2f" % st_late.poison)
 	var mg = _enemy(p, Vector3(0, 0, -70))
-	game.stats.poison = 0.04
+	game.stats.poison = 1.5
 	p.deal_melee_hit(mg, 1.0, 0.0)
 	_check("a Malachite hit adds a stack", mg.status.poison_stacks == 1
-			and is_equal_approx(mg.status.poison_dps, base_dmg * 0.04), "%d, %.2f/s" % [mg.status.poison_stacks, mg.status.poison_dps])
+			and is_equal_approx(mg.status.poison_dps, 1.5), "%d, %.2f/s" % [mg.status.poison_stacks, mg.status.poison_dps])
 	game.stats.poison = 0.0
 	game.stats.charge = 0.25
 	var t1 = _enemy(p, Vector3(0, 0, -80))
