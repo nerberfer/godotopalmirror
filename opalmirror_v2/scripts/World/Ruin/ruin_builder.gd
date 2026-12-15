@@ -148,6 +148,7 @@ func build() -> void:
 			"great": _great(s)
 			"chasm": _chasm(s)
 			"rotunda": _rotunda(s)
+			"pit": _pit(s, si)
 			"cavern": _cavern(s)
 			_: _chamber(s)
 		_doorways(s)
@@ -202,7 +203,7 @@ func _clear(p: Vector3, r: float) -> bool:
 
 
 func _s(kind: String) -> SurfaceTool:
-	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else _room.wall)
+	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
 	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
@@ -218,6 +219,8 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	if _mats.has(key):
 		return _mats[key]
 	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
+	if kind == "wood":
+		file = "res://assets/textures/props/wood.png"            # (timber built in code: RuinBlocks)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(file)
 	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
@@ -233,8 +236,10 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 		m.normal_enabled = true
 		m.normal_texture = load(nfile)
 		m.normal_scale = 0.6                                   # gentle: torchlight skims these walls
-	if kind == "kit":
-		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading
+	if kind in ["kit", "block", "wood"]:
+		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading; RuinBlocks' top/side/underside shading
+	if kind == "wood":
+		m.uv1_scale = Vector3.ONE                            # (the wood texture is a metre a repeat)
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -2251,6 +2256,184 @@ func _rotunda(s: Dictionary) -> void:
 	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
 	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
 	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
+
+
+# ---------------- fighting pit (2026-12-15, Noah's layout) ----------------
+# A round pit: its doorways RuinGraph.PIT_DEPTH (6 m) up the wall, its floor (the room's
+# height) below. The way in (the doorway toward the start) has its portcullis stuck PIT_PORT_GAP
+# up: slide under it (a slide is 1.3 m tall, standing 2.3) and drop in. Every other doorway is a
+# way out, climbed round the wall: a pier from the floor, then wooden platforms out of the wall,
+# sized from the movement tests (tools/qa/pit_test.gd ran the same route):
+#   floor -> pier top (1.8 m: jump and mantle) -> platform 1 (1.6 m on, 1.6 up: the same)
+#   platform 1 -> platform 2: two wall faces round (a 6.7 m gap), 2 m up: jump at the wall,
+#     kick off it, air dash (kept 2 m: an air dash just under an edge snags on it)
+#   platform 2 -> the landing under the doorway: a 6.7 m gap, 0.6 m up: a dash jump
+# (gaps stay out of 5.5-6.5 m, which looks like a running jump but falls just short). A pit
+# with one doorway has no portcullis: that doorway gets the climb.
+const PIT_PORT_GAP := 1.5
+const PIT_PLAT_D := 2.5        # platforms stand this far out of the wall
+const PIT_PLATS := [           # [faces before the doorway, width along the wall, top below the doorway]
+	[0, 4.0, 0.0],             # the landing under the doorway
+	[2, 4.0, 0.6],             # platform 2
+	[4, 3.5, 2.6],             # platform 1
+]
+const PIT_PIER_UP := 1.8       # the climbing pedestal's top above the floor
+const PIT_PED := 2.6           # ... and how wide it is
+var pit_routes: Array = []     # per pit: [doorway, [platform tops and centres...], pier top] (tests climb them)
+
+
+func _pit(s: Dictionary, si: int) -> void:
+	var y: float = s.center.y
+	var depth := RuinGraph.PIT_DEPTH
+	var top := y + depth
+	var c: Vector3 = s.center
+	var R: float = s.r
+	var poly: PackedVector2Array = s.poly
+	var n := poly.size()
+	var spring := depth + DOOR_H + 2.5
+	_floor_poly(poly, y)
+	_walls(s, [[0.0, 0.0], [depth, 0.0], [depth + DOOR_H, 0.0], [spring, 0.0]])
+	# a low dome, as the rotunda's
+	var dome_h := R * 0.5
+	var prev := []
+	for ri in 9:
+		var t := ri / 8.0
+		var rr := lerpf(R, 0.0, t)
+		var hh := spring + dome_h * sin(t * PI * 0.5)
+		var ring := []
+		for k in n:
+			var dir := (poly[k] - Vector2(c.x, c.z)).normalized()
+			ring.append(Vector3(c.x + dir.x * rr, y + hh, c.z + dir.y * rr))
+		if ri > 0:
+			for k in ring.size():
+				quad(_s("ceil"), prev[k], prev[(k + 1) % n], ring[(k + 1) % n], ring[k])
+		prev = ring
+	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), spring + dome_h - depth - 1.5, _group])   # hung down into the pit
+	# the wall's faces: face k runs from corner k to k + 1
+	var face := func(k: int) -> Array:                         # [middle xz, along, inward]
+		var a := poly[posmod(k, n)]
+		var b := poly[posmod(k + 1, n)]
+		var al := (b - a).normalized()
+		var inn := Vector2(al.y, -al.x)
+		if inn.dot(Vector2(c.x, c.z) - (a + b) * 0.5) < 0.0:
+			inn = -inn
+		return [(a + b) * 0.5, al, inn]
+	var face_of := func(p: Vector2) -> int:
+		var best := 0
+		var bd := INF
+		for k in n:
+			var d: float = (face.call(k)[0] as Vector2).distance_to(p)
+			if d < bd:
+				bd = d
+				best = k
+		return best
+	# the way in: the doorway toward the start (the lower-numbered room); the rest are ways out
+	var entry := -1
+	if s.doors.size() > 1:
+		var lowest := si
+		for di in s.doors.size():
+			var l: Dictionary = g.links[s.doors[di].link]
+			var other: int = l.b if l.a == si else l.a
+			if other < lowest:
+				lowest = other
+				entry = di
+	var taken := {}                                           # faces with a doorway or a climb on them
+	for di in s.doors.size():
+		taken[face_of.call(Vector2(s.doors[di].pos.x, s.doors[di].pos.z))] = true
+	if entry >= 0:
+		var d: Dictionary = s.doors[entry]
+		var nrm: Vector3 = d.normal
+		var t := nrm.cross(Vector3.UP).normalized()
+		var k := (DOOR_H - PIT_PORT_GAP) / DOOR_H
+		var b := Basis(t, Vector3.UP * k, t.cross(Vector3.UP))
+		_kit_iron("portcullis", Transform3D(b, d.pos + Vector3.UP * PIT_PORT_GAP))
+		var box := BoxShape3D.new()
+		box.size = Vector3(RuinGraph.DOOR_W + 0.2, DOOR_H - PIT_PORT_GAP + 0.4, 0.3)
+		_bodies.append([box, Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos + Vector3.UP * (PIT_PORT_GAP + (DOOR_H - PIT_PORT_GAP + 0.4) * 0.5)), "portcullis"])
+		var under := Vector3(d.pos.x, y, d.pos.z) - nrm * 4.0
+		nospawn.append([Vector2(under.x, under.z), 4.0])       # (where you land: keep it clear)
+		_claim(under, 3.5)
+	# a climb out to every other doorway, round whichever side of it is clear
+	for di in s.doors.size():
+		if di == entry:
+			continue
+		var d: Dictionary = s.doors[di]
+		var fd: int = face_of.call(Vector2(d.pos.x, d.pos.z))
+		var side := 1
+		var clash := func(sd: int) -> int:
+			var hits := 0
+			for f in range(1, 6):
+				if taken.has(posmod(fd - sd * f, n)):
+					hits += 1
+			return hits
+		if clash.call(-1) < clash.call(1):
+			side = -1
+		var tops := []
+		for pl: Array in PIT_PLATS:
+			var k: int = posmod(fd - side * int(pl[0]), n)
+			taken[k] = true
+			var f: Array = face.call(k)
+			var at: Vector2 = f[0]
+			var al: Vector2 = f[1]
+			var inn: Vector2 = f[2]
+			var ptop: float = top - float(pl[2])
+			_pit_platform(Vector3(at.x, ptop, at.y), Vector3(al.x, 0, al.y), Vector3(inn.x, 0, inn.y), pl[1])
+			tops.append([Vector3(at.x, ptop, at.y) + Vector3(inn.x, 0, inn.y) * PIT_PLAT_D * 0.5, ptop])
+			if pl[0] > 0:
+				_torch(Vector3(at.x, ptop, at.y), Vector3(inn.x, 0, inn.y), 2.6)          # (lights the way up)
+		taken[posmod(fd - side * 3, n)] = true
+		# the pier you climb first: in front of platform 1, a little back along the way
+		var f1: Array = face.call(posmod(fd - side * 4, n))
+		var dir1: Vector2 = f1[0] - Vector2(c.x, c.z)
+		var pier_xz: Vector2 = Vector2(c.x, c.z) + dir1.normalized().rotated(deg_to_rad(-6.0 * side)) * (dir1.length() - 4.0)
+		var pier := Vector3(pier_xz.x, y, pier_xz.y)
+		# a broad square pedestal (a round pier's top is too small to catch: you glance off it),
+		# its broken column still standing on the half away from the climb
+		var inward1 := Vector3(c.x - pier.x, 0, c.z - pier.z).normalized()
+		var pyaw := atan2(-inward1.z, inward1.x)
+		var ped := RuinBlocks.slab(_s("block"), pier, Vector3(PIT_PED, PIT_PIER_UP + 0.5, PIT_PED), y + PIT_PIER_UP, pyaw)
+		_bodies.append([ped[0], ped[1], "pit_pedestal"])
+		var along1 := Vector3(-inward1.z, 0, inward1.x) * float(-side)
+		_pillar("column", pier + Vector3.UP * PIT_PIER_UP + inward1 * 0.0 - along1 * (PIT_PED * 0.5 - 0.55) - inward1 * (PIT_PED * 0.5 - 0.55), rng.randf_range(1.2, 2.0), true)
+		_claim(pier, 3.6)                                       # (room to run at it: no columns or fallen stone round it)
+		pit_routes.append([d, tops, pier, y + PIT_PIER_UP, side])
+	# broken columns about the floor: cover, landmarks, things to fight round
+	var placed := 0
+	for attempt in 60:
+		if placed >= 6:
+			break
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(3.0, R - 5.0)
+		var p := c + Vector3(cos(a) * r, 0, sin(a) * r)
+		if _clear(p, 2.2):
+			_pillar("column", p, rng.randf_range(1.6, 3.8), true, rng.randf() * TAU)
+			placed += 1
+	# torches round the floor, every other face, under no platform
+	for k in n:
+		if k % 2 == 0 and not taken.has(k):
+			var f: Array = face.call(k)
+			_torch(Vector3(f[0].x, y, f[0].y), Vector3(f[2].x, 0, f[2].y))
+
+
+## A wooden platform out of a pit's wall: a deck of planks on two beams with struts under them,
+## built in code (RuinBlocks, the wood material). at: the middle of the deck's back edge, on
+## the wall, at the deck's top; along: the wall; inward: into the room.
+func _pit_platform(at: Vector3, along: Vector3, inward: Vector3, width: float) -> void:
+	var st := _s("wood")
+	var b := Basis(along, Vector3.UP, along.cross(Vector3.UP))
+	if b.z.dot(inward) < 0.0:
+		b = Basis(-along, Vector3.UP, (-along).cross(Vector3.UP))
+	var mid := at + inward * (PIT_PLAT_D * 0.5 - 0.15)
+	RuinBlocks.block(st, Transform3D(b, mid + Vector3.DOWN * 0.15), Vector3(width, 0.3, PIT_PLAT_D + 0.3))
+	for s: float in [-1.0, 1.0]:
+		var off := along * s * (width * 0.5 - 0.35)
+		RuinBlocks.block(st, Transform3D(b, mid + off + Vector3.DOWN * 0.45), Vector3(0.3, 0.3, PIT_PLAT_D + 0.3))
+		var foot := at + off + Vector3.DOWN * 1.6
+		var tip := at + off + inward * (PIT_PLAT_D - 0.4) + Vector3.DOWN * 0.6
+		var dirv := (tip - foot)
+		var sb := Basis(along, dirv.normalized(), along.cross(dirv.normalized()))
+		RuinBlocks.block(st, Transform3D(sb.orthonormalized(), (foot + tip) * 0.5), Vector3(0.22, dirv.length(), 0.22))
+	_claim(Vector3(mid.x, at.y, mid.z), 2.0)                  # (keeps fallen stone and columns from under it)
 
 
 func _cavern(s: Dictionary) -> void:

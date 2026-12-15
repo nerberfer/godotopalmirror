@@ -24,6 +24,8 @@ const TIER_H := 3.0           # one level up: a great hall's terrace
 const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
 const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
 const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
+const PIT_DEPTH := 6.0        # a fighting pit's floor under its doorways (Noah, Dec 15 2026: "a real drop into danger")
+const PIT_DOOR_GAP := 19.0    # a pit's doorways keep about 80 degrees apart round it: each climb out needs its stretch of wall
 const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m bridge spans on piers)
 
 var rng := RandomNumberGenerator.new()
@@ -292,7 +294,7 @@ func verify() -> String:
 ## and the exit always a grand room (a great hall or a chasm bridge hall).
 func _plan_kinds(n: int) -> Array:
 	var early := ["rotunda", "cavern", "nave", "cavern", "rotunda"]
-	var mid := ["nave", "cavern", "rotunda", "nave"]
+	var mid := ["nave", "cavern", "rotunda", "nave", "pit"]
 	var grand := ["great", "chasm"]
 	if rng.randf() < 0.5:                      # (the floor's own rng: a seed always gives the same floor)
 		grand.reverse()
@@ -346,6 +348,13 @@ func _make_space(kind: String) -> Dictionary:
 			s.r = rng.randf_range(10.0, 13.5)
 			s.height = rng.randf_range(9.0, 13.0)
 			s.radius = s.r * 1.15
+		"pit":
+			# a round fighting pit: doorways PIT_DEPTH up its wall, the floor (center.y) below.
+			# You drop in through a stuck portcullis and climb out round the wall (RuinBuilder._pit)
+			s.r = 15.5
+			s.sides = 16
+			s.height = PIT_DEPTH + 12.0
+			s.radius = s.r
 		"chamber":
 			s.r = 3.6
 			s.height = 5.6
@@ -387,7 +396,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			var hw: float = s.width * 0.5
 			for v in [Vector2(-hl, -hw), Vector2(hl, -hw), Vector2(hl, hw), Vector2(-hl, hw)]:
 				p.append(c + v.rotated(rot))
-		"rotunda", "chamber":
+		"rotunda", "chamber", "pit":
 			var n: int = s.get("sides", 8)
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * k / n) * float(s.r))
@@ -814,7 +823,7 @@ func _ease_heights(edges: Array) -> void:
 			if cluster.size() > maxi(e[0], e[1]) and cluster[e[0]] == cluster[e[1]]:
 				continue                         # joined wall to wall: always level
 			var run: float = maxf(_xz(a.center).distance_to(_xz(b.center)) - a.radius - b.radius, 2.0)
-			var dy: float = b.center.y - a.center.y
+			var dy: float = door_y(b) - door_y(a)
 			var over := absf(dy) - run * MAX_GRADE
 			if over > 0.0:
 				_lift(e[0], signf(dy) * over * 0.5)
@@ -822,6 +831,11 @@ func _ease_heights(edges: Array) -> void:
 				worst = maxf(worst, over)
 		if worst < 0.01:
 			break
+
+
+## The height its doorways are at: the floor, but a pit's are PIT_DEPTH up its wall.
+static func door_y(s: Dictionary) -> float:
+	return float(s.center.y) + (PIT_DEPTH if String(s.kind) == "pit" else 0.0)
 
 
 ## Raise (or lower) a room, and every room joined wall to wall with it.
@@ -1097,13 +1111,13 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 				q = _nave_bay(s, q)
 			var free := true
 			for d in s.doors:
-				if Vector2(d.pos.x, d.pos.z).distance_to(q) < DOOR_W + 1.0:
+				if Vector2(d.pos.x, d.pos.z).distance_to(q) < (PIT_DOOR_GAP if String(s.kind) == "pit" else DOOR_W + 1.0):
 					free = false
 			if free:
 				h = hh
 				hit = q
 				break
-	var d := {"link": link_index, "pos": Vector3(hit.x, s.center.y, hit.y),
+	var d := {"link": link_index, "pos": Vector3(hit.x, door_y(s), hit.y),
 		"normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
 	if not _propose:
 		s.doors.append(d)

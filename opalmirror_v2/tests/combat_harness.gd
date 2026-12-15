@@ -854,6 +854,19 @@ func _setup() -> void:
 				shots.append([c - ax * (hl - 3.0) + ac * 2.0, c + ax * 4.0 + Vector3.UP * 1.0])            # down the room
 				shots.append([c - ax * (hl - 6.0) + ac * (hw - 1.5), c + ax * 2.0 - ac * 2.0])             # from a side wall
 				shots.append([c + ax * (hl - 3.0) - ac * 2.0, c - ax * 4.0 + Vector3.UP * 1.0])            # back the other way
+				if look_kind == "pit":
+					shots.clear()
+					var ent = null
+					for d in sp.doors:
+						var nrm: Vector3 = d.normal
+						shots.append([d.pos + nrm * 4.0 + Vector3.UP * 1.7, c + Vector3.UP * 3.0])                       # up a hallway to a doorway
+						shots.append([d.pos - nrm * 0.6 + Vector3.UP * 1.7, c + Vector3.UP * 0.5])                       # in it, looking down
+					for rt in dg.ruin_builder.pit_routes:
+						var tops: Array = rt[1]
+						var pier: Vector3 = rt[2]
+						shots.append([c + (c - pier).normalized() * 4.0 + Vector3.UP * 1.7, (tops[2][0] as Vector3) + Vector3.UP * 0.5])   # from the floor at the climb
+						shots.append([(tops[2][0] as Vector3) + Vector3.UP * 1.9, (tops[0][0] as Vector3) + Vector3.UP * 1.0])           # from platform 1 to the way out
+					shots.append([c + Vector3.UP * (float(sp.height) - 2.0) + Vector3(0.5, 0, 0.5), c])                                     # from up under the dome
 				if look_kind == "chasm":
 					shots.append([c - ax * 10.5 + ac * 4.0 + Vector3.UP * 0.2, c + Vector3.DOWN * 6.0])     # at the edge, down into it
 					shots.append([c - ax * 9.0 + ac * (hw - 1.2), c + ax * 6.0 + ac * (hw - 1.2)])         # along a gallery

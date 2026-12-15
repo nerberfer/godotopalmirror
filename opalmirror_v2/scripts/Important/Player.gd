@@ -91,6 +91,7 @@ const FALL_SAFE_SPEED = 8.9    # m/s: about a 4 m drop from a standstill
 var _vent_safe := false      # set by vent_launch: skip fall damage on the next landing
 const FALL_DMG = 0.085         # fraction of max health per m/s beyond it
 const FALL_DMG_CAP = 0.6       # never more than this much in one landing (from full health)
+const SLIDE_LAND_DMG = 0.3     # land holding slide (a roll into the slide): this much of the fall damage (Noah, Dec 15 2026)
 const COYOTE = 0.12            # you can still jump this long after leaving a ledge
 const STEP_UP = 0.3            # walk up a lip this high without jumping (stray stone, a step)
 const STEP_UP_DASH = 0.45      # dashing pops you up onto a slightly higher lip
@@ -1054,6 +1055,8 @@ func _land(impact: float) -> void:
 	if impact <= FALL_SAFE_SPEED or vented:
 		return
 	var frac := minf((impact - FALL_SAFE_SPEED) * FALL_DMG, FALL_DMG_CAP)
+	if Input.is_action_pressed("slide"):
+		frac *= SLIDE_LAND_DMG                  # rolled into a slide: most of the impact goes into it
 	var amount: float = float(Game.stats.max_health) * frac
 	health_component.damage(Attack.new(amount / maxf(health_component.damage_mult, 0.05), null, 0.0))
 	_shake = maxf(_shake, 0.4 + frac)
