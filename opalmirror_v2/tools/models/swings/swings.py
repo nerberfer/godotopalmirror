@@ -38,63 +38,66 @@ HEADS = {
 SWINGS = {
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
-    "splitter": {"head": "hatchet", "cock": 0.22, "strike": 0.72, "keys": [
+    "splitter": {"finisher": True, "head": "hatchet", "cock": 0.22, "strike": 0.72, "keys": [
         (0.0, (-10, -5), (0.27, -0.14, -1.2)),       # lifting out of the guard
-        (0.22, (-75, -25), (0.31, -0.01, -1.18)),    # wound up: up and back over the right shoulder
+        (0.22, (-50, -25), (0.31, 0.02, -1.3)),     # wound up: up and back over the right shoulder
         (0.48, (0, 18), (0.26, 0.08, -1.25)),         # over the top
         (0.65, (40, 32), (0.17, -0.1, -1.2)),        # impact: head into the crosshair, edge first
         (1.0, (65, 32), (0.15, -0.4, -1.32), 40),     # follow-through: on down below the view
     ]},
     # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
     # Smash: the one-handed mace overhead, high right down through the centre.
-    "slam": {"head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
+    "slam": {"from_rest": True, "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
         (0.24, ("dir", 158, 55), (0.36, 0.02, -1.3), 8),   # up and back over the right shoulder
         (0.48, (0, 18), (0.28, 0.08, -1.35), 8),      # over the top
         (0.66, (62, 24), (0.17, -0.25, -1.35), 8),   # impact on the crosshair
         (1.0, (85, 26), (0.14, -0.48, -1.4), 8),      # carried on down
     ]},
-    # Haymaker: drawn back flat out to the right, swept level across through the crosshair to the far left.
+    # Haymaker: drawn back out to the right, the mace sweeps across through the crosshair and on up to high on the
+    # left, ready to go on over the top.
     "wide": {"head": "maul", "after": "slam", "cock": 0.24, "strike": 0.7, "keys": [
         (0.0, (85, 26), (0.14, -0.48, -1.4), 8),          # where the smash ended
-        (0.24, ("dir", 115, 20), (0.42, -0.04, -1.2), 8),   # drawn back out right
-        (0.45, ("dir", 60, 12), (0.33, 0.0, -1.3), 8),
-        (0.62, ("dir", 0, 8), (0.15, -0.04, -1.4), 8),        # impact: head straight ahead
-        (1.0, ("dir", -75, 10), (-0.08, -0.12, -1.3), 8),     # carried through to the left
+        (0.24, ("dir", 100, 30), (0.4, -0.1, -1.2), 8),   # drawn back out on the right, head up
+        (0.45, ("dir", 50, 25), (0.28, -0.12, -1.3), 8),
+        (0.62, ("dir", -10, 15), (0.1, -0.2, -1.35), 8),  # impact: head on the crosshair
+        (1.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),    # carried on up to high on the left
     ]},
-    # Earthshaker: heaved up from the left and over the top, slammed straight down in front.
-    "earthshaker": {"head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
-        (0.0, ("dir", -75, 10), (-0.08, -0.12, -1.3), 8),   # where the haymaker ended
+    # Earthshaker: on up from the high left and over the top, slammed straight down in front.
+    "earthshaker": {"finisher": True, "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
+        (0.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),      # where the haymaker ended
         (0.25, ("dir", 169, 72), (0.1, 0.15, -1.25), 8),     # overhead, head tipped back
         (0.47, ("dir", 5, 85), (0.06, 0.24, -1.25), 8),      # straight up
         (0.66, ("dir", 0, 5), (0.05, -0.15, -1.4), 8),       # slammed down level in front
         (1.0, ("dir", 0, -20), (0.07, -0.42, -1.4), 8),
     ]},
     # War pick (the spike leads; one-handed like the hatchet). Peck: high right, spiked down onto the crosshair.
-    "peck": {"head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
+    "peck": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
         (0.0, (-10, -5), (0.27, -0.14, -1.2)),
         (0.2, (-60, -20), (0.3, 0.0, -1.2)),
         (0.45, (0, 18), (0.26, 0.06, -1.25)),
         (0.62, (45, 32), (0.16, -0.1, -1.2)),
         (1.0, (70, 32), (0.14, -0.4, -1.3), 40),
     ]},
-    # Cross: a backhand. Out of the peck, drawn across to the left, then swept flat left to right so it builds
-    # speed before the back spike drives in, carried on out to the right.
-    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.24, "strike": 0.72, "keys": [
-        (0.0, (70, 32), (0.14, -0.4, -1.3), 40),            # where the peck ended
-        (0.24, ("dir", -120, 25), (-0.18, -0.05, -1.15), 40),  # drawn across to the left
-        (0.45, ("dir", -60, 15), (-0.12, -0.02, -1.3), 40),
-        (0.62, ("dir", 0, 10), (0.0, -0.04, -1.4), 40),        # back spike on the crosshair
-        (1.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),       # carried out to the right
+    # Cross: a backhand. The peck's follow-through carries on round: the fist rises across to the left shoulder
+    # with the head trailing back behind it, then sweeps flat left to right so it builds speed before the back
+    # spike drives in, and carries on out to the right.
+    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.26, "strike": 0.72, "keys": [
+        (0.0, (70, 32), (0.14, -0.4, -1.3), 40),                 # where the peck ended
+        (0.13, ("dir", -40, 10), (0.0, -0.22, -1.25), 20),       # rising across
+        (0.26, ("dir", -125, 20), (-0.16, -0.06, -1.15), 40),    # drawn back past the left shoulder
+        (0.45, ("dir", -60, 12), (-0.1, -0.03, -1.3), 40),
+        (0.62, ("dir", 0, 10), (0.0, -0.04, -1.4), 40),          # back spike on the crosshair
+        (1.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # carried out to the right
     ]},
-    # Pry (pick finisher): out of the backhand, the pick drops low in front, then the spike hooks up into them and
-    # rips on up and back toward you.
-    "pry": {"head": "pick", "after": "cross", "cock": 0.24, "strike": 0.72, "keys": [
-        (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),     # where the backhand ended
-        (0.24, ("dir", 10, -35), (0.1, -0.35, -1.3), 20),   # dropped low, spike down in front
-        (0.45, ("dir", 5, 10), (0.05, -0.15, -1.4)),
-        (0.62, ("dir", 0, 45), (0.05, -0.02, -1.35)),       # hooked up into them
-        (1.0, ("dir", 10, 80), (0.12, 0.12, -1.15), 20),     # ripped up and back toward you
+    # Pry (pick finisher): out of the backhand, heaved up and back over the head, then the top spike driven straight
+    # down into them and on through.
+    "pry": {"finisher": True, "head": "pick", "after": "cross", "cock": 0.28, "strike": 0.74, "keys": [
+        (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
+        (0.28, ("dir", 172, 62), (0.14, 0.12, -1.22)),           # heaved up overhead, head back
+        (0.5, ("dir", 5, 82), (0.07, 0.22, -1.25)),              # over the top
+        (0.68, ("dir", 0, 0), (0.05, -0.16, -1.4)),              # top spike down onto the crosshair
+        (1.0, ("dir", 0, -30), (0.07, -0.44, -1.4), 30),         # driven on through
     ]},
 }
 
@@ -131,7 +134,8 @@ WRIST = (-0.027, -0.0054, -0.036)      # the wrist, off the grip, in the fist's 
 # joint ranges (deg): shoulder turn (+ across to the left), raise, roll of the upper arm; elbow bend; forearm roll
 # (pronation / supination, 0 = the resting roll); wrist bend across the palm / back, to the thumb / little finger
 LIMITS = [(-100, 45), (-70, 170), (-80, 80), (0, 145), (-75, 75), (-60, 60), (-25, 30)]
-KEEP = [8.0, 8.0, 40.0, 8.0, 40.0, 12.0, 12.0]   # how much each joint resists turning from key to key
+KEEP = [8.0, 8.0, 150.0, 8.0, 80.0, 25.0, 25.0]   # how much each joint resists turning from key to key
+ROLL_W = 100.0     # ... and the fist turning about the forearm (per 90 deg, squared)
 STEP = 0.04        # the baked swing: one key every this much of the swing (joint-space curve sampled)
 # The fist at rest (camera space columns, from the game), per grip, the grip there, and the elbow the forearm runs
 # back to (Offhand3D.GRIP_FIX). At rest the forearm is unrolled and the wrist straight: that fixes how the fist sits
@@ -240,9 +244,11 @@ def joints(name):
     C = hand_fix(sw["head"])
     side = -1.0 if sw.get("back") else 1.0
     reach = float(np.linalg.norm(_point(name)))
+    sp = np.array(_point(name))
     ks = sw["keys"]
     tips = [np.array(k[2]) + _axis(k[1])[0] * reach for k in ks]
     mid = np.array([(lo + hi) / 2 for lo, hi in LIMITS]); rng = np.array([hi - lo for lo, hi in LIMITS])
+    rest = np.array(rest_arm())
     qs = []
     prev = None
     if sw.get("after"):
@@ -255,21 +261,42 @@ def joints(name):
             lead = tips[min(i + 1, len(ks) - 1)] - tips[max(i - 1, 0)]
         lead = lead - y_t * (lead @ y_t); lead = lead / (np.linalg.norm(lead) or 1.0)
         g_t = np.array(g)
-        if i == 0 and sw.get("after"):
+        if i == 0 and (prev is not None or sw.get("from_rest")):   # carried on from the last swing, or
+            prev = prev if prev is not None else rest                    # lifted out of the resting pose
             qs.append(prev); continue
+        prev = prev if prev is not None else rest
+        H_prev = fk(prev, C)[1]
+        last = i == len(ks) - 1 and sw.get("finisher")
 
-        def cost(q, prev=prev):
+        def cost(q, prev=prev, H_prev=H_prev, last=last):
             gp, H, E = fk(q, C)
             P = H @ _R('y', yaw).T
             c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
+            c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
+            c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
             c += 2.0 * np.sum(((q - mid) / rng) ** 2) + 3.0 * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
-            if prev is not None:     # turning the upper arm or forearm over between keys is what reads as twisting
-                c += np.sum(KEEP * ((q - prev) / rng) ** 2)
+            # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
+            # fist turning about the forearm, so that costs the most
+            c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
+            if last:                 # a finisher ends near the resting pose it goes back to
+                c += np.sum(KEEP * ((q - rest) / rng) ** 2) * 2.0
             return c
-        q = _solve(cost, prev if prev is not None else mid)
+        q = _solve(cost, prev)
         qs.append(q); prev = q
     _SOLVED[name] = qs
     return qs
+
+
+def _roll_about(H, H0, axis):
+    """How far (deg) the fist turned from H0 to H about the given axis (the forearm)."""
+    import numpy as np
+    R = H @ H0.T
+    ang = math.acos(np.clip((np.trace(R) - 1) / 2, -1, 1))
+    ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    n = np.linalg.norm(ax)
+    if n < 1e-9:
+        return 0.0
+    return math.degrees(ang) * float(ax / n @ (axis / np.linalg.norm(axis)))
 
 
 def _hermite(ts, qs, u):
