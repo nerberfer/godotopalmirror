@@ -145,11 +145,11 @@ func _stats_bb() -> String:
 	if not fx.is_empty():
 		lines.append("[color=#7ee08a]" + "\n".join(fx) + "[/color]")
 	# the build at a glance: the kit's themes and the reactions it sets off on its own
-	var kit := ItemDB.kit_themes(Game.equipped)
+	var kit := ItemDB.kit_roles(Game.equipped)
 	if not kit.is_empty():
 		var parts: Array[String] = []
 		for th in ItemDB.sorted_themes(kit):
-			parts.append("[color=#%s]%s[/color] [color=#a8a2b4]%s[/color]" % [ItemDB.theme_color(th).to_html(false), ItemDB.THEMES[th].name, kit[th]])
+			parts.append("[color=#%s]%s[/color] [color=#a8a2b4]%s[/color]" % [ItemDB.theme_color(th).to_html(false), ItemDB.THEMES[th].name, ItemDB.role_text(kit[th])])
 		lines.append("[color=#8ee6f2][b]Build[/b][/color]\n" + "  ·  ".join(parts))
 		var rx := ItemDB.kit_reactions(kit)
 		if not rx.is_empty():
@@ -335,7 +335,7 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part\nOpal silver: an epic part\nOpal bronze: a better part\nPerfect blocks and Ward don't count as hits."
+	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part, 3 reforges\nOpal silver: an epic part, 2 reforges\nOpal bronze: a better part, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:

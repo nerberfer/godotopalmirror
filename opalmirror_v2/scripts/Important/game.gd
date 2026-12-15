@@ -53,7 +53,7 @@ var floor_num: int = 1
 # The opal clear chest rewards a floor cleared without losing any health. ----
 const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
 var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
-var reforge_charges := 0        # reroll one item's bonuses (no source right now; dev menu)
+var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
@@ -279,6 +279,7 @@ func reforge_item(item) -> String:
 		return "No reforge charges"
 	if item == null or int(ItemDB.RARITIES[int(item.rarity)].affixes) <= 0:
 		return "Nothing to reroll on that item"
+	# (reroll_affixes also rerolls a legendary's property: one charge does both, Drayton)
 	ItemDB.reroll_affixes(item)
 	reforge_charges -= 1
 	recalc()
@@ -479,6 +480,11 @@ func can_take_skill(id: String) -> bool:
 		return false
 	var par := skill_parent(id)
 	return par == "" or has_skill(par)
+
+## A legendary property worn (ItemDB.LEGENDARY_PROPS).
+func has_prop(id: String) -> bool:
+	return stats.get("props", {}).has(id)
+
 
 func has_ability(id: String) -> bool:
 	return abilities.has(id)

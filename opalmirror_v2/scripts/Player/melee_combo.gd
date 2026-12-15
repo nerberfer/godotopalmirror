@@ -226,6 +226,8 @@ var _ticked := false             # this swing's click-moment tick has played
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
 var _step_counter := false       # this step is a counter
+var _needle_done := false        # Needlepoint refunded this step already
+const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
 var _chain_dodges := 0            # extra dodges chained onto a primed counter: one link each
@@ -847,6 +849,8 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
 		_counter_kind = kind
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
+	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
+		player.legend.add_blood(PlayerLegends.VEIN_BLOOD)
 	return true
 
 
@@ -1066,6 +1070,12 @@ func _start_step() -> void:
 		_counter_pending = false
 	_step_hit = false
 	_whiffed = false
+	_needle_done = false
+	if _ctx == "dash" and Game.has_prop("ember_wake"):          # a line of fire along the surge
+		player.legend.start_trail("fire", SURGE.dash + 1.0, 3.0, 0.8,
+				float(Game.stats.props.ember_wake) * float(Game.stats.get("dmg_scale", 1.0)))
+	elif _ctx == "slide" and Game.has_prop("glacial_run"):     # a frozen strip along the surge
+		player.legend.start_trail("frost", 3.0, 4.0, 0.8)
 	if _ctx != "":
 		var weapon_move := _weapon_move(_ctx)
 		_step = _moveset()[weapon_move]
@@ -1548,12 +1558,18 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.melee_beat = _beat_mult() if _perfect else 0.0
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
+		var was_chilled: bool = enemy.status.chilled()
+		# legendary sure crits: True Verdict (Flawless), Riposte Mail (counters), Shatterpoint (a
+		# finisher on a chilled enemy)
+		var sure: bool = head_hit or (_step_grade == 2 and Game.has_prop("true_verdict")) \
+				or (_step_counter and Game.has_prop("riposte_mail")) \
+				or (_finisher and was_chilled and Game.has_prop("shatterpoint"))
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
-				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit, on_weak)
+				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
 		_add_score(hp_was - enemy.health_component.health)
 		if first_dmg < 0.0:
 			first_dmg = float(res.get("damage", 0.0))
-		_gem_on_hit(enemy, float(res.get("damage", 0.0)))
+		_gem_on_hit(enemy, float(res.get("damage", 0.0)), was_chilled, res.get("crit", false))
 		if _step_grade == 2 and not enemy.is_dead:
 			enemy.flash_white()
 		player.melee_beat = 0.0
@@ -1619,21 +1635,93 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	return true
 
 
-## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026): combo events, never
-## poise or holds. Per enemy hit: finishers ignite, dodge counters chill.
-func _gem_on_hit(enemy: Enemy, dmg: float) -> void:
+## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026), infusions (status
+## sources on weapon parts) and the hit-based legendary properties (ItemDB.LEGENDARY_PROPS): combo
+## events, never poise or holds. Per enemy hit.
+func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool = false) -> void:
 	if enemy.is_dead:
 		return
+	var jump := _ctx in ["air", "down"]
 	if _finisher and _aff("c_ignite") > 0.0:
 		enemy.apply_burn(dmg * _aff("c_ignite") / 100.0, IGNITE_TIME)
 	if _step_counter and _step_counter_kind != "block" and _aff("c_chill") > 0.0:
 		enemy.apply_chill(_aff("c_chill") / 100.0, CHILL_TIME)
+	# infusions
+	if _finisher and _aff("c_fin_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_fin_ignite") / 100.0, IGNITE_TIME)
+	if _ctx == "dash" and _aff("c_dash_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_dash_ignite") / 100.0, IGNITE_TIME)
+	if _perfect and _aff("c_beat_poison") > 0.0:
+		enemy.apply_poison(int(_aff("c_beat_poison")), _poison_dps())
+	if _ctx == "slide" and _aff("c_slide_poison") > 0.0:
+		enemy.apply_poison(int(_aff("c_slide_poison")), _poison_dps())
+	if _ctx == "slide" and _aff("c_slide_chill") > 0.0:
+		enemy.apply_chill(_aff("c_slide_chill") / 100.0, CHILL_TIME)
+	if _step_counter and _aff("c_counter_chill") > 0.0:
+		enemy.apply_chill(_aff("c_counter_chill") / 100.0, CHILL_TIME)
+	if _ctx == "dash" and _aff("c_dash_charge") > 0.0:
+		enemy.apply_charge(_aff("c_dash_charge"))
+	if jump and _aff("c_jump_charge") > 0.0:
+		enemy.apply_charge(_aff("c_jump_charge"))
+	if enemy.is_dead:
+		return
+	var st := enemy.status
+	# Burn: Furnace Heart flares a burning finisher target into everything within 3 m
+	if _finisher and Game.has_prop("furnace_heart") and st.burning():
+		var total: float = st.burn_dps * st.burn_t
+		for o in _near(enemy.center(), LEG_RADIUS, enemy):
+			o.apply_burn(total, maxf(st.burn_t, 1.0))
+			Spells._beam(player.get_parent(), enemy.center(), o.center(), Color(1.0, 0.5, 0.15))
+		FX.burst(player.get_parent(), enemy.center(), Color(1.0, 0.5, 0.15), 20, 4.5, 0.14, 2.0, 0.5)
+		Sfx.play_at("hit_heavy", enemy.center(), -6.0, 0.75)
+	# Poison: Thousand Cuts (plain timed steps stack, the finisher ticks every stack) and Viper's Fall
+	if Game.has_prop("thousand_cuts") and st.poisoned():
+		if _finisher:
+			st._dot(st.poison_tick(), EnemyStatus.C_POISON)
+		elif _perfect and _ctx == "":
+			enemy.apply_poison(1, _poison_dps())
+	if jump and Game.has_prop("vipers_fall"):
+		enemy.apply_poison(maxi(1, int(streak / 2)), _poison_dps())
+	# Chill: Shatterpoint throws shards from a chilled finisher target
+	if _finisher and was_chilled and Game.has_prop("shatterpoint"):
+		for o in _near(enemy.center(), LEG_RADIUS, enemy):
+			_side_hit(o, dmg * 0.3, crit)
+			o.apply_chill(0.3, CHILL_TIME)
+		FX.burst(player.get_parent(), enemy.center(), EnemyStatus.C_FREEZE, 22, 5.0, 0.1, 0.0, 0.5)
+		Sfx.play_at("hit_crystal", enemy.center(), -2.0, 1.2)
+	# Precision: Needlepoint refunds stamina on a dash strike crit (once a step)
+	if crit and _ctx == "dash" and Game.has_prop("needlepoint") and not _needle_done:
+		_needle_done = true
+		player.stamina = minf(player.stamina + 1.0, player._stamina_max())
 
 
-## Gem triggers once per step: a Flawless hit shocks enemies near the one it struck; a counter heals.
+## Once per step: a Flawless hit shocks enemies near the one it struck; a counter heals. Legendary:
+## Thunderfall (jump strikes), Grounding Plate and Cold Snap (counter strikes).
 func _gem_on_step(landed: Array, dmg: float) -> void:
 	if _step_counter and _aff("c_mend") > 0.0:
 		player.health_component.heal(_aff("c_mend"))
+	if not landed.is_empty() and dmg > 0.0:
+		var tgt: Enemy = landed[0]
+		if _ctx in ["air", "down"] and Game.has_prop("thunderfall"):
+			Spells._beam(player.get_parent(), tgt.center() + Vector3.UP * 8.0, tgt.center(), EnemyStatus.C_CHARGE)
+			var hit := {tgt: 1}
+			for o in _near(tgt.center(), 5.0, tgt):
+				if o.status.charged():
+					EnemyStatus.arc(tgt, o, dmg * 0.4, player, hit)
+			Sfx.play_at("chain_spark", tgt.center(), -2.0, 0.8)
+		if _step_counter and Game.has_prop("grounding_plate"):
+			var hit2 := {}
+			var any := false
+			for o in _near(player.global_position, 4.0, null):
+				if o.status.charged() and not hit2.has(o):
+					EnemyStatus.arc(tgt, o, dmg * 0.5, player, hit2)
+					any = true
+			if any:
+				Sfx.play_at("chain_spark", tgt.center(), -3.0, 1.1)
+	if _step_counter and Game.has_prop("cold_snap"):
+		for o in _near(player.global_position, LEG_RADIUS, null):
+			o.apply_chill(0.3, CHILL_TIME)
+		FX.burst(player.get_parent(), player.global_position + Vector3.UP * 0.5, EnemyStatus.C_CHILL, 18, 4.0, 0.1, 0.0, 0.5)
 	if _step_grade != 2 or _aff("c_shock") <= 0.0 or landed.is_empty() or dmg <= 0.0:
 		return
 	var src: Enemy = landed[0]
@@ -1642,7 +1730,7 @@ func _gem_on_step(landed: Array, dmg: float) -> void:
 	# arcs pass on through charged enemies (EnemyStatus.arc), and Charge what they hit
 	var hit := {}
 	for x in landed:
-		hit[x] = true
+		hit[x] = 1
 	for n in player.get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
 		if e == null or e.is_dead or hit.has(e) or e.center().distance_to(from) > SHOCK_RADIUS:
@@ -1654,6 +1742,34 @@ func _gem_on_step(landed: Array, dmg: float) -> void:
 			x.apply_charge()
 	if zapped:
 		Sfx.play_at("chain_spark", from, -6.0)
+
+
+## Living enemies within `r` of `at` (flat-ish distance between centres), except `skip`.
+func _near(at: Vector3, r: float, skip: Enemy) -> Array:
+	var out: Array = []
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == skip or e.is_dead or e.center().distance_to(at) > r + e.body_radius:
+			continue
+		out.append(e)
+	return out
+
+
+## A side hit from a legendary effect (no link, no hold), scored for the string.
+func _side_hit(e: Enemy, dmg: float, crit: bool = false) -> void:
+	if dmg <= 0.0 or e.is_dead:
+		return
+	var hp_was: float = e.health_component.health
+	var atk := Attack.new(dmg, player, 0.0)
+	atk.crit = crit
+	e.take_hit(atk)
+	_add_score(hp_was - e.health_component.health)
+
+
+## A poison stack's damage a second for infusions and legendaries (ItemDB: stats.poison_dps).
+func _poison_dps() -> float:
+	var d := float(Game.stats.get("poison_dps", 0.0))
+	return d if d > 0.0 else ItemDB.STATUS_BASE.poison * float(Game.stats.get("dmg_scale", 1.0))
 
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).

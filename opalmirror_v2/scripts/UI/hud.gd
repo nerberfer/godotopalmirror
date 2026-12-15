@@ -18,6 +18,7 @@ const C_HP := Color(0.82, 0.22, 0.24)
 const C_HP_BACK := Color(0.2, 0.08, 0.1)
 
 var _hp_bar: ProgressBar
+var _blood_bar: ProgressBar      # blood shield (legendary Blood Ward / Vein Runner)
 var _hp_label: Label
 var _shard_label: Label
 var _floor_bar: FloorBar
@@ -255,6 +256,14 @@ func set_health(current: float, maximum: float) -> void:
 	_hp_bar.max_value = maximum
 	_hp_bar.value = current
 	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
+
+## The blood shield: `cur` of `cap` (0 hides the bar).
+func set_blood(cur: float, cap: float) -> void:
+	if _blood_bar == null:
+		return
+	_blood_bar.visible = cur > 0.05
+	_blood_bar.max_value = maxf(cap, 1.0)
+	_blood_bar.value = cur
 
 func set_stamina(cur: float, mx: float) -> void:
 	if _arcs:
@@ -660,6 +669,21 @@ func _build_hud() -> void:
 	hp_row.add_child(_hp_bar)
 	_hp_label = _label("100/100", 8)
 	hp_row.add_child(_hp_label)
+
+	# blood shield (thin crimson bar over the health bar; Blood Ward / Vein Runner)
+	_blood_bar = ProgressBar.new()
+	_blood_bar.show_percentage = false
+	_blood_bar.custom_minimum_size = Vector2(90, 2)
+	_blood_bar.size = Vector2(90, 2)
+	_place(_blood_bar, Vector2(0, 0), Vector2(19, 4))
+	var bfill := StyleBoxFlat.new()
+	bfill.bg_color = Color(0.95, 0.2, 0.32)
+	var bback := StyleBoxFlat.new()
+	bback.bg_color = Color(0.15, 0.03, 0.06)
+	_blood_bar.add_theme_stylebox_override("fill", bfill)
+	_blood_bar.add_theme_stylebox_override("background", bback)
+	_blood_bar.visible = false
+	root.add_child(_blood_bar)
 
 	# guard (thin bar under the health bar, shield only)
 	_guard_bar = ProgressBar.new()
