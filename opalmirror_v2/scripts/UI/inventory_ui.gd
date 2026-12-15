@@ -133,31 +133,6 @@ func _stats_bb() -> String:
 		table += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % row
 	table += "[/table]"
 	var lines: Array[String] = ["[color=#8ee6f2][b]Character[/b][/color]", table]
-	var fx: Array[String] = []
-	if st.heal_on_kill > 0.0: fx.append("Heal %d on kill" % st.heal_on_kill)
-	if st.lifesteal > 0.0: fx.append("Lifesteal %d%%" % (st.lifesteal * 100.0))
-	if st.burn > 0.0: fx.append("Burn %d%% of hits" % (st.burn * 100.0))
-	if st.slow > 0.0: fx.append("Slow foes %d%%" % (st.slow * 100.0))
-	if st.poison > 0.0: fx.append("Poison %.1f/s a stack" % st.poison)
-	if st.charge > 0.0: fx.append("Charge, arcs %d%%" % (st.charge * 100.0))
-	if st.coin_find > 0.0: fx.append("Coin find +%d%%" % (st.coin_find * 100.0))
-	if st.xp_gain > 0.0: fx.append("XP gain +%d%%" % (st.xp_gain * 100.0))
-	if not fx.is_empty():
-		lines.append("[color=#7ee08a]" + "\n".join(fx) + "[/color]")
-	# the build at a glance: the kit's themes and the reactions it sets off on its own
-	var kit := ItemDB.kit_roles(Game.equipped)
-	if not kit.is_empty():
-		var parts: Array[String] = []
-		for th in ItemDB.sorted_themes(kit):
-			parts.append("[color=#%s]%s[/color] [color=#a8a2b4]%s[/color]" % [ItemDB.theme_color(th).to_html(false), ItemDB.THEMES[th].name, ItemDB.role_text(kit[th])])
-		lines.append("[color=#8ee6f2][b]Build[/b][/color]\n" + "  ·  ".join(parts))
-		var rx := ItemDB.kit_reactions(kit)
-		if not rx.is_empty():
-			var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
-			var names: Array[String] = []
-			for r in rx:
-				names.append("[color=#%s]%s[/color]" % [es.REACTIONS[r].color.to_html(false), es.REACTIONS[r].name])
-			lines.append("Reactions: " + ", ".join(names))
 	if not st.quick_dash and not st.high_jump and int(st.air_dashes) < 2 and int(st.wall_jumps) <= ItemDB.BASE_WALL_JUMPS:
 		lines.append("[color=#a8a2b4]Boots (and rare armour) enhance your dash, air dash, wall jumps and jump.[/color]")
 	return "\n".join(lines)
@@ -284,7 +259,7 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
-var _chips: Array = []          # [chip, label, move id]
+var _chips: Array = []          # [chip, move id]
 var _opal_label: Label
 
 
@@ -297,25 +272,59 @@ func _build_style(parent: Control) -> void:
 	row.add_theme_constant_override("separation", 2)
 	box.add_child(row)
 	for u in Game.STYLE_MOVES:
-		var chip := PanelContainer.new()
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.1, 0.09, 0.14)
-		st.set_border_width_all(1)
-		st.set_content_margin_all(1)
-		st.content_margin_left = 3
-		st.content_margin_right = 3
-		st.border_color = _chip_color(u).darkened(0.3)
-		chip.add_theme_stylebox_override("panel", st)
-		chip.mouse_filter = Control.MOUSE_FILTER_STOP
-		var l := _label(Game.move_title(u).get_slice(" ", 0), 8, _chip_color(u))
-		chip.add_child(l)
+		var chip := _chip(Game.move_title(u).get_slice(" ", 0), _chip_color(u))
 		row.add_child(chip)
-		chip.mouse_entered.connect(func(): _popup.show_for(chip, _chip_bb(u), _chip_color(u)))
-		_chips.append([chip, l, u])
+		chip.mouse_entered.connect(func(): _popup.show_for(chip, _chip_bb(u), _chip_accent(u)))
+		_chips.append([chip, u])
 	_opal_label = _label("", 8, C_DIM)
 	_opal_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_opal_label.mouse_entered.connect(func(): _popup.show_for(_opal_label, _opal_bb(), C_OPAL))
 	box.add_child(_opal_label)
+
+
+## A small framed word. Its background is split into equal vertical bands, one per colour in
+## meta "bands" (Drayton, Dec 15 2026: a move with several themed effects shows each, half and half).
+func _chip(text: String, color: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.1, 0.09, 0.14)
+	st.set_border_width_all(1)
+	st.set_content_margin_all(1)
+	st.content_margin_left = 3
+	st.content_margin_right = 3
+	st.border_color = color.darkened(0.3)
+	chip.add_theme_stylebox_override("panel", st)
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.set_meta("bands", [])
+	chip.draw.connect(_draw_bands.bind(chip))
+	var l := _label(text, 8, color)
+	chip.add_child(l)
+	return chip
+
+
+func _draw_bands(chip: PanelContainer) -> void:
+	var bands: Array = chip.get_meta("bands")
+	if bands.is_empty():
+		return
+	var inner := Rect2(Vector2.ONE, chip.size - Vector2(2, 2))
+	var w := inner.size.x / bands.size()
+	for i in bands.size():
+		var x0 := roundf(inner.position.x + w * i)
+		var x1 := roundf(inner.position.x + w * (i + 1))
+		chip.draw_rect(Rect2(x0, inner.position.y, x1 - x0, inner.size.y), (bands[i] as Color).darkened(0.4))
+
+
+## Colour a chip: plain (its own colour) with no themes, else theme bands with light text.
+func _paint_chip(chip: PanelContainer, base: Color, themes: Array) -> void:
+	var cols: Array = []
+	for th in themes:
+		cols.append(ItemDB.theme_color(th))
+	chip.set_meta("bands", cols)
+	var st: StyleBoxFlat = chip.get_theme_stylebox("panel")
+	st.border_color = base.darkened(0.3) if cols.is_empty() else (cols[0] as Color).lerp(cols[-1], 0.5)
+	var l: Label = chip.get_child(0)
+	l.add_theme_color_override("font_color", base if cols.is_empty() else C_TEXT)
+	chip.queue_redraw()
 
 
 func _refresh_style() -> void:
@@ -324,10 +333,82 @@ func _refresh_style() -> void:
 	_opal_label.visible = not Game.sandbox
 	_opal_label.text = "Opal chest: no damage so far" if Game.opal_on() else "Opal chest: lost (hit taken)"
 	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)
+	var kit := _kit()
+	var mt := ItemDB.move_themes(kit)
+	for c in _chips:
+		_paint_chip(c[0], _chip_color(c[1]), mt.get(c[1], []))
+	_refresh_kit(kit)
 
 
 func _chip_color(u: String) -> Color:
 	return C_ENCORE if u == "encore" else C_OPAL
+
+
+## The hover tip's accent: the move's first theme, if any.
+func _chip_accent(u: String) -> Color:
+	var th: Array = ItemDB.move_themes(_kit()).get(u, [])
+	return _chip_color(u) if th.is_empty() else ItemDB.theme_color(th[0])
+
+
+## The equipped kit, plus the F1 Effects tab's switches as stand-in items (sandbox and dev runs).
+func _kit() -> Dictionary:
+	var kit: Dictionary = Game.equipped.duplicate()
+	if Game.sandbox or Game.dev_run:
+		for id in Game.dev_effects.props:
+			kit["dev_prop_" + id] = {"kind": "dev", "prop": id}
+		for id in Game.dev_effects.affix:
+			kit["dev_affix_" + id] = {"kind": "dev", "affixes": [{"id": id}]}
+	return kit
+
+
+# ---------------- Build block (under the bag) ----------------
+## Drayton, Dec 15 2026: the build's details sit under the bag, not at the bottom of the
+## character panel; the theme/role list went (the item pips already show it); reactions stay,
+## each hoverable for what it does.
+var _kit_fx: Label
+var _kit_rx: HFlowContainer
+
+func _build_kit(parent: Control) -> void:
+	parent.add_child(_label("Build", 12, C_HEAD))
+	_kit_fx = _label("", 8, Color(0.49, 0.88, 0.54))
+	_kit_fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_kit_fx.custom_minimum_size = Vector2(150, 0)
+	_kit_fx.max_lines_visible = 3
+	parent.add_child(_kit_fx)
+	_kit_rx = HFlowContainer.new()
+	_kit_rx.add_theme_constant_override("h_separation", 2)
+	_kit_rx.add_theme_constant_override("v_separation", 2)
+	_kit_rx.custom_minimum_size = Vector2(150, 0)
+	parent.add_child(_kit_rx)
+
+
+func _refresh_kit(kit: Dictionary) -> void:
+	if _kit_fx == null:
+		return
+	var st: Dictionary = Game.stats
+	var fx: Array[String] = []
+	if st.burn > 0.0: fx.append("Burn %d%% of hits" % (st.burn * 100.0))
+	if st.poison > 0.0: fx.append("Poison %.1f/s a stack" % st.poison)
+	if st.charge > 0.0: fx.append("Charge, arcs %d%%" % (st.charge * 100.0))
+	if st.slow > 0.0: fx.append("Slow foes %d%%" % (st.slow * 100.0))
+	if st.lifesteal > 0.0: fx.append("Lifesteal %d%%" % (st.lifesteal * 100.0))
+	if st.heal_on_kill > 0.0: fx.append("Heal %d on kill" % st.heal_on_kill)
+	if st.coin_find > 0.0: fx.append("Coin find +%d%%" % (st.coin_find * 100.0))
+	if st.xp_gain > 0.0: fx.append("XP gain +%d%%" % (st.xp_gain * 100.0))
+	for c in _kit_rx.get_children():
+		c.queue_free()
+	var rx := ItemDB.kit_reactions(ItemDB.kit_roles(kit))
+	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
+	for r in rx:
+		var col: Color = es.REACTIONS[r].color
+		var chip := _chip(es.REACTIONS[r].name, col)
+		var bb := "[b]%s[/b]  [color=#a8a2b4]reaction[/color]\n%s" % [es.REACTIONS[r].name, ItemDB.REACTION_TEXT[r]]
+		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
+		_kit_rx.add_child(chip)
+	var none := fx.is_empty() and rx.is_empty()
+	_kit_fx.text = "No statuses yet. Two different status sources set off a reaction." if none else "  ·  ".join(fx)
+	_kit_fx.add_theme_color_override("font_color", C_DIM if none else Color(0.49, 0.88, 0.54))
+	_kit_fx.visible = none or not fx.is_empty()
 
 
 func _chip_bb(u: String) -> String:
@@ -452,10 +533,11 @@ func _build() -> void:
 	bin_row.add_child(_salvage)
 	bin_row.add_child(_label("< drop here\n   to salvage", 10, C_DIM))
 	_hint = _label("", 10, C_DIM)
-	_hint.custom_minimum_size = Vector2(150, 60)
+	_hint.custom_minimum_size = Vector2(150, 40)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.max_lines_visible = 4      # never grow the panel
+	_hint.max_lines_visible = 3      # never grow the panel
 	mid.add_child(_hint)
+	_build_kit(mid)
 
 	# ---- column 3: details
 	var right := VBoxContainer.new()

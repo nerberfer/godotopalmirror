@@ -581,6 +581,42 @@ static func kit_reactions(roles: Dictionary) -> Array:
 			out.append(r)
 	return out
 
+## What each reaction does, for the inventory's Build block hover (EnemyStatus has the numbers).
+const REACTION_TEXT := {
+	"toxic_flare": "Burn and Poison on one enemy: its poison ticks twice as fast while it burns.",
+	"thermal_shock": "Burn and Chill on one enemy: when the second lands, half of the remaining burn hits at once.",
+	"overload": "Charge and Burn: an arc leaving a burning enemy passes half its burn to the next one.",
+	"numbing_venom": "Poison and Chill on one enemy: its poison runs down at half speed, so it lasts twice as long.",
+	"galvanic": "Charge and Poison: an arc that hits a poisoned enemy adds a poison stack.",
+	"brittle": "Charge and Chill: an arc that hits a chilled enemy can crit, at your crit chance.",
+}
+
+## Legendary properties that change a combo move (for the inventory's move chips).
+const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "vipers_fall": ["jump"],
+	"toxic_wake": ["slide"], "glacial_run": ["slide"], "frostglide": ["dash", "slide"],
+	"thunderfall": ["jump"], "needlepoint": ["dash"], "vein_runner": ["dash", "slide"]}
+
+## Move ("dash", "jump", "slide", "encore") -> the themes of the kit's effects attached to it, in
+## theme order: combo affixes with that move and a theme, and legendary properties of that move.
+static func move_themes(equipped: Dictionary) -> Dictionary:
+	var found := {}
+	for slot in equipped:
+		var it = equipped[slot]
+		if not (it is Dictionary) or it.is_empty():
+			continue
+		for a in it.get("affixes", []):
+			var mv: String = COMBO_AFFIXES.get(a.id, {}).get("move", "")
+			if mv != "" and AFFIX_THEMES.has(a.id):
+				_add_role(found, [mv, AFFIX_THEMES[a.id][0]])
+		var pr: String = it.get("prop", "")
+		if PROP_MOVES.has(pr):
+			for mv in PROP_MOVES[pr]:
+				_add_role(found, [mv, LEGENDARY_PROPS[pr].theme])
+	var out := {}
+	for mv in found:
+		out[mv] = sorted_themes(found[mv])
+	return out
+
 ## Themes in display order.
 static func sorted_themes(themes: Dictionary) -> Array:
 	var out: Array = []
