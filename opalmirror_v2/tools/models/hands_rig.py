@@ -5,8 +5,8 @@ the armoured hands of medieval melee games: chunky, readable shapes with plates,
               edge, mail at the wrist and a padded sleeve
   grappler  - fingerless leather brawler's glove: studded knuckle strap, bare fingertips, cloth wrist wraps,
               a laced leather bracer and a rolled linen sleeve
-  arcanist  - bare hand with a cloth palm wrap and a gold ring, beaded bracelet, a wide robe sleeve with a gold
-              trim band
+  arcanist  - the Scholar: fingerless leather glove, opal signet, gold-edged cuff, linen under-sleeve and a turned-back
+              robe cuff (arcanist_rig.py)
 
 Hand space: the grip runs along +Y through the origin (thumb end), knuckles forward (+Z), back of the hand +X,
 wrist and forearm back toward -Z (and a little down). As built that is a left hand; mirror=True gives the right.
@@ -614,120 +614,10 @@ def _runes(name, seed, ground='#2a2040', ink='#9a7ae8', w=16, h=4, glow=(0.5, 0.
 
 
 def arcanist(m, left=True):
-    """The Arcanist's hand: a violet half-glove with gold filigree over bare fingertips, two rings, a brass
-    focus on the back of the hand holding a glowing crystal in four claws (fine chains run from it to the rings),
-    stacked bangles, a leather bracer with a glowing rune plate and two strapped vials, and a layered sleeve: a
-    tight inner cuff, then a wide bell sleeve with a rune-embroidered band and a ragged hem."""
-    skin = _mat('skin', ['#b07a5a', '#a06c50', '#bc8866', '#94624a'], [40, 30, 20, 10], 31, rough=0.9)
-    nails = _mat('nails', ['#3a2a3a', '#2a1e2a'], [60, 40], 40, size=4, rough=0.4)
-    glove = _mat('half_glove', ['#5a3a7a', '#6a4a8e', '#4a3068', '#7a58a0'], [40, 30, 20, 10], 41, rough=0.7)
-    gold = _mat('gold', ['#d4a84a', '#e8c464', '#a07c30'], [50, 30, 20], 34, size=4, rough=0.25, metal=0.85)
-    crystal = Material('focus_crystal', _soft_img(['#b89aff', '#8a5ae8', '#e0d0ff'], 42, 4),
-                       emissive=(0.65, 0.4, 1.0), emissive_tex=True, rough=0.1)
-    gem2 = Material('ring_gem', _soft_img(['#4ae0c8', '#2aa898', '#a0fff0'], 35, 4),
-                    emissive=(0.2, 0.8, 0.7), emissive_tex=True, rough=0.2)
-    bracer = _mat('arc_bracer', ['#3a2a22', '#46342a', '#2e221c'], [45, 35, 20], 43, rough=0.8)
-    runes = _runes('rune_plate', 44, glow=(0.8, 0.55, 1.4))
-    hem_runes = _runes('hem_runes', 45, ground='#2c2244', ink='#d4a84a', glow=(0.35, 0.25, 0.05))
-    robe = _mat('robe', ['#2e2448', '#33284e', '#3a2e5a', '#261e3c'], [40, 30, 20, 10], 36, cluster=2, rough=0.95)
-    inner = _mat('inner_sleeve', ['#1e1a2a', '#26203a', '#181420'], [50, 30, 20], 46, rough=0.95)
-    vial = Material('vial', _soft_img(['#ff6a8a', '#ff9ab0', '#c83a5a'], 47, 4),
-                    emissive=(0.9, 0.25, 0.4), emissive_tex=True, rough=0.1)
-    glass = _mat('vial_glass', ['#c8d8e0', '#a8bcc8'], [60, 40], 48, size=4, rough=0.1, metal=0.2)
-    # the half glove: palm and proximal finger segments in violet leather, bare beyond, dark nails
-    _palm(m, glove, grow=0.97)
-    joints = _fingers(m, (glove, skin, skin), scale=(0.95, 0.9, 0.9))
-    _thumb(m, (glove, skin), 0.94, pad_mat=glove)
-    for mcp, pip, dip, tip, wy in joints:                                 # nails on the backs of the tips
-        x = tip - dip; x /= np.linalg.norm(x)
-        out = np.array([tip[0], 0, tip[2]]); out /= np.linalg.norm(out)
-        p = tip - x * 0.006 + out * wy * 0.3
-        mm = np.eye(4); mm[:3, 0], mm[:3, 1], mm[:3, 2], mm[:3, 3] = x, (0, 1, 0), np.cross(x, (0, 1, 0)), p
-        m.box(nails, (0.011, wy * 0.6, 0.004), mm @ np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
-    # gold filigree on the glove's back: a lozenge frame and the claw setting with its crystal
-    fx = RG + 0.036
-    lz = [(fx, 0.0, 0.03), (fx, 0.042, -0.006), (fx, 0.0, -0.042), (fx, -0.042, -0.006), (fx, 0.0, 0.03)]
-    m.tube(gold, lz, [0.0025] * 5, sides=4)
-    focus = np.array([fx + 0.006, 0.0, -0.006])
-    m.lathe(gold, [(0.017, 0.0), (0.016, 0.005), (0.011, 0.008)], 8, T(*focus) @ _rot_axis_x2y(), cap_bottom=False)
-    cr = focus + np.array([0.022, 0, 0])
-    m.tube(crystal, [focus + np.array([0.004, 0, 0]), cr - np.array([0.006, 0, 0]), cr, cr + np.array([0.012, 0, 0])],
-           [0.006, 0.011, 0.011, 0.0005], sides=6)
-    for a_ in np.linspace(0, 2 * math.pi, 4, endpoint=False):                                     # the claws
-        o = np.array([0, math.cos(a_), math.sin(a_)])
-        m.tube(gold, [focus + o * 0.014 + np.array([0.006, 0, 0]), cr + o * 0.012, cr + o * 0.008 + np.array([0.008, 0, 0])],
-               [0.0026, 0.0022, 0.0012], sides=4)
-    # rings on the index and ring fingers, fine chains from the focus to them
-    for (mcp, pip, dip, tip, wy), g in ((joints[0], gem2), (joints[2], crystal)):
-        x = pip - mcp; L = np.linalg.norm(x); x /= L
-        q = mcp + x * L * 0.55
-        out = np.array([q[0], 0, q[2]]); out /= np.linalg.norm(out)
-        m.tube(gold, [q - x * 0.004, q + x * 0.004], [wy * 0.56, wy * 0.56], sides=8)          # the band
-        p = q + out * (wy * 0.56 + 0.002)
-        m.rock(g, 0.0058, 9 + int(wy * 1000), T(*p), squash=1.0)
-        ch = [focus + np.array([0.008, 0, 0]), (focus + p) / 2 + np.array([0.012, 0, 0]), p]
-        m.tube(gold, ch, [0.0012] * 3, sides=3)
-    w = WRIST
-    d, u, v = _frame(ARM_D)
-    back = v if v[0] > 0 else -v
-    side = np.cross(d, back)
-    # stacked bangles at the wrist
-    for k, r_ in enumerate((0.037, 0.039, 0.038)):
-        a0 = w + d * (0.004 + 0.009 * k)
-        m.tube(gold if k != 1 else _mat('bangle_jade', ['#2e7a64', '#3a8a74'], [60, 40], 49, size=4, rough=0.3),
-               [a0, a0 + d * 0.006], [r_, r_], sides=10)
-    # the bracer, a glowing rune plate on its back and two vials strapped beside it
-    m.tube(bracer, [w + d * 0.03, w + d * 0.13], [0.04, 0.046], sides=10)
-    for s_ in (0.034, 0.124):
-        m.tube(gold, [w + d * s_, w + d * (s_ + 0.006)], [0.042 + s_ * 0.05, 0.042 + s_ * 0.05], sides=10)
-    pc = w + d * 0.08 + back * 0.046
-    mm = np.eye(4); mm[:3, 0], mm[:3, 1], mm[:3, 2], mm[:3, 3] = side, d, back, pc
-    m.box(gold, (0.04, 0.074, 0.006), mm)
-    mm[:3, 3] = pc + back * 0.0035
-    m.box(runes, (0.032, 0.064, 0.004), mm)
-    for k, sd in enumerate((-1, 1)):
-        vp = w + d * 0.08 + back * 0.022 + side * sd * 0.044
-        m.tube(glass, [vp - d * 0.034, vp - d * 0.026], [0.0085, 0.0085], sides=6)
-        m.tube(vial if k == 0 else crystal, [vp - d * 0.026, vp + d * 0.022], [0.0085, 0.0085], sides=6)
-        m.tube(gold, [vp + d * 0.022, vp + d * 0.03], [0.006, 0.004], sides=6)
-    # layered sleeve: the tight inner cuff, then the wide bell sleeve with a rune band and a ragged hem
-    m.tube(inner, [w + d * 0.12, w + d * 0.2], [0.046, 0.05], sides=10)
-    hs = 0.2
-    back_, side_ = _limb(m, robe, w, ARM_D, hs, 1.1, 0.07, 0.072, 303, folds=0.12, bulge=0.006, n=16, sides=18)
-    # two embroidered trim strips running down the sleeve's seams, a patch of runes between them
-    for o in (0.9, -0.9):
-        strip = [w + d * sv + 0.079 * (math.cos(o) * back + 0.86 * math.sin(o) * side) for sv in np.linspace(hs + 0.03, 0.7, 12)]
-        m.tube(hem_runes, strip, [0.0045] * 12, sides=4)
-    pc_ = w + d * (hs + 0.28) + back * 0.08
-    mm = np.eye(4); mm[:3, 0], mm[:3, 1], mm[:3, 2], mm[:3, 3] = side, d, back, pc_
-    m.box(runes, (0.05, 0.07, 0.004), mm)
-    mm[:3, 3] = pc_ - back * 0.001
-    m.box(gold, (0.056, 0.076, 0.003), mm)
-    cord = _bands('sleeve_cord', ['#c8a050', '#8a2a3a', '#c8a050', '#6a1e2a'], 50, h=4)
-    hel = []
-    for k in range(40):                                                   # a cord wound round the sleeve
-        t = k / 39
-        a_ = 2 * math.pi * 2.2 * t
-        hel.append(w + d * (hs + 0.06 + 0.2 * t) + 0.073 * (math.cos(a_) * back + 0.9 * math.sin(a_) * side))
-    m.tube(cord, hel, [0.0045] * len(hel), sides=5)
-    end = hel[-1]
-    m.tube(cord, [end, end - back * 0.03 + d * 0.01], [0.004, 0.004], sides=5)
-    m.lathe(gold, [(0.004, 0.0), (0.006, 0.006), (0.007, 0.02), (0.002, 0.03)], 6,
-            _along(-back, end - back * 0.03 + d * 0.01))                   # its tassel cap
-    # a talisman hanging from the cord: a gold-rimmed disc with a glowing rune, and two beads above it
-    tp = end - back * 0.045 + d * 0.02
-    for k in range(2):
-        m.rock(gem2, 0.005, 60 + k, T(*(end - back * (0.012 + 0.009 * k) + d * 0.005)), squash=1.0)
-    m.tube(gold, [tp - side * 0.003, tp + side * 0.003], [0.016, 0.016], sides=10)
-    m.tube(crystal, [tp - side * 0.0045, tp + side * 0.0045], [0.009, 0.009], sides=6)
-    m.lathe(inner, [(0.066, hs + 0.003), (0.05, hs + 0.04)], 12, _along(ARM_D, w), cap_bottom=False)   # hollow
-    m.lathe(hem_runes, [(0.0715, hs + 0.014), (0.069, hs + 0.038)], 12, _along(ARM_D, w), cap_bottom=False,
-            cap_top=False)
-    for k, a_ in enumerate(np.linspace(0, 2 * math.pi, 11, endpoint=False)):                     # ragged hem
-        p = w + d * hs + 0.07 * (math.cos(a_) * back + math.sin(a_) * side)
-        ln = 0.012 + 0.009 * ((k * 7) % 3)
-        _seg(m, robe, p + d * 0.004, p - d * ln + 0.006 * (math.cos(a_) * back + math.sin(a_) * side), 0.026, 0.005,
-             up=tuple(-math.sin(a_) * back + math.cos(a_) * side))
+    """The Arcanist's hand: the Scholar glove Drayton picked (built in arcanist_rig.py, which also writes these files
+    with the staffs)."""
+    from arcanist_rig import scholar
+    scholar(m, left)
 
 
 CLASSES = {'guardian': guardian, 'grappler': grappler, 'arcanist': arcanist}
