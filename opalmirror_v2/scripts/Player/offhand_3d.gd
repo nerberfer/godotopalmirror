@@ -70,8 +70,12 @@ var w3d: Weapon3D
 var _cls := ""
 var _hand_r: Node3D
 var _hand_y := 0.0
-var _forearm: Node3D               # the right forearm, bent at the wrist toward ELBOW
+var _forearm: Node3D               # the right forearm, bent at the wrist toward ELBOW (a two-bone skeleton)
 var _forearm_rest := Transform3D.IDENTITY
+var _fore_skel: Skeleton3D         # bones: the elbow end, the middle, the wrist end (the mesh blended along them)
+var _fore_b0 := Basis.IDENTITY     # the forearm's frame at rest (camera space): the elbow end only swings from it
+var _has_fore_b0 := false
+static var _skinned := {}          # path -> the forearm mesh with its twist weights (built once)
 var _shield_root: Node3D           # posed each frame
 var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
@@ -113,11 +117,14 @@ func set_class(cls: String) -> void:
 		_hand_r.queue_free()
 	_hand_r = _load(HANDS % [cls, "r"], true)
 	_forearm = null
+	_fore_skel = null
+	_has_fore_b0 = false
 	if _hand_r:
 		add_child(_hand_r)
 		_forearm = _hand_r.find_child("Forearm", true, false) as Node3D
 		if _forearm:
 			_forearm_rest = _forearm.transform
+			_forearm = _twist_forearm(_forearm as MeshInstance3D, HANDS % [cls, "r"])
 	_build_left()
 	build_staff(Game.equipped)
 
@@ -221,7 +228,83 @@ func pose_hand(at_rest: bool) -> void:
 	_hand_r.global_transform = Transform3D(H2.scaled(Vector3.ONE * s), grip)
 	if _forearm:
 		wrist = grip + H2 * (_forearm_rest.origin * s)
-		_forearm.global_transform = Transform3D((F * _n0 * _forearm_rest.basis).scaled(Vector3.ONE * s), wrist)
+		var B := F * _n0 * _forearm_rest.basis
+		_forearm.global_transform = Transform3D(B.scaled(Vector3.ONE * s), wrist)
+		if _fore_skel:
+			_twist(B, at_rest)
+
+
+## A real forearm turns the hand by twisting along its length: the elbow end hardly rolls and the wrist end takes
+## the whole turn. The forearm mesh is weighted from an elbow bone to a wrist bone along its length; the wrist bone
+## goes with the hand, and the elbow bone only swings from the resting forearm (none of the hand's roll).
+func _twist_forearm(mi: MeshInstance3D, path: String) -> Node3D:
+	if mi == null or mi.mesh == null:
+		return mi
+	var a := ARM_R.normalized()
+	if not _skinned.has(path):
+		var src := mi.mesh
+		var length := 0.0
+		for i in src.get_surface_count():
+			for v: Vector3 in src.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+				length = maxf(length, v.dot(a))
+		var m := ArrayMesh.new()
+		for i in src.get_surface_count():
+			var arr := src.surface_get_arrays(i)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones := PackedInt32Array()
+			var weights := PackedFloat32Array()
+			bones.resize(verts.size() * 4)
+			weights.resize(verts.size() * 4)
+			for j in verts.size():
+				var k := clampf(verts[j].dot(a) / maxf(length, 0.001), 0.0, 1.0)   # 0 at the wrist, 1 at the elbow
+				# how much of the hand's roll this ring takes, spread over three bones (elbow, middle at half the
+				# roll, wrist) so the arm doesn't pinch where it twists
+				var f := pow(1.0 - k, 1.5) * 2.0
+				bones[j * 4] = 2 if f >= 1.0 else 1
+				bones[j * 4 + 1] = 1 if f >= 1.0 else 0
+				weights[j * 4] = f - 1.0 if f >= 1.0 else f
+				weights[j * 4 + 1] = 2.0 - f if f >= 1.0 else 1.0 - f
+			arr[Mesh.ARRAY_BONES] = bones
+			arr[Mesh.ARRAY_WEIGHTS] = weights
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			m.surface_set_material(i, src.surface_get_material(i))
+		_skinned[path] = m
+	var skel := Skeleton3D.new()
+	skel.name = "ForearmRig"
+	var skin := Skin.new()
+	for b in ["elbow", "middle", "wrist"]:
+		skel.add_bone(b)
+		skin.add_named_bind(b, Transform3D.IDENTITY)
+	var parent := mi.get_parent()
+	parent.add_child(skel)
+	skel.transform = mi.transform
+	var overrides := []
+	for i in mi.mesh.get_surface_count():
+		overrides.append(mi.get_surface_override_material(i))
+	parent.remove_child(mi)
+	skel.add_child(mi)
+	mi.transform = Transform3D.IDENTITY
+	mi.mesh = _skinned[path]
+	for i in overrides.size():
+		mi.set_surface_override_material(i, overrides[i])
+	mi.skin = skin
+	mi.skeleton = NodePath("..")
+	_fore_skel = skel
+	return skel
+
+
+## B: the forearm's frame this frame (it carries the hand's roll). The elbow bone takes the resting forearm swung
+## straight to where the forearm points now, so it keeps none of that roll.
+func _twist(B: Basis, at_rest: bool) -> void:
+	var B1 := B.orthonormalized()
+	if at_rest or not _has_fore_b0:
+		_fore_b0 = B1
+		_has_fore_b0 = true
+	var a := ARM_R.normalized()
+	var E := Basis(Quaternion((_fore_b0 * a).normalized(), (B1 * a).normalized())) * _fore_b0
+	var r := (B1.inverse() * E).get_rotation_quaternion()
+	_fore_skel.set_bone_pose_rotation(0, r)
+	_fore_skel.set_bone_pose_rotation(1, Quaternion.IDENTITY.slerp(r, 0.5))
 
 
 ## Rebuild the shield from the equipped face / rim / emblem / gem (no face = no shield).

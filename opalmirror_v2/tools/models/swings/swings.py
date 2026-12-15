@@ -34,7 +34,8 @@ HEADS = {
     "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": True},
     "pick": {"yaw": 135.0, "grip": "hammer", "strike": (0.208, 0.404, 0.0),    # the hammer grip; head turned -80 on the haft
              "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
-             "top": (0.0, 0.484, 0.0)},                                 # the top spike (Weapon3D.TOP_SPIKE)
+             "top": (0.0, 0.484, 0.0),                                  # the top spike (Weapon3D.TOP_SPIKE)
+             "wrist": 60.0},                                            # a relaxed grip: the wrist kept near straight
 }
 SWINGS = {
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
@@ -62,11 +63,12 @@ SWINGS = {
         (0.24, ("dir", 100, 30), (0.4, -0.1, -1.2), 8),   # drawn back out on the right, head up
         (0.45, ("dir", 50, 25), (0.28, -0.12, -1.3), 8),
         (0.62, ("dir", -10, 15), (0.1, -0.2, -1.35), 8),  # impact: head on the crosshair
-        (1.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),    # carried on up to high on the left
+        (0.8, ("dir", -45, 12), (-0.02, -0.2, -1.32), 8), # on round, level, the same plane
+        (1.0, ("dir", -75, 8), (-0.1, -0.18, -1.28), 8),  # finished off on the left at the same height
     ]},
     # Earthshaker: on up from the high left and over the top, slammed straight down in front.
     "earthshaker": {"finisher": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
-        (0.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),      # where the haymaker ended
+        (0.0, ("dir", -75, 8), (-0.1, -0.18, -1.28), 8),    # where the haymaker ended
         (0.25, ("dir", 169, 72), (0.1, 0.15, -1.25), 8),     # overhead, head tipped back
         (0.47, ("dir", 5, 85), (0.06, 0.24, -1.25), 8),      # straight up
         (0.66, ("dir", 0, 5), (0.05, -0.15, -1.4), 8),       # slammed down level in front
@@ -139,6 +141,7 @@ WRIST = (-0.027, -0.0054, -0.036)      # the wrist, off the grip, in the fist's 
 # (pronation / supination, 0 = the resting roll); wrist bend across the palm / back, to the thumb / little finger
 LIMITS = [(-100, 45), (-70, 170), (-80, 80), (0, 145), (-75, 75), (-60, 60), (-25, 30)]
 KEEP = [8.0, 8.0, 150.0, 8.0, 80.0, 25.0, 25.0]   # how much each joint resists turning from key to key
+WRIST_W = 3.0      # a bent wrist looks strained: keep it near straight
 ROLL_W = 100.0     # ... and the fist turning about the forearm (per 90 deg, squared)
 STEP = 0.04        # the baked swing: one key every this much of the swing (joint-space curve sampled)
 # The fist at rest (camera space columns, from the game), per grip, the grip there, and the elbow the forearm runs
@@ -288,7 +291,7 @@ def joints(name):
                 c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None:      # ... or the way the swing turns it
                     c += 150 * (1 - float((P @ palm) @ palm_to))
-            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + 3.0 * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + hd.get("wrist", WRIST_W) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
             c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
