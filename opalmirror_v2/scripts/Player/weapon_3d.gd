@@ -29,6 +29,8 @@ const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 ## Per head: extra turn about the haft (deg), on top of BASE_TURN. The war pick's spike pointed
 ## straight across the screen; turned, it points more forward into the scene.
 const HEAD_TURN := {"pick": -80.0}
+const TOP_SPIKE := {"pick": Vector3(0, 0.178, 0)}   # the spike on top of the head (head model space)
+enum { STRIKE_EDGE, STRIKE_BACK, STRIKE_TOP }
 var head_turn := 0.0
 
 const FOV := 34.0
@@ -43,6 +45,8 @@ var cam: Camera3D
 var pivot: Node3D           # sits on the grip
 var _model: Node3D
 var _blade_a: Node3D
+var _head: Node3D
+var _head_type := ""
 var _blade_b: Node3D
 
 
@@ -103,6 +107,8 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
 	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
+	_head = head_node
+	_head_type = head.type
 	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
 	head_turn = float(HEAD_TURN.get(head.type, 0.0))
 	_prep(head_node, Color.WHITE, head)
@@ -198,17 +204,20 @@ func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: 
 
 
 ## Where the weapon strikes, in the pivot's own frame (metres along its unscaled axes): the middle
-## of the edge, or the spike's tip on the pick. Authored 3D swings hit where this point goes.
-## back: the back of the head instead (the pick's back spike, for a backhand).
-func strike_local(back: bool = false) -> Vector3:
+## of the edge, or the front spike's tip on the pick. Authored 3D swings hit where this point goes.
+## point: STRIKE_BACK = the back of the head (the pick's back spike, for a backhand), STRIKE_TOP = the
+## spike on top of the head (the pick's, for a stab).
+func strike_local(point: int = STRIKE_EDGE) -> Vector3:
 	if not (_blade_a and _blade_b and pivot):
 		return Vector3(0, 0.4, 0)
 	var inv := pivot.global_transform.affine_inverse()
 	var s := pivot.basis.get_scale().x
+	if point == STRIKE_TOP and _head and TOP_SPIKE.has(_head_type):
+		return inv * (_head.global_transform * (TOP_SPIKE[_head_type] as Vector3)) * s
 	var a := inv * _blade_a.global_position * s
 	var b := inv * _blade_b.global_position * s
 	if head_turn != 0.0:
-		return a if back else b
+		return a if point == STRIKE_BACK else b
 	return (a + b) * 0.5
 
 

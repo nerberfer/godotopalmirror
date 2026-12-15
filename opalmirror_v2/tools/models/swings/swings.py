@@ -33,7 +33,8 @@ HEADS = {
     "hatchet": {"yaw": 55.0, "grip": "hammer", "strike": (0.163, 0.358, 0.0)},
     "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": (1.0, 0.0, 0.0)},
     "pick": {"yaw": 45.0, "grip": "side", "strike": (0.208, 0.404, 0.0),    # old grip, head turned -80 on the haft
-             "back": (-0.100, 0.352, 0.0)},                             # the back spike (Weapon3D: blade_a)
+             "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
+             "top": (0.0, 0.484, 0.0)},                                 # the top spike (Weapon3D.TOP_SPIKE)
 }
 SWINGS = {
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
@@ -64,7 +65,7 @@ SWINGS = {
         (1.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),    # carried on up to high on the left
     ]},
     # Earthshaker: on up from the high left and over the top, slammed straight down in front.
-    "earthshaker": {"finisher": True, "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
+    "earthshaker": {"finisher": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
         (0.0, ("dir", -60, 45), (-0.1, 0.1, -1.3), 8),      # where the haymaker ended
         (0.25, ("dir", 169, 72), (0.1, 0.15, -1.25), 8),     # overhead, head tipped back
         (0.47, ("dir", 5, 85), (0.06, 0.24, -1.25), 8),      # straight up
@@ -79,25 +80,26 @@ SWINGS = {
         (0.62, (45, 32), (0.16, -0.1, -1.2)),
         (1.0, (70, 32), (0.14, -0.4, -1.3), 40),
     ]},
-    # Cross: a backhand. The peck's follow-through carries on round: the fist rises across to the left shoulder
-    # with the head trailing back behind it, then sweeps flat left to right so it builds speed before the back
-    # spike drives in, and carries on out to the right.
-    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.26, "strike": 0.72, "keys": [
-        (0.0, (70, 32), (0.14, -0.4, -1.3), 40),                 # where the peck ended
-        (0.13, ("dir", -40, 10), (0.0, -0.22, -1.25), 120),      # rising across
-        (0.26, ("dir", -125, 20), (-0.16, -0.06, -1.15), 250),    # drawn back past the left shoulder
-        (0.45, ("dir", -60, 12), (-0.1, -0.03, -1.3), 250),
-        (0.62, ("dir", 0, 10), (0.0, -0.04, -1.4), 250),         # back spike on the crosshair
-        (1.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # carried out to the right
+    # Cross: a backhand with the back spike. The peck's follow-through carries on round and up past the left
+    # shoulder, then the pick comes back across and down from high on the left, gathering speed, the back spike
+    # driven forward into them and on down to the right. (Swept flat, the spike would only meet them side on.)
+    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.28, "strike": 0.72, "keys": [
+        (0.0, (70, 32), (0.14, -0.4, -1.3), 40),                       # where the peck ended
+        (0.14, ("dir", -50, 15), (0.0, -0.2, -1.25), 120),             # rising across
+        (0.28, ("dir", -140, 40), (-0.12, 0.06, -1.15), 250),          # up and back past the left shoulder
+        (0.46, ("dir", -70, 45), (-0.08, 0.04, -1.3), 250, (0.6, -0.3, -0.75)),
+        (0.62, ("dir", 15, 35), (0.0, -0.2, -1.3), 250, (0.3, -0.6, -0.75)),   # back spike on, into them
+        (1.0, ("dir", 50, 10), (0.15, -0.35, -1.3), 30),               # carried on down to the right
     ]},
-    # Pry (pick finisher): a stab. Out of the backhand the pick is pulled back in close, haft up and the top spike
-    # pointing ahead, then driven straight out into them spike first, and on a little further.
-    "pry": {"finisher": True, "head": "pick", "after": "cross", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    # Pry (pick finisher): a spear-style stab with the top spike. Out of the backhand the pick is drawn back with
+    # the haft levelled at them, then driven straight out along it, top spike first.
+    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62,
+            "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.3, ("dir", 4, 84), (0.12, -0.38, -1.0), 250),         # drawn back in close, haft up, spike ahead
-        (0.55, ("dir", 2, 84), (0.05, -0.4, -1.25), 250),
-        (0.7, ("dir", 0, 84), (0.0, -0.4, -1.45), 250),          # top spike in on the crosshair
-        (1.0, ("dir", 0, 82), (0.01, -0.42, -1.52), 60),         # and on a little
+        (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 0),            # drawn back, haft levelled at them
+        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 0),
+        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 0),          # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 0),          # and on a little
     ]},
 }
 
@@ -109,9 +111,11 @@ def _rot_y(deg):
 
 
 def _point(name):
-    """The striking point in the model's frame: the edge middle / spike tip, or the back of the head."""
+    """The striking point in the model's frame: the edge middle / front spike tip, the back of the head, or the
+    spike on top of it."""
     hd = HEADS[SWINGS[name]["head"]]
-    return hd["back"] if SWINGS[name].get("back") else hd["strike"]
+    sw = SWINGS[name]
+    return hd["top"] if sw.get("top") else hd["back"] if sw.get("back") else hd["strike"]
 
 
 def _axis(h):
@@ -246,6 +250,7 @@ def joints(name):
     reach = float(np.linalg.norm(_point(name)))
     sp = np.array(_point(name))
     palm = np.array(hd["palm"]) if "palm" in hd else None
+    palm_to = np.array(sw["palm"]) if "palm" in sw else None
     ks = sw["keys"]
     tips = [np.array(k[2]) + _axis(k[1])[0] * reach for k in ks]
     mid = np.array([(lo + hi) / 2 for lo, hi in LIMITS]); rng = np.array([hi - lo for lo, hi in LIMITS])
@@ -258,6 +263,8 @@ def joints(name):
         t, h, g = key[:3]
         lw = key[3] if len(key) > 3 else 60.0
         y_t, lead = _axis(h)
+        if len(key) > 4:             # the way the striking point should face here, given outright
+            lead = np.array(key[4], float)
         if lead is None:             # the way the head is travelling here; wound up, the way it is about to go
             lead = tips[min(i + 1, len(ks) - 1)] - tips[i if t == sw["cock"] else max(i - 1, 0)]
         lead = lead - y_t * (lead @ y_t); lead = lead / (np.linalg.norm(lead) or 1.0)
@@ -277,6 +284,8 @@ def joints(name):
             c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
             if palm is not None:     # the open palm turned to the player reads wrong: it faces away or side on
                 c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
+                if palm_to is not None:      # ... or the way the swing turns it
+                    c += 150 * (1 - float((P @ palm) @ palm_to))
             c += 2.0 * np.sum(((q - mid) / rng) ** 2) + 3.0 * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
@@ -414,7 +423,7 @@ def gd_literal(name):
     v = lambda a: 'Vector3(%.3f, %.3f, %.3f)' % tuple(a)
     sw = SWINGS[name]
     rows = ['"track": {"cock": %.2f, "strike": %.2f, "hit": %.2f%s},' % (sw["cock"], sw["strike"], hit_from(name),
-                                                                    ', "back": 1' if sw.get("back") else ''),
+                                                                    ', "back": 1' if sw.get("back") else ', "top": 1' if sw.get("top") else ''),
             '"track3d": [   # authored in tools/models/swings/swings.py: camera-space grip, haft, edge, elbow']
     for k in keys(name):
         rows.append('\t{"t": %.2f, "grip": %s, "axis": %s, "edge": %s, "elbow": %s},' % (

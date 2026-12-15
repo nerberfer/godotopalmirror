@@ -740,11 +740,11 @@ static func track_eval(ks: Array, u: float) -> Array:
 ## Where an authored swing puts the weapon's striking point at u, as view angles on the player's
 ## screen (deg: x right, y up), the same space the hit boxes use. The weapon layer has its own
 ## narrow camera, so the point is taken through it to the screen and back out through the player's.
-func track_view(track: Array, u: float, back: bool = false) -> Vector2:
+func track_view(track: Array, u: float, point: int = Weapon3D.STRIKE_EDGE) -> Vector2:
 	if not _use3d or _w3d == null or _w3d.cam == null or track.is_empty():
 		return Vector2.ZERO
 	var tk := track_eval(track, u)
-	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(back)
+	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(point)
 	var tw := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
 	var pc := get_viewport().get_camera_3d()
 	var tp := tan(deg_to_rad(pc.fov if pc else 75.0) * 0.5)
