@@ -58,7 +58,6 @@ class_name MeleeCombo
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
 const TRACK_STRIKE := 0.6      # an authored 3D swing (shape "track3d") reaches its impact key here
-const TRACK_WIND := 0.3        # ... and is this far along when the wind-up ends (it starts over the top early)
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -1433,17 +1432,14 @@ func _apply_pose(tremble: float) -> void:
 	var w := 0.0
 	match phase:
 		"wind":
-			# raise into the first key over the first half, then start over the top (accelerating into the strike)
-			var k := _wind_k()
-			var a := clampf(k / 0.55, 0.0, 1.0)
-			var b := clampf((k - 0.5) / 0.5, 0.0, 1.0)
+			# raise into the wound-up key and hold it there, cocked
+			var a := clampf(_wind_k() / 0.7, 0.0, 1.0)
 			w = a * a * (3.0 - 2.0 * a)
-			u = TRACK_WIND * b * b
 		"charge":
-			u = TRACK_WIND
 			w = 1.0
 		"active":
-			u = lerpf(TRACK_WIND, TRACK_STRIKE, clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0))
+			# the whole arc over the top and down happens here, accelerating into the hit
+			u = TRACK_STRIKE * pow(clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0), 1.6)
 			w = 1.0
 		"follow":
 			u = lerpf(TRACK_STRIKE, 1.0, _ease_out(clampf(_t / maxf(float(_step.follow), 0.001), 0.0, 1.0)))

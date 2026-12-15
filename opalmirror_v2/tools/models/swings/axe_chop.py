@@ -26,9 +26,9 @@ FOREARM = 0.9                         # how far out along that line the elbow ta
 KEYS = [  # t, haft angle (deg; 0 upright, + head forward and down), plane turn toward the crosshair (deg),
           # grip (camera space), where the forearm should run from the fist
     (0.0, -55, -15, (0.30, -0.06, -1.25), (0.15, -0.95, 0.25)),  # wound up
-    (0.3, 0, 25, (0.27, 0.02, -1.25), (0.15, -0.8, 0.55)),       # over the top
-    (0.6, 40, 30, (0.15, -0.08, -1.2), (0.15, -0.6, 0.78)),      # impact: head into the crosshair, edge first
-    (1.0, 70, 30, (0.08, -0.2, -1.25), (0.15, -0.5, 0.85)),      # follow-through
+    (0.3, 0, 20, (0.28, 0.02, -1.25), (0.15, -0.8, 0.55)),       # over the top
+    (0.6, 40, 22, (0.22, -0.1, -1.2), (0.15, -0.6, 0.78)),      # impact: head into the crosshair, edge first
+    (1.0, 65, 22, (0.21, -0.3, -1.2), (0.15, -0.5, 0.85)),      # follow-through
 ]
 
 
