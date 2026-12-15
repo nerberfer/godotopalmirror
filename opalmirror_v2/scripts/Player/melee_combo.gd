@@ -581,16 +581,36 @@ func _affix_mult() -> float:
 	return m
 
 
-## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
+## Damage multiplier for timing: the running streak's, times this step's one-hit bonus.
 func _beat_mult() -> float:
+	return _run_mult() * _bonus_mult()
+
+
+## The string's running multiplier (streak, grades, Encore): it only climbs while the string
+## lasts, so it's the number the HUD shows (Drayton: the shown multiplier dipped mid-combo when
+## it included the finisher and counter bonuses, which apply to one hit only).
+func _run_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m := streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+	return streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+
+
+## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's.
+## The HUD shows it apart, as "+N%".
+func _bonus_mult() -> float:
+	if not _perfect:
+		return 1.0
+	var m := 1.0
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	if _step_counter and _step_counter_kind != "block":
 		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
 	return m
+
+
+## A one-hit bonus multiplier as the HUD writes it: x1.25 -> "+25%".
+static func bonus_text(bonus: float) -> String:
+	return "+%d%%" % roundi((bonus - 1.0) * 100.0)
 
 
 ## Damage multiplier for a streak of timed hits: PERFECT_DMG, then rising STREAK_STEP a hit,
@@ -1550,8 +1570,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
 		_step_hit = true
 		_string_hits += 1
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
-				_step_counter_kind)
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
+				_step_counter_kind, _bonus_mult())
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1581,7 +1601,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
-		player.melee_beat = _beat_mult() if _perfect else 0.0
+		player.melee_beat = _run_mult() if _perfect else 0.0
+		player.melee_bonus = _bonus_mult()
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var was_chilled: bool = enemy.status.chilled()
@@ -1599,6 +1620,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step_grade == 2 and not enemy.is_dead:
 			enemy.flash_white()
 		player.melee_beat = 0.0
+		player.melee_bonus = 1.0
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
 		if res.get("crit", false):

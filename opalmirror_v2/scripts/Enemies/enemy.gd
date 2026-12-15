@@ -684,8 +684,11 @@ func take_hit(attack: Attack) -> bool:
 	if exposed_mult > 1.0 and attack.damage > 0.0:
 		weak_hits += 1
 	if attack.beat > 1.0:
-		# a combo step on the beat: amber, with its timing multiplier
-		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
+		# a combo step on the beat: amber, with the string's multiplier and any one-hit bonus apart
+		var txt := "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")]
+		if attack.beat_bonus > 1.001:
+			txt += "  " + MeleeCombo.bonus_text(attack.beat_bonus)
+		DamageNumber.spawn(get_parent(), num_pos, txt,
 			DamageNumber.CRIT_COLOR if attack.crit else DamageNumber.BEAT_COLOR, attack.crit)
 	else:
 		DamageNumber.spawn(get_parent(), num_pos, attack.damage,
