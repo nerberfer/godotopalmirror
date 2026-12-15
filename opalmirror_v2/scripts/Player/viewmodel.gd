@@ -123,6 +123,9 @@ var _x_mix := 0.0
 var _track: Array = []          # an authored 3D swing (WeaponMovesets "track3d": camera-space keys)
 var _track_u := 0.0             # how far along it (0..1)
 var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
+var _from_track: Array = []     # the authored swing the combo came out of, where it left off, and how much
+var _from_u := 0.0              # the blend into this one starts from there instead of from the pose
+var _from_w := 0.0
 
 
 func _ready() -> void:
@@ -416,16 +419,31 @@ func _update_3d() -> void:
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 	var tw := _track_w if _combo else 0.0
-	if tw > 0.0:
-		var tk := _track_at(_track_u)
+	var fw := _from_w if _combo else 0.0
+	var ow := 0.0                   # how much the arm follows the authored elbow
+	if tw > 0.0 or fw > 0.0:
 		var sc := _w3d.pivot.basis.get_scale().x
-		var q0 := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
-		_w3d.pivot.position = _w3d.pivot.position.lerp(tk[0], tw)
-		_w3d.pivot.basis = Basis(q0.slerp((tk[1] as Basis).get_rotation_quaternion(), tw)).scaled(Vector3.ONE * sc)
+		var pos := _w3d.pivot.position
+		var q := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
+		var el: Vector3 = _off.elbow_now() if _off else Vector3.ZERO
+		if fw > 0.0:                # start from the last swing (where it left off) rather than the pose
+			var fk := track_eval(_from_track, _from_u)
+			pos = pos.lerp(fk[0], fw)
+			q = q.slerp((fk[1] as Basis).get_rotation_quaternion(), fw)
+			el = el.lerp(fk[2], fw)
+		if tw > 0.0:
+			var tk := _track_at(_track_u)
+			pos = pos.lerp(tk[0], tw)
+			q = q.slerp((tk[1] as Basis).get_rotation_quaternion(), tw)
+			el = el.lerp(tk[2], tw)
+		_w3d.pivot.position = pos
+		_w3d.pivot.basis = Basis(q).scaled(Vector3.ONE * sc)
+		ow = 1.0 - (1.0 - tw) * (1.0 - fw)
 		if _off:
-			_off.track_elbow = tk[2]
+			# Offhand3D lerps its own elbow toward track_elbow by track_w: undo that so it lands on el
+			_off.track_elbow = (el - _off.elbow_now() * (1.0 - ow)) / maxf(ow, 0.001)
 	if _off:
-		_off.track_w = tw
+		_off.track_w = ow
 		_off.pose_hand(not (swinging or _combo))
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
@@ -660,10 +678,28 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 
 ## An authored 3D swing (keyframed in Blender, tools/models/swings): the weapon and arm follow it
 ## instead of the 2D pose, by weight w (the swing blends in from rest and back out on recovery).
-func set_combo_track(track: Array, u: float, w: float) -> void:
+## from_*: the authored swing this one was chained out of, and how much the blend starts from it
+## (instead of from the pose) - so one swing carries straight on into the next.
+func set_combo_track(track: Array, u: float, w: float, from_track: Array = [], from_u: float = 0.0,
+		from_w: float = 0.0) -> void:
 	_track = track
 	_track_u = u
 	_track_w = w if _combo and not track.is_empty() else 0.0
+	_from_track = from_track
+	_from_u = from_u
+	_from_w = from_w if _combo and not from_track.is_empty() else 0.0
+
+
+func combo_track() -> Array:
+	return _track if _track_w > 0.0 else []
+
+
+func combo_track_u() -> float:
+	return _track_u
+
+
+func combo_track_w() -> float:
+	return _track_w
 
 
 ## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)]. Smooth through the
@@ -694,11 +730,11 @@ static func track_eval(ks: Array, u: float) -> Array:
 ## Where an authored swing puts the weapon's striking point at u, as view angles on the player's
 ## screen (deg: x right, y up), the same space the hit boxes use. The weapon layer has its own
 ## narrow camera, so the point is taken through it to the screen and back out through the player's.
-func track_view(track: Array, u: float) -> Vector2:
+func track_view(track: Array, u: float, back: bool = false) -> Vector2:
 	if not _use3d or _w3d == null or _w3d.cam == null or track.is_empty():
 		return Vector2.ZERO
 	var tk := track_eval(track, u)
-	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local()
+	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(back)
 	var tw := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
 	var pc := get_viewport().get_camera_3d()
 	var tp := tan(deg_to_rad(pc.fov if pc else 75.0) * 0.5)

@@ -116,6 +116,11 @@ var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the mod
 var _h0 := Basis.IDENTITY          # the resting hand (camera space)
 var _has_h0 := false
 var _wrist0 := Vector3.ZERO
+## Where the right forearm runs back to at rest for this weapon (camera space).
+func elbow_now() -> Vector3:
+	return _elbow
+
+
 func pose_hand(at_rest: bool) -> void:
 	if not _hand_r or not w3d.cam:
 		return
