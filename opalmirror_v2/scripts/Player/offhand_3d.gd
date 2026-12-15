@@ -25,11 +25,11 @@ const ELBOW_CROSS := Vector3(0.45, -0.75, -1.0) # ... and where it comes to with
 const ACROSS := 0.9                            # how far left of rest (m) the hand is fully across
 const ELBOW := Vector3(0.6, -0.7, -0.4)         # where the right forearm runs back to (camera space, off-screen)
 ## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
-## blade in line with the forearm), and the forearm and elbow that go with it at rest. The pick keeps the older
-## grip on the haft (its head is turned on it, so that grip already has the spike leading), its forearm running back
-## to the same elbow. Heads not listed keep the older grip above (their swings were tuned on it).
+## blade in line with the forearm), and the forearm and elbow that go with it at rest. The pick's head is turned on
+## the haft (Weapon3D.HEAD_TURN), so the same yaw puts its fist where the others' is. Heads not listed keep the
+## older grip above (their swings were tuned on it).
 const GRIP_FIX := {
-	"pick": {"yaw": HAND_YAW, "arm": Vector3(-0.618, -0.782, -0.078), "elbow": Vector3(1.1, -0.8, -0.95)},
+	"pick": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
 	"hatchet": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
 	"maul": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
 }
