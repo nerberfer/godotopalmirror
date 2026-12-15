@@ -20,7 +20,9 @@ class_name HitSlash
 const DRAW_TIME := 0.05          # the cut sweeps on from tail to tip
 const HOLD := 0.22               # stays whole this long (past the hit-stop, shake and swing camera)
 const LIFE := 0.5                # then it thins and fades
-const TOWARD_AIM := 0.6          # how far the mark moves from the blade's contact toward where you look on the body
+const TOWARD_AIM := 0.8          # how far the mark moves from the blade's contact toward where you look on the body
+const INSET := 0.45              # kept within this fraction of the body's radius from its middle, side to side
+const BAND := Vector2(0.3, 0.82) # and within this band of its height (Drayton: deeper in, not on the edge)
 const EDGE := 0.1                # kept this fraction of the screen in from every edge
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
@@ -145,7 +147,14 @@ static func _visible_point(cam: Camera3D, enemy: Node3D, contact: Vector3) -> Ve
 	var ud := u.dot(d)
 	var den := uu - ud * ud
 	var t := 0.5 if absf(den) < 1e-5 else clampf((ud * d.dot(w) - u.dot(w)) / den, 0.0, 1.0)
-	return contact.lerp(a + u * t, TOWARD_AIM)
+	var p := contact.lerp(a + u * t, TOWARD_AIM)
+	# deeper into the body, not on its silhouette: limit the sideways offset from the body's
+	# middle (as seen from the eye) and keep it within the middle band of its height
+	var side := toward.normalized().cross(Vector3.UP) if toward.length() > 0.01 else Vector3.RIGHT
+	var off := (p - base).dot(side)
+	p += side * (clampf(off, -r * INSET, r * INSET) - off)
+	p.y = clampf(p.y, enemy.global_position.y + h * BAND.x, enemy.global_position.y + h * BAND.y)
+	return p
 
 
 func _process(delta: float) -> void:

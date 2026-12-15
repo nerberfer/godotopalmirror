@@ -53,7 +53,9 @@ func _process(_d: float) -> bool:
 			var a := deg_to_rad([-25.0, 160.0, 20.0, -150.0, 35.0][i])
 			info["dir"] = (cam.global_transform.basis.x * cos(a) + cam.global_transform.basis.y * sin(a)).normalized()
 			p.melee_slash = info
-			var contact: Vector3 = e.global_position + Vector3.UP * e.body_height * 0.55 - (e.global_position - cam.global_position).normalized() * e.body_radius * 0.6
+			# the blade's contact as it often is: on the body's edge (alternating sides, high or low)
+			var side: Vector3 = cam.global_transform.basis.x * (1.0 if i % 2 == 0 else -1.0)
+			var contact: Vector3 = e.global_position + Vector3.UP * e.body_height * (0.25 if i % 2 == 0 else 0.92) + side * e.body_radius
 			p.deal_melee_hit(e, 1.0, 0.0, Vector3.ZERO, contact)
 			p.melee_slash = {}
 			var bs = e.sprite
