@@ -48,6 +48,15 @@ const GRIP_ROLL := -35.0
 const ARM_BASIS := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const ARM_ROT := Vector3(38, -8, -12)
 const ARM_DEPTH := 1.1
+# the grab: while the hook is out the left hand supinates (rolls palm-up about the forearm) and closes on the rope
+const ARM_AXIS := Vector3(0.18, -0.42, -1.0)    # the forearm in the launcher model (hands_rig ARM_D)
+const ARM_WRIST := Vector3(0.03, -0.006, -0.04) # ... through the wrist
+const SUPINATE := 70.0                          # how far it rolls (deg)
+const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
+const GRAB_OUT := 3.5                           # letting go is slower
+const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
+const SWAY_ROLL := 0.5                          # deg of roll per px of walk bob (the arm rocks with the step)
+const SWAY_PITCH := 0.6
 # the Arcanist's staff, held upright in the left hand (camera space: X right, Y up, Z toward you): it leans in toward
 # the middle and away, the back of the hand toward the left, the forearm running back down to the bottom-left corner
 const STAFF_BASIS := Basis(Vector3(-0.938, 0.257, 0.232), Vector3(0.188, 0.941, -0.282), Vector3(-0.291, -0.221, -0.931))
@@ -66,7 +75,15 @@ var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
 var _hook: Node3D
-var _eye: Node3D                   # RopeEye: where the rope leaves the launcher
+var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
+var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
+var _wrap: Node3D                  # RopeWrap: the rope round the open hand into the palm, as the hook fires
+var _arm: Node3D                   # the launcher model (turned by the grab)
+var _glove: Node3D                 # Glove: the open hand; GloveGrip: closed round the rope
+var _glove_grip: Node3D
+var _rope_grip: Node3D             # RopeGrip: the rope through the closed hand
+var _eye_grip: Node3D              # RopeEyeGrip: where the world rope takes over from RopeGrip
+var grab := 0.0                    # 0 open .. 1 turned and closed on the rope
 var has_shield := false
 var has_arm := false
 var has_staff := false
@@ -268,13 +285,29 @@ func pose_shield(screen_px: Vector2, block: float, bash: float, flash: float) ->
 
 ## The grappler's launcher arm. screen_px: where the fist sits; punch: 0..1 as the hook fires;
 ## hook_out: hide the docked hook while it's flying.
-func pose_arm(screen_px: Vector2, punch: float, hook_out: bool) -> void:
+func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.ZERO) -> void:
 	if not has_arm or not w3d.cam:
 		return
+	var dt := get_process_delta_time()
+	grab = move_toward(grab, 1.0 if hook_out else 0.0, dt * (GRAB_IN if hook_out else GRAB_OUT))
+	var gk := grab * grab * (3.0 - 2.0 * grab)
 	_arm_root.position = w3d.cam.project_position(screen_px, ARM_DEPTH + 0.25 * punch)
-	_arm_root.basis = w3d.cam.global_basis * Basis.from_euler(ARM_ROT * (PI / 180.0)) * ARM_BASIS
+	var rock := Basis.from_euler(Vector3(sway.y * SWAY_PITCH, 0.0, -sway.x * SWAY_ROLL) * (PI / 180.0))
+	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler(ARM_ROT * (PI / 180.0)) * ARM_BASIS
+	if _arm:
+		# roll palm-up about the forearm, through the wrist
+		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk))
+		_arm.transform = Transform3D(b, ARM_WRIST - b * ARM_WRIST)
+	var closed := grab >= GRAB_CLOSE
 	if _hook:
 		_hook.visible = not hook_out
+	if _glove and _glove_grip:
+		_glove.visible = not closed
+		_glove_grip.visible = closed
+	if _wrap:
+		_wrap.visible = hook_out and not closed
+	if _rope_grip:
+		_rope_grip.visible = hook_out and closed
 
 
 func set_arm_visible(on: bool) -> void:
@@ -286,33 +319,54 @@ func _build_left() -> void:
 		c.queue_free()
 	_hook = null
 	_eye = null
+	_hook_eye = null
+	_wrap = null
+	_arm = null
+	_glove = null
+	_glove_grip = null
+	_rope_grip = null
+	_eye_grip = null
+	grab = 0.0
 	has_arm = _cls == "grappler"
 	_arm_root.visible = has_arm
 	if has_arm:
 		var arm := _load(HANDS % [_cls, "l"], true)
 		if arm:
 			_arm_root.add_child(arm)
+			_arm = arm
+			_glove = arm.find_child("Glove", true, false)
+			_glove_grip = arm.find_child("GloveGrip", true, false)
+			_rope_grip = arm.find_child("RopeGrip", true, false)
+			_eye_grip = arm.find_child("RopeEyeGrip", true, false)
+			for n in [_glove_grip, _rope_grip]:
+				if n:
+					n.visible = false
 			_hook = arm.find_child("Hook", true, false)
 			_eye = arm.find_child("RopeEye", true, false)
+			_hook_eye = arm.find_child("HookEye", true, false)
+			_wrap = arm.find_child("RopeWrap", true, false)
+			if _wrap:
+				_wrap.visible = false
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
 func rope_eye_frac():
 	if not (has_arm and _arm_root.visible and _eye and w3d.cam):
 		return null
-	return w3d.cam.unproject_position(_eye.global_position) / Vector2(w3d.size)
+	var e := _eye_grip if _eye_grip and _rope_grip and _rope_grip.visible else _eye
+	return w3d.cam.unproject_position(e.global_position) / Vector2(w3d.size)
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
 func hook_model() -> Array:
-	if not (_hook and _eye):
+	if not (_hook and _hook_eye):
 		return []
 	var mi := _hook as MeshInstance3D
 	if mi == null:
 		mi = _hook.find_child("*", true, false) as MeshInstance3D
 	if mi == null:
 		return []
-	return [mi, _eye.position - mi.position]
+	return [mi, _hook_eye.position - mi.position]
 
 
 ## Rebuild the Arcanist's staff for the equipped staff and staff gem (no staff = nothing in the left hand).

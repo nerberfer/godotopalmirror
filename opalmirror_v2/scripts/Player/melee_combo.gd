@@ -710,14 +710,14 @@ func _predict_contact() -> float:
 	var prev: Vector2 = _shape.from
 	var tracked := _tracked()
 	if tracked:
-		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk("back", 0.0) > 0.0)
+		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk_point())
 	for i in range(1, PREDICT_SAMPLES + 1):
 		var u := float(i) / PREDICT_SAMPLES
 		var k := _strike_k(u)
 		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
 		if tracked:
 			var tu := _track_u("active", u * active)
-			p = viewmodel.track_view(_shape.track3d, tu, _trk("back", 0.0) > 0.0)
+			p = viewmodel.track_view(_shape.track3d, tu, _trk_point())
 			if tu < _trk("hit", TRACK_HIT):
 				prev = p
 				continue
@@ -1233,7 +1233,7 @@ func _start_step() -> void:
 	_whooshed = false
 	_path_prev = _shape.from
 	if _tracked():
-		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk("back", 0.0) > 0.0)
+		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk_point())
 	viewmodel.combo_begin()
 
 
@@ -1487,6 +1487,13 @@ func _trk(key: String, def: float) -> float:
 	return float((_shape.get("track", {}) as Dictionary).get(key, def))
 
 
+## Which part of the weapon an authored swing strikes with (Weapon3D.strike_local).
+func _trk_point() -> int:
+	if _trk("top", 0.0) > 0.0:
+		return Weapon3D.STRIKE_TOP
+	return Weapon3D.STRIKE_BACK if _trk("back", 0.0) > 0.0 else Weapon3D.STRIKE_EDGE
+
+
 ## How far along its authored 3D swing a step is, t into a phase: one curve from the guard up into
 ## the cock and through the hit (it slows at the top but never stops, and is fastest late in the
 ## strike), then a follow-through that leaves at that speed and settles. Blended in over the wind-up
@@ -1563,7 +1570,7 @@ func _sweep() -> void:
 	if _tracked():
 		# an authored swing hits where its weapon really is: the striking point, seen on screen
 		var tu := _track_u("active", _t)
-		p = viewmodel.track_view(_shape.track3d, tu, _trk("back", 0.0) > 0.0)
+		p = viewmodel.track_view(_shape.track3d, tu, _trk_point())
 		can_hit = tu >= _trk("hit", TRACK_HIT)
 		if not can_hit:
 			_path_prev = p

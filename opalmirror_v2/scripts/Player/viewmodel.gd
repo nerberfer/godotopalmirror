@@ -115,6 +115,7 @@ var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
 var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
+var _arm_bob := Vector2.ZERO     # the launcher arm's bob (follows _bob)
 var _speed := 0.0
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
@@ -471,7 +472,7 @@ func _update_3d() -> void:
 		_off.set_arm_visible(arm)
 		if arm:
 			_grapple.visible = false
-			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out)
+			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out, _arm_bob)
 		if _off.has_staff:
 			_staff.visible = false
 			var ck := sin(_cast_k * PI * 0.5)
@@ -590,7 +591,9 @@ func _process_main(delta: float) -> void:
 	# grapple glove: punches toward the middle when the hook fires, eases back
 	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
 	var fk := sin(_fire_k * PI * 0.5)
-	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	# the launcher arm steps in tandem with the weapon (the same bob, a touch softer and a beat behind)
+	_arm_bob = _arm_bob.lerp(_bob, minf(1.0, delta * 14.0))
+	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + _arm_bob * 0.85
 	_grapple.position = gpos + Vector2(28, -26) * fk + shake
 	_grapple.rotation = 0.2 - 0.15 * fk
 	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
@@ -751,11 +754,11 @@ static func track_eval(ks: Array, u: float) -> Array:
 ## Where an authored swing puts the weapon's striking point at u, as view angles on the player's
 ## screen (deg: x right, y up), the same space the hit boxes use. The weapon layer has its own
 ## narrow camera, so the point is taken through it to the screen and back out through the player's.
-func track_view(track: Array, u: float, back: bool = false) -> Vector2:
+func track_view(track: Array, u: float, point: int = Weapon3D.STRIKE_EDGE) -> Vector2:
 	if not _use3d or _w3d == null or _w3d.cam == null or track.is_empty():
 		return Vector2.ZERO
 	var tk := track_eval(track, u)
-	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(back)
+	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(point)
 	var tw := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
 	var pc := get_viewport().get_camera_3d()
 	var tp := tan(deg_to_rad(pc.fov if pc else 75.0) * 0.5)

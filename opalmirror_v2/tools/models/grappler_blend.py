@@ -49,6 +49,7 @@ def materials():
     M['core'] = hr._mat('g_core', ['#1c1412', '#241a16'], None, 134, rough=0.8)
     M['strap'] = hr._mat('g_strap', ['#1e1614', '#2a1e1a', '#16100e'], None, 135, rough=0.8)
     M['cable'] = hr._mat('g_cable', ['#d4a050', '#b88a40'], None, 136, size=4, rough=0.3, metal=0.7)
+    M['rope'] = hr._mat('g_rope', ['#8a6a40', '#6a5030', '#9a7a4a', '#5a4428'], None, 138, size=4, rough=0.9)
     M['cloth'] = hr._mat('g_cloth', ['#3a302c', '#2e2624', '#463a34'], None, 137, cluster=2, rough=0.95)
     return M
 
@@ -632,15 +633,12 @@ def to_mesh(obs, name, M, mats_order, uv_scale_obs=None):
     return m
 
 
-def build_left(M):
-    reset()
-    glove, joints = glove_body(False, 0.07)
+def hand_shell(fist, mats, idx, gtop=None):
+    """One pose of the left glove with its hard parts: knuckle plates, rivets and the hook's guide saddle.
+    fist=False: the relaxed open hand (hook docked); True: closed round the rope (hook out)."""
+    glove, joints = glove_body(fist, 0.07)
     surf = Surface(glove)
-    w = WRIST
     cx = RG + 0.016
-    mats = ['leather', 'leather_w', 'iron', 'iron2', 'brass', 'copper', 'core', 'strap', 'cable', 'cloth', 'steel']
-    idx = {n: i for i, n in enumerate(mats)}
-    # hard parts on the glove: knuckle plate with a guide ring, two lames behind it, rivets on the fingers
     bm = bmesh.new()
     plate_on(surf, np.linspace(-0.042, 0.04, 9), np.linspace(0.02, 0.046, 4), 0.0015, 0.0045, cx, idx['iron'], bm)
     plate_on(surf, np.linspace(-0.038, 0.036, 9), np.linspace(-0.004, 0.016, 3), 0.0015, 0.004, cx, idx['iron2'], bm)
@@ -652,16 +650,39 @@ def build_left(M):
                 rivet(bm, surf, loc + n * 0.006, 0.0036, idx['brass'], sink=-0.6)
     for pts in joints[:4]:                                                       # a rivet on each first segment
         mid = (pts[0] + pts[1]) / 2
-        rivet(bm, surf, mid + np.array([0.03, 0, 0]), 0.0032, idx['brass'], sink=0.3)
+        out = np.array([0.03, 0, 0]) if not fist else (mid / max(np.linalg.norm(mid[[0, 2]]), 1e-6)) * np.array([0.03, 0, 0.03])
+        rivet(bm, surf, mid + out, 0.0032, idx['brass'], sink=0.3)
     # the hook's guide on top of the knuckle plate: a raised iron saddle with a ring
-    loc, n = surf.ray(np.array([cx + 0.1, 0.0, 0.03]), (-1, 0, 0), 0.3)
-    gtop = loc + n * 0.006
+    if gtop is None:
+        loc, n = surf.ray(np.array([cx + 0.1, 0.0, 0.03]), (-1, 0, 0), 0.3)
+        gtop = loc + n * 0.006
     box(bm, (0.012, 0.022, 0.03), mtx_axes((1, 0, 0), (0, 1, 0), (0, 0, 1), gtop + np.array([0.002, 0, -0.04])), mat=idx['iron2'])
-    hook_base = gtop + np.array([0.008, 0.0, -0.05])
     ob_parts = new_obj('parts', bm, mats)
     bevel(ob_parts, 0.0012, 2, 35)
     apply_all(ob_parts)
     smooth_shade(ob_parts, 35)
+    glove.data.materials.clear()
+    glove.data.materials.append(bpy.data.materials.get('leather_w'))
+    return glove, ob_parts, surf, gtop
+
+
+def rope_mesh(name, pts, M):
+    bm = bmesh.new()
+    tube(bm, pts, [ROPE_R] * len(pts), sides=8, mat=0)
+    ob = new_obj('rope', bm, ['rope'])
+    smooth_shade(ob, 70)
+    return to_mesh([ob], name, M, ['rope'])
+
+
+def build_left(M):
+    reset()
+    w = WRIST
+    cx = RG + 0.016
+    mats = ['leather', 'leather_w', 'iron', 'iron2', 'brass', 'copper', 'core', 'strap', 'cable', 'cloth', 'steel']
+    idx = {n: i for i, n in enumerate(mats)}
+    glove, ob_parts, surf, gtop = hand_shell(False, mats, idx)
+    glove_g, parts_g, surf_g, _ = hand_shell(True, mats, idx, gtop)
+    hook_base = gtop + np.array([0.008, 0.0, -0.05])
     ob_l = launcher(surf, w, mats)
     ob_c = cuff_and_sleeve(w, 0.222, mats)
     # the cable from the drum's top, over the wrist and the back of the hand into the hook's eye
@@ -679,15 +700,88 @@ def build_left(M):
     ob_cab = new_obj('cable', bm, mats)
     smooth_shade(ob_cab, 60)
     hook = claw_hook(hook_base, (0, 0, 1.0), (0, 1.0, 0))
-    glove.data.materials.clear()
-    glove.data.materials.append(bpy.data.materials.get('leather_w'))
-    body = to_mesh([glove, ob_parts, *ob_l, ob_c, ob_cab], 'Hand', M, mats)
+    gear = to_mesh([*ob_l, ob_c, ob_cab], 'Gear', M, mats)
+    open_m = to_mesh([glove, ob_parts], 'Glove', M, mats)
+    grip_m = to_mesh([glove_g, parts_g], 'GloveGrip', M, mats)
     hk = to_mesh([hook], 'Hook', M, ['iron', 'iron2', 'brass', 'steel'])
-    root = Node('HandL')
-    # where the rope leaves the hand when the hook flies: the hook's cable eye (the game reads it to start the rope)
+    # the rope while the hook is out: RopeWrap on the open hand (the moment it fires), RopeGrip once the hand has
+    # turned and closed on it; RopeEye / RopeEyeGrip are where the world rope takes over
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
-    root.add(Node('Fist', body), Node('Hook', hk), Node('RopeEye', t=tuple(eye)))
+    wrap = rope_wrap(surf, eye, cx)
+    grip = rope_grip(surf_g, eye, cx)
+    root = Node('HandL')
+    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), Node('Hook', hk),
+             Node('RopeWrap', rope_mesh('RopeWrap', wrap, M)), Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
+             Node('RopeEye', t=tuple(wrap[-1])), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
     return root
+
+
+def catmull(ctrl, n_per=8):
+    """A smooth curve through the control points."""
+    P = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n_per):
+            t = k / n_per
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2])
+    return out
+
+
+ROPE_R = 0.004
+
+
+def rope_wrap(surf, eye, cx):
+    """The rope while the hook is out: from the hook's eye on the back of the hand, round the index side, in through
+    the web between thumb and index, along the palm, and out forward past the curled fingers, so the hand could close
+    on it. Returns the curve (the last point is where the world rope takes over)."""
+    ctrl = [np.asarray(eye, float),
+            np.array([cx + 0.014, 0.022, -0.016]),        # across the back toward the index side
+            np.array([cx + 0.002, 0.046, 0.004]),         # over the edge into the web
+            np.array([cx - 0.014, 0.047, 0.014]),         # through the web between thumb and index
+            np.array([cx - 0.034, 0.024, 0.004]),         # into the middle of the palm
+            np.array([cx - 0.044, 0.004, 0.030]),         # across the palm toward the finger roots
+            np.array([cx - 0.054, -0.004, 0.062]),        # under the curled fingers
+            np.array([cx - 0.066, -0.006, 0.105]),        # out past the fingertips
+            np.array([cx - 0.080, -0.006, 0.150])]
+    pts = catmull(ctrl, 8)
+    out = []
+    for i, p in enumerate(pts):                            # keep it on the glove, never through it
+        if i == 0:
+            out.append(p); continue
+        for _ in range(3):
+            loc, n = surf.near(p)
+            gap = float(np.dot(p - loc, n))
+            if gap < ROPE_R + 0.0012:
+                p = p + n * (ROPE_R + 0.0012 - gap)
+        out.append(p)
+    return out
+
+
+def rope_grip(surf, eye, cx):
+    """The rope in the closed hand: from the hook's eye over the thumb side, in at the top of the fist between thumb
+    and index, down through the fist (the grip channel, along -Y) and out under the little finger, bending forward."""
+    ctrl = [np.asarray(eye, float),
+            np.array([cx + 0.012, 0.030, -0.014]),        # across the back toward the thumb side
+            np.array([cx - 0.004, 0.064, -0.004]),        # over the top of the fist
+            np.array([0.004, 0.072, 0.002]),              # down in between thumb and index
+            np.array([0.0, 0.040, 0.0]),                  # through the fist
+            np.array([0.0, -0.010, 0.0]),
+            np.array([0.0, -0.060, 0.002]),
+            np.array([-0.004, -0.088, 0.016]),            # out under the little finger, bending forward
+            np.array([-0.010, -0.105, 0.060])]
+    pts = catmull(ctrl, 8)
+    out = [pts[0]]
+    for p in pts[1:]:
+        for _ in range(3):
+            loc, n = surf.near(p)
+            gap = float(np.dot(p - loc, n))
+            if gap < ROPE_R + 0.0012:
+                p = p + n * (ROPE_R + 0.0012 - gap)
+        out.append(p)
+    return out
 
 
 def build_right(M):
