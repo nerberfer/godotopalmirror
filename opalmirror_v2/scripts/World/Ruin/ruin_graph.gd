@@ -1172,7 +1172,9 @@ func _nave_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float, m
 		return {}
 	var socks := [[c + ax * e * hl, ax * e]]                                           # in line with the stair
 	for sd: float in [-1.0, 1.0]:
-		socks.append([c + ax * e * (hl - NAVE_MEZZ_D * 0.5) + ac * sd * hw, ac * sd])     # either side, on the mezzanine
+		# either side, on the mezzanine: in its bay, between the arcade's last two piers (like
+		# every side doorway), so no pier or arch stands in it
+		socks.append([_nave_bay(s, c + ax * e * (hl - NAVE_MEZZ_D * 0.5) + ac * sd * hw), ac * sd])
 	var best := {}
 	var best_score := INF
 	for sk in socks:

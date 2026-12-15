@@ -873,7 +873,15 @@ func _setup() -> void:
 				if look_kind == "nave":
 					var e := float(sp.get("mezz", 0))
 					print("NAVE mezz=%d doors=%s" % [int(e), str(sp.doors.map(func(d): return "%s%s" % [str(snapped((d.pos - c).dot(ax), 0.1)) + "/" + str(snapped((d.pos - c).dot(ac), 0.1)), " up" if d.get("upper", false) else ""]))])
-					if e != 0.0:
+					if e != 0.0 and OS.get_environment("UPDOOR") != "":
+						shots.clear()
+						for d in sp.doors:
+							if d.get("upper", false):
+								var nrm: Vector3 = d.normal
+								shots.append([d.pos + nrm * 5.0 + Vector3.UP * 1.7, d.pos + Vector3.UP * 1.5])     # from the hallway
+								shots.append([d.pos - nrm * 4.5 + Vector3.UP * 1.7, d.pos + Vector3.UP * 1.5])     # from the mezzanine
+								shots.append([d.pos - nrm * 1.0 + (nrm.cross(Vector3.UP)) * 2.5 + Vector3.UP * 1.7, d.pos + nrm * 1.0 + Vector3.UP * 1.0])   # beside it, looking through
+					elif e != 0.0:
 						shots.clear()
 						shots.append([c - ax * e * (hl - 2.5) + Vector3.UP * 1.7, c + ax * e * hl + Vector3.UP * 4.0])     # toward the stair and its doors
 						shots.append([c + ax * e * (hl - 3.0) + Vector3.UP * 5.6, c - ax * e * hl + Vector3.UP * 1.5])    # from the mezzanine back down
