@@ -16,6 +16,14 @@ extends RefCounted
 ## and a room can take several groups) and along hallway walls. More ruined rooms lean
 ## toward worn pots. Each is a RuinPot: it doesn't block you, and bursts into pieces when you
 ## walk, dash, slide or swing into it (jars and urns may spill loot).
+##
+## Growth (Noah, Dec 15 2026): each floor rolls a heatmap of overgrowth (growth_map): one or
+## two rooms are the most overgrown, and growth fades room by room (through the doorways)
+## away from them. It is the floor's own, independent of how ruined a room is, and every
+## plant or natural prop added later reads it (growth). Ferns (tools/kit/fern_build.py) grow
+## in patches of one species: along wall bases and in corners, thicker round fallen stone
+## and under caved-in ceilings, more in caverns; the large ones also out on the floor, off
+## the paths between doorways.
 
 const DIR := "res://assets/models/props/"
 const TEX := "res://assets/textures/props/"
@@ -52,6 +60,22 @@ const POT_GAP := 0.04            # between two pots of a group
 const DOOR_CLEAR := 4.2          # floor round a doorway kept bare (CLEAR_DEPTH and a bit)
 const CHEST_CLEAR := 1.6
 const GAP := 0.35                # between two props
+# growth: the heatmap (growth_map) and the ferns that read it
+const GROWTH_FADE := 0.4         # overgrowth kept per room further from a hub (Noah)
+const GROWTH_JITTER := 0.12
+const FERN_PER_M2 := 0.09        # fern patches per square metre at full overgrowth
+const FERN_CAVERN := 1.5         # (caverns: damp rock, more of them)
+const FERN_SPECIES := {          # species -> its pieces, smallest first
+	"broad": ["fern_broad_sprig", "fern_broad_clump", "fern_broad_large"],
+	"sword": ["fern_sword_sprig", "fern_sword_clump"],
+	"lacy": ["fern_lacy_sprig", "fern_lacy_clump", "fern_lacy_large"],
+	"plume": ["fern_plume_sprig", "fern_plume_clump", "fern_plume_large"],
+	"lady": ["fern_lady_sprig", "fern_lady_clump"],
+}
+const FERN_SPRIG_SCALE := 1.5    # sprigs drawn half again as big (Noah: they barely showed)
+const FERN_R := {"sprig": 0.27, "clump": 0.45, "large": 0.9}    # how much floor each spreads over (for spacing)
+const FERN_DOOR := {"sprig": 2.4, "clump": 3.2, "large": DOOR_CLEAR}
+const FERN_PATH := 1.8           # a large fern keeps this far off the line between two doorways
 const FLOOR_TOL := 0.04          # a prop's ends must find the room's own floor within this
 
 var b: RuinBuilder
@@ -64,6 +88,11 @@ var dropped: Array = []
 var room_density := {}           # room index -> "none" / "few" / "charnel" (bones)
 var room_pots := {}              # "s<room>" / "l<hall>" -> pots placed there
 var pots: Array = []             # the RuinPot nodes, once built
+## Room index -> overgrowth 0..1 (1 at the floor's most overgrown rooms); see growth_map.
+var growth := {}
+var growth_hubs: Array = []      # the most overgrown rooms
+var room_ferns := {}             # room index -> ferns placed there
+var _fern_m: StandardMaterial3D
 var _meshes := {}
 var _mat: StandardMaterial3D
 var _clay: StandardMaterial3D
@@ -98,6 +127,8 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 				if _lone_bone(i, s, lvl, space):
 					lay += 1
 	_place_pot_groups(space)
+	growth_map()
+	_place_ferns(space)
 
 
 ## One big bone on its own (a thigh or a beast bone): along a wall, or out on the floor at
@@ -225,7 +256,7 @@ func build() -> void:
 			mm.set_instance_transform(k, arr[k])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _bone_mat()
+		mmi.material_override = _fern_mat() if key.get_slice("|", 1).begins_with("fern_") else _bone_mat()
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (too small to matter; saves draws)
 		b.solid.add_child(mmi)
 		b.details.get_or_add(key.get_slice("|", 0), []).append(mmi)
@@ -501,6 +532,8 @@ func _ends(piece: String, xf: Transform3D) -> PackedVector3Array:
 ## Which rule a prop breaks ("" if none): off its room's floor, near a doorway, a chest, a
 ## stair or terrace edge, in fallen stone or a pier, or crowding another prop.
 func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
+	if p.has("fern"):
+		return _breaks_fern(p, space)
 	if p.has("hall"):
 		var why := _breaks_hall(p, space)
 		return why if why != "" else _crowds(p)
@@ -536,6 +569,15 @@ func _breaks(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
 func _crowds(p: Dictionary) -> String:
 	for o in placed:
 		if o != p and o.room == p.room:
+			if p.has("fern") or o.has("fern"):
+				var oc: Vector3 = (o.xf as Transform3D).origin
+				var pc: Vector3 = (p.xf as Transform3D).origin
+				var both: bool = p.has("fern") and o.has("fern")
+				# ferns may overlap each other's fronds a little; other props keep clear of the root
+				var need: float = (float(p.get("r", 0.0)) + float(o.get("r", 0.0))) * 0.55 if both else float(p.get("r", o.get("r", 0.0))) * 0.6 + GAP
+				if Vector2(pc.x - oc.x, pc.z - oc.z).length() < need:
+					return "crowding another prop"
+				continue
 			if p.get("pot", false) and o.get("pot", false):
 				var oc: Vector3 = (o.xf as Transform3D).origin
 				var pc: Vector3 = (p.xf as Transform3D).origin
@@ -580,6 +622,186 @@ func _breaks_hall(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
 		if absf(float(hit.position.y) - y) > 0.12 or (hit.normal as Vector3).y < 0.95:
 			return "not on the hallway's floor"
 	return ""
+
+
+# ---------------- growth ----------------
+
+## The floor's overgrowth heatmap: one or two hub rooms at 1, each room further away (counted
+## in doorways) keeps GROWTH_FADE of its neighbour's, with a little jitter. Rolled with the
+## floor, independent of ruin.
+func growth_map() -> void:
+	growth.clear()
+	growth_hubs.clear()
+	var rooms := []
+	for i in g.spaces.size():
+		if g.spaces[i].get("poly", PackedVector2Array()).size() >= 3:
+			rooms.append(i)
+	if rooms.is_empty():
+		return
+	var hubs := 2 if rooms.size() >= 7 and rng.randf() < 0.45 else 1
+	for _h in hubs:
+		var pick: int = rooms[rng.randi() % rooms.size()]
+		if not growth_hubs.has(pick):
+			growth_hubs.append(pick)
+	var hops := {}
+	var frontier: Array = growth_hubs.duplicate()
+	for h in growth_hubs:
+		hops[h] = 0
+	while not frontier.is_empty():
+		var nxt := []
+		for r in frontier:
+			for l in g.links:
+				var o: int = l.b if l.a == r else (l.a if l.b == r else -1)
+				if o >= 0 and not hops.has(o):
+					hops[o] = int(hops[r]) + 1
+					nxt.append(o)
+		frontier = nxt
+	for i in rooms:
+		var h: int = hops.get(i, 99)
+		var v := pow(GROWTH_FADE, h) + (rng.randf_range(-GROWTH_JITTER, GROWTH_JITTER) if h > 0 else 0.0)
+		growth[i] = clampf(v, 0.0, 1.0)
+
+
+## Overgrowth in a room (0..1).
+func growth_at(room: int) -> float:
+	return float(growth.get(room, 0.0))
+
+
+## Fern patches in every room, as many as its floor area and overgrowth call for: each patch
+## one species round a seed spot (fallen stone, under a caved ceiling, a wall base or corner,
+## or for a large fern the open floor off the paths), a bigger fern at its heart and smaller
+## ones round it.
+func _place_ferns(space: PhysicsDirectSpaceState3D) -> void:
+	var caved_by := {}
+	var stone_by := {}
+	for i in growth:
+		var poly: PackedVector2Array = g.spaces[i].poly
+		for cs in b.caved_spots:
+			if Geometry2D.is_point_in_polygon(cs[0], poly):
+				caved_by.get_or_add(i, []).append(cs)
+		for d in b.debris_log:
+			var o: Vector3 = (d[1] as Transform3D).origin
+			if Geometry2D.is_point_in_polygon(Vector2(o.x, o.z), poly) and absf(o.y - float(g.spaces[i].center.y)) < 2.0:
+				stone_by.get_or_add(i, []).append(Vector2(o.x, o.z))
+	for i in growth:
+		var s: Dictionary = g.spaces[i]
+		var v: float = growth[i]
+		var want := absf(_area(s.poly)) * FERN_PER_M2 * v * v * (FERN_CAVERN if String(s.kind) == "cavern" else 1.0)
+		var patches := int(want) + (1 if rng.randf() < want - int(want) else 0)
+		room_ferns[i] = 0
+		for _p in patches:
+			for _t in 6:
+				var seed_at := _fern_seed(i, s, stone_by.get(i, []), caved_by.get(i, []))
+				if seed_at.is_empty():
+					continue
+				var n := _fern_patch(i, s, seed_at, v, space)
+				if n > 0:
+					room_ferns[i] += n
+					break
+
+
+## Where a patch starts: [xz, kind of spot ("stone", "caved", "wall", "open")].
+func _fern_seed(i: int, s: Dictionary, stones: Array, caved: Array) -> Array:
+	var r := rng.randf()
+	if not stones.is_empty() and r < 0.4:          # (thickest round fallen stone)
+		var st: Vector2 = stones[rng.randi() % stones.size()]
+		return [st + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.7, 1.4), "stone"]
+	if not caved.is_empty() and r < 0.6:
+		var cs: Array = caved[rng.randi() % caved.size()]
+		return [(cs[0] as Vector2) + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, float(cs[1]) + 1.0), "caved"]
+	if r < 0.88:
+		var spot := _by_wall(s.poly, rng.randf() < 0.35)
+		return [] if spot.is_empty() else [spot[0], "wall"]
+	var q := _in_room(s.poly)
+	return [] if q == Vector2.INF else [q, "open"]
+
+
+## One patch: a species, then a fern at the seed (large where it may, else a clump) and up
+## to a few smaller ones round it. Returns how many grew.
+func _fern_patch(i: int, s: Dictionary, seed_at: Array, v: float, space: PhysicsDirectSpaceState3D) -> int:
+	var species: String = FERN_SPECIES.keys()[rng.randi() % FERN_SPECIES.size()]
+	var pieces: Array = FERN_SPECIES[species]
+	var at: Vector2 = seed_at[0]
+	var heart: String = pieces[1]
+	if pieces.size() > 2 and (seed_at[1] == "open" or rng.randf() < 0.35 * v):
+		heart = pieces[2]
+	elif seed_at[1] == "open":
+		return 0                                   # (only large ferns stand out on the floor)
+	var grown := 0
+	if _fern(i, s, heart, at, space):
+		grown += 1
+	var around := rng.randi_range(1, 2 + int(round(3.0 * v)))
+	for _k in around * 3:
+		if grown > around:
+			break
+		var piece: String = pieces[0] if rng.randf() < 0.6 else pieces[1]
+		var q := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.45, 1.3)
+		if _fern(i, s, piece, q, space):
+			grown += 1
+	return grown
+
+
+func _fern(i: int, s: Dictionary, piece: String, at: Vector2, space: PhysicsDirectSpaceState3D) -> bool:
+	var size := piece.get_slice("_", 2)
+	var k := rng.randf_range(0.85, 1.15)
+	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * k * (FERN_SPRIG_SCALE if size == "sprig" else 1.0)), Vector3(at.x, float(s.center.y), at.y))
+	var p := {"piece": piece, "xf": xf, "room": i, "group": "s%d" % i, "fern": size,
+		"r": float(FERN_R[size]) * k, "ends": PackedVector3Array([xf.origin])}
+	if _breaks(p, space) != "":
+		return false
+	placed.append(p)
+	return true
+
+
+## A fern's rules: its root on the room's own floor (it may lean over stone and steps), clear
+## of doorways (the bigger the fern, the further), stairs, the chest and piers; a large one
+## also off the straight paths between the room's doorways.
+func _breaks_fern(p: Dictionary, space: PhysicsDirectSpaceState3D) -> String:
+	var s: Dictionary = g.spaces[int(p.room)]
+	var o: Vector3 = (p.xf as Transform3D).origin
+	var q := Vector2(o.x, o.z)
+	var y: float = s.center.y
+	if not Geometry2D.is_point_in_polygon(q, s.poly):
+		return "outside the room"
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(o.x, y + 2.5, o.z), Vector3(o.x, y - 1.0, o.z)))
+	if hit.is_empty():
+		return "no floor"
+	if absf(float(hit.position.y) - y) > FLOOR_TOL or (hit.normal as Vector3).y < 0.95:
+		return "not on the room's floor"
+	var size := String(p.fern)
+	for d in s.doors:
+		if q.distance_to(Vector2(d.pos.x, d.pos.z)) < float(FERN_DOOR[size]) and absf(float(d.pos.y) - y) < 1.0:
+			return "in a doorway's way in"
+	for ns in b.nospawn:
+		if q.distance_to(ns[0]) < float(ns[1]):
+			return "on a stair or terrace edge"
+	for fb in b.fog_blockers:
+		if q.distance_to(fb[0]) < float(fb[1]) + 0.15:
+			return "in a pier"
+	if size == "large":
+		var ds := []
+		for d in s.doors:
+			ds.append(Vector2(d.pos.x, d.pos.z))
+		for a in ds.size():
+			for c in range(a + 1, ds.size()):
+				if Geometry2D.get_closest_point_to_segment(q, ds[a], ds[c]).distance_to(q) < FERN_PATH + float(p.r) * 0.5:
+					return "on a path between doorways"
+	var cp = b.chest_spots.get(String(p.group))
+	if cp != null and q.distance_to(Vector2(cp.x, cp.z)) < CHEST_CLEAR + float(p.r) * 0.5:
+		return "on the chest's spot"
+	return _crowds(p)
+
+
+func _fern_mat() -> StandardMaterial3D:
+	if _fern_m == null:
+		_fern_m = StandardMaterial3D.new()
+		_fern_m.albedo_texture = load(TEX + "fern.png")
+		_fern_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_fern_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_fern_m.alpha_scissor_threshold = 0.5
+		_fern_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_fern_m.roughness = 0.85
+	return _fern_m
 
 
 func _mesh(piece: String) -> Mesh:

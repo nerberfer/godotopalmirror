@@ -215,15 +215,29 @@ func _setup() -> void:
 				for key in rp.room_pots:
 					pot_sites.append("%s=%d" % [key, rp.room_pots[key]])
 				var n_hall: int = rp.placed.filter(func(q): return q.has("hall")).size()
+				var fdump := {"rooms": [], "ferns": [], "hubs": rp.growth_hubs}
+				for ri in rp.growth:
+					fdump.rooms.append({"i": ri, "kind": rg.spaces[ri].kind, "g": rp.growth[ri], "n": rp.room_ferns.get(ri, 0),
+						"poly": Array(rg.spaces[ri].poly).map(func(v): return [v.x, v.y])})
+				for pp in rp.placed:
+					if pp.has("fern"):
+						fdump.ferns.append([pp.xf.origin.x, pp.xf.origin.z, pp.fern])
+				for l in rg.links:
+					fdump.get_or_add("halls", []).append(Array(l.path).map(func(v): return [v.x, v.z]))
+				var ff := FileAccess.open("/tmp/growth.json", FileAccess.WRITE)
+				ff.store_string(JSON.stringify(fdump))
+				ff.close()
+				print("  GROWTH hubs %s  ferns by room %s" % [str(rp.growth_hubs), " ".join(rp.growth.keys().map(func(ri): return "%d:%.2f=%d" % [ri, rp.growth[ri], rp.room_ferns.get(ri, 0)]))])
 				print("  PROPS %d placed (%d pots, %d in hallways), %d dropped by the check  bones by room %s  pots %s" % [rp.placed.size(), n_pots, n_hall, rp.dropped.size(), " ".join(tiers), " ".join(pot_sites)])
 				# PROP_SHOT: a look at the room with the most bones, from standing height
 				if OS.get_environment("PROP_SHOT") != "" and not per.is_empty():
 					# PROP_SHOT=pots: the room with the most pots (one is then broken for a second shot)
 					var want_pots := OS.get_environment("PROP_SHOT") == "pots"
 					var want_bones := OS.get_environment("PROP_SHOT") == "bones"
+					var want_ferns := OS.get_environment("PROP_SHOT") == "ferns"
 					var count := {}
 					for pp in rp.placed:
-						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)) and (not want_bones or not pp.get("pot", false)):
+						if int(pp.room) >= 0 and (not want_pots or pp.get("pot", false)) and (not want_bones or not pp.get("pot", false)) and (want_ferns == pp.has("fern")):
 							count[pp.room] = count.get(pp.room, 0) + 1
 					if count.is_empty():
 						count = per
@@ -231,7 +245,9 @@ func _setup() -> void:
 					for ri in count:
 						if count[ri] > count[best]:
 							best = ri
-					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)) and (not want_bones or not q.get("pot", false)))
+					var pts: Array = rp.placed.filter(func(q): return q.room == best and (not want_pots or q.get("pot", false)) and (not want_bones or not q.get("pot", false)) and (want_ferns == q.has("fern")))
+					if want_ferns:
+						pts.sort_custom(func(x, y): return x.r > y.r)
 					var sc: Vector3 = rg.spaces[best].center
 					var pspace: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
 					var c: Vector3 = (pts[0].xf as Transform3D).origin
@@ -240,7 +256,7 @@ func _setup() -> void:
 						var o: Vector3 = (q.xf as Transform3D).origin
 						var away := Vector3(sc.x - o.x, 0, sc.z - o.z)
 						away = away.normalized() if away.length() > 0.3 else Vector3.BACK
-						var e := o + away * 2.5 + Vector3.UP * 1.9
+						var e := o + away * (5.0 if want_ferns else 2.5) + Vector3.UP * (1.7 if want_ferns else 1.9)
 						var rq := PhysicsRayQueryParameters3D.create(e, o + Vector3.UP * 0.05)
 						rq.exclude = [player.get_rid()]
 						if pspace.intersect_ray(rq).is_empty():

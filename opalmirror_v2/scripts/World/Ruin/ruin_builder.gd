@@ -77,6 +77,7 @@ const CHEST_HALF := 0.5          # (half the chest's depth: the clear space is t
 var fog_blockers: Array = []     # [Vector2 xz, radius]: piers and columns the ground fog flows round
 var collapse_spots: Array = []   # [pier foot, into the nave, stump height]: fallen piers (for tests)
 var rubble_spots: Array = []     # where heaps and mounds went (heaps first), for tests
+var caved_spots: Array = []      # [xz, hole radius, floor y]: under a caved-in ceiling (props grow there)
 var review_spots: Array = []     # [what, camera, look at]: one view of each new collapse (the ruinreview test)
 var stair_gaps := {}             # group -> [centre v of each broken terrace flight] (the climb test skips them: they need a jump)
 ## the share of a room's wall torches that have burnt out, by level (at least half stay lit)
@@ -1309,6 +1310,7 @@ func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
 	for z in _void_bands:
 		if absf((at - z[0]).dot(z[1])) < z[2] + r + 1.5:
 			return
+	caved_spots.append([Vector2(at.x, at.z), r, floor_y])
 	_later.append(_ceiling_debris.bind(at, r))
 
 
