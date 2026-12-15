@@ -1,7 +1,13 @@
-"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud. Kept soft
-and short (Drayton: the first, metallic versions were too ding-y to hear every swing). Both are
-struck percussion (noise through a few resonant modes) at one steady pitch: a melodic climb
-(plain, then Shepard tones) read as going up and down and sounded too arcade-like.
+"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud and the
+Encore cue. Kept soft and short (Drayton: the first, metallic versions were too ding-y to hear
+every swing). All struck percussion (noise through a few resonant modes), not synth beeps.
+The cue tap is a Shepard climb (Drayton, Dec 15 2026, second try): combo_tick_0..5 step up a
+whole tone each, every note stacked in octaves under a fixed bell-shaped loudness curve, so the
+sixth step wraps to the first and the climb seems to keep rising through a long string. The
+first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
+and down; this one keeps even steps, only on the tap, in the wood-block timbre.
+combo_encore_cue marks the click moment of an Encore-able finisher: a different sound, a rising
+two-strike lift with a breath of air under it, saying "move now".
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -45,9 +51,55 @@ def struck(length, modes, hit_len=0.0015):
     return out * env(n, 0.0005, length / 3)
 
 
-def tick():
-    # dry wood-block tap, one steady pitch
-    return struck(0.07, [(1150, 0.012, 1.0), (3100, 0.006, 0.35), (5200, 0.003, 0.15)])
+TICK_STEPS = 6          # whole tones: six to the octave
+TICK_BASE = 220.0       # lowest octave of step 0
+TICK_CENTRE = 1100.0    # loudest pitch of the bell curve (about the old tap's pitch)
+TICK_SPREAD = 1.1       # bell width in octaves
+
+
+def shepard_modes(step, octaves=5, decay=0.03):
+    """One note as struck modes an octave apart, weighted by a fixed curve over log pitch."""
+    modes = []
+    f0 = TICK_BASE * 2 ** (step / TICK_STEPS)
+    for k in range(octaves):
+        f = f0 * 2 ** k
+        g = np.exp(-0.5 * (np.log2(f / TICK_CENTRE) / TICK_SPREAD) ** 2)
+        modes.append((f, decay * (1100 / f) ** 0.3, g))
+    return modes
+
+
+def tick(step):
+    # a pitched wood tap: the Shepard note plus a faint dry click on top
+    x = struck(0.11, shepard_modes(step), 0.0012)
+    click = struck(0.03, [(4800, 0.003, 1.0)], 0.0006)
+    x[:len(click)] += click * 0.15 * np.max(np.abs(x)) / max(np.max(np.abs(click)), 1e-9)
+    return x
+
+
+def encore_cue():
+    # two quick strikes rising a fourth (lower, then higher and longer) over soft rising air
+    n = int(SR * 0.32)
+    out = np.zeros(n)
+    a = struck(0.12, shepard_modes(1, decay=0.035), 0.0012)
+    b = struck(0.24, shepard_modes(6, decay=0.07), 0.0012) * 1.25   # a fourth up: 5 semitones
+    gap = int(SR * 0.065)
+    out[:len(a)] += a * 0.7
+    out[gap:gap + len(b)] += b[:n - gap]
+    # air: noise through a resonator gliding up, swelling into the second strike
+    t = np.arange(n) / SR
+    noise = rng.standard_normal(n)
+    f = 900 + 2600 * np.clip(t / 0.2, 0, 1)
+    air = np.zeros(n)
+    y1 = y2 = 0.0
+    r = 0.985
+    for i in range(n):
+        th = 2 * np.pi * f[i] / SR
+        v = noise[i] + 2 * r * np.cos(th) * y1 - r * r * y2
+        air[i] = v
+        y2, y1 = y1, v
+    swell = np.clip(t / 0.08, 0, 1) * np.exp(-np.clip(t - 0.08, 0, None) / 0.07)
+    air = air / np.max(np.abs(air)) * swell
+    return out / np.max(np.abs(out)) + air * 0.18
 
 
 def on_beat():
@@ -69,7 +121,9 @@ def miss():
 
 
 out = sys.argv[1]
-save(out + "/combo_tick.wav", tick(), 0.7)
+for i in range(TICK_STEPS):
+    save(out + "/combo_tick_%d.wav" % i, tick(i), 0.7)
+save(out + "/combo_encore_cue.wav", encore_cue(), 0.75)
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")

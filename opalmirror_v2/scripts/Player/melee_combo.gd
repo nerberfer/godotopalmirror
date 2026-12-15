@@ -226,6 +226,9 @@ var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
 var _ticked := false             # this swing's click-moment tick has played
+const TICK_STEPS := 6            # combo_tick_0..5: the Shepard climb's notes
+var _tick_n := 0                 # ticks so far in this string (the climb's step)
+var _tick_streak := 0            # streak at the last tick: a lower one means a new string
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
 var _step_counter := false       # this step is a counter
@@ -1294,7 +1297,18 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		Sfx.play("combo_tick", _cue_vol() + (1.5 if finisher_next() else 0.0))   # finisher: same note, a touch louder
+		if _is_last():
+			# an Encore-able finisher: its own lift, the cue to move (Drayton, Dec 15 2026)
+			Sfx.play("combo_encore_cue", _cue_vol())
+		else:
+			# a Shepard climb, one whole tone a swing, seeming to rise for the whole string and
+			# through Encore (Drayton, Dec 15 2026); the streak only climbs, so a lower one is a
+			# new string
+			if streak <= 0 or streak < _tick_streak:
+				_tick_n = 0
+			_tick_streak = streak
+			Sfx.play("combo_tick_%d" % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
+			_tick_n += 1
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
