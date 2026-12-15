@@ -17,22 +17,11 @@ const STAFF := "res://assets/models/staff/staff_%s.glb"
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
 const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
 const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
-const FLEX := Vector2(-70.0, 70.0)            # how far the right wrist bends (deg), across the palm / back
-const DEV := Vector2(-40.0, 35.0)             # ... and toward the thumb / little finger
-const ARM_N := Vector3(-0.267, -0.676, -0.687)   # the forearm at rest (toward ELBOW), in the right hand's terms
-const TWIST := Vector2(-80.0, 80.0)           # how far the forearm rolls from its resting roll (deg)
-const ELBOW_CROSS := Vector3(0.45, -0.75, -1.0) # ... and where it comes to with the hand across to the left
-const ACROSS := 0.9                            # how far left of rest (m) the hand is fully across
-const ELBOW := Vector3(0.6, -0.7, -0.4)         # where the right forearm runs back to (camera space, off-screen)
+const ARM_N := Vector3(0.072, -0.782, -0.619)   # the forearm on a straight wrist, in the right fist's terms
 ## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
-## blade in line with the forearm), and the forearm and elbow that go with it at rest. The pick's head is turned on
-## the haft (Weapon3D.HEAD_TURN), so the same yaw puts its fist where the others' is. Heads not listed keep the
-## older grip above (their swings were tuned on it).
-const GRIP_FIX := {
-	"pick": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
-	"hatchet": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
-	"maul": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
-}
+## blade in line with the forearm). The pick's head is turned on the haft (Weapon3D.HEAD_TURN), so the same yaw
+## puts its fist where the others' is. Heads not listed keep the older turn on the haft (HAND_YAW).
+const GRIP_YAW := {"pick": 55.0, "hatchet": 55.0, "maul": 55.0}
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)
@@ -74,8 +63,7 @@ var _hand_y := 0.0
 var _forearm: Node3D               # the right forearm, bent at the wrist toward ELBOW (a two-bone skeleton)
 var _forearm_rest := Transform3D.IDENTITY
 var _fore_skel: Skeleton3D         # bones: the elbow end, the middle, the wrist end (the mesh blended along them)
-var _fore_b0 := Basis.IDENTITY     # the forearm's frame at rest (camera space): the elbow end only swings from it
-var _has_fore_b0 := false
+var _swivel := []                  # where the elbow swung to round the shoulder-wrist line last frame (ArmRig.solve)
 static var _skinned := {}          # path -> the forearm mesh with its twist weights (built once)
 var _shield_root: Node3D           # posed each frame
 var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
@@ -121,7 +109,6 @@ func set_class(cls: String) -> void:
 	_hand_r = _load(HANDS % [cls, "r"], true)
 	_forearm = null
 	_fore_skel = null
-	_has_fore_b0 = false
 	if _hand_r:
 		add_child(_hand_r)
 		_forearm = _hand_r.find_child("Forearm", true, false) as Node3D
@@ -137,109 +124,34 @@ func fit_hand(head_type: String) -> void:
 	if not _hand_r:
 		return
 	_hand_y = float(HAND_Y.get(head_type, 0.0))
-	var g: Dictionary = GRIP_FIX.get(head_type, {})
-	_yaw = float(g.get("yaw", HAND_YAW))
-	_arm_n = g.get("arm", ARM_N)
-	_elbow = g.get("elbow", ELBOW)
-	_n0 = Basis(Quaternion(ARM_R.normalized(), _arm_n.normalized()))
-	_has_h0 = false
+	_yaw = float(GRIP_YAW.get(head_type, HAND_YAW))
+	_swivel.clear()
 
 
-## Each frame, after Weapon3D.pose. The right fist is locked on the grip, and the weapon may only
-## be held in ways a real arm can: measured from the resting grip (`at_rest` keeps that up to date),
-## the forearm rolls at most TWIST and the wrist bends at most FLEX (across the palm / back of the
-## hand) and DEV (toward the thumb / little finger). A swing pose past that is pulled back to the
-## nearest one the arm can make, so the weapon never spins in or with the hand. The forearm (its own
-## node, pivoting at the wrist) always runs back toward the elbow (ELBOW, off-screen bottom right).
-var flex := 0.0          # this frame's wrist bend and forearm roll, deg (after limits; read by tests)
+## The right arm is a jointed rig (ArmRig): every frame it is posed from joint angles, an authored swing's own or
+## the ones that hold the weapon where its pose puts it, so it only ever moves the way an arm can.
+var flex := 0.0          # this frame's wrist bend and forearm roll, deg (read by tests)
 var dev := 0.0
 var twist := 0.0
-var raw := Vector3.ZERO  # the same before the limits (flex, dev, twist)
-var track_w := 0.0       # an authored swing (Viewmodel.set_combo_track) is in charge by this much: its
-var track_bend := 0.0    # how far the wrist bends off the hand's natural line to reach that elbow (deg; tests)
-var track_elbow := Vector3.ZERO   # weapon pose is kept as is (it was made for a real arm) and the forearm aims here
+var track_w := 0.0       # 1 while the arm is posed (read by tests)
+var track_bend := 0.0    # how far the wrist bends, deg (read by tests)
 var _yaw := HAND_YAW
-var _arm_n := ARM_N
-var _elbow := ELBOW
-var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the model's forearm -> rest
-var _h0 := Basis.IDENTITY          # the resting hand (camera space)
-var _has_h0 := false
-var _wrist0 := Vector3.ZERO
-## Where the right forearm runs back to at rest for this weapon (camera space).
-func elbow_now() -> Vector3:
-	return _elbow
+var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the forearm model -> on a straight wrist
 
 
-func pose_hand(at_rest: bool) -> void:
+## The arm for the weapon as it is posed now (its pivot: the 2D-driven pose, walk bob and all): the joints that
+## hold it, found each frame (ArmRig.solve), and the weapon left in the fist where the arm can really put it.
+func pose_hand(_at_rest: bool) -> void:
 	if not _hand_r or not w3d.cam:
 		return
-	var P := w3d.pivot.global_transform
-	var s := P.basis.get_scale().x
+	pose_rig(pose_q())
+
+
+## The joints that hold the weapon where it is posed now (camera space).
+func pose_q() -> Array:
+	var P := w3d.pivot.transform
 	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
-	var H := P.basis.orthonormalized() * yawb
-	var grip := P * Vector3(0, _hand_y, 0)
-	if at_rest or not _has_h0:
-		_h0 = H
-		_wrist0 = grip
-		_has_h0 = true
-	var a := _arm_n.normalized()
-	var wrist := grip + H * (_forearm_rest.origin * s) if _forearm else grip
-	# the resting forearm frame, swung to aim from this wrist at the elbow
-	var d0 := _h0 * a
-	# reaching across to the left (a backhand wind-up), the elbow comes forward in front of the body,
-	# so the forearm runs across the bottom of the view and the hand can turn the edge round
-	var across := clampf((_wrist0.x - wrist.x) / ACROSS, 0.0, 1.0)
-	var dh := (_elbow.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)) - wrist).normalized()
-	var F0 := Basis(Quaternion(d0, dh)) * _h0
-	# the pose as forearm roll (about its axis) then wrist bend (no twist): q = roll * bend
-	var q := (F0.inverse() * H).get_rotation_quaternion()
-	var qi := q.inverse()
-	var pr := a * Vector3(qi.x, qi.y, qi.z).dot(a)
-	var tq := Quaternion(pr.x, pr.y, pr.z, qi.w)
-	tq = Quaternion.IDENTITY if tq.length_squared() < 1e-8 else tq.normalized()
-	var bend := (qi * tq.inverse()).inverse()
-	var roll := tq.inverse()
-	var tau := wrapf(2.0 * atan2(Vector3(roll.x, roll.y, roll.z).dot(a), roll.w), -PI, PI)
-	var v := bend.inverse() * a                          # the forearm, seen from the hand
-	var ya := atan2(a.x, a.z)
-	var ea := asin(clampf(a.y, -1.0, 1.0))
-	raw = Vector3(rad_to_deg(wrapf(atan2(v.x, v.z) - ya, -PI, PI)), rad_to_deg(asin(clampf(v.y, -1.0, 1.0)) - ea), rad_to_deg(tau))
-	flex = clampf(raw.x, FLEX.x, FLEX.y)
-	dev = clampf(raw.y, DEV.x, DEV.y)
-	twist = clampf(raw.z, TWIST.x, TWIST.y)
-	var yv := ya + deg_to_rad(flex)
-	var ev := ea + deg_to_rad(dev)
-	var v2 := Vector3(sin(yv) * cos(ev), sin(ev), cos(yv) * cos(ev))
-	var F := F0 * Basis(a, deg_to_rad(twist))
-	var H2 := F * Basis(Quaternion(v2, a))
-	if track_w > 0.0:
-		# the authored pose, its forearm swung from the hand's own line to the elbow it was made with
-		var Ht := Basis(H2.get_rotation_quaternion().slerp(H.get_rotation_quaternion(), track_w))
-		# the forearm always runs from that hand to the (blended) elbow: blending the forearm on its own
-		# would bend the wrist mid-blend. At no blend this is the same forearm the pose gives.
-		var el := _elbow.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)).lerp(track_elbow, track_w)
-		var wr := grip + Ht * (_forearm_rest.origin * s) if _forearm else grip
-		# part way through a blend the two arms' elbows don't suit the in-between hand: let the elbow
-		# swing toward the hand's own forearm line so the wrist stays straight
-		var mid := 4.0 * track_w * (1.0 - track_w)
-		el = el.lerp(wr + (Ht * a).normalized() * el.distance_to(wr), mid)
-		track_bend = rad_to_deg((Ht * a).normalized().angle_to((el - wr).normalized()))
-		F = Basis(Quaternion((Ht * a).normalized(), (el - wr).normalized())) * Ht
-		H2 = Ht
-	# the weapon follows the hand it's held in
-	w3d.pivot.basis = (H2 * yawb.inverse()).scaled(Vector3.ONE * s)
-	_hand_r.global_transform = Transform3D(H2.scaled(Vector3.ONE * s), grip)
-	if _forearm:
-		wrist = grip + H2 * (_forearm_rest.origin * s)
-		var B := F * _n0 * _forearm_rest.basis
-		_forearm.global_transform = Transform3D(B.scaled(Vector3.ONE * s), wrist)
-		if _fore_skel:
-			var B1 := B.orthonormalized()
-			if at_rest or not _has_fore_b0:
-				_fore_b0 = B1
-				_has_fore_b0 = true
-			var fa := ARM_R.normalized()
-			_twist(B1, Basis(Quaternion((_fore_b0 * fa).normalized(), (B1 * fa).normalized())) * _fore_b0)
+	return ArmRig.solve(P * Vector3(0, _hand_y, 0), P.basis.orthonormalized() * yawb, _swivel)
 
 
 ## The arm posed from its joints (ArmRig: an authored swing, or a blend through the joints between swings and
@@ -251,7 +163,9 @@ func pose_rig(q: Array) -> void:
 	var s := w3d.pivot.basis.get_scale().x
 	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
 	var H: Basis = pz.hand
-	w3d.pivot.transform = Transform3D((H * yawb.inverse()).scaled(Vector3.ONE * s), pz.grip)
+	var Pb := (H * yawb.inverse()).scaled(Vector3.ONE * s)
+	w3d.pivot.transform = Transform3D(Pb, (pz.grip as Vector3) - Pb * Vector3(0, _hand_y, 0))
+	ArmRig.keep_swivel(q, _swivel)
 	track_w = 1.0
 	track_bend = Vector2(float(q[5]), float(q[6])).length()
 	flex = float(q[5])
@@ -277,7 +191,6 @@ func pose_rig(q: Array) -> void:
 		_forearm.global_transform = Transform3D(Bt.scaled(Vector3.ONE * s), wrist)
 		if _fore_skel:
 			_twist(Bt, Be)
-			_fore_b0 = Be       # a blend back out to the old posing carries on from here
 
 
 ## A real forearm turns the hand by twisting along its length: the elbow end hardly rolls and the wrist end takes

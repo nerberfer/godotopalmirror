@@ -53,6 +53,96 @@ static func has_joints(ks: Array) -> bool:
 	return not ks.is_empty() and (ks[0] as Dictionary).has("q")
 
 
+## The joints that hold the fist at grip with basis H (camera space), or as near as the arm can: the elbow swings
+## round the shoulder-wrist line to wherever the forearm roll and wrist bend are least (and nearest where it was,
+## `swivel`: [angle] carried from frame to frame, so the elbow never jumps), then every joint is kept in range
+## (past that, the fist turns and moves as the arm makes it).
+static func solve(grip: Vector3, H: Basis, swivel: Array) -> Array:
+	var W := grip + H * WRIST
+	var D := W - SHOULDER
+	var d := clampf(D.length(), absf(UPPER - FORE) + 0.01, UPPER + FORE - 0.001)
+	var n := D.normalized()
+	var ca := clampf((UPPER * UPPER + d * d - FORE * FORE) / (2.0 * UPPER * d), -1.0, 1.0)
+	var C := SHOULDER + n * UPPER * ca
+	var r := UPPER * sqrt(1.0 - ca * ca)
+	W = SHOULDER + n * d
+	var ref := Vector3.DOWN if absf(n.y) < 0.95 else Vector3.RIGHT
+	var e1 := (ref - n * ref.dot(n)).normalized()
+	var e2 := n.cross(e1)
+	var HF := H * FIX.inverse()
+	var has_prev := not swivel.is_empty()
+	var prev: float = swivel[0] if has_prev else 0.0
+	var best := INF
+	var best_phi := 0.0
+	var best_q := []
+	var step := TAU / 48.0
+	for pass_i in 2:
+		var n_s := 48 if pass_i == 0 else 9
+		var centre := best_phi
+		for i in n_s:
+			var phi := i * step if pass_i == 0 else centre + (i - 4) * step / 4.0
+			var q := _joints(SHOULDER, C + (e1 * cos(phi) + e2 * sin(phi)) * r, W, HF)
+			var c := _cost(q)
+			if has_prev:
+				var dp := wrapf(phi - prev, -PI, PI)
+				c += 4.0 * (dp / deg_to_rad(30.0)) * (dp / deg_to_rad(30.0))
+			if c < best:
+				best = c
+				best_phi = phi
+				best_q = q
+	if has_prev:
+		swivel[0] = best_phi
+	else:
+		swivel.append(best_phi)
+	for j in 7:
+		best_q[j] = clampf(best_q[j], LIMITS[j].x, LIMITS[j].y)
+	return best_q
+
+
+## The joints for a shoulder S, elbow E, wrist W and the fist's frame on a straight wrist (HF = H * FIX^-1).
+static func _joints(S: Vector3, E: Vector3, W: Vector3, HF: Basis) -> Array:
+	var u := (E - S).normalized()
+	var el := asin(clampf(u.y, -1.0, 1.0))
+	var az := atan2(-u.x, -u.z)
+	var R0 := Basis(Vector3.UP, az) * Basis(Vector3.RIGHT, el)
+	var v := R0.inverse() * (W - E).normalized()
+	var bend := acos(clampf(-v.z, -1.0, 1.0))
+	var hum := atan2(-v.x, v.y) if bend > 0.001 else 0.0
+	var Rf := R0 * Basis(Vector3.BACK, hum) * Basis(Vector3.RIGHT, bend)
+	var M := Rf.inverse() * HF            # = Rz(pron) * Rx(flex) * Ry(dev)
+	var f := asin(clampf(M.y.z, -1.0, 1.0))
+	var dv := atan2(-M.x.z, M.z.z)
+	var p := atan2(-M.y.x, M.y.y)
+	return [rad_to_deg(az), rad_to_deg(el), rad_to_deg(hum), rad_to_deg(bend), rad_to_deg(p), rad_to_deg(f), rad_to_deg(dv)]
+
+
+## How bad a set of joints looks: past any joint's range most of all, then a bent wrist, then a rolled forearm.
+static func _cost(q: Array) -> float:
+	var c := 0.0
+	for j in 7:
+		var over := maxf(LIMITS[j].x - q[j], 0.0) + maxf(q[j] - LIMITS[j].y, 0.0)
+		c += (over / 10.0) * (over / 10.0) * 20.0
+	c += 3.0 * (pow(q[5] / 60.0, 2) + pow(q[6] / 30.0, 2)) + 2.0 * pow(q[4] / 75.0, 2)
+	return c
+
+
+## Where these joints put the elbow round the shoulder-wrist line (as ArmRig.solve measures it), into swivel.
+static func keep_swivel(q: Array, swivel: Array) -> void:
+	var pz := pose(q)
+	var W: Vector3 = pz.wrist
+	var n := (W - SHOULDER).normalized()
+	var ref := Vector3.DOWN if absf(n.y) < 0.95 else Vector3.RIGHT
+	var e1 := (ref - n * ref.dot(n)).normalized()
+	var e2 := n.cross(e1)
+	var v: Vector3 = (pz.elbow as Vector3) - SHOULDER
+	v -= n * v.dot(n)
+	var phi := atan2(v.dot(e2), v.dot(e1))
+	if swivel.is_empty():
+		swivel.append(phi)
+	else:
+		swivel[0] = phi
+
+
 static func mix(a: Array, b: Array, w: float) -> Array:
 	var q := []
 	for j in 7:

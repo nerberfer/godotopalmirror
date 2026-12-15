@@ -441,12 +441,11 @@ func _update_3d() -> void:
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 	var tw := _track_w if _combo else 0.0
 	var fw := _from_w if _combo else 0.0
-	var ow := 0.0                   # how much the arm follows the authored elbow
 	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)
 	var rig := _off != null and (tw > 0.0 or fw > 0.0) and (tw <= 0.0 or ArmRig.has_joints(_track)) \
 			and (fw <= 0.0 or ArmRig.has_joints(_from_track))
 	if rig:
-		var q: Array = ArmRig.REST
+		var q: Array = _off.pose_q() if tw < 1.0 or fw > 0.0 else ArmRig.REST   # the arm for the pose under the swing
 		if fw > 0.0:
 			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
 		if tw > 0.0:
@@ -456,26 +455,18 @@ func _update_3d() -> void:
 		var sc := _w3d.pivot.basis.get_scale().x
 		var pos := _w3d.pivot.position
 		var q := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
-		var el: Vector3 = _off.elbow_now() if _off else Vector3.ZERO
 		if fw > 0.0:                # start from the last swing (where it left off) rather than the pose
 			var fk := track_eval(_from_track, _from_u)
 			pos = pos.lerp(fk[0], fw)
 			q = q.slerp((fk[1] as Basis).get_rotation_quaternion(), fw)
-			el = el.lerp(fk[2], fw)
 		if tw > 0.0:
 			var tk := _track_at(_track_u)
 			pos = pos.lerp(tk[0], tw)
 			q = q.slerp((tk[1] as Basis).get_rotation_quaternion(), tw)
-			el = el.lerp(tk[2], tw)
 		_w3d.pivot.position = pos
 		_w3d.pivot.basis = Basis(q).scaled(Vector3.ONE * sc)
-		ow = 1.0 - (1.0 - tw) * (1.0 - fw)
-		if _off:
-			# Offhand3D lerps its own elbow toward track_elbow by track_w: undo that so it lands on el
-			_off.track_elbow = (el - _off.elbow_now() * (1.0 - ow)) / maxf(ow, 0.001)
 	if _off:
 		if not rig:
-			_off.track_w = ow
 			_off.pose_hand(not (swinging or _combo))
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:

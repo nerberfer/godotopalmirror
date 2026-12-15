@@ -98,10 +98,10 @@ SWINGS = {
     "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 0),            # drawn back, haft levelled at them
-        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 0),
-        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 0),          # top spike in on the crosshair
-        (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 0),          # and on a little
+        (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
+        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 1500, (0, -1, 0)),
+        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 1500, (0, -1, 0)),  # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 1500, (0, -1, 0)),  # and on a little
     ]},
 }
 
