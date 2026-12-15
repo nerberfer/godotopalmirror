@@ -27,12 +27,12 @@ M = os.path.join(HERE, '..', '..', '..', 'assets', 'models') + os.sep
 MOVESETS = os.path.join(HERE, '..', '..', '..', 'scripts', 'Player', 'weapon_movesets.gd')
 FOV = 34.0
 # per head: the fist turned on the haft (yaw relative to the model; Offhand3D.GRIP_FIX), which resting fist (REST_H),
-# the striking point in the model's frame, and (where the swing leaves the fist's turn free) the way the palm faces
+# the striking point in the model's frame, and whether the swing keeps the inside of the fist off the player
 # (Weapon3D.strike_local at scale 0.9)
 HEADS = {
     "hatchet": {"yaw": 55.0, "grip": "hammer", "strike": (0.163, 0.358, 0.0)},
-    "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": (1.0, 0.0, 0.0)},
-    "pick": {"yaw": 45.0, "grip": "side", "strike": (0.208, 0.404, 0.0),    # old grip, head turned -80 on the haft
+    "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": True},
+    "pick": {"yaw": 135.0, "grip": "hammer", "strike": (0.208, 0.404, 0.0),    # the hammer grip; head turned -80 on the haft
              "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
              "top": (0.0, 0.484, 0.0)},                                 # the top spike (Weapon3D.TOP_SPIKE)
 }
@@ -48,7 +48,7 @@ SWINGS = {
     ]},
     # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
     # Smash: the one-handed mace overhead, high right down through the centre.
-    "slam": {"from_rest": True, "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
+    "slam": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
         (0.24, ("dir", 158, 55), (0.36, 0.02, -1.3), 8),   # up and back over the right shoulder
         (0.48, (0, 18), (0.28, 0.08, -1.35), 8),      # over the top
@@ -57,7 +57,7 @@ SWINGS = {
     ]},
     # Haymaker: drawn back out to the right, the mace sweeps across through the crosshair and on up to high on the
     # left, ready to go on over the top.
-    "wide": {"head": "maul", "after": "slam", "cock": 0.24, "strike": 0.7, "keys": [
+    "wide": {"palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "slam", "cock": 0.24, "strike": 0.7, "keys": [
         (0.0, (85, 26), (0.14, -0.48, -1.4), 8),          # where the smash ended
         (0.24, ("dir", 100, 30), (0.4, -0.1, -1.2), 8),   # drawn back out on the right, head up
         (0.45, ("dir", 50, 25), (0.28, -0.12, -1.3), 8),
@@ -132,7 +132,7 @@ def _axis(h):
 # The arm the weapon is held in (camera space, the forearm's own scale): a shoulder, an upper arm and a forearm, and
 # joints that only turn as far as a person's do. Every swing is posed and animated joint by joint, so whatever the
 # weapon does, a real arm can do it, in between the keys too: no forearm rolling over, no wrist folding back.
-SHOULDER = (0.8, -1.0, 0.2)
+SHOULDER = {"hammer": (0.8, -1.0, 0.2)}       # per grip
 UPPER, FORE = 1.2, 0.9
 WRIST = (-0.027, -0.0054, -0.036)      # the wrist, off the grip, in the fist's frame (the hand model's forearm joint)
 # joint ranges (deg): shoulder turn (+ across to the left), raise, roll of the upper arm; elbow bend; forearm roll
@@ -142,12 +142,11 @@ KEEP = [8.0, 8.0, 150.0, 8.0, 80.0, 25.0, 25.0]   # how much each joint resists 
 ROLL_W = 100.0     # ... and the fist turning about the forearm (per 90 deg, squared)
 STEP = 0.04        # the baked swing: one key every this much of the swing (joint-space curve sampled)
 # The fist at rest (camera space columns, from the game), per grip, the grip there, and the elbow the forearm runs
-# back to (Offhand3D.GRIP_FIX). At rest the forearm is unrolled and the wrist straight: that fixes how the fist sits
+# back to (Offhand3D.GRIP_FIX / ELBOW). At rest the forearm is unrolled and the wrist straight: that fixes how the fist sits
 # on the forearm, and so the middle of every joint's range.
-REST_H = {"hammer": [(-0.317786, 0.234781, 0.918635), (-0.207521, 0.928145, -0.309000), (-0.925174, -0.288832, -0.246230)],
-          "side": [(-0.925188, -0.288669, -0.246368), (-0.207408, 0.928254, -0.308751), (0.317819, -0.234554, -0.918681)]}
+REST_H = {"hammer": [(-0.317786, 0.234781, 0.918635), (-0.207521, 0.928145, -0.309000), (-0.925174, -0.288832, -0.246230)]}
 REST_G = (0.415785, -0.322730, -1.349997)
-REST_ELBOW = (1.1, -0.8, -0.95)
+REST_ELBOW = {"hammer": (1.1, -0.8, -0.95)}
 
 
 def _R(axis, deg):
@@ -176,12 +175,12 @@ def _hand_fix(an, roll0):
     return _R('z', roll0) @ _arc(np.array(an) / np.linalg.norm(an), np.array([0.0, 0, 1]))
 
 
-def fk(q, C):
+def fk(q, C, grip):
     """Joint angles -> (grip, fist basis, elbow), camera space."""
     import numpy as np
     az, el, hum, bend, pron, wf, wd = q
     Rs = _R('y', az) @ _R('x', el) @ _R('z', hum)
-    S = np.array(SHOULDER)
+    S = np.array(SHOULDER[grip])
     E = S + Rs @ np.array([0, 0, -UPPER])
     Rf = Rs @ _R('x', bend)
     W = E + Rf @ np.array([0, 0, -FORE])
@@ -205,14 +204,14 @@ def _solve(cost, q0):
 _C = {}
 
 
-def rest_arm():
+def rest_arm(grip):
     """The shoulder, upper-arm roll and elbow bend that put the elbow at REST_ELBOW and the wrist at rest."""
     import numpy as np
     from scipy.optimize import minimize
-    if "rest" not in _C:
-        H0 = np.array(REST_H["hammer"]).T
-        w0 = np.array(REST_G) + H0 @ np.array(WRIST); e0 = np.array(REST_ELBOW)
-        S = np.array(SHOULDER)
+    if grip not in _C:
+        H0 = np.array(REST_H[grip]).T
+        w0 = np.array(REST_G) + H0 @ np.array(WRIST); e0 = np.array(REST_ELBOW[grip])
+        S = np.array(SHOULDER[grip])
 
         def cost(q):
             Rs = _R('y', q[0]) @ _R('x', q[1]) @ _R('z', q[2])
@@ -220,16 +219,17 @@ def rest_arm():
             return np.sum((E - e0) ** 2) + np.sum((W - w0) ** 2)
         best = min((minimize(cost, [0, 0, h, 60], method='L-BFGS-B', bounds=LIMITS[:4]) for h in range(-80, 81, 40)),
                    key=lambda r: r.fun)
-        _C["rest"] = list(best.x) + [0.0, 0.0, 0.0]
-    return _C["rest"]
+        _C[grip] = list(best.x) + [0.0, 0.0, 0.0]
+    return _C[grip]
 
 
 def hand_fix(head):
     """How the fist sits on the forearm for this head's grip: as it does at rest, with the forearm unrolled."""
     import numpy as np
-    q = rest_arm()
+    grip = HEADS[head]["grip"]
+    q = rest_arm(grip)
     Rf = _R('y', q[0]) @ _R('x', q[1]) @ _R('z', q[2]) @ _R('x', q[3])
-    return Rf.T @ np.array(REST_H[HEADS[head]["grip"]]).T
+    return Rf.T @ np.array(REST_H[grip]).T
 
 
 _SOLVED = {}
@@ -249,12 +249,14 @@ def joints(name):
     side = -1.0 if sw.get("back") else 1.0
     reach = float(np.linalg.norm(_point(name)))
     sp = np.array(_point(name))
-    palm = np.array(hd["palm"]) if "palm" in hd else None
+    # the inside of the fist (the curled fingers: the hand model's +x), in the weapon's frame
+    palm = _rot_y(yaw) @ np.array([1.0, 0, 0]) if hd.get("palm") else None
     palm_to = np.array(sw["palm"]) if "palm" in sw else None
     ks = sw["keys"]
     tips = [np.array(k[2]) + _axis(k[1])[0] * reach for k in ks]
     mid = np.array([(lo + hi) / 2 for lo, hi in LIMITS]); rng = np.array([hi - lo for lo, hi in LIMITS])
-    rest = np.array(rest_arm())
+    grip = hd["grip"]
+    rest = np.array(rest_arm(grip))
     qs = []
     prev = None
     if sw.get("after"):
@@ -273,11 +275,11 @@ def joints(name):
             prev = prev if prev is not None else rest                    # lifted out of the resting pose
             qs.append(prev); continue
         prev = prev if prev is not None else rest
-        H_prev = fk(prev, C)[1]
+        H_prev = fk(prev, C, grip)[1]
         last = i == len(ks) - 1 and sw.get("finisher")
 
         def cost(q, prev=prev, H_prev=H_prev, last=last):
-            gp, H, E = fk(q, C)
+            gp, H, E = fk(q, C, grip)
             P = H @ _R('y', yaw).T
             c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
             c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
@@ -341,7 +343,7 @@ def keys(name):
     out = []
     for u in us:
         q = _hermite(ts, qs, u)
-        g, H, E = fk(q, C)
+        g, H, E = fk(q, C, HEADS[sw["head"]]["grip"])
         P = H @ _R('y', yaw).T
         out.append({"t": u, "grip": [float(c) for c in g], "axis": [float(c) for c in P[:, 1]],
                     "edge": [float(c) for c in P[:, 0]], "elbow": [float(c) for c in E], "q": q})
