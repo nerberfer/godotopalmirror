@@ -24,7 +24,10 @@ const ELBOW := Vector3(0.6, -0.7, -0.4)         # where the right forearm runs b
 ## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
 ## blade in line with the forearm), and the forearm and elbow that go with it at rest. Heads not listed keep
 ## the older grip above (their swings were tuned on it).
-const GRIP_FIX := {"hatchet": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)}}
+const GRIP_FIX := {   # (the pick needs none: its head is turned on the haft, so the old grip already has it)
+	"hatchet": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
+	"maul": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)},
+}
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)

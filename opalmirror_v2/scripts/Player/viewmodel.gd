@@ -669,7 +669,12 @@ func set_combo_track(track: Array, u: float, w: float) -> void:
 ## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)]. Smooth through the
 ## keys (Catmull-Rom positions, cubic quaternions), so the swing never eases to a stop at a key.
 func _track_at(u: float) -> Array:
-	var ks := _track
+	return track_eval(_track, u)
+
+
+## An authored swing at u: [grip (weapon-camera space), pivot basis, elbow]. Catmull-Rom through
+## the keys (squad for the turn), so it flows through them without stopping.
+static func track_eval(ks: Array, u: float) -> Array:
 	var n := ks.size()
 	var i := 0
 	while i < n - 2 and u > float(ks[i + 1].t):
@@ -684,6 +689,21 @@ func _track_at(u: float) -> Array:
 	var r: Quaternion = (q[1] as Quaternion).spherical_cubic_interpolate(q[2], q[0], q[3], k)
 	return [(a.grip as Vector3).cubic_interpolate(b.grip, pa.grip, pb.grip, k), Basis(r.normalized()),
 		(a.elbow as Vector3).cubic_interpolate(b.elbow, pa.elbow, pb.elbow, k)]
+
+
+## Where an authored swing puts the weapon's striking point at u, as view angles on the player's
+## screen (deg: x right, y up), the same space the hit boxes use. The weapon layer has its own
+## narrow camera, so the point is taken through it to the screen and back out through the player's.
+func track_view(track: Array, u: float) -> Vector2:
+	if not _use3d or _w3d == null or _w3d.cam == null or track.is_empty():
+		return Vector2.ZERO
+	var tk := track_eval(track, u)
+	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local()
+	var tw := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
+	var pc := get_viewport().get_camera_3d()
+	var tp := tan(deg_to_rad(pc.fov if pc else 75.0) * 0.5)
+	var d := maxf(-c.z, 0.05)
+	return Vector2(rad_to_deg(atan(c.x / d / tw * tp)), rad_to_deg(atan(c.y / d / tw * tp)))
 
 
 static func _track_basis(key: Dictionary) -> Basis:

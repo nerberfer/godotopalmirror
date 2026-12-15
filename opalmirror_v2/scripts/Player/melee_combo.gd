@@ -57,8 +57,9 @@ class_name MeleeCombo
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
-const TRACK_STRIKE := 0.65     # an authored 3D swing (shape "track3d") reaches its impact key here
-const TRACK_COCK := 0.22       # ... and its wound-up key here, at the end of the wind-up
+const TRACK_STRIKE := 0.65     # an authored 3D swing (shape "track3d") is this far along at the end of the active frames
+const TRACK_COCK := 0.22       # ... and at its wound-up key, at the end of the wind-up
+const TRACK_HIT := 0.0         # ... and can't hit anything before here (shape "track": {"cock", "strike", "hit"})
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -704,12 +705,21 @@ func _predict_contact() -> float:
 		if e != null and not e.is_dead:
 			enemies.append(e)
 	var prev: Vector2 = _shape.from
+	var tracked := _tracked()
+	if tracked:
+		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK))
 	for i in range(1, PREDICT_SAMPLES + 1):
 		var u := float(i) / PREDICT_SAMPLES
 		var k := _strike_k(u)
-		if k < HIT_FROM:
-			continue
 		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
+		if tracked:
+			var tu := _track_u("active", u * active)
+			p = viewmodel.track_view(_shape.track3d, tu)
+			if tu < _trk("hit", TRACK_HIT):
+				prev = p
+				continue
+		elif k < HIT_FROM:
+			continue
 		if u >= u_from:
 			var reach := _reach_now(k)
 			for e in enemies:
@@ -1215,6 +1225,8 @@ func _start_step() -> void:
 	_shock_done = false
 	_whooshed = false
 	_path_prev = _shape.from
+	if _tracked():
+		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK))
 	viewmodel.combo_begin()
 
 
@@ -1427,44 +1439,47 @@ func _apply_pose(tremble: float) -> void:
 	if track.is_empty():
 		viewmodel.set_combo_track([], 0.0, 0.0)
 		return
-	# an authored 3D swing: blend into its first key over the wind-up, run it through the strike and
-	# follow-through (TRACK_STRIKE of it by the end of the active frames), blend back out on recovery
-	var u := 0.0
-	var w := 0.0
+	var u := _track_u(phase, _t)
+	var w := 1.0
 	match phase:
-		"wind", "active":
-			# one curve from the guard up into the cock and down into the hit: it slows at the top but
-			# never stops, and is at full speed at impact
-			var wl := maxf(_wind_len, 0.001)
-			var al := maxf(float(_step.active), 0.001)
-			if phase == "wind":
-				# the arm comes over from wherever the last swing left it across the whole wind-up, gently
-				# at both ends (it can start on the far side of the screen)
-				var a := clampf(_t / (wl * 0.85), 0.0, 1.0)
-				w = a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
-				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 0.6, TRACK_COCK * 1.0, clampf(_t / wl, 0.0, 1.0))
-			else:
-				w = 1.0
-				var d := TRACK_STRIKE - TRACK_COCK
-				# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
-				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 1.0 * al / wl, d * 2.0, clampf(_t / al, 0.0, 1.0))
-		"charge":
-			u = TRACK_COCK
-			w = 1.0
-		"follow":
-			# leaves the hit at strike speed and settles at the end
-			var fl := maxf(float(_step.follow), 0.001)
-			var al2 := maxf(float(_step.active), 0.001)
-			var m0 := minf((TRACK_STRIKE - TRACK_COCK) * 2.0 * fl / al2, (1.0 - TRACK_STRIKE) * 2.8)   # no overshoot
-			u = _hermite(TRACK_STRIKE, 1.0, m0, 0.0, clampf(_t / fl, 0.0, 1.0))
-			w = 1.0
+		"wind":
+			# the arm comes over from wherever the last swing left it across the whole wind-up, gently
+			# at both ends (it can start on the far side of the screen)
+			var a := clampf(_t / (maxf(_wind_len, 0.001) * 0.85), 0.0, 1.0)
+			w = a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
 		"hold":
-			u = 1.0
 			w = 1.0 - _recover_k(_t)
 		"ret":
-			u = 1.0
 			w = 1.0 - _recover_k(float(_step.hold) + _t)
 	viewmodel.set_combo_track(track, u, w)
+
+
+func _trk(key: String, def: float) -> float:
+	return float((_shape.get("track", {}) as Dictionary).get(key, def))
+
+
+## How far along its authored 3D swing a step is, t into a phase: one curve from the guard up into
+## the cock and through the hit (it slows at the top but never stops, and is fastest late in the
+## strike), then a follow-through that leaves at that speed and settles. Blended in over the wind-up
+## and out over the recovery (_apply_pose).
+func _track_u(ph: String, t: float) -> float:
+	var cock := _trk("cock", TRACK_COCK)
+	var strike := _trk("strike", TRACK_STRIKE)
+	var wl := maxf(_wind_len, 0.001)
+	var al := maxf(float(_step.active), 0.001)
+	match ph:
+		"wind":
+			return _hermite(0.0, cock, cock * 0.6, cock, clampf(t / wl, 0.0, 1.0))
+		"charge":
+			return cock
+		"active":
+			# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
+			return _hermite(cock, strike, cock * al / wl, (strike - cock) * 2.0, clampf(t / al, 0.0, 1.0))
+		"follow":
+			var fl := maxf(float(_step.follow), 0.001)
+			var m0 := minf((strike - cock) * 2.0 * fl / al, (1.0 - strike) * 2.8)   # no overshoot
+			return _hermite(strike, 1.0, m0, 0.0, clampf(t / fl, 0.0, 1.0))
+	return 1.0
 
 
 ## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.
@@ -1515,6 +1530,14 @@ func _sweep() -> void:
 	var u := clampf(_t / float(_step.active), 0.0, 1.0)
 	var k := _strike_k(u)
 	var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
+	var can_hit := k >= HIT_FROM
+	if _tracked():
+		# an authored swing hits where its weapon really is: the striking point, seen on screen
+		var tu := _track_u("active", _t)
+		p = viewmodel.track_view(_shape.track3d, tu)
+		can_hit = tu >= _trk("hit", TRACK_HIT)
+		if not can_hit:
+			_path_prev = p
 	_pose = _strike_pose(k)
 	if _shape.has("rehit"):
 		var turns := int(absf(p.x - (_shape.from as Vector2).x) / float(_shape.rehit))
@@ -1522,7 +1545,7 @@ func _sweep() -> void:
 			_rehits = turns
 			_hit_ids.clear()                         # a new turn: everything can be hit again
 	var landed := false
-	if k >= HIT_FROM:
+	if can_hit:
 		var reach := _reach_now(k)
 		landed = _hit_enemies(_path_prev, p, reach)
 		_strike_projectiles(_path_prev, p, reach)
@@ -1586,7 +1609,8 @@ func _grade(enemy: Enemy, eye: Vector3) -> int:
 	elif f >= float(sw[0]) - SWEET_NEAR and f <= float(sw[1]) + SWEET_NEAR:
 		score += 1
 	var u := clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0)
-	if _is_thrust() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
+	# (an authored swing only hits once its head is coming in on the crosshair: that is mid-arc)
+	if _is_thrust() or _tracked() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
 		score += 1
 	return 2 if score >= 3 else (1 if score == 2 else 0)
 
@@ -1913,12 +1937,15 @@ func _wind_k() -> float:
 		return _ease_in_out(clampf(_t / maxf(_wind_len, 0.001), 0.0, 1.0))
 	# drift, then finish the wind-up: two curves that meet at WIND_DRIFT still moving (the slower
 	# of the two average speeds), so the weapon never stops dead halfway through the wind-up
+	# (a short wait drifts only its share of the way: rushing half the wind-up into a couple of frames
+	# snapped the weapon across the screen)
 	var t2 := maxf(_wind_len - _wind_wait, 0.001)
-	var v := minf(WIND_DRIFT / _wind_wait, (1.0 - WIND_DRIFT) / t2)
+	var drift := minf(WIND_DRIFT, _wind_wait / maxf(_wind_len, 0.001))
+	var v := minf(drift / _wind_wait, (1.0 - drift) / t2)
 	if _t < _wind_wait:
-		return _hermite(0.0, WIND_DRIFT, 0.0, v * _wind_wait, _t / _wind_wait)
+		return _hermite(0.0, drift, 0.0, v * _wind_wait, _t / _wind_wait)
 	var u := clampf((_t - _wind_wait) / t2, 0.0, 1.0)
-	return _hermite(WIND_DRIFT, 1.0, v * t2, 0.0, u)
+	return _hermite(drift, 1.0, v * t2, 0.0, u)
 
 
 ## Cubic from a to b over u 0..1, starting at slope m0 and ending at slope m1 (per unit u).
