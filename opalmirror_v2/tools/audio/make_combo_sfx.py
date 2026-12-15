@@ -5,8 +5,10 @@ whole tone each, every note stacked in octaves under a fixed bell-shaped loudnes
 sixth step wraps to the first and the climb seems to keep rising through a long string. The
 first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
 and down; this one keeps even steps, only on the tap, in the wood-block timbre.
-A separate Encore cue on the finisher (two strikes rising over air) was tried and dropped
-(Drayton: confusing); the finisher plays the climb's next note like any other swing.
+An Encore-able finisher plays combo_encore_0..5 instead: a "ba-ding" on the same note the climb
+was due to play (a short tap, then the same note again, longer and ringing), so the climb stays
+unbroken but the finisher is told apart (Drayton, Dec 15 2026). A first Encore cue (two strikes
+rising a fourth over air) was dropped as confusing.
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -94,8 +96,21 @@ def miss():
 
 
 out = sys.argv[1]
+def encore(step):
+    # "ba-ding": a quick soft tap, then the same note struck again, ringing longer
+    a = struck(0.08, shepard_modes(step), 0.0012) * 0.6
+    b = struck(0.3, shepard_modes(step, decay=0.09), 0.0012)
+    gap = int(SR * 0.075)
+    out = np.zeros(gap + len(b))
+    out[:len(a)] += a / np.max(np.abs(a)) * 0.55
+    out[gap:] += b / np.max(np.abs(b))
+    return out
+
+
 for i in range(TICK_STEPS):
     save(out + "/combo_tick_%d.wav" % i, tick(i), 0.7)
+for i in range(TICK_STEPS):
+    save(out + "/combo_encore_%d.wav" % i, encore(i), 0.75)
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")

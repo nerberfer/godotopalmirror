@@ -42,6 +42,12 @@ const SOUNDS := {
 	"combo_tick_3": [[F + "combat/combo_tick_3.wav"], -12.0, 0.0],
 	"combo_tick_4": [[F + "combat/combo_tick_4.wav"], -12.0, 0.0],
 	"combo_tick_5": [[F + "combat/combo_tick_5.wav"], -12.0, 0.0],
+	"combo_encore_0": [[F + "combat/combo_encore_0.wav"], -11.0, 0.0],  # an Encore-able finisher: "ba-ding" on the climb's note
+	"combo_encore_1": [[F + "combat/combo_encore_1.wav"], -11.0, 0.0],
+	"combo_encore_2": [[F + "combat/combo_encore_2.wav"], -11.0, 0.0],
+	"combo_encore_3": [[F + "combat/combo_encore_3.wav"], -11.0, 0.0],
+	"combo_encore_4": [[F + "combat/combo_encore_4.wav"], -11.0, 0.0],
+	"combo_encore_5": [[F + "combat/combo_encore_5.wav"], -11.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],

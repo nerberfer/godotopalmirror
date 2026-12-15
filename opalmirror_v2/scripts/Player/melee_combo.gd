@@ -1303,7 +1303,9 @@ func _physics_process(delta: float) -> void:
 		if streak <= 0 or streak < _tick_streak:
 			_tick_n = 0
 		_tick_streak = streak
-		Sfx.play("combo_tick_%d" % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
+		# an Encore-able finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
+		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
+		Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
 		_tick_n += 1
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
