@@ -1113,7 +1113,7 @@ func _start_step() -> void:
 	combo_step = step_i + 1
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
-	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
+	if _ctx != "" and _moveset().get("flip_specials", false) and not Game.swing3d and _wrong_side(_shape):   # 3D: a mirrored swing would cut with the back of the blade
 		_shape = _flipped(_shape)                    # start on the side the blade is on
 	if Game.swing3d:
 		_step = _stretched(_step)

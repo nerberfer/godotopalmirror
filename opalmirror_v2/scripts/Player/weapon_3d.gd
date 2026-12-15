@@ -108,8 +108,8 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_prep(head_node, Color.WHITE, head)
 	if head.type == "sickle":
 		_sickle_collar(head_node.scale)
-	_blade_a = head_node.find_child("blade_a", true, false)
-	_blade_b = head_node.find_child("blade_b", true, false)
+	_blade_a = head_node.find_child("blade_a*", true, false)   # (the sickle's are blade_a_001)
+	_blade_b = head_node.find_child("blade_b*", true, false)
 	var grip: Node3D = haft_node.find_child("grip", true, false)
 	var gp := Vector3(0, -0.36, 0) if grip == null else grip.position * stretch
 	_model.position = -gp             # the grip sits on the pivot
