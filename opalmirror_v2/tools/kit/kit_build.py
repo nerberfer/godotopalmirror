@@ -383,16 +383,18 @@ def wall_alcove(w=4.2, h=6.0, t=0.6, niches=1):
             corner = (cx + side * nw / 2, apex)
             poly = poly + [corner] if side < 0 else [corner] + poly
             extrude_front(m, poly if side < 0 else poly[::-1], face, face + d)
-    # the rest of the front layer around the niches
+    # the rest of the front layer: one stone above the arches and one below the sills, each
+    # the panel's full width, and piers between the niches only between those. (Each was its
+    # own stone per niche, full height: their chamfered edges met in grooves that ran up the
+    # wall between the niches and read as dark bands. Noah, Dec 2026.)
     xs = sorted([cx - nw / 2 for cx, nw in spans] + [cx + nw / 2 for cx, nw in spans])
     edges = [-w / 2] + xs + [w / 2]
     for i in range(0, len(edges), 2):
         x0, x1 = edges[i], edges[i + 1]
         if x1 - x0 > 1e-3:
-            m.box(((x0 + x1) / 2, face + d / 2, h / 2), ((x1 - x0) / 2, d / 2, h / 2))           # piers between niches
-    for cx, nw in spans:                                                                        # below each sill, above each arch
-        m.box((cx, face + d / 2, sill / 2), (nw / 2, d / 2, sill / 2))
-        m.box((cx, face + d / 2, (top + h) / 2), (nw / 2, d / 2, (h - top) / 2))
+            m.box(((x0 + x1) / 2, face + d / 2, (sill + top) / 2), ((x1 - x0) / 2, d / 2, (top - sill) / 2))    # piers between niches
+    m.box((0, face + d / 2, sill / 2), (w / 2, d / 2, sill / 2))                                 # below the sills
+    m.box((0, face + d / 2, (top + h) / 2), (w / 2, d / 2, (h - top) / 2))                      # above the arches
     for cx, nw in spans:                                                                        # projecting sill
         m.box((cx, face - 0.08, sill - 0.05), (nw / 2 + 0.12, 0.1, 0.05))
     return m

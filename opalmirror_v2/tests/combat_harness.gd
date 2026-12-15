@@ -854,6 +854,14 @@ func _setup() -> void:
 				shots.append([c - ax * (hl - 3.0) + ac * 2.0, c + ax * 4.0 + Vector3.UP * 1.0])            # down the room
 				shots.append([c - ax * (hl - 6.0) + ac * (hw - 1.5), c + ax * 2.0 - ac * 2.0])             # from a side wall
 				shots.append([c + ax * (hl - 3.0) - ac * 2.0, c - ax * 4.0 + Vector3.UP * 1.0])            # back the other way
+				if look_kind == "nave":
+					var e := float(sp.get("mezz", 0))
+					print("NAVE mezz=%d doors=%s" % [int(e), str(sp.doors.map(func(d): return "%s%s" % [str(snapped((d.pos - c).dot(ax), 0.1)) + "/" + str(snapped((d.pos - c).dot(ac), 0.1)), " up" if d.get("upper", false) else ""]))])
+					if e != 0.0:
+						shots.clear()
+						shots.append([c - ax * e * (hl - 2.5) + Vector3.UP * 1.7, c + ax * e * hl + Vector3.UP * 4.0])     # toward the stair and its doors
+						shots.append([c + ax * e * (hl - 3.0) + Vector3.UP * 5.6, c - ax * e * hl + Vector3.UP * 1.5])    # from the mezzanine back down
+					shots.append([c - ac * (hw - 4.0) + Vector3.UP * 1.7, c + ac * hw + Vector3.UP * 2.5])              # at the side wall (alcoves)
 				if look_kind == "pit":
 					shots.clear()
 					var ent = null

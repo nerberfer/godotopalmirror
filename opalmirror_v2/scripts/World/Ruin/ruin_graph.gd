@@ -20,7 +20,8 @@ const FLIGHT_MAX := 10        # steps per flight before a landing
 const CAVE_DOOR_GAP := 10.0   # least distance between two doorways of a cavern       # steepest hallway climb (rise / run); steeper reads as a stair
 
 const GREAT_BAY := 8.4        # a great hall's double bay (the kit's great arch)
-const TIER_H := 3.0           # one level up: a great hall's terrace
+const TIER_H := 3.0
+const NAVE_MEZZ_D := 5.2      # a nave mezzanine's depth (RuinBuilder builds it)           # one level up: a great hall's terrace
 const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
 const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
 const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
@@ -36,6 +37,7 @@ var joins: Array = []         # thick doorways: {a, b, pa, na, pb, nb} (2D door 
 var pruned_links := 0
 var nudged_rooms := 0
 var _clips: Array = []        # this round's hallways with no clear way: [room in the way, where]
+var _no_upper := false       # (_door_options) a nave's lower doorways only
 var clipped_links := 0       # (tests) hallways that couldn't find a clear route
 var _propose := false        # door functions: only suggest a doorway, don't add it
 var extra: Array = []         # (tests) links added to join the floor up or give a room a second way in
@@ -113,15 +115,20 @@ func _door_options(s: Dictionary, o: Dictionary, li: int) -> Array:
 	var out := []
 	var to := _xz(o.center) - _xz(s.center)
 	_propose = true
-	for turn in [0.0, 25.0, -25.0, 50.0, -50.0]:
-		var aim := _xz(s.center) + to.rotated(deg_to_rad(turn))
-		var d := _door(s, aim, li, o.center.y)
-		var dup := false
-		for e in out:
-			if Vector3(e.pos).distance_to(d.pos) < 0.5:
-				dup = true
-		if not dup:
-			out.append(d)
+	# a nave's stair-top doorways come first; its lower ones after them (scored a little
+	# worse for coming later), so a hallway that can't leave from the top still finds a way
+	for low in ([false, true] if String(s.kind) == "nave" and int(s.get("mezz", 0)) != 0 else [false]):
+		_no_upper = low
+		for turn in [0.0, 25.0, -25.0, 50.0, -50.0]:
+			var aim := _xz(s.center) + to.rotated(deg_to_rad(turn))
+			var d := _door(s, aim, li, o.center.y)
+			var dup := false
+			for e in out:
+				if Vector3(e.pos).distance_to(d.pos) < 0.5:
+					dup = true
+			if not dup:
+				out.append(d)
+	_no_upper = false
 	_propose = false
 	return out
 
@@ -338,6 +345,9 @@ func _make_space(kind: String) -> Dictionary:
 			s.width = rng.randf_range(12.0, 15.0)
 			s.aisle = 2.8
 			s.height = rng.randf_range(10.5, 12.5)
+			# a mezzanine one level up across one end (half the naves), its stair down the middle;
+			# doorways go at the top of it (_nave_door). 0: none (the builder puts a dais there)
+			s.mezz = (1 if rng.randf() < 0.5 else -1) if rng.randf() < 0.5 else 0
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 		"rotunda":
 			s.r = rng.randf_range(8.5, 10.5)
@@ -870,6 +880,9 @@ func _link(i: int, j: int) -> void:
 		var nj: Vector2 = jn.nb if jn.a == i else jn.na
 		var da := {"link": li, "pos": Vector3(pi.x, a.center.y, pi.y), "normal": Vector3(ni.x, 0, ni.y), "width": DOOR_W}
 		var db := {"link": li, "pos": Vector3(pj.x, b.center.y, pj.y), "normal": Vector3(nj.x, 0, nj.y), "width": DOOR_W}
+		for pr in [[a, pi], [b, pj]]:                  # (a thick doorway is level: where it meets a mezzanine's end, the nave has none)
+			if _under_mezz(pr[0], pr[1]):
+				pr[0].mezz = 0
 		a.doors.append(da)
 		b.doors.append(db)
 		links.append({"a": i, "b": j, "da": da, "db": db, "join": true,
@@ -1081,6 +1094,10 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 	var dir := (toward - c).normalized()
 	if String(s.kind) == "great":
 		return _great_door(s, dir, link_index, toward_y)
+	if String(s.kind) == "nave" and int(s.get("mezz", 0)) != 0 and not _no_upper:
+		var up := _nave_door(s, dir, link_index, toward_y)
+		if not up.is_empty():
+			return up
 	if String(s.kind) == "chasm":
 		return _chasm_door(s, dir, link_index)
 	var h := _hit(s, dir)
@@ -1109,7 +1126,7 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 			var q: Vector2 = hh[0]
 			if String(s.kind) == "nave":
 				q = _nave_bay(s, q)
-			var free := true
+			var free := not _under_mezz(s, q)
 			for d in s.doors:
 				if Vector2(d.pos.x, d.pos.z).distance_to(q) < (PIT_DOOR_GAP if String(s.kind) == "pit" else DOOR_W + 1.0):
 					free = false
@@ -1117,11 +1134,62 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 				h = hh
 				hit = q
 				break
+	if _under_mezz(s, hit):                          # (no lower doorway clear of the mezzanine: use its top)
+		var up := _nave_door(s, dir, link_index, toward_y, true)
+		if not up.is_empty():
+			return up
 	var d := {"link": link_index, "pos": Vector3(hit.x, door_y(s), hit.y),
 		"normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
 	if not _propose:
 		s.doors.append(d)
 	return d
+
+
+## Is wall point p at a nave's mezzanine end (the end wall, or the side walls along the
+## mezzanine and its stair)? A lower doorway there would open into the terrace's face.
+func _under_mezz(s: Dictionary, p: Vector2) -> bool:
+	if String(s.kind) != "nave" or int(s.get("mezz", 0)) == 0:
+		return false
+	var ax := Vector2.from_angle(s.angle) * float(s.mezz)
+	return (p - _xz(s.center)).dot(ax) > float(s.length) * 0.5 - NAVE_MEZZ_D - 1.5
+
+
+## A doorway at the top of a nave's mezzanine stair (Noah, Dec 15 2026: stairs should lead to
+## a doorway, for a sense of progression): in the end wall, in line with the stair, or in a
+## side wall on the mezzanine. Taken for the rooms that lie toward that end or above, and
+## most of the others not much below; {} for a lower doorway instead.
+func _nave_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float, must: bool = false) -> Dictionary:
+	var e := float(s.mezz)
+	var c := _xz(s.center)
+	var ax := Vector2.from_angle(s.angle)
+	var ac := Vector2(-ax.y, ax.x)
+	var hl: float = s.length * 0.5
+	var hw: float = s.width * 0.5
+	var y: float = s.center.y
+	var toward_end := dir.dot(ax * e) > -0.2
+	var keen := posmod(hash([link_index, int(c.x * 10.0), int(c.y * 10.0)]), 4) != 0     # (most of the time; the same answer every call)
+	if not must and (toward_y < y - 2.5 or not (toward_y >= y + 1.5 or toward_end or keen)):
+		return {}
+	var socks := [[c + ax * e * hl, ax * e]]                                           # in line with the stair
+	for sd: float in [-1.0, 1.0]:
+		socks.append([c + ax * e * (hl - NAVE_MEZZ_D * 0.5) + ac * sd * hw, ac * sd])     # either side, on the mezzanine
+	var best := {}
+	var best_score := INF
+	for sk in socks:
+		var free := true
+		for d in s.doors:
+			if Vector2(d.pos.x, d.pos.z).distance_to(sk[0]) < DOOR_W + 1.0:
+				free = false
+		if not free or (not must and (sk[1] as Vector2).dot(dir) < 0.0):    # (one facing away sends the hallway round the room)
+			continue
+		var score: float = 1.0 - (sk[1] as Vector2).dot(dir)
+		if score < best_score:
+			best_score = score
+			best = {"link": link_index, "pos": Vector3(sk[0].x, y + TIER_H, sk[0].y),
+				"normal": Vector3(sk[1].x, 0, sk[1].y), "width": DOOR_W, "upper": true}
+	if not best.is_empty() and not _propose:
+		s.doors.append(best)
+	return best
 
 
 ## Where a ray from the room's centre leaves its outline: [point, outward normal], kept off the corners.
@@ -1178,12 +1246,19 @@ func _great_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float) 
 	var hw: float = s.width * 0.5
 	var split: float = hl - float(s.tier_depth)
 	var nb := int(floor((float(s.length) - 2.0) / GREAT_BAY))
-	var want_up: bool = toward_y >= float(s.center.y) + 1.5
+	# up on the terrace, at the top of the stairs, most of the time (Noah, Dec 15 2026: stairs
+	# should lead to a doorway): for rooms above, toward the terrace's end, or (mostly) level
+	var y0: float = s.center.y
+	var keen := posmod(hash([link_index, int(c.x * 10.0), int(c.y * 10.0)]), 4) != 0
+	var want_up: bool = toward_y >= y0 + 1.5 or (toward_y > y0 - 2.5 and (dir.dot(ax) > -0.2 or (keen and dir.dot(ax) > -0.6)))
 	var best := {}
 	var best_score := INF
 	for up in ([true, false] if want_up else [false, true]):
 		var socks := []
 		socks.append([c + ax * (hl if up else -hl), ax * (1.0 if up else -1.0)])
+		if up and String(s.stairs) == "twin":                # in line with each of a pair of stairs
+			for sd: float in [-1.0, 1.0]:
+				socks.append([c + ax * hl + ac * sd * (hw - float(s.aisle) - 3.6), ax])
 		for k in nb:
 			var u := -nb * GREAT_BAY * 0.5 + (k + 0.5) * GREAT_BAY
 			if (up and u > split + 2.5) or (not up and u < split - float(GREAT_BAY) * 0.85):

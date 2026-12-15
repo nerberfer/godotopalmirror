@@ -1338,6 +1338,8 @@ func _ceiling_debris(at: Vector3, r: float) -> void:
 # ---------------- spaces ----------------
 
 func _nave(s: Dictionary) -> void:
+	if not s.doors.any(func(d): return d.get("upper", false)):
+		s.mezz = 0                 # (no doorway at the top: a stair should lead somewhere, so a dais instead)
 	var y: float = s.center.y
 	var c: Vector3 = s.center
 	var ax := Vector3.RIGHT.rotated(Vector3.UP, -s.angle)       # along the nave
@@ -1360,9 +1362,11 @@ func _nave(s: Dictionary) -> void:
 				var p := c + ax * (-nb0 * bay0 * 0.5 + (k + 0.5) * bay0) + ac * side * (W * 0.5)
 				if _near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W + 2.2):
 					continue
+				if int(s.get("mezz", 0)) != 0 and (p - c).dot(ax * float(s.mezz)) > L * 0.5 - RuinGraph.NAVE_MEZZ_D - 2.2:
+					continue                                   # (the mezzanine would cut across it)
 				alcoves.append([p, -ac * side, rng.randf() < 0.6])
 				s.insets.append([Vector2(p.x, p.z), 2.1, Vector2(ax.x, ax.z), 6.0])
-	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [spring, 0.0]])
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [RuinGraph.TIER_H + DOOR_H, 0.0], [spring, 0.0]])     # (the middle band: doorways on a mezzanine)
 	for al in alcoves:
 		var p: Vector3 = al[0]
 		var inward: Vector3 = al[1]
@@ -1424,17 +1428,12 @@ func _nave(s: Dictionary) -> void:
 					_force_stage = 2 + _wear.randi() % 2
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
 	_barrel_vault(c, ax, ac, L, W, spring, bay, y)
-	# a mezzanine one level up across one end with no doorway near it (half the time), or
-	# else the kit's dais (the old altar step): something to climb, mantle and fight round
-	if rng.randf() < 0.5:
-		for e: float in [1.0, -1.0]:
-			var free := true
-			for d in s.doors:
-				if (Vector3(d.pos) - c).dot(ax * e) > L * 0.5 - 7.0:
-					free = false
-			if free:
-				_terrace(c, ax * e, L * 0.5 - 5.2, L * 0.5, W, RuinGraph.TIER_H, [[0.0, 3.6]])
-				return
+	# a mezzanine one level up across one end (half the naves, chosen with the floor plan:
+	# doorways at the top of its stair, RuinGraph._nave_door), or else the kit's dais (the old
+	# altar step): something to climb, mantle and fight round
+	if int(s.get("mezz", 0)) != 0:
+		_terrace(c, ax * float(s.mezz), L * 0.5 - RuinGraph.NAVE_MEZZ_D, L * 0.5, W, RuinGraph.TIER_H, [[0.0, 3.6]])
+		return
 	for e: float in [1.0, -1.0]:
 		var dais_c := c + ax * e * (L * 0.5 - 2.0)
 		if not _clear(dais_c, 2.2) or _occupied(dais_c, 2.0):
@@ -1698,6 +1697,7 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		_straight_flight(at.call(split - run, f[0]), fa, fv, f[1], steps, true, gap)
 		var mid: Vector3 = at.call(split - run * 0.5, f[0])
 		nospawn.append([Vector2(mid.x, mid.z), maxf(run, f[1]) * 0.6])
+		_keep.get_or_add(_group, []).append([mid, fa, run * 0.5 + 0.6, float(f[1]) * 0.5 + 0.4])    # (no fallen stone on the stair)
 		for sd: float in [-1.0, 1.0]:                              # torches flanking the stair foot
 			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -fa, 2.0)
 	var n_bal := int(floor(W / 2.0))
