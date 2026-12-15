@@ -234,7 +234,50 @@ func pose_hand(at_rest: bool) -> void:
 		var B := F * _n0 * _forearm_rest.basis
 		_forearm.global_transform = Transform3D(B.scaled(Vector3.ONE * s), wrist)
 		if _fore_skel:
-			_twist(B, at_rest)
+			var B1 := B.orthonormalized()
+			if at_rest or not _has_fore_b0:
+				_fore_b0 = B1
+				_has_fore_b0 = true
+			var fa := ARM_R.normalized()
+			_twist(B1, Basis(Quaternion((_fore_b0 * fa).normalized(), (B1 * fa).normalized())) * _fore_b0)
+
+
+## The arm posed from its joints (ArmRig: an authored swing, or a blend through the joints between swings and
+## rest), and the weapon in its fist. Used instead of pose_hand while it drives the arm.
+func pose_rig(q: Array) -> void:
+	if not w3d or not w3d.cam:
+		return
+	var pz := ArmRig.pose(q)
+	var s := w3d.pivot.basis.get_scale().x
+	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
+	var H: Basis = pz.hand
+	w3d.pivot.transform = Transform3D((H * yawb.inverse()).scaled(Vector3.ONE * s), pz.grip)
+	track_w = 1.0
+	track_bend = Vector2(float(q[5]), float(q[6])).length()
+	flex = float(q[5])
+	dev = float(q[6])
+	twist = float(q[4])
+	if not _hand_r:
+		return
+	var par := w3d.pivot.get_parent() as Node3D
+	var M := par.global_transform if par else Transform3D.IDENTITY
+	var Mb := M.basis.orthonormalized()
+	_hand_r.global_transform = Transform3D((Mb * H).scaled(Vector3.ONE * s), M * (pz.grip as Vector3))
+	if _forearm:
+		# the forearm model as it sits on a straight wrist, carried by the forearm's two ends: the wrist end
+		# rolled with the hand (twist), the elbow end not (fore); laid along the rig's forearm
+		var B0 := ArmRig.FIX * _n0 * _forearm_rest.basis
+		var Bt := Mb * (pz.twist as Basis) * B0
+		var Be := Mb * (pz.fore as Basis) * B0
+		var d := (Mb * ((pz.elbow as Vector3) - (pz.wrist as Vector3))).normalized()
+		var lay := Basis(Quaternion((Bt * ARM_R).normalized(), d))
+		Bt = lay * Bt
+		Be = lay * Be
+		var wrist := M * ((pz.grip as Vector3) + H * (_forearm_rest.origin * s))
+		_forearm.global_transform = Transform3D(Bt.scaled(Vector3.ONE * s), wrist)
+		if _fore_skel:
+			_twist(Bt, Be)
+			_fore_b0 = Be       # a blend back out to the old posing carries on from here
 
 
 ## A real forearm turns the hand by twisting along its length: the elbow end hardly rolls and the wrist end takes
@@ -296,16 +339,10 @@ func _twist_forearm(mi: MeshInstance3D, path: String) -> Node3D:
 	return skel
 
 
-## B: the forearm's frame this frame (it carries the hand's roll). The elbow bone takes the resting forearm swung
-## straight to where the forearm points now, so it keeps none of that roll.
-func _twist(B: Basis, at_rest: bool) -> void:
-	var B1 := B.orthonormalized()
-	if at_rest or not _has_fore_b0:
-		_fore_b0 = B1
-		_has_fore_b0 = true
-	var a := ARM_R.normalized()
-	var E := Basis(Quaternion((_fore_b0 * a).normalized(), (B1 * a).normalized())) * _fore_b0
-	var r := (B1.inverse() * E).get_rotation_quaternion()
+## The forearm's two ends this frame: B (the wrist end, carrying the hand's roll; the forearm node's frame) and
+## E (the elbow end, the same forearm without that roll). The middle takes half.
+func _twist(B: Basis, E: Basis) -> void:
+	var r := (B.inverse() * E).get_rotation_quaternion()
 	_fore_skel.set_bone_pose_rotation(0, r)
 	_fore_skel.set_bone_pose_rotation(1, Quaternion.IDENTITY.slerp(r, 0.5))
 

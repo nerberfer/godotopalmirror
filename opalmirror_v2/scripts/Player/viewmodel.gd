@@ -442,7 +442,17 @@ func _update_3d() -> void:
 	var tw := _track_w if _combo else 0.0
 	var fw := _from_w if _combo else 0.0
 	var ow := 0.0                   # how much the arm follows the authored elbow
-	if tw > 0.0 or fw > 0.0:
+	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)
+	var rig := _off != null and (tw > 0.0 or fw > 0.0) and (tw <= 0.0 or ArmRig.has_joints(_track)) \
+			and (fw <= 0.0 or ArmRig.has_joints(_from_track))
+	if rig:
+		var q: Array = ArmRig.REST
+		if fw > 0.0:
+			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
+		if tw > 0.0:
+			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
+		_off.pose_rig(q)
+	elif tw > 0.0 or fw > 0.0:
 		var sc := _w3d.pivot.basis.get_scale().x
 		var pos := _w3d.pivot.position
 		var q := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
@@ -464,8 +474,9 @@ func _update_3d() -> void:
 			# Offhand3D lerps its own elbow toward track_elbow by track_w: undo that so it lands on el
 			_off.track_elbow = (el - _off.elbow_now() * (1.0 - ow)) / maxf(ow, 0.001)
 	if _off:
-		_off.track_w = ow
-		_off.pose_hand(not (swinging or _combo))
+		if not rig:
+			_off.track_w = ow
+			_off.pose_hand(not (swinging or _combo))
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
 			_shield.visible = false

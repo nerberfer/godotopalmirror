@@ -57,3 +57,9 @@ The head has three points: **front spike**, **back spike**, **top spike** (along
 
 - Shield held at a natural angle at rest.
 - Drinking a potion hides the weapon entirely.
+
+## In the game
+- Swings carry the arm's joint angles per key ("q"). The game poses the arm from them directly (scripts/Player/arm_rig.gd,
+  Offhand3D.pose_rig): the hand and weapon on the hand, the forearm twisting along its length (elbow end unrolled,
+  wrist end rolled with the hand). Blends between swings and to and from rest run through the joints.
+- `python3 swings.py apply` writes the swings and ArmRig's arm data; never hand-edit either.
