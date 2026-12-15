@@ -35,7 +35,7 @@ func _reset_contact() -> void:
 	_m.cancel()
 	_m._last_move = ""
 	_m._counter_kind = ""
-	_p.health_component._invuln = 0.0
+	_p.health_component.clear_invuln()
 	_dmg0 = _p.health_component.health
 
 func _check_laser() -> void:
@@ -233,7 +233,7 @@ func _physics_process(delta: float) -> bool:
 			_place()
 			_e.get_node("StateMachine/Shockwave")._cd = 0.0
 			_e.state_machine.transition_to("Shockwave")
-			_p.health_component._invuln = 0.0
+			_p.health_component.clear_invuln()
 			_m._last_move = ""
 			_dmg0 = _p.health_component.health
 			_stage = 3

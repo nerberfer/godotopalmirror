@@ -178,9 +178,9 @@ func _gems(items, game, p) -> void:
 	m._finisher = false
 	m._step_grade = 1
 	game.stats.crit = 0.0
-	near.health_component._invuln = 0.0
+	near.health_component.clear_invuln()
 	var plain: Dictionary = p.deal_melee_hit(near, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, false)
-	near.health_component._invuln = 0.0
+	near.health_component.clear_invuln()
 	var weak: Dictionary = p.deal_melee_hit(near, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, true)
 	_check("a weak-spot crit hits 50% harder", is_equal_approx(float(weak.damage), float(plain.damage) * 1.5),
 			"%.1f vs %.1f" % [weak.damage, plain.damage])

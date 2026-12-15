@@ -518,7 +518,7 @@ func _physics_process(delta):
 			_air_dashes -= 1
 		_sliding = false
 		_crouching = false
-		health_component.grant_invuln(DASH_TIME + 0.05)
+		health_component.grant_dash_invuln(DASH_TIME + 0.05)
 		_fov_kick = 10.0
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
@@ -1033,7 +1033,7 @@ func void_out(frac: float) -> void:
 	_hook_state = ""                 # let go of any grapple
 	var hook := health_component.block_hook
 	health_component.block_hook = Callable()
-	health_component._invuln = 0.0
+	health_component.clear_invuln()
 	health_component.damage(Attack.new(float(Game.stats.max_health) * frac / maxf(health_component.damage_mult, 0.05), null, 0.0))
 	health_component.block_hook = hook
 	health_component.grant_invuln(1.0)
@@ -1520,6 +1520,7 @@ func fwd_point(dist: float) -> Vector3:
 
 func _on_stats_changed() -> void:
 	health_component.set_max(Game.stats.max_health, Game.health)
+	melee.head_changed()                 # a new weapon head ends the live string
 	health_component.damage_mult = _damage_mult()
 	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	guard = minf(guard, float(Game.stats.guard_max))

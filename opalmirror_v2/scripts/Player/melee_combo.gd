@@ -276,6 +276,33 @@ var _broken := false             # a charge let go off the beat: the combo ends 
 func setup(p: Player, vm: Viewmodel) -> void:
 	player = p
 	viewmodel = vm
+	_last_head = _head()
+
+
+var _last_head := ""             # the head the live string belongs to (head_changed)
+
+## The equipped weapon head changed (called on every stat recalculation; only a new head acts).
+## Drayton, Dec 15 2026: a head swap ends the string like a normal finish, so streak, Encore, primed
+## moves, counters and buffered input are lost, and the next swing is the new head's step 1. The HUD
+## keeps the last string up until a new one lands. Reason: the step index, hit data and Encore loop
+## of one head mean nothing to another (a sickle's step 4 counted as a finished mace loop).
+func head_changed() -> void:
+	var h := _head()
+	if h == _last_head:
+		return
+	_last_head = h
+	armed = false
+	_opener = false
+	_counter_pending = false
+	_counter_t = -1.0
+	step_i = 0
+	streak = 0
+	_quality = 0.0
+	_encores = 0
+	_specials.clear()
+	_pass_moves.clear()
+	_end_now()
+	player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
 
 func _head() -> String:

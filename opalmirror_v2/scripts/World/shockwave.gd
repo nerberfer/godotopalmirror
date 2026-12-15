@@ -3,6 +3,10 @@ extends Node3D
 ## Hits the player once if the ring passes under them while they're on the ground.
 
 const THICKNESS := 0.45
+## Vertical reach, measured from the ring's floor to the player's feet: below FLOOR_BELOW the player is
+## on a lower level (a ramp or stair drop is still in reach), above AIR_TOP they are on a higher one.
+const FLOOR_BELOW := -1.2
+const AIR_TOP := 2.5
 
 var speed := 8.0
 var max_radius := 9.0
@@ -65,11 +69,11 @@ func _physics_process(delta: float) -> void:
 		return
 	var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 	var feet_height := (p.global_position.y - 1.0) - global_position.y
-	if absf(flat.length() - _r) < THICKNESS + 0.35:
+	if absf(flat.length() - _r) < THICKNESS + 0.35 and feet_height > FLOOR_BELOW:
 		if feet_height < 0.45:
 			_hit = true
 			Enemy.strike_player(p, damage, self, 8.0, [])   # on the ground as it passes: no dodge
-		elif feet_height < 2.5:
+		elif feet_height < AIR_TOP:
 			_hit = true                  # cleared it in the air: a counter if it was a jump just now
 			p.melee.try_dodge(dodged_by, JUMP_WINDOW)
 
@@ -86,6 +90,9 @@ func set_color(c: Color) -> void:
 func time_to_contact(player: Node3D) -> float:
 	var offset := player.global_position - global_position
 	var dist := Vector2(offset.x, offset.z).length() - THICKNESS - 0.35
+	var feet_height := (player.global_position.y - 1.0) - global_position.y
+	if feet_height <= FLOOR_BELOW or feet_height >= AIR_TOP:
+		return 99.0                      # on another level: this ring never reaches them
 	if _hit or dist >= max_radius or dist + 2.0 * (THICKNESS + 0.35) < _r:
 		return 99.0
 	return maxf(0.0, dist - _r) / speed

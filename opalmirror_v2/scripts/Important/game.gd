@@ -313,8 +313,9 @@ func move_howto(u: String) -> String:
 func max_potions() -> int:
 	return int(stats.get("flask_charges", 0))
 
-## Recompute player stats; keeps health proportional when max health changes.
-func recalc() -> void:
+## Recompute player stats; keeps health proportional when max health changes. `heal` is added
+## before stats_changed goes out, so the live player picks up the final health in one go.
+func recalc(heal: float = 0.0) -> void:
 	var old_max: float = stats.get("max_health", 100.0)
 	stats = ItemDB.compute_stats(equipped, boons)
 	if sandbox or dev_run:
@@ -324,6 +325,8 @@ func recalc() -> void:
 		potions_changed.emit(potions)
 	if old_max > 0.0 and stats.max_health != old_max:
 		health = clampf(health + (stats.max_health - old_max), 1.0, stats.max_health)
+	if heal > 0.0:
+		health = minf(health + heal, stats.max_health)
 	stats_changed.emit()
 
 
@@ -415,8 +418,7 @@ func _level_once() -> void:
 	skill_points += 1
 	boons.max_health += LEVEL_HEALTH
 	boons.damage *= LEVEL_DAMAGE
-	recalc()
-	health = minf(health + LEVEL_HEALTH * 2.0, stats.max_health)
+	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
 
 ## Stepping through the mirror: apply the banked levels. The next floor opens the level-up
 ## screen if anything was gained or points are waiting.
