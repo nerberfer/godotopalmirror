@@ -55,6 +55,8 @@ const SUPINATE := 70.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
 const GRAB_OUT := 3.5                           # letting go is slower
 const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
+# at ease: while the grapple isn't in use the arm hangs lower and loose, wrist dropped, instead of held up and aimed
+const RELAX_ROT := Vector3(-8, 22, -18)          # added to ARM_ROT when fully relaxed (deg): lowered, wrist turned in
 const SWAY_ROLL := 0.5                          # deg of roll per px of walk bob (the arm rocks with the step)
 const SWAY_PITCH := 0.6
 # the Arcanist's staff, held upright in the left hand (camera space: X right, Y up, Z toward you): it leans in toward
@@ -285,15 +287,17 @@ func pose_shield(screen_px: Vector2, block: float, bash: float, flash: float) ->
 
 ## The grappler's launcher arm. screen_px: where the fist sits; punch: 0..1 as the hook fires;
 ## hook_out: hide the docked hook while it's flying.
-func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.ZERO) -> void:
+func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.ZERO, relax := 0.0) -> void:
 	if not has_arm or not w3d.cam:
 		return
 	var dt := get_process_delta_time()
 	grab = move_toward(grab, 1.0 if hook_out else 0.0, dt * (GRAB_IN if hook_out else GRAB_OUT))
 	var gk := grab * grab * (3.0 - 2.0 * grab)
 	_arm_root.position = w3d.cam.project_position(screen_px, ARM_DEPTH + 0.25 * punch)
-	var rock := Basis.from_euler(Vector3(sway.y * SWAY_PITCH, 0.0, -sway.x * SWAY_ROLL) * (PI / 180.0))
-	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler(ARM_ROT * (PI / 180.0)) * ARM_BASIS
+	var loose := 1.0 + relax                    # at ease the arm swings more with the step
+	var rock := Basis.from_euler(Vector3(sway.y * SWAY_PITCH, 0.0, -sway.x * SWAY_ROLL) * loose * (PI / 180.0))
+	var rk := relax * relax * (3.0 - 2.0 * relax)
+	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler((ARM_ROT + RELAX_ROT * rk) * (PI / 180.0)) * ARM_BASIS
 	if _arm:
 		# roll palm-up about the forearm, through the wrist
 		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk))
