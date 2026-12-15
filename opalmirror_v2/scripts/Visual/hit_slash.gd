@@ -13,7 +13,10 @@ class_name HitSlash
 ## or 3D model alike. It rides along with the enemy it was cut into.
 
 const DRAW_TIME := 0.05          # the cut sweeps on from tail to tip
-const LIFE := 0.34               # then it thins and fades
+const HOLD := 0.22               # stays whole this long (past the hit-stop, shake and swing camera)
+const LIFE := 0.5                # then it thins and fades
+const TOWARD_AIM := 0.6          # how far the mark moves from the blade's contact toward where you look on the body
+const EDGE := 0.1                # kept this fraction of the screen in from every edge
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
 ## Length in metres by timing: off the beat, Glance, Clean, Flawless.
@@ -71,6 +74,8 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	var cam := from.get_viewport().get_camera_3d()
 	if layer == null or cam == null:
 		return null
+	if enemy:
+		pos = _visible_point(cam, enemy, pos)
 	# none through walls (it draws on top of everything)
 	var q := PhysicsRayQueryParameters3D.create(cam.global_position, pos, 1)
 	if not from.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
@@ -95,6 +100,30 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	layer.add_child(s)
 	layer.move_child(s, 0)                       # under damage numbers
 	return s
+
+
+## Where on the body to draw it: the blade's contact point often lies on the enemy's edge, where
+## the swing camera, the weapon's own motion and the screen edge hide it (Drayton). Pull it toward
+## the spot on the body nearest the crosshair, where you are looking.
+static func _visible_point(cam: Camera3D, enemy: Node3D, contact: Vector3) -> Vector3:
+	var h := float(enemy.get("body_height")) if enemy.get("body_height") != null else 1.6
+	var r := float(enemy.get("body_radius")) if enemy.get("body_radius") != null else 0.5
+	var eye := cam.global_position
+	var base := enemy.global_position
+	var toward := eye - base
+	toward.y = 0.0
+	base += toward.normalized() * r * 0.7 if toward.length() > 0.01 else Vector3.ZERO
+	var a := base + Vector3.UP * h * 0.25
+	var b := base + Vector3.UP * h * 0.9
+	# the point on the body's axis closest to the crosshair's ray
+	var d := -cam.global_transform.basis.z
+	var u := b - a
+	var w := a - eye
+	var uu := u.dot(u)
+	var ud := u.dot(d)
+	var den := uu - ud * ud
+	var t := 0.5 if absf(den) < 1e-5 else clampf((ud * d.dot(w) - u.dot(w)) / den, 0.0, 1.0)
+	return contact.lerp(a + u * t, TOWARD_AIM)
 
 
 func _process(delta: float) -> void:
@@ -134,11 +163,12 @@ func _draw() -> void:
 	var len_px: float = minf(_len * float(pr[1]), get_viewport_rect().size.y * MAX_SCREEN * (_len / 1.4))
 	len_px = maxf(len_px, 14.0)
 	var reveal := clampf(_age / DRAW_TIME, 0.0, 1.0)
-	var k := clampf((_age - DRAW_TIME) / (LIFE - DRAW_TIME), 0.0, 1.0)   # 0 fresh .. 1 gone
+	var k := clampf((_age - HOLD) / (LIFE - HOLD), 0.0, 1.0)   # 0 fresh .. 1 gone
 	var thin := 1.0 - k * k * 0.85
 	var alpha := 1.0 - k * k * k
 	var grow := 1.0 + 0.08 * k
-	var center: Vector2 = pr[0]
+	var view := get_viewport_rect().size
+	var center: Vector2 = (pr[0] as Vector2).clamp(view * EDGE, view * (1.0 - EDGE))
 	_slash(center, ang, len_px * grow, len_px * 0.14 * thin, reveal, alpha)
 	if _finisher:
 		# a finisher crosses it with a second cut
