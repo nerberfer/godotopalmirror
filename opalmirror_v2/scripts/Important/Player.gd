@@ -1389,9 +1389,13 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		away = away.normalized()
 		if contact == Vector3.INF:
 			contact = center - away * enemy.body_radius * 0.7
-		# a slash mark where the blade met it (replaced the blood spray and white flash, Drayton Dec 15 2026)
+		# a slash mark where the blade met it (replaced the white flash, Drayton Dec 15 2026),
+		# and blood spraying from the cut (Drayton: keep the blood), without its own contact flash
 		var cut: Vector3 = melee_slash.get("dir", push if push.length() > 0.01 else away)
-		HitSlash.spawn(self, enemy, contact, cut, melee_slash)
+		var mark := HitSlash.spawn(self, enemy, contact, cut, melee_slash)
+		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
+		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
+				enemy.blood_color, enemy.global_position.y, false)
 		if hit_sound != "":
 			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
 			var heavy := hit_sound == "hit_heavy"

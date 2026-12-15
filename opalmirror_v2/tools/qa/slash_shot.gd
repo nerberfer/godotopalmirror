@@ -1,14 +1,14 @@
 extends SceneTree
-## Hit slash preview: lines up Sandstone's 3D-model enemies and two sprite enemies in the sandbox,
+## Hit slash preview (Forge to opal, by multiplier): lines up Sandstone's 3D-model enemies and two sprite enemies in the sandbox,
 ## hits each through Player.deal_melee_hit with a different timing and streak, and saves the frame
 ## to QA_OUT (default /tmp/slash.png) shortly after. Also checks no white flash fired.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 -s tools/qa/slash_shot.gd
 const LINEUP := [
-	["sentry", {"timed": false, "grade": 1, "streak": 0}, "off the beat"],
-	["scarab", {"timed": true, "grade": 0, "streak": 1}, "Glance, streak 1"],
-	["burrower", {"timed": true, "grade": 1, "streak": 3}, "Clean, streak 3"],
-	["toad", {"timed": true, "grade": 2, "streak": 6}, "Flawless, streak 6"],
-	["opalbuster", {"timed": true, "grade": 2, "streak": 10, "finisher": true}, "Flawless finisher, streak 10"],
+	["sentry", {"timed": false, "grade": 1, "mult": 1.0}, "off the beat, x1"],
+	["scarab", {"timed": true, "grade": 1, "mult": 1.5}, "x1.5 warm white"],
+	["burrower", {"timed": true, "grade": 1, "mult": 2.8}, "x2.8 gold, glow"],
+	["toad", {"timed": true, "grade": 1, "mult": 3.8}, "x3.8 opal, ring, streaks"],
+	["opalbuster", {"timed": true, "grade": 2, "mult": 5.6}, "x5.6 Flawless, ring, tip flare, blaze"],
 ]
 var _f := 0
 var _enemies: Array = []
@@ -53,7 +53,9 @@ func _process(_d: float) -> bool:
 			var a := deg_to_rad([-25.0, 160.0, 20.0, -150.0, 35.0][i])
 			info["dir"] = (cam.global_transform.basis.x * cos(a) + cam.global_transform.basis.y * sin(a)).normalized()
 			p.melee_slash = info
-			var contact: Vector3 = e.global_position + Vector3.UP * e.body_height * 0.55 - (e.global_position - cam.global_position).normalized() * e.body_radius * 0.6
+			# the blade's contact as it often is: on the body's edge (alternating sides, high or low)
+			var side: Vector3 = cam.global_transform.basis.x * (1.0 if i % 2 == 0 else -1.0)
+			var contact: Vector3 = e.global_position + Vector3.UP * e.body_height * (0.25 if i % 2 == 0 else 0.92) + side * e.body_radius
 			p.deal_melee_hit(e, 1.0, 0.0, Vector3.ZERO, contact)
 			p.melee_slash = {}
 			var bs = e.sprite
