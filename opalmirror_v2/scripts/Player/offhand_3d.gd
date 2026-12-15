@@ -6,11 +6,14 @@ class_name Offhand3D
 ##   - the Guardian's shield: face + rim + emblem models stacked for the equipped parts, the left gauntlet on
 ##     its grip; posed by the viewmodel between carry, block and bash
 ##   - the Grappler's launcher arm (left), its hook hidden while it's out
-## The Arcanist's staff stays a sprite, so there is no 3D left hand for it.
-## Models: tools/models/hands_rig.py (assets/models/hands), tools/models/shield_rig.py (assets/models/shield).
+##   - the Arcanist's staff in the left hand (the Scholar glove), the equipped staff gem set under its head and a
+##     glow at its head in the selected spell's colour that flares on a cast
+## Models: tools/models/hands_rig.py (assets/models/hands), tools/models/shield_rig.py (assets/models/shield),
+## tools/models/arcanist_rig.py (the Arcanist's hands and assets/models/staff).
 
 const HANDS := "res://assets/models/hands/hand_%s_%s.glb"
 const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
+const STAFF := "res://assets/models/staff/staff_%s.glb"
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
 const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
 const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
@@ -45,6 +48,12 @@ const GRIP_ROLL := -35.0
 const ARM_BASIS := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const ARM_ROT := Vector3(38, -8, -12)
 const ARM_DEPTH := 1.1
+# the Arcanist's staff, held upright in the left hand (camera space: X right, Y up, Z toward you): it leans in toward
+# the middle and away, the back of the hand toward the left, the forearm running back down to the bottom-left corner
+const STAFF_BASIS := Basis(Vector3(-0.938, 0.257, 0.232), Vector3(0.188, 0.941, -0.282), Vector3(-0.291, -0.221, -0.931))
+const STAFF_DEPTH := 1.4
+const STAFF_CAST := Vector3(-18.0, 0.0, -10.0)   # a cast pushes the head forward and in (deg about X, Y, Z)
+const STAFF_PUSH := 0.25                         # ... and the staff out into the scene (m)
 
 var w3d: Weapon3D
 var _cls := ""
@@ -59,6 +68,11 @@ var _arm_root: Node3D
 var _hook: Node3D
 var has_shield := false
 var has_arm := false
+var has_staff := false
+var _staff_root: Node3D
+var _staff_model: Node3D
+var _staff_glow: MeshInstance3D
+var _glow_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -66,6 +80,8 @@ func _ready() -> void:
 	add_child(_shield_root)
 	_arm_root = Node3D.new()
 	add_child(_arm_root)
+	_staff_root = Node3D.new()
+	add_child(_staff_root)
 
 
 ## Swap in the class's hands (does nothing if the class hasn't changed).
@@ -83,6 +99,7 @@ func set_class(cls: String) -> void:
 		if _forearm:
 			_forearm_rest = _forearm.transform
 	_build_left()
+	build_staff(Game.equipped)
 
 
 ## The right hand on the grip for this head (call after Weapon3D.assemble).
@@ -274,6 +291,90 @@ func _build_left() -> void:
 		if arm:
 			_arm_root.add_child(arm)
 			_hook = arm.find_child("Hook", true, false)
+
+
+## Rebuild the Arcanist's staff for the equipped staff and staff gem (no staff = nothing in the left hand).
+func build_staff(equipped: Dictionary) -> void:
+	if _staff_model:
+		_staff_model.queue_free()
+		_staff_model = null
+	_staff_glow = null
+	var st = equipped.get("staff")
+	has_staff = st != null and _cls == "arcanist"
+	_staff_root.visible = has_staff
+	if not has_staff:
+		return
+	_staff_model = Node3D.new()
+	_staff_root.add_child(_staff_model)
+	var body := _load(STAFF % st.type, true)
+	if body == null:
+		has_staff = false
+		return
+	_prep(body, st, true)
+	_staff_model.add_child(body)
+	var hand := _load(HANDS % [_cls, "l"], true)      # the left glove closed round the grip (staff origin)
+	if hand:
+		_staff_model.add_child(hand)
+	var gem = equipped.get("sgem")
+	var sock := body.find_child("GemSocket", true, false) as Node3D
+	if gem != null and sock:
+		var g := MeshInstance3D.new()
+		var m := SphereMesh.new()
+		m.radius = 0.009
+		m.height = 0.012
+		m.radial_segments = 8
+		m.rings = 3
+		var mat := StandardMaterial3D.new()
+		var c: Color = ItemDB.GEMS[gem.type].color
+		mat.albedo_color = c
+		mat.roughness = 0.2
+		mat.emission_enabled = true
+		mat.emission = c
+		mat.emission_energy_multiplier = 0.5
+		m.material = mat
+		g.mesh = m
+		g.position = sock.position
+		g.basis = Basis(Quaternion(Vector3.UP, Vector3(sock.position.x, 0, sock.position.z).normalized()))
+		body.add_child(g)
+	var tip := body.find_child("Tip", true, false) as Node3D
+	# a soft round glow facing the camera (like the old sprite tip), added over the head
+	_staff_glow = MeshInstance3D.new()
+	var sm := QuadMesh.new()
+	sm.size = Vector2(0.16, 0.16)
+	var g := GradientTexture2D.new()
+	g.width = 32
+	g.height = 32
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(0.5, 0.0)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	g.gradient = grad
+	_glow_mat = StandardMaterial3D.new()
+	_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_glow_mat.albedo_texture = g
+	_glow_mat.albedo_color = Color(0.8, 0.55, 1.0, 0.6)
+	sm.material = _glow_mat
+	_staff_glow.mesh = sm
+	_staff_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_staff_glow.position = tip.position if tip else Vector3(0, 0.5, 0)
+	body.add_child(_staff_glow)
+
+
+## Place the staff. screen_px: where the left fist sits; cast: 0..1 through a cast thrust; pulse: the glow's
+## resting size (it breathes); color: the selected spell's colour.
+func pose_staff(screen_px: Vector2, cast: float, pulse: float, color: Color) -> void:
+	if not has_staff or not w3d.cam:
+		return
+	_staff_root.position = w3d.cam.project_position(screen_px, STAFF_DEPTH + STAFF_PUSH * cast)
+	_staff_root.basis = w3d.cam.global_basis * Basis.from_euler(STAFF_CAST * cast * (PI / 180.0)) * STAFF_BASIS
+	if _staff_glow:
+		_staff_glow.scale = Vector3.ONE * (pulse + 1.0 * cast)
+		_glow_mat.albedo_color = Color(color.r, color.g, color.b, 0.55 + 0.45 * cast)
 
 
 func _q(deg: Vector3) -> Quaternion:

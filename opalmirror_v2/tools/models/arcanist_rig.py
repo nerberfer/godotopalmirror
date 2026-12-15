@@ -9,14 +9,15 @@ forearm node), three directions:
   artificer - a full violet glove with brass thimble claws on two fingers, a brass focus holding an opal on the
               back of the hand, a bracer with a rune plate, and a layered bell sleeve
 
-Staffs (one per staff type: ash, bone, crystal, storm), held in the left hand. Model origin = the middle of the grip,
-the shaft along +Y; the front (the side the player sees) is +X. Each has a gem setting under the head and three scroll
-sockets (Dash, Jump, Slide, top to bottom) between the hand and the head, drawn in one of three styles:
-  cases   - little brass-capped glass scroll cases strapped to the shaft, the scroll glowing inside
-  collars - brass rings with a glowing glyph band
-  wraps   - paper bands wrapped round the shaft, an inked glyph glowing on the front, tied with cord
+Drayton picked the Scholar (it is the game's Arcanist hand, both sides). The others stay for comparison renders.
 
-Run: python3 arcanist_rig.py OUT_DIR [concepts]"""
+Staffs (one per staff type: ash, bone, crystal, storm), held in the left hand. Model origin = the middle of the grip,
+the shaft along +Y. Each has an empty gem bezel under the head (GemSocket: the game sets the equipped staff gem in it)
+and a Tip node where the spell-coloured cast glow sits. Drayton: no scrolls shown on the staff, and a thinner outline
+than the hands and weapons.
+
+Run: python3 arcanist_rig.py            (writes assets/models/hands/hand_arcanist_*.glb and assets/models/staff/)
+     python3 arcanist_rig.py concepts DIR  (every hand direction, for comparison)"""
 import math
 import os
 import sys
@@ -334,7 +335,6 @@ HANDS = {'scholar': scholar, 'runes': runes, 'artificer': artificer}
 
 
 # ------------------------------------------------------------------ staffs
-SOCKET_Y = (0.27, 0.2, 0.13)     # Dash, Jump, Slide (top to bottom)
 GRIP = (-0.085, 0.085)           # the wrapped grip the hand closes round
 
 
@@ -349,7 +349,7 @@ def _wood(name, seed, cols=('#6a4428', '#7a5230', '#5a3820', '#8a6038')):
 
 
 def _bone_mat(name, seed):
-    return _mat(name, ['#d8ccb0', '#c8b898', '#e4dac4', '#a89878'], [40, 30, 20, 10], seed, rough=0.8)
+    return _mat(name, ['#b8a888', '#a89878', '#c4b494', '#8a7a5c'], [40, 30, 20, 10], seed, rough=0.85)
 
 
 def _grip_wrap(m, seed, r=0.0255):
@@ -363,7 +363,7 @@ def _grip_wrap(m, seed, r=0.0255):
     m.tube(wrap, hel, [0.0042] * 90, sides=5)
 
 
-FACE = float(os.environ.get("ARC_FACE", "0"))   # where round the shaft (rad about +Y from +X) the sockets and gem face: toward the player's eye
+FACE = -1.6   # where round the shaft (rad about +Y from +X) the staff's face (gem, skull, cradle, leaves) looks: toward the player's eye as the staff is held
 
 
 def _turned(m, fn, ang=None):
@@ -378,83 +378,30 @@ def _turned(m, fn, ang=None):
             g[0][i] = R @ np.asarray(g[0][i], float)
 
 
-def _sockets(m, style, colors, shaft_r, seed=0):
-    _turned(m, lambda mm: _sockets0(mm, style, colors, shaft_r, seed))
+def _gem_setting(m, y, shaft_r):
+    """An empty brass bezel on the shaft's front under the head; the game sets the equipped gem in it."""
+    _gem_setting0(m, y, shaft_r)
+    ANCHORS['gem'] = (shaft_r + 0.009, y, 0.0)
 
 
-def _sockets0(m, style, colors, shaft_r, seed=0):
-    """The three scroll sockets on the shaft's front (+X), Dash at the top."""
-    brass = _brass(61 + seed)
-    for i, (y, col) in enumerate(zip(SOCKET_Y, colors)):
-        glow = _glow(f'socket_{i}', SPELL[col], 200 + i, amt=1.1)
-        if style == 'cases':
-            # a strap round the shaft holding a little glass case on the front
-            m.tube(brass, [(0, y - 0.006, 0), (0, y + 0.006, 0)], [shaft_r + 0.002] * 2, sides=12)
-            x0 = shaft_r + 0.009
-            m.tube(brass, [(x0, y - 0.028, 0), (x0, y - 0.02, 0)], [0.0085, 0.0085], sides=8)
-            m.tube(brass, [(x0, y + 0.02, 0), (x0, y + 0.028, 0), (x0, y + 0.032, 0)], [0.0085, 0.0085, 0.004], sides=8)
-            m.tube(glow, [(x0, y - 0.02, 0), (x0, y + 0.02, 0)], [0.0072, 0.0072], sides=8)
-            for a in (0.6, -0.6, math.pi):                      # cage bars over the glass
-                p = np.array([x0 + 0.0078 * math.cos(a), 0, 0.0078 * math.sin(a)])
-                m.tube(brass, [p + (0, y - 0.02, 0), p + (0, y + 0.02, 0)], [0.0011] * 2, sides=4)
-        elif style == 'collars':
-            m.lathe(brass, [(shaft_r + 0.001, y - 0.016), (shaft_r + 0.006, y - 0.013), (shaft_r + 0.006, y - 0.007),
-                            (shaft_r + 0.0045, y - 0.006)], 14, cap_bottom=False, cap_top=False)
-            m.lathe(glow, [(shaft_r + 0.0042, y - 0.006), (shaft_r + 0.0042, y + 0.006)], 14, cap_bottom=False,
-                    cap_top=False)
-            m.lathe(brass, [(shaft_r + 0.0045, y + 0.006), (shaft_r + 0.006, y + 0.007), (shaft_r + 0.006, y + 0.013),
-                            (shaft_r + 0.001, y + 0.016)], 14, cap_bottom=False, cap_top=False)
-            # glyph studs standing proud of the band
-            for a in np.linspace(0, 2 * math.pi, 6, endpoint=False):
-                p = np.array([(shaft_r + 0.0048) * math.cos(a), y, (shaft_r + 0.0048) * math.sin(a)])
-                m.rock(brass, 0.0022, 300 + i, T(*p), squash=1.0)
-        else:  # wraps
-            paper = _linen(f'paper_{i}', 210 + i, '#e8dcc0')
-            m.tube(paper, [(0, y - 0.018, 0), (0, y + 0.018, 0)], [shaft_r + 0.0012] * 2, sides=14)
-            mm = np.eye(4); mm[:3, 0], mm[:3, 1], mm[:3, 2] = (0, 0, -1), (0, 1, 0), (1, 0, 0)
-            mm[:3, 3] = (shaft_r + 0.0012, y, 0)
-            gl = _glyph(f'glyph_{i}', SPELL[col], i)
-            m.slab(gl, [(-0.008, -0.015), (0.008, -0.015), (0.008, 0.015), (-0.008, 0.015)], 0.0009, mm, back=False)
-            cord = _mat('cord', ['#8a2a2a', '#a83a34', '#6a1e20'], [40, 40, 20], 220, size=4, rough=0.9)
-            for dy in (-0.019, 0.019):
-                m.tube(cord, [(0, y + dy - 0.0015, 0), (0, y + dy + 0.0015, 0)], [shaft_r + 0.0028] * 2, sides=12)
-            # the knot and two short tails on the left side
-            kp = np.array([0, y - 0.019, shaft_r + 0.003])
-            m.ellipsoid(cord, 0.003, 0.003, 0.003, segs=6, rings=4, m=T(*kp))
-            for dx in (-0.004, 0.004):
-                m.tube(cord, [kp, kp + (dx, -0.012, 0.002), kp + (dx * 1.5, -0.02, 0.001)], [0.0014, 0.0013, 0.0009], sides=4)
-
-
-def _glyph(name, col, seed):
-    """A painted glyph on paper: a bright stroke pattern in the spell's colour, glowing."""
-    n = 8 * HI
-    rng = np.random.default_rng(seed + 40)
-    g = np.zeros((14, 8))
-    g[1:13, 3:5] = 1                                    # spine
-    for r in rng.choice(range(2, 12), 4, replace=False):
-        a, b = sorted(rng.integers(1, 7, 2)); g[r, a:b + 1] = 1
-    g[0, 2:6] = 1; g[13, 2:6] = 1
-    big = np.kron(g, np.ones((HI, HI)))
-    paper = np.broadcast_to(hexc('#e8dcc0').astype(float), big.shape + (3,))
-    c = hexc(col).astype(float)
-    a = paper * (1 - big[..., None]) + c * big[..., None]
-    em = tuple(c / 255 * 0.9)
-    return Material(name, to_img(a.astype(np.uint8)), emissive=em, emissive_tex=True, rough=0.8)
-
-
-def _gem_setting(m, y, shaft_r, gem):
-    _turned(m, lambda mm: _gem_setting0(mm, y, shaft_r, gem))
-
-
-def _gem_setting0(m, y, shaft_r, gem):
+def _gem_setting0(m, y, shaft_r):
     brass = _brass(62)
-    gm = _glow('staff_gem', GEMS[gem], 230, amt=0.5)
-    x0 = shaft_r + 0.004
-    m.lathe(brass, [(0.011, 0.0), (0.012, 0.003), (0.009, 0.005)], 8, _along((1, 0, 0), (x0, y, 0)), cap_bottom=False)
-    m.rock(gm, 0.0085, 231, _along((1, 0, 0), (x0 + 0.006, y, 0)), squash=0.8)
+    dark = _mat('bezel_dark', ['#2a1e18', '#342620'], [60, 40], 63, size=4, rough=0.9)
+    x0 = shaft_r + 0.003
+    m.lathe(brass, [(0.0115, 0.0), (0.0125, 0.003), (0.0105, 0.0055)], 10, _along((1, 0, 0), (x0, y, 0)),
+            cap_bottom=False, cap_top=False)
+    m.lathe(dark, [(0.0105, 0.0055), (0.0, 0.004)], 10, _along((1, 0, 0), (x0, y, 0)), cap_bottom=False,
+            cap_top=False)
+    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + math.pi / 4:        # four little prongs
+        o = np.array([0, math.cos(a), math.sin(a)])
+        m.tube(brass, [(x0 + 0.004, y, 0) + o * 0.0105, (x0 + 0.009, y, 0) + o * 0.0075], [0.0018, 0.0009], sides=4)
 
 
-def staff_ash(m, sockets, colors, gem):
+ANCHORS = {}     # staff anchor points the game uses: 'gem' (GemSocket) and 'tip' (where the cast glow sits)
+
+
+
+def staff_ash(m):
     wood = _wood('ashwood', 101)
     leaf = _mat('leaf', ['#4a8a3a', '#5aa04a', '#3a6e2e', '#6ab45a'], [40, 30, 20, 10], 102, rough=0.7)
     orb = _glow('ash_orb', '#5ad070', 103, amt=0.7)
@@ -465,8 +412,7 @@ def staff_ash(m, sockets, colors, gem):
         radii.append(0.0205 + 0.003 * (1 - k / 23) + 0.0012 * math.sin(k * 2.3))
     m.tube(wood, path, radii, sides=9)
     _grip_wrap(m, 104)
-    _sockets(m, sockets, colors, 0.021)
-    _gem_setting(m, 0.33, 0.02, gem)
+    _gem_setting(m, 0.33, 0.02)
     # the head: the shaft splits into three tines curling up round a glowing seed
     top = np.array(path[-1])
     oc = top + (0, 0.1, 0)
@@ -476,6 +422,7 @@ def staff_ash(m, sockets, colors, gem):
                oc + (0, 0.02, 0) + o * 0.03, oc + (0, 0.055, 0) + o * 0.012, oc + (0, 0.07, 0) - o * 0.002]
         m.tube(wood, pts, [0.011, 0.01, 0.008, 0.006, 0.004, 0.0015], sides=6)
     m.ellipsoid(orb, 0.026, 0.028, 0.026, segs=10, rings=6, m=T(*oc))
+    ANCHORS['tip'] = tuple(oc)
     # two leaves sprouting from the fork, out to the sides
     for sd in (1, -1):
         base = top + (0, 0.025, 0) + np.array([0, 0, sd * 0.012])
@@ -489,7 +436,7 @@ def staff_ash(m, sockets, colors, gem):
         m.tube(wood, [base, base + yv * 0.04], [0.0025, 0.0012], sides=4)   # the leaf's rib
 
 
-def staff_bone(m, sockets, colors, gem):
+def staff_bone(m):
     bone = _bone_mat('bone', 111)
     bone_dk = _mat('bone_dark', ['#9a8a6a', '#8a7a5c', '#aa9a7a'], [40, 35, 25], 112, rough=0.85)
     eye = _glow('skull_eyes', '#cc8cff', 113, amt=1.2)
@@ -508,10 +455,10 @@ def staff_bone(m, sockets, colors, gem):
         for sd in (1, -1):                                # little side processes
             m.tube(bone_dk, [(0, yy, sd * 0.02), (0.004, yy - 0.004, sd * 0.03)], [0.005, 0.002], sides=5)
     _grip_wrap(m, 114)
-    _sockets(m, sockets, colors, 0.021)
-    _gem_setting(m, 0.33, 0.021, gem)
+    _gem_setting(m, 0.33, 0.021)
     # the skull: cranium, brow, cheekbones, a jaw, two curling horns; glowing eyes
     sk = np.array([0.0, 0.43, 0.0])
+    ANCHORS['tip'] = (0.02, 0.43, 0.0)
     m.ellipsoid(bone, 0.04, 0.042, 0.043, segs=12, rings=7, m=T(*sk))
     m.ellipsoid(bone, 0.034, 0.026, 0.032, segs=10, rings=5, m=T(*(sk + (0.02, -0.024, 0))))      # face
     m.tube(bone, [sk + (0.036, 0.004, -0.03), sk + (0.044, 0.006, 0), sk + (0.036, 0.004, 0.03)], [0.007, 0.008, 0.007],
@@ -528,7 +475,7 @@ def staff_bone(m, sockets, colors, gem):
     m.tube(bone, [(0, 0.36, 0), sk - (0, 0.03, 0)], [0.019, 0.016], sides=9)
 
 
-def staff_crystal(m, sockets, colors, gem):
+def staff_crystal(m):
     steel = _steel('staff_steel', 121, light='#c8ccd8', mid='#a8acbc', dark='#7a7e8e')
     crystal = Material('staff_crystal', _soft_img(['#a8d8ff', '#d8f0ff', '#78b0e8'], 122, 6),
                        emissive=(0.35, 0.6, 0.9), emissive_tex=True, rough=0.08)
@@ -537,8 +484,7 @@ def staff_crystal(m, sockets, colors, gem):
         m.lathe(steel, [(0.019, y - 0.008), (0.024, y - 0.004), (0.024, y + 0.004), (0.019, y + 0.008)], 10,
                 cap_bottom=False, cap_top=False)
     _grip_wrap(m, 124)
-    _sockets(m, sockets, colors, 0.019)
-    _gem_setting(m, 0.33, 0.019, gem)
+    _gem_setting(m, 0.33, 0.019)
     # four prongs gripping a long crystal point
     base = np.array([0, 0.4, 0])
     m.lathe(steel, [(0.018, 0.0), (0.026, 0.012), (0.02, 0.022)], 10, T(*base), cap_bottom=False)
@@ -548,9 +494,10 @@ def staff_crystal(m, sockets, colors, gem):
                        base + (0, 0.08, 0) + o * 0.014], [0.004, 0.0035, 0.003, 0.0012], sides=5)
     m.tube(crystal, [base + (0, 0.01, 0), base + (0, 0.04, 0), base + (0, 0.12, 0), base + (0, 0.2, 0)],
            [0.012, 0.022, 0.018, 0.0], sides=6)
+    ANCHORS['tip'] = (0.0, 0.5, 0.0)
 
 
-def staff_storm(m, sockets, colors, gem):
+def staff_storm(m):
     iron = _mat('storm_iron', ['#3a3e4a', '#464a58', '#30343e', '#525868'], [40, 30, 20, 10], 131, rough=0.55,
                 metal=0.6)
     copper = _mat('copper', ['#c06a3a', '#d88048', '#9a5028', '#e89a60'], [40, 30, 20, 10], 132, size=4, rough=0.35,
@@ -558,8 +505,7 @@ def staff_storm(m, sockets, colors, gem):
     orb = _glow('storm_orb', '#78a8ff', 133, amt=1.0)
     m.tube(iron, [(0, -0.85, 0), (0, 0.42, 0)], [0.018, 0.017], sides=10)
     _grip_wrap(m, 134)
-    _sockets(m, sockets, colors, 0.018)
-    _gem_setting(m, 0.3, 0.018, gem)
+    _gem_setting(m, 0.3, 0.018)
     hel = []
     for k in range(80):                                 # a copper coil below the head
         t = k / 79
@@ -571,20 +517,29 @@ def staff_storm(m, sockets, colors, gem):
     m.lathe(iron, [(0.017, 0.41), (0.024, 0.43), (0.014, 0.45)], 10, cap_bottom=False)
     for sd in (1, -1):
         pts = [(0, 0.44, sd * 0.01), (0, 0.46, sd * 0.03), (0, 0.5, sd * 0.042), (0, 0.54, sd * 0.034),
-               (0, 0.565, sd * 0.018)]
+               (0, 0.565, sd * 0.018)]   # in the YZ plane: seen from the front (+X) they frame the orb
         m.tube(copper, pts, [0.006, 0.0055, 0.005, 0.0035, 0.0012], sides=6)
     m.ellipsoid(orb, 0.024, 0.024, 0.024, segs=10, rings=6, m=T(*oc))
+    ANCHORS['tip'] = tuple(oc)
     m.tube(copper, [(0.0, 0.53, 0.0), (0.0, 0.6, 0.0)], [0.003, 0.0004], sides=4)   # a lightning rod tip
 
 
 STAFFS = {'ash': staff_ash, 'bone': staff_bone, 'crystal': staff_crystal, 'storm': staff_storm}
 
 
-def staff(kind, sockets='cases', colors=('firebolt', 'frost', 'arcane'), gem='ruby'):
-    m = Mesh('Staff', outline=H.OUT, smooth=False)
-    STAFFS[kind](m, sockets, colors, gem)
+STAFF_OUT = 0.0012   # a thin outline on the staffs (Drayton: less of the heavy outline)
+
+
+def staff(kind):
+    """The staff model: Body (the mesh), GemSocket (the bezel's centre, facing out) and Tip (the cast glow)."""
+    ANCHORS.clear()
+    m = Mesh('Staff', outline=STAFF_OUT, smooth=False)
+    _turned(m, STAFFS[kind])                 # built facing +X, then turned so its face is toward the eye
+    c, s_ = math.cos(FACE), math.sin(FACE)
+    R = np.array([[c, 0, -s_], [0, 1, 0], [s_, 0, c]])
+    gem, tip = R @ np.array(ANCHORS['gem']), R @ np.array(ANCHORS['tip'])
     root = Node('Staff')
-    root.add(Node('Body', m))
+    root.add(Node('Body', m), Node('GemSocket', t=tuple(gem)), Node('Tip', t=tuple(tip)))
     return root
 
 
@@ -594,17 +549,26 @@ def hand(style, mirror=False):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/arc_models'
-    os.makedirs(out, exist_ok=True)
-    for s in HANDS:
-        write_glb(os.path.join(out, f'arc_{s}_r.glb'), hand(s, True), [], smooth_tex=True)
-        write_glb(os.path.join(out, f'arc_{s}_l.glb'), hand(s, False), [], smooth_tex=True)
-        print('hand', s)
+    """python3 arcanist_rig.py [concepts OUT_DIR]: with no arguments writes the game's Arcanist hands (Scholar) and
+    the four staffs; 'concepts' writes every hand direction to OUT_DIR for comparison renders."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if len(sys.argv) > 1 and sys.argv[1] == 'concepts':
+        out = sys.argv[2] if len(sys.argv) > 2 else '/tmp/arc_models'
+        os.makedirs(out, exist_ok=True)
+        for s in HANDS:
+            write_glb(os.path.join(out, f'arc_{s}_r.glb'), hand(s, True), [], smooth_tex=True)
+            write_glb(os.path.join(out, f'arc_{s}_l.glb'), hand(s, False), [], smooth_tex=True)
+        for k in STAFFS:
+            write_glb(os.path.join(out, f'staff_{k}.glb'), staff(k), [], smooth_tex=True)
+        return
+    hands = os.path.join(here, '..', '..', 'assets', 'models', 'hands')
+    staffs = os.path.join(here, '..', '..', 'assets', 'models', 'staff')
+    os.makedirs(staffs, exist_ok=True)
+    write_glb(os.path.join(hands, 'hand_arcanist_r.glb'), hand('scholar', True), [], smooth_tex=True)
+    write_glb(os.path.join(hands, 'hand_arcanist_l.glb'), hand('scholar', False), [], smooth_tex=True)
     for k in STAFFS:
-        write_glb(os.path.join(out, f'staff_{k}.glb'), staff(k), [], smooth_tex=True)
+        write_glb(os.path.join(staffs, f'staff_{k}.glb'), staff(k), [], smooth_tex=True)
         print('staff', k)
-    for st in ('collars', 'wraps'):
-        write_glb(os.path.join(out, f'staff_ash_{st}.glb'), staff('ash', st), [], smooth_tex=True)
 
 
 if __name__ == '__main__':
