@@ -47,14 +47,14 @@ func _check_laser() -> void:
 	var eye = laser._eye
 	var start_alpha: float = eye.modulate.a
 	laser.process(0.6)
-	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.2))
+	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.6))
 	_e.state_machine.transition_to("EnemyKite")
 	_check("interrupt", not eye.visible and laser._arc == null)
 	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:
 		_reset_contact()
 		_p._set_low(mode in ["crouch", "slide"])
 		_e.state_machine.transition_to("Laser")
-		laser.process(1.21)
+		laser.process(1.61)
 		var arc = laser._arc
 		if mode == "stand":
 			_check("eye to arc", not eye.visible and arc.mesh.get_surface_count() == 1)

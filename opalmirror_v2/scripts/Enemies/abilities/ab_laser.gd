@@ -1,6 +1,9 @@
 extends EnemyAbility
 ## Sand Sentry: charge in the eye, then release the full beam.
 const ARC := preload("res://scripts/World/sand_arc.gd")
+const CUE := preload("res://audio/sfx/enemy/sentry_beam_charge.wav")
+## Drayton, Dec 14 2026: the beam needed more wind-up than WIND_STD; 1.6 s, between STD and HEAVY.
+const WIND_BEAM := 1.6
 var _arc: ARC
 var _eye: Sprite3D
 var _left := 0.0
@@ -8,7 +11,7 @@ var _fired := false
 
 func _init() -> void:
 	dodged_by = ["slide"]
-	windup = WIND_STD
+	windup = WIND_BEAM
 
 func enter():
 	enemy.stop()
@@ -17,6 +20,7 @@ func enter():
 	_left = windup
 	_fired = false
 	_charge(0.0)
+	play_cue(CUE)
 
 func process(delta: float):
 	_left -= delta

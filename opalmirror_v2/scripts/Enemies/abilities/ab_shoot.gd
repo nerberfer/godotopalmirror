@@ -16,6 +16,8 @@ class_name AbShoot
 @export var homing: float = 0.0
 @export var explode_radius: float = 0.0
 @export var lifetime: float = 4.0
+## Wind-up sound (the Sand Sentry's bolt: sentry_bolt_charge, as long as its wind-up).
+@export var cue: AudioStream
 
 var _t := 0.0
 var _fired := false
@@ -26,6 +28,7 @@ func enter():
 	enemy.stop()
 	enemy.play_anim(anim, 1.0, true)
 	enemy.telegraph(windup)
+	play_cue(cue)
 
 func process(delta: float):
 	_t -= delta

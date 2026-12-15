@@ -37,6 +37,29 @@ const GROUP_GAP := 0.5           # s between attacks landing from different enem
 @export var return_state: String = "EnemyChase"
 
 var _cd := 0.0
+var _cue_player: AudioStreamPlayer3D
+
+
+## An audible wind-up cue from the enemy (Drayton: every attack needs one, so you can react while
+## tracking other enemies). Make it as long as the wind-up; exit() stops it if the attack is cut.
+func play_cue(stream: AudioStream, db: float = -4.0) -> void:
+	if stream == null:
+		return
+	if _cue_player == null:
+		_cue_player = AudioStreamPlayer3D.new()
+		_cue_player.bus = &"SFX"
+		_cue_player.max_distance = 40.0
+		_cue_player.position.y = 0.5
+		enemy.add_child(_cue_player)
+		enemy.health_component.died.connect(_cue_player.stop)
+	_cue_player.stream = stream
+	_cue_player.volume_db = db
+	_cue_player.play()
+
+
+func stop_cue() -> void:
+	if _cue_player != null:
+		_cue_player.stop()
 
 func _process(delta: float) -> void:
 	if _cd > 0.0:
@@ -69,6 +92,7 @@ func finish() -> void:
 func exit():
 	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
 	enemy.winding = 0.0
+	stop_cue()                               # a held or staggered wind-up goes quiet with it
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0
