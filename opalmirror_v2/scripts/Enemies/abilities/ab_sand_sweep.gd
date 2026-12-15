@@ -67,6 +67,7 @@ func process(delta: float):
 	if not _locked and _left <= MeleeCombo.DODGE_TIME:
 		_locked = true
 		_dir = enemy.direction_to_player()
+		enemy.face_lock = _dir                   # the model (its tail is the tell) faces the locked sector
 		if is_instance_valid(_arc):
 			_arc.queue_free()
 		_show_arc()

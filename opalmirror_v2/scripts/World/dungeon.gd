@@ -281,7 +281,7 @@ func _on_void_entered(body: Node3D) -> void:
 		(body as Player).void_out(VOID_DAMAGE)
 	elif body.is_in_group("Enemy") and body.get("health_component") != null:
 		var hc = body.get("health_component")
-		hc._invuln = 0.0
+		hc.clear_invuln()
 		hc.damage(Attack.new(999999.0, null, 0.0))
 
 
@@ -1801,7 +1801,9 @@ func _ready_ruin() -> void:
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
-	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num)
+	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num, seed_v)
+	if seed_v >= 0:
+		print("Ruin floor %d: seed %d, %d rooms" % [Game.floor_num, seed_v, n_rooms])   # replayable
 	n_rooms = int(Game.get_meta("ruin_rooms_test", n_rooms))
 	ruin.generate(n_rooms, seed_v)
 	var roof := Node3D.new()
@@ -2069,8 +2071,14 @@ static func ruin_level_for_floor(f: int, seed_v: int) -> int:
 	return clampi(lvl, 1, 3)
 
 
-static func ruin_rooms_for_floor(f: int) -> int:
-	return clampi(6 + randi() % 2 + (f - 1) / 3, 6, 9)
+## A fixed seed (>= 0) fixes the room count too, so a seed replays the whole floor.
+static func ruin_rooms_for_floor(f: int, seed_v: int = -1) -> int:
+	var extra := randi() % 2
+	if seed_v >= 0:
+		var r := RandomNumberGenerator.new()
+		r.seed = seed_v + 11
+		extra = r.randi() % 2
+	return clampi(6 + extra + (f - 1) / 3, 6, 9)
 
 
 ## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.

@@ -71,7 +71,9 @@ func _erupt() -> void:
 	if p and p.alive:
 		var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 		var feet := p.global_position.y - 1.0 - global_position.y
-		if flat.length() < RADIUS and feet < 1.5:
+		if feet <= -1.2:
+			pass                                 # on a level below: the spikes don't reach through the floor
+		elif flat.length() < RADIUS and feet < 1.5:
 			if Enemy.strike_player(p, damage, self, 3.0, dodged_by):
 				p.launch(Vector3.UP * 6.5)
 		elif flat.length() < RADIUS + 1.5 and feet < 1.5:

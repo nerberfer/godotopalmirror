@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> bool:
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		_m.streak = 1
 		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
 		_e.state_machine.transition_to("Slam")
@@ -139,7 +139,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _f == 200:
 		# wrong move: the same Slam, jump instead
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
 		_e.attack_timer = 0.0
 		_e.get_node("StateMachine/Slam")._cd = 0.0
@@ -204,7 +204,7 @@ func _physics_process(delta: float) -> bool:
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		_dmg0 = _p.health_component.health
 		_e.global_position += Vector3(0, -50, 0)       # out of the way
 		var b = load("res://scenes/enemies/projectiles/sand_bolt.tscn").instantiate()
@@ -230,7 +230,7 @@ func _physics_process(delta: float) -> bool:
 			slam.breaker = brk
 			_m.streak = 4
 			_e.state_machine.transition_to("Slam")
-			_p.health_component._invuln = 0.0
+			_p.health_component.clear_invuln()
 			_m._last_move = ""
 			_e.hit_player(1.0)
 			res.append(_m.streak)

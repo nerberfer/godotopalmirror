@@ -235,7 +235,7 @@ func _static_checks(game, p) -> void:
 	p.deal_melee_hit(t1, 1.0, 0.0)
 	_check("a Topaz hit charges", t1.status.charged())
 	var ht2 = _hp(t2)
-	t1.health_component._invuln = 0.0
+	t1.health_component.clear_invuln()
 	var res: Dictionary = p.deal_melee_hit(t1, 1.0, 0.0)
 	_check("a Topaz hit on a charged enemy arcs 25% to the next", absf(ht2 - _hp(t2) - float(res.damage) * 0.25) < 0.5,
 			"%.1f of %.1f" % [ht2 - _hp(t2), float(res.damage)])

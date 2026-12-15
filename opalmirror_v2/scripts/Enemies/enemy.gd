@@ -126,6 +126,7 @@ var _hold_cd := 0.0
 ## on this beat primes a counter. Large when nothing is coming.
 var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
 var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
+var face_lock := Vector3.ZERO     # an attack's locked aim: a 3D model faces this instead of the player (zero = free)
 var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
@@ -463,9 +464,8 @@ static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodg
 		return false
 	if p.melee.try_dodge(dodges, MeleeCombo.DODGE_TIME if window < 0.0 else window):
 		return false
-	if "dash" not in dodges and p._dash_ago <= Player.DASH_TIME + 0.05:
-		p.health_component._invuln = 0.0         # a dash doesn't get you out of this one
-	p.health_component.damage(Attack.new(dmg, src, knock))
+	# a dash doesn't get you out of this one: skip only its i-frames, not post-hit or other protection
+	p.health_component.damage(Attack.new(dmg, src, knock), "dash" not in dodges)
 	return true
 
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).

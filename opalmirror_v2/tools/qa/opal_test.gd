@@ -38,10 +38,10 @@ func _physics_process(_delta: float) -> bool:
 		_check("a new floor starts with the opal chest on", _game.opal_on() and not _game.sandbox)
 		_p.melee.perfect_block()                         # a perfect block loses no health
 		_check("a perfect block keeps it on", _game.opal_on())
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		_p.health_component.damage(Attack.new(5.0, null, 0.0))
 		_check("losing health turns it off", not _game.opal_on())
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		_p.health_component.heal(100.0)
 		_check("healing doesn't bring it back", not _game.opal_on())
 		_game.floor_hurt = false                         # (what next_floor does, without reloading)

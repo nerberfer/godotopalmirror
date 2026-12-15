@@ -45,7 +45,9 @@ func _explode() -> void:
 	var p := get_tree().get_first_node_in_group("Player") as Player
 	if p and p.alive:
 		var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
-		if flat.length() < radius:
+		var feet := p.global_position.y - 1.0 - global_position.y
+		# the blast fills the circle up to well over a jump's height, but not another level's floor
+		if flat.length() < radius and feet > -1.2 and feet < 2.5:
 			p.health_component.damage(Attack.new(damage, self, 9.0))
 		if flat.length() < radius * 4.0:
 			p.add_shake(0.6)

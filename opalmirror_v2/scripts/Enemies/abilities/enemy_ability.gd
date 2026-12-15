@@ -92,6 +92,7 @@ func finish() -> void:
 func exit():
 	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
 	enemy.winding = 0.0
+	enemy.face_lock = Vector3.ZERO           # the model turns freely again
 	stop_cue()                               # a held or staggered wind-up goes quiet with it
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false

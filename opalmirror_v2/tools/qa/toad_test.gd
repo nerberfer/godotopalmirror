@@ -46,7 +46,7 @@ func _reset() -> void:
 	_m._last_move = ""
 	_m._counter_kind = ""
 	_m._counter_pending = false
-	_p.health_component._invuln = 0.0
+	_p.health_component.clear_invuln()
 	_p.velocity = Vector3.ZERO
 
 
@@ -192,7 +192,7 @@ func _side() -> Vector3:
 func _move(kind: String) -> void:
 	if kind == "dash":
 		_p._dash_ago = 0.05
-		_p.health_component.grant_invuln(0.15)
+		_p.health_component.grant_dash_invuln(0.15)
 	if kind == "slide":
 		_p._set_low(true)
 	_m.movement(kind)
