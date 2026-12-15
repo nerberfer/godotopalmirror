@@ -21,6 +21,10 @@ const TWIST := Vector2(-80.0, 80.0)           # how far the forearm rolls from i
 const ELBOW_CROSS := Vector3(0.45, -0.75, -1.0) # ... and where it comes to with the hand across to the left
 const ACROSS := 0.9                            # how far left of rest (m) the hand is fully across
 const ELBOW := Vector3(0.6, -0.7, -0.4)         # where the right forearm runs back to (camera space, off-screen)
+## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
+## blade in line with the forearm), and the forearm and elbow that go with it at rest. Heads not listed keep
+## the older grip above (their swings were tuned on it).
+const GRIP_FIX := {"hatchet": {"yaw": 55.0, "arm": Vector3(0.072, -0.782, -0.619), "elbow": Vector3(1.1, -0.8, -0.95)}}
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)
@@ -81,6 +85,12 @@ func fit_hand(head_type: String) -> void:
 	if not _hand_r:
 		return
 	_hand_y = float(HAND_Y.get(head_type, 0.0))
+	var g: Dictionary = GRIP_FIX.get(head_type, {})
+	_yaw = float(g.get("yaw", HAND_YAW))
+	_arm_n = g.get("arm", ARM_N)
+	_elbow = g.get("elbow", ELBOW)
+	_n0 = Basis(Quaternion(ARM_R.normalized(), _arm_n.normalized()))
+	_has_h0 = false
 
 
 ## Each frame, after Weapon3D.pose. The right fist is locked on the grip, and the weapon may only
@@ -94,7 +104,11 @@ var dev := 0.0
 var twist := 0.0
 var raw := Vector3.ZERO  # the same before the limits (flex, dev, twist)
 var track_w := 0.0       # an authored swing (Viewmodel.set_combo_track) is in charge by this much: its
+var track_bend := 0.0    # how far the wrist bends off the hand's natural line to reach that elbow (deg; tests)
 var track_elbow := Vector3.ZERO   # weapon pose is kept as is (it was made for a real arm) and the forearm aims here
+var _yaw := HAND_YAW
+var _arm_n := ARM_N
+var _elbow := ELBOW
 var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the model's forearm -> rest
 var _h0 := Basis.IDENTITY          # the resting hand (camera space)
 var _has_h0 := false
@@ -104,21 +118,21 @@ func pose_hand(at_rest: bool) -> void:
 		return
 	var P := w3d.pivot.global_transform
 	var s := P.basis.get_scale().x
-	var yawb := Basis(Vector3.UP, deg_to_rad(HAND_YAW - w3d.head_turn))
+	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
 	var H := P.basis.orthonormalized() * yawb
 	var grip := P * Vector3(0, _hand_y, 0)
 	if at_rest or not _has_h0:
 		_h0 = H
 		_wrist0 = grip
 		_has_h0 = true
-	var a := ARM_N.normalized()
+	var a := _arm_n.normalized()
 	var wrist := grip + H * (_forearm_rest.origin * s) if _forearm else grip
 	# the resting forearm frame, swung to aim from this wrist at the elbow
 	var d0 := _h0 * a
 	# reaching across to the left (a backhand wind-up), the elbow comes forward in front of the body,
 	# so the forearm runs across the bottom of the view and the hand can turn the edge round
 	var across := clampf((_wrist0.x - wrist.x) / ACROSS, 0.0, 1.0)
-	var dh := (ELBOW.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)) - wrist).normalized()
+	var dh := (_elbow.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)) - wrist).normalized()
 	var F0 := Basis(Quaternion(d0, dh)) * _h0
 	# the pose as forearm roll (about its axis) then wrist bend (no twist): q = roll * bend
 	var q := (F0.inverse() * H).get_rotation_quaternion()
@@ -144,8 +158,9 @@ func pose_hand(at_rest: bool) -> void:
 	if track_w > 0.0:
 		# the authored pose, its forearm swung from the hand's own line to the elbow it was made with
 		var Ht := Basis(H2.get_rotation_quaternion().slerp(H.get_rotation_quaternion(), track_w))
-		var el := ELBOW.lerp(track_elbow, track_w)
+		var el := _elbow.lerp(track_elbow, track_w)
 		var wr := grip + Ht * (_forearm_rest.origin * s) if _forearm else grip
+		track_bend = rad_to_deg((Ht * a).normalized().angle_to((el - wr).normalized()))
 		var Ft := Basis(Quaternion((Ht * a).normalized(), (el - wr).normalized())) * Ht
 		H2 = Ht
 		F = Basis(F.get_rotation_quaternion().slerp(Ft.get_rotation_quaternion(), track_w))

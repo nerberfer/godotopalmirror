@@ -1,10 +1,9 @@
 """The hatchet finisher, keyframed in Blender: a one-handed overhead chop, seen first person.
 
-The swing lives in a vertical plane turned YAW toward the crosshair. Each key gives the haft's angle in that plane
-(0 = upright, + = head driven forward and down), where the grip is and where the elbow is (camera space, metres,
-Godot axes: x right, y up, -z forward; the game's weapon camera: FOV 34, grip about 1.2 m out). The cutting edge
-leads the swing, so the head drives into the target edge first, and the fist stays a real fist: the forearm runs
-from the wrist to the elbow, which rises beside the head on the wind-up and drops on the follow-through.
+Each key gives the haft's angle in a vertical plane turned toward the crosshair, where the grip is (camera space,
+metres, Godot axes: x right, y up, -z forward; the game's weapon camera: FOV 34, grip about 1.2 m out) and where
+the forearm should run. The cutting edge leads the swing, so the head drives into the target edge first, and the
+fist stays a real fist: the forearm follows the line the fist sets, so the wrist never folds.
 
 Run (needs the bpy module: pip install bpy):
   python3 axe_chop.py            prints the "track3d" literal for WeaponMovesets.SHAPES.splitter
@@ -17,23 +16,50 @@ import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'preview')
 M = os.path.join(HERE, '..', '..', '..', 'assets', 'models') + os.sep
-YAW = 12.0     # the swing plane, turned this far toward the crosshair (deg)
-KEYS = [  # t, haft angle in the plane (deg), grip, elbow
-    (0.0, -65, (0.30, -0.02, -1.2), (0.6, -0.35, -0.85)),    # wound up: head back over the shoulder, elbow high
-    (0.35, 0, (0.24, 0.02, -1.2), (0.55, -0.5, -0.9)),       # coming over the top, haft upright
-    (0.6, 45, (0.14, -0.12, -1.15), (0.4, -0.75, -0.85)),    # impact: head driven into the crosshair, edge first
-    (1.0, 85, (0.10, -0.2, -1.15), (0.35, -0.85, -0.8)),     # follow-through: head through and down, arm extended
+HAND_YAW = 55.0                       # Offhand3D.GRIP_FIX.hatchet: the fist turned on the haft, knuckles to the edge
+ARM_N = (0.072, -0.782, -0.619)       # ... and the forearm's natural line from that fist, in the hand's terms
+FOREARM = 0.9                         # how far out along that line the elbow target sits
+# The swing, after a heavy one-handed overhead (Mordhau's hand axe): wound up with the head back over the right
+# shoulder, whipped over the top and down into the crosshair, through and down past the centre. The forearm
+# comes up from below and behind the fist (into the screen from the bottom right), so the blade is in line with
+# it and leads the cut; each key's roll about the haft is solved so the wrist stays nearly straight.
+KEYS = [  # t, haft angle (deg; 0 upright, + head forward and down), plane turn toward the crosshair (deg),
+          # grip (camera space), where the forearm should run from the fist
+    (0.0, -55, -15, (0.30, -0.06, -1.25), (0.15, -0.95, 0.25)),  # wound up
+    (0.3, 0, 25, (0.27, 0.02, -1.25), (0.15, -0.8, 0.55)),       # over the top
+    (0.6, 40, 30, (0.15, -0.08, -1.2), (0.15, -0.6, 0.78)),      # impact: head into the crosshair, edge first
+    (1.0, 70, 30, (0.08, -0.2, -1.25), (0.15, -0.5, 0.85)),      # follow-through
 ]
 
 
+def _rot_y(deg):
+    import numpy as np
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
 def keys():
-    y = math.radians(YAW)
-    ry = lambda v: [v[0] * math.cos(y) + v[2] * math.sin(y), v[1], -v[0] * math.sin(y) + v[2] * math.cos(y)]
+    """Solve each key's roll about the haft: the edge leading the cut and the fist's natural forearm line as close
+    as it gets to the wanted one; the elbow goes on that line."""
+    import numpy as np
+    an = np.array(ARM_N) / np.linalg.norm(ARM_N)
     out = []
-    for t, th, g, e in KEYS:
+    for t, th, yw, g, fd in KEYS:
+        fd = np.array(fd) / np.linalg.norm(fd)
         a = math.radians(th)
-        out.append({"t": t, "grip": list(g), "elbow": list(e), "axis": ry([0, math.cos(a), -math.sin(a)]),
-                    "edge": ry([0, -math.sin(a), -math.cos(a)])})
+        y = _rot_y(yw) @ np.array([0, math.cos(a), -math.sin(a)])
+        lead = _rot_y(yw) @ np.array([0, -math.sin(a), -math.cos(a)])
+        u = np.array([1.0, 0, 0]); u = u - y * (u @ y); u /= np.linalg.norm(u); v = np.cross(y, u)
+        best = None
+        for ang in range(0, 360, 2):
+            x = u * math.cos(math.radians(ang)) + v * math.sin(math.radians(ang))
+            d = np.c_[x, y, np.cross(x, y)] @ _rot_y(HAND_YAW) @ an
+            sc = math.degrees(math.acos(np.clip(d @ fd, -1, 1))) + 60 * (1 - x @ lead)
+            if best is None or sc < best[0]:
+                best = (sc, x, d)
+        _, x, d = best
+        out.append({"t": t, "grip": list(g), "axis": [float(c) for c in y], "edge": [float(c) for c in x],
+                    "elbow": [float(g[i] + d[i] * FOREARM) for i in range(3)]})
     return out
 
 
@@ -73,7 +99,7 @@ def render(N):
     imp(M + 'weapons/haft_wood.glb', model); imp(M + 'weapons/head_hatchet.glb', model)
     hand = bpy.data.objects.new('hand', None); sc.collection.objects.link(hand); hand.parent = pivot
     hand.rotation_mode = 'QUATERNION'
-    hand.rotation_quaternion = Quaternion((0, 1, 0), math.radians(-35.0))   # HAND_YAW
+    hand.rotation_quaternion = Quaternion((0, 1, 0), math.radians(HAND_YAW))
     hw, hnew = imp(M + 'hands/hand_guardian_r.glb', hand)
     fore = [o for o in hnew if o.name.startswith('Forearm')][0]
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); cam.parent = G

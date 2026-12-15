@@ -58,6 +58,7 @@ class_name MeleeCombo
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
 const TRACK_STRIKE := 0.6      # an authored 3D swing (shape "track3d") reaches its impact key here
+const TRACK_WIND := 0.3        # ... and is this far along when the wind-up ends (it starts over the top early)
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -1285,6 +1286,8 @@ func _physics_process(delta: float) -> void:
 		"wind":
 			var k := _wind_k()
 			_pose = _path_at(k * _path_idx[0]) if not _path_pts.is_empty() else _lerp_pose(_from_pose, _shape.wind, k)
+			if _tracked():
+				_pose = _from_pose                   # an authored swing blends in from wherever the weapon was
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
 				Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
@@ -1311,13 +1314,13 @@ func _physics_process(delta: float) -> void:
 				else:
 					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
-			_pose = _lerp_pose(_shape.follow, _idle_pose(), _recover_k(_t))
+			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(_t))
 			if _buffered and _click_chains() and _perfect_next:
 				_chain_next()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
-			_pose = _lerp_pose(_shape.follow, _idle_pose(), _recover_k(float(_step.hold) + _t))
+			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(float(_step.hold) + _t))
 			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
@@ -1412,6 +1415,11 @@ func _finish(restart: bool) -> void:
 		_new_chain()
 
 
+## The step plays an authored 3D swing (the pose only matters as where it blends from / back to).
+func _tracked() -> bool:
+	return Game.swing3d and not _shape.is_empty() and not (_shape.get("track3d", []) as Array).is_empty()
+
+
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
@@ -1425,12 +1433,17 @@ func _apply_pose(tremble: float) -> void:
 	var w := 0.0
 	match phase:
 		"wind":
+			# raise into the first key over the first half, then start over the top (accelerating into the strike)
 			var k := _wind_k()
-			w = k * k * (3.0 - 2.0 * k)
+			var a := clampf(k / 0.55, 0.0, 1.0)
+			var b := clampf((k - 0.5) / 0.5, 0.0, 1.0)
+			w = a * a * (3.0 - 2.0 * a)
+			u = TRACK_WIND * b * b
 		"charge":
+			u = TRACK_WIND
 			w = 1.0
 		"active":
-			u = TRACK_STRIKE * clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0)
+			u = lerpf(TRACK_WIND, TRACK_STRIKE, clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0))
 			w = 1.0
 		"follow":
 			u = lerpf(TRACK_STRIKE, 1.0, _ease_out(clampf(_t / maxf(float(_step.follow), 0.001), 0.0, 1.0)))

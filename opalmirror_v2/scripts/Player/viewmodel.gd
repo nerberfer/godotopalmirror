@@ -666,22 +666,24 @@ func set_combo_track(track: Array, u: float, w: float) -> void:
 	_track_w = w if _combo and not track.is_empty() else 0.0
 
 
-## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)].
+## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)]. Smooth through the
+## keys (Catmull-Rom positions, cubic quaternions), so the swing never eases to a stop at a key.
 func _track_at(u: float) -> Array:
 	var ks := _track
-	var a: Dictionary = ks[0]
-	var b: Dictionary = ks[0]
-	var k := 0.0
-	for i in ks.size() - 1:
-		if u <= float(ks[i + 1].t) or i == ks.size() - 2:
-			a = ks[i]
-			b = ks[i + 1]
-			k = clampf((u - float(a.t)) / maxf(float(b.t) - float(a.t), 0.001), 0.0, 1.0)
-			break
-	k = k * k * (3.0 - 2.0 * k)
-	var qa := _track_basis(a).get_rotation_quaternion()
-	var qb := _track_basis(b).get_rotation_quaternion()
-	return [(a.grip as Vector3).lerp(b.grip, k), Basis(qa.slerp(qb, k)), (a.elbow as Vector3).lerp(b.elbow, k)]
+	var n := ks.size()
+	var i := 0
+	while i < n - 2 and u > float(ks[i + 1].t):
+		i += 1
+	var a: Dictionary = ks[i]
+	var b: Dictionary = ks[i + 1]
+	var pa: Dictionary = ks[maxi(i - 1, 0)]
+	var pb: Dictionary = ks[mini(i + 2, n - 1)]
+	var k := clampf((u - float(a.t)) / maxf(float(b.t) - float(a.t), 0.001), 0.0, 1.0)
+	var q := [_track_basis(pa).get_rotation_quaternion(), _track_basis(a).get_rotation_quaternion(),
+		_track_basis(b).get_rotation_quaternion(), _track_basis(pb).get_rotation_quaternion()]
+	var r: Quaternion = (q[1] as Quaternion).spherical_cubic_interpolate(q[2], q[0], q[3], k)
+	return [(a.grip as Vector3).cubic_interpolate(b.grip, pa.grip, pb.grip, k), Basis(r.normalized()),
+		(a.elbow as Vector3).cubic_interpolate(b.elbow, pa.elbow, pb.elbow, k)]
 
 
 static func _track_basis(key: Dictionary) -> Basis:
