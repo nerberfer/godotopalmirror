@@ -4,6 +4,7 @@ extends SceneTree
 ##            hit in the same frame, and Blink/fall/Last Stand protection still holds
 ##   levels:  a hazard (Volatile blast, shockwave ring, eruption spikes) on another level doesn't reach you
 ##   level-up: the level-up heal reaches the live player, not just the saved copy
+##   head swap: a new weapon head ends the live string (Drayton: like a normal finish); a same-head stat change doesn't
 ## Usage: godot --headless --path . -s tools/qa/review_fixes_test.gd
 var BLAST = null
 var WAVE = null
@@ -101,6 +102,23 @@ func _test_level_up(game) -> void:
 	check("and they still agree after the next hit", is_equal_approx(p.health_component.health, game.health))
 
 
+func _test_head_swap(game) -> void:
+	var db = load("res://scripts/Items/item_db.gd")
+	var m = p.melee
+	game.equipped["head"] = db.make_item("head", "sickle", 1, 1)
+	game.recalc()
+	m.step_i = 3                       # the sickle's fourth step is next
+	m.streak = 4
+	m._encores = 0
+	m.phase = "ret"
+	game.recalc()                      # a stat change with the same head
+	check("same-head stat change keeps the swing", m.step_i == 3 and m.streak == 4 and m.phase == "ret")
+	game.equipped["head"] = db.make_item("head", "maul", 1, 1)
+	game.recalc()
+	check("swapping to the mace ends the string", m.step_i == 0 and m.streak == 0 and m.phase == "" and m._encores == 0
+			and not m.armed and not m._counter_pending, "step %d streak %d phase '%s'" % [m.step_i, m.streak, m.phase])
+
+
 func _physics_process(_d: float) -> bool:
 	_f += 1
 	var game = root.get_node_or_null("Game")
@@ -130,5 +148,6 @@ func _physics_process(_d: float) -> bool:
 		_test_levels()
 		p.health_component.MaxHealth = game.stats.max_health
 		_test_level_up(game)
+		_test_head_swap(game)
 		quit(1 if _failed else 0)
 	return false

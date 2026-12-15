@@ -1520,6 +1520,7 @@ func fwd_point(dist: float) -> Vector3:
 
 func _on_stats_changed() -> void:
 	health_component.set_max(Game.stats.max_health, Game.health)
+	melee.head_changed()                 # a new weapon head ends the live string
 	health_component.damage_mult = _damage_mult()
 	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	guard = minf(guard, float(Game.stats.guard_max))
