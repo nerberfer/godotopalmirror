@@ -1,11 +1,11 @@
 """Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm and the miss thud. Kept soft and short (Drayton: the first, metallic versions were too ding-y to hear
 every swing). All struck percussion (noise through a few resonant modes), not synth beeps.
-The cue tap is a Shepard climb (Drayton, Dec 15 2026, second try): combo_tick_0..5 step up a
-whole tone each, every note stacked in octaves under a fixed bell-shaped loudness curve, so the
-sixth step wraps to the first and the climb seems to keep rising through a long string. The
+The cue tap is a Shepard climb (Drayton, Dec 15 2026, second try): combo_tick_0..11 step up a
+half step each, every note stacked in octaves under a fixed bell-shaped loudness curve, so the
+twelfth step wraps to the first and the climb seems to keep rising through a long string. The
 first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
 and down; this one keeps even steps, only on the tap, in the wood-block timbre.
-An Encore-able finisher plays combo_encore_0..5 instead: a "ba-ding" on the same note the climb
+An Encore-able finisher plays combo_encore_0..11 instead: a "ba-ding" on the same note the climb
 was due to play (a short tap, then the same note again, longer and ringing), so the climb stays
 unbroken but the finisher is told apart (Drayton, Dec 15 2026). A first Encore cue (two strikes
 rising a fourth over air) was dropped as confusing.
@@ -52,11 +52,11 @@ def struck(length, modes, hit_len=0.0015):
     return out * env(n, 0.0005, length / 3)
 
 
-TICK_STEPS = 6          # whole tones: six to the octave
+TICK_STEPS = 12         # half steps: twelve to the octave (six whole tones looped too soon: heard as a drop)
 TICK_BASE = 55.0        # lowest octave of step 0 (far below the bell, so it fades in unheard)
 TICK_OCTAVES = 8        # 55 Hz .. ~14 kHz
 TICK_CENTRE = 900.0     # loudest pitch of the bell curve (about the old tap's pitch)
-TICK_SPREAD = 1.0       # bell width in octaves
+TICK_SPREAD = 1.5       # bell width in octaves (wide, so no one octave stands out to follow down)
 
 
 def shepard_modes(step, octaves=TICK_OCTAVES, decay=0.03):

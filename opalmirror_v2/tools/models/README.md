@@ -20,3 +20,14 @@ Not wired into the game yet; the sprites are still what spawns.
 - The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
   and its head points to -X. Its neck is a chain of four joints (Neck0, Neck1, Neck2, Head) with three hooks, so it can
   sway and bite without skinning.
+
+# Arcanist hands and staffs
+
+- `arcanist_rig.py` (Dec 15 2026, workshopped with Drayton): run with no arguments to write the Arcanist's hands
+  (`assets/models/hands/hand_arcanist_*.glb`, the Scholar glove Drayton picked) and the four staffs
+  (`assets/models/staff/staff_<ash|bone|crystal|storm>.glb`). `concepts DIR` writes the other hand directions
+  (rune-marked, artificer) for comparison. `hands_rig.py`'s `arcanist` builds the same Scholar glove.
+- Staffs: origin at the middle of the grip, shaft along +Y, turned so their face (gem bezel, skull, cradle, leaves)
+  looks at the player as `Offhand3D.STAFF_BASIS` holds them. Nodes `GemSocket` (the game sets the equipped staff gem
+  there) and `Tip` (the spell-coloured cast glow). Drayton: no scrolls shown on the staff, and a thinner outline
+  (`STAFF_OUT`) than the hands and weapons.
