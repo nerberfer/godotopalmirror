@@ -49,6 +49,7 @@ def materials():
     M['core'] = hr._mat('g_core', ['#1c1412', '#241a16'], None, 134, rough=0.8)
     M['strap'] = hr._mat('g_strap', ['#1e1614', '#2a1e1a', '#16100e'], None, 135, rough=0.8)
     M['cable'] = hr._mat('g_cable', ['#d4a050', '#b88a40'], None, 136, size=4, rough=0.3, metal=0.7)
+    M['rope'] = hr._mat('g_rope', ['#8a6a40', '#6a5030', '#9a7a4a', '#5a4428'], None, 138, size=4, rough=0.9)
     M['cloth'] = hr._mat('g_cloth', ['#3a302c', '#2e2624', '#463a34'], None, 137, cluster=2, rough=0.95)
     return M
 
@@ -683,11 +684,63 @@ def build_left(M):
     glove.data.materials.append(bpy.data.materials.get('leather_w'))
     body = to_mesh([glove, ob_parts, *ob_l, ob_c, ob_cab], 'Hand', M, mats)
     hk = to_mesh([hook], 'Hook', M, ['iron', 'iron2', 'brass', 'steel'])
-    root = Node('HandL')
-    # where the rope leaves the hand when the hook flies: the hook's cable eye (the game reads it to start the rope)
+    # the rope while the hook is out (the game shows RopeWrap in place of the docked hook); RopeEye is where the
+    # world rope takes over, at the end of the wrap, out past the fingertips
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
-    root.add(Node('Fist', body), Node('Hook', hk), Node('RopeEye', t=tuple(eye)))
+    wrap = rope_wrap(surf, eye, cx)
+    bm = bmesh.new()
+    tube(bm, wrap, [ROPE_R] * len(wrap), sides=8, mat=0)
+    ob_rope = new_obj('rope', bm, ['rope'])
+    smooth_shade(ob_rope, 70)
+    rp = to_mesh([ob_rope], 'RopeWrap', M, ['rope'])
+    root = Node('HandL')
+    root.add(Node('Fist', body), Node('Hook', hk), Node('RopeWrap', rp), Node('RopeEye', t=tuple(wrap[-1])),
+             Node('HookEye', t=tuple(eye)))
     return root
+
+
+def catmull(ctrl, n_per=8):
+    """A smooth curve through the control points."""
+    P = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n_per):
+            t = k / n_per
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2])
+    return out
+
+
+ROPE_R = 0.004
+
+
+def rope_wrap(surf, eye, cx):
+    """The rope while the hook is out: from the hook's eye on the back of the hand, round the index side, in through
+    the web between thumb and index, along the palm, and out forward past the curled fingers, so the hand could close
+    on it. Returns the curve (the last point is where the world rope takes over)."""
+    ctrl = [np.asarray(eye, float),
+            np.array([cx + 0.014, 0.022, -0.016]),        # across the back toward the index side
+            np.array([cx + 0.002, 0.046, 0.004]),         # over the edge into the web
+            np.array([cx - 0.014, 0.047, 0.014]),         # through the web between thumb and index
+            np.array([cx - 0.034, 0.024, 0.004]),         # into the middle of the palm
+            np.array([cx - 0.044, 0.004, 0.030]),         # across the palm toward the finger roots
+            np.array([cx - 0.054, -0.004, 0.062]),        # under the curled fingers
+            np.array([cx - 0.066, -0.006, 0.105]),        # out past the fingertips
+            np.array([cx - 0.080, -0.006, 0.150])]
+    pts = catmull(ctrl, 8)
+    out = []
+    for i, p in enumerate(pts):                            # keep it on the glove, never through it
+        if i == 0:
+            out.append(p); continue
+        for _ in range(3):
+            loc, n = surf.near(p)
+            gap = float(np.dot(p - loc, n))
+            if gap < ROPE_R + 0.0012:
+                p = p + n * (ROPE_R + 0.0012 - gap)
+        out.append(p)
+    return out
 
 
 def build_right(M):

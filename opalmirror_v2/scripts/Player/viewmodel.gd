@@ -86,6 +86,7 @@ const STAFF_TIP := Vector2(10, 7)         # in the 20x88 staff sprite
 var _staff: Node2D
 var _tip: Sprite2D
 var _cast_k := 0.0
+var _spell_c := Color(0.8, 0.55, 1.0)
 var _rig: Node2D
 var _weapon: Node2D
 var _smear: Sprite2D
@@ -104,6 +105,7 @@ const REST_LIFT := Vector2(-6, -26)             # with hands: the weapon rests h
 const SHIELD_3D_CARRY := Vector2(8, 7)          # 3D shield centre, from the shield sprite's carried spot...
 const SHIELD_3D_BLOCK := Vector2(23, -15)       # ... and from its raised spot
 const ARM_3D := Vector2(44, -28)                # the launcher fist, from the glove sprite's spot
+const STAFF_3D := Vector2(42, -68)              # the Arcanist's left fist on the 3D staff, from the staff sprite's spot
 var _off: Offhand3D
 var _w3d_rect: TextureRect
 var _use3d := false
@@ -226,6 +228,9 @@ func rebuild_staff() -> void:
 	for c in _staff.get_children():
 		c.queue_free()
 	_tip = null
+	if _off:
+		_off.set_class(Game.player_class)
+		_off.build_staff(Game.equipped)
 	var staff = Game.equipped.get("staff")
 	_staff.visible = staff != null
 	if staff == null:
@@ -254,6 +259,7 @@ func rebuild_staff() -> void:
 
 
 func set_spell_color(c: Color) -> void:
+	_spell_c = c
 	if _tip and is_instance_valid(_tip):
 		_tip.modulate = c
 
@@ -466,6 +472,11 @@ func _update_3d() -> void:
 		if arm:
 			_grapple.visible = false
 			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out)
+		if _off.has_staff:
+			_staff.visible = false
+			var ck := sin(_cast_k * PI * 0.5)
+			_off.pose_staff((_staff.position - Vector2(30, -22) * ck + STAFF_3D) * k, ck,
+				0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006), _spell_c)
 
 
 # ---------------- flask (Q) ----------------
