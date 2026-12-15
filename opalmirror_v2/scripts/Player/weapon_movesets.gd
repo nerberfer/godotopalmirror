@@ -138,9 +138,10 @@ const SHAPES := {
 			"follow": [[Vector2(-83, -10), 15.0, 1.0, 1.0, 35.0, -50.0, 1.0]],
 		},
 		"track3d": [   # keyframed in Blender (tools/models/swings/axe_chop.py): camera-space grip, haft, edge, elbow
-			{"t": 0.00, "grip": Vector3(0.300, -0.060, -1.250), "axis": Vector3(-0.212, 0.574, 0.791), "edge": Vector3(-0.302, 0.732, -0.611), "elbow": Vector3(0.229, -0.908, -1.544)},
-			{"t": 0.30, "grip": Vector3(0.280, 0.020, -1.250), "axis": Vector3(0.000, 1.000, 0.000), "edge": Vector3(-0.743, 0.000, -0.669), "elbow": Vector3(0.342, -0.684, -0.693)},
-			{"t": 0.60, "grip": Vector3(0.220, -0.100, -1.200), "axis": Vector3(-0.241, 0.766, -0.596), "edge": Vector3(-0.300, -0.643, -0.705), "elbow": Vector3(0.171, -0.366, -0.342)},
+			{"t": 0.00, "grip": Vector3(0.270, -0.140, -1.200), "axis": Vector3(-0.023, 0.966, 0.258), "edge": Vector3(-0.530, 0.207, -0.822), "elbow": Vector3(0.192, -0.965, -0.848)},
+			{"t": 0.25, "grip": Vector3(0.300, -0.060, -1.250), "axis": Vector3(-0.212, 0.574, 0.791), "edge": Vector3(-0.302, 0.732, -0.611), "elbow": Vector3(0.229, -0.908, -1.544)},
+			{"t": 0.45, "grip": Vector3(0.280, 0.020, -1.250), "axis": Vector3(0.000, 1.000, 0.000), "edge": Vector3(-0.743, 0.000, -0.669), "elbow": Vector3(0.342, -0.684, -0.693)},
+			{"t": 0.70, "grip": Vector3(0.220, -0.100, -1.200), "axis": Vector3(-0.241, 0.766, -0.596), "edge": Vector3(-0.300, -0.643, -0.705), "elbow": Vector3(0.171, -0.366, -0.342)},
 			{"t": 1.00, "grip": Vector3(0.210, -0.300, -1.200), "axis": Vector3(-0.340, 0.423, -0.840), "edge": Vector3(0.033, -0.888, -0.460), "elbow": Vector3(0.085, -0.294, -0.309)},
 		],
 		"mirror": "", "whoosh": "whoosh_heavy",

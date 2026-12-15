@@ -57,7 +57,8 @@ class_name MeleeCombo
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
-const TRACK_STRIKE := 0.6      # an authored 3D swing (shape "track3d") reaches its impact key here
+const TRACK_STRIKE := 0.7      # an authored 3D swing (shape "track3d") reaches its impact key here
+const TRACK_COCK := 0.25       # ... and its wound-up key here, at the end of the wind-up
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -1431,18 +1432,28 @@ func _apply_pose(tremble: float) -> void:
 	var u := 0.0
 	var w := 0.0
 	match phase:
-		"wind":
-			# raise into the wound-up key and hold it there, cocked
-			var a := clampf(_wind_k() / 0.7, 0.0, 1.0)
-			w = a * a * (3.0 - 2.0 * a)
+		"wind", "active":
+			# one curve from the guard up into the cock and down into the hit: it slows at the top but
+			# never stops, and is at full speed at impact
+			var wl := maxf(_wind_len, 0.001)
+			var al := maxf(float(_step.active), 0.001)
+			if phase == "wind":
+				var a := clampf(_t / wl / 0.5, 0.0, 1.0)
+				w = a * a * (3.0 - 2.0 * a)
+				u = _hermite(0.0, TRACK_COCK, TRACK_COCK * 1.2, TRACK_COCK * 0.25, clampf(_t / wl, 0.0, 1.0))
+			else:
+				w = 1.0
+				var d := TRACK_STRIKE - TRACK_COCK
+				# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
+				u = _hermite(TRACK_COCK, TRACK_STRIKE, TRACK_COCK * 0.25 * al / wl, d * 2.2, clampf(_t / al, 0.0, 1.0))
 		"charge":
-			w = 1.0
-		"active":
-			# the whole arc over the top and down happens here, accelerating into the hit
-			u = TRACK_STRIKE * pow(clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0), 1.6)
+			u = TRACK_COCK
 			w = 1.0
 		"follow":
-			u = lerpf(TRACK_STRIKE, 1.0, _ease_out(clampf(_t / maxf(float(_step.follow), 0.001), 0.0, 1.0)))
+			# leaves the hit at strike speed and settles at the end
+			var fl := maxf(float(_step.follow), 0.001)
+			var al2 := maxf(float(_step.active), 0.001)
+			u = _hermite(TRACK_STRIKE, 1.0, (TRACK_STRIKE - TRACK_COCK) * 2.2 * fl / al2, 0.0, clampf(_t / fl, 0.0, 1.0))
 			w = 1.0
 		"hold":
 			u = 1.0
