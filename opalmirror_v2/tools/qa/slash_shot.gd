@@ -1,14 +1,14 @@
 extends SceneTree
-## Hit slash preview: lines up Sandstone's 3D-model enemies and two sprite enemies in the sandbox,
+## Hit slash preview (Forge to opal, by multiplier): lines up Sandstone's 3D-model enemies and two sprite enemies in the sandbox,
 ## hits each through Player.deal_melee_hit with a different timing and streak, and saves the frame
 ## to QA_OUT (default /tmp/slash.png) shortly after. Also checks no white flash fired.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 -s tools/qa/slash_shot.gd
 const LINEUP := [
-	["sentry", {"timed": false, "grade": 1, "streak": 0}, "off the beat"],
-	["scarab", {"timed": true, "grade": 0, "streak": 1}, "Glance, streak 1"],
-	["burrower", {"timed": true, "grade": 1, "streak": 3}, "Clean, streak 3"],
-	["toad", {"timed": true, "grade": 2, "streak": 6}, "Flawless, streak 6"],
-	["opalbuster", {"timed": true, "grade": 2, "streak": 10, "finisher": true}, "Flawless finisher, streak 10"],
+	["sentry", {"timed": false, "grade": 1, "mult": 1.0}, "off the beat, x1"],
+	["scarab", {"timed": true, "grade": 1, "mult": 1.15}, "x1.15 warm white"],
+	["burrower", {"timed": true, "grade": 1, "mult": 1.7}, "x1.7 gold, glow"],
+	["toad", {"timed": true, "grade": 1, "mult": 2.6}, "x2.6 opal, crossed, streaks"],
+	["opalbuster", {"timed": true, "grade": 2, "mult": 3.8}, "x3.8 Flawless, third cut, blaze"],
 ]
 var _f := 0
 var _enemies: Array = []

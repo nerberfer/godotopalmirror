@@ -3,10 +3,13 @@ class_name HitSlash
 ## The hit mark on an enemy: a crescent slash where the blade met it, cut along the swing.
 ## It replaced the white hit flash and the blood/spark bursts (Drayton, Dec 15 2026).
 ##
-## Size says how well the hit was timed (off the beat smallest, then Glance, Clean, Flawless;
-## a finisher is bigger again and crossed). Colour says how long the string is (the running
-## streak): silver off the beat, then white, pale gold, gold, opal, and an opal shimmer
-## (cyan to pink along the blade) on long strings.
+## Forge to opal (Drayton, Dec 15 2026): it grows and hits harder as the string's running
+## multiplier climbs (MeleeCombo._run_mult, the number the HUD shows). Colour: steel off the beat,
+## then warm white, pale gold, gold, and from OPAL_FROM a saturated opal fire (cyan, violet,
+## pink bands drifting along the blade, a tinted core and a violet edge, so it never reads as
+## white). Size and thickness grow with it; a glow from x1.6, a crossing cut from x2, light
+## streaks flying out from the opal tier and a third cut from x3. The hit grade scales it a
+## little and a Flawless adds a glint; a finisher is a touch bigger and always crossed.
 ##
 ## Like BloodSpray it is anchored in the world but drawn on the HUD's full-resolution overlay
 ## (group "WorldTextLayer"), so it stays crisp and always shows on top of the enemy, sprite
@@ -19,22 +22,30 @@ const TOWARD_AIM := 0.6          # how far the mark moves from the blade's conta
 const EDGE := 0.1                # kept this fraction of the screen in from every edge
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
-## Length in metres by timing: off the beat, Glance, Clean, Flawless.
-const SIZE_OFFBEAT := 0.45
-const SIZE_GRADE := [0.65, 0.9, 1.2]
-const SIZE_FINISHER := 1.35      # a finisher's mark, times its grade's size
+## Length in metres: SIZE_MIN at x1, SIZE_MAX at SIZE_TOP and over, a little more past x3.
+const SIZE_MIN := 0.5
+const SIZE_MAX := 1.3
+const SIZE_TOP := 3.0
+const GRADE_SCALE := [0.85, 1.0, 1.12]   # Glance, Solid, Flawless
+const FINISHER_SCALE := 1.15
 
-## Colour by streak (timed links in a row). A row applies from its count up.
-const TIERS := [
-	[0, Color(0.74, 0.74, 0.78)],    # off the beat: dull silver
-	[1, Color(1.0, 0.97, 0.92)],     # white
-	[2, Color(1.0, 0.91, 0.62)],     # pale gold
-	[4, Color(1.0, 0.78, 0.26)],     # gold
-	[6, Color(0.55, 0.9, 1.0)],      # opal
+## Forge colours by multiplier (blended between rows), until the opal tier takes over.
+const FORGE := [
+	[1.0, Color(0.62, 0.64, 0.7)],     # off the beat: steel
+	[1.15, Color(1.0, 0.95, 0.86)],    # warm white
+	[1.45, Color(1.0, 0.86, 0.5)],     # pale gold
+	[1.9, Color(1.0, 0.7, 0.18)],      # gold
 ]
-const SHIMMER_FROM := 9          # from here the blade shimmers opal cyan to pink
-const C_SHIMMER_A := Color(0.55, 0.92, 1.0)
-const C_SHIMMER_B := Color(1.0, 0.66, 0.9)
+const OPAL_FROM := 2.4           # opal fire from here (a hard switch, so the new tier reads)
+const OPAL_BANDS := [Color(0.18, 0.78, 1.0), Color(0.55, 0.38, 1.0), Color(1.0, 0.32, 0.74), Color(0.2, 0.95, 0.7)]
+const C_EDGE := Color(0.03, 0.02, 0.05, 0.5)
+const C_EDGE_OPAL := Color(0.16, 0.04, 0.26, 0.75)
+const GLOW_FROM := 1.6
+const CROSS_FROM := 2.0
+const THIRD_FROM := 3.0
+const BLAZE_FROM := 3.5          # more streaks, brighter glow
+
+static var _glow_tex: Texture2D
 
 var _cam: Camera3D
 var _anchor: Node3D
@@ -42,31 +53,36 @@ var _offset := Vector3.ZERO      # contact point relative to the anchor
 var _pos := Vector3.ZERO
 var _dir := Vector3.ZERO         # the blade's travel, in the world
 var _len := 0.8
+var _mult := 1.0
 var _color := Color.WHITE
-var _shimmer := false
+var _opal := false
 var _flawless := false
 var _finisher := false
 var _bow := 1.0                  # which way the crescent bulges (random)
 var _age := 0.0
 
 
-## Colour for a streak count.
-static func streak_color(streak: int) -> Color:
-	var c: Color = TIERS[0][1]
-	for t in TIERS:
-		if streak >= int(t[0]):
-			c = t[1]
-	return c
+## Forge colour for a multiplier (below the opal tier).
+static func forge_color(mult: float) -> Color:
+	if mult <= float(FORGE[0][0]):
+		return FORGE[0][1]
+	for i in FORGE.size() - 1:
+		var m1: float = FORGE[i + 1][0]
+		if mult <= m1:
+			var m0: float = FORGE[i][0]
+			return (FORGE[i][1] as Color).lerp(FORGE[i + 1][1], (mult - m0) / (m1 - m0))
+	return FORGE[FORGE.size() - 1][1]
 
 
-## Length in metres for a hit's timing. grade: 0 Glance, 1 Clean, 2 Flawless; timed: on the beat.
-static func size_for(timed: bool, grade: int, finisher: bool) -> float:
-	var s: float = float(SIZE_GRADE[clampi(grade, 0, 2)]) if timed else SIZE_OFFBEAT
-	return s * (SIZE_FINISHER if finisher and timed else 1.0)
+## Length in metres for a multiplier and grade (0 Glance, 1 Solid, 2 Flawless).
+static func size_for(mult: float, grade: int, finisher: bool) -> float:
+	var t := clampf((mult - 1.0) / (SIZE_TOP - 1.0), 0.0, 1.0)
+	var s := lerpf(SIZE_MIN, SIZE_MAX, t) + 0.15 * clampf(mult - SIZE_TOP, 0.0, 1.0)
+	return s * float(GRADE_SCALE[clampi(grade, 0, 2)]) * (FINISHER_SCALE if finisher else 1.0)
 
 
 ## enemy: what it was cut into (followed while alive). pos: contact point. dir: blade travel (world).
-## info: "timed" (bool), "grade" (0-2), "finisher" (bool), "streak" (int).
+## info: "timed" (bool), "grade" (0-2), "finisher" (bool), "mult" (the running multiplier).
 static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info: Dictionary = {}) -> HitSlash:
 	if not from.is_inside_tree():
 		return null
@@ -83,16 +99,17 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	var timed: bool = info.get("timed", false)
 	var grade: int = int(info.get("grade", 1))
 	var fin: bool = info.get("finisher", false) and timed
-	var streak: int = int(info.get("streak", 0)) if timed else 0
+	var mult: float = maxf(float(info.get("mult", 1.0)), 1.0) if timed else 1.0
 	var s := HitSlash.new()
 	s._cam = cam
 	s._anchor = enemy
 	s._pos = pos
 	s._offset = pos - enemy.global_position if enemy else Vector3.ZERO
 	s._dir = dir if dir.length() > 0.01 else cam.global_transform.basis.x
-	s._len = size_for(timed, grade, fin)
-	s._color = streak_color(streak)
-	s._shimmer = streak >= SHIMMER_FROM
+	s._mult = mult
+	s._len = size_for(mult, grade, fin)
+	s._color = forge_color(mult)
+	s._opal = mult >= OPAL_FROM
 	s._flawless = timed and grade >= 2
 	s._finisher = fin
 	s._bow = -1.0 if randf() < 0.5 else 1.0
@@ -160,28 +177,69 @@ func _draw() -> void:
 	if along.length() < 0.5:
 		along = Vector2.RIGHT
 	var ang := along.angle()
-	var len_px: float = minf(_len * float(pr[1]), get_viewport_rect().size.y * MAX_SCREEN * (_len / 1.4))
+	var view := get_viewport_rect().size
+	var len_px: float = minf(_len * float(pr[1]), view.y * MAX_SCREEN * (_len / 1.5))
 	len_px = maxf(len_px, 14.0)
 	var reveal := clampf(_age / DRAW_TIME, 0.0, 1.0)
 	var k := clampf((_age - HOLD) / (LIFE - HOLD), 0.0, 1.0)   # 0 fresh .. 1 gone
 	var thin := 1.0 - k * k * 0.85
 	var alpha := 1.0 - k * k * k
 	var grow := 1.0 + 0.08 * k
-	var view := get_viewport_rect().size
 	var center: Vector2 = (pr[0] as Vector2).clamp(view * EDGE, view * (1.0 - EDGE))
-	_slash(center, ang, len_px * grow, len_px * 0.14 * thin, reveal, alpha)
-	if _finisher:
-		# a finisher crosses it with a second cut
+	var t := clampf((_mult - 1.0) / (SIZE_TOP - 1.0), 0.0, 1.0)
+	var width := len_px * (0.12 + 0.05 * t) * thin
+	if _mult >= GLOW_FROM:
+		_glow(center, ang, len_px, alpha, clampf((_mult - GLOW_FROM) / (BLAZE_FROM - GLOW_FROM), 0.15, 1.0))
+	_slash(center, ang, len_px * grow, width, reveal, alpha)
+	if _finisher or _mult >= CROSS_FROM:
+		# a crossing cut, a beat behind the first
 		var r2 := clampf((_age - DRAW_TIME * 0.6) / DRAW_TIME, 0.0, 1.0)
 		if r2 > 0.0:
-			_slash(center, ang + deg_to_rad(-70.0) * _bow, len_px * 0.8 * grow, len_px * 0.1 * thin, r2, alpha)
+			_slash(center, ang + deg_to_rad(-70.0) * _bow, len_px * 0.8 * grow, width * 0.75, r2, alpha, -1.0)
+	if _mult >= THIRD_FROM:
+		var r3 := clampf((_age - DRAW_TIME * 1.2) / DRAW_TIME, 0.0, 1.0)
+		if r3 > 0.0:
+			_slash(center, ang + deg_to_rad(62.0) * _bow, len_px * 0.62 * grow, width * 0.6, r3, alpha)
+	if _opal and reveal >= 1.0:
+		_streaks(center, len_px, alpha)
 	if _flawless and reveal >= 1.0:
 		_glint(center + Vector2.from_angle(ang) * len_px * 0.18, len_px, alpha * (1.0 - k))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## A soft glow behind the cut, in its colour, stretched along it.
+func _glow(center: Vector2, ang: float, len_px: float, alpha: float, power: float) -> void:
+	if _glow_tex == null:
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, a * a))
+		_glow_tex = ImageTexture.create_from_image(img)
+	var c := _col(0.6, 1.0)
+	c.a = alpha * lerpf(0.25, 0.55, power)
+	var r := len_px * lerpf(0.4, 0.62, power)
+	draw_set_transform(center, ang, Vector2(1.0, 0.55))
+	draw_texture_rect(_glow_tex, Rect2(-r, -r, r * 2.0, r * 2.0), false, c)
+
+
+## Light streaks flying out from the cut (the opal tier; more of them past BLAZE_FROM).
+func _streaks(center: Vector2, len_px: float, alpha: float) -> void:
+	var n := 12 if _mult >= BLAZE_FROM else 8
+	var fly := clampf(_age / LIFE, 0.0, 1.0)
+	draw_set_transform(center, 0.0, Vector2.ONE)
+	for i in n:
+		var a := TAU * float(i) / n + 0.2 * _bow
+		var d := Vector2(cos(a), sin(a) * 0.8)
+		var r1 := len_px * (0.5 + 0.45 * fly)
+		var r2 := r1 + len_px * (0.18 + 0.06 * float(i % 2)) * (1.0 - fly * 0.6)
+		draw_line(d * r1, d * r2, _col(float(i) / n, alpha * (1.0 - fly * 0.7)), maxf(len_px * 0.018, 1.5))
+
+
 ## One crescent: tail at -half, tip at +half along `ang`, drawn on up to `reveal` (0-1).
-func _slash(center: Vector2, ang: float, length: float, width: float, reveal: float, alpha: float) -> void:
+func _slash(center: Vector2, ang: float, length: float, width: float, reveal: float, alpha: float, bow: float = 1.0) -> void:
 	draw_set_transform(center, ang, Vector2.ONE)
 	var n := 18
 	var top := PackedVector2Array()
@@ -190,14 +248,15 @@ func _slash(center: Vector2, ang: float, length: float, width: float, reveal: fl
 	for i in n + 1:
 		var u := float(i) / n * reveal
 		var x := (u - 0.5) * length
-		var y := -_bow * length * 0.16 * (1.0 - pow(2.0 * u - 1.0, 2.0))
+		var y := -_bow * bow * length * 0.16 * (1.0 - pow(2.0 * u - 1.0, 2.0))
 		# thick toward the leading end, a fine tail, a sharp tip
 		var w := width * pow(sin(PI * u), 0.7) * (0.35 + 0.65 * u)
 		top.append(Vector2(x, y - w))
 		bot.append(Vector2(x, y + w * 0.55))
 		us.append(u)
 	var shadow := _outline(top, bot, width * 0.22)
-	draw_colored_polygon(shadow, Color(0.03, 0.02, 0.05, 0.5 * alpha))
+	var edge := C_EDGE_OPAL if _opal else C_EDGE
+	draw_colored_polygon(shadow, Color(edge.r, edge.g, edge.b, edge.a * alpha))
 	var body := PackedVector2Array(top)
 	var cols := PackedColorArray()
 	for u in us:
@@ -206,18 +265,34 @@ func _slash(center: Vector2, ang: float, length: float, width: float, reveal: fl
 		body.append(bot[i])
 		cols.append(_col(us[i], alpha))
 	draw_polygon(body, cols)
-	# white-hot core along the cut
+	# a hot core along the cut: white on forge colours; on opal a light tint of the band
+	# under it, so the opal tier never reads as a white slash (Drayton)
 	var core := PackedVector2Array()
+	var ccols := PackedColorArray()
 	for i in n + 1:
 		core.append(top[i].lerp(bot[i], 0.45))
+		ccols.append(_core(us[i], alpha))
 	for i in range(n, -1, -1):
 		core.append(top[i].lerp(bot[i], 0.8))
-	draw_colored_polygon(core, Color(1.0, 1.0, 0.97, 0.9 * alpha))
+		ccols.append(_core(us[i], alpha))
+	draw_polygon(core, ccols)
 
 
 func _col(u: float, alpha: float) -> Color:
-	var c := C_SHIMMER_A.lerp(C_SHIMMER_B, u) if _shimmer else _color
+	var c := _color
+	if _opal:
+		# bands of opal fire drifting along the blade
+		var x := fposmod(u * 2.2 + _age * 2.5, float(OPAL_BANDS.size()))
+		var i := int(x)
+		c = (OPAL_BANDS[i] as Color).lerp(OPAL_BANDS[(i + 1) % OPAL_BANDS.size()], smoothstep(0.0, 1.0, x - i))
 	return Color(c.r, c.g, c.b, alpha)
+
+
+func _core(u: float, alpha: float) -> Color:
+	if not _opal:
+		return Color(1.0, 1.0, 0.97, 0.9 * alpha)
+	var c := _col(u, 1.0).lerp(Color.WHITE, 0.4)
+	return Color(c.r, c.g, c.b, 0.95 * alpha)
 
 
 ## The slash's outline, pushed out by `pad`, for a dark edge that reads on bright sand.
