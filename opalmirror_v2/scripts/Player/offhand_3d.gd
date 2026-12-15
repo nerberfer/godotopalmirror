@@ -93,6 +93,8 @@ var _staff_root: Node3D
 var _staff_model: Node3D
 var _staff_glow: MeshInstance3D
 var _glow_mat: StandardMaterial3D
+var _head_mats: Array = []                        # the staff head's glowing parts, recoloured to the selected spell
+var _head_c := Color(-1, 0, 0)
 
 
 func _ready() -> void:
@@ -391,6 +393,8 @@ func build_staff(equipped: Dictionary) -> void:
 		has_staff = false
 		return
 	_prep(body, st, true)
+	_head_mats = _spell_tinted(body)
+	_head_c = Color(-1, 0, 0)
 	_staff_model.add_child(body)
 	var hand := _load(HANDS % [_cls, "l"], true)      # the left glove closed round the grip (staff origin)
 	if hand:
@@ -455,6 +459,54 @@ func pose_staff(screen_px: Vector2, cast: float, pulse: float, color: Color) -> 
 	if _staff_glow:
 		_staff_glow.scale = Vector3.ONE * (pulse + 1.0 * cast)
 		_glow_mat.albedo_color = Color(color.r, color.g, color.b, 0.55 + 0.45 * cast)
+	if color != _head_c:
+		_head_c = color
+		for e in _head_mats:
+			e.mat.albedo_color = color
+			e.mat.emission = color * e.k
+
+
+## The staff head's glowing parts (coal, cracks, orbs, crystals) are built in their own colours; the staffs carry no
+## status of their own (Drayton), so in game they are drawn in grey and tinted with the selected spell's colour.
+## Returns [{mat, k}]: k is the part's own emission strength.
+func _spell_tinted(n: Node) -> Array:
+	var out := []
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.get_surface_override_material(s) as StandardMaterial3D
+			if mat == null or not mat.emission_enabled:
+				continue
+			var e := mat.emission
+			var k := maxf(e.r, maxf(e.g, e.b))
+			mat.albedo_texture = _grey(mat.albedo_texture)
+			if mat.emission_texture:
+				mat.emission_texture = _grey(mat.emission_texture)
+			out.append({"mat": mat, "k": k})
+	return out
+
+
+## The texture's brightness alone, scaled so its brightest texel is white.
+func _grey(t: Texture2D) -> Texture2D:
+	if t == null:
+		return null
+	var img := t.get_image()
+	if img == null:
+		return t
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var top := 0.001
+	for y in img.get_height():
+		for x in img.get_width():
+			top = maxf(top, img.get_pixel(x, y).get_luminance())
+	for y in img.get_height():
+		for x in img.get_width():
+			var p := img.get_pixel(x, y)
+			var l := p.get_luminance() / top
+			img.set_pixel(x, y, Color(l, l, l, p.a))
+	return ImageTexture.create_from_image(img)
 
 
 func _q(deg: Vector3) -> Quaternion:
