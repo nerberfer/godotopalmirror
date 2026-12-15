@@ -9,6 +9,7 @@ extends SceneTree
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
+## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
@@ -49,6 +50,12 @@ func _process(_d: float) -> bool:
 			var inv = n.get("_inventory")
 			if inv != null:
 				inv._on_hover(inv._bag[int(OS.get_environment("QA_HOVER"))])
+	if _f == _shot_at - 30 and OS.get_environment("QA_F1TAB") != "":
+		for n in get_nodes_in_group("HUD"):
+			var sb = n.get("_sandbox_ui")
+			if sb != null:
+				sb.open()
+				sb._show_tab(OS.get_environment("QA_F1TAB"))
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")

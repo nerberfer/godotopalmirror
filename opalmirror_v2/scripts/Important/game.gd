@@ -53,6 +53,9 @@ var floor_num: int = 1
 # The opal clear chest rewards a floor cleared without losing any health. ----
 const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
 var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
+## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
+## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
+var dev_effects := {"props": {}, "affix": {}}
 var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
@@ -314,12 +317,32 @@ func max_potions() -> int:
 func recalc() -> void:
 	var old_max: float = stats.get("max_health", 100.0)
 	stats = ItemDB.compute_stats(equipped, boons)
+	if sandbox or dev_run:
+		_apply_dev_effects()
 	if potions > max_potions():
 		potions = max_potions()
 		potions_changed.emit(potions)
 	if old_max > 0.0 and stats.max_health != old_max:
 		health = clampf(health + (stats.max_health - old_max), 1.0, stats.max_health)
 	stats_changed.emit()
+
+
+## Merge the F1 Effects tab's switches into stats (on top of gear).
+func _apply_dev_effects() -> void:
+	for id in dev_effects.props:
+		stats.props[id] = maxf(float(stats.props.get(id, 0.0)), 1.0)
+	for id in dev_effects.affix:
+		var v: float = dev_effects.affix[id]
+		if ItemDB.COMBO_AFFIXES.has(id):
+			stats.combo[id] = float(stats.combo.get(id, 0.0)) + v
+			continue
+		match id:
+			"burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct": stats[id] += v / 100.0
+			"burn_time", "chill_time", "arc_range", "poison_cap": stats[id] += v
+			"crit": stats.crit = minf(stats.crit + v / 100.0, 0.75)
+			"crit_mult": stats.crit_mult += v / 100.0
+			"heal_kill": stats.heal_on_kill += v
+			"lifesteal": stats.lifesteal += v / 100.0
 
 
 # ---------------- difficulty ----------------
