@@ -1635,6 +1635,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		tangent = Vector2(0, -1)
 	else:
 		push = _view_dir_world(tangent.normalized())
+	var slash_dir := push                            # the blade's travel, for the hit mark (HitSlash)
 	var knock := float(_step.knock) * lerpf(1.0, CHARGE_KNOCK, _charge_k)
 	if knock < 0.0:
 		push = Vector3.ZERO                          # pulls come straight in
@@ -1654,6 +1655,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			enemy.call("_update_shield")
 		player.melee_beat = _run_mult() if _perfect else 0.0
 		player.melee_bonus = _bonus_mult()
+		# the hit mark: size from the hit's timing, colour from the string's length
+		player.melee_slash = {"timed": _perfect and not _sloppy, "grade": _step_grade,
+				"finisher": _finisher, "streak": streak + int(_quality), "dir": slash_dir}
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var was_chilled: bool = enemy.status.chilled()
@@ -1668,10 +1672,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if first_dmg < 0.0:
 			first_dmg = float(res.get("damage", 0.0))
 		_gem_on_hit(enemy, float(res.get("damage", 0.0)), was_chilled, res.get("crit", false))
-		if _step_grade == 2 and not enemy.is_dead:
-			enemy.flash_white()
 		player.melee_beat = 0.0
 		player.melee_bonus = 1.0
+		player.melee_slash = {}
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
 		if res.get("crit", false):
@@ -1697,7 +1700,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if not enemy.is_dead:
 				enemy.stagger(FINISHER_STAGGER)
 		player.add_shake(0.3)
-		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # only timed special steps give stamina back
 		player.stamina = minf(player.stamina + SPECIAL_STAMINA + _aff("c_momentum"), player._stamina_max())
@@ -1714,7 +1716,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			player._fov_kick = maxf(player._fov_kick, 4.0)
 			Sfx.play("hit_heavy", 2.0, 0.62)
 			Sfx.play("crit_hit", -4.0, 0.7)
-			FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 1.0, 0.95), 16, 3.5)
 			viewmodel.kick(0.6)
 		elif _step_grade == 0:                       # Glance: a light, skidding contact
 			hs *= 0.6
