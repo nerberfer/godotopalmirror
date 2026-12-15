@@ -7,6 +7,8 @@ extends SceneTree
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet). Use with QA_CLASS=arcanist.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
+## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
+## theme pips, the folded tooltip and the theme compare.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
@@ -25,6 +27,28 @@ func _process(_d: float) -> bool:
 		_shot_at = _f + 200
 	if _f == _shot_at - 31 and OS.get_environment("QA_HURT") != "":
 		root.get_node("Game").floor_hurt = true                  # QA_HURT=1: the opal chest is lost
+	if _f == _shot_at - 32 and OS.get_environment("QA_ITEMS") != "":
+		var g = root.get_node("Game")
+		var db = load("res://scripts/Items/item_db.gd")
+		var gem = db.make_item("gem", "malachite", 3, 4)
+		gem.affixes = [{"id": "c_ignite", "v": 45.0}]
+		var eq_gem = db.make_item("gem", "ruby", 2, 3)
+		eq_gem.affixes = [{"id": "c_chill", "v": 30.0}]
+		g.equipped["gem"] = eq_gem
+		var head = db.make_item("head", "pick", 4, 5)
+		head.affixes = [{"id": "crit", "v": 4.0}, {"id": "dmg_pct", "v": 9.0}, {"id": "c_dash", "v": 22.0}, {"id": "c_weak", "v": 40.0}]
+		var sap = db.make_item("gem", "sapphire", 1, 2)
+		var topaz = db.make_item("gem", "topaz", 2, 2)
+		topaz.affixes = [{"id": "c_shock", "v": 30.0}]
+		var items = [gem, head, sap, topaz, db.make_item("gem", "emerald", 3, 3)]
+		for i in items.size():
+			g.bag[i] = items[i]
+		g.recalc()
+	if _f == _shot_at - 5 and OS.get_environment("QA_ITEMS") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null:
+				inv._on_hover(inv._bag[int(OS.get_environment("QA_HOVER"))])
 	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")

@@ -61,6 +61,11 @@ func _input(event: InputEvent) -> void:
 		if ScrollText.wheel(_tip, event):
 			get_viewport().set_input_as_handled()
 			return
+	# Shift unfolds the item details (descriptions, how-tos) while held
+	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
+		if _hover and _hover.item != null:
+			_show_popup(_hover)
+			_show_tip(_hover.item)
 	if event.is_action_pressed("reforge") and not event.is_echo():
 		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
 			var why := Game.reforge_item(_hover.item)
@@ -139,16 +144,34 @@ func _stats_bb() -> String:
 	if st.xp_gain > 0.0: fx.append("XP gain +%d%%" % (st.xp_gain * 100.0))
 	if not fx.is_empty():
 		lines.append("[color=#7ee08a]" + "\n".join(fx) + "[/color]")
+	# the build at a glance: the kit's themes and the reactions it sets off on its own
+	var kit := ItemDB.kit_themes(Game.equipped)
+	if not kit.is_empty():
+		var parts: Array[String] = []
+		for th in ItemDB.sorted_themes(kit):
+			parts.append("[color=#%s]%s[/color] [color=#a8a2b4]%s[/color]" % [ItemDB.theme_color(th).to_html(false), ItemDB.THEMES[th].name, kit[th]])
+		lines.append("[color=#8ee6f2][b]Build[/b][/color]\n" + "  ·  ".join(parts))
+		var rx := ItemDB.kit_reactions(kit)
+		if not rx.is_empty():
+			var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
+			var names: Array[String] = []
+			for r in rx:
+				names.append("[color=#%s]%s[/color]" % [es.REACTIONS[r].color.to_html(false), es.REACTIONS[r].name])
+			lines.append("Reactions: " + ", ".join(names))
 	if not st.quick_dash and not st.high_jump and int(st.air_dashes) < 2 and int(st.wall_jumps) <= ItemDB.BASE_WALL_JUMPS:
 		lines.append("[color=#a8a2b4]Boots (and rare armour) enhance your dash, air dash, wall jumps and jump.[/color]")
 	return "\n".join(lines)
+
+
+func _full() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT)
 
 
 func _show_tip(item) -> void:
 	if item == null:
 		ScrollText.set_text(_tip, _stats_bb())
 		return
-	ScrollText.set_text(_tip, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true))
+	ScrollText.set_text(_tip, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true, _full(), true))
 
 
 # ---------------- interactions ----------------
@@ -160,7 +183,7 @@ func _show_popup(s: InvSlot) -> void:
 	elif s.item == null:
 		_popup.hide_tip()
 	else:
-		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, s.area == "bag"), ItemDB.rarity_color(s.item))
+		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, s.area == "bag", _full(), true), ItemDB.rarity_color(s.item))
 
 func _on_hover(s: InvSlot) -> void:
 	_hover = s
