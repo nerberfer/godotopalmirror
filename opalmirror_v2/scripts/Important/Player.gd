@@ -245,6 +245,7 @@ const SWING_CAM_ROLL := 4.0        # degrees of roll at full swing (x Game.swing
 const SWING_CAM_DIP := 0.035       # metres the view dips/rises with a vertical swing
 var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
 var melee_bonus := 1.0          # ...and that step's one-hit bonus (finisher, dodge counter), shown apart
+var melee_slash := {}          # set by MeleeCombo around a step's hits: how its hit mark looks (HitSlash.spawn)
 var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
@@ -1364,6 +1365,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.push_dir = push
 	atk.beat = melee_beat
 	atk.beat_bonus = melee_bonus
+	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
 	# gem effects
@@ -1387,8 +1389,9 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		away = away.normalized()
 		if contact == Vector3.INF:
 			contact = center - away * enemy.body_radius * 0.7
-		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
-		BloodSpray.spawn(self, contact, spray, blood * (1.4 if crit else 1.0), enemy.blood_color, enemy.global_position.y)
+		# a slash mark where the blade met it (replaced the blood spray and white flash, Drayton Dec 15 2026)
+		var cut: Vector3 = melee_slash.get("dir", push if push.length() > 0.01 else away)
+		HitSlash.spawn(self, enemy, contact, cut, melee_slash)
 		if hit_sound != "":
 			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
 			var heavy := hit_sound == "hit_heavy"

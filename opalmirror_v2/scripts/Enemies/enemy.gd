@@ -199,8 +199,7 @@ func hitstop(time: float) -> void:
 		return
 	if _sprite_home == Vector3.INF:
 		_sprite_home = sprite.position
-	_hitstop_t = maxf(_hitstop_t, time)
-	sprite.flash(time + 0.05)
+	_hitstop_t = maxf(_hitstop_t, time)                # (no white flash: the hit's slash mark shows it)
 
 func _tick_hitstop(delta: float) -> bool:
 	if _hitstop_t <= 0.0:
@@ -641,12 +640,6 @@ func _tick_weak(delta: float) -> void:
 		sprite.set_outline(tint)
 
 
-## A Flawless hit: the body flashes white for a moment.
-func flash_white() -> void:
-	var tw := create_tween()
-	sprite.modulate = Color(2.4, 2.4, 2.4)
-	tw.tween_property(sprite, "modulate", base_modulate, 0.18)
-
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
 	var tw := create_tween()
@@ -941,7 +934,8 @@ func _update_shield() -> void:
 		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
 
 func on_damage(attack: Attack) -> void:
-	sprite.flash()
+	if not attack.slashed:
+		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
 	if attack.attacker and attack.knockback != 0.0 and not unstoppable:      # < 0: pulled in
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0
