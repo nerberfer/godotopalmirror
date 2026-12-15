@@ -408,11 +408,12 @@ func _update_3d() -> void:
 	_w3d_rect.position = Vector2.ZERO
 	_w3d_rect.size = real / k
 	_w3d_rect.modulate = _weapon.modulate
+	_w3d_rect.visible = not _flask_hide
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
 	if _off:
-		_off.pose_hand(get_process_delta_time())
+		_off.pose_hand(not (swinging or _combo))
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
 			_shield.visible = false
@@ -432,6 +433,7 @@ var _flask_spr: Sprite2D
 var _flask_type := ""
 var _flask_up := false
 var _flask_k := 0.0             # 0 = put away, 1 = raised
+var _flask_hide := false        # flask fully up: the 3D layer is hidden
 var _drink_k := 0.0             # 0..1 through a swig
 const FLASK_SCALE := 3.0
 const FLASK_DROP := 200.0       # how far everything else sinks while the flask is up
@@ -469,7 +471,10 @@ func _process_flask(delta: float) -> void:
 	_flask.visible = k > 0.01 and ty != ""
 	# weapon and off-hand sink out of view while the flask is up
 	_crouch_k = move_toward(_crouch_k, _crouch_want, delta * 6.0)
-	var sink := Vector2(0, FLASK_DROP * k) + Vector2(-14, 30) * _crouch_k
+	# (the 3D weapon is taller than its old sprite, so it sinks twice as far, and leaves the view
+	# altogether once the flask is fully up)
+	var sink := Vector2(0, FLASK_DROP * k * (2.0 if _off else 1.0)) + Vector2(-14, 30) * _crouch_k
+	_flask_hide = k > 0.97
 	_rig.position += sink
 	_shield.position += sink
 	_grapple.position += sink

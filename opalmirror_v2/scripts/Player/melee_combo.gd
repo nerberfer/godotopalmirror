@@ -1912,6 +1912,8 @@ func _flip_pose(p: Array) -> Array:
 	var out := [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
 	if p.size() >= 7:
 		out.append_array([p[4], -float(p[5]), p[6]])     # same lean and depth; the wrist rolls the other way
+		if Game.swing3d:
+			out[3] = p[3]          # the 3D right hand can't mirror: keep its grip (the arm limits do the rest)
 	return out
 
 

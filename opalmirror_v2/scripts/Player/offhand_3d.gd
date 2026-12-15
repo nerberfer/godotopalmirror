@@ -14,14 +14,15 @@ const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
 const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
 const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
-const TURN_LIMIT := 65.0                      # most a swing may turn the weapon about the haft from the wrist (deg)
 const FLEX := Vector2(-70.0, 70.0)            # how far the right wrist bends (deg), across the palm / back
 const DEV := Vector2(-40.0, 35.0)             # ... and toward the thumb / little finger
 const ARM_N := Vector3(-0.267, -0.676, -0.687)   # the forearm at rest (toward ELBOW), in the right hand's terms
-const TWIST_REST := -54.0                      # the forearm's roll at rest (deg), so twist reads 0 there
+const TWIST := Vector2(-80.0, 80.0)           # how far the forearm rolls from its resting roll (deg)
+const ELBOW_CROSS := Vector3(0.45, -0.75, -1.0) # ... and where it comes to with the hand across to the left
+const ACROSS := 0.9                            # how far left of rest (m) the hand is fully across
 const ELBOW := Vector3(0.6, -0.7, -0.4)         # where the right forearm runs back to (camera space, off-screen)
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
-const CARRY_ROT := Vector3(14, 240, -14)
+const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)
 const BASH_ROT := Vector3(-16, 196, -10)
 const CARRY_DEPTH := 1.3
@@ -82,55 +83,68 @@ func fit_hand(head_type: String) -> void:
 	_hand_y = float(HAND_Y.get(head_type, 0.0))
 
 
-## Each frame, after Weapon3D.pose: the right fist stays closed on the grip (it never slips round
-## the haft), and the forearm (its own node, pivoting at the wrist) aims back toward the elbow
-## (ELBOW, off-screen bottom right) as far as a real wrist bends: FLEX across the palm / back of
-## the hand, DEV toward the thumb / little finger. The swing poses (WeaponMovesets) are tuned so
-## the wrist stays inside these and the forearm's roll (`twist`) stays within what it can turn.
-var flex := 0.0          # deg the wrist is bent this frame (read by tests)
+## Each frame, after Weapon3D.pose. The right fist is locked on the grip, and the weapon may only
+## be held in ways a real arm can: measured from the resting grip (`at_rest` keeps that up to date),
+## the forearm rolls at most TWIST and the wrist bends at most FLEX (across the palm / back of the
+## hand) and DEV (toward the thumb / little finger). A swing pose past that is pulled back to the
+## nearest one the arm can make, so the weapon never spins in or with the hand. The forearm (its own
+## node, pivoting at the wrist) always runs back toward the elbow (ELBOW, off-screen bottom right).
+var flex := 0.0          # this frame's wrist bend and forearm roll, deg (after limits; read by tests)
 var dev := 0.0
-var _flex_raw := NAN
+var twist := 0.0
+var raw := Vector3.ZERO  # the same before the limits (flex, dev, twist)
 var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the model's forearm -> rest
-var twist := 0.0         # deg the forearm is rolled from its rest roll
-func pose_hand(_delta: float) -> void:
+var _h0 := Basis.IDENTITY          # the resting hand (camera space)
+var _has_h0 := false
+var _wrist0 := Vector3.ZERO
+func pose_hand(at_rest: bool) -> void:
 	if not _hand_r or not w3d.cam:
 		return
 	var P := w3d.pivot.global_transform
 	var s := P.basis.get_scale().x
-	var hb := P.basis.orthonormalized() * Basis(Vector3.UP, deg_to_rad(HAND_YAW - w3d.head_turn))
+	var yawb := Basis(Vector3.UP, deg_to_rad(HAND_YAW - w3d.head_turn))
+	var H := P.basis.orthonormalized() * yawb
 	var grip := P * Vector3(0, _hand_y, 0)
+	if at_rest or not _has_h0:
+		_h0 = H
+		_wrist0 = grip
+		_has_h0 = true
 	var a := ARM_N.normalized()
+	var wrist := grip + H * (_forearm_rest.origin * s) if _forearm else grip
+	# the resting forearm frame, swung to aim from this wrist at the elbow
+	var d0 := _h0 * a
+	# reaching across to the left (a backhand wind-up), the elbow comes forward in front of the body,
+	# so the forearm runs across the bottom of the view and the hand can turn the edge round
+	var across := clampf((_wrist0.x - wrist.x) / ACROSS, 0.0, 1.0)
+	var dh := (ELBOW.lerp(ELBOW_CROSS, across * across * (3.0 - 2.0 * across)) - wrist).normalized()
+	var F0 := Basis(Quaternion(d0, dh)) * _h0
+	# the pose as forearm roll (about its axis) then wrist bend (no twist): q = roll * bend
+	var q := (F0.inverse() * H).get_rotation_quaternion()
+	var qi := q.inverse()
+	var pr := a * Vector3(qi.x, qi.y, qi.z).dot(a)
+	var tq := Quaternion(pr.x, pr.y, pr.z, qi.w)
+	tq = Quaternion.IDENTITY if tq.length_squared() < 1e-8 else tq.normalized()
+	var bend := (qi * tq.inverse()).inverse()
+	var roll := tq.inverse()
+	var tau := wrapf(2.0 * atan2(Vector3(roll.x, roll.y, roll.z).dot(a), roll.w), -PI, PI)
+	var v := bend.inverse() * a                          # the forearm, seen from the hand
 	var ya := atan2(a.x, a.z)
-	var ea := asin(a.y)
-	var wrist := grip + hb * (_forearm_rest.origin * s) if _forearm else grip
-	var t := hb.inverse() * (ELBOW - wrist).normalized()       # toward the elbow, in hand terms
-	var f0 := rad_to_deg(wrapf(atan2(t.x, t.z) - ya, -PI, PI))
-	# Turning the weapon about its haft bends the wrist across the palm. Past what a wrist can do
-	# (a backhand flipping the edge right round), the weapon turns only as far as the wrist allows.
-	# Unwrapped from last frame while out of range, so crossing the back of the turn doesn't snap.
-	_flex_raw = f0 if absf(f0) <= TURN_LIMIT or is_nan(_flex_raw) else _flex_raw + wrapf(f0 - _flex_raw, -180.0, 180.0)
-	var over := _flex_raw - clampf(_flex_raw, -TURN_LIMIT, TURN_LIMIT)
-	if absf(over) > 0.01:
-		w3d.pivot.basis = w3d.pivot.basis * Basis(Vector3.UP, deg_to_rad(over))
-		hb = hb * Basis(Vector3.UP, deg_to_rad(over))
-		t = Basis(Vector3.UP, -deg_to_rad(over)) * t
-	_hand_r.global_transform = Transform3D(hb.scaled(Vector3.ONE * s), grip)
-	flex = f0 - over if absf(f0) <= TURN_LIMIT else clampf(_flex_raw, -TURN_LIMIT, TURN_LIMIT)
-	dev = rad_to_deg(asin(clampf(t.y, -1.0, 1.0)) - ea)
-	if not _forearm:
-		return
-	var f := deg_to_rad(clampf(flex, FLEX.x, FLEX.y))
-	var e := deg_to_rad(clampf(dev, DEV.x, DEV.y))
-	var b1 := Basis(Vector3.UP, f)
-	var a1 := b1 * a
-	var axis := a1.cross(Vector3.UP).normalized()
-	var fb := hb * Basis(axis, e) * b1 * _n0
-	_forearm.global_transform = Transform3D((fb * _forearm_rest.basis).scaled(Vector3.ONE * s), wrist)
-	# the forearm's roll: its back (the hand's back, -X) about its own axis, against straight up
-	var d := (fb * a).normalized()
-	var back := (fb * Vector3(-1, 0, 0))
-	var up := (Vector3.UP - d * d.y).normalized()
-	twist = rad_to_deg(up.signed_angle_to(back - d * back.dot(d), d)) - TWIST_REST
+	var ea := asin(clampf(a.y, -1.0, 1.0))
+	raw = Vector3(rad_to_deg(wrapf(atan2(v.x, v.z) - ya, -PI, PI)), rad_to_deg(asin(clampf(v.y, -1.0, 1.0)) - ea), rad_to_deg(tau))
+	flex = clampf(raw.x, FLEX.x, FLEX.y)
+	dev = clampf(raw.y, DEV.x, DEV.y)
+	twist = clampf(raw.z, TWIST.x, TWIST.y)
+	var yv := ya + deg_to_rad(flex)
+	var ev := ea + deg_to_rad(dev)
+	var v2 := Vector3(sin(yv) * cos(ev), sin(ev), cos(yv) * cos(ev))
+	var F := F0 * Basis(a, deg_to_rad(twist))
+	var H2 := F * Basis(Quaternion(v2, a))
+	# the weapon follows the hand it's held in
+	w3d.pivot.basis = (H2 * yawb.inverse()).scaled(Vector3.ONE * s)
+	_hand_r.global_transform = Transform3D(H2.scaled(Vector3.ONE * s), grip)
+	if _forearm:
+		wrist = grip + H2 * (_forearm_rest.origin * s)
+		_forearm.global_transform = Transform3D((F * _n0 * _forearm_rest.basis).scaled(Vector3.ONE * s), wrist)
 
 
 ## Rebuild the shield from the equipped face / rim / emblem / gem (no face = no shield).
