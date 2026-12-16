@@ -148,7 +148,7 @@ SWINGS = {
     # Cross: a backhand with the back spike. The peck's follow-through carries on round and up past the left
     # shoulder, then the pick comes back across and down from high on the left, gathering speed, the back spike
     # driven forward into them and on down to the right. (Swept flat, the spike would only meet them side on.)
-    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.28, "strike": 0.72, "keys": [
+    "cross": {"head": "pick", "after": "peck", "back": True, "whip": True, "cock": 0.28, "strike": 0.72, "keys": [
         (0.0, (70, 32), (0.14, -0.4, -1.3), 40),                       # where the peck ended
         (0.14, ("dir", -50, 15), (0.0, -0.2, -1.25), 120),             # rising across
         (0.28, ("dir", -140, 40), (-0.12, 0.06, -1.15), 250),          # up and back past the left shoulder
@@ -714,8 +714,10 @@ WAVY = 15.0        # a stroke whose heading turns back this far (deg) against it
 
 def swerve(name, ds=0.2):
     """How far (deg) the striking point's fast stroke turns back against its main bend on screen: 0 for a straight
-    line or a plain arc, more the more it snakes. A stroke that wanders like that reads as wavy in play, so `apply`
-    and `wavy` name every swing over WAVY. Fixes: put the keys' own head positions on one line or arc, add "fill"
+    line or a plain arc, more the more it snakes. A stroke that wanders by accident reads as wavy in play, so `apply`
+    and `wavy` name every swing over WAVY. That is a prompt to look, never a bar: a stroke that bends on purpose (a
+    whip that flattens through the target and steepens out, like the pick's backhand) is a good animation. Mark it
+    "whip": True in its swing and it is listed as meant; nothing stops it being applied either way. Fixes: put the keys' own head positions on one line or arc, add "fill"
     (in-between keys), raise "hold" (how hard the head is kept on its key)."""
     import numpy as np
     sw = SWINGS[name]
@@ -772,8 +774,10 @@ def wavy(names=None):
     for n in (names or SWINGS):
         w = swerve(n); wb, hb = wobble(n)
         flag = w > WAVY or wb > WOBBLE
-        print("%-13s swerve %5.1f  haft tips back %4.1f  hand doubles back %.2f%s" % (n, w, wb, hb, "   <-- wavy" if flag else ""))
-        if flag:
+        meant = bool(SWINGS[n].get("whip"))
+        print("%-13s swerve %5.1f  haft tips back %4.1f  hand doubles back %.2f%s" % (
+            n, w, wb, hb, "   (whip: meant)" if flag and meant else "   <-- look at this one" if flag else ""))
+        if flag and not meant:
             bad.append(n)
     return bad
 
@@ -845,9 +849,9 @@ def apply():
         s = s[:m.end()] + body.rstrip('\n') + '\n' + lit.rstrip('\n') + s[end:]
     open(MOVESETS, 'w').write(s)
     arm_data()
-    bad = [n for n in SWINGS if swerve(n) > WAVY or wobble(n)[0] > WOBBLE]
+    bad = [n for n in SWINGS if not SWINGS[n].get("whip") and (swerve(n) > WAVY or wobble(n)[0] > WOBBLE)]
     if bad:
-        print("WAVY strokes (see swerve()): " + ", ".join(bad))
+        print("Strokes to look at (see swerve(); mark a meant one \"whip\": True): " + ", ".join(bad))
 
 
 def arm_data():
