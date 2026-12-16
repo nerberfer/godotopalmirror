@@ -28,10 +28,12 @@ const AIR_SPEED_MAX = 2.4      # air strafing can build speed up to this x run s
 const AIR_TURN = 4.5           # how fast you can steer fast air momentum (after dashes) (was 3)
 const JUMP_CUT = 0.5           # let go of jump while rising: keep this much upward speed (short hop)
 const HIGH_JUMP_MULT = 1.12    # "Spring step": ~25% higher apex
-const DASH_SPEED = 15.0        # Shift
-const DASH_TIME = 0.16
-const DASH_KEEP = 0.7          # fraction of dash speed you keep afterwards
-const DASH_JUMP_KEEP = 0.88    # jump out of a ground dash: keep this much of its speed into the air
+const DASH_SPEED = 10.0        # Shift (spacing test: was 15 m/s for 0.16 s; same 2.4 m, slower so it sits
+const DASH_TIME = 0.24         # closer to the swings' pace)
+const DASH_CARRY = 15.0        # m/s the speed you keep afterwards is taken from (the old dash speed, so
+                               # dash-jumps and air-dash carries still clear the same gaps)
+const DASH_KEEP = 0.7          # fraction of DASH_CARRY you keep afterwards
+const DASH_JUMP_KEEP = 0.88    # jump out of a ground dash: keep this much of DASH_CARRY into the air
 const POST_DASH_GRACE = 0.2    # s after a ground dash when your extra speed doesn't fade (time to jump)
 const SLIDE_BOOST = 2.0        # Ctrl / C (always available; "Long slide" boots extend it)
 const SLIDE_FRICTION = 4.5
@@ -543,8 +545,8 @@ func _physics_process(delta):
 		# dash-jump: jump out of a ground dash and carry most of its speed into the air
 		if _jump_buffer > 0.0 and (on_floor or _coyote > 0.0):
 			_dash_t = 0.0
-			velocity.x = dv.x * DASH_JUMP_KEEP
-			velocity.z = dv.z * DASH_JUMP_KEEP
+			velocity.x = dv.x * DASH_JUMP_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.z = dv.z * DASH_JUMP_KEEP * DASH_CARRY / DASH_SPEED
 			velocity.y = _jump_v(st)
 			_jump_cut_ok = true
 			_jump_buffer = 0.0
@@ -554,8 +556,8 @@ func _physics_process(delta):
 			_finish_move(delta, false, run_speed_for(st))
 			return
 		if _dash_t <= 0.0:
-			velocity.x *= DASH_KEEP
-			velocity.z *= DASH_KEEP
+			velocity.x *= DASH_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.z *= DASH_KEEP * DASH_CARRY / DASH_SPEED
 			if on_floor:
 				_post_dash_t = POST_DASH_GRACE
 			# dashing into the ground while holding slide flows straight into a slide
@@ -1118,7 +1120,7 @@ func _momentum_mult() -> float:
 		return 1.0
 	var mv := float(Game.stats.move_speed)
 	var run := RUN_SPEED * mv
-	var top := DASH_SPEED * mv
+	var top := DASH_CARRY * DASH_KEEP * mv
 	var hs := Vector2(velocity.x, velocity.z).length()
 	return 1.0 + MOMENTUM_MAX * clampf((hs - run) / maxf(top - run, 0.1), 0.0, 1.0)
 

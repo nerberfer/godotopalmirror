@@ -8,16 +8,30 @@ class_name EnemyChase
 ## keep_min, strafe between. Melee attacks still fire if you rush it (Toad Leaper: tongue range).
 @export var keep_min: float = 0.0
 @export var keep_max: float = 0.0
+## Spacing test: with no band set, a melee enemy hovers just outside its close attacks' reach,
+## steps in only when one is ready, and drifts back out after (0 = off: walks into your face).
+@export var hover: bool = true
+const HOVER_IN := 0.4            # m past its longest close attack's reach...
+const HOVER_OUT := 1.6           # ...to this far past it
+const HOVER_MAX_REACH := 4.0     # attacks reaching further than this aren't "close" (rings, lobs)
 
 var _repath := 0.0
 var _dir := Vector3.ZERO
 var _strafe := 1.0
 var _strafe_t := 0.0
 var _hold := false
+var _close: Array = []           # close attacks (start at 0 m, reach <= HOVER_MAX_REACH), for hovering
+var _reach := 0.0
 
 func enter():
 	enemy.play_anim("walk", 1.0)
 	_repath = 0.0
+	if _close.is_empty() and hover and keep_max <= 0.0:
+		for c in enemy.state_machine.get_children():
+			var ab := c as EnemyAbility
+			if ab and ab.min_range < 1.0 and ab.max_range <= HOVER_MAX_REACH:
+				_close.append(ab)
+				_reach = maxf(_reach, ab.max_range)
 
 func process(delta: float):
 	if not enemy.player_alive():
@@ -44,9 +58,34 @@ func process(delta: float):
 			elif dist <= keep_max:
 				_dir = to.cross(Vector3.UP) * _strafe
 				_hold = true
+		elif not _close.is_empty() and not _close_ready():
+			# nothing to hit you with yet: hang just outside its reach, strafing, instead of
+			# standing in your face (comes back in once an attack is ready)
+			var dist := enemy.distance_to_player()
+			var to := enemy.direction_to_player()
+			_strafe_t -= 0.2
+			if _strafe_t <= 0.0:
+				_strafe_t = randf_range(1.2, 2.5)
+				_strafe = -_strafe
+			if dist < _reach + HOVER_IN:
+				_dir = (-to + to.cross(Vector3.UP) * _strafe * 0.4).normalized()
+				_hold = true
+			elif dist <= _reach + HOVER_OUT:
+				_dir = to.cross(Vector3.UP) * _strafe
+				_hold = true
 		var ability := enemy.pick_ability()
 		if ability != "":
 			emit_signal("Transitioned", self, ability)
+
+## A close attack could start now (off cooldown, and the enemy is free to attack).
+func _close_ready() -> bool:
+	if enemy.attack_timer > 0.0:
+		return false
+	for ab in _close:
+		if ab._cd <= 0.0:
+			return true
+	return false
+
 
 func physics_process(_delta: float):
 	if _hold:

@@ -78,16 +78,17 @@ const CLICK_LATE := 0.25         # screen (end of the strike) and closes this lo
 const MOVE_EARLY := 0.1          # s: a dash/jump/slide counts from this long before contact through the
 const MOVE_HOLD := 0.2           # follow-through and this long into the hold (moving is how you leave the swing)
 const WHIFF_AT := 0.6            # nothing in the swing's path: the beat sits this far through the strike
-const BEAT_MIN := 1.1            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
+const BEAT_MIN := 0.9            # s: the combo's beat is the weapon's average natural hit-to-hit gap, but
                                  # never quicker than this (at base attack speed; hit-stop comes on top)
 const WIND_MIN := 0.6            # a chained step's wind-up stretches/shrinks to land on the beat, within
-const WIND_MAX := 4.0
+const WIND_MAX := 2.0   # spacing test: was 4 (wind-ups drifted a long time waiting for the beat)
 const WIND_DRIFT := 0.5          # how far into the wind-up the weapon drifts while waiting for the beat            # this many times its natural length
 const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enemy attack lands dodges it,
                                  # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
 const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat plus this
-const SURGE := {"dash": 3.5, "slide": 3.0}   # m a dash / slide special surges where you look (not air)
+const SURGE := {"dash": 2.0, "slide": 2.0}   # m a dash / slide special surges where you look (not air)
+                                 # (spacing test: was 3.5 / 3.0; every surge now stops at your sweet range)
                                  # (step "surge" overrides; the old "lunge" nudge is skipped for them)
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
@@ -108,7 +109,7 @@ const SHOCK_RADIUS := 3.0     # gem trigger: a Flawless hit shocks enemies this 
 const SHOCK_COLOR := Color(0.65, 0.85, 1.0)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
 const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
-const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
+const COUNTER_SURGE := 2.0       # m a plain-step counter surges where you look (back in after dodging through)
 const COUNTER_ARM := 1.3         # s: a counter stays primed this long (ARM_TIME for a move on the beat): after
                                  # dodging through an attack you often have to turn round to strike back
 const COUNTER_STOP := 1.2        # m: a plain counter's surge stops this far short of the enemy you look at
@@ -152,6 +153,8 @@ var streak := 0                  # timed steps in a row (0 = none)
 const GRADE_NAMES := ["Glance", "Solid", "Flawless"]
 const GRADE_LINK := [0.0, 0.5, 1.0]
 const SWEET := [0.5, 0.9]         # default sweet range, x reach
+const JAM_FRAC := 0.35            # spacing test: closer than this share of reach a hit is Jammed...
+const JAM_DMG := 0.7              # ...and does this much damage (and never holds)
 const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
 const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
@@ -192,6 +195,7 @@ func _whiff() -> void:
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
+var _step_jammed := false        # every enemy this step hit was too close (JAM_FRAC)
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
@@ -1554,7 +1558,8 @@ func _on_active_start() -> void:
 	var on_floor := player.is_on_floor()
 	var lunge := float(_step.get("lunge", 0.0))
 	if lunge > 0.0 and _surge_dist <= 0.0 and _ctx != "grapple" and (on_floor or _ctx == "dash"):
-		var fwd := _flat_forward()
+		# spacing test: the step goes where you're steering (back, aside or in), straight in with no keys
+		var fwd := _lunge_dir()
 		var q := PhysicsRayQueryParameters3D.create(player.global_position, player.global_position + fwd * 1.0, 1)
 		if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			player.velocity += fwd * lunge
@@ -1644,10 +1649,9 @@ func _strike_pose(k: float) -> Array:
 ## How cleanly the blade meets this enemy: 0 Glance, 1 Solid, 2 Flawless. In the weapon's sweet
 ## range and mid-arc = Flawless; one of the two (or just outside the range mid-arc) = Solid.
 func _grade(enemy: Enemy, eye: Vector3) -> int:
-	var reach := float(Game.stats.reach) * (float(_shape.reach_to) if _is_thrust() else float(_shape.get("reach_mult", 1.0)))
-	var flat := enemy.global_position + Vector3.UP * enemy.body_height * 0.5 - eye
-	var dist := maxf(flat.length() - enemy.body_radius, 0.0)
-	var f := dist / maxf(reach, 0.1)
+	var f := _reach_frac(enemy, eye)
+	if f < _jam_frac():
+		return 0                                     # jammed up close: always a Glance
 	var sw: Array = _moveset().get("sweet", SWEET)
 	var score := 0
 	if f >= float(sw[0]) and f <= float(sw[1]):
@@ -1659,6 +1663,23 @@ func _grade(enemy: Enemy, eye: Vector3) -> int:
 	if _is_thrust() or _tracked() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
 		score += 1
 	return 2 if score >= 3 else (1 if score == 2 else 0)
+
+
+## Distance from your eye to the enemy's body surface, as a fraction of this strike's reach.
+func _reach_frac(enemy: Enemy, eye: Vector3) -> float:
+	var reach := float(Game.stats.reach) * (float(_shape.reach_to) if _is_thrust() else float(_shape.get("reach_mult", 1.0)))
+	var flat := enemy.global_position + Vector3.UP * enemy.body_height * 0.5 - eye
+	var dist := maxf(flat.length() - enemy.body_radius, 0.0)
+	return dist / maxf(reach, 0.1)
+
+
+## Closer than this fraction of reach the hit is Jammed (spacing test): less damage, no hold.
+func _jam_frac() -> float:
+	return float(_moveset().get("jam", JAM_FRAC))
+
+
+func _jammed(enemy: Enemy, eye: Vector3) -> bool:
+	return _reach_frac(enemy, eye) < _jam_frac()
 
 
 ## Enemies whose body (as a box in view angles) the blade's path segment passes over.
@@ -1687,12 +1708,14 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var new_step := not _step_hit
 	if new_step:
 		_step_grade = 0
+		_step_jammed = true
 		for enemy in landed_now:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
+			_step_jammed = _step_jammed and _jammed(enemy, eye)
 		_step_hit = true
 		_string_hits += 1
 		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
-				_step_counter_kind, _bonus_mult())
+				_step_counter_kind, _bonus_mult(), _step_jammed)
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1716,6 +1739,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
+		var jammed := _jammed(enemy, eye)
+		if jammed:
+			mult *= JAM_DMG                          # too close to swing properly (spacing test)
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
 		var on_weak: bool = enemy.exposed()
@@ -1750,7 +1776,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if res.get("crit", false):
 			crit_any = true
 		if not enemy.is_dead:
-			if _can_chain() and not _sloppy:
+			# spacing test: only a clean hit (Solid or Flawless, never jammed) holds; counters always do
+			var clean := _step_counter or (not jammed and _grade(enemy, eye) >= 1)
+			if _can_chain() and not _sloppy and clean:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
@@ -1979,9 +2007,9 @@ func _surge_for(time: float = 0.0) -> float:
 	if _ctx == "grapple":
 		# Carry the reel speed along the swing direction without adding it twice.
 		d = maxf(d, player.velocity.dot(_surge_dir()) * time * (1.0 + _aff("c_carry") / 100.0))
-	if d > 0.0 and (_step_counter or _ctx == "grapple"):
-		# a counter stops at striking range of whatever is ahead where you look instead of
-		# running through it (you're often right next to it after dodging through)
+	if d > 0.0:
+		# a surge stops where the enemy ahead sits in the middle of your sweet range instead
+		# of running into its face (spacing test; it used to stop COUNTER_STOP short, counters only)
 		var eye: Vector3 = player.camera.global_position
 		var f := _surge_dir()
 		for n in player.get_tree().get_nodes_in_group("Enemy"):
@@ -1992,8 +2020,24 @@ func _surge_for(time: float = 0.0) -> float:
 			to.y = 0.0
 			if to.length() < 0.01 or f.dot(to.normalized()) < 0.85:
 				continue
-			d = minf(d, maxf(to.length() - e.body_radius - COUNTER_STOP, 0.0))
+			d = minf(d, maxf(to.length() - e.body_radius - _sweet_mid(), 0.0))
 	return d
+
+
+## A chain step's lunge: along your movement keys (flat), or forward with none held.
+func _lunge_dir() -> Vector3:
+	var inp := Input.get_vector("left", "right", "forward", "back")
+	if inp.length() < 0.2:
+		return _flat_forward()
+	var d: Vector3 = player.head.global_transform.basis * Vector3(inp.x, 0.0, inp.y)
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.01 else _flat_forward()
+
+
+## The middle of the weapon's sweet range (m from the enemy's body).
+func _sweet_mid() -> float:
+	var sw: Array = _moveset().get("sweet", SWEET)
+	return (float(sw[0]) + float(sw[1])) * 0.5 * float(Game.stats.reach)
 
 
 ## Where you look, flat.
