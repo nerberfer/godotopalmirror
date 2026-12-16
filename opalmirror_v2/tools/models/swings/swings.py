@@ -62,11 +62,11 @@ SWINGS = {
               "elbow": 0.45, "wrist": 250.0, "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
         (0.32, ("dir", -100, 3), (-0.16, -0.3, -1.12), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid right across to the left
-        (0.46, ("dir", -72, 9), (-0.02, -0.23, -1.24), 300, (0.6, 0.3, -0.7)),
-        (0.58, ("dir", -42, 15), (0.12, -0.16, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
-        (0.72, ("dir", -5, 24), (0.32, -0.07, -1.26), 300, (0.9, 0.3, -0.1)),       # and well on past it before the cut is spent
-        (0.86, ("dir", 28, 32), (0.44, 0.01, -1.21), 200, (0.9, 0.3, 0.3)),         # carried on round, the hand rolling open
-        (1.0, ("dir", 52, 38), (0.5, 0.06, -1.17), 100, (0.7, 0.3, 0.6)),           # out wide on the right
+        (0.46, ("dir", -66, 10), (0.0, -0.22, -1.25), 300, (0.6, 0.3, -0.7)),
+        (0.58, ("dir", -30, 17), (0.18, -0.14, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
+        (0.72, ("dir", 8, 26), (0.37, -0.04, -1.25), 300, (0.9, 0.3, 0.1)),        # and right on out to the far side before the cut is spent
+        (0.86, ("dir", 32, 33), (0.455, 0.03, -1.195), 200, (0.9, 0.3, 0.3)),          # carried on round, the hand rolling open
+        (1.0, ("dir", 55, 39), (0.5, 0.075, -1.16), 100, (0.7, 0.3, 0.6)),          # out wide on the right
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
@@ -161,6 +161,8 @@ SWINGS = {
     "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05, "hold": 5000,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
+        (0.1, ("dir", 45, -8), (0.42, -0.45, -0.8), 300),          # pulled straight back out of sight by the hip...
+        (0.2, ("dir", 12, 0), (0.32, -0.42, -0.6), 600, (0, -1, 0)),   # ...where the hand rolls over, front spike down
         (0.3, ("dir", -5, 8), (0.19, -0.3, -0.55), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
         (0.55, ("dir", -4, 8), (0.14, -0.22, -1.02), 1500, (0, -1, 0)),
         (0.7, ("dir", -3, 8), (0.09, -0.15, -1.5), 1500, (0, -1, 0)),  # top spike in on the crosshair
@@ -168,20 +170,20 @@ SWINGS = {
     ]},
     # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn right back and punched
     # straight out along the haft, front spike down.
-    "puncture": {"from_rest": True, "head": "pick", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "puncture": {"from_rest": True, "head": "pick", "top": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.5, -0.85, 0.0), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -5, 8), (0.2, -0.29, -0.55), 1500, (0, -1, 0)),     # drawn back, haft levelled at them
-        (0.55, ("dir", -4, 8), (0.14, -0.2, -1.05), 1500, (0, -1, 0)),
-        (0.7, ("dir", -3, 8), (0.08, -0.13, -1.54), 1500, (0, -1, 0)),     # top spike in on the crosshair
-        (1.0, ("dir", -3, 8), (0.08, -0.13, -1.5), 1500, (0, -1, 0)),     # and on a little
+        (0.3, ("dir", -27, 12), (0.57, -0.35, -1.02), 8),     # turned palm down and drawn back, the top spike pointed in at them
+        (0.55, ("dir", -26, 12), (0.43, -0.265, -1.32), 8),
+        (0.7, ("dir", -25, 12), (0.29, -0.18, -1.62), 8),     # punched out along the haft, top spike in on the crosshair
+        (1.0, ("dir", -25, 12), (0.3, -0.19, -1.58), 8),
     ]},
     # Ankle (slide): a low jab with the top spike, drawn right back and punched straight out into their legs.
-    "ankle": {"from_rest": True, "head": "pick", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "ankle": {"from_rest": True, "head": "pick", "top": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.5, -0.85, 0.0), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -6, -2), (0.22, -0.2, -0.58), 1500, (0, -1, 0)),     # drawn back, haft levelled just under the crosshair
-        (0.55, ("dir", -5, -3), (0.16, -0.18, -1.05), 1500, (0, -1, 0)),
-        (0.7, ("dir", -4, -4), (0.11, -0.16, -1.52), 1500, (0, -1, 0)),      # top spike in below the crosshair
-        (1.0, ("dir", -4, -4), (0.11, -0.16, -1.48), 1500, (0, -1, 0)),       # and on a little
+        (0.3, ("dir", -27, 2), (0.57, -0.3, -1.02), 8),       # turned palm down and drawn back, the top spike dipped at their legs
+        (0.55, ("dir", -26, 2), (0.43, -0.25, -1.32), 8),
+        (0.7, ("dir", -25, 2), (0.29, -0.2, -1.62), 8),       # punched out low, top spike in below the crosshair
+        (1.0, ("dir", -25, 2), (0.3, -0.2, -1.58), 8),
     ]},
     # Crown (air): the peck from higher up, lifted right overhead as you fall and plunged steeply down, front spike first.
     "crown": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
@@ -249,15 +251,16 @@ SWINGS = {
     ]},
     # Crescent cut (finisher): the shaft swung out level to the right and the head led flat across the whole front
     # at full reach, right to left.
-    "spear_cut": {"finisher": True, "head": "spear", "after": "overhand", "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
+    "spear_cut": {"finisher": True, "whip": True, "head": "spear", "after": "overhand", "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
                   "strike": 0.76, "fill": 0.05, "keys": [
         (0.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
         (0.15, ("dir", 12, 0), (0.3, -0.08, -1.3), 40),
         (0.3, ("dir", 40, 6), (0.46, -0.15, -1.18), 60),    # out level on the right
-        (0.48, ("dir", 22, 6), (0.34, -0.13, -1.28), 150),
-        (0.6, ("dir", -15, 6), (0.16, -0.1, -1.25), 300),   # the head flat through the crosshair
-        (0.76, ("dir", -55, 6), (-0.06, -0.08, -1.2), 300),
-        (1.0, ("dir", -85, 5), (-0.2, -0.06, -1.12), 150),  # carried level round to the left
+        (0.48, ("dir", 36, 6), (0.3, -0.13, -1.3), 150),    # the hand leads in, the head still trailing behind the wrist
+        (0.6, ("dir", 8, 6), (0.12, -0.1, -1.28), 300),     # then the wrist snaps it through the crosshair
+        (0.68, ("dir", -35, 6), (0.02, -0.09, -1.24), 300),
+        (0.76, ("dir", -68, 6), (-0.08, -0.08, -1.18), 300),
+        (1.0, ("dir", -95, 5), (-0.2, -0.06, -1.1), 150),   # carried level round to the left
     ]},
     # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
     "lunge": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
@@ -287,10 +290,10 @@ SWINGS = {
     # Stab down (down): lifted with the point tipped under, and driven steeply down in front of the feet.
     "stab_down": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -6, -33), (0.36, -0.02, -1.02), 8),     # lifted, the point tipped down
-        (0.55, ("dir", -6, -33), (0.33, -0.21, -1.31), 8),
-        (0.7, ("dir", -6, -33), (0.3, -0.4, -1.6), 8),    # driven down
-        (1.0, ("dir", -6, -35), (0.3, -0.42, -1.57), 8),
+        (0.3, ("dir", -6, -22), (0.38, 0.0, -1.02), 8),     # lifted, the point tipped down
+        (0.55, ("dir", -6, -22), (0.35, -0.11, -1.3), 8),
+        (0.7, ("dir", -6, -22), (0.32, -0.225, -1.57), 8),    # driven down
+        (1.0, ("dir", -6, -23), (0.32, -0.24, -1.54), 8),
     ]},
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
