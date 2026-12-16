@@ -206,14 +206,15 @@ SWINGS = {
         (0.7, ("dir", -25, 12), (0.32, -0.2, -1.52), 8),    # driven out along the haft, the head into them
         (1.0, ("dir", -25, 12), (0.3, -0.19, -1.58), 8),    # and on a little
     ]},
-    # Rise (slide): the head dropped low in front and swung straight up through them, an uppercut.
-    "rise": {"from_rest": True, "wrist": 250.0, "elbow": 0.8, "head": "maul", "cock": 0.3, "strike": 0.72, "keys": [
+    # Rise (slide): an uppercut in a handshake grip. The arm reaches out low with the thumb on top and the haft running
+    # on from the forearm, then the head is lifted straight up through them, the palm turned in the whole way.
+    "rise": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "head": "maul", "cock": 0.3, "strike": 0.72, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", 10, -50), (0.2, -0.3, -1.2), 8),      # the head hanging low
-        (0.5, ("dir", 5, -15), (0.16, -0.26, -1.3), 8),
-        (0.66, ("dir", 0, 25), (0.12, -0.16, -1.35), 8),    # up through the crosshair
-        (0.82, ("dir", -5, 60), (0.12, -0.02, -1.3), 8),
-        (1.0, ("dir", -8, 80), (0.14, 0.06, -1.25), 8),     # carried up high
+        (0.3, ("dir", -6, -12), (0.36, -0.5, -1.6), 8),     # reached out low, the head down in front
+        (0.5, ("dir", -4, 12), (0.3, -0.42, -1.55), 8),
+        (0.66, ("dir", -3, 38), (0.22, -0.3, -1.45), 8),    # up through the crosshair
+        (0.82, ("dir", -4, 62), (0.18, -0.18, -1.38), 8),
+        (1.0, ("dir", -5, 78), (0.16, -0.1, -1.32), 8),     # carried up high
     ]},
     # Meteor drop (air): the smash from higher up, hauled right back overhead and brought straight down.
     "meteor_drop": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
