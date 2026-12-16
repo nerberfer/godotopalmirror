@@ -36,6 +36,10 @@ HEADS = {
              "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
              "top": (0.0, 0.484, 0.0),                                  # the top spike (Weapon3D.TOP_SPIKE)
              "wrist": 250.0},                                           # a relaxed grip: the wrist kept near straight
+    # the sickle is held a little way up its short grip ("hand": metres from the model's grip point; Offhand3D.HAND_Y).
+    # Its points here are measured from the hand: the middle of the inner (cutting) edge, and the point of the blade.
+    "sickle": {"yaw": 55.0, "grip": "hammer", "hand": 0.18, "strike": (0.038, 0.400, 0.0), "top": (0.120, 0.486, 0.0),
+               "wrist": 60.0},
 }
 SWINGS = {
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
@@ -102,6 +106,71 @@ SWINGS = {
         (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 1500, (0, -1, 0)),
         (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 1500, (0, -1, 0)),  # top spike in on the crosshair
         (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 1500, (0, -1, 0)),  # and on a little
+    ]},
+    # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
+    # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
+    # leads back across, low left to high right), a reach, hook and pull in to the right hip, then one wide flat
+    # forehand sweep across the whole front.
+    "fore": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.72, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 45, 50), (0.37, 0.0, -1.24), 150, (-0.75, -0.45, -0.5)),     # raised by the right shoulder, blade back
+        (0.5, ("dir", 15, 45), (0.3, -0.02, -1.25), 250, (-0.8, -0.5, -0.3)),
+        (0.62, ("dir", -22, 18), (0.16, -0.11, -1.2), 250, (-0.8, -0.6, 0.0)),    # inner edge through the crosshair
+        (0.8, ("dir", -55, 0), (-0.02, -0.26, -1.2), 150, (-0.6, -0.7, 0.4)),
+        (1.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60, (-0.4, -0.7, 0.6)),      # drawn through to low on the left
+    ]},
+    "back": {"head": "sickle", "after": "fore", "cock": 0.32, "strike": 0.72, "keys": [
+        (0.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60),
+        (0.32, ("dir", -60, 8), (-0.14, -0.23, -1.25), 300, (0.8, 0.5, -0.3)),      # turned over, palm up, low on the left
+        (0.5, ("dir", -40, 15), (-0.1, -0.18, -1.25), 300, (0.85, 0.5, 0.0)),
+        (0.62, ("dir", 22, 20), (-0.16, -0.12, -1.2), 300, (0.8, 0.6, 0.0)),       # inner edge back across the crosshair
+        (0.8, ("dir", 50, 30), (0.1, 0.0, -1.2), 200, (0.6, 0.6, 0.5)),
+        (1.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60, (0.5, 0.5, 0.7)),           # up and out to the right
+    ]},
+    "reap": {"head": "sickle", "after": "back", "cock": 0.34, "strike": 0.74, "hit": 0.5, "keys": [
+        (0.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60),
+        (0.34, ("dir", -55, 10), (0.3, -0.05, -1.6), 250, (-0.5, -0.1, 0.85)),     # reached out past them, blade laid across
+        (0.55, ("dir", -60, 8), (0.26, -0.1, -1.4), 300, (-0.3, -0.1, 0.95)),      # hooked on, pulling
+        (0.74, ("dir", -62, 5), (0.24, -0.2, -1.15), 300, (-0.2, -0.1, 0.97)),
+        (1.0, ("dir", -55, 10), (0.3, -0.3, -1.0), 100, (-0.2, -0.1, 0.97)),       # yanked in to the right hip
+    ]},
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "cock": 0.3, "strike": 0.76, "keys": [
+        (0.0, ("dir", -55, 10), (0.3, -0.3, -1.0), 100),
+        (0.3, ("dir", 60, 22), (0.4, -0.08, -1.27), 200, (-0.5, -0.2, -0.85)),      # wound out wide on the right
+        (0.48, ("dir", 35, 22), (0.36, -0.1, -1.3), 300, (-0.9, -0.1, -0.4)),
+        (0.6, ("dir", -20, 15), (0.14, -0.1, -1.25), 300, (-1.0, -0.1, 0.0)),      # flat through the crosshair
+        (0.76, ("dir", -65, 10), (-0.12, -0.14, -1.2), 300, (-0.8, -0.1, 0.6)),
+        (1.0, ("dir", -100, 5), (-0.3, -0.2, -1.15), 100, (-0.4, -0.1, 0.9)),      # carried right round to the left
+    ]},
+    # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
+    # and left trailing behind on the left.
+    "passing": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 58, 15), (0.4, -0.12, -1.27), 15, (-0.6, -0.1, -0.8)),    # out level on the right
+        (0.48, ("dir", 30, 15), (0.34, -0.12, -1.3), 120, (-0.9, 0.0, -0.4)),
+        (0.54, ("dir", 5, 13), (0.24, -0.11, -1.28), 250, (-0.97, 0.0, -0.2)),
+        (0.6, ("dir", -20, 12), (0.14, -0.1, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the crosshair
+        (0.74, ("dir", -60, 8), (-0.1, -0.12, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -95, 0), (-0.26, -0.16, -1.1), 100, (-0.3, 0.0, 0.95)),      # trailing out behind on the left
+    ]},
+    # Hamstring (slide): swung out low on the right and cut flat across the legs, a hand above the floor.
+    "hamstring": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "hit": 0.45, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 58, 0), (0.4, -0.26, -1.27), 15, (-0.6, -0.1, -0.8)),      # out low on the right
+        (0.48, ("dir", 30, 2), (0.34, -0.27, -1.3), 120, (-0.9, 0.0, -0.4)),
+        (0.54, ("dir", 5, 2), (0.24, -0.27, -1.28), 250, (-0.97, 0.0, -0.2)),
+        (0.6, ("dir", -20, 2), (0.14, -0.27, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the legs
+        (0.74, ("dir", -60, 2), (-0.1, -0.27, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -95, 0), (-0.26, -0.28, -1.1), 100, (-0.3, 0.0, 0.95)),
+    ]},
+    # Falling reap (air): lifted high overhead, hooked steeply down the front of them and pulled in.
+    "fall_reap": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.74, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 160, 50), (0.3, 0.12, -1.2), 15, (0.0, 0.5, -0.85)),        # up and back overhead
+        (0.48, ("dir", 10, 70), (0.2, 0.12, -1.3), 120, (0.0, -0.3, -0.95)),       # over the top
+        (0.62, ("dir", -8, 18), (0.06, -0.12, -1.2), 300, (0.0, -0.95, -0.3)),     # inner edge down through the crosshair
+        (0.74, ("dir", -8, -20), (0.06, -0.3, -1.15), 300, (0.0, -0.9, 0.45)),
+        (1.0, ("dir", -5, -40), (0.1, -0.4, -1.05), 100, (0.0, -0.6, 0.8)),        # hooked down and pulled in
     ]},
 }
 
@@ -430,9 +499,11 @@ def gd_literal(name):
     rows = ['"track": {"cock": %.2f, "strike": %.2f, "hit": %.2f%s},' % (sw["cock"], sw["strike"], hit_from(name),
                                                                     ', "back": 1' if sw.get("back") else ', "top": 1' if sw.get("top") else ''),
             '"track3d": [   # authored in tools/models/swings/swings.py: camera-space grip, haft, edge, elbow; joints (ArmRig)']
+    hand = HEADS[sw["head"]].get("hand", 0.0)     # the game's keys hold the model's grip point, below the hand
     for k in keys(name):
+        g = [c - a * hand for c, a in zip(k['grip'], k['axis'])]
         rows.append('\t{"t": %.2f, "grip": %s, "axis": %s, "edge": %s, "elbow": %s, "q": [%s]},' % (
-            k['t'], v(k['grip']), v(k['axis']), v(k['edge']), v(k['elbow']), ', '.join('%.2f' % a for a in k['q'])))
+            k['t'], v(g), v(k['axis']), v(k['edge']), v(k['elbow']), ', '.join('%.2f' % a for a in k['q'])))
     return '\n'.join(rows) + '\n],'
 
 
