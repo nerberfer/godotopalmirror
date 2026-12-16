@@ -46,8 +46,6 @@ func _enable(th: String) -> void:
 					fx.affix[id] = float(db.COMBO_AFFIXES[id].max)
 				elif db.AFFIXES.has(id):
 					fx.affix[id] = float(db.AFFIXES[id][2])
-		if th in ["all", "blood"]:
-			fx.affix["lifesteal"] = 10.0
 	_game.dev_effects = fx
 	_game.recalc()
 

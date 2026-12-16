@@ -340,12 +340,9 @@ func _apply_dev_effects() -> void:
 			stats.combo[id] = float(stats.combo.get(id, 0.0)) + v
 			continue
 		match id:
-			"burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct": stats[id] += v / 100.0
-			"burn_time", "chill_time", "arc_range", "poison_cap": stats[id] += v
-			"crit": stats.crit = minf(stats.crit + v / 100.0, 0.75)
-			"crit_mult": stats.crit_mult += v / 100.0
-			"heal_kill": stats.heal_on_kill += v
-			"lifesteal": stats.lifesteal += v / 100.0
+			"burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct", "expose_pct", "siphon_pct", "blood_cap":
+				stats[id] += v / 100.0
+			"burn_time", "chill_time", "arc_range", "poison_cap", "expose_time": stats[id] += v
 
 
 # ---------------- difficulty ----------------

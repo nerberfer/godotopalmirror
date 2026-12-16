@@ -67,7 +67,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 	var eye: Vector3 = p.camera.global_position
 	var dir: Vector3 = -p.camera.global_transform.basis.z
 	var col: Color = ItemDB.spell_info(kind).color
-	var crit: bool = st.mgem == "amethyst" and randf() < float(st.crit)
+	var crit := false                       # spells don't crit (an Amethyst in the staff exposes instead)
 	var cm: float = float(st.crit_mult) if crit else 1.0
 	var first: Enemy = null
 	if kind == "spark":
@@ -229,7 +229,6 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	var atk := Attack.new(dmg * mult, p, 3.0)
 	atk.beat = mult
 	atk.crit = crit
-	var was_alive := not e.is_dead
 	e.set_meta("spell_hit", true)
 	var hp_before := e.health_component.health
 	e.take_hit(atk)
@@ -242,12 +241,8 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 		"sapphire": e.apply_chill(0.4, 2.5)
 		"topaz": e.apply_charge()
 		"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"emerald":
-			var heal: float = p.health_component.MaxHealth * float(st.mgem_amt) / 100.0
-			p.health_component.heal(heal)
-		"opal":
-			if was_alive and e.is_dead:
-				p.spell_charges = mini(p.spell_charges + 1, int(st.spell_charges))
+		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+		"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
 	if is_instance_valid(e):
 		e.remove_meta("spell_hit")
 

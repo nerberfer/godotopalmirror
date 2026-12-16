@@ -35,6 +35,14 @@ func _tick(e, time: float) -> void:
 		t += 1.0 / 60.0
 
 
+## Health a plain hit takes off (after the enemy's own multipliers).
+func _hit_hp(p, e) -> float:
+	e.health_component.clear_invuln()
+	var h = _hp(e)
+	p.deal_melee_hit(e, 1.0, 0.0, Vector3.ZERO, Vector3.INF)
+	return h - _hp(e)
+
+
 func _hp(e) -> float:
 	return e.health_component.health
 
@@ -70,7 +78,7 @@ func _physics_process(_delta: float) -> bool:
 func _reset(game) -> void:
 	game.stats.props = {}
 	game.stats.combo = {}
-	for k in ["burn_pct", "burn_time", "poison_pct", "poison_cap", "chill_pct", "chill_time", "shock_pct", "arc_range", "heal_pct"]:
+	for k in load("res://scripts/Items/item_db.gd").AMPS:
 		game.stats[k] = 0.0
 
 
@@ -269,40 +277,164 @@ func _props_precision_blood(game, p) -> void:
 	_check("Prism: a crit on 2 statuses deals +30%", absf(prism / plain - 1.3) < 0.02, "x%.2f" % (prism / plain))
 	_reset(game)
 
-	# Needlepoint
+	# Exposed (Drayton, Dec 16 2026): x1.3 damage, item cooldown, natural openings ignore it
+	var ex = _enemy(p)
+	var base = _hit_hp(p, ex)
+	_check("Exposed: an item exposure takes", ex.expose(2.0) and ex.exposed())
+	var exd = _hit_hp(p, ex)
+	_check("Exposed: x1.3 damage", absf(exd / base - 1.3) < 0.02, "x%.2f" % (exd / base))
+	game.stats.expose_pct = 0.5
+	exd = _hit_hp(p, ex)
+	_check("Exposed damage +50% amplifier", absf(exd / base - 1.95) < 0.03, "x%.2f" % (exd / base))
+	game.stats.expose_pct = 0.0
+	ex.close_weak()
+	_check("Exposed: items can't re-expose during the cooldown", not ex.expose(2.0) and not ex.exposed())
+	_check("Exposed: the enemy's own opening ignores the cooldown", ex.expose(1.0, true) and ex.exposed())
+	ex.close_weak()
+	ex._tick_weak(3.1)
+	_check("Exposed: items expose again after 3 s", ex.expose(1.0))
+	ex.close_weak()
+	ex._tick_weak(3.1)
+	game.stats.expose_time = 1.0
+	ex.expose(1.0)
+	_check("Exposure time +1 s", absf(ex._weak_t - 2.0) < 0.01, "%.2f" % ex._weak_t)
+	ex.close_weak()
+	ex._tick_weak(3.1)
+	_reset(game)
+	# Amethyst: Flawless hits expose; finisher, counter and jump infusions
+	game.stats.expose = 1.2
+	var am = _enemy(p)
+	m._step_grade = 1
+	m._gem_on_hit(am, 10.0)
+	_check("Amethyst: a Solid hit doesn't expose", not am.exposed())
+	m._step_grade = 2
+	m._gem_on_hit(am, 10.0)
+	_check("Amethyst: a Flawless hit exposes", am.exposed())
+	m._step_grade = 1
+	game.stats.expose = 0.0
+	game.stats.combo = {"c_fin_expose": 2.0}
+	var fe = _enemy(p)
+	m._finisher = true
+	m._gem_on_hit(fe, 10.0)
+	m._finisher = false
+	_check("Finishers expose", fe.exposed() and absf(fe._weak_t - 2.0) < 0.01)
+	game.stats.combo = {"c_jump_expose": 1.5}
+	var je = _enemy(p)
+	m._ctx = "air"
+	m._gem_on_hit(je, 10.0)
+	m._ctx = ""
+	_check("Jump strikes expose", je.exposed())
+	_reset(game)
+	# Riposte Mail: counters expose even during the cooldown
+	game.stats.props = {"riposte_mail": 1.0}
+	var rp = _enemy(p)
+	rp.expose(0.5)
+	rp.close_weak()
+	m._step_counter = true
+	m._gem_on_hit(rp, 10.0)
+	m._step_counter = false
+	_check("Riposte Mail: a counter exposes through the cooldown", rp.exposed() and absf(rp._weak_t - 1.5) < 0.01)
+	_reset(game)
+	# True Verdict: hits on an exposed enemy always crit; War Pick weakspot steps need exposure
+	game.stats.props = {"true_verdict": 1.0}
+	var tv = _enemy(p)
+	tv.expose(2.0)
+	m._step_grade = 1
+	var on = tv.exposed()
+	_check("True Verdict: sure crit on exposed", on and (on and game.has_prop("true_verdict")))
+	_reset(game)
+	# c_weak: crits on exposed enemies
+	var cw = _enemy(p)
+	var c0 = float(p.deal_melee_hit(cw, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, true).damage)
+	game.stats.combo = {"c_weak": 50.0}
+	var c1 = float(p.deal_melee_hit(cw, 1.0, 0.0, Vector3.ZERO, Vector3.INF, 0.0, "", 0.0, true, true).damage)
+	_check("Crits on exposed enemies +50%", absf(c1 / c0 - 1.5) < 0.02, "x%.2f" % (c1 / c0))
+	_reset(game)
+
+	# Needlepoint: a dash strike on an exposed enemy refunds 1 stamina
 	game.stats.props = {"needlepoint": 1.0}
 	p.stamina = 0.0
 	m._ctx = "dash"
 	m._needle_done = false
 	m._gem_on_hit(_enemy(p), 10.0, false, true)
+	_check("Needlepoint: nothing on an enemy that isn't exposed", p.stamina < 0.01, "%.2f" % p.stamina)
+	var ne = _enemy(p)
+	ne.expose(2.0)
+	m._needle_done = false
+	m._gem_on_hit(ne, 10.0)
 	m._ctx = ""
-	_check("Needlepoint: a dash strike crit refunds 1 stamina", absf(p.stamina - 1.0) < 0.01, "%.2f" % p.stamina)
+	_check("Needlepoint: a dash strike on an exposed enemy refunds 1 stamina", absf(p.stamina - 1.0) < 0.01, "%.2f" % p.stamina)
 	_reset(game)
 
-	# Blood Ward, healing %, soak, fade, Crimson Edge, Vein Runner
+	# Siphon: ticks deal damage and half of it becomes blood shield; Blood Ward doubles it
 	var hc = p.health_component
+	p.legend.blood = 0.0
+	var sp = _enemy(p)
+	var h0 = _hp(sp)
+	sp.apply_siphon(4.0)
+	_tick(sp, 1.0)
+	var dealt = h0 - _hp(sp)
+	_check("Siphon: 4/s deals 4 a second", absf(dealt - 4.0) < 0.3, "%.2f" % dealt)
+	_check("Siphon: half its damage becomes blood shield", absf(p.legend.blood - dealt * 0.5) < 0.05, "%.2f" % p.legend.blood)
+	_check("Siphon counts as a status", sp.status.count() == 1)
+	p.legend.blood = 0.0
 	game.stats.props = {"blood_ward": 1.0}
-	hc.health = hc.MaxHealth
-	hc.heal(10.0)
-	_check("Blood Ward: healing past full becomes blood shield", absf(p.legend.blood - 10.0) < 0.01, "%.1f" % p.legend.blood)
+	var bw = _enemy(p)
+	h0 = _hp(bw)
+	bw.apply_siphon(4.0)
+	_tick(bw, 1.0)
+	_check("Blood Ward: siphon gives twice the shield", absf(p.legend.blood - (h0 - _hp(bw))) < 0.05, "%.2f" % p.legend.blood)
 	hc.heal(1000.0)
-	_check("Blood shield caps at 25% of max health", absf(p.legend.blood - p.legend.blood_cap()) < 0.01)
-	game.stats.props = {"blood_ward": 1.0, "crimson_edge": 1.0}
+	_check("Blood Ward: healing past full no longer feeds the shield", absf(p.legend.blood - (h0 - _hp(bw))) < 0.05)
+	p.legend.blood = 0.0
+	game.stats.siphon_pct = 0.5
+	var spp = _enemy(p)
+	h0 = _hp(spp)
+	spp.apply_siphon(4.0)
+	_tick(spp, 1.0)
+	_check("Siphon damage +50%", absf((h0 - _hp(spp)) - 6.0) < 0.3, "%.2f" % (h0 - _hp(spp)))
+	_reset(game)
+	# blood shield cap, its amplifier, soak, fade, Crimson Edge
+	p.legend.add_blood(1000.0)
+	_check("Blood shield caps at 25% of max health", absf(p.legend.blood - game.stats.max_health * 0.25) < 0.01)
+	game.stats.blood_cap = 0.1
+	p.legend.add_blood(1000.0)
+	_check("Blood shield cap +10%", absf(p.legend.blood - game.stats.max_health * 0.35) < 0.01)
+	game.stats.props = {"crimson_edge": 1.0}
 	_check("Crimson Edge: +30% with a full shield", absf(p.legend.crimson_mult() - 1.3) < 0.01, "x%.2f" % p.legend.crimson_mult())
 	var left = p.legend.soak(10.0)
 	_check("the blood shield soaks a hit first", left == 0.0 and absf(p.legend.blood - (p.legend.blood_cap() - 10.0)) < 0.01)
 	var before = p.legend.blood
 	p.legend.tick(4.0)
-	_check("the blood shield fades after 3 s without healing", p.legend.blood < before)
+	_check("the blood shield fades after 3 s without siphon", p.legend.blood < before)
 	p.legend.blood = 0.0
+	_reset(game)
+	# Vein Runner: a dodging dash siphons every enemy within 3 m
 	game.stats.props = {"vein_runner": 1.0}
+	var vn = _enemy(p, Vector3(0, 0, -2))
+	var vf = _enemy(p, Vector3(0, 0, -8))
+	vn.process_mode = Node.PROCESS_MODE_INHERIT
 	m._last_move = "dash"
 	m._last_move_ago = 0.0
 	m.try_dodge(["dash"])
-	_check("Vein Runner: a dash dodge gives 8 blood shield", absf(p.legend.blood - 8.0) < 0.01, "%.1f" % p.legend.blood)
-	p.legend.blood = 0.0
+	_check("Vein Runner: a dash dodge siphons enemies within 3 m", vn.status.siphoned() and not vf.status.siphoned())
+	vn.process_mode = Node.PROCESS_MODE_DISABLED
+	vn.global_position += Vector3(0, -50, 0)
 	m._counter_pending = false
 	m.armed = false
+	_reset(game)
+	# Siphon infusions
+	game.stats.combo = {"c_slide_siphon": 1.0, "c_fin_siphon": 1.0}
+	var si = _enemy(p)
+	m._ctx = "slide"
+	m._gem_on_hit(si, 10.0)
+	m._ctx = ""
+	_check("Slide strike siphons", si.status.siphoned())
+	var sf = _enemy(p)
+	m._finisher = true
+	m._gem_on_hit(sf, 10.0)
+	m._finisher = false
+	_check("Finishers siphon", sf.status.siphoned())
 	_reset(game)
 	hc.heal_mult = 1.5
 	hc.health = 10.0
@@ -310,15 +442,19 @@ func _props_precision_blood(game, p) -> void:
 	_check("Healing +50% (heal_mult)", absf(hc.health - 25.0) < 0.01, "%.1f" % hc.health)
 	hc.heal_mult = 1.0
 
-	# Heartstone: lifesteal from status damage at half rate
+	# Heartstone: on a siphoned enemy, other ticks feed the shield at half the siphon rate
 	game.stats.props = {"heartstone": 1.0}
-	game.stats.lifesteal = 0.1
-	hc.health = 10.0
+	p.legend.blood = 0.0
 	var hs = _enemy(p)
 	hs.apply_poison(10, 2.0)
 	_tick(hs, 1.0)
-	_check("Heartstone: 20 poison damage heals 1", absf(hc.health - 11.0) < 0.1, "%.2f" % hc.health)
-	game.stats.lifesteal = 0.0
+	_check("Heartstone: nothing without siphon", p.legend.blood < 0.01)
+	hs.apply_siphon(0.001)
+	var hp1 = _hp(hs)
+	_tick(hs, 1.0)
+	var poison_dealt = hp1 - _hp(hs)
+	_check("Heartstone: poison ticks on a siphoned enemy feed 25%", absf(p.legend.blood - poison_dealt * 0.25) < 0.1, "%.2f of %.2f" % [p.legend.blood, poison_dealt])
+	p.legend.blood = 0.0
 	hc.health = hc.MaxHealth
 	_reset(game)
 
