@@ -128,21 +128,21 @@ SWINGS = {
         (0.8, ("dir", 45, 18), (0.2, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),
         (1.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),         # out to the right
     ]},
-    # Reap: a hooking chop. Out of the backhand the sickle is already high on the right: it rolls back to its own
-    # grip, lifts over the right shoulder and comes down point first through the crosshair, then draws back to the
+    # Reap: a hooking chop. Out of the backhand the sickle is already high on the right: it rolls on round in the
+    # fingers until the point faces straight down, lifts over the right shoulder and comes down point first through the crosshair, then draws back to the
     # right hip. The motion is across the screen, so it reads in first person.
-    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0), (0.3, 0.0)], "elbow": 0.4,
+    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0), (0.3, -270.0)], "elbow": 0.4,
              "cock": 0.34, "strike": 0.74, "hit": 0.5, "fill": 0.05, "keys": [
         (0.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 60),
         (0.34, ("dir", 25, 70), (0.26, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # lifted over the right shoulder
-        (0.5, ("dir", 5, 45), (0.16, 0.04, -1.3), 250, (0.0, -0.8, -0.6)),         # over the top, point first
-        (0.62, ("dir", -5, 15), (0.08, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),     # down through the crosshair
-        (0.74, ("dir", -5, -5), (0.1, -0.22, -1.2), 300, (0.0, -0.9, 0.45)),
-        (1.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 100, (0.0, -0.7, 0.7)),        # hooked in and drawn back to the right hip
+        (0.5, ("dir", 5, 45), (0.16, 0.04, -1.3), 1000, (0.0, -0.8, -0.6)),        # over the top, point first
+        (0.62, ("dir", -5, 15), (0.08, -0.1, -1.25), 1500, (0.0, -1.0, -0.1)),     # down through the crosshair, point straight down
+        (0.74, ("dir", -5, -5), (0.1, -0.22, -1.2), 1500, (0.0, -1.0, 0.1)),
+        (1.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 400, (0.0, -0.9, 0.4)),        # hooked in and drawn back to the right hip
     ]},
     # Crescent: from the hip the sickle swings out level on the right and comes through in one wide flat forehand
     # sweep across the whole front, the inner edge leading all the way.
-    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.7, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -270.0), (0.3, -360.0)], "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.7, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
         (0.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 100),
         (0.15, ("dir", 30, 0), (0.3, -0.22, -1.18), 60, (-0.6, 0.0, -0.8)),
         (0.3, ("dir", 50, 10), (0.36, -0.12, -1.25), 60, (-0.6, 0.0, -0.8)),       # out level on the right

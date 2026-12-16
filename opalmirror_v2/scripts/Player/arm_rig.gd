@@ -151,7 +151,8 @@ static func mix(a: Array, b: Array, w: float) -> Array:
 	var q := []
 	for j in 7:
 		q.append(lerpf(float(a[j]), float(b[j]), w))
-	q.append(lerpf(turn(a), turn(b), w))
+	var ta := turn(a)
+	q.append(ta + wrapf(turn(b) - ta, -180.0, 180.0) * w)   # the short way round: a full turn is no turn
 	return q
 
 
