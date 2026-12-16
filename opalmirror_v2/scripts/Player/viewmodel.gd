@@ -658,6 +658,8 @@ func combo_begin() -> void:
 	if _swing_tw and _swing_tw.is_valid():
 		_swing_tw.kill()
 	swinging = true
+	if not _combo:      # the rig stops adding the rest offset from here: the weapon carries it until the combo poses it
+		_weapon.position += rest_offset()
 	_combo = true
 
 
@@ -701,7 +703,8 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 		_x3 = Vector3(0.0, 0.0, 1.0)
 		_x_mix = 0.0
 	var ex: float = ARC_EXAGGERATE.get(Game.equipped.head.type, 1.0)
-	pos *= ex
+	var rest := rest_offset()
+	pos = rest + (pos - rest) * ex      # about the resting grip: a swing starts exactly where the weapon rests
 	rot_deg *= ex
 	_facing = facing
 	var shiver := Vector2.ZERO

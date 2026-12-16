@@ -30,7 +30,7 @@ FOV = 34.0
 # the striking point in the model's frame, and whether the swing keeps the inside of the fist off the player
 # (Weapon3D.strike_local at scale 0.9)
 HEADS = {
-    "hatchet": {"yaw": 55.0, "grip": "hammer", "strike": (0.163, 0.358, 0.0)},
+    "hatchet": {"yaw": 55.0, "grip": "hammer", "strike": (0.163, 0.358, 0.0), "wrist": 60.0},
     "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": True},
     "pick": {"yaw": 135.0, "grip": "hammer", "strike": (0.208, 0.404, 0.0),    # the hammer grip; head turned -80 on the haft
              "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
@@ -42,14 +42,36 @@ HEADS = {
                "wrist": 60.0},
 }
 SWINGS = {
+    # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
+    "cleave": {"from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 35, 62), (0.34, 0.06, -1.22), 60, (-0.5, -0.3, -0.8)),       # up by the right shoulder
+        (0.5, ("dir", 12, 50), (0.26, 0.02, -1.3), 250, (-0.6, -0.7, -0.4)),
+        (0.62, ("dir", -22, 22), (0.1, -0.1, -1.25), 300, (-0.65, -0.75, 0.0)),    # the bit down through the crosshair
+        (0.8, ("dir", -52, 4), (-0.06, -0.19, -1.2), 200, (-0.6, -0.7, 0.4)),
+        (1.0, ("dir", -66, 0), (-0.13, -0.2, -1.2), 60, (-0.4, -0.7, 0.6)),        # low on the left, still in view
+    ]},
+    # Riser: from the low left the hatchet rolls over in the fingers and cuts back up across to the high right, a
+    # rising backhand with the bit leading and the elbow out on the right.
+    "riser": {"head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, -150.0)], "palm": (-0.7, 0.1, 0.7), "elbow": 0.45,
+              "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, ("dir", -66, 0), (-0.13, -0.2, -1.2), 60),
+        (0.32, ("dir", -40, -4), (-0.22, -0.27, -1.2), 300, (0.8, 0.5, -0.3)),     # rolled over, low on the left
+        (0.5, ("dir", -18, 6), (-0.15, -0.21, -1.25), 300, (0.8, 0.6, 0.0)),
+        (0.62, ("dir", 12, 22), (-0.02, -0.14, -1.25), 300, (0.75, 0.65, 0.0)),    # up through the crosshair
+        (0.8, ("dir", 38, 42), (0.18, 0.0, -1.22), 200, (0.6, 0.6, 0.5)),
+        (1.0, ("dir", 48, 55), (0.26, 0.06, -1.22), 200, (0.6, 0.6, 0.5)),         # high on the right
+    ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
-    "splitter": {"finisher": True, "head": "hatchet", "cock": 0.22, "strike": 0.72, "keys": [
-        (0.0, (-10, -5), (0.27, -0.14, -1.2)),       # lifting out of the guard
-        (0.22, (-50, -25), (0.31, 0.02, -1.3)),     # wound up: up and back over the right shoulder
-        (0.48, (0, 18), (0.26, 0.08, -1.25)),         # over the top
-        (0.65, (40, 32), (0.17, -0.1, -1.2)),        # impact: head into the crosshair, edge first
-        (1.0, (65, 32), (0.15, -0.4, -1.32), 40),     # follow-through: on down below the view
+    "splitter": {"finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, -150.0), (0.22, -270.0)], "cock": 0.22, "strike": 0.72,
+                 "fill": 0.05, "keys": [
+        (0.0, ("dir", 48, 55), (0.26, 0.06, -1.22), 200),                          # out of the rising backhand, already high on the right
+        (0.22, ("dir", 30, 75), (0.28, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
+        (0.48, ("dir", 5, 50), (0.18, 0.06, -1.3), 250, (0.0, -0.8, -0.6)),        # over the top
+        (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
+        (0.8, ("dir", -3, -15), (0.1, -0.3, -1.22), 300, (0.0, -0.9, 0.4)),
+        (1.0, ("dir", 0, -30), (0.12, -0.42, -1.25), 40, (0.0, -0.8, 0.6)),        # follow-through: on down below the view
     ]},
     # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
     # Smash: the one-handed mace overhead, high right down through the centre.
