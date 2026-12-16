@@ -156,7 +156,7 @@ SWINGS = {
     ]},
     # Pry (pick finisher): a spear-style stab with the top spike. Out of the backhand the pick is drawn back with
     # the haft levelled at them, then driven straight out along it, top spike first.
-    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62,
+    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05, "hold": 5000,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
         (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
@@ -208,13 +208,15 @@ SWINGS = {
     ]},
     # Rise (slide): an uppercut in a handshake grip. The arm reaches out low with the thumb on top and the haft running
     # on from the forearm, then the head is lifted straight up through them, the palm turned in the whole way.
-    "rise": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "head": "maul", "cock": 0.3, "strike": 0.72, "keys": [
+    "rise": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "head": "maul", "cock": 0.3, "strike": 0.72,
+             "fill": 0.05, "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", -6, -12), (0.36, -0.5, -1.6), 8),     # reached out low, the head down in front
-        (0.5, ("dir", -4, 12), (0.3, -0.42, -1.55), 8),
-        (0.66, ("dir", -3, 38), (0.22, -0.3, -1.45), 8),    # up through the crosshair
-        (0.82, ("dir", -4, 62), (0.18, -0.18, -1.38), 8),
-        (1.0, ("dir", -5, 78), (0.16, -0.1, -1.32), 8),     # carried up high
+        (0.3, ("dir", -8, 17), (0.244, -0.67, -1.79), 8),   # reached out low, the head down in front
+        (0.45, ("dir", -8, 28), (0.237, -0.52, -1.77), 8),
+        (0.6, ("dir", -8, 40), (0.226, -0.40, -1.70), 8),   # straight up through the crosshair
+        (0.72, ("dir", -8, 56), (0.205, -0.26, -1.58), 8),
+        (0.85, ("dir", -8, 67), (0.189, -0.15, -1.47), 8),
+        (1.0, ("dir", -8, 74), (0.177, -0.06, -1.37), 8),   # carried up high
     ]},
     # Meteor drop (air): the smash from higher up, hauled right back overhead and brought straight down.
     "meteor_drop": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
@@ -596,13 +598,14 @@ def joints(name):
             gp, H, E = fk(q, C, grip)
             P = H @ _R('y', yk).T
             c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
-            c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
+            c += sw.get("hold", 800) * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
+                                                                        # ("hold": how hard; raise it to keep a stroke's line true)
             c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
             if palm is not None:     # the open palm turned to the player reads wrong: it faces away or side on
                 if hd.get("palm"):
                     c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None and t <= sw.get("palm_until", 1.0):      # ... or the way the swing turns it (for as long as it holds it so)
-                    c += 150 * (1 - float((P @ palm) @ palm_to))
+                    c += sw.get("palm_w", 150) * (1 - float((P @ palm) @ palm_to))
             c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * (((q[5] - wr0[0]) / 60) ** 2 + ((q[6] - wr0[1]) / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
@@ -704,6 +707,44 @@ def hit_from(name):
     return sw["strike"]
 
 
+WAVY = 15.0        # a stroke whose heading turns back this far (deg) against its main bend reads as wavy
+
+
+def swerve(name, ds=0.2):
+    """How far (deg) the striking point's fast stroke turns back against its main bend on screen: 0 for a straight
+    line or a plain arc, more the more it snakes. A stroke that wanders like that reads as wavy in play, so `apply`
+    and `wavy` name every swing over WAVY. Fixes: put the keys' own head positions on one line or arc, add "fill"
+    (in-between keys), raise "hold" (how hard the head is kept on its key)."""
+    import numpy as np
+    sw = SWINGS[name]
+    ks = [k for k in keys(name) if k["t"] >= sw["cock"] - 1e-6]
+    T = np.array([k["t"] for k in ks]); P = np.array([_strike_ndc(name, k) for k in ks])
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=1); sp = seg / np.diff(T)
+    i = int(np.argmax(sp)); a = b = i          # the fast part: from the top speed out to 30% of it either side
+    while a > 0 and sp[a - 1] > 0.3 * sp.max():
+        a -= 1
+    while b < len(sp) - 1 and sp[b + 1] > 0.3 * sp.max():
+        b += 1
+    Q = P[a:b + 2]; s = np.r_[0, np.cumsum(seg[a:b + 1])]
+    if s[-1] < 3 * ds:           # a stab: the point hardly moves on screen
+        return 0.0
+    g = np.linspace(0, s[-1], int(s[-1] / ds) + 1)
+    R = np.c_[np.interp(g, s, Q[:, 0]), np.interp(g, s, Q[:, 1])]
+    e = np.diff(R, axis=0); t = np.degrees(np.diff(np.unwrap(np.arctan2(e[:, 1], e[:, 0]))))
+    return float(min(t[t > 0].sum(), -t[t < 0].sum()))
+
+
+def wavy(names=None):
+    """Print each swing's swerve; returns the names over WAVY."""
+    bad = []
+    for n in (names or SWINGS):
+        w = swerve(n)
+        print("%-13s swerve %5.1f%s" % (n, w, "   <-- wavy" if w > WAVY else ""))
+        if w > WAVY:
+            bad.append(n)
+    return bad
+
+
 def clearance(name):
     """Keys whose head comes nearer the camera than HEAD_CLEAR."""
     import numpy as np
@@ -771,6 +812,9 @@ def apply():
         s = s[:m.end()] + body.rstrip('\n') + '\n' + lit.rstrip('\n') + s[end:]
     open(MOVESETS, 'w').write(s)
     arm_data()
+    bad = [n for n in SWINGS if swerve(n) > WAVY]
+    if bad:
+        print("WAVY strokes (see swerve()): " + ", ".join(bad))
 
 
 def arm_data():
@@ -894,6 +938,8 @@ if __name__ == '__main__':
         render(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 9)
     elif cmd == 'apply':
         apply()
+    elif cmd == 'wavy':
+        wavy(sys.argv[2:])
     elif cmd == 'check':
         for n in (sys.argv[2:] or SWINGS):
             print(n, "head too near the camera at %s" % clearance(n) if clearance(n) else ""); check(n)
