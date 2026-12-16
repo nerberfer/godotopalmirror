@@ -2,6 +2,7 @@ extends SceneTree
 ## Hit slash preview (Forge to opal, by multiplier): lines up Sandstone's 3D-model enemies and two sprite enemies in the sandbox,
 ## hits each through Player.deal_melee_hit with a different timing and streak, and saves the frame
 ## to QA_OUT (default /tmp/slash.png) shortly after. Also checks no white flash fired.
+## QA_STYLE=slash|chop|stab|spike|blunt draws that mark shape (HitSlash styles) on every enemy.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 -s tools/qa/slash_shot.gd
 const LINEUP := [
 	["sentry", {"timed": false, "grade": 1, "mult": 1.0}, "off the beat, x1"],
@@ -50,6 +51,8 @@ func _process(_d: float) -> bool:
 			var e = _enemies[i]
 			e.global_position.y = e.global_position.y   # stay put
 			var info: Dictionary = LINEUP[i][1].duplicate()
+			if OS.get_environment("QA_STYLE") != "":
+				info["style"] = OS.get_environment("QA_STYLE")
 			var a := deg_to_rad([-25.0, 160.0, 20.0, -150.0, 35.0][i])
 			info["dir"] = (cam.global_transform.basis.x * cos(a) + cam.global_transform.basis.y * sin(a)).normalized()
 			p.melee_slash = info

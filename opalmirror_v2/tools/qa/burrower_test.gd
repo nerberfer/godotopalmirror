@@ -107,11 +107,11 @@ func _test_burrow() -> void:
 		var hit: bool = mode in ["hit", "inside"]
 		var counter: String = mode if mode in ["jump", "dash", "slide"] else ""
 		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 9.0) == hit and m._counter_kind == counter)
-		check("exposed head " + mode, e.on_weak_spot(e.global_position + Vector3.UP * 1.4) and not e.on_weak_spot(e.global_position + Vector3.UP * 0.3) and e.beat_hold(1.0, 1.0))
+		check("exposed " + mode, e.exposed() and e.beat_hold(1.0, 1.0))
 		burrow.process(2.15)
 		check("held low " + mode, e.state_machine.current_state == burrow and body.shape.height < 1.7)
 		burrow.process(0.06)
-		check("recovered " + mode, e.state_machine.current_state != burrow and body.shape == original and is_equal_approx(e.body_height, 2.6) and not e.weak_open())
+		check("recovered " + mode, e.state_machine.current_state != burrow and body.shape == original and is_equal_approx(e.body_height, 2.6) and not e.exposed())
 
 
 func _test_sweep_and_cadence() -> void:
@@ -275,7 +275,7 @@ func _physics_process(_delta: float) -> bool:
 			print("LOCK distance=", e.distance_to_player())
 			check("full range at readable speed", e.distance_to_player() <= 2.0 and _frame - tunnel_start >= 60)
 			p.global_position.x += 4.0
-		if e.weak_open():
+		if e.exposed():
 			check("stopped where the rumble began", locked_at.distance_to(e.global_position) < 0.1)
 			quit(1 if _failed else 0)
 		elif _frame > 250:

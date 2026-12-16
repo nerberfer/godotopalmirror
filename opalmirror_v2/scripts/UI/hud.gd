@@ -132,6 +132,7 @@ func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
 	_tick_primed_spell(delta)
+	_tick_timing_hint(delta)
 	if _low_mat:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
@@ -835,9 +836,51 @@ func beat_cue(window: float) -> void:
 
 ## A click off the beat: the crosshair ring flashes faintly red.
 ## d: real seconds from the click cue when you clicked (- early, + late).
-func beat_miss(d: float = 0.0) -> void:
+## charge: a hatchet charge let go off the beat (the hint says "let go" instead of "click").
+func beat_miss(d: float = 0.0, charge: bool = false) -> void:
 	if _arcs:
 		_arcs.miss(d)
+	_timing_misses += 1
+	if _timing_misses >= TIMING_HINT_MISSES:
+		_timing_misses = 0
+		_show_timing_hint(d, charge)
+
+
+## A timed click (or a move on the beat) continued the string: the run of misses is over.
+func beat_ok() -> void:
+	_timing_misses = 0
+	if _timing_hint_t > 0.0:
+		_timing_hint_t = minf(_timing_hint_t, TIMING_HINT_FADE)    # got it: fade the hint out now
+
+
+## Timing hint (Drayton, Dec 16 2026, from the new player critique): TIMING_HINT_MISSES mistimed
+## clicks in a row show one line under the reticle saying how to time it, and whether the
+## clicks came early or late. It shows again only after another run of misses.
+const TIMING_HINT_MISSES := 3
+const TIMING_HINT_TIME := 3.5      # s on screen, fading over the last TIMING_HINT_FADE
+const TIMING_HINT_FADE := 0.6
+const C_TIMING_HINT := Color(1.0, 0.93, 0.78)
+var _timing_misses := 0
+var _timing_hint_t := 0.0
+var _timing_hint: Label
+
+func _show_timing_hint(d: float, charge: bool) -> void:
+	if _timing_hint == null:
+		return
+	var when := "Too early" if d < 0.0 else "Too late"
+	var how := "let go as the ring closes on the circle" if charge else "click as the ring meets the circle"
+	_timing_hint.text = "%s: %s" % [when, how]
+	_timing_hint.modulate.a = 1.0
+	_timing_hint.visible = true
+	_timing_hint_t = TIMING_HINT_TIME
+
+func _tick_timing_hint(delta: float) -> void:
+	if _timing_hint_t <= 0.0 or _timing_hint == null:
+		return
+	_timing_hint_t -= delta
+	_timing_hint.modulate.a = clampf(_timing_hint_t / TIMING_HINT_FADE, 0.0, 1.0)
+	if _timing_hint_t <= 0.0:
+		_timing_hint.hide()
 
 
 ## The style rank panel: right side, below the minimap, with the string list under it.
@@ -883,6 +926,14 @@ func _build_style(root: Control) -> void:
 	root.add_child(_primed_spell_label)
 	_ignore_mouse(_primed_spell_label)
 	_primed_spell_label.hide()
+	# timing hint: centred under the reticle, below the hit text
+	_timing_hint = _label("", 8, C_TIMING_HINT)
+	_timing_hint.custom_minimum_size = Vector2(240, 0)
+	_timing_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_timing_hint, Vector2(0.5, 0.5), Vector2(-120, 30))
+	root.add_child(_timing_hint)
+	_ignore_mouse(_timing_hint)
+	_timing_hint.hide()
 
 
 func _update_style(delta: float) -> void:

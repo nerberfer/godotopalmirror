@@ -109,15 +109,10 @@ func damage(attack: Attack, ignore_dash: bool = false) -> void:
 
 ## Healing is multiplied by this (the player's healing amplifier).
 var heal_mult: float = 1.0
-## Optional: called with healing past full health (the Blood Ward legendary).
-var overflow_hook: Callable
 
 func heal(amount: float) -> void:
 	if dead or amount <= 0.0:
 		return
 	amount *= heal_mult
-	var over := health + amount - MaxHealth
 	health = minf(health + amount, MaxHealth)
 	health_changed.emit(health, MaxHealth)
-	if over > 0.0 and overflow_hook.is_valid():
-		overflow_hook.call(over)

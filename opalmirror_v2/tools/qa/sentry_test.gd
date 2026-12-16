@@ -170,7 +170,7 @@ func _physics_process(delta: float) -> bool:
 		blast.process(0.7)
 		var lifting: bool = blast._body_sprite.center_offset.y > 0.0
 		var held: bool = _e.beat_hold(0.5, 1.0)
-		_check("interrupted ring resets lift and silences cue", lifting and held and blast._body_sprite.center_offset.y == 0.0 and not blast._cue.playing and not is_instance_valid(blast._wave) and not _e.weak_open())
+		_check("interrupted ring resets lift and silences cue", lifting and held and blast._body_sprite.center_offset.y == 0.0 and not blast._cue.playing and not is_instance_valid(blast._wave) and not _e.exposed())
 		_e._hold_cd = 0.0
 		_e._hold_t = 0.0
 		_place()
@@ -193,9 +193,7 @@ func _physics_process(delta: float) -> bool:
 				return false
 			_check("dodge", _dmg0 - _p.health_component.health < 0.5 and _m._counter_kind == "jump",
 					"damage=%.0f counter=%s" % [_dmg0 - _p.health_component.health, _m._counter_kind])
-			var eye: Vector3 = _e.global_position + Vector3.UP * _e.body_height * 0.59
-			_check("vent", _e.weak_open() and _e.on_weak_spot(eye) and not _e.on_weak_spot(_e.global_position + Vector3.UP * 0.3),
-					"open=%s eye=%s feet=%s" % [_e.weak_open(), _e.on_weak_spot(eye), _e.on_weak_spot(_e.global_position + Vector3.UP * 0.3)])
+			_check("vent", _e.exposed(), "exposed=%s" % _e.exposed())
 			_stage = 15
 		return false
 	if _stage == 15:
@@ -220,7 +218,7 @@ func _physics_process(delta: float) -> bool:
 		if OS.has_environment("QA_DEBUG") and (_f - _t0) % 6 == 0 and _f - _t0 < 80:
 			var to2: Vector3 = _e.global_position - _p.global_position
 			print("t=%d phase=%s ctx=%s hit=%s whiff=%s dh=%.2f pitch=%.1f armed=%s surge=%.2f" % [_f - _t0, _m.phase, _m._ctx, _m._step_hit, _m._whiffed, Vector2(to2.x, to2.z).length(), rad_to_deg((_p.camera as Node3D).rotation.x), _m.armed, _m._surge_dist])
-		if _e.weak_open():
+		if _e.exposed():
 			_vent_seen += delta
 		if _f - _t0 > 200:
 			_check("eye hit", _e.weak_hits > 0 and _e.health_component.health < _hp0,

@@ -57,15 +57,6 @@ const ELITE_TRAITS := {
 ## Potions were too common: every enemy's chance is scaled by this.
 const POTION_DROP_MULT := 0.5
 
-@export_group("Weak spot")
-## The weak spot, as a band of the body's height (0 feet .. 1 top). Hits there with a war pick
-## "weakspot" step always crit. The default (the top 30%, always open, no marker) is the old head.
-@export var weak_band := Vector2(0.7, 1.0)
-## Hidden spots open after expose_weak(). Exposure raises damage taken across the body.
-## The band still identifies the spot for War Pick precision hits.
-@export var weak_hidden := false
-
-
 @export_group("Body")
 @export var body_height: float = 2.0
 @export var body_radius: float = 0.4
@@ -599,42 +590,59 @@ func telegraph(time: float) -> void:
 	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
-# ---------------- weak spot ----------------
+# ---------------- exposed ----------------
+## Precision's status (Drayton, Dec 16 2026; it replaced weak-spot bands and headshots): an exposed
+## enemy takes EXPOSED_DAMAGE_MULT damage over the whole body (more with the exposed-damage
+## amplifier), War Pick precision steps crit on it, and a thin gold outline follows the sprite,
+## fading over the last EXPOSURE_FADE s. It never stops the enemy acting. Its own openings (Sentry
+## vent, Burrower surfacing, Toad throat) expose it as designed (`natural`); items and gems
+## (`expose`) can't expose it again for EXPOSE_CD s after an exposure ends, so it can't stay up.
 const EXPOSED_DAMAGE_MULT := 1.3
+const EXPOSE_CD := 3.0
 var _weak_t := 0.0
+var _expose_cd := 0.0
 const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
 const EXPOSURE_FADE := 0.3
 
-func weak_open() -> bool:
-	return not weak_hidden or _weak_t > 0.0
+func exposed() -> bool:
+	return _weak_t > 0.0 and not is_dead
 
-## Is a contact point (world) on the open weak spot?
-func on_weak_spot(contact: Vector3) -> bool:
-	if not weak_open():
+## Expose for `time` s (the exposure-time amplifier adds to item sources). Returns false while on
+## cooldown. `natural`: the enemy's own opening, which ignores the cooldown and the amplifier.
+func expose(time: float, natural: bool = false) -> bool:
+	if is_dead or time <= 0.0:
 		return false
-	var frac := (contact.y - global_position.y) / maxf(body_height, 0.1)
-	return frac >= weak_band.x - 0.05 and frac <= weak_band.y + 0.05
-
-## Open a hidden weak spot and outline the whole enemy during exposure.
-func expose_weak(time: float) -> void:
+	if not natural:
+		if _expose_cd > 0.0 and not exposed():
+			return false
+		time += EnemyStatus.amp("expose_time")
+	var was := exposed()
 	_weak_t = maxf(_weak_t, time)
-	if weak_hidden and _weak_t > 0.0:
-		sprite.set_outline(EXPOSURE_GOLD)
+	sprite.set_outline(EXPOSURE_GOLD)
+	if not was:
+		status.on_exposed()
+	return true
+
+## Kept for the enemy abilities' openings.
+func expose_weak(time: float) -> void:
+	expose(time, true)
 
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:
+	if _weak_t > 0.0:
+		_expose_cd = EXPOSE_CD
 	_weak_t = 0.0
-	if weak_hidden:
-		sprite.set_outline(Color.TRANSPARENT)
+	sprite.set_outline(Color.TRANSPARENT)
 
 func _tick_weak(delta: float) -> void:
+	_expose_cd = maxf(_expose_cd - delta, 0.0)
 	if _weak_t <= 0.0:
 		return
 	_weak_t -= delta
 	if _weak_t <= 0.0 or is_dead:
 		close_weak()
-	elif weak_hidden and _weak_t < EXPOSURE_FADE:
+	elif _weak_t < EXPOSURE_FADE:
 		var tint := EXPOSURE_GOLD
 		tint.a = _weak_t / EXPOSURE_FADE
 		sprite.set_outline(tint)
@@ -658,7 +666,7 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 # ---------------- damage ----------------
 
 func exposure_damage_multiplier() -> float:
-	return EXPOSED_DAMAGE_MULT if weak_hidden and _weak_t > 0.0 else 1.0
+	return EXPOSED_DAMAGE_MULT * (1.0 + EnemyStatus.amp("expose_pct")) if exposed() else 1.0
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
@@ -708,6 +716,9 @@ func apply_chill(fraction: float, time: float) -> void:
 ## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
 func apply_poison(stacks: int, dps: float) -> void:
 	status.add_poison(stacks, dps)
+
+func apply_siphon(dps: float, time: float = EnemyStatus.SIPHON_TIME) -> void:
+	status.add_siphon(dps, time)
 
 func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
 	status.add_charge(time)

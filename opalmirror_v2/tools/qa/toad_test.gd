@@ -85,7 +85,7 @@ func _physics_process(_delta: float) -> bool:
 		_check("setup", is_equal_approx(tongue.windup, 1.2) and tongue.committed and tongue.dodged_by == ["dash", "slide"]
 				and is_equal_approx(hop.windup, 1.2) and hop.dodged_by == ["jump", "dash"] and not hop.committed
 				and is_equal_approx(swipe.windup, 1.2) and swipe.dodged_by == ["jump"]
-				and is_equal_approx(_e.poise, 3.0) and _e.weak_hidden,
+				and is_equal_approx(_e.poise, 3.0) and not _e.exposed(),
 				"tongue %.1f %s, hop %.1f %s, swipe %.1f %s, poise %.1f" % [tongue.windup, tongue.dodged_by, hop.windup,
 				hop.dodged_by, swipe.windup, swipe.dodged_by, _e.poise])
 		sm.transition_to("Tongue")
@@ -145,7 +145,7 @@ func _physics_process(_delta: float) -> bool:
 		var tongue = _e.state_machine.get_node("Tongue")
 		tongue.chain_chance = 0.0
 		tongue.finish()
-		_check("without the hop, its throat opens", _e.weak_open() and _state() != "Hop", "open %s state %s" % [_e.weak_open(), _state()])
+		_check("without the hop, its throat opens", _e.exposed() and _state() != "Hop", "open %s state %s" % [_e.exposed(), _state()])
 		_e.close_weak()
 		_swipe_cases()
 		_reset()

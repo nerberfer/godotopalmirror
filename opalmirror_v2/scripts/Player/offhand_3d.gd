@@ -21,7 +21,7 @@ const ARM_N := Vector3(0.072, -0.782, -0.619)   # the forearm on a straight wris
 ## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
 ## blade in line with the forearm). The pick's head is turned on the haft (Weapon3D.HEAD_TURN), so the same yaw
 ## puts its fist where the others' is. Heads not listed keep the older turn on the haft (HAND_YAW).
-const GRIP_YAW := {"pick": 55.0, "hatchet": 55.0, "maul": 55.0, "sickle": 55.0}
+const GRIP_YAW := {"pick": 55.0, "hatchet": 55.0, "maul": 55.0, "sickle": 55.0, "spear": 90.0}
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)
@@ -156,11 +156,11 @@ func pose_q() -> Array:
 
 ## The arm posed from its joints (ArmRig: an authored swing, or a blend through the joints between swings and
 ## rest), and the weapon in its fist. Used instead of pose_hand while it drives the arm.
-func pose_rig(q: Array) -> void:
+func pose_rig(q: Array, size_k: float = 1.0) -> void:
 	if not w3d or not w3d.cam:
 		return
 	var pz := ArmRig.pose(q)
-	var s := w3d.pivot.basis.get_scale().x
+	var s := w3d.pivot.basis.get_scale().x * size_k    # size_k: undoes the 2D pose's swell under an authored swing
 	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn + ArmRig.turn(q)))
 	var H: Basis = pz.hand
 	var Pb := (H * yawb.inverse()).scaled(Vector3.ONE * s)

@@ -186,7 +186,6 @@ var _zip_to_enemy := false
 var _hook_ring := false
 var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
-var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
 const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under the launcher's eye on screen)
 # ---- staff (Arcanist off-hand) ----
@@ -269,7 +268,6 @@ func _ready():
 	health_component.health_changed.connect(func(cur, _mx): Game.health = cur)
 	health_component.block_hook = _block_check
 	legend = PlayerLegends.new(self)
-	health_component.overflow_hook = legend.overflow
 	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
@@ -1345,14 +1343,9 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	var st: Dictionary = Game.stats
 	var crit: bool = force_crit or randf() < st.crit
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
-	if _crit_next_t > 0.0:
-		# Amethyst in the grapple: the first hit after hooking someone crits
-		_crit_next_t = 0.0
-		crit = true
-		dmg = st.damage * st.crit_mult
-	if enemy.has_meta("exposed"):
+	if enemy.has_meta("parried"):
 		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
-		enemy.remove_meta("exposed")
+		enemy.remove_meta("parried")
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
 	dmg *= _momentum_mult() * mult
@@ -1361,7 +1354,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	if legend != null:
 		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
 	if crit and weak_spot:
-		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: weak-spot crits hit harder
+		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
 	if Game.player_class == "arcanist":
 		dmg *= ARCANIST_WEAPON_MULT
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
@@ -1384,8 +1377,8 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		if was_charged:
 			_topaz_arc(enemy, dmg * st.charge)
 		enemy.apply_charge()
-	if st.lifesteal > 0.0:
-		health_component.heal(dmg * st.lifesteal)
+	if float(st.get("siphon", 0.0)) > 0.0:
+		enemy.apply_siphon(float(st.siphon))          # Emerald
 	if wounded:
 		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.55
 		var away: Vector3 = center - camera.global_position
@@ -1645,10 +1638,6 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	if perfect:
 		DamageNumber.spawn(get_parent(), pos, "PERFECT", Color(0.6, 0.95, 1.0), true)
 		FX.burst(get_parent(), pos, Color(0.7, 0.95, 1.0), 16, 3.5)
-		if st.sgem == "emerald":
-			var heal: float = health_component.MaxHealth * float(st.sgem_amt) / 100.0
-			health_component.heal(heal)
-			DamageNumber.spawn(get_parent(), pos + Vector3.UP * 0.4, heal, DamageNumber.HEAL_COLOR)
 	else:
 		DamageNumber.spawn(get_parent(), pos, "BLOCK", Color(0.75, 0.8, 0.9))
 		FX.burst(get_parent(), pos, Color(0.85, 0.8, 0.7), 8, 2.0)
@@ -1657,7 +1646,7 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	if perfect:
 		if st.emblem == "parry":
 			enemy.stagger(1.6)
-			enemy.set_meta("exposed", true)
+			enemy.set_meta("parried", true)
 		elif not shot:
 			enemy.stagger(0.45)
 	if not shot and float(st.thorns) > 0.0:
@@ -1667,6 +1656,10 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 		"sapphire": enemy.apply_chill(0.4, 2.5)
 		"topaz": enemy.apply_charge()
 		"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+		"emerald": enemy.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+		"amethyst":
+			if perfect:
+				enemy.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back.
@@ -1690,10 +1683,6 @@ func on_kill() -> void:
 	var siphon := int(Game.boons.get("kill_charge", 0.0))
 	if siphon > 0 and Game.stats.staff:
 		spell_charges = mini(spell_charges + siphon, int(Game.stats.spell_charges))
-	if Game.stats.sgem == "opal":
-		guard = minf(guard + float(Game.stats.sgem_amt), float(Game.stats.guard_max))
-	if Game.stats.hgem == "opal":
-		hook_charges = mini(hook_charges + 1, int(Game.stats.hook_charges))
 
 
 # ---------------- staff ----------------
@@ -1769,7 +1758,6 @@ func _staff_spell(slot: String) -> Dictionary:
 func _update_grapple(delta: float) -> void:
 	_grapple_strike_t = maxf(0.0, _grapple_strike_t - delta)
 	var st: Dictionary = Game.stats
-	_crit_next_t = maxf(_crit_next_t - delta, 0.0)
 	if not st.grapple:
 		_hook_state = ""
 		_grapple_vis.visible = false
@@ -1965,12 +1953,10 @@ func _on_hook_enemy(e: Enemy) -> void:
 	match st.hgem:
 		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
 		"sapphire": e.apply_chill(0.4, 2.5)
-		"emerald":
-			var heal: float = health_component.MaxHealth * float(st.hgem_amt) / 100.0
-			health_component.heal(heal)
+		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
 		"topaz": e.apply_charge()
 		"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"amethyst": _crit_next_t = 2.0
+		"amethyst": e.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 func _start_zip(to_enemy: bool) -> void:
@@ -2065,8 +2051,7 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 	if _zip_to_enemy and _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
 		if st.hook == "harpoon":
 			# arrive with a strike
-			var crit: bool = randf() < float(st.crit) or _crit_next_t > 0.0
-			_crit_next_t = 0.0
+			var crit: bool = randf() < float(st.crit)
 			var dmg: float = float(st.damage) * 1.1 * (float(st.crit_mult) if crit else 1.0)
 			var atk := Attack.new(dmg, self, float(st.knockback))
 			atk.crit = crit

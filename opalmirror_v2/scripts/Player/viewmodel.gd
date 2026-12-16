@@ -450,7 +450,10 @@ func _update_3d() -> void:
 			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
 		if tw > 0.0:
 			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
-		_off.pose_rig(q)
+		# an authored swing moves the weapon through real depth: the 2D pose's own swell and shrink would push the head
+		# off the swing's line (and bend its trail), so it fades out with the swing's weight
+		var flat := WEAPON_SCALE / maxf(absf(_weapon.scale.y), 0.001)
+		_off.pose_rig(q, lerpf(1.0, flat, clampf(maxf(tw, fw), 0.0, 1.0)))
 	elif tw > 0.0 or fw > 0.0:
 		var sc := _w3d.pivot.basis.get_scale().x
 		var pos := _w3d.pivot.position
@@ -658,6 +661,8 @@ func combo_begin() -> void:
 	if _swing_tw and _swing_tw.is_valid():
 		_swing_tw.kill()
 	swinging = true
+	if not _combo:      # the rig stops adding the rest offset from here: the weapon carries it until the combo poses it
+		_weapon.position += rest_offset()
 	_combo = true
 
 
@@ -701,7 +706,8 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 		_x3 = Vector3(0.0, 0.0, 1.0)
 		_x_mix = 0.0
 	var ex: float = ARC_EXAGGERATE.get(Game.equipped.head.type, 1.0)
-	pos *= ex
+	var rest := rest_offset()
+	pos = rest + (pos - rest) * ex      # about the resting grip: a swing starts exactly where the weapon rests
 	rot_deg *= ex
 	_facing = facing
 	var shiver := Vector2.ZERO

@@ -746,9 +746,6 @@ func _refresh_style() -> void:
 
 # ---- effects: legendary properties, infusions and amplifiers without gear (Drayton, Dec 15 2026) ----
 
-## Lifesteal isn't an affix; the tab offers it for Heartstone.
-const DEV_EXTRA := {"lifesteal": ["Lifesteal %d%%", 10.0, "blood"]}
-
 func _build_effects() -> void:
 	var r: VBoxContainer = _pages["Effects"]
 	var intro := _label("Switch effects on without gear: they add to what you wear and stay until cleared. Hover one for what it does. Spawn enemies or the dummy to try them; gems are on the Items tab.", 9, C_DIM)
@@ -771,7 +768,7 @@ func _build_effects() -> void:
 		if p:
 			p.health_component.health = p.health_component.MaxHealth * 0.4
 			p.health_component.health_changed.emit(p.health_component.health, p.health_component.MaxHealth)
-		_say("Health at 40% (for healing and Blood Ward).")))
+		_say("Health at 40% (to test healing).")))
 	for th in ItemDB.THEME_ORDER:
 		var col: Color = ItemDB.theme_color(th)
 		r.add_child(_label(ItemDB.THEMES[th].name, 10, col))
@@ -799,21 +796,15 @@ func _build_effects() -> void:
 		arow.add_theme_constant_override("v_separation", 2)
 		r.add_child(arow)
 		var ids: Array = ItemDB.AFFIX_THEMES.keys().filter(func(i): return ItemDB.AFFIX_THEMES[i][0] == th)
-		for ex in DEV_EXTRA:
-			if DEV_EXTRA[ex][2] == th:
-				ids.append(ex)
 		for id in ids:
 			var v: float
 			var text: String
 			if ItemDB.COMBO_AFFIXES.has(id):
 				v = float(ItemDB.COMBO_AFFIXES[id].max)
 				text = String(ItemDB.COMBO_AFFIXES[id].text) % v
-			elif ItemDB.AFFIXES.has(id):
+			else:
 				v = float(ItemDB.AFFIXES[id][2])
 				text = String(ItemDB.AFFIXES[id][0]) % v
-			else:
-				v = float(DEV_EXTRA[id][1])
-				text = String(DEV_EXTRA[id][0]) % v
 			var role: String = ItemDB.AFFIX_THEMES[id][1] if ItemDB.AFFIX_THEMES.has(id) else "boost"
 			var b := _chip(text, col if role == "source" else col.lerp(C_TEXT, 0.5))
 			b.set_pressed_no_signal(Game.dev_effects.affix.has(id))

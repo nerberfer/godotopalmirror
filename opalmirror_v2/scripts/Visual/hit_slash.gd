@@ -13,6 +13,12 @@ class_name HitSlash
 ## more cuts). The hit grade scales it a
 ## little and a Flawless adds a glint; a finisher is a touch bigger and always rings.
 ##
+## The shape follows the attack (Drayton, Dec 16 2026, from a mockup sheet): "slash" the crescent
+## (sickle, spear finisher), "chop" a short deep wedge throwing chips (hatchet, spear falling cut),
+## "stab" a puncture star (spear thrusts, war pick jab and finisher), "spike" a driven pin with
+## cracks (war pick swings), "blunt" a shatter star (mace). WeaponMovesets.mark_for picks it.
+## Colour, size, glow, rings, flare and streaks are the same for all of them.
+##
 ## It is anchored in the world but drawn over it on the HUD's overlay (group "WorldTextLayer"),
 ## through a world-resolution pixel layer (_pixel_layer), so it always shows on top of the
 ## enemy, sprite or 3D model alike. It rides along with the enemy it was cut into.
@@ -65,6 +71,9 @@ var _opal := false
 var _flawless := false
 var _finisher := false
 var _bow := 1.0                  # which way the crescent bulges (random)
+var _style := "slash"
+var _rng := RandomNumberGenerator.new()   # fixed per mark, so its jagged shapes don't flicker
+var _seed := 0
 var _age := 0.0
 
 
@@ -119,6 +128,8 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	s._flawless = timed and grade >= 2
 	s._finisher = fin
 	s._bow = -1.0 if randf() < 0.5 else 1.0
+	s._style = str(info.get("style", "slash"))
+	s._seed = randi()
 	s.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_pixel_layer(layer).add_child(s)
 	return s
@@ -229,11 +240,27 @@ func _draw() -> void:
 	var width := len_px * (0.12 + 0.05 * t) * thin
 	if _mult >= GLOW_FROM:
 		_glow(center, ang, len_px, alpha, clampf((_mult - GLOW_FROM) / (BLAZE_FROM - GLOW_FROM), 0.15, 1.0))
-	_slash(center, ang, len_px * grow, width, reveal, alpha)
+	var tip_at := 0.46
+	_rng.seed = _seed
+	match _style:
+		"chop":
+			_chop(center, ang, len_px * grow, width, reveal, alpha)
+			tip_at = 0.3
+		"stab":
+			_stab(center, ang, len_px * grow, width, reveal, alpha)
+			tip_at = 0.0
+		"spike":
+			_spike(center, ang, len_px * grow, width, reveal, alpha)
+			tip_at = 0.0
+		"blunt":
+			_blunt(center, ang, len_px * grow, reveal, alpha)
+			tip_at = 0.0
+		_:
+			_slash(center, ang, len_px * grow, width, reveal, alpha)
 	if (_finisher or _mult >= RING_FROM) and reveal >= 1.0:
 		_ring(center, ang, len_px)
 	if _mult >= FLARE_FROM and reveal >= 1.0:
-		_flare(center + Vector2.from_angle(ang) * len_px * 0.46, len_px, alpha)
+		_flare(center + Vector2.from_angle(ang) * len_px * tip_at, len_px, alpha)
 	if _opal and reveal >= 1.0:
 		_streaks(center, len_px, alpha)
 	if _flawless and reveal >= 1.0:
@@ -348,6 +375,94 @@ func _slash(center: Vector2, ang: float, length: float, width: float, reveal: fl
 		core.append(top[i].lerp(bot[i], 0.8))
 		ccols.append(_core(us[i], alpha))
 	draw_polygon(core, ccols)
+
+
+## Chop: a short, deep wedge, fat at the bite (leading) end, with a notch where the bit sank in,
+## and chips knocked off ahead of it.
+func _chop(center: Vector2, ang: float, length: float, width: float, reveal: float, alpha: float) -> void:
+	draw_set_transform(center, ang, Vector2.ONE)
+	var l := length * 0.36 * lerpf(0.4, 1.0, reveal)
+	var w := width * 1.15
+	var body := PackedVector2Array([Vector2(-l, 0), Vector2(l * 0.3, -w), Vector2(l, -w * 0.7),
+			Vector2(l * 0.82, 0), Vector2(l, w * 0.7), Vector2(l * 0.3, w)])
+	var us := [0.0, 0.55, 1.0, 0.85, 1.0, 0.55]
+	var cols := PackedColorArray()
+	for u in us:
+		cols.append(_col(u, alpha))
+	draw_polygon(body, cols)
+	var core := PackedVector2Array([Vector2(-l * 0.6, 0), Vector2(l * 0.35, -w * 0.45),
+			Vector2(l * 0.68, 0), Vector2(l * 0.35, w * 0.45)])
+	draw_polygon(core, PackedColorArray([_core(0.1, alpha), _core(0.5, alpha), _core(0.8, alpha), _core(0.5, alpha)]))
+	if reveal < 1.0:
+		return
+	var fly := clampf((_age - DRAW_TIME) / (LIFE - DRAW_TIME), 0.0, 1.0)
+	var n := mini(3 + int(_mult), 8)
+	var q := maxf(length * 0.025, 1.0 * PIXEL_SCALE)
+	for i in n:
+		var a := _rng.randf_range(-1.1, 1.1)
+		var r := l * _rng.randf_range(1.1, 1.4) + length * 0.25 * fly
+		var p := Vector2.from_angle(a) * r + Vector2(0, length * 0.15 * fly * fly)   # they drop as they fly
+		draw_rect(Rect2(p - Vector2(q, q), Vector2(q, q) * 2.0), _col(float(i) / n, alpha * (1.0 - fly * 0.6)))
+
+
+## Stab: a puncture star: a needle along the thrust, a short cross, four thin rays and a hot pin.
+func _stab(center: Vector2, ang: float, length: float, width: float, reveal: float, alpha: float) -> void:
+	var pop := 1.0 - pow(1.0 - reveal, 2.0)
+	var l := length * 0.46 * lerpf(0.5, 1.0, pop)
+	var w := width * 0.9
+	draw_set_transform(center, ang - 0.6, Vector2.ONE)
+	draw_polygon(PackedVector2Array([Vector2(-l * 0.45, 0), Vector2(0, -w), Vector2(l, 0), Vector2(0, w)]),
+			PackedColorArray([_col(0.0, alpha), _col(0.3, alpha), _col(0.6, alpha), _col(0.3, alpha)]))
+	draw_polygon(PackedVector2Array([Vector2(0, -l * 0.45), Vector2(w * 0.8, 0), Vector2(0, l * 0.45), Vector2(-w * 0.8, 0)]),
+			PackedColorArray([_col(0.75, alpha), _col(0.6, alpha), _col(0.75, alpha), _col(0.9, alpha)]))
+	var lw := maxf(length * 0.012, 1.0 * PIXEL_SCALE)
+	for i in 4:
+		var d := Vector2.from_angle(PI * 0.25 + PI * 0.5 * i)
+		draw_line(d * w * 1.6, d * l * 0.42, _col(0.25 * i, alpha), lw)
+	draw_circle(Vector2.ZERO, maxf(w * 0.7, 1.5 * PIXEL_SCALE), _core(0.5, alpha))
+
+
+## Spike: a short driven streak ending in a pin, with jagged cracks spreading out of the point.
+func _spike(center: Vector2, ang: float, length: float, width: float, reveal: float, alpha: float) -> void:
+	draw_set_transform(center, ang, Vector2.ONE)
+	var l := length * 0.28
+	var w := width * 0.8
+	draw_polygon(PackedVector2Array([Vector2(-l, -w * 0.3), Vector2(0, -w), Vector2(w * 0.6, 0), Vector2(0, w), Vector2(-l, w * 0.3)]),
+			PackedColorArray([_col(0.0, alpha * 0.7), _col(0.5, alpha), _col(0.7, alpha), _col(0.5, alpha), _col(0.0, alpha * 0.7)]))
+	var n := mini(4 + int(_mult), 9)
+	var grow := clampf(reveal * 1.4 - 0.2, 0.0, 1.0)
+	var lw := maxf(length * 0.02, 1.0 * PIXEL_SCALE)
+	for i in n:
+		var a := _rng.randf_range(-2.4, 2.4)   # mostly forward, away from where it came from
+		var p := Vector2.ZERO
+		for j in 3:
+			a += _rng.randf_range(-0.5, 0.5)
+			var q := p + Vector2.from_angle(a) * length * _rng.randf_range(0.07, 0.12) * grow
+			draw_line(p, q, _col(float(i) / n, alpha), lw)
+			p = q
+	draw_circle(Vector2.ZERO, maxf(w * 0.8, 1.5 * PIXEL_SCALE), _core(0.5, alpha))
+
+
+## Blunt: an uneven shatter star, squashed along the blow, punching out with a small overshoot.
+func _blunt(center: Vector2, ang: float, length: float, reveal: float, alpha: float) -> void:
+	var pop := reveal * (1.0 + 0.25 * sin(PI * reveal))
+	var r0 := length * 0.36 * pop
+	draw_set_transform(center, ang, Vector2(1.0, 0.72))
+	var n := 9
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in n * 2:
+		var a := PI * i / n + _rng.randf_range(-0.12, 0.12)
+		var r := r0 * (_rng.randf_range(0.85, 1.15) if i % 2 == 0 else _rng.randf_range(0.3, 0.42))
+		pts.append(Vector2.from_angle(a) * r)
+		cols.append(_col(float(i) / (n * 2), alpha))
+	draw_polygon(pts, cols)
+	var inner := PackedVector2Array()
+	var icols := PackedColorArray()
+	for i in pts.size():
+		inner.append(pts[i] * 0.45)
+		icols.append(_core(float(i) / pts.size(), alpha))
+	draw_polygon(inner, icols)
 
 
 func _col(u: float, alpha: float) -> Color:
