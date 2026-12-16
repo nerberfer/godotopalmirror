@@ -153,8 +153,8 @@ var streak := 0                  # timed steps in a row (0 = none)
 const GRADE_NAMES := ["Glance", "Solid", "Flawless"]
 const GRADE_LINK := [0.0, 0.5, 1.0]
 const SWEET := [0.5, 0.9]         # default sweet range, x reach
-const JAM_FRAC := 0.35            # spacing test: closer than this share of reach a hit is Jammed...
-const JAM_DMG := 0.7              # ...and does this much damage (and never holds)
+const JAM_FRAC := 0.35            # spacing test: closer than this share of reach is always a Glance
+const GLANCE_DMG := 0.7           # spacing test: a Glance does this much damage (and never holds)
 const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
 const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
@@ -195,7 +195,6 @@ func _whiff() -> void:
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
-var _step_jammed := false        # every enemy this step hit was too close (JAM_FRAC)
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
 var _clock := 0.0                # step time since this step began (paused by hit-stop), for the approach ring
@@ -1651,7 +1650,7 @@ func _strike_pose(k: float) -> Array:
 func _grade(enemy: Enemy, eye: Vector3) -> int:
 	var f := _reach_frac(enemy, eye)
 	if f < _jam_frac():
-		return 0                                     # jammed up close: always a Glance
+		return 0                                     # too close to swing properly: always a Glance
 	var sw: Array = _moveset().get("sweet", SWEET)
 	var score := 0
 	if f >= float(sw[0]) and f <= float(sw[1]):
@@ -1673,13 +1672,9 @@ func _reach_frac(enemy: Enemy, eye: Vector3) -> float:
 	return dist / maxf(reach, 0.1)
 
 
-## Closer than this fraction of reach the hit is Jammed (spacing test): less damage, no hold.
+## Closer than this fraction of reach a hit is always a Glance (spacing test).
 func _jam_frac() -> float:
 	return float(_moveset().get("jam", JAM_FRAC))
-
-
-func _jammed(enemy: Enemy, eye: Vector3) -> bool:
-	return _reach_frac(enemy, eye) < _jam_frac()
 
 
 ## Enemies whose body (as a box in view angles) the blade's path segment passes over.
@@ -1708,14 +1703,12 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var new_step := not _step_hit
 	if new_step:
 		_step_grade = 0
-		_step_jammed = true
 		for enemy in landed_now:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
-			_step_jammed = _step_jammed and _jammed(enemy, eye)
 		_step_hit = true
 		_string_hits += 1
 		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
-				_step_counter_kind, _bonus_mult(), _step_jammed)
+				_step_counter_kind, _bonus_mult())
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1739,9 +1732,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
-		var jammed := _jammed(enemy, eye)
-		if jammed:
-			mult *= JAM_DMG                          # too close to swing properly (spacing test)
+		var glance := _grade(enemy, eye) == 0
+		if glance:
+			mult *= GLANCE_DMG                       # a poorly spaced hit lands light (spacing test)
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
 		var on_weak: bool = enemy.exposed()
@@ -1776,8 +1769,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if res.get("crit", false):
 			crit_any = true
 		if not enemy.is_dead:
-			# spacing test: only a clean hit (Solid or Flawless, never jammed) holds; counters always do
-			var clean := _step_counter or (not jammed and _grade(enemy, eye) >= 1)
+			# spacing test: only a clean hit (Solid or Flawless) holds; counters always do
+			var clean := _step_counter or not glance
 			if _can_chain() and not _sloppy and clean:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)

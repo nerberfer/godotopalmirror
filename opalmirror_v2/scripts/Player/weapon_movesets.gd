@@ -1675,7 +1675,7 @@ static func mark_for(head: String, shape: String) -> String:
 const MOVESETS := {
 	"hatchet": {
 		"tempo": 0.4, "beat": 0.8,   # balanced
-		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is Jammed (spacing test)
+		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		"air_hang": true,
 		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
 		"flip_specials": true,
@@ -1697,7 +1697,7 @@ const MOVESETS := {
 
 	"maul": {   # shown as "Mace"
 		"tempo": 0.5, "beat": 1.05,   # heavy, slow beat, but a snappier swing than the light weapons
-		"sweet": [0.45, 0.85], "jam": 0.2,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is Jammed (spacing test)
+		"sweet": [0.45, 0.85], "jam": 0.2,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Impact: crush and scatter groups. Smash (high right -> low centre) -> Haymaker (drawn back
 		# right, flat across to far left) -> Earthshaker (heaved up and over from the left, slammed
 		# down with a shockwave ring all round you; replaces the 360 spin).
@@ -1725,7 +1725,7 @@ const MOVESETS := {
 	},
 	"sickle": {
 		"tempo": 0.42, "beat": 0.7,   # the quickest beat
-		"sweet": [0.65, 1.0], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is Jammed (spacing test)
+		"sweet": [0.65, 1.0], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> hook (reaches
 		# out, pulls in to the right hip) -> crescent (winds out right, flat sweep across, ring all round).
 		# Specials flip to start on the side the blade is on, so they flow from any step. The
@@ -1757,7 +1757,7 @@ const MOVESETS := {
 	},
 	"spear": {
 		"tempo": 0.4, "beat": 0.85,   # steady thrusts
-		"sweet": [0.7, 1.0], "jam": 0.45,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is Jammed (spacing test)
+		"sweet": [0.7, 1.0], "jam": 0.45,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reach: keep them at the tip. Thrusts all go to the centre, so variety comes from the
 		# grip: jab (underhand, from the hip) -> overhand (from the shoulder, down from above)
 		# -> cut (the head leads a wide slash at full reach, pushing them back out to the tip).
@@ -1787,7 +1787,7 @@ const MOVESETS := {
 	},
 	"pick": {
 		"tempo": 0.4, "beat": 0.9,   # deliberate
-		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is Jammed (spacing test)
+		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Precision. Works up and down like mining: peck (high right -> low centre), cross (high
 		# left -> low centre), pry (low centre -> up and back to high right, where peck starts).
 		"air_hang": true,

@@ -1037,7 +1037,7 @@ func _flush_string() -> void:
 ## `counter`: what set up a counter step ("dash"/"jump"/"slide" dodge, "block"), else "".
 ## `mult`: the string's running multiplier (only climbs while the string lasts); `bonus`: this
 ## hit's one-off finisher / dodge counter bonus on top, shown apart as "+N%".
-func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "", bonus: float = 1.0, jammed: bool = false) -> void:
+func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: float = 1.0, grade: int = 1, counter: String = "", bonus: float = 1.0) -> void:
 	if _combo_list == null:
 		return
 	_flush_string()
@@ -1069,9 +1069,7 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		text += "  Finisher"
 	if bonus > 1.001:
 		text += "  " + MeleeCombo.bonus_text(bonus)
-	if jammed:
-		text += "  Jammed"                         # too close to swing properly (spacing test)
-	elif grade != 1:
+	if grade != 1:
 		text += "  " + String(MeleeCombo.GRADE_NAMES[grade])
 	_combo_pop.text = text
 	_combo_pop.add_theme_color_override("font_color", C_STYLE if finisher else (C_OPAL if special else C_STYLE_DIM))
