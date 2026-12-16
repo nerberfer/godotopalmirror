@@ -160,6 +160,64 @@ SWINGS = {
         (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 1500, (0, -1, 0)),  # top spike in on the crosshair
         (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 1500, (0, -1, 0)),  # and on a little
     ]},
+    # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn back short and punched
+    # straight out along the haft, front spike down.
+    "puncture": {"from_rest": True, "head": "pick", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -5, 8), (0.22, -0.28, -0.9), 1500, (0, -1, 0)),     # drawn back, haft levelled at them
+        (0.55, ("dir", -4, 8), (0.14, -0.2, -1.15), 1500, (0, -1, 0)),
+        (0.7, ("dir", -3, 8), (0.08, -0.13, -1.4), 1500, (0, -1, 0)),     # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.07, -0.12, -1.5), 1500, (0, -1, 0)),     # and on a little
+    ]},
+    # Ankle (slide): reached out low past their legs with the back spike turned toward you, then yanked back in.
+    "ankle": {"from_rest": True, "head": "pick", "back": True, "cock": 0.3, "strike": 0.74, "hit": 0.45, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 8, 0), (0.14, -0.3, -1.5), 300, (0.0, 0.2, 1.0)),     # reached out low, the hook facing back
+        (0.5, ("dir", 6, -5), (0.12, -0.34, -1.5), 400, (0.0, 0.2, 1.0)),   # hooked on behind the legs
+        (0.74, ("dir", 10, 0), (0.22, -0.34, -1.2), 400, (0.0, 0.3, 1.0)),  # yanked back
+        (1.0, ("dir", 15, 10), (0.3, -0.3, -1.05), 150, (0.0, 0.4, 1.0)),   # in to the right hip
+    ]},
+    # Crown (air): the peck from higher up, lifted right overhead as you fall and plunged steeply down, front spike first.
+    "crown": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
+        (0.0, (-10, -5), (0.27, -0.14, -1.2)),
+        (0.2, (-65, -20), (0.3, 0.06, -1.2)),
+        (0.45, (0, 18), (0.26, 0.1, -1.25)),
+        (0.62, (45, 32), (0.16, -0.1, -1.2)),
+        (1.0, (72, 32), (0.14, -0.44, -1.3), 40),
+    ]},
+    # Piton (down): a short lift and the spike driven straight down out of the bottom of the view.
+    "piton": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
+        (0.0, (-10, -5), (0.27, -0.14, -1.2)),
+        (0.2, (-50, -20), (0.28, 0.0, -1.2)),
+        (0.45, (0, 18), (0.24, 0.04, -1.25)),
+        (0.62, (50, 32), (0.16, -0.16, -1.2)),
+        (1.0, (78, 32), (0.14, -0.52, -1.25), 40),
+    ]},
+    # Mace movement attacks. Battering (dash): drawn back to the hip and rammed straight out, head first.
+    "battering": {"from_rest": True, "wrist": 60.0, "elbow": 0.55, "head": "maul", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.3, ("dir", -5, 10), (0.24, -0.3, -0.95), 8),     # drawn back, haft levelled at them
+        (0.55, ("dir", -4, 8), (0.16, -0.24, -1.15), 8),
+        (0.7, ("dir", -3, 6), (0.1, -0.2, -1.35), 8),       # the head into them
+        (1.0, ("dir", -3, 6), (0.09, -0.19, -1.45), 8),     # and on a little
+    ]},
+    # Rise (slide): the head dropped low in front and swung straight up through them, an uppercut.
+    "rise": {"from_rest": True, "wrist": 60.0, "elbow": 0.55, "head": "maul", "cock": 0.3, "strike": 0.72, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.3, ("dir", 10, -50), (0.2, -0.3, -1.2), 8),      # the head hanging low
+        (0.5, ("dir", 5, -15), (0.16, -0.26, -1.3), 8),
+        (0.66, ("dir", 0, 25), (0.12, -0.16, -1.35), 8),    # up through the crosshair
+        (0.82, ("dir", -5, 60), (0.12, -0.02, -1.3), 8),
+        (1.0, ("dir", -8, 80), (0.14, 0.06, -1.25), 8),     # carried up high
+    ]},
+    # Meteor drop (air): the smash from higher up, hauled right back overhead and brought straight down.
+    "meteor_drop": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.24, ("dir", 158, 55), (0.36, 0.06, -1.3), 8),    # up and back over the right shoulder
+        (0.48, (0, 18), (0.28, 0.12, -1.35), 8),            # over the top
+        (0.66, (62, 24), (0.17, -0.25, -1.35), 8),          # impact on the crosshair
+        (1.0, (88, 26), (0.14, -0.52, -1.4), 8),            # carried on down
+    ]},
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
     # leads back across, low left to high right), a reach, hook and pull in to the right hip, then one wide flat
