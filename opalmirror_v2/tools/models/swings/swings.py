@@ -75,6 +75,35 @@ SWINGS = {
         (0.8, ("dir", -3, -15), (0.1, -0.3, -1.22), 300, (0.0, -0.9, 0.4)),
         (1.0, ("dir", 0, -30), (0.12, -0.42, -1.25), 40, (0.0, -0.8, 0.6)),        # follow-through: on down below the view
     ]},
+    # Hatchet movement attacks. Running cut (dash): held out level on the right as you run in, chopped flat across them
+    # at chest height, the bit leading, and carried round behind on the left.
+    "running_cut": {"from_rest": True, "head": "hatchet", "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 58, 15), (0.4, -0.12, -1.27), 15, (-0.6, -0.1, -0.8)),      # out level on the right
+        (0.48, ("dir", 30, 15), (0.34, -0.12, -1.3), 120, (-0.9, 0.0, -0.4)),
+        (0.6, ("dir", -20, 12), (0.14, -0.1, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the crosshair
+        (0.74, ("dir", -60, 8), (-0.1, -0.12, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -95, 0), (-0.26, -0.16, -1.1), 100, (-0.3, 0.0, 0.95)),      # trailing out behind on the left
+    ]},
+    # Hock (slide): from the right hip, a short chop slanting down across the legs to the low left.
+    "hock": {"from_rest": True, "head": "hatchet", "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 50, 35), (0.38, -0.1, -1.25), 30, (-0.6, -0.3, -0.7)),      # cocked at the right hip
+        (0.5, ("dir", 20, 22), (0.3, -0.16, -1.3), 200, (-0.85, -0.4, -0.3)),
+        (0.62, ("dir", -20, 2), (0.14, -0.26, -1.28), 300, (-0.9, -0.45, 0.0)),    # slanting down across the legs
+        (0.78, ("dir", -55, -12), (-0.06, -0.34, -1.2), 300, (-0.8, -0.45, 0.4)),
+        (1.0, ("dir", -75, -18), (-0.18, -0.38, -1.15), 100, (-0.5, -0.4, 0.75)),  # low on the left
+    ]},
+    # Felling (air): hauled right back overhead as you fall, rolled a quarter turn so the bit faces down, and driven
+    # straight down through the crosshair and on below the view.
+    "felling": {"from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 40, 80), (0.3, 0.14, -1.18), 60, (0.0, -0.3, -0.95)),        # right back over the right shoulder
+        (0.5, ("dir", 5, 50), (0.2, 0.08, -1.3), 250, (0.0, -0.8, -0.6)),          # over the top
+        (0.65, ("dir", -3, 12), (0.1, -0.12, -1.28), 300, (0.0, -0.95, -0.3)),     # the bit into the crosshair
+        (0.8, ("dir", -3, -20), (0.1, -0.34, -1.22), 300, (0.0, -0.9, 0.4)),
+        (1.0, ("dir", 0, -35), (0.12, -0.46, -1.25), 40, (0.0, -0.8, 0.6)),        # on down below the view
+    ]},
     # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
     # Smash: the one-handed mace overhead, high right down through the centre.
     "slam": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
