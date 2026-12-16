@@ -1,14 +1,13 @@
 class_name PlayerLegends
 extends RefCounted
 ## The player's side of the legendary properties (ItemDB.LEGENDARY_PROPS) that aren't combo hits:
-## the blood shield (Blood Ward, Vein Runner, Crimson Edge), ground trails (Ember Wake, Toxic Wake,
+## the blood shield (filled by Siphon ticks, EnemyStatus; Crimson Edge reads it), ground trails (Ember Wake, Toxic Wake,
 ## Glacial Run; GroundZone), Cinder Step and Frostglide. MeleeCombo handles the hit-based ones.
 ## Never on taking a hit, never poise or holds.
 
 const BLOOD_CAP := 0.25          # of max health
 const BLOOD_FADE := 0.04         # of max health a second, after BLOOD_IDLE without healing
 const BLOOD_IDLE := 3.0
-const VEIN_BLOOD := 8.0
 const CRIMSON_MAX := 0.3
 const CINDER_MULT := 1.5
 const CINDER_TIME := 3.0
@@ -36,12 +35,7 @@ func _init(owner: Player) -> void:
 # ---------------- blood shield ----------------
 
 func blood_cap() -> float:
-	return float(Game.stats.max_health) * BLOOD_CAP
-
-## HealthComponent.overflow_hook: healing past full.
-func overflow(over: float) -> void:
-	if Game.has_prop("blood_ward"):
-		add_blood(over)
+	return float(Game.stats.max_health) * (BLOOD_CAP + float(Game.stats.get("blood_cap", 0.0)))
 
 func add_blood(n: float) -> void:
 	if n <= 0.0:

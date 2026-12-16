@@ -26,6 +26,12 @@ const C_POISON := Color(0.45, 0.85, 0.3)
 const C_CHILL := Color(0.55, 0.78, 1.0)
 const C_FREEZE := Color(0.7, 0.9, 1.25)
 const C_CHARGE := Color(1.0, 0.9, 0.35)
+const C_SIPHON := Color(0.95, 0.32, 0.42)
+const SIPHON_TIME := 4.0
+## Siphon (Blood's status, Drayton Dec 16 2026): a steady drain, never a build-up and burst. This
+## much of each tick's damage goes into the player's blood shield (Blood Ward doubles it).
+const SIPHON_SHIELD := 0.5
+const HEARTSTONE_SHIELD := 0.25    # Heartstone: other statuses' ticks on a siphoned enemy feed it too
 const REACTIONS := {
 	"toxic_flare": {"name": "Toxic Flare", "color": Color(0.85, 0.75, 0.2)},
 	"thermal_shock": {"name": "Thermal Shock", "color": Color(1.0, 0.6, 0.75)},
@@ -52,6 +58,9 @@ var _react_cd := {}
 var _serial := 0                   # the string that last applied a status (its ticks score for it)
 var _fx_t := 0.0
 var burn_peak := 0.0               # the strongest single burn while burning (Wildfire's cap)
+var siphon_t := 0.0
+var siphon_dps := 0.0
+var _siphon_tick := 0.0
 
 
 func _init(owner: Enemy) -> void:
@@ -63,10 +72,30 @@ func poisoned() -> bool: return poison_stacks > 0 and poison_t > 0.0
 func chilled() -> bool: return chill_t > 0.0
 func charged() -> bool: return charge_t > 0.0
 func frozen() -> bool: return freeze_t > 0.0
+func siphoned() -> bool: return siphon_t > 0.0
+func exposed() -> bool: return e.exposed()
 
-## How many of the four statuses are on it (for the Prism Amethyst later).
+## How many statuses are on it (Prism).
 func count() -> int:
-	return int(burning()) + int(poisoned()) + int(chilled()) + int(charged())
+	return int(burning()) + int(poisoned()) + int(chilled()) + int(charged()) + int(siphoned()) + int(exposed())
+
+
+## Siphon: damage a second for `time` s (the stronger kept, the time refreshed).
+func add_siphon(dps: float, time: float = SIPHON_TIME) -> void:
+	if e.is_dead or dps <= 0.0:
+		return
+	if not siphoned():
+		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_SIPHON, 8, 2.0, 0.08, -1.0, 0.4)
+		siphon_dps = 0.0
+	siphon_dps = maxf(siphon_dps, dps)
+	siphon_t = maxf(siphon_t, time)
+	_mark_string()
+
+
+## Enemy.expose calls this when an exposure starts.
+func on_exposed() -> void:
+	_mark_string()
+	FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.4, Enemy.EXPOSURE_GOLD, 10, 2.5, 0.08, 0.5, 0.35)
 
 
 # ---------------- applying ----------------
@@ -220,6 +249,14 @@ func tick(delta: float) -> void:
 			var d := burn_dps * TICK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
 			_dot(d, DamageNumber.BURN_COLOR)
 			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
+	if siphon_t > 0.0:
+		siphon_t -= delta
+		_siphon_tick -= delta
+		if _siphon_tick <= 0.0:
+			_siphon_tick = TICK
+			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
+			_dot(d, C_SIPHON, true)
+			FX.burst(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
 	if poisoned():
 		# Numbing Venom: poison lasts twice as long on a chilled enemy
 		poison_t -= delta * (0.5 if chilled() else 1.0)
@@ -249,8 +286,9 @@ func poison_tick() -> float:
 	return poison_dps * poison_stacks * TICK * (1.0 + amp("poison_pct")) * e.exposure_damage_multiplier()
 
 
-## A damage-over-time tick: no link, no hold; scores for the string that applied it.
-func _dot(d: float, col: Color) -> void:
+## A damage-over-time tick: no link, no hold; scores for the string that applied it. A Siphon
+## tick fills the player's blood shield; with Heartstone, other ticks on a siphoned enemy do too.
+func _dot(d: float, col: Color, siphon: bool = false) -> void:
 	if d <= 0.0 or e.is_dead:
 		return
 	var hp_was: float = e.health_component.health
@@ -258,11 +296,14 @@ func _dot(d: float, col: Color) -> void:
 	e.health_component.damage(Attack.new(d, null, 0.0))
 	var dealt: float = hp_was - e.health_component.health
 	_score(dealt)
-	if prop("heartstone") and dealt > 0.0:          # lifesteal from status damage, at half rate
-		var p := e.player
-		var ls := float(Game.stats.get("lifesteal", 0.0))
-		if p != null and is_instance_valid(p) and ls > 0.0:
-			p.health_component.heal(dealt * ls * 0.5)
+	var share := 0.0
+	if siphon:
+		share = SIPHON_SHIELD
+	elif siphoned() and prop("heartstone"):
+		share = HEARTSTONE_SHIELD
+	var p := e.player
+	if share > 0.0 and dealt > 0.0 and p != null and is_instance_valid(p) and p.legend != null:
+		p.legend.add_blood(dealt * share * (2.0 if prop("blood_ward") else 1.0))
 
 
 func _score(dealt: float) -> void:

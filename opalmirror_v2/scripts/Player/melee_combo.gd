@@ -915,7 +915,9 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		_counter_kind = kind
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
-		player.legend.add_blood(PlayerLegends.VEIN_BLOOD)
+		# Vein Runner: a dodging dash or slide siphons every enemy within LEG_RADIUS
+		for o in _near(player.global_position, LEG_RADIUS, null):
+			o.apply_siphon(_siphon_dps())
 	return true
 
 
@@ -1715,8 +1717,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var contact := _contact_point(enemy, eye, b)
-		# War pick precision crits use the weak spot. Exposure damage is handled by Enemy.
-		var on_weak: bool = enemy.on_weak_spot(contact)
+		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
+		var on_weak: bool = enemy.exposed()
 		var head_hit: bool = on_weak and _step.get("weakspot", false)
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
@@ -1730,10 +1732,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var was_chilled: bool = enemy.status.chilled()
-		# legendary sure crits: True Verdict (Flawless), Riposte Mail (counters), Shatterpoint (a
-		# finisher on a chilled enemy)
-		var sure: bool = head_hit or (_step_grade == 2 and Game.has_prop("true_verdict")) \
-				or (_step_counter and Game.has_prop("riposte_mail")) \
+		# legendary sure crits: True Verdict (any hit on an exposed enemy), Shatterpoint (a finisher
+		# on a chilled enemy)
+		var sure: bool = head_hit or (on_weak and Game.has_prop("true_verdict")) \
 				or (_finisher and was_chilled and Game.has_prop("shatterpoint"))
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
@@ -1763,7 +1764,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if float(_step.get("slow", 0.0)) > 0.0:
 				enemy.apply_slow(float(_step.slow), 2.0)
 			if _step.get("expose", false):
-				enemy.set_meta("exposed", true)
+				enemy.set_meta("parried", true)
 	if _finisher:
 		for enemy in landed_now:
 			if not enemy.is_dead:
@@ -1807,10 +1808,37 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 ## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026), infusions (status
 ## sources on weapon parts) and the hit-based legendary properties (ItemDB.LEGENDARY_PROPS): combo
 ## events, never poise or holds. Per enemy hit.
+const RIPOSTE_EXPOSE := 1.5     # Riposte Mail: counters expose for this long (ignoring the cooldown)
+
+## Siphon's damage a second for infusions and legendaries (ItemDB.compute_stats).
+func _siphon_dps() -> float:
+	var d := float(Game.stats.get("siphon_dps", 0.0))
+	return d if d > 0.0 else ItemDB.STATUS_BASE.siphon * float(Game.stats.get("dmg_scale", 1.0))
+
+
 func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool = false) -> void:
 	if enemy.is_dead:
 		return
 	var jump := _ctx in ["air", "down"]
+	var was_exposed := enemy.exposed()
+	# Amethyst (built in): Flawless hits expose; Siphon and Exposed infusions; Riposte Mail
+	var st0: Dictionary = Game.stats
+	if _step_grade == 2 and float(st0.get("expose", 0.0)) > 0.0:
+		enemy.expose(float(st0.expose))
+	if _finisher and _aff("c_fin_expose") > 0.0:
+		enemy.expose(_aff("c_fin_expose"))
+	if _step_counter and _aff("c_counter_expose") > 0.0:
+		enemy.expose(_aff("c_counter_expose"))
+	if jump and _aff("c_jump_expose") > 0.0:
+		enemy.expose(_aff("c_jump_expose"))
+	if _step_counter and Game.has_prop("riposte_mail"):
+		enemy.expose(RIPOSTE_EXPOSE, true)
+	if _ctx == "slide" and _aff("c_slide_siphon") > 0.0:
+		enemy.apply_siphon(_siphon_dps(), _aff("c_slide_siphon"))
+	if _finisher and _aff("c_fin_siphon") > 0.0:
+		enemy.apply_siphon(_siphon_dps(), _aff("c_fin_siphon"))
+	if _step_counter and _step_counter_kind != "block" and _aff("c_counter_siphon") > 0.0:
+		enemy.apply_siphon(_siphon_dps(), _aff("c_counter_siphon"))
 	if _finisher and _aff("c_ignite") > 0.0:
 		enemy.apply_burn(dmg * _aff("c_ignite") / 100.0, IGNITE_TIME)
 	if _step_counter and _step_counter_kind != "block" and _aff("c_chill") > 0.0:
@@ -1858,8 +1886,8 @@ func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool
 			o.apply_chill(0.3, CHILL_TIME)
 		FX.burst(player.get_parent(), enemy.center(), EnemyStatus.C_FREEZE, 22, 5.0, 0.1, 0.0, 0.5)
 		Sfx.play_at("hit_crystal", enemy.center(), -2.0, 1.2)
-	# Precision: Needlepoint refunds stamina on a dash strike crit (once a step)
-	if crit and _ctx == "dash" and Game.has_prop("needlepoint") and not _needle_done:
+	# Precision: Needlepoint refunds stamina on a dash strike at an exposed enemy (once a step)
+	if was_exposed and _ctx == "dash" and Game.has_prop("needlepoint") and not _needle_done:
 		_needle_done = true
 		player.stamina = minf(player.stamina + 1.0, player._stamina_max())
 

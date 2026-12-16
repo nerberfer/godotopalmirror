@@ -25,9 +25,9 @@ class_name WeaponMovesets
 ##   heavy                       heavy hit sound, a bit of screen shake
 ##   pierce                      no damage falloff on extra targets
 ##   stagger slow                seconds of stagger / slow amount (0..1) applied on hit
-##   weakspot                    hits on the top of the body (head) always crit
+##   weakspot                    always crits on an Exposed enemy (Precision's status; headshots are gone)
 ##   shield_break                strips enemy shields before the hit lands
-##   expose                      leaves the enemy exposed: the next hit is a heavy crit
+##   expose                      leaves the enemy open (a parry, not the Exposed status): the next hit is a heavy crit
 ##   pogo                        a hit while airborne bounces you up and gives back an air dash
 ##   vault                       [up, forward]: launches you at the strike (jump multiple, m/s)
 ##   hang                        airborne: holds you up briefly (air combos)
