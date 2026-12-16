@@ -61,12 +61,12 @@ SWINGS = {
     "riser": {"head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, 60.0)], "palm": (0.0, -1.0, 0.0), "palm_until": 0.75,
               "elbow": 0.45, "wrist": 250.0, "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
-        (0.32, ("dir", -95, 5), (-0.12, -0.28, -1.15), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid across to the left
-        (0.5, ("dir", -70, 10), (-0.02, -0.23, -1.25), 300, (0.6, 0.3, -0.7)),
-        (0.62, ("dir", -45, 15), (0.1, -0.17, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
-        (0.74, ("dir", -28, 22), (0.24, -0.11, -1.27), 300, (0.9, 0.3, -0.2)),
-        (0.88, ("dir", 12, 30), (0.4, -0.02, -1.22), 200, (0.9, 0.3, 0.3)),        # carried on round, the hand rolling open
-        (1.0, ("dir", 40, 36), (0.46, 0.04, -1.2), 100, (0.7, 0.3, 0.6)),          # out wide on the right
+        (0.32, ("dir", -100, 3), (-0.16, -0.3, -1.12), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid right across to the left
+        (0.46, ("dir", -72, 9), (-0.02, -0.23, -1.24), 300, (0.6, 0.3, -0.7)),
+        (0.58, ("dir", -42, 15), (0.12, -0.16, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
+        (0.72, ("dir", -5, 24), (0.32, -0.07, -1.26), 300, (0.9, 0.3, -0.1)),       # and well on past it before the cut is spent
+        (0.86, ("dir", 28, 32), (0.44, 0.01, -1.21), 200, (0.9, 0.3, 0.3)),         # carried on round, the hand rolling open
+        (1.0, ("dir", 52, 38), (0.5, 0.06, -1.17), 100, (0.7, 0.3, 0.6)),           # out wide on the right
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
@@ -161,27 +161,27 @@ SWINGS = {
     "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05, "hold": 5000,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
-        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 1500, (0, -1, 0)),
-        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 1500, (0, -1, 0)),  # top spike in on the crosshair
-        (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 1500, (0, -1, 0)),  # and on a little
+        (0.3, ("dir", -5, 8), (0.19, -0.3, -0.55), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
+        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.02), 1500, (0, -1, 0)),
+        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.5), 1500, (0, -1, 0)),  # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.09, -0.15, -1.46), 1500, (0, -1, 0)),  # and on a little
     ]},
-    # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn back short and punched
+    # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn right back and punched
     # straight out along the haft, front spike down.
     "puncture": {"from_rest": True, "head": "pick", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -5, 8), (0.22, -0.28, -0.9), 1500, (0, -1, 0)),     # drawn back, haft levelled at them
-        (0.55, ("dir", -4, 8), (0.14, -0.2, -1.15), 1500, (0, -1, 0)),
-        (0.7, ("dir", -3, 8), (0.08, -0.13, -1.4), 1500, (0, -1, 0)),     # top spike in on the crosshair
-        (1.0, ("dir", -3, 8), (0.07, -0.12, -1.5), 1500, (0, -1, 0)),     # and on a little
+        (0.3, ("dir", -5, 8), (0.2, -0.29, -0.55), 1500, (0, -1, 0)),     # drawn back, haft levelled at them
+        (0.55, ("dir", -4, 8), (0.14, -0.2, -1.05), 1500, (0, -1, 0)),
+        (0.7, ("dir", -3, 8), (0.08, -0.13, -1.54), 1500, (0, -1, 0)),     # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.08, -0.13, -1.5), 1500, (0, -1, 0)),     # and on a little
     ]},
-    # Ankle (slide): a low jab with the top spike, drawn back short and punched straight out into their legs.
+    # Ankle (slide): a low jab with the top spike, drawn right back and punched straight out into their legs.
     "ankle": {"from_rest": True, "head": "pick", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -6, -2), (0.24, -0.26, -0.92), 1500, (0, -1, 0)),     # drawn back, haft levelled just under the crosshair
-        (0.55, ("dir", -5, -3), (0.17, -0.21, -1.15), 1500, (0, -1, 0)),
-        (0.7, ("dir", -4, -4), (0.11, -0.16, -1.4), 1500, (0, -1, 0)),      # top spike in below the crosshair
-        (1.0, ("dir", -4, -4), (0.1, -0.16, -1.5), 1500, (0, -1, 0)),       # and on a little
+        (0.3, ("dir", -6, -2), (0.22, -0.2, -0.58), 1500, (0, -1, 0)),     # drawn back, haft levelled just under the crosshair
+        (0.55, ("dir", -5, -3), (0.16, -0.18, -1.05), 1500, (0, -1, 0)),
+        (0.7, ("dir", -4, -4), (0.11, -0.16, -1.52), 1500, (0, -1, 0)),      # top spike in below the crosshair
+        (1.0, ("dir", -4, -4), (0.11, -0.16, -1.48), 1500, (0, -1, 0)),       # and on a little
     ]},
     # Crown (air): the peck from higher up, lifted right overhead as you fall and plunged steeply down, front spike first.
     "crown": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
@@ -203,9 +203,9 @@ SWINGS = {
     # back of the hand up, and the head is driven straight out along it.
     "battering": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.8, -0.6, 0.0), "head": "maul", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", -28, 12), (0.52, -0.32, -1.15), 8),   # turned palm down and drawn back, the head pointed in at them
-        (0.55, ("dir", -26, 12), (0.42, -0.26, -1.33), 8),
-        (0.7, ("dir", -25, 12), (0.32, -0.2, -1.52), 8),    # driven out along the haft, the head into them
+        (0.3, ("dir", -27, 12), (0.57, -0.35, -1.02), 8),   # turned palm down and drawn back, the head pointed in at them
+        (0.55, ("dir", -26, 12), (0.43, -0.265, -1.32), 8),
+        (0.7, ("dir", -25, 12), (0.29, -0.18, -1.62), 8),    # driven out along the haft, the head into them
         (1.0, ("dir", -25, 12), (0.3, -0.19, -1.58), 8),    # and on a little
     ]},
     # Rise (slide): an uppercut in a handshake grip. The arm reaches out low with the thumb on top and the haft running
@@ -213,12 +213,13 @@ SWINGS = {
     "rise": {"from_rest": True, "wrist": 900.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "palm_w": 800, "elbow": 0.75,
              "head": "maul", "cock": 0.3, "strike": 0.72, "fill": 0.05, "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", -8, 17), (0.244, -0.62, -1.6), 8),    # reached out low, the head down in front (the elbow still bent)
-        (0.45, ("dir", -8, 28), (0.237, -0.5, -1.58), 8),
-        (0.6, ("dir", -8, 40), (0.226, -0.38, -1.53), 8),   # straight up through the crosshair
-        (0.72, ("dir", -8, 56), (0.205, -0.25, -1.45), 8),
-        (0.85, ("dir", -8, 67), (0.189, -0.15, -1.38), 8),
-        (1.0, ("dir", -8, 74), (0.177, -0.07, -1.32), 8),   # carried up high
+        (0.3, ("dir", -8, 8), (0.248, -0.7, -1.6), 8),     # reached out low, the head right down in front (the elbow still bent)
+        (0.42, ("dir", -8, 24), (0.24, -0.55, -1.59), 8),
+        (0.52, ("dir", -8, 38), (0.228, -0.4, -1.54), 8),   # straight up through the crosshair
+        (0.62, ("dir", -8, 50), (0.213, -0.29, -1.48), 8),
+        (0.72, ("dir", -8, 62), (0.196, -0.19, -1.41), 8),  # still driving as it passes head height
+        (0.86, ("dir", -8, 74), (0.178, -0.08, -1.32), 8),
+        (1.0, ("dir", -8, 82), (0.165, -0.01, -1.27), 8),   # carried up high
     ]},
     # Meteor drop (air): the smash from higher up, hauled right back overhead and brought straight down.
     "meteor_drop": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
@@ -232,19 +233,19 @@ SWINGS = {
     # shaft levelled at them and punched straight out along it.
     "jab": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -9, 6), (0.3, -0.3, -0.9), 8),        # drawn back to the hip, the point already on them
-        (0.55, ("dir", -7, 8), (0.2, -0.24, -1.12), 8),
-        (0.7, ("dir", -5, 9), (0.12, -0.18, -1.34), 8),     # the point in on the crosshair
-        (1.0, ("dir", -5, 9), (0.11, -0.17, -1.4), 8),      # and on a little
+        (0.3, ("dir", -9, 26), (0.3, -0.7, -0.65), 8),        # drawn back to the hip, the point already on them
+        (0.55, ("dir", -7, 17.5), (0.205, -0.43, -1.075), 8),
+        (0.7, ("dir", -5, 9), (0.11, -0.16, -1.5), 8),     # the point in on the crosshair
+        (1.0, ("dir", -5, 9), (0.11, -0.16, -1.46), 8),      # and on a little
     ]},
     # Overhand: out of the jab the hand comes back up beside the head, the point dipped at them, and drives down
     # and forward onto the crosshair from above.
     "overhand": {"head": "spear", "after": "jab", "palm": (-0.95, 0.0, 0.3), "cock": 0.32, "strike": 0.72, "hit": 0.64, "keys": [
-        (0.0, ("dir", -5, 9), (0.11, -0.17, -1.4), 8),
-        (0.32, ("dir", -16, -6), (0.5, -0.14, -1.02), 8),   # pulled back higher by the chest, the point dipped
-        (0.55, ("dir", -13, -7), (0.38, -0.12, -1.18), 8),
-        (0.72, ("dir", -15, -4), (0.26, -0.1, -1.36), 8),   # driven down onto the crosshair
-        (1.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
+        (0.0, ("dir", -5, 9), (0.11, -0.16, -1.46), 8),
+        (0.32, ("dir", -16, -8), (0.5, -0.02, -0.92), 8),   # pulled back higher by the chest, the point dipped
+        (0.55, ("dir", -15.5, -7.5), (0.375, -0.06, -1.22), 8),
+        (0.72, ("dir", -15, -7), (0.25, -0.1, -1.52), 8),   # driven down onto the crosshair
+        (1.0, ("dir", -15, -7), (0.25, -0.1, -1.48), 8),
     ]},
     # Crescent cut (finisher): the shaft swung out level to the right and the head led flat across the whole front
     # at full reach, right to left.
@@ -261,18 +262,18 @@ SWINGS = {
     # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
     "lunge": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -10, 6), (0.32, -0.32, -0.88), 8),
-        (0.55, ("dir", -7, 8), (0.2, -0.24, -1.15), 8),
-        (0.7, ("dir", -4, 9), (0.1, -0.18, -1.42), 8),      # right out at full reach
-        (1.0, ("dir", -4, 9), (0.09, -0.17, -1.47), 8),
+        (0.3, ("dir", -10, 26), (0.3, -0.7, -0.62), 8),
+        (0.55, ("dir", -7, 17.5), (0.195, -0.435, -1.09), 8),
+        (0.7, ("dir", -5, 9), (0.11, -0.16, -1.5), 8),      # right out at full reach
+        (1.0, ("dir", -5, 9), (0.11, -0.16, -1.46), 8),
     ]},
     # Vault stab (slide): the point dipped and stabbed low into their legs, where it plants for the vault.
     "vault_stab": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", -10, -3), (0.3, -0.2, -0.9), 8),      # drawn back, the point a little dipped
-        (0.55, ("dir", -8, -4), (0.22, -0.16, -1.15), 8),
-        (0.7, ("dir", -6, -5), (0.14, -0.12, -1.4), 8),     # in just under the crosshair
-        (1.0, ("dir", -6, -6), (0.13, -0.12, -1.48), 8),
+        (0.55, ("dir", -8, -4), (0.215, -0.16, -1.22), 8),
+        (0.7, ("dir", -6, -5), (0.13, -0.12, -1.54), 8),     # in just under the crosshair
+        (1.0, ("dir", -6, -6), (0.13, -0.12, -1.5), 8),
     ]},
     # Fall thrust (air): raised overhead and the head chopped straight down the centre.
     "fall_thrust": {"from_rest": True, "head": "spear", "elbow": 0.8, "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
@@ -284,12 +285,12 @@ SWINGS = {
         (1.0, ("dir", 0, -32), (0.12, -0.46, -1.25), 40),   # on down below the view
     ]},
     # Stab down (down): lifted with the point tipped under, and driven steeply down in front of the feet.
-    "stab_down": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "stab_down": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -8, -25), (0.4, -0.02, -1.0), 8),     # lifted, the point tipped down
-        (0.55, ("dir", -6, -30), (0.32, -0.08, -1.15), 8),
-        (0.7, ("dir", -5, -36), (0.26, -0.18, -1.3), 8),    # driven down
-        (1.0, ("dir", -5, -38), (0.25, -0.24, -1.34), 8),
+        (0.3, ("dir", -6, -33), (0.36, -0.02, -1.02), 8),     # lifted, the point tipped down
+        (0.55, ("dir", -6, -33), (0.33, -0.21, -1.31), 8),
+        (0.7, ("dir", -6, -33), (0.3, -0.4, -1.6), 8),    # driven down
+        (1.0, ("dir", -6, -35), (0.3, -0.42, -1.57), 8),
     ]},
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
@@ -306,11 +307,12 @@ SWINGS = {
     "back": {"head": "sickle", "after": "fore", "turn": [(0.0, 0.0), (0.3, -150.0)], "palm": (-0.7, 0.1, 0.7), "elbow": 0.45,
              "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60),
-        (0.32, ("dir", -35, 10), (-0.22, -0.25, -1.2), 300, (0.9, 0.3, -0.3)),     # rolled over in the fingers, low on the left
-        (0.5, ("dir", -15, 12), (-0.15, -0.2, -1.25), 300, (1.0, 0.2, 0.0)),
-        (0.62, ("dir", 15, 14), (-0.02, -0.16, -1.25), 300, (1.0, 0.2, 0.0)),      # inner edge back across the crosshair
-        (0.8, ("dir", 45, 18), (0.2, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),
-        (1.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),         # out to the right
+        (0.32, ("dir", -55, 8), (-0.3, -0.27, -1.14), 300, (0.9, 0.3, -0.3)),      # rolled over in the fingers, low and wide on the left
+        (0.48, ("dir", -25, 11), (-0.16, -0.22, -1.24), 300, (1.0, 0.2, 0.0)),
+        (0.6, ("dir", 10, 14), (0.02, -0.17, -1.26), 300, (1.0, 0.2, 0.0)),        # inner edge back across the crosshair
+        (0.72, ("dir", 42, 17), (0.2, -0.13, -1.22), 300, (0.9, 0.2, 0.4)),        # and on out past it
+        (0.86, ("dir", 62, 19), (0.3, -0.12, -1.2), 200, (0.8, 0.2, 0.5)),
+        (1.0, ("dir", 72, 20), (0.34, -0.12, -1.18), 200, (0.8, 0.2, 0.5)),         # out to the right
     ]},
     # Reap: a hooking chop. Out of the backhand the sickle is already high on the right: it rolls on round in the
     # fingers until the point faces straight down, lifts over the right shoulder and comes down point first through the crosshair, then draws back to the
@@ -326,14 +328,15 @@ SWINGS = {
     ]},
     # Crescent: from the hip the sickle swings out level on the right and comes through in one wide flat forehand
     # sweep across the whole front, the inner edge leading all the way.
-    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -270.0), (0.3, -360.0)], "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.7, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -270.0), (0.3, -360.0)], "palm": (0.1, 0.9, 0.4), "elbow": 0.9, "elbow_up": -0.6, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
         (0.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 100),
-        (0.15, ("dir", 30, 0), (0.3, -0.22, -1.18), 60, (-0.6, 0.0, -0.8)),
-        (0.3, ("dir", 50, 10), (0.36, -0.12, -1.25), 60, (-0.6, 0.0, -0.8)),       # out level on the right
-        (0.48, ("dir", 28, 10), (0.3, -0.12, -1.3), 150, (-0.9, 0.0, -0.4)),
-        (0.6, ("dir", -20, 10), (0.14, -0.11, -1.25), 300, (-1.0, 0.0, 0.0)),      # flat through the crosshair
-        (0.76, ("dir", -60, 10), (-0.1, -0.08, -1.2), 300, (-0.8, 0.0, 0.6)),
-        (1.0, ("dir", -90, 8), (-0.24, -0.06, -1.12), 150, (-0.3, 0.0, 0.95)),     # carried level round to the left
+        (0.15, ("dir", 34, 0), (0.33, -0.2, -1.17), 60, (-0.6, 0.0, -0.8)),
+        (0.3, ("dir", 62, 10), (0.44, -0.12, -1.2), 60, (-0.6, 0.0, -0.8)),       # right out wide on the right, level
+        (0.42, ("dir", 38, 10), (0.36, -0.12, -1.28), 150, (-0.9, 0.0, -0.4)),
+        (0.53, ("dir", 5, 10), (0.2, -0.11, -1.3), 300, (-1.0, 0.0, 0.0)),         # flat through the crosshair
+        (0.65, ("dir", -40, 10), (-0.02, -0.1, -1.25), 300, (-0.9, 0.0, 0.4)),
+        (0.76, ("dir", -78, 10), (-0.2, -0.08, -1.16), 300, (-0.6, 0.0, 0.8)),     # the whole front swept before the cut is spent
+        (1.0, ("dir", -100, 8), (-0.3, -0.06, -1.06), 150, (-0.2, 0.0, 0.98)),     # carried level round to the left
     ]},
     # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
     # and left trailing behind on the left.
