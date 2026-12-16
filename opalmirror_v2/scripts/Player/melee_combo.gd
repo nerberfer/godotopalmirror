@@ -406,6 +406,7 @@ func press() -> void:
 				_perfect_next = false
 			return
 		_perfect_next = true
+		player.get_tree().call_group("HUD", "beat_ok")     # ends a run of misses (timing hint)
 		if _click_chains():                          # heard as you click (not after a finisher: that click
 			Sfx.play("combo_on_beat", _cue_vol())  # only starts a fresh string, once at rest)
 		_next_ctx = _special()
@@ -796,6 +797,7 @@ func movement(kind: String) -> void:
 		cancel()                                     # backing out of a charge: the move opens a combo
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1, spell_slot)          # moved on your own beat
+		player.get_tree().call_group("HUD", "beat_ok")
 		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click (Encore too)
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
@@ -1397,7 +1399,9 @@ func _charge_phase(delta: float) -> void:
 			_finisher = false
 			streak = 0
 			_quality = 0.0
-			player.get_tree().call_group("HUD", "beat_miss", _charge_t - CHARGE_TIME)
+			player.get_tree().call_group("HUD", "beat_miss", _charge_t - CHARGE_TIME, true)
+		else:
+			player.get_tree().call_group("HUD", "beat_ok")
 	_strike_from = _pose
 	if not _path_pts.is_empty():                     # the curved strike starts from the drawn-back pose
 		_path_pts[int(_path_idx[0])] = _full_pose(_pose)
