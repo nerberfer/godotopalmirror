@@ -40,8 +40,10 @@ HEADS = {
     # Its points here are measured from the hand: the middle of the inner (cutting) edge, and the point of the blade.
     "sickle": {"yaw": 55.0, "grip": "hammer", "hand": 0.18, "strike": (0.038, 0.400, 0.0), "top": (0.120, 0.486, 0.0),
                "wrist": 60.0},
-    # the spear is held a third of the way up its shaft: the point is its strike, at the very tip.
-    "spear": {"yaw": 90.0, "grip": "hammer", "strike": (0.0, 0.70, 0.0), "wrist": 60.0},
+    # the spear is held a third of the way up its shaft, in a handshake grip: the wrist dropped to the little-finger
+    # side ("wrist_rest": bend, to the side, deg) so the shaft runs on from the forearm, thumb on top. The fist still
+    # wraps the shaft square on. The point is its strike, at the very tip.
+    "spear": {"yaw": 90.0, "grip": "hammer", "strike": (0.0, 0.70, 0.0), "wrist": 250.0, "wrist_rest": (0.0, 28.0)},
 }
 SWINGS = {
     # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
@@ -195,14 +197,14 @@ SWINGS = {
         (0.62, (50, 32), (0.16, -0.16, -1.2)),
         (1.0, (78, 32), (0.14, -0.52, -1.25), 40),
     ]},
-    # Mace movement attacks. Battering (dash): a palm-down ram. The mace is laid across in front, back of the hand up,
-    # and punched forward from the right so the head drives into them.
-    "battering": {"from_rest": True, "wrist": 250.0, "palm": (0.0, -1.0, 0.0), "elbow": 0.6, "head": "maul", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    # Mace movement attacks. Battering (dash): a palm-down stab. The wrist drops so the haft runs on from the forearm,
+    # back of the hand up, and the head is driven straight out along it.
+    "battering": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.8, -0.6, 0.0), "head": "maul", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", -62, 4), (0.62, -0.34, -1.1), 8),     # turned palm down, the mace laid across in front, drawn back
-        (0.55, ("dir", -52, 6), (0.62, -0.3, -1.22), 8),
-        (0.7, ("dir", -44, 8), (0.6, -0.25, -1.4), 8),      # punched forward, the head into them
-        (1.0, ("dir", -42, 8), (0.6, -0.24, -1.47), 8),     # and on a little
+        (0.3, ("dir", -28, 12), (0.52, -0.32, -1.15), 8),   # turned palm down and drawn back, the head pointed in at them
+        (0.55, ("dir", -26, 12), (0.42, -0.26, -1.33), 8),
+        (0.7, ("dir", -25, 12), (0.32, -0.2, -1.52), 8),    # driven out along the haft, the head into them
+        (1.0, ("dir", -25, 12), (0.3, -0.19, -1.58), 8),    # and on a little
     ]},
     # Rise (slide): the head dropped low in front and swung straight up through them, an uppercut.
     "rise": {"from_rest": True, "wrist": 250.0, "elbow": 0.8, "head": "maul", "cock": 0.3, "strike": 0.72, "keys": [
@@ -223,27 +225,27 @@ SWINGS = {
     ]},
     # ---- Spear: held one-handed a third of the way up, the point always leading. Jab: drawn back to the hip with the
     # shaft levelled at them and punched straight out along it.
-    "jab": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "jab": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -9, 6), (0.26, -0.3, -0.85), 8),      # drawn back to the hip, the point already on them
-        (0.55, ("dir", -7, 8), (0.18, -0.2, -1.15), 8),
-        (0.7, ("dir", -5, 9), (0.1, -0.12, -1.42), 8),      # the point in on the crosshair
-        (1.0, ("dir", -5, 9), (0.09, -0.11, -1.5), 8),      # and on a little
+        (0.3, ("dir", -9, 6), (0.3, -0.3, -0.9), 8),        # drawn back to the hip, the point already on them
+        (0.55, ("dir", -7, 8), (0.2, -0.24, -1.12), 8),
+        (0.7, ("dir", -5, 9), (0.12, -0.18, -1.34), 8),     # the point in on the crosshair
+        (1.0, ("dir", -5, 9), (0.11, -0.17, -1.4), 8),      # and on a little
     ]},
     # Overhand: out of the jab the hand comes back up beside the head, the point dipped at them, and drives down
     # and forward onto the crosshair from above.
-    "overhand": {"head": "spear", "after": "jab", "elbow": 0.5, "cock": 0.32, "strike": 0.72, "hit": 0.64, "keys": [
-        (0.0, ("dir", -5, 9), (0.09, -0.11, -1.5), 8),
-        (0.32, ("dir", -14, -12), (0.34, 0.14, -0.9), 8),   # pulled back up by the right ear
-        (0.55, ("dir", -13, -13), (0.28, 0.12, -1.15), 8),
-        (0.72, ("dir", -12, -14), (0.2, 0.1, -1.42), 8),    # driven down onto the crosshair
-        (1.0, ("dir", -12, -15), (0.19, 0.08, -1.5), 8),
+    "overhand": {"head": "spear", "after": "jab", "palm": (-0.95, 0.0, 0.3), "cock": 0.32, "strike": 0.72, "hit": 0.64, "keys": [
+        (0.0, ("dir", -5, 9), (0.11, -0.17, -1.4), 8),
+        (0.32, ("dir", -16, -6), (0.5, -0.14, -1.02), 8),   # pulled back higher by the chest, the point dipped
+        (0.55, ("dir", -13, -7), (0.38, -0.12, -1.18), 8),
+        (0.72, ("dir", -15, -4), (0.26, -0.1, -1.36), 8),   # driven down onto the crosshair
+        (1.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
     ]},
     # Crescent cut (finisher): the shaft swung out level to the right and the head led flat across the whole front
     # at full reach, right to left.
-    "spear_cut": {"finisher": True, "head": "spear", "after": "overhand", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
+    "spear_cut": {"finisher": True, "head": "spear", "after": "overhand", "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
                   "strike": 0.76, "fill": 0.05, "keys": [
-        (0.0, ("dir", -12, -15), (0.19, 0.08, -1.5), 8),
+        (0.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
         (0.15, ("dir", 12, 0), (0.3, -0.08, -1.3), 40),
         (0.3, ("dir", 40, 6), (0.46, -0.15, -1.18), 60),    # out level on the right
         (0.48, ("dir", 22, 6), (0.34, -0.13, -1.28), 150),
@@ -252,15 +254,15 @@ SWINGS = {
         (1.0, ("dir", -85, 5), (-0.2, -0.06, -1.12), 150),  # carried level round to the left
     ]},
     # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
-    "lunge": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "lunge": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -10, 6), (0.28, -0.32, -0.85), 8),
-        (0.55, ("dir", -7, 8), (0.19, -0.2, -1.15), 8),
-        (0.7, ("dir", -4, 9), (0.1, -0.12, -1.5), 8),       # right out at full reach
-        (1.0, ("dir", -4, 9), (0.09, -0.11, -1.55), 8),
+        (0.3, ("dir", -10, 6), (0.32, -0.32, -0.88), 8),
+        (0.55, ("dir", -7, 8), (0.2, -0.24, -1.15), 8),
+        (0.7, ("dir", -4, 9), (0.1, -0.18, -1.42), 8),      # right out at full reach
+        (1.0, ("dir", -4, 9), (0.09, -0.17, -1.47), 8),
     ]},
     # Vault stab (slide): the point dipped and stabbed low into their legs, where it plants for the vault.
-    "vault_stab": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "vault_stab": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", -10, -3), (0.3, -0.2, -0.9), 8),      # drawn back, the point a little dipped
         (0.55, ("dir", -8, -4), (0.22, -0.16, -1.15), 8),
@@ -268,7 +270,7 @@ SWINGS = {
         (1.0, ("dir", -6, -6), (0.13, -0.12, -1.48), 8),
     ]},
     # Fall thrust (air): raised overhead and the head chopped straight down the centre.
-    "fall_thrust": {"from_rest": True, "head": "spear", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+    "fall_thrust": {"from_rest": True, "head": "spear", "elbow": 0.8, "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 30, 78), (0.3, 0.1, -1.18), 60),      # up over the right shoulder
         (0.5, ("dir", 5, 50), (0.2, 0.04, -1.3), 150),
@@ -277,12 +279,12 @@ SWINGS = {
         (1.0, ("dir", 0, -32), (0.12, -0.46, -1.25), 40),   # on down below the view
     ]},
     # Stab down (down): lifted with the point tipped under, and driven steeply down in front of the feet.
-    "stab_down": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+    "stab_down": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", -6, -45), (0.3, 0.16, -1.05), 8),     # lifted, the point tipped down
-        (0.55, ("dir", -5, -50), (0.24, 0.0, -1.15), 8),
-        (0.7, ("dir", -4, -55), (0.2, -0.18, -1.25), 8),    # driven down
-        (1.0, ("dir", -4, -58), (0.19, -0.26, -1.28), 8),
+        (0.3, ("dir", -8, -25), (0.4, -0.02, -1.0), 8),     # lifted, the point tipped down
+        (0.55, ("dir", -6, -30), (0.32, -0.08, -1.15), 8),
+        (0.7, ("dir", -5, -36), (0.26, -0.18, -1.3), 8),    # driven down
+        (1.0, ("dir", -5, -38), (0.25, -0.24, -1.34), 8),
     ]},
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
@@ -554,6 +556,7 @@ def joints(name):
     yaw = hd["yaw"]
     C = hand_fix(sw["head"])
     side = -1.0 if sw.get("back") else 1.0
+    wr0 = sw.get("wrist_rest", hd.get("wrist_rest", (0.0, 0.0)))     # the wrist angles this head is held at (bend, to the side)
     reach = float(np.linalg.norm(_point(name)))
     sp = np.array(_point(name))
     # the inside of the fist (the curled fingers: the hand model's +x), in the weapon's frame
@@ -599,7 +602,7 @@ def joints(name):
                     c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None and t <= sw.get("palm_until", 1.0):      # ... or the way the swing turns it (for as long as it holds it so)
                     c += 150 * (1 - float((P @ palm) @ palm_to))
-            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * (((q[5] - wr0[0]) / 60) ** 2 + ((q[6] - wr0[1]) / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
             c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
