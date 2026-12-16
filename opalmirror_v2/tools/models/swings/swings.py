@@ -119,34 +119,37 @@ SWINGS = {
         (0.8, ("dir", -55, 0), (-0.02, -0.26, -1.2), 150, (-0.6, -0.7, 0.4)),
         (1.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60, (-0.4, -0.7, 0.6)),      # drawn through to low on the left
     ]},
-    "back": {"head": "sickle", "after": "fore", "palm": (0.0, -1.0, 0.0), "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
+    "back": {"head": "sickle", "after": "fore", "turn": [(0.0, 0.0), (0.3, -150.0)], "palm": (-0.7, 0.1, 0.7), "elbow": 0.45,
+             "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60),
-        (0.32, ("dir", -60, 8), (-0.14, -0.23, -1.25), 300, (0.8, 0.5, -0.3)),      # turned over, palm up, low on the left
-        (0.5, ("dir", -40, 15), (-0.1, -0.18, -1.25), 300, (0.85, 0.5, 0.0)),
-        (0.62, ("dir", 22, 20), (-0.16, -0.12, -1.2), 300, (0.8, 0.6, 0.0)),       # inner edge back across the crosshair
-        (0.8, ("dir", 50, 30), (0.1, 0.0, -1.2), 200, (0.6, 0.6, 0.5)),
-        (1.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60, (0.5, 0.5, 0.7)),           # up and out to the right
+        (0.32, ("dir", -35, 10), (-0.22, -0.25, -1.2), 300, (0.9, 0.3, -0.3)),     # rolled over in the fingers, low on the left
+        (0.5, ("dir", -15, 12), (-0.15, -0.2, -1.25), 300, (1.0, 0.2, 0.0)),
+        (0.62, ("dir", 15, 14), (-0.02, -0.16, -1.25), 300, (1.0, 0.2, 0.0)),      # inner edge back across the crosshair
+        (0.8, ("dir", 45, 18), (0.2, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),
+        (1.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),         # out to the right
     ]},
     # Reap: the hooked point's inner edge faces back down the haft, so this one cuts on the pull. Out of the backhand
-    # (palm still down, haft out in front) the sickle is reached out over them, dropped on point first and drawn
-    # straight back to the right hip.
-    "reap": {"head": "sickle", "after": "back", "cock": 0.34, "strike": 0.74, "hit": 0.46, "fill": 0.05, "keys": [
-        (0.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60),
+    # (the sickle still rolled over in the fingers) it is reached out over them, dropped on point first and drawn
+    # straight back to the right hip, the forearm coming in from the lower right.
+    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0)], "elbow": 0.45, "cock": 0.34, "strike": 0.74, "hit": 0.46,
+             "fill": 0.05, "keys": [
+        (0.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 60),
         (0.34, ("dir", -4, 22), (0.03, 0.04, -1.55), 150, (0.3, -0.9, 0.0)),       # reached out over them, point down
         (0.5, ("dir", -6, 6), (0.04, -0.07, -1.5), 250, (0.3, -0.9, 0.0)),         # hooked on
-        (0.74, ("dir", -10, 0), (0.22, -0.2, -1.18), 250, (0.3, -0.9, 0.0)),       # drawn back
-        (1.0, ("dir", -12, 5), (0.3, -0.3, -1.0), 100, (0.3, -0.9, 0.0)),          # in to the right hip
+        (0.74, ("dir", -10, 0), (0.2, -0.17, -1.2), 250, (0.3, -0.9, 0.0)),        # drawn back
+        (1.0, ("dir", -12, 5), (0.27, -0.23, -1.08), 100, (0.3, -0.9, 0.0)),       # in to the right hip
     ]},
-    # Crescent: out of the pull the arm coils across to the left, palm still down, and lets go in one wide flat
-    # backhand sweep across the whole front, the inner edge leading all the way.
-    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "palm": (0.0, -1.0, 0.0), "cock": 0.3, "strike": 0.76,
-                 "fill": 0.05, "keys": [
-        (0.0, ("dir", -12, 5), (0.3, -0.3, -1.0), 100),
-        (0.3, ("dir", -75, 15), (-0.2, -0.12, -1.2), 150, (0.6, 0.0, -0.8)),       # coiled across on the left
-        (0.48, ("dir", -40, 14), (-0.14, -0.1, -1.3), 300, (0.9, 0.0, -0.4)),
-        (0.6, ("dir", 15, 12), (-0.1, -0.1, -1.25), 300, (1.0, 0.0, 0.0)),         # flat through the crosshair
-        (0.76, ("dir", 55, 10), (0.12, -0.12, -1.2), 300, (0.8, 0.0, 0.6)),
-        (1.0, ("dir", 95, 5), (0.32, -0.18, -1.1), 20, (0.4, 0.0, 0.9)),           # carried right round to the right
+    # Crescent: out of the pull the hand carries across to the left and lets go in one wide flat backhand sweep
+    # across the whole front, the inner edge leading all the way, the elbow out on the right throughout. The
+    # sickle rolls back to its resting grip as the sweep dies.
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -150.0), (0.78, -150.0), (1.0, 0.0)],
+                 "palm": (-0.7, 0.1, 0.7), "elbow": 0.55, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
+        (0.0, ("dir", -12, 5), (0.27, -0.23, -1.08), 100),
+        (0.3, ("dir", -40, 10), (-0.25, -0.2, -1.2), 150, (0.9, 0.0, -0.4)),       # carried across to the left
+        (0.48, ("dir", -15, 10), (-0.16, -0.17, -1.28), 300, (1.0, 0.0, 0.0)),
+        (0.6, ("dir", 15, 10), (-0.02, -0.15, -1.28), 300, (1.0, 0.0, 0.0)),       # flat through the crosshair
+        (0.76, ("dir", 50, 10), (0.2, -0.14, -1.22), 300, (0.8, 0.0, 0.6)),
+        (1.0, ("dir", 80, 8), (0.34, -0.18, -1.15), 20, (0.4, 0.0, 0.9)),          # carried round to the right
     ]},
     # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
     # and left trailing behind on the left.
@@ -308,6 +311,23 @@ def hand_fix(head):
     return Rf.T @ np.array(REST_H[grip]).T
 
 
+def _turn(sw, t):
+    """How far the weapon is turned in the fist at t, deg about the haft ("turn": [(t, deg), ...], eased from one to
+    the next; before the first and after the last it holds). A sickle is rolled in the fingers between a forehand
+    and a backhand, so the inner edge can lead either way with the arm where it naturally goes."""
+    tk = sw.get("turn")
+    if not tk:
+        return 0.0
+    if t <= tk[0][0]:
+        return float(tk[0][1])
+    for (t0, a), (t1, b) in zip(tk, tk[1:]):
+        if t <= t1:
+            f = (t - t0) / (t1 - t0)
+            f = f * f * (3 - 2 * f)
+            return a + (b - a) * f
+    return float(tk[-1][1])
+
+
 def _filled(sw):
     """The swing's keys, with in-betweens added ("fill": one about every this much of the swing) from the first
     key after the start on: the hand along a smooth curve through the authored keys and the haft turning evenly
@@ -388,9 +408,12 @@ def joints(name):
         H_prev = fk(prev, C, grip)[1]
         last = i == len(ks) - 1 and sw.get("finisher")
 
-        def cost(q, prev=prev, H_prev=H_prev, last=last):
+        yk = yaw + _turn(sw, t)          # the weapon may be turned in the fist for this part of the swing
+        palm_k = _rot_y(yk) @ np.array([1.0, 0, 0]) if palm is not None else None
+
+        def cost(q, prev=prev, H_prev=H_prev, last=last, yk=yk, palm=palm_k):
             gp, H, E = fk(q, C, grip)
-            P = H @ _R('y', yaw).T
+            P = H @ _R('y', yk).T
             c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
             c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
             c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
@@ -403,6 +426,8 @@ def joints(name):
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
             c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
+            if "elbow" in sw:        # the elbow kept out to the side the arm hangs on, so the forearm comes in from there
+                c += 300 * max(0.0, sw["elbow"] - E[0]) ** 2
             if last:                 # a finisher ends near the resting pose it goes back to
                 c += np.sum(KEEP * ((q - rest) / rng) ** 2) * 2.0
             return c
@@ -455,9 +480,11 @@ def keys(name):
     for u in us:
         q = _hermite(ts, qs, u)
         g, H, E = fk(q, C, HEADS[sw["head"]]["grip"])
-        P = H @ _R('y', yaw).T
+        turn = _turn(sw, u)
+        P = H @ _R('y', yaw + turn).T
         out.append({"t": u, "grip": [float(c) for c in g], "axis": [float(c) for c in P[:, 1]],
-                    "edge": [float(c) for c in P[:, 0]], "elbow": [float(c) for c in E], "q": q})
+                    "edge": [float(c) for c in P[:, 0]], "elbow": [float(c) for c in E],
+                    "q": list(q) + ([turn] if "turn" in sw else [])})
     return out
 
 

@@ -161,7 +161,7 @@ func pose_rig(q: Array) -> void:
 		return
 	var pz := ArmRig.pose(q)
 	var s := w3d.pivot.basis.get_scale().x
-	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
+	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn + ArmRig.turn(q)))
 	var H: Basis = pz.hand
 	var Pb := (H * yawb.inverse()).scaled(Vector3.ONE * s)
 	w3d.pivot.transform = Transform3D(Pb, (pz.grip as Vector3) - Pb * Vector3(0, _hand_y, 0))
