@@ -110,8 +110,8 @@ SWINGS = {
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
     # leads back across, low left to high right), a reach, hook and pull in to the right hip, then one wide flat
-    # forehand sweep across the whole front.
-    "fore": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.72, "keys": [
+    # backhand sweep across the whole front.
+    "fore": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 45, 50), (0.37, 0.0, -1.24), 150, (-0.75, -0.45, -0.5)),     # raised by the right shoulder, blade back
         (0.5, ("dir", 15, 45), (0.3, -0.02, -1.25), 250, (-0.8, -0.5, -0.3)),
@@ -119,7 +119,7 @@ SWINGS = {
         (0.8, ("dir", -55, 0), (-0.02, -0.26, -1.2), 150, (-0.6, -0.7, 0.4)),
         (1.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60, (-0.4, -0.7, 0.6)),      # drawn through to low on the left
     ]},
-    "back": {"head": "sickle", "after": "fore", "cock": 0.32, "strike": 0.72, "keys": [
+    "back": {"head": "sickle", "after": "fore", "palm": (0.0, -1.0, 0.0), "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60),
         (0.32, ("dir", -60, 8), (-0.14, -0.23, -1.25), 300, (0.8, 0.5, -0.3)),      # turned over, palm up, low on the left
         (0.5, ("dir", -40, 15), (-0.1, -0.18, -1.25), 300, (0.85, 0.5, 0.0)),
@@ -127,44 +127,48 @@ SWINGS = {
         (0.8, ("dir", 50, 30), (0.1, 0.0, -1.2), 200, (0.6, 0.6, 0.5)),
         (1.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60, (0.5, 0.5, 0.7)),           # up and out to the right
     ]},
-    "reap": {"head": "sickle", "after": "back", "cock": 0.34, "strike": 0.74, "hit": 0.5, "keys": [
+    # Reap: the hooked point's inner edge faces back down the haft, so this one cuts on the pull. Out of the backhand
+    # (palm still down, haft out in front) the sickle is reached out over them, dropped on point first and drawn
+    # straight back to the right hip.
+    "reap": {"head": "sickle", "after": "back", "cock": 0.34, "strike": 0.74, "hit": 0.46, "fill": 0.05, "keys": [
         (0.0, ("dir", 62, 35), (0.22, 0.06, -1.2), 60),
-        (0.34, ("dir", -55, 10), (0.3, -0.05, -1.6), 250, (-0.5, -0.1, 0.85)),     # reached out past them, blade laid across
-        (0.55, ("dir", -60, 8), (0.26, -0.1, -1.4), 300, (-0.3, -0.1, 0.95)),      # hooked on, pulling
-        (0.74, ("dir", -62, 5), (0.24, -0.2, -1.15), 300, (-0.2, -0.1, 0.97)),
-        (1.0, ("dir", -55, 10), (0.3, -0.3, -1.0), 100, (-0.2, -0.1, 0.97)),       # yanked in to the right hip
+        (0.34, ("dir", -4, 22), (0.03, 0.04, -1.55), 150, (0.3, -0.9, 0.0)),       # reached out over them, point down
+        (0.5, ("dir", -6, 6), (0.04, -0.07, -1.5), 250, (0.3, -0.9, 0.0)),         # hooked on
+        (0.74, ("dir", -10, 0), (0.22, -0.2, -1.18), 250, (0.3, -0.9, 0.0)),       # drawn back
+        (1.0, ("dir", -12, 5), (0.3, -0.3, -1.0), 100, (0.3, -0.9, 0.0)),          # in to the right hip
     ]},
-    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "cock": 0.3, "strike": 0.76, "keys": [
-        (0.0, ("dir", -55, 10), (0.3, -0.3, -1.0), 100),
-        (0.3, ("dir", 60, 22), (0.4, -0.08, -1.27), 200, (-0.5, -0.2, -0.85)),      # wound out wide on the right
-        (0.48, ("dir", 35, 22), (0.36, -0.1, -1.3), 300, (-0.9, -0.1, -0.4)),
-        (0.6, ("dir", -20, 15), (0.14, -0.1, -1.25), 300, (-1.0, -0.1, 0.0)),      # flat through the crosshair
-        (0.76, ("dir", -65, 10), (-0.12, -0.14, -1.2), 300, (-0.8, -0.1, 0.6)),
-        (1.0, ("dir", -100, 5), (-0.3, -0.2, -1.15), 100, (-0.4, -0.1, 0.9)),      # carried right round to the left
+    # Crescent: out of the pull the arm coils across to the left, palm still down, and lets go in one wide flat
+    # backhand sweep across the whole front, the inner edge leading all the way.
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "palm": (0.0, -1.0, 0.0), "cock": 0.3, "strike": 0.76,
+                 "fill": 0.05, "keys": [
+        (0.0, ("dir", -12, 5), (0.3, -0.3, -1.0), 100),
+        (0.3, ("dir", -75, 15), (-0.2, -0.12, -1.2), 150, (0.6, 0.0, -0.8)),       # coiled across on the left
+        (0.48, ("dir", -40, 14), (-0.14, -0.1, -1.3), 300, (0.9, 0.0, -0.4)),
+        (0.6, ("dir", 15, 12), (-0.1, -0.1, -1.25), 300, (1.0, 0.0, 0.0)),         # flat through the crosshair
+        (0.76, ("dir", 55, 10), (0.12, -0.12, -1.2), 300, (0.8, 0.0, 0.6)),
+        (1.0, ("dir", 95, 5), (0.32, -0.18, -1.1), 20, (0.4, 0.0, 0.9)),           # carried right round to the right
     ]},
     # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
     # and left trailing behind on the left.
-    "passing": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "keys": [
+    "passing": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.28, ("dir", 58, 15), (0.4, -0.12, -1.27), 15, (-0.6, -0.1, -0.8)),    # out level on the right
         (0.48, ("dir", 30, 15), (0.34, -0.12, -1.3), 120, (-0.9, 0.0, -0.4)),
-        (0.54, ("dir", 5, 13), (0.24, -0.11, -1.28), 250, (-0.97, 0.0, -0.2)),
         (0.6, ("dir", -20, 12), (0.14, -0.1, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the crosshair
         (0.74, ("dir", -60, 8), (-0.1, -0.12, -1.2), 300, (-0.8, 0.0, 0.6)),
         (1.0, ("dir", -95, 0), (-0.26, -0.16, -1.1), 100, (-0.3, 0.0, 0.95)),      # trailing out behind on the left
     ]},
     # Hamstring (slide): swung out low on the right and cut flat across the legs, a hand above the floor.
-    "hamstring": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "hit": 0.45, "keys": [
+    "hamstring": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.28, ("dir", 58, 0), (0.4, -0.26, -1.27), 15, (-0.6, -0.1, -0.8)),      # out low on the right
         (0.48, ("dir", 30, 2), (0.34, -0.27, -1.3), 120, (-0.9, 0.0, -0.4)),
-        (0.54, ("dir", 5, 2), (0.24, -0.27, -1.28), 250, (-0.97, 0.0, -0.2)),
         (0.6, ("dir", -20, 2), (0.14, -0.27, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the legs
         (0.74, ("dir", -60, 2), (-0.1, -0.27, -1.2), 300, (-0.8, 0.0, 0.6)),
         (1.0, ("dir", -95, 0), (-0.26, -0.28, -1.1), 100, (-0.3, 0.0, 0.95)),
     ]},
     # Falling reap (air): lifted high overhead, hooked steeply down the front of them and pulled in.
-    "fall_reap": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.74, "keys": [
+    "fall_reap": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.74, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 160, 50), (0.3, 0.12, -1.2), 15, (0.0, 0.5, -0.85)),        # up and back overhead
         (0.48, ("dir", 10, 70), (0.2, 0.12, -1.3), 120, (0.0, -0.3, -0.95)),       # over the top
@@ -304,6 +308,40 @@ def hand_fix(head):
     return Rf.T @ np.array(REST_H[grip]).T
 
 
+def _filled(sw):
+    """The swing's keys, with in-betweens added ("fill": one about every this much of the swing) from the first
+    key after the start on: the hand along a smooth curve through the authored keys and the haft turning evenly
+    between them. Joints run on their own from one key to the next bow the weapon's path; with keys this close a
+    flat sweep stays flat."""
+    ks = sw["keys"]
+    step = sw.get("fill")
+    if not step:
+        return ks
+
+    def cr(p0, p1, p2, p3, f):
+        return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+    out = [ks[0]]
+    for i in range(1, len(ks)):
+        a, b = ks[i - 1], ks[i]
+        if i >= 2 and a[1][0] == "dir" and b[1][0] == "dir":
+            pa = ks[i - 2] if i >= 3 and ks[i - 2][1][0] == "dir" else a
+            pb = ks[i + 1] if i + 1 < len(ks) and ks[i + 1][1][0] == "dir" else b
+            n = int(math.ceil((b[0] - a[0]) / step - 1e-6))
+            for j in range(1, n):
+                f = j / n
+                g = tuple(cr(pa[2][c], a[2][c], b[2][c], pb[2][c], f) for c in range(3))
+                h = ("dir", cr(pa[1][1], a[1][1], b[1][1], pb[1][1], f), cr(pa[1][2], a[1][2], b[1][2], pb[1][2], f))
+                lw = (a[3] if len(a) > 3 else 60.0) * (1 - f) + (b[3] if len(b) > 3 else 60.0) * f
+                key = (a[0] + (b[0] - a[0]) * f, h, g, lw)
+                if len(a) > 4 and len(b) > 4:
+                    ld = [a[4][c] * (1 - f) + b[4][c] * f for c in range(3)]
+                    nn = math.sqrt(sum(c * c for c in ld)) or 1.0
+                    key += (tuple(c / nn for c in ld),)
+                out.append(key)
+        out.append(b)
+    return out
+
+
 _SOLVED = {}
 
 
@@ -322,9 +360,9 @@ def joints(name):
     reach = float(np.linalg.norm(_point(name)))
     sp = np.array(_point(name))
     # the inside of the fist (the curled fingers: the hand model's +x), in the weapon's frame
-    palm = _rot_y(yaw) @ np.array([1.0, 0, 0]) if hd.get("palm") else None
+    palm = _rot_y(yaw) @ np.array([1.0, 0, 0]) if hd.get("palm") or "palm" in sw else None
     palm_to = np.array(sw["palm"]) if "palm" in sw else None
-    ks = sw["keys"]
+    ks = _filled(sw)
     tips = [np.array(k[2]) + _axis(k[1])[0] * reach for k in ks]
     mid = np.array([(lo + hi) / 2 for lo, hi in LIMITS]); rng = np.array([hi - lo for lo, hi in LIMITS])
     grip = hd["grip"]
@@ -357,7 +395,8 @@ def joints(name):
             c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
             c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
             if palm is not None:     # the open palm turned to the player reads wrong: it faces away or side on
-                c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
+                if hd.get("palm"):
+                    c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None:      # ... or the way the swing turns it
                     c += 150 * (1 - float((P @ palm) @ palm_to))
             c += 2.0 * np.sum(((q - mid) / rng) ** 2) + hd.get("wrist", WRIST_W) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
@@ -409,7 +448,7 @@ def keys(name):
     sw = SWINGS[name]
     yaw = HEADS[sw["head"]]["yaw"]
     C = hand_fix(sw["head"])
-    ts = [k[0] for k in sw["keys"]]
+    ts = [k[0] for k in _filled(sw)]
     qs = joints(name)
     us = sorted(set([round(i * STEP, 4) for i in range(int(round(1 / STEP)) + 1)] + ts))
     out = []
