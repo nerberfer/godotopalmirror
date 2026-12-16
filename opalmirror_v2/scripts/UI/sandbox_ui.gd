@@ -141,6 +141,27 @@ func _reroll() -> void:
 	_pick_rarity(int(cur.rarity))
 	_say("Random bonuses re-rolled.")
 
+## Dev: make the selected slot's item legendary and step through its slot's legendary properties.
+func _next_prop() -> void:
+	var cur = Game.equipped.get(_sel_slot)
+	if cur == null:
+		_say("Nothing in that slot.")
+		return
+	if int(cur.rarity) < 4:
+		cur = ItemDB.make_item(_slot_kind(_sel_slot), cur.type, 4, Game.floor_num)
+		Game.equipped[_sel_slot] = cur
+		_sel_rarity = 4
+	var pool := ItemDB.props_for(cur)
+	if pool.is_empty():
+		_say("No legendary property for a %s." % ItemDB.SLOT_LABELS[_sel_slot])
+		return
+	var i := pool.find(cur.get("prop", ""))
+	cur["prop"] = pool[(i + 1) % pool.size()]
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_say("%s: %s" % [ItemDB.LEGENDARY_PROPS[cur.prop].name, ItemDB.LEGENDARY_PROPS[cur.prop].text])
+	_refresh_weapon()
+
 func _offhand_gem_text(t: String) -> String:
 	var it := {"kind": "gem", "type": t, "rarity": _rarity()}
 	match Game.player_class:
@@ -304,7 +325,7 @@ func _shards() -> void:
 	_say("+100 coins.")
 
 func _level_up() -> void:
-	Game.add_xp(Game.xp_need() - Game.xp)
+	Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 	_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])
 
 func _loot() -> void:
@@ -409,6 +430,7 @@ func _build() -> void:
 	_build_weapon()
 	_build_right()
 	_build_style()
+	_build_effects()
 	if not _pages.has(_tab):
 		_tab = "Items"
 	_show_tab(_tab)
@@ -428,7 +450,7 @@ func _build() -> void:
 	foot.add_child(_button("Close", close))
 
 
-const TABS := ["Items", "Enemies", "Player", "Style", "World"]
+const TABS := ["Items", "Effects", "Enemies", "Player", "Style", "World"]
 
 ## The tabs this menu shows: in a dev run (a real run started past floor 1) the world
 ## generation tab is left out; it only rebuilds the sandbox.
@@ -488,6 +510,7 @@ func _build_weapon() -> void:
 	acts.add_theme_constant_override("separation", 3)
 	w.add_child(acts)
 	acts.add_child(_button("Re-roll this item's bonuses", _reroll))
+	acts.add_child(_button("Next legendary property", _next_prop))
 	acts.add_child(_button("Drop 6 random parts", _loot))
 	_fill_types()
 
@@ -569,7 +592,7 @@ func _build_cheats(r: VBoxContainer) -> void:
 	pl.add_child(_button("+1 level", _level_up))
 	pl.add_child(_button("+5 levels", func():
 		for i in 5:
-			Game.add_xp(Game.xp_need() - Game.xp)
+			Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 		_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])))
 
 
@@ -719,6 +742,96 @@ func _refresh_style() -> void:
 		return
 	_style_info.text = "Opal chest this floor: %s.  Reforge charges: %d." % [
 		"still on" if Game.opal_on() else "lost", Game.reforge_charges]
+
+
+# ---- effects: legendary properties, infusions and amplifiers without gear (Drayton, Dec 15 2026) ----
+
+## Lifesteal isn't an affix; the tab offers it for Heartstone.
+const DEV_EXTRA := {"lifesteal": ["Lifesteal %d%%", 10.0, "blood"]}
+
+func _build_effects() -> void:
+	var r: VBoxContainer = _pages["Effects"]
+	var intro := _label("Switch effects on without gear: they add to what you wear and stay until cleared. Hover one for what it does. Spawn enemies or the dummy to try them; gems are on the Items tab.", 9, C_DIM)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(10, 0)
+	r.add_child(intro)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 3)
+	r.add_child(top)
+	var chips: Array = []
+	top.add_child(_button("Clear all effects", func():
+		Game.dev_effects = {"props": {}, "affix": {}}
+		for c in chips:
+			(c as Button).set_pressed_no_signal(false)
+		Game.recalc()
+		Game.inventory_changed.emit()
+		_say("All test effects off.")))
+	top.add_child(_button("Lower my health", func():
+		var p := get_tree().get_first_node_in_group("Player")
+		if p:
+			p.health_component.health = p.health_component.MaxHealth * 0.4
+			p.health_component.health_changed.emit(p.health_component.health, p.health_component.MaxHealth)
+		_say("Health at 40% (for healing and Blood Ward).")))
+	for th in ItemDB.THEME_ORDER:
+		var col: Color = ItemDB.theme_color(th)
+		r.add_child(_label(ItemDB.THEMES[th].name, 10, col))
+		# legendary properties
+		var lrow := HFlowContainer.new()
+		lrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lrow.add_theme_constant_override("h_separation", 2)
+		lrow.add_theme_constant_override("v_separation", 2)
+		r.add_child(lrow)
+		for id in ItemDB.LEGENDARY_PROPS:
+			var pr: Dictionary = ItemDB.LEGENDARY_PROPS[id]
+			if pr.theme != th:
+				continue
+			var b := _chip(pr.name, Color(1.0, 0.7, 0.3))
+			b.set_pressed_no_signal(Game.dev_effects.props.has(id))
+			var slot: String = ItemDB.KIND_NAMES[pr.kind] + ((" (%s)" % ItemDB.GEMS[pr.type].name) if pr.has("type") else "")
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]  [color=#a8a2b4]legendary %s[/color]\n%s" % [pr.name, slot, pr.text], col))
+			b.toggled.connect(func(on: bool): _set_effect("props", id, on, 1.0, pr.name))
+			lrow.add_child(b)
+			chips.append(b)
+		# its sources and amplifiers (infusions, gem triggers, stat affixes)
+		var arow := HFlowContainer.new()
+		arow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arow.add_theme_constant_override("h_separation", 2)
+		arow.add_theme_constant_override("v_separation", 2)
+		r.add_child(arow)
+		var ids: Array = ItemDB.AFFIX_THEMES.keys().filter(func(i): return ItemDB.AFFIX_THEMES[i][0] == th)
+		for ex in DEV_EXTRA:
+			if DEV_EXTRA[ex][2] == th:
+				ids.append(ex)
+		for id in ids:
+			var v: float
+			var text: String
+			if ItemDB.COMBO_AFFIXES.has(id):
+				v = float(ItemDB.COMBO_AFFIXES[id].max)
+				text = String(ItemDB.COMBO_AFFIXES[id].text) % v
+			elif ItemDB.AFFIXES.has(id):
+				v = float(ItemDB.AFFIXES[id][2])
+				text = String(ItemDB.AFFIXES[id][0]) % v
+			else:
+				v = float(DEV_EXTRA[id][1])
+				text = String(DEV_EXTRA[id][0]) % v
+			var role: String = ItemDB.AFFIX_THEMES[id][1] if ItemDB.AFFIX_THEMES.has(id) else "boost"
+			var b := _chip(text, col if role == "source" else col.lerp(C_TEXT, 0.5))
+			b.set_pressed_no_signal(Game.dev_effects.affix.has(id))
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\n[color=#a8a2b4]%s (top roll)[/color]" % [text,
+				"Status source" if role == "source" else "Amplifier"], col))
+			b.toggled.connect(func(on: bool): _set_effect("affix", id, on, v, text))
+			arow.add_child(b)
+			chips.append(b)
+
+
+func _set_effect(group: String, id: String, on: bool, v: float, label: String) -> void:
+	if on:
+		Game.dev_effects[group][id] = v
+	else:
+		Game.dev_effects[group].erase(id)
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_say(("On: " if on else "Off: ") + label)
 
 
 # ---- widgets ----

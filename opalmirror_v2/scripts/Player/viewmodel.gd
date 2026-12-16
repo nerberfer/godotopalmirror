@@ -86,6 +86,7 @@ const STAFF_TIP := Vector2(10, 7)         # in the 20x88 staff sprite
 var _staff: Node2D
 var _tip: Sprite2D
 var _cast_k := 0.0
+var _spell_c := Color(0.8, 0.55, 1.0)
 var _rig: Node2D
 var _weapon: Node2D
 var _smear: Sprite2D
@@ -95,6 +96,17 @@ var _facing := 1.0
 ## Heads with a 3D model (Weapon3D.HEADS) are drawn by it; the 2D _weapon node still
 ## carries the pose and just hides its sprites.
 var _w3d: Weapon3D
+## 3D hands and off-hand (Offhand3D, in _w3d's world): the class's right glove on the grip, the Guardian's
+## shield with the left gauntlet on it, the Grappler's launcher arm. They take over from the shield and glove
+## sprites, which still run (hidden) so the 3D models follow the same carry / block / bash / fire motion.
+## Set OFFHAND_3D false to go back to the sprites.
+const OFFHAND_3D := true
+const REST_LIFT := Vector2(-6, -26)             # with hands: the weapon rests higher so the forearm shows
+const SHIELD_3D_CARRY := Vector2(8, 7)          # 3D shield centre, from the shield sprite's carried spot...
+const SHIELD_3D_BLOCK := Vector2(23, -15)       # ... and from its raised spot
+const ARM_3D := Vector2(44, -28)                # the launcher fist, from the glove sprite's spot
+const STAFF_3D := Vector2(42, -68)              # the Arcanist's left fist on the 3D staff, from the staff sprite's spot
+var _off: Offhand3D
 var _w3d_rect: TextureRect
 var _use3d := false
 var _trail: SwingTrail
@@ -103,6 +115,11 @@ var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
 var _blade_b := Vector2.ZERO
 var _t := 0.0
 var _bob := Vector2.ZERO
+var _arm_bob := Vector2.ZERO     # the launcher arm's bob (follows _bob)
+var _arm_ready := 0.0            # 0 at ease (hanging loose) .. 1 up and aimed (firing, hook out)
+var _arm_ready_t := 0.0          # how long it stays up after the hook comes back
+const ARM_READY_HOLD := 1.0
+const ARM_RELAX := Vector2(-6, 46)   # where the fist sits at ease, from the aimed spot (UI px): lower, by your side
 var _speed := 0.0
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
@@ -110,6 +127,12 @@ var _kick := 0.0
 ## from the automatic one (follows the swing) to x.
 var _x3 := Vector3(0.0, 0.0, 1.0)
 var _x_mix := 0.0
+var _track: Array = []          # an authored 3D swing (WeaponMovesets "track3d": camera-space keys)
+var _track_u := 0.0             # how far along it (0..1)
+var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
+var _from_track: Array = []     # the authored swing the combo came out of, where it left off, and how much
+var _from_u := 0.0              # the blend into this one starts from there instead of from the pose
+var _from_w := 0.0
 
 
 func _ready() -> void:
@@ -143,6 +166,11 @@ func _ready() -> void:
 	add_child(_staff)
 	_w3d = Weapon3D.new()
 	add_child(_w3d)
+	if OFFHAND_3D:
+		_off = Offhand3D.new()
+		_off.w3d = _w3d
+		_w3d.add_child(_off)
+		_off.set_class(Game.player_class)
 	_w3d_rect = TextureRect.new()
 	_w3d_rect.texture = _w3d.get_texture()
 	_w3d_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -170,6 +198,9 @@ func rebuild_shield() -> void:
 			c.queue_free()
 	var face = Game.equipped.get("face")
 	_shield.visible = face != null
+	if _off:
+		_off.set_class(Game.player_class)
+		_off.build_shield(Game.equipped)
 	if face == null:
 		return
 	var half := SHIELD_SIZE * 0.5
@@ -202,6 +233,9 @@ func rebuild_staff() -> void:
 	for c in _staff.get_children():
 		c.queue_free()
 	_tip = null
+	if _off:
+		_off.set_class(Game.player_class)
+		_off.build_staff(Game.equipped)
 	var staff = Game.equipped.get("staff")
 	_staff.visible = staff != null
 	if staff == null:
@@ -230,6 +264,7 @@ func rebuild_staff() -> void:
 
 
 func set_spell_color(c: Color) -> void:
+	_spell_c = c
 	if _tip and is_instance_valid(_tip):
 		_tip.modulate = c
 
@@ -258,6 +293,16 @@ func rebuild_grapple() -> void:
 	_rust(_hook_sprite, hook)
 	_hook_sprite.position = Vector2(-10, -32)
 	_grapple.add_child(_hook_sprite)
+
+
+## Where the grapple rope leaves the 3D launcher, as a screen fraction (null: no 3D arm shown).
+func rope_eye_frac():
+	return _off.rope_eye_frac() if _off and _use3d else null
+
+
+## The 3D launcher's docked hook, for the hook flying in the world: [MeshInstance3D, eye offset] or [].
+func hook_model() -> Array:
+	return _off.hook_model() if _off else []
 
 
 ## The hook has left the launcher (chain out) or come back.
@@ -323,6 +368,9 @@ func rebuild() -> void:
 	_w3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _use3d else SubViewport.UPDATE_DISABLED
 	if _use3d:
 		_w3d.assemble(head, haft, gem)
+		if _off:
+			_off.set_class(Game.player_class)
+			_off.fit_hand(head.type)
 		for c in _weapon.get_children():
 			c.visible = false
 
@@ -335,7 +383,7 @@ func pose_centre_x() -> float:
 
 ## The resting weapon's grip offset for this head (combos blend from and back to it).
 func rest_offset() -> Vector2:
-	return _rest()[0]
+	return _rest()[0] + (REST_LIFT if _off else Vector2.ZERO)
 
 
 func _rest() -> Array:
@@ -387,9 +435,55 @@ func _update_3d() -> void:
 	_w3d_rect.position = Vector2.ZERO
 	_w3d_rect.size = real / k
 	_w3d_rect.modulate = _weapon.modulate
+	_w3d_rect.visible = not _flask_hide
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
+	var tw := _track_w if _combo else 0.0
+	var fw := _from_w if _combo else 0.0
+	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)
+	var rig := _off != null and (tw > 0.0 or fw > 0.0) and (tw <= 0.0 or ArmRig.has_joints(_track)) \
+			and (fw <= 0.0 or ArmRig.has_joints(_from_track))
+	if rig:
+		var q: Array = _off.pose_q() if tw < 1.0 or fw > 0.0 else ArmRig.REST   # the arm for the pose under the swing
+		if fw > 0.0:
+			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
+		if tw > 0.0:
+			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
+		_off.pose_rig(q)
+	elif tw > 0.0 or fw > 0.0:
+		var sc := _w3d.pivot.basis.get_scale().x
+		var pos := _w3d.pivot.position
+		var q := _w3d.pivot.basis.orthonormalized().get_rotation_quaternion()
+		if fw > 0.0:                # start from the last swing (where it left off) rather than the pose
+			var fk := track_eval(_from_track, _from_u)
+			pos = pos.lerp(fk[0], fw)
+			q = q.slerp((fk[1] as Basis).get_rotation_quaternion(), fw)
+		if tw > 0.0:
+			var tk := _track_at(_track_u)
+			pos = pos.lerp(tk[0], tw)
+			q = q.slerp((tk[1] as Basis).get_rotation_quaternion(), tw)
+		_w3d.pivot.position = pos
+		_w3d.pivot.basis = Basis(q).scaled(Vector3.ONE * sc)
+	if _off:
+		if not rig:
+			_off.pose_hand(not (swinging or _combo))
+		# the 3D off-hand rides on the (hidden) sprites' motion
+		if _off.has_shield:
+			_shield.visible = false
+			var kb := _block_k * _block_k * (3.0 - 2.0 * _block_k)
+			_off.pose_shield((_shield.position + SHIELD_3D_CARRY.lerp(SHIELD_3D_BLOCK, kb)) * k, kb,
+				sin(_bash_k * PI), _flash)
+		var arm := _off.has_arm and Game.equipped.get("hook") != null     # the launcher needs a hook
+		_off.set_arm_visible(arm)
+		if arm:
+			_grapple.visible = false
+			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out, _arm_bob, 1.0 - _arm_ready)
+		if _off.has_staff:
+			_staff.visible = false
+			var ck := sin(_cast_k * PI * 0.5)
+			_off.pose_staff((_staff.position - Vector2(30, -22) * ck + STAFF_3D) * k, ck,
+				0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006), _spell_c)
 
 
 # ---------------- flask (Q) ----------------
@@ -398,6 +492,7 @@ var _flask_spr: Sprite2D
 var _flask_type := ""
 var _flask_up := false
 var _flask_k := 0.0             # 0 = put away, 1 = raised
+var _flask_hide := false        # flask fully up: the 3D layer is hidden
 var _drink_k := 0.0             # 0..1 through a swig
 const FLASK_SCALE := 3.0
 const FLASK_DROP := 200.0       # how far everything else sinks while the flask is up
@@ -435,7 +530,10 @@ func _process_flask(delta: float) -> void:
 	_flask.visible = k > 0.01 and ty != ""
 	# weapon and off-hand sink out of view while the flask is up
 	_crouch_k = move_toward(_crouch_k, _crouch_want, delta * 6.0)
-	var sink := Vector2(0, FLASK_DROP * k) + Vector2(-14, 30) * _crouch_k
+	# (the 3D weapon is taller than its old sprite, so it sinks twice as far, and leaves the view
+	# altogether once the flask is fully up)
+	var sink := Vector2(0, FLASK_DROP * k * (2.0 if _off else 1.0)) + Vector2(-14, 30) * _crouch_k
+	_flask_hide = k > 0.97
 	_rig.position += sink
 	_shield.position += sink
 	_grapple.position += sink
@@ -499,7 +597,18 @@ func _process_main(delta: float) -> void:
 	# grapple glove: punches toward the middle when the hook fires, eases back
 	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
 	var fk := sin(_fire_k * PI * 0.5)
-	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + Vector2(-_bob.x * 0.6, _bob.y)
+	# the launcher arm steps in tandem with the weapon (the same bob, a touch softer and a beat behind)
+	_arm_bob = _arm_bob.lerp(_bob, minf(1.0, delta * 14.0))
+	# at ease unless the grapple is in use: up fast when it fires, down slowly a moment after it comes back
+	if _hook_out or _fire_k > 0.0:
+		_arm_ready_t = ARM_READY_HOLD
+	else:
+		_arm_ready_t = maxf(_arm_ready_t - delta, 0.0)
+	var up := _arm_ready_t > 0.0
+	_arm_ready = move_toward(_arm_ready, 1.0 if up else 0.0, delta * (9.0 if up else 1.8))
+	var relax := 1.0 - _arm_ready
+	var rk := relax * relax * (3.0 - 2.0 * relax)
+	var gpos := Vector2(0, screen.y) + Vector2(GLOVE_POS.x, GLOVE_POS.y) + _arm_bob * (0.85 + 0.5 * relax) + ARM_RELAX * rk
 	_grapple.position = gpos + Vector2(28, -26) * fk + shake
 	_grapple.rotation = 0.2 - 0.15 * fk
 	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
@@ -604,6 +713,79 @@ func set_combo_pose(pos: Vector2, rot_deg: float, sc: float, facing: float, trem
 	if absf(fx) < 0.12:
 		fx = 0.12 * (1.0 if fx >= 0.0 else -1.0)      # never quite edge-on (it would vanish)
 	_weapon.scale = Vector2(fx, 1.0) * sc * WEAPON_SCALE
+
+
+## An authored 3D swing (keyframed in Blender, tools/models/swings): the weapon and arm follow it
+## instead of the 2D pose, by weight w (the swing blends in from rest and back out on recovery).
+## from_*: the authored swing this one was chained out of, and how much the blend starts from it
+## (instead of from the pose) - so one swing carries straight on into the next.
+func set_combo_track(track: Array, u: float, w: float, from_track: Array = [], from_u: float = 0.0,
+		from_w: float = 0.0) -> void:
+	_track = track
+	_track_u = u
+	_track_w = w if _combo and not track.is_empty() else 0.0
+	_from_track = from_track
+	_from_u = from_u
+	_from_w = from_w if _combo and not from_track.is_empty() else 0.0
+
+
+func combo_track() -> Array:
+	return _track if _track_w > 0.0 else []
+
+
+func combo_track_u() -> float:
+	return _track_u
+
+
+func combo_track_w() -> float:
+	return _track_w
+
+
+## The track at u: [grip (camera space), weapon basis (unscaled), elbow (camera space)]. Smooth through the
+## keys (Catmull-Rom positions, cubic quaternions), so the swing never eases to a stop at a key.
+func _track_at(u: float) -> Array:
+	return track_eval(_track, u)
+
+
+## An authored swing at u: [grip (weapon-camera space), pivot basis, elbow]. Catmull-Rom through
+## the keys (squad for the turn), so it flows through them without stopping.
+static func track_eval(ks: Array, u: float) -> Array:
+	var n := ks.size()
+	var i := 0
+	while i < n - 2 and u > float(ks[i + 1].t):
+		i += 1
+	var a: Dictionary = ks[i]
+	var b: Dictionary = ks[i + 1]
+	var pa: Dictionary = ks[maxi(i - 1, 0)]
+	var pb: Dictionary = ks[mini(i + 2, n - 1)]
+	var k := clampf((u - float(a.t)) / maxf(float(b.t) - float(a.t), 0.001), 0.0, 1.0)
+	var q := [_track_basis(pa).get_rotation_quaternion(), _track_basis(a).get_rotation_quaternion(),
+		_track_basis(b).get_rotation_quaternion(), _track_basis(pb).get_rotation_quaternion()]
+	var r: Quaternion = (q[1] as Quaternion).spherical_cubic_interpolate(q[2], q[0], q[3], k)
+	return [(a.grip as Vector3).cubic_interpolate(b.grip, pa.grip, pb.grip, k), Basis(r.normalized()),
+		(a.elbow as Vector3).cubic_interpolate(b.elbow, pa.elbow, pb.elbow, k)]
+
+
+## Where an authored swing puts the weapon's striking point at u, as view angles on the player's
+## screen (deg: x right, y up), the same space the hit boxes use. The weapon layer has its own
+## narrow camera, so the point is taken through it to the screen and back out through the player's.
+func track_view(track: Array, u: float, point: int = Weapon3D.STRIKE_EDGE) -> Vector2:
+	if not _use3d or _w3d == null or _w3d.cam == null or track.is_empty():
+		return Vector2.ZERO
+	var tk := track_eval(track, u)
+	var c: Vector3 = (tk[0] as Vector3) + (tk[1] as Basis) * _w3d.strike_local(point)
+	var tw := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
+	var pc := get_viewport().get_camera_3d()
+	var tp := tan(deg_to_rad(pc.fov if pc else 75.0) * 0.5)
+	var d := maxf(-c.z, 0.05)
+	return Vector2(rad_to_deg(atan(c.x / d / tw * tp)), rad_to_deg(atan(c.y / d / tw * tp)))
+
+
+static func _track_basis(key: Dictionary) -> Basis:
+	var y := (key.axis as Vector3).normalized()      # along the haft, toward the head
+	var x := (key.edge as Vector3)                   # the way the cutting edge faces
+	x = (x - y * x.dot(y)).normalized()
+	return Basis(x, y, x.cross(y))
 
 
 ## perfect: the step was chained on the beat; its trail glows warm.

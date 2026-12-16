@@ -46,8 +46,29 @@ const GEMS := {
 	"sapphire": {"name": "Sapphire", "color": Color(0.45, 0.6, 1.0), "effect": "slow", "amount": 0.4, "desc": "Slows foes by %d%%"},
 	"emerald": {"name": "Emerald", "color": Color(0.4, 1.0, 0.55), "effect": "lifesteal", "amount": 0.06, "desc": "Lifesteal %d%%"},
 	"amethyst": {"name": "Amethyst", "color": Color(0.8, 0.5, 1.0), "effect": "crit_mult", "amount": 0.6, "desc": "+%d%% crit damage"},
-	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "stagger", "amount": 0.35, "desc": "Staggers for %.1fs"},
+	# Topaz: Charge (EnemyStatus). It used to stagger, which cuts wind-ups like a hold (items never do).
+	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "charge", "amount": 0.25,
+		"desc": "Charges foes; a hit on a charged foe arcs %d%% to another"},
+	# Malachite: deep banded green, apart from Emerald. Poison stacks (EnemyStatus).
+	# Its poison is flat (STATUS_BASE.poison), scaled by the gem's own rarity and item level, not by the
+	# weapon (Drayton, Dec 14 2026: tying it to weapon damage made the slow, heavy Mace the poison weapon).
+	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 1.0,
+		"desc": "Poisons: each stack deals %.1f damage a second"},
 }
+
+## Damage of statuses and spells that don't come from a weapon hit. Drayton, Dec 14 2026: they scale
+## with the item that causes them (base x rarity x item level, the affix curve), then damage % affixes
+## and run boons; never with weapon damage, which would favour the heaviest head.
+const STATUS_BASE := {
+	"poison": 1.0,       # damage a second per stack (Malachite)
+	"burn": 12.0,        # an off-hand Ruby's burn on a hooked enemy, over 3 s
+	"spell": 25.0,       # a staff's spell damage before staff power and scroll (about a Hatchet hit)
+}
+
+## An item's own power for STATUS_BASE amounts: rarity x item level.
+static func item_power(item: Dictionary) -> float:
+	return rmult(item) * affix_scale(int(item.get("ilvl", 1)))
+
 
 ## Body armour. armor -> damage reduction armor/(armor+50); scaled by rarity.
 const ARMORS := {
@@ -120,7 +141,8 @@ const SHIELD_GEMS := {
 	"ruby": "Blocked attackers burn for half the blocked damage",
 	"sapphire": "Blocked attackers are chilled (40% slower)",
 	"emerald": "A perfect block heals %d%% of your max health",
-	"topaz": "Bash and perfect blocks stagger %.1fs longer",
+	"topaz": "Bashed and blocked attackers are charged",
+	"malachite": "Blocked attackers are poisoned (3 stacks)",
 	"amethyst": "Perfect-block window +%.2fs",
 	"opal": "Kills refill %d guard",
 }
@@ -152,10 +174,11 @@ const GLOVES := {
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
 ## What each gem does in a grapple.
 const HOOK_GEMS := {
-	"ruby": "Hooked enemies burn (50% weapon damage over 3s)",
+	"ruby": "Hooked enemies burn for %d over 3s",
 	"sapphire": "Hooked enemies are chilled (40% slower)",
 	"emerald": "Hooking an enemy heals %d%% of your max health",
-	"topaz": "Hooked enemies stagger %.1fs longer",
+	"topaz": "Hooked enemies are charged",
+	"malachite": "Hooked enemies are poisoned (3 stacks)",
 	"amethyst": "Your next hit within 2s of hooking an enemy crits",
 	"opal": "Kills refund a grapple charge",
 }
@@ -232,7 +255,8 @@ const STAFF_GEMS := {
 	"ruby": "Spells burn what they hit",
 	"sapphire": "Spells chill what they hit (40% slower)",
 	"emerald": "Each spell that hits heals %d%% of your max health",
-	"topaz": "Spells stagger what they hit for %.1fs",
+	"topaz": "Spells charge what they hit",
+	"malachite": "Spells poison what they hit (2 stacks)",
 	"amethyst": "Spells can crit (your weapon's crit chance and damage)",
 	"opal": "Kills with spells refund an extra charge",
 }
@@ -304,15 +328,35 @@ const AFFIXES := {
 	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
 	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
+	# amplifiers (synergy plan step 2): strengthen a status; Rare and up, on their own parts (AFFIX_SLOTS)
+	"burn_pct": ["+%d%% burn damage", 20.0, 40.0],
+	"burn_time": ["Burns last +%.1fs", 1.0, 2.0],
+	"poison_pct": ["+%d%% poison damage", 20.0, 40.0],
+	"poison_cap": ["+%d poison stack cap", 3.0, 5.0],
+	"chill_pct": ["Chill slows +%d%% more", 10.0, 20.0],
+	"chill_time": ["Chill lasts +%.1fs", 1.0, 2.0],
+	"shock_pct": ["+%d%% shock damage", 20.0, 40.0],
+	"arc_range": ["Arcs reach +%.1fm", 1.0, 2.0],
+	"heal_pct": ["Healing +%d%%", 15.0, 30.0],
 }
+## Affixes that only roll on these part kinds (the amplifiers compete with defence and movement there).
+const AFFIX_SLOTS := {
+	"burn_pct": ["armor", "haft"], "burn_time": ["boots", "haft"],
+	"poison_pct": ["armor", "haft"], "poison_cap": ["boots", "armor"],
+	"chill_pct": ["armor", "boots"], "chill_time": ["haft", "boots"],
+	"shock_pct": ["armor", "haft"], "arc_range": ["boots", "haft"],
+	"heal_pct": ["armor", "boots"],
+}
+const CHILL_MAX := 0.7        # chill slows at most this much, amplifiers included
 
 ## Combo affixes (Drayton, Dec 13 2026): each rewards one move or habit, so loot points players at
 ## the part of the combo system their floor teaches. "tier" = the first floor (item level) it
 ## rolls on: basics and class affixes from 1, combining moves from 3, mastery from 5. "rarity" =
 ## the lowest rarity that rolls it; "slots" = the part kinds; "move" = the move it names (its
 ## how-to shows under it); "flat" = always the same value. Read through Game.stats.combo[id].
-const WEAPON_PARTS := ["head", "haft", "gem"]
+const WEAPON_PARTS := ["head", "haft"]      # gems roll only the gem triggers below (Drayton, Dec 14 2026)
 const WEAR_PARTS := ["armor", "boots"]
+const GEM_PARTS := ["gem"]
 const COMBO_AFFIXES := {
 	"c_finisher": {"text": "Finisher hits +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
@@ -322,7 +366,6 @@ const COMBO_AFFIXES := {
 	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
-	"c_hold": {"text": "Holds cost %d%% less poise", "min": 10.0, "max": 25.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge window +%.2fs", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Primed moves wait +%.1fs longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_encore": {"text": "Each Encore loop +%d%% more damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
@@ -335,7 +378,332 @@ const COMBO_AFFIXES := {
 	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
 	"c_link": {"text": "Spell countdown +%.2fs", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
+	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
+	"c_ignite": {"text": "Finishers burn for %d%% of their damage", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_shock": {"text": "Flawless hits shock enemies within 3 m for %d%% of the hit", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_weak": {"text": "Weak-spot crits +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_chill": {"text": "Dodge counters chill what they hit (%d%% slower for 3 s)", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
+	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
+	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
+	"c_fin_ignite": {"text": "Finishers ignite for %d%% of the hit", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash_ignite": {"text": "Dash strike ignites for %d%% of the hit", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
+	"c_beat_poison": {"text": "Timed hits poison (%d stack)", "min": 1.0, "max": 1.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_slide_poison": {"text": "Slide strike poisons (%d stacks)", "min": 3.0, "max": 3.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
+	"c_slide_chill": {"text": "Slide strike chills (%d%% slower for 3 s)", "min": 25.0, "max": 35.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
+	"c_counter_chill": {"text": "Counters chill (%d%% slower for 3 s)", "min": 25.0, "max": 35.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash_charge": {"text": "Dash strike charges what it hits for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
+	"c_jump_charge": {"text": "Jump strikes charge what they hit for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
 }
+
+## ---- Legendary properties (synergy plan steps 3-4; Drayton, Dec 15 2026: "implement the rest") ----
+## A legendary rolls one property for its slot on top of its affixes: it changes how one combo move
+## works and pays off its theme. A legendary gem's property comes from its type. Never poise, holds,
+## timing windows, finisher/Encore/whiff rules, never on taking a hit, never store-and-spend.
+## Read through Game.has_prop(id). Numbers are first guesses for playtest.
+const LEGENDARY_PROPS := {
+	# Burn
+	"furnace_heart": {"name": "Furnace Heart", "kind": "head", "theme": "burn",
+		"text": "A finisher on a burning enemy makes it flare: every enemy within 3 m catches its remaining burn"},
+	"ember_wake": {"name": "Ember Wake", "kind": "haft", "theme": "burn",
+		"text": "The dash strike leaves a line of fire for 3 s that burns enemies crossing it"},
+	"cinder_step": {"name": "Cinder Step", "kind": "boots", "theme": "burn",
+		"text": "Dashing or sliding through a burning enemy fans it: its burn gets 50% stronger and starts over"},
+	"wildfire": {"name": "Wildfire", "kind": "gem", "type": "ruby", "theme": "burn",
+		"text": "Burns add up instead of keeping the stronger one, up to 3x the strongest"},
+	# Poison
+	"thousand_cuts": {"name": "Thousand Cuts", "kind": "head", "theme": "poison",
+		"text": "Plain timed steps add 1 more poison stack; the finisher makes every stack tick at once"},
+	"vipers_fall": {"name": "Viper's Fall", "kind": "haft", "theme": "poison",
+		"text": "Jump strikes add poison stacks equal to half your streak (at least 1)"},
+	"toxic_wake": {"name": "Toxic Wake", "kind": "boots", "theme": "poison",
+		"text": "Slides leave a 4 m toxic trail for 3 s; enemies in it gain a stack every 0.5 s"},
+	"blight": {"name": "Blight", "kind": "gem", "type": "malachite", "theme": "poison",
+		"text": "When a poisoned enemy dies, its stacks jump to the nearest enemy within 6 m"},
+	# Chill
+	"shatterpoint": {"name": "Shatterpoint", "kind": "head", "theme": "chill",
+		"text": "A finisher on a chilled enemy always crits and throws shards: 30% of the hit and a chill to everything within 3 m"},
+	"glacial_run": {"name": "Glacial Run", "kind": "haft", "theme": "chill",
+		"text": "The slide strike freezes a 3 m strip of ground for 4 s that chills enemies on it"},
+	"cold_snap": {"name": "Cold Snap", "kind": "armor", "theme": "chill",
+		"text": "Dodge and block counters chill every enemy within 3 m"},
+	"frostglide": {"name": "Frostglide", "kind": "boots", "theme": "chill",
+		"text": "On frozen ground, slides keep full speed and dashes cost no stamina"},
+	# Shock (Charge)
+	"conductor": {"name": "Conductor", "kind": "head", "theme": "charge",
+		"text": "Arcs can jump to uncharged enemies too: 1 extra jump for every 3 links in your streak"},
+	"thunderfall": {"name": "Thunderfall", "kind": "haft", "theme": "charge",
+		"text": "Jump strikes call lightning: it arcs to every charged enemy within 5 m for 40% of the hit"},
+	"grounding_plate": {"name": "Grounding Plate", "kind": "armor", "theme": "charge",
+		"text": "A counter strike discharges: every charged enemy within 4 m takes 50% of its hit"},
+	"storm": {"name": "Storm", "kind": "gem", "type": "topaz", "theme": "charge",
+		"text": "Charge lasts 8 s, and an arc can pass through the same enemy twice"},
+	# Precision
+	"true_verdict": {"name": "True Verdict", "kind": "head", "theme": "crit",
+		"text": "Flawless hits always crit"},
+	"needlepoint": {"name": "Needlepoint", "kind": "haft", "theme": "crit",
+		"text": "A dash strike crit refunds 1 stamina"},
+	"riposte_mail": {"name": "Riposte Mail", "kind": "armor", "theme": "crit",
+		"text": "Counters always crit"},
+	"prism": {"name": "Prism", "kind": "gem", "type": "amethyst", "theme": "crit",
+		"text": "Crits deal +15% more for every status on the target"},
+	# Blood
+	"blood_ward": {"name": "Blood Ward", "kind": "armor", "theme": "blood",
+		"text": "Healing past full becomes a blood shield (up to 25% of max health) that fades after 3 s without healing"},
+	"crimson_edge": {"name": "Crimson Edge", "kind": "head", "theme": "blood",
+		"text": "While you have a blood shield, hits deal up to +30% damage (by how full it is)"},
+	"vein_runner": {"name": "Vein Runner", "kind": "boots", "theme": "blood",
+		"text": "A dash or slide that dodges an attack gives 8 blood shield"},
+	"heartstone": {"name": "Heartstone", "kind": "gem", "type": "emerald", "theme": "blood",
+		"text": "Lifesteal also heals from status damage, at half rate"},
+}
+
+## The properties an item of this kind (and type, for gems) can roll.
+static func props_for(item: Dictionary) -> Array:
+	var out: Array = []
+	for id in LEGENDARY_PROPS:
+		var pr: Dictionary = LEGENDARY_PROPS[id]
+		if pr.kind == item.kind and (not pr.has("type") or pr.type == item.type):
+			out.append(id)
+	return out
+
+## A legendary gets one property, evenly from its slot's (no theme lean; Drayton).
+static func roll_prop(item: Dictionary) -> void:
+	item.erase("prop")
+	if int(item.get("rarity", 0)) < 4 or item.get("rusted", false):
+		return
+	var pool := props_for(item)
+	if not pool.is_empty():
+		item["prop"] = pool.pick_random()
+
+## The tooltip's gold line for a legendary property.
+static func prop_bb(id: String) -> String:
+	var pr: Dictionary = LEGENDARY_PROPS[id]
+	return "[color=#ffb347][b]%s[/b][/color]  [color=%s]%s[/color]" % [pr.name, _hex(theme_color(pr.theme)), pr.text]
+
+
+## ---- Theme tags (Drayton, Dec 15 2026) ----
+## So players read their builds instead of equipping by rarity: every effect names its theme and
+## whether it applies that status ("source") or strengthens it ("boost"). Tooltips, inventory pips,
+## ground drops and the compare all read these. Plain stats (damage, armour, speed) have no theme.
+const THEMES := {
+	"burn": {"name": "Burn", "color": Color(1.0, 0.52, 0.25)},
+	"poison": {"name": "Poison", "color": Color(0.45, 0.85, 0.3)},
+	"chill": {"name": "Chill", "color": Color(0.55, 0.78, 1.0)},
+	"charge": {"name": "Charge", "color": Color(1.0, 0.9, 0.35)},
+	"crit": {"name": "Precision", "color": Color(0.82, 0.55, 1.0)},
+	"blood": {"name": "Blood", "color": Color(0.95, 0.32, 0.42)},
+}
+const THEME_ORDER := ["burn", "poison", "chill", "charge", "crit", "blood"]
+const GEM_THEMES := {"ruby": ["burn", "source"], "malachite": ["poison", "source"], "sapphire": ["chill", "source"],
+	"topaz": ["charge", "source"], "amethyst": ["crit", "boost"], "emerald": ["blood", "source"], "opal": ["blood", "source"]}
+const SCROLL_THEMES := {"firebolt": ["burn", "source"], "frost": ["chill", "source"]}
+const AFFIX_THEMES := {"crit": ["crit", "boost"], "crit_mult": ["crit", "boost"], "heal_kill": ["blood", "source"],
+	"c_ignite": ["burn", "source"], "c_shock": ["charge", "source"], "c_chill": ["chill", "source"],
+	"c_weak": ["crit", "boost"], "c_mend": ["blood", "source"], "c_encore_mend": ["blood", "source"],
+	"c_fin_ignite": ["burn", "source"], "c_dash_ignite": ["burn", "source"], "c_beat_poison": ["poison", "source"],
+	"c_slide_poison": ["poison", "source"], "c_slide_chill": ["chill", "source"], "c_counter_chill": ["chill", "source"],
+	"c_dash_charge": ["charge", "source"], "c_jump_charge": ["charge", "source"],
+	"burn_pct": ["burn", "boost"], "burn_time": ["burn", "boost"], "poison_pct": ["poison", "boost"],
+	"poison_cap": ["poison", "boost"], "chill_pct": ["chill", "boost"], "chill_time": ["chill", "boost"],
+	"shock_pct": ["charge", "boost"], "arc_range": ["charge", "boost"],
+	"heal_pct": ["blood", "boost"]}
+## Reactions (EnemyStatus.REACTIONS) and the two statuses that set each off.
+const REACTION_PAIRS := {"toxic_flare": ["burn", "poison"], "thermal_shock": ["burn", "chill"],
+	"overload": ["charge", "burn"], "numbing_venom": ["poison", "chill"], "galvanic": ["charge", "poison"],
+	"brittle": ["charge", "chill"]}
+
+## Theme -> its roles on one item ({"source": true, ...}): "source" applies it, "boost" strengthens
+## it, "payoff" is a legendary property of that theme.
+static func item_roles(item) -> Dictionary:
+	var out := {}
+	if not (item is Dictionary) or item.is_empty():
+		return out
+	if item.kind == "gem" and GEM_THEMES.has(item.type):
+		_add_role(out, GEM_THEMES[item.type])
+	if item.kind == "scroll" and SCROLL_THEMES.has(item.type):
+		_add_role(out, SCROLL_THEMES[item.type])
+	for a in item.get("affixes", []):
+		if AFFIX_THEMES.has(a.id):
+			_add_role(out, AFFIX_THEMES[a.id])
+	var pr: String = item.get("prop", "")
+	if pr != "" and LEGENDARY_PROPS.has(pr):
+		_add_role(out, [LEGENDARY_PROPS[pr].theme, "payoff"])
+	return out
+
+static func _add_role(out: Dictionary, tr: Array) -> void:
+	if not out.has(tr[0]):
+		out[tr[0]] = {}
+	out[tr[0]][tr[1]] = true
+
+## Every role of every theme across a kit (equipped dict).
+static func kit_roles(equipped: Dictionary) -> Dictionary:
+	var out := {}
+	for slot in equipped:
+		var r := item_roles(equipped[slot])
+		for th in r:
+			for role in r[th]:
+				_add_role(out, [th, role])
+	return out
+
+const ROLE_ORDER := ["payoff", "source", "boost"]
+## Theme -> its strongest role (payoff > source > boost), for pips and short tags.
+static func top_roles(roles: Dictionary) -> Dictionary:
+	var out := {}
+	for th in roles:
+		for role in ROLE_ORDER:
+			if roles[th].has(role):
+				out[th] = role
+				break
+	return out
+
+static func item_themes(item) -> Dictionary:
+	return top_roles(item_roles(item))
+
+static func kit_themes(equipped: Dictionary) -> Dictionary:
+	return top_roles(kit_roles(equipped))
+
+## "source + payoff"
+static func role_text(r: Dictionary) -> String:
+	var parts: Array[String] = []
+	for role in ROLE_ORDER:
+		if r.has(role):
+			parts.append(role)
+	return " + ".join(parts)
+
+## The reactions a kit can set off on its own (both statuses applied by something it wears).
+static func kit_reactions(roles: Dictionary) -> Array:
+	var out: Array = []
+	for r in REACTION_PAIRS:
+		if roles.get(REACTION_PAIRS[r][0], {}).has("source") and roles.get(REACTION_PAIRS[r][1], {}).has("source"):
+			out.append(r)
+	return out
+
+## What each reaction does, for the inventory's Build block hover (EnemyStatus has the numbers).
+const REACTION_TEXT := {
+	"toxic_flare": "Burn and Poison on one enemy: its poison ticks twice as fast while it burns.",
+	"thermal_shock": "Burn and Chill on one enemy: when the second lands, half of the remaining burn hits at once.",
+	"overload": "Charge and Burn: an arc leaving a burning enemy passes half its burn to the next one.",
+	"numbing_venom": "Poison and Chill on one enemy: its poison runs down at half speed, so it lasts twice as long.",
+	"galvanic": "Charge and Poison: an arc that hits a poisoned enemy adds a poison stack.",
+	"brittle": "Charge and Chill: an arc that hits a chilled enemy can crit, at your crit chance.",
+}
+
+## Legendary properties that change a combo move (for the inventory's move chips).
+const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "vipers_fall": ["jump"],
+	"toxic_wake": ["slide"], "glacial_run": ["slide"], "frostglide": ["dash", "slide"],
+	"thunderfall": ["jump"], "needlepoint": ["dash"], "vein_runner": ["dash", "slide"]}
+
+## Move ("dash", "jump", "slide", "encore") -> its themed effects in the kit, as [theme, text]
+## pairs in theme order: combo affixes with that move and a theme (text with the rolled value),
+## and legendary properties of that move ("Name: what it does").
+static func move_effects(equipped: Dictionary) -> Dictionary:
+	var found := {}
+	for slot in equipped:
+		var it = equipped[slot]
+		if not (it is Dictionary) or it.is_empty():
+			continue
+		for a in it.get("affixes", []):
+			var ca: Dictionary = COMBO_AFFIXES.get(a.id, {})
+			var mv: String = ca.get("move", "")
+			if mv != "" and AFFIX_THEMES.has(a.id):
+				var v: float = float(a.get("v", ca.max))
+				found.get_or_add(mv, []).append([AFFIX_THEMES[a.id][0], String(ca.text) % v])
+		var pr: String = it.get("prop", "")
+		if PROP_MOVES.has(pr):
+			for mv in PROP_MOVES[pr]:
+				found.get_or_add(mv, []).append([LEGENDARY_PROPS[pr].theme, "%s: %s" % [LEGENDARY_PROPS[pr].name, LEGENDARY_PROPS[pr].text]])
+	for mv in found:
+		found[mv].sort_custom(func(x, y): return THEME_ORDER.find(x[0]) < THEME_ORDER.find(y[0]))
+	return found
+
+## Move -> the themes of its effects (move_effects), each once, in theme order.
+static func move_themes(equipped: Dictionary) -> Dictionary:
+	var out := {}
+	var fx := move_effects(equipped)
+	for mv in fx:
+		var th: Array = []
+		for e in fx[mv]:
+			if not th.has(e[0]):
+				th.append(e[0])
+		out[mv] = th
+	return out
+
+## Every themed effect the character has, from Game.stats (gear plus F1 test effects), as
+## [theme, text, tooltip or ""] in theme order: gem on-hit effects, themed combo affixes
+## (infusions, triggers), amplifiers and legendary properties (name; the tooltip says what it does).
+const _AMP_PCT := ["burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct"]
+static func kit_effects(st: Dictionary) -> Array:
+	var out: Array = []
+	if float(st.get("burn", 0.0)) > 0.0: out.append(["burn", "Hits burn for %d%%" % (st.burn * 100.0), ""])
+	if float(st.get("poison", 0.0)) > 0.0: out.append(["poison", "Hits poison (%.1f/s a stack)" % st.poison, ""])
+	if float(st.get("charge", 0.0)) > 0.0: out.append(["charge", "Hits charge, arcs %d%%" % (st.charge * 100.0), ""])
+	if float(st.get("slow", 0.0)) > 0.0: out.append(["chill", "Hits chill %d%%" % (st.slow * 100.0), ""])
+	if float(st.get("lifesteal", 0.0)) > 0.0: out.append(["blood", "Lifesteal %d%%" % (st.lifesteal * 100.0), ""])
+	if float(st.get("heal_on_kill", 0.0)) > 0.0: out.append(["blood", "Heal %d on kill" % st.heal_on_kill, ""])
+	var combo: Dictionary = st.get("combo", {})
+	for id in combo:
+		if AFFIX_THEMES.has(id) and COMBO_AFFIXES.has(id) and float(combo[id]) > 0.0:
+			out.append([AFFIX_THEMES[id][0], String(COMBO_AFFIXES[id].text) % float(combo[id]), ""])
+	for id in AFFIX_THEMES:
+		if AFFIXES.has(id) and AFFIX_SLOTS.has(id) and float(st.get(id, 0.0)) > 0.0:
+			var v: float = float(st[id]) * (100.0 if id in _AMP_PCT else 1.0)
+			out.append([AFFIX_THEMES[id][0], String(AFFIXES[id][0]) % v, ""])
+	for id in st.get("props", {}):
+		if LEGENDARY_PROPS.has(id):
+			var pr: Dictionary = LEGENDARY_PROPS[id]
+			out.append([pr.theme, pr.name, pr.text])
+	out.sort_custom(func(x, y): return THEME_ORDER.find(x[0]) < THEME_ORDER.find(y[0]))
+	return out
+
+## Themes in display order.
+static func sorted_themes(themes: Dictionary) -> Array:
+	var out: Array = []
+	for th in THEME_ORDER:
+		if themes.has(th):
+			out.append(th)
+	return out
+
+static func theme_color(th: String) -> Color:
+	return THEMES[th].color
+
+## "Burn source · Precision boost" for a tooltip.
+static func theme_tags_bb(item: Dictionary) -> String:
+	var t := item_roles(item)
+	var parts: Array[String] = []
+	for th in sorted_themes(t):
+		parts.append("[color=%s][b]%s[/b][/color] [color=#a8a2b4]%s[/color]" % [_hex(theme_color(th)), THEMES[th].name, role_text(t[th])])
+	return "  ·  ".join(parts)
+
+## What swapping in an item changes in the kit's themes and reactions (green gained, red lost).
+static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[String]:
+	var good := "#7ee08a"
+	var bad := "#ff7b6e"
+	var out: Array[String] = []
+	var tb := kit_roles(before)
+	var ta := kit_roles(after)
+	for th in THEME_ORDER:
+		var rb: Dictionary = tb.get(th, {})
+		var ra: Dictionary = ta.get(th, {})
+		var name := "[color=%s]%s[/color]" % [_hex(theme_color(th)), THEMES[th].name]
+		for role in ROLE_ORDER:
+			if ra.has(role) and not rb.has(role):
+				out.append("[color=%s]+[/color] %s %s" % [good, name, role])
+			elif rb.has(role) and not ra.has(role):
+				out.append("[color=%s]- Lose[/color] %s %s" % [bad, name, role])
+	var xb := kit_reactions(tb)
+	var xa := kit_reactions(ta)
+	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
+	for r in REACTION_PAIRS:
+		var nm: String = es.REACTIONS[r].name
+		if r in xa and not r in xb:
+			out.append("[color=%s]+ Reaction: %s[/color]" % [good, nm])
+		elif r in xb and not r in xa:
+			out.append("[color=%s]- Lose reaction: %s[/color]" % [bad, nm])
+	return out
+
 
 ## Share of affix rolls that are combo affixes, by item level (floor): early loot stays simple.
 static func combo_share(ilvl: int) -> float:
@@ -484,7 +852,12 @@ static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dic
 	return item
 
 ## Affixes that only roll on gear of at least this rarity, and then only this often.
-const AFFIX_RARE := {"stam_max": {"min_rarity": 2, "chance": 0.25}}
+const AFFIX_RARE := {"stam_max": {"min_rarity": 2, "chance": 0.25},
+	"burn_pct": {"min_rarity": 2, "chance": 1.0}, "burn_time": {"min_rarity": 2, "chance": 1.0},
+	"poison_pct": {"min_rarity": 2, "chance": 1.0}, "poison_cap": {"min_rarity": 2, "chance": 1.0},
+	"chill_pct": {"min_rarity": 2, "chance": 1.0}, "chill_time": {"min_rarity": 2, "chance": 1.0},
+	"shock_pct": {"min_rarity": 2, "chance": 1.0}, "arc_range": {"min_rarity": 2, "chance": 1.0},
+	"heal_pct": {"min_rarity": 2, "chance": 1.0}}
 ## Affixes with a fixed value (no item-level scaling).
 const AFFIX_FLAT := ["stam_max"]
 
@@ -494,7 +867,7 @@ static func reroll_affixes(item: Dictionary) -> void:
 	ids.shuffle()
 	var combo := combo_pool(item)
 	combo.shuffle()
-	var share := combo_share(int(item.ilvl))
+	var share := 1.0 if String(item.kind) in GEM_PARTS else combo_share(int(item.ilvl))   # gems: triggers only
 	var out: Array = []
 	var used := {}
 	for i in n:
@@ -504,18 +877,25 @@ static func reroll_affixes(item: Dictionary) -> void:
 			var cv: float = float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))
 			out.append({"id": cid, "v": cv})
 			continue
+		if String(item.kind) in GEM_PARTS:
+			continue                                 # no stat affixes on gems
 		while not ids.is_empty():
 			var id: String = ids.pop_back()
 			if used.has(id):
 				continue
 			if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
 				continue
+			if AFFIX_SLOTS.has(id) and not String(item.kind) in AFFIX_SLOTS[id]:
+				continue
 			var a: Array = AFFIXES[id]
 			var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * affix_scale(int(item.ilvl))
+			if id == "poison_cap":
+				v = roundf(v)
 			out.append({"id": id, "v": v})
 			used[id] = true
 			break
 	item.affixes = out
+	roll_prop(item)          # a reforge rerolls a legendary's property with its affixes (Drayton)
 
 static func starter_weapon() -> Dictionary:
 	return {
@@ -607,129 +987,164 @@ static func describe(item: Dictionary) -> String:
 
 ## Rich-text (BBCode) tooltip. If `equipped`/`boons` are given and compare is
 ## true, adds a "If equipped" section with green/red stat changes.
-static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary, compare: bool = true) -> String:
+## Laid out to be read at a glance (Drayton, Dec 15 2026: players should read builds, not equip by
+## rarity): name, its themes, then what changes play (effects and combo bonuses), then the numbers
+## (plain stat bonuses on one line), then what equipping it gains or loses. `full` adds the flavour
+## text and the combo moves' how-tos; `shift_hint` says how to see them.
+static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary, compare: bool = true,
+		full: bool = true, shift_hint: bool = false) -> String:
 	var m: float = rmult(item)
 	var dim := "#a8a2b4"
 	var good := "#7ee08a"
 	var out: Array[String] = []
-	out.append("[color=%s][b]%s[/b][/color]" % [_hex(rarity_color(item)), item_name(item)])
-	out.append("[color=%s]%s[/color]" % [dim, KIND_NAMES[item.kind]])
+	var fx: Array[String] = []        # what changes how you play
+	var st: Array[String] = []        # numbers
+	var flav: Array[String] = []      # descriptions (full only)
+	out.append("[color=%s][b]%s[/b][/color]  [color=%s]%s[/color]" % [_hex(rarity_color(item)), item_name(item), dim, KIND_NAMES[item.kind]])
+	var tags := theme_tags_bb(item)
+	if tags != "":
+		out.append(tags)
+	if LEGENDARY_PROPS.has(item.get("prop", "")):
+		out.append(prop_bb(item.prop))           # the legendary property leads (its own gold line)
 	if item.get("rusted", false):
 		out.append("[color=#8c8789]Rusted: %d%% of Common strength. Crumbles to nothing when you equip anything over it.[/color]" % (RUSTED.mult * 100.0))
 	match item.kind:
 		"head":
 			var h: Dictionary = HEADS[item.type]
-			out.append("[color=%s]%s Swing: %s.[/color]" % [dim, h.desc, STYLE_NAMES[h.style]])
-			out.append("Damage [b]%d[/b]    Speed [b]x%.2f[/b]" % [h.damage * m, h.speed])
-			out.append("Reach [b]%.1fm[/b]    Arc [b]%d°[/b]    Crit [b]%d%%[/b]" % [h.reach, h.arc * 2.0, h.crit * 100.0])
+			flav.append("[color=%s]%s[/color]" % [dim, h.desc])
+			st.append("[color=%s]Swing: %s[/color]" % [dim, STYLE_NAMES[h.style]])
+			st.append("Damage [b]%d[/b]    Speed [b]x%.2f[/b]" % [h.damage * m, h.speed])
+			st.append("Reach [b]%.1fm[/b]    Arc [b]%d°[/b]    Crit [b]%d%%[/b]" % [h.reach, h.arc * 2.0, h.crit * 100.0])
 		"haft":
 			var f: Dictionary = HAFTS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, f.desc])
-			if f.damage_pct != 0.0: out.append("Damage [b]%+d%%[/b]" % (f.damage_pct * m * 100.0))
-			if f.speed_pct != 0.0: out.append("Swing speed [b]%+d%%[/b]" % (f.speed_pct * (m if f.speed_pct > 0 else 1.0) * 100.0))
-			if f.reach != 0.0: out.append("Reach [b]+%.1fm[/b]" % (f.reach * m))
-			if f.crit != 0.0: out.append("Crit chance [b]+%d%%[/b]" % (f.crit * m * 100.0))
+			flav.append("[color=%s]%s[/color]" % [dim, f.desc])
+			if f.damage_pct != 0.0: st.append("Damage [b]%+d%%[/b]" % (f.damage_pct * m * 100.0))
+			if f.speed_pct != 0.0: st.append("Swing speed [b]%+d%%[/b]" % (f.speed_pct * (m if f.speed_pct > 0 else 1.0) * 100.0))
+			if f.reach != 0.0: st.append("Reach [b]+%.1fm[/b]" % (f.reach * m))
+			if f.crit != 0.0: st.append("Crit chance [b]+%d%%[/b]" % (f.crit * m * 100.0))
 		"gem":
 			var g: Dictionary = GEMS[item.type]
 			var amt: float = g.amount * m
-			if g.effect in ["burn", "slow", "lifesteal", "crit_mult"]:
+			if g.effect == "poison":
+				amt = STATUS_BASE.poison * item_power(item)
+			if g.effect in ["burn", "slow", "lifesteal", "crit_mult", "charge"]:
 				amt *= 100.0
-			out.append("On hit: [b]" + (g.desc % amt) + "[/b]")
+			fx.append("On hit: [b]" + (g.desc % amt) + "[/b]")
 			if Game.player_class == "grappler":
-				out.append("In a grapple: [b]" + hook_gem_text(item) + "[/b]")
+				fx.append("In a grapple: [b]" + hook_gem_text(item) + "[/b]")
 			elif Game.player_class == "arcanist":
-				out.append("In a staff: [b]" + staff_gem_text(item) + "[/b]")
+				fx.append("In a staff: [b]" + staff_gem_text(item) + "[/b]")
 			else:
-				out.append("In a shield: [b]" + shield_gem_text(item) + "[/b]")
+				fx.append("In a shield: [b]" + shield_gem_text(item) + "[/b]")
 		"face":
 			var fa: Dictionary = FACES[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, fa.desc])
-			out.append("Blocked hits let through [b]%d%%[/b]" % (face_pass(item) * 100.0))
-			out.append("Speed while blocking [b]%d%%[/b]" % (fa.move * 100.0))
+			fx.append("[color=%s]%s[/color]" % [dim, fa.desc])
+			st.append("Blocked hits let through [b]%d%%[/b]" % (face_pass(item) * 100.0))
+			st.append("Speed while blocking [b]%d%%[/b]" % (fa.move * 100.0))
 		"rim":
 			var ri: Dictionary = RIMS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, ri.desc])
-			out.append("Guard [b]%d[/b]    Refill [b]%d/s[/b]    Arc [b]%d°[/b]" % [ri.guard * m, ri.regen * m, ri.arc])
+			fx.append("[color=%s]%s[/color]" % [dim, ri.desc])
+			st.append("Guard [b]%d[/b]    Refill [b]%d/s[/b]    Arc [b]%d°[/b]" % [ri.guard * m, ri.regen * m, ri.arc])
 			if ri.has("thorns"):
-				out.append("Thorns [b]%d[/b]" % (ri.thorns * m))
-			out.append("[color=%s]Needs a shield face to block.[/color]" % dim)
+				st.append("Thorns [b]%d[/b]" % (ri.thorns * m))
+			st.append("[color=%s]Needs a shield face to block.[/color]" % dim)
 		"flask":
 			var fl: Dictionary = FLASKS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, fl.desc])
+			flav.append("[color=%s]%s[/color]" % [dim, fl.desc])
 			var over: float = fl.over
-			out.append("Heals [b]%d%%[/b] max health%s    Doses [b]%d[/b]" % [flask_heal(item) * 100.0,
+			st.append("Heals [b]%d%%[/b] max health%s    Doses [b]%d[/b]" % [flask_heal(item) * 100.0,
 				(" over [b]%.0fs[/b]" % over) if over > 0.0 else " at once", flask_charges(item)])
-			out.append("Drink [b]%.2fs[/b]    Move [b]%d%%[/b] while drinking" % [flask_drink(item), float(fl.slow) * 100.0])
-			out.append("[color=%s]Q raises it, click to drink, Q lowers it.[/color]" % dim)
+			st.append("Drink [b]%.2fs[/b]    Move [b]%d%%[/b] while drinking" % [flask_drink(item), float(fl.slow) * 100.0])
+			st.append("[color=%s]Q raises it, click to drink, Q lowers it.[/color]" % dim)
 		"staff":
 			var sf: Dictionary = STAFFS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, sf.desc])
-			out.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
-			out.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
-			out.append("[b]%s socket[/b]  +%d%% spell power" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
-			out.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
+			flav.append("[color=%s]%s[/color]" % [dim, sf.desc])
+			st.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
+			st.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
+			st.append("[b]%s socket[/b]  +%d%% spell power" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
+			st.append("[color=%s]Casts Arcane Bolt on its own; scrolls add more spells.[/color]" % dim)
 		"scroll":
 			var sc: Dictionary = SCROLLS[item.type]
-			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
-			out.append("[color=%s]Fits Dash, Jump or Slide.[/color]" % dim)
+			fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
+			st.append("[color=%s]Fits Dash, Jump or Slide.[/color]" % dim)
 			if item.type != "blink" and not item.get("rusted", false):
-				out.append("[color=%s]Scroll power +%d%%[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
+				st.append("[color=%s]Scroll power +%d%%[/color]" % [dim, (scroll_mult(item) - 1.0) * 100.0])
 		"hook":
 			var hk: Dictionary = HOOKS[item.type]
 			var head_txt := "Every hook" if item.type == "grapnel" else "On an enemy"
-			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [head_txt, dim, hk.desc])
-			out.append("[color=%s]Every hook zips you to walls. Reel +%d%%[/color]" % [dim, int(item.rarity) * REEL_PER_RARITY * 100.0])
+			fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [head_txt, dim, hk.desc])
+			st.append("[color=%s]Every hook zips you to walls. Reel +%d%%[/color]" % [dim, int(item.rarity) * REEL_PER_RARITY * 100.0])
 		"chain":
 			var ch: Dictionary = CHAINS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, ch.desc])
-			out.append("Range [b]%d m[/b]    Reel [b]%.1f m/s[/b]" % [chain_range(item), float(ch.reel) * (1.0 + int(item.rarity) * REEL_PER_RARITY)])
-			out.append("[color=%s]Needs a hook.[/color]" % dim)
+			(fx if ch.has("launch") else flav).append("[color=%s]%s[/color]" % [dim, ch.desc])
+			st.append("Range [b]%d m[/b]    Reel [b]%.1f m/s[/b]" % [chain_range(item), float(ch.reel) * (1.0 + int(item.rarity) * REEL_PER_RARITY)])
+			st.append("[color=%s]Needs a hook.[/color]" % dim)
 		"glove":
 			var gl: Dictionary = GLOVES[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, gl.desc])
-			out.append("Cooldown [b]%.1fs[/b]    Charges [b]%d[/b]" % [glove_cooldown(item), gl.charges])
-			out.append("[color=%s]Needs a hook.[/color]" % dim)
+			(fx if gl.has("special") else flav).append("[color=%s]%s[/color]" % [dim, gl.desc])
+			st.append("Cooldown [b]%.1fs[/b]    Charges [b]%d[/b]" % [glove_cooldown(item), gl.charges])
+			st.append("[color=%s]Needs a hook.[/color]" % dim)
 		"emblem":
 			var em: Dictionary = EMBLEMS[item.type]
-			out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [em.move, dim, em.desc])
-			out.append("[color=%s]Needs a shield face to block.[/color]" % dim)
+			fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [em.move, dim, em.desc])
+			st.append("[color=%s]Needs a shield face to block.[/color]" % dim)
 		"armor":
 			var a: Dictionary = ARMORS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, a.desc])
-			out.append("Armor [b]%d[/b]  ([b]%d%%[/b] less damage)" % [a.armor * m, armor_dr(a.armor * m) * 100.0])
-			out.append("Max health [b]+%d[/b]" % (a.hp * m))
+			flav.append("[color=%s]%s[/color]" % [dim, a.desc])
+			st.append("Armor [b]%d[/b]  ([b]%d%%[/b] less damage)" % [a.armor * m, armor_dr(a.armor * m) * 100.0])
+			st.append("Max health [b]+%d[/b]" % (a.hp * m))
 			if a.move != 0.0:
-				out.append("Move speed [b]%+d%%[/b]" % (a.move * 100.0))
+				st.append("Move speed [b]%+d%%[/b]" % (a.move * 100.0))
 			if a.has("stam"):
-				out.append("Stamina [b]%+d[/b] bar" % int(a.stam))
+				st.append("Stamina [b]%+d[/b] bar" % int(a.stam))
 			if a.has("stam_regen"):
-				out.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
+				st.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
 			for p in item.get("perks", []):
-				out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
+				fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
 			if p_has(item, "endurance"):
-				out.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
+				st.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
 			if p_has(item, "second_wind"):
-				out.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
+				st.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
 		"boots":
 			var b: Dictionary = BOOTS[item.type]
-			out.append("[color=%s]%s[/color]" % [dim, b.desc])
+			flav.append("[color=%s]%s[/color]" % [dim, b.desc])
 			for p in item.get("perks", [b.perk]):
 				if PERKS.has(p):
-					out.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
+					fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, PERKS[p].desc])
 			if p_has(item, "endurance"):
-				out.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
+				st.append("Stamina [b]+%d[/b] bar%s" % [endurance(item.rarity), "s" if endurance(item.rarity) > 1 else ""])
 			if p_has(item, "second_wind"):
-				out.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
+				st.append("Stamina regen [b]+%d%%[/b]" % roundi(second_wind(item.rarity) * 100.0))
 			if p_has(item, "wall_jump"):
-				out.append("Wall jumps [b]%d[/b] before landing" % wall_jumps(item.rarity))
-			out.append("Armor [b]%d[/b]    Move speed [b]%+d%%[/b]" % [b.armor * m, b.move * 100.0])
-	if not item.affixes.is_empty():
-		out.append("[color=%s]Bonuses:[/color]" % dim)
-		for a in item.affixes:
-			out.append("[color=%s]  %s[/color]" % [good, affix_text(a)])
+				st.append("Wall jumps [b]%d[/b] before landing" % wall_jumps(item.rarity))
+			st.append("Armor [b]%d[/b]    Move speed [b]%+d%%[/b]" % [b.armor * m, b.move * 100.0])
+	# combo and theme bonuses are effects; plain stat bonuses join the numbers on one line
+	var plain: Array[String] = []
+	var how: Array[String] = []
+	var has_how := false
+	for a in item.affixes:
+		if COMBO_AFFIXES.has(a.id) or AFFIX_THEMES.has(a.id):
+			var col: String = _hex(theme_color(AFFIX_THEMES[a.id][0])) if AFFIX_THEMES.has(a.id) else good
+			fx.append("[color=%s]%s[/color]" % [col, affix_text(a)])
 			var mv: String = COMBO_AFFIXES[a.id].move if COMBO_AFFIXES.has(a.id) else ""
 			if mv != "":                             # teach the move it rewards (same text as its inventory chip)
-				out.append("[color=%s]    %s[/color]" % [dim, Game.move_howto(mv).replace("\n", "\n    ")])
+				has_how = true
+				if full:
+					how.append("[color=%s]%s[/color]" % [dim, Game.move_howto(mv)])
+		else:
+			plain.append(affix_text(a))
+	if not plain.is_empty():
+		st.append("[color=%s]%s[/color]" % [good, ", ".join(plain)])
+	out.append_array(fx)
+	if not fx.is_empty() and not st.is_empty():
+		out.append("")
+	out.append_array(st)
+	if full and not (flav.is_empty() and how.is_empty()):
+		out.append("")
+		out.append_array(flav)
+		out.append_array(how)
+	elif shift_hint and (not flav.is_empty() or has_how):
+		out.append("[color=#6f6a7a]Hold Shift for details[/color]")
 	if compare and not equipped.is_empty():
 		var cur: Dictionary = equipped.get(item.kind) if equipped.get(item.kind) != null else {}
 		if cur != item:
@@ -737,7 +1152,11 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			out.append("[color=%s]If equipped:[/color]" % dim)
 			var after := equipped.duplicate()
 			after[item.kind] = item
-			out.append_array(compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)))
+			var lines := theme_compare_lines(equipped, after)
+			lines.append_array(compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)))
+			if lines.size() > 1:
+				lines.erase("[color=#a8a2b4]No change[/color]")
+			out.append_array(lines)
 	return "\n".join(out)
 
 ## How much of a blocked hit a shield face lets through (rarer = less).
@@ -748,7 +1167,6 @@ static func shield_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
 		"emerald": return 5.0 * m           # % max health
-		"topaz": return 0.5 * m             # seconds
 		"amethyst": return 0.06 * m         # seconds
 		"opal": return 20.0 * m             # guard
 	return m
@@ -774,7 +1192,6 @@ static func staff_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
 		"emerald": return 2.0 * m           # % max health
-		"topaz": return 0.4 * m             # seconds
 	return m
 
 static func staff_gem_text(item: Dictionary) -> String:
@@ -784,8 +1201,8 @@ static func staff_gem_text(item: Dictionary) -> String:
 static func hook_gem_amount(item: Dictionary) -> float:
 	var m: float = rmult(item)
 	match item.type:
+		"ruby": return STATUS_BASE.burn * item_power(item)
 		"emerald": return 3.0 * m           # % max health
-		"topaz": return 0.5 * m             # seconds
 	return m
 
 static func hook_gem_text(item: Dictionary) -> String:
@@ -816,6 +1233,13 @@ static func second_wind(rarity: int) -> float:
 	return 0.4 + 0.05 * rarity
 
 ## Stat-by-stat changes between two stat dictionaries, coloured green/red.
+## The number in a text's format spec ("+%d%% damage", 12.0 -> "12%").
+static func _num(txt: String, v: float) -> String:
+	var re := RegEx.new()
+	re.compile("%[.0-9]*[df](%%)?")
+	var mt := re.search(txt)
+	return mt.get_string() % v if mt else str(v)
+
 static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 	var rows := [
 		["damage", "Damage", "%d", 1.0], ["attack_speed", "Swing speed", "x%.2f", 1.0],
@@ -823,11 +1247,16 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		["crit_mult", "Crit damage", "x%.2f", 1.0], ["max_health", "Max health", "%d", 1.0],
 		["move_speed", "Move speed", "x%.2f", 1.0], ["heal_on_kill", "Heal on kill", "%d", 1.0],
 		["lifesteal", "Lifesteal", "%d%%", 100.0], ["burn", "Burn", "%d%%", 100.0],
-		["slow", "Slow", "%d%%", 100.0], ["stagger", "Stagger", "%.1fs", 1.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
+		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Charge arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
 		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
 		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
+		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1fs", 1.0],
+		["poison_pct", "Poison damage", "+%d%%", 100.0], ["poison_cap", "Poison cap", "+%d", 1.0],
+		["chill_pct", "Chill slow", "+%d%%", 100.0], ["chill_time", "Chill time", "+%.1fs", 1.0],
+		["shock_pct", "Shock damage", "+%d%%", 100.0], ["arc_range", "Arc reach", "+%.1fm", 1.0],
+		["heal_pct", "Healing", "+%d%%", 100.0],
 	]
 	var out: Array[String] = []
 	for r in rows:
@@ -838,6 +1267,27 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		var col := "#7ee08a" if vb > va else "#ff7a6e"
 		var arrow := "+" if vb > va else "-"
 		out.append("%s  %s > [color=%s]%s %s[/color]" % [r[1], r[2] % va, col, r[2] % vb, arrow])
+	var pa: Dictionary = a.get("props", {})
+	var pb: Dictionary = b.get("props", {})
+	for id in LEGENDARY_PROPS:
+		if pb.has(id) and not pa.has(id):
+			out.append("[color=#ffb347]+ %s[/color]" % LEGENDARY_PROPS[id].name)
+		elif pa.has(id) and not pb.has(id):
+			out.append("[color=#ff7a6e]- %s[/color]" % LEGENDARY_PROPS[id].name)
+	var ca: Dictionary = a.get("combo", {})
+	var cb: Dictionary = b.get("combo", {})
+	for id in COMBO_AFFIXES:              # combo and gem-trigger bonuses gained, lost or changed
+		var va: float = ca.get(id, 0.0)
+		var vb: float = cb.get(id, 0.0)
+		if absf(vb - va) < 0.005:
+			continue
+		var txt: String = COMBO_AFFIXES[id].text
+		if va <= 0.0:
+			out.append("[color=#7ee08a]+ %s[/color]" % (txt % vb))
+		elif vb <= 0.0:
+			out.append("[color=#ff7a6e]- %s[/color]" % (txt % va))
+		else:
+			out.append("[color=%s]%s[/color]  [color=#a8a2b4](was %s)[/color]" % ["#7ee08a" if vb > va else "#ff7a6e", txt % vb, _num(txt, va)])
 	for p in ["quick_dash", "high_jump", "long_slide", "double_jump"]:
 		if a.get(p, false) != b.get(p, false):
 			out.append(("[color=#7ee08a]+ %s[/color]" if b.get(p, false) else "[color=#ff7a6e]- %s[/color]") % PERKS["dash" if p == "quick_dash" else p].name)
@@ -869,7 +1319,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"max_health": 100.0,
 		"move_speed": 1.0,
 		"heal_on_kill": 0.0,
-		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "stagger": 0.0,
+		"lifesteal": 0.0, "burn": 0.0, "slow": 0.0, "poison": 0.0, "charge": 0.0, "ogem_power": 0.0, "spell_base": 0.0,
 		"coin_find": 0.0,
 		"xp_gain": 0.0,
 		"gem_color": Color(0.9, 0.9, 1.0),
@@ -895,6 +1345,10 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	var spd_pct: float = f.speed_pct * (fm if f.speed_pct > 0.0 else 1.0)
 	var stam_regen_pct := 0.0       # stamina regen affixes add together, then multiply
 	s["combo"] = {}                 # combo affixes: id -> summed value (COMBO_AFFIXES)
+	for k in ["burn_pct", "burn_time", "poison_pct", "poison_cap", "chill_pct", "chill_time", "shock_pct", "arc_range", "heal_pct"]:
+		s[k] = 0.0                  # amplifiers
+	s["props"] = {}                 # legendary properties worn: id -> the item's power (LEGENDARY_PROPS)
+	s["poison_dps"] = 0.0           # a stack's damage a second for infusions and legendaries
 	var combo_cap := {}
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
@@ -907,6 +1361,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		match g.effect:
 			"heal_on_kill": s.heal_on_kill += amt
 			"crit_mult": s.crit_mult += amt
+			"poison": s.poison += STATUS_BASE.poison * item_power(gem)
 			_: s[g.effect] += amt
 	var body = equipped.get("armor")
 	if body != null:
@@ -1031,10 +1486,18 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		if sgem != null:
 			s.mgem = sgem.type
 			s.mgem_amt = staff_gem_amount(sgem)
+	var pois_pow := 0.0
 	for part in [head, haft, gem, body, boots, face, rim, emblem, sgem, hook, chain, glove, staff] + scrolls:
 		if part == null:
 			continue
+		var pr: String = part.get("prop", "")
+		if pr != "" and LEGENDARY_PROPS.has(pr):
+			s.props[pr] = item_power(part)
+			if LEGENDARY_PROPS[pr].theme == "poison":
+				pois_pow = maxf(pois_pow, item_power(part))
 		for a in part.affixes:
+			if a.id in ["c_beat_poison", "c_slide_poison"]:
+				pois_pow = maxf(pois_pow, item_power(part))
 			match a.id:
 				"dmg_pct": dmg_pct += a.v / 100.0
 				"spd_pct": spd_pct += a.v / 100.0
@@ -1048,6 +1511,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				"xp_gain": s.xp_gain += a.v / 100.0
 				"stam_regen": stam_regen_pct += a.v / 100.0
 				"stam_max": s.stamina_max += 1.0
+				"burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct": s[a.id] += a.v / 100.0
+				"burn_time", "chill_time", "arc_range", "poison_cap": s[a.id] += a.v
 				_:
 					if COMBO_AFFIXES.has(a.id):   # summed, capped at twice the top roll for the best item level worn
 						var c: Dictionary = COMBO_AFFIXES[a.id]
@@ -1055,7 +1520,17 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
 						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
 	# run boons (from the mirror between floors)
-	s.damage *= (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	s.damage *= dmg_scale
+	# statuses and spells: their source item's power, then damage % and boons (STATUS_BASE)
+	s.poison *= dmg_scale
+	# poison from infusions and legendaries: the strongest of the gem's and those parts' own power
+	s.poison_dps = maxf(s.poison, STATUS_BASE.poison * pois_pow * dmg_scale)
+	s["dmg_scale"] = dmg_scale
+	if sgem != null:
+		s.ogem_power = item_power(sgem) * dmg_scale
+	if staff != null:
+		s.spell_base = STATUS_BASE.spell * affix_scale(int(staff.get("ilvl", 1))) * dmg_scale   # rarity is in spell_power
 	s.attack_speed *= maxf(0.3, 1.0 + spd_pct) * boons.get("speed", 1.0)
 	s.reach += boons.get("reach", 0.0)
 	s.move_speed *= boons.get("move", 1.0)

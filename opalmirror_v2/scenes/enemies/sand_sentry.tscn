@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_blast.gd" id="s3"]
 
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_laser.gd" id="laser"]
+[ext_resource type="AudioStream" path="res://audio/sfx/enemy/sentry_bolt_charge.wav" id="cue_bolt"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/sand_sentry.glb" id="m_glb"]
 
@@ -78,8 +79,9 @@ min_range = 3.5
 max_range = 15.0
 cooldown = 1.6
 weight = 1.5
-windup = 0.8
+windup = 1.2
 dodged_by = Array[String](["dash"])
+cue = ExtResource("cue_bolt")
 aim_offset = 0.0
 return_state = "EnemyKite"
 projectile = ExtResource("p_bolt")
@@ -92,7 +94,7 @@ min_range = 3.5
 max_range = 10.0
 cooldown = 5.0
 weight = 1.0
-windup = 1.2
+windup = 1.6
 damage_mult = 0.8
 return_state = "EnemyKite"
 

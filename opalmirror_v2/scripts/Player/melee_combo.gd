@@ -57,6 +57,9 @@ class_name MeleeCombo
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
+const TRACK_STRIKE := 0.65     # an authored 3D swing (shape "track3d") is this far along at the end of the active frames
+const TRACK_COCK := 0.22       # ... and at its wound-up key, at the end of the wind-up
+const TRACK_HIT := 0.0         # ... and can't hit anything before here (shape "track": {"cock", "strike", "hit"})
 const STOP_FRAC := 0.55          # walls closer than this share of reach stop a swing...
 const STOP_MIN := 0.8            # ...clamped to these distances (m)
 const STOP_MAX := 1.4
@@ -99,6 +102,10 @@ const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
+const IGNITE_TIME := 3.0      # gem trigger: a finisher's burn lasts this long
+const CHILL_TIME := 3.0       # gem trigger: a dodge counter's chill
+const SHOCK_RADIUS := 3.0     # gem trigger: a Flawless hit shocks enemies this close to the one it struck
+const SHOCK_COLOR := Color(0.65, 0.85, 1.0)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
 const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
 const COUNTER_SURGE := 3.0       # m a plain-step counter surges where you look (back in after dodging through)
@@ -219,9 +226,14 @@ var _string_hits := 0            # steps of this string that hit something
 var _step_hit := false           # this step has hit something
 var _string_counter := false     # this string has a counter in it
 var _ticked := false             # this swing's click-moment tick has played
+const TICK_STEPS := 12           # combo_tick_0..11: the Shepard climb's notes
+var _tick_n := 0                 # ticks so far in this string (the climb's step)
+var _tick_streak := 0            # streak at the last tick: a lower one means a new string
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
 var _step_counter := false       # this step is a counter
+var _needle_done := false        # Needlepoint refunded this step already
+const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
 var _chain_dodges := 0            # extra dodges chained onto a primed counter: one link each
@@ -270,6 +282,33 @@ var _broken := false             # a charge let go off the beat: the combo ends 
 func setup(p: Player, vm: Viewmodel) -> void:
 	player = p
 	viewmodel = vm
+	_last_head = _head()
+
+
+var _last_head := ""             # the head the live string belongs to (head_changed)
+
+## The equipped weapon head changed (called on every stat recalculation; only a new head acts).
+## Drayton, Dec 15 2026: a head swap ends the string like a normal finish, so streak, Encore, primed
+## moves, counters and buffered input are lost, and the next swing is the new head's step 1. The HUD
+## keeps the last string up until a new one lands. Reason: the step index, hit data and Encore loop
+## of one head mean nothing to another (a sickle's step 4 counted as a finished mace loop).
+func head_changed() -> void:
+	var h := _head()
+	if h == _last_head:
+		return
+	_last_head = h
+	armed = false
+	_opener = false
+	_counter_pending = false
+	_counter_t = -1.0
+	step_i = 0
+	streak = 0
+	_quality = 0.0
+	_encores = 0
+	_specials.clear()
+	_pass_moves.clear()
+	_end_now()
+	player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
 
 func _head() -> String:
@@ -475,6 +514,16 @@ func spell_landed(string_id: int, damage: float) -> void:
 		_add_score(damage)
 
 
+## The string a status applied right now belongs to (0: no string going). Its damage-over-time
+## ticks count toward that string's score while it is still the current one (EnemyStatus).
+func status_string() -> int:
+	return _string_serial if (phase != "" or armed or _string_hits > 0) else 0
+
+
+func status_landed(string_id: int, damage: float) -> void:
+	spell_landed(string_id, damage)
+
+
 ## Keep weapon step one available for the first swing after a spell opener.
 func _open_spell_string() -> void:
 	step_i = -1
@@ -538,16 +587,36 @@ func _affix_mult() -> float:
 	return m
 
 
-## Damage multiplier for timing: the streak's bonus, and the finisher's on top.
+## Damage multiplier for timing: the running streak's, times this step's one-hit bonus.
 func _beat_mult() -> float:
+	return _run_mult() * _bonus_mult()
+
+
+## The string's running multiplier (streak, grades, Encore): it only climbs while the string
+## lasts, so it's the number the HUD shows (Drayton: the shown multiplier dipped mid-combo when
+## it included the finisher and counter bonuses, which apply to one hit only).
+func _run_mult() -> float:
 	if not _perfect:
 		return 1.0
-	var m := streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+	return streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+
+
+## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's.
+## The HUD shows it apart, as "+N%".
+func _bonus_mult() -> float:
+	if not _perfect:
+		return 1.0
+	var m := 1.0
 	if _finisher:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	if _step_counter and _step_counter_kind != "block":
 		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
 	return m
+
+
+## A one-hit bonus multiplier as the HUD writes it: x1.25 -> "+25%".
+static func bonus_text(bonus: float) -> String:
+	return "+%d%%" % roundi((bonus - 1.0) * 100.0)
 
 
 ## Damage multiplier for a streak of timed hits: PERFECT_DMG, then rising STREAK_STEP a hit,
@@ -639,12 +708,21 @@ func _predict_contact() -> float:
 		if e != null and not e.is_dead:
 			enemies.append(e)
 	var prev: Vector2 = _shape.from
+	var tracked := _tracked()
+	if tracked:
+		prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk_point())
 	for i in range(1, PREDICT_SAMPLES + 1):
 		var u := float(i) / PREDICT_SAMPLES
 		var k := _strike_k(u)
-		if k < HIT_FROM:
-			continue
 		var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
+		if tracked:
+			var tu := _track_u("active", u * active)
+			p = viewmodel.track_view(_shape.track3d, tu, _trk_point())
+			if tu < _trk("hit", TRACK_HIT):
+				prev = p
+				continue
+		elif k < HIT_FROM:
+			continue
 		if u >= u_from:
 			var reach := _reach_now(k)
 			for e in enemies:
@@ -833,6 +911,8 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
 		_counter_kind = kind
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
+	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
+		player.legend.add_blood(PlayerLegends.VEIN_BLOOD)
 	return true
 
 
@@ -1025,6 +1105,8 @@ func _start_step() -> void:
 		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
 		_pass_moves.clear()
 		_encores += 2 if double else 1
+		if _aff("c_encore_mend") > 0.0:              # gem trigger: each loop heals (Full Circle counts two)
+			player.health_component.heal(_aff("c_encore_mend") * (2.0 if double else 1.0))
 		if double and _aff("c_circle") > 0.0:        # the Full Circle affix: stamina back
 			player.stamina = minf(player.stamina + _aff("c_circle"), player._stamina_max())
 		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
@@ -1050,6 +1132,12 @@ func _start_step() -> void:
 		_counter_pending = false
 	_step_hit = false
 	_whiffed = false
+	_needle_done = false
+	if _ctx == "dash" and Game.has_prop("ember_wake"):          # a line of fire along the surge
+		player.legend.start_trail("fire", SURGE.dash + 1.0, 3.0, 0.8,
+				float(Game.stats.props.ember_wake) * float(Game.stats.get("dmg_scale", 1.0)))
+	elif _ctx == "slide" and Game.has_prop("glacial_run"):     # a frozen strip along the surge
+		player.legend.start_trail("frost", 3.0, 4.0, 0.8)
 	if _ctx != "":
 		var weapon_move := _weapon_move(_ctx)
 		_step = _moveset()[weapon_move]
@@ -1060,7 +1148,7 @@ func _start_step() -> void:
 	combo_step = step_i + 1
 	_shape_id = _pick_shape(String(_step.shape))
 	_shape = SHAPES[_shape_id]
-	if _ctx != "" and _moveset().get("flip_specials", false) and _wrong_side(_shape):
+	if _ctx != "" and _moveset().get("flip_specials", false) and not Game.swing3d and _wrong_side(_shape):   # 3D: a mirrored swing would cut with the back of the blade
 		_shape = _flipped(_shape)                    # start on the side the blade is on
 	if Game.swing3d:
 		_step = _stretched(_step)
@@ -1129,6 +1217,10 @@ func _start_step() -> void:
 		player.combo_surge(_surge_dir(), _surge_dist, surge_time)
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
+	# chained straight out of an authored swing: the next one starts from where that left the weapon
+	_from_track = viewmodel.combo_track() if phase != "" else []
+	_from_tu = viewmodel.combo_track_u()
+	_from_tw = viewmodel.combo_track_w() if phase != "" else 0.0
 	_build_path()
 	phase = "wind"
 	_t = 0.0
@@ -1140,6 +1232,8 @@ func _start_step() -> void:
 	_shock_done = false
 	_whooshed = false
 	_path_prev = _shape.from
+	if _tracked():
+		_path_prev = viewmodel.track_view(_shape.track3d, _trk("cock", TRACK_COCK), _trk_point())
 	viewmodel.combo_begin()
 
 
@@ -1203,7 +1297,16 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		Sfx.play("combo_tick", _cue_vol() + (1.5 if finisher_next() else 0.0))   # finisher: same note, a touch louder
+		# a Shepard climb, one half step a swing (an Encore-able finisher included), seeming to
+		# rise for the whole string and through Encore (Drayton, Dec 15 2026); the streak only
+		# climbs, so a lower one is a new string
+		if streak <= 0 or streak < _tick_streak:
+			_tick_n = 0
+		_tick_streak = streak
+		# an Encore-able finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
+		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
+		Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
+		_tick_n += 1
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
@@ -1211,6 +1314,8 @@ func _physics_process(delta: float) -> void:
 		"wind":
 			var k := _wind_k()
 			_pose = _path_at(k * _path_idx[0]) if not _path_pts.is_empty() else _lerp_pose(_from_pose, _shape.wind, k)
+			if _tracked():
+				_pose = _from_pose                   # an authored swing blends in from wherever the weapon was
 			if not _whooshed and _t >= _wind_len - WHOOSH_LEAD:
 				_whooshed = true
 				Sfx.play(_whoosh(), 0.0, sqrt(_speed) * float(_step.get("pitch", 1.0)))
@@ -1237,14 +1342,13 @@ func _physics_process(delta: float) -> void:
 				else:
 					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
-			_pose = _shape.follow
+			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(_t))
 			if _buffered and _click_chains() and _perfect_next:
 				_chain_next()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
 		"ret":
-			var k := _ease_in_out(clampf(_t / float(_step.ret), 0.0, 1.0))
-			_pose = _lerp_pose(_shape.follow, _idle_pose(), k)
+			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(float(_step.hold) + _t))
 			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
@@ -1339,9 +1443,79 @@ func _finish(restart: bool) -> void:
 		_new_chain()
 
 
+## The step plays an authored 3D swing (the pose only matters as where it blends from / back to).
+func _tracked() -> bool:
+	return Game.swing3d and not _shape.is_empty() and not (_shape.get("track3d", []) as Array).is_empty()
+
+
+var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
+var _from_tu := 0.0
+var _from_tw := 0.0
+
+
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
+	var track: Array = _shape.get("track3d", []) if Game.swing3d and not _shape.is_empty() else []
+	# out of the last authored swing over the wind-up: held as the start of the blend into this one, or
+	# faded into this step's own pose path when it has no authored swing
+	var fw := 0.0
+	if phase == "wind" and not _from_track.is_empty():
+		fw = _from_tw
+		if track.is_empty():
+			var a := clampf(_t / (maxf(_wind_len, 0.001) * 0.85), 0.0, 1.0)
+			fw *= 1.0 - a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
+	if track.is_empty():
+		viewmodel.set_combo_track([], 0.0, 0.0, _from_track, _from_tu, fw)
+		return
+	var u := _track_u(phase, _t)
+	var w := 1.0
+	match phase:
+		"wind":
+			# the arm comes over from wherever the last swing left it across the whole wind-up, gently
+			# at both ends (it can start on the far side of the screen)
+			var a := clampf(_t / (maxf(_wind_len, 0.001) * 0.85), 0.0, 1.0)
+			w = a * a * a * (a * (a * 6.0 - 15.0) + 10.0)
+		"hold":
+			w = 1.0 - _recover_k(_t)
+		"ret":
+			w = 1.0 - _recover_k(float(_step.hold) + _t)
+	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
+
+
+func _trk(key: String, def: float) -> float:
+	return float((_shape.get("track", {}) as Dictionary).get(key, def))
+
+
+## Which part of the weapon an authored swing strikes with (Weapon3D.strike_local).
+func _trk_point() -> int:
+	if _trk("top", 0.0) > 0.0:
+		return Weapon3D.STRIKE_TOP
+	return Weapon3D.STRIKE_BACK if _trk("back", 0.0) > 0.0 else Weapon3D.STRIKE_EDGE
+
+
+## How far along its authored 3D swing a step is, t into a phase: one curve from the guard up into
+## the cock and through the hit (it slows at the top but never stops, and is fastest late in the
+## strike), then a follow-through that leaves at that speed and settles. Blended in over the wind-up
+## and out over the recovery (_apply_pose).
+func _track_u(ph: String, t: float) -> float:
+	var cock := _trk("cock", TRACK_COCK)
+	var strike := _trk("strike", TRACK_STRIKE)
+	var wl := maxf(_wind_len, 0.001)
+	var al := maxf(float(_step.active), 0.001)
+	match ph:
+		"wind":
+			return _hermite(0.0, cock, cock * 0.6, cock, clampf(t / wl, 0.0, 1.0))
+		"charge":
+			return cock
+		"active":
+			# speed matches the wind-up's at the cock (scaled to this phase's length), then builds
+			return _hermite(cock, strike, cock * al / wl, (strike - cock) * 2.0, clampf(t / al, 0.0, 1.0))
+		"follow":
+			var fl := maxf(float(_step.follow), 0.001)
+			var m0 := minf((strike - cock) * 2.0 * fl / al, (1.0 - strike) * 2.8)   # no overshoot
+			return _hermite(strike, 1.0, m0, 0.0, clampf(t / fl, 0.0, 1.0))
+	return 1.0
 
 
 ## Swing sound: thrusts for stabs, heavy for the maul and war pick, light otherwise.
@@ -1392,6 +1566,14 @@ func _sweep() -> void:
 	var u := clampf(_t / float(_step.active), 0.0, 1.0)
 	var k := _strike_k(u)
 	var p: Vector2 = (_shape.from as Vector2).lerp(_shape.to, k)
+	var can_hit := k >= HIT_FROM
+	if _tracked():
+		# an authored swing hits where its weapon really is: the striking point, seen on screen
+		var tu := _track_u("active", _t)
+		p = viewmodel.track_view(_shape.track3d, tu, _trk_point())
+		can_hit = tu >= _trk("hit", TRACK_HIT)
+		if not can_hit:
+			_path_prev = p
 	_pose = _strike_pose(k)
 	if _shape.has("rehit"):
 		var turns := int(absf(p.x - (_shape.from as Vector2).x) / float(_shape.rehit))
@@ -1399,7 +1581,7 @@ func _sweep() -> void:
 			_rehits = turns
 			_hit_ids.clear()                         # a new turn: everything can be hit again
 	var landed := false
-	if k >= HIT_FROM:
+	if can_hit:
 		var reach := _reach_now(k)
 		landed = _hit_enemies(_path_prev, p, reach)
 		_strike_projectiles(_path_prev, p, reach)
@@ -1463,7 +1645,8 @@ func _grade(enemy: Enemy, eye: Vector3) -> int:
 	elif f >= float(sw[0]) - SWEET_NEAR and f <= float(sw[1]) + SWEET_NEAR:
 		score += 1
 	var u := clampf(_t / maxf(float(_step.active), 0.001), 0.0, 1.0)
-	if _is_thrust() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
+	# (an authored swing only hits once its head is coming in on the crosshair: that is mid-arc)
+	if _is_thrust() or _tracked() or (u >= ARC_SWEET.x and u <= ARC_SWEET.y):
 		score += 1
 	return 2 if score >= 3 else (1 if score == 2 else 0)
 
@@ -1498,8 +1681,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
 		_step_hit = true
 		_string_hits += 1
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _beat_mult(), _step_grade,
-				_step_counter_kind)
+		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
+				_step_counter_kind, _bonus_mult())
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
 		_contact = _clock                            # the real contact: the beat is now
@@ -1512,12 +1695,14 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		tangent = Vector2(0, -1)
 	else:
 		push = _view_dir_world(tangent.normalized())
+	var slash_dir := push                            # the blade's travel, for the hit mark (HitSlash)
 	var knock := float(_step.knock) * lerpf(1.0, CHARGE_KNOCK, _charge_k)
 	if knock < 0.0:
 		push = Vector3.ZERO                          # pulls come straight in
 	var pierce: bool = _step.get("pierce", false) or _is_thrust() or _charge_k >= 1.0
 	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
+	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
@@ -1528,15 +1713,28 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
-		player.melee_beat = _beat_mult() if _perfect else 0.0
+		player.melee_beat = _run_mult() if _perfect else 0.0
+		player.melee_bonus = _bonus_mult()
+		# the hit mark: size, impact and colour from the running multiplier (Forge to opal)
+		player.melee_slash = {"timed": _perfect and not _sloppy, "grade": _step_grade,
+				"finisher": _finisher, "mult": _run_mult(), "dir": slash_dir}
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
+		var was_chilled: bool = enemy.status.chilled()
+		# legendary sure crits: True Verdict (Flawless), Riposte Mail (counters), Shatterpoint (a
+		# finisher on a chilled enemy)
+		var sure: bool = head_hit or (_step_grade == 2 and Game.has_prop("true_verdict")) \
+				or (_step_counter and Game.has_prop("riposte_mail")) \
+				or (_finisher and was_chilled and Game.has_prop("shatterpoint"))
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
-				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), head_hit)
+				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
 		_add_score(hp_was - enemy.health_component.health)
-		if _step_grade == 2 and not enemy.is_dead:
-			enemy.flash_white()
+		if first_dmg < 0.0:
+			first_dmg = float(res.get("damage", 0.0))
+		_gem_on_hit(enemy, float(res.get("damage", 0.0)), was_chilled, res.get("crit", false))
 		player.melee_beat = 0.0
+		player.melee_bonus = 1.0
+		player.melee_slash = {}
 		_hit_ids[enemy.get_instance_id()] = true
 		_hits += 1
 		if res.get("crit", false):
@@ -1546,7 +1744,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
-						(0.5 if _ctx != "" else 1.0) * (1.0 - _aff("c_hold") / 100.0), _step_counter)
+						0.5 if _ctx != "" else 1.0, _step_counter)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
@@ -1562,7 +1760,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if not enemy.is_dead:
 				enemy.stagger(FINISHER_STAGGER)
 		player.add_shake(0.3)
-		FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 0.85, 0.4), 18, 4.0)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # only timed special steps give stamina back
 		player.stamina = minf(player.stamina + SPECIAL_STAMINA + _aff("c_momentum"), player._stamina_max())
@@ -1572,13 +1769,13 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		hs = 0.03                                    # already froze earlier in this swing
 	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
 	if new_step:
+		_gem_on_step(landed_now, first_dmg)
 		if _step_grade == 2:                         # Flawless: lands heavy
 			hs *= FLAWLESS_STOP
 			player.add_shake(0.35)
 			player._fov_kick = maxf(player._fov_kick, 4.0)
 			Sfx.play("hit_heavy", 2.0, 0.62)
 			Sfx.play("crit_hit", -4.0, 0.7)
-			FX.burst(player.get_parent(), _contact_point(landed_now[0], eye, b), Color(1.0, 1.0, 0.95), 16, 3.5)
 			viewmodel.kick(0.6)
 		elif _step_grade == 0:                       # Glance: a light, skidding contact
 			hs *= 0.6
@@ -1596,6 +1793,143 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.combo_pogo()
 	player.on_melee_landed()
 	return true
+
+
+## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026), infusions (status
+## sources on weapon parts) and the hit-based legendary properties (ItemDB.LEGENDARY_PROPS): combo
+## events, never poise or holds. Per enemy hit.
+func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool = false) -> void:
+	if enemy.is_dead:
+		return
+	var jump := _ctx in ["air", "down"]
+	if _finisher and _aff("c_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_ignite") / 100.0, IGNITE_TIME)
+	if _step_counter and _step_counter_kind != "block" and _aff("c_chill") > 0.0:
+		enemy.apply_chill(_aff("c_chill") / 100.0, CHILL_TIME)
+	# infusions
+	if _finisher and _aff("c_fin_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_fin_ignite") / 100.0, IGNITE_TIME)
+	if _ctx == "dash" and _aff("c_dash_ignite") > 0.0:
+		enemy.apply_burn(dmg * _aff("c_dash_ignite") / 100.0, IGNITE_TIME)
+	if _perfect and _aff("c_beat_poison") > 0.0:
+		enemy.apply_poison(int(_aff("c_beat_poison")), _poison_dps())
+	if _ctx == "slide" and _aff("c_slide_poison") > 0.0:
+		enemy.apply_poison(int(_aff("c_slide_poison")), _poison_dps())
+	if _ctx == "slide" and _aff("c_slide_chill") > 0.0:
+		enemy.apply_chill(_aff("c_slide_chill") / 100.0, CHILL_TIME)
+	if _step_counter and _aff("c_counter_chill") > 0.0:
+		enemy.apply_chill(_aff("c_counter_chill") / 100.0, CHILL_TIME)
+	if _ctx == "dash" and _aff("c_dash_charge") > 0.0:
+		enemy.apply_charge(_aff("c_dash_charge"))
+	if jump and _aff("c_jump_charge") > 0.0:
+		enemy.apply_charge(_aff("c_jump_charge"))
+	if enemy.is_dead:
+		return
+	var st := enemy.status
+	# Burn: Furnace Heart flares a burning finisher target into everything within 3 m
+	if _finisher and Game.has_prop("furnace_heart") and st.burning():
+		var total: float = st.burn_dps * st.burn_t
+		for o in _near(enemy.center(), LEG_RADIUS, enemy):
+			o.apply_burn(total, maxf(st.burn_t, 1.0))
+			Spells._beam(player.get_parent(), enemy.center(), o.center(), Color(1.0, 0.5, 0.15))
+		FX.burst(player.get_parent(), enemy.center(), Color(1.0, 0.5, 0.15), 20, 4.5, 0.14, 2.0, 0.5)
+		Sfx.play_at("hit_heavy", enemy.center(), -6.0, 0.75)
+	# Poison: Thousand Cuts (plain timed steps stack, the finisher ticks every stack) and Viper's Fall
+	if Game.has_prop("thousand_cuts") and st.poisoned():
+		if _finisher:
+			st._dot(st.poison_tick(), EnemyStatus.C_POISON)
+		elif _perfect and _ctx == "":
+			enemy.apply_poison(1, _poison_dps())
+	if jump and Game.has_prop("vipers_fall"):
+		enemy.apply_poison(maxi(1, int(streak / 2)), _poison_dps())
+	# Chill: Shatterpoint throws shards from a chilled finisher target
+	if _finisher and was_chilled and Game.has_prop("shatterpoint"):
+		for o in _near(enemy.center(), LEG_RADIUS, enemy):
+			_side_hit(o, dmg * 0.3, crit)
+			o.apply_chill(0.3, CHILL_TIME)
+		FX.burst(player.get_parent(), enemy.center(), EnemyStatus.C_FREEZE, 22, 5.0, 0.1, 0.0, 0.5)
+		Sfx.play_at("hit_crystal", enemy.center(), -2.0, 1.2)
+	# Precision: Needlepoint refunds stamina on a dash strike crit (once a step)
+	if crit and _ctx == "dash" and Game.has_prop("needlepoint") and not _needle_done:
+		_needle_done = true
+		player.stamina = minf(player.stamina + 1.0, player._stamina_max())
+
+
+## Once per step: a Flawless hit shocks enemies near the one it struck; a counter heals. Legendary:
+## Thunderfall (jump strikes), Grounding Plate and Cold Snap (counter strikes).
+func _gem_on_step(landed: Array, dmg: float) -> void:
+	if _step_counter and _aff("c_mend") > 0.0:
+		player.health_component.heal(_aff("c_mend"))
+	if not landed.is_empty() and dmg > 0.0:
+		var tgt: Enemy = landed[0]
+		if _ctx in ["air", "down"] and Game.has_prop("thunderfall"):
+			Spells._beam(player.get_parent(), tgt.center() + Vector3.UP * 8.0, tgt.center(), EnemyStatus.C_CHARGE)
+			var hit := {tgt: 1}
+			for o in _near(tgt.center(), 5.0, tgt):
+				if o.status.charged():
+					EnemyStatus.arc(tgt, o, dmg * 0.4, player, hit)
+			Sfx.play_at("chain_spark", tgt.center(), -2.0, 0.8)
+		if _step_counter and Game.has_prop("grounding_plate"):
+			var hit2 := {}
+			var any := false
+			for o in _near(player.global_position, 4.0, null):
+				if o.status.charged() and not hit2.has(o):
+					EnemyStatus.arc(tgt, o, dmg * 0.5, player, hit2)
+					any = true
+			if any:
+				Sfx.play_at("chain_spark", tgt.center(), -3.0, 1.1)
+	if _step_counter and Game.has_prop("cold_snap"):
+		for o in _near(player.global_position, LEG_RADIUS, null):
+			o.apply_chill(0.3, CHILL_TIME)
+		FX.burst(player.get_parent(), player.global_position + Vector3.UP * 0.5, EnemyStatus.C_CHILL, 18, 4.0, 0.1, 0.0, 0.5)
+	if _step_grade != 2 or _aff("c_shock") <= 0.0 or landed.is_empty() or dmg <= 0.0:
+		return
+	var src: Enemy = landed[0]
+	var from: Vector3 = src.center()
+	var zapped := false
+	# arcs pass on through charged enemies (EnemyStatus.arc), and Charge what they hit
+	var hit := {}
+	for x in landed:
+		hit[x] = 1
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e.is_dead or hit.has(e) or e.center().distance_to(from) > SHOCK_RADIUS:
+			continue
+		EnemyStatus.arc(src, e, dmg * _aff("c_shock") / 100.0, player, hit, SHOCK_COLOR)
+		zapped = true
+	for x in hit.keys():
+		if not landed.has(x) and is_instance_valid(x) and not x.is_dead:
+			x.apply_charge()
+	if zapped:
+		Sfx.play_at("chain_spark", from, -6.0)
+
+
+## Living enemies within `r` of `at` (flat-ish distance between centres), except `skip`.
+func _near(at: Vector3, r: float, skip: Enemy) -> Array:
+	var out: Array = []
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == skip or e.is_dead or e.center().distance_to(at) > r + e.body_radius:
+			continue
+		out.append(e)
+	return out
+
+
+## A side hit from a legendary effect (no link, no hold), scored for the string.
+func _side_hit(e: Enemy, dmg: float, crit: bool = false) -> void:
+	if dmg <= 0.0 or e.is_dead:
+		return
+	var hp_was: float = e.health_component.health
+	var atk := Attack.new(dmg, player, 0.0)
+	atk.crit = crit
+	e.take_hit(atk)
+	_add_score(hp_was - e.health_component.health)
+
+
+## A poison stack's damage a second for infusions and legendaries (ItemDB: stats.poison_dps).
+func _poison_dps() -> float:
+	var d := float(Game.stats.get("poison_dps", 0.0))
+	return d if d > 0.0 else ItemDB.STATUS_BASE.poison * float(Game.stats.get("dmg_scale", 1.0))
 
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
@@ -1638,10 +1972,30 @@ func _surge_dir() -> Vector3:
 func _wind_k() -> float:
 	if _wind_wait <= 0.0:
 		return _ease_in_out(clampf(_t / maxf(_wind_len, 0.001), 0.0, 1.0))
+	# drift, then finish the wind-up: two curves that meet at WIND_DRIFT still moving (the slower
+	# of the two average speeds), so the weapon never stops dead halfway through the wind-up
+	# (a short wait drifts only its share of the way: rushing half the wind-up into a couple of frames
+	# snapped the weapon across the screen)
+	var t2 := maxf(_wind_len - _wind_wait, 0.001)
+	var drift := minf(WIND_DRIFT, _wind_wait / maxf(_wind_len, 0.001))
+	var v := minf(drift / _wind_wait, (1.0 - drift) / t2)
 	if _t < _wind_wait:
-		return WIND_DRIFT * _ease_out(_t / _wind_wait)
-	var u := clampf((_t - _wind_wait) / maxf(_wind_len - _wind_wait, 0.001), 0.0, 1.0)
-	return WIND_DRIFT + (1.0 - WIND_DRIFT) * _ease_in_out(u)
+		return _hermite(0.0, drift, 0.0, v * _wind_wait, _t / _wind_wait)
+	var u := clampf((_t - _wind_wait) / t2, 0.0, 1.0)
+	return _hermite(drift, 1.0, v * t2, 0.0, u)
+
+
+## Cubic from a to b over u 0..1, starting at slope m0 and ending at slope m1 (per unit u).
+func _hermite(a: float, b: float, m0: float, m1: float, u: float) -> float:
+	var u2 := u * u
+	var u3 := u2 * u
+	return (2.0 * u3 - 3.0 * u2 + 1.0) * a + (u3 - 2.0 * u2 + u) * m0 + (-2.0 * u3 + 3.0 * u2) * b + (u3 - u2) * m1
+
+
+## Recovery after the follow-through, at time t since it ended: one smooth ease from the follow
+## pose home across hold + ret. (The weapon used to freeze through the hold, then set off again.)
+func _recover_k(t: float) -> float:
+	return _ease_in_out(clampf(t / maxf(float(_step.hold) + float(_step.ret), 0.001), 0.0, 1.0))
 
 
 ## Where the weapon rests, as a combo pose: swings start from and return to it. (Viewmodel
@@ -1695,6 +2049,8 @@ func _flip_pose(p: Array) -> Array:
 	var out := [Vector2(2.0 * c - pos.x, pos.y), -float(p[1]) - 2.0 * idle, p[2], -float(p[3])]
 	if p.size() >= 7:
 		out.append_array([p[4], -float(p[5]), p[6]])     # same lean and depth; the wrist rolls the other way
+		if Game.swing3d:
+			out[3] = p[3]          # the 3D right hand can't mirror: keep its grip (the arm limits do the rest)
 	return out
 
 

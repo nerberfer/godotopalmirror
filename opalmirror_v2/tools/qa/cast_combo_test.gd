@@ -168,7 +168,7 @@ func _test(game, p) -> void:
 	p._update_staff(0.0)
 	m._physics_process(0.1)
 	var ring_before_hit: float = m.ring_state().k
-	target.health_component._invuln = 0.0
+	target.health_component.clear_invuln()
 	if bolt != null:
 		bolt._on_body_entered(target)
 	_check("spell damage scores without changing the streak, weapon step or timer",

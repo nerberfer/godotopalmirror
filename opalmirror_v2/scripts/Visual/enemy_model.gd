@@ -46,6 +46,10 @@ var _home := Vector3.INF
 var _tint := Color.WHITE
 var _flashing := false
 var _glow := 1.0
+## Width (metres, in the world) of the gold exposure outline drawn round the model (an inverted hull).
+const OUTLINE_WIDTH := 0.03
+var _outline_pairs: Array = []  # [model material, its outline pass]
+var _outline_col := Color.TRANSPARENT
 
 
 func _ready() -> void:
@@ -69,6 +73,7 @@ func _ready() -> void:
 				var own := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				m.set_surface_override_material(s, own)
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
+				_outline_pairs.append([own, _make_outline(m)])
 	if sprite:
 		_home = sprite.position
 		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
@@ -87,6 +92,7 @@ func _process(delta: float) -> void:
 	scale = sprite.scale
 	visible = sprite.visible
 	_paint()
+	_paint_outline()
 
 
 func _clip_for(game_anim: String) -> String:
@@ -143,7 +149,10 @@ func _face(snap: bool, delta: float) -> void:
 		return
 	var d: Vector3 = enemy.direction_to_player()
 	var fwd := forward
-	if not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
+	var lock = enemy.get("face_lock")
+	if lock is Vector3 and lock != Vector3.ZERO:
+		d = lock                         # an attack has locked its aim: show where it will really hit
+	elif not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
 		d = enemy.velocity               # travelling (and above ground): head the way it goes
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
@@ -176,3 +185,40 @@ func _paint() -> void:
 			mat.emission_enabled = e[3]
 			mat.emission = e[4]
 			mat.emission_energy_multiplier = float(e[2]) * glow
+
+
+## An outline pass for one mesh: its back faces pushed out along the normals, drawn unshaded in the outline colour.
+## The grow is in the mesh's own space, so divide out its scale to keep the line the same width on every model.
+func _make_outline(m: MeshInstance3D) -> StandardMaterial3D:
+	var o := StandardMaterial3D.new()
+	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	o.cull_mode = BaseMaterial3D.CULL_FRONT
+	o.grow = true
+	var s := m.global_transform.basis.get_scale()
+	o.grow_amount = OUTLINE_WIDTH / maxf((s.x + s.y + s.z) / 3.0, 0.001)
+	return o
+
+
+## Mirror the sprite's outline (the gold exposure outline set by Enemy.expose_weak, fading at the end)
+## onto the model, since the sprite itself isn't drawn.
+func _paint_outline() -> void:
+	var bs := sprite as BillboardSprite
+	var col := Color.TRANSPARENT
+	if bs and bs.material_overlay != null and bs._outline != null:
+		col = bs._outline.albedo_color
+	if col == _outline_col:
+		return
+	var was_on := _outline_col.a > 0.0
+	_outline_col = col
+	var on := col.a > 0.0
+	for pair in _outline_pairs:
+		var o: StandardMaterial3D = pair[1]
+		o.albedo_color = col
+		if on != was_on:
+			(pair[0] as StandardMaterial3D).next_pass = o if on else null
+
+
+## The outline colour the model is drawing now (transparent when off); for QA.
+func outline_color() -> Color:
+	return _outline_col

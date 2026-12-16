@@ -23,6 +23,9 @@ var dodge_hook: Callable
 ## Optional: called when a hit would kill; return true to survive it at 1 health (Second Wind).
 var death_hook: Callable
 var _invuln: float = 0.0
+## The player's dash i-frames, kept apart from _invuln so an attack that a dash can't avoid
+## ignores only these and never wipes post-hit, Blink, fall or Last Stand protection.
+var _dash_invuln: float = 0.0
 
 func _ready() -> void:
 	# Set here (not at declaration) so a MaxHealth edited in the Inspector is respected.
@@ -31,13 +34,24 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _invuln > 0.0:
 		_invuln -= delta
+	if _dash_invuln > 0.0:
+		_dash_invuln -= delta
 
-## Brief invulnerability from outside (the player's dash).
+## Brief invulnerability from outside (Blink, fall recovery, Last Stand).
 func grant_invuln(seconds: float) -> void:
 	_invuln = maxf(_invuln, seconds)
 
+## The dash's i-frames: only attacks that a dash dodges respect them (see damage's ignore_dash).
+func grant_dash_invuln(seconds: float) -> void:
+	_dash_invuln = maxf(_dash_invuln, seconds)
+
 func is_invulnerable() -> bool:
-	return _invuln > 0.0
+	return _invuln > 0.0 or _dash_invuln > 0.0
+
+## Drop every kind of invulnerability (tests, forced damage).
+func clear_invuln() -> void:
+	_invuln = 0.0
+	_dash_invuln = 0.0
 
 func set_max(new_max: float, new_health: float = -1.0) -> void:
 	MaxHealth = new_max
@@ -64,10 +78,11 @@ static func describe_attacker(a: Node) -> String:
 	return "something in the dark"
 
 
-func damage(attack: Attack) -> void:
+## ignore_dash: the attack goes through dash i-frames (but not any other invulnerability).
+func damage(attack: Attack, ignore_dash: bool = false) -> void:
 	if dead or god:
 		return
-	if _invuln > 0.0:
+	if _invuln > 0.0 or (_dash_invuln > 0.0 and not ignore_dash):
 		if dodge_hook.is_valid():
 			dodge_hook.call(attack)
 		return
@@ -92,8 +107,17 @@ func damage(attack: Attack) -> void:
 		if parent.has_method("on_death"):
 			parent.on_death()
 
+## Healing is multiplied by this (the player's healing amplifier).
+var heal_mult: float = 1.0
+## Optional: called with healing past full health (the Blood Ward legendary).
+var overflow_hook: Callable
+
 func heal(amount: float) -> void:
-	if dead:
+	if dead or amount <= 0.0:
 		return
+	amount *= heal_mult
+	var over := health + amount - MaxHealth
 	health = minf(health + amount, MaxHealth)
 	health_changed.emit(health, MaxHealth)
+	if over > 0.0 and overflow_hook.is_valid():
+		overflow_hook.call(over)

@@ -41,6 +41,7 @@ func process(delta: float):
 			return
 		_locked = true
 		_dir = enemy.direction_to_player()
+		enemy.face_lock = _dir                   # the jaws stay on the locked sector
 		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65)
 		for angle in [-HALF_ANGLE, 0.0, HALF_ANGLE]:
 			var edge := _dir * LUNGE + _dir.rotated(Vector3.UP, angle) * REACH

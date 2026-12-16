@@ -188,6 +188,7 @@ var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
 var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
+const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under the launcher's eye on screen)
 # ---- staff (Arcanist off-hand) ----
 const ARCANIST_WEAPON_MULT := 0.8
 var spell_charges := 0
@@ -195,6 +196,7 @@ var spell_idx := 0
 var _spell_scroll := 0          # wheel notches since last frame
 var _spell_reload := 0.0
 var ward_hp := 0.0
+var legend: PlayerLegends       # blood shield, trails, Cinder Step, Frostglide (legendary properties)
 var ward_t := 0.0
 var ward_max := 1.0
 var _mantle_t := 0.0
@@ -244,6 +246,8 @@ var _swing_roll_was := 0.0         # the swing roll added to camera.rotation.z l
 const SWING_CAM_ROLL := 4.0        # degrees of roll at full swing (x Game.swing_cam)
 const SWING_CAM_DIP := 0.035       # metres the view dips/rises with a vertical swing
 var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
+var melee_bonus := 1.0          # ...and that step's one-hit bonus (finisher, dodge counter), shown apart
+var melee_slash := {}          # set by MeleeCombo around a step's hits: how its hit mark looks (HitSlash.spawn)
 var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
@@ -264,6 +268,9 @@ func _ready():
 	health_component.damage_mult = _damage_mult()
 	health_component.health_changed.connect(func(cur, _mx): Game.health = cur)
 	health_component.block_hook = _block_check
+	legend = PlayerLegends.new(self)
+	health_component.overflow_hook = legend.overflow
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
 	stamina = _stamina_max()
@@ -372,6 +379,8 @@ func _physics_process(delta):
 		velocity.z = lerp(velocity.z, 0.0, delta * 6.0)
 		move_and_slide()
 		return
+	if legend != null:
+		legend.tick(delta)
 	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
 	if _cling_t > 0.0:
 		_cling_t -= delta
@@ -500,7 +509,7 @@ func _physics_process(delta):
 			dash_dir = dash_dir - fwd * back
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
 	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
-			and _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH):
+			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
 		_dash_t = DASH_TIME
 		_dash_cd = DASH_GAP
@@ -513,7 +522,7 @@ func _physics_process(delta):
 			_air_dashes -= 1
 		_sliding = false
 		_crouching = false
-		health_component.grant_invuln(DASH_TIME + 0.05)
+		health_component.grant_dash_invuln(DASH_TIME + 0.05)
 		_fov_kick = 10.0
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
@@ -590,9 +599,10 @@ func _physics_process(delta):
 			_sled_t = 0.4
 		var step_below := not on_floor and velocity.y <= 0.0 and _slide_has_step_below()
 		var downhill := step_below or (on_floor and (slope.dot(hv.normalized()) > 0.01 or _slide_downhill_t > 0.0))
-		if not sled and not downhill:
+		var glide: bool = legend != null and legend.on_frost()   # Frostglide: full speed on frozen ground
+		if not sled and not downhill and not glide:
 			_slide_t += delta
-		var mag := hv.length() if sled or downhill else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
+		var mag := hv.length() if sled or downhill or glide else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
 		if dir2 != Vector2.ZERO and hv.length() > 0.1:
 			hv = hv.normalized().slerp(dir2, minf(1.0, 1.5 * delta)) * mag
 		else:
@@ -1027,7 +1037,7 @@ func void_out(frac: float) -> void:
 	_hook_state = ""                 # let go of any grapple
 	var hook := health_component.block_hook
 	health_component.block_hook = Callable()
-	health_component._invuln = 0.0
+	health_component.clear_invuln()
 	health_component.damage(Attack.new(float(Game.stats.max_health) * frac / maxf(health_component.damage_mult, 0.05), null, 0.0))
 	health_component.block_hook = hook
 	health_component.grant_invuln(1.0)
@@ -1308,12 +1318,30 @@ func _resolve_hits() -> void:
 		viewmodel.kick(0.8)
 
 
+## Topaz: a hit on a charged enemy arcs to the nearest other charged enemy within ARC_RANGE
+## (and on through any charged ones near that).
+func _topaz_arc(from: Enemy, dmg: float) -> void:
+	var best: Enemy = null
+	var best_d := EnemyStatus.ARC_RANGE
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == from or o.is_dead or not o.status.charged():
+			continue
+		var d := o.center().distance_to(from.center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		EnemyStatus.arc(from, best, dmg, self, {from: true})
+		Sfx.play_at("chain_spark", from.center(), -8.0)
+
+
 ## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
 ## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
-		sound_db: float = 0.0, force_crit: bool = false) -> Dictionary:
+		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
 	var st: Dictionary = Game.stats
 	var crit: bool = force_crit or randf() < st.crit
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
@@ -1328,20 +1356,34 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
 	dmg *= _momentum_mult() * mult
+	if crit and Game.has_prop("prism"):
+		dmg *= 1.0 + 0.15 * enemy.status.count()        # Prism: +15% a status on the target
+	if legend != null:
+		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
+	if crit and weak_spot:
+		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: weak-spot crits hit harder
 	if Game.player_class == "arcanist":
 		dmg *= ARCANIST_WEAPON_MULT
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push
 	atk.beat = melee_beat
+	atk.beat_bonus = melee_bonus
+	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
+	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
 	# gem effects
 	if st.burn > 0.0:
 		enemy.apply_burn(dmg * st.burn, 3.0)
 	if st.slow > 0.0:
-		enemy.apply_slow(st.slow, 2.0)
-	if st.stagger > 0.0:
-		enemy.stagger(st.stagger)
+		enemy.apply_chill(st.slow, 2.0)
+	if st.poison > 0.0:
+		enemy.apply_poison(1, float(st.poison))
+	if st.charge > 0.0 and not enemy.is_dead:
+		# Topaz: a hit on an already charged enemy arcs on to the next charged one
+		if was_charged:
+			_topaz_arc(enemy, dmg * st.charge)
+		enemy.apply_charge()
 	if st.lifesteal > 0.0:
 		health_component.heal(dmg * st.lifesteal)
 	if wounded:
@@ -1351,8 +1393,13 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		away = away.normalized()
 		if contact == Vector3.INF:
 			contact = center - away * enemy.body_radius * 0.7
+		# a slash mark where the blade met it (replaced the white flash, Drayton Dec 15 2026),
+		# and blood spraying from the cut (Drayton: keep the blood), without its own contact flash
+		var cut: Vector3 = melee_slash.get("dir", push if push.length() > 0.01 else away)
+		var mark := HitSlash.spawn(self, enemy, contact, cut, melee_slash)
 		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
-		BloodSpray.spawn(self, contact, spray, blood * (1.4 if crit else 1.0), enemy.blood_color, enemy.global_position.y)
+		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
+				enemy.blood_color, enemy.global_position.y, false)
 		if hit_sound != "":
 			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
 			var heavy := hit_sound == "hit_heavy"
@@ -1486,7 +1533,9 @@ func fwd_point(dist: float) -> Vector3:
 
 func _on_stats_changed() -> void:
 	health_component.set_max(Game.stats.max_health, Game.health)
+	melee.head_changed()                 # a new weapon head ends the live string
 	health_component.damage_mult = _damage_mult()
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	guard = minf(guard, float(Game.stats.guard_max))
 	if not Game.stats.shield:
 		blocking = false
@@ -1548,6 +1597,10 @@ func _block_check(attack: Attack):
 		FX.burst(get_parent(), global_position + fwd_point(0.8), Color(1.0, 0.9, 0.5), 8, 2.0)
 		if attack.damage <= 0.05:
 			return null
+	if legend != null and legend.blood > 0.0:          # a blood shield soaks next (Blood Ward / Vein Runner)
+		attack.damage = legend.soak(attack.damage)
+		if attack.damage <= 0.05:
+			return null
 	if not blocking or attack.attacker == null or not is_instance_valid(attack.attacker):
 		return attack
 	if not _in_block_arc(attack.attacker.global_position):
@@ -1601,18 +1654,19 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 		FX.burst(get_parent(), pos, Color(0.85, 0.8, 0.7), 8, 2.0)
 	if enemy == null or enemy.is_dead:
 		return
-	var extra_stagger: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	if perfect:
 		if st.emblem == "parry":
-			enemy.stagger(1.6 + extra_stagger)
+			enemy.stagger(1.6)
 			enemy.set_meta("exposed", true)
 		elif not shot:
-			enemy.stagger(0.45 + extra_stagger)
+			enemy.stagger(0.45)
 	if not shot and float(st.thorns) > 0.0:
 		enemy.take_hit(Attack.new(float(st.thorns), self, 0.0))
 	match st.sgem:
 		"ruby": enemy.apply_burn(raw * 0.5, 3.0)
-		"sapphire": enemy.apply_slow(0.4, 2.5)
+		"sapphire": enemy.apply_chill(0.4, 2.5)
+		"topaz": enemy.apply_charge()
+		"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back.
@@ -1740,16 +1794,23 @@ func _update_grapple(delta: float) -> void:
 		_hook_t -= delta
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
-	# chain + hook in the world
-	_grapple_vis.visible = _hook_state != ""
+	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
+	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
+	var eye = viewmodel.rope_eye_frac()
+	if eye != null:
+		hand = camera.project_position(eye * camera.get_viewport().get_visible_rect().size, ROPE_DEPTH)
+	_grapple_vis.source = viewmodel
 	if _hook_state != "":
-		var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 		var end := _hook_target()
+		var k := 1.0
 		if _hook_state == "fly":
-			var k := 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
+			k = 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
 			end = hand.lerp(end, k)
-		_grapple_vis.draw(hand, end, String(st.hook))
-	viewmodel.set_hook_out(_hook_state != "")
+		_grapple_vis.visible = true
+		_grapple_vis.draw(hand, end, String(st.hook), _hook_state, k)
+	else:
+		_grapple_vis.retract(hand)        # the hook reels back into the launcher, then hides
+	viewmodel.set_hook_out(_hook_state != "" or _grapple_vis.visible)
 	var shown := float(hook_charges) + (_hook_reload / maxf(float(st.hook_cd), 0.01) if hook_charges < mx else 0.0)
 	get_tree().call_group("HUD", "set_guard", shown, float(mx), hook_charges == 0, true)
 
@@ -1879,7 +1940,7 @@ func _hook_land() -> void:
 					_start_zip(true)
 				else:
 					e.yank(self, YANK_TIME)
-					e.stagger(0.8 + (float(st.hgem_amt) if st.hgem == "topaz" else 0.0))
+					e.stagger(0.8)
 					_hook_state = "hold"
 					_hook_t = YANK_TIME
 					_prime_grapple_move()
@@ -1902,12 +1963,13 @@ func _on_hook_enemy(e: Enemy) -> void:
 	var st: Dictionary = Game.stats
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 0.6, "HOOKED", Color(0.8, 0.9, 1.0))
 	match st.hgem:
-		"ruby": e.apply_burn(float(st.damage) * 0.5, 3.0)
-		"sapphire": e.apply_slow(0.4, 2.5)
+		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
+		"sapphire": e.apply_chill(0.4, 2.5)
 		"emerald":
 			var heal: float = health_component.MaxHealth * float(st.hgem_amt) / 100.0
 			health_component.heal(heal)
-		"topaz": e.stagger(float(st.hgem_amt))
+		"topaz": e.apply_charge()
+		"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
 		"amethyst": _crit_next_t = 2.0
 
 
@@ -1945,9 +2007,7 @@ func release_grapple_for_strike() -> void:
 		_hook_enemy = null
 		_hook_node = null
 		_hook_ring = false
-		_zip_to_enemy = false
-		_grapple_vis.hide()
-		viewmodel.set_hook_out(false)
+		_zip_to_enemy = false              # the rope reels back in (_update_grapple)
 	_cling_t = 0.0
 	_grapple_strike_t = 0.0
 
@@ -2047,7 +2107,6 @@ func _bash() -> void:
 	_guard_delay = GUARD_DELAY
 	viewmodel.bash()
 	_fov_kick = 6.0
-	var extra: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	var hit := false
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var e := node as Enemy
@@ -2058,7 +2117,9 @@ func _bash() -> void:
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
 		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
-		e.stagger((1.5 if heavy else 1.0) + extra)
+		e.stagger(1.5 if heavy else 1.0)
+		if st.sgem == "topaz":
+			e.apply_charge()
 		hit = true
 	if hit:
 		_shake = maxf(_shake, 0.5)

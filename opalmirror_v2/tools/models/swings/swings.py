@@ -1,0 +1,721 @@
+"""Authored first-person swings (shape "track3d" in WeaponMovesets.SHAPES), keyframed here and previewed in Blender.
+
+Each key gives where the grip is (camera space, metres, Godot axes: x right, y up, -z forward; the game's weapon
+camera: FOV 34, grip about 1.2-1.4 m out) and which way the haft points: either as (angle, turn): tipped angle deg
+from upright (+ forward and down) in a vertical plane turned turn deg toward the crosshair, or as ("dir", azimuth,
+elevation): azimuth deg from straight ahead (+ right), elevation deg up from level. Each key is then posed on a
+jointed arm (shoulder, elbow, forearm roll, wrist), every joint inside a person's range, as close to the key as that
+arm gets with the striking side leading; the swing is animated joint by joint between the keys and baked for the
+game every STEP. So the arm can always really do it: the forearm never rolls over, the wrist never folds back, and
+the elbow stays where the shoulder puts it. The motion reads after Mordhau's one-handed weapons: a wind-up that
+coils the weapon back, one long fast release through the target, and a follow-through that carries on past it.
+
+In game (MeleeCombo._track_u), the wind-up runs keys 0 -> "cock" while blending in from the last pose, the active
+frames run "cock" -> "strike" (accelerating), the follow-through the rest; hits count from hit_from() on, wherever
+the weapon's striking point (edge middle, spike tip) really is on screen.
+
+Run (needs numpy and scipy; render also needs the bpy module: pip install bpy):
+  python3 swings.py                 prints every swing's literal
+  python3 swings.py apply           writes them into scripts/Player/weapon_movesets.gd
+  python3 swings.py check           prints, per key, where the striking point is on screen (-1..1, 0 = crosshair)
+  python3 swings.py render NAME [N] renders N POV frames of one hatchet swing with the game's models (preview/)"""
+import math, os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'preview')
+M = os.path.join(HERE, '..', '..', '..', 'assets', 'models') + os.sep
+MOVESETS = os.path.join(HERE, '..', '..', '..', 'scripts', 'Player', 'weapon_movesets.gd')
+FOV = 34.0
+# per head: the fist turned on the haft (yaw relative to the model; Offhand3D.GRIP_FIX), which resting fist (REST_H),
+# the striking point in the model's frame, and whether the swing keeps the inside of the fist off the player
+# (Weapon3D.strike_local at scale 0.9)
+HEADS = {
+    "hatchet": {"yaw": 55.0, "grip": "hammer", "strike": (0.163, 0.358, 0.0)},
+    "maul": {"yaw": 55.0, "grip": "hammer", "strike": (0.0, 0.709, 0.0), "palm": True},
+    "pick": {"yaw": 135.0, "grip": "hammer", "strike": (0.208, 0.404, 0.0),    # the hammer grip; head turned -80 on the haft
+             "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
+             "top": (0.0, 0.484, 0.0),                                  # the top spike (Weapon3D.TOP_SPIKE)
+             "wrist": 250.0},                                           # a relaxed grip: the wrist kept near straight
+    # the sickle is held a little way up its short grip ("hand": metres from the model's grip point; Offhand3D.HAND_Y).
+    # Its points here are measured from the hand: the middle of the inner (cutting) edge, and the point of the blade.
+    "sickle": {"yaw": 55.0, "grip": "hammer", "hand": 0.18, "strike": (0.038, 0.400, 0.0), "top": (0.120, 0.486, 0.0),
+               "wrist": 60.0},
+}
+SWINGS = {
+    # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
+    # over the top and down into the crosshair edge first, carried on down below the view.
+    "splitter": {"finisher": True, "head": "hatchet", "cock": 0.22, "strike": 0.72, "keys": [
+        (0.0, (-10, -5), (0.27, -0.14, -1.2)),       # lifting out of the guard
+        (0.22, (-50, -25), (0.31, 0.02, -1.3)),     # wound up: up and back over the right shoulder
+        (0.48, (0, 18), (0.26, 0.08, -1.25)),         # over the top
+        (0.65, (40, 32), (0.17, -0.1, -1.2)),        # impact: head into the crosshair, edge first
+        (1.0, (65, 32), (0.15, -0.4, -1.32), 40),     # follow-through: on down below the view
+    ]},
+    # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
+    # Smash: the one-handed mace overhead, high right down through the centre.
+    "slam": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.24, ("dir", 158, 55), (0.36, 0.02, -1.3), 8),   # up and back over the right shoulder
+        (0.48, (0, 18), (0.28, 0.08, -1.35), 8),      # over the top
+        (0.66, (62, 24), (0.17, -0.25, -1.35), 8),   # impact on the crosshair
+        (1.0, (85, 26), (0.14, -0.48, -1.4), 8),      # carried on down
+    ]},
+    # Haymaker: drawn back out to the right, the mace sweeps across through the crosshair and on up to high on the
+    # left, ready to go on over the top.
+    "wide": {"palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "slam", "cock": 0.24, "strike": 0.7, "keys": [
+        (0.0, (85, 26), (0.14, -0.48, -1.4), 8),          # where the smash ended
+        (0.24, ("dir", 100, 30), (0.4, -0.1, -1.2), 8),   # drawn back out on the right, head up
+        (0.45, ("dir", 50, 25), (0.28, -0.12, -1.3), 8),
+        (0.62, ("dir", -10, 15), (0.1, -0.2, -1.35), 8),  # impact: head on the crosshair
+        (0.8, ("dir", -45, 12), (-0.02, -0.2, -1.32), 8), # on round, level, the same plane
+        (1.0, ("dir", -75, 8), (-0.1, -0.18, -1.28), 8),  # finished off on the left at the same height
+    ]},
+    # Earthshaker: on up from the high left and over the top, slammed straight down in front.
+    "earthshaker": {"finisher": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
+        (0.0, ("dir", -75, 8), (-0.1, -0.18, -1.28), 8),    # where the haymaker ended
+        (0.25, ("dir", 169, 72), (0.1, 0.15, -1.25), 8),     # overhead, head tipped back
+        (0.47, ("dir", 5, 85), (0.06, 0.24, -1.25), 8),      # straight up
+        (0.66, ("dir", 0, 5), (0.05, -0.15, -1.4), 8),       # slammed down level in front
+        (1.0, ("dir", 0, -20), (0.07, -0.42, -1.4), 8),
+    ]},
+    # War pick (the spike leads; one-handed like the hatchet). Peck: high right, spiked down onto the crosshair.
+    "peck": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
+        (0.0, (-10, -5), (0.27, -0.14, -1.2)),
+        (0.2, (-60, -20), (0.3, 0.0, -1.2)),
+        (0.45, (0, 18), (0.26, 0.06, -1.25)),
+        (0.62, (45, 32), (0.16, -0.1, -1.2)),
+        (1.0, (70, 32), (0.14, -0.4, -1.3), 40),
+    ]},
+    # Cross: a backhand with the back spike. The peck's follow-through carries on round and up past the left
+    # shoulder, then the pick comes back across and down from high on the left, gathering speed, the back spike
+    # driven forward into them and on down to the right. (Swept flat, the spike would only meet them side on.)
+    "cross": {"head": "pick", "after": "peck", "back": True, "cock": 0.28, "strike": 0.72, "keys": [
+        (0.0, (70, 32), (0.14, -0.4, -1.3), 40),                       # where the peck ended
+        (0.14, ("dir", -50, 15), (0.0, -0.2, -1.25), 120),             # rising across
+        (0.28, ("dir", -140, 40), (-0.12, 0.06, -1.15), 250),          # up and back past the left shoulder
+        (0.46, ("dir", -70, 45), (-0.08, 0.04, -1.3), 250, (0.6, -0.3, -0.75)),
+        (0.62, ("dir", 15, 35), (0.0, -0.2, -1.3), 250, (0.3, -0.6, -0.75)),   # back spike on, into them
+        (1.0, ("dir", 50, 10), (0.15, -0.35, -1.3), 30),               # carried on down to the right
+    ]},
+    # Pry (pick finisher): a spear-style stab with the top spike. Out of the backhand the pick is drawn back with
+    # the haft levelled at them, then driven straight out along it, top spike first.
+    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62,
+            "keys": [
+        (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
+        (0.3, ("dir", -5, 8), (0.2, -0.3, -0.85), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
+        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.1), 1500, (0, -1, 0)),
+        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.35), 1500, (0, -1, 0)),  # top spike in on the crosshair
+        (1.0, ("dir", -3, 8), (0.08, -0.14, -1.45), 1500, (0, -1, 0)),  # and on a little
+    ]},
+    # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
+    # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
+    # leads back across, low left to high right), a reach, hook and pull in to the right hip, then one wide flat
+    # backhand sweep across the whole front.
+    "fore": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 45, 50), (0.37, 0.0, -1.24), 150, (-0.75, -0.45, -0.5)),     # raised by the right shoulder, blade back
+        (0.5, ("dir", 15, 45), (0.3, -0.02, -1.25), 250, (-0.8, -0.5, -0.3)),
+        (0.62, ("dir", -22, 18), (0.16, -0.11, -1.2), 250, (-0.8, -0.6, 0.0)),    # inner edge through the crosshair
+        (0.8, ("dir", -55, 0), (-0.02, -0.26, -1.2), 150, (-0.6, -0.7, 0.4)),
+        (1.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60, (-0.4, -0.7, 0.6)),      # drawn through to low on the left
+    ]},
+    "back": {"head": "sickle", "after": "fore", "turn": [(0.0, 0.0), (0.3, -150.0)], "palm": (-0.7, 0.1, 0.7), "elbow": 0.45,
+             "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, ("dir", -70, -8), (-0.1, -0.32, -1.2), 60),
+        (0.32, ("dir", -35, 10), (-0.22, -0.25, -1.2), 300, (0.9, 0.3, -0.3)),     # rolled over in the fingers, low on the left
+        (0.5, ("dir", -15, 12), (-0.15, -0.2, -1.25), 300, (1.0, 0.2, 0.0)),
+        (0.62, ("dir", 15, 14), (-0.02, -0.16, -1.25), 300, (1.0, 0.2, 0.0)),      # inner edge back across the crosshair
+        (0.8, ("dir", 45, 18), (0.2, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),
+        (1.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),         # out to the right
+    ]},
+    # Reap: a hooking chop. Out of the backhand the sickle is already high on the right: it rolls on round in the
+    # fingers until the point faces straight down, lifts over the right shoulder and comes down point first through the crosshair, then draws back to the
+    # right hip. The motion is across the screen, so it reads in first person.
+    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0), (0.3, -270.0)], "elbow": 0.4,
+             "cock": 0.34, "strike": 0.74, "hit": 0.5, "fill": 0.05, "keys": [
+        (0.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 60),
+        (0.34, ("dir", 25, 70), (0.26, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # lifted over the right shoulder
+        (0.5, ("dir", 5, 45), (0.16, 0.04, -1.3), 1000, (0.0, -0.8, -0.6)),        # over the top, point first
+        (0.62, ("dir", -5, 15), (0.08, -0.1, -1.25), 1500, (0.0, -1.0, -0.1)),     # down through the crosshair, point straight down
+        (0.74, ("dir", -5, -5), (0.1, -0.22, -1.2), 1500, (0.0, -1.0, 0.1)),
+        (1.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 400, (0.0, -0.9, 0.4)),        # hooked in and drawn back to the right hip
+    ]},
+    # Crescent: from the hip the sickle swings out level on the right and comes through in one wide flat forehand
+    # sweep across the whole front, the inner edge leading all the way.
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -270.0), (0.3, -360.0)], "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.7, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
+        (0.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 100),
+        (0.15, ("dir", 30, 0), (0.3, -0.22, -1.18), 60, (-0.6, 0.0, -0.8)),
+        (0.3, ("dir", 50, 10), (0.36, -0.12, -1.25), 60, (-0.6, 0.0, -0.8)),       # out level on the right
+        (0.48, ("dir", 28, 10), (0.3, -0.12, -1.3), 150, (-0.9, 0.0, -0.4)),
+        (0.6, ("dir", -20, 10), (0.14, -0.11, -1.25), 300, (-1.0, 0.0, 0.0)),      # flat through the crosshair
+        (0.76, ("dir", -60, 10), (-0.1, -0.08, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -90, 8), (-0.24, -0.06, -1.12), 150, (-0.3, 0.0, 0.95)),     # carried level round to the left
+    ]},
+    # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
+    # and left trailing behind on the left.
+    "passing": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 58, 15), (0.4, -0.12, -1.27), 15, (-0.6, -0.1, -0.8)),    # out level on the right
+        (0.48, ("dir", 30, 15), (0.34, -0.12, -1.3), 120, (-0.9, 0.0, -0.4)),
+        (0.6, ("dir", -20, 12), (0.14, -0.1, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the crosshair
+        (0.74, ("dir", -60, 8), (-0.1, -0.12, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -95, 0), (-0.26, -0.16, -1.1), 100, (-0.3, 0.0, 0.95)),      # trailing out behind on the left
+    ]},
+    # Hamstring (slide): swung out low on the right and cut flat across the legs, a hand above the floor.
+    "hamstring": {"from_rest": True, "head": "sickle", "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 58, 0), (0.4, -0.26, -1.27), 15, (-0.6, -0.1, -0.8)),      # out low on the right
+        (0.48, ("dir", 30, 2), (0.34, -0.27, -1.3), 120, (-0.9, 0.0, -0.4)),
+        (0.6, ("dir", -20, 2), (0.14, -0.27, -1.25), 300, (-1.0, 0.0, 0.0)),       # flat across the legs
+        (0.74, ("dir", -60, 2), (-0.1, -0.27, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -95, 0), (-0.26, -0.28, -1.1), 100, (-0.3, 0.0, 0.95)),
+    ]},
+    # Falling reap (air): lifted high overhead, hooked steeply down the front of them and pulled in.
+    "fall_reap": {"from_rest": True, "head": "sickle", "cock": 0.3, "strike": 0.74, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 160, 50), (0.3, 0.12, -1.2), 15, (0.0, 0.5, -0.85)),        # up and back overhead
+        (0.48, ("dir", 10, 70), (0.2, 0.12, -1.3), 120, (0.0, -0.3, -0.95)),       # over the top
+        (0.62, ("dir", -8, 18), (0.06, -0.12, -1.2), 300, (0.0, -0.95, -0.3)),     # inner edge down through the crosshair
+        (0.74, ("dir", -8, -20), (0.06, -0.3, -1.15), 300, (0.0, -0.9, 0.45)),
+        (1.0, ("dir", -5, -40), (0.1, -0.4, -1.05), 100, (0.0, -0.6, 0.8)),        # hooked down and pulled in
+    ]},
+}
+
+
+def _rot_y(deg):
+    import numpy as np
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
+def _point(name):
+    """The striking point in the model's frame: the edge middle / front spike tip, the back of the head, or the
+    spike on top of it."""
+    hd = HEADS[SWINGS[name]["head"]]
+    sw = SWINGS[name]
+    return hd["top"] if sw.get("top") else hd["back"] if sw.get("back") else hd["strike"]
+
+
+def _axis(h):
+    """Haft direction (toward the head) and the way its head moves when the angle grows (the vertical form)."""
+    import numpy as np
+    if h[0] == "dir":
+        az, el = math.radians(h[1]), math.radians(h[2])
+        return np.array([math.sin(az) * math.cos(el), math.sin(el), -math.cos(az) * math.cos(el)]), None
+    a = math.radians(h[0])
+    return (_rot_y(h[1]) @ np.array([0, math.cos(a), -math.sin(a)]),
+            _rot_y(h[1]) @ np.array([0, -math.sin(a), -math.cos(a)]))
+
+
+# The arm the weapon is held in (camera space, the forearm's own scale): a shoulder, an upper arm and a forearm, and
+# joints that only turn as far as a person's do. Every swing is posed and animated joint by joint, so whatever the
+# weapon does, a real arm can do it, in between the keys too: no forearm rolling over, no wrist folding back.
+SHOULDER = {"hammer": (0.8, -1.0, 0.2)}       # per grip
+UPPER, FORE = 1.2, 0.9
+WRIST = (-0.027, -0.0054, -0.036)      # the wrist, off the grip, in the fist's frame (the hand model's forearm joint)
+# joint ranges (deg): shoulder turn (+ across to the left), raise, roll of the upper arm; elbow bend; forearm roll
+# (pronation / supination, 0 = the resting roll); wrist bend across the palm / back, to the thumb / little finger
+LIMITS = [(-100, 45), (-70, 170), (-80, 80), (0, 145), (-75, 75), (-60, 60), (-25, 30)]
+KEEP = [8.0, 8.0, 150.0, 8.0, 80.0, 25.0, 25.0]   # how much each joint resists turning from key to key
+WRIST_W = 3.0      # a bent wrist looks strained: keep it near straight
+ROLL_W = 100.0     # ... and the fist turning about the forearm (per 90 deg, squared)
+STEP = 0.04        # the baked swing: one key every this much of the swing (joint-space curve sampled)
+# The fist at rest (camera space columns, from the game), per grip, the grip there, and the elbow the forearm runs
+# back to (Offhand3D.GRIP_FIX / ELBOW). At rest the forearm is unrolled and the wrist straight: that fixes how the fist sits
+# on the forearm, and so the middle of every joint's range.
+REST_H = {"hammer": [(-0.317786, 0.234781, 0.918635), (-0.207521, 0.928145, -0.309000), (-0.925174, -0.288832, -0.246230)]}
+REST_G = (0.415785, -0.322730, -1.349997)
+REST_ELBOW = {"hammer": (1.1, -0.8, -0.95)}
+
+
+def _R(axis, deg):
+    import numpy as np
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    if axis == 'x':
+        return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    if axis == 'y':
+        return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def _arc(a, b):
+    """The shortest rotation taking unit a to unit b (matrix)."""
+    import numpy as np
+    v = np.cross(a, b); c = float(a @ b); s = np.linalg.norm(v)
+    if s < 1e-9:
+        return np.eye(3)
+    k = v / s; K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + K * s + K @ K * (1 - c)
+
+
+def _hand_fix(an, roll0):
+    """The fist in the forearm's frame (forearm frame: -z runs out to the wrist): its own forearm line back up z."""
+    import numpy as np
+    return _R('z', roll0) @ _arc(np.array(an) / np.linalg.norm(an), np.array([0.0, 0, 1]))
+
+
+def fk(q, C, grip):
+    """Joint angles -> (grip, fist basis, elbow), camera space."""
+    import numpy as np
+    az, el, hum, bend, pron, wf, wd = q
+    Rs = _R('y', az) @ _R('x', el) @ _R('z', hum)
+    S = np.array(SHOULDER[grip])
+    E = S + Rs @ np.array([0, 0, -UPPER])
+    Rf = Rs @ _R('x', bend)
+    W = E + Rf @ np.array([0, 0, -FORE])
+    H = Rf @ _R('z', pron) @ _R('x', wf) @ _R('y', wd) @ C
+    return W - H @ np.array(WRIST), H, E
+
+
+def _solve(cost, q0):
+    import numpy as np
+    from scipy.optimize import minimize
+    best = None
+    rng = np.random.default_rng(1)
+    starts = [np.array(q0, float)] + [np.array([rng.uniform(lo, hi) for lo, hi in LIMITS]) for _ in range(6)]
+    for st in starts:
+        r = minimize(cost, st, method='L-BFGS-B', bounds=LIMITS)
+        if best is None or r.fun < best.fun:
+            best = r
+    return best.x
+
+
+_C = {}
+
+
+def rest_arm(grip):
+    """The shoulder, upper-arm roll and elbow bend that put the elbow at REST_ELBOW and the wrist at rest."""
+    import numpy as np
+    from scipy.optimize import minimize
+    if grip not in _C:
+        H0 = np.array(REST_H[grip]).T
+        w0 = np.array(REST_G) + H0 @ np.array(WRIST); e0 = np.array(REST_ELBOW[grip])
+        S = np.array(SHOULDER[grip])
+
+        def cost(q):
+            Rs = _R('y', q[0]) @ _R('x', q[1]) @ _R('z', q[2])
+            E = S + Rs @ np.array([0, 0, -UPPER]); W = E + Rs @ _R('x', q[3]) @ np.array([0, 0, -FORE])
+            return np.sum((E - e0) ** 2) + np.sum((W - w0) ** 2)
+        best = min((minimize(cost, [0, 0, h, 60], method='L-BFGS-B', bounds=LIMITS[:4]) for h in range(-80, 81, 40)),
+                   key=lambda r: r.fun)
+        _C[grip] = list(best.x) + [0.0, 0.0, 0.0]
+    return _C[grip]
+
+
+def hand_fix(head):
+    """How the fist sits on the forearm for this head's grip: as it does at rest, with the forearm unrolled."""
+    import numpy as np
+    grip = HEADS[head]["grip"]
+    q = rest_arm(grip)
+    Rf = _R('y', q[0]) @ _R('x', q[1]) @ _R('z', q[2]) @ _R('x', q[3])
+    return Rf.T @ np.array(REST_H[grip]).T
+
+
+def _turn(sw, t):
+    """How far the weapon is turned in the fist at t, deg about the haft ("turn": [(t, deg), ...], eased from one to
+    the next; before the first and after the last it holds). A sickle is rolled in the fingers between a forehand
+    and a backhand, so the inner edge can lead either way with the arm where it naturally goes."""
+    tk = sw.get("turn")
+    if not tk:
+        return 0.0
+    if t <= tk[0][0]:
+        return float(tk[0][1])
+    for (t0, a), (t1, b) in zip(tk, tk[1:]):
+        if t <= t1:
+            f = (t - t0) / (t1 - t0)
+            f = f * f * (3 - 2 * f)
+            return a + (b - a) * f
+    return float(tk[-1][1])
+
+
+def _filled(sw):
+    """The swing's keys, with in-betweens added ("fill": one about every this much of the swing) from the first
+    key after the start on: the hand along a smooth curve through the authored keys and the haft turning evenly
+    between them. Joints run on their own from one key to the next bow the weapon's path; with keys this close a
+    flat sweep stays flat."""
+    ks = sw["keys"]
+    step = sw.get("fill")
+    if not step:
+        return ks
+
+    def cr(p0, p1, p2, p3, f):
+        return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+    out = [ks[0]]
+    for i in range(1, len(ks)):
+        a, b = ks[i - 1], ks[i]
+        if i >= 2 and a[1][0] == "dir" and b[1][0] == "dir":
+            pa = ks[i - 2] if i >= 3 and ks[i - 2][1][0] == "dir" else a
+            pb = ks[i + 1] if i + 1 < len(ks) and ks[i + 1][1][0] == "dir" else b
+            n = int(math.ceil((b[0] - a[0]) / step - 1e-6))
+            for j in range(1, n):
+                f = j / n
+                g = tuple(cr(pa[2][c], a[2][c], b[2][c], pb[2][c], f) for c in range(3))
+                h = ("dir", cr(pa[1][1], a[1][1], b[1][1], pb[1][1], f), cr(pa[1][2], a[1][2], b[1][2], pb[1][2], f))
+                lw = (a[3] if len(a) > 3 else 60.0) * (1 - f) + (b[3] if len(b) > 3 else 60.0) * f
+                key = (a[0] + (b[0] - a[0]) * f, h, g, lw)
+                if len(a) > 4 and len(b) > 4:
+                    ld = [a[4][c] * (1 - f) + b[4][c] * f for c in range(3)]
+                    nn = math.sqrt(sum(c * c for c in ld)) or 1.0
+                    key += (tuple(c / nn for c in ld),)
+                out.append(key)
+        out.append(b)
+    return out
+
+
+_SOLVED = {}
+
+
+def joints(name):
+    """Each authored key as joint angles: the grip and haft as close to the key as the arm gets them, the striking
+    side leading the motion, the joints as little turned from the last key (and from the middle of their ranges) as
+    they can be. A swing that carries on from another starts in that one's last pose exactly."""
+    if name in _SOLVED:
+        return _SOLVED[name]
+    import numpy as np
+    sw = SWINGS[name]
+    hd = HEADS[sw["head"]]
+    yaw = hd["yaw"]
+    C = hand_fix(sw["head"])
+    side = -1.0 if sw.get("back") else 1.0
+    reach = float(np.linalg.norm(_point(name)))
+    sp = np.array(_point(name))
+    # the inside of the fist (the curled fingers: the hand model's +x), in the weapon's frame
+    palm = _rot_y(yaw) @ np.array([1.0, 0, 0]) if hd.get("palm") or "palm" in sw else None
+    palm_to = np.array(sw["palm"]) if "palm" in sw else None
+    ks = _filled(sw)
+    tips = [np.array(k[2]) + _axis(k[1])[0] * reach for k in ks]
+    mid = np.array([(lo + hi) / 2 for lo, hi in LIMITS]); rng = np.array([hi - lo for lo, hi in LIMITS])
+    grip = hd["grip"]
+    rest = np.array(rest_arm(grip))
+    qs = []
+    prev = None
+    if sw.get("after"):
+        prev = joints(sw["after"])[-1]
+    for i, key in enumerate(ks):
+        t, h, g = key[:3]
+        lw = key[3] if len(key) > 3 else 60.0
+        y_t, lead = _axis(h)
+        if len(key) > 4:             # the way the striking point should face here, given outright
+            lead = np.array(key[4], float)
+        if lead is None:             # the way the head is travelling here; wound up, the way it is about to go
+            lead = tips[min(i + 1, len(ks) - 1)] - tips[i if t == sw["cock"] else max(i - 1, 0)]
+        lead = lead - y_t * (lead @ y_t); lead = lead / (np.linalg.norm(lead) or 1.0)
+        g_t = np.array(g)
+        if i == 0 and (prev is not None or sw.get("from_rest")):   # carried on from the last swing, or
+            prev = prev if prev is not None else rest                    # lifted out of the resting pose
+            qs.append(prev); continue
+        prev = prev if prev is not None else rest
+        H_prev = fk(prev, C, grip)[1]
+        last = i == len(ks) - 1 and sw.get("finisher")
+
+        yk = yaw + _turn(sw, t)          # the weapon may be turned in the fist for this part of the swing
+        palm_k = _rot_y(yk) @ np.array([1.0, 0, 0]) if palm is not None else None
+
+        def cost(q, prev=prev, H_prev=H_prev, last=last, yk=yk, palm=palm_k):
+            gp, H, E = fk(q, C, grip)
+            P = H @ _R('y', yk).T
+            c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
+            c += 800 * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
+            c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
+            if palm is not None:     # the open palm turned to the player reads wrong: it faces away or side on
+                if hd.get("palm"):
+                    c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
+                if palm_to is not None:      # ... or the way the swing turns it
+                    c += 150 * (1 - float((P @ palm) @ palm_to))
+            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + hd.get("wrist", WRIST_W) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
+            # fist turning about the forearm, so that costs the most
+            c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
+            if "elbow" in sw:        # the elbow kept out to the side the arm hangs on, so the forearm comes in from there
+                c += 300 * max(0.0, sw["elbow"] - E[0]) ** 2
+            if "elbow_up" in sw:     # ... and no lower than this, so it does not drop and lift again mid-swing
+                c += 300 * max(0.0, sw["elbow_up"] - E[1]) ** 2
+            if last:                 # a finisher ends near the resting pose it goes back to
+                c += np.sum(KEEP * ((q - rest) / rng) ** 2) * 2.0
+            return c
+        q = _solve(cost, prev)
+        qs.append(q); prev = q
+    _SOLVED[name] = qs
+    return qs
+
+
+def _roll_about(H, H0, axis):
+    """How far (deg) the fist turned from H0 to H about the given axis (the forearm)."""
+    import numpy as np
+    R = H @ H0.T
+    ang = math.acos(np.clip((np.trace(R) - 1) / 2, -1, 1))
+    ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    n = np.linalg.norm(ax)
+    if n < 1e-9:
+        return 0.0
+    return math.degrees(ang) * float(ax / n @ (axis / np.linalg.norm(axis)))
+
+
+def _hermite(ts, qs, u):
+    """Joint angles at u: a cubic through the keys (Catmull-Rom tangents, none at the ends), kept in range."""
+    import numpy as np
+    n = len(ts)
+    i = 0
+    while i < n - 2 and u > ts[i + 1]:
+        i += 1
+    t0, t1 = ts[i], ts[i + 1]
+    k = min(max((u - t0) / (t1 - t0), 0.0), 1.0)
+    p0, p1 = np.array(qs[i]), np.array(qs[i + 1])
+    m0 = (p1 - np.array(qs[i - 1])) / (t1 - ts[i - 1]) * (t1 - t0) if i > 0 else (p1 - p0) * 0.0
+    m1 = (np.array(qs[i + 2]) - p0) / (ts[i + 2] - t0) * (t1 - t0) if i + 2 < n else (p1 - p0) * 0.0
+    h00 = 2 * k ** 3 - 3 * k ** 2 + 1; h10 = k ** 3 - 2 * k ** 2 + k; h01 = -2 * k ** 3 + 3 * k ** 2; h11 = k ** 3 - k ** 2
+    q = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1
+    return np.array([min(max(v, lo), hi) for v, (lo, hi) in zip(q, LIMITS)])
+
+
+def keys(name):
+    """The swing baked for the game: a key every STEP of the way along the joint-space curve (grip, haft, edge,
+    elbow), so the game's own smoothing between them follows what the arm does."""
+    import numpy as np
+    sw = SWINGS[name]
+    yaw = HEADS[sw["head"]]["yaw"]
+    C = hand_fix(sw["head"])
+    ts = [k[0] for k in _filled(sw)]
+    qs = joints(name)
+    us = sorted(set([round(i * STEP, 4) for i in range(int(round(1 / STEP)) + 1)] + ts))
+    out = []
+    for u in us:
+        q = _hermite(ts, qs, u)
+        g, H, E = fk(q, C, HEADS[sw["head"]]["grip"])
+        turn = _turn(sw, u)
+        P = H @ _R('y', yaw + turn).T
+        out.append({"t": u, "grip": [float(c) for c in g], "axis": [float(c) for c in P[:, 1]],
+                    "edge": [float(c) for c in P[:, 0]], "elbow": [float(c) for c in E],
+                    "q": list(q) + ([turn] if "turn" in sw else [])})
+    return out
+
+
+HEAD_CLEAR = 0.9  # the head never comes nearer the camera than this (m): it would clip into the player
+HIT_NEAR = 0.25    # hits count once the striking point comes within this of the crosshair (x half-height of
+                   # the view): up close a big enemy fills the screen, and the weapon over your head isn't touching it
+
+
+def _strike_ndc(name, k):
+    import numpy as np
+    sp = np.array(_point(name))
+    tw = math.tan(math.radians(FOV / 2))
+    y = np.array(k["axis"]); x = np.array(k["edge"]); z = np.cross(x, y)
+    c = np.array(k["grip"]) + np.c_[x, y, z] @ sp
+    return np.array([c[0] / -c[2] / tw, c[1] / -c[2] / tw])
+
+
+def hit_from(name):
+    """Where hits start counting: the first point after the wind-up where the striking point, on its way in,
+    comes within HIT_NEAR of the crosshair (keys sampled straight between)."""
+    import numpy as np
+    sw = SWINGS[name]
+    if "hit" in sw:              # a stab comes straight in along the view: on screen it is "there" all the way
+        return sw["hit"]
+    ks = keys(name)
+    pts = [(k["t"], _strike_ndc(name, k)) for k in ks]
+    for (t0, a), (t1, b) in zip(pts, pts[1:]):
+        if t1 <= sw["cock"]:
+            continue
+        for i in range(41):
+            f = i / 40
+            if np.linalg.norm(a + (b - a) * f) <= HIT_NEAR:
+                return round(max(t0 + (t1 - t0) * f, sw["cock"]), 2)
+    return sw["strike"]
+
+
+def clearance(name):
+    """Keys whose head comes nearer the camera than HEAD_CLEAR."""
+    import numpy as np
+    sp = np.array(_point(name))
+    bad = []
+    for k in keys(name):
+        y = np.array(k["axis"]); x = np.array(k["edge"]); z = np.cross(x, y)
+        c = np.array(k["grip"]) + np.c_[x, y, z] @ sp
+        if -c[2] < HEAD_CLEAR:
+            bad.append((k["t"], round(float(-c[2]), 2)))
+    return bad
+
+
+def check(name):
+    """Where the striking point is on screen at each key (x, y: -1..1 of the half-height; 0, 0 = the crosshair)."""
+    import numpy as np
+    sp = np.array(_point(name))
+    tw = math.tan(math.radians(FOV / 2))
+    prev = None
+    for k in keys(name):
+        y = np.array(k["axis"]); x = np.array(k["edge"]); z = np.cross(x, y)
+        c = np.array(k["grip"]) + np.c_[x, y, z] @ sp
+        g = np.array(k["grip"])
+        B = np.c_[x, y, z]
+        roll = 0.0
+        if prev is not None:
+            py, px = prev[:, 1], prev[:, 0]
+            ax = np.cross(py, y); sn = np.linalg.norm(ax)
+            if sn > 1e-6:
+                ax /= sn; a0 = math.atan2(sn, float(py @ y))
+                px = px * math.cos(a0) + np.cross(ax, px) * math.sin(a0) + ax * (ax @ px) * (1 - math.cos(a0))
+            roll = math.degrees(math.acos(np.clip(px @ x, -1, 1)))
+        prev = B
+        print("  roll %3.0f" % roll, end="")
+        print("  t=%.2f  strike (%+.2f %+.2f)  grip (%+.2f %+.2f)  elbow %s" % (k["t"], c[0] / -c[2] / tw, c[1] / -c[2] / tw,
+              g[0] / -g[2] / tw, g[1] / -g[2] / tw, " ".join("%+.2f" % e for e in k["elbow"])))
+
+
+def gd_literal(name):
+    v = lambda a: 'Vector3(%.3f, %.3f, %.3f)' % tuple(a)
+    sw = SWINGS[name]
+    rows = ['"track": {"cock": %.2f, "strike": %.2f, "hit": %.2f%s},' % (sw["cock"], sw["strike"], hit_from(name),
+                                                                    ', "back": 1' if sw.get("back") else ', "top": 1' if sw.get("top") else ''),
+            '"track3d": [   # authored in tools/models/swings/swings.py: camera-space grip, haft, edge, elbow; joints (ArmRig)']
+    hand = HEADS[sw["head"]].get("hand", 0.0)     # the game's keys hold the model's grip point, below the hand
+    for k in keys(name):
+        g = [c - a * hand for c, a in zip(k['grip'], k['axis'])]
+        rows.append('\t{"t": %.2f, "grip": %s, "axis": %s, "edge": %s, "elbow": %s, "q": [%s]},' % (
+            k['t'], v(g), v(k['axis']), v(k['edge']), v(k['elbow']), ', '.join('%.2f' % a for a in k['q'])))
+    return '\n'.join(rows) + '\n],'
+
+
+def apply():
+    """Write every swing into its shape in weapon_movesets.gd (replacing what was there)."""
+    s = open(MOVESETS).read()
+    for name in SWINGS:
+        m = re.search(r'\n\t"%s": \{[^\n]*\n' % re.escape(name), s)
+        if not m:
+            raise SystemExit("no shape " + name)
+        end = s.index('\n\t},', m.end())
+        body = s[m.end():end]
+        body = re.sub(r'\t\t"track": \{[^\n]*\n', '', body)
+        body = re.sub(r'\t\t"track3d": \[.*?\n\t\t\],(\n|$)', '', body + '\n', flags=re.S)
+        lit = ''.join('\t\t' + l + '\n' for l in gd_literal(name).split('\n'))
+        s = s[:m.end()] + body.rstrip('\n') + '\n' + lit.rstrip('\n') + s[end:]
+    open(MOVESETS, 'w').write(s)
+    arm_data()
+
+
+def arm_data():
+    """The arm's measurements, the fist on the forearm and the resting joints, into ArmRig (arm_rig.gd)."""
+    import numpy as np
+    v = lambda a: 'Vector3(%.6f, %.6f, %.6f)' % tuple(a)
+    C = np.array(hand_fix("pick"))       # every head is held in the hammer grip
+    rest = rest_arm("hammer")
+    lines = ['const SHOULDER := %s' % v(SHOULDER["hammer"]), 'const UPPER := %.6f' % UPPER, 'const FORE := %.6f' % FORE,
+             'const WRIST := %s' % v(WRIST),
+             'const FIX := Basis(%s, %s, %s)' % (v(C[:, 0]), v(C[:, 1]), v(C[:, 2])),
+             'const REST := [%s]' % ', '.join('%.6f' % a for a in rest),
+             'const LIMITS := [%s]' % ', '.join('Vector2(%d, %d)' % lh for lh in LIMITS)]
+    path = os.path.join(os.path.dirname(MOVESETS), 'arm_rig.gd')
+    s = open(path).read()
+    a = s.index('\n', s.index('# --- generated by swings.py')) + 1
+    b = s.index('# --- end generated ---')
+    open(path, 'w').write(s[:a] + '\n'.join(lines) + '\n' + s[b:])
+
+
+def render(name, N):
+    import bpy
+    if SWINGS[name]["head"] != "hatchet":
+        raise SystemExit("render: hatchet swings only (the preview rig has the short haft)")
+    HAND_YAW = HEADS["hatchet"]["yaw"]
+    from mathutils import Vector, Matrix, Quaternion
+    KEYS = keys(name)
+    os.makedirs(OUT, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    G = bpy.data.objects.new('GodotSpace', None); sc.collection.objects.link(G)
+    G.rotation_euler = (math.radians(90), 0, 0)          # Godot (y-up) space inside Blender (z-up)
+
+    def imp(path, parent):
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=path)
+        new = [o for o in bpy.data.objects if o not in before]
+        w = bpy.data.objects.new('wrap', None); sc.collection.objects.link(w)
+        w.parent = parent; w.rotation_euler = (math.radians(-90), 0, 0)   # undo the importer's y-up -> z-up
+        for o in new:
+            if o.parent is None:
+                o.parent = w
+        return w, new
+
+    pivot = bpy.data.objects.new('pivot', None); sc.collection.objects.link(pivot); pivot.parent = G
+    model = bpy.data.objects.new('model', None); sc.collection.objects.link(model); model.parent = pivot
+    model.location = (0, 0.36, 0)                         # the grip sits on the pivot
+    imp(M + 'weapons/haft_wood.glb', model); imp(M + 'weapons/head_hatchet.glb', model)
+    hand = bpy.data.objects.new('hand', None); sc.collection.objects.link(hand); hand.parent = pivot
+    hand.rotation_mode = 'QUATERNION'
+    hand.rotation_quaternion = Quaternion((0, 1, 0), math.radians(HAND_YAW))
+    hw, hnew = imp(M + 'hands/hand_guardian_r.glb', hand)
+    fore = [o for o in hnew if o.name.startswith('Forearm')][0]
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); cam.parent = G
+    cam.data.sensor_fit = 'VERTICAL'; cam.data.angle = math.radians(34); cam.data.clip_start = 0.05
+    sc.camera = cam
+    for rot, e, col in (((-38, -35, 0), 3.0, (1, 0.82, 0.62)), ((-15, 150, 0), 1.4, (0.55, 0.65, 1.0))):
+        l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'SUN')); sc.collection.objects.link(l); l.parent = G
+        l.rotation_euler = [math.radians(a) for a in rot]; l.data.energy = e; l.data.color = col
+    sc.world = bpy.data.worlds.new('w')
+    bg = [n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND']
+    if bg: bg[0].inputs['Color'].default_value = (0.45, 0.36, 0.3, 1)
+    else: sc.world.color = (0.45, 0.36, 0.3)
+    for m in bpy.data.materials:
+        for n in (m.node_tree.nodes if m.use_nodes else []):
+            if n.type == 'BSDF_PRINCIPLED': n.inputs['Metallic'].default_value = min(n.inputs['Metallic'].default_value, 0.3)
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False
+    sc.render.resolution_x, sc.render.resolution_y = 960, 540
+    sc.render.film_transparent = False
+    S = 0.95
+    # drop the black outline shells (Cycles can't cull them like the game does)
+    import bmesh
+    for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+        idx = [i for i, sl in enumerate(o.material_slots) if sl.material and sl.material.name.lower().startswith('outline')]
+        if idx:
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in idx], context='FACES')
+            bm.to_mesh(o.data); bm.free()
+    ARM_R = Vector((-0.18, -0.42, -1.0)).normalized()
+    WR = Vector((-0.03, -0.006, -0.04))
+    fore_rest = fore.matrix_basis.copy()
+
+    def basis(axis, edge):
+        y = Vector(axis).normalized(); x = Vector(edge); x = (x - y * x.dot(y)).normalized(); z = x.cross(y)
+        return Matrix((x, y, z)).transposed()
+
+    def key_at(t):
+        ks = KEYS
+        for i in range(len(ks) - 1):
+            if ks[i]['t'] <= t <= ks[i + 1]['t']:
+                a, b = ks[i], ks[i + 1]; k = (t - a['t']) / (b['t'] - a['t']); k = k * k * (3 - 2 * k)
+                qa = basis(a['axis'], a['edge']).to_quaternion(); qb = basis(b['axis'], b['edge']).to_quaternion()
+                lp = lambda u, v: Vector(u).lerp(Vector(v), k)
+                return lp(a['grip'], b['grip']), qa.slerp(qb, k), lp(a['elbow'], b['elbow'])
+        a = ks[-1]; return Vector(a['grip']), basis(a['axis'], a['edge']).to_quaternion(), Vector(a['elbow'])
+
+    for f in range(N):
+        t = f / (N - 1)
+        g, q, elbow = key_at(t)
+        pivot.matrix_basis = Matrix.LocRotScale(g, q, Vector((S, S, S)))
+        fore.matrix_basis = fore_rest
+        bpy.context.view_layer.update()
+        # aim the forearm (pivoting at the wrist) at the elbow
+        Gm = G.matrix_world
+        wrist_w = fore.matrix_world.translation
+        arm_now = (hand.matrix_world.to_3x3() @ ARM_R).normalized()
+        want = ((Gm @ elbow) - wrist_w).normalized()
+        rq = arm_now.rotation_difference(want)
+        mw = fore.matrix_world.copy()
+        new = Matrix.Translation(wrist_w) @ rq.to_matrix().to_4x4() @ Matrix.Translation(-wrist_w) @ mw
+        fore.matrix_world = new
+        bpy.context.view_layer.update()
+        sc.render.filepath = os.path.join(OUT, 'frame_%02d.png' % f)
+        bpy.ops.render.render(write_still=True)
+
+
+
+if __name__ == '__main__':
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    if cmd == 'render':
+        render(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 9)
+    elif cmd == 'apply':
+        apply()
+    elif cmd == 'check':
+        for n in (sys.argv[2:] or SWINGS):
+            print(n, "head too near the camera at %s" % clearance(n) if clearance(n) else ""); check(n)
+    else:
+        for n in SWINGS:
+            print(n); print(gd_literal(n))

@@ -13,6 +13,11 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                closer together, the last swelling into the leap.
   toad_swish   the Toad Leaper's swipe wind-up (WIND_STD 1.2 s): a low rustle drawing back, then a
                fast airy swish as the sweep comes.
+  sentry_bolt_charge  the Sand Sentry's bolt wind-up (WIND_STD 1.2 s; Drayton, Dec 14 2026: it needed
+               more wind-up): grit sucked in toward the eye, a rising whine that tightens and cuts
+               off as the bolt fires.
+  sentry_beam_charge  the Sand Sentry's beam wind-up (1.6 s): a low hum that swells and brightens
+               with the eye's glow, a fast tremolo in the last third, cut as the arc releases.
 """
 import os
 import wave
@@ -149,6 +154,37 @@ def toad_swish(length: float = 1.2) -> np.ndarray:
         hi += 0.03 * (lo - hi)
         sw[i] = (lo - hi) * np.sin(np.pi * k) * 1.8
     return rustle + sw
+
+
+def sentry_bolt_charge(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(23)
+    # rising whine (420 -> 1250 Hz), thin and a little reedy
+    f0 = 420 + 830 * u ** 1.8
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    whine = np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.15 * np.sin(3 * ph)
+    # grit: sparse clicks getting denser, like sand drawn into the eye
+    clicks = (rng.random(t.size) < (0.002 + 0.02 * u ** 2)).astype(float)
+    clicks = np.convolve(clicks * rng.standard_normal(t.size), np.exp(-np.arange(60) / 8.0), mode="same")
+    env = (0.1 + 0.9 * u ** 1.5) * np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return (0.6 * whine * (0.3 + 0.7 * u) + 0.5 * clicks) * env
+
+
+def sentry_beam_charge(length: float = 1.6) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(29)
+    # low hum that brightens: fundamental 90 -> 150 Hz, upper harmonics fade in
+    f0 = 90 + 60 * u
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    hum = sum(np.sin(k * ph) * (u ** (0.4 * (k - 1))) / k for k in range(1, 8))
+    # a fast tremolo in the last third (12 -> 30 Hz) says "about to release"
+    ft = 12 + 18 * smooth(u, 0.6, 1.0)
+    trem = 1.0 - 0.45 * smooth(u, 0.6, 0.75) * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(ft) / SR))
+    hiss = np.convolve(rng.standard_normal(t.size), np.ones(3) / 3, mode="same") * 0.12 * u
+    env = (0.2 + 0.8 * u ** 1.2) * np.minimum(1.0, t / 0.08) * np.minimum(1.0, (length - t) / 0.02)
+    return (hum * trem + hiss) * env
 
 
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:

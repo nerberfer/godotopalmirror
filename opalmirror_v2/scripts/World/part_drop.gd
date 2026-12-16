@@ -10,6 +10,7 @@ var _cooldown := 0.0
 @onready var icon: Sprite3D = $Icon
 @onready var beam: MeshInstance3D = $Beam
 var label: ReadableLabel        # the name, drawn on the HUD overlay in the UI font
+var tags: ReadableLabel         # its themes under the name ("Burn · Precision"), if any
 @onready var light: OmniLight3D = $OmniLight3D
 
 func _ready() -> void:
@@ -25,6 +26,19 @@ func _ready() -> void:
 	icon.texture = load(ItemDB.icon_path(item))
 	label.text = ItemDB.item_name(item)
 	label.color = col
+	var th := ItemDB.sorted_themes(ItemDB.item_themes(item))
+	if not th.is_empty():
+		tags = ReadableLabel.new()
+		tags.position = Vector3(0, 0.86, 0)
+		tags.font_size = 8
+		tags.show_within = 6.0
+		tags.full_size_at = 3.0
+		var names: Array[String] = []
+		for t in th:
+			names.append(ItemDB.THEMES[t].name)
+		tags.text = " · ".join(names)
+		tags.color = ItemDB.theme_color(th[0])
+		add_child(tags)
 	light.light_color = col
 	light.light_energy = 0.6 + 0.35 * item.rarity
 	var mat := StandardMaterial3D.new()
@@ -49,6 +63,8 @@ func _process(delta: float) -> void:
 	# show the name only when the player is near
 	var p := get_tree().get_first_node_in_group("Player") as Node3D
 	label.visible = p != null and p.global_position.distance_to(global_position) < 5.0
+	if tags:
+		tags.visible = label.visible
 	# re-try pickup if the player is standing on it after freeing bag space
 	if _cooldown <= 0.0 and p != null and overlaps_body(p):
 		_try_pickup(p)

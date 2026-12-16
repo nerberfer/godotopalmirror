@@ -35,7 +35,7 @@ func _reset_contact() -> void:
 	_m.cancel()
 	_m._last_move = ""
 	_m._counter_kind = ""
-	_p.health_component._invuln = 0.0
+	_p.health_component.clear_invuln()
 	_dmg0 = _p.health_component.health
 
 func _check_laser() -> void:
@@ -47,14 +47,14 @@ func _check_laser() -> void:
 	var eye = laser._eye
 	var start_alpha: float = eye.modulate.a
 	laser.process(0.6)
-	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.2))
+	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.6))
 	_e.state_machine.transition_to("EnemyKite")
 	_check("interrupt", not eye.visible and laser._arc == null)
 	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:
 		_reset_contact()
 		_p._set_low(mode in ["crouch", "slide"])
 		_e.state_machine.transition_to("Laser")
-		laser.process(1.21)
+		laser.process(1.61)
 		var arc = laser._arc
 		if mode == "stand":
 			_check("eye to arc", not eye.visible and arc.mesh.get_surface_count() == 1)
@@ -233,7 +233,7 @@ func _physics_process(delta: float) -> bool:
 			_place()
 			_e.get_node("StateMachine/Shockwave")._cd = 0.0
 			_e.state_machine.transition_to("Shockwave")
-			_p.health_component._invuln = 0.0
+			_p.health_component.clear_invuln()
 			_m._last_move = ""
 			_dmg0 = _p.health_component.health
 			_stage = 3

@@ -1,7 +1,14 @@
-"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm, the miss thud. Kept soft
-and short (Drayton: the first, metallic versions were too ding-y to hear every swing). Both are
-struck percussion (noise through a few resonant modes) at one steady pitch: a melodic climb
-(plain, then Shepard tones) read as going up and down and sounded too arcade-like.
+"""Combo timing sounds for MeleeCombo: the cue tap, the on-beat confirm and the miss thud. Kept soft and short (Drayton: the first, metallic versions were too ding-y to hear
+every swing). All struck percussion (noise through a few resonant modes), not synth beeps.
+The cue tap is a Shepard climb (Drayton, Dec 15 2026, second try): combo_tick_0..11 step up a
+half step each, every note stacked in octaves under a fixed bell-shaped loudness curve, so the
+twelfth step wraps to the first and the climb seems to keep rising through a long string. The
+first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
+and down; this one keeps even steps, only on the tap, in the wood-block timbre.
+An Encore-able finisher plays combo_encore_0..11 instead: a "ba-ding" on the same note the climb
+was due to play (a short tap, then the same note again, longer and ringing), so the climb stays
+unbroken but the finisher is told apart (Drayton, Dec 15 2026). A first Encore cue (two strikes
+rising a fourth over air) was dropped as confusing.
 Mono 16-bit 44.1 kHz, like the rest of audio/sfx. Usage: python3 make_combo_sfx.py <out_dir>"""
 import sys, wave
 import numpy as np
@@ -45,9 +52,46 @@ def struck(length, modes, hit_len=0.0015):
     return out * env(n, 0.0005, length / 3)
 
 
-def tick():
-    # dry wood-block tap, one steady pitch
-    return struck(0.07, [(1150, 0.012, 1.0), (3100, 0.006, 0.35), (5200, 0.003, 0.15)])
+TICK_STEPS = 12         # half steps: twelve to the octave (six whole tones looped too soon: heard as a drop)
+TICK_BASE = 55.0        # lowest octave of step 0 (far below the bell, so it fades in unheard)
+TICK_OCTAVES = 8        # 55 Hz .. ~14 kHz
+TICK_CENTRE = 900.0     # loudest pitch of the bell curve (about the old tap's pitch)
+TICK_SPREAD = 1.5       # bell width in octaves (wide, so no one octave stands out to follow down)
+
+
+def shepard_modes(step, octaves=TICK_OCTAVES, decay=0.03):
+    """One note as struck modes an octave apart, weighted by a fixed curve over log pitch.
+    Every mode rings for the same time, so the curve holds as the note decays."""
+    modes = []
+    f0 = TICK_BASE * 2 ** (step / TICK_STEPS)
+    for k in range(octaves):
+        f = f0 * 2 ** k
+        if f > SR * 0.4:
+            break
+        g = np.exp(-0.5 * (np.log2(f / TICK_CENTRE) / TICK_SPREAD) ** 2)
+        modes.append((f, decay, g))
+    return modes
+
+
+def shepard_struck(length, modes, hit_len=0.0012):
+    """Like struck(), but each mode is scaled to its own peak first: a resonator rings louder the
+    lower and longer it is, which made the bottom octave dominate and the climb drop an octave
+    at the wrap (Drayton: after the 6th tap it reset instead of rising)."""
+    n = int(SR * length)
+    hit = rng.standard_normal(n) * env(n, 0.0002, hit_len)
+    out = np.zeros(n)
+    for f, d, g in modes:
+        y = resonate(hit, f, d)
+        out += g * y / max(np.max(np.abs(y)), 1e-9)
+    return out * env(n, 0.0005, length / 3)
+
+
+def tick(step):
+    # a pitched wood tap: the Shepard note plus a faint dry click on top
+    x = shepard_struck(0.11, shepard_modes(step))
+    click = struck(0.03, [(4800, 0.003, 1.0)], 0.0006)
+    x[:len(click)] += click * 0.15 * np.max(np.abs(x)) / max(np.max(np.abs(click)), 1e-9)
+    return x
 
 
 def on_beat():
@@ -69,7 +113,21 @@ def miss():
 
 
 out = sys.argv[1]
-save(out + "/combo_tick.wav", tick(), 0.7)
+def encore(step):
+    # "ba-ding": a quick soft tap, then the same note struck again, ringing longer
+    a = shepard_struck(0.08, shepard_modes(step))
+    b = shepard_struck(0.3, shepard_modes(step, decay=0.09))
+    gap = int(SR * 0.075)
+    out = np.zeros(gap + len(b))
+    out[:len(a)] += a / np.max(np.abs(a)) * 0.55
+    out[gap:] += b / np.max(np.abs(b))
+    return out
+
+
+for i in range(TICK_STEPS):
+    save(out + "/combo_tick_%d.wav" % i, tick(i), 0.7)
+for i in range(TICK_STEPS):
+    save(out + "/combo_encore_%d.wav" % i, encore(i), 0.75)
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 print("ok")

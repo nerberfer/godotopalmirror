@@ -104,9 +104,8 @@ var shield_hits := 0
 var _shield_mesh: MeshInstance3D
 var _slow_t := 0.0
 var _slow_f := 0.0
-var _burn_t := 0.0
-var _burn_dps := 0.0
-var _burn_tick := 0.0
+## Burn, Poison, Chill (and its freeze) and Charge, and their reactions (EnemyStatus).
+var status := EnemyStatus.new(self)
 var _stun := 0.0
 ## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
 ## it shortens the next stun. Hit flinches (on_damage) don't build it.
@@ -127,6 +126,7 @@ var _hold_cd := 0.0
 ## on this beat primes a counter. Large when nothing is coming.
 var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
 var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
+var face_lock := Vector3.ZERO     # an attack's locked aim: a 3D model faces this instead of the player (zero = free)
 var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
@@ -182,7 +182,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_weak(delta)
-	if _hitstop_t > 0.0:
+	if _hitstop_t > 0.0 or status.frozen():
 		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
 
@@ -199,8 +199,7 @@ func hitstop(time: float) -> void:
 		return
 	if _sprite_home == Vector3.INF:
 		_sprite_home = sprite.position
-	_hitstop_t = maxf(_hitstop_t, time)
-	sprite.flash(time + 0.05)
+	_hitstop_t = maxf(_hitstop_t, time)                # (no white flash: the hit's slash mark shows it)
 
 func _tick_hitstop(delta: float) -> bool:
 	if _hitstop_t <= 0.0:
@@ -230,6 +229,12 @@ func _physics_process(delta: float) -> void:
 	if dummy and not is_dead:
 		health_component.health = health_component.MaxHealth
 	if _tick_hitstop(delta):
+		return
+	if status.frozen() and not is_dead:
+		# frozen by chill: nothing moves or counts down (its wind-up and attack timer pause);
+		# damage over time still ticks
+		status.tick(delta)
+		velocity = Vector3.ZERO
 		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
@@ -458,9 +463,8 @@ static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodg
 		return false
 	if p.melee.try_dodge(dodges, MeleeCombo.DODGE_TIME if window < 0.0 else window):
 		return false
-	if "dash" not in dodges and p._dash_ago <= Player.DASH_TIME + 0.05:
-		p.health_component._invuln = 0.0         # a dash doesn't get you out of this one
-	p.health_component.damage(Attack.new(dmg, src, knock))
+	# a dash doesn't get you out of this one: skip only its i-frames, not post-hit or other protection
+	p.health_component.damage(Attack.new(dmg, src, knock), "dash" not in dodges)
 	return true
 
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
@@ -636,12 +640,6 @@ func _tick_weak(delta: float) -> void:
 		sprite.set_outline(tint)
 
 
-## A Flawless hit: the body flashes white for a moment.
-func flash_white() -> void:
-	var tw := create_tween()
-	sprite.modulate = Color(2.4, 2.4, 2.4)
-	tw.tween_property(sprite, "modulate", base_modulate, 0.18)
-
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
 	var tw := create_tween()
@@ -679,8 +677,11 @@ func take_hit(attack: Attack) -> bool:
 	if exposed_mult > 1.0 and attack.damage > 0.0:
 		weak_hits += 1
 	if attack.beat > 1.0:
-		# a combo step on the beat: amber, with its timing multiplier
-		DamageNumber.spawn(get_parent(), num_pos, "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")],
+		# a combo step on the beat: amber, with the string's multiplier and any one-hit bonus apart
+		var txt := "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")]
+		if attack.beat_bonus > 1.001:
+			txt += "  " + MeleeCombo.bonus_text(attack.beat_bonus)
+		DamageNumber.spawn(get_parent(), num_pos, txt,
 			DamageNumber.CRIT_COLOR if attack.crit else DamageNumber.BEAT_COLOR, attack.crit)
 	else:
 		DamageNumber.spawn(get_parent(), num_pos, attack.damage,
@@ -697,8 +698,19 @@ func apply_slow(fraction: float, time: float) -> void:
 	_slow_t = maxf(_slow_t, time)
 
 func apply_burn(total_damage: float, time: float) -> void:
-	_burn_dps = maxf(_burn_dps if _burn_t > 0.0 else 0.0, total_damage / time)
-	_burn_t = maxf(_burn_t, time)
+	status.add_burn(total_damage, time)
+
+## Chill sources (Sapphire, the chill gem trigger, Frost): the slow plus freeze build-up.
+## Move slows (a step's "slow", the snare) use apply_slow and don't build up.
+func apply_chill(fraction: float, time: float) -> void:
+	status.add_chill(fraction, time)
+
+## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
+func apply_poison(stacks: int, dps: float) -> void:
+	status.add_poison(stacks, dps)
+
+func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
+	status.add_charge(time)
 
 const YANK_SPEED := 17.0
 
@@ -813,18 +825,7 @@ func _tick_status(delta: float) -> void:
 			FX.burst(get_parent(), center() + Vector3.UP * (0.55 + body_radius), Color(1.0, 0.9, 0.4), 2, 0.7, 0.08, 1.0, 0.35)
 	if _slow_t > 0.0:
 		_slow_t -= delta
-	if _burn_t > 0.0:
-		_burn_t -= delta
-		_burn_tick -= delta
-		if _burn_tick <= 0.0:
-			_burn_tick = 0.5
-			var d := _burn_dps * 0.5 * exposure_damage_multiplier()
-			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
-			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
-			health_component.damage(Attack.new(d, null, 0.0))
-	# frost motes while slowed (burn already spawns embers above)
-	if _slow_t > 0.0 and Engine.get_process_frames() % 12 == 0:
-		FX.burst(get_parent(), center(), Color(0.55, 0.75, 1.0), 3, 0.8, 0.1, 1.0, 0.5)
+	status.tick(delta)
 
 
 # ---------------- elites ----------------
@@ -933,7 +934,8 @@ func _update_shield() -> void:
 		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
 
 func on_damage(attack: Attack) -> void:
-	sprite.flash()
+	if not attack.slashed:
+		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
 	if attack.attacker and attack.knockback != 0.0 and not unstoppable:      # < 0: pulled in
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0
@@ -948,6 +950,23 @@ func on_damage(attack: Attack) -> void:
 	if cur is EnemyWander:
 		state_machine.transition_to((cur as EnemyWander).alert_state)
 
+## Blight (legendary Malachite): a poisoned enemy's stacks jump to the nearest enemy within 6 m.
+func _blight() -> void:
+	var best: Enemy = null
+	var best_d := 6.0
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == self or o.is_dead:
+			continue
+		var d := o.center().distance_to(center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		best.apply_poison(status.poison_stacks, status.poison_dps)
+		Spells._beam(get_parent(), center(), best.center(), EnemyStatus.C_POISON)
+
+
 func on_death() -> void:
 	Sfx.play_at("enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
@@ -956,6 +975,8 @@ func on_death() -> void:
 	collision_mask = 1
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	Game.kills += 1
+	if status.poisoned() and Game.has_prop("blight"):
+		_blight()
 	if Game.stats.heal_on_kill > 0.0 and player:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):

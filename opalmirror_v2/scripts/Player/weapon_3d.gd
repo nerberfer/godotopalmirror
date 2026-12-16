@@ -29,6 +29,8 @@ const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 ## Per head: extra turn about the haft (deg), on top of BASE_TURN. The war pick's spike pointed
 ## straight across the screen; turned, it points more forward into the scene.
 const HEAD_TURN := {"pick": -80.0}
+const TOP_SPIKE := {"pick": Vector3(0, 0.178, 0)}   # the spike on top of the head (head model space)
+enum { STRIKE_EDGE, STRIKE_BACK, STRIKE_TOP }
 var head_turn := 0.0
 
 const FOV := 34.0
@@ -43,6 +45,8 @@ var cam: Camera3D
 var pivot: Node3D           # sits on the grip
 var _model: Node3D
 var _blade_a: Node3D
+var _head: Node3D
+var _head_type := ""
 var _blade_b: Node3D
 
 
@@ -103,13 +107,15 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
 	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
 	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
+	_head = head_node
+	_head_type = head.type
 	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
 	head_turn = float(HEAD_TURN.get(head.type, 0.0))
 	_prep(head_node, Color.WHITE, head)
 	if head.type == "sickle":
 		_sickle_collar(head_node.scale)
-	_blade_a = head_node.find_child("blade_a", true, false)
-	_blade_b = head_node.find_child("blade_b", true, false)
+	_blade_a = head_node.find_child("blade_a*", true, false)   # (the sickle's are blade_a_001)
+	_blade_b = head_node.find_child("blade_b*", true, false)
 	var grip: Node3D = haft_node.find_child("grip", true, false)
 	var gp := Vector3(0, -0.36, 0) if grip == null else grip.position * stretch
 	_model.position = -gp             # the grip sits on the pivot
@@ -195,6 +201,24 @@ func pose(screen_px: Vector2, roll: float, sc: float, facing: float, swing_deg: 
 	var auto := clampf(BASE_TILT - swing_deg * SWING_TILT, TILT_RANGE.x, TILT_RANGE.y)
 	var tilt := deg_to_rad(lerpf(auto, clampf(x3.x, -70.0, 85.0), mix))
 	pivot.basis = (Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, -tilt) * Basis(Vector3.UP, turn)).scaled(Vector3.ONE * sc * SIZE)
+
+
+## Where the weapon strikes, in the pivot's own frame (metres along its unscaled axes): the middle
+## of the edge, or the front spike's tip on the pick. Authored 3D swings hit where this point goes.
+## point: STRIKE_BACK = the back of the head (the pick's back spike, for a backhand), STRIKE_TOP = the
+## spike on top of the head (the pick's, for a stab).
+func strike_local(point: int = STRIKE_EDGE) -> Vector3:
+	if not (_blade_a and _blade_b and pivot):
+		return Vector3(0, 0.4, 0)
+	var inv := pivot.global_transform.affine_inverse()
+	var s := pivot.basis.get_scale().x
+	if point == STRIKE_TOP and _head and TOP_SPIKE.has(_head_type):
+		return inv * (_head.global_transform * (TOP_SPIKE[_head_type] as Vector3)) * s
+	var a := inv * _blade_a.global_position * s
+	var b := inv * _blade_b.global_position * s
+	if head_turn != 0.0:
+		return a if point == STRIKE_BACK else b
+	return (a + b) * 0.5
 
 
 ## The cutting edge's two ends on screen (this viewport's pixels), for the swing trail.

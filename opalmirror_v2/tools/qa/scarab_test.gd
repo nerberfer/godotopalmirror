@@ -54,7 +54,7 @@ func _physics_process(delta: float) -> bool:
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
-		_p.health_component._invuln = 0.0
+		_p.health_component.clear_invuln()
 		for n in get_nodes_in_group("Enemy"):
 			n.remove_from_group("Enemy")
 			n.queue_free()
