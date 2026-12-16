@@ -61,7 +61,8 @@ func _process(_d: float) -> bool:
 			var bs = e.sprite
 			print("SLASH ", LINEUP[i][0], " ", LINEUP[i][2], " flash_t=", bs.get("_flash_t") if bs else "n/a")
 		var n := 0
-		for c in get_nodes_in_group("WorldTextLayer")[0].get_children():
+		var px = get_nodes_in_group("WorldTextLayer")[0].get_node_or_null("SlashPixels")
+		for c in (px.get_child(0).get_children() if px else []):
 			if c.get_script() == load("res://scripts/Visual/hit_slash.gd"):
 				n += 1
 		print("SLASH marks on screen: ", n)
