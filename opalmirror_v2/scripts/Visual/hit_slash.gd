@@ -6,16 +6,16 @@ class_name HitSlash
 ## Forge to opal (Drayton, Dec 15 2026): it grows and hits harder as the string's running
 ## multiplier climbs (MeleeCombo._run_mult, the number the HUD shows). Colour: steel off the beat,
 ## then warm white, pale gold, gold, and from OPAL_FROM a saturated opal fire (cyan, violet,
-## pink bands drifting along the blade, a tinted core and a violet edge, so it never reads as
-## white). Size and thickness grow with it; a glow from GLOW_FROM, a crossing cut from
+## pink bands drifting along the blade and a tinted core, so it never reads as white; no dark
+## outline, Drayton Dec 16 2026). Size and thickness grow with it; a glow from GLOW_FROM, a crossing cut from
 ## RING_FROM an impact ring bursting out of the cut, light streaks flying out from the opal tier
 ## and from FLARE_FROM a flare at the blade's tip (Drayton: one slash, other indicators instead of
 ## more cuts). The hit grade scales it a
 ## little and a Flawless adds a glint; a finisher is a touch bigger and always rings.
 ##
-## Like BloodSpray it is anchored in the world but drawn on the HUD's full-resolution overlay
-## (group "WorldTextLayer"), so it stays crisp and always shows on top of the enemy, sprite
-## or 3D model alike. It rides along with the enemy it was cut into.
+## It is anchored in the world but drawn over it on the HUD's overlay (group "WorldTextLayer"),
+## through a world-resolution pixel layer (_pixel_layer), so it always shows on top of the
+## enemy, sprite or 3D model alike. It rides along with the enemy it was cut into.
 
 const DRAW_TIME := 0.05          # the cut sweeps on from tail to tip
 const HOLD := 0.22               # stays whole this long (past the hit-stop, shake and swing camera)
@@ -24,6 +24,7 @@ const TOWARD_AIM := 0.8          # how far the mark moves from the blade's conta
 const INSET := 0.45              # kept within this fraction of the body's radius from its middle, side to side
 const BAND := Vector2(0.3, 0.82) # and within this band of its height (Drayton: deeper in, not on the edge)
 const EDGE := 0.1                # kept this fraction of the screen in from every edge
+const PIXEL_SCALE := 2           # pixels per HUD pixel it is drawn at: the world's own (WorldView.RENDER_SCALE)
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
 ## Length in metres: SIZE_MIN at x1, SIZE_MAX at SIZE_TOP, a little more past it.
@@ -44,8 +45,6 @@ const FORGE := [
 ]
 const OPAL_FROM := 3.6           # opal fire from here (a hard switch, so the new tier reads)
 const OPAL_BANDS := [Color(0.18, 0.78, 1.0), Color(0.55, 0.38, 1.0), Color(1.0, 0.32, 0.74), Color(0.2, 0.95, 0.7)]
-const C_EDGE := Color(0.03, 0.02, 0.05, 0.5)
-const C_EDGE_OPAL := Color(0.16, 0.04, 0.26, 0.75)
 const GLOW_FROM := 2.2
 const RING_FROM := 3.0           # an impact ring bursts out of the cut (a finisher always gets one)
 const RING_TIME := 0.32
@@ -121,9 +120,35 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	s._finisher = fin
 	s._bow = -1.0 if randf() < 0.5 else 1.0
 	s.process_mode = Node.PROCESS_MODE_PAUSABLE
-	layer.add_child(s)
-	layer.move_child(s, 0)                       # under damage numbers
+	_pixel_layer(layer).add_child(s)
 	return s
+
+
+## Drawn into a shared SubViewport at the world's pixel size (WorldView.RENDER_SCALE: 960x540 for
+## the 480x270 HUD) and shown with nearest filtering, so the cut is pixelated like the 3D world
+## around it instead of perfectly smooth (Drayton, Dec 16 2026). Sits under the damage numbers.
+static func _pixel_layer(layer: Control) -> SubViewport:
+	var box := layer.get_node_or_null("SlashPixels") as SubViewportContainer
+	if box == null:
+		box = SubViewportContainer.new()
+		box.name = "SlashPixels"
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		box.stretch = true
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		box.add_child(vp)
+		layer.add_child(box)
+		layer.move_child(box, 0)
+		var fit := func() -> void:
+			box.scale = Vector2.ONE / PIXEL_SCALE
+			box.size = layer.size * PIXEL_SCALE
+			box.position = Vector2.ZERO
+		layer.resized.connect(fit)
+		fit.call()
+	return box.get_child(0) as SubViewport
 
 
 ## Where on the body to draw it: the blade's contact point often lies on the enemy's edge, where
@@ -193,7 +218,7 @@ func _draw() -> void:
 	var ang := along.angle()
 	var view := get_viewport_rect().size
 	var len_px: float = minf(_len * float(pr[1]), view.y * MAX_SCREEN * (_len / 1.5))
-	len_px = maxf(len_px, 14.0)
+	len_px = maxf(len_px, 14.0 * PIXEL_SCALE)
 	var reveal := clampf(_age / DRAW_TIME, 0.0, 1.0)
 	var k := clampf((_age - HOLD) / (LIFE - HOLD), 0.0, 1.0)   # 0 fresh .. 1 gone
 	var thin := 1.0 - k * k * 0.85
@@ -225,7 +250,7 @@ func _ring(center: Vector2, ang: float, len_px: float) -> void:
 	var r := len_px * lerpf(0.25, 0.85, e)
 	var c := _col(0.5, (1.0 - t) * 0.9)
 	draw_set_transform(center, ang, Vector2(1.0, 0.5))
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, c, maxf(len_px * 0.05 * (1.0 - t), 1.5), true)
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, c, maxf(len_px * 0.05 * (1.0 - t), 1.5 * PIXEL_SCALE), false)
 
 
 ## A flare at the blade's tip: a bright point with long thin rays that spin out and fade.
@@ -285,7 +310,7 @@ func _streaks(center: Vector2, len_px: float, alpha: float) -> void:
 		var d := Vector2(cos(a), sin(a) * 0.8)
 		var r1 := len_px * (0.5 + 0.45 * fly)
 		var r2 := r1 + len_px * (0.18 + 0.06 * float(i % 2)) * (1.0 - fly * 0.6)
-		draw_line(d * r1, d * r2, _col(float(i) / n, alpha * (1.0 - fly * 0.7)), maxf(len_px * 0.018, 1.5))
+		draw_line(d * r1, d * r2, _col(float(i) / n, alpha * (1.0 - fly * 0.7)), maxf(len_px * 0.018, 1.5 * PIXEL_SCALE))
 
 
 ## One crescent: tail at -half, tip at +half along `ang`, drawn on up to `reveal` (0-1).
@@ -304,9 +329,6 @@ func _slash(center: Vector2, ang: float, length: float, width: float, reveal: fl
 		top.append(Vector2(x, y - w))
 		bot.append(Vector2(x, y + w * 0.55))
 		us.append(u)
-	var shadow := _outline(top, bot, width * 0.22)
-	var edge := C_EDGE_OPAL if _opal else C_EDGE
-	draw_colored_polygon(shadow, Color(edge.r, edge.g, edge.b, edge.a * alpha))
 	var body := PackedVector2Array(top)
 	var cols := PackedColorArray()
 	for u in us:
@@ -343,19 +365,6 @@ func _core(u: float, alpha: float) -> Color:
 		return Color(1.0, 1.0, 0.97, 0.9 * alpha)
 	var c := _col(u, 1.0).lerp(Color.WHITE, 0.4)
 	return Color(c.r, c.g, c.b, 0.95 * alpha)
-
-
-## The slash's outline, pushed out by `pad`, for a dark edge that reads on bright sand.
-func _outline(top: PackedVector2Array, bot: PackedVector2Array, pad: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var n := top.size()
-	for i in n:
-		out.append(top[i] + Vector2(0, -pad))
-	out.append(top[n - 1] + Vector2(pad, 0))
-	for i in range(n - 1, -1, -1):
-		out.append(bot[i] + Vector2(0, pad))
-	out.append(top[0] + Vector2(-pad, 0))
-	return out
 
 
 ## A four-point glint for a Flawless hit.
