@@ -40,6 +40,8 @@ HEADS = {
     # Its points here are measured from the hand: the middle of the inner (cutting) edge, and the point of the blade.
     "sickle": {"yaw": 55.0, "grip": "hammer", "hand": 0.18, "strike": (0.038, 0.400, 0.0), "top": (0.120, 0.486, 0.0),
                "wrist": 60.0},
+    # the spear is held a third of the way up its shaft: the point is its strike, at the very tip.
+    "spear": {"yaw": 90.0, "grip": "hammer", "strike": (0.0, 0.70, 0.0), "wrist": 60.0},
 }
 SWINGS = {
     # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
@@ -217,6 +219,69 @@ SWINGS = {
         (0.48, (0, 18), (0.28, 0.12, -1.35), 8),            # over the top
         (0.66, (62, 24), (0.17, -0.25, -1.35), 8),          # impact on the crosshair
         (1.0, (88, 26), (0.14, -0.52, -1.4), 8),            # carried on down
+    ]},
+    # ---- Spear: held one-handed a third of the way up, the point always leading. Jab: drawn back to the hip with the
+    # shaft levelled at them and punched straight out along it.
+    "jab": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -9, 6), (0.26, -0.3, -0.85), 8),      # drawn back to the hip, the point already on them
+        (0.55, ("dir", -7, 8), (0.18, -0.2, -1.15), 8),
+        (0.7, ("dir", -5, 9), (0.1, -0.12, -1.42), 8),      # the point in on the crosshair
+        (1.0, ("dir", -5, 9), (0.09, -0.11, -1.5), 8),      # and on a little
+    ]},
+    # Overhand: out of the jab the hand comes back up beside the head, the point dipped at them, and drives down
+    # and forward onto the crosshair from above.
+    "overhand": {"head": "spear", "after": "jab", "elbow": 0.5, "cock": 0.32, "strike": 0.72, "hit": 0.64, "keys": [
+        (0.0, ("dir", -5, 9), (0.09, -0.11, -1.5), 8),
+        (0.32, ("dir", -14, -12), (0.34, 0.14, -0.9), 8),   # pulled back up by the right ear
+        (0.55, ("dir", -13, -13), (0.28, 0.12, -1.15), 8),
+        (0.72, ("dir", -12, -14), (0.2, 0.1, -1.42), 8),    # driven down onto the crosshair
+        (1.0, ("dir", -12, -15), (0.19, 0.08, -1.5), 8),
+    ]},
+    # Crescent cut (finisher): the shaft swung out level to the right and the head led flat across the whole front
+    # at full reach, right to left.
+    "spear_cut": {"finisher": True, "head": "spear", "after": "overhand", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
+                  "strike": 0.76, "fill": 0.05, "keys": [
+        (0.0, ("dir", -12, -15), (0.19, 0.08, -1.5), 8),
+        (0.15, ("dir", 12, 0), (0.3, -0.08, -1.3), 40),
+        (0.3, ("dir", 40, 6), (0.46, -0.15, -1.18), 60),    # out level on the right
+        (0.48, ("dir", 22, 6), (0.34, -0.13, -1.28), 150),
+        (0.6, ("dir", -15, 6), (0.16, -0.1, -1.25), 300),   # the head flat through the crosshair
+        (0.76, ("dir", -55, 6), (-0.06, -0.08, -1.2), 300),
+        (1.0, ("dir", -85, 5), (-0.2, -0.06, -1.12), 150),  # carried level round to the left
+    ]},
+    # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
+    "lunge": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -10, 6), (0.28, -0.32, -0.85), 8),
+        (0.55, ("dir", -7, 8), (0.19, -0.2, -1.15), 8),
+        (0.7, ("dir", -4, 9), (0.08, -0.12, -1.55), 8),     # right out at full reach
+        (1.0, ("dir", -4, 9), (0.07, -0.11, -1.62), 8),
+    ]},
+    # Vault stab (slide): the point dipped and stabbed low into their legs, where it plants for the vault.
+    "vault_stab": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -10, -14), (0.3, -0.14, -0.9), 8),    # drawn back, the point dipped
+        (0.55, ("dir", -8, -16), (0.22, -0.14, -1.15), 8),
+        (0.7, ("dir", -6, -18), (0.14, -0.14, -1.4), 8),    # in low
+        (1.0, ("dir", -6, -20), (0.13, -0.16, -1.48), 8),
+    ]},
+    # Fall thrust (air): raised overhead and the head chopped straight down the centre.
+    "fall_thrust": {"from_rest": True, "head": "spear", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", 30, 78), (0.3, 0.1, -1.18), 60),      # up over the right shoulder
+        (0.5, ("dir", 5, 50), (0.2, 0.04, -1.3), 150),
+        (0.65, ("dir", -3, 14), (0.1, -0.14, -1.28), 300),  # the head down through the crosshair
+        (0.8, ("dir", -3, -18), (0.1, -0.34, -1.22), 300),
+        (1.0, ("dir", 0, -32), (0.12, -0.46, -1.25), 40),   # on down below the view
+    ]},
+    # Stab down (down): lifted with the point tipped under, and driven steeply down in front of the feet.
+    "stab_down": {"from_rest": True, "head": "spear", "elbow": 0.5, "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -6, -45), (0.3, 0.16, -1.05), 8),     # lifted, the point tipped down
+        (0.55, ("dir", -5, -50), (0.24, 0.0, -1.15), 8),
+        (0.7, ("dir", -4, -55), (0.2, -0.18, -1.25), 8),    # driven down
+        (1.0, ("dir", -4, -58), (0.19, -0.26, -1.28), 8),
     ]},
     # ---- Sickle: quick draw cuts with the inner edge, the point leading in. Four moves that run on from each other:
     # a forehand slash (high right to low left, palm down), a backhand (the hand turned palm up so the inner edge
