@@ -271,7 +271,7 @@ const CLASSES := {
 	"guardian": {"name": "Guardian", "offhand": "Shield", "kinds": ["face", "rim", "emblem"],
 		"passive": "Stalwart: +25 max health, you can dash backward, and attack while blocking to bash forward",
 		"desc": "Hold the line: block, parry and bash with a modular shield.",
-		"kit": {"head": "maul", "haft": "wood", "face": "oak", "armor": "leather"}},
+		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: stamina regenerates 30% faster, +6% move speed",
 		"desc": "Hook walls to zip or enemies to pull them close. Follow a grapple with a lunging strike.",

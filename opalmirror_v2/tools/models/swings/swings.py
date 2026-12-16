@@ -118,15 +118,16 @@ SWINGS = {
         (0.66, (62, 24), (0.17, -0.25, -1.35), 8),   # impact on the crosshair
         (1.0, (85, 26), (0.14, -0.48, -1.4), 8),      # carried on down
     ]},
-    # Haymaker: drawn back out to the right, the mace sweeps across through the crosshair and on up to high on the
-    # left, ready to go on over the top.
-    "wide": {"palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "slam", "cock": 0.24, "strike": 0.7, "keys": [
-        (0.0, (85, 26), (0.14, -0.48, -1.4), 8),          # where the smash ended
-        (0.24, ("dir", 100, 30), (0.4, -0.1, -1.2), 8),   # drawn back out on the right, head up
-        (0.45, ("dir", 50, 25), (0.28, -0.12, -1.3), 8),
-        (0.62, ("dir", -10, 15), (0.1, -0.2, -1.35), 8),  # impact: head on the crosshair
-        (0.8, ("dir", -45, 12), (-0.02, -0.2, -1.32), 8), # on round, level, the same plane
-        (1.0, ("dir", -75, 8), (-0.1, -0.18, -1.28), 8),  # finished off on the left at the same height
+    # Haymaker: drawn back out to the right with the elbow wide, then the whole arm hauls the mace flat across through
+    # the crosshair on one plane, the head leading, and on round to the left.
+    "wide": {"palm": (0.1, 0.9, 0.4), "head": "maul", "after": "slam", "wrist": 120.0, "elbow": 1.1, "elbow_up": -0.7, "cock": 0.24,
+             "strike": 0.7, "fill": 0.05, "hold": 5000, "keys": [
+        (0.0, (85, 26), (0.14, -0.48, -1.4), 8),              # where the smash ended
+        (0.24, ("dir", 32, 12), (0.52, -0.14, -1.15), 8),     # drawn back out on the right
+        (0.45, ("dir", 18, 9), (0.4, -0.14, -1.26), 8),
+        (0.6, ("dir", -15, 5), (0.16, -0.13, -1.25), 8),      # impact: head on the crosshair
+        (0.76, ("dir", -65, 1), (-0.06, -0.13, -1.2), 8),     # on round, the same plane
+        (1.0, ("dir", -100, -2), (-0.2, -0.13, -1.12), 8),    # finished off on the left
     ]},
     # Earthshaker: on up from the high left and over the top, slammed straight down in front.
     "earthshaker": {"finisher": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
