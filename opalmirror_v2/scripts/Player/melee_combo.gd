@@ -228,7 +228,8 @@ var _string_counter := false     # this string has a counter in it
 var _ticked := false             # this swing's click-moment tick has played
 const TICK_STEPS := 12           # combo_tick_0..11: the Shepard climb's notes
 var _tick_n := 0                 # ticks so far in this string (the climb's step)
-var _tick_streak := 0            # streak at the last tick: a lower one means a new string
+var _tick_streak := 0            # streak at the last tick: a lower one means the string broke
+var _tick_serial := -1           # _string_serial at the last tick: a new one means a new string
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
 var _step_counter := false       # this step is a counter
@@ -1300,10 +1301,13 @@ func _physics_process(delta: float) -> void:
 			and beat_in() <= 0.0:
 		_ticked = true
 		# a Shepard climb, one half step a swing (an Encore-able finisher included), seeming to
-		# rise for the whole string and through Encore (Drayton, Dec 15 2026); the streak only
-		# climbs, so a lower one is a new string
-		if streak <= 0 or streak < _tick_streak:
+		# rise for the whole string and through Encore (Drayton, Dec 15 2026).
+		# A new string (_string_serial moves on a fresh step 1, a whiff and any end) or a broken
+		# streak starts the climb again. Reading only the streak let it run on into the next
+		# string: an opener starts at streak 1, no lower than the last string's (Drayton)
+		if _string_serial != _tick_serial or streak <= 0 or streak < _tick_streak:
 			_tick_n = 0
+		_tick_serial = _string_serial
 		_tick_streak = streak
 		# an Encore-able finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
 		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
