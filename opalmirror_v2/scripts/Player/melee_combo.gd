@@ -1725,7 +1725,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.melee_bonus = _bonus_mult()
 		# the hit mark: size, impact and colour from the running multiplier (Forge to opal)
 		player.melee_slash = {"timed": _perfect and not _sloppy, "grade": _step_grade,
-				"finisher": _finisher, "mult": _run_mult(), "dir": slash_dir}
+				"finisher": _finisher, "mult": _run_mult(), "dir": slash_dir,
+				"style": WeaponMovesets.mark_for(_head(), str(_step.get("shape", "")))}
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var was_chilled: bool = enemy.status.chilled()

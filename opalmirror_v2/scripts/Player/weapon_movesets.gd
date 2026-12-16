@@ -1646,6 +1646,22 @@ const SHAPES := {
 	},
 }
 
+## Hit mark style per weapon (HitSlash, Drayton Dec 16 2026: a slash didn't fit stabs or blunt hits):
+## slash = crescent, chop = short deep wedge with chips, stab = puncture star, spike = a driven pin
+## with cracks, blunt = shatter star. MARK_SHAPES overrides it for single moves.
+const MARKS := {"sickle": "slash", "hatchet": "chop", "spear": "stab", "pick": "spike", "maul": "blunt"}
+const MARK_SHAPES := {
+	"spear_cut": "slash",     # the spear's finisher is a wide slash at full reach
+	"fall_thrust": "chop",    # the spear's falling cut comes straight down
+	"puncture": "stab",       # war pick dash: a spike-first jab
+	"pry": "stab",            # war pick finisher: a stab straight out with the top spike
+}
+
+
+static func mark_for(head: String, shape: String) -> String:
+	return MARK_SHAPES.get(shape, MARKS.get(head, "slash"))
+
+
 const MOVESETS := {
 	"hatchet": {
 		"tempo": 0.4, "beat": 1.0,   # balanced
