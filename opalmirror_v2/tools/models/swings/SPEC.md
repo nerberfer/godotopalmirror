@@ -63,4 +63,4 @@ The head has three points: **front spike**, **back spike**, **top spike** (along
   Offhand3D.pose_rig): the hand and weapon on the hand, the forearm twisting along its length (elbow end unrolled,
   wrist end rolled with the hand). Blends between swings and to and from rest run through the joints.
 - `python3 swings.py apply` writes the swings and ArmRig's arm data; never hand-edit either.
-- No wavy strokes. `python3 swings.py wavy` prints each swing's swerve (how far the striking point's fast stroke turns back against its main bend on screen, deg); `apply` names every swing over 15. Fix a flagged stroke before pushing: put the keys' head positions on one line or arc, add `fill`, raise `hold`.
+- No wavy strokes. `python3 swings.py wavy` prints each swing's swerve (how far the striking point's fast stroke turns back against its main bend on screen, deg); `apply` names every swing over 15. It also prints how far the haft tips back against its turn and the hand doubles back (the weapon wiggling under a true head line); over 4 deg is flagged too. Fix a flagged stroke before pushing: put the keys' head positions on one line or arc, add `fill`, raise `hold`.

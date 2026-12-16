@@ -208,15 +208,15 @@ SWINGS = {
     ]},
     # Rise (slide): an uppercut in a handshake grip. The arm reaches out low with the thumb on top and the haft running
     # on from the forearm, then the head is lifted straight up through them, the palm turned in the whole way.
-    "rise": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "head": "maul", "cock": 0.3, "strike": 0.72,
-             "fill": 0.05, "hold": 5000, "keys": [
+    "rise": {"from_rest": True, "wrist": 900.0, "wrist_rest": (0.0, 25.0), "palm": (-0.9, 0.0, -0.3), "palm_w": 800, "elbow": 0.75,
+             "head": "maul", "cock": 0.3, "strike": 0.72, "fill": 0.05, "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
-        (0.3, ("dir", -8, 17), (0.244, -0.67, -1.79), 8),   # reached out low, the head down in front
-        (0.45, ("dir", -8, 28), (0.237, -0.52, -1.77), 8),
-        (0.6, ("dir", -8, 40), (0.226, -0.40, -1.70), 8),   # straight up through the crosshair
-        (0.72, ("dir", -8, 56), (0.205, -0.26, -1.58), 8),
-        (0.85, ("dir", -8, 67), (0.189, -0.15, -1.47), 8),
-        (1.0, ("dir", -8, 74), (0.177, -0.06, -1.37), 8),   # carried up high
+        (0.3, ("dir", -8, 17), (0.244, -0.62, -1.6), 8),    # reached out low, the head down in front (the elbow still bent)
+        (0.45, ("dir", -8, 28), (0.237, -0.5, -1.58), 8),
+        (0.6, ("dir", -8, 40), (0.226, -0.38, -1.53), 8),   # straight up through the crosshair
+        (0.72, ("dir", -8, 56), (0.205, -0.25, -1.45), 8),
+        (0.85, ("dir", -8, 67), (0.189, -0.15, -1.38), 8),
+        (1.0, ("dir", -8, 74), (0.177, -0.07, -1.32), 8),   # carried up high
     ]},
     # Meteor drop (air): the smash from higher up, hauled right back overhead and brought straight down.
     "meteor_drop": {"from_rest": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "cock": 0.24, "strike": 0.74, "keys": [
@@ -734,13 +734,44 @@ def swerve(name, ds=0.2):
     return float(min(t[t > 0].sum(), -t[t < 0].sum()))
 
 
+WOBBLE = 4.0       # ... and so does a haft that tips back this far (deg) against the way it is turning, mid-stroke
+
+
+def wobble(name):
+    """How far (deg) the haft's angle on screen turns back against its main turn over the fast part of the stroke, and how
+    far the hand doubles back on itself (screen half-heights, the larger of x and y). The head can ride a true line
+    while the hand under it darts about (the arm changing its mind between keys: an elbow coming off straight, the
+    upper arm rolling over): that shows as the weapon wiggling. 0, 0 for a clean stroke."""
+    import numpy as np
+    sw = SWINGS[name]
+    ks = [k for k in keys(name) if k["t"] >= sw["cock"] - 1e-6]
+    tw = math.tan(math.radians(FOV / 2))
+    G = np.array([[k["grip"][0] / -k["grip"][2] / tw, k["grip"][1] / -k["grip"][2] / tw] for k in ks])
+    H = np.array([_strike_ndc(name, k) for k in ks])
+    T = np.array([k["t"] for k in ks])
+    sp = np.linalg.norm(np.diff(H, axis=0), axis=1) / np.diff(T)
+    i = int(np.argmax(sp)); a = b = i          # the fast part of the stroke, as in swerve()
+    while a > 0 and sp[a - 1] > 0.3 * sp.max():
+        a -= 1
+    while b < len(sp) - 1 and sp[b + 1] > 0.3 * sp.max():
+        b += 1
+    G = G[a:b + 2]; H = H[a:b + 2]
+    ang = np.degrees(np.unwrap(np.arctan2(H[:, 0] - G[:, 0], H[:, 1] - G[:, 1])))
+
+    def back(v):
+        d = np.diff(v)
+        return float(min(d[d > 0].sum(), -d[d < 0].sum()))
+    return back(ang), max(back(G[:, 0]), back(G[:, 1]))
+
+
 def wavy(names=None):
     """Print each swing's swerve; returns the names over WAVY."""
     bad = []
     for n in (names or SWINGS):
-        w = swerve(n)
-        print("%-13s swerve %5.1f%s" % (n, w, "   <-- wavy" if w > WAVY else ""))
-        if w > WAVY:
+        w = swerve(n); wb, hb = wobble(n)
+        flag = w > WAVY or wb > WOBBLE
+        print("%-13s swerve %5.1f  haft tips back %4.1f  hand doubles back %.2f%s" % (n, w, wb, hb, "   <-- wavy" if flag else ""))
+        if flag:
             bad.append(n)
     return bad
 
@@ -812,7 +843,7 @@ def apply():
         s = s[:m.end()] + body.rstrip('\n') + '\n' + lit.rstrip('\n') + s[end:]
     open(MOVESETS, 'w').write(s)
     arm_data()
-    bad = [n for n in SWINGS if swerve(n) > WAVY]
+    bad = [n for n in SWINGS if swerve(n) > WAVY or wobble(n)[0] > WOBBLE]
     if bad:
         print("WAVY strokes (see swerve()): " + ", ".join(bad))
 
