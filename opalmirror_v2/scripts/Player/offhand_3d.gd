@@ -22,9 +22,6 @@ const ARM_N := Vector3(0.072, -0.782, -0.619)   # the forearm on a straight wris
 ## blade in line with the forearm). The pick's head is turned on the haft (Weapon3D.HEAD_TURN), so the same yaw
 ## puts its fist where the others' is. Heads not listed keep the older turn on the haft (HAND_YAW).
 const GRIP_YAW := {"pick": 55.0, "hatchet": 55.0, "maul": 55.0, "sickle": 55.0, "spear": 90.0}
-## A spear is held in a handshake grip: the shaft laid at a slant through the fist (deg, about the palm), so it runs
-## on from the forearm with the thumb on top. tools/models/swings/swings.py solves its swings with the same slant.
-const GRIP_SLANT := {"spear": 55.0}
 # shield poses: Euler degrees (relative to the world, which Weapon3D's camera looks down -Z in), depth
 const CARRY_ROT := Vector3(0, 210, 20)
 const BLOCK_ROT := Vector3(-6, 188, 4)
@@ -128,7 +125,6 @@ func fit_hand(head_type: String) -> void:
 		return
 	_hand_y = float(HAND_Y.get(head_type, 0.0))
 	_yaw = float(GRIP_YAW.get(head_type, HAND_YAW))
-	_slant = float(GRIP_SLANT.get(head_type, 0.0))
 	_swivel.clear()
 
 
@@ -140,7 +136,6 @@ var twist := 0.0
 var track_w := 0.0       # 1 while the arm is posed (read by tests)
 var track_bend := 0.0    # how far the wrist bends, deg (read by tests)
 var _yaw := HAND_YAW
-var _slant := 0.0
 var _n0 := Basis(Quaternion(ARM_R.normalized(), ARM_N.normalized()))   # the forearm model -> on a straight wrist
 
 
@@ -156,7 +151,7 @@ func pose_hand(_at_rest: bool) -> void:
 func pose_q() -> Array:
 	var P := w3d.pivot.transform
 	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn))
-	return ArmRig.solve(P * Vector3(0, _hand_y, 0), P.basis.orthonormalized() * yawb * Basis(Vector3.RIGHT, deg_to_rad(-_slant)), _swivel)
+	return ArmRig.solve(P * Vector3(0, _hand_y, 0), P.basis.orthonormalized() * yawb, _swivel)
 
 
 ## The arm posed from its joints (ArmRig: an authored swing, or a blend through the joints between swings and
@@ -168,7 +163,7 @@ func pose_rig(q: Array) -> void:
 	var s := w3d.pivot.basis.get_scale().x
 	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn + ArmRig.turn(q)))
 	var H: Basis = pz.hand
-	var Pb := (H * Basis(Vector3.RIGHT, deg_to_rad(_slant)) * yawb.inverse()).scaled(Vector3.ONE * s)
+	var Pb := (H * yawb.inverse()).scaled(Vector3.ONE * s)
 	w3d.pivot.transform = Transform3D(Pb, (pz.grip as Vector3) - Pb * Vector3(0, _hand_y, 0))
 	ArmRig.keep_swivel(q, _swivel)
 	track_w = 1.0
