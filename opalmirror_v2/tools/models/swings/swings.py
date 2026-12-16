@@ -51,22 +51,23 @@ SWINGS = {
         (0.8, ("dir", -46, -6), (-0.04, -0.24, -1.26), 300, (-0.65, -0.75, 0.2)),
         (1.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200, (-0.6, -0.75, 0.3)),    # on down the same line to the low left
     ]},
-    # Riser: a palm-down backhand. From the low left the hand turns over, back of the hand up, and the hatchet cuts
-    # back up across to the right with the bit leading. Nothing turns in the fist: the forearm does it.
-    "riser": {"head": "hatchet", "after": "cleave", "palm": (0.0, -1.0, 0.0), "elbow": 0.3,
+    # Riser: a palm-down backhand. Out of the chop the forearm turns over, back of the hand up, with the hatchet laid
+    # across to the left; the arm then sweeps out to the right from the elbow and the head whips round after it,
+    # across the front. Nothing turns in the fist and the wrist stays straight: the forearm does it all.
+    "riser": {"head": "hatchet", "after": "cleave", "palm": (0.0, -1.0, 0.0), "elbow": 0.3, "wrist": 250.0,
               "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
-        (0.32, ("dir", -38, -6), (-0.14, -0.28, -1.2), 300, (0.8, 0.5, -0.3)),    # turned palm down, low on the left
-        (0.5, ("dir", -16, 8), (-0.1, -0.17, -1.25), 300, (0.8, 0.6, 0.0)),
-        (0.62, ("dir", 12, 24), (0.02, -0.08, -1.25), 300, (0.75, 0.65, 0.0)),      # up through the crosshair
-        (0.8, ("dir", 38, 38), (0.2, -0.02, -1.22), 200, (0.6, 0.6, 0.5)),
-        (1.0, ("dir", 50, 50), (0.28, 0.02, -1.22), 200, (0.6, 0.6, 0.5)),         # up on the right
+        (0.32, ("dir", -95, 5), (-0.12, -0.25, -1.15), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid across to the left
+        (0.5, ("dir", -70, 10), (-0.02, -0.18, -1.25), 300, (0.6, 0.3, -0.7)),
+        (0.62, ("dir", -45, 15), (0.1, -0.12, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
+        (0.8, ("dir", -20, 24), (0.26, -0.06, -1.25), 200, (0.9, 0.3, -0.2)),
+        (1.0, ("dir", -8, 32), (0.34, -0.02, -1.2), 200, (1.0, 0.3, 0.0)),         # out on the right
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
     "splitter": {"finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 0.0), (0.22, 90.0)], "cock": 0.22, "strike": 0.72,
                  "fill": 0.05, "keys": [
-        (0.0, ("dir", 50, 50), (0.28, 0.02, -1.22), 200),                          # out of the backhand, already up on the right
+        (0.0, ("dir", -8, 32), (0.34, -0.02, -1.2), 200),                           # out of the backhand, already up on the right
         (0.22, ("dir", 30, 75), (0.28, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
         (0.48, ("dir", 5, 50), (0.18, 0.06, -1.3), 250, (0.0, -0.8, -0.6)),        # over the top
         (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
@@ -444,7 +445,7 @@ def joints(name):
                     c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None:      # ... or the way the swing turns it
                     c += 150 * (1 - float((P @ palm) @ palm_to))
-            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + hd.get("wrist", WRIST_W) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * ((q[5] / 60) ** 2 + (q[6] / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
             c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
