@@ -45,28 +45,28 @@ SWINGS = {
     # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
     "cleave": {"from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", 35, 62), (0.34, 0.06, -1.22), 60, (-0.5, -0.3, -0.8)),       # up by the right shoulder
-        (0.5, ("dir", 12, 50), (0.26, 0.02, -1.3), 250, (-0.6, -0.7, -0.4)),
-        (0.62, ("dir", -22, 22), (0.1, -0.1, -1.25), 300, (-0.65, -0.75, 0.0)),    # the bit down through the crosshair
-        (0.8, ("dir", -46, -6), (-0.04, -0.24, -1.2), 300, (-0.65, -0.75, 0.2)),
+        (0.3, ("dir", 50, 78), (0.36, 0.12, -1.18), 60, (-0.5, -0.3, -0.8)),       # hauled right back over the right shoulder
+        (0.5, ("dir", 14, 52), (0.27, 0.05, -1.3), 250, (-0.6, -0.7, -0.4)),
+        (0.62, ("dir", -22, 22), (0.1, -0.1, -1.33), 300, (-0.65, -0.75, 0.0)),    # the bit driven down through the crosshair
+        (0.8, ("dir", -46, -6), (-0.04, -0.24, -1.26), 300, (-0.65, -0.75, 0.2)),
         (1.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200, (-0.6, -0.75, 0.3)),    # on down the same line to the low left
     ]},
-    # Riser: from the low left the hatchet rolls over in the fingers and cuts back up across to the high right, a
-    # rising backhand with the bit leading and the elbow out on the right.
-    "riser": {"head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, -150.0)], "palm": (-0.7, 0.1, 0.7), "elbow": 0.45,
+    # Riser: a palm-down backhand. From the low left the hand turns over, back of the hand up, and the hatchet cuts
+    # back up across to the right with the bit leading. Nothing turns in the fist: the forearm does it.
+    "riser": {"head": "hatchet", "after": "cleave", "palm": (0.0, -1.0, 0.0), "elbow": 0.3,
               "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
-        (0.32, ("dir", -40, -10), (-0.2, -0.33, -1.2), 300, (0.8, 0.5, -0.3)),     # rolled over, low on the left
-        (0.5, ("dir", -18, 4), (-0.14, -0.24, -1.25), 300, (0.8, 0.6, 0.0)),
-        (0.62, ("dir", 12, 22), (-0.02, -0.14, -1.25), 300, (0.75, 0.65, 0.0)),    # up through the crosshair
-        (0.8, ("dir", 38, 42), (0.18, 0.0, -1.22), 200, (0.6, 0.6, 0.5)),
-        (1.0, ("dir", 48, 55), (0.26, 0.06, -1.22), 200, (0.6, 0.6, 0.5)),         # high on the right
+        (0.32, ("dir", -38, -6), (-0.14, -0.28, -1.2), 300, (0.8, 0.5, -0.3)),    # turned palm down, low on the left
+        (0.5, ("dir", -16, 8), (-0.1, -0.17, -1.25), 300, (0.8, 0.6, 0.0)),
+        (0.62, ("dir", 12, 24), (0.02, -0.08, -1.25), 300, (0.75, 0.65, 0.0)),      # up through the crosshair
+        (0.8, ("dir", 38, 38), (0.2, -0.02, -1.22), 200, (0.6, 0.6, 0.5)),
+        (1.0, ("dir", 50, 50), (0.28, 0.02, -1.22), 200, (0.6, 0.6, 0.5)),         # up on the right
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
-    "splitter": {"finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, -150.0), (0.22, -270.0)], "cock": 0.22, "strike": 0.72,
+    "splitter": {"finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 0.0), (0.22, 90.0)], "cock": 0.22, "strike": 0.72,
                  "fill": 0.05, "keys": [
-        (0.0, ("dir", 48, 55), (0.26, 0.06, -1.22), 200),                          # out of the rising backhand, already high on the right
+        (0.0, ("dir", 50, 50), (0.28, 0.02, -1.22), 200),                          # out of the backhand, already up on the right
         (0.22, ("dir", 30, 75), (0.28, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
         (0.48, ("dir", 5, 50), (0.18, 0.06, -1.3), 250, (0.0, -0.8, -0.6)),        # over the top
         (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
