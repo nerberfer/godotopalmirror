@@ -128,28 +128,26 @@ SWINGS = {
         (0.8, ("dir", 45, 18), (0.2, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),
         (1.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 200, (0.8, 0.2, 0.5)),         # out to the right
     ]},
-    # Reap: the hooked point's inner edge faces back down the haft, so this one cuts on the pull. Out of the backhand
-    # (the sickle still rolled over in the fingers) it is reached out over them, dropped on point first and drawn
-    # straight back to the right hip, the forearm coming in from the lower right.
-    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0), (0.34, -170.0)], "elbow": 0.4, "cock": 0.34, "strike": 0.74, "hit": 0.46,
-             "fill": 0.05, "keys": [
+    # Reap: out of the backhand the sickle rolls back to its own grip and is reached out over them palm down, the
+    # point hooked round to the left, then drawn back to the right hip with the forearm coming in from the lower
+    # right and not rolling over.
+    "reap": {"head": "sickle", "after": "back", "turn": [(0.0, -150.0), (0.3, 0.0)], "palm": (0.0, -1.0, 0.0), "elbow": 0.4,
+             "cock": 0.34, "strike": 0.74, "hit": 0.46, "fill": 0.05, "keys": [
         (0.0, ("dir", 60, 20), (0.28, -0.12, -1.22), 60),
-        (0.34, ("dir", 5, 35), (0.0, -0.03, -1.55), 150, (0.0, -0.8, 0.6)),        # reached out over them, point down
-        (0.5, ("dir", 12, 28), (0.02, -0.1, -1.5), 250, (0.0, -0.8, 0.6)),         # hooked on
-        (0.74, ("dir", 35, 30), (0.2, -0.2, -1.3), 250, (0.0, -0.8, 0.6)),         # drawn back, the forearm not rolling
-        (1.0, ("dir", 50, 38), (0.3, -0.26, -1.2), 100, (0.0, -0.8, 0.6)),         # in to the right hip
+        (0.34, ("dir", 20, 25), (0.05, 0.0, -1.5), 200, (-1.0, -0.2, 0.0)),        # reached out over them, point to the left
+        (0.5, ("dir", 15, 10), (0.05, -0.08, -1.48), 250, (-1.0, -0.2, 0.0)),      # hooked on
+        (0.74, ("dir", 25, 5), (0.2, -0.2, -1.2), 250, (-1.0, -0.2, 0.0)),         # drawn back
+        (1.0, ("dir", 28, 5), (0.26, -0.23, -1.15), 250, (-1.0, -0.2, 0.0)),       # in toward the right hip
     ]},
-    # Crescent: out of the pull the hand carries across to the left and lets go in one wide flat backhand sweep
-    # across the whole front, the inner edge leading all the way, the elbow out on the right throughout. The
-    # sickle rolls back to its resting grip as the sweep dies.
-    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -170.0), (0.3, -150.0), (0.78, -150.0), (1.0, 0.0)],
-                 "palm": (-0.7, 0.1, 0.7), "elbow": 0.55, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
-        (0.0, ("dir", 50, 38), (0.3, -0.26, -1.2), 100),
-        (0.3, ("dir", -40, 10), (-0.25, -0.2, -1.2), 150, (0.9, 0.0, -0.4)),       # carried across to the left
-        (0.48, ("dir", -15, 10), (-0.16, -0.17, -1.28), 300, (1.0, 0.0, 0.0)),
-        (0.6, ("dir", 15, 10), (-0.02, -0.15, -1.28), 300, (1.0, 0.0, 0.0)),       # flat through the crosshair
-        (0.76, ("dir", 50, 10), (0.2, -0.14, -1.22), 300, (0.8, 0.0, 0.6)),
-        (1.0, ("dir", 80, 8), (0.34, -0.18, -1.15), 20, (0.4, 0.0, 0.9)),          # carried round to the right
+    # Crescent: from the hip the sickle swings out level on the right and comes through in one wide flat forehand
+    # sweep across the whole front, the inner edge leading all the way.
+    "crescent": {"finisher": True, "head": "sickle", "after": "reap", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
+        (0.0, ("dir", 28, 5), (0.26, -0.23, -1.15), 250),
+        (0.3, ("dir", 60, 12), (0.4, -0.14, -1.25), 60, (-0.6, 0.0, -0.8)),        # out level on the right
+        (0.48, ("dir", 30, 12), (0.34, -0.13, -1.3), 150, (-0.9, 0.0, -0.4)),
+        (0.6, ("dir", -20, 10), (0.14, -0.12, -1.25), 300, (-1.0, 0.0, 0.0)),      # flat through the crosshair
+        (0.76, ("dir", -60, 8), (-0.1, -0.13, -1.2), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -90, 2), (-0.24, -0.17, -1.12), 60, (-0.3, 0.0, 0.95)),      # carried round to the left
     ]},
     # Sickle movement attacks. Passing cut (dash): held out level on the right as you run in, drawn flat across them
     # and left trailing behind on the left.
