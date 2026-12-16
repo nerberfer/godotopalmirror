@@ -450,7 +450,10 @@ func _update_3d() -> void:
 			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
 		if tw > 0.0:
 			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
-		_off.pose_rig(q)
+		# an authored swing moves the weapon through real depth: the 2D pose's own swell and shrink would push the head
+		# off the swing's line (and bend its trail), so it fades out with the swing's weight
+		var flat := WEAPON_SCALE / maxf(absf(_weapon.scale.y), 0.001)
+		_off.pose_rig(q, lerpf(1.0, flat, clampf(maxf(tw, fw), 0.0, 1.0)))
 	elif tw > 0.0 or fw > 0.0:
 		var sc := _w3d.pivot.basis.get_scale().x
 		var pos := _w3d.pivot.position
