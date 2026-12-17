@@ -421,6 +421,20 @@ func kick(amount: float = 1.0) -> void:
 	_kick = maxf(_kick, amount)
 
 
+## A Glance: the weapon recoils against the swing's screen direction and settles back over
+## BOUNCE_TIME (a fixed curve, so it behaves the same at any frame rate).
+const BOUNCE_PX := 9.0
+const BOUNCE_TIME := 0.22
+var _bounce := Vector2.ZERO
+var _bounce_dir := Vector2.ZERO
+var _bounce_t := BOUNCE_TIME
+func glance_bounce(swing_dir: Vector2) -> void:
+	if swing_dir.length() < 0.01:
+		swing_dir = Vector2(0, -1)
+	_bounce_dir = -swing_dir.normalized()
+	_bounce_t = 0.0
+
+
 func _process(delta: float) -> void:
 	if not _combo and _rel_k < 1.0:      # letting go of a swing that was cut short
 		_rel_k = minf(_rel_k + delta / RETURN_TIME, 1.0)
@@ -578,8 +592,12 @@ func _process_main(delta: float) -> void:
 	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5)
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
+	# glance bounce: out fast, then eased back to rest
+	_bounce_t = minf(_bounce_t + delta, BOUNCE_TIME)
+	var bu := _bounce_t / BOUNCE_TIME
+	_bounce = _bounce_dir * BOUNCE_PX * sin(minf(bu * 3.0, 1.0) * PI * 0.5) * (1.0 - bu) * (1.0 - bu)
 	var screen := _screen()
-	_rig.position = screen + CORNER_OFFSET + (Vector2.ZERO if _combo else rest_offset()) + _bob + shake
+	_rig.position = screen + CORNER_OFFSET + (Vector2.ZERO if _combo else rest_offset()) + _bob + shake + _bounce
 	# shield: carried face-out at your side; sweeps across and turns its back to you to block
 	_block_k = move_toward(_block_k, 1.0 if _block else 0.0, delta * 8.0)
 	_shield_hit = move_toward(_shield_hit, 0.0, delta * 5.0)

@@ -5,7 +5,7 @@ half step each, every note stacked in octaves under a fixed bell-shaped loudness
 twelfth step wraps to the first and the climb seems to keep rising through a long string. The
 first try (Dec 12) used pentatonic steps on both the tap and the confirm and was heard going up
 and down; this one keeps even steps, only on the tap, in the wood-block timbre.
-An Encore-able finisher plays combo_encore_0..11 instead: a "ba-ding" on the same note the climb
+glance_thunk replaces the flesh hit sound on a Glance (the ticks still climb).\nAn Encore-able finisher plays combo_encore_0..11 instead: a "ba-ding" on the same note the climb
 was due to play (a short tap, then the same note again, longer and ringing), so the climb stays
 unbroken but the finisher is told apart (Drayton, Dec 15 2026). A first Encore cue (two strikes
 rising a fourth over air) was dropped as confusing.
@@ -112,6 +112,21 @@ def miss():
     return body + noise
 
 
+def glance_thunk():
+    # a Glance (MeleeCombo grade 0; Drayton, Dec 17 2026: "more of a thunk"): the blade bounces off
+    # instead of cutting. A hollow, heavy wooden knock (low struck modes, a dull body that sags a
+    # little in pitch) under a short muffled scrape; lower and longer than the miss thud, no ring.
+    n = int(SR * 0.2)
+    t = np.arange(n) / SR
+    knock = struck(0.2, [(190, 0.035, 1.0), (430, 0.018, 0.55), (980, 0.008, 0.2)], 0.003)
+    knock = knock / np.max(np.abs(knock))
+    f = 120 * np.exp(-t / 0.05) + 85
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, 0.002, 0.06)
+    k = 24
+    scrape = np.convolve(rng.standard_normal(n), np.ones(k) / k, mode="same") * env(n, 0.001, 0.035) * 2.5
+    return knock * 0.9 + body * 0.8 + scrape
+
+
 out = sys.argv[1]
 def encore(step):
     # "ba-ding": a quick soft tap, then the same note struck again, ringing longer
@@ -130,4 +145,5 @@ for i in range(TICK_STEPS):
     save(out + "/combo_encore_%d.wav" % i, encore(i), 0.75)
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
+save(out + "/glance_thunk.wav", glance_thunk(), 0.85)
 print("ok")

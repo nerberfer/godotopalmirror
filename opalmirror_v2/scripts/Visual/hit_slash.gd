@@ -11,7 +11,7 @@ class_name HitSlash
 ## RING_FROM an impact ring bursting out of the cut, light streaks flying out from the opal tier
 ## and from FLARE_FROM a flare at the blade's tip (Drayton: one slash, other indicators instead of
 ## more cuts). The hit grade scales it a
-## little and a Flawless adds a glint; a finisher is a touch bigger and always rings.
+## little and a Flawless adds a glint; a Glance is plain steel whatever the multiplier; a finisher is a touch bigger and always rings.
 ##
 ## The shape follows the attack (Drayton, Dec 16 2026, from a mockup sheet): "slash" the crescent
 ## (sickle, spear finisher), "chop" a short deep wedge throwing chips (hatchet, spear falling cut),
@@ -126,6 +126,12 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	s._color = forge_color(mult)
 	s._opal = mult >= OPAL_FROM
 	s._flawless = timed and grade >= 2
+	if grade == 0:
+		# a Glance skids off (Drayton, Dec 17 2026): a plain steel mark with none of the streak's
+		# colour, glow or rings, so it reads apart from a clean hit (Player adds the sparks)
+		s._mult = 1.0
+		s._color = forge_color(1.0)
+		s._opal = false
 	s._finisher = fin
 	s._bow = -1.0 if randf() < 0.5 else 1.0
 	s._style = str(info.get("style", "slash"))
