@@ -47,32 +47,37 @@ HEADS = {
 }
 SWINGS = {
     # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
-    "cleave": {"rear": (("dir", 140, 62), (0.29, 0.18, -1.12), 60, (-0.5, -0.3, -0.8)), "from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+    "cleave": {"rear": (("dir", 140, 62), (0.29, 0.18, -1.12), 60, (-0.5, -0.3, -0.8)), "from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "grip_w": 1000,
+               "wrist_at": [(0.3, -10, -20), (0.5, -10, -15), (0.66, -5, 15), (1.0, 0, 20)],   # the head laid back, then snapped over into the cut
+               "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", 50, 78), (0.36, 0.12, -1.18), 60, (-0.5, -0.3, -0.8)),       # hauled right back over the right shoulder
-        (0.5, ("dir", 14, 52), (0.27, 0.05, -1.3), 250, (-0.6, -0.7, -0.4)),
-        (0.62, ("dir", -22, 22), (0.1, -0.1, -1.33), 300, (-0.65, -0.75, 0.0)),    # the bit driven down through the crosshair
-        (0.8, ("dir", -46, -6), (-0.04, -0.24, -1.26), 300, (-0.65, -0.75, 0.2)),
-        (1.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200, (-0.6, -0.75, 0.3)),    # on down the same line to the low left
+        (0.3, ("dir", 50, 78), (0.29, 0.02, -1.0), 60, (-0.5, -0.3, -0.8)),        # hauled right back over the right shoulder, the elbow folded
+        (0.5, ("dir", 14, 52), (0.24, 0.03, -1.24), 250, (-0.6, -0.7, -0.4)),      # the arm driving out
+        (0.62, ("dir", -16, 22), (0.12, -0.1, -1.36), 300, (-0.65, -0.75, 0.0)),   # the bit driven down through the crosshair at full reach
+        (0.8, ("dir", -30, -4), (0.06, -0.25, -1.3), 300, (-0.65, -0.75, 0.2)),
+        (1.0, ("dir", -32, -12), (0.05, -0.3, -1.26), 200, (-0.6, -0.75, 0.3)),    # on down the same line, stopped short of the shield
     ]},
     # Riser: a palm-down backhand. Out of the chop the forearm turns over, back of the hand up, with the hatchet laid
     # across to the left and rolled a little in the fingers so the bit faces the cut; the arm then sweeps out to the
     # right from the elbow, the head whipping across the front, and the hand rolls open as it carries on round.
-    "riser": {"rear": (("dir", -130, 10), (-0.22, -0.18, -1.1), 300, (0.3, 0.2, -0.9)), "head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, 60.0)], "palm": (0.0, -1.0, 0.0), "palm_until": 0.75,
-              "elbow": 0.45, "wrist": 250.0, "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
-        (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
-        (0.32, ("dir", -100, 3), (-0.16, -0.3, -1.12), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid right across to the left
-        (0.46, ("dir", -66, 10), (0.0, -0.22, -1.25), 300, (0.6, 0.3, -0.7)),
-        (0.58, ("dir", -30, 17), (0.18, -0.14, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
-        (0.72, ("dir", 8, 26), (0.37, -0.04, -1.25), 300, (0.9, 0.3, 0.1)),        # and right on out to the far side before the cut is spent
-        (0.86, ("dir", 32, 33), (0.455, 0.03, -1.195), 200, (0.9, 0.3, 0.3)),          # carried on round, the hand rolling open
-        (1.0, ("dir", 55, 39), (0.5, 0.075, -1.16), 100, (0.7, 0.3, 0.6)),          # out wide on the right
+    "riser": {"rear": (("dir", -135, 20), (-0.2, 0.02, -1.1), 300, (0.3, 0.2, -0.9)), "head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, 60.0)], "palm": (0.0, -1.0, 0.0),
+              "wrist_at": [(0.32, 0, -22), (0.5, 0, -15), (0.68, 0, 15), (1.0, 0, 28)],     # the head trailing the wrist, then thrown out ahead of it
+              "elbow": 0.45, "wrist": 60.0, "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, ("dir", -32, -12), (0.05, -0.3, -1.26), 200),
+        (0.16, ("dir", -70, 30), (-0.02, -0.2, -1.2), 100),                         # lifted clear of the shield as the forearm turns over
+        (0.32, ("dir", -112, 12), (-0.12, -0.1, -1.12), 300, (0.3, 0.2, -0.9)),     # palm down, laid right across to the left above the shield
+        (0.46, ("dir", -80, 13), (0.02, -0.1, -1.25), 300, (0.6, 0.3, -0.7)),
+        (0.58, ("dir", -36, 16), (0.19, -0.09, -1.3), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair
+        (0.72, ("dir", -45, 20), (0.44, -0.03, -1.3), 300, (0.9, 0.3, 0.1)),        # and right on out to the far side before the cut is spent
+        (0.86, ("dir", -42, 22), (0.5, -0.01, -1.26), 200, (0.9, 0.3, 0.3)),
+        (1.0, ("dir", -40, 24), (0.52, 0.0, -1.24), 100, (0.9, 0.3, 0.4)),          # out wide on the right, still palm down
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
-    "splitter": {"rear": (("dir", 175, 62), (0.25, 0.26, -1.12), 60, (0.0, -0.3, -0.95)), "finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 60.0), (0.22, 90.0)], "cock": 0.22, "strike": 0.72,
+    "splitter": {"rear": (("dir", 175, 62), (0.25, 0.26, -1.12), 60, (0.0, -0.3, -0.95)), "finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 60.0), (0.22, 90.0)],
+                 "wrist_at": [(0.22, -10, -20), (0.48, -10, -15), (0.66, -5, 15), (1.0, 0, 20)], "cock": 0.22, "strike": 0.72,
                  "fill": 0.05, "keys": [
-        (0.0, ("dir", 55, 39), (0.5, 0.075, -1.16), 100),                           # out of the backhand, already up on the right
+        (0.0, ("dir", -40, 24), (0.52, 0.0, -1.24), 100),                           # out of the backhand, out wide on the right
         (0.22, ("dir", 30, 75), (0.27, 0.22, -1.16), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
         (0.48, ("dir", 16, 58), (0.21, 0.14, -1.24), 250, (0.0, -0.8, -0.6)),        # over the top
         (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
@@ -81,26 +86,29 @@ SWINGS = {
     ]},
     # Hatchet movement attacks. Running cut (dash): held out level on the right as you run in, chopped flat across them
     # at chest height, the bit leading, and carried round behind on the left.
-    "running_cut": {"rear": (("dir", 62, 12), (0.46, -0.12, -1.12), 60, (-0.9, 0.5, 0.0)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
+    "running_cut": {"rear": (("dir", 42, 14), (0.52, -0.1, -1.02), 60, (-0.6, 0.0, -0.8)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05,
+                    "hold": 1500, "grip_w": 1500, "wrist_at": [(0.28, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)], "bend_at": [(0.28, 105), (0.62, 50), (1.0, 90)], "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.28, ("dir", 40, 10), (0.46, -0.14, -1.18), 60, (-0.6, 0.0, -0.8)),      # out level on the right
-        (0.48, ("dir", 22, 10), (0.34, -0.12, -1.28), 150, (-0.9, 0.0, -0.4)),
-        (0.6, ("dir", -20, 10), (0.14, -0.11, -1.25), 300, (-1.0, 0.0, 0.0)),      # flat across the crosshair
-        (0.74, ("dir", -60, 10), (-0.1, -0.1, -1.2), 300, (-0.8, 0.0, 0.6)),
-        (1.0, ("dir", -92, 9), (-0.25, -0.09, -1.12), 150, (-0.3, 0.0, 0.95)),     # carried level round to the left
+        (0.28, ("dir", 40, 12), (0.5, -0.12, -1.08), 60, (-0.6, 0.0, -0.8)),       # drawn back level on the right, close in, the wrist laid back
+        (0.48, ("dir", 30, 10), (0.36, -0.12, -1.28), 150, (-0.9, 0.0, -0.4)),     # the hand drives in first
+        (0.6, ("dir", -12, 10), (0.17, -0.11, -1.36), 300, (-1.0, 0.0, 0.0)),      # flat across the crosshair, the arm out long
+        (0.74, ("dir", -52, 10), (-0.02, -0.11, -1.28), 300, (-0.8, 0.0, 0.6)),
+        (1.0, ("dir", -78, 9), (-0.14, -0.11, -1.16), 150, (-0.3, 0.0, 0.95)),     # carried level round to the left, the hand kept clear of the shield
     ]},
     # Hock (slide): from the right hip, a short chop slanting down across the legs to the low left.
-    "hock": {"rear": (("dir", 68, 36), (0.42, -0.04, -1.18), 60, (-0.8, 0.6, 0.0)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
+    "hock": {"rear": (("dir", 52, 36), (0.5, -0.02, -1.04), 60, (-0.6, -0.3, -0.7)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74,
+             "grip_w": 1000, "wrist_at": [(0.28, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)], "hit": 0.45, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.28, ("dir", 48, 30), (0.4, -0.08, -1.25), 60, (-0.6, -0.3, -0.7)),      # cocked out on the right
-        (0.48, ("dir", 26, 20), (0.31, -0.13, -1.3), 200, (-0.85, -0.4, -0.3)),
-        (0.6, ("dir", -14, 4), (0.17, -0.21, -1.27), 300, (-0.9, -0.45, 0.0)),     # one straight slant down across the legs
-        (0.76, ("dir", -50, -10), (-0.03, -0.31, -1.2), 300, (-0.8, -0.45, 0.4)),
-        (1.0, ("dir", -78, -20), (-0.19, -0.39, -1.14), 100, (-0.5, -0.4, 0.75)),  # low on the left
+        (0.28, ("dir", 50, 32), (0.43, -0.05, -1.12), 60, (-0.6, -0.3, -0.7)),     # cocked out on the right, close in
+        (0.48, ("dir", 28, 22), (0.32, -0.11, -1.28), 200, (-0.85, -0.4, -0.3)),
+        (0.6, ("dir", -12, 4), (0.19, -0.21, -1.32), 300, (-0.9, -0.45, 0.0)),     # one straight slant down across the legs
+        (0.76, ("dir", -30, -8), (0.1, -0.3, -1.27), 300, (-0.8, -0.45, 0.4)),
+        (1.0, ("dir", -36, -12), (0.07, -0.34, -1.23), 100, (-0.5, -0.4, 0.75)),   # low, stopped short of the shield
     ]},
     # Felling (air): hauled right back overhead as you fall, rolled a quarter turn so the bit faces down, and driven
     # straight down through the crosshair and on below the view.
     "felling": {"rear": (("dir", 150, 62), (0.29, 0.18, -1.12), 60), "from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05,
+                "wrist_at": [(0.3, -10, -20), (0.5, -10, -15), (0.66, -5, 15), (1.0, 0, 20)],
                 "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 30, 70), (0.38, 0.13, -1.18), 60, (0.0, -0.3, -0.95)),       # right back over the right shoulder
@@ -120,14 +128,18 @@ SWINGS = {
     ]},
     # Haymaker: drawn back out to the right with the elbow wide, then the whole arm hauls the mace flat across through
     # the crosshair on one plane, the head leading, and on round to the left.
-    "wide": {"palm": (0.1, 0.9, 0.4), "head": "maul", "after": "slam", "wrist": 120.0, "elbow": 1.1, "elbow_up": -0.7, "cock": 0.24,
-             "strike": 0.7, "fill": 0.05, "hold": 5000, "keys": [
+    "wide": {"whip": True, "palm": (0.1, 0.9, 0.4), "head": "maul", "after": "slam", "wrist": 60.0, "elbow": 1.1, "elbow_up": -0.7, "cock": 0.24,
+             "strike": 0.7, "fill": 0.05, "hold": 1500, "grip_w": 1500,
+             "wrist_at": [(0.24, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)],   # laid back by the head's weight, let go through the hit
+             "bend_at": [(0.24, 105), (0.62, 50), (1.0, 95)],                               # the elbow drives out into it and folds after
+             "keys": [
         (0.0, (85, 26), (0.14, -0.48, -1.4), 8),              # where the smash ended
-        (0.24, ("dir", 32, 12), (0.52, -0.14, -1.15), 8),     # drawn back out on the right
-        (0.45, ("dir", 18, 9), (0.4, -0.14, -1.26), 8),
-        (0.6, ("dir", -15, 5), (0.16, -0.13, -1.25), 8),      # impact: head on the crosshair
-        (0.76, ("dir", -65, 1), (-0.06, -0.13, -1.2), 8),     # on round, the same plane
-        (1.0, ("dir", -100, -2), (-0.2, -0.13, -1.12), 8),    # finished off on the left
+        (0.24, ("dir", 32, 12), (0.54, -0.13, -1.08), 8),     # drawn back on the right, close in, the wrist laid back
+        (0.45, ("dir", 26, 9), (0.38, -0.14, -1.3), 8),       # the hand drives in first, the head still trailing
+        (0.58, ("dir", -5, 5), (0.18, -0.13, -1.38), 8),      # impact: the arm out long, the head let go on to the crosshair
+        (0.7, ("dir", -45, 3), (0.02, -0.13, -1.32), 8),
+        (0.8, ("dir", -66, 2), (-0.08, -0.14, -1.24), 8),     # on round, the same plane
+        (1.0, ("dir", -84, 1), (-0.17, -0.16, -1.14), 8),     # the elbow folds it in on the left
     ]},
     # Earthshaker: on up from the high left and over the top, slammed straight down in front.
     "earthshaker": {"finisher": True, "palm": (-1.0, 0.0, 0.0), "head": "maul", "after": "wide", "cock": 0.25, "strike": 0.74, "keys": [
@@ -253,15 +265,18 @@ SWINGS = {
     # Crescent cut (finisher): the shaft swung out level to the right and the head led flat across the whole front
     # at full reach, right to left.
     "spear_cut": {"finisher": True, "whip": True, "head": "spear", "after": "overhand", "elbow": 0.6, "elbow_up": -0.7, "cock": 0.3,
-                  "strike": 0.76, "fill": 0.05, "keys": [
+                  "strike": 0.76, "fill": 0.05, "hold": 1500, "grip_w": 1500, "wrist": 100.0,
+                  "wrist_at": [(0.3, -30, 8), (0.5, -25, 10), (0.68, -5, 25), (1.0, 0, 30)],
+                  "bend_at": [(0.3, 105), (0.64, 45), (1.0, 90)],
+                  "keys": [
         (0.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
         (0.15, ("dir", 12, 0), (0.3, -0.08, -1.3), 40),
-        (0.3, ("dir", 40, 6), (0.46, -0.15, -1.18), 60),    # out level on the right
-        (0.48, ("dir", 36, 6), (0.3, -0.13, -1.3), 150),    # the hand leads in, the head still trailing behind the wrist
-        (0.6, ("dir", 8, 6), (0.12, -0.1, -1.28), 300),     # then the wrist snaps it through the crosshair
-        (0.68, ("dir", -35, 6), (0.02, -0.09, -1.24), 300),
-        (0.76, ("dir", -68, 6), (-0.08, -0.08, -1.18), 300),
-        (1.0, ("dir", -95, 5), (-0.2, -0.06, -1.1), 150),   # carried level round to the left
+        (0.3, ("dir", 26, 6), (0.5, -0.13, -1.08), 60),      # drawn back level on the right, close in
+        (0.48, ("dir", 24, 6), (0.34, -0.13, -1.3), 150),    # the hand leads in, the head still trailing behind the wrist
+        (0.6, ("dir", 4, 6), (0.14, -0.11, -1.38), 300),     # the arm out long as the wrist snaps it through the crosshair
+        (0.68, ("dir", -35, 6), (0.03, -0.1, -1.32), 300),
+        (0.76, ("dir", -62, 6), (-0.06, -0.1, -1.24), 300),
+        (1.0, ("dir", -86, 5), (-0.17, -0.1, -1.12), 150),   # carried level round to the left, the elbow folding in
     ]},
     # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
     "lunge": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
@@ -519,6 +534,18 @@ def _turn(sw, t):
     return float(tk[-1][1])
 
 
+def _sched(tk, t):
+    """A value keyed over the swing ([(t, v...), ...]) at t: eased from one key to the next, held outside them."""
+    if t <= tk[0][0]:
+        return [float(v) for v in tk[0][1:]]
+    for k0, k1 in zip(tk, tk[1:]):
+        if t <= k1[0]:
+            f = (t - k0[0]) / (k1[0] - k0[0])
+            f = f * f * (3 - 2 * f)
+            return [x + (y - x) * f for x, y in zip(k0[1:], k1[1:])]
+    return [float(v) for v in tk[-1][1:]]
+
+
 def _filled(sw):
     """The swing's keys, with in-betweens added ("fill": one about every this much of the swing) from the first
     key after the start on: the hand along a smooth curve through the authored keys and the haft turning evenly
@@ -606,7 +633,7 @@ def joints(name):
         def cost(q, prev=prev, H_prev=H_prev, last=last, yk=yk, palm=palm_k, t=t):
             gp, H, E = fk(q, C, grip)
             P = H @ _R('y', yk).T
-            c = 400 * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
+            c = sw.get("grip_w", 400) * np.sum((gp - g_t) ** 2) + 150 * (1 - P[:, 1] @ y_t) + 0.3 * lw * (1 - side * (P[:, 0] @ lead))
             c += sw.get("hold", 800) * np.sum((gp + P[:, 1] * reach - tips[i]) ** 2)    # the head where the key has it, above all
                                                                         # ("hold": how hard; raise it to keep a stroke's line true)
             c += 4000 * max(0.0, HEAD_CLEAR + 0.05 + (gp + P @ sp)[2]) ** 2   # and never into the player's face
@@ -615,7 +642,10 @@ def joints(name):
                     c += 300 * max(0.0, float((P @ palm) @ (-gp / np.linalg.norm(gp))) - 0.2) ** 2
                 if palm_to is not None and t <= sw.get("palm_until", 1.0):      # ... or the way the swing turns it (for as long as it holds it so)
                     c += sw.get("palm_w", 150) * (1 - float((P @ palm) @ palm_to))
-            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * (((q[5] - wr0[0]) / 60) ** 2 + ((q[6] - wr0[1]) / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            wr = _sched(sw["wrist_at"], t) if "wrist_at" in sw else wr0   # the wrist laid back, then let go through the hit
+            c += 2.0 * np.sum(((q - mid) / rng) ** 2) + sw.get("wrist", hd.get("wrist", WRIST_W)) * (((q[5] - wr[0]) / 60) ** 2 + ((q[6] - wr[1]) / 30) ** 2) + 2.0 * (q[4] / 75) ** 2
+            if "bend_at" in sw:      # the elbow folded and straightened where the swing asks: the arm driving the head
+                c += sw.get("bend_w", 60.0) * ((q[3] - _sched(sw["bend_at"], t)[0]) / 60) ** 2
             # turning the upper arm or forearm over between keys is what reads as twisting: what shows is the
             # fist turning about the forearm, so that costs the most
             c += np.sum(KEEP * ((q - prev) / rng) ** 2) + ROLL_W * (_roll_about(H, H_prev, gp - E) / 90.0) ** 2
@@ -836,6 +866,9 @@ def rear_joints(name):
         return None
     tmp = {k: v for k, v in sw.items() if k not in ("fill", "finisher", "hit", "rear", "whip")}
     tmp["keys"] = [k for k in sw["keys"] if k[0] <= sw["cock"] + 1e-6] + [(1.0,) + tuple(sw["rear"])]
+    for k in ("wrist_at", "bend_at"):        # held at the cock: the wrist stays laid back and the elbow folded, not let go
+        if k in tmp:
+            tmp[k] = [(0.0,) + tuple(_sched(tmp[k], sw["cock"]))]
     SWINGS["__rear"] = tmp
     try:
         q = list(joints("__rear")[-1])
