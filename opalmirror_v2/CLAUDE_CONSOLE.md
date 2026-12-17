@@ -52,19 +52,20 @@ You can also set the environment variable `CLAUDE_CONSOLE_CLAUDE_PATH` instead o
 
 | | |
 |---|---|
-| **F2** | open / close (the game pauses while it's open). **Esc** also closes it. |
+| **F2** | open / close the console, a strip across the bottom of the screen (the game pauses while it's open). **Esc** also closes it. |
 | **Ask** | default mode. Claude reads the project and can use Jira, but **can't change any file**. |
 | **Fix** | Claude may edit project files. Only switch to this when you want a change made. |
-| **Attach report** | on for the first message after each time you open the console: sends a screenshot, the run state (floor, floor seed, class, gear, position, nearest enemies) and the last game output and errors. Untick it for follow-ups. |
+| **Send this report** | in the right-hand column, under a preview of the screenshot. On for the first message after each time you open the console: sends the screenshot, the run state (floor, floor seed, class, gear, position, nearest enemies) and the last game output and errors. It turns off after sending; tick it again to resend. |
 | **Reload floor** | rebuilds the current floor with the same layout and theme, keeping your run (gear, level, health). Use it after fixes to scenes or level generation. |
 | **Undo fix** | puts back the files exactly as they were before Claude's last fix and reloads them. Press it again to undo older fixes. |
 | **New chat** | starts a fresh conversation. |
 | **Stop** | interrupts Claude. |
 
 While Claude works, the panel's status line shows what it's doing and for how long ("Reading
-player.gd... 12s"). You can close the console and keep playing: the same line stays at the top of the
-screen, under the floor bar, and turns into "Claude replied (F2)" (or a red error note) when it's done.
-If Claude writes nothing for 90 seconds, the line turns red and suggests pressing Stop.
+player.gd... 12s"). You can close the console and keep playing: a small segment joins the right end of the floor
+bar, with a hollow gem and the seconds while Claude works (amber after 90 seconds without a word
+from Claude: open the console and consider Stop). When the reply is in, the gem fills in green with
+"F2" (red if it ended in an error) and stays until you open the console.
 
 Claude never fixes things on its own. In Ask mode it explains what's wrong and suggests switching to
 Fix. In Jira it only looks up, creates or comments on issues when you ask it to.
@@ -141,6 +142,7 @@ missing. Don't edit project files for setup: everything here is per machine.
 | `scripts/Dev/claude_process.gd` | Runs `claude -p --input-format stream-json --output-format stream-json` and parses its output. Changing mode restarts it with `--resume`, so the conversation continues with a different tool list |
 | `scripts/Dev/live_reload.gd` | Snapshots the project's text files before a fix, finds what changed, compile-checks, reloads (`GDScript.reload(true)`), and restores for undo |
 | `scripts/Dev/console_logger.gd` | Keeps recent game output and errors (Godot 4.5+ `Logger`) |
+| `scripts/Dev/claude_pip.gd` | The working / replied segment beside the floor bar while the console is closed |
 | `tools/claude_console/compile_check.gd` | Headless compile check used before reloading |
 | `tools/claude_console/system_prompt.md` | Extra instructions given to Claude in the console |
 | `Game.replay_floor()`, `Game.floor_seed` | Rebuild the current floor from its seed (also handy for bug reports) |
