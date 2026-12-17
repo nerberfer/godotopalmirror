@@ -132,6 +132,8 @@ var _rear_k := 0.0             # ... and how far into it (0..1)
 var _track: Array = []          # an authored 3D swing (WeaponMovesets "track3d": camera-space keys)
 var _track_u := 0.0             # how far along it (0..1)
 var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
+var _rel_w := 0.0               # a swing cut short: its weight when it was let go, and how far it has eased out
+var _rel_k := 1.0
 var _from_track: Array = []     # the authored swing the combo came out of, where it left off, and how much
 var _from_u := 0.0              # the blend into this one starts from there instead of from the pose
 var _from_w := 0.0
@@ -420,6 +422,9 @@ func kick(amount: float = 1.0) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _combo and _rel_k < 1.0:      # letting go of a swing that was cut short
+		_rel_k = minf(_rel_k + delta / RETURN_TIME, 1.0)
+		_track_w = _rel_w * (1.0 - _rel_k * _rel_k * (3.0 - 2.0 * _rel_k))
 	_process_main(delta)
 	_process_flask(delta)
 	_update_3d()
@@ -441,7 +446,7 @@ func _update_3d() -> void:
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
-	var tw := _track_w if _combo else 0.0
+	var tw := _track_w if _combo or _rel_k < 1.0 else 0.0
 	var fw := _from_w if _combo else 0.0
 	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)
 	var rig := _off != null and (tw > 0.0 or fw > 0.0) and (tw <= 0.0 or ArmRig.has_joints(_track)) \
@@ -680,6 +685,12 @@ func combo_end() -> void:
 	var size := absf(_weapon.scale.y)
 	var fc := _facing
 	_combo = false
+	# an authored swing cut short (a dash, a jump, a primed special) is let go of over RETURN_TIME like the pose is,
+	# not dropped: dropped, the arm jumped to rest in one frame. Until it has gone, the next swing can start from
+	# it (combo_track, MeleeCombo._start_step)
+	_rel_w = _track_w
+	_rel_k = 0.0 if _track_w > 0.0 else 1.0
+	_from_w = 0.0
 	_trail_on = false
 	swinging = false
 	rebuild()
@@ -740,7 +751,7 @@ func set_combo_track(track: Array, u: float, w: float, from_track: Array = [], f
 
 
 func combo_track() -> Array:
-	return _track if _track_w > 0.0 else []
+	return _track if _track_w > 0.0 and (_combo or _rel_k < 1.0) else []
 
 
 func combo_track_u() -> float:
