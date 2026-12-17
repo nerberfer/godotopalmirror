@@ -118,6 +118,7 @@ then commits those files, brings in the latest commits of your branch from GitHu
 - If the rebase clashes or the push fails, the commit stays local: finish it in GitHub Desktop.
 - git is found on PATH, in Git for Windows, or inside GitHub Desktop; set `git_path` in the settings
   file if yours is elsewhere. Pushing uses the sign-in GitHub Desktop or Git already has.
+- First tested from the console on Dec 17 2026.
 
 ---
 
