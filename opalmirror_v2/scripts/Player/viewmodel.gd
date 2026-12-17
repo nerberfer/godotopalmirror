@@ -134,6 +134,7 @@ var _track_u := 0.0             # how far along it (0..1)
 var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
 var _rel_w := 0.0               # a swing cut short: its weight when it was let go, and how far it has eased out
 var _rel_k := 1.0
+var _carry := false             # the blend onto the track carries the fist over in a straight line (ArmRig.carry)
 var _from_track: Array = []     # the authored swing the combo came out of, where it left off, and how much
 var _from_u := 0.0              # the blend into this one starts from there instead of from the pose
 var _from_w := 0.0
@@ -470,7 +471,8 @@ func _update_3d() -> void:
 		if fw > 0.0:
 			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
 		if tw > 0.0:
-			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
+			var qt := ArmRig.at(_track, _track_u)
+			q = ArmRig.carry(q, qt, tw) if _carry else ArmRig.mix(q, qt, tw)
 			if _rear_k > 0.0 and _rear_q.size() >= 7:
 				q = ArmRig.mix(q, _rear_q, _rear_k * tw)
 		# an authored swing moves the weapon through real depth: the 2D pose's own swell and shrink would push the head
@@ -766,6 +768,12 @@ func set_combo_track(track: Array, u: float, w: float, from_track: Array = [], f
 	_from_track = from_track
 	_from_u = from_u
 	_from_w = from_w if _combo and not from_track.is_empty() else 0.0
+
+
+## The blend onto the authored swing is a carry from another swing's end to this one's cocked pose (MeleeCombo
+## _chain_entry): the fist goes straight over, where blending joint by joint swung the weapon up and back down.
+func set_combo_carry(on: bool) -> void:
+	_carry = on
 
 
 func combo_track() -> Array:

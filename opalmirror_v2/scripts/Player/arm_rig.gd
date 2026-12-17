@@ -156,6 +156,50 @@ static func mix(a: Array, b: Array, w: float) -> Array:
 	return q
 
 
+## From joints a to joints b with the fist carried over in a straight line and turned the short way (w 0..1), the
+## elbow swinging evenly from where a has it to where b has it. mix() runs each joint evenly instead, which keeps a
+## swing's own keys true but between two unrelated poses swings the weapon out on an arc (up and back down between
+## two low poses): used to carry the weapon from where one swing left it to where another starts. Ends exactly on
+## a and b.
+static func carry(a: Array, b: Array, w: float) -> Array:
+	var A := pose(a)
+	var B := pose(b)
+	var sa := []
+	var sb := []
+	keep_swivel(a, sa)
+	keep_swivel(b, sb)
+	var ha := (A.hand as Basis).orthonormalized().get_rotation_quaternion()
+	var hb := (B.hand as Basis).orthonormalized().get_rotation_quaternion()
+	var phi: float = sa[0] + wrapf(sb[0] - sa[0], -PI, PI) * w
+	var q := _held((A.grip as Vector3).lerp(B.grip, w), Basis(ha.slerp(hb, w)), phi)
+	var q0 := _held(A.grip, Basis(ha), sa[0])       # what the same sums make of the two ends: any difference from
+	var q1 := _held(B.grip, Basis(hb), sb[0])       # the joints given (a limit, a wrapped angle) is taken out evenly
+	var out := []
+	for j in 7:
+		var fix := lerpf(wrapf(float(a[j]) - float(q0[j]), -180.0, 180.0), wrapf(float(b[j]) - float(q1[j]), -180.0, 180.0), w)
+		var v := float(q0[j]) + wrapf(float(q[j]) - float(q0[j]), -180.0, 180.0) + fix
+		out.append(clampf(v, LIMITS[j].x, LIMITS[j].y))
+	var ta := turn(a)
+	out.append(ta + wrapf(turn(b) - ta, -180.0, 180.0) * w)
+	return out
+
+
+## The joints that hold the fist at grip with basis H and the elbow at phi round the shoulder-wrist line (as solve
+## measures it; not kept in range).
+static func _held(grip: Vector3, H: Basis, phi: float) -> Array:
+	var W := grip + H * WRIST
+	var D := W - SHOULDER
+	var d := clampf(D.length(), absf(UPPER - FORE) + 0.01, UPPER + FORE - 0.001)
+	var n := D.normalized()
+	var ca := clampf((UPPER * UPPER + d * d - FORE * FORE) / (2.0 * UPPER * d), -1.0, 1.0)
+	var C := SHOULDER + n * UPPER * ca
+	var r := UPPER * sqrt(1.0 - ca * ca)
+	var ref := Vector3.DOWN if absf(n.y) < 0.95 else Vector3.RIGHT
+	var e1 := (ref - n * ref.dot(n)).normalized()
+	var e2 := n.cross(e1)
+	return _joints(SHOULDER, C + (e1 * cos(phi) + e2 * sin(phi)) * r, SHOULDER + n * d, H * FIX.inverse())
+
+
 ## How far the weapon is turned in the fist with these joints (deg about the haft; 0 unless a swing says).
 static func turn(q: Array) -> float:
 	return float(q[TURN]) if q.size() > TURN else 0.0

@@ -1550,6 +1550,7 @@ func _apply_pose(tremble: float) -> void:
 			w = 1.0 - _recover_k(_t)
 		"ret":
 			w = 1.0 - _recover_k(float(_step.hold) + _t)
+	viewmodel.set_combo_carry(phase == "wind" and _direct)
 	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
 
 
