@@ -246,9 +246,12 @@ func _moves_bb() -> String:
 ## Status effects, one block per status: what causes it, what boosts it, its legendaries.
 func _effects_bb() -> String:
 	var ks := ItemDB.kit_status(_kit())
-	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "")]
+	# the key for the markers sits on the header line, so it doesn't read as one more effect (Drayton)
+	var key := "" if ks.is_empty() else "    [font_size=8][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
+		ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
+	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
 	if ks.is_empty():
-		out.append("[color=#a8a2b4]None yet. Gems cause a status on hit; other parts can cause or boost one.[/color]")
+		out.append("[color=#a8a2b4]None yet. Gems apply a status on hit; other parts can apply or boost one.[/color]")
 		return "\n".join(out)
 	for th in ks:
 		var col := ItemDB.theme_color(th)
@@ -257,9 +260,9 @@ func _effects_bb() -> String:
 		for l in ks[th]:
 			if l[0] == "legend":
 				var bb := "[b]%s[/b]  [color=#a8a2b4]legendary[/color]\n%s" % [l[1], l[3]]
-				cells.append(_row(_tip_link("[img=11x11 color=#ffb347]%s[/img] [color=#ffb347]%s[/color]" % [ItemDB.cat_icon("legend"), l[1]], bb, col), l[2]))
+				cells.append(_row(_tip_link("%s[color=#ffb347]%s[/color]" % [ItemDB.role_bb(th, "legend"), l[1]], bb, col), l[2]))
 			else:
-				cells.append(_row("[color=#a8a2b4]%s[/color] %s" % [l[0], l[1]], l[2]))
+				cells.append(_row(ItemDB.role_bb(th, l[0]) + l[1], l[2]))
 		out.append(_rows(cells))
 	return "\n".join(out)
 
@@ -473,7 +476,7 @@ func _show_build() -> void:
 		var chip := _chip("%s %d" % [ItemDB.THEMES[th].name, ks[th].size()], col)
 		var bb := "[b]%s[/b]" % ItemDB.THEMES[th].name
 		for l in ks[th]:
-			bb += "\n[color=#a8a2b4]%s[/color] %s  [color=%s]%s[/color]" % ["legendary" if l[0] == "legend" else l[0], l[1], C_SRC, l[2]]
+			bb += "\n%s%s  [color=%s]%s[/color]" % [ItemDB.role_bb(th, l[0]), l[1], C_SRC, l[2]]
 		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
 		chip.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:

@@ -41,22 +41,22 @@ const HAFTS := {
 
 ## Gem on-hit effects (magnitude scaled by rarity).
 const GEMS := {
-	"ruby": {"name": "Ruby", "color": Color(1.0, 0.4, 0.35), "effect": "burn", "amount": 0.4, "desc": "Burns for %d%% of hit damage"},
-	"sapphire": {"name": "Sapphire", "color": Color(0.45, 0.6, 1.0), "effect": "slow", "amount": 0.4, "desc": "Slows foes by %d%%"},
+	"ruby": {"name": "Ruby", "color": Color(1.0, 0.4, 0.35), "effect": "burn", "amount": 0.4, "desc": "Hits burn for %d%%"},
+	"sapphire": {"name": "Sapphire", "color": Color(0.45, 0.6, 1.0), "effect": "slow", "amount": 0.4, "desc": "Hits chill, %d%% slower"},
 	# Gems are one per theme (Drayton, Dec 16 2026). Emerald: Siphon (blood), a flat damage over time
 	# whose ticks feed the blood shield. Amethyst: Exposed (precision), the whole enemy takes more damage.
 	"emerald": {"name": "Emerald", "color": Color(0.4, 1.0, 0.55), "effect": "siphon", "amount": 1.0,
-		"desc": "Siphons: %.1f damage a second, feeding your blood shield"},
+		"desc": "Hits siphon %.1f/s"},
 	"amethyst": {"name": "Amethyst", "color": Color(0.8, 0.5, 1.0), "effect": "expose", "amount": 1.2,
-		"desc": "Flawless hits expose the enemy for %.1fs"},
+		"desc": "Flawless hits expose for %.1fs"},
 	# Topaz: Charge (EnemyStatus). It used to stagger, which cuts wind-ups like a hold (items never do).
 	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "charge", "amount": 0.25,
-		"desc": "Charges foes; a hit on a charged foe arcs %d%% to another"},
+		"desc": "Hits shock, arcing %d%% between shocked foes"},
 	# Malachite: deep banded green, apart from Emerald. Poison stacks (EnemyStatus).
 	# Its poison is flat (STATUS_BASE.poison), scaled by the gem's own rarity and item level, not by the
 	# weapon (Drayton, Dec 14 2026: tying it to weapon damage made the slow, heavy Mace the poison weapon).
 	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 1.0,
-		"desc": "Poisons: each stack deals %.1f damage a second"},
+		"desc": "Hits poison, %.1f/s a stack"},
 }
 
 ## Damage of statuses and spells that don't come from a weapon hit. Drayton, Dec 14 2026: they scale
@@ -144,12 +144,12 @@ const EMBLEMS := {
 const PERFECT_WINDOW := 0.18      # seconds after raising the shield that count as a perfect block
 ## What each gem does in a shield (amount scales with the gem's rarity).
 const SHIELD_GEMS := {
-	"ruby": "Blocked attackers burn for half the blocked damage",
-	"sapphire": "Blocked attackers are chilled (40% slower)",
-	"emerald": "Blocked attackers are siphoned",
-	"topaz": "Bashed and blocked attackers are charged",
-	"malachite": "Blocked attackers are poisoned (3 stacks)",
-	"amethyst": "Perfect blocks expose the attacker for 2s",
+	"ruby": "Blocks burn for half the blocked damage",
+	"sapphire": "Blocks chill, 40% slower",
+	"emerald": "Blocks siphon",
+	"topaz": "Bashes and blocks shock",
+	"malachite": "Blocks poison x3",
+	"amethyst": "Perfect blocks expose for 2s",
 }
 
 ## ---- Grapples (Grappler off-hand, right mouse to fire) ----
@@ -179,12 +179,12 @@ const GLOVES := {
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
 ## What each gem does in a grapple.
 const HOOK_GEMS := {
-	"ruby": "Hooked enemies burn for %d over 3s",
-	"sapphire": "Hooked enemies are chilled (40% slower)",
-	"emerald": "Hooked enemies are siphoned",
-	"topaz": "Hooked enemies are charged",
-	"malachite": "Hooked enemies are poisoned (3 stacks)",
-	"amethyst": "Hooked enemies are exposed for 2s",
+	"ruby": "Hooks burn for %d over 3s",
+	"sapphire": "Hooks chill, 40% slower",
+	"emerald": "Hooks siphon",
+	"topaz": "Hooks shock",
+	"malachite": "Hooks poison x3",
+	"amethyst": "Hooks expose for 2s",
 }
 
 ## ---- Staffs (Arcanist off-hand: right mouse casts, mouse wheel picks the scroll) ----
@@ -256,12 +256,12 @@ const SCROLLS := {
 }
 ## What each gem does in a staff.
 const STAFF_GEMS := {
-	"ruby": "Spells burn what they hit",
-	"sapphire": "Spells chill what they hit (40% slower)",
-	"emerald": "Spells siphon what they hit",
-	"topaz": "Spells charge what they hit",
-	"malachite": "Spells poison what they hit (2 stacks)",
-	"amethyst": "Spells expose what they hit for 1s",
+	"ruby": "Spells burn",
+	"sapphire": "Spells chill, 40% slower",
+	"emerald": "Spells siphon",
+	"topaz": "Spells shock",
+	"malachite": "Spells poison x2",
+	"amethyst": "Spells expose for 1s",
 }
 
 ## ---- Classes ----
@@ -332,18 +332,18 @@ const AFFIXES := {
 	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 	# amplifiers (synergy plan step 2): strengthen a status; Rare and up, on their own parts (AFFIX_SLOTS)
-	"burn_pct": ["+%d%% burn damage", 20.0, 40.0],
+	"burn_pct": ["Burn damage +%d%%", 20.0, 40.0],
 	"burn_time": ["Burns last +%.1fs", 1.0, 2.0],
-	"poison_pct": ["+%d%% poison damage", 20.0, 40.0],
-	"poison_cap": ["+%d poison stack cap", 3.0, 5.0],
+	"poison_pct": ["Poison damage +%d%%", 20.0, 40.0],
+	"poison_cap": ["Poison max stacks +%d", 3.0, 5.0],
 	"chill_pct": ["Chill slows +%d%% more", 10.0, 20.0],
 	"chill_time": ["Chill lasts +%.1fs", 1.0, 2.0],
-	"shock_pct": ["+%d%% shock damage", 20.0, 40.0],
-	"arc_range": ["Arcs reach +%.1fm", 1.0, 2.0],
+	"shock_pct": ["Shock damage +%d%%", 20.0, 40.0],
+	"arc_range": ["Shock arcs reach +%.1fm", 1.0, 2.0],
 	"heal_pct": ["Healing +%d%%", 15.0, 30.0],
-	"expose_time": ["Exposure lasts +%.1fs", 0.5, 1.0],
-	"expose_pct": ["+%d%% damage to exposed enemies", 10.0, 20.0],
-	"siphon_pct": ["+%d%% siphon damage", 20.0, 40.0],
+	"expose_time": ["Exposed lasts +%.1fs", 0.5, 1.0],
+	"expose_pct": ["Exposed enemies take +%d%%", 10.0, 20.0],
+	"siphon_pct": ["Siphon damage +%d%%", 20.0, 40.0],
 	"blood_cap": ["Blood shield holds +%d%% of max health", 5.0, 10.0],
 }
 ## Affixes that only roll on these part kinds (the amplifiers compete with defence and movement there).
@@ -392,29 +392,29 @@ const COMBO_AFFIXES := {
 	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
 	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
-	"c_ignite": {"text": "Finishers burn for %d%% of their damage", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_shock": {"text": "Flawless hits shock enemies within 3 m for %d%% of the hit", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_ignite": {"text": "Finishers burn for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_shock": {"text": "Flawless hits shock foes within 3 m for %d%%", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_weak": {"text": "Crits on exposed foes +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_chill": {"text": "Dodge counters chill what they hit (%d%% slower for 3 s)", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_chill": {"text": "Dodge counters chill, %d%% slower", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
 	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
 	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
-	"c_fin_ignite": {"text": "Finishers ignite for %d%% of the hit", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_dash_ignite": {"text": "Dash strike ignites for %d%% of the hit", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
-	"c_beat_poison": {"text": "Timed hits poison (%d stack)", "min": 1.0, "max": 1.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
-	"c_slide_poison": {"text": "Slide strike poisons (%d stacks)", "min": 3.0, "max": 3.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
-	"c_slide_chill": {"text": "Slide strike chills (%d%% slower for 3 s)", "min": 25.0, "max": 35.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
-	"c_counter_chill": {"text": "Counters chill (%d%% slower for 3 s)", "min": 25.0, "max": 35.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_dash_charge": {"text": "Dash strike charges what it hits for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
-	"c_jump_charge": {"text": "Jump strikes charge what they hit for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
+	"c_fin_ignite": {"text": "Finishers burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash_ignite": {"text": "Dash strikes burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
+	"c_beat_poison": {"text": "Timed hits poison x%d", "min": 1.0, "max": 1.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_slide_poison": {"text": "Slide strikes poison x%d", "min": 3.0, "max": 3.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
+	"c_slide_chill": {"text": "Slide strikes chill, %d%% slower", "min": 25.0, "max": 35.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
+	"c_counter_chill": {"text": "Counters chill, %d%% slower", "min": 25.0, "max": 35.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_dash_charge": {"text": "Dash strikes shock for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
+	"c_jump_charge": {"text": "Jump strikes shock for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
 	# Exposed and Siphon sources (Drayton, Dec 16 2026: like the other themes, only gems and these apply them)
-	"c_fin_expose": {"text": "Finishers expose what they hit for %.1fs", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_counter_expose": {"text": "Counters expose what they hit for %.1fs", "min": 1.5, "max": 2.5, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_jump_expose": {"text": "Jump strikes expose what they hit for %.1fs", "min": 1.0, "max": 2.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
-	"c_slide_siphon": {"text": "Slide strike siphons what it hits for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
-	"c_fin_siphon": {"text": "Finishers siphon what they hit for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
-	"c_counter_siphon": {"text": "Dodge counters siphon what they hit for %d s", "min": 4.0, "max": 4.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_fin_expose": {"text": "Finishers expose for %.1fs", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_counter_expose": {"text": "Counters expose for %.1fs", "min": 1.5, "max": 2.5, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_jump_expose": {"text": "Jump strikes expose for %.1fs", "min": 1.0, "max": 2.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
+	"c_slide_siphon": {"text": "Slide strikes siphon for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
+	"c_fin_siphon": {"text": "Finishers siphon for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_counter_siphon": {"text": "Dodge counters siphon for %ds", "min": 4.0, "max": 4.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
 }
 
 ## ---- Legendary properties (synergy plan steps 3-4; Drayton, Dec 15 2026: "implement the rest") ----
@@ -709,17 +709,19 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 	var out: Array[String] = []
 	var tb := kit_roles(before)
 	var ta := kit_roles(after)
-	for th in THEME_ORDER:
-		var rb: Dictionary = tb.get(th, {})
-		var ra: Dictionary = ta.get(th, {})
-		var name := "[color=%s]%s[/color]" % [_hex(theme_color(th)), THEMES[th].name]
-		for role in ROLE_ORDER:
-			# Drayton, Dec 17 2026: plain words, not source / boost / payoff
-			var verb: String = {"source": "causes", "boost": "boosts", "payoff": "legendary for"}[role]
-			if ra.has(role) and not rb.has(role):
-				out.append("[color=%s]+ %s[/color] %s" % [good, verb.capitalize() if role != "payoff" else "Legendary for", name])
-			elif rb.has(role) and not ra.has(role):
-				out.append("[color=%s]- No longer %s[/color] %s" % [bad, verb, name])
+	# Drayton, Dec 17 2026: the effect lines themselves ("+ Hits poison, 1.2/s a stack"), not
+	# "+ Causes Poison". Matched without their numbers, so a stronger roll of the same effect shows
+	# as one line with the old number beside it.
+	var lb := _effect_lines(before)
+	var la := _effect_lines(after)
+	for k in la:
+		if not lb.has(k):
+			out.append("[color=%s]+[/color] %s[color=%s]%s[/color]" % [good, role_bb(la[k][0], la[k][1]), good, la[k][2]])
+		elif lb[k][2] != la[k][2]:
+			out.append("%s%s  [color=#a8a2b4]was %s[/color]" % [role_bb(la[k][0], la[k][1]), la[k][2], _first_num(lb[k][2])])
+	for k in lb:
+		if not la.has(k):
+			out.append("[color=%s]-[/color] %s[color=%s]%s[/color]" % [bad, role_bb(lb[k][0], lb[k][1]), bad, lb[k][2]])
 	var xb := kit_reactions(tb)
 	var xa := kit_reactions(ta)
 	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
@@ -731,6 +733,22 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 			out.append("[color=%s]- Lose reaction: %s[/color]" % [bad, nm])
 	return out
 
+
+## A kit's status effect lines keyed by their text without numbers: key -> [theme, role, text].
+static func _effect_lines(kit: Dictionary) -> Dictionary:
+	var out := {}
+	var re := RegEx.create_from_string("[0-9.]+")
+	var ks := kit_status(kit)
+	for th in ks:
+		for l in ks[th]:
+			var key := "%s|%s|%s" % [th, l[0], re.sub(l[1], "#", true)]
+			if not out.has(key):
+				out[key] = [th, l[0], l[1]]
+	return out
+
+static func _first_num(t: String) -> String:
+	var m := RegEx.create_from_string("[0-9.]+%?s?").search(t)
+	return m.get_string() if m else ""
 
 ## ---- Inventory categories (Drayton, Dec 17 2026) ----
 ## Everything an item can change sorts into one of these (11 px outlined icons), with the same header in item tooltips and
@@ -758,6 +776,19 @@ static func cat_head_bb(cat: String, title: String = "", note: String = "") -> S
 	if note != "":
 		bb += "  [color=#8e889a]%s[/color]" % note
 	return bb
+
+## Each status as the verb its effect lines use (Drayton, Dec 17 2026: one plain sentence a line,
+## trigger first, the status as its verb: "Hits burn for 48%", "Slide strikes poison x3").
+const THEME_VERBS := {"burn": "burns", "poison": "poisons", "chill": "chills", "charge": "shocks",
+	"crit": "exposes", "blood": "siphons"}
+
+## The marker in front of a status line: a filled diamond applies the status, a hollow one boosts it,
+## a crown is a legendary. `dim` greys it (a gem's off-hand effect, listed under its weapon effect).
+static func role_bb(theme: String, role: String, dim: bool = false) -> String:
+	var col := "#6f6a7a" if dim else _hex(theme_color(theme))
+	if role == "legend":
+		return "[img=11x11 color=#ffb347]%s[/img] " % cat_icon("legend")
+	return "[img=9x9 color=%s]res://assets/ui/categories/%s.png[/img] " % [col, "role_off" if role == "boosts" else "role_on"]
 
 ## A source label: the slot's own caption ("shaft", "boots"); F1 test effects say "test".
 static func src_label(slot: String) -> String:
@@ -793,10 +824,10 @@ static func offhand_gem_text(item: Dictionary) -> String:
 static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 	var out: Array = []
 	if item.get("kind", "") == "gem" and GEM_THEMES.has(item.type):
-		var txt := ("In the off-hand: " + offhand_gem_text(item)) if slot == "sgem" else gem_hit_text(item)
+		var txt := offhand_gem_text(item) if slot == "sgem" else gem_hit_text(item)
 		out.append([GEM_THEMES[item.type][0], "causes", txt, ""])
 	if item.get("kind", "") == "scroll" and SCROLL_THEMES.has(item.type):
-		out.append([SCROLL_THEMES[item.type][0], "causes", "%s hits cause %s" % [SCROLLS[item.type].spell, THEMES[SCROLL_THEMES[item.type][0]].name], ""])
+		out.append([SCROLL_THEMES[item.type][0], "causes", "%s %s" % [SCROLLS[item.type].spell, THEME_VERBS[SCROLL_THEMES[item.type][0]]], ""])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
 			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", affix_line(a), ""])
@@ -1273,9 +1304,9 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		if l[1] == "legend":
 			continue
 		# just the effect, in its theme colour ("Siphon causes Siphons: ..." read as nonsense)
-		sx.append("[color=%s]%s[/color]" % [_hex(theme_color(l[0])), l[2]])
+		sx.append("%s[color=%s]%s[/color]" % [role_bb(l[0], l[1]), _hex(theme_color(l[0])), l[2]])
 	if item.kind == "gem" and gslot == "gem" and GEM_THEMES.has(item.type):
-		sx.append("[color=%s]In the off-hand: %s[/color]" % [dim, offhand_gem_text(item)])
+		sx.append("%s[color=%s]%s[/color]" % [role_bb(GEM_THEMES[item.type][0], "causes", true), dim, offhand_gem_text(item)])
 	if not plain.is_empty():
 		st.append("[color=%s]%s[/color]" % [good, ", ".join(plain)])
 	var secs := [["stats", st], ["move", mv], ["combo", cb], ["status", sx], ["ability", fx]]
