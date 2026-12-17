@@ -59,6 +59,9 @@ var _turn_text := ""             # Claude's text in the reply in progress
 var _fix_before: Dictionary = {} # project snapshot taken before a Fix reply
 var _fixes: Array = []           # [{before, changed}] newest last, for Undo
 var _restart_after_turn := false
+var _busy_since := 0             # Time.get_ticks_msec() when the reply in progress started
+var _activity := "Thinking"      # what Claude is doing now, for the status line
+const QUIET_WARN := 90           # seconds with no output before suggesting Stop
 
 
 func _ready() -> void:
@@ -95,6 +98,26 @@ func _exit_tree() -> void:
 
 func _process(_delta: float) -> void:
 	_claude.poll()
+	if _claude.busy:
+		_show_working()
+
+
+## While Claude works: an animated status line in the panel, and the same line at the top of
+## the screen when the panel is closed, so it's always clear whether it's still going.
+func _show_working() -> void:
+	var now := Time.get_ticks_msec()
+	var secs := int((now - _busy_since) / 1000.0)
+	var quiet := int((now - _claude.last_output_ms) / 1000.0)
+	var line := "%s%s  %ds" % [_activity, ".".repeat(1 + int(now / 400.0) % 3), secs]
+	var col := C_ACCENT
+	if quiet >= QUIET_WARN:
+		line = "No word from Claude for %ds. Press Stop if it seems stuck." % quiet
+		col = C_BAD
+	_status.text = line
+	_status.add_theme_color_override("font_color", col)
+	_toast.text = "Claude: %s   (F2)" % line
+	_toast.add_theme_color_override("font_color", col)
+	_toast.visible = not _root.visible
 
 
 func _input(event: InputEvent) -> void:
@@ -142,7 +165,10 @@ func close() -> void:
 
 func _send() -> void:
 	var t := _entry.text.strip_edges()
-	if t == "" or _claude.busy:
+	if t == "":
+		return
+	if _claude.busy:
+		_say_dim("Claude is still working on your last message. Wait for it, or press Stop.")
 		return
 	if not _ensure_claude():
 		return
@@ -158,6 +184,8 @@ func _send() -> void:
 		_fix_before = _reload.snapshot()
 	_claude.mode = mode
 	if _claude.send(msg):
+		_busy_since = Time.get_ticks_msec()
+		_activity = "Thinking"
 		_set_busy(true, "Thinking...")
 
 
@@ -212,9 +240,7 @@ func _set_mode(m: String) -> void:
 func _on_text(t: String) -> void:
 	_turn_text += t + "\n"
 	_say("[color=#%s]Claude:[/color] %s" % [C_ACCENT.to_html(false), _esc(t.strip_edges())])
-	if not _root.visible:
-		_toast.text = "Claude replied (F2)"
-		_toast.visible = true
+	_activity = "Still working"
 
 
 func _on_tool(tool_name: String, detail: String) -> void:
@@ -222,7 +248,7 @@ func _on_tool(tool_name: String, detail: String) -> void:
 	var verb: String = {"Read": "Reading", "Grep": "Searching", "Glob": "Listing", "Edit": "Editing", "Write": "Writing"}.get(tool_name, "")
 	var shown := ("%s %s" % [verb, detail]) if verb != "" else ("Using %s %s" % [tool_name.get_slice("__", 2) if tool_name.begins_with("mcp__") else tool_name, detail])
 	_say_dim("  - " + _esc(shown.strip_edges()))
-	_status.text = shown.strip_edges().left(48)
+	_activity = shown.strip_edges().left(40)
 
 
 func _on_turn_done(d: Dictionary) -> void:
@@ -239,8 +265,10 @@ func _on_failed(message: String) -> void:
 	_finish_turn({})
 
 
-func _finish_turn(_d: Dictionary) -> void:
+func _finish_turn(d: Dictionary) -> void:
 	_set_busy(false)
+	var ok: bool = not d.is_empty() and not d.get("is_error", false) and str(d.get("subtype", "success")) == "success"
+	_notify("Claude replied (F2)" if ok else "Claude stopped with an error (F2)", C_GOOD if ok else C_BAD)
 	if _turn_mode == "fix" and not _fix_before.is_empty():
 		_apply_fix()
 	_fix_before = {}
@@ -254,6 +282,13 @@ func _finish_turn(_d: Dictionary) -> void:
 	if _restart_after_turn:
 		_restart_after_turn = false
 		_claude.stop()      # picks up newly found Jira tools on the next message
+
+
+## A note at the top of the screen while the panel is closed; it stays until the panel opens.
+func _notify(text: String, col: Color) -> void:
+	_toast.text = text
+	_toast.add_theme_color_override("font_color", col)
+	_toast.visible = not _root.visible
 
 
 func _apply_fix() -> void:
@@ -555,7 +590,13 @@ func _build_ui() -> void:
 	_toast = _label("", 9, C_ACCENT)
 	_toast.anchor_left = 0.5
 	_toast.anchor_right = 0.5
-	_toast.offset_top = 4
+	_toast.offset_top = 30          # under the floor bar
+	var tb := StyleBoxFlat.new()
+	tb.bg_color = Color(0.06, 0.05, 0.09, 0.85)
+	tb.border_color = Color(0.35, 0.3, 0.45)
+	tb.set_border_width_all(1)
+	tb.set_content_margin_all(3)
+	_toast.add_theme_stylebox_override("normal", tb)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.visible = false
 	add_child(_toast)

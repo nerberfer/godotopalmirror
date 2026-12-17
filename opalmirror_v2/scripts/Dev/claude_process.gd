@@ -25,6 +25,11 @@ var session_id := ""          # filled from the first "init" line; kept across r
 var mode := "ask"             # "ask" or "fix"
 var extra_allow: Array = []   # MCP tool names / server prefixes to allow (Jira)
 var busy := false             # a reply is in progress
+var last_output_ms := 0       # Time.get_ticks_msec() of the last line Claude Code wrote
+
+const LOG_PATH := "user://claude_console.log"   # raw output, for troubleshooting
+const LOG_MAX := 2_000_000
+var _log: FileAccess = null
 
 var _pipe: Dictionary = {}
 var _out := PackedByteArray()
@@ -67,6 +72,8 @@ func start() -> bool:
 			args.insert(0, "/c")
 			args.insert(0, "/d")
 			path = "cmd.exe"
+	_open_log()
+	_write_log("== start %s %s" % [path, " ".join(args)])
 	_pipe = OS.execute_with_pipe(path, args, false)
 	if _pipe.is_empty():
 		failed.emit("Could not start Claude Code at: " + exe)
@@ -89,6 +96,7 @@ func stop() -> void:
 			OS.kill(pid)
 	_pipe = {}
 	busy = false
+	_write_log("== stopped")
 
 
 ## Sends one user message. Returns false if the process isn't running.
@@ -102,7 +110,9 @@ func send(message: String) -> bool:
 	var f: FileAccess = _pipe.stdio
 	f.store_string(line + "\n")
 	f.flush()
+	_write_log(">> " + message.left(300).replace("\n", " / "))
 	busy = true
+	last_output_ms = Time.get_ticks_msec()
 	return true
 
 
@@ -122,11 +132,14 @@ func poll() -> void:
 		if _pipe.is_empty():
 			return      # a handler stopped the process
 	if not _err.is_empty():
-		_err_text += _err.get_string_from_utf8()
+		var e := _err.get_string_from_utf8()
+		_write_log("stderr: " + e.strip_edges())
+		_err_text += e
 		_err.clear()
 		if _err_text.length() > 4000:
 			_err_text = _err_text.right(4000)
 	if not OS.is_process_running(_pipe.pid):
+		_write_log("== process exited (busy=%s)" % busy)
 		var was_busy := busy
 		_pipe = {}
 		busy = false
@@ -148,7 +161,11 @@ func _read_into(f: FileAccess, buf: PackedByteArray) -> void:
 
 func _handle(line: String) -> void:
 	line = line.strip_edges()
-	if line == "" or not line.begins_with("{"):
+	if line == "":
+		return
+	last_output_ms = Time.get_ticks_msec()
+	_write_log("<< " + line.left(2000))
+	if not line.begins_with("{"):
 		return
 	var d = JSON.parse_string(line)
 	if typeof(d) != TYPE_DICTIONARY:
@@ -174,6 +191,24 @@ func _handle(line: String) -> void:
 		"result":
 			busy = false
 			turn_done.emit(d)
+
+
+func _open_log() -> void:
+	if _log:
+		return
+	var exists := FileAccess.file_exists(LOG_PATH)
+	_log = FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if exists else FileAccess.WRITE)
+	if _log and _log.get_length() > LOG_MAX:
+		_log = FileAccess.open(LOG_PATH, FileAccess.WRITE)
+	if _log:
+		_log.seek_end()
+
+
+func _write_log(text: String) -> void:
+	if _log == null:
+		return
+	_log.store_line("[%s] %s" % [Time.get_time_string_from_system(), text])
+	_log.flush()
 
 
 static func _tool_detail(input) -> String:

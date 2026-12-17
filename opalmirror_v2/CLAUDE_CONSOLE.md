@@ -61,8 +61,10 @@ You can also set the environment variable `CLAUDE_CONSOLE_CLAUDE_PATH` instead o
 | **New chat** | starts a fresh conversation. |
 | **Stop** | interrupts Claude. |
 
-You can close the console while Claude works and keep playing. A note at the top of the screen tells
-you when Claude replies.
+While Claude works, the panel's status line shows what it's doing and for how long ("Reading
+player.gd... 12s"). You can close the console and keep playing: the same line stays at the top of the
+screen, under the floor bar, and turns into "Claude replied (F2)" (or a red error note) when it's done.
+If Claude writes nothing for 90 seconds, the line turns red and suggests pressing Stop.
 
 Claude never fixes things on its own. In Ask mode it explains what's wrong and suggests switching to
 Fix. In Jira it only looks up, creates or comments on issues when you ask it to.
@@ -112,6 +114,7 @@ script open, it may ask whether to reload it from disk; choose reload.
 | "not signed in" / authentication error | Run `claude` in a terminal and sign in again. |
 | Claude says it can't reach Jira | Check the Atlassian connector on claude.ai and `claude mcp list`. The console allows the usual connector names; if yours differs, the console learns the real name from Claude's tool list on the first message and allows it from the next one (it's saved as `mcp_allow`). You can also add the name there by hand: `mcp__` followed by the server name from `claude mcp list` with spaces and dots turned into `_`. |
 | F2 does nothing | The game must be started from the Godot editor. Check the Output panel for errors from `scripts/Dev/claude_console.gd`. |
+| Something seems stuck or broken | Everything Claude Code sends and receives is logged in `%APPDATA%\Godot\app_userdata\opalmirror v2\claude_console.log`. Share the end of that file when reporting a problem with the console. |
 | "Fix not applied: ... doesn't compile" | Ask Claude to fix the error (the message box is pre-filled), or press Undo fix. |
 
 ---
