@@ -10,7 +10,7 @@ extends SceneTree
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
 ## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
-## QA_MOVEHOVER=n hovers combo move chip n (0 Dash .. 3 Encore).
+## QA_TAB=stats|move|status|combo (with QA_INVENTORY=1) opens that Character tab.
 ## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
 ## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
@@ -63,20 +63,23 @@ func _process(_d: float) -> bool:
 		for i in items.size():
 			g.bag[i] = items[i]
 		g.recalc()
-	if _f == _shot_at - 5 and (OS.get_environment("QA_ITEMS") != "" or OS.get_environment("QA_MOVEHOVER") != ""):
+	if _f == _shot_at - 6 and OS.get_environment("QA_TAB") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
 			if inv != null:
-				if OS.get_environment("QA_MOVEHOVER") != "":   # hover combo move chip n (0 dash .. 3 encore)
-					var mc = inv._chips[int(OS.get_environment("QA_MOVEHOVER"))][0]
-					mc.get_viewport().warp_mouse(mc.get_global_rect().get_center())
-					mc.mouse_entered.emit()
-				elif OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first reaction instead
+				inv._set_tab(OS.get_environment("QA_TAB"))
+	if _f == _shot_at - 5 and OS.get_environment("QA_ITEMS") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null:
+				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first reaction instead
 					var chip = inv._kit_rx.get_child(0)
 					chip.get_viewport().warp_mouse(chip.get_global_rect().get_center())
 					chip.mouse_entered.emit()
-				else:
-					inv._on_hover(inv._bag[int(OS.get_environment("QA_HOVER"))])
+				elif OS.get_environment("QA_HOVER") != "":
+					var bs = inv._bag[int(OS.get_environment("QA_HOVER"))]
+					bs.get_viewport().warp_mouse(bs.get_global_rect().get_center())
+					inv._on_hover(bs)
 	if _f == _shot_at - 30 and OS.get_environment("QA_F1TAB") != "":
 		for n in get_nodes_in_group("HUD"):
 			var sb = n.get("_sandbox_ui")
