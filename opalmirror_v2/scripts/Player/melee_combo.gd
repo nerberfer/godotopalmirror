@@ -955,7 +955,7 @@ func _cue_vol() -> float:
 
 
 ## Display names for the moves (combo popups and the string list).
-const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "wide": "Haymaker",
+const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "upswing": "Upswing", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
 	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram",
 	"fall_thrust": "Falling cut"}

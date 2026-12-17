@@ -126,15 +126,28 @@ SWINGS = {
         (0.66, (62, 24), (0.17, -0.25, -1.35), 8),   # impact on the crosshair
         (1.0, (85, 26), (0.14, -0.48, -1.4), 8),      # carried on down
     ]},
+    # Upswing: dropped across low on the left, then hauled up and across backhand through the crosshair to the high
+    # right, where the haymaker winds up.
+    "upswing": {"from_rest": True, "whip": True, "head": "maul", "palm": (0.0, -1.0, 0.0), "elbow": 0.45, "wrist": 160.0,
+                "grip_w": 1000, "wrist_at": [(0.32, 0, -22), (0.5, 0, -15), (0.68, 0, 15), (1.0, 0, 28)],   # the head trails the wrist, then is thrown up ahead of it
+                "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.32, ("dir", -110, 0), (-0.14, -0.27, -1.08), 8),    # palm down, the head dropped right across to the low left
+        (0.46, ("dir", -78, 5), (0.02, -0.27, -1.28), 8),
+        (0.58, ("dir", -30, 16), (0.2, -0.21, -1.36), 8),      # up through the crosshair at full reach
+        (0.72, ("dir", 0, 34), (0.36, -0.15, -1.3), 8),
+        (0.86, ("dir", 12, 50), (0.44, -0.09, -1.22), 8),
+        (1.0, ("dir", 18, 58), (0.47, -0.07, -1.16), 8),       # carried up high on the right, where the haymaker winds up
+    ]},
     # Haymaker: drawn back out to the right with the elbow wide, then the whole arm hauls the mace flat across through
     # the crosshair on one plane, the head leading, and on round to the left.
     "wide": {"whip": True, "palm": (-0.55, 0.55, 0.6), "palm_w": 600,   # the palm behind the haft, facing the way it swings: the head rides above the hand
-             "head": "maul", "after": "slam", "wrist": 60.0, "elbow": 1.1, "elbow_up": -0.7, "cock": 0.24,
+             "head": "maul", "after": "upswing", "wrist": 60.0, "elbow": 1.1, "elbow_up": -0.7, "cock": 0.24,
              "strike": 0.7, "fill": 0.05, "hold": 1500, "grip_w": 1500,
              "wrist_at": [(0.24, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)],   # laid back by the head's weight, let go through the hit
              "bend_at": [(0.24, 105), (0.62, 50), (1.0, 95)],                               # the elbow drives out into it and folds after
              "keys": [
-        (0.0, (85, 26), (0.14, -0.48, -1.4), 8),
+        (0.0, ("dir", 18, 58), (0.47, -0.07, -1.16), 8),
         (0.24, ("dir", 32, 40), (0.54, -0.28, -1.08), 8),
         (0.45, ("dir", 26, 37), (0.38, -0.29, -1.3), 8),
         (0.58, ("dir", -5, 33), (0.18, -0.28, -1.38), 8),
@@ -343,13 +356,13 @@ SWINGS = {
         (0.34, ("dir", 25, 70), (0.26, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # lifted over the right shoulder
         (0.5, ("dir", 5, 45), (0.16, 0.04, -1.3), 1000, (0.0, -0.8, -0.6)),        # over the top, point first
         (0.62, ("dir", -5, 15), (0.08, -0.1, -1.25), 1500, (0.0, -1.0, -0.1)),     # down through the crosshair, point straight down
-        (0.74, ("dir", -5, -5), (0.1, -0.22, -1.2), 1500, (0.0, -1.0, 0.1)),
-        (1.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 400, (0.0, -0.9, 0.4)),        # hooked in and drawn back to the right hip
+        (0.74, ("dir", -6, -12), (0.08, -0.26, -1.22), 1500, (0.0, -1.0, 0.1)),
+        (1.0, ("dir", -6, -32), (0.1, -0.44, -1.2), 400, (0.0, -0.9, 0.4)),        # carried straight on down below the view
     ]},
     # Crescent: from the hip the sickle swings out level on the right and comes through in one wide flat forehand
     # sweep across the whole front, the inner edge leading all the way.
     "crescent": {"finisher": True, "head": "sickle", "after": "reap", "turn": [(0.0, -270.0), (0.3, -360.0)], "palm": (0.1, 0.9, 0.4), "elbow": 0.9, "elbow_up": -0.6, "cock": 0.3, "strike": 0.76, "fill": 0.05, "keys": [
-        (0.0, ("dir", 5, -12), (0.22, -0.3, -1.12), 100),
+        (0.0, ("dir", -6, -32), (0.1, -0.44, -1.2), 100),
         (0.15, ("dir", 34, 0), (0.33, -0.2, -1.17), 60, (-0.6, 0.0, -0.8)),
         (0.3, ("dir", 62, 10), (0.44, -0.12, -1.2), 60, (-0.6, 0.0, -0.8)),       # right out wide on the right, level
         (0.42, ("dir", 38, 10), (0.36, -0.12, -1.28), 150, (-0.9, 0.0, -0.4)),
