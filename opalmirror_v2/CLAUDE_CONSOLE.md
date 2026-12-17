@@ -1,0 +1,142 @@
+# In-game Claude console
+
+Press **F2** while playing from the Godot editor to open a chat with Claude without leaving the game.
+You can report a bug, ask questions about the code, look things up in Jira, or ask Claude to fix
+something and see the fix in the running game.
+
+It uses **Claude Code on your own PC, signed in with your own Claude account**. There's no API key
+in the game or the repo, and no Jira token: Jira access comes from the Atlassian connector on your
+Claude account. Each tester (Drayton, Noah, anyone else) sets it up once on their own machine, and
+their usage counts against their own Claude plan.
+
+The console only turns on when the game is started from the Godot editor (F5 / F6). It is inactive in
+exported builds and in the headless QA tools.
+
+---
+
+## One-time setup (each person, on their own PC)
+
+1. **Godot 4.8.** Open `opalmirror_v2/project.godot` in Godot 4.8. Older versions run the console but
+   can't capture game output for reports (that needs 4.5+).
+2. **Install Claude Code** using the Windows instructions at
+   <https://code.claude.com/docs/en/setup>. The native installer puts `claude.exe` in
+   `%USERPROFILE%\.local\bin`, which the console finds by itself. An npm install also works.
+3. **Sign in once.** Open a terminal (PowerShell), run `claude`, and sign in with **your own**
+   Claude account (Pro, Max or a team plan; connectors in Claude Code need a paid plan). Then type
+   `/exit`. The game reuses this sign-in, so you never sign in from inside the game.
+4. **Connect Jira (optional but recommended).** On claude.ai go to
+   [Settings → Connectors](https://claude.ai/customize/connectors) and connect **Atlassian**, signing
+   in with your own Atlassian account that can see the **KAN** project. Claude Code picks up claude.ai
+   connectors automatically. To check it, run `claude mcp list` in a terminal: Atlassian should show
+   as connected.
+5. **Play.** Open the project in Godot, press **F5**, and press **F2** in game.
+
+That's all. Nothing in the repo needs editing per person.
+
+### Settings file (only if something isn't found)
+
+The console keeps a small settings file at
+`%APPDATA%\Godot\app_userdata\opalmirror v2\claude_console.cfg`:
+
+```ini
+[console]
+claude_path="C:/Users/you/somewhere/claude.exe"   ; only if claude isn't found automatically
+mcp_allow=["mcp__claude_ai_Atlassian"]            ; filled in by the console itself, see below
+```
+
+You can also set the environment variable `CLAUDE_CONSOLE_CLAUDE_PATH` instead of `claude_path`.
+
+---
+
+## Using it
+
+| | |
+|---|---|
+| **F2** | open / close (the game pauses while it's open). **Esc** also closes it. |
+| **Ask** | default mode. Claude reads the project and can use Jira, but **can't change any file**. |
+| **Fix** | Claude may edit project files. Only switch to this when you want a change made. |
+| **Attach report** | on for the first message after each time you open the console: sends a screenshot, the run state (floor, floor seed, class, gear, position, nearest enemies) and the last game output and errors. Untick it for follow-ups. |
+| **Reload floor** | rebuilds the current floor with the same layout and theme, keeping your run (gear, level, health). Use it after fixes to scenes or level generation. |
+| **Undo fix** | puts back the files exactly as they were before Claude's last fix and reloads them. Press it again to undo older fixes. |
+| **New chat** | starts a fresh conversation. |
+| **Stop** | interrupts Claude. |
+
+You can close the console while Claude works and keep playing. A note at the top of the screen tells
+you when Claude replies.
+
+Claude never fixes things on its own. In Ask mode it explains what's wrong and suggests switching to
+Fix. In Jira it only looks up, creates or comments on issues when you ask it to.
+
+### What shows up live after a fix
+
+When a Fix reply finishes, the console finds every file Claude changed, compile-checks the changed
+scripts in a separate headless Godot, and only then reloads them into the running game. If any of them
+fail to compile, nothing is reloaded and the error is shown (ask Claude to fix it, or press Undo fix).
+
+| Change | Live? |
+|---|---|
+| Function logic in a `.gd` script | Yes, right away. Nodes keep their current values. |
+| Constants and numbers read at runtime (damage, timings, drop rates) | Yes. |
+| Shaders (`.gdshader`) | Yes. |
+| A new variable in a script | Partly: existing nodes get the type's default (0, null) instead of its initial value. |
+| Code in `_ready()`, `_init()` or `@onready` | Only for nodes created after the fix: **Reload floor**. |
+| Scenes, resources (`.tscn`, `.tres`), level generation | **Reload floor**. |
+| `project.godot`, new assets, autoload changes | Restart the game. Claude is told not to touch these. |
+| Exported `.exe` builds | Never: the console is off there. |
+
+Claude ends each fix with `RELOAD: live`, `RELOAD: floor` or `RELOAD: restart`, and the console
+highlights the right button.
+
+**Fixes are not committed.** They are ordinary edits in your working copy: review them with
+`git diff` (or GitHub Desktop) and commit what you want to keep. If the Godot editor has a changed
+script open, it may ask whether to reload it from disk; choose reload.
+
+---
+
+## Privacy and safety
+
+- Reports (screenshots, state, output) are saved in `opalmirror_v2/.claude_reports/` (git-ignored,
+  last 20 kept) so Claude can open the screenshot. They're sent to Claude only with your message.
+- Claude runs with a fixed tool list: in Ask mode only Read, Grep and Glob (plus Jira); in Fix mode
+  also Edit and Write. It has **no shell**, so it can't run commands, install anything or use git.
+  Anything else is denied automatically (`--permission-mode dontAsk`).
+- Claude's instructions for the console are in `tools/claude_console/system_prompt.md`.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Claude Code isn't installed, or wasn't found" | Check `claude --version` works in a new terminal. If it does but the game can't find it, set `claude_path` in the settings file above. |
+| "not signed in" / authentication error | Run `claude` in a terminal and sign in again. |
+| Claude says it can't reach Jira | Check the Atlassian connector on claude.ai and `claude mcp list`. The console allows the usual connector names; if yours differs, the console learns the real name from Claude's tool list on the first message and allows it from the next one (it's saved as `mcp_allow`). You can also add the name there by hand: `mcp__` followed by the server name from `claude mcp list` with spaces and dots turned into `_`. |
+| F2 does nothing | The game must be started from the Godot editor. Check the Output panel for errors from `scripts/Dev/claude_console.gd`. |
+| "Fix not applied: ... doesn't compile" | Ask Claude to fix the error (the message box is pre-filled), or press Undo fix. |
+
+---
+
+## For Claude Code: setup checklist
+
+If a person asks you (Claude Code, on their PC) to set this up, check in this order and report what's
+missing. Don't edit project files for setup: everything here is per machine.
+
+1. `claude --version` runs (Claude Code installed and on PATH, or note its full path).
+2. The person is signed in with their own claude.ai account (`claude -p "hi"` answers).
+3. `claude mcp list` shows an Atlassian connector as connected. If not, they connect it at
+   claude.ai → Settings → Connectors; it can't be done from the terminal with a token, by design.
+4. Godot 4.8 is installed and the project opens without errors.
+5. If `claude` lives somewhere unusual, write its path to `claude_path` in
+   `%APPDATA%\Godot\app_userdata\opalmirror v2\claude_console.cfg` (section `[console]`).
+
+## How it works (for developers)
+
+| File | Role |
+|---|---|
+| `scripts/Dev/claude_console.gd` | Autoload `ClaudeConsole`: the F2 panel, reports, Ask/Fix modes, undo |
+| `scripts/Dev/claude_process.gd` | Runs `claude -p --input-format stream-json --output-format stream-json` and parses its output. Changing mode restarts it with `--resume`, so the conversation continues with a different tool list |
+| `scripts/Dev/live_reload.gd` | Snapshots the project's text files before a fix, finds what changed, compile-checks, reloads (`GDScript.reload(true)`), and restores for undo |
+| `scripts/Dev/console_logger.gd` | Keeps recent game output and errors (Godot 4.5+ `Logger`) |
+| `tools/claude_console/compile_check.gd` | Headless compile check used before reloading |
+| `tools/claude_console/system_prompt.md` | Extra instructions given to Claude in the console |
+| `Game.replay_floor()`, `Game.floor_seed` | Rebuild the current floor from its seed (also handy for bug reports) |

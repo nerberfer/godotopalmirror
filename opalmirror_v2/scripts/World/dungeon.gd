@@ -101,15 +101,23 @@ func _ready() -> void:
 	elif Game.sandbox:
 		gen.make_sandbox_hub()
 	else:
-		gen.generate(Game.floor_num, debug_seed)
+		var seed_value := debug_seed
+		if Game.replay_seed >= 0:     # dev: rebuild this floor's layout (Game.replay_floor)
+			seed_value = Game.replay_seed
+		gen.generate(Game.floor_num, seed_value)
 		# never ship a 1-room floor, and make sure one room is roomy enough for the vault
 		for k in 30:
 			if gen.rooms.size() >= 3 and not _vault_candidates().is_empty():
 				break
 			gen.generate(Game.floor_num)
+		Game.floor_seed = gen.last_seed
 	_pick_tall_rooms()
 	# floor theme: textures, light, fog (never the same as the previous floor)
 	var ti := Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)
+	if Game.replay_seed >= 0 and Game.floor_theme >= 0 and not Game.sandbox:
+		ti = Game.floor_theme       # a rebuilt floor keeps its theme too
+	Game.replay_seed = -1
+	Game.floor_theme = ti
 	Game.last_theme = ti
 	theme = LevelTheme.THEMES[ti]
 	Sfx.play_ambience(String(theme.get("id", "")))
@@ -1791,6 +1799,9 @@ var ruin_props: RuinProps = null
 ## a few enemies in the fight rooms, and an FPS readout.
 func _ready_ruin() -> void:
 	var ti := Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)
+	if Game.replay_seed >= 0 and Game.floor_theme >= 0 and not Game.sandbox:
+		ti = Game.floor_theme       # a rebuilt floor keeps its theme too (Game.replay_floor)
+	Game.floor_theme = ti
 	Game.last_theme = ti
 	theme = LevelTheme.THEMES[ti]
 	Sfx.play_ambience(String(theme.get("id", "")))
@@ -1801,6 +1812,12 @@ func _ready_ruin() -> void:
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
+	if Game.replay_seed >= 0:
+		seed_v = Game.replay_seed     # dev: rebuild this floor (Game.replay_floor)
+	elif seed_v < 0:
+		seed_v = randi() % 2147483647   # pick a seed we can report, so this floor can be rebuilt
+	Game.replay_seed = -1
+	Game.floor_seed = seed_v
 	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num, seed_v)
 	if seed_v >= 0:
 		print("Ruin floor %d: seed %d, %d rooms" % [Game.floor_num, seed_v, n_rooms])   # replayable

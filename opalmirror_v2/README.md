@@ -5,6 +5,10 @@ The game renders at 480x270 (16:9) and expands to fill any screen shape, so ther
 Open this folder in **Godot 4.4** (Import → select `project.godot`) and press F5.
 The first open takes a little while because Godot imports all the textures.
 
+## In-game Claude console (dev)
+Running from the editor, press **F2** to report a bug or ask Claude about the code mid-run, and have it
+make fixes that reload into the running game. Setup (each tester, once): see [CLAUDE_CONSOLE.md](CLAUDE_CONSOLE.md).
+
 ## Menu & sandbox
 The game opens on a title screen: **Start Run**, **Sandbox**, or **Quit**. The Sandbox is one big arena with no
 floors. Press **F1** there to build any weapon (head / haft / gem / rarity), spawn any enemy (optionally as an Elite
@@ -30,6 +34,7 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | R | skill tree: spend the points you get from levelling up |
 | E | interact: trade with a merchant, step through the awakened mirror |
 | F1 | sandbox test panel (Sandbox only) |
+| F2 | Claude console (only when running from the Godot editor; see CLAUDE_CONSOLE.md) |
 | Ctrl / C | slide (always available; hold while landing to slide out of a jump; keep holding to stay crouched) |
 | W into a ledge (airborne) | mantle: grab a ledge up to ~0.9 m above your feet and pull up (always available) |
 | Shift | dash, on the ground or once in mid-air (1 s cooldown). Forward and sideways only; the Guardian can also dash backward |

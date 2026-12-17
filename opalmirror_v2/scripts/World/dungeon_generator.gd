@@ -27,6 +27,7 @@ static func great_count(floor_num: int) -> int:
 const DIRS4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var rng := RandomNumberGenerator.new()
+var last_seed := -1    # the seed of the last generate() call
 
 var cells: Dictionary = {}            # Vector2i -> true (all floor)
 var rooms: Array[Rect2i] = []         # bounding rects
@@ -62,10 +63,10 @@ func _reset() -> void:
 
 
 func generate(floor_num: int, seed_value: int = -1) -> void:
-	if seed_value >= 0:
-		rng.seed = seed_value
-	else:
-		rng.randomize()
+	if seed_value < 0:
+		seed_value = randi()    # pick a seed we can report, so this layout can be rebuilt
+	last_seed = seed_value
+	rng.seed = seed_value
 	_reset()
 
 	var target: int = mini(6 + floor_num, 13)
