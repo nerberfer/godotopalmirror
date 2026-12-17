@@ -58,6 +58,9 @@ var floor_hurt := false         # lost health on this floor: no opal chest (Play
 var dev_effects := {"props": {}, "affix": {}}
 var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
+var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
+var floor_theme: int = -1       # LevelTheme index of the current floor
+var replay_seed: int = -1       # dev: >= 0 makes the next floor load rebuild this layout
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
 var level: int = 1
@@ -814,6 +817,13 @@ func next_floor() -> void:
 	if not sandbox:
 		roll_shop_floor()
 	_record_best()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+## Dev (Claude console): rebuild the current floor with the same layout and theme,
+## keeping the run (gear, health, level). Used after a live fix that needs a fresh floor.
+func replay_floor() -> void:
+	replay_seed = floor_seed
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 

@@ -23,6 +23,7 @@ boot_splash/show_image=false
 
 Game="*res://scripts/Important/game.gd"
 Sfx="*res://scripts/Audio/sfx.gd"
+ClaudeConsole="*res://scripts/Dev/claude_console.gd"
 
 [display]
 
