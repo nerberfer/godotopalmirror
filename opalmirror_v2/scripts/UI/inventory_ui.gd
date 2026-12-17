@@ -73,6 +73,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
 		if _hover and _hover.item != null:
 			_show_popup(_hover)
+	# typing in a text field (the Claude console) must not salvage or reforge
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
 	if event.is_action_pressed("reforge") and not event.is_echo():
 		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
 			var why := Game.reforge_item(_hover.item)
