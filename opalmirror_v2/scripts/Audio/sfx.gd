@@ -31,6 +31,7 @@ const SOUNDS := {
 	"hit_stone": [[F + "combat/hit_stone.wav"], -1.0, 0.07],
 	"crit_hit": [[F + "combat/crit_hit.wav"], -3.0, 0.04],
 	"glance": [[F + "combat/hit_stone.wav"], -2.0, 0.08],
+	"glance_thunk": [[F + "combat/glance_thunk.wav"], 1.0, 0.06],   # a Glance hit: the blade bounces off (make_combo_sfx.py)
 	"spatter": [[L + "spatter_1.wav", L + "spatter_2.wav", L + "spatter_3.wav"], -10.0, 0.1],
 	"block": [[F + "combat/block.wav"], -2.0, 0.05],
 	"perfect_block": [[F + "combat/perfect_block.wav"], 0.0, 0.03],

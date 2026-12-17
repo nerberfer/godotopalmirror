@@ -1404,7 +1404,11 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		if hit_sound != "":
 			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
 			var heavy := hit_sound == "hit_heavy"
-			Sfx.play_at(Sfx.hit_sound(enemy), contact, sound_db + (2.0 if heavy else 0.0), 0.88 if heavy else 1.0)
+			# a Glance thunks instead (Drayton, Dec 17 2026); MeleeCombo already takes 5 dB off a
+			# Glance's sound_db, so give that back here
+			var glanced := int(melee_slash.get("grade", 1)) == 0
+			Sfx.play_at("glance_thunk" if glanced else Sfx.hit_sound(enemy), contact,
+					sound_db + (5.0 if glanced else (2.0 if heavy else 0.0)), 1.0 if glanced else (0.88 if heavy else 1.0))
 			if crit:
 				Sfx.play_at("crit_hit", contact, sound_db)
 	elif hit_sound != "" and not enemy.is_dead:
