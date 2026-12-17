@@ -86,26 +86,26 @@ SWINGS = {
     ]},
     # Hatchet movement attacks. Running cut (dash): held out level on the right as you run in, chopped flat across them
     # at chest height, the bit leading, and carried round behind on the left.
-    "running_cut": {"rear": (("dir", 42, 5), (0.52, -0.07, -1.02), 600, (-0.6, 0.0, -0.8)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05,
+    "running_cut": {"rear": (("dir", 60, 5), (0.57, -0.07, -0.98), 600, (-0.5, 0.0, -0.87)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05,
                     "turn": [(0.0, 0.0), (0.28, 30.0)],     # let round a little in the fist as it is drawn back, so the head lies flat to the ground through the cut
                     "hold": 1500, "grip_w": 1500, "wrist_at": [(0.28, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)], "bend_at": [(0.28, 105), (0.62, 50), (1.0, 90)], "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.28, ("dir", 40, 3), (0.5, -0.08, -1.08), 600, (-0.6, 0.0, -0.8)),       # drawn back level on the right, close in, the wrist laid back
-        (0.48, ("dir", 30, 3), (0.36, -0.08, -1.28), 600, (-0.9, 0.0, -0.4)),      # the hand drives in first
-        (0.6, ("dir", -12, 3), (0.17, -0.07, -1.36), 600, (-1.0, 0.0, 0.0)),       # flat across the crosshair, the arm out long, the haft and the bit both level
-        (0.74, ("dir", -52, 3), (-0.02, -0.07, -1.28), 600, (-0.8, 0.0, 0.6)),
-        (1.0, ("dir", -78, 3), (-0.14, -0.07, -1.16), 600, (-0.3, 0.0, 0.95)),     # carried level round to the left, the hand kept clear of the shield
+        (0.28, ("dir", 56, 3), (0.55, -0.08, -1.0), 600, (-0.5, 0.0, -0.87)),      # drawn right back out wide on the right, level, the wrist laid back
+        (0.46, ("dir", 44, 3), (0.41, -0.08, -1.24), 600, (-0.8, 0.0, -0.6)),      # the hand drives in first
+        (0.6, ("dir", -8, 3), (0.19, -0.07, -1.36), 600, (-1.0, 0.0, 0.0)),        # flat across the crosshair, the arm out long, the haft and the bit both level
+        (0.74, ("dir", -60, 3), (-0.04, -0.07, -1.26), 600, (-0.7, 0.0, 0.7)),
+        (1.0, ("dir", -94, 3), (-0.17, -0.07, -1.1), 600, (0.0, 0.0, 1.0)),        # carried level right round and off the left of the view, the hand kept clear of the shield
     ]},
-    # Hock (slide): from the right hip, a short chop slanting down across the legs to the low left.
-    "hock": {"rear": (("dir", 52, 24), (0.5, -0.02, -1.04), 600, (-0.6, -0.15, -0.8)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74,
+    # Hock (slide): from out wide on the right, a long chop slanting down across the legs and off the bottom of the view.
+    "hock": {"rear": (("dir", 68, 30), (0.52, 0.02, -1.0), 600, (-0.45, -0.15, -0.88)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74,
              "turn": [(0.0, 0.0), (0.28, 30.0)],            # let round a little in the fist, so the head lies near flat to the ground
              "grip_w": 1000, "wrist_at": [(0.28, -25, -22), (0.5, -20, -15), (0.68, -5, 10), (1.0, 0, 28)], "hit": 0.45, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.28, ("dir", 50, 20), (0.43, -0.05, -1.12), 600, (-0.6, -0.15, -0.8)),   # cocked out on the right, close in
-        (0.48, ("dir", 28, 12), (0.32, -0.11, -1.28), 600, (-0.9, -0.15, -0.4)),
-        (0.6, ("dir", -12, 0), (0.19, -0.21, -1.32), 600, (-1.0, -0.15, 0.0)),     # one straight slant down across the legs, the head near flat
-        (0.76, ("dir", -30, -8), (0.1, -0.3, -1.27), 600, (-0.8, -0.15, 0.55)),
-        (1.0, ("dir", -36, -12), (0.07, -0.34, -1.23), 600, (-0.5, -0.15, 0.85)),  # low, stopped short of the shield
+        (0.28, ("dir", 64, 26), (0.5, -0.0, -1.04), 600, (-0.45, -0.15, -0.88)),   # cocked right out wide on the right
+        (0.46, ("dir", 44, 16), (0.38, -0.08, -1.26), 600, (-0.8, -0.15, -0.55)),
+        (0.6, ("dir", -8, 2), (0.2, -0.2, -1.33), 600, (-1.0, -0.15, 0.0)),        # one long slant down across the legs, the head near flat
+        (0.76, ("dir", -34, -12), (0.08, -0.33, -1.26), 600, (-0.8, -0.15, 0.55)),
+        (1.0, ("dir", -44, -24), (0.03, -0.44, -1.2), 600, (-0.5, -0.15, 0.85)),   # on down off the bottom of the view, just right of the shield
     ]},
     # Felling (air): hauled right back overhead as you fall, rolled a quarter turn so the bit faces down, and driven
     # straight down through the crosshair and on below the view.
