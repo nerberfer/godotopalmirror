@@ -158,15 +158,16 @@ SWINGS = {
     ]},
     # Pry (pick finisher): a spear-style stab with the top spike. Out of the backhand the pick is drawn back with
     # the palm turned in, straight down to the hip (the elbow stays tucked where the backhand left it, so nothing spins),
-    # then driven up the middle along the haft, front spike down.
+    # then driven up and in along the haft (which stays tipped up about 40 degrees: with the elbow under the hand the haft
+    # cannot lie level, and asking for that made the head snap over at the end), front spike down.
     "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.95, 0.0, 0.3),
             "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.3, ("dir", -9, 26), (0.3, -0.7, -0.65), 8),           # dropped straight back to the hip, the top spike tipped up at them
-        (0.55, ("dir", -7, 17.5), (0.21, -0.44, -1.035), 8),
-        (0.7, ("dir", -5, 9), (0.12, -0.18, -1.38), 600, (0.3, -0.6, -0.75)),     # top spike in on the crosshair, front spike down
-        (1.0, ("dir", -5, 9), (0.12, -0.18, -1.38), 1500, (0.3, -0.6, -0.75)),
+        (0.3, ("dir", -13, 40), (0.25, -0.85, -0.85), 8),        # dropped straight back to the hip, the top spike tipped up at them
+        (0.55, ("dir", -13, 40), (0.165, -0.57, -1.19), 8),
+        (0.7, ("dir", -13, 40), (0.08, -0.29, -1.53), 600, (0.3, -0.6, -0.75)),  # driven up along the haft: top spike into the crosshair, front spike down
+        (1.0, ("dir", -13, 40), (0.08, -0.3, -1.51), 1500, (0.3, -0.6, -0.75)),
     ]},
     # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn right back and punched
     # straight out along the haft, front spike down.
