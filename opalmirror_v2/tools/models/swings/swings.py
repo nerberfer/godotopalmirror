@@ -157,16 +157,15 @@ SWINGS = {
         (1.0, ("dir", 50, 10), (0.15, -0.35, -1.3), 30),               # carried on down to the right
     ]},
     # Pry (pick finisher): a spear-style stab with the top spike. Out of the backhand the pick is drawn back with
-    # the haft levelled at them, then driven straight out along it, top spike first.
-    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05, "hold": 5000,
+    # the palm turned down and the top spike pointed in at them, then punched out along the haft (as the dash and slide).
+    "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.5, -0.85, 0.0), "palm_w": 600,
+            "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.1, ("dir", 40, -30), (0.4, -0.65, -0.8), 300),          # pulled straight back out of sight by the hip...
-        (0.2, ("dir", 10, -20), (0.3, -0.6, -0.62), 600, (0, -1, 0)),   # ...where the hand rolls over, front spike down
-        (0.3, ("dir", -5, 8), (0.19, -0.3, -0.55), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
-        (0.55, ("dir", -4, 8), (0.14, -0.22, -1.02), 1500, (0, -1, 0)),
-        (0.7, ("dir", -3, 8), (0.09, -0.15, -1.5), 1500, (0, -1, 0)),  # top spike in on the crosshair
-        (1.0, ("dir", -3, 8), (0.09, -0.15, -1.46), 1500, (0, -1, 0)),  # and on a little
+        (0.3, ("dir", -27, 12), (0.57, -0.35, -1.02), 8),        # lifted round and drawn back palm down, the top spike pointed in at them
+        (0.55, ("dir", -26, 12), (0.43, -0.265, -1.32), 8),
+        (0.7, ("dir", -25, 12), (0.29, -0.18, -1.62), 8),        # punched out along the haft, top spike in on the crosshair
+        (1.0, ("dir", -25, 12), (0.3, -0.19, -1.58), 8),
     ]},
     # Pick movement attacks. Puncture (dash): a running jab with the top spike, the pick drawn right back and punched
     # straight out along the haft, front spike down.
