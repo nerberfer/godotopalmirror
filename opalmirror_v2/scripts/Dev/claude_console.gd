@@ -183,6 +183,7 @@ func _send() -> void:
 	if mode == "fix":
 		_fix_before = _reload.snapshot()
 	_claude.mode = mode
+	msg = _fit_message(msg)
 	if _claude.send(msg):
 		_busy_since = Time.get_ticks_msec()
 		_activity = "Thinking"
@@ -379,13 +380,36 @@ func _make_report() -> String:
 		var shot_path := dir.path_join("screenshot.png")
 		if img.save_png(shot_path) == OK:
 			lines.append("- Screenshot: %s (use Read to look at it)" % shot_path.trim_prefix("res://"))
-	var state := JSON.stringify(_run_state(), "  ")
+	var st := _run_state()
+	var state := JSON.stringify(st, "  ")
 	var out: String = _logger.recent(10000) if _logger else "(output capture needs Godot 4.5+)"
 	_write(dir.path_join("state.json"), state)
 	_write(dir.path_join("output.log"), out)
-	lines.append("- Run state:\n```json\n%s\n```" % state.left(8000))
-	lines.append("- Recent output and errors, newest last:\n```\n%s\n```" % out)
+	# Only paths and a short summary go into the message: on Windows, Godot's stdin pipe to
+	# Claude Code holds 4 KB and a longer write is cut off, so Claude never got the message.
+	var summary := []
+	for key in ["mode", "floor_num", "floor_seed", "floor_theme", "player_class", "health"]:
+		if st.has(key):
+			summary.append("%s %s" % [key, st[key]])
+	lines.append("- Summary: " + ", ".join(summary))
+	lines.append("- Run state (player, gear, nearest enemies): %s" % dir.path_join("state.json").trim_prefix("res://"))
+	lines.append("- Recent output and errors, newest last: %s" % dir.path_join("output.log").trim_prefix("res://"))
+	lines.append("Read those files when they help with my message.")
 	return "\n".join(lines)
+
+
+## Claude Code reads messages from a pipe that Godot can't write more than ~4 KB to at once on
+## Windows. A longer message goes into a file under REPORT_DIR, and Claude is told to read it.
+func _fit_message(msg: String) -> String:
+	if _claude.fits(msg):
+		return msg
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var dir := REPORT_DIR.path_join(stamp + "_message")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	_prune_reports()
+	var path := dir.path_join("message.md")
+	_write(path, msg)
+	return "[In-game console, %s mode]\nMy message is long, so it's saved in %s. Read that file first and answer it as my message." % [mode.to_upper(), path.trim_prefix("res://")]
 
 
 func _run_state() -> Dictionary:

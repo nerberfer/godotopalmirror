@@ -99,18 +99,37 @@ func stop() -> void:
 	_write_log("== stopped")
 
 
+## Godot's stdin pipe on Windows holds 4096 bytes and is non-blocking, so a longer line is cut
+## off. Keep each message line under this; the console puts longer messages in a file.
+const MAX_LINE := 3500
+
+
+func fits(message: String) -> bool:
+	return _json_line(message).to_utf8_buffer().size() < MAX_LINE
+
+
+static func _json_line(message: String) -> String:
+	return JSON.stringify({
+		"type": "user",
+		"message": {"role": "user", "content": [{"type": "text", "text": message}]},
+	})
+
+
 ## Sends one user message. Returns false if the process isn't running.
 func send(message: String) -> bool:
 	if not is_running() and not start():
 		return false
-	var line := JSON.stringify({
-		"type": "user",
-		"message": {"role": "user", "content": [{"type": "text", "text": message}]},
-	})
+	var line := _json_line(message)
 	var f: FileAccess = _pipe.stdio
-	f.store_string(line + "\n")
+	_write_log(">> (%d bytes) %s" % [line.to_utf8_buffer().size() + 1, message.left(300).replace("\n", " / ")])
+	if not f.store_buffer((line + "\n").to_utf8_buffer()):
+		# On Windows the pipe is non-blocking with a 4 KB buffer: a write that doesn't fit is cut
+		# off and Claude Code waits forever for the rest of the line. Start over instead.
+		_write_log("!! the message didn't fit in the pipe to Claude Code")
+		stop()
+		failed.emit("The message couldn't be sent to Claude Code (it was too long). Try a shorter message.")
+		return false
 	f.flush()
-	_write_log(">> " + message.left(300).replace("\n", " / "))
 	busy = true
 	last_output_ms = Time.get_ticks_msec()
 	return true

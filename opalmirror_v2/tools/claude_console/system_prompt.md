@@ -31,9 +31,11 @@ process and, if they all compile, hot-reloads them into the running game. Design
 - Don't commit, and don't touch git. The person reviews and commits the changes later.
 
 ## Game reports
-The first message after the console opens includes a game report: a screenshot path under
-`.claude_reports/` (open it with Read), the run state as JSON (floor, `floor_seed`, class,
-gear, player position, nearest enemies) and the last lines of game output and errors.
+The first message after the console opens includes a game report: a short summary and the
+paths of files under `.claude_reports/`: a screenshot, `state.json` (floor, `floor_seed`, class,
+gear, player position, nearest enemies) and `output.log` (the last lines of game output and
+errors, newest last). Read the ones that help. A long message may arrive as a path to a
+`message.md` file: read it and answer it as the message.
 `Game.replay_floor()` rebuilds the current floor from `floor_seed`, and `Dungeon.debug_seed`
 reproduces a layout in the headless QA tools (see `tools/qa/README.md`).
 
