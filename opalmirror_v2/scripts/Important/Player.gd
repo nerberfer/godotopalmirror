@@ -1395,6 +1395,12 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
 		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
 				enemy.blood_color, enemy.global_position.y, false)
+		if int(melee_slash.get("grade", 1)) == 0:
+			# a Glance bounces off (Drayton, Dec 17 2026): a few sparks kick back against the swing
+			# and the weapon recoils the other way; no extra sound
+			BloodSpray.sparks(self, mark._pos if mark else contact, -away, cut.normalized(), 0.6)
+			var cb: Basis = camera.global_transform.basis
+			viewmodel.glance_bounce(Vector2(cut.dot(cb.x), -cut.dot(cb.y)))
 		if hit_sound != "":
 			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
 			var heavy := hit_sound == "hit_heavy"

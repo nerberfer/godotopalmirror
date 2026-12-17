@@ -91,6 +91,17 @@ func encore_burst(double: bool) -> void:
 	_burst_double = double
 
 
+## A Flawless hit (Drayton, Dec 17 2026: make it noticeable but not obtrusive): a thin gold
+## diamond, the combo list's Flawless mark, flies out from the crosshair and fades, with four
+## small diamonds on its corners. Smaller and shorter than the Encore burst; no sound.
+const FLAWLESS_TIME := 0.3
+const FLAWLESS_R := 17.0
+const C_FLAWLESS := Color(1.0, 0.84, 0.4)
+var _flawless := 0.0
+func flawless_burst() -> void:
+	_flawless = 1.0
+
+
 func ripple(finisher: bool, encore := false) -> void:
 	_ripple = 1.0
 	_ripple_fin = finisher
@@ -128,6 +139,7 @@ func _process(delta: float) -> void:
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_burst = maxf(_burst - delta / BURST_TIME, 0.0)
+	_flawless = maxf(_flawless - delta / FLAWLESS_TIME, 0.0)
 	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
 	_idle = _idle + delta if full else 0.0
@@ -169,6 +181,19 @@ func _draw() -> void:
 			var r0 := lerpf(RING_FROM - 2.0, BURST_R - 6.0, e)
 			var r1 := r0 + lerpf(7.0, 2.0, e)
 			draw_line(centre + d * r0, centre + d * r1, bc, 1.0)
+	if _flawless > 0.0:
+		var fk := 1.0 - _flawless
+		var fe := 1.0 - (1.0 - fk) * (1.0 - fk)        # fast out, easing off
+		var fc := C_FLAWLESS
+		fc.a = 0.9 * _flawless
+		var r := lerpf(RING_TO + 2.0, FLAWLESS_R, fe)
+		var dia := PackedVector2Array([centre + Vector2(0, -r), centre + Vector2(r, 0), centre + Vector2(0, r),
+				centre + Vector2(-r, 0), centre + Vector2(0, -r)])
+		draw_polyline(dia, fc, 1.0)
+		var s := lerpf(1.6, 0.8, fe)
+		for i in 4:
+			var p := centre + Vector2.from_angle(PI * 0.5 * i + PI * 0.25) * (r * 0.75 + 3.0)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]), fc)
 	if _ripple > 0.0:
 		var rc: Color = C_ENCORE if _ripple_encore else (C_RING_FIN if _ripple_fin else C_RING[2])
 		rc.a = 0.6 * _ripple
