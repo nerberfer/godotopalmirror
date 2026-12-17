@@ -236,8 +236,8 @@ func _set_mode(m: String) -> void:
 	mode = m
 	_ask_btn.button_pressed = m == "ask"
 	_fix_btn.button_pressed = m == "fix"
-	_status.text = "Fix mode: Claude may edit files" if m == "fix" else ""
-	_status.add_theme_color_override("font_color", C_BAD)
+	_status.text = "Claude may edit files. Changed scripts reload into the game." if m == "fix" else "Claude reads the project and Jira. It changes nothing."
+	_status.add_theme_color_override("font_color", C_BAD if m == "fix" else C_DIM)
 
 
 # ---------------- Claude's replies ----------------
@@ -567,14 +567,18 @@ func _build_ui() -> void:
 	head.add_child(_label("Claude", 10, C_ACCENT))
 	_ask_btn = _tab("Ask", func(): _set_mode("ask"))
 	head.add_child(_ask_btn)
-	head.add_child(_label("read only", 7, C_DIM))
 	_fix_btn = _tab("Fix", func(): _set_mode("fix"))
 	head.add_child(_fix_btn)
-	head.add_child(_label("edits files live", 7, C_DIM))
-	_status = _label("", 8, C_DIM)
+	var rule := ColorRect.new()          # sets the line below apart from the tabs
+	rule.color = Color(0.3, 0.27, 0.39)
+	rule.custom_minimum_size = Vector2(1, 9)
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(rule)
+	# What the selected mode does, or what Claude is doing while it works. Plain text, not a
+	# button: Drayton read the old per-tab labels ("read only") as clickable.
+	_status = _label("", 7, C_DIM)
 	_status.clip_text = true
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(_status)
 	head.add_child(_flat_button("New chat", _new_chat))
 	head.add_child(_flat_button("X", close))
