@@ -130,42 +130,39 @@ func _set_tab(id: String) -> void:
 	for t in _tab_btns:
 		var on: bool = t == id
 		var b: Array = _tab_btns[t]
-		var sb: StyleBoxFlat = b[0].get_theme_stylebox("panel")
-		sb.bg_color = Color(0.14, 0.12, 0.2) if on else Color(0.08, 0.07, 0.11)
-		sb.border_color = Color(0.48, 0.42, 0.63) if on else Color(0.24, 0.22, 0.32)
-		b[1].modulate = ItemDB.CATEGORIES[t].color if on else C_DIM
+		var col: Color = ItemDB.CATEGORIES[t].color
+		b[1].modulate = col if on else Color(0.49, 0.47, 0.55)
 		b[2].add_theme_color_override("font_color", C_TEXT if on else C_DIM)
+		b[3].color = col if on else Color(0.24, 0.22, 0.32)
+		b[3].custom_minimum_size.y = 2 if on else 1
 	_show_sheet()
 
 
-func _tab_button(id: String, title: String) -> PanelContainer:
-	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.set_border_width_all(1)
-	sb.border_width_bottom = 0
-	sb.content_margin_left = 2
-	sb.content_margin_right = 3
-	sb.content_margin_top = 0
-	sb.content_margin_bottom = 0
-	pc.add_theme_stylebox_override("panel", sb)
-	pc.mouse_filter = Control.MOUSE_FILTER_STOP
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(row)
+## Drayton, Dec 17 2026 (tab mockup D): an outlined icon over a small label, the tabs spread across
+## the column, the active one underlined in its category colour. Icons: rising bars, boot, flame, star.
+func _tab_button(id: String, title: String) -> Control:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 0)
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var ic := TextureRect.new()
 	ic.texture = load(ItemDB.cat_icon(id))
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(ic)
+	box.add_child(ic)
 	var l := _label(title, 8, C_DIM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(l)
-	pc.gui_input.connect(func(e: InputEvent):
+	box.add_child(l)
+	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.size_flags_vertical = Control.SIZE_SHRINK_END
+	box.add_child(line)
+	box.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			_set_tab(id))
-	_tab_btns[id] = [pc, ic, l]
-	return pc
+	_tab_btns[id] = [box, ic, l, line]
+	return box
 
 
 ## A line with its source item after it, dimmed.
@@ -260,7 +257,7 @@ func _effects_bb() -> String:
 		for l in ks[th]:
 			if l[0] == "legend":
 				var bb := "[b]%s[/b]  [color=#a8a2b4]legendary[/color]\n%s" % [l[1], l[3]]
-				cells.append(_row(_tip_link("[img=7x7 color=#ffb347]%s[/img] [color=#ffb347]%s[/color]" % [ItemDB.cat_icon("legend"), l[1]], bb, col), l[2]))
+				cells.append(_row(_tip_link("[img=11x11 color=#ffb347]%s[/img] [color=#ffb347]%s[/color]" % [ItemDB.cat_icon("legend"), l[1]], bb, col), l[2]))
 			else:
 				cells.append(_row("[color=#a8a2b4]%s[/color] %s" % [l[0], l[1]], l[2]))
 		out.append(_rows(cells))
@@ -290,7 +287,7 @@ func _combo_bb() -> String:
 		var name: String = "Encore" if u == "encore" else "%s strike" % String(u).capitalize()
 		var t := "[color=%s]%s[/color]" % [ItemDB._hex(_chip_color(u)), name]
 		for th in mt.get(u, []):
-			t += " [img=5x5 color=%s]%s[/img]" % [ItemDB._hex(ItemDB.theme_color(th)), ItemDB.cat_icon("ability")]
+			t += " [img=5x5 color=%s]%s[/img]" % [ItemDB._hex(ItemDB.theme_color(th)), ItemDB.cat_icon("pip")]
 		chips.append(_tip_link(t, _chip_bb(u), _chip_accent(u)))
 	out.append("%s    %s\n%s    %s" % chips)          # two to a line
 	var props: Array[String] = []
@@ -691,15 +688,12 @@ func _build() -> void:
 	cols.add_child(right)
 	right.add_child(_label("Character", 12, C_HEAD))
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 1)
+	tabs.add_theme_constant_override("separation", 4)
+	tabs.custom_minimum_size = Vector2(150, 0)
 	right.add_child(tabs)
 	for t in TABS:
 		tabs.add_child(_tab_button(t[0], t[1]))
-	var rule := ColorRect.new()
-	rule.color = Color(0.24, 0.22, 0.32)
-	rule.custom_minimum_size = Vector2(0, 1)
-	right.add_child(rule)
-	_tip = _rich(Vector2(150, 214))                 # scrolls
+	_tip = _rich(Vector2(150, 200))                 # scrolls
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip.mouse_filter = Control.MOUSE_FILTER_PASS    # hoverable lines
 	_tip.meta_underlined = false
