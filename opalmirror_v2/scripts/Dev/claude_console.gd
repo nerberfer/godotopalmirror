@@ -49,7 +49,9 @@ var _attach: CheckBox
 var _status: Label
 var _floor_btn: Button
 var _undo_btn: Button
-var _toast: Label
+var _pip: Control                 # claude_pip.gd: the indicator beside the floor bar
+var _thumb: TextureRect          # the screenshot that goes with the next message
+var _report_info: Label
 
 var _was_paused := false
 var _prev_mouse := Input.MOUSE_MODE_VISIBLE
@@ -102,8 +104,8 @@ func _process(_delta: float) -> void:
 		_show_working()
 
 
-## While Claude works: an animated status line in the panel, and the same line at the top of
-## the screen when the panel is closed, so it's always clear whether it's still going.
+## While Claude works: an animated status line in the panel, and with the panel closed a small
+## segment beside the floor bar (claude_pip.gd), so it's always clear whether it's still going.
 func _show_working() -> void:
 	var now := Time.get_ticks_msec()
 	var secs := int((now - _busy_since) / 1000.0)
@@ -115,9 +117,10 @@ func _show_working() -> void:
 		col = C_BAD
 	_status.text = line
 	_status.add_theme_color_override("font_color", col)
-	_toast.text = "Claude: %s   (F2)" % line
-	_toast.add_theme_color_override("font_color", col)
-	_toast.visible = not _root.visible
+	if _root.visible:
+		_pip.set_state("")
+	else:
+		_pip.set_state("quiet" if quiet >= QUIET_WARN else "work", secs)
 
 
 func _input(event: InputEvent) -> void:
@@ -148,8 +151,9 @@ func open() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_root.visible = true
-	_toast.visible = false
+	_pip.set_state("")
 	_attach.button_pressed = true
+	_show_report_preview()
 	_entry.grab_focus()
 
 
@@ -232,8 +236,8 @@ func _set_mode(m: String) -> void:
 	mode = m
 	_ask_btn.button_pressed = m == "ask"
 	_fix_btn.button_pressed = m == "fix"
-	_status.text = "Fix mode: Claude may edit files" if m == "fix" else "Ask mode: read-only"
-	_status.add_theme_color_override("font_color", C_BAD if m == "fix" else C_DIM)
+	_status.text = "Fix mode: Claude may edit files" if m == "fix" else ""
+	_status.add_theme_color_override("font_color", C_BAD)
 
 
 # ---------------- Claude's replies ----------------
@@ -269,7 +273,7 @@ func _on_failed(message: String) -> void:
 func _finish_turn(d: Dictionary) -> void:
 	_set_busy(false)
 	var ok: bool = not d.is_empty() and not d.get("is_error", false) and str(d.get("subtype", "success")) == "success"
-	_notify("Claude replied (F2)" if ok else "Claude stopped with an error (F2)", C_GOOD if ok else C_BAD)
+	_notify(ok)
 	if _turn_mode == "fix" and not _fix_before.is_empty():
 		_apply_fix()
 	_fix_before = {}
@@ -285,11 +289,9 @@ func _finish_turn(d: Dictionary) -> void:
 		_claude.stop()      # picks up newly found Jira tools on the next message
 
 
-## A note at the top of the screen while the panel is closed; it stays until the panel opens.
-func _notify(text: String, col: Color) -> void:
-	_toast.text = text
-	_toast.add_theme_color_override("font_color", col)
-	_toast.visible = not _root.visible
+## Marks the floor bar segment while the panel is closed; it stays until the panel opens.
+func _notify(ok: bool) -> void:
+	_pip.set_state("" if _root.visible else ("done" if ok else "error"))
 
 
 func _apply_fix() -> void:
@@ -515,90 +517,89 @@ func _set_busy(on: bool, status := "") -> void:
 		_set_mode(mode)
 
 
+## Bottom console (Drayton picked mockup B): a strip across the bottom of the screen with the
+## chat on the left and, on the right, what goes with the next message (the screenshot, the
+## report checkbox and a line saying what's in it) above Reload floor and Undo fix.
+## Everything is explained in visible text: no hover tooltips.
 func _build_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.visible = false
 	add_child(_root)
-	var shade := ColorRect.new()
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0, 0, 0, 0.35)
-	_root.add_child(shade)
 
 	var panel := PanelContainer.new()
-	panel.anchor_left = 0.3
+	panel.anchor_left = 0.0
 	panel.anchor_right = 1.0
+	panel.anchor_top = 0.56
 	panel.anchor_bottom = 1.0
-	panel.offset_left = 6
-	panel.offset_top = 6
-	panel.offset_right = -6
-	panel.offset_bottom = -6
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = C_PANEL
 	sb.border_color = Color(0.35, 0.3, 0.45)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(8)
+	sb.border_width_top = 1
+	sb.set_content_margin_all(0)
 	panel.add_theme_stylebox_override("panel", sb)
 	_root.add_child(panel)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
-	panel.add_child(box)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 0)
+	panel.add_child(cols)
+
+	# ---- left: chat
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 0)
+	cols.add_child(left)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	box.add_child(head)
-	var title := _label("CLAUDE", 12, C_ACCENT)
-	head.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
-	_ask_btn = _button("Ask", func(): _set_mode("ask"))
-	_ask_btn.toggle_mode = true
-	_ask_btn.tooltip_text = "Claude can read the project and Jira, but can't change files"
+	head.add_theme_constant_override("separation", 6)
+	var head_bg := PanelContainer.new()
+	var hb := StyleBoxFlat.new()
+	hb.bg_color = Color(0, 0, 0, 0)
+	hb.border_color = Color(0.2, 0.17, 0.27)
+	hb.border_width_bottom = 1
+	hb.content_margin_left = 6
+	hb.content_margin_right = 2
+	head_bg.add_theme_stylebox_override("panel", hb)
+	head_bg.add_child(head)
+	left.add_child(head_bg)
+	head.add_child(_label("Claude", 10, C_ACCENT))
+	_ask_btn = _tab("Ask", func(): _set_mode("ask"))
 	head.add_child(_ask_btn)
-	_fix_btn = _button("Fix", func(): _set_mode("fix"))
-	_fix_btn.toggle_mode = true
-	_fix_btn.tooltip_text = "Claude may edit files; changed scripts reload into the game"
+	head.add_child(_label("read only", 7, C_DIM))
+	_fix_btn = _tab("Fix", func(): _set_mode("fix"))
 	head.add_child(_fix_btn)
-	head.add_child(_button("New chat", _new_chat))
-	head.add_child(_button("X", close))
-
-	_status = _label("", 9, C_DIM)
+	head.add_child(_label("edits files live", 7, C_DIM))
+	_status = _label("", 8, C_DIM)
 	_status.clip_text = true
-	box.add_child(_status)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(_status)
+	head.add_child(_flat_button("New chat", _new_chat))
+	head.add_child(_flat_button("X", close))
 
+	var chat := MarginContainer.new()
+	chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		chat.add_theme_constant_override("margin_" + side, 6 if side != "top" else 4)
+	left.add_child(chat)
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = true
 	_log.scroll_following = true
 	_log.selection_enabled = true
 	_log.focus_mode = Control.FOCUS_NONE
-	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_log.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	_log.add_theme_font_size_override("normal_font_size", Game.font_px(8))
 	_log.add_theme_color_override("default_color", C_TEXT)
-	box.add_child(_log)
+	chat.add_child(_log)
 
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 4)
-	box.add_child(actions)
-	_floor_btn = _button("Reload floor", _replay_floor)
-	_floor_btn.tooltip_text = "Rebuild this floor with the same layout, keeping your run"
-	actions.add_child(_floor_btn)
-	_undo_btn = _button("Undo fix", _undo)
-	_undo_btn.disabled = true
-	actions.add_child(_undo_btn)
-	_attach = CheckBox.new()
-	_attach.text = "Attach report"
-	_attach.tooltip_text = "Send a screenshot, the run state and recent errors with the next message"
-	_attach.add_theme_font_size_override("font_size", Game.font_px(9))
-	_attach.add_theme_color_override("font_color", C_DIM)
-	_attach.focus_mode = Control.FOCUS_NONE
-	actions.add_child(_attach)
-
+	var row_m := MarginContainer.new()
+	for side in ["left", "right", "bottom"]:
+		row_m.add_theme_constant_override("margin_" + side, 6)
+	left.add_child(row_m)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
-	box.add_child(row)
+	row_m.add_child(row)
 	_entry = LineEdit.new()
 	_entry.placeholder_text = "Describe the bug, or ask something..."
 	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -611,19 +612,123 @@ func _build_ui() -> void:
 	_stop_btn.disabled = true
 	row.add_child(_stop_btn)
 
-	_toast = _label("", 9, C_ACCENT)
-	_toast.anchor_left = 0.5
-	_toast.anchor_right = 0.5
-	_toast.offset_top = 30          # under the floor bar
-	var tb := StyleBoxFlat.new()
-	tb.bg_color = Color(0.06, 0.05, 0.09, 0.85)
-	tb.border_color = Color(0.35, 0.3, 0.45)
-	tb.set_border_width_all(1)
-	tb.set_content_margin_all(3)
-	_toast.add_theme_stylebox_override("normal", tb)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.visible = false
-	add_child(_toast)
+	# ---- right: the report that goes with the next message, and the floor tools
+	var side_bg := PanelContainer.new()
+	var sbs := StyleBoxFlat.new()
+	sbs.bg_color = Color(0, 0, 0, 0)
+	sbs.border_color = Color(0.2, 0.17, 0.27)
+	sbs.border_width_left = 1
+	sbs.set_content_margin_all(6)
+	side_bg.add_theme_stylebox_override("panel", sbs)
+	side_bg.custom_minimum_size.x = 118
+	cols.add_child(side_bg)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 3)
+	side_bg.add_child(side)
+	side.add_child(_label("WITH NEXT MESSAGE", 7, C_DIM))
+	_thumb = TextureRect.new()
+	_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_thumb.custom_minimum_size = Vector2(105, 59)
+	side.add_child(_thumb)
+	_attach = CheckBox.new()
+	_attach.text = "Send this report"
+	_attach.add_theme_font_size_override("font_size", Game.font_px(8))
+	_attach.add_theme_color_override("font_color", C_TEXT)
+	_attach.focus_mode = Control.FOCUS_NONE
+	_attach.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_attach.add_theme_constant_override("h_separation", 4)
+	# every variant: the text is placed after the widest of them
+	for icon in ["unchecked", "unchecked_disabled", "checked", "checked_disabled", "radio_unchecked", "radio_unchecked_disabled", "radio_checked", "radio_checked_disabled"]:
+		_attach.add_theme_icon_override(icon, _box_tex(icon.trim_prefix("radio_").begins_with("checked")))
+	_attach.toggled.connect(func(on: bool): _thumb.modulate.a = 1.0 if on else 0.3)
+	side.add_child(_attach)
+	_report_info = _label("", 7, C_DIM)
+	_report_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_report_info.custom_minimum_size.x = 105
+	side.add_child(_report_info)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(fill)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 3)
+	side.add_child(tools)
+	_floor_btn = _button("Reload floor", _replay_floor)
+	_floor_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools.add_child(_floor_btn)
+	_undo_btn = _button("Undo fix", _undo)
+	_undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_undo_btn.disabled = true
+	tools.add_child(_undo_btn)
+
+	_pip = load("res://scripts/Dev/claude_pip.gd").new()
+	add_child(_pip)
+
+
+## The screenshot and a line on what the report holds, shown when the console opens.
+func _show_report_preview() -> void:
+	_thumb.texture = ImageTexture.create_from_image(_shot) if _shot else null
+	_thumb.modulate.a = 1.0 if _attach.button_pressed else 0.3
+	var bits: Array = []
+	var g = get_node_or_null("/root/Game")
+	if g and get_tree().current_scene:
+		if g.get("sandbox"):
+			bits.append("Sandbox")
+		elif g.get("floor_num") != null:
+			bits.append("Floor %s" % g.get("floor_num"))
+		if g.get("floor_seed") != null and int(g.get("floor_seed")) >= 0:
+			bits.append("seed %s" % g.get("floor_seed"))
+	_report_info.text = "Screenshot, run state and the last errors." + ((" " + ", ".join(bits) + ".") if not bits.is_empty() else "")
+
+
+## The report checkbox's box, in whole pixels like the HUD.
+func _box_tex(on: bool) -> ImageTexture:
+	var img := Image.create(7, 7, false, Image.FORMAT_RGBA8)
+	for y in 7:
+		for x in 7:
+			if x == 0 or y == 0 or x == 6 or y == 6:
+				img.set_pixel(x, y, C_DIM)
+			elif on and x >= 2 and x <= 4 and y >= 2 and y <= 4:
+				img.set_pixel(x, y, C_ACCENT)
+	return ImageTexture.create_from_image(img)
+
+
+## Ask / Fix: flat tabs, underlined when selected.
+func _tab(text: String, on_press: Callable) -> Button:
+	var b := _flat_button(text, on_press)
+	b.toggle_mode = true
+	b.add_theme_font_size_override("font_size", Game.font_px(9))
+	var on := StyleBoxFlat.new()
+	on.bg_color = Color(0, 0, 0, 0)
+	on.border_color = C_ACCENT
+	on.border_width_bottom = 2
+	on.set_content_margin_all(3)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_color_override("font_pressed_color", C_TEXT)
+	b.add_theme_color_override("font_hover_pressed_color", C_TEXT)
+	return b
+
+
+## A borderless text button (header actions and tabs).
+func _flat_button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", Game.font_px(8))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0, 0, 0, 0)
+	normal.set_content_margin_all(3)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.2, 0.3, 0.36, 0.5)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("disabled", normal)
+	b.add_theme_color_override("font_color", C_DIM)
+	b.add_theme_color_override("font_hover_color", C_TEXT)
+	b.pressed.connect(on_press)
+	return b
 
 
 func _label(text: String, size: int, color: Color) -> Label:
