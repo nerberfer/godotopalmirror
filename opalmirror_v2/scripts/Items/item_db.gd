@@ -792,6 +792,8 @@ static func role_bb(theme: String, role: String, dim: bool = false) -> String:
 
 ## A source label: the slot's own caption ("shaft", "boots"); F1 test effects say "test".
 static func src_label(slot: String) -> String:
+	if slot == "sgem":
+		return "%s gem" % offhand_word()
 	return String(SLOT_DEFS[slot].label).to_lower() if SLOT_DEFS.has(slot) else "test"
 
 ## An affix's text (F1 test effects carry no value: they use the top roll).
@@ -810,6 +812,13 @@ static func gem_hit_text(item: Dictionary) -> String:
 	if g.effect in ["burn", "slow", "charge"]:
 		amt *= 100.0
 	return g.desc % amt
+
+## The current class's off-hand in one word, for "in shield" / "shield gem" tags.
+static func offhand_word() -> String:
+	match Game.player_class:
+		"grappler": return "hook"
+		"arcanist": return "staff"
+	return "shield"
 
 ## What a gem does in the current class's off-hand.
 static func offhand_gem_text(item: Dictionary) -> String:
@@ -1306,7 +1315,8 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		# just the effect, in its theme colour ("Siphon causes Siphons: ..." read as nonsense)
 		sx.append("%s[color=%s]%s[/color]" % [role_bb(l[0], l[1]), _hex(theme_color(l[0])), l[2]])
 	if item.kind == "gem" and gslot == "gem" and GEM_THEMES.has(item.type):
-		sx.append("%s[color=%s]%s[/color]" % [role_bb(GEM_THEMES[item.type][0], "causes", true), dim, offhand_gem_text(item)])
+		# grey: it only counts in the off-hand's gem socket (Drayton: say so, for the class being played)
+		sx.append("%s[color=%s]%s[/color]  [color=#6f6a7a]in %s[/color]" % [role_bb(GEM_THEMES[item.type][0], "causes", true), dim, offhand_gem_text(item), offhand_word()])
 	if not plain.is_empty():
 		st.append("[color=%s]%s[/color]" % [good, ", ".join(plain)])
 	var secs := [["stats", st], ["move", mv], ["combo", cb], ["status", sx], ["ability", fx]]
