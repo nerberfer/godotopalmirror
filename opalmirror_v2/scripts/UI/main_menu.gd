@@ -14,6 +14,7 @@ var _t := 0.0
 func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	get_tree().paused = false
+	Sfx.stop_ambience()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
@@ -38,7 +39,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 6)
 	center.add_child(box)
 
-	var title := _label("OPAL MIRROR", 36, C_ACCENT)
+	var title := _label("Opal Mirror", 36, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var sub := _label("a crystal-cave dungeon crawl", 11, C_DIM)
@@ -49,6 +50,7 @@ func _ready() -> void:
 	var start := _button("Start Run")
 	start.pressed.connect(func():
 		Game.dev_floor = 1
+		Game.dev_start = false
 		_classes.visible = true)
 	box.add_child(start)
 	var sandbox := _button("Sandbox  (test weapons & enemies)")
@@ -67,6 +69,7 @@ func _ready() -> void:
 	dev.add_child(spin)
 	dev_go.pressed.connect(func():
 		Game.dev_floor = int(spin.value)
+		Game.dev_start = true
 		_classes.visible = true)
 	box.add_child(dev)
 	var settings_btn := _button("Settings")
@@ -106,7 +109,7 @@ func _build_class_picker() -> void:
 	back.custom_minimum_size = Vector2(60, 0)
 	back.pressed.connect(func(): _classes.visible = false)
 	top.add_child(back)
-	var head := _label("CHOOSE YOUR CLASS", 14, C_ACCENT)
+	var head := _label("Choose Your Class", 14, C_ACCENT)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(head)

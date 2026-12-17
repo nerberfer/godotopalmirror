@@ -11,7 +11,14 @@ const COIN := preload("res://scenes/pickups/coin.tscn")
 var vault := false
 ## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
 var tier := ""
-const TIER_COLOR := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+## Opal version of the clear chest: the floor was cleared without losing any health (Game.opal_on).
+## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
+## than bronze (Drayton, Dec 13 2026).
+var opal := false
+const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
+const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
+const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "A better part"}
+const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
 var opened := false
 
@@ -22,16 +29,15 @@ func _ready() -> void:
 	add_to_group("Chest")
 	body_entered.connect(_on_body_entered)
 	if tier != "":
-		sprite.modulate = TIER_COLOR[tier]
-		light.light_color = TIER_COLOR[tier]
-		var lbl := Label3D.new()
-		lbl.text = "%s CLEAR" % tier.to_upper()
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = TIER_COLOR[tier]
-		lbl.outline_size = 6
-		lbl.pixel_size = 0.01
+		var col: Color = TIER_COLOR["opal" if opal else tier]
+		sprite.modulate = col
+		light.light_color = col
+		var lbl := ReadableLabel.new()   # drawn on the HUD overlay in the UI font
+		lbl.text = "%s%s Clear" % ["Opal " if opal else "", tier.capitalize()]
+		lbl.color = col
+		lbl.font_size = 10
+		lbl.show_within = 12.0
 		lbl.position = Vector3.UP * 1.4
-		lbl.no_depth_test = false
 		add_child(lbl)
 
 func _on_body_entered(body: Node3D) -> void:
@@ -49,8 +55,10 @@ func _on_body_entered(body: Node3D) -> void:
 	away.y = 0.0
 	away = away.normalized()
 	if tier != "":
+		Sfx.play_at("chest_clear_" + tier, global_position)
 		_open_clear_chest(away)
 		return
+	Sfx.play_at("chest_open_vault" if vault else "chest_open", global_position)
 	for i in parts:
 		var d = PART_DROP.instantiate()
 		# the first chest of every run guarantees boots (movement abilities live on them)
@@ -81,10 +89,20 @@ func _open_clear_chest(away: Vector3) -> void:
 	var n_parts := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var min_rarity := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
 	var luck := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}[tier] as float
+	if opal:                                         # no health lost this floor
+		n_parts = maxi(n_parts, 1)
+		luck += 1.0
+		get_tree().call_group("HUD", "show_unlock", "Untouched\n%s" % OPAL_NOTE[tier])
+		# reforge charges let players steer toward a synergy (Drayton, Dec 14 2026): one rerolls an
+		# item's affixes and, on a legendary, its property
+		var rf: int = OPAL_REFORGE[tier]
+		Game.reforge_charges += rf
+		get_tree().call_group("HUD", "show_pickup", "+%d reforge charge%s" % [rf, "" if rf == 1 else "s"], Color(0.6, 0.95, 0.95))
 	for i in n_parts:
 		var item := ItemDB.roll_part(f, luck)
-		if int(item.rarity) < min_rarity:
-			item = ItemDB.make_item(item.kind, item.type, min_rarity, f)
+		var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else min_rarity   # one guaranteed part
+		if int(item.rarity) < need:
+			item = ItemDB.make_item(item.kind, item.type, need, f)
 		var d = PART_DROP.instantiate()
 		d.item = item
 		get_parent().add_child(d)
@@ -100,4 +118,4 @@ func _open_clear_chest(away: Vector3) -> void:
 		var cn = COIN.instantiate()
 		get_parent().add_child(cn)
 		cn.global_position = global_position + Vector3.UP * 0.6
-	get_tree().call_group("HUD", "show_pickup", "%s clear chest!" % tier.capitalize(), TIER_COLOR[tier])
+	get_tree().call_group("HUD", "show_pickup", "%s%s clear chest!" % ["Opal " if opal else "", tier.capitalize()], TIER_COLOR["opal" if opal else tier])

@@ -1,6 +1,8 @@
 extends SceneTree
 ## Ambush checker (built for KAN-27): trigger every great-room ambush on many seeded floors and flag ambushers that end up
 ## inside geometry or stranded high above the floor they were meant to land on.
+## Ambushes exist only on the old grid floors (`Game.ruin_floors = false`); the ruin generator that normal runs use
+## has none, so this forces the grid generator. Exits 1 on any problem, or if no ambusher was checked at all.
 ## Env: QA_FLOORS="3,6,9,12"  QA_SEEDS=20
 var _f := 0
 var _queue: Array = []
@@ -41,12 +43,15 @@ func _process(_dt: float) -> bool:
 		"load":
 			if _queue.is_empty():
 				print("AMBUSH SUMMARY: %d ambushers checked, %d problems  %s" % [checked, problems, str(by_reason)])
-				quit(0)
+				if checked == 0:
+					print("AMBUSH FAIL: no ambusher was checked, so nothing was covered")
+				quit(1 if problems > 0 or checked == 0 else 0)
 				return true
 			_cur = {"floor": _queue[0][0], "seed": _queue[0][1]}
 			_queue.pop_front()
 			var game = root.get_node("Game")
 			game.sandbox = false
+			game.ruin_floors = false      # ambushes live in the grid generator's great rooms
 			game.new_run()
 			game.floor_num = _cur.floor
 			game.dev_run = true

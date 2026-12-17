@@ -39,6 +39,7 @@ func _physics_process(delta: float) -> void:
 				_t = GONE
 				body.global_position = _home
 				_set_solid(false)
+				Sfx.play_at("crumble_block", _home)
 				FX.burst(get_parent(), _home, Color(0.45, 0.4, 0.42), 18, 3.0)
 		2:
 			_t -= delta

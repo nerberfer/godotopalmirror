@@ -46,6 +46,12 @@ const ELITE_TRAITS := {
 ## Global damage tuning on top of floor scaling (+15%; the Geodeback opts out with 1.0).
 @export var damage_scale: float = 1.15
 @export_range(0.0, 1.0) var knockback_resist: float = 0.0
+## How many of the player's combo hits can hold it (delay its attacks) before it breaks free
+## and strikes back. -1: from knockback_resist (light 3, medium 2, heavy 1).
+@export var poise: float = -1.0
+## Pack enemies (scarabs) take turns: while one of the same kind is winding up or on its way in,
+## the others don't start an attack.
+@export var takes_turns: bool = false
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -81,14 +87,16 @@ var damage_taken_mult := 1.0
 @export var display_name: String = "Enemy"
 var elite_traits: Array = []
 var is_minion := false
+## Sandbox test dummy: no AI, never attacks, health refills every frame (see make_dummy).
+var dummy := false
+var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
 var shield_hits := 0
 var _shield_mesh: MeshInstance3D
 var _slow_t := 0.0
 var _slow_f := 0.0
-var _burn_t := 0.0
-var _burn_dps := 0.0
-var _burn_tick := 0.0
+## Burn, Poison, Chill (and its freeze) and Charge, and their reactions (EnemyStatus).
+var status := EnemyStatus.new(self)
 var _stun := 0.0
 ## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
 ## it shortens the next stun. Hit flinches (on_damage) don't build it.
@@ -97,6 +105,20 @@ const STUN_RESIST_MAX := 0.8
 const STUN_RESIST_DECAY := 0.2     # per second
 const STUN_INTERRUPT := 0.3        # stuns at least this long cancel an attack wind-up
 var _stun_resist := 0.0
+## Combo hold (the player's turn): a landed combo hit delays this enemy's next attack until
+## just after the player's next beat. Each hit spends poise; when it runs out the enemy breaks
+## free, attacks at once and can't be held for HOLD_BREAK_CD. It still moves (slowly) while held.
+const HOLD_BREAK_CD := 3.0
+const HOLD_MOVE := 0.45            # move speed while held
+var _poise := 0.0
+var _hold_t := 0.0
+var _hold_cd := 0.0
+## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
+## on this beat primes a counter. Large when nothing is coming.
+var strike_in := 99.0            # s until the current attack lands (wind-up, then travel; 99 = nothing coming)
+var winding := 0.0               # s of wind-up left (a combo hold cuts a wind-up short, never a charge already running)
+var face_lock := Vector3.ZERO     # an attack's locked aim: a 3D model faces this instead of the player (zero = free)
+var _launch := 0.0               # an upward kick to apply on the next physics step (knock-up)
 var _hard_stun := 0.0          # a real stagger: the AI stops (a hit flinch only stops movement)
 var _stun_fx := 0.0
 var _knock := Vector3.ZERO
@@ -123,6 +145,9 @@ const EDGE_DROP := 1.2          # walkers won't step off a drop deeper than this
 const KNOCK_OVER := 11.0        # ...unless knocked this hard (a big hit can still send them over)
 const PIT_HOLD_CHANCE := 0.5
 
+## Colour of the blood a melee hit draws (BloodSpray). Set per enemy scene if it shouldn't be red.
+@export var blood_color: Color = Color(0.78, 0.04, 0.06)
+
 @onready var sprite: BillboardSprite = $Sprite
 @onready var nav: NavigationAgent3D = $NavigationAgent3D
 @onready var health_component: HealthComponent = $HealthComponent
@@ -147,10 +172,61 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_weak(delta)
+	if _hitstop_t > 0.0 or status.frozen():
+		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
 
 
+# ---------------- hit-stop ----------------
+# A melee hit freezes the enemy for a few hundredths of a second (the attacker's weapon
+# freezes too, the rest of the world keeps going). It shakes while frozen, and any
+# knockback from the hit starts once it thaws.
+var _hitstop_t := 0.0
+var _sprite_home := Vector3.INF
+
+func hitstop(time: float) -> void:
+	if is_dead and _hitstop_t <= 0.0:
+		return
+	if _sprite_home == Vector3.INF:
+		_sprite_home = sprite.position
+	_hitstop_t = maxf(_hitstop_t, time)                # (no white flash: the hit's slash mark shows it)
+
+func _tick_hitstop(delta: float) -> bool:
+	if _hitstop_t <= 0.0:
+		return false
+	_hitstop_t -= delta
+	if _hitstop_t > 0.0:
+		var amp := 0.05 * clampf(_hitstop_t / 0.06, 0.4, 1.0)
+		sprite.position = _sprite_home + Vector3(randf_range(-amp, amp), randf_range(-amp, amp) * 0.5, 0.0)
+		velocity = Vector3.ZERO
+		return true
+	sprite.position = _sprite_home
+	return false
+
+
+## Sandbox test dummy: switch the AI off and make it unkillable. It still flinches, flashes,
+## shows damage and is knocked back and pulled like any enemy (so knockback and pulls can be
+## checked), then walks back to where it was spawned.
+func make_dummy() -> void:
+	dummy = true
+	_dummy_home = global_position
+	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	stop()
+	health_component.set_max(1.0e9, 1.0e9)
+
+
 func _physics_process(delta: float) -> void:
+	if dummy and not is_dead:
+		health_component.health = health_component.MaxHealth
+	if _tick_hitstop(delta):
+		return
+	if status.frozen() and not is_dead:
+		# frozen by chill: nothing moves or counts down (its wind-up and attack timer pause);
+		# damage over time still ticks
+		status.tick(delta)
+		velocity = Vector3.ZERO
+		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
 	if is_dead:
@@ -163,6 +239,13 @@ func _physics_process(delta: float) -> void:
 		if _shadow:
 			_shadow.global_position = Vector3(global_position.x, _floor_y() + 0.03, global_position.z)
 		return
+	if dummy:
+		var home := _dummy_home - global_position
+		home.y = 0.0
+		if home.length() > 0.3:
+			move(home, walk_speed)                   # walk back to its spot after a knock
+		else:
+			stop()
 	var horiz := _move_dir * _move_speed * (1.0 - _slow_f if _slow_t > 0.0 else 1.0)
 	if _stun > 0.0:
 		_stun -= delta
@@ -199,6 +282,9 @@ func _physics_process(delta: float) -> void:
 			floor_y = _hover_base
 		var target_y := floor_y + hover_height + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
 		velocity.y = (target_y - global_position.y) * 4.0
+	elif _launch > 0.0:
+		velocity.y = _launch                     # knocked up (MeleeCombo "launch" step field)
+		_launch = 0.0
 	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -214,7 +300,7 @@ func _physics_process(delta: float) -> void:
 func move(dir: Vector3, spd: float) -> void:
 	dir.y = 0.0
 	_move_dir = dir.normalized() if dir.length() > 0.001 else Vector3.ZERO
-	_move_speed = spd
+	_move_speed = spd * (HOLD_MOVE if _hold_t > 0.0 else 1.0)
 
 func stop() -> void:
 	_move_dir = Vector3.ZERO
@@ -281,8 +367,8 @@ func path_direction_to_player() -> Vector3:
 
 ## Weighted random pick among attacks that are off cooldown and in range.
 ## Returns the ability's node name, or "" if none fit right now.
-func pick_ability() -> String:
-	if attack_timer > 0.0 or not player_alive():
+func pick_ability(allowed: Array[String] = []) -> String:
+	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
 	var dist := distance_to_player()
 	var sees := can_see_player()
@@ -290,17 +376,48 @@ func pick_ability() -> String:
 	var total := 0.0
 	for child in state_machine.get_children():
 		var ab := child as EnemyAbility
-		if ab and ab.usable(dist, sees):
+		if ab and (allowed.is_empty() or String(ab.name) in allowed) and ab.usable(dist, sees):
 			options.append(ab)
 			total += ab.weight
 	if options.is_empty():
 		return ""
 	var roll := randf() * total
+	var pick: EnemyAbility = options.back()
 	for ab in options:
 		roll -= ab.weight
 		if roll <= 0.0:
-			return ab.name
-	return options.back().name
+			pick = ab
+			break
+	if not _group_clear(pick.windup):
+		return ""                                # someone else's attack lands about then: wait a moment
+	_ability_sound(pick)
+	return pick.name
+
+
+## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
+## EnemyAbility.GROUP_GAP apart, so a counter doesn't walk straight into the next hit, and a pack
+## (takes_turns) sends one at a time. `land`: when this attack would land (its wind-up).
+func _group_clear(land: float) -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == self or e.is_dead or e.strike_in > 50.0:
+			continue
+		if takes_turns and e.scene_file_path == scene_file_path:
+			return false                         # a pack-mate is already coming
+		if absf(e.strike_in - land) < EnemyAbility.GROUP_GAP:
+			return false
+	return true
+
+
+## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
+const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
+	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
+	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
+
+func _ability_sound(ab: Node) -> void:
+	var key := String(ab.get_script().resource_path).get_file().get_basename()
+	if ABILITY_SOUNDS.has(key):
+		Sfx.play_at(ABILITY_SOUNDS[key], global_position + Vector3.UP * 0.5)
 
 ## Did the last move bump into level geometry (not the player / other enemies)?
 ## Returns the wall normal, or Vector3.ZERO.
@@ -315,13 +432,31 @@ func wall_hit_normal() -> Vector3:
 ## Deal damage to the player from this enemy.
 func hit_player(mult: float, knockback: float = 4.0) -> void:
 	if player_alive():
+		var cur := state_machine.current_state if state_machine else null
+		var dodges: Array = (cur as EnemyAbility).dodged_by if cur is EnemyAbility else []
 		var before := player.health_component.health
-		player.health_component.damage(Attack.new(attack_damage * mult, self, knockback))
+		if not strike_player(player, attack_damage * mult, self, knockback, dodges):
+			return                               # the right move at the right time: avoided, counter primed
+		if cur is EnemyAbility and (cur as EnemyAbility).breaker and player.health_component.health < before:
+			player.melee.break_string()          # a combo breaker: this one ends your string
 		if "vampiric" in elite_traits:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
+
+## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
+## rings directly), so dodges apply to all of them. You are in the attack's hitbox when this is called:
+## a listed move (MeleeCombo.try_dodge) made just before avoids it and primes a counter; stepping out
+## of range just means this is never called (avoided, no counter). Returns true if the hit landed.
+static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodges: Array, window: float = -1.0) -> bool:
+	if p == null or not p.alive:
+		return false
+	if p.melee.try_dodge(dodges, MeleeCombo.DODGE_TIME if window < 0.0 else window):
+		return false
+	# a dash doesn't get you out of this one: skip only its i-frames, not post-hit or other protection
+	p.health_component.damage(Attack.new(dmg, src, knock), "dash" not in dodges)
+	return true
 
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
 ## Tries sliding along the edge first, so they don't just freeze.
@@ -447,11 +582,71 @@ func _animate(delta: float) -> void:
 
 ## Red tint + glowing eyes while winding up an attack.
 func telegraph(time: float) -> void:
+	strike_in = time
+	winding = time
 	if not telegraph_tint:
 		return
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
+
+# ---------------- exposed ----------------
+## Precision's status (Drayton, Dec 16 2026; it replaced weak-spot bands and headshots): an exposed
+## enemy takes EXPOSED_DAMAGE_MULT damage over the whole body (more with the exposed-damage
+## amplifier), War Pick precision steps crit on it, and a thin gold outline follows the sprite,
+## fading over the last EXPOSURE_FADE s. It never stops the enemy acting. Its own openings (Sentry
+## vent, Burrower surfacing, Toad throat) expose it as designed (`natural`); items and gems
+## (`expose`) can't expose it again for EXPOSE_CD s after an exposure ends, so it can't stay up.
+const EXPOSED_DAMAGE_MULT := 1.3
+const EXPOSE_CD := 3.0
+var _weak_t := 0.0
+var _expose_cd := 0.0
+const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
+const EXPOSURE_FADE := 0.3
+
+func exposed() -> bool:
+	return _weak_t > 0.0 and not is_dead
+
+## Expose for `time` s (the exposure-time amplifier adds to item sources). Returns false while on
+## cooldown. `natural`: the enemy's own opening, which ignores the cooldown and the amplifier.
+func expose(time: float, natural: bool = false) -> bool:
+	if is_dead or time <= 0.0:
+		return false
+	if not natural:
+		if _expose_cd > 0.0 and not exposed():
+			return false
+		time += EnemyStatus.amp("expose_time")
+	var was := exposed()
+	_weak_t = maxf(_weak_t, time)
+	sprite.set_outline(EXPOSURE_GOLD)
+	if not was:
+		status.on_exposed()
+	return true
+
+## Kept for the enemy abilities' openings.
+func expose_weak(time: float) -> void:
+	expose(time, true)
+
+var weak_hits := 0  # Counted by the Sentry QA.
+
+func close_weak() -> void:
+	if _weak_t > 0.0:
+		_expose_cd = EXPOSE_CD
+	_weak_t = 0.0
+	sprite.set_outline(Color.TRANSPARENT)
+
+func _tick_weak(delta: float) -> void:
+	_expose_cd = maxf(_expose_cd - delta, 0.0)
+	if _weak_t <= 0.0:
+		return
+	_weak_t -= delta
+	if _weak_t <= 0.0 or is_dead:
+		close_weak()
+	elif _weak_t < EXPOSURE_FADE:
+		var tint := EXPOSURE_GOLD
+		tint.a = _weak_t / EXPOSURE_FADE
+		sprite.set_outline(tint)
+
 
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
@@ -460,9 +655,9 @@ func calm(time: float = 0.25) -> void:
 	tw.parallel().tween_property(sprite, "glow", 1.0, time)
 
 ## Quick forward jab toward the player.
-func lunge(amount: float = 0.35) -> void:
+func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 	var base := sprite.position
-	var dir := direction_to_player() * amount
+	var dir := (direction_to_player() if aim.is_zero_approx() else aim) * amount
 	var tw := create_tween()
 	tw.tween_property(sprite, "position", base + dir, 0.07)
 	tw.tween_property(sprite, "position", base, 0.18)
@@ -470,21 +665,38 @@ func lunge(amount: float = 0.35) -> void:
 
 # ---------------- damage ----------------
 
+func exposure_damage_multiplier() -> float:
+	return EXPOSED_DAMAGE_MULT * (1.0 + EnemyStatus.amp("expose_pct")) if exposed() else 1.0
+
 ## Use this (not health_component.damage) so armour multipliers apply.
-func take_hit(attack: Attack) -> void:
+## Returns true if the hit drew blood (false when dead already or a shield soaked it).
+func take_hit(attack: Attack) -> bool:
 	if is_dead:
-		return
+		return false
 	var num_pos := center() + Vector3.UP * body_height * 0.35
 	if shield_hits > 0:
 		shield_hits -= 1
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
 		_update_shield()
 		sprite.flash(0.05)
-		return
-	attack.damage *= damage_taken_mult
-	DamageNumber.spawn(get_parent(), num_pos, attack.damage,
-		DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
+		return false
+	var exposed_mult := exposure_damage_multiplier()
+	attack.damage *= damage_taken_mult * exposed_mult
+	if exposed_mult > 1.0 and attack.damage > 0.0:
+		weak_hits += 1
+	if attack.beat > 1.0:
+		# a combo step on the beat: amber, with the string's multiplier and any one-hit bonus apart
+		var txt := "%d  x%s" % [roundi(attack.damage), String.num(attack.beat, 2).trim_suffix("0").trim_suffix(".")]
+		if attack.beat_bonus > 1.001:
+			txt += "  " + MeleeCombo.bonus_text(attack.beat_bonus)
+		DamageNumber.spawn(get_parent(), num_pos, txt,
+			DamageNumber.CRIT_COLOR if attack.crit else DamageNumber.BEAT_COLOR, attack.crit)
+	else:
+		DamageNumber.spawn(get_parent(), num_pos, attack.damage,
+			DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
 	health_component.damage(attack)
+	Sfx.play_at("enemy_hurt", num_pos)
+	return true
 
 
 # ---------------- status effects (from gems) ----------------
@@ -494,8 +706,22 @@ func apply_slow(fraction: float, time: float) -> void:
 	_slow_t = maxf(_slow_t, time)
 
 func apply_burn(total_damage: float, time: float) -> void:
-	_burn_dps = maxf(_burn_dps if _burn_t > 0.0 else 0.0, total_damage / time)
-	_burn_t = maxf(_burn_t, time)
+	status.add_burn(total_damage, time)
+
+## Chill sources (Sapphire, the chill gem trigger, Frost): the slow plus freeze build-up.
+## Move slows (a step's "slow", the snare) use apply_slow and don't build up.
+func apply_chill(fraction: float, time: float) -> void:
+	status.add_chill(fraction, time)
+
+## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
+func apply_poison(stacks: int, dps: float) -> void:
+	status.add_poison(stacks, dps)
+
+func apply_siphon(dps: float, time: float = EnemyStatus.SIPHON_TIME) -> void:
+	status.add_siphon(dps, time)
+
+func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
+	status.add_charge(time)
 
 const YANK_SPEED := 17.0
 
@@ -515,6 +741,66 @@ func mark_vulnerable(mult: float, time: float) -> void:
 	_vuln_t = time
 
 
+func _poise_max() -> float:
+	if poise > 0.0:
+		return poise
+	return 3.0 if knockback_resist < 0.3 else (2.0 if knockback_resist < 0.7 else 1.0)
+
+
+## A landed combo hit: hold the enemy (no new attacks, a wind-up is cut short) for `time`,
+## spending `cost` poise. Out of poise: it breaks free and strikes back instead.
+## Returns true if it is held.
+## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
+## poise and starts a fresh exchange (full poise).
+func beat_hold(time: float, cost: float, free: bool = false) -> bool:
+	if unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
+		return false
+	if free:
+		_hold_cd = 0.0
+		_poise = _poise_max()
+		cost = 0.0
+	elif _hold_t <= 0.0:
+		_poise = _poise_max()                    # not held right now: a fresh exchange
+	_poise -= cost
+	if _poise < -0.01:
+		_break_free()
+		return false
+	_hold_t = maxf(_hold_t, time)
+	var cur := state_machine.current_state if state_machine else null
+	if cur is EnemyAbility and winding > 0.0 and not (cur as EnemyAbility).committed:
+		strike_in = 99.0
+		winding = 0.0
+		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
+	return true
+
+
+## Keeps a hold going (no poise spent) while the player charges: only if already held.
+func extend_hold(time: float) -> void:
+	if _hold_t > 0.0:
+		_hold_t = maxf(_hold_t, time)
+
+
+## Out of poise: shrug off the hold and attack straight away (the enemy's turn).
+func _break_free() -> void:
+	_hold_t = 0.0
+	_poise = 0.0
+	_hold_cd = HOLD_BREAK_CD
+	attack_timer = 0.0
+	FX.burst(get_parent(), center() + Vector3.UP * 0.4, Color(1.0, 0.45, 0.35), 10, 2.5, 0.1, 1.0, 0.4)
+
+
+## Knock it up into the air (`speed` m/s upward, less for heavy enemies). Flyers ignore it.
+func launch(speed: float) -> void:
+	if unstoppable or is_dead or flying:
+		return
+	_launch = speed * (1.0 - knockback_resist * 0.5)
+	_stun = maxf(_stun, 0.5)
+
+
+func is_held() -> bool:
+	return _hold_t > 0.0
+
+
 func stagger(time: float) -> void:
 	if unstoppable or is_dead:
 		return
@@ -525,14 +811,22 @@ func stagger(time: float) -> void:
 	_stun = maxf(_stun, t)
 	_hard_stun = maxf(_hard_stun, t)
 	# a real stun knocks it out of whatever attack it was winding up
-	if t >= STUN_INTERRUPT and state_machine:
+	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
-		if cur is EnemyAbility:
+		if cur is EnemyAbility and not (cur as EnemyAbility).committed:
 			(cur as EnemyAbility).finish()
 	FX.burst(get_parent(), center() + Vector3.UP * 0.6, Color(1.0, 0.9, 0.4), 8, 2.0, 0.1, 1.0, 0.4)
 
 func _tick_status(delta: float) -> void:
 	_stun_resist = maxf(_stun_resist - STUN_RESIST_DECAY * delta, 0.0)
+	if strike_in < 50.0:                     # (99 = nothing coming: left alone, or it crept under 50
+		strike_in = strike_in - delta if strike_in > -1.0 else 99.0   # after ~50 s and looked like an attack)
+	winding = maxf(winding - delta, 0.0)
+	_hold_cd = maxf(_hold_cd - delta, 0.0)
+	if _hold_t > 0.0:
+		_hold_t -= delta
+		if _hold_t <= 0.0:
+			attack_timer = minf(attack_timer, 0.15)  # the player dropped the beat: an opening
 	_hard_stun = maxf(_hard_stun - delta, 0.0)
 	# dizzy sparks over its head while properly stunned
 	if _hard_stun > 0.0:
@@ -542,18 +836,7 @@ func _tick_status(delta: float) -> void:
 			FX.burst(get_parent(), center() + Vector3.UP * (0.55 + body_radius), Color(1.0, 0.9, 0.4), 2, 0.7, 0.08, 1.0, 0.35)
 	if _slow_t > 0.0:
 		_slow_t -= delta
-	if _burn_t > 0.0:
-		_burn_t -= delta
-		_burn_tick -= delta
-		if _burn_tick <= 0.0:
-			_burn_tick = 0.5
-			var d := _burn_dps * 0.5
-			DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.3, d, DamageNumber.BURN_COLOR)
-			FX.burst(get_parent(), center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
-			health_component.damage(Attack.new(d, null, 0.0))
-	# frost motes while slowed (burn already spawns embers above)
-	if _slow_t > 0.0 and Engine.get_process_frames() % 12 == 0:
-		FX.burst(get_parent(), center(), Color(0.55, 0.75, 1.0), 3, 0.8, 0.1, 1.0, 0.5)
+	status.tick(delta)
 
 
 # ---------------- elites ----------------
@@ -662,23 +945,49 @@ func _update_shield() -> void:
 		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
 
 func on_damage(attack: Attack) -> void:
-	sprite.flash()
-	if attack.attacker and attack.knockback > 0.0 and not unstoppable:
+	if not attack.slashed:
+		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
+	if attack.attacker and attack.knockback != 0.0 and not unstoppable:      # < 0: pulled in
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0
-		_knock = away.normalized() * attack.knockback * (1.0 - knockback_resist)
+		away = away.normalized()
+		if attack.push_dir != Vector3.ZERO:
+			# a sideways chop shoves it sideways as well as back
+			var side := Vector3(attack.push_dir.x, 0.0, attack.push_dir.z)
+			away = (away * 0.75 + side * 0.65).normalized()
+		_knock = away * attack.knockback * (1.0 - knockback_resist)
 		_stun = maxf(_stun, 0.28 * (1.0 - knockback_resist))     # a flinch never shortens a stagger
 	var cur := state_machine.current_state
 	if cur is EnemyWander:
 		state_machine.transition_to((cur as EnemyWander).alert_state)
 
+## Blight (legendary Malachite): a poisoned enemy's stacks jump to the nearest enemy within 6 m.
+func _blight() -> void:
+	var best: Enemy = null
+	var best_d := 6.0
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == self or o.is_dead:
+			continue
+		var d := o.center().distance_to(center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		best.apply_poison(status.poison_stacks, status.poison_dps)
+		Spells._beam(get_parent(), center(), best.center(), EnemyStatus.C_POISON)
+
+
 func on_death() -> void:
+	Sfx.play_at("enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
 	remove_from_group("Enemy")
 	collision_layer = 0
 	collision_mask = 1
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	Game.kills += 1
+	if status.poisoned() and Game.has_prop("blight"):
+		_blight()
 	if Game.stats.heal_on_kill > 0.0 and player:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):

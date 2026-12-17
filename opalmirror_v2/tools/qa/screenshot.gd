@@ -1,5 +1,19 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
+## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost. QA_SANDBOX=1: the sandbox hub.
+## QA_OPALNOTE=1 shows the opal gold chest's note. QA_LEVELUP=1 opens the level-up screen after the mirror.
+## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
+## score and Encore lines, to check the right side of the HUD.
+## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
+## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet). Use with QA_CLASS=arcanist.
+## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
+## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
+## theme pips, the folded tooltip and the theme compare.
+## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
+## QA_TAB=stats|move|status|combo (with QA_INVENTORY=1) opens that Character tab.
+## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
+## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
+## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
 func _process(_d: float) -> bool:
@@ -9,9 +23,115 @@ func _process(_d: float) -> bool:
 		return false
 	if _f == 3:
 		game.dev_floor = int(OS.get_environment("QA_FLOOR")) if OS.get_environment("QA_FLOOR") != "" else 1
-		game.start_run_as("guardian")
+		if OS.get_environment("QA_SANDBOX") != "":
+			game.start_sandbox()
+		else:
+			game.start_run_as(OS.get_environment("QA_CLASS") if OS.get_environment("QA_CLASS") != "" else "guardian")
 		game.god = true
 		_shot_at = _f + 200
+	if _f == _shot_at - 31 and OS.get_environment("QA_HURT") != "":
+		root.get_node("Game").floor_hurt = true                  # QA_HURT=1: the opal chest is lost
+	if _f == _shot_at - 33 and OS.get_environment("QA_ALLFX") != "":    # every F1 effect on (sandbox)
+		var g = root.get_node("Game")
+		var db = load("res://scripts/Items/item_db.gd")
+		for id in db.LEGENDARY_PROPS:
+			g.dev_effects.props[id] = 1.0
+		for id in db.AFFIX_THEMES:
+			g.dev_effects.affix[id] = float(db.COMBO_AFFIXES[id].max) if db.COMBO_AFFIXES.has(id) else float(db.AFFIXES[id][2])
+		g.recalc()
+	if _f == _shot_at - 32 and OS.get_environment("QA_ITEMS") != "":
+		var g = root.get_node("Game")
+		var db = load("res://scripts/Items/item_db.gd")
+		var gem = db.make_item("gem", "malachite", 3, 4)
+		gem.affixes = [{"id": "c_ignite", "v": 45.0}]
+		var eq_gem = db.make_item("gem", "ruby", 2, 3)
+		eq_gem.affixes = [{"id": "c_chill", "v": 30.0}, {"id": "c_encore_mend", "v": 3.0}]
+		g.equipped["gem"] = eq_gem
+		# effects on moves, so the combo chips show theme bands (dash: burn/charge/blood, slide: blood)
+		var haft = db.make_item("haft", g.equipped["haft"].type, 2, 3)
+		haft.affixes = [{"id": "c_dash_ignite", "v": 30.0}, {"id": "c_dash_charge", "v": 4.0}]
+		g.equipped["haft"] = haft
+		var boots = db.make_item("boots", "runner", 4, 4)
+		boots["prop"] = "vein_runner"
+		g.equipped["boots"] = boots
+		var head = db.make_item("head", "pick", 4, 5)
+		head.affixes = [{"id": "crit", "v": 4.0}, {"id": "dmg_pct", "v": 9.0}, {"id": "c_dash", "v": 22.0}, {"id": "c_weak", "v": 40.0}]
+		var sap = db.make_item("gem", "sapphire", 1, 2)
+		var topaz = db.make_item("gem", "topaz", 2, 2)
+		topaz.affixes = [{"id": "c_shock", "v": 30.0}]
+		var items = [gem, head, sap, topaz, db.make_item("gem", "emerald", 3, 3)]
+		for i in items.size():
+			g.bag[i] = items[i]
+		g.recalc()
+	if _f == _shot_at - 6 and OS.get_environment("QA_TAB") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null:
+				inv._set_tab(OS.get_environment("QA_TAB"))
+	if _f == _shot_at - 5 and OS.get_environment("QA_ITEMS") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null:
+				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first reaction instead
+					var chip = inv._kit_rx.get_child(0)
+					chip.get_viewport().warp_mouse(chip.get_global_rect().get_center())
+					chip.mouse_entered.emit()
+				elif OS.get_environment("QA_HOVER") != "":
+					var bs = inv._bag[int(OS.get_environment("QA_HOVER"))]
+					bs.get_viewport().warp_mouse(bs.get_global_rect().get_center())
+					inv._on_hover(bs)
+	if _f == _shot_at - 30 and OS.get_environment("QA_F1TAB") != "":
+		for n in get_nodes_in_group("HUD"):
+			var sb = n.get("_sandbox_ui")
+			if sb != null:
+				sb.open()
+				sb._show_tab(OS.get_environment("QA_F1TAB"))
+	if _f == _shot_at - 30 and OS.get_environment("QA_INVENTORY") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null and inv.has_method("open"):
+				inv.open()
+				break
+	if _f == _shot_at - 30 and OS.get_environment("QA_LEVELUP") != "":
+		var g = root.get_node("Game")                    # QA_LEVELUP=1: the level-up screen after the mirror (2 levels)
+		g.mirror_from = g.level
+		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))
+		g._mirror_levels()
+		call_group("HUD", "show_level_screen")
+	if _f == _shot_at - 30 and OS.get_environment("QA_OPALNOTE") != "":
+		call_group("HUD", "show_unlock", "Untouched\nA legendary part")   # the opal gold chest's note
+	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":
+		call_group("HUD", "combo_string_start")
+		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")
+		call_group("HUD", "combo_hit", 3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash", 1.3)
+		call_group("HUD", "combo_hit", 5, "Fall reap", ["Jump"], false, 1.5, 2, "")
+		call_group("HUD", "encore", 2, false)
+		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 1.68, 1, "", 1.25)
+		call_group("HUD", "combo_score", 1234.0)
+	if _f == _shot_at - 1 and OS.get_environment("QA_BURST") != "":
+		call_group("HUD", "encore", 3, true)       # QA_BURST=1: the Encore burst mid-flight (Full Circle)
+	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
+		var layer := CanvasLayer.new()
+		layer.layer = 50
+		root.add_child(layer)
+		var r := RichTextLabel.new()
+		r.bbcode_enabled = true
+		r.fit_content = true
+		r.position = Vector2(20, 120)
+		r.size = Vector2(440, 60)
+		r.add_theme_font_size_override("normal_font_size", root.get_node("Game").font_px(9))
+		r.add_theme_font_size_override("bold_font_size", root.get_node("Game").font_px(9))
+		r.text = "normal: Heals 34% max health at once\n[b]bold: Heals 34% max health at once[/b]"
+		layer.add_child(r)
+	if OS.get_environment("QA_ARCS") != "" and _f > _shot_at - 40 and _f < _shot_at:
+		var pl = get_first_node_in_group("Player")
+		if pl:
+			pl.stamina = 1.4             # part-used stamina and guard, so the crosshair arcs show
+			pl.guard = float(root.get_node("Game").stats.guard_max) * 0.6
+	if OS.get_environment("QA_SPELLRING") != "" and _f > _shot_at - 40 and _f < _shot_at:
+		var sp = get_first_node_in_group("Player")
+		if sp:
+			sp.melee._spell_time = sp.melee.ARM_TIME * 0.7
 	if _f == _shot_at:
 		var img := root.get_texture().get_image()
 		img.save_png(OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/shot.png")

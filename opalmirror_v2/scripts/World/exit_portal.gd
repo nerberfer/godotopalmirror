@@ -22,6 +22,8 @@ func _ready() -> void:
 	_apply_look()
 
 func set_awake(v: bool) -> void:
+	if v and not awake:
+		Sfx.play("mirror_awaken")
 	awake = v
 	_apply_look()
 	if _inside:
@@ -34,6 +36,7 @@ func _apply_look() -> void:
 
 func _process(delta: float) -> void:
 	if _inside and not get_tree().paused and Input.is_action_just_pressed("interact"):
+		Sfx.play("mirror_enter" if awake else "mirror_slumber")
 		entered.emit()
 	_t += delta * (1.0 if awake else 0.25)
 	sprite.frame = int(_t * fps) % frames

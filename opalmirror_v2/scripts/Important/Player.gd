@@ -28,15 +28,20 @@ const AIR_SPEED_MAX = 2.4      # air strafing can build speed up to this x run s
 const AIR_TURN = 4.5           # how fast you can steer fast air momentum (after dashes) (was 3)
 const JUMP_CUT = 0.5           # let go of jump while rising: keep this much upward speed (short hop)
 const HIGH_JUMP_MULT = 1.12    # "Spring step": ~25% higher apex
-const DASH_SPEED = 15.0        # Shift
-const DASH_TIME = 0.16
-const DASH_KEEP = 0.7          # fraction of dash speed you keep afterwards
-const DASH_JUMP_KEEP = 0.88    # jump out of a ground dash: keep this much of its speed into the air
+const DASH_SPEED = 10.0        # Shift (spacing test: was 15 m/s for 0.16 s; same 2.4 m, slower so it sits
+const DASH_TIME = 0.24         # closer to the swings' pace)
+const DASH_CARRY = 15.0        # m/s the speed you keep afterwards is taken from (the old dash speed, so
+                               # dash-jumps and air-dash carries still clear the same gaps)
+const DASH_KEEP = 0.7          # fraction of DASH_CARRY you keep afterwards
+const DASH_JUMP_KEEP = 0.88    # jump out of a ground dash: keep this much of DASH_CARRY into the air
 const POST_DASH_GRACE = 0.2    # s after a ground dash when your extra speed doesn't fade (time to jump)
 const SLIDE_BOOST = 2.0        # Ctrl / C (always available; "Long slide" boots extend it)
 const SLIDE_FRICTION = 4.5
 const SLIDE_MIN_SPEED = 3.5
 const SLIDE_MAX_TIME = 0.5
+const SLIDE_STAIR_SNAP := STEP_UP_DASH
+const SLIDE_DOWNHILL_GRACE := 0.14
+const SLIDE_DOWNHILL_CAP := 15.0
 const SLIDE_CAP = 1.1          # a slide from a run tops out at this x run speed...
 const SLIDE_BOOST_CD = 1.5     # ...and the boost only comes back after this long, so slide-spam is slower than running
 const LONG_SLIDE_BOOST = 3.0
@@ -46,13 +51,34 @@ const LONG_SLIDE_CAP = 1.25
 const AIR_OVERSPEED_DECAY = 1.0  # carried speed fades a little in the air too
 const CROUCH_SPEED = 0.45      # x run speed while crouched (keep holding slide after a slide ends)
 const CROUCH_CAM_DROP = 0.6
+## Sliding / crouching shrinks the body so you fit under low overhangs (1.3 m instead of 2.3 m);
+## you stay low (crouch speed) while there's no room to stand.
+## Shield sled (Guardian): slide down a slope while blocking to surf it - gravity speeds
+## you up instead of friction slowing you, the slide doesn't time out, and you take no
+## fall damage until you've landed after it.
+const SLED_MAX := 15.0
+const SLED_GRIP := 1.0          # x the slope's pull
+const STAND_H := 2.3
+const LOW_H := 1.3
 const SLIDE_CAM_DROP = 0.8
 const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
-const WALLJUMP_UP = 5.2
+## Stamina: dashes, air jumps and every wall jump after the first in one airtime cost stamina.
+## Jumps, bunny hops, slides, crouches, mantles and the first wall jump are free, so moving
+## well (hopping, strafing) is how you save it. Max and regen come from gear (ItemDB).
+const STAMINA_DELAY := 0.6       # regen pauses this long after spending
+const COST_DASH := 1.0
+const COST_DASH_QUICK := 0.7     # with the Quick dash perk
+const COST_AIR_JUMP := 1.0
+const COST_WALL_JUMP := 1.0      # wall jumps after the first one in an airtime
+const DASH_GAP := 0.3            # minimum time between dashes
+## Same-wall rule: no wall jump off the wall you just jumped from (normal within ~30 deg and
+## within this distance). You have to go between walls, not climb one.
+const SAME_WALL_DIST := 2.5
+const WALLJUMP_UP = 4.8
 ## Upward kick of each wall jump in a row (x WALLJUMP_UP): the first is full, later ones
 ## lose most of their lift so chained wall jumps aren't a free climb. Wall runner keeps more.
-const WALLJUMP_FALLOFF := [1.0, 0.55, 0.42, 0.35, 0.3]
-const WALLJUMP_FALLOFF_GRIP := [1.0, 0.8, 0.7, 0.62, 0.55, 0.5]
+const WALLJUMP_FALLOFF := [1.0, 0.75, 0.35, 0.25, 0.2]     # the 2nd kick counts (a two-kick chimney beats one kick)
+const WALLJUMP_FALLOFF_GRIP := [1.0, 0.8, 0.65, 0.5, 0.4, 0.32]
 const WALLJUMP_OUT = 6.0
 const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
@@ -67,7 +93,11 @@ const FALL_SAFE_SPEED = 8.9    # m/s: about a 4 m drop from a standstill
 var _vent_safe := false      # set by vent_launch: skip fall damage on the next landing
 const FALL_DMG = 0.085         # fraction of max health per m/s beyond it
 const FALL_DMG_CAP = 0.6       # never more than this much in one landing (from full health)
+const SLIDE_LAND_DMG = 0.3     # land holding slide (a roll into the slide): this much of the fall damage (Noah, Dec 15 2026)
 const COYOTE = 0.12            # you can still jump this long after leaving a ledge
+const STEP_UP = 0.3            # walk up a lip this high without jumping (stray stone, a step)
+const STEP_UP_DASH = 0.45      # dashing pops you up onto a slightly higher lip
+const HEAD_NUDGE = 0.35        # jumping into the corner of an arch or frame slips you past it
 const JUMP_BUFFER = 0.12       # a jump pressed this early still counts on landing
 
 var _coyote := 0.0
@@ -77,7 +107,11 @@ var _slide_dust_t := 0.0
 var _jump_buffer := 0.0
 var _dash_t := 0.0
 var _dash_cd := 0.0            # time until the next dash charge comes back
-var _dash_stock := 1           # dash charges ready (2 max with Double Dash)
+var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
+var stamina := 3.0
+var _stam_delay := 0.0
+var _last_wall_n := Vector3.ZERO
+var _last_wall_pos := Vector3.ZERO
 # ---- skill-tree capstones ----
 const METEOR_SPEED = 17.0      # Meteor Strike: how hard you plunge
 const METEOR_RADIUS = 3.6
@@ -92,11 +126,14 @@ var _second_wind := true       # Last Stand: once per floor (a new floor makes a
 var _sw_t := 0.0
 var _sw_rate := 0.0
 var _dash_dir := Vector3.ZERO
+var _surge_t := 0.0              # a combo special's surge (MeleeCombo): carried along at _surge_v
+var _surge_v := Vector3.ZERO
 var _air_dashes := 1
 var _air_jumps := 0
 var _jump_cut_ok := false      # the current rise came from a jump (so releasing Space can shorten it)
 var _sliding := false
 var _slide_t := 0.0
+var _slide_downhill_t := 0.0
 var _slide_boost_cd := 0.0
 var _crouching := false
 var _wall_n := Vector3.ZERO
@@ -121,18 +158,24 @@ var _guard_broken := 0.0
 var _bash_t := 0.0
 var _bash_cd := 0.0
 var _bash_dir := Vector3.ZERO
+var _bash_speed := 10.0
+var _sled_t := 0.0           # shield sled: >0 while sledding and just after (no fall damage)
+var _low := false             # body shrunk (sliding, crouching, or stuck under something low)
+@onready var _body_col: CollisionShape3D = $CollisionShape3D
 # ---- grapple (Grappler off-hand) ----
 const HOOK_FLY_SPEED = 75.0
 const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
 const ZIP_STOP = 1.3
 const YANK_TIME = 0.7
 const CLING_TIME = 1.5
+const CLING_STOP = 0.6          # Climber's Grip, grapple held: reel all the way in to the wall (ZIP_STOP stops short of it)
 const RING_RANGE = 7.0           # vault hook rings only catch from this close
 const ZIP_UP_CAP = 5.5           # most upward speed a reel can leave you with (no rocketing up walls)
 const RING_LAUNCH = 0.85         # rings sling you on past them
 const ZIP_DELAY = 0.07           # a beat after the hook catches before the reel bites...
 const ZIP_RAMP = 0.15            # ...then it winds up to full speed over this long
 var _zip_age := 0.0
+var _grapple_strike_t := 0.0
 var hook_charges := 0
 var _hook_reload := 0.0
 var _hook_state := ""            # "", "fly" (hook in the air), "zip" (reeling you in), "hold" (chain on a yanked / pinned enemy)
@@ -143,15 +186,18 @@ var _hook_t := 0.0
 var _hook_dist := 0.0
 var _zip_to_enemy := false
 var _hook_ring := false
+var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
-var _crit_next_t := 0.0
 var _grapple_vis: GrappleLine
+const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under the launcher's eye on screen)
 # ---- staff (Arcanist off-hand) ----
+const ARCANIST_WEAPON_MULT := 0.8
 var spell_charges := 0
 var spell_idx := 0
 var _spell_scroll := 0          # wheel notches since last frame
 var _spell_reload := 0.0
 var ward_hp := 0.0
+var legend: PlayerLegends       # blood shield, trails, Cinder Step, Frostglide (legendary properties)
 var ward_t := 0.0
 var ward_max := 1.0
 var _mantle_t := 0.0
@@ -163,6 +209,9 @@ var _drink_t := 0.0             # drinking: time left in the swig
 var _regen_t := 0.0             # slow-healing draught: time left
 var _regen_rate := 0.0
 var _safe_pos := Vector3.ZERO   # last spot you stood on solidly (an abyss puts you back here)
+var safe_min_y := -1.5          # only spots above this count as safe (a floor sets it from its lowest room)
+var _step_ease := 0.0           # camera catch-up after a step up (m still to rise)
+var _land_mark: MeshInstance3D  # the faint mark where you'll land, while you're in the air
 var _ground_t := 0.0            # how long you've been on the ground
 const BASE_HEIGHT := 270.0   # mouse travel is measured in these pixels, whatever the window size
 
@@ -171,6 +220,17 @@ const EYE_HEIGHT := 1.0         # eye above the body centre
 const BOB_FREQ = 2.4
 const BOB_AMP = 0.08
 var t_bob = 0.0
+# ---- movement sounds ----
+var _step_i := 0                 # which head-bob cycle we're on: a footstep plays each new one
+var _slide_snd: AudioStreamPlayer
+var _bonk_cd := 0.0
+const BONK_SPEED := 8.0          # m/s into a wall (faster than running) for the body-thud
+# ---- combat x movement (see MeleeCombo / WeaponMovesets) ----
+var _dash_ago := 9.0             # seconds since the last dash started
+var _air_hangs := 3              # air-combo hangs left before you touch the ground again
+const DASH_ATTACK_WINDOW := 0.18 # an attack this soon after a dash ends is a dash attack
+const AIR_HANGS := 3
+const DOWN_ATTACK_PITCH := -40.0 # looking further down than this in the air: down attack
 
 # fov variables
 const BASE_FOV = 75.0
@@ -182,6 +242,14 @@ const FOV_CHANGE = 1.5
 var gravity = 9.8
 var alive := true
 var _shake := 0.0
+var _swing_cam := Vector2.ZERO     # eased MeleeCombo.swing_cam
+var _swing_roll_was := 0.0         # the swing roll added to camera.rotation.z last frame
+const SWING_CAM_ROLL := 4.0        # degrees of roll at full swing (x Game.swing_cam)
+const SWING_CAM_DIP := 0.035       # metres the view dips/rises with a vertical swing
+var melee_beat := 0.0           # set by MeleeCombo around a timed step's hits (for the damage number)
+var melee_bonus := 1.0          # ...and that step's one-hit bonus (finisher, dodge counter), shown apart
+var melee_slash := {}          # set by MeleeCombo around a step's hits: how its hit mark looks (HitSlash.spawn)
+var melee: MeleeCombo           # weapon combos (Hatchet for now); other heads use the single swing
 var viewmodel: Viewmodel
 
 @onready var head = $Head
@@ -201,9 +269,13 @@ func _ready():
 	health_component.damage_mult = _damage_mult()
 	health_component.health_changed.connect(func(cur, _mx): Game.health = cur)
 	health_component.block_hook = _block_check
+	legend = PlayerLegends.new(self)
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
-	_dash_stock = _max_dashes()
+	stamina = _stamina_max()
+	_body_col.shape = _body_col.shape.duplicate()
+	collision_mask |= 64            # vault grates: they stop you, but not spells, hooks or Blink    # resized when low: don't touch the scene's shared shape
 	guard = float(Game.stats.guard_max)
 	hook_charges = int(Game.stats.hook_charges)
 	spell_charges = int(Game.stats.spell_charges)
@@ -215,6 +287,9 @@ func _ready():
 	viewmodel = Viewmodel.new()
 	add_child(viewmodel)
 	viewmodel.impact.connect(_resolve_hits)
+	melee = MeleeCombo.new()
+	melee.setup(self, viewmodel)
+	add_child(melee)
 	# Soft warm light around the player so walls nearby are readable.
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.78, 0.5)
@@ -222,6 +297,7 @@ func _ready():
 	glow.omni_range = 5.5
 	glow.position = Vector3.ZERO
 	camera.add_child(glow)
+	_make_land_mark()
 
 
 ## Wheel notches press and release in the same frame, so polling misses them: catch the events.
@@ -246,12 +322,17 @@ func _process(delta):
 		var step := minf(delta, _sw_t)
 		_sw_t -= step
 		health_component.heal(_sw_rate * step)
-	if Input.is_action_just_pressed("attack") and not viewmodel.swinging and not _flask_up:
-		if blocking:
-			if Game.stats.emblem == "bash":
-				_bash()
+	if Input.is_action_just_pressed("attack") and not _flask_up:
+		if melee.is_busy():
+			melee.press()                    # buffered: chains into the next step of the combo
+		elif viewmodel.swinging:
+			pass
+		elif blocking and not melee.counter_ready():
+			_bash()      # (a primed counter fires instead, so a perfect block mid-string flows on)      # every shield can bash; the Ram emblem makes it a heavy bash
 		elif _try_meteor():
 			pass
+		elif melee.handles_current():
+			melee.press()
 		else:
 			viewmodel.swing(Game.stats.attack_speed)
 	viewmodel.set_motion(Vector2(velocity.x, velocity.z).length(), is_on_floor())
@@ -265,6 +346,11 @@ func _process(delta):
 	else:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
+	# the camera moves with a 3D swing (MeleeCombo.swing_cam: x across, y up, -1..1): the view
+	# rolls with it and dips a touch, eased so it trails the weapon like a body behind the arm
+	var sc: Vector2 = melee.swing_cam * Game.swing_cam_of(melee._head()) if Game.settings.screen_shake else Vector2.ZERO
+	_swing_cam = _swing_cam.lerp(sc, minf(delta * 12.0, 1.0))
+	camera.v_offset += _swing_cam.y * SWING_CAM_DIP
 
 
 ## Mouse look reads straight from the main window, because the 3D world is
@@ -293,12 +379,16 @@ func _physics_process(delta):
 		velocity.z = lerp(velocity.z, 0.0, delta * 6.0)
 		move_and_slide()
 		return
+	if legend != null:
+		legend.tick(delta)
 	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
 	if _cling_t > 0.0:
 		_cling_t -= delta
 		velocity = Vector3.ZERO
 		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("slide"):
 			_cling_t = 0.0      # let go: the jump below becomes a wall jump
+		elif not Input.is_action_pressed("block"):
+			_cling_t = 0.0      # let go of the grapple: you drop
 		else:
 			_fall_speed = 0.0
 			_finish_move(delta, false, RUN_SPEED)
@@ -311,6 +401,7 @@ func _physics_process(delta):
 	var run_speed: float = RUN_SPEED * Game.stats.move_speed
 	if blocking:
 		run_speed *= float(Game.stats.block_move)
+	run_speed *= melee.move_mult()
 	if _drink_t > 0.0:
 		run_speed *= float(Game.stats.flask_slow)     # drinking: slow going, no dash
 	elif _flask_up:
@@ -318,8 +409,13 @@ func _physics_process(delta):
 	# --- shield bash: a short shove forward ---
 	if _bash_t > 0.0:
 		_bash_t -= delta
-		velocity.x = _bash_dir.x * BASH_SPEED
-		velocity.z = _bash_dir.z * BASH_SPEED
+		velocity.x = _bash_dir.x * _bash_speed
+		velocity.z = _bash_dir.z * _bash_speed
+		for w in get_tree().get_nodes_in_group("BashBreak"):
+			var to_w: Vector3 = (w as Node3D).global_position - global_position
+			to_w.y = 0.0
+			if to_w.length() < 2.2 and _bash_dir.dot(to_w.normalized()) > 0.4:
+				w.call("bash_break")
 		_finish_move(delta, on_floor, run_speed)
 		return
 	# --- mantle in progress: up first, then over the lip ---
@@ -347,12 +443,14 @@ func _physics_process(delta):
 			if _meteor:
 				_meteor_land()
 			else:
+				_land_sound(_fall_speed)
 				_land(_fall_speed)
+			_air_hangs = AIR_HANGS
 		_fall_speed = 0.0
 		# a safe spot: stood on for a moment and not right at a drop (checked straight down
 		# a little ahead of you, so you aren't put back on the very edge you slipped off)
 		_ground_t += delta
-		if _ground_t > 0.25 and global_position.y > -1.5:
+		if _ground_t > 0.25 and global_position.y > safe_min_y:
 			var ahead := Vector3(velocity.x, 0.0, velocity.z).normalized() * 0.6
 			var q := PhysicsRayQueryParameters3D.create(global_position + ahead + Vector3.UP * 0.2,
 				global_position + ahead + Vector3.DOWN * 1.6, 1)
@@ -373,15 +471,16 @@ func _physics_process(delta):
 
 	# --- timers ---
 	# dash charges come back one at a time
-	var max_dash := _max_dashes()
-	if _dash_stock < max_dash:
-		_dash_cd -= delta
-		if _dash_cd <= 0.0:
-			_dash_stock += 1
-			_dash_cd = float(Game.stats.dash_cooldown) if _dash_stock < max_dash else 0.0
-	else:
-		_dash_stock = max_dash
-		_dash_cd = 0.0
+	_dash_cd = maxf(_dash_cd - delta, 0.0)
+	if is_on_floor() and _sled_t > 0.0 and not _sliding:
+		_sled_t = maxf(_sled_t - delta, 0.0)      # sled fall-safety lasts until you're down
+	var smax := _stamina_max()
+	if _stam_delay > 0.0:
+		_stam_delay -= delta
+	elif stamina < smax:
+		stamina = minf(stamina + float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * delta, smax)
+	stamina = minf(stamina, smax)
+	get_tree().call_group("HUD", "set_stamina", stamina, smax)
 	_dodge_t = maxf(_dodge_t - delta, 0.0)
 	_slide_boost_cd = maxf(_slide_boost_cd - delta, 0.0)
 	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
@@ -393,6 +492,7 @@ func _physics_process(delta):
 		_air_dashes = _max_air_dashes(st)
 		_air_jumps = _max_air_jumps(st)
 		_walljumps = 0
+		_last_wall_n = Vector3.ZERO
 	else:
 		_coyote = maxf(_coyote - delta, 0.0)
 	if Input.is_action_just_pressed("jump"):
@@ -408,12 +508,11 @@ func _physics_process(delta):
 		if back < -0.01:
 			dash_dir = dash_dir - fwd * back
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
-	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_stock > 0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0):
+	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
+			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
 		_dash_t = DASH_TIME
-		_dash_stock -= 1
-		if _dash_cd <= 0.0:
-			_dash_cd = float(st.dash_cooldown)
+		_dash_cd = DASH_GAP
 		_dodge_t = DASH_TIME + 0.05
 		_dodged = false
 		if _meteor:
@@ -423,9 +522,21 @@ func _physics_process(delta):
 			_air_dashes -= 1
 		_sliding = false
 		_crouching = false
-		health_component.grant_invuln(DASH_TIME + 0.05)
+		health_component.grant_dash_invuln(DASH_TIME + 0.05)
 		_fov_kick = 10.0
+		Sfx.play("dash" if on_floor else "air_dash")
+		_dash_ago = 0.0
+		melee.movement("dash")
 		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
+	if _surge_t > 0.0 and _dash_t <= 0.0:
+		_surge_t -= delta
+		velocity = Vector3(_surge_v.x, _surge_v.y if not on_floor or _surge_v.y > 0.0 else 0.0, _surge_v.z)
+		_smash_ahead(Vector2(_surge_v.x, _surge_v.z))
+		if _surge_t <= 0.0:
+			velocity *= 0.3                    # arrive and plant: most of the speed goes into the hit
+			_post_dash_t = POST_DASH_GRACE
+		_finish_move(delta, on_floor, run_speed)
+		return
 	if _dash_t > 0.0:
 		_dash_t -= delta
 		var dv: Vector3 = _dash_dir * DASH_SPEED * float(Game.stats.move_speed) * (QUICK_DASH_MULT if st.quick_dash else 1.0)
@@ -434,18 +545,19 @@ func _physics_process(delta):
 		# dash-jump: jump out of a ground dash and carry most of its speed into the air
 		if _jump_buffer > 0.0 and (on_floor or _coyote > 0.0):
 			_dash_t = 0.0
-			velocity.x = dv.x * DASH_JUMP_KEEP
-			velocity.z = dv.z * DASH_JUMP_KEEP
+			velocity.x = dv.x * DASH_JUMP_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.z = dv.z * DASH_JUMP_KEEP * DASH_CARRY / DASH_SPEED
 			velocity.y = _jump_v(st)
 			_jump_cut_ok = true
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_fov_kick = 12.0
+			Sfx.play("jump", 1.0)
 			_finish_move(delta, false, run_speed_for(st))
 			return
 		if _dash_t <= 0.0:
-			velocity.x *= DASH_KEEP
-			velocity.z *= DASH_KEEP
+			velocity.x *= DASH_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.z *= DASH_KEEP * DASH_CARRY / DASH_SPEED
 			if on_floor:
 				_post_dash_t = POST_DASH_GRACE
 			# dashing into the ground while holding slide flows straight into a slide
@@ -461,26 +573,55 @@ func _physics_process(delta):
 			_start_slide(hv)
 			_crouching = false
 			hv = Vector2(velocity.x, velocity.z)
+		elif melee.phase != "":
+			# mid-swing you're slowed or stopped against the enemy, but a slide there is a combo
+			# move (the slide strike), so it slides from a standstill instead of crouching
+			var f := _look_flat()
+			var dir := dir2 if dir2 != Vector2.ZERO else Vector2(f.x, f.z)
+			_start_slide(dir * maxf(hv.length(), 0.1))
+			_crouching = false
+			hv = Vector2(velocity.x, velocity.z)
 		else:
 			_crouching = true
 	if _crouching and (not Input.is_action_pressed("slide") or not on_floor):
 		_crouching = false
 	if _crouching:
 		run_speed *= CROUCH_SPEED
+	var sled := false
 	if _sliding:
-		_slide_t += delta
-		var mag := maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
+		_slide_downhill_t = maxf(0.0, _slide_downhill_t - delta)
+		var fn := get_floor_normal() if on_floor else Vector3.UP
+		var slope := Vector2(fn.x, fn.z)
+		sled = blocking and on_floor and slope.length() > 0.1
+		if sled:
+			hv += slope.normalized() * gravity * slope.length() * SLED_GRIP * delta
+			hv = hv.limit_length(SLED_MAX)
+			_sled_t = 0.4
+		var step_below := not on_floor and velocity.y <= 0.0 and _slide_has_step_below()
+		var downhill := step_below or (on_floor and (slope.dot(hv.normalized()) > 0.01 or _slide_downhill_t > 0.0))
+		var glide: bool = legend != null and legend.on_frost()   # Frostglide: full speed on frozen ground
+		if not sled and not downhill and not glide:
+			_slide_t += delta
+		var mag := hv.length() if sled or downhill or glide else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) * delta, 0.0)
 		if dir2 != Vector2.ZERO and hv.length() > 0.1:
 			hv = hv.normalized().slerp(dir2, minf(1.0, 1.5 * delta)) * mag
 		else:
 			hv = hv.normalized() * mag if hv.length() > 0.1 else Vector2.ZERO
 		var max_t: float = LONG_SLIDE_TIME if st.long_slide else SLIDE_MAX_TIME
-		if not Input.is_action_pressed("slide") or mag < SLIDE_MIN_SPEED or _slide_t > max_t or not on_floor:
+		if not Input.is_action_pressed("slide") or (not sled and (mag < SLIDE_MIN_SPEED or _slide_t > max_t)) or (not on_floor and not step_below):
 			_sliding = false
 			# still holding the key: settle into a crouch instead of popping up
 			if on_floor and Input.is_action_pressed("slide"):
 				_crouching = true
 				run_speed *= CROUCH_SPEED
+
+	# low body: while sliding / crouching, and for as long as there's no headroom to stand
+	var want_low := _sliding or _crouching
+	if not want_low and _low and test_move(global_transform, Vector3.UP * (STAND_H - LOW_H)):
+		want_low = true
+		if on_floor:
+			run_speed *= CROUCH_SPEED
+	_set_low(want_low)
 
 	if _sliding:
 		_smash_ahead(hv)
@@ -494,30 +635,49 @@ func _physics_process(delta):
 			_crouching = false
 			_jump_buffer = 0.0
 			_coyote = 0.0
+			Sfx.play("jump")
+			melee.movement("jump")
 		else:
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
+			if n != Vector3.ZERO and _last_wall_n != Vector3.ZERO and n.dot(_last_wall_n) > 0.85 \
+					and Vector2(global_position.x - _last_wall_pos.x, global_position.z - _last_wall_pos.z).length() < SAME_WALL_DIST:
+				n = Vector3.ZERO      # same wall as the last jump: no climbing one wall
+			if n != Vector3.ZERO and _walljumps > 0 and not _spend(COST_WALL_JUMP):
+				n = Vector3.ZERO      # out of stamina: the first wall jump is free, the rest cost
 			if n != Vector3.ZERO:
+				var speed_before := hv.length()
 				var out := Vector2(n.x, n.z) * WALLJUMP_OUT
 				# keep the speed you had along the wall, kick away from it
 				var along := hv - Vector2(n.x, n.z) * hv.dot(Vector2(n.x, n.z))
 				hv = along + out
+				# never faster sideways than you arrived (or the kick itself): stops wall jumps
+				# flinging you across rooms, especially jumping off backwards (KAN-14)
+				hv = hv.limit_length(maxf(speed_before, WALLJUMP_OUT))
 				var fall_off: Array = WALLJUMP_FALLOFF_GRIP if int(st.wall_jumps) > ItemDB.BASE_WALL_JUMPS else WALLJUMP_FALLOFF
 				var lift: float = WALLJUMP_UP * float(fall_off[mini(_walljumps, fall_off.size() - 1)])
 				velocity.y = maxf(velocity.y, lift)
+				# only the first wall jump of an airtime hands back your air dash; none hand back
+				# the air jump (repeat wall jumps + air jumps made climbing far too easy)
+				if _walljumps == 0:
+					_air_dashes = _max_air_dashes(st)
 				_walljumps += 1
-				_air_dashes = _max_air_dashes(st)
-				_air_jumps = _max_air_jumps(st)
+				_last_wall_n = n
+				_last_wall_pos = global_position
 				_jump_cut_ok = false
 				_jump_buffer = 0.0
 				_fov_kick = 5.0
 				FX.dust_ring(get_parent(), global_position + Vector3.UP * 0.8 - n * 0.3, 0.8)
-			elif _air_jumps > 0:
+				Sfx.play("wall_jump" if _walljumps <= 1 else "wall_jump_chain")
+				melee.movement("jump")
+			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
 				velocity.y = _jump_v(st) * (DOUBLE_JUMP_VELOCITY / JUMP_VELOCITY)
 				_jump_cut_ok = true
 				_jump_buffer = 0.0
 				FX.burst(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
+				Sfx.play("air_jump")
+				melee.movement("jump")
 
 	# --- mantle: airborne, pushing toward a ledge that's within reach ---
 	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5 and _try_mantle(dir2):
@@ -592,14 +752,25 @@ func run_speed_for(st: Dictionary) -> float:
 ## Shared end of the physics step: camera feel, then move.
 func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	# camera dips while sliding
-	var drop_to: float = SLIDE_CAM_DROP if _sliding else (CROUCH_CAM_DROP if _crouching else 0.0)
+	var drop_to: float = SLIDE_CAM_DROP if _sliding else (CROUCH_CAM_DROP if _crouching or _low else 0.0)
 	_cam_drop = lerpf(_cam_drop, drop_to, delta * 12.0)
 	# head bob (not while sliding or dashing)
 	if on_floor and not _sliding and _dash_t <= 0.0:
 		t_bob += delta * Vector2(velocity.x, velocity.z).length()
+		# a footstep at the bottom of each bob (one per head-bob cycle)
+		var step := int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))
+		if step != _step_i:
+			_step_i = step
+			var spd := Vector2(velocity.x, velocity.z).length()
+			if spd > 1.0:
+				Sfx.play("footstep", (-5.0 if _crouching else 0.0) + clampf((spd - RUN_SPEED) * 0.6, -4.0, 3.0))
+	if not _sliding and _slide_snd:
+		Sfx.fade_out(_slide_snd, _slide_snd.stream)
+		_slide_snd = null
 	# the eye really sits 1 m up (it used to be a 1 m lens offset, which slid the view
 	# forward through walls when looking down)
-	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * _cam_drop
+	_step_ease = move_toward(_step_ease, 0.0, delta * 3.0)
+	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * (_cam_drop + _step_ease)
 	# sliding: lean into it, and kick up dust as you go
 	var roll := 0.0
 	if _sliding:
@@ -611,17 +782,198 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 			_slide_dust_t = 0.05
 			FX.burst(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
 	if alive:
-		camera.rotation.z = lerpf(camera.rotation.z, roll, delta * 10.0)
+		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
+		camera.rotation.z = lerpf(camera.rotation.z - _swing_roll_was, roll, delta * 10.0) + swing_roll
+		_swing_roll_was = swing_roll
 	viewmodel.set_crouch(1.0 if _sliding else (0.6 if _crouching else 0.0))
 	# FOV widens with speed, plus a kick on dashes and wall jumps
 	var spd := clampf(Vector2(velocity.x, velocity.z).length(), 0.5, run_speed * 2.5)
 	var target_fov: float = float(Game.settings.fov) + FOV_CHANGE * spd + _fov_kick
 	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
 	_was_on_floor = on_floor
+	_dash_ago += delta
+	var pre_move := Vector2(velocity.x, velocity.z)
+	var pre_vy := velocity.y
+	var sliding_down := _sliding and pre_vy <= 0.0 and (on_floor or _slide_has_step_below())
+	var start_y := global_position.y
+	var snap := floor_snap_length
+	if sliding_down:
+		floor_snap_length = maxf(snap, SLIDE_STAIR_SNAP)
 	move_and_slide()
+	if sliding_down:
+		# Descending rounded tread corners can briefly push the capsule upward.
+		if not is_on_floor():
+			apply_floor_snap()
+		floor_snap_length = snap
+		var drop := start_y - global_position.y
+		if not is_on_wall() and drop > 0.01 and (is_on_floor() or _slide_has_step_below()):
+			_slide_downhill_t = SLIDE_DOWNHILL_GRACE
+			# Convert the drop into speed. A snapped step adds energy once, at landing.
+			# Shield sled already accelerates along ramp normals.
+			if not blocking or get_floor_normal().y > 0.995:
+				var speed := pre_move.length()
+				var boosted := sqrt(speed * speed + 2.0 * gravity * drop)
+				var horizontal := pre_move.normalized() * minf(boosted, maxf(speed, SLIDE_DOWNHILL_CAP))
+				velocity.x = horizontal.x
+				velocity.z = horizontal.y
+	_head_nudge(pre_vy, pre_move)
+	_step_up(pre_move, delta)
+	_update_land_mark()
+	_bonk_cd = maxf(_bonk_cd - delta, 0.0)
+	if is_on_wall() and _bonk_cd <= 0.0:
+		# slammed into a wall: a dull body thud, louder the harder you hit
+		var wn := get_wall_normal()
+		var into := -pre_move.dot(Vector2(wn.x, wn.z))
+		if into > BONK_SPEED:
+			_bonk_cd = 0.4
+			Sfx.play("wall_bonk", clampf((into - DASH_SPEED) * 0.5, -6.0, 0.0))
 	if not is_on_floor() and is_on_wall():
 		_wall_n = get_wall_normal()
 		_wall_t = 0.15
+
+
+## Stair corners can have an unwalkable capsule normal with a tread underfoot.
+## Keep the slide across that short gap only when level geometry is within a step.
+func _slide_has_step_below() -> bool:
+	var feet := global_position - Vector3.UP * FEET
+	var query := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.08, feet - Vector3.UP * SLIDE_STAIR_SNAP, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and hit.collider is StaticBody3D and hit.normal.y >= cos(floor_max_angle)
+
+
+## Walking (or dashing) into a low lip lifts you onto it instead of stopping you: try the
+## same move from STEP_UP higher, then settle down onto whatever's there. Only onto level
+## stone (never an enemy), and only when you were pushing into it.
+func _step_up(pre_move: Vector2, delta: float) -> void:
+	if not is_on_wall() or pre_move.length() < 1.0:
+		return
+	var dashing := _dash_t > 0.0
+	if not (_was_on_floor or is_on_floor() or dashing):
+		return
+	var wn := get_wall_normal()
+	if pre_move.normalized().dot(-Vector2(wn.x, wn.z)) < 0.4:
+		return
+	var rise := STEP_UP_DASH if dashing else STEP_UP
+	var fwd := Vector3(pre_move.x, 0.0, pre_move.y).normalized() * maxf(pre_move.length() * delta, 0.12)
+	var xf := global_transform
+	if test_move(xf, Vector3.UP * rise):
+		return                                   # no headroom
+	xf.origin += Vector3.UP * rise
+	if test_move(xf, fwd):
+		return                                   # still blocked up there: a real wall
+	xf.origin += fwd
+	var hit := KinematicCollision3D.new()
+	if not test_move(xf, Vector3.DOWN * (rise + 0.05), hit):
+		return                                   # nothing to stand on (it was a gap's edge)
+	if hit.get_normal().y < 0.75 or not (hit.get_collider() is StaticBody3D):
+		return
+	var land: Vector3 = xf.origin + hit.get_travel()
+	var lift := land.y - global_position.y
+	if lift < 0.03:
+		return
+	global_position = land
+	velocity.x = pre_move.x
+	velocity.z = pre_move.y
+	velocity.y = minf(velocity.y, 0.0)
+	_step_ease = minf(_step_ease + lift, 0.5)     # the view rises smoothly, not in a snap
+	apply_floor_snap()
+
+
+## Jumping into the edge of an arch, a doorframe or a low vault: if you only clipped its
+## corner, slide sideways past it (up to HEAD_NUDGE) and keep rising.
+func _head_nudge(pre_vy: float, pre_move: Vector2) -> void:
+	if pre_vy < 1.0 or not is_on_ceiling():
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > -0.3:
+			continue
+		var off := global_position - c.get_position()
+		off.y = 0.0
+		if off.length() < 0.12:
+			return                               # hit square on: a real ceiling
+		var push := off.normalized() * clampf(0.55 - off.length(), 0.05, HEAD_NUDGE)
+		if test_move(global_transform, push):
+			return
+		var moved := global_transform
+		moved.origin += push
+		if test_move(moved, Vector3.UP * 0.25):
+			return                               # still blocked overhead once past
+		global_position += push
+		velocity.y = pre_vy
+		velocity.x = pre_move.x                  # (no sideways shove from the corner itself)
+		velocity.z = pre_move.y
+		return
+
+
+## A soft dark spot on the ground where you're going to land, while you're airborne, so
+## you can judge a jump (you can't see your own feet).
+func _make_land_mark() -> void:
+	var tex := GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 1))
+	g.set_color(1, Color(0, 0, 0, 0))
+	g.add_point(0.55, Color(0, 0, 0, 0.6))
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 64
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = tex
+	m.albedo_color = Color(1, 1, 1, 0.55)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.orientation = PlaneMesh.FACE_Y
+	_land_mark = MeshInstance3D.new()
+	_land_mark.mesh = q
+	_land_mark.material_override = m
+	_land_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_land_mark.top_level = true
+	_land_mark.visible = false
+	add_child(_land_mark)
+
+
+func _update_land_mark() -> void:
+	if _land_mark == null:
+		return
+	if is_on_floor() or not alive:
+		_land_mark.visible = false
+		return
+	# follow your arc forward (current speed, gravity; air control ignored) to where it
+	# meets the ground: that's where you're looking mid-jump, unlike the spot below you
+	var space := get_world_3d().direct_space_state
+	var p := global_position + Vector3.DOWN * (FEET - 0.1)
+	var v := velocity
+	var hit := {}
+	var travelled := 0.0
+	for i in 40:
+		var nv: Vector3 = v + Vector3.DOWN * float(gravity) * 0.05
+		var np: Vector3 = p + (v + nv) * 0.5 * 0.05
+		var q := PhysicsRayQueryParameters3D.create(p, np, 1)
+		q.exclude = [get_rid()]
+		hit = space.intersect_ray(q)
+		travelled += p.distance_to(np)
+		if not hit.is_empty():
+			break
+		p = np
+		v = nv
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.5 or travelled < 0.35:
+		_land_mark.visible = false
+		return
+	var n: Vector3 = hit.normal
+	var side := n.cross(Vector3.FORWARD if absf(n.z) < 0.9 else Vector3.RIGHT).normalized()
+	_land_mark.global_transform = Transform3D(Basis(side, n, side.cross(n)).orthonormalized(), (hit.position as Vector3) + n * 0.03)
+	# fainter and a little wider the further away the landing is
+	var k := clampf(travelled / 14.0, 0.0, 1.0)
+	_land_mark.scale = Vector3.ONE * lerpf(0.8, 1.3, k)
+	(_land_mark.material_override as StandardMaterial3D).albedo_color.a = lerpf(0.55, 0.3, k)
+	_land_mark.visible = true
 
 
 ## Looks for a ledge just ahead whose top is between knee height and MANTLE_REACH
@@ -663,12 +1015,15 @@ func _try_mantle(d2: Vector2) -> bool:
 	_sliding = false
 	_crouching = false
 	velocity = Vector3.ZERO
+	Sfx.play("mantle")
 	return true
 
 
 ## Fell into an abyss: lose `frac` of max health (a shield or Ward can't stop it) and
 ## come back where you last stood solidly, with a moment of safety.
 func void_out(frac: float) -> void:
+	if alive:
+		Sfx.play("void_fall")
 	if not alive:
 		return
 	if _safe_pos == Vector3.ZERO:
@@ -682,7 +1037,7 @@ func void_out(frac: float) -> void:
 	_hook_state = ""                 # let go of any grapple
 	var hook := health_component.block_hook
 	health_component.block_hook = Callable()
-	health_component._invuln = 0.0
+	health_component.clear_invuln()
 	health_component.damage(Attack.new(float(Game.stats.max_health) * frac / maxf(health_component.damage_mult, 0.05), null, 0.0))
 	health_component.block_hook = hook
 	health_component.grant_invuln(1.0)
@@ -692,12 +1047,26 @@ func void_out(frac: float) -> void:
 
 
 ## Landing: long falls hurt (armour doesn't help). Mostly matters in the vault.
+## Landing sounds, by how fast you came down: a soft double step, or a heavy thud
+## from a fall that hurts.
+func _land_sound(impact: float) -> void:
+	_step_i = int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))     # no footstep right on top of it
+	if impact >= FALL_SAFE_SPEED:
+		Sfx.play("fall_damage")
+	elif impact >= FALL_SAFE_SPEED * 0.7:
+		Sfx.play("land_heavy")
+	elif impact > 2.0:
+		Sfx.play("land_light", lerpf(-10.0, 0.0, clampf((impact - 2.0) / (FALL_SAFE_SPEED - 2.0), 0.0, 1.0)))
+
+
 func _land(impact: float) -> void:
-	var vented := _vent_safe
+	var vented := _vent_safe or _sled_t > 0.0
 	_vent_safe = false
 	if impact <= FALL_SAFE_SPEED or vented:
 		return
 	var frac := minf((impact - FALL_SAFE_SPEED) * FALL_DMG, FALL_DMG_CAP)
+	if Input.is_action_pressed("slide"):
+		frac *= SLIDE_LAND_DMG                  # rolled into a slide: most of the impact goes into it
 	var amount: float = float(Game.stats.max_health) * frac
 	health_component.damage(Attack.new(amount / maxf(health_component.damage_mult, 0.05), null, 0.0))
 	_shake = maxf(_shake, 0.4 + frac)
@@ -721,13 +1090,37 @@ func _max_air_dashes(st: Dictionary) -> int:
 func _max_dashes() -> int:
 	return 2 if Game.has_ability("double_dash") else 1
 
+## Stamina bars: gear (ItemDB) plus one more with Double Dash.
+func _set_low(v: bool) -> void:
+	if v == _low or _body_col == null:
+		return
+	_low = v
+	var cap := _body_col.shape as CapsuleShape3D
+	var h: float = LOW_H if v else STAND_H
+	cap.height = h
+	_body_col.position.y = -FEET + h * 0.5      # feet stay put
+
+func _stamina_max() -> float:
+	return float(Game.stats.get("stamina_max", ItemDB.BASE_STAMINA)) + (1.0 if Game.has_ability("double_dash") else 0.0)
+
+## Pay for a move; false (and a red flash on the meter) if you can't afford it.
+func _spend(cost: float) -> bool:
+	if Game.god:
+		return true
+	if stamina + 0.001 < cost:
+		get_tree().call_group("HUD", "flash_stamina")
+		return false
+	stamina -= cost
+	_stam_delay = STAMINA_DELAY
+	return true
+
 ## Momentum Edge: 0% at a run, up to MOMENTUM_MAX at full dash speed.
 func _momentum_mult() -> float:
 	if not Game.has_ability("momentum"):
 		return 1.0
 	var mv := float(Game.stats.move_speed)
 	var run := RUN_SPEED * mv
-	var top := DASH_SPEED * mv
+	var top := DASH_CARRY * DASH_KEEP * mv
 	var hs := Vector2(velocity.x, velocity.z).length()
 	return 1.0 + MOMENTUM_MAX * clampf((hs - run) / maxf(top - run, 0.1), 0.0, 1.0)
 
@@ -741,6 +1134,7 @@ func _try_meteor() -> bool:
 	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 		return false        # too close to the ground to wind up
 	_meteor = true
+	Sfx.play("meteor_plunge")
 	_meteor_y = global_position.y
 	_dash_t = 0.0
 	velocity = Vector3(velocity.x * 0.35, -METEOR_SPEED, velocity.z * 0.35)
@@ -753,6 +1147,7 @@ func _try_meteor() -> bool:
 ## No fall damage from a slam.
 func _meteor_land() -> void:
 	_meteor = false
+	Sfx.play("meteor_land")
 	var drop := maxf(_meteor_y - global_position.y, 0.0)
 	var st: Dictionary = Game.stats
 	var dmg: float = float(st.damage) * minf(1.0 + 0.3 * drop, 4.0)
@@ -774,10 +1169,11 @@ func _meteor_land() -> void:
 
 ## Close Call: an attack that hits you mid-dash heals you and hands the dash back.
 func _on_dodge(attack: Attack) -> void:
+	Sfx.play("close_call")
 	if _dodge_t <= 0.0 or _dodged or attack.attacker == null or not Game.has_ability("close_call"):
 		return
 	_dodged = true
-	_dash_stock = mini(_dash_stock + 1, _max_dashes())
+	stamina = minf(stamina + COST_DASH, _stamina_max())
 	health_component.heal(5.0)
 	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "CLOSE CALL", Color(0.6, 1.0, 0.7), true)
 	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.6, 1.0, 0.7), 12, 3.0)
@@ -791,6 +1187,7 @@ func _on_lethal() -> bool:
 	_sw_rate = health_component.MaxHealth * 0.3 / 3.0
 	health_component.grant_invuln(1.0)
 	get_tree().call_group("HUD", "show_message", "LAST STAND")
+	Sfx.play("last_stand")
 	FX.burst(get_parent(), global_position + Vector3.UP * 0.6, Color(0.5, 1.0, 0.6), 24, 4.0)
 	return true
 
@@ -814,11 +1211,15 @@ func _smash_ahead(hv: Vector2) -> void:
 		if to.length() <= float(node.call("smash_radius")) + SMASH_REACH and to.dot(dir) > -0.1:
 			node.call("struck")
 			_shake = maxf(_shake, 0.25)
+			Sfx.play_at("breakable_smash", (node as Node3D).global_position)
 
 
 func _start_slide(hv: Vector2) -> void:
+	_slide_snd = Sfx.play("slide")
 	_sliding = true
+	melee.movement("slide")
 	_slide_t = 0.0
+	_slide_downhill_t = 0.0
 	var long: bool = Game.stats.long_slide
 	var mag := hv.length()
 	if _slide_boost_cd <= 0.0:
@@ -883,7 +1284,6 @@ func _resolve_hits() -> void:
 	var space := get_world_3d().direct_space_state
 	var landed := false
 	var hit_enemy := false
-	var momentum := _momentum_mult()
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var enemy := node as Enemy
 		if enemy == null or enemy.is_dead:
@@ -898,36 +1298,11 @@ func _resolve_hits() -> void:
 		var q := PhysicsRayQueryParameters3D.create(eye, center, 1)
 		if not space.intersect_ray(q).is_empty():
 			continue
-		var crit: bool = randf() < st.crit
-		var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
-		if _crit_next_t > 0.0:
-			# Amethyst in the grapple: the first hit after hooking someone crits
-			_crit_next_t = 0.0
-			crit = true
-			dmg = st.damage * st.crit_mult
-		if enemy.has_meta("exposed"):
-			# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
-			enemy.remove_meta("exposed")
-			crit = true
-			dmg = st.damage * st.crit_mult * 1.5
-		dmg *= momentum
-		var atk := Attack.new(dmg, self, st.knockback)
-		atk.crit = crit
-		enemy.take_hit(atk)
-		# gem effects
-		if st.burn > 0.0:
-			enemy.apply_burn(dmg * st.burn, 3.0)
-		if st.slow > 0.0:
-			enemy.apply_slow(st.slow, 2.0)
-		if st.stagger > 0.0:
-			enemy.stagger(st.stagger)
-		if st.lifesteal > 0.0:
-			health_component.heal(dmg * st.lifesteal)
+		deal_melee_hit(enemy)
 		landed = true
 		hit_enemy = true
-	# Air Jump comes back when you hit something in the air
-	if hit_enemy and not is_on_floor() and Game.has_ability("air_jump"):
-		_air_jumps = maxi(_air_jumps, _max_air_jumps(st))
+	if hit_enemy:
+		on_melee_landed()
 	# swat strikeable projectiles (wisp seekers) out of the air
 	for node in get_tree().get_nodes_in_group("Strikeable"):
 		var n3 := node as Node3D
@@ -943,6 +1318,163 @@ func _resolve_hits() -> void:
 		viewmodel.kick(0.8)
 
 
+## Topaz: a hit on a charged enemy arcs to the nearest other charged enemy within ARC_RANGE
+## (and on through any charged ones near that).
+func _topaz_arc(from: Enemy, dmg: float) -> void:
+	var best: Enemy = null
+	var best_d := EnemyStatus.ARC_RANGE
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o == null or o == from or o.is_dead or not o.status.charged():
+			continue
+		var d := o.center().distance_to(from.center())
+		if d <= best_d:
+			best_d = d
+			best = o
+	if best != null:
+		EnemyStatus.arc(from, best, dmg, self, {from: true})
+		Sfx.play_at("chain_spark", from.center(), -8.0)
+
+
+## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
+## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
+## was travelling (adds a sideways shove); `contact` is where it met the enemy.
+func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
+		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
+		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
+	var st: Dictionary = Game.stats
+	var crit: bool = force_crit or randf() < st.crit
+	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
+	if enemy.has_meta("parried"):
+		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
+		enemy.remove_meta("parried")
+		crit = true
+		dmg = st.damage * st.crit_mult * 1.5
+	dmg *= _momentum_mult() * mult
+	if crit and Game.has_prop("prism"):
+		dmg *= 1.0 + 0.15 * enemy.status.count()        # Prism: +15% a status on the target
+	if legend != null:
+		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
+	if crit and weak_spot:
+		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
+	if Game.player_class == "arcanist":
+		dmg *= ARCANIST_WEAPON_MULT
+	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
+	atk.crit = crit
+	atk.push_dir = push
+	atk.beat = melee_beat
+	atk.beat_bonus = melee_bonus
+	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
+	var was_charged: bool = enemy.status.charged()
+	var wounded: bool = enemy.take_hit(atk)
+	# gem effects
+	if st.burn > 0.0:
+		enemy.apply_burn(dmg * st.burn, 3.0)
+	if st.slow > 0.0:
+		enemy.apply_chill(st.slow, 2.0)
+	if st.poison > 0.0:
+		enemy.apply_poison(1, float(st.poison))
+	if st.charge > 0.0 and not enemy.is_dead:
+		# Topaz: a hit on an already charged enemy arcs on to the next charged one
+		if was_charged:
+			_topaz_arc(enemy, dmg * st.charge)
+		enemy.apply_charge()
+	if float(st.get("siphon", 0.0)) > 0.0:
+		enemy.apply_siphon(float(st.siphon))          # Emerald
+	if wounded:
+		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.55
+		var away: Vector3 = center - camera.global_position
+		away.y = 0.0
+		away = away.normalized()
+		if contact == Vector3.INF:
+			contact = center - away * enemy.body_radius * 0.7
+		# a slash mark where the blade met it (replaced the white flash, Drayton Dec 15 2026),
+		# and blood spraying from the cut (Drayton: keep the blood), without its own contact flash
+		var cut: Vector3 = melee_slash.get("dir", push if push.length() > 0.01 else away)
+		var mark := HitSlash.spawn(self, enemy, contact, cut, melee_slash)
+		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
+		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
+				enemy.blood_color, enemy.global_position.y, false)
+		if int(melee_slash.get("grade", 1)) == 0:
+			# a Glance bounces off (Drayton, Dec 17 2026): a few sparks kick back against the swing
+			# and the weapon recoils the other way; no extra sound
+			BloodSpray.sparks(self, mark._pos if mark else contact, -away, cut.normalized(), 0.6)
+			var cb: Basis = camera.global_transform.basis
+			viewmodel.glance_bounce(Vector2(cut.dot(cb.x), -cut.dot(cb.y)))
+		if hit_sound != "":
+			# the material of what you hit (crystal, stone, flesh); heavy hits a touch lower
+			var heavy := hit_sound == "hit_heavy"
+			# a Glance thunks instead (Drayton, Dec 17 2026); MeleeCombo already takes 5 dB off a
+			# Glance's sound_db, so give that back here
+			var glanced := int(melee_slash.get("grade", 1)) == 0
+			Sfx.play_at("glance_thunk" if glanced else Sfx.hit_sound(enemy), contact,
+					sound_db + (5.0 if glanced else (2.0 if heavy else 0.0)), 1.0 if glanced else (0.88 if heavy else 1.0))
+			if crit:
+				Sfx.play_at("crit_hit", contact, sound_db)
+	elif hit_sound != "" and not enemy.is_dead:
+		# a shield soaked it: steel on a hard surface
+		Sfx.play_at("glance", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 2.0, 1.15)
+	return {"crit": crit, "damage": dmg, "wounded": wounded}
+
+
+## What you're doing when you attack, for weapon openers: "dash", "slide", "down",
+## "air", or "" on foot.
+func attack_context() -> String:
+	if grapple_strike_ready():
+		return "grapple"
+	if _dash_t > 0.0 or _dash_ago < DASH_TIME + DASH_ATTACK_WINDOW:
+		return "dash"
+	if _sliding:
+		return "slide"
+	if not is_on_floor() and _mantle_t <= 0.0 and _hook_state == "":
+		return "down" if rad_to_deg(camera.rotation.x) < DOWN_ATTACK_PITCH else "air"
+	return ""
+
+
+## Spear slide attack: plant the shaft and vault up and forward.
+func combo_vault(up_mult: float, forward: float) -> void:
+	velocity.y = _jump_v(Game.stats) * up_mult
+	var f := _look_flat()
+	velocity.x += f.x * forward
+	velocity.z += f.z * forward
+	_sliding = false
+	_crouching = false
+	_jump_cut_ok = false
+	_fov_kick = 10.0
+	Sfx.play("jump", 2.0, 0.9)
+
+
+## Downward air attack connected: bounce off the enemy and get an air dash back.
+func combo_pogo() -> void:
+	velocity.y = maxf(velocity.y, _jump_v(Game.stats) * 1.15)
+	_air_dashes = maxi(_air_dashes, 1)
+	_jump_cut_ok = false
+	Sfx.play("air_jump", 0.0, 1.1)
+
+
+## Air combos: each airborne swing holds you up a moment (a few per jump).
+## A combo special surges you `dist` metres along `dir` over `time` seconds (the wind-up), so
+## you arrive as the blade lands: the way back in after a dash, slide or jump out.
+func combo_surge(dir: Vector3, dist: float, time: float) -> void:
+	_surge_v = dir * dist / maxf(time, 0.05)
+	_surge_t = time
+	_fov_kick = maxf(_fov_kick, 8.0)
+
+
+func combo_hang() -> void:
+	if _air_hangs <= 0 or _meteor:
+		return
+	_air_hangs -= 1
+	velocity.y = maxf(velocity.y, 1.6)
+
+
+## Any melee swing connected with an enemy.
+func on_melee_landed() -> void:
+	# Air Jump comes back when you hit something in the air
+	if not is_on_floor() and Game.has_ability("air_jump"):
+		_air_jumps = maxi(_air_jumps, _max_air_jumps(Game.stats))
+
+
 ## Flask: Q raises it (your weapon and off-hand go down), click drinks a dose (it takes
 ## a moment and you move slowly), Q again lowers it. It lowers itself after a drink.
 func _update_flask(delta: float) -> void:
@@ -956,6 +1488,7 @@ func _update_flask(delta: float) -> void:
 		elif not viewmodel.swinging:
 			_flask_up = true
 			blocking = false
+			Sfx.play("flask_raise")
 	if _flask_up and _drink_t <= 0.0 and Input.is_action_just_pressed("attack"):
 		if Game.potions <= 0:
 			get_tree().call_group("HUD", "show_message", "FLASK EMPTY")
@@ -977,6 +1510,9 @@ func _update_flask(delta: float) -> void:
 
 
 func _finish_drink() -> void:
+	if Game.potions > 0:
+		Sfx.play("flask_drink")
+		Sfx.play_later("heal", 0.25)
 	if not Game.use_potion():
 		return
 	var st: Dictionary = Game.stats
@@ -1002,7 +1538,9 @@ func fwd_point(dist: float) -> Vector3:
 
 func _on_stats_changed() -> void:
 	health_component.set_max(Game.stats.max_health, Game.health)
+	melee.head_changed()                 # a new weapon head ends the live string
 	health_component.damage_mult = _damage_mult()
+	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	guard = minf(guard, float(Game.stats.guard_max))
 	if not Game.stats.shield:
 		blocking = false
@@ -1015,6 +1553,10 @@ func _update_shield(delta: float) -> void:
 	var st: Dictionary = Game.stats
 	_bash_cd = maxf(_bash_cd - delta, 0.0)
 	_guard_broken = maxf(_guard_broken - delta, 0.0)
+	# Guardian: a fresh press cancels a combo swing in its wind-up or recovery (MeleeCombo.guard_cancel)
+	if st.shield and viewmodel.swinging and Input.is_action_just_pressed("block") and not _flask_up \
+			and _guard_broken <= 0.0 and _mantle_t <= 0.0:
+		melee.guard_cancel(float(st.parry_window))
 	var want: bool = st.shield and Input.is_action_pressed("block") and not _flask_up and _guard_broken <= 0.0 \
 			and not viewmodel.swinging and _mantle_t <= 0.0
 	if want and not blocking:
@@ -1040,6 +1582,7 @@ func _in_block_arc(pos: Vector3) -> bool:
 
 ## The Ward ran out or took its last hit: shatter.
 func _ward_break() -> void:
+	Sfx.play("ward_shatter")
 	ward_hp = 0.0
 	ward_t = 0.0
 	FX.burst(get_parent(), global_position + Vector3.UP, Color(1.0, 0.8, 0.45), 24, 5.0, 0.16, -8.0, 0.6)
@@ -1057,6 +1600,10 @@ func _block_check(attack: Attack):
 		else:
 			get_tree().call_group("HUD", "ward_flash", "hit")
 		FX.burst(get_parent(), global_position + fwd_point(0.8), Color(1.0, 0.9, 0.5), 8, 2.0)
+		if attack.damage <= 0.05:
+			return null
+	if legend != null and legend.blood > 0.0:          # a blood shield soaks next (Blood Ward / Vein Runner)
+		attack.damage = legend.soak(attack.damage)
 		if attack.damage <= 0.05:
 			return null
 	if not blocking or attack.attacker == null or not is_instance_valid(attack.attacker):
@@ -1082,6 +1629,7 @@ func _block_check(attack: Attack):
 		guard = 0.0
 		_guard_broken = GUARD_BREAK
 		blocking = false
+		Sfx.play("guard_break")
 		viewmodel.set_block(false)
 		DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "GUARD BREAK", Color(1.0, 0.45, 0.3), true)
 		_shake = 0.8
@@ -1095,31 +1643,35 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	var st: Dictionary = Game.stats
 	viewmodel.shield_hit(perfect)
 	_shake = maxf(_shake, 0.25)
+	Sfx.play("perfect_block" if perfect else "block")
+	if perfect:
+		melee.perfect_block()                  # the enemy's beat, blocked: primes a counter
 	var pos := global_position + fwd_point(1.1)
 	if perfect:
 		DamageNumber.spawn(get_parent(), pos, "PERFECT", Color(0.6, 0.95, 1.0), true)
 		FX.burst(get_parent(), pos, Color(0.7, 0.95, 1.0), 16, 3.5)
-		if st.sgem == "emerald":
-			var heal: float = health_component.MaxHealth * float(st.sgem_amt) / 100.0
-			health_component.heal(heal)
-			DamageNumber.spawn(get_parent(), pos + Vector3.UP * 0.4, heal, DamageNumber.HEAL_COLOR)
 	else:
 		DamageNumber.spawn(get_parent(), pos, "BLOCK", Color(0.75, 0.8, 0.9))
 		FX.burst(get_parent(), pos, Color(0.85, 0.8, 0.7), 8, 2.0)
 	if enemy == null or enemy.is_dead:
 		return
-	var extra_stagger: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	if perfect:
 		if st.emblem == "parry":
-			enemy.stagger(1.6 + extra_stagger)
-			enemy.set_meta("exposed", true)
+			enemy.stagger(1.6)
+			enemy.set_meta("parried", true)
 		elif not shot:
-			enemy.stagger(0.45 + extra_stagger)
+			enemy.stagger(0.45)
 	if not shot and float(st.thorns) > 0.0:
 		enemy.take_hit(Attack.new(float(st.thorns), self, 0.0))
 	match st.sgem:
 		"ruby": enemy.apply_burn(raw * 0.5, 3.0)
-		"sapphire": enemy.apply_slow(0.4, 2.5)
+		"sapphire": enemy.apply_chill(0.4, 2.5)
+		"topaz": enemy.apply_charge()
+		"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+		"emerald": enemy.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+		"amethyst":
+			if perfect:
+				enemy.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back.
@@ -1134,6 +1686,7 @@ func try_reflect(proj: Node3D) -> bool:
 			return false      # guard gone: it gets through (and _block_check breaks the guard)
 	_on_blocked(proj.get("shooter") as Enemy, float(proj.get("damage")), perfect, true)
 	proj.call("reflect", self, 2.5 if perfect else 1.5)
+	Sfx.play("reflect")
 	return true
 
 
@@ -1142,10 +1695,6 @@ func on_kill() -> void:
 	var siphon := int(Game.boons.get("kill_charge", 0.0))
 	if siphon > 0 and Game.stats.staff:
 		spell_charges = mini(spell_charges + siphon, int(Game.stats.spell_charges))
-	if Game.stats.sgem == "opal":
-		guard = minf(guard + float(Game.stats.sgem_amt), float(Game.stats.guard_max))
-	if Game.stats.hgem == "opal":
-		hook_charges = mini(hook_charges + 1, int(Game.stats.hook_charges))
 
 
 # ---------------- staff ----------------
@@ -1176,10 +1725,20 @@ func _update_staff(delta: float) -> void:
 	_spell_scroll = 0
 	if not spells.is_empty():
 		spell_idx = clampi(spell_idx, 0, spells.size() - 1)
-		if Input.is_action_just_pressed("block") and spell_charges > 0 and not viewmodel.swinging and not _flask_up:
-			var kind: String = spells[spell_idx]
-			if Spells.cast(self, kind, float(st.spell_mults[spell_idx])):
+		var slot := melee.staff_spell_route()
+		var cast := _staff_spell(slot)
+		var kind: String = cast.kind
+		var info := ItemDB.spell_info(kind)
+		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
+			# Drayton, Dec 13 2026: no preview while moving (it popped up constantly while
+			# bunnyhopping); the name flashes beside the reticle when a movement-primed cast fires.
+			var from_move := not melee.primed_spell_slot().is_empty()
+			if Spells.cast(self, kind, float(cast.mult)):
+				if from_move:
+					get_tree().call_group("HUD", "flash_primed_spell", String(info.spell), info.color)
 				spell_charges -= 1
+				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
+					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
 				viewmodel.cast(ItemDB.spell_info(kind).color)
 			else:
 				DamageNumber.spawn(get_parent(), global_position + fwd_point(2.0) + Vector3.UP * 0.8, "NO TARGET", Color(0.7, 0.7, 0.8))
@@ -1194,15 +1753,23 @@ func _update_staff(delta: float) -> void:
 		# in the inventory instead, where they don't crowd the HUD
 		var label := String(sc.spell) + ("  (%d/%d)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
 		get_tree().call_group("HUD", "set_spell", label, sc.color)
-		viewmodel.set_spell_color(sc.color)
+		viewmodel.set_spell_color(ItemDB.spell_info(_staff_spell(melee.staff_spell_route()).kind).color)
+
+
+func _staff_spell(slot: String) -> Dictionary:
+	if slot == "arcane":
+		return {"kind": "arcane", "mult": 1.0}
+	if Game.stats.movement_spells.has(slot):
+		return Game.stats.movement_spells[slot]
+	return {"kind": Game.stats.spells[spell_idx], "mult": Game.stats.spell_mults[spell_idx]}
 
 
 # ---------------- grapple ----------------
 
 ## Fire on right mouse, recharge, keep the chain drawn, feed the HUD charge bar.
 func _update_grapple(delta: float) -> void:
+	_grapple_strike_t = maxf(0.0, _grapple_strike_t - delta)
 	var st: Dictionary = Game.stats
-	_crit_next_t = maxf(_crit_next_t - delta, 0.0)
 	if not st.grapple:
 		_hook_state = ""
 		_grapple_vis.visible = false
@@ -1227,16 +1794,23 @@ func _update_grapple(delta: float) -> void:
 		_hook_t -= delta
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
-	# chain + hook in the world
-	_grapple_vis.visible = _hook_state != ""
+	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
+	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
+	var eye = viewmodel.rope_eye_frac()
+	if eye != null:
+		hand = camera.project_position(eye * camera.get_viewport().get_visible_rect().size, ROPE_DEPTH)
+	_grapple_vis.source = viewmodel
 	if _hook_state != "":
-		var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 		var end := _hook_target()
+		var k := 1.0
 		if _hook_state == "fly":
-			var k := 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
+			k = 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
 			end = hand.lerp(end, k)
-		_grapple_vis.draw(hand, end, String(st.hook))
-	viewmodel.set_hook_out(_hook_state != "")
+		_grapple_vis.visible = true
+		_grapple_vis.draw(hand, end, String(st.hook), _hook_state, k)
+	else:
+		_grapple_vis.retract(hand)        # the hook reels back into the launcher, then hides
+	viewmodel.set_hook_out(_hook_state != "" or _grapple_vis.visible)
 	var shown := float(hook_charges) + (_hook_reload / maxf(float(st.hook_cd), 0.01) if hook_charges < mx else 0.0)
 	get_tree().call_group("HUD", "set_guard", shown, float(mx), hook_charges == 0, true)
 
@@ -1244,10 +1818,14 @@ func _update_grapple(delta: float) -> void:
 func _hook_target() -> Vector3:
 	if _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
 		return _hook_enemy.center()
+	if _hook_ring and _hook_node != null and is_instance_valid(_hook_node):
+		return _hook_node.global_position       # moving vault rings
 	return _hook_point
 
 
 func _fire_hook() -> void:
+	_grapple_strike_t = 0.0
+	Sfx.play("grapple_fire")
 	var st: Dictionary = Game.stats
 	var from: Vector3 = camera.global_position
 	var dir: Vector3 = -camera.global_transform.basis.z
@@ -1256,6 +1834,7 @@ func _fire_hook() -> void:
 	_hook_enemy = null
 	_hook_miss = false
 	_hook_ring = false
+	_hook_node = null
 	# vault hook rings get generous aim assist (inside RING_RANGE)
 	var best_ring := 1e9
 	for node in get_tree().get_nodes_in_group("HookRing"):
@@ -1273,6 +1852,7 @@ func _fire_hook() -> void:
 			continue
 		best_ring = dr
 		_hook_point = rn.global_position
+		_hook_node = rn
 		_hook_ring = true
 	if _hook_ring:
 		hook_charges -= 1
@@ -1311,6 +1891,7 @@ func _fire_hook() -> void:
 			_hook_point = hit.position
 			var col: Object = hit.collider
 			if col is Node and (col as Node).is_in_group("HookRing"):
+				_hook_node = col as Node3D
 				_hook_ring = from.distance_to(_hook_point) <= RING_RANGE
 				_hook_miss = not _hook_ring
 				if _hook_miss:
@@ -1332,6 +1913,7 @@ func _fire_hook() -> void:
 
 ## The hook arrives: what happens depends on what it caught and which hook it is.
 func _hook_land() -> void:
+	Sfx.play("grapple_hit")
 	var st: Dictionary = Game.stats
 	_hook_state = ""
 	if _hook_miss:
@@ -1341,6 +1923,11 @@ func _hook_land() -> void:
 		_walljumps = 0
 	if _hook_ring:
 		_hook_enemy = null
+		# a ring on a vault ledge you can pull: the ledge comes to you instead
+		if _hook_node != null and is_instance_valid(_hook_node) and _hook_node.has_meta("pull"):
+			(_hook_node.get_meta("pull") as Node).call("hook_pull", self)
+			_hook_ring = false
+			return
 		_start_zip(false)
 		return
 	var e := _hook_enemy
@@ -1353,15 +1940,17 @@ func _hook_land() -> void:
 					_start_zip(true)
 				else:
 					e.yank(self, YANK_TIME)
-					e.stagger(0.8 + (float(st.hgem_amt) if st.hgem == "topaz" else 0.0))
+					e.stagger(0.8)
 					_hook_state = "hold"
 					_hook_t = YANK_TIME
+					_prime_grapple_move()
 			"snare":
 				e.stagger(0.4)
 				e.apply_slow(0.8, 2.0)
 				e.mark_vulnerable(1.2, 2.0)
 				_hook_state = "hold"
 				_hook_t = 0.35
+				_prime_grapple_move()
 			_:
 				_start_zip(true)
 		return
@@ -1374,16 +1963,16 @@ func _on_hook_enemy(e: Enemy) -> void:
 	var st: Dictionary = Game.stats
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 0.6, "HOOKED", Color(0.8, 0.9, 1.0))
 	match st.hgem:
-		"ruby": e.apply_burn(float(st.damage) * 0.5, 3.0)
-		"sapphire": e.apply_slow(0.4, 2.5)
-		"emerald":
-			var heal: float = health_component.MaxHealth * float(st.hgem_amt) / 100.0
-			health_component.heal(heal)
-		"topaz": e.stagger(float(st.hgem_amt))
-		"amethyst": _crit_next_t = 2.0
+		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
+		"sapphire": e.apply_chill(0.4, 2.5)
+		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+		"topaz": e.apply_charge()
+		"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+		"amethyst": e.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 func _start_zip(to_enemy: bool) -> void:
+	Sfx.play("grapple_zip")
 	_zip_to_enemy = to_enemy
 	_hook_state = "zip"
 	_hook_t = global_position.distance_to(_hook_target()) / maxf(float(Game.stats.hook_reel), 1.0) + 0.4 + ZIP_DELAY + ZIP_RAMP
@@ -1391,6 +1980,40 @@ func _start_zip(to_enemy: bool) -> void:
 	_sliding = false
 	_crouching = false
 	_fov_kick = 7.0
+	_prime_grapple_move()
+
+
+func _prime_grapple_move() -> void:
+	if grapple_strike_ready() and melee.handles_current():
+		melee.movement("grapple")
+
+
+func grapple_strike_ready() -> bool:
+	if Game.player_class != "grappler" or not Game.stats.grapple:
+		return false
+	if _grapple_strike_t > 0.0:
+		return true
+	if _hook_state == "zip" and not _zip_to_enemy:
+		return true
+	return _hook_state in ["zip", "hold"] and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead
+
+
+## The swing takes over the reel. A light target keeps its existing yank.
+func release_grapple_for_strike() -> void:
+	if _hook_state != "":
+		_hook_state = ""
+		_hook_enemy = null
+		_hook_node = null
+		_hook_ring = false
+		_zip_to_enemy = false              # the rope reels back in (_update_grapple)
+	_cling_t = 0.0
+	_grapple_strike_t = 0.0
+
+
+## Climber's Grip, zipping to a wall with the grapple still held: it reels you all the way in.
+func _clinging_in() -> bool:
+	return Game.stats.glove == "cling" and not _zip_to_enemy and not _hook_ring \
+			and Input.is_action_pressed("block")
 
 
 ## Reel toward the hook. Returns true while still zipping.
@@ -1401,9 +2024,15 @@ func _zip_step(delta: float) -> bool:
 		_zip_to_enemy = false
 	var to := target - (global_position + Vector3.UP * 0.3)
 	var stop: float = ZIP_STOP + (_hook_enemy.body_radius if _zip_to_enemy else 0.0)
+	if _clinging_in():
+		stop = CLING_STOP                # reel right up to the wall to hang on it
+		if is_on_wall() and to.length() < ZIP_STOP + 0.5:
+			stop = to.length() + 0.01
 	_hook_t -= delta
 	var jumped := Input.is_action_just_pressed("jump")
 	if to.length() < stop or _hook_t <= 0.0 or jumped:
+		if to.length() < stop and not jumped and not (_zip_to_enemy and st.hook == "harpoon"):
+			_grapple_strike_t = DASH_ATTACK_WINDOW
 		_end_zip(to.normalized(), jumped)
 		return false
 	_zip_age += delta
@@ -1434,8 +2063,7 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 	if _zip_to_enemy and _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
 		if st.hook == "harpoon":
 			# arrive with a strike
-			var crit: bool = randf() < float(st.crit) or _crit_next_t > 0.0
-			_crit_next_t = 0.0
+			var crit: bool = randf() < float(st.crit)
 			var dmg: float = float(st.damage) * 1.1 * (float(st.crit_mult) if crit else 1.0)
 			var atk := Attack.new(dmg, self, float(st.knockback))
 			atk.crit = crit
@@ -1443,7 +2071,9 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 			viewmodel.swing(float(st.attack_speed) * 1.5)
 			_shake = maxf(_shake, 0.5)
 		velocity *= 0.3
-	elif not jumped and st.glove == "cling" and _wall_normal() != Vector3.ZERO:
+	elif not jumped and st.glove == "cling" and Input.is_action_pressed("block") and not _hook_ring \
+			and _wall_normal() != Vector3.ZERO:
+		# Climber's Grip (KAN-33): keep holding the grapple into a wall and you hang there
 		_cling_t = CLING_TIME
 		_walljumps = 0
 		_air_dashes = _max_air_dashes(st)
@@ -1458,19 +2088,22 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 	_hook_enemy = null
 
 
-## Ram emblem: attack while blocking to shove forward.
+## Attack while blocking to shove forward (every shield). The Ram emblem makes it a heavy bash:
+## further and faster, harder hits, longer stagger.
 func _bash() -> void:
+	Sfx.play("shield_bash")
 	if _bash_cd > 0.0 or guard < BASH_GUARD:
 		return
 	var st: Dictionary = Game.stats
-	_bash_cd = BASH_CD
-	_bash_t = BASH_TIME
+	var heavy: bool = st.emblem == "bash"
+	_bash_cd = BASH_CD * (0.75 if heavy else 1.0)
+	_bash_t = BASH_TIME * (1.35 if heavy else 1.0)
+	_bash_speed = BASH_SPEED * (1.25 if heavy else 1.0)
 	_bash_dir = _look_flat()
 	guard -= BASH_GUARD
 	_guard_delay = GUARD_DELAY
 	viewmodel.bash()
 	_fov_kick = 6.0
-	var extra: float = float(st.sgem_amt) if st.sgem == "topaz" else 0.0
 	var hit := false
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var e := node as Enemy
@@ -1480,8 +2113,10 @@ func _bash() -> void:
 		to.y = 0.0
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
-		e.take_hit(Attack.new(float(st.damage) * 0.4, self, 11.0))
-		e.stagger(1.0 + extra)
+		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
+		e.stagger(1.5 if heavy else 1.0)
+		if st.sgem == "topaz":
+			e.apply_charge()
 		hit = true
 	if hit:
 		_shake = maxf(_shake, 0.5)
@@ -1500,6 +2135,7 @@ func launch(v: Vector3) -> void:
 
 ## A launch vent: straight up, fast. Air jumps and dashes come back for the landing.
 func vent_launch(vy: float) -> void:
+	Sfx.play("vent_launch")
 	velocity.y = maxf(velocity.y, vy)
 	_vent_safe = true      # the landing after a vent never hurts (KAN-25)
 	_fov_kick = 8.0
@@ -1513,6 +2149,11 @@ func _on_animation_player_animation_finished(_anim_name):
 
 
 func on_damage(attack: Attack) -> void:
+	Sfx.play("hurt")
+	if not Game.floor_hurt and not Game.sandbox:
+		Game.floor_hurt = true                       # health lost: this floor's chest won't be opal
+		get_tree().call_group("HUD", "opal_lost")
+	melee.player_hit()
 	_shake = 1.0
 	if _drink_t > 0.0:
 		_drink_t = 0.0          # a hit spoils the swig: no heal, but the dose isn't used
@@ -1525,6 +2166,7 @@ func on_damage(attack: Attack) -> void:
 
 
 func on_death() -> void:
+	Sfx.play("death")
 	alive = false
 	Game.on_player_died()
 	# slump the camera to the floor

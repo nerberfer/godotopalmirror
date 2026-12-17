@@ -26,21 +26,48 @@ func mirror_requirement() -> float:
 # ---- mode ----
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
-var dev_run := false      # this run started past floor 1: no best-run records     # test arena: no floors, spawn things from the F1 panel
+var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
+var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
+var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat (F1 Style tab)
+var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)
+func swing_len_of(head: String) -> float:
+	return float(swing_len.get(head, 2.0))
+func swing_cam_of(head: String) -> float:
+	return float(swing_cam.get(head, 1.0))
+var dev_run := false      # a developer run: F1 dev menu, no best-run records     # test arena: no floors, spawn things from the F1 panel
 var god := false         # sandbox: ignore damage
 var player_class := "guardian"   # picked before each run (ItemDB.CLASSES): decides the off-hand
 var sandbox_theme := 0   # sandbox: which LevelTheme the test rooms use
 var sandbox_vault_floor := 1   # sandbox: the storeroom is a vault with this floor's jump puzzle
 var sandbox_layout := ""       # sandbox: room type for every test room ("" = a mix)
+var sandbox_ruin := true        # sandbox: build the floor with the new generator (RuinGraph); false = the old test hub
+var ruin_rooms := 6
+var ruin_force_kind := ""      # tests: make room 1 of every new floor this kind ("great", ...)
+var ruin_floors := true        # normal floors use the new generator (false = the old grid floors)
 var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one great room of this type
 
 # ---- current run ----
 var floor_num: int = 1
+# ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
+# special strikes and Encore); enemies on later floors ask for longer, more varied strings.
+# The opal clear chest rewards a floor cleared without losing any health. ----
+const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
+var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
+## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
+## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
+var dev_effects := {"props": {}, "affix": {}}
+var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
+var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
+var floor_theme: int = -1       # LevelTheme index of the current floor
+var replay_seed: int = -1       # dev: >= 0 makes the next floor load rebuild this layout
 # ---- progression within a run: shards are XP, coins buy things at merchants ----
 var xp: int = 0                 # towards the next level
 var level: int = 1
 var skill_points: int = 0
+var at_mirror := false          # the level-up screen after the mirror is open: skill points can be spent
+var level_screen := false       # show the level-up screen when the next floor loads
+var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
 var skills: Dictionary = {}     # learned skill-tree node ids ("might.t", "might.0.1"...) -> true
 var abilities: Dictionary = {}  # capstone abilities learned this run ("meteor", "air_jump"...) -> true
 var coins: int = 0
@@ -62,13 +89,21 @@ const SETTINGS_DEFAULTS := {
 	"fov": 75.0,
 	"screen_shake": true,
 	"fullscreen": false,
+	"volume": 0.8,             # master volume 0..1
+	"ambience_volume": 0.7,    # ambience loops 0..1
 }
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed
 
-const UI_FONT := "res://assets/fonts/opal_pixel.fnt"
+## UI text: Enchanted Land (Sharkshock; free for personal use, see enchanted_land_readme.txt),
+## with a flag added to the "1" (it read as an "l"),
+## drawn without smoothing at screen resolution. In-world labels keep their bitmap font.
+const UI_FONT := "res://assets/fonts/enchanted_land_opal.otf"
+const PIXEL_FONT := "res://assets/fonts/opal_pixel.fnt"
 const WORLD_FONT := "res://assets/fonts/opal_pixel_outline.fnt"   # outline baked in, for Label3D
 var world_font: FontFile
+var ui_font: FontFile           # the UI font (also used for in-world labels drawn on the HUD overlay)
+var pixel_font: FontFile        # the old 9 px UI font: in-world Label3D text without a baked outline
 
 # ---- key bindings (saved in the "keys" section; anything not saved keeps its default) ----
 ## Rebindable actions, in the order the Controls list shows them. Esc (quit) stays fixed.
@@ -78,7 +113,7 @@ const KEYBINDS := [
 	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
 	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
 	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
-	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
+	["salvage", "Salvage (in inventory)"], ["reforge", "Reforge item (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
 ]
 const BINDS_PER_ACTION := 2
 var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
@@ -91,27 +126,61 @@ var best_level: int = 1
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Bitmap fonts only scale when told to; sizes that are multiples of 3 stay pixel-perfect.
-	for path in [UI_FONT, WORLD_FONT]:
-		var f := load(path) as FontFile
-		if f:
-			f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	for path in [WORLD_FONT, PIXEL_FONT]:
+		var bf := load(path) as FontFile
+		if bf:
+			bf.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	pixel_font = load(PIXEL_FONT) as FontFile
+	# Godot 4.8 can hold two copies of the UI font: the one the theme gives plain Labels and
+	# the one load() returns. Configure the theme's copy and use it everywhere, or Labels
+	# keep the import defaults (wrong text grid, uneven letter spacing).
+	var uf := ThemeDB.get_default_theme().default_font as FontFile
+	if uf == null or uf.resource_path != UI_FONT:
+		uf = load(UI_FONT) as FontFile
+	ui_font = uf
+	if uf:
+		uf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		uf.hinting = TextServer.HINTING_NORMAL
+		# half-step positioning: Godot 4.5+ otherwise snaps each letter to a whole 480x270 UI
+		# pixel (2-3 screen pixels at 1440p), which spaces letters unevenly ("Da ma ge"). Half
+		# steps keep each letter on the text's own pixel grid, as Godot 4.4 did.
+		uf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_ONE_HALF
+		uf.generate_mipmaps = false
 	world_font = load(WORLD_FONT) as FontFile
-	# Rich text fakes [b]/[i] by emboldening/slanting the font, which bitmap fonts can't do
-	# (you get hex "missing glyph" boxes). Point every rich-text style at the pixel font.
-	var ui_font := load(UI_FONT) as FontFile
+	# Rich text fakes [b]/[i] by emboldening/slanting the font: on the 2x pixel grid that comes
+	# out far too thick. Every rich-text style gets the plain UI font (a separate, untouched
+	# variation for bold so nothing synthesises weight); bold text stands out by colour instead.
 	if ui_font:
+		var plain := FontVariation.new()
+		plain.base_font = ui_font
+		plain.variation_embolden = 0.0
 		var theme := ThemeDB.get_default_theme()
-		for style in ["normal_font", "bold_font", "italics_font", "bold_italics_font", "mono_font"]:
+		for style in ["normal_font", "italics_font", "mono_font"]:
 			theme.set_font(style, "RichTextLabel", ui_font)
+		for style in ["bold_font", "bold_italics_font"]:
+			theme.set_font(style, "RichTextLabel", plain)
+	get_tree().root.size_changed.connect(_fit_text_grid)
+	_fit_text_grid()
 	_init_keybinds()
 	_load()
 	_apply_settings()
 	new_run()
 
 
-## Snap a font size to a multiple of 3 so the 9px pixel font scales evenly.
+## Match the actual canvas scale, including editor embedding. Switching to two-pixel
+## glyphs at 1080p made text visibly coarser than in a slightly smaller window.
+func _fit_text_grid() -> void:
+	if ui_font == null:
+		return
+	var scale := get_tree().root.get_final_transform().x.x
+	if scale > 0.0 and not is_equal_approx(ui_font.oversampling, scale):
+		ui_font.oversampling = scale
+
+
+## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
+## its size): Enchanted Land's capitals are a bit smaller, so sizes go up ~15% to match.
 func font_px(size: int) -> int:
-	return maxi(9, int(round(size / 3.0)) * 3)
+	return maxi(10, int(round(size * 1.15)))
 
 
 ## Radians of turn per base-resolution (270p) pixel of mouse travel.
@@ -161,11 +230,16 @@ func _apply_settings() -> void:
 
 func new_run() -> void:
 	floor_num = 1
+	floor_hurt = false
+	reforge_charges = 0
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0
 	level = 1
 	skill_points = 0
+	at_mirror = false
+	level_screen = false
+	mirror_from = 1
 	skills = {}
 	abilities = {}
 	coins = 0
@@ -180,7 +254,7 @@ func new_run() -> void:
 		if not equipped.has(slot):
 			equipped[slot] = null
 	boots_given = false
-	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0}
+	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0, "stam_regen": 1.0, "stam_max": 0.0}
 	# the class passive rides along as a permanent boon
 	var cb: Dictionary = ItemDB.CLASS_BOONS.get(player_class, {})
 	for k in cb:
@@ -192,20 +266,86 @@ func new_run() -> void:
 	health = stats.max_health
 
 
+## Every special strike and Encore is available from the start of every run (Drayton, Dec 13
+## 2026: the full combo system is the game; later floors' enemies teach longer strings instead).
+func special_unlocked(_ctx: String) -> bool:
+	return true
+
+
+## The opal chest: a floor cleared without losing any health (Drayton, Dec 13 2026). Enemy hits,
+## chip damage through a normal block, pit falls and hazards all count; perfect blocks and the
+## Ward soaking a hit don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
+func opal_on() -> bool:
+	return not floor_hurt
+
+
+## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
+func reforge_item(item) -> String:
+	if reforge_charges <= 0:
+		return "No reforge charges"
+	if item == null or int(ItemDB.RARITIES[int(item.rarity)].affixes) <= 0:
+		return "Nothing to reroll on that item"
+	# (reroll_affixes also rerolls a legendary's property: one charge does both, Drayton)
+	ItemDB.reroll_affixes(item)
+	reforge_charges -= 1
+	recalc()
+	inventory_changed.emit()
+	Sfx.play("merchant_reroll")
+	return ""
+
+
+## A special move's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
+func move_title(u: String) -> String:
+	if u == "encore":
+		return "Encore"
+	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
+
+
+## How to use a special move, in plain lines (the inventory's move tooltips). No keybinds
+## (Drayton): the moves are named, not their keys.
+func move_howto(u: String) -> String:
+	match u:
+		"encore":
+			return "Keep a string going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the string starts again from its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the string hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and its Encore counts twice"
+		"jump":
+			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
+	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
+
+
 ## How many doses your flask holds (0 without a flask).
 func max_potions() -> int:
 	return int(stats.get("flask_charges", 0))
 
-## Recompute player stats; keeps health proportional when max health changes.
-func recalc() -> void:
+## Recompute player stats; keeps health proportional when max health changes. `heal` is added
+## before stats_changed goes out, so the live player picks up the final health in one go.
+func recalc(heal: float = 0.0) -> void:
 	var old_max: float = stats.get("max_health", 100.0)
 	stats = ItemDB.compute_stats(equipped, boons)
+	if sandbox or dev_run:
+		_apply_dev_effects()
 	if potions > max_potions():
 		potions = max_potions()
 		potions_changed.emit(potions)
 	if old_max > 0.0 and stats.max_health != old_max:
 		health = clampf(health + (stats.max_health - old_max), 1.0, stats.max_health)
+	if heal > 0.0:
+		health = minf(health + heal, stats.max_health)
 	stats_changed.emit()
+
+
+## Merge the F1 Effects tab's switches into stats (on top of gear).
+func _apply_dev_effects() -> void:
+	for id in dev_effects.props:
+		stats.props[id] = maxf(float(stats.props.get(id, 0.0)), 1.0)
+	for id in dev_effects.affix:
+		var v: float = dev_effects.affix[id]
+		if ItemDB.COMBO_AFFIXES.has(id):
+			stats.combo[id] = float(stats.combo.get(id, 0.0)) + v
+			continue
+		match id:
+			"burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct", "expose_pct", "siphon_pct", "blood_cap":
+				stats[id] += v / 100.0
+			"burn_time", "chill_time", "arc_range", "poison_cap", "expose_time": stats[id] += v
 
 
 # ---------------- difficulty ----------------
@@ -227,33 +367,66 @@ func elite_chance() -> float:
 # ---------------- XP and levels ----------------
 
 ## Shards are experience. Each level needs a little more; a level up gives +4 max
-## health, +2% damage and a skill point for the tree (K).
+## health, +2% damage, a small heal and a skill point for the tree.
+## Levels only at the mirror (Drayton, Dec 14 2026): XP banks during a floor, and stepping through
+## the mirror applies the levels it covers and opens the level-up screen on the next floor, the only
+## place skill points are spent (they can be saved). The sandbox levels at once (there's no mirror).
+## Shards are worth SHARD_XP and the curve is flatter than before, for about two levels a floor.
 const LEVEL_HEALTH := 4.0
 const LEVEL_DAMAGE := 1.02
+const SHARD_XP := 2
 
 func xp_need(lv: int = -1) -> int:
 	if lv < 0:
 		lv = level
-	return 30 + 20 * (lv - 1)
+	return 30 + 10 * (lv - 1)
 
 var _xp_frac := 0.0     # XP gain bonuses leave fractions; they carry over
 
-## XP gain (an item bonus) scales what you pick up.
-func add_xp(n: int) -> void:
+## XP gain (an item bonus) scales what you pick up. It banks until the mirror; `now` (and the
+## sandbox) levels at once (dev menu buttons).
+func add_xp(n: int, now: bool = false) -> void:
 	_xp_frac += n * (1.0 + float(stats.get("xp_gain", 0.0)))
 	var whole := int(_xp_frac)
 	_xp_frac -= whole
 	xp += whole
-	while xp >= xp_need():
-		xp -= xp_need()
-		level += 1
-		skill_points += 1
-		boons.max_health += LEVEL_HEALTH
-		boons.damage *= LEVEL_DAMAGE
-		recalc()
-		health = minf(health + LEVEL_HEALTH * 2.0, stats.max_health)
-		leveled_up.emit(level)
+	if now or sandbox:
+		while xp >= xp_need():
+			_level_once()
+			leveled_up.emit(level)
 	xp_changed.emit(xp, xp_need(), level)
+
+## Levels the banked XP covers (applied at the mirror).
+func pending_levels() -> int:
+	var n := 0
+	var x := xp
+	var lv := level
+	while x >= xp_need(lv):
+		x -= xp_need(lv)
+		lv += 1
+		n += 1
+	return n
+
+## Skill points can be spent on the level-up screen after the mirror (and anywhere in the sandbox
+## and developer runs, for testing).
+func can_spend() -> bool:
+	return at_mirror or sandbox or dev_run
+
+func _level_once() -> void:
+	xp -= xp_need()
+	level += 1
+	skill_points += 1
+	boons.max_health += LEVEL_HEALTH
+	boons.damage *= LEVEL_DAMAGE
+	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
+
+## Stepping through the mirror: apply the banked levels. The next floor opens the level-up
+## screen if anything was gained or points are waiting.
+func _mirror_levels() -> void:
+	mirror_from = level
+	while xp >= xp_need():
+		_level_once()
+	level_screen = not sandbox and (level > mirror_from or skill_points > 0)
 
 
 ## The skill tree grows out from the centre (your level) into three paths. Each path
@@ -285,18 +458,18 @@ const SKILL_TREE := {
 				{"name": "Thick Skin", "desc": "Take 8% less damage", "fx": {"dmg_taken": 0.92}},
 				{"name": "Close Call", "desc": "Dash through an attack to heal 5 and get the dash back.", "fx": {"ability": "close_call"}}]}]},
 	"agility": {"name": "Agility", "color": Color(0.45, 0.85, 1.0), "icon": 2,
-		"trunk": {"name": "Light Step", "desc": "+6% move speed", "fx": {"move": 1.06}},
+		"trunk": {"name": "Light Step", "desc": "+6% move speed, stamina regenerates 10% faster", "fx": {"move": 1.06, "stam_regen": 1.1}},
 		"arms": [
 			{"name": "Wind", "nodes": [
-				{"name": "Quick Dash", "desc": "Dash recharges 15% faster", "fx": {"dash_cd": 0.85}},
-				{"name": "Flow", "desc": "Dash and spells recharge 15% faster", "fx": {"dash_cd": 0.85, "spell_cd": 0.85}},
-				{"name": "Double Dash", "desc": "Hold two dash charges, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
+				{"name": "Deep Breath", "desc": "+1 stamina bar", "fx": {"stam_max": 1.0}},
+				{"name": "Flow", "desc": "Stamina regenerates 25% faster, spells recharge 15% faster", "fx": {"stam_regen": 1.25, "spell_cd": 0.85}},
+				{"name": "Double Dash", "desc": "One more stamina bar, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
 			{"name": "Sky", "nodes": [
 				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
 				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},
 				{"name": "Air Jump", "desc": "Jump once more in midair. It comes back when you land or hit an enemy.", "fx": {"ability": "air_jump"}}]}]},
 }
-const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash"]
+const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash", "stam_max"]
 
 ## The node behind an id ("might.t", "might.0.2"...), or {}.
 func skill_node(id: String) -> Dictionary:
@@ -331,6 +504,11 @@ func can_take_skill(id: String) -> bool:
 	var par := skill_parent(id)
 	return par == "" or has_skill(par)
 
+## A legendary property worn (ItemDB.LEGENDARY_PROPS).
+func has_prop(id: String) -> bool:
+	return stats.get("props", {}).has(id)
+
+
 func has_ability(id: String) -> bool:
 	return abilities.has(id)
 
@@ -345,6 +523,8 @@ func take_skill(id: String) -> String:
 		return "Learn the node before it first"
 	if skill_points <= 0:
 		return "No skill points (level up to earn one)"
+	if not can_spend():
+		return "Spend skill points at the mirror"
 	var fx: Dictionary = node.fx
 	for k in fx:
 		if k == "ability":
@@ -415,35 +595,28 @@ func add_to_bag(item: Dictionary) -> bool:
 func slot_for(item: Dictionary) -> String:
 	var first := ""
 	for slot in ItemDB.SLOT_DEFS:
-		if ItemDB.SLOT_DEFS[slot].kind == item.kind:
+		if ItemDB.slot_accepts(slot, item):
 			if item.kind == "scroll" or (item.kind == "gem" and slot == "sgem"):
 				# several slots take this kind: prefer an empty, usable one
 				if first == "":
 					first = slot
-				if equipped.get(slot) == null and _slot_open(slot):
+				if equipped.get(slot) == null:
 					return slot
 				continue
 			return slot
 	return first
 
 
-## Scroll slots past what the staff's rarity opens don't cast.
-func _slot_open(slot: String) -> bool:
-	if not slot.begins_with("scroll"):
-		return true
-	var staff = equipped.get("staff")
-	var open: int = ItemDB.scroll_slots(staff) if staff != null else 1
-	return int(slot.substr(6)) <= open
-
 ## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);
 ## whatever was equipped there goes back into that bag slot.
 func equip_from_bag(i: int, slot: String = "") -> void:
+	Sfx.play("equip")
 	var item = bag[i]
 	if item == null:
 		return
 	if slot == "":
 		slot = slot_for(item)
-	if slot == "" or ItemDB.SLOT_DEFS[slot].kind != item.kind:
+	if not ItemDB.slot_accepts(slot, item):
 		return
 	bag[i] = _retire(equipped.get(slot))
 	equipped[slot] = item
@@ -482,7 +655,7 @@ func unequip_to(slot: String, i: int) -> bool:
 			return false
 		bag[i] = cur
 		equipped[slot] = null
-	elif bag[i].kind == ItemDB.SLOT_DEFS[slot].kind:
+	elif ItemDB.slot_accepts(slot, bag[i]):
 		equipped[slot] = bag[i]
 		bag[i] = _retire(cur)
 	else:
@@ -493,7 +666,7 @@ func unequip_to(slot: String, i: int) -> bool:
 
 ## Swap two equipped slots that take the same kind (scrolls between scroll slots).
 func swap_equipped(a: String, b: String) -> bool:
-	if a == b or ItemDB.SLOT_DEFS[a].kind != ItemDB.SLOT_DEFS[b].kind:
+	if a == b or not ItemDB.slot_accepts(a, equipped.get(b)) or not ItemDB.slot_accepts(b, equipped.get(a)):
 		return false
 	var t = equipped.get(a)
 	equipped[a] = equipped.get(b)
@@ -589,6 +762,7 @@ func buy(offer: Dictionary) -> String:
 					ItemDB.reroll_affixes(equipped[slot])
 			recalc()
 			inventory_changed.emit()
+	Sfx.play("merchant_reroll" if offer.type == "reforge" else "merchant_buy")
 	return ""
 
 
@@ -603,8 +777,9 @@ func start_run() -> void:
 	sandbox = false
 	god = false
 	new_run()
-	dev_run = dev_floor > 1
-	if dev_run:
+	dev_run = dev_start or dev_floor > 1
+	dev_start = false
+	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
 	dev_floor = 1
 	get_tree().paused = false
@@ -636,10 +811,19 @@ func next_floor() -> void:
 		_record_best()
 		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
 		return
+	_mirror_levels()
 	floor_num += 1
+	floor_hurt = false
 	if not sandbox:
 		roll_shop_floor()
 	_record_best()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+## Dev (Claude console): rebuild the current floor with the same layout and theme,
+## keeping the run (gear, health, level). Used after a live fix that needs a fresh floor.
+func replay_floor() -> void:
+	replay_seed = floor_seed
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -709,6 +893,11 @@ func _init_keybinds() -> void:
 		var kk := InputEventKey.new()
 		kk.physical_keycode = KEY_R     # near WASD (R also restarts, but only on the death screen)
 		InputMap.action_add_event("skills", kk)
+	if not InputMap.has_action("reforge"):
+		InputMap.add_action("reforge")
+		var fk := InputEventKey.new()
+		fk.physical_keycode = KEY_F
+		InputMap.action_add_event("reforge", fk)
 	if not InputMap.has_action("salvage"):
 		InputMap.add_action("salvage")
 		var x := InputEventKey.new()
@@ -863,6 +1052,7 @@ func _dev_setup(f: int) -> void:
 		skill_points += 1
 		boons.max_health += LEVEL_HEALTH
 		boons.damage *= LEVEL_DAMAGE
+	level_screen = skill_points > 0                  # spend them before the floor starts
 	coins = DEV_COINS_PER_FLOOR * (floor_num - 1)
 	# every slot this class can use gets a found part, rarity rolled for this floor
 	var kit: Dictionary = ItemDB.CLASSES.get(player_class, ItemDB.CLASSES.guardian).kit

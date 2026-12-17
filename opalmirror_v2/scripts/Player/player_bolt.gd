@@ -9,6 +9,9 @@ var kind := ""              # scroll type that fired it
 var splash := 0.0           # burst radius on impact (0 = none)
 var color := Color.WHITE
 var crit := false
+var spell_string := 0
+var beat := 1.0
+var caster: Player
 var _life := 2.5
 var _done := false
 
@@ -56,17 +59,25 @@ func _physics_process(delta: float) -> void:
 		return
 	var from := global_position
 	global_position += velocity * delta
+	RuinFog.stir(global_position, velocity, 0.5, 8.0)      # (cuts a lane through the ground fog)
 	# fast bolts move ~0.5 m per physics step, which can skip clean over a barrel's small
 	# collider, so check the whole stretch travelled this step for breakables (KAN-11)
 	Spells.smash_along(get_tree(), from, global_position, 0.25)
 	_life -= delta
 	if _life <= 0.0:
-		queue_free()
+		_finish()
 
 
 func _on_body_entered(body: Node3D) -> void:
 	if _done or body is Player:
 		return
 	_done = true
+	if body.has_method("rune_hit"):
+		body.call("rune_hit")            # vault rune (Arcanist)
 	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
+	_finish()
+
+
+func _finish() -> void:
+	_done = true
 	queue_free()

@@ -18,6 +18,19 @@ var _t := 0.0
 var _done := false
 var _reflected := false        # sent back by the player's Mirror emblem: now it hurts enemies
 var _reflector: Node3D = null
+var knock := 4.0               # knockback on the player (vault turrets push harder)
+## Moves that dodge it (Enemy.strike_player): dashing or sliding through a bolt or crystal avoids
+## it and primes a counter; it flies on past. Exploding orbs: dash only.
+var dodged_by: Array = ["dash", "slide"]
+## A well-timed dodge that gets out of its way counts too: when it passes within EVADE_SHOT of you
+## (closest approach), a listed move just before primes the counter (EnemyAbility.evade's rule).
+const EVADE_SHOT := 2.0
+## The Sentry bolt accepts dash on contact, dash or slide out of its lane.
+@export var check_lane := false
+var _closest := 99.0
+var _evaded := false
+var _from_enemy := false
+var source_name := ""              # read by HealthComponent.describe_attacker
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -26,13 +39,31 @@ func launch(vel: Vector3, dmg: float, from: Node3D, grav: float = 0.0, home: flo
 	velocity = vel
 	damage = dmg
 	shooter = from
+	_from_enemy = from is Enemy        # read once: the shooter may die (and be freed) mid-flight
+	if _from_enemy:
+		source_name = (from as Enemy).display_name   # the death screen still names it after it dies
 	fall_accel = grav
 	homing = home
 	explode_radius = explode
 	_life = life
+	if explode > 0.0:
+		dodged_by = ["dash"]
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
+	add_to_group("EnemyShot")
+
+
+## Seconds until it reaches `p` at its current speed (99 if it's heading away or spent).
+## MeleeCombo._threat_soon reads it, so a dodge move mid-string doesn't end the combo early.
+func eta(p: Node3D) -> float:
+	if _done or _reflected:
+		return 99.0
+	var to := p.global_position - global_position
+	var closing := velocity.dot(to.normalized())
+	if closing <= 0.5:
+		return 99.0
+	return to.length() / closing
 	if strikeable:
 		add_to_group("Strikeable")
 
@@ -41,6 +72,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_life -= delta
+	RuinFog.stir(global_position, velocity, 0.5, 8.0)      # (cuts a lane through the ground fog)
 	if frames > 1:
 		sprite.frame = int(_t * fps) % frames
 	velocity.y -= fall_accel * delta
@@ -55,11 +87,36 @@ func _physics_process(delta: float) -> void:
 					_explode()
 				return
 	global_position += velocity * delta
+	if not _evaded and not _reflected and _from_enemy:
+		var pl := get_tree().get_first_node_in_group("Player") as Player
+		if pl and pl.alive and check_lane:
+			_check_lane_exit(pl, delta)
+		elif pl and pl.alive:
+			var dd := global_position.distance_to(pl.global_position)
+			if dd > _closest + 0.05 and _closest < EVADE_SHOT:
+				_evaded = true                   # it's past you: a dodge just before counts
+				pl.melee.try_dodge(dodged_by)
+			_closest = minf(_closest, dd)
 	if _life <= 0.0:
 		if explode_radius > 0.0:
 			_explode()
 		else:
 			_vanish()
+
+## Test the old position when the shot crosses it. Moving along the lane is not an exit.
+func _check_lane_exit(p: Player, delta: float) -> void:
+	if not p.melee.can_evade():
+		return
+	var dir := velocity.normalized()
+	var start := p.melee.move_origin
+	var passed := (global_position - start).dot(dir)
+	if passed < 0.0 or passed > velocity.length() * delta:
+		return
+	var radius := (get_node("CollisionShape3D").shape as SphereShape3D).radius
+	radius += (p.get_node("CollisionShape3D").shape as CapsuleShape3D).radius
+	var side := dir.cross(Vector3.UP).normalized()
+	if (global_position - dir * passed).distance_to(start) <= radius and absf((p.global_position - global_position).dot(side)) > radius:
+		_evaded = p.melee.try_evade()
 
 func _on_body_entered(body: Node3D) -> void:
 	if _done:
@@ -72,6 +129,8 @@ func _on_body_entered(body: Node3D) -> void:
 			return
 		if body is Enemy:
 			(body as Enemy).take_hit(Attack.new(damage, _reflector, 4.0))
+		elif body.has_method("reflected_hit"):
+			body.call("reflected_hit")       # a vault turret hit by its own bolt
 		_vanish()
 		return
 	if body is Enemy:
@@ -82,7 +141,9 @@ func _on_body_entered(body: Node3D) -> void:
 		_explode()
 		return
 	if body is Player:
-		(body as Player).health_component.damage(Attack.new(damage, self, 4.0))
+		_evaded = true
+		if not Enemy.strike_player(body as Player, damage, self, knock, dodged_by):
+			return                     # dodged through: it flies on past
 	_vanish()
 
 
@@ -124,7 +185,7 @@ func _explode() -> void:
 	else:
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive and global_position.distance_to(p.global_position) < explode_radius:
-			p.health_component.damage(Attack.new(damage, self, 7.0))
+			Enemy.strike_player(p, damage, self, 7.0, dodged_by)
 	FX.burst(get_parent(), global_position, Color(0.8, 0.45, 1.0), 30, 5.0, 0.22)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.8, 0.5, 1.0)

@@ -12,44 +12,113 @@ const SPARK_RANGE := 18.0
 const SPARK_JUMP := 6.0
 const STONE_RANGE := 16.0
 const STONE_RADIUS := 2.6
-const BLINK_DIST := 7.0
+const BLINK_DIST := 7.0       # Blink goes where you aim, up to this far
+const BLINK_UP := 1.5          # ...but never more than this much higher (no blinking up walls to ledges)
+const BOLT_JUMP_V := 5.2       # Arcane Bolt fired steeply down in mid-air pops you up (about one jump)
+const BOLT_JUMP_DOT := 0.6     # how steeply down you have to aim
 const WARD_TIME := 5.0
+
+
+## Where Blink puts you: where you're aiming (the first thing your aim hits, or BLINK_DIST
+## out), but no more than BLINK_UP above where you are. Standing on what you aimed at if it's
+## a floor; just off it if it's a wall. Vault grates (layer 64) don't stop it. INF = nowhere fits.
+static func blink_target(p: Player, eye: Vector3, dir: Vector3) -> Vector3:
+	var space := p.get_world_3d().direct_space_state
+	var feet_off := 1.0                                   # Player.FEET: body centre -> feet
+	var end := eye + dir * BLINK_DIST
+	var q := PhysicsRayQueryParameters3D.create(eye, end, 1)
+	q.exclude = [p.get_rid()]
+	var r := space.intersect_ray(q)
+	var to: Vector3
+	if r.is_empty():
+		to = end - Vector3.UP * (eye.y - p.global_position.y)   # open air: aiming level keeps you level
+	else:
+		var hit: Vector3 = r.position
+		var n: Vector3 = r.normal
+		if n.y > 0.6:
+			to = hit + Vector3.UP * (feet_off + 0.05)     # a floor / ledge top: stand on it
+		else:
+			to = hit + n * 0.6 - Vector3.UP * (eye.y - p.global_position.y)   # a wall: just off it, eyes where you aimed
+	# no more than BLINK_UP higher (measured at the body's centre)
+	var cap := p.global_position.y + BLINK_UP
+	to.y = minf(to.y, cap)      # still over to where you aimed, just not up to it
+	# don't end up inside anything: try nudging up a little, then back toward where you are
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.5
+	shape.height = 2.3
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = shape
+	sq.collision_mask = 1
+	sq.exclude = [p.get_rid()]
+	var back := (p.global_position - to)
+	for k in 12:
+		var cand := to + Vector3.UP * (0.25 * (k % 3)) + back * (0.12 * (k / 3))
+		sq.transform = Transform3D(Basis.IDENTITY, cand + Vector3.UP * 0.15)
+		if space.intersect_shape(sq, 1).is_empty():
+			return cand
+	return Vector3.INF
 
 
 ## Cast `kind` from the player. Returns false if it fizzled (nothing to hit).
 static func cast(p: Player, kind: String, mult: float) -> bool:
 	var st: Dictionary = Game.stats
 	var power: float = float(st.spell_power) * mult
-	var base: float = float(st.damage) * power
+	var base: float = float(st.spell_base) * power   # the staff's own damage, never the weapon's (ItemDB.STATUS_BASE)
 	var eye: Vector3 = p.camera.global_position
 	var dir: Vector3 = -p.camera.global_transform.basis.z
 	var col: Color = ItemDB.spell_info(kind).color
-	var crit: bool = st.mgem == "amethyst" and randf() < float(st.crit)
+	var crit := false                       # spells don't crit (an Amethyst in the staff exposes instead)
 	var cm: float = float(st.crit_mult) if crit else 1.0
+	var first: Enemy = null
+	if kind == "spark":
+		first = _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
+		if first == null:
+			return false
+	var blink_to := Vector3.INF
+	if kind == "blink":
+		blink_to = blink_target(p, eye, dir)
+		if blink_to == Vector3.INF:
+			return false
+	var combo := p.melee.spell_cast(kind)
+	var string_id: int = combo.string
+	var beat: float = combo.mult
 	match kind:
 		"arcane":
 			var ab := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * SHARD_SPEED, base * 0.7 * cm, kind, col, 0.14)
 			ab.crit = crit
+			ab.spell_string = string_id
+			ab.beat = beat
+			ab.caster = p
+			# bolt jump: aimed steeply down in mid-air, the recoil pops you up
+			if not p.is_on_floor() and -dir.y > BOLT_JUMP_DOT:
+				p.velocity.y = maxf(p.velocity.y, BOLT_JUMP_V)
+				var push := Vector3(-dir.x, 0, -dir.z) * 2.0
+				p.velocity.x += push.x
+				p.velocity.z += push.z
+				FX.burst(p.get_parent(), p.global_position + Vector3.DOWN * 0.8, col, 12, 2.5)
 		"firebolt":
 			var b := PlayerBolt.fire(p.get_parent(), eye + dir * 0.6, dir * BOLT_SPEED, base * 1.0 * cm, kind, col, 0.2)
 			b.splash = 1.8
 			b.crit = crit
+			b.spell_string = string_id
+			b.beat = beat
+			b.caster = p
 		"frost":
 			for a in [-7.0, 0.0, 7.0]:
 				var d := dir.rotated(Vector3.UP, deg_to_rad(a))
 				var b := PlayerBolt.fire(p.get_parent(), eye + d * 0.6, d * SHARD_SPEED, base * 0.4 * cm, kind, col, 0.13)
 				b.crit = crit
+				b.spell_string = string_id
+				b.beat = beat
+				b.caster = p
 		"spark":
-			var first := _aim_enemy(p, eye, dir, SPARK_RANGE, 7.0)
-			if first == null:
-				return false
 			var hit: Array = [first]
 			var from := eye + dir * 0.5 + Vector3.DOWN * 0.3
 			var dmg := base * 0.7 * cm
 			var cur: Enemy = first
 			for k in 4:
 				_beam(p.get_parent(), from, cur.center(), col)
-				_hurt(p, cur, dmg, crit, kind)
+				_hurt(p, cur, dmg, crit, kind, string_id, beat)
 				from = cur.center()
 				dmg *= 0.8
 				var nxt: Enemy = null
@@ -87,25 +156,15 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 				for node in p.get_tree().get_nodes_in_group("Enemy"):
 					var e := node as Enemy
 					if e and not e.is_dead and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < STONE_RADIUS + e.body_radius:
-						_hurt(p, e, dmg, crit, kind)
+						_hurt(p, e, dmg, crit, kind, string_id, beat)
 						e.stagger(1.0)
 			)
 		"blink":
-			var space := p.get_world_3d().direct_space_state
-			var flat := Vector3(dir.x, 0, dir.z).normalized()
-			if flat == Vector3.ZERO:
-				return false
 			var start := p.global_position
-			var q := PhysicsRayQueryParameters3D.create(start, start + flat * BLINK_DIST, 1)
-			q.exclude = [p.get_rid()]
-			var r := space.intersect_ray(q)
-			var to: Vector3 = start + flat * BLINK_DIST
-			if not r.is_empty():
-				to = (r.position as Vector3) - flat * 0.7
 			FX.burst(p.get_parent(), start, col, 14, 3.0)
-			p.global_position = to
+			p.global_position = blink_to
 			p.health_component.grant_invuln(0.25)
-			FX.burst(p.get_parent(), to, col, 14, 3.0)
+			FX.burst(p.get_parent(), blink_to, col, 14, 3.0)
 		"ward":
 			p.ward_hp = float(st.max_health) * 0.3 * power
 			p.ward_max = p.ward_hp
@@ -119,18 +178,18 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 
 ## A bolt landed. Splash for Firebolt; on-hit effects for everything.
 static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
-	var p := b.get_tree().get_first_node_in_group("Player") as Player
+	var p := b.caster
 	FX.burst(b.get_parent(), b.global_position, b.color, 10 if b.splash <= 0.0 else 18, 3.0)
-	if p == null:
+	if not is_instance_valid(p):
 		return
 	if target != null and not target.is_dead:
-		_hurt(p, target, b.damage, b.crit, b.kind)
+		_hurt(p, target, b.damage, b.crit, b.kind, b.spell_string, b.beat)
 	smash_near(b.get_tree(), b.global_position, b.splash)
 	if b.splash > 0.0:
 		for node in b.get_tree().get_nodes_in_group("Enemy"):
 			var e := node as Enemy
 			if e and e != target and not e.is_dead and e.center().distance_to(b.global_position) < b.splash + e.body_radius:
-				_hurt(p, e, b.damage * 0.5, b.crit, b.kind)
+				_hurt(p, e, b.damage * 0.5, b.crit, b.kind, b.spell_string, b.beat)
 
 
 ## Damage + the scroll's own effect + the staff gem's.
@@ -164,26 +223,26 @@ static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
 			node.call("struck")
 
 
-static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String) -> void:
+static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, string_id: int, beat: float) -> void:
 	var st: Dictionary = Game.stats
-	var atk := Attack.new(dmg, p, 3.0)
+	var mult := beat if p.alive else 1.0
+	var atk := Attack.new(dmg * mult, p, 3.0)
+	atk.beat = mult
 	atk.crit = crit
-	var was_alive := not e.is_dead
 	e.set_meta("spell_hit", true)
+	var hp_before := e.health_component.health
 	e.take_hit(atk)
+	p.melee.spell_landed(string_id, hp_before - e.health_component.health)
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
-		"frost": e.apply_slow(0.4, 2.0)
+		"frost": e.apply_chill(0.4, 2.0)
 	match st.mgem:
 		"ruby": e.apply_burn(dmg * 0.4, 3.0)
-		"sapphire": e.apply_slow(0.4, 2.5)
-		"topaz": e.stagger(float(st.mgem_amt))
-		"emerald":
-			var heal: float = p.health_component.MaxHealth * float(st.mgem_amt) / 100.0
-			p.health_component.heal(heal)
-		"opal":
-			if was_alive and e.is_dead:
-				p.spell_charges = mini(p.spell_charges + 1, int(st.spell_charges))
+		"sapphire": e.apply_chill(0.4, 2.5)
+		"topaz": e.apply_charge()
+		"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+		"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
 	if is_instance_valid(e):
 		e.remove_meta("spell_hit")
 

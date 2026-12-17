@@ -273,7 +273,7 @@ func _draw_node(id: String) -> void:
 	var col: Color = path.color
 	var learned := Game.has_skill(id)
 	var open := Game.can_take_skill(id)
-	var can_buy := open and Game.skill_points > 0
+	var can_buy := open and Game.skill_points > 0 and Game.can_spend()
 	var hov := id == _hover
 	var fill: Color = col.darkened(0.2) if learned else C_LOCK_FILL
 	var edge: Color = col.lightened(0.15) if learned else (col if open else C_LOCK_EDGE)

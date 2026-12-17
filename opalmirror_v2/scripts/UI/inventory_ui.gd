@@ -3,7 +3,8 @@ class_name InventoryUI
 ## Tab: equipped gear (weapon parts, armour, boots), a 15-slot bag and a salvage bin.
 ##   Drag items anywhere: between bag slots, onto the matching gear slot, or into
 ##   the salvage bin. Left-click drags; right-click = quick-equip / take off; X = salvage.
-##   The details panel shows your character stats whenever you're not hovering an item.
+##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo; Drayton, Dec 17 2026);
+##   under the bag a Build summary, which turns into "If equipped" while you hover a bag item.
 
 signal closed
 
@@ -14,10 +15,9 @@ const C_HEAD := Color(0.55, 0.9, 0.95)
 var _equip := {}                  # slot name (ItemDB.SLOT_DEFS) -> InvSlot
 var _bag: Array[InvSlot] = []
 var _salvage: InvSlot
-var _abilities: Label
 var _spell_keys: Label       # Arcanist: key reminder under the spell slots
 var _popup: HoverTip
-var _tip: RichTextLabel
+var _tip: RichTextLabel        # the Character tab's text
 var _hint: Label
 var _bag_title: Label
 var _hover: InvSlot = null
@@ -35,13 +35,19 @@ func _ready() -> void:
 	Game.item_crumbled.connect(func(n: String): _set_hint.call_deferred("Your %s crumbled to rust." % n))
 
 
+func _process(_d: float) -> void:
+	if visible and _hover != null and _hover.area == "bag" and _cmp != null and _cmp.visible \
+			and not _hover.get_global_rect().has_point(_hover.get_global_mouse_position()):
+		_show_build()
+
+
 func open() -> void:
+	Sfx.play("inventory_open")
 	visible = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_hover = null
 	refresh()
-	_show_tip(null)
 	_hint.text = "Drag items to move them. Right-click to equip."
 
 
@@ -57,9 +63,28 @@ func _input(event: InputEvent) -> void:
 		return
 	# wheel scrolls the stats box when over it, otherwise the details box (even while hovering a slot)
 	if event is InputEventMouseButton:
+		if _cmp.visible and _cmp.get_global_rect().has_point(_cmp.get_global_mouse_position()) and ScrollText.wheel(_cmp, event):
+			get_viewport().set_input_as_handled()
+			return
 		if ScrollText.wheel(_tip, event):
 			get_viewport().set_input_as_handled()
 			return
+	# Shift unfolds the item details (descriptions, how-tos) while held
+	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
+		if _hover and _hover.item != null:
+			_show_popup(_hover)
+	# typing in a text field (the Claude console) must not salvage or reforge
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	if event.is_action_pressed("reforge") and not event.is_echo():
+		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
+			var why := Game.reforge_item(_hover.item)
+			_hint.text = why if why != "" else "Reforged: new bonuses. %d charge%s left." % [Game.reforge_charges, "" if Game.reforge_charges == 1 else "s"]
+			if why == "":
+				refresh()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("salvage") and not event.is_echo():
 		if _hover and _hover.area == "bag":
 			_salvage_bag(_hover.index)
@@ -76,66 +101,212 @@ func refresh() -> void:
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
 			_equip[slot].set_item(Game.equipped.get(slot))
-			_equip[slot].modulate = Color(1, 1, 1, 0.35) if _locked(slot) else Color.WHITE
 	for i in _bag.size():
 		_bag[i].set_item(Game.bag[i])
 	_salvage.set_item(null)
 	if _hover and _popup.visible_for(_hover):
 		_show_popup(_hover)    # the part under the cursor changed (equip / swap)
-	_bag_title.text = "BAG  %d / %d" % [Game.bag_count(), Game.BAG_SIZE]
-	var st: Dictionary = Game.stats
-	var ab: Array[String] = [
-		"Long slide" if st.long_slide else "Slide",
-		("High jump" if st.high_jump else "Jump") + (" + double jump" if st.double_jump else ""),
-		"Dash %.1fs" % float(st.dash_cooldown),
-		"Air dash x%d" % int(st.air_dashes),
-		"Wall jump x%d" % int(st.wall_jumps),
-		"Mantle",
-	]
-	_abilities.text = "Moves: " + ", ".join(ab)
-	if _hover == null or _hover.item == null:
-		_show_tip(null)
+	_bag_title.text = "Bag  %d / %d" % [Game.bag_count(), Game.BAG_SIZE]
+	_show_sheet()
+	if _hover != null and _hover.area == "bag" and _hover.item != null:
+		_show_compare(_hover.item)
+	else:
+		_show_build()
 
 
-## Character stats (what the details panel shows when nothing is hovered).
+# ---------------- Character tabs (right column) ----------------
+## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
+## tabs by category, the same categories item tooltips use, and it stays on your own build while
+## you hover items (the hover popup has the item, the compare shows under the bag).
+const TABS := [["stats", "Stats"], ["move", "Moves"], ["status", "Effects"], ["combo", "Combo"]]
+const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
+var _tab := "stats"
+var _tab_btns := {}               # tab id -> [panel, icon, label]
+var _sheet_tips := {}             # meta id -> [bbcode, accent colour]
+
+
+func _set_tab(id: String) -> void:
+	_tab = id
+	for t in _tab_btns:
+		var on: bool = t == id
+		var b: Array = _tab_btns[t]
+		var col: Color = ItemDB.CATEGORIES[t].color
+		b[1].modulate = col if on else Color(0.49, 0.47, 0.55)
+		b[2].add_theme_color_override("font_color", C_TEXT if on else C_DIM)
+		b[3].color = col if on else Color(0.24, 0.22, 0.32)
+		b[3].custom_minimum_size.y = 2 if on else 1
+	_show_sheet()
+
+
+## Drayton, Dec 17 2026 (tab mockup D): an outlined icon over a small label, the tabs spread across
+## the column, the active one underlined in its category colour. Icons: rising bars, boot, flame, star.
+func _tab_button(id: String, title: String) -> Control:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 0)
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var ic := TextureRect.new()
+	ic.texture = load(ItemDB.cat_icon(id))
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(ic)
+	var l := _label(title, 8, C_DIM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(l)
+	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.size_flags_vertical = Control.SIZE_SHRINK_END
+	box.add_child(line)
+	box.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_set_tab(id))
+	_tab_btns[id] = [box, ic, l, line]
+	return box
+
+
+## A line with its source item after it, dimmed.
+func _row(text: String, src: String) -> String:
+	return "%s  [color=%s]%s[/color]" % [text, C_SRC, src]
+
+func _rows(cells: Array[String]) -> String:
+	return "\n".join(cells)
+
+## A hoverable bit of text: the popup shows `tip` (accent `col`).
+func _tip_link(text: String, tip: String, col: Color) -> String:
+	var id := "t%d" % _sheet_tips.size()
+	_sheet_tips[id] = [tip, col]
+	return "[url=%s]%s[/url]" % [id, text]
+
+
+func _show_sheet() -> void:
+	if _tip == null:
+		return
+	_sheet_tips.clear()
+	var bb := ""
+	match _tab:
+		"stats": bb = _stats_bb()
+		"move": bb = _moves_bb()
+		"status": bb = _effects_bb()
+		"combo": bb = _combo_bb()
+	ScrollText.set_text(_tip, bb)
+
+
+## Plain numbers, grouped.
 func _stats_bb() -> String:
 	var st: Dictionary = Game.stats
-	# a two-column table so the numbers line up (the pixel font isn't monospaced)
-	var rows := [
-		["Damage", "%d" % st.damage],
-		["Swing speed", "x%.2f" % st.attack_speed],
-		["Reach", "%.1fm" % st.reach],
-		["Arc", "%d°" % (st.arc * 2.0)],
-		["Crit", "%d%%  x%.2f" % [st.crit * 100.0, st.crit_mult]],
-		["Max health", "%d" % st.max_health],
-		["Armor", "%d  (-%d%% dmg)" % [st.armor, st.damage_reduction * 100.0]],
-		["Move speed", "x%.2f" % st.move_speed],
+	var groups := [
+		["Offense", [["Damage", "%d" % st.damage], ["Swing speed", "x%.2f" % st.attack_speed],
+			["Reach", "%.1f m" % st.reach], ["Arc", "%d°" % (st.arc * 2.0)],
+			["Crit chance", "%d%%" % (st.crit * 100.0)], ["Crit damage", "x%.2f" % st.crit_mult]]],
+		["Defense", [["Max health", "%d" % st.max_health], ["Armor", "%d  (-%d%% dmg)" % [st.armor, st.damage_reduction * 100.0]]]],
+		["Other", [["Move speed", "%+d%%" % roundi((float(st.move_speed) - 1.0) * 100.0)]]],
 	]
-	var table := "[table=2]"
-	for row in rows:
-		table += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % row
-	table += "[/table]"
-	var lines: Array[String] = ["[color=#8ee6f2][b]CHARACTER[/b][/color]", table]
-	var fx: Array[String] = []
-	if st.heal_on_kill > 0.0: fx.append("Heal %d on kill" % st.heal_on_kill)
-	if st.lifesteal > 0.0: fx.append("Lifesteal %d%%" % (st.lifesteal * 100.0))
-	if st.burn > 0.0: fx.append("Burn %d%% of hits" % (st.burn * 100.0))
-	if st.slow > 0.0: fx.append("Slow foes %d%%" % (st.slow * 100.0))
-	if st.stagger > 0.0: fx.append("Stagger %.1fs" % st.stagger)
-	if st.coin_find > 0.0: fx.append("Coin find +%d%%" % (st.coin_find * 100.0))
-	if st.xp_gain > 0.0: fx.append("XP gain +%d%%" % (st.xp_gain * 100.0))
-	if not fx.is_empty():
-		lines.append("[color=#7ee08a]" + "\n".join(fx) + "[/color]")
-	if not st.quick_dash and not st.high_jump and int(st.air_dashes) < 2 and int(st.wall_jumps) <= ItemDB.BASE_WALL_JUMPS:
-		lines.append("[color=#a8a2b4]Boots (and rare armour) enhance your dash, air dash, wall jumps and jump.[/color]")
-	return "\n".join(lines)
+	if float(st.get("heal_pct", 0.0)) > 0.0: groups[1][1].append(["Healing", "+%d%%" % (st.heal_pct * 100.0)])
+	if float(st.heal_on_kill) > 0.0: groups[1][1].append(["Heal on kill", "%d" % st.heal_on_kill])
+	if float(st.coin_find) > 0.0: groups[2][1].append(["Coin find", "+%d%%" % (st.coin_find * 100.0)])
+	if float(st.xp_gain) > 0.0: groups[2][1].append(["XP gain", "+%d%%" % (st.xp_gain * 100.0)])
+	var out: Array[String] = []
+	for g in groups:
+		out.append(ItemDB.cat_head_bb("stats", g[0]))
+		var t := "[table=2]"
+		for r in g[1]:
+			t += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % r
+		out.append(t + "[/table]")
+	return "\n".join(out)
 
 
-func _show_tip(item) -> void:
-	if item == null:
-		ScrollText.set_text(_tip, _stats_bb())
-		return
-	ScrollText.set_text(_tip, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true))
+## The move set, its upgrades (and where they come from) and stamina.
+func _moves_bb() -> String:
+	var st: Dictionary = Game.stats
+	var ups := ItemDB.kit_moves(_kit())
+	var out: Array[String] = [ItemDB.cat_head_bb("move", "", "%d upgrade%s" % [ups.size(), "" if ups.size() == 1 else "s"] if not ups.is_empty() else "")]
+	var up := "[color=#9ee6ff]%s[/color]"
+	var moves: Array[String] = [
+		"Dash" + ((" · " + up % "Quick") if st.get("quick_dash", false) else ""),
+		"Air dash" + ((" · " + up % ("x%d" % int(st.air_dashes))) if int(st.air_dashes) > 1 else ""),
+		("Jump" + (" · " + up % "High" if st.high_jump else "")) + (" · " + up % "Double" if st.double_jump else ""),
+		"Wall jump" + ((" · " + up % ("x%d" % int(st.wall_jumps))) if int(st.wall_jumps) > ItemDB.BASE_WALL_JUMPS else " x%d" % int(st.wall_jumps)),
+		"Slide" + (" · " + up % "Long" if st.long_slide else ""),
+		"Mantle",
+	]
+	out.append("\n".join(moves))
+	var smax: float = float(st.get("stamina_max", 3.0)) + (1.0 if Game.has_ability("double_dash") else 0.0)
+	out.append("Stamina  [color=#f4e6b8]%d bars[/color]  [color=#a8a2b4]%.2f / s[/color]" % [roundi(smax), float(st.get("stamina_regen", 0.5))])
+	if not ups.is_empty():
+		var cells: Array[String] = []
+		for u in ups:
+			cells.append(_row(_tip_link(up % u[0], "[b]%s[/b]\n%s" % [u[0], u[1]], ItemDB.CATEGORIES.move.color), u[2]))
+		out.append(_rows(cells))
+	else:
+		out.append("[color=#a8a2b4]Boots and rare armor upgrade your moves.[/color]")
+	return "\n".join(out)
+
+
+## Status effects, one block per status: what causes it, what boosts it, its legendaries.
+func _effects_bb() -> String:
+	var ks := ItemDB.kit_status(_kit())
+	# the key for the markers sits on the header line, so it doesn't read as one more effect (Drayton)
+	var key := "" if ks.is_empty() else "    [font_size=8][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
+		ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
+	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
+	if ks.is_empty():
+		out.append("[color=#a8a2b4]None yet. Gems apply a status on hit; other parts can apply or boost one.[/color]")
+		return "\n".join(out)
+	for th in ks:
+		var col := ItemDB.theme_color(th)
+		out.append("[color=%s]%s[/color]" % [ItemDB._hex(col), ItemDB.THEMES[th].name])
+		var cells: Array[String] = []
+		for l in ks[th]:
+			if l[0] == "legend":
+				var bb := "[b]%s[/b]  [color=#a8a2b4]legendary[/color]\n%s" % [l[1], l[3]]
+				cells.append(_row(_tip_link("%s[color=#ffb347]%s[/color]" % [ItemDB.role_bb(th, "legend"), l[1]], bb, col), l[2]))
+			else:
+				cells.append(_row(ItemDB.role_bb(th, l[0]) + l[1], l[2]))
+		out.append(_rows(cells))
+	return "\n".join(out)
+
+
+## Combo bonuses (rewards for how you strike), the special strikes and legendary properties.
+func _combo_bb() -> String:
+	var kit := _kit()
+	var cbs := ItemDB.kit_combo(kit)
+	var out: Array[String] = [ItemDB.cat_head_bb("combo", "", str(cbs.size()) if not cbs.is_empty() else "")]
+	if cbs.is_empty():
+		out.append("[color=#a8a2b4]None yet: rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
+	else:
+		var cells: Array[String] = []
+		for c in cbs:
+			var txt: String = c[0]
+			if c[2] != "":
+				txt = _tip_link(txt, "[b]%s[/b]\n%s" % [Game.move_title(c[2]), Game.move_howto(c[2])], C_OPAL)
+			cells.append(_row(txt, c[1]))
+		out.append(_rows(cells))
+	# the special strikes (each run has them all): hover for how to use one and what your gear adds
+	out.append(ItemDB.cat_head_bb("combo", "Special strikes"))
+	var mt := ItemDB.move_themes(kit)
+	var chips: Array[String] = []
+	for u in Game.STYLE_MOVES:
+		var name: String = "Encore" if u == "encore" else "%s strike" % String(u).capitalize()
+		var t := "[color=%s]%s[/color]" % [ItemDB._hex(_chip_color(u)), name]
+		for th in mt.get(u, []):
+			t += " [img=5x5 color=%s]%s[/img]" % [ItemDB._hex(ItemDB.theme_color(th)), ItemDB.cat_icon("pip")]
+		chips.append(_tip_link(t, _chip_bb(u), _chip_accent(u)))
+	out.append("%s    %s\n%s    %s" % chips)          # two to a line
+	var props: Array[String] = []
+	for slot in kit:
+		var it = kit[slot]
+		if it is Dictionary and ItemDB.LEGENDARY_PROPS.has(it.get("prop", "")):
+			var pr: Dictionary = ItemDB.LEGENDARY_PROPS[it.prop]
+			props.append(_row(_tip_link("[color=#ffb347]%s[/color]" % pr.name, "[b]%s[/b]  [color=#a8a2b4]legendary[/color]\n%s" % [pr.name, pr.text], ItemDB.theme_color(pr.theme)), ItemDB.src_label(slot)))
+	if not props.is_empty():
+		out.append(ItemDB.cat_head_bb("legend", "", str(props.size())))
+		out.append(_rows(props))
+	return "\n".join(out)
+
+
+func _full() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT)
 
 
 # ---------------- interactions ----------------
@@ -147,35 +318,47 @@ func _show_popup(s: InvSlot) -> void:
 	elif s.item == null:
 		_popup.hide_tip()
 	else:
-		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, s.area == "bag"), ItemDB.rarity_color(s.item))
+		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, false, _full(), true), ItemDB.rarity_color(s.item))
 
 func _on_hover(s: InvSlot) -> void:
 	_hover = s
 	_show_popup(s)
-	if s.area == "salvage":
-		ScrollText.set_text(_tip, "[b]Salvage bin[/b]\nDrop a part here to break it\ndown into coins.")
-		return
-	_show_tip(s.item)
 	if s.area == "bag" and s.item != null:
-		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)]
+		_show_compare(s.item)
+	else:
+		_show_build()
+	if s.area == "salvage":
+		return
+	if s.area == "bag" and s.item != null:
+		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
-		if _locked(s.slot_name):
-			_hint.text = "Locked: your staff opens %d scroll slot%s. A scroll here won't cast." % [ItemDB.scroll_slots(Game.equipped.get("staff")), "" if ItemDB.scroll_slots(Game.equipped.get("staff")) == 1 else "s"]
-		elif s.item == null:
-			_hint.text = "Empty %s slot. Drag a matching item here." % label
+		if s.item == null:
+			if s.slot_name in ItemDB.MOVEMENT_SCROLL_SLOTS.values():
+				_hint.text = "%s casts Arcane Bolt until a scroll is equipped." % label
+			else:
+				_hint.text = "Empty %s slot. Drag a matching item here." % label
 		elif ItemDB.SLOT_DEFS[s.slot_name].required:
 			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
 		else:
 			_hint.text = "Equipped %s. Right-click to take it off." % label
+		if s.item != null:
+			_hint.text += _reforge_hint()
+
+func _reforge_hint() -> String:
+	if Game.reforge_charges <= 0:
+		return ""
+	return "   %s: reforge (%d left)" % [Game.key_name("reforge"), Game.reforge_charges]
+
 
 func _on_click(s: InvSlot) -> void:
 	if s.area == "bag" and s.item != null:
 		var slot := Game.slot_for(s.item)
+		if slot.is_empty():
+			return
 		var had = Game.equipped.get(slot)
 		Game.equip_from_bag(s.index)
 		_hint.text = ("Equipped. The old %s went into that bag slot." % ItemDB.SLOT_LABELS[slot]) if had != null else "Equipped."
-		_show_tip(Game.equipped[slot])
 	elif s.area == "equip" and Game.is_rusted(s.item):
 		_hint.text = "Rusted parts can't be stored. Equip something over it (it crumbles) or salvage it."
 	elif s.area == "equip" and s.item != null and not ItemDB.SLOT_DEFS[s.slot_name].required:
@@ -186,14 +369,9 @@ func _salvage_bag(i: int) -> void:
 	if Game.bag[i] == null:
 		return
 	_hint.text = "Salvaged for %d coins." % Game.salvage(i)
-	_show_tip(null)
 
 func _set_hint(t: String) -> void:
 	_hint.text = t
-
-## A scroll slot the equipped staff hasn't opened.
-func _locked(slot: String) -> bool:
-	return slot.begins_with("scroll") and int(slot.substr(6)) > ItemDB.scroll_slots(Game.equipped.get("staff"))
 
 ## Drag-and-drop rules.
 func _on_drop(from: InvSlot, to: InvSlot) -> void:
@@ -205,9 +383,8 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 			Game.swap_bag(from.index, to.index)
 			_hint.text = "Moved."
 		["bag", "equip"]:
-			var want: String = ItemDB.SLOT_DEFS[to.slot_name].kind
-			if it.kind != want:
-				_hint.text = "That's %s - it goes in the %s slot." % [ItemDB.KIND_NAMES[it.kind].to_lower(), ItemDB.SLOT_LABELS[Game.slot_for(it)]]
+			if not ItemDB.slot_accepts(to.slot_name, it):
+				_hint.text = "That doesn't fit the %s slot." % ItemDB.SLOT_DEFS[to.slot_name].label
 				return
 			Game.equip_from_bag(from.index, to.slot_name)
 			_hint.text = "Equipped %s." % ItemDB.item_name(it)
@@ -222,7 +399,7 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 				_hint.text = "Drop it on an empty slot or a matching item."
 		["equip", "equip"]:
 			if Game.swap_equipped(from.slot_name, to.slot_name):
-				_hint.text = "Moved." if not _locked(to.slot_name) else "Moved, but your staff hasn't opened that slot yet."
+				_hint.text = "Moved."
 			else:
 				_hint.text = "That doesn't go in the %s slot." % ItemDB.SLOT_LABELS[to.slot_name]
 		["bag", "salvage"]:
@@ -235,6 +412,162 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 
 
 # ---------------- construction ----------------
+
+# ---------------- Build block (under the bag) ----------------
+## Drayton, Dec 17 2026: under the bag, a Build summary when nothing is hovered (a chip per status
+## with how many effects feed it, the reactions the kit sets off, the opal chest line); hovering a
+## bag item turns it into "If equipped", what you'd gain and lose (the popup no longer repeats it).
+const C_GOLD := Color(1.0, 0.9, 0.62)
+const C_OPAL := Color(0.62, 0.9, 1.0)
+const C_ENCORE := Color(1.0, 0.7, 0.86)
+var _kit_title: Label
+var _kit_box: VBoxContainer       # the summary: status chips, reactions, opal chest
+var _kit_th: HFlowContainer
+var _kit_rx: HFlowContainer
+var _rx_label: Label
+var _opal_label: Label
+var _cmp: RichTextLabel           # "If equipped" lines while a bag item is hovered
+
+
+func _build_kit(parent: Control) -> void:
+	_kit_title = _label("Build", 12, C_HEAD)
+	parent.add_child(_kit_title)
+	_kit_box = VBoxContainer.new()
+	_kit_box.add_theme_constant_override("separation", 2)
+	parent.add_child(_kit_box)
+	_kit_th = _flow()
+	_kit_box.add_child(_kit_th)
+	_rx_label = _label("Reactions", 8, C_DIM)
+	_kit_box.add_child(_rx_label)
+	_kit_rx = _flow()
+	_kit_box.add_child(_kit_rx)
+	_opal_label = _label("", 8, C_OPAL)
+	_opal_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_opal_label.mouse_entered.connect(func(): _popup.show_for(_opal_label, _opal_bb(), C_OPAL))
+	_kit_box.add_child(_opal_label)
+	_cmp = _rich(Vector2(150, 58))
+	_cmp.add_theme_font_size_override("normal_font_size", Game.font_px(8))
+	_cmp.add_theme_font_size_override("bold_font_size", Game.font_px(8))
+	_cmp.visible = false
+	parent.add_child(_cmp)
+
+
+func _flow() -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 2)
+	f.add_theme_constant_override("v_separation", 2)
+	f.custom_minimum_size = Vector2(150, 0)
+	return f
+
+
+## The summary (nothing hovered).
+func _show_build() -> void:
+	if _kit_box == null:
+		return
+	_kit_title.text = "Build"
+	_cmp.visible = false
+	_kit_box.visible = true
+	var kit := _kit()
+	for c in _kit_th.get_children():
+		c.queue_free()
+	var ks := ItemDB.kit_status(kit)
+	for th in ks:
+		var col := ItemDB.theme_color(th)
+		var chip := _chip("%s %d" % [ItemDB.THEMES[th].name, ks[th].size()], col)
+		var bb := "[b]%s[/b]" % ItemDB.THEMES[th].name
+		for l in ks[th]:
+			bb += "\n%s%s  [color=%s]%s[/color]" % [ItemDB.role_bb(th, l[0]), l[1], C_SRC, l[2]]
+		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
+		chip.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_set_tab("status"))
+		_kit_th.add_child(chip)
+	if ks.is_empty():
+		var none := _label("No status effects yet", 8, C_DIM)
+		_kit_th.add_child(none)
+	for c in _kit_rx.get_children():
+		c.queue_free()
+	var rx := ItemDB.kit_reactions(ItemDB.kit_roles(kit))
+	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
+	for r in rx:
+		var col: Color = es.REACTIONS[r].color
+		var chip := _chip(es.REACTIONS[r].name, col)
+		var pair: Array = ItemDB.REACTION_PAIRS[r]
+		var bb := "[b]%s[/b]  [color=#a8a2b4]%s + %s[/color]\n%s" % [es.REACTIONS[r].name, ItemDB.THEMES[pair[0]].name, ItemDB.THEMES[pair[1]].name, ItemDB.REACTION_TEXT[r]]
+		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
+		_kit_rx.add_child(chip)
+	_rx_label.text = "Reactions" if not rx.is_empty() else "Two different statuses set off a reaction"
+	_opal_label.visible = not Game.sandbox
+	_opal_label.text = "Opal chest: no damage so far" if Game.opal_on() else "Opal chest: lost (hit taken)"
+	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)
+
+
+## What equipping a bag item would change.
+func _show_compare(item: Dictionary) -> void:
+	if _cmp == null:
+		return
+	var slot := Game.slot_for(item)
+	var lines := ItemDB.compare_bb_lines(item, Game.equipped, Game.boons, slot)
+	var cur = Game.equipped.get(slot) if slot != "" else null
+	_kit_title.text = "If equipped"
+	_kit_box.visible = false
+	_cmp.visible = true
+	var head := "[color=#a8a2b4]replaces %s[/color]" % ItemDB.item_name(cur) if cur != null else "[color=#a8a2b4]into the empty %s slot[/color]" % ItemDB.src_label(slot)
+	if slot == "":
+		head = "[color=#a8a2b4]Can't be equipped by this class.[/color]"
+	ScrollText.set_text(_cmp, head + "\n" + "\n".join(lines))
+
+
+func _chip_color(u: String) -> Color:
+	return C_ENCORE if u == "encore" else C_OPAL
+
+
+## The hover tip's accent: the move's first theme, if any.
+func _chip_accent(u: String) -> Color:
+	var th: Array = ItemDB.move_themes(_kit()).get(u, [])
+	return _chip_color(u) if th.is_empty() else ItemDB.theme_color(th[0])
+
+
+## The equipped kit, plus the F1 Effects tab's switches as stand-in items (sandbox and dev runs).
+func _kit() -> Dictionary:
+	var kit: Dictionary = Game.equipped.duplicate()
+	if Game.sandbox or Game.dev_run:
+		for id in Game.dev_effects.props:
+			kit["dev_prop_" + id] = {"kind": "dev", "prop": id}
+		for id in Game.dev_effects.affix:
+			kit["dev_affix_" + id] = {"kind": "dev", "affixes": [{"id": id}]}
+	return kit
+
+
+## A small framed word.
+func _chip(text: String, color: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.1, 0.09, 0.14)
+	st.set_border_width_all(1)
+	st.set_content_margin_all(1)
+	st.content_margin_left = 3
+	st.content_margin_right = 3
+	st.border_color = color.darkened(0.3)
+	chip.add_theme_stylebox_override("panel", st)
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.add_child(_label(text, 8, color))
+	return chip
+
+
+func _chip_bb(u: String) -> String:
+	var bb := "[b]%s[/b]\n%s" % [Game.move_title(u), Game.move_howto(u)]
+	var fx: Array = ItemDB.move_effects(_kit()).get(u, [])
+	if not fx.is_empty():
+		bb += "\n[color=#a8a2b4]Your gear adds:[/color]"
+		for e in fx:
+			bb += "\n[color=#%s]%s[/color]" % [ItemDB.theme_color(e[0]).to_html(false), e[1]]
+	return bb
+
+
+func _opal_bb() -> String:
+	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part, 3 reforges\nOpal silver: an epic part, 2 reforges\nOpal bronze: a better part, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
+
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	var l := Label.new()
@@ -252,8 +585,8 @@ func _rich(min_size: Vector2) -> RichTextLabel:
 	r.fit_content = false        # fixed height so hovering never resizes the panel
 	ScrollText.setup(r)          # long text scrolls (mouse wheel) instead of overflowing
 	r.custom_minimum_size = min_size
-	r.add_theme_font_size_override("normal_font_size", 9)
-	r.add_theme_font_size_override("bold_font_size", 9)
+	r.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	r.add_theme_font_size_override("bold_font_size", Game.font_px(9))
 	r.add_theme_color_override("default_color", C_TEXT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
@@ -311,26 +644,23 @@ func _build() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 4)
 	cols.add_child(left)
-	_gear_row(left, "WEAPON", ["head", "haft", "gem"])
-	_gear_row(left, "GEAR", ["armor", "boots", "flask"])
+	_gear_row(left, "Weapon", ["head", "haft", "gem"])
+	_gear_row(left, "Gear", ["armor", "boots", "flask"])
 	# the off-hand row depends on the class
 	match Game.player_class:
-		"guardian": _gear_row(left, "SHIELD  (right mouse)", ["face", "rim", "emblem", "sgem"])
-		"grappler": _gear_row(left, "GRAPPLE  (right mouse)", ["hook", "chain", "glove", "sgem"])
+		"guardian": _gear_row(left, "Shield  (right mouse)", ["face", "rim", "emblem", "sgem"])
+		"grappler": _gear_row(left, "Grapple  (right mouse)", ["hook", "chain", "glove", "sgem"])
 		"arcanist":
-			_gear_row(left, "STAFF", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
+			# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem
+			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
 			_spell_keys = _label("", 9, C_DIM)
 			left.add_child(_spell_keys)
-	_abilities = _label("", 9, C_DIM)
-	_abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_abilities.custom_minimum_size = Vector2(120, 0)
-	left.add_child(_abilities)
 
 	# ---- column 2: bag + salvage
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 4)
 	cols.add_child(mid)
-	_bag_title = _label("BAG", 12, C_HEAD)
+	_bag_title = _label("Bag", 12, C_HEAD)
 	mid.add_child(_bag_title)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -349,16 +679,31 @@ func _build() -> void:
 	bin_row.add_child(_salvage)
 	bin_row.add_child(_label("< drop here\n   to salvage", 10, C_DIM))
 	_hint = _label("", 10, C_DIM)
-	_hint.custom_minimum_size = Vector2(150, 60)
+	_hint.custom_minimum_size = Vector2(150, 28)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.max_lines_visible = 4      # never grow the panel
+	_hint.max_lines_visible = 3      # never grow the panel
 	mid.add_child(_hint)
+	_build_kit(mid)
 
-	# ---- column 3: details
+	# ---- column 3: the character sheet, in category tabs
 	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 2)
 	cols.add_child(right)
-	right.add_child(_label("DETAILS", 12, C_HEAD))
-	_tip = _rich(Vector2(140, 214))
+	right.add_child(_label("Character", 12, C_HEAD))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	tabs.custom_minimum_size = Vector2(150, 0)
+	right.add_child(tabs)
+	for t in TABS:
+		tabs.add_child(_tab_button(t[0], t[1]))
+	_tip = _rich(Vector2(150, 200))                 # scrolls
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.mouse_filter = Control.MOUSE_FILTER_PASS    # hoverable lines
+	_tip.meta_underlined = false
+	_tip.meta_hover_started.connect(func(m):
+		if _sheet_tips.has(str(m)):
+			_popup.show_for(_tip, _sheet_tips[str(m)][0], _sheet_tips[str(m)][1]))
+	_tip.meta_hover_ended.connect(func(_m): _popup.hide_tip())
 	right.add_child(_tip)
+	_set_tab(_tab)
 	_hint.text = "Tab / Esc to close"

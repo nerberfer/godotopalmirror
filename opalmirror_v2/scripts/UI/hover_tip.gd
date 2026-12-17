@@ -34,8 +34,8 @@ func _ready() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text.custom_minimum_size = Vector2(WIDTH, 0)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_text.add_theme_font_size_override("normal_font_size", 9)
-	_text.add_theme_font_size_override("bold_font_size", 9)
+	_text.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	_text.add_theme_font_size_override("bold_font_size", Game.font_px(9))
 	_text.add_theme_color_override("default_color", Color(0.93, 0.9, 0.84))
 	_panel.add_child(_text)
 	_panel.visible = false

@@ -14,6 +14,7 @@ var slot_name := ""
 var item = null
 
 var _icon: TextureRect
+var _pips: Control        # theme pips over the icon (ItemDB.item_themes)
 var _pressed_here := false
 var _tier := -1           # border style: -1 empty/plain, 0 Rusted, 1 Common .. 5 Legendary
 var _highlight := false
@@ -167,6 +168,10 @@ func _init() -> void:
 	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_icon)
+	_pips = Control.new()
+	_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pips.draw.connect(_draw_pips)
+	add_child(_pips)
 	mouse_entered.connect(func(): hovered.emit(self))
 
 
@@ -190,6 +195,28 @@ func set_item(it, highlight: bool = false) -> void:
 	add_theme_stylebox_override("panel", sb)
 	set_process(_tier == 5)
 	queue_redraw()
+	_pips.queue_redraw()
+
+
+## One small square per theme along the bottom of the icon, right to left, each in a dark ring:
+## a build reads at a glance across the bag (Drayton, Dec 15 2026). A source is a full pip, a boost
+## a hollow one, a legendary property (payoff) a full one with a bright centre.
+func _draw_pips() -> void:
+	if item == null:
+		return
+	var t := ItemDB.item_themes(item)
+	var order := ItemDB.sorted_themes(t)
+	var x := int(_pips.size.x) - 8
+	var y := int(_pips.size.y) - 8
+	for th in order:
+		var c := ItemDB.theme_color(th)
+		_pips.draw_rect(Rect2(x, y, 5, 5), Color(0.05, 0.04, 0.06))
+		_pips.draw_rect(Rect2(x + 1, y + 1, 3, 3), c)
+		if t[th] == "boost":
+			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(0.05, 0.04, 0.06))
+		elif t[th] == "payoff":                      # a legendary property: a bright centre
+			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(1.0, 0.95, 0.8))
+		x -= 4
 
 
 func _gui_input(event: InputEvent) -> void:

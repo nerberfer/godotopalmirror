@@ -1,0 +1,33 @@
+# 3D enemy experiment (code-built models)
+
+Test 3D versions of the Sandstone Halls enemies (floors 1-2): Sand Sentry, Dune Burrower, Scarab Swarmer.
+Not wired into the game yet; the sprites are still what spawns.
+
+- `glb_kit.py`: small toolkit that builds low-poly, flat-shaded, pixel-textured meshes in Python and writes .glb
+  (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
+  baked animations). No Blender needed.
+- `sandstone_enemies.py`: the three enemies. The Sentry is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
+  `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
+- Animations: Sentry `idle`, `charge_bolt`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
+  Godot imports them into an AnimationPlayer.
+- Models face +Z (glTF forward). Godot's forward is -Z, so turn the model 180° under the enemy node.
+- `preview/`: tiny Godot project that renders shots at 480x270 (copy the .glb files to `preview/models/`,
+  the tileset atlas next to `project.godot`, and write a `jobs.json`). It has a `.gdignore` so the game
+  project skips it.
+- `art_project.py`: the projection step used for the concept-art versions. The model is built in metres so that,
+  seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
+  behind another part) get the art. Everything else gets a tile cut from the art.
+- The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
+  and its head points to -X. Its neck is a chain of four joints (Neck0, Neck1, Neck2, Head) with three hooks, so it can
+  sway and bite without skinning.
+
+# Arcanist hands and staffs
+
+- `arcanist_rig.py` (Dec 15 2026, workshopped with Drayton): run with no arguments to write the Arcanist's hands
+  (`assets/models/hands/hand_arcanist_*.glb`, the Scholar glove Drayton picked) and the four staffs
+  (`assets/models/staff/staff_<ash|bone|crystal|storm>.glb`). `concepts DIR` writes the other hand directions
+  (rune-marked, artificer) for comparison. `hands_rig.py`'s `arcanist` builds the same Scholar glove.
+- Staffs: origin at the middle of the grip, shaft along +Y, turned so their face (gem bezel, skull, cradle, leaves)
+  looks at the player as `Offhand3D.STAFF_BASIS` holds them. Nodes `GemSocket` (the game sets the equipped staff gem
+  there) and `Tip` (the spell-coloured cast glow). Drayton: no scrolls shown on the staff, and a thinner outline
+  (`STAFF_OUT`) than the hands and weapons.

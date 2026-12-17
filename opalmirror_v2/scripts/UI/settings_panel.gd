@@ -12,6 +12,8 @@ const C_PANEL := Color(0.06, 0.05, 0.09, 0.95)
 
 var _sens_value: Label
 var _fov_value: Label
+var _vol_value: Label
+var _amb_value: Label
 var _main: Control              # the settings panel itself
 var _controls: Control          # the key bindings panel
 var _bind_btns: Dictionary = {} # "action:slot" -> Button
@@ -46,7 +48,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	var title := _label("SETTINGS", 18, C_ACCENT)
+	var title := _label("Settings", 18, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
@@ -64,6 +66,13 @@ func _ready() -> void:
 	_fov_value = _label("", 12, C_DIM)
 	_add_slider(grid, "Field of view", 60.0, 100.0, 1.0, Game.settings.fov, _fov_value, _on_fov)
 	_fov_value.text = "%d°" % int(Game.settings.fov)
+
+	_vol_value = _label("", 12, C_DIM)
+	_add_slider(grid, "Volume", 0.0, 1.0, 0.01, Game.settings.volume, _vol_value, _on_vol)
+	_vol_value.text = "%d" % int(round(float(Game.settings.volume) * 100.0))
+	_amb_value = _label("", 12, C_DIM)
+	_add_slider(grid, "Ambience", 0.0, 1.0, 0.01, Game.settings.get("ambience_volume", 0.7), _amb_value, _on_amb)
+	_amb_value.text = "%d" % int(round(float(Game.settings.get("ambience_volume", 0.7)) * 100.0))
 
 	_add_toggle(grid, "Invert look Y", "invert_y")
 	_add_toggle(grid, "Screen shake", "screen_shake")
@@ -83,6 +92,17 @@ func _ready() -> void:
 func _on_sens(v: float) -> void:
 	Game.set_setting("look_sensitivity", v)
 	_sens_value.text = "%d" % int(round(v * 100.0))
+
+
+func _on_vol(v: float) -> void:
+	Game.set_setting("volume", v)
+	_vol_value.text = "%d" % int(round(v * 100.0))
+	Sfx.play("hit_flesh", -6.0)                       # a sample so you can hear the level
+
+
+func _on_amb(v: float) -> void:
+	Game.set_setting("ambience_volume", v)
+	_amb_value.text = "%d" % int(round(v * 100.0))
 
 
 func _on_fov(v: float) -> void:
@@ -119,7 +139,7 @@ func _build_controls(sb: StyleBox) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	var title := _label("CONTROLS", 18, C_ACCENT)
+	var title := _label("Controls", 18, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var scroll := ScrollContainer.new()

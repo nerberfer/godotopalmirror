@@ -10,6 +10,8 @@
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_dive.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/sand_scarab.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.5
@@ -26,6 +28,8 @@ run_speed = 4.2
 chase_distance = 14.0
 attack_damage = 7.0
 attack_gap = 0.5
+poise = 2.0
+takes_turns = true
 shard_drop = Vector2i(1, 1)
 potion_chance = 0.05
 body_height = 1.0
@@ -73,6 +77,16 @@ min_range = 2.0
 max_range = 11.0
 cooldown = 3.2
 weight = 1.0
-windup = 0.6
+windup = 0.9
 damage_mult = 1.2
 return_state = "EnemyKite"
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"fly": "fly", "float": "fly", "dive_windup": "dive_windup", "dive": "dive", "stunned": "stunned"}
+strike_at = {"dive_windup": 0.9}
+one_shots = Array[String]([])
+forward = Vector3(1, 0, 0)
+model_scale = 1.4
+model_offset = Vector3(0, 0.09, 0)

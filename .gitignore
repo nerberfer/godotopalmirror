@@ -11,3 +11,6 @@ builds/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# in-game Claude console bug reports (screenshots, run state)
+.claude_reports/

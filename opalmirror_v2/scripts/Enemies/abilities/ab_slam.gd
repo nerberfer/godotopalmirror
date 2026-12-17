@@ -9,6 +9,10 @@ class_name AbSlam
 var _t := 0.0
 var _struck := false
 
+
+func _init() -> void:
+	dodged_by = ["dash", "slide"]
+
 func enter():
 	_t = windup
 	_struck = false
@@ -24,6 +28,8 @@ func process(delta: float):
 		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + enemy.direction_to_player() * 1.2, 0.8)
 		if enemy.distance_to_player() <= reach + 0.4:
 			enemy.hit_player(damage_mult, 5.0)
+		else:
+			evade(enemy.distance_to_player(), reach + 0.4)   # dodged back out of it in time: a counter
 		if enemy.player:
 			enemy.player.add_shake(0.4)
 	if _struck and _t <= -0.45:

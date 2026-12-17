@@ -5,6 +5,10 @@ The game renders at 480x270 (16:9) and expands to fill any screen shape, so ther
 Open this folder in **Godot 4.4** (Import → select `project.godot`) and press F5.
 The first open takes a little while because Godot imports all the textures.
 
+## In-game Claude console (dev)
+Running from the editor, press **F2** to report a bug or ask Claude about the code mid-run, and have it
+make fixes that reload into the running game. Setup (each tester, once): see [CLAUDE_CONSOLE.md](CLAUDE_CONSOLE.md).
+
 ## Menu & sandbox
 The game opens on a title screen: **Start Run**, **Sandbox**, or **Quit**. The Sandbox is one big arena with no
 floors. Press **F1** there to build any weapon (head / haft / gem / rarity), spawn any enemy (optionally as an Elite
@@ -30,6 +34,7 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | R | skill tree: spend the points you get from levelling up |
 | E | interact: trade with a merchant, step through the awakened mirror |
 | F1 | sandbox test panel (Sandbox only) |
+| F2 | Claude console (only when running from the Godot editor; see CLAUDE_CONSOLE.md) |
 | Ctrl / C | slide (always available; hold while landing to slide out of a jump; keep holding to stay crouched) |
 | W into a ledge (airborne) | mantle: grab a ledge up to ~0.9 m above your feet and pull up (always available) |
 | Shift | dash, on the ground or once in mid-air (1 s cooldown). Forward and sideways only; the Guardian can also dash backward |
@@ -56,7 +61,7 @@ hop, or let go of the keys and you drift to a stop.
 ## Classes
 **Start Run** asks for a class. The class decides your **off-hand** (and only that off-hand's parts drop),
 a passive and your starting kit. The movement set is the same for everyone.
-- **Guardian**: shield. Stalwart: +25 max health, and you can dash backward. Starts with a Maul + Ash Shaft, Oak Board face, Leather armor.
+- **Guardian**: shield. Stalwart: +25 max health, and you can dash backward. Starts with a Mace + Ash Shaft, Oak Board face, Leather armor.
 - **Grappler**: grapple. Light-footed: dash recharges 25% faster, +6% move speed. Starts with a Sickle +
   Bone Shaft, Claw Hook, Hemp Rope.
 - **Arcanist**: staff. Siphon: every kill (weapon or spell) restores a spell charge. Starts with a Spear + Long Shaft, Ashwood Staff,
@@ -183,6 +188,105 @@ that hit comes through and you can't block for a moment. Raise the shield just b
 for a **perfect block**: no damage, no guard cost, and melee attackers stagger. Shield parts drop like
 any other part.
 
+## Weapon combos (every head, first draft)
+Each weapon has a combo chain and special steps (dash, slide, air, and air looking down). The chain
+moves on with an input **on the beat**: click just as the blade hits or in the moment right after
+(up to 0.35 s): the crosshair ring lands on the hit and glows while a click still counts. Or move
+any time from the hit through the follow-through and a moment after (a faint opal outline shows while that still
+counts). On the beat, either **click** for the next swing, or **dash, jump or slide** to prime
+that move's special: the ring stays lit in opal for 0.9 s, shrinking as time runs out, and your next click fires
+it (counted as timed). No click in time and the combo ends. Specials surge you a few metres where you're looking as they swing (the way back in after moving
+out), and they can be
+the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
+their trail glows warm; early or late clicks start the combo over, but only after the swing fully recovers, and that swing doesn't hold the enemy (so spam-clicking is slow and leaves you open); holding the button does the same, and moving off the beat
+ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
+Air swings hold you up briefly (air combos). Only timed special steps give stamina back.
+
+Combo hits hold the enemy they land on: it can't start an attack until just after your next beat.
+Each hit spends its poise (light enemies take about a full combo, heavy ones one hit); out of poise
+it breaks free and strikes straight back. That's its turn. Each attack has its own answer: dash out of a slam
+or charge, jump a stomp's shockwave or a rolling shell, dash or slide under a dive or a snare vine.
+Do the right move just before it lands (or perfect-block it) and you avoid it and get a
+**COUNTER**: your next click is a timed special that carries on your streak. The wrong move
+doesn't help, and a dash's brief invulnerability only covers attacks you can dash out of.
+- **Hatchet:** Cleave (diagonal chop down), Riser (rising backhand), Splitter (overhead chop down the
+  centre). Dash: Running Cut (flat chop at chest height). Slide: Hock Chop at the legs (staggers). Air:
+  Felling, one heavy chop. **Hold attack to charge any step**: the weapon draws back and the ring closes
+  in opal; let go when it's full for double damage that cleaves through to the enemy behind and staggers.
+  Let go on time and the combo carries on; early or late and it still hits, but the combo ends. You walk
+  slowly while charging, a hit cancels it, and a dash, jump or slide backs out of it.
+- **Mace:** Smash (small shockwave in front), Haymaker, Earthshaker finisher (shockwave ring all round
+  you). Dash: Battering Ram (head-first, big stagger). Slide: Uppercut that knocks enemies up. Air:
+  Meteor Drop with a bigger shockwave.
+- **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
+  Slide: hamstring (slows). Air: two-turn cyclone.
+- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault
+  (launches you up and forward). Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
+- **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
+  enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
+All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
+`scripts/Player/melee_combo.gd` plays it.
+- **Swept hits:** the blade travels a path across your view, frame by frame, so enemies are hit in the
+  order it reaches them. Extra targets in one swing take 85%, then 70%.
+- **Hit-stop:** on contact the axe and the enemy freeze for ~0.065 s (0.12 s on the overhead, longer on
+  crits) while the rest of the world keeps moving. The axe trembles and the enemy shakes, then its
+  knockback (sideways on side swings) kicks in.
+- **Forgiving walls:** a swing that would hit a close wall switches to a shape that fits (a wall on your
+  right turns the forehand into a backhand, a corridor into an overhead). Only close walls stop a swing,
+  floors and ceilings never do, and an enemy in the way always takes the hit first. A stop is a short
+  glance (sparks, recoil) that resets the combo.
+- **Blood:** droplets are simulated in the world but drawn on the full-resolution overlay, so they stay
+  smooth. They fly along the swing and splat on the floor. `Enemy.blood_color` sets the colour per enemy.
+- **Sound:** whooshes that travel with the blade (stereo), wet flesh hits (heavier on the overhead), a crit
+  sting, steel-on-stone clangs for glances and shields, and a patter of blood landing. See "Sound" below.
+- **Testing:** `tests/combat_harness.tscn` boots the sandbox and swings at a dummy (scenarios: open,
+  crowd, wall_close, wall_behind, wall_side, chain_slow, maul). Add `--write-movie /tmp/f/f.png` to
+  record every frame.
+
+## 3D weapons (hatchet first)
+
+Every weapon head (hatchet, war pick, maul, spear, sickle) is now a low-poly 3D model instead of a sprite. It's drawn by its own camera
+in its own little world (`scripts/Player/weapon_3d.gd`), layered under the HUD, so it still
+can't clip into walls. The old 2D rig still works out every pose (idle, bob, combos, flask,
+meteor); the model follows it and adds depth: swings tip the head away into the scene and
+wind-ups pull it back. Hatchet combo arcs are drawn 1.25x bigger (`ARC_EXAGGERATE` in
+`viewmodel.gd`).
+
+Shaft pools (`POOL` in `weapon_3d.gd`): short (hatchet, war pick) on the ash haft; long (maul,
+spear) on the maul's pole; the sickle on its own wrapped grip. A haft type gets its own look
+by adding `haft_<pool>_<type>.glb` (e.g. `haft_long_iron.glb`); until then the pool's shaft is
+tinted or stretched. Iron and crystal shafts exist for the short and long pools
+(`tools/weapon_models/heads/haft_build.py`, designed rather than traced). The four newer heads and the two new shafts are built by
+`tools/weapon_models/heads/heads_build.py` from `heads.json`.
+
+Models are modular: a head (`head_<type>.glb`, origin where it meets the haft, markers
+`gem_socket`, `blade_a`, `blade_b`) fits any haft (`haft_<type>.glb`, origin at `head_socket`,
+marker `grip`). Until the other hafts have models, the ash haft stands in, tinted (bone,
+iron, crystal) or stretched (long). Keep those origins and markers where they are and
+anything else about a model can change freely.
+
+To rebuild: `tools/weapon_models/` has the reference art, outline points (`parts.json`) and
+Blender scripts. `pip install bpy`, then from that folder run `python3 tex.py`,
+`python3 build.py -- out` and copy `out/*.glb` to `assets/models/weapons/`.
+`python3 render.py -- 24` renders a turnaround. Hand-editing in Blender is fine too, but pick
+one per part, since re-running the script overwrites hand edits.
+
+## Sound
+All sound effects and ambience come from the **Opal Mirror Sound Forge** (a browser tool; see the
+project's sound-forge doc). To update them, export the library from the Forge and unzip it over
+`audio/`: files land at `audio/sfx/<category>/<name>.wav` and replace the old ones in place. The
+seven ambience loops are stored as OGG (convert the Forge's WAVs with
+`ffmpeg -i x.wav -c:a libvorbis -q:a 4 x.ogg`), one per floor theme plus a generic drone.
+`audio/opal_mirror_sounds.json` lists every sound and when it plays.
+
+`Sfx` (autoload, `scripts/Audio/sfx.gd`) plays everything: `Sfx.play(name)` for the player's own sounds,
+`Sfx.play_at(name, position)` for sounds out in the dungeon, `Sfx.play_ambience(theme_id)` for the
+floor's loop (it crossfades). Its `SOUNDS` table maps each game sound to its files and sets the mix;
+blade hits pick crystal, stone or flesh by enemy, and every menu button gets hover/press sounds
+automatically. Buses: SFX (subtle dungeon reverb, so files are dry) and Ambience; Settings has
+Volume and Ambience sliders. Two sounds the Forge doesn't have yet (wall slam, blood spatter) are
+built by `tools/sfx_synth.py` into `assets/audio/sfx`.
+
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've
 slain 60% of the floor's enemies (the HUD shows `mirror 3 / 5`). Once it wakes, stand in it and press **E** to
@@ -249,7 +353,7 @@ stock stays sold. Item bonuses "Coin find" and "XP gain" boost the coins and XP 
 merchant is on the floor: you come across them.
 
 **Modular weapons:** a weapon is a **head** + **haft** + optional **gem**:
-- **Heads** set damage, reach, arc and the swing animation: Hatchet (chop), Maul (slow overhead slam),
+- **Heads** set damage, reach, arc and the swing animation: Hatchet (chop), Mace (slow overhead slam),
   Sickle (fast wide sweep), War Pick (high crit), Spear (long thrust).
 - **Shafts** (called `haft` in code) tweak it: Ash (balanced), Bone (faster), Iron (harder hits), Crystal (crit), Long (reach).
 - **Gems** add on-hit effects: Opal (heal on kill), Ruby (burn), Sapphire (slow), Emerald (lifesteal),
@@ -357,6 +461,8 @@ scripts/World/shockwave.gd, eruption.gd   Geodeback attack effects
 scripts/Visual/                billboard sprite with normal/emission maps, FX helpers, damage numbers
 scripts/Items/item_db.gd       ALL item data: parts, rarities, random bonuses, stat formulas
 scripts/Player/viewmodel.gd    on-screen weapon + shield: assembly from parts, swing / block / bash animations
+scripts/Player/melee_combo.gd  weapon combos: steps, swept hits, hit-stop, forgiving wall stops
+scripts/Visual/blood_spray.gd  hit blood and wall sparks, drawn crisp on the full-res overlay
 scripts/UI/inventory_ui.gd     Tab inventory
 scripts/World/part_drop.gd, chest.gd, volatile_blast.gd
 scripts/Important/game.gd      autoload "Game": run stats, upgrades, difficulty, save file
@@ -386,6 +492,15 @@ assets/props, assets/themes    prop sprites; per-theme wall/floor atlases
 - **Add an enemy:** duplicate `opalbuster.tscn`, swap the three textures on its Sprite node
   (color, `_n` normal map, `_e` glow map), set `hframes` and the `anims` dictionary
   (`name: [first_frame, last_frame, fps, loop]`), then add it to `ENEMY_SCENES` and `_pick_enemy_type()` in `dungeon.gd`.
+
+## New level generator (prototype, sandbox only)
+The sandbox now opens on a floor from the new generator (F1 > World: 4/6/7 rooms, or Old test hub). A whole floor with no grid (`scripts/World/Ruin/`). `RuinGraph` places 4-7 spaces
+anywhere (any angle, gentle height differences), links them through a no-crossing graph with loops (half the rooms
+or more have two ways in; long links get a small chamber halfway) and curves a hallway between each pair of
+doorways. `RuinBuilder` builds it all as meshes: naves (clustered piers, pointed arcades, ribbed vaults, a caved-in
+bay or two), rotundas (domed, open oculus, statue plinth), caverns where rock has swallowed the ruins (columns
+standing and fallen, a buried arch, boulders) and hallways that climb with stairs. Broken ceilings let cold light
+fall through. FPS readout bottom-left. Design and the plan ahead: the project doc "level-generator".
 
 ## Level generation notes
 Your tile kit has four pieces: `floor`, `wall` (one wall), `corner-out` (two adjacent walls), and

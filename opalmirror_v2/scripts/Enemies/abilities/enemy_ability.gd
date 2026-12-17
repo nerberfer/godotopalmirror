@@ -13,14 +13,69 @@ class_name EnemyAbility
 @export var damage_mult: float = 1.0
 ## Telegraph time before the attack lands.
 @export var windup: float = 0.6
+## Movement that gets you out of this attack: "dash", "jump", "slide". Doing one of these just
+## before it lands (MeleeCombo.DODGE_TIME) avoids the hit and primes a counter. Any other move
+## doesn't help, and a dash's invulnerability doesn't cover attacks that don't list "dash".
+## Each ability sets its own in _init(); a scene can override it.
+@export var dodged_by: Array[String] = []
+## A combo breaker: landing it ends the player's string. Only enemies made for later floors get
+## these (Drayton: early-floor enemies have none); give it its own tell and a wind-up of WIND_HEAVY.
+@export var breaker: bool = false
+## A committed attack (Drayton, Dec 13 2026): a combo hold or a stagger can't cut its wind-up, so
+## once it starts it comes. The hold still pins the enemy afterwards. Sandstone has none; Grotto
+## enemies get one committed sequence each, later floors more (the player dodges and then punishes).
+@export var committed: bool = false
+
+## Wind-up tiers (Drayton, Dec 12 2026): fixed, not scaled to the weapon, chosen against every
+## weapon's beat (0.85-1.3 s) and the counter.
+const WIND_QUICK := 0.9          # ~one sickle beat: cheap pack attacks only (scarab dive)
+const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you're in, then dodge
+const WIND_HEAVY := 2.0          # 1.5 mace beats: big hits and breakers
+const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
+const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 
 var _cd := 0.0
+var _cue_player: AudioStreamPlayer3D
+
+
+## An audible wind-up cue from the enemy (Drayton: every attack needs one, so you can react while
+## tracking other enemies). Make it as long as the wind-up; exit() stops it if the attack is cut.
+func play_cue(stream: AudioStream, db: float = -4.0) -> void:
+	if stream == null:
+		return
+	if _cue_player == null:
+		_cue_player = AudioStreamPlayer3D.new()
+		_cue_player.bus = &"SFX"
+		_cue_player.max_distance = 40.0
+		_cue_player.position.y = 0.5
+		enemy.add_child(_cue_player)
+		enemy.health_component.died.connect(_cue_player.stop)
+	_cue_player.stream = stream
+	_cue_player.volume_db = db
+	_cue_player.play()
+
+
+func stop_cue() -> void:
+	if _cue_player != null:
+		_cue_player.stop()
 
 func _process(delta: float) -> void:
 	if _cd > 0.0:
 		_cd -= delta
+
+## A well-timed dodge that evades the attack is a dodge (Drayton, Dec 2026: having to dodge INTO
+## an attack felt awkward): when an attack lands or passes without hitting you, a listed move made
+## just before it (MeleeCombo.DODGE_TIME) while you were close (within EVADE_MARGIN of where it
+## would hit) primes the counter, whichever way you went. Walking out of range gives nothing.
+## Call where the attack misses, with your distance and the distance at which it would have hit.
+const EVADE_MARGIN := 2.5
+func evade(dist: float, hit_dist: float) -> bool:
+	if dist > hit_dist + EVADE_MARGIN or not enemy.player_alive():
+		return false
+	return enemy.player.melee.try_dodge(dodged_by)
+
 
 func usable(dist: float, sees: bool) -> bool:
 	return _cd <= 0.0 and dist >= min_range and dist <= max_range and (sees or not needs_sight)
@@ -28,13 +83,17 @@ func usable(dist: float, sees: bool) -> bool:
 ## Call when the attack is over.
 func finish() -> void:
 	_cd = cooldown
-	enemy.attack_timer = enemy.attack_gap
+	enemy.attack_timer = maxf(enemy.attack_gap, RECOVER_MIN)   # a counter always lands before the next one starts
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0
 	enemy.calm()
 	emit_signal("Transitioned", self, return_state)
 
 func exit():
+	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)
+	enemy.winding = 0.0
+	enemy.face_lock = Vector3.ZERO           # the model turns freely again
+	stop_cue()                               # a held or staggered wind-up goes quiet with it
 	# safety: if something interrupts us, never leave the enemy stuck in a special mode
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0

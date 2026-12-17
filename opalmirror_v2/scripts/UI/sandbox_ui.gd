@@ -17,7 +17,8 @@ const C_BORDER := Color(0.3, 0.28, 0.4)
 const PANEL_SIZE := Vector2(464, 296)
 const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
-		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"]]
+		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
+		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
 	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
@@ -28,6 +29,7 @@ const ENEMY_DESC := {
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted flytrap. Long lash up close; its snare vine yanks you in from range. Dodge through it or break sight.",
+	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }
 
@@ -56,6 +58,7 @@ func _ready() -> void:
 
 func open() -> void:
 	visible = true
+	_refresh_style()
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_refresh_weapon()
@@ -138,6 +141,27 @@ func _reroll() -> void:
 	_pick_rarity(int(cur.rarity))
 	_say("Random bonuses re-rolled.")
 
+## Dev: make the selected slot's item legendary and step through its slot's legendary properties.
+func _next_prop() -> void:
+	var cur = Game.equipped.get(_sel_slot)
+	if cur == null:
+		_say("Nothing in that slot.")
+		return
+	if int(cur.rarity) < 4:
+		cur = ItemDB.make_item(_slot_kind(_sel_slot), cur.type, 4, Game.floor_num)
+		Game.equipped[_sel_slot] = cur
+		_sel_rarity = 4
+	var pool := ItemDB.props_for(cur)
+	if pool.is_empty():
+		_say("No legendary property for a %s." % ItemDB.SLOT_LABELS[_sel_slot])
+		return
+	var i := pool.find(cur.get("prop", ""))
+	cur["prop"] = pool[(i + 1) % pool.size()]
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_say("%s: %s" % [ItemDB.LEGENDARY_PROPS[cur.prop].name, ItemDB.LEGENDARY_PROPS[cur.prop].text])
+	_refresh_weapon()
+
 func _offhand_gem_text(t: String) -> String:
 	var it := {"kind": "gem", "type": t, "rarity": _rarity()}
 	match Game.player_class:
@@ -164,6 +188,8 @@ func _fill_types() -> void:
 	_type_btns.clear()
 	var kind := _slot_kind(_sel_slot)
 	var types: Array = ItemDB.table_for(kind).keys()
+	if kind == "scroll":
+		types = types.filter(func(t): return ItemDB.slot_accepts(_sel_slot, {"kind": kind, "type": t}))
 	if not ItemDB.SLOT_DEFS[_sel_slot].required:
 		types = [""] + types
 	for t in types:
@@ -299,7 +325,7 @@ func _shards() -> void:
 	_say("+100 coins.")
 
 func _level_up() -> void:
-	Game.add_xp(Game.xp_need() - Game.xp)
+	Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 	_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])
 
 func _loot() -> void:
@@ -322,6 +348,7 @@ func _pick_layout(k: String) -> void:
 
 func _pick_great(k: String) -> void:
 	Game.sandbox_great = k
+	Game.sandbox_ruin = false      # great rooms live in the old test hub
 	visible = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -368,7 +395,7 @@ func _build() -> void:
 	# header
 	var top := HBoxContainer.new()
 	outer.add_child(top)
-	top.add_child(_label("SANDBOX", 12, C_GOLD))
+	top.add_child(_label("Sandbox" if Game.sandbox else "Dev menu", 12, C_GOLD))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -383,12 +410,17 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.clip_contents = true
 	outer.add_child(body)
-	for tname in TABS:
+	for tname in _tabs():
+		# each page scrolls, so long ones (World) don't run off the panel
+		var scroll := ScrollContainer.new()
+		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.visible = false
+		body.add_child(scroll)
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 4)
-		page.set_anchors_preset(Control.PRESET_FULL_RECT)
-		page.visible = false
-		body.add_child(page)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(page)
 		_pages[tname] = page
 		var tb := _chip(tname, C_HEAD)
 		tb.custom_minimum_size = Vector2(70, 0)
@@ -397,6 +429,10 @@ func _build() -> void:
 		_tab_btns[tname] = tb
 	_build_weapon()
 	_build_right()
+	_build_style()
+	_build_effects()
+	if not _pages.has(_tab):
+		_tab = "Items"
 	_show_tab(_tab)
 
 	# footer: one-line status + nav buttons
@@ -414,7 +450,12 @@ func _build() -> void:
 	foot.add_child(_button("Close", close))
 
 
-const TABS := ["Items", "Enemies", "Player", "World"]
+const TABS := ["Items", "Effects", "Enemies", "Player", "Style", "World"]
+
+## The tabs this menu shows: in a dev run (a real run started past floor 1) the world
+## generation tab is left out; it only rebuilds the sandbox.
+func _tabs() -> Array:
+	return TABS if Game.sandbox else TABS.filter(func(t): return t != "World")
 var _pages: Dictionary = {}
 var _tab_btns: Dictionary = {}
 static var _tab := "Items"       # remembered while the sandbox reloads
@@ -422,7 +463,7 @@ static var _tab := "Items"       # remembered while the sandbox reloads
 func _show_tab(tname: String) -> void:
 	_tab = tname
 	for k in _pages:
-		(_pages[k] as Control).visible = k == tname
+		((_pages[k] as Control).get_parent() as Control).visible = k == tname     # the page's scroll box
 		(_tab_btns[k] as Button).set_pressed_no_signal(k == tname)
 
 
@@ -435,8 +476,6 @@ func _build_weapon() -> void:
 	w.add_child(srow)
 	for sl in _slot_list():
 		var nm: String = "off-hand gem" if sl == "sgem" else String(ItemDB.SLOT_LABELS[sl])
-		if sl.begins_with("scroll"):
-			nm = "scroll " + sl.substr(6)
 		var b := _chip(nm.capitalize(), C_TEXT)
 		b.toggled.connect(func(_on: bool): _pick_slot(sl))
 		srow.add_child(b)
@@ -471,6 +510,7 @@ func _build_weapon() -> void:
 	acts.add_theme_constant_override("separation", 3)
 	w.add_child(acts)
 	acts.add_child(_button("Re-roll this item's bonuses", _reroll))
+	acts.add_child(_button("Next legendary property", _next_prop))
 	acts.add_child(_button("Drop 6 random parts", _loot))
 	_fill_types()
 
@@ -516,6 +556,15 @@ func _build_right() -> void:
 	spawn.add_child(_button("Kill all", _kill_all))
 
 	r = _pages["Player"]
+	if Game.sandbox:                                 # a class switch restarts the sandbox
+		_build_class_row(r)
+	_build_cheats(r)
+	if not _pages.has("World"):
+		return
+	_build_world()
+
+
+func _build_class_row(r: VBoxContainer) -> void:
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 2)
 	r.add_child(crow)
@@ -528,6 +577,9 @@ func _build_right() -> void:
 		cb.toggled.connect(func(_on: bool): _pick_class(id))
 		cb.mouse_entered.connect(func(): _popup.show_for(cb, "[b]%s[/b] (%s)\n%s\n%s\n[color=#a8a2b4]Restarts the sandbox with that class's kit.[/color]" % [cdef.name, cdef.offhand, cdef.desc, cdef.passive]))
 		crow.add_child(cb)
+
+
+func _build_cheats(r: VBoxContainer) -> void:
 	r.add_child(_label("Cheats for testing.", 9, C_DIM))
 	var pl := HBoxContainer.new()
 	pl.add_theme_constant_override("separation", 3)
@@ -540,10 +592,12 @@ func _build_right() -> void:
 	pl.add_child(_button("+1 level", _level_up))
 	pl.add_child(_button("+5 levels", func():
 		for i in 5:
-			Game.add_xp(Game.xp_need() - Game.xp)
+			Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 		_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])))
 
-	r = _pages["World"]
+
+func _build_world() -> void:
+	var r: VBoxContainer = _pages["World"]
 	r.add_child(_label("Theme (reloads the sandbox)", 9, C_DIM))
 	var tflow := HFlowContainer.new()
 	tflow.add_theme_constant_override("h_separation", 2)
@@ -587,6 +641,23 @@ func _build_right() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
+	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", 9, C_DIM))
+	var nflow := HFlowContainer.new()
+	nflow.add_theme_constant_override("h_separation", 2)
+	r.add_child(nflow)
+	for opt in [["Old test hub", 0], ["4 rooms", 4], ["6 rooms", 6], ["7 rooms", 7]]:
+		var nb := _chip(opt[0], C_TEXT)
+		nb.set_pressed_no_signal((opt[1] == 0 and not Game.sandbox_ruin) or (Game.sandbox_ruin and opt[1] == Game.ruin_rooms))
+		nb.toggled.connect(func(_on: bool):
+			Game.sandbox_ruin = opt[1] > 0
+			if opt[1] > 0:
+				Game.ruin_rooms = opt[1]
+			visible = false
+			get_tree().paused = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			get_tree().reload_current_scene())
+		nflow.add_child(nb)
+
 	r.add_child(_label("Big room test: a hub + one great room of this type (reloads; Off = the usual hub)", 9, C_DIM))
 	var gflow := HFlowContainer.new()
 	gflow.add_theme_constant_override("h_separation", 2)
@@ -605,13 +676,153 @@ func _build_right() -> void:
 	vflow.add_theme_constant_override("h_separation", 2)
 	vflow.add_theme_constant_override("v_separation", 2)
 	r.add_child(vflow)
-	for f in range(1, 11):
+	for f in range(1, LevelTheme.LAST_FLOOR + 1):
 		var vb := _chip(str(f), C_TEXT)
 		vb.set_pressed_no_signal(f == Game.sandbox_vault_floor)
 		vb.toggled.connect(func(_on: bool): _pick_vault(f))
-		vb.mouse_entered.connect(func(): _popup.show_for(vb, "[b]Floor %d vault[/b]\nRebuild the north room as this floor's jump puzzle. Deeper floors are taller with longer jumps, and wall-jump shafts that need the Wall runner enhancement." % f))
+		vb.mouse_entered.connect(func(): _popup.show_for(vb, "[b]Floor %d vault[/b]\nRebuild the north room as this floor's jump puzzle. Deeper floors are taller, with more of your class's challenges and wall-jump chimneys." % f))
 		vflow.add_child(vb)
 
+
+
+# ---- style: the opal chest (no damage this floor) and the swing settings ----
+var _style_info: Label
+
+func _build_style() -> void:
+	var r: VBoxContainer = _pages["Style"]
+	r.add_child(_label("Every run has the whole combo system. The opal chest needs a floor with no health lost.", 9, C_DIM))
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 3)
+	r.add_child(arow)
+	arow.add_child(_button("Lose opal (hit taken)", func():
+		Game.floor_hurt = true
+		_refresh_style()))
+	arow.add_child(_button("Restore opal", func():
+		Game.floor_hurt = false
+		_refresh_style()))
+	arow.add_child(_button("+3 reforge charges", func():
+		Game.reforge_charges += 3
+		_refresh_style()))
+	_style_info = _label("", 9, C_DIM)
+	r.add_child(_style_info)
+	# compare the 3D swing paths (sickle so far) with the old flat swings
+	var swing_btn := _button("3D swings: on" if Game.swing3d else "3D swings: off (old flat)", func(): pass)
+	swing_btn.pressed.connect(func():
+		Game.swing3d = not Game.swing3d
+		swing_btn.text = "3D swings: on" if Game.swing3d else "3D swings: off (old flat)")
+	r.add_child(swing_btn)
+	# per weapon: the values for whatever head is equipped when pressed
+	var len_btn := _button("Strike length", func(): pass)
+	var cam_btn := _button("Swing camera", func(): pass)
+	var show := func():
+		var h: String = Game.equipped.head.type
+		len_btn.text = "%s strike x%.1f" % [h.capitalize(), Game.swing_len_of(h)]
+		cam_btn.text = "%s camera x%.1f" % [h.capitalize(), Game.swing_cam_of(h)]
+	show.call()
+	len_btn.pressed.connect(func():
+		var h: String = Game.equipped.head.type
+		var opts := [1.0, 1.5, 2.0, 2.5]
+		Game.swing_len[h] = opts[(opts.find(Game.swing_len_of(h)) + 1) % opts.size()]
+		show.call())
+	cam_btn.pressed.connect(func():
+		var h: String = Game.equipped.head.type
+		var opts := [0.0, 0.5, 1.0, 1.5, 2.0]
+		Game.swing_cam[h] = opts[(opts.find(Game.swing_cam_of(h)) + 1) % opts.size()]
+		show.call())
+	r.visibility_changed.connect(show)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 3)
+	r.add_child(srow)
+	srow.add_child(len_btn)
+	srow.add_child(cam_btn)
+
+
+func _refresh_style() -> void:
+	if _style_info == null:
+		return
+	_style_info.text = "Opal chest this floor: %s.  Reforge charges: %d." % [
+		"still on" if Game.opal_on() else "lost", Game.reforge_charges]
+
+
+# ---- effects: legendary properties, infusions and amplifiers without gear (Drayton, Dec 15 2026) ----
+
+func _build_effects() -> void:
+	var r: VBoxContainer = _pages["Effects"]
+	var intro := _label("Switch effects on without gear: they add to what you wear and stay until cleared. Hover one for what it does. Spawn enemies or the dummy to try them; gems are on the Items tab.", 9, C_DIM)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(10, 0)
+	r.add_child(intro)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 3)
+	r.add_child(top)
+	var chips: Array = []
+	top.add_child(_button("Clear all effects", func():
+		Game.dev_effects = {"props": {}, "affix": {}}
+		for c in chips:
+			(c as Button).set_pressed_no_signal(false)
+		Game.recalc()
+		Game.inventory_changed.emit()
+		_say("All test effects off.")))
+	top.add_child(_button("Lower my health", func():
+		var p := get_tree().get_first_node_in_group("Player")
+		if p:
+			p.health_component.health = p.health_component.MaxHealth * 0.4
+			p.health_component.health_changed.emit(p.health_component.health, p.health_component.MaxHealth)
+		_say("Health at 40% (to test healing).")))
+	for th in ItemDB.THEME_ORDER:
+		var col: Color = ItemDB.theme_color(th)
+		r.add_child(_label(ItemDB.THEMES[th].name, 10, col))
+		# legendary properties
+		var lrow := HFlowContainer.new()
+		lrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lrow.add_theme_constant_override("h_separation", 2)
+		lrow.add_theme_constant_override("v_separation", 2)
+		r.add_child(lrow)
+		for id in ItemDB.LEGENDARY_PROPS:
+			var pr: Dictionary = ItemDB.LEGENDARY_PROPS[id]
+			if pr.theme != th:
+				continue
+			var b := _chip(pr.name, Color(1.0, 0.7, 0.3))
+			b.set_pressed_no_signal(Game.dev_effects.props.has(id))
+			var slot: String = ItemDB.KIND_NAMES[pr.kind] + ((" (%s)" % ItemDB.GEMS[pr.type].name) if pr.has("type") else "")
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]  [color=#a8a2b4]legendary %s[/color]\n%s" % [pr.name, slot, pr.text], col))
+			b.toggled.connect(func(on: bool): _set_effect("props", id, on, 1.0, pr.name))
+			lrow.add_child(b)
+			chips.append(b)
+		# its sources and amplifiers (infusions, gem triggers, stat affixes)
+		var arow := HFlowContainer.new()
+		arow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arow.add_theme_constant_override("h_separation", 2)
+		arow.add_theme_constant_override("v_separation", 2)
+		r.add_child(arow)
+		var ids: Array = ItemDB.AFFIX_THEMES.keys().filter(func(i): return ItemDB.AFFIX_THEMES[i][0] == th)
+		for id in ids:
+			var v: float
+			var text: String
+			if ItemDB.COMBO_AFFIXES.has(id):
+				v = float(ItemDB.COMBO_AFFIXES[id].max)
+				text = String(ItemDB.COMBO_AFFIXES[id].text) % v
+			else:
+				v = float(ItemDB.AFFIXES[id][2])
+				text = String(ItemDB.AFFIXES[id][0]) % v
+			var role: String = ItemDB.AFFIX_THEMES[id][1] if ItemDB.AFFIX_THEMES.has(id) else "boost"
+			var b := _chip(text, col if role == "source" else col.lerp(C_TEXT, 0.5))
+			b.set_pressed_no_signal(Game.dev_effects.affix.has(id))
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\n[color=#a8a2b4]%s (top roll)[/color]" % [text,
+				"Status source" if role == "source" else "Amplifier"], col))
+			b.toggled.connect(func(on: bool): _set_effect("affix", id, on, v, text))
+			arow.add_child(b)
+			chips.append(b)
+
+
+func _set_effect(group: String, id: String, on: bool, v: float, label: String) -> void:
+	if on:
+		Game.dev_effects[group][id] = v
+	else:
+		Game.dev_effects[group].erase(id)
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_say(("On: " if on else "Off: ") + label)
 
 
 # ---- widgets ----

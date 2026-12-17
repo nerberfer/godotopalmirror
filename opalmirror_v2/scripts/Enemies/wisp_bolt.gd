@@ -19,6 +19,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	global_position += velocity * delta
 	_life -= delta
+	RuinFog.stir(global_position, velocity, 0.5, 8.0)      # (cuts a lane through the ground fog)
 	sprite.frame = int(Time.get_ticks_msec() / 90) % 2
 	if _life <= 0.0:
 		queue_free()
