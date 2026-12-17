@@ -109,15 +109,15 @@ SWINGS = {
     ]},
     # Felling (air): hauled right back overhead as you fall, rolled a quarter turn so the bit faces down, and driven
     # straight down through the crosshair and on below the view.
-    "felling": {"rear": (("dir", 150, 62), (0.29, 0.18, -1.12), 60), "from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05,
+    "felling": {"rear": (("dir", 150, 62), (0.2, 0.2, -1.12), 60), "from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05,
                 "wrist_at": [(0.3, -10, -20), (0.5, -10, -15), (0.66, -5, 15), (1.0, 0, 20)],
-                "hold": 5000, "keys": [
+                "grip_w": 1000, "keys": [     # the hand comes down one upright line and the head another just inside it: neither drifts across
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
-        (0.3, ("dir", 30, 70), (0.38, 0.13, -1.18), 60, (0.0, -0.3, -0.95)),       # right back over the right shoulder
-        (0.5, ("dir", 8, 50), (0.22, 0.08, -1.3), 250, (0.0, -0.8, -0.6)),         # over the top
-        (0.65, ("dir", 0, 12), (0.14, -0.12, -1.28), 300, (0.0, -0.95, -0.3)),     # the bit into the crosshair
-        (0.8, ("dir", -4, -20), (0.08, -0.34, -1.22), 300, (0.0, -0.9, 0.4)),
-        (1.0, ("dir", -6, -35), (0.05, -0.46, -1.25), 40, (0.0, -0.8, 0.6)),       # on down below the view: one arc all the way
+        (0.3, ("dir", -18, 76), (0.18, 0.2, -1.16), 60, (0.0, -0.3, -0.95)),       # straight up overhead, the head tipped back
+        (0.5, ("dir", -17, 56), (0.19, 0.13, -1.24), 250, (0.0, -0.8, -0.6)),      # over the top
+        (0.65, ("dir", -19, 15), (0.195, -0.1, -1.27), 300, (0.0, -0.95, -0.3)),   # the bit into the crosshair
+        (0.8, ("dir", -20, -15), (0.19, -0.3, -1.23), 300, (0.0, -0.9, 0.4)),
+        (1.0, ("dir", -21, -32), (0.19, -0.44, -1.24), 40, (0.0, -0.8, 0.6)),      # straight on down below the view
     ]},
     # Mace (a flanged head: any side strikes, so the face barely matters, and the forearm runs where it wants).
     # Smash: the one-handed mace overhead, high right down through the centre.
