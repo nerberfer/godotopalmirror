@@ -68,16 +68,16 @@ SWINGS = {
         (0.32, ("dir", -125, 12), (-0.2, -0.08, -1.05), 300, (0.3, 0.2, -0.9)),     # palm down, laid right back across to the left above the shield
         (0.46, ("dir", -85, 13), (0.0, -0.09, -1.27), 300, (0.6, 0.3, -0.7)),
         (0.58, ("dir", -36, 16), (0.2, -0.08, -1.36), 300, (0.8, 0.3, -0.5)),       # the head whipping across the crosshair at full reach
-        (0.72, ("dir", -30, 20), (0.5, -0.02, -1.3), 300, (0.9, 0.3, 0.1)),         # and right on out to the far side before the cut is spent
-        (0.86, ("dir", -30, 22), (0.56, 0.0, -1.26), 200, (0.9, 0.3, 0.3)),
-        (1.0, ("dir", -28, 24), (0.58, 0.01, -1.24), 100, (0.9, 0.3, 0.4)),         # out wide on the right, still palm down
+        (0.72, ("dir", -32, 16), (0.52, -0.07, -1.3), 300, (0.9, 0.2, 0.1)),        # right on out to the far side
+        (0.86, ("dir", -25, 13), (0.7, -0.08, -1.2), 200, (0.9, 0.2, 0.2)),         # the follow-through carried flat out wide, under the minimap
+        (1.0, ("dir", -18, 10), (0.8, -0.09, -1.12), 100, (0.9, 0.2, 0.2)),         # and off the right of the view, still palm down
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
     "splitter": {"rear": (("dir", 175, 62), (0.25, 0.26, -1.12), 60, (0.0, -0.3, -0.95)), "finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 60.0), (0.22, 90.0)],
                  "wrist_at": [(0.22, -10, -20), (0.48, -10, -15), (0.66, -5, 15), (1.0, 0, 20)], "cock": 0.22, "strike": 0.72,
                  "fill": 0.05, "keys": [
-        (0.0, ("dir", -28, 24), (0.58, 0.01, -1.24), 100),                          # out of the backhand, out wide on the right
+        (0.0, ("dir", -18, 10), (0.8, -0.09, -1.12), 100),                          # out of the backhand, out wide on the right
         (0.22, ("dir", 30, 75), (0.27, 0.22, -1.16), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
         (0.48, ("dir", 16, 58), (0.21, 0.14, -1.24), 250, (0.0, -0.8, -0.6)),        # over the top
         (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
@@ -272,12 +272,12 @@ SWINGS = {
                   "keys": [
         (0.0, ("dir", -15, -5), (0.25, -0.1, -1.42), 8),
         (0.15, ("dir", 12, 0), (0.3, -0.08, -1.3), 40),
-        (0.3, ("dir", 26, 34), (0.5, -0.32, -1.08), 60),
+        (0.3, ("dir", 32, 34), (0.52, -0.3, -1.05), 60),
         (0.48, ("dir", 24, 34), (0.34, -0.32, -1.3), 150),
         (0.6, ("dir", 4, 34), (0.14, -0.3, -1.38), 300),
         (0.68, ("dir", -35, 34), (0.03, -0.29, -1.32), 300),
-        (0.76, ("dir", -62, 34), (-0.06, -0.29, -1.24), 300),
-        (1.0, ("dir", -86, 33), (-0.17, -0.29, -1.12), 150),
+        (0.76, ("dir", -68, 34), (-0.08, -0.28, -1.22), 300),
+        (1.0, ("dir", -90, 33), (-0.2, -0.28, -1.1), 150),
     ]},
     # Spear movement attacks. Lunge (dash): the jab drawn further back and driven out to the full length of the arm.
     "lunge": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
