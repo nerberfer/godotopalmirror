@@ -29,9 +29,18 @@ exported builds and in the headless QA tools.
    in with your own Atlassian account that can see the **KAN** project. Claude Code picks up claude.ai
    connectors automatically. To check it, run `claude mcp list` in a terminal: Atlassian should show
    as connected.
-5. **Play.** Open the project in Godot, press **F5**, and press **F2** in game.
+5. **Git, for Commit & push.** Have GitHub Desktop (or Git for Windows) signed in to GitHub with an
+   account that can push to `nerberfer/godotopalmirror`: the console uses that git and its sign-in.
+   Check out **your own branch** (Drayton: `Drayton's-Branch`, Noah: `Noahs-Branch`) before playing;
+   the console pushes only the branch that is checked out and refuses `main` and `playtest`. If you
+   pushed once from GitHub Desktop, you're set.
+6. **Play.** Open the project in Godot, press **F5**, and press **F2** in game.
 
 That's all. Nothing in the repo needs editing per person.
+
+**Noah:** the console and Commit & push reach your branch through `playtest`. Merge `playtest` into
+`Noahs-Branch` (GitHub Desktop: Branch → Merge into current branch → playtest); a plain pull won't
+bring them. Then do the setup above once. Your pushes from the console go to `Noahs-Branch` only.
 
 ### Settings file (only if something isn't found)
 
@@ -148,7 +157,10 @@ missing. Don't edit project files for setup: everything here is per machine.
 3. `claude mcp list` shows an Atlassian connector as connected. If not, they connect it at
    claude.ai → Settings → Connectors; it can't be done from the terminal with a token, by design.
 4. Godot 4.8 is installed and the project opens without errors.
-5. If `claude` lives somewhere unusual, write its path to `claude_path` in
+5. git works for Commit & push: GitHub Desktop or Git for Windows is installed and signed in, and
+   `git -C <project> rev-parse --abbrev-ref HEAD` shows the person's own branch. If git lives
+   somewhere unusual, set `git_path` in the settings file.
+6. If `claude` lives somewhere unusual, write its path to `claude_path` in
    `%APPDATA%\Godot\app_userdata\opalmirror v2\claude_console.cfg` (section `[console]`).
 
 ## How it works (for developers)
