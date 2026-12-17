@@ -1461,6 +1461,10 @@ func _tracked() -> bool:
 	return Game.swing3d and not _shape.is_empty() and not (_shape.get("track3d", []) as Array).is_empty()
 
 
+const REAR_TIME := 0.35          # s: a held strike takes this long to rear right back (track "rear")
+const REAR_OUT := 0.55           # ... and comes out of it over this much of the strike
+var _rear_k := 0.0
+var _rear_from := 0.0            # how far reared back the strike was let go from
 var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
 var _from_tu := 0.0
 var _from_tw := 0.0
@@ -1470,6 +1474,20 @@ func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
 	var track: Array = _shape.get("track3d", []) if Game.swing3d and not _shape.is_empty() else []
+	# a held strike keeps drawing back past the cocked pose, and swings out of there when it is let go
+	var rear: Array = (_shape.get("track", {}) as Dictionary).get("rear", []) if not track.is_empty() else []
+	match phase:
+		"charge":
+			_rear_k = _ease_in_out(clampf(_charge_t / REAR_TIME, 0.0, 1.0))
+		"active":
+			_rear_k = _rear_from * (1.0 - _ease_in_out(clampf(_t / (maxf(float(_step.active), 0.001) * REAR_OUT), 0.0, 1.0)))
+		_:
+			_rear_k = 0.0
+	if phase == "charge":
+		_rear_from = _rear_k
+	elif phase != "active":
+		_rear_from = 0.0
+	viewmodel.set_combo_rear(rear, _rear_k if not rear.is_empty() else 0.0)
 	# out of the last authored swing over the wind-up: held as the start of the blend into this one, or
 	# faded into this step's own pose path when it has no authored swing
 	var fw := 0.0

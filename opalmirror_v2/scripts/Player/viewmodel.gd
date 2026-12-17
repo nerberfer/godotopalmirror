@@ -127,6 +127,8 @@ var _kick := 0.0
 ## from the automatic one (follows the swing) to x.
 var _x3 := Vector3(0.0, 0.0, 1.0)
 var _x_mix := 0.0
+var _rear_q: Array = []         # the reared-back arm a held strike draws on to from its cocked pose (track "rear")
+var _rear_k := 0.0             # ... and how far into it (0..1)
 var _track: Array = []          # an authored 3D swing (WeaponMovesets "track3d": camera-space keys)
 var _track_u := 0.0             # how far along it (0..1)
 var _track_w := 0.0             # how much it overrides the pose-driven model (0..1)
@@ -450,6 +452,8 @@ func _update_3d() -> void:
 			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
 		if tw > 0.0:
 			q = ArmRig.mix(q, ArmRig.at(_track, _track_u), tw)
+			if _rear_k > 0.0 and _rear_q.size() >= 7:
+				q = ArmRig.mix(q, _rear_q, _rear_k * tw)
 		# an authored swing moves the weapon through real depth: the 2D pose's own swell and shrink would push the head
 		# off the swing's line (and bend its trail), so it fades out with the swing's weight
 		var flat := WEAPON_SCALE / maxf(absf(_weapon.scale.y), 0.001)
@@ -751,6 +755,12 @@ func combo_track_w() -> float:
 ## keys (Catmull-Rom positions, cubic quaternions), so the swing never eases to a stop at a key.
 func _track_at(u: float) -> Array:
 	return track_eval(_track, u)
+
+
+## A held strike (a charge) rears back past its cocked pose: `q` is that arm (the swing's track "rear"), `k` how far.
+func set_combo_rear(q: Array, k: float) -> void:
+	_rear_q = q
+	_rear_k = clampf(k, 0.0, 1.0)
 
 
 ## An authored swing at u: [grip (weapon-camera space), pivot basis, elbow]. Catmull-Rom through

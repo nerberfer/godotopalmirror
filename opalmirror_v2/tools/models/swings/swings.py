@@ -47,7 +47,7 @@ HEADS = {
 }
 SWINGS = {
     # Hatchet. Cleave: lifted by the right shoulder and chopped diagonally down across to the low left, the bit leading.
-    "cleave": {"from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
+    "cleave": {"rear": (("dir", 140, 62), (0.29, 0.18, -1.12), 60, (-0.5, -0.3, -0.8)), "from_rest": True, "head": "hatchet", "cock": 0.3, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 50, 78), (0.36, 0.12, -1.18), 60, (-0.5, -0.3, -0.8)),       # hauled right back over the right shoulder
         (0.5, ("dir", 14, 52), (0.27, 0.05, -1.3), 250, (-0.6, -0.7, -0.4)),
@@ -58,7 +58,7 @@ SWINGS = {
     # Riser: a palm-down backhand. Out of the chop the forearm turns over, back of the hand up, with the hatchet laid
     # across to the left and rolled a little in the fingers so the bit faces the cut; the arm then sweeps out to the
     # right from the elbow, the head whipping across the front, and the hand rolls open as it carries on round.
-    "riser": {"head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, 60.0)], "palm": (0.0, -1.0, 0.0), "palm_until": 0.75,
+    "riser": {"rear": (("dir", -130, 10), (-0.22, -0.18, -1.1), 300, (0.3, 0.2, -0.9)), "head": "hatchet", "after": "cleave", "turn": [(0.0, 0.0), (0.3, 60.0)], "palm": (0.0, -1.0, 0.0), "palm_until": 0.75,
               "elbow": 0.45, "wrist": 250.0, "cock": 0.32, "strike": 0.72, "fill": 0.05, "keys": [
         (0.0, ("dir", -58, -18), (-0.1, -0.33, -1.2), 200),
         (0.32, ("dir", -100, 3), (-0.16, -0.3, -1.12), 300, (0.3, 0.2, -0.9)),     # turned palm down, laid right across to the left
@@ -70,18 +70,18 @@ SWINGS = {
     ]},
     # Hatchet finisher: a heavy one-handed overhead. Wound up with the head back over the right shoulder, whipped
     # over the top and down into the crosshair edge first, carried on down below the view.
-    "splitter": {"finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 60.0), (0.22, 90.0)], "cock": 0.22, "strike": 0.72,
+    "splitter": {"rear": (("dir", 175, 62), (0.25, 0.26, -1.12), 60, (0.0, -0.3, -0.95)), "finisher": True, "head": "hatchet", "after": "riser", "turn": [(0.0, 60.0), (0.22, 90.0)], "cock": 0.22, "strike": 0.72,
                  "fill": 0.05, "keys": [
-        (0.0, ("dir", 40, 36), (0.46, 0.04, -1.2), 100),                           # out of the backhand, already up on the right
-        (0.22, ("dir", 30, 75), (0.28, 0.1, -1.22), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
-        (0.48, ("dir", 5, 50), (0.18, 0.06, -1.3), 250, (0.0, -0.8, -0.6)),        # over the top
+        (0.0, ("dir", 55, 39), (0.5, 0.075, -1.16), 100),                           # out of the backhand, already up on the right
+        (0.22, ("dir", 30, 75), (0.27, 0.22, -1.16), 60, (0.0, -0.3, -0.95)),       # rolled on round so the bit faces down the chop, up over the right shoulder
+        (0.48, ("dir", 16, 58), (0.21, 0.14, -1.24), 250, (0.0, -0.8, -0.6)),        # over the top
         (0.65, ("dir", -3, 15), (0.1, -0.1, -1.25), 300, (0.0, -0.95, -0.3)),      # impact: the bit into the crosshair
         (0.8, ("dir", -3, -15), (0.1, -0.3, -1.22), 300, (0.0, -0.9, 0.4)),
         (1.0, ("dir", 0, -30), (0.12, -0.42, -1.25), 40, (0.0, -0.8, 0.6)),        # follow-through: on down below the view
     ]},
     # Hatchet movement attacks. Running cut (dash): held out level on the right as you run in, chopped flat across them
     # at chest height, the bit leading, and carried round behind on the left.
-    "running_cut": {"from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
+    "running_cut": {"rear": (("dir", 62, 12), (0.46, -0.12, -1.12), 60, (-0.9, 0.5, 0.0)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.6, "elbow_up": -0.7, "cock": 0.28, "strike": 0.74, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.28, ("dir", 40, 10), (0.46, -0.14, -1.18), 60, (-0.6, 0.0, -0.8)),      # out level on the right
         (0.48, ("dir", 22, 10), (0.34, -0.12, -1.28), 150, (-0.9, 0.0, -0.4)),
@@ -90,7 +90,7 @@ SWINGS = {
         (1.0, ("dir", -92, 9), (-0.25, -0.09, -1.12), 150, (-0.3, 0.0, 0.95)),     # carried level round to the left
     ]},
     # Hock (slide): from the right hip, a short chop slanting down across the legs to the low left.
-    "hock": {"from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
+    "hock": {"rear": (("dir", 68, 36), (0.42, -0.04, -1.18), 60, (-0.8, 0.6, 0.0)), "from_rest": True, "head": "hatchet", "palm": (0.1, 0.9, 0.4), "elbow": 0.5, "elbow_up": -0.75, "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.28, ("dir", 48, 30), (0.4, -0.08, -1.25), 60, (-0.6, -0.3, -0.7)),      # cocked out on the right
         (0.48, ("dir", 26, 20), (0.31, -0.13, -1.3), 200, (-0.85, -0.4, -0.3)),
@@ -100,7 +100,7 @@ SWINGS = {
     ]},
     # Felling (air): hauled right back overhead as you fall, rolled a quarter turn so the bit faces down, and driven
     # straight down through the crosshair and on below the view.
-    "felling": {"from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05,
+    "felling": {"rear": (("dir", 150, 62), (0.29, 0.18, -1.12), 60), "from_rest": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 90.0)], "cock": 0.3, "strike": 0.72, "fill": 0.05,
                 "hold": 5000, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", 30, 70), (0.38, 0.13, -1.18), 60, (0.0, -0.3, -0.95)),       # right back over the right shoulder
@@ -161,8 +161,8 @@ SWINGS = {
     "pry": {"finisher": True, "head": "pick", "after": "cross", "top": True, "cock": 0.3, "strike": 0.7, "hit": 0.62, "fill": 0.05, "hold": 5000,
             "keys": [
         (0.0, ("dir", 70, 12), (0.25, -0.1, -1.3), 20),          # where the backhand ended
-        (0.1, ("dir", 45, -8), (0.42, -0.45, -0.8), 300),          # pulled straight back out of sight by the hip...
-        (0.2, ("dir", 12, 0), (0.32, -0.42, -0.6), 600, (0, -1, 0)),   # ...where the hand rolls over, front spike down
+        (0.1, ("dir", 40, -30), (0.4, -0.65, -0.8), 300),          # pulled straight back out of sight by the hip...
+        (0.2, ("dir", 10, -20), (0.3, -0.6, -0.62), 600, (0, -1, 0)),   # ...where the hand rolls over, front spike down
         (0.3, ("dir", -5, 8), (0.19, -0.3, -0.55), 1500, (0, -1, 0)),   # drawn back, haft levelled at them, front spike down
         (0.55, ("dir", -4, 8), (0.14, -0.22, -1.02), 1500, (0, -1, 0)),
         (0.7, ("dir", -3, 8), (0.09, -0.15, -1.5), 1500, (0, -1, 0)),  # top spike in on the crosshair
@@ -826,11 +826,32 @@ def check(name):
               g[0] / -g[2] / tw, g[1] / -g[2] / tw, " ".join("%+.2f" % e for e in k["elbow"])))
 
 
+def rear_joints(name):
+    """A swing's "rear" key (haft, grip[, lw[, lead]]) as joint angles: where the arm goes on to from the cocked pose
+    while a strike is held (a charge), reared right back for a hard hit. Solved on from the cock, so it is the same
+    arm shape drawn further back. None for a swing without one."""
+    sw = SWINGS[name]
+    if "rear" not in sw:
+        return None
+    tmp = {k: v for k, v in sw.items() if k not in ("fill", "finisher", "hit", "rear", "whip")}
+    tmp["keys"] = [k for k in sw["keys"] if k[0] <= sw["cock"] + 1e-6] + [(1.0,) + tuple(sw["rear"])]
+    SWINGS["__rear"] = tmp
+    try:
+        q = list(joints("__rear")[-1])
+    finally:
+        del SWINGS["__rear"]
+        _SOLVED.pop("__rear", None)
+    return q + ([_turn(sw, sw["cock"])] if "turn" in sw else [])
+
+
 def gd_literal(name):
     v = lambda a: 'Vector3(%.3f, %.3f, %.3f)' % tuple(a)
     sw = SWINGS[name]
-    rows = ['"track": {"cock": %.2f, "strike": %.2f, "hit": %.2f%s},' % (sw["cock"], sw["strike"], hit_from(name),
-                                                                    ', "back": 1' if sw.get("back") else ', "top": 1' if sw.get("top") else ''),
+    rear = rear_joints(name)
+    extra = ', "back": 1' if sw.get("back") else ', "top": 1' if sw.get("top") else ''
+    if rear is not None:
+        extra += ', "rear": [%s]' % ', '.join('%.2f' % a for a in rear)
+    rows = ['"track": {"cock": %.2f, "strike": %.2f, "hit": %.2f%s},' % (sw["cock"], sw["strike"], hit_from(name), extra),
             '"track3d": [   # authored in tools/models/swings/swings.py: camera-space grip, haft, edge, elbow; joints (ArmRig)']
     hand = HEADS[sw["head"]].get("hand", 0.0)     # the game's keys hold the model's grip point, below the hand
     for k in keys(name):
