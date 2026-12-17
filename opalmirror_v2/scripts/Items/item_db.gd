@@ -796,7 +796,7 @@ static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 		var txt := ("In the off-hand: " + offhand_gem_text(item)) if slot == "sgem" else gem_hit_text(item)
 		out.append([GEM_THEMES[item.type][0], "causes", txt, ""])
 	if item.get("kind", "") == "scroll" and SCROLL_THEMES.has(item.type):
-		out.append([SCROLL_THEMES[item.type][0], "causes", "%s hits" % SCROLLS[item.type].spell, ""])
+		out.append([SCROLL_THEMES[item.type][0], "causes", "%s hits cause %s" % [SCROLLS[item.type].spell, THEMES[SCROLL_THEMES[item.type][0]].name], ""])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
 			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", affix_line(a), ""])
@@ -1272,7 +1272,8 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 	for l in item_status_lines(item, gslot):
 		if l[1] == "legend":
 			continue
-		sx.append("[color=%s]%s[/color] [color=%s]%s[/color] %s" % [_hex(theme_color(l[0])), THEMES[l[0]].name, dim, l[1], l[2]])
+		# just the effect, in its theme colour ("Siphon causes Siphons: ..." read as nonsense)
+		sx.append("[color=%s]%s[/color]" % [_hex(theme_color(l[0])), l[2]])
 	if item.kind == "gem" and gslot == "gem" and GEM_THEMES.has(item.type):
 		sx.append("[color=%s]In the off-hand: %s[/color]" % [dim, offhand_gem_text(item)])
 	if not plain.is_empty():
