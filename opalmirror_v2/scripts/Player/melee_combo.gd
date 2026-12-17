@@ -955,7 +955,7 @@ func _cue_vol() -> float:
 
 
 ## Display names for the moves (combo popups and the string list).
-const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "upswing": "Upswing", "wide": "Haymaker",
+const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "cross_smash": "Cross smash", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
 	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram",
 	"fall_thrust": "Falling cut"}
@@ -1192,7 +1192,14 @@ func _start_step() -> void:
 		player.get_tree().call_group("HUD", "beat_hit", streak, _finisher)
 	elif streak == 0:
 		player.get_tree().call_group("HUD", "beat_hit", 0, false)     # streak broken: empty the pips
+	# chained straight out of an authored swing: the next one starts from where that left the weapon. A swing
+	# lowered for a primed special (_lower: phase is "" by now) is still held on screen where it ended, so that
+	# counts too; a swing that was ended outright has no track left (Viewmodel.combo_end)
+	_from_track = viewmodel.combo_track()
+	_from_tu = viewmodel.combo_track_u()
+	_from_tw = viewmodel.combo_track_w() if not _from_track.is_empty() else 0.0
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
+	var entry_min := _wind_len + _chain_entry()      # the least time the trip over from the last swing takes
 	_wind_wait = 0.0
 	_contact_known = false
 	if _perfect:
@@ -1214,6 +1221,8 @@ func _start_step() -> void:
 		var reach_in := _predict_contact()
 		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
+	if _direct:
+		_wind_len = maxf(_wind_len, entry_min)       # (a wind-up already stretched to the beat has the time)
 	_contact = _predict_contact()
 	# Arrive as the blade first lands (first pass on multi-pass strikes).
 	var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
@@ -1225,10 +1234,6 @@ func _start_step() -> void:
 		player.combo_surge(_surge_dir(), _surge_dist, surge_time)
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
-	# chained straight out of an authored swing: the next one starts from where that left the weapon
-	_from_track = viewmodel.combo_track() if phase != "" else []
-	_from_tu = viewmodel.combo_track_u()
-	_from_tw = viewmodel.combo_track_w() if phase != "" else 0.0
 	_build_path()
 	phase = "wind"
 	_t = 0.0
@@ -1470,6 +1475,40 @@ var _from_tu := 0.0
 var _from_tw := 0.0
 
 
+const ENTRY_GAP := 20.0          # deg: a swing whose own start is further than this from the arm is entered directly
+const ENTRY_EXTRA := 0.06        # s: the most a chained wind-up is stretched to cover the distance
+var _direct := false             # this wind-up goes straight from the last swing's end to the cocked pose
+
+
+## Sets up the wind-up of a swing chained out of another authored swing that it was not authored to follow (a
+## movement attack out of a string, a string out of a movement attack): its own wind-up starts at the resting
+## pose, so blending onto it dragged the arm toward rest and then snapped it to the cock in a few frames. Such
+## a swing goes straight to its cocked pose instead (_track_u), and the wind-up is given the extra time the
+## longer trip takes, in proportion to its own rest-to-cock trip. Returns that extra time.
+func _chain_entry() -> float:
+	_direct = false
+	if not _tracked() or _from_track.is_empty() or _from_tw < 0.5:
+		return 0.0
+	var track: Array = _shape.track3d
+	if not ArmRig.has_joints(track) or not ArmRig.has_joints(_from_track):
+		return 0.0
+	var a: Array = ArmRig.at(_from_track, _from_tu)
+	var s: Array = ArmRig.at(track, 0.0)
+	if _q_dist(a, s) < ENTRY_GAP:                    # authored to carry on from there: its wind-up is the way over
+		return 0.0
+	_direct = true
+	var c: Array = ArmRig.at(track, _trk("cock", TRACK_COCK))
+	return clampf(float(_step.wind) * (_q_dist(a, c) / maxf(_q_dist(s, c), 30.0) - 1.0), 0.0, ENTRY_EXTRA)
+
+
+## How far apart two arm poses are (deg, over the seven joints).
+func _q_dist(a: Array, b: Array) -> float:
+	var d := 0.0
+	for j in 7:
+		d += (float(a[j]) - float(b[j])) ** 2
+	return sqrt(d)
+
+
 func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_pose(_pose[0], _pose[1], _pose[2], _pose[3], tremble,
 		_pose.slice(4) if _pose.size() >= 7 and Game.swing3d else [])
@@ -1511,6 +1550,7 @@ func _apply_pose(tremble: float) -> void:
 			w = 1.0 - _recover_k(_t)
 		"ret":
 			w = 1.0 - _recover_k(float(_step.hold) + _t)
+	viewmodel.set_combo_carry(phase == "wind" and _direct)
 	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
 
 
@@ -1536,6 +1576,8 @@ func _track_u(ph: String, t: float) -> float:
 	var al := maxf(float(_step.active), 0.001)
 	match ph:
 		"wind":
+			if _direct:              # no trip through its own resting start: the blend is the wind-up
+				return cock
 			return _hermite(0.0, cock, cock * 0.6, cock, clampf(t / wl, 0.0, 1.0))
 		"charge":
 			return cock

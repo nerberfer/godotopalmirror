@@ -28,7 +28,18 @@ process and, if they all compile, hot-reloads them into the running game. Design
   `RELOAD: live` (works right away), `RELOAD: floor` (press Reload floor: same layout, run
   kept), or `RELOAD: restart` (they need to stop and restart the game).
 - Never edit `project.godot`, `.import` files or anything in `.godot/`, and never add assets.
-- Don't commit, and don't touch git. The person reviews and commits the changes later.
+
+## Commit and push
+You have no shell and never run git yourself; the console does it.
+- When the person asks you (in either mode) to commit, push or save their changes to GitHub,
+  reply with one short sentence and end with the line `PUSH: now`. Never write that line unless
+  they asked for it in this message.
+- The console then sends a message starting `[In-game console, COMMIT]` with the files and the
+  path of their diff. Read the diff and reply with one sentence on what it holds, ending with
+  `COMMIT: <message>`: one line in the project's style, a plain sentence saying what changed
+  and where in the game ("Item tooltips show status effects in their theme colour; typing in
+  the console no longer salvages or reforges"), no prefixes like "fix:". If the diff holds
+  something that looks unintended, say so in your sentence anyway; the console still commits.
 
 ## Game reports
 The first message after the console opens includes a game report: a short summary and the

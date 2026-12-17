@@ -1045,6 +1045,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_str_mult = mult
 	if grade == 2:
 		_str_flawless += 1
+		if _arcs:
+			_arcs.flawless_burst()                   # a gold diamond out from the crosshair
 	var special := not tags.is_empty()
 	# a special reads as two links: the movement that set it up, then the attack it fired
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)

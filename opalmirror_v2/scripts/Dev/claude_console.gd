@@ -12,6 +12,7 @@ extends CanvasLayer
 
 const ClaudeProcess := preload("res://scripts/Dev/claude_process.gd")
 const LiveReload := preload("res://scripts/Dev/live_reload.gd")
+const GitPush := preload("res://scripts/Dev/git_push.gd")
 
 const TOGGLE_KEY := KEY_F2
 const CONFIG_PATH := "user://claude_console.cfg"
@@ -49,6 +50,7 @@ var _attach: CheckBox
 var _status: Label
 var _floor_btn: Button
 var _undo_btn: Button
+var _push_btn: Button
 var _pip: Control                 # claude_pip.gd: the indicator beside the floor bar
 var _thumb: TextureRect          # the screenshot that goes with the next message
 var _report_info: Label
@@ -63,6 +65,9 @@ var _fixes: Array = []           # [{before, changed}] newest last, for Undo
 var _restart_after_turn := false
 var _busy_since := 0             # Time.get_ticks_msec() when the reply in progress started
 var _activity := "Thinking"      # what Claude is doing now, for the status line
+var _git: GitPush = null         # commit & push (git_push.gd); made on first use
+var _push_files: Array = []      # files the commit in progress will contain
+var _push_thread: Thread = null  # runs commit, pull --rebase and push off the main thread
 const QUIET_WARN := 90           # seconds with no output before suggesting Stop
 
 
@@ -96,6 +101,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _claude:
 		_claude.stop()
+	if _push_thread:
+		_push_thread.wait_to_finish()   # don't quit mid-push
 
 
 func _process(_delta: float) -> void:
@@ -283,7 +290,17 @@ func _finish_turn(d: Dictionary) -> void:
 		_say_dim("Claude suggests rebuilding the floor: press Reload floor.")
 	elif "reload: restart" in hint:
 		_say_dim("Claude says this fix needs a game restart (stop and press F5).")
+	var commit_msg := _line_after(_turn_text, "COMMIT:")
+	var was_commit := _turn_mode == "commit"
 	_turn_mode = ""
+	if was_commit:
+		if ok and commit_msg != "":
+			_start_push(commit_msg)
+		else:
+			_push_files = []
+			_say_bad("Nothing was committed: Claude didn't write a commit message. Press Commit & push to try again.")
+	elif ok and _line_after(_turn_text, "PUSH:") != "":
+		_request_push.call_deferred()     # the person asked Claude to commit and push
 	if _restart_after_turn:
 		_restart_after_turn = false
 		_claude.stop()      # picks up newly found Jira tools on the next message
@@ -319,6 +336,92 @@ func _undo() -> void:
 		if not _entry.text.begins_with(NOTE):
 			_say_dim("(Claude will be told about the undo with your next message.)")
 			_entry.text = NOTE + _entry.text
+
+
+# ---------------- commit & push ----------------
+# Claude has no shell, so the console runs git itself (git_push.gd). Pressing Commit & push (or
+# asking Claude to, which ends its reply with "PUSH: now") collects the changed project text
+# files, saves their diff for Claude to read and asks it for a commit message ("COMMIT: ..."),
+# then commits just those files, rebases onto the remote branch and pushes.
+
+func _request_push() -> void:
+	if _claude.busy or _push_thread != null:
+		return
+	if not _ensure_claude():
+		return
+	if _git == null:
+		_git = GitPush.new(str(_cfg.get_value("console", "git_path", "")))
+	if _git.git == "":
+		_say_bad("git wasn't found. Install GitHub Desktop or Git, or set git_path in %s." % ProjectSettings.globalize_path(CONFIG_PATH))
+		return
+	var p := _git.pending()
+	if p.error != "":
+		_say_bad("git status failed: " + _esc(str(p.error).strip_edges()))
+		return
+	if not p.skipped.is_empty():
+		_say_dim("Left out (generated or not project text): %s" % _esc(", ".join(p.skipped.slice(0, 6)) + (" ..." if p.skipped.size() > 6 else "")))
+	if p.files.is_empty():
+		_say_dim("Nothing to commit: no changed scripts, scenes or other project text files.")
+		return
+	var b := _git.branch()
+	if b in GitPush.PROTECTED:
+		_say_bad("You're on '%s'. The console only pushes to your own branch: switch in GitHub Desktop first." % b)
+		return
+	_push_files = p.files
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var dir := REPORT_DIR.path_join(stamp + "_commit")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	_prune_reports()
+	var diff_path := dir.path_join("changes.diff")
+	_write(diff_path, _git.diff(_push_files))
+	_say("[color=#%s]Commit & push to %s:[/color] %s" % [C_USER.to_html(false), b, _esc(", ".join(_push_files))])
+	var msg := "[In-game console, COMMIT]\nI'm committing and pushing these files to %s: %s\nTheir diff is in %s. Read it, then reply with one short sentence on what the commit holds and, as your last line, `COMMIT: <commit message>`." % [b, ", ".join(_push_files), diff_path.trim_prefix("res://")]
+	_turn_mode = "commit"
+	_turn_text = ""
+	_claude.mode = mode
+	msg = _fit_message(msg)
+	if _claude.send(msg):
+		_busy_since = Time.get_ticks_msec()
+		_activity = "Writing the commit message"
+		_set_busy(true, "Writing the commit message...")
+	else:
+		_turn_mode = ""
+		_push_files = []
+
+
+func _start_push(message: String) -> void:
+	var files := _push_files
+	_push_files = []
+	_say_dim("Committing and pushing...")
+	_push_btn.disabled = true
+	_status.text = "Pushing to GitHub..."
+	_status.add_theme_color_override("font_color", C_ACCENT)
+	var g := _git
+	_push_thread = Thread.new()
+	_push_thread.start(func(): _push_done.call_deferred(g.commit_and_push(files, message)))
+
+
+func _push_done(r: Dictionary) -> void:
+	_push_thread.wait_to_finish()
+	_push_thread = null
+	_push_btn.disabled = false
+	_set_mode(mode)
+	for line in r.log:
+		if r.ok:
+			_say("[color=#%s]%s[/color]" % [C_GOOD.to_html(false), _esc(str(line))])
+		else:
+			_say_bad(_esc(str(line)))
+	_notify(r.ok)
+
+
+## The text after the last line starting with tag ("" if there's none).
+static func _line_after(text: String, tag: String) -> String:
+	var found := ""
+	for l in text.split("\n"):
+		var s := l.strip_edges().trim_prefix("`").trim_suffix("`")
+		if s.begins_with(tag):
+			found = s.substr(tag.length()).strip_edges()
+	return found
 
 
 func _report_reload(r: Dictionary, what: String) -> void:
@@ -511,6 +614,7 @@ func _set_busy(on: bool, status := "") -> void:
 	_ask_btn.disabled = on
 	_fix_btn.disabled = on
 	_undo_btn.disabled = on or _fixes.is_empty()
+	_push_btn.disabled = on or _push_thread != null
 	if on:
 		_status.text = status
 	else:
@@ -664,6 +768,8 @@ func _build_ui() -> void:
 	_undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_undo_btn.disabled = true
 	tools.add_child(_undo_btn)
+	_push_btn = _button("Commit & push", _request_push)
+	side.add_child(_push_btn)
 
 	_pip = load("res://scripts/Dev/claude_pip.gd").new()
 	add_child(_pip)

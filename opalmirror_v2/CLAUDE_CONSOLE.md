@@ -29,9 +29,18 @@ exported builds and in the headless QA tools.
    in with your own Atlassian account that can see the **KAN** project. Claude Code picks up claude.ai
    connectors automatically. To check it, run `claude mcp list` in a terminal: Atlassian should show
    as connected.
-5. **Play.** Open the project in Godot, press **F5**, and press **F2** in game.
+5. **Git, for Commit & push.** Have GitHub Desktop (or Git for Windows) signed in to GitHub with an
+   account that can push to `nerberfer/godotopalmirror`: the console uses that git and its sign-in.
+   Check out **your own branch** (Drayton: `Drayton's-Branch`, Noah: `Noahs-Branch`) before playing;
+   the console pushes only the branch that is checked out and refuses `main` and `playtest`. If you
+   pushed once from GitHub Desktop, you're set.
+6. **Play.** Open the project in Godot, press **F5**, and press **F2** in game.
 
 That's all. Nothing in the repo needs editing per person.
+
+**Noah:** the console and Commit & push reach your branch through `playtest`. Merge `playtest` into
+`Noahs-Branch` (GitHub Desktop: Branch → Merge into current branch → playtest); a plain pull won't
+bring them. Then do the setup above once. Your pushes from the console go to `Noahs-Branch` only.
 
 ### Settings file (only if something isn't found)
 
@@ -42,6 +51,7 @@ The console keeps a small settings file at
 [console]
 claude_path="C:/Users/you/somewhere/claude.exe"   ; only if claude isn't found automatically
 mcp_allow=["mcp__claude_ai_Atlassian"]            ; filled in by the console itself, see below
+git_path="C:/somewhere/git.exe"                   ; only if git isn't found automatically
 ```
 
 You can also set the environment variable `CLAUDE_CONSOLE_CLAUDE_PATH` instead of `claude_path`.
@@ -58,6 +68,7 @@ You can also set the environment variable `CLAUDE_CONSOLE_CLAUDE_PATH` instead o
 | **Send this report** | in the right-hand column, under a preview of the screenshot. On for the first message after each time you open the console: sends the screenshot, the run state (floor, floor seed, class, gear, position, nearest enemies) and the last game output and errors. It turns off after sending; tick it again to resend. |
 | **Reload floor** | rebuilds the current floor with the same layout and theme, keeping your run (gear, level, health). Use it after fixes to scenes or level generation. |
 | **Undo fix** | puts back the files exactly as they were before Claude's last fix and reloads them. Press it again to undo older fixes. |
+| **Commit & push** | commits your changed project text files and pushes them to the branch you have checked out (see below). Asking Claude to `commit and push` does the same. |
 | **New chat** | starts a fresh conversation. |
 | **Stop** | interrupts Claude. |
 
@@ -90,9 +101,24 @@ fail to compile, nothing is reloaded and the error is shown (ask Claude to fix i
 Claude ends each fix with `RELOAD: live`, `RELOAD: floor` or `RELOAD: restart`, and the console
 highlights the right button.
 
-**Fixes are not committed.** They are ordinary edits in your working copy: review them with
-`git diff` (or GitHub Desktop) and commit what you want to keep. If the Godot editor has a changed
-script open, it may ask whether to reload it from disk; choose reload.
+**Fixes are not committed on their own.** They are ordinary edits in your working copy. If the Godot
+editor has a changed script open, it may ask whether to reload it from disk; choose reload.
+
+### Commit & push
+
+Press **Commit & push**, or ask Claude to commit and push. The console (not Claude: Claude has no
+shell) lists the changed files, saves their diff for Claude, which writes a one-line commit message,
+then commits those files, brings in the latest commits of your branch from GitHub (rebase) and pushes.
+
+- Only project text files go in: scripts and their `.uid`, scenes, resources, shaders, `.json`, `.cfg`,
+  `.md`, `.txt`, `.py`. Never `project.godot`, `.import` files, `.godot/` or the reports, so editor churn
+  stays out (the console lists what it left out). Assets still go through a normal commit.
+- Every changed text file in `opalmirror_v2` goes in, not only Claude's fixes: the list is shown first.
+- It pushes only the branch that is checked out, and refuses on `main` and `playtest`.
+- If the rebase clashes or the push fails, the commit stays local: finish it in GitHub Desktop.
+- git is found on PATH, in Git for Windows, or inside GitHub Desktop; set `git_path` in the settings
+  file if yours is elsewhere. Pushing uses the sign-in GitHub Desktop or Git already has.
+- First tested from the console on Dec 17 2026.
 
 ---
 
@@ -101,7 +127,8 @@ script open, it may ask whether to reload it from disk; choose reload.
 - Reports (screenshots, state, output) are saved in `opalmirror_v2/.claude_reports/` (git-ignored,
   last 20 kept) so Claude can open the screenshot. They're sent to Claude only with your message.
 - Claude runs with a fixed tool list: in Ask mode only Read, Grep and Glob (plus Jira); in Fix mode
-  also Edit and Write. It has **no shell**, so it can't run commands, install anything or use git.
+  also Edit and Write. It has **no shell**, so it can't run commands, install anything or use git. Commit & push is run by
+  the console itself, with a fixed set of git commands (`scripts/Dev/git_push.gd`).
   Anything else is denied automatically (`--permission-mode dontAsk`).
 - Claude's instructions for the console are in `tools/claude_console/system_prompt.md`.
 
@@ -131,7 +158,10 @@ missing. Don't edit project files for setup: everything here is per machine.
 3. `claude mcp list` shows an Atlassian connector as connected. If not, they connect it at
    claude.ai → Settings → Connectors; it can't be done from the terminal with a token, by design.
 4. Godot 4.8 is installed and the project opens without errors.
-5. If `claude` lives somewhere unusual, write its path to `claude_path` in
+5. git works for Commit & push: GitHub Desktop or Git for Windows is installed and signed in, and
+   `git -C <project> rev-parse --abbrev-ref HEAD` shows the person's own branch. If git lives
+   somewhere unusual, set `git_path` in the settings file.
+6. If `claude` lives somewhere unusual, write its path to `claude_path` in
    `%APPDATA%\Godot\app_userdata\opalmirror v2\claude_console.cfg` (section `[console]`).
 
 ## How it works (for developers)
@@ -142,6 +172,7 @@ missing. Don't edit project files for setup: everything here is per machine.
 | `scripts/Dev/claude_process.gd` | Runs `claude -p --input-format stream-json --output-format stream-json` and parses its output. Changing mode restarts it with `--resume`, so the conversation continues with a different tool list |
 | `scripts/Dev/live_reload.gd` | Snapshots the project's text files before a fix, finds what changed, compile-checks, reloads (`GDScript.reload(true)`), and restores for undo |
 | `scripts/Dev/console_logger.gd` | Keeps recent game output and errors (Godot 4.5+ `Logger`) |
+| `scripts/Dev/git_push.gd` | Commit & push: picks the files, commits, `pull --rebase`, pushes (on a thread) |
 | `scripts/Dev/claude_pip.gd` | The working / replied segment beside the floor bar while the console is closed |
 | `tools/claude_console/compile_check.gd` | Headless compile check used before reloading |
 | `tools/claude_console/system_prompt.md` | Extra instructions given to Claude in the console |
