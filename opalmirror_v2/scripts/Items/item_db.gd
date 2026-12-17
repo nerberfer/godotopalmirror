@@ -733,7 +733,7 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 
 
 ## ---- Inventory categories (Drayton, Dec 17 2026) ----
-## Everything an item can change sorts into one of these, with the same header in item tooltips and
+## Everything an item can change sorts into one of these (11 px outlined icons), with the same header in item tooltips and
 ## the inventory's Character tabs: plain numbers, movement upgrades, combo bonuses (rewards for how
 ## you strike), status effects (each line causes or boosts one), reactions, legendary properties,
 ## and an off-hand part's own ability.
@@ -754,7 +754,7 @@ static func cat_icon(cat: String) -> String:
 static func cat_head_bb(cat: String, title: String = "", note: String = "") -> String:
 	var c := _hex(CATEGORIES[cat].color)
 	var t := title if title != "" else String(CATEGORIES[cat].name)
-	var bb := "[img=7x7 color=%s]%s[/img] [color=%s]%s[/color]" % [c, cat_icon(cat), c, t]
+	var bb := "[img=11x11 color=%s]%s[/img] [color=%s]%s[/color]" % [c, cat_icon(cat), c, t]
 	if note != "":
 		bb += "  [color=#8e889a]%s[/color]" % note
 	return bb
