@@ -1324,7 +1324,7 @@ func _physics_process(delta: float) -> void:
 		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
 		if Game.combo_groove:
 			# the combo beat: the tick climbs the music's scale and brings the drums in (ComboGroove)
-			Sfx.groove.tick(_tick_n, _is_last(), _beat_len() / maxf(_speed, 0.01), _cue_vol() + (1.5 if finisher_next() else 0.0))
+			Sfx.groove.tick(_tick_n, _is_last(), _beat_len() / maxf(_speed, 0.01), 1.5 if finisher_next() else 0.0)
 		else:
 			Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
 		_tick_n += 1
