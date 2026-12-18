@@ -148,8 +148,8 @@ def grapnel():
         tang = v(-math.sin(a_end), math.cos(a_end)) * sgn       # along the arm, onward
         out = (e - c) / R
         parts.append(("S", poly([e - tang * 0.6 + out * 1.9, e - tang * 0.6 - out * 0.9, e + tang * 1.7 + out * 0.9])))
-        # the branch: straight out from 60% along the arm, then curling back toward the rope like the main arm
-        ab = a_f + sgn * sweep * 0.6
+        # the branch: straight out from halfway along the arm, then curling back toward the rope like the main arm
+        ab = a_f + sgn * sweep * 0.5
         b = c + R * v(math.cos(ab), math.sin(ab))
         d = (b - c) / R
         tip = b + d * 1.8
@@ -169,9 +169,9 @@ def grapnel():
 SHAPES = {"claw": claw, "harpoon": harpoon, "snare": snare, "grapnel": grapnel}
 
 # Hand touch-ups after shading, (x, y) -> (palette, index). The grapnel's upper small hook is one pixel thick, so its
-# sampled normals came out dark at the tip and mid on the stem; Drayton (Dec 18 2026): make its shading consistent.
+# sampled normals came out uneven (a dark tip at first, then one bright pixel on its stem); Drayton (Dec 18 2026): make its shading consistent.
 # Lit on top like the main arm under it, mid down its right side.
-TOUCH = {"grapnel": {(6, 3): ("S", 4), (7, 3): ("S", 4)}}
+TOUCH = {"grapnel": {(9, 3): ("S", 3)}}
 
 
 def icon(kind):
