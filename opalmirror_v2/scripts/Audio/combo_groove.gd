@@ -48,7 +48,8 @@ const HEAT_TICK := 0.2                     # heat a combo tick adds (0..1: how h
 const HEAT_COOL := 0.05                    # heat lost a second
 const HEAT_CROWD := 0.2                    # heat's floor for each alerted enemy past the second
 const KEEP_TIME := 6.0                     # s: a string that starts this soon after the last tick keeps some of its layers
-const KEEP_DROP := 2                       # ...this many rungs under where that string ended
+const KEEP_DROP := 1                       # ...this many rungs under where that string ended
+const KEEP_SOON := 2.5                     # beats: back on the beat this soon after a miss and nothing is lost
 const IDLE_MAX := 12.0                     # s the idle groove runs without a timed hit before it winds down
 const IDLE_HAT_DB := -4.0                  # the idle groove's off-beat hat, its in-between hats and its soft bass pulse
 const IDLE_FAST_DB := -10.0
@@ -157,7 +158,11 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	# Doom-style: a fight builds across strings. One that starts soon after the last keeps most of
 	# the instruments that one earned (Drayton, Dec 18 2026, from the fight layers demo)
 	if n == 0:
-		_keep = clampi(_rung - KEEP_DROP, 0, STAB_FROM) if (_gap < KEEP_TIME or _idle) else 0
+		# Drayton, Dec 18 2026: losing two rungs on every miss was too punishing. A quick recovery
+		# (the next timed hit within KEEP_SOON beats of the last one) climbs on as if the string had
+		# carried on; a longer pause costs one rung
+		var drop := 0 if (_beat > 0.0 and _gap < maxf(_beat, _pace) * KEEP_SOON) else KEEP_DROP
+		_keep = clampi(_rung - drop, 0, STAB_FROM) if (_gap < KEEP_TIME or _idle) else 0
 	var was_idle := _idle
 	_idle = false
 	_out.clear()
