@@ -741,18 +741,14 @@ ROPE_R = 0.004
 
 
 def rope_wrap(surf, eye, cx):
-    """The rope while the hook is out: from the hook's eye on the back of the hand, round the index side, in through
-    the web between thumb and index, along the palm, and out forward past the curled fingers, so the hand could close
-    on it. Returns the curve (the last point is where the world rope takes over)."""
+    """The rope on the open hand, the moment the hook fires: from the hook's eye across the back of the hand, over
+    the web between thumb and index and away forward, where the fist is about to close on it (rope_grip).
+    Returns the curve (the last point is where the world rope takes over)."""
     ctrl = [np.asarray(eye, float),
             np.array([cx + 0.014, 0.022, -0.016]),        # across the back toward the index side
-            np.array([cx + 0.002, 0.046, 0.004]),         # over the edge into the web
-            np.array([cx - 0.014, 0.047, 0.014]),         # through the web between thumb and index
-            np.array([cx - 0.034, 0.024, 0.004]),         # into the middle of the palm
-            np.array([cx - 0.044, 0.004, 0.030]),         # across the palm toward the finger roots
-            np.array([cx - 0.054, -0.004, 0.062]),        # under the curled fingers
-            np.array([cx - 0.066, -0.006, 0.105]),        # out past the fingertips
-            np.array([cx - 0.080, -0.006, 0.150])]
+            np.array([cx + 0.004, 0.046, 0.002]),         # onto the web between thumb and index
+            np.array([cx - 0.008, 0.060, 0.026]),         # over it, turning forward
+            np.array([cx - 0.014, 0.068, 0.060])]         # away past the index knuckle
     pts = catmull(ctrl, 8)
     out = []
     for i, p in enumerate(pts):                            # keep it on the glove, never through it
@@ -768,17 +764,20 @@ def rope_wrap(surf, eye, cx):
 
 
 def rope_grip(surf, eye, cx):
-    """The rope in the closed hand: from the hook's eye over the thumb side, in at the top of the fist between thumb
-    and index, down through the fist (the grip channel, along -Y) and out under the little finger, bending forward."""
-    ctrl = [np.asarray(eye, float),
-            np.array([cx + 0.012, 0.030, -0.014]),        # across the back toward the thumb side
-            np.array([cx - 0.004, 0.064, -0.004]),        # over the top of the fist
-            np.array([0.004, 0.072, 0.002]),              # down in between thumb and index
-            np.array([0.0, 0.040, 0.0]),                  # through the fist
-            np.array([0.0, -0.010, 0.0]),
-            np.array([0.0, -0.060, 0.002]),
-            np.array([-0.004, -0.088, 0.016]),            # out under the little finger, bending forward
-            np.array([-0.010, -0.105, 0.060])]
+    """The rope in the closed hand, held like a hilt (Drayton, Dec 18 2026: the old palm-up hold, rope in over the
+    thumb and out under the little finger, looked unnatural): a tail from the hook's eye round the heel of the hand,
+    in under the little finger, up through the fist (the grip channel, along +Y) and out past the thumb, bending
+    forward toward the target. The game rolls the fist thumb-up (Offhand3D.SUPINATE)."""
+    e = np.asarray(eye, float)
+    ctrl = [e,
+            np.array([cx + 0.010, -0.030, -0.030]),       # across the back toward the little-finger side
+            np.array([cx - 0.006, -0.066, -0.016]),       # round the heel of the hand
+            np.array([0.004, -0.082, -0.004]),            # in under the little finger
+            np.array([0.0, -0.050, 0.0]),                 # up through the fist
+            np.array([0.0, 0.0, 0.0]),
+            np.array([0.0, 0.050, 0.0]),
+            np.array([0.0, 0.078, 0.004]),                # out past the thumb
+            np.array([-0.001, 0.098, 0.016])]             # leaning forward; the world rope takes over here
     pts = catmull(ctrl, 8)
     out = [pts[0]]
     for p in pts[1:]:
