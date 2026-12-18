@@ -53,6 +53,8 @@ const IDLE_MAX := 12.0                     # s the idle groove runs without a ti
 const IDLE_HAT_DB := -4.0                  # the idle groove's off-beat hat, its in-between hats and its soft bass pulse
 const IDLE_FAST_DB := -10.0
 const IDLE_BASS_DB := -8.0
+const PACE_LO := 0.7                       # a gap between ticks counts toward the pace only this close to it (x the pace):
+const PACE_HI := 1.5                       # a primed special's long wait or a quick counter doesn't swing the tempo
 const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
 const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
 const LIFT_UP := 6.0                       # dB/s up
@@ -107,6 +109,9 @@ var _high := 0.0
 var _idle := false                         # between strings in a fight: hats and a soft pulse keep the beat going
 var _idle_for := 0.0                       # s the idle groove has run since the last tick
 var _out: Array = []                       # the wind-down still to play: [s from now, sound, dB, pitch]
+var _pace := 0.0                           # s: the measured pace carried from string to string (0 = none yet)
+var _odd := 0                              # gaps in a row that didn't fit the pace
+var _pace_beat := 0.0                      # the weapon's beat that pace was measured on
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
@@ -131,6 +136,7 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	# the instruments that one earned (Drayton, Dec 18 2026, from the fight layers demo)
 	if n == 0:
 		_keep = clampi(_rung - KEEP_DROP, 0, STAB_FROM) if (_gap < KEEP_TIME or _idle) else 0
+	var was_idle := _idle
 	_idle = false
 	_out.clear()
 	_heat = minf(_heat + HEAT_TICK, 1.0)
@@ -140,12 +146,27 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
-	elif _gap < beat * GAP_MAX and not _fin:
-		_gaps.append(_gap)                          # (not the wait through an Encore: that isn't the pace)
+	elif _gap < beat * GAP_MAX and not _fin:        # (not the wait through an Encore: that isn't the pace)
+		if _pace <= 0.0 or (_gap > _pace * PACE_LO and _gap < _pace * PACE_HI):
+			_gaps.append(_gap)
+			_odd = 0
+		else:
+			_odd += 1
+			if _odd >= 2:                           # twice running: the pace itself was the odd one out
+				_gaps = [_gap]
+				_odd = 0
+	# The weapon's own beat is shorter than real chained swings, so the pace is measured. A new
+	# string has no gaps yet: it keeps the last string's pace (same weapon, same fight) instead of
+	# dropping back to the short beat, which made kept hats and the idle groove run fast until the
+	# string's second hit (Drayton, Dec 18 2026: the music "seems to randomly speed up sometimes")
+	if _pace_beat <= 0.0 or absf(beat / _pace_beat - 1.0) > 0.2 or (_gap >= KEEP_TIME and not was_idle):
+		_pace = 0.0                                 # another weapon, or a fresh fight
+	_pace_beat = beat
 	if not _gaps.is_empty():
 		var g := _gaps.duplicate()
 		g.sort()
-		beat = maxf(beat, g[int(g.size() / 2.0)])
+		_pace = g[int(g.size() / 2.0)]
+	beat = maxf(beat, _pace)
 	# the groove carried the beat through an Encore and just played one: this tick lands on top of
 	# it, so it only re-anchors the beat (two kicks a moment apart would be a stumble)
 	var doubled := _fin and _carry > 0 and _beat > 0.0 and _since < _beat * CARRY_NEAR
