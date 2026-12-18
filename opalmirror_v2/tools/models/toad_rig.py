@@ -57,17 +57,24 @@ LEG_R = [(66, 101), (72, 98), (80, 96), (86, 99), (90, 106), (90, 114), (69, 114
 BODY_HULL = [(24, 64), (30, 48), (38, 33), (48, 22), (60, 18), (80, 17), (87, 28), (88, 42), (92, 58), (93, 75), (88, 90),
              (78, 98), (60, 100), (45, 99), (32, 92), (25, 80)]       # the body, carried on behind the limbs
 TILE = (27, 40, 55, 68)       # x0, y0, x1, y1 of the flank patch used as the skin tile
-STEEP = 0.45                  # faces turned further than this from the viewer (normal z) take the skin tile
+STEEP = 0.38                  # faces turned further than this from the viewer or from behind (normal z) take the skin tile
 MOUTH = [(60, 29), (76, 27), (82, 35), (82, 56), (77, 70), (66, 75), (58, 67), (55, 48), (56, 36)]
 JAW_GROW = 3                  # the jaw covers the maw and this many pixels round it (the teeth)
 JAW_DROP = 0.86               # how much of its height the jaw gives up when the mouth is wide open
 LIP_DARK = (22, 30, 14)       # the closed mouth's lip line
-HAUNCH = (24.0, 100.0, -22.0, 14.0, 14.0, 23.0)   # the folded hind leg: |x| from centre, y, z, then its three radii
+# the folded hind legs, as a sitting toad carries them: the thigh runs from the hip at the back forward to the knee
+# beside the belly, and the shin folds back from the knee to the ankle. Each: |x| from centre, y, z; then a radius.
+HIP, KNEE, ANKLE = (17.0, 93.0, -26.0), (30.0, 99.0, 1.0), (27.0, 108.0, -24.0)
+THIGH_R, SHIN_R = 10.0, 7.0
+EYES = [(56.0, 25.0), (82.0, 22.0)]   # the eyes stand up out of the head as domes this wide
+EYE_R = 5.5
+SPINE = 2.5                   # height of the ridge down the middle of the back
+WARTS = 34                    # painted on the back
 
 # ---- the skeleton, in sprite pixels (x, y, z)
 J_HIPS = (64, 96, -6)
 J_CHEST = (64, 60, 0)
-J_BELLY = (64, 82, 10)
+J_BELLY = (64, 90, 10)
 J_ARM = {'R': (91, 65, 5), 'L': (28, 65, 4)}
 J_FORE = {'R': (98, 88, 10), 'L': (28, 88, 9)}
 J_HAND = {'R': (101, 106, 14), 'L': (29, 104, 13)}
@@ -193,11 +200,23 @@ def toad_leaper():
     swell = balloon(body, 30.0)
     bulge = swell * 0.65
     low = sstep(rows, 25, 100)                                       # 0 at the head, 1 at the bottom of the body
-    body_cubes = solid_of(body, bulge + np.where(mouth, -hollow, relief), swell * (0.75 + 0.95 * low))
+    cols = np.arange(w)[None, :] + np.zeros((h, 1))
+    ridge = SPINE * np.exp(-((cols + 0.5 - CX) / 3.0) ** 2) * sstep(rows, 30, 45) * (1 - sstep(rows, 85, 98))
+    back = swell * (0.75 + 0.95 * low) + ridge
+    body_cubes = solid_of(body, bulge + np.where(mouth, -hollow, relief), back)
     yy, xx, zz = np.meshgrid(np.arange(h) + 0.5, np.arange(w) + 0.5, np.arange(Z_LO, Z_HI) + 0.5, indexing='ij')
-    hx, hy, hz, rx_, ry_, rz_ = HAUNCH
-    for sgn in (-1, 1):                                              # the folded hind legs, low at the back
-        body_cubes |= (((xx - CX - sgn * hx) / rx_) ** 2 + ((yy - hy) / ry_) ** 2 + ((zz - hz) / rz_) ** 2 < 1) & (yy < GROUND)
+
+    def capsule(a, b, r):
+        a, b = np.array(a, float), np.array(b, float)
+        ab = b - a
+        t = np.clip(((xx - a[0]) * ab[0] + (yy - a[1]) * ab[1] + (zz - a[2]) * ab[2]) / (ab @ ab), 0, 1)
+        return (xx - a[0] - t * ab[0]) ** 2 + (yy - a[1] - t * ab[1]) ** 2 + (zz - a[2] - t * ab[2]) ** 2 < r * r
+    for sgn in (-1, 1):
+        side = lambda p: (CX + sgn * p[0], p[1], p[2])
+        body_cubes |= (capsule(side(HIP), side(KNEE), THIGH_R) | capsule(side(KNEE), side(ANKLE), SHIN_R)) & (yy < GROUND)
+    for ex, ey in EYES:                                             # the eyes, standing up out of the head
+        ez = bulge[int(ey), int(ex)] - 1.0
+        body_cubes |= ((xx - ex) ** 2 + (yy - ey) ** 2 + ((zz - ez) / 1.2) ** 2 < EYE_R ** 2) & body[..., None]
     del yy, xx, zz
 
     # ---- the lower jaw: the drawing only has the mouth gaping, so the closed mouth is made here. A cover of skin
@@ -216,6 +235,35 @@ def toad_leaper():
     above2 = np.pad(jaw, ((2, 0), (0, 0)))[:-2]
     jaw_tex[jaw & ~(above & above2)] = LIP_DARK
     m_jaw = Material('toad_jaw', to_img(jaw_tex), rough=0.9)
+
+    # ---- the back: the drawing can't show it, so it is the drawing's own skin seen from behind, with the same folds
+    # and the same light on the same side, the face painted out, and a spine and warts painted in
+    face = ndimage.binary_dilation(poly_mask(MOUTH, w, h), iterations=5)
+    for ex, ey in EYES:
+        face |= (cols - ex) ** 2 + (rows - ey) ** 2 < (EYE_R + 2) ** 2
+    plain = spread(body_tex, ~face & ~(luma < 42))
+    plain = np.dstack([blur(plain[..., c], 10) for c in range(3)]) + grain * 0.8
+    back_tex = body_tex.astype(np.float32)
+    back_tex[face] = pal[((plain[face][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
+    shade = np.argsort(pal @ np.array([0.3, 0.59, 0.11], np.float32))          # the drawing's colours, dark to light
+    dark, lite = pal[shade[len(shade) // 6]], pal[shade[len(shade) * 3 // 5]]
+    rng = np.random.RandomState(7)
+    for y in range(24, 96):                                          # the spine: a lit edge beside a dark one
+        x = int(CX + 1.2 * math.sin(y * 0.35))
+        back_tex[y, x] = dark
+        if y % 4 == 0:
+            back_tex[y, x + 1] = lite
+    spots = np.argwhere(body & ~limbs & (swell > 6))
+    for y, x in spots[rng.choice(len(spots), WARTS, replace=False)]:
+        if abs(x - CX) < 4:
+            continue
+        back_tex[y, x:x + 2] = lite; back_tex[y + 1, x:x + 2] = dark
+    # what stands outside the drawing's body (the hind legs) takes the skin tile, in the body's shade beside it
+    tiled = np.tile(tile, (h // th + 1, w // tw + 1, 1))[:h, :w]
+    body_tex = np.where(body[..., None], body_tex, tiled)
+    back_tex = np.where(body[..., None], back_tex, tiled)
+    m_body = Material('toad_art_body', to_img(body_tex), rough=0.9)
+    m_back = Material('toad_back', to_img(np.clip(back_tex, 0, 255)), rough=0.9)
     jaw_cubes = solid_of(jaw, bulge + 2.2 + balloon(jaw, 6.0) * 0.45, 0.0)
 
     # ---- the limbs: each blown up on its own, the arms running forward from the shoulder to the hand
@@ -253,8 +301,8 @@ def toad_leaper():
         wt = np.zeros((len(v), len(order)))
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
         if name == 'Body':
-            chest = 1 - sstep(y, 58, 90)
-            belly = 0.6 * np.exp(-((x - J_BELLY[0]) / 22.0) ** 2 - ((y - J_BELLY[1]) / 15.0) ** 2) * sstep(z, 0, 12)
+            chest = 1 - sstep(y, 77, 99)                            # the whole face rides on the chest, so it keeps its shape
+            belly = 0.6 * np.exp(-((x - J_BELLY[0]) / 22.0) ** 2 - ((y - J_BELLY[1]) / 12.0) ** 2) * sstep(z, 0, 12) * sstep(y, 76, 86)
             wt[:, jid['Chest']] = chest * (1 - belly)
             wt[:, jid['Hips']] = (1 - chest) * (1 - belly)
             wt[:, jid['Belly']] = belly
@@ -283,6 +331,8 @@ def toad_leaper():
         for (a, b, c), nz in zip(f, facing):
             if nz >= STEEP or name == 'Jaw':
                 mesh.tri(mat, P[a], P[b], P[c], uv[a], uv[b], uv[c])
+            elif name == 'Body' and nz <= -STEEP:
+                mesh.tri(m_back, P[a], P[b], P[c], uv[a], uv[b], uv[c])
             elif name == 'Body':
                 mesh.ptri(m_skin, P[a], P[b], P[c])
             elif abs(nz) < STEEP:                                  # a limb's sides
@@ -351,7 +401,7 @@ def toad_leaper():
         sc = np.array([1 + 0.6 * squash, 1 - squash, 1 + 0.6 * squash])
         out['Hips'] = {'s': tuple(sc)}
         Rc = rot(chest)
-        cs = sc * np.array([1 + swell, 1 + 0.4 * swell, 1 + swell])
+        cs = (1 + 0.3 * (sc - 1)) * np.array([1 + swell, 1 + 0.4 * swell, 1 + swell])   # the head gives a little, the belly a lot
         ct = sc * rest['Chest'] + np.array(chest_t, float)
         on_chest = lambda p: ct + Rc @ (cs * (p - rest['Chest']))   # a point of the upper body, in the body's space
         out['Chest'] = {'T': ct, 'Q': mat_to_quat(Rc), 's': tuple(cs)}
@@ -459,7 +509,7 @@ def toad_leaper():
                     r=(-5 * held + 7 * fwd, 0, 0.4 * quiver), squash=-0.03 * held + 0.05 * fwd,
                     chest=(-12 * held + (16 + 5 * over) * fwd, 0, 0.5 * quiver),
                     chest_t=(0, 0.05 * held - 0.02 * fwd, -0.08 * held + (0.14 + 0.05 * over) * fwd),
-                    swell=0.07 * held + 0.01 * quiver - 0.03 * fwd,
+                    swell=0.03 * held + 0.004 * quiver - 0.01 * fwd,
                     feet={'R': (0, 0, 0.1 * fwd), 'L': (0, 0, 0.1 * fwd)},
                     mouth=gape + 0.04 * quiver, puff=held * 1.5)
 
@@ -473,7 +523,7 @@ def toad_leaper():
         return pose(t=(0, -0.26 * down + 0.3 * spring, -0.1 * down + 0.1 * spring),
                     r=(5 * down + 10 * spring, 0, 0), squash=0.14 * down - 0.12 * spring,
                     chest=(4 * down - 9 * croak * down + 4 * spring, 0, 0), chest_t=(0, 0.03 * croak, 0),
-                    swell=0.09 * croak,
+                    swell=0.035 * croak,
                     hands={'R': (0.1 * lift, 0.35 * lift, -0.1 * lift), 'L': (-0.1 * lift, 0.35 * lift, -0.1 * lift)},
                     flat={'R': 1 - lift, 'L': 1 - lift},
                     feet={'R': (0, 0.1 * lift, 0, 30 * lift), 'L': (0, 0.1 * lift, 0, 30 * lift)},
