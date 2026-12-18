@@ -287,10 +287,27 @@ func _pitch(sname: String, pitch: float) -> float:
 
 ## While a string is playing the combo beat, every other sound dips a little so the instruments
 ## and the music come through (Drayton: they drowned in the player's and enemies' attack sounds).
+## For the whole fight, not only during a string (Drayton: the music got tuned out between strings).
+## Enemy sounds never dip: they warn you (Drayton: careful of enemy cues being overpowered); the
+## music dips under them instead (ComboGroove.cue_dip).
 func _duck(sname: String) -> float:
-	if groove == null or not groove.playing() or sname.begins_with("groove_") or sname.begins_with("combo_"):
+	if groove == null:
+		return 0.0
+	if sname.begins_with("groove_"):
+		return groove.groove_dip()
+	if sname.begins_with("combo_") or _enemy_cue(sname) or not (groove.in_fight() or groove.playing()):
 		return 0.0
 	return ComboGroove.DUCK_DB
+
+
+## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.
+func _enemy_cue(sname: String) -> bool:
+	return sname not in ["enemy_hurt", "enemy_death"] and str(SOUNDS[sname][0][0]).contains("/enemy/")
+
+
+func _cue_dip(sname: String, s: AudioStream) -> void:
+	if groove and _enemy_cue(sname):
+		groove.cue_dip(s.get_length())
 
 
 ## A sound heard as your own (no position). Returns the player (for fade_out), or null.
@@ -299,6 +316,7 @@ func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStream
 	if s == null:
 		return null
 	played.emit(sname)
+	_cue_dip(sname, s)
 	var p := _free_2d()
 	p.stream = s
 	p.volume_db = float(SOUNDS[sname][1]) + vol_db + _duck(sname)
@@ -312,11 +330,12 @@ func play_at(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.
 	var s := _pick(sname)
 	if s == null:
 		return
-	played.emit(sname)
 	var p := _free_3d()
 	if p == null:
 		play(sname, vol_db - 3.0, pitch)
 		return
+	played.emit(sname)
+	_cue_dip(sname, s)
 	p.stream = s
 	p.global_position = pos
 	p.volume_db = float(SOUNDS[sname][1]) + vol_db + _duck(sname)

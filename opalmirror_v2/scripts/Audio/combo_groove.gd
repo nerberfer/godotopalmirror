@@ -36,11 +36,11 @@ extends Node
 
 const BED := "res://audio/music/dungeon_bed.ogg"
 const BED_DB := -11.0
-const BED_LIFT := 7.0                      # dB the bed comes up while a string is going (fights drowned it)
+const BED_LIFT := 10.0                      # dB the bed comes up while a string is going (fights drowned it)
 const FIGHT := ["res://audio/music/fight_low.ogg", "res://audio/music/fight_high.ogg"]
-const FIGHT_LIFT := 4.0                    # dB the bed comes up once enemies have noticed you, before any string
-const FIGHT_LOW_DB := -12.0                # the low fight layer, in a fight
-const FIGHT_HIGH_DB := -20.0               # the high one at full heat
+const FIGHT_LIFT := 8.0                    # dB the bed comes up once enemies have noticed you, before any string
+const FIGHT_LOW_DB := -9.0                # the low fight layer, in a fight
+const FIGHT_HIGH_DB := -17.0               # the high one at full heat
 const FIGHT_HOLD := 3.0                    # s the fight layers stay after the last alerted enemy is gone
 const FIGHT_IN := 1.5                      # s to fade a fight layer in...
 const FIGHT_OUT := 4.0                     # ...and out
@@ -55,7 +55,10 @@ const IDLE_FAST_DB := -10.0
 const IDLE_BASS_DB := -8.0
 const PACE_LO := 0.7                       # a gap between ticks counts toward the pace only this close to it (x the pace):
 const PACE_HI := 1.5                       # a primed special's long wait or a quick counter doesn't swing the tempo
-const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
+const CUE_DIP := -5.0                      # the music dips under an enemy's wind-up cue (Drayton: keep them clear of the music)...
+const CUE_DIP_GROOVE := -3.0               # ...and the drums a little
+const CUE_DIP_MAX := 2.0                   # s: the longest dip, whatever the cue's length
+const DUCK_DB := -5.0                     # every other sound, while a string is going (Sfx._duck)
 const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
 const LIFT_UP := 6.0                       # dB/s up
 const LIFT_DOWN := 1.5                     # dB/s down
@@ -112,11 +115,30 @@ var _out: Array = []                       # the wind-down still to play: [s fro
 var _pace := 0.0                           # s: the measured pace carried from string to string (0 = none yet)
 var _odd := 0                              # gaps in a row that didn't fit the pace
 var _pace_beat := 0.0                      # the weapon's beat that pace was measured on
+var _dip_for := 0.0                        # s of enemy cue left to dip under
+var _dip := 0.0                            # dB (0..CUE_DIP) the music is dipped right now
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+## A fight is on (an enemy has noticed you, or a string is going): the rest of the mix dips.
+func in_fight() -> bool:
+	return Game.combo_groove and _calm < FIGHT_HOLD
+
+
+## An enemy's wind-up cue is playing for `secs`: the music dips under it, so the cue is never
+## buried (Drayton, Dec 18 2026: louder music, but careful of enemy cues).
+func cue_dip(secs: float) -> void:
+	if Game.combo_groove:
+		_dip_for = maxf(_dip_for, minf(secs, CUE_DIP_MAX))
+
+
+## dB the groove's own sounds are dipped by right now (an enemy cue).
+func groove_dip() -> float:
+	return _dip / CUE_DIP * CUE_DIP_GROOVE if CUE_DIP != 0.0 else 0.0
 
 
 ## A string is playing the beat (from its first tick until LIFT_HOLD after its last).
@@ -226,7 +248,7 @@ func _fight_step(delta: float) -> void:
 	if nl != _low or nh != _high:
 		_low = nl
 		_high = nh
-		Sfx.fight_levels(_low, _high)
+		Sfx.fight_levels(_low * db_to_linear(_dip), _high * db_to_linear(_dip))
 
 
 static func _semi(half_steps: int) -> float:
@@ -250,9 +272,15 @@ func _process(delta: float) -> void:
 	# annoyingly loud)
 	_fight_step(delta)
 	var want := BED_LIFT if playing() else (FIGHT_LIFT if _calm < FIGHT_HOLD else 0.0)
-	if want != _lift:
+	_dip_for = maxf(_dip_for - delta, 0.0)
+	var dip_to := CUE_DIP if _dip_for > 0.0 else 0.0
+	var dip_moved := not is_equal_approx(_dip, dip_to)
+	_dip = move_toward(_dip, dip_to, delta * (40.0 if dip_to < _dip else 8.0))   # quick under the cue, easing back
+	if want != _lift or dip_moved:
 		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
-		Sfx.bed_lift(_lift)
+		Sfx.bed_lift(_lift + _dip)
+	if dip_moved:
+		Sfx.fight_levels(_low * db_to_linear(_dip), _high * db_to_linear(_dip))
 	while not _out.is_empty() and float(_out[0][0]) <= 0.0:
 		var o: Array = _out.pop_front()
 		Sfx.play(o[1], o[2], o[3])
