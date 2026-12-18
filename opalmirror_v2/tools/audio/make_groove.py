@@ -3,7 +3,8 @@ plays over it (scripts/Audio/combo_groove.gd).
 
     python3 tools/audio/make_groove.py audio/sfx/combat audio/music
 
-(add a third argument, layers, to write only groove_pluck/tom/stab.wav)
+(add a third argument, layers, to write only groove_pluck/tom/stab.wav, or fight, to write only
+fight_low.wav and fight_high.wav: convert those to .ogg like the bed)
 Writes groove_kick/snare/hat/crash/bass/pluck/tom/stab.wav into the first folder and dungeon_bed.wav into the
 second (convert it: ffmpeg -i dungeon_bed.wav -c:a libvorbis -q:a 5 dungeon_bed.ogg, then delete
 the wav). The bed is in G Phrygian (minor with a flat second), a held root drone under slow
@@ -188,8 +189,56 @@ def bed():
     return out
 
 
+# ---------------- the fight layers ----------------
+# Two pulse-free loops as long as the bed, played in step with it and faded in by the fight
+# (ComboGroove): `low` when enemies notice you, `high` as the fight heats up. They follow the
+# bed's chord roots. No pitch sweeps (Drayton: those read as sci-fi). Their own noise source.
+rng3 = np.random.default_rng(5)
+
+
+def swell(n, rate, lo, hi):
+    """A slow random swell between lo and hi that ends where it starts (so a loop has no seam)."""
+    k = max(3, int(n / SR * rate) + 2)
+    pts = rng3.uniform(lo, hi, k); pts[-1] = pts[0]
+    x = np.linspace(0, k - 1, n, endpoint=False)
+    i = np.minimum(x.astype(int), k - 2); u = x - i; u = u * u * (3 - 2 * u)
+    return pts[i] * (1 - u) + pts[i + 1] * u
+
+
+def fight():
+    loop = sum(d for _, d in BED_CHORDS) * BED_PASSES
+    L = int(SR * loop)
+    FADE = 2.0                               # s each chord's notes take to come and go
+    low = np.zeros(L); high = np.zeros(L)
+    t0 = 0.0
+    for _ in range(BED_PASSES):
+        for deg, dur in BED_CHORDS:
+            m = int(SR * (dur + FADE)); k = np.arange(m)
+            e = np.clip(k / SR / FADE, 0, 1) * np.clip((m - k) / SR / FADE, 0, 1)
+            root = ROOT + PHRYGIAN[deg]
+            # low: a sub root under the drone, a thick square on the root, a grinding flat second
+            lo = np.sin(2 * np.pi * mtof(root - 12) * k / SR)
+            lo += 0.5 * lowpass(pulse(mtof(root), m, 0.5) + pulse(mtof(root) * 1.006, m, 0.25), 260)
+            lo += 0.28 * lowpass(pulse(mtof(root + 13), m, 0.25), 700) * swell(m, 0.35, 0.2, 1.0)
+            # high: a held fifth two octaves up and a tritone over it, each swelling on its own
+            hi = lowpass(pulse(mtof(root + 31), m, 0.25) + pulse(mtof(root + 31) * 1.004, m, 0.5), 1500) * swell(m, 0.5, 0.25, 1.0)
+            hi += 0.8 * lowpass(pulse(mtof(root + 37), m, 0.125), 1800) * swell(m, 0.4, 0.0, 1.0)
+            idx = (int(t0 * SR) + k) % L     # the last chord's tail wraps onto the loop's start
+            np.add.at(low, idx, lo * e); np.add.at(high, idx, hi * e)
+            t0 += dur
+    low += 3.6 * lowpass(rng3.standard_normal(L), 120) * swell(L, 0.3, 0.3, 1.0)        # rumble
+    wind = lowpass(rng3.standard_normal(L), 1400) - lowpass(rng3.standard_normal(L), 400)
+    high += 0.5 * wind / np.max(np.abs(wind)) * np.max(np.abs(high)) * swell(L, 0.45, 0.1, 1.0)
+    return low, high
+
+
 if __name__ == "__main__":
     sfx, music = sys.argv[1], sys.argv[2]
+    if len(sys.argv) > 3 and sys.argv[3] == "fight":       # only the fight layers
+        lo, hi = fight()
+        save(f"{music}/fight_low.wav", lo, 0.7)
+        save(f"{music}/fight_high.wav", hi, 0.7)
+        sys.exit(0)
     if len(sys.argv) > 3 and sys.argv[3] == "layers":      # only the later layers
         save(f"{sfx}/groove_pluck.wav", pluck())
         save(f"{sfx}/groove_tom.wav", tom())
@@ -204,3 +253,9 @@ if __name__ == "__main__":
     save(f"{sfx}/groove_pluck.wav", pluck())
     save(f"{sfx}/groove_tom.wav", tom())
     save(f"{sfx}/groove_stab.wav", stab())
+    lo, hi = fight()
+    save(f"{music}/fight_low.wav", lo, 0.7)
+    save(f"{music}/fight_high.wav", hi, 0.7)
+    lo, hi = fight()
+    save(f"{music}/fight_low.wav", lo, 0.7)
+    save(f"{music}/fight_high.wav", hi, 0.7)

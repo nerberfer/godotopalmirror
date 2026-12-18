@@ -37,6 +37,18 @@ extends Node
 const BED := "res://audio/music/dungeon_bed.ogg"
 const BED_DB := -11.0
 const BED_LIFT := 7.0                      # dB the bed comes up while a string is going (fights drowned it)
+const FIGHT := ["res://audio/music/fight_low.ogg", "res://audio/music/fight_high.ogg"]
+const FIGHT_LIFT := 4.0                    # dB the bed comes up once enemies have noticed you, before any string
+const FIGHT_LOW_DB := -12.0                # the low fight layer, in a fight
+const FIGHT_HIGH_DB := -20.0               # the high one at full heat
+const FIGHT_HOLD := 3.0                    # s the fight layers stay after the last alerted enemy is gone
+const FIGHT_IN := 1.5                      # s to fade a fight layer in...
+const FIGHT_OUT := 4.0                     # ...and out
+const HEAT_TICK := 0.2                     # heat a combo tick adds (0..1: how hot the fight is; the high layer follows it)
+const HEAT_COOL := 0.05                    # heat lost a second
+const HEAT_CROWD := 0.2                    # heat's floor for each alerted enemy past the second
+const KEEP_TIME := 6.0                     # s: a string that starts this soon after the last tick keeps some of its layers
+const KEEP_DROP := 2                       # ...this many rungs under where that string ended
 const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
 const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
 const LIFT_UP := 6.0                       # dB/s up
@@ -80,6 +92,14 @@ var _lift := 0.0                           # dB the bed is lifted right now
 var alive := false                         # set by MeleeCombo every frame: a swing is still playing or a move is primed
 var _carry := 0                            # beats played on through an Encore since the finisher's tick
 var _enc := false                          # a move was primed after the finisher: the Encore is on its way
+var _rung := 0                             # the last tick's rung on the ladder: its place plus the rungs kept
+var _keep := 0                             # rungs this string kept from the one before
+var _heat := 0.0
+var _alert := 0                            # enemies that have noticed the player (scanned a few times a second)
+var _scan := 0.0
+var _calm := 99.0                          # s since the fight was last on
+var _low := 0.0                            # the fight layers' gains right now
+var _high := 0.0
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
@@ -100,9 +120,14 @@ static func note(n: int) -> int:
 ## A combo tick: `n` ticks came before it in this string, `beat` is the weapon's beat in seconds.
 ## `base_vol` is the tick's own volume offset without its streak rise.
 func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
+	# Doom-style: a fight builds across strings. One that starts soon after the last keeps most of
+	# the instruments that one earned (Drayton, Dec 18 2026, from the fight layers demo)
+	if n == 0:
+		_keep = clampi(_rung - KEEP_DROP, 0, STAB_FROM) if _gap < KEEP_TIME else 0
+	_heat = minf(_heat + HEAT_TICK, 1.0)
 	if encore:
 		Sfx.play("combo_encore_%d" % note(n), base_vol + ENCORE_DB)
-	elif n < TICK_UNTIL:
+	elif n < TICK_UNTIL and _keep == 0:             # (no ding on a string that keeps its drums)
 		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
@@ -119,6 +144,7 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	_enc = false
 	_gap = 0.0
 	_n = n + 1
+	_rung = _n + _keep
 	_fin = encore
 	_beat = beat
 	_since = 0.0
@@ -133,14 +159,44 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 ## The drums and bass that land on a beat: a real tick's, or one carried through an Encore.
 func _strike(n: int, vol: float) -> void:
 	var c: Array = _chord()
-	if _n >= KICK_FROM:
+	if _rung >= KICK_FROM:
 		Sfx.play("groove_kick", vol)
-	if _n >= BASS_FROM:
+	if _rung >= BASS_FROM:
 		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if n % 2 == 1 else c[3])))
-	if _n >= SNARE_FROM and n % 2 == 0:
+	if _rung >= SNARE_FROM and n % 2 == 0:
 		Sfx.play("groove_snare", vol)
-	if _n >= STAB_FROM:
+	if _rung >= STAB_FROM:
 		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
+
+
+## The fight layers: the low one while enemies have noticed you (or a string is going), the high
+## one with the fight's heat (ticks, and a crowd).
+func _fight_step(delta: float) -> void:
+	_scan -= delta
+	if _scan <= 0.0:
+		_scan = 0.25
+		_alert = 0
+		if Game.combo_groove:
+			for e in get_tree().get_nodes_in_group("Enemy"):
+				if e is Enemy and not (e as Enemy).dummy and (e as Enemy).state_machine \
+						and (e as Enemy).state_machine.current_state != null \
+						and not ((e as Enemy).state_machine.current_state is EnemyWander):
+					_alert += 1
+	var on := Game.combo_groove and (_alert > 0 or playing())
+	_calm = 0.0 if on else _calm + delta
+	var fight := _calm < FIGHT_HOLD
+	var floor_heat := clampf((_alert - 2) * HEAT_CROWD, 0.0, 0.6)
+	_heat = maxf(_heat - HEAT_COOL * delta, floor_heat) if fight else move_toward(_heat, 0.0, delta / FIGHT_OUT)
+	var low := db_to_linear(FIGHT_LOW_DB) * (0.8 + 0.2 * _heat) if fight else 0.0
+	var high := db_to_linear(FIGHT_HIGH_DB) * _heat if fight else 0.0
+	var top_l := db_to_linear(FIGHT_LOW_DB)
+	var top_h := db_to_linear(FIGHT_HIGH_DB)
+	var nl := move_toward(_low, low, delta * top_l / (FIGHT_IN if low > _low else FIGHT_OUT))
+	var nh := move_toward(_high, high, delta * top_h / (FIGHT_IN if high > _high else FIGHT_OUT))
+	if nl != _low or nh != _high:
+		_low = nl
+		_high = nh
+		Sfx.fight_levels(_low, _high)
 
 
 static func _semi(half_steps: int) -> float:
@@ -162,7 +218,8 @@ func _process(delta: float) -> void:
 	# the music comes up a little while you fight, so the sounds of the fight don't bury it, and
 	# settles back after (Drayton: you lose track of the music mid fight, but it shouldn't be
 	# annoyingly loud)
-	var want := BED_LIFT if playing() else 0.0
+	_fight_step(delta)
+	var want := BED_LIFT if playing() else (FIGHT_LIFT if _calm < FIGHT_HOLD else 0.0)
 	if want != _lift:
 		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
 		Sfx.bed_lift(_lift)
@@ -183,16 +240,16 @@ func _process(delta: float) -> void:
 			if primed and i % 2 == 0:
 				Sfx.play("groove_hat", -6.0)
 			continue
-		if _n >= HAT_FROM and i == 4:
+		if _rung >= HAT_FROM and i == 4:
 			Sfx.play("groove_hat")
-		elif _n >= FAST_FROM and (i == 2 or i == 6):
+		elif _rung >= FAST_FROM and (i == 2 or i == 6):
 			Sfx.play("groove_hat", -5.0)
 		var c: Array = _chord()
-		if _n >= PLUCK_FROM and i == 4:
+		if _rung >= PLUCK_FROM and i == 4:
 			Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
-		elif _n >= ARP_FROM and (i == 2 or i == 6):
+		elif _rung >= ARP_FROM and (i == 2 or i == 6):
 			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
-		if _n >= TOM_FROM and i >= 6:
+		if _rung >= TOM_FROM and i >= 6:
 			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
 	# an Encore-able finisher: the groove plays on at the string's pace through the move and its
 	# special's swing, until that special's tick takes the beat back (Drayton, Dec 18 2026: an
@@ -207,7 +264,7 @@ func _process(delta: float) -> void:
 		else:
 			_beat = 0.0
 		return
-	if primed and not _held and _since >= _beat and _n >= KICK_FROM:
+	if primed and not _held and _since >= _beat and _rung >= KICK_FROM:
 		_held = true
 		Sfx.play("groove_kick", -6.0)               # where the next beat would have been
 	if _since > _beat and not primed:

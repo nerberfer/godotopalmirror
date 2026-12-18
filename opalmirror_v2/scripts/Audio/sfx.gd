@@ -194,6 +194,7 @@ var _amb_on := 0
 var _amb_path := ""
 var _amb_tween: Tween = null                 # the crossfade in progress (the bed's lift waits for it)
 var _amb_theme := ""                         # the theme last asked for (to switch the bed on and off)
+var _fight: Array[AudioStreamPlayer] = []
 var groove: ComboGroove = null               # the combo beat (Game.combo_groove)
 
 
@@ -217,6 +218,12 @@ func _ready() -> void:
 		a.volume_db = -80.0
 		add_child(a)
 		_amb.append(a)
+	for i in 2:
+		var f := AudioStreamPlayer.new()       # the combo beat's fight layers (low, high)
+		f.bus = "Ambience"
+		f.volume_db = -80.0
+		add_child(f)
+		_fight.append(f)
 	groove = ComboGroove.new()
 	add_child(groove)
 	Game.settings_changed.connect(_apply_volume)
@@ -353,6 +360,7 @@ func play_ambience(theme_id: String) -> void:
 	if path == _amb_path or not ResourceLoader.exists(path):
 		return
 	_amb_path = path
+	_start_fight(path == ComboGroove.BED)
 	var stream: AudioStream = load(path)
 	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = true
@@ -391,8 +399,34 @@ func bed_position() -> float:
 	return cur.get_playback_position()
 
 
+## The fight layers run silently in step with the bed (same length, started with it), so they
+## are in its harmony whenever the fight fades them in.
+func _start_fight(on: bool) -> void:
+	for i in _fight.size():
+		var f := _fight[i]
+		var path: String = ComboGroove.FIGHT[i]
+		if not on or not ResourceLoader.exists(path):
+			f.stop()
+			continue
+		var stream: AudioStream = load(path)
+		if stream is AudioStreamOggVorbis:
+			(stream as AudioStreamOggVorbis).loop = true
+		f.stream = stream
+		f.volume_db = -80.0
+		f.play()
+
+
+## The fight layers' loudness as linear gains (0 = silent), from ComboGroove.
+func fight_levels(low: float, high: float) -> void:
+	var g := [low, high]
+	for i in _fight.size():
+		if _fight[i].playing:
+			_fight[i].volume_db = linear_to_db(maxf(float(g[i]), 0.0001))
+
+
 func stop_ambience() -> void:
 	_amb_path = ""
+	_start_fight(false)
 	for a in _amb:
 		if a.playing:
 			var tw := create_tween()
