@@ -132,27 +132,37 @@ def snare():
 
 def grapnel():
     """The Anchor: four tines like the 3D hook: a deep U of two arms from the crown, curving back toward the rope
-    with a fluke on each, and two smaller hooks curling out over the top (Drayton, Dec 18 2026: the first tries read
-    as a pickaxe; then no crossbar stock by the eye, and more hooks at the top like the hook in game)."""
-    crown = v(12.4, 7.6)
+    with a fluke on each, and a smaller hook branching off the outside of each arm, curling back the same way (Drayton, Dec 18
+    2026: the first tries read as a pickaxe; no crossbar stock by the eye; the extra hooks set apart, one coming
+    from each main arm)."""
+    crown = v(13.0, 7.0)
     parts = stem(crown - F * 0.6, collar=None)
-    R = 4.0
+    R = 4.2
     c = crown - F * R
     a_f = math.atan2(F[1], F[0])
     sweep = math.radians(100)
     for sgn in (1, -1):
         a_end = a_f + sgn * sweep
-        parts.append(("S", arc(c, R, a_f, a_end, 1.15, 0.85)))
+        parts.append(("S", arc(c, R, a_f, a_end, 1.0, 0.75)))
         e = c + R * v(math.cos(a_end), math.sin(a_end))
         tang = v(-math.sin(a_end), math.cos(a_end)) * sgn       # along the arm, onward
         out = (e - c) / R
-        parts.append(("S", poly([e - tang * 0.6 + out * 2.0, e - tang * 0.6 - out * 0.9, e + tang * 1.8 + out * 0.9])))
-    r, top = 1.8, crown + F * 1.4
-    for s, sg in ((S1, 1), (S2, -1)):
-        cc = top + s * r
-        a0 = math.atan2(*(top - cc)[::-1])
-        parts.append(("S", arc(cc, r, a0, a0 - sg * math.radians(180), 0.95, 0.45)))
-    parts.append(("S", circle(crown, 1.3)))
+        parts.append(("S", poly([e - tang * 0.6 + out * 1.9, e - tang * 0.6 - out * 0.9, e + tang * 1.7 + out * 0.9])))
+        # the branch: straight out from 60% along the arm, then curling back toward the rope like the main arm
+        ab = a_f + sgn * sweep * 0.6
+        b = c + R * v(math.cos(ab), math.sin(ab))
+        d = (b - c) / R
+        tip = b + d * 1.8
+        parts.append(("S", capsule(b, tip, 0.75, 0.68)))
+        n = v(-d[1], d[0])
+        if n @ F > 0:
+            n = -n
+        r = 1.4
+        cc = tip + n * r
+        a0 = math.atan2(*(tip - cc)[::-1])
+        turn = 1 if v(-math.sin(a0), math.cos(a0)) @ d > 0 else -1
+        parts.append(("S", arc(cc, r, a0, a0 + turn * math.radians(140), 0.68, 0.35)))
+    parts.append(("S", circle(crown, 1.25)))
     return parts
 
 

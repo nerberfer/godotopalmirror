@@ -49,6 +49,10 @@ const HEAT_COOL := 0.05                    # heat lost a second
 const HEAT_CROWD := 0.2                    # heat's floor for each alerted enemy past the second
 const KEEP_TIME := 6.0                     # s: a string that starts this soon after the last tick keeps some of its layers
 const KEEP_DROP := 2                       # ...this many rungs under where that string ended
+const IDLE_MAX := 12.0                     # s the idle groove runs without a timed hit before it winds down
+const IDLE_HAT_DB := -4.0                  # the idle groove's off-beat hat, its in-between hats and its soft bass pulse
+const IDLE_FAST_DB := -10.0
+const IDLE_BASS_DB := -8.0
 const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
 const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
 const LIFT_UP := 6.0                       # dB/s up
@@ -100,6 +104,9 @@ var _scan := 0.0
 var _calm := 99.0                          # s since the fight was last on
 var _low := 0.0                            # the fight layers' gains right now
 var _high := 0.0
+var _idle := false                         # between strings in a fight: hats and a soft pulse keep the beat going
+var _idle_for := 0.0                       # s the idle groove has run since the last tick
+var _out: Array = []                       # the wind-down still to play: [s from now, sound, dB, pitch]
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
@@ -123,7 +130,9 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	# Doom-style: a fight builds across strings. One that starts soon after the last keeps most of
 	# the instruments that one earned (Drayton, Dec 18 2026, from the fight layers demo)
 	if n == 0:
-		_keep = clampi(_rung - KEEP_DROP, 0, STAB_FROM) if _gap < KEEP_TIME else 0
+		_keep = clampi(_rung - KEEP_DROP, 0, STAB_FROM) if (_gap < KEEP_TIME or _idle) else 0
+	_idle = false
+	_out.clear()
 	_heat = minf(_heat + HEAT_TICK, 1.0)
 	if encore:
 		Sfx.play("combo_encore_%d" % note(n), base_vol + ENCORE_DB)
@@ -223,9 +232,17 @@ func _process(delta: float) -> void:
 	if want != _lift:
 		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
 		Sfx.bed_lift(_lift)
+	while not _out.is_empty() and float(_out[0][0]) <= 0.0:
+		var o: Array = _out.pop_front()
+		Sfx.play(o[1], o[2], o[3])
+	for o in _out:
+		o[0] -= delta
 	if _beat <= 0.0:
 		return
 	_since += delta
+	if _idle:
+		_idle_step(delta)
+		return
 	if _fin and primed:
 		_enc = true
 	while _since >= _hat_i * _sub:
@@ -262,10 +279,58 @@ func _process(delta: float) -> void:
 			_hat_i = 1
 			_strike(_n - 1 + _carry, CARRY_DB)
 		else:
-			_beat = 0.0
+			_end_string()
 		return
 	if primed and not _held and _since >= _beat and _rung >= KICK_FROM:
 		_held = true
 		Sfx.play("groove_kick", -6.0)               # where the next beat would have been
 	if _since > _beat and not primed:
-		_beat = 0.0                                 # no tick came: the string is over
+		_end_string()                               # no tick came: the string is over
+
+
+## The string is over (its finisher, a mistimed click, a pause to dodge). In a fight the beat
+## doesn't stop: it thins to an idle groove, hats and a soft bass pulse with no kick or snare, at
+## the same pace, until the next timed hit takes it back with the kept instruments (Drayton,
+## Dec 18 2026: the music stopping and starting through a fight felt choppy). With no strong
+## downbeat in it, that hit can land anywhere.
+func _end_string() -> void:
+	if _rung < HAT_FROM or _calm >= FIGHT_HOLD:
+		_beat = 0.0
+		return
+	_idle = true
+	_idle_for = 0.0
+	_fin = false
+	_carry = 0
+	_since = fmod(_since, _beat)
+	_hat_i = int(_since / _sub) + 1
+	if not alive:
+		Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))   # the beat no hit took
+
+
+func _idle_step(delta: float) -> void:
+	_idle_for += delta
+	if _calm >= FIGHT_HOLD or _idle_for > IDLE_MAX:
+		_wind_down()
+		return
+	while _since >= _hat_i * _sub:
+		var i := _hat_i
+		_hat_i += 1
+		if i >= 8:
+			_since -= _beat
+			_hat_i = 1
+			if not alive:                           # (mid-swing a real hit is coming: leave it the downbeat)
+				Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))
+		elif i == 4:
+			Sfx.play("groove_hat", IDLE_HAT_DB)
+		elif _rung >= FAST_FROM and (i == 2 or i == 6):
+			Sfx.play("groove_hat", IDLE_FAST_DB)
+
+
+## The fight is over (or went quiet too long): two falling toms and a few fading hats, not a cut.
+func _wind_down() -> void:
+	_idle = false
+	var b := _beat
+	_beat = 0.0
+	_out = [[0.0, "groove_tom", -3.0, 1.0], [b * 0.5, "groove_tom", -5.0, 0.8]]
+	for k in 4:
+		_out.append([b * (1.0 + 0.25 * k), "groove_hat", -6.0 - 3.0 * k, 1.0])
