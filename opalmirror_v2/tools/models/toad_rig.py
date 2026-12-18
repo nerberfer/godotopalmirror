@@ -27,7 +27,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glb_kit import Anim, Material, Mesh, Node, Ry, Rz, mat_to_quat, write_glb
+from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, mat_to_quat, write_glb
 from sandstone_enemies import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,6 +54,11 @@ ELBOW_R, ELBOW_L = 88, 88     # sprite row where each arm splits into upper arm 
 SHOULDER_R, SHOULDER_L = (91, 65), (28, 65)
 HIP_R, HIP_L = (78, 99), (46, 96)
 HIPS = (64, 96)               # the body turns and squashes about this point
+HAND_R, HAND_L = (100, 112), (29, 110)
+FOOT_R, FOOT_L = (80, 113), (48, 113)
+JAW_GROW = 3                  # the jaw covers the maw and this many pixels round it (the teeth)
+JAW_DROP = 0.86               # how much of its height the jaw gives up when the mouth is wide open
+LIP_DARK = (22, 30, 14)       # the closed mouth's lip line
 
 
 def ease(x):
@@ -127,10 +132,10 @@ def blur(a, n=2):
 
 # ===================================================================== a part: pixels -> surface
 class Part:
-    def __init__(self, name, mask, front, back_px, z0, front_mat, back_mat, tex_wh):
+    def __init__(self, name, mask, front, back_px, z0, front_mat, back_mat, tex_wh, outline=OUTLINE):
         """mask: its pixels; front/back_px: how far (px) the surface stands out in front of / behind z0 at each pixel."""
         self.name, self.mask = name, mask
-        self.mesh = Mesh(name, OUTLINE, smooth=True)
+        self.mesh = Mesh(name, outline, smooth=True)
         h, w = mask.shape
         W, H = tex_wh
 
@@ -222,7 +227,8 @@ def toad_leaper():
     relief = blur(luma - blur(luma, 6), 1) / 255.0 * 5.0            # painted folds and highlights, as a little relief
     mouth = poly_mask(MOUTH, w, h) & solid & (luma < 42)
     hollow = balloon(mouth, 7.0) * 2.0                               # the maw, pushed in
-    body_front = balloon(body, 30.0) * 0.65 + np.where(mouth, -hollow, relief)
+    bulge = balloon(body, 30.0) * 0.65
+    body_front = bulge + np.where(mouth, -hollow, relief)
     body_back = balloon(body, 30.0) * 1.15
     built = {'Body': Part('Body', body, body_front, body_back, 0.0, m_body, m_skin, (w, h))}
     z_of = {'ArmR': 11.0, 'ForeR': 11.0, 'ArmL': 9.0, 'ForeL': 9.0, 'LegR': 13.0, 'LegL': 12.0}
@@ -231,120 +237,199 @@ def toad_leaper():
         fat = balloon(whole, 7.5)                                    # inflated as one arm, so the elbow has no pinch
         built[nm] = Part(nm, mask, fat + relief * 0.6, fat, z_of[nm], m_limb, None, (w, h))
 
+    # ---- the lower jaw: the drawing only has the mouth gaping, so the closed mouth is made here. A cover of skin
+    # over the maw (teeth included), with the lip line along its top. It is hinged at the bottom of the mouth: to
+    # open, it drops and bunches up there as the lower lip, and the drawing's own maw and teeth show behind it.
+    jaw = mouth.copy()
+    for _ in range(JAW_GROW):
+        p = np.pad(jaw, 1)
+        jaw = p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:] | jaw
+    jaw &= body & ~limbs
+    around = spread(body_tex, body & ~limbs & ~jaw & (luma >= 42))    # the skin round the mouth, carried across it
+    base = np.dstack([blur(around[..., c].astype(np.float32), 3) for c in range(3)])
+    th, tw = tile.shape[:2]
+    grain = np.tile(tile.astype(np.float32) - tile.reshape(-1, 3).mean(0), (h // th + 1, w // tw + 1, 1))[:h, :w]
+    base = np.dstack([blur(around[..., c].astype(np.float32), 14) for c in range(3)])
+    jaw_tex = np.clip(base + grain * 0.7, 0, 255)
+    pal = np.unique(rgb[body & ~limbs & (luma >= 42)].reshape(-1, 3), axis=0).astype(np.float32)   # the drawing's own colours
+    near = ((jaw_tex[jaw][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)
+    jaw_tex[jaw] = pal[near]
+    p = np.pad(jaw, ((1, 0), (0, 0)))[:-1]                           # the pixel above
+    p2 = np.pad(jaw, ((2, 0), (0, 0)))[:-2]
+    jaw_tex[jaw & ~p] = LIP_DARK
+    jaw_tex[jaw & p & ~p2] = LIP_DARK
+    m_jaw = Material('toad_jaw', to_img(jaw_tex.astype(np.uint8)), rough=0.9)
+    jaw_front = bulge + 1.2 + balloon(jaw, 6.0) * 0.45 + relief * 0.3
+    built['Jaw'] = Part('Jaw', jaw, jaw_front, np.zeros_like(bulge), 0.0, m_jaw, None, (w, h), outline=0.0)   # no outline: it is skin, not a separate thing
+
     # ---- nodes
+    jaw_rows = np.argwhere(jaw)
+    jaw_hinge = (float(jaw_rows[:, 1].mean()), float(jaw_rows[:, 0].max()) + 1.0)
     piv = {'Body': px(HIPS), 'ArmR': px(SHOULDER_R, 10), 'ForeR': px((98, ELBOW_R), 11), 'ArmL': px(SHOULDER_L, 8),
-           'ForeL': px((28, ELBOW_L), 9), 'LegR': px(HIP_R, 8), 'LegL': px(HIP_L, 8)}
-    parent = {'ArmR': 'Body', 'ForeR': 'ArmR', 'ArmL': 'Body', 'ForeL': 'ArmL', 'LegR': 'Body', 'LegL': 'Body'}
+           'ForeL': px((28, ELBOW_L), 9), 'LegR': px(HIP_R, 8), 'LegL': px(HIP_L, 8), 'Jaw': px(jaw_hinge)}
+    parent = {'ArmR': 'Body', 'ForeR': 'ArmR', 'ArmL': 'Body', 'ForeL': 'ArmL', 'LegR': 'Body', 'LegL': 'Body', 'Jaw': 'Body'}
     root = Node('ToadLeaper')
     nodes = {'Body': Node('Body', built['Body'].moved(piv['Body']), t=piv['Body'])}
     root.add(nodes['Body'])
-    for nm in ('ArmR', 'ForeR', 'ArmL', 'ForeL', 'LegR', 'LegL'):
+    for nm in ('ArmR', 'ForeR', 'ArmL', 'ForeL', 'LegR', 'LegL', 'Jaw'):
         nodes[nm] = Node(nm, built[nm].moved(piv[nm]), t=piv[nm] - piv[parent[nm]])
         nodes[parent[nm]].add(nodes[nm])
 
-    # ---- pose helpers. Angles in degrees: rx + tips a part's top toward the viewer, rz + turns it counter-clockwise
-    def body(out, t=(0, 0, 0), r=(0, 0, 0), squash=0.0):
-        """squash: + flattens (shorter and wider), - stretches."""
-        out['Body'] = {'t': tuple(t), 'r': tuple(r), 's': (1 + 0.6 * squash, 1 - squash, 1 + 0.6 * squash)}
+    # ---- posing. A pose is: where the body is, where each hand and foot is (as an offset in metres from where it
+    # stands at rest: x toward the viewer's right, y up, z toward the viewer), and how far the mouth is open. The
+    # arms and legs are then solved to reach those spots, so planted hands and feet stay planted however the body
+    # moves over them.
+    hand_px = {'R': px(HAND_R, 11), 'L': px(HAND_L, 9)}
+    foot_px = {'R': px(FOOT_R, 13), 'L': px(FOOT_L, 12)}
+    ZERO = (0.0, 0.0, 0.0)
 
-    def arms(out, r=(0, 0, 0), l=(0, 0, 0), fr=(0, 0, 0), fl=(0, 0, 0)):
-        out['ArmR'] = {'r': tuple(r)}; out['ArmL'] = {'r': tuple(l)}
-        out['ForeR'] = {'r': tuple(fr)}; out['ForeL'] = {'r': tuple(fl)}
+    def arc(a, b):
+        """The smallest rotation (3x3) that turns direction a onto direction b."""
+        a = a / np.linalg.norm(a); b = b / np.linalg.norm(b)
+        v = np.cross(a, b); c = float(a @ b); s = np.linalg.norm(v)
+        if s < 1e-8:
+            return np.eye(3)
+        k = v / s
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        return np.eye(3) + s * K + (1 - c) * (K @ K)
 
-    def legs(out, r=(0, 0, 0), l=(0, 0, 0)):
-        out['LegR'] = {'r': tuple(r)}; out['LegL'] = {'r': tuple(l)}
-
-    def braced(out, sink, splay=1.0):
-        """Keep the hands and feet about where they were while the body sinks by `sink` (0..1): the elbows go out."""
-        a = 26 * sink * splay
-        arms(out, r=(0, 0, a), l=(0, 0, -a), fr=(0, 0, -1.7 * a), fl=(0, 0, 1.7 * a))
-        legs(out, r=(0, 0, 10 * sink), l=(0, 0, -10 * sink))
-
-    # ---- clips
-    def idle(t):                    # 2.4 s loop: slow, heavy breathing
+    def pose(t=ZERO, r=ZERO, squash=0.0, hands=None, feet=None, mouth=0.0, puff=0.0, elbows=1.0):
+        """squash: + flattens the body (shorter and wider), - stretches it. r in degrees: rx + tips the top toward
+        the viewer, ry + turns it to the viewer's right, rz + rolls it counter-clockwise. mouth 0 shut .. 1 gaping;
+        puff swells the throat."""
+        hands = hands or {}; feet = feet or {}
         out = {}
+        sc = np.array([1 + 0.6 * squash, 1 - squash, 1 + 0.6 * squash])
+        out['Body'] = {'t': tuple(t), 'r': tuple(r), 's': tuple(sc)}
+        R = (Rz(r[2]) @ Ry(r[1]) @ Rx(r[0]))[:3, :3]
+        origin = piv['Body'] + np.array(t, float)
+        local = lambda world: (R.T @ (world - origin)) / sc          # model space -> the body's own space
+        for side, sgn in (('R', 1.0), ('L', -1.0)):
+            sh = piv['Arm' + side] - piv['Body']; el = piv['Fore' + side] - piv['Body']; ha = hand_px[side] - piv['Body']
+            up, fore = el - sh, ha - el
+            l1, l2 = np.linalg.norm(up), np.linalg.norm(fore)
+            d = local(hand_px[side] + np.array(hands.get(side, ZERO), float)) - sh
+            dist = min(max(np.linalg.norm(d), abs(l1 - l2) + 0.02), (l1 + l2) * 0.995)
+            d = d / max(np.linalg.norm(d), 1e-6)
+            along = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+            high = math.sqrt(max(l1 * l1 - along * along, 0.0))
+            pole = np.array([sgn * elbows, 0.15, -0.45])            # the elbow bends outward and a little back
+            pole = pole - d * (pole @ d); pole /= max(np.linalg.norm(pole), 1e-6)
+            elbow = d * along + pole * high
+            r1 = arc(up, elbow)
+            r2 = arc(fore, r1.T @ (d * dist - elbow))
+            out['Arm' + side] = {'Q': mat_to_quat(r1)}; out['Fore' + side] = {'Q': mat_to_quat(r2)}
+            hip = piv['Leg' + side] - piv['Body']; leg = foot_px[side] - piv['Leg' + side]
+            v = local(foot_px[side] + np.array(feet.get(side, ZERO), float)) - hip
+            out['Leg' + side] = {'Q': mat_to_quat(arc(leg, v)),
+                                 's': (1.0, min(max(np.linalg.norm(v) / np.linalg.norm(leg), 0.55), 1.3), 1.0)}
+        m = min(max(mouth, 0.0), 1.0)
+        out['Jaw'] = {'s': (1 + 0.04 * m, 1 - JAW_DROP * m, 1 + 0.07 * puff - 0.25 * m)}
+        return out
+
+    def step(u, stride, lift):
+        """A foot or hand taking a step: u 0..1 over one cycle, the first half planted and drifting back, the
+        second half lifted and carried forward. Returns (y, z)."""
+        u %= 1.0
+        if u < 0.5:
+            return 0.0, stride * (0.5 - 2 * u)
+        v = (u - 0.5) * 2
+        return lift * math.sin(math.pi * v), stride * (-0.5 + ease(v))
+
+    # ---- clips. The mouth stays shut except where the toad makes its noises: the croaks before a hop and the
+    # slurp, strike and pull of the tongue.
+    def idle(t):                    # 2.4 s loop: slow, heavy breathing over planted hands, the throat fluttering
         b = wave(t, 2.4)
-        body(out, t=(0, 0.012 * b, 0), r=(-1.2 * b, 0, 0), squash=-0.018 * b)
-        braced(out, -0.1 * b)
-        return out
+        sway = wave(t, 2.4, 1.3)
+        return pose(t=(0.012 * sway, 0.022 * b, 0), r=(-1.5 * b, 0, 0.8 * sway), squash=-0.022 * b,
+                    puff=0.5 + 0.5 * wave(t, 0.6))
 
-    def walk(t):                    # 0.9 s loop: lumbers from arm to arm
-        out = {}
-        ph = math.tau * t / 0.9
-        s, c = math.sin(ph), math.cos(ph)
-        body(out, t=(0.05 * s, 0.035 * abs(c), 0), r=(2 * math.cos(2 * ph), 5 * s, 4 * s), squash=0.02 * math.cos(2 * ph))
-        liftr, liftl = max(0.0, c), max(0.0, -c)
-        arms(out, r=(24 * s, 0, 6 * liftr), l=(-24 * s, 0, -6 * liftl), fr=(-30 * liftr, 0, -8 * liftr), fl=(-30 * liftl, 0, 8 * liftl))
-        legs(out, r=(-16 * s, 0, 0), l=(16 * s, 0, 0))
-        return out
+    def walk(t):                    # 0.9 s loop: a lumbering shuffle, each hand with the opposite foot
+        u = t / 0.9
+        ph = math.tau * u
+        s = math.sin(ph)
+        ry_, rz_ = step(u, 0.26, 0.2)
+        ly_, lz_ = step(u + 0.5, 0.26, 0.2)
+        fry, frz = step(u + 0.55, 0.16, 0.09)
+        fly, flz = step(u + 0.05, 0.16, 0.09)
+        return pose(t=(-0.05 * math.cos(ph), 0.03 * abs(s) - 0.02, 0), r=(1.5 * math.cos(2 * ph), -4 * math.cos(ph), 3.5 * math.cos(ph)),
+                    squash=0.02 * math.cos(2 * ph + 0.6),
+                    hands={'R': (0, ry_, rz_), 'L': (0, ly_, lz_)}, feet={'R': (0, fry, frz), 'L': (0, fly, flz)},
+                    puff=0.5 + 0.5 * wave(t, 0.45))
 
-    def tongue(t):                  # strike at 1.0 s: rears back, swells, then lunges mouth-first and holds
-        out = {}
-        rear = ramp(t, 0.0, 0.85)
-        snap = ramp(t, 0.92, 1.02)
-        hold = ramp(t, 1.05, 1.5)
-        quiver = 0.012 * wave(t, 0.12) * rear * (1 - snap)
-        body(out, t=(0, 0.08 * rear - 0.06 * snap, -0.22 * rear + 0.5 * snap - 0.08 * hold),
-             r=(-15 * rear + 29 * snap - 5 * hold, 0, 0), squash=-0.07 * rear + 0.13 * snap - 0.04 * hold + quiver)
-        lean = 15 * rear - 29 * snap + 5 * hold
-        arms(out, r=(lean, 0, 6 * rear), l=(lean, 0, -6 * rear), fr=(-0.4 * lean, 0, -8 * rear), fl=(-0.4 * lean, 0, 8 * rear))
-        legs(out, r=(lean * 0.8, 0, 0), l=(lean * 0.8, 0, 0))
-        return out
+    def tongue(t):                  # strike at 1.0 s: draws back with the mouth creeping open, lunges mouth-first, holds the pull
+        rear = ramp(t, 0.0, 0.8)
+        snap = ramp(t, 0.93, 1.02) ** 0.7 if t > 0.93 else 0.0
+        over = bump(t, 1.0, 1.25)                              # carries a little past, then settles
+        back = ramp(t, 1.3, 1.6)
+        quiver = wave(t, 0.11) * rear * (1 - snap)
+        fwd = snap * (1 - back)
+        gape = max(0.18 * ramp(t, 0.0, 0.25) + 0.3 * ramp(t, 0.25, 0.9), snap) * (1 - ramp(t, 1.38, 1.58))
+        return pose(t=(0, 0.1 * rear * (1 - snap) - 0.05 * fwd, -0.24 * rear * (1 - snap) + (0.34 + 0.08 * over) * fwd),
+                    r=(-13 * rear * (1 - snap) + (15 + 4 * over) * fwd, 0, 0.6 * quiver),
+                    squash=-0.08 * rear * (1 - snap) + 0.012 * quiver + (0.09 - 0.06 * over) * fwd,
+                    feet={'R': (0, 0, 0.3 * fwd), 'L': (0, 0, 0.3 * fwd)},
+                    mouth=gape + 0.04 * quiver, puff=rear * (1 - snap) * 1.5)
 
-    def hop_windup(t):              # launch at 1.0 s: two croaks as it sinks, then it springs
-        out = {}
-        sink = ramp(t, 0.05, 0.8)
-        spring = ramp(t, 0.87, 1.0)
-        croak = bump(t, 0.1, 0.4) + bump(t, 0.45, 0.75)
+    def hop_windup(t):              # launch at 1.0 s: sinks in two croaks, mouth opening on each, then springs
+        c1, c2 = bump(t, 0.08, 0.4), bump(t, 0.44, 0.78)
+        sink = 0.45 * ramp(t, 0.02, 0.25) + 0.55 * ramp(t, 0.42, 0.62)
+        spring = ramp(t, 0.86, 1.0)
         down = sink * (1 - spring)
-        body(out, t=(0, -0.3 * down + 0.2 * spring, -0.1 * down), r=(9 * down - 20 * spring, 0, 0),
-             squash=0.2 * down - 0.05 * croak - 0.16 * spring)
-        braced(out, down, 1.3)
-        return out
+        croak = c1 + c2
+        lift = ramp(t, 0.93, 1.05)
+        return pose(t=(0, -0.3 * down + 0.05 * croak * down + 0.3 * spring, -0.1 * down + 0.1 * spring),
+                    r=(8 * down - 6 * croak * down + 12 * spring, 0, 0),
+                    squash=0.2 * down - 0.07 * croak - 0.17 * spring,
+                    hands={'R': (0.1 * lift, 0.35 * lift, -0.1 * lift), 'L': (-0.1 * lift, 0.35 * lift, -0.1 * lift)},
+                    feet={'R': (0, 0.08 * lift, 0), 'L': (0, 0.08 * lift, 0)},
+                    mouth=0.6 * croak * (1 - spring), puff=1.6 * croak, elbows=1.4)
 
-    def hop_air(t):                 # 0.6 s loop: stretched out, arms flung wide, legs trailing
-        out = {}
+    def hop_air(t):                 # 0.6 s loop: stretched out over you, arms flung wide, legs trailing
         f = wave(t, 0.6)
-        body(out, t=(0, 0.2, 0), r=(-16 + 3 * f, 0, 2 * wave(t, 0.6, 1.2)), squash=-0.12)
-        arms(out, r=(-25, 0, 62 + 5 * f), l=(-25, 0, -62 - 5 * f), fr=(-20, 0, 30), fl=(-20, 0, -30))
-        legs(out, r=(38 + 5 * f, 0, 12), l=(38 - 5 * f, 0, -12))
-        return out
+        g = wave(t, 0.6, 1.4)
+        return pose(t=(0, 0.25, 0.1), r=(14 + 2 * f, 0, 1.5 * g), squash=-0.13 + 0.01 * f,
+                    hands={'R': (0.5, 0.55 + 0.04 * g, 0.3), 'L': (-0.5, 0.55 - 0.04 * g, 0.3)},
+                    feet={'R': (0.1, 0.22 + 0.03 * f, -0.4), 'L': (-0.1, 0.22 - 0.03 * f, -0.4)})
 
-    def land(t):                    # 0.7 s: a heavy splat that wobbles back up
-        out = {}
-        hit = ramp(t, 0.0, 0.07)
-        rise = ramp(t, 0.12, 0.6)
+    def land(t):                    # 0.7 s: slams down flat, hands thrown wide, then heaves back up and settles
+        hit = ramp(t, 0.0, 0.06)
+        rise = ramp(t, 0.14, 0.5)
         flat = hit * (1 - rise)
-        wob = 0.05 * math.sin(t * 22) * rise * (1 - ramp(t, 0.45, 0.7))
-        body(out, t=(0, -0.32 * flat, 0), r=(8 * flat, 0, 0), squash=0.28 * flat + wob)
-        braced(out, flat, 1.5)
-        return out
+        over = bump(t, 0.3, 0.7) * 0.6
+        wob = math.sin((t - 0.14) * 26) * math.exp(-(t - 0.14) * 7) if t > 0.14 else 0.0
+        wide = hit * (1 - ramp(t, 0.3, 0.62))
+        hr, hl = bump(t, 0.3, 0.5), bump(t, 0.42, 0.62)       # each hand steps back in under it
+        return pose(t=(0, -0.34 * flat + 0.03 * over, 0.04 * flat), r=(9 * flat - 2 * over, 0, 1.5 * wob),
+                    squash=0.3 * flat + 0.05 * wob - 0.04 * over,
+                    hands={'R': (0.22 * wide, 0.1 * hr, 0.1 * wide), 'L': (-0.22 * wide, 0.1 * hl, 0.1 * wide)},
+                    elbows=1.5)
 
-    def swipe(t):                   # strike at 1.2 s: the arm on your right lifts out wide, then rakes low across to your left
-        out = {}
-        cock = ramp(t, 0.0, 0.9)
-        sweep = ramp(t, 1.2, 1.6)
-        settle = ramp(t, 1.65, 2.0)
-        body(out, t=(0.06 * cock - 0.12 * sweep * (1 - settle), -0.1 * cock * (1 - settle), 0.12 * sweep * (1 - settle)),
-             r=(6 * cock * (1 - settle), 22 * cock - 50 * sweep + 28 * settle, -7 * cock + 12 * sweep - 5 * settle),
-             squash=0.05 * cock * (1 - settle))
-        out_ = cock * (1 - settle)
-        raise_ = 74 * out_                                     # out to the side, hand low
-        swing = -165 * sweep * (1 - settle)                    # round the front, about the upright axis
-        q = mat_to_quat((Ry(swing) @ Rz(raise_))[:3, :3])
-        out['ArmR'] = {'Q': q}
-        out['ForeR'] = {'r': (0, 0, 20 * cock * (1 - sweep) - 12 * sweep * (1 - settle))}
-        a = 14 * out_
-        out['ArmL'] = {'r': (0, 0, -a)}; out['ForeL'] = {'r': (0, 0, 1.7 * a)}
-        legs(out, r=(0, 0, 6 * out_), l=(0, 0, -6 * out_))
-        return out
+    def swipe(t):                   # strike at 1.2 s: the arm on your right draws up and back, then rakes low across to your left
+        cock = ramp(t, 0.0, 0.85)
+        coil = ramp(t, 0.85, 1.15) * 0.15                      # a last small draw-back before it goes
+        sweep = ramp(t, 1.17, 1.5) ** 0.8 if t > 1.17 else 0.0
+        settle = ramp(t, 1.6, 2.0)
+        held = (cock + coil) * (1 - sweep)
+        thru = sweep * (1 - settle)
+        ang = math.radians(-10 + 190 * sweep)                   # round the front: 0 = out to your right, 90 = at you
+        rake = np.array([1.25 * math.cos(ang) + 0.1, 0.42 - 0.12 * math.sin(ang), 1.2 * math.sin(ang) + 0.1])
+        up = np.array([1.55, 1.9, 0.15])
+        rest_hand = hand_px['R']
+        tgt = rest_hand + ((up - rest_hand) * held if sweep <= 0 else (rake - rest_hand)) * (1 - settle)
+        tremble = 0.015 * wave(t, 0.1) * cock * (1 - sweep)
+        return pose(t=(-0.08 * held + 0.1 * thru, -0.08 * held - 0.12 * thru, -0.06 * held + 0.16 * thru),
+                    r=(-3 * held + 9 * thru, 14 * held - 15 * thru, -8 * held + 8 * thru),
+                    squash=-0.03 * held + 0.07 * thru,
+                    hands={'R': tuple(tgt - rest_hand + np.array([0, tremble, 0])),
+                           'L': (0, 0.07 * bump(t, 1.62, 1.85), 0)},
+                    feet={'R': (0, 0, 0.14 * thru), 'L': (0, 0, 0.14 * thru)})
 
-    def stunned(t):                 # 1.2 s loop: slumped and swaying
-        out = {}
-        w_ = wave(t, 1.2)
-        body(out, t=(0.03 * w_, -0.16, 0.05), r=(11 + 2 * wave(t, 0.6), 0, 6 * w_), squash=0.1 + 0.015 * wave(t, 0.6))
-        braced(out, 0.55, 1.2)
-        return out
+    def stunned(t):                 # 1.2 s loop: slumped over its hands, rolling round
+        a = math.tau * t / 1.2
+        return pose(t=(0.05 * math.sin(a), -0.2 + 0.015 * math.sin(2 * a), 0.06 + 0.04 * math.cos(a)),
+                    r=(12 + 3 * math.cos(a), 0, 7 * math.sin(a)), squash=0.11 + 0.015 * math.sin(2 * a), elbows=1.3,
+                    puff=0.5 + 0.5 * wave(t, 0.4))
 
     anims = [Anim('idle', 2.4, idle, fps=30), Anim('walk', 0.9, walk, fps=30), Anim('tongue', 1.6, tongue, fps=30),
              Anim('hop_windup', 1.1, hop_windup, fps=30), Anim('hop_air', 0.6, hop_air, fps=30),
