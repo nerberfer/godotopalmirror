@@ -1,8 +1,7 @@
 extends "res://tools/qa/combo_beat_test.gd"
 ## The combo beat (ComboGroove): runs combo_beat_test's "timed" and "mixed" bots and prints every
-## tick and drum sound with its time, so the layers (kick and hats from the 2nd tick,
-## bass from the 3rd, snare from the 4th), the in-key tick notes and the break while a move is primed can
-## be read off. Usage: godot --headless --path . -s tools/qa/groove_test.gd
+## tick and drum sound with its time, so the layers (the ladder in COMBO_BEAT.md), the in-key tick
+## notes and the clock's downbeats can be read off. Usage: godot --headless --path . -s tools/qa/groove_test.gd
 var _hooked := false
 var _clock := 0.0
 
