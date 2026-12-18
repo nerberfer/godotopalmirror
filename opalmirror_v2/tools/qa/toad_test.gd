@@ -156,11 +156,11 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if _hop_t > 0 and _f == _hop_t + 6:
 		var hop = _e.state_machine.get_node("Hop")
-		var r0: Vector3 = hop._rune.global_position
+		var r0: Vector3 = hop._target
 		_p.global_position += _side() * 2.0
 		hop.process(0.0)
-		var moved: float = hop._rune.global_position.distance_to(r0)
-		_check("the hop's rune follows you during the wind-up", is_instance_valid(hop._rune) and moved > 1.5, "moved %.2f" % moved)
+		var moved: float = hop._target.distance_to(r0)
+		_check("the hop's landing spot follows you during the wind-up (no rune drawn)", moved > 1.5 and hop.get("_rune") == null, "moved %.2f" % moved)
 		return false
 	if _hop_t > 0 and _f > _hop_t + 6 and not _stepped:
 		var hop = _e.state_machine.get_node("Hop")

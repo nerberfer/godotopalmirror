@@ -566,22 +566,20 @@ def toad_leaper():
                     feet={'R': (0, fry, frz, -160 * fry), 'L': (0, fly, flz, -160 * fly)},
                     puff=0.5 + 0.5 * wave(t, 0.45))
 
-    def tongue(t):                  # strike at 1.0 s: draws back with the mouth creeping open, lunges mouth-first, holds the pull
-        rear = ramp(t, 0.0, 0.8)
-        snap = ramp(t, 0.93, 1.02) ** 0.7 if t > 0.93 else 0.0
-        over = bump(t, 1.0, 1.25)                              # carries a little past, then settles
-        back = ramp(t, 1.3, 1.6)
-        quiver = wave(t, 0.11) * rear * (1 - snap)
-        held = rear * (1 - snap)
-        fwd = snap * (1 - back)
-        gape = max(0.18 * ramp(t, 0.0, 0.25) + 0.3 * ramp(t, 0.25, 0.9), snap) * (1 - ramp(t, 1.38, 1.58))
-        return pose(t=(0, 0.04 * held - 0.04 * fwd, -0.14 * held + (0.24 + 0.05 * over) * fwd),
-                    r=(-5 * held + 7 * fwd, 0, 0.4 * quiver), squash=-0.03 * held + 0.05 * fwd,
-                    chest=(-12 * held + (16 + 5 * over) * fwd, 0, 0.5 * quiver),
-                    chest_t=(0, 0.05 * held - 0.02 * fwd, -0.08 * held + (0.14 + 0.05 * over) * fwd),
-                    swell=0.03 * held + 0.004 * quiver - 0.01 * fwd,
-                    feet={'R': (0, 0, 0.1 * fwd), 'L': (0, 0, 0.1 * fwd)},
-                    mouth=gape + 0.04 * quiver, puff=held * 1.5)
+    def tongue(t):                  # strike at 1.0 s. Drayton, Dec 18 2026: the wind-up is only the toad stopping and opening its mouth
+        still = ramp(t, 0.0, 0.2)                              # settles onto its hands and holds still
+        gape = ramp(t, 0.1, 0.85)                              # the mouth opens wide, slowly, over the whole wind-up
+        fire = bump(t, 0.97, 1.12)                             # the tongue leaving kicks the head forward a touch
+        out = ramp(t, 0.97, 1.02) * (1 - ramp(t, 1.42, 1.6))   # mouth held wide while the tongue is out, shut once it's back
+        back = bump(t, 1.4, 1.6)                               # a gulp as it comes home
+        held = still * (1 - ramp(t, 1.42, 1.6))
+        quiver = wave(t, 0.13) * gape * (1 - out)
+        return pose(t=(0, -0.03 * held, 0.03 * fire - 0.02 * back),
+                    r=(-2.5 * held * gape + 3 * fire, 0, 0), squash=0.02 * held - 0.03 * fire,
+                    chest=(-5 * held * gape + 6 * fire - 3 * back, 0, 0.3 * quiver),
+                    chest_t=(0, 0.02 * held * gape, 0.03 * fire),
+                    swell=0.03 * gape * (1 - out) + 0.003 * quiver,
+                    mouth=max(0.85 * gape * (1 - ramp(t, 1.42, 1.6)), out), puff=1.4 * gape * (1 - out) + 0.8 * back)
 
     def hop_windup(t):              # launch at 1.0 s: sinks in two croaks, mouth opening on each, then springs
         c1, c2 = bump(t, 0.08, 0.4), bump(t, 0.44, 0.78)
