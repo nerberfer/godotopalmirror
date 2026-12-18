@@ -88,6 +88,11 @@ const CARRY_MAX := 6                       # beats the groove plays on by itself
 const CARRY_DB := -3.0                     # its kick and snare against a real tick's
 const CARRY_NEAR := 0.3                    # x the beat: a tick this soon after a carried beat doesn't strike the drums again
 const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
+# Drayton, Dec 18 2026: on fast weapons the music sounded "very frantic, especially the high hats".
+# The quarter-beat layers (fast hats, the arpeggio, the primed roll) pack into short beats, so they
+# only play while a quarter is at least this long. Measured string paces (timed bot): sickle 1.06 s
+# (quarters 0.27 s: dropped), spear 1.32, hatchet 1.37, pick 1.50, mace 1.64 (kept)
+const QUARTER_MIN := 0.3
 
 var primed := false                        # set by MeleeCombo every frame: a move is primed
 var _beat := 0.0                           # s: the weapon's beat at the last tick (0 = no groove going)
@@ -308,17 +313,17 @@ func _process(delta: float) -> void:
 		if h >= _beat - HAT_STOP:
 			# past where the next tick was due: only the break's quiet roll, on quarters, while
 			# a move is primed
-			if primed and i % 2 == 0:
+			if primed and i % (2 if _quarters() else 4) == 0:
 				Sfx.play("groove_hat", -6.0)
 			continue
 		if _rung >= HAT_FROM and i == 4:
 			Sfx.play("groove_hat")
-		elif _rung >= FAST_FROM and (i == 2 or i == 6):
+		elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
 			Sfx.play("groove_hat", -5.0)
 		var c: Array = _chord()
 		if _rung >= PLUCK_FROM and i == 4:
 			Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
-		elif _rung >= ARP_FROM and (i == 2 or i == 6):
+		elif _rung >= ARP_FROM and (i == 2 or i == 6) and _quarters():
 			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
 		if _rung >= TOM_FROM and i >= 6:
 			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
@@ -376,8 +381,13 @@ func _idle_step(delta: float) -> void:
 				Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))
 		elif i == 4:
 			Sfx.play("groove_hat", IDLE_HAT_DB)
-		elif _rung >= FAST_FROM and (i == 2 or i == 6):
+		elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
 			Sfx.play("groove_hat", IDLE_FAST_DB)
+
+
+## A quarter of the beat is long enough for the quarter-beat layers (QUARTER_MIN).
+func _quarters() -> bool:
+	return _sub * 2.0 >= QUARTER_MIN
 
 
 ## The fight is over (or went quiet too long): two falling toms and a few fading hats, not a cut.
