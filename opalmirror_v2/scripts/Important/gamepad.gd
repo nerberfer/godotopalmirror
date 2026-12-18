@@ -46,7 +46,7 @@ const BINDS := {
 	"quit": [JOY_BUTTON_START],
 	"restart": [JOY_BUTTON_Y],
 	"salvage": [JOY_BUTTON_Y],          # in the inventory (paused, so it never drinks)
-	"reforge": [JOY_BUTTON_RIGHT_SHOULDER],
+	"reforge": [JOY_BUTTON_RIGHT_STICK],  # (LB / RB step the inventory's tabs)
 }
 const LOOK_DEAD := 0.12
 
@@ -298,7 +298,7 @@ func _process(delta: float) -> void:
 	_button(d, JOY_BUTTON_A, func(on): _click(MOUSE_BUTTON_LEFT, on))
 	_button(d, JOY_BUTTON_X, func(on): _click(MOUSE_BUTTON_RIGHT, on))
 	_button(d, JOY_BUTTON_B, func(on): _action("quit", on))
-	_button(d, JOY_BUTTON_LEFT_SHOULDER, func(on): _key(KEY_SHIFT, on))
+	_button(d, JOY_BUTTON_LEFT_STICK, func(on): _key(KEY_SHIFT, on))
 	# triggers: the mouse wheel where the cursor is (LT up, RT down)
 	var wheel := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
 	if absf(wheel) > 0.3:
@@ -326,7 +326,7 @@ func _button(d: int, b: JoyButton, fn: Callable) -> void:
 func _release_all() -> void:
 	if _prev.get(JOY_BUTTON_A, false):
 		_click(MOUSE_BUTTON_LEFT, false)
-	if _prev.get(JOY_BUTTON_LEFT_SHOULDER, false):
+	if _prev.get(JOY_BUTTON_LEFT_STICK, false):
 		_key(KEY_SHIFT, false)
 	_prev.clear()
 
@@ -443,8 +443,18 @@ func _collect(n: Node, out: Array) -> void:
 			for r: Rect2 in c.pad_targets():
 				out.append([c, xf * r])
 			return
-		if _selectable(c):
-			out.append([c, _screen_rect(c)])
+		var inner: Array = []
+		for ch in n.get_children():
+			_collect(ch, inner)
+		# A backdrop or a panel that only holds other targets is empty space, not a target.
+		var vp := get_tree().root.get_visible_rect()
+		var r := _screen_rect(c)
+		var huge := r.size.x >= vp.size.x * 0.6 and r.size.y >= vp.size.y * 0.6
+		var plain := not (c is BaseButton or c is Range)
+		if _selectable(c) and not huge and not (plain and not inner.is_empty()):
+			out.append([c, r])
+		out.append_array(inner)
+		return
 	for ch in n.get_children():
 		_collect(ch, out)
 
@@ -571,7 +581,9 @@ func _track_selection() -> void:
 
 
 func _draw_ring() -> void:
-	if _sel_ctrl == null:
+	# Only inventory slots get the outline (Drayton, Dec 18 2026): other controls show
+	# the selection through their own hover state.
+	if _sel_ctrl == null or not (_sel_ctrl is InvSlot):
 		return
 	var r := _sel_rect.grow(1.0)
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)

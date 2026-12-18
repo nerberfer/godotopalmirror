@@ -69,6 +69,14 @@ func _input(event: InputEvent) -> void:
 		if ScrollText.wheel(_tip, event):
 			get_viewport().set_input_as_handled()
 			return
+	# controller: LB / RB step through the character sheet tabs
+	if event is InputEventJoypadButton and event.pressed \
+			and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		var ids: Array = TABS.map(func(t): return t[0])
+		var step := 1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1
+		_set_tab(ids[posmod(ids.find(_tab) + step, ids.size())])
+		get_viewport().set_input_as_handled()
+		return
 	# Shift unfolds the item details (descriptions, how-tos) while held
 	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
 		if _hover and _hover.item != null:
