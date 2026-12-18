@@ -3,7 +3,8 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/toad_test.gd
 ##   setup:     wind-ups, dodges, poise 3, a hidden throat weak spot
 ##   committed: a combo hold doesn't cut the tongue's wind-up; it does cut the swipe's
-##   tongue:    standing in its line you're hit and pulled; sliding (crouched) under it is a counter
+##   tongue:    a sideways lash at head height: standing you're hit and pulled, a sidestep doesn't
+##              clear it, sliding (crouched) under it is a counter
 ##   chain:     after the tongue it can go straight into a committed hop; without it the throat opens
 ##   swipe:     a marker from the start; a step back doesn't clear it; jumping it counters, then
 ##              it skips back; dashing out of the marker is an evade
@@ -43,6 +44,17 @@ func _place(dist: float) -> void:
 
 func _state() -> String:
 	return String(_e.state_machine.current_state.name) if _e.state_machine.current_state else ""
+
+
+## Run the tongue's wind-up (unless it has fired already) and its whole lash.
+func _lash(tongue, wind := true) -> void:
+	if wind:
+		tongue.process(1.1)                          # wind-up over: it locks
+		tongue.process(0.3)                          # and fires (toad_tongue sounds here)
+	for i in 60:
+		if tongue._phase != tongue.Phase.WHIP:
+			break
+		tongue.process(0.02)
 
 
 func _reset() -> void:
@@ -89,7 +101,7 @@ func _physics_process(_delta: float) -> bool:
 		var tongue = sm.get_node("Tongue")
 		var hop = sm.get_node("Hop")
 		var swipe = sm.get_node("Swipe")
-		_check("setup", is_equal_approx(tongue.windup, 1.2) and tongue.committed and tongue.dodged_by == ["dash", "slide"]
+		_check("setup", is_equal_approx(tongue.windup, 1.2) and tongue.committed and tongue.dodged_by == ["slide"]
 				and is_equal_approx(hop.windup, 1.2) and hop.dodged_by == ["jump", "dash"] and not hop.committed
 				and is_equal_approx(swipe.windup, 1.2) and swipe.dodged_by == ["jump"]
 				and is_equal_approx(_e.poise, 3.0) and not _e.exposed(),
@@ -111,26 +123,40 @@ func _physics_process(_delta: float) -> bool:
 		_e._hold_cd = 0.0
 		return false
 	if _f == 90:
-		# tongue, standing in its line: hit and pulled
+		# the tongue lashes across at head height: standing, you're caught and pulled
 		_reset()
 		_place(4.0)
 		_e.state_machine.transition_to("Tongue")
 		var tongue = _e.state_machine.get_node("Tongue")
-		tongue.process(1.1)                          # wind-up over: it locks
-		tongue.process(0.3)                          # and fires (toad_tongue sounds here)
-		tongue._track()
 		var hp0: float = _p.health_component.health
-		tongue._check_hit(tongue._len)
-		_check("standing in the tongue's line: hit and pulled", _p.health_component.health < hp0 and _p.velocity.length() > 3.0,
+		_lash(tongue)
+		_check("standing in the tongue's lash: hit and pulled", _p.health_component.health < hp0 and _p.velocity.length() > 3.0,
 				"damage %.1f pull %.1f len %.1f" % [hp0 - _p.health_component.health, _p.velocity.length(), tongue._len])
+		# a step to the side after it locks doesn't clear a sweep
+		_reset()
+		_place(4.0)
+		tongue.exit()
+		tongue.enter()
+		hp0 = _p.health_component.health
+		tongue.process(1.1)
+		tongue.process(0.3)
+		var side: Vector3 = _fwd().cross(Vector3.UP).normalized()
+		_p.global_position += side * 2.4
+		_lash(tongue, false)
+		_check("a sidestep doesn't clear the lash", _p.health_component.health < hp0,
+				"damage %.1f" % (hp0 - _p.health_component.health))
+		_p.global_position -= side * 2.4
 		# crouched (slid) under it, the slide just before: a counter, no damage
 		_reset()
+		_place(4.0)
+		tongue.exit()
+		tongue.enter()
+		tongue.process(1.1)
+		tongue.process(0.3)
 		_p._set_low(true)
 		_m.movement("slide")
-		tongue._under = false
-		tongue._hit = false
 		hp0 = _p.health_component.health
-		tongue._check_hit(tongue._len)
+		_lash(tongue, false)
 		_check("sliding under the tongue: a counter", _p.health_component.health == hp0 and _m._counter_kind == "slide" and _m.armed,
 				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 		_p._set_low(false)
