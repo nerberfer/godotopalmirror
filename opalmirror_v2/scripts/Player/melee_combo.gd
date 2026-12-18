@@ -1254,6 +1254,8 @@ func _start_step() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_swing_cam()
+	Sfx.groove.primed = armed and Game.combo_groove   # the combo beat breaks into a roll while a move is primed
+	Sfx.groove.alive = Game.combo_groove and (armed or (phase != "" and phase != "ret"))   # ...and plays on through an Encore
 	_roll = move_toward(_roll, 0.0, delta * 0.9)
 	var want := _roll if Game.settings.screen_shake else 0.0
 	if player and player.camera and want != _roll_applied:
@@ -1321,7 +1323,11 @@ func _physics_process(delta: float) -> void:
 		_tick_streak = streak
 		# an Encore-able finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
 		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
-		Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
+		if Game.combo_groove:
+			# the combo beat: the tick climbs the music's scale and brings the drums in (ComboGroove)
+			Sfx.groove.tick(_tick_n, _is_last(), _beat_len() / maxf(_speed, 0.01), 1.5 if finisher_next() else 0.0)
+		else:
+			Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
 		_tick_n += 1
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)

@@ -37,10 +37,11 @@ const GRIP_ROLL := -35.0
 const ARM_BASIS := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const ARM_ROT := Vector3(38, -8, -12)
 const ARM_DEPTH := 1.1
-# the grab: while the hook is out the left hand supinates (rolls palm-up about the forearm) and closes on the rope
+# the grab: while the hook is out the left hand rolls thumb-up about the forearm and closes on the rope like a
+# hilt, the rope leaving past the thumb toward the target (Drayton, Dec 18 2026; palm-up, 70, looked unnatural)
 const ARM_AXIS := Vector3(0.18, -0.42, -1.0)    # the forearm in the launcher model (hands_rig ARM_D)
 const ARM_WRIST := Vector3(0.03, -0.006, -0.04) # ... through the wrist
-const SUPINATE := 70.0                          # how far it rolls (deg)
+const SUPINATE := 35.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
 const GRAB_OUT := 3.5                           # letting go is slower
 const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
@@ -69,14 +70,15 @@ var _shield_root: Node3D           # posed each frame
 var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
-var _hook: Node3D
+var _hook: Node3D                  # the docked hook shown: the equipped hook's model
+var _hooks := {}                   # hook type -> its docked model (Hook_<type> in the launcher model)
 var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
 var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
-var _wrap: Node3D                  # RopeWrap: the rope round the open hand into the palm, as the hook fires
 var _arm: Node3D                   # the launcher model (turned by the grab)
 var _glove: Node3D                 # Glove: the open hand; GloveGrip: closed round the rope
 var _glove_grip: Node3D
 var _rope_grip: Node3D             # RopeGrip: the rope through the closed hand
+var _rope_mat: StandardMaterial3D   # GrappleLine's rope look, on the rope in the hand
 var _eye_grip: Node3D              # RopeEyeGrip: where the world rope takes over from RopeGrip
 var grab := 0.0                    # 0 open .. 1 turned and closed on the rope
 var has_shield := false
@@ -335,7 +337,7 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 	var rk := relax * relax * (3.0 - 2.0 * relax)
 	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler((ARM_ROT + RELAX_ROT * rk) * (PI / 180.0)) * ARM_BASIS
 	if _arm:
-		# roll palm-up about the forearm, through the wrist
+		# roll thumb-up about the forearm, through the wrist
 		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk + RELAX_TWIST * rk * (1.0 - gk)))
 		_arm.transform = Transform3D(b, ARM_WRIST - b * ARM_WRIST)
 	# closed on the rope, or a loose fist at ease; open only while aimed and ready
@@ -345,8 +347,6 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 	if _glove and _glove_grip:
 		_glove.visible = not closed
 		_glove_grip.visible = closed
-	if _wrap:
-		_wrap.visible = hook_out and not closed
 	if _rope_grip:
 		_rope_grip.visible = hook_out and closed
 
@@ -359,9 +359,9 @@ func _build_left() -> void:
 	for c in _arm_root.get_children():
 		c.queue_free()
 	_hook = null
+	_hooks = {}
 	_eye = null
 	_hook_eye = null
-	_wrap = null
 	_arm = null
 	_glove = null
 	_glove_grip = null
@@ -382,20 +382,55 @@ func _build_left() -> void:
 			for n in [_glove_grip, _rope_grip]:
 				if n:
 					n.visible = false
-			_hook = arm.find_child("Hook", true, false)
+			for n in arm.find_children("Hook_*", "", true, false):
+				_hooks[String(n.name).trim_prefix("Hook_")] = n
+			var h = Game.equipped.get("hook")
+			show_hook(h.type if h != null else "claw")
 			_eye = arm.find_child("RopeEye", true, false)
 			_hook_eye = arm.find_child("HookEye", true, false)
-			_wrap = arm.find_child("RopeWrap", true, false)
-			if _wrap:
-				_wrap.visible = false
+			_match_rope()
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
 func rope_eye_frac():
 	if not (has_arm and _arm_root.visible and _eye and w3d.cam):
 		return null
-	var e := _eye_grip if _eye_grip and _rope_grip and _rope_grip.visible else _eye
-	return w3d.cam.unproject_position(e.global_position) / Vector2(w3d.size)
+	# open hand: the rope leaves the launcher where the hook sat, sliding to the top of the fist as it closes
+	var p := _eye.global_position
+	if _eye_grip:
+		p = p.lerp(_eye_grip.global_position, smoothstep(0.0, GRAB_CLOSE, grab))
+	return w3d.cam.unproject_position(p) / Vector2(w3d.size)
+
+
+## The rope in the hand wears the world rope's material (GrappleLine: the same bands, tinted by the equipped
+## chain), so it doesn't change colour where the world rope takes over (Drayton, Dec 18 2026).
+func _match_rope() -> void:
+	if _rope_mat == null:
+		_rope_mat = StandardMaterial3D.new()
+		_rope_mat.albedo_texture = GrappleLine._rope_texture()
+		_rope_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_rope_mat.roughness = 0.85
+		_rope_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ch = Game.equipped.get("chain")
+	_rope_mat.albedo_color = GrappleLine.CHAIN_COLORS.get(ch.type if ch != null else "", GrappleLine.CHAIN_COLORS.rope)
+	for n in [_rope_grip]:
+		if n == null:
+			continue
+		var found: Array = [n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)
+		for mi in found:
+			(mi as MeshInstance3D).material_override = _rope_mat
+
+
+## Show the docked model for this hook type (ItemDB.HOOKS id; the claw if it has none).
+func show_hook(hook_type: String) -> void:
+	var want: Node3D = _hooks.get(hook_type, _hooks.get("claw"))
+	for n in _hooks.values():
+		if n != want:
+			(n as Node3D).visible = false
+	if want and want != _hook:
+		want.visible = _hook.visible if _hook else true
+	_hook = want
+	_match_rope()
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).

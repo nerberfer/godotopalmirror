@@ -1,0 +1,214 @@
+class_name ComboGroove
+extends Node
+## The combo beat (Drayton, Dec 18 2026; a trial: Game.combo_groove, F1 Style tab, turns it off).
+## The music bed has no drums or pulse of its own (audio/music/dungeon_bed.ogg, G Phrygian, made by
+## tools/audio/make_groove.py); a melee string plays the beat over it. Nothing here runs on a
+## clock: every kick, snare and bass note is fired by a combo tick (the click moment of a swing
+## that can chain, MeleeCombo), so the groove follows the weapon's own beat and can't drift.
+##   - the tick itself climbs the bed's scale instead of half steps (combo_tick_N is N half steps
+##     above A, so playing in key is only a choice of file)
+##   - layers join with the string's length. The first few are front-loaded (Drayton: the average
+##     string is 3-5 moves, so it has to feel like something early) and more keep arriving so a
+##     long string sounds better and better:
+##       1st tick  kick
+##       2nd       bass (the chord sounding in the bed), hats between ticks
+##       3rd       snare on every other tick
+##       4th       faster hats
+##       5th       a square-wave pluck on the off-beat (a chord note), an arpeggio from the 7th
+##       6th       a two-tom pickup into the next tick
+##       8th       a held root-and-fifth stab on every tick
+##   - the tick itself fades out as the drums take over (Drayton: the dings overpowered the rest,
+##     and with the kick landing on the click moment they aren't needed to teach the timing; the
+##     timing hint under the reticle does that): TICK_DB on the 1st tick, TICK_FADE lower on the
+##     2nd, silent from the 3rd (TICK_UNTIL). An Encore-able finisher keeps its ba-ding, quieter:
+##     it is the only sound that says this finisher can loop. No crash on it (Drayton: it broke
+##     up the beat awkwardly)
+##   - hats run on the string's own pace from the last tick and stop before the next one is due,
+##     so a string that ends just stops. The pace is measured (the median gap between this
+##     string's ticks): the moveset's "beat" is shorter than real chained swings, which the 3D
+##     strike stretch slows (hatchet: 0.8 s on paper, about 1.3 s between ticks)
+##   - nothing follows a finisher's tick unless a move primes the Encore
+##   - while a move is primed (MeleeCombo.armed: a special or counter waiting for the click, which
+##     can come any time in ARM_TIME) the beat breaks into a quiet hat roll, and the special's own
+##     tick starts the groove again as a new downbeat. Specials and counters are NOT moved onto
+##     the beat (snapping them to half beats would delay them after the click: Drayton asked what
+##     that costs and it wasn't taken)
+
+const BED := "res://audio/music/dungeon_bed.ogg"
+const BED_DB := -11.0
+const BED_LIFT := 7.0                      # dB the bed comes up while a string is going (fights drowned it)
+const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
+const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
+const LIFT_UP := 6.0                       # dB/s up
+const LIFT_DOWN := 1.5                     # dB/s down
+const KEY := 10                            # G, in half steps above A
+const SCALE := [0, 1, 3, 5, 7, 8, 10]      # Phrygian
+const BASS_ROOT := -2                      # the bed's root (G2) against the bass sample (A2), half steps
+const CHORD_ROUND := 43.5                  # s: the bed's chord round (it plays twice in the loop)
+## start (s), root and top note (half steps above the bed's root) of each chord in the round
+## start (s) and the three notes (half steps above the bed's root) of each chord in the round
+const CHORDS := [[0.0, 0, 3, 7], [10.0, 1, 5, 8], [16.5, 0, 3, 7], [24.5, 5, 8, 12], [32.0, 7, 10, 13], [38.0, 1, 5, 8]]
+const KICK_FROM := 1                       # the tick in the string (1 = first) each layer joins at
+const BASS_FROM := 2
+const HAT_FROM := 2
+const SNARE_FROM := 3
+const FAST_FROM := 4
+const PLUCK_FROM := 5
+const TOM_FROM := 6
+const ARP_FROM := 7
+const STAB_FROM := 8
+const TICK_DB := -5.0                      # the tick against its level without the groove
+const TICK_FADE := -6.0                    # more off the 2nd tick
+const TICK_UNTIL := 2                      # the last tick in a string that still sounds
+const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
+const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
+const CARRY_MAX := 6                       # beats the groove plays on by itself through an Encore, at most
+const CARRY_DB := -3.0                     # its kick and snare against a real tick's
+const CARRY_NEAR := 0.3                    # x the beat: a tick this soon after a carried beat doesn't strike the drums again
+const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
+
+var primed := false                        # set by MeleeCombo every frame: a move is primed
+var _beat := 0.0                           # s: the weapon's beat at the last tick (0 = no groove going)
+var _since := 0.0                          # s since the last tick
+var _hat_i := 1                            # next eighth of the beat after the last tick (1..7)
+var _sub := 0.0                            # s: an eighth of the beat
+var _n := 0                                # the last tick's place in its string (1 = first)
+var _fin := false                          # the last tick was a finisher's: no hats unless a move primes the Encore
+var _gap := 99.0                           # s since the last tick, whether or not a groove is going
+var _gaps: Array[float] = []               # this string's gaps between ticks (its pace)
+var _lift := 0.0                           # dB the bed is lifted right now
+var alive := false                         # set by MeleeCombo every frame: a swing is still playing or a move is primed
+var _carry := 0                            # beats played on through an Encore since the finisher's tick
+var _enc := false                          # a move was primed after the finisher: the Encore is on its way
+var _held := false                         # the soft kick that holds the pulse through a primed wait has played
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+## A string is playing the beat (from its first tick until LIFT_HOLD after its last).
+func playing() -> bool:
+	return Game.combo_groove and _gap < LIFT_HOLD
+
+
+## The tick's note for the nth tick (0 = first) of a string: a step of the bed's scale.
+static func note(n: int) -> int:
+	return (KEY + int(SCALE[n % SCALE.size()])) % 12
+
+
+## A combo tick: `n` ticks came before it in this string, `beat` is the weapon's beat in seconds.
+## `base_vol` is the tick's own volume offset without its streak rise.
+func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
+	if encore:
+		Sfx.play("combo_encore_%d" % note(n), base_vol + ENCORE_DB)
+	elif n < TICK_UNTIL:
+		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
+	if n == 0 or n != _n:
+		_gaps.clear()                               # a new string
+	elif _gap < beat * GAP_MAX and not _fin:
+		_gaps.append(_gap)                          # (not the wait through an Encore: that isn't the pace)
+	if not _gaps.is_empty():
+		var g := _gaps.duplicate()
+		g.sort()
+		beat = maxf(beat, g[int(g.size() / 2.0)])
+	# the groove carried the beat through an Encore and just played one: this tick lands on top of
+	# it, so it only re-anchors the beat (two kicks a moment apart would be a stumble)
+	var doubled := _fin and _carry > 0 and _beat > 0.0 and _since < _beat * CARRY_NEAR
+	_carry = 0
+	_enc = false
+	_gap = 0.0
+	_n = n + 1
+	_fin = encore
+	_beat = beat
+	_since = 0.0
+	_hat_i = 1
+	_held = false
+	_sub = beat / 8.0
+	if doubled:
+		return
+	_strike(n, 0.0)
+
+
+## The drums and bass that land on a beat: a real tick's, or one carried through an Encore.
+func _strike(n: int, vol: float) -> void:
+	var c: Array = _chord()
+	if _n >= KICK_FROM:
+		Sfx.play("groove_kick", vol)
+	if _n >= BASS_FROM:
+		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if n % 2 == 1 else c[3])))
+	if _n >= SNARE_FROM and n % 2 == 0:
+		Sfx.play("groove_snare", vol)
+	if _n >= STAB_FROM:
+		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
+
+
+static func _semi(half_steps: int) -> float:
+	return pow(2.0, half_steps / 12.0)
+
+
+## The chord sounding in the bed right now (the first one if the bed isn't playing).
+func _chord() -> Array:
+	var t := fmod(Sfx.bed_position(), CHORD_ROUND)
+	var c: Array = CHORDS[0]
+	for ch in CHORDS:
+		if float(ch[0]) <= t:
+			c = ch
+	return c
+
+
+func _process(delta: float) -> void:
+	_gap += delta
+	# the music comes up a little while you fight, so the sounds of the fight don't bury it, and
+	# settles back after (Drayton: you lose track of the music mid fight, but it shouldn't be
+	# annoyingly loud)
+	var want := BED_LIFT if playing() else 0.0
+	if want != _lift:
+		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
+		Sfx.bed_lift(_lift)
+	if _beat <= 0.0:
+		return
+	_since += delta
+	if _fin and primed:
+		_enc = true
+	while _since >= _hat_i * _sub:
+		var i := _hat_i                            # which eighth of the beat (4 = the off-beat)
+		var h := i * _sub
+		_hat_i += 1
+		if _fin and not _enc:
+			continue                                # a finisher nothing follows ends on its own hit
+		if h >= _beat - HAT_STOP:
+			# past where the next tick was due: only the break's quiet roll, on quarters, while
+			# a move is primed
+			if primed and i % 2 == 0:
+				Sfx.play("groove_hat", -6.0)
+			continue
+		if _n >= HAT_FROM and i == 4:
+			Sfx.play("groove_hat")
+		elif _n >= FAST_FROM and (i == 2 or i == 6):
+			Sfx.play("groove_hat", -5.0)
+		var c: Array = _chord()
+		if _n >= PLUCK_FROM and i == 4:
+			Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
+		elif _n >= ARP_FROM and (i == 2 or i == 6):
+			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
+		if _n >= TOM_FROM and i >= 6:
+			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
+	# an Encore-able finisher: the groove plays on at the string's pace through the move and its
+	# special's swing, until that special's tick takes the beat back (Drayton, Dec 18 2026: an
+	# Encore stopped everything else and ruined the flow of the beat)
+	if _fin and _since >= _beat:
+		if alive and _enc and _carry < CARRY_MAX:
+			_carry += 1
+			_since -= _beat
+			_gap = minf(_gap, _since)                   # the string is still playing: keep the bed up
+			_hat_i = 1
+			_strike(_n - 1 + _carry, CARRY_DB)
+		else:
+			_beat = 0.0
+		return
+	if primed and not _held and _since >= _beat and _n >= KICK_FROM:
+		_held = true
+		Sfx.play("groove_kick", -6.0)               # where the next beat would have been
+	if _since > _beat and not primed:
+		_beat = 0.0                                 # no tick came: the string is over

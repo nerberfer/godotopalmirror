@@ -7,7 +7,8 @@ fused by a voxel remesh and smoothed, so the fingers grow out of the hand and no
 plates, rivets, collars, cage, rail, spring, bolts) are bevelled and seated on that surface.
 
 Same hand space and node layout as hands_rig.py (the game's Offhand3D poses them the same way):
-  hand_grappler_l.glb  HandL > Fist (open launcher hand and the whole launcher forearm), Hook (the docked hook)
+  hand_grappler_l.glb  HandL > Fist (open launcher hand and the whole launcher forearm), Hook_<type> (the docked
+                       hook for each hook item: claw, harpoon, snare, grapnel; the game shows the equipped one)
   hand_grappler_r.glb  HandR > Fist (the fist round the weapon's grip), Forearm (past the wrist, pivoting there)
 Grip along +Y through the origin, knuckles +Z, back of the hand +X, forearm along ARM_D from WRIST.
 
@@ -29,6 +30,8 @@ from glb_kit import Mesh, Node, write_glb          # noqa: E402
 import hands_rig as hr                             # noqa: E402
 
 HOOK_SCALE = 0.8
+# the docked hook for each hook item (ItemDB.HOOKS) besides the claw: hook_options.py functions, picked by Drayton
+HOOK_MODELS = {'harpoon': 'harpoon_whaler', 'snare': 'snare_fork', 'grapnel': 'grapnel_anchor'}
 OUT = 0.0035                     # outline width, as the other hands
 ARM_D = hr.ARM_D
 WRIST = hr.WRIST
@@ -667,11 +670,25 @@ def hand_shell(fist, mats, idx, gtop=None):
 
 
 def rope_mesh(name, pts, M):
+    """The rope in the hand, made to pass for the world rope it joins (GrappleLine): no outline, and the same UVs
+    (once round the tube, one twist of the strands every ROPE_TWIST along it), so the game can put the world rope's
+    banded material on it (Offhand3D._rope_mat)."""
     bm = bmesh.new()
-    tube(bm, pts, [ROPE_R] * len(pts), sides=8, mat=0)
-    ob = new_obj('rope', bm, ['rope'])
-    smooth_shade(ob, 70)
-    return to_mesh([ob], name, M, ['rope'])
+    rings = tube(bm, pts, [ROPE_R] * len(pts), sides=ROPE_SIDES, mat=0, caps=False)
+    rings = [[np.array(v.co) for v in r] for r in rings]
+    bm.free()
+    m = Mesh(name, outline=0.0, smooth=True)
+    mat = M['rope']
+    along = 0.0
+    for i in range(len(rings) - 1):
+        step = float(np.linalg.norm(np.asarray(pts[i + 1], float) - np.asarray(pts[i], float)))
+        v0, v1 = along / ROPE_TWIST, (along + step) / ROPE_TWIST
+        along += step
+        for k in range(ROPE_SIDES):
+            k2 = (k + 1) % ROPE_SIDES
+            u0, u1 = k / ROPE_SIDES, (k + 1) / ROPE_SIDES
+            m.quad(mat, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
+    return m
 
 
 def build_left(M):
@@ -699,20 +716,25 @@ def build_left(M):
     tube(bm, [start - d * 0.006, start + d * 0.01], [0.0055, 0.0055], sides=8, mat=idx['brass'])   # cable guide
     ob_cab = new_obj('cable', bm, mats)
     smooth_shade(ob_cab, 60)
-    hook = claw_hook(hook_base, (0, 0, 1.0), (0, 1.0, 0))
+    import hook_options as ho                      # the other hooks (Drayton, Dec 18 2026), same base and eye
+    hooks = {'claw': claw_hook(hook_base, (0, 0, 1.0), (0, 1.0, 0))}
+    for kind, fn in HOOK_MODELS.items():
+        hooks[kind] = getattr(ho, fn)(hook_base, (0, 0, 1.0), (0, 1.0, 0))
     gear = to_mesh([*ob_l, ob_c, ob_cab], 'Gear', M, mats)
     open_m = to_mesh([glove, ob_parts], 'Glove', M, mats)
     grip_m = to_mesh([glove_g, parts_g], 'GloveGrip', M, mats)
-    hk = to_mesh([hook], 'Hook', M, ['iron', 'iron2', 'brass', 'steel'])
-    # the rope while the hook is out: RopeWrap on the open hand (the moment it fires), RopeGrip once the hand has
-    # turned and closed on it; RopeEye / RopeEyeGrip are where the world rope takes over
+    hks = {k: to_mesh([ob], 'Hook_' + k, M, ['iron', 'iron2', 'brass', 'steel'] if k == 'claw' else ho.MATS)
+           for k, ob in hooks.items()}
+    # the rope while the hook is out: on the open hand (the moment it fires) the world rope starts at the launcher,
+    # where the hook sat (RopeEye); once the hand has turned and closed on it, RopeGrip runs through the fist and
+    # the world rope leaves the top of it (RopeEyeGrip). Drayton, Dec 18 2026: a bit of rope lying over the
+    # thumb-index web on the open hand (the old RopeWrap) made no sense.
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
-    wrap = rope_wrap(surf, eye, cx)
     grip = rope_grip(surf_g, eye, cx)
     root = Node('HandL')
-    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), Node('Hook', hk),
-             Node('RopeWrap', rope_mesh('RopeWrap', wrap, M)), Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
-             Node('RopeEye', t=tuple(wrap[-1])), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
+    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), *[Node('Hook_' + k, m) for k, m in hks.items()],
+             Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
+             Node('RopeEye', t=tuple(eye)), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
     return root
 
 
@@ -730,48 +752,25 @@ def catmull(ctrl, n_per=8):
     return out
 
 
-ROPE_R = 0.004
-
-
-def rope_wrap(surf, eye, cx):
-    """The rope while the hook is out: from the hook's eye on the back of the hand, round the index side, in through
-    the web between thumb and index, along the palm, and out forward past the curled fingers, so the hand could close
-    on it. Returns the curve (the last point is where the world rope takes over)."""
-    ctrl = [np.asarray(eye, float),
-            np.array([cx + 0.014, 0.022, -0.016]),        # across the back toward the index side
-            np.array([cx + 0.002, 0.046, 0.004]),         # over the edge into the web
-            np.array([cx - 0.014, 0.047, 0.014]),         # through the web between thumb and index
-            np.array([cx - 0.034, 0.024, 0.004]),         # into the middle of the palm
-            np.array([cx - 0.044, 0.004, 0.030]),         # across the palm toward the finger roots
-            np.array([cx - 0.054, -0.004, 0.062]),        # under the curled fingers
-            np.array([cx - 0.066, -0.006, 0.105]),        # out past the fingertips
-            np.array([cx - 0.080, -0.006, 0.150])]
-    pts = catmull(ctrl, 8)
-    out = []
-    for i, p in enumerate(pts):                            # keep it on the glove, never through it
-        if i == 0:
-            out.append(p); continue
-        for _ in range(3):
-            loc, n = surf.near(p)
-            gap = float(np.dot(p - loc, n))
-            if gap < ROPE_R + 0.0012:
-                p = p + n * (ROPE_R + 0.0012 - gap)
-        out.append(p)
-    return out
+ROPE_R = 0.0055             # the world rope's thickness on screen where it leaves the hand
+ROPE_SIDES = 6
+ROPE_TWIST = 0.0175         # GrappleLine.TWIST_LEN at this thickness
 
 
 def rope_grip(surf, eye, cx):
-    """The rope in the closed hand: from the hook's eye over the thumb side, in at the top of the fist between thumb
-    and index, down through the fist (the grip channel, along -Y) and out under the little finger, bending forward."""
-    ctrl = [np.asarray(eye, float),
-            np.array([cx + 0.012, 0.030, -0.014]),        # across the back toward the thumb side
-            np.array([cx - 0.004, 0.064, -0.004]),        # over the top of the fist
-            np.array([0.004, 0.072, 0.002]),              # down in between thumb and index
-            np.array([0.0, 0.040, 0.0]),                  # through the fist
-            np.array([0.0, -0.010, 0.0]),
-            np.array([0.0, -0.060, 0.002]),
-            np.array([-0.004, -0.088, 0.016]),            # out under the little finger, bending forward
-            np.array([-0.010, -0.105, 0.060])]
+    """The rope in the closed hand, held like a hilt (Drayton, Dec 18 2026: the old palm-up hold, rope in over the
+    thumb and out under the little finger, looked unnatural): a tail from the hook's eye round the heel of the hand,
+    in under the little finger, up through the fist (the grip channel, along +Y), where it ends: the world rope
+    comes out of the top of the fist toward the target. The game rolls the fist thumb-up (Offhand3D.SUPINATE)."""
+    e = np.asarray(eye, float)
+    ctrl = [e,
+            np.array([cx + 0.010, -0.030, -0.030]),       # across the back toward the little-finger side
+            np.array([cx - 0.006, -0.066, -0.016]),       # round the heel of the hand
+            np.array([0.004, -0.082, -0.004]),            # in under the little finger
+            np.array([0.0, -0.050, 0.0]),                 # up through the fist
+            np.array([0.0, 0.0, 0.0]),
+            np.array([0.0, 0.046, 0.0])]                  # the world rope takes over inside the fist (Drayton,
+    # Dec 18 2026: a stub of this rope stood out of the fist and changed colour where the world rope began)
     pts = catmull(ctrl, 8)
     out = [pts[0]]
     for p in pts[1:]:

@@ -711,6 +711,13 @@ func _build_style() -> void:
 		Game.swing3d = not Game.swing3d
 		swing_btn.text = "3D swings: on" if Game.swing3d else "3D swings: off (old flat)")
 	r.add_child(swing_btn)
+	# the combo beat (ComboGroove): off = the old half-step ticks and the floor's own ambience
+	var groove_btn := _button("Combo beat: on" if Game.combo_groove else "Combo beat: off", func(): pass)
+	groove_btn.pressed.connect(func():
+		Game.combo_groove = not Game.combo_groove
+		Sfx.refresh_ambience()
+		groove_btn.text = "Combo beat: on" if Game.combo_groove else "Combo beat: off")
+	r.add_child(groove_btn)
 	# per weapon: the values for whatever head is equipped when pressed
 	var len_btn := _button("Strike length", func(): pass)
 	var cam_btn := _button("Swing camera", func(): pass)
