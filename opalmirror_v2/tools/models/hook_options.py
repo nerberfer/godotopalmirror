@@ -21,8 +21,8 @@ sys.path.insert(0, HERE)
 import grappler_blend as gb                        # noqa: E402
 from grappler_blend import tube, sphere, new_obj, smooth_shade, V, mtx_axes   # noqa: E402
 
-IR, I2, BR, ST, RP = 0, 1, 2, 3, 4                 # iron, heavy iron, brass, steel edge, rope
-MATS = ['iron', 'iron2', 'brass', 'steel', 'rope']
+IR, I2, BR, ST, RP, CB = 0, 1, 2, 3, 4, 5          # iron, heavy iron, brass, steel edge, rope, brass cable
+MATS = ['iron', 'iron2', 'brass', 'steel', 'rope', 'cable']
 
 
 def axes(fwd, up):
@@ -211,6 +211,113 @@ def snare_bolas(base, fwd, up):
     return finish(bm, base)
 
 
+def snare_noose(base, fwd, up):
+    """A wire snare: a braided cable loop held open on two spring arms, drawn shut through a brass cinch block
+    when it catches; small barbs on the loop's inside bite in."""
+    fwd, up, side = axes(fwd, up)
+    bm = bmesh.new()
+    hub = stem(bm, base, fwd, up, side, length=0.046)
+    tube(bm, [hub - fwd * 0.008, hub + fwd * 0.004], [0.0052, 0.0052], sides=8, mat=IR)        # neck
+    cinch = hub + fwd * 0.008
+    tube(bm, [cinch - fwd * 0.008, cinch + fwd * 0.008], [0.0078, 0.0068], sides=6, mat=BR)       # cinch block
+    for sd in (-1, 1):
+        sphere(bm, 0.0022, cinch + up * sd * 0.0062 - side * 0.002, mat=ST, seg=6, rings=4)
+    R = 0.027
+    c = cinch + fwd * (0.012 + R)
+    loop = []
+    for a in np.linspace(math.radians(-150), math.radians(150), 31):    # a teardrop drawn into the cinch
+        p = c + R * (math.cos(a) * fwd + math.sin(a) * up * 1.08)
+        loop.append(p)
+    loop = [cinch + fwd * 0.008 - up * 0.002] + loop + [cinch + fwd * 0.008 + up * 0.002]
+    n = len(loop)
+    tube(bm, loop, [0.0026] * n, sides=7, mat=CB, caps=True)
+    tube(bm, [p + side * 0.0012 for p in loop], [0.0012] * n, sides=5, mat=ST, caps=True, twist=0.6)  # braid strand
+    for sd in (-1, 1):                                                     # spring arms holding the loop open
+        a0 = cinch + up * sd * 0.007
+        a1 = c + R * (math.cos(math.radians(-80 * sd)) * fwd + math.sin(math.radians(80 * sd)) * up * 1.08)
+        arm = [a0 + (a1 - a0) * x + -side * 0.002 * math.sin(math.pi * x) for x in np.linspace(0, 1, 8)]
+        tube(bm, arm, [0.0024, 0.0022, 0.002, 0.002, 0.002, 0.002, 0.0022, 0.0026], sides=6, mat=I2)
+        sphere(bm, 0.0034, a1, mat=BR, seg=8, rings=5)
+    for k in range(5, n - 4, 4):                                           # barbs pointing in
+        p = loop[k]
+        inward = c - p; inward /= np.linalg.norm(inward)
+        tang = loop[k + 1] - loop[k - 1]; tang /= np.linalg.norm(tang)
+        blade(bm, [p + inward * 0.001, p + inward * 0.008 - tang * 0.003], [0.0024, 0.0004], [0.0011, 0.0004], tang)
+    return finish(bm, base)
+
+
+def snare_manacle(base, fwd, up):
+    """A shackle on a short chain: an open hinged cuff with ratchet teeth on its latch, swinging from two iron links,
+    that snaps closed round a limb."""
+    fwd, up, side = axes(fwd, up)
+    bm = bmesh.new()
+    hub = stem(bm, base, fwd, up, side, length=0.04)
+    tube(bm, [hub - fwd * 0.008, hub + fwd * 0.004], [0.0052, 0.0052], sides=8, mat=IR)        # neck
+    # two chain links, the first flat in the hook's plane, the second across it
+    q = hub + fwd * 0.002
+    for k, (u, v) in enumerate(((fwd, up), (fwd, -side))):
+        c = q + fwd * (0.008 + 0.012 * k)
+        ring = [c + 0.0085 * math.cos(a) * u + 0.0048 * math.sin(a) * v for a in np.linspace(0, 2 * math.pi, 17)]
+        tube(bm, ring, [0.0019] * 17, sides=6, mat=I2, caps=False)
+    R = 0.024
+    hinge = q + fwd * 0.03
+    c = hinge + fwd * R
+    pin(bm, hinge, side, r=0.0052, w=0.0062)
+    for sd in (-1, 1):                                                     # the two halves of the cuff, opened
+        ang = math.radians(32) * sd
+        pts = []
+        for a in np.linspace(math.pi, math.pi - math.radians(170) * sd, 16):
+            p = c + R * (math.cos(a) * fwd + math.sin(a) * up)
+            r_ = p - hinge
+            pts.append(hinge + (math.cos(ang) * np.dot(r_, fwd) - math.sin(ang) * np.dot(r_, up)) * fwd
+                       + (math.sin(ang) * np.dot(r_, fwd) + math.cos(ang) * np.dot(r_, up)) * up)
+        cc = hinge + (math.cos(ang) * R) * fwd + (math.sin(ang) * R) * up
+        tube(bm, pts, [0.0068] * 16, sides=8, mat=I2, flat=0.36, up=side)                     # flat band
+        for k in (3, 8, 13):                                               # rivets on the band
+            sphere(bm, 0.0022, pts[k] - side * 0.003, mat=BR, seg=6, rings=4)
+        if sd > 0:                                                          # latch end: ratchet teeth outside
+            for k in range(11, 16):
+                p = pts[k]
+                out = p - cc; out /= np.linalg.norm(out)
+                tang = pts[min(k + 1, 15)] - pts[k - 1]; tang /= np.linalg.norm(tang)
+                blade(bm, [p + out * 0.002, p + out * 0.0068 + tang * 0.002], [0.0026, 0.0004], [0.0028, 0.002], tang)
+        else:                                                               # catch end: a brass lock box
+            e = pts[-1]
+            d = pts[-1] - pts[-3]; d /= np.linalg.norm(d)
+            tube(bm, [e - d * 0.002, e + d * 0.008], [0.0068, 0.0068], sides=4, mat=BR, flat=0.8)
+            tube(bm, [e + d * 0.004 - side * 0.004, e + d * 0.004 - side * 0.0065], [0.0018, 0.0018], sides=6, mat=ST)
+    return finish(bm, base)
+
+
+def snare_fork(base, fwd, up):
+    """A pinning fork: two long straight tines from a brass crotch, each tip barbed inward, to pin a body to the
+    ground or a wall; a spring catch bar across the mouth snaps shut behind whatever it takes."""
+    fwd, up, side = axes(fwd, up)
+    bm = bmesh.new()
+    hub = stem(bm, base, fwd, up, side, length=0.05)
+    tube(bm, [hub - fwd * 0.008, hub + fwd * 0.004], [0.0052, 0.0052], sides=8, mat=IR)        # neck
+    cr = hub + fwd * 0.006
+    tube(bm, [cr - fwd * 0.004, cr + fwd * 0.008], [0.0065, 0.0072], sides=10, mat=BR)
+    for sd in (-1, 1):
+        root = cr + fwd * 0.006
+        y = up * sd * 0.017
+        path = [root + y * math.sin(min(1, x * 3) * math.pi / 2) + fwd * (0.072 * x) for x in np.linspace(0, 1, 14)]
+        spike(bm, path, 0.0042, tip_frac=0.22, sides=6)
+        tip = path[-3]
+        bp = [tip, tip - up * sd * 0.008 - fwd * 0.008]                    # barb, pointing in and back
+        blade(bm, bp, [0.0028, 0.0004], [0.0014, 0.0006], fwd)
+        tube(bm, [path[5] - up * sd * 0.0005, path[5] + fwd * 0.004], [0.0052, 0.0052], sides=8, mat=BR)
+    # the catch bar: hinged on one tine, angled in, its end resting on the other tine's inside
+    a = cr + fwd * 0.034 + up * 0.017
+    b = cr + fwd * 0.026 - up * 0.0145
+    tube(bm, [a, b], [0.0022, 0.0022], sides=6, mat=ST)
+    sphere(bm, 0.0036, a, mat=BR, seg=8, rings=5)
+    coil = [a - side * (0.004 * x - 0.002) + 0.0042 * (math.cos(t) * fwd + math.sin(t) * up)
+            for x, t in zip(np.linspace(0, 1, 30), np.linspace(0, 2 * math.pi * 3, 30))]
+    tube(bm, coil, [0.0011] * 30, sides=5, mat=BR, caps=False)
+    return finish(bm, base)
+
+
 # ------------------------------------------------------------------ Grapnel: built for climbing
 def grapnel_anchor(base, fwd, up):
     """A classic grappling iron: a long shank, a ring crown and four curved tines with steel points (the two on the
@@ -274,6 +381,7 @@ OPTIONS = {
     'claw': None,
     'harpoon_whaler': harpoon_whaler, 'harpoon_lance': harpoon_lance,
     'snare_jaws': snare_jaws, 'snare_bolas': snare_bolas,
+    'snare_noose': snare_noose, 'snare_manacle': snare_manacle, 'snare_fork': snare_fork,
     'grapnel_anchor': grapnel_anchor, 'grapnel_hookspike': grapnel_hookspike,
 }
 
