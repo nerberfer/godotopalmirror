@@ -72,7 +72,9 @@ var _cursor := Vector2.ZERO          # menu cursor, window pixels
 var _cursor_on := false              # the cursor is being driven from the stick
 var _scroll := 0.0                   # wheel notches owed
 var _look_hold := 0.0                # seconds the right stick has been at full tilt
-var _sel_ctrl: Control = null         # what the D-pad selected (outlined), or null
+const STICK_SHOW := 1.5               # s the cursor stays visible after the right stick moves it
+var _stick_t := 0.0
+var _sel_ctrl: Control = null        # what the D-pad selected (outlined), or null
 var _sel_rect := Rect2()              # its rect (or sub-target) on screen, in UI pixels
 var _ring: Control                    # draws the selection outline
 var _was_cursor := false              # the mouse was free last frame
@@ -248,6 +250,14 @@ func _process(delta: float) -> void:
 		_deselect()
 		return
 	_track_selection()
+	# The cursor stays hidden while the controller drives a menu; the right stick's free
+	# cursor shows it for a moment, and real mouse motion (active = false) brings it back.
+	_stick_t = maxf(_stick_t - delta, 0.0)
+	var hide := active and not pads.is_empty() and _stick_t <= 0.0
+	if hide and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	elif not hide and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if pads.is_empty():
 		return
 	if not _was_cursor:
@@ -275,6 +285,7 @@ func _process(delta: float) -> void:
 	var stick := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
 	var m := stick.length()
 	if m > STICK_DEAD:
+		_stick_t = STICK_SHOW
 		_deselect()
 		if not _cursor_on:
 			_cursor_on = true
