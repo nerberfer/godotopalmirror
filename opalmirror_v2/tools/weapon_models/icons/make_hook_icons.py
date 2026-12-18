@@ -148,10 +148,13 @@ def grapnel():
         tang = v(-math.sin(a_end), math.cos(a_end)) * sgn       # along the arm, onward
         out = (e - c) / R
         parts.append(("S", poly([e - tang * 0.6 + out * 1.9, e - tang * 0.6 - out * 0.9, e + tang * 1.7 + out * 0.9])))
-        # the branch: straight out from halfway along the arm, then curling back toward the rope like the main arm
-        ab = a_f + sgn * sweep * 0.5
+        # the branch: from a little before halfway along the arm, out and tipped TILT down toward the rope, then curling
+        # back toward the rope like the main arm (Drayton: a touch higher and angled down a touch more)
+        ab = a_f + sgn * sweep * 0.42
         b = c + R * v(math.cos(ab), math.sin(ab))
         d = (b - c) / R
+        b = b + v(0, -0.8)                                       # set a little higher on the arm
+        d = d * math.cos(math.radians(15)) - F * math.sin(math.radians(15))
         tip = b + d * 1.8
         parts.append(("S", capsule(b, tip, 0.75, 0.68)))
         n = v(-d[1], d[0])
@@ -161,7 +164,7 @@ def grapnel():
         cc = tip + n * r
         a0 = math.atan2(*(tip - cc)[::-1])
         turn = 1 if v(-math.sin(a0), math.cos(a0)) @ d > 0 else -1
-        parts.append(("S", arc(cc, r, a0, a0 + turn * math.radians(140), 0.68, 0.35)))
+        parts.append(("S", arc(cc, r, a0, a0 + turn * math.radians(160), 0.68, 0.35)))
     parts.append(("S", circle(crown, 1.25)))
     return parts
 
@@ -169,9 +172,11 @@ def grapnel():
 SHAPES = {"claw": claw, "harpoon": harpoon, "snare": snare, "grapnel": grapnel}
 
 # Hand touch-ups after shading, (x, y) -> (palette, index). The grapnel's upper small hook is one pixel thick, so its
-# sampled normals came out uneven (a dark tip at first, then one bright pixel on its stem); Drayton (Dec 18 2026): make its shading consistent.
-# Lit on top like the main arm under it, mid down its right side.
-TOUCH = {"grapnel": {(9, 3): ("S", 3)}}
+# sampled normals come out uneven (dark and bright pixels mixed along it), and so does one pixel on the lower hook; Drayton (Dec 18 2026): make its shading consistent.
+# Both small hooks: lit on top like the main arms, mid down the side, dark only at the lower tip.
+TOUCH = {"grapnel": {(8, 2): ("S", 4), (9, 2): ("S", 4), (7, 3): ("S", 3), (9, 3): ("S", 4), (10, 3): ("S", 3),
+                     (9, 4): ("S", 4), (10, 4): ("S", 3),
+                     (15, 8): ("S", 4), (15, 9): ("S", 3), (16, 9): ("S", 3), (16, 10): ("S", 3), (16, 11): ("S", 1)}}
 
 
 def icon(kind):
