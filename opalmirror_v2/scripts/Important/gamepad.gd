@@ -75,8 +75,27 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_strip_ui_actions()
 	get_tree().root.window_input.connect(_on_window_input)
-	Input.joy_connection_changed.connect(func(_d, _c): _detect_layout())
+	Input.joy_connection_changed.connect(_on_joy_changed)
 	_detect_layout()
+	print("Gamepad: ", status_text())
+
+
+## "Controller: <name>" or "No controller found" (Settings shows it; also printed to the log).
+static func status_text() -> String:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return "No controller found"
+	var names: Array = []
+	for d in pads:
+		names.append(Input.get_joy_name(d))
+	return "Controller: " + ", ".join(names)
+
+
+func _on_joy_changed(device: int, connected: bool) -> void:
+	_detect_layout()
+	var text := ("Controller connected: %s" % Input.get_joy_name(device)) if connected else "Controller disconnected"
+	print("Gamepad: ", text)
+	get_tree().call_group("HUD", "show_pickup", text)
 
 
 ## Controller events for every action in BINDS (missing actions are created).

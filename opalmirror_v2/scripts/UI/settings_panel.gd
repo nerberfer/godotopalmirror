@@ -12,6 +12,7 @@ const C_PANEL := Color(0.06, 0.05, 0.09, 0.95)
 
 var _sens_value: Label
 var _pad_value: Label
+var _pad_status: Label
 var _fov_value: Label
 var _vol_value: Label
 var _amb_value: Label
@@ -87,6 +88,9 @@ func _ready() -> void:
 	var hint := _label("Sensitivity 50 = original feel", 12, C_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
+	_pad_status = _label("", 12, C_DIM)
+	_pad_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_pad_status)
 	var keys := _button("Controls")
 	keys.pressed.connect(_show_controls.bind(true))
 	box.add_child(keys)
@@ -123,6 +127,7 @@ func _on_fov(v: float) -> void:
 
 func open() -> void:
 	visible = true
+	_pad_status.text = Gamepad.status_text()
 	_show_controls(false)
 
 
