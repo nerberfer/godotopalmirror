@@ -336,6 +336,7 @@ func _process(delta):
 		else:
 			viewmodel.swing(Game.stats.attack_speed)
 	viewmodel.set_motion(Vector2(velocity.x, velocity.z).length(), is_on_floor())
+	_pad_look(delta)
 	# screen shake (decays)
 	if not Game.settings.screen_shake:
 		_shake = 0.0
@@ -368,6 +369,18 @@ func _on_window_input(event: InputEvent) -> void:
 		head.rotate_y(-rel.x * sens)
 		camera.rotate_x(-rel.y * sens * (-1.0 if Game.settings.invert_y else 1.0))
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-80), deg_to_rad(70))
+
+
+## Right stick look (Gamepad.look_step), framed like mouse look.
+func _pad_look(delta: float) -> void:
+	if Game.pad == null or Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return
+	var turn: Vector2 = Game.pad.look_step(delta)
+	if turn == Vector2.ZERO:
+		return
+	head.rotate_y(-turn.x)
+	camera.rotate_x(-turn.y * (-1.0 if Game.settings.invert_y else 1.0))
+	camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-80), deg_to_rad(70))
 
 
 func _physics_process(delta):
@@ -1367,6 +1380,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
+	Game.rumble(0.25 if crit else 0.15, 0.35 * minf(mult, 2.0), 0.08)     # controller: a short thud per hit
 	# gem effects
 	if st.burn > 0.0:
 		enemy.apply_burn(dmg * st.burn, 3.0)
@@ -2155,6 +2169,7 @@ func on_damage(attack: Attack) -> void:
 		get_tree().call_group("HUD", "opal_lost")
 	melee.player_hit()
 	_shake = 1.0
+	Game.rumble(0.5, 0.8, 0.22)
 	if _drink_t > 0.0:
 		_drink_t = 0.0          # a hit spoils the swig: no heal, but the dose isn't used
 		get_tree().call_group("HUD", "show_message", "INTERRUPTED")

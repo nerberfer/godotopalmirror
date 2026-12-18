@@ -92,6 +92,8 @@ const SETTINGS_DEFAULTS := {
 	"fullscreen": false,
 	"volume": 0.8,             # master volume 0..1
 	"ambience_volume": 0.7,    # ambience loops 0..1
+	"pad_sensitivity": 0.5,    # controller look speed, slider 0..1 (Gamepad.look_rate)
+	"rumble": true,            # controller vibration
 }
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed
@@ -118,6 +120,7 @@ const KEYBINDS := [
 ]
 const BINDS_PER_ACTION := 2
 var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
+var pad: Gamepad                        # controller: look, menu cursor, button names (gamepad.gd)
 signal keybinds_changed
 
 # ---- persistent ----
@@ -164,6 +167,9 @@ func _ready() -> void:
 	_fit_text_grid()
 	_init_keybinds()
 	_load()
+	pad = Gamepad.new()
+	pad.name = "Gamepad"
+	add_child(pad)
 	_apply_settings()
 	new_run()
 
@@ -856,9 +862,9 @@ func _save() -> void:
 		cfg.set_value("settings", k, settings[k])
 	for pair in KEYBINDS:
 		var a: String = pair[0]
-		if not _same_events(InputMap.action_get_events(a), _default_binds.get(a, [])):
+		if not _same_events(_kbm_events(a), _default_binds.get(a, [])):
 			var codes: Array = []
-			for ev in InputMap.action_get_events(a):
+			for ev in _kbm_events(a):
 				codes.append(_event_code(ev))
 			cfg.set_value("keys", a, codes)
 	cfg.save(SAVE_PATH)
@@ -906,15 +912,17 @@ func _init_keybinds() -> void:
 		InputMap.action_add_event("salvage", x)
 	for pair in KEYBINDS:
 		var evs: Array = []
-		for ev in InputMap.action_get_events(pair[0]):
+		for ev in _kbm_events(pair[0]):
 			evs.append(ev.duplicate())
 		_default_binds[pair[0]] = evs
+	Gamepad.add_bindings()
 
 
 ## The bindings of `action`, padded with nulls to BINDS_PER_ACTION.
+## Controller buttons are fixed (Gamepad.BINDS) and never show here.
 func get_binds(action: String) -> Array:
 	var out: Array = []
-	for ev in InputMap.action_get_events(action):
+	for ev in _kbm_events(action):
 		if out.size() < BINDS_PER_ACTION:
 			out.append(ev)
 	while out.size() < BINDS_PER_ACTION:
@@ -930,7 +938,7 @@ func set_bind(action: String, slot: int, ev: InputEvent) -> String:
 		for pair in KEYBINDS:
 			if pair[0] == action:
 				continue
-			var evs: Array = InputMap.action_get_events(pair[0])
+			var evs: Array = _kbm_events(pair[0])
 			var keep: Array = []
 			for e in evs:
 				if _event_code(e) == _event_code(ev):
@@ -987,14 +995,42 @@ func event_name(ev: InputEvent) -> String:
 	return ev.as_text()
 
 
-## The first key bound to `action`, for on-screen hints ("X: salvage").
+## The first key bound to `action`, for on-screen hints ("X: salvage"); the controller
+## button instead while the controller is the last thing used.
 func key_name(action: String) -> String:
-	var evs := InputMap.action_get_events(action)
+	if pad and pad.active:
+		var b := Gamepad.button_name(action)
+		if b != "":
+			return b
+	var evs := _kbm_events(action)
 	return event_name(evs[0]) if not evs.is_empty() else "unbound"
 
 
+## `mouse` while playing on keyboard and mouse, `controller` while on a controller
+## (for hints that name a click: "Right-click: equip").
+func input_word(mouse: String, controller: String) -> String:
+	return controller if pad and pad.active else mouse
+
+
+## A short rumble on the controller (only while it's the device in use).
+func rumble(weak: float, strong: float, time: float) -> void:
+	if pad and pad.active and settings.get("rumble", true):
+		pad.rumble(weak, strong, time)
+
+
+## The keyboard and mouse events of `action` (the rebindable ones).
+func _kbm_events(action: String) -> Array:
+	var out: Array = []
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey or ev is InputEventMouseButton:
+			out.append(ev)
+	return out
+
+
+## Replace the keyboard and mouse events of `action`; its controller buttons stay.
 func _set_events(action: String, evs: Array) -> void:
-	InputMap.action_erase_events(action)
+	for ev in _kbm_events(action):
+		InputMap.action_erase_event(action, ev)
 	for ev in evs:
 		InputMap.action_add_event(action, ev)
 

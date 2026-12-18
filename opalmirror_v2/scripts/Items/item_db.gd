@@ -1333,7 +1333,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		out.append_array(flav)
 		out.append_array(how)
 	elif shift_hint and (not flav.is_empty() or has_how):
-		out.append("[color=#6f6a7a]Hold Shift for details[/color]")
+		out.append("[color=#6f6a7a]Hold %s for details[/color]" % Game.input_word("Shift", "L2" if Gamepad.playstation else "LT"))
 	if compare and not equipped.is_empty():
 		var lines := compare_bb_lines(item, equipped, boons)
 		if not lines.is_empty():

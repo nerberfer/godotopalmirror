@@ -183,6 +183,7 @@ func _ready() -> void:
 	Game.leveled_up.connect(_on_level_up)
 	Game.potions_changed.connect(_on_potions)
 	Game.stats_changed.connect(func(): _on_potions(Game.potions))     # a new flask holds more / less
+	Game.keybinds_changed.connect(func(): _on_potions(Game.potions))  # the flask hint names the key or pad button
 	_on_coins(Game.coins)
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)

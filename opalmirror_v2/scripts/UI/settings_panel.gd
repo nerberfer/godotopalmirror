@@ -11,6 +11,7 @@ const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_PANEL := Color(0.06, 0.05, 0.09, 0.95)
 
 var _sens_value: Label
+var _pad_value: Label
 var _fov_value: Label
 var _vol_value: Label
 var _amb_value: Label
@@ -63,6 +64,10 @@ func _ready() -> void:
 	_add_slider(grid, "Look sensitivity", 0.0, 1.0, 0.01, Game.settings.look_sensitivity, _sens_value, _on_sens)
 	_sens_value.text = "%d" % int(round(float(Game.settings.look_sensitivity) * 100.0))
 
+	_pad_value = _label("", 12, C_DIM)
+	_add_slider(grid, "Controller look", 0.0, 1.0, 0.01, Game.settings.get("pad_sensitivity", 0.5), _pad_value, _on_pad_sens)
+	_pad_value.text = "%d" % int(round(float(Game.settings.get("pad_sensitivity", 0.5)) * 100.0))
+
 	_fov_value = _label("", 12, C_DIM)
 	_add_slider(grid, "Field of view", 60.0, 100.0, 1.0, Game.settings.fov, _fov_value, _on_fov)
 	_fov_value.text = "%d°" % int(Game.settings.fov)
@@ -77,6 +82,7 @@ func _ready() -> void:
 	_add_toggle(grid, "Invert look Y", "invert_y")
 	_add_toggle(grid, "Screen shake", "screen_shake")
 	_add_toggle(grid, "Fullscreen", "fullscreen")
+	_add_toggle(grid, "Controller rumble", "rumble")
 
 	var hint := _label("Sensitivity 50 = original feel", 12, C_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -92,6 +98,11 @@ func _ready() -> void:
 func _on_sens(v: float) -> void:
 	Game.set_setting("look_sensitivity", v)
 	_sens_value.text = "%d" % int(round(v * 100.0))
+
+
+func _on_pad_sens(v: float) -> void:
+	Game.set_setting("pad_sensitivity", v)
+	_pad_value.text = "%d" % int(round(v * 100.0))
 
 
 func _on_vol(v: float) -> void:
@@ -147,7 +158,7 @@ func _build_controls(sb: StyleBox) -> Control:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = 1 + Game.BINDS_PER_ACTION
+	grid.columns = 2 + Game.BINDS_PER_ACTION      # name, the rebindable keys, the controller button
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 3)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -163,6 +174,10 @@ func _build_controls(sb: StyleBox) -> Control:
 			b.pressed.connect(_listen.bind(pair[0], slot))
 			grid.add_child(b)
 			_bind_btns["%s:%d" % [pair[0], slot]] = b
+		var pad_l := _label(Gamepad.button_name(pair[0]), 12, C_DIM)     # fixed, not rebindable
+		pad_l.custom_minimum_size = Vector2(54, 0)
+		pad_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		grid.add_child(pad_l)
 	_controls_hint = _label("", 12, C_DIM)
 	_controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -212,6 +227,14 @@ func _listen(action: String, slot: int) -> void:
 ## While listening, the next key / mouse button becomes the binding (and nothing else sees it).
 func _input(event: InputEvent) -> void:
 	if _listening == "" or not visible:
+		return
+	if event.device == Gamepad.CURSOR_DEVICE or event is InputEventJoypadButton:
+		# the controller's cursor click would bind "Left click": controller buttons are fixed
+		if event.is_pressed():
+			_listening = ""
+			_refresh_binds()
+			_controls_hint.text = "Controller buttons are fixed (right column). Rebind with the keyboard and mouse."
+		get_viewport().set_input_as_handled()
 		return
 	var ev: InputEvent = null
 	if event is InputEventKey and event.pressed and not event.echo:

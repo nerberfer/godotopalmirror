@@ -330,7 +330,7 @@ func _on_hover(s: InvSlot) -> void:
 	if s.area == "salvage":
 		return
 	if s.area == "bag" and s.item != null:
-		_hint.text = "Right-click: equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
+		_hint.text = Game.input_word("Right-click", Gamepad.XBOX_NAMES[JOY_BUTTON_X] if not Gamepad.playstation else "Square") + ": equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
 		if s.item == null:
