@@ -299,7 +299,7 @@ def toad_leaper():
     # ---- what glows: the eyes, and the back of the throat (seen only when the mouth opens)
     eye_px = np.zeros((h, w), bool)
     for ex, ey in EYES:
-        eye_px |= ((cols - ex) ** 2 + (rows - ey) ** 2 < 4.0 ** 2) & (luma > 100)
+        eye_px |= ((cols + 0.5 - ex) ** 2 + (rows + 0.5 - ey) ** 2 < 2.6 ** 2) & (luma > 100)   # only the eye's own glint: a wider net lit the brow highlight beside it, which read as a second eye (Drayton)
     eye_px = ndimage.binary_dilation(eye_px)
     deep = (balloon(mouth, 7.0) / 7.0) ** 2
     maw_tex = body_tex.astype(np.float32) * (1 - deep[..., None]) + pal[shade[-1]] * 0.4 * deep[..., None]
