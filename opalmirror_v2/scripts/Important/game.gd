@@ -27,6 +27,7 @@ func mirror_requirement() -> float:
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
+var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Style tab turns it off)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat (F1 Style tab)
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)

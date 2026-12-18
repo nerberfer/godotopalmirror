@@ -61,6 +61,12 @@ const SOUNDS := {
 	"combo_encore_9": [[F + "combat/combo_encore_9.wav"], -11.0, 0.0],
 	"combo_encore_10": [[F + "combat/combo_encore_10.wav"], -11.0, 0.0],
 	"combo_encore_11": [[F + "combat/combo_encore_11.wav"], -11.0, 0.0],
+	# the combo beat (ComboGroove): drums a string plays over the music bed
+	"groove_kick": [[F + "combat/groove_kick.wav"], -8.0, 0.0],
+	"groove_snare": [[F + "combat/groove_snare.wav"], -13.0, 0.0],
+	"groove_hat": [[F + "combat/groove_hat.wav"], -19.0, 0.0],
+	"groove_crash": [[F + "combat/groove_crash.wav"], -15.0, 0.0],
+	"groove_bass": [[F + "combat/groove_bass.wav"], -10.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
@@ -178,6 +184,8 @@ var _host3d: Node3D = null
 var _amb: Array[AudioStreamPlayer] = []      # two, for crossfades
 var _amb_on := 0
 var _amb_path := ""
+var _amb_theme := ""                         # the theme last asked for (to switch the bed on and off)
+var groove: ComboGroove = null               # the combo beat (Game.combo_groove)
 
 
 func _ready() -> void:
@@ -200,6 +208,8 @@ func _ready() -> void:
 		a.volume_db = -80.0
 		add_child(a)
 		_amb.append(a)
+	groove = ComboGroove.new()
+	add_child(groove)
 	Game.settings_changed.connect(_apply_volume)
 	_apply_volume()
 	get_tree().node_added.connect(_on_node_added)
@@ -315,7 +325,14 @@ func hit_sound(enemy: Node) -> String:
 
 ## Crossfade to a LevelTheme's ambience loop ("" = the generic drone).
 func play_ambience(theme_id: String) -> void:
+	_amb_theme = theme_id
 	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
+	var db := AMBIENCE_DB
+	if Game.combo_groove and ResourceLoader.exists(ComboGroove.BED):
+		# the combo beat's music bed replaces the floor's ambience loop: those are tonal too, each
+		# in its own key, and would clash with it
+		path = ComboGroove.BED
+		db = ComboGroove.BED_DB
 	if path == _amb_path or not ResourceLoader.exists(path):
 		return
 	_amb_path = path
@@ -329,10 +346,24 @@ func play_ambience(theme_id: String) -> void:
 	cur.volume_db = -60.0
 	cur.play()
 	var tw := create_tween().set_parallel()
-	tw.tween_property(cur, "volume_db", AMBIENCE_DB, AMBIENCE_FADE)
+	tw.tween_property(cur, "volume_db", db, AMBIENCE_FADE)
 	if old.playing:
 		tw.tween_property(old, "volume_db", -60.0, AMBIENCE_FADE)
 		tw.chain().tween_callback(old.stop)
+
+
+## Switch between the combo beat's bed and the floor's own ambience (Game.combo_groove changed).
+func refresh_ambience() -> void:
+	if _amb_path != "":
+		play_ambience(_amb_theme)
+
+
+## Where the music bed is in its loop (s); 0 when it isn't playing.
+func bed_position() -> float:
+	var cur := _amb[_amb_on]
+	if _amb_path != ComboGroove.BED or not cur.playing:
+		return 0.0
+	return cur.get_playback_position()
 
 
 func stop_ambience() -> void:
