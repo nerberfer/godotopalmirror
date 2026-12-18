@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_toad_swipe.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_hop.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_tongue.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/toad_leaper.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.7
@@ -84,4 +86,16 @@ lead = 0.35
 aim_col = Color(1, 0.55, 0.5, 1)
 vine_col = Color(0.75, 0.3, 0.3, 1)
 vine_width = 0.09
-origin_forward = 0.4
+origin_forward = 0.7
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"walk": "idle", "tongue": "tongue", "charge_windup": "hop_windup", "charge": "hop_air", "land": "land", "swipe": "swipe", "stunned": "stunned"}
+strike_at = {"tongue": 1.0, "hop_windup": 1.0, "swipe": 1.2}
+one_shots = Array[String](["land"])
+forward = Vector3(0, 0, 1)
+model_scale = 1.0
+move_map = {"idle": "walk"}
+move_ref_speed = 2.5
+face_travel = false

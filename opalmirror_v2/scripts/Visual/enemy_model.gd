@@ -33,6 +33,9 @@ class_name EnemyModel
 ## The model's own direction of travel in its moving clips (e.g. a worm crawls along its length), if it differs
 ## from `forward`. Zero: use `forward`.
 @export var move_forward := Vector3.ZERO
+## Turn toward the direction of travel while moving (worms, beetles). Off: keep facing the player while it
+## moves, for enemies that strafe round you (the toad).
+@export var face_travel := true
 
 var enemy: Node3D
 var sprite: Node3D
@@ -73,7 +76,10 @@ func _ready() -> void:
 				var own := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				m.set_surface_override_material(s, own)
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
-				_outline_pairs.append([own, _make_outline(m)])
+				# not on the model's own black hull outline (unshaded): its faces point inward, so a grown copy
+				# of it would wrap the whole model in the outline colour
+				if own.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+					_outline_pairs.append([own, _make_outline(m)])
 	if sprite:
 		_home = sprite.position
 		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
@@ -152,7 +158,7 @@ func _face(snap: bool, delta: float) -> void:
 	var lock = enemy.get("face_lock")
 	if lock is Vector3 and lock != Vector3.ZERO:
 		d = lock                         # an attack has locked its aim: show where it will really hit
-	elif not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
+	elif face_travel and not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
 		d = enemy.velocity               # travelling (and above ground): head the way it goes
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
