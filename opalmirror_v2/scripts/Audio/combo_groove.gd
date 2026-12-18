@@ -2,37 +2,33 @@ class_name ComboGroove
 extends Node
 ## The combo beat (Drayton, Dec 18 2026; a trial: Game.combo_groove, F1 Style tab, turns it off).
 ## The music bed has no drums or pulse of its own (audio/music/dungeon_bed.ogg, G Phrygian, made by
-## tools/audio/make_groove.py); a melee string plays the beat over it. Nothing here runs on a
-## clock: every kick, snare and bass note is fired by a combo tick (the click moment of a swing
-## that can chain, MeleeCombo), so the groove follows the weapon's own beat and can't drift.
+## tools/audio/make_groove.py); a melee string plays the beat over it.
+##   - the beat runs on its own clock (Drayton, Dec 18 2026: with every kick fired by a swing, the
+##     beat restarted on each hit and "a lot of choppiness and inconsistency in when the beats are
+##     landing"; he chose a clock that follows you over a fixed clock or snapping hits to it). The
+##     clock keeps steady time at the string's measured pace; each timed hit (a combo tick: the
+##     click moment of a swing that can chain, MeleeCombo) nudges its phase NUDGE of the way toward
+##     the hit and its tempo TEMPO_FOLLOW toward the pace, eased in over the next beat (SLEW), so
+##     a string on the beat lines up with the downbeats and one hit off time doesn't jerk it
 ##   - the tick itself climbs the bed's scale instead of half steps (combo_tick_N is N half steps
 ##     above A, so playing in key is only a choice of file)
-##   - layers join with the string's length. The first few are front-loaded (Drayton: the average
-##     string is 3-5 moves, so it has to feel like something early) and more keep arriving so a
-##     long string sounds better and better:
-##       1st tick  kick
-##       2nd       bass (the chord sounding in the bed), hats between ticks
-##       3rd       snare on every other tick
+##   - layers join with the string's length (its rung). The first few are front-loaded (Drayton:
+##     the average string is 3-5 moves, so it has to feel like something early) and more keep
+##     arriving so a long string sounds better and better:
+##       1st tick  kick on the downbeats
+##       2nd       bass (the chord sounding in the bed), hats
+##       3rd       snare on every other downbeat
 ##       4th       faster hats
 ##       5th       a square-wave pluck on the off-beat (a chord note), an arpeggio from the 7th
-##       6th       a two-tom pickup into the next tick
-##       8th       a held root-and-fifth stab on every tick
-##   - the tick itself fades out as the drums take over (Drayton: the dings overpowered the rest,
-##     and with the kick landing on the click moment they aren't needed to teach the timing; the
-##     timing hint under the reticle does that): TICK_DB on the 1st tick, TICK_FADE lower on the
-##     2nd, silent from the 3rd (TICK_UNTIL). An Encore-able finisher keeps its ba-ding, quieter:
-##     it is the only sound that says this finisher can loop. No crash on it (Drayton: it broke
-##     up the beat awkwardly)
-##   - hats run on the string's own pace from the last tick and stop before the next one is due,
-##     so a string that ends just stops. The pace is measured (the median gap between this
-##     string's ticks): the moveset's "beat" is shorter than real chained swings, which the 3D
-##     strike stretch slows (hatchet: 0.8 s on paper, about 1.3 s between ticks)
-##   - nothing follows a finisher's tick unless a move primes the Encore
-##   - while a move is primed (MeleeCombo.armed: a special or counter waiting for the click, which
-##     can come any time in ARM_TIME) the beat breaks into a quiet hat roll, and the special's own
-##     tick starts the groove again as a new downbeat. Specials and counters are NOT moved onto
-##     the beat (snapping them to half beats would delay them after the click: Drayton asked what
-##     that costs and it wasn't taken)
+##       6th       a two-tom pickup into the next downbeat
+##       8th       a held root-and-fifth stab on every downbeat
+##   - the tick itself fades out as the drums take over (Drayton: the dings overpowered the rest;
+##     the timing hint under the reticle teaches the timing): TICK_DB on the 1st tick, TICK_FADE
+##     lower on the 2nd, silent from the 3rd (TICK_UNTIL). An Encore-able finisher keeps its
+##     ba-ding, quieter: the only sound that says this finisher can loop
+##   - while a swing plays or a move is primed (alive) the downbeats keep their drums (CARRY_DB
+##     quieter while primed); once no tick has come for LIVE_FOR beats the string is over and, in
+##     a fight, the beat thins to an idle groove on the same clock
 
 const BED := "res://audio/music/dungeon_bed.ogg"
 const BED_DB := -11.0
@@ -84,10 +80,12 @@ const TICK_FADE := -6.0                    # more off the 2nd tick
 const TICK_UNTIL := 2                      # the last tick in a string that still sounds
 const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
 const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
-const CARRY_MAX := 6                       # beats the groove plays on by itself through an Encore, at most
-const CARRY_DB := -3.0                     # its kick and snare against a real tick's
-const CARRY_NEAR := 0.3                    # x the beat: a tick this soon after a carried beat doesn't strike the drums again
-const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
+const CARRY_DB := -3.0                     # the downbeat drums while a move is primed, against a swing's
+const NUDGE := 0.4                         # share of a hit's distance from the downbeat the clock moves toward it, mid-string
+const PULL_MAX := 0.25                     # x the beat: the most one hit moves the clock
+const SLEW := 0.12                         # the clock runs at most this much fast or slow while it moves
+const TEMPO_FOLLOW := 0.5                  # share of the way the clock's tempo moves to the measured pace on each hit
+const LIVE_FOR := 1.5                      # beats without a tick (and no swing or primed move) before the string is over
 # Drayton, Dec 18 2026: on fast weapons the music sounded "very frantic, especially the high hats".
 # The quarter-beat layers (fast hats, the arpeggio, the primed roll) pack into short beats, so they
 # only play while a quarter is at least this long. Measured string paces (timed bot): sickle 1.06 s
@@ -95,18 +93,20 @@ const HAT_STOP := 0.08                     # s before the next tick is due: no h
 const QUARTER_MIN := 0.3
 
 var primed := false                        # set by MeleeCombo every frame: a move is primed
-var _beat := 0.0                           # s: the weapon's beat at the last tick (0 = no groove going)
-var _since := 0.0                          # s since the last tick
-var _hat_i := 1                            # next eighth of the beat after the last tick (1..7)
-var _sub := 0.0                            # s: an eighth of the beat
+var _beat := 0.0                           # s: the clock's beat (0 = the clock is stopped)
+var _t := 0.0                              # s since the clock's last downbeat
+var _e := 1                                # the next eighth of the beat to play (1..7; 8 = the downbeat)
+var _db := 0                               # downbeats since the clock started
+var _live := false                         # a string is going: the downbeats get their drums
+var _pull := 0.0                           # s the clock still has to move toward the last hit
+var _guess := false                        # the clock's beat is a guess (a first hit with no pace measured yet)
+var _gap_was := 0.0                        # s between the last two ticks
 var _n := 0                                # the last tick's place in its string (1 = first)
 var _fin := false                          # the last tick was a finisher's: no hats unless a move primes the Encore
 var _gap := 99.0                           # s since the last tick, whether or not a groove is going
 var _gaps: Array[float] = []               # this string's gaps between ticks (its pace)
 var _lift := 0.0                           # dB the bed is lifted right now
 var alive := false                         # set by MeleeCombo every frame: a swing is still playing or a move is primed
-var _carry := 0                            # beats played on through an Encore since the finisher's tick
-var _enc := false                          # a move was primed after the finisher: the Encore is on its way
 var _rung := 0                             # the last tick's rung on the ladder: its place plus the rungs kept
 var _keep := 0                             # rungs this string kept from the one before
 var _heat := 0.0
@@ -123,7 +123,6 @@ var _odd := 0                              # gaps in a row that didn't fit the p
 var _pace_beat := 0.0                      # the weapon's beat that pace was measured on
 var _dip_for := 0.0                        # s of enemy cue left to dip under
 var _dip := 0.0                            # dB (0..CUE_DIP) the music is dipped right now
-var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
 func _ready() -> void:
@@ -189,8 +188,8 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 				_odd = 0
 	# The weapon's own beat is shorter than real chained swings, so the pace is measured. A new
 	# string has no gaps yet: it keeps the last string's pace (same weapon, same fight) instead of
-	# dropping back to the short beat, which made kept hats and the idle groove run fast until the
-	# string's second hit (Drayton, Dec 18 2026: the music "seems to randomly speed up sometimes")
+	# dropping back to the short beat (Drayton, Dec 18 2026: the music "seems to randomly speed up
+	# sometimes")
 	if _pace_beat <= 0.0 or absf(beat / _pace_beat - 1.0) > 0.2 or (_gap >= KEEP_TIME and not was_idle):
 		_pace = 0.0                                 # another weapon, or a fresh fight
 	_pace_beat = beat
@@ -198,34 +197,45 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 		var g := _gaps.duplicate()
 		g.sort()
 		_pace = g[int(g.size() / 2.0)]
-	beat = maxf(beat, _pace)
-	# the groove carried the beat through an Encore and just played one: this tick lands on top of
-	# it, so it only re-anchors the beat (two kicks a moment apart would be a stumble)
-	var doubled := _fin and _carry > 0 and _beat > 0.0 and _since < _beat * CARRY_NEAR
-	_carry = 0
-	_enc = false
+	var target := maxf(beat, _pace)
+	_gap_was = _gap
 	_gap = 0.0
 	_n = n + 1
 	_rung = _n + _keep
 	_fin = encore
-	_beat = beat
-	_since = 0.0
-	_hat_i = 1
-	_held = false
-	_sub = beat / 8.0
-	if doubled:
+	if _beat <= 0.0 or not _live or (_guess and n == 1):
+		# Start the clock on this hit, as a downbeat: no clock yet, a string starting over the idle
+		# groove (it has no kick, so the jump isn't heard, and following it slowly left the drums up
+		# to a beat behind the hits), or the second hit of a string that had no pace to go on (the
+		# first one ran on a guess: the weapon's beat is shorter than real swings)
+		if _beat <= 0.0:
+			_db = 0
+		elif _guess and n == 1:
+			target = clampf(_gap_was, beat, beat * GAP_MAX)
+		_guess = _pace <= 0.0 and n == 0
+		_beat = target
+		_t = 0.0
+		_e = 1
+		_pull = 0.0
+		_live = true
+		_idle = false
+		_strike(0.0)
 		return
-	_strike(n, 0.0)
+	_guess = false
+	_beat = lerpf(_beat, target, TEMPO_FOLLOW)
+	# where the hit fell against the clock: + after the downbeat, - before the next one
+	var err := _t if _t < _beat * 0.5 else _t - _beat
+	_pull = clampf(-err * NUDGE, -_beat * PULL_MAX, _beat * PULL_MAX)
 
 
-## The drums and bass that land on a beat: a real tick's, or one carried through an Encore.
-func _strike(n: int, vol: float) -> void:
+## The drums and bass on a downbeat of a live string.
+func _strike(vol: float) -> void:
 	var c: Array = _chord()
 	if _rung >= KICK_FROM:
 		Sfx.play("groove_kick", vol)
 	if _rung >= BASS_FROM:
-		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if n % 2 == 1 else c[3])))
-	if _rung >= SNARE_FROM and n % 2 == 0:
+		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if _db % 2 == 1 else c[3])))
+	if _rung >= SNARE_FROM and _db % 2 == 0:
 		Sfx.play("groove_snare", vol)
 	if _rung >= STAB_FROM:
 		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
@@ -298,101 +308,88 @@ func _process(delta: float) -> void:
 		o[0] -= delta
 	if _beat <= 0.0:
 		return
-	_since += delta
-	if _idle:
-		_idle_step(delta)
-		return
-	if _fin and primed:
-		_enc = true
-	while _since >= _hat_i * _sub:
-		var i := _hat_i                            # which eighth of the beat (4 = the off-beat)
-		var h := i * _sub
-		_hat_i += 1
-		if _fin and not _enc:
-			continue                                # a finisher nothing follows ends on its own hit
-		if h >= _beat - HAT_STOP:
-			# past where the next tick was due: only the break's quiet roll, on quarters, while
-			# a move is primed
-			if primed and i % (2 if _quarters() else 4) == 0:
-				Sfx.play("groove_hat", -6.0)
-			continue
-		if _rung >= HAT_FROM and i == 4:
-			Sfx.play("groove_hat")
-		elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
-			Sfx.play("groove_hat", -5.0)
-		var c: Array = _chord()
-		if _rung >= PLUCK_FROM and i == 4:
-			Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
-		elif _rung >= ARP_FROM and (i == 2 or i == 6) and _quarters():
-			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
-		if _rung >= TOM_FROM and i >= 6:
-			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
-	# an Encore-able finisher: the groove plays on at the string's pace through the move and its
-	# special's swing, until that special's tick takes the beat back (Drayton, Dec 18 2026: an
-	# Encore stopped everything else and ruined the flow of the beat)
-	if _fin and _since >= _beat:
-		if alive and _enc and _carry < CARRY_MAX:
-			_carry += 1
-			_since -= _beat
-			_gap = minf(_gap, _since)                   # the string is still playing: keep the bed up
-			_hat_i = 1
-			_strike(_n - 1 + _carry, CARRY_DB)
-		else:
-			_end_string()
-		return
-	if primed and not _held and _since >= _beat and _rung >= KICK_FROM:
-		_held = true
-		Sfx.play("groove_kick", -6.0)               # where the next beat would have been
-	if _since > _beat and not primed:
+	var adv := delta
+	if _pull != 0.0:                                # ease the clock toward the last hit
+		var d := clampf(_pull, -delta * SLEW, delta * SLEW)
+		adv += d
+		_pull -= d
+	_t += adv
+	if _live and _gap > _beat * LIVE_FOR and not alive and not primed:
 		_end_string()                               # no tick came: the string is over
+		if _beat <= 0.0:
+			return
+	if _idle:
+		_idle_for += delta
+		if _calm >= FIGHT_HOLD or _idle_for > IDLE_MAX:
+			_wind_down()
+			return
+	while _t >= _e * _beat / 8.0:
+		var i := _e
+		_e += 1
+		if i >= 8:
+			_t -= _beat
+			_e = 1
+			_downbeat()
+		elif _idle:
+			_idle_eighth(i)
+		else:
+			_eighth(i)
+
+
+func _downbeat() -> void:
+	_db += 1
+	if _idle:
+		if not alive:                               # (mid-swing a real hit is coming: leave it the downbeat)
+			Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))
+	elif _live and not _guess:
+		_strike(CARRY_DB if primed else 0.0)
+
+
+## An eighth of the beat in a live string (4 = the off-beat).
+func _eighth(i: int) -> void:
+	if _rung >= HAT_FROM and i == 4:
+		Sfx.play("groove_hat", -3.0 if primed else 0.0)
+	elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
+		Sfx.play("groove_hat", -5.0)
+	var c: Array = _chord()
+	if _rung >= PLUCK_FROM and i == 4:
+		Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
+	elif _rung >= ARP_FROM and (i == 2 or i == 6) and _quarters():
+		Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
+	if _rung >= TOM_FROM and i >= 6:
+		Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
 
 
 ## The string is over (its finisher, a mistimed click, a pause to dodge). In a fight the beat
-## doesn't stop: it thins to an idle groove, hats and a soft bass pulse with no kick or snare, at
-## the same pace, until the next timed hit takes it back with the kept instruments (Drayton,
-## Dec 18 2026: the music stopping and starting through a fight felt choppy). With no strong
-## downbeat in it, that hit can land anywhere.
+## doesn't stop: it thins to an idle groove, hats and a soft bass pulse with no kick or snare, on
+## the same clock, until the next timed hit takes it back with the kept instruments (Drayton,
+## Dec 18 2026: the music stopping and starting through a fight felt choppy).
 func _end_string() -> void:
+	_live = false
+	_fin = false
 	if _rung < HAT_FROM or _calm >= FIGHT_HOLD:
 		_beat = 0.0
 		return
 	_idle = true
 	_idle_for = 0.0
-	_fin = false
-	_carry = 0
-	_since = fmod(_since, _beat)
-	_hat_i = int(_since / _sub) + 1
-	if not alive:
-		Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))   # the beat no hit took
 
 
-func _idle_step(delta: float) -> void:
-	_idle_for += delta
-	if _calm >= FIGHT_HOLD or _idle_for > IDLE_MAX:
-		_wind_down()
-		return
-	while _since >= _hat_i * _sub:
-		var i := _hat_i
-		_hat_i += 1
-		if i >= 8:
-			_since -= _beat
-			_hat_i = 1
-			if not alive:                           # (mid-swing a real hit is coming: leave it the downbeat)
-				Sfx.play("groove_bass", IDLE_BASS_DB, _semi(BASS_ROOT + int(_chord()[1])))
-		elif i == 4:
-			Sfx.play("groove_hat", IDLE_HAT_DB)
-		elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
-			Sfx.play("groove_hat", IDLE_FAST_DB)
+func _idle_eighth(i: int) -> void:
+	if i == 4:
+		Sfx.play("groove_hat", IDLE_HAT_DB)
+	elif _rung >= FAST_FROM and (i == 2 or i == 6) and _quarters():
+		Sfx.play("groove_hat", IDLE_FAST_DB)
 
 
 ## A quarter of the beat is long enough for the quarter-beat layers (QUARTER_MIN).
 func _quarters() -> bool:
-	return _sub * 2.0 >= QUARTER_MIN
+	return _beat / 4.0 >= QUARTER_MIN
 
 
 ## The fight is over (or went quiet too long): two falling toms and a few fading hats, not a cut.
 func _wind_down() -> void:
 	_idle = false
+	_live = false
 	var b := _beat
 	_beat = 0.0
 	_out = [[0.0, "groove_tom", -3.0, 1.0], [b * 0.5, "groove_tom", -5.0, 0.8]]
