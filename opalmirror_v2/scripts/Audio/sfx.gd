@@ -369,8 +369,10 @@ func hit_sound(enemy: Node) -> String:
 # ---------------- ambience ----------------
 
 ## Crossfade to a LevelTheme's ambience loop ("" = the generic drone).
-func play_ambience(theme_id: String) -> void:
+func play_ambience(theme_id: String, fresh := true) -> void:
 	_amb_theme = theme_id
+	if fresh:
+		groove.stop()                               # a new floor or run: no beat carries over
 	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
 	var db := AMBIENCE_DB
 	if Game.combo_groove and ResourceLoader.exists(ComboGroove.BED):
@@ -402,7 +404,7 @@ func play_ambience(theme_id: String) -> void:
 ## Switch between the combo beat's bed and the floor's own ambience (Game.combo_groove changed).
 func refresh_ambience() -> void:
 	if _amb_path != "":
-		play_ambience(_amb_theme)
+		play_ambience(_amb_theme, false)
 
 
 ## Lift the music bed `db` over its resting level (ComboGroove, while a string is going).
@@ -447,6 +449,7 @@ func fight_levels(low: float, high: float) -> void:
 
 func stop_ambience() -> void:
 	_amb_path = ""
+	groove.stop()
 	_start_fight(false)
 	for a in _amb:
 		if a.playing:

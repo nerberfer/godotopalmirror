@@ -146,6 +146,32 @@ func groove_dip() -> float:
 	return _dip / CUE_DIP * CUE_DIP_GROOVE if CUE_DIP != 0.0 else 0.0
 
 
+## Leaving the run (main menu, a new run or floor): the beat and everything it remembers stop at
+## once. The player's MeleeCombo sets `alive` and `primed` every frame; freed mid-swing it left
+## them on, so the clock never saw the string end and the drums played on in the menu (Drayton,
+## Dec 18 2026).
+func stop() -> void:
+	alive = false
+	primed = false
+	_beat = 0.0
+	_live = false
+	_idle = false
+	_guess = false
+	_fin = false
+	_pull = 0.0
+	_out.clear()
+	_gaps.clear()
+	_pace = 0.0
+	_rung = 0
+	_keep = 0
+	_n = 0
+	_gap = 99.0
+	_calm = 99.0
+	_heat = 0.0
+	_alert = 0
+	_dip_for = 0.0
+
+
 ## A string is playing the beat (from its first tick until LIFT_HOLD after its last).
 func playing() -> bool:
 	return Game.combo_groove and _gap < LIFT_HOLD
