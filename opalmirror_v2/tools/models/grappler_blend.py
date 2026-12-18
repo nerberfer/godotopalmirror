@@ -725,15 +725,16 @@ def build_left(M):
     grip_m = to_mesh([glove_g, parts_g], 'GloveGrip', M, mats)
     hks = {k: to_mesh([ob], 'Hook_' + k, M, ['iron', 'iron2', 'brass', 'steel'] if k == 'claw' else ho.MATS)
            for k, ob in hooks.items()}
-    # the rope while the hook is out: RopeWrap on the open hand (the moment it fires), RopeGrip once the hand has
-    # turned and closed on it; RopeEye / RopeEyeGrip are where the world rope takes over
+    # the rope while the hook is out: on the open hand (the moment it fires) the world rope starts at the launcher,
+    # where the hook sat (RopeEye); once the hand has turned and closed on it, RopeGrip runs through the fist and
+    # the world rope leaves the top of it (RopeEyeGrip). Drayton, Dec 18 2026: a bit of rope lying over the
+    # thumb-index web on the open hand (the old RopeWrap) made no sense.
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
-    wrap = rope_wrap(surf, eye, cx)
     grip = rope_grip(surf_g, eye, cx)
     root = Node('HandL')
     root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), *[Node('Hook_' + k, m) for k, m in hks.items()],
-             Node('RopeWrap', rope_mesh('RopeWrap', wrap, M)), Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
-             Node('RopeEye', t=tuple(wrap[-1])), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
+             Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
+             Node('RopeEye', t=tuple(eye)), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
     return root
 
 
@@ -754,29 +755,6 @@ def catmull(ctrl, n_per=8):
 ROPE_R = 0.0055             # the world rope's thickness on screen where it leaves the hand
 ROPE_SIDES = 6
 ROPE_TWIST = 0.0175         # GrappleLine.TWIST_LEN at this thickness
-
-
-def rope_wrap(surf, eye, cx):
-    """The rope on the open hand, the moment the hook fires: from the hook's eye across the back of the hand, over
-    the web between thumb and index and away forward, where the fist is about to close on it (rope_grip).
-    Returns the curve (the last point is where the world rope takes over)."""
-    ctrl = [np.asarray(eye, float),
-            np.array([cx + 0.014, 0.022, -0.016]),        # across the back toward the index side
-            np.array([cx + 0.004, 0.046, 0.002]),         # onto the web between thumb and index
-            np.array([cx - 0.008, 0.060, 0.026]),         # over it, turning forward
-            np.array([cx - 0.014, 0.068, 0.060])]         # away past the index knuckle
-    pts = catmull(ctrl, 8)
-    out = []
-    for i, p in enumerate(pts):                            # keep it on the glove, never through it
-        if i == 0:
-            out.append(p); continue
-        for _ in range(3):
-            loc, n = surf.near(p)
-            gap = float(np.dot(p - loc, n))
-            if gap < ROPE_R + 0.0012:
-                p = p + n * (ROPE_R + 0.0012 - gap)
-        out.append(p)
-    return out
 
 
 def rope_grip(surf, eye, cx):

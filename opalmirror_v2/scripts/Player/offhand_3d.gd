@@ -74,7 +74,6 @@ var _hook: Node3D                  # the docked hook shown: the equipped hook's 
 var _hooks := {}                   # hook type -> its docked model (Hook_<type> in the launcher model)
 var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
 var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
-var _wrap: Node3D                  # RopeWrap: the rope round the open hand into the palm, as the hook fires
 var _arm: Node3D                   # the launcher model (turned by the grab)
 var _glove: Node3D                 # Glove: the open hand; GloveGrip: closed round the rope
 var _glove_grip: Node3D
@@ -348,8 +347,6 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 	if _glove and _glove_grip:
 		_glove.visible = not closed
 		_glove_grip.visible = closed
-	if _wrap:
-		_wrap.visible = hook_out and not closed
 	if _rope_grip:
 		_rope_grip.visible = hook_out and closed
 
@@ -365,7 +362,6 @@ func _build_left() -> void:
 	_hooks = {}
 	_eye = null
 	_hook_eye = null
-	_wrap = null
 	_arm = null
 	_glove = null
 	_glove_grip = null
@@ -392,9 +388,6 @@ func _build_left() -> void:
 			show_hook(h.type if h != null else "claw")
 			_eye = arm.find_child("RopeEye", true, false)
 			_hook_eye = arm.find_child("HookEye", true, false)
-			_wrap = arm.find_child("RopeWrap", true, false)
-			if _wrap:
-				_wrap.visible = false
 			_match_rope()
 
 
@@ -402,8 +395,11 @@ func _build_left() -> void:
 func rope_eye_frac():
 	if not (has_arm and _arm_root.visible and _eye and w3d.cam):
 		return null
-	var e := _eye_grip if _eye_grip and _rope_grip and _rope_grip.visible else _eye
-	return w3d.cam.unproject_position(e.global_position) / Vector2(w3d.size)
+	# open hand: the rope leaves the launcher where the hook sat, sliding to the top of the fist as it closes
+	var p := _eye.global_position
+	if _eye_grip:
+		p = p.lerp(_eye_grip.global_position, smoothstep(0.0, GRAB_CLOSE, grab))
+	return w3d.cam.unproject_position(p) / Vector2(w3d.size)
 
 
 ## The rope in the hand wears the world rope's material (GrappleLine: the same bands, tinted by the equipped
@@ -417,7 +413,7 @@ func _match_rope() -> void:
 		_rope_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ch = Game.equipped.get("chain")
 	_rope_mat.albedo_color = GrappleLine.CHAIN_COLORS.get(ch.type if ch != null else "", GrappleLine.CHAIN_COLORS.rope)
-	for n in [_wrap, _rope_grip]:
+	for n in [_rope_grip]:
 		if n == null:
 			continue
 		var found: Array = [n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)
