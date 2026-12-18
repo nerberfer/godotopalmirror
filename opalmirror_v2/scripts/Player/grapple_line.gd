@@ -25,6 +25,7 @@ var _im: ImmediateMesh
 var _mat: StandardMaterial3D
 var _hook: Sprite3D
 var _hook3d: Node3D            # pivot at the hook's eye, +Z toward the claws
+var _hook3d_src: Node          # the docked hook it was copied from (another hook equipped = copy again)
 var _hook_reach := 0.0         # eye to claw tips (m, at HOOK_SIZE)
 var _hook_type := ""
 var _state := ""
@@ -122,9 +123,13 @@ func retract(from: Vector3) -> void:
 
 
 func _ensure_hook(hook_type: String) -> void:
-	var want3d: bool = source != null and source.has_method("hook_model") and not source.hook_model().is_empty()
+	var hm: Array = source.hook_model() if source != null and source.has_method("hook_model") else []
+	var want3d := not hm.is_empty()
+	if _hook3d != null and (not want3d or hm[0] != _hook3d_src):
+		_hook3d.queue_free()
+		_hook3d = null
 	if want3d and _hook3d == null:
-		var hm: Array = source.hook_model()
+		_hook3d_src = hm[0]
 		var mi := (hm[0] as MeshInstance3D).duplicate() as MeshInstance3D
 		mi.transform = Transform3D(Basis.IDENTITY, -(hm[1] as Vector3))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -134,9 +139,6 @@ func _ensure_hook(hook_type: String) -> void:
 		add_child(_hook3d)
 		var box := mi.get_aabb()
 		_hook_reach = maxf(box.end.z - (hm[1] as Vector3).z, 0.0) * HOOK_SIZE
-	elif not want3d and _hook3d != null:
-		_hook3d.queue_free()
-		_hook3d = null
 	_hook.visible = _hook3d == null
 	if _hook3d == null and hook_type != _hook_type:
 		_hook_type = hook_type

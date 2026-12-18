@@ -288,6 +288,8 @@ func rebuild_grapple() -> void:
 	_grapple.visible = hook != null
 	if hook == null:
 		return
+	if _off:
+		_off.show_hook(hook.type)
 	var glove = Game.equipped.get("glove")
 	var gs := _sprite("res://assets/weapons/glove_%s.png" % (glove.type if glove != null else "leather"))
 	if glove != null:

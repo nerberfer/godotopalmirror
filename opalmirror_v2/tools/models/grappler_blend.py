@@ -7,7 +7,8 @@ fused by a voxel remesh and smoothed, so the fingers grow out of the hand and no
 plates, rivets, collars, cage, rail, spring, bolts) are bevelled and seated on that surface.
 
 Same hand space and node layout as hands_rig.py (the game's Offhand3D poses them the same way):
-  hand_grappler_l.glb  HandL > Fist (open launcher hand and the whole launcher forearm), Hook (the docked hook)
+  hand_grappler_l.glb  HandL > Fist (open launcher hand and the whole launcher forearm), Hook_<type> (the docked
+                       hook for each hook item: claw, harpoon, snare, grapnel; the game shows the equipped one)
   hand_grappler_r.glb  HandR > Fist (the fist round the weapon's grip), Forearm (past the wrist, pivoting there)
 Grip along +Y through the origin, knuckles +Z, back of the hand +X, forearm along ARM_D from WRIST.
 
@@ -29,6 +30,8 @@ from glb_kit import Mesh, Node, write_glb          # noqa: E402
 import hands_rig as hr                             # noqa: E402
 
 HOOK_SCALE = 0.8
+# the docked hook for each hook item (ItemDB.HOOKS) besides the claw: hook_options.py functions, picked by Drayton
+HOOK_MODELS = {'harpoon': 'harpoon_whaler', 'snare': 'snare_fork', 'grapnel': 'grapnel_anchor'}
 OUT = 0.0035                     # outline width, as the other hands
 ARM_D = hr.ARM_D
 WRIST = hr.WRIST
@@ -699,18 +702,22 @@ def build_left(M):
     tube(bm, [start - d * 0.006, start + d * 0.01], [0.0055, 0.0055], sides=8, mat=idx['brass'])   # cable guide
     ob_cab = new_obj('cable', bm, mats)
     smooth_shade(ob_cab, 60)
-    hook = claw_hook(hook_base, (0, 0, 1.0), (0, 1.0, 0))
+    import hook_options as ho                      # the other hooks (Drayton, Dec 18 2026), same base and eye
+    hooks = {'claw': claw_hook(hook_base, (0, 0, 1.0), (0, 1.0, 0))}
+    for kind, fn in HOOK_MODELS.items():
+        hooks[kind] = getattr(ho, fn)(hook_base, (0, 0, 1.0), (0, 1.0, 0))
     gear = to_mesh([*ob_l, ob_c, ob_cab], 'Gear', M, mats)
     open_m = to_mesh([glove, ob_parts], 'Glove', M, mats)
     grip_m = to_mesh([glove_g, parts_g], 'GloveGrip', M, mats)
-    hk = to_mesh([hook], 'Hook', M, ['iron', 'iron2', 'brass', 'steel'])
+    hks = {k: to_mesh([ob], 'Hook_' + k, M, ['iron', 'iron2', 'brass', 'steel'] if k == 'claw' else ho.MATS)
+           for k, ob in hooks.items()}
     # the rope while the hook is out: RopeWrap on the open hand (the moment it fires), RopeGrip once the hand has
     # turned and closed on it; RopeEye / RopeEyeGrip are where the world rope takes over
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
     wrap = rope_wrap(surf, eye, cx)
     grip = rope_grip(surf_g, eye, cx)
     root = Node('HandL')
-    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), Node('Hook', hk),
+    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), *[Node('Hook_' + k, m) for k, m in hks.items()],
              Node('RopeWrap', rope_mesh('RopeWrap', wrap, M)), Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
              Node('RopeEye', t=tuple(wrap[-1])), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
     return root

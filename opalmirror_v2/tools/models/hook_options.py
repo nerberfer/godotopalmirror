@@ -1,6 +1,8 @@
 """Design options for the Grappler's other hooks (Harpoon, Snare Hook, Grapnel), two each, built in the same hand
 space and style as the Claw Hook in grappler_blend.py (eye, banded shaft, riveted hub, bright steel edges) so any of
-them can replace the docked `Hook` node. Writes one full left arm per option, so it previews exactly as in game:
+them can replace the docked hook. Picked (Drayton, Dec 18 2026): harpoon_whaler, snare_fork and grapnel_anchor, built
+into hand_grappler_l.glb by grappler_blend.py (HOOK_MODELS). Preview: writes one full left arm per option, the option
+in the claw's place (node Hook_claw, the other hooks left out), so it previews exactly as in game:
   OUT_DIR/<option>/hand_grappler_l.glb
 
 The hook lies along +Z (fwd) from its eye, flat in the (fwd, up) plane over the back of the hand; `side` points into
@@ -393,17 +395,20 @@ def main():
     M = gb.materials()
     claw = gb.claw_hook
     to_mesh = gb.to_mesh
+    picked = gb.HOOK_MODELS
+    gb.HOOK_MODELS = {}
     for name in names:
         fn = OPTIONS[name]
         gb.claw_hook = fn or claw
         # the hook mesh gets the rope material too (the bolas cords, the pick's grip)
-        gb.to_mesh = (lambda obs, nm, M_, mo, *a, **k: to_mesh(obs, nm, M_, MATS if nm == 'Hook' else mo, *a, **k))
+        gb.to_mesh = (lambda obs, nm, M_, mo, *a, **k: to_mesh(obs, nm, M_, MATS if nm.startswith('Hook') else mo, *a, **k))
         d = os.path.join(out, name)
         os.makedirs(d, exist_ok=True)
         gb.write_glb(os.path.join(d, 'hand_grappler_l.glb'), gb.build_left(M), [], smooth_tex=True, indexed=True)
         print('wrote', name)
     gb.claw_hook = claw
     gb.to_mesh = to_mesh
+    gb.HOOK_MODELS = picked
 
 
 if __name__ == '__main__':

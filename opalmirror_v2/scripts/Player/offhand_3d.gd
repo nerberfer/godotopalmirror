@@ -69,7 +69,8 @@ var _shield_root: Node3D           # posed each frame
 var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
-var _hook: Node3D
+var _hook: Node3D                  # the docked hook shown: the equipped hook's model
+var _hooks := {}                   # hook type -> its docked model (Hook_<type> in the launcher model)
 var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
 var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
 var _wrap: Node3D                  # RopeWrap: the rope round the open hand into the palm, as the hook fires
@@ -359,6 +360,7 @@ func _build_left() -> void:
 	for c in _arm_root.get_children():
 		c.queue_free()
 	_hook = null
+	_hooks = {}
 	_eye = null
 	_hook_eye = null
 	_wrap = null
@@ -382,7 +384,10 @@ func _build_left() -> void:
 			for n in [_glove_grip, _rope_grip]:
 				if n:
 					n.visible = false
-			_hook = arm.find_child("Hook", true, false)
+			for n in arm.find_children("Hook_*", "", true, false):
+				_hooks[String(n.name).trim_prefix("Hook_")] = n
+			var h = Game.equipped.get("hook")
+			show_hook(h.type if h != null else "claw")
 			_eye = arm.find_child("RopeEye", true, false)
 			_hook_eye = arm.find_child("HookEye", true, false)
 			_wrap = arm.find_child("RopeWrap", true, false)
@@ -396,6 +401,17 @@ func rope_eye_frac():
 		return null
 	var e := _eye_grip if _eye_grip and _rope_grip and _rope_grip.visible else _eye
 	return w3d.cam.unproject_position(e.global_position) / Vector2(w3d.size)
+
+
+## Show the docked model for this hook type (ItemDB.HOOKS id; the claw if it has none).
+func show_hook(hook_type: String) -> void:
+	var want: Node3D = _hooks.get(hook_type, _hooks.get("claw"))
+	for n in _hooks.values():
+		if n != want:
+			(n as Node3D).visible = false
+	if want and want != _hook:
+		want.visible = _hook.visible if _hook else true
+	_hook = want
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
