@@ -36,7 +36,8 @@ extends Node
 
 const BED := "res://audio/music/dungeon_bed.ogg"
 const BED_DB := -11.0
-const BED_LIFT := 4.0                      # dB the bed comes up while a string is going (fights drowned it)
+const BED_LIFT := 7.0                      # dB the bed comes up while a string is going (fights drowned it)
+const DUCK_DB := -4.0                     # every other sound, while a string is going (Sfx._duck)
 const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
 const LIFT_UP := 6.0                       # dB/s up
 const LIFT_DOWN := 1.5                     # dB/s down
@@ -78,6 +79,11 @@ var _held := false                         # the soft kick that holds the pulse 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+## A string is playing the beat (from its first tick until LIFT_HOLD after its last).
+func playing() -> bool:
+	return Game.combo_groove and _gap < LIFT_HOLD
 
 
 ## The tick's note for the nth tick (0 = first) of a string: a step of the bed's scale.
@@ -138,7 +144,7 @@ func _process(delta: float) -> void:
 	# the music comes up a little while you fight, so the sounds of the fight don't bury it, and
 	# settles back after (Drayton: you lose track of the music mid fight, but it shouldn't be
 	# annoyingly loud)
-	var want := BED_LIFT if _gap < LIFT_HOLD and Game.combo_groove else 0.0
+	var want := BED_LIFT if playing() else 0.0
 	if want != _lift:
 		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
 		Sfx.bed_lift(_lift)

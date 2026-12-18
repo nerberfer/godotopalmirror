@@ -64,15 +64,17 @@ const SOUNDS := {
 	# the combo beat (ComboGroove): drums a string plays over the music bed. Balanced by measured
 	# loudness (A-weighted, loudest 100 ms; Drayton, Dec 18 2026: the bass was by far the most
 	# noticeable part, at 7-15 dB over the rest): kick, snare, bass and crash now land within
-	# 2 dB of each other, a little over the tick, the hats 5 dB under
-	"groove_kick": [[F + "combat/groove_kick.wav"], -3.0, 0.0],
-	"groove_snare": [[F + "combat/groove_snare.wav"], -12.0, 0.0],
-	"groove_hat": [[F + "combat/groove_hat.wav"], -12.0, 0.0],
+	# 2 dB of each other, a little over the tick, the hats 5 dB under. Then all up 4-6 dB (the kick
+	# 2: it is near full scale already) once the dings went: swings and hits, 13-17 dB louder,
+	# drowned the instruments (Drayton)
+	"groove_kick": [[F + "combat/groove_kick.wav"], -1.0, 0.0],
+	"groove_snare": [[F + "combat/groove_snare.wav"], -6.0, 0.0],
+	"groove_hat": [[F + "combat/groove_hat.wav"], -6.0, 0.0],
 	"groove_crash": [[F + "combat/groove_crash.wav"], -15.0, 0.0],
-	"groove_bass": [[F + "combat/groove_bass.wav"], -15.0, 0.0],
-	"groove_pluck": [[F + "combat/groove_pluck.wav"], -23.0, 0.0],   # long-string layers, a few dB under the drums
-	"groove_tom": [[F + "combat/groove_tom.wav"], -10.0, 0.0],
-	"groove_stab": [[F + "combat/groove_stab.wav"], -21.0, 0.0],
+	"groove_bass": [[F + "combat/groove_bass.wav"], -10.0, 0.0],
+	"groove_pluck": [[F + "combat/groove_pluck.wav"], -17.0, 0.0],   # long-string layers, a few dB under the drums
+	"groove_tom": [[F + "combat/groove_tom.wav"], -6.0, 0.0],
+	"groove_stab": [[F + "combat/groove_stab.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
@@ -274,6 +276,14 @@ func _pitch(sname: String, pitch: float) -> float:
 	return pitch * (1.0 + randf_range(-j, j))
 
 
+## While a string is playing the combo beat, every other sound dips a little so the instruments
+## and the music come through (Drayton: they drowned in the player's and enemies' attack sounds).
+func _duck(sname: String) -> float:
+	if groove == null or not groove.playing() or sname.begins_with("groove_") or sname.begins_with("combo_"):
+		return 0.0
+	return ComboGroove.DUCK_DB
+
+
 ## A sound heard as your own (no position). Returns the player (for fade_out), or null.
 func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStreamPlayer:
 	var s := _pick(sname)
@@ -282,7 +292,7 @@ func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStream
 	played.emit(sname)
 	var p := _free_2d()
 	p.stream = s
-	p.volume_db = float(SOUNDS[sname][1]) + vol_db
+	p.volume_db = float(SOUNDS[sname][1]) + vol_db + _duck(sname)
 	p.pitch_scale = _pitch(sname, pitch)
 	p.play()
 	return p
@@ -300,7 +310,7 @@ func play_at(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.
 		return
 	p.stream = s
 	p.global_position = pos
-	p.volume_db = float(SOUNDS[sname][1]) + vol_db
+	p.volume_db = float(SOUNDS[sname][1]) + vol_db + _duck(sname)
 	p.pitch_scale = _pitch(sname, pitch)
 	p.play()
 
