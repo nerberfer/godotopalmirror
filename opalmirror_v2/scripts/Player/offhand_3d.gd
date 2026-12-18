@@ -37,10 +37,11 @@ const GRIP_ROLL := -35.0
 const ARM_BASIS := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
 const ARM_ROT := Vector3(38, -8, -12)
 const ARM_DEPTH := 1.1
-# the grab: while the hook is out the left hand supinates (rolls palm-up about the forearm) and closes on the rope
+# the grab: while the hook is out the left hand rolls thumb-up about the forearm and closes on the rope like a
+# hilt, the rope leaving past the thumb toward the target (Drayton, Dec 18 2026; palm-up, 70, looked unnatural)
 const ARM_AXIS := Vector3(0.18, -0.42, -1.0)    # the forearm in the launcher model (hands_rig ARM_D)
 const ARM_WRIST := Vector3(0.03, -0.006, -0.04) # ... through the wrist
-const SUPINATE := 70.0                          # how far it rolls (deg)
+const SUPINATE := 35.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
 const GRAB_OUT := 3.5                           # letting go is slower
 const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
@@ -336,7 +337,7 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 	var rk := relax * relax * (3.0 - 2.0 * relax)
 	_arm_root.basis = w3d.cam.global_basis * rock * Basis.from_euler((ARM_ROT + RELAX_ROT * rk) * (PI / 180.0)) * ARM_BASIS
 	if _arm:
-		# roll palm-up about the forearm, through the wrist
+		# roll thumb-up about the forearm, through the wrist
 		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk + RELAX_TWIST * rk * (1.0 - gk)))
 		_arm.transform = Transform3D(b, ARM_WRIST - b * ARM_WRIST)
 	# closed on the rope, or a loose fist at ease; open only while aimed and ready
