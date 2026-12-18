@@ -131,16 +131,28 @@ def snare():
 
 
 def grapnel():
-    """The Anchor: a forward spike, and two arms curving out and back to points, on a brass crown."""
-    crown = v(10.6, 9.4)
-    parts = stem(crown, collar=3.0)
-    R = 3.2
-    c = crown + S1 * R * 0.95 - F * 0.9
-    a0 = math.atan2(*(crown - c)[::-1])
-    arm = arc(c, R, a0, a0 - math.radians(150), 1.25, 0.4)
-    parts += [("S", arm), ("S", mirror(arm, crown))]
-    parts.append(("S", capsule(crown, crown + F * 5.4, 1.3, 0.45)))
-    parts.append(("B", circle(crown, 1.45)))
+    """The Anchor: four tines like the 3D hook: a deep U of two arms from the crown, curving back toward the rope
+    with a fluke on each, and two smaller hooks curling out over the top (Drayton, Dec 18 2026: the first tries read
+    as a pickaxe; then no crossbar stock by the eye, and more hooks at the top like the hook in game)."""
+    crown = v(12.4, 7.6)
+    parts = stem(crown - F * 0.6, collar=None)
+    R = 4.0
+    c = crown - F * R
+    a_f = math.atan2(F[1], F[0])
+    sweep = math.radians(100)
+    for sgn in (1, -1):
+        a_end = a_f + sgn * sweep
+        parts.append(("S", arc(c, R, a_f, a_end, 1.15, 0.85)))
+        e = c + R * v(math.cos(a_end), math.sin(a_end))
+        tang = v(-math.sin(a_end), math.cos(a_end)) * sgn       # along the arm, onward
+        out = (e - c) / R
+        parts.append(("S", poly([e - tang * 0.6 + out * 2.0, e - tang * 0.6 - out * 0.9, e + tang * 1.8 + out * 0.9])))
+    r, top = 1.8, crown + F * 1.4
+    for s, sg in ((S1, 1), (S2, -1)):
+        cc = top + s * r
+        a0 = math.atan2(*(top - cc)[::-1])
+        parts.append(("S", arc(cc, r, a0, a0 - sg * math.radians(180), 0.95, 0.45)))
+    parts.append(("S", circle(crown, 1.3)))
     return parts
 
 

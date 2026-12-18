@@ -2,7 +2,7 @@ extends SceneTree
 ## Toad Leaper's 3D model in game: the real AI against a player standing still QA_DIST m away (default 4.5),
 ## looking at it. Saves a shot whenever it changes state and a few times into each attack
 ## (QA_OUT folder, default /tmp/toad_shots/). Needs a display: xvfb-run -a godot --path . --rendering-driver opengl3 \
-##   --resolution 960x540 -s tools/qa/toad_shot.gd
+##   --resolution 960x540 -s tools/qa/toad_shot.gd      (QA_SIDE=5: a camera 5 m off to the side instead of your eyes)
 var _f := 0
 var _game = null
 var _p = null
@@ -11,7 +11,8 @@ var _last := ""
 var _since := 0
 var _n := 0
 var _out := ""
-const TIMES := [0.0, 0.6, 1.1, 1.4, 1.9]         # s into each state
+var _side: Camera3D
+const TIMES := [0.0, 0.6, 1.1, 1.25, 1.3, 1.4, 1.5, 1.6, 1.9]         # s into each state
 
 
 func _physics_process(_delta: float) -> bool:
@@ -51,7 +52,24 @@ func _physics_process(_delta: float) -> bool:
 	var to: Vector3 = _e.global_position + Vector3.UP * 1.2 - _p.camera.global_position
 	(_p.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
 	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+	if OS.get_environment("QA_SIDE") != "":             # QA_SIDE=1: watch from the side (to see the tongue's whole length)
+		if _side == null:
+			_side = Camera3D.new()
+			_p.camera.get_parent().add_child(_side)
+			_side.top_level = true
+			_side.fov = 60.0
+		var mid: Vector3 = (_e.global_position + _p.global_position) * 0.5 + Vector3.UP * 0.6
+		var off: Vector3 = away.normalized().cross(Vector3.UP) * float(OS.get_environment("QA_SIDE")) + away.normalized() * 2.0 + Vector3.UP * 1.2
+		_side.global_position = mid + off
+		_side.look_at(mid + Vector3.UP * 0.6)
+		_side.current = true
 	var st := String(_e.state_machine.current_state.name)
+	var force := OS.get_environment("QA_FORCE")         # QA_FORCE=Tongue: only that attack, again and again
+	if force != "" and st == "EnemyChase" and _f - _since > 30:
+		_e.state_machine.current_state.emit_signal("Transitioned", _e.state_machine.current_state, force)
+		st = String(_e.state_machine.current_state.name)
+	if OS.get_environment("QA_SLOW") != "":             # QA_SLOW=0.1: slow motion, so a slow renderer still catches fast moves
+		Engine.time_scale = float(OS.get_environment("QA_SLOW"))
 	if st != _last:
 		_last = st
 		_since = _f
@@ -61,7 +79,7 @@ func _physics_process(_delta: float) -> bool:
 			_shot("%02d_%s_%.1f" % [_n, st, k])
 	if _e.exposed() and _f % 20 == 0:
 		_shot("%02d_exposed" % _n)
-	if _f > 60 * 25 or _n > 40:
+	if _f > 60 * 25 or _n > (12 if force != "" else 40):
 		quit(0)
 		return true
 	return false
