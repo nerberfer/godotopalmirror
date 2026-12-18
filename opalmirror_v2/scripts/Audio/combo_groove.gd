@@ -23,7 +23,11 @@ extends Node
 ##     that costs and it wasn't taken)
 
 const BED := "res://audio/music/dungeon_bed.ogg"
-const BED_DB := -13.0
+const BED_DB := -11.0
+const BED_LIFT := 4.0                      # dB the bed comes up while a string is going (fights drowned it)
+const LIFT_HOLD := 2.5                     # s after the last tick before it settles back
+const LIFT_UP := 6.0                       # dB/s up
+const LIFT_DOWN := 1.5                     # dB/s down
 const KEY := 10                            # G, in half steps above A
 const SCALE := [0, 1, 3, 5, 7, 8, 10]      # Phrygian
 const BASS_ROOT := -2                      # the bed's root (G2) against the bass sample (A2), half steps
@@ -47,6 +51,7 @@ var _n := 0                                # the last tick's place in its string
 var _fin := false                          # the last tick was a finisher's: no hats unless a move primes the Encore
 var _gap := 99.0                           # s since the last tick, whether or not a groove is going
 var _gaps: Array[float] = []               # this string's gaps between ticks (its pace)
+var _lift := 0.0                           # dB the bed is lifted right now
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
@@ -102,6 +107,13 @@ func _chord() -> Array:
 
 func _process(delta: float) -> void:
 	_gap += delta
+	# the music comes up a little while you fight, so the sounds of the fight don't bury it, and
+	# settles back after (Drayton: you lose track of the music mid fight, but it shouldn't be
+	# annoyingly loud)
+	var want := BED_LIFT if _gap < LIFT_HOLD and Game.combo_groove else 0.0
+	if want != _lift:
+		_lift = move_toward(_lift, want, delta * (LIFT_UP if want > _lift else LIFT_DOWN))
+		Sfx.bed_lift(_lift)
 	if _beat <= 0.0:
 		return
 	_since += delta
@@ -111,9 +123,9 @@ func _process(delta: float) -> void:
 			_hat_i += 1
 			if h < _beat - HAT_STOP and not _fin and _n >= HAT_FROM:
 				var on_half := is_equal_approx(fmod(h / (_beat * 0.5) + 0.001, 1.0), 0.001)
-				Sfx.play("groove_hat", 0.0 if on_half else -7.0)
+				Sfx.play("groove_hat", 0.0 if on_half else -5.0)
 			elif primed:
-				Sfx.play("groove_hat", -9.0)         # the break: a quiet roll while the click is awaited
+				Sfx.play("groove_hat", -6.0)         # the break: a quiet roll while the click is awaited
 	if primed and not _held and _since >= _beat and _n >= KICK_FROM:
 		_held = true
 		Sfx.play("groove_kick", -6.0)               # where the next beat would have been

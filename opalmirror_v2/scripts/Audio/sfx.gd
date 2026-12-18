@@ -61,12 +61,15 @@ const SOUNDS := {
 	"combo_encore_9": [[F + "combat/combo_encore_9.wav"], -11.0, 0.0],
 	"combo_encore_10": [[F + "combat/combo_encore_10.wav"], -11.0, 0.0],
 	"combo_encore_11": [[F + "combat/combo_encore_11.wav"], -11.0, 0.0],
-	# the combo beat (ComboGroove): drums a string plays over the music bed
-	"groove_kick": [[F + "combat/groove_kick.wav"], -8.0, 0.0],
-	"groove_snare": [[F + "combat/groove_snare.wav"], -13.0, 0.0],
-	"groove_hat": [[F + "combat/groove_hat.wav"], -19.0, 0.0],
+	# the combo beat (ComboGroove): drums a string plays over the music bed. Balanced by measured
+	# loudness (A-weighted, loudest 100 ms; Drayton, Dec 18 2026: the bass was by far the most
+	# noticeable part, at 7-15 dB over the rest): kick, snare, bass and crash now land within
+	# 2 dB of each other, a little over the tick, the hats 5 dB under
+	"groove_kick": [[F + "combat/groove_kick.wav"], -3.0, 0.0],
+	"groove_snare": [[F + "combat/groove_snare.wav"], -12.0, 0.0],
+	"groove_hat": [[F + "combat/groove_hat.wav"], -12.0, 0.0],
 	"groove_crash": [[F + "combat/groove_crash.wav"], -15.0, 0.0],
-	"groove_bass": [[F + "combat/groove_bass.wav"], -10.0, 0.0],
+	"groove_bass": [[F + "combat/groove_bass.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
@@ -184,6 +187,7 @@ var _host3d: Node3D = null
 var _amb: Array[AudioStreamPlayer] = []      # two, for crossfades
 var _amb_on := 0
 var _amb_path := ""
+var _amb_tween: Tween = null                 # the crossfade in progress (the bed's lift waits for it)
 var _amb_theme := ""                         # the theme last asked for (to switch the bed on and off)
 var groove: ComboGroove = null               # the combo beat (Game.combo_groove)
 
@@ -346,6 +350,7 @@ func play_ambience(theme_id: String) -> void:
 	cur.volume_db = -60.0
 	cur.play()
 	var tw := create_tween().set_parallel()
+	_amb_tween = tw
 	tw.tween_property(cur, "volume_db", db, AMBIENCE_FADE)
 	if old.playing:
 		tw.tween_property(old, "volume_db", -60.0, AMBIENCE_FADE)
@@ -356,6 +361,13 @@ func play_ambience(theme_id: String) -> void:
 func refresh_ambience() -> void:
 	if _amb_path != "":
 		play_ambience(_amb_theme)
+
+
+## Lift the music bed `db` over its resting level (ComboGroove, while a string is going).
+func bed_lift(db: float) -> void:
+	if _amb_path != ComboGroove.BED or (_amb_tween and _amb_tween.is_running()):
+		return
+	_amb[_amb_on].volume_db = ComboGroove.BED_DB + db
 
 
 ## Where the music bed is in its loop (s); 0 when it isn't playing.
