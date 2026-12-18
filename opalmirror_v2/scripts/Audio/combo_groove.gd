@@ -7,10 +7,19 @@ extends Node
 ## that can chain, MeleeCombo), so the groove follows the weapon's own beat and can't drift.
 ##   - the tick itself climbs the bed's scale instead of half steps (combo_tick_N is N half steps
 ##     above A, so playing in key is only a choice of file)
-##   - layers join with the string's length (early: a three-step string has three ticks, and only
-##     Encore goes past that): kick and the hats between ticks from the 2nd tick, bass (the chord
-##     sounding in the bed) from the 3rd, a snare on every other tick from the 4th, faster hats
-##     from the 5th; an Encore-able finisher adds a crash
+##   - layers join with the string's length. The first few are front-loaded (Drayton: the average
+##     string is 3-5 moves, so it has to feel like something early) and more keep arriving so a
+##     long string sounds better and better:
+##       1st tick  kick
+##       2nd       bass (the chord sounding in the bed), hats between ticks
+##       3rd       snare on every other tick
+##       4th       faster hats
+##       5th       a square-wave pluck on the off-beat (a chord note), an arpeggio from the 7th
+##       6th       a two-tom pickup into the next tick
+##       8th       a held root-and-fifth stab on every tick
+##     an Encore-able finisher adds a crash
+##   - the tick itself is turned down under all this (TICK_DB; Drayton: the dings overpowered
+##     the rest) and its streak volume rise is left out
 ##   - hats run on the string's own pace from the last tick and stop before the next one is due,
 ##     so a string that ends just stops. The pace is measured (the median gap between this
 ##     string's ticks): the moveset's "beat" is shorter than real chained swings, which the 3D
@@ -33,20 +42,27 @@ const SCALE := [0, 1, 3, 5, 7, 8, 10]      # Phrygian
 const BASS_ROOT := -2                      # the bed's root (G2) against the bass sample (A2), half steps
 const CHORD_ROUND := 43.5                  # s: the bed's chord round (it plays twice in the loop)
 ## start (s), root and top note (half steps above the bed's root) of each chord in the round
-const CHORDS := [[0.0, 0, 7], [10.0, 1, 8], [16.5, 0, 7], [24.5, 5, 12], [32.0, 7, 13], [38.0, 1, 8]]
-const KICK_FROM := 2                       # the tick in the string (1 = first) each layer joins at
+## start (s) and the three notes (half steps above the bed's root) of each chord in the round
+const CHORDS := [[0.0, 0, 3, 7], [10.0, 1, 5, 8], [16.5, 0, 3, 7], [24.5, 5, 8, 12], [32.0, 7, 10, 13], [38.0, 1, 5, 8]]
+const KICK_FROM := 1                       # the tick in the string (1 = first) each layer joins at
+const BASS_FROM := 2
 const HAT_FROM := 2
-const BASS_FROM := 3
-const SNARE_FROM := 4
-const FAST_FROM := 5
+const SNARE_FROM := 3
+const FAST_FROM := 4
+const PLUCK_FROM := 5
+const TOM_FROM := 6
+const ARP_FROM := 7
+const STAB_FROM := 8
+const TICK_DB := -5.0                      # the tick against its level without the groove
+const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
 const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
 const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
 
 var primed := false                        # set by MeleeCombo every frame: a move is primed
 var _beat := 0.0                           # s: the weapon's beat at the last tick (0 = no groove going)
 var _since := 0.0                          # s since the last tick
-var _hat_i := 1                            # next hat, in subdivisions after the last tick
-var _sub := 0.0                            # s between hats
+var _hat_i := 1                            # next eighth of the beat after the last tick (1..7)
+var _sub := 0.0                            # s: an eighth of the beat
 var _n := 0                                # the last tick's place in its string (1 = first)
 var _fin := false                          # the last tick was a finisher's: no hats unless a move primes the Encore
 var _gap := 99.0                           # s since the last tick, whether or not a groove is going
@@ -65,8 +81,9 @@ static func note(n: int) -> int:
 
 
 ## A combo tick: `n` ticks came before it in this string, `beat` is the weapon's beat in seconds.
-func tick(n: int, encore: bool, beat: float, vol: float) -> void:
-	Sfx.play(("combo_encore_%d" if encore else "combo_tick_%d") % note(n), vol)
+## `base_vol` is the tick's own volume offset without its streak rise.
+func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
+	Sfx.play(("combo_encore_%d" if encore else "combo_tick_%d") % note(n), base_vol + (ENCORE_DB if encore else TICK_DB))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
 	elif _gap < beat * GAP_MAX:
@@ -82,17 +99,22 @@ func tick(n: int, encore: bool, beat: float, vol: float) -> void:
 	_since = 0.0
 	_hat_i = 1
 	_held = false
-	_sub = beat / (4.0 if _n >= FAST_FROM else 2.0)
+	_sub = beat / 8.0
+	var c: Array = _chord()
 	if _n >= KICK_FROM:
 		Sfx.play("groove_kick")
 	if _n >= BASS_FROM:
-		var c: Array = _chord()
-		var semi := BASS_ROOT + int(c[1] if n % 2 == 0 else c[2])
-		Sfx.play("groove_bass", 0.0, pow(2.0, semi / 12.0))
-	if _n >= SNARE_FROM and n % 2 == 1:
+		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if n % 2 == 1 else c[3])))
+	if _n >= SNARE_FROM and n % 2 == 0:
 		Sfx.play("groove_snare")
+	if _n >= STAB_FROM:
+		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
 	if encore:
 		Sfx.play("groove_crash")
+
+
+static func _semi(half_steps: int) -> float:
+	return pow(2.0, half_steps / 12.0)
 
 
 ## The chord sounding in the bed right now (the first one if the bed isn't playing).
@@ -117,15 +139,27 @@ func _process(delta: float) -> void:
 	if _beat <= 0.0:
 		return
 	_since += delta
-	if _n >= HAT_FROM or primed:
-		while _since >= _hat_i * _sub:
-			var h := _hat_i * _sub
-			_hat_i += 1
-			if h < _beat - HAT_STOP and not _fin and _n >= HAT_FROM:
-				var on_half := is_equal_approx(fmod(h / (_beat * 0.5) + 0.001, 1.0), 0.001)
-				Sfx.play("groove_hat", 0.0 if on_half else -5.0)
-			elif primed:
-				Sfx.play("groove_hat", -6.0)         # the break: a quiet roll while the click is awaited
+	while _since >= _hat_i * _sub:
+		var i := _hat_i                            # which eighth of the beat (4 = the off-beat)
+		var h := i * _sub
+		_hat_i += 1
+		if h >= _beat - HAT_STOP or _fin:
+			# past where the next tick was due (or after a finisher): only the break's quiet roll,
+			# on quarters, while a move is primed
+			if primed and i % 2 == 0:
+				Sfx.play("groove_hat", -6.0)
+			continue
+		if _n >= HAT_FROM and i == 4:
+			Sfx.play("groove_hat")
+		elif _n >= FAST_FROM and (i == 2 or i == 6):
+			Sfx.play("groove_hat", -5.0)
+		var c: Array = _chord()
+		if _n >= PLUCK_FROM and i == 4:
+			Sfx.play("groove_pluck", 0.0, _semi(BASS_ROOT + int(c[3])))
+		elif _n >= ARP_FROM and (i == 2 or i == 6):
+			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
+		if _n >= TOM_FROM and i >= 6:
+			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
 	if primed and not _held and _since >= _beat and _n >= KICK_FROM:
 		_held = true
 		Sfx.play("groove_kick", -6.0)               # where the next beat would have been

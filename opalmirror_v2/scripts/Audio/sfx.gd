@@ -70,6 +70,9 @@ const SOUNDS := {
 	"groove_hat": [[F + "combat/groove_hat.wav"], -12.0, 0.0],
 	"groove_crash": [[F + "combat/groove_crash.wav"], -15.0, 0.0],
 	"groove_bass": [[F + "combat/groove_bass.wav"], -15.0, 0.0],
+	"groove_pluck": [[F + "combat/groove_pluck.wav"], -23.0, 0.0],   # long-string layers, a few dB under the drums
+	"groove_tom": [[F + "combat/groove_tom.wav"], -10.0, 0.0],
+	"groove_stab": [[F + "combat/groove_stab.wav"], -21.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],

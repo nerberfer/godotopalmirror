@@ -3,7 +3,8 @@ plays over it (scripts/Audio/combo_groove.gd).
 
     python3 tools/audio/make_groove.py audio/sfx/combat audio/music
 
-Writes groove_kick/snare/hat/crash/bass.wav into the first folder and dungeon_bed.wav into the
+(add a third argument, layers, to write only groove_pluck/tom/stab.wav)
+Writes groove_kick/snare/hat/crash/bass/pluck/tom/stab.wav into the first folder and dungeon_bed.wav into the
 second (convert it: ffmpeg -i dungeon_bed.wav -c:a libvorbis -q:a 5 dungeon_bed.ogg, then delete
 the wav). The bed is in G Phrygian (minor with a flat second), a held root drone under slow
 square-wave chords of uneven length and a sparse low melody: no drums, so no bar to feel. Its
@@ -80,6 +81,33 @@ def bass():
     # one note at A2 (110 Hz); the game pitches it to the chord (pitch_scale)
     n = int(SR * 0.7); t = np.arange(n) / SR
     return lowpass(pulse(110.0, n, 0.5), 500) * np.clip(t / 0.004, 0, 1) * np.exp(-t / 0.3)
+
+
+# Later layers (long strings). Their own noise source, so adding them leaves the sounds above
+# byte for byte the same.
+rng2 = np.random.default_rng(23)
+
+
+def pluck():
+    # a short square-wave pluck at A4 (440 Hz), pitched in game to the bed's chord: the arpeggio
+    n = int(SR * 0.28); t = np.arange(n) / SR
+    return lowpass(pulse(440.0, n, 0.25), 2600) * np.clip(t / 0.002, 0, 1) * np.exp(-t / 0.07)
+
+
+def tom():
+    # a low tom with a falling pitch, pitched in game: the pickup into the next tick
+    n = int(SR * 0.28); t = np.arange(n) / SR
+    f = 110 + 60 * np.exp(-t / 0.05)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, 0.002, 0.09)
+    skin = lowpass(rng2.standard_normal(n), 1800) * env(n, 0.001, 0.02)
+    return body + 0.25 * skin
+
+
+def stab():
+    # a held root-and-fifth on soft square waves at A3 (220 Hz), pitched in game to the chord's root
+    n = int(SR * 0.9); t = np.arange(n) / SR
+    x = pulse(220.0, n, 0.5) + pulse(220.5, n, 0.25) + 0.8 * pulse(330.0, n, 0.5)
+    return lowpass(x, 1500) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.35)
 
 
 # ---------------- the bed ----------------
@@ -162,9 +190,17 @@ def bed():
 
 if __name__ == "__main__":
     sfx, music = sys.argv[1], sys.argv[2]
+    if len(sys.argv) > 3 and sys.argv[3] == "layers":      # only the later layers
+        save(f"{sfx}/groove_pluck.wav", pluck())
+        save(f"{sfx}/groove_tom.wav", tom())
+        save(f"{sfx}/groove_stab.wav", stab())
+        sys.exit(0)
     save(f"{sfx}/groove_kick.wav", kick())
     save(f"{sfx}/groove_snare.wav", snare())
     save(f"{sfx}/groove_hat.wav", hat())
     save(f"{sfx}/groove_crash.wav", crash())
     save(f"{sfx}/groove_bass.wav", bass())
     save(f"{music}/dungeon_bed.wav", bed(), 0.7)
+    save(f"{sfx}/groove_pluck.wav", pluck())
+    save(f"{sfx}/groove_tom.wav", tom())
+    save(f"{sfx}/groove_stab.wav", stab())
