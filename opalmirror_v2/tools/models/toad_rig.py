@@ -64,15 +64,24 @@ JAW_DROP = 0.86               # how much of its height the jaw gives up when the
 LIP_DARK = (22, 30, 14)       # the closed mouth's lip line
 # the folded hind legs, as a sitting toad carries them: the thigh runs from the hip at the back forward to the knee
 # beside the belly, and the shin folds back from the knee to the ankle. Each: |x| from centre, y, z; then a radius.
-HIP, KNEE, ANKLE = (17.0, 93.0, -26.0), (30.0, 99.0, 1.0), (27.0, 108.0, -24.0)
-THIGH_R, SHIN_R = 10.0, 7.0
+# and the long foot lies forward along the ground from the ankle to the toes.
+HIP, KNEE, ANKLE, TOE = (20.0, 90.0, -50.0), (37.0, 86.0, -14.0), (35.0, 107.0, -46.0), (39.0, 111.0, -16.0)
+THIGH_R, SHIN_R, FOOT_R = 12.0, 8.0, 4.5
+RUMP = (100.0, -36.0, 27.0, 13.5, 26.0)   # the underside at the back, resting on the ground: y, z, then its three radii
+# the side view, which the drawing doesn't show: at each row of the sprite, how far the middle of the body stands
+# out in front (the snout, the throat, the belly) and how far it runs back (the hump behind the head, the long
+# back sloping down to a low rump). Rows between are interpolated. (row, front, back), in sprite pixels.
+PROFILE = [(17, 9, 9), (24, 17, 20), (32, 23, 31), (45, 25, 45), (60, 24, 56), (78, 23, 63), (92, 19, 63), (100, 12, 56)]
+LIFT_ROWS = 28                # the legs and lower sides are painted from this many rows higher up the drawing
+SIDE_BAND = 16                # the sides are painted from this many pixels of the drawing in from its edge
+EYE_GLOW, MAW_GLOW = 1.6, 0.6  # how strongly the eyes, and the back of the open mouth, glow in the dark
 EYES = [(56.0, 25.0), (82.0, 22.0)]   # the eyes stand up out of the head as domes this wide
-EYE_R = 5.5
+EYE_R = 6.0
 SPINE = 2.5                   # height of the ridge down the middle of the back
 WARTS = 34                    # painted on the back
 
 # ---- the skeleton, in sprite pixels (x, y, z)
-J_HIPS = (64, 96, -6)
+J_HIPS = (64, 96, -18)
 J_CHEST = (64, 60, 0)
 J_BELLY = (64, 90, 10)
 J_ARM = {'R': (91, 65, 5), 'L': (28, 65, 4)}
@@ -198,11 +207,11 @@ def toad_leaper():
     mouth = poly_mask(MOUTH, w, h) & solid & (luma < 42)
     hollow = balloon(mouth, 7.0) * 2.0
     swell = balloon(body, 30.0)
-    bulge = swell * 0.65
-    low = sstep(rows, 25, 100)                                       # 0 at the head, 1 at the bottom of the body
+    prof = np.array(PROFILE, float)
+    bulge = swell / 30.0 * np.interp(rows, prof[:, 0], prof[:, 1])
     cols = np.arange(w)[None, :] + np.zeros((h, 1))
     ridge = SPINE * np.exp(-((cols + 0.5 - CX) / 3.0) ** 2) * sstep(rows, 30, 45) * (1 - sstep(rows, 85, 98))
-    back = swell * (0.75 + 0.95 * low) + ridge
+    back = swell / 30.0 * np.interp(rows, prof[:, 0], prof[:, 2]) + ridge
     body_cubes = solid_of(body, bulge + np.where(mouth, -hollow, relief), back)
     yy, xx, zz = np.meshgrid(np.arange(h) + 0.5, np.arange(w) + 0.5, np.arange(Z_LO, Z_HI) + 0.5, indexing='ij')
 
@@ -213,7 +222,9 @@ def toad_leaper():
         return (xx - a[0] - t * ab[0]) ** 2 + (yy - a[1] - t * ab[1]) ** 2 + (zz - a[2] - t * ab[2]) ** 2 < r * r
     for sgn in (-1, 1):
         side = lambda p: (CX + sgn * p[0], p[1], p[2])
-        body_cubes |= (capsule(side(HIP), side(KNEE), THIGH_R) | capsule(side(KNEE), side(ANKLE), SHIN_R)) & (yy < GROUND)
+        body_cubes |= (capsule(side(HIP), side(KNEE), THIGH_R) | capsule(side(KNEE), side(ANKLE), SHIN_R)
+                       | capsule(side(ANKLE), side(TOE), FOOT_R)) & (yy < GROUND)
+    body_cubes |= (((xx - CX) / RUMP[2]) ** 2 + ((yy - RUMP[0]) / RUMP[3]) ** 2 + ((zz - RUMP[1]) / RUMP[4]) ** 2 < 1) & (yy < GROUND)
     for ex, ey in EYES:                                             # the eyes, standing up out of the head
         ez = bulge[int(ey), int(ex)] - 1.0
         body_cubes |= ((xx - ex) ** 2 + (yy - ey) ** 2 + ((zz - ez) / 1.2) ** 2 < EYE_R ** 2) & body[..., None]
@@ -258,10 +269,50 @@ def toad_leaper():
         if abs(x - CX) < 4:
             continue
         back_tex[y, x:x + 2] = lite; back_tex[y + 1, x:x + 2] = dark
+    # ---- the sides: painted from the drawing's own flank on that side, row for row, so the folds run round the body
+    # at the same height and the lit side stays lit. Going back along the side, it reads the drawing inward from its
+    # edge for SIDE_BAND pixels, then back out again, and so on.
+    depth_n = Z_HI - Z_LO
+    hop = np.arange(depth_n) % (2 * SIDE_BAND)
+    hop = np.where(hop < SIDE_BAND, hop, 2 * SIDE_BAND - 1 - hop)
+    has = body.any(1)
+    row_of = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True)[0]   # nearest row with body
+    # the bottom rows of the drawing are the shadow under the belly: the legs and lower sides, which stand out in the
+    # open, are painted from the flank above them instead
+    ys = np.arange(h)
+    row_of = row_of[np.clip(np.round(ys - LIFT_ROWS * sstep(ys, 78, 90)).astype(int), 0, h - 1)]
+    side_tex = {}
+    for sd in 'RL':
+        img = np.zeros((h, depth_n, 3), np.float32)
+        for y in range(h):
+            xs = np.nonzero(body[row_of[y]])[0]
+            cols_ = (xs.max() - 2 - hop) if sd == 'R' else (xs.min() + 2 + hop)
+            img[y] = back_tex[row_of[y], np.clip(cols_, 0, w - 1)]
+        side_tex[sd] = Material('toad_side_' + sd.lower(), to_img(img), rough=0.9)
+
+    # ---- what glows: the eyes, and the back of the throat (seen only when the mouth opens)
+    eye_px = np.zeros((h, w), bool)
+    for ex, ey in EYES:
+        eye_px |= ((cols - ex) ** 2 + (rows - ey) ** 2 < 4.0 ** 2) & (luma > 100)
+    eye_px = ndimage.binary_dilation(eye_px)
+    deep = (balloon(mouth, 7.0) / 7.0) ** 2
+    maw_tex = body_tex.astype(np.float32) * (1 - deep[..., None]) + pal[shade[-1]] * 0.4 * deep[..., None]
+    m_eye = Material('toad_eye', to_img(body_tex), rough=0.5, emissive=(EYE_GLOW,) * 3, emissive_tex=True)
+    m_maw = Material('toad_maw', to_img(maw_tex), rough=0.9, emissive=(MAW_GLOW,) * 3, emissive_tex=True)
+
     # what stands outside the drawing's body (the hind legs) takes the skin tile, in the body's shade beside it
-    tiled = np.tile(tile, (h // th + 1, w // tw + 1, 1))[:h, :w]
-    body_tex = np.where(body[..., None], body_tex, tiled)
-    back_tex = np.where(body[..., None], back_tex, tiled)
+    # what stands outside the drawing's body (the hind legs, the rump) is painted from the drawing beside it: each
+    # row carries on past the body's edge as its own mirror image, so the lit side stays lit
+    mirror = np.zeros((h, w), int)
+    for y in range(h):
+        xs = np.nonzero(body[row_of[y]])[0]
+        xl, xr = xs.min() + 1, xs.max() - 1
+        xi = np.arange(w)
+        mirror[y] = np.clip(np.where(xi > xr, 2 * xr - xi, np.where(xi < xl, 2 * xl - xi, xi)), xl, xr)
+    beyond = back_tex[row_of[:, None], mirror]
+    body_tex = np.where(body[..., None], body_tex, beyond)
+    lifted = np.clip(np.round(ys - LIFT_ROWS * sstep(ys, 78, 90)).astype(int), 0, h - 1)
+    back_tex = np.where(body[..., None], back_tex[lifted], beyond)    # the low back is out in the open too
     m_body = Material('toad_art_body', to_img(body_tex), rough=0.9)
     m_back = Material('toad_back', to_img(np.clip(back_tex, 0, 255)), rough=0.9)
     jaw_cubes = solid_of(jaw, bulge + 2.2 + balloon(jaw, 6.0) * 0.45, 0.0)
@@ -301,7 +352,7 @@ def toad_leaper():
         wt = np.zeros((len(v), len(order)))
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
         if name == 'Body':
-            chest = 1 - sstep(y, 77, 99)                            # the whole face rides on the chest, so it keeps its shape
+            chest = 1 - np.maximum(sstep(y, 77, 99), sstep(-z, 20, 50))   # the whole face rides on the chest, so it keeps its shape; the long back goes with the hips
             belly = 0.6 * np.exp(-((x - J_BELLY[0]) / 22.0) ** 2 - ((y - J_BELLY[1]) / 12.0) ** 2) * sstep(z, 0, 12) * sstep(y, 76, 86)
             wt[:, jid['Chest']] = chest * (1 - belly)
             wt[:, jid['Hips']] = (1 - chest) * (1 - belly)
@@ -328,13 +379,19 @@ def toad_leaper():
         uv = np.stack([v[:, 0] / w, v[:, 1] / h], 1)
         fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
         facing = fn[:, 2] / np.maximum(np.linalg.norm(fn, axis=1), 1e-12)
-        for (a, b, c), nz in zip(f, facing):
-            if nz >= STEEP or name == 'Jaw':
+        suv = np.stack([(v[:, 2] - Z_LO) / (Z_HI - Z_LO), v[:, 1] / h], 1)
+        for k, ((a, b, c), nz) in enumerate(zip(f, facing)):
+            if name == 'Body' and nz >= STEEP:
+                cx_, cy_ = int((v[a, 0] + v[b, 0] + v[c, 0]) / 3), int((v[a, 1] + v[b, 1] + v[c, 1]) / 3)
+                inside = 0 <= cx_ < w and 0 <= cy_ < h
+                m = m_eye if inside and eye_px[cy_, cx_] else m_maw if inside and mouth[cy_, cx_] else mat
+                mesh.tri(m, P[a], P[b], P[c], uv[a], uv[b], uv[c])
+            elif nz >= STEEP or name == 'Jaw':
                 mesh.tri(mat, P[a], P[b], P[c], uv[a], uv[b], uv[c])
             elif name == 'Body' and nz <= -STEEP:
                 mesh.tri(m_back, P[a], P[b], P[c], uv[a], uv[b], uv[c])
             elif name == 'Body':
-                mesh.ptri(m_skin, P[a], P[b], P[c])
+                mesh.tri(side_tex['R' if fn[k, 0] > 0 else 'L'], P[a], P[b], P[c], suv[a], suv[b], suv[c])
             elif abs(nz) < STEEP:                                  # a limb's sides
                 mesh.ptri(m_skin, P[a], P[b], P[c])
             else:                                                  # and its back: the same pixel as its front
