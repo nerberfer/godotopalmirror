@@ -62,6 +62,9 @@ const TICK_FADE := -6.0                    # more off the 2nd tick
 const TICK_UNTIL := 2                      # the last tick in a string that still sounds
 const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
 const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
+const CARRY_MAX := 6                       # beats the groove plays on by itself through an Encore, at most
+const CARRY_DB := -3.0                     # its kick and snare against a real tick's
+const CARRY_NEAR := 0.3                    # x the beat: a tick this soon after a carried beat doesn't strike the drums again
 const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
 
 var primed := false                        # set by MeleeCombo every frame: a move is primed
@@ -74,6 +77,9 @@ var _fin := false                          # the last tick was a finisher's: no 
 var _gap := 99.0                           # s since the last tick, whether or not a groove is going
 var _gaps: Array[float] = []               # this string's gaps between ticks (its pace)
 var _lift := 0.0                           # dB the bed is lifted right now
+var alive := false                         # set by MeleeCombo every frame: a swing is still playing or a move is primed
+var _carry := 0                            # beats played on through an Encore since the finisher's tick
+var _enc := false                          # a move was primed after the finisher: the Encore is on its way
 var _held := false                         # the soft kick that holds the pulse through a primed wait has played
 
 
@@ -100,12 +106,17 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
-	elif _gap < beat * GAP_MAX:
-		_gaps.append(_gap)
+	elif _gap < beat * GAP_MAX and not _fin:
+		_gaps.append(_gap)                          # (not the wait through an Encore: that isn't the pace)
 	if not _gaps.is_empty():
 		var g := _gaps.duplicate()
 		g.sort()
 		beat = maxf(beat, g[int(g.size() / 2.0)])
+	# the groove carried the beat through an Encore and just played one: this tick lands on top of
+	# it, so it only re-anchors the beat (two kicks a moment apart would be a stumble)
+	var doubled := _fin and _carry > 0 and _beat > 0.0 and _since < _beat * CARRY_NEAR
+	_carry = 0
+	_enc = false
 	_gap = 0.0
 	_n = n + 1
 	_fin = encore
@@ -114,13 +125,20 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	_hat_i = 1
 	_held = false
 	_sub = beat / 8.0
+	if doubled:
+		return
+	_strike(n, 0.0)
+
+
+## The drums and bass that land on a beat: a real tick's, or one carried through an Encore.
+func _strike(n: int, vol: float) -> void:
 	var c: Array = _chord()
 	if _n >= KICK_FROM:
-		Sfx.play("groove_kick")
+		Sfx.play("groove_kick", vol)
 	if _n >= BASS_FROM:
 		Sfx.play("groove_bass", 0.0, _semi(BASS_ROOT + int(c[1] if n % 2 == 1 else c[3])))
 	if _n >= SNARE_FROM and n % 2 == 0:
-		Sfx.play("groove_snare")
+		Sfx.play("groove_snare", vol)
 	if _n >= STAB_FROM:
 		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
 
@@ -151,13 +169,17 @@ func _process(delta: float) -> void:
 	if _beat <= 0.0:
 		return
 	_since += delta
+	if _fin and primed:
+		_enc = true
 	while _since >= _hat_i * _sub:
 		var i := _hat_i                            # which eighth of the beat (4 = the off-beat)
 		var h := i * _sub
 		_hat_i += 1
-		if h >= _beat - HAT_STOP or _fin:
-			# past where the next tick was due (or after a finisher): only the break's quiet roll,
-			# on quarters, while a move is primed
+		if _fin and not _enc:
+			continue                                # a finisher nothing follows ends on its own hit
+		if h >= _beat - HAT_STOP:
+			# past where the next tick was due: only the break's quiet roll, on quarters, while
+			# a move is primed
 			if primed and i % 2 == 0:
 				Sfx.play("groove_hat", -6.0)
 			continue
@@ -172,6 +194,19 @@ func _process(delta: float) -> void:
 			Sfx.play("groove_pluck", -3.0, _semi(BASS_ROOT + int(c[2] if i == 2 else c[1]) + (12 if i == 6 else 0)))
 		if _n >= TOM_FROM and i >= 6:
 			Sfx.play("groove_tom", 0.0 if i == 7 else -3.0, 1.0 if i == 6 else 0.8)
+	# an Encore-able finisher: the groove plays on at the string's pace through the move and its
+	# special's swing, until that special's tick takes the beat back (Drayton, Dec 18 2026: an
+	# Encore stopped everything else and ruined the flow of the beat)
+	if _fin and _since >= _beat:
+		if alive and _enc and _carry < CARRY_MAX:
+			_carry += 1
+			_since -= _beat
+			_gap = minf(_gap, _since)                   # the string is still playing: keep the bed up
+			_hat_i = 1
+			_strike(_n - 1 + _carry, CARRY_DB)
+		else:
+			_beat = 0.0
+		return
 	if primed and not _held and _since >= _beat and _n >= KICK_FROM:
 		_held = true
 		Sfx.play("groove_kick", -6.0)               # where the next beat would have been
