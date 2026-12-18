@@ -74,12 +74,15 @@ func _physics_process(_delta: float) -> bool:
 		_last = st
 		_since = _f
 	var t := (_f - _since) / 60.0
-	for k in TIMES:
+	var times: Array = TIMES
+	if OS.get_environment("QA_LASH") != "":             # QA_LASH=1: the tongue's lash, a shot every 0.05 s (run with --fixed-fps 60)
+		times = [1.0, 1.22, 1.27, 1.32, 1.37, 1.42, 1.47, 1.52, 1.57, 1.62, 1.67, 1.72, 1.8, 1.9]
+	for k in times:
 		if absf(t - k) < 0.5 / 60.0 and (k == 0.0 or st != "EnemyChase"):
-			_shot("%02d_%s_%.1f" % [_n, st, k])
+			_shot("%02d_%s_%.2f" % [_n, st, k])
 	if _e.exposed() and _f % 20 == 0:
 		_shot("%02d_exposed" % _n)
-	if _f > 60 * 25 or _n > (12 if force != "" else 40):
+	if _f > 60 * 25 or _n > (14 if force != "" else 40):
 		quit(0)
 		return true
 	return false

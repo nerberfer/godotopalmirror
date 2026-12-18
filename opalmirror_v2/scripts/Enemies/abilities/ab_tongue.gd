@@ -3,11 +3,14 @@ class_name AbTongue
 ## TOAD LEAPER - Tongue (Drayton, Dec 13 2026: Grotto asks you to combine moves).
 ##   A wet slurp (toad_slurp) and a WIND_STD wind-up: the toad stops and opens its mouth, nothing else
 ##   (Drayton, Dec 18 2026: no aim bar; it still turns its aim with you until lock_time before it fires).
-##   Then the tongue shoots out of the open mouth, level at chest height (HEIGHT above its feet): a
-##   drawn tongue (flat, tapering, a sticky bulb on the end, sagging and wobbling as it comes back; it
-##   stays stuck to you while it pulls), not a beam. Slide or crouch under it: on contact
-##   that's a counter. Dashing or sliding out of its line also counts (EnemyAbility.evade). A
-##   standing hit, a dash through it included, yanks you toward the toad.
+##   Then a high sideways lash (Drayton, Dec 18 2026: a straight shot at your face read as "dash it",
+##   not "duck it"): the tongue shoots out to one side (LASH_OUT), level at head height (HEIGHT above
+##   its feet), and whips across to the other side (LASH_ARC either side of you, over LASH_SWEEP). A
+##   sideways dash can't beat a sweep, so you go under: sliding or crouching as it passes is a
+##   counter. Standing in it (a dash included) you're caught, the tongue sticks to you and yanks you
+##   to the toad. It pairs with the swipe: a low edge means jump, a high tongue means duck.
+##   It is a drawn tongue (flat, tapering, a sticky bulb on the end, bowed by the whip, sagging and
+##   wobbling as it comes back), not a beam.
 ## Committed: a combo hold or a stagger can't cut it. About half the time (chain_chance) it goes
 ## straight into a committed Hop (AbHop.chained), so you slide and then jump: the second dodge
 ## chains onto the first counter (MeleeCombo chained dodges). Without the hop, its throat opens now.
@@ -17,7 +20,17 @@ const PAST := 3.0                  # m the tongue reaches beyond its max range: 
 const AIM_W := 0.07                # aim line radius: a thick bar at chest height reads as "go under"
 @export var chain_chance := 0.5
 
+const LASH_OUT := 0.16             # s the tongue takes to shoot out to the side
+const LASH_SWEEP := 0.42           # s it takes to whip across
+const LASH_ARC := 55.0             # degrees either side of where you stood when it locked
+const LASH_BOW := 0.9              # m the middle of the tongue trails behind its tip at full speed
+
 var _under := false
+var _lt := 0.0                     # time since it fired
+var _side := 1.0                   # which side it starts on (+1 = its left)
+var _ang := 0.0                    # where the tongue points now, radians from _dir about up
+var _cur := Vector3.FORWARD        # ...as a direction
+var _bow := 0.0                    # 0..1 how hard it is whipping now (bends the drawn tongue)
 
 # the drawn tongue
 const T_SEG := 14                  # rings along it
@@ -35,7 +48,7 @@ var _chest := -1
 
 func _init() -> void:
 	super()
-	dodged_by = ["dash", "slide"]
+	dodged_by = ["slide"]
 	committed = true
 	windup = WIND_STD
 	min_range = 3.0
@@ -72,10 +85,67 @@ func enter():
 
 
 func process(delta: float):
-	var was := _phase
-	super(delta)
-	if was == Phase.LOCK and _phase == Phase.WHIP:
-		Sfx.play_at("toad_tongue", _mouth())        # the wet crack as it fires: the wind-up is over
+	if _phase == Phase.AIM or _phase == Phase.LOCK:
+		var was := _phase
+		super(delta)
+		if was == Phase.LOCK and _phase == Phase.WHIP:
+			Sfx.play_at("toad_tongue", _mouth())    # the wet crack as it fires: the wind-up is over
+			_lt = 0.0
+			_side = 1.0 if randf() < 0.5 else -1.0
+			_ang = _side * deg_to_rad(LASH_ARC)
+			_point()
+			enemy.strike_in = LASH_OUT + LASH_SWEEP * 0.5
+		return
+	_t -= delta
+	if _phase == Phase.WHIP:
+		_lt += delta
+		var arc := deg_to_rad(LASH_ARC)
+		var k := clampf((_lt - LASH_OUT) / LASH_SWEEP, 0.0, 1.0)
+		var prev := _ang
+		_ang = _side * arc * (1.0 - 2.0 * smoothstep(0.0, 1.0, k))
+		_bow = sin(PI * k)
+		_point()
+		var out := clampf(_lt / LASH_OUT, 0.0, 1.0)
+		if not _hit and not _under and _lt >= LASH_OUT:
+			_sweep_hit(prev, _ang)
+		if _hit:
+			_phase = Phase.RETRACT
+			_t = 0.3
+		elif k >= 1.0:
+			_phase = Phase.RETRACT
+			_t = 0.3
+		_place(_vine, vine_width, _len * out)
+	else:
+		_bow = 0.0
+		_place(_vine, vine_width, _len * clampf(_t / 0.3, 0.0, 1.0))
+		if _t <= 0.0:
+			finish()
+
+
+## Point the tongue along _ang and find how far it reaches that way (max range + PAST, or a wall).
+func _point() -> void:
+	_cur = _dir.rotated(Vector3.UP, _ang)
+	var from := _origin()
+	var q := PhysicsRayQueryParameters3D.create(from, from + _cur * (max_range + PAST), 1)
+	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
+	_len = from.distance_to(hit.position) if not hit.is_empty() else max_range + PAST
+
+
+## Did the tongue pass your bearing between two angles of its sweep? Then you're under it, over it or caught.
+func _sweep_hit(prev: float, now: float) -> void:
+	if not enemy.player_alive():
+		return
+	var p: Player = enemy.player
+	var rel := p.global_position - _origin()
+	rel.y = 0.0
+	var dist := rel.length()
+	if dist < 0.05 or dist > _len + 0.5:
+		return
+	var bearing := _dir.signed_angle_to(rel / dist, Vector3.UP)
+	var half := atan2(hit_width, dist)               # your width, as an angle from the toad
+	if bearing < minf(prev, now) - half or bearing > maxf(prev, now) + half:
+		return
+	_contact(p)
 
 
 func _clear_beams() -> void:
@@ -125,7 +195,7 @@ func _draw_tongue(length: float) -> void:
 		_t_edge.cull_mode = BaseMaterial3D.CULL_FRONT
 	var root := _mouth()
 	var back := _phase == Phase.RETRACT
-	var tip := _origin() + _dir * length
+	var tip := _origin() + _cur * length
 	var slack := 0.0
 	if back:
 		slack = 1.0 - clampf(_t / 0.3, 0.0, 1.0)
@@ -152,6 +222,7 @@ func _draw_tongue(length: float) -> void:
 		var arch := sin(PI * u)
 		var p := root + span * u - up * arch * (0.05 + 0.3 * slack) * minf(total, 3.0) / 3.0 \
 				+ side * sin(u * TAU * 1.5 + now * 30.0) * arch * 0.12 * slack
+		p += side * (-_side) * arch * _bow * LASH_BOW * minf(total, 6.0) / 6.0    # the middle trails the whip
 		pts.append(p)
 		# thick in the mouth, thin along its length, a sticky bulb on the end
 		var r := lerpf(0.2, 0.11, smoothstep(0.0, 0.5, u))
@@ -215,6 +286,12 @@ func _check_hit(reach: float) -> void:
 	var along := rel.dot(_dir)
 	if along <= 0.0 or along > reach + 0.5 or (rel - _dir * along).length() > hit_width:
 		return
+	_contact(p)
+
+
+## The tongue is on you: ducked under it (a counter), jumped over it, or caught and pulled.
+func _contact(p: Player) -> void:
+	var from := _origin()
 	var body := p.get_node("CollisionShape3D") as CollisionShape3D
 	var half := (body.shape as CapsuleShape3D).height * 0.5
 	if body.global_position.y + half < from.y - 0.05:
