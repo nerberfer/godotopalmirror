@@ -236,6 +236,7 @@ func _physics_process(delta: float) -> void:
 	_tick_status(delta)
 	if kinematic:
 		move_and_slide()
+		_note_perch()
 		if _shadow:
 			_shadow.global_position = Vector3(global_position.x, _floor_y() + 0.03, global_position.z)
 		return
@@ -269,6 +270,8 @@ func _physics_process(delta: float) -> void:
 		horiz = _pit_hover(delta, horiz)
 	elif is_on_floor() and horiz.length() > 0.05 and _yank_t <= 0.0 and not (_stun > 0.0 and horiz.length() > KNOCK_OVER):
 		horiz = _edge_guard(horiz)
+	if _perched:
+		horiz = _perch_off                           # it came down on your head: slide off, never stand there
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 
@@ -285,12 +288,13 @@ func _physics_process(delta: float) -> void:
 	elif _launch > 0.0:
 		velocity.y = _launch                     # knocked up (MeleeCombo "launch" step field)
 		_launch = 0.0
-	elif not is_on_floor():
+	elif not is_on_floor() or _perched:
 		velocity.y -= GRAVITY * delta
 	else:
 		velocity.y = 0.0
 
 	move_and_slide()
+	_note_perch()
 	if _shadow:
 		_shadow.global_position = Vector3(global_position.x, (floor_y if flying else global_position.y) + 0.03, global_position.z)
 
@@ -513,6 +517,30 @@ func _pit_hover(delta: float, horiz: Vector3) -> Vector3:
 		_pit_spot = best
 		_pit_t = randf_range(3.0, 5.0)
 	return horiz
+
+
+## Is it resting on the player's head? Enemies collide with the player, so one that comes down on you
+## (a toad's hop, a leap, a knock) used to count you as floor and stand there (Drayton, Dec 18 2026).
+## While perched it slides off sideways, away from your middle, and keeps falling.
+const PERCH_SLIDE := 7.0           # m/s it slides off at
+var _perched := false
+var _perch_off := Vector3.ZERO
+
+func _note_perch() -> void:
+	_perched = false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_collider() is Player and c.get_normal().y > 0.35:
+			var away := global_position - (c.get_collider() as Node3D).global_position
+			away.y = 0.0
+			if away.length() < 0.05:
+				away = -direction_to_player() if _perch_off == Vector3.ZERO else _perch_off
+				away.y = 0.0
+			if away.length() < 0.05:
+				away = Vector3.FORWARD
+			_perch_off = away.normalized() * PERCH_SLIDE
+			_perched = true
+			return
 
 
 func _floor_y() -> float:

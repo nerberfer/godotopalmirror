@@ -1,11 +1,11 @@
 extends AbLeap
 class_name AbHop
 ## TOAD LEAPER - Pounce (Drayton, Dec 13 2026). A croak (toad_croak) and a WIND_STD crouch, then it
-## leaps in a high arc and lands on you. A moss-green rune (land_radius) marks the landing from the
-## start of the wind-up and follows you, and the toad steers in the air to stay over it, until the
-## last LOCK s before it lands (Drayton, Dec 14 2026: the first version could be walked away from).
-## Then the rune flares and stays put: jump just before it lands, or dash out of the rune: either is
-## a counter. (Its old landing shockwave ring is gone: rings are the Sentry's thing.)
+## leaps in a high arc and lands on you. Its landing spot (land_radius round it) follows you from the
+## start of the wind-up, and the toad steers in the air to stay over it, until the last LOCK s before
+## it lands (Drayton, Dec 14 2026: the first version could be walked away from). Then the spot stays
+## put: jump just before it lands, or dash clear: either is a counter. The moss-green rune that marked
+## the spot is gone (Drayton, Dec 18 2026: with the 3D toad overhead the circle isn't needed). (Its old landing shockwave ring is gone: rings are the Sentry's thing.)
 ## Chained (AbTongue sends it straight after the tongue) it's committed, so a hold can't stop it,
 ## its range limits don't apply, and its throat opens when it lands (AbTongue.THROAT_OPEN).
 
@@ -13,10 +13,6 @@ class_name AbHop
 var chained := false
 const LOCK := 0.35                 # s before landing that the rune stops following you
 const STEER_MAX := 11.0            # m/s of sideways speed it can steer to in the air
-const RUNE := preload("res://assets/sprites/rune_circle.png")
-const RUNE_COL := Color(0.55, 0.95, 0.35, 0.55)
-const RUNE_LOCK := Color(0.8, 1.0, 0.55, 1.0)
-var _rune: MeshInstance3D
 var _target := Vector3.ZERO
 var _locked := false
 
@@ -47,19 +43,12 @@ func enter():
 		Sfx.play_at("toad_croak", enemy.global_position + Vector3.UP * 0.5)
 	_locked = false
 	_aim()
-	_rune = FX.floor_decal(enemy, _target, RUNE, land_radius * 2.0, RUNE_COL)
-	_rune.top_level = true
-	_rune.global_position = _target + Vector3.UP * 0.06
 	super()
 
 func exit():
 	super()
 	chained = false
 	committed = false
-	if is_instance_valid(_rune):
-		_rune.hide()
-		_rune.queue_free()
-	_rune = null
 
 ## Where it will land: under you, a little ahead of where you're going.
 func _aim() -> void:
@@ -70,8 +59,6 @@ func _aim() -> void:
 
 func process(delta: float):
 	_aim()
-	if is_instance_valid(_rune):
-		_rune.global_position = _target + Vector3.UP * 0.06
 	super(delta)
 
 func physics_process(delta: float):
@@ -80,11 +67,7 @@ func physics_process(delta: float):
 		return
 	if not _locked and enemy.strike_in <= LOCK:
 		_locked = true
-		if is_instance_valid(_rune):
-			var m := (_rune.mesh as PlaneMesh).material as StandardMaterial3D
-			m.albedo_color = RUNE_LOCK
-			m.emission = Color(RUNE_LOCK.r, RUNE_LOCK.g, RUNE_LOCK.b)
-	# steer to come down on the rune
+	# steer to come down on the spot
 	var flat := _target - enemy.global_position
 	flat.y = 0.0
 	var v := flat / maxf(enemy.strike_in, 0.12)
