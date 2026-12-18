@@ -276,6 +276,16 @@ def finger_tubes(bm, pts, wy):
     tube(bm, path, rad, sides=10)
 
 
+def thumb_pts(fist):
+    """The thumb's joints: its root at the heel of the hand, then two segments."""
+    cx = RG + 0.016
+    if fist:
+        return [np.array(p) for p in ((RG + 0.016, 0.03, -0.04), (0.012, 0.05, -0.046), (-0.016, 0.053, -0.036),
+                                      (-0.037, 0.047, -0.013))]
+    return [np.array(p) for p in ((cx - 0.004, 0.032, -0.038), (cx - 0.012, 0.058, -0.012), (cx - 0.022, 0.066, 0.016),
+                                  (cx - 0.034, 0.062, 0.038))]
+
+
 def glove_body(fist, cuff_len):
     """The leather glove as one fused mesh (voxel remeshed)."""
     bm = bmesh.new()
@@ -293,12 +303,7 @@ def glove_body(fist, cuff_len):
             finger_tubes(bm, pts, wy)
             joints.append(pts)
     # the thumb: a fleshy root at the heel of the hand, then two segments
-    if fist:
-        th = [np.array(p) for p in ((RG + 0.016, 0.03, -0.04), (0.012, 0.05, -0.046), (-0.016, 0.053, -0.036),
-                                    (-0.037, 0.047, -0.013))]
-    else:
-        th = [np.array(p) for p in ((cx - 0.004, 0.032, -0.038), (cx - 0.012, 0.058, -0.012), (cx - 0.022, 0.066, 0.016),
-                                    (cx - 0.034, 0.062, 0.038))]
+    th = thumb_pts(fist)
     sphere(bm, 0.019, th[0] + np.array([0.0, -0.004, 0.006]), squash=(0.8, 1.0, 1.25))
     tube(bm, [th[0], th[0] + (th[1] - th[0]) * 0.5, th[1], th[1] + (th[2] - th[1]) * 0.5, th[2],
               th[2] + (th[3] - th[2]) * 0.5, th[3], th[3] + (th[3] - th[2]) * 0.3],
@@ -666,29 +671,105 @@ def hand_shell(fist, mats, idx, gtop=None):
     smooth_shade(ob_parts, 35)
     glove.data.materials.clear()
     glove.data.materials.append(bpy.data.materials.get('leather_w'))
-    return glove, ob_parts, surf, gtop
+    return glove, ob_parts, surf, gtop, joints
 
 
-def rope_mesh(name, pts, M):
-    """The rope in the hand, made to pass for the world rope it joins (GrappleLine): no outline, and the same UVs
-    (once round the tube, one twist of the strands every ROPE_TWIST along it), so the game can put the world rope's
-    banded material on it (Offhand3D._rope_mat)."""
-    bm = bmesh.new()
-    rings = tube(bm, pts, [ROPE_R] * len(pts), sides=ROPE_SIDES, mat=0, caps=False)
-    rings = [[np.array(v.co) for v in r] for r in rings]
-    bm.free()
-    m = Mesh(name, outline=0.0, smooth=True)
-    mat = M['rope']
-    along = 0.0
-    for i in range(len(rings) - 1):
-        step = float(np.linalg.norm(np.asarray(pts[i + 1], float) - np.asarray(pts[i], float)))
-        v0, v1 = along / ROPE_TWIST, (along + step) / ROPE_TWIST
-        along += step
-        for k in range(ROPE_SIDES):
-            k2 = (k + 1) % ROPE_SIDES
-            u0, u1 = k / ROPE_SIDES, (k + 1) / ROPE_SIDES
-            m.quad(mat, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
-    return m
+# ------------------------------------------------------------------ the left glove's rig: open hand -> fist
+FIST_BLEND = 0.008           # m either side of a joint where the two bones' weights cross over
+
+
+def _rot_between(a, b):
+    """The shortest-arc rotation (3x3) taking direction a onto direction b."""
+    a = a / np.linalg.norm(a); b = b / np.linalg.norm(b)
+    v = np.cross(a, b); c = float(np.dot(a, b)); s_ = np.linalg.norm(v)
+    if s_ < 1e-9:
+        return np.eye(3)
+    k = v / s_
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    ang = math.atan2(s_, c)
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
+
+
+def glove_rig(joints_open):
+    """Bones for the open glove (a root, three per finger, three for the thumb), the skin weights and the 'grip'
+    animation that curls it into the fist (Drayton, Dec 18 2026: the hand used to swap between an open and a
+    closed mesh in one frame). Each bone turns its segment onto the matching segment of the designed fist
+    (fist_chain, thumb_pts(True)), so the curl is a real rotation at every knuckle, not a blend of two shapes.
+    Returns (root Node, joint Nodes, binder, Anim, the posed joints at full grip)."""
+    fist = [fist_chain(y, wy, lens, a0, r0, R, dy) for y, wy, lens, a0, r0, R, dy in hr.FINGERS] + [thumb_pts(True)]
+    radii = [o[1] * 0.5 for o in OPEN] + [0.016]
+    root = Node('GripRoot')
+    joints = [root]
+    chains, posed, local_q = [], [], {}
+    for c, (op, fp) in enumerate(zip(joints_open, fist)):
+        op = [np.asarray(p, float) for p in op]
+        parent, prev_head, Rw_prev = root, np.zeros(3), np.eye(3)
+        pts_posed = [op[0]]
+        for k in range(3):
+            nd = Node('G%d_%d' % (c, k), t=tuple(op[k] - prev_head))
+            parent.add(nd)
+            joints.append(nd)
+            Rw = _rot_between(op[k + 1] - op[k], fp[k + 1] - fp[k])
+            local_q[nd.name] = glb_kit.mat_to_quat(Rw_prev.T @ Rw)
+            pts_posed.append(pts_posed[-1] + Rw @ (op[k + 1] - op[k]))
+            parent, prev_head, Rw_prev = nd, op[k], Rw
+        chains.append((op, radii[c]))
+        posed.append(pts_posed)
+
+    def binder(P):
+        P = np.asarray(P, float)
+        n = len(P)
+        J = np.zeros((n, 4), int); W = np.zeros((n, 4)); W[:, 0] = 1.0
+        best = np.full(n, np.inf)
+        b = FIST_BLEND
+        ramp = lambda x: np.clip((x + b) / (2 * b), 0, 1)
+        for c, (op, rc) in enumerate(chains):
+            seg_d, seg_s = [], []
+            acc_len = 0.0
+            for k in range(3):
+                a, e = op[k], op[k + 1]
+                ab = e - a; L = np.linalg.norm(ab)
+                t = np.clip(((P - a) @ ab) / (L * L), 0, 1)
+                tr = ((P - a) @ ab) / (L * L)                       # unclamped, for the knuckle side
+                seg_d.append(np.linalg.norm(P - (a + np.outer(t, ab)), axis=1))
+                seg_s.append(acc_len + (tr if k == 0 else t) * L)
+                acc_len += L
+            seg_d = np.array(seg_d); seg_s = np.array(seg_s)
+            kk = seg_d.argmin(0)
+            d = seg_d[kk, np.arange(n)]
+            s_ = seg_s[kk, np.arange(n)]
+            take = (d < rc * 1.7) & (d < best)
+            if not take.any():
+                continue
+            best[take] = d[take]
+            L0 = np.linalg.norm(op[1] - op[0]); L1 = L0 + np.linalg.norm(op[2] - op[1])
+            w_root = 1 - ramp(s_)
+            w0 = ramp(s_) * (1 - ramp(s_ - L0))
+            w1 = ramp(s_ - L0) * (1 - ramp(s_ - L1))
+            w2 = ramp(s_ - L1)
+            base = 1 + c * 3
+            J[take] = np.array([0, base, base + 1, base + 2])
+            W[take] = np.stack([w_root, w0, w1, w2], 1)[take]
+        return J, W
+
+    def grip(t):
+        k = t / 1.0
+        out = {}
+        for nm, q in local_q.items():
+            # slerp from rest (identity) to the fist rotation
+            q = np.asarray(q, float)
+            if q[3] < 0:
+                q = -q
+            ang = 2 * math.acos(min(1.0, q[3]))
+            if ang < 1e-6:
+                out[nm] = {'Q': (0.0, 0.0, 0.0, 1.0)}
+                continue
+            axis = q[:3] / math.sin(ang / 2)
+            a = ang * k
+            out[nm] = {'Q': tuple(np.r_[axis * math.sin(a / 2), math.cos(a / 2)])}
+        return out
+
+    return root, joints, binder, glb_kit.Anim('grip', 1.0, grip, fps=24), posed
 
 
 def build_left(M):
@@ -697,8 +778,7 @@ def build_left(M):
     cx = RG + 0.016
     mats = ['leather', 'leather_w', 'iron', 'iron2', 'brass', 'copper', 'core', 'strap', 'cable', 'cloth', 'steel']
     idx = {n: i for i, n in enumerate(mats)}
-    glove, ob_parts, surf, gtop = hand_shell(False, mats, idx)
-    glove_g, parts_g, surf_g, _ = hand_shell(True, mats, idx, gtop)
+    glove, ob_parts, surf, gtop, joints_open = hand_shell(False, mats, idx)
     hook_base = gtop + np.array([0.008, 0.0, -0.05])
     ob_l = launcher(surf, w, mats)
     ob_c = cuff_and_sleeve(w, 0.222, mats)
@@ -722,65 +802,25 @@ def build_left(M):
         hooks[kind] = getattr(ho, fn)(hook_base, (0, 0, 1.0), (0, 1.0, 0))
     gear = to_mesh([*ob_l, ob_c, ob_cab], 'Gear', M, mats)
     open_m = to_mesh([glove, ob_parts], 'Glove', M, mats)
-    grip_m = to_mesh([glove_g, parts_g], 'GloveGrip', M, mats)
+    rig_root, rig_joints, binder, grip_anim, posed = glove_rig(joints_open)
+    open_m.binder = binder
     hks = {k: to_mesh([ob], 'Hook_' + k, M, ['iron', 'iron2', 'brass', 'steel'] if k == 'claw' else ho.MATS)
            for k, ob in hooks.items()}
     # the rope while the hook is out: on the open hand (the moment it fires) the world rope starts at the launcher,
-    # where the hook sat (RopeEye); once the hand has turned and closed on it, RopeGrip runs through the fist and
-    # the world rope leaves the top of it (RopeEyeGrip). Drayton, Dec 18 2026: a bit of rope lying over the
-    # thumb-index web on the open hand (the old RopeWrap) made no sense.
+    # where the hook sat (RopeEye), and moves into the fist as the hand closes on it (RopeEyeGrip, the middle of
+    # the channel the curled fingers make, at the top of the fist by the index finger). No rope mesh in the hand:
+    # the viewmodel draws over the world rope, so it seems to come out of the fist (Drayton, Dec 18 2026: the bits
+    # of rope on the hand made no sense).
     eye = np.asarray(hook_base, float) - np.array([0, 0, 0.012]) * HOOK_SCALE
-    grip = rope_grip(surf_g, eye, cx)
+    ring = np.array([p for ch in posed[:4] for p in ch[1:]])
+    cxz = ring[:, [0, 2]].mean(0)
+    grip_eye = np.array([cxz[0], 0.044, cxz[1]])
+    print('fist channel', grip_eye)
     root = Node('HandL')
-    root.add(Node('Fist', gear), Node('Glove', open_m), Node('GloveGrip', grip_m), *[Node('Hook_' + k, m) for k, m in hks.items()],
-             Node('RopeGrip', rope_mesh('RopeGrip', grip, M)),
-             Node('RopeEye', t=tuple(eye)), Node('RopeEyeGrip', t=tuple(grip[-1])), Node('HookEye', t=tuple(eye)))
-    return root
-
-
-def catmull(ctrl, n_per=8):
-    """A smooth curve through the control points."""
-    P = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
-    out = []
-    for i in range(1, len(P) - 2):
-        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
-        for k in range(n_per):
-            t = k / n_per
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
-                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    out.append(P[-2])
-    return out
-
-
-ROPE_R = 0.0055             # the world rope's thickness on screen where it leaves the hand
-ROPE_SIDES = 6
-ROPE_TWIST = 0.0175         # GrappleLine.TWIST_LEN at this thickness
-
-
-def rope_grip(surf, eye, cx):
-    """The rope in the closed hand, held like a hilt (Drayton, Dec 18 2026: the old palm-up hold, rope in over the
-    thumb and out under the little finger, looked unnatural): a tail from the hook's eye round the heel of the hand,
-    in under the little finger, up through the fist (the grip channel, along +Y), where it ends: the world rope
-    comes out of the top of the fist toward the target. The game rolls the fist thumb-up (Offhand3D.SUPINATE)."""
-    e = np.asarray(eye, float)
-    ctrl = [e,
-            np.array([cx + 0.010, -0.030, -0.030]),       # across the back toward the little-finger side
-            np.array([cx - 0.006, -0.066, -0.016]),       # round the heel of the hand
-            np.array([0.004, -0.082, -0.004]),            # in under the little finger
-            np.array([0.0, -0.050, 0.0]),                 # up through the fist
-            np.array([0.0, 0.0, 0.0]),
-            np.array([0.0, 0.046, 0.0])]                  # the world rope takes over inside the fist (Drayton,
-    # Dec 18 2026: a stub of this rope stood out of the fist and changed colour where the world rope began)
-    pts = catmull(ctrl, 8)
-    out = [pts[0]]
-    for p in pts[1:]:
-        for _ in range(3):
-            loc, n = surf.near(p)
-            gap = float(np.dot(p - loc, n))
-            if gap < ROPE_R + 0.0012:
-                p = p + n * (ROPE_R + 0.0012 - gap)
-        out.append(p)
-    return out
+    root.add(Node('Fist', gear), rig_root, Node('Glove', open_m, skin=rig_joints),
+             *[Node('Hook_' + k, m) for k, m in hks.items()],
+             Node('RopeEye', t=tuple(eye)), Node('RopeEyeGrip', t=tuple(grip_eye)), Node('HookEye', t=tuple(eye)))
+    return root, [grip_anim]
 
 
 def build_right(M):
@@ -847,7 +887,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     glb_kit.PX_PER_M = 120.0 * hr.HI
     M = materials()
-    write_glb(os.path.join(out, 'hand_grappler_l.glb'), build_left(M), [], smooth_tex=True, indexed=True)
+    left, anims = build_left(M)
+    write_glb(os.path.join(out, 'hand_grappler_l.glb'), left, anims, smooth_tex=True, indexed=True)
     print('left')
     write_glb(os.path.join(out, 'hand_grappler_r.glb'), build_right(M), [], smooth_tex=True, indexed=True)
     print('right')

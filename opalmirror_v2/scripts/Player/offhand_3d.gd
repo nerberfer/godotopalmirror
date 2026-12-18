@@ -44,7 +44,10 @@ const ARM_WRIST := Vector3(0.03, -0.006, -0.04) # ... through the wrist
 const SUPINATE := 35.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
 const GRAB_OUT := 3.5                           # letting go is slower
-const GRAB_CLOSE := 0.5                         # the hand closes on the rope half-way through the turn
+# the fingers curl and open through the glove's "grip" animation (bones at every knuckle; Drayton, Dec 18 2026:
+# the hand used to swap from an open mesh to a fist in one frame)
+const CURL_IN := 6.5                            # closing on the rope takes ~0.15 s, eased
+const CURL_OUT := 4.0                           # opening is a little slower
 # at ease: while the grapple isn't in use the arm sits lower and loose, a closed fist turned toward thumb-up, instead of held up and aimed
 const RELAX_ROT := Vector3(0, -12, 0)            # added to ARM_ROT when fully relaxed (deg): turned a little toward the middle
 const RELAX_TWIST := 30.0                        # at ease the fist rolls this far toward thumb-up about the forearm (deg)
@@ -72,15 +75,13 @@ var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
 var _hook: Node3D                  # the docked hook shown: the equipped hook's model
 var _hooks := {}                   # hook type -> its docked model (Hook_<type> in the launcher model)
-var _eye: Node3D                   # RopeEye: where the world rope takes over (the end of the wrap)
+var _eye: Node3D                   # RopeEye: where the world rope starts while the hand is open (the hook's eye)
 var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
 var _arm: Node3D                   # the launcher model (turned by the grab)
-var _glove: Node3D                 # Glove: the open hand; GloveGrip: closed round the rope
-var _glove_grip: Node3D
-var _rope_grip: Node3D             # RopeGrip: the rope through the closed hand
-var _rope_mat: StandardMaterial3D   # GrappleLine's rope look, on the rope in the hand
-var _eye_grip: Node3D              # RopeEyeGrip: where the world rope takes over from RopeGrip
-var grab := 0.0                    # 0 open .. 1 turned and closed on the rope
+var _grip_anim: AnimationPlayer    # the glove's "grip" animation: 0 open .. 1 a fist
+var _eye_grip: Node3D              # RopeEyeGrip: inside the top of the fist, where the world rope comes out
+var grab := 0.0                    # 0 .. 1 turned thumb-up while the hook is out
+var curl := 0.0                    # 0 open .. 1 closed (on the rope, or a loose fist at ease)
 var has_shield := false
 var has_arm := false
 var has_staff := false
@@ -341,14 +342,12 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 		var b := Basis(ARM_AXIS.normalized(), deg_to_rad(SUPINATE * gk + RELAX_TWIST * rk * (1.0 - gk)))
 		_arm.transform = Transform3D(b, ARM_WRIST - b * ARM_WRIST)
 	# closed on the rope, or a loose fist at ease; open only while aimed and ready
-	var closed := grab >= GRAB_CLOSE or (relax > 0.5 and not hook_out)
+	var closed := hook_out or relax > 0.5
+	curl = move_toward(curl, 1.0 if closed else 0.0, dt * (CURL_IN if closed else CURL_OUT))
+	if _grip_anim:
+		_grip_anim.seek(curl * curl * (3.0 - 2.0 * curl), true)
 	if _hook:
 		_hook.visible = not hook_out
-	if _glove and _glove_grip:
-		_glove.visible = not closed
-		_glove_grip.visible = closed
-	if _rope_grip:
-		_rope_grip.visible = hook_out and closed
 
 
 func set_arm_visible(on: bool) -> void:
@@ -363,11 +362,10 @@ func _build_left() -> void:
 	_eye = null
 	_hook_eye = null
 	_arm = null
-	_glove = null
-	_glove_grip = null
-	_rope_grip = null
+	_grip_anim = null
 	_eye_grip = null
 	grab = 0.0
+	curl = 1.0
 	has_arm = _cls == "grappler"
 	_arm_root.visible = has_arm
 	if has_arm:
@@ -375,50 +373,30 @@ func _build_left() -> void:
 		if arm:
 			_arm_root.add_child(arm)
 			_arm = arm
-			_glove = arm.find_child("Glove", true, false)
-			_glove_grip = arm.find_child("GloveGrip", true, false)
-			_rope_grip = arm.find_child("RopeGrip", true, false)
 			_eye_grip = arm.find_child("RopeEyeGrip", true, false)
-			for n in [_glove_grip, _rope_grip]:
-				if n:
-					n.visible = false
+			var aps := arm.find_children("*", "AnimationPlayer", true, false)
+			if aps.size() > 0:
+				_grip_anim = aps[0]
+				_grip_anim.play("grip")
+				_grip_anim.pause()
+				_grip_anim.seek(curl, true)
 			for n in arm.find_children("Hook_*", "", true, false):
 				_hooks[String(n.name).trim_prefix("Hook_")] = n
 			var h = Game.equipped.get("hook")
 			show_hook(h.type if h != null else "claw")
 			_eye = arm.find_child("RopeEye", true, false)
 			_hook_eye = arm.find_child("HookEye", true, false)
-			_match_rope()
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
 func rope_eye_frac():
 	if not (has_arm and _arm_root.visible and _eye and w3d.cam):
 		return null
-	# open hand: the rope leaves the launcher where the hook sat, sliding to the top of the fist as it closes
+	# open hand: the rope leaves the launcher where the hook sat, moving into the fist as it closes
 	var p := _eye.global_position
 	if _eye_grip:
-		p = p.lerp(_eye_grip.global_position, smoothstep(0.0, GRAB_CLOSE, grab))
+		p = p.lerp(_eye_grip.global_position, smoothstep(0.0, 1.0, curl))
 	return w3d.cam.unproject_position(p) / Vector2(w3d.size)
-
-
-## The rope in the hand wears the world rope's material (GrappleLine: the same bands, tinted by the equipped
-## chain), so it doesn't change colour where the world rope takes over (Drayton, Dec 18 2026).
-func _match_rope() -> void:
-	if _rope_mat == null:
-		_rope_mat = StandardMaterial3D.new()
-		_rope_mat.albedo_texture = GrappleLine._rope_texture()
-		_rope_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		_rope_mat.roughness = 0.85
-		_rope_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var ch = Game.equipped.get("chain")
-	_rope_mat.albedo_color = GrappleLine.CHAIN_COLORS.get(ch.type if ch != null else "", GrappleLine.CHAIN_COLORS.rope)
-	for n in [_rope_grip]:
-		if n == null:
-			continue
-		var found: Array = [n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)
-		for mi in found:
-			(mi as MeshInstance3D).material_override = _rope_mat
 
 
 ## Show the docked model for this hook type (ItemDB.HOOKS id; the claw if it has none).
@@ -430,7 +408,6 @@ func show_hook(hook_type: String) -> void:
 	if want and want != _hook:
 		want.visible = _hook.visible if _hook else true
 	_hook = want
-	_match_rope()
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
