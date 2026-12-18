@@ -17,9 +17,12 @@ extends Node
 ##       5th       a square-wave pluck on the off-beat (a chord note), an arpeggio from the 7th
 ##       6th       a two-tom pickup into the next tick
 ##       8th       a held root-and-fifth stab on every tick
-##     an Encore-able finisher adds a crash
-##   - the tick itself is turned down under all this (TICK_DB; Drayton: the dings overpowered
-##     the rest) and its streak volume rise is left out
+##   - the tick itself fades out as the drums take over (Drayton: the dings overpowered the rest,
+##     and with the kick landing on the click moment they aren't needed to teach the timing; the
+##     timing hint under the reticle does that): TICK_DB on the 1st tick, TICK_FADE lower on the
+##     2nd, silent from the 3rd (TICK_UNTIL). An Encore-able finisher keeps its ba-ding, quieter:
+##     it is the only sound that says this finisher can loop. No crash on it (Drayton: it broke
+##     up the beat awkwardly)
 ##   - hats run on the string's own pace from the last tick and stop before the next one is due,
 ##     so a string that ends just stops. The pace is measured (the median gap between this
 ##     string's ticks): the moveset's "beat" is shorter than real chained swings, which the 3D
@@ -54,6 +57,8 @@ const TOM_FROM := 6
 const ARP_FROM := 7
 const STAB_FROM := 8
 const TICK_DB := -5.0                      # the tick against its level without the groove
+const TICK_FADE := -6.0                    # more off the 2nd tick
+const TICK_UNTIL := 2                      # the last tick in a string that still sounds
 const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
 const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
 const HAT_STOP := 0.08                     # s before the next tick is due: no hat that close to it
@@ -83,7 +88,10 @@ static func note(n: int) -> int:
 ## A combo tick: `n` ticks came before it in this string, `beat` is the weapon's beat in seconds.
 ## `base_vol` is the tick's own volume offset without its streak rise.
 func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
-	Sfx.play(("combo_encore_%d" if encore else "combo_tick_%d") % note(n), base_vol + (ENCORE_DB if encore else TICK_DB))
+	if encore:
+		Sfx.play("combo_encore_%d" % note(n), base_vol + ENCORE_DB)
+	elif n < TICK_UNTIL:
+		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
 	elif _gap < beat * GAP_MAX:
@@ -109,8 +117,6 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 		Sfx.play("groove_snare")
 	if _n >= STAB_FROM:
 		Sfx.play("groove_stab", 0.0, _semi(BASS_ROOT + int(c[1])))
-	if encore:
-		Sfx.play("groove_crash")
 
 
 static func _semi(half_steps: int) -> float:
