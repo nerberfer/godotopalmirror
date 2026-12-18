@@ -71,6 +71,13 @@ func enter():
 			_chest = _skel.find_bone("Chest")
 
 
+func process(delta: float):
+	var was := _phase
+	super(delta)
+	if was == Phase.LOCK and _phase == Phase.WHIP:
+		Sfx.play_at("toad_tongue", _mouth())        # the wet crack as it fires: the wind-up is over
+
+
 func _clear_beams() -> void:
 	super()
 	if is_instance_valid(_tongue):
