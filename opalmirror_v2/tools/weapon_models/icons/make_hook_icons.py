@@ -132,7 +132,7 @@ def snare():
 
 def grapnel():
     """The Anchor: four tines like the 3D hook: a deep U of two arms from the crown, curving back toward the rope
-    with a fluke on each, and a smaller hook branching off the outside of each arm, curling forward (Drayton, Dec 18
+    with a fluke on each, and a smaller hook branching off the outside of each arm, curling back the same way (Drayton, Dec 18
     2026: the first tries read as a pickaxe; no crossbar stock by the eye; the extra hooks set apart, one coming
     from each main arm)."""
     crown = v(13.0, 7.0)
@@ -148,14 +148,14 @@ def grapnel():
         tang = v(-math.sin(a_end), math.cos(a_end)) * sgn       # along the arm, onward
         out = (e - c) / R
         parts.append(("S", poly([e - tang * 0.6 + out * 1.9, e - tang * 0.6 - out * 0.9, e + tang * 1.7 + out * 0.9])))
-        # the branch: straight out from 60% along the arm, then curling forward, toward the head
+        # the branch: straight out from 60% along the arm, then curling back toward the rope like the main arm
         ab = a_f + sgn * sweep * 0.6
         b = c + R * v(math.cos(ab), math.sin(ab))
         d = (b - c) / R
         tip = b + d * 1.8
         parts.append(("S", capsule(b, tip, 0.75, 0.68)))
         n = v(-d[1], d[0])
-        if n @ F < 0:
+        if n @ F > 0:
             n = -n
         r = 1.4
         cc = tip + n * r
