@@ -55,6 +55,7 @@ func play_cue(stream: AudioStream, db: float = -4.0) -> void:
 	_cue_player.stream = stream
 	_cue_player.volume_db = db
 	_cue_player.play()
+	Sfx.groove.cue_dip(stream.get_length())          # the music dips under the wind-up cue
 
 
 func stop_cue() -> void:
