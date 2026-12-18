@@ -80,23 +80,30 @@ func _ready() -> void:
 	_add_slider(grid, "Ambience", 0.0, 1.0, 0.01, Game.settings.get("ambience_volume", 0.7), _amb_value, _on_amb)
 	_amb_value.text = "%d" % int(round(float(Game.settings.get("ambience_volume", 0.7)) * 100.0))
 
-	_add_toggle(grid, "Invert look Y", "invert_y")
-	_add_toggle(grid, "Screen shake", "screen_shake")
-	_add_toggle(grid, "Fullscreen", "fullscreen")
-	_add_toggle(grid, "Controller rumble", "rumble")
+	# switches two to a row, so the panel fits the 270 px screen
+	var toggles := GridContainer.new()
+	toggles.columns = 4
+	toggles.add_theme_constant_override("h_separation", 8)
+	toggles.add_theme_constant_override("v_separation", 2)
+	box.add_child(toggles)
+	_add_toggle(toggles, "Invert look Y", "invert_y")
+	_add_toggle(toggles, "Screen shake", "screen_shake")
+	_add_toggle(toggles, "Fullscreen", "fullscreen")
+	_add_toggle(toggles, "Controller rumble", "rumble")
 
-	var hint := _label("Sensitivity 50 = original feel", 12, C_DIM)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
 	_pad_status = _label("", 12, C_DIM)
 	_pad_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_pad_status)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
 	var keys := _button("Controls")
 	keys.pressed.connect(_show_controls.bind(true))
-	box.add_child(keys)
+	row.add_child(keys)
 	var back := _button("Back")
 	back.pressed.connect(close)
-	box.add_child(back)
+	row.add_child(back)
 
 
 func _on_sens(v: float) -> void:
@@ -127,7 +134,7 @@ func _on_fov(v: float) -> void:
 
 func open() -> void:
 	visible = true
-	_pad_status.text = Gamepad.status_text()
+	_pad_status.text = "Sensitivity 50 = original feel     " + Gamepad.status_text()
 	_show_controls(false)
 
 
@@ -318,7 +325,8 @@ func _add_toggle(grid: GridContainer, text: String, key: String) -> void:
 	c.focus_mode = Control.FOCUS_ALL
 	c.toggled.connect(_on_toggle.bind(key))
 	grid.add_child(c)
-	grid.add_child(Control.new())
+	if grid.columns == 3:
+		grid.add_child(Control.new())
 
 
 func _on_toggle(on: bool, key: String) -> void:
