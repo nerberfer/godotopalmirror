@@ -79,6 +79,7 @@ var _arm: Node3D                   # the launcher model (turned by the grab)
 var _glove: Node3D                 # Glove: the open hand; GloveGrip: closed round the rope
 var _glove_grip: Node3D
 var _rope_grip: Node3D             # RopeGrip: the rope through the closed hand
+var _rope_mat: StandardMaterial3D   # GrappleLine's rope look, on the rope in the hand
 var _eye_grip: Node3D              # RopeEyeGrip: where the world rope takes over from RopeGrip
 var grab := 0.0                    # 0 open .. 1 turned and closed on the rope
 var has_shield := false
@@ -394,6 +395,7 @@ func _build_left() -> void:
 			_wrap = arm.find_child("RopeWrap", true, false)
 			if _wrap:
 				_wrap.visible = false
+			_match_rope()
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
@@ -402,6 +404,25 @@ func rope_eye_frac():
 		return null
 	var e := _eye_grip if _eye_grip and _rope_grip and _rope_grip.visible else _eye
 	return w3d.cam.unproject_position(e.global_position) / Vector2(w3d.size)
+
+
+## The rope in the hand wears the world rope's material (GrappleLine: the same bands, tinted by the equipped
+## chain), so it doesn't change colour where the world rope takes over (Drayton, Dec 18 2026).
+func _match_rope() -> void:
+	if _rope_mat == null:
+		_rope_mat = StandardMaterial3D.new()
+		_rope_mat.albedo_texture = GrappleLine._rope_texture()
+		_rope_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_rope_mat.roughness = 0.85
+		_rope_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ch = Game.equipped.get("chain")
+	_rope_mat.albedo_color = GrappleLine.CHAIN_COLORS.get(ch.type if ch != null else "", GrappleLine.CHAIN_COLORS.rope)
+	for n in [_wrap, _rope_grip]:
+		if n == null:
+			continue
+		var found: Array = [n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)
+		for mi in found:
+			(mi as MeshInstance3D).material_override = _rope_mat
 
 
 ## Show the docked model for this hook type (ItemDB.HOOKS id; the claw if it has none).
@@ -413,6 +434,7 @@ func show_hook(hook_type: String) -> void:
 	if want and want != _hook:
 		want.visible = _hook.visible if _hook else true
 	_hook = want
+	_match_rope()
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).

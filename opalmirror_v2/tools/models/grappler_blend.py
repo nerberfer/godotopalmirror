@@ -670,11 +670,25 @@ def hand_shell(fist, mats, idx, gtop=None):
 
 
 def rope_mesh(name, pts, M):
+    """The rope in the hand, made to pass for the world rope it joins (GrappleLine): no outline, and the same UVs
+    (once round the tube, one twist of the strands every ROPE_TWIST along it), so the game can put the world rope's
+    banded material on it (Offhand3D._rope_mat)."""
     bm = bmesh.new()
-    tube(bm, pts, [ROPE_R] * len(pts), sides=8, mat=0)
-    ob = new_obj('rope', bm, ['rope'])
-    smooth_shade(ob, 70)
-    return to_mesh([ob], name, M, ['rope'])
+    rings = tube(bm, pts, [ROPE_R] * len(pts), sides=ROPE_SIDES, mat=0, caps=False)
+    rings = [[np.array(v.co) for v in r] for r in rings]
+    bm.free()
+    m = Mesh(name, outline=0.0, smooth=True)
+    mat = M['rope']
+    along = 0.0
+    for i in range(len(rings) - 1):
+        step = float(np.linalg.norm(np.asarray(pts[i + 1], float) - np.asarray(pts[i], float)))
+        v0, v1 = along / ROPE_TWIST, (along + step) / ROPE_TWIST
+        along += step
+        for k in range(ROPE_SIDES):
+            k2 = (k + 1) % ROPE_SIDES
+            u0, u1 = k / ROPE_SIDES, (k + 1) / ROPE_SIDES
+            m.quad(mat, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
+    return m
 
 
 def build_left(M):
@@ -737,7 +751,9 @@ def catmull(ctrl, n_per=8):
     return out
 
 
-ROPE_R = 0.004
+ROPE_R = 0.0055             # the world rope's thickness on screen where it leaves the hand
+ROPE_SIDES = 6
+ROPE_TWIST = 0.0175         # GrappleLine.TWIST_LEN at this thickness
 
 
 def rope_wrap(surf, eye, cx):
@@ -766,8 +782,8 @@ def rope_wrap(surf, eye, cx):
 def rope_grip(surf, eye, cx):
     """The rope in the closed hand, held like a hilt (Drayton, Dec 18 2026: the old palm-up hold, rope in over the
     thumb and out under the little finger, looked unnatural): a tail from the hook's eye round the heel of the hand,
-    in under the little finger, up through the fist (the grip channel, along +Y) and out past the thumb, bending
-    forward toward the target. The game rolls the fist thumb-up (Offhand3D.SUPINATE)."""
+    in under the little finger, up through the fist (the grip channel, along +Y), where it ends: the world rope
+    comes out of the top of the fist toward the target. The game rolls the fist thumb-up (Offhand3D.SUPINATE)."""
     e = np.asarray(eye, float)
     ctrl = [e,
             np.array([cx + 0.010, -0.030, -0.030]),       # across the back toward the little-finger side
@@ -775,9 +791,8 @@ def rope_grip(surf, eye, cx):
             np.array([0.004, -0.082, -0.004]),            # in under the little finger
             np.array([0.0, -0.050, 0.0]),                 # up through the fist
             np.array([0.0, 0.0, 0.0]),
-            np.array([0.0, 0.050, 0.0]),
-            np.array([0.0, 0.078, 0.004]),                # out past the thumb
-            np.array([-0.001, 0.098, 0.016])]             # leaning forward; the world rope takes over here
+            np.array([0.0, 0.046, 0.0])]                  # the world rope takes over inside the fist (Drayton,
+    # Dec 18 2026: a stub of this rope stood out of the fist and changed colour where the world rope began)
     pts = catmull(ctrl, 8)
     out = [pts[0]]
     for p in pts[1:]:

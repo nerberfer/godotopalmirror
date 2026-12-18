@@ -41,6 +41,7 @@ def claw():
     cres = [(x, y) for x in range(1, 19) for y in range(1, 19)
             if (x - 7.0) ** 2 + (y - 7.6) ** 2 <= 3.75 ** 2 and (x - 7.9) ** 2 + (y - 9.1) ** 2 > 3.25 ** 2 and x + y < 19]
     put(g, cres, "S")
+    put(g, [(10, 7), (10, 8), (11, 7), (11, 8)], "S")       # each claw's root runs into the hub (Drayton: not detached)
     put(g, row(9, 10, 11) + row(10, 9, 11), "B", sym=False)
     return g
 
