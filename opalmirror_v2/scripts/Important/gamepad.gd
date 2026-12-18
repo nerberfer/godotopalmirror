@@ -4,11 +4,14 @@ class_name Gamepad
 ##
 ## Playing: every action also has a controller button (BINDS, added at startup and kept
 ## out of the rebindable keyboard binds), and the right stick looks (Player._pad_look).
-## Menus (whenever the mouse is free): the left stick drives the mouse cursor and the
-## buttons act as the mouse, so every mouse-driven screen (inventory drag and drop, skill
-## tree, shop, settings sliders) works without its own controller code:
-## A left click (hold to drag), X right click, B back (the "quit" action), LT held = Shift
-## (item details), right stick scrolls. The synthetic events carry device CURSOR_DEVICE.
+## Menus (whenever the mouse is free): the left stick and the D-pad select: they jump the
+## mouse cursor to the nearest button, slider, slot or hover chip that way and outline it
+## (left/right nudge a selected slider; a control with sub-targets, like SkillTreeView,
+## offers them through `pad_targets()`). The buttons act as the mouse, so every
+## mouse-driven screen works without its own controller code: A left click (hold to
+## drag; selection moves the drag), X right click, B back (the "quit" action), LB held =
+## Shift (item details), LT/RT the wheel, and the right stick moves a free cursor for
+## anything selection can't reach. The synthetic events carry device CURSOR_DEVICE.
 ##
 ## `active` is true while the controller was the last thing used, so hints name its
 ## buttons (Game.key_name) and rumble plays.
@@ -69,6 +72,19 @@ var _cursor := Vector2.ZERO          # menu cursor, window pixels
 var _cursor_on := false              # the cursor is being driven from the stick
 var _scroll := 0.0                   # wheel notches owed
 var _look_hold := 0.0                # seconds the right stick has been at full tilt
+var _sel_ctrl: Control = null         # what the D-pad selected (outlined), or null
+var _sel_rect := Rect2()              # its rect (or sub-target) on screen, in UI pixels
+var _ring: Control                    # draws the selection outline
+var _was_cursor := false              # the mouse was free last frame
+const DPAD := {JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN,
+	JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT}
+const C_SELECT := Color(0.55, 0.9, 0.95)
+const NAV_ON := 0.55                  # left stick tilt that selects the next control
+const NAV_OFF := 0.3                  # back under this, the next tilt selects at once
+const NAV_FIRST := 0.38               # held: the first repeat
+const NAV_REPEAT := 0.13              # then one step every this
+var _nav_dir := Vector2.ZERO
+var _nav_t := 0.0
 
 
 func _ready() -> void:
@@ -78,6 +94,14 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_detect_layout()
 	print("Gamepad: ", status_text())
+	var layer := CanvasLayer.new()
+	layer.layer = 120                    # above every menu
+	add_child(layer)
+	_ring = Control.new()
+	_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ring.draw.connect(_draw_ring)
+	layer.add_child(_ring)
 
 
 ## "Controller: <name>" or "No controller found" (Settings shows it; also printed to the log).
@@ -169,6 +193,15 @@ func _on_window_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length() > 3.0:
 		_set_active(false)        # (a cursor warp's echo has ~no relative motion)
 		_cursor_on = false
+		_deselect()
+
+
+## In menus the D-pad selects (see _dpad), so its buttons mustn't also open the map or the
+## skill tree or switch spells (HUD reads those in _unhandled_input, after this).
+func _input(event: InputEvent) -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and event is InputEventJoypadButton \
+			and DPAD.has((event as InputEventJoypadButton).button_index):
+		get_viewport().set_input_as_handled()
 
 
 func _set_active(on: bool) -> void:
@@ -208,15 +241,41 @@ func look_step(delta: float) -> Vector2:
 
 func _process(delta: float) -> void:
 	var pads := Input.get_connected_joypads()
-	if pads.is_empty() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_cursor_on = false
+		_was_cursor = false
 		_release_all()
+		_deselect()
 		return
+	_track_selection()
+	if pads.is_empty():
+		return
+	if not _was_cursor:
+		_was_cursor = true
+		if active:
+			_select_near.call_deferred()      # a menu just opened: start on its nearest control
 	var d: int = pads[0]
 	var win := get_tree().root
-	var stick := Vector2(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), Input.get_joy_axis(d, JOY_AXIS_LEFT_Y))
+	# left stick: selects like the D-pad, repeating while held
+	var nav := Vector2(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), Input.get_joy_axis(d, JOY_AXIS_LEFT_Y))
+	if nav.length() > NAV_ON:
+		var dir := Vector2(signf(nav.x), 0.0) if absf(nav.x) > absf(nav.y) else Vector2(0.0, signf(nav.y))
+		if dir != _nav_dir:
+			_nav_dir = dir
+			_nav_t = NAV_FIRST
+			_dpad(dir)
+		else:
+			_nav_t -= delta
+			if _nav_t <= 0.0:
+				_nav_t = NAV_REPEAT
+				_dpad(dir)
+	elif nav.length() < NAV_OFF:
+		_nav_dir = Vector2.ZERO
+	# right stick: a free mouse cursor, for anything selection can't reach
+	var stick := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
 	var m := stick.length()
 	if m > STICK_DEAD:
+		_deselect()
 		if not _cursor_on:
 			_cursor_on = true
 			_cursor = win.get_final_transform() * win.get_mouse_position()
@@ -234,14 +293,16 @@ func _process(delta: float) -> void:
 		mm.relative = rel
 		mm.button_mask = _mask()
 		Input.parse_input_event(mm)
+	for b in DPAD:
+		_button(d, b, _on_dpad.bind(DPAD[b]))
 	_button(d, JOY_BUTTON_A, func(on): _click(MOUSE_BUTTON_LEFT, on))
 	_button(d, JOY_BUTTON_X, func(on): _click(MOUSE_BUTTON_RIGHT, on))
 	_button(d, JOY_BUTTON_B, func(on): _action("quit", on))
-	_trigger(d, JOY_AXIS_TRIGGER_LEFT, func(on): _key(KEY_SHIFT, on))
-	# right stick: the mouse wheel, where the cursor is
-	var ry := Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y)
-	if absf(ry) > 0.3:
-		_scroll += signf(ry) * SCROLL_RATE * delta * (absf(ry) - 0.3) / 0.7 + signf(ry) * 0.02
+	_button(d, JOY_BUTTON_LEFT_SHOULDER, func(on): _key(KEY_SHIFT, on))
+	# triggers: the mouse wheel where the cursor is (LT up, RT down)
+	var wheel := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
+	if absf(wheel) > 0.3:
+		_scroll += signf(wheel) * SCROLL_RATE * delta * (absf(wheel) - 0.3) / 0.7 + signf(wheel) * 0.02
 		while absf(_scroll) >= 1.0:
 			var down := _scroll > 0.0
 			_scroll -= signf(_scroll)
@@ -261,21 +322,11 @@ func _button(d: int, b: JoyButton, fn: Callable) -> void:
 		fn.call(on)
 
 
-func _trigger(d: int, axis: JoyAxis, fn: Callable) -> void:
-	var key := 100 + axis
-	var was: bool = _prev.get(key, false)
-	var v := Input.get_joy_axis(d, axis)
-	var on := v > (0.3 if was else 0.5)
-	if on != was:
-		_prev[key] = on
-		fn.call(on)
-
-
 ## Buttons still held when the menu closes are let go, so nothing stays pressed.
 func _release_all() -> void:
 	if _prev.get(JOY_BUTTON_A, false):
 		_click(MOUSE_BUTTON_LEFT, false)
-	if _prev.get(100 + JOY_AXIS_TRIGGER_LEFT, false):
+	if _prev.get(JOY_BUTTON_LEFT_SHOULDER, false):
 		_key(KEY_SHIFT, false)
 	_prev.clear()
 
@@ -324,3 +375,206 @@ func _key(code: Key, on: bool) -> void:
 	k.physical_keycode = code
 	k.pressed = on
 	Input.parse_input_event(k)
+
+
+# ---------------- D-pad selection ----------------
+
+## Every control the cursor could usefully go to: [Control, Rect2 in UI pixels].
+## A full-screen control that blocks the mouse (a menu's dimmed backdrop) hides everything
+## drawn under it, so only the menu it belongs to counts: the top one with anything in it.
+func _targets() -> Array:
+	var overlays := _overlays()
+	overlays.sort_custom(func(a, b): return _drawn_after(a, b))
+	for o: Control in overlays:
+		var out: Array = []
+		_collect(o.get_parent(), out)
+		if not out.is_empty():
+			return out
+	var all: Array = []
+	_collect(get_tree().root, all)
+	return all
+
+
+func _overlays() -> Array:
+	var vp := get_tree().root.get_visible_rect()
+	var found: Array = []
+	var stack: Array = [get_tree().root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if (n is CanvasItem and not (n as CanvasItem).visible) or n is SubViewport:
+			continue
+		for c in n.get_children():
+			stack.append(c)
+		if not (n is Control) or n == _ring:
+			continue
+		var ctl := n as Control
+		if ctl.mouse_filter != Control.MOUSE_FILTER_STOP or not ctl.is_visible_in_tree():
+			continue
+		var r := _screen_rect(ctl)
+		if r.size.x >= vp.size.x * 0.9 and r.size.y >= vp.size.y * 0.9:
+			found.append(ctl)
+	return found
+
+
+func _layer_of(c: CanvasItem) -> int:
+	var l := c.get_canvas_layer_node()
+	return l.layer if l else 0
+
+
+func _drawn_after(a: Control, b: Control) -> bool:
+	var la := _layer_of(a)
+	var lb := _layer_of(b)
+	if la != lb:
+		return la > lb
+	return a.is_greater_than(b)
+
+
+func _collect(n: Node, out: Array) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is CanvasLayer and not (n as CanvasLayer).visible:
+		return
+	if n == _ring or n is SubViewport:      # (the 3D world's own viewport)
+		return
+	if n is Control:
+		var c := n as Control
+		if c.has_method("pad_targets"):
+			var xf := c.get_global_transform_with_canvas()
+			for r: Rect2 in c.pad_targets():
+				out.append([c, xf * r])
+			return
+		if _selectable(c):
+			out.append([c, _screen_rect(c)])
+	for ch in n.get_children():
+		_collect(ch, out)
+
+
+func _selectable(c: Control) -> bool:
+	if c.mouse_filter == Control.MOUSE_FILTER_IGNORE or c.size.x < 3.0 or c.size.y < 3.0:
+		return false
+	if c is ScrollBar or c is LineEdit or c is TextEdit:
+		return false
+	if c is BaseButton:
+		return not (c as BaseButton).disabled
+	if c is Range:
+		return true
+	if c.get_script() and (c.has_method("_gui_input") or c.has_method("_get_drag_data")):
+		return true
+	return c.tooltip_text != "" or c.get_signal_connection_list("mouse_entered").size() > 0 \
+		or c.get_signal_connection_list("gui_input").size() > 0
+
+
+func _screen_rect(c: Control) -> Rect2:
+	var xf := c.get_global_transform_with_canvas()
+	return Rect2(xf.origin, c.size * xf.get_scale())
+
+
+## The cursor's spot in UI pixels.
+func _here() -> Vector2:
+	if _sel_ctrl:
+		return _sel_rect.get_center()
+	var win := get_tree().root
+	return win.get_final_transform().affine_inverse() * _cursor if _cursor_on else win.get_mouse_position()
+
+
+func _on_dpad(on: bool, dir: Vector2) -> void:
+	if on:
+		_dpad(dir)
+
+
+func _dpad(dir: Vector2) -> void:
+	_set_active(true)
+	if _sel_ctrl is Range and dir.y == 0.0 and not (_sel_ctrl is ScrollBar):
+		var r := _sel_ctrl as Range                 # left/right nudge a selected slider
+		r.value += dir.x * maxf(r.step, (r.max_value - r.min_value) * 0.05)
+		return
+	var here := _here()
+	var vp := get_tree().root.get_visible_rect()
+	var best = null
+	var best_score := INF
+	for t in _targets():
+		var rect: Rect2 = t[1]
+		if not vp.intersects(rect):
+			continue
+		var d: Vector2 = rect.get_center() - here
+		var along := d.dot(dir)
+		if along < 2.0:
+			continue
+		var side := absf(d.dot(Vector2(-dir.y, dir.x)))
+		if side > along * 2.5:                         # well off to the side: not "that way"
+			continue
+		var score := along + side * 2.0
+		if score < best_score:
+			best_score = score
+			best = t
+	if best == null and _sel_ctrl == null:
+		_select_near()
+	elif best != null:
+		_select(best[0], best[1])
+
+
+## Start on the control nearest the cursor (a menu just opened, or nothing selected yet).
+func _select_near() -> void:
+	var here := _here()
+	var best = null
+	var best_d := INF
+	for t in _targets():
+		var d: float = (t[1] as Rect2).get_center().distance_to(here)
+		if d < best_d:
+			best_d = d
+			best = t
+	if best != null:
+		_select(best[0], best[1])
+
+
+func _select(c: Control, rect: Rect2) -> void:
+	_sel_ctrl = c
+	_sel_rect = rect
+	var win := get_tree().root
+	_cursor = win.get_final_transform() * rect.get_center()
+	_cursor_on = true
+	Input.warp_mouse(_cursor)
+	var mm := InputEventMouseMotion.new()            # hover: tooltips and highlights follow
+	mm.device = CURSOR_DEVICE
+	mm.position = _cursor
+	mm.global_position = _cursor
+	mm.button_mask = _mask()
+	Input.parse_input_event(mm)
+	var p := c.get_parent()
+	while p:                                          # scroll it into view
+		if p is ScrollContainer:
+			(p as ScrollContainer).ensure_control_visible(c)
+			break
+		p = p.get_parent()
+	_ring.queue_redraw()
+
+
+func _deselect() -> void:
+	if _sel_ctrl != null:
+		_sel_ctrl = null
+		_ring.queue_redraw()
+
+
+## The selection follows its control (scrolling, layout) and drops when it goes away.
+func _track_selection() -> void:
+	if _sel_ctrl == null:
+		return
+	if not is_instance_valid(_sel_ctrl) or not _sel_ctrl.is_visible_in_tree():
+		_sel_ctrl = null
+		_ring.queue_redraw()
+		return
+	if not _sel_ctrl.has_method("pad_targets"):
+		var r := _screen_rect(_sel_ctrl)
+		if r != _sel_rect:
+			_sel_rect = r
+			_ring.queue_redraw()
+
+
+func _draw_ring() -> void:
+	if _sel_ctrl == null:
+		return
+	var r := _sel_rect.grow(1.0)
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+	_ring.draw_rect(_sel_rect, Color(C_SELECT, 0.1 * pulse))
+	_ring.draw_rect(r, Color(C_SELECT, pulse), false, 1.0)
+	_ring.queue_redraw()

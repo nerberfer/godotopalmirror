@@ -90,6 +90,14 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 
+## Spots the controller's D-pad can select (Gamepad): every node, in local pixels.
+func pad_targets() -> Array:
+	var out: Array = []
+	for id: String in _pos:
+		out.append(Rect2(_pos[id] - Vector2(8, 8), Vector2(16, 16)))
+	return out
+
+
 func _node_at(p: Vector2) -> String:
 	var best := ""
 	var best_d := HIT_R
