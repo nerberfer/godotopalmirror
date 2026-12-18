@@ -111,6 +111,8 @@ func _launch() -> void:
 	enemy.play_anim("charge", 1.0, true)
 	if _stage == 2:
 		Sfx.play_at("toad_croak", enemy.global_position + Vector3.UP * 0.5, 0.0, 1.25)
+	else:
+		Sfx.play_at("toad_spring", enemy.global_position + Vector3.UP * 0.5)   # leaving the ground
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.9)
 
 func _land() -> void:

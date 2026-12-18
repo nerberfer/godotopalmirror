@@ -23,6 +23,7 @@ var _stepped := false
 var _hop_done := false
 var _hop1 := false
 var _pounced := false
+var _heard: Dictionary = {}
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -56,6 +57,9 @@ func _reset() -> void:
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	_game = root.get_node_or_null("Game")
+	var sfx := root.get_node_or_null("Sfx")
+	if sfx != null and not sfx.played.is_connected(_on_sound):
+		sfx.played.connect(_on_sound)
 	if _game == null:
 		return false
 	if _f == 3:
@@ -112,6 +116,8 @@ func _physics_process(_delta: float) -> bool:
 		_place(4.0)
 		_e.state_machine.transition_to("Tongue")
 		var tongue = _e.state_machine.get_node("Tongue")
+		tongue.process(1.1)                          # wind-up over: it locks
+		tongue.process(0.3)                          # and fires (toad_tongue sounds here)
 		tongue._track()
 		var hp0: float = _p.health_component.health
 		tongue._check_hit(tongue._len)
@@ -263,7 +269,14 @@ func _chain_cases() -> void:
 			"streak %d (2 + timed 1 + two dodges)" % _m.streak)
 
 
+func _on_sound(sname: String) -> void:
+	if sname.begins_with("toad_"):
+		_heard[sname] = true
+
+
 func _done() -> void:
+	_check("the tongue cracks as it fires and the first hop sounds as it leaves the ground",
+			_heard.has("toad_tongue") and _heard.has("toad_spring"), str(_heard.keys()))
 	var failed := false
 	for r in _results:
 		print("TOAD ", r)

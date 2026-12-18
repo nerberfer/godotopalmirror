@@ -9,6 +9,8 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                sand that climbs and thickens, then a hard, gritty burst.
   toad_slurp   the Toad Leaper's tongue wind-up (WIND_STD 1.2 s): wet bubbling that speeds up and
                rises, ending on a sharp smack as the tongue fires.
+  toad_tongue  the tongue firing: a wet whip crack (0.4 s).
+  toad_spring  the first hop leaving the ground: a rising grunt, a thump and a rush of air (0.5 s).
   toad_croak   the Toad Leaper's hop wind-up (WIND_STD 1.2 s): three low croaks, each higher and
                closer together, the last swelling into the leap.
   toad_swish   the Toad Leaper's swipe wind-up (WIND_STD 1.2 s): a low rustle drawing back, then a
@@ -86,30 +88,65 @@ def sand_blast(windup: float = 1.2, tail: float = 0.55) -> np.ndarray:
 
 
 def toad_slurp(length: float = 1.2) -> np.ndarray:
+    """Tongue wind-up. Measured Dec 18 2026: the first version sat 16 dB under the croak (sparse
+    blips, energy under 600 Hz), so it was lost at the toad's 5 m. Now a wet inward gulp: a
+    pulsed, band-passed hiss that rises (the breath drawn in) under denser, brighter bubbles,
+    swelling to the moment the tongue fires (toad_tongue plays there)."""
     t = np.arange(int(SR * length)) / SR
     u = t / length
     rng = np.random.default_rng(23)
-    # wet bubbles: short decaying sine blips, more of them and higher as it builds
     out = np.zeros(t.size)
     k = 0.0
-    while k < length - 0.08:
+    while k < length - 0.06:
         uu = k / length
         n0 = int(k * SR)
-        n = int(SR * 0.05)
+        n = int(SR * 0.06)
         tt = np.arange(n) / SR
-        f = 180 + 420 * uu + rng.uniform(-40, 40)
-        blip = np.sin(2 * np.pi * (f + 900 * tt) * tt) * np.exp(-tt * 70) * (0.3 + 0.7 * uu)
-        out[n0:n0 + n] += blip[: max(0, min(n, t.size - n0))]
-        k += 0.11 - 0.07 * uu + rng.uniform(0, 0.02)
-    gurgle = rng.standard_normal(t.size)
-    gurgle = np.convolve(gurgle, np.ones(40) / 40, mode="same") * (0.2 + 0.6 * u ** 2)
-    # the smack as it fires
-    n = int(SR * 0.08)
-    tt = np.arange(n) / SR
-    smack = (rng.standard_normal(n) * 0.8 + np.sin(2 * np.pi * 300 * tt)) * np.exp(-tt * 60)
-    out[-n:] += smack * 1.6
-    env = np.minimum(1.0, t / 0.05)
-    return (out + gurgle) * env
+        f = 420 + 900 * uu + rng.uniform(-80, 80)
+        blip = np.sin(2 * np.pi * (f + 1600 * tt) * tt) * np.exp(-tt * 55) * (0.65 + 0.35 * uu)
+        m = max(0, min(n, t.size - n0))
+        out[n0:n0 + m] += blip[:m]
+        k += 0.075 - 0.045 * uu + rng.uniform(0, 0.012)
+    # the breath: noise through a band that climbs 700 -> 2400 Hz, fluttering faster as it builds
+    noise = rng.standard_normal(t.size)
+    fc = 700 + 1700 * u ** 1.5
+    ph = 2 * np.pi * np.cumsum(fc) / SR
+    lp = np.convolve(noise, np.ones(48) / 48, mode="same")          # slow part of the noise
+    hiss = lp * np.sin(ph) * 6.0                                      # shifted up to the band
+    flutter = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(14 + 22 * u) / SR)
+    hiss *= flutter * (0.5 + 0.5 * u ** 1.3)
+    env = np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.03)
+    return (out * 0.8 + hiss) * env
+
+
+def toad_tongue(length: float = 0.4) -> np.ndarray:
+    """The tongue firing: a wet whip. A fast falling chirp (the tongue leaving), a sharp crack
+    and a short sticky tail."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(29)
+    f = 2600 * np.exp(-t * 14) + 320
+    chirp = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 11)
+    crack = rng.standard_normal(t.size) * np.exp(-t * 90) * 1.4
+    wet = np.convolve(rng.standard_normal(t.size), np.ones(12) / 12, mode="same")
+    wet *= np.exp(-t * 9) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * t)) * 1.2
+    env = np.minimum(1.0, t / 0.003) * np.minimum(1.0, (length - t) / 0.05)
+    return (chirp + crack + wet) * env
+
+
+def toad_spring(length: float = 0.5) -> np.ndarray:
+    """The hop leaving the ground: a short grunt jumping up in pitch, a thump from the legs and a
+    rush of air as it goes up."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(37)
+    f0 = 150 + 260 * np.minimum(1.0, t / 0.12)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    grunt = sum(np.sin(k * ph) / k for k in range(1, 9)) * np.exp(-t * 12)
+    grunt *= 0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 34 * t))
+    thump = np.sin(2 * np.pi * (90 * np.exp(-t * 20) + 45) * t) * np.exp(-t * 26) * 1.2
+    air = np.convolve(rng.standard_normal(t.size), np.ones(6) / 6, mode="same")
+    air *= smooth(t, 0.02, 0.16) * np.exp(-np.maximum(t - 0.16, 0) * 9) * 0.9
+    env = np.minimum(1.0, t / 0.004) * np.minimum(1.0, (length - t) / 0.06)
+    return (grunt + thump + air) * env
 
 
 def toad_croak(length: float = 1.2) -> np.ndarray:
@@ -125,10 +162,13 @@ def toad_croak(length: float = 1.2) -> np.ndarray:
         tt = np.arange(n) / SR
         f0 = 85 + 25 * i + 40 * (tt / ln) * (i == 2)
         ph = 2 * np.pi * np.cumsum(f0) / SR
-        tone = sum(np.sin(k * ph) / k for k in range(1, 7))
+        # harmonics up to ~2 kHz with a throaty peak near 700 Hz: the low tone alone (85-135 Hz)
+        # measured 14 dB quieter to the ear in the first croak than in the last
+        tone = sum(np.sin(k * ph) / k * (1.0 + 3.0 * np.exp(-((k * (85 + 25 * i) - 700) / 350) ** 2))
+                   for k in range(1, 17))
         pulse = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 28 * tt))
         env = np.minimum(1.0, tt / 0.02) * np.minimum(1.0, (ln - tt) / 0.05)
-        env *= 0.6 + 0.4 * i
+        env *= 0.8 + 0.2 * i
         out[n0:n0 + n] += tone * (0.6 + 0.4 * pulse) * env
     out += np.convolve(rng.standard_normal(t.size), np.ones(8) / 8, mode="same") * 0.05
     return out
