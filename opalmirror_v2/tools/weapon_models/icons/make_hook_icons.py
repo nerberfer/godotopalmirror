@@ -168,6 +168,11 @@ def grapnel():
 
 SHAPES = {"claw": claw, "harpoon": harpoon, "snare": snare, "grapnel": grapnel}
 
+# Hand touch-ups after shading, (x, y) -> (palette, index). The grapnel's upper small hook is one pixel thick, so its
+# sampled normals came out dark at the tip and mid on the stem; Drayton (Dec 18 2026): make its shading consistent.
+# Lit on top like the main arm under it, mid down its right side.
+TOUCH = {"grapnel": {(6, 3): ("S", 4), (7, 3): ("S", 4)}}
+
 
 def icon(kind):
     parts = SHAPES[kind]()
@@ -214,6 +219,8 @@ def icon(kind):
         else:
             idx = 3 if parts[o][0] == "S" else 2
         px[k % SIZE, k // SIZE] = ramp[idx] + (255,)
+    for (x, y), (pal, idx) in TOUCH.get(kind, {}).items():
+        px[x, y] = RAMP[pal][idx] + (255,)
     body = {(x, y) for x in range(SIZE) for y in range(SIZE) if px[x, y][3] > 0}
     for x in range(SIZE):
         for y in range(SIZE):
