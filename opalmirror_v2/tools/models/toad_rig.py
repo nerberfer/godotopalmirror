@@ -64,9 +64,10 @@ JAW_DROP = 0.86               # how much of its height the jaw gives up when the
 LIP_DARK = (22, 30, 14)       # the closed mouth's lip line
 # the folded hind legs, as a sitting toad carries them: the thigh runs from the hip at the back forward to the knee
 # beside the belly, and the shin folds back from the knee to the ankle. Each: |x| from centre, y, z; then a radius.
-# and the long foot lies forward along the ground from the ankle to the toes.
-HIP, KNEE, ANKLE, TOE = (20.0, 90.0, -50.0), (37.0, 86.0, -14.0), (35.0, 107.0, -46.0), (39.0, 111.0, -16.0)
-THIGH_R, SHIN_R, FOOT_R = 12.0, 8.0, 4.5
+# The long foot lies forward along the ground from the ankle and ENDS in the drawing's own foot (J_FOOT), so the
+# feet under the belly are the hind legs' toes: with a separate foot at the back it read as six legs (Drayton).
+HIP, KNEE, ANKLE = (20.0, 90.0, -46.0), (35.0, 87.0, -8.0), (31.0, 106.0, -36.0)
+THIGH_R, SHIN_R, FOOT_R = 12.0, 8.0, 5.5
 RUMP = (100.0, -36.0, 27.0, 13.5, 26.0)   # the underside at the back, resting on the ground: y, z, then its three radii
 # the side view, which the drawing doesn't show: at each row of the sprite, how far the middle of the body stands
 # out in front (the snout, the throat, the belly) and how far it runs back (the hump behind the head, the long
@@ -215,6 +216,9 @@ def toad_leaper():
     body_cubes = solid_of(body, bulge + np.where(mouth, -hollow, relief), back)
     yy, xx, zz = np.meshgrid(np.arange(h) + 0.5, np.arange(w) + 0.5, np.arange(Z_LO, Z_HI) + 0.5, indexing='ij')
 
+    def toe_of(sd):                 # where a hind leg's long foot meets the drawing's foot
+        return (J_FOOT[sd][0], 109.0, J_FOOT[sd][2] - 3.0)
+
     def capsule(a, b, r):
         a, b = np.array(a, float), np.array(b, float)
         ab = b - a
@@ -222,6 +226,8 @@ def toad_leaper():
         return (xx - a[0] - t * ab[0]) ** 2 + (yy - a[1] - t * ab[1]) ** 2 + (zz - a[2] - t * ab[2]) ** 2 < r * r
     for sgn in (-1, 1):
         side = lambda p: (CX + sgn * p[0], p[1], p[2])
+        TOE = toe_of('R' if sgn > 0 else 'L')
+        TOE = (abs(TOE[0] - CX), TOE[1], TOE[2])
         body_cubes |= (capsule(side(HIP), side(KNEE), THIGH_R) | capsule(side(KNEE), side(ANKLE), SHIN_R)
                        | capsule(side(ANKLE), side(TOE), FOOT_R)) & (yy < GROUND)
     body_cubes |= (((xx - CX) / RUMP[2]) ** 2 + ((yy - RUMP[0]) / RUMP[3]) ** 2 + ((zz - RUMP[1]) / RUMP[4]) ** 2 < 1) & (yy < GROUND)
@@ -357,6 +363,13 @@ def toad_leaper():
             wt[:, jid['Chest']] = chest * (1 - belly)
             wt[:, jid['Hips']] = (1 - chest) * (1 - belly)
             wt[:, jid['Belly']] = belly
+            for sd, sgn in (('R', 1), ('L', -1)):                # the long foot stretches from the ankle (hips) to the planted toes
+                a = np.array([CX + sgn * ANKLE[0], ANKLE[1], ANKLE[2]]); b = np.array(toe_of(sd)); ab = b - a
+                t = np.clip(((v - a) @ ab) / (ab @ ab), 0, 1)
+                d = np.linalg.norm(v - a - t[:, None] * ab, axis=1)
+                fw = sstep(t, 0.15, 0.85) * (1 - sstep(d, FOOT_R + 0.5, FOOT_R + 3.0)) * sstep(y, 100, 104)
+                wt *= (1 - fw)[:, None]
+                wt[:, jid['Foot' + sd]] += fw
         elif name == 'Jaw':
             wt[:, jid['Jaw']] = 1
         elif name.startswith('Arm'):
