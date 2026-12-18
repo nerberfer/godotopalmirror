@@ -7,7 +7,8 @@ extends SceneTree
 ##   chain:     after the tongue it can go straight into a committed hop; without it the throat opens
 ##   swipe:     a marker from the start; a step back doesn't clear it; jumping it counters, then
 ##              it skips back; dashing out of the marker is an evade
-##   hop:       the rune follows you; walking away once it's in the air doesn't save you
+##   hop:       its aim follows you until it jumps; walking away clears the first hop (no steering);
+##              the quick pounce that follows turns with you, so walking away from that doesn't
 ##   chained:   a second dodge while a counter is ready restarts its window and adds a link
 ## Prints one PASS/FAIL line per check.
 var _f := 0
@@ -20,6 +21,8 @@ var _hop_t := 0
 var _hp := 0.0
 var _stepped := false
 var _hop_done := false
+var _hop1 := false
+var _pounced := false
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -160,7 +163,7 @@ func _physics_process(_delta: float) -> bool:
 		_p.global_position += _side() * 2.0
 		hop.process(0.0)
 		var moved: float = hop._target.distance_to(r0)
-		_check("the hop's landing spot follows you during the wind-up (no rune drawn)", moved > 1.5 and hop.get("_rune") == null, "moved %.2f" % moved)
+		_check("the hop's aim follows you during the wind-up (no rune drawn)", moved > 1.5 and hop.get("_rune") == null, "moved %.2f" % moved)
 		return false
 	if _hop_t > 0 and _f > _hop_t + 6 and not _stepped:
 		var hop = _e.state_machine.get_node("Hop")
@@ -170,15 +173,24 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if _stepped and not _hop_done:
 		var hop = _e.state_machine.get_node("Hop")
-		if _state() != "Hop" or hop._phase == hop.Phase.LAND:
+		if not _hop1 and hop._phase == hop.Phase.LAND and hop._stage == 1:
+			_hop1 = true
+			_check("walking away from the first hop clears it (it doesn't steer)", _p.health_component.health == _hp and hop._again,
+					"damage %.1f, toad %.2f m from you" % [_hp - _p.health_component.health, _e.distance_to_player()])
+			return false
+		if not _pounced and hop._phase == hop.Phase.AIR and hop._stage == 2 and hop._air_t > 0.1:
+			_pounced = true
+			_p.global_position += _side() * 2.5          # walk away from the pounce too
+			return false
+		if _hop1 and (_state() != "Hop" or (hop._phase == hop.Phase.LAND and hop._stage == 2)):
 			_hop_done = true
-			_check("walking away after it jumps doesn't save you", _p.health_component.health < _hp,
+			_check("the pounce that follows turns with you: walking away doesn't save you", _pounced and _p.health_component.health < _hp,
 					"damage %.1f, toad %.2f m from you" % [_hp - _p.health_component.health, _e.distance_to_player()])
 			_chain_cases()
 			_done()
 			return true
 		return false
-	if _f > 400:
+	if _f > 600:
 		_check("finished", false)
 		_done()
 		return true
