@@ -9,8 +9,8 @@ class_name Gamepad
 ## (left/right nudge a selected slider; a control with sub-targets, like SkillTreeView,
 ## offers them through `pad_targets()`). The buttons act as the mouse, so every
 ## mouse-driven screen works without its own controller code: A left click (hold to
-## drag; selection moves the drag), X right click, B back (the "quit" action), LB held =
-## Shift (item details), LT/RT the wheel, and the right stick moves a free cursor for
+## drag; selection moves the drag), X right click, B back (the "quit" action), L3 held =
+## Shift (item details; LB/RB step the inventory tabs), LT/RT the wheel, and the right stick moves a free cursor for
 ## anything selection can't reach. The synthetic events carry device CURSOR_DEVICE.
 ##
 ## `active` is true while the controller was the last thing used, so hints name its
@@ -552,6 +552,8 @@ func _select(c: Control, rect: Rect2) -> void:
 	_sel_ctrl = c
 	_sel_rect = rect
 	var win := get_tree().root
+	_place_cursor()
+	var old := _cursor
 	_cursor = win.get_final_transform() * rect.get_center()
 	_cursor_on = true
 	Input.warp_mouse(_cursor)
@@ -559,6 +561,9 @@ func _select(c: Control, rect: Rect2) -> void:
 	mm.device = CURSOR_DEVICE
 	mm.position = _cursor
 	mm.global_position = _cursor
+	# Godot starts a drag from the motion's relative distance, so a jump with A held
+	# must carry it, or selecting another slot never picks the item up.
+	mm.relative = _cursor - old
 	mm.button_mask = _mask()
 	Input.parse_input_event(mm)
 	var p := c.get_parent()

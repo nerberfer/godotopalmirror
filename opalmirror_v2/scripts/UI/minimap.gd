@@ -259,8 +259,9 @@ func _draw() -> void:
 			lo = Vector2.ZERO
 			hi = Vector2(PX, PX)
 		var span := hi - lo
-		k = maxf(1.0, floorf(minf((size.x - 40.0) / span.x, (size.y - 50.0) / span.y)))
-		k = minf(k, 3.0)
+		# integer scale when it fits; a big explored map shrinks below 1 instead of running off screen
+		var fit := minf((size.x - 40.0) / span.x, (size.y - 50.0) / span.y)
+		k = minf(floorf(fit), 3.0) if fit >= 1.0 else fit
 		origin = ((size - span * k) * 0.5 - lo * k).round()
 		panel = Rect2(origin + lo * k - Vector2(8, 8), span * k + Vector2(16, 16))
 		_frame(panel, false)      # outline only: the game stays visible around the map (KAN-20)
