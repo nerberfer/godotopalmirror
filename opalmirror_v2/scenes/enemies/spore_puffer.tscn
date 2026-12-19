@@ -10,6 +10,8 @@
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_spore.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/spore_puffer.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.5
@@ -86,3 +88,11 @@ windup = 1.0
 damage_mult = 0.8
 return_state = "EnemyKite"
 pods = 3
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "float", "charge_spore": "charge_spore", "stunned": "stunned"}
+strike_at = {"charge_spore": 1.0}
+forward = Vector3(0, 0, 1)
+face_travel = false

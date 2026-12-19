@@ -21,6 +21,15 @@ Not wired into the game yet; the sprites are still what spawns.
   and its head points to -X. Its neck is a chain of four joints (Neck0, Neck1, Neck2, Head) with three hooks, so it can
   sway and bite without skinning.
 
+# Spore Puffer (Grotto, floors 3-4)
+
+- `spore_rig.py` (Dec 19 2026): writes `assets/models/enemies/spore_puffer.glb` from sprite frame 0, at the sprite's size and
+  place (origin = the enemy's hover origin). The head ellipsoid is painted from the drawing (straight on at the front, the same
+  skin with the eye band painted out at the back, part of the drawn light taken out), with a crown of green spikes, three eye
+  balls with glowing pupils, a mouth underneath, and eight tentacles on six-joint chains. One skinned mesh; clips `float`,
+  `charge_spore` (pod leaves at 1.0 s) and `stunned`. `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=2.4`
+  shows it in game.
+
 # Arcanist hands and staffs
 
 - `arcanist_rig.py` (Dec 15 2026, workshopped with Drayton): run with no arguments to write the Arcanist's hands

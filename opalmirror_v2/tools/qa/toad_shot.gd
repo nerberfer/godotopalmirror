@@ -1,5 +1,5 @@
 extends SceneTree
-## Toad Leaper's 3D model in game: the real AI against a player standing still QA_DIST m away (default 4.5),
+## An enemy's 3D model in game (QA_ENEMY: its sandbox spawn key, default toad; QA_LOOK: the height looked at, default 1.2): the real AI against a player standing still QA_DIST m away (default 4.5),
 ## looking at it. Saves a shot whenever it changes state and a few times into each attack
 ## (QA_OUT folder, default /tmp/toad_shots/). Needs a display: xvfb-run -a godot --path . --rendering-driver opengl3 \
 ##   --resolution 960x540 -s tools/qa/toad_shot.gd      (QA_SIDE=5: a camera 5 m off to the side instead of your eyes)
@@ -34,7 +34,7 @@ func _physics_process(_delta: float) -> bool:
 		for n in get_nodes_in_group("Enemy"):
 			n.remove_from_group("Enemy")
 			n.queue_free()
-		get_first_node_in_group("Dungeon").sandbox_spawn("toad", [])
+		get_first_node_in_group("Dungeon").sandbox_spawn(OS.get_environment("QA_ENEMY") if OS.get_environment("QA_ENEMY") != "" else "toad", [])
 		return false
 	if _f < 56:
 		return false
@@ -49,7 +49,8 @@ func _physics_process(_delta: float) -> bool:
 		_p.global_position = _e.global_position + away.normalized() * dist + Vector3.UP * 1.0
 	_p.velocity.x = 0.0
 	_p.velocity.z = 0.0
-	var to: Vector3 = _e.global_position + Vector3.UP * 1.2 - _p.camera.global_position
+	var look := float(OS.get_environment("QA_LOOK")) if OS.get_environment("QA_LOOK") != "" else 1.2
+	var to: Vector3 = _e.global_position + Vector3.UP * look - _p.camera.global_position
 	(_p.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
 	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 	if OS.get_environment("QA_SIDE") != "":             # QA_SIDE=1: watch from the side (to see the tongue's whole length)
@@ -65,7 +66,7 @@ func _physics_process(_delta: float) -> bool:
 		_side.current = true
 	var st := String(_e.state_machine.current_state.name)
 	var force := OS.get_environment("QA_FORCE")         # QA_FORCE=Tongue: only that attack, again and again
-	if force != "" and st == "EnemyChase" and _f - _since > 30:
+	if force != "" and st in ["EnemyChase", "EnemyKite"] and _f - _since > 30:
 		_e.state_machine.current_state.emit_signal("Transitioned", _e.state_machine.current_state, force)
 		st = String(_e.state_machine.current_state.name)
 	if OS.get_environment("QA_SLOW") != "":             # QA_SLOW=0.1: slow motion, so a slow renderer still catches fast moves
@@ -78,7 +79,7 @@ func _physics_process(_delta: float) -> bool:
 	if OS.get_environment("QA_LASH") != "":             # QA_LASH=1: the tongue's lash, a shot every 0.05 s (run with --fixed-fps 60)
 		times = [1.0, 1.22, 1.27, 1.32, 1.37, 1.42, 1.47, 1.52, 1.57, 1.62, 1.67, 1.72, 1.8, 1.9]
 	for k in times:
-		if absf(t - k) < 0.5 / 60.0 and (k == 0.0 or st != "EnemyChase"):
+		if absf(t - k) < 0.5 / 60.0 and (k == 0.0 or not st in ["EnemyChase", "EnemyKite"]):
 			_shot("%02d_%s_%.2f" % [_n, st, k])
 	if _e.exposed() and _f % 20 == 0:
 		_shot("%02d_exposed" % _n)
