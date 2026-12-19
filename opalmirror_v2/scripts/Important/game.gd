@@ -600,6 +600,8 @@ func add_to_bag(item: Dictionary) -> bool:
 
 ## First equipment slot that accepts this item's kind.
 func slot_for(item: Dictionary) -> String:
+	if item.kind == "gem":
+		return _gem_slot()
 	var first := ""
 	for slot in ItemDB.SLOT_DEFS:
 		if ItemDB.slot_accepts(slot, item):
@@ -612,6 +614,25 @@ func slot_for(item: Dictionary) -> String:
 				continue
 			return slot
 	return first
+
+
+## Where a quick-equipped gem goes (Drayton, Dec 18 2026): an empty gem socket (the
+## weapon's first), else the socket holding the lower rarity, the weapon's on a tie.
+func _gem_slot() -> String:
+	var slots: Array = []
+	for slot in ["gem", "sgem"]:
+		if ItemDB.SLOT_DEFS.has(slot):
+			slots.append(slot)
+	if slots.is_empty():
+		return ""
+	for slot in slots:
+		if equipped.get(slot) == null:
+			return slot
+	var best: String = slots[0]
+	for slot in slots:
+		if int(equipped[slot].get("rarity", 0)) < int(equipped[best].get("rarity", 0)):
+			best = slot
+	return best
 
 
 ## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);

@@ -397,8 +397,15 @@ func _targets() -> Array:
 	var overlays := _overlays()
 	overlays.sort_custom(func(a, b): return _drawn_after(a, b))
 	for o: Control in overlays:
+		# the overlay's own contents and what is drawn over it (a backdrop is often a
+		# sibling just before its panel), never the screen it covers (the class picker sat
+		# on the title screen's buttons, which were offered too)
 		var out: Array = []
-		_collect(o.get_parent(), out)
+		for ch in o.get_children():
+			_collect(ch, out)
+		var p := o.get_parent()
+		for i in range(o.get_index() + 1, p.get_child_count()):
+			_collect(p.get_child(i), out)
 		if not out.is_empty():
 			return out
 	var all: Array = []
@@ -440,6 +447,15 @@ func _drawn_after(a: Control, b: Control) -> bool:
 	return a.is_greater_than(b)
 
 
+## Sub-targets: a control's `pad_targets()` method, or a "pad_targets" meta holding a
+## Callable (for plain controls such as the inventory's RichTextLabel sheet).
+func _has_subs(c: Control) -> bool:
+	return c.has_method("pad_targets") or c.has_meta("pad_targets")
+
+func _subs(c: Control) -> Array:
+	return c.pad_targets() if c.has_method("pad_targets") else (c.get_meta("pad_targets") as Callable).call()
+
+
 func _collect(n: Node, out: Array) -> void:
 	if n is CanvasItem and not (n as CanvasItem).visible:
 		return
@@ -449,9 +465,9 @@ func _collect(n: Node, out: Array) -> void:
 		return
 	if n is Control:
 		var c := n as Control
-		if c.has_method("pad_targets"):
+		if _has_subs(c):
 			var xf := c.get_global_transform_with_canvas()
-			for r: Rect2 in c.pad_targets():
+			for r: Rect2 in _subs(c):
 				out.append([c, xf * r])
 			return
 		var inner: Array = []
@@ -589,7 +605,7 @@ func _track_selection() -> void:
 		_sel_ctrl = null
 		_ring.queue_redraw()
 		return
-	if not _sel_ctrl.has_method("pad_targets"):
+	if not _has_subs(_sel_ctrl):
 		var r := _screen_rect(_sel_ctrl)
 		if r != _sel_rect:
 			_sel_rect = r

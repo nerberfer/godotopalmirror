@@ -183,8 +183,48 @@ func _rows(cells: Array[String]) -> String:
 ## A hoverable bit of text: the popup shows `tip` (accent `col`).
 func _tip_link(text: String, tip: String, col: Color) -> String:
 	var id := "t%d" % _sheet_tips.size()
-	_sheet_tips[id] = [tip, col]
+	# (its shown text and the width of its icons, for the controller's targets below)
+	var imgs := 0.0
+	var plain := text
+	var rx := RegEx.create_from_string("\\[img=(\\d+)x\\d+[^\\]]*\\].*?\\[/img\\]")
+	for m in rx.search_all(text):
+		imgs += float(m.get_string(1))
+	plain = rx.sub(plain, "", true)
+	plain = RegEx.create_from_string("\\[[^\\]]*\\]").sub(plain, "", true)
+	_sheet_tips[id] = [tip, col, plain, imgs]
 	return "[url=%s]%s[/url]" % [id, text]
+
+
+## Controller selection on the character sheet: one target per hoverable line or chip in
+## view (Gamepad puts the cursor on it, which shows its popup). RichTextLabel has no way to
+## ask where a link is, so it is measured from the parsed text and the links' icon widths.
+func _sheet_pad_targets() -> Array:
+	var out: Array = []
+	var txt := _tip.get_parsed_text()
+	var font := _tip.get_theme_font("normal_font")
+	var fs := _tip.get_theme_font_size("normal_font_size")
+	var top := _tip.get_v_scroll_bar().value
+	var from := 0
+	var line_imgs := {}               # line -> icon width of the links already on it
+	for id in _sheet_tips:            # (made in text order)
+		var t: Array = _sheet_tips[id]
+		var plain: String = t[2]
+		var i := txt.find(plain, from) if plain != "" else -1
+		if i < 0:
+			continue
+		from = i + plain.length()
+		var line := _tip.get_character_line(i)
+		var start := _tip.get_line_range(line).x
+		var x := font.get_string_size(txt.substr(start, i - start), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		x += float(line_imgs.get(line, 0.0))
+		var w := float(t[3]) + font.get_string_size(plain, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		line_imgs[line] = float(line_imgs.get(line, 0.0)) + float(t[3])
+		var y := _tip.get_line_offset(line) - top
+		var h := float(_tip.get_line_height(line))
+		if y < 0.0 or y + h > _tip.size.y + 0.5:
+			continue
+		out.append(Rect2(x, y, w, h))
+	return out
 
 
 func _show_sheet() -> void:
@@ -712,6 +752,7 @@ func _build() -> void:
 		if _sheet_tips.has(str(m)):
 			_popup.show_for(_tip, _sheet_tips[str(m)][0], _sheet_tips[str(m)][1]))
 	_tip.meta_hover_ended.connect(func(_m): _popup.hide_tip())
+	_tip.set_meta("pad_targets", _sheet_pad_targets)
 	right.add_child(_tip)
 	_set_tab(_tab)
 	_hint.text = "Tab / Esc to close"

@@ -162,6 +162,13 @@ func _class_card(id: String) -> Control:
 	return panel
 
 
+## Back (Esc, or B on a controller) closes the class picker.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("quit") and _classes.visible and not _settings.visible:
+		_classes.visible = false
+		get_viewport().set_input_as_handled()
+
+
 func _kit_text(kit: Dictionary) -> String:
 	var names: Array[String] = []
 	for slot in kit:

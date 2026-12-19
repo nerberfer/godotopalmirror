@@ -56,6 +56,7 @@ var _thumb: TextureRect          # the screenshot that goes with the next messag
 var _report_info: Label
 
 var _was_paused := false
+var _pad_closed := -100            # process frame the pad last closed the console
 var _prev_mouse := Input.MOUSE_MODE_VISIBLE
 var _shot: Image = null          # the game as it looked when the console opened
 var _turn_mode := ""             # mode of the reply in progress
@@ -131,6 +132,11 @@ func _show_working() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# (a few frames past a pad close too: B's real button and its "quit" action arrive
+	# separately, and the second must not open the pause menu)
+	var just_closed := Engine.get_process_frames() - _pad_closed <= 3
+	if (_root.visible or just_closed) and _pad_event(event):
+		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var k := event as InputEventKey
@@ -145,6 +151,25 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif _root.visible and not _entry.has_focus():
 		_entry.grab_focus()      # typing goes to the console, never to the paused game
+
+
+## While the console is open the controller belongs to it: B or Start closes it, and no
+## other pad button or pad-made action reaches the paused game underneath (Drayton, Dec 18
+## 2026: Start or B opened the pause menu under the console, and closing one restored the
+## other's pause and mouse state, leaving a frozen game with a cursor). A, X and the sticks
+## still drive the cursor through Gamepad, which reads the pad directly.
+func _pad_event(event: InputEvent) -> bool:
+	var pad := event is InputEventJoypadButton or event is InputEventJoypadMotion \
+			or event.device == Gamepad.CURSOR_DEVICE and not (event is InputEventMouse)
+	if not pad:
+		return false
+	get_viewport().set_input_as_handled()
+	var back: bool = event.is_action_pressed("quit") or (event is InputEventJoypadButton \
+			and event.pressed and event.button_index in [JOY_BUTTON_B, JOY_BUTTON_START])
+	if back and _root.visible:
+		close()
+		_pad_closed = Engine.get_process_frames()
+	return true
 
 
 # ---------------- open / close ----------------
