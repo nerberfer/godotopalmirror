@@ -128,6 +128,8 @@ const SOUNDS := {
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
+	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
+	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
 	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
 	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up

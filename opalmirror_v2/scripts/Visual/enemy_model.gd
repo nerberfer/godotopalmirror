@@ -143,6 +143,9 @@ var _home := Vector3.INF
 var _tint := Color.WHITE
 var _flashing := false
 var _glow := 1.0
+## An attack's own colour on the glowing parts, alpha = how far (the Wrecker's breaker red; EnemyAbility.BREAKER_COLOR).
+var glow_tint := Color(0, 0, 0, 0)
+var _glow_tint := Color(0, 0, 0, 0)
 ## Width (metres, in the world) of the gold exposure outline drawn round the model (an inverted hull).
 const OUTLINE_WIDTH := 0.03
 var _outline_pairs: Array = []  # [model material, its outline pass]
@@ -790,9 +793,11 @@ func _paint(force: bool = false) -> void:
 		tint = Color.WHITE
 		flashing = false
 		glow = 1.0
-	if not force and tint == _tint and flashing == _flashing and is_equal_approx(glow, _glow):
+	if not force and tint == _tint and flashing == _flashing and is_equal_approx(glow, _glow) and glow_tint == _glow_tint:
 		return
-	_tint = tint; _flashing = flashing; _glow = glow
+	_tint = tint; _flashing = flashing; _glow = glow; _glow_tint = glow_tint
+	var gt := Color(glow_tint.r, glow_tint.g, glow_tint.b) if not _dead else Color.BLACK
+	var gk := glow_tint.a if not _dead else 0.0
 	for e in _mats:
 		var mat: StandardMaterial3D = e[0]
 		var base: Color = e[1]
@@ -803,7 +808,7 @@ func _paint(force: bool = false) -> void:
 			mat.emission_energy_multiplier = 1.6
 		else:
 			mat.emission_enabled = e[3]
-			mat.emission = e[4]
+			mat.emission = (e[4] as Color).lerp(gt, gk) if e[3] else e[4]
 			mat.emission_energy_multiplier = float(e[2]) * glow
 
 

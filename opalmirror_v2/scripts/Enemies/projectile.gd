@@ -31,6 +31,8 @@ var _closest := 99.0
 var _evaded := false
 var _from_enemy := false
 var source_name := ""              # read by HealthComponent.describe_attacker
+## It hit the level (not you): where, and how it was flying.
+signal landed(at: Vector3, vel: Vector3)
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -144,6 +146,8 @@ func _on_body_entered(body: Node3D) -> void:
 		_evaded = true
 		if not Enemy.strike_player(body as Player, damage, self, knock, dodged_by):
 			return                     # dodged through: it flies on past
+	else:
+		landed.emit(global_position, velocity)   # hit the level (the Opalbuster's crystal grows a pillar there)
 	_vanish()
 
 

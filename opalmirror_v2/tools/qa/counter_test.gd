@@ -79,13 +79,14 @@ func _physics_process(delta: float) -> bool:
 		_e = _grab()
 		return false
 	if _f == 60:
-		# hold: poise 3 -> three holds, then it breaks free
+		# hold: poise 3 -> three holds, then it breaks free (the Opalbuster's own poise is 4: set 3 here)
+		_e.poise = 3.0
 		var held := [_e.beat_hold(1.0, 1.0), _e.beat_hold(1.0, 1.0), _e.beat_hold(1.0, 1.0)]
 		_e.attack_timer = 0.0
 		var picks_while_held: String = _e.pick_ability()
 		var fourth: bool = _e.beat_hold(1.0, 1.0)
 		_check("hold", held == [true, true, true] and picks_while_held == "" and not fourth \
-				and not _e.is_held() and _e.attack_timer <= 0.0 and not _e.beat_hold(1.0, 1.0),
+				and not _e.is_held() and _e.attack_timer <= _e.BREAK_SHRUG and not _e.beat_hold(1.0, 1.0),   # (attacks right after its shrug)
 				"held=%s pick_while_held='%s' fourth_held=%s" % [held, picks_while_held, fourth])
 		_spawn("opalbuster")
 		return false
@@ -97,7 +98,7 @@ func _physics_process(delta: float) -> bool:
 		_e.attack_timer = 0.0
 		var ab: String = ""
 		for i in 20:
-			ab = _e.pick_ability()
+			ab = _e.pick_ability(["Slam", "Throw"] as Array[String])   # (the Rampage and Wrecker are committed)
 			if ab != "":
 				break
 		if ab != "":
@@ -117,6 +118,7 @@ func _physics_process(delta: float) -> bool:
 		_p.health_component.clear_invuln()
 		_m.streak = 1
 		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
+		_e.get_node("StateMachine/Slam").windup = 0.5          # (its own is WIND_QUICK; the frames below expect 0.5)
 		_e.state_machine.transition_to("Slam")
 		_dmg0 = _p.health_component.health
 		return false
@@ -143,6 +145,7 @@ func _physics_process(delta: float) -> bool:
 		_e.global_position = _p.global_position + (-(_p.get_node("Head") as Node3D).global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 1.6 + Vector3.DOWN * 0.95
 		_e.attack_timer = 0.0
 		_e.get_node("StateMachine/Slam")._cd = 0.0
+		_e.get_node("StateMachine/Slam").windup = 0.5          # (its own is WIND_QUICK; the frames below expect 0.5)
 		_e.state_machine.transition_to("Slam")
 		_dmg0 = _p.health_component.health
 		return false
@@ -172,7 +175,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _f == 266:
 		_e = _grab()
-		for i in 4:
+		for i in int(_e._poise_max()) + 1:              # one more hold than its poise: it breaks free
 			_e.beat_hold(1.0, 1.0)
 		var cd: bool = _e._hold_cd > 0.0
 		var free: bool = _e.beat_hold(1.0, 1.0, true)

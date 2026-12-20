@@ -38,6 +38,18 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                over a rising hiss, so the pitch says where the trap will come (low: jump, high: duck).
   vine_chomp     the trap biting into the floor (0.7 s): a hard woody clack of the jaws, a dull earthy thud and
                soil pattering down.
+  opal_slam_cue  the Opalbuster raising its club for the Rampage's overhead slam (WIND_STD 1.2 s; Dec 20 2026): a
+               grunt that swells under a crystal grinding, ringing partials climbing as the club goes up.
+  opal_low_cue   the Rampage's low sweep wind-up (WIND_QUICK 0.9 s): a heavy scrape whose ring bends DOWN as the
+               club drops to the floor (the Vine Lasher's rule: down = low, jump it).
+  opal_high_cue  the Rampage's haymaker wind-up (WIND_QUICK 0.9 s): the ring bends UP over a rising whistle of air
+               (up = high, duck under it).
+  opal_wreck     the Wrecker charge's wind-up (WIND_HEAVY 2.0 s), the first combo breaker's sound: a rough bellow,
+               two hoof scrapes, and under them a dissonant crystal drone (a beating tritone) swelling to a shriek
+               as it launches. Breakers keep that drone so they read apart from every other cue.
+  opal_pillar    a thrown crystal growing into a pillar where it lands (0.6 s): a fast glassy crackle, a cluster of
+               chimes and a thud.
+  opal_crash     the Wrecker slamming into a wall or pillar (0.9 s): a heavy crunch and shattering crystal.
 """
 import os
 import wave
@@ -451,6 +463,103 @@ def vine_chomp(length: float = 0.7) -> np.ndarray:
     return (clack * 0.9 + thud + soil + crumble) * np.minimum(1.0, (length - t) / 0.05)
 
 
+def _ring(t: np.ndarray, freqs, decay: float, bend=None) -> np.ndarray:
+    """Inharmonic crystal partials, each decaying; `bend` (array, ratio over time) glides them all."""
+    b = np.ones(t.size) if bend is None else bend
+    out = np.zeros(t.size)
+    for i, f in enumerate(freqs):
+        out += np.sin(2 * np.pi * np.cumsum(f * b) / SR + i) / (1 + 0.4 * i)
+    return out * np.exp(-t * decay)
+
+
+def _grunt(t: np.ndarray, f0: np.ndarray, rng) -> np.ndarray:
+    """A rough throaty voice: a buzzy low fundamental through two loose formants."""
+    ph = 2 * np.pi * np.cumsum(f0 * (1 + 0.02 * rng.standard_normal(t.size).cumsum() / np.sqrt(t.size))) / SR
+    buzz = np.tanh(3.0 * (np.sin(ph) + 0.6 * np.sin(2 * ph + 0.4) + 0.3 * np.sin(3 * ph + 1.1)))
+    rough = _band(rng.standard_normal(t.size), 0.08, 0.01) * 0.6
+    return np.convolve(buzz + rough, np.ones(9) / 9, mode="same")
+
+
+def opal_slam_cue(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(71)
+    grunt = _grunt(t, 70 + 30 * u ** 1.5, rng) * smooth(u, 0.0, 0.3) * (0.5 + 0.5 * u)
+    grind = _band(rng.standard_normal(t.size), 0.06 + 0.25 * u, 0.02) * (0.5 + 0.5 * np.sin(2 * np.pi * 13 * t) ** 2)
+    ring = _ring(t, (1310, 1975, 2830, 3620), 0.0, 1.0 + 0.35 * u ** 1.3) * (0.15 + 0.5 * u ** 2)
+    whomp = _band(rng.standard_normal(t.size), 0.03 + 0.1 * u, 0.008) * smooth(u, 0.75, 0.98) * 3.0
+    env = np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return (grunt * 0.7 + grind * 1.2 + ring * 0.25 + whomp) * env
+
+
+def opal_low_cue(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(73)
+    scrape = _creak(t, 46 - 18 * u, 640 - 380 * u ** 1.2, rng)                # bends down as the club drops low
+    grind = _band(rng.standard_normal(t.size), 0.05 + 0.04 * (1 - u), 0.01) * 1.4
+    ring = _ring(t, (1180, 1760, 2550), 0.0, 1.15 - 0.4 * u) * 0.25
+    grunt = _grunt(t, 95 - 25 * u, rng) * 0.35
+    env = (0.4 + 0.6 * u) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
+    return (scrape * 0.8 + grind + ring + grunt) * env
+
+
+def opal_high_cue(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(79)
+    scrape = _creak(t, 30 + 40 * u, 380 + 720 * u ** 1.2, rng)                 # bends up as the club rears high
+    whistle = _band(rng.standard_normal(t.size), 0.1 + 0.45 * u, 0.04) * (0.25 + 0.75 * u ** 1.5) * 1.5
+    ring = _ring(t, (1180, 1760, 2550), 0.0, 0.85 + 0.5 * u) * 0.25
+    env = (0.4 + 0.6 * u) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
+    return (scrape * 0.8 + whistle + ring) * env
+
+
+def opal_wreck(length: float = 2.0) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(83)
+    # the bellow: 0 - 0.8 s, a rough roar that rises and falls
+    roar = _grunt(t, 62 + 38 * np.sin(np.pi * np.clip(t / 0.8, 0, 1)), rng)
+    roar *= smooth(t, 0.0, 0.12) * (1 - smooth(t, 0.6, 0.85)) * 1.1
+    roar += _band(rng.standard_normal(t.size), 0.2, 0.03) * smooth(t, 0.05, 0.2) * (1 - smooth(t, 0.55, 0.8)) * 0.8
+    # two hoof scrapes
+    scr = np.zeros(t.size)
+    for a in (1.05, 1.45):
+        m = (t > a) & (t < a + 0.28)
+        k = np.clip((t - a) / 0.28, 0, 1)
+        scr += _band(rng.standard_normal(t.size), 0.35, 0.05) * m * np.sin(np.pi * k) * (1.2 - 0.6 * k)
+    # the breaker drone: a tritone pair beating, swelling through the wind-up, rising into a shriek at the launch
+    rise = 1.0 + 0.25 * smooth(u, 0.85, 1.0)
+    drone = (np.sin(2 * np.pi * np.cumsum(220 * rise) / SR) + np.sin(2 * np.pi * np.cumsum(311.1 * rise) / SR)
+             + 0.5 * np.sin(2 * np.pi * np.cumsum(466.2 * rise) / SR))
+    drone *= (0.5 + 0.5 * np.sin(2 * np.pi * (4 + 10 * u) * t)) * (0.15 + 0.85 * u ** 1.6)
+    shriek = _ring(t, (1660, 2350, 3320), 0.0, 1.0 + 0.4 * smooth(u, 0.8, 1.0)) * smooth(u, 0.8, 0.98) * 0.6
+    env = np.minimum(1.0, t / 0.03) * np.minimum(1.0, (length - t) / 0.02)
+    return (roar * 0.9 + scr * 0.9 + drone * 0.45 + shriek) * env
+
+
+def opal_pillar(length: float = 0.6) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(89)
+    crackle = (rng.random(t.size) < 0.03 * np.exp(-t * 6)) * rng.standard_normal(t.size)
+    crackle = np.convolve(crackle, np.exp(-np.arange(60) / 8.0), mode="same")
+    chimes = sum(_ring(t - d, (f, f * 1.51, f * 2.37), 7.0) * (t > d) for d, f in ((0.02, 1480), (0.07, 1760), (0.12, 2090)))
+    thud = np.sin(2 * np.pi * (90 - 40 * np.minimum(t / 0.2, 1.0)) * t) * np.exp(-t * 16) * 1.4
+    return (crackle * 0.8 + chimes * 0.35 + thud) * np.minimum(1.0, (length - t) / 0.05)
+
+
+def opal_crash(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(97)
+    thud = np.sin(2 * np.pi * (70 - 30 * np.minimum(t / 0.25, 1.0)) * t) * np.exp(-t * 9) * 1.6
+    crunch = _band(rng.standard_normal(t.size), 0.4, 0.04) * np.exp(-t * 14) * 1.6
+    shards = (rng.random(t.size) < 0.012 * np.exp(-t * 3.5)) * rng.standard_normal(t.size)
+    shards = np.convolve(shards, np.exp(-np.arange(200) / 30.0) * np.sin(np.arange(200) * 0.45), mode="same")
+    ring = _ring(t, (1390, 2080, 2950, 4110), 4.5) * 0.3
+    return (thud + crunch + shards * 0.6 + ring) * np.minimum(1.0, (length - t) / 0.05)
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -467,7 +576,8 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_chomp"):
+                 "vine_whip_low", "vine_whip_high", "vine_chomp", "opal_slam_cue", "opal_low_cue",
+                 "opal_high_cue", "opal_wreck", "opal_pillar", "opal_crash"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

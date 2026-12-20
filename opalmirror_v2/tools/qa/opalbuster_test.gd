@@ -1,0 +1,372 @@
+extends SceneTree
+## Opalbuster attacks (Dec 20 2026): the Rampage (AbRampage), the Wrecker charge (AbCharge) and the pillars its
+## thrown crystals grow (CrystalPillar).
+## Usage: godot --headless --path . -s tools/qa/opalbuster_test.gd
+##   setup:     the Rampage is committed (WIND_STD), the Wrecker committed, a breaker, WIND_HEAVY; poise 4
+##   stand:     standing in front, the slam, the low sweep and the haymaker all hit
+##   dodge all: dash out of the slam's strip, jump the low sweep, slide under the haymaker: no damage, ONE counter
+##              that waits through the whole sequence (keep_counter), two chained links, and all three moves
+##              noted for Full Circle (they reach the string when the counter fires)
+##   wrong:     a jump over the slam or a dash through the low sweep's middle doesn't help
+##   reel:      after the haymaker it is Exposed and dazed (longer while held), then the attack ends
+##   wrecker:   standing in its lane you're hit and your string ends; a late dash out of the lane is a counter;
+##              a pillar in its path shatters and leaves it stunned and Exposed; its crystals burn red and a lane
+##              shows during the wind-up
+##   pillar:    a thrown crystal that lands grows a pillar (solid, layer 1); at most two per Opalbuster
+## Prints one PASS/FAIL line per check.
+var _f := 0
+var _game = null
+var _p = null
+var _m = null
+var _e = null
+var _r = null
+var _c = null
+var _results: Array = []
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	_results.append("%s %s %s" % ["PASS" if ok else "FAIL", name, info])
+
+
+var _lane_dir := Vector3.ZERO     # the Wrecker cases: a way out from the player clear of walls for 11 m
+
+
+func _fwd() -> Vector3:
+	if _lane_dir != Vector3.ZERO:
+		return _lane_dir
+	var f := -(_p.get_node("Head") as Node3D).global_transform.basis.z
+	f.y = 0.0
+	return f.normalized()
+
+
+func _side() -> Vector3:
+	return _fwd().cross(Vector3.UP).normalized()
+
+
+func _place(dist: float) -> void:
+	_e.global_position = _p.global_position + _fwd() * dist + Vector3.DOWN * 1.0
+	_e.velocity = Vector3.ZERO
+
+
+func _state() -> String:
+	return String(_e.state_machine.current_state.name) if _e.state_machine.current_state else ""
+
+
+func _reset() -> void:
+	_m.cancel()
+	_m._disarm()
+	_m._last_move = ""
+	_m._counter_kind = ""
+	_m._counter_pending = false
+	_p._set_low(false)
+	_p.health_component.clear_invuln()
+	_p.velocity = Vector3.ZERO
+	_e._hold_t = 0.0
+	_e._hold_cd = 0.0
+	_e.close_weak()
+
+
+func _move(kind: String) -> void:
+	if kind == "dash":
+		_p._dash_ago = 0.05
+		_p.health_component.grant_dash_invuln(0.15)
+	if kind == "slide":
+		_p._set_low(true)
+	_m.movement(kind)
+
+
+## Step the Rampage until `t` s into it (or it ends); the counter's timer runs as it would in play.
+func _run(t: float) -> void:
+	for i in 900:
+		if _state() != "Rampage" or _r._t >= t:
+			return
+		_r.process(0.02)
+		if _m.armed:
+			_m._armed_t += 0.02
+
+
+func _start(dist: float) -> float:
+	_reset()
+	_place(dist)
+	_e.state_machine.transition_to("Rampage")
+	return _p.health_component.health
+
+
+func _physics_process(_delta: float) -> bool:
+	_f += 1
+	_game = root.get_node_or_null("Game")
+	if _game == null:
+		return false
+	if _f == 3:
+		_game.player_class = "guardian"
+		_game.start_sandbox()
+	if _f == 50:
+		_main()
+	return false
+
+
+## A bare floor far below the level, so runs and throws don't meet the sandbox's walls (the layout is random).
+func _arena() -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(80.0, 1.0, 80.0)
+	cs.shape = box
+	b.add_child(cs)
+	_e.get_parent().add_child(b)
+	b.global_position = Vector3(0.0, -100.5, 0.0)
+	_p.global_position = Vector3(0.0, -99.0, 0.0)
+	_p.velocity = Vector3.ZERO
+
+
+## (loaded, not named: a test script compiles before the autoloads the pillar's script uses)
+func _pillar_script() -> GDScript:
+	return load("res://scripts/Enemies/crystal_pillar.gd")
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _main() -> void:
+	_p = get_first_node_in_group("Player")
+	_m = _p.melee
+	_game.god = false
+	_p.health_component.MaxHealth = 1.0e6
+	_p.health_component.health = 1.0e6
+	for n in get_nodes_in_group("Enemy"):
+		n.remove_from_group("Enemy")
+		n.queue_free()
+	get_first_node_in_group("Dungeon").sandbox_spawn("opalbuster", [])
+	await _frames(6)
+	_e = get_first_node_in_group("Enemy")
+	_p.set_physics_process(false)
+	_arena()
+	_e.health_component.MaxHealth = 1.0e4
+	_e.health_component.heal(1.0e4)
+	var sm = _e.state_machine
+	_r = sm.get_node("Rampage")
+	_c = sm.get_node("Charge")
+	_check("setup", _r.committed and is_equal_approx(_r.windup, 1.2) and _c.committed and _c.breaker
+			and is_equal_approx(_c.windup, 2.0) and is_equal_approx(_e.poise, 4.0) and _e.model != null,
+			"rampage %.1f charge %.1f breaker %s poise %.1f" % [_r.windup, _c.windup, _c.breaker, _e.poise])
+	_rampage()
+	_e.state_machine.transition_to("EnemyChase")
+	await _wrecker()
+	await _pillars()
+	_done()
+
+
+func _rampage() -> void:
+	# committed: a hold doesn't cut it
+	_start(2.0)
+	var t_slam: float = _r._t_slam                     # (the timeline is laid out as it starts)
+	var t_low: float = _r._t_low
+	var t_high: float = _r._t_high
+	var sweep: float = _r.SWEEP
+	_run(0.4)
+	var held: bool = _e.beat_hold(1.0, 1.0)
+	_check("a hold doesn't cut the committed Rampage", held and _state() == "Rampage", "held %s state %s" % [held, _state()])
+	# standing: all three land
+	var hp0 := _start(2.0)
+	var hits := []
+	for at in [t_slam + 0.02, t_low + sweep, t_high + sweep]:
+		var before: float = _p.health_component.health
+		_run(at)
+		hits.append(_p.health_component.health < before)
+		_p.health_component.clear_invuln()
+	_check("standing: the slam, the low sweep and the haymaker all hit", hits == [true, true, true], str(hits))
+	_e.state_machine.transition_to("EnemyChase")
+	# dodge all three
+	hp0 = _start(2.0)
+	var si: float = 0.0
+	_run(t_slam - 0.2)
+	si = _e.strike_in
+	_move("dash")
+	_p.global_position += _side() * 2.2                  # sideways out of the strip
+	_run(t_slam + 0.05)
+	var c1: bool = _m.armed and _m._counter_pending and _m._counter_kind == "dash"
+	_p.global_position -= _side() * 2.2
+	_m._last_move = ""
+	_run(t_low + sweep * 0.5 - 0.15)
+	_move("jump")
+	_p.global_position.y += 0.8
+	_run(t_low + sweep)
+	_p.global_position.y -= 0.8
+	var c2: bool = _m.armed and _m._counter_kind == "jump"
+	_run(t_high + sweep * 0.5 - 0.15)
+	var still: bool = _m.armed and _m._counter_pending        # ~1.6 s after the first dodge: kept for the rest
+	_move("slide")
+	_run(t_high + sweep)
+	_p._set_low(false)
+	var c3: bool = _m.armed and _m._counter_kind == "slide"
+	_check("strike_in counts to the slam", absf(si - 0.2) < 0.05, "%.2f s" % si)
+	_check("dodge all three: no damage", _p.health_component.health == hp0, "damage %.1f" % (hp0 - _p.health_component.health))
+	_check("dodge all three: one counter, kept through the sequence", c1 and c2 and c3 and still and _m._chain_dodges == 2,
+			"dash %s jump %s slide %s kept %s chained %d" % [c1, c2, c3, still, _m._chain_dodges])
+	_check("dodge all three: every move counts toward Full Circle", _m._dodge_moves.has("dash") and _m._dodge_moves.has("jump")
+			and _m._dodge_moves.has("slide"), str(_m._dodge_moves.keys()))
+	# the reel: Exposed, held longer, then over
+	_run(_r._t_end + 0.05)
+	_check("then it reels, Exposed", _state() == "Rampage" and _r._phase == _r.Phase.REEL and _e.exposed(),
+			"state %s phase %d exposed %s" % [_state(), _r._phase, _e.exposed()])
+	var reel_at: float = _r._t
+	_e._hold_t = 1.0
+	_run(reel_at + _r.REEL + 0.1)
+	_check("a hold keeps it reeling", _state() == "Rampage" and _r._phase == _r.Phase.REEL, "state %s" % _state())
+	_e._hold_t = 0.0
+	_run(reel_at + 10.0)
+	_check("it gathers itself and the attack ends", _state() != "Rampage", "state %s" % _state())
+	# the wrong moves: jumping the slam, dashing straight back through the low sweep's middle
+	hp0 = _start(2.0)
+	_run(t_slam - 0.15)
+	_move("jump")
+	_p.global_position.y += 0.8
+	_run(t_slam + 0.05)
+	_p.global_position.y -= 0.8
+	var slam_hit: bool = _p.health_component.health < hp0
+	_p.health_component.clear_invuln()
+	var hp1: float = _p.health_component.health
+	_m._last_move = ""
+	_run(t_low + sweep * 0.5 - 0.1)
+	_move("dash")
+	_p.global_position -= _fwd() * 0.6                   # a dash that stays in its reach
+	_run(t_low + sweep)
+	_p.global_position += _fwd() * 0.6
+	_check("jumping the slam or dashing inside the sweep doesn't help", slam_hit and _p.health_component.health < hp1,
+			"slam hit %s sweep damage %.1f" % [slam_hit, hp1 - _p.health_component.health])
+	_e.state_machine.transition_to("EnemyChase")
+
+
+## Between cases it stands idle (no attacks of its own) and no stray shot is left flying.
+func _quiet() -> void:
+	_e.state_machine.transition_to("EnemyChase")
+	_e.attack_timer = 99.0
+	for n in get_nodes_in_group("EnemyShot"):
+		n.queue_free()
+
+
+func _charge_from(dist: float) -> float:
+	_quiet()
+	_reset()
+	_m.streak = 5
+	_c._cd = 0.0
+	_place(dist)
+	_e.attack_timer = 0.0
+	_e.state_machine.transition_to("Charge")
+	return _p.health_component.health
+
+
+func _find_lane() -> void:
+	var space: PhysicsDirectSpaceState3D = _p.get_world_3d().direct_space_state
+	for i in 24:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 24.0)
+		var ok := true
+		var side := d.cross(Vector3.UP)
+		for h in [-0.85, -0.6, 0.4]:
+			for w in [-0.6, 0.0, 0.6]:
+				var from: Vector3 = _p.global_position + Vector3.UP * h + side * w
+				var q := PhysicsRayQueryParameters3D.create(from, from + d * 11.0, 1)
+				if not space.intersect_ray(q).is_empty():
+					ok = false
+		if ok:
+			_lane_dir = d
+			return
+
+
+func _wrecker() -> void:
+	_find_lane()
+	_check("found a clear runway", _lane_dir != Vector3.ZERO)
+	_m.cancel()
+	# standing in the lane: hit, the string ends
+	var hp0 := _charge_from(7.0)
+	await _frames(60)
+	var tint: float = _e.model.glow_tint.a
+	await _frames(40)
+	var lane: bool = _c._lane != null and _c._lane.visible
+	for i in 120:
+		await physics_frame
+		if _p.health_component.health < hp0 or _state() != "Charge":
+			break
+	_check("Wrecker: its crystals burn red and its lane shows", tint > 0.3 and lane, "tint %.2f lane %s" % [tint, lane])
+	_check("Wrecker: standing in its lane, you're hit and the string ends", _p.health_component.health < hp0 and _m.streak == 0,
+			"damage %.1f streak %d" % [hp0 - _p.health_component.health, _m.streak])
+	_quiet()
+	await _frames(150)
+	# a late dash out of the lane: a counter
+	_e.state_machine.transition_to("EnemyChase")
+	hp0 = _charge_from(8.0)
+	var dodged := false
+	for i in 300:
+		await physics_frame
+		if _c._phase == _c.Phase.RUN and _c._t < _c.RUN_MAX - 0.05 and _e.strike_in < 0.25:
+			_move("dash")
+			_p.global_position += _side() * 2.4
+			dodged = true
+			break
+	for i in 60:
+		await physics_frame
+	_check("Wrecker: a late dash out of its lane is a counter", dodged and _p.health_component.health == hp0 and _m._counter_kind == "dash",
+			"dashed %s damage %.1f counter '%s'" % [dodged, hp0 - _p.health_component.health, _m._counter_kind])
+	_p.global_position -= _side() * 2.4
+	_quiet()
+	await _frames(150)
+	# a pillar in its path: it shatters, the Opalbuster is stunned and Exposed
+	_e.state_machine.transition_to("EnemyChase")
+	hp0 = _charge_from(8.0)
+	var pil = _pillar_script().plant(_e.get_parent(), _p.global_position + _fwd() * 3.0 + Vector3.DOWN * 1.0, null)
+	var stunned := false
+	for i in 300:
+		await physics_frame
+		if _state() == "Charge" and _c._phase == _c.Phase.STUNNED:
+			stunned = true
+			break
+	await _frames(2)
+	_check("Wrecker: runs into a pillar, which shatters; stunned and Exposed", stunned and not is_instance_valid(pil) and _e.exposed()
+			and _p.health_component.health == hp0, "stunned %s pillar gone %s exposed %s damage %.1f" % [stunned,
+			not is_instance_valid(pil), _e.exposed(), hp0 - _p.health_component.health])
+	_quiet()
+	await _frames(300)
+
+
+func _pillars() -> void:
+	_quiet()
+	_reset()
+	for n in get_nodes_in_group("CrystalPillar"):
+		n.queue_free()
+	await _frames(2)
+	_place(7.0)
+	var th = _e.state_machine.get_node("Throw")
+	th._cd = 0.0
+	_e.state_machine.transition_to("Throw")
+	await _frames(int(th.windup * 60.0) + 4)
+	_p.global_position += _side() * 3.0                  # step out of its way: it lands on the floor
+	var grew := false
+	for i in 180:
+		await physics_frame
+		if get_nodes_in_group("CrystalPillar").size() > 0:
+			grew = true
+			break
+	var pil = get_nodes_in_group("CrystalPillar")[0] if grew else null
+	_check("a thrown crystal that lands grows a pillar", grew and pil.collision_layer == 1, "grew %s state %s shots %d" % [grew, _state(), get_nodes_in_group("EnemyShot").size()])
+	_p.global_position -= _side() * 3.0
+	var room: Node = _e.get_parent()
+	for i in 3:
+		_pillar_script().plant(room, _p.global_position + _fwd() * (4.0 + i) + _side() * 3.0 + Vector3.DOWN, _e)
+	await _frames(2)
+	var mine := 0
+	for n in get_nodes_in_group("CrystalPillar"):
+		if n.maker == _e and not n._gone:
+			mine += 1
+	_check("at most two pillars each", mine == 2, "%d" % mine)
+
+
+func _done() -> void:
+	var failed := false
+	for r in _results:
+		print("BUSTER ", r)
+		if String(r).begins_with("FAIL"):
+			failed = true
+	quit(1 if failed else 0)

@@ -82,6 +82,12 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   prints the lowest foot and club point per clip.
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+- Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
+  down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
+  head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
+  drops low, scrapes its foot, launches at WRECK_AT). Posed from keys (`keyed`: time, pose, curve), with the clubs' far ends put
+  on their paths by `aim_club` (a small solve of the shoulder angles against the game's sweep: SWEEP_HALF either side, the low
+  one ~0.4 m up, the high one ~1.7 m).
 
 # Crystal Wisp (Amethyst, floors 5-6)
 

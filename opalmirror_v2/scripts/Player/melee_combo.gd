@@ -241,6 +241,7 @@ const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
 var _chain_dodges := 0            # extra dodges chained onto a primed counter: one link each
+var _dodge_moves := {}            # the moves that dodged into the pending counter: they count toward Full Circle
 ## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing at any point,
 ## strike included (Drayton: perfect-block anything coming in; the strike is most of a 3D swing). Plain attacks wait as after a missed click (Drayton: locking
 ## until the whole swing would have ended felt sluggish): until MISS_DELAY after the swing's click
@@ -917,12 +918,21 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		else:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
 		_counter_kind = kind
+		if kind in ["dash", "jump", "slide"]:
+			_dodge_moves[kind] = true                # (_counter clears it for a fresh counter)
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
 		# Vein Runner: a dodging dash or slide siphons every enemy within LEG_RADIUS
 		for o in _near(player.global_position, LEG_RADIUS, null):
 			o.apply_siphon(_siphon_dps())
 	return true
+
+
+## A committed sequence is still coming (the Opalbuster's Rampage): a counter primed by dodging its earlier blows
+## waits for the rest instead of running out between them, so all its dodges chain into one counter.
+func keep_counter() -> void:
+	if armed and _counter_pending:
+		_armed_t = 0.0
 
 
 ## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move
@@ -985,6 +995,7 @@ func _tags() -> Array:
 ## Prime a counter: the next click is a timed special that carries on the streak.
 func _counter(ctx: String, label: bool = true) -> void:
 	_chain_dodges = 0
+	_dodge_moves.clear()
 	var after_spell := _spell_time > 0.0
 	_clear_spell_window()
 	var next := 0
@@ -1049,6 +1060,7 @@ func _lower() -> void:
 ## The primed move ran out with no click: drop it while keeping any active spell countdown.
 func _disarm() -> void:
 	_chain_dodges = 0
+	_dodge_moves.clear()
 	if _spell_opened_string and _spell_time <= 0.0:
 		_end_now()
 	armed = false
@@ -1139,6 +1151,9 @@ func _start_step() -> void:
 	if _counter_pending:
 		_string_counter = true
 		_counter_pending = false
+		for k in _dodge_moves:                       # every move that dodged into it counts toward Full Circle
+			_pass_moves[k] = true
+	_dodge_moves.clear()
 	_step_hit = false
 	_whiffed = false
 	_needle_done = false
