@@ -2,7 +2,8 @@ extends Node3D
 class_name SporeWeb
 ## Spore Puffer's spore web (Drayton, Dec 20 2026: the overlaid ring on each seeker was "a bit too
 ## much... I want something incorporated into the design of the attack to make me want to dash
-## through it"). Three glowing spores strung together by sticky strands into one net, too wide to
+## through it"). Three glowing spores strung together by a mycelium net (Drayton: a spider web was off theme for
+## the puffer, so fungal threads, `_mycelium_mesh`), too wide to
 ## sidestep and too tall to jump, that hunts your chest a little faster than you run and keeps
 ## turning after you. The three pods swing about on their own (Drayton: the first web "looks very
 ## flat... maybe the 3 balls move a lot more and the web can malform accordingly"), and every strand
@@ -15,8 +16,8 @@ class_name SporeWeb
 ## Spun, then kicked (Drayton, Dec 20 2026: "have the balls spawn first out of its mouth then hover apart so that
 ## it can use its legs to spin the web between them and kick it towards the player"): AbSporeWeb makes the web with
 ## hold(); the puffer spits the three pods one after another (SPIT_AT), they float apart to a smaller triangle in front
-## of it, its two front tentacles whirl between them and the web grows strand by strand (frame, spokes, then the
-## sticky spiral outward: `grow` against each vertex's order, CUSTOM0.a) with a thread running from each tentacle tip
+## of it, its two front tentacles whirl between them and the net grows thread by thread (the rim cords, then hyphae
+## creeping inward: `grow` against each vertex's order, CUSTOM0.a) with a thread running from each tentacle tip
 ## to the strand being laid; then the tentacles draw back and whip forward and kick() sends it at you, opening out to
 ## full size. Harmless while it's being spun (a swing tears it); the puffer's model clip `spin_web` follows the same
 ## timeline (`spore_rig.py` WEB_*).
@@ -207,7 +208,7 @@ func _build() -> void:
 	_web_mat.shader = _shader
 	_web_mat.set_shader_parameter("tint", COLOR)
 	_web = MeshInstance3D.new()
-	_web.mesh = _web_mesh()
+	_web.mesh = _mycelium_mesh()
 	_web.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))   # the shader moves every vertex
 	_web.material_override = _web_mat
 	_web.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -239,75 +240,85 @@ func _build() -> void:
 		_strands.append(st)
 
 
-## An orb web in the net's plane, as flat ribbons: frame threads along the rim (thick), spokes from
-## the hub to the rim, and a sticky spiral that sags toward the hub between each pair of spokes,
-## beaded with dew. UV.y runs across a ribbon (a soft edge and a bright core); UV2.x is how far it
-## billows back like a sail (0 at the rim, 1 at the hub) and the shader moves it.
-func _web_mesh() -> ArrayMesh:
-	var corners2: Array[Vector2] = []
+## A mycelium net in the net's plane (Drayton, Dec 20 2026: a spider web is off theme for the puffer): thick wavy
+## cords along the rim between the pods (rhizomorphs), then hyphae creeping inward from the pods and the cords,
+## wandering and forking, glowing nodules at their forks and tips. Laid in that order (`grow`): the cords 0-0.12,
+## then every hypha outward from where it starts, all at once, so the net creeps in from the rim and closes in the
+## middle. `_paths` entries carry which hypha they belong to, so the tentacle threads can follow one each.
+func _mycelium_mesh() -> ArrayMesh:
+	var cs: Array[Vector2] = []
 	for c in CORNERS:
-		corners2.append(Vector2(c.x, c.y))
-	var hub := (corners2[0] + corners2[1] + corners2[2]) / 3.0 + Vector2(0.0, -0.15)
+		cs.append(Vector2(c.x, c.y))
+	var hub := (cs[0] + cs[1] + cs[2]) / 3.0 + Vector2(0.0, -0.15)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	var rim_at := func(ang: float) -> float:
-		var d := Vector2(cos(ang), sin(ang))
-		var best := 99.0
-		for i in 3:
-			var a: Vector2 = corners2[i]
-			var e: Vector2 = corners2[(i + 1) % 3] - a
-			var den := d.x * e.y - d.y * e.x
-			if absf(den) < 1e-5:
-				continue
-			var w := a - hub
-			var t := (w.x * e.y - w.y * e.x) / den
-			var u := (w.x * d.y - w.y * d.x) / den
-			if t > 0.0 and u >= 0.0 and u <= 1.0:
-				best = minf(best, t)
-		return best
-	var pt := func(ang: float, r: float) -> Vector2:
-		return hub + Vector2(cos(ang), sin(ang)) * rim_at.call(ang) * r
-	# frame threads: each rim edge, sagging a little inward. Laid in this order (`grow`): frame 0-0.12,
-	# spokes 0.12-0.35, spiral 0.35-1
 	_paths.clear()
-	for i in 3:
-		_thread(st, corners2[i], corners2[(i + 1) % 3], hub, 0.05, 0.026, 1.0, 0.04 * i, 0.04 * (i + 1))
-	# spokes: one to each spore, two more between each pair
-	var spokes: Array[float] = []
-	for i in 3:
-		var a0 := (corners2[i] - hub).angle()
-		var a1 := (corners2[(i + 1) % 3] - hub).angle()
-		if a1 < a0:
-			a1 += TAU
-		for k in 3:
-			spokes.append(fposmod(lerpf(a0, a1, k / 3.0), TAU))
-	spokes.sort()
-	for j in spokes.size():
-		var o0 := 0.12 + 0.23 * j / spokes.size()
-		_thread(st, hub, pt.call(spokes[j], 1.0), hub, 0.0, 0.016, 0.9, o0, o0 + 0.23 / spokes.size())
-	# the sticky spiral, outward from the hub, sagging toward it between spokes
-	var turns := 5.0
-	var n := spokes.size()
-	var steps := int(turns * n)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for s_i in steps:
-		var a := spokes[s_i % n]
-		var b := spokes[(s_i + 1) % n]
-		var r0 := 0.16 + 0.8 * float(s_i) / steps
-		var r1 := 0.16 + 0.8 * float(s_i + 1) / steps
-		var p0: Vector2 = pt.call(a, r0)
-		var p1: Vector2 = pt.call(b, r1)
-		var o0 := 0.35 + 0.65 * float(s_i) / steps
-		var o1 := 0.35 + 0.65 * float(s_i + 1) / steps
-		_thread(st, p0, p1, hub, 0.18, 0.011, 0.75, o0, o1)
-		if rng.randf() < 0.55:           # a dew bead caught on the thread
-			var bu := rng.randf_range(0.3, 0.7)
-			var bead := p0.lerp(p1, bu)
-			var mid := (p0 + p1) * 0.5
-			bead = bead.lerp(hub, 0.18 * 0.5 * (1.0 - absf(bead.distance_to(mid)) / maxf(p0.distance_to(p1) * 0.5, 0.01)))
-			_bead(st, bead, hub, rng.randf_range(0.025, 0.045), lerpf(o0, o1, bu))
+	rng.seed = 11
+	# the cords: each rim edge as a wavy rope, laid one after another
+	for i in 3:
+		var a := cs[i]
+		var b := cs[(i + 1) % 3]
+		var nrm := (b - a).orthogonal().normalized()
+		var prev := a
+		for k in range(1, 9):
+			var u := k / 8.0
+			var p := a.lerp(b, u)
+			if k < 8:
+				p += nrm * rng.randf_range(-0.07, 0.07)
+			_thread(st, prev, p, hub, 0.0, 0.03, 1.0, 0.04 * i + 0.04 * (k - 1) / 8.0, 0.04 * i + 0.04 * k / 8.0, 1, -1)
+			prev = p
+	# the hyphae: from each pod and from points along the cords, wandering inward and forking
+	var stack: Array = []           # [pos, dir, life, depth, dist, seed]
+	var n_seed := 0
+	for i in 3:
+		stack.append([cs[i], (hub - cs[i]).normalized(), 2.0, 0, 0.0, n_seed])
+		n_seed += 1
+	for i in 3:
+		for k in [0.15, 0.32, 0.5, 0.68, 0.85]:
+			var p := cs[i].lerp(cs[(i + 1) % 3], k)
+			stack.append([p, (hub - p).normalized().rotated(rng.randf_range(-0.7, 0.7)), rng.randf_range(0.7, 1.4), 0, 0.0, n_seed])
+			n_seed += 1
+	var segs: Array = []            # [a, b, width, dist a, dist b, seed]
+	var dots: Array = []            # [pos, radius, dist]
+	var max_d := 0.01
+	var widths := [0.026, 0.018, 0.013, 0.01]
+	while not stack.is_empty():
+		var h: Array = stack.pop_back()
+		var p: Vector2 = h[0]
+		var dir: Vector2 = h[1]
+		var life: float = h[2]
+		var depth: int = h[3]
+		var dist: float = h[4]
+		var to_hub := (hub - p).normalized()
+		dir = dir.rotated(rng.randf_range(-0.45, 0.45)).lerp(to_hub, 0.05).normalized()
+		var step := rng.randf_range(0.13, 0.2)
+		var q := p + dir * step
+		var w := _bary(q)
+		if w.r < 0.02 or w.g < 0.02 or w.b < 0.02:
+			dots.append([p, rng.randf_range(0.02, 0.035), dist])
+			continue
+		# thinner toward the tip
+		segs.append([p, q, widths[mini(depth, 3)] * clampf(0.55 + 0.45 * life, 0.55, 1.0), dist, dist + step, h[5]])
+		max_d = maxf(max_d, dist + step)
+		life -= step
+		if life <= 0.0:
+			dots.append([q, rng.randf_range(0.03, 0.05), dist + step])
+			continue
+		if depth < 3 and rng.randf() < 0.35:
+			var side := 1.0 if rng.randf() < 0.5 else -1.0
+			stack.append([q, dir.rotated(side * rng.randf_range(0.5, 0.9)), life * 0.6, depth + 1, dist + step, h[5]])
+			if rng.randf() < 0.5:
+				dots.append([q, rng.randf_range(0.02, 0.03), dist + step])
+		stack.append([q, dir, life, depth, dist + step, h[5]])
+	for sg in segs:
+		var o0: float = 0.12 + 0.88 * sg[3] / max_d
+		var o1: float = 0.12 + 0.88 * sg[4] / max_d
+		_thread(st, sg[0], sg[1], hub, 0.0, sg[2], 0.85, o0, o1, 1, sg[5])
+	for d in dots:
+		_bead(st, d[0], hub, d[1], 0.12 + 0.88 * float(d[2]) / max_d)
+	_paths.sort_custom(func(x, y): return x[0] < y[0])
 	return st.commit()
 
 
@@ -330,9 +341,8 @@ func _billow(p: Vector2, hub: Vector2) -> float:
 
 ## One thread from a to b as a ribbon, its middle sagging `sag` of the way toward the hub.
 func _thread(st: SurfaceTool, a: Vector2, b: Vector2, hub: Vector2, sag: float, width: float, bright: float,
-		o0: float, o1: float) -> void:
-	_paths.append([o0, o1, a, b])
-	var segs := 6
+		o0: float, o1: float, segs: int = 6, strand: int = -1) -> void:
+	_paths.append([o0, o1, a, b, strand])
 	var mid := (a + b) * 0.5
 	var pts: Array[Vector2] = []
 	for k in segs + 1:
@@ -340,9 +350,9 @@ func _thread(st: SurfaceTool, a: Vector2, b: Vector2, hub: Vector2, sag: float, 
 		var p := a.lerp(b, u)
 		pts.append(p + (hub - mid) * sag * 4.0 * u * (1.0 - u))
 	for k in segs:
-		var p0 := pts[k]
-		var p1 := pts[k + 1]
-		var d := (p1 - p0).normalized()
+		var d := (pts[k + 1] - pts[k]).normalized()
+		var p0 := pts[k] - d * width * 0.8          # overlapping a little, so the joints don't show gaps
+		var p1 := pts[k + 1] + d * width * 0.8
 		var nrm := Vector2(-d.y, d.x) * width
 		var q := [p0 - nrm, p0 + nrm, p1 + nrm, p1 - nrm]
 		var uv := [Vector2(0, 0), Vector2(0, 1), Vector2(0, 1), Vector2(0, 0)]
@@ -361,16 +371,19 @@ func _thread(st: SurfaceTool, a: Vector2, b: Vector2, hub: Vector2, sag: float, 
 
 ## A dew bead: a small bright diamond on a thread.
 func _bead(st: SurfaceTool, c: Vector2, hub: Vector2, r: float, o: float) -> void:
-	var q := [c + Vector2(0, r), c + Vector2(r, 0), c + Vector2(0, -r), c + Vector2(-r, 0)]
-	for idx in [0, 1, 2, 0, 2, 3]:
-		var v: Vector2 = q[idx]
-		var w := _bary(v)
-		w.a = o
-		st.set_color(Color(1, 1, 1, 1.0))
-		st.set_uv(Vector2(0, 0.5))
-		st.set_uv2(Vector2(_billow(c, hub), 1.0))
-		st.set_custom(0, w)
-		st.add_vertex(Vector3(v.x, v.y, 0.0))
+	# a round glowing nodule: a fan, bright in the middle (UV.y 0.5) and soft at the rim (UV.y 0)
+	for k in 8:
+		var a0 := c + Vector2.from_angle(TAU * k / 8.0) * r
+		var a1 := c + Vector2.from_angle(TAU * (k + 1) / 8.0) * r
+		for pair in [[c, 0.5], [a0, 0.0], [a1, 0.0]]:
+			var v: Vector2 = pair[0]
+			var w := _bary(v)
+			w.a = o
+			st.set_color(Color(1, 1, 1, 1.0))
+			st.set_uv(Vector2(0, pair[1]))
+			st.set_uv2(Vector2(_billow(c, hub), 1.0))
+			st.set_custom(0, w)
+			st.add_vertex(Vector3(v.x, v.y, 0.0))
 
 
 func _face(dir: Vector3) -> void:
@@ -426,13 +439,14 @@ func _tip(i: int) -> Vector3:
 	return b + (b - a) * 0.85
 
 
-## The point the web is being laid at (rest frame), from `_grow`.
-func _laying_at() -> Vector2:
+## Where tentacle j is laying the net now (rest frame), from `_grow`: on the rim cords first, then the growing tip
+## of one of its hyphae (even ones for the first tentacle, odd for the second). Null when it has nothing to lay.
+func _laying_at(j: int):
 	for pth in _paths:
-		if _grow <= pth[1]:
+		if pth[0] <= _grow and _grow <= pth[1] and (pth[4] < 0 or int(pth[4]) % 2 == j):
 			var u := clampf(inverse_lerp(pth[0], pth[1], _grow), 0.0, 1.0)
 			return (pth[2] as Vector2).lerp(pth[3], u)
-	return (_paths.back()[3] as Vector2) if not _paths.is_empty() else Vector2.ZERO
+	return null
 
 
 ## A rest-frame point of the net where it is now (between the pods as they are).
@@ -639,13 +653,12 @@ func _process_held() -> void:
 		_strand(i, to_global(mouth), to_global(p), clampf(1.0 - (since - FLY_TIME) / 0.3, 0.0, 1.0) * 0.8)
 	_grow = clampf((t - SPIN_FROM) / (SPIN_TO - SPIN_FROM), 0.0, 1.0)
 	# the spinning tentacles' threads to the strand being laid
-	var laying := to_global(_net_point(_laying_at()))
-	var spinning := _grow > 0.0 and _grow < 1.0
 	for j in 2:
-		if spinning and j < _tip_bones.size():
-			_strand(3 + j, _tip(j), laying, 0.9)
+		var at = _laying_at(j) if _grow > 0.0 and _grow < 1.0 else null
+		if at != null and j < _tip_bones.size():
+			_strand(3 + j, _tip(j), to_global(_net_point(at)), 0.9)
 		else:
-			_strand(3 + j, laying, laying, 0.0)
+			_strand(3 + j, Vector3.ZERO, Vector3.ZERO, 0.0)
 
 
 ## Called by the player's swing.
