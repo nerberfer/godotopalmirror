@@ -3,9 +3,10 @@ class_name AbShardVolley
 ## CRYSTAL WISP - Shard volley (Drayton, Dec 20 2026; replaces the Prism fan and the Seeker). The three pink shards on
 ## its rings are its ammo, and you can count them. Its rings half rise and whirl (clip `volley`), then it fires the
 ## shards one after another (SHOTS after the wind-up), each leaving its place on the ring, flying level at head height
-## (HEAD above your feet) and leading your walk: slide or crouch under them (a slide just before one passes counters
-## it; staying low clears all three), or dash through. Then its cage opens to grow them back (clip `open`): REGROW s
-## Exposed, its opening. Teaches the slide, next to the Sight lance (dash) and the Ring saw (jump).
+## (HEAD above your feet) and leading your walk. Dash through one (a counter), or slide or crouch under them (a slide
+## just before one passes counters it too). Then its cage opens to grow them back (clip `open`): REGROW s Exposed, its
+## opening. Drayton, Dec 20 2026: it doesn't read as a slide attack, and that's fine: keep it as it is, a general
+## dodge-the-shots attack, not the wisp's "slide" lesson.
 
 const CUE := preload("res://audio/sfx/enemy/wisp_volley_charge.wav")
 const REGROW_CUE := preload("res://audio/sfx/enemy/wisp_regrow.wav")
@@ -52,7 +53,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("volley", windup)
 	enemy.telegraph(windup)
-	play_cue(CUE, -9.0)
+	play_cue(CUE, -6.0)
 
 
 func process(delta: float):
@@ -106,6 +107,7 @@ func _fire(i: int) -> void:
 	if src:
 		var look := src.duplicate() as Node3D
 		look.scale = Vector3.ONE
+		EnemyModel.detach_copy(look)
 		b.add_child(look)
 		var axis := SHARD_AXIS.normalized()
 		look.global_transform = Transform3D(Basis(Quaternion(axis, dir)).scaled(Vector3.ONE * 1.7), b.global_position)

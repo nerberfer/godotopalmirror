@@ -92,6 +92,16 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   prints the lowest foot and club point per clip.
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+- The face (Drayton, Dec 20 2026: "its face and head need to be more readable"; the drawing's face is a dark mottled patch):
+  `face_features` adds a `Face` mesh to the Head (two glowing eyes in dark sockets under a heavy brow sloping to the middle, two
+  small upper fangs) and `Teeth` to the Jaw (crystal fangs, tusks at the corners), plain-colour materials (no extra images); the
+  Head is HEAD_SCALE 1.15 of the drawing's. The eyes glow with the wind-up and burn red with the Wrecker like the crystals.
+- Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
+  down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
+  head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
+  drops low, scrapes its foot, launches at WRECK_AT). Posed from keys (`keyed`: time, pose, curve), with the clubs' far ends put
+  on their paths by `aim_club` (a small solve of the shoulder angles against the game's sweep: SWEEP_HALF either side, the low
+  one ~0.4 m up, the high one ~1.7 m).
 
 # Crystal Wisp (Amethyst, floors 5-6)
 
@@ -100,14 +110,16 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
   and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
   `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
-  turn opposite ways) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
+  turn opposite ways; smooth bands, `ring_mesh`: an octagonal section, one colour per face all the way round, the
+  inner face glowing, two flush pink studs each; Drayton found the first, segmented rings janky) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
   no clip keys them: the Shard volley hides and regrows them), a crown of spires
   (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
   `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
   rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
   (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips (every one keys every rigid
   node, `full()`, so no clip leaves a pose behind): `float`; `sight` (the Sight lance: rings upright round the eye like a
-  gunsight, spinning, stopping dead at LANCE_LOCK 0.9 s, fire at LANCE_FIRE 1.2 s); `ring_throw` (the outer ring tips flat,
+  gunsight, spinning, stopping dead at LANCE_LOCK 0.9 s, fire at LANCE_FIRE 1.2 s, held
+  upright while the beam sweeps LANCE_SWEEP 1.4 s, SIGHT_LEN 2.9 s); `ring_throw` (the outer ring tips flat,
   is drawn back to the side and flung at RING_THROW 1.2 s); `volley` (rings half up and whirling, a recoil at each of
   VOLLEY_SHOTS 1.2/1.6/2.0 s); `open` (the Exposed pose: the volley's regrow); `grounded` (2.4 s: tumbles onto its side,
   lies dazed, rights itself from GROUND_RIGHT 1.9 s); `blink_out`/`blink_in` (eye shut, rings folded flat); `die`;

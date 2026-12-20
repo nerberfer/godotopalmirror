@@ -87,7 +87,7 @@ func launch(wisp: Enemy, anchor: Node3D, look: Node3D, origin: Vector3, dir: Vec
 	s.loop_end = int(s.get_length() * s.mix_rate)
 	_whirr.stream = s
 	_whirr.bus = &"SFX"
-	_whirr.volume_db = -10.0
+	_whirr.volume_db = -7.0
 	_whirr.max_distance = 30.0
 	add_child(_whirr)
 	_whirr.play()

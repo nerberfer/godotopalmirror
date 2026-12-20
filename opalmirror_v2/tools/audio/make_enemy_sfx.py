@@ -53,7 +53,20 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                over a rising hiss, so the pitch says where the trap will come (low: jump, high: duck).
   vine_chomp     the trap biting into the floor (0.7 s): a hard woody clack of the jaws, a dull earthy thud and
                soil pattering down.
+  opal_slam_cue  the Opalbuster raising its club for the Rampage's overhead slam (WIND_STD 1.2 s; Dec 20 2026): a
+               grunt that swells under a crystal grinding, ringing partials climbing as the club goes up.
+  opal_low_cue   the Rampage's low sweep wind-up (WIND_QUICK 0.9 s): a heavy scrape whose ring bends DOWN as the
+               club drops to the floor (the Vine Lasher's rule: down = low, jump it).
+  opal_high_cue  the Rampage's haymaker wind-up (WIND_QUICK 0.9 s): the ring bends UP over a rising whistle of air
+               (up = high, duck under it).
+  opal_wreck     the Wrecker charge's wind-up (WIND_HEAVY 2.0 s), the first combo breaker's sound: a rough bellow,
+               two hoof scrapes, and under them a dissonant crystal drone (a beating tritone) swelling to a shriek
+               as it launches. Breakers keep that drone so they read apart from every other cue.
+  opal_pillar    a thrown crystal growing into a pillar where it lands (0.6 s): a fast glassy crackle, a cluster of
+               chimes and a thud.
+  opal_crash     the Wrecker slamming into a wall or pillar (0.9 s): a heavy crunch and shattering crystal.
 """
+import math
 import os
 import wave
 
@@ -476,6 +489,101 @@ def vine_chomp(length: float = 0.7) -> np.ndarray:
     return (clack * 0.9 + thud + soil + crumble) * np.minimum(1.0, (length - t) / 0.05)
 
 
+def _ring(t: np.ndarray, freqs, decay: float, bend=None) -> np.ndarray:
+    """Inharmonic crystal partials, each decaying; `bend` (array, ratio over time) glides them all."""
+    b = np.ones(t.size) if bend is None else bend
+    out = np.zeros(t.size)
+    for i, f in enumerate(freqs):
+        out += np.sin(2 * np.pi * np.cumsum(f * b) / SR + i) / (1 + 0.4 * i)
+    return out * np.exp(-t * decay)
+
+
+def _grunt(t: np.ndarray, f0: np.ndarray, rng) -> np.ndarray:
+    """A rough throaty voice: a buzzy low fundamental through two loose formants."""
+    ph = 2 * np.pi * np.cumsum(f0 * (1 + 0.02 * rng.standard_normal(t.size).cumsum() / np.sqrt(t.size))) / SR
+    buzz = np.tanh(3.0 * (np.sin(ph) + 0.6 * np.sin(2 * ph + 0.4) + 0.3 * np.sin(3 * ph + 1.1)))
+    rough = _band(rng.standard_normal(t.size), 0.08, 0.01) * 0.6
+    return np.convolve(buzz + rough, np.ones(9) / 9, mode="same")
+
+
+def opal_slam_cue(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(71)
+    grunt = _grunt(t, 70 + 30 * u ** 1.5, rng) * smooth(u, 0.0, 0.3) * (0.5 + 0.5 * u)
+    grind = _band(rng.standard_normal(t.size), 0.06 + 0.25 * u, 0.02) * (0.5 + 0.5 * np.sin(2 * np.pi * 13 * t) ** 2)
+    ring = _ring(t, (1310, 1975, 2830, 3620), 0.0, 1.0 + 0.35 * u ** 1.3) * (0.15 + 0.5 * u ** 2)
+    whomp = _band(rng.standard_normal(t.size), 0.03 + 0.1 * u, 0.008) * smooth(u, 0.75, 0.98) * 3.0
+    env = np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return (grunt * 0.7 + grind * 1.2 + ring * 0.25 + whomp) * env
+
+
+def opal_low_cue(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(73)
+    scrape = _creak(t, 46 - 18 * u, 640 - 380 * u ** 1.2, rng)                # bends down as the club drops low
+    grind = _band(rng.standard_normal(t.size), 0.05 + 0.04 * (1 - u), 0.01) * 1.4
+    ring = _ring(t, (1180, 1760, 2550), 0.0, 1.15 - 0.4 * u) * 0.25
+    grunt = _grunt(t, 95 - 25 * u, rng) * 0.35
+    env = (0.4 + 0.6 * u) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
+    return (scrape * 0.8 + grind + ring + grunt) * env
+
+
+def opal_high_cue(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(79)
+    scrape = _creak(t, 30 + 40 * u, 380 + 720 * u ** 1.2, rng)                 # bends up as the club rears high
+    whistle = _band(rng.standard_normal(t.size), 0.1 + 0.45 * u, 0.04) * (0.25 + 0.75 * u ** 1.5) * 1.5
+    ring = _ring(t, (1180, 1760, 2550), 0.0, 0.85 + 0.5 * u) * 0.25
+    env = (0.4 + 0.6 * u) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
+    return (scrape * 0.8 + whistle + ring) * env
+
+
+def opal_wreck(length: float = 2.0) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(83)
+    # the bellow: 0 - 0.8 s, a rough roar that rises and falls
+    roar = _grunt(t, 62 + 38 * np.sin(np.pi * np.clip(t / 0.8, 0, 1)), rng)
+    roar *= smooth(t, 0.0, 0.12) * (1 - smooth(t, 0.6, 0.85)) * 1.1
+    roar += _band(rng.standard_normal(t.size), 0.2, 0.03) * smooth(t, 0.05, 0.2) * (1 - smooth(t, 0.55, 0.8)) * 0.8
+    # two hoof scrapes
+    scr = np.zeros(t.size)
+    for a in (1.05, 1.45):
+        m = (t > a) & (t < a + 0.28)
+        k = np.clip((t - a) / 0.28, 0, 1)
+        scr += _band(rng.standard_normal(t.size), 0.35, 0.05) * m * np.sin(np.pi * k) * (1.2 - 0.6 * k)
+    # the breaker drone: a tritone pair beating, swelling through the wind-up, rising into a shriek at the launch
+    rise = 1.0 + 0.25 * smooth(u, 0.85, 1.0)
+    drone = (np.sin(2 * np.pi * np.cumsum(220 * rise) / SR) + np.sin(2 * np.pi * np.cumsum(311.1 * rise) / SR)
+             + 0.5 * np.sin(2 * np.pi * np.cumsum(466.2 * rise) / SR))
+    drone *= (0.5 + 0.5 * np.sin(2 * np.pi * (4 + 10 * u) * t)) * (0.15 + 0.85 * u ** 1.6)
+    shriek = _ring(t, (1660, 2350, 3320), 0.0, 1.0 + 0.4 * smooth(u, 0.8, 1.0)) * smooth(u, 0.8, 0.98) * 0.6
+    env = np.minimum(1.0, t / 0.03) * np.minimum(1.0, (length - t) / 0.02)
+    return (roar * 0.9 + scr * 0.9 + drone * 0.45 + shriek) * env
+
+
+def opal_pillar(length: float = 0.6) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(89)
+    crackle = (rng.random(t.size) < 0.03 * np.exp(-t * 6)) * rng.standard_normal(t.size)
+    crackle = np.convolve(crackle, np.exp(-np.arange(60) / 8.0), mode="same")
+    chimes = sum(_ring(t - d, (f, f * 1.51, f * 2.37), 7.0) * (t > d) for d, f in ((0.02, 1480), (0.07, 1760), (0.12, 2090)))
+    thud = np.sin(2 * np.pi * (90 - 40 * np.minimum(t / 0.2, 1.0)) * t) * np.exp(-t * 16) * 1.4
+    return (crackle * 0.8 + chimes * 0.35 + thud) * np.minimum(1.0, (length - t) / 0.05)
+
+
+def opal_crash(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(97)
+    thud = np.sin(2 * np.pi * (70 - 30 * np.minimum(t / 0.25, 1.0)) * t) * np.exp(-t * 9) * 1.6
+    crunch = _band(rng.standard_normal(t.size), 0.4, 0.04) * np.exp(-t * 14) * 1.6
+    shards = (rng.random(t.size) < 0.012 * np.exp(-t * 3.5)) * rng.standard_normal(t.size)
+    shards = np.convolve(shards, np.exp(-np.arange(200) / 30.0) * np.sin(np.arange(200) * 0.45), mode="same")
+    ring = _ring(t, (1390, 2080, 2950, 4110), 4.5) * 0.3
+    return (thud + crunch + shards * 0.6 + ring) * np.minimum(1.0, (length - t) / 0.05)
 def vine_latch(length: float = 1.2) -> np.ndarray:
     """The Latch's wind-up: a vine coils back like a snake, a dry seed-pod rattle speeding up under a rising hiss."""
     t = np.arange(int(SR * length)) / SR
@@ -497,84 +605,107 @@ def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- Crystal Wisp (Dec 20 2026)
-def _glass(t, f, decay, parts=((1.0, 1.0), (2.76, 0.5), (5.4, 0.25))):
-    """A struck glass tone: inharmonic partials, each decaying."""
+# Crystal Wisp (Drayton, Dec 20 2026: the first set, glassy partials from 1-5 kHz, a 1.9 kHz whine and sparkles, was
+# "a bit too high pitched and annoying"). Now it is a deep glass bowl: low harmonic partials (fundamentals 55-660 Hz),
+# soft hums and airy low noise, everything through a gentle low-pass (_soft) so nothing rings above ~3 kHz.
+BOWL = ((1.0, 1.0), (2.0, 0.22), (3.0, 0.07))
+
+
+def _glass(t, f, decay, parts=BOWL):
+    """A struck bowl tone: a few partials, the higher ones dying sooner."""
     return sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t / (decay / m ** 0.5)) for m, a in parts)
 
 
-def _ping(x, at, f, decay, amp=1.0, parts=((1.0, 1.0), (2.76, 0.5), (5.4, 0.25))):
+def _ping(x, at, f, decay, amp=1.0, parts=BOWL):
     i0 = int(at * SR)
     if i0 >= x.size:
         return
     tt = np.arange(x.size - i0) / SR
-    x[i0:] += _glass(tt, f, decay, parts) * amp
+    x[i0:] += _glass(tt, f, decay, parts) * amp * np.minimum(1.0, tt / 0.003)
+
+
+def _soft(x, fc=2600.0, passes=2):
+    """A gentle low-pass: a one-pole filter run `passes` times."""
+    from scipy.signal import lfilter
+    a = 1.0 - math.exp(-2 * math.pi * fc / SR)
+    for _ in range(passes):
+        x = lfilter([a], [1.0, a - 1.0], x)
+    return x
+
+
+def _hum(f, t, parts=((1.0, 1.0), (2.0, 0.35), (3.0, 0.12))):
+    """A steady or gliding tone with a few harmonics (f per sample or fixed)."""
+    ph = 2 * np.pi * np.cumsum(np.broadcast_to(np.asarray(f, float), t.shape)) / SR
+    return sum(a * np.sin(m * ph) for m, a in parts)
 
 
 def wisp_sight(length: float = 1.2, lock: float = 0.9) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(41)
-    spin = np.where(t < lock, 6 + 34 * smooth(t, 0.0, 0.45) * (1 - smooth(t, 0.5, lock)), 0.0)   # rev/s of the rings
-    whirr_ph = 2 * np.pi * np.cumsum(spin * 2) / SR
-    f = 520 + 420 * smooth(t, 0.0, lock)
-    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.4 * np.sin(2 * np.pi * np.cumsum(f * 2.76) / SR)
-    whirr = tone * (0.45 + 0.55 * np.abs(np.sin(whirr_ph))) * (t < lock) * (0.3 + 0.7 * smooth(t, 0.0, 0.5))
-    air = _band(rng.standard_normal(t.size), 0.35, 0.05) * (spin / 40) * 0.6
+    spin = np.where(t < lock, 4 + 18 * smooth(t, 0.0, 0.45) * (1 - smooth(t, 0.5, lock)), 0.0)   # flutter of the rings
+    am = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * np.cumsum(spin) / SR))
+    whirr = _hum(150 + 90 * smooth(t, 0.0, lock), t) * am * (t < lock) * (0.3 + 0.7 * smooth(t, 0.0, 0.5))
+    air = _band(rng.standard_normal(t.size), 0.08, 0.01) * (spin / 22) * 0.9
     x = whirr * 0.6 + air
-    # the lock: a hard click and a struck ring
+    # the lock: a soft knock and a low bowl note
     i0 = int(lock * SR)
-    x[i0:i0 + 300] += rng.standard_normal(300) * np.exp(-np.arange(300) / 40) * 2.0
-    _ping(x, lock, 1180, 0.25, 0.9)
-    # held: a thin trembling whine up to the shot
-    held = np.sin(2 * np.pi * 1880 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 28 * t)) * (t >= lock) * smooth(t, lock, length) * 0.5
+    x[i0:i0 + 600] += _soft(rng.standard_normal(600), 900) * np.exp(-np.arange(600) / 120) * 3.0
+    _ping(x, lock, 330, 0.3, 0.9)
+    # held: a low throb that swells to the shot
+    held = _hum(110, t) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t)) * (t >= lock) * (0.3 + 0.7 * smooth(t, lock, length)) * 0.6
     env = np.minimum(1.0, t / 0.03) * np.minimum(1.0, (length - t) / 0.01)
-    return (x + held) * env
+    return _soft((x + held) * env)
 
 
-def wisp_lance(length: float = 0.6) -> np.ndarray:
+def wisp_lance(length: float = 1.6) -> np.ndarray:
+    """The beam: a soft ignition, then a low buzzing hum held while it sweeps (Sight lance SWEEP 1.4 s), fading out."""
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(42)
-    crack = rng.standard_normal(t.size) * np.exp(-t / 0.012)
-    f = 2400 * (1 - 0.6 * smooth(t, 0.0, 0.4))
-    sizzle = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 90 * t))) * np.exp(-t / 0.14)
-    hiss = (rng.standard_normal(t.size) - np.convolve(rng.standard_normal(t.size), np.ones(3) / 3, mode="same")) * np.exp(-t / 0.18)
-    low = np.sin(2 * np.pi * (180 - 80 * smooth(t, 0, 0.3)) * t) * np.exp(-t / 0.1)
-    x = crack * 0.9 + sizzle * 0.5 + hiss * 0.35 + low * 0.7
-    _ping(x, 0.0, 1450, 0.3, 0.6)
-    return x * np.minimum(1.0, (length - t) / 0.05)
+    thump = np.sin(2 * np.pi * (120 - 50 * smooth(t, 0, 0.15)) * t) * np.exp(-t / 0.08)
+    swell = _band(rng.standard_normal(t.size), 0.12, 0.02) * np.exp(-t / 0.12)
+    vib = 1 + 0.01 * np.sin(2 * np.pi * 5 * t)
+    buzz = (_hum(98 * vib, t, ((1, 1.0), (2, 0.6), (3, 0.4), (4, 0.25), (5, 0.12)))
+            + 0.6 * _hum(147.5 * vib, t)) * (0.75 + 0.25 * np.sin(2 * np.pi * 11 * t))
+    hiss = _band(rng.standard_normal(t.size), 0.15, 0.03)
+    body = (buzz * 0.5 + hiss * 0.5) * smooth(t, 0.0, 0.06) * np.minimum(1.0, (length - t) / 0.25)
+    x = thump * 1.2 + swell * 1.0 + body
+    _ping(x, 0.0, 262, 0.35, 0.6)
+    return _soft(x, 2200)
 
 
 def wisp_ring_charge(length: float = 1.2) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(43)
     u = t / length
-    rate = 5 + 40 * u ** 1.5
+    rate = 3 + 14 * u ** 1.5
     am = 0.4 + 0.6 * np.abs(np.sin(2 * np.pi * np.cumsum(rate) / SR))
-    f = 300 + 500 * u ** 1.3
-    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.35 * np.sin(2 * np.pi * np.cumsum(f * 2.76) / SR)
-    air = _band(rng.standard_normal(t.size), 0.2 + 0.3 * u, 0.04) * am
-    whoosh = _band(rng.standard_normal(t.size), 0.4, 0.05) * np.exp(-((t - length + 0.08) / 0.07) ** 2) * 2.0
+    tone = _hum(110 + 110 * u ** 1.3, t)
+    air = _band(rng.standard_normal(t.size), 0.06 + 0.08 * u, 0.01) * am
+    whoosh = _band(rng.standard_normal(t.size), 0.12, 0.02) * np.exp(-((t - length + 0.08) / 0.07) ** 2) * 2.0
     env = (0.2 + 0.8 * u ** 1.2) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
-    return (tone * am * 0.6 + air * 0.8 + whoosh) * env
+    return _soft((tone * am * 0.6 + air * 1.2 + whoosh) * env)
 
 
 def wisp_ring_whirr(length: float = 1.0) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(44)
-    am = 0.5 + 0.5 * np.abs(np.sin(2 * np.pi * 24 * t))           # 24 Hz: whole cycles in 1 s, loops cleanly
-    tone = np.sin(2 * np.pi * 660 * t) + 0.35 * np.sin(2 * np.pi * 1820 * t) + 0.5 * np.sin(2 * np.pi * 330 * t)
+    am = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 12 * t))           # 12 Hz: whole cycles in 1 s, loops cleanly
+    tone = _hum(165, t) + 0.5 * _hum(82.5, t)                        # whole cycles in 1 s too
     noise = rng.standard_normal(t.size)
-    noise = np.roll(_band(np.concatenate([noise, noise]), 0.3, 0.04)[t.size:], 0)   # settled, so it wraps smoothly
-    return (tone * 0.5 + noise * 0.8) * am
+    noise = _band(np.concatenate([noise, noise]), 0.08, 0.01)[t.size:]   # settled, so it wraps smoothly
+    x = (tone * 0.45 + noise * 1.4) * am
+    y = _soft(np.concatenate([x, x]))[t.size:]                       # filter settled over one loop, so it wraps
+    return y
 
 
-def wisp_ring_catch(length: float = 0.35) -> np.ndarray:
+def wisp_ring_catch(length: float = 0.4) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     x = np.zeros(t.size)
-    _ping(x, 0.0, 1560, 0.12, 1.0)
-    _ping(x, 0.06, 2080, 0.1, 0.7)
     rng = np.random.default_rng(45)
-    x += rng.standard_normal(t.size) * np.exp(-t / 0.004) * 0.6
-    return x
+    x += _soft(rng.standard_normal(t.size), 700) * np.exp(-t / 0.01) * 3.0     # a soft clonk
+    _ping(x, 0.0, 196, 0.2, 1.0)
+    _ping(x, 0.05, 294, 0.16, 0.6)
+    return _soft(x)
 
 
 def wisp_volley_charge(length: float = 1.2) -> np.ndarray:
@@ -584,23 +715,20 @@ def wisp_volley_charge(length: float = 1.2) -> np.ndarray:
     at = 0.0
     while at < length - 0.05:
         u = at / length
-        _ping(x, at, rng.uniform(1400, 2000) * (1 + 0.8 * u), 0.08, 0.3 + 0.7 * u)
-        at += 0.16 - 0.12 * u + rng.uniform(-0.01, 0.01)
-    f = 700 + 900 * smooth(t, 0, length)
-    hum = np.sin(2 * np.pi * np.cumsum(f) / SR) * smooth(t, 0, length) * 0.35
+        _ping(x, at, rng.uniform(250, 290) * (1 + 0.5 * u), 0.08, 0.3 + 0.5 * u)
+        at += 0.2 - 0.12 * u + rng.uniform(-0.01, 0.01)
+    hum = _hum(130 + 100 * smooth(t, 0, length), t) * smooth(t, 0, length) * 0.4
     env = np.minimum(1.0, (length - t) / 0.01)
-    return (x + hum) * env
+    return _soft((x + hum) * env)
 
 
 def wisp_shard(length: float = 0.3) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(47)
-    f = 3200 * (1 - 0.55 * smooth(t, 0.0, 0.15))
-    zip_ = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.05)
-    air = (rng.standard_normal(t.size) - np.convolve(rng.standard_normal(t.size), np.ones(4) / 4, mode="same")) * np.exp(-t / 0.06)
-    x = zip_ * 0.6 + air * 0.4
-    _ping(x, 0.0, 1760, 0.12, 0.7)
-    return x
+    whoosh = _band(rng.standard_normal(t.size), 0.1 * (1 - 0.6 * smooth(t, 0.0, 0.2)) + 0.02, 0.01) * np.exp(-t / 0.07)
+    x = whoosh * 2.0
+    _ping(x, 0.0, 440, 0.1, 0.5)
+    return _soft(x)
 
 
 def wisp_regrow(length: float = 2.4) -> np.ndarray:
@@ -608,48 +736,43 @@ def wisp_regrow(length: float = 2.4) -> np.ndarray:
     rng = np.random.default_rng(48)
     x = np.zeros(t.size)
     at = 0.02
-    while at < length - 0.1:
+    while at < length - 0.1:                                       # soft crystal creaks as they grow
         u = at / length
-        _ping(x, at, rng.uniform(1800, 3200) * (0.8 + 0.4 * u), 0.04, rng.uniform(0.15, 0.4) * (1 - 0.5 * u))
-        at += rng.uniform(0.02, 0.07)
-    crackle = (rng.random(t.size) < 0.004) * rng.standard_normal(t.size) * 0.5
-    f = 600 + 300 * smooth(t, 0, length)
-    shimmer = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.5 + 0.5 * np.sin(2 * np.pi * 6 * t)) * 0.12
-    for k, at in enumerate((0.8, 1.6, 2.3)):                        # a clear ting as each shard is whole again
-        _ping(x, at, 1760 * (1.12 ** k), 0.18, 0.8)
+        _ping(x, at, rng.uniform(300, 500) * (0.9 + 0.2 * u), 0.03, rng.uniform(0.08, 0.2) * (1 - 0.4 * u))
+        at += rng.uniform(0.04, 0.1)
+    shimmer = _hum(196 + 50 * smooth(t, 0, length), t) * (0.5 + 0.5 * np.sin(2 * np.pi * 4 * t)) * 0.15
+    for k, at in enumerate((0.8, 1.6, 2.3)):                        # a bowl note as each shard is whole again
+        _ping(x, at, (392, 440, 494)[k], 0.3, 0.7)
     env = smooth(t, 0.0, 0.1) * np.minimum(1.0, (length - t) / 0.05)
-    return (x + crackle + shimmer) * env
+    return _soft((x + shimmer) * env)
 
 
 def wisp_grounded(length: float = 0.7) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(49)
-    thud = np.sin(2 * np.pi * (140 - 70 * smooth(t, 0, 0.2)) * t) * np.exp(-t / 0.08)
-    x = thud * 1.2
-    for at in (0.0, 0.05, 0.11, 0.2, 0.32):
-        _ping(x, at, rng.uniform(1100, 2600), 0.07, rng.uniform(0.3, 0.7))
-    x += _band(rng.standard_normal(t.size), 0.5, 0.05) * np.exp(-t / 0.05) * 1.5
-    return x * np.minimum(1.0, (length - t) / 0.05)
+    thud = np.sin(2 * np.pi * (110 - 55 * smooth(t, 0, 0.2)) * t) * np.exp(-t / 0.1)
+    x = thud * 1.4
+    for at in (0.0, 0.06, 0.13, 0.22, 0.34):
+        _ping(x, at, rng.uniform(300, 650), 0.07, rng.uniform(0.2, 0.45))
+    x += _band(rng.standard_normal(t.size), 0.12, 0.02) * np.exp(-t / 0.06) * 2.0
+    return _soft(x * np.minimum(1.0, (length - t) / 0.05))
 
 
 def wisp_blink(length: float = 0.4) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(50)
-    f = 900 + 2600 * smooth(t, 0, length)
-    sh = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.5 + 0.5 * np.sin(2 * np.pi * 40 * t))
-    air = _band(rng.standard_normal(t.size), 0.4, 0.06) * smooth(t, 0, length)
-    env = smooth(t, 0.0, 0.1) * np.minimum(1.0, (length - t) / 0.02)
-    return (sh * 0.5 + air) * env
+    sh = _hum(180 + 260 * smooth(t, 0, length), t) * (0.6 + 0.4 * np.sin(2 * np.pi * 16 * t))
+    air = _band(rng.standard_normal(t.size), 0.05 + 0.1 * smooth(t, 0, length), 0.01) * smooth(t, 0, length)
+    env = smooth(t, 0.0, 0.1) * np.minimum(1.0, (length - t) / 0.03)
+    return _soft((sh * 0.4 + air * 1.6) * env)
 
 
-def wisp_glint(length: float = 0.6) -> np.ndarray:
+def wisp_glint(length: float = 0.7) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
-    rng = np.random.default_rng(51)
     x = np.zeros(t.size)
-    _ping(x, 0.0, 2350, 0.35, 1.0, parts=((1.0, 1.0), (2.0, 0.3), (3.0, 0.15)))
-    for at in (0.04, 0.09, 0.15, 0.22):
-        _ping(x, at, rng.uniform(3500, 5200), 0.03, 0.25)
-    return x * np.minimum(1.0, (length - t) / 0.05)
+    _ping(x, 0.0, 659, 0.35, 1.0)
+    _ping(x, 0.07, 988, 0.2, 0.25)
+    return _soft(x * np.minimum(1.0, (length - t) / 0.05))
 
 WISP = ("wisp_sight", "wisp_lance", "wisp_ring_charge", "wisp_ring_whirr", "wisp_ring_catch", "wisp_volley_charge",
         "wisp_shard", "wisp_regrow", "wisp_grounded", "wisp_blink", "wisp_glint")
@@ -666,7 +789,8 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + WISP:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch",
+                 "opal_slam_cue", "opal_low_cue", "opal_high_cue", "opal_wreck", "opal_pillar", "opal_crash") + WISP:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
