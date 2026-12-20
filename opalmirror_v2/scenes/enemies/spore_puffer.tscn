@@ -96,3 +96,4 @@ strike_at = {"charge_spore": 1.0}
 forward = Vector3(0, 0, 1)
 face_travel = false
 drag_prefix = "T"
+death_topple = 70.0

@@ -99,3 +99,4 @@ model_scale = 0.8
 move_map = {"idle": "slither"}
 move_forward = Vector3(-1, 0, 0)
 model_offset = Vector3(0, 0, 0)
+death_topple = 30.0
