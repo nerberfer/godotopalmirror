@@ -358,11 +358,10 @@ func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
 
-## `left`: enemies still alive on the floor (shown once the mirror is awake).
-func set_mirror(kills: int, required: int, left: int = 0) -> void:
-	_floor_bar.kills = kills
-	_floor_bar.required = required
+## `left`: enemies still alive on the floor; the mirror wakes once they're all slain (`cleared`).
+func set_mirror(left: int, cleared: bool = false) -> void:
 	_floor_bar.left = left
+	_floor_bar.cleared = cleared
 	_floor_bar.refresh()
 
 ## The full-clear clock in the top bar (time vs par, plus the par track). `tier` set =

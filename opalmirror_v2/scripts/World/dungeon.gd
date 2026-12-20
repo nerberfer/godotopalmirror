@@ -55,8 +55,6 @@ var deck_level: Dictionary = {}    # cell -> deck top (walkways over open floor;
 const DECK_RANGED_CHANCE := 0.7
 var _rebake_pending := false
 var _enemies_alive := 0
-var _kills := 0
-var _required := 1
 var _portal = null
 var _leaving := false
 # ---- full clear: kill everything (Splitting minions too) for a chest at the mirror,
@@ -213,7 +211,7 @@ func _ready() -> void:
 		hud.show_message("SANDBOX\n%s" % theme.name)
 	else:
 		hud.set_floor(Game.floor_num)
-		hud.set_mirror(_kills, _required, _enemies_alive)
+		hud.set_mirror(_enemies_alive, _cleared)
 		hud.setup_minimap(gen, grid, _portal, false)
 		hud.show_message("Floor %d\n%s" % [Game.floor_num, theme.name])
 
@@ -1270,7 +1268,6 @@ func _spawn_enemies() -> void:
 		# at least one elite per floor, more as you go deeper
 		if n == 0 or randf() < Game.elite_chance():
 			e.make_elite(_roll_elite_traits())
-	_required = maxi(1, ceili(count * Game.mirror_requirement()))
 
 
 ## A random deck cell in room ri (Vector2i(-9999, -9999) if it has none).
@@ -1301,8 +1298,8 @@ func _roll_elite_traits() -> Array:
 func register_enemy(e: Enemy, _counts_for_mirror: bool = true) -> void:
 	e.killed.connect(_on_enemy_killed)
 	_enemies_alive += 1
-	if hud and not Game.sandbox and _required > 0 and _kills > 0:
-		hud.set_mirror(_kills, _required, _enemies_alive)     # Splitting minions add to "left"
+	if hud and not Game.sandbox:
+		hud.set_mirror(_enemies_alive, _cleared)     # Splitting minions add to "left"
 
 
 func _spawn_loot() -> void:
@@ -1395,21 +1392,16 @@ func _on_enemy_killed(e: Enemy) -> void:
 	_enemies_alive -= 1
 	if Game.sandbox:
 		return
-	if not e.is_minion:
-		_kills += 1
-	hud.set_mirror(_kills, _required, _enemies_alive)
+	hud.set_mirror(_enemies_alive, _cleared)
 	if _enemies_alive <= 0 and not _cleared:
-		_full_clear()
-	elif _kills == _required and _portal and not _portal.awake:
-		_portal.set_awake(true)
-		hud.show_message("THE MIRROR AWAKENS")
+		_full_clear()      # the mirror wakes only once the whole floor is cleared
 
 
 func _on_exit_entered() -> void:
 	if _leaving:
 		return
 	if not _portal.awake:
-		hud.show_message("THE MIRROR SLUMBERS\nslay %d more" % (_required - _kills))
+		hud.show_message("THE MIRROR SLUMBERS\nslay %d more" % _enemies_alive)
 		return
 	_leaving = true
 	hud.descend()
@@ -1690,12 +1682,13 @@ func _vent(at: Vector3, vy: float) -> void:
 			(b as Player).vent_launch(vy))
 
 
-## Everything's dead: wake the mirror (if it wasn't), and a chest appears beside it,
+## Everything's dead: wake the mirror, and a chest appears beside it,
 ## its tier set by the clear time.
 func _full_clear() -> void:
 	_cleared = true
 	if _portal and not _portal.awake:
 		_portal.set_awake(true)
+	hud.set_mirror(0, true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
 	var opal := not Game.sandbox and Game.opal_on()   # no health lost this floor
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
@@ -2128,7 +2121,7 @@ func _ruin_floor_content() -> void:
 	_ruin_enemies()
 	_ruin_loot()
 	_ruin_merchant()
-	hud.set_mirror(_kills, _required, _enemies_alive)
+	hud.set_mirror(_enemies_alive, _cleared)
 	hud.setup_ruin_minimap(ruin, _portal, false)
 
 
@@ -2229,7 +2222,6 @@ func _ruin_enemies() -> void:
 		if (placed == 0 and late >= 0.5) or randf() < Game.elite_chance() * (0.5 + late):
 			e.make_elite(_roll_elite_traits())
 		placed += 1
-	_required = maxi(1, ceili(placed * Game.mirror_requirement()))
 
 
 func _ruin_loot() -> void:
