@@ -106,3 +106,9 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
   "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
   `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).
+- For the Elder Geodeback boss (`geodeback_boss.tscn`, same glb at `model_scale` 1.15): a `Plastron` (the belly: stone
+  slabs with wide glowing cracks and the bare heart in the middle) and clips `shell` (shut in, still), `shell_shake`
+  (about to burst out), `flip` (pops up, turns over and lands on its back at 0.78 s), `flipped` (on its back, legs
+  pedalling, tipped `FLIP_TIP` so the belly faces the player), `right` (rocks and heaves back over, lands at 0.98 s),
+  `die_flipped`. `pose(carry=1)` lifts the feet off the floor with the body (they wave in its frame). Shots of the fight:
+  `tools/qa/boss_shot.gd`.

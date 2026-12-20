@@ -32,6 +32,7 @@ const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m b
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
+var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES)
 var spaces: Array = []
 var links: Array = []
 var joins: Array = []         # thick doorways: {a, b, pa, na, pb, nb} (2D door spots and outward normals)
@@ -321,6 +322,9 @@ func _plan_kinds(n: int) -> Array:
 		out[mini(2, n - 2)] = "nave"
 	if force_kind != "" and not out.has(force_kind):
 		out[maxi(n - 2, 1)] = force_kind
+	if boss_exit:
+		out[n - 2] = out[n - 1]                # (the grand room moves one on)
+		out[n - 1] = "pit"                     # the boss's arena, with the mirror in it
 	return out
 
 

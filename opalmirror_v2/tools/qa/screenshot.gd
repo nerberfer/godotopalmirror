@@ -4,6 +4,7 @@ extends SceneTree
 ## QA_OPALNOTE=1 shows the opal gold chest's note. QA_LEVELUP=1 opens the level-up screen after the mirror.
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
 ## score and Encore lines, to check the right side of the HUD.
+## QA_BOSSPIT=9 (with QA_FLOOR=6) stands 9 m from the floor's boss in its pit, looking at it.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet). Use with QA_CLASS=arcanist.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
@@ -29,6 +30,24 @@ func _process(_d: float) -> bool:
 			game.start_run_as(OS.get_environment("QA_CLASS") if OS.get_environment("QA_CLASS") != "" else "guardian")
 		game.god = true
 		_shot_at = _f + 200
+	if _f == _shot_at - 40 and OS.get_environment("QA_BOSSPIT") != "":
+		# QA_BOSSPIT=1 (with QA_FLOOR=6): stand in the boss's pit, QA_BOSSPIT m from the boss, looking at it
+		var d = root.get_tree().get_first_node_in_group("Dungeon")
+		var hud = root.get_tree().get_first_node_in_group("HUD")
+		if hud._skill_panel.visible:
+			hud._close_skills()                  # (a dev run past floor 1 opens on the level-up screen)
+		for n in root.get_tree().get_nodes_in_group("Enemy"):
+			if n.get("boss"):
+				var sp: Dictionary = d.ruin.spaces[d.ruin.exit]
+				print("BOSS %s in the exit room, a %s; mirror %.1f m away" % [n.display_name, sp.kind, n.global_position.distance_to(d._portal.global_position)])
+				var pl = root.get_tree().get_first_node_in_group("Player")
+				var away: Vector3 = Vector3(sp.center) - n.global_position
+				away.y = 0.0
+				away = away.normalized() if away.length() > 0.5 else Vector3.BACK
+				pl.global_position = n.global_position + away * float(OS.get_environment("QA_BOSSPIT")) + Vector3.UP * 1.1
+				var to: Vector3 = n.global_position + Vector3.UP * 1.5 - (pl.global_position + Vector3.UP * 0.6)
+				pl.get_node("Head").rotation.y = atan2(-to.x, -to.z)
+				pl.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 	if _f == _shot_at - 31 and OS.get_environment("QA_HURT") != "":
 		root.get_node("Game").floor_hurt = true                  # QA_HURT=1: the opal chest is lost
 	if _f == _shot_at - 33 and OS.get_environment("QA_ALLFX") != "":    # every F1 effect on (sandbox)
