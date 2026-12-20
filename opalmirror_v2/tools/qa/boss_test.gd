@@ -1,9 +1,10 @@
 extends SceneTree
 ## Geodeback boss (geodeback_boss.tscn, AbShellPhase, PlateShell modes): armoured hits do nothing and it can't be
-## held; its attacks come in sequences; in the shell phase only the plates take damage, each break spins it and
-## sends a ring, then it rests with an intact plate toward you; the last break flips it onto its back, open and
-## Exposed; it rights itself with every plate back. A shell phase that runs out ends the same way. And a boss floor's
-## exit is a fighting pit (RuinGraph.boss_exit).
+## held; its attacks come in sequences; in the shell phase the plates take damage and a bare side only a little
+## (PlateShell.HEART_CHIP), each break winds up one of three rings (low, high, wall: all three before a repeat) and
+## sends it, then it rests with an intact plate toward you; the last break flips it onto its back, open and Exposed;
+## it rights itself with every plate back. A shell phase that runs out keeps its broken plates broken. The high ring
+## cuts a standing player and the wall can't be jumped. And a boss floor's exit is a fighting pit (RuinGraph.boss_exit).
 ## Usage: godot --headless --path . -s tools/qa/boss_test.gd
 var _f := 0
 var _game = null
@@ -11,11 +12,14 @@ var _p = null
 var _e = null
 var _fails := 0
 var _step := ""
+var _pin := Vector3.ZERO
 var _wait := 0
 var _breaks := 0
 var _rings := 0
 var _turned_ok := true
 var _saw_ring := false
+var _kinds := []
+var _chip_ok := true
 
 
 func _check(ok: bool, what: String) -> void:
@@ -35,7 +39,8 @@ func _phase():
 func _rings_now() -> int:
 	var n := 0
 	for c in _e.get_parent().get_children():
-		if c.get_script() and String(c.get_script().resource_path).ends_with("shockwave.gd"):
+		if c.get_script() and (String(c.get_script().resource_path).ends_with("shockwave.gd")
+				or String(c.get_script().resource_path).ends_with("shell_burst.gd")):
 			n += 1
 	return n
 
@@ -114,6 +119,21 @@ func _physics_process(_delta: float) -> bool:
 			var i: int = ps.plate_toward(_p.global_position)
 			if _breaks > 0 and not ps.intact(i):
 				_turned_ok = false
+			if _breaks == 1:
+				# a hit on the bare heart (a broken plate's side) while still shelled: a little gets through
+				var broken := -1
+				for k in ps.plates:
+					if not ps.intact(k):
+						broken = k
+				var a: float = TAU * broken / ps.plates
+				var fr: Transform3D = _e.model._model.global_transform
+				var keep: Vector3 = _p.global_position
+				_p.global_position = fr * Vector3(sin(a) * 4.5, 0, cos(a) * 4.5)
+				var hp0: float = _e.health_component.health
+				_check(_e.take_hit(Attack.new(100.0, _p, 0.0)), "a hit on the bare heart draws blood")
+				var took: float = hp0 - _e.health_component.health
+				_check(took > 5.0 and took < 20.0, "but only a little (took %.1f of 100)" % took)
+				_p.global_position = keep
 			_rings = _rings_now()
 			_e.take_hit(Attack.new(1.0e5, _p, 0.0))
 			_breaks += 1
@@ -127,9 +147,15 @@ func _physics_process(_delta: float) -> bool:
 	if _step == "spin":
 		_wait += 1
 		_saw_ring = _saw_ring or _rings_now() > _rings
-		if _wait == 2 and _breaks == 1:
-			_check(_phase().phase == 1, "a break spins it")
-		if _wait == 90:
+		if _wait == 2:
+			_kinds.append(_phase()._kind)
+			if _breaks == 1:
+				_check(_phase().phase == 1, "a break winds it up")
+				_check(_phase()._ring_at >= 1.2, "with a wind-up of at least 1.2 s (%.2f s)" % _phase()._ring_at)
+			if _breaks == 3:
+				_kinds.sort()
+				_check(_kinds == [0, 1, 2], "the first three breaks bring all three rings (%s)" % str(_kinds))
+		if _wait == 200:
 			if _breaks == 1:
 				_check(_saw_ring, "and sends a ring along the floor")
 			_check(_phase().phase == 0 or _breaks > 1, "then it rests again")
@@ -159,11 +185,40 @@ func _physics_process(_delta: float) -> bool:
 		_wait += 1
 		if _wait == 20:
 			_e.take_hit(Attack.new(1.0e5, _p, 0.0))       # one plate down, then wait it out
-		if _wait == 200:
-			_check(_state() != "ShellPhase" and _e.plate_shell.broken_count() == 0, "a shell phase that runs out ends with the plates back")
+		if _wait == 420:                                  # (the break's wind-up and ring, up to ~3 s, don't count)
+			_check(_state() != "ShellPhase" and _e.plate_shell.broken_count() == 1,
+				"a shell phase that runs out keeps its broken plate broken (%d broken)" % _e.plate_shell.broken_count())
+			_step = "bursts"
+			_wait = 0
+		return false
+	if _step == "bursts":
+		# the high ring at a standing player, then the wall at one in the air
+		_wait += 1
+		if _wait > 1 and _wait < 40:
+			_p.global_position = _pin                     # (held still: the rings before this can still be knocking it about)
+			_p.velocity = Vector3.ZERO
+		if _wait == 1:
+			_e.queue_free()
+			_p.velocity = Vector3.ZERO
+			_pin = _p.global_position
+			var b = load("res://scripts/Enemies/shell_burst.gd").new()
+			b.setup(_p.global_position + Vector3(3.0, -1.0, 0), 0, 9.0, 8.0, 10.0, null)
+			_p.get_parent().add_child(b)
+			_p.health_component.health = 1000.0
+			_p.health_component._invuln = 0.0              # (no i-frames left over from an earlier ring)
+		if _wait == 40:
+			_check(_p.health_component.health < 1000.0, "the high ring cuts a standing player")
+			_p.health_component.health = 1000.0
+			_p.health_component._invuln = 0.0
+			_p.global_position += Vector3.UP * 1.0          # (feet a metre up, as in a jump)
+			var b = load("res://scripts/Enemies/shell_burst.gd").new()
+			b.setup(_p.global_position + Vector3(3.0, -2.0, 0), 1, 9.0, 8.0, 10.0, null)
+			_p.get_parent().add_child(b)
+		if _wait == 80:
+			_check(_p.health_component.health < 1000.0, "and the wall catches a jump")
 			return _end()
 		return false
-	if _f > 3000:
+	if _f > 6000:
 		_check(false, "the test finished (stuck at %s)" % _step)
 		return _end()
 	return false
