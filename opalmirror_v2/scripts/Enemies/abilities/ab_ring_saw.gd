@@ -79,6 +79,7 @@ func _throw() -> void:
 		look.add_child(c)
 		c.transform = src.transform
 		c.visible = src.visible
+		EnemyModel.detach_copy(c)
 	_set_parts(false)
 	_ring = WispRing.new()
 	enemy.get_parent().add_child(_ring)
