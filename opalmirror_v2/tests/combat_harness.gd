@@ -178,7 +178,7 @@ func _setup() -> void:
 		var dg = get_tree().get_first_node_in_group("Dungeon")
 		var rg: RuinGraph = dg.ruin
 		at_frame[20] = func():
-			print("FLOOR ", Game.floor_num, " rooms=", rg.spaces.size(), " par=", dg._par, " required=", dg._required, " alive=", dg._enemies_alive)
+			print("FLOOR ", Game.floor_num, " rooms=", rg.spaces.size(), " par=", dg._par, " alive=", dg._enemies_alive)
 			var pg = dg.ground_at(dg._portal.global_position.x, dg._portal.global_position.z, dg._portal.global_position.y + 1.0)
 			print("  mirror y=%.2f ground=%.2f awake=%s room=%d" % [dg._portal.global_position.y, pg.y, dg._portal.awake, rg.exit])
 			var off := 0
@@ -329,7 +329,7 @@ func _setup() -> void:
 				if not e.is_dead:
 					e.health_component.damage(Attack.new(1.0e9, null, 0.0))
 		at_frame[90] = func():
-			print("  after kills: kills=", dg._kills, " awake=", dg._portal.awake, " cleared=", dg._cleared, " alive_count=", dg._enemies_alive)
+			print("  after kills: awake=", dg._portal.awake, " cleared=", dg._cleared, " alive_count=", dg._enemies_alive)
 			for e in get_tree().get_nodes_in_group("Enemy"):
 				if not e.is_dead:
 					print("    still alive: ", e.name, " minion=", e.is_minion, " idle=", e.process_mode == Node.PROCESS_MODE_DISABLED)

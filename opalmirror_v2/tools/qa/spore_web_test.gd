@@ -11,6 +11,7 @@ extends SceneTree
 ##              "Dash dodge  Counter!" by the reticle, the web snapped
 ##   wide:      stepping 1 m aside at the last moment doesn't clear it: you're caught
 ##   no cloud:  a catch is a small puff with no lingering cloud
+##   ensnared:  caught, you're held still, then slowed (move and swing), the slow fading; it wears off
 ##   sidestep:  stepping 3 m aside at the last moment: it misses, turns and comes back
 ##   torn:      a swing tears a web that is still being spun
 ##   dies:      the puffer dying mid-spin leaves no web
@@ -35,6 +36,9 @@ var _spit := [false, false, false]
 var _spun_checked := false
 var _kick_checked := false
 var _web0 = null
+var _swing0 := 0.0
+var _held_checked := false
+var _slow_checked := false
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -219,19 +223,32 @@ func _physics_process(delta: float) -> bool:
 				_t = 0.0
 				_hp0 = _p.health_component.health
 		3:   # step 1 m aside at the last moment: the net is too wide, you're caught
+			if _swing0 == 0.0:
+				_swing0 = _m._current_speed()
 			if _side_t < 0.0 and _seekers().size() > 0 and _min_eta() < 0.1:
 				_p.global_position += _fwd().cross(Vector3.UP) * 1.0
 				_side_t = 0.0
 			if _side_t >= 0.0:
 				_side_t += delta
-			if _side_t > 0.5 or _t > 9.0:
+				if _side_t > 0.25 and not _held_checked:
+					_held_checked = true
+					var hv := Vector2(_p.velocity.x, _p.velocity.z).length()
+					_check("ensnared (held)", _p.snared_still() and hv < 0.05, "still=%s speed %.2f" % [_p.snared_still(), hv])
+				if _side_t > 0.9 and not _slow_checked:
+					_slow_checked = true
+					var k: float = _p.snare_k()
+					var ratio: float = _m._current_speed() / _swing0
+					_check("ensnared (slowed)", not _p.snared_still() and k > 0.2 and k < 1.0 and absf(ratio - (1.0 - _p.SNARE_SWING * k)) < 0.01,
+							"k=%.2f swing x%.2f" % [k, ratio])
+			if _side_t > 1.0 or _t > 9.0:
 				_check("wide", _hp0 - _p.health_component.health > 0.5, "took %.1f after a 1 m step" % (_hp0 - _p.health_component.health))
 				_check("no cloud", _clouds() == 0, "%d spore clouds" % _clouds())
 				_phase = 4
 				_t = 0.0
 				_side_t = -1.0
 		4:
-			if _t > 1.5:
+			if _t > 2.4:
+				_check("ensnared (wears off)", _p.snare_k() == 0.0, "k=%.2f" % _p.snare_k())
 				_p.health_component.clear_invuln()
 				_look_at_puffer()
 				_volley()
@@ -280,7 +297,7 @@ func _physics_process(delta: float) -> bool:
 			if _t > 1.75:
 				_check("dies", _seekers().is_empty(), "%d webs left" % _seekers().size())
 				_done()
-	if _f > 56 + 60 * 25:
+	if _f > 56 + 60 * 40:
 		_check("finished", false, "timed out in phase %d" % _phase)
 		_done()
 	return false

@@ -289,7 +289,7 @@ built by `tools/sfx_synth.py` into `assets/audio/sfx`.
 
 ## The loop
 Every floor is a new random dungeon. The exit is the **Opal Mirror**, and it stays dormant until you've
-slain 60% of the floor's enemies (the HUD shows `mirror 3 / 5`). Once it wakes, stand in it and press **E** to
+slain every enemy on the floor (the HUD shows `mirror 5 left`). Once it wakes, stand in it and press **E** to
 descend. Floors get bigger and nastier. Die and you start over; your best floor and level are saved.
 
 **Room outlines:** rooms lose the square stair-steps: the outer cell of each step is shaved off and every outer

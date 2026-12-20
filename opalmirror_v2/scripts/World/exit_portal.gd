@@ -1,6 +1,6 @@
 extends Area3D
-## The Opal Mirror: the exit to the next floor. It stays dormant until enough of
-## the floor's enemies are slain (see Game.MIRROR_REQUIREMENT); entering it while
+## The Opal Mirror: the exit to the next floor. It stays dormant until every enemy
+## on the floor is slain (`Dungeon._full_clear`); entering it while
 ## dormant just shows how many are left. Get close (within ~2 m) and press Interact (E):
 ## emits `entered` then.
 

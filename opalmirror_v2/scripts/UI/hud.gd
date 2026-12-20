@@ -65,6 +65,28 @@ void fragment() {
 	COLOR = vec4(mix(tint.rgb, vec3(1.0), flash * 0.5), clamp(a, 0.0, 0.9));
 }
 """
+var _snare_fx: ColorRect         # spore-green fungal threads closing in from the edges while you're ensnared
+var _snare_mat: ShaderMaterial
+const SNARE_SHADER := """
+shader_type canvas_item;
+uniform float strength = 0.0;   // Player.snare_k: 1 caught, fading to 0
+uniform vec4 tint : source_color = vec4(0.55, 0.85, 0.35, 1.0);
+float line(vec2 p, float k) {
+	// wandering threads: the distance to a wavy line, thin and bright at its core
+	float w = sin(p.x * k + sin(p.y * 2.3 + k) * 1.7 + TIME * 0.6) * 0.5 + 0.5;
+	return smoothstep(0.93, 1.0, w);
+}
+void fragment() {
+	vec2 c = UV - 0.5;
+	float r = length(c * vec2(1.25, 1.0));
+	// the reach of the threads shrinks back toward the edges as the hold wears off
+	float edge = smoothstep(0.62 - 0.22 * strength, 0.78, r);
+	vec2 q = vec2(atan(c.y, c.x) * 6.0, r * 10.0);
+	float th = max(max(line(q, 3.1), line(q.yx + 1.7, 4.3)), line(q * vec2(1.3, 0.7) + 3.0, 2.2));
+	float a = edge * (0.18 + 0.65 * th) * strength;
+	COLOR = vec4(mix(tint.rgb, vec3(0.85, 1.0, 0.6), th * 0.5), clamp(a, 0.0, 0.85));
+}
+"""
 var _death_panel: Control
 var _death_stats: Label
 var _death_title: Label
@@ -336,11 +358,10 @@ func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
 
-## `left`: enemies still alive on the floor (shown once the mirror is awake).
-func set_mirror(kills: int, required: int, left: int = 0) -> void:
-	_floor_bar.kills = kills
-	_floor_bar.required = required
+## `left`: enemies still alive on the floor; the mirror wakes once they're all slain (`cleared`).
+func set_mirror(left: int, cleared: bool = false) -> void:
 	_floor_bar.left = left
+	_floor_bar.cleared = cleared
 	_floor_bar.refresh()
 
 ## The full-clear clock in the top bar (time vs par, plus the par track). `tier` set =
@@ -401,6 +422,13 @@ func ward_flash(kind: String) -> void:
 func _set_ward_flash(v: float) -> void:
 	_ward_flash = v
 	_ward_mat.set_shader_parameter("flash", v)
+
+## Caught in the Spore Puffer's net (Player.ensnare): fungal threads at the screen edges, fading with the hold.
+func set_snare(k: float) -> void:
+	if _snare_fx == null:
+		return
+	_snare_fx.visible = k > 0.01
+	_snare_mat.set_shader_parameter("strength", k)
 
 func flash_damage(_amount: float = 0.0) -> void:
 	_vignette.color.a = 0.45
@@ -649,6 +677,17 @@ func _build_hud() -> void:
 	_ward_mat.set_shader_parameter("flash", 0.0)
 	_ward_fx.visible = false
 	root.add_child(_ward_fx)
+
+	_snare_fx = ColorRect.new()
+	_snare_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_snare_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var snare_sh := Shader.new()
+	snare_sh.code = SNARE_SHADER
+	_snare_mat = ShaderMaterial.new()
+	_snare_mat.shader = snare_sh
+	_snare_fx.material = _snare_mat
+	_snare_fx.visible = false
+	root.add_child(_snare_fx)
 
 	# health (top-left)
 	var hp_row := HBoxContainer.new()
