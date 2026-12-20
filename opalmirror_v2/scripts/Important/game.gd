@@ -16,13 +16,6 @@ const GAME_SCENE := "res://scenes/game_root.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const BAG_SIZE := 15
 ## Fraction of a floor's enemies you must slay before the mirror (exit) wakes up.
-const MIRROR_REQUIREMENT := 0.6          # floor 1 share of enemies to slay before the mirror wakes...
-const MIRROR_REQUIREMENT_PER_FLOOR := 0.025   # ...+2.5% per floor (KAN-15)...
-const MIRROR_REQUIREMENT_MAX := 0.85        # ...up to 85% (floor 11+)
-
-func mirror_requirement() -> float:
-	return minf(MIRROR_REQUIREMENT + MIRROR_REQUIREMENT_PER_FLOOR * (floor_num - 1), MIRROR_REQUIREMENT_MAX)
-
 # ---- mode ----
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
