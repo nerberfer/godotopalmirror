@@ -77,6 +77,8 @@ class_name EnemyModel
 ##   "blood": it bursts at death_pop, gone at once, into goop that splats and seeps into the floor (GoopSplat); a player
 ##            close by gets a blood shield (Toad)
 ##   "swallow": the sand churns and pulls it under the floor (Burrower)
+##   "shatter": its crystals flare and it trembles, then it bursts apart, every piece flying out, tumbling and
+##              shrinking away in crystal chips (Opalbuster)
 @export var death_end := "dry"
 ## Seconds into the death clip when a "spores" or "blood" body bursts.
 @export var death_pop := -1.0
@@ -119,6 +121,10 @@ const PIECE_TIME := 0.45         # each piece crumbling away
 const CRUMBLE_SPREAD := 1.1      # the pieces start over this long, the deepest (legs, shards) first
 const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last piece
 const SWALLOW_TIME := 1.8        # "swallow": pulled under
+const SHATTER_FLARE := 0.45      # "shatter": the crystals flare and the body trembles before it bursts
+const SHATTER_SPREAD := 0.12     # every piece bursts within this
+const SHATTER_FLY := 0.55        # each piece flying out and shrinking away
+const SHATTER_COL := Color(1.0, 0.45, 0.72)
 const BLOOD_POP_R := 3.0         # "blood": a player this close gets a blood shield
 const BLOOD_POP_SHIELD := 0.1    # of max health
 const SPORE_CLOUD := preload("res://scripts/World/spore_cloud.gd")
@@ -426,7 +432,9 @@ func _begin_end() -> void:
 	_end = 0.0
 	if ap:
 		ap.pause()                                     # hold the last pose; the pieces are ours now
-	if death_end == "dry" or death_end == "sand":
+	if death_end == "shatter":
+		_shatter_begin()
+	elif death_end == "dry" or death_end == "sand":
 		_pieces.clear()
 		var deep := 0
 		var found: Array = []
@@ -467,6 +475,8 @@ func _end_step(delta: float) -> void:
 	match death_end:
 		"dry", "sand":
 			_crumble_step()
+		"shatter":
+			_shatter_step(delta)
 		"swallow":
 			_swallow_step(delta)
 		_:
@@ -529,6 +539,73 @@ func _crumble_step() -> void:
 			_mound.queue_free()
 			queue_free()
 		return
+	if left == 0:
+		queue_free()
+
+
+## "shatter" (the Opalbuster): its crystals flare up again and the body trembles, then it bursts apart, every
+## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips.
+func _shatter_begin() -> void:
+	_pieces.clear()
+	var mid := global_transform * _box.get_center()
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.name == Outline.NODE_NAME:
+			continue
+		var c := m.get_aabb().get_center()
+		var out := m.global_transform * c - mid
+		out.y = maxf(out.y, 0.0) + 0.6
+		var axis := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
+		_pieces.append([m, m.transform, SHATTER_FLARE + SHATTER_SPREAD * randf(), c, false,
+				out.normalized() * randf_range(1.2, 2.2), axis if axis.length() > 0.1 else Vector3.UP])
+	Sfx.play_at("hit_crystal", global_position + Vector3.UP, -3.0, 0.6)
+
+
+func _shatter_step(_delta: float) -> void:
+	# the flare: glowing parts light up again, and everything trembles harder as it builds
+	var f := clampf(_end / SHATTER_FLARE, 0.0, 1.0)
+	for e in _mats:
+		if e[3]:
+			(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[2]) * 3.0 * f * f
+	if _end < SHATTER_FLARE:
+		var k := 0.03 * f
+		_model.position = model_offset + Vector3(randf_range(-k, k), randf_range(-k, k) * 0.5, randf_range(-k, k))
+		return
+	_model.position = model_offset
+	var left := 0
+	for p in _pieces:
+		var m: MeshInstance3D = p[0]
+		if not is_instance_valid(m):
+			continue
+		var u := clampf((_end - float(p[2])) / SHATTER_FLY, 0.0, 1.0)
+		if u >= 1.0:
+			m.visible = false
+			continue
+		left += 1
+		if u <= 0.0:
+			continue
+		if not p[4]:
+			p[4] = true
+			if not _sounded:
+				_sounded = true
+				Sfx.play_at("ward_shatter", global_position + Vector3.UP, 2.0, 0.55)
+				Sfx.play_at("crumble_block", global_position, -4.0, 1.4)
+			var at := m.global_transform * (p[3] as Vector3)
+			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
+			FX.debris(get_parent(), at, SHATTER_COL, clampi(int(r * 14.0), 3, 10), 3.5, 0.07, -9.0, 0.6)   # crystal chips
+			FX.burst(get_parent(), at, SHATTER_COL.lightened(0.4), clampi(int(r * 5.0), 1, 4), 4.5, 0.1, -2.0, 0.3)   # glints
+			FX.puffs(get_parent(), at, death_dust, clampi(int(r * 6.0), 2, 6), 1.2, 0.14, -0.6, 0.9)
+		# fly out along its own line and fall, tumbling and shrinking into its own middle
+		var t := u * SHATTER_FLY
+		var travel: Vector3 = (p[5] as Vector3) * t + Vector3.DOWN * 4.0 * t * t
+		var parent_basis := (m.get_parent() as Node3D).global_basis
+		var local_move := parent_basis.inverse() * travel
+		var sc := maxf(1.0 - u * u, 0.001)
+		var c: Vector3 = p[3]
+		var spin := Basis((p[6] as Vector3), u * 4.0)
+		var piece := Transform3D(spin.scaled(Vector3.ONE * sc), c - spin.scaled(Vector3.ONE * sc) * c)
+		var base: Transform3D = p[1]
+		m.transform = Transform3D(Basis.IDENTITY, local_move) * base * piece
 	if left == 0:
 		queue_free()
 

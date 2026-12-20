@@ -65,17 +65,34 @@ blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice,
 so its clip can crumble them one at a time; the toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
 
+# Opalbuster (Amethyst, floors 5-6)
+
+- `opalbuster_rig.py` (Dec 20 2026): writes `assets/models/enemies/opalbuster.glb` after the sprite. Unlike the toad and puffer
+  it isn't projected from the art: the sprite is a faceted crystal brute, so every part is a faceted lump (the convex hull of a
+  jittered ellipsoid, needs scipy) coloured from the sprite's palette by which way each facet faces (lit lavender plate on top,
+  plum body on the sides, shadow underneath), plus six-sided crystals (the back ridge, the crown, the gauntlets of crystal rubble).
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the right fist), BackShard on the left
+  shoulder; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`). `fists_clear` keeps the gauntlets out of the
+  floor and `grounded` lays the death poses on it. `--check` prints the lowest foot and fist point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (rips BackShard off and hurls it, release 0.85), stunned,
+  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+
 # Crystal Wisp (Amethyst, floors 5-6)
 
-- `wisp_rig.py` (Dec 20 2026, first pass, attacks not redesigned yet): writes `assets/models/enemies/crystal_wisp.glb` at the
-  sprite's size and place (pixel_size 0.03, origin = the hover origin) in the sprite's palette. The crystal is a cage of
-  separate flat-faceted pieces (convex hulls) round a pink diamond core (`Core`, `Heart`): `Crown` (the pointed top),
-  `Plate0..3` (shoulder shards, front-left, front-right, back-right, back-left; the gaps show the core from every side),
-  `Keel` (the point under it); `Orbit` spins `Shard0/1`; `Fan0..4` are kept tiny in the crown for a fan attack; the tail is
-  one skinned twisted tube on `T0_0..5` (`EnemyModel.drag_prefix = "T"`). Clips `float`, `charge_bolt` (the cage cracks
-  open, shards swing to the front; bolt at 0.55 s), `open` (opened wide, the Exposed pose, unused yet), `die` (placeholder).
-  Wired in `crystal_wisp.tscn` (all three charges play `charge_bolt` for now, `death_end` "dry"), with a pink `CoreLight`.
-  In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`. Sheet: `/mnt/project-files/wisp-3d/`.
+- `wisp_rig.py` writes `assets/models/enemies/crystal_wisp.glb`: the Reliquary eye (Drayton picked it, Dec 20 2026, from
+  the three directions `wisp_concepts.py` builds: a reliquary eye, a geode bloom, a shard wraith; sheet
+  `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
+  and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
+  `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
+  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
+  `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
+  rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
+  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
+  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
+  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
+  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
 
 # Geodeback (Amethyst, floors 5-6)
 
