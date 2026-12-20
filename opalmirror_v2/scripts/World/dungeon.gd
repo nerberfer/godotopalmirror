@@ -13,6 +13,10 @@ const ENEMY_SCENES := {
 	"lasher": preload("res://scenes/enemies/vine_lasher.tscn"),
 	"toad": preload("res://scenes/enemies/toad_leaper.tscn"),
 }
+## Floor bosses (LevelTheme.BOSSES): never in the spawn pools, only in their arena or from the F1 menu.
+const BOSS_SCENES := {
+	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
+}
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
@@ -1364,7 +1368,8 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		_spawn_batch.clear()
 	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
 	_spawn_batch.append(spot)
-	var e: Enemy = ENEMY_SCENES["opalbuster" if kind == "dummy" else kind].instantiate()
+	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["opalbuster" if kind == "dummy" else kind]
+	var e: Enemy = scene.instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
@@ -1730,13 +1735,30 @@ func _clock(t: float) -> String:
 func _clear_chest_spot() -> Vector3:
 	if ruin:
 		var at0: Vector3 = _portal.global_position if _portal else player.global_position
-		for k in 12:
-			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 12.0)
-			var g := ground_hit(at0.x + dir.x * 3.0, at0.z + dir.z * 3.0, at0.y + 1.5, 4.0)
-			if g != Vector3.INF and get_world_3d().direct_space_state.intersect_ray(
-					PhysicsRayQueryParameters3D.create(at0 + Vector3.UP, g + Vector3.UP, 1)).is_empty():
-				return g
-		return at0 + Vector3(2.0, 0.0, 0.0)
+		# Floor level with the mirror (not a pit bottom or a ledge), with floor all round
+		# the chest's footprint so it never hangs over an edge.
+		var base_y := at0.y
+		var under := ground_hit(at0.x, at0.z, at0.y + 1.0, 3.0)
+		if under != Vector3.INF:
+			base_y = under.y
+		var space := get_world_3d().direct_space_state
+		for r: float in [3.0, 2.4, 3.6, 1.8, 4.5]:
+			for k in 16:
+				var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
+				var g := ground_hit(at0.x + dir.x * r, at0.z + dir.z * r, base_y + 1.5, 3.0)
+				if g == Vector3.INF or absf(g.y - base_y) > 0.4:
+					continue
+				var solid := true
+				for e: Vector3 in [Vector3(0.6, 0, 0), Vector3(-0.6, 0, 0), Vector3(0, 0, 0.6), Vector3(0, 0, -0.6)]:
+					var ge := ground_hit(g.x + e.x, g.z + e.z, g.y + 1.0, 1.5)
+					if ge == Vector3.INF or absf(ge.y - g.y) > 0.3:
+						solid = false
+						break
+				if solid and space.intersect_ray(PhysicsRayQueryParameters3D.create(
+						Vector3(at0.x, base_y + 1.0, at0.z), g + Vector3.UP, 1)).is_empty():
+					return g
+		var pg := ground_hit(player.global_position.x, player.global_position.z, player.global_position.y + 1.0, 3.0)
+		return pg if pg != Vector3.INF else player.global_position
 	var best := Vector3.ZERO
 	var best_d := INF
 	var at: Vector3 = _portal.global_position if _portal else player.global_position
@@ -1779,6 +1801,7 @@ func sandbox_movement_range() -> void:
 # ---------------- new generator (prototype; see the project doc "level-generator") ----------------
 
 var ruin: RuinGraph = null
+var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawned in the exit pit
 var ruin_builder: RuinBuilder = null
 var ruin_props: RuinProps = null
 
@@ -1798,6 +1821,8 @@ func _ready_ruin() -> void:
 	get_viewport().use_occlusion_culling = true    # rooms behind walls aren't drawn (see RuinBuilder._commit)
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
+	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num)
+	ruin.boss_exit = _boss != "" or Game.get_meta("boss_floor_test", false)
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
 	if Game.replay_seed >= 0:
 		seed_v = Game.replay_seed     # dev: rebuild this floor (Game.replay_floor)
@@ -2119,6 +2144,23 @@ func _ruin_floor_content() -> void:
 	hud.setup_ruin_minimap(ruin, _portal, false)
 
 
+## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander).
+func _spawn_boss() -> void:
+	var spot := _room_spot(ruin.exit, 2.0, 0.25)
+	if spot == Vector3.INF:
+		spot = _room_spot(ruin.exit, 1.5, 0.5)
+	if spot == Vector3.INF:
+		spot = ruin.spaces[ruin.exit].center
+	var e: Enemy = BOSS_SCENES[_boss].instantiate()
+	entities.add_child(e)
+	e.global_position = spot + Vector3.UP * 0.05
+	if _portal:
+		var to: Vector3 = _portal.global_position - spot
+		e.rotation.y = atan2(to.x, to.z) + PI         # its back to the mirror, facing the room
+	register_enemy(e, true)
+	_taken.append(spot)
+
+
 ## A clear spot on the side of room i facing away from the floor's middle (the mirror's place).
 func _edge_spot(i: int) -> Vector3:
 	var mid := Vector3.ZERO
@@ -2165,6 +2207,9 @@ func _ruin_enemies() -> void:
 	_par_enemies = count
 	var rooms: Array = range(ruin.spaces.size())
 	rooms.erase(ruin.start)
+	if _boss != "":
+		rooms.erase(ruin.exit)                     # the boss's arena: it fights you alone
+		_spawn_boss()
 	var kinds: Array[String] = []
 	var weights := _enemy_weights()
 	for k in weights:

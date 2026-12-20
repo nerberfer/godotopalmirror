@@ -2340,6 +2340,9 @@ func _pit(s: Dictionary, si: int) -> void:
 		return best
 	# the way in: the doorway toward the start (the lower-numbered room); the rest are ways out
 	var entry := -1
+	var boss_pit: bool = g.boss_exit and si == g.exit
+	if boss_pit and s.doors.size() == 1:
+		entry = 0                    # the boss's arena always has its portcullis way in (and a climb out beside it)
 	if s.doors.size() > 1:
 		var lowest := si
 		for di in s.doors.size():
@@ -2366,7 +2369,7 @@ func _pit(s: Dictionary, si: int) -> void:
 		_claim(under, 3.5)
 	# a climb out to every other doorway, round whichever side of it is clear
 	for di in s.doors.size():
-		if di == entry:
+		if di == entry and not (boss_pit and s.doors.size() == 1):
 			continue
 		var d: Dictionary = s.doors[di]
 		var fd: int = face_of.call(Vector2(d.pos.x, d.pos.z))

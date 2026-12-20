@@ -441,13 +441,15 @@ def concept_a():
         nd = Node('Ring%d' % i, mm)
         nd.world = C
         spin.add(nd)
-        # a pink shard set on the ring (the sprite's side shard)
-        sp = C + np.array([R * math.sin(math.pi / 2 * (1 if i == 0 else -1)), 0, R * math.cos(math.pi / 2)])
+        # pink shards set on the rings (the sprite's side shards): Shard0 and Shard2 on the outer ring, opposite each
+        # other, Shard1 on the inner one. The game fires them (Shard volley) and grows them back.
+        for k, side in ([(0, 1), (2, -1)] if i == 0 else [(1, -1)]):
+            sp = C + np.array([R * side, 0, 0])
 
-        def rider(m, at, i=i):
-            gem(m, K.gem, orient(shard(0.32, 0.09, rr=i), [0.3 * (1 if i else -1), 1, 0.2], at), ramp=PINK, at=at,
-                seed=60 + i)
-        part(spin, 'Shard%d' % i, sp, rider)
+            def rider(m, at, k=k, side=side):
+                gem(m, K.gem, orient(shard(0.32, 0.09, rr=k), [-0.3 * side, 1, 0.2], at), ramp=PINK, at=at,
+                    seed=60 + k)
+            part(spin, 'Shard%d' % k, sp, rider)
         rings.append(g)
 
     # the tail: three twisted ribbons braided round each other

@@ -994,3 +994,8 @@ func _paint_outline() -> void:
 ## The outline colour the model is drawing now (transparent when off); for QA.
 func outline_color() -> Color:
 	return _outline_col
+
+
+## A named node of the model (a part an ability shows, hides or fires: the Crystal Wisp's rings and shards), or null.
+func part(part_name: String) -> Node3D:
+	return _model.find_child(part_name, true, false) as Node3D if _model else null

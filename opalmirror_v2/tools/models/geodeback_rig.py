@@ -467,6 +467,45 @@ def geodeback():
         m.loft(m_core, circle, lv, at(np.eye(4), SHELL_C), cap_bottom=True, cap_top=True)
     rigid('Core', build_core, lambda q: 'Shell')
 
+    # the plastron (the belly, seen when it lies flipped on its back in the boss fight): stone slabs over the heart's
+    # flat underside, shrunk apart so the violet glows in wide cracks, with a hole in the middle where the heart shows
+    # bare, the soft spot to hit. Legs, neck and tail come out through it.
+    def build_plastron(m):
+        y0 = SHELL_FLOOR - 0.035
+        k_ = math.sqrt(max(1 - ((SHELL_FLOOR - SHELL_C[1]) / SHELL_R[1]) ** 2, 0))
+        rx, rz = SHELL_R[0] * k_ * 0.99, SHELL_R[2] * k_ * 0.99
+        pr = np.random.default_rng(31)
+        seeds2 = [np.array([math.cos(a) * rx * 0.72, math.sin(a) * rz * 0.72]) for a in
+                  np.linspace(0, math.tau, 10, endpoint=False) + 0.2] + \
+                 [np.array([math.cos(a) * rx * 0.4, math.sin(a) * rz * 0.42]) for a in
+                  np.linspace(0, math.tau, 5, endpoint=False)]
+        seeds2 = [s_ + pr.normal(0, 0.06, 2) for s_ in seeds2]
+        cells = {}
+        n_ = 26
+        for i in range(n_):
+            for j in range(n_):
+                q = [np.array([-1 + 2 * (i + a) / n_, -1 + 2 * (j + b) / n_]) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                for tri_ in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                    cen = sum(tri_) / 3
+                    if cen @ cen > 0.97 or (cen[0] / 0.3) ** 2 + (cen[1] / 0.26) ** 2 < 1:
+                        continue                                               # off the rim, or the bare heart
+                    pts = [np.array([t_[0] * rx, t_[1] * rz]) for t_ in tri_]
+                    c2 = np.array([cen[0] * rx, cen[1] * rz])
+                    k2 = int(np.argmin([np.linalg.norm(c2 - s_) for s_ in seeds2]))
+                    cells.setdefault(k2, []).append(pts)
+        for k2, tl in cells.items():
+            c = np.mean([q for t_ in tl for q in t_], 0)
+            mat = m_rock[1 if k2 % 3 else 0]
+            for t_ in tl:
+                q = [c + (v_ - c) * 0.86 for v_ in t_]
+                a3 = [np.array([v_[0], y0 - 0.05 * (1 - (v_[0] / rx) ** 2 - (v_[1] / rz) ** 2), v_[1] + SHELL_C[2]])
+                      for v_ in q]
+                m.ptri(mat, a3[0], a3[1], a3[2])                               # facing down (up when flipped)
+        # the bare heart in the middle swells out a little, glowing (only just: upright it mustn't show under the
+        # shell between the legs)
+        m.ellipsoid(m_core, 0.3 * rx, 0.05, 0.26 * rz, 10, 4, at(np.eye(4), np.array([0, y0 + 0.02, SHELL_C[2]])))
+    rigid('Plastron', build_plastron, lambda q: 'Shell')
+
     # under each plate, a cluster of amethyst points (Heart<i>Mesh, on the plate's bone): they stand taller than the
     # plate, so the game keeps them hidden until that plate breaks off (PlateShell), and the bare patch then bristles
     # with glowing crystal like the inside of a geode
@@ -551,17 +590,19 @@ def geodeback():
     ZERO = (0.0, 0.0, 0.0)
 
     def pose(t=ZERO, r=ZERO, shell_t=ZERO, shell_r=ZERO, squash=0.0, neck=ZERO, neck_r=ZERO, head_r=ZERO, mouth=0.0,
-             tuck=0.0, feet=None, glow=None, tail_r=ZERO, spin=0.0):
+             tuck=0.0, feet=None, glow=None, tail_r=ZERO, spin=0.0, carry=0.0):
         """t, r: the body's move and lean (r degrees: rx + tips the front down, ry turns, rz rolls). shell_*: the
         shell's own lift and tilt on the body; squash + flattens it. neck: the neck's move (z + reaches out);
         head_r its turn. mouth 0 shut .. 1 wide. tuck 0 .. 1: head, legs and tail drawn into the shell. feet: per
         leg (x, y, z) offsets of the planted foot. glow: per crystal (or one for all) a scale on its size (1 at
-        rest). spin: degrees about the vertical, for the shell spin."""
+        rest). spin: degrees about the vertical, for the shell spin. carry 0 .. 1: the feet leave the floor and go
+        with their hips (flipped on its back the legs stick up, and `feet` waves them in the body's frame)."""
         feet = feet or {}
         out = {}
         Rb = rot((r[0], r[1] + spin, r[2]))
         tk = min(max(tuck, 0.0), 1.0)
-        origin = BODY_J + np.array(t, float) + np.array([0, -0.48 * tk, 0])   # tucked, the shell sits on the floor
+        cy = min(max(carry, 0.0), 1.0)
+        origin = BODY_J + np.array(t, float) + np.array([0, -0.48 * tk * (1 - cy), 0])   # tucked, the shell sits on the floor
         out['Body'] = {'T': origin, 'Q': mat_to_quat(Rb)}
         out['Shell'] = {'T': rest['Shell'] + np.array(shell_t, float), 'Q': Q(shell_r),
                         's': (1 + 0.5 * squash, 1 - squash, 1 + 0.5 * squash)}
@@ -577,10 +618,12 @@ def geodeback():
                               's': (ins,) * 3}
             f = np.array(feet.get(k, ZERO), float)
             planted = rest['Foot' + k] + f
-            if tk > 0:                                                     # the foot follows its hip into the shell
+            if cy > 0:                                                     # carried with the body, waved in its frame
+                held = origin + Rb @ (rest['Foot' + k] - BODY_J + f)
+                planted = planted * (1 - cy) + held * cy                                                     # the foot follows its hip into the shell
                 hip_w = origin + Rb @ out['Hip' + k]['T'] + np.array([0, -0.15, 0])
                 planted = planted * (1 - tk) + hip_w * tk
-            out['Foot' + k] = {'T': planted, 'Q': mat_to_quat(Rb) if tk > 0 else (0, 0, 0, 1.0),
+            out['Foot' + k] = {'T': planted, 'Q': mat_to_quat(Rb) if tk > 0 or cy > 0.5 else (0, 0, 0, 1.0),
                                's': (1 - 0.75 * tk,) * 3}
         if glow is None:
             glow = 1.0
@@ -689,9 +732,79 @@ def geodeback():
                     head_r=(-25 * gasp + 32 * sag, -14 * sag, 10 * sag), mouth=0.8 * gasp + 0.3 * sag,
                     feet=feet, glow=glow, tail_r=(20 * sag, 0, 0))
 
+    # ---- the boss fight's shell phase and flip
+    FLIP_Y = 0.3                    # the body's lift on its back, resting on the geode's rim...
+    FLIP_TIP = -26                  # ...tipped so the belly faces you (it turns to face you as it lands)
+
+    def shell(t):                   # 2.0 s loop: shut in its shell and still, the heart breathing in the cracks
+        b = wave(t, 2.0)
+        return pose(tuck=1.0, squash=0.01 * b, glow=1.04 + 0.04 * b)
+
+    def shell_shake(t):             # 0.3 s loop: about to burst out (the shell phase running out)
+        a = math.tau * t / 0.3
+        return pose(tuck=1.0, t=(0.015 * math.sin(a * 2), 0.01 * abs(math.sin(a)), 0),
+                    r=(1.8 * math.sin(a), 0, 2.2 * math.cos(a)), glow=1.18 + 0.06 * math.sin(a * 2))
+
+    def legs_pedal(t, period, amp=1.0, phase0=0.0):
+        out_ = {}
+        for i, k_ in enumerate(('FR', 'BL', 'FL', 'BR')):
+            ph = math.tau * t / period + i * 1.7 + phase0
+            out_[k_] = (0.08 * amp * math.sin(ph * 0.5), 0.2 * amp * math.sin(ph), 0.28 * amp * math.cos(ph))
+        return out_
+
+    def flip(t):                    # 1.3 s: the last plate goes; it pops up out of the floor, turns over in the air
+        #                             and crashes onto its back, then its legs and head come out kicking
+        crouch = ramp(t, 0.0, 0.18) * (1 - ramp(t, 0.18, 0.24))
+        up = ramp(t, 0.2, 0.78)
+        k = ease(up)
+        h = 0.52 + (FLIP_Y + 1.0 - 0.52) * k + 1.7 * math.sin(math.pi * k) - 0.06 * crouch
+        land = bump(t, 0.76, 0.98)
+        cy = ramp(t, 0.18, 0.3)
+        tk = 1 - ramp(t, 0.82, 1.2)
+        kick = ramp(t, 0.95, 1.3)
+        roll = 180 * k + 8 * land
+        ty = h - 1.0 + 0.48 * tk * (1 - cy) + (-0.05 * land)
+        return pose(t=(0.15 * math.sin(math.pi * k), ty, 0), r=(10 * math.sin(math.pi * k) + FLIP_TIP * k, 0, roll),
+                    squash=0.1 * land - 0.04 * crouch, tuck=tk, carry=cy,
+                    feet=legs_pedal(t, 0.5, kick), neck=(0, 0, 0.1 * kick),
+                    head_r=(-20 * kick, 25 * kick * math.sin(t * 14), 0), mouth=0.7 * kick + 0.5 * land,
+                    glow=1.2 - 0.85 * ramp(t, 0.4, 0.78), tail_r=(0, 20 * kick * math.sin(t * 12), 0))
+
+    def flipped(t):                 # 1.0 s loop: helpless on its back, rocking, legs pedalling the air, bellowing
+        a = math.tau * t / 1.0
+        return pose(t=(0.04 * math.sin(a), FLIP_Y + 0.02 * abs(math.sin(a)), 0), r=(FLIP_TIP + 3 * math.sin(2 * a), 0, 180 + 7 * math.sin(a)),
+                    carry=1.0, feet=legs_pedal(t, 0.5), neck=(0.05 * math.sin(a), 0, 0.12),
+                    head_r=(-22 + 8 * math.sin(2 * a), 28 * math.sin(a), 6 * math.sin(a)),
+                    mouth=0.45 + 0.35 * math.sin(2 * a), glow=0.35, tail_r=(0, 25 * math.sin(2 * a), 0))
+
+    def right(t):                   # 1.3 s: rocks harder and harder, heaves itself over and lands on its feet
+        rock = ramp(t, 0.0, 0.55)
+        heave = ease(ramp(t, 0.55, 0.98))
+        sw = math.sin(math.tau * t / 0.42) * (8 + 18 * rock) * (1 - ramp(t, 0.5, 0.6))
+        roll = 180 + sw + 180 * heave
+        h = FLIP_Y * (1 - heave) + 0.9 * math.sin(math.pi * heave)
+        land = bump(t, 0.96, 1.16)
+        cy = 1 - ramp(t, 0.9, 1.0)
+        tk = bump(t, 0.6, 0.95) * 0.8
+        grow = ramp(t, 0.98, 1.3)
+        return pose(t=(0, h - 0.06 * land, 0), r=(FLIP_TIP * (1 - heave), 0, roll), squash=0.08 * land, tuck=tk, carry=cy,
+                    feet=legs_pedal(t, 0.4, 1 - ramp(t, 0.55, 0.7)), head_r=(-15 * (1 - heave), 0, 0),
+                    mouth=0.6 * (1 - heave) + 0.5 * land, glow=0.35 + 0.65 * grow + 0.2 * bump(t, 1.0, 1.3))
+
+    def die_flipped(t):             # 2.6 s: dying on its back: the kicking slows and stops, the legs fold in, the head
+        #                             sags out to the floor and the heart in its belly goes dark
+        slow = 1 - ramp(t, 0.0, 1.2)
+        fold = ramp(t, 0.8, 1.8)
+        a = math.tau * t * (1.0 * slow + 0.3)
+        return pose(t=(0, FLIP_Y - 0.06 * fold, 0), r=(FLIP_TIP, 0, 180 + 7 * math.sin(a) * slow + 4 * fold),
+                    carry=1.0, tuck=0.55 * fold, feet=legs_pedal(t, 0.5, slow),
+                    neck=(0, 0, 0.12 + 0.1 * fold), head_r=(-22 * slow + 30 * fold, 20 * math.sin(a) * slow, 10 * fold),
+                    mouth=0.4 * slow + 0.3 * fold, glow=0.35 * (1 - ramp(t, 1.2, 2.2)) + 0.05)
+
     clips = [('idle', 3.2, idle), ('walk', 1.2, walk), ('stomp', 1.9, stomp), ('withdraw', 1.0, withdraw),
              ('emerge', 0.6, emerge), ('spin', 0.5, spin), ('roar', 1.9, roar), ('stunned', 1.4, stunned),
-             ('die', 3.0, die)]
+             ('die', 3.0, die), ('shell', 2.0, shell), ('shell_shake', 0.3, shell_shake), ('flip', 1.3, flip),
+             ('flipped', 1.0, flipped), ('right', 1.3, right), ('die_flipped', 2.6, die_flipped)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     tris = sum(sum(len(g[0]) for g in m.groups.values()) // 3 for _, m in meshes)
     return root, anims, tris
