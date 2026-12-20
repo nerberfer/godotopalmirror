@@ -34,6 +34,14 @@ const DASH_CARRY = 15.0        # m/s the speed you keep afterwards is taken from
                                # dash-jumps and air-dash carries still clear the same gaps)
 const DASH_KEEP = 0.7          # fraction of DASH_CARRY you keep afterwards
 const DASH_JUMP_KEEP = 0.88    # jump out of a ground dash: keep this much of DASH_CARRY into the air
+## Caught by the Spore Puffer's net (Drayton, Dec 20 2026: it "should deal its damage, stop player movement, and
+## apply a fading speed and swing speed slow. dashes should also have reduced effectiveness in this time"):
+## held still for SNARE_HOLD, then slowed, the slow fading out over the rest of SNARE_TIME (`snare_k`).
+const SNARE_TIME = 2.6         # s from the catch until it has worn off
+const SNARE_HOLD = 0.45        # s held still (no moving, dashing, jumping or sliding)
+const SNARE_MOVE = 0.6         # share of move speed lost at full strength
+const SNARE_SWING = 0.35       # share of swing speed lost (MeleeCombo._current_speed)
+const SNARE_DASH = 0.5         # share of a dash's distance and i-frames lost
 const POST_DASH_GRACE = 0.2    # s after a ground dash when your extra speed doesn't fade (time to jump)
 const SLIDE_BOOST = 2.0        # Ctrl / C (always available; "Long slide" boots extend it)
 const SLIDE_FRICTION = 4.5
@@ -106,6 +114,8 @@ var _post_dash_t := 0.0
 var _slide_dust_t := 0.0
 var _jump_buffer := 0.0
 var _dash_t := 0.0
+var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensnared)
+var _snare_t := 0.0             # time left caught in the Spore Puffer's net (ensnare)
 var _dash_cd := 0.0            # time until the next dash charge comes back
 var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
 var stamina := 3.0
@@ -419,6 +429,17 @@ func _physics_process(delta):
 		run_speed *= float(Game.stats.flask_slow)     # drinking: slow going, no dash
 	elif _flask_up:
 		run_speed *= 0.85
+	# --- caught in a net: held still, then slowed, fading ---
+	if _snare_t > 0.0:
+		_snare_t = maxf(_snare_t - delta, 0.0)
+		get_tree().call_group("HUD", "set_snare", snare_k())
+		run_speed *= 1.0 - SNARE_MOVE * snare_k()
+		if snared_still():
+			velocity.x = 0.0
+			velocity.z = 0.0
+			_jump_buffer = 0.0
+			_finish_move(delta, on_floor, run_speed)
+			return
 	# --- shield bash: a short shove forward ---
 	if _bash_t > 0.0:
 		_bash_t -= delta
@@ -524,9 +545,10 @@ func _physics_process(delta):
 	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
 			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
+		_dash_mult = 1.0 - SNARE_DASH * snare_k()     # ensnared: a shorter dash, shorter i-frames
 		_dash_t = DASH_TIME
 		_dash_cd = DASH_GAP
-		_dodge_t = DASH_TIME + 0.05
+		_dodge_t = (DASH_TIME + 0.05) * _dash_mult
 		_dodged = false
 		if _meteor:
 			_meteor = false
@@ -535,7 +557,7 @@ func _physics_process(delta):
 			_air_dashes -= 1
 		_sliding = false
 		_crouching = false
-		health_component.grant_dash_invuln(DASH_TIME + 0.05)
+		health_component.grant_dash_invuln((DASH_TIME + 0.05) * _dash_mult)
 		_fov_kick = 10.0
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
@@ -552,7 +574,7 @@ func _physics_process(delta):
 		return
 	if _dash_t > 0.0:
 		_dash_t -= delta
-		var dv: Vector3 = _dash_dir * DASH_SPEED * float(Game.stats.move_speed) * (QUICK_DASH_MULT if st.quick_dash else 1.0)
+		var dv: Vector3 = _dash_dir * DASH_SPEED * float(Game.stats.move_speed) * (QUICK_DASH_MULT if st.quick_dash else 1.0) * _dash_mult
 		velocity = Vector3(dv.x, 0.0, dv.z)
 		_smash_ahead(Vector2(dv.x, dv.z))
 		# dash-jump: jump out of a ground dash and carry most of its speed into the air
@@ -756,6 +778,32 @@ func _physics_process(delta):
 	if on_floor or velocity.y <= 0.0:
 		_jump_cut_ok = false
 	_finish_move(delta, on_floor, run_speed)
+
+
+## Caught in the Spore Puffer's net (SporeWeb): held still, then slowed (SNARE_*).
+func ensnare() -> void:
+	_snare_t = SNARE_TIME
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_dash_t = 0.0
+	_surge_t = 0.0
+	_sliding = false
+	get_tree().call_group("HUD", "set_snare", 1.0)
+
+
+## How strongly the net still holds you: 1 while held still, then fading to 0 (eased out).
+func snare_k() -> float:
+	if _snare_t <= 0.0:
+		return 0.0
+	var since := SNARE_TIME - _snare_t
+	if since < SNARE_HOLD:
+		return 1.0
+	var u := (since - SNARE_HOLD) / (SNARE_TIME - SNARE_HOLD)
+	return (1.0 - u) * (1.0 - u)
+
+
+func snared_still() -> bool:
+	return _snare_t > SNARE_TIME - SNARE_HOLD
 
 
 func run_speed_for(st: Dictionary) -> float:

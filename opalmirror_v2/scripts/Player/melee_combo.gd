@@ -419,7 +419,8 @@ func press() -> void:
 
 func _current_speed() -> float:
 	var base := float(ItemDB.HEADS[_head()].speed)
-	return maxf(float(Game.stats.attack_speed) / maxf(base, 0.1), 0.1) * _tempo()
+	var snare := 1.0 - Player.SNARE_SWING * player.snare_k() if player else 1.0   # caught in a net: slower swings
+	return maxf(float(Game.stats.attack_speed) / maxf(base, 0.1), 0.1) * _tempo() * snare
 
 
 func _tempo() -> float:
