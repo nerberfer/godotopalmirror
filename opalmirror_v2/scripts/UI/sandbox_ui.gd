@@ -642,6 +642,29 @@ func _build_world() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
+	r.add_child(_label("Boss pit: every sandbox floor ends in the fighting pit, the portcullis arena (the old hub reloads first)", 9, C_DIM))
+	var bflow := HFlowContainer.new()
+	bflow.add_theme_constant_override("h_separation", 2)
+	bflow.add_theme_constant_override("v_separation", 2)
+	r.add_child(bflow)
+	var pgo := _chip("Teleport to boss pit", C_GOLD)
+	pgo.toggle_mode = false
+	pgo.pressed.connect(func():
+		close()
+		get_tree().call_group("Dungeon", "sandbox_boss_pit", ""))
+	bflow.add_child(pgo)
+	for ek in ENEMIES:
+		if not String(ek[0]).ends_with("_boss"):
+			continue
+		var bname := String(ek[1]).replace(" (boss)", "")
+		var fb := _chip("Fight %s in the pit" % bname, C_GOLD)
+		fb.toggle_mode = false
+		fb.pressed.connect(func():
+			close()
+			get_tree().call_group("Dungeon", "sandbox_boss_pit", ek[0]))
+		fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]%s[/b]\nInto the boss pit with %s in the middle (other enemies there are removed). It wakes once you are down on the pit floor." % [bname, bname]))
+		bflow.add_child(fb)
+
 	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", 9, C_DIM))
 	var nflow := HFlowContainer.new()
 	nflow.add_theme_constant_override("h_separation", 2)
