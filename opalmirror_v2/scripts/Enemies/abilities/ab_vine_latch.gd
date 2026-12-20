@@ -15,7 +15,7 @@ class_name AbVineLatch
 const SPEED := 16.0              # m/s the head flies
 const TURN := 3.0                # rad/s it turns after you
 const LOCK := 0.15               # s from you it stops turning
-const REACH := 12.0              # most it reaches from its root
+const REACH := 13.0              # most it reaches from its root
 const HIT_R := 0.75              # head to your body centre
 const HOLD := 0.25               # s it hangs on before the yank
 const PULL := 13.0               # yank speed toward the plant

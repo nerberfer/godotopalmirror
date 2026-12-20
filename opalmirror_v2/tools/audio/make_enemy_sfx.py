@@ -454,6 +454,16 @@ def vine_whip_high(length: float = 0.9) -> np.ndarray:
     return (creak * 0.8 + hiss + rustle) * env
 
 
+def vine_whip_low_q() -> np.ndarray:
+    """vine_whip_low at the second wind-up's length (the High-low whip can come high first)."""
+    return vine_whip_low(0.9)
+
+
+def vine_whip_high_l() -> np.ndarray:
+    """vine_whip_high at the first wind-up's length."""
+    return vine_whip_high(1.2)
+
+
 def vine_chomp(length: float = 0.7) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(61)
@@ -656,7 +666,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_chomp", "vine_latch") + WISP:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + WISP:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
