@@ -1,15 +1,18 @@
 extends EnemyAbility
 class_name AbVineWhip
-## VINE LASHER - High-low whip (Drayton, Dec 20 2026, picked from three directions for the redesign).
+## VINE LASHER - High-low whip (Drayton, Dec 20 2026, picked from three directions for the redesign), thrown by
+## its two whip vines (the Thorn hydra model: each vine about 5.7 m with a lesser trap on its end).
 ## A committed pair, then an opening:
-##   1. LOW  - it coils low to one side (WIND_STD, `vine_whip_low`: a creak bending down), then the trap
-##             skims the floor across the front (W_HALF either side, REACH): jump it to counter.
-##   2. HIGH - it rears up on the far side (WIND_QUICK, `vine_whip_high`: the creak bending up) and snaps
-##             back across at head height (HIGH_Y): slide or crouch under it to counter.
-##   3. BITE - the trap whips down in front and bites into the floor (`vine_chomp`). It is stuck there,
-##             Exposed, for STUCK s (longer while you hold it), then rips free.
-## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). Backing out of
-## reach is fine but gives nothing. The Toad teaches each half alone (low swipe: jump, high tongue: duck); this
+##   1. LOW  - the vine on the start side winds back along the floor (WIND_STD, `vine_whip_low`: a creak bending
+##             down) while the other rears up on the far side, then the low vine skims the floor across the front
+##             (W_HALF either side, out to REACH): jump it to counter.
+##   2. HIGH - the reared vine snaps back across at head height (WIND_QUICK later, `vine_whip_high`: the creak
+##             bending up; HIGH_Y, out to HIGH_REACH): slide or crouch under it to counter.
+##   3. BITE - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck, Exposed, for
+##             STUCK s (longer while you hold it), then rips them free.
+## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). The vines reach far
+## enough that the plant starts this whenever you are within max_range (5 m); running back out of reach in the
+## wind-up avoids it but gives nothing, and the Snare covers the range past it. The Toad teaches each half alone (low swipe: jump, high tongue: duck); this
 ## asks for both, a beat apart. The model's clips (`whip_l`/`whip_r`, `stuck`, `rip`; vine_rig.py) follow
 ## this timeline: keep W_* there in step with the constants here.
 
@@ -17,7 +20,8 @@ const SWEEP := 0.42              # each sweep (vine_rig.W_SWEEP)
 const HIGH_WIND := WIND_QUICK    # low sweep's end to the high one's start (vine_rig.W_HIGH)
 const BITE_GAP := 0.15           # high sweep's end to the jaws in the soil (vine_rig.W_BITE)
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
-const REACH := 3.1               # the trap's tip reaches ~2.65 m; plus your width
+const REACH := 6.1               # the low vine's head reaches ~5.75 m from the middle; plus your width
+const HIGH_REACH := 5.4          # the high one rises first, so reaches ~5.0 m
 const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (AbSandSweep's)
 const HIGH_Y := 1.6              # the high sweep's line above the Lasher's feet (the Toad's tongue height)
 const STUCK := 2.0               # stuck in the floor, Exposed
@@ -26,6 +30,8 @@ const RIP := 0.45                # tearing the jaws back out
 const KNOCK_LOW := 5.0
 const KNOCK_HIGH := 3.0
 const SOIL := Color(0.36, 0.28, 0.2)
+const BITE_AT := 4.3             # the heads bite the floor this far in front, BITE_SIDE either side
+const BITE_SIDE := 0.8
 
 const CUE_LOW := preload("res://audio/sfx/enemy/vine_whip_low.wav")
 const CUE_HIGH := preload("res://audio/sfx/enemy/vine_whip_high.wav")
@@ -120,7 +126,8 @@ func process(delta: float):
 				_phase = Phase.RIP
 				_stuck_t = 0.0
 				enemy.play_anim("rip", 1.0, true)
-				FX.debris(enemy.get_parent(), _bite_point() + Vector3.UP * 0.2, SOIL, 12, 3.5, 0.14, -9.0, 0.5)
+				for side in [-1.0, 1.0]:
+					FX.debris(enemy.get_parent(), _bite_point(side) + Vector3.UP * 0.2, SOIL, 8, 3.5, 0.14, -9.0, 0.5)
 				Sfx.play_at("vine_lash", _bite_point(), -2.0, 1.15)
 		Phase.RIP:
 			_stuck_t += delta
@@ -165,7 +172,8 @@ func _bearing(pos: Vector3) -> float:
 func _in_area(pos: Vector3) -> bool:
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
-	return rel.length() <= REACH and absf(_bearing(pos)) <= W_HALF + 0.15
+	var reach := HIGH_REACH if _phase in [Phase.HIGH_WIND, Phase.HIGH] else REACH
+	return rel.length() <= reach and absf(_bearing(pos)) <= W_HALF + 0.15
 
 
 ## strike_in: the time until the edge reaches your bearing (99 when it can't).
@@ -186,9 +194,9 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 	var a1 := _edge(_t, start, sign)
 	if _phase == Phase.LOW:
 		_spray -= get_process_delta_time()
-		if _spray <= 0.0:                                # soil kicked up where the trap skims the floor
+		if _spray <= 0.0:                                # soil kicked up where the vine's head skims the floor
 			_spray = 0.05
-			var tip := enemy.global_position + _dir.rotated(Vector3.UP, a1) * 2.4
+			var tip := enemy.global_position + _dir.rotated(Vector3.UP, a1) * 5.2
 			FX.debris(enemy.get_parent(), tip + Vector3.UP * 0.15, SOIL, 3, 2.5, 0.12, -9.0, 0.4)
 	if _resolved or not enemy.player_alive():
 		return
@@ -240,11 +248,11 @@ func _high_contact(p: Player) -> void:
 		p.add_shake(0.35)
 
 
-func _bite_point() -> Vector3:
-	return enemy.floor_point() + _dir * 1.9
+func _bite_point(side: float = 0.0) -> Vector3:
+	return enemy.floor_point() + _dir * BITE_AT + _dir.cross(Vector3.UP) * BITE_SIDE * side
 
 
-## The jaws in the soil: dust, a chomp, and it is open to a string.
+## The heads in the soil: dust, a chomp, and it is open to a string.
 func _bite() -> void:
 	_phase = Phase.STUCK
 	_stuck_t = 0.0
@@ -252,12 +260,13 @@ func _bite() -> void:
 	enemy.winding = 0.0
 	enemy.strike_in = 99.0
 	enemy.play_anim("stuck", 1.0, true)
-	var at := _bite_point()
-	FX.dust_ring(enemy.get_parent(), at, 0.9)
-	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, SOIL, 16, 4.0, 0.16, -10.0, 0.55)
-	Sfx.play_at("vine_chomp", at, 3.0, 1.0)
+	for side in [-1.0, 1.0]:
+		var at := _bite_point(side)
+		FX.dust_ring(enemy.get_parent(), at, 0.7)
+		FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, SOIL, 10, 3.5, 0.14, -10.0, 0.5)
+	Sfx.play_at("vine_chomp", _bite_point(), 3.0, 1.0)
 	enemy.expose_weak(STUCK)
-	if enemy.player_alive() and enemy.distance_to_player() < 6.0:
+	if enemy.player_alive() and enemy.distance_to_player() < 8.0:
 		enemy.player.add_shake(0.25)
 
 

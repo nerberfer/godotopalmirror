@@ -18,7 +18,7 @@ const PANEL_SIZE := Vector2(464, 296)
 const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
 		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
-		["dummy", "Test Dummy"]]
+		["geodeback_boss", "Elder Geodeback (boss)"], ["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
 	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
@@ -28,7 +28,8 @@ const ENEMY_DESC := {
 	"sentry": "Rooted stone eye. Never moves; fires bolts and wide fans. Close in or break line of sight.",
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
-	"lasher": "Rooted flytrap. Up close it whips low (jump) then high (slide), then bites the floor and is open. Its snare vine yanks you in from range.",
+	"lasher": "Rooted thorn hydra. Its two vines whip low (jump) then high (slide) out to 6 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
+	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 8 plates (jump the ring after each), then burst it while it lies on its back.",
 	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }
@@ -640,6 +641,29 @@ func _build_world() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
+
+	r.add_child(_label("Boss pit: every sandbox floor ends in the fighting pit, the portcullis arena (the old hub reloads first)", 9, C_DIM))
+	var bflow := HFlowContainer.new()
+	bflow.add_theme_constant_override("h_separation", 2)
+	bflow.add_theme_constant_override("v_separation", 2)
+	r.add_child(bflow)
+	var pgo := _chip("Teleport to boss pit", C_GOLD)
+	pgo.toggle_mode = false
+	pgo.pressed.connect(func():
+		close()
+		get_tree().call_group("Dungeon", "sandbox_boss_pit", ""))
+	bflow.add_child(pgo)
+	for ek in ENEMIES:
+		if not String(ek[0]).ends_with("_boss"):
+			continue
+		var bname := String(ek[1]).replace(" (boss)", "")
+		var fb := _chip("Fight %s in the pit" % bname, C_GOLD)
+		fb.toggle_mode = false
+		fb.pressed.connect(func():
+			close()
+			get_tree().call_group("Dungeon", "sandbox_boss_pit", ek[0]))
+		fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]%s[/b]\nInto the boss pit with %s in the middle (other enemies there are removed). It wakes once you are down on the pit floor." % [bname, bname]))
+		bflow.add_child(fb)
 
 	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", 9, C_DIM))
 	var nflow := HFlowContainer.new()

@@ -52,6 +52,13 @@ const ELITE_TRAITS := {
 ## Pack enemies (scarabs) take turns: while one of the same kind is winding up or on its way in,
 ## the others don't start an attack.
 @export var takes_turns: bool = false
+## A floor boss (the Geodeback): never held, staggered or knocked up, wakes only once you're down on its floor,
+## and shows the boss bar while it fights (HUD.show_boss).
+@export var boss: bool = false
+## Attack sequences (a boss's): each is a list of ability names used in that order; one is picked at random once
+## the last has run out. Empty: abilities are picked by weight as usual.
+@export var sequences: Array = []
+var _seq: Array = []
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -382,6 +389,10 @@ func path_direction_to_player() -> Vector3:
 func pick_ability(allowed: Array[String] = []) -> String:
 	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
+	if allowed.is_empty() and not sequences.is_empty():
+		if _seq.is_empty():
+			_seq = (sequences.pick_random() as Array).duplicate()
+		allowed = [String(_seq[0])]
 	var dist := distance_to_player()
 	var sees := can_see_player()
 	var options: Array[EnemyAbility] = []
@@ -402,6 +413,8 @@ func pick_ability(allowed: Array[String] = []) -> String:
 			break
 	if not _group_clear(pick.windup):
 		return ""                                # someone else's attack lands about then: wait a moment
+	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
+		_seq.pop_front()
 	_ability_sound(pick)
 	return pick.name
 
@@ -558,6 +571,8 @@ func _floor_y() -> float:
 
 ## Each enemy type gets a way to reach you on (or come down from) platforms.
 func _add_traversal() -> void:
+	if boss:
+		return                           # a boss stays in its arena
 	var ab: EnemyAbility = null
 	var path := scene_file_path
 	if path.contains("opalbuster") or path.contains("toad_leaper"):
@@ -768,7 +783,7 @@ const YANK_SPEED := 17.0
 
 ## Grapple (Claw Hook): dragged toward `by` for up to `time` seconds.
 func yank(by: Node3D, time: float) -> void:
-	if unstoppable:
+	if unstoppable or boss:
 		return
 	_yank_by = by
 	_yank_t = time
@@ -809,7 +824,7 @@ func _poise_max() -> float:
 ## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
 ## poise and starts a fresh exchange (full poise).
 func beat_hold(time: float, cost: float, free: bool = false) -> bool:
-	if unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
+	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
 	if free:
 		_hold_cd = 0.0
@@ -849,10 +864,21 @@ func _break_free() -> void:
 
 ## Knock it up into the air (`speed` m/s upward, less for heavy enemies). Flyers ignore it.
 func launch(speed: float) -> void:
-	if unstoppable or is_dead or flying:
+	if boss or unstoppable or is_dead or flying:
 		return
 	_launch = speed * (1.0 - knockback_resist * 0.5)
 	_stun = maxf(_stun, 0.5)
+
+
+## A melee hit from the air (Player.deal_melee_hit while you're off the ground): an enemy with a "Grounded" state
+## (AbGrounded: the Crystal Wisp) is knocked out of the air, whatever it was doing.
+func air_struck() -> void:
+	if is_dead or dummy or unstoppable or state_machine == null:
+		return
+	var g = state_machine.states.get("grounded")
+	if g == null or state_machine.current_state == g or not g.has_method("can_ground") or not g.can_ground():
+		return
+	state_machine.transition_to("Grounded")
 
 
 func is_held() -> bool:
@@ -860,7 +886,7 @@ func is_held() -> bool:
 
 
 func stagger(time: float) -> void:
-	if unstoppable or is_dead:
+	if boss or unstoppable or is_dead:
 		return
 	var t := time * (1.0 - knockback_resist * 0.5) * (1.0 - _stun_resist)
 	if t <= 0.05:

@@ -72,6 +72,14 @@ const THEMES := [
 const ROUTE := ["sandstone", "grotto", "amethyst", "crypt", "frost", "ember"]
 const FLOORS_PER_ENV := 2
 const LAST_FLOOR := 12          # the run ends after this floor (a boss goes here later)
+## Floor bosses (Drayton, Dec 20 2026: "each set of 2 floors should have a boss at the end that ensures the player
+## understands certain core mechanics", each "a more complex version of an existing enemy on the floor"): the
+## environment's second floor ends in a fighting pit (RuinGraph.boss_exit) with this boss in it (Dungeon.BOSS_SCENES).
+const BOSSES := {"amethyst": "geodeback_boss"}
+
+## The boss at the end of floor f in environment `env` ("" if none).
+static func boss_for(env: String, f: int) -> String:
+	return String(BOSSES.get(env, "")) if f % FLOORS_PER_ENV == 0 else ""
 
 ## Theme index for a floor on the route.
 static func for_floor(f: int) -> int:

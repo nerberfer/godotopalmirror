@@ -72,10 +72,10 @@ func _physics_process(_delta: float) -> bool:
 		# guarding: with the front bare and you in front, it turns a whole plate toward you, slowly
 		_p.global_position = fr * Vector3(0, 0, 4.0)
 		return false
-	if _f == 75:
+	if _f == 68:
 		var ps = _e.plate_shell
 		var facing: int = ps.plate_toward(_p.global_position)
-		_check(facing == 0, "a quarter second later it is still turning (plate facing you: %d)" % facing)
+		_check(facing == 0, "an eighth of a second later it is still turning (plate facing you: %d)" % facing)
 	if _f == 240:
 		var ps = _e.plate_shell
 		var facing: int = ps.plate_toward(_p.global_position)

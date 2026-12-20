@@ -9,9 +9,10 @@
 [ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shoot.gd" id="s2"]
-[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/bolt.tscn" id="p_bolt"]
-[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/seeker.tscn" id="p_seek"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sight_lance.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_ring_saw.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shard_volley.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_grounded.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/crystal_wisp.glb" id="m_glb"]
 
@@ -38,7 +39,7 @@ body_radius = 0.4
 flying = true
 hover_height = 1.3
 shadow_size = 0.7
-anims = {"float": [0, 5, 8.0], "charge_bolt": [6, 8, 6.0], "charge_fan": [9, 11, 6.0], "charge_seeker": [12, 14, 6.0]}
+anims = {"float": [0, 5, 8.0], "charge_bolt": [6, 8, 6.0], "charge_fan": [9, 11, 6.0], "charge_seeker": [12, 14, 6.0], "sight": [6, 8, 6.0], "ring_throw": [9, 11, 6.0], "volley": [12, 14, 6.0], "open": [0, 5, 8.0], "grounded": [0, 0, 1.0], "blink_out": [0, 0, 1.0], "blink_in": [0, 0, 1.0]}
 idle_anim = "float"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -69,48 +70,17 @@ alert_state = "EnemyKite"
 [node name="EnemyKite" type="Node" parent="StateMachine"]
 script = ExtResource("s1")
 
-[node name="Bolt" type="Node" parent="StateMachine"]
+[node name="SightLance" type="Node" parent="StateMachine"]
 script = ExtResource("s2")
-min_range = 2.0
-max_range = 11.0
-cooldown = 1.8
-weight = 1.5
-windup = 0.55
-return_state = "EnemyKite"
-projectile = ExtResource("p_bolt")
-anim = "charge_bolt"
-speed = 8.0
 
-[node name="PrismFan" type="Node" parent="StateMachine"]
-script = ExtResource("s2")
-min_range = 2.0
-max_range = 9.0
-cooldown = 5.0
-weight = 1.0
-windup = 0.85
-damage_mult = 0.7
-return_state = "EnemyKite"
-projectile = ExtResource("p_bolt")
-anim = "charge_fan"
-count = 5
-spread_deg = 55.0
-speed = 6.5
+[node name="RingSaw" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
 
-[node name="Seeker" type="Node" parent="StateMachine"]
-script = ExtResource("s2")
-min_range = 4.0
-max_range = 13.0
-cooldown = 7.0
-weight = 0.8
-windup = 1.0
-damage_mult = 1.6
-return_state = "EnemyKite"
-projectile = ExtResource("p_seek")
-anim = "charge_seeker"
-speed = 3.6
-homing = 2.2
-explode_radius = 1.8
-lifetime = 5.0
+[node name="ShardVolley" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+
+[node name="Grounded" type="Node" parent="StateMachine"]
+script = ExtResource("s5")
 
 [node name="CoreLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.15)
@@ -121,8 +91,9 @@ omni_range = 2.5
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"float": "float", "charge_bolt": "charge_bolt", "charge_fan": "charge_bolt", "charge_seeker": "charge_bolt"}
-strike_at = {"charge_bolt": 0.55}
+anim_map = {"float": "float", "charge_bolt": "charge_bolt", "sight": "sight", "ring_throw": "ring_throw", "volley": "volley", "open": "open", "grounded": "grounded", "blink_out": "blink_out", "blink_in": "blink_in"}
+strike_at = {"charge_bolt": 0.55, "sight": 1.2, "ring_throw": 1.2, "volley": 1.2}
+one_shots = Array[String](["grounded", "blink_out", "blink_in"])
 forward = Vector3(0, 0, 1)
 face_travel = false
 drag_prefix = "T"

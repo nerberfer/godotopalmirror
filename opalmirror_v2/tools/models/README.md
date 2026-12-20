@@ -38,15 +38,22 @@ Not wired into the game yet; the sprites are still what spawns.
 # Vine Lasher (Grotto, floors 3-4)
 
 - `vine_rig.py` (Dec 20 2026; needs scipy): writes `assets/models/enemies/vine_lasher.glb` from sprite frame 0, at the sprite's
-  size (about 3 m tall, origin on the floor). A flytrap: two lobes hinged at the back (`Upper`, `Lower` under `Head`), their
-  skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows toward the throat,
-  interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`), the bud on its branch (`B0`, `B1`), four
-  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `whip_l`/`whip_r` (the High-low
-  whip, starting on your left/right: coil low, the low sweep from 1.2 s, rear up, the high snap from 2.52 s, the bite
-  into the floor at 3.09 s; the yaw is S0's twist; `W_*` mirror `AbVineWhip`), `stuck` (jaws in the soil, heaving),
-  `rip` (tears free), `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
-  pulls it under). The lobes are built at their rest opening (`REST_OPEN`), so clip rotations are offsets from it.
-  `glb_kit.Material.emissive_img` gives a material an emission map of its own (the throat glow).
+  size (about 3 m tall, origin on the floor). The Thorn hydra: a flytrap with two lobes hinged at the back (`Upper`, `Lower`
+  under `Head`), their skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows
+  toward the throat, interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`) with leaves, the bud on
+  its branch (`B0`, `B1`), four arched root legs (`L<i>_0..2`), a mossy soil mound with broad leaves, and two barbed whip
+  vines (`W0_0..9` on the right/+X, `W1_0..9` on the left, bound straight out along `VINE_AZ`, `VINE_SEG` apart) with
+  hooked thorns, leaf tufts and a lesser trap on each end (`W<v>U`/`W<v>L` jaws; `mini_trap`). Vine poses are built with
+  `vp`/`vine_q` (per joint inward/pitch/world yaw, mirrored per vine). Clips `idle` (sway, one hungry snap, the vines coiled
+  and slithering), `whip_l`/`whip_r` (the High-low whip, starting on your left/right: the low vine winds back and sweeps the
+  floor from 1.2 s while the other rears, the high snap from 2.52 s, both heads bite the floor at 3.09 s; `W_*` mirror
+  `AbVineWhip`), `stuck` (heads in the soil, heaving), `rip` (tears free), `latch_0`/`latch_1` (that vine cocks into an S
+  and thrusts out at `L_STRIKE` 1.2 s; in game `VineReach` stretches it the rest of the way to the head, then it coils),
+  `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow pulls it under). The lobes are built at their rest
+  opening (`REST_OPEN`), so clip rotations are offsets from it. `glb_kit.Material.emissive_img` gives a material an
+  emission map of its own (the throat glow). `vine_lasher(extra)` takes a hook that adds parts before binding.
+- `vine_concepts.py`: the three directions Drayton chose from (a thorn hydra, a strangler bloom, a root warden), as
+  `vine_lasher_<a|b|c>.glb` blockouts in a folder you give it (not the game's assets).
 
 # Arcanist hands and staffs
 
@@ -64,8 +71,10 @@ Not wired into the game yet; the sprites are still what spawns.
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
 `EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
-so its clip can crumble them one at a time; the toad's and the
-puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
+so its clip can crumble them one at a time; `crack_seams` paints dark stone cracks along about half the seams, and
+each block has an invisible `Shell<Block>` box that only carries the outline. The toad's and the
+puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
+The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in CLAUDE.md.
 
 # Opalbuster (Amethyst, floors 5-6)
 
@@ -96,15 +105,21 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
   and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
   `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
-  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  turn opposite ways) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
+  no clip keys them: the Shard volley hides and regrows them), a crown of spires
   (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
   `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
   rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
-  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
-  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
-  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
-  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
-  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips (every one keys every rigid
+  node, `full()`, so no clip leaves a pose behind): `float`; `sight` (the Sight lance: rings upright round the eye like a
+  gunsight, spinning, stopping dead at LANCE_LOCK 0.9 s, fire at LANCE_FIRE 1.2 s); `ring_throw` (the outer ring tips flat,
+  is drawn back to the side and flung at RING_THROW 1.2 s); `volley` (rings half up and whirling, a recoil at each of
+  VOLLEY_SHOTS 1.2/1.6/2.0 s); `open` (the Exposed pose: the volley's regrow); `grounded` (2.4 s: tumbles onto its side,
+  lies dazed, rights itself from GROUND_RIGHT 1.9 s); `blink_out`/`blink_in` (eye shut, rings folded flat); `die`;
+  `charge_bolt` (unused). The game's attack timings mirror these constants (`ab_sight_lance.gd`, `ab_ring_saw.gd`,
+  `ab_shard_volley.gd`, `ab_grounded.gd`, `ab_blink.gd`). Wired in `crystal_wisp.tscn` (`death_end` "dry"), with a pink
+  `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=1.6 QA_DIST=6 QA_FORCE=SightLance`
+  (or RingSaw, ShardVolley, Grounded, Traverse).
 
 # Geodeback (Amethyst, floors 5-6)
 
@@ -118,3 +133,20 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
   "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
   `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).
+- For the Elder Geodeback boss (`geodeback_boss.tscn`, same glb at `model_scale` 1.15): a `Plastron` (the belly: stone
+  slabs with wide glowing cracks and the bare heart in the middle) and clips `shell` (shut in, still), `shell_shake`
+  (about to burst out), `flip` (pops up, turns over and lands on its back at 0.78 s), `flipped` (on its back, legs
+  pedalling, tipped `FLIP_TIP` so the belly faces the player), `right` (rocks and heaves back over, lands at 0.98 s),
+  `die_flipped`. `pose(carry=1)` lifts the feet off the floor with the body (they wave in its frame). Shots of the fight:
+  `tools/qa/boss_shot.gd`.
+- Face and textures (Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
+  over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
+  with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows
+  (a scowl) over glowing slit-pupil eyes (`EYES`, `EYE_R`, in carved sockets with dark lids), nostrils; the lower beak is
+  `JawMesh` on the Jaw bone (its top is the mouth's inside, `geo_mouth`), and the throat under the beak's edge is
+  weighted to the Jaw too, so the mouth opens without a gap. (Never name a mesh like a bone: a mesh called `Jaw` took the
+  bone's place in the skin.) Textures are drawn smooth and finer: `glb_kit.PX_PER_M` 80 here and `smooth_tex` (filtered,
+  mipmapped), soft value noise (`smooth_noise`) mapped along the sprite's palettes (`palette_map`) with drawn detail:
+  domed scales with soft seams, stone with grain, pits, hairline cracks (`crack_mask`) and amethyst glints, streaked horn.
+  Each shell plate is projected along its own normal (`pm` in `build_plates`) so its stone runs on across its triangles,
+  and the plates are smooth-shaded, rounded stones. Before/after: `/mnt/project-files/geodeback-redesign/face_textures_before_after.png`.
