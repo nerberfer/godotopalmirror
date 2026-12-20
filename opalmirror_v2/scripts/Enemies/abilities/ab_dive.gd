@@ -4,7 +4,9 @@ class_name AbDive
 ##   WINDUP (WIND_QUICK 0.9 s): stops in the air, wings flared, buzzing up in pitch
 ##          (scarab_buzz), still turning to follow you.
 ##   DIVE:  rams in a straight line through where you stood when it committed. Dash or slide
-##          through it on contact or out of its path. Walking clear gives no counter.
+##          out of its path to counter. Running into it (a dash or slide through it included)
+##          always hurts (Drayton, Dec 20 2026: a slide into the dive dodged it). Walking clear
+##          gives no counter.
 ##   SKID:  it overshoots and skids along low, at chest height, for SKID_TIME: open to a string
 ##          (hops across the pack count as one string). A counter's free hold keeps it there.
 ##   RISE:  climbs back up to rejoin the swarm.
@@ -29,7 +31,7 @@ var _skid_v := Vector3.ZERO
 
 
 func _init() -> void:
-	dodged_by = ["dash", "slide"]
+	dodged_by = []      # no contact dodge: touching the diving scarab hurts, even mid-dash
 	windup = WIND_QUICK
 
 func enter():
