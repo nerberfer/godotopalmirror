@@ -37,6 +37,12 @@ class_name EnemyModel
 @export var turn_speed := 5.0
 ## Top turning speed in rad/s (0: none), for heavy enemies you can circle round (the Geodeback).
 @export var max_turn := 0.0
+## A part whose +Y is where the mouth points (the Burrower's `Maw`): while one of `aim_clips` plays, the model
+## turns so that it points straight at you, not just its front (Drayton, Dec 20 2026: the Burrower's head sits off
+## to one side of its middle, so facing you with its front left the mouth looking past you).
+@export var aim_part := ""
+@export var aim_clips: Array[String] = []
+var _aim: Node3D = null
 ## Seconds to blend from one clip into the next.
 @export var blend_time := 0.12
 ## Clips to swap while the enemy is travelling, e.g. {"idle": "slither"}: the game plays one anim ("walk") whether
@@ -276,6 +282,8 @@ func _ready() -> void:
 		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
 		(sprite as GeometryInstance3D).transparency = 1.0
 		(sprite as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if aim_part != "":
+		_aim = _model.find_child(aim_part, true, false) as Node3D
 	_face(true, 0.0)
 	_box = _bounds()
 	for nm in ground_parts:
@@ -919,10 +927,15 @@ func _face(snap: bool, delta: float) -> void:
 		d = enemy.velocity               # travelling (and above ground): head the way it goes
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
+	var aiming := false
+	if _aim and not (lock is Vector3 and lock != Vector3.ZERO) and fwd == forward and ap and aim_clips.has(String(ap.current_animation)):
+		aiming = true
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
 	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
+	if aiming:
+		want = _aim_yaw(want)
 	var r := _model.rotation
 	if snap:
 		r.y = want
@@ -932,6 +945,28 @@ func _face(snap: bool, delta: float) -> void:
 			to = r.y + clampf(angle_difference(r.y, to), -max_turn * delta, max_turn * delta)
 		r.y = to
 	_model.rotation = r
+
+
+## The model yaw that points the aim part's mouth at the player, from `want` (its front at the player): the part's
+## place and heading in the model as this frame of the clip has them, turned until its line runs through you.
+func _aim_yaw(want: float) -> float:
+	var player := enemy.get("player") as Node3D
+	if player == null:
+		return want
+	var local := _model.transform.affine_inverse() * (global_transform.affine_inverse() * _aim.global_transform)
+	var h := local.origin * _model.scale.x + _model.position
+	var m := local.basis.y
+	m.y = 0.0
+	if m.length() < 0.05:
+		return want
+	var p := enemy.global_transform.affine_inverse() * player.global_position
+	var yaw := want
+	for i in 3:
+		var b := Basis(Vector3.UP, yaw)
+		var to := p - b * h
+		var mr := b * m
+		yaw += angle_difference(atan2(mr.x, mr.z), atan2(to.x, to.z))
+	return want + clampf(angle_difference(want, yaw), -1.2, 1.2)
 
 
 func _paint(force: bool = false) -> void:

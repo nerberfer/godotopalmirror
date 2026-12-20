@@ -1,27 +1,29 @@
 extends EnemyAbility
 class_name AbVineWhip
 ## VINE LASHER - High-low whip (Drayton, Dec 20 2026, picked from three directions for the redesign), thrown by
-## its two whip vines (the Thorn hydra model: each vine about 5.7 m with a lesser trap on its end).
-## A committed pair, then an opening:
-##   1. LOW  - the vine on the start side winds back along the floor (WIND_STD, `vine_whip_low`: a creak bending
-##             down) while the other rears up on the far side, then the low vine skims the floor across the front
-##             (W_HALF either side, out to REACH): jump it to counter.
-##   2. HIGH - the reared vine snaps back across at head height (WIND_QUICK later, `vine_whip_high`: the creak
-##             bending up; HIGH_Y, out to HIGH_REACH): slide or crouch under it to counter.
-##   3. BITE - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck, Exposed, for
-##             STUCK s (longer while you hold it), then rips them free.
-## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). The vines reach far
-## enough that the plant starts this whenever you are within max_range (5 m); running back out of reach in the
-## wind-up avoids it but gives nothing, and the Snare covers the range past it. The Toad teaches each half alone (low swipe: jump, high tongue: duck); this
-## asks for both, a beat apart. The model's clips (`whip_l`/`whip_r`, `stuck`, `rip`; vine_rig.py) follow
-## this timeline: keep W_* there in step with the constants here.
+## its two whip vines (the Thorn hydra model: each vine about 6.7 m with a lesser trap on its end). Its close attack:
+## the plant starts it whenever you are within max_range (6.5 m). A committed pair, then an opening:
+##   1. FIRST  - the vine on the start side winds up alone (WIND_STD) and sweeps across the front. Which height comes
+##               first is random (Drayton: "swap up which height it hits with first"):
+##               low  - it lies flat and scrapes the floor, kicking up soil, while the plant crouches down at the floor
+##                      (`vine_whip_low`: a creak bending down); the sweep skims the floor out to REACH: jump it.
+##               high - it rears up tall, head shaking, while the plant stretches up (`vine_whip_high`: the creak
+##                      bending up); the sweep snaps across at head height (HIGH_Y, out to HIGH_REACH): slide under.
+##   2. SECOND - the other vine winds up at the other height on the far side (WIND_QUICK) and sweeps back.
+##   3. BITE   - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck, Exposed, for
+##               STUCK s (longer while you hold it), then rips them free.
+## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). Running back out of
+## reach early in the wind-up avoids it but gives nothing; the Latch covers the range past it. The Toad teaches each
+## height alone (low swipe: jump, high tongue: duck); this asks for both, a beat apart, in either order. The model's
+## clips (`whip_l`/`whip_r` low first, `whip_hl`/`whip_hr` high first, `stuck`, `rip`; vine_rig.py) follow this
+## timeline: keep W_* there in step with the constants here.
 
 const SWEEP := 0.42              # each sweep (vine_rig.W_SWEEP)
-const HIGH_WIND := WIND_QUICK    # low sweep's end to the high one's start (vine_rig.W_HIGH)
-const BITE_GAP := 0.15           # high sweep's end to the jaws in the soil (vine_rig.W_BITE)
+const SECOND_WIND := WIND_QUICK  # first sweep's end to the second one's start (vine_rig.W_HIGH)
+const BITE_GAP := 0.15           # second sweep's end to the jaws in the soil (vine_rig.W_BITE)
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
-const REACH := 6.1               # the low vine's head reaches ~5.75 m from the middle; plus your width
-const HIGH_REACH := 5.4          # the high one rises first, so reaches ~5.0 m
+const REACH := 7.0               # the low vine's head reaches ~6.7 m from the middle; plus your width
+const HIGH_REACH := 6.4          # the high one rises first, so reaches ~6.1 m
 const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (AbSandSweep's)
 const HIGH_Y := 1.6              # the high sweep's line above the Lasher's feet (the Toad's tongue height)
 const STUCK := 2.0               # stuck in the floor, Exposed
@@ -30,17 +32,22 @@ const RIP := 0.45                # tearing the jaws back out
 const KNOCK_LOW := 5.0
 const KNOCK_HIGH := 3.0
 const SOIL := Color(0.36, 0.28, 0.2)
-const BITE_AT := 4.3             # the heads bite the floor this far in front, BITE_SIDE either side
-const BITE_SIDE := 0.8
+const BITE_AT := 5.8             # the heads bite the floor this far in front, BITE_SIDE either side (vine_rig.v_bite)
+const BITE_SIDE := 1.1
 
+# each height's creak, at the first wind-up's length and the second's
 const CUE_LOW := preload("res://audio/sfx/enemy/vine_whip_low.wav")
+const CUE_LOW_QUICK := preload("res://audio/sfx/enemy/vine_whip_low_q.wav")
 const CUE_HIGH := preload("res://audio/sfx/enemy/vine_whip_high.wav")
+const CUE_HIGH_LONG := preload("res://audio/sfx/enemy/vine_whip_high_l.wav")
 
-enum Phase { LOW_WIND, LOW, HIGH_WIND, HIGH, BITE, STUCK, RIP }
+enum Phase { FIRST_WIND, FIRST, SECOND_WIND, SECOND, BITE, STUCK, RIP }
 
-var _phase := Phase.LOW_WIND
+var _phase := Phase.FIRST_WIND
 var _t := 0.0                    # time since the attack started
-var _side := 1.0                 # +1: the low sweep starts on your right (`whip_r`), -1 on your left
+var _side := 1.0                 # +1: the first sweep starts on your right (`whip_r`), -1 on your left
+var _high_first := false         # the first sweep is the high one
+var _scrape := 0.0
 var _dir := Vector3.FORWARD      # locked aim
 var _locked := false
 var _resolved := false           # this sweep has met you (hit, dodged or evaded)
@@ -49,8 +56,8 @@ var _stuck_time := 0.0
 var _spray := 0.0
 
 # the timeline, from enter()
-var _t_low := 0.0
-var _t_high := 0.0
+var _t_first := 0.0
+var _t_second := 0.0
 var _t_bite := 0.0
 
 
@@ -63,19 +70,30 @@ func _init() -> void:
 func enter():
 	enemy.stop()
 	_side = 1.0 if randf() < 0.5 else -1.0
+	_high_first = randf() < 0.5
 	_t = 0.0
-	_t_low = windup
-	_t_high = _t_low + SWEEP + HIGH_WIND
-	_t_bite = _t_high + SWEEP + BITE_GAP
-	_phase = Phase.LOW_WIND
+	_t_first = windup
+	_t_second = _t_first + SWEEP + SECOND_WIND
+	_t_bite = _t_second + SWEEP + BITE_GAP
+	_phase = Phase.FIRST_WIND
 	_locked = false
 	_resolved = false
 	_stuck_t = 0.0
 	_stuck_time = 0.0
-	dodged_by = ["jump"]
+	_scrape = 0.0
+	dodged_by = [_move_for(_high_first)]
 	enemy.telegraph(windup)
-	enemy.play_attack_anim("whip_r" if _side > 0.0 else "whip_l", windup)
-	play_cue(CUE_LOW, -4.0)
+	enemy.play_attack_anim(("whip_h" if _high_first else "whip_") + ("r" if _side > 0.0 else "l"), windup)
+	play_cue(CUE_HIGH_LONG if _high_first else CUE_LOW, -5.0 if _high_first else -4.0)
+
+
+func _move_for(high: bool) -> String:
+	return "slide" if high else "jump"
+
+
+## Is the sweep now (or being wound up) the high one?
+func _high_now() -> bool:
+	return _high_first == (_phase <= Phase.FIRST)
 
 
 func physics_process(_delta: float):
@@ -91,28 +109,30 @@ func process(delta: float):
 	# the clip is timed to this: keep `winding` up until the bite lands so a hold never slows it
 	enemy.winding = maxf(_t_bite - _t, 0.0) if _phase < Phase.STUCK else 0.0
 	match _phase:
-		Phase.LOW_WIND:
-			_aim(_t_low)
-			if _t >= _t_low:
-				_start_sweep(Phase.LOW)
-		Phase.LOW:
-			_sweep(prev, _t_low, -_side)
-			if _t >= _t_low + SWEEP:
-				_phase = Phase.HIGH_WIND
+		Phase.FIRST_WIND:
+			_aim(_t_first)
+			_wind_tell(delta, _t / _t_first)
+			if _t >= _t_first:
+				_start_sweep(Phase.FIRST)
+		Phase.FIRST:
+			_sweep(prev, _t_first, -_side)
+			if _t >= _t_first + SWEEP:
+				_phase = Phase.SECOND_WIND
 				_locked = false
 				_resolved = false
-				dodged_by = ["slide"]
-				enemy.face_lock = Vector3.ZERO           # turns with you while it rears up
-				enemy.telegraph(_t_high - _t)
+				dodged_by = [_move_for(not _high_first)]
+				enemy.face_lock = Vector3.ZERO           # turns with you while the other vine winds up
+				enemy.telegraph(_t_second - _t)
 				enemy.winding = maxf(_t_bite - _t, 0.0)
-				play_cue(CUE_HIGH, -7.0)
-		Phase.HIGH_WIND:
-			_aim(_t_high)
-			if _t >= _t_high:
-				_start_sweep(Phase.HIGH)
-		Phase.HIGH:
-			_sweep(prev, _t_high, _side)
-			if _t >= _t_high + SWEEP:
+				play_cue(CUE_LOW_QUICK if _high_first else CUE_HIGH, -4.0 if _high_first else -7.0)
+		Phase.SECOND_WIND:
+			_aim(_t_second)
+			_wind_tell(delta, (_t - _t_first - SWEEP) / SECOND_WIND)
+			if _t >= _t_second:
+				_start_sweep(Phase.SECOND)
+		Phase.SECOND:
+			_sweep(prev, _t_second, _side)
+			if _t >= _t_second + SWEEP:
 				_phase = Phase.BITE
 				enemy.strike_in = 99.0
 		Phase.BITE:
@@ -135,6 +155,38 @@ func process(delta: float):
 				finish()
 
 
+## The wind-up's tell beyond the pose (the plant crouches for low, stretches for high, vine_rig.crouch/rise): a low
+## vine scrapes the floor where its head lies, kicking up soil, faster as the sweep nears; a high one sheds leaves.
+func _wind_tell(delta: float, u: float) -> void:
+	_scrape -= delta
+	if _scrape > 0.0 or u < 0.15:
+		return
+	_scrape = lerpf(0.16, 0.05, clampf(u, 0.0, 1.0))
+	var first := _phase == Phase.FIRST_WIND
+	var vine := (0 if _side > 0.0 else 1) if first else (1 if _side > 0.0 else 0)
+	var head := _vine_head(vine)
+	if head == Vector3.INF:
+		return
+	if _high_now():
+		FX.puffs(enemy.get_parent(), head, Color(0.45, 0.55, 0.22, 0.7), 2, 0.6, 0.12)
+	else:
+		var at := Vector3(head.x, enemy.floor_point().y + 0.1, head.z)
+		FX.debris(enemy.get_parent(), at, SOIL, 3, 2.2, 0.11, -9.0, 0.35)
+		if randf() < 0.5:
+			FX.puffs(enemy.get_parent(), at, Color(SOIL, 0.6), 1, 0.8, 0.2)
+
+
+## The world position of a vine's head (the bone carrying its lesser trap), or INF without a model.
+func _vine_head(v: int) -> Vector3:
+	if enemy.model == null:
+		return Vector3.INF
+	for sk in enemy.model.find_children("*", "Skeleton3D", true, false):
+		var b: int = (sk as Skeleton3D).find_bone("W%d_9" % v)
+		if b >= 0:
+			return (sk as Skeleton3D).global_transform * (sk as Skeleton3D).get_bone_global_pose(b).origin
+	return Vector3.INF
+
+
 ## Before the lock the sweep turns with you; DODGE_TIME before it comes it locks, and the model faces it.
 func _aim(sweep_at: float) -> void:
 	if not _locked:
@@ -144,7 +196,7 @@ func _aim(sweep_at: float) -> void:
 		if _t >= sweep_at - MeleeCombo.DODGE_TIME:
 			_locked = true
 			enemy.face_lock = _dir
-	_track(sweep_at, -_side if _phase == Phase.LOW_WIND else _side)
+	_track(sweep_at, -_side if _phase == Phase.FIRST_WIND else _side)
 
 
 func _start_sweep(phase: Phase) -> void:
@@ -154,7 +206,7 @@ func _start_sweep(phase: Phase) -> void:
 		_locked = true
 		enemy.face_lock = _dir
 	_spray = 0.0
-	Sfx.play_at("whoosh_heavy", enemy.center(), 0.0, 1.05 if phase == Phase.LOW else 1.2)
+	Sfx.play_at("whoosh_heavy", enemy.center(), 0.0, 1.2 if _high_now() else 1.05)
 
 
 ## The edge's angle from the locked aim, `sign` the way it travels: from -sign * W_HALF to +sign * W_HALF.
@@ -172,7 +224,7 @@ func _bearing(pos: Vector3) -> float:
 func _in_area(pos: Vector3) -> bool:
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
-	var reach := HIGH_REACH if _phase in [Phase.HIGH_WIND, Phase.HIGH] else REACH
+	var reach := HIGH_REACH if _high_now() else REACH
 	return rel.length() <= reach and absf(_bearing(pos)) <= W_HALF + 0.15
 
 
@@ -192,11 +244,11 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 	_track(start, sign)
 	var a0 := _edge(prev, start, sign)
 	var a1 := _edge(_t, start, sign)
-	if _phase == Phase.LOW:
+	if not _high_now():
 		_spray -= get_process_delta_time()
 		if _spray <= 0.0:                                # soil kicked up where the vine's head skims the floor
 			_spray = 0.05
-			var tip := enemy.global_position + _dir.rotated(Vector3.UP, a1) * 5.2
+			var tip := enemy.global_position + _dir.rotated(Vector3.UP, a1) * 6.4
 			FX.debris(enemy.get_parent(), tip + Vector3.UP * 0.15, SOIL, 3, 2.5, 0.12, -9.0, 0.4)
 	if _resolved or not enemy.player_alive():
 		return
@@ -218,7 +270,7 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 	enemy.strike_in = 99.0
 	if evading:
 		p.melee.try_evade()
-	elif _phase == Phase.LOW:
+	elif not _high_now():
 		_low_contact(p)
 	else:
 		_high_contact(p)
