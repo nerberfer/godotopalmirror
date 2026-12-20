@@ -10,6 +10,10 @@ extends RefCounted
 const COMMIT_EXT := ["gd", "uid", "tscn", "tres", "gdshader", "json", "cfg", "txt", "md", "py"]
 const SKIP_PREFIX := [".godot/", ".claude_reports/", "builds/"]
 const PROTECTED := ["main", "master", "playtest", "HEAD"]
+## Files outside the project folder that are committed too, relative to the repository root.
+## CLAUDE.md sits there, and Claude updates it alongside the code (Dec 20 2026: a note left behind
+## by a console commit stayed as an uncommitted change).
+const ROOT_FILES := ["CLAUDE.md"]
 
 var git := ""        # path to git.exe ("" = not found)
 var root := ""       # the project folder (opalmirror_v2), absolute, with "/"
@@ -20,14 +24,18 @@ func _init(configured := "") -> void:
 	git = find_git(configured)
 
 
-## Files to commit: changed, added or deleted text files in the project folder, as paths relative
-## to it. Returns {"files": [...], "skipped": [...], "error": ""}.
+## Files to commit: changed, added or deleted text files in the project folder (and ROOT_FILES), as
+## paths relative to it. Returns {"files": [...], "skipped": [...], "error": ""}.
 func pending() -> Dictionary:
-	var r := _git(["-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", "."])
+	var top: Array = []
+	for f in ROOT_FILES:
+		top.append(":(top)" + f)
+	var r := _git(["-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", "."] + top)
 	if r.code != 0:
 		return {"files": [], "skipped": [], "error": r.out}
 	# porcelain paths are relative to the repository root; ours are relative to the project folder
 	var prefix: String = _git(["rev-parse", "--show-prefix"]).out.strip_edges()
+	var up := "../".repeat(prefix.count("/"))
 	var files: Array = []
 	var skipped: Array = []
 	for line in r.out.split("\n"):
@@ -36,6 +44,9 @@ func pending() -> Dictionary:
 		var p: String = line.substr(3).strip_edges().trim_prefix("\"").trim_suffix("\"")
 		if " -> " in p:
 			p = p.get_slice(" -> ", 1)
+		if p in ROOT_FILES:
+			files.append(up + p)
+			continue
 		p = p.trim_prefix(prefix)
 		if _committable(p):
 			files.append(p)
