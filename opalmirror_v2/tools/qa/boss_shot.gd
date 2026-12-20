@@ -1,7 +1,7 @@
 extends SceneTree
 ## The Geodeback boss's shell phase in game, scripted: armoured, shut in its shell, a plate breaking (the spin and its
 ## ring), most of the shell gone, the flip, on its back (Exposed, the boss bar gold) and righting itself. The player
-## stands QA_DIST m away (default 5) looking at it. Shots go to QA_OUT (default /tmp/boss_shots/).
+## stands QA_DIST m away (default 5) looking at it (QA_PIT=1: in the sandbox's boss pit). Shots go to QA_OUT (default /tmp/boss_shots/).
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 -s tools/qa/boss_shot.gd
 var _f := 0
 var _game = null
@@ -31,7 +31,10 @@ func _physics_process(_delta: float) -> bool:
 		for n in get_nodes_in_group("Enemy"):
 			n.remove_from_group("Enemy")
 			n.queue_free()
-		get_first_node_in_group("Dungeon").sandbox_spawn("geodeback_boss", [])
+		if OS.get_environment("QA_PIT") != "":          # in the sandbox's boss pit (F1 World: Boss pit)
+			get_first_node_in_group("Dungeon").sandbox_boss_pit("geodeback_boss")
+		else:
+			get_first_node_in_group("Dungeon").sandbox_spawn("geodeback_boss", [])
 		return false
 	if _f < 56:
 		return false

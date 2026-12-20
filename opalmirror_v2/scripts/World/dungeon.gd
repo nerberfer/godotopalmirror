@@ -1822,7 +1822,9 @@ func _ready_ruin() -> void:
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
 	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num)
-	ruin.boss_exit = _boss != "" or Game.get_meta("boss_floor_test", false)
+	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
+	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
+	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
 	if Game.replay_seed >= 0:
 		seed_v = Game.replay_seed     # dev: rebuild this floor (Game.replay_floor)
@@ -1912,7 +1914,7 @@ func _ready_ruin() -> void:
 	hud.setup_ruin_minimap(ruin, null, true)
 	for i in ruin.spaces.size():
 		var sp: Dictionary = ruin.spaces[i]
-		if sp.purpose != "fight":
+		if sp.purpose != "fight" or i == ruin.exit:      # (the boss pit stays empty)
 			continue
 		for k in 2:
 			var spot := _clear_spot(sp.center, float(sp.radius) * 0.6, sp.center.y + 1.5)
@@ -1922,6 +1924,10 @@ func _ready_ruin() -> void:
 			entities.add_child(e)
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
+	if Game.has_meta("sandbox_pit_boss"):                # asked for from the old hub, which has no pit
+		var want := String(Game.get_meta("sandbox_pit_boss"))
+		Game.remove_meta("sandbox_pit_boss")
+		sandbox_boss_pit(want)
 
 
 ## The ground under a point: cast down from `from_y` (below any ceiling) and return where it
@@ -2145,19 +2151,61 @@ func _ruin_floor_content() -> void:
 
 
 ## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander).
-func _spawn_boss() -> void:
+## F1 (sandbox): into the floor's boss pit (the last room, behind its portcullis), standing on its floor a few
+## metres in from the way in and looking at its middle; with `kind` (a BOSS_SCENES key) that boss is put in the
+## middle too, and any other enemy in the pit removed. The old test hub has no pit: it reloads as a new-generator
+## sandbox first.
+func sandbox_boss_pit(kind: String = "") -> void:
+	if ruin == null:
+		Game.sandbox_ruin = true
+		Game.sandbox_great = ""
+		Game.set_meta("sandbox_pit_boss", kind)
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+		return
+	var sp: Dictionary = ruin.spaces[ruin.exit]
+	var c: Vector3 = sp.center
+	var floor_y: float = c.y + float(sp.get("tier_h", 0.0)) + 1.5
+	var way_in: Vector3 = Vector3(sp.doors[0].pos) - c if not sp.doors.is_empty() else Vector3.FORWARD
+	way_in.y = 0.0
+	way_in = way_in.normalized() if way_in.length() > 0.1 else Vector3.FORWARD
+	var spot := Vector3.INF
+	for f: float in [0.6, 0.5, 0.4, 0.3]:
+		spot = _clear_spot(c + way_in * float(sp.radius) * f, 1.5, floor_y, 0.8)
+		if spot != Vector3.INF:
+			break
+	if spot == Vector3.INF:
+		spot = _room_spot(ruin.exit, 0.8, 0.6)
+	if spot == Vector3.INF:
+		spot = c
+	if kind != "":
+		for n in get_tree().get_nodes_in_group("Enemy"):
+			var o := n as Enemy
+			if o and not o.is_dead and Vector2(o.global_position.x - c.x, o.global_position.z - c.z).length() < float(sp.radius) + 2.0:
+				o.remove_from_group("Enemy")
+				o.queue_free()
+		_spawn_boss(kind)
+	player.global_position = spot + Vector3.UP * 1.1
+	player.velocity = Vector3.ZERO
+	var to := c - spot
+	player.rotation.y = atan2(-to.x, -to.z)               # (-Z forward: looking at the middle)
+
+
+func _spawn_boss(kind: String = "") -> void:
+	if kind == "":
+		kind = _boss
 	var spot := _room_spot(ruin.exit, 2.0, 0.25)
 	if spot == Vector3.INF:
 		spot = _room_spot(ruin.exit, 1.5, 0.5)
 	if spot == Vector3.INF:
 		spot = ruin.spaces[ruin.exit].center
-	var e: Enemy = BOSS_SCENES[_boss].instantiate()
+	var e: Enemy = BOSS_SCENES[kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	if _portal:
 		var to: Vector3 = _portal.global_position - spot
 		e.rotation.y = atan2(to.x, to.z) + PI         # its back to the mirror, facing the room
-	register_enemy(e, true)
+	register_enemy(e, not Game.sandbox)
 	_taken.append(spot)
 
 
