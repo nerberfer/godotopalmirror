@@ -1103,4 +1103,4 @@ func _drop_loot() -> void:
 func _spawn_puff() -> void:
 	if model:
 		return                  # a 3D model plays its own death (EnemyModel)
-	FX.burst(get_parent(), center(), Color(0.85, 0.95, 1.0), 24, 3.5)
+	FX.puffs(get_parent(), center(), Color(0.85, 0.95, 1.0), 24, 3.5)

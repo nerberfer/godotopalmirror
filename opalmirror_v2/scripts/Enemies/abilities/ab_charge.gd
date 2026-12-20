@@ -71,6 +71,6 @@ func _crash() -> void:
 	enemy.damage_taken_mult = 1.5          # punish window
 	enemy.calm(0.1)
 	enemy.play_anim("stunned", 1.0, true)
-	FX.burst(enemy.get_parent(), enemy.center() + _dir * enemy.body_radius, Color(0.75, 0.75, 0.8), 18, 4.0)
+	FX.debris(enemy.get_parent(), enemy.center() + _dir * enemy.body_radius, Color(0.75, 0.75, 0.8), 18, 4.0)
 	if enemy.player and enemy.distance_to_player() < 12.0:
 		enemy.player.add_shake(0.5)

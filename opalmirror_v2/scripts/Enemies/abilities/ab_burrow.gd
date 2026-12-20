@@ -125,7 +125,7 @@ func _erupt() -> void:
 	enemy.expose_weak(EXPOSE)
 	enemy.calm()
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), erupt_radius)
-	FX.burst(enemy.get_parent(), enemy.floor_point() + Vector3.UP * 0.3, Color(0.55, 0.45, 0.32), 26, 5.0)
+	FX.debris(enemy.get_parent(), enemy.floor_point() + Vector3.UP * 0.3, Color(0.55, 0.45, 0.32), 26, 5.0)
 	if not enemy.player_alive():
 		return
 	var p := enemy.player

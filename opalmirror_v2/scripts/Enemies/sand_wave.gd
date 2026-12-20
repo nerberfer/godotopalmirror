@@ -64,14 +64,7 @@ func _ready() -> void:
 	_body.scale = Vector3(1.0, 0.01, 1.0)
 	add_child(_body)
 	_spray = CPUParticles3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.14, 0.14)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.vertex_color_use_as_albedo = true
-	quad.material = mat
-	_spray.mesh = quad
+	FX.shape(_spray, FX.GRAIN, 0.12)
 	_spray.amount = 48
 	_spray.lifetime = 0.55
 	_spray.local_coords = false
@@ -248,4 +241,4 @@ func _collapse() -> void:
 	_sink = 0.0
 	_spray.emitting = false
 	remove_from_group("EnemyShot")
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.3, SAND, 18, 3.0, 0.16, -9.0, 0.6)
+	FX.debris(get_parent(), global_position + Vector3.UP * 0.3, SAND, 18, 3.0, 0.16, -9.0, 0.6)

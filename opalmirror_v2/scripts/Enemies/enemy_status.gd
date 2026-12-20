@@ -256,7 +256,7 @@ func tick(delta: float) -> void:
 			_siphon_tick = TICK
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
-			FX.burst(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
+			FX.puffs(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
 	if poisoned():
 		# Numbing Venom: poison lasts twice as long on a chilled enemy
 		poison_t -= delta * (0.5 if chilled() else 1.0)
@@ -267,14 +267,14 @@ func tick(delta: float) -> void:
 			_poison_tick = every
 			var d := poison_tick()   # full tick: Flare doubles the rate
 			_dot(d, C_POISON)
-			FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
+			FX.puffs(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
 		if poison_t <= 0.0:
 			poison_stacks = 0
 	_fx_t -= delta
 	if _fx_t <= 0.0:
 		_fx_t = 0.2
 		if chilled():
-			FX.burst(e.get_parent(), e.center(), C_CHILL, 3, 0.8, 0.1, 1.0, 0.5)
+			FX.puffs(e.get_parent(), e.center(), C_CHILL, 3, 0.8, 0.1, 1.0, 0.5)
 		if charged():
 			FX.burst(e.get_parent(), e.center() + Vector3.UP * randf_range(-0.2, 0.4), C_CHARGE, 2, 2.5, 0.05, 0.0, 0.18)
 	if frozen():

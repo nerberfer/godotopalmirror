@@ -181,8 +181,7 @@ const AMBIENCE_DB := -10.0
 const AMBIENCE_FADE := 2.5
 
 ## Enemy scene name (part of it) -> what a blade sounds like hitting it.
-const HIT_MATERIAL := {"opalbuster": "hit_crystal", "geodeback": "hit_crystal", "wisp": "hit_crystal",
-	"golem": "hit_stone", "granite": "hit_stone"}
+const HIT_MATERIAL := {"opalbuster": "hit_crystal", "geodeback": "hit_crystal", "wisp": "hit_crystal"}
 
 ## Fired for every sound played (name). Used by tests/combat_harness.
 signal played(sname: String)
