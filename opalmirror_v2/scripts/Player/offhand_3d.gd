@@ -566,6 +566,7 @@ func _load(path: String, smooth := false) -> Node3D:
 		push_warning("Offhand3D: missing " + path)
 		return null
 	var n := (load(path) as PackedScene).instantiate() as Node3D
+	Outline.apply(n, ["*"] if path.begins_with(SHIELD.get_base_dir()) else [])   # shield rims had none
 	_prep(n, null, smooth)
 	return n
 

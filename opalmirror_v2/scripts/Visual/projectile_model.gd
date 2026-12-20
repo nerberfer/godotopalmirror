@@ -37,6 +37,7 @@ func _ready() -> void:
 				mat = mat.duplicate()
 				m.set_surface_override_material(i, mat)
 				_mats.append([mat, mat.albedo_color, mat.emission])
+	Outline.apply(_model)
 
 
 func _process(_delta: float) -> void:

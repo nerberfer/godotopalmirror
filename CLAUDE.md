@@ -21,6 +21,9 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - The UI is 480x270 with canvas_items stretch and aspect expand. The world renders in `scripts/Visual/world_view.gd` (a SubViewportContainer at 2x detail). Its grow direction must be END, or Godot 4.5+ pushes it into the top-left corner.
 - Since 4.5, Controls grow from their centre unless the grow direction is set.
 
+## Outline
+- One outline for everything you fight, hold or pick up (Drayton, Dec 20 2026, after an audit found the hands had a heavy line, 3D enemies a hairline that thinned with distance, and weapons and the Sand Sentry none): `Outline.apply` (`scripts/Visual/outline.gd`, `shaders/outline/outline.gdshader`) hides each .glb's baked metre-wide hull and draws its own, `Outline.WIDTH_PX` 1 pixel of the 960x540 world or viewmodel view whatever the distance, from the mesh's welded normals (skinned models keep their skin). Meshes without a baked hull get one only when asked (`add`): weapons and shield parts all, the Sentry's `EnemyModel.outline_add`. Call it right after instantiating a model, before code that walks its materials. The environment stays unlined. 2D sprite enemies and loot icons keep the black line drawn into their art. The gold Exposed outline is separate (`enemy_model.gd`). Audit and before/after: `/mnt/project-files/outline-audit/`.
+
 ## Text and font
 - The UI font is `assets/fonts/enchanted_land_opal.otf` (an edited Enchanted Land). Edits are scripted in `tools/fonts/` with fontTools.
 - `Game._fit_text_grid()` sets font oversampling to the root final-transform scale on startup and resize. Drayton, Dec 13 2026: keep the finer lettering consistent because switching to two-screen-pixel glyphs at 1080p made class descriptions harder to read.
