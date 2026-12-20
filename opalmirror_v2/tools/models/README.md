@@ -69,14 +69,18 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
 
 # Opalbuster (Amethyst, floors 5-6)
 
-- `opalbuster_rig.py` (Dec 20 2026): writes `assets/models/enemies/opalbuster.glb` after the sprite. Unlike the toad and puffer
-  it isn't projected from the art: the sprite is a faceted crystal brute, so every part is a faceted lump (the convex hull of a
-  jittered ellipsoid, needs scipy) coloured from the sprite's palette by which way each facet faces (lit lavender plate on top,
-  plum body on the sides, shadow underneath), plus six-sided crystals (the back ridge, the crown, the gauntlets of crystal rubble).
-  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the right fist), BackShard on the left
-  shoulder; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`). `fists_clear` keeps the gauntlets out of the
-  floor and `grounded` lays the death poses on it. `--check` prints the lowest foot and fist point per clip.
-- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (rips BackShard off and hurls it, release 0.85), stunned,
+- `opalbuster_rig.py` (Dec 20 2026) writes `assets/models/enemies/opalbuster.glb` from the sprite's own art (frame 0), like the toad:
+  Drayton turned down a first, faceted version ("redesign this to match the original art that was underlying it"). Each part of
+  the drawing is cut out by a polygon in sprite pixels (`POLYS`; the trunk carries on behind the head and shoulders, `TORSO_HULL`),
+  blown up like a balloon at its own depth (the trunk hunches forward with a hump behind, the head and jaw jut out, the crystal clubs
+  hang forward), wrapped with marching cubes (needs scipy and scikit-image) and painted by projecting the drawing from the front.
+  Backs take the same pixels with the face painted out, sides the drawing's own edge on that side row by row (one atlas); the
+  drawing's black outline is removed for the game's outline. Pink crystal pixels (`is_crystal`) use a glowing material.
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the left club), BackShard on the hump
+  (both cut from the left club's crystal); LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
+  drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
+  prints the lowest foot and club point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 
 # Crystal Wisp (Amethyst, floors 5-6)
