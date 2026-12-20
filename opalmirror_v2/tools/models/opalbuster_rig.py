@@ -90,12 +90,12 @@ SHARD_POLY = [(174, 140), (186, 148), (198, 156), (196, 162), (178, 160), (170, 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
     'Hips': (118, 112, 0), 'Torso': (118, 106, -2),
-    'Head': (137, 86, 12), 'Jaw': (137, 88, 18),
-    'ShoulderR': (106, 72, 2), 'ForeR': (81, 100, 9),
-    'ShoulderL': (156, 76, 2), 'ForeL': (160, 114, 9),
+    'Head': (137, 86, 20), 'Jaw': (137, 88, 26),
+    'ShoulderR': (106, 72, 10), 'ForeR': (81, 100, 15),
+    'ShoulderL': (156, 76, 10), 'ForeL': (160, 114, 15),
     'LegR': (95, 114, 0), 'ShinR': (92, 139, 5), 'FootR': (93, 171, 0),
     'LegL': (124, 114, 0), 'ShinL': (141, 143, 5), 'FootL': (132, 171, 0),
-    'BackShard': (140, 76, -24), 'HeldShard': (170, 132, 22),
+    'BackShard': (140, 74, -4), 'HeldShard': (170, 132, 26),
 }
 PARENT = {'Hips': None, 'Torso': 'Hips', 'Head': 'Torso', 'Jaw': 'Head', 'ShoulderR': 'Torso', 'ForeR': 'ShoulderR',
           'ShoulderL': 'Torso', 'ForeL': 'ShoulderL', 'BackShard': 'Torso', 'HeldShard': 'ForeL',
@@ -241,19 +241,19 @@ def build():
 
     # ---- depth: where each part sits (z0) and how far it bulges in front of and behind that
     relief = blur(luma - blur(luma, 6), 1) / 255.0 * 4.0           # painted plates and crystals, as a little relief
-    lean = 9.0 * sstep(rows, 108, 68)                               # the hunch: the upper trunk comes forward
+    lean = 16.0 * sstep(rows, 108, 66)                               # the hunch: the upper trunk comes forward
     sw = balloon(torso_mask, 26.0)
-    hump = 10.0 * sstep(rows, 56, 70) * (1 - sstep(rows, 92, 112)) * sstep(sw, 0, 14)
-    parts = {'Torso': (torso_mask, sw * 0.6 + relief, sw * 0.75 + hump, lean - 2.0, None)}
+    hump = 5.0 * sstep(rows, 56, 70) * (1 - sstep(rows, 92, 112)) * sstep(sw, 0, 14)
+    parts = {'Torso': (torso_mask, sw * 0.45 + relief, sw * 0.55 + hump, lean - 2.0, None)}
 
     def part(k, r, z0, front_extra=0.0, back_extra=0.0, rel=1.0):
         b = balloon(own[k], r)
         parts[k] = (own[k], np.maximum(b + front_extra + relief * rel, 2.0), np.maximum(b + back_extra, 2.0), z0, front)
-    part('Head', 12.0, 18.0 + 4 * sstep(rows, 60, 85), rel=1.4)
-    part('Jaw', 6.0, 23.0)
+    part('Head', 12.0, 26.0 + 4 * sstep(rows, 60, 85), rel=1.4)
+    part('Jaw', 6.0, 31.0)
     for sd in 'RL':
-        part('Shoulder' + sd, 12.0, 9.0 + 5.0 * sstep(rows, 70, 110), rel=1.2)
-        part('Fore' + sd, 11.0, 12.0, rel=1.6)
+        part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
+        part('Fore' + sd, 11.0, 16.0, rel=1.6)
         part('Leg' + sd, 9.0, 1.0 + 4.0 * sstep(rows, 116, 140))
         part('Shin' + sd, 7.0, 5.0 - 5.0 * sstep(rows, 140, 168))
         part('Foot' + sd, 7.0, 4.0, front_extra=9.0 * sstep(rows, 168, 178), back_extra=2.0)
