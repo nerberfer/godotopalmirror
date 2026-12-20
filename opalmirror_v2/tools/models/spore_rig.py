@@ -73,6 +73,9 @@ WEB_HUB_Y = (-0.9 - 0.9 + 1.4) / 3.0 - 0.15
 WEB_SPREAD, WEB_UP, WEB_AHEAD = 0.6, 0.42, 1.3
 WEB_SPIT_AT = (0.45, 0.65, 0.85)
 WEB_SPIN_FROM, WEB_SPIN_TO, WEB_KICK_AT = 1.1, 2.1, 2.4
+# the death clip's timeline (the scene's EnemyModel death_thud, death_cue_at and death_pop mirror it): it hits the
+# floor at DIE_LAND, lies still, starts swelling at DIE_SWELL and bursts at DIE_POP
+DIE_LAND, DIE_SWELL, DIE_POP = 0.45, 1.7, 3.4
 
 
 def px_to_m(x, y):
@@ -694,29 +697,51 @@ def spore_puffer():
         return merge(o, base)
 
 
-    def die(t):                     # 1.8 s (Drayton, Dec 20 2026: it should pop into a dangerous cloud): a spasm, it sags
-        #                             and lolls, the tentacles draw up under it (so they never reach the floor), and the
-        #                             head bloats and throbs, faster and faster, until it bursts at DIE_POP s (the game
+    def die(t):                     # 3.6 s (Drayton, Dec 20 2026: "on death it needs to be more obvious that it died so
+        #                             the player can get away... it falls to the floor and takes a bit longer before
+        #                             exploding"): a spasm, it drops like a stone (EnemyModel death_fall "drop" brings
+        #                             the origin to the floor, and the clip lowers the head onto it), the tentacles
+        #                             trailing up as it falls then slapping out flat round it; it lies limp, eyes dark,
+        #                             a twitch or two; then from DIE_SWELL it bloats and throbs, faster and faster
+        #                             (puffer_swell), the eyes bulging at the end, and bursts at DIE_POP s (the game
         #                             hides the model there and leaves its spore cloud)
-        spasm = bump(t, 0.0, 0.35)
-        sag = ease(ramp(t, 0.2, 1.2))
-        bloat = ease(ramp(t, 0.35, 1.7))
-        beat = 0.5 + 0.5 * math.sin(t * (9 + 14 * bloat))            # throbbing quicker as it fills
-        tremble = (0.006 + 0.02 * bloat) * math.sin(t * 95)
-        sc = 1 - 0.06 * spasm + 0.38 * bloat + 0.05 * bloat * beat
-        sy = 1 - 0.15 * spasm + 0.3 * bloat + 0.04 * bloat * beat
-        o = {'Body': {'t': (tremble, -0.22 * sag, 0.5 * tremble),
-                      'Q': qmul(qaxis((0, 0, 1), 7 * sag * math.sin(t * 2.6)), qaxis((1, 0, 0), 9 * sag - 6 * spasm))},
+        spasm = bump(t, 0.0, 0.3)
+        drop = ease(ramp(t, 0.05, DIE_LAND))
+        impact = bump(t, DIE_LAND - 0.03, DIE_LAND + 0.3)
+        bloat = ease(ramp(t, DIE_SWELL, DIE_POP - 0.05))
+        # the throb quickens from 3 to 16 a second (the phase is the rate's integral)
+        u = max(t - DIE_SWELL, 0.0)
+        span = DIE_POP - DIE_SWELL
+        beat = 0.5 + 0.5 * math.sin(math.tau * (3 * u + 6.5 * u * u / span))
+        tremble = (0.004 + 0.02 * bloat) * math.sin(t * 95) * (1 if t > DIE_SWELL else 0.3 * spasm)
+        sc = 1 + 0.08 * spasm + 0.12 * impact + 0.42 * bloat + 0.06 * bloat * beat
+        sy = 1 - 0.1 * spasm - 0.05 * drop - 0.16 * impact + 0.34 * bloat + 0.05 * bloat * beat
+        # lying: the head's underside rests on the floor however squashed or swollen it is
+        rest_y = RY * sy + 0.03 - HC[1]
+        o = {'Body': {'t': (tremble, rest_y * drop, 0.5 * tremble),
+                      'Q': qmul(qaxis((0, 0, 1), 3 * drop * math.sin(t * 1.3)), qaxis((1, 0, 0), -6 * spasm + 3 * drop))},
              'Head': {'s': (sc, sy, sc)},
-             'Mouth': {'s': (1 + 0.6 * spasm + 0.5 * bloat, 1 + 0.2 * bloat, 1 + 0.6 * spasm + 0.5 * bloat)}}
+             'Mouth': {'s': (1 + 0.6 * spasm + 0.6 * bloat, 1 + 0.2 * bloat, 1 + 0.6 * spasm + 0.6 * bloat)}}
         for i in range(3):
-            d = max(1 - 0.85 * ramp(t, 0.0, 0.5), 0.15) + 0.9 * ease(ramp(t, 0.9, 1.6))     # pinpricks, then bulging
+            d = max(1 - 0.85 * ramp(t, 0.0, 0.4), 0.15) + 1.1 * ease(ramp(t, DIE_POP - 0.6, DIE_POP - 0.05))
             o['Pupil%d' % i] = {'s': (d, d, 1)}
-        return merge(o, pod_hidden(), tentacles(t, flare=-14 * spasm - 22 * sag - 8 * bloat * beat,
-                                                curl=10 * spasm + 38 * sag, sway=0.6 * (1 - sag) + 0.3,
-                                                limp=0.3 + 0.4 * sag, period=1.0))
+        # the tentacles: trailing up as it falls, slapped out flat on landing, limp, twitching as it swells
+        fall = drop * (1 - ease(ramp(t, DIE_LAND - 0.05, DIE_LAND + 0.1)))
+        lie = ease(ramp(t, DIE_LAND - 0.1, DIE_LAND + 0.12))
+        twitch = sum(bump(t, a, a + 0.25) for a in (0.9, 1.45)) * 0.6 + bloat * (0.4 + 0.6 * beat)
+        base = {}
+        for ti, (o_dir, s_dir, outer) in enumerate(specs_dir):
+            root = (76 if outer else 84) * lie + 35 * fall
+            for k in range(len(SEGS)):
+                depth = k / (len(SEGS) - 1)
+                bend = root if k == 0 else 14 * fall * (1 - 0.5 * depth) - 1.5 * lie
+                bend += 2.5 * impact * math.sin(t * 40 + ti) * depth
+                lat = twitch * (2 + 5 * depth) * math.sin(t * 7 + ti * 1.9 + k)
+                bend += 0.4 * twitch * (1 + 3 * depth) * math.sin(t * 5 + ti)
+                base['T%d_%d' % (ti, k)] = {'Q': qmul(qaxis(s_dir, -bend), qaxis(o_dir, lat))}
+        return merge(o, pod_hidden(), base)
 
-    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned), ('die', 1.8, die),
+    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned), ('die', DIE_POP + 0.2, die),
              ('spin_web', 3.0, spin_web)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris

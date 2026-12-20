@@ -122,6 +122,7 @@ const SOUNDS := {
 	"golem_stomp": [[F + "enemy/golem_stomp.wav"], -2.0, 0.05],
 	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
 	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
+	"puffer_swell": [[F + "enemy/puffer_swell.wav"], -1.0, 0.0],   # a dead Spore Puffer swelling to burst (make_enemy_sfx.py)
 	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],

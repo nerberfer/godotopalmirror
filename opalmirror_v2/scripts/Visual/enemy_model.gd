@@ -79,6 +79,9 @@ class_name EnemyModel
 @export var death_end := "dry"
 ## Seconds into the death clip when a "spores" or "blood" body bursts.
 @export var death_pop := -1.0
+## A sound played death_cue_at s into the death (the Spore Puffer's swelling before it bursts, so you know to get away).
+@export var death_cue := ""
+@export var death_cue_at := -1.0
 ## Seconds it lies still before it goes (not for bursts).
 @export var death_linger := 0.5
 ## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
@@ -398,6 +401,9 @@ func _die_step(delta: float) -> void:
 	for e in _mats:
 		if e[3]:
 			(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[2]) * (1.0 - g) * (flick if g < 1.0 else 1.0)
+	if death_cue != "" and death_cue_at >= 0.0 and _death_t >= death_cue_at:
+		death_cue_at = -1.0
+		Sfx.play_at(death_cue, global_position + Vector3.UP * 0.5, 2.0)
 	if death_pop >= 0.0 and (death_end == "spores" or death_end == "blood"):
 		if _death_t >= death_pop:
 			_burst()

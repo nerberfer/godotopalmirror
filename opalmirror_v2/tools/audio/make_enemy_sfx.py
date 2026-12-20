@@ -25,6 +25,9 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                the tentacles spin it, a creaking draw-back to the kick.
   web_launch   the kick sending the web off: a whip crack, a whoosh and a taut thrum (0.5 s).
   web_snap     the web snapped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
+  puffer_swell a dead Spore Puffer swelling to burst (1.7 s, DIE_SWELL to DIE_POP in spore_rig.py; Drayton,
+               Dec 20 2026: make it obvious it died so you can get away): a stretching, rising groan of skin, a
+               wet throb quickening with the model's (3 to 16 a second) and a hiss of gas building to the burst.
 """
 import os
 import wave
@@ -317,6 +320,37 @@ def web_snap(length: float = 0.35) -> np.ndarray:
     return click * 0.5 + ring + spark
 
 
+def puffer_swell(length: float = 1.7) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(34)
+    k = smooth(t, 0.0, length)
+    # the throb: the model's beat, 3 -> 16 a second
+    beat = 0.5 + 0.5 * np.sin(2 * np.pi * (3 * t + 6.5 * t * t / length))
+    # stretching skin: a buzzy groan rising from 70 to 260 Hz, rough like a balloon being rubbed
+    f = 70 + 190 * k ** 1.5
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    groan = np.tanh(2.5 * (np.sin(ph) + 0.5 * np.sin(2 * ph + 0.3)))
+    groan *= 0.5 + 0.5 * np.sin(2 * np.pi * 31 * t)                # the creak's grain
+    groan = np.convolve(groan, np.ones(5) / 5, mode="same") * (0.35 + 0.65 * beat) * (0.4 + 0.6 * k)
+    # wet bubbling in time with the throb
+    bub = np.zeros(t.size)
+    nxt = 0.02
+    while nxt < length - 0.05:
+        n = int(SR * 0.04)
+        tt = np.arange(n) / SR
+        ff = (250 + 500 * nxt / length + rng.uniform(-50, 50)) * (1 + 2.0 * tt / 0.04)
+        i0 = int(nxt * SR)
+        m = min(n, t.size - i0)
+        bub[i0:i0 + m] += (np.sin(2 * np.pi * np.cumsum(ff) / SR) * np.exp(-tt / 0.01))[:m] * 0.5
+        nxt += 1.0 / (6 + 18 * nxt / length) * rng.uniform(0.7, 1.2)
+    # gas hissing out, building to the burst
+    hiss = rng.standard_normal(t.size)
+    hiss = hiss - np.convolve(hiss, np.ones(4) / 4, mode="same")          # bright
+    hiss *= smooth(t, 0.3, length) ** 1.5 * (0.6 + 0.4 * beat) * 0.6
+    env = smooth(t, 0.0, 0.08) * np.minimum(1.0, (length - t) / 0.015)
+    return (groan * 0.8 + bub + hiss) * env
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -332,7 +366,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
-    for name in ("spore_web", "web_launch", "web_snap"):
+    for name in ("spore_web", "web_launch", "web_snap", "puffer_swell"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
