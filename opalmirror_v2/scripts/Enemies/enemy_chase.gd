@@ -25,6 +25,8 @@ var _reach := 0.0
 
 func enter():
 	enemy.play_anim("walk", 1.0)
+	if enemy.boss:
+		enemy.get_tree().call_group("HUD", "show_boss", enemy)
 	_repath = 0.0
 	if _close.is_empty() and hover and keep_max <= 0.0:
 		for c in enemy.state_machine.get_children():
@@ -39,6 +41,10 @@ func process(delta: float):
 		return
 	if enemy.distance_to_player() > enemy.chase_distance * 1.6:
 		emit_signal("Transitioned", self, "EnemyWander")
+		return
+	if enemy.boss and absf(enemy.height_gap()) > EnemyWander.BOSS_WAKE_GAP + 1.0:
+		_dir = Vector3.ZERO                       # you've climbed out of its pit: it waits below
+		_hold = true
 		return
 	_repath -= delta
 	if _repath <= 0.0:

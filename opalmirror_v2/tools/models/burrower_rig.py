@@ -293,22 +293,20 @@ def dune_burrower():
     coil_dir = np.array([coil_c[0] - nfine[0][0], 0.0, coil_c[1] - nfine[0][2]]); coil_dir /= np.linalg.norm(coil_dir)
 
     def sand_mound(base, along):
-        """Sand heaped round the neck where it breaks the surface, and a low ridge trailing off over the buried
-        coil, so the rest of the worm reads as under the sand. A height field, sinking just under the floor at its edge."""
+        """Sand heaped round the neck where it breaks the surface (Drayton, Dec 20 2026: a ridge trailing off over the
+        buried coil looked weird while it stood still, so just the heap). A height field, sinking just under the floor
+        at its edge."""
         mesh = Mesh('Sand', smooth=True)
         side = np.array([-along[2], 0.0, along[0]])
         rng = np.random.default_rng(62)
-        A_, B_ = np.linspace(-1.3, 2.9, 31), np.linspace(-1.3, 1.3, 19)
+        A_, B_ = np.linspace(-1.3, 1.3, 19), np.linspace(-1.3, 1.3, 19)
         ripple = rng.uniform(-1, 1, (len(A_), len(B_)))
 
         def h(i, j):
             a, b = A_[i], B_[j]
             dome = 0.42 * math.exp(-(a * a / 0.85 ** 2 + b * b / 0.9 ** 2) ** 1.4)
-            ridge = 0.0
-            if a > 0:
-                ridge = 0.3 * max(0.0, 1 - a / 2.9) ** 0.7 * math.exp(-(b / (0.5 - 0.15 * a / 2.9)) ** 2)
             edge = min(i, j, len(A_) - 1 - i, len(B_) - 1 - j)
-            top = max(dome, ridge)
+            top = dome
             return (top - 0.04 + 0.02 * ripple[i, j] * min(top / 0.1, 1.0)) if edge > 0 else -0.05
         P = [[base * [1, 0, 1] + along * A_[i] + side * B_[j] + [0, h(i, j), 0] for j in range(len(B_))] for i in range(len(A_))]
         uv = lambda p: (p[0] * PX_PER_M / sand_m.tw, p[2] * PX_PER_M / sand_m.th)
@@ -649,7 +647,9 @@ def dune_burrower():
         return out
 
     # Death (Drayton, Dec 20 2026): its jaws go slack and the raised neck slumps forward onto the sand, while the back
-    # half of the coil sinks into the sand it came out of. It stays there.
+    # half of the coil sinks into the sand it came out of. It stays there. Drayton: its back part should still come up
+    # out of the ground, not lie detached: the base keeps rising out of the heap of sand in an arch before the rest
+    # lies down on the floor, and the heap stays put.
     neck_rad = path.radii[neck_sp.i0:neck_sp.i1]
 
     def die(t):                     # 2.2 s
@@ -667,7 +667,8 @@ def dune_burrower():
             head = np.stack([c * fwd[0] + s_ * fwd[2], np.zeros_like(u), -s_ * fwd[0] + c * fwd[2]], axis=1)
             steps = np.r_[0.0, np.diff(S)] * 0.95
             lying = P[0][None, :] + np.cumsum(head * steps[:, None], axis=0)
-            lying[:, 1] = neck_rad * 0.85
+            w = np.clip(u / 0.4, 0.0, 1.0)
+            lying[:, 1] = P[0][1] + (neck_rad * 0.85 - P[0][1]) * (w * w * (3 - 2 * w)) + 0.5 * np.sin(np.pi * w)
             Q = (1 - fall) * P + fall * lying
             Q[:, 1] += bounce * u + 0.12 * rear * u
             return Q
@@ -677,7 +678,7 @@ def dune_burrower():
         out.update(body_sp.keys([(p + [0, -sink * (1.0 - 0.6 * j / max(nb_ - 1, 1)), 0], F) for j, (p, F) in enumerate(body_sp.rest())]))
         out.update(link_sp.keys([(p + [0, -sink * 0.3, 0], F) for p, F in link_sp.rest()]))
         out['CoilBack'] = {'t': (0, -sink * 0.8, 0)}
-        out['Hump'] = {'t': (0, -0.25 * ramp(t, 0.6, 1.6), 0)}
+        out['Hump'] = {'t': (0, 0, 0)}
         out.update(dirt('DirtCoil', 0.9 * ramp(t, 0.6, 1.0), 0.5))      # sand heaped round the sinking coil
         out.update(hidden('DirtHead', 'DirtBase'))
         slack = ramp(t, 0.0, 0.35)

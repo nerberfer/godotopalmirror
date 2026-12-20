@@ -88,6 +88,13 @@ static func _wanted(n: String, add: Array) -> bool:
 	return false
 
 
+## A mesh drawn only as an outline: its own surfaces are hidden, its ScreenOutline child still draws (a block
+## made of many shards outlined as one, e.g. the Sand Sentry's Shell meshes).
+static func outline_only(mi: MeshInstance3D) -> void:
+	for s in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(s, _hidden_mat())
+
+
 static func _hidden_mat() -> ShaderMaterial:
 	if _hidden == null:
 		var sh := Shader.new()

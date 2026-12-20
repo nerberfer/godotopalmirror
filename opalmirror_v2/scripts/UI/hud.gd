@@ -22,6 +22,7 @@ var _blood_bar: ProgressBar      # blood shield (legendary Blood Ward / Vein Run
 var _hp_label: Label
 var _shard_label: Label
 var _floor_bar: FloorBar
+var _boss_bar: BossBar
 var _message: Label
 var _vignette: ColorRect
 var _low_hp: ColorRect            # red glow at the screen edges when you're low
@@ -359,6 +360,12 @@ func set_sandbox() -> void:
 	_floor_bar.refresh()
 
 ## `left`: enemies still alive on the floor; the mirror wakes once they're all slain (`cleared`).
+## A floor boss has started fighting (EnemyChase.enter): its bar comes up at the top.
+func show_boss(e: Enemy) -> void:
+	if _boss_bar:
+		_boss_bar.show_boss(e)
+
+
 func set_mirror(left: int, cleared: bool = false) -> void:
 	_floor_bar.left = left
 	_floor_bar.cleared = cleared
@@ -821,6 +828,9 @@ func _build_hud() -> void:
 	_floor_bar = FloorBar.new()
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
+	# a floor boss's name, health and shell plates, under it once the boss fights
+	_boss_bar = BossBar.new()
+	root.add_child(_boss_bar)
 
 	# crosshair
 	var cross := _icon(ICON_CROSS)

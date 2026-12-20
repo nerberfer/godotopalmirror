@@ -71,19 +71,25 @@ Not wired into the game yet; the sprites are still what spawns.
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
 `EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
-so its clip can crumble them one at a time; the toad's and the
-puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
+so its clip can crumble them one at a time; `crack_seams` paints dark stone cracks along about half the seams, and
+each block has an invisible `Shell<Block>` box that only carries the outline. The toad's and the
+puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
+The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in CLAUDE.md.
 
 # Opalbuster (Amethyst, floors 5-6)
 
-- `opalbuster_rig.py` (Dec 20 2026): writes `assets/models/enemies/opalbuster.glb` after the sprite. Unlike the toad and puffer
-  it isn't projected from the art: the sprite is a faceted crystal brute, so every part is a faceted lump (the convex hull of a
-  jittered ellipsoid, needs scipy) coloured from the sprite's palette by which way each facet faces (lit lavender plate on top,
-  plum body on the sides, shadow underneath), plus six-sided crystals (the back ridge, the crown, the gauntlets of crystal rubble).
-  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the right fist), BackShard on the left
-  shoulder; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`). `fists_clear` keeps the gauntlets out of the
-  floor and `grounded` lays the death poses on it. `--check` prints the lowest foot and fist point per clip.
-- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (rips BackShard off and hurls it, release 0.85), stunned,
+- `opalbuster_rig.py` (Dec 20 2026) writes `assets/models/enemies/opalbuster.glb` from the sprite's own art (frame 0), like the toad:
+  Drayton turned down a first, faceted version ("redesign this to match the original art that was underlying it"). Each part of
+  the drawing is cut out by a polygon in sprite pixels (`POLYS`; the trunk carries on behind the head and shoulders, `TORSO_HULL`),
+  blown up like a balloon at its own depth (the trunk hunches forward with a hump behind, the head and jaw jut out, the crystal clubs
+  hang forward), wrapped with marching cubes (needs scipy and scikit-image) and painted by projecting the drawing from the front.
+  Backs take the same pixels with the face painted out, sides the drawing's own edge on that side row by row (one atlas); the
+  drawing's black outline is removed for the game's outline. Pink crystal pixels (`is_crystal`) use a glowing material.
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the left club), BackShard on the hump
+  (both cut from the left club's crystal); LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
+  drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
+  prints the lowest foot and club point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 
 # Crystal Wisp (Amethyst, floors 5-6)
@@ -93,15 +99,21 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
   and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
   `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
-  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  turn opposite ways) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
+  no clip keys them: the Shard volley hides and regrows them), a crown of spires
   (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
   `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
   rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
-  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
-  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
-  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
-  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
-  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips (every one keys every rigid
+  node, `full()`, so no clip leaves a pose behind): `float`; `sight` (the Sight lance: rings upright round the eye like a
+  gunsight, spinning, stopping dead at LANCE_LOCK 0.9 s, fire at LANCE_FIRE 1.2 s); `ring_throw` (the outer ring tips flat,
+  is drawn back to the side and flung at RING_THROW 1.2 s); `volley` (rings half up and whirling, a recoil at each of
+  VOLLEY_SHOTS 1.2/1.6/2.0 s); `open` (the Exposed pose: the volley's regrow); `grounded` (2.4 s: tumbles onto its side,
+  lies dazed, rights itself from GROUND_RIGHT 1.9 s); `blink_out`/`blink_in` (eye shut, rings folded flat); `die`;
+  `charge_bolt` (unused). The game's attack timings mirror these constants (`ab_sight_lance.gd`, `ab_ring_saw.gd`,
+  `ab_shard_volley.gd`, `ab_grounded.gd`, `ab_blink.gd`). Wired in `crystal_wisp.tscn` (`death_end` "dry"), with a pink
+  `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=1.6 QA_DIST=6 QA_FORCE=SightLance`
+  (or RingSaw, ShardVolley, Grounded, Traverse).
 
 # Geodeback (Amethyst, floors 5-6)
 
@@ -115,3 +127,9 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
   "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
   `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).
+- For the Elder Geodeback boss (`geodeback_boss.tscn`, same glb at `model_scale` 1.15): a `Plastron` (the belly: stone
+  slabs with wide glowing cracks and the bare heart in the middle) and clips `shell` (shut in, still), `shell_shake`
+  (about to burst out), `flip` (pops up, turns over and lands on its back at 0.78 s), `flipped` (on its back, legs
+  pedalling, tipped `FLIP_TIP` so the belly faces the player), `right` (rocks and heaves back over, lands at 0.98 s),
+  `die_flipped`. `pose(carry=1)` lifts the feet off the floor with the body (they wave in its frame). Shots of the fight:
+  `tools/qa/boss_shot.gd`.

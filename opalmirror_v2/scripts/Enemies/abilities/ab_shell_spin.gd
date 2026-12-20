@@ -8,6 +8,8 @@ class_name AbShellSpin
 @export var spin_time: float = 2.8
 @export var turn_rate: float = 1.4       # radians/sec it can steer toward you
 @export var hit_cooldown: float = 0.7
+## The Geodeback boss: when it stops rolling it stays in its shell and this state takes over (AbShellPhase).
+@export var then_state: String = ""
 
 enum Phase { WITHDRAW, SPIN, EMERGE }
 var _phase := Phase.WITHDRAW
@@ -25,6 +27,8 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("withdraw", windup, 2)
 	enemy.telegraph(windup)
+	if then_state != "":
+		Sfx.play_at("whoosh_heavy", enemy.global_position + Vector3.UP * 0.6, 0.0, 0.5)   # (the boss's wind-up cue)
 
 func process(delta: float):
 	_t -= delta
@@ -45,6 +49,12 @@ func process(delta: float):
 				_hit_cd = hit_cooldown
 				enemy.hit_player(damage_mult, 11.0)
 				enemy.player.add_shake(0.6)
+			if _t <= 0.0 and then_state != "":
+				enemy.unstoppable = false
+				enemy.damage_taken_mult = 1.0
+				_cd = cooldown
+				emit_signal("Transitioned", self, then_state)
+				return
 			if _t <= 0.0:
 				_phase = Phase.EMERGE
 				_t = 0.6

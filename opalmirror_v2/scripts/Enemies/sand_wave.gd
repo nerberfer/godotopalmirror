@@ -12,7 +12,9 @@ const SPEED := 9.0             # m/s (you run 6.2)
 const TURN := 3.5              # rad/s it turns toward you while steering
 const LOCK_TIME := 0.12        # s before it reaches you it stops steering (you walk 0.74 m in that time)
 const LEAD := 0.5              # share of your walk to its arrival that it aims ahead of you
-const HALF_W := 1.0            # half the lane; you are in it within HALF_W + BODY_R of its line
+const HALF_W := 1.7            # half the lane; you are in it within HALF_W + BODY_R of its line (Drayton, Dec 20 2026:
+                               # wider; it was 1.0)
+const BOW := 0.7               # the ridge is a crescent: its ends trail this far behind its middle
 const BODY_R := 0.35
 const HEIGHT := 0.6            # the crest, for the look
 const CLEAR := 0.5             # feet this far above its floor clear it
@@ -89,7 +91,7 @@ func _orient() -> void:
 func _ridge_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var xs := 11
+	var xs := 17
 	var zs := 16
 	var w := HALF_W * 1.2
 	var pts := []
@@ -98,8 +100,8 @@ func _ridge_mesh() -> ArrayMesh:
 		var z := lerpf(-0.6, 2.4, float(j) / (zs - 1))       # -Z is the front
 		for i in xs:
 			var x := lerpf(-w, w, float(i) / (xs - 1))
-			var across := cos(PI * 0.5 * x / w)
-			across *= across
+			var across := pow(maxf(cos(PI * 0.5 * x / w), 0.0), 0.7)
+			var bow := BOW * (x / w) * (x / w)
 			var prof := 0.0
 			if z < 0.0:
 				prof = pow(1.0 + z / 0.6, 1.6)               # steep front
@@ -108,7 +110,7 @@ func _ridge_mesh() -> ArrayMesh:
 			var h := HEIGHT * prof * across - 0.04
 			var c := SAND.lerp(CREST, clampf(prof * across * 1.4 - 0.5, 0.0, 1.0))
 			c = c.darkened(0.25 * clampf(z / 2.4, 0.0, 1.0))
-			row.append([Vector3(x, h, z), c])
+			row.append([Vector3(x, h, z + bow), c])
 		pts.append(row)
 	for j in zs - 1:
 		for i in xs - 1:
@@ -187,7 +189,9 @@ func _steer(p: Player, delta: float) -> void:
 ## a counter; outside the lane after a dash or slide from inside it, an exit counter.
 func _check_pass(p: Player) -> void:
 	var rel := p.global_position - global_position
-	var along := Vector3(rel.x, 0.0, rel.z).dot(_dir)
+	# out of the lane you're judged as its middle passes, not its trailing end, so a late dash out still counts
+	var inside := absf(rel.dot(_side)) < HALF_W + BODY_R
+	var along := _along(rel) if inside else Vector3(rel.x, 0.0, rel.z).dot(_dir)
 	var crossed := _prev_along > 0.0 and along <= 0.0
 	_prev_along = along
 	if not crossed:
@@ -197,7 +201,7 @@ func _check_pass(p: Player) -> void:
 	var feet := (p.global_position.y - 1.0) - global_position.y
 	if feet <= FLOOR_BELOW or feet >= AIR_TOP:
 		return
-	if absf(rel.dot(_side)) < HALF_W + BODY_R:
+	if inside:
 		if feet < CLEAR:
 			Enemy.strike_player(p, damage, self, 6.0, [])        # dashing through it still hurts
 		else:
@@ -212,13 +216,18 @@ func eta(p: Node3D) -> float:
 	if _passed or _sink >= 0.0 or p == null:
 		return 99.0
 	var rel := p.global_position - global_position
-	var along := Vector3(rel.x, 0.0, rel.z).dot(_dir)
+	var along := _along(rel)
 	if along < 0.0 or absf(rel.dot(_side)) > HALF_W + BODY_R + 1.0:
 		return 99.0
 	var feet := (p.global_position.y - 1.0) - global_position.y
 	if feet <= FLOOR_BELOW or feet >= AIR_TOP:
 		return 99.0
 	return along / SPEED
+
+## How far ahead of the crest you are, along its run: the crescent's ends trail behind its middle.
+func _along(rel: Vector3) -> float:
+	var lat := clampf(absf(rel.dot(_side)) / HALF_W, 0.0, 1.0)
+	return Vector3(rel.x, 0.0, rel.z).dot(_dir) + BOW * lat * lat
 
 func _blocked(step: Vector3) -> bool:
 	var from := global_position + Vector3.UP * 0.5
