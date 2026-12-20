@@ -4,8 +4,9 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/scarab_test.gd
 ##   wind-up:  a Dive winds up for WIND_QUICK (0.9 s)
 ##   turns:    while one scarab dives, a pack-mate won't pick an attack
-##   dodge:    dashing into the dive just before it arrives: no damage, a counter primed,
-##             "Dash dodge  Counter!" by the reticle
+##   dodge:    dashing sideways out of the dive's path just before it arrives: no damage, a
+##             counter primed, "Dash dodge  Counter!" by the reticle
+##   contact:  a dash or slide into the diving scarab doesn't dodge it: the hit lands
 ##   skid:     after the dive it stays down at chest height (about 1 m) for about 2 s, then rises
 ##   counter:  turning round during the skid and clicking fires the counter, which lands on it
 ##   list:     a counter step shows as "Dash dodge" then "<attack>  Counter" in the string list
@@ -92,7 +93,14 @@ func _physics_process(delta: float) -> bool:
 		var dive = _a.get_node("StateMachine/Dive")
 		if OS.has_environment("QA_DEBUG") and _f % 10 == 0:
 			print("f=%d pos=%s hp=%.0f dead=%s phase=%d state=%s" % [_f, _a.global_position, _a.health_component.health, _a.is_dead, dive._phase, _a.state_machine.current_state.name])
-		if not _dashed and dive._phase == 1 and _a.strike_in < 0.2:
+		if not _dashed and dive._phase == 1 and _a.strike_in < 0.3:
+			var face: Vector3 = _a.global_position - _p.global_position
+			face.y = 0.0
+			var hd0 := _p.get_node("Head") as Node3D
+			hd0.look_at(hd0.global_position + face, Vector3.UP)
+			hd0.rotation.x = 0.0
+			hd0.rotation.z = 0.0
+			Input.action_press("right")                # facing it: sideways, out of its lane
 			Input.action_press("sprint")
 			_dashed = true
 			return false
@@ -101,6 +109,8 @@ func _physics_process(delta: float) -> bool:
 			_dodge_pop = h._combo_pop.text
 		if _dashed and Input.is_action_pressed("sprint"):
 			Input.action_release("sprint")
+		if _dashed and dive._phase >= 2 and Input.is_action_pressed("right"):
+			Input.action_release("right")
 		if dive._phase == 2:
 			if _skid_seen == 0.0:
 				_hp0 = _a.health_component.health
@@ -147,6 +157,14 @@ func _physics_process(delta: float) -> bool:
 			_check("no early counter", not dive._left_path(), "still approaching")
 			_a.global_position += Vector3.FORWARD * 1.1
 			_check("slide clear", dive._left_path() and _m._counter_kind == "slide", "passed the old position")
+			# Drayton, Dec 20 2026: running into the dive hurts, a slide or dash included.
+			for mv in ["slide", "dash"]:
+				_p.health_component.clear_invuln()
+				_m.movement(mv)
+				var before: float = _p.health_component.health
+				var landed: bool = _a.strike_player(_p, 5.0, _a, 0.0, dive.dodged_by)
+				_check("contact " + mv, landed and _p.health_component.health < before,
+						"a %s into the dive: landed=%s damage=%.0f" % [mv, landed, before - _p.health_component.health])
 			for r in _results:
 				print("SCARAB " + r)
 			quit(1 if _results.any(func(r): return r.begins_with("FAIL")) else 0)
