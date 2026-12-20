@@ -5,6 +5,9 @@ class_name EnemyWander
 ## State to switch to once the player is spotted.
 @export var alert_state: String = "EnemyChase"
 
+## A boss wakes only once you're down on its floor (the Geodeback in its pit), not as you look in from above.
+const BOSS_WAKE_GAP := 2.5
+
 var wander_direction: Vector3
 var wander_time: float = 0.0
 var _look_timer := 0.0
@@ -29,10 +32,14 @@ func process(delta: float):
 	_look_timer -= delta
 	if _look_timer <= 0.0:
 		_look_timer = 0.25
-		if enemy.player_alive() and enemy.distance_to_player() < enemy.chase_distance and enemy.can_see_player():
+		if enemy.player_alive() and enemy.distance_to_player() < enemy.chase_distance and enemy.can_see_player() \
+				and (not enemy.boss or absf(enemy.height_gap()) < BOSS_WAKE_GAP):
 			emit_signal("Transitioned", self, alert_state)
 
 func physics_process(_delta: float):
+	if enemy.boss:
+		enemy.stop()                     # a boss waits where it is
+		return
 	enemy.move(wander_direction, enemy.walk_speed)
 	# bumped into a wall? pick a new direction
 	if enemy.is_on_wall():

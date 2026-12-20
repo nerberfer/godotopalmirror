@@ -69,8 +69,19 @@ func _physics_process(_delta: float) -> bool:
 		_p.global_position = fr * Vector3(0, 0, -4.0)
 		_check(not _e.take_hit(Attack.new(10.0, _p, 0.0)), "from behind, the back plate still stops a hit")
 		_check(is_equal_approx(_e.health_component.health, hp1), "and the body takes nothing")
+		# guarding: with the front bare and you in front, it turns a whole plate toward you, slowly
+		_p.global_position = fr * Vector3(0, 0, 4.0)
+		return false
+	if _f == 68:
+		var ps = _e.plate_shell
+		var facing: int = ps.plate_toward(_p.global_position)
+		_check(facing == 0, "an eighth of a second later it is still turning (plate facing you: %d)" % facing)
+	if _f == 240:
+		var ps = _e.plate_shell
+		var facing: int = ps.plate_toward(_p.global_position)
+		_check(ps.intact(facing) and facing != 0, "3 s later an intact plate faces you, not the bare one (got %d)" % facing)
 		return _end()
-	if _f > 240:
+	if _f > 300:
 		_check(false, "the test finished")
 		return _end()
 	return false

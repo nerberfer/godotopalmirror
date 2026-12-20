@@ -1,8 +1,8 @@
 extends Node3D
 class_name GoopSplat
-## What's left when the Toad Leaper pops (Drayton, Dec 20 2026: it should feel like it completely disappears,
-## then melt into exploded goop that seeps away into the floor). The body is gone at once; blobs of blood and
-## skin fly out, splat flat where they land, and with the puddle under it they sink into the floor.
+## Blobs of blood and skin thrown out when the Toad Leaper's skin splits; they land as small drops and sink
+## into the floor. The body itself melts down in place (EnemyModel "blood", Drayton, Dec 20 2026: it shouldn't
+## disappear, it should malform and melt into the floor as goop). `puddle` adds a pool under it (unused there now).
 
 const GRAVITY := 14.0
 const BLOBS := 22
@@ -17,11 +17,12 @@ var _blobs: Array = []         # [mesh, velocity, landed, splat scale]
 var _puddle: MeshInstance3D
 var _puddle_r := 1.0
 
-static func spawn(parent: Node, at: Vector3, floor_y: float, radius: float) -> GoopSplat:
+static func spawn(parent: Node, at: Vector3, floor_y: float, radius: float, blobs: int = BLOBS,
+		puddle: bool = true) -> GoopSplat:
 	var g := GoopSplat.new()
 	parent.add_child(g)
 	g.global_position = Vector3(at.x, floor_y, at.z)
-	g._start(at.y - floor_y, radius)
+	g._start(at.y - floor_y, radius, blobs, puddle)
 	return g
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -31,7 +32,7 @@ func _material(c: Color) -> StandardMaterial3D:
 	m.metallic_specular = 0.9
 	return m
 
-func _start(height: float, radius: float) -> void:
+func _start(height: float, radius: float, blobs: int, puddle: bool) -> void:
 	_floor = global_position.y
 	_puddle_r = radius
 	var blood := _material(BLOOD)
@@ -47,11 +48,12 @@ func _start(height: float, radius: float) -> void:
 	_puddle.mesh = pm
 	_puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_puddle.scale = Vector3(0.05, 0.02, 0.05)
+	_puddle.visible = puddle
 	add_child(_puddle)
-	for i in BLOBS:
+	for i in blobs:
 		var mi := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		var r := randf_range(0.05, 0.13)
+		var r := randf_range(0.05, 0.13) if puddle else randf_range(0.035, 0.075)
 		sm.radius = r
 		sm.height = r * 2.0
 		sm.radial_segments = 10
@@ -60,10 +62,11 @@ func _start(height: float, radius: float) -> void:
 		mi.mesh = sm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		var a := TAU * float(i) / BLOBS + randf_range(-0.25, 0.25)
+		var a := TAU * float(i) / blobs + randf_range(-0.25, 0.25)
 		var out := randf_range(1.5, 4.5)
 		mi.position = Vector3(cos(a), 0.0, sin(a)) * radius * 0.3 + Vector3.UP * maxf(height, 0.3)
-		var splat := Vector3(randf_range(1.6, 2.4), 0.22, randf_range(1.6, 2.4))
+		var splat := Vector3(randf_range(1.6, 2.4), 0.22, randf_range(1.6, 2.4)) if puddle \
+				else Vector3(randf_range(1.2, 1.5), 0.45, randf_range(1.2, 1.5))
 		_blobs.append([mi, Vector3(cos(a) * out, randf_range(1.5, 4.0), sin(a) * out), false, splat])
 
 func _process(delta: float) -> void:

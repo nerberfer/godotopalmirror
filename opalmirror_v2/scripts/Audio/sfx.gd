@@ -133,6 +133,7 @@ const SOUNDS := {
 	"wisp_blink": [[F + "enemy/wisp_blink.wav"], -6.0, 0.04],      # folding away to blink
 	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -11.0, 0.03],     # the glint where it will reappear
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
+	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
 	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
 	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up

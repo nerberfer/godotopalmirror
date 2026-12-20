@@ -112,6 +112,7 @@ strike_at = {"stomp": 1.0, "withdraw": 1.0, "roar": 1.0}
 one_shots = Array[String](["emerge"])
 forward = Vector3(0, 0, 1)
 model_scale = 0.85
+max_turn = 1.4
 move_map = {"idle": "walk"}
 move_ref_speed = 0.85
 face_travel = false
