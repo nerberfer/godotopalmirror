@@ -77,7 +77,7 @@ class_name EnemyModel
 ##   "sand": it crumbles a piece at a time into pouring sand that heaps up and sinks away (Sentry)
 ##   "spores": it bursts at death_pop s into its clip, leaving its spore cloud (Spore Puffer; pop_damage)
 ##   "blood": it bursts at death_pop (a few blobs fly, GoopSplat), and the body itself sags, spreads and melts
-##            into a pool of goop that seeps into the floor (MELT_SHADER); a player close by gets a blood shield (Toad)
+##            into a pool of goop that seeps into the floor (MELT_SHADER) (Toad)
 ##   "swallow": the sand churns and pulls it under the floor (Burrower)
 ##   "shatter": its crystals flare and it trembles, then it bursts apart, every piece flying out, tumbling and
 ##              shrinking away in crystal chips (Opalbuster)
@@ -96,6 +96,13 @@ var pop_damage := 0.0
 @export var wake_point := Vector3.INF
 @export var wake_color := Color(0.8, 0.68, 0.5)
 var _wake_t := 0.0
+## Parts that belong to the ground, not the body (the Burrower's `Hump` heap): they keep still while the body
+## recoils, squashes, strains and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
+## Dec 20 2026: the heap "flinches with it and looks attached to it rather than actually part of the ground").
+## A copy outside this node draws each one; the original comes back at death.
+@export var ground_parts: Array[String] = []
+var _ground: Array = []          # [original, copy]
+var _ground_nudge := Vector3.ZERO
 
 ## Recoil spring: tip in radians (world x/z), stiffness and damping (about 0.35 of critical: one overshoot, then it settles).
 const SPRING_K := 180.0
@@ -123,14 +130,12 @@ const PIECE_TIME := 0.45         # each piece crumbling away
 const CRUMBLE_SPREAD := 1.1      # the pieces start over this long, the deepest (legs, shards) first
 const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last piece
 const SWALLOW_TIME := 1.8        # "swallow": pulled under
-const MELT_TIME := 2.4          # "blood": the burst body slumping into a pool of goop
-const MELT_SEEP := 1.6           # then the pool seeping down into the floor
+const MELT_TIME := 3.6          # "blood": the burst body slumping into a pool of goop (Drayton: a little slower than 2.4)
+const MELT_SEEP := 2.2           # then the pool seeping down into the floor
 const SHATTER_FLARE := 0.45      # "shatter": the crystals flare and the body trembles before it bursts
 const SHATTER_SPREAD := 0.12     # every piece bursts within this
 const SHATTER_FLY := 0.55        # each piece flying out and shrinking away
 const SHATTER_COL := Color(1.0, 0.45, 0.72)
-const BLOOD_POP_R := 3.0         # "blood": a player this close gets a blood shield
-const BLOOD_POP_SHIELD := 0.1    # of max health
 const SPORE_CLOUD := preload("res://scripts/World/spore_cloud.gd")
 
 var enemy: Node3D
@@ -270,6 +275,19 @@ func _ready() -> void:
 		(sprite as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_face(true, 0.0)
 	_box = _bounds()
+	for nm in ground_parts:
+		var src := _model.find_child(nm, true, false) as MeshInstance3D
+		if src == null:
+			continue
+		var copy := MeshInstance3D.new()
+		copy.name = "Ground" + nm
+		copy.mesh = src.mesh
+		for i in src.mesh.get_surface_count():
+			copy.set_surface_override_material(i, src.get_active_material(i))
+		copy.cast_shadow = src.cast_shadow
+		enemy.add_child.call_deferred(copy)
+		src.visible = false
+		_ground.append([src, copy])
 
 
 func _process(delta: float) -> void:
@@ -372,6 +390,23 @@ func _react(delta: float) -> void:
 	if axis.length() > 0.0001:
 		b = Basis(enemy.global_basis.inverse() * axis.normalized(), _tip.length()).orthonormalized() * b
 	transform.basis = b
+	_ground_step(delta)
+
+
+## The ground parts' copies: where the clip puts them in the model, without this node's recoil and shake.
+func _ground_step(delta: float) -> void:
+	if _ground.is_empty():
+		return
+	var nudge := sprite.position - _home
+	nudge.y = 0.0
+	_ground_nudge = _ground_nudge.lerp(nudge, minf(delta * 6.0, 1.0))
+	var rest := Transform3D(Basis(), _ground_nudge) * _model.transform
+	var inv := _model.global_transform.affine_inverse()
+	for g in _ground:
+		var src := g[0] as MeshInstance3D
+		var copy := g[1] as MeshInstance3D
+		copy.visible = visible
+		copy.transform = rest * (inv * src.global_transform)
 
 
 ## The model's bounds in this node's space (for the death: how far it falls, how deep it sinks).
@@ -389,6 +424,10 @@ func _bounds() -> AABB:
 
 func _start_death() -> void:
 	_dead = true
+	for g in _ground:
+		(g[0] as Node3D).visible = true             # the heap goes with the body now
+		(g[1] as Node).queue_free()
+	_ground.clear()
 	var floor_y: float = (enemy.call("floor_point") as Vector3).y if enemy.has_method("floor_point") else enemy.global_position.y
 	var dir := _blow
 	if dir == Vector3.ZERO and enemy.has_method("direction_to_player"):
@@ -754,9 +793,6 @@ func _burst() -> void:
 		# the skin splits: a little goop flies, and the body itself melts down into a pool (_melt_step)
 		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6, 1.4), 9, false)
 		Sfx.play_at("hit_flesh", at, 4.0, 0.6)
-		var p := get_tree().get_first_node_in_group("Player") as Player
-		if p and p.alive and p.global_position.distance_to(Vector3(at.x, _floor_y, at.z)) < BLOOD_POP_R and p.legend:
-			p.legend.add_blood(float(Game.stats.max_health) * BLOOD_POP_SHIELD)
 		_start_melt()
 		return
 	queue_free()

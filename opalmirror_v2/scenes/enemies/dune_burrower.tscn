@@ -104,3 +104,4 @@ death_thud = -1.0
 death_dust = Color(0.8, 0.68, 0.5, 1)
 death_end = "swallow"
 wake_point = Vector3(-0.8, 0, 0.15)
+ground_parts = Array[String](["Hump"])

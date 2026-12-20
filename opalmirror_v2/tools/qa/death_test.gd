@@ -1,7 +1,7 @@
 extends SceneTree
 ## 3D enemy deaths (Drayton, Dec 20 2026): every 3D enemy plays its own death clip, then goes in its own way
 ## (EnemyModel.death_end): the scarab dries and crumbles, the sentry crumbles to sand, the burrower is swallowed,
-## the toad bursts in blood (a player close by gets a blood shield), the puffer bursts into its spore cloud and the
+## the toad bursts and melts into goop (and gives no blood shield), the puffer bursts into its spore cloud and the
 ## Opalbuster shatters.
 ## Kills one of each kind with a heavy blow (the scarab and the puffer in the air) and checks: its death clip
 ## played, it went the right way, nothing of it is left after 9 s, and the bursts did what they should.
@@ -83,8 +83,8 @@ func _physics_process(_delta: float) -> bool:
 			_ending = true
 		if kind == "toad" and _m._dead and not _ending:
 			_p.global_position = _m.global_position + Vector3(1.2, 0.3, 0.0)   # stand by it as it bursts
-		if k > 4 + 60 * 9:
-			_fail("%s: still there after 9 s (%s)" % [kind, "going" if _ending else "not going"])
+		if k > 4 + 60 * 12:
+			_fail("%s: still there after 12 s (%s)" % [kind, "going" if _ending else "not going"])
 			_m.queue_free()
 			_busy = false
 		return false
@@ -99,9 +99,9 @@ func _physics_process(_delta: float) -> bool:
 			_fail("puffer: no spore cloud from the burst")
 		extra = ", spore cloud left"
 	if kind == "toad":
-		if _p.legend.blood <= 0.0:
-			_fail("toad: no blood shield for a player beside the burst")
-		extra = ", blood shield %.0f" % _p.legend.blood
+		if _p.legend.blood > 0.0:
+			_fail("toad: its burst gave a blood shield (removed)")
+		extra = ", no blood shield"
 	print("  %s: %s, %s, gone after %.1f s%s" % [kind, _played, _ends[kind], float(k) / 60.0, extra])
 	_busy = false
 	return false
