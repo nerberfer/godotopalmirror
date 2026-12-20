@@ -2,7 +2,7 @@ extends EnemyAbility
 class_name AbSpore
 ## SPORE PUFFER - Spore Pod. Swells, then lobs a pod at where you're heading; it bursts
 ## into a poison cloud that lingers for a few seconds. It also bursts into a cloud when
-## it dies, so don't finish it off and then stand there.
+## it dies (the 3D model swells for a moment first), so don't finish it off and then stand there.
 
 const CLOUD := preload("res://scripts/World/spore_cloud.gd")
 
@@ -52,5 +52,9 @@ func _spawn(from: Vector3, to: Vector3, t: float) -> void:
 	c.setup(from, to, t, enemy.attack_damage * damage_mult)
 
 func _on_killed(e: Enemy) -> void:
+	# a 3D model swells and bursts first (EnemyModel death_end "spores"): its cloud comes with the burst
+	if e.model and e.model.get("death_end") == "spores":
+		e.model.set("pop_damage", e.attack_damage * damage_mult)
+		return
 	var to := e.floor_point()
 	_spawn(to, to, 0.0)

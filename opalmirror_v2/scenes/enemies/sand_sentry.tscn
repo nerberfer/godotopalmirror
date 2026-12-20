@@ -114,4 +114,5 @@ death_heavy_clip = "die_heavy"
 death_knock = 0.0
 death_thud = 0.9
 death_thud_heavy = 0.5
-death_dust = Color(0.72, 0.5, 0.42, 1)
+death_dust = Color(0.78, 0.6, 0.48, 1)
+death_end = "sand"

@@ -102,3 +102,5 @@ face_travel = false
 death_knock = 1.2
 death_thud = 0.5
 death_dust = Color(0.42, 0.5, 0.36, 1)
+death_end = "blood"
+death_pop = 2.5

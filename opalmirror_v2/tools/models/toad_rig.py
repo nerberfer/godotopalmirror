@@ -458,7 +458,7 @@ def toad_leaper():
                          [2 * (x * z - y * w_), 2 * (y * z + x * w_), 1 - 2 * (x * x + y * y)]])
 
     def pose(t=ZERO, r=ZERO, squash=0.0, chest=ZERO, chest_t=ZERO, swell=0.0, hands=None, feet=None, flat=None,
-             mouth=0.0, puff=0.0, elbows=1.0):
+             mouth=0.0, puff=0.0, elbows=1.0, bloat=0.0):
         """t, r: the body's move and lean (r in degrees: rx + tips the top toward the viewer, ry + turns it to the
         viewer's right, rz + rolls it counter-clockwise). squash: + flattens the body, - stretches it. chest: the
         upper body's own turn on the hips; swell: it fills out. flat: how firmly each hand lies flat on the ground
@@ -468,7 +468,7 @@ def toad_leaper():
         Rb = rot(r)
         origin = origin0 + np.array(t, float)
         out['Body'] = {'T': origin, 'Q': mat_to_quat(Rb)}
-        sc = np.array([1 + 0.6 * squash, 1 - squash, 1 + 0.6 * squash])
+        sc = np.array([1 + 0.6 * squash, 1 - squash, 1 + 0.6 * squash]) * (1 + bloat)     # bloat: blown up all over
         out['Hips'] = {'s': tuple(sc)}
         Rc = rot(chest)
         cs = (1 + 0.3 * (sc - 1)) * np.array([1 + swell, 1 + 0.4 * swell, 1 + swell])   # the head gives a little, the belly a lot
@@ -641,29 +641,33 @@ def toad_leaper():
                     r=(7 + 2 * math.cos(a), 0, 4 * math.sin(a)), squash=0.08, elbows=1.3,
                     chest=(9 + 4 * math.cos(a), 0, 7 * math.sin(a)), puff=0.5 + 0.5 * wave(t, 0.4))
 
-    def die(t):                     # 1.9 s (Drayton, Dec 20 2026): its legs give out, it belly-flops and deflates with a
-        #                             wheeze; the game fades the eyes' and throat's glow. It stays there.
+    def die(t):                     # 2.6 s (Drayton, Dec 20 2026): its legs give out and it belly-flops, tucked in (a
+        #                             splayed corpse took up too much room); then it bloats, throat and belly
+        #                             ballooning and quivering, until it bursts in blood at DIE_POP (the game hides it there)
         gasp = bump(t, 0.0, 0.3)                                # a last jerk up, mouth open
         k = min(max((t - 0.18) / 0.3, 0.0), 1.0)
         drop = k * k                                            # the legs give: it falls, faster and faster
         hit = bump(t, 0.48, 0.66)                               # the flop: squashed flat, then it settles
-        wheeze = bump(t, 0.9, 1.5)
-        deflate = ramp(t, 0.9, 1.6)
         wide = ramp(t, 0.2, 0.55)
-        roll = ramp(t, 0.5, 1.2)
-        return pose(t=(0.02 * roll, -0.36 * drop + 0.06 * gasp - 0.03 * hit, 0.07 * drop),
-                    r=(9 * drop - 5 * gasp + 2 * hit, 0, 5 * roll),
-                    squash=0.22 * drop + 0.1 * hit + 0.06 * deflate - 0.04 * gasp,
-                    chest=(-8 * gasp + 18 * drop + 4 * hit, -6 * roll, 12 * roll), chest_t=(0, -0.04 * deflate, 0.03 * drop),
-                    swell=-0.1 * deflate + 0.06 * gasp,
-                    hands={'R': (0.3 * wide, 0.12 * gasp * (1 - drop), 0.16 * wide), 'L': (-0.34 * wide, 0.12 * gasp * (1 - drop), 0.1 * wide)},
-                    flat={'R': 1 - 0.7 * gasp * (1 - drop), 'L': 1 - 0.7 * gasp * (1 - drop)}, elbows=1.0 + 0.9 * wide,
-                    mouth=0.45 * gasp + 0.35 * wheeze + 0.12 * roll, puff=-0.4 * deflate,
-                    feet={'R': (0.06 * wide, 0, -0.08 * wide, -20 * wide), 'L': (-0.06 * wide, 0, -0.08 * wide, -20 * wide)})
+        roll = ramp(t, 0.5, 1.0)
+        bl = ramp(t, 0.85, 2.5)
+        bl = bl * bl                                            # filling slowly, then faster
+        quiver = (0.3 + bl) * math.sin(t * (40 + 30 * bl))
+        gulp = bump(t, 0.9, 1.15) + 0.7 * bump(t, 1.4, 1.6)    # a couple of heaves before it fills
+        return pose(t=(0.02 * roll, -0.33 * drop + 0.06 * gasp - 0.03 * hit + 0.1 * bl, 0.05 * drop),
+                    r=(9 * drop - 5 * gasp + 2 * hit - 6 * bl, 0, 4 * roll + 1.5 * quiver * bl),
+                    squash=0.12 * drop + 0.08 * hit - 0.04 * gasp - 0.12 * bl + 0.05 * gulp,
+                    chest=(-8 * gasp + 14 * drop + 4 * hit - 8 * bl, -4 * roll, 8 * roll), chest_t=(0, 0.04 * bl, 0.02 * drop),
+                    swell=0.06 * gasp + 0.1 * bl + 0.01 * quiver,
+                    bloat=0.16 * bl + 0.006 * quiver,
+                    hands={'R': (0.1 * wide, 0.12 * gasp * (1 - drop), 0.06 * wide), 'L': (-0.12 * wide, 0.12 * gasp * (1 - drop), 0.04 * wide)},
+                    flat={'R': 1 - 0.7 * gasp * (1 - drop), 'L': 1 - 0.7 * gasp * (1 - drop)}, elbows=1.0 + 0.4 * wide,
+                    mouth=0.45 * gasp + 0.3 * gulp, puff=-0.2 * roll + 1.8 * bl + 0.3 * gulp,
+                    feet={'R': (0.03 * wide, 0, -0.04 * wide, -12 * wide), 'L': (-0.03 * wide, 0, -0.04 * wide, -12 * wide)})
 
     clips = [('idle', 2.4, idle, True), ('walk', 0.9, walk, True), ('tongue', 1.6, tongue, False),
              ('hop_windup', 1.1, hop_windup, False), ('hop_air', 0.6, hop_air, True), ('land', 0.7, land, False),
-             ('swipe', 2.0, swipe, False), ('stunned', 1.2, stunned, True), ('die', 1.9, die, False)]
+             ('swipe', 2.0, swipe, False), ('stunned', 1.2, stunned, True), ('die', 2.6, die, False)]
     anims = [Anim(nm, ln, springy(fn, ln, loop), fps=30) for nm, ln, fn, loop in clips]
     return root, anims, tris
 
