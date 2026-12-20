@@ -222,7 +222,7 @@ func struck() -> void:
 	if _body:
 		_body.queue_free()
 		_body = null
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, _debris, 14, 3.0)
+	FX.debris(get_parent(), global_position + Vector3.UP * 0.5, _debris, 14, 3.0)
 	_drop_loot()
 	get_tree().call_group("Dungeon", "request_nav_rebake")
 

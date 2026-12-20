@@ -431,7 +431,7 @@ const DAIS_H := 1.0
 
 ## A raised terrace along the longest free stretch of wall, with a step up to it
 ## and a little reward on top; plus a low dais or two out in the open.
-## Enemies can't walk up: the golem leaps, the turtle spins up, the wisp blinks.
+## Enemies can't walk up: the turtle spins up, the wisp blinks.
 func _platforms(i: int) -> void:
 	var own: Dictionary = gen.room_cells[i]
 	# --- terrace: longest run of free wall cells ---

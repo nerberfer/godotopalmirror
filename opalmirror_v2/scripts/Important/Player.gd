@@ -562,7 +562,7 @@ func _physics_process(delta):
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
 		melee.movement("dash")
-		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
+		FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
 	if _surge_t > 0.0 and _dash_t <= 0.0:
 		_surge_t -= delta
 		velocity = Vector3(_surge_v.x, _surge_v.y if not on_floor or _surge_v.y > 0.0 else 0.0, _surge_v.z)
@@ -710,7 +710,7 @@ func _physics_process(delta):
 				velocity.y = _jump_v(st) * (DOUBLE_JUMP_VELOCITY / JUMP_VELOCITY)
 				_jump_cut_ok = true
 				_jump_buffer = 0.0
-				FX.burst(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
+				FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
 				Sfx.play("air_jump")
 				melee.movement("jump")
 
@@ -841,7 +841,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 		_slide_dust_t -= delta
 		if _slide_dust_t <= 0.0 and on_floor:
 			_slide_dust_t = 0.05
-			FX.burst(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
+			FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
 	if alive:
 		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
 		camera.rotation.z = lerpf(camera.rotation.z - _swing_roll_was, roll, delta * 10.0) + swing_roll

@@ -131,7 +131,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick = float(KINDS[kind].every)
 	var col: Color = KINDS[kind].color
-	FX.burst(get_parent(), a.lerp(b, randf()) + Vector3.UP * 0.1, col, 3, 1.2, 0.1, 2.0 if kind == "fire" else 0.5, 0.4)
+	var at := a.lerp(b, randf()) + Vector3.UP * 0.1
+	if kind == "fire":
+		FX.burst(get_parent(), at, col, 3, 1.2, 0.1, 2.0, 0.4)       # embers
+	else:
+		FX.puffs(get_parent(), at, col, 3, 1.2, 0.1, 0.5, 0.4)       # toxic or frost haze
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
 		if e == null or e.is_dead or not on(e.global_position, 0.4 + e.body_radius):

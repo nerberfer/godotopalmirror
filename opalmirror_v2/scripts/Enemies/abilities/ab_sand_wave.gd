@@ -58,7 +58,7 @@ func _slam() -> void:
 	enemy.get_parent().add_child(_wave)
 	_wave.launch(enemy, origin, _dir, enemy.attack_damage * damage_mult)
 	FX.dust_ring(enemy.get_parent(), origin, 1.0)
-	FX.burst(enemy.get_parent(), origin + Vector3.UP * 0.3, SandWave.SAND, 22, 4.5, 0.18, -10.0, 0.7)
+	FX.debris(enemy.get_parent(), origin + Vector3.UP * 0.3, SandWave.SAND, 22, 4.5, 0.18, -10.0, 0.7)
 	stop_cue()
 	Sfx.play_at("sand_wave_slam", origin, 0.0, 1.0)
 

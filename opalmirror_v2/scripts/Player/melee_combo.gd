@@ -2374,7 +2374,7 @@ func _glance(hit: Dictionary) -> void:
 	var n: Vector3 = hit.normal
 	BloodSpray.sparks(player, pos + n * 0.03, n, _view_dir_world(_glance_dir), 1.0)
 	Sfx.play_at("glance", pos)
-	FX.burst(player.get_parent(), pos + n * 0.06, Color(0.45, 0.4, 0.38, 0.9), 5, 1.4, 0.035, -6.0, 0.45)
+	FX.debris(player.get_parent(), pos + n * 0.06, Color(0.45, 0.4, 0.38, 0.9), 5, 1.4, 0.035, -6.0, 0.45)
 	player.add_shake(0.12)
 	_roll = clampf(_glance_dir.x * 0.025, -0.03, 0.03)
 	step_i = 0
