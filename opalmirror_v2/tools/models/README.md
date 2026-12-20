@@ -66,3 +66,45 @@ Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` t
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
 so its clip can crumble them one at a time; the toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
+
+# Opalbuster (Amethyst, floors 5-6)
+
+- `opalbuster_rig.py` (Dec 20 2026): writes `assets/models/enemies/opalbuster.glb` after the sprite. Unlike the toad and puffer
+  it isn't projected from the art: the sprite is a faceted crystal brute, so every part is a faceted lump (the convex hull of a
+  jittered ellipsoid, needs scipy) coloured from the sprite's palette by which way each facet faces (lit lavender plate on top,
+  plum body on the sides, shadow underneath), plus six-sided crystals (the back ridge, the crown, the gauntlets of crystal rubble).
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the right fist), BackShard on the left
+  shoulder; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`). `fists_clear` keeps the gauntlets out of the
+  floor and `grounded` lays the death poses on it. `--check` prints the lowest foot and fist point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (rips BackShard off and hurls it, release 0.85), stunned,
+  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+
+# Crystal Wisp (Amethyst, floors 5-6)
+
+- `wisp_rig.py` writes `assets/models/enemies/crystal_wisp.glb`: the Reliquary eye (Drayton picked it, Dec 20 2026, from
+  the three directions `wisp_concepts.py` builds: a reliquary eye, a geode bloom, a shard wraith; sheet
+  `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
+  and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
+  `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
+  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
+  `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
+  rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
+  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
+  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
+  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
+  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
+
+# Geodeback (Amethyst, floors 5-6)
+
+- `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
+  he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
+  so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with
+  hooked beak and stone brow, elephant legs, tail), a glowing violet heart (`Core`) under ~50 stone plates (a Voronoi
+  split of the dome, cracks glowing) in 8 wedges `Plate0..7Mesh` on bones `Plate0..7` (Plate0 over the neck, then round
+  toward +x), a crystal cluster under each wedge (`Heart0..7Mesh`, same bone, hidden by the game until that wedge breaks),
+  a geode crater on top with nine points (`Crystal0..8`, own bones). Clips idle, walk, stomp (strike 1.0), withdraw (tucked
+  by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
+  "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
+  `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).

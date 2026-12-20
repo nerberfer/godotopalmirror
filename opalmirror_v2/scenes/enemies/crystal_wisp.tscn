@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shoot.gd" id="s2"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/bolt.tscn" id="p_bolt"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/seeker.tscn" id="p_seek"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/crystal_wisp.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.4
@@ -109,3 +111,23 @@ speed = 3.6
 homing = 2.2
 explode_radius = 1.8
 lifetime = 5.0
+
+[node name="CoreLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.15)
+light_color = Color(1, 0.5, 0.78, 1)
+light_energy = 0.8
+omni_range = 2.5
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "float", "charge_bolt": "charge_bolt", "charge_fan": "charge_bolt", "charge_seeker": "charge_bolt"}
+strike_at = {"charge_bolt": 0.55}
+forward = Vector3(0, 0, 1)
+face_travel = false
+drag_prefix = "T"
+death_fall = "drop"
+death_knock = 0.8
+death_thud = 0.9
+death_dust = Color(0.72, 0.62, 0.85, 1)
+death_end = "dry"
