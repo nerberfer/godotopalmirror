@@ -76,3 +76,16 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   open, shards swing to the front; bolt at 0.55 s), `open` (opened wide, the Exposed pose, unused yet), `die` (placeholder).
   Wired in `crystal_wisp.tscn` (all three charges play `charge_bolt` for now, `death_end` "dry"), with a pink `CoreLight`.
   In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`. Sheet: `/mnt/project-files/wisp-3d/`.
+
+# Geodeback (Amethyst, floors 5-6)
+
+- `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
+  he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
+  so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with
+  hooked beak and stone brow, elephant legs, tail), a glowing violet heart (`Core`) under ~50 stone plates (a Voronoi
+  split of the dome, cracks glowing) in 8 wedges `Plate0..7Mesh` on bones `Plate0..7` (Plate0 over the neck, then round
+  toward +x), a crystal cluster under each wedge (`Heart0..7Mesh`, same bone, hidden by the game until that wedge breaks),
+  a geode crater on top with nine points (`Crystal0..8`, own bones). Clips idle, walk, stomp (strike 1.0), withdraw (tucked
+  by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
+  "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
+  `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).

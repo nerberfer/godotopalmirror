@@ -40,6 +40,11 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if _e == null:
 		_e = get_first_node_in_group("Enemy")
+		if OS.get_environment("QA_BREAK") != "" and _e.plate_shell:   # QA_BREAK=0,1: those plates knocked off (Geodeback)
+			for i in OS.get_environment("QA_BREAK").split(","):
+				_e.plate_shell.intact(0)
+				_e.plate_shell.hp[int(i)] = 0.0
+				_e.plate_shell._break(int(i), _e.plate_shell.plate_point(int(i)), Vector3.ZERO)
 	var dist := float(OS.get_environment("QA_DIST")) if OS.get_environment("QA_DIST") != "" else 4.5
 	var away: Vector3 = _p.global_position - _e.global_position
 	away.y = 0.0

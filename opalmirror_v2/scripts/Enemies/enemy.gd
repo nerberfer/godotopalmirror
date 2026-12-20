@@ -116,6 +116,8 @@ const HOLD_MOVE := 0.45            # move speed while held
 const BREAK_SHRUG := 0.3
 ## The 3D model drawn in place of the sprite (EnemyModel sets it), or null for sprite enemies.
 var model: Node3D = null
+## Breakable armour plates (Geodeback), if the scene has a PlateShell child.
+@onready var plate_shell: PlateShell = get_node_or_null("PlateShell") as PlateShell
 var _poise := 0.0
 var _hold_t := 0.0
 var _hold_cd := 0.0
@@ -719,6 +721,8 @@ func take_hit(attack: Attack) -> bool:
 		return false
 	var exposed_mult := exposure_damage_multiplier()
 	attack.damage *= damage_taken_mult * exposed_mult
+	if plate_shell and plate_shell.absorb(attack):
+		return false                     # a stone plate took it (Geodeback): break it to reach the body
 	if exposed_mult > 1.0 and attack.damage > 0.0:
 		weak_hits += 1
 	if attack.beat > 1.0:

@@ -50,7 +50,7 @@ func process(delta: float):
 				_t = 0.6
 				enemy.unstoppable = false
 				enemy.damage_taken_mult = 1.3    # dizzy for a moment: punish window
-				enemy.play_anim("withdraw", 1.0, true)
+				enemy.play_anim("emerge", 1.0, true)
 				enemy.calm(0.2)
 		Phase.EMERGE:
 			if _t <= 0.0:
