@@ -16,7 +16,6 @@ class_name EnemyModel
 ##   - hit(): a recoil, the body tipping away from the blow on a spring (overshoot and settle), sized by the grade
 ##   - held by a combo: leaning back, its clip slowed, and a strain shake that grows as its poise drains
 ##   - break_free(): a shrug (rears back and squashes, then springs at you) before its attack
-##   - the lock: when an attack is MeleeCombo.DODGE_TIME from landing, a warm flash and a one-frame hitch
 ##   - death: it leaves the enemy node, falls if it flew, topples along the killing blow, settles and sinks
 
 @export var scene: PackedScene
@@ -64,10 +63,6 @@ const STRAIN_MIN := 0.004
 const STRAIN_MAX := 0.025
 ## Breaking free: rear back for SHRUG_REAR s of the enemy's BREAK_SHRUG, then spring at the player.
 const SHRUG_REAR := 0.2
-## The lock flash and the hitch that goes with it.
-const LOCK_FLASH := 0.16
-const LOCK_HITCH := 0.06
-const C_LOCK := Color(1.0, 0.9, 0.7)
 ## Death: tip acceleration (rad/s^2), fall gravity, time lying there, time sinking.
 const DEATH_SPIN := 16.0
 const DEATH_FALL := 18.0
@@ -96,10 +91,6 @@ var _sq := 0.0                  # + stretched up, - squashed
 var _sq_v := 0.0
 var _blow := Vector3.ZERO       # direction of the last hit (for the death)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
-var _lock_armed := false
-var _lock_t := 0.0
-var _was_lock := 0.0
-var _hitch := 0.0
 var _strain_t := 0.0
 var _box := AABB()              # the model's bounds in this node's space
 var _dead := false
@@ -190,7 +181,7 @@ func break_free() -> void:
 	_shrug = 0.0
 
 
-## Springs, hold lean, strain, shrug and the lock flash; then this node's transform (the sprite's nudges and
+## Springs, hold lean, strain and shrug; then this node's transform (the sprite's nudges and
 ## scale, times the tip and squash).
 func _react(delta: float) -> void:
 	var away := Vector3.ZERO
@@ -228,23 +219,11 @@ func _react(delta: float) -> void:
 	if _tip.length() > TIP_MAX:
 		_tip = _tip.normalized() * TIP_MAX
 	_sq = clampf(_sq, -0.3, 0.3)
-	# the lock: the attack is now DODGE_TIME from landing (strike_in: 99 when nothing is coming)
+	# held: the clip slows (strike_in is 99 when nothing is coming), but not while a committed wind-up plays:
+	# its strike is timed to the clip
 	var si: float = float(enemy.get("strike_in")) if "strike_in" in enemy else 99.0
-	if si < 50.0 and si > MeleeCombo.DODGE_TIME + 0.05:
-		_lock_armed = true
-	elif _lock_armed and si <= MeleeCombo.DODGE_TIME and si > -0.5:
-		_lock_armed = false
-		_lock_t = LOCK_FLASH
-		_hitch = LOCK_HITCH
-	elif si >= 50.0:
-		_lock_armed = false
-	_lock_t = maxf(_lock_t - delta, 0.0)
-	if ap:
-		if _hitch > 0.0:
-			_hitch -= delta
-			ap.speed_scale = 0.0
-		elif held and float(enemy.get("winding")) <= 0.0 and si >= 50.0:
-			ap.speed_scale *= HELD_SPEED          # not while a committed wind-up plays: its strike is timed to the clip
+	if ap and held and float(enemy.get("winding")) <= 0.0 and si >= 50.0:
+		ap.speed_scale *= HELD_SPEED
 	# strain: a shake that grows as the hold drains its poise
 	var shake := Vector3.ZERO
 	if held:
@@ -290,7 +269,6 @@ func _start_death() -> void:
 		reparent(lvl, true)
 	for pair in _outline_pairs:
 		(pair[0] as StandardMaterial3D).next_pass = null
-	_lock_t = 0.0
 	_paint(true)
 	var g := global_transform
 	var bottom := INF
@@ -417,10 +395,9 @@ func _paint(force: bool = false) -> void:
 		tint = Color.WHITE
 		flashing = false
 		glow = 1.0
-	var lock := _lock_t / LOCK_FLASH
-	if not force and lock <= 0.0 and _was_lock <= 0.0 and tint == _tint and flashing == _flashing and is_equal_approx(glow, _glow):
+	if not force and tint == _tint and flashing == _flashing and is_equal_approx(glow, _glow):
 		return
-	_tint = tint; _flashing = flashing; _glow = glow; _was_lock = lock
+	_tint = tint; _flashing = flashing; _glow = glow
 	for e in _mats:
 		var mat: StandardMaterial3D = e[0]
 		var base: Color = e[1]
@@ -429,15 +406,6 @@ func _paint(force: bool = false) -> void:
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.95, 0.95)
 			mat.emission_energy_multiplier = 1.6
-		elif lock > 0.0 and mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-			# the lock: a warm flash over the body, its glowing parts flaring hardest
-			mat.emission_enabled = true
-			if e[3]:
-				mat.emission = e[4]
-				mat.emission_energy_multiplier = float(e[2]) * glow * (1.0 + 3.0 * lock)
-			else:
-				mat.emission = C_LOCK
-				mat.emission_energy_multiplier = 0.9 * lock
 		else:
 			mat.emission_enabled = e[3]
 			mat.emission = e[4]
