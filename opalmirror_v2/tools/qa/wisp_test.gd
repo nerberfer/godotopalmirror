@@ -3,9 +3,11 @@ extends SceneTree
 ## the Blink tell).
 ## Usage: godot --headless --path . -s tools/qa/wisp_test.gd
 ##   lance wind-up:   SightLance winds up WIND_STD, plays `sight`
-##   lance lock:      the aim locks LOCK_LEFT before it fires (a hairline shows)
-##   lance hit:       standing in the lane you're hit
-##   lance dash:      dashing just before it fires: no damage, a dash counter
+##   lance lock:      the start of the sweep locks LOCK_LEFT before it fires (a hairline shows)
+##   lance sweeps:    it opens to one side of you, so just after it fires you're not hit yet and strike_in counts to you
+##   lance hit:       standing, the sweep reaches you and hits
+##   lance dash:      dashing as the sweep reaches you: no damage, a dash counter
+##   shard copy:      a shard still flying as the cage opens (Exposed) has no gold outline pass
 ##   ring thrown:     at the end of the wind-up the outer ring leaves the model and flies (committed)
 ##   ring jump:       jumping as it passes: no damage, a jump counter
 ##   ring return:     standing for its way back: it comes back through you and hits
@@ -156,7 +158,11 @@ func _physics_process(delta: float) -> bool:
 			if not _flag and _t > 0.95:
 				_flag = true
 				_check("lance lock", lance._locked and is_instance_valid(lance._line), "locked=%s" % lance._locked)
-			if _t > 1.5:
+			if not _flag2 and _t > 1.3:
+				_flag2 = true
+				_check("lance sweeps", lance._fired and _hp0 - _p.health_component.health < 0.5 and _e.strike_in > 0.2,
+						"fired=%s took %.1f strike_in=%.2f" % [lance._fired, _hp0 - _p.health_component.health, _e.strike_in])
+			if _t > 2.8:
 				_check("lance hit", _hp0 - _p.health_component.health > 0.5, "took %.1f" % (_hp0 - _p.health_component.health))
 				_phase = 2
 				_t = 0.0
@@ -165,13 +171,12 @@ func _physics_process(delta: float) -> bool:
 				_start("SightLance")
 				_phase = 3
 		3:   # dash through it just before it fires
-			if not _flag and _t > 1.2 - 0.15:
+			if not _flag and lance._fired and _e.strike_in < 0.12:
 				_flag = true
 				_tap("sprint")
 			if not _flag2 and lance._fired:
 				_flag2 = true
-				if false: print("DBG lance fire: in lane %s, last move '%s' %.2f s ago, dist to wisp %.2f, beam len %.2f" % [lance._in_lane(_p.global_position + Vector3.UP * 0.2), _m._last_move, _m._last_move_ago, _p.global_position.distance_to(_e.global_position), lance._len])
-			if _t > 1.6:
+			if _t > 2.8:
 				_check("lance dash", _hp0 - _p.health_component.health < 0.5 and _m._counter_kind == "dash",
 						"took %.1f counter=%s" % [_hp0 - _p.health_component.health, _m._counter_kind])
 				_phase = 4
@@ -230,6 +235,17 @@ func _physics_process(delta: float) -> bool:
 			if not _flag2 and _t > 2.1:
 				_flag2 = true
 				_check("volley shots (all)", ab._shot == 3, "shot %d" % ab._shot)
+			if _t > 2.42 and _t - delta <= 2.42:
+				var bad := 0
+				var copies := 0
+				for b in get_nodes_in_group("EnemyShot"):
+					for mi in b.find_children("*", "MeshInstance3D", true, false):
+						copies += 1
+						for i in (mi.mesh.get_surface_count() if mi.mesh else 0):
+							var mat = mi.get_active_material(i)
+							if mat is StandardMaterial3D and mat.next_pass != null:
+								bad += 1
+				_check("shard copy", _e.exposed() and copies > 0 and bad == 0, "exposed=%s meshes=%d with gold pass=%d" % [_e.exposed(), copies, bad])
 			if _t > 2.7 and _t - delta <= 2.7:
 				_check("volley hit", _hp0 - _p.health_component.health > 0.5, "took %.1f" % (_hp0 - _p.health_component.health))
 				_check("volley open", _e.exposed() and _e._anim == "open", "exposed=%s anim=%s" % [_e.exposed(), _e._anim])

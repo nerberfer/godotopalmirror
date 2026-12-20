@@ -23,8 +23,9 @@ Nodes:
 Clips (Dec 20 2026; the attack timings are AbSightLance, AbRingSaw, AbShardVolley, AbGrounded and AbBlink's):
     float        4 s loop
     charge_bolt  1 s (a bolt leaves at FIRE 0.55 s; kept for reference, no attack uses it now)
-    sight        1.6 s, the Sight lance: the rings swing upright round the eye into a gunsight and spin up, slow
-                 and stop dead at LANCE_LOCK 0.9 s (the aim locks, a click), tremble, fire at LANCE_FIRE 1.2 s
+    sight        2.9 s, the Sight lance: the rings swing upright round the eye into a gunsight and spin up, slow
+                 and stop dead at LANCE_LOCK 0.9 s (the start of the sweep locks, a click), tremble, fire at LANCE_FIRE
+                 1.2 s and hold the beam, turning slowly, while it sweeps LANCE_SWEEP 1.4 s; 2.9 s in all
     ring_throw   1.6 s, the Ring saw: the outer ring tips flat and is drawn back to the side, spinning up, and
                  is flung at RING_THROW 1.2 s (the game hides it then and flies its own copy)
     volley       2.2 s, the Shard volley: rings half upright and whirling, the eye narrowing, a recoil at each
@@ -47,7 +48,8 @@ from glb_kit import Anim, write_glb
 from wisp_concepts import az, chain_sway, concept_a, merge, qaxis, qmul
 
 FIRE = 0.55
-LANCE_LOCK, LANCE_FIRE = 0.9, 1.2
+LANCE_LOCK, LANCE_FIRE, LANCE_SWEEP = 0.9, 1.2, 1.4
+SIGHT_LEN = LANCE_FIRE + LANCE_SWEEP + 0.3
 RING_THROW = 1.2
 VOLLEY_SHOTS = (1.2, 1.6, 2.0)
 GROUND_LEN, GROUND_RIGHT = 2.4, 1.9
@@ -158,8 +160,8 @@ def build():
     # the Sight lance's spin: up to 1080 deg/s, slowing to a dead stop at LANCE_LOCK with the shards level (the
     # rings read as a sight), still until LANCE_FIRE, then turning again
     def w_sight(t):
-        return 1080 * ease(ramp(t, 0.0, 0.45)) * (1 - ramp(t, 0.5, LANCE_LOCK)) + 360 * ramp(t, LANCE_FIRE, 1.6)
-    raw = spin_table(w_sight, 1.6)
+        return 1080 * ease(ramp(t, 0.0, 0.45)) * (1 - ramp(t, 0.5, LANCE_LOCK)) + 240 * ramp(t, LANCE_FIRE, LANCE_FIRE + 0.4)
+    raw = spin_table(w_sight, SIGHT_LEN)
     fix = -(raw(LANCE_LOCK) % 180)
 
     def sight_spin(t):
@@ -228,14 +230,15 @@ def build():
 
     def sight(t):                   # the Sight lance (AbSightLance): the rings swing upright round the eye like a gunsight
         #                             and spin up, then slow to a dead stop at LANCE_LOCK (the aim locks, a click: they
-        #                             jolt a size bigger), hold trembling, and the lance fires at LANCE_FIRE
-        up = ease(ramp(t, 0.0, 0.55)) * (1 - ease(ramp(t, 1.3, 1.6)))
+        #                             jolt a size bigger), hold trembling, and the beam fires at LANCE_FIRE and sweeps
+        end = LANCE_FIRE + LANCE_SWEEP
+        up = ease(ramp(t, 0.0, 0.55)) * (1 - ease(ramp(t, end, SIGHT_LEN)))
         lock = 1.0 if LANCE_LOCK <= t < LANCE_FIRE else 0.0
         click = bump(t, LANCE_LOCK, LANCE_LOCK + 0.1)
-        fire = ramp(t, LANCE_FIRE, LANCE_FIRE + 0.04)
-        recoil = fire * (1 - ease(ramp(t, LANCE_FIRE + 0.08, 1.6)))
-        pre = ease(ramp(t, 0.0, LANCE_FIRE)) * (1 - fire)
-        tr = 0.006 * math.sin(t * 95) * lock
+        fire = ramp(t, LANCE_FIRE, LANCE_FIRE + 0.04) * (1 - ease(ramp(t, end, SIGHT_LEN)))
+        recoil = fire * (0.5 + 0.5 * (1 - ease(ramp(t, LANCE_FIRE + 0.08, LANCE_FIRE + 0.4))))   # held while it sweeps
+        pre = ease(ramp(t, 0.0, LANCE_FIRE)) * (1 - ramp(t, LANCE_FIRE, LANCE_FIRE + 0.04))
+        tr = 0.006 * math.sin(t * 95) * lock + 0.004 * math.sin(t * 70) * fire
         sp = sight_spin(t)
         o = {'Body': {'t': (tr, 0.02 * pre, -0.04 * pre - 0.14 * recoil), 'r': (-4 * pre + 12 * recoil, 0, 0)},
              'Gyro0': {'Q': gyro(0, up, UP), 's': (1 + 0.08 * click,) * 3},
@@ -326,7 +329,7 @@ def build():
         o['Body']['s'] = tuple(np.array(o['Body']['s']) * (1 + 0.08 * bump(t, 0.2, 0.4)))     # a pop as it opens
         return o
 
-    clips = [('float', 4.0, float_), ('charge_bolt', 1.0, charge_bolt), ('sight', 1.6, sight),
+    clips = [('float', 4.0, float_), ('charge_bolt', 1.0, charge_bolt), ('sight', SIGHT_LEN, sight),
              ('ring_throw', 1.6, ring_throw), ('volley', 2.2, volley), ('open', 1.0, open_),
              ('grounded', GROUND_LEN, grounded), ('blink_out', 0.35, blink_out), ('blink_in', 0.4, blink_in),
              ('die', 1.6, die)]

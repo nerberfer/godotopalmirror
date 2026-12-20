@@ -999,3 +999,22 @@ func outline_color() -> Color:
 ## A named node of the model (a part an ability shows, hides or fires: the Crystal Wisp's rings and shards), or null.
 func part(part_name: String) -> Node3D:
 	return _model.find_child(part_name, true, false) as Node3D if _model else null
+
+
+## A copy of a model part flown on its own (the Crystal Wisp's thrown ring and fired shards): give it materials of its
+## own without the gold exposure outline pass, which the model's shared materials carry while it is Exposed (it drew
+## a thick gold shell round the volley's last shard, still flying as the cage opened).
+static func detach_copy(n: Node) -> void:
+	var meshes := n.find_children("*", "MeshInstance3D", true, false)
+	if n is MeshInstance3D:
+		meshes.append(n)
+	for m in meshes:
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i) as StandardMaterial3D
+			if mat != null:                     # always: the model may be Exposed later, while the copy flies
+				var own := mat.duplicate() as StandardMaterial3D
+				own.next_pass = null
+				mi.set_surface_override_material(i, own)

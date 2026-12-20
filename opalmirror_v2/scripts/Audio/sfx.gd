@@ -126,12 +126,11 @@ const SOUNDS := {
 	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
-	"wisp_lance": [[F + "enemy/wisp_lance.wav"], -3.0, 0.04],      # Crystal Wisp attacks (make_enemy_sfx.py): the Sight lance firing
-	"wisp_shard": [[F + "enemy/wisp_shard.wav"], -5.0, 0.08],      # one Shard volley shard leaving
-	"wisp_ring_catch": [[F + "enemy/wisp_ring_catch.wav"], -9.0, 0.04],   # the Ring saw's ring docking
-	"wisp_grounded": [[F + "enemy/wisp_grounded.wav"], -1.0, 0.06],   # knocked out of the air by an air strike
-	"wisp_blink": [[F + "enemy/wisp_blink.wav"], -6.0, 0.04],      # folding away to blink
-	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -11.0, 0.03],     # the glint where it will reappear
+	"wisp_shard": [[F + "enemy/wisp_shard.wav"], -5.0, 0.08],      # Crystal Wisp (make_enemy_sfx.py): one Shard volley shard leaving
+	"wisp_ring_catch": [[F + "enemy/wisp_ring_catch.wav"], -5.0, 0.04],   # the Ring saw's ring docking
+	"wisp_grounded": [[F + "enemy/wisp_grounded.wav"], 1.0, 0.06],   # knocked out of the air by an air strike
+	"wisp_blink": [[F + "enemy/wisp_blink.wav"], -5.0, 0.04],      # folding away to blink
+	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -10.0, 0.03],     # the glint where it will reappear
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],

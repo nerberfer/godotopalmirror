@@ -421,23 +421,43 @@ def concept_a():
     part(body, 'Keel', C + np.array([0, -0.22, 0]), keel)
 
     # the gyroscope: two rings of linked crystal segments, tilted, the side shards riding on them
-    def ring_mesh(m, at, R, segs, w, seed, ramp):
+    def ring_mesh(m, at, R, segs, w, seed, ramp, studs=()):
+        """One unbroken bevelled band (Drayton, Dec 20 2026: the first ring, gem segments with a spike every third,
+        looked janky). Its cross-section is an octagon; every face keeps one colour all the way round, the inner one
+        glowing toward the core, so the band looks the same at any turn. The spin shows on what rides it: the shards
+        and a few flush pink studs (`studs`, degrees round the ring)."""
+        prof = [(1.0, -0.45, 's3'), (1.0, 0.45, 's5'), (0.55, 1.0, 's6'), (-0.55, 1.0, 's4'),
+                (-1.0, 0.45, 'g1'), (-1.0, -0.45, 's2'), (-0.55, -1.0, 's1'), (0.55, -1.0, 's2')]
+        n = len(prof)
+
+        def ptat(a, j):
+            dr, dy = prof[j % n][0] * w, prof[j % n][1] * w
+            return np.array([(R + dr) * math.sin(a), dy, (R + dr) * math.cos(a)])   # relative to `at`, as gem() stores
         for k in range(segs):
-            a0, a1 = k / segs * math.tau, (k + 0.94) / segs * math.tau
-            pts = []
-            for aa in (a0, a1):
-                for dr, dy in ((-w, -w * 0.6), (w, -w * 0.6), (-w * 0.7, w), (w * 0.7, w)):
-                    pts.append(at + np.array([(R + dr) * math.sin(aa), dy, (R + dr) * math.cos(aa)]))
-            mid = (a0 + a1) / 2
-            if k % 3 == 0:
-                pts.append(at + np.array([(R + w * 2.2) * math.sin(mid), 0, (R + w * 2.2) * math.cos(mid)]))
-            gem(m, K.gem, pts, ramp=ramp, at=at, bevel=0.22, seed=seed + k, glow_from=at)
+            a0, a1 = k / segs * math.tau, (k + 1) / segs * math.tau
+            mid = np.array([R * math.sin((a0 + a1) / 2), 0, R * math.cos((a0 + a1) / 2)])
+            for j in range(n):
+                col = uv(prof[j][2])
+                p00, p01 = ptat(a0, j), ptat(a0, j + 1)
+                p10, p11 = ptat(a1, j), ptat(a1, j + 1)
+                _tri_out(m, K.gem, p00, p10, p11, col, mid)
+                _tri_out(m, K.gem, p00, p11, p01, col, mid)
+        for d in studs:
+            a = math.radians(d)
+            out = np.array([math.sin(a), 0, math.cos(a)])
+            tng = np.array([math.cos(a), 0, -math.sin(a)])
+            c = at + out * (R + w * 0.95)
+            s_ = w * 0.85
+            pts = [c + out * s_ * 0.9, c - out * s_ * 0.4, c + tng * s_ * 1.3, c - tng * s_ * 1.3,
+                   c + np.array([0, s_, 0]), c - np.array([0, s_, 0])]
+            gem(m, K.gem, pts, ramp=PINK, at=at, bevel=0.3, seed=seed + int(d))
     rings = []
     for i, (R, tilt, roll) in enumerate([(0.56, 64, 18), (0.47, -60, -24)]):
         g = group(body, 'Gyro%d' % i, C, r=(tilt, 0, roll))
         spin = group(g, 'Spin%d' % i, C)
         mm = Mesh('Ring%dMesh' % i, outline=OUTLINE)
-        ring_mesh(mm, C, R, 24 if i == 0 else 21, 0.017, 50 + 20 * i, SLATE)
+        ring_mesh(mm, C, R, 72 if i == 0 else 64, 0.019, 50 + 20 * i, SLATE,
+                  studs=(0, 180) if i == 0 else (30, 150))
         nd = Node('Ring%d' % i, mm)
         nd.world = C
         spin.add(nd)
