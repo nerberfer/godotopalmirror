@@ -413,10 +413,10 @@ They glow and show their name above their head.
 
 **Visuals:** enemies are flat sprites that face you, but they use normal maps, so torches and your lantern light them like 3D objects as you move around. Emission maps make eyes and crystals glow in the dark, and each enemy casts a soft shadow on the floor. See `scripts/Visual/billboard_sprite.gd`.
 
-**Leftover files you can delete** (they're harmless, just unused): `scenes/enemies/granite_golem.tscn`,
+**Leftover files you can delete** (they're harmless, just unused):
 `scenes/enemies/wisp_bolt.tscn`, `scripts/Enemies/wisp_bolt.gd`, `scripts/Enemies/enemy_attack.gd`,
-`scripts/Enemies/enemy_shoot.gd`, `assets/sprites/opalbuster_v2.png`, `assets/sprites/granite_golem_v2.png`,
-and your original placeholder sheets `assets/opalbuster.png` and `assets/granite walk.png`.
+`scripts/Enemies/enemy_shoot.gd`, `assets/sprites/opalbuster_v2.png`,
+and your original placeholder sheet `assets/opalbuster.png`.
 
 ## What changed from the prototype
 **Bug fixes**
