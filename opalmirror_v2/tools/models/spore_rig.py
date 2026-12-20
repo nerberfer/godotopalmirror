@@ -626,7 +626,30 @@ def spore_puffer():
             o['Pupil%d' % i] = {'s': (0.45, 0.45, 1)}
         return merge(o, pod_hidden(), tentacles(t, flare=-5, curl=-4, sway=0.3, limp=0.6, period=1.2))
 
-    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned)]
+    LAND = HC[1] - RY * 0.8 - 0.03          # how far the body drops so the deflated head rests on the floor (the game
+    #                                       brings the model's origin down to the floor over DIE_FALL)
+
+    def die(t):                     # 2.8 s (Drayton, Dec 20 2026): a last spore puff (the game's), the tentacles go limp,
+        #                             it drifts down like a dead jellyfish and settles with its tentacles spread round it
+        spasm = bump(t, 0.0, 0.35)
+        down = ease(ramp(t, 0.3, 2.3))
+        settle = bump(t, 2.3, 2.65)
+        spread = ease(ramp(t, 1.5, 2.5))
+        deflate = ease(ramp(t, 0.35, 2.3))
+        sy = 1 - 0.15 * spasm - 0.2 * deflate
+        sx = 1 + 0.06 * deflate + 0.05 * spasm
+        o = {'Body': {'t': (0, -LAND * down - 0.03 * settle, 0),
+                      'Q': qmul(qaxis((0, 0, 1), 8 * down), qaxis((1, 0, 0), 12 * down - 6 * spasm))},
+             'Head': {'s': (sx, sy, sx)},
+             'Mouth': {'s': (1 + 0.6 * spasm - 0.3 * deflate, 1, 1 + 0.6 * spasm - 0.3 * deflate)}}
+        for i in range(3):
+            d = max(1 - 0.85 * ramp(t, 0.0, 0.6), 0.15)
+            o['Pupil%d' % i] = {'s': (d, d, 1)}
+        return merge(o, pod_hidden(), tentacles(t, flare=-14 * spasm - 4 * (1 - spread) + 84 * spread,
+                                                curl=10 * spasm + 16 * spread, sway=0.5 * (1 - spread),
+                                                limp=0.5 + 0.5 * spread, period=1.6))
+
+    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned), ('die', 2.8, die)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris
 

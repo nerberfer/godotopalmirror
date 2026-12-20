@@ -90,4 +90,6 @@ one_shots = Array[String]([])
 forward = Vector3(1, 0, 0)
 model_scale = 1.4
 model_offset = Vector3(0, 0.09, 0)
-death_topple = 160.0
+death_knock = 2.2
+death_thud = 0.5
+death_dust = Color(0.8, 0.68, 0.5, 1)

@@ -26,6 +26,11 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
+def bump(t, a, b):
+    """0 -> 1 -> 0 over [a, b]."""
+    return math.sin(math.pi * min(max((t - a) / (b - a), 0.0), 1.0))
+
+
 def ramp(t, t0, t1):
     return ease((t - t0) / (t1 - t0))
 
@@ -626,5 +631,44 @@ def dune_burrower():
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
         return out
 
+    # Death (Drayton, Dec 20 2026): its jaws go slack and the raised neck slumps forward onto the sand, while the back
+    # half of the coil sinks into the sand it came out of. It stays there.
+    neck_rad = path.radii[neck_sp.i0:neck_sp.i1]
+
+    def die(t):                     # 2.2 s
+        k = min(max((t - 0.2) / 0.6, 0.0), 1.0)
+        fall = k * k                                                    # the neck drops like a dead weight
+        bounce = 0.07 * math.sin(math.pi * min(max((t - 0.8) / 0.25, 0.0), 1.0))
+        rear = bump(t, 0.0, 0.3)                                        # a last spasm, rearing up before it goes
+
+        def fn(P, S):
+            fwd = P[-1] - P[0]; fwd[1] = 0.0; fwd /= np.linalg.norm(fwd)
+            u = S / S[-1]
+            # it lands curling round toward the player's side, not as a straight log: the heading turns along it
+            ang = np.radians(95.0) * u ** 1.3
+            c, s_ = np.cos(ang), np.sin(ang)
+            head = np.stack([c * fwd[0] + s_ * fwd[2], np.zeros_like(u), -s_ * fwd[0] + c * fwd[2]], axis=1)
+            steps = np.r_[0.0, np.diff(S)] * 0.95
+            lying = P[0][None, :] + np.cumsum(head * steps[:, None], axis=0)
+            lying[:, 1] = neck_rad * 0.85
+            Q = (1 - fall) * P + fall * lying
+            Q[:, 1] += bounce * u + 0.12 * rear * u
+            return Q
+        out = neck_sp.keys(neck_sp.deform(fn))
+        sink = 0.45 * ramp(t, 0.5, 1.9)
+        nb_ = len(body_sp.js)
+        out.update(body_sp.keys([(p + [0, -sink * (1.0 - 0.6 * j / max(nb_ - 1, 1)), 0], F) for j, (p, F) in enumerate(body_sp.rest())]))
+        out.update(link_sp.keys([(p + [0, -sink * 0.3, 0], F) for p, F in link_sp.rest()]))
+        out['CoilBack'] = {'t': (0, -sink * 0.8, 0)}
+        out['Hump'] = {'t': (0, -0.25 * ramp(t, 0.6, 1.6), 0)}
+        out.update(dirt('DirtCoil', 0.9 * ramp(t, 0.6, 1.0), 0.5))      # sand heaped round the sinking coil
+        out.update(hidden('DirtHead', 'DirtBase'))
+        slack = ramp(t, 0.0, 0.35)
+        gape = 1 + 0.35 * slack - 0.1 * ramp(t, 0.9, 1.6)
+        out['Gape'] = {'s': (gape, 1, gape)}
+        for i, nm in enumerate(hooks):
+            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (30 * slack + 6 * bump(t, 0.8, 1.1)))}
+        return out
+
     return root, [Anim('idle', 4.0, idle), Anim('bite', BITE_LEN, bite, fps=48), Anim('slither', SLITHER, slither, fps=40), Anim('tail_whip', WHIP_LEN, tail_whip, fps=60),
-                  Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt)]
+                  Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt), Anim('die', 2.2, die, fps=30)]

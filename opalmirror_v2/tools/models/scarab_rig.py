@@ -25,6 +25,11 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
+def bump(t, a, b):
+    """0 -> 1 -> 0 over [a, b]."""
+    return math.sin(math.pi * min(max((t - a) / (b - a), 0.0), 1.0))
+
+
 def ramp(t, a, b):
     return ease((t - a) / (b - a))
 
@@ -266,6 +271,7 @@ def sand_scarab():
         'fly': {'LegBack': (22, -22, 55, 35), 'LegMid': (28, -12, -25, -55), 'LegFront': (24, -8, -35, -50)},
         'trail': {'LegBack': (18, -8, 15, 10), 'LegMid': (24, -40, -10, -20), 'LegFront': (20, -60, -20, -20)},
         'reach': {'LegBack': (10, -30, 40, 20), 'LegMid': (16, 25, 10, -10), 'LegFront': (12, 30, 15, 10)},
+        'curl': {'LegBack': (30, -38, 85, 65), 'LegMid': (36, -28, -50, -85), 'LegFront': (32, -22, -60, -80)},
     }
 
     def legs_pose(out, a, b=None, k=0.0, t=0.0, sway=1.0, flail=0.0):
@@ -326,5 +332,25 @@ def sand_scarab():
         out['Body'] = {'r': (32 + 10 * wave(t, 1.0), 0, 8 * wave(t, 1.0, 1.2)), 't': (0, -0.08 + 0.03 * wave(t, 0.5), 0)}
         return out
 
+    # Death (Drayton, Dec 20 2026): it drops, lands on its back and curls its legs in with a last twitch, like a real
+    # dead beetle; it stays there. The game drops the model to the floor while this plays (it may die in the air).
+    body_y = [p_[1] for pos, _uv in done['Body'].groups.values() for p_ in np.asarray(pos, float).reshape(-1, 3)]
+    on_back = max(body_y) + 0.01                 # rolled over, the shell's top is the lowest point: lift it to the floor
+
+    def die(t):                     # 1.7 s: wings fold, it rolls onto its back with a hop, rocks, legs curl and twitch
+        out = {}
+        fold = ramp(t, 0.0, 0.25)
+        wings(out, flap=14 * wave(t, 0.09) * (1 - fold), spread=40 * (1 - fold) - 12 * fold, sweep=70 * fold, droop=20 * fold)
+        roll = ramp(t, 0.12, 0.5)
+        rock = 14 * math.sin(math.pi * ramp(t, 0.5, 0.75)) * (1 - ramp(t, 0.75, 1.1))     # rocks once on its shell
+        hop = 0.22 * math.sin(math.pi * ramp(t, 0.1, 0.52))
+        curl = ramp(t, 0.3, 0.8)
+        twitch = bump(t, 0.75, 1.0) + 0.6 * bump(t, 1.05, 1.25) + 0.3 * bump(t, 1.3, 1.45)
+        legs_pose(out, 'fly', 'curl', k=curl, t=t * 3.0, sway=0.0, flail=0.45 * twitch)
+        jaws(out, 0.8 * bump(t, 0.0, 0.35) - 0.3 * ramp(t, 0.4, 1.0), t)
+        out['Body'] = {'r': (180 * roll + rock, 0, 6 * math.sin(math.pi * roll)),
+                       't': (0, (on_back - P0[1]) * roll + hop, 0)}
+        return out
+
     return root, [Anim('fly', 0.5, fly, fps=48), Anim('dive_windup', 0.9, dive_windup, fps=48), Anim('dive', 0.3, dive, fps=60),
-                  Anim('stunned', 1.0, stunned, fps=48)]
+                  Anim('stunned', 1.0, stunned, fps=48), Anim('die', 1.7, die, fps=48)]
