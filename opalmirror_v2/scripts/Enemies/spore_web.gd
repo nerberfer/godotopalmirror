@@ -4,7 +4,11 @@ class_name SporeWeb
 ## much... I want something incorporated into the design of the attack to make me want to dash
 ## through it"). Three glowing spores strung together by sticky strands into one net, too wide to
 ## sidestep and too tall to jump, that hunts your chest a little faster than you run and keeps
-## turning after you. Only a dash's i-frames get through it: dashing through snaps the web (and
+## turning after you. The three pods swing about on their own (Drayton: the first web "looks very
+## flat... maybe the 3 balls move a lot more and the web can malform accordingly"), and every strand
+## follows them: each vertex keeps its place relative to the three pods (barycentric, CUSTOM0), so
+## the net stretches, skews and twists in 3D as they move. All in the spore pod's green (Drayton:
+## "the same color as the other attack"). Only a dash's i-frames get through it: dashing through snaps the web (and
 ## gives the dodge counter, "Dash dodge  Counter!"). Caught, it bursts into a small spore puff, no
 ## lingering cloud. The strands draw taut and brighten as it closes in, so the moment to dash is in
 ## the web itself.
@@ -16,16 +20,16 @@ const TURN := 2.5                # rad/s it can turn toward you
 const LAUNCH_TIME := 0.55        # s spreading out of the mouth before it hunts
 const LIFE := 7.0                # s hunting before it sags and falls apart
 const CHEST_DROP := 0.55         # m under the eye it aims its middle at
-const BALL_R := 0.17
+const BALL_R := 0.2
+const SWING := Vector3(0.75, 0.6, 0.9)     # m each pod swings about its place (x, y, along travel)
 ## The net in its own frame (x right, y up, travelling along -z; the origin rides at your chest):
 ## two spores low and wide, just off the floor, one high over your head.
 const CORNERS := [Vector3(-1.9, -0.9, 0.0), Vector3(1.9, -0.9, 0.0), Vector3(0.0, 1.4, 0.0)]
 const EDGE_IN := 0.15            # m: the strands near the edge still catch you
 const PASS_DEPTH := 0.35         # m either side of the net's plane that counts as touching
 const TAUT_FROM := 1.2           # s of eta at which the strands start to draw taut
-const COLOR := Color(0.55, 0.95, 0.35)
-const STRAND := Color(0.85, 1.0, 0.7)
-const OPAL := Color(0.62, 0.9, 1.0)      # CrosshairArcs.C_STAM: movement, for the snap
+const COLOR := Color(0.55, 0.85, 0.35)   # SporeCloud.COLOR: the spore pod attack's green
+const POD_ALBEDO := Color(0.35, 0.5, 0.25)
 
 var source_name := "Spore Puffer's web"
 var damage := 6.0
@@ -38,32 +42,42 @@ var _web: MeshInstance3D
 var _web_mat: ShaderMaterial
 var _balls: Array[MeshInstance3D] = []
 var _light: OmniLight3D
-var _last_side := 0.0
+var _last_side := 0.0            # which side of the net the player was on last frame
+var _corners: Array[Vector3] = [] # the pods' places now, in the net's frame
+var _loose := 1.0
 static var _shader: Shader
 
 const WEB_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
-uniform vec4 tint : source_color = vec4(0.85, 1.0, 0.7, 1.0);
+uniform vec4 tint : source_color = vec4(0.55, 0.85, 0.35, 1.0);
+uniform vec3 c0;                 // the three pods, in the net's frame
+uniform vec3 c1;
+uniform vec3 c2;
 uniform float loose = 1.0;       // 1 = billowing and fluttering, 0 = drawn taut
 uniform float glow = 0.0;        // brightens as it closes in
 uniform float sheen = 0.0;       // a glint running across the strands once taut
+varying vec3 rest;
 void vertex() {
+	rest = VERTEX;
+	vec3 p = CUSTOM0.x * c0 + CUSTOM0.y * c1 + CUSTOM0.z * c2;
 	float b = UV2.x;
-	VERTEX.z += b * (0.08 + 0.55 * loose);
-	VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 1.7 + VERTEX.y * 1.3) * 0.07 * loose * b;
-	VERTEX.xy *= 1.0 - 0.05 * loose * b;
+	p.z += b * (0.15 + 0.85 * loose);
+	p.z += sin(TIME * 4.0 + rest.x * 1.6 + rest.y * 1.2) * 0.12 * (0.2 + loose) * b;
+	p.x += sin(TIME * 3.1 + rest.y * 2.0) * 0.06 * loose * b;
+	VERTEX = p;
 }
 void fragment() {
 	float across = abs(UV.y * 2.0 - 1.0);
 	float core = 1.0 - smoothstep(0.0, 1.0, across);
 	float bead = UV2.y;
-	float glint = sheen * smoothstep(0.92, 1.0, sin(VERTEX.x * 2.0 - VERTEX.y * 1.4 + TIME * 9.0));
-	vec3 c = mix(tint.rgb * 0.75, vec3(1.0), clamp(core * 0.45 + glow * 0.35 + bead * 0.6 + glint, 0.0, 1.0));
+	float glint = sheen * smoothstep(0.9, 1.0, sin(rest.x * 2.0 - rest.y * 1.4 + TIME * 9.0));
+	vec3 bright = mix(tint.rgb, vec3(0.85, 1.0, 0.6), 0.6);
+	vec3 c = mix(tint.rgb * 0.7, bright, clamp(core * 0.5 + glow * 0.4 + bead * 0.7 + glint, 0.0, 1.0));
 	ALBEDO = c;
-	ALPHA = clamp((0.25 + 0.75 * core) * COLOR.a * (0.5 + 0.5 * glow) + bead * 0.4 + glint, 0.0, 1.0);
+	ALPHA = clamp((0.3 + 0.7 * core) * COLOR.a * (0.55 + 0.45 * glow) + bead * 0.45 + glint, 0.0, 1.0);
 }
-"""            # which side of the net the player was on last frame
+"""
 
 
 ## Call right after adding it to the tree.
@@ -91,31 +105,16 @@ func _build() -> void:
 	m.height = BALL_R * 2.0
 	m.radial_segments = 12
 	m.rings = 6
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.4, 0.14)
-	mat.roughness = 0.35
+	var mat := StandardMaterial3D.new()          # the spore pod's look (SporeCloud)
+	mat.albedo_color = POD_ALBEDO
 	mat.emission_enabled = true
-	mat.emission = Color(0.3, 0.55, 0.15)
-	mat.emission_energy_multiplier = 0.5
-	mat.rim_enabled = true
-	mat.rim = 0.8
-	mat.rim_tint = 0.6
+	mat.emission = COLOR
+	mat.emission_energy_multiplier = 0.9
 	m.material = mat
-	# a glowing heart showing through the pod's skin
-	var core := SphereMesh.new()
-	core.radius = BALL_R * 0.55
-	core.height = BALL_R * 1.1
-	core.radial_segments = 8
-	core.rings = 4
-	var cm := StandardMaterial3D.new()
-	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cm.albedo_color = Color(0.8, 1.0, 0.5)
-	cm.no_depth_test = false
-	core.material = cm
 	var nub := CylinderMesh.new()       # little spore nubs round the pod, like the puffer's spikes
 	nub.top_radius = 0.0
-	nub.bottom_radius = 0.045
-	nub.height = 0.12
+	nub.bottom_radius = 0.05
+	nub.height = 0.13
 	nub.radial_segments = 5
 	nub.rings = 1
 	nub.material = mat
@@ -125,10 +124,7 @@ func _build() -> void:
 		b.position = c
 		add_child(b)
 		_balls.append(b)
-		var h := MeshInstance3D.new()
-		h.mesh = core
-		h.transparency = 0.2
-		b.add_child(h)
+		_corners.append(c)
 		for j in 7:
 			var dir := Vector3(sin(j * 2.4) * cos(j * 1.3), cos(j * 2.4), sin(j * 2.4) * sin(j * 1.3)).normalized()
 			var spike := MeshInstance3D.new()
@@ -141,9 +137,10 @@ func _build() -> void:
 		_shader.code = WEB_SHADER
 	_web_mat = ShaderMaterial.new()
 	_web_mat.shader = _shader
-	_web_mat.set_shader_parameter("tint", STRAND)
+	_web_mat.set_shader_parameter("tint", COLOR)
 	_web = MeshInstance3D.new()
 	_web.mesh = _web_mesh()
+	_web.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))   # the shader moves every vertex
 	_web.material_override = _web_mat
 	_web.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_web)
@@ -165,6 +162,7 @@ func _web_mesh() -> ArrayMesh:
 	var hub := (corners2[0] + corners2[1] + corners2[2]) / 3.0 + Vector2(0.0, -0.15)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var rim_at := func(ang: float) -> float:
 		var d := Vector2(cos(ang), sin(ang))
 		var best := 99.0
@@ -219,6 +217,17 @@ func _web_mesh() -> ArrayMesh:
 	return st.commit()
 
 
+## A point's place relative to the three pods at rest (barycentric; may go a little past the rim).
+static func _bary(v: Vector2, cs: Array = CORNERS) -> Color:
+	var a := Vector2(cs[0].x, cs[0].y)
+	var b := Vector2(cs[1].x, cs[1].y)
+	var c := Vector2(cs[2].x, cs[2].y)
+	var d := (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y)
+	var w0 := ((b.y - c.y) * (v.x - c.x) + (c.x - b.x) * (v.y - c.y)) / d
+	var w1 := ((c.y - a.y) * (v.x - c.x) + (a.x - c.x) * (v.y - c.y)) / d
+	return Color(w0, w1, 1.0 - w0 - w1, 0.0)
+
+
 ## How far a point billows back: 1 at the hub, 0 at the rim.
 func _billow(p: Vector2, hub: Vector2) -> float:
 	var r := clampf(p.distance_to(hub) / 1.9, 0.0, 1.0)
@@ -246,6 +255,7 @@ func _thread(st: SurfaceTool, a: Vector2, b: Vector2, hub: Vector2, sag: float, 
 			st.set_color(Color(1, 1, 1, bright))
 			st.set_uv(uv[idx])
 			st.set_uv2(Vector2(_billow(v, hub), 0.0))
+			st.set_custom(0, _bary(v))
 			st.add_vertex(Vector3(v.x, v.y, 0.0))
 
 
@@ -257,6 +267,7 @@ func _bead(st: SurfaceTool, c: Vector2, hub: Vector2, r: float) -> void:
 		st.set_color(Color(1, 1, 1, 1.0))
 		st.set_uv(Vector2(0, 0.5))
 		st.set_uv2(Vector2(_billow(c, hub), 1.0))
+		st.set_custom(0, _bary(v))
 		st.add_vertex(Vector3(v.x, v.y, 0.0))
 
 
@@ -343,10 +354,16 @@ func _check_player() -> void:
 	var side_now := 0.0
 	for k in [0.0, 0.5, 1.0]:
 		var l: Vector3 = inv * feet.lerp(eye, k)
+		var w := _bary(Vector2(l.x, l.y), _corners)
+		# the net's depth there: between the pods, pushed back by the billow near the middle
+		var hub := (_corners[0] + _corners[1] + _corners[2]) / 3.0
+		var r := clampf(Vector2(l.x - hub.x, l.y - hub.y).length() / 1.9, 0.0, 1.0)
+		var z := w.r * _corners[0].z + w.g * _corners[1].z + w.b * _corners[2].z + (1.0 - r * r) * (0.15 + 0.85 * _loose)
+		var dz := l.z - z
 		if k == 0.5:
-			side_now = l.z
-		var crossed := _last_side != 0.0 and signf(l.z) != signf(_last_side)
-		if (absf(l.z) < PASS_DEPTH or (crossed and k == 0.5)) and _in_net(Vector2(l.x, l.y)):
+			side_now = dz
+		var crossed := _last_side != 0.0 and signf(dz) != signf(_last_side)
+		if (absf(dz) < PASS_DEPTH or (crossed and k == 0.5)) and _in_net(Vector2(l.x, l.y)):
 			touched = true
 	_last_side = side_now
 	if not touched:
@@ -359,9 +376,9 @@ func _check_player() -> void:
 
 
 func _in_net(pt: Vector2) -> bool:
-	var a := Vector2(CORNERS[0].x, CORNERS[0].y)
-	var b := Vector2(CORNERS[1].x, CORNERS[1].y)
-	var c := Vector2(CORNERS[2].x, CORNERS[2].y)
+	var a := Vector2(_corners[0].x, _corners[0].y)
+	var b := Vector2(_corners[1].x, _corners[1].y)
+	var c := Vector2(_corners[2].x, _corners[2].y)
 	for e in [[a, b, c], [b, c, a], [c, a, b]]:
 		var p0: Vector2 = e[0]
 		var p1: Vector2 = e[1]
@@ -382,15 +399,27 @@ func _process(_delta: float) -> void:
 	var k := 1.0 - clampf(e / TAUT_FROM, 0.0, 1.0)
 	var close := e < MeleeCombo.DODGE_TIME
 	var shimmer := 0.5 + 0.5 * sin(_t * 9.0)
-	_web_mat.set_shader_parameter("loose", 1.0 - k)       # billowing and fluttering until it draws taut
+	_loose = 1.0 - k
+	_web_mat.set_shader_parameter("loose", _loose)       # billowing and fluttering until it draws taut
 	_web_mat.set_shader_parameter("glow", k)
 	_web_mat.set_shader_parameter("sheen", 0.6 + 0.4 * shimmer if close else 0.0)
-	for i in _balls.size():
-		_balls[i].scale = Vector3.ONE * (1.0 + 0.12 * sin(_t * 14.0 + i * 2.0) + 0.25 * k)
+	# the pods swing about on their own, less as it pulls taut; the strands follow them
+	var amp := 0.3 + 0.7 * _loose
+	for i in 3:
+		var ph := float(i) * 2.1
+		var off := Vector3(sin(_t * (1.7 + 0.4 * i) + ph) * SWING.x,
+				sin(_t * (2.3 - 0.3 * i) + ph * 1.7) * SWING.y,
+				sin(_t * (1.3 + 0.5 * i) + ph * 0.6) * SWING.z) * amp
+		_corners[i] = CORNERS[i] + off
+		_balls[i].position = _corners[i]
+		_balls[i].rotation = Vector3(_t * 1.3 + i, _t * 0.9 + i * 2.0, 0.0)
+		_balls[i].scale = Vector3.ONE * (1.0 + 0.1 * sin(_t * 12.0 + i * 2.0) + 0.2 * k)
+	_web_mat.set_shader_parameter("c0", _corners[0])
+	_web_mat.set_shader_parameter("c1", _corners[1])
+	_web_mat.set_shader_parameter("c2", _corners[2])
 	_light.light_energy = 0.6 + 0.6 * k
 	if randf() < _delta * 10.0:
-		var c: Vector3 = CORNERS[randi() % 3]
-		FX.burst(get_parent(), to_global(c), COLOR, 1, 0.3, 0.07, 0.0, 0.4)
+		FX.burst(get_parent(), to_global(_corners[randi() % 3]), COLOR, 1, 0.3, 0.07, 0.0, 0.4)
 
 
 ## Called by the player's swing.
@@ -403,14 +432,11 @@ func _snap(dodged: bool) -> void:
 	if _done:
 		return
 	_done = true
-	var col := OPAL if dodged else STRAND
 	for i in 3:
-		var a: Vector3 = to_global(CORNERS[i])
-		var b: Vector3 = to_global(CORNERS[(i + 1) % 3])
-		FX.burst(get_parent(), a, COLOR, 8, 3.0, 0.12, 0.0, 0.45)
-		FX.burst(get_parent(), (a + b) * 0.5, col, 8 if dodged else 5, 2.5, 0.08, -2.0, 0.4)
-	if dodged:
-		FX.burst(get_parent(), global_position, Color(1, 1, 1), 10, 3.0, 0.08, 0.0, 0.3)
+		var a: Vector3 = to_global(_corners[i])
+		var b: Vector3 = to_global(_corners[(i + 1) % 3])
+		FX.burst(get_parent(), a, COLOR, 10 if dodged else 8, 3.0, 0.12, 0.0, 0.45)
+		FX.burst(get_parent(), (a + b) * 0.5, COLOR.lightened(0.3), 8 if dodged else 5, 2.5, 0.08, -2.0, 0.4)
 	Sfx.play_at("web_snap", global_position)
 	queue_free()
 
