@@ -7,9 +7,11 @@ Writes geodeback.glb (default: assets/models/enemies/). Colours are the old spri
 ~2.6 m across the shell and ~2.8 m tall to the crystal tips (the scene scales it by 0.85).
 
 Built from parts:
-    Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): neck, head with its
-                  hooked beak and stone brow, four elephantine legs with toes, a stub of a tail. Scaled skin in the
-                  drawing's greens, beak and toes in its horn colour, the brow in its stone.
+    Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): neck, four
+                  elephantine legs with toes, a stub of a tail. Scaled skin in the drawing's greens, toes in its horn.
+    Face          the head on a finer grid (face_volume): skull, jowls and throat, a dark horn beak sheath with a hook,
+                  scowling stone brows, eye sockets and nostrils (on Head; the throat under the beak's edge on Jaw)
+    JawMesh       the lower beak, on Jaw (never name a mesh like a bone: it takes the bone's place in the skin)
     Core          the heart: the shell's dome under the plates, violet and glowing, so it shows in the cracks
     Plate0..7Mesh the plates (Drayton: "i want the player to have to hit the plates to expose and deal damage to the
                   actual enemy"): a Voronoi split of the dome into ~50 plates, lifted and shrunk so the cracks glow,
@@ -19,7 +21,7 @@ Built from parts:
                   them only once that wedge breaks, and grows them out by scaling the bone
     Geode         the crater on top: a dark violet bowl that glows from inside
     Crystal0..8   the amethyst points standing out of it, each on its own bone so they can flare, shiver and sink
-    HeadBits      the two crystal horns on the brow and the glowing pink eyes, on the head bone
+    HeadBits      the two crystal horns on the brow and the glowing pink eyes with slit pupils, on the head bone
 All are skinned to one skeleton:
     Body                where the shell is and how it leans (everything but the feet hangs off it)
       Shell             the shell itself (it squashes and lifts on its own when the legs push)
@@ -43,11 +45,16 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import glb_kit
 from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, mat_to_quat, write_glb
+
+glb_kit.PX_PER_M = 80.0       # finer texels than the default 40, drawn smooth (Drayton, Dec 20 2026: the speckled
+                              # 40 px/m tiles read as pixelated noise all over it); the glb's textures are filtered
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTLINE = 0.02                # hull outline, metres (the game draws its own 1 px line and hides this one)
 VOX = 0.045                   # the flesh is wrapped at this many metres a cell
+VOX_FACE = 0.02               # the face, wrapped finer so the beak, brows and eye sockets keep their shape
 SEED = 5
 
 # ---- the drawing's colours
@@ -58,6 +65,7 @@ STONE = [hexc(c) for c in ('342f3d', '4f474c', '6b5e5a', '867669', 'a28e78')]   
 CRACK = hexc('18182f')
 SKIN = [hexc(c) for c in ('102033', '283840', '3f514e', '576a5c', '6e836a', '869c78')]
 HORN = [hexc(c) for c in ('726558', '988870', 'beab88')]
+BEAK_HORN = [hexc(c) for c in ('231c1c', '3d322d', '5e4e42', '857160')]   # the beak: dark horn, paler to the edge
 AMETHYST = [hexc(c) for c in ('180b25', '28123c', '4c3573', '775c94', 'a183b5', 'f6d2f7')]
 EYE_PINK = hexc('ec96ff')
 
@@ -70,12 +78,15 @@ GEODE_R = 0.62                             # its rim's radius
 CRYSTALS = 9
 PLATES = 8                     # plate wedges round the shell, each on its own bone
 NECK = ((0.0, 0.98, 0.55), (0.0, 0.9, 1.12))
-HEAD_C = np.array([0.0, 0.86, 1.36])
-HEAD_R = np.array([0.37, 0.31, 0.37])
-BEAK = ((0.0, 0.8, 1.62), (0.0, 0.48, 1.8))    # the hooked upper beak, from its root to the hook's tip
-JAW_C = np.array([0.0, 0.64, 1.56])            # the lower beak, under the hook
+# the face (Drayton, Dec 20 2026: "the geodeback face needs work"; it was an egg with a cone for a beak and two pale
+# dots): a broad, heavy snapping-turtle head, wrapped on its own finer grid (`face_volume`)
+SKULL_C = np.array([0.0, 0.9, 1.32])
+SKULL_R = np.array([0.33, 0.27, 0.34])
+TOMIUM_Y = 0.645                               # the beak's cutting edge, where the upper and lower beak meet
 JAW_HINGE = np.array([0.0, 0.72, 1.3])
-EYES = [np.array([s * 0.215, 0.9, 1.62]) for s in (1, -1)]
+EYES = [np.array([s * 0.2, 0.93, 1.535]) for s in (1, -1)]      # deep under the brows, looking forward
+EYE_R = 0.058
+NOSTRILS = [np.array([s * 0.048, 0.895, 1.745]) for s in (1, -1)]
 HORNS = [(np.array([s * 0.15, 1.1, 1.36]), np.array([s * 0.35, 0.9, -0.15])) for s in (1, -1)]   # base, lean
 # legs: hip (under the shell's rim), foot (on the floor), thickness at the hip and at the foot
 LEGS = {
@@ -134,20 +145,45 @@ def at(m, p):
 
 
 # ===================================================================== textures
-def tile(colors, weights, size, seed, cluster=1):
+# Smooth, finely drawn tiles (filtered in game): soft value noise mapped onto the drawing's palettes, with drawn detail
+# (scale seams, hairline cracks, horn streaks) instead of the old random speckle of single texels.
+def smooth_noise(h, w, cy, cx, seed, octaves=3):
+    """Tileable value noise 0..1 on an h x w tile: cy x cx random values, upsampled smoothly with wrap, octaves
+    doubling the detail at half the weight."""
     rng = np.random.default_rng(seed)
-    idx = rng.choice(len(colors), size=(size // cluster + 1, size // cluster + 1), p=np.array(weights) / sum(weights))
-    idx = np.kron(idx, np.ones((cluster, cluster), int))[:size, :size]
-    return np.array(colors, np.uint8)[idx]
+    out = np.zeros((h, w))
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        gy, gx = cy * 2 ** o, cx * 2 ** o
+        if gy > h or gx > w:
+            break
+        g = rng.random((gy, gx))
+        up = ndimage.zoom(g, (h / gy, w / gx), order=3, mode='grid-wrap', grid_mode=True)[:h, :w]
+        out += up * amp
+        tot += amp
+        amp *= 0.5
+    out /= tot
+    return (out - out.min()) / (np.ptp(out) + 1e-9)
+
+
+def palette_map(t, cols):
+    """0..1 -> a colour blended smoothly along a palette, darkest first."""
+    cols = np.asarray(cols, float)
+    n = len(cols) - 1
+    x = np.clip(t, 0, 1) * n
+    i = np.minimum(x.astype(int), n - 1)
+    f = (x - i)[..., None]
+    return cols[i] * (1 - f) + cols[i + 1] * f
 
 
 def img(a):
-    return Image.fromarray(np.dstack([a, np.full(a.shape[:2], 255, np.uint8)]).astype(np.uint8), 'RGBA')
+    a = np.clip(np.round(a), 0, 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([a, np.full(a.shape[:2], 255, np.uint8)]), 'RGBA')
 
 
-def scale_tile(size=32, seed=3):
-    """The drawing's leg skin: rounded scales, lit in the middle and dark in the seams between them, with a few
-    pale flecks (the drawing's dotted highlights)."""
+def scale_tile(size=64, seed=3):
+    """The drawing's leg skin: rounded scales, domed (lit in the middle, shading off to soft dark seams), each a
+    slightly different green, with a faint mottle over all."""
     rng = np.random.default_rng(seed)
     pts = []
     for gy in range(4):
@@ -155,39 +191,106 @@ def scale_tile(size=32, seed=3):
             pts.append(((gx + 0.5 * (gy % 2) + rng.uniform(-0.15, 0.15)) * size / 4,
                         (gy + rng.uniform(-0.15, 0.15)) * size / 4))
     pts = np.array(pts)
+    tone = rng.uniform(-0.06, 0.06, len(pts))
     yy, xx = np.mgrid[0:size, 0:size] + 0.5
-    d = []
+    d, who = [], []
     for ox in (-size, 0, size):                      # wrap so the tile repeats without a seam
         for oy in (-size, 0, size):
             d.append(np.hypot(xx[..., None] - pts[:, 0] - ox, yy[..., None] - pts[:, 1] - oy))
-    d = np.sort(np.concatenate(d, 2), 2)
-    edge = d[..., 1] - d[..., 0]                     # 0 on a seam
-    c = np.array(SKIN, float)
-    out = np.where((edge < 1.1)[..., None], c[1], np.where((d[..., 0] < 2.2)[..., None], c[4], c[3]))
-    out = np.where(((edge >= 1.1) & (edge < 2.0))[..., None] & (rng.random((size, size)) < 0.5)[..., None], c[2], out)
-    fleck = rng.random((size, size)) < 0.035
-    out[fleck] = c[5]
-    return out.astype(np.uint8)
+    d = np.concatenate(d, 2)
+    order = np.argsort(d, 2)
+    ds = np.take_along_axis(d, order, 2)
+    near = order[..., 0] % len(pts)
+    edge = ds[..., 1] - ds[..., 0]                   # 0 on a seam
+    dome = 1 - np.clip(ds[..., 0] / (size / 4 * 0.75), 0, 1)
+    t = 0.38 + 0.34 * dome + tone[near] + 0.08 * (smooth_noise(size, size, 4, 4, seed + 1) - 0.5)
+    t = t - 0.34 * (1 - sstep(edge, 0.0, size / 24))  # soft dark seams
+    return palette_map(t, SKIN)
+
+
+def crack_mask(size, n, seed, step=2.0, length=(14, 40)):
+    """Hairline cracks: n wandering, forking lines (1 = crack), wrapped so the tile repeats."""
+    from PIL import ImageDraw
+    rng = np.random.default_rng(seed)
+    m = Image.new('L', (size, size), 0)
+    dr = ImageDraw.Draw(m)
+    for _ in range(n):
+        p = rng.uniform(0, size, 2)
+        a = rng.uniform(0, math.tau)
+        for k in range(int(rng.uniform(*length))):
+            a += rng.normal(0, 0.45)
+            q = p + step * np.array([math.cos(a), math.sin(a)])
+            for ox in (-size, 0, size):
+                for oy in (-size, 0, size):
+                    dr.line([p[0] + ox, p[1] + oy, q[0] + ox, q[1] + oy], fill=255, width=1)
+            p = q
+            if rng.random() < 0.05:                     # a short branch
+                b, r = a + rng.choice([-1, 1]) * 0.9, p.copy()
+                for _k in range(int(rng.uniform(3, 8))):
+                    b += rng.normal(0, 0.4)
+                    r2 = r + step * np.array([math.cos(b), math.sin(b)])
+                    for ox in (-size, 0, size):
+                        for oy in (-size, 0, size):
+                            dr.line([r[0] + ox, r[1] + oy, r2[0] + ox, r2[1] + oy], fill=180, width=1)
+                    r = r2
+    return np.asarray(m, float) / 255
 
 
 def stone_tile(size, seed, light=0):
-    """Boulder skin: mottled stone in the drawing's browns, pitted with darker specks."""
-    w = [[3, 6, 3, 1, 0], [1, 5, 5, 2, 0], [0, 2, 5, 4, 1]][light]
-    out = tile(STONE, w, size, seed, 2)
-    rng = np.random.default_rng(seed + 9)
-    out[rng.random((size, size)) < 0.05] = STONE[0]
-    return out
+    """Boulder skin: weathered stone in the drawing's browns, broad soft mottling over a finer grain, pitted, with
+    hairline cracks (a pale lip beside each) and a few tiny amethyst glints (the geode showing through)."""
+    lo, hi = [(0.08, 0.55), (0.22, 0.72), (0.36, 0.92)][light]
+    broad = smooth_noise(size, size, 3, 3, seed, 2)
+    grain = smooth_noise(size, size, 12, 12, seed + 1, 3)
+    t = lo + (hi - lo) * (0.5 * broad + 0.5 * grain)
+    col = palette_map(t, STONE)
+    pits = smooth_noise(size, size, 24, 24, seed + 2, 1)
+    col *= (1 - 0.22 * sstep(pits, 0.72, 0.9))[..., None]
+    cr = crack_mask(size, max(3, size // 16), seed + 3)
+    lip = np.roll(np.roll(cr, 1, 0), 1, 1) * (1 - cr)
+    col = col * (1 - 0.55 * cr)[..., None] + np.array(CRACK, float) * 0.0
+    col = col + (np.array(STONE[4], float) - col) * (0.25 * lip)[..., None]
+    rng = np.random.default_rng(seed + 4)
+    glint = (rng.random((size, size)) < 0.0035) & (cr < 0.1)
+    col[glint] = np.array(AMETHYST[4], float)
+    return col
+
+
+def horn_tile(size=64, seed=4, cols=None):
+    """The toenails (and, darker, the beak): horn with long soft streaks along it and darker growth bands across."""
+    streak = smooth_noise(size, size, 2, 16, seed, 3)          # stretched: long along v
+    band = smooth_noise(size, size, 4, 1, seed + 1, 2)
+    t = 0.08 + 0.55 * streak - 0.12 * sstep(band, 0.6, 0.85)
+    return palette_map(t, cols or HORN)
+
+
+def glow_tile(cols, size, seed, veins=True):
+    """The heart and the geode's bowl: violet that glows, mottled, with brighter veins running through."""
+    t = 0.2 + 0.6 * smooth_noise(size, size, 3, 3, seed, 3)
+    if veins:
+        v = smooth_noise(size, size, 4, 4, seed + 1, 2)
+        t = t + 0.45 * (1 - sstep(np.abs(v - 0.5), 0.0, 0.05))
+    return palette_map(t, cols)
 
 
 def crystal_tex():
-    """An amethyst point: deep at the root, lighter up the faces, a pale glint near the tip."""
-    h, w = 32, 8
+    """An amethyst point: deep at the root, lighter up the faces, a pale glint near the tip, a darker edge down
+    each face; smooth, so the faces read as glassy."""
+    h, w = 64, 16
     t = np.linspace(0, 1, h)[::-1, None] + np.zeros((1, w))
+    across = np.abs(np.linspace(-1, 1, w))[None, :]
     c = np.array(AMETHYST, float)
-    out = np.where((t < 0.25)[..., None], c[2], np.where((t < 0.55)[..., None], c[3], c[4]))
-    out[(t > 0.78) & (np.arange(w)[None, :] % 4 == 1)] = c[5]
-    out[:, 0] = c[2]                                  # a darker edge down each face
-    return out.astype(np.uint8)
+    col = palette_map(0.35 + 0.5 * t - 0.25 * across ** 3, c[1:6])
+    gl = np.exp(-((t - 0.85) / 0.05) ** 2) * np.exp(-((np.linspace(-1, 1, w)[None, :] + 0.4) / 0.2) ** 2)
+    return col + (c[5] - col) * np.clip(gl, 0, 1)[..., None]
+
+
+def eye_tex():
+    """The glowing eye: hot pink fading to a deeper rim."""
+    h = w = 16
+    v = np.linspace(0, 1, h)[:, None] + np.zeros((1, w))
+    rim = np.array(hexc('a13cc8'), float)
+    return rim + (np.array(EYE_PINK, float) - rim) * np.sin(v * math.pi)[..., None] ** 0.6
 
 
 # ===================================================================== geometry helpers
@@ -236,10 +339,7 @@ def flesh_volume():
 
     parts = {}
     parts['neck'] = capsule(*NECK, 0.27, 0.24)
-    parts['head'] = blob(HEAD_C, HEAD_R)
-    # the hooked beak: a tapering wedge from under the eyes down to the hook
-    parts['beak'] = capsule(BEAK[0], BEAK[1], 0.19, 0.04) - np.maximum(np.abs(P[..., 0]) - 0.2, 0) * 2
-    parts['jaw'] = blob(JAW_C, np.array([0.17, 0.08, 0.16]))
+    # (the head is its own finer mesh, `face_volume`; the neck reaches into it)
     for k, (hip, foot, rh, rf) in LEGS.items():
         hip, foot = np.array(hip), np.array(foot)
         knee = hip * 0.45 + foot * 0.55 + np.array([np.sign(hip[0]) * 0.12, 0, 0])   # bowed out like the drawing
@@ -262,22 +362,88 @@ def flesh_volume():
     return acc, lo, parts, P
 
 
+def face_volume(lower):
+    """The head on a finer grid (VOX_FACE), like flesh_volume: lower=False the head (skull, jowls, throat, the
+    horn sheath of the upper beak with its hook, the stone brows and crown, eye sockets and nostrils carved in);
+    lower=True the lower beak alone (on the Jaw bone, a mesh of its own so the mouth can open cleanly)."""
+    lo = np.array([-0.5, 0.36, 0.92])
+    hi = np.array([0.5, 1.3, 1.95])
+    n = np.ceil((hi - lo) / VOX_FACE).astype(int) + 1
+    xs = [lo[i] + VOX_FACE * np.arange(n[i]) for i in range(3)]
+    X, Y, Z = np.meshgrid(*xs, indexing='ij')
+    P = np.stack([X, Y, Z], -1)
+
+    def capsule(a, b, ra, rb):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        ab = b - a
+        t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+        return (ra + (rb - ra) * t) - np.linalg.norm(P - a - t[..., None] * ab, axis=-1)
+
+    def blob(c, r):
+        r = np.asarray(r, float)
+        return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
+
+    ax = np.abs(P[..., 0])
+    parts = {}
+    if lower:
+        # the lower beak: a shallow scoop under the upper one, its top cut flat a finger's width below the edge,
+        # narrowing to a blunt point inside the hook
+        jaw = blob(np.array([0.0, 0.59, 1.49]), [0.17, 0.1, 0.25])
+        jaw = np.minimum(jaw, (TOMIUM_Y - 0.018) - P[..., 1])
+        jaw = jaw - np.maximum(ax - (0.19 - 0.5 * np.clip(P[..., 2] - 1.5, 0, 1)), 0) * 2
+        parts['jaw'] = jaw
+    else:
+        parts['skull'] = blob(SKULL_C, SKULL_R)
+        parts['cheek'] = np.maximum(blob(np.array([0.19, 0.77, 1.38]), [0.16, 0.15, 0.19]),
+                                    blob(np.array([-0.19, 0.77, 1.38]), [0.16, 0.15, 0.19]))
+        parts['throat'] = blob(np.array([0.0, 0.66, 1.3]), [0.21, 0.13, 0.22])
+        # the horn sheath over the snout: a dome cut flat at the cutting edge, narrowing to the front, and a hook
+        # curling down over the lower beak
+        beak = blob(np.array([0.0, 0.77, 1.6]), [0.18, 0.18, 0.2])
+        beak = np.minimum(beak, P[..., 1] - TOMIUM_Y)
+        beak = beak - np.maximum(ax - (0.19 - 0.45 * np.clip(P[..., 2] - 1.5, 0, 1)), 0) * 2
+        hook = capsule([0.0, 0.73, 1.75], [0.0, 0.59, 1.79], 0.05, 0.014)
+        parts['beak'] = np.maximum(beak, hook)
+        # heavy stone brows over the eyes, angled down toward the beak (a scowl), and a stone crown on top
+        for sgn, nm in ((1, 'browR'), (-1, 'browL')):
+            parts[nm] = capsule([sgn * 0.075, 0.995, 1.64], [sgn * 0.32, 1.065, 1.47], 0.06, 0.055)
+    k = 0.035
+    acc = np.full(X.shape, -1.0)
+    for v in parts.values():
+        h = np.clip(0.5 + 0.5 * (v - acc) / k, 0, 1)
+        acc = acc * (1 - h) + v * h + k * h * (1 - h)
+    if not lower:
+        for e in EYES:                                    # the sockets the eyes sit in
+            acc = np.minimum(acc, np.linalg.norm(P - e, axis=-1) - (EYE_R + 0.016))
+        for q in NOSTRILS:
+            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.02)
+    edge = np.zeros(X.shape, bool)                        # closed at the grid's walls
+    edge[[0, -1], :, :] = edge[:, [0, -1], :] = edge[:, :, [0, -1]] = True
+    acc = np.where(edge, -1.0, acc)
+    return acc, lo, parts
+
+
 # ===================================================================== the tortoise
 def geodeback():
     rng = np.random.default_rng(SEED)
 
     # ---- materials
     m_skin = Material('geo_skin', img(scale_tile()), rough=0.9)
-    m_horn = Material('geo_horn', img(tile(HORN, [2, 4, 3], 16, 4, 2)), rough=0.7)
-    m_brow = Material('geo_brow', img(stone_tile(16, 21, 1)), rough=0.95)
-    m_core = Material('geo_core', img(tile(AMETHYST[1:4], [4, 4, 1], 16, 6, 4)), rough=0.6,    # the glowing heart
+    m_horn = Material('geo_horn', img(horn_tile()), rough=0.6)
+    m_beak = Material('geo_beak', img(horn_tile(cols=BEAK_HORN)), rough=0.45)
+    m_brow = Material('geo_brow', img(stone_tile(64, 21, 0)), rough=0.95)
+    m_lid = Material('geo_lid', img(palette_map(0.1 + 0.25 * smooth_noise(32, 32, 4, 4, 41), SKIN)), rough=0.9)
+    m_mouth = Material('geo_mouth', img(palette_map(smooth_noise(32, 32, 4, 4, 42), [hexc('1a0a14'), hexc('3c1626'),
+                                                                                     hexc('5e2436')])), rough=0.5)
+    m_pupil = Material('geo_pupil', img(np.full((4, 4, 3), hexc('1a0822'), float)), rough=0.3)
+    m_core = Material('geo_core', img(glow_tile(AMETHYST[1:5], 64, 6)), rough=0.6,    # the glowing heart
                       emissive=(0.5, 0.32, 0.7), emissive_tex=True)
-    m_rock = [Material('geo_rock%d' % i, img(stone_tile(32, 30 + i, i)), rough=0.95) for i in range(3)]
-    m_bowl = Material('geo_bowl', img(tile(AMETHYST[:3], [3, 3, 1], 16, 8, 2)), rough=0.6,
+    m_rock = [Material('geo_rock%d' % i, img(stone_tile(128, 30 + i, i)), rough=0.95) for i in range(3)]
+    m_bowl = Material('geo_bowl', img(glow_tile(AMETHYST[:4], 64, 8)), rough=0.6,
                       emissive=(0.7, 0.45, 1.0), emissive_tex=True)
     m_crys = Material('geo_crystal', img(crystal_tex()), rough=0.25, emissive=(0.9, 0.7, 1.0), emissive_tex=True)
-    m_eye = Material('geo_eye', img(np.full((4, 4, 3), EYE_PINK, np.uint8)), rough=0.3,
-                     emissive=(2.0, 1.4, 2.2), emissive_tex=True)
+    m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
+                     emissive=(0.62, 0.26, 0.78), emissive_tex=True)
 
     # ---- skeleton
     root = Node('Geodeback')
@@ -391,10 +557,8 @@ def geodeback():
         pa, pb, pc = v[tri_]
         o = [owner[i] for i in tri_]
         mid = (pa + pb + pc) / 3
-        if any(x in ('beak', 'jaw') for x in o) or all(x.startswith('toe') for x in o):
+        if all(x.startswith('toe') for x in o):
             mat = m_horn
-        elif o[0] == 'head' and mid[1] > HEAD_C[1] + 0.1 and mid[2] < HEAD_C[2] + 0.28:
-            mat = m_brow                                                     # the stone brow plate, as drawn
         else:
             mat = m_skin
         flesh.ptri(mat, pa, pb, pc)
@@ -407,11 +571,7 @@ def geodeback():
         st = np.stack([parts[nm][ii[:, 0], ii[:, 1], ii[:, 2]] for nm in names], 1)
         own = np.array(names)[st.argmax(1)]
         for n_, (q, o) in enumerate(zip(p, own)):
-            if o in ('head', 'beak'):
-                wt[n_, jid['Head']] = 1
-            elif o == 'jaw':
-                wt[n_, jid['Jaw']] = 1
-            elif o == 'neck':
+            if o == 'neck':
                 a_, b_ = np.array(NECK[0]), np.array(NECK[1])
                 t = float(np.clip((q - a_) @ (b_ - a_) / ((b_ - a_) @ (b_ - a_)), 0, 1))
                 hw = float(sstep(t, 0.55, 1.0))
@@ -435,9 +595,57 @@ def geodeback():
     flesh.binder = binder
     meshes.append(('Flesh', flesh))
 
+    # ---- the face: the head and the lower beak, each its own smooth mesh on a finer grid
+    for lower in (False, True):
+        fv, flo, fparts = face_volume(lower)
+        v2, f2, _, _ = measure.marching_cubes(ndimage.gaussian_filter(fv, 0.7), 0.0, spacing=(VOX_FACE,) * 3)
+        v2 = v2 + flo
+        a2, b2, c2 = v2[f2[:, 0]], v2[f2[:, 1]], v2[f2[:, 2]]
+        if np.einsum('ij,ij->i', (a2 + b2 + c2) / 3 - v2.mean(0), np.cross(b2 - a2, c2 - a2)).sum() < 0:
+            f2 = f2[:, ::-1]
+        fn_ = list(fparts)
+        ii = np.clip(np.round((v2 - flo) / VOX_FACE).astype(int), 0, np.array(fv.shape) - 1)
+        own2 = np.array(fn_)[np.stack([fparts[k_][ii[:, 0], ii[:, 1], ii[:, 2]] for k_ in fn_], 1).argmax(1)]
+        fm = Mesh('JawMesh' if lower else 'Face', OUTLINE, smooth=True)
+        for tri_ in f2:
+            pa, pb, pc = v2[tri_]
+            mid = (pa + pb + pc) / 3
+            nz = norm(np.cross(pb - pa, pc - pa))
+            o = [own2[i] for i in tri_]
+            if lower:
+                mat = m_mouth if nz[1] > 0.6 else m_beak                  # its top is the inside of the mouth
+            elif min(np.linalg.norm(mid - q) for q in NOSTRILS) < 0.032:
+                mat = m_pupil
+            elif min(np.linalg.norm(mid - e) for e in EYES) < EYE_R + 0.035:
+                mat = m_lid                                                # a dark lid round each eye
+            elif mid[1] < TOMIUM_Y + 0.012 and nz[1] < -0.6 and mid[2] > 1.42:
+                mat = m_mouth                                              # the roof of the mouth, seen when it opens
+            elif o.count('beak') >= 2:
+                mat = m_beak
+            elif sum(x.startswith('brow') for x in o) >= 2:
+                mat = m_brow
+            else:
+                mat = m_skin
+            fm.ptri(mat, pa, pb, pc)
+
+        def fbinder(pos, lower=lower):
+            j = np.zeros((len(pos), 4), int)
+            w = np.zeros((len(pos), 4))
+            j[:, 0], j[:, 1] = jid['Head'], jid['Jaw']
+            if lower:
+                w[:, 1] = 1.0
+            else:                       # the jowls and throat under the beak's edge stretch down with the jaw
+                y_, z_ = pos[:, 1], pos[:, 2]
+                wj = np.array([sstep(TOMIUM_Y + 0.005 - y, 0.0, 0.09) * sstep(z, 1.26, 1.4) *
+                               (1 - sstep(z, 1.6, 1.68)) for y, z in zip(y_, z_)])
+                w[:, 0], w[:, 1] = 1 - wj, wj
+            return j, w
+        fm.binder = fbinder
+        meshes.append((fm.name, fm))
+
     # ---- the rigid parts: the shell's core, the boulders, the geode, the crystals, the horns and the eyes
-    def rigid(name, build, bone_of_point, outline=OUTLINE):
-        m = Mesh(name, outline)
+    def rigid(name, build, bone_of_point, outline=OUTLINE, smooth=False):
+        m = Mesh(name, outline, smooth=smooth)
         build(m)
 
         def binder_(pos):
@@ -533,6 +741,15 @@ def geodeback():
     # shows in the cracks; one mesh a wedge, on that wedge's bone
     for si, sec in enumerate(sections):
         def build_plates(m, sec=sec):
+            def pm(mat, q, nrm, c):
+                """One plate's face, textured as one piece: projected along the plate's own normal, so the stone
+                runs on across its triangles (per-face projection broke it into patches), offset per plate."""
+                tx = norm(np.cross(nrm, [0, 1.0, 0]) if abs(nrm[1]) < 0.95 else np.cross(nrm, [1.0, 0, 0]))
+                ty = np.cross(nrm, tx)
+                k = glb_kit.PX_PER_M
+                off = (c @ [3.1, 1.7, 2.3]) % 1.0
+                uv = [((v_ @ tx) * k / mat.tw + off, -(v_ @ ty) * k / mat.th + off * 0.7) for v_ in q]
+                m.tri(mat, *q, *uv)
             for c, tl in sec:
                 nrm = norm((c - SHELL_C) / SHELL_R ** 2)
                 lit = 2 if nrm[1] > 0.55 else 1 if nrm[1] > 0.0 else 0     # the tops catch the light, as drawn
@@ -540,7 +757,7 @@ def geodeback():
                 for tri_ in tl:
                     q = [c + (v_ - c) * 0.9 + lift + norm(v_ - SHELL_C) * 0.03 * (1 - np.linalg.norm(v_ - c) / 0.8)
                          for v_ in tri_]
-                    m.ptri(m_rock[lit], *q)
+                    pm(m_rock[lit], q, nrm, c)
                 edges = {}                                                  # the plate's rim: edges used once
                 for tri_ in tl:
                     for e0, e1 in ((0, 1), (1, 2), (2, 0)):
@@ -554,9 +771,9 @@ def geodeback():
                     t0 = c + (v0 - c) * 0.9 + lift
                     t1 = c + (v1 - c) * 0.9 + lift
                     b0, b1 = t0 - nrm * 0.12, t1 - nrm * 0.12
-                    m.ptri(m_rock[0], t0, b1, t1)
+                    m.ptri(m_rock[0], t0, b1, t1)       # (walls: per face; they are short and dark)
                     m.ptri(m_rock[0], t0, b0, b1)
-        rigid('Plate%dMesh' % si, build_plates, lambda q, si=si: 'Plate%d' % si)
+        rigid('Plate%dMesh' % si, build_plates, lambda q, si=si: 'Plate%d' % si, smooth=True)   # rounded stones
 
     def build_geode(m):
         # the bowl: a shallow dish set into the dome, glowing violet from inside
@@ -577,7 +794,10 @@ def geodeback():
         for base, lean in HORNS:
             crystal(m, m_crys, base, norm(np.array([0, 1.0, 0]) + lean), 0.075, 0.3, 30)
         for e in EYES:
-            m.ellipsoid(m_eye, 0.055, 0.045, 0.03, 8, 4, at(np.eye(4), e))
+            look = norm(np.array([np.sign(e[0]) * 0.3, -0.05, 1.0]))      # forward and a little out
+            m.ellipsoid(m_eye, EYE_R, EYE_R * 0.9, EYE_R, 12, 6, at(basis_from_y(look), e))
+            # a slit pupil on the front of the eye (pink glow round a dark slit)
+            m.ellipsoid(m_pupil, 0.034, 0.012, 0.011, 6, 4, at(basis_from_y(look), e + look * (EYE_R * 0.86)))
     rigid('HeadBits', build_head_bits, lambda q: 'Head')
 
     for name, m in meshes:
@@ -610,7 +830,7 @@ def geodeback():
         out['Neck'] = {'T': rest['Neck'] + np.array(neck, float) + np.array([0, 0.05, -0.55]) * tk,
                        'Q': Q(neck_r), 's': (ins,) * 3}
         out['Head'] = {'Q': Q(head_r)}
-        out['Jaw'] = {'Q': Q((28 * min(max(mouth, 0), 1), 0, 0))}
+        out['Jaw'] = {'Q': Q((24 * min(max(mouth, 0), 1), 0, 0))}
         out['Tail'] = {'T': rest['Tail'] + np.array([0, 0.1, 0.3]) * tk, 'Q': Q(tail_r), 's': (ins,) * 3}
         for k in LEGS:
             hip = rest['Hip' + k]
@@ -815,7 +1035,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     root, anims, tris = geodeback()
     path = os.path.join(out, 'geodeback.glb')
-    J = write_glb(path, root, anims, indexed=True)
+    J = write_glb(path, root, anims, smooth_tex=True, indexed=True)
     print(f'geodeback.glb  nodes={len(J["nodes"])}  tris={tris}  {os.path.getsize(path) // 1024} KB  anims={[a.name for a in anims]}')
 
 

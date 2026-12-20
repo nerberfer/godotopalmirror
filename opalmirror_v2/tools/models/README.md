@@ -134,3 +134,14 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   pedalling, tipped `FLIP_TIP` so the belly faces the player), `right` (rocks and heaves back over, lands at 0.98 s),
   `die_flipped`. `pose(carry=1)` lifts the feet off the floor with the body (they wave in its frame). Shots of the fight:
   `tools/qa/boss_shot.gd`.
+- Face and textures (Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
+  over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
+  with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows
+  (a scowl) over glowing slit-pupil eyes (`EYES`, `EYE_R`, in carved sockets with dark lids), nostrils; the lower beak is
+  `JawMesh` on the Jaw bone (its top is the mouth's inside, `geo_mouth`), and the throat under the beak's edge is
+  weighted to the Jaw too, so the mouth opens without a gap. (Never name a mesh like a bone: a mesh called `Jaw` took the
+  bone's place in the skin.) Textures are drawn smooth and finer: `glb_kit.PX_PER_M` 80 here and `smooth_tex` (filtered,
+  mipmapped), soft value noise (`smooth_noise`) mapped along the sprite's palettes (`palette_map`) with drawn detail:
+  domed scales with soft seams, stone with grain, pits, hairline cracks (`crack_mask`) and amethyst glints, streaked horn.
+  Each shell plate is projected along its own normal (`pm` in `build_plates`) so its stone runs on across its triangles,
+  and the plates are smooth-shaded, rounded stones. Before/after: `/mnt/project-files/geodeback-redesign/face_textures_before_after.png`.
