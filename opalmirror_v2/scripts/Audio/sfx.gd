@@ -122,8 +122,8 @@ const SOUNDS := {
 	"golem_stomp": [[F + "enemy/golem_stomp.wav"], -2.0, 0.05],
 	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
 	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
-	"seeker_launch": [[F + "enemy/seeker_launch.wav"], -5.0, 0.06],   # Spore Puffer's seekers leaving the mouth (make_enemy_sfx.py)
-	"seeker_pop": [[F + "enemy/seeker_pop.wav"], -3.0, 0.08],         # a seeker popped by a dash, a swing or a wall
+	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
+	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],

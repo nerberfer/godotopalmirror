@@ -1,14 +1,14 @@
 extends SceneTree
-## Spore Puffer seeker spores (Drayton, Dec 20 2026; they replace its triple pod volley).
-## Usage: godot --headless --path . -s tools/qa/seeker_test.gd
-##   wind-up:   Seekers winds up for WIND_STD (1.2 s) and is committed
-##   launch:    three seekers come out of the mouth
-##   speed:     hunting, they fly faster than you run (6.2 m/s)
-##   dodge:     dashing at the puffer just before the first arrives: no damage, a dash counter,
-##              "Dash dodge  Counter!" by the reticle
-##   no orbit:  any it missed come back and land (or pop) instead of circling you
-##   sidestep:  stepping 2.5 m aside at the last moment: the seeker misses, turns and comes back
-##   hit:       standing still they hit you, as a small puff with no lingering cloud
+## Spore Puffer spore web (Drayton, Dec 20 2026; replaces its triple pod volley and the seekers).
+## Usage: godot --headless --path . -s tools/qa/spore_web_test.gd
+##   wind-up:   Web winds up for WIND_STD (1.2 s) and is committed
+##   launch:    one web comes out of the mouth
+##   speed:     hunting, it flies faster than you run (6.2 m/s)
+##   dodge:     dashing at the puffer just before it arrives: no damage, a dash counter,
+##              "Dash dodge  Counter!" by the reticle, the web snapped
+##   wide:      stepping 1 m aside at the last moment doesn't clear it: you're caught
+##   no cloud:  a catch is a small puff with no lingering cloud
+##   sidestep:  stepping 3 m aside at the last moment: it misses, turns and comes back
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -34,7 +34,7 @@ func _check(name: String, ok: bool, info: String = "") -> void:
 
 func _done() -> void:
 	for r in _results:
-		print("SEEKER " + r)
+		print("WEB " + r)
 	quit(1 if _results.any(func(r): return r.begins_with("FAIL")) else 0)
 
 
@@ -54,7 +54,7 @@ func _look_at_puffer() -> void:
 
 
 func _seekers() -> Array:
-	return get_nodes_in_group("SporeSeeker").filter(func(s): return not s._done)
+	return get_nodes_in_group("SporeWeb").filter(func(s): return is_instance_valid(s) and not s._done)
 
 
 func _min_eta() -> float:
@@ -64,11 +64,33 @@ func _min_eta() -> float:
 	return best
 
 
+## Puts the puffer 8 m away in a direction with a clear lane (the sandbox layout is random, and
+## a web that meets a pillar or a wall on the way snaps harmlessly, which would spoil the check).
+func _place_puffer() -> void:
+	var space: PhysicsDirectSpaceState3D = _p.get_world_3d().direct_space_state
+	var chest: Vector3 = _p.global_position + Vector3.UP * 1.05
+	for i in 16:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 16.0)
+		var side := d.cross(Vector3.UP)
+		var clear := true
+		for off in [Vector3.ZERO, side * 2.0, -side * 2.0, Vector3.UP * 1.3 + side * 0.5, Vector3.DOWN * 0.8]:
+			var q := PhysicsRayQueryParameters3D.create(chest + off, chest + off + d * 9.0, 1)
+			if not space.intersect_ray(q).is_empty():
+				clear = false
+				break
+		if clear:
+			_e.global_position = _p.global_position + d * 8.0 + Vector3.UP * 1.8
+			_e.velocity = Vector3.ZERO
+			return
+
+
 func _volley() -> void:
-	var ab = _e.get_node("StateMachine/Seekers")
+	_place_puffer()
+	_look_at_puffer()
+	var ab = _e.get_node("StateMachine/Web")
 	ab._cd = 0.0
 	_e.attack_timer = 0.0
-	_e.state_machine.transition_to("Seekers")
+	_e.state_machine.transition_to("Web")
 	_e.get_node("StateMachine/Spore")._cd = 999.0     # only seekers in this test
 
 
@@ -111,7 +133,7 @@ func _physics_process(delta: float) -> bool:
 		_e.health_component.heal(1.0e4)
 		_look_at_puffer()
 		_volley()
-		var ab = _e.get_node("StateMachine/Seekers")
+		var ab = _e.get_node("StateMachine/Web")
 		_check("wind-up", absf(_e.winding - 1.2) < 0.05 and ab.committed and _e.state_machine.current_state == ab,
 				"winding=%.2f committed=%s state=%s" % [_e.winding, ab.committed, _e.state_machine.current_state.name])
 		_phase = 1
@@ -130,7 +152,7 @@ func _physics_process(delta: float) -> bool:
 	match _phase:
 		1:   # first volley: dash through
 			if _t > 1.35 and not _results.any(func(r): return r.contains(" launch ")):
-				_check("launch", _seekers().size() == 3, "%d seekers out" % _seekers().size())
+				_check("launch", _seekers().size() == 1, "%d webs out" % _seekers().size())
 			_look_at_puffer()
 			if _hp0 == 0.0 and _seekers().size() > 0 and _min_eta() < 0.2:
 				_hp0 = _p.health_component.health
@@ -149,7 +171,7 @@ func _physics_process(delta: float) -> bool:
 					_check("dodge popup", _pop.begins_with("Dash dodge"), "popup '%s'" % _pop)
 			if _dash_checked and (_seekers().is_empty() or _t > 9.0):
 				_check("speed", _top_speed > 6.2, "top speed %.1f m/s" % _top_speed)
-				_check("no orbit", _seekers().is_empty(), "%d still out %.1f s in (circling you?)" % [_seekers().size(), _t])
+				_check("snapped", _seekers().is_empty(), "%d still out %.1f s in" % [_seekers().size(), _t])
 				_phase = 2
 				_t = 0.0
 			elif _t > 9.0:
@@ -165,21 +187,36 @@ func _physics_process(delta: float) -> bool:
 				_phase = 3
 				_t = 0.0
 				_hp0 = _p.health_component.health
-		3:   # sidestep the first one at the last moment, then stand still and get hit
+		3:   # step 1 m aside at the last moment: the net is too wide, you're caught
+			if _side_t < 0.0 and _seekers().size() > 0 and _min_eta() < 0.1:
+				_p.global_position += _fwd().cross(Vector3.UP) * 1.0
+				_side_t = 0.0
+			if _side_t >= 0.0:
+				_side_t += delta
+			if _side_t > 0.5 or _t > 9.0:
+				_check("wide", _hp0 - _p.health_component.health > 0.5, "took %.1f after a 1 m step" % (_hp0 - _p.health_component.health))
+				_check("no cloud", _clouds() == 0, "%d spore clouds" % _clouds())
+				_phase = 4
+				_t = 0.0
+				_side_t = -1.0
+		4:
+			if _t > 1.5:
+				_p.health_component.clear_invuln()
+				_look_at_puffer()
+				_volley()
+				_phase = 5
+				_t = 0.0
+		5:   # step 3 m aside at the last moment: it misses, turns and comes back
 			if _side_seeker == null and _seekers().size() > 0 and _min_eta() < 0.1:
-				for s in _seekers():
-					if s.eta(_p) < 0.1:
-						_side_seeker = s
-				_p.global_position += _fwd().cross(Vector3.UP) * 2.5
+				_side_seeker = _seekers()[0]
+				_p.global_position += _fwd().cross(Vector3.UP) * 3.0
 				_side_t = 0.0
 			if _side_t >= 0.0:
 				_side_t += delta
 				if is_instance_valid(_side_seeker) and not _side_seeker._done and _side_t > 0.3 and _side_seeker.eta(_p) < 99.0:
 					_came_back = true
-			if _t > 9.5 or (_side_t > 0.0 and _seekers().is_empty()):
-				_check("sidestep", _came_back, "the dodged seeker turned back toward you")
-				_check("hit", _hp0 - _p.health_component.health > 0.5, "took %.1f" % (_hp0 - _p.health_component.health))
-				_check("no cloud", _clouds() == 0, "%d spore clouds" % _clouds())
+			if _came_back or _t > 9.0:
+				_check("sidestep", _came_back, "the dodged web turned back toward you")
 				_done()
 	if _f > 56 + 60 * 25:
 		_check("finished", false, "timed out in phase %d" % _phase)

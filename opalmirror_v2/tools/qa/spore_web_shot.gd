@@ -1,9 +1,9 @@
 extends SceneTree
-## Spore Puffer seeker spores in game: the puffer QA_DIST m away (default 9) spits a volley at a player
+## Spore Puffer spore web in game: the puffer QA_DIST m away (default 9) spits a web at a player
 ## standing still and looking at it; a shot every QA_EVERY s (default 0.15) from the wind-up until the
-## seekers are gone, named with the nearest seeker's eta (the ring flares under 0.35 s).
-## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 60 -s tools/qa/seeker_shot.gd
-## (QA_FROM=2.4: start the shots later; QA_OUT folder, default /tmp/seeker_shots/; QA_SLOW=0.25 slows it down for a slow renderer)
+## web is gone, named with its eta (the strands are fully taut under 0.35 s).
+## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 60 -s tools/qa/spore_web_shot.gd
+## (QA_FROM=2.4: start the shots later; QA_OUT folder, default /tmp/web_shots/; QA_SLOW=0.25 slows it down for a slow renderer)
 var _f := 0
 var _game = null
 var _p = null
@@ -20,7 +20,7 @@ func _physics_process(delta: float) -> bool:
 	if _game == null:
 		return false
 	if _f == 3:
-		_out = OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/seeker_shots/"
+		_out = OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/web_shots/"
 		DirAccess.make_dir_recursive_absolute(_out)
 		_game.start_sandbox()
 		return false
@@ -51,15 +51,15 @@ func _physics_process(delta: float) -> bool:
 	(_p.get_node("Head") as Node3D).rotation.y = atan2(-to.x, -to.z)
 	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 	if _f == 60:
-		var ab = _e.get_node("StateMachine/Seekers")
+		var ab = _e.get_node("StateMachine/Web")
 		ab._cd = 0.0
 		_e.attack_timer = 0.0
-		_e.state_machine.current_state.emit_signal("Transitioned", _e.state_machine.current_state, "Seekers")
+		_e.state_machine.current_state.emit_signal("Transitioned", _e.state_machine.current_state, "Web")
 	if _f < 60:
 		return false
 	_t += delta
 	var eta := 99.0
-	for s in get_nodes_in_group("SporeSeeker"):
+	for s in get_nodes_in_group("SporeWeb"):
 		eta = minf(eta, s.eta(_p))
 	var every := float(OS.get_environment("QA_EVERY")) if OS.get_environment("QA_EVERY") != "" else 0.15
 	if _next == 0.0 and OS.get_environment("QA_FROM") != "":     # QA_FROM=2.4: first shot that many s in
@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> bool:
 	if _t >= _next:
 		_next += every
 		_shot("%02d_t%.2f_eta%.2f" % [_n, _t, eta])
-	if _t > 1.3 and get_nodes_in_group("SporeSeeker").is_empty() or _t > 8.0 or _n > 40:
+	if _t > 1.3 and get_nodes_in_group("SporeWeb").is_empty() or _t > 8.0 or _n > 40:
 		quit(0)
 		return true
 	return false
