@@ -105,3 +105,5 @@ death_dust = Color(0.8, 0.68, 0.5, 1)
 death_end = "swallow"
 wake_point = Vector3(-0.8, 0, 0.15)
 ground_parts = Array[String](["Hump"])
+aim_part = "Maw"
+aim_clips = Array[String](["idle", "bite"])

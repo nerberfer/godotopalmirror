@@ -7,7 +7,8 @@ extends SceneTree
 ##   jump/slide: jumping the low sweep is a counter, sliding under the high one is another
 ##   wrong:     jumping the high sweep or crouching under the low one doesn't help
 ##   dash out:  a dash out of the swept area is an exit counter
-##   reach:     the vines sweep to ~6 m, so a step back 4.5 m out doesn't clear it; running clean out early is safe
+##   reach:     the vines sweep to ~7 m, so a step back 6 m out doesn't clear it; running clean out early is safe
+##   order:     high first works the same way round (slide, then jump)
 ##   timing:    strike_in falls to the moment the edge reaches you
 ##   bite:      then it bites the floor: Exposed, stuck (longer while held), then rips free
 ## Prints one PASS/FAIL line per check.
@@ -74,10 +75,12 @@ func _run(t: float) -> void:
 		_w.process(0.02)
 
 
-func _start(dist: float) -> float:
+func _start(dist: float, high_first: bool = false) -> float:
 	_reset()
 	_place(dist)
 	_e.state_machine.transition_to("Whip")
+	_w._high_first = high_first                      # enter() picks the order at random
+	_w.dodged_by.assign(["slide" if high_first else "jump"])
 	return _p.health_component.health
 
 
@@ -129,8 +132,8 @@ func _physics_process(_delta: float) -> bool:
 
 
 func _cases() -> void:
-	var t_low: float = _w._t_low
-	var t_high: float = _w._t_high
+	var t_low: float = _w._t_first
+	var t_high: float = _w._t_second
 	var sweep: float = _w.SWEEP
 	# standing: both sweeps land
 	var hp0 := _start(2.0)
@@ -198,7 +201,7 @@ func _cases() -> void:
 			"damage %.1f" % (hp1 - _p.health_component.health))
 	_e.state_machine.transition_to("EnemyKite")
 	# dash out of the swept area just before it arrives: an exit counter
-	hp0 = _start(4.5)
+	hp0 = _start(5.5)
 	_run(t_low + sweep * 0.5 - 0.15)
 	_move("dash")
 	_p.global_position -= _fwd() * 2.4
@@ -207,17 +210,17 @@ func _cases() -> void:
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_p.global_position += _fwd() * 2.4
 	_e.state_machine.transition_to("EnemyKite")
-	# the vines reach: standing 4.5 m out, a step back after the lock doesn't clear the low sweep
-	hp0 = _start(4.5)
+	# the vines reach: standing 6 m out, a step back after the lock doesn't clear the low sweep
+	hp0 = _start(6.0)
 	_run(t_low - 0.1)
 	_p.global_position -= _fwd() * 0.6
 	_run(t_low + sweep)
-	_check("4.5 m out, a step back still gets swept", _p.health_component.health < hp0,
+	_check("6 m out, a step back still gets swept", _p.health_component.health < hp0,
 			"damage %.1f" % (hp0 - _p.health_component.health))
 	_p.global_position += _fwd() * 0.6
 	_e.state_machine.transition_to("EnemyKite")
 	# running clean out of reach in the wind-up: safe, no counter
-	hp0 = _start(4.0)
+	hp0 = _start(5.0)
 	_run(0.6)
 	_p.global_position -= _fwd() * 3.0
 	_run(t_high + sweep)
@@ -225,7 +228,37 @@ func _cases() -> void:
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_p.global_position += _fwd() * 3.0
 	_e.state_machine.transition_to("EnemyKite")
-	_start(2.0)                                      # left running: _done checks the model's clip
+	# high first: slide under the first sweep, then jump the low one
+	hp0 = _start(2.0, true)
+	_run(t_low + sweep * 0.5 - 0.15)
+	_move("slide")
+	_run(t_low + sweep)
+	_check("high first: sliding under the first sweep counters", _p.health_component.health == hp0 and _m._counter_kind == "slide",
+			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
+	_p._set_low(false)
+	_m.cancel()
+	_m._last_move = ""
+	_m._counter_kind = ""
+	_m._counter_pending = false
+	_run(t_high + sweep * 0.5 - 0.15)
+	_move("jump")
+	_p.global_position.y += 0.8
+	_run(t_high + sweep)
+	_p.global_position.y -= 0.8
+	_check("high first: then jumping the low sweep counters", _p.health_component.health == hp0 and _m._counter_kind == "jump",
+			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
+	_e.state_machine.transition_to("EnemyKite")
+	hp0 = _start(2.0, true)
+	_run(t_low + sweep)
+	var after_hi: float = _p.health_component.health
+	_p.health_component.clear_invuln()
+	_run(t_high + sweep)
+	_check("high first, standing: both sweeps hit", after_hi < hp0 and _p.health_component.health < after_hi,
+			"damage %.1f then %.1f" % [hp0 - after_hi, after_hi - _p.health_component.health])
+	_e.state_machine.transition_to("EnemyKite")
+	_reset()                                         # left running, its order as enter() picked: _done checks the clip
+	_place(2.0)
+	_e.state_machine.transition_to("Whip")
 
 func _on_sound(sname: String) -> void:
 	if sname.begins_with("vine_"):
@@ -234,7 +267,8 @@ func _on_sound(sname: String) -> void:
 
 func _done() -> void:
 	var clip: String = _e.model._clip if _e.model else ""
-	_check("the model plays its whip clip", clip == ("whip_r" if _w._side > 0.0 else "whip_l"), "clip '%s'" % clip)
+	var want := ("whip_h" if _w._high_first else "whip_") + ("r" if _w._side > 0.0 else "l")
+	_check("the model plays its whip clip", clip == want, "clip '%s', expected '%s'" % [clip, want])
 	_check("the bite chomps", _heard.has("vine_chomp"), str(_heard.keys()))
 	var failed := false
 	for r in _results:
