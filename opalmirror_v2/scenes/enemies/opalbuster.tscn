@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_charge.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_throw.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/opalbuster.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.5
@@ -90,3 +92,20 @@ cooldown = 4.5
 weight = 1.0
 windup = 0.75
 damage_mult = 0.9
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"walk": "idle", "slam": "slam", "charge_windup": "charge_windup", "charge": "charge", "throw": "throw", "stunned": "stunned", "land": "land", "Traverse:charge_windup": "leap_windup", "Traverse:charge": "leap_air"}
+strike_at = {"slam": 0.9, "charge_windup": 0.9, "leap_windup": 0.7, "throw": 0.85}
+one_shots = Array[String](["land"])
+forward = Vector3(0, 0, 1)
+model_scale = 1.0
+move_map = {"idle": "walk"}
+move_ref_speed = 1.4
+death_heavy_clip = "die_heavy"
+death_knock = 1.0
+death_thud = 1.55
+death_thud_heavy = 1.0
+death_dust = Color(0.62, 0.4, 0.62, 1)
+death_end = "shatter"
