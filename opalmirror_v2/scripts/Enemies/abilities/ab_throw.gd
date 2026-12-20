@@ -1,7 +1,8 @@
 extends EnemyAbility
 class_name AbThrow
-## OPALBUSTER - Crystal Toss. Rips a crystal off its shoulder and lobs it at you.
-## It arcs, so keep moving.
+## OPALBUSTER - Crystal Toss. Rips a crystal off its hump and lobs it at you. It arcs, so keep moving.
+## Where it lands it grows into a CrystalPillar (Dec 20 2026): cover from shots, and something to bait the Wrecker
+## charge (AbCharge) into.
 
 const CRYSTAL := preload("res://scenes/enemies/projectiles/thrown_crystal.tscn")
 
@@ -43,3 +44,16 @@ func _throw() -> void:
 	enemy.get_parent().add_child(c)
 	c.global_position = from
 	c.launch(vel, enemy.attack_damage * damage_mult, enemy, arc_gravity)
+	c.landed.connect(_plant)
+
+
+## The crystal hit the level: a pillar grows from the floor under where it struck (not on a wall or a ledge).
+func _plant(at: Vector3, vel: Vector3) -> void:
+	if not is_instance_valid(enemy) or enemy.is_dead:
+		return
+	var from := at - vel.normalized() * 0.3 + Vector3.UP * 0.4
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, 1)
+	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.7 or hit.collider is CrystalPillar:
+		return
+	CrystalPillar.plant(enemy.get_parent(), hit.position, enemy)

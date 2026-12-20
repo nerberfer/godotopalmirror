@@ -21,6 +21,9 @@ class_name EnemyAbility
 ## A combo breaker: landing it ends the player's string. Only enemies made for later floors get
 ## these (Drayton: early-floor enemies have none); give it its own tell and a wind-up of WIND_HEAVY.
 @export var breaker: bool = false
+## A breaker's own colour (Dec 20 2026, the Opalbuster's Wrecker, the first): its wind-up glow and markings.
+## Red like your health and the damage edge: this one costs you the string.
+const BREAKER_COLOR := Color(1.0, 0.2, 0.14)
 ## A committed attack (Drayton, Dec 13 2026): a combo hold or a stagger can't cut its wind-up, so
 ## once it starts it comes. The hold still pins the enemy afterwards. Sandstone has none; Grotto
 ## enemies get one committed sequence each, later floors more (the player dodges and then punishes).

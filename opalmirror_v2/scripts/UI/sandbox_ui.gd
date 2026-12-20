@@ -28,7 +28,7 @@ const ENEMY_DESC := {
 	"sentry": "Rooted stone eye. Never moves; fires bolts and wide fans. Close in or break line of sight.",
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
-	"lasher": "Rooted thorn hydra. Its two vines whip low (jump) then high (slide) out to 6 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
+	"lasher": "Rooted thorn hydra. Up close its two vines whip low (jump) and high (slide), either first, out to 7 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 8 plates (jump the ring after each), then burst it while it lies on its back.",
 	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
