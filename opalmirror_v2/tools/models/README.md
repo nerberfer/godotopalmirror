@@ -18,8 +18,9 @@ Not wired into the game yet; the sprites are still what spawns.
   seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
   behind another part) get the art. Everything else gets a tile cut from the art.
 - The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
-  and its head points to -X. Its neck is a chain of four joints (Neck0, Neck1, Neck2, Head) with three hooks, so it can
-  sway and bite without skinning.
+  and its head points to -X. `burrower_rig.py` (v3) skins it on a spine of joints; the tail and coil lie BURY m under
+  the floor so only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
+  Sand Wave: rear up, head into the sand at 1.2 s), `burrow`, `erupt`, `die`.
 
 # Spore Puffer (Grotto, floors 3-4)
 
@@ -49,5 +50,6 @@ Not wired into the game yet; the sprites are still what spawns.
 
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
 `EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
-blocks are built from shards (`BlockTop0..`) so its clip can crumble them one at a time; the toad's and the
+blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
+so its clip can crumble them one at a time; the toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.

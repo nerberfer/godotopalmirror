@@ -114,57 +114,109 @@ func _test_burrow() -> void:
 		check("recovered " + mode, e.state_machine.current_state != burrow and body.shape == original and is_equal_approx(e.body_height, 2.6) and not e.exposed())
 
 
-func _test_sweep_and_cadence() -> void:
-	var sweep = e.get_node("StateMachine/SandSweep")
-	for mode in ["stand", "slide", "jump", "dash clear", "left", "right"]:
-		_reset()
-		e.state_machine.transition_to("SandSweep")
-		sweep.process(0.86)
-		if mode == "stand":
-			var bounds: AABB = sweep._arc.mesh.get_aabb()
-			check("sweep warning arc", absf(bounds.size.x - 8.0) < 0.01 and absf(bounds.size.z - 4.0) < 0.01)
-			# the model keeps facing the locked sector when you circle it (its tail is the only cue)
-			var model = e.get_node_or_null("Model")
-			if model:
-				var keep: Vector3 = p.global_position
-				p.global_position = e.global_position + Vector3.UP + Vector3.RIGHT * 2.0
-				model._face(true, 0.0)
-				var fwd: Vector3 = model.forward
-				var want: float = atan2(sweep._dir.x, sweep._dir.z) - atan2(fwd.x, fwd.z)
-				check("model faces locked sweep", e.face_lock == sweep._dir and absf(angle_difference(model._model.rotation.y, want)) < 0.05)
-				p.global_position = keep
-		if mode == "jump":
-			_move("jump")
-			p.global_position.y += 0.7
-		elif mode == "dash clear":
-			_move("dash")
-			p.global_position.z = -4.5
-		elif mode == "slide":
-			_move("slide")
-		if mode in ["left", "right"]:
-			p.global_position.x += 2.0 if mode == "left" else -2.0
-		sweep.process(0.35)
-		if mode == "stand":
-			check("leading edge height", absf(sweep._edge.mesh.get_aabb().end.y - 0.55) < 0.01)
-		check("no simultaneous hit " + mode, p.health_component.health == hp and m._counter_kind == "")
-		sweep.process(0.11)
-		if mode in ["left", "right"]:
-			check("left hits before right " + mode, (p.health_component.health < hp) == (mode == "left"))
-		sweep.process(0.24)
-		var expected: String = {"jump": "jump", "dash clear": "dash"}.get(mode, "")
-		check("sweep " + mode, (p.health_component.health < hp) == (expected == "") and m._counter_kind == expected)
-		sweep.process(0.6)
-		check("sweep arc clears " + mode, sweep._arc == null and sweep._edge == null)
+## Runs one Sand Wave at the player standing 7 m off, stepping the wave by hand. `act` is called each step with
+## the wave's eta and returns nothing; it moves the player as the case needs. Returns [hit, counter kind].
+func _wave_run(act: Callable) -> Array:
 	_reset()
-	e.state_machine.transition_to("SandSweep")
-	sweep.process(0.86)
-	p.global_position.z = -5.0
-	sweep.process(0.76)
-	p.global_position = e.global_position + Vector3(-2.0, 1.0, 0.0)
-	sweep.process(0.1)
-	check("recovery does not hit", p.health_component.health == hp)
-	sweep.finish()
+	p.global_position = Vector3(0, 101, -7)
+	var ab = e.get_node("StateMachine/SandWave")
+	e.state_machine.transition_to("SandWave")
+	ab.process(1.25)
+	var w = ab._wave
+	if w == null:
+		return [false, "no wave"]
+	var dt := 1.0 / 60.0
+	for i in 150:
+		if not is_instance_valid(w) or w._sink >= 0.0:
+			break
+		if m._last_move != "":
+			m._last_move_ago += dt
+		act.call(w.eta(p), dt)
+		w._physics_process(dt)
+	var out := [p.health_component.health < hp, m._counter_kind]
+	ab.finish()
+	if is_instance_valid(w):
+		w.queue_free()
+	return out
+
+
+func _test_sand_wave() -> void:
+	var ab = e.get_node("StateMachine/SandWave")
+	_reset()
+	p.global_position = Vector3(0, 101, -7)
+	e.state_machine.transition_to("SandWave")
+	check("wave: 1.2 s cue", is_equal_approx(e.winding, 1.2))
+	ab.process(0.05)
+	check("wave: strike_in counts the travel", e.strike_in > 1.2 + 4.0 / 9.0)
+	e.beat_hold(1.0, 1.0)
+	check("wave: a hold cuts the wind-up, no wave", e.state_machine.current_state != ab and ab._wave == null)
+	ab._cd = 0.0
+	var r := _wave_run(func(_eta, _dt): pass)
+	check("wave: standing is hit", r[0] and r[1] == "")
+	var state := {"done": false}
+	r = _wave_run(func(eta, _dt):
+		if not state.done and eta < 0.3:
+			state.done = true
+			_move("jump")
+			p.global_position.y += 0.7)
+	check("wave: jump over it counters", not r[0] and r[1] == "jump")
+	r = _wave_run(func(_eta, dt): p.global_position.x += 6.2 * dt)
+	check("wave: walking sideways can't clear it", r[0])
+	state = {"dir": 1.0}
+	r = _wave_run(func(eta, dt):
+		if eta < 0.13:
+			state.dir = -1.0
+		p.global_position.x += 6.2 * dt * state.dir)
+	check("wave: turning back at the last moment can't clear it", r[0])
+	state = {"t": -1.0}
+	r = _wave_run(func(eta, dt):
+		if state.t < 0.0 and eta < 0.3:
+			state.t = 0.0
+			_move("dash")
+		if state.t >= 0.0 and state.t < 0.24:
+			state.t += dt
+			p.global_position.x += 10.0 * dt)
+	check("wave: late dash out of the lane counters", not r[0] and r[1] == "dash")
+	state = {"t": -1.0}
+	r = _wave_run(func(eta, dt):
+		if state.t < 0.0 and eta < 0.75:
+			state.t = 0.0
+			_move("dash")
+		if state.t >= 0.0 and state.t < 0.24:
+			state.t += dt
+			p.global_position.x += 10.0 * dt)
+	check("wave: an early dash is followed", r[0])
+	state = {"t": -1.0}
+	r = _wave_run(func(eta, dt):
+		if state.t < 0.0 and eta < 0.25:
+			state.t = 0.0
+			_move("dash")
+		if state.t >= 0.0 and state.t < 0.24:
+			state.t += dt
+			p.global_position.z += 10.0 * dt)
+	check("wave: dashing through it hurts", r[0] and r[1] == "")
+	# a wall across its path stops it
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(8, 3, 0.4)
+	col.shape = box
+	wall.add_child(col)
+	root.add_child(wall)
+	wall.global_position = Vector3(0, 101.5, -4.0)
+	_wall_pending = wall
+
+
+var _wall_pending: Node3D = null
+
+## Needs a physics frame after the wall is added, so it runs from _physics_process.
+func _test_wave_wall() -> void:
+	var r := _wave_run(func(_eta, _dt): pass)
+	check("wave: a wall stops it", not r[0])
+	_wall_pending.queue_free()
+	_wall_pending = null
 	var chase = e.get_node("StateMachine/EnemyChase")
+	var ab = e.get_node("StateMachine/SandWave")
 	_reset()
 	chase._last_attack = "Bite"
 	chase._follow_up = false
@@ -174,10 +226,10 @@ func _test_sweep_and_cadence() -> void:
 	_reset()
 	chase._follow_up = true
 	chase._retreat = 0.0
-	sweep._cd = 0.0
+	ab._cd = 0.0
 	chase.process(0.1)
-	check("sometimes follow with sweep", e.state_machine.current_state == sweep and not chase._follow_up)
-	sweep.finish()
+	check("sometimes follow with the wave", e.state_machine.current_state == ab and not chase._follow_up)
+	ab.finish()
 	check("retreat after follow-up", e.state_machine.current_state == chase and chase._retreat > 0.0)
 	chase._last_attack = ""
 	chase._retreat = 0.0
@@ -246,14 +298,7 @@ func _physics_process(_delta: float) -> bool:
 			n.remove_from_group("Enemy")
 			n.queue_free()
 		get_first_node_in_group("Dungeon").sandbox_spawn("burrower", [])
-	if _frame == 55:
-		e = get_first_node_in_group("Enemy")
-		_test_bite()
-		_test_burrow()
-		_test_sweep_and_cadence()
-		_test_exposure_damage()
-		_reset()
-		# A clear lane over the dungeon for a full-speed approach.
+		# A clear floor over the dungeon: the wave rides it, and the burrow gets a full-speed approach.
 		var ground := StaticBody3D.new()
 		var col := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -262,11 +307,20 @@ func _physics_process(_delta: float) -> bool:
 		ground.add_child(col)
 		root.add_child(ground)
 		ground.global_position = Vector3(0, 99.5, 0)
+	if _frame == 55:
+		e = get_first_node_in_group("Enemy")
+		_test_bite()
+		_test_burrow()
+		_test_sand_wave()
+	if _frame == 57:
+		_test_wave_wall()
+		_test_exposure_damage()
+		_reset()
 		p.global_position.z = -10.0
 		p.set_physics_process(false)
 		e.velocity = Vector3.ZERO
 		e.state_machine.transition_to("Burrow")
-	elif _frame > 55:
+	elif _frame > 57:
 		var burrow = e.get_node("StateMachine/Burrow")
 		if burrow._phase == 1 and tunnel_start == 0:
 			tunnel_start = _frame

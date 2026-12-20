@@ -9,7 +9,7 @@
 [ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_burrower.gd" id="s1"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sand_sweep.gd" id="sweep"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sand_wave.gd" id="wave"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_bite.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_burrow.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
@@ -82,17 +82,17 @@ weight = 2.0
 windup = 1.2
 damage_mult = 1.3
 
-[node name="SandSweep" type="Node" parent="StateMachine"]
-script = ExtResource("sweep")
-max_range = 3.25
-cooldown = 2.2
+[node name="SandWave" type="Node" parent="StateMachine"]
+script = ExtResource("wave")
+max_range = 9.0
+cooldown = 3.5
 weight = 2.0
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "bite": "bite", "SandSweep:burrow": "tail_whip", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
-strike_at = {"bite": 1.0, "burrow": 2.4, "tail_whip": 1.2}
+anim_map = {"walk": "idle", "bite": "bite", "SandWave:burrow": "slam", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
+strike_at = {"bite": 1.0, "burrow": 2.4, "slam": 1.2}
 one_shots = Array[String](["erupt"])
 forward = Vector3(0, 0, 1)
 model_scale = 0.8
@@ -103,3 +103,4 @@ death_knock = 0.4
 death_thud = 0.8
 death_dust = Color(0.8, 0.68, 0.5, 1)
 death_end = "swallow"
+wake_point = Vector3(-0.8, 0, 0.15)

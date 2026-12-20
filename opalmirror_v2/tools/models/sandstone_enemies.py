@@ -446,17 +446,33 @@ def sand_sentry():
             w_ /= w_.sum()
             edges.append(np.concatenate([[0.0], np.cumsum(w_)]) * sz_ - sz_ / 2)
         ry = Ry(YAW)[:3, :3]
+        # a lattice of corners through the cuts, the inner ones pushed about (Drayton, Dec 20 2026: the seams show while
+        # it's alive, which is fine as long as they don't read as a grid of cubes): each shard is the uneven six-sided
+        # cell between eight of them, so the cracks wander. Corners on the block's faces only slide along that face, so
+        # the block keeps its flat sides.
+        L = np.zeros((cuts[0] + 1, cuts[1] + 1, cuts[2] + 1, 3))
+        for ix in range(cuts[0] + 1):
+            for iy in range(cuts[1] + 1):
+                for iz in range(cuts[2] + 1):
+                    q = np.array([edges[0][ix], edges[1][iy], edges[2][iz]])
+                    for ax, (i_, n_) in enumerate(((ix, cuts[0]), (iy, cuts[1]), (iz, cuts[2]))):
+                        if 0 < i_ < n_:
+                            q[ax] += crng.uniform(-0.3, 0.3) * size[ax] / n_
+                    L[ix, iy, iz] = q
         k = 0
         for ix in range(cuts[0]):
             for iy in range(cuts[1]):
                 for iz in range(cuts[2]):
-                    lo = np.array([edges[0][ix], edges[1][iy], edges[2][iz]])
-                    hi = np.array([edges[0][ix + 1], edges[1][iy + 1], edges[2][iz + 1]])
-                    sc = c + ry @ ((lo + hi) / 2)
+                    cell = np.array([L[ix + dx, iy + dy, iz + dz] for dx in (0, 1) for dy in (0, 1) for dz in (0, 1)])
+                    mid = cell.mean(axis=0)
+                    cell = mid + (cell - mid) * 0.985
+                    sc = c + ry @ mid
+                    world = np.array([c + ry @ v for v in cell])
                     sm = Mesh(f'{nm}{k}', OL)
-                    sm.box(mat, (hi - lo) * 0.985, M(T(*sc), Ry(YAW)))
+                    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+                        sm.ppoly(mat, [world[i] for i in f])
                     bnode.add(Node(f'{nm}{k}', finish(sm, sc), t=tuple(sc - c)))
-                    shards.append((nm, f'{nm}{k}', sc, hi - lo))
+                    shards.append((nm, f'{nm}{k}', sc, cell.max(axis=0) - cell.min(axis=0)))
                     k += 1
 
     # --- eyes: spheres textured with the art's eyes, so they can roll and look around

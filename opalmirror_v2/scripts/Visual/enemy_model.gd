@@ -74,7 +74,8 @@ class_name EnemyModel
 ##   "dry": it pales to death_dust, then crumbles a piece at a time into falling flakes (Scarab)
 ##   "sand": it crumbles a piece at a time into pouring sand that heaps up and sinks away (Sentry)
 ##   "spores": it bursts at death_pop s into its clip, leaving its spore cloud (Spore Puffer; pop_damage)
-##   "blood": it bursts at death_pop in a spray of blood that gives a player close by a blood shield (Toad)
+##   "blood": it bursts at death_pop, gone at once, into goop that splats and seeps into the floor (GoopSplat); a player
+##            close by gets a blood shield (Toad)
 ##   "swallow": the sand churns and pulls it under the floor (Burrower)
 @export var death_end := "dry"
 ## Seconds into the death clip when a "spores" or "blood" body bursts.
@@ -83,6 +84,11 @@ class_name EnemyModel
 @export var death_linger := 0.5
 ## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
 var pop_damage := 0.0
+## Sand thrown up at this point of the model (model space, before model_scale) while it travels: the Burrower's
+## wake where its neck cuts through the sand (INF: none).
+@export var wake_point := Vector3.INF
+@export var wake_color := Color(0.8, 0.68, 0.5)
+var _wake_t := 0.0
 
 ## Recoil spring: tip in radians (world x/z), stiffness and damping (about 0.35 of critical: one overshoot, then it settles).
 const SPRING_K := 180.0
@@ -215,6 +221,7 @@ func _process(delta: float) -> void:
 	_face(false, delta)
 	_paint()
 	_paint_outline()
+	_wake(delta)
 
 
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.
@@ -591,13 +598,8 @@ func _burst() -> void:
 			var to := Vector3(at.x, _floor_y, at.z)
 			cloud.setup(to, to, 0.0, pop_damage)
 	else:
-		FX.burst(lvl, at, Color(0.55, 0.05, 0.08), 36, 5.0, 0.2, -12.0, 0.9)
-		FX.burst(lvl, at, Color(0.35, 0.45, 0.25), 12, 3.5, 0.16, -12.0, 0.8)     # bits of skin
-		for i in 6:
-			var a := TAU * float(i) / 6.0 + randf() * 0.5
-			BloodSpray.spawn(self, at, Vector3(cos(a), 0.6 + randf() * 0.6, sin(a)).normalized(), 2.2,
-					Color(0.6, 0.04, 0.08), _floor_y, false)
-		FX.dust_ring(lvl, Vector3(at.x, _floor_y, at.z), clampf(_radius(), 0.6, 1.6))
+		# gone at once: nothing of the body is left, only goop that splats and seeps into the floor
+		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6, 1.4))
 		Sfx.play_at("hit_flesh", at, 4.0, 0.6)
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive and p.global_position.distance_to(Vector3(at.x, _floor_y, at.z)) < BLOOD_POP_R and p.legend:
@@ -647,6 +649,17 @@ func _play() -> void:
 		ap.speed_scale = float(strike_at[clip]) * speed / 2.0
 	else:
 		ap.speed_scale = speed
+
+
+func _wake(delta: float) -> void:
+	if wake_point == Vector3.INF or enemy.collision_layer == 0:
+		return
+	_wake_t -= delta
+	if _wake_t > 0.0 or _ground_speed() < 0.5:
+		return
+	_wake_t = 0.09
+	var at := _model.global_transform * wake_point
+	FX.burst(enemy.get_parent(), at + Vector3.UP * 0.1, wake_color, 5, 2.2, 0.13, -9.0, 0.45)
 
 
 func _ground_speed() -> float:

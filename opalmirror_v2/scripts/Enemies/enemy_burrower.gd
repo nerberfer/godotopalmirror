@@ -1,5 +1,6 @@
 extends State
-## Circle at range. After closing, attack once or follow up once before backing off.
+## Circle at range. After closing, attack once or follow up once before backing off. The Sand Wave works
+## from close in and from the circling range, where it takes turns with the burrow.
 const NEAR := 6.0
 const FAR := 9.0
 const CLOSE := 3.25
@@ -33,9 +34,9 @@ func process(delta: float):
 		_follow_up = false
 		_retreat = RETREAT_TIME
 		return
-	var allowed: Array[String] = ["Burrow"]
+	var allowed: Array[String] = ["Burrow", "SandWave"]
 	if dist <= CLOSE:
-		allowed.assign(["Bite", "SandSweep"])
+		allowed.assign(["Bite", "SandWave"])
 	if _follow_up:
 		allowed.erase(_last_attack)
 		if not _can_follow(allowed[0], dist):
@@ -45,7 +46,7 @@ func process(delta: float):
 	var attack := enemy.pick_ability(allowed)
 	if attack.is_empty():
 		return
-	_follow_up = not _follow_up and attack != "Burrow" and randf() < 0.5
+	_follow_up = not _follow_up and attack != "Burrow" and dist <= CLOSE and randf() < 0.5
 	_last_attack = attack
 	emit_signal("Transitioned", self, attack)
 

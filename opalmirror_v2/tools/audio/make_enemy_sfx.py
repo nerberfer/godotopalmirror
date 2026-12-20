@@ -25,6 +25,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                the tentacles spin it, a creaking draw-back to the kick.
   web_launch   the kick sending the web off: a whip crack, a whoosh and a taut thrum (0.5 s).
   web_snap     the web snapped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
+  sand_wave_charge  the Dune Burrower rearing up for its Sand Wave (WIND_STD 1.2 s; Dec 20 2026): a deep
+               groan under a hiss of sand pouring off it, both climbing, cut as the head comes down.
+  sand_wave_slam    the head slamming into the sand and the wave rolling away (1.3 s): a heavy thud, then a
+               gritty rumble that rolls off and fades.
 """
 import os
 import wave
@@ -317,6 +321,47 @@ def web_snap(length: float = 0.35) -> np.ndarray:
     return click * 0.5 + ring + spark
 
 
+def _band(noise: np.ndarray, a_lo, a_hi) -> np.ndarray:
+    """Noise through a one-pole low-pass (a_lo, per sample or fixed) minus a slower one (a_hi): a rough band."""
+    a_lo = np.broadcast_to(np.asarray(a_lo, float), noise.shape)
+    out = np.zeros_like(noise)
+    lo = hi = 0.0
+    for i in range(noise.size):
+        lo += a_lo[i] * (noise[i] - lo)
+        hi += a_hi * (lo - hi)
+        out[i] = lo - hi
+    return out
+
+
+def sand_wave_charge(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(23)
+    # a groan: a low fundamental bending up (55 -> 95 Hz), a few rough harmonics, wobbling
+    f0 = 55 + 40 * u ** 1.4 + 3 * np.sin(2 * np.pi * 6 * t)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    groan = sum(np.sin(k * ph + 0.3 * k) / k ** 0.9 for k in range(1, 7))
+    groan *= 0.8 + 0.2 * np.sin(2 * np.pi * 9 * t)
+    # sand pouring off it: a hiss band brightening as it rears
+    hiss = _band(rng.standard_normal(t.size), 0.05 + 0.3 * u, 0.02)
+    grit = (rng.random(t.size) < 0.003 + 0.02 * u) * rng.standard_normal(t.size)
+    env = (0.25 + 0.75 * u ** 1.5) * np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.03)
+    return (groan * 0.55 + hiss * 1.6 + grit * 0.4) * env
+
+
+def sand_wave_slam(length: float = 1.3) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(29)
+    thud = np.sin(2 * np.pi * (62 - 28 * np.minimum(t / 0.3, 1.0)) * t) * np.exp(-t * 11)
+    crack = _band(rng.standard_normal(t.size), 0.5, 0.05) * np.exp(-t * 30)
+    # the wave rolling off: a gritty rumble, rough at first, thinning and fading
+    rumble = _band(rng.standard_normal(t.size), 0.04, 0.004) * 6.0
+    rumble *= (0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 7 * t))) * np.minimum(1.0, t / 0.06) * np.exp(-t * 2.2)
+    hiss = _band(rng.standard_normal(t.size), 0.25, 0.03) * np.exp(-t * 3.0) * 0.8
+    tail = np.minimum(1.0, (length - t) / 0.1)
+    return (thud * 1.5 + crack * 0.8 + rumble + hiss) * tail
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -332,7 +377,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
-    for name in ("spore_web", "web_launch", "web_snap"):
+    for name in ("spore_web", "web_launch", "web_snap", "sand_wave_charge", "sand_wave_slam"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
