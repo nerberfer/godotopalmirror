@@ -855,6 +855,17 @@ func launch(speed: float) -> void:
 	_stun = maxf(_stun, 0.5)
 
 
+## A melee hit from the air (Player.deal_melee_hit while you're off the ground): an enemy with a "Grounded" state
+## (AbGrounded: the Crystal Wisp) is knocked out of the air, whatever it was doing.
+func air_struck() -> void:
+	if is_dead or dummy or unstoppable or state_machine == null:
+		return
+	var g = state_machine.states.get("grounded")
+	if g == null or state_machine.current_state == g or not g.has_method("can_ground") or not g.can_ground():
+		return
+	state_machine.transition_to("Grounded")
+
+
 func is_held() -> bool:
 	return _hold_t > 0.0
 

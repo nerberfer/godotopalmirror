@@ -84,15 +84,21 @@ puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enem
   `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
   and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
   `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
-  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  turn opposite ways) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
+  no clip keys them: the Shard volley hides and regrows them), a crown of spires
   (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
   `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
   rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
-  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
-  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
-  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
-  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
-  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips (every one keys every rigid
+  node, `full()`, so no clip leaves a pose behind): `float`; `sight` (the Sight lance: rings upright round the eye like a
+  gunsight, spinning, stopping dead at LANCE_LOCK 0.9 s, fire at LANCE_FIRE 1.2 s); `ring_throw` (the outer ring tips flat,
+  is drawn back to the side and flung at RING_THROW 1.2 s); `volley` (rings half up and whirling, a recoil at each of
+  VOLLEY_SHOTS 1.2/1.6/2.0 s); `open` (the Exposed pose: the volley's regrow); `grounded` (2.4 s: tumbles onto its side,
+  lies dazed, rights itself from GROUND_RIGHT 1.9 s); `blink_out`/`blink_in` (eye shut, rings folded flat); `die`;
+  `charge_bolt` (unused). The game's attack timings mirror these constants (`ab_sight_lance.gd`, `ab_ring_saw.gd`,
+  `ab_shard_volley.gd`, `ab_grounded.gd`, `ab_blink.gd`). Wired in `crystal_wisp.tscn` (`death_end` "dry"), with a pink
+  `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=1.6 QA_DIST=6 QA_FORCE=SightLance`
+  (or RingSaw, ShardVolley, Grounded, Traverse).
 
 # Geodeback (Amethyst, floors 5-6)
 

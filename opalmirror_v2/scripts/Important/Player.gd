@@ -1428,6 +1428,8 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
 	var wounded: bool = enemy.take_hit(atk)
+	if not is_on_floor() and not enemy.is_dead:
+		enemy.air_struck()                              # an air strike knocks a flyer down (the Crystal Wisp)
 	Game.rumble(0.25 if crit else 0.15, 0.35 * minf(mult, 2.0), 0.08)     # controller: a short thud per hit
 	# gem effects
 	if st.burn > 0.0:
