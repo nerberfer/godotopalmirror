@@ -41,8 +41,10 @@ Not wired into the game yet; the sprites are still what spawns.
   size (about 3 m tall, origin on the floor). A flytrap: two lobes hinged at the back (`Upper`, `Lower` under `Head`), their
   skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows toward the throat,
   interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`), the bud on its branch (`B0`, `B1`), four
-  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `lash` (snaps at 0.85 s),
-  `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
+  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `whip_l`/`whip_r` (the High-low
+  whip, starting on your left/right: coil low, the low sweep from 1.2 s, rear up, the high snap from 2.52 s, the bite
+  into the floor at 3.09 s; the yaw is S0's twist; `W_*` mirror `AbVineWhip`), `stuck` (jaws in the soil, heaving),
+  `rip` (tears free), `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
   pulls it under). The lobes are built at their rest opening (`REST_OPEN`), so clip rotations are offsets from it.
   `glb_kit.Material.emissive_img` gives a material an emission map of its own (the throat glow).
 
@@ -67,14 +69,48 @@ each block has an invisible `Shell<Block>` box that only carries the outline. Th
 puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
 The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in CLAUDE.md.
 
+# Opalbuster (Amethyst, floors 5-6)
+
+- `opalbuster_rig.py` (Dec 20 2026) writes `assets/models/enemies/opalbuster.glb` from the sprite's own art (frame 0), like the toad:
+  Drayton turned down a first, faceted version ("redesign this to match the original art that was underlying it"). Each part of
+  the drawing is cut out by a polygon in sprite pixels (`POLYS`; the trunk carries on behind the head and shoulders, `TORSO_HULL`),
+  blown up like a balloon at its own depth (the trunk hunches forward with a hump behind, the head and jaw jut out, the crystal clubs
+  hang forward), wrapped with marching cubes (needs scipy and scikit-image) and painted by projecting the drawing from the front.
+  Backs take the same pixels with the face painted out, sides the drawing's own edge on that side row by row (one atlas); the
+  drawing's black outline is removed for the game's outline. Pink crystal pixels (`is_crystal`) use a glowing material.
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the left club), BackShard on the hump
+  (both cut from the left club's crystal); LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
+  drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
+  prints the lowest foot and club point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
+  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+
 # Crystal Wisp (Amethyst, floors 5-6)
 
-- `wisp_rig.py` (Dec 20 2026, first pass, attacks not redesigned yet): writes `assets/models/enemies/crystal_wisp.glb` at the
-  sprite's size and place (pixel_size 0.03, origin = the hover origin) in the sprite's palette. The crystal is a cage of
-  separate flat-faceted pieces (convex hulls) round a pink diamond core (`Core`, `Heart`): `Crown` (the pointed top),
-  `Plate0..3` (shoulder shards, front-left, front-right, back-right, back-left; the gaps show the core from every side),
-  `Keel` (the point under it); `Orbit` spins `Shard0/1`; `Fan0..4` are kept tiny in the crown for a fan attack; the tail is
-  one skinned twisted tube on `T0_0..5` (`EnemyModel.drag_prefix = "T"`). Clips `float`, `charge_bolt` (the cage cracks
-  open, shards swing to the front; bolt at 0.55 s), `open` (opened wide, the Exposed pose, unused yet), `die` (placeholder).
-  Wired in `crystal_wisp.tscn` (all three charges play `charge_bolt` for now, `death_end` "dry"), with a pink `CoreLight`.
-  In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`. Sheet: `/mnt/project-files/wisp-3d/`.
+- `wisp_rig.py` writes `assets/models/enemies/crystal_wisp.glb`: the Reliquary eye (Drayton picked it, Dec 20 2026, from
+  the three directions `wisp_concepts.py` builds: a reliquary eye, a geode bloom, a shard wraith; sheet
+  `/mnt/project-files/wisp-3d/wisp_design_directions.png`; the first pass, a plain cage, "looked very basic"). Sprite size
+  and place (origin = the hover origin, core 0.885 m up), the sprite's palette. A pink core with an eye (`Eye` > `Iris`,
+  `Pupil`: a dark slit that narrows and dilates), held in a gyroscope of two thin crystal rings (`Gyro0/1` tilt, `Spin0/1`
+  turn opposite ways) with the sprite's two pink side shards riding on them (`Shard0/1`), a crown of spires
+  (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
+  `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
+  rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
+  (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips: `float`, `charge_bolt`
+  (rings spin up and swing upright round the eye like a sight, the pupil narrows, bolt at 0.55 s), `open` (the
+  Exposed pose, unused yet), `die` (the pupil swallows the iris, the rings stop and fall slack, the cage sags).
+  Wired in `crystal_wisp.tscn` (all three attacks play `charge_bolt` until the attack redesign, `death_end` "dry"),
+  with a pink `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`.
+
+# Geodeback (Amethyst, floors 5-6)
+
+- `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
+  he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
+  so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with
+  hooked beak and stone brow, elephant legs, tail), a glowing violet heart (`Core`) under ~50 stone plates (a Voronoi
+  split of the dome, cracks glowing) in 8 wedges `Plate0..7Mesh` on bones `Plate0..7` (Plate0 over the neck, then round
+  toward +x), a crystal cluster under each wedge (`Heart0..7Mesh`, same bone, hidden by the game until that wedge breaks),
+  a geode crater on top with nine points (`Crystal0..8`, own bones). Clips idle, walk, stomp (strike 1.0), withdraw (tucked
+  by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
+  "sand", a violet `HeartLight`), with `PlateShell` (`scripts/Enemies/plate_shell.gd`) for the plates. In-game shots:
+  `tools/qa/toad_shot.gd` with `QA_ENEMY=geodeback QA_DIST=5 QA_LOOK=1.0` (`QA_BREAK=0,1` knocks those plates off first).

@@ -1,15 +1,16 @@
 extends SceneTree
 ## 3D enemy deaths (Drayton, Dec 20 2026): every 3D enemy plays its own death clip, then goes in its own way
 ## (EnemyModel.death_end): the scarab dries and crumbles, the sentry crumbles to sand, the burrower is swallowed,
-## the toad bursts in blood (a player close by gets a blood shield) and the puffer bursts into its spore cloud.
+## the toad bursts in blood (a player close by gets a blood shield), the puffer bursts into its spore cloud and the
+## Opalbuster shatters.
 ## Kills one of each kind with a heavy blow (the scarab and the puffer in the air) and checks: its death clip
 ## played, it went the right way, nothing of it is left after 9 s, and the bursts did what they should.
 ## Usage: godot --headless --path . -s tools/qa/death_test.gd
 var _f := 0
 var _game = null
 var _p = null
-var _kinds := ["sentry", "scarab", "burrower", "toad", "puffer"]
-var _ends := {"sentry": "sand", "scarab": "dry", "burrower": "swallow", "toad": "blood", "puffer": "spores"}
+var _kinds := ["sentry", "scarab", "burrower", "toad", "puffer", "opalbuster"]
+var _ends := {"sentry": "sand", "scarab": "dry", "burrower": "swallow", "toad": "blood", "puffer": "spores", "opalbuster": "shatter"}
 var _i := -1
 var _e = null
 var _m = null

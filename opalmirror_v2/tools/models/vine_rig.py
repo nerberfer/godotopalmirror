@@ -25,8 +25,9 @@ It is one skinned mesh on a skeleton:
         B0, B1          (on S1) the bud's branch and the bud
       L<i>_0 .. L<i>_2  each root leg: hip, knee, ankle (i: 0 front right, 1 front left, 2 back right, 3 back left)
 
-The model faces +Z with its origin on the floor. Clips (game names in brackets): idle [float], lash [lash]
-(snaps at 0.85 s), snare [snare] (the vine leaves the mouth at 1.1 s), stunned [stunned], die (the death clip).
+The model faces +Z with its origin on the floor. Clips (game names in brackets): idle [float], whip_l / whip_r
+(the High-low whip from your left / right: low sweep at W_LOW, high snap W_SWEEP + W_HIGH later, the bite W_SWEEP + W_BITE
+after that; AbVineWhip runs the same timeline), stuck (loops, jaws in the soil), rip (tears free), snare [snare] (the vine leaves the mouth at 1.1 s), stunned [stunned], die (the death clip).
 """
 import math
 import os
@@ -78,6 +79,12 @@ BUD_ROOT_S = 0.28             # where the bud's branch leaves the stalk
 BUD_AT = np.array([0.74, 1.08, 0.08])
 BUD_R = 0.13
 MOUND = (0.82, 0.36, 0.78)    # the dirt mound's radii
+# The High-low whip (AbVineWhip mirrors these): wind low, sweep low (jump it), rear, snap high (duck it), bite the floor
+W_LOW = 1.2                   # low wind-up (WIND_STD)
+W_SWEEP = 0.42                # each sweep
+W_HIGH = 0.9                  # from the low sweep's end to the high one's start (WIND_QUICK)
+W_BITE = 0.15                 # the high sweep's end to the jaws in the soil
+W_HALF = 75.0                 # each sweep runs from W_HALF degrees on one side to W_HALF on the other
 
 
 def px_to_m(x, y):
@@ -587,24 +594,6 @@ def vine_lasher():
                   legs_pose(0, 0, t, 1.0), bud_pose(t))
         return o
 
-    def lash(t):                    # snaps at 0.85 s: it rears back and up, the trap gaping, the legs bracing, then the
-        #                             stalk whips forward and down, the head lunging out, and the jaws slam shut
-        rear = ease(ramp(t, 0.0, 0.7))
-        whip = ease(ramp(t, 0.72, 0.85))
-        hold = ramp(t, 0.85, 1.0)
-        back = ease(ramp(t, 1.05, 1.6))
-        pre = rear * (1 - whip)
-        strike = whip * (1 - back)
-        tremble = 0.8 * math.sin(t * 70) * ramp(t, 0.45, 0.7) * (1 - whip)
-        # the lower stalk throws the trap forward, the upper stalk bends back against it so the jaws arrive level, at
-        # chest height, instead of diving into the floor
-        fwd = [-4 * pre + 8 * strike, -10 * pre + 26 * strike, -14 * pre + 14 * strike,
-               -10 * pre - 12 * strike + tremble, -6 * pre - 14 * strike]
-        sid = [0, 2 * pre, 3 * pre - 2 * strike, 2 * pre, 0]
-        open_ = 30 * pre - (REST_OPEN + 1) * strike + 2 * hold * math.sin(t * 50) * (1 - back)
-        return merge(stalk_pose(fwd, sid), jaws(open_, -16 * pre - 4 * strike, 0, tremble * 2),
-                     legs_pose(0.8 * pre + 1.2 * strike, 0, t), bud_pose(t, 0.4, -10 * pre))
-
     def snare(t):                   # the vine leaves the mouth at 1.1 s: it draws back and the trap gapes wide toward you,
         #                             thrusts forward as the vine shoots out of the mouth, then reels it in hard
         draw = ease(ramp(t, 0.0, 0.9))
@@ -644,7 +633,77 @@ def vine_lasher():
         return merge(stalk_pose(fwd, sid), jaws(open_, -10 * spasm + 20 * wilt2, 0, 0),
                      legs_pose(-0.5 * spasm, curl, t), bud_pose(t, 0.2, 40 * wilt1))
 
-    clips = [('idle', 4.0, idle), ('lash', 1.6, lash), ('snare', 2.1, snare), ('stunned', 1.6, stunned),
+    # ---- the High-low whip. Yaw comes from S0's twist: + turns the trap toward +X, as the game's sweep angle does
+    LOW = ([60, 28, 15, -22, -22], -22)          # trap centre 0.45 m up, 2.3 m out: the jaws skim the floor
+    COIL = ([38, 18, 8, -14, -12], -14)          # wound low to one side, drawn in
+    REAR = ([18, 0, -10, -10, 8], -30)           # reared up over the far side, gaping, 2.4 m up
+    HIGH = ([32, 24, 12, -26, -26], -20)         # trap centre 1.8 m up, 2.3 m out: head height, level
+    BITE = ([45, 32, 22, -5, -10], -20)          # jaws buried in the soil 1.9 m in front
+    T1 = W_LOW
+    T2 = T1 + W_SWEEP
+    T3 = T2 + W_HIGH
+    T4 = T3 + W_SWEEP
+    T5 = T4 + W_BITE
+
+    def mix(a, b, k):
+        return ([x + (y - x) * k for x, y in zip(a[0], b[0])], a[1] + (b[1] - a[1]) * k)
+
+    def whip(side):
+        def f(t):
+            coil = ease(ramp(t, 0.05, 0.95))
+            if t < T1:                                   # wind low to `side`, trembling at the end
+                k = ease(ramp(t, T1 - 0.1, T1))
+                pose = mix(mix(([0] * 5, 0), COIL, coil), LOW, k)
+                yaw = side * (W_HALF + 22 * coil * (1 - k))
+                open_ = 10 * coil * (1 - k) - 6 * k
+            elif t < T2:                                 # the low sweep, jaws shut to a blade
+                pose = LOW
+                yaw = side * W_HALF * (1 - 2 * ease(ramp(t, T1, T2)))
+                open_ = -6
+            elif t < T3:                                 # rears up on the far side, gaping
+                r = ease(ramp(t, T2, T2 + 0.45))
+                k = ease(ramp(t, T3 - 0.1, T3))
+                pose = mix(mix(LOW, REAR, r), HIGH, k)
+                yaw = -side * (W_HALF + 12 * r * (1 - k))
+                open_ = -6 + 46 * r - 16 * k
+            elif t < T4:                                 # the high snap back across, mouth wide at head height
+                pose = HIGH
+                yaw = -side * W_HALF * (1 - 2 * ease(ramp(t, T3, T4)))
+                open_ = 24
+            else:                                        # whips down in front and bites into the floor
+                k = ease(ramp(t, T4, T5))
+                pose = mix(HIGH, BITE, k)
+                yaw = side * W_HALF * (1 - k)
+                open_ = 24 + 10 * k - (REST_OPEN + 1 + 34) * ease(ramp(t, T5 - 0.05, T5 + 0.04))
+            tremble = 0.9 * math.sin(t * 70) * (ramp(t, 0.8, T1) * (t < T1) + ramp(t, T3 - 0.35, T3) * (T2 < t < T3))
+            jolt = 6 * bump(t, T5, T5 + 0.16)            # the impact jars up the stalk
+            fwd = list(pose[0])
+            fwd[3] += tremble + jolt
+            fwd[4] -= jolt * 0.5
+            brace = min(1.0, coil * 1.2) * (1 - 0.3 * bump(t, T2, T3))
+            return merge(stalk_pose(fwd, [0, 0, 0, 0, 0], yaw), jaws(open_, pose[1], 0, tremble * 2),
+                         legs_pose(brace, 0, t), bud_pose(t, 0.4, -12 * coil))
+        return f
+
+    def stuck(t):                   # 1.2 s loop: jaws clamped in the soil, the stalk heaving back twice to tear free
+        tug = bump(t % 0.6, 0.0, 0.45) ** 2
+        shud = 0.8 * math.sin(t * 55) * tug
+        fwd = list(BITE[0])
+        fwd = [fwd[0] - 4 * tug, fwd[1] - 5 * tug, fwd[2] - 3 * tug + shud, fwd[3] + 4 * tug, fwd[4] + 3 * tug]
+        return merge(stalk_pose(fwd, [0, 1.5 * shud, 0, 0, 0]), jaws(-(REST_OPEN + 1), BITE[1] + 6 * tug, 0, 0),
+                     legs_pose(1.2 + 0.3 * tug, 0, t), bud_pose(t, 0.3, -6 * tug))
+
+    def rip(t):                     # 0.5 s: yanks the jaws out of the soil, spitting it, and settles back up
+        k = ease(ramp(t, 0.0, 0.18))
+        back = ease(ramp(t, 0.12, 0.5))
+        pose = mix(BITE, ([-8, -12, -8, 4, 6], -10), k)
+        pose = mix(pose, ([0] * 5, 0), back)
+        open_ = -(REST_OPEN + 1) * (1 - k) + 22 * k * (1 - back)
+        return merge(stalk_pose(pose[0], [0, 0, 0, 0, 0]), jaws(open_, pose[1], 0, 0),
+                     legs_pose(1.2 * (1 - back), 0, t), bud_pose(t, 0.4))
+
+    clips = [('idle', 4.0, idle), ('whip_l', T5 + 0.2, whip(-1.0)), ('whip_r', T5 + 0.2, whip(1.0)),
+             ('stuck', 1.2, stuck), ('rip', 0.5, rip), ('snare', 2.1, snare), ('stunned', 1.6, stunned),
              ('die', 2.3, die)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris

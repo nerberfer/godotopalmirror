@@ -9,7 +9,7 @@
 [ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_vine_whip.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_snare.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/vine_lasher.glb" id="m_glb"]
@@ -30,12 +30,13 @@ chase_distance = 14.0
 attack_damage = 15.0
 attack_gap = 0.6
 knockback_resist = 1.0
+poise = 4.0
 shard_drop = Vector2i(3, 4)
 potion_chance = 0.12
 body_height = 2.8
 body_radius = 0.6
 shadow_size = 1.3
-anims = {"float": [0, 3, 3.0], "lash": [4, 6, 1.0, false], "snare": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
+anims = {"float": [0, 3, 3.0], "whip_l": [4, 6, 1.0, false], "whip_r": [4, 6, 1.0, false], "stuck": [6, 6, 1.0, false], "rip": [4, 6, 1.0, false], "snare": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
 idle_anim = "float"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -66,19 +67,18 @@ alert_state = "EnemyKite"
 [node name="EnemyKite" type="Node" parent="StateMachine"]
 script = ExtResource("s1")
 
-[node name="Lash" type="Node" parent="StateMachine"]
+[node name="Whip" type="Node" parent="StateMachine"]
 script = ExtResource("s2")
-max_range = 4.2
-cooldown = 1.5
+max_range = 3.0
+cooldown = 2.0
 weight = 3.0
-windup = 0.85
-reach = 4.2
+windup = 1.2
+committed = true
 return_state = "EnemyKite"
-anim = "lash"
 
 [node name="Snare" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
-min_range = 4.5
+min_range = 3.0
 max_range = 10.0
 cooldown = 4.5
 weight = 2.0
@@ -91,8 +91,9 @@ origin_forward = 0.9
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"float": "idle", "lash": "lash", "snare": "snare", "stunned": "stunned"}
-strike_at = {"lash": 0.85, "snare": 1.1}
+anim_map = {"float": "idle", "snare": "snare", "stunned": "stunned"}
+strike_at = {"whip_l": 1.2, "whip_r": 1.2, "snare": 1.1}
+one_shots = Array[String](["rip"])
 forward = Vector3(0, 0, 1)
 face_travel = false
 turn_speed = 3.0

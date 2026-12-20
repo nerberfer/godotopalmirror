@@ -32,6 +32,12 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   puffer_swell a dead Spore Puffer swelling to burst (1.7 s, DIE_SWELL to DIE_POP in spore_rig.py; Drayton,
                Dec 20 2026: make it obvious it died so you can get away): a stretching, rising groan of skin, a
                wet throb quickening with the model's (3 to 16 a second) and a hiss of gas building to the burst.
+  vine_whip_low  the Vine Lasher coiling for its low sweep (WIND_STD 1.2 s; Dec 20 2026): a woody creak that
+               bends DOWN as the stalk winds low to one side, under a dry leafy rustle, swelling into the swing.
+  vine_whip_high the Lasher rearing for the high snap (WIND_QUICK 0.9 s): the same creak bending UP, tighter,
+               over a rising hiss, so the pitch says where the trap will come (low: jump, high: duck).
+  vine_chomp     the trap biting into the floor (0.7 s): a hard woody clack of the jaws, a dull earthy thud and
+               soil pattering down.
 """
 import os
 import wave
@@ -396,6 +402,55 @@ def puffer_swell(length: float = 1.7) -> np.ndarray:
     return (groan * 0.8 + bub + hiss) * env
 
 
+def _creak(t: np.ndarray, rate: np.ndarray, body: np.ndarray, rng) -> np.ndarray:
+    """Stick-slip friction: clicks at `rate` per second, each ringing a woody resonance at `body` Hz."""
+    ph = np.cumsum(rate) / SR
+    clicks = np.diff(np.floor(ph), prepend=0.0) * (0.6 + 0.4 * rng.random(t.size))
+    out = np.zeros(t.size)
+    y1 = y2 = 0.0
+    for i in range(t.size):                      # a two-pole resonator whose pitch follows `body`
+        w = 2 * np.pi * body[i] / SR
+        r = 0.985
+        y = clicks[i] + 2 * r * np.cos(w) * y1 - r * r * y2
+        y2, y1 = y1, y
+        out[i] = y
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+
+def vine_whip_low(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(53)
+    creak = _creak(t, 38 - 14 * u, 520 - 300 * u ** 1.3, rng)                 # bends down as it coils low
+    rustle = _band(rng.standard_normal(t.size), 0.12, 0.02) * (0.6 + 0.4 * np.sin(2 * np.pi * 11 * t) ** 2)
+    swish = _band(rng.standard_normal(t.size), 0.04 + 0.12 * smooth(u, 0.8, 1.0), 0.01) * smooth(u, 0.78, 0.98) * 2.5
+    env = (0.35 + 0.65 * u) * np.minimum(1.0, t / 0.06) * np.minimum(1.0, (length - t) / 0.02)
+    return (creak * 0.8 + rustle * 1.4 + swish) * env
+
+
+def vine_whip_high(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(59)
+    creak = _creak(t, 30 + 40 * u, 320 + 620 * u ** 1.2, rng)                 # bends up, tightening, as it rears
+    hiss = _band(rng.standard_normal(t.size), 0.08 + 0.4 * u, 0.03) * (0.3 + 0.7 * u ** 1.5) * 1.6
+    rustle = _band(rng.standard_normal(t.size), 0.15, 0.03) * (1.0 - u) * 0.8
+    env = (0.4 + 0.6 * u) * np.minimum(1.0, t / 0.04) * np.minimum(1.0, (length - t) / 0.02)
+    return (creak * 0.8 + hiss + rustle) * env
+
+
+def vine_chomp(length: float = 0.7) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(61)
+    clack = sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, d in ((870, 55), (1430, 70), (2310, 90)))
+    clack += _band(rng.standard_normal(t.size), 0.45, 0.08) * np.exp(-t * 80) * 1.5
+    thud = np.sin(2 * np.pi * (85 - 35 * np.minimum(t / 0.2, 1.0)) * t) * np.exp(-t * 14) * 1.6
+    soil = (rng.random(t.size) < 0.004 * np.exp(-t * 4)) * rng.standard_normal(t.size)
+    soil = np.convolve(soil, np.exp(-np.arange(120) / 25.0), mode="same") * 0.5
+    crumble = _band(rng.standard_normal(t.size), 0.1, 0.01) * np.exp(-t * 5) * 1.2
+    return (clack * 0.9 + thud + soil + crumble) * np.minimum(1.0, (length - t) / 0.05)
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -411,7 +466,8 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
-    for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam"):
+    for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
+                 "vine_whip_low", "vine_whip_high", "vine_chomp"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
