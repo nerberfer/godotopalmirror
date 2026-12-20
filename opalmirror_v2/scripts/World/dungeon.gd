@@ -1735,13 +1735,30 @@ func _clock(t: float) -> String:
 func _clear_chest_spot() -> Vector3:
 	if ruin:
 		var at0: Vector3 = _portal.global_position if _portal else player.global_position
-		for k in 12:
-			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 12.0)
-			var g := ground_hit(at0.x + dir.x * 3.0, at0.z + dir.z * 3.0, at0.y + 1.5, 4.0)
-			if g != Vector3.INF and get_world_3d().direct_space_state.intersect_ray(
-					PhysicsRayQueryParameters3D.create(at0 + Vector3.UP, g + Vector3.UP, 1)).is_empty():
-				return g
-		return at0 + Vector3(2.0, 0.0, 0.0)
+		# Floor level with the mirror (not a pit bottom or a ledge), with floor all round
+		# the chest's footprint so it never hangs over an edge.
+		var base_y := at0.y
+		var under := ground_hit(at0.x, at0.z, at0.y + 1.0, 3.0)
+		if under != Vector3.INF:
+			base_y = under.y
+		var space := get_world_3d().direct_space_state
+		for r: float in [3.0, 2.4, 3.6, 1.8, 4.5]:
+			for k in 16:
+				var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
+				var g := ground_hit(at0.x + dir.x * r, at0.z + dir.z * r, base_y + 1.5, 3.0)
+				if g == Vector3.INF or absf(g.y - base_y) > 0.4:
+					continue
+				var solid := true
+				for e: Vector3 in [Vector3(0.6, 0, 0), Vector3(-0.6, 0, 0), Vector3(0, 0, 0.6), Vector3(0, 0, -0.6)]:
+					var ge := ground_hit(g.x + e.x, g.z + e.z, g.y + 1.0, 1.5)
+					if ge == Vector3.INF or absf(ge.y - g.y) > 0.3:
+						solid = false
+						break
+				if solid and space.intersect_ray(PhysicsRayQueryParameters3D.create(
+						Vector3(at0.x, base_y + 1.0, at0.z), g + Vector3.UP, 1)).is_empty():
+					return g
+		var pg := ground_hit(player.global_position.x, player.global_position.z, player.global_position.y + 1.0, 3.0)
+		return pg if pg != Vector3.INF else player.global_position
 	var best := Vector3.ZERO
 	var best_d := INF
 	var at: Vector3 = _portal.global_position if _portal else player.global_position
