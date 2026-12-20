@@ -667,8 +667,11 @@ def dune_burrower():
             head = np.stack([c * fwd[0] + s_ * fwd[2], np.zeros_like(u), -s_ * fwd[0] + c * fwd[2]], axis=1)
             steps = np.r_[0.0, np.diff(S)] * 0.95
             lying = P[0][None, :] + np.cumsum(head * steps[:, None], axis=0)
-            w = np.clip(u / 0.4, 0.0, 1.0)
-            lying[:, 1] = P[0][1] + (neck_rad * 0.85 - P[0][1]) * (w * w * (3 - 2 * w)) + 0.5 * np.sin(np.pi * w)
+            # Drayton: the arch's bend was awkwardly sharp (a 0.5 m hump over 40% of the neck that ended in a kink): now
+            # a long, low arch over 65% of it, rising out of the heap and easing flat onto the sand with no corner
+            w = np.clip(u / 0.65, 0.0, 1.0)
+            arch = 0.38 * (27.0 / 4.0) * w * (1 - w) ** 2              # rises from the base, peaks at a third, lands flat
+            lying[:, 1] = P[0][1] + (neck_rad * 0.85 - P[0][1]) * (w * w * (3 - 2 * w)) + arch
             Q = (1 - fall) * P + fall * lying
             Q[:, 1] += bounce * u + 0.12 * rear * u
             return Q

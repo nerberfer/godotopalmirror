@@ -16,8 +16,8 @@
 [ext_resource type="PackedScene" path="res://assets/models/enemies/toad_leaper.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
-radius = 0.7
-height = 2.0
+radius = 0.55
+height = 1.5
 
 [node name="ToadLeaper" type="CharacterBody3D"]
 collision_layer = 4
@@ -34,25 +34,25 @@ knockback_resist = 0.5
 poise = 3.0
 shard_drop = Vector2i(2, 4)
 potion_chance = 0.12
-body_height = 2.2
-body_radius = 0.7
-shadow_size = 1.4
+body_height = 1.65
+body_radius = 0.55
+shadow_size = 1.05
 anims = {"walk": [0, 5, 8.0], "tongue": [6, 8, 1.0, false], "charge_windup": [9, 11, 1.0, false], "charge": [12, 13, 6.0], "land": [14, 15, 4.0, false], "stunned": [16, 17, 4.0], "swipe": [18, 20, 1.0, false]}
 idle_anim = "walk"
 telegraph_tint = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 shape = SubResource("Capsule_body")
 
 [node name="Sprite" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.19, 0)
 script = ExtResource("bb")
 texture = ExtResource("t_a")
 normal_map = ExtResource("t_n")
 emission_map = ExtResource("t_e")
 hframes = 21
-pixel_size = 0.028
+pixel_size = 0.021
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
 
@@ -86,7 +86,7 @@ lead = 0.35
 aim_col = Color(1, 0.55, 0.5, 1)
 vine_col = Color(0.75, 0.3, 0.3, 1)
 vine_width = 0.09
-origin_forward = 0.7
+origin_forward = 0.55
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
@@ -95,7 +95,7 @@ anim_map = {"walk": "idle", "tongue": "tongue", "charge_windup": "hop_windup", "
 strike_at = {"tongue": 1.0, "hop_windup": 1.0, "swipe": 1.2}
 one_shots = Array[String](["land"])
 forward = Vector3(0, 0, 1)
-model_scale = 1.0
+model_scale = 0.75
 move_map = {"idle": "walk"}
 move_ref_speed = 2.5
 face_travel = false
