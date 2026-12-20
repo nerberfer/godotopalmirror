@@ -44,3 +44,8 @@ Not wired into the game yet; the sprites are still what spawns.
   looks at the player as `Offhand3D.STAFF_BASIS` holds them. Nodes `GemSocket` (the game sets the equipped staff gem
   there) and `Tip` (the spell-coloured cast glow). Drayton: no scrolls shown on the staff, and a thinner outline
   (`STAFF_OUT`) than the hands and weapons.
+
+# Deaths (Dec 20 2026)
+
+Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
+`EnemyModel` when it dies; the body stays where it fell. See the "3D enemy reactions" note in CLAUDE.md.

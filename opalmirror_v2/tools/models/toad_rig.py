@@ -641,9 +641,29 @@ def toad_leaper():
                     r=(7 + 2 * math.cos(a), 0, 4 * math.sin(a)), squash=0.08, elbows=1.3,
                     chest=(9 + 4 * math.cos(a), 0, 7 * math.sin(a)), puff=0.5 + 0.5 * wave(t, 0.4))
 
+    def die(t):                     # 1.9 s (Drayton, Dec 20 2026): its legs give out, it belly-flops and deflates with a
+        #                             wheeze; the game fades the eyes' and throat's glow. It stays there.
+        gasp = bump(t, 0.0, 0.3)                                # a last jerk up, mouth open
+        k = min(max((t - 0.18) / 0.3, 0.0), 1.0)
+        drop = k * k                                            # the legs give: it falls, faster and faster
+        hit = bump(t, 0.48, 0.66)                               # the flop: squashed flat, then it settles
+        wheeze = bump(t, 0.9, 1.5)
+        deflate = ramp(t, 0.9, 1.6)
+        wide = ramp(t, 0.2, 0.55)
+        roll = ramp(t, 0.5, 1.2)
+        return pose(t=(0.02 * roll, -0.36 * drop + 0.06 * gasp - 0.03 * hit, 0.07 * drop),
+                    r=(9 * drop - 5 * gasp + 2 * hit, 0, 5 * roll),
+                    squash=0.22 * drop + 0.1 * hit + 0.06 * deflate - 0.04 * gasp,
+                    chest=(-8 * gasp + 18 * drop + 4 * hit, -6 * roll, 12 * roll), chest_t=(0, -0.04 * deflate, 0.03 * drop),
+                    swell=-0.1 * deflate + 0.06 * gasp,
+                    hands={'R': (0.3 * wide, 0.12 * gasp * (1 - drop), 0.16 * wide), 'L': (-0.34 * wide, 0.12 * gasp * (1 - drop), 0.1 * wide)},
+                    flat={'R': 1 - 0.7 * gasp * (1 - drop), 'L': 1 - 0.7 * gasp * (1 - drop)}, elbows=1.0 + 0.9 * wide,
+                    mouth=0.45 * gasp + 0.35 * wheeze + 0.12 * roll, puff=-0.4 * deflate,
+                    feet={'R': (0.06 * wide, 0, -0.08 * wide, -20 * wide), 'L': (-0.06 * wide, 0, -0.08 * wide, -20 * wide)})
+
     clips = [('idle', 2.4, idle, True), ('walk', 0.9, walk, True), ('tongue', 1.6, tongue, False),
              ('hop_windup', 1.1, hop_windup, False), ('hop_air', 0.6, hop_air, True), ('land', 0.7, land, False),
-             ('swipe', 2.0, swipe, False), ('stunned', 1.2, stunned, True)]
+             ('swipe', 2.0, swipe, False), ('stunned', 1.2, stunned, True), ('die', 1.9, die, False)]
     anims = [Anim(nm, ln, springy(fn, ln, loop), fps=30) for nm, ln, fn, loop in clips]
     return root, anims, tris
 

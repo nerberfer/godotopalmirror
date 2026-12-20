@@ -427,6 +427,7 @@ def sand_sentry():
     core.add(Node('CoreMesh', finish(cm)))
 
     # --- the three blocks of the stack (own nodes, so they can shift)
+    block_at = {}                                          # name -> (centre, size), for the death
     for nm, (x0, x1, y0, y1), size, z, mat in (
             ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red),
             ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side),
@@ -435,11 +436,14 @@ def sand_sentry():
         bm = Mesh(nm, OL)
         bm.box(mat, size, M(T(cx, cy, z), Ry(YAW)))
         core.add(Node(nm, finish(bm, (cx, cy, z)), t=(cx, cy, z)))
+        block_at[nm] = (np.array([cx, cy, z]), size)
 
     # --- eyes: spheres textured with the art's eyes, so they can roll and look around
     eyes = [('Eye0', 810, 180, 0.2, 0.3), ('Eye1', 763, 314, 0.17, 0.32), ('Eye2', 835, 440, 0.17, 0.3), ('Eye3', 750, 553, 0.19, 0.36)]
+    eye_at = {}
     for nm, px, py, r, z in eyes:
         c = (wx(px), wy(py, z), z)
+        eye_at[nm] = (np.array(c), r)
         em = Mesh(nm, 0.0)
         em.ellipsoid(flesh, r, r, r * 0.8, segs=10, rings=7, m=M(T(*c), Rx(90)))
         core.add(Node(nm, finish(em, c), t=c))
@@ -447,7 +451,9 @@ def sand_sentry():
     # --- a few loose chips drifting around, like the specks in the art
     debris = Node('Debris', t=(0, 1.4, 0))
     core.add(debris)
+    chip_y = []
     for i, (px, py) in enumerate([(540, 520), (915, 370), (1010, 600), (520, 610), (925, 345)]):
+        chip_y.append(wy(py))
         ch = Mesh(f'Chip{i}', 0.0)
         ch.box(rubble_t, (0.05, 0.05, 0.05), M(Ry(i * 37), Rx(i * 23)))
         debris.add(Node(f'Chip{i}', ch, t=(wx(px), wy(py) - 1.4, 0.1 * (i % 3))))
@@ -527,8 +533,63 @@ def sand_sentry():
         out['Debris'] = {'t': (0, -0.25, 0), 'r': (0, 15 * wave(t, 2.0), 0)}
         return out
 
+    # Death (Drayton, Dec 20 2026: toppling the whole tower over and sinking it through the floor looked arcadey and
+    # silly). The tower doesn't fall: its eyes gutter out, the flesh core slumps down on itself and the three blocks
+    # slide off it and land beside it as rubble, which stays. The heavy version (a finisher or Flawless kill) bursts it:
+    # the blocks are thrown clear and the core collapses at once. +Z faces the player.
+    def die_with(heavy):
+        # block -> (when it lets go, when it lands, where it lands (offset), how it turns (deg), arc height)
+        if heavy:
+            plan = {'BlockTop': (0.0, 0.55, (0.95, None, -0.85), (-35, 70, -100), 0.75),
+                    'BlockLeft': (0.0, 0.45, (-1.1, None, 0.35), (25, -40, 95), 0.45),
+                    'BlockRight': (0.03, 0.5, (1.05, None, 0.5), (-20, 30, -90), 0.4)}
+            slump = (0.05, 0.5)
+        else:
+            plan = {'BlockTop': (0.5, 1.1, (0.62, None, -0.3), (-15, 25, -88), 0.0),
+                    'BlockLeft': (0.38, 0.85, (-0.42, None, 0.18), (10, -15, 84), 0.0),
+                    'BlockRight': (0.44, 0.9, (0.36, None, 0.26), (-8, -18, -82), 0.0)}
+            slump = (0.3, 1.25)
+        sink = 0.36                                     # what is left of the flesh column (share of its height)
+
+        def fn(t):
+            out = {}
+            u = _ramp(t, *slump)
+            sy = 1 - (1 - sink) * u
+            shiver = 0.018 * math.sin(t * 70) * (1 - _ramp(t, 0.0, 0.45))     # the death shudder
+            out['Core'] = {'t': (shiver, 0, 0), 'r': (0, 0, 3 * u)}
+            out['CoreMesh'] = {'s': (1 + 0.22 * u, sy, 1 + 0.22 * u)}
+            for nm, (t0, t1, land, turn, arc) in plan.items():
+                c, size = block_at[nm]
+                k = min(max((t - t0) / (t1 - t0), 0.0), 1.0)
+                fall = k * k if arc == 0 else k             # dropping off accelerates; thrown ones fly evenly
+                rest_y = min(size) / 2 - 0.03               # lying on its thinnest side
+                dy = (rest_y - c[1]) * fall + arc * 4 * k * (1 - k)
+                hop = 0.05 * math.sin(math.pi * min(max((t - t1) / 0.22, 0.0), 1.0))   # one small bounce
+                slide = 1 - (1 - k) ** 2 if arc == 0 else k
+                out[nm] = {'t': (land[0] * slide, dy + hop, land[2] * slide),
+                           'r': tuple(a * _ease(k) for a in turn)}
+            for i, (nm, *_rest) in enumerate(eyes):
+                c, r = eye_at[nm]
+                # gutter: a few failing blinks, then shut; and they sink with the flesh they sit in
+                g = _ramp(t, 0.0, 0.7 if not heavy else 0.3)
+                flick = 0.5 + 0.5 * math.cos(t * (38 + 9 * i)) if g < 1 else 0.0
+                open_ = (1 - g) * (0.55 + 0.45 * flick) + 0.08 * g
+                out[nm] = {'t': (0, -(c[1] - r * 0.6) * (1 - sy) * 0.9, 0.05 * u),
+                           's': (1, max(open_, 0.08), 1), 'r': (35 * g, 0, 0)}
+            # the drifting chips drop to the floor (thrown wide by a heavy kill)
+            for i, y in enumerate(chip_y):
+                d = min(max(t / (0.25 + 0.06 * i) if heavy else (t - 0.05 * i) / 0.5, 0.0), 1.0)
+                fly = (0.5 + 0.2 * i) * d if heavy else 0.0
+                ang = i * 1.9
+                out[f'Chip{i}'] = {'t': (math.cos(ang) * fly, -(y - 0.03) * d * d, math.sin(ang) * fly),
+                                   'r': (200 * d, 90 * d, 0)}
+            out['Debris'] = {'r': (0, 0, 0)}
+            return out
+        return fn
+
     return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt), Anim('laser', 2.4, laser),
-                  Anim('shockwave', 1.3, shockwave), Anim('stunned', 2.0, stunned)]
+                  Anim('shockwave', 1.3, shockwave), Anim('stunned', 2.0, stunned),
+                  Anim('die', 1.6, die_with(False), fps=30), Anim('die_heavy', 1.2, die_with(True), fps=30)]
 
 
 # ===================================================================== Dune Burrower (v1: from the sprite)

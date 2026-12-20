@@ -99,4 +99,6 @@ model_scale = 1.0
 move_map = {"idle": "walk"}
 move_ref_speed = 2.5
 face_travel = false
-death_topple = 100.0
+death_knock = 1.2
+death_thud = 0.5
+death_dust = Color(0.42, 0.5, 0.36, 1)
