@@ -28,7 +28,7 @@ const ENEMY_DESC := {
 	"sentry": "Rooted stone eye. Never moves; fires bolts and wide fans. Close in or break line of sight.",
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
-	"lasher": "Rooted flytrap. Long lash up close; its snare vine yanks you in from range. Dodge through it or break sight.",
+	"lasher": "Rooted flytrap. Up close it whips low (jump) then high (slide), then bites the floor and is open. Its snare vine yanks you in from range.",
 	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }

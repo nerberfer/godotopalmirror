@@ -127,6 +127,7 @@ const SOUNDS := {
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
+	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
 	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
 	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up

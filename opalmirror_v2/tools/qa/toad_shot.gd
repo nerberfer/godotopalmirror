@@ -2,7 +2,8 @@ extends SceneTree
 ## An enemy's 3D model in game (QA_ENEMY: its sandbox spawn key, default toad; QA_LOOK: the height looked at, default 1.2): the real AI against a player standing still QA_DIST m away (default 4.5),
 ## looking at it. Saves a shot whenever it changes state and a few times into each attack
 ## (QA_OUT folder, default /tmp/toad_shots/). Needs a display: xvfb-run -a godot --path . --rendering-driver opengl3 \
-##   --resolution 960x540 -s tools/qa/toad_shot.gd      (QA_SIDE=5: a camera 5 m off to the side instead of your eyes)
+##   --resolution 960x540 -s tools/qa/toad_shot.gd      (QA_SIDE=5: a camera 5 m off to the side instead of your eyes;
+##   QA_TIMES=0.5,1.4: when to shoot, in s into each state; QA_PIN=1: keep the player in place even when hit)
 var _f := 0
 var _game = null
 var _p = null
@@ -45,7 +46,7 @@ func _physics_process(_delta: float) -> bool:
 	away.y = 0.0
 	if away.length() < 0.1:
 		away = Vector3.BACK
-	if _f < 62:
+	if _f < 62 or OS.get_environment("QA_PIN") != "":     # QA_PIN=1: held in place, even when hit
 		_p.global_position = _e.global_position + away.normalized() * dist + Vector3.UP * 1.0
 	_p.velocity.x = 0.0
 	_p.velocity.z = 0.0
@@ -78,12 +79,14 @@ func _physics_process(_delta: float) -> bool:
 	var times: Array = TIMES
 	if OS.get_environment("QA_LASH") != "":             # QA_LASH=1: the tongue's lash, a shot every 0.05 s (run with --fixed-fps 60)
 		times = [1.0, 1.22, 1.27, 1.32, 1.37, 1.42, 1.47, 1.52, 1.57, 1.62, 1.67, 1.72, 1.8, 1.9]
+	if OS.get_environment("QA_TIMES") != "":            # QA_TIMES=0.5,1.4: shot times into each state
+		times = Array(OS.get_environment("QA_TIMES").split(",")).map(func(x): return float(x))
 	for k in times:
 		if absf(t - k) < 0.5 / 60.0 and (k == 0.0 or not st in ["EnemyChase", "EnemyKite"]):
 			_shot("%02d_%s_%.2f" % [_n, st, k])
 	if _e.exposed() and _f % 20 == 0:
 		_shot("%02d_exposed" % _n)
-	if _f > 60 * 25 or _n > (14 if force != "" else 40):
+	if _f > 60 * 25 or _n > (maxi(14, times.size() + 4) if force != "" else 40):
 		quit(0)
 		return true
 	return false

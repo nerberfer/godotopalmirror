@@ -41,8 +41,10 @@ Not wired into the game yet; the sprites are still what spawns.
   size (about 3 m tall, origin on the floor). A flytrap: two lobes hinged at the back (`Upper`, `Lower` under `Head`), their
   skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows toward the throat,
   interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`), the bud on its branch (`B0`, `B1`), four
-  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `lash` (snaps at 0.85 s),
-  `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
+  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `whip_l`/`whip_r` (the High-low
+  whip, starting on your left/right: coil low, the low sweep from 1.2 s, rear up, the high snap from 2.52 s, the bite
+  into the floor at 3.09 s; the yaw is S0's twist; `W_*` mirror `AbVineWhip`), `stuck` (jaws in the soil, heaving),
+  `rip` (tears free), `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
   pulls it under). The lobes are built at their rest opening (`REST_OPEN`), so clip rotations are offsets from it.
   `glb_kit.Material.emissive_img` gives a material an emission map of its own (the throat glow).
 
