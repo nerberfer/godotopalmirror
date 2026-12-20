@@ -65,6 +65,18 @@ blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice,
 so its clip can crumble them one at a time; the toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
 
+# Opalbuster (Amethyst, floors 5-6)
+
+- `opalbuster_rig.py` (Dec 20 2026): writes `assets/models/enemies/opalbuster.glb` after the sprite. Unlike the toad and puffer
+  it isn't projected from the art: the sprite is a faceted crystal brute, so every part is a faceted lump (the convex hull of a
+  jittered ellipsoid, needs scipy) coloured from the sprite's palette by which way each facet faces (lit lavender plate on top,
+  plum body on the sides, shadow underneath), plus six-sided crystals (the back ridge, the crown, the gauntlets of crystal rubble).
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the right fist), BackShard on the left
+  shoulder; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`). `fists_clear` keeps the gauntlets out of the
+  floor and `grounded` lays the death poses on it. `--check` prints the lowest foot and fist point per clip.
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (rips BackShard off and hurls it, release 0.85), stunned,
+  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+
 # Crystal Wisp (Amethyst, floors 5-6)
 
 - `wisp_rig.py` writes `assets/models/enemies/crystal_wisp.glb`: the Reliquary eye (Drayton picked it, Dec 20 2026, from
