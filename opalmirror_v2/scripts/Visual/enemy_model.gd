@@ -32,6 +32,8 @@ class_name EnemyModel
 @export var forward := Vector3(0, 0, 1)
 @export var model_scale := 1.0
 @export var model_offset := Vector3.ZERO
+## Meshes (names, "Prefix*" or "*") to outline that the model's builder left without one (Outline.apply).
+@export var outline_add: Array[String] = []
 @export var turn_speed := 5.0
 ## Seconds to blend from one clip into the next.
 @export var blend_time := 0.12
@@ -160,6 +162,7 @@ func _ready() -> void:
 		enemy.set("model", self)
 	sprite = enemy.get_node_or_null("Sprite") as Node3D
 	_model = scene.instantiate() as Node3D
+	Outline.apply(_model, outline_add)
 	add_child(_model)
 	_model.position = model_offset
 	_model.scale = Vector3.ONE * model_scale
@@ -416,6 +419,8 @@ func _begin_end() -> void:
 		var found: Array = []
 		for mi in _model.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
+			if m.name == Outline.NODE_NAME:            # a part's outline goes with its part
+				continue
 			var d := 0
 			var n: Node = m
 			while n and n != _model:

@@ -175,6 +175,7 @@ func _sickle_collar(head_scale: Vector3) -> void:
 func _prep(n: Node, tint: Color, item: Dictionary) -> void:
 	if item.get("rusted", false):
 		tint *= ItemDB.RUST_TINT
+	Outline.apply(n, ["*"])           # held gear gets the game's one outline too
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		var src := mi.mesh.surface_get_material(0)      # each part is one surface

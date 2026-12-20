@@ -1,14 +1,19 @@
 extends SceneTree
 ## Spore Puffer spore web (Drayton, Dec 20 2026; replaces its triple pod volley and the seekers).
 ## Usage: godot --headless --path . -s tools/qa/spore_web_test.gd
-##   wind-up:   Web winds up for WIND_STD (1.2 s) and is committed
-##   launch:    one web comes out of the mouth
+##   wind-up:   Web winds up to the kick (SporeWeb.KICK_AT, 2.4 s) and is committed
+##   spit:      the pods leave the mouth one after another (none before 0.45 s, one by 0.55, all three by 0.95)
+##   spun:      the web grows between them while the puffer holds it (harmless: eta 99), whole by 2.2 s
+##   kick:      the kick sends it off toward you
+##   launch:    one web out
 ##   speed:     hunting, it flies faster than you run (6.2 m/s)
 ##   dodge:     dashing at the puffer just before it arrives: no damage, a dash counter,
 ##              "Dash dodge  Counter!" by the reticle, the web snapped
 ##   wide:      stepping 1 m aside at the last moment doesn't clear it: you're caught
 ##   no cloud:  a catch is a small puff with no lingering cloud
 ##   sidestep:  stepping 3 m aside at the last moment: it misses, turns and comes back
+##   torn:      a swing tears a web that is still being spun
+##   dies:      the puffer dying mid-spin leaves no web
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -26,6 +31,10 @@ var _side_t := -1.0
 var _came_back := false
 var _dash_t := -1.0
 var _dash_checked := false
+var _spit := [false, false, false]
+var _spun_checked := false
+var _kick_checked := false
+var _web0 = null
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -134,7 +143,7 @@ func _physics_process(delta: float) -> bool:
 		_look_at_puffer()
 		_volley()
 		var ab = _e.get_node("StateMachine/Web")
-		_check("wind-up", absf(_e.winding - 1.2) < 0.05 and ab.committed and _e.state_machine.current_state == ab,
+		_check("wind-up", absf(_e.winding - load("res://scripts/Enemies/spore_web.gd").KICK_AT) < 0.05 and ab.committed and _e.state_machine.current_state == ab,
 				"winding=%.2f committed=%s state=%s" % [_e.winding, ab.committed, _e.state_machine.current_state.name])
 		_phase = 1
 		_t = 0.0
@@ -150,8 +159,30 @@ func _physics_process(delta: float) -> bool:
 		if s._hunt_t > 0.3:
 			_top_speed = maxf(_top_speed, s.velocity.length())
 	match _phase:
-		1:   # first volley: dash through
-			if _t > 1.35 and not _results.any(func(r): return r.contains(" launch ")):
+		1:   # first volley: watch it spun and kicked, then dash through
+			if _web0 == null and _seekers().size() > 0:
+				_web0 = _seekers()[0]
+			if is_instance_valid(_web0):
+				var shown: int = _web0._balls.filter(func(b): return b.visible).size()
+				if _t > 0.35 and not _spit[0]:
+					_spit[0] = true
+					_check("spit (none yet)", shown == 0, "%d pods out at %.2f s" % [shown, _t])
+				elif _t > 0.6 and not _spit[1]:
+					_spit[1] = true
+					_check("spit (one)", shown == 1, "%d pods out at %.2f s" % [shown, _t])
+				elif _t > 1.0 and not _spit[2]:
+					_spit[2] = true
+					_check("spit (all)", shown == 3, "%d pods out at %.2f s" % [shown, _t])
+				if _t > 2.2 and not _spun_checked:
+					_spun_checked = true
+					_check("spun", _web0._held and _web0._grow >= 1.0 and _web0.eta(_p) >= 99.0,
+							"held=%s grow=%.2f eta=%.1f" % [_web0._held, _web0._grow, _web0.eta(_p)])
+				if _t > 2.55 and not _kick_checked:
+					_kick_checked = true
+					var to: Vector3 = (_p.global_position - _web0.global_position).normalized()
+					_check("kick", not _web0._held and _web0.velocity.dot(to) > 4.0,
+							"held=%s speed toward you %.1f" % [_web0._held, _web0.velocity.dot(to)])
+			if _t > 2.55 and not _results.any(func(r): return r.contains(" launch ")):
 				_check("launch", _seekers().size() == 1, "%d webs out" % _seekers().size())
 			_look_at_puffer()
 			if _hp0 == 0.0 and _seekers().size() > 0 and _min_eta() < 0.2:
@@ -217,6 +248,37 @@ func _physics_process(delta: float) -> bool:
 					_came_back = true
 			if _came_back or _t > 9.0:
 				_check("sidestep", _came_back, "the dodged web turned back toward you")
+				_phase = 6
+				_t = 0.0
+		6:
+			if _t > 1.5:
+				for w in _seekers():
+					w._snap(false)
+				_p.health_component.clear_invuln()
+				_hp0 = _p.health_component.health
+				_look_at_puffer()
+				_volley()
+				_phase = 7
+				_t = 0.0
+		7:   # a swing tears a web still being spun
+			if _t > 1.5 and _t - delta <= 1.5:
+				for w in _seekers():
+					w.struck()
+			if _t > 1.7:
+				_check("torn", _seekers().is_empty() and _p.health_component.health >= _hp0 - 0.5, "%d webs left" % _seekers().size())
+				_phase = 8
+				_t = 0.0
+		8:
+			if _t > 1.5:
+				_e.get_node("StateMachine/Web")._cd = 0.0
+				_volley()
+				_phase = 9
+				_t = 0.0
+		9:   # the puffer dies mid-spin: the half-spun web falls apart
+			if _t > 1.5 and _t - delta <= 1.5:
+				_e.on_death()
+			if _t > 1.75:
+				_check("dies", _seekers().is_empty(), "%d webs left" % _seekers().size())
 				_done()
 	if _f > 56 + 60 * 25:
 		_check("finished", false, "timed out in phase %d" % _phase)

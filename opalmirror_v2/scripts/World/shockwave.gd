@@ -105,7 +105,7 @@ func use_shards(shard_scene: PackedScene, crack: Color) -> void:
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = (mi as MeshInstance3D).mesh
+		mm.mesh = Outline.mesh_with_outline((mi as MeshInstance3D).mesh)   # the game's one outline, not the baked hull
 		mm.instance_count = MAX_SHARDS
 		mm.visible_instance_count = 0
 		var mmi := MultiMeshInstance3D.new()

@@ -8,8 +8,9 @@ class_name Gamepad
 ## mouse cursor to the nearest button, slider, slot or hover chip that way and outline it
 ## (left/right nudge a selected slider; a control with sub-targets, like SkillTreeView,
 ## offers them through `pad_targets()`). The buttons act as the mouse, so every
-## mouse-driven screen works without its own controller code: A left click (hold to
-## drag; selection moves the drag), X right click, B back (the "quit" action), L3 held =
+## mouse-driven screen works without its own controller code: A left click (on an
+## inventory item: pick it up, then A on another slot to put it there; B puts it back),
+## X right click, B back (the "quit" action), L3 held =
 ## Shift (item details; LB/RB step the inventory tabs), LT/RT the wheel, and the right stick moves a free cursor for
 ## anything selection can't reach. The synthetic events carry device CURSOR_DEVICE.
 ##
@@ -87,6 +88,10 @@ const NAV_FIRST := 0.38               # held: the first repeat
 const NAV_REPEAT := 0.13              # then one step every this
 var _nav_dir := Vector2.ZERO
 var _nav_t := 0.0
+var _carry: InvSlot = null            # the inventory slot whose item A picked up
+var _a_eaten := false                 # this A press picked up or put down (no mouse click)
+var _b_eaten := false                 # this B press put a carried item back (no "quit")
+const C_NO_FIT := Color(1.0, 0.45, 0.4)
 
 
 func _ready() -> void:
@@ -306,9 +311,9 @@ func _process(delta: float) -> void:
 		Input.parse_input_event(mm)
 	for b in DPAD:
 		_button(d, b, _on_dpad.bind(DPAD[b]))
-	_button(d, JOY_BUTTON_A, func(on): _click(MOUSE_BUTTON_LEFT, on))
+	_button(d, JOY_BUTTON_A, _on_a)
 	_button(d, JOY_BUTTON_X, func(on): _click(MOUSE_BUTTON_RIGHT, on))
-	_button(d, JOY_BUTTON_B, func(on): _action("quit", on))
+	_button(d, JOY_BUTTON_B, _on_b)
 	_button(d, JOY_BUTTON_LEFT_STICK, func(on): _key(KEY_SHIFT, on))
 	# triggers: the mouse wheel where the cursor is (LT up, RT down)
 	var wheel := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
@@ -335,11 +340,54 @@ func _button(d: int, b: JoyButton, fn: Callable) -> void:
 
 ## Buttons still held when the menu closes are let go, so nothing stays pressed.
 func _release_all() -> void:
-	if _prev.get(JOY_BUTTON_A, false):
+	if _prev.get(JOY_BUTTON_A, false) and not _a_eaten:
 		_click(MOUSE_BUTTON_LEFT, false)
 	if _prev.get(JOY_BUTTON_LEFT_STICK, false):
 		_key(KEY_SHIFT, false)
 	_prev.clear()
+	_a_eaten = false
+	_b_eaten = false
+	_carry = null
+
+
+## A: on an inventory slot, pick its item up, then A on another slot puts it there (A on
+## the same slot puts it back). Elsewhere a left click. (Drayton, Dec 20 2026: holding A
+## and moving the selection to drag was janky.)
+func _on_a(on: bool) -> void:
+	if not on:
+		if _a_eaten:
+			_a_eaten = false
+		else:
+			_click(MOUSE_BUTTON_LEFT, false)
+		return
+	var slot := _sel_ctrl as InvSlot
+	if _carry != null:
+		_a_eaten = true
+		if slot != null and slot != _carry and is_instance_valid(_carry) and _carry.item != null \
+				and slot._can_drop_data(Vector2.ZERO, {"inv_slot": _carry}):
+			slot.dropped.emit(_carry, slot)
+		_carry = null
+		_ring.queue_redraw()
+		return
+	if slot != null and slot.item != null and slot.area != "salvage":
+		_a_eaten = true
+		_carry = slot
+		_ring.queue_redraw()
+		return
+	_click(MOUSE_BUTTON_LEFT, true)
+
+
+## B: puts a carried item back; otherwise back out of the menu.
+func _on_b(on: bool) -> void:
+	if on and _carry != null:
+		_carry = null
+		_b_eaten = true
+		_ring.queue_redraw()
+		return
+	if not on and _b_eaten:
+		_b_eaten = false
+		return
+	_action("quit", on)
 
 
 ## Clicks go where the cursor is: the real mouse may have moved it since.
@@ -351,7 +399,7 @@ func _place_cursor() -> void:
 
 func _mask() -> int:
 	var m := 0
-	if _prev.get(JOY_BUTTON_A, false):
+	if _prev.get(JOY_BUTTON_A, false) and not _a_eaten:
 		m |= MOUSE_BUTTON_MASK_LEFT
 	if _prev.get(JOY_BUTTON_X, false):
 		m |= MOUSE_BUTTON_MASK_RIGHT
@@ -599,6 +647,9 @@ func _deselect() -> void:
 
 ## The selection follows its control (scrolling, layout) and drops when it goes away.
 func _track_selection() -> void:
+	if _carry != null and (not is_instance_valid(_carry) or not _carry.is_visible_in_tree() or _carry.item == null):
+		_carry = null
+		_ring.queue_redraw()
 	if _sel_ctrl == null:
 		return
 	if not is_instance_valid(_sel_ctrl) or not _sel_ctrl.is_visible_in_tree():
@@ -615,10 +666,30 @@ func _track_selection() -> void:
 func _draw_ring() -> void:
 	# Only inventory slots get the outline (Drayton, Dec 18 2026): other controls show
 	# the selection through their own hover state.
+	var t := Time.get_ticks_msec() * 0.001
+	if _carry != null and is_instance_valid(_carry):
+		# the slot it was lifted from: dimmed, with a faint outline
+		var src := _screen_rect(_carry)
+		_ring.draw_rect(src, Color(0.02, 0.02, 0.04, 0.6))
+		_ring.draw_rect(src.grow(-1.0), Color(C_SELECT, 0.35), false, 1.0)
+		_ring.queue_redraw()
 	if _sel_ctrl == null or not (_sel_ctrl is InvSlot):
 		return
+	var col := C_SELECT
+	if _carry != null and is_instance_valid(_carry) and _sel_ctrl != _carry:
+		var to := _sel_ctrl as InvSlot
+		if to.area == "equip" and _carry.item != null and not ItemDB.slot_accepts(to.slot_name, _carry.item):
+			col = C_NO_FIT
 	var r := _sel_rect.grow(1.0)
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
-	_ring.draw_rect(_sel_rect, Color(C_SELECT, 0.1 * pulse))
-	_ring.draw_rect(r, Color(C_SELECT, pulse), false, 1.0)
+	var pulse := 0.75 + 0.25 * sin(t * 8.0)
+	_ring.draw_rect(_sel_rect, Color(col, 0.1 * pulse))
+	_ring.draw_rect(r, Color(col, pulse), false, 1.0)
+	if _carry != null and is_instance_valid(_carry) and _carry._icon.texture != null:
+		# the held item floats over the selected slot, lifted and bobbing, with a shadow
+		var tex: Texture2D = _carry._icon.texture
+		var c := _sel_rect.get_center()
+		var lift := 6.0 + roundf(sin(t * 5.0))
+		var at := (c - tex.get_size() * 0.5 + Vector2(2.0, -lift)).round()
+		_ring.draw_rect(Rect2((c - Vector2(8, 3)).round() + Vector2(0, 7), Vector2(16, 5)), Color(0, 0, 0, 0.35))
+		_ring.draw_texture(tex, at, _carry._icon.modulate)
 	_ring.queue_redraw()
