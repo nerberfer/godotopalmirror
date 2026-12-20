@@ -62,8 +62,10 @@ Not wired into the game yet; the sprites are still what spawns.
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
 `EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
-so its clip can crumble them one at a time; the toad's and the
-puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
+so its clip can crumble them one at a time; `crack_seams` paints dark stone cracks along about half the seams, and
+each block has an invisible `Shell<Block>` box that only carries the outline. The toad's and the
+puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
+The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in CLAUDE.md.
 
 # Crystal Wisp (Amethyst, floors 5-6)
 

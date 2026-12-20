@@ -74,8 +74,8 @@ class_name EnemyModel
 ##   "dry": it pales to death_dust, then crumbles a piece at a time into falling flakes (Scarab)
 ##   "sand": it crumbles a piece at a time into pouring sand that heaps up and sinks away (Sentry)
 ##   "spores": it bursts at death_pop s into its clip, leaving its spore cloud (Spore Puffer; pop_damage)
-##   "blood": it bursts at death_pop, gone at once, into goop that splats and seeps into the floor (GoopSplat); a player
-##            close by gets a blood shield (Toad)
+##   "blood": it bursts at death_pop (a few blobs fly, GoopSplat), and the body itself sags, spreads and melts
+##            into a pool of goop that seeps into the floor (MELT_SHADER); a player close by gets a blood shield (Toad)
 ##   "swallow": the sand churns and pulls it under the floor (Burrower)
 @export var death_end := "dry"
 ## Seconds into the death clip when a "spores" or "blood" body bursts.
@@ -119,6 +119,8 @@ const PIECE_TIME := 0.45         # each piece crumbling away
 const CRUMBLE_SPREAD := 1.1      # the pieces start over this long, the deepest (legs, shards) first
 const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last piece
 const SWALLOW_TIME := 1.8        # "swallow": pulled under
+const MELT_TIME := 2.4          # "blood": the burst body slumping into a pool of goop
+const MELT_SEEP := 1.6           # then the pool seeping down into the floor
 const BLOOD_POP_R := 3.0         # "blood": a player this close gets a blood shield
 const BLOOD_POP_SHIELD := 0.1    # of max health
 const SPORE_CLOUD := preload("res://scripts/World/spore_cloud.gd")
@@ -131,6 +133,8 @@ var _clip := ""
 var _game_anim := ""
 var _last_t := 0.0
 var _mats: Array = []          # [material, base albedo, base emission energy, emission on?, base emission colour]
+## Set by abilities that take the enemy out of sight (the Burrower underground): the model stays hidden.
+var hidden := false
 var _home := Vector3.INF
 var _tint := Color.WHITE
 var _flashing := false
@@ -163,6 +167,57 @@ var _pieces: Array = []          # crumbling: [MeshInstance3D, base transform, s
 var _mound: MeshInstance3D       # "sand": the heap the pieces pour into
 var _dust_t := 0.0
 var _sounded := false
+var _melt_mats: Array = []       # "blood": the body's melt materials (MELT_SHADER)
+var _melt_drip := 0.0
+
+## "blood": the body sags and spreads into a lumpy pool on the floor, the high parts falling furthest and
+## unevenly, then the pool sinks into the floor. Drawn in world space from the held last pose (skinned too).
+const MELT_SHADER := """
+shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled;
+uniform sampler2D tex : source_color, filter_nearest;
+uniform vec4 goop : source_color = vec4(0.4, 0.09, 0.06, 1.0);
+uniform float melt = 0.0;          // 0 body .. 1 pool
+uniform float seep = 0.0;          // 0 pool .. 1 gone into the floor
+uniform float floor_y = 0.0;
+uniform vec3 mid = vec3(0.0);
+uniform float height = 1.0;
+uniform float spread = 0.45;
+varying float v_e;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	float h = max(w.y - floor_y, 0.0);
+	float hn = clamp(h / height, 0.0, 1.0);
+	vec2 r = w.xz - mid.xz;
+	float lump = sin(w.x * 5.3 + 1.7) * sin(w.z * 4.1 - 0.6) + 0.5 * sin((w.x - w.z) * 8.0);
+	// the top goes first and everything slumps unevenly
+	float e = clamp(melt * 1.35 - 0.35 * (1.0 - hn) + 0.18 * lump * melt * (1.0 - melt), 0.0, 1.0);
+	e = e * e * (3.0 - 2.0 * e);
+	float pool_h = 0.03 + 0.11 * hn * (0.8 + 0.25 * lump);
+	float nh = mix(h, pool_h, e);
+	float give = e * (1.0 - e) * 4.0;                // 1 halfway through its slump
+	nh += 0.035 * sin(TIME * 9.0 + w.x * 7.0 + w.z * 5.0) * give;   // quivering as it gives way
+	// it malforms on the way down: lumps bulge out and others sag in, sliding off to one side
+	vec2 side = vec2(sin(w.y * 6.0 + w.x * 3.0), cos(w.y * 5.0 - w.z * 3.0));
+	vec2 nr = r * (1.0 + e * spread * (1.15 - 0.6 * hn) * (1.0 + 0.3 * lump) + 0.25 * lump * give);
+	nr += side * 0.12 * give * hn;
+	nr *= 1.0 - 0.35 * seep;
+	nh -= seep * (0.3 + 0.1 * hn);
+	vec3 wn = vec3(mid.x + nr.x, floor_y + nh, mid.z + nr.y);
+	vec3 up = normalize(mix(n, vec3(0.0, 1.0, 0.0), e * 0.85));
+	v_e = e;
+	VERTEX = (VIEW_MATRIX * vec4(wn, 1.0)).xyz;
+	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+}
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	vec3 wet = mix(c * vec3(0.75, 0.6, 0.5), goop.rgb, 0.45);     // its own skin, darkened and bloodied
+	ALBEDO = mix(c, wet, v_e);
+	ROUGHNESS = mix(0.9, 0.12, v_e);
+	SPECULAR = mix(0.5, 0.9, v_e);
+}
+"""
 
 
 func _ready() -> void:
@@ -172,6 +227,8 @@ func _ready() -> void:
 	sprite = enemy.get_node_or_null("Sprite") as Node3D
 	_model = scene.instantiate() as Node3D
 	Outline.apply(_model, outline_add)
+	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
+		Outline.outline_only(mi as MeshInstance3D)      # a shard block's outline, as one block (sand_sentry)
 	add_child(_model)
 	_model.position = model_offset
 	_model.scale = Vector3.ONE * model_scale
@@ -299,7 +356,7 @@ func _react(delta: float) -> void:
 		shake = Vector3(sin(_strain_t * TAU * 21.0), 0.0, cos(_strain_t * TAU * 17.0)) * amp
 	# nudges the code gives the sprite (lunges, hit shake) and its scale (blink); the death squash is ours now
 	position = sprite.position - _home + shake
-	visible = sprite.visible
+	visible = sprite.visible and not hidden
 	var sc: Vector3 = sprite.scale
 	var stretch := Vector3(sc.x * (1.0 - 0.5 * _sq), sc.y * (1.0 + _sq), sc.z * (1.0 - 0.5 * _sq))
 	var axis := Vector3(_tip.y, 0.0, -_tip.x)       # UP x tip direction: tips the top toward the tip
@@ -336,6 +393,8 @@ func _start_death() -> void:
 		reparent(lvl, true)
 	for pair in _outline_pairs:
 		(pair[0] as StandardMaterial3D).next_pass = null
+	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false         # the block breaks up: its one outline goes
 	_paint(true)
 	_death_base = global_position
 	# the model's own origin is its feet (or, for a floater, where its feet hang): bring that down to the floor
@@ -455,7 +514,12 @@ func _begin_end() -> void:
 			_mound.scale = Vector3(0.01, 0.01, 0.01)
 	elif death_end == "swallow":
 		Sfx.play_at("burrow", global_position)
-		FX.dust_ring(get_parent(), Vector3(global_position.x, _floor_y, global_position.z), clampf(_radius() * 0.9, 0.6, 1.8))
+		# no dust (Drayton, Dec 20 2026: the burrow's particles and rings should go): a heap of sand churns
+		# over the hole as it's pulled under, then settles flat
+		_mound = _make_mound()
+		get_parent().add_child(_mound)
+		_mound.global_position = Vector3(global_position.x, _floor_y - 0.02, global_position.z) + _knock
+		_mound.scale = Vector3(0.01, 0.01, 0.01)
 
 
 func _radius() -> float:
@@ -469,6 +533,8 @@ func _end_step(delta: float) -> void:
 			_crumble_step()
 		"swallow":
 			_swallow_step(delta)
+		"blood":
+			_melt_step(delta)
 		_:
 			queue_free()
 
@@ -578,14 +644,16 @@ func _swallow_step(delta: float) -> void:
 	rotate_y(delta * 1.5 * u)                          # dragged round in the swirl
 	var shake := 0.03 * (1.0 - u)
 	position += Vector3(randf_range(-shake, shake), 0.0, randf_range(-shake, shake))
-	_dust_t -= delta
-	if _dust_t <= 0.0 and u < 0.95:
-		_dust_t = 0.22
-		var at := Vector3(base.x, _floor_y, base.z)
-		var r := clampf(_radius() * (1.0 - 0.5 * u), 0.4, 1.6)
-		FX.dust_ring(get_parent(), at, r)
-		FX.debris(get_parent(), at + Vector3.UP * 0.1, death_dust, 8, 1.4, 0.14, -6.0, 0.6)
+	if _mound:
+		var r := clampf(_radius() * 0.6, 0.6, 1.3)
+		var grow := clampf(u / 0.35, 0.0, 1.0)
+		var flat := clampf((u - 0.6) / 0.4, 0.0, 1.0)
+		var churn := 1.0 + 0.06 * sin(_end * 23.0) * (1.0 - flat)
+		_mound.scale = Vector3(r * (0.5 + 0.5 * grow) * churn, maxf(0.4 * r * grow * (1.0 - flat), 0.001), r * (0.5 + 0.5 * grow) / churn)
+		_mound.rotate_y(delta * 2.0 * (1.0 - flat))
 	if u >= 1.0:
+		if _mound:
+			_mound.queue_free()
 		queue_free()
 
 
@@ -604,13 +672,61 @@ func _burst() -> void:
 			var to := Vector3(at.x, _floor_y, at.z)
 			cloud.setup(to, to, 0.0, pop_damage)
 	else:
-		# gone at once: nothing of the body is left, only goop that splats and seeps into the floor
-		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6, 1.4))
+		# the skin splits: a little goop flies, and the body itself melts down into a pool (_melt_step)
+		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6, 1.4), 9, false)
 		Sfx.play_at("hit_flesh", at, 4.0, 0.6)
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive and p.global_position.distance_to(Vector3(at.x, _floor_y, at.z)) < BLOOD_POP_R and p.legend:
 			p.legend.add_blood(float(Game.stats.max_health) * BLOOD_POP_SHIELD)
+		_start_melt()
+		return
 	queue_free()
+
+
+## "blood": every surface of the body gets the melt shader, from its last (bloated) pose.
+func _start_melt() -> void:
+	if ap:
+		ap.pause()
+	var sh := Shader.new()
+	sh.code = MELT_SHADER
+	var mid := global_position
+	var height := maxf(_box.end.y * global_basis.get_scale().y, 0.3)
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.name == Outline.NODE_NAME:
+			m.visible = false                          # the line goes; a pool has no outline
+			continue
+		for i in m.mesh.get_surface_count():
+			var cur := m.get_active_material(i)
+			if not (cur is StandardMaterial3D) or (cur as StandardMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+				continue                               # the hidden baked hull stays hidden
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_shader_parameter("tex", (cur as StandardMaterial3D).albedo_texture)
+			sm.set_shader_parameter("floor_y", _floor_y)
+			sm.set_shader_parameter("mid", mid)
+			sm.set_shader_parameter("height", height)
+			m.set_surface_override_material(i, sm)
+			_melt_mats.append(sm)
+		m.extra_cull_margin = 2.0                      # it spreads past its own bounds
+	_end = 0.0
+	_melt_drip = 0.12
+
+
+func _melt_step(delta: float) -> void:
+	var u := clampf(_end / MELT_TIME, 0.0, 1.0)
+	var melt := u * u * (3.0 - 2.0 * u)              # sags slowly, gives way, then settles
+	var seep := clampf((_end - MELT_TIME - 0.3) / MELT_SEEP, 0.0, 1.0)
+	seep = seep * seep
+	for sm in _melt_mats:
+		(sm as ShaderMaterial).set_shader_parameter("melt", melt)
+		(sm as ShaderMaterial).set_shader_parameter("seep", seep)
+	_melt_drip -= delta
+	if _melt_drip <= 0.0 and u < 0.8:
+		_melt_drip = 0.18
+		Sfx.play_at("hit_flesh", global_position, -10.0, randf_range(0.45, 0.6))
+	if seep >= 1.0:
+		queue_free()
 
 
 func _clip_for(game_anim: String) -> String:

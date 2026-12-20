@@ -335,6 +335,57 @@ def _art_texture():
     return Image.fromarray(a.astype(np.uint8), 'RGB').convert('RGBA'), (w, h)
 
 
+def crack_seams(cells, L, cuts, rot, rng, mat, keep=0.5):
+    """Natural cracks on a shard block's outer faces: some of the seams between shards (not all, so it never reads as
+    a grid), each drawn as a thin jagged dark line, wider in the middle, with now and then a hairline branching off.
+    Each line goes into one of the two shards it runs between, so it falls with that piece. L: the lattice corners
+    (model space), rot: the block's rotation."""
+    for ax in range(3):
+        for side in (0, cuts[ax]):
+            nrm = np.zeros(3); nrm[ax] = 1.0 if side else -1.0
+            nrm = rot @ nrm
+            a1, a2 = [a for a in range(3) if a != ax]
+            for along, across in ((a1, a2), (a2, a1)):
+                # seams running along `along`, at the inner cut lines of `across`
+                for j in range(1, cuts[across]):
+                    for i in range(cuts[along]):
+                        if rng.random() > keep:
+                            continue
+                        def idx(i_, j_):
+                            q = [0, 0, 0]; q[ax] = side; q[along] = i_; q[across] = j_
+                            return tuple(q)
+                        p0, p1 = L[idx(i, j)], L[idx(i + 1, j)]
+                        ci = [0, 0, 0]; ci[ax] = min(side, cuts[ax] - 1); ci[along] = i
+                        ci[across] = j - (1 if rng.random() < 0.5 else 0)
+                        _crack_line(cells[tuple(ci)], mat, p0, p1, nrm, rng, branch=True)
+
+
+def _crack_line(mesh, mat, p0, p1, nrm, rng, branch=False, w=0.016):
+    d = p1 - p0
+    ln = np.linalg.norm(d)
+    if ln < 0.02:
+        return
+    perp = np.cross(nrm, d / ln)
+    n = max(3, int(ln / 0.06))
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        j = 0.0 if k in (0, n) else rng.uniform(-0.035, 0.035)
+        pts.append(p0 + d * t + perp * j)
+    for k in range(n):
+        t = (k + 0.5) / n
+        hw = w * (0.45 + 0.9 * math.sin(math.pi * t)) * rng.uniform(0.7, 1.2)
+        a, b = pts[k], pts[k + 1]
+        off = nrm * 0.004
+        mesh.ppoly(mat, [a - perp * hw + off, b - perp * hw + off, b + perp * hw + off, a + perp * hw + off][::-1]
+                   if np.dot(np.cross(b - a, perp), nrm) < 0 else
+                   [a - perp * hw + off, b - perp * hw + off, b + perp * hw + off, a + perp * hw + off])
+        if branch and 0 < k < n - 1 and rng.random() < 0.22:
+            ang = rng.choice([-1, 1]) * rng.uniform(0.5, 1.1)
+            dirb = (d / ln) * math.cos(ang) + perp * math.sin(ang)
+            _crack_line(mesh, mat, pts[k + 1], pts[k + 1] + dirb * rng.uniform(0.06, 0.14), nrm, rng, w=w * 0.5)
+
+
 def _art_tile(box):
     """A small tile cut straight from the art (image px box), for faces the art doesn't show."""
     im = Image.open(ART).convert('RGB').crop(box)
@@ -372,6 +423,7 @@ def sand_sentry():
 
     stone_side = Material('sentry_stone_side', _art_tile((642, 100, 706, 228)))
     stone_red = Material('sentry_stone_red', _art_tile((722, 80, 794, 144)))
+    crack = Material('sentry_crack', flat('#1c1418'), rough=1.0)
     flesh = Material('sentry_flesh', _art_tile((664, 600, 728, 664)), rough=0.7)
     rubble_t = Material('sentry_rubble', _art_tile((546, 600, 598, 700)))
     pool_m = Material('sentry_pool', to_img(paint_noise(16, 16, ['#8a2a26', '#6a1c22', '#b8402e', '#4a141c'], [45, 30, 15, 10], 52, cluster=2)), rough=0.25)
@@ -431,9 +483,9 @@ def sand_sentry():
     block_at = {}                                          # name -> (centre, size), for the death
     shards = []                                            # (block, shard name, centre in model space, size)
     for bi, (nm, (x0, x1, y0, y1), size, z, mat, cuts) in enumerate((
-            ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red, (3, 3, 2)),
-            ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side, (2, 3, 2)),
-            ('BlockRight', (785, 895, 378, 525), (0.4, 0.56, 0.36), -0.02, stone_red, (2, 2, 2)))):
+            ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red, (4, 3, 3)),
+            ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side, (3, 4, 2)),
+            ('BlockRight', (785, 895, 378, 525), (0.4, 0.56, 0.36), -0.02, stone_red, (3, 3, 2)))):
         cx = wx((x0 + x1) / 2); cy = wy((y0 + y1) / 2, z)
         c = np.array([cx, cy, z])
         bnode = Node(nm, t=(cx, cy, z))
@@ -446,10 +498,11 @@ def sand_sentry():
             w_ /= w_.sum()
             edges.append(np.concatenate([[0.0], np.cumsum(w_)]) * sz_ - sz_ / 2)
         ry = Ry(YAW)[:3, :3]
-        # a lattice of corners through the cuts, the inner ones pushed about (Drayton, Dec 20 2026: the seams show while
-        # it's alive, which is fine as long as they don't read as a grid of cubes): each shard is the uneven six-sided
-        # cell between eight of them, so the cracks wander. Corners on the block's faces only slide along that face, so
-        # the block keeps its flat sides.
+        # a lattice of corners through the cuts, the inner ones pushed about: each shard is the uneven six-sided cell
+        # between eight of them. Corners on the block's faces only slide along that face, so the block keeps its flat
+        # sides, and the shards meet with no gap: alive it reads as one block (Drayton, Dec 20 2026: the cell seams
+        # looked like a grid; the pieces should be more crumbly and the cracks like natural cracks in stone). The
+        # block is outlined as one (its Shell, never drawn itself), and only some seams show, as drawn cracks.
         L = np.zeros((cuts[0] + 1, cuts[1] + 1, cuts[2] + 1, 3))
         for ix in range(cuts[0] + 1):
             for iy in range(cuts[1] + 1):
@@ -457,23 +510,35 @@ def sand_sentry():
                     q = np.array([edges[0][ix], edges[1][iy], edges[2][iz]])
                     for ax, (i_, n_) in enumerate(((ix, cuts[0]), (iy, cuts[1]), (iz, cuts[2]))):
                         if 0 < i_ < n_:
-                            q[ax] += crng.uniform(-0.3, 0.3) * size[ax] / n_
+                            q[ax] += crng.uniform(-0.36, 0.36) * size[ax] / n_
                     L[ix, iy, iz] = q
+        Lw = np.einsum('ij,abcj->abci', ry, L) + c          # the lattice in model space
+        cells = {}
+        for ix in range(cuts[0]):
+            for iy in range(cuts[1]):
+                for iz in range(cuts[2]):
+                    cells[(ix, iy, iz)] = Mesh(f'{nm}{len(cells)}', OL)
+        crack_seams(cells, Lw, cuts, ry, crng, crack)
         k = 0
         for ix in range(cuts[0]):
             for iy in range(cuts[1]):
                 for iz in range(cuts[2]):
                     cell = np.array([L[ix + dx, iy + dy, iz + dz] for dx in (0, 1) for dy in (0, 1) for dz in (0, 1)])
-                    mid = cell.mean(axis=0)
-                    cell = mid + (cell - mid) * 0.985
-                    sc = c + ry @ mid
-                    world = np.array([c + ry @ v for v in cell])
-                    sm = Mesh(f'{nm}{k}', OL)
+                    world = np.array([Lw[ix + dx, iy + dy, iz + dz] for dx in (0, 1) for dy in (0, 1) for dz in (0, 1)])
+                    sc = world.mean(axis=0)
+                    sm = cells[(ix, iy, iz)]
                     for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
                         sm.ppoly(mat, [world[i] for i in f])
-                    bnode.add(Node(f'{nm}{k}', finish(sm, sc), t=tuple(sc - c)))
+                    bnode.add(Node(f'{nm}{k}', finish(sm, sc, keep=(crack,)), t=tuple(sc - c)))
                     shards.append((nm, f'{nm}{k}', sc, cell.max(axis=0) - cell.min(axis=0)))
                     k += 1
+        # the whole block, for its outline only (EnemyModel hides its surface and drops it at death)
+        sh = Mesh(f'Shell{nm}', OL)
+        h = np.array(size) / 2
+        box = np.array([[sx_ * h[0], sy_ * h[1], sz_ * h[2]] for sx_ in (-1, 1) for sy_ in (-1, 1) for sz_ in (-1, 1)])
+        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            sh.ppoly(mat, [c + ry @ box[i] for i in f])
+        bnode.add(Node(f'Shell{nm}', finish(sh, c), t=(0, 0, 0)))
 
     # --- eyes: spheres textured with the art's eyes, so they can roll and look around
     eyes = [('Eye0', 810, 180, 0.2, 0.3), ('Eye1', 763, 314, 0.17, 0.32), ('Eye2', 835, 440, 0.17, 0.3), ('Eye3', 750, 553, 0.19, 0.36)]
