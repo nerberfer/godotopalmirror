@@ -21,7 +21,42 @@ var power := 1.0                 # the source item's power (ItemDB.item_power) x
 var _t := 0.0
 var _tick := 0.0
 var _mesh: MeshInstance3D
-var _mat: StandardMaterial3D
+var _mat: Material
+
+## Soft-edged ground film: a ragged noisy border, faded ends (so the overlapping pieces of one
+## trail blend into one strip), patterned in world space so pieces line up. Frost adds cracks
+## and glints.
+const SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 tint : source_color;
+uniform float fade = 1.0;
+uniform float length_m = 2.0;
+uniform float width_m = 1.6;
+uniform float frost = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	vec2 m = vec2((UV.x - 0.5) * width_m, (UV.y - 0.5) * length_m);
+	vec2 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz;
+	float n = vn(w * 2.2) * 0.6 + vn(w * 5.5) * 0.4;
+	float side = abs(m.x) / (width_m * 0.5) + (n - 0.5) * 0.45;
+	float across = 1.0 - smoothstep(0.45, 0.95, side);
+	float ends = smoothstep(0.0, width_m * 0.45, length_m * 0.5 - abs(m.y) + (n - 0.5) * 0.4);
+	float a = across * ends;
+	vec3 col = tint.rgb * (0.75 + 0.5 * n);
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(vn(w * 3.1 + 7.0) - 0.5));
+	crack = max(crack, 1.0 - smoothstep(0.0, 0.03, abs(vn(w * 6.3 - 3.0) - 0.5)) * 0.6);
+	float glint = step(0.992, h(floor(w * 18.0))) * (0.5 + 0.5 * sin(TIME * 6.0 + h(floor(w * 18.0)) * 40.0));
+	col = mix(col, vec3(1.0), clamp((crack * 0.7 + glint) * frost, 0.0, 1.0));
+	ALBEDO = col;
+	ALPHA = clamp(a * (0.42 + 0.3 * frost * crack) * fade, 0.0, 1.0);
+}
+"""
+static var _shader: Shader
 
 
 ## Lay a zone on the ground under the segment a -> b.
@@ -44,22 +79,41 @@ func _ready() -> void:
 	var along := b - a
 	along.y = 0.0
 	var length := maxf(along.length(), 0.3)
-	global_position = Vector3(mid.x, minf(a.y, b.y) + 0.04, mid.z)
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mat.albedo_color = Color(col.r, col.g, col.b, 0.5)
-	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Lie on the real floor: the trail's points are the player's position, which can be in the
+	# air (dash, jump) or above the feet, so the strip used to float.
+	var ya := _floor_y(a, mid.y)
+	var yb := _floor_y(b, ya)
+	global_position = Vector3(mid.x, (ya + yb) * 0.5 + 0.03, mid.z)
+	a.y = ya
+	b.y = yb
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = _shader
+	var full := length + width * 0.5
+	sm.set_shader_parameter("tint", col)
+	sm.set_shader_parameter("length_m", full)
+	sm.set_shader_parameter("width_m", width)
+	sm.set_shader_parameter("frost", 1.0 if kind == "frost" else 0.0)
+	_mat = sm
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(width, length + width * 0.5)
+	plane.size = Vector2(width, full)
 	plane.material = _mat
 	_mesh = MeshInstance3D.new()
 	_mesh.mesh = plane
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
-	if along.length() > 0.01:
-		rotation.y = atan2(along.x, along.z)
+	var yaw := atan2(along.x, along.z) if along.length() > 0.01 else 0.0
+	rotation = Vector3(-atan2(yb - ya, length), yaw, 0.0)
+
+
+## Height of the floor under `p` (world layer), or `fallback` if there's none within reach.
+func _floor_y(p: Vector3, fallback: float) -> float:
+	var from := Vector3(p.x, p.y + 0.4, p.z)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 6.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit.position.y) if not hit.is_empty() else fallback
 
 
 func _physics_process(delta: float) -> void:
@@ -67,7 +121,11 @@ func _physics_process(delta: float) -> void:
 	if _t >= life:
 		queue_free()
 		return
-	_mat.albedo_color.a = 0.5 * clampf((life - _t) / 0.6, 0.0, 1.0)
+	var k := clampf((life - _t) / 0.6, 0.0, 1.0)
+	if _mat is ShaderMaterial:
+		(_mat as ShaderMaterial).set_shader_parameter("fade", k)
+	elif _mat is StandardMaterial3D:
+		(_mat as StandardMaterial3D).albedo_color.a = 0.5 * k
 	_tick -= delta
 	if _tick > 0.0:
 		return
