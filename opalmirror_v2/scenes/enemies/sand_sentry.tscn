@@ -109,4 +109,5 @@ one_shots = Array[String]([])
 forward = Vector3(0, 0, 1)
 model_scale = 1.0
 model_offset = Vector3(0, 0, 0)
+outline_add = Array[String](["Rubble", "CoreMesh", "Block*"])
 death_topple = 80.0
