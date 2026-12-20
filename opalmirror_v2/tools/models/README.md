@@ -29,6 +29,10 @@ Not wired into the game yet; the sprites are still what spawns.
   balls with glowing pupils, a mouth underneath, and eight tentacles on six-joint chains. One skinned mesh; clips `float`,
   `charge_spore` (pod leaves at 1.0 s) and `stunned`. `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=2.4`
   shows it in game.
+- Tentacle drag (Dec 20 2026; Drayton: "the legs are a bit stiff sometimes"): the clips' sway has a second, faster wobble
+  per tentacle, and in game `scripts/Visual/tentacle_drag.gd` (a SkeletonModifier3D, added by `EnemyModel.drag_prefix = "T"`)
+  bends every `T<i>_<k>` chain back against the puffer's own movement on a springy lag, so they trail and swing when it
+  drifts or stops. Any model can use it: name its chains `<prefix><i>_<k>`.
 
 # Arcanist hands and staffs
 

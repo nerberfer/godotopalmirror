@@ -552,8 +552,9 @@ def spore_puffer():
                 depth = k / (len(SEGS) - 1)
                 w = math.tau * t / period * speed - 1.1 * k + ph
                 bend = flare * FLARE_W[k] - curl * CURL_W[k]       # totals: flare and curl are the tip's turn
-                bend += sway * (3.0 + 6.0 * depth) * math.sin(w) * (1 - limp)
-                lat = sway * (2.5 + 5.0 * depth) * math.sin(w * 0.7 + 1.3 + ti) * (1 - limp)
+                wob = math.sin(w) + 0.35 * math.sin(2 * w + ti)          # a second, faster ripple so it never swings stiffly
+                bend += sway * (4.0 + 9.0 * depth) * wob * (1 - limp)
+                lat = sway * (3.5 + 7.0 * depth) * (math.sin(w + 1.3 + ti) + 0.3 * math.sin(2 * w + 2.1 * ti)) * (1 - limp)
                 lat += limp * 2.0 * math.sin(math.tau * t / 1.2 + ti + k)
                 # outward swing = turning about the side axis so the lower end moves along out_dir
                 q = qmul(qaxis(s_dir, -bend), qaxis(o_dir, lat))

@@ -36,6 +36,9 @@ class_name EnemyModel
 ## Turn toward the direction of travel while moving (worms, beetles). Off: keep facing the player while it
 ## moves, for enemies that strafe round you (the toad).
 @export var face_travel := true
+## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
+## bones "<prefix><i>_<k>"). Empty: none.
+@export var drag_prefix := ""
 
 var enemy: Node3D
 var sprite: Node3D
@@ -64,6 +67,11 @@ func _ready() -> void:
 	_model.scale = Vector3.ONE * model_scale
 	var aps := _model.find_children("*", "AnimationPlayer", true, false)
 	ap = aps[0] if aps.size() else null
+	if drag_prefix != "":
+		for sk in _model.find_children("*", "Skeleton3D", true, false):
+			var drag := TentacleDrag.new()
+			drag.prefix = drag_prefix
+			sk.add_child(drag)
 	if ap:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)

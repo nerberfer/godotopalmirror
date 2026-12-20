@@ -20,6 +20,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                off as the bolt fires.
   sentry_beam_charge  the Sand Sentry's beam wind-up (1.6 s): a low hum that swells and brightens
                with the eye's glow, a fast tremolo in the last third, cut as the arc releases.
+  spore_seekers  the Spore Puffer's seeker wind-up (WIND_STD 1.2 s; Drayton, Dec 20 2026): a wet
+               gurgle that inflates, bubbles speeding up, under a rising airy whistle, cut as it spits.
+  seeker_launch  the seekers leaving the mouth: three soft wet pops and an airy fwip (0.45 s).
+  seeker_pop   a seeker popped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
 """
 import os
 import wave
@@ -227,6 +231,69 @@ def sentry_beam_charge(length: float = 1.6) -> np.ndarray:
     return (hum * trem + hiss) * env
 
 
+def spore_seekers(length: float = 1.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(31)
+    x = np.zeros(t.size)
+    # bubbles: short decaying sine blips with rising pitch, coming faster (6 -> 26 a second)
+    rate = 6 + 20 * u ** 1.4
+    nxt = 0.0
+    while nxt < length - 0.03:
+        i0 = int(nxt * SR)
+        k = nxt / length
+        n = int(SR * 0.05)
+        tt = np.arange(n) / SR
+        f = (300 + 500 * k + rng.uniform(-60, 60)) * (1 + 1.8 * tt / 0.05)   # each blip chirps up (wet)
+        blip = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.012) * (0.4 + 0.6 * k)
+        x[i0:i0 + n] += blip[: max(0, min(n, t.size - i0))]
+        nxt += 1.0 / np.interp(nxt, t, rate) * rng.uniform(0.7, 1.3)
+    # gurgle: low throat tone wobbling, swelling
+    f0 = 85 + 40 * u
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    gurgle = (np.sin(ph) + 0.4 * np.sin(2 * ph)) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t)) * 0.35
+    # airy whistle rising 500 -> 1500 Hz: band-limited noise times a tone
+    fw = 500 + 1000 * u ** 1.5
+    wh = np.sin(2 * np.pi * np.cumsum(fw) / SR)
+    air = np.convolve(rng.standard_normal(t.size), np.ones(4) / 4, mode="same")
+    whistle = (wh * 0.6 + air * 0.25) * smooth(u, 0.2, 1.0) * 0.45
+    env = np.minimum(1.0, t / 0.06) * np.minimum(1.0, (length - t) / 0.02) * (0.35 + 0.65 * u)
+    return (x + gurgle + whistle) * env
+
+
+def seeker_launch(length: float = 0.45) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(32)
+    x = np.zeros(t.size)
+    for j, at in enumerate((0.0, 0.07, 0.14)):          # three pods, one after another
+        i0 = int(at * SR)
+        n = int(SR * 0.08)
+        tt = np.arange(n) / SR
+        f = (220 + 60 * j) * (1 + 3.0 * tt / 0.08)
+        pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.02)
+        x[i0:i0 + n] += pop
+    air = np.convolve(rng.standard_normal(t.size), np.ones(3) / 3, mode="same")
+    fwip = air * np.exp(-((t - 0.12) / 0.09) ** 2) * 0.5
+    env = np.minimum(1.0, (length - t) / 0.05)
+    return (x + fwip) * env
+
+
+def seeker_pop(length: float = 0.35) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(33)
+    # glassy pop: a quick bright tap plus two ringing partials, then a sparkle of high blips
+    click = rng.standard_normal(t.size) * np.exp(-t / 0.004)
+    ring = sum(np.sin(2 * np.pi * f * t) * np.exp(-t / d) * a
+               for f, d, a in ((1320, 0.09, 0.6), (2190, 0.06, 0.4), (3460, 0.04, 0.25)))
+    spark = np.zeros(t.size)
+    for at in (0.03, 0.06, 0.09, 0.13):
+        i0 = int(at * SR)
+        n = int(SR * 0.04)
+        tt = np.arange(n) / SR
+        spark[i0:i0 + n] += np.sin(2 * np.pi * rng.uniform(3000, 4800) * tt) * np.exp(-tt / 0.008) * 0.25
+    return click * 0.5 + ring + spark
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -242,6 +309,8 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
+    for name in ("spore_seekers", "seeker_launch", "seeker_pop"):
+        _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
     # because a combo hold or stagger can cancel its wind-up.
