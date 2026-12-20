@@ -99,4 +99,6 @@ model_scale = 0.8
 move_map = {"idle": "slither"}
 move_forward = Vector3(-1, 0, 0)
 model_offset = Vector3(0, 0, 0)
-death_topple = 30.0
+death_knock = 0.4
+death_thud = 0.8
+death_dust = Color(0.8, 0.68, 0.5, 1)

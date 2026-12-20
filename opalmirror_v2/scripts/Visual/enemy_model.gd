@@ -16,7 +16,9 @@ class_name EnemyModel
 ##   - hit(): a recoil, the body tipping away from the blow on a spring (overshoot and settle), sized by the grade
 ##   - held by a combo: leaning back, its clip slowed, and a strain shake that grows as its poise drains
 ##   - break_free(): a shrug (rears back and squashes, then springs at you) before its attack
-##   - death: it leaves the enemy node, falls if it flew, topples along the killing blow, settles and sinks
+##   - death: it leaves the enemy node and plays its own death clip ("die"; a finisher or Flawless kill plays
+##     death_heavy_clip if it has one and is knocked along the blow), dropping or drifting to the floor, its glow
+##     guttering out and dust thrown up as it lands. The body stays; past CORPSE_MAX the oldest breaks up into dust.
 
 @export var scene: PackedScene
 ## game anim name (or "StateName:anim") -> clip name in the model
@@ -48,8 +50,22 @@ class_name EnemyModel
 ## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
 ## bones "<prefix><i>_<k>"). Empty: none.
 @export var drag_prefix := ""
-## Degrees it topples over when it dies (a beetle flips onto its back, a worm only slumps).
-@export var death_topple := 85.0
+## Death (Drayton, Dec 20 2026: one topple for every enemy and sinking through the floor looked arcadey and silly):
+## the model's own clip, played once and held. A finisher or Flawless kill plays the heavy clip if there is one.
+@export var death_clip := "die"
+@export var death_heavy_clip := ""
+## How it reaches the floor if it died above it: "drop" (falls) or "drift" (sinks gently over DRIFT_TIME, in step
+## with its clip: the Spore Puffer's clip lowers its body to meet the floor as its origin comes down).
+@export var death_fall := "drop"
+## How far a heavy kill knocks the body along the blow (m); an ordinary kill moves it a little.
+@export var death_knock := 0.6
+## Seconds into the death clip when the body hits the floor (dust kicked up), and the same in the heavy clip.
+@export var death_thud := 0.5
+@export var death_thud_heavy := -1.0
+## The colour of its dust: thrown up as it lands and what it breaks up into when the corpse is cleared.
+@export var death_dust := Color(0.78, 0.67, 0.5)
+## A puff of this dust from its middle as it dies (the Spore Puffer's last spores).
+@export var death_puff := false
 
 ## Recoil spring: tip in radians (world x/z), stiffness and damping (about 0.35 of critical: one overshoot, then it settles).
 const SPRING_K := 180.0
@@ -65,11 +81,16 @@ const STRAIN_MIN := 0.004
 const STRAIN_MAX := 0.025
 ## Breaking free: rear back for SHRUG_REAR s of the enemy's BREAK_SHRUG, then spring at the player.
 const SHRUG_REAR := 0.2
-## Death: tip acceleration (rad/s^2), fall gravity, time lying there, time sinking.
-const DEATH_SPIN := 16.0
+## Death: fall gravity, the drift's length and start, the knock's length, the glow's fade, how many bodies stay.
 const DEATH_FALL := 18.0
-const DEATH_REST := 1.1
-const DEATH_SINK := 0.9
+const DRIFT_TIME := 2.0
+const DRIFT_FROM := 0.3
+const KNOCK_TIME := 0.45
+const ORDINARY_KNOCK := 0.15
+const GLOW_FADE := 1.2
+const CORPSE_MAX := 12
+const CRUMBLE_TIME := 0.6
+static var _corpses: Array = []
 
 var enemy: Node3D
 var sprite: Node3D
@@ -95,16 +116,18 @@ var _blow := Vector3.ZERO       # direction of the last hit (for the death)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
 var _strain_t := 0.0
 var _box := AABB()              # the model's bounds in this node's space
+var _heavy := false             # the last hit was a finisher or Flawless
 var _dead := false
 var _death_t := 0.0
-var _death_axis := Vector3.RIGHT
-var _death_ang := 0.0
-var _death_av := 0.0
-var _death_pivot := Vector3.ZERO
-var _death_base := Transform3D.IDENTITY
+var _death_base := Vector3.ZERO  # where this node was when it died
+var _death_len := 1.0            # the death clip's length
+var _thud := -1.0                # seconds in when it hits the floor (< 0: done)
+var _knock := Vector3.ZERO       # where the blow carries it, in all
 var _fall := 0.0
 var _fall_v := 0.0
 var _fallen := 0.0
+var _corpse := false
+var _crumble := -1.0             # s into breaking up (< 0: not)
 
 
 func _ready() -> void:
@@ -150,6 +173,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _crumble >= 0.0:
+		_crumble_step(delta)
+		return
 	if _dead:
 		_die_step(delta)
 		return
@@ -167,12 +193,14 @@ func _process(delta: float) -> void:
 
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.
 ## Heavier enemies tip less; one that is running out of poise tips more, so the hold visibly wears it down.
-func hit(dir: Vector3, strength: float) -> void:
+## `heavy`: a finisher or a Flawless hit (if it kills, the heavy death).
+func hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
 	dir.y = 0.0
 	if dir.length() < 0.01 or _dead:
 		return
 	dir = dir.normalized()
 	_blow = dir
+	_heavy = heavy
 	var resist: float = 1.0 - 0.4 * float(enemy.get("knockback_resist"))
 	var worn: float = 1.0 + 0.5 * (1.0 - float(enemy.call("poise_frac"))) if enemy.has_method("poise_frac") else 1.0
 	_tip_v += Vector2(dir.x, dir.z) * HIT_KICK * strength * resist * worn
@@ -270,50 +298,109 @@ func _start_death() -> void:
 	var lvl := enemy.get_parent()
 	if lvl:
 		reparent(lvl, true)
+	tree_exiting.connect(func() -> void: _corpses.erase(self))
 	for pair in _outline_pairs:
 		(pair[0] as StandardMaterial3D).next_pass = null
 	_paint(true)
-	var g := global_transform
-	var bottom := INF
-	for i in 8:
-		bottom = minf(bottom, (g * _box.get_endpoint(i)).y)
-	_fall = maxf(bottom - floor_y, 0.0) if bottom < INF else 0.0
-	_death_axis = Vector3.UP.cross(dir).normalized()
-	# a standing body tips over its own edge, not about its middle; a falling one tumbles about itself
-	var reach := 0.5 * maxf(_box.size.x, _box.size.z) * g.basis.get_scale().x
-	_death_pivot = g.origin + (dir * reach * 0.5 if _fall < 0.2 else Vector3.ZERO)
-	_death_base = g
-	_death_av = 1.5 + _tip_v.length()                 # the killing blow's own kick starts it going
-	_death_ang = 0.0
+	_death_base = global_position
+	# the model's own origin is its feet (or, for a floater, where its feet hang): bring that down to the floor
+	_fall = maxf(_model.global_position.y - floor_y, 0.0)
+	var heavy := _heavy and _blow != Vector3.ZERO
+	var clip := death_clip
+	if heavy and death_heavy_clip != "" and ap and ap.has_animation(death_heavy_clip):
+		clip = death_heavy_clip
+	_thud = death_thud_heavy if clip == death_heavy_clip and death_thud_heavy >= 0.0 else death_thud
+	if ap and ap.has_animation(clip):
+		var a := ap.get_animation(clip)
+		a.loop_mode = Animation.LOOP_NONE
+		_death_len = a.length
+		ap.speed_scale = 1.0
+		ap.play(clip, 0.08)
+	else:
+		_death_len = 0.6
+		if ap:
+			ap.speed_scale = 0.0                       # no death clip: it freezes where it was
+	# the blow carries the body a little (a heavy kill throws it), never through a wall
+	var dist := death_knock if heavy else minf(ORDINARY_KNOCK, death_knock)
+	if dist > 0.0:
+		var from := Vector3(_death_base.x, floor_y + 0.5, _death_base.z)
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * (dist + 0.5), 1)
+		var hitw := get_world_3d().direct_space_state.intersect_ray(q)
+		if hitw:
+			dist = clampf(from.distance_to(hitw.position) - 0.5, 0.0, dist)
+	_knock = dir * dist
+	if death_puff:
+		FX.burst(get_parent(), enemy.call("center") if enemy.has_method("center") else global_position,
+				death_dust, 30 if heavy else 20, 2.2, 0.22, -0.6, 1.2)
 
 
 func _die_step(delta: float) -> void:
 	_death_t += delta
-	if ap:
-		ap.speed_scale = maxf(ap.speed_scale - delta * 3.0, 0.0)   # the clip winds down to a stop
-	var target := deg_to_rad(death_topple)
-	if _death_ang < target or _death_av < 0.0:
-		_death_av += DEATH_SPIN * delta
-		_death_ang += _death_av * delta
-		if _death_ang >= target and _death_av > 0.0:
-			_death_ang = target
-			_death_av = -_death_av * 0.22                   # lands and bounces a little
-			if absf(_death_av) < 0.4:
-				_death_av = 0.0
-	if _fallen < _fall:
+	# the fall: dropped like a stone, or (a floater) sinking over DRIFT_TIME in step with its clip
+	if death_fall == "drift":
+		var u := clampf((_death_t - DRIFT_FROM) / DRIFT_TIME, 0.0, 1.0)
+		_fallen = _fall * u * u * (3.0 - 2.0 * u)
+	elif _fallen < _fall:
 		_fall_v += DEATH_FALL * delta
 		_fallen = minf(_fallen + _fall_v * delta, _fall)
-	var sink := 0.0
-	if _death_t > DEATH_REST:
-		var k := clampf((_death_t - DEATH_REST) / DEATH_SINK, 0.0, 1.0)
-		sink = k * k * (_box.size.y * _death_base.basis.get_scale().y * 1.1 + 0.2)
-	var r := Basis(_death_axis, _death_ang)
-	var t := _death_base
-	t.origin = _death_pivot + r * (_death_base.origin - _death_pivot)
-	t.basis = r * _death_base.basis
-	t.origin.y -= _fallen + sink
-	global_transform = t
-	if _death_t > DEATH_REST + DEATH_SINK:
+		if _fallen >= _fall and _fall > 0.3:
+			_thud = minf(_thud, _death_t)              # hit the floor before the clip's own thud
+	var k := clampf(_death_t / KNOCK_TIME, 0.0, 1.0)
+	global_position = _death_base + _knock * (1.0 - (1.0 - k) * (1.0 - k)) + Vector3.DOWN * _fallen
+	# the recoil tip and squash settle out
+	_tip = _tip.lerp(Vector2.ZERO, minf(delta * 8.0, 1.0))
+	_sq = lerpf(_sq, 0.0, minf(delta * 8.0, 1.0))
+	var axis := Vector3(_tip.y, 0.0, -_tip.x)
+	var b := Basis.from_scale(Vector3(1.0 - 0.5 * _sq, 1.0 + _sq, 1.0 - 0.5 * _sq))
+	if axis.length() > 0.0001:
+		b = Basis(axis.normalized(), _tip.length()).orthonormalized() * b
+	transform.basis = b
+	# dust where it lands
+	if _thud >= 0.0 and _death_t >= _thud:
+		_thud = -1.0
+		var at := global_position
+		var r := 0.5 * maxf(_box.size.x, _box.size.z) * global_basis.get_scale().x
+		FX.burst(get_parent(), at + Vector3.UP * 0.15, death_dust, 22 if _knock.length() > ORDINARY_KNOCK + 0.01 else 14,
+				2.4, 0.2, -5.0, 0.9)
+		FX.dust_ring(get_parent(), at, clampf(r * 0.8, 0.5, 1.6))
+	# the glow gutters out: a flicker as it fades
+	var g := clampf(_death_t / GLOW_FADE, 0.0, 1.0)
+	var flick := 0.75 + 0.25 * sin(_death_t * 47.0)
+	for e in _mats:
+		if e[3]:
+			(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[2]) * (1.0 - g) * (flick if g < 1.0 else 1.0)
+	if _death_t > maxf(_death_len, DRIFT_FROM + DRIFT_TIME if death_fall == "drift" else 0.0) + 0.2 \
+			and _fallen >= _fall - 0.001 and k >= 1.0 and g >= 1.0:
+		_lie_down()
+
+
+## The body stays where it fell. Past CORPSE_MAX bodies the oldest breaks up.
+func _lie_down() -> void:
+	_corpse = true
+	set_process(false)
+	_corpses.append(self)
+	while _corpses.size() > CORPSE_MAX:
+		var old = _corpses.pop_front()
+		if is_instance_valid(old):
+			old.break_up()
+
+
+## Clear this body away: it breaks up into its dust.
+func break_up() -> void:
+	if _crumble >= 0.0:
+		return
+	_crumble = 0.0
+	set_process(true)
+	var c := global_position + Vector3.UP * maxf(_box.size.y * global_basis.get_scale().y * 0.3, 0.2)
+	FX.burst(get_parent(), c, death_dust, 26, 1.6, 0.2, -3.0, 1.0)
+
+
+func _crumble_step(delta: float) -> void:
+	_crumble += delta
+	var u := clampf(_crumble / CRUMBLE_TIME, 0.0, 1.0)
+	var sc := maxf(1.0 - u * u, 0.001)
+	transform.basis = Basis.from_scale(Vector3(1.0 + 0.3 * u, sc, 1.0 + 0.3 * u))
+	if u >= 1.0:
 		queue_free()
 
 

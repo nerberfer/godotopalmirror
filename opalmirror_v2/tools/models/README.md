@@ -27,7 +27,7 @@ Not wired into the game yet; the sprites are still what spawns.
   place (origin = the enemy's hover origin). The head ellipsoid is painted from the drawing (straight on at the front, the same
   skin with the eye band painted out at the back, part of the drawn light taken out), with a crown of green spikes, three eye
   balls with glowing pupils, a mouth underneath, and eight tentacles on six-joint chains. One skinned mesh; clips `float`,
-  `charge_spore` (pod leaves at 1.0 s) and `stunned`. `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=2.4`
+  `charge_spore` (pod leaves at 1.0 s), `stunned` and `spin_web` (the spore web: three pods spat, the front tentacles whirling round to spin it, then a kick at 2.4 s; `WEB_*` match `SporeWeb`'s timeline). `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=2.4`
   shows it in game.
 - Tentacle drag (Dec 20 2026; Drayton: "the legs are a bit stiff sometimes"): the clips' sway has a second, faster wobble
   per tentacle, and in game `scripts/Visual/tentacle_drag.gd` (a SkeletonModifier3D, added by `EnemyModel.drag_prefix = "T"`)
@@ -44,3 +44,8 @@ Not wired into the game yet; the sprites are still what spawns.
   looks at the player as `Offhand3D.STAFF_BASIS` holds them. Nodes `GemSocket` (the game sets the equipped staff gem
   there) and `Tip` (the spell-coloured cast glow). Drayton: no scrolls shown on the staff, and a thinner outline
   (`STAFF_OUT`) than the hands and weapons.
+
+# Deaths (Dec 20 2026)
+
+Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
+`EnemyModel` when it dies; the body stays where it fell. See the "3D enemy reactions" note in CLAUDE.md.

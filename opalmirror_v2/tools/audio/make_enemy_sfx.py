@@ -20,9 +20,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                off as the bolt fires.
   sentry_beam_charge  the Sand Sentry's beam wind-up (1.6 s): a low hum that swells and brightens
                with the eye's glow, a fast tremolo in the last third, cut as the arc releases.
-  spore_web  the Spore Puffer's web wind-up (WIND_STD 1.2 s; Drayton, Dec 20 2026): a wet
-               gurgle that inflates, bubbles speeding up, under a rising airy whistle, cut as it spits.
-  web_launch   the web's spores leaving the mouth: three soft wet pops and an airy fwip (0.45 s).
+  spore_web  the Spore Puffer's web, spit and spun (2.4 s, SporeWeb's timeline; Drayton, Dec 20 2026): a
+               gurgle swelling, three wet pops as the pods leave the mouth, a silky whirr of plucks while
+               the tentacles spin it, a creaking draw-back to the kick.
+  web_launch   the kick sending the web off: a whip crack, a whoosh and a taut thrum (0.5 s).
   web_snap     the web snapped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
 """
 import os
@@ -231,51 +232,73 @@ def sentry_beam_charge(length: float = 1.6) -> np.ndarray:
     return (hum * trem + hiss) * env
 
 
-def spore_web(length: float = 1.2) -> np.ndarray:
+def spore_web(length: float = 2.4) -> np.ndarray:
+    """The whole spin, timed to SporeWeb's timeline: a gurgle swelling (0-0.45 s), three wet pops as the pods
+    leave the mouth (SPIT_AT 0.45, 0.65, 0.85), a silky whirr of threads being drawn (SPIN 1.1-2.1, plucks speeding
+    up and rising), then a creaking draw-back (2.1-2.4), cut as the kick sends it (web_launch)."""
     t = np.arange(int(SR * length)) / SR
-    u = t / length
     rng = np.random.default_rng(31)
     x = np.zeros(t.size)
-    # bubbles: short decaying sine blips with rising pitch, coming faster (6 -> 26 a second)
-    rate = 6 + 20 * u ** 1.4
-    nxt = 0.0
-    while nxt < length - 0.03:
-        i0 = int(nxt * SR)
-        k = nxt / length
+
+    def put(at, y):
+        i0 = int(at * SR)
+        n = min(y.size, t.size - i0)
+        x[i0:i0 + n] += y[:n]
+
+    # gurgle: a low throat tone wobbling, swelling into the spits and gone by the spinning
+    f0 = 85 + 40 * smooth(t, 0.0, 0.9)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    gurgle = (np.sin(ph) + 0.4 * np.sin(2 * ph)) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t)) * 0.6
+    gurgle *= smooth(t, 0.0, 0.2) * (1 - smooth(t, 0.9, 1.3))
+    # bubbles over the gurgle
+    nxt = 0.05
+    while nxt < 0.9:
         n = int(SR * 0.05)
         tt = np.arange(n) / SR
-        f = (300 + 500 * k + rng.uniform(-60, 60)) * (1 + 1.8 * tt / 0.05)   # each blip chirps up (wet)
-        blip = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.012) * (0.4 + 0.6 * k)
-        x[i0:i0 + n] += blip[: max(0, min(n, t.size - i0))]
-        nxt += 1.0 / np.interp(nxt, t, rate) * rng.uniform(0.7, 1.3)
-    # gurgle: low throat tone wobbling, swelling
-    f0 = 85 + 40 * u
-    ph = 2 * np.pi * np.cumsum(f0) / SR
-    gurgle = (np.sin(ph) + 0.4 * np.sin(2 * ph)) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t)) * 0.35
-    # airy whistle rising 500 -> 1500 Hz: band-limited noise times a tone
-    fw = 500 + 1000 * u ** 1.5
-    wh = np.sin(2 * np.pi * np.cumsum(fw) / SR)
-    air = np.convolve(rng.standard_normal(t.size), np.ones(4) / 4, mode="same")
-    whistle = (wh * 0.6 + air * 0.25) * smooth(u, 0.2, 1.0) * 0.45
-    env = np.minimum(1.0, t / 0.06) * np.minimum(1.0, (length - t) / 0.02) * (0.35 + 0.65 * u)
-    return (x + gurgle + whistle) * env
+        f = (300 + 400 * nxt + rng.uniform(-60, 60)) * (1 + 1.8 * tt / 0.05)
+        put(nxt, np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.012) * 0.6)
+        nxt += rng.uniform(0.04, 0.09)
+    # three wet pops, each a little higher
+    for j, at in enumerate((0.45, 0.65, 0.85)):
+        n = int(SR * 0.12)
+        tt = np.arange(n) / SR
+        f = (190 + 50 * j) * (1 + 3.5 * tt / 0.12)
+        pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.03)
+        slap = rng.standard_normal(n) * np.exp(-tt / 0.006) * 0.4
+        put(at, (pop + slap) * 0.8)
+    # spinning: silky plucks speeding up (8 -> 30 a second) and rising, over a soft airy whirr
+    nxt = 1.1
+    while nxt < 2.1:
+        k = (nxt - 1.1) / 1.0
+        n = int(SR * 0.04)
+        tt = np.arange(n) / SR
+        f = 900 + 900 * k + rng.uniform(-80, 80)
+        put(nxt, np.sin(2 * np.pi * f * tt) * np.exp(-tt / 0.008) * (0.6 + 0.2 * k))
+        nxt += 1.0 / (8 + 22 * k) * rng.uniform(0.8, 1.2)
+    air = np.convolve(rng.standard_normal(t.size), np.ones(6) / 6, mode="same")
+    whirr = air * (0.6 + 0.4 * np.sin(2 * np.pi * (4 + 6 * smooth(t, 1.1, 2.1)) * t))
+    whirr *= smooth(t, 1.0, 1.2) * (1 - smooth(t, 2.05, 2.2)) * 0.55
+    # the draw-back: a stretching creak rising in pitch to the kick
+    fc = 140 + 260 * smooth(t, 2.05, 2.4)
+    creak = np.sign(np.sin(2 * np.pi * np.cumsum(fc) / SR)) * (0.5 + 0.5 * np.sin(2 * np.pi * 37 * t))
+    creak = np.convolve(creak, np.ones(8) / 8, mode="same") * smooth(t, 2.0, 2.25) * 0.6
+    env = np.minimum(1.0, (length - t) / 0.02)
+    return (x + gurgle + whirr + creak) * env
 
 
-def web_launch(length: float = 0.45) -> np.ndarray:
+def web_launch(length: float = 0.5) -> np.ndarray:
+    """The kick: a wet tentacle whip crack, then the web whooshing off with a low taut thrum."""
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(32)
-    x = np.zeros(t.size)
-    for j, at in enumerate((0.0, 0.07, 0.14)):          # three pods, one after another
-        i0 = int(at * SR)
-        n = int(SR * 0.08)
-        tt = np.arange(n) / SR
-        f = (220 + 60 * j) * (1 + 3.0 * tt / 0.08)
-        pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.02)
-        x[i0:i0 + n] += pop
+    crack = rng.standard_normal(t.size) * np.exp(-t / 0.01)
+    crack = np.convolve(crack, np.ones(3) / 3, mode="same")
+    f = 320 * (1 - 0.5 * smooth(t, 0.0, 0.3))
+    thwip = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.06) * 0.7
+    thrum = np.sin(2 * np.pi * 110 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 18 * t)) * np.exp(-t / 0.18) * 0.5
     air = np.convolve(rng.standard_normal(t.size), np.ones(3) / 3, mode="same")
-    fwip = air * np.exp(-((t - 0.12) / 0.09) ** 2) * 0.5
+    whoosh = air * np.exp(-((t - 0.1) / 0.1) ** 2) * 0.55
     env = np.minimum(1.0, (length - t) / 0.05)
-    return (x + fwip) * env
+    return (crack * 0.8 + thwip + thrum + whoosh) * env
 
 
 def web_snap(length: float = 0.35) -> np.ndarray:

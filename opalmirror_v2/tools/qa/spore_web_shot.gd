@@ -3,7 +3,8 @@ extends SceneTree
 ## standing still and looking at it; a shot every QA_EVERY s (default 0.15) from the wind-up until the
 ## web is gone, named with its eta (the strands are fully taut under 0.35 s).
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 60 -s tools/qa/spore_web_shot.gd
-## (QA_FROM=2.4: start the shots later; QA_OUT folder, default /tmp/web_shots/; QA_SLOW=0.25 slows it down for a slow renderer)
+## (QA_FROM=2.4: start the shots later; QA_OUT folder, default /tmp/web_shots/; QA_SLOW=0.25 slows it down for a slow renderer;
+## QA_SIDE=1: watch the spinning from a camera off to the side instead of through your eyes)
 var _f := 0
 var _game = null
 var _p = null
@@ -45,6 +46,15 @@ func _physics_process(delta: float) -> bool:
 		_e.get_node("StateMachine/Spore")._cd = 999.0
 		if OS.get_environment("QA_SLOW") != "":
 			Engine.time_scale = float(OS.get_environment("QA_SLOW"))
+		if OS.get_environment("QA_SIDE") != "":
+			var cam := Camera3D.new()
+			_p.camera.get_viewport().add_child(cam)
+			var side := fwd.normalized().cross(Vector3.UP)
+			var mid: Vector3 = _e.global_position - fwd.normalized() * 1.6 + Vector3.UP * 0.1
+			cam.global_position = mid + side * 4.2 + Vector3.UP * 0.5 - fwd.normalized() * 2.6
+			cam.look_at(mid, Vector3.UP)
+			cam.fov = 60.0
+			cam.make_current()
 	_p.velocity.x = 0.0
 	_p.velocity.z = 0.0
 	var to: Vector3 = _e.global_position + Vector3.UP * 0.3 - _p.camera.global_position
@@ -67,7 +77,7 @@ func _physics_process(delta: float) -> bool:
 	if _t >= _next:
 		_next += every
 		_shot("%02d_t%.2f_eta%.2f" % [_n, _t, eta])
-	if _t > 1.3 and get_nodes_in_group("SporeWeb").is_empty() or _t > 8.0 or _n > 40:
+	if _t > 1.3 and get_nodes_in_group("SporeWeb").is_empty() or _t > 8.0 or _n > (int(OS.get_environment("QA_MAX")) if OS.get_environment("QA_MAX") != "" else 40):
 		quit(0)
 		return true
 	return false

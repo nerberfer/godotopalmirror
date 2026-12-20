@@ -622,7 +622,7 @@ func telegraph(time: float) -> void:
 		return
 	var tw := create_tween()
 	# a 3D model doesn't turn red (it hid the model and said nothing about which move to use); its glowing
-	# parts build up instead, and EnemyModel flashes it as the attack locks
+	# parts build up instead
 	if model == null:
 		tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
@@ -786,10 +786,11 @@ func poise_frac() -> float:
 
 
 ## A landed melee hit, for the model's recoil: `dir` is where the blow pushes it (world, flat),
-## `strength` about 1 for a Solid hit (Glance less, Flawless, crits and finishers more).
-func react_hit(dir: Vector3, strength: float) -> void:
+## `strength` about 1 for a Solid hit (Glance less, Flawless, crits and finishers more). `heavy`: a finisher or
+## Flawless hit, which gives a killing blow the heavy death.
+func react_hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
 	if model:
-		model.hit(dir, strength)
+		model.hit(dir, strength, heavy)
 
 
 func _poise_max() -> float:
@@ -1100,4 +1101,6 @@ func _drop_loot() -> void:
 		d.global_position = floor_point() + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5))
 
 func _spawn_puff() -> void:
+	if model:
+		return                  # a 3D model plays its own death (EnemyModel)
 	FX.burst(get_parent(), center(), Color(0.85, 0.95, 1.0), 24, 3.5)
