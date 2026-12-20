@@ -320,7 +320,7 @@ def build():
         mesh, n = mesh_of(k, cubes, J[k], key, 'back', k)
         tris += n
         par = PARENT[k]
-        nodes[k] = Node(k, mesh, t=tuple(px(J[k]) - (px(J[par]) if par else 0)))
+        nodes[k] = Node(k, mesh, t=tuple(px(J[k]) - (px(J[par]) if par else 0)), s=(HEAD_SCALE,) * 3 if k == 'Head' else (1, 1, 1))
         (nodes[par] if par else root).add(nodes[k])
 
     # the crystal shard: cut from the club, stood on the hump behind its left shoulder, and a copy held in the fist
@@ -339,7 +339,81 @@ def build():
     tris += n
     nodes['HeldShard'] = Node('HeldShard', mesh, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
+    tris += face_features(nodes)
     return root, tris
+
+
+# ---------------------------------------------------------------- the face (Drayton, Dec 20 2026: "its face and head
+# need to be more readable"). The drawing's face is a dark, mottled patch under the forehead; in game it read as no face
+# at all. A heavy brow over two glowing eyes (the focal point, like the toad's: they flare with the wind-up glow and burn
+# breaker red with the Wrecker) and crystal fangs in the mouth give it one, in the drawing's colours.
+EYE_GLOW = 2.2
+EYES = [(-0.115, 0.105, 0.415, 14.0), (0.095, 0.105, 0.425, -14.0)]   # Head-local x, y, z of each eye, its slant (deg)
+EYE_R = (0.062, 0.03, 0.03)
+BROW = [(-0.105, 0.152, 0.44, -18.0), (0.085, 0.152, 0.45, 18.0)]      # a ridge over each eye, sloping down to the middle
+BROW_R = (0.13, 0.04, 0.085)
+SOCKET_R = (0.085, 0.05, 0.03)
+FANGS_LOW = [(-0.14, 0.03, 0.18, 0.11), (-0.045, 0.04, 0.215, 0.04), (0.03, 0.04, 0.215, 0.05), (0.125, 0.03, 0.18, 0.1)]
+FANGS_UP = [(-0.085, -0.04, 0.33, 0.06), (0.06, -0.04, 0.335, 0.055)]  # Head-local: from the upper lip, down
+HEAD_SCALE = 1.15             # the head a little bigger than the drawing's, so the face carries at fighting range
+
+
+def _flat(name, rgb, glow=None, rough=0.8):
+    """A plain colour, no texture (no extra image for the game to import). A glow over 1 burns white."""
+    col = tuple(c / 255.0 for c in rgb)
+    return Material(name, color=col + (1.0,), rough=rough, emissive=tuple(c * glow for c in col) if glow else None)
+
+
+def _blob(m, mat, centre, radii, roll=0.0, seg=10):
+    """An ellipsoid (radii x, y, z), rolled `roll` degrees about z."""
+    c, rad = np.asarray(centre, float), np.asarray(radii, float)
+    k = math.radians(roll)
+    R = np.array([[math.cos(k), -math.sin(k), 0], [math.sin(k), math.cos(k), 0], [0, 0, 1]])
+    def pt(i, j):
+        th, ph = math.pi * i / seg, TAU * j / seg
+        return c + R @ (rad * np.array([math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph)]))
+    for i in range(seg):
+        for j in range(seg):
+            a, b, cc, d = pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)
+            m.tri(mat, a, cc, b, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
+            m.tri(mat, a, d, cc, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
+    return 2 * seg * seg
+
+
+def _fang(m, mat, base, height, up=True, w=None):
+    """A four-sided crystal tooth standing on `base`, pointing up (or down), leaning out toward its side."""
+    b, w = np.asarray(base, float), (w or max(height * 0.4, 0.022))
+    tip = b + np.array([0.25 * height * np.sign(b[0]), height if up else -height, 0.012])
+    ring = [b + np.array([w * math.cos(a), 0.0, w * 0.8 * math.sin(a)]) for a in (0.0, TAU / 4, TAU / 2, 3 * TAU / 4)]
+    for i in range(4):
+        p, q = ring[i], ring[(i + 1) % 4]
+        if up:
+            m.tri(mat, p, tip, q, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
+        else:
+            m.tri(mat, p, q, tip, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
+    return 4
+
+
+def face_features(nodes):
+    eye = _flat('ob_eye', (255, 214, 246), EYE_GLOW, rough=0.3)
+    socket = _flat('ob_socket', (26, 10, 26), rough=0.9)
+    brow = _flat('ob_brow', (62, 32, 66), rough=0.9)
+    tooth = _flat('ob_fang', (238, 158, 218), 0.35, rough=0.35)
+    n = 0
+    face = Mesh('Face', OUTLINE, smooth=True)
+    for x, y, z, roll in EYES:
+        n += _blob(face, socket, (x, y, z - 0.012), SOCKET_R, roll)
+        n += _blob(face, eye, (x, y, z + 0.004), EYE_R, roll)
+    for x, y, z, roll in BROW:
+        n += _blob(face, brow, (x, y, z), BROW_R, roll)
+    for x, y, z, hgt in FANGS_UP:
+        n += _fang(face, tooth, (x, y, z), hgt, up=False)
+    nodes['Head'].add(Node('Face', face))
+    teeth = Mesh('Teeth', OUTLINE, smooth=False)
+    for x, y, z, hgt in FANGS_LOW:
+        n += _fang(teeth, tooth, (x, y, z), hgt, up=True)
+    nodes['Jaw'].add(Node('Teeth', teeth))
+    return n
 
 
 # ===================================================================== posing

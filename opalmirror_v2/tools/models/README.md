@@ -92,6 +92,10 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   prints the lowest foot and club point per clip.
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+- The face (Drayton, Dec 20 2026: "its face and head need to be more readable"; the drawing's face is a dark mottled patch):
+  `face_features` adds a `Face` mesh to the Head (two glowing eyes in dark sockets under a heavy brow sloping to the middle, two
+  small upper fangs) and `Teeth` to the Jaw (crystal fangs, tusks at the corners), plain-colour materials (no extra images); the
+  Head is HEAD_SCALE 1.15 of the drawing's. The eyes glow with the wind-up and burn red with the Wrecker like the crystals.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
