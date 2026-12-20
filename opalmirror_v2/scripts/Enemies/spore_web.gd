@@ -621,7 +621,7 @@ func _process(_delta: float) -> void:
 	_web_mat.set_shader_parameter("c2", _corners[2])
 	_light.light_energy = (0.6 + 0.6 * k) * (0.3 + 0.7 * _grow)
 	if not _held and randf() < _delta * 10.0:
-		FX.burst(get_parent(), to_global(_corners[randi() % 3]), COLOR, 1, 0.3, 0.07, 0.0, 0.4)
+		FX.puffs(get_parent(), to_global(_corners[randi() % 3]), COLOR, 1, 0.3, 0.07, 0.0, 0.4)
 
 
 ## Being spun: the pods leave the mouth one after another and float apart to their places, then the web grows
@@ -644,7 +644,7 @@ func _process_held() -> void:
 			continue
 		if not b.visible:
 			b.visible = true
-			FX.burst(get_parent(), to_global(mouth), COLOR, 8, 1.5, 0.08, -1.0, 0.35)
+			FX.puffs(get_parent(), to_global(mouth), COLOR, 8, 1.5, 0.08, -1.0, 0.35)
 		var k := clampf(since / FLY_TIME, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - k, 3.0)
 		# out of the mouth, bobbing up a little on the way, easing into place
@@ -678,8 +678,8 @@ func _snap(dodged: bool) -> void:
 	for i in 3:
 		var a: Vector3 = to_global(_corners[i])
 		var b: Vector3 = to_global(_corners[(i + 1) % 3])
-		FX.burst(get_parent(), a, COLOR, 10 if dodged else 8, 3.0, 0.12, 0.0, 0.45)
-		FX.burst(get_parent(), (a + b) * 0.5, COLOR.lightened(0.3), 8 if dodged else 5, 2.5, 0.08, -2.0, 0.4)
+		FX.puffs(get_parent(), a, COLOR, 10 if dodged else 8, 3.0, 0.12, 0.0, 0.45)
+		FX.puffs(get_parent(), (a + b) * 0.5, COLOR.lightened(0.3), 8 if dodged else 5, 2.5, 0.08, -2.0, 0.4)
 	Sfx.play_at("web_snap", global_position)
 	queue_free()
 
@@ -691,6 +691,6 @@ func _burst() -> void:
 	_done = true
 	# puffs from the pods, not at its middle: that's your face, where big motes filled the screen
 	for i in 3:
-		FX.burst(get_parent(), to_global(_corners[i]), COLOR, 8, 1.6, 0.12, -1.0, 0.7)
+		FX.puffs(get_parent(), to_global(_corners[i]), COLOR, 8, 1.6, 0.12, -1.0, 0.7)
 	Sfx.play_at("spore_puff", global_position)
 	queue_free()

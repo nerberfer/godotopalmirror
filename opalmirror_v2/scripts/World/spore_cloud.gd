@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	if _puff <= 0.0:
 		_puff = 0.18
 		var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf() * RADIUS
-		FX.burst(get_parent(), global_position + off + Vector3.UP * 0.4, COLOR, 4, 0.6)
+		FX.puffs(get_parent(), global_position + off + Vector3.UP * 0.4, COLOR, 4, 0.6)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = TICK
@@ -159,7 +159,7 @@ func _burst() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		global_position = hit.position
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, COLOR, 30, 3.0)
+	FX.puffs(get_parent(), global_position + Vector3.UP * 0.5, COLOR, 30, 3.0)
 	# bright toxic puddle marking exactly where it hurts
 	_puddle = FX.floor_decal(self, global_position, PUDDLE_TEX, RADIUS * 2.15, PUDDLE_COL)
 	_add_fumes()

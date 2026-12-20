@@ -67,7 +67,7 @@ func physics_process(delta: float):
 			to.y = 0.0
 			enemy.velocity = to.normalized() * glide_speed if to.length() > 0.2 else Vector3.ZERO
 			if randf() < 0.3:
-				FX.burst(enemy.get_parent(), enemy.floor_point() + Vector3.UP * 0.1, Color(0.7, 0.6, 0.85), 1, 0.5)
+				FX.puffs(enemy.get_parent(), enemy.floor_point() + Vector3.UP * 0.1, Color(0.7, 0.6, 0.85), 1, 0.5)
 			if to.length() < 0.8 or _t <= 0.0:
 				_drop()
 		Phase.DROP:

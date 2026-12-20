@@ -59,7 +59,7 @@ func _erupt() -> void:
 	_spike.pixel_size = 0.035
 	_spike.position = Vector3(0, 1.1, 0)   # sprite bottom sits on the floor
 	add_child(_spike)
-	FX.burst(self, global_position + Vector3.UP * 0.2, Color(0.8, 0.6, 1.0), 16, 4.5)
+	FX.debris(self, global_position + Vector3.UP * 0.2, Color(0.8, 0.6, 1.0), 16, 4.5)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.75, 0.45, 1.0)
 	light.light_energy = 2.5
