@@ -57,6 +57,7 @@ CELL = 2                      # the skin is wrapped at this many pixels a cell
 STEEP = 0.38                  # faces turned further than this from the viewer or from behind take the side paint
 SIDE_BAND = 9                 # the sides are painted from this many pixels of the drawing in from its edge
 GLOW = 0.5                    # how strongly the pink crystal glows (x its own colour)
+GLOW_AWAY = 0.25              # on the sides and back, which carry more crystal pixels than the drawing shows
 TAU = 2 * math.pi
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
@@ -232,11 +233,11 @@ def build():
 
     to_img = lambda a: Image.fromarray(np.dstack([np.clip(a, 0, 255), np.full(a.shape[:2], 255)]).astype(np.uint8), 'RGBA')
 
-    def mats(name, img):
+    def mats(name, img, glow=GLOW):
         """A plain material and a glowing one, for the crystal triangles."""
         im = to_img(img)
         return (Material(name, im, rough=0.85),
-                Material(name + '_glow', im, rough=0.5, emissive=(GLOW,) * 3, emissive_tex=True))
+                Material(name + '_glow', im, rough=0.5, emissive=(glow,) * 3, emissive_tex=True))
 
     # ---- depth: where each part sits (z0) and how far it bulges in front of and behind that
     relief = blur(luma - blur(luma, 6), 1) / 255.0 * 4.0           # painted plates and crystals, as a little relief
@@ -264,7 +265,7 @@ def build():
 
     # ---- the meshes
     tex_ids = {}
-    plain_mats = {'front': mats('ob_art', front), 'torso': mats('ob_trunk', torso_front), 'back': mats('ob_back', back),
+    plain_mats = {'front': mats('ob_art', front), 'torso': mats('ob_trunk', torso_front), 'back': mats('ob_back', back, GLOW_AWAY),
                   'mouth': mats('ob_mouth', mouth_tex)}
     tex_img = {'front': front, 'torso': torso_front, 'back': back, 'mouth': mouth_tex}
     side_id = {}
@@ -275,7 +276,7 @@ def build():
     side_id[('Shard', 'R')] = side_strip(shard, front, 'R')
     side_id[('Shard', 'L')] = side_strip(shard, front, 'L')
     atlas = np.concatenate(side_cols, 1)
-    side_mats = mats('ob_sides', atlas)
+    side_mats = mats('ob_sides', atlas, GLOW_AWAY)
     aw = atlas.shape[1]
 
     def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None):
