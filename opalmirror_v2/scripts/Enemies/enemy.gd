@@ -110,6 +110,12 @@ var _stun_resist := 0.0
 ## free, attacks at once and can't be held for HOLD_BREAK_CD. It still moves (slowly) while held.
 const HOLD_BREAK_CD := 3.0
 const HOLD_MOVE := 0.45            # move speed while held
+## Breaking free (Drayton, Dec 20 2026, from the 3D enemy review): it shrugs the hold off for this long before its
+## attack can start, so the enemy's turn reads as a reaction (EnemyModel.break_free shows it) instead of an attack
+## out of nowhere.
+const BREAK_SHRUG := 0.3
+## The 3D model drawn in place of the sprite (EnemyModel sets it), or null for sprite enemies.
+var model: Node3D = null
 var _poise := 0.0
 var _hold_t := 0.0
 var _hold_cd := 0.0
@@ -615,7 +621,10 @@ func telegraph(time: float) -> void:
 	if not telegraph_tint:
 		return
 	var tw := create_tween()
-	tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
+	# a 3D model doesn't turn red (it hid the model and said nothing about which move to use); its glowing
+	# parts build up instead, and EnemyModel flashes it as the attack locks
+	if model == null:
+		tw.tween_property(sprite, "modulate", Color(1.6, 0.75, 0.7), time * 0.8)
 	tw.parallel().tween_property(sprite, "glow", 3.0, time * 0.8)
 
 # ---------------- exposed ----------------
@@ -769,6 +778,20 @@ func mark_vulnerable(mult: float, time: float) -> void:
 	_vuln_t = time
 
 
+## Poise left in this exchange, 0..1 (1 when not held): what the model's strain shows.
+func poise_frac() -> float:
+	if _hold_t <= 0.0:
+		return 1.0
+	return clampf(_poise / maxf(_poise_max(), 0.01), 0.0, 1.0)
+
+
+## A landed melee hit, for the model's recoil: `dir` is where the blow pushes it (world, flat),
+## `strength` about 1 for a Solid hit (Glance less, Flawless, crits and finishers more).
+func react_hit(dir: Vector3, strength: float) -> void:
+	if model:
+		model.hit(dir, strength)
+
+
 func _poise_max() -> float:
 	if poise > 0.0:
 		return poise
@@ -813,7 +836,9 @@ func _break_free() -> void:
 	_hold_t = 0.0
 	_poise = 0.0
 	_hold_cd = HOLD_BREAK_CD
-	attack_timer = 0.0
+	attack_timer = BREAK_SHRUG
+	if model:
+		model.break_free()
 	FX.burst(get_parent(), center() + Vector3.UP * 0.4, Color(1.0, 0.45, 0.35), 10, 2.5, 0.1, 1.0, 0.4)
 
 
@@ -975,6 +1000,8 @@ func _update_shield() -> void:
 func on_damage(attack: Attack) -> void:
 	if not attack.slashed:
 		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
+		if model and attack.attacker and is_instance_valid(attack.attacker):
+			model.hit(global_position - attack.attacker.global_position, 0.5)   # spells, shield bash: a lighter recoil
 	if attack.attacker and attack.knockback != 0.0 and not unstoppable:      # < 0: pulled in
 		var away := global_position - attack.attacker.global_position
 		away.y = 0.0

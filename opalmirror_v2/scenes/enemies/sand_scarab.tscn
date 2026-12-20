@@ -90,3 +90,4 @@ one_shots = Array[String]([])
 forward = Vector3(1, 0, 0)
 model_scale = 1.4
 model_offset = Vector3(0, 0.09, 0)
+death_topple = 160.0

@@ -1406,6 +1406,14 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		# and blood spraying from the cut (Drayton: keep the blood), without its own contact flash
 		var cut: Vector3 = melee_slash.get("dir", push if push.length() > 0.01 else away)
 		var mark := HitSlash.spawn(self, enemy, contact, cut, melee_slash)
+		# the body recoils from the blow (3D models): along the swing and away from you (along the swing reads
+		# best: straight away from the camera is foreshortened to almost nothing); a Glance
+		# barely moves it, a Flawless rocks it (Drayton, Dec 20 2026: the 3D enemy review)
+		var grade := int(melee_slash.get("grade", 1))
+		var flat_cut := Vector3(cut.x, 0.0, cut.z)
+		var react := (0.45 if grade == 0 else (1.6 if grade == 2 else 1.0)) * (1.2 if crit else 1.0) \
+				* (1.3 if melee_slash.get("finisher", false) else 1.0) * clampf(knock_mult, 0.6, 1.6)
+		enemy.react_hit(away * 0.7 + flat_cut.normalized() if flat_cut.length() > 0.01 else away, react)
 		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
 		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
 				enemy.blood_color, enemy.global_position.y, false)
