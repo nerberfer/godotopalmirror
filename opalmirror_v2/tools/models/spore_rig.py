@@ -26,7 +26,8 @@ It is one skinned mesh on a skeleton:
       T<i>_0 .. T<i>_5  each tentacle's joints, root to tip (i: 0-3 inner, 4-7 outer)
 
 The model faces +Z with its origin at the enemy's origin. Clips (game names in brackets): float [float],
-charge_spore [charge_spore] (the pod leaves at 1.0 s), stunned [stunned].
+charge_spore [charge_spore] (the pod leaves at 1.0 s), stunned [stunned], spin_web [the Web state's charge_spore]
+(the spore web spun between three spat pods and kicked at 2.4 s).
 """
 import math
 import os
@@ -65,6 +66,13 @@ CURL_W = [0.05, 0.1, 0.15, 0.2, 0.25, 0.25]  # a curl bends it more toward the t
 TIP_FROM = 0.86               # the lime tip and its hook start here
 
 GLOW_GREEN = (0.55, 1.0, 0.38)
+# the spore web while it is spun (SporeWeb: CORNERS, HOLD_SPREAD, HOLD_UP, HOLD_AHEAD, SPIT_AT, SPIN_FROM, SPIN_TO,
+# KICK_AT): its pods' rest corners (x right as the web travels, so mirrored here), its hub's height, and the timeline
+WEB_CORNERS = [(-1.9, -0.9), (1.9, -0.9), (0.0, 1.4)]
+WEB_HUB_Y = (-0.9 - 0.9 + 1.4) / 3.0 - 0.15
+WEB_SPREAD, WEB_UP, WEB_AHEAD = 0.6, 0.42, 1.3
+WEB_SPIT_AT = (0.45, 0.65, 0.85)
+WEB_SPIN_FROM, WEB_SPIN_TO, WEB_KICK_AT = 1.1, 2.1, 2.4
 
 
 def px_to_m(x, y):
@@ -626,7 +634,67 @@ def spore_puffer():
             o['Pupil%d' % i] = {'s': (0.45, 0.45, 1)}
         return merge(o, pod_hidden(), tentacles(t, flare=-5, curl=-4, sway=0.3, limp=0.6, period=1.2))
 
-    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned)]
+    # ---- the spore web (SporeWeb / AbSporeWeb; the times match SporeWeb's SPIT_AT .. KICK_AT): it spits three pods
+    #      one after another, they hover apart in front of it, the two front tentacles whirl round between them spinning
+    #      the web, then every tentacle draws back and whips forward to kick the web at you
+    roots = [np.asarray(p[0](0.0)) for p in paths]
+    rest_dir = [(np.asarray(p[0](0.97)) - roots[i]) for i, p in enumerate(paths)]
+    hub = np.array([0.0, WEB_UP + WEB_HUB_Y * WEB_SPREAD, WEB_AHEAD])      # the web's hub, in the model's frame
+    pods = [np.array([-c[0] * WEB_SPREAD, WEB_UP + c[1] * WEB_SPREAD, WEB_AHEAD]) for c in WEB_CORNERS]
+
+    def aim(ti, target, w):
+        """Turn tentacle ti at its root so it points at target (a share w of the way)."""
+        a = rest_dir[ti] / np.linalg.norm(rest_dir[ti])
+        b = np.asarray(target, float) - roots[ti]
+        b /= np.linalg.norm(b)
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b))))))
+        return qaxis(np.cross(a, b), ang * w)
+
+    def spin_web(t):
+        spits = [bump(t, s - 0.16, s + 0.1) for s in WEB_SPIT_AT]           # a squeeze for each pod
+        squeeze = max(spits)
+        nxt = next((s for s in WEB_SPIT_AT if t < s + 0.02), None)          # the pod being pushed into the mouth
+        pod_k = ease(ramp(t, nxt - 0.2, nxt - 0.02)) if nxt is not None else 0.0
+        swell = ease(ramp(t, 0.0, 0.35)) * (1 - ease(ramp(t, 0.9, 1.1)))
+        spin = ease(ramp(t, 0.95, 1.2)) * (1 - ease(ramp(t, WEB_SPIN_TO - 0.05, WEB_SPIN_TO + 0.1)))
+        coil = ease(ramp(t, WEB_SPIN_TO, WEB_KICK_AT - 0.1))
+        kick = ease(ramp(t, WEB_KICK_AT - 0.1, WEB_KICK_AT))
+        settle = ease(ramp(t, WEB_KICK_AT + 0.1, 3.0))
+        lean = -8 * coil * (1 - kick) + 14 * kick * (1 - settle)          # leans back to wind up, forward with the kick
+        o = {'Body': {'t': (0, 0.05 * squeeze - 0.06 * coil * (1 - kick) + 0.05 * kick * (1 - settle),
+                            -0.12 * coil * (1 - kick) + 0.1 * kick * (1 - settle)),
+                      'Q': qaxis((1, 0, 0), -6 * swell + 4 * spin + lean)},
+             'Head': {'s': (1 + 0.06 * swell - 0.1 * squeeze, 1 + 0.05 * swell - 0.14 * squeeze, 1 + 0.06 * swell - 0.1 * squeeze)},
+             'Mouth': {'s': (1 + 0.5 * swell + 0.5 * pod_k - 0.3 * squeeze, 1, 1 + 0.5 * swell + 0.5 * pod_k - 0.3 * squeeze)},
+             'Pod': {'t': (0, -RY * 0.92 * pod_k, 0), 's': tuple([0.4 + 0.45 * pod_k + 0.001] * 3)}}
+        for i in range(3):
+            d = 1 + 0.3 * swell + 0.4 * spin + 0.3 * coil
+            o['Pupil%d' % i] = {'s': (d, d, 1)}
+        base = tentacles(t, flare=14 * swell, curl=-8 * swell + 10 * coil, sway=0.5 + 0.3 * spin, period=1.2)
+        # the two front tentacles whirl round the hub, opposite each other, the circle widening as the web grows
+        grow = ease(ramp(t, WEB_SPIN_FROM, WEB_SPIN_TO))
+        r = (0.2 + 0.6 * grow) * WEB_SPREAD * 1.9
+        th = math.tau * 2.2 * t
+        right, up = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
+        targets = {0: hub + r * (math.cos(th) * right + math.sin(th) * up),
+                   1: hub - r * (math.cos(th) * right + math.sin(th) * up)}
+        # the front-side ones reach toward the two low pods, the rest lean in a little
+        targets[4] = pods[0]
+        targets[5] = pods[1]
+        pitch = 45 * coil * (1 - kick) - 80 * kick * (1 - settle)          # + draws the tips back, - whips them forward
+        for ti in range(len(paths)):
+            key = 'T%d_0' % ti
+            q = base[key]['Q']
+            if ti in targets:
+                q = qmul(aim(ti, targets[ti], spin * (0.9 if ti < 2 else 0.6)), q)
+            else:
+                q = qmul(aim(ti, hub, spin * 0.25), q)
+            q = qmul(qaxis((1, 0, 0), pitch), q)
+            base[key] = {'Q': q}
+        return merge(o, base)
+
+    clips = [('float', 2.4, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned),
+             ('spin_web', 3.0, spin_web)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris
 

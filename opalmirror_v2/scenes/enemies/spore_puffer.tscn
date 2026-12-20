@@ -91,8 +91,8 @@ return_state = "EnemyKite"
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"float": "float", "charge_spore": "charge_spore", "stunned": "stunned"}
-strike_at = {"charge_spore": 1.0}
+anim_map = {"float": "float", "charge_spore": "charge_spore", "stunned": "stunned", "Web:charge_spore": "spin_web"}
+strike_at = {"charge_spore": 1.0, "spin_web": 2.4}
 forward = Vector3(0, 0, 1)
 face_travel = false
 drag_prefix = "T"

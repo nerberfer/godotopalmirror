@@ -2,50 +2,63 @@ extends EnemyAbility
 class_name AbSporeWeb
 ## SPORE PUFFER - Spore web (Drayton, Dec 20 2026; replaces the triple pod volley, which "just puts
 ## dangerous goo everywhere", and then the seekers' overlaid rings: the cue should be part of the
-## attack). The tentacles open and the mouth swells (WIND_STD, a gurgling cue), then it spits three
-## spores that fly apart with sticky strands stretched between them: one net (SporeWeb) that hunts
-## you, too wide to sidestep and too tall to jump. Dash through it. Committed: a combo hold or a
-## stagger can't stop the spit.
+## attack). It spits three spore pods from its mouth one after another, they hover apart in front of
+## it, its tentacles spin a web between them, then they draw back and kick it at you (Drayton: "have
+## the balls spawn first out of its mouth then hover apart so that it can use its legs to spin the
+## web between them and kick it towards the player"). The web (SporeWeb) hunts you, too wide to
+## sidestep and too tall to jump: dash through it. The wind-up runs to the kick (SporeWeb.KICK_AT);
+## the web is harmless until then, and a swing tears it. Committed: a combo hold or a stagger can't
+## stop it. The model's clip is `spin_web` (the scene maps "Web:charge_spore" to it).
 
 const CUE := preload("res://audio/sfx/enemy/spore_web.wav")
 
 func _init() -> void:
 	dodged_by = ["dash"]
 	committed = true
-	windup = WIND_STD
+	windup = SporeWeb.KICK_AT
 
 var _t := 0.0
 var _fired := false
+var _web: SporeWeb
 
 func usable(dist: float, sees: bool) -> bool:
 	return super.usable(dist, sees) and get_tree().get_nodes_in_group("SporeWeb").is_empty()
 
 func enter():
-	_t = windup
+	_t = 0.0
 	_fired = false
 	enemy.stop()
 	enemy.play_attack_anim("charge_spore", windup)
 	enemy.telegraph(windup)
 	play_cue(CUE)
+	_web = SporeWeb.new()
+	enemy.get_parent().add_child(_web)
+	_web.hold(enemy, enemy.attack_damage * damage_mult)
 
 func process(delta: float):
-	_t -= delta
-	if not _fired and _t <= 0.0:
+	_t += delta
+	if is_instance_valid(_web):
+		_web.set_spin_time(_t)
+	if not _fired and _t >= windup:
 		_fired = true
-		_fire()
-	if _fired and _t <= -0.5:
+		_kick()
+	if _fired and _t >= windup + 0.5:
 		finish()
 
 func physics_process(_delta: float):
 	enemy.stop()
 
-func _fire() -> void:
-	if not enemy.player_alive():
+func exit():
+	super.exit()
+	if not _fired and is_instance_valid(_web):
+		_web.tear()
+	_web = null
+
+func _kick() -> void:
+	if not is_instance_valid(_web):
 		return
-	var to: Vector3 = enemy.player.global_position - enemy.global_position
-	to.y = 0.0
-	var fwd := to.normalized() if to.length() > 0.1 else Vector3.FORWARD
-	var w := SporeWeb.new()
-	enemy.get_parent().add_child(w)
-	w.launch(enemy.center(), fwd * 2.5 + Vector3.DOWN * 0.3, enemy.attack_damage * damage_mult, enemy)
-	Sfx.play_at("web_launch", enemy.center())
+	if not enemy.player_alive():
+		_web.tear()
+		return
+	var aim: Vector3 = enemy.player.camera.global_position + Vector3.DOWN * SporeWeb.CHEST_DROP - _web.global_position
+	_web.kick(aim)
