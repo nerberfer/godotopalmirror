@@ -271,7 +271,7 @@ def sand_scarab():
         'fly': {'LegBack': (22, -22, 55, 35), 'LegMid': (28, -12, -25, -55), 'LegFront': (24, -8, -35, -50)},
         'trail': {'LegBack': (18, -8, 15, 10), 'LegMid': (24, -40, -10, -20), 'LegFront': (20, -60, -20, -20)},
         'reach': {'LegBack': (10, -30, 40, 20), 'LegMid': (16, 25, 10, -10), 'LegFront': (12, 30, 15, 10)},
-        'curl': {'LegBack': (30, -38, 85, 65), 'LegMid': (36, -28, -50, -85), 'LegFront': (32, -22, -60, -80)},
+        'curl': {'LegBack': (60, -50, 130, 110), 'LegMid': (65, -35, -110, -120), 'LegFront': (60, -30, -115, -115)},
     }
 
     def legs_pose(out, a, b=None, k=0.0, t=0.0, sway=1.0, flail=0.0):

@@ -18,7 +18,8 @@ class_name EnemyModel
 ##   - break_free(): a shrug (rears back and squashes, then springs at you) before its attack
 ##   - death: it leaves the enemy node and plays its own death clip ("die"; a finisher or Flawless kill plays
 ##     death_heavy_clip if it has one and is knocked along the blow), dropping or drifting to the floor, its glow
-##     guttering out and dust thrown up as it lands. The body stays; past CORPSE_MAX the oldest breaks up into dust.
+##     guttering out and dust thrown up as it lands. Then it goes in its own way (death_end): it pales and crumbles,
+##     crumbles to sand, pops into spores or blood, or the sand swallows it. No bodies are left.
 
 @export var scene: PackedScene
 ## game anim name (or "StateName:anim") -> clip name in the model
@@ -53,17 +54,33 @@ class_name EnemyModel
 @export var death_clip := "die"
 @export var death_heavy_clip := ""
 ## How it reaches the floor if it died above it: "drop" (falls) or "drift" (sinks gently over DRIFT_TIME, in step
-## with its clip: the Spore Puffer's clip lowers its body to meet the floor as its origin comes down).
+## with its clip).
 @export var death_fall := "drop"
+## Share of the way to the floor a drift covers (the Spore Puffer only sags a little before it bursts).
+@export var death_sink := 1.0
 ## How far a heavy kill knocks the body along the blow (m); an ordinary kill moves it a little.
 @export var death_knock := 0.6
 ## Seconds into the death clip when the body hits the floor (dust kicked up), and the same in the heavy clip.
 @export var death_thud := 0.5
 @export var death_thud_heavy := -1.0
-## The colour of its dust: thrown up as it lands and what it breaks up into when the corpse is cleared.
+## The colour of its dust: thrown up as it lands and what it crumbles into.
 @export var death_dust := Color(0.78, 0.67, 0.5)
 ## A puff of this dust from its middle as it dies (the Spore Puffer's last spores).
 @export var death_puff := false
+## How the body goes (Drayton, Dec 20 2026: "each enemy should also disappear as part of their animation in a way
+## unique to them"):
+##   "dry": it pales to death_dust, then crumbles a piece at a time into falling flakes (Scarab)
+##   "sand": it crumbles a piece at a time into pouring sand that heaps up and sinks away (Sentry)
+##   "spores": it bursts at death_pop s into its clip, leaving its spore cloud (Spore Puffer; pop_damage)
+##   "blood": it bursts at death_pop in a spray of blood that gives a player close by a blood shield (Toad)
+##   "swallow": the sand churns and pulls it under the floor (Burrower)
+@export var death_end := "dry"
+## Seconds into the death clip when a "spores" or "blood" body bursts.
+@export var death_pop := -1.0
+## Seconds it lies still before it goes (not for bursts).
+@export var death_linger := 0.5
+## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
+var pop_damage := 0.0
 
 ## Recoil spring: tip in radians (world x/z), stiffness and damping (about 0.35 of critical: one overshoot, then it settles).
 const SPRING_K := 180.0
@@ -86,9 +103,14 @@ const DRIFT_FROM := 0.3
 const KNOCK_TIME := 0.45
 const ORDINARY_KNOCK := 0.15
 const GLOW_FADE := 1.2
-const CORPSE_MAX := 12
-const CRUMBLE_TIME := 0.6
-static var _corpses: Array = []
+const DRY_TIME := 0.9            # "dry": paling to dust before it crumbles
+const PIECE_TIME := 0.45         # each piece crumbling away
+const CRUMBLE_SPREAD := 1.1      # the pieces start over this long, the deepest (legs, shards) first
+const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last piece
+const SWALLOW_TIME := 1.8        # "swallow": pulled under
+const BLOOD_POP_R := 3.0         # "blood": a player this close gets a blood shield
+const BLOOD_POP_SHIELD := 0.1    # of max health
+const SPORE_CLOUD := preload("res://scripts/World/spore_cloud.gd")
 
 var enemy: Node3D
 var sprite: Node3D
@@ -124,8 +146,12 @@ var _knock := Vector3.ZERO       # where the blow carries it, in all
 var _fall := 0.0
 var _fall_v := 0.0
 var _fallen := 0.0
-var _corpse := false
-var _crumble := -1.0             # s into breaking up (< 0: not)
+var _end := -1.0                 # s into going away (< 0: not yet)
+var _floor_y := 0.0
+var _pieces: Array = []          # crumbling: [MeshInstance3D, base transform, start s, centre (local), burst done]
+var _mound: MeshInstance3D       # "sand": the heap the pieces pour into
+var _dust_t := 0.0
+var _sounded := false
 
 
 func _ready() -> void:
@@ -170,8 +196,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _crumble >= 0.0:
-		_crumble_step(delta)
+	if _end >= 0.0:
+		_end_step(delta)
 		return
 	if _dead:
 		_die_step(delta)
@@ -295,13 +321,15 @@ func _start_death() -> void:
 	var lvl := enemy.get_parent()
 	if lvl:
 		reparent(lvl, true)
-	tree_exiting.connect(func() -> void: _corpses.erase(self))
 	for pair in _outline_pairs:
 		(pair[0] as StandardMaterial3D).next_pass = null
 	_paint(true)
 	_death_base = global_position
 	# the model's own origin is its feet (or, for a floater, where its feet hang): bring that down to the floor
+	_floor_y = floor_y
 	_fall = maxf(_model.global_position.y - floor_y, 0.0)
+	if death_fall == "drift":
+		_fall *= death_sink
 	var heavy := _heavy and _blow != Vector3.ZERO
 	var clip := death_clip
 	if heavy and death_heavy_clip != "" and ap and ap.has_animation(death_heavy_clip):
@@ -335,7 +363,8 @@ func _die_step(delta: float) -> void:
 	_death_t += delta
 	# the fall: dropped like a stone, or (a floater) sinking over DRIFT_TIME in step with its clip
 	if death_fall == "drift":
-		var u := clampf((_death_t - DRIFT_FROM) / DRIFT_TIME, 0.0, 1.0)
+		var span := DRIFT_TIME if death_pop < 0.0 else minf(DRIFT_TIME, death_pop - DRIFT_FROM)
+		var u := clampf((_death_t - DRIFT_FROM) / maxf(span, 0.1), 0.0, 1.0)
 		_fallen = _fall * u * u * (3.0 - 2.0 * u)
 	elif _fallen < _fall:
 		_fall_v += DEATH_FALL * delta
@@ -366,39 +395,209 @@ func _die_step(delta: float) -> void:
 	for e in _mats:
 		if e[3]:
 			(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[2]) * (1.0 - g) * (flick if g < 1.0 else 1.0)
-	if _death_t > maxf(_death_len, DRIFT_FROM + DRIFT_TIME if death_fall == "drift" else 0.0) + 0.2 \
-			and _fallen >= _fall - 0.001 and k >= 1.0 and g >= 1.0:
-		_lie_down()
-
-
-## The body stays where it fell. Past CORPSE_MAX bodies the oldest breaks up.
-func _lie_down() -> void:
-	_corpse = true
-	set_process(false)
-	_corpses.append(self)
-	while _corpses.size() > CORPSE_MAX:
-		var old = _corpses.pop_front()
-		if is_instance_valid(old):
-			old.break_up()
-
-
-## Clear this body away: it breaks up into its dust.
-func break_up() -> void:
-	if _crumble >= 0.0:
+	if death_pop >= 0.0 and (death_end == "spores" or death_end == "blood"):
+		if _death_t >= death_pop:
+			_burst()
 		return
-	_crumble = 0.0
-	set_process(true)
-	var c := global_position + Vector3.UP * maxf(_box.size.y * global_basis.get_scale().y * 0.3, 0.2)
-	FX.burst(get_parent(), c, death_dust, 26, 1.6, 0.2, -3.0, 1.0)
+	if _death_t > maxf(_death_len, DRIFT_FROM + DRIFT_TIME if death_fall == "drift" else 0.0) + death_linger \
+			and _fallen >= _fall - 0.001 and k >= 1.0 and g >= 1.0:
+		_begin_end()
 
 
-func _crumble_step(delta: float) -> void:
-	_crumble += delta
-	var u := clampf(_crumble / CRUMBLE_TIME, 0.0, 1.0)
-	var sc := maxf(1.0 - u * u, 0.001)
-	transform.basis = Basis.from_scale(Vector3(1.0 + 0.3 * u, sc, 1.0 + 0.3 * u))
+# ---------------------------------------------------------------- going away
+
+func _begin_end() -> void:
+	_end = 0.0
+	if ap:
+		ap.pause()                                     # hold the last pose; the pieces are ours now
+	if death_end == "dry" or death_end == "sand":
+		_pieces.clear()
+		var deep := 0
+		var found: Array = []
+		for mi in _model.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			var d := 0
+			var n: Node = m
+			while n and n != _model:
+				d += 1
+				n = n.get_parent()
+			deep = maxi(deep, d)
+			found.append([m, d])
+		for f in found:
+			var m: MeshInstance3D = f[0]
+			# the deepest parts (legs, shards) go first, the trunk last, with some scatter
+			var start := CRUMBLE_SPREAD * (0.65 * float(deep - int(f[1])) / maxf(float(deep - 1), 1.0) + 0.35 * randf())
+			if death_end == "dry":
+				start += DRY_TIME
+			_pieces.append([m, m.transform, start, m.get_aabb().get_center(), false])
+		if death_end == "sand":
+			_mound = _make_mound()
+			get_parent().add_child(_mound)
+			_mound.global_position = Vector3(global_position.x, _floor_y, global_position.z)
+			_mound.scale = Vector3(0.01, 0.01, 0.01)
+	elif death_end == "swallow":
+		Sfx.play_at("burrow", global_position)
+		FX.dust_ring(get_parent(), Vector3(global_position.x, _floor_y, global_position.z), clampf(_radius() * 0.9, 0.6, 1.8))
+
+
+func _radius() -> float:
+	return 0.5 * maxf(_box.size.x, _box.size.z) * global_basis.get_scale().x
+
+
+func _end_step(delta: float) -> void:
+	_end += delta
+	match death_end:
+		"dry", "sand":
+			_crumble_step()
+		"swallow":
+			_swallow_step(delta)
+		_:
+			queue_free()
+
+
+## Each piece shrinks into its own middle and drops a little, shedding flakes or sand as it goes.
+func _crumble_step() -> void:
+	if death_end == "dry":
+		_dry(clampf(_end / DRY_TIME, 0.0, 1.0))
+	else:
+		_dry(clampf(_end / (CRUMBLE_SPREAD + PIECE_TIME), 0.0, 1.0) * 0.6)   # the flesh goes the colour of the sand
+	var left := 0
+	var gone := 0.0
+	var size := 0.0
+	for p in _pieces:
+		var m: MeshInstance3D = p[0]
+		if not is_instance_valid(m):
+			continue
+		var u := clampf((_end - float(p[2])) / PIECE_TIME, 0.0, 1.0)
+		var vol := m.get_aabb().size.length()
+		size += vol
+		gone += vol * u
+		if u >= 1.0:
+			m.visible = false
+			continue
+		left += 1
+		if u <= 0.0:
+			continue
+		if not p[4]:
+			p[4] = true
+			if not _sounded:
+				_sounded = true
+				Sfx.play_at("crumble_block", global_position, -2.0 if death_end == "sand" else -6.0,
+						0.9 if death_end == "sand" else 1.3)
+			var at := m.global_transform * (p[3] as Vector3)
+			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
+			if death_end == "dry":       # light flakes drifting down
+				FX.burst(get_parent(), at, death_dust, clampi(int(r * 18.0), 3, 14), 0.8, 0.07, -2.5, 1.0)
+			else:                        # sand pouring out
+				FX.burst(get_parent(), at, death_dust, clampi(int(r * 26.0), 4, 18), 0.6, 0.08, -9.0, 0.8)
+		var sc := 1.0 - u * u
+		var c: Vector3 = p[3]
+		var drop := (m.global_basis.inverse() * Vector3.DOWN) * (0.15 * u * u)
+		m.transform = (p[1] as Transform3D) * Transform3D(Basis.from_scale(Vector3.ONE * maxf(sc, 0.001)), c * (1.0 - sc) + drop)
+	if death_end == "sand" and _mound:
+		# the sand heaps up as the pieces pour into it, then sinks away into the floor
+		var heap := gone / maxf(size, 0.001)
+		var r := clampf(_radius() * 0.7, 0.4, 0.9)
+		var t_after := _end - CRUMBLE_SPREAD - 0.5 * PIECE_TIME
+		var sink := clampf(t_after / MOUND_TIME, 0.0, 1.0)
+		var h := 0.45 * r * sqrt(heap)
+		_mound.scale = Vector3(r * (0.6 + 0.4 * sqrt(heap)), maxf(h, 0.001), r * (0.6 + 0.4 * sqrt(heap)))
+		_mound.global_position.y = _floor_y - 0.02 - (h + 0.05) * sink * sink
+		_dust_t -= get_process_delta_time()
+		if sink > 0.0 and sink < 0.9 and _dust_t <= 0.0:
+			_dust_t = 0.25
+			FX.burst(get_parent(), _mound.global_position + Vector3.UP * h, death_dust, 6, 0.7, 0.08, -6.0, 0.5)
+		if sink >= 1.0:
+			_mound.queue_free()
+			queue_free()
+		return
+	if left == 0:
+		queue_free()
+
+
+## A heap of sand (unit radius and height, base at its origin), speckled so it doesn't read as a flat disc.
+func _make_mound() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 1.0
+	sm.is_hemisphere = true
+	sm.radial_segments = 14
+	sm.rings = 5
+	var img := Image.create(16, 16, false, Image.FORMAT_RGB8)
+	for y in 16:
+		for x in 16:
+			var k := 0.82 + 0.26 * randf()
+			img.set_pixel(x, y, Color(death_dust.r * k, death_dust.g * k, death_dust.b * k))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.roughness = 1.0
+	sm.material = mat
+	mi.mesh = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Pale toward death_dust (0..1): the textures dim and the dust colour shows through.
+func _dry(d: float) -> void:
+	for e in _mats:
+		var mat: StandardMaterial3D = e[0]
+		var base: Color = e[1]
+		mat.albedo_color = Color(base.r * (1.0 - 0.75 * d), base.g * (1.0 - 0.75 * d), base.b * (1.0 - 0.75 * d), base.a)
+		mat.emission_enabled = true
+		mat.emission = death_dust * 0.7
+		mat.emission_energy_multiplier = d
+		mat.emission_texture = null
+
+
+## Pulled down into the floor while the sand churns round it.
+func _swallow_step(delta: float) -> void:
+	var u := clampf(_end / SWALLOW_TIME, 0.0, 1.0)
+	var depth := _box.size.y * global_basis.get_scale().y + 0.3
+	var base := Vector3(_death_base.x, _floor_y, _death_base.z) + _knock
+	global_position = base + Vector3.DOWN * depth * u * u
+	rotate_y(delta * 1.5 * u)                          # dragged round in the swirl
+	var shake := 0.03 * (1.0 - u)
+	position += Vector3(randf_range(-shake, shake), 0.0, randf_range(-shake, shake))
+	_dust_t -= delta
+	if _dust_t <= 0.0 and u < 0.95:
+		_dust_t = 0.22
+		var at := Vector3(base.x, _floor_y, base.z)
+		var r := clampf(_radius() * (1.0 - 0.5 * u), 0.4, 1.6)
+		FX.dust_ring(get_parent(), at, r)
+		FX.burst(get_parent(), at + Vector3.UP * 0.1, death_dust, 8, 1.4, 0.14, -6.0, 0.6)
 	if u >= 1.0:
 		queue_free()
+
+
+## "spores" and "blood": the swollen body bursts.
+func _burst() -> void:
+	_end = 0.0
+	var at := global_position + Vector3.UP * maxf(_box.get_center().y * global_basis.get_scale().y, 0.3)
+	var lvl := get_parent()
+	if death_end == "spores":
+		FX.burst(lvl, at, death_dust, 40, 4.0, 0.3, -1.0, 1.3)
+		FX.burst(lvl, at, Color(0.85, 1.0, 0.6), 14, 6.0, 0.12, -4.0, 0.5)
+		Sfx.play_at("spore_puff", at, 3.0, 0.8)
+		if pop_damage > 0.0:
+			var cloud = SPORE_CLOUD.new()
+			lvl.add_child(cloud)
+			var to := Vector3(at.x, _floor_y, at.z)
+			cloud.setup(to, to, 0.0, pop_damage)
+	else:
+		FX.burst(lvl, at, Color(0.55, 0.05, 0.08), 36, 5.0, 0.2, -12.0, 0.9)
+		FX.burst(lvl, at, Color(0.35, 0.45, 0.25), 12, 3.5, 0.16, -12.0, 0.8)     # bits of skin
+		for i in 6:
+			var a := TAU * float(i) / 6.0 + randf() * 0.5
+			BloodSpray.spawn(self, at, Vector3(cos(a), 0.6 + randf() * 0.6, sin(a)).normalized(), 2.2,
+					Color(0.6, 0.04, 0.08), _floor_y, false)
+		FX.dust_ring(lvl, Vector3(at.x, _floor_y, at.z), clampf(_radius(), 0.6, 1.6))
+		Sfx.play_at("hit_flesh", at, 4.0, 0.6)
+		var p := get_tree().get_first_node_in_group("Player") as Player
+		if p and p.alive and p.global_position.distance_to(Vector3(at.x, _floor_y, at.z)) < BLOOD_POP_R and p.legend:
+			p.legend.add_blood(float(Game.stats.max_health) * BLOOD_POP_SHIELD)
+	queue_free()
 
 
 func _clip_for(game_anim: String) -> String:

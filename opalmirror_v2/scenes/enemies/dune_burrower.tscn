@@ -102,3 +102,4 @@ model_offset = Vector3(0, 0, 0)
 death_knock = 0.4
 death_thud = 0.8
 death_dust = Color(0.8, 0.68, 0.5, 1)
+death_end = "swallow"

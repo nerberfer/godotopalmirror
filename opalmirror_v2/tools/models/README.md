@@ -48,4 +48,6 @@ Not wired into the game yet; the sprites are still what spawns.
 # Deaths (Dec 20 2026)
 
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
-`EnemyModel` when it dies; the body stays where it fell. See the "3D enemy reactions" note in CLAUDE.md.
+`EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
+blocks are built from shards (`BlockTop0..`) so its clip can crumble them one at a time; the toad's and the
+puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.

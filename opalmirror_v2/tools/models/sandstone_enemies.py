@@ -426,17 +426,38 @@ def sand_sentry():
         cm.rock(flesh, r, 310 + i, T(wx(px), wy(py, 0.15), 0.18), squash=1.0)
     core.add(Node('CoreMesh', finish(cm)))
 
-    # --- the three blocks of the stack (own nodes, so they can shift)
+    # --- the three blocks of the stack (own nodes, so they can shift). Each block is built from shards (uneven cuts,
+    # a hairline crack between them) so the death can break it apart piece by piece; whole, it reads as one block.
     block_at = {}                                          # name -> (centre, size), for the death
-    for nm, (x0, x1, y0, y1), size, z, mat in (
-            ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red),
-            ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side),
-            ('BlockRight', (785, 895, 378, 525), (0.4, 0.56, 0.36), -0.02, stone_red)):
+    shards = []                                            # (block, shard name, centre in model space, size)
+    for bi, (nm, (x0, x1, y0, y1), size, z, mat, cuts) in enumerate((
+            ('BlockTop', (632, 905, 47, 275), (0.78, 0.76, 0.78), 0.0, stone_red, (3, 3, 2)),
+            ('BlockLeft', (600, 745, 340, 520), (0.4, 0.68, 0.47), 0.0, stone_side, (2, 3, 2)),
+            ('BlockRight', (785, 895, 378, 525), (0.4, 0.56, 0.36), -0.02, stone_red, (2, 2, 2)))):
         cx = wx((x0 + x1) / 2); cy = wy((y0 + y1) / 2, z)
-        bm = Mesh(nm, OL)
-        bm.box(mat, size, M(T(cx, cy, z), Ry(YAW)))
-        core.add(Node(nm, finish(bm, (cx, cy, z)), t=(cx, cy, z)))
-        block_at[nm] = (np.array([cx, cy, z]), size)
+        c = np.array([cx, cy, z])
+        bnode = Node(nm, t=(cx, cy, z))
+        core.add(bnode)
+        block_at[nm] = (c, size)
+        crng = np.random.default_rng(70 + bi)
+        edges = []
+        for n_, sz_ in zip(cuts, size):                    # uneven cut positions along each axis
+            w_ = np.full(n_, 1.0 / n_) + crng.uniform(-0.12, 0.12, n_) / n_
+            w_ /= w_.sum()
+            edges.append(np.concatenate([[0.0], np.cumsum(w_)]) * sz_ - sz_ / 2)
+        ry = Ry(YAW)[:3, :3]
+        k = 0
+        for ix in range(cuts[0]):
+            for iy in range(cuts[1]):
+                for iz in range(cuts[2]):
+                    lo = np.array([edges[0][ix], edges[1][iy], edges[2][iz]])
+                    hi = np.array([edges[0][ix + 1], edges[1][iy + 1], edges[2][iz + 1]])
+                    sc = c + ry @ ((lo + hi) / 2)
+                    sm = Mesh(f'{nm}{k}', OL)
+                    sm.box(mat, (hi - lo) * 0.985, M(T(*sc), Ry(YAW)))
+                    bnode.add(Node(f'{nm}{k}', finish(sm, sc), t=tuple(sc - c)))
+                    shards.append((nm, f'{nm}{k}', sc, hi - lo))
+                    k += 1
 
     # --- eyes: spheres textured with the art's eyes, so they can roll and look around
     eyes = [('Eye0', 810, 180, 0.2, 0.3), ('Eye1', 763, 314, 0.17, 0.32), ('Eye2', 835, 440, 0.17, 0.3), ('Eye3', 750, 553, 0.19, 0.36)]
@@ -533,50 +554,83 @@ def sand_sentry():
         out['Debris'] = {'t': (0, -0.25, 0), 'r': (0, 15 * wave(t, 2.0), 0)}
         return out
 
-    # Death (Drayton, Dec 20 2026: toppling the whole tower over and sinking it through the floor looked arcadey and
-    # silly). The tower doesn't fall: its eyes gutter out, the flesh core slumps down on itself and the three blocks
-    # slide off it and land beside it as rubble, which stays. The heavy version (a finisher or Flawless kill) bursts it:
-    # the blocks are thrown clear and the core collapses at once. +Z faces the player.
+    # Death (Drayton, Dec 20 2026: toppling the tower was arcadey and silly; then "should be scarier with more
+    # crumbling of individual blocks"). It convulses and every eye snaps open and stares; then the blocks crumble a
+    # shard at a time, top first, each one trembling loose before it drops and tumbles to the floor, while the bared
+    # flesh core spasms and the eyes roll; last the core slumps and the eyes gutter shut. The game then crumbles what
+    # is left into sand (EnemyModel death_end "sand"). The heavy version (a finisher or Flawless kill) blasts the
+    # shards outward at once. +Z faces the player.
+    axis = np.array([wx(765), 0.0, -0.08])                 # the flesh column's centre line
+    order = sorted(range(len(shards)), key=lambda i: -(shards[i][2][1] + 0.6 * np.linalg.norm((shards[i][2] - axis)[[0, 2]])))
+    G = 9.8
+
     def die_with(heavy):
-        # block -> (when it lets go, when it lands, where it lands (offset), how it turns (deg), arc height)
-        if heavy:
-            plan = {'BlockTop': (0.0, 0.55, (0.95, None, -0.85), (-35, 70, -100), 0.75),
-                    'BlockLeft': (0.0, 0.45, (-1.1, None, 0.35), (25, -40, 95), 0.45),
-                    'BlockRight': (0.03, 0.5, (1.05, None, 0.5), (-20, 30, -90), 0.4)}
-            slump = (0.05, 0.5)
-        else:
-            plan = {'BlockTop': (0.5, 1.1, (0.62, None, -0.3), (-15, 25, -88), 0.0),
-                    'BlockLeft': (0.38, 0.85, (-0.42, None, 0.18), (10, -15, 84), 0.0),
-                    'BlockRight': (0.44, 0.9, (0.36, None, 0.26), (-8, -18, -82), 0.0)}
-            slump = (0.3, 1.25)
-        sink = 0.36                                     # what is left of the flesh column (share of its height)
+        srng = np.random.default_rng(90 if heavy else 91)
+        plan = {}
+        for rank, i in enumerate(order):
+            blk, sn, sc, ssz = shards[i]
+            out_ = (sc - axis) * np.array([1, 0, 1])
+            out_ = out_ / max(np.linalg.norm(out_), 1e-6)
+            side = np.array([-out_[2], 0, out_[0]]) * srng.uniform(-0.3, 0.3)
+            if heavy:
+                t0 = 0.04 + 0.12 * rank / len(order) + srng.uniform(0, 0.04)
+                push = srng.uniform(0.5, 1.5)
+                up = srng.uniform(1.0, 3.0)                # thrown: an upward kick (m/s)
+                spin = srng.uniform(-420, 420, 3)
+            else:
+                t0 = 0.45 + 1.45 * rank / len(order) + srng.uniform(-0.06, 0.06)
+                push = srng.uniform(0.12, 0.45)
+                up = srng.uniform(0.0, 0.5)
+                spin = srng.uniform(-160, 160, 3)
+            rest_y = min(ssz) / 2 - 0.01
+            h = sc[1] - rest_y
+            tf = (up + math.sqrt(up * up + 2 * G * max(h, 0.0))) / G       # time to the floor
+            plan[sn] = (blk, t0, tf, h, up, (out_ + side) * push, spin)
 
         def fn(t):
             out = {}
-            u = _ramp(t, *slump)
-            sy = 1 - (1 - sink) * u
-            shiver = 0.018 * math.sin(t * 70) * (1 - _ramp(t, 0.0, 0.45))     # the death shudder
-            out['Core'] = {'t': (shiver, 0, 0), 'r': (0, 0, 3 * u)}
-            out['CoreMesh'] = {'s': (1 + 0.22 * u, sy, 1 + 0.22 * u)}
-            for nm, (t0, t1, land, turn, arc) in plan.items():
-                c, size = block_at[nm]
-                k = min(max((t - t0) / (t1 - t0), 0.0), 1.0)
-                fall = k * k if arc == 0 else k             # dropping off accelerates; thrown ones fly evenly
-                rest_y = min(size) / 2 - 0.03               # lying on its thinnest side
-                dy = (rest_y - c[1]) * fall + arc * 4 * k * (1 - k)
-                hop = 0.05 * math.sin(math.pi * min(max((t - t1) / 0.22, 0.0), 1.0))   # one small bounce
-                slide = 1 - (1 - k) ** 2 if arc == 0 else k
-                out[nm] = {'t': (land[0] * slide, dy + hop, land[2] * slide),
-                           'r': tuple(a * _ease(k) for a in turn)}
+            jolt = 1 - _ramp(t, 0.0, 0.4)
+            shiver = 0.03 * math.sin(t * 83) * jolt
+            slump = _ramp(t, *((0.25, 0.9) if heavy else (1.7, 2.35)))
+            # the bared core: irregular heaving spasms while it's being stripped, then it slumps
+            spasm = 0.0 if heavy else (0.05 * max(math.sin(t * 9.0), 0) ** 3 + 0.03 * max(math.sin(t * 14.0 + 1), 0) ** 4) \
+                * _ramp(t, 0.5, 0.8) * (1 - slump)
+            sy = 1 - 0.62 * slump
+            out['Core'] = {'t': (shiver, 0, 0.5 * shiver), 'r': (0, 0, 2 * slump)}
+            out['CoreMesh'] = {'s': (1 + 0.25 * slump + spasm, sy - 0.5 * spasm, 1 + 0.25 * slump + spasm)}
+            for nm in blocks:
+                out[nm] = {'t': (0.01 * math.sin(t * 61 + len(nm)) * jolt, 0, 0), 'r': (0, 0, 0)}
+            for sn, (blk, t0, tf, h, up, drift, spin) in plan.items():
+                if t < t0:                                  # cracking loose: a tremble that grows
+                    tr = 0.0 if heavy else 0.012 * _ramp(t, t0 - 0.3, t0)
+                    out[sn] = {'t': (tr * math.sin(t * 97 + t0 * 50), tr * math.sin(t * 71 + t0 * 30), 0), 'r': (0, 0, 0)}
+                    continue
+                u = t - t0
+                if u < tf:
+                    k = u / tf
+                    dy = up * u - 0.5 * G * u * u
+                    d = drift * k
+                    r = spin * k
+                else:                                        # down: one small bounce, then still
+                    b = min((u - tf) / 0.2, 1.0)
+                    dy = -h + 0.04 * math.sin(math.pi * b) * (0.4 if not heavy else 1.0)
+                    d = drift * (1 + 0.1 * b)
+                    r = spin * (1 + 0.05 * b)
+                out[sn] = {'t': (d[0], max(dy, -h), d[2]), 'r': tuple(r)}
             for i, (nm, *_rest) in enumerate(eyes):
                 c, r = eye_at[nm]
-                # gutter: a few failing blinks, then shut; and they sink with the flesh they sit in
-                g = _ramp(t, 0.0, 0.7 if not heavy else 0.3)
-                flick = 0.5 + 0.5 * math.cos(t * (38 + 9 * i)) if g < 1 else 0.0
-                open_ = (1 - g) * (0.55 + 0.45 * flick) + 0.08 * g
-                out[nm] = {'t': (0, -(c[1] - r * 0.6) * (1 - sy) * 0.9, 0.05 * u),
-                           's': (1, max(open_, 0.08), 1), 'r': (35 * g, 0, 0)}
-            # the drifting chips drop to the floor (thrown wide by a heavy kill)
+                # wide open and staring, then rolling wildly as it's stripped, then guttering shut
+                stare = _ramp(t, 0.0, 0.12) * (1 - _ramp(t, 0.35, 0.6))
+                shut = _ramp(t, *((0.3, 0.7) if heavy else (1.8, 2.3)))
+                flick = 0.5 + 0.5 * math.cos(t * (38 + 9 * i))
+                open_ = (1 + 0.35 * stare) * (1 - shut) * (1 if shut <= 0 else 0.6 + 0.4 * flick) + 0.08 * shut
+                roll = (1 - stare) * (1 - shut) * _ramp(t, 0.3, 0.6)
+                rx = 40 * roll * math.sin(t * (5.3 + i)) + 35 * shut
+                ry_ = 55 * roll * math.sin(t * (3.7 + 1.3 * i) + i)
+                # the top eye sat in the top block: with the block gone it sags down onto the flesh
+                sag = 0.28 * _ramp(t, *((0.15, 0.35) if heavy else (0.95, 1.3))) if i == 0 else 0.0
+                out[nm] = {'t': (0, -(c[1] - r * 0.6) * (1 - sy) * 0.9 - sag, 0.05 * slump),
+                           's': (1 + 0.2 * stare, max(open_, 0.08), 1 + 0.2 * stare), 'r': (rx, ry_, 0)}
             for i, y in enumerate(chip_y):
                 d = min(max(t / (0.25 + 0.06 * i) if heavy else (t - 0.05 * i) / 0.5, 0.0), 1.0)
                 fly = (0.5 + 0.2 * i) * d if heavy else 0.0
@@ -589,7 +643,7 @@ def sand_sentry():
 
     return root, [Anim('idle', 4.0, idle), Anim('charge_bolt', 1.0, charge_bolt), Anim('laser', 2.4, laser),
                   Anim('shockwave', 1.3, shockwave), Anim('stunned', 2.0, stunned),
-                  Anim('die', 1.6, die_with(False), fps=30), Anim('die_heavy', 1.2, die_with(True), fps=30)]
+                  Anim('die', 2.6, die_with(False), fps=30), Anim('die_heavy', 1.4, die_with(True), fps=30)]
 
 
 # ===================================================================== Dune Burrower (v1: from the sprite)
