@@ -374,7 +374,7 @@ func _start_death() -> void:
 			dist = clampf(from.distance_to(hitw.position) - 0.5, 0.0, dist)
 	_knock = dir * dist
 	if death_puff:
-		FX.burst(get_parent(), enemy.call("center") if enemy.has_method("center") else global_position,
+		FX.puffs(get_parent(), enemy.call("center") if enemy.has_method("center") else global_position,
 				death_dust, 30 if heavy else 20, 2.2, 0.22, -0.6, 1.2)
 
 
@@ -405,7 +405,7 @@ func _die_step(delta: float) -> void:
 		_thud = -1.0
 		var at := global_position
 		var r := 0.5 * maxf(_box.size.x, _box.size.z) * global_basis.get_scale().x
-		FX.burst(get_parent(), at + Vector3.UP * 0.15, death_dust, 22 if _knock.length() > ORDINARY_KNOCK + 0.01 else 14,
+		FX.puffs(get_parent(), at + Vector3.UP * 0.15, death_dust, 22 if _knock.length() > ORDINARY_KNOCK + 0.01 else 14,
 				2.4, 0.2, -5.0, 0.9)
 		FX.dust_ring(get_parent(), at, clampf(r * 0.8, 0.5, 1.6))
 	# the glow gutters out: a flicker as it fades
@@ -515,9 +515,9 @@ func _crumble_step() -> void:
 			var at := m.global_transform * (p[3] as Vector3)
 			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
 			if death_end == "dry":       # light flakes drifting down
-				FX.burst(get_parent(), at, death_dust, clampi(int(r * 18.0), 3, 14), 0.8, 0.07, -2.5, 1.0)
+				FX.debris(get_parent(), at, death_dust, clampi(int(r * 18.0), 3, 14), 0.8, 0.07, -2.5, 1.0)
 			else:                        # sand pouring out
-				FX.burst(get_parent(), at, death_dust, clampi(int(r * 26.0), 4, 18), 0.6, 0.08, -9.0, 0.8)
+				FX.debris(get_parent(), at, death_dust, clampi(int(r * 26.0), 4, 18), 0.6, 0.08, -9.0, 0.8)
 		var sc := 1.0 - u * u
 		var c: Vector3 = p[3]
 		var drop := (m.global_basis.inverse() * Vector3.DOWN) * (0.15 * u * u)
@@ -534,7 +534,7 @@ func _crumble_step() -> void:
 		_dust_t -= get_process_delta_time()
 		if sink > 0.0 and sink < 0.9 and _dust_t <= 0.0:
 			_dust_t = 0.25
-			FX.burst(get_parent(), _mound.global_position + Vector3.UP * h, death_dust, 6, 0.7, 0.08, -6.0, 0.5)
+			FX.debris(get_parent(), _mound.global_position + Vector3.UP * h, death_dust, 6, 0.7, 0.08, -6.0, 0.5)
 		if sink >= 1.0:
 			_mound.queue_free()
 			queue_free()
@@ -592,8 +592,9 @@ func _shatter_step(_delta: float) -> void:
 				Sfx.play_at("crumble_block", global_position, -4.0, 1.4)
 			var at := m.global_transform * (p[3] as Vector3)
 			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
-			FX.burst(get_parent(), at, SHATTER_COL, clampi(int(r * 14.0), 3, 10), 3.5, 0.07, -9.0, 0.6)
-			FX.burst(get_parent(), at, death_dust, clampi(int(r * 10.0), 2, 8), 1.2, 0.12, -1.5, 0.9)
+			FX.debris(get_parent(), at, SHATTER_COL, clampi(int(r * 14.0), 3, 10), 3.5, 0.07, -9.0, 0.6)   # crystal chips
+			FX.burst(get_parent(), at, SHATTER_COL.lightened(0.4), clampi(int(r * 5.0), 1, 4), 4.5, 0.1, -2.0, 0.3)   # glints
+			FX.puffs(get_parent(), at, death_dust, clampi(int(r * 6.0), 2, 6), 1.2, 0.14, -0.6, 0.9)
 		# fly out along its own line and fall, tumbling and shrinking into its own middle
 		var t := u * SHATTER_FLY
 		var travel: Vector3 = (p[5] as Vector3) * t + Vector3.DOWN * 4.0 * t * t
@@ -660,7 +661,7 @@ func _swallow_step(delta: float) -> void:
 		var at := Vector3(base.x, _floor_y, base.z)
 		var r := clampf(_radius() * (1.0 - 0.5 * u), 0.4, 1.6)
 		FX.dust_ring(get_parent(), at, r)
-		FX.burst(get_parent(), at + Vector3.UP * 0.1, death_dust, 8, 1.4, 0.14, -6.0, 0.6)
+		FX.debris(get_parent(), at + Vector3.UP * 0.1, death_dust, 8, 1.4, 0.14, -6.0, 0.6)
 	if u >= 1.0:
 		queue_free()
 
@@ -671,7 +672,7 @@ func _burst() -> void:
 	var at := global_position + Vector3.UP * maxf(_box.get_center().y * global_basis.get_scale().y, 0.3)
 	var lvl := get_parent()
 	if death_end == "spores":
-		FX.burst(lvl, at, death_dust, 40, 4.0, 0.3, -1.0, 1.3)
+		FX.puffs(lvl, at, death_dust, 40, 4.0, 0.3, -1.0, 1.3)
 		FX.burst(lvl, at, Color(0.85, 1.0, 0.6), 14, 6.0, 0.12, -4.0, 0.5)
 		Sfx.play_at("spore_puff", at, 3.0, 0.8)
 		if pop_damage > 0.0:
@@ -741,7 +742,7 @@ func _wake(delta: float) -> void:
 		return
 	_wake_t = 0.09
 	var at := _model.global_transform * wake_point
-	FX.burst(enemy.get_parent(), at + Vector3.UP * 0.1, wake_color, 5, 2.2, 0.13, -9.0, 0.45)
+	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.1, wake_color, 5, 2.2, 0.13, -9.0, 0.45)
 
 
 func _ground_speed() -> float:

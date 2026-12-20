@@ -371,7 +371,9 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
                 strength = max(m.emissive)
                 if strength > 1.0:
                     d["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}
-                if m.emissive_tex and m.tex is not None:
+                if getattr(m, "emissive_img", None) is not None:     # an emission map of its own
+                    d["emissiveTexture"] = {"index": tex_index(m.emissive_img)}
+                elif m.emissive_tex and m.tex is not None:
                     d["emissiveTexture"] = {"index": tex_index(m.tex)}
             if m.unlit:
                 d.setdefault("extensions", {})["KHR_materials_unlit"] = {}

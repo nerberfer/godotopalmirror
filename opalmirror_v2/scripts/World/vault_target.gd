@@ -67,5 +67,5 @@ func bash_break() -> void:
 	if kind != "crack" or _dead:
 		return
 	_dead = true
-	FX.burst(get_parent(), global_position, Color(0.6, 0.55, 0.5), 30, 4.5)
+	FX.debris(get_parent(), global_position, Color(0.6, 0.55, 0.5), 30, 4.5)
 	queue_free()

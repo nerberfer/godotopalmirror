@@ -115,7 +115,7 @@ func shatter(push: Vector3) -> void:
 		for k in 8:
 			corners.append(aabb.get_endpoint(k))
 		_bodies.append([mi, v, w, corners])
-	FX.burst(parent, mid, CLAY, 10, 2.2)
+	FX.debris(parent, mid, CLAY, 10, 2.2)
 	var sfx := get_node_or_null("/root/Sfx")       # (not named: QA scripts run before autoloads)
 	if sfx:
 		sfx.play_at("breakable_smash", mid)

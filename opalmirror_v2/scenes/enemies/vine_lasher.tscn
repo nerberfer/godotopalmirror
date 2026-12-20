@@ -11,6 +11,8 @@
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_slam.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_snare.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/vine_lasher.glb" id="m_glb"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.6
@@ -83,3 +85,18 @@ weight = 2.0
 windup = 1.1
 damage_mult = 0.3
 return_state = "EnemyKite"
+origin_height = 2.05
+origin_forward = 0.9
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "idle", "lash": "lash", "snare": "snare", "stunned": "stunned"}
+strike_at = {"lash": 0.85, "snare": 1.1}
+forward = Vector3(0, 0, 1)
+face_travel = false
+turn_speed = 3.0
+death_knock = 0.2
+death_thud = 1.35
+death_dust = Color(0.36, 0.28, 0.2, 1)
+death_end = "swallow"

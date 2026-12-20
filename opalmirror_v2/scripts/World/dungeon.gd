@@ -1662,14 +1662,8 @@ func _vent(at: Vector3, vy: float) -> void:
 	p.gravity = Vector3.ZERO
 	p.initial_velocity_min = 3.5
 	p.initial_velocity_max = 5.0
-	var pm := SphereMesh.new()
-	pm.radius = 0.05
-	pm.height = 0.1
-	var pmat := StandardMaterial3D.new()
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.albedo_color = col
-	pm.material = pmat
-	p.mesh = pm
+	FX.shape(p, FX.STREAK, 0.12)           # updraft streaks
+	p.color = col
 	area.add_child(p)
 	var light := OmniLight3D.new()
 	light.light_color = col

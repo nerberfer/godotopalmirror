@@ -150,7 +150,7 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			p.get_tree().create_timer(0.35).timeout.connect(func():
 				if not is_instance_valid(p):
 					return
-				FX.burst(p.get_parent(), at + Vector3.UP * 0.3, col, 22, 5.0)
+				FX.debris(p.get_parent(), at + Vector3.UP * 0.3, col, 22, 5.0)
 				FX.dust_ring(p.get_parent(), at + Vector3.UP * 0.05, STONE_RADIUS)
 				smash_near(p.get_tree(), at, STONE_RADIUS)
 				for node in p.get_tree().get_nodes_in_group("Enemy"):
