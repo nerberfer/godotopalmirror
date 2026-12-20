@@ -20,10 +20,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                off as the bolt fires.
   sentry_beam_charge  the Sand Sentry's beam wind-up (1.6 s): a low hum that swells and brightens
                with the eye's glow, a fast tremolo in the last third, cut as the arc releases.
-  spore_seekers  the Spore Puffer's seeker wind-up (WIND_STD 1.2 s; Drayton, Dec 20 2026): a wet
+  spore_web  the Spore Puffer's web wind-up (WIND_STD 1.2 s; Drayton, Dec 20 2026): a wet
                gurgle that inflates, bubbles speeding up, under a rising airy whistle, cut as it spits.
-  seeker_launch  the seekers leaving the mouth: three soft wet pops and an airy fwip (0.45 s).
-  seeker_pop   a seeker popped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
+  web_launch   the web's spores leaving the mouth: three soft wet pops and an airy fwip (0.45 s).
+  web_snap     the web snapped by a dash, a swing or a wall: a bright glassy pop with a sparkle (0.35 s).
 """
 import os
 import wave
@@ -231,7 +231,7 @@ def sentry_beam_charge(length: float = 1.6) -> np.ndarray:
     return (hum * trem + hiss) * env
 
 
-def spore_seekers(length: float = 1.2) -> np.ndarray:
+def spore_web(length: float = 1.2) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     u = t / length
     rng = np.random.default_rng(31)
@@ -261,7 +261,7 @@ def spore_seekers(length: float = 1.2) -> np.ndarray:
     return (x + gurgle + whistle) * env
 
 
-def seeker_launch(length: float = 0.45) -> np.ndarray:
+def web_launch(length: float = 0.45) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(32)
     x = np.zeros(t.size)
@@ -278,7 +278,7 @@ def seeker_launch(length: float = 0.45) -> np.ndarray:
     return (x + fwip) * env
 
 
-def seeker_pop(length: float = 0.35) -> np.ndarray:
+def web_snap(length: float = 0.35) -> np.ndarray:
     t = np.arange(int(SR * length)) / SR
     rng = np.random.default_rng(33)
     # glassy pop: a quick bright tap plus two ringing partials, then a sparkle of high blips
@@ -309,7 +309,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
-    for name in ("spore_seekers", "seeker_launch", "seeker_pop"):
+    for name in ("spore_web", "web_launch", "web_snap"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
