@@ -35,6 +35,8 @@ class_name EnemyModel
 ## Meshes (names, "Prefix*" or "*") to outline that the model's builder left without one (Outline.apply).
 @export var outline_add: Array[String] = []
 @export var turn_speed := 5.0
+## Top turning speed in rad/s (0: none), for heavy enemies you can circle round (the Geodeback).
+@export var max_turn := 0.0
 ## Seconds to blend from one clip into the next.
 @export var blend_time := 0.12
 ## Clips to swap while the enemy is travelling, e.g. {"idle": "slither"}: the game plays one anim ("walk") whether
@@ -767,7 +769,13 @@ func _face(snap: bool, delta: float) -> void:
 		return
 	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
 	var r := _model.rotation
-	r.y = want if snap else lerp_angle(r.y, want, clampf(turn_speed * delta, 0.0, 1.0))
+	if snap:
+		r.y = want
+	else:
+		var to := lerp_angle(r.y, want, clampf(turn_speed * delta, 0.0, 1.0))
+		if max_turn > 0.0:
+			to = r.y + clampf(angle_difference(r.y, to), -max_turn * delta, max_turn * delta)
+		r.y = to
 	_model.rotation = r
 
 

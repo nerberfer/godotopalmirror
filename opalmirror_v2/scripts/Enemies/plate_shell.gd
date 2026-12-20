@@ -7,7 +7,9 @@ extends Node
 ## once its toughness runs out it breaks off and bares the glowing heart on that side, and hits from that side
 ## reach the body in full. A child of the Enemy; `Enemy.take_hit` asks `absorb` first.
 ## Damage over time (burn, poison, siphon) doesn't come through take_hit, so it isn't stopped by the plates.
-## First pass: plates don't grow back yet, and the numbers are first guesses for playtest.
+## Guarding (Drayton, Dec 20 2026, picked "turn a whole plate to you"): once a plate is gone, it keeps an intact
+## plate toward you (`guard`, setting the model's `forward`), turning no faster than the model's `max_turn`, so you
+## dash or slide round to its bare side. First pass: plates don't grow back, the numbers are first guesses.
 
 ## Wedges round the shell; must match the model's plates.
 @export var plates := 8
@@ -42,6 +44,38 @@ func _part(nm: String) -> Node3D:
 	if m and is_instance_valid(m) and m.get("_model") != null:
 		return (m.get("_model") as Node).find_child(nm, true, false) as Node3D
 	return null
+
+
+func _process(_delta: float) -> void:
+	guard()
+
+
+## Which plate it turns toward you: the front while all hold; otherwise the intact plate nearest the one facing
+## you now (so it turns as little as it can), then nearest the front.
+func guard() -> void:
+	var m = enemy.model
+	if m == null or not is_instance_valid(m) or enemy.player == null or not is_instance_valid(enemy.player):
+		return
+	if hp.is_empty():
+		_setup()
+	var want := 0
+	if broken_count() > 0 and broken_count() < plates:
+		var facing := plate_toward(enemy.player.global_position)
+		var best := 1 << 20
+		for i in plates:
+			if not intact(i):
+				continue
+			var score := _steps(i, facing) * 10 + _steps(i, 0)
+			if score < best:
+				best = score
+				want = i
+	var a := TAU * float(want) / float(plates)
+	m.set("forward", Vector3(sin(a), 0.0, cos(a)))
+
+
+func _steps(a: int, b: int) -> int:
+	var d := absi(a - b) % plates
+	return mini(d, plates - d)
 
 
 func _setup() -> void:
