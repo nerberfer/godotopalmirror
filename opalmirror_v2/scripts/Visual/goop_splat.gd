@@ -13,7 +13,7 @@ const SKIN := Color(0.4, 0.46, 0.22)
 
 var _floor := 0.0
 var _t := 0.0
-var _blobs: Array = []         # [mesh, velocity, landed, splat scale]
+var _blobs: Array = []         # [mesh, velocity, landed, splat scale, floor y here (local)]
 var _puddle: MeshInstance3D
 var _puddle_r := 1.0
 
@@ -67,7 +67,7 @@ func _start(height: float, radius: float, blobs: int, puddle: bool) -> void:
 		mi.position = Vector3(cos(a), 0.0, sin(a)) * radius * 0.3 + Vector3.UP * maxf(height, 0.3)
 		var splat := Vector3(randf_range(1.6, 2.4), 0.22, randf_range(1.6, 2.4)) if puddle \
 				else Vector3(randf_range(1.2, 1.5), 0.45, randf_range(1.2, 1.5))
-		_blobs.append([mi, Vector3(cos(a) * out, randf_range(1.5, 4.0), sin(a) * out), false, splat])
+		_blobs.append([mi, Vector3(cos(a) * out, randf_range(1.5, 4.0), sin(a) * out), false, splat, 0.0])
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -86,16 +86,29 @@ func _process(delta: float) -> void:
 			var v: Vector3 = b[1]
 			var up := Vector3.RIGHT if absf(v.normalized().y) > 0.98 else Vector3.UP
 			mi.basis = Basis.looking_at(v.normalized(), up).scaled_local(Vector3(0.7, 0.7, 1.0 + 0.15 * v.length()))   # drawn out in flight
-			if mi.position.y <= 0.02 and b[1].y < 0.0:
+			if mi.position.y <= b[4] + 0.02 and b[1].y < 0.0:
+				# the real floor here: a step catches it, past a ledge it falls on (never left hanging in the air)
+				var fy: float = b[4]
+				var at := global_position + Vector3(mi.position.x, fy, mi.position.z)
+				var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.6, at + Vector3.DOWN * 4.0, 1)
+				var hit := get_world_3d().direct_space_state.intersect_ray(q)
+				if hit.is_empty():
+					b[4] = fy - 50.0
+					continue
+				var y: float = hit.position.y - global_position.y
+				if y < fy - 0.05:
+					b[4] = y
+					continue
+				b[4] = y
 				b[2] = true
-				mi.position.y = 0.0
+				mi.position.y = y
 				mi.basis = Basis.IDENTITY
 				mi.scale = b[3]
 			continue
 		# splatted: flat on the floor, then sinking into it as it seeps away
 		var r: float = (mi.mesh as SphereMesh).radius
 		mi.scale.y = b[3].y * (1.0 - 0.8 * seep)
-		mi.position.y = -r * mi.scale.y * 1.2 * seep
+		mi.position.y = b[4] - r * mi.scale.y * 1.2 * seep
 		mi.scale.x = b[3].x * (1.0 + 0.2 * seep)
 		mi.scale.z = b[3].z * (1.0 + 0.2 * seep)
 	if seep >= 1.0:

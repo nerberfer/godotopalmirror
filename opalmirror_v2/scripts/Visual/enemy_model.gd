@@ -293,6 +293,9 @@ func _ready() -> void:
 		for i in src.mesh.get_surface_count():
 			copy.set_surface_override_material(i, src.get_active_material(i))
 		copy.cast_shadow = src.cast_shadow
+		var line := src.get_node_or_null(Outline.NODE_NAME)
+		if line:
+			copy.add_child(line.duplicate())            # its outline goes with it (the Sentry's rubble)
 		enemy.add_child.call_deferred(copy)
 		src.visible = false
 		_ground.append([src, copy])
@@ -725,27 +728,10 @@ func _shatter_step(_delta: float) -> void:
 		queue_free()
 
 
-## A heap of sand (unit radius and height, base at its origin), speckled so it doesn't read as a flat disc.
+## A heap of sand (unit radius and height, base at its origin): uneven, lumpy, spilling out (SandHeap).
 func _make_mound() -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 1.0
-	sm.is_hemisphere = true
-	sm.radial_segments = 14
-	sm.rings = 5
-	var img := Image.create(16, 16, false, Image.FORMAT_RGB8)
-	for y in 16:
-		for x in 16:
-			var k := 0.82 + 0.26 * randf()
-			img.set_pixel(x, y, Color(death_dust.r * k, death_dust.g * k, death_dust.b * k))
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	mat.roughness = 1.0
-	sm.material = mat
-	mi.mesh = sm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := SandHeap.make(death_dust)
+	mi.rotation.y = randf() * TAU
 	return mi
 
 
@@ -774,9 +760,9 @@ func _swallow_step(delta: float) -> void:
 		var r := clampf(_radius() * 0.6, 0.6, 1.3)
 		var grow := clampf(u / 0.35, 0.0, 1.0)
 		var flat := clampf((u - 0.6) / 0.4, 0.0, 1.0)
-		var churn := 1.0 + 0.06 * sin(_end * 23.0) * (1.0 - flat)
-		_mound.scale = Vector3(r * (0.5 + 0.5 * grow) * churn, maxf(0.4 * r * grow * (1.0 - flat), 0.001), r * (0.5 + 0.5 * grow) / churn)
-		_mound.rotate_y(delta * 2.0 * (1.0 - flat))
+		# the sand drains in toward the hole (ripples running inward), then settles flat
+		SandHeap.set_churn(_mound, grow * (1.0 - flat))
+		_mound.scale = Vector3(r * (0.5 + 0.5 * grow), maxf(0.4 * r * grow * (1.0 - flat * flat), 0.001), r * (0.5 + 0.5 * grow))
 	if u >= 1.0:
 		if _mound:
 			_mound.queue_free()

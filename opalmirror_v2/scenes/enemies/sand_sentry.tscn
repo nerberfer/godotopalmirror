@@ -116,3 +116,4 @@ death_thud = 0.9
 death_thud_heavy = 0.5
 death_dust = Color(0.78, 0.6, 0.48, 1)
 death_end = "sand"
+ground_parts = Array[String](["Rubble", "Pool"])
