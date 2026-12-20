@@ -79,12 +79,24 @@ BUD_ROOT_S = 0.28             # where the bud's branch leaves the stalk
 BUD_AT = np.array([0.74, 1.08, 0.08])
 BUD_R = 0.13
 MOUND = (0.82, 0.36, 0.78)    # the dirt mound's radii
+# Thorn hydra (Drayton, Dec 20 2026: "kind of just a boring piranha plant", and stepping back beat the whip): two long
+# whip vines, each ending in a lesser trap, grow from the front of the mound. Bound straight out along VINE_AZ; every
+# clip bends them (vine_pose), the rest pose coiled on the floor.
+VINE_AZ = (38.0, -38.0)       # W0 on the right (+X), W1 on the left
+VINE_ROOT = 0.6               # out from the middle, at the mound's edge
+VINE_Y = 0.22
+VINE_N = 10                   # joints W<v>_0 .. W<v>_9
+VINE_SEG = 0.52               # between joints: 5.2 m of vine, then the head
+VINE_R = (0.11, 0.05)
+HEAD_SCALE = 0.42             # the lesser traps, as a share of the main one (about 0.5 m long)
+HEAD_OPEN = 14.0              # their rest opening, degrees each lobe
 # The High-low whip (AbVineWhip mirrors these): wind low, sweep low (jump it), rear, snap high (duck it), bite the floor
 W_LOW = 1.2                   # low wind-up (WIND_STD)
 W_SWEEP = 0.42                # each sweep
 W_HIGH = 0.9                  # from the low sweep's end to the high one's start (WIND_QUICK)
 W_BITE = 0.15                 # the high sweep's end to the jaws in the soil
 W_HALF = 75.0                 # each sweep runs from W_HALF degrees on one side to W_HALF on the other
+L_STRIKE = 1.2               # the Latch's wind-up (AbVineLatch: WIND_STD); the vine thrusts out here
 
 
 def px_to_m(x, y):
@@ -387,8 +399,94 @@ def build_spines(B, ry, m_spine, jw, to_world):
                  u_side=0.375, u_tip=0.875)
 
 
+# ===================================================================== leaves, moss, lesser traps
+def leaf_texture(base=('2e3620', '3e4318', '515122', '616328', '80853e'), rib='a7a348', seed=0, w=16, h=48):
+    """A leaf: dark edges to a lighter middle, a pale midrib, side veins running out toward the tip."""
+    rng = np.random.default_rng(seed)
+    cols = [hexc(c) for c in base]
+    t = np.zeros((h, w, 3))
+    for y in range(h):
+        for x in range(w):
+            d = abs((x + 0.5) / w - 0.5) * 2                    # 0 middle, 1 edge
+            k = int(min(len(cols) - 1, max(0, (1 - d) * (len(cols) - 0.2) + rng.uniform(-0.4, 0.4))))
+            c = cols[k]
+            vy = (y + d * 6) % 7                                 # side veins slanting toward the tip
+            if vy < 1.0 and d < 0.85:
+                c = (c + hexc(rib)) / 2
+            if d < 0.13:
+                c = hexc(rib)
+            t[h - 1 - y, x] = c
+    return Image.fromarray(np.dstack([t, np.full((h, w), 255.0)]).astype(np.uint8), 'RGBA')
+
+
+def frame(out, up=(0, 1.0, 0)):
+    out = np.asarray(out, float)
+    out /= np.linalg.norm(out)
+    up = np.asarray(up, float)
+    side = np.cross(up, out)
+    if np.linalg.norm(side) < 1e-4:
+        side = np.cross([1.0, 0, 0], out)
+    side /= np.linalg.norm(side)
+    return out, side, np.cross(out, side)
+
+
+def leaf(B, mat, base, out, length, width, jw, lift=0.25, droop=0.6, curl=0.15, twist=0.0, up=(0, 1.0, 0), frill=0.12):
+    """A broad, serrated leaf: rises from `base` along `out`, arches and droops at the tip, cupped along its midrib."""
+    o, side, u = frame(out, up)
+    if twist:
+        c, s_ = math.cos(twist), math.sin(twist)
+        side, u = side * c + u * s_, u * c - side * s_
+    nL, nW = 10, 4
+
+    def pt(s, x):
+        w = width * math.sin(math.pi * min(1.0, s * 1.08)) ** 0.75 * (1 + frill * math.sin(s * 38))
+        h = length * (lift * s - droop * s * s) + curl * width * (1 - x * x)
+        return np.asarray(base, float) + o * length * s + side * w * x + u * h
+    below = np.asarray(base, float) - u * 50
+    for i in range(nL):
+        for k in range(nW):
+            s0, s1 = i / nL, (i + 1) / nL
+            x0, x1 = -1 + 2 * k / nW, -1 + 2 * (k + 1) / nW
+            A, Bq, C, D = pt(s0, x0), pt(s0, x1), pt(s1, x1), pt(s1, x0)
+            ua, ub, uc, ud = ((x0 + 1) / 2, s0), ((x1 + 1) / 2, s0), ((x1 + 1) / 2, s1), ((x0 + 1) / 2, s1)
+            B.tri(mat, A, Bq, C, ua, ub, uc, jw, jw, jw, outward_from=below)
+            B.tri(mat, A, C, D, ua, uc, ud, jw, jw, jw, outward_from=below)
+
+
+def moss(B, mat, centre, rx, rz, y0, jw, n=26, seed=4):
+    rng = np.random.default_rng(seed)
+    for _ in range(n):
+        a = rng.uniform(0, math.tau)
+        r = math.sqrt(rng.uniform(0.15, 1.0))
+        x, z = rx * r * math.sin(a), rz * r * math.cos(a)
+        y = y0 * math.sqrt(max(0.0, 1 - r * r)) - 0.02
+        sphere(B, mat, np.asarray(centre) + np.array([x, y, z]), rng.uniform(0.05, 0.1), jw,
+               lambda p: (rng.uniform(0.1, 0.9), 0.5), segs=6, rings=4, squash=(1.2, 0.45, 1.2))
+
+
+def mini_trap(B, ctx, tip, d, scale, jw, open_deg=22.0, jw_lo=None):
+    """A small snapping trap at a vine's tip: the main trap's lobes and teeth, shrunk, opening along `d`."""
+    d = np.asarray(d, float) / np.linalg.norm(d)
+    x = np.cross([0, 1.0, 0], d)
+    x /= np.linalg.norm(x)
+    y = np.cross(d, x)
+    M = np.column_stack([x, y, d])
+    base = np.asarray(tip, float)
+
+    def fn(op):
+        R = rotx(op)
+        return lambda p: base + M @ (scale * (R @ (np.asarray(p, float) - np.array([0, 0, 0.0]))))
+    up_w, lo_w = fn(-open_deg), fn(open_deg)
+    build_lobe(B, 1, RY_UP, ctx['m_up'], UPPER_SRC, ctx['up_tex'], ctx['m_maw'], jw, up_w)
+    build_lobe(B, -1, RY_LO, ctx['m_lo'], LOWER_SRC, ctx['lo_tex'], ctx['m_maw'], jw_lo or jw, lo_w)
+    build_teeth(B, 1, RY_UP, 9, ctx['m_tooth'], jw, up_w, 0.0)
+    build_teeth(B, -1, RY_LO, 8, ctx['m_tooth'], jw_lo or jw, lo_w, 0.5)
+
+
+
 # ===================================================================== the model
-def vine_lasher():
+def vine_lasher(extra=None):
+    """`extra(B, J, ctx)`: adds parts before the mesh is bound (vine_concepts.py)."""
     a = load_frame()
     up_tex = skin_texture(a, UPPER_SRC)
     lo_tex = skin_texture(a, LOWER_SRC)
@@ -453,6 +551,22 @@ def vine_lasher():
             parent, prev = nd, p
         legs.append(chain)
         order += chain
+    # the whip vines
+    vine_dirs = []
+    for v, az in enumerate(VINE_AZ):
+        a_ = math.radians(az)
+        d = np.array([math.sin(a_), 0.0, math.cos(a_)])
+        base = d * VINE_ROOT + np.array([0, VINE_Y, 0])
+        vine_dirs.append((base, d))
+        parent, prev = rootj, np.zeros(3)
+        for k in range(VINE_N):
+            p = base + d * VINE_SEG * k
+            nd = parent.add(Node('W%d_%d' % (v, k), t=p - prev))
+            order.append(nd)
+            parent, prev = nd, p
+        tip = base + d * VINE_SEG * (VINE_N - 1)
+        order.append(parent.add(Node('W%dU' % v)))
+        order.append(parent.add(Node('W%dL' % v)))
     J = {nd.name: i for i, nd in enumerate(order)}
 
     # ---- the trap: the lobes are built at their rest opening, the trap tipped down, in the model's frame
@@ -517,8 +631,59 @@ def vine_lasher():
             cone(B, m_spine, p + up / np.linalg.norm(up) * lr(s) * 0.7, up, 0.03, 0.1,
                  chain_weights(s, LEG_SEGS, cj, J['Root']), sides=4, twist=k + i, u_side=0.375, u_tip=0.875)
 
-    # ---- the mound: a lumpy dome of soil
+    # ---- the whip vines: barbed, leafy, a lesser trap on each
+    m_leaf = Material('leaf', tex=leaf_texture(seed=1), double=True)
+    m_moss = Material('moss', tex=solid_texture(['3e4318', '515122', '616328', '80853e']))
+    m_vine = Material('whip_vine', tex=bark_texture(11))
+    m_thorn = Material('thorn', tex=solid_texture(['3a2c22', '5a4632', 'c8bb9d', 'e0d6bd']))
+    ctx_trap = dict(m_up=m_up, m_lo=m_lo, up_tex=up_tex, lo_tex=lo_tex, m_maw=m_maw, m_tooth=m_tooth)
+    vsegs = [k / (VINE_N - 1) for k in range(VINE_N - 1)]
+    for v, (base, d) in enumerate(vine_dirs):
+        chain = [J['W%d_%d' % (v, k)] for k in range(VINE_N)]
+        tip = base + d * VINE_SEG * (VINE_N - 1)
+        at = curve([base, (base + tip) / 2, tip])
+        side = np.cross([0, 1.0, 0], d)
+
+        def vr(s_):
+            return VINE_R[0] + (VINE_R[1] - VINE_R[0]) * s_ + 0.05 * max(0.0, 1 - s_ / 0.05)
+        build_tube(B, m_vine, at, vr, vsegs, chain[:-1], J['Root'], n_len=60, sides=8, side_hint=side)
+        rng = np.random.default_rng(40 + v)
+        n = 16
+        for k in range(n):                                    # hooked thorns, pointing back toward the root
+            s_ = (k + 0.6) / (n + 0.5)
+            p = at(s_)
+            a = k * 2.1 + v
+            up = np.array([0, 1.0, 0])
+            out = math.cos(a) * side + math.sin(a) * up
+            jw = chain_weights(s_ * (VINE_N - 1) / (VINE_N - 1), vsegs, chain[:-1], J['Root'])
+            cone(B, m_thorn, p + out * vr(s_) * 0.8, out - d * 0.6, 0.033, 0.12 + 0.05 * (1 - s_), jw, sides=4,
+                 twist=k, u_side=0.375, u_tip=0.875)
+            if k % 4 == 1:                                    # leaf tufts
+                leaf(B, m_leaf, p + out * vr(s_), out + d * 0.8, 0.36, 0.11, jw, lift=0.4, droop=0.8)
+        # the lesser trap, hinged at the tip joint (a collar of leaves where it meets the vine)
+        jt = {J['W%d_%d' % (v, VINE_N - 1)]: 1.0}
+        mini_trap(B, ctx_trap, tip, d, HEAD_SCALE, {J['W%dU' % v]: 1.0}, HEAD_OPEN, jw_lo={J['W%dL' % v]: 1.0})
+        for k in range(5):
+            a = k * math.tau / 5 + 0.3
+            out = math.cos(a) * side + math.sin(a) * np.array([0, 1.0, 0])
+            leaf(B, m_leaf, tip - d * 0.05 + out * 0.05, out - d * 0.7, 0.22, 0.08, jt, lift=0.2, droop=0.3)
+
+    # ---- detail round the base: broad leaves between the root legs, moss on the mound, leaves up the stalk
     jr = {J['Root']: 1.0}
+    rng = np.random.default_rng(5)
+    for az in (0, 108, 180, 250, 310):
+        a_ = math.radians(az + rng.uniform(-10, 10))
+        out = np.array([math.sin(a_), 0.0, math.cos(a_)])
+        leaf(B, m_leaf, out * 0.35 + np.array([0, 0.3, 0]), out + np.array([0, 0.25, 0]), rng.uniform(1.0, 1.25),
+             rng.uniform(0.28, 0.34), jr, lift=0.45, droop=0.75, twist=rng.uniform(-0.3, 0.3))
+    moss(B, m_moss, (0, 0, 0), MOUND[0], MOUND[2], MOUND[1], jr, seed=6)
+    for k, s_ in enumerate((0.3, 0.52, 0.7)):
+        p = stalk_at(s_)
+        a = k * 2.3 + 0.6
+        leaf(B, m_leaf, p, np.array([math.sin(a), 0.35, math.cos(a)]), 0.55, 0.16,
+             chain_weights(s_, STALK_SEGS, sj, J['Root']), lift=0.5, droop=0.9)
+
+    # ---- the mound: a lumpy dome of soil
     mx, my, mz = MOUND
     na, nr = 28, 8
     noise = np.random.default_rng(21).uniform(-1, 1, (nr + 1, na))
@@ -538,6 +703,10 @@ def vine_lasher():
                 B.tri(m_dirt, A, Bp, C, uv(A), uv(Bp), uv(C), jr, jr, jr, outward_from=(0, -0.3, 0))
             B.tri(m_dirt, A, C, D, uv(A), uv(C), uv(D), jr, jr, jr, outward_from=(0, -0.3, 0))
 
+    if extra is not None:
+        extra(B, J, dict(stalk_at=stalk_at, pitch=pitch, m_stalk=m_stalk, m_spine=m_spine, m_leg=m_leg,
+                         m_dirt=m_dirt, m_maw=m_maw, m_up=m_up, m_lo=m_lo, up_tex=up_tex,
+                         lo_tex=lo_tex, m_tooth=m_tooth, leg_paths=leg_paths, root=root, rootj=rootj, order=order))
     mesh.binder = B.binder()
     root.add(Node('VineLasherMesh', mesh, skin=order))
     tris = len(B.tag_p) // 3
@@ -581,6 +750,63 @@ def vine_lasher():
         return {'B0': {'Q': qaxis((0, 0, 1), k * 6 * math.sin(math.tau * t / 2.0) + extra)},
                 'B1': {'Q': qaxis((1, 0, 0), k * 8 * math.sin(math.tau * t / 2.0 + 1.0))}}
 
+
+    # ---- the whip vines. A vine pose: per joint `inward` (degrees toward the middle line, mirrored per vine), `pitch`
+    # (up +), `world` (yaw added as is, + toward +X), `base` (yaw of the whole vine at its root) and `jaw` (the lesser
+    # trap's opening past its rest, - shut)
+    def vp(inward=None, pitch=None, world=None, base=0.0, jaw=0.0):
+        z = [0.0] * VINE_N
+        return dict(inward=list(inward or z), pitch=list(pitch or z), world=list(world or z), base=base, jaw=jaw)
+
+    def vmix(a, b, k):
+        return dict((key, [x + (y - x) * k for x, y in zip(a[key], b[key])] if isinstance(a[key], list)
+                     else a[key] + (b[key] - a[key]) * k) for key in a)
+
+    def vine_q(v, pose):
+        az = math.radians(VINE_AZ[v])
+        d = np.array([math.sin(az), 0.0, math.cos(az)])
+        ax = np.cross([0, 1.0, 0], d)
+        ax /= np.linalg.norm(ax)
+        sgn = -1.0 if v == 0 else 1.0
+        o = {}
+        for k in range(VINE_N):
+            yw = sgn * pose['inward'][k] + pose['world'][k] + (pose['base'] if k == 0 else 0.0)
+            o['W%d_%d' % (v, k)] = {'Q': qmul(qaxis((0, 1, 0), yw), qaxis(ax, -pose['pitch'][k]))}
+        o['W%dU' % v] = {'Q': qaxis(ax, -pose['jaw'])}
+        o['W%dL' % v] = {'Q': qaxis(ax, pose['jaw'])}
+        return o
+
+    def vines(p0, p1):
+        return merge(vine_q(0, p0), vine_q(1, p1))
+
+    COIL = vp([-25, -35, -30, -5, 30, 50, 50, 25, -20, -25], [-14, 14, 0, 0, 0, 0, 0, 22, 25, -22])
+
+    def coil(t, v, amp=1.0, jaw_snap=0.0):
+        """Coiled at its side, head up and watching, a slow slither running down it, the jaws working."""
+        ph = v * 1.7
+        w = math.tau * t / 4.0
+        p = vp([c + amp * 6 * math.sin(w * 2 - 0.7 * k + ph) for k, c in enumerate(COIL['inward'])],
+               [c + amp * (4 * math.sin(w * 2 + ph + 1) if k >= 7 else 0) for k, c in enumerate(COIL['pitch'])],
+               jaw=amp * (4 + 4 * math.sin(w * 3 + ph)) - jaw_snap)
+        return p
+
+    def v_low(az, v, lag=0.0, jaw=-HEAD_OPEN):
+        return vp(None, [-10, 10, 0, 0, 0, 0, 0, 0, 3, 6], [lag * 2 * (k + 1) / (VINE_N * (VINE_N + 1)) for k in range(VINE_N)],
+                  az - VINE_AZ[v], jaw)
+
+    def v_high(az, v, lag=0.0, jaw=24.0):
+        return vp(None, [75, -20, -20, -20, -15, 0, 0, 0, 0, 0], [lag * 2 * (k + 1) / (VINE_N * (VINE_N + 1)) for k in range(VINE_N)],
+                  az - VINE_AZ[v], jaw)
+
+    def v_rear(az, v, jaw=30.0, shake=0.0):
+        return vp([0, 0, 0, shake, -shake, shake, 0, 0, 0, 0], [80, 10, 0, -15, -25, -30, -30, -25, -15, 10], None,
+                  az - VINE_AZ[v], jaw)
+
+    def v_bite(v, jaw=-HEAD_OPEN, tug=0.0):
+        az = 8.0 if v == 0 else -8.0
+        return vp(None, [45 - 4 * tug, -5 - 2 * tug, -8, -10, -12, -14 + 3 * tug, -16 + 3 * tug, -18 + 4 * tug, -25, -20],
+                  None, az - VINE_AZ[v], jaw)
+
     def idle(t):                    # 4 s loop: a slow sway rising up the stalk, the trap breathing, one hungry snap
         L = 4.0
         w = math.tau * t / L
@@ -591,31 +817,17 @@ def vine_lasher():
         gape = bump(t, 2.75, 3.4)
         o = merge(stalk_pose(fwd, sid), jaws(breathe - 14 * snap + 4 * gape, 3 * math.sin(w + 0.3) - 4 * snap,
                                               4 * math.sin(w * 0.5 * 2)),
-                  legs_pose(0, 0, t, 1.0), bud_pose(t))
+                  legs_pose(0, 0, t, 1.0), bud_pose(t), vines(coil(t, 0), coil(t, 1)))
         return o
-
-    def snare(t):                   # the vine leaves the mouth at 1.1 s: it draws back and the trap gapes wide toward you,
-        #                             thrusts forward as the vine shoots out of the mouth, then reels it in hard
-        draw = ease(ramp(t, 0.0, 0.9))
-        thrust = ease(ramp(t, 1.0, 1.12))
-        reel = ease(ramp(t, 1.25, 1.65))
-        rest = ease(ramp(t, 1.7, 2.1))
-        pre = draw * (1 - thrust)
-        fwd_k = thrust * (1 - reel)
-        pull = reel * (1 - rest)
-        shiver = 0.7 * math.sin(t * 60) * ramp(t, 0.6, 1.0) * (1 - thrust)
-        fwd = [-3 * pre + 5 * fwd_k - 6 * pull, -8 * pre + 16 * fwd_k - 10 * pull, -10 * pre + 8 * fwd_k - 12 * pull,
-               -6 * pre - 6 * fwd_k - 8 * pull + shiver, 4 * pre - 8 * fwd_k - 4 * pull]
-        open_ = 38 * pre + 30 * fwd_k + 20 * pull * (1 - rest)
-        return merge(stalk_pose(fwd, [0, 0, 0, 0, 0]), jaws(open_, 8 * pre - 2 * fwd_k - 10 * pull, 0, shiver),
-                     legs_pose(0.6 * pre + 1.0 * pull, 0, t), bud_pose(t, 0.5))
 
     def stunned(t):                 # 1.6 s loop: the stalk sags and lolls, the trap hangs slack and open
         w = math.tau * t / 1.6
         fwd = [4, 10 + 2 * math.sin(w), 14 + 3 * math.sin(w - 0.6), 10 + 3 * math.sin(w - 1.2), 12]
         sid = [3 * math.sin(w), 6 * math.sin(w - 0.4), 6 * math.sin(w - 0.8), 4 * math.sin(w - 1.2), 2]
         return merge(stalk_pose(fwd, sid), jaws(10 + 4 * math.sin(w * 2), 14, 6 * math.sin(w), 0),
-                     legs_pose(0.4, 0, t), bud_pose(t, 0.3, 10))
+                     legs_pose(0.4, 0, t), bud_pose(t, 0.3, 10),
+                     vines(vmix(coil(t, 0, 0.3), v_low(VINE_AZ[0] + 15, 0, jaw=10), 0.5),
+                           vmix(coil(t, 1, 0.3), v_low(VINE_AZ[1] - 15, 1, jaw=10), 0.5)))
 
     def die(t):                     # 2.2 s: a spasm and a last snap, then it wilts: the stalk folds over in stages, the trap
         #                             flopping onto the floor in front, jaws slack; the legs curl in like a dead spider's
@@ -631,79 +843,105 @@ def vine_lasher():
         sid = [0, 6 * wilt1, 10 * wilt1 + 4 * wilt2, 5 * wilt2, 0]
         open_ = -(REST_OPEN + 1) * snap + 16 * ease(ramp(t, 0.6, 1.3)) - 4 * thud
         return merge(stalk_pose(fwd, sid), jaws(open_, -10 * spasm + 20 * wilt2, 0, 0),
-                     legs_pose(-0.5 * spasm, curl, t), bud_pose(t, 0.2, 40 * wilt1))
+                     legs_pose(-0.5 * spasm, curl, t), bud_pose(t, 0.2, 40 * wilt1),
+                     vines(*[vmix(vmix(coil(t, v), v_rear(VINE_AZ[v], v, jaw=34), spasm),
+                                  v_low(VINE_AZ[v] + (25 if v == 0 else -25), v, jaw=8), ease(ramp(t, 0.35, 1.1)))
+                             for v in (0, 1)]))
 
-    # ---- the High-low whip. Yaw comes from S0's twist: + turns the trap toward +X, as the game's sweep angle does
-    LOW = ([60, 28, 15, -22, -22], -22)          # trap centre 0.45 m up, 2.3 m out: the jaws skim the floor
-    COIL = ([38, 18, 8, -14, -12], -14)          # wound low to one side, drawn in
-    REAR = ([18, 0, -10, -10, 8], -30)           # reared up over the far side, gaping, 2.4 m up
-    HIGH = ([32, 24, 12, -26, -26], -20)         # trap centre 1.8 m up, 2.3 m out: head height, level
-    BITE = ([45, 32, 22, -5, -10], -20)          # jaws buried in the soil 1.9 m in front
+    # ---- the High-low whip, thrown by the vines (vine_q): the vine on the start side skims the floor across the front
+    # (jump it), the other, already reared on the far side, snaps back at head height (duck it), then both heads bite
+    # into the floor in front and stick there. The main trap hisses and gapes along with it.
     T1 = W_LOW
     T2 = T1 + W_SWEEP
     T3 = T2 + W_HIGH
     T4 = T3 + W_SWEEP
     T5 = T4 + W_BITE
 
-    def mix(a, b, k):
-        return ([x + (y - x) * k for x, y in zip(a[0], b[0])], a[1] + (b[1] - a[1]) * k)
-
     def whip(side):
+        lo_v = 0 if side > 0 else 1                      # W0 lies on the right (+X)
+        hi_v = 1 - lo_v
+
         def f(t):
-            coil = ease(ramp(t, 0.05, 0.95))
-            if t < T1:                                   # wind low to `side`, trembling at the end
-                k = ease(ramp(t, T1 - 0.1, T1))
-                pose = mix(mix(([0] * 5, 0), COIL, coil), LOW, k)
-                yaw = side * (W_HALF + 22 * coil * (1 - k))
-                open_ = 10 * coil * (1 - k) - 6 * k
-            elif t < T2:                                 # the low sweep, jaws shut to a blade
-                pose = LOW
-                yaw = side * W_HALF * (1 - 2 * ease(ramp(t, T1, T2)))
-                open_ = -6
-            elif t < T3:                                 # rears up on the far side, gaping
-                r = ease(ramp(t, T2, T2 + 0.45))
-                k = ease(ramp(t, T3 - 0.1, T3))
-                pose = mix(mix(LOW, REAR, r), HIGH, k)
-                yaw = -side * (W_HALF + 12 * r * (1 - k))
-                open_ = -6 + 46 * r - 16 * k
-            elif t < T4:                                 # the high snap back across, mouth wide at head height
-                pose = HIGH
-                yaw = -side * W_HALF * (1 - 2 * ease(ramp(t, T3, T4)))
-                open_ = 24
-            else:                                        # whips down in front and bites into the floor
-                k = ease(ramp(t, T4, T5))
-                pose = mix(HIGH, BITE, k)
-                yaw = side * W_HALF * (1 - k)
-                open_ = 24 + 10 * k - (REST_OPEN + 1 + 34) * ease(ramp(t, T5 - 0.05, T5 + 0.04))
-            tremble = 0.9 * math.sin(t * 70) * (ramp(t, 0.8, T1) * (t < T1) + ramp(t, T3 - 0.35, T3) * (T2 < t < T3))
-            jolt = 6 * bump(t, T5, T5 + 0.16)            # the impact jars up the stalk
-            fwd = list(pose[0])
-            fwd[3] += tremble + jolt
-            fwd[4] -= jolt * 0.5
-            brace = min(1.0, coil * 1.2) * (1 - 0.3 * bump(t, T2, T3))
-            return merge(stalk_pose(fwd, [0, 0, 0, 0, 0], yaw), jaws(open_, pose[1], 0, tremble * 2),
-                         legs_pose(brace, 0, t), bud_pose(t, 0.4, -12 * coil))
+            # the low vine
+            if t < T1:
+                k = ease(ramp(t, 0.1, 0.9))
+                wind = v_low(side * (W_HALF + 22), lo_v, lag=0.0, jaw=6)
+                lo = vmix(coil(t, lo_v), wind, k)
+                if t > T1 - 0.12:                        # eases forward into the swing
+                    lo = vmix(lo, v_low(side * W_HALF, lo_v), ease(ramp(t, T1 - 0.12, T1)))
+            elif t < T2:
+                u = ramp(t, T1, T2)
+                az = side * W_HALF * (1 - 2 * ease(u))
+                lo = v_low(az, lo_v, lag=side * 70 * bump(t, T1, T2))
+            elif t < T4:
+                lo = vmix(v_low(-side * W_HALF, lo_v), coil(t, lo_v, 0.3), ease(ramp(t, T2 + 0.05, T2 + 0.6)))
+            else:
+                lo = vmix(coil(t, lo_v, 0.3), v_bite(lo_v), ease(ramp(t, T4 - 0.05, T5)))
+            # the high vine: rears on the far side during the low wind-up, snaps back across, then bites
+            shake = 6 * math.sin(t * 60) * (ramp(t, T3 - 0.4, T3) if T2 < t < T3 else 0)
+            if t < T3:
+                k = ease(ramp(t, 0.25, 1.0))
+                hi = vmix(coil(t, hi_v), v_rear(-side * (W_HALF + 15), hi_v, shake=shake), k)
+                if t > T3 - 0.12:
+                    hi = vmix(hi, v_high(-side * W_HALF, hi_v), ease(ramp(t, T3 - 0.12, T3)))
+            elif t < T4:
+                u = ramp(t, T3, T4)
+                hi = v_high(-side * W_HALF * (1 - 2 * ease(u)), hi_v, lag=-side * 70 * bump(t, T3, T4))
+            else:
+                hi = vmix(v_high(side * W_HALF, hi_v), v_bite(hi_v), ease(ramp(t, T4, T5)))
+            jolt = bump(t, T5, T5 + 0.16)
+            gape = ease(ramp(t, 0.2, 0.9)) * (1 - ease(ramp(t, T4, T5)))
+            hiss = 0.8 * math.sin(t * 50) * gape
+            fwd = [-3 * gape + 3 * jolt, -6 * gape, -6 * gape + hiss, -4 * gape, 6 * gape]
+            vv = {lo_v: lo, hi_v: hi}
+            return merge(stalk_pose(fwd, [0, 0, 0, 0, 0], 0), jaws(26 * gape - 8 * jolt, 8 * gape, 0, hiss),
+                         legs_pose(1.0 * gape + 0.6 * jolt, 0, t), bud_pose(t, 0.4, -10 * gape), vines(vv[0], vv[1]))
         return f
 
-    def stuck(t):                   # 1.2 s loop: jaws clamped in the soil, the stalk heaving back twice to tear free
+    # ---- the Latch (AbVineLatch): one vine cocks back into an S beside the stalk, head gaping and swaying toward you
+    # (a snake about to strike), then thrusts forward at L_STRIKE; the game's VineReach stretches it the rest of the way
+    # out to you and blends back; it coils again by the end. The main trap leans after it.
+    def latch(v):
+        sgn = 1.0 if v == 0 else -1.0                    # W0 lies on the right (+X)
+
+        def f(t):
+            cock = ease(ramp(t, 0.05, 0.8))
+            thrust = ease(ramp(t, L_STRIKE - 0.08, L_STRIKE + 0.04))
+            back = ease(ramp(t, L_STRIKE + 1.0, L_STRIKE + 1.6))
+            sway = math.sin(t * math.tau * 1.6) * ramp(t, 0.3, 0.8) * (1 - thrust)
+            shiver = math.sin(t * 70) * ramp(t, 0.75, L_STRIKE) * (1 - thrust)
+            az = sgn * 14 + 6 * sway
+            cocked = vp([0, 0, 25, -35 + 4 * shiver, -40, 20, 40 - 4 * shiver, 15, -10, -15],
+                        [70, 15, 5, -10, -15, -20, -15, -10, 5, 10], None, az - VINE_AZ[v], 40 + 6 * sway)
+            out = v_high(sgn * 6, v, jaw=34)
+            vl = vmix(vmix(coil(t, v), cocked, cock), out, thrust)
+            vl = vmix(vl, coil(t, v), back)
+            other = coil(t, 1 - v, 0.6)
+            lean = cock * (1 - thrust) - 0.6 * thrust * (1 - back)
+            hiss = 0.8 * math.sin(t * 50) * cock * (1 - thrust)
+            fwd = [-2 * lean, -5 * lean, -5 * lean + hiss, -3 * lean, 4 * lean]
+            sid = [0, sgn * 3 * lean, sgn * 4 * lean, sgn * 2 * lean, 0]
+            vv = {v: vl, 1 - v: other}
+            return merge(stalk_pose(fwd, sid), jaws(22 * cock * (1 - back), 6 * cock, 0, hiss),
+                         legs_pose(0.8 * cock * (1 - back), 0, t), bud_pose(t, 0.4), vines(vv[0], vv[1]))
+        return f
+
+    def stuck(t):                   # 1.2 s loop: both heads clamped in the soil, the vines heaving to tear them free
         tug = bump(t % 0.6, 0.0, 0.45) ** 2
         shud = 0.8 * math.sin(t * 55) * tug
-        fwd = list(BITE[0])
-        fwd = [fwd[0] - 4 * tug, fwd[1] - 5 * tug, fwd[2] - 3 * tug + shud, fwd[3] + 4 * tug, fwd[4] + 3 * tug]
-        return merge(stalk_pose(fwd, [0, 1.5 * shud, 0, 0, 0]), jaws(-(REST_OPEN + 1), BITE[1] + 6 * tug, 0, 0),
-                     legs_pose(1.2 + 0.3 * tug, 0, t), bud_pose(t, 0.3, -6 * tug))
+        return merge(stalk_pose([-2 * tug, -4 * tug, -3 * tug + shud, 2, 4], [0, 1.5 * shud, 0, 0, 0]),
+                     jaws(18 + 6 * tug, 6, 0, shud * 2), legs_pose(1.0 + 0.3 * tug, 0, t), bud_pose(t, 0.3, -6 * tug),
+                     vines(v_bite(0, tug=tug), v_bite(1, tug=bump((t + 0.3) % 0.6, 0.0, 0.45) ** 2)))
 
-    def rip(t):                     # 0.5 s: yanks the jaws out of the soil, spitting it, and settles back up
-        k = ease(ramp(t, 0.0, 0.18))
-        back = ease(ramp(t, 0.12, 0.5))
-        pose = mix(BITE, ([-8, -12, -8, 4, 6], -10), k)
-        pose = mix(pose, ([0] * 5, 0), back)
-        open_ = -(REST_OPEN + 1) * (1 - k) + 22 * k * (1 - back)
-        return merge(stalk_pose(pose[0], [0, 0, 0, 0, 0]), jaws(open_, pose[1], 0, 0),
-                     legs_pose(1.2 * (1 - back), 0, t), bud_pose(t, 0.4))
+    def rip(t):                     # 0.5 s: yanks the heads out of the soil and coils back
+        k = ease(ramp(t, 0.0, 0.2))
+        back = ease(ramp(t, 0.15, 0.5))
+        out = [vmix(vmix(v_bite(v), v_rear(VINE_AZ[v], v, jaw=20), k), coil(t, v), back) for v in (0, 1)]
+        return merge(stalk_pose([0] * 5), jaws(12 * (1 - back), 0, 0, 0), legs_pose(1.0 * (1 - back), 0, t),
+                     bud_pose(t, 0.4), vines(out[0], out[1]))
 
     clips = [('idle', 4.0, idle), ('whip_l', T5 + 0.2, whip(-1.0)), ('whip_r', T5 + 0.2, whip(1.0)),
-             ('stuck', 1.2, stuck), ('rip', 0.5, rip), ('snare', 2.1, snare), ('stunned', 1.6, stunned),
+             ('stuck', 1.2, stuck), ('rip', 0.5, rip), ('latch_0', L_STRIKE + 1.7, latch(0)), ('latch_1', L_STRIKE + 1.7, latch(1)), ('stunned', 1.6, stunned),
              ('die', 2.3, die)]
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris

@@ -38,15 +38,22 @@ Not wired into the game yet; the sprites are still what spawns.
 # Vine Lasher (Grotto, floors 3-4)
 
 - `vine_rig.py` (Dec 20 2026; needs scipy): writes `assets/models/enemies/vine_lasher.glb` from sprite frame 0, at the sprite's
-  size (about 3 m tall, origin on the floor). A flytrap: two lobes hinged at the back (`Upper`, `Lower` under `Head`), their
-  skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows toward the throat,
-  interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`), the bud on its branch (`B0`, `B1`), four
-  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `whip_l`/`whip_r` (the High-low
-  whip, starting on your left/right: coil low, the low sweep from 1.2 s, rear up, the high snap from 2.52 s, the bite
-  into the floor at 3.09 s; the yaw is S0's twist; `W_*` mirror `AbVineWhip`), `stuck` (jaws in the soil, heaving),
-  `rip` (tears free), `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
-  pulls it under). The lobes are built at their rest opening (`REST_OPEN`), so clip rotations are offsets from it.
-  `glb_kit.Material.emissive_img` gives a material an emission map of its own (the throat glow).
+  size (about 3 m tall, origin on the floor). The Thorn hydra: a flytrap with two lobes hinged at the back (`Upper`, `Lower`
+  under `Head`), their skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows
+  toward the throat, interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`) with leaves, the bud on
+  its branch (`B0`, `B1`), four arched root legs (`L<i>_0..2`), a mossy soil mound with broad leaves, and two barbed whip
+  vines (`W0_0..9` on the right/+X, `W1_0..9` on the left, bound straight out along `VINE_AZ`, `VINE_SEG` apart) with
+  hooked thorns, leaf tufts and a lesser trap on each end (`W<v>U`/`W<v>L` jaws; `mini_trap`). Vine poses are built with
+  `vp`/`vine_q` (per joint inward/pitch/world yaw, mirrored per vine). Clips `idle` (sway, one hungry snap, the vines coiled
+  and slithering), `whip_l`/`whip_r` (the High-low whip, starting on your left/right: the low vine winds back and sweeps the
+  floor from 1.2 s while the other rears, the high snap from 2.52 s, both heads bite the floor at 3.09 s; `W_*` mirror
+  `AbVineWhip`), `stuck` (heads in the soil, heaving), `rip` (tears free), `latch_0`/`latch_1` (that vine cocks into an S
+  and thrusts out at `L_STRIKE` 1.2 s; in game `VineReach` stretches it the rest of the way to the head, then it coils),
+  `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow pulls it under). The lobes are built at their rest
+  opening (`REST_OPEN`), so clip rotations are offsets from it. `glb_kit.Material.emissive_img` gives a material an
+  emission map of its own (the throat glow). `vine_lasher(extra)` takes a hook that adds parts before binding.
+- `vine_concepts.py`: the three directions Drayton chose from (a thorn hydra, a strangler bloom, a root warden), as
+  `vine_lasher_<a|b|c>.glb` blockouts in a folder you give it (not the game's assets).
 
 # Arcanist hands and staffs
 

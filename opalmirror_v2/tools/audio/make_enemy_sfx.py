@@ -451,6 +451,21 @@ def vine_chomp(length: float = 0.7) -> np.ndarray:
     return (clack * 0.9 + thud + soil + crumble) * np.minimum(1.0, (length - t) / 0.05)
 
 
+def vine_latch(length: float = 1.2) -> np.ndarray:
+    """The Latch's wind-up: a vine coils back like a snake, a dry seed-pod rattle speeding up under a rising hiss."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(67)
+    rate = 14 + 46 * u ** 1.6                                                   # rattles faster as it cocks
+    ph = np.cumsum(rate) / SR
+    beat = np.sin(np.pi * (ph % 1.0)) ** 6
+    rattle = _band(rng.standard_normal(t.size), 0.3, 0.12) * beat * 1.6
+    creak = _creak(t, 22 + 20 * u, 380 + 260 * u, rng)
+    hiss = _band(rng.standard_normal(t.size), 0.1 + 0.35 * u, 0.04) * u ** 1.8 * 1.4
+    env = (0.35 + 0.65 * u) * np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return (rattle + creak * 0.5 + hiss) * env
+
+
 def smooth(x: np.ndarray, a: float, b: float) -> np.ndarray:
     y = np.clip((x - a) / (b - a), 0.0, 1.0)
     return y * y * (3 - 2 * y)
@@ -467,7 +482,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_chomp"):
+                 "vine_whip_low", "vine_whip_high", "vine_chomp", "vine_latch"):
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

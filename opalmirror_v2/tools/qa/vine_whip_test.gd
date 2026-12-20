@@ -1,12 +1,13 @@
 extends SceneTree
 ## Vine Lasher High-low whip (Drayton, Dec 20 2026; AbVineWhip).
 ## Usage: godot --headless --path . -s tools/qa/vine_whip_test.gd
-##   setup:     committed, WIND_STD wind-up, poise 4, the snare reaches in to where the whip stops
+##   setup:     committed, WIND_STD wind-up, poise 4, the latch reaches in to where the whip stops
 ##   committed: a combo hold doesn't cut its wind-up
 ##   stand:     standing in front you're hit by both sweeps
 ##   jump/slide: jumping the low sweep is a counter, sliding under the high one is another
 ##   wrong:     jumping the high sweep or crouching under the low one doesn't help
-##   dash out:  a dash out of the swept area is an exit counter; walking out of reach early is just safe
+##   dash out:  a dash out of the swept area is an exit counter
+##   reach:     the vines sweep to ~6 m, so a step back 4.5 m out doesn't clear it; running clean out early is safe
 ##   timing:    strike_in falls to the moment the edge reaches you
 ##   bite:      then it bites the floor: Exposed, stuck (longer while held), then rips free
 ## Prints one PASS/FAIL line per check.
@@ -112,10 +113,10 @@ func _physics_process(_delta: float) -> bool:
 		_e.health_component.heal(1.0e4)
 		var sm = _e.state_machine
 		_w = sm.get_node("Whip")
-		var snare = sm.get_node("Snare")
+		var snare = sm.get_node("Latch")
 		_check("setup", String(_w.get_script().resource_path).ends_with("ab_vine_whip.gd") and _w.committed and is_equal_approx(_w.windup, 1.2) and is_equal_approx(_e.poise, 4.0)
 				and snare.min_range <= _w.max_range and sm.get_node_or_null("Lash") == null,
-				"windup %.1f poise %.1f whip to %.1f snare from %.1f" % [_w.windup, _e.poise, _w.max_range, snare.min_range])
+				"windup %.1f poise %.1f whip to %.1f latch from %.1f" % [_w.windup, _e.poise, _w.max_range, snare.min_range])
 		_start(2.0)
 		_run(0.4)
 		var held: bool = _e.beat_hold(1.0, 1.0)
@@ -197,23 +198,32 @@ func _cases() -> void:
 			"damage %.1f" % (hp1 - _p.health_component.health))
 	_e.state_machine.transition_to("EnemyKite")
 	# dash out of the swept area just before it arrives: an exit counter
-	hp0 = _start(2.0)
+	hp0 = _start(4.5)
 	_run(t_low + sweep * 0.5 - 0.15)
 	_move("dash")
-	_p.global_position -= _fwd() * 2.0
+	_p.global_position -= _fwd() * 2.4
 	_run(t_low + sweep)
 	_check("dashing out of the low sweep: an exit counter", _p.health_component.health == hp0 and _m._counter_kind == "dash",
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
-	_p.global_position += _fwd() * 2.0
+	_p.global_position += _fwd() * 2.4
 	_e.state_machine.transition_to("EnemyKite")
-	# walking out of reach in the wind-up: safe, no counter
-	hp0 = _start(2.0)
+	# the vines reach: standing 4.5 m out, a step back after the lock doesn't clear the low sweep
+	hp0 = _start(4.5)
+	_run(t_low - 0.1)
+	_p.global_position -= _fwd() * 0.6
+	_run(t_low + sweep)
+	_check("4.5 m out, a step back still gets swept", _p.health_component.health < hp0,
+			"damage %.1f" % (hp0 - _p.health_component.health))
+	_p.global_position += _fwd() * 0.6
+	_e.state_machine.transition_to("EnemyKite")
+	# running clean out of reach in the wind-up: safe, no counter
+	hp0 = _start(4.0)
 	_run(0.6)
-	_p.global_position -= _fwd() * 2.0
+	_p.global_position -= _fwd() * 3.0
 	_run(t_high + sweep)
-	_check("backing out of reach early: safe, no counter", _p.health_component.health == hp0 and _m._counter_kind == "",
+	_check("running out of reach early: safe, no counter", _p.health_component.health == hp0 and _m._counter_kind == "",
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
-	_p.global_position += _fwd() * 2.0
+	_p.global_position += _fwd() * 3.0
 	_e.state_machine.transition_to("EnemyKite")
 	_start(2.0)                                      # left running: _done checks the model's clip
 
