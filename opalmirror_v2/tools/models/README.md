@@ -35,6 +35,17 @@ Not wired into the game yet; the sprites are still what spawns.
   bends every `T<i>_<k>` chain back against the puffer's own movement on a springy lag, so they trail and swing when it
   drifts or stops. Any model can use it: name its chains `<prefix><i>_<k>`.
 
+# Vine Lasher (Grotto, floors 3-4)
+
+- `vine_rig.py` (Dec 20 2026; needs scipy): writes `assets/models/enemies/vine_lasher.glb` from sprite frame 0, at the sprite's
+  size (about 3 m tall, origin on the floor). A flytrap: two lobes hinged at the back (`Upper`, `Lower` under `Head`), their
+  skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows toward the throat,
+  interlocking teeth and a crest of spines; a thorny S-shaped stalk (`S0..S4`), the bud on its branch (`B0`, `B1`), four
+  arched root legs (`L<i>_0..2`) and a soil mound. Clips `idle` (sway, one hungry snap), `lash` (snaps at 0.85 s),
+  `snare` (the vine leaves the mouth at 1.1 s), `stunned`, `die` (wilts onto the floor; the scene's `death_end` swallow
+  pulls it under). The lobes are built at their rest opening (`REST_OPEN`), so clip rotations are offsets from it.
+  `glb_kit.Material.emissive_img` gives a material an emission map of its own (the throat glow).
+
 # Arcanist hands and staffs
 
 - `arcanist_rig.py` (Dec 15 2026, workshopped with Drayton): run with no arguments to write the Arcanist's hands
