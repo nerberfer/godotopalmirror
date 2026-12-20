@@ -53,3 +53,15 @@ Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` t
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
 so its clip can crumble them one at a time; the toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`). See the "3D enemy reactions" note in CLAUDE.md.
+
+# Crystal Wisp (Amethyst, floors 5-6)
+
+- `wisp_rig.py` (Dec 20 2026, first pass, attacks not redesigned yet): writes `assets/models/enemies/crystal_wisp.glb` at the
+  sprite's size and place (pixel_size 0.03, origin = the hover origin) in the sprite's palette. The crystal is a cage of
+  separate flat-faceted pieces (convex hulls) round a pink diamond core (`Core`, `Heart`): `Crown` (the pointed top),
+  `Plate0..3` (shoulder shards, front-left, front-right, back-right, back-left; the gaps show the core from every side),
+  `Keel` (the point under it); `Orbit` spins `Shard0/1`; `Fan0..4` are kept tiny in the crown for a fan attack; the tail is
+  one skinned twisted tube on `T0_0..5` (`EnemyModel.drag_prefix = "T"`). Clips `float`, `charge_bolt` (the cage cracks
+  open, shards swing to the front; bolt at 0.55 s), `open` (opened wide, the Exposed pose, unused yet), `die` (placeholder).
+  Wired in `crystal_wisp.tscn` (all three charges play `charge_bolt` for now, `death_end` "dry"), with a pink `CoreLight`.
+  In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=2.0`. Sheet: `/mnt/project-files/wisp-3d/`.
