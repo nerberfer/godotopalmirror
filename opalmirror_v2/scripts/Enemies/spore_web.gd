@@ -10,8 +10,8 @@ class_name SporeWeb
 ## follows them: each vertex keeps its place relative to the three pods (barycentric, CUSTOM0), so
 ## the net stretches, skews and twists in 3D as they move. All in the spore pod's green (Drayton:
 ## "the same color as the other attack"). Only a dash's i-frames get through it: dashing through snaps the web (and
-## gives the dodge counter, "Dash dodge  Counter!"). Caught, it bursts into a small spore puff, no
-## lingering cloud. The strands draw taut and brighten as it closes in, so the moment to dash is in
+## gives the dodge counter, "Dash dodge  Counter!"). Caught, it deals its damage, wraps you (Player.ensnare: held
+## still, then a fading move and swing slow, weaker dashes) and bursts into a small spore puff, no lingering cloud. The strands draw taut and brighten as it closes in, so the moment to dash is in
 ## the web itself.
 ## Spun, then kicked (Drayton, Dec 20 2026: "have the balls spawn first out of its mouth then hover apart so that
 ## it can use its legs to spin the web between them and kick it towards the player"): AbSporeWeb makes the web with
@@ -560,9 +560,13 @@ func _check_player() -> void:
 	if not touched:
 		return
 	var dashing: bool = p.health_component._dash_invuln > 0.0
+	var hp: float = p.health_component.health
 	if not Enemy.strike_player(p, damage, self, 2.0, ["dash"]) or dashing:
 		_snap(true)                   # dashed through: the counter is primed
 	else:
+		# caught (and not blocked or soaked): the net wraps you, held still then slowed (Player.ensnare)
+		if p.health_component.health < hp:
+			p.ensnare()
 		_burst()
 
 
@@ -685,6 +689,8 @@ func _burst() -> void:
 	if _done:
 		return
 	_done = true
-	FX.burst(get_parent(), global_position, COLOR, 22, 2.0, 0.2, -1.0, 0.8)
+	# puffs from the pods, not at its middle: that's your face, where big motes filled the screen
+	for i in 3:
+		FX.burst(get_parent(), to_global(_corners[i]), COLOR, 8, 1.6, 0.12, -1.0, 0.7)
 	Sfx.play_at("spore_puff", global_position)
 	queue_free()
