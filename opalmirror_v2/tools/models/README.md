@@ -182,6 +182,11 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   0.95 of the old loft) and the plastron's heart with faceted crystal points in three flat emissive violets
   (`geo_druse0..2`). Plates are subdivided twice and lifted by `plate_point` into terraced, lumpy stones with chipped
   rims and 0.16 m walls, flat-shaded. The legs carry raised scutes and spurs (fixed seeds). ~82k tris.
+- Look mockups, part by part (Drayton, Dec 21 2026: the fight is good but the design "doesn't mesh well with the rest
+  of the game"; he asked for each part mocked up several ways): `geodeback_mockups.py OUT_DIR [name ...]` writes
+  static blockouts `mk_<part>_<option>.glb`, each today's design (approximated) with one part swapped: shell, head,
+  legs, crystals, surface style, palette (options in its docstring). Sheets, rendered in an Amethyst-floor room, in
+  `/mnt/project-files/geodeback-redesign/mockups/`.
 - Openings, crumbling stones, livelier clips (Drayton, Dec 21 2026: "add spots in the shell that make the head and legs
   look more natural", legs "really skinny and ... clipped into the ground when it spins", head "a tiny bit small", "very
   stiff through most attacks, especially the stomp", "the shell should slowly crumble away"): the shell rim is cut up

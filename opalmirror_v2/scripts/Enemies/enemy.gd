@@ -337,6 +337,8 @@ func distance_to_player() -> float:
 	return d.length()
 
 func direction_to_player() -> Vector3:
+	if player == null:
+		return Vector3.ZERO              # no player (the title screen's enemy)
 	var d := player.global_position - global_position
 	d.y = 0.0
 	return d.normalized()
