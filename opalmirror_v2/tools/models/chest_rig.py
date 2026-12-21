@@ -86,22 +86,22 @@ def lacquer(cols, seed, n=48):
     return a
 
 
-OPAL = ('#5a6fc8', '#5fa6d8', '#66cfd2', '#84dcb4', '#7f9ae0', '#9a80dc', '#d088cc', '#8a78d8')
+OPAL = ('#0f2b4e', '#154770', '#1c6c94', '#2a98b4', '#52c4d0', '#9ce8e4')
+OPAL_FIRE = ('#58d8e4', '#2f8cc4', '#bdf4f4', '#7fe8dc', '#246aa8', '#94d4f4')       # its crystals
 
 
 def opal(seed, n=48):
-    """Opal: a milky body with bands of cyan, mint, violet and pink drifting across it slantwise, close in
-    lightness so it glimmers rather than blotches, and a few pale sparks. Tileable."""
+    """Ice blue opal (Drayton, Dec 21 2026): slanting clouds drifting from deep teal to pale cyan and back, with a
+    few pale sparks. Tileable."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n] / n * 2 * math.pi
-    p1, p2, p3 = rng.uniform(0, 6.28, 3)
-    f = (x + 2 * y) / (2 * math.pi) * 2 + 0.55 * np.sin(x + p1) + 0.4 * np.sin(2 * x - y + p2) + 0.25 * np.sin(3 * y + 2 * x + p3)
-    f = (f * len(OPAL) / 2 + rng.uniform(-0.42, 0.42, (n, n))) % len(OPAL)
+    f = (x + 2 * y) / (2 * math.pi) + 0.18 * np.sin(x - y + rng.uniform(0, 6)) + 0.12 * np.sin(2 * x + y + rng.uniform(0, 6))
     pal = np.array(ramp(*OPAL))
-    a = pal[f.astype(int)] * 0.86 * (1 + 0.10 * np.sin(2 * x + 3 * y + p2))[..., None]
-    for _ in range(16):
+    pal = np.concatenate([pal, pal[-2:0:-1]])
+    a = pal[(f * len(pal) + rng.uniform(-0.2, 0.2, (n, n))).astype(int) % len(pal)]
+    for _ in range(12):
         j, i = rng.integers(n), rng.integers(n)
-        a[j, (i + np.arange(2)) % n] = hexc('#dff6ff')
+        a[j, (i + np.arange(2)) % n] = hexc('#eefaff')
     return a
 
 
@@ -296,13 +296,13 @@ def build(key):
     st = STYLES[key.replace('opal_', '')]
     W, H, D, LH, F = st['w'], st['h'], st['d'], st['lid'], st['flare']
     rng = np.random.default_rng(len(key) * 7 + 1)
-    board = Tone('ch_opal', opal(21 + len(key)), glow=0.16, hi=1.25, lo=0.66) if is_opal else Tone('ch_board', st['wood'])
+    board = Tone('ch_opal', opal(21 + len(key)), glow=0.24, hi=1.25, lo=0.66) if is_opal else Tone('ch_board', st['wood'])
     trim = Tone('ch_trim', metal(st['trim'], 11, patina='#5c9484' if 'bronze' in key else None))
     lock = Tone('ch_lock', metal(st['lock'], 13, wear=0.2))
     dark = flat('ch_dark', '#120c12')
-    lining = flat('ch_lining', {'floor': '#2a1a14', 'bronze': '#2a1512', 'silver': '#141a38', 'gold': '#3c0c18'}[key.replace('opal_', '')])
-    glass = Tone('ch_glass', opal(4) * 1.1 if is_opal else mirror(), glow=0.4 if is_opal else 0.18)
-    fire = [flat('ch_fire%d' % i, c, 0.32) for i, c in enumerate(('#6fd8dc', '#9a86ee', '#c9f2f4', '#dd86cc', '#4f9ed6', '#5fcca4'))]
+    lining = flat('ch_lining', '#0c2038' if is_opal else {'floor': '#2a1a14', 'bronze': '#2a1512', 'silver': '#141a38', 'gold': '#3c0c18'}[key])
+    glass = Tone('ch_glass', opal(5) if is_opal else mirror(), glow=0.4 if is_opal else 0.18)
+    fire = [flat('ch_fire%d' % i, c, 0.32) for i, c in enumerate(OPAL_FIRE)]
 
     foot = {None: 0.0, 'ball': 0.075, 'claw': 0.07}[st['feet']]
     top = foot + H
