@@ -65,6 +65,8 @@ func _ready() -> void:
 		sb.set_border_width_all(1)
 		close.add_theme_stylebox_override(st[0], sb)
 	_put(close, 1, 1, 1, 1, -M - SIDE_W, -M - 19, -M, -M)
+	view.pop_room = SIDE_W + 6.0
+	view._pop.reparent(self)                     # over everything here, and not cut off at the map's edge
 
 
 func _label(px: int, col: Color) -> Label:
