@@ -150,11 +150,17 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   husk" of three blockouts, `geodeback_concepts.py` (`python3 tools/models/geodeback_concepts.py OUT_DIR [a b c]`), "but
   use the current body design"): replaces the turtle face described next. `face_volume` models a bare skull level (the
   `*0` points: `SKULL_C0`, `SOCKETS0`, `NOSTRILS0`) and `head_xf` carries it to its place, tipped `HEAD_PITCH` 30 degrees
-  snout-down about `HEAD_AT0` and moved to `HEAD_AT`, at eye height on a long S neck (`NECK_PTS`/`NECK_RAD`, bones
+  snout-down about `HEAD_AT0` and moved to `HEAD_AT`, on a neck (`NECK_PTS`/`NECK_RAD`, bones
   Neck > Neck2 > Head > Jaw; `pose(sway=)` bends Neck2, which also takes part of the head's turn). Ash-grey bone
   (`BONE`, `bone_tex`), the neck veined (`ASH`, `VEIN`, `veined_tex`), sockets and nostrils `geo_void` (dark, glowing
   violet), pinpoint eyes (`EYES`, `EYE_R`), bone teeth and three crystals on Head (`HeadBits`), lower teeth on Jaw
-  (`JawBits`). On its back the neck bends `FLIP_NECK` toward the belly so it arches up instead of into the floor.
+  (`JawBits`). On its back the neck bends `FLIP_NECK` (25) toward the belly so it arches up instead of into the floor.
+- Short neck and rough body (Drayton, Dec 21 2026: the long neck made you stand inside the head to hit it; the heart was
+  a flat textured surface and the body too smooth): `NECK_PTS` is short and thick (vertebrae ridges, sinews, hide folds),
+  the skull is scaled `HEAD_SCALE` 0.8 in `head_xf` and tucked under the shell lip. `druse()` covers the heart (`Core`,
+  0.95 of the old loft) and the plastron's heart with faceted crystal points in three flat emissive violets
+  (`geo_druse0..2`). Plates are subdivided twice and lifted by `plate_point` into terraced, lumpy stones with chipped
+  rims and 0.16 m walls, flat-shaded. The legs carry raised scutes and spurs (fixed seeds). ~82k tris.
 - Face and textures (earlier, the turtle face; Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
   over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
   with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows
