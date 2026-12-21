@@ -26,7 +26,9 @@ FX = 273.5                    # the face's middle column
 FACE_TOP = 132                # rows above stay the crown
 EYE_Y = 167.0                 # under the plate's lower corners
 EYE_DX = 9.5
-MOUTH_Y = 179.5
+MOUTH_Y = 179.5               # the jaw's top edge runs along it (opalbuster_rig POLYS 'Jaw')
+MOUTH_H = 6.0
+RISE = 7.0                    # px over which the plate swells out of the skull
 HEIGHT_K = 0.5                # the height map's scale in the rig's units (drawing pixels in depth)
 
 
@@ -89,19 +91,33 @@ class Face:
 
 def stone_plate(f):
     """A rounded stone plate where the drawing's lit bulb is, domed like it, its lower edge two brow arches that
-    overhang glowing eyes; a short flat nose, a toothed mouth and a heavy chin below."""
+    overhang glowing eyes; a short flat nose, a toothed mouth and a square jaw below."""
     xx, yy = f.xx, f.yy
-    sel = f.mask & (yy >= FACE_TOP)                                     # the face under the crown: plum skin, domed
+    # the face under the crown: plum skin, domed. Its top follows the crown's ragged edge, not a straight row, and
+    # swells in over a few rows, so the crown sits on the skull instead of on a shelf
+    rng = np.random.default_rng(7)
+    jag = ndimage.gaussian_filter1d(rng.normal(0, 1, f.ww), 1.5)
+    top = FACE_TOP + 2.5 * jag / (np.abs(jag).max() + 1e-6) + 2.0 * np.abs(xx[0] + .5 - FX) / 28
+    below = yy - top[None, :]
+    sel = f.mask & (below >= 0)
     f.M[sel] = SKIN
-    f.H += 3 * np.clip(1 - ((xx + .5 - 272.0) / 24) ** 2, 0, 1) * sel
+    f.H += 3 * np.clip(1 - ((xx + .5 - 272.0) / 24) ** 2, 0, 1) * np.clip(below / 6, 0, 1) * sel
     pts = [(FX + 17.5 * np.cos(a), 150 + 17 * np.sin(a)) for a in np.linspace(np.pi * 1.08, np.pi * 1.92, 13)]
     pts += [(FX + 18, 152), (FX + 15.5, 160), (FX + 9, 161.5), (FX + 3, 160), (FX, 163.5),
             (FX - 3, 160), (FX - 9, 161.5), (FX - 15.5, 160), (FX - 18, 152)]
-    pl = f.poly(pts, mat=SKIN)
-    d = np.hypot((xx[pl] + .5 - FX) / 18, (yy[pl] + .5 - 150) / 16)
-    f.H[pl] += 5.5 + 3.0 * np.clip(1 - d * d, 0, 1)
-    f.H[pl] += np.clip(1.6 - np.abs(xx[pl] + .5 - FX) * 0.16, 0, 1.6)  # a low ridge down its middle
-    f.H[pl] += np.clip((yy[pl] - 150) / 12, 0, 1) * 1.5                 # a thick brow edge
+    pl = f.poly(pts) & sel
+    # it grows out of the skull (Drayton, Dec 21 2026: a raised slab with a cliff all round "looks weird and
+    # separated"): it swells up from the skin over RISE px at its top and sides, from under the crown, and only its
+    # lower edge stays a sharp brow over the eyes
+    inside = ndimage.distance_transform_edt(pl)
+    lower = np.clip((yy - 154) / 6, 0, 1)                               # 0 on the upper part, 1 along the brow
+    rise = np.clip(inside / (RISE * (1 - lower) + 1.5 * lower), 0, 1) * np.clip(below / RISE, 0, 1)
+    rise = rise * rise * (3 - 2 * rise)
+    d = np.hypot((xx + .5 - FX) / 18, (yy + .5 - 150) / 16)
+    lift = (3.5 + 3.0 * np.clip(1 - d * d, 0, 1)
+            + np.clip(1.6 - np.abs(xx + .5 - FX) * 0.16, 0, 1.6)        # a low ridge down its middle
+            + np.clip((yy - 150) / 12, 0, 1) * 1.5)                     # a thick brow edge
+    f.H += np.where(pl, lift * rise, 0)
     f.poly([(FX + 2, 136), (FX + 5, 143), (FX + 3, 149), (FX + 7, 156)], add=-1.8)   # cracks
     f.poly([(FX - 10, 140), (FX - 7, 146), (FX - 9, 151)], add=-1.2)
     for sd in (-1, 1):                                                  # eyes deep in under the plate's corners
@@ -110,15 +126,19 @@ def stone_plate(f):
     f.dome(FX, 172.5, 5, 3, 2)                                          # a short flat nose
     for sd in (-1, 1):
         f.dome(FX + sd * 2.3, 173.5, 1.4, 1.0, -2.5, mat=DARK)
-    f.dome(FX, MOUTH_Y + 9.5, 18, 10, 5)                                # chin
-    f.dome(FX, MOUTH_Y + 0.5, 14, 4.4, -4.5, mat=DARK)                  # mouth
+    # a broad square jaw (Drayton, Dec 21 2026: "the jaw needs work"; a round chin bulged out like a lip): a flat
+    # front and a lower lip ledge under the teeth
+    f.dome(FX, MOUTH_Y + 12, 17, 8, 2.0)
+    f.dome(FX, MOUTH_Y + 7.6, 13, 1.8, 1.2)
+    # the mouth: tall enough that the half on the jaw still shows over its rounded top
+    f.dome(FX, MOUTH_Y + 0.5, 14.5, MOUTH_H, -3.5, mat=DARK)
     rng = np.random.default_rng(4)
     for tx in np.arange(FX - 11, FX + 12, 3.4):                         # uneven teeth, longer toward the corners
-        ln = rng.uniform(2.2, 4.2) * (1.4 if abs(tx - FX) > 7 else 1)
-        t = f.poly([(tx - 1.3, MOUTH_Y - 3.6), (tx + 1.3, MOUTH_Y - 3.6), (tx, MOUTH_Y - 3.6 + ln)], mat=TOOTH)
+        ln = rng.uniform(2.6, 4.6) * (1.4 if abs(tx - FX) > 7 else 1)
+        t = f.poly([(tx - 1.3, MOUTH_Y - 5.2), (tx + 1.3, MOUTH_Y - 5.2), (tx, MOUTH_Y - 5.2 + ln)], mat=TOOTH)
         f.H[t] += 1.5
     for tx in np.arange(FX - 9, FX + 10, 4.0):
-        t = f.poly([(tx - 1.2, MOUTH_Y + 4.4), (tx + 1.2, MOUTH_Y + 4.4), (tx, MOUTH_Y + 4.4 - rng.uniform(1.5, 3))],
+        t = f.poly([(tx - 1.2, MOUTH_Y + 5.8), (tx + 1.2, MOUTH_Y + 5.8), (tx, MOUTH_Y + 5.8 - rng.uniform(2.0, 3.6))],
                    mat=TOOTH)
         f.H[t] += 1.5
 
