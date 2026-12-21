@@ -158,6 +158,7 @@ const GLANCE_DMG := 0.7           # spacing test: a Glance does this much damage
 const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
 const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
+const STONE_STOP := 0.05          # extra hit-stop (s) for a full-strength hit wearing down a shell plate (PlateShell)
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
 ## A strike that hits nothing resets the combo count (Drayton, Dec 2026): the swings keep their
 ## rhythm and the chain goes on, but the count, multiplier, grade bonus and Encore count start
@@ -1760,6 +1761,15 @@ func _jam_frac() -> float:
 
 
 ## Enemies whose body (as a box in view angles) the blade's path segment passes over.
+var _stone := 0.0                 # this strike's hardest hit on a shell plate (0 .. 1.3), from PlateShell
+
+
+## A hit that wore down a shell plate (PlateShell.absorb; Drayton, Dec 21 2026: hitting the Geodeback's shell
+## didn't feel heavy): the strike stops a little longer, more for a harder hit.
+func stone_hit(strength: float) -> void:
+	_stone = maxf(_stone, strength)
+
+
 func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var eye: Vector3 = player.camera.global_position
 	var space := player.get_world_3d().direct_space_state
@@ -1881,6 +1891,10 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if _freeze_len > 0.0 and _hits > landed_now.size():
 		hs = 0.03                                    # already froze earlier in this swing
 	hs = minf(hs, HITSTOP_CAP + (FINISHER_STOP if _finisher else 0.0))
+	if _stone > 0.0:
+		hs += STONE_STOP * minf(_stone, 1.0)          # stone is heavy: the blade sticks a moment
+		viewmodel.kick(0.4 * _stone)
+		_stone = 0.0
 	if new_step:
 		_gem_on_step(landed_now, first_dmg)
 		if _step_grade == 2:                         # Flawless: lands heavy

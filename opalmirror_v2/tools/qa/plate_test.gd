@@ -1,7 +1,9 @@
 extends SceneTree
 ## Geodeback plates (PlateShell): hits on an intact plate damage the plate, not the body; the plate facing you
 ## breaks once its toughness runs out (its mesh hides), then hits from that side reach the body in full, while
-## hits from the far side are still stopped by the plate there.
+## hits from the far side are still stopped by the plate there. Each plate is several stones that crack off one by one
+## as it wears down (Drayton, Dec 21 2026: "the shell should slowly crumble away"), each falling as a FallingPiece,
+## and a hit on a plate drives it in (its bone moves) and back.
 ## Usage: godot --headless --path . -s tools/qa/plate_test.gd
 var _f := 0
 var _game = null
@@ -43,8 +45,8 @@ func _physics_process(_delta: float) -> bool:
 		if ps == null:
 			return _end()
 		_check(ps.plates == 8, "8 plates")
-		var mesh = _e.model._model.find_child("Plate0Mesh", true, false)
-		_check(mesh != null, "the model has Plate0Mesh")
+		var stones: Array = ps.stones(0)
+		_check(stones.size() >= 3, "Plate0 is several stones (%d)" % stones.size())
 		# stand in front of the model (Plate0 faces you)
 		var fr: Transform3D = _e.model._model.global_transform
 		_p.global_position = fr * Vector3(0, 0, 4.0)
@@ -55,13 +57,27 @@ func _physics_process(_delta: float) -> bool:
 		ps.intact(0)
 		var hp0: float = _e.health_component.health
 		var tough: float = ps.hp[0]
+		var shown := func() -> int:
+			var n := 0
+			for st in stones:
+				if st.visible:
+					n += 1
+			return n
+		_check(shown.call() == stones.size(), "every stone shows on a whole plate")
+		var falling0 := _count_pieces()
 		var hit := Attack.new(tough * 0.6, _p, 0.0)
 		_check(not _e.take_hit(hit), "a hit on an intact plate draws no blood")
+		_check(hit.stone > 0.0, "the plate marks the hit as stone (for the shatter mark and the heavier stop)")
 		_check(is_equal_approx(_e.health_component.health, hp0), "the body took no damage")
 		_check(ps.intact(0), "the plate still holds after 60% of its toughness")
+		var left: int = shown.call()
+		_check(left > 0 and left < stones.size(), "some of its stones have cracked off, not all (%d of %d left)" % [left, stones.size()])
+		_check(not stones[0].visible, "the edge stone (S0) went first")
+		_check(_count_pieces() > falling0, "the stones that cracked off fall away as pieces")
+		_check(ps._dent_v[0] > 0.0, "the hit drives the plate in")
 		_e.take_hit(Attack.new(tough * 0.6, _p, 0.0))
 		_check(not ps.intact(0), "the second hit breaks it")
-		_check(mesh != null and not mesh.visible, "the broken plate's mesh is hidden")
+		_check(shown.call() == 0, "the broken plate's stones are all gone")
 		_check(is_equal_approx(_e.health_component.health, hp0), "breaking it still drew no blood")
 		_check(_e.take_hit(Attack.new(10.0, _p, 0.0)), "a hit from the bare side draws blood")
 		_check(_e.health_component.health < hp0 - 9.0, "and the body takes it in full")
@@ -85,6 +101,14 @@ func _physics_process(_delta: float) -> bool:
 		_check(false, "the test finished")
 		return _end()
 	return false
+
+
+func _count_pieces() -> int:
+	var n := 0
+	for c in _e.get_parent().get_children():
+		if c is FallingPiece:
+			n += 1
+	return n
 
 
 func _end() -> bool:

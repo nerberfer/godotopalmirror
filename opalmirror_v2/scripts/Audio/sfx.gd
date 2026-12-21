@@ -135,6 +135,10 @@ const SOUNDS := {
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
+	# a hit wearing down a Geodeback shell plate, and a stone of it cracking off (PlateShell; make_enemy_sfx.py).
+	# Levels A-weighted: hit_stone is ~15 dB under hit_flesh, which is why plate hits felt weak (Drayton, Dec 21 2026)
+	"geo_plate_hit": [[F + "enemy/geo_plate_hit.wav"], 8.0, 0.06],
+	"geo_stone_fall": [[F + "enemy/geo_stone_fall.wav"], 2.0, 0.1],
 	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
 	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
 	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up
