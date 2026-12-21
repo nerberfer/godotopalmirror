@@ -206,9 +206,11 @@ def dune_burrower():
                  (1318, 524, 0.2, 80), (1325, 450, -0.05, 80), (1300, 360, -0.32, 80), (1240, 290, -0.56, 80),
                  (1150, 268, -0.72, 80), (1060, 270, -0.8, 80), (975, 295, -0.8, 80), (915, 350, -0.72, 82),
                  (880, 440, -0.65, 84), (865, 560, -0.6, 85), (860, 662, -0.6, 86)]
-    neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (795, 250, 0.05, 90),
-                 (765, 165, 0.05, 90), (715, 110, 0.05, 90), (645, 85, 0.05, 90), (570, 97, 0.1, 90), (512, 135, 0.3, 90),
-                 (490, 165, 0.55, 90)]
+    # the curl over the top is rounder than the drawing's (Drayton, Dec 21 2026: the bend behind the head looked thin):
+    # it turned within less than the body's own radius there, which pinched the skin; now no tighter than ~1.5x it
+    neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (805, 255, 0.05, 90),
+                 (780, 160, 0.05, 90), (725, 98, 0.05, 90), (645, 72, 0.05, 90), (570, 82, 0.1, 90), (508, 112, 0.3, 90),
+                 (468, 152, 0.55, 90)]
 
     def tube_of(ctrl, n):
         pts = _smooth([W(px, py, z) for px, py, z, _ in ctrl], n)
@@ -261,13 +263,19 @@ def dune_burrower():
     nfine, nfr = tube_of(neck_ctrl, 8)
     tb = bfine[-1] - bfine[-2]; tb /= np.linalg.norm(tb)
     tn = nfine[1] - nfine[0]; tn /= np.linalg.norm(tn)
-    # the link climbs from the buried coil to where the neck breaks the surface
-    mid = (bfine[-1] + nfine[0]) / 2; mid[1] = -0.55 * BURY
-    link = _smooth([bfine[-1], bfine[-1] + tb * 0.3, mid, nfine[0] - tn * 0.3, nfine[0]], 12)
+    # the link climbs from the buried coil to where the neck breaks the surface, coming up in line with the neck: it
+    # used to come up beside it and hook round just under the floor, a kink tighter than the body's radius that
+    # creased the skin as the burrow slid the neck through it
+    link = _smooth([bfine[-1], bfine[-1] + tb * 0.3, nfine[0] - tn * 1.8, nfine[0] - tn * 0.6, nfine[0]], 12)
     end_dir = (nfine[-1] - nfine[-2]) / np.linalg.norm(nfine[-1] - nfine[-2])
     hole = np.array([nfine[-1][0] - 0.25, 0.0, nfine[-1][2] + 0.55])        # where the head goes into the ground
-    dive = _smooth([nfine[-1], nfine[-1] + end_dir * 0.3, hole + [0.0, 0.55, -0.05], hole + [0, 0.0, 0.0],
-                    hole + [0.05, -0.9, -0.1], hole + [0.05, -2.5, -0.2]], 8)
+    # One wide curve from the head down into the hole (Drayton, Dec 21 2026: the dive's bend looked thin and odd; it
+    # turned within less than the body's own radius just past the head, so the skin pinched as the neck slid through
+    # it): a cubic from the head along its own line, bending down over ~2 m, then straight down the shaft.
+    u_ = np.linspace(0.0, 1.0, 40)[:, None]
+    c0, c1, c2, c3 = nfine[-1], nfine[-1] + end_dir * 0.8, hole + [0.0, 1.2, 0.0], hole
+    arc = (1 - u_) ** 3 * c0 + 3 * (1 - u_) ** 2 * u_ * c1 + 3 * (1 - u_) * u_ ** 2 * c2 + u_ ** 3 * c3
+    dive = np.vstack([arc, hole + np.linspace(0.0, 2.5, 12)[1:, None] * [0.0, -1.0, 0.0]])
     shaft = np.linspace(dive[-1], dive[-1] + [0, -40.0, 0], 120)[1:]
     pts = np.vstack([bfine, link[1:-1], nfine, dive[1:], shaft])
     rad = np.r_[bfr, np.linspace(bfr[-1], nfr[0], len(link) - 2), nfr, np.full(len(dive) - 1 + len(shaft), nfr[-1])]
@@ -638,8 +646,9 @@ def dune_burrower():
         out['CoilBack'] = {'t': (0, -sink + bob, 0)}
         out['Hump'] = {'t': (0, -0.8 * (1 - ramp(t, 0.1, 0.5)), 0)}
         out.update(dirt('DirtBase', ramp(t, 0.0, 0.1) * (1 - ramp(t, 0.6, 1.1)), 1.6))
-        out.update(dirt('DirtCoil', 1.8 * ramp(t, 0.45, 0.6) * (1 - ramp(t, 1.0, 1.5)), 1.2))
-        out.update(hidden('DirtHead'))
+        # no burst over the coil: it lies BURY m under the floor, so its dirt came up on bare floor away from the heap
+        # (Drayton, Dec 21 2026: "a second dirt eruption spawns outside of the sand")
+        out.update(hidden('DirtHead', 'DirtCoil'))
         gape = 1 + 0.25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.6, 1.2)) + 0.1 * over
         out['Gape'] = {'s': (gape, 1, gape)}
         for i, nm in enumerate(hooks):
