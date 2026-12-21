@@ -113,6 +113,13 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   forward round the head into the back of the skull (`NAPE` px, fading out over `NAPE_R` px from the head's outline), and the
   drawing's black head shadow there is repainted with the nearest lit hump skin in the drawing's palette, darker toward the head
   (Drayton, Dec 21 2026: the join between the head and the hunchback was a flat black wall).
+  The face (Drayton, Dec 21 2026, picked from mockups: a stone face plate, with the drawing's lit bulb read as the forehead and the
+  eyes under it) is painted by `opalbuster_face.py` at 2x: heights and materials (plum skin, bone teeth, dark sockets and mouth,
+  glowing eyes) shaded in the drawing's ramps and inked where the surface breaks; it replaces the face's colours in the front and
+  head's paint, and its heights are added to the head's front, where the drawing's own relief counts only `FACE_RELIEF` 0.3. The
+  plate swells out of the skull (`RISE`) under a ragged crown edge. The jaw is cut along the middle of the mouth, hinged behind it,
+  flush with the face at the mouth and tucked back toward the chin (`JAW_Z`, `JAW_TUCK`); the head's paint where the jaw is cut
+  away keeps the dark throat (`hi_mouth`), so an open jaw shows a mouth.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
@@ -178,6 +185,11 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   0.95 of the old loft) and the plastron's heart with faceted crystal points in three flat emissive violets
   (`geo_druse0..2`). Plates are subdivided twice and lifted by `plate_point` into terraced, lumpy stones with chipped
   rims and 0.16 m walls, flat-shaded. The legs carry raised scutes and spurs (fixed seeds). ~82k tris.
+- Look mockups, part by part (Drayton, Dec 21 2026: the fight is good but the design "doesn't mesh well with the rest
+  of the game"; he asked for each part mocked up several ways): `geodeback_mockups.py OUT_DIR [name ...]` writes
+  static blockouts `mk_<part>_<option>.glb`, each today's design (approximated) with one part swapped: shell, head,
+  legs, crystals, surface style, palette (options in its docstring). Sheets, rendered in an Amethyst-floor room, in
+  `/mnt/project-files/geodeback-redesign/mockups/`.
 - Openings, crumbling stones, livelier clips (Drayton, Dec 21 2026: "add spots in the shell that make the head and legs
   look more natural", legs "really skinny and ... clipped into the ground when it spins", head "a tiny bit small", "very
   stiff through most attacks, especially the stomp", "the shell should slowly crumble away"): the shell rim is cut up

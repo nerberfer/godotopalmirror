@@ -43,6 +43,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import opalbuster_face
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,10 +64,13 @@ TAU = 2 * math.pi
 # and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
 # which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
 HI = 2
+FACE_RELIEF = 0.3             # the drawing's own shading as relief on the head, faint: the face paint (opalbuster_face) has its own
 NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
 NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
 HEAD_FWD = 7.0
+JAW_Z = 33.0                  # the jaw's middle depth at the mouth, flush with the face above it; it tucks back
+JAW_TUCK = 5.0                # px toward the chin, so the chin sits under the face instead of jutting out
 NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
@@ -85,7 +89,9 @@ POLYS = {
                   (90, 104), (84, 108), (76, 104), (76, 94)],
     'ShoulderL': [(146, 70), (152, 66), (162, 68), (168, 78), (168, 96), (167, 110), (164, 118), (156, 118),
                   (151, 104), (147, 90)],
-    'Jaw': [(127, 87), (147, 85), (148, 92), (142, 99), (130, 99), (125, 93)],
+    # the lower jaw, its top edge along the middle of the mouth (Drayton, Dec 21 2026: "the jaw needs work": it was cut
+    # under the eyes, so it carried the upper teeth with it and a seam ran across the face)
+    'Jaw': [(126, 90), (136, 89.5), (147, 89), (148, 93), (142, 99), (130, 99), (125, 94)],
     'Head': [(123, 60), (130, 53), (143, 52), (152, 60), (152, 70), (149, 78), (148, 92), (141, 98), (131, 97),
              (126, 88), (124, 76)],
     'Hips': [(94, 104), (150, 100), (152, 112), (140, 118), (120, 122), (102, 121), (86, 120), (84, 110)],
@@ -99,7 +105,8 @@ SHARD_POLY = [(174, 140), (186, 148), (198, 156), (196, 162), (178, 160), (170, 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
     'Hips': (118, 112, 0), 'Torso': (118, 106, -2),
-    'Head': (137, 86, 20 + HEAD_FWD), 'Jaw': (137, 88, 28 + HEAD_FWD),
+    'Head': (137, 86, 20 + HEAD_FWD),
+    'Jaw': (137, 90, 22 + HEAD_FWD),          # hinged behind the mouth, so it drops down and back
     'ShoulderR': (106, 72, 10), 'ForeR': (81, 100, 15),
     'ShoulderL': (156, 76, 10), 'ForeL': (160, 114, 15),
     'LegR': (95, 114, 0), 'ShinR': (92, 139, 5), 'FootR': (93, 171, 0),
@@ -294,7 +301,8 @@ def build():
     head_z = lambda r: 26.0 + HEAD_FWD + 6 * sstep(r, 60, 85)        # the face juts out under the crown
     head_back = lambda r: 1.15 - 0.6 * sstep(r, 72, 92)               # a full skull behind the crown, a thin chin: the neck shows under it
     part('Head', 12.0, head_z(rows), rel=1.4)
-    part('Jaw', 6.0, 33.0 + HEAD_FWD)
+    jaw_z = lambda r: JAW_Z + HEAD_FWD - JAW_TUCK * sstep(r, 91, 99)
+    part('Jaw', 6.0, jaw_z(rows))
     for sd in 'RL':
         part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
         part('Fore' + sd, 11.0, 16.0, rel=1.6)
@@ -320,6 +328,12 @@ def build():
 
     # ---- the head and jaw, built and painted at HI times the drawing's resolution
     hi_front, hi_mouth, hi_back = (upscale(np.clip(a, 0, 255).astype(np.uint8), HI) for a in (front, mouth_tex, back))
+    # the face: a stone plate for a forehead over glowing eyes and a toothed mouth, painted at 2x with its own relief
+    face_rgb, face_sel, face_h = opalbuster_face.paint(hi_front, head_px)
+    hi_front[face_sel] = face_rgb[face_sel]
+    # the head's paint where the jaw is cut away keeps the dark of the mouth, so an open jaw shows a throat
+    hi_jaw = np.kron(own['Jaw'], np.ones((HI, HI), bool))
+    hi_mouth[face_sel & ~hi_jaw] = face_rgb[face_sel & ~hi_jaw]
     hl = hi_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
     hi_relief = blur(hl - blur(hl, 6 * HI * HI), HI * HI) / 255.0 * 4.0
 
@@ -333,7 +347,9 @@ def build():
         mh = hi_mask(mask[y0:y1, x0:x1])
         b = balloon(mh, radius * HI) / HI
         rr = (y0 * HI + np.arange(mh.shape[0]) + 0.5) / HI - 0.5
-        fr, bk = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel, b * np.asarray(back_of(rr[:, None]), float)
+        # the drawing's own relief only faintly, the face's painted height in full
+        fr = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel * FACE_RELIEF + face_h[y0 * HI:y1 * HI, x0 * HI:x1 * HI]
+        bk = b * np.asarray(back_of(rr[:, None]), float)
         if cut is not None:
             ch = hi_mask(cut[y0:y1, x0:x1])
             fr, bk = np.where(ch, 3.0, fr), np.where(ch, 8.0, bk)
@@ -413,7 +429,7 @@ def build():
     root = Node('Opalbuster')
     tris = 0
     hi_parts = {'Head': (own['Head'] | own['Jaw'], 12.0, head_z, 1.4, own['Jaw'], 'hi_mouth', head_back),
-                'Jaw': (own['Jaw'], 6.0, lambda r: 33.0 + HEAD_FWD, 1.0, None, 'hi_front', lambda r: 1.0)}
+                'Jaw': (own['Jaw'], 6.0, jaw_z, 1.0, None, 'hi_front', lambda r: 1.0)}
     for k in ('Hips', 'Torso', 'Neck', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
               'LegR', 'ShinR', 'FootR', 'LegL', 'ShinL', 'FootL'):
         if k in hi_parts:
