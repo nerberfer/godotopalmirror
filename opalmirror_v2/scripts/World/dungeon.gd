@@ -1917,7 +1917,7 @@ func _ready_ruin() -> void:
 		if sp.purpose != "fight" or i == ruin.exit:      # (the boss pit stays empty)
 			continue
 		for k in 2:
-			var spot := _clear_spot(sp.center, float(sp.radius) * 0.6, sp.center.y + 1.5)
+			var spot := _room_spot(i)
 			if spot == Vector3.INF:
 				continue
 			var e: Enemy = ENEMY_SCENES[_pick_ruin_enemy()].instantiate()
@@ -2036,7 +2036,7 @@ func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 
 		var a := randf() * TAU
 		var r := randf_range(0.0, spread)
 		var g := ground_hit(around.x + cos(a) * r, around.z + sin(a) * r, from_y, 6.0)
-		if g == Vector3.INF:
+		if g == Vector3.INF or not _open_floor(g, from_y - 1.5, minf(radius, 0.8)):
 			continue
 		var pq := PhysicsShapeQueryParameters3D.new()
 		pq.shape = ball
@@ -2058,6 +2058,24 @@ func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 
 		_taken.append(g)
 		return g
 	return Vector3.INF
+
+
+## True when `g` is the room's own floor (within a step of `floor_y`, not up on a rock or
+## plinth), nothing solid is over it (a ray cast from above starts inside a tall platform and
+## lands on the floor under it), and the ground `probe` m round it is level, not a ledge.
+func _open_floor(g: Vector3, floor_y: float, probe: float) -> bool:
+	if absf(g.y - floor_y) > 0.45:
+		return false
+	var space := get_world_3d().direct_space_state
+	var up := PhysicsRayQueryParameters3D.create(g + Vector3.UP * 0.05, g + Vector3.UP * 2.2, 1)
+	if not space.intersect_ray(up).is_empty():
+		return false
+	for k in 4:
+		var a := k * TAU / 4.0
+		var h := ground_hit(g.x + cos(a) * probe, g.z + sin(a) * probe, g.y + 1.0, 2.0)
+		if h == Vector3.INF or absf(h.y - g.y) > 0.3:
+			return false
+	return true
 
 
 func _pick_ruin_enemy() -> String:

@@ -1873,7 +1873,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if float(_step.get("stagger", 0.0)) > 0.0:
 				enemy.stagger(float(_step.stagger))
 			if _charge_k >= 1.0:
-				enemy.stagger(CHARGE_STAGGER)
+				enemy.stagger(CHARGE_STAGGER, true)       # a full charge can knock it out of a wind-up
 			if float(_step.get("slow", 0.0)) > 0.0:
 				enemy.apply_slow(float(_step.slow), 2.0)
 			if _step.get("expose", false):

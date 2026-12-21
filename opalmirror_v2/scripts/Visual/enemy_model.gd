@@ -448,9 +448,6 @@ func _start_death() -> void:
 		if death_end == "swallow":
 			_old_heaps.append(g[0])
 	_ground.clear()
-	var coil_dirt := part("DirtCoil")
-	if coil_dirt:
-		coil_dirt.visible = false                     # the Burrower's swallow heap is its sand now: no dirt ring by the coil
 	var floor_y: float = (enemy.call("floor_point") as Vector3).y if enemy.has_method("floor_point") else enemy.global_position.y
 	var dir := _blow
 	if dir == Vector3.ZERO and enemy.has_method("direction_to_player"):
@@ -792,7 +789,7 @@ func _swallow_step(delta: float) -> void:
 
 ## Where the body lies on the floor, seen from above: [centre (x, z), yaw that turns the heap's x along its
 ## length, Vector2(half-length, half-width) with a margin]. From the skeleton's bones (a skinned mesh's own
-## box is its rest pose) and rigid meshes' boxes, only what's near the floor (the buried coil doesn't count).
+## box is its rest pose) and rigid meshes' boxes, only what's near the floor (the Burrower's buried stub doesn't count).
 func _footprint() -> Array:
 	var pts: Array[Vector2] = []
 	var lo := _floor_y - 0.4

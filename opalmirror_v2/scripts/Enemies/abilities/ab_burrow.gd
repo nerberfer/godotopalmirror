@@ -229,7 +229,6 @@ func _erupt() -> void:
 	enemy.calm()
 	if _mound:
 		_pop = 0.0                                   # the mound bursts open round it
-	_coil_dirt(false)                                # the burst mound is the sand now: no dirt ring over the coil
 	if not enemy.player_alive():
 		return
 	var p := enemy.player
@@ -246,13 +245,6 @@ func _erupt() -> void:
 		if p.health_component.health < before:
 			p.velocity.y = maxf(p.velocity.y, launch_vy)
 			p.add_shake(0.35)
-
-func _coil_dirt(show: bool) -> void:
-	if enemy.model == null:
-		return
-	var d: Node3D = enemy.model.part("DirtCoil")
-	if d:
-		d.visible = show
 
 func exit():
 	super.exit()

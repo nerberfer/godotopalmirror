@@ -2197,7 +2197,7 @@ func _bash() -> void:
 		if to.length() > BASH_RANGE + e.body_radius or rad_to_deg(_bash_dir.angle_to(to.normalized())) > 60.0:
 			continue
 		e.take_hit(Attack.new(float(st.damage) * (0.7 if heavy else 0.4), self, 16.0 if heavy else 11.0))
-		e.stagger(1.5 if heavy else 1.0)
+		e.stagger(1.5 if heavy else 1.0, true)        # the bash can knock it out of a wind-up
 		if st.sgem == "topaz":
 			e.apply_charge()
 		hit = true

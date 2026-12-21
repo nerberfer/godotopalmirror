@@ -3,7 +3,8 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/counter_test.gd
 ##   hold:    three combo holds on an Opalbuster (poise 3) hold it and stop it picking an
 ##            attack; the fourth breaks it free (can't be held, attacks at once)
-##   wind-up: a hold during an attack's wind-up cuts the attack short
+##   wind-up: a hold or an ordinary stagger during an attack's wind-up leaves it running; only an
+##            interrupting stagger (shield bash, full hatchet charge) cuts it short
 ##   dodge:   an Opalbuster Slam (dodged by "dash") with a dash 0.2 s before it lands -> no
 ##            damage, a counter is primed, and the next click fires a timed counter step
 ##   free hold: a counter's hit holds an enemy that just broke free and refills its poise
@@ -106,9 +107,18 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _f == 80:
 		var winding: bool = _e.strike_in < 50.0
+		var st = _e.state_machine.current_state
 		_e.beat_hold(1.0, 1.0)
-		_check("wind-up", winding and _e.strike_in > 50.0 and _e.state_machine.current_state.get("windup") == null,
-				"was_winding=%s state=%s" % [winding, _e.state_machine.current_state.name])
+		var after_hold: bool = _e.state_machine.current_state == st and _e.strike_in < 50.0
+		_e.stagger(0.8)
+		var after_stagger: bool = _e.state_machine.current_state == st and _e.strike_in < 50.0 and not _e.is_stunned()
+		_e.stagger(1.0, true)
+		var cut: bool = _e.state_machine.current_state != st and _e.strike_in > 50.0
+		_check("wind-up", winding and after_hold and after_stagger and cut,
+				"was_winding=%s hold_keeps=%s stagger_keeps=%s interrupt_cuts=%s" % [winding, after_hold, after_stagger, cut])
+		_e._hard_stun = 0.0
+		_e._stun = 0.0
+		_e._stun_resist = 0.0
 		return false
 	if _f == 90:
 		# dodge: real Slam (wind-up 0.5 s), dash 0.2 s before it lands

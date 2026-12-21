@@ -170,6 +170,10 @@ func _physics_process(delta: float) -> bool:
 		blast.process(0.7)
 		var lifting: bool = blast._body_sprite.center_offset.y > 0.0
 		var held: bool = _e.beat_hold(0.5, 1.0)
+		var kept: bool = _e.state_machine.current_state == blast and blast._cue.playing   # a hold no longer cuts it
+		_e.stagger(1.0, true)                                                              # a shield bash does
+		_e._hard_stun = 0.0
+		_check("held ring keeps lifting", kept)
 		_check("interrupted ring resets lift and silences cue", lifting and held and blast._body_sprite.center_offset.y == 0.0 and not blast._cue.playing and not is_instance_valid(blast._wave) and not _e.exposed())
 		_e._hold_cd = 0.0
 		_e._hold_t = 0.0
