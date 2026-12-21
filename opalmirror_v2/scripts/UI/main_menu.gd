@@ -265,26 +265,114 @@ func _spawn_enemy() -> void:
 		e.set_meta("home", at)
 		e.set_meta("phase", randf() * TAU)
 		e.set_meta("hover", HOVER[i % HOVER.size()])
+		e.set_meta("kind", kind)
+		e.set_meta("side", 1.0 if i % 2 == 0 else -0.6)
+		e.set_meta("left", randf_range(0.8, 2.5) + i * 0.7)
 		if e._shadow:      # fog would tint it off the floor's key colour
 			(e._shadow.mesh.material as StandardMaterial3D).disable_fog = true
 		_enemies.append(e)
 	_place_enemies()
 
 
+## What each first-floor enemy does on the title screen: how far it roams from its spot, how fast, and the attack
+## wind-ups it shows off now and then ([game anim, wind-up s]). The scarab's dive also lunges a little.
+const LIFE := {
+	"scarab": {"roam": 1.1, "speed": 1.4, "moves": [["dive_windup", 0.9]]},
+	"sentry": {"roam": 0.7, "speed": 0.5, "moves": [["charge_bolt", 1.2], ["charge_fan", 1.2]]},
+	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2]]},
+}
+const LUNGE := [0.35, 4.5]       # the scarab's dive after its wind-up: seconds, m/s
+
+
 func _place_enemies() -> void:
+	_move_enemies(0.0)
+
+
+## Each enemy idles, turns, strolls about its spot and now and then winds up an attack toward you
+## (its AI is off: the menu drives its animation, place and facing).
+func _move_enemies(delta: float) -> void:
 	for e in _enemies:
+		var kind: String = e.get_meta("kind")
+		var life: Dictionary = LIFE.get(kind, {"roam": 0.0, "speed": 1.0, "moves": []})
 		var home: Vector3 = e.get_meta("home")
+		var at: Vector3 = e.get_meta("at", home)
+		var act: String = e.get_meta("act", "idle")
+		var left: float = float(e.get_meta("left", randf_range(1.0, 3.0))) - delta
+		var face := _cam_dir(at)
+		var vel := Vector3.ZERO
+		match act:
+			"walk":
+				var to: Vector3 = e.get_meta("to")
+				var d := to - at
+				d.y = 0.0
+				if d.length() < 0.08 or left <= 0.0:
+					act = "idle"
+					left = randf_range(1.2, 3.0)
+				else:
+					vel = d.normalized() * float(life.speed)
+					at += vel * delta
+					face = vel
+			"attack":
+				if left <= 0.0:
+					if kind == "scarab":
+						act = "lunge"
+						left = LUNGE[0]
+						e.play_anim("dive", 1.0, true)
+					else:
+						act = "idle"
+						left = randf_range(1.5, 3.5)
+						e.play_anim(e.idle_anim)
+			"lunge":
+				vel = _cam_dir(at) * float(LUNGE[1])
+				at += vel * delta
+				if left <= 0.0:
+					act = "walk"                       # drift back to its spot
+					e.set_meta("to", home)
+					left = 3.0
+					e.play_anim(e.idle_anim)
+			_:
+				if left <= 0.0:
+					var moves: Array = life.moves
+					if not moves.is_empty() and randf() < 0.4:
+						var m: Array = moves.pick_random()
+						act = "attack"
+						left = float(m[1]) + 0.45     # the wind-up, then a beat holding the strike pose
+						e.play_attack_anim(m[0], float(m[1]))
+					elif float(life.roam) > 0.0:
+						act = "walk"
+						var a := randf() * TAU
+						e.set_meta("to", home + Vector3(cos(a), 0, sin(a)) * randf_range(0.4, 1.0) * float(life.roam))
+						left = 4.0
+						e.play_anim(e.idle_anim)
+					else:
+						left = randf_range(1.5, 3.0)
+		e.set_meta("act", act)
+		e.set_meta("left", left)
+		e.set_meta("at", at)
+		e.velocity = vel                               # the model picks its travel clip and pace from this
+		# turn smoothly toward where it's going, or toward you (a little to one side) when it stands
+		var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
+		var want := atan2(face.x, face.z) - atan2(fwd.x, fwd.z)
+		if act != "walk" and act != "lunge":
+			want += TURN * float(e.get_meta("side"))
+		e.rotation.y = want if delta == 0.0 else lerp_angle(e.rotation.y, want, clampf(3.0 * delta, 0.0, 1.0))
 		var y := 0.0
 		if e.flying:
 			y = float(e.get_meta("hover")) + sin(_t * 1.9 + float(e.get_meta("phase"))) * 0.15
-		e.position = Vector3(home.x, y, home.z)
+		e.position = Vector3(at.x, y, at.z)
 		if e._shadow:
-			e._shadow.global_position = Vector3(home.x, 0.02, home.z)
+			e._shadow.global_position = Vector3(at.x, 0.02, at.z)
+
+
+func _cam_dir(at: Vector3) -> Vector3:
+	var d := CAM_POS - at
+	d.y = 0.0
+	return d.normalized()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_place_enemies()
+	_move_enemies(delta)
 	# a slow sheen across the title every few seconds
 	var s := fmod(_t, 7.0) / 1.6
 	for m in _title_mats:
