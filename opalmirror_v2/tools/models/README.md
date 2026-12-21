@@ -109,7 +109,10 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   mask upscaled and smoothed, the bulge and depth worked out at that scale) and painted from one atlas of the drawing upscaled with
   Scale2x (`ob_head`: face, jaw and back stacked), `HEAD_FWD` px further forward than the other parts so the head stands off the
   shoulders, and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull, thick at the chest, its sides
-  shaded darker toward the head. The skull is full behind the crown and thin under the chin (`head_back`), so the neck shows.
+  shaded darker toward the head. The skull is full behind the crown and thin under the chin (`head_back`), so the neck shows. The hump swells
+  forward round the head into the back of the skull (`NAPE` px, fading out over `NAPE_R` px from the head's outline), and the
+  drawing's black head shadow there is repainted with the nearest lit hump skin in the drawing's palette, darker toward the head
+  (Drayton, Dec 21 2026: the join between the head and the hunchback was a flat black wall).
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
