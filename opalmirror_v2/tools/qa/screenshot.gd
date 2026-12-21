@@ -71,7 +71,7 @@ func _process(_d: float) -> bool:
 		for n in root.get_tree().get_nodes_in_group("Enemy"):
 			if n.get("boss"):
 				var sp: Dictionary = d.ruin.spaces[d.ruin.exit]
-				print("BOSS %s in the exit room, a %s; mirror %.1f m away" % [n.display_name, sp.kind, n.global_position.distance_to(d._portal.global_position)])
+				print("BOSS %s in the exit room, a %s, %d gates" % [n.display_name, sp.kind, d._pit_gates.size()])
 				var pl = root.get_tree().get_first_node_in_group("Player")
 				var away: Vector3 = Vector3(sp.center) - n.global_position
 				away.y = 0.0
