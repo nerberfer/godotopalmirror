@@ -53,6 +53,18 @@ Not wired into the game yet; the sprites are still what spawns.
   `stunned`, `die` (wilts onto the floor, the vines limp and curling up, `v_limp`; the scene's `death_end` swallow pulls it under). The lobes are built at their rest
   opening (`REST_OPEN`), so clip rotations are offsets from it. `glb_kit.Material.emissive_img` gives a material an
   emission map of its own (the throat glow). `vine_lasher(extra)` takes a hook that adds parts before binding.
+  Head detail (Drayton, Dec 21 2026: the open mouth was "just two basic ovals with a clean line around the rim"):
+  `build_trap` builds both lobes and everything on them, for the main trap (`main`) and, coarser and with fewer parts,
+  the lesser traps. Each lobe is ribbed like a clam (`RIBS` ridges fanning from the hinge, `_ridge`, `RIB_Y`), its rim
+  scalloped by them (`deform`, `RIB_R`; shell, inside, lip and teeth all go through it so they meet) and swelling into a
+  fleshy edge (`RIM_SWELL`), with a rolled lip over it (`build_lip`, `LIP_R`: green on the shell side, red on the mouth
+  side), the drawing's skin blushing red toward the rim (`blush`); curved fangs of mixed sizes (`fang`, every third
+  one big) and a row of small raking teeth inside; the inside is a ribbed cup deepening toward a dark throat at the
+  hinge (`inner_point`; the throat a glowing ring round a black hole on `Head`), its texture veined from the throat
+  out (`maw_texture`, the veins glow: `VEIN`), with glowing glands and trigger hairs (`build_inside`), nectar beads on
+  the outside of the rim (`build_beads`) and strands of drool between the lobes skinned to both, so they stretch
+  as it opens (`build_drool`); a collar of red-veined sepals cups the back of the trap. Sheet:
+  `/mnt/project-files/vine-lasher-3d/head_detail_v1.png`.
 - `vine_concepts.py`: the three directions Drayton chose from (a thorn hydra, a strangler bloom, a root warden), as
   `vine_lasher_<a|b|c>.glb` blockouts in a folder you give it (not the game's assets).
 
