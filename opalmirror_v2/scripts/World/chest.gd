@@ -1,13 +1,39 @@
 extends Area3D
-## Treasure chest: walk up to it to pop it open. Spills weapon parts and shards.
+class_name Chest
+## Treasure chest: walk up and press Interact to open it, then choose ONE thing (Drayton, Dec 21 2026):
+## an item, bonus XP, or a healing draught. A floor chest (the vault's too) offers 2 items; the clear chest
+## at the mirror 2 / 3 / 4 for bronze / silver / gold, +1 if it is opal. What's on offer is rolled once, so
+## backing out keeps it. The coins and the loose XP a chest always spilled still spill when you choose.
+## The choice itself is ChestScreen (scripts/UI/chest_screen.gd); everything it does is here.
 
 const PART_DROP := preload("res://scenes/pickups/part_drop.tscn")
 const SHARD := preload("res://scenes/pickups/shard.tscn")
 const COIN := preload("res://scenes/pickups/coin.tscn")
+const MODEL_DIR := "res://assets/models/props/"
 
-@export var parts: int = 2
-@export var luck: float = 0.8
-## Vault chest (top of the jump puzzle): an extra part, luckier rolls, loot kept on the platform.
+const FLOOR_ITEMS := 2
+const CLEAR_ITEMS := {"gold": 4, "silver": 3, "bronze": 2}
+const CLEAR_RARITY := {"gold": 2, "silver": 1, "bronze": 0}       # every item at least this (Rare, Uncommon, Common)
+const CLEAR_LUCK := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}
+const FLOOR_LUCK := 0.6
+const VAULT_LUCK := 1.2
+## Bonus XP as a share of the level you're working on, so it stays worth an item all run.
+const FLOOR_XP := 0.5
+const CLEAR_XP := {"gold": 1.0, "silver": 0.8, "bronze": 0.6}
+
+const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
+const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
+const OPAL_NOTE := {"gold": "one is legendary", "silver": "one is epic or better", "bronze": "one is uncommon or better"}
+const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
+const FLOOR_COLOR := Color(1.0, 0.8, 0.45)
+
+const LID_OPEN := -112.0         # degrees the lid swings back
+const LID_TIME := 0.32
+const GLOW_REST := 0.5           # light energy, shut
+const GLOW_OPEN := 1.8
+const GLOW_EMPTY := 0.12         # once you've taken something
+
+## Vault chest (top of the jump puzzle): luckier rolls, loot kept on the platform.
 var vault := false
 ## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
 var tier := ""
@@ -15,107 +41,249 @@ var tier := ""
 ## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
 ## than bronze (Drayton, Dec 13 2026).
 var opal := false
-const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
-const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
-const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "A better part"}
-const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
-var opened := false
+var options: Array = []          # {"type": "item", "item": ..} | {"type": "xp", "xp": n} | {"type": "draught"}
+var lid_up := false              # opened, maybe still undecided
+var opened := false              # something was taken: empty now (the maps stop showing it)
 
-@onready var sprite: BillboardSprite = $Sprite
+var _inside := false
+var _lid: Node3D
+var _loot: Node3D             # the treasure inside, gone once you take something
+var _tw: Tween
+
 @onready var light: OmniLight3D = $OmniLight3D
+
 
 func _ready() -> void:
 	add_to_group("Chest")
-	body_entered.connect(_on_body_entered)
+	body_entered.connect(_on_body.bind(true))
+	body_exited.connect(_on_body.bind(false))
+	light.light_color = color()
+	light.light_energy = GLOW_REST
+	_build_model()
 	if tier != "":
-		var col: Color = TIER_COLOR["opal" if opal else tier]
-		sprite.modulate = col
-		light.light_color = col
 		var lbl := ReadableLabel.new()   # drawn on the HUD overlay in the UI font
 		lbl.text = "%s%s Clear" % ["Opal " if opal else "", tier.capitalize()]
-		lbl.color = col
+		lbl.color = color()
 		lbl.font_size = 10
 		lbl.show_within = 12.0
 		lbl.position = Vector3.UP * 1.4
 		add_child(lbl)
+	_face_room.call_deferred()
 
-func _on_body_entered(body: Node3D) -> void:
-	if opened or not (body is Player):
+
+## "floor", "bronze", "silver", "gold", "opal_bronze", "opal_silver" or "opal_gold": one model each.
+func model_key() -> String:
+	return "floor" if tier == "" else ("opal_" if opal else "") + tier
+
+
+func color() -> Color:
+	return FLOOR_COLOR if tier == "" else TIER_COLOR["opal" if opal else tier]
+
+
+func title() -> String:
+	if tier != "":
+		return "%s%s chest" % ["Opal " if opal else "", tier if opal else tier.capitalize()]
+	return "Vault chest" if vault else "Chest"
+
+
+## The line beside the title: what this chest gave you beyond the choice.
+func note() -> String:
+	if not opal:
+		return ""
+	var rf: int = OPAL_REFORGE[tier]
+	return "No damage taken: an extra item, %s, +%d reforge%s" % [OPAL_NOTE[tier], rf, "" if rf == 1 else "s"]
+
+
+func _build_model() -> void:
+	var m: Node3D = (load(MODEL_DIR + "chest_%s.glb" % model_key()) as PackedScene).instantiate()
+	m.name = "Model"
+	add_child(m)
+	Outline.apply(m)
+	_lid = m.find_child("Lid", true, false)
+	_loot = m.find_child("Loot", true, false)
+	# solid to you only (the vault grates' layer): enemies, shots and hooks ignore it
+	var body := StaticBody3D.new()
+	body.collision_layer = 64
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 0.72, 0.66)
+	cs.shape = box
+	cs.position.y = 0.36
+	body.add_child(cs)
+	add_child(body)
+
+
+## Turn the front to the open floor: a clear chest to you, any other away from the nearest walls.
+func _face_room() -> void:
+	await get_tree().physics_frame
+	if not is_inside_tree():
 		return
-	opened = true
+	if tier != "":
+		var p := get_tree().get_first_node_in_group("Player") as Node3D
+		if p:
+			var to := p.global_position - global_position
+			if Vector2(to.x, to.z).length() > 0.3:
+				rotation.y = atan2(to.x, to.z)
+			return
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 0.5
+	var open := Vector3.ZERO
+	for k in 8:
+		var dir := Vector3.BACK.rotated(Vector3.UP, TAU * k / 8.0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 6.0, 1))
+		open += dir * (6.0 if hit.is_empty() else from.distance_to(hit.position))
+	if open.length() > 0.5:
+		rotation.y = snappedf(atan2(open.x, open.z), PI / 4.0)
+	else:
+		rotation.y = randi() % 4 * PI / 2.0
+
+
+# ---------------- opening ----------------
+
+func _on_body(body: Node3D, inside: bool) -> void:
+	if not (body is Player):
+		return
+	_inside = inside
+	_prompt()
+
+
+func _prompt() -> void:
+	var text := "" if opened or not _inside else "%s  %s" % [Game.key_name("interact"), "Choose" if lid_up else "Open"]
+	get_tree().call_group("HUD", "set_prompt", text)
+
+
+func _process(_delta: float) -> void:
+	if _inside and not opened and not get_tree().paused and Input.is_action_just_pressed("interact"):
+		get_tree().call_group("HUD", "show_chest", self)
+
+
+## The lid swings up and what's inside is settled (the first time only).
+func open_lid() -> void:
+	if lid_up:
+		return
+	lid_up = true
+	roll_options()
 	if vault:
 		get_tree().call_group("Dungeon", "on_vault_opened")    # more time on the clear chest
-	sprite.frame = 1
-	light.light_energy = 2.0
-	var tw := create_tween()
-	tw.tween_property(light, "light_energy", 0.5, 1.0)
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.6, Color(1.0, 0.85, 0.4), 24, 4.0)
-	var away := (body.global_position - global_position)
-	away.y = 0.0
-	away = away.normalized()
-	if tier != "":
-		Sfx.play_at("chest_clear_" + tier, global_position)
-		_open_clear_chest(away)
-		return
-	Sfx.play_at("chest_open_vault" if vault else "chest_open", global_position)
-	for i in parts:
-		var d = PART_DROP.instantiate()
-		# the first chest of every run guarantees boots (movement abilities live on them)
-		if not Game.boots_given and not Game.sandbox:
-			Game.boots_given = true
-			d.item = ItemDB.roll_part(Game.floor_num, 1.2 if vault else 0.6, "boots")
-		else:
-			d.item = ItemDB.roll_part(Game.floor_num, 1.2 if vault else 0.6)
-		get_parent().add_child(d)
-		var spread := 0.55 if vault else 1.1
-		var side := away.cross(Vector3.UP) * (float(i) - (parts - 1) * 0.5) * spread
-		d.global_position = global_position + away * (0.55 if vault else 1.2) + side
-	for i in randi_range(3, 6):
-		var s = SHARD.instantiate()
-		get_parent().add_child(s)
-		s.global_position = global_position + Vector3.UP * 0.6
-	for i in randi_range(4, 8) + Game.floor_num / 2:
-		var cn = COIN.instantiate()
-		get_parent().add_child(cn)
-		cn.global_position = global_position + Vector3.UP * 0.6
-	get_tree().call_group("HUD", "show_pickup", "Chest opened!", Color(1.0, 0.85, 0.4))
-
-
-## Full-clear reward. Gold: two parts (Rare or better), lots of XP and coins. Silver: one
-## part (Uncommon or better), some of each. Bronze: coins and a little XP.
-func _open_clear_chest(away: Vector3) -> void:
-	var f := Game.floor_num
-	var n_parts := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
-	var min_rarity := {"gold": 2, "silver": 1, "bronze": 0}[tier] as int
-	var luck := {"gold": 2.0, "silver": 1.0, "bronze": 0.0}[tier] as float
-	if opal:                                         # no health lost this floor
-		n_parts = maxi(n_parts, 1)
-		luck += 1.0
-		get_tree().call_group("HUD", "show_unlock", "Untouched\n%s" % OPAL_NOTE[tier])
+	if opal:
 		# reforge charges let players steer toward a synergy (Drayton, Dec 14 2026): one rerolls an
 		# item's affixes and, on a legendary, its property
-		var rf: int = OPAL_REFORGE[tier]
-		Game.reforge_charges += rf
-		get_tree().call_group("HUD", "show_pickup", "+%d reforge charge%s" % [rf, "" if rf == 1 else "s"], Color(0.6, 0.95, 0.95))
-	for i in n_parts:
-		var item := ItemDB.roll_part(f, luck)
-		var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else min_rarity   # one guaranteed part
-		if int(item.rarity) < need:
-			item = ItemDB.make_item(item.kind, item.type, need, f)
-		var d = PART_DROP.instantiate()
-		d.item = item
-		get_parent().add_child(d)
-		var side := away.cross(Vector3.UP) * (float(i) - (n_parts - 1) * 0.5) * 1.1
-		d.global_position = global_position + away * 1.2 + side
-	var xp := {"gold": 10 + 3 * f, "silver": 5 + 2 * f, "bronze": 2 + f}[tier] as int
-	var coins := {"gold": 12 + 3 * f, "silver": 7 + 2 * f, "bronze": 4 + f}[tier] as int
-	for i in xp:
-		var s = SHARD.instantiate()
+		Game.reforge_charges += OPAL_REFORGE[tier]
+	Sfx.play_at(("chest_clear_" + tier) if tier != "" else ("chest_open_vault" if vault else "chest_open"), global_position)
+	_tw = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)      # (the choice pauses the game)
+	_tw.tween_property(_lid, "rotation_degrees:x", LID_OPEN, LID_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tw.parallel().tween_property(light, "light_energy", GLOW_OPEN, LID_TIME)
+
+
+# ---------------- what's inside ----------------
+
+func roll_options() -> void:
+	options.clear()
+	var f := Game.floor_num
+	var n: int = FLOOR_ITEMS if tier == "" else int(CLEAR_ITEMS[tier]) + (1 if opal else 0)
+	var luck: float = (VAULT_LUCK if vault else FLOOR_LUCK) if tier == "" else float(CLEAR_LUCK[tier]) + (1.0 if opal else 0.0)
+	var items: Array = []
+	var kinds := {}
+	for i in n:
+		var item: Dictionary
+		# the first chest of every run guarantees boots (movement abilities live on them)
+		if i == 0 and tier == "" and not Game.boots_given and not Game.sandbox:
+			Game.boots_given = true
+			item = ItemDB.roll_part(f, luck, "boots")
+		else:
+			# different kinds side by side, so it's a real choice (a kind says nothing about rarity,
+			# so rolling again for one leaves the odds alone)
+			for k in 12:
+				item = ItemDB.roll_part(f, luck)
+				if not kinds.has(item.kind):
+					break
+		kinds[item.kind] = true
+		if tier != "":
+			var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else CLEAR_RARITY[tier]
+			if int(item.rarity) < need:
+				item = ItemDB.make_item(item.kind, item.type, need, f)
+		items.append(item)
+	items.sort_custom(func(a, b): return int(a.rarity) > int(b.rarity))
+	for it in items:
+		options.append({"type": "item", "item": it})
+	var share: float = FLOOR_XP if tier == "" else float(CLEAR_XP[tier])
+	var need_xp := Game.xp_need(Game.level + Game.pending_levels())
+	options.append({"type": "xp", "xp": int(snappedf(need_xp * share, 5.0))})
+	options.append({"type": "draught"})
+
+
+## "dose" (one more in the flask), "drink" (the flask is full: drunk on the spot) or "" (no use for it now).
+static func draught_use() -> String:
+	if Game.potions < Game.max_potions():
+		return "dose"
+	var p := (Engine.get_main_loop() as SceneTree).get_first_node_in_group("Player")
+	if p and p.health_component.health < p.health_component.MaxHealth:
+		return "drink"
+	return ""
+
+
+## Take option `i`; the rest are gone. `equip`: wear the item now. What it replaces goes to the bag, and
+## anything the bag has no room for lies on the floor in front of the chest.
+func take(i: int, equip: bool = false) -> void:
+	if opened or i < 0 or i >= options.size():
+		return
+	var o: Dictionary = options[i]
+	if o.type == "draught" and draught_use() == "":
+		return
+	opened = true
+	var col := color()
+	match o.type:
+		"item":
+			col = ItemDB.rarity_color(o.item)
+			var left = o.item
+			if equip:
+				left = Game.equip_item(o.item)
+			elif Game.add_to_bag(o.item):
+				left = null
+			if left != null:
+				_drop_part(left)
+			Sfx.play("part")
+			get_tree().call_group("HUD", "show_pickup", ("Equipped " if equip else "+ ") + ItemDB.item_name(o.item), col)
+		"xp":
+			Game.add_xp(o.xp)
+			Sfx.play("shard")
+			get_tree().call_group("HUD", "show_pickup", "+%d XP" % o.xp, Color(0.55, 0.85, 1.0))
+		"draught":
+			if draught_use() == "dose":
+				Game.add_potion()
+				Sfx.play("potion_refill")
+				get_tree().call_group("HUD", "show_pickup", "+ Healing dose", Color(1.0, 0.5, 0.5))
+			else:
+				get_tree().call_group("Player", "drink_draught")
+	_spill(col)
+	_prompt()
+
+
+## Coins and loose XP, as every chest has always spilled, and the light goes out.
+func _spill(col: Color) -> void:
+	var f := Game.floor_num
+	var xp := randi_range(3, 6)
+	var coins := randi_range(4, 8) + f / 2
+	if tier != "":
+		xp = {"gold": 10 + 3 * f, "silver": 5 + 2 * f, "bronze": 2 + f}[tier]
+		coins = {"gold": 12 + 3 * f, "silver": 7 + 2 * f, "bronze": 4 + f}[tier]
+	for k in xp + coins:
+		var s: Node3D = (SHARD if k < xp else COIN).instantiate()
 		get_parent().add_child(s)
 		s.global_position = global_position + Vector3.UP * 0.6
-	for i in coins:
-		var cn = COIN.instantiate()
-		get_parent().add_child(cn)
-		cn.global_position = global_position + Vector3.UP * 0.6
-	get_tree().call_group("HUD", "show_pickup", "%s%s clear chest!" % ["Opal " if opal else "", tier.capitalize()], TIER_COLOR["opal" if opal else tier])
+	FX.burst(get_parent(), global_position + Vector3.UP * 0.6, col, 24, 4.0)
+	if _tw:
+		_tw.kill()
+	_lid.rotation_degrees.x = LID_OPEN
+	_loot.visible = false
+	_tw = create_tween()
+	_tw.tween_property(light, "light_energy", GLOW_EMPTY, 1.0)
+
+
+func _drop_part(item: Dictionary) -> void:
+	var d = PART_DROP.instantiate()
+	d.item = item
+	get_parent().add_child(d)
+	d.global_position = global_position + global_transform.basis.z * (0.75 if vault else 1.2)

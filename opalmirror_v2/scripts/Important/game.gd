@@ -396,10 +396,10 @@ func add_xp(n: int, now: bool = false) -> void:
 			leveled_up.emit(level)
 	xp_changed.emit(xp, xp_need(), level)
 
-## Levels the banked XP covers (applied at the mirror).
-func pending_levels() -> int:
+## Levels the banked XP covers (applied at the mirror), with `more` XP on top.
+func pending_levels(more: int = 0) -> int:
 	var n := 0
-	var x := xp
+	var x := xp + more
 	var lv := level
 	while x >= xp_need(lv):
 		x -= xp_need(lv)
@@ -643,6 +643,19 @@ func equip_from_bag(i: int, slot: String = "") -> void:
 	equipped[slot] = item
 	recalc()
 	inventory_changed.emit()
+
+## Wear an item straight away (a chest's "Take and equip"), into the slot a quick-equip would pick.
+## What it replaces goes to the bag; returns what the bag had no room for, or null.
+func equip_item(item: Dictionary):
+	var slot := slot_for(item)
+	if slot == "":
+		return null if add_to_bag(item) else item
+	Sfx.play("equip")
+	var old = _retire(equipped.get(slot))
+	equipped[slot] = item
+	recalc()
+	inventory_changed.emit()
+	return old if old != null and not add_to_bag(old) else null
 
 ## The item being replaced: Rusted parts crumble instead of going back to the bag.
 func _retire(old):

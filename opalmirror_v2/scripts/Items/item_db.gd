@@ -1342,6 +1342,10 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			out.append_array(lines)
 	return "\n".join(out)
 
+## A line without its colours, icons and spacing.
+static func _bare(l: String) -> String:
+	return RegEx.create_from_string("\\[img.*?\\[/img\\]|\\[[^\\]]*\\]|\\s").sub(l, "", true)
+
 ## What equipping `item` changes (themes and reactions, then stats); empty for the worn item itself.
 static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dictionary, slot: String = "") -> Array[String]:
 	var into := slot if slot != "" else String(item.kind)
@@ -1351,7 +1355,12 @@ static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dict
 	var after := equipped.duplicate()
 	after[into] = item
 	var lines := theme_compare_lines(equipped, after)
-	lines.append_array(compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)))
+	var said := {}                     # (a legendary or an infusion is in both lists: say it once)
+	for l in lines:
+		said[_bare(l)] = true
+	for l in compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)):
+		if not said.has(_bare(l)):
+			lines.append(l)
 	if lines.size() > 1:
 		lines.erase("[color=#a8a2b4]No change[/color]")
 	return lines
@@ -1399,7 +1408,7 @@ static func hook_gem_text(item: Dictionary) -> String:
 
 static func shield_gem_text(item: Dictionary) -> String:
 	var t: String = SHIELD_GEMS[item.type]
-	return t % shield_gem_amount(item) if t.contains("%") else t
+	return t % shield_gem_amount(item) if t.contains("%d") or t.contains("%.") else t
 
 static func p_has(item: Dictionary, perk: String) -> bool:
 	return item.get("perks", []).has(perk)

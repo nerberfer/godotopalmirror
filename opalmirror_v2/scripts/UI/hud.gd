@@ -128,6 +128,7 @@ var _flask_icon: TextureRect
 var _flask_icon_type := "-"
 var _log: VBoxContainer
 var _inventory: InventoryUI
+var _chest_screen: ChestScreen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
 # style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
@@ -196,6 +197,9 @@ func _ready() -> void:
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
+	_chest_screen = ChestScreen.new()
+	add_child(_chest_screen)
+	_chest_screen.closed.connect(func(): _menu_open = false)
 	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
@@ -261,6 +265,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_shop()
 		elif _inventory.visible:
 			_inventory.close()
+		elif _chest_screen.visible:
+			_chest_screen.close()
 		elif _sandbox_ui and _sandbox_ui.visible:
 			_sandbox_ui.close()
 		elif _settings and _settings.visible:
@@ -355,6 +361,17 @@ func setup_ruin_minimap(graph: RuinGraph, portal: Node3D, reveal_all: bool) -> v
 	(_minimap as RuinMap).setup_ruin(graph, portal, reveal_all)
 
 
+## The mirror has appeared (Dungeon._full_clear): on the map from now on.
+func set_map_mirror(portal: Node3D) -> void:
+	_minimap.portal = portal
+
+
+## The boss pit's gates opened: show room i on the map and point the way to it.
+func set_map_goal(i: int) -> void:
+	if _minimap is RuinMap:
+		(_minimap as RuinMap).set_goal(i)
+
+
 func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
@@ -366,7 +383,9 @@ func show_boss(e: Enemy) -> void:
 		_boss_bar.show_boss(e)
 
 
-func set_mirror(left: int, cleared: bool = false) -> void:
+## `pit`: a boss floor's pit, "sealed" (left leaves the boss out) or "open".
+func set_mirror(left: int, cleared: bool = false, pit: String = "") -> void:
+	_floor_bar.pit = pit
 	_floor_bar.left = left
 	_floor_bar.cleared = cleared
 	_floor_bar.refresh()
@@ -442,39 +461,8 @@ func flash_damage(_amount: float = 0.0) -> void:
 	var tw := create_tween()
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
-## A short note above the reticle (the opal chest's reward): first line as an opal title, the
-## rest as plain lines under it.
-var _unlock_title: Label
-var _unlock_body: Label
-var _unlock_tw: Tween
-## The big message sits above the reticle, where the opal chest's reward note goes; while that
-## note is up (they can come together: the floor chest also levels you up), it moves below.
-func _place_message() -> void:
-	var low := _unlock_title != null and _unlock_title.modulate.a > 0.05
-	_message.offset_top = 40.0 if low else -60.0
-	_message.offset_bottom = _message.offset_top + 30.0
-
-
-func show_unlock(text: String) -> void:
-	var lines := text.split("\n")
-	_unlock_title.text = lines[0]
-	# Encore keeps its own pink everywhere (string list, popups); the strikes are opal (movement)
-	_unlock_title.add_theme_color_override("font_color", C_ENCORE if lines[0].begins_with("Encore") else C_OPAL)
-	_unlock_body.text = "\n".join(lines.slice(1))
-	if _unlock_tw:
-		_unlock_tw.kill()
-	_unlock_title.modulate.a = 1.0
-	_unlock_body.modulate.a = 1.0
-	_unlock_tw = create_tween().set_parallel(true)
-	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(4.0)
-	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(4.0)
-	_place_message()                                 # a message already up moves out of the way
-	Sfx.play("skill_unlock")
-
-
 func show_message(text: String) -> void:
 	_message.text = text
-	_place_message()
 	_message.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_interval(1.4)
@@ -508,6 +496,13 @@ func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_shop_leave = "Leave"
 	_fill_shop(offers)
 	_open_menu(_shop_panel)
+
+## A chest's choice (Chest calls this when you open it).
+func show_chest(chest: Chest) -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	_chest_screen.open(chest)
 
 func _close_shop() -> void:
 	_shop_panel.visible = false
@@ -826,6 +821,7 @@ func _build_hud() -> void:
 
 	# floor | mirror | clear time vs par, with the par track (top-centre)
 	_floor_bar = FloorBar.new()
+	_floor_bar.beside = _hp_label
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
 	# a floor boss's name, health and shell plates, under it once the boss fights
@@ -843,20 +839,6 @@ func _build_hud() -> void:
 	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
-	_unlock_title = _label("", 18, C_OPAL)
-	_unlock_title.custom_minimum_size = Vector2(300, 0)
-	_unlock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_unlock_title, Vector2(0.5, 0.5), Vector2(-150, -82))
-	_unlock_title.modulate.a = 0.0
-	root.add_child(_unlock_title)
-	_ignore_mouse(_unlock_title)
-	_unlock_body = _label("", 8, C_TEXT)
-	_unlock_body.custom_minimum_size = Vector2(300, 0)
-	_unlock_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_unlock_body, Vector2(0.5, 0.5), Vector2(-150, -58))
-	_unlock_body.modulate.a = 0.0
-	root.add_child(_unlock_body)
-	_ignore_mouse(_unlock_body)
 	_message = _label("", 18, C_TEXT)
 	_message.custom_minimum_size = Vector2(300, 30)
 	_place(_message, Vector2(0.5, 0.5), Vector2(-150, -60))

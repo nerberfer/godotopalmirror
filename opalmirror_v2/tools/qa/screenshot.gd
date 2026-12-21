@@ -1,7 +1,9 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
 ## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost. QA_SANDBOX=1: the sandbox hub.
-## QA_OPALNOTE=1 shows the opal gold chest's note. QA_LEVELUP=1 opens the level-up screen after the mirror.
+## QA_CHEST=floor|vault|bronze|silver|gold|opal_bronze|opal_silver|opal_gold stands that chest in front of you and
+## opens its choice, option QA_PICK chosen (0 = first); QA_PICK=none leaves the chest shut. QA_CHEST=real goes to the
+## floor's own chest instead. QA_LEVELUP=1 opens the level-up screen after the mirror.
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
 ## score and Encore lines, to check the right side of the HUD.
 ## QA_BOSSPIT=9 (with QA_FLOOR=6) stands 9 m from the floor's boss in its pit, looking at it.
@@ -19,6 +21,34 @@ extends SceneTree
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
+var _the_chest
+
+
+## A chest 2 m in front of the player, facing them.
+func _chest(kind: String) -> void:
+	var hud = get_first_node_in_group("HUD")
+	if hud._skill_panel.visible:
+		hud._close_skills()                              # (a dev run past floor 1 opens on the level-up screen)
+	var pl = get_first_node_in_group("Player")
+	if kind == "real":
+		_the_chest = get_first_node_in_group("Chest")
+		var z: Vector3 = _the_chest.global_transform.basis.z
+		pl.global_position = _the_chest.global_position + z * 2.6 + Vector3.UP * 1.0
+		pl.get_node("Head").rotation.y = atan2(z.x, z.z)
+		pl.camera.rotation.x = deg_to_rad(-22.0)
+		return
+	_the_chest = load("res://scenes/world/chest.tscn").instantiate()
+	_the_chest.vault = kind == "vault"
+	_the_chest.opal = kind.begins_with("opal_")
+	_the_chest.tier = "" if kind in ["floor", "vault"] else kind.trim_prefix("opal_")
+	pl.get_parent().add_child(_the_chest)
+	var f: Vector3 = -pl.get_node("Head").global_transform.basis.z
+	var at: Vector3 = pl.global_position + Vector3(f.x, 0, f.z).normalized() * 1.9
+	var hit: Dictionary = pl.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 3.0, 1))
+	_the_chest.global_position = hit.position if not hit.is_empty() else at
+	pl.camera.rotation.x = deg_to_rad(-30.0)
+
+
 func _process(_d: float) -> bool:
 	_f += 1
 	var game = root.get_node_or_null("Game")
@@ -41,7 +71,7 @@ func _process(_d: float) -> bool:
 		for n in root.get_tree().get_nodes_in_group("Enemy"):
 			if n.get("boss"):
 				var sp: Dictionary = d.ruin.spaces[d.ruin.exit]
-				print("BOSS %s in the exit room, a %s; mirror %.1f m away" % [n.display_name, sp.kind, n.global_position.distance_to(d._portal.global_position)])
+				print("BOSS %s in the exit room, a %s, %d gates" % [n.display_name, sp.kind, d._pit_gates.size()])
 				var pl = root.get_tree().get_first_node_in_group("Player")
 				var away: Vector3 = Vector3(sp.center) - n.global_position
 				away.y = 0.0
@@ -119,8 +149,15 @@ func _process(_d: float) -> bool:
 		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))
 		g._mirror_levels()
 		call_group("HUD", "show_level_screen")
-	if _f == _shot_at - 30 and OS.get_environment("QA_OPALNOTE") != "":
-		call_group("HUD", "show_unlock", "Untouched\nA legendary part")   # the opal gold chest's note
+	if _f == _shot_at - 90 and OS.get_environment("QA_CHEST") != "":
+		_chest(OS.get_environment("QA_CHEST"))
+	if _f == _shot_at - 40 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
+		_the_chest.rotation.y += deg_to_rad(20.0)
+		get_first_node_in_group("HUD").show_chest(_the_chest)
+	if _f == _shot_at - 10 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
+		var cs = get_first_node_in_group("HUD")._chest_screen
+		cs._tw.custom_step(2.0)                          # (past the lid opening)
+		cs._select(int(OS.get_environment("QA_PICK")))
 	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":
 		call_group("HUD", "combo_string_start")
 		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")

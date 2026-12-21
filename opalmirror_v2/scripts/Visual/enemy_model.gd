@@ -349,6 +349,11 @@ func hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
 
 
 ## Out of poise: a shrug before its attack (Enemy.BREAK_SHRUG).
+## Bear down: a quick squash that springs back (the Elder Geodeback driving its crystal wall up, AbShellPhase).
+func press(v: float) -> void:
+	_sq_v -= v
+
+
 func break_free() -> void:
 	_shrug = 0.0
 

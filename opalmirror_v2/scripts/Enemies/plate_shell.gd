@@ -17,8 +17,8 @@ extends Node
 ##           nothing. The hit still counts as a landed link for the string (MeleeCombo treats a struck enemy as hit).
 ##   SHELL   shut in its shell: hits on an intact plate wear it down, and at `plate_share` of max health it breaks
 ##           off (`plate_broken`). Plates break on damage, so a higher string multiplier breaks them faster.
-##   In both, a bare side (a broken plate's glowing heart) takes HEART_CHIP of the hit, with "BREAK EVERY PLATE" now
-##   and then (Drayton, Dec 20 2026: it was unclear that the purple spots only open up once the whole shell is broken;
+##   In both, a bare side (a broken plate's glowing heart) takes HEART_CHIP of the hit
+##   (Drayton, Dec 20 2026: it was unclear that the purple spots only open up once the whole shell is broken;
 ##   a hit there now does a little, much reduced, instead of nothing). Broken plates stay broken until it has flipped
 ##   (AbShellPhase).
 ##   OPEN    flipped on its back: nothing is absorbed, the body takes the hit.
@@ -31,12 +31,24 @@ extends Node
 ## dust fly by how hard it was, a deep crunch (`geo_plate_hit`) and a shake and longer hit-stop for the player
 ## (`MeleeCombo.stone_hit`).
 
+## The boss's plates (Drayton, Dec 21 2026: "the boss should have fewer armor plates, and they should stay on the ground
+## when the player knocks them off. during it's next spin attack, it should recollect some of them as it tries to hit
+## the player. then each failed cycle ... doesn't reset but it does lose some progress"): `plates` 4 over the model's 8
+## `wedges`, two side by side a plate. With `rubble` a knocked-off stone lies where it lands (`_lying`). The Shell Roll
+## calls `collect_start` and `collect_step`: stones it rolls near leap back onto the shell, the most whole plate that
+## is missing any filled first, so it comes back with whole plates rather than a stone here and there. It takes back
+## between COLLECT_MIN and COLLECT_MAX of what is lying about: rolled away from the rubble, it only calls in the least.
+## `recall` brings the rest home as it rights itself, and they crumble when it dies.
+
 signal plate_broken(i: int)
 
 enum Mode { PLATES, ARMOUR, SHELL, OPEN }
 
-## Wedges round the shell; must match the model's plates.
+## Plates round the shell. The model has `wedges` of them; fewer plates each cover several wedges side by side.
 @export var plates := 8
+@export var wedges := 8
+## Knocked-off stones stay on the floor (the boss, whose Shell Roll picks some up again).
+@export var rubble := false
 ## Each plate's toughness in the shell phase, as a share of the enemy's max health.
 @export var plate_share := 0.12
 @export var mode: Mode = Mode.PLATES
@@ -44,18 +56,26 @@ enum Mode { PLATES, ARMOUR, SHELL, OPEN }
 const STONE := Color(0.3, 0.28, 0.34)   # black basalt chips (Drayton, Dec 21 2026, picked basalt)
 const HEART := Color(1.0, 0.45, 0.82)   # its magenta heart
 const NUM_COLOR := Color(0.74, 0.68, 0.62)
-const CLINK_TEXT_GAP := 1.6      # s between "ARMOURED" popups
 const HEART_CHIP := 0.12         # a hit on the bare heart while it is still shelled does this much
-const HINT_GAP := 3.0            # s between "BREAK EVERY PLATE" popups
 
 var hp: Array[float] = []
 var enemy: Enemy
 var _skel: Skeleton3D
-var _clink_t := 0.0
-var _hint_t := 0.0
 var _stones: Array = []          # per plate: its stone meshes, S0 first (the order they crack off)
 var _dents: Array[float] = []    # per plate: how far it is driven in now (m), sprung back by _process
 var _dent_v: Array[float] = []
+
+const COLLECT_MIN := 0.2         # share of the lying stones a Shell Roll takes back at the least
+const COLLECT_MAX := 0.4         # and at the most
+const COLLECT_REACH := 1.3       # m past its body a stone leaps back from
+const COLLECT_CALL := 0.6        # this far into the roll it starts calling in the least from anywhere
+
+var _lying: Array[FallingPiece] = []
+var _claimed: Array[int] = []    # per plate: stones on their way back to it
+var _quota_min := 0              # this roll's stones still to take back, at least and at most
+var _quota_max := 0
+var _quota_all := 0
+var _docks := 0                  # stones back this roll (their knock climbs in pitch)
 
 const DENT_KICK := 2.4           # m/s a full-strength hit drives a plate in (about 7 cm at the deepest)
 const DENT_HZ := 5.0             # its spring back
@@ -70,10 +90,34 @@ func _ready() -> void:
 
 ## The crystal clusters under each plate (Heart<i>Mesh) stand taller than the plates: hidden until it breaks.
 func _hide_hearts() -> void:
-	for i in plates:
-		var h := _part("Heart%dMesh" % i)
+	for w in wedges:
+		var h := _part("Heart%dMesh" % w)
 		if h:
 			h.visible = false
+
+
+## The model's wedges under plate i.
+func wedges_of(i: int) -> Array:
+	var per := wedges / plates
+	return range(i * per, (i + 1) * per)
+
+
+## Which way plate i's middle lies, round the model from its front toward its +x (radians).
+func plate_angle(i: int) -> float:
+	var per := wedges / plates
+	return TAU * (float(i * per) + (per - 1) * 0.5) / float(wedges)
+
+
+func _exit_tree() -> void:
+	_drop_rubble()
+
+
+## Dead: the stones still lying about crumble away.
+func _drop_rubble() -> void:
+	for st in _lying:
+		if is_instance_valid(st):
+			st.crumble()
+	_lying.clear()
 
 
 func _part(nm: String) -> Node3D:
@@ -84,9 +128,9 @@ func _part(nm: String) -> Node3D:
 
 
 func _process(delta: float) -> void:
-	_clink_t -= delta
-	_hint_t -= delta
 	_dent_step(delta)
+	if enemy.is_dead:
+		_drop_rubble()
 	if mode == Mode.PLATES:
 		guard()
 
@@ -123,8 +167,14 @@ func face_plate(i: int) -> void:
 	var m = enemy.model
 	if m == null or not is_instance_valid(m):
 		return
-	var a := TAU * float(i) / float(plates)
+	var a := plate_angle(i)
 	m.set("forward", Vector3(sin(a), 0.0, cos(a)))
+
+
+## Turn its front (the head) toward you again.
+func face_front() -> void:
+	if enemy.model and is_instance_valid(enemy.model):
+		enemy.model.set("forward", Vector3(0, 0, 1))
 
 
 func _steps(a: int, b: int) -> int:
@@ -146,11 +196,15 @@ func stones(i: int) -> Array:
 		for j in plates:
 			var list := []
 			var k := 0
-			while true:
-				var st := _part("Plate%dS%d" % [j, k])
-				if st == null:
-					break
-				list.append(st)
+			var any := true
+			while any:                       # (a plate over several wedges: the edge stones of each first)
+				any = false
+				for w in wedges_of(j):
+					var st := _part("Plate%dS%d" % [w, k])
+					if st:
+						st.set_meta("wedge", w)
+						list.append(st)
+						any = true
 				k += 1
 			_stones.append(list)
 	return _stones[i]
@@ -162,7 +216,7 @@ func _stones_left(i: int) -> int:
 	var n := stones(i).size()
 	if hp[i] <= 0.0:
 		return 0
-	return clampi(ceili(plate_frac(i) * n), 1, n)
+	return clampi(ceili(plate_frac(i) * n - 0.001), 1, n)
 
 
 ## Knock off the stones plate i no longer keeps: each one a tumbling copy, chips, dust and a crack.
@@ -170,28 +224,144 @@ func _crumble(i: int, away: Vector3) -> void:
 	var list := stones(i)
 	var keep := _stones_left(i)
 	var sk := _skeleton()
-	var b := sk.find_bone("Plate%d" % i) if sk else -1
 	var lvl := enemy.get_parent()
 	for k in list.size() - keep:
 		var st := list[k] as MeshInstance3D
 		if st == null or not st.visible:
 			continue
 		st.visible = false
-		var at: Vector3 = plate_point(i)
-		if st.mesh:
-			at = st.global_transform * st.mesh.get_aabb().get_center()
-			if sk and b >= 0:
-				at = sk.global_transform * sk.get_bone_global_pose(b) * sk.get_bone_global_rest(b).affine_inverse() \
-					* sk.global_transform.affine_inverse() * at
+		var b := _stone_bone(st)
+		var at := _stone_point(st)
 		var out := at - enemy.global_position
 		out.y = 0.0
 		out = out.normalized() if out.length() > 0.01 else -away
 		var fling := out * randf_range(2.0, 3.2) + Vector3.UP * randf_range(2.2, 3.4) - away * 0.6
-		FallingPiece.spawn(lvl, st, sk, b, fling, enemy.global_position.y)
+		if rubble:
+			fling = out * randf_range(3.0, 6.5) + Vector3.UP * randf_range(2.6, 4.2)    # (clear of the shell)
+			fling = fling.rotated(Vector3.UP, randf_range(-0.5, 0.5))
+		var piece := FallingPiece.spawn(lvl, st, sk, b, fling, enemy.global_position.y)
+		if rubble and piece:
+			piece.lay(at - _shell_mid())
+			piece.add_crystals(randi_range(2, 3), 0.42)
+			_lying.append(piece)
 		FX.debris(lvl, at, STONE, 8, 3.2, 0.18)
 		FX.puffs(lvl, at, Color(0.62, 0.56, 0.52), 4, 0.9, 0.3)
 		FX.burst(lvl, at, HEART, 4, 2.2, 0.1)
 		Sfx.play_at("geo_stone_fall", at, 0.0, randf_range(0.9, 1.1))
+
+
+func _stone_bone(st: Node3D) -> int:
+	var sk := _skeleton()
+	return sk.find_bone("Plate%d" % int(st.get_meta("wedge", 0))) if sk else -1
+
+
+## Where a stone's middle is now, carried by its bone.
+func _stone_point(st: MeshInstance3D) -> Vector3:
+	var at := st.global_transform * (st.mesh.get_aabb().get_center() if st.mesh else Vector3.ZERO)
+	var sk := _skeleton()
+	var b := _stone_bone(st)
+	if sk and b >= 0:
+		at = sk.global_transform * sk.get_bone_global_pose(b) * sk.get_bone_global_rest(b).affine_inverse() \
+			* sk.global_transform.affine_inverse() * at
+	return at
+
+
+## The dome's middle in the world.
+func _shell_mid() -> Vector3:
+	var sk := _skeleton()
+	var b := sk.find_bone("Shell") if sk else -1
+	return sk.global_transform * sk.get_bone_global_pose(b) * SHELL_MID if b >= 0 else enemy.center()
+
+
+# ---------------------------------------------------------------- the boss's rubble
+
+## Stones lying on the floor (or still falling there).
+func lying() -> Array[FallingPiece]:
+	_lying = _lying.filter(func(p) -> bool: return is_instance_valid(p) and p.lying())
+	return _lying
+
+
+## A Shell Roll starts: how many of the stones lying about it will take back.
+func collect_start() -> void:
+	var n := lying().size()
+	_quota_min = ceili(n * COLLECT_MIN)
+	_quota_max = ceili(n * COLLECT_MAX)
+	_quota_all = _quota_max
+	_docks = 0
+
+
+## Rolling, `u` (0 .. 1) of the way through: stones it passes near leap back on; late in the roll the least it takes
+## back comes from wherever it lies, nearest first.
+func collect_step(u: float) -> void:
+	if _quota_max <= 0:
+		return
+	var c := enemy.global_position
+	var near := func(p: FallingPiece) -> float: return Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length()
+	var due := ceili(_quota_min * clampf((u - COLLECT_CALL) / (0.95 - COLLECT_CALL), 0.0, 1.0))
+	var took := _quota_all - _quota_max
+	var list := lying().duplicate()
+	list.sort_custom(func(a, b) -> bool: return near.call(a) < near.call(b))
+	for p: FallingPiece in list:
+		if _quota_max <= 0:
+			return
+		if near.call(p) > enemy.body_radius + COLLECT_REACH and took >= due:
+			return
+		if not _call_back(p):
+			return
+		took += 1
+		_quota_max -= 1
+
+
+## Send stone p home to the most whole plate that is missing any. False when none is.
+func _call_back(p: FallingPiece, wait := 0.0) -> bool:
+	if _claimed.size() != plates:
+		_claimed.resize(plates)
+		_claimed.fill(0)
+	var to := -1
+	var most := -1.0
+	for i in plates:
+		var n := stones(i).size()
+		var gone := n - _stones_left(i) - _claimed[i]
+		var whole := plate_frac(i) + float(_claimed[i]) / maxf(n, 1)
+		if gone > 0 and whole > most:
+			most = whole
+			to = i
+	if to < 0:
+		return false
+	var slot := stones(to)[stones(to).size() - _stones_left(to) - _claimed[to] - 1] as MeshInstance3D
+	_claimed[to] += 1
+	p.fly_to(func() -> Vector3: return _stone_point(slot) if is_instance_valid(slot) else p.global_position,
+		func() -> void: _dock(to), wait)
+	FX.puffs(enemy.get_parent(), p.global_position, Color(0.62, 0.56, 0.52), 3, 0.8, 0.25)
+	FX.burst(enemy.get_parent(), p.global_position, HEART, 4, 1.8, 0.1)
+	return true
+
+
+## A stone is back on plate i: one stone's share of its toughness with it, and a bare side closes over.
+func _dock(i: int) -> void:
+	if enemy.is_dead:
+		return
+	_claimed[i] = maxi(_claimed[i] - 1, 0)
+	var tough: float = enemy.health_component.MaxHealth * plate_share
+	var list := stones(i)
+	if hp[i] <= 0.0:
+		_sink_hearts(i)
+	hp[i] = minf(maxf(hp[i], 0.0) + tough / list.size(), tough)
+	var keep := _stones_left(i)
+	for k in list.size():
+		(list[k] as Node3D).visible = k >= list.size() - keep
+	var at := _stone_point(list[list.size() - keep])
+	_docks += 1
+	FX.debris(enemy.get_parent(), at, STONE, 5, 2.2, 0.12)
+	FX.burst(enemy.get_parent(), at, HEART, 5, 2.4, 0.1)
+	Sfx.play_at("hit_stone", at, 1.0, minf(0.7 + 0.04 * _docks, 1.2))
+
+
+## Every stone still lying about flies home (it rights itself: `regrow` closes the shell as they arrive).
+func recall(over: float) -> void:
+	for p in lying().duplicate():
+		p.fly_to(enemy.center, func() -> void: pass, randf() * over)
+	_lying.clear()
 
 
 ## A hit drives plate i in along its outward line, on a stiff spring that rebounds once (`_dent_step`).
@@ -223,12 +393,13 @@ func _dent_step(delta: float) -> void:
 			v = 0.0
 		_dents[i] = d
 		_dent_v[i] = v
-		var b := sk.find_bone("Plate%d" % i)
-		if b < 0:
-			continue
-		var rest := sk.get_bone_rest(b).origin
-		var dir := (rest - SHELL_MID).normalized()
-		sk.set_bone_pose_position(b, rest - dir * d)
+		for wd in wedges_of(i):
+			var b := sk.find_bone("Plate%d" % wd)
+			if b < 0:
+				continue
+			var rest := sk.get_bone_rest(b).origin
+			var dir := (rest - SHELL_MID).normalized()
+			sk.set_bone_pose_position(b, rest - dir * d)
 
 
 func intact(i: int) -> bool:
@@ -263,17 +434,23 @@ func _frame() -> Transform3D:
 ## The wedge facing a point in the world.
 func plate_toward(world_pos: Vector3) -> int:
 	var d := _frame().affine_inverse() * world_pos
-	return wrapi(roundi(atan2(d.x, d.z) / TAU * plates), 0, plates)
+	return wrapi(roundi(atan2(d.x, d.z) / TAU * wedges), 0, wedges) * plates / wedges
 
 
-## Where a plate sits now (its bone), for effects.
+## Where a plate sits now (the middle of its bones), for effects.
 func plate_point(i: int) -> Vector3:
 	var sk := _skeleton()
 	if sk:
-		var b := sk.find_bone("Plate%d" % i)
-		if b >= 0:
-			return sk.global_transform * sk.get_bone_global_pose(b).origin
-	var a := TAU * float(i) / float(plates)
+		var sum := Vector3.ZERO
+		var n := 0
+		for w in wedges_of(i):
+			var b := sk.find_bone("Plate%d" % w)
+			if b >= 0:
+				sum += sk.global_transform * sk.get_bone_global_pose(b).origin
+				n += 1
+		if n > 0:
+			return sum / n
+	var a := plate_angle(i)
 	return _frame() * Vector3(sin(a) * enemy.body_radius, enemy.body_height * 0.5, cos(a) * enemy.body_radius)
 
 
@@ -340,48 +517,36 @@ func absorb(attack: Attack) -> bool:
 
 
 ## A hit on the bare heart before the whole shell is broken: HEART_CHIP of it reaches the body, the crystals ring
-## dully, and now and then "BREAK EVERY PLATE" says why so little.
+## dully. (No word popups on any of this: Drayton, Dec 21 2026, "let's remove these word popups".)
 func _chip(attack: Attack) -> void:
 	attack.damage *= HEART_CHIP
 	var lvl := enemy.get_parent()
 	var at := enemy.center()
 	FX.burst(lvl, at, HEART, 4, 2.0, 0.08)
 	Sfx.play_at("hit_crystal", at, -6.0, 0.6)
-	if _hint_t <= 0.0:
-		_hint_t = HINT_GAP
-		DamageNumber.spawn(lvl, at + Vector3.UP * 0.9, "BREAK EVERY PLATE", HEART)
 
 
-## A hit that does nothing: sparks and grit kick back off the stone, a dull clank, and now and then "ARMOURED".
+## A hit that does nothing: sparks and grit kick back off the stone, and a dull clank.
 func _clink(at: Vector3, away: Vector3) -> void:
 	var lvl := enemy.get_parent()
 	FX.debris(lvl, at, STONE, 4, 2.0, 0.1)
 	FX.burst(lvl, at - away * 0.2, Color(1.0, 0.92, 0.75), 5, 2.6, 0.08)
 	Sfx.play_at("hit_stone", at, -3.0, 0.7)
 	enemy.react_hit(away, 0.2)
-	if _clink_t <= 0.0:
-		_clink_t = CLINK_TEXT_GAP
-		DamageNumber.spawn(lvl, at + Vector3.UP * 0.5, "ARMOURED", NUM_COLOR)
 
 
 func _break(i: int, at: Vector3, toward: Vector3) -> void:
 	hp[i] = 0.0
 	_crumble(i, -toward)                 # whatever stones are left go with it
-	var mesh := _part("Plate%dMesh" % i)
-	if mesh:
-		mesh.visible = false
-	var heart := _part("Heart%dMesh" % i)
-	var sk := _skeleton()
-	if heart and sk:
-		# the crystals underneath push up out of the heart
-		heart.visible = true
-		var b := sk.find_bone("Plate%d" % i)
-		if b >= 0:
-			var grow := func(k: float) -> void:
-				if is_instance_valid(sk):
-					sk.set_bone_pose_scale(b, Vector3.ONE * k)
-			grow.call(0.2)
-			create_tween().tween_method(grow, 0.2, 1.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for w in wedges_of(i):
+		var mesh := _part("Plate%dMesh" % w)
+		if mesh:
+			mesh.visible = false
+		var heart := _part("Heart%dMesh" % w)
+		if heart:
+			# the crystals underneath push up out of the heart
+			heart.visible = true
+			_grow(w, 0.2, 1.0, 0.35)
 	var lvl := enemy.get_parent()
 	# the plate bursts off in chunks toward you, dust hangs, and the heart flares underneath
 	FX.debris(lvl, at, STONE, 14, 4.5, 0.3, -12.0, 1.0)
@@ -390,32 +555,53 @@ func _break(i: int, at: Vector3, toward: Vector3) -> void:
 	FX.burst(lvl, at, HEART, 12, 3.5, 0.2)
 	Sfx.play_at("crumble_block", at, 3.0, 0.9)
 	Sfx.play_at("hit_crystal", at, 0.0, 0.8)
-	DamageNumber.spawn(lvl, at + Vector3.UP * 0.6, "BROKEN", HEART)
 	plate_broken.emit(i)
 
 
-## Every plate grows back (the boss rights itself, or bursts out of its shell): the crystals sink back in and the
-## stone closes over them.
-func regrow() -> void:
-	_setup()
+## Scale wedge w's bone (its heart crystals; no stones show on it then), then call `after`.
+func _grow(w: int, from: float, to: float, time: float, after := Callable()) -> void:
 	var sk := _skeleton()
-	for i in plates:
-		var mesh := _part("Plate%dMesh" % i)
-		var heart := _part("Heart%dMesh" % i)
-		if mesh:
-			mesh.visible = true
-		for st in stones(i):
-			(st as Node3D).visible = true
-		if heart and heart.visible and sk:
-			var b := sk.find_bone("Plate%d" % i)
-			var shrink := func(k: float) -> void:
-				if is_instance_valid(sk) and b >= 0:
-					sk.set_bone_pose_scale(b, Vector3.ONE * k)
-			var tw := create_tween()
-			tw.tween_method(shrink, 1.0, 0.1, 0.25)
-			tw.tween_callback(func() -> void:
-				shrink.call(1.0)
+	var b := sk.find_bone("Plate%d" % w) if sk else -1
+	if b < 0:
+		if after.is_valid():
+			after.call()
+		return
+	var set_k := func(k: float) -> void:
+		if is_instance_valid(sk):
+			sk.set_bone_pose_scale(b, Vector3.ONE * k)
+	set_k.call(from)
+	var tw := create_tween()
+	tw.tween_method(set_k, from, to, time).set_trans(Tween.TRANS_BACK if to > from else Tween.TRANS_LINEAR).set_ease(Tween.EASE_OUT)
+	if after.is_valid():
+		tw.tween_callback(func() -> void:
+			set_k.call(1.0)
+			after.call())
+
+
+## Plate i's crystals go back under the stone. With `soft` they shrink in first.
+func _sink_hearts(i: int, soft := false) -> void:
+	for w in wedges_of(i):
+		var heart := _part("Heart%dMesh" % w)
+		if heart == null or not heart.visible:
+			continue
+		if soft:
+			_grow(w, 1.0, 0.1, 0.25, func() -> void:
 				if is_instance_valid(heart):
 					heart.visible = false)
-		if mesh:
-			FX.puffs(enemy.get_parent(), plate_point(i), Color(0.62, 0.56, 0.52), 3, 0.8, 0.3)
+		else:
+			heart.visible = false
+
+
+## Every plate grows back (the boss rights itself): the crystals sink back in and the stone closes over them.
+func regrow() -> void:
+	_setup()
+	_claimed.clear()
+	for i in plates:
+		for w in wedges_of(i):
+			var mesh := _part("Plate%dMesh" % w)
+			if mesh:
+				mesh.visible = true
+		for st in stones(i):
+			(st as Node3D).visible = true
+		_sink_hearts(i, true)
+		FX.puffs(enemy.get_parent(), plate_point(i), Color(0.62, 0.56, 0.52), 3, 0.8, 0.3)

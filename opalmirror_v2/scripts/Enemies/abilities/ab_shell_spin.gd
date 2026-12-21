@@ -3,6 +3,8 @@ class_name AbShellSpin
 ## GEODEBACK - Shell Spin. Pulls into its shell and rolls at you, steering toward
 ## you and ricocheting off walls. Hitting the shell barely hurts it; dodge until it
 ## stops, then punish.
+## The boss's roll (then_state) also takes back some of the stones knocked off its shell as it passes them
+## (PlateShell.collect_step).
 
 @export var spin_speed: float = 8.0
 @export var spin_time: float = 2.8
@@ -42,7 +44,11 @@ func process(delta: float):
 				enemy.unstoppable = true
 				enemy.damage_taken_mult = 0.25
 				enemy.play_anim("spin", 1.0, true)
+				if enemy.plate_shell and enemy.plate_shell.rubble:
+					enemy.plate_shell.collect_start()
 		Phase.SPIN:
+			if enemy.plate_shell and enemy.plate_shell.rubble:
+				enemy.plate_shell.collect_step(1.0 - _t / spin_time)
 			if enemy.player_alive():
 				enemy.strike_in = maxf(enemy.distance_to_player() - enemy.body_radius - 0.9, 0.0) / spin_speed
 			if _hit_cd <= 0.0 and enemy.player_alive() and enemy.distance_to_player() < enemy.body_radius + 0.9:
