@@ -130,6 +130,7 @@ func _skid() -> void:
 	enemy.unstoppable = false
 	enemy.velocity = Vector3.ZERO
 	enemy.hover_height = skid_height
+	enemy.reset_hover_base()                               # dove off a ledge: skid and rise over this floor
 	_skid_v = Vector3(_dir.x, 0.0, _dir.z) * 3.0          # a short slide: it stays in reach
 	enemy.play_anim("stunned", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.7)

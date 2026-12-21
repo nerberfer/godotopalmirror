@@ -307,8 +307,10 @@ func _physics_process(delta: float) -> void:
 	var floor_y := global_position.y
 	if flying:
 		floor_y = _floor_y()
-		# keep the height of the last floor flown over when crossing a pit or chasm
-		if _hover_base == INF or floor_y > _hover_base - 1.0:
+		# keep the height of the last floor flown over when crossing a pit or chasm, but not over a
+		# lower floor you stand on (Drayton, Dec 21 2026: a scarab that dove down from a ledge kept the
+		# ledge's height and flew straight back up out of reach)
+		if _hover_base == INF or floor_y > _hover_base - 1.0 or _player_down_at(floor_y):
 			_hover_base = floor_y
 		else:
 			floor_y = _hover_base
@@ -590,6 +592,14 @@ func _note_perch() -> void:
 			_perched = true
 			return
 
+
+## Flyers: the player stands on (or below) this floor height, so it isn't a pit to keep height over.
+func _player_down_at(floor_y: float) -> bool:
+	return player != null and player.global_position.y - 1.0 < floor_y + 1.0
+
+## Flyers: hover over the floor below now, forgetting a higher floor kept over a pit (after a dive).
+func reset_hover_base() -> void:
+	_hover_base = _floor_y() if flying else INF
 
 func _floor_y() -> float:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.DOWN * 6.0, 1)
