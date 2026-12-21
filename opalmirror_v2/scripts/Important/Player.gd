@@ -1484,6 +1484,16 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 					sound_db + (5.0 if glanced else (2.0 if heavy else 0.0)), 1.0 if glanced else (0.88 if heavy else 1.0))
 			if crit:
 				Sfx.play_at("crit_hit", contact, sound_db)
+	elif atk.stone > 0.0:
+		# a shell plate took it (PlateShell): a shatter mark on the stone, coloured by the string like any hit
+		# (Drayton, Dec 21 2026: hits on the Geodeback's shell didn't feel heavy or impactful enough)
+		var c2: Vector3 = contact
+		if c2 == Vector3.INF:
+			c2 = enemy.global_position + Vector3.UP * enemy.body_height * 0.55
+		var cut2: Vector3 = melee_slash.get("dir", push)
+		var look := melee_slash.duplicate()
+		look["style"] = "blunt"
+		HitSlash.spawn(self, enemy, c2, cut2, look)
 	elif hit_sound != "" and not enemy.is_dead:
 		# a shield soaked it: steel on a hard surface
 		Sfx.play_at("glance", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 2.0, 1.15)

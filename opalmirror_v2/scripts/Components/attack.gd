@@ -15,6 +15,8 @@ var beat: float = 0.0
 var beat_bonus: float = 1.0
 ## A melee hit that leaves a slash mark (HitSlash): the enemy skips its white hit flash.
 var slashed: bool = false
+## Set by a Geodeback shell plate that took the hit (PlateShell.absorb): how hard it was (0 = it didn't).
+var stone: float = 0.0
 
 func _init(p_damage: float = 25.0, p_attacker: Node3D = null, p_knockback: float = 0.0) -> void:
 	damage = p_damage

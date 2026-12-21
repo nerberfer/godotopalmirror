@@ -70,6 +70,9 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   geo_ring_wall  stone grinding round faster and faster, its ring bending DOWN; high (duck): a crystal hum and gathering
                chimes bending UP (the Lasher's rule); wall (dash): a deep rumble swelling under spreading crackles and a
                quickening heartbeat thud, no pitch bend.
+  geo_plate_hit  a hit wearing down a Geodeback shell plate (PlateShell; Drayton, Dec 21 2026: hitting the shell
+               "doesn't feel heavy or impactful enough"): a deep stone thump with a short crunch and a grit tail.
+  geo_stone_fall one stone of a plate cracking off and tumbling away (0.7 s): a sharp crack, then clattering bounces.
 """
 import math
 import os
@@ -828,7 +831,35 @@ def geo_ring_wall(length: float = 2.4) -> np.ndarray:
     return _soft(x * env, 2400)
 
 
-GEO = ("geo_ring_low", "geo_ring_high", "geo_ring_wall")
+def geo_plate_hit(length: float = 0.5) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(64)
+    thump = np.sin(2 * np.pi * (95 - 45 * np.minimum(t / 0.12, 1.0)) * t) * np.exp(-t * 14) * 2.2
+    body = _band(rng.standard_normal(t.size), 0.05, 0.006) * np.exp(-t * 18) * 6.0
+    crunch = _band(rng.standard_normal(t.size), 0.35, 0.05) * np.exp(-t * 30) * 1.4
+    grit = (rng.random(t.size) < 0.01 * np.exp(-t * 7)) * rng.standard_normal(t.size)
+    grit = _band(grit, 0.45, 0.06) * 2.0
+    x = thump + body + crunch + grit
+    return _soft(x * np.minimum(1.0, t / 0.002) * np.minimum(1.0, (length - t) / 0.03), 5000)
+
+
+def geo_stone_fall(length: float = 0.7) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(65)
+    x = _band(rng.standard_normal(t.size), 0.5, 0.06) * np.exp(-t * 40) * 1.6          # the crack
+    x += np.sin(2 * np.pi * 120 * t) * np.exp(-t * 22) * 0.8
+    at, amp = 0.16, 0.8
+    while at < length - 0.06:                                     # bounces, closer and quieter
+        i0 = int(at * SR)
+        tt = np.arange(t.size - i0) / SR
+        x[i0:] += (_band(rng.standard_normal(tt.size), 0.25, 0.03) * 1.2 + np.sin(2 * np.pi * rng.uniform(140, 220) * tt)) \
+            * np.exp(-tt * 45) * amp
+        at += rng.uniform(0.07, 0.13) * (1.2 - at / length)
+        amp *= 0.72
+    return _soft(x * np.minimum(1.0, t / 0.002) * np.minimum(1.0, (length - t) / 0.03), 4500)
+
+
+GEO = ("geo_ring_low", "geo_ring_high", "geo_ring_wall", "geo_plate_hit", "geo_stone_fall")
 
 
 WISP = ("wisp_sight", "wisp_lance", "wisp_ring_charge", "wisp_ring_whirr", "wisp_ring_catch", "wisp_volley_charge",

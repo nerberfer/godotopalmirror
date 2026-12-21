@@ -151,7 +151,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
   so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with
   hooked beak and stone brow, elephant legs, tail), a glowing violet heart (`Core`) under ~50 stone plates (a Voronoi
-  split of the dome, cracks glowing) in 8 wedges `Plate0..7Mesh` on bones `Plate0..7` (Plate0 over the neck, then round
+  split of the dome, cracks glowing) in 8 wedges on bones `Plate0..7` (since Dec 21 2026 each stone is its own mesh `Plate<i>S<k>`, see below) (Plate0 over the neck, then round
   toward +x), a crystal cluster under each wedge (`Heart0..7Mesh`, same bone, hidden by the game until that wedge breaks),
   a geode crater on top with nine points (`Crystal0..8`, own bones). Clips idle, walk, stomp (strike 1.0), withdraw (tucked
   by 1.0), emerge, spin, roar (strike 1.0), stunned, die. Wired in `geodeback.tscn` (`model_scale` 0.85, `death_end`
@@ -174,10 +174,24 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   (`JawBits`). On its back the neck bends `FLIP_NECK` (25) toward the belly so it arches up instead of into the floor.
 - Short neck and rough body (Drayton, Dec 21 2026: the long neck made you stand inside the head to hit it; the heart was
   a flat textured surface and the body too smooth): `NECK_PTS` is short and thick (vertebrae ridges, sinews, hide folds),
-  the skull is scaled `HEAD_SCALE` 0.8 in `head_xf` and tucked under the shell lip. `druse()` covers the heart (`Core`,
+  the skull is scaled `HEAD_SCALE` (0.8, now 0.9) in `head_xf` and tucked under the shell lip. `druse()` covers the heart (`Core`,
   0.95 of the old loft) and the plastron's heart with faceted crystal points in three flat emissive violets
   (`geo_druse0..2`). Plates are subdivided twice and lifted by `plate_point` into terraced, lumpy stones with chipped
   rims and 0.16 m walls, flat-shaded. The legs carry raised scutes and spurs (fixed seeds). ~82k tris.
+- Openings, crumbling stones, livelier clips (Drayton, Dec 21 2026: "add spots in the shell that make the head and legs
+  look more natural", legs "really skinny and ... clipped into the ground when it spins", head "a tiny bit small", "very
+  stiff through most attacks, especially the stomp", "the shell should slowly crumble away"): the shell rim is cut up
+  into arches over the neck and each leg (`ARCHES`: bearing, height, half-width; `rim_y(p)` is the rim's height there);
+  plates, druse and heart clusters stop at it. The core is a dome cut at the rim with a dark inward lining
+  (`dome_tris`, `geo_lining`) so the arches show shadow, not violet. Hips sit lower and every leg and the neck gets a
+  skin skirt of folds filling its arch (`leg<k>s`, `neck_skirt`). `HEAD_SCALE` 0.9. Tucked (withdraw, spin, shell)
+  the neck and legs pull into the shell and the feet ride the hips (the foot code used to run only off the floor, so
+  spinning left stick legs in the ground). Each stone of a plate is its own mesh `Plate<i>S<k>` on bone `Plate<i>`,
+  S0 the farthest from the wedge's middle (the edge goes first; stones per plate 5,4,3,4,6,4,5,4); there are no
+  `Plate<i>Mesh` meshes any more. Every clip is a function returning pose kwargs, passed through `follow()`: springs
+  driven by the body's height and tilt lag the shell, squash, neck, head and tail behind it (follow-through), looped
+  clips settled over three cycles. Stomp reworked (load, rear up pawing, hang, accelerating drop, impact at 1.0,
+  head shake), and withdraw (flinch then tuck), emerge (overshoot) and roar (dip, head throw, slam at 1.0). ~85k tris.
 - Face and textures (earlier, the turtle face; Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
   over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
   with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows

@@ -23,6 +23,13 @@ extends Node
 ##   (AbShellPhase).
 ##   OPEN    flipped on its back: nothing is absorbed, the body takes the hit.
 ## Damage over time (burn, poison, siphon) doesn't come through take_hit, so it isn't stopped by the plates.
+## Crumbling (Drayton, Dec 21 2026: "the shell should slowly crumble away as each section is hit", and hits on it
+## didn't feel "heavy or impactful enough"): each wedge is several stones (meshes "Plate<i>S<k>", S0 at its edge, the
+## last over its heart). As a wedge wears down its stones crack off one at a time (`_crumble`: a copy of the stone
+## tumbles away, `FallingPiece`), so the shell visibly erodes, and the last goes as it breaks. Each hit that wears a
+## plate down is heavy: the struck plate is driven in and springs back (`_dent`), the body rocks, stone chips and
+## dust fly by how hard it was, a deep crunch (`geo_plate_hit`) and a shake and longer hit-stop for the player
+## (`MeleeCombo.stone_hit`).
 
 signal plate_broken(i: int)
 
@@ -46,6 +53,14 @@ var enemy: Enemy
 var _skel: Skeleton3D
 var _clink_t := 0.0
 var _hint_t := 0.0
+var _stones: Array = []          # per plate: its stone meshes, S0 first (the order they crack off)
+var _dents: Array[float] = []    # per plate: how far it is driven in now (m), sprung back by _process
+var _dent_v: Array[float] = []
+
+const DENT_KICK := 2.4           # m/s a full-strength hit drives a plate in (about 7 cm at the deepest)
+const DENT_HZ := 5.0             # its spring back
+const DENT_DAMP := 0.35
+const SHELL_MID := Vector3(0.0, 0.28, -0.12)   # the dome's middle in the Shell bone's frame (geodeback_rig.SHELL_C - BODY_J)
 
 
 func _ready() -> void:
@@ -71,6 +86,7 @@ func _part(nm: String) -> Node3D:
 func _process(delta: float) -> void:
 	_clink_t -= delta
 	_hint_t -= delta
+	_dent_step(delta)
 	if mode == Mode.PLATES:
 		guard()
 
@@ -121,6 +137,98 @@ func _setup() -> void:
 	hp.clear()
 	for i in plates:
 		hp.append(tough)
+
+
+## Plate i's stones, S0 first (empty if the model has none: an older model with one mesh a plate).
+func stones(i: int) -> Array:
+	if _stones.size() != plates:
+		_stones.clear()
+		for j in plates:
+			var list := []
+			var k := 0
+			while true:
+				var st := _part("Plate%dS%d" % [j, k])
+				if st == null:
+					break
+				list.append(st)
+				k += 1
+			_stones.append(list)
+	return _stones[i]
+
+
+## Stones a plate keeps at this much of its toughness left: one goes per equal share worn off, the last only when
+## it breaks.
+func _stones_left(i: int) -> int:
+	var n := stones(i).size()
+	if hp[i] <= 0.0:
+		return 0
+	return clampi(ceili(plate_frac(i) * n), 1, n)
+
+
+## Knock off the stones plate i no longer keeps: each one a tumbling copy, chips, dust and a crack.
+func _crumble(i: int, away: Vector3) -> void:
+	var list := stones(i)
+	var keep := _stones_left(i)
+	var sk := _skeleton()
+	var b := sk.find_bone("Plate%d" % i) if sk else -1
+	var lvl := enemy.get_parent()
+	for k in list.size() - keep:
+		var st := list[k] as MeshInstance3D
+		if st == null or not st.visible:
+			continue
+		st.visible = false
+		var at: Vector3 = plate_point(i)
+		if st.mesh:
+			at = st.global_transform * st.mesh.get_aabb().get_center()
+			if sk and b >= 0:
+				at = sk.global_transform * sk.get_bone_global_pose(b) * sk.get_bone_global_rest(b).affine_inverse() \
+					* sk.global_transform.affine_inverse() * at
+		var out := at - enemy.global_position
+		out.y = 0.0
+		out = out.normalized() if out.length() > 0.01 else -away
+		var fling := out * randf_range(2.0, 3.2) + Vector3.UP * randf_range(2.2, 3.4) - away * 0.6
+		FallingPiece.spawn(lvl, st, sk, b, fling, enemy.global_position.y)
+		FX.debris(lvl, at, STONE, 8, 3.2, 0.18)
+		FX.puffs(lvl, at, Color(0.62, 0.56, 0.52), 4, 0.9, 0.3)
+		FX.burst(lvl, at, HEART, 4, 2.2, 0.1)
+		Sfx.play_at("geo_stone_fall", at, 0.0, randf_range(0.9, 1.1))
+
+
+## A hit drives plate i in along its outward line, on a stiff spring that rebounds once (`_dent_step`).
+func _dent(i: int, strength: float) -> void:
+	if _dents.size() != plates:
+		_dents.resize(plates)
+		_dents.fill(0.0)
+		_dent_v.resize(plates)
+		_dent_v.fill(0.0)
+	_dent_v[i] += DENT_KICK * clampf(strength, 0.3, 1.4)
+
+
+func _dent_step(delta: float) -> void:
+	if _dents.is_empty():
+		return
+	var sk := _skeleton()
+	if sk == null:
+		return
+	var w := TAU * DENT_HZ
+	for i in plates:
+		var d: float = _dents[i]
+		var v: float = _dent_v[i]
+		if d == 0.0 and v == 0.0:
+			continue
+		v += (-w * w * d - 2.0 * DENT_DAMP * w * v) * delta
+		d += v * delta
+		if absf(d) < 0.0005 and absf(v) < 0.01:
+			d = 0.0
+			v = 0.0
+		_dents[i] = d
+		_dent_v[i] = v
+		var b := sk.find_bone("Plate%d" % i)
+		if b < 0:
+			continue
+		var rest := sk.get_bone_rest(b).origin
+		var dir := (rest - SHELL_MID).normalized()
+		sk.set_bone_pose_position(b, rest - dir * d)
 
 
 func intact(i: int) -> bool:
@@ -200,6 +308,9 @@ func absorb(attack: Attack) -> bool:
 	if mode == Mode.ARMOUR:
 		_clink(at, away)
 		return true
+	var tough: float = maxf(enemy.health_component.MaxHealth * plate_share, 0.001)
+	var strength := clampf(attack.damage / tough * 2.5, 0.35, 1.3)   # how hard it was, for the feedback
+	attack.stone = strength
 	hp[i] -= attack.damage
 	var lvl := enemy.get_parent()
 	if attack.beat > 1.0:
@@ -208,11 +319,21 @@ func absorb(attack: Attack) -> bool:
 		DamageNumber.spawn(lvl, at + Vector3.UP * 0.3, txt, DamageNumber.BEAT_COLOR.lerp(NUM_COLOR, 0.35))
 	else:
 		DamageNumber.spawn(lvl, at + Vector3.UP * 0.3, attack.damage, NUM_COLOR)
-	enemy.react_hit(away, 0.45)
+	# heavy: the plate is driven in and springs back, the body rocks, chips and dust by how hard it was, a deep
+	# crunch, and the player's swing stops longer and shakes (MeleeCombo.stone_hit)
+	enemy.react_hit(away, 0.8 + 0.6 * strength, strength > 0.9)
+	_dent(i, strength)
+	FX.debris(lvl, at, STONE, int(6 + 8 * strength), 2.4 + 1.6 * strength, 0.12 + 0.06 * strength)
+	FX.puffs(lvl, at, Color(0.62, 0.56, 0.52), int(2 + 3 * strength), 0.7, 0.28)
+	Sfx.play_at("geo_plate_hit", at, -3.0 + 3.0 * strength, randf_range(0.92, 1.05) - 0.08 * strength)
+	Sfx.play_at("hit_stone", at, 0.0, 0.8)
+	if attack.attacker != null and is_instance_valid(attack.attacker) and attack.attacker is Player:
+		var pl := attack.attacker as Player
+		pl.add_shake(0.1 + 0.14 * strength)
+		if pl.melee:
+			pl.melee.stone_hit(strength)
 	if hp[i] > 0.0:
-		# chips: stone grains off the plate
-		FX.debris(lvl, at, STONE, 6, 2.4, 0.12)
-		Sfx.play_at("hit_stone", at, -1.0, 0.85)
+		_crumble(i, away)
 	else:
 		_break(i, at, -away)
 	return true
@@ -245,6 +366,7 @@ func _clink(at: Vector3, away: Vector3) -> void:
 
 func _break(i: int, at: Vector3, toward: Vector3) -> void:
 	hp[i] = 0.0
+	_crumble(i, -toward)                 # whatever stones are left go with it
 	var mesh := _part("Plate%dMesh" % i)
 	if mesh:
 		mesh.visible = false
@@ -282,6 +404,8 @@ func regrow() -> void:
 		var heart := _part("Heart%dMesh" % i)
 		if mesh:
 			mesh.visible = true
+		for st in stones(i):
+			(st as Node3D).visible = true
 		if heart and heart.visible and sk:
 			var b := sk.find_bone("Plate%d" % i)
 			var shrink := func(k: float) -> void:
