@@ -98,28 +98,25 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   hang forward), wrapped with marching cubes (needs scipy and scikit-image) and painted by projecting the drawing from the front.
   Backs take the same pixels with the face painted out, sides the drawing's own edge on that side row by row (one atlas); the
   drawing's black outline is removed for the game's outline. Pink crystal pixels (`is_crystal`) use a glowing material.
-  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw, ShoulderR/L > ForeR/L (HeldShard in the left club), BackShard on the hump
-  (both cut from the left club's crystal); LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
+  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw (HeadCrystals on Head), ShoulderR/L > ForeR/L (HeldShard in the left
+  club), BackShard on the hump; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
   drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
   prints the lowest foot and club point per clip.
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026: steps in and stoops, drives the left club into the floor at DIG_AT 0.42, wrenches up HeldShard, a small cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars), and hurls it in one windmill back, up and over the top, release THROW_AT 1.2; BackShard now stays on the hump), walk (Dec 21 2026: long crouched strides, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s, weight dropping on each landing, hip sway, shoulder roll, arms swinging a beat behind the legs), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
-- The head (Drayton, Dec 21 2026: the drawing's own face, "slightly better resolution with a more clearly defined head and neck"; a
-  first pass with new eyes, brow and fangs was dropped): Head and Jaw are built at `HI` 2x the drawing's resolution (`hi_skin`: the
-  mask upscaled and smoothed, the bulge and depth worked out at that scale) and painted from one atlas of the drawing upscaled with
-  Scale2x (`ob_head`: face, jaw and back stacked), `HEAD_FWD` px further forward than the other parts so the head stands off the
-  shoulders, and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull, thick at the chest, its sides
-  shaded darker toward the head. The skull is full behind the crown and thin under the chin (`head_back`), so the neck shows. The hump swells
-  forward round the head into the back of the skull (`NAPE` px, fading out over `NAPE_R` px from the head's outline), and the
-  drawing's black head shadow there is repainted with the nearest lit hump skin in the drawing's palette, darker toward the head
-  (Drayton, Dec 21 2026: the join between the head and the hunchback was a flat black wall).
-  The face (Drayton, Dec 21 2026, picked from mockups: a stone face plate, with the drawing's lit bulb read as the forehead and the
-  eyes under it) is painted by `opalbuster_face.py` at 2x: heights and materials (plum skin, bone teeth, dark sockets and mouth,
-  glowing eyes) shaded in the drawing's ramps and inked where the surface breaks; it replaces the face's colours in the front and
-  head's paint, and its heights are added to the head's front, where the drawing's own relief counts only `FACE_RELIEF` 0.3. The
-  plate swells out of the skull (`RISE`) under a ragged crown edge. The jaw is cut along the middle of the mouth, hinged behind it,
-  flush with the face at the mouth and tucked back toward the chin (`JAW_Z`, `JAW_TUCK`); the head's paint where the jaw is cut
-  away keeps the dark throat (`hi_mouth`), so an open jaw shows a mouth.
+- The head (Drayton, Dec 21 2026, picked "B" of `/mnt/project-files/opalbuster-3d/v11_head_crystal_options.png`, after the
+  painted face "splits open as a jaw" and looked "rudimentary", and the drawn crystal crown and hump "read more like a brain"):
+  sculpted in `opalbuster_head.py`, not taken from the drawing. Signed-distance parts (skull, temples, jowls, a heavy brow of two
+  angled rounded boxes, a boxy muzzle, nose, lip, eye bags, cheekbones, masseters) are smooth-unioned and skinned with marching
+  cubes (like `geodeback_rig.face_volume`); sockets, snarl furrows and a scowling mouth are carved in. Skin is shaded in three bands
+  of the drawing's plum ramp by curvature (creases dark, ridges lit), the sockets painted darkest so the glowing eyes show from
+  shadow; bone teeth on the head, and the `Jaw` is its own sculpted mesh with lower teeth, curved tusks and a dark tongue bed, so an
+  open jaw shows a mouth. Crystals are faceted prisms (`prism`, `cluster`: three pink tones, a darker face, a lighter point, small
+  ones at each base): `HeadCrystals` (horns at the brow corners and a mane behind the head) and `BackShard`, a cluster on the hump.
+  The drawing's crown is painted out of the trunk's paint. Head and Jaw stand `HEAD_FWD` px further forward than the other parts,
+  and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull. The hump swells forward round the head
+  (`NAPE`, `NAPE_R`), the drawing's black head shadow there repainted with the nearest lit hump skin (Drayton, Dec 21 2026: the
+  join was a flat black wall). In-game shots: `toad_shot.gd` with `QA_ENEMY=opalbuster`.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
