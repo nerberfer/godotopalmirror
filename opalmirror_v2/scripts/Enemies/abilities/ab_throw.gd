@@ -1,11 +1,13 @@
 extends EnemyAbility
 class_name AbThrow
-## OPALBUSTER - Crystal Toss. Tears an amethyst out of the floor with its left club and hurls it at you in one
-## windmill over the top (Drayton, Dec 21 2026: the old throw, the arm straight up over its hump, looked weird; the
-## wind-up went from 0.75 s to WIND_STD so the stoop and swing read). It arcs, so keep moving. Where it lands it grows
-## into a CrystalPillar (Dec 20 2026): cover from shots, and something to bait the Wrecker charge (AbCharge) into.
+## OPALBUSTER - Crystal Toss. Digs both clubs into the floor, rips an amethyst up, hauls it overhead and hurls it at
+## you (Drayton, Dec 21 2026: the old throws looked weird; the wind-up went from 0.75 s to WIND_STD so the heave
+## reads). It arcs, so keep moving. Where it lands it grows into a CrystalPillar (Dec 20 2026): cover from shots, and
+## something to bait the Wrecker charge (AbCharge) into. Cue `opal_throw_cue` (make_opal_sfx.py): a grunt, the dig
+## and the stone tearing, a straining growl and a roar on the release; it ends on the throw.
 
 const CRYSTAL := preload("res://scenes/enemies/projectiles/thrown_crystal.tscn")
+const CUE := preload("res://audio/sfx/enemy/opal_throw_cue.wav")
 
 @export var throw_speed: float = 10.0
 @export var arc_gravity: float = 14.0
@@ -24,6 +26,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("throw", windup)
 	enemy.telegraph(windup)
+	play_cue(CUE, -4.0, CUE.get_length() - windup)
 
 func process(delta: float):
 	_t -= delta
@@ -66,8 +69,7 @@ func _dig() -> void:
 	var at := enemy.floor_point() + fwd * 1.1 - side * 0.5
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.15, GRIT, 10, 3.0, 0.12, -10.0, 0.45)
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, CrystalPillar.COLOR, 5, 2.5, 0.09, -10.0, 0.4)
-	FX.puffs(enemy.get_parent(), at, GRIT, 4, 0.8)
-	Sfx.play_at("opal_pillar", at + Vector3.UP * 0.3, -8.0, 1.3)
+	FX.puffs(enemy.get_parent(), at, GRIT, 4, 0.8)        # its sound is in the cue
 
 
 ## The crystal hit the level: a pillar grows from the floor under where it struck (not on a wall or a ledge).

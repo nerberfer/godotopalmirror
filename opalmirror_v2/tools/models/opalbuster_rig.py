@@ -571,6 +571,18 @@ WALK_T = 0.9
 STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (2.6 m/s at the
 STANCE = 0.55                 # scene's model_scale 1.25: its move_ref_speed), so at its 3.4 m/s chase it plays 1.3x
 WALK_SINK = 0.15              # it walks crouched: the hips this far down, so the long strides reach
+KNUCKLE_LEAN = 30.0           # the knuckle-walk: the trunk pitched this far forward over the clubs (degrees)
+KNUCKLE_SINK = 0.28           # the hips this far down
+KNUCKLE_X = {'R': -1.3, 'L': 1.4}    # where the fists land either side (the drawing's shoulders aren't symmetric)
+KNUCKLE_Y = 0.04              # the club's lowest point this high as it bears down (its crystals bite into the floor)
+KNUCKLE_Z = {'R': 0.6, 'L': 0.85}              # the middle of a fist's stance, in front of the hips
+KNUCKLE_STRIDE = STRIDE       # each way from the middle: the fists keep pace with the feet
+KNUCKLE_STANCE = STANCE
+KNUCKLE_LIFT = 0.32
+KNUCKLE_LAG = 0.25            # each fist lands a quarter cycle after the foot on its side
+KNUCKLE_N = 36                # the arms are solved at this many points round the cycle
+ARM_SEEDS = ([-30, 0, 0, 40], [-30, 40, -20, 40], [-10, 0, -10, 80], [-40, 20, 0, 0])   # right arm; mirrored for the left
+ELBOW = {'R': (-35.0, 100.0), 'L': (-100.0, 0.0)}   # the elbows' range from the drawing's pose (its right arm is drawn bent)
 
 
 def foot_cycle(side, u):
@@ -584,28 +596,131 @@ def foot_cycle(side, u):
     return ANKLE[side][1] + 0.26 * math.sin(math.pi * k ** 0.8), ANKLE[side][2] + 0.04 + z, lerp(-18, 6, ease(k))
 
 
-def walk(t):
-    """A heavy lumber (Drayton, Dec 21 2026: the old walk was weird, short stiff steps sped up to 2.4x): long crouched
-    strides, the weight dropping onto each foot as it lands, the hips swaying over the planted leg, the shoulders
-    rolling and the big crystal arms swinging opposite the legs a beat behind, the head held steady."""
-    p = t / WALK_T
-    c = math.cos(TAU * p)                              # +1 with the right foot forward, just landing
-    land = math.cos(2 * TAU * (p - 0.3))               # high passing over the planted foot, low just after each landing
+def club_cycle(side, u):
+    """(x, y, z) of a club's fist over one walk cycle, model space: KNUCKLE_STANCE planted on its crystals and moving
+    back at the feet's speed, then lifted and swung forward."""
+    u %= 1.0
+    x = KNUCKLE_X[side]
+    if u < KNUCKLE_STANCE:
+        k = u / KNUCKLE_STANCE
+        return x, KNUCKLE_Y, KNUCKLE_Z[side] + KNUCKLE_STRIDE * (1 - 2 * k)
+    k = (u - KNUCKLE_STANCE) / (1 - KNUCKLE_STANCE)
+    return (x * (1 - 0.12 * math.sin(math.pi * k)), KNUCKLE_Y + KNUCKLE_LIFT * math.sin(math.pi * k ** 0.7),
+            KNUCKLE_Z[side] + KNUCKLE_STRIDE * (2 * ease(k) - 1))
+
+
+def aim_fist(f, side, target, r0, floor=0.02, pull=0.0004):
+    """Shoulder (3 angles) and elbow solved together, starting from `r0` (shoulder xyz, elbow), so the club's far end is
+    over `target` (model space; its y is for the forearm's lowest point, which is what touches the floor) with no part
+    of the forearm under `floor`, the elbow within ELBOW. Returns the solution (4 angles)."""
+    from scipy.optimize import minimize
+    key, fk_ = 'Shoulder' + side, 'Fore' + side
+    r0 = np.asarray(r0, float)
+    tip = _club_tip(side)
+    pts = _MESH_PTS[fk_][::max(1, len(_MESH_PTS[fk_]) // 300)]
+    goal = np.asarray(target, float)
+
+    def cost(r, pull=pull):
+        g = {**f, key: {**f[key], 'r': tuple(r[:3])}, fk_: {'r': (r[3], 0, 0)}}
+        W = fk(_root(), g)[fk_]
+        p = (W @ tip)[:3]
+        ys = (pts @ W.T)[:, 1]
+        under = np.minimum(ys - floor, 0.0)
+        return ((p[0] - goal[0]) ** 2 + (p[2] - goal[2]) ** 2 + (ys.min() - goal[1]) ** 2 +
+                4.0 * float(np.sum(under ** 2)) + 0.01 * (max(r[3] - ELBOW[side][1], 0.0) + max(ELBOW[side][0] - r[3], 0.0)) ** 2 +
+                pull * float(np.sum(((r - r0) / 10.0) ** 2)))
+    best = None
+    starts = [r0, r0 + np.r_[0.0, 0.0, 0.0, 45.0], r0 - np.r_[0.0, 0.0, 0.0, 45.0]]
+    starts += [np.asarray(q, float) * (1 if side == 'R' else np.r_[1, -1, -1, -1]) for q in ARM_SEEDS]
+    for s0 in starts:                                   # the arms have more than one solution: try a few
+        simplex = np.vstack([s0] + [s0 + 8.0 * np.eye(4)[i] for i in range(4)])     # (zeros would start it microscopic)
+        res = minimize(cost, s0, method='Nelder-Mead',
+                       options={'xatol': 0.05, 'fatol': 1e-9, 'maxiter': 2000, 'initial_simplex': simplex})
+        # pick by the fit, near the last pose only as a tie-break (the pull alone held it on a sliding branch)
+        score = cost(res.x, pull * 0.1)
+        if best is None or score < best[0]:
+            best = (score, res.x)
+    return best[1]
+
+
+def _knuckle_body(p, rest=False):
+    """The knuckle-walk's body over one cycle (p 0..1), without the arms; `rest` for the standing pose."""
+    if rest:
+        f = base_pose(hips=(0, -KNUCKLE_SINK, 0.12), torso=(KNUCKLE_LEAN, 0, 0), head=(-KNUCKLE_LEAN * 0.85, 0, 0), jaw=5)
+        legs(f, f['Hips']['t'], STAND['R'], STAND['L'])
+        return f
+    land = math.cos(2 * TAU * (p - 0.3))               # the hips: high over a planted foot, low just after each landing
+    plant = math.cos(2 * TAU * (p - KNUCKLE_LAG - 0.08))   # the shoulders: down just after each fist lands
     sway = math.cos(TAU * (p - 0.27))                  # over the right foot (model -x) while it's planted
-    hips_t = (-0.07 * sway, -WALK_SINK + 0.055 * land, 0.03)
+    reach = math.cos(TAU * (p - KNUCKLE_LAG + 0.05))   # +1 with the right fist reaching forward
+    hips_t = (-0.06 * sway, -KNUCKLE_SINK + 0.05 * land, 0.12)
     ry, zr, pr = foot_cycle('R', p)
     yl, zl, pl = foot_cycle('L', p + 0.5)
-    arm = math.cos(TAU * (p - 0.1))                    # the arms a beat behind the legs
-    flex = math.cos(TAU * (p - 0.2))
-    # (yaw +: the left side goes back; roll +: the left side up) the right hip leads the right foot, the left
-    # shoulder the left arm; it leans over the planted foot and the head stays level
-    f = base_pose(hips=hips_t, hips_r=(0, 9 * c, -4 * sway),
-                  torso=(12 - 4 * land, -13 * c, 6 * sway), head=(-10 + 3 * land, 10 * c, -5 * sway),
-                  jaw=4 + 5 * max(0.0, -land),
-                  arm_r=(26 * arm - 4, 0, -7 - 4 * sway), arm_l=(-26 * arm - 4, 0, 7 - 4 * sway),
-                  fore_r=(-14 - 12 * flex, 0, 0), fore_l=(-14 + 12 * flex, 0, 0))
+    lean = KNUCKLE_LEAN + 4 * max(0.0, -plant)
+    # (yaw +: the left side goes back; roll +: the left side up)
+    f = base_pose(hips=hips_t, hips_r=(0, 7 * reach, -3 * sway),
+                  torso=(lean, 14 * reach, 8 * math.cos(TAU * (p - KNUCKLE_LAG - 0.05))),   # dips onto the fist that lands
+                  head=(-lean * 0.85 - 2 * plant, -10 * reach, -4 * sway),
+                  jaw=5 + 6 * max(0.0, -plant))
     legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
     return f
+
+
+_KNUCKLE = {}
+KNUCKLE_CACHE = os.path.join(HERE, 'opalbuster_knuckle.json')   # the solved table, kept while this file and the head's
+                                                               # source are unchanged (solving it takes about 2 minutes)
+
+
+def _knuckle_table():
+    """The arms' solution at KNUCKLE_N points round the walk cycle, solved in order, each from the one before, twice
+    round so the loop closes (fists that stay planted don't slide, and no frame flips to another solution)."""
+    if 'walk' in _KNUCKLE:
+        return _KNUCKLE
+    import hashlib, json
+    key = hashlib.sha1(open(__file__, 'rb').read() + open(os.path.join(HERE, 'opalbuster_head.py'), 'rb').read()
+                       ).hexdigest()
+    try:
+        c = json.load(open(KNUCKLE_CACHE))
+        if c.get('key') == key:
+            _KNUCKLE.update({k: {sd: np.array(v) for sd, v in c[k].items()} for k in ('walk',)})
+            return _KNUCKLE
+    except (OSError, ValueError, KeyError):
+        pass
+    sols = {'R': [None] * KNUCKLE_N, 'L': [None] * KNUCKLE_N}
+    prev = {'R': np.r_[-10.0, 0.0, -4.0, 20.0], 'L': np.r_[-10.0, 0.0, 4.0, -20.0]}
+    for lap in range(2):
+        for i in range(KNUCKLE_N):
+            p = i / KNUCKLE_N
+            f = _knuckle_body(p)
+            for sd, u in (('R', p - KNUCKLE_LAG), ('L', p + 0.5 - KNUCKLE_LAG)):
+                prev[sd] = aim_fist(f, sd, club_cycle(sd, u), prev[sd])
+                sols[sd][i] = prev[sd]
+    _KNUCKLE['walk'] = {sd: np.array(v) for sd, v in sols.items()}
+    json.dump({'key': key, 'walk': {sd: np.round(v, 4).tolist() for sd, v in _KNUCKLE['walk'].items()}},
+              open(KNUCKLE_CACHE, 'w'))
+    return _KNUCKLE
+
+
+def _arms(f, sol):
+    for sd in 'RL':
+        f['Shoulder' + sd] = {'r': tuple(sol[sd][:3])}
+        f['Fore' + sd] = {'r': (float(sol[sd][3]), 0, 0)}
+    return f
+
+
+def walk(t):
+    """A knuckle-walk (Drayton, Dec 21 2026: "the walk needs to be improved", with the threat pass): pitched forward
+    over its clubs like a gorilla, it walks on its fists, the crystals biting the floor. Feet and fists in a lateral
+    sequence (right foot, right fist, left foot, left fist, a quarter cycle apart), the weight dropping onto each fist
+    as it lands (the shoulders dip, the jaw drops with the effort), the shoulders rolling and swinging forward with the
+    reaching arm, the hips lower and swaying over the planted foot, the head low, thrust forward and steady."""
+    p = (t / WALK_T) % 1.0
+    tab = _knuckle_table()['walk']
+    x = p * KNUCKLE_N
+    i = int(x) % KNUCKLE_N
+    j = (i + 1) % KNUCKLE_N
+    k = x - int(x)
+    return _arms(_knuckle_body(p), {sd: tab[sd][i] * (1 - k) + tab[sd][j] * k for sd in 'RL'})
 
 
 CHARGE_T = 0.5

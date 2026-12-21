@@ -40,6 +40,9 @@ shadow_size = 1.25
 anims = {"walk": [0, 7, 7.0], "slam": [8, 11, 1.0, false], "charge_windup": [12, 13, 1.0, false], "charge": [14, 15, 6.0], "throw": [16, 18, 1.0, false], "rampage": [8, 11, 1.0, false], "wreck_windup": [12, 13, 1.0, false], "stunned": [19, 20, 4.0], "land": [21, 22, 4.0, false]}
 idle_anim = "walk"
 telegraph_tint = false
+hurt_sound = "opal_hurt"
+death_sound = "opal_death"
+growl_sound = "opal_growl"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.375, 0)
@@ -112,6 +115,7 @@ forward = Vector3(0, 0, 1)
 model_scale = 1.25
 move_map = {"idle": "walk"}
 move_ref_speed = 2.6
+step_sounds = {"walk": [[0.0, "opal_step"], [0.4, "opal_knuckle"], [0.5, "opal_step"], [0.75, "opal_knuckle"]], "charge": [[0.0, "opal_step"], [0.5, "opal_step"]]}
 death_heavy_clip = "die_heavy"
 death_knock = 1.0
 death_thud = 1.55

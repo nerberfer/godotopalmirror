@@ -64,6 +64,13 @@ var _seq: Array = []
 ## Potions were too common: every enemy's chance is scaled by this.
 const POTION_DROP_MULT := 0.5
 
+@export_group("Sounds")
+## Its own pained voice instead of the generic enemy_hurt, at most every HURT_GAP s (Sfx names; empty: the generic).
+@export var hurt_sound := ""
+@export var death_sound := ""
+## Now and then while it hunts you (every GROWL_GAP s, not while attacking).
+@export var growl_sound := ""
+
 @export_group("Body")
 @export var body_height: float = 2.0
 @export var body_radius: float = 0.4
@@ -79,6 +86,10 @@ const POTION_DROP_MULT := 0.5
 @export var telegraph_tint: bool = true
 
 const GRAVITY := 9.8
+const HURT_GAP := 0.7
+const GROWL_GAP := Vector2(5.0, 10.0)
+var _hurt_cd := 0.0
+var _growl_t := 3.0
 
 var player: Player = null
 var is_dead := false
@@ -247,6 +258,9 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		velocity = Vector3.ZERO
 		return
+	_hurt_cd -= delta
+	if growl_sound != "":
+		_growl(delta)
 
 	_tick_status(delta)
 	if kinematic:
@@ -437,7 +451,7 @@ func _group_clear(land: float) -> bool:
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
-const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_slam": "golem_stomp", "ab_burrow": "burrow",
+const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
@@ -455,6 +469,17 @@ func wall_hit_normal() -> Vector3:
 		if absf(n.y) < 0.5 and not (c.get_collider() is CharacterBody3D):
 			return n
 	return Vector3.ZERO
+
+## The growl while it hunts you: only while chasing (an attack has its own cue) and in earshot.
+func _growl(delta: float) -> void:
+	_growl_t -= delta
+	if _growl_t > 0.0:
+		return
+	_growl_t = randf_range(GROWL_GAP.x, GROWL_GAP.y)
+	if player_alive() and state_machine and state_machine.current_state is EnemyChase \
+			and global_position.distance_to(player.global_position) < 22.0:
+		Sfx.play_at(growl_sound, center())
+
 
 ## Deal damage to the player from this enemy.
 func hit_player(mult: float, knockback: float = 4.0) -> void:
@@ -753,7 +778,11 @@ func take_hit(attack: Attack) -> bool:
 		DamageNumber.spawn(get_parent(), num_pos, attack.damage,
 			DamageNumber.CRIT_COLOR if attack.crit else Color.WHITE, attack.crit)
 	health_component.damage(attack)
-	Sfx.play_at("enemy_hurt", num_pos)
+	if hurt_sound == "":
+		Sfx.play_at("enemy_hurt", num_pos)
+	elif _hurt_cd <= 0.0:
+		_hurt_cd = HURT_GAP
+		Sfx.play_at(hurt_sound, center())
 	return true
 
 
@@ -1067,7 +1096,7 @@ func _blight() -> void:
 
 
 func on_death() -> void:
-	Sfx.play_at("enemy_death", global_position + Vector3.UP * 0.6)
+	Sfx.play_at(death_sound if death_sound != "" else "enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
 	remove_from_group("Enemy")
 	collision_layer = 0

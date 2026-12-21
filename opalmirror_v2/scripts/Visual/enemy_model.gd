@@ -56,6 +56,8 @@ var _aim: Node3D = null
 ## Turn toward the direction of travel while moving (worms, beetles). Off: keep facing the player while it
 ## moves, for enemies that strafe round you (the toad).
 @export var face_travel := true
+## Footfalls on a travel clip: clip -> [[phase 0..1 of the clip, Sfx name], ...] (the Opalbuster's feet and fists).
+@export var step_sounds: Dictionary = {}
 ## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
 ## bones "<prefix><i>_<k>"). Empty: none.
 @export var drag_prefix := ""
@@ -959,6 +961,32 @@ func _play() -> void:
 		ap.speed_scale = float(strike_at[clip]) * speed / 2.0
 	else:
 		ap.speed_scale = speed
+	if step_sounds.has(clip) and (moving or not move_map.values().has(clip)):
+		_footfalls(step_sounds[clip])
+	else:
+		_step_p = -1.0
+
+
+var _step_p := -1.0
+
+
+func _footfalls(steps: Array) -> void:
+	var ln := ap.current_animation_length
+	if String(ap.current_animation) != _clip:
+		return
+	var pl = enemy.get("player")
+	if ln <= 0.0 or pl == null:                       # no player: the title screen's enemy walks quietly
+		return
+	if (pl as Node3D).global_position.distance_squared_to(enemy.global_position) > 30.0 * 30.0:
+		_step_p = -1.0
+		return
+	var p := fposmod(ap.current_animation_position / ln, 1.0)
+	if _step_p >= 0.0:
+		for st in steps:
+			var at: float = st[0]
+			if (p >= _step_p and at > _step_p and at <= p) or (p < _step_p and (at > _step_p or at <= p)):
+				Sfx.play_at(st[1], enemy.global_position + Vector3.UP * 0.2)
+	_step_p = p
 
 
 func _wake(delta: float) -> void:

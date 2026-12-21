@@ -135,6 +135,12 @@ const SOUNDS := {
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
+	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
+	"opal_hurt": [[F + "enemy/opal_hurt_0.wav", F + "enemy/opal_hurt_1.wav", F + "enemy/opal_hurt_2.wav"], -6.0, 0.06],
+	"opal_death": [[F + "enemy/opal_death.wav"], -3.0, 0.04],
+	"opal_growl": [[F + "enemy/opal_growl_0.wav", F + "enemy/opal_growl_1.wav"], -3.0, 0.08],
+	"opal_step": [[F + "enemy/opal_step_0.wav", F + "enemy/opal_step_1.wav", F + "enemy/opal_step_2.wav"], -5.0, 0.08],
+	"opal_knuckle": [[F + "enemy/opal_knuckle_0.wav", F + "enemy/opal_knuckle_1.wav", F + "enemy/opal_knuckle_2.wav"], -5.0, 0.08],
 	# a hit wearing down a Geodeback shell plate, and a stone of it cracking off (PlateShell; make_enemy_sfx.py).
 	# Levels A-weighted: hit_stone is ~15 dB under hit_flesh, which is why plate hits felt weak (Drayton, Dec 21 2026)
 	"geo_plate_hit": [[F + "enemy/geo_plate_hit.wav"], 8.0, 0.06],
@@ -315,9 +321,15 @@ func _duck(sname: String) -> float:
 	return ComboGroove.DUCK_DB
 
 
+## An enemy's body sounds (footfalls, growls): not cues, so no music dip, and dropped rather than heard
+## everywhere when every 3D player is busy.
+const AMBIENT := ["opal_step", "opal_knuckle", "opal_growl"]
+const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death"]
+
+
 ## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.
 func _enemy_cue(sname: String) -> bool:
-	return sname not in ["enemy_hurt", "enemy_death"] and str(SOUNDS[sname][0][0]).contains("/enemy/")
+	return sname not in NOT_CUES and sname not in AMBIENT and str(SOUNDS[sname][0][0]).contains("/enemy/")
 
 
 func _cue_dip(sname: String, s: AudioStream) -> void:
@@ -347,7 +359,8 @@ func play_at(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.
 		return
 	var p := _free_3d()
 	if p == null:
-		play(sname, vol_db - 3.0, pitch)
+		if sname not in AMBIENT:
+			play(sname, vol_db - 3.0, pitch)
 		return
 	played.emit(sname)
 	_cue_dip(sname, s)
