@@ -1778,7 +1778,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var landed_now: Array = []
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var enemy := node as Enemy
-		if enemy == null or enemy.is_dead or enemy.collision_layer == 0 or _hit_ids.has(enemy.get_instance_id()):
+		if enemy == null or enemy.is_dead or enemy.newborn() or enemy.collision_layer == 0 or _hit_ids.has(enemy.get_instance_id()):
 			continue
 		var box := _view_box(enemy, eye, cam_pitch, reach)
 		if box.size == Vector2.ZERO:
@@ -2239,7 +2239,7 @@ func _shockwave() -> void:
 	var pt: Vector3 = hit.position
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var enemy := node as Enemy
-		if enemy == null or enemy.is_dead or enemy.collision_layer == 0 or _hit_ids.has(enemy.get_instance_id()):
+		if enemy == null or enemy.is_dead or enemy.newborn() or enemy.collision_layer == 0 or _hit_ids.has(enemy.get_instance_id()):
 			continue
 		var d := Vector2(enemy.global_position.x - pt.x, enemy.global_position.z - pt.z)
 		if d.length() > radius + enemy.body_radius or absf(enemy.global_position.y - pt.y) > 1.6:

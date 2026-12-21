@@ -44,7 +44,7 @@ func enter():
 	Sfx.play_at("wisp_blink", enemy.center())
 	if enemy.model == null:
 		var tw := enemy.create_tween()
-		tw.tween_property(enemy.sprite, "scale", Vector3(0.05, 1.4, 0.05), OUT)
+		tw.tween_property(enemy.sprite, "scale", Vector3(0.05, 1.4, 0.05) * enemy.size, OUT)
 
 
 func process(delta: float):
@@ -74,7 +74,7 @@ func exit():
 	if _phase == Phase.GONE:
 		_appear()                       # cut off while away: come back now
 	if enemy and enemy.sprite:
-		enemy.sprite.scale = Vector3.ONE
+		enemy.sprite.scale = Vector3.ONE * enemy.size
 
 
 func _vanish() -> void:
@@ -119,7 +119,7 @@ func _appear() -> void:
 	FX.burst(enemy.get_parent(), enemy.center(), Color(0.6, 0.9, 1.0), 14, 3.0)
 	if enemy.model == null:
 		var tw := enemy.create_tween()
-		tw.tween_property(enemy.sprite, "scale", Vector3.ONE, IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(enemy.sprite, "scale", Vector3.ONE * enemy.size, IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## A spot 3.5-6 m from you, in the open, that it can see you from; to your side or behind you if it finds one.

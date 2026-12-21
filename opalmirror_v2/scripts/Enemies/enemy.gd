@@ -105,6 +105,11 @@ var damage_taken_mult := 1.0
 @export var display_name: String = "Enemy"
 var elite_traits: Array = []
 var is_minion := false
+## How big it is next to its normal self (a Splitting elite's copies 0.62, Bulwark 1.22); the 3D model and its death follow it.
+var size := 1.0
+## s since a Splitting elite's copy appeared: the swing that killed the elite can't hit it too (see newborn).
+var _born_t := INF
+const NEWBORN_TIME := 0.6
 ## Sandbox test dummy: no AI, never attacks, health refills every frame (see make_dummy).
 var dummy := false
 var _dummy_home := Vector3.ZERO
@@ -243,6 +248,7 @@ func make_dummy() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_born_t += delta
 	if dummy and not is_dead:
 		health_component.health = health_component.MaxHealth
 	if _tick_hitstop(delta):
@@ -386,6 +392,10 @@ func floor_point() -> Vector3:
 	var p := global_position
 	p.y = _floor_y() if flying else global_position.y
 	return p
+
+## The floor under it wherever it is: a walker in the air (mid-leap, knocked up) too, where floor_point is its own feet.
+func floor_below() -> float:
+	return global_position.y if is_on_floor() and not flying else _floor_y()
 
 func can_see_player() -> bool:
 	if player == null:
@@ -1030,14 +1040,22 @@ func make_minion() -> void:
 	potion_chance = 0.0
 	run_speed *= 1.2
 	_resize(0.62)
+	_born_t = 0.0
+	health_component.grant_invuln(NEWBORN_TIME)
+
+## Just split off: nothing can hit it yet. The strike that killed the elite was still going and killed both
+## copies the moment they appeared, so one toad seemed to die as three (Drayton, Dec 21 2026).
+func newborn() -> bool:
+	return _born_t < NEWBORN_TIME
 
 func _resize(f: float) -> void:
-	sprite.scale = Vector3.ONE * f
+	size *= f
+	sprite.scale = Vector3.ONE * size
 	sprite.position.y *= f
 	body_height *= f
 	body_radius *= f
 	if _shadow:
-		_shadow.scale = Vector3.ONE * f
+		_shadow.scale = Vector3.ONE * size
 
 func _abilities() -> Array[EnemyAbility]:
 	var out: Array[EnemyAbility] = []
@@ -1142,7 +1160,7 @@ func on_death() -> void:
 	killed.emit(self)
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate", Color(1.5, 1.5, 1.5, 1.0), 0.1)
-	tw.tween_property(sprite, "scale", Vector3(1.3, 0.05, 1.0), 0.3)
+	tw.tween_property(sprite, "scale", Vector3(1.3, 0.05, 1.0) * size, 0.3)
 	if _shadow:
 		tw.parallel().tween_property(_shadow, "scale", Vector3.ZERO, 0.3)
 	tw.tween_callback(queue_free)

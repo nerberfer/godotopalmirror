@@ -159,6 +159,8 @@ var _mats: Array = []          # [material, base albedo, base emission energy, e
 ## Set by abilities that take the enemy out of sight (the Burrower underground): the model stays hidden.
 var hidden := false
 var _home := Vector3.INF
+## The enemy's size next to its normal self (Enemy.size: a Splitting elite's copies, Bulwark), kept through its death.
+var _size := 1.0
 var _tint := Color.WHITE
 var _flashing := false
 var _glow := 1.0
@@ -209,6 +211,7 @@ uniform float floor_y = 0.0;
 uniform vec3 mid = vec3(0.0);
 uniform float height = 1.0;
 uniform float spread = 0.45;
+uniform float size = 1.0;          // next to a normal one: the lumps and the pool's depth follow it
 varying float v_e;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -216,18 +219,19 @@ void vertex() {
 	float h = max(w.y - floor_y, 0.0);
 	float hn = clamp(h / height, 0.0, 1.0);
 	vec2 r = w.xz - mid.xz;
-	float lump = sin(w.x * 5.3 + 1.7) * sin(w.z * 4.1 - 0.6) + 0.5 * sin((w.x - w.z) * 8.0);
+	vec3 q = w / size;
+	float lump = sin(q.x * 5.3 + 1.7) * sin(q.z * 4.1 - 0.6) + 0.5 * sin((q.x - q.z) * 8.0);
 	// the top goes first and everything slumps unevenly
 	float e = clamp(melt * 1.35 - 0.35 * (1.0 - hn) + 0.18 * lump * melt * (1.0 - melt), 0.0, 1.0);
 	e = e * e * (3.0 - 2.0 * e);
-	float pool_h = 0.03 + 0.11 * hn * (0.8 + 0.25 * lump);
+	float pool_h = (0.03 + 0.11 * hn * (0.8 + 0.25 * lump)) * size;
 	float nh = mix(h, pool_h, e);
 	float give = e * (1.0 - e) * 4.0;                // 1 halfway through its slump
-	nh += 0.035 * sin(TIME * 9.0 + w.x * 7.0 + w.z * 5.0) * give;   // quivering as it gives way
+	nh += 0.035 * size * sin(TIME * 9.0 + q.x * 7.0 + q.z * 5.0) * give;   // quivering as it gives way
 	// it malforms on the way down: lumps bulge out and others sag in, sliding off to one side
-	vec2 side = vec2(sin(w.y * 6.0 + w.x * 3.0), cos(w.y * 5.0 - w.z * 3.0));
+	vec2 side = vec2(sin(q.y * 6.0 + q.x * 3.0), cos(q.y * 5.0 - q.z * 3.0));
 	vec2 nr = r * (1.0 + e * spread * (1.15 - 0.6 * hn) * (1.0 + 0.3 * lump) + 0.25 * lump * give);
-	nr += side * 0.12 * give * hn;
+	nr += side * 0.12 * size * give * hn;
 	nr *= 1.0 - 0.35 * seep;
 	nh -= seep * (0.3 + 0.1 * hn);
 	vec3 wn = vec3(mid.x + nr.x, floor_y + nh, mid.z + nr.y);
@@ -399,7 +403,8 @@ func _react(delta: float) -> void:
 		var amp := lerpf(STRAIN_MIN, STRAIN_MAX, 1.0 - pf)
 		shake = Vector3(sin(_strain_t * TAU * 21.0), 0.0, cos(_strain_t * TAU * 17.0)) * amp
 	# nudges the code gives the sprite (lunges, hit shake) and its scale (blink); the death squash is ours now
-	position = sprite.position - _home + shake
+	_size = _enemy_size()
+	position = sprite.position - _rest_spot() + shake
 	visible = sprite.visible and not hidden
 	var sc: Vector3 = sprite.scale
 	var stretch := Vector3(sc.x * (1.0 - 0.5 * _sq), sc.y * (1.0 + _sq), sc.z * (1.0 - 0.5 * _sq))
@@ -411,14 +416,23 @@ func _react(delta: float) -> void:
 	_ground_step(delta)
 
 
+func _enemy_size() -> float:
+	return float(enemy.get("size")) if "size" in enemy else 1.0
+
+
+## Where the sprite rests at this size (Enemy._resize moves it up or down; the model's feet stay on the ground).
+func _rest_spot() -> Vector3:
+	return Vector3(_home.x, _home.y * _size, _home.z)
+
+
 ## The ground parts' copies: where the clip puts them in the model, without this node's recoil and shake.
 func _ground_step(delta: float) -> void:
 	if _ground.is_empty():
 		return
-	var nudge := sprite.position - _home
+	var nudge := sprite.position - _rest_spot()
 	nudge.y = 0.0
 	_ground_nudge = _ground_nudge.lerp(nudge, minf(delta * 6.0, 1.0))
-	var rest := Transform3D(Basis(), _ground_nudge) * _model.transform
+	var rest := Transform3D(Basis.from_scale(Vector3.ONE * _size), _ground_nudge) * _model.transform
 	var inv := _model.global_transform.affine_inverse()
 	for g in _ground:
 		var src := g[0] as MeshInstance3D
@@ -442,13 +456,15 @@ func _bounds() -> AABB:
 
 func _start_death() -> void:
 	_dead = true
+	_size = _enemy_size()
 	for g in _ground:
 		(g[0] as Node3D).visible = true             # the heap goes with the body now
 		(g[1] as Node).queue_free()
 		if death_end == "swallow":
 			_old_heaps.append(g[0])
 	_ground.clear()
-	var floor_y: float = (enemy.call("floor_point") as Vector3).y if enemy.has_method("floor_point") else enemy.global_position.y
+	# the floor below it, so one killed in mid-leap falls instead of dying in the air
+	var floor_y: float = float(enemy.call("floor_below")) if enemy.has_method("floor_below") else enemy.global_position.y
 	var dir := _blow
 	if dir == Vector3.ZERO and enemy.has_method("direction_to_player"):
 		dir = -(enemy.direction_to_player() as Vector3)
@@ -516,7 +532,7 @@ func _die_step(delta: float) -> void:
 	_tip = _tip.lerp(Vector2.ZERO, minf(delta * 8.0, 1.0))
 	_sq = lerpf(_sq, 0.0, minf(delta * 8.0, 1.0))
 	var axis := Vector3(_tip.y, 0.0, -_tip.x)
-	var b := Basis.from_scale(Vector3(1.0 - 0.5 * _sq, 1.0 + _sq, 1.0 - 0.5 * _sq))
+	var b := Basis.from_scale(Vector3(1.0 - 0.5 * _sq, 1.0 + _sq, 1.0 - 0.5 * _sq) * _size)
 	if axis.length() > 0.0001:
 		b = Basis(axis.normalized(), _tip.length()).orthonormalized() * b
 	transform.basis = b
@@ -527,7 +543,7 @@ func _die_step(delta: float) -> void:
 		var r := 0.5 * maxf(_box.size.x, _box.size.z) * global_basis.get_scale().x
 		FX.puffs(get_parent(), at + Vector3.UP * 0.15, death_dust, 22 if _knock.length() > ORDINARY_KNOCK + 0.01 else 14,
 				2.4, 0.2, -5.0, 0.9)
-		FX.dust_ring(get_parent(), at, clampf(r * 0.8, 0.5, 1.6))
+		FX.dust_ring(get_parent(), at, clampf(r * 0.8, 0.5 * _size, 1.6))
 	# the glow gutters out: a flicker as it fades
 	var g := clampf(_death_t / GLOW_FADE, 0.0, 1.0)
 	var flick := 0.75 + 0.25 * sin(_death_t * 47.0)
@@ -656,7 +672,7 @@ func _crumble_step() -> void:
 	if death_end == "sand" and _mound:
 		# the sand heaps up as the pieces pour into it, then sinks away into the floor
 		var heap := gone / maxf(size, 0.001)
-		var r := clampf(_radius() * 0.7, 0.4, 0.9)
+		var r := clampf(_radius() * 0.7, 0.4 * _size, 0.9 * _size)
 		var t_after := _end - CRUMBLE_SPREAD - 0.5 * PIECE_TIME
 		var sink := clampf(t_after / MOUND_TIME, 0.0, 1.0)
 		var h := 0.45 * r * sqrt(heap)
@@ -778,7 +794,7 @@ func _swallow_step(delta: float) -> void:
 			if is_instance_valid(h):
 				(h as Node3D).scale = Vector3.ONE * maxf(1.0 - grow, 0.001)
 				(h as Node3D).visible = grow < 1.0
-		var h := 0.4 * clampf(_mound_size.y, 0.6, 1.3)
+		var h := 0.4 * clampf(_mound_size.y, 0.6 * _size, 1.3 * _size)
 		_mound.scale = Vector3(_mound_size.x * (0.6 + 0.4 * grow), maxf(h * grow * (1.0 - flat * flat), 0.001),
 				_mound_size.y * (0.6 + 0.4 * grow))
 	if u >= 1.0:
@@ -812,7 +828,7 @@ func _footprint() -> Array:
 				pts.append(Vector2(w.x, w.z))
 	var here := Vector2(global_position.x, global_position.z)
 	if pts.size() < 3:
-		var r := clampf(_radius() * 0.6, 0.6, 1.3)
+		var r := clampf(_radius() * 0.6, 0.6 * _size, 1.3 * _size)
 		return [here, 0.0, Vector2(r, r)]
 	var mid := Vector2.ZERO
 	for q in pts:
@@ -841,8 +857,8 @@ func _footprint() -> Array:
 		b0 = minf(b0, d.dot(ay))
 		b1 = maxf(b1, d.dot(ay))
 	var centre := mid + ax * (a0 + a1) * 0.5 + ay * (b0 + b1) * 0.5
-	var size := Vector2((a1 - a0) * 0.5 + 0.35, (b1 - b0) * 0.5 + 0.35)
-	size.y = clampf(size.y, 0.6, maxf(size.x, 0.6))
+	var size := Vector2((a1 - a0) * 0.5 + 0.35 * _size, (b1 - b0) * 0.5 + 0.35 * _size)
+	size.y = clampf(size.y, 0.6 * _size, maxf(size.x, 0.6 * _size))
 	# world x along ax: a yaw of -ang turns local +x onto (cos ang, 0, sin ang)
 	return [centre, -ang, size]
 
@@ -863,7 +879,7 @@ func _burst() -> void:
 			cloud.setup(to, to, 0.0, pop_damage)
 	else:
 		# the skin splits: a little goop flies, and the body itself melts down into a pool (_melt_step)
-		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6, 1.4), 9, false)
+		GoopSplat.spawn(lvl, at, _floor_y, clampf(_radius(), 0.6 * _size, 1.4 * _size), 9, false)
 		Sfx.play_at("hit_flesh", at, 4.0, 0.6)
 		_start_melt()
 		return
@@ -893,6 +909,7 @@ func _start_melt() -> void:
 			sm.set_shader_parameter("floor_y", _floor_y)
 			sm.set_shader_parameter("mid", mid)
 			sm.set_shader_parameter("height", height)
+			sm.set_shader_parameter("size", _size)
 			m.set_surface_override_material(i, sm)
 			_melt_mats.append(sm)
 		m.extra_cull_margin = 2.0                      # it spreads past its own bounds
