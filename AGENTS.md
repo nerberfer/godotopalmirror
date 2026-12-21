@@ -6,6 +6,8 @@ designer and decides; agents implement, test, review and record.
 ## Read first, every session
 1. `CLAUDE.md`: the project's notes. It is the ONE shared design log and workflow rulebook for
    all agents, despite its name. Follow its workflow, engine, font, QA and commit sections.
+   Each system's decisions are in `notes/<system>.md`, listed in CLAUDE.md: open
+   the ones for the systems you touch or review.
 2. `HANDOFF.md`: where the last agent stopped, what is in progress, what is next.
 3. `git log --oneline -15` on `Drayton's-Branch`.
 
@@ -33,10 +35,10 @@ designer and decides; agents implement, test, review and record.
 - Small commits, one piece each, pushed when that piece works (tests pass).
 
 ## Design decisions
-- Ask Drayton before any design choice that isn't already settled in CLAUDE.md. Offer a
+- Ask Drayton before any design choice that isn't already settled in `notes/`. Offer a
   recommendation, and don't guess.
-- Record every decision in CLAUDE.md (the "Enemy redesign decisions" list or the system's own
-  bullet) with a one-line reason and "Drayton" as the source. Update a decision in place when it
+- Record every decision in its system's file in `notes/` (the "Enemy redesign decisions"
+  list in `enemy-design.md`, or the system's own bullet) with a one-line reason and "Drayton" as the source. Update a decision in place when it
   changes; don't leave contradictions.
 - Keep replies to Drayton short and plain. No mockups or screenshots unless he asks.
 
@@ -66,15 +68,15 @@ in your reply, most severe first, each with file:line, the concrete failure scen
 suggested fix. Don't commit fixes during a review unless Drayton asks. Check at least:
 1. Correctness: GDScript 4.8 parses (typed `:=` from untyped values fails: see CLAUDE.md
    history), no null access on freed nodes, signals and timers cleaned up in `exit()`.
-2. Enemy ability rules (CLAUDE.md "Enemy design"): `enemy.telegraph(windup)` at the start of
+2. Enemy ability rules (`notes/enemy-design.md`): `enemy.telegraph(windup)` at the start of
    every wind-up; `dodged_by` set in `_init`; hits go through `enemy.hit_player` or
    `Enemy.strike_player`; misses call `evade(...)`; travelling attacks keep
    `enemy.strike_in` updated; `finish()` at the end; wind-ups use the tiers
    (WIND_QUICK 0.9 / WIND_STD 1.2 / WIND_HEAVY 2.0) unless a decision says otherwise.
-3. Combo invariants (CLAUDE.md "Melee combo" and the decisions list): timed play is always
+3. Combo invariants (`notes/combat-combo.md` and `enemy-design.md`): timed play is always
    fastest; holds and poise; counters (free hold, x1.3, COUNTER_ARM, surge stop); taking a hit
    never breaks the streak except a breaker attack; early-floor enemies have no breakers.
 4. HUD rules: rewards burst out from the centre (no shake or edge flash), damage presses in from
    the edges; no keybinds in move text; text stays whole-pixel (font rules in CLAUDE.md).
-5. Process: CLAUDE.md updated with the decision and reason; the QA README lists new tests; no
+5. Process: the system's notes file updated with the decision and reason; the QA README lists new tests; no
    `.import` churn committed; commit messages say what and why.

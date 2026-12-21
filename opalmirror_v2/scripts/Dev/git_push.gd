@@ -14,6 +14,8 @@ const PROTECTED := ["main", "master", "playtest", "HEAD"]
 ## CLAUDE.md sits there, and Claude updates it alongside the code (Dec 20 2026: a note left behind
 ## by a console commit stayed as an uncommitted change).
 const ROOT_FILES := ["CLAUDE.md"]
+## Folders there whose text files are committed too: the per-system notes CLAUDE.md points to.
+const ROOT_DIRS := ["notes/"]
 
 var git := ""        # path to git.exe ("" = not found)
 var root := ""       # the project folder (opalmirror_v2), absolute, with "/"
@@ -24,11 +26,11 @@ func _init(configured := "") -> void:
 	git = find_git(configured)
 
 
-## Files to commit: changed, added or deleted text files in the project folder (and ROOT_FILES), as
-## paths relative to it. Returns {"files": [...], "skipped": [...], "error": ""}.
+## Files to commit: changed, added or deleted text files in the project folder (plus
+## ROOT_FILES and ROOT_DIRS), as paths relative to it. Returns {"files": [...], "skipped": [...], "error": ""}.
 func pending() -> Dictionary:
 	var top: Array = []
-	for f in ROOT_FILES:
+	for f in ROOT_FILES + ROOT_DIRS:
 		top.append(":(top)" + f)
 	var r := _git(["-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", "."] + top)
 	if r.code != 0:
@@ -44,7 +46,7 @@ func pending() -> Dictionary:
 		var p: String = line.substr(3).strip_edges().trim_prefix("\"").trim_suffix("\"")
 		if " -> " in p:
 			p = p.get_slice(" -> ", 1)
-		if p in ROOT_FILES:
+		if p in ROOT_FILES or _in_root_dirs(p):
 			files.append(up + p)
 			continue
 		p = p.trim_prefix(prefix)
@@ -53,6 +55,13 @@ func pending() -> Dictionary:
 		else:
 			skipped.append(p)
 	return {"files": files, "skipped": skipped, "error": ""}
+
+
+static func _in_root_dirs(p: String) -> bool:
+	for d in ROOT_DIRS:
+		if p.begins_with(d) and p.get_extension() in COMMIT_EXT:
+			return true
+	return false
 
 
 static func _committable(p: String) -> bool:

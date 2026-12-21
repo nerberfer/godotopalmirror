@@ -87,7 +87,7 @@ blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice,
 so its clip can crumble them one at a time; `crack_seams` paints dark stone cracks along about half the seams, and
 each block has an invisible `Shell<Block>` box that only carries the outline. The toad's and the
 puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
-The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in CLAUDE.md.
+The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in `notes/enemy-models.md`.
 
 # Opalbuster (Amethyst, floors 5-6)
 
