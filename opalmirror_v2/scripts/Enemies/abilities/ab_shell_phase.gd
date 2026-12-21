@@ -9,20 +9,23 @@ class_name AbShellPhase
 ## Never picked: the Shell Roll (AbShellSpin.then_state) hands over to it as it stops rolling.
 ##   STILL   shut in its shell, not turning; the plates breakable (PlateShell SHELL), a bare side takes a little
 ##           (PlateShell.HEART_CHIP). Up to shell_time, the last SHAKE_TIME trembling; then it bursts out and goes on,
-##           its broken plates still broken (Drayton, Dec 20 2026: the shell only grows back after it has been broken
-##           all the way and flipped).
+##           its broken plates still broken and their stones on the floor. Its next Shell Roll takes some of them
+##           back (PlateShell.collect_step; Drayton, Dec 21 2026: a failed cycle "doesn't reset but it does lose
+##           some progress"). Only a flip brings the whole shell back.
 ##   SPIN    a plate broke: it winds up one of three rings (a bag, so all three come before any repeats; Drayton,
 ##           Dec 20 2026: "more varied attacks in that stage, but they should be more telegraphed so it is easier to
 ##           maintain the long combo"), each telling its move for the whole wind-up and released so it reaches you
 ##           a whole number of your beats (RING_BEATS, more for a fast weapon) after the breaking hit (MeleeCombo's beat): a swing on the beat between, then
 ##           the dodge, which counters and carries the string on. Jump, duck and dash: all three moves, so a string
 ##           through a shell can come Full Circle.
-##             LOW   spins in place, dust whirling at its feet, a grinding cue bending down; a stone ring along the
-##                   floor (Shockwave): jump it.
+##             LOW   spins in place, the very ring it will send lying on the floor round it, swelling and brightening
+##                   (Drayton, Dec 21 2026: "the jump windup should show the ring on the ground"), a grinding cue
+##                   bending down; the ring runs out along the floor (Shockwave): jump it.
 ##             HIGH  trembles, its heart flaring, shards gathering at head height round it, a crystal hum bending up;
 ##                   a halo of shards (ShellBurst HIGH): slide or crouch under it.
-##             WALL  presses down, a magenta crack spreading round it on the floor, a rumble swelling; a palisade of
-##                   crystal spikes (ShellBurst WALL), too tall to jump: dash through it.
+##             WALL  bears down three times, a thump each, and each drives a wall of crystal spikes higher out of the
+##                   floor round it (WALL_STAGES), light hanging between them, till it stands taller than you; it
+##                   draws in, trembling, and shoots outward (ShellBurst WALL), too tall to jump: dash through it.
 ##           It stops with an intact plate toward you.
 ##   FLIP    the last plate broke: it pops up, turns over and lands on its back.
 ##   FLIPPED legs in the air, belly up: Exposed and open to every hit (PlateShell OPEN) for flip_time.
@@ -31,7 +34,8 @@ class_name AbShellPhase
 const SHOCKWAVE := preload("res://scripts/World/shockwave.gd")
 
 ## How long it stays shut before bursting out by itself (STILL only; spins don't count).
-@export var shell_time := 25.0
+## Drayton, Dec 21 2026: less, so "the player doesn't have quite as much time" (was 25).
+@export var shell_time := 15.0
 ## The burst window on its back.
 @export var flip_time := 6.0
 @export var ring_speed := 9.0
@@ -61,12 +65,16 @@ var _landed := false
 var _death_clip := ""
 var _kind := 0                    # Ring.LOW / HIGH / WALL
 var _bag: Array[int] = []
-const TELL_FLOOR := 0.08          # the WALL crack's lift off the floor (the pit's floor isn't quite flat)
+const TELL_FLOOR := 0.08          # the LOW ring's lift off the floor, as the Shockwave's
+const WALL_STAGES := [[0.0, 0.3], [0.3, 0.65], [0.6, 1.0]]   # of the wind-up, how far up the wall is driven then
+const WALL_DRAW := 0.22           # the last this many seconds the wall draws in before it shoots out
+const WALL_IN := 0.25             # by this many metres
 const TELL_OUT := 0.35            # the wind-up's marker and particles sit this far outside body_radius (clear of the shell's spikes and crystals)
-var _tell: MeshInstance3D = null  # the wind-up's marker (HIGH: a band at head height, WALL: a crack on the floor)
+var _tell: MeshInstance3D = null  # the wind-up's marker (LOW: the ring on the floor, HIGH: a band at head height)
+var _wall: ShellBurst = null      # WALL: the wall standing round it till it is let go
+var _stage := 0
 var _tell_mat: StandardMaterial3D
 var _fx_t := 0.0
-var _hinted := false
 
 enum Ring { LOW, HIGH, WALL }
 const CUES := {Ring.LOW: preload("res://audio/sfx/enemy/geo_ring_low.wav"),
@@ -98,9 +106,6 @@ func enter():
 	if ps:
 		ps.mode = PlateShell.Mode.SHELL
 		ps.face_plate(maxi(ps.nearest_intact(), 0))
-		if not _hinted:
-			_hinted = true                 # the first time: say what to do
-			DamageNumber.spawn(enemy.get_parent(), enemy.center() + Vector3.UP * 1.6, "BREAK EVERY PLATE", PlateShell.HEART)
 	_lock_facing()
 	_still()
 
@@ -152,17 +157,25 @@ func _on_break(_i: int) -> void:
 	_make_tell()
 
 
-## The wind-up's marker for the move it asks: HIGH a glowing band at head height round the shell (what you duck),
-## WALL a magenta crack spreading over the floor round it (what bursts up). LOW needs none: it spins and throws dust.
+## The wind-up shows the attack itself, held round the shell: LOW the ring lying on the floor (what you jump), HIGH a
+## glowing band at head height (what you duck), WALL the crystal wall rising (what you dash through).
 func _make_tell() -> void:
 	_free_tell()
-	if _kind == Ring.LOW:
+	if _kind == Ring.WALL:
+		_stage = 0
+		_wall = ShellBurst.new()
+		_wall.setup(enemy.floor_point(), ShellBurst.Kind.WALL, ring_speed, ring_range, enemy.attack_damage * ring_mult, enemy)
+		enemy.get_parent().add_child(_wall)
+		_wall.hold(enemy.body_radius + TELL_OUT, 0.0)
 		return
 	_tell_mat = StandardMaterial3D.new()
 	_tell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # (added light: it reads over the glowing heart too)
 	var c := PlateShell.HEART.lerp(Color.WHITE, 0.35)
+	if _kind == Ring.LOW:
+		c = Color(0.85, 0.7, 1.0)                                 # the Shockwave's own colour
+		_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	_tell_mat.albedo_color = Color(c.r, c.g, c.b, 0.0)
 	var tor := TorusMesh.new()
 	tor.rings = 40
@@ -177,6 +190,9 @@ func _make_tell() -> void:
 
 
 func _step_tell(u: float) -> void:
+	if _wall and is_instance_valid(_wall):
+		_step_wall(u)
+		return
 	if _tell == null or not is_instance_valid(_tell):
 		return
 	var tor := _tell.mesh as TorusMesh
@@ -189,22 +205,50 @@ func _step_tell(u: float) -> void:
 		_tell.scale = Vector3(1, 0.4, 1)
 		_tell_mat.albedo_color.a = (0.45 + 0.55 * u) * (0.75 + 0.25 * sin(_t * (8.0 + 30.0 * u)))
 	else:
-		# the crack creeps out to half a metre past the shell, pulsing like a heartbeat
-		var r := lerpf(r0 - 0.3, r0 + 0.6, u)
-		tor.inner_radius = maxf(r - 0.12, 0.01)
-		tor.outer_radius = r + 0.12
-		_tell.scale = Vector3(1, 0.15, 1)
-		_tell_mat.albedo_color.a = (0.5 + 0.5 * u) * (0.6 + 0.4 * absf(sin(_t * (4.0 + 10.0 * u))))
+		# the ring lying there, swelling to the size it runs out at and brightening, beating faster toward the release
+		var w := lerpf(0.14, SHOCKWAVE.THICKNESS, u)
+		tor.inner_radius = r0 - w
+		tor.outer_radius = r0 + w
+		_tell.scale = Vector3(1, 0.35, 1)
+		_tell_mat.albedo_color.a = (0.5 + 0.4 * u) * (0.8 + 0.2 * sin(_t * (6.0 + 18.0 * u)))
+
+
+## The wall's wind-up: each stage the shell bears down and drives it higher; then it draws in and trembles.
+func _step_wall(u: float) -> void:
+	var lvl := enemy.get_parent()
+	var r0 := enemy.body_radius + TELL_OUT
+	if _stage < WALL_STAGES.size() and u >= float(WALL_STAGES[_stage][0]):
+		_stage += 1
+		if enemy.model and is_instance_valid(enemy.model):
+			enemy.model.press(2.0 + 0.8 * _stage)
+		var base := enemy.floor_point()
+		for k in 10:
+			var a := TAU * (k + randf() * 0.6) / 10.0
+			FX.debris(lvl, base + Vector3(cos(a), 0.03, sin(a)) * r0, PlateShell.STONE, 3, 2.0 + 0.6 * _stage, 0.14)
+		Sfx.play_at("golem_stomp", base + Vector3.UP * 0.5, -7.0 + 2.0 * _stage, 0.75 + 0.12 * _stage)
+		Sfx.play_at("hit_crystal", base + Vector3.UP, -8.0 + 2.0 * _stage, 0.5 + 0.12 * _stage)
+		if enemy.player_alive() and enemy.distance_to_player() < 16.0:
+			enemy.player.add_shake(0.08 + 0.06 * _stage)
+	var want: float = WALL_STAGES[_stage - 1][1]
+	var up := lerpf(_wall.rise, want, 1.0 - exp(-16.0 * get_process_delta_time()))
+	var pull := smoothstep(0.0, 1.0, clampf(1.0 - (_ring_at - _t) / WALL_DRAW, 0.0, 1.0))
+	_wall.global_position = enemy.floor_point() + Vector3.UP * 0.05
+	if pull > 0.0:
+		_wall.global_position += Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * 0.03
+	_wall.hold(r0 - WALL_IN * pull, up)
 
 
 func _free_tell() -> void:
+	if _wall and is_instance_valid(_wall):
+		_wall.queue_free()
+	_wall = null
 	if _tell and is_instance_valid(_tell):
 		_tell.queue_free()
 	_tell = null
 
 
-## The wind-up's particles, every FX_GAP: LOW dust whirling at its feet, HIGH magenta streaks gathering at head
-## height, WALL stone grains hopping on the floor round it.
+## The wind-up's particles, every FX_GAP: LOW grit thrown off its feet, HIGH magenta streaks gathering at head
+## height, WALL sparks off the crystals.
 func _tell_fx(u: float) -> void:
 	var lvl := enemy.get_parent()
 	var base := enemy.floor_point()
@@ -213,18 +257,19 @@ func _tell_fx(u: float) -> void:
 	var r := enemy.body_radius + TELL_OUT
 	match _kind:
 		Ring.LOW:
-			FX.puffs(lvl, base + out * r + Vector3.UP * 0.15, Color(0.62, 0.56, 0.52), 3, 1.5 + 2.0 * u, 0.35)
+			FX.debris(lvl, base + out * r + Vector3.UP * 0.1, PlateShell.STONE, 3, 1.5 + 1.5 * u, 0.1)   # (no dust over the ring)
 		Ring.HIGH:
 			FX.burst(lvl, base + out * r + Vector3.UP * ShellBurst.HIGH_Y, PlateShell.HEART, 3, 1.2 + u, 0.12)
 		Ring.WALL:
-			FX.debris(lvl, base + out * (r + 0.4 * u) + Vector3.UP * 0.05, PlateShell.STONE, 3, 1.0 + 2.0 * u, 0.1)
-			FX.burst(lvl, base + out * (r + 0.4 * u) + Vector3.UP * 0.05, PlateShell.HEART, 2, 1.5, 0.1)
+			FX.burst(lvl, base + out * r + Vector3.UP * randf_range(0.2, 2.2) * maxf(u, 0.2), PlateShell.HEART, 2, 1.5, 0.1)
 
 
 func _send_ring() -> void:
+	var wall := _wall
+	_wall = null                       # (let go below, not freed with the marker)
 	_free_tell()
 	if phase == Phase.SPIN and _kind != Ring.LOW:
-		_send_burst()
+		_send_burst(wall)
 		return
 	var origin := enemy.floor_point()
 	var wave := SHOCKWAVE.new()
@@ -232,6 +277,8 @@ func _send_ring() -> void:
 	wave.setup(origin, ring_speed, ring_range, enemy.attack_damage * ring_mult, enemy)
 	wave.speed = ring_speed
 	wave.set("_r", enemy.body_radius * 0.8)
+	if phase == Phase.SPIN:
+		wave.show_from = enemy.body_radius + TELL_OUT      # it starts where the wind-up showed it
 	_ring = wave
 	FX.dust_ring(enemy.get_parent(), origin, enemy.body_radius + 0.4)
 	Sfx.play_at("golem_stomp", origin + Vector3.UP * 0.5, 0.0, 1.1)
@@ -239,14 +286,18 @@ func _send_ring() -> void:
 		enemy.player.add_shake(0.35)
 
 
-## HIGH or WALL: a ShellBurst.
-func _send_burst() -> void:
+## HIGH or WALL: a ShellBurst (the wall is the one that has been standing there).
+func _send_burst(wall: ShellBurst) -> void:
 	var origin := enemy.floor_point()
-	var burst := ShellBurst.new()
-	burst.setup(origin, ShellBurst.Kind.HIGH if _kind == Ring.HIGH else ShellBurst.Kind.WALL, ring_speed, ring_range,
-		enemy.attack_damage * ring_mult, enemy)
-	enemy.get_parent().add_child(burst)
-	burst.set("_r", enemy.body_radius * 0.8)
+	var burst := wall
+	if burst and is_instance_valid(burst):
+		burst.release(enemy.body_radius * 0.8)
+	else:
+		burst = ShellBurst.new()
+		burst.setup(origin, ShellBurst.Kind.HIGH if _kind == Ring.HIGH else ShellBurst.Kind.WALL, ring_speed, ring_range,
+			enemy.attack_damage * ring_mult, enemy)
+		enemy.get_parent().add_child(burst)
+		burst.set("_r", enemy.body_radius * 0.8)
 	_ring = burst
 	if _kind == Ring.HIGH:
 		FX.burst(enemy.get_parent(), origin + Vector3.UP * ShellBurst.HIGH_Y, PlateShell.HEART, 20, 6.0, 0.2)
@@ -266,7 +317,7 @@ func _flip() -> void:
 	_landed = false
 	enemy.strike_in = 99.0
 	_shell().mode = PlateShell.Mode.ARMOUR            # (in the air: nothing lands until it is down)
-	_shell().face_plate(0)                             # it lands head toward you, belly tipped your way
+	_shell().face_front()                              # it lands head toward you, belly tipped your way
 	_lock_facing()
 	enemy.play_anim("flip", 1.0, true)
 	var at := enemy.center()
@@ -279,6 +330,7 @@ func _right() -> void:
 	_t = 0.0
 	_landed = false
 	_shell().mode = PlateShell.Mode.ARMOUR
+	_shell().recall(RIGHT_LAND - FallingPiece.LIFT - FallingPiece.FLY)      # its stones fly home as it turns over
 	enemy.play_anim("right", 1.0, true)
 	enemy.close_weak()
 
@@ -378,4 +430,5 @@ func exit():
 	_free_tell()
 	if _shell():
 		_shell().mode = PlateShell.Mode.ARMOUR
+		_shell().face_front()              # (it used to walk off side-on, still turned to its last whole plate)
 	enemy.close_weak()
