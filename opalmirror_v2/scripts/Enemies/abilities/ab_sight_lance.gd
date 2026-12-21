@@ -61,6 +61,8 @@ func enter():
 	_locked = false
 	_struck = false
 	_side = 1.0 if randf() < 0.5 else -1.0
+	if not enemy.killed.is_connected(_on_killed):
+		enemy.killed.connect(_on_killed)   # death doesn't run exit(), and the beam lives in the level
 	enemy.stop()
 	enemy.play_attack_anim("sight", windup)
 	enemy.telegraph(windup)
@@ -206,6 +208,10 @@ func _meets(p: Player) -> bool:
 		return false                                    # a wall takes it first
 	var beam_y := _from.y + _dir.y / flat_dir * flat_d
 	return absf(beam_y - p.global_position.y) < BODY_H + RADIUS
+
+
+func _on_killed(_e) -> void:
+	_clear()
 
 
 func _clear() -> void:
