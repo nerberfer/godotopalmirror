@@ -279,6 +279,45 @@ func _mouse(at: Vector2, button: int = 0, down: bool = false) -> void:
 	root.push_input(e)
 
 
+## The window never covers the path: every notable and keystone and some small nodes, as each class, at each zoom, from the
+## first view (where they're in it) and with the node in the middle.
+func _window_clear(view) -> void:
+	var covered := 0
+	var tried := 0
+	var worst := ""
+	var step: int = view._step
+	var from: Vector2 = view.centre
+	for cls in ["guardian", "grappler", "arcanist"]:
+		game.player_class = cls
+		game.new_tree(8)
+		for z in view.ZOOMS.size():
+			view._step = z
+			view._apply_zoom()
+			for id in game.tree.nodes:
+				var n: Dictionary = game.tree.nodes[id]
+				if n.kind == "start" or n.kind == "small" and id.hash() % 6 != 0:
+					continue
+				for c in [game.tree.nodes[game.tree.start_id()].pos.move_toward(game.tree.CENTRE, 20.0), n.pos]:
+					view.centre = c
+					view._clamp()
+					if not Rect2(Vector2.ZERO, view.size).has_point(view.to_px(n.pos)):
+						continue
+					view._set_hover(id, true)
+					tried += 1
+					var box := Rect2(view._pop.global_position - view.global_position, view._pop.size)
+					var hit: int = view._path_marks().filter(func(q): return box.has_point(q)).size()
+					if hit > 0:
+						covered += 1
+						worst = "%s %s zoom %d: %d marks" % [cls, n.name, z, hit]
+	_check("the window never covers the path", covered == 0, "%d of %d, last %s" % [covered, tried, worst])
+	print("TREE   (%d hovers tried)" % tried)
+	game.player_class = "guardian"
+	game.new_tree(8)
+	view._step = step
+	view._apply_zoom()
+	view.centre = from
+
+
 func _screen() -> void:
 	game.new_tree(8)
 	game.skill_points = 10
@@ -293,6 +332,8 @@ func _screen() -> void:
 	_mouse(at)
 	_check("hovering shows the path and its window", view._hover == key and view._path == path and view._pop.visible
 			and view._pop_cost.text == "Costs %d points" % path.size() and view._pop_have.text == "You have 10", "%s %s" % [view._hover, view._pop_cost.text])
+	_window_clear(view)
+	view._set_hover(key)
 	var was: Vector2 = view.centre
 	_mouse(at, MOUSE_BUTTON_LEFT, true)
 	_mouse(at + Vector2(20, 0))
