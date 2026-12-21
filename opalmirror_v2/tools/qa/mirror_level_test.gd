@@ -2,7 +2,7 @@ extends SceneTree
 ## Levels only at the mirror (Drayton, Dec 14 2026).
 ## Usage: godot --headless --path . -s tools/qa/mirror_level_test.gd
 ##   bank:    XP picked up during a floor banks: no level, no skill point, nothing to spend
-##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, points); the
+##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, level + 1 points); the
 ##            next floor opens paused on the level-up screen, where points can be spent
 ##   save:    unspent points stay after Continue, but can't be spent until the next mirror
 ##   final:   the last floor's mirror applies the banked XP before the victory screen
@@ -16,6 +16,14 @@ var _max_before := 0.0
 
 func _check(name: String, ok: bool, info: String = "") -> void:
 	_results.append("%s %s %s" % ["PASS" if ok else "FAIL", name, info])
+
+
+## A node next to what's learned: one point.
+func _first() -> String:
+	for id in _game.tree.nodes:
+		if _game.tree.open(id, _game.skills):
+			return id
+	return ""
 
 
 func _physics_process(_delta: float) -> bool:
@@ -34,7 +42,7 @@ func _physics_process(_delta: float) -> bool:
 		_check("XP banks during the floor", _game.level == 1 and _game.skill_points == 0 and _game.pending_levels() == 2,
 				"level %d, points %d, pending %d" % [_game.level, _game.skill_points, _game.pending_levels()])
 		_game.skill_points = 1
-		_check("points can't be spent mid-floor", _game.take_skill("might.t") == "Spend skill points at the mirror")
+		_check("points can't be spent mid-floor", _game.take_skill(_first()) == "Spend skill points at the mirror")
 		_game.skill_points = 0
 		_game.health = 50.0
 		_max_before = float(_game.stats.max_health)
@@ -50,17 +58,17 @@ func _physics_process(_delta: float) -> bool:
 	if _f < 140:
 		return false
 	var hud = get_first_node_in_group("HUD")
-	_check("the mirror applies the banked levels", _game.level == 3 and _game.skill_points == 2 and _game.floor_num == 2,
+	_check("the mirror applies the banked levels", _game.level == 3 and _game.skill_points == 7 and _game.floor_num == 2,
 			"level %d, points %d, floor %d" % [_game.level, _game.skill_points, _game.floor_num])
 	_check("each level adds max health and heals", is_equal_approx(float(_game.stats.max_health), _max_before + 8.0)
 			and is_equal_approx(float(_game.health), 74.0), "max %.0f, health %.1f" % [_game.stats.max_health, _game.health])
 	_check("the next floor opens paused on the level-up screen", paused and hud._skill_panel.visible and _game.at_mirror
-			and hud._skill_close.text == "Continue", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
-	_check("points can be spent there", _game.take_skill("might.t") == "" and _game.skill_points == 1)
+			and hud._skill_panel.close.text == "Continue", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
+	_check("points can be spent there", _game.take_skill(_first()) == "" and _game.skill_points == 6)
 	hud._close_skills()
 	_check("Continue starts the floor", not paused and not _game.at_mirror and not _game.level_screen)
-	_check("a saved point waits for the next mirror", _game.skill_points == 1
-			and _game.take_skill("might.0.0") == "Spend skill points at the mirror")
+	_check("saved points wait for the next mirror", _game.skill_points == 6
+			and _game.take_skill(_first()) == "Spend skill points at the mirror")
 	# the final mirror (Codex review, Dec 2026): the run ends there, but its banked XP still levels you before
 	# the victory screen shows and records the level
 	_game.floor_num = LevelTheme.LAST_FLOOR

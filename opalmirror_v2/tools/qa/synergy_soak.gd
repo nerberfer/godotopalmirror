@@ -1,7 +1,8 @@
 extends SceneTree
 ## Live soak for the synergy effects: a bot fights waves of real enemies (AI on) in the sandbox
 ## with a theme's F1 effects switched on, and reports damage, kills, reactions, freezes, zones and
-## errors. SOAK_THEME=none|all|burn|poison|chill|charge|crit|blood (default all), SOAK_TIME s.
+## errors. SOAK_THEME=none|all|burn|poison|chill|charge|crit|blood (default all), SOAK_TIME s,
+## SOAK_TREE=1 with every skill tree notable and keystone on, SOAK_CLASS (default guardian).
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/synergy_soak.gd
 var _f := 0
 var _game
@@ -71,7 +72,7 @@ func _physics_process(delta: float) -> bool:
 		_theme = OS.get_environment("SOAK_THEME") if OS.get_environment("SOAK_THEME") != "" else "all"
 		if OS.get_environment("SOAK_TIME") != "":
 			_len = float(OS.get_environment("SOAK_TIME"))
-		_game.player_class = "guardian"
+		_game.player_class = OS.get_environment("SOAK_CLASS") if OS.has_environment("SOAK_CLASS") else "guardian"
 		_game.start_sandbox()
 		return false
 	if _f < 60:
@@ -80,6 +81,14 @@ func _physics_process(delta: float) -> bool:
 		_p = get_first_node_in_group("Player")
 		_d = get_first_node_in_group("Dungeon")
 		_enable(_theme)
+		if OS.get_environment("SOAK_TREE") == "1":
+			var tree = load("res://scripts/Important/skill_tree.gd")
+			var all: Array = tree.ENCORE_NOTABLES.duplicate()
+			for group in [tree.STATUS, tree.CLASSES, tree.MOVES]:
+				for k in group:
+					all += group[k].notables + group[k]["keys"]
+			for w in all:
+				_game.perks[w[0].to_lower().replace(" ", "_")] = true
 		_hp_was = _p.health_component.health
 		_spawn_wave()
 		return false

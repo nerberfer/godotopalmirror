@@ -104,15 +104,8 @@ var _cross_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
 var _level_label: Label
 var _xp_bar: ProgressBar
-var _skill_panel: Control
-var _skill_tree: SkillTreeView
-var _skill_title: Label          # "Skill Tree", or "Level N" on the level-up screen after the mirror
-var _skill_gain: Label           # the level-up screen: what the levels gave
-var _skill_close: Button         # "Close (K)", or "Continue" on the level-up screen
-var _skill_info: Label
-var _skill_card: RichTextLabel
-var _skill_learned: RichTextLabel
-var _skill_hover := ""
+const SkillScreen := preload("res://scripts/UI/skill_screen.gd")
+var _skill_panel: SkillScreen     # the skill tree, and the level-up screen after the mirror
 var _shop_leave := "Descend  >"   # what the shop's last button says / does
 var _shop_on_close: Callable
 var _guard_bar: ProgressBar
@@ -193,7 +186,10 @@ func _ready() -> void:
 	_death_panel = _build_death_panel()
 	_pause_panel = _build_pause_panel()
 	_shop_panel = _build_shop_panel()
-	_skill_panel = _build_skill_panel()
+	_skill_panel = SkillScreen.new()
+	add_child(_skill_panel)
+	_skill_panel.view.picked.connect(_on_skill_picked)
+	_skill_panel.close.pressed.connect(_close_skills)
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
@@ -498,7 +494,7 @@ func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_open_menu(_shop_panel)
 
 ## A chest's choice (Chest calls this when you open it).
-func show_chest(chest: Chest) -> void:
+func show_chest(chest: Area3D) -> void:
 	if _menu_open:
 		return
 	_menu_open = true
@@ -578,7 +574,7 @@ func _on_xp(x: int, need: int, lv: int) -> void:
 
 func _on_level_up(lv: int) -> void:
 	show_message("LEVEL %d" % lv)
-	show_pickup("Level up! +%d max health, +2%% damage, +1 skill point (%s)" % [int(Game.LEVEL_HEALTH), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
+	show_pickup("Level up! +%d max health, +2%% damage, +%d skill points (%s)" % [int(Game.LEVEL_HEALTH), Game.points_at(lv), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
 
 func _on_potions(n: int) -> void:
 	# the icon is your equipped flask (its inventory icon; rusty if Rusted)
@@ -997,7 +993,7 @@ func opal_lost() -> void:
 	show_pickup("Hit taken: no opal chest this floor", C_STYLE_DIM)
 
 
-const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
+const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block", "ward": "Ward"}
 const C_COUNTER := Color(0.66, 1.0, 0.78)
 
 
@@ -1214,66 +1210,8 @@ func _build_shop_panel() -> Control:
 
 # ---------------- skill tree (K) ----------------
 
-func _build_skill_panel() -> Control:
-	var p := _panel("Skill Tree", C_ACCENT)
-	var box: VBoxContainer = p[1]
-	_skill_title = p[2]
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	box.add_child(row)
-	_skill_tree = SkillTreeView.new()
-	_skill_tree.hovered.connect(func(id: String):
-		_skill_hover = id
-		_show_skill_card(id, ""))
-	_skill_tree.picked.connect(_on_skill_picked)
-	row.add_child(_skill_tree)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 4)
-	row.add_child(side)
-	_skill_gain = _label("", 10, Color(0.75, 0.95, 1.0))     # the level-up screen: what the levels gave
-	_skill_gain.custom_minimum_size = Vector2(158, 0)
-	_skill_gain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_skill_gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_skill_gain.visible = false
-	side.add_child(_skill_gain)
-	_skill_card = _skill_text(Vector2(158, 96))
-	side.add_child(_skill_card)
-	_skill_learned = _skill_text(Vector2(158, 62))
-	side.add_child(_skill_learned)
-	_skill_info = _label("", 8, Color(1.0, 0.85, 0.4))
-	_skill_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	side.add_child(_skill_info)
-	_skill_close = _button("Close  (%s)" % Game.key_name("skills"))
-	_skill_close.pressed.connect(_close_skills)
-	side.add_child(_skill_close)
-	return p[0]
-
-## A boxed, word-wrapped text panel for the skill tree's side column.
-func _skill_text(size: Vector2) -> RichTextLabel:
-	var r := RichTextLabel.new()
-	r.bbcode_enabled = true
-	r.fit_content = false
-	r.scroll_active = false
-	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.custom_minimum_size = size
-	r.add_theme_font_size_override("normal_font_size", Game.font_px(10))
-	r.add_theme_font_size_override("bold_font_size", Game.font_px(10))
-	r.add_theme_color_override("default_color", C_TEXT)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.07, 0.13)
-	sb.border_color = Color(0.3, 0.27, 0.4)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(4)
-	r.add_theme_stylebox_override("normal", sb)
-	return r
-
 func show_skills() -> void:
-	_skill_hover = ""
-	_skill_title.text = "Skill Tree"
-	_skill_gain.visible = false
-	_skill_card.custom_minimum_size.y = 96
-	_skill_close.text = "Close  (%s)" % Game.key_name("skills")
-	_fill_skills()
+	_skill_panel.open("Skill Tree", "", "Close  (%s)" % Game.key_name("skills"))
 	_open_menu(_skill_panel)
 
 ## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
@@ -1281,18 +1219,15 @@ func show_skills() -> void:
 func show_level_screen() -> void:
 	Game.level_screen = false
 	Game.at_mirror = true
-	_skill_hover = ""
 	var gained := Game.level - Game.mirror_from
-	_skill_title.text = ("Level %d" % Game.level) if gained > 0 else "The Mirror"
-	_skill_gain.visible = true
-	_skill_card.custom_minimum_size.y = 64            # room for the gains line above it
+	var gain := "Spend your saved points, or keep them for later"
 	if gained > 0:
-		_skill_gain.text = "+%d level%s:  +%d max health, +%d%% damage, healed" % [gained, "s" if gained > 1 else "",
-				int(Game.LEVEL_HEALTH) * gained, roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0)]
-	else:
-		_skill_gain.text = "Spend your saved skill points, or keep them for later."
-	_skill_close.text = "Continue"
-	_fill_skills()
+		var points := 0
+		for lv in range(Game.mirror_from + 1, Game.level + 1):
+			points += Game.points_at(lv)
+		gain = "+%d max health · +%d%% damage · +%d points" % [int(Game.LEVEL_HEALTH) * gained,
+				roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0), points]
+	_skill_panel.open(("Level %d" % Game.level) if gained > 0 else "The Mirror", gain, "Continue")
 	_open_menu(_skill_panel)
 	if gained > 0:
 		Sfx.play("skill_unlock")
@@ -1305,67 +1240,9 @@ func _close_skills() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _on_skill_picked(id: String) -> void:
-	var err := Game.take_skill(id)
-	if err == "":
+	if Game.take_skill(id) == "":
 		Sfx.play("skill_unlock")
-	_fill_skills()
-	_show_skill_card(id, err)
-
-## Refresh the tree, the points line and the "learned so far" list.
-func _fill_skills() -> void:
-	_skill_tree.queue_redraw()
-	_skill_info.text = "%d skill point%s" % [Game.skill_points, "" if Game.skill_points == 1 else "s"]
-	var lines := PackedStringArray(["[color=#%s]Learned so far[/color]" % C_ACCENT.to_html(false)])
-	var any := false
-	for pid: String in Game.SKILL_TREE:
-		var path: Dictionary = Game.SKILL_TREE[pid]
-		var ids := PackedStringArray(["%s.t" % pid])
-		for a in 2:
-			for k in 3:
-				ids.append("%s.%d.%d" % [pid, a, k])
-		for id in ids:
-			if Game.has_skill(id):
-				any = true
-				var nd: Dictionary = Game.skill_node(id)
-				var col: Color = C_GOLD if id.ends_with(".2") and id.get_slice_count(".") == 3 else Color(path.color)
-				lines.append("[color=#%s]%s[/color]" % [col.to_html(false), nd.name])
-	if not any:
-		lines.append("[color=#%s]Nothing yet. Each level gives a point at the mirror.[/color]" % C_DIM.to_html(false))
-	_skill_learned.text = "\n".join(lines)
-	_skill_learned.scroll_active = lines.size() > 5
-	_show_skill_card(_skill_hover, "")
-
-
-## The details card for a node (or a short how-to when nothing is hovered).
-func _show_skill_card(id: String, err: String) -> void:
-	var nd: Dictionary = Game.skill_node(id) if id != "" else {}
-	if nd.is_empty():
-		_skill_card.text = "Hover a node to see what it does.\n[color=#%s]Paths grow out from the centre: learn a node to open the next. Stars are abilities.[/color]" % C_DIM.to_html(false)
-		return
-	var pid := id.get_slice(".", 0)
-	var path: Dictionary = Game.SKILL_TREE[pid]
-	var cap := id.get_slice_count(".") == 3 and id.ends_with(".2")
-	var where: String = path.name
-	if id.get_slice(".", 1) != "t":
-		var arms: Array = path.arms
-		where += " > " + String(arms[int(id.get_slice(".", 1))].name)
-	var head := "[color=#%s]%s[/color]" % [Color(path.color).to_html(false), nd.name]
-	if cap:
-		head += "  [color=#%s]ABILITY[/color]" % C_GOLD.to_html(false)
-	var state := ""
-	if err != "":
-		state = "[color=#ff7a66]%s[/color]" % err
-	elif Game.has_skill(id):
-		state = "[color=#%s]Learned[/color]" % Color(path.color).to_html(false)
-	elif not Game.can_take_skill(id):
-		state = "[color=#%s]Learn the node before it first[/color]" % C_DIM.to_html(false)
-	elif Game.skill_points <= 0:
-		state = "[color=#%s]No skill points (level up)[/color]" % C_DIM.to_html(false)
-	elif not Game.can_spend():
-		state = "[color=#%s]Spend skill points at the mirror[/color]" % C_DIM.to_html(false)
-	else:
-		state = "[color=#%s]Click to learn (1 point)[/color]" % C_GOLD.to_html(false)
-	_skill_card.text = "%s\n%s\n[color=#%s]%s[/color]\n%s" % [head, nd.desc, C_DIM.to_html(false), where, state]
+	_skill_panel.refresh()
 
 
 func _build_death_panel() -> Control:

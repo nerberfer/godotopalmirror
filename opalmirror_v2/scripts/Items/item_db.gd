@@ -358,7 +358,8 @@ const AFFIX_SLOTS := {
 }
 ## Every amplifier id (compute_stats starts each at 0; EnemyStatus.amp reads them).
 const AMPS := ["burn_pct", "burn_time", "poison_pct", "poison_cap", "chill_pct", "chill_time", "shock_pct",
-	"arc_range", "heal_pct", "expose_time", "expose_pct", "siphon_pct", "blood_cap"]
+	"arc_range", "heal_pct", "expose_time", "expose_pct", "siphon_pct", "blood_cap",
+	"shock_time", "poison_time", "siphon_time"]          # (these three only from the skill tree)
 const CHILL_MAX := 0.7        # chill slows at most this much, amplifiers included
 
 ## Combo affixes (Drayton, Dec 13 2026): each rewards one move or habit, so loot points players at
@@ -1675,8 +1676,9 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				scrolls.append(sc)
 				s.spells.append(kind)
 				s.spell_mults.append(mult)
-			var bonus := 1.0 + staff_socket_bonus(staff) if STAFFS[staff.type].boost == move else 1.0
-			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus}
+			var boosted: bool = STAFFS[staff.type].boost == move
+			var bonus := 1.0 + staff_socket_bonus(staff) if boosted else 1.0
+			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus, "boosted": boosted}
 		s.spells.append("arcane")       # the staff's own spells, always available
 		s.spell_mults.append(1.0)
 		if sgem != null:
@@ -1720,8 +1722,9 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						var top: float = float(c.max) * (1.0 if c.get("flat", false) else affix_scale(int(part.ilvl)))
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
 						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
-	# run boons (from the mirror between floors)
-	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0)
+	# run boons (class passive, levels) and the skill tree's stats, which add up among themselves (SkillTree.STATS)
+	var tree: Dictionary = boons.get("tree", {})
+	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0) * (1.0 + float(tree.get("damage", 0.0)))
 	s.damage *= dmg_scale
 	# statuses and spells: their source item's power, then damage % and boons (STATUS_BASE)
 	s.poison *= dmg_scale
@@ -1730,6 +1733,8 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s.siphon *= dmg_scale
 	s.siphon_dps = maxf(s.siphon, STATUS_BASE.siphon * sip_pow * dmg_scale)
 	s["dmg_scale"] = dmg_scale
+	# statuses the skill tree causes: no item behind them, so the weapon's item level stands in (not its damage)
+	s["tree_power"] = affix_scale(maxi(int(head.get("ilvl", 1)), int(haft.get("ilvl", 1)))) * dmg_scale
 	if sgem != null:
 		s.ogem_power = item_power(sgem) * dmg_scale
 	if staff != null:
@@ -1747,4 +1752,41 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s.crit = minf(s.crit, 0.75)
 	for id in s.combo:
 		s.combo[id] = minf(float(s.combo[id]), float(combo_cap.get(id, 999.0)))
+	if not tree.is_empty():
+		_apply_tree(s, tree)
 	return s
+
+
+## The skill tree's stats on top of everything else (damage is in compute_stats' dmg_scale already).
+static func _apply_tree(s: Dictionary, tree: Dictionary) -> void:
+	for k: String in tree:
+		var v: float = tree[k]
+		match k:
+			"damage": pass
+			"max_health", "reach", "heal_on_kill", "crit_mult": s[k] += v
+			"crit": s.crit = minf(s.crit + v, 0.75)
+			"stam_max": s.stamina_max += v
+			"stam_regen": s.stamina_regen *= 1.0 + v
+			"move": s.move_speed *= 1.0 + v
+			"speed": s.attack_speed *= 1.0 + v
+			"dmg_taken": s.dmg_taken *= 1.0 - v
+			"jump": s.jump_mult *= sqrt(1.0 + v)
+			"guard_pct": s.guard_max *= 1.0 + v
+			"guard_regen_pct": s.guard_regen *= 1.0 + v
+			"parry_pct": s.parry_window *= 1.0 + v
+			"hook_cd_pct": s.hook_cd /= 1.0 + v
+			"reel_pct": s.hook_reel *= 1.0 + v
+			"hook_range", "hook_charges":
+				if s.grapple:
+					s[k] += int(v) if k == "hook_charges" else v
+			"spell_pct": s.spell_power *= 1.0 + v
+			"spell_cd_pct": s.spell_cd /= 1.0 + v
+			"socket_pct":
+				for move in s.movement_spells:
+					if s.movement_spells[move].get("boosted", false):
+						s.movement_spells[move].mult *= 1.0 + v
+			_:
+				if COMBO_AFFIXES.has(k):
+					s.combo[k] = float(s.combo.get(k, 0.0)) + v
+				else:                             # amplifiers, and what Player and MeleeCombo read themselves
+					s[k] = float(s.get(k, 0.0)) + v

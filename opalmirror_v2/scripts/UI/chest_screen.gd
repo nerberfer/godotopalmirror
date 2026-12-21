@@ -25,7 +25,7 @@ const REVEAL := 0.38             # s the lid takes to open before the screen com
 const ICON_XP := preload("res://assets/ui/xp_icon.png")
 const ICON_DRAUGHT := preload("res://assets/sprites/potion.png")
 
-var chest: Chest
+var chest: Area3D                 # the chest being opened (chest.gd; untyped on purpose, see CLAUDE.md "Engine")
 var _sel := -1
 var _rows: Array[Button] = []
 
@@ -59,7 +59,7 @@ func _ready() -> void:
 
 # ---------------- opening and closing ----------------
 
-func open(c: Chest) -> void:
+func open(c: Area3D) -> void:
 	chest = c
 	chest.open_lid()
 	visible = true
@@ -168,7 +168,7 @@ func _row(i: int, o: Dictionary) -> Button:
 	else:
 		b.custom_minimum_size.x = (LIST_W - 4.0) / 2.0
 		var xp: bool = o.type == "xp"
-		var use := Chest.draught_use()
+		var use: String = chest.draught_use()
 		_extra_row(b, ICON_XP if xp else ICON_DRAUGHT, "Bonus XP" if xp else "Healing Draught",
 				("+%d, %s" % [_with_gain(o.xp), _level_share(_with_gain(o.xp))]) if xp else {"dose": "+1 flask dose", "drink": "Drink it now", "": "Nothing to heal"}[use],
 				C_XP if xp else C_DRAUGHT)
@@ -372,7 +372,7 @@ func _show_draught() -> void:
 	_lines_head.text = "Healing Draught"
 	var heal := roundi(float(Game.stats.flask_heal) * 100.0)
 	var t := ""
-	match Chest.draught_use():
+	match chest.draught_use():
 		"dose":
 			t = "[color=#ff8080]+1 dose[/color] for your flask: [b]%d of %d[/b] now.\n\nEach dose heals %d%% of your health." % [Game.potions, Game.max_potions(), heal]
 			_take.text = "Take the draught"
