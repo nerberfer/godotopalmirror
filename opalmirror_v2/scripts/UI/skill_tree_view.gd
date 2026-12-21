@@ -30,7 +30,10 @@ const RADII := {"small": 4.5, "notable": 8.5, "key": 13.0, "start": 17.0}
 const MIN_RADII := {"small": 1.3, "notable": 2.4, "key": 3.6, "start": 4.5}
 const HIT := {"small": 7.0, "notable": 9.0, "key": 11.0, "start": 0.0}
 const POP_W := 158.0
+const POP_CLEAR := 9.0           # px it keeps from the path (a keystone and its rings)
+const POP_STEP := 8.0            # px between the spots it tries
 const POP_WIDE := 228.0          # with the stats in two columns, when a path gives more than WIDE_FROM of them
+const POP_WIDEST := 300.0
 const WIDE_FROM := 5
 
 var centre := Vector2(550, 550)  # the tree point in the middle of the view
@@ -44,6 +47,7 @@ var _dragging := false
 var _names := {}                 # zoom step -> {node id: [offset in px of the text's left baseline, its width]}
 var _names_of = null             # the tree those were laid out for
 
+var pop_room := 0.0              # px right of the map that the window may cover (SkillScreen)
 var _pop: Panel
 var _pop_box: StyleBoxFlat
 var _pop_text: RichTextLabel
@@ -139,7 +143,7 @@ func _zoom_by(by: int, px: Vector2) -> void:
 	_apply_zoom()
 	centre = keep - (px - size * 0.5) / zoom      # what's under the mouse stays under it
 	_clamp()
-	_place_pop()
+	_fill_pop()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -220,7 +224,7 @@ func _bring_in(id: String) -> void:
 		return
 	centre += (at - want) / zoom
 	_clamp()
-	_place_pop()
+	_fill_pop()
 	Game.pad._select(self, get_global_transform_with_canvas() * _pad_rect(id))
 
 
@@ -244,16 +248,32 @@ func _bb(col: Color, text: String) -> String:
 	return "[color=#%s]%s[/color]" % [col.to_html(false), text]
 
 
+## Fill the window in. If it can't keep clear of the path at its usual width, try the others.
 func _fill_pop() -> void:
 	if _pop == null:
 		return
 	_pop.visible = _hover != ""
 	if _hover == "":
 		return
+	var usual := POP_WIDE if Game.tree.stat_lines(_path).size() > WIDE_FROM else POP_W
+	var best := usual
+	var least := 1 << 30
+	for w: float in [usual, POP_WIDE, POP_W, POP_WIDEST]:
+		_lay_pop(w)
+		var covers := _place_pop()
+		if covers == 0:
+			return
+		if covers < least:
+			least = covers
+			best = w
+	_lay_pop(best)
+	_place_pop()
+
+
+func _lay_pop(w: float) -> void:
 	var t := Game.tree
 	var n: Dictionary = t.nodes[_hover]
 	var col := _color(n)
-	var wide := false
 	var lines := PackedStringArray()
 	lines.append("[font_size=%d]%s[/font_size]" % [Game.font_px(11), _bb(col, n.name)])
 	var where: String = t.REGION_NAMES[n.region]
@@ -273,8 +293,7 @@ func _fill_pop() -> void:
 		lines.append("[font_size=4] [/font_size]")
 		lines.append(_bb(C_DIM, "The whole path gives you"))
 		var stats: Array = t.stat_lines(_path)
-		wide = stats.size() > WIDE_FROM
-		if wide:
+		if w > POP_W:
 			var cells := ""
 			for l: String in stats:
 				cells += "[cell expand=1]%s[/cell]" % _bb(C_GOOD, l)
@@ -287,7 +306,6 @@ func _fill_pop() -> void:
 				lines.append("%s: %s" % [_bb(_color(t.nodes[id]), t.nodes[id].name), t.nodes[id].desc])
 	_pop_text.text = "\n".join(lines)
 	_pop_text.position = Vector2(6, 3)
-	var w := POP_WIDE if wide else POP_W
 	_pop_text.size = Vector2(w - 12.0, 10.0)
 	var h := _pop_text.get_content_height() + 3.0
 	_pop_text.size.y = h
@@ -316,37 +334,60 @@ func _fill_pop() -> void:
 		h += 26.0
 	_pop.size = Vector2(w, h)
 	_pop_box.border_color = col
-	_place_pop()
 
 
-## Beside the node, wherever it hides least of the way there and stays closest.
-func _place_pop() -> void:
-	if _pop == null or not _pop.visible or _hover == "":
-		return
-	var t := Game.tree
-	var at := to_px(t.nodes[_hover].pos)
-	var line: Array = [at]
-	for id: String in _path:
-		line.append(to_px(t.nodes[id].pos))
-	var w := _pop.size.x
-	var h := _pop.size.y
-	var far := size - _pop.size - Vector2(3, 3)
+## The closest spot to the node that leaves the whole path in view (Drayton, Dec 21 2026: "the tooltip can obscure the
+## path being selected"). It may reach over the column beside the map (`pop_room`) when the map has no such spot.
+## Returns how many of the path's marks it is too close to (0: clear).
+func _place_pop() -> int:
+	var at := to_px(Game.tree.nodes[_hover].pos)
+	var marks := _path_marks()
+	var yours: Array = []                          # what you have already is better left in view too
+	for id: String in Game.skills.keys() + [Game.tree.start_id()]:
+		var q := to_px(Game.tree.nodes[id].pos)
+		if Rect2(Vector2.ZERO, size).has_point(q):
+			yours.append(q)
+	var room := Vector2(maxf(size.x + pop_room - _pop.size.x - 3.0, 3.0), maxf(size.y - _pop.size.y - 3.0, 3.0))
 	var best := Vector2(3, 3)
 	var best_score := INF
-	for x: float in [at.x + 14.0, at.x - 14.0 - w, at.x - w * 0.5, at.x - w * 0.5 - 50.0, at.x - w * 0.5 + 50.0, 3.0, far.x]:
-		for y: float in [at.y - h * 0.5, at.y + 14.0, at.y - 14.0 - h, 3.0, far.y]:
-			var p := Vector2(clampf(x, 3.0, maxf(far.x, 3.0)), clampf(y, 3.0, maxf(far.y, 3.0)))
-			var r := Rect2(p, _pop.size).grow(5.0)
-			var score := at.distance_to(at.clamp(p, p + _pop.size))
-			for q: Vector2 in line:
-				if r.has_point(q):
-					score += 70.0
-			if r.has_point(at):
-				score += 2000.0
+	for i in ceili((room.x - 3.0) / POP_STEP) + 1:
+		for j in ceili((room.y - 3.0) / POP_STEP) + 1:
+			var spot := Vector2(minf(3.0 + i * POP_STEP, room.x), minf(3.0 + j * POP_STEP, room.y))
+			var score := at.distance_to(at.clamp(spot, spot + _pop.size)) + maxf(spot.x + _pop.size.x - size.x, 0.0) * 0.5
+			var box := Rect2(spot, _pop.size).grow(POP_CLEAR)
+			for q: Vector2 in yours:
+				if box.has_point(q):
+					score += 12.0
+			if score >= best_score:
+				continue
+			for q: Vector2 in marks:
+				if box.has_point(q):
+					score += 1000.0
+					if score >= best_score:
+						break
 			if score < best_score:
 				best_score = score
-				best = p
-	_pop.position = best.round()
+				best = spot
+	_pop.global_position = global_position + best.round()
+	return marks.filter(func(q): return Rect2(best, _pop.size).grow(POP_CLEAR).has_point(q)).size()
+
+
+## Points along the path a click would take, from what you have to the hovered node, where they're in view.
+func _path_marks() -> Array:
+	var stops: Array = [to_px(Game.tree.nodes[_hover].pos)]
+	if not _path.is_empty():
+		stops = [to_px(Game.tree.nodes[_path_from()].pos)]
+		for id: String in _path:
+			stops.append(to_px(Game.tree.nodes[id].pos))
+	var inside := Rect2(Vector2.ZERO, size)
+	var out: Array = [stops[-1]]
+	for i in range(1, stops.size()):
+		var n := maxi(ceili((stops[i] as Vector2).distance_to(stops[i - 1]) / 6.0), 1)
+		for k in n:
+			var q := (stops[i - 1] as Vector2).lerp(stops[i], float(k) / n)
+			if inside.has_point(q):
+				out.append(q)
+	return out
 
 
 # ---------------- drawing ----------------
