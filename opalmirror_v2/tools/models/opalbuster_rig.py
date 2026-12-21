@@ -454,6 +454,14 @@ def _smoothest(cands):
     return 0.25 * np.roll(r, 1, 0) + 0.5 * r + 0.25 * np.roll(r, -1, 0)      # and the last of the solver's jitter
 
 
+def _evened(table, passes=3):
+    """The round of solutions with the solver's small wobbles evened out: a fist in its swing has room to spare."""
+    table = np.asarray(table, float)
+    for _ in range(passes):
+        table = 0.25 * np.roll(table, 1, 0) + 0.5 * table + 0.25 * np.roll(table, -1, 0)
+    return table
+
+
 def _knuckle_body(p, rest=False):
     """The knuckle-walk's body over one cycle (p 0..1), without the arms; `rest` for the standing pose."""
     if rest:
@@ -548,7 +556,7 @@ def _knuckle_table():
     with Pool() as pool:
         got = dict(zip(jobs, pool.map(_solve_point, jobs, chunksize=4)))
     for kind, n in (('walk', KNUCKLE_N), ('gallop', GALLOP_N)):
-        _KNUCKLE[kind] = {sd: _smoothest([got[(kind, n, i, sd)] for i in range(n)]) for sd in 'RL'}
+        _KNUCKLE[kind] = {sd: _evened(_smoothest([got[(kind, n, i, sd)] for i in range(n)])) for sd in 'RL'}
     json.dump({'key': key, **{c: {sd: np.round(v, 4).tolist() for sd, v in d.items()} for c, d in _KNUCKLE.items()}},
               open(KNUCKLE_CACHE, 'w'))
     return _KNUCKLE
@@ -676,7 +684,7 @@ def stunned(t):
     hips_t = (0.11 * s, -0.17 - 0.05 * abs(s), 0.05 * c)
     f = base_pose(hips=hips_t, hips_r=(0, 4 * c, -3 * s), torso=(18 + 6 * c1, 7 * s1, 9 * s1),
                   head=(22 + 9 * c2, 10 * s2, -16 * s2), jaw=18 + 7 * math.cos(p - 1.5),
-                  arm_r=(-14 + 9 * math.sin(p - 0.9), 0, -10 + 7 * s2), arm_l=(-14 + 9 * math.sin(p - 1.2), 0, 10 + 7 * s2),
+                  arm_r=(-9 + 9 * math.sin(p - 0.9), 0, -10 + 7 * s2), arm_l=(-22 + 9 * math.sin(p - 1.2), 0, 10 + 7 * s2),
                   fore_r=(4 + 7 * math.sin(p - 1.5), 0, 0), fore_l=(4 + 7 * math.sin(p - 1.8), 0, 0))
     legs(f, hips_t, at('R', 0, 0.08), at('L', 0, -0.08))
     return f

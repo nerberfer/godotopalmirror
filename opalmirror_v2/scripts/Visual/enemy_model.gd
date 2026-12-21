@@ -142,6 +142,7 @@ const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last 
 const SWALLOW_TIME := 1.8        # "swallow": pulled under
 const MELT_TIME := 3.6          # "blood": the burst body slumping into a pool of goop (Drayton: a little slower than 2.4)
 const MELT_SEEP := 2.2           # then the pool seeping down into the floor
+const CHUNK := 0.6               # "shatter": how big the pieces of a one-piece body are, in the model's own metres
 const SHATTER_FLARE := 0.45      # "shatter": the crystals flare and the body trembles before it bursts
 const SHATTER_SPREAD := 0.12     # every piece bursts within this
 const SHATTER_FLY := 0.55        # each piece flying out and shrinking away
@@ -191,6 +192,7 @@ var _fall_v := 0.0
 var _fallen := 0.0
 var _end := -1.0                 # s into going away (< 0: not yet)
 var _floor_y := 0.0
+var _whole: Array = []           # "shatter": the skinned body, until its chunks take over
 var _pieces: Array = []          # crumbling: [MeshInstance3D, base transform, start s, centre (local), burst done]
 var _mound: MeshInstance3D       # "sand": the heap the pieces pour into
 var _dust_t := 0.0
@@ -696,13 +698,19 @@ func _crumble_step() -> void:
 
 
 ## "shatter" (the Opalbuster): its crystals flare up again and the body trembles, then it bursts apart, every
-## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips.
+## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips. A body that is one
+## bending skin is cut into chunks where it lies (_chunks), which take its place as it bursts.
 func _shatter_begin() -> void:
 	_pieces.clear()
+	_whole.clear()
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).skin != null and mi.name != Outline.NODE_NAME:
+			_whole.append(mi)
+			_chunks(mi as MeshInstance3D)
 	var mid := global_transform * _box.get_center()
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		if m.name == Outline.NODE_NAME:
+		if m.name == Outline.NODE_NAME or m.skin != null:
 			continue
 		var c := m.get_aabb().get_center()
 		var out := m.global_transform * c - mid
@@ -711,6 +719,56 @@ func _shatter_begin() -> void:
 		_pieces.append([m, m.transform, SHATTER_FLARE + SHATTER_SPREAD * randf(), c, false,
 				out.normalized() * randf_range(1.2, 2.2), axis if axis.length() > 0.1 else Vector3.UP])
 	Sfx.play_at("hit_crystal", global_position + Vector3.UP, -3.0, 0.6)
+
+
+## Cuts a skinned mesh, as it is posed now, into rigid chunks about CHUNK metres across, hidden until the burst.
+func _chunks(body: MeshInstance3D) -> void:
+	if DisplayServer.get_name() == "headless":          # nothing is skinned without a renderer (the tests)
+		return
+	var posed := body.bake_mesh_from_current_skeleton_pose()
+	for s in posed.get_surface_count():
+		var a := posed.surface_get_arrays(s)
+		if a[Mesh.ARRAY_TEX_UV] == null:    # the outline hull baked into the .glb
+			continue
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var cells := {}                     # which chunk -> its corners; every other row is shifted, like brickwork
+		for t in range(0, idx.size() - 2, 3):
+			var c := (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / (3.0 * CHUNK)
+			var y := floori(c.y)
+			var key := Vector3i(floori(c.x + 0.5 * (y & 1)), y, floori(c.z + 0.5 * (y & 1)))
+			if not cells.has(key):
+				cells[key] = PackedInt32Array()
+			cells[key].append_array(idx.slice(t, t + 3))
+		var mat := body.get_active_material(s)
+		if mat is BaseMaterial3D:           # the chunks are hollow: their insides show too
+			mat = mat.duplicate()
+			(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+			(mat as BaseMaterial3D).next_pass = null
+		for key in cells:
+			var out := []
+			out.resize(Mesh.ARRAY_MAX)
+			var pv := PackedVector3Array()
+			var pn := PackedVector3Array()
+			var pu := PackedVector2Array()
+			for i in cells[key]:
+				pv.append(v[i])
+				pn.append(n[i])
+				pu.append(uv[i])
+			out[Mesh.ARRAY_VERTEX] = pv
+			out[Mesh.ARRAY_NORMAL] = pn
+			out[Mesh.ARRAY_TEX_UV] = pu
+			var chunk := ArrayMesh.new()
+			chunk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+			var mi := MeshInstance3D.new()
+			mi.mesh = chunk
+			mi.material_override = mat
+			mi.visible = false
+			mi.set_meta("quiet", body.get_parent().get_child_count() % 3 != 0)     # one chunk in three throws the dust
+			body.get_parent().add_child(mi)
+			mi.transform = body.transform
 
 
 func _shatter_step(_delta: float) -> void:
@@ -724,6 +782,12 @@ func _shatter_step(_delta: float) -> void:
 		_model.position = model_offset + Vector3(randf_range(-k, k), randf_range(-k, k) * 0.5, randf_range(-k, k))
 		return
 	_model.position = model_offset
+	if not _whole.is_empty():
+		for m in _whole:
+			m.visible = false
+		_whole.clear()
+		for p in _pieces:
+			(p[0] as MeshInstance3D).visible = true
 	var left := 0
 	for p in _pieces:
 		var m: MeshInstance3D = p[0]
@@ -742,6 +806,8 @@ func _shatter_step(_delta: float) -> void:
 				_sounded = true
 				Sfx.play_at("ward_shatter", global_position + Vector3.UP, 2.0, 0.55)
 				Sfx.play_at("crumble_block", global_position, -4.0, 1.4)
+			if m.get_meta("quiet", false):
+				continue
 			var at := m.global_transform * (p[3] as Vector3)
 			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
 			FX.debris(get_parent(), at, SHATTER_COL, clampi(int(r * 14.0), 3, 10), 3.5, 0.07, -9.0, 0.6)   # crystal chips
