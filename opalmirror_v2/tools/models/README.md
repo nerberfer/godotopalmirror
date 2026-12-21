@@ -102,7 +102,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   club), BackShard on the hump; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
   drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
   prints the lowest foot and club point per clip.
-- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026: steps in and stoops, drives the left club into the floor at DIG_AT 0.42, wrenches up HeldShard, a small cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars), and hurls it in one windmill back, up and over the top, release THROW_AT 1.2; BackShard now stays on the hump), walk (Dec 21 2026: long crouched strides, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s, weight dropping on each landing, hip sway, shoulder roll, arms swinging a beat behind the legs), stunned,
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026, second version from the approved storyboard `/mnt/project-files/opalbuster-3d/v12_throw_storyboard.png`, keys in `_throw_keys`: plants a foot and stoops, both clubs into the floor at DIG_AT 0.42, rips up HeldShard, a cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars) shown at HELD_SIZE 2.2 (the clip's scale x1000, since its rest scale 0.001 hides it), hauls it overhead, arches back, whips it down to the release at THROW_AT 1.2 and follows through bent over), walk (Dec 21 2026: long crouched strides, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s, weight dropping on each landing, hip sway, shoulder roll, arms swinging a beat behind the legs), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 - The head (Drayton, Dec 21 2026, picked "B" of `/mnt/project-files/opalbuster-3d/v11_head_crystal_options.png`, after the
   painted face "splits open as a jaw" and looked "rudimentary", and the drawn crystal crown and hump "read more like a brain"):
@@ -117,6 +117,13 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull. The hump swells forward round the head
   (`NAPE`, `NAPE_R`), the drawing's black head shadow there repainted with the nearest lit hump skin (Drayton, Dec 21 2026: the
   join was a flat black wall). In-game shots: `toad_shot.gd` with `QA_ENEMY=opalbuster`.
+- Threat pass (Dec 21 2026; Drayton: "more cartoony than threatening", approved `/mnt/project-files/opalbuster-3d/v12_threat_look.png`):
+  `opalbuster_head.grade_rgb` greys, darkens and cools the body's paint (in `build`'s `mats`) and the head's plum ramp, and
+  `grade_crystal` dims the painted crystal pixels; the Head node is scaled `HEAD_S` 0.82 and moved `HEAD_SHIFT`; the eyes are
+  smaller; `JAW_REST` hangs the jaw open in every clip; crystals are sharp, uneven and leaning (`opalbuster_head.prism`, `TAPER`,
+  `TIP_K`, three small ones at each base), the right brow horn a stub and the right tusk `TUSK_SHORT`; `club_crystals` grows
+  `ClubCrystalsR/L` on the forearms from their glowing crystal triangles (weighted to the fist end, `CLUBS`), which then stop
+  glowing. The scene plays it at `model_scale` 1.25 (`GAME_SCALE`): the Rampage's sweep heights are divided by it.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,

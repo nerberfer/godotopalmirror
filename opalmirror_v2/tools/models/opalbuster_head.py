@@ -9,6 +9,11 @@ own mesh with tusks, so an open mouth shows teeth and a throat. Skin is shaded i
 ramp by curvature (creases dark, ridges lit). Crystals are faceted prisms (`cluster`): horns at the brow corners and a
 mane behind the head, and a cluster on the hump (`BACK`).
 
+Threat pass (Drayton, Dec 21 2026: "more cartoony than threatening"; he approved
+/mnt/project-files/opalbuster-3d/v12_threat_look.png): the skin is graded darker and greyer (`grade_rgb`, also used by
+opalbuster_rig on the body's paint), the eyes are smaller pinpoints, the crystals are sharp, uneven, tapering points
+that lean (`prism`), the right brow horn is snapped off and the right tusk is broken short (`TUSK_SHORT`).
+
 Coordinates are the Head node's own: metres, x to the model's left, y up, z forward, origin at the head pivot.
 """
 import math
@@ -20,9 +25,30 @@ from PIL import Image
 
 TAU = math.tau
 DENS = 80.0                      # texels a metre on the head
+# ---- the threat grade: skin and paint greyed toward a cold violet, darker and with deeper shadows
+GRADE = dict(desat=0.65, dark=0.72, gamma=1.15, tint=(0.85, 0.82, 1.0))
+CRYSTAL_GRADE = ((0.55, 0.35, 0.6), 0.7)      # painted crystal pixels on the body: luma x this tint x this (dimmer)
 
-PLUM = [(23, 10, 18), (35, 16, 28), (49, 32, 45), (73, 40, 68), (88, 49, 83), (101, 59, 96), (124, 74, 115),
-        (144, 87, 136), (165, 101, 155), (193, 119, 182)]
+
+def grade_rgb(a):
+    """The threat grade on an array of RGB colours (0..255, any shape ending in 3)."""
+    a = np.asarray(a, np.float32)
+    lum = a @ np.array([0.3, 0.59, 0.11], np.float32)
+    g = a + (lum[..., None] * np.array(GRADE['tint'], np.float32) - a) * GRADE['desat']
+    g = 255.0 * (np.clip(g / 255.0, 0, 1) ** GRADE['gamma']) * GRADE['dark']
+    return np.clip(g, 0, 255)
+
+
+def grade_crystal(a):
+    """Painted crystal pixels: dimmed and pushed violet, so the sharp 3D crystals are the bright ones."""
+    a = np.asarray(a, np.float32)
+    lum = a @ np.array([0.3, 0.59, 0.11], np.float32)
+    return np.clip(lum[..., None] * np.array(CRYSTAL_GRADE[0], np.float32) * CRYSTAL_GRADE[1], 0, 255)
+
+
+PLUM = [tuple(int(c) for c in grade_rgb(p)) for p in
+        [(23, 10, 18), (35, 16, 28), (49, 32, 45), (73, 40, 68), (88, 49, 83), (101, 59, 96), (124, 74, 115),
+         (144, 87, 136), (165, 101, 155), (193, 119, 182)]]
 SKIN_BANDS = ((0, 3), (3, 7), (6, 10))        # slices of PLUM: crease, middle, ridge
 SKIN_SPREAD = 6.0                             # noise contrast inside a band (higher = calmer)
 CREASE = (0.003, -0.003)                      # curvature above the first is a crease, below the second a ridge
@@ -47,10 +73,10 @@ FURROWS = [((-0.012, 0.2, 0.5), (-0.008, 0.12, 0.53), 0.008), ((0.012, 0.2, 0.5)
            ((-0.035, 0.105, 0.525), (0.035, 0.105, 0.525), 0.005),
            ((-0.15, -0.06, 0.47), (-0.2, -0.13, 0.42), 0.008), ((0.15, -0.06, 0.47), (0.2, -0.13, 0.42), 0.008)]
 # ---- eyes and mouth
-EYE_DX, EYE_Y, EYE_TILT = 0.105, 0.025, 22
+EYE_DX, EYE_Y, EYE_TILT = 0.105, 0.02, 22
 SOCKET, SOCKET_OFF = (0.068, 0.042, 0.09), (0, -0.012, 0.0)
 SOCKET_PAINT = (0.1, 0.07, 0.12)              # the darkest skin round each eye, so it glows out of shadow
-EYE_R = (0.03, 0.013, 0.022)
+EYE_R = (0.022, 0.01, 0.016)               # small pinpoints deep in the sockets
 EYE_COL, EYE_GLOW = (0.85, 0.12, 0.42, 1.0), (1.0, 0.1, 0.5)
 MOUTH_W, MOUTH_H = 0.19, 0.06
 MOUTH_CORNERS = [((-0.17, -0.17, 0.42), (0.035, 0.03, 0.08)), ((0.17, -0.17, 0.42), (0.035, 0.03, 0.08))]
@@ -59,15 +85,18 @@ TEETH_N, TEETH_W, TEETH_LEN = 6, 0.11, (0.05, 0.075)
 JAW_W, UNDERBITE = 1.15, 0.06
 LTEETH_N, LTEETH_LEN = 6, (0.035, 0.05)
 TUSK, TUSK_R, TUSK_OUT, TUSK_CURL = 0.2, 0.036, 0.35, 0.25
+TUSK_SHORT = 0.65                             # the right tusk (model -x) is broken off this short
 # ---- crystals: (base, direction, radius, length), small ones gather at each base
 CROWN = [((0.13, 0.38, 0.0), (0.45, 1, -0.45), 0.06, 0.32), ((-0.13, 0.38, 0.0), (-0.45, 1, -0.45), 0.06, 0.34),
          ((0.07, 0.3, -0.16), (0.2, 0.8, -0.9), 0.06, 0.36), ((-0.08, 0.3, -0.16), (-0.25, 0.8, -0.9), 0.065, 0.42),
          ((0.21, 0.24, -0.06), (0.9, 0.7, -0.4), 0.045, 0.22), ((-0.21, 0.24, -0.06), (-0.9, 0.7, -0.4), 0.045, 0.24),
          ((0.0, 0.4, 0.06), (0, 1, -0.6), 0.06, 0.3), ((0.07, 0.4, 0.2), (0.45, 1, 0.1), 0.04, 0.18),
          ((-0.09, 0.38, 0.22), (-0.5, 1, 0.1), 0.04, 0.16),
-         ((0.24, 0.17, 0.33), (1, 0.6, 0.2), 0.03, 0.12), ((-0.24, 0.17, 0.33), (-1, 0.6, 0.2), 0.03, 0.13)]   # brow horns
+         ((0.24, 0.17, 0.33), (1, 0.6, 0.2), 0.03, 0.12), ((-0.24, 0.17, 0.33), (-1, 0.6, 0.2), 0.035, 0.05)]  # brow horns,
+# the right one snapped off to a stub
 BACK = [((0.0, 0.0, 0.0), (0, 1, -0.3), 0.09, 0.5), ((-0.25, -0.05, -0.1), (-0.3, 1, -0.5), 0.07, 0.38),
         ((0.22, -0.1, -0.05), (0.4, 1, -0.4), 0.06, 0.3), ((-0.1, -0.15, -0.3), (-0.1, 0.8, -1), 0.07, 0.36)]
+TAPER, TIP_K = 0.6, 1.4                       # crystals narrow to this at the shoulder; points this much longer
 CRYSTAL_TONES = [((0.78, 0.26, 0.52), (0.3, 0.04, 0.16)), ((0.62, 0.2, 0.5), (0.22, 0.03, 0.15)),
                  ((0.88, 0.42, 0.62), (0.38, 0.1, 0.22))]
 
@@ -175,20 +204,24 @@ def ptri(m, mat, a, b, c):
 
 
 def prism(m, mats, base, axis, r, h, tip, rng, sides=6):
-    """A faceted crystal: a `sides`-gon prism from `base` along `axis`, `h` long, with a point `tip` beyond; the
-    point is its own lighter material, one face a darker one, so the facets read."""
+    """A sharp crystal: an uneven 5- or 6-sided prism from `base` along `axis`, `h` long, tapering (TAPER) to a point
+    `tip` x TIP_K beyond that leans off its axis; the point's facets alternate a lighter material, two faces a darker
+    one, so the facets read. (`sides` is ignored: each crystal picks its own.)"""
     axis = np.asarray(axis, float); axis /= np.linalg.norm(axis)
     u = np.cross(axis, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u)
     v = np.cross(axis, u)
+    sides = int(rng.integers(5, 7))
     off = rng.uniform(0, TAU)
-    rr = [r * (1 + rng.uniform(-0.12, 0.12)) for _ in range(sides)]
-    ring = [np.asarray(base) + rr[i] * (math.cos(off + TAU * i / sides) * u + math.sin(off + TAU * i / sides) * v)
-            for i in range(sides)]
-    top = [q + axis * h * (1 + rng.uniform(-0.08, 0.08)) for q in ring]
-    apex = np.asarray(base) + axis * (h + tip)
-    bot = np.asarray(base) - axis * r * 0.8
-    mid = np.asarray(base) + axis * h * 0.5
-    dark_i = int(rng.integers(sides))
+    rr = [r * (1 + rng.uniform(-0.25, 0.25)) for _ in range(sides)]
+    ang = [off + TAU * (i + rng.uniform(-0.2, 0.2)) / sides for i in range(sides)]
+    base = np.asarray(base, float)
+    ring = [base + rr[i] * (math.cos(ang[i]) * u + math.sin(ang[i]) * v) for i in range(sides)]
+    top = [base + axis * h * (1 + rng.uniform(-0.15, 0.15)) + (q - base) * TAPER for q in ring]
+    lean = rng.normal(0, 0.25 * r, 2)
+    apex = base + axis * (h + tip * TIP_K) + lean[0] * u + lean[1] * v
+    bot = base - axis * r * 0.8
+    mid = base + axis * h * 0.5
+    dark_i = int(rng.integers(sides)); dark_j = (dark_i + 2) % sides
     body = mats['crys_tones'][int(rng.integers(len(mats['crys_tones'])))]
 
     def tri(mat, a, b, c):
@@ -198,14 +231,14 @@ def prism(m, mats, base, axis, r, h, tip, rng, sides=6):
         m.tri(mat, a, b, c, z, z, z)
     for i in range(sides):
         j = (i + 1) % sides
-        side = mats['crys_dark'] if i == dark_i else body
+        side = mats['crys_dark'] if i in (dark_i, dark_j) else body
         tri(side, ring[i], ring[j], top[j])
         tri(side, ring[i], top[j], top[i])
-        tri(mats['crys_tip'], top[i], top[j], apex)
+        tri(mats['crys_tip'] if i % 2 == 0 else body, top[i], top[j], apex)
         tri(mats['crys_dark'], ring[j], ring[i], bot)
 
 
-def cluster(m, mats, spots, seed, small=2):
+def cluster(m, mats, spots, seed, small=3):
     """spots: (base, direction, radius, length) per crystal; `small` little ones gather at each base."""
     rng = np.random.default_rng(seed)
     for base, d, r, L in spots:
@@ -314,7 +347,8 @@ def head(mats, jaw_pivot, outline):
                0.013, rng.uniform(*LTEETH_LEN))
     for sd in (-1, 1):
         base = np.array((sd * 0.13 * JAW_W, -0.155, 0.475 + UNDERBITE)) - jaw_pivot
-        _horn(jm, mats['bone'], base, (sd * TUSK_OUT, 1.0, 0.1), TUSK_R, TUSK, curl=(sd * TUSK_CURL, 0, -0.4))
+        _horn(jm, mats['bone'], base, (sd * TUSK_OUT, 1.0, 0.1), TUSK_R, TUSK * (TUSK_SHORT if sd < 0 else 1.0),
+              curl=(sd * TUSK_CURL, 0, -0.4))
     cm = Mesh('HeadCrystals', outline, smooth=False)
     cluster(cm, mats, CROWN, 11)
     return hm, jm, cm
