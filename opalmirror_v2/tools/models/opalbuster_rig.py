@@ -63,6 +63,8 @@ TAU = 2 * math.pi
 # and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
 # which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
 HI = 2
+NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
+NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
 HEAD_FWD = 7.0
 NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
@@ -234,6 +236,16 @@ def build():
     skin = solid & ~line & ~head_px & ~is_crystal(rgb) & (luma > 40)
     plain = np.dstack([blur(spread(rgb, skin)[..., c], 6) for c in range(3)])
     pal = np.unique(rgb[skin].reshape(-1, 3), axis=0).astype(np.float32)
+    # round the head the drawing's trunk is the head's dark shadow; in 3D that's the hump's slope up into the skull, so it
+    # takes the hump's own skin (the nearest lit skin, in the drawing's palette) instead of a black wall
+    d_head = ndimage.distance_transform_edt(~head_px)
+    tl = torso_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
+    nape_px = (d_head < NAPE_R) & (tl < 55) & (rows < 100)
+    near = spread(rgb, skin).astype(np.float32)
+    shade = 0.62 + 0.33 * np.clip(d_head / NAPE_R, 0, 1)            # darker in close under the head
+    q = pal[((near[nape_px][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)] * shade[nape_px][:, None]
+    torso_front = torso_front.copy()
+    torso_front[nape_px] = q.astype(torso_front.dtype)
     back = front.astype(np.float32)
     back[face] = pal[((plain[face][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
     # the jaw opening shows the back of the mouth: dark, with a faint pink glow deep in it
@@ -273,7 +285,8 @@ def build():
     lean = 16.0 * sstep(rows, 108, 66)                               # the hunch: the upper trunk comes forward
     sw = balloon(torso_mask, 26.0)
     hump = 5.0 * sstep(rows, 56, 70) * (1 - sstep(rows, 92, 112)) * sstep(sw, 0, 14)
-    parts = {'Torso': (torso_mask, sw * 0.45 + relief, sw * 0.55 + hump, lean - 2.0, None)}
+    nape = NAPE * sstep(NAPE_R - d_head, 0, NAPE_R) * (1 - sstep(rows, 94, 106))
+    parts = {'Torso': (torso_mask, sw * 0.45 + relief + nape, sw * 0.55 + hump, lean - 2.0, None)}
 
     def part(k, r, z0, front_extra=0.0, back_extra=0.0, rel=1.0):
         b = balloon(own[k], r)
