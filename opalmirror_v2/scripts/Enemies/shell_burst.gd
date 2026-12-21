@@ -18,7 +18,7 @@ const FLOOR_BELOW := -1.2         # (Shockwave's levels: below this you're on a 
 const AIR_TOP := 3.0
 const GAP := 0.5                  # m between shards or spikes round the ring
 const MAX_PARTS := 96
-const AMETHYST := Color(0.78, 0.55, 1.0)
+const AMETHYST := Color(1.0, 0.45, 0.82)   # the Geodeback's magenta crystal
 
 var kind := Kind.HIGH
 var speed := 9.0
@@ -77,7 +77,7 @@ func _ready() -> void:
 		cone.bottom_radius = 0.2
 		cone.height = 1.0
 	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.62, 0.42, 0.86)
+	cmat.albedo_color = Color(0.79, 0.23, 0.6)
 	cmat.emission_enabled = true
 	cmat.emission = AMETHYST
 	cmat.emission_energy_multiplier = 0.9

@@ -21,7 +21,7 @@ class_name AbShellPhase
 ##                   floor (Shockwave): jump it.
 ##             HIGH  trembles, its heart flaring, shards gathering at head height round it, a crystal hum bending up;
 ##                   a halo of shards (ShellBurst HIGH): slide or crouch under it.
-##             WALL  presses down, a violet crack spreading round it on the floor, a rumble swelling; a palisade of
+##             WALL  presses down, a magenta crack spreading round it on the floor, a rumble swelling; a palisade of
 ##                   crystal spikes (ShellBurst WALL), too tall to jump: dash through it.
 ##           It stops with an intact plate toward you.
 ##   FLIP    the last plate broke: it pops up, turns over and lands on its back.
@@ -153,7 +153,7 @@ func _on_break(_i: int) -> void:
 
 
 ## The wind-up's marker for the move it asks: HIGH a glowing band at head height round the shell (what you duck),
-## WALL a violet crack spreading over the floor round it (what bursts up). LOW needs none: it spins and throws dust.
+## WALL a magenta crack spreading over the floor round it (what bursts up). LOW needs none: it spins and throws dust.
 func _make_tell() -> void:
 	_free_tell()
 	if _kind == Ring.LOW:
@@ -161,7 +161,7 @@ func _make_tell() -> void:
 	_tell_mat = StandardMaterial3D.new()
 	_tell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # (added light: it reads over the violet heart too)
+	_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # (added light: it reads over the glowing heart too)
 	var c := PlateShell.HEART.lerp(Color.WHITE, 0.35)
 	_tell_mat.albedo_color = Color(c.r, c.g, c.b, 0.0)
 	var tor := TorusMesh.new()
@@ -203,7 +203,7 @@ func _free_tell() -> void:
 	_tell = null
 
 
-## The wind-up's particles, every FX_GAP: LOW dust whirling at its feet, HIGH violet streaks gathering at head
+## The wind-up's particles, every FX_GAP: LOW dust whirling at its feet, HIGH magenta streaks gathering at head
 ## height, WALL stone grains hopping on the floor round it.
 func _tell_fx(u: float) -> void:
 	var lvl := enemy.get_parent()

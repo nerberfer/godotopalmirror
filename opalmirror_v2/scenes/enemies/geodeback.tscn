@@ -100,7 +100,7 @@ script = ExtResource("ps")
 
 [node name="HeartLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
-light_color = Color(0.78, 0.55, 1, 1)
+light_color = Color(1, 0.45, 0.82, 1)
 light_energy = 0.6
 omni_range = 3.0
 
