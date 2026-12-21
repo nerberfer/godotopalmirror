@@ -77,6 +77,8 @@ var _settings: SettingsPanel
 var _classes: Control
 var _stage: SubViewport
 var _cam: Camera3D
+var _fx: Array = []
+var qa_moves: Array = []           # tests: force these moves
 var _enemies: Array[Node3D] = []
 var _gold: Shader
 var _title_mats: Array[ShaderMaterial] = []
@@ -240,6 +242,22 @@ func _build_stage() -> void:
 	vmat.shader.code = UNKEY_SHADER
 	view.material = vmat
 	add_child(view)
+	# a second view of the same world for attack effects (FX_LAYER only), drawn over the first
+	var fxv := SubViewport.new()
+	fxv.size = _stage.size
+	fxv.transparent_bg = true
+	fxv.world_3d = _stage.find_world_3d()        # own_world_3d leaves world_3d empty
+	fxv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(fxv)
+	var fx_cam := Camera3D.new()
+	fx_cam.fov = CAM_FOV
+	fx_cam.position = CAM_POS
+	fx_cam.cull_mask = FX_LAYER
+	fxv.add_child(fx_cam)
+	fx_cam.current = true
+	_cam.cull_mask &= ~FX_LAYER
+	var fx_view := _cover(fxv.get_texture())
+	add_child(fx_view)
 	_spawn_enemy()
 
 
@@ -278,10 +296,14 @@ func _spawn_enemy() -> void:
 ## wind-ups it shows off now and then ([game anim, wind-up s]). The scarab's dive also lunges a little.
 const LIFE := {
 	"scarab": {"roam": 1.1, "speed": 1.4, "moves": [["dive_windup", 0.9]]},
-	"sentry": {"roam": 0.7, "speed": 0.5, "moves": [["charge_bolt", 1.2], ["charge_fan", 1.2]]},
+	# rooted, as in game; it fires its real bolt, beam and ring at you (they pass harmlessly: no player here)
+	"sentry": {"roam": 0.0, "speed": 0.0, "chance": 0.8, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
 	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2]]},
 }
-const LUNGE := [0.35, 4.5]       # the scarab's dive after its wind-up: seconds, m/s
+const LUNGE := [0.35, 4.5]
+const FX_LAYER := 1 << 9
+const HOLD_POSE := 0.45          # after the wind-up: the strike pose held a beat
+const BOLT_AIM := 1.0            # the bolt flies at this height (the player's middle, as in game)       # the scarab's dive after its wind-up: seconds, m/s
 
 
 func _place_enemies() -> void:
@@ -313,6 +335,9 @@ func _move_enemies(delta: float) -> void:
 					at += vel * delta
 					face = vel
 			"attack":
+				if left <= HOLD_POSE and not e.get_meta("fired", true):
+					e.set_meta("fired", true)
+					_fire(e, String(e.get_meta("state")))
 				if left <= 0.0:
 					if kind == "scarab":
 						act = "lunge"
@@ -332,11 +357,17 @@ func _move_enemies(delta: float) -> void:
 					e.play_anim(e.idle_anim)
 			_:
 				if left <= 0.0:
-					var moves: Array = life.moves
-					if not moves.is_empty() and randf() < 0.4:
+					var moves: Array = qa_moves if not qa_moves.is_empty() else life.moves
+					if not moves.is_empty() and (not qa_moves.is_empty() or randf() < float(life.get("chance", 0.4))):
 						var m: Array = moves.pick_random()
 						act = "attack"
-						left = float(m[1]) + 0.45     # the wind-up, then a beat holding the strike pose
+						left = float(m[1]) + HOLD_POSE     # the wind-up, then a beat holding the strike pose
+						var state: String = m[2] if m.size() > 2 else ""
+						var sm := e.get_node_or_null("StateMachine")
+						if sm and sm.has_node(state):
+							sm.current_state = sm.get_node(state)     # picks the clip for that attack (anim_map "State:anim")
+						e.set_meta("state", state)
+						e.set_meta("fired", false)
 						e.play_attack_anim(m[0], float(m[1]))
 					elif float(life.roam) > 0.0:
 						act = "walk"
@@ -364,6 +395,44 @@ func _move_enemies(delta: float) -> void:
 			e._shadow.global_position = Vector3(at.x, 0.02, at.z)
 
 
+## The Sentry's attacks, made as in its abilities but aimed at the camera. With no player they hurt nothing.
+func _fire(e: Enemy, state: String) -> void:
+	var to := _cam_dir(e.position)
+	match state:
+		"Bolt":
+			var ab = e.get_node("StateMachine/Bolt")
+			var from := e.center() + to * 0.5
+			var aim := (CAM_POS - Vector3.UP * (CAM_POS.y - BOLT_AIM) - from).normalized()
+			var b = ab.projectile.instantiate()
+			_stage.add_child(b)
+			b.global_position = from
+			b.launch(aim * float(ab.speed), 0.0, e, 0.0, 0.0, 0.0, 4.0)
+			_fx.append(b)
+		"Laser":
+			var arc = load("res://scripts/World/sand_arc.gd").new()
+			_stage.add_child(arc)
+			arc.launch(e, 0.0, [] as Array[String])
+			arc._forward = to
+			_fx.append(arc)
+		"Shockwave":
+			var wave = load("res://scripts/World/shockwave.gd").new()
+			_stage.add_child(wave)
+			var reach := Vector2(e.position.x - CAM_POS.x, e.position.z - CAM_POS.z).length() + 1.5
+			wave.setup(e.floor_point(), AbBlast.SPEED, reach, 0.0, e)
+			wave.set_color(AbBlast.SAND)
+			wave.use_shards(AbBlast.SHARD, AbBlast.CRACK)
+			_fx.append(wave)
+
+
+## Attack effects draw in their own view, without the floor: the floor's key colour would tint their see-through
+## parts. Everything they make is moved onto FX_LAYER, which only that view's camera sees.
+func _layer_fx() -> void:
+	_fx = _fx.filter(func(n): return is_instance_valid(n))
+	for n in _fx:
+		for v in n.find_children("*", "VisualInstance3D", true, false) + ([n] if n is VisualInstance3D else []):
+			(v as VisualInstance3D).layers = FX_LAYER
+
+
 func _cam_dir(at: Vector3) -> Vector3:
 	var d := CAM_POS - at
 	d.y = 0.0
@@ -373,6 +442,7 @@ func _cam_dir(at: Vector3) -> Vector3:
 func _process(delta: float) -> void:
 	_t += delta
 	_move_enemies(delta)
+	_layer_fx()
 	# a slow sheen across the title every few seconds
 	var s := fmod(_t, 7.0) / 1.6
 	for m in _title_mats:
