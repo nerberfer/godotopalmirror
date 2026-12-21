@@ -22,9 +22,10 @@ telegraph glow).
 
 It is rigid parts on a hierarchy (stone doesn't bend):
     Hips                    pelvis; carries the legs and the trunk
-      Torso                 the trunk and the hump of its back; BackShard, a crystal on the hump behind its left
-                            shoulder that it breaks off to throw
-        Head > Jaw          skull under the crystal crown; the jaw drops to roar
+      Torso                 the trunk and the hump of its back; BackShard, a cluster of crystal on the hump behind its
+                            left shoulder
+        Head > Jaw          the sculpted head (opalbuster_head: not from the drawing) with HeadCrystals, horns at the
+                            brow and a mane behind; the jaw drops to roar
         ShoulderR > ForeR   (R = its right, -X, on the viewer's left) shoulder plate and upper arm; the crystal club
         ShoulderL > ForeL   ForeL also carries HeldShard, the broken-off crystal (scaled to nothing until it is held)
       LegR > ShinR > FootR, LegL > ShinL > FootL        (feet are planted by a small two-bone solve)
@@ -43,7 +44,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import opalbuster_face
+import opalbuster_head
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,17 +61,12 @@ SIDE_BAND = 9                 # the sides are painted from this many pixels of t
 GLOW = 0.5                    # how strongly the pink crystal glows (x its own colour)
 GLOW_AWAY = 0.25              # on the sides and back, which carry more crystal pixels than the drawing shows
 TAU = 2 * math.pi
-# the head (Drayton, Dec 21 2026: keep the drawing's own face, "slightly better resolution with a more clearly defined head
-# and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
-# which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
-HI = 2
-FACE_RELIEF = 0.3             # the drawing's own shading as relief on the head, faint: the face paint (opalbuster_face) has its own
+# the head (Drayton, Dec 21 2026): sculpted, not drawn (`opalbuster_head`); it stands HEAD_FWD px forward of the shoulders,
+# clear of the trunk, on a neck
 NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
 NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
 HEAD_FWD = 7.0
-JAW_Z = 33.0                  # the jaw's middle depth at the mouth, flush with the face above it; it tucks back
-JAW_TUCK = 5.0                # px toward the chin, so the chin sits under the face instead of jutting out
 NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
@@ -99,8 +95,6 @@ POLYS = {
 # the trunk carries on behind the head and the shoulders
 TORSO_HULL = [(86, 82), (96, 68), (112, 59), (124, 55), (146, 58), (158, 72), (160, 98), (152, 110), (120, 114), (98, 112),
               (88, 100)]
-# the crystal it breaks off to throw: cut from the drawing's own crystal club (the left club's pointed end)
-SHARD_POLY = [(174, 140), (186, 148), (198, 156), (196, 162), (178, 160), (170, 152)]
 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
@@ -185,26 +179,6 @@ def skin_of(cubes, soften=0.85, scale=1, at=(0.0, 0.0, Z_LO)):
     return v, f
 
 
-def scale2x(a):
-    """Scale2x (EPX): double a pixel-art image, rounding its diagonal edges without blurring."""
-    p = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode='edge').astype(np.int32)
-    B, D, E, F, H = p[:-2, 1:-1], p[1:-1, :-2], p[1:-1, 1:-1], p[1:-1, 2:], p[2:, 1:-1]
-    eq = lambda x, y: (np.abs(x - y).sum(-1) < 24)[..., None]
-    c = ~eq(B, H) & ~eq(D, F)
-    o = np.zeros((a.shape[0] * 2, a.shape[1] * 2, a.shape[2]), np.int32)
-    o[0::2, 0::2] = np.where(c & eq(D, B), D, E)
-    o[0::2, 1::2] = np.where(c & eq(B, F), F, E)
-    o[1::2, 0::2] = np.where(c & eq(D, H), D, E)
-    o[1::2, 1::2] = np.where(c & eq(H, F), F, E)
-    return o.astype(a.dtype)
-
-
-def upscale(a, n):
-    while n > 1:
-        a, n = scale2x(a), n // 2
-    return a
-
-
 def is_crystal(c):
     """The drawing's pink crystal (its plates and flesh are lavender and plum, much bluer)."""
     c = np.asarray(c, float)
@@ -255,10 +229,12 @@ def build():
     torso_front[nape_px] = q.astype(torso_front.dtype)
     back = front.astype(np.float32)
     back[face] = pal[((plain[face][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
-    # the jaw opening shows the back of the mouth: dark, with a faint pink glow deep in it
-    maw = own['Jaw']
-    deep = (balloon(maw, 4.0) / 4.0)[..., None]
-    mouth_tex = front.astype(np.float32) * (1 - 0.8 * deep) + np.array([120, 30, 70], np.float32) * 0.5 * deep
+    # the drawing's crown is replaced by real crystals on the sculpted head: where it showed on the trunk, plain skin
+    crown = ndimage.binary_dilation(head_px & (rows < 78), iterations=3) & solid
+    cq = pal[((plain[crown][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
+    back[crown] = cq
+    front = front.astype(np.float32); front[crown] = cq; front = front.astype(np.uint8)
+    torso_front = torso_front.astype(np.float32); torso_front[crown] = cq; torso_front = torso_front.astype(np.uint8)
 
     # ---- the sides: for each part, painted from the drawing's own edge on that side, row by row
     depth_n = Z_HI - Z_LO
@@ -298,11 +274,6 @@ def build():
     def part(k, r, z0, front_extra=0.0, back_extra=0.0, rel=1.0):
         b = balloon(own[k], r)
         parts[k] = (own[k], np.maximum(b + front_extra + relief * rel, 2.0), np.maximum(b + back_extra, 2.0), z0, front)
-    head_z = lambda r: 26.0 + HEAD_FWD + 6 * sstep(r, 60, 85)        # the face juts out under the crown
-    head_back = lambda r: 1.15 - 0.6 * sstep(r, 72, 92)               # a full skull behind the crown, a thin chin: the neck shows under it
-    part('Head', 12.0, head_z(rows), rel=1.4)
-    jaw_z = lambda r: JAW_Z + HEAD_FWD - JAW_TUCK * sstep(r, 91, 99)
-    part('Jaw', 6.0, jaw_z(rows))
     for sd in 'RL':
         part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
         part('Fore' + sd, 11.0, 16.0, rel=1.6)
@@ -310,10 +281,6 @@ def build():
         part('Shin' + sd, 7.0, 5.0 - 5.0 * sstep(rows, 140, 168))
         part('Foot' + sd, 7.0, 4.0, front_extra=9.0 * sstep(rows, 168, 178), back_extra=2.0)
     part('Hips', 13.0, 2.0)
-    # the head: the face part is cut back where the jaw sits, so an open jaw shows the dark of the mouth behind it
-    hm, hf, hb, hz, _ = parts['Head']
-    parts['Head'] = (hm | own['Jaw'], np.where(own['Jaw'], 3.0, hf), np.where(own['Jaw'], 8.0, hb), hz, front)
-    shard = no_specks(poly_mask(SHARD_POLY, w, h) & solid)
     # the neck: a thick round stalk from the trunk's front into the back of the head, so the head stands off the shoulders
     (ncx, ncy), (nrx, nry), nz = NECK
     neck = ((cols + 0.5 - ncx) / nrx) ** 2 + ((rows + 0.5 - ncy) / nry) ** 2 <= 1.0
@@ -326,45 +293,10 @@ def build():
     neck_cubes = ((((cols + 0.5 - ncx)[..., None] / (nrx * flare)) ** 2 +
                    ((rows + 0.5 - ncy)[..., None] - 6.0 * (1 - u)) ** 2 / (nry * flare) ** 2) <= 1.0) & (zc > nz) & (zc < neck_end)
 
-    # ---- the head and jaw, built and painted at HI times the drawing's resolution
-    hi_front, hi_mouth, hi_back = (upscale(np.clip(a, 0, 255).astype(np.uint8), HI) for a in (front, mouth_tex, back))
-    # the face: a stone plate for a forehead over glowing eyes and a toothed mouth, painted at 2x with its own relief
-    face_rgb, face_sel, face_h = opalbuster_face.paint(hi_front, head_px)
-    hi_front[face_sel] = face_rgb[face_sel]
-    # the head's paint where the jaw is cut away keeps the dark of the mouth, so an open jaw shows a throat
-    hi_jaw = np.kron(own['Jaw'], np.ones((HI, HI), bool))
-    hi_mouth[face_sel & ~hi_jaw] = face_rgb[face_sel & ~hi_jaw]
-    hl = hi_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
-    hi_relief = blur(hl - blur(hl, 6 * HI * HI), HI * HI) / 255.0 * 4.0
-
-    def hi_mask(m):
-        up = np.kron(m.astype(np.float32), np.ones((HI, HI), np.float32))
-        return ndimage.gaussian_filter(up, 0.35 * HI) > 0.5
-
-    def hi_skin(mask, radius, z0_of, rel, cut=None, back_of=lambda r: 1.0):
-        ys, xs = np.nonzero(mask)
-        y0, y1, x0, x1 = ys.min() - 3, ys.max() + 4, xs.min() - 3, xs.max() + 4
-        mh = hi_mask(mask[y0:y1, x0:x1])
-        b = balloon(mh, radius * HI) / HI
-        rr = (y0 * HI + np.arange(mh.shape[0]) + 0.5) / HI - 0.5
-        # the drawing's own relief only faintly, the face's painted height in full
-        fr = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel * FACE_RELIEF + face_h[y0 * HI:y1 * HI, x0 * HI:x1 * HI]
-        bk = b * np.asarray(back_of(rr[:, None]), float)
-        if cut is not None:
-            ch = hi_mask(cut[y0:y1, x0:x1])
-            fr, bk = np.where(ch, 3.0, fr), np.where(ch, 8.0, bk)
-        fr, bk = np.maximum(fr, 2.0), np.maximum(bk, 2.0)
-        z0 = np.zeros(mh.shape) + np.asarray(z0_of(rr[:, None]), float)
-        lo, hi = int(np.floor((z0 - bk)[mh].min())) - 2, int(np.ceil((z0 + fr)[mh].max())) + 2
-        zc = (np.arange(lo * HI, hi * HI) + 0.5) / HI
-        cubes = mh[..., None] & (zc < (z0 + fr)[..., None]) & (zc > (z0 - bk)[..., None])
-        return skin_of(cubes, 1.2, scale=HI, at=(x0, y0, lo))
-
     # ---- the meshes
     tex_ids = {}
-    plain_mats = {'front': mats('ob_art', front), 'torso': mats('ob_trunk', torso_front), 'back': mats('ob_back', back, GLOW_AWAY),
-                  'mouth': mats('ob_mouth', mouth_tex)}
-    tex_img = {'front': front, 'torso': torso_front, 'back': back, 'mouth': mouth_tex}
+    plain_mats = {'front': mats('ob_art', front), 'torso': mats('ob_trunk', torso_front), 'back': mats('ob_back', back, GLOW_AWAY)}
+    tex_img = {'front': front, 'torso': torso_front, 'back': back}
     side_id = {}
     for k, (mask, _, _, _, tex) in parts.items():
         tex = back if tex is None else tex                # the trunk's sides: its back's plates, not the dark chest
@@ -376,21 +308,11 @@ def build():
                 rng = np.random.default_rng(7 if sd == 'R' else 8)
                 mott = 1.0 + 0.35 * (blur(rng.random((h, depth_n)), 3) - 0.5) * 4
                 side_cols[-1] = side_cols[-1] * shade[None, :, None] * mott[..., None]
-    side_id[('Shard', 'R')] = side_strip(shard, front, 'R')
-    side_id[('Shard', 'L')] = side_strip(shard, front, 'L')
     atlas = np.concatenate(side_cols, 1)
     side_mats = mats('ob_sides', atlas, GLOW_AWAY)
     aw = atlas.shape[1]
-    hi_atlas = np.concatenate([hi_mouth, hi_front, hi_back], 0)       # one image, three slots stacked
-    hi_slot = {'hi_mouth': 0, 'hi_front': 1, 'hi_back': 2}
-    him = to_img(hi_atlas.astype(np.float32))
-    hi_plain = Material('ob_head', him, rough=0.85)
-    hi_mats = {k: (hi_plain, Material('ob_head_glow' + ('_back' if k == 'hi_back' else ''), him, rough=0.5,
-                                       emissive=((GLOW_AWAY if k == 'hi_back' else GLOW),) * 3, emissive_tex=True))
-               for k in hi_slot}
-
-    def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None, skin=None):
-        v, f = skin_of(cubes) if skin is None else skin
+    def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None):
+        v, f = skin_of(cubes)
         P = np.stack([(v[:, 0] - CX) * M_PER_PX, (GROUND - v[:, 1]) * M_PER_PX, v[:, 2] * M_PER_PX], 1)
         fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])     # in metres (px space is left-handed)
         P = P - px(origin_px)
@@ -406,12 +328,6 @@ def build():
             cx_, cy_ = (v[a, 0] + v[b, 0] + v[c, 0]) / 3, (v[a, 1] + v[b, 1] + v[c, 1]) / 3
             if abs(z) >= STEEP:
                 key = tex_key if z > 0 else back_key
-                if key in hi_slot:
-                    sl = hi_slot[key]
-                    col = hi_atlas[sl * h * HI + int(np.clip(cy_ * HI, 0, h * HI - 1)), int(np.clip(cx_ * HI, 0, w * HI - 1))]
-                    hu = lambda i: (v[i, 0] / w, (v[i, 1] / h + sl) / 3.0)
-                    m.tri(hi_mats[key][1 if is_crystal(col) else 0], P[a], P[b], P[c], hu(a), hu(b), hu(c))
-                    continue
                 img = tex_img[key]
                 col = img[int(np.clip(cy_, 0, h - 1)), int(np.clip(cx_, 0, w - 1))]
                 mat = plain_mats[key][1 if is_crystal(col) else 0]
@@ -428,13 +344,14 @@ def build():
     nodes = {}
     root = Node('Opalbuster')
     tris = 0
-    hi_parts = {'Head': (own['Head'] | own['Jaw'], 12.0, head_z, 1.4, own['Jaw'], 'hi_mouth', head_back),
-                'Jaw': (own['Jaw'], 6.0, jaw_z, 1.0, None, 'hi_front', lambda r: 1.0)}
+    tri_count = lambda m: sum(len(g[0]) // 3 for g in m.groups.values())
+    head_mats = opalbuster_head.materials()
+    head_mesh, jaw_mesh, crown_mesh = opalbuster_head.head(head_mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
     for k in ('Hips', 'Torso', 'Neck', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
               'LegR', 'ShinR', 'FootR', 'LegL', 'ShinL', 'FootL'):
-        if k in hi_parts:
-            hm_, r_, z_, rel_, cut_, key_, bk_ = hi_parts[k]
-            mesh, n = mesh_of(k, None, J[k], key_, 'hi_back', k, skin=hi_skin(hm_, r_, z_, rel_, cut_, bk_))
+        if k in ('Head', 'Jaw'):
+            mesh = head_mesh if k == 'Head' else jaw_mesh
+            n = tri_count(mesh)
         else:
             mask, fr, bk, z0, tex = parts[k]
             key = {'Torso': 'torso', 'Neck': 'torso'}.get(k, 'front')
@@ -445,21 +362,17 @@ def build():
         nodes[k] = Node(k, mesh, t=tuple(px(J.get(k, J['Torso'])) - (px(J[par]) if par else 0)))
         (nodes[par] if par else root).add(nodes[k])
 
-    # the crystal shard: cut from the club, stood on the hump behind its left shoulder, and a copy held in the fist
-    b = balloon(shard, 5.0)
-    cubes = solid_of(shard, np.maximum(b + relief * 1.6, 2.0), np.maximum(b, 2.0), 0.0)
-    sp = np.argwhere(shard).mean(0)
-    centre = (sp[1] + 0.5, sp[0] + 0.5, 0.0)
-    up_back = np.array([[1, 0, 0], [0, 0.42, 0.91], [0, -0.91, 0.42]]) @ np.array(
-        [[0.5, -0.87, 0], [0.87, 0.5, 0], [0, 0, 1]])                # turned to point up and back out of the hump
-    mesh, n = mesh_of('BackShard', cubes, centre, 'front', 'back', 'Shard', rot=up_back)
-    tris += n
-    nodes['BackShard'] = Node('BackShard', mesh, t=tuple(px(J['BackShard']) - px(J['Torso'])))
+    nodes['Head'].add(Node('HeadCrystals', crown_mesh))         # crystal horns at the brow and a mane behind
+    tris += tri_count(crown_mesh)
+    # a cluster of crystal on the hump behind its left shoulder
+    m = opalbuster_head.back_crystals(head_mats, OUTLINE)
+    tris += tri_count(m)
+    nodes['BackShard'] = Node('BackShard', m, t=tuple(px(J['BackShard']) - px(J['Torso'])))
     nodes['Torso'].add(nodes['BackShard'])
     # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
     # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
     m = amethyst('HeldShard')
-    tris += sum(len(g[0]) // 3 for g in m.groups.values())
+    tris += tri_count(m)
     nodes['HeldShard'] = Node('HeldShard', m, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
     return root, tris
