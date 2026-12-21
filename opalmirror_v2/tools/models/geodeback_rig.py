@@ -10,10 +10,10 @@ Built from parts:
     Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): a long S-curved neck
                   with vertebra knobs and sinews, four elephantine legs with toes, a stub of a tail. Scaled skin in the
                   drawing's greens, toes in its horn; the neck out of the shell is grey, veined violet.
-    Face          the head on a finer grid (face_volume; Drayton, Dec 20 2026, picked the "crystal-ridden husk" head on
-                  today's body): a bare bone skull, long snout ending in a hooked beak, crown ridge, cheekbones, deep
-                  dark eye sockets with pinpoint glints and dark nostril holes (on Head)
-    JawMesh       the hanging lower jaw with its rami, on Jaw (never name a mesh like a bone: it takes the bone's place)
+    Face          the head on a finer grid (face_volume): an old alligator snapper's head gone to stone, wedge-shaped,
+                  basalt plates and a crest over the skull, heavy brow ridges over small sockets, a keeled hooked beak
+                  of dark horn, glowing cracks round the amethyst (on Head)
+    JawMesh       the deep lower jaw, on Jaw (never name a mesh like a bone: it takes the bone's place)
     Core          the heart: the shell's dome under the plates, violet and glowing, so it shows in the cracks
     Plate0..7Mesh the plates (Drayton: "i want the player to have to hit the plates to expose and deal damage to the
                   actual enemy"): a Voronoi split of the dome into ~50 plates, lifted and shrunk so the cracks glow,
@@ -23,8 +23,8 @@ Built from parts:
                   them only once that wedge breaks, and grows them out by scaling the bone
     Geode         the crater on top: a dark violet bowl that glows from inside
     Crystal0..8   the amethyst points standing out of it, each on its own bone so they can flare, shiver and sink
-    HeadBits      the pinpoint eyes deep in the sockets, the upper bone teeth and three amethyst points breaking out of
-                  the back of the skull, on Head; JawBits the lower teeth, on Jaw
+    HeadBits      the slit eyes, the amethyst bursting out of the skull and the spines on the brows and cheeks, on
+                  Head; JawBits the spines under the jaw, on Jaw
 All are skinned to one skeleton:
     Body                where the shell is and how it leans (everything but the feet hangs off it)
       Shell             the shell itself (it squashes and lifts on its own when the legs push)
@@ -122,13 +122,41 @@ HEAD_AT = np.array([0.0, 1.04, 1.12])          # the Head bone: the back of the 
 HEAD_PITCH = 10.0                              # degrees the skull is tipped snout-down
 HEAD_SCALE = 1.1                               # (the turtle head is shorter than the skull was, so bigger: the
                                                # drawing's head is big for its body)
-# the turtle head (Drayton, Dec 21 2026, from the part-by-part mockups: "head B but it needs some work": the
-# drawing's own head over the husk skull): a domed head, a heavy scowling brow band, glowing eyes under it, a big
-# pale hooked beak with a ridge down it, jowls and a throat; the lower beak is its own mesh on Jaw, shut at rest
+# the head (Drayton, Dec 21 2026: "forget about the picture and design the head like you think it should look to be
+# most fitting with the theme of the game, not cartoonish, scary, and profressional"; it replaces the drawing's round
+# turtle head): an old alligator snapper's head gone to stone. Low and wedge-shaped, broad over the jaw muscles and
+# narrowing to a heavy hooked beak of dark horn worn pale along its cutting edge; basalt plates over the skull with a
+# crest down the middle; small eyes sunk under heavy brow ridges; knobs and spines along the jaws and brows; amethyst
+# bursting out of the back of the skull on one side, through cracks that glow. The lower jaw is deep and heavy, its own
+# mesh on Jaw, shut at rest.
 HEAD_C0 = np.array([0.0, 0.92, 2.32])          # the middle of the head as modelled
-SOCKETS0 = [HEAD_C0 + [s * 0.21, 0.03, 0.33] for s in (1, -1)]
-SOCKET_R = np.array([0.075, 0.062, 0.07])
-NOSTRILS0 = [HEAD_C0 + [s * 0.045, 0.06, 0.55] for s in (1, -1)]
+SOCKETS0 = [HEAD_C0 + [s * 0.205, 0.0, 0.27] for s in (1, -1)]
+SOCKET_R = np.array([0.06, 0.03, 0.055])
+NOSTRILS0 = [HEAD_C0 + [s * 0.032, -0.03, 0.52] for s in (1, -1)]
+# amethyst through the skull, as modelled: (root, direction, radius, length); a cluster bursting out behind the left
+# brow and a lone shard out of the right one
+HEAD_CRYSTALS = [((-0.15, 0.13, -0.1), (-0.45, 1.0, -0.45), 0.085, 0.52),
+                 ((-0.05, 0.16, -0.2), (-0.1, 1.0, -0.7), 0.06, 0.36),
+                 ((-0.25, 0.07, -0.02), (-1.0, 0.8, -0.15), 0.055, 0.3),
+                 ((-0.1, 0.13, 0.05), (-0.25, 1.0, 0.3), 0.04, 0.2),
+                 ((-0.22, 0.05, -0.2), (-0.8, 0.6, -0.6), 0.045, 0.24),
+                 ((0.19, 0.11, 0.04), (0.6, 1.0, -0.35), 0.045, 0.24)]
+# the glowing cracks they opened, as modelled polylines over the skull
+HEAD_CRACKS = [((-0.15, 0.15, -0.1), (-0.08, 0.17, 0.0), (-0.1, 0.16, 0.1), (-0.06, 0.14, 0.18)),
+               ((-0.15, 0.15, -0.1), (-0.25, 0.1, -0.16), (-0.31, 0.0, -0.1)),
+               ((-0.05, 0.18, -0.2), (0.05, 0.18, -0.16), (0.12, 0.16, -0.05), (0.19, 0.12, 0.04)),
+               ((-0.25, 0.07, -0.02), (-0.28, 0.0, 0.1), (-0.3, -0.06, 0.12))]
+
+
+def eye_dir(s):
+    """Which way the eye on side s (1 right, -1 left) looks, as modelled: out to its side and forward."""
+    d = np.array([s * 0.7, 0.05, 0.7])
+    return d / np.linalg.norm(d)
+
+
+def tomium_y(z):
+    """The upper jaw's cutting edge, as modelled: its height at z (along the gape and the beak)."""
+    return HEAD_C0[1] - 0.165 - 0.035 * np.clip((z - HEAD_C0[2]) / 0.55, 0, 1)
 _HR = np.array([[1, 0, 0], [0, math.cos(math.radians(HEAD_PITCH)), -math.sin(math.radians(HEAD_PITCH))],
                 [0, math.sin(math.radians(HEAD_PITCH)), math.cos(math.radians(HEAD_PITCH))]])
 
@@ -139,9 +167,16 @@ def head_xf(p, vec=False):
     return p @ _HR.T if vec else (p - HEAD_AT0) @ _HR.T * HEAD_SCALE + HEAD_AT
 
 
-JAW_HINGE = head_xf(HEAD_C0 + [0.0, -0.12, 0.1])
-EYES = [head_xf(c + [s * -0.006, -0.004, -0.01]) for s, c in zip((1, -1), SOCKETS0)]   # the eyes, in their sockets
-EYE_R = 0.05 * HEAD_SCALE
+def seg_dist(q, a, b):
+    """Distance from q to the segment a-b."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    t = float(np.clip((q - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1))
+    return float(np.linalg.norm(q - a - t * (b - a)))
+
+
+JAW_HINGE = head_xf(HEAD_C0 + [0.0, -0.12, 0.0])
+EYES = [head_xf(c - eye_dir(s) * 0.004) for s, c in zip((1, -1), SOCKETS0)]   # the eyes, sunk in their sockets
+EYE_R = 0.03 * HEAD_SCALE
 LEGS = {
     'FR': ((0.9, 0.88, 0.62), (1.08, 0.0, 0.82), 0.3, 0.34),
     'FL': ((-0.9, 0.88, 0.62), (-1.08, 0.0, 0.82), 0.3, 0.34),
@@ -648,48 +683,71 @@ def leg_crystals():
 
 
 def face_volume(lower):
-    """The head on a finer grid (VOX_FACE), like flesh_volume: lower=False the head (domed crown, brow band, jowls,
-    snout, upper beak and its hook, throat; eye sockets and nostrils carved in); lower=True the lower beak alone,
-    shut (on the Jaw bone, its own mesh so the mouth opens cleanly). Returns (field, origin, parts)."""
-    lo = np.array([-0.5, 0.18, 1.72])
-    hi = np.array([0.5, 1.28, 3.12])
+    """The head on a finer grid (VOX_FACE), like flesh_volume: lower=False the head (a low wedge of a skull, jaw
+    muscles, crest, brow ridges, knobs, snout and the hooked upper beak; eye sockets, nostrils and the gape carved in);
+    lower=True the deep lower jaw alone, shut (on the Jaw bone, its own mesh so the mouth opens cleanly).
+    Returns (field, origin, parts)."""
+    lo = np.array([-0.5, 0.42, 1.72])
+    hi = np.array([0.5, 1.24, 3.04])
     n = np.ceil((hi - lo) / VOX_FACE).astype(int) + 1
     xs = [lo[i] + VOX_FACE * np.arange(n[i]) for i in range(3)]
     X, Y, Z = np.meshgrid(*xs, indexing='ij')
     P = np.stack([X, Y, Z], -1)
 
-    def capsule(a, b, ra, rb):
+    def capsule(a, b, ra, rb, sx=1.0):
+        """(sx > 1: narrower across, so the beak is a keel, not a tube)"""
         a, b = np.asarray(a, float), np.asarray(b, float)
         ab = b - a
         t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
-        return (ra + (rb - ra) * t) - np.linalg.norm(P - a - t[..., None] * ab, axis=-1)
+        d = P - a - t[..., None] * ab
+        d[..., 0] *= sx
+        return (ra + (rb - ra) * t) - np.linalg.norm(d, axis=-1)
 
     def blob(c, r):
         r = np.asarray(r, float)
         return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
 
     c = HEAD_C0
+    rng = np.random.default_rng(71 if lower else 70)
     parts = {}
     if lower:
-        # the lower beak: two rami from the hinge meeting in a blunt chin under the upper beak's hook
+        # a deep, heavy jaw: two rami from the hinge, a floor between them, the chin turning up behind the hook
         for sg in (1, -1):
-            parts['beak_r%d' % sg] = capsule(c + [sg * 0.17, -0.15, 0.16], c + [sg * 0.03, -0.23, 0.55], 0.065, 0.045)
-        parts['beak_chin'] = blob(c + [0, -0.22, 0.49], [0.11, 0.07, 0.1])
-        parts['beak_floor'] = blob(c + [0, -0.18, 0.34], [0.15, 0.06, 0.2])
+            parts['jaw_r%d' % sg] = capsule(c + [sg * 0.21, -0.17, -0.03], c + [sg * 0.05, -0.245, 0.47], 0.085, 0.045)
+            # a row of knobs along the bottom of each side, like the old snapper's
+            for k in range(4):
+                u = 0.12 + 0.22 * k
+                q = c + [sg * (0.2 - 0.15 * u), -0.17 - 0.075 * u, -0.03 + 0.53 * u]
+                r = 0.085 - 0.04 * u
+                parts['jaw_k%d%d' % (sg, k)] = blob(q + [sg * r * 0.55, -r * 0.75, 0], [0.032, 0.03, 0.04])
+        parts['jaw_floor'] = blob(c + [0, -0.235, 0.22], [0.18, 0.08, 0.28])
+        parts['jaw_chin'] = capsule(c + [0, -0.27, 0.4], c + [0, -0.225, 0.53], 0.055, 0.02)
     else:
-        parts['crown'] = blob(c, [0.33, 0.27, 0.38])
-        parts['dome'] = blob(c + [0, 0.07, -0.03], [0.27, 0.22, 0.31])
+        parts['cranium'] = blob(c + [0, 0.0, -0.06], [0.3, 0.19, 0.38])
+        parts['crest'] = capsule(c + [0, 0.16, -0.32], c + [0, 0.1, 0.26], 0.04, 0.028)
         for sg in (1, -1):
-            parts['jowl%d' % sg] = blob(c + [sg * 0.2, -0.11, 0.08], [0.15, 0.15, 0.2])
-            # the brow band: a heavy ridge from the temple to over the beak, the two meeting low in a scowl
-            parts['brow%d' % sg] = capsule(c + [sg * 0.03, 0.08, 0.41], c + [sg * 0.26, 0.12, 0.22], 0.068, 0.055)
-        parts['snout'] = capsule(c + [0, -0.02, 0.16], c + [0, -0.08, 0.42], 0.2, 0.12)
-        parts['throat'] = blob(c + [0, -0.19, -0.02], [0.25, 0.13, 0.3])
-        # the upper beak: a broad pale shield over the front of the face, a ridge down it, a hook at its tip
-        parts['beak'] = capsule(c + [0, 0.02, 0.44], c + [0, -0.12, 0.66], 0.11, 0.055)
-        parts['beak_side'] = blob(c + [0, -0.1, 0.5], [0.15, 0.14, 0.17])
-        parts['beak_ridge'] = capsule(c + [0, 0.12, 0.36], c + [0, -0.06, 0.64], 0.04, 0.032)
-        parts['beak_hook'] = capsule(c + [0, -0.12, 0.66], c + [0, -0.31, 0.61], 0.062, 0.014)
+            # the jaw muscles: the head is widest here, behind the eyes
+            parts['cheek%d' % sg] = blob(c + [sg * 0.21, -0.07, -0.04], [0.19, 0.18, 0.25])
+            # the brow ridge: a heavy bar from the temple forward over the eye, down toward the snout
+            parts['brow%d' % sg] = capsule(c + [sg * 0.28, 0.08, 0.06], c + [sg * 0.1, 0.06, 0.42], 0.055, 0.035)
+            parts['snout%d' % sg] = capsule(c + [sg * 0.13, -0.04, 0.2], c + [sg * 0.045, -0.09, 0.48], 0.12, 0.065)
+        parts['snout'] = capsule(c + [0, -0.01, 0.12], c + [0, -0.05, 0.43], 0.17, 0.095, 1.15)
+        # the upper beak, a heavy horn sheath, then the hook bending hard down past the lower jaw
+        parts['beak'] = capsule(c + [0, -0.05, 0.38], c + [0, -0.125, 0.565], 0.105, 0.055, 1.45)
+        parts['beak_keel'] = capsule(c + [0, 0.03, 0.3], c + [0, -0.09, 0.575], 0.035, 0.022, 1.3)
+        parts['beak_hook'] = capsule(c + [0, -0.12, 0.565], c + [0, -0.235, 0.585], 0.055, 0.028, 1.3)
+        parts['beak_tip'] = capsule(c + [0, -0.235, 0.585], c + [0, -0.31, 0.55], 0.028, 0.006)
+        parts['throat'] = blob(c + [0, -0.19, -0.08], [0.24, 0.12, 0.28])
+        # knobs over the skull and down the cheeks: rough, not a smooth dome
+        for k in range(26):
+            th = rng.uniform(-math.pi, math.pi)
+            ph = rng.uniform(-0.2, 1.0)
+            d = np.array([math.sin(th) * math.cos(ph * 0.9), math.sin(ph * 0.9) * 0.9 + 0.1, math.cos(th) * math.cos(ph)])
+            q = c + [0, -0.02, -0.06] + d * [0.31, 0.19, 0.36]
+            if q[2] > c[2] + 0.3 or q[2] < c[2] - 0.32:
+                continue
+            r = rng.uniform(0.022, 0.04)
+            parts['knob%d' % k] = blob(q, [r, r * 0.8, r * 1.2])
     k = 0.03
     acc = np.full(X.shape, -1.0)
     for v in parts.values():
@@ -699,11 +757,11 @@ def face_volume(lower):
         for q in SOCKETS0:                                # the eye sockets under the brow
             acc = np.minimum(acc, -blob(q, SOCKET_R))
         for q in NOSTRILS0:
-            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.022)
-        # the upper beak's cutting edge: hollowed underneath, so the lower beak sits up inside it
-        acc = np.minimum(acc, -capsule(c + [0, -0.2, 0.3], c + [0, -0.23, 0.56], 0.07, 0.04))
-        # and a groove down the middle of the beak, the line drawn down it in the sprite
-        acc = np.minimum(acc, -capsule(c + [0, 0.02, 0.56], c + [0, -0.2, 0.71], 0.018, 0.014))
+            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.016)
+        # the upper jaw hollowed underneath, so the lower jaw sits up inside it, and the gape cut along each side
+        acc = np.minimum(acc, -capsule(c + [0, -0.215, 0.12], c + [0, -0.235, 0.54], 0.11, 0.035))
+        for sg in (1, -1):
+            acc = np.minimum(acc, -capsule(c + [sg * 0.27, -0.175, -0.12], c + [sg * 0.1, -0.2, 0.42], 0.016, 0.012))
     edge = np.zeros(X.shape, bool)                        # closed at the grid's walls
     edge[[0, -1], :, :] = edge[:, [0, -1], :] = edge[:, :, [0, -1]] = True
     acc = np.where(edge, -1.0, acc)
@@ -718,6 +776,7 @@ def geodeback():
     m_skin = Material('geo_skin', img(pix_scales(SKIN, 64, 9, 3, 1.0)), rough=0.9)
     m_brow = Material('geo_brow', img(pix_scales(SKIN[:4], 32, 6, 9, 1.6)), rough=0.9)   # the brow band: darker
     m_horn = Material('geo_horn', img(pix_horn(HORN)), rough=0.6)
+    m_beak = Material('geo_beak', img(pix_horn(SKIN[0:4], seed=6)), rough=0.45)               # the beak's dark horn
     m_void = Material('geo_void', img(np.full((4, 4, 3), hexc('0a0308'), float)), rough=1.0,   # eye sockets and
                       emissive=(0.07, 0.01, 0.05))                                              # nostrils: a glow deep in
     m_mouth = Material('geo_mouth', img(pix_glow([hexc('140409'), hexc('2a0a1c'), hexc('4e0a3c')], 16, 12)),
@@ -911,29 +970,44 @@ def geodeback():
         fn_ = list(fparts)
         ii = np.clip(np.round((v2 - flo) / VOX_FACE).astype(int), 0, np.array(fv.shape) - 1)
         own2 = np.array(fn_)[np.stack([fparts[k_][ii[:, 0], ii[:, 1], ii[:, 2]] for k_ in fn_], 1).argmax(1)]
-        def in_beak(q, nz):
-            """The upper beak's pale shield as drawn: a V over the front of the face, wide under the eyes and
-            narrowing to the hook's point."""
-            c = HEAD_C0
-            u = (c[1] - 0.0 - q[1]) / 0.33                  # 0 under the eyes .. 1 at the hook's point
-            return q[2] > c[2] + 0.36 and nz[2] > -0.3 and 0 <= u <= 1 and abs(q[0]) < 0.2 * (1 - u) + 0.03
         fm = Mesh('JawMesh' if lower else 'Face', OUTLINE, smooth=True)
+        c0 = HEAD_C0
+        cracks = [[np.array(q_) + c0 for q_ in cr] for cr in HEAD_CRACKS]
+        roots = [np.array(r_[0]) + c0 for r_ in HEAD_CRYSTALS]
+        gapes = [(c0 + [sg * 0.27, -0.175, -0.12], c0 + [sg * 0.1, -0.2, 0.42]) for sg in (1, -1)]
         for tri_ in f2:
             pa, pb, pc = v2[tri_]
             mid = (pa + pb + pc) / 3
             nz = norm(np.cross(pb - pa, pc - pa))
             o = [own2[i] for i in tri_]
-            beak = sum(x.startswith('beak') for x in o) >= 2
+            horn = sum(x.startswith(('beak', 'jaw_chin')) for x in o) >= 2 or mid[2] > c0[2] + 0.5
+            # the cutting edges and the hook's point are worn pale; the rest of the horn is dark
+            worn = mid[1] < tomium_y(mid[2]) + 0.018 and mid[2] < c0[2] + 0.53
             if lower:
-                mat = m_mouth if nz[1] > 0.45 and mid[2] < HEAD_C0[2] + 0.5 else m_horn   # its top: inside the mouth
-            elif min(np.linalg.norm(mid - q) for q in NOSTRILS0) < 0.03:
+                uu = np.clip((mid[2] - c0[2] + 0.03) / 0.5, 0, 1)
+                if nz[1] > 0.45 and mid[2] < c0[2] + 0.5 and abs(mid[0]) < 0.21 - 0.16 * uu - 0.04:
+                    mat = m_mouth                                          # the inside of the mouth
+                elif mid[2] > c0[2] + 0.36:
+                    mat = m_beak                                           # the lower beak
+                else:
+                    mat = m_skin
+            elif min(np.linalg.norm(mid - q) for q in NOSTRILS0) < 0.024:
                 mat = m_void
-            elif min(np.linalg.norm((mid - q) / SOCKET_R) for q in SOCKETS0) < 1.12:
+            elif min(np.linalg.norm((mid - q) / SOCKET_R) for q in SOCKETS0) < 1.15:
                 mat = m_void                                               # the inside of the sockets
-            elif nz[1] < -0.3 and HEAD_C0[2] + 0.2 < mid[2] < HEAD_C0[2] + 0.56 and mid[1] < HEAD_C0[1] - 0.12:
+            elif any(seg_dist(mid, a_, b_) < 0.024 for a_, b_ in gapes):
+                mat = m_void                                               # the gape
+            elif nz[1] < -0.3 and c0[2] + 0.1 < mid[2] < c0[2] + 0.56 and mid[1] < c0[1] - 0.13:
                 mat = m_mouth                                              # the roof of the mouth, under the beak
-            elif beak or in_beak(mid, nz):
-                mat = m_horn
+            elif any(seg_dist(mid, cr[q_], cr[q_ + 1]) < 0.013 for cr in cracks for q_ in range(len(cr) - 1)) or \
+                    min(np.linalg.norm(mid - r_) for r_ in roots) < 0.06:
+                mat = m_core                                               # cracks glowing round the crystals
+            elif horn and mid[2] > c0[2] + 0.36:
+                mat = m_horn if worn else m_beak
+            elif mid[1] < tomium_y(mid[2]) + 0.025 and mid[2] > c0[2] + 0.1:
+                mat = m_beak                                               # the horn lip along the gape
+            elif nz[1] > 0.4 and mid[1] > c0[1] + 0.02 and mid[2] < c0[2] + 0.4:
+                mat = m_rock[1]                                            # basalt plates over the skull
             elif any(x.startswith('brow') for x in o):
                 mat = m_brow
             else:
@@ -1218,16 +1292,40 @@ def geodeback():
         rigid('Crystal%dMesh' % i, build_crystal, lambda q, i=i: 'Crystal%d' % i)
     def build_head_bits(m):
         c = HEAD_C0
-        for e in EYES:                                    # the glowing eyes under the brow
-            m.ellipsoid(m_eye, EYE_R, EYE_R * 0.85, EYE_R * 0.9, 8, 5, at(np.eye(4), e))
-        # crystals out of the crown, as drawn: two either side of the middle and a small one behind
-        for j, (off, d, r_, ln) in enumerate((((0.12, 0.2, 0.02), (0.4, 1.0, -0.3), 0.055, 0.3),
-                                              ((-0.12, 0.2, 0.02), (-0.4, 1.0, -0.3), 0.055, 0.3),
-                                              ((0.0, 0.23, -0.13), (0.0, 1.0, -0.6), 0.04, 0.2))):
-            crystal(m, m_crys, head_xf(c + off), head_xf(norm(np.array(d)), True), r_ * HEAD_SCALE, ln * HEAD_SCALE,
-                    j * 25)
+        hs = HEAD_SCALE
+        for s_, e in zip((1, -1), EYES):                  # narrow glowing eyes sunk under the brow, slanted in a scowl
+            look = np.eye(4)
+            look[:3, :3] = _HR @ Ry(s_ * 45.0)[:3, :3] @ Rz(-s_ * 14.0)[:3, :3]   # out to its side, low at the front
+            m.ellipsoid(m_eye, EYE_R * 1.6, EYE_R * 0.6, EYE_R * 0.8, 10, 5, at(look, e))
+        for j_, (off, d, r_, ln) in enumerate(HEAD_CRYSTALS):  # amethyst bursting out of the skull
+            crystal(m, m_crys, head_xf(c + np.array(off) - norm(np.array(d)) * 0.03), head_xf(norm(np.array(d)), True),
+                    r_ * hs, ln * hs, j_ * 25)
+        # spines: along the brow ridges, pointing back, and down the cheeks over the gape
+        for sg in (1, -1):
+            for k_ in range(3):
+                u = 0.15 + 0.3 * k_
+                base = c + np.array([sg * (0.28 - 0.18 * u), 0.08 - 0.02 * u + 0.045, 0.06 + 0.36 * u])
+                spike(m, m_beak, head_xf(base), head_xf(norm(np.array([sg * 0.45, 1.0, -0.9])), True),
+                      0.018 * hs, (0.07 - 0.02 * k_) * hs, 5)
+            for k_ in range(4):
+                u = k_ / 3
+                base = c + np.array([sg * (0.33 - 0.06 * u), -0.1 + 0.02 * u, -0.16 + 0.26 * u])
+                spike(m, m_beak, head_xf(base), head_xf(norm(np.array([sg * 1.0, -0.35, -0.6])), True),
+                      0.016 * hs, 0.05 * hs, 5)
 
     rigid('HeadBits', build_head_bits, lambda q: 'Head')
+
+    def build_jaw_bits(m):
+        c = HEAD_C0
+        for sg in (1, -1):                                # a beard of short spines under the jaw
+            for k_ in range(3):
+                u = 0.2 + 0.25 * k_
+                q = c + np.array([sg * (0.2 - 0.15 * u), -0.17 - 0.075 * u, -0.03 + 0.53 * u])
+                r = 0.085 - 0.04 * u
+                spike(m, m_beak, head_xf(q + [sg * r * 0.35, -r * 1.05, 0]),
+                      head_xf(norm(np.array([sg * 0.4, -1.0, -0.5])), True), 0.016 * HEAD_SCALE, 0.055 * HEAD_SCALE, 5)
+
+    rigid('JawBits', build_jaw_bits, lambda q: 'Jaw')
 
     for name, m in meshes:
         root.add(Node(name, m, skin=order))

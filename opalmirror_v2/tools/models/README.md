@@ -201,6 +201,19 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   driven by the body's height and tilt lag the shell, squash, neck, head and tail behind it (follow-through), looped
   clips settled over three cycles. Stomp reworked (load, rear up pawing, hang, accelerating drop, impact at 1.0,
   head shake), and withdraw (flinch then tuck), emerge (overshoot) and roar (dip, head throw, slam at 1.0). ~85k tris.
+- Head (Drayton, Dec 21 2026: the drawing's turtle face kept reading strangely; "forget about the picture and design
+  the head like you think it should look to be most fitting with the theme of the game, not cartoonish, scary, and
+  profressional"; this replaces the turtle head described in the next bullet): `face_volume` builds an old alligator
+  snapper's head gone to stone: `cranium` (low, wedge-shaped), `crest`, `cheek*` (the jaw muscles, its widest part),
+  `brow*` ridges, `snout*`, the keeled upper `beak`, `beak_keel`, `beak_hook` and `beak_tip` (`capsule(.., sx)` narrows
+  them across), `throat` and 26 random `knob*`s; small almond sockets (`SOCKETS0`, `SOCKET_R`), nostrils near the tip,
+  the gape cut along each side (dark), the underside hollowed for the lower jaw. The lower jaw: deep rami, a floor, the
+  chin turning up behind the hook, knobs along its bottom; `JAW_HINGE` sits further back. Colours: `geo_beak` (dark
+  horn) on the beak and the jaw's front, `geo_horn` (pale) only on the cutting edge (`tomium_y`), basalt `geo_rock1`
+  plates over the skull, `geo_brow` on the ridges, `geo_core` glowing along `HEAD_CRACKS` and round the crystals'
+  roots, `geo_skin` elsewhere. `HeadBits`: narrow glowing eyes slanted in a scowl, the amethyst of `HEAD_CRYSTALS` (a
+  cluster out of the back left of the skull, a shard on the right), spines (`spike`) on the brows and down the cheeks;
+  `JawBits`: a beard of spines under the jaw. Sheet: `/mnt/project-files/geodeback-redesign/faces/new_head.png`.
 - Picked look (Drayton, Dec 21 2026, from the part mockups: "shell A, head B but it needs some work, leg d, crown A,
   surface B (this one should be refined a bit but it makes the enemy feel much more in line with the style)", and "for
   color i like black basalt"): this replaces the husk skull and the smooth textures described above and below. Palette
