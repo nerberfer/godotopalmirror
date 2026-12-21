@@ -68,6 +68,7 @@ var _busy_since := 0             # Time.get_ticks_msec() when the reply in progr
 var _activity := "Thinking"      # what Claude is doing now, for the status line
 var _git: GitPush = null         # commit & push (git_push.gd); made on first use
 var _push_files: Array = []      # files the commit in progress will contain
+var _push_branch := ""         # the branch announced for that commit: the push refuses any other (the checkout can change meanwhile)
 var _push_thread: Thread = null  # runs commit, pull --rebase and push off the main thread
 const QUIET_WARN := 90           # seconds with no output before suggesting Stop
 
@@ -393,6 +394,7 @@ func _request_push() -> void:
 		_say_bad("You're on '%s'. The console only pushes to your own branch: switch in GitHub Desktop first." % b)
 		return
 	_push_files = p.files
+	_push_branch = b
 	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	var dir := REPORT_DIR.path_join(stamp + "_commit")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
@@ -416,14 +418,16 @@ func _request_push() -> void:
 
 func _start_push(message: String) -> void:
 	var files := _push_files
+	var branch := _push_branch
 	_push_files = []
+	_push_branch = ""
 	_say_dim("Committing and pushing...")
 	_push_btn.disabled = true
 	_status.text = "Pushing to GitHub..."
 	_status.add_theme_color_override("font_color", C_ACCENT)
 	var g := _git
 	_push_thread = Thread.new()
-	_push_thread.start(func(): _push_done.call_deferred(g.commit_and_push(files, message)))
+	_push_thread.start(func(): _push_done.call_deferred(g.commit_and_push(files, message, branch)))
 
 
 func _push_done(r: Dictionary) -> void:

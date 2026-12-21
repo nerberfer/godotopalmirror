@@ -302,8 +302,10 @@ func _contact(p: Player) -> void:
 	if body.global_position.y - half > from.y + 0.1:
 		return                                       # over it
 	_hit = true
-	if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, []):
-		return
+	var hp: float = p.health_component.health
+	if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, []) \
+			or p.health_component.health >= hp:
+		return                                       # no damage (immune after a hit, blocked, Ward): no pull
 	var pull := enemy.global_position - p.global_position
 	pull.y = 0.0
 	p.velocity = pull.normalized() * pull_speed + Vector3.UP * 3.5

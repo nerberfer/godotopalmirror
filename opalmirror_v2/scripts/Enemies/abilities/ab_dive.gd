@@ -51,12 +51,12 @@ func process(delta: float):
 				_launch()
 		Phase.DIVE:
 			if not _hit and enemy.player_alive():   # lands when it reaches you (Enemy.strike_in)
-				enemy.strike_in = maxf(enemy.center().distance_to(enemy.player.global_position) - hit_radius - 0.5, 0.0) / dive_speed
+				enemy.strike_in = maxf(enemy.center().distance_to(enemy.player.global_position) - _reach_r(), 0.0) / dive_speed
 			elif _hit:
 				enemy.strike_in = 99.0
 			if not _hit and enemy.player_alive():
 				var d := enemy.center().distance_to(enemy.player.global_position)
-				if d < hit_radius + 0.5:
+				if d < _reach_r():
 					_hit = true
 					enemy.hit_player(damage_mult, 6.0)
 				elif _left_path():
@@ -98,20 +98,28 @@ func _launch() -> void:
 	enemy.velocity = _dir * dive_speed
 	enemy.play_anim("dive", 1.0, true)
 
-## Award a miss only once the dive reaches the old position and will pass clear.
+## Award a miss only once the dive reaches the old position and will pass clear. "Reaches" is judged
+## with the same swept hit shape as the contact check and strike_in (the front of the hit sphere,
+## REACH_R ahead of its centre), so a dash timed from the shown ETA is still inside its dodge window
+## when it is judged (Codex review, Dec 2026: waiting for the centre took ~0.1 s more, past DODGE_TIME).
 func _left_path() -> bool:
 	var melee := enemy.player.melee
 	if not melee.can_evade():
 		return false
 	var along := (melee.move_origin - _launch_pos).dot(_dir)
 	var closest := _launch_pos + _dir * along
-	if along < 0.0 or (enemy.center() - closest).dot(_dir) < 0.0:
+	if along < 0.0 or (enemy.center() - closest).dot(_dir) < -_reach_r():
 		return false
 	var now := enemy.player.global_position
 	var ahead := maxf(0.0, (now - enemy.center()).dot(_dir))
-	if now.distance_to(enemy.center() + _dir * ahead) <= hit_radius + 0.5:
+	if now.distance_to(enemy.center() + _dir * ahead) <= _reach_r():
 		return false
-	return closest.distance_to(melee.move_origin) <= hit_radius + 0.5 and melee.try_evade()
+	return closest.distance_to(melee.move_origin) <= _reach_r() and melee.try_evade()
+
+
+## The hit sphere's radius round its centre: the contact check, strike_in and the exit counter all use it.
+func _reach_r() -> float:
+	return hit_radius + 0.5
 
 ## Down at chest height, sliding on: its window.
 func _skid() -> void:
