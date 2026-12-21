@@ -14,6 +14,8 @@ extends SceneTree
 ## QA_TAB=stats|move|status|combo (with QA_INVENTORY=1) opens that Character tab.
 ## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
 ## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
+## QA_SHIELD=iron,spiked,bash equips that shield face, rim and emblem (Guardian; any may be left empty).
+## QA_BLOCK=1 holds the shield (or off-hand) raised, to check the back of the shield and the hand on it.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
@@ -147,6 +149,15 @@ func _process(_d: float) -> bool:
 		if pl:
 			pl.stamina = 1.4             # part-used stamina and guard, so the crosshair arcs show
 			pl.guard = float(root.get_node("Game").stats.guard_max) * 0.6
+	if _f == _shot_at - 80 and OS.get_environment("QA_SHIELD") != "":
+		var parts := OS.get_environment("QA_SHIELD").split(",")
+		for k in mini(parts.size(), 3):
+			if parts[k] != "":
+				var slot: String = ["face", "rim", "emblem"][k]
+				game.equipped[slot] = load("res://scripts/Items/item_db.gd").make_item(slot, parts[k], 1, 1)
+		game.recalc()
+	if OS.get_environment("QA_BLOCK") != "" and _f > _shot_at - 60 and _f < _shot_at:
+		Input.action_press("block")          # raised for a second, so the viewmodel has eased all the way up
 	if OS.get_environment("QA_SPELLRING") != "" and _f > _shot_at - 40 and _f < _shot_at:
 		var sp = get_first_node_in_group("Player")
 		if sp:

@@ -571,7 +571,8 @@ func _load(path: String, smooth := false) -> Node3D:
 	return n
 
 
-## Crisp texels (or filtered, for the hands); rusted parts look it; shield materials kept for the flash.
+## Crisp texels (or filtered, for the hands and for materials named fine_*, such as the shield's inside, painted in
+## the hands' style); rusted parts look it; shield materials kept for the flash.
 func _prep(n: Node, item, smooth := false) -> void:
 	var tint := Color.WHITE
 	if item != null and item.get("rusted", false):
@@ -585,7 +586,8 @@ func _prep(n: Node, item, smooth := false) -> void:
 			if not (src is StandardMaterial3D):
 				continue
 			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if smooth \
+			var fine := smooth or String(src.resource_name).begins_with("fine_")
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if fine \
 					else BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			mat.albedo_color = mat.albedo_color * tint
 			mi.set_surface_override_material(s, mat)
