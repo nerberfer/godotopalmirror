@@ -254,3 +254,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   domed scales with soft seams, stone with grain, pits, hairline cracks (`crack_mask`) and amethyst glints, streaked horn.
   Each shell plate is projected along its own normal (`pm` in `build_plates`) so its stone runs on across its triangles,
   and the plates are smooth-shaded, rounded stones. Before/after: `/mnt/project-files/geodeback-redesign/face_textures_before_after.png`.
+- `chest_rig.py` (Dec 21 2026): `python3 chest_rig.py` writes the seven chests, `assets/models/props/chest_<key>.glb`: the floor
+  chest (oak and black iron), bronze, silver and gold (each its own body, trim, feet and lock) and an opal version of each clear
+  chest (ice blue opal panels, crystals growing off it). Nodes `Body`, `BodyBits`, `Loot` and `Lid`, whose origin is the hinge: the
+  game turns it about X. The textures stay embedded; keep `gltf/embedded_image_handling=3` in the .import files.

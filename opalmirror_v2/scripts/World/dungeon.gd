@@ -1000,7 +1000,6 @@ func _block_vault_cells() -> void:
 func _spawn_vault_chest() -> void:
 	var c = CHEST_SCENE.instantiate()
 	c.vault = true
-	c.parts = 3
 	entities.add_child(c)
 	c.global_position = vault.chest_position()
 

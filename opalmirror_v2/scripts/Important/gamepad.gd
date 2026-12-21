@@ -612,6 +612,12 @@ func _select_near() -> void:
 		_select(best[0], best[1])
 
 
+## A menu moves the selection itself (the chest screen: from an option to its Take button).
+func select_control(c: Control) -> void:
+	if active and c.is_visible_in_tree():
+		_select(c, _screen_rect(c))
+
+
 func _select(c: Control, rect: Rect2) -> void:
 	_sel_ctrl = c
 	_sel_rect = rect

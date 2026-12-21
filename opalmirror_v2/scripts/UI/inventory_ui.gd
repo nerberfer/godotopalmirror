@@ -614,7 +614,7 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part, 3 reforges\nOpal silver: an epic part, 2 reforges\nOpal bronze: a better part, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
+	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal, with one more item to choose from.\nOpal gold: one is legendary, 3 reforges\nOpal silver: one is epic or better, 2 reforges\nOpal bronze: one is uncommon or better, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
