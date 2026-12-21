@@ -113,7 +113,7 @@ then commits those files, brings in the latest commits of your branch from GitHu
 - Only project text files go in: scripts and their `.uid`, scenes, resources, shaders, `.json`, `.cfg`,
   `.md`, `.txt`, `.py`. Never `project.godot`, `.import` files, `.godot/` or the reports, so editor churn
   stays out (the console lists what it left out). Assets still go through a normal commit.
-- Every changed text file in `opalmirror_v2`, plus the repo's root `CLAUDE.md`, goes in, not only Claude's fixes: the list is shown first.
+- Every changed text file in `opalmirror_v2`, plus the repo's root `CLAUDE.md` and `notes/`, goes in, not only Claude's fixes: the list is shown first.
 - It pushes only the branch that is checked out, and refuses on `main` and `playtest`.
 - If the rebase clashes or the push fails, the commit stays local: finish it in GitHub Desktop.
 - git is found on PATH, in Git for Windows, or inside GitHub Desktop; set `git_path` in the settings
