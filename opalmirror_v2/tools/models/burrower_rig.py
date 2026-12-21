@@ -1,6 +1,6 @@
 """Dune Burrower v3: the concept-art worm on a bendable spine.
 
-The body and the neck are skinned tubes. Each one has a row of joints along its centre line, so an
+The neck and the stub under the floor are one skinned tube on a chain of joints along its centre line, so an
 animation is just "where is the centre line now": the worm can slide along its own path (burrow,
 erupt), curl (tail whip) or bend (bite) and the skin follows. The joints sit directly under the root
 and are keyed in model space, which keeps the maths simple.
@@ -15,11 +15,13 @@ import numpy as np
 
 from art_project import ArtProjector
 from glb_kit import (Anim, Material, Mesh, Node, M, Rx, T, PX_PER_M, mat_to_quat, paint_noise, to_img)
-from sandstone_enemies import OUTLINE, TAU, _smooth, _tube_into, wave
+from sandstone_enemies import OUTLINE, TAU, _smooth, _tube_into, _tube_rings, wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOINT_SPACING = 0.15          # metres of spine per joint
-BURY = 2.6                    # the tail and coil lie this far under the sand: only the neck and head ever show (Drayton, Dec 20 2026)
+STUB_DEPTH = 2.2              # under the floor the neck ends in a stub this deep: only the neck and head ever show (Drayton, Dec 20 2026)
+STUB_EASE = 0.7               # how far it runs on along the neck's line before turning straight down
+STUB_TAPER = 0.6              # it rounds off to its tip over this much
 
 
 def ease(x):
@@ -150,21 +152,26 @@ class Spine:
         return {nm: {'T': p, 'Q': mat_to_quat(F)} for nm, (p, F) in zip(self.jnames, pose)}
 
     def binder(self):
-        """Skin weights: each vertex follows the two joints either side of its place along the spine."""
-        P = self.pts; S = self.path.s[self.i0:self.i1]; Rr = self.path.radii[self.i0:self.i1]
-        T_ = np.gradient(P, axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]
+        return chain_binder(self.path, self.i0, self.i1, self.js)
 
-        def bind(pos):
-            d = np.linalg.norm(pos[:, None, :] - P[None, :, :], axis=2) - Rr[None, :]
-            i = np.argmin(np.abs(d), axis=1)
-            sv = S[i] + np.einsum('ij,ij->i', pos - P[i], T_[i])
-            sv = np.clip(sv, self.js[0], self.js[-1])
-            j0 = np.clip(np.searchsorted(self.js, sv) - 1, 0, len(self.js) - 2)
-            w1 = (sv - self.js[j0]) / (self.js[j0 + 1] - self.js[j0])
-            J = np.zeros((len(pos), 4), int); Wt = np.zeros((len(pos), 4))
-            J[:, 0] = j0; J[:, 1] = j0 + 1; Wt[:, 0] = 1 - w1; Wt[:, 1] = w1
-            return J, Wt
-        return bind
+
+def chain_binder(path, i0, i1, js):
+    """Skin weights for the stretch [i0, i1) of path: each vertex follows the two joints (at arc lengths js) either
+    side of its place along it. Two meshes bound to the same chain bend as one where they meet."""
+    P = path.P[i0:i1]; S = path.s[i0:i1]; Rr = path.radii[i0:i1]
+    T_ = np.gradient(P, axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]
+
+    def bind(pos):
+        d = np.linalg.norm(pos[:, None, :] - P[None, :, :], axis=2) - Rr[None, :]
+        i = np.argmin(np.abs(d), axis=1)
+        sv = S[i] + np.einsum('ij,ij->i', pos - P[i], T_[i])
+        sv = np.clip(sv, js[0], js[-1])
+        j0 = np.clip(np.searchsorted(js, sv) - 1, 0, len(js) - 2)
+        w1 = (sv - js[j0]) / (js[j0 + 1] - js[j0])
+        J = np.zeros((len(pos), 4), int); Wt = np.zeros((len(pos), 4))
+        J[:, 0] = j0; J[:, 1] = j0 + 1; Wt[:, 0] = 1 - w1; Wt[:, 1] = w1
+        return J, Wt
+    return bind
 
 
 def bend(P, S, pivot_s, rot_of, toward_start, curl=1.0):
@@ -217,15 +224,50 @@ def dune_burrower():
         rad = np.interp(np.linspace(0, len(ctrl) - 1, len(pts)), range(len(ctrl)), [R(r) for *_, r in ctrl])
         return pts, rad
 
-    bpts, brad = tube_of(body_ctrl, 3)
+    # Only the neck ever shows (Drayton, Dec 20 2026: never fully out of the sand). Under the floor it ends in a short
+    # stub that runs back down from the neck's base along its own line and turns straight down (Drayton, Dec 21 2026:
+    # "why is there so much worm underground": the whole tail and coil of the drawing, 13 m of body, used to lie BURY m
+    # under the floor). The stub and the neck are one tube with one ring frame, skinned to one chain of joints, so
+    # there is no seam where they meet when the burrow pulls the stub up through the neck's path.
+    nfine, nfr = tube_of(neck_ctrl, 8)
     npts, nrad = tube_of(neck_ctrl, 3)
+    tn = nfine[1] - nfine[0]; tn /= np.linalg.norm(tn)
+    flat = tn * [1, 0, 1]
+    s_c = [nfine[0], nfine[0] - tn * STUB_EASE, nfine[0] - flat * 0.3 + [0, -STUB_DEPTH + STUB_EASE, 0],
+           nfine[0] - flat * 0.3 + [0, -STUB_DEPTH, 0]]
+
+    def stub_pts(step):
+        """The stub from its deep tip up to the neck's base, evenly spaced about step metres apart."""
+        u = np.linspace(0, 1, 400)[:, None]
+        B = (1 - u) ** 3 * s_c[0] + 3 * (1 - u) ** 2 * u * s_c[1] + 3 * (1 - u) * u * u * s_c[2] + u ** 3 * s_c[3]
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(B, axis=0), axis=1))]
+        n = max(2, int(round(L[-1] / step)))
+        P = np.array([[np.interp(x, L, B[:, d]) for d in range(3)] for x in np.linspace(0, L[-1], n + 1)])[::-1]
+        S = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        taper = np.clip(S / STUB_TAPER, 0.0, 1.0)
+        return P, nfr[0] * (0.3 + 0.7 * (1 - (1 - taper) ** 2))     # rounds off to a blunt tip at the deep end
+
+    spts, srad = stub_pts(0.13)
+    stubm = Mesh('StubSkin', smooth=True)
+    neckm = Mesh('NeckSkin', smooth=True)
+    tube = np.vstack([spts, npts[1:]]); trad = np.r_[srad, nrad[1:]]
+    rings, L = _tube_rings(tube, trad, 12)
+    circ = TAU * max(trad)
+    for i in range(len(tube) - 1):
+        m = stubm if i < len(spts) - 1 else neckm
+        v0, v1 = -L[i] * PX_PER_M / body_t.th, -L[i + 1] * PX_PER_M / body_t.th
+        for k in range(12):
+            k2 = (k + 1) % 12
+            u0, u1 = k / 12 * circ * PX_PER_M / body_t.tw, (k + 1) / 12 * circ * PX_PER_M / body_t.tw
+            m.quad(body_t, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
+    for k in range(12):
+        stubm.ptri(body_t, spts[0], rings[0][(k + 1) % 12], rings[0][k])
+
+    # the drawing's tail and coil, only so the art's projection knows what hid the neck in the drawing (not kept)
+    bpts, brad = tube_of(body_ctrl, 3)
     body = Mesh('BodySkin', smooth=True)
     _tube_into([body], lambda i: 0, body_t, bpts, brad, sides=12, cap_start=False, cap_end=False)
-    neckm = Mesh('NeckSkin', smooth=True)
-    _tube_into([neckm], lambda i: 0, body_t, npts, nrad, sides=12, cap_start=False, cap_end=False)
-
-    extras = Mesh('CoilBack', smooth=True)      # the inner coil turn and the hole's centre (static)
-    hump = Mesh('Hump', smooth=True)            # the mound the neck comes up out of (static)
+    extras = Mesh('CoilBack', smooth=True)
     cen = np.array([1070.0, 420.0])
     ring_ctrl = [(1110, 662, -1.15, 78)]
     for ang in np.linspace(-80, 250, 12):
@@ -234,39 +276,12 @@ def dune_burrower():
     ring_ctrl.append((985, 662, -1.2, 62))
     rp = _smooth([W(px, py, z) for px, py, z, _ in ring_ctrl], 3)
     _tube_into([extras], lambda i: 0, body_t, rp, np.full(len(rp), R(78)), sides=10, cap_start=False, cap_end=False)
-    extras.slab(dark_t, [(math.cos(a_) * R(70), math.sin(a_) * R(70)) for a_ in np.linspace(0, TAU, 10, endpoint=False)], 0.0,
-                T(*W(1070, 420, -1.25)), back=True, front_uv='planar', side_mat=body_t)
-    done = A.project([(body, (0, 0, 0), set()), (neckm, (0, 0, 0), set()), (extras, (0, 0, 0), set())])
-    body, neckm, extras = done
-    body.smooth = neckm.smooth = extras.smooth = True
-
-    # ------------------------------------------------------------------ shorter: squeeze tail and coil (after projection)
-    x_tail, x_coil = A.wx(560), A.wx(870)
-
-    def squeeze(x):
-        if x < x_tail:
-            return x_tail + (x - x_tail) * 1.0          # tail kept at full length: it's a weapon now
-        if x > x_coil:
-            return x_coil + (x - x_coil) * 0.68
-        return x
-    for mesh in (body, extras):
-        for g in mesh.groups.values():
-            g[0] = [np.array([squeeze(p[0]), p[1], p[2]]) - [0, BURY, 0] for p in g[0]]
+    neckm = A.project([(body, (0, 0, 0), set()), (neckm, (0, 0, 0), set()), (extras, (0, 0, 0), set())])[1]
+    neckm.smooth = True
 
     # ------------------------------------------------------------------ one path for the whole worm
-    # tail tip -> coil -> where the body goes into the ground -> along just under the sand -> up out of the hump -> neck ->
-    # head -> a dive hole in front -> a long shaft down. Body and neck are two stretches of this one path, so a slide
-    # moves the whole worm through the same hole, head first, tail last.
-    bfine, bfr = tube_of(body_ctrl, 8)
-    bfine[:, 0] = [squeeze(x) for x in bfine[:, 0]]
-    bfine[:, 1] -= BURY                         # the tail and the coil stay under the sand
-    nfine, nfr = tube_of(neck_ctrl, 8)
-    tb = bfine[-1] - bfine[-2]; tb /= np.linalg.norm(tb)
-    tn = nfine[1] - nfine[0]; tn /= np.linalg.norm(tn)
-    # the link climbs from the buried coil to where the neck breaks the surface, coming up in line with the neck: it
-    # used to come up beside it and hook round just under the floor, a kink tighter than the body's radius that
-    # creased the skin as the burrow slid the neck through it
-    link = _smooth([bfine[-1], bfine[-1] + tb * 0.3, nfine[0] - tn * 1.8, nfine[0] - tn * 0.6, nfine[0]], 12)
+    # stub tip -> up to the neck's base -> neck -> head -> a dive hole in front -> a long shaft down. Stub and neck
+    # are two stretches of this one path, so a slide moves the whole worm through the same hole, head first, tip last.
     end_dir = (nfine[-1] - nfine[-2]) / np.linalg.norm(nfine[-1] - nfine[-2])
     hole = np.array([nfine[-1][0] - 0.25, 0.0, nfine[-1][2] + 0.55])        # where the head goes into the ground
     # One wide curve from the head down into the hole (Drayton, Dec 21 2026: the dive's bend looked thin and odd; it
@@ -277,26 +292,23 @@ def dune_burrower():
     arc = (1 - u_) ** 3 * c0 + 3 * (1 - u_) ** 2 * u_ * c1 + 3 * (1 - u_) * u_ ** 2 * c2 + u_ ** 3 * c3
     dive = np.vstack([arc, hole + np.linspace(0.0, 2.5, 12)[1:, None] * [0.0, -1.0, 0.0]])
     shaft = np.linspace(dive[-1], dive[-1] + [0, -40.0, 0], 120)[1:]
-    pts = np.vstack([bfine, link[1:-1], nfine, dive[1:], shaft])
-    rad = np.r_[bfr, np.linspace(bfr[-1], nfr[0], len(link) - 2), nfr, np.full(len(dive) - 1 + len(shaft), nfr[-1])]
+    sfine, sfr = stub_pts(0.05)
+    pts = np.vstack([sfine, nfine[1:], dive[1:], shaft])
+    rad = np.r_[sfr, nfr[1:], np.full(len(dive) - 1 + len(shaft), nfr[-1])]
     path = Path(pts, rad)
-    nb, nl, nn = len(bfine), len(link) - 2, len(nfine)
-    body_sp = Spine('B', path, 0, nb)
-    neck_sp = Spine('N', path, nb + nl, nb + nl + nn)
-    i_hole = nb + nl + nn + int(np.argmax(dive[1:, 1] < 0.0))
+    ns, nn = len(sfine), len(nfine)
+    neck_sp = Spine('N', path, ns - 1, ns - 1 + nn)
+    link_sp = Spine('L', path, 0, ns)                   # the stub; its last joint would sit on the neck's first: dropped
+    link_sp.js, link_sp.jnames = link_sp.js[:-1], link_sp.jnames[:-1]
+    i_hole = ns - 1 + nn + int(np.argmax(dive[1:, 1] < 0.0))
     s_hole = path.s[i_hole]                     # arc length where the dive path goes under the floor
-
-    link_sp = Spine('L', path, nb - 1, nb + nl + 1)      # the half-buried stretch that joins body to neck
-    # a skinned tube along it, so the worm stays one piece when the body is pulled through
-    lpts = np.vstack([bfine[-3:-1], path.P[nb - 1:nb + nl + 1], nfine[1:3]])
-    lrad = np.r_[bfr[-3:-1], path.radii[nb - 1:nb + nl + 1], nfr[1:3]]
-    linkm = Mesh('LinkSkin', smooth=True)
-    _tube_into([linkm], lambda i: 0, body_t, lpts, lrad, sides=12, cap_start=False, cap_end=False)
-    body.binder = body_sp.binder()
-    neckm.binder = neck_sp.binder()
-    linkm.binder = link_sp.binder()
+    chain = link_sp.jnames + neck_sp.jnames
+    stubm.binder = neckm.binder = chain_binder(path, 0, ns - 1 + nn, np.r_[link_sp.js, neck_sp.js])
 
     # ------------------------------------------------------------------ the sand it breaks out of
+    bfine = tube_of(body_ctrl, 8)[0]            # the heap lies along the line to where the drawing's coil was
+    x_coil = A.wx(870)
+    bfine[:, 0] = [x_coil + (x - x_coil) * 0.68 if x > x_coil else x for x in bfine[:, 0]]
     coil_c = bfine[:, [0, 2]].mean(axis=0)
     coil_dir = np.array([coil_c[0] - nfine[0][0], 0.0, coil_c[1] - nfine[0][2]]); coil_dir /= np.linalg.norm(coil_dir)
 
@@ -354,14 +366,12 @@ def dune_burrower():
     # ------------------------------------------------------------------ nodes
     root = Node('DuneBurrower')
     joints = {}
-    for sp in (body_sp, link_sp, neck_sp):
+    for sp in (link_sp, neck_sp):
         for nm, (p, F) in zip(sp.jnames, sp.rest()):
             nd = Node(nm, t=p); nd.r = mat_to_quat(F)
             root.add(nd); joints[nm] = (nd, p, F)
-    root.add(Node('Body', body, skin=[joints[n][0] for n in body_sp.jnames]))
-    root.add(Node('Neck', neckm, skin=[joints[n][0] for n in neck_sp.jnames]))
-    root.add(Node('Link', linkm, skin=[joints[n][0] for n in link_sp.jnames]))
-    root.add(Node('CoilBack', extras))
+    root.add(Node('Neck', neckm, skin=[joints[n][0] for n in chain]))
+    root.add(Node('Stub', stubm, skin=[joints[n][0] for n in chain]))
     root.add(Node('Hump', sand_mound(nfine[0], coil_dir)))
 
     head_j, hp_, hF = joints[neck_sp.jnames[-1]]
@@ -385,7 +395,7 @@ def dune_burrower():
         hm.box(blood, (0.018, 0.012, 0.018), T(*(hpts[-1] + [0, -0.006, 0])))
         maw.add(Node(nm, hm, t=u * re * 1.08 + [0, 0.1, 0]))
 
-    # dirt bursts where the head and the body go in (hidden at rest)
+    # dirt bursts where the head goes in and where the neck comes up (hidden at rest)
     dirt_m = Material('burrower_dirt', to_img(paint_noise(8, 8, ['#6a4a3a', '#4a3428', '#8a6448', '#3a2820'], [45, 30, 15, 10], 75)))
     def dirt_node(nm, at, seed):
         dm_ = Mesh(nm, OUTLINE * 0.6)
@@ -395,14 +405,10 @@ def dune_burrower():
             dm_.rock(dirt_m, rng.uniform(0.08, 0.16), seed + i, T(math.cos(a_) * d_, rng.uniform(0.0, 0.25), math.sin(a_) * d_), squash=0.8)
         dm_.lathe(dirt_m, [(0.85, 0.0), (0.6, 0.18), (0.4, 0.08)], 12, cap_bottom=False, cap_top=False)
         root.add(Node(nm, dm_, t=(at[0], 0.0, at[2]), s=(0.001, 0.001, 0.001)))
-    for nm, at, seed in (('DirtHead', hole, 400), ('DirtBase', np.array([nfine[0][0], 0, nfine[0][2]]), 500),
-                         ('DirtCoil', np.array([coil_c[0], 0, coil_c[1]]), 600)):
+    for nm, at, seed in (('DirtHead', hole, 400), ('DirtBase', np.array([nfine[0][0], 0, nfine[0][2]]), 500)):
         dirt_node(nm, at, seed)
 
     # ------------------------------------------------------------------ animation helpers
-    tail_pivot = body_sp.S[np.argmin(np.abs(bfine[:, 0] - A.wx(760)))]      # idle: only the tip sways
-    whip_pivot = body_sp.S[np.argmin(np.abs(bfine[:, 0] - A.wx(1150)))]     # whip: the whole ground run swings
-    whip_mid = body_sp.S[np.argmin(np.abs(bfine[:, 0] - A.wx(560)))]        # where the tip's lag bend starts
     neck_len = neck_sp.length
     bury = s_hole + 0.8                         # slide that takes the tail tip under the floor too
 
@@ -415,22 +421,6 @@ def dune_burrower():
             return Q
         return neck_sp.deform(fn)
 
-    def tail_curl(up, side, sway=0.0):
-        def fn(P, S):
-            return bend(P, S, tail_pivot, lambda sh: axis_rot([0, 1, 0], side * sh) @ axis_rot([0, 0, 1], -up * sh), toward_start=True,
-                        curl=0.35)
-        return body_sp.deform(fn)
-
-    def tail_swing(up, side, lag_up, lag_side):
-        """Swing the whole ground run of the body round its base (mostly stiff, like a club), then bend the last
-        stretch by the lag so the tip trails behind and snaps through."""
-        def fn(P, S):
-            Q = bend(P, S, whip_pivot, lambda sh: axis_rot([0, 1, 0], side * sh) @ axis_rot([0, 0, 1], -up * sh), toward_start=True,
-                     curl=-0.7)
-            return bend(Q, S, whip_mid, lambda sh: axis_rot([0, 1, 0], lag_side * sh) @ axis_rot([0, 0, 1], -lag_up * sh),
-                        toward_start=True, curl=0.6)
-        return body_sp.deform(fn)
-
     def dirt(nm, s_, stretch=1.0):
         s_ = max(0.001, s_)
         return {nm: {'s': (1000 * s_, 1000 * s_ * stretch, 1000 * s_)}}
@@ -442,7 +432,6 @@ def dune_burrower():
     def idle(t):                    # 4 s
         out = {}
         out.update(neck_sp.keys(neck_bend(2.5 * wave(t, 4.0), 0.0, sway=(0.05 * wave(t, 4.0, 1.0), 0.03 * wave(t, 2.0), 0.08 * wave(t, 4.0)))))
-        out.update(body_sp.keys(tail_curl(6 + 4 * wave(t, 2.0), 10 * wave(t, 4.0, 0.5))))
         out.update(link_sp.keys(link_sp.rest()))
         out['Gape'] = {'s': (1 + 0.05 * wave(t, 1.0), 1, 1 + 0.05 * wave(t, 1.0))}
         for ri in range(3):
@@ -456,41 +445,9 @@ def dune_burrower():
     SLITHER = 0.9
 
     def slither(t):                 # 0.9 s loop: moving over the sand
-        """The worm travels head first along its length (toward -X; the game turns the model to its heading). A wave
-        rolls down the body from the neck to the tail tip, swinging the ground run side to side and lifting
-        it a little in step, so the worm reads as crawling rather than sliding. The coil bobs with each push and the
-        neck sways against the body."""
+        """Moving over the sand: the neck sways and bobs with each push (the rest of it is under the floor)."""
         ph = TAU * t / SLITHER
-
-        def fn(P, S):
-            # travelling head first (toward -X), so the tail swings round to trail out behind the coil (toward +X)
-            P = bend(P, S, whip_pivot, lambda sh: axis_rot([0, 1, 0], 280 * sh) @ axis_rot([0, 0, 1], -3 * sh),
-                     toward_start=True, curl=-0.5)
-            # every offset fades in and out smoothly along the body, so neighbouring stretches never pull apart
-            def fade(x0, x1):                                           # 0 at x0, 1 at x1 (either order)
-                u = np.clip((S - x0) / (x1 - x0), 0.0, 1.0)
-                return u * u * (3 - 2 * u)
-            run = np.clip(1.0 - S / whip_pivot, 0.0, 1.0)              # 0 at the coil, 1 at the tail tip
-            tail_w = fade(whip_pivot + 0.8, whip_pivot - 0.2)           # the ground run, easing out into the coil
-            coil_w = fade(whip_pivot - 0.3, whip_pivot + 0.4) * fade(S[-1], S[-1] - 0.7)   # 0 where the link joins
-            wavep = ph + TAU * (whip_pivot - S) / 2.2                  # the wave travels toward the tip
-            # Swing: each stretch of the ground run is turned (about the vertical) by an angle that follows the wave,
-            # and the run is rebuilt link by link from the coil outward, so it bends without stretching or tearing.
-            turn = (0.10 + 0.32 * run) * np.sin(wavep) * tail_w
-            Q = P.copy()
-            order = np.where(S < whip_pivot + 0.8)[0][::-1]
-            for j, k in enumerate(order):
-                if k + 1 >= len(P):
-                    continue
-                c, s_ = math.cos(turn[k]), math.sin(turn[k])
-                seg = P[k] - P[k + 1]
-                Q[k] = Q[k + 1] + np.array([c * seg[0] + s_ * seg[2], seg[1], -s_ * seg[0] + c * seg[2]])
-            lift = 0.05 * np.maximum(np.sin(wavep + 1.2), 0.0) * tail_w
-            bob = 0.035 * np.sin(2 * ph) * coil_w                       # the coil rises a little with each push
-            Q[:, 1] += lift + bob
-            return Q
-        out = body_sp.keys(body_sp.deform(fn))
-        out.update(link_sp.keys(link_sp.rest()))
+        out = link_sp.keys(link_sp.rest())
         out.update(neck_sp.keys(neck_bend(-4 + 3 * math.sin(2 * ph), 9 * math.sin(ph + 0.6),
                                           sway=(0.05 * math.sin(ph + 0.6), 0.03 * math.sin(2 * ph + 0.4), 0.0))))
         out['Gape'] = {'s': (1 + 0.04 * math.sin(2 * ph), 1, 1 + 0.04 * math.sin(2 * ph))}
@@ -510,7 +467,6 @@ def dune_burrower():
             back = 1 - 2.0 * k + 1.0 * rec; spread = 1 - 1.5 * k + 0.5 * rec
         shiver = math.sin(t * 2 * math.pi * 14) * ramp(t, 0.55, 0.75) * (1 - ramp(t, BITE_AT - 0.1, BITE_AT - 0.04))
         out = neck_sp.keys(neck_bend(-48 * back + 2.5 * shiver, 3.0 * shiver))
-        out.update(body_sp.keys(tail_curl(6 + 10 * max(back, 0), 0.0)))      # the tail tenses with it
         out.update(link_sp.keys(link_sp.rest()))
         for i, nm in enumerate(hooks):
             out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (38 * spread + 4 * shiver))}
@@ -595,7 +551,6 @@ def dune_burrower():
             Q[:, 0] += judder * (S / S[-1])
             return Q
         out = neck_sp.keys(neck_sp.deform(fn))
-        out.update(body_sp.keys(body_sp.rest()))
         out.update(link_sp.keys(link_sp.rest()))
         out['Gape'] = {'s': (gape, 1, gape)}
         spread = ramp(t, 0.2, 0.9) * (1 - ramp(t, 1.1, 1.25))
@@ -604,23 +559,20 @@ def dune_burrower():
         for ri in range(3):
             out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 120 * t, 0)}
         out.update(dirt('DirtSlam', 1.3 * ramp(t, SLAM_AT - 0.02, SLAM_AT + 0.08) * (1 - ramp(t, 1.5, 1.95)), 1.2))
-        out.update(hidden('DirtHead', 'DirtBase', 'DirtCoil'))
+        out.update(hidden('DirtHead', 'DirtBase'))
         return out
 
-    DEBUG.update(body_sp=body_sp, neck_sp=neck_sp, link_sp=link_sp, neck_bend=neck_bend, slam_keys=slam_keys, SLAM_AT=SLAM_AT)
+    DEBUG.update(neck_sp=neck_sp, link_sp=link_sp, neck_bend=neck_bend, slam_keys=slam_keys, SLAM_AT=SLAM_AT)
 
     def burrow(t):                  # 2.4 s: rears, dives head first, and the whole worm follows it down the one hole
         rear = ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.2, 0.4))
         u = min(max((t - 0.35) / (2.3 - 0.35), 0.0), 1.0)
         d = bury * (0.35 * u * u + 0.65 * (1 - (1 - u) ** 1.6)) if u > 0 else 0.0     # quick start, keeps pulling to the end
         out = neck_sp.keys(neck_sp.slide(d) if d > 1e-3 else neck_bend(-20 * rear))
-        out.update(body_sp.keys(body_sp.slide(d)))
         out.update(link_sp.keys(link_sp.slide(d)))
-        out['CoilBack'] = {'t': (0, -2.0 * ramp(t, 0.45, 1.0), 0)}
         out['Hump'] = {'t': (0, -0.5 * ramp(t, 1.8, 2.4), 0)}
         out.update(dirt('DirtHead', ramp(t, 0.5, 0.7) * (1 - 0.4 * ramp(t, 1.9, 2.4)), 1 + 0.6 * (1 - ramp(t, 0.7, 1.2))))
         out.update(dirt('DirtBase', ramp(t, 0.5, 0.8) * (1 - ramp(t, 2.0, 2.4))))
-        out.update(hidden('DirtCoil'))
         out['Gape'] = {'s': (1 - 0.3 * ramp(t, 0.35, 0.6), 1, 1 - 0.3 * ramp(t, 0.35, 0.6))}
         return out
 
@@ -639,16 +591,11 @@ def dune_burrower():
             return bend(Q, S, 0.25, lambda sh: axis_rot([0, 0, 1], -16 * over * sh), toward_start=False)
         pose = neck_sp.deform(fn)
         out = neck_sp.keys(pose)
-        sink = 2.4 * (1 - ramp(t, 0.45, 1.25))                         # the coil surfaces after the head
-        bob = 0.08 * math.sin(math.pi * ramp(t, 1.1, 1.6))
-        out.update(body_sp.keys([(p + [0, -sink + bob, 0], F) for p, F in body_sp.rest()]))
-        out.update(link_sp.keys([(p + [0, -sink + bob, 0], F) for p, F in link_sp.rest()]))
-        out['CoilBack'] = {'t': (0, -sink + bob, 0)}
+        off = pose[0][0] - neck_sp.rest()[0][0]                        # the stub follows the neck's base up
+        out.update(link_sp.keys([(p + off, F) for p, F in link_sp.rest()]))
         out['Hump'] = {'t': (0, -0.8 * (1 - ramp(t, 0.1, 0.5)), 0)}
         out.update(dirt('DirtBase', ramp(t, 0.0, 0.1) * (1 - ramp(t, 0.6, 1.1)), 1.6))
-        # no burst over the coil: it lies BURY m under the floor, so its dirt came up on bare floor away from the heap
-        # (Drayton, Dec 21 2026: "a second dirt eruption spawns outside of the sand")
-        out.update(hidden('DirtHead', 'DirtCoil'))
+        out.update(hidden('DirtHead'))
         gape = 1 + 0.25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.6, 1.2)) + 0.1 * over
         out['Gape'] = {'s': (gape, 1, gape)}
         for i, nm in enumerate(hooks):
@@ -685,13 +632,8 @@ def dune_burrower():
             Q[:, 1] += bounce * u + 0.12 * rear * u
             return Q
         out = neck_sp.keys(neck_sp.deform(fn))
-        sink = 0.45 * ramp(t, 0.5, 1.9)
-        nb_ = len(body_sp.js)
-        out.update(body_sp.keys([(p + [0, -sink * (1.0 - 0.6 * j / max(nb_ - 1, 1)), 0], F) for j, (p, F) in enumerate(body_sp.rest())]))
-        out.update(link_sp.keys([(p + [0, -sink * 0.3, 0], F) for p, F in link_sp.rest()]))
-        out['CoilBack'] = {'t': (0, -sink * 0.8, 0)}
+        out.update(link_sp.keys(link_sp.rest()))
         out['Hump'] = {'t': (0, 0, 0)}
-        out.update(dirt('DirtCoil', 0.9 * ramp(t, 0.6, 1.0), 0.5))      # sand heaped round the sinking coil
         out.update(hidden('DirtHead', 'DirtBase'))
         slack = ramp(t, 0.0, 0.35)
         gape = 1 + 0.35 * slack - 0.1 * ramp(t, 0.9, 1.6)

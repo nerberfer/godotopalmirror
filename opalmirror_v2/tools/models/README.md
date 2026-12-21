@@ -18,8 +18,8 @@ Not wired into the game yet; the sprites are still what spawns.
   seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
   behind another part) get the art. Everything else gets a tile cut from the art.
 - The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
-  and its head points to -X. `burrower_rig.py` (v3) skins it on a spine of joints; the tail and coil lie BURY m under
-  the floor so only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
+  and its head points to -X. `burrower_rig.py` (v3) skins the neck on a chain of joints; under the floor it runs on
+  into a short stub (`STUB_DEPTH`, the same tube and chain, so no seam) and only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
   Sand Wave: rear up, head into the sand at 1.2 s), `burrow`, `erupt`, `die`.
 
 # Spore Puffer (Grotto, floors 3-4)
