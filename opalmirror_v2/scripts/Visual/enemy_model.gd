@@ -109,6 +109,7 @@ var _wake_t := 0.0
 @export var ground_parts: Array[String] = []
 var _ground: Array = []          # [original, copy]
 var _ground_nudge := Vector3.ZERO
+var _mound_size := Vector2.ONE   # "swallow": the heap's half-length and half-width over the body (m)
 var _old_heaps: Array = []       # ground parts kept through the death clip, shrunk away under the swallow heap
 
 ## Recoil spring: tip in radians (world x/z), stiffness and damping (about 0.35 of critical: one overshoot, then it settles).
@@ -585,9 +586,13 @@ func _begin_end() -> void:
 		Sfx.play_at("burrow", global_position)
 		# no dust (Drayton, Dec 20 2026: the burrow's particles and rings should go): a heap of sand churns
 		# over the hole as it's pulled under, then settles flat
+		# it covers the whole body lying on the floor, not just its base (Drayton, Dec 21 2026)
 		_mound = _make_mound()
 		get_parent().add_child(_mound)
-		_mound.global_position = Vector3(global_position.x, _floor_y - 0.02, global_position.z) + _knock
+		var fp := _footprint()
+		_mound.global_position = Vector3(fp[0].x, _floor_y - 0.02, fp[0].y)
+		_mound.rotation.y = fp[1]
+		_mound_size = fp[2]
 		_mound.scale = Vector3(0.01, 0.01, 0.01)
 
 
@@ -762,12 +767,10 @@ func _swallow_step(delta: float) -> void:
 	var depth := _box.size.y * global_basis.get_scale().y + 0.3
 	var base := Vector3(_death_base.x, _floor_y, _death_base.z) + _knock
 	global_position = base + Vector3.DOWN * depth * u * u
-	rotate_y(delta * 1.5 * u)                          # dragged round in the swirl
 	var shake := 0.03 * (1.0 - u)
 	position += Vector3(randf_range(-shake, shake), 0.0, randf_range(-shake, shake))
 	if _mound:
-		var r := clampf(_radius() * 0.6, 0.6, 1.3)
-		var grow := clampf(u / 0.35, 0.0, 1.0)
+		var grow := clampf(u / 0.15, 0.0, 1.0)            # up round the body before it sinks far
 		var flat := clampf((u - 0.6) / 0.4, 0.0, 1.0)
 		# the sand drains in toward the hole (ripples running inward), then settles flat
 		SandHeap.set_churn(_mound, grow * (1.0 - flat))
@@ -776,11 +779,73 @@ func _swallow_step(delta: float) -> void:
 			if is_instance_valid(h):
 				(h as Node3D).scale = Vector3.ONE * maxf(1.0 - grow, 0.001)
 				(h as Node3D).visible = grow < 1.0
-		_mound.scale = Vector3(r * (0.5 + 0.5 * grow), maxf(0.4 * r * grow * (1.0 - flat * flat), 0.001), r * (0.5 + 0.5 * grow))
+		var h := 0.4 * clampf(_mound_size.y, 0.6, 1.3)
+		_mound.scale = Vector3(_mound_size.x * (0.6 + 0.4 * grow), maxf(h * grow * (1.0 - flat * flat), 0.001),
+				_mound_size.y * (0.6 + 0.4 * grow))
 	if u >= 1.0:
 		if _mound:
 			_mound.queue_free()
 		queue_free()
+
+
+## Where the body lies on the floor, seen from above: [centre (x, z), yaw that turns the heap's x along its
+## length, Vector2(half-length, half-width) with a margin]. From the skeleton's bones (a skinned mesh's own
+## box is its rest pose) and rigid meshes' boxes, only what's near the floor (the buried coil doesn't count).
+func _footprint() -> Array:
+	var pts: Array[Vector2] = []
+	var lo := _floor_y - 0.4
+	var hi := _floor_y + 1.6
+	for sk in find_children("*", "Skeleton3D", true, false):
+		var k := sk as Skeleton3D
+		for i in k.get_bone_count():
+			var w := k.global_transform * k.get_bone_global_pose(i).origin
+			if w.y > lo and w.y < hi:
+				pts.append(Vector2(w.x, w.z))
+	for m in find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.skin != null or mi.mesh == null or mi in _old_heaps \
+				or mi.get_parent() in _old_heaps:
+			continue
+		var b := mi.global_transform * mi.get_aabb()
+		for c in 8:
+			var w := b.get_endpoint(c)
+			if w.y > lo and w.y < hi:
+				pts.append(Vector2(w.x, w.z))
+	var here := Vector2(global_position.x, global_position.z)
+	if pts.size() < 3:
+		var r := clampf(_radius() * 0.6, 0.6, 1.3)
+		return [here, 0.0, Vector2(r, r)]
+	var mid := Vector2.ZERO
+	for q in pts:
+		mid += q
+	mid /= pts.size()
+	# the long way along the body: the main axis of the points' spread
+	var sxx := 0.0
+	var szz := 0.0
+	var sxz := 0.0
+	for q in pts:
+		var d := q - mid
+		sxx += d.x * d.x
+		szz += d.y * d.y
+		sxz += d.x * d.y
+	var ang := 0.5 * atan2(2.0 * sxz, sxx - szz)
+	var ax := Vector2(cos(ang), sin(ang))
+	var ay := Vector2(-ax.y, ax.x)
+	var a0 := INF
+	var a1 := -INF
+	var b0 := INF
+	var b1 := -INF
+	for q in pts:
+		var d := q - mid
+		a0 = minf(a0, d.dot(ax))
+		a1 = maxf(a1, d.dot(ax))
+		b0 = minf(b0, d.dot(ay))
+		b1 = maxf(b1, d.dot(ay))
+	var centre := mid + ax * (a0 + a1) * 0.5 + ay * (b0 + b1) * 0.5
+	var size := Vector2((a1 - a0) * 0.5 + 0.35, (b1 - b0) * 0.5 + 0.35)
+	size.y = clampf(size.y, 0.6, maxf(size.x, 0.6))
+	# world x along ax: a yaw of -ang turns local +x onto (cos ang, 0, sin ang)
+	return [centre, -ang, size]
 
 
 ## "spores" and "blood": the swollen body bursts.

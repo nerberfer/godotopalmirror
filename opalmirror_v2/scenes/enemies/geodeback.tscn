@@ -16,9 +16,9 @@
 [ext_resource type="PackedScene" path="res://assets/models/enemies/geodeback.glb" id="m_glb"]
 [ext_resource type="Script" path="res://scripts/Enemies/plate_shell.gd" id="ps"]
 
-[sub_resource type="CapsuleShape3D" id="Capsule_body"]
-radius = 1.1
+[sub_resource type="CylinderShape3D" id="Cyl_body"]
 height = 2.4
+radius = 1.2
 
 [node name="Geodeback" type="CharacterBody3D"]
 collision_layer = 4
@@ -36,14 +36,14 @@ knockback_resist = 0.75
 shard_drop = Vector2i(4, 7)
 potion_chance = 0.35
 body_height = 2.4
-body_radius = 1.15
+body_radius = 1.35
 shadow_size = 1.9
 anims = {"walk": [0, 7, 5.0], "stomp": [8, 11, 1.0, false], "withdraw": [12, 13, 1.0, false], "spin": [14, 16, 14.0], "roar": [17, 19, 1.0, false], "emerge": [12, 13, 1.0, false]}
 idle_anim = "walk"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
-shape = SubResource("Capsule_body")
+shape = SubResource("Cyl_body")
 
 [node name="Sprite" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.59, 0)

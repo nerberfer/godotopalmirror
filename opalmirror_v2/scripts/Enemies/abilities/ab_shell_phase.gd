@@ -62,7 +62,7 @@ var _death_clip := ""
 var _kind := 0                    # Ring.LOW / HIGH / WALL
 var _bag: Array[int] = []
 const TELL_FLOOR := 0.08          # the WALL crack's lift off the floor (the pit's floor isn't quite flat)
-const TELL_OUT := 0.7             # the wind-up's marker and particles sit this far outside body_radius (clear of the shell's spikes and crystals)
+const TELL_OUT := 0.35            # the wind-up's marker and particles sit this far outside body_radius (clear of the shell's spikes and crystals)
 var _tell: MeshInstance3D = null  # the wind-up's marker (HIGH: a band at head height, WALL: a crack on the floor)
 var _tell_mat: StandardMaterial3D
 var _fx_t := 0.0
