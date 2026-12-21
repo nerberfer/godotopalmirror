@@ -839,6 +839,7 @@ func _build_hud() -> void:
 
 	# floor | mirror | clear time vs par, with the par track (top-centre)
 	_floor_bar = FloorBar.new()
+	_floor_bar.beside = _hp_label
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
 	# a floor boss's name, health and shell plates, under it once the boss fights

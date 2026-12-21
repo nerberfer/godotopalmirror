@@ -30,6 +30,7 @@ var par := 0.0
 var silver := 1.5
 var tier := ""             # set once cleared: the time is final
 var bonus := 0.0           # seconds added to both deadlines (the vault)
+var beside: Control        # the health numbers on its left: a long bar moves over for them
 var _flash_until := 0      # msec: show "+0:30" until then
 var _tx: Dictionary = {}
 
@@ -127,7 +128,10 @@ func refresh() -> void:
 	var want := Vector2(w, TRACK_Y + 3 if not sandbox else H)
 	custom_minimum_size = want
 	size = want
-	position = Vector2(floorf((get_parent_area_size().x - want.x) * 0.5), 4)
+	var x := (get_parent_area_size().x - want.x) * 0.5
+	if beside:                                 # centred, but never over the health numbers
+		x = maxf(x, beside.get_global_rect().end.x - (get_parent() as Control).global_position.x + GAP)
+	position = Vector2(floorf(x), 4)
 	queue_redraw()
 
 
