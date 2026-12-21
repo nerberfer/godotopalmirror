@@ -445,6 +445,9 @@ func _start_death() -> void:
 		if death_end == "swallow":
 			_old_heaps.append(g[0])
 	_ground.clear()
+	var coil_dirt := part("DirtCoil")
+	if coil_dirt:
+		coil_dirt.visible = false                     # the Burrower's swallow heap is its sand now: no dirt ring by the coil
 	var floor_y: float = (enemy.call("floor_point") as Vector3).y if enemy.has_method("floor_point") else enemy.global_position.y
 	var dir := _blow
 	if dir == Vector3.ZERO and enemy.has_method("direction_to_player"):
