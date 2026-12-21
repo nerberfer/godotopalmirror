@@ -80,16 +80,21 @@ def zf(x, y):
     return float(bow(x, y, W_HALF)) + T_FACE
 
 
-# ------------------------------------------------------------------ the inside, in the hands' style
-FINE = 960.0                 # texels per metre on the inside, as on the hands
+# ------------------------------------------------------------------ body, inside and rim, in the hands' style
+# (Drayton, Dec 21 2026: the back and rim should match the fittings and gloves.) The shield's outline is the sprite's,
+# smoothed; the front still shows the face sprite's pixels, but everything is real geometry: boards, plates, ribs,
+# facets and a swept rim, each bevelled and outlined, with the hands' soft, finely drawn textures (fine_*, filtered).
+FINE = 960.0                 # texels per metre, as on the hands
 GRIP_X = 0.085               # the grip's posts, either side of the middle
 STRAP_Y = (GRIP_Y, (30.24 - 44.5) * PX)   # the two straps (rows 22-27 and 42-47 of the back sprites)
 STRAP_X = 0.16               # each strap's half length
 STRAP_W = 6 * PX             # its width
+INSET = 0.013                # the inside's boards and plates stop this far in from the edge
+BACK_H = {'oak': 0.0055, 'iron': 0.0035, 'hide': 0.0035, 'crystal': 0.0055}   # what the straps lie on
 
 
 class _Fine:
-    """Sets glb_kit's texel density to FINE while the inside is built (tube/ptri UVs use it)."""
+    """Sets glb_kit's texel density to FINE while these parts are built (tube/ptri UVs use it)."""
     def __enter__(self):
         self.old = glb_kit.PX_PER_M; glb_kit.PX_PER_M = FINE
     def __exit__(self, *a):
@@ -101,108 +106,244 @@ def zb(x, y):
     return float(bow(x, y, W_HALF)) - T_FACE
 
 
-def _edge_dist(mask, steps=12):
-    """Distance in sprite px from each opaque pixel to the outline (city-block, good enough for shading)."""
-    d = np.zeros(mask.shape); cur = mask.copy()
-    for k in range(steps):
-        d += cur
-        p = np.pad(cur, 1)
-        cur = cur & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
-    return d
-
-
-def _fine_field(img):
-    """The face's shape at texture resolution: (x, y) in metres for each texel, the edge distance (px, smooth)."""
-    a = np.asarray(img)[:, :, 3] > 100
-    H, W = a.shape
-    tw, th = int(round(W * PX * FINE)), int(round(H * PX * FINE))
-    d = Image.fromarray((np.clip(_edge_dist(a), 0, 12) * 20).astype(np.uint8)).resize((tw, th), Image.BILINEAR)
-    d = np.asarray(d, float) / 20.0
-    jj, ii = np.mgrid[0:th, 0:tw] + 0.5
-    xs = (ii / tw * W - W / 2.0) * PX
-    ys = (H * 0.42 - jj / th * H) * PX
-    return xs, ys, d, (tw, th)
-
-
-def _inside_tex(face, img):
-    """The painted inside of a face, in the hands' manner: soft noise ramps and grain, darker toward the rim."""
-    xs, ys, d, (tw, th) = _fine_field(img)
-    seed = {'oak': 61, 'iron': 62, 'hide': 63, 'crystal': 64}[face]
-    rng = np.random.default_rng(seed)
-    if face == 'oak':
-        # vertical planks: wavy grain streaks, each board its own tone, dark seams and a few knots
-        n = HR._fbm(th, tw, seed, feat=10, aniso=(0.25, 6.0))
-        board = np.floor((xs + 0.4) / 0.092).astype(int)
-        tone = np.array([0.92, 1.04, 0.97, 1.08, 0.9, 1.0, 1.05, 0.95, 1.0])[board % 9]
-        col = HR._ramp(n, ['#2a1a12', '#3e281a', '#4e3220', '#5e3e28']) * tone[..., None]
-        fx = ((xs + 0.4) / 0.092) % 1.0
-        seam = np.clip(1 - np.minimum(fx, 1 - fx) * 0.092 / 0.0035, 0, 1)
-        col = col * (1 - 0.75 * seam[..., None])
-        for _ in range(4):
-            kx, ky = rng.uniform(-0.2, 0.2), rng.uniform(-0.25, 0.2)
-            r = np.hypot((xs - kx) * 1.6, ys - ky)
-            k = np.clip(1 - r / 0.014, 0, 1) ** 0.7
-            ring = 0.5 + 0.5 * np.cos(r * 900)
-            col = col * (1 - k[..., None] * (0.5 + 0.2 * ring[..., None]))
-        rough, metal = 0.85, 0.0
-    elif face == 'iron':
-        n = HR._fbm(th, tw, seed, feat=14, aniso=(0.35, 4.0))
-        col = HR._ramp(n, ['#24262e', '#30323c', '#3c3e4a', '#4a4c58'])
-        g = HR._fbm(th, tw, seed + 3, feat=16)
-        k = np.clip((g - 0.7) / 0.2, 0, 1)[..., None] * 0.6               # rust and grime blotches
-        col = col * (1 - k) + HR.hexc('#3a2a22') * k
-        for _ in range(26):                                                # fine bright scratches
-            y0, x0 = rng.integers(0, th), rng.integers(0, tw); L = rng.integers(10, 30); sl = rng.uniform(-0.4, 0.4)
-            for i in range(L):
-                yy, xx = int(y0 + i * sl) % th, (x0 + i) % tw
-                col[yy, xx] = col[yy, xx] * 0.5 + HR.hexc('#7a7e8c') * 0.5
-        rough, metal = 0.5, 0.6
-    elif face == 'hide':
-        # rawhide stretched over a frame: mottled, darker in creases, laced round the edge
-        n = HR._fbm(th, tw, seed, feat=12)
-        col = HR._ramp(n, ['#3a2618', '#4a3020', '#5a3c26', '#6a4a30'])
-        cr = HR._fbm(th, tw, seed + 7, feat=5)
-        crease = np.clip(1 - np.abs(cr - 0.5) / 0.03, 0, 1)
-        col = col * (1 - 0.3 * crease[..., None])
-        lace = np.clip(1 - np.abs(d - 1.6) / 0.45, 0, 1)                   # lacing 1.6 sprite px inside the edge
-        along = (np.arctan2(ys + 0.05, xs) * 26) % 1.0
-        stitch = lace * (along < 0.55)
-        col = col * (1 - stitch[..., None]) + HR.hexc('#c8b48a') * stitch[..., None] * 0.85
-        rough, metal = 0.9, 0.0
-    else:   # crystal: deep blue glassy slab, its facet ridges as the sprite has them (a centre line and a chevron)
-        n = HR._fbm(th, tw, seed, feat=18)
-        col = HR._ramp(n, ['#14244a', '#1c3264', '#28447e', '#365a9a'])
-        side = np.where(xs < 0, 0.85, 1.05)
-        col = col * side[..., None]
-        ridge = np.minimum(np.abs(xs), np.abs(ys - (-0.06 + 0.35 * np.abs(xs))))
-        r = np.clip(1 - ridge / 0.004, 0, 1)
-        col = col * (1 - r[..., None]) + HR.hexc('#8ab4e8') * r[..., None]
-        vein = np.clip(1 - np.abs(HR._fbm(th, tw, seed + 9, feat=8) - 0.5) / 0.015, 0, 1) * 0.35
-        col = col * (1 - vein[..., None]) + HR.hexc('#a8d0f8') * vein[..., None]
-        rough, metal = 0.3, 0.2
-    # the rim's shadow, a dark worn border (as the sprite's back had) and a little wear on everything
-    shade = 0.62 + 0.38 * np.clip(d / 4.0, 0, 1)
-    col = col * shade[..., None]
-    border = np.clip((1.45 - d) / 0.3, 0, 1)[..., None]
-    col = col * (1 - border) + HR.hexc('#140e0c') * border
-    col = HR._grain(col, seed, 3)
-    return Material('fine_inside_' + face, to_img(col.astype(np.uint8)), rough=rough, metal=metal)
-
-
-def _inside(mesh, mat, img):
-    """The inside surface: each opaque pixel's back face (as before), UV'd onto the fine painted texture."""
-    a = np.asarray(img)[:, :, 3] > 100
+# ---- 2D helpers (polygons counter-clockwise as seen from the front, x right, y up, metres)
+def _outline():
+    """The face sprites' shape (all four share it) as a smooth convex polygon: the pixel staircase, rounded off."""
+    a = np.asarray(load('face_oak'))[:, :, 3] > 100
     H, W = a.shape
     cx, cy = W / 2.0, H * 0.42
-    for j in range(H):
-        for i in range(W):
-            if not a[j, i]:
-                continue
-            xs = ((i - cx) * PX, (i + 1 - cx) * PX); ys = ((cy - j) * PX, (cy - j - 1) * PX)
-            c = [(xs[0], ys[0]), (xs[1], ys[0]), (xs[1], ys[1]), (xs[0], ys[1])]
-            uv = [(i / W, j / H), ((i + 1) / W, j / H), ((i + 1) / W, (j + 1) / H), (i / W, (j + 1) / H)]
-            B = [np.array([x, y, zb(x, y)]) for x, y in c]
-            mesh.quad(mat, B[0], B[1], B[2], B[3], uv[0], uv[1], uv[2], uv[3])
+    rows = [j for j in range(H) if a[j].any()]
+    left, right = [], []
+    for j in rows:
+        xs = np.nonzero(a[j])[0]
+        for yy in (j, j + 1):
+            left.append(((xs.min() - cx) * PX, (cy - yy) * PX))
+            right.append(((xs.max() + 1 - cx) * PX, (cy - yy) * PX))
+    poly = np.array(left[::-1][:0] + left + right[::-1])     # down the left, up the right
+    # (down the left side, up the right: counter-clockwise seen from the front)
+    for _ in range(4):                                        # Chaikin: cut every corner
+        q = np.roll(poly, -1, 0)
+        poly = np.stack([0.75 * poly + 0.25 * q, 0.25 * poly + 0.75 * q], 1).reshape(-1, 2)
+    seg = np.linalg.norm(np.roll(poly, -1, 0) - poly, axis=1)
+    L = np.r_[0, np.cumsum(seg)]
+    t = np.linspace(0, L[-1], int(L[-1] / 0.008), endpoint=False)  # even spacing round it
+    closed = np.vstack([poly, poly[:1]])
+    poly = np.c_[np.interp(t, L, closed[:, 0]), np.interp(t, L, closed[:, 1])]
+    for _ in range(40):                                       # relax the leftover ripple of the pixel steps
+        poly = 0.5 * poly + 0.25 * (np.roll(poly, 1, 0) + np.roll(poly, -1, 0))
+    return poly
+
+
+def _resample(poly, step):
+    out = []
+    n = len(poly)
+    for k in range(n):
+        p, q = np.asarray(poly[k], float), np.asarray(poly[(k + 1) % n], float)
+        L = np.linalg.norm(q - p)
+        if L < 1e-9:
+            continue
+        m = max(1, int(math.ceil(L / step)))
+        for t in range(m):
+            out.append(p + (q - p) * t / m)
+    return np.array(out)
+
+
+def _spaced(poly, step):
+    """Points evenly spaced `step` apart round a closed polygon."""
+    closed = np.vstack([poly, poly[:1]])
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))]
+    t = np.linspace(0, L[-1], max(3, int(round(L[-1] / step))), endpoint=False)
+    return np.c_[np.interp(t, L, closed[:, 0]), np.interp(t, L, closed[:, 1])]
+
+
+def _normals(poly):
+    """Outward unit normals at each vertex (counter-clockwise polygon)."""
+    prv, nxt = np.roll(poly, 1, 0), np.roll(poly, -1, 0)
+    t = nxt - prv
+    t /= np.linalg.norm(t, axis=1)[:, None] + 1e-12
+    return np.c_[t[:, 1], -t[:, 0]]
+
+
+def _offset(poly, d):
+    """Grow (d > 0) or shrink (d < 0) a convex polygon, mitred."""
+    n = len(poly)
+    out = []
+    for k in range(n):
+        p, a_, b_ = poly[k], poly[k - 1], poly[(k + 1) % n]
+        e1 = p - a_; e1 /= np.linalg.norm(e1) + 1e-12
+        e2 = b_ - p; e2 /= np.linalg.norm(e2) + 1e-12
+        n1, n2 = np.array([e1[1], -e1[0]]), np.array([e2[1], -e2[0]])
+        m = n1 + n2; m /= np.linalg.norm(m) + 1e-12
+        out.append(p + m * d / max(0.3, float(m @ n1)))
+    return np.array(out)
+
+
+def _clip(poly, a, b, c):
+    """Keep the part of a convex polygon where a*x + b*y + c >= 0."""
+    out = []
+    n = len(poly)
+    for k in range(n):
+        p, q = poly[k], poly[(k + 1) % n]
+        fp, fq = a * p[0] + b * p[1] + c, a * q[0] + b * q[1] + c
+        if fp >= 0:
+            out.append(p)
+        if (fp >= 0) != (fq >= 0):
+            out.append(p + (q - p) * fp / (fp - fq))
+    return np.array(out)
+
+
+def _box2(poly, x0, x1, y0, y1):
+    for a_, b_, c_ in ((1, 0, -x0), (-1, 0, x1), (0, 1, -y0), (0, -1, y1)):
+        if len(poly) < 3:
+            return poly
+        poly = _clip(poly, a_, b_, c_)
+    return poly
+
+
+# ---- 3D builders
+def _face_tri(mesh, mat, a, b, c, ua, ub, uc, want):
+    """A triangle turned to face `want` (so the winding never has to be worked out by hand)."""
+    a, b, c = (np.asarray(p, float) for p in (a, b, c))
+    if np.cross(b - a, c - a) @ np.asarray(want, float) < 0:
+        b, c, ub, uc = c, b, uc, ub
+    mesh.tri(mat, a, b, c, ua, ub, uc)
+
+
+def _face_quad(mesh, mat, a, b, c, d, ua, ub, uc, ud, want):
+    _face_tri(mesh, mat, a, b, c, ua, ub, uc, want)
+    _face_tri(mesh, mat, a, c, d, ua, uc, ud, want)
+
+
+def _plate(top, side, tmat, smat, poly, base, h, bevel=0.0015, tilt=None, rings=6):
+    """A raised piece on the inside (a board, plate, rib or facet): its top follows the bow (plus tilt(x, y), metres,
+    if given) h above `base`, a chamfer `bevel` wide, sides down to base. Toward the viewer is -z."""
+    poly = _resample(np.asarray(poly, float), 0.012)
+    if len(poly) < 3:
+        return
+    inner = _offset(poly, -bevel)
+    tl = (lambda x, y: 0.0) if tilt is None else tilt
+    Z = lambda q, hh: np.array([q[0], q[1], zb(q[0], q[1]) - base - hh - tl(q[0], q[1])])
+    uv = lambda q: (q[0] * FINE / tmat.tw, -q[1] * FINE / tmat.th)
+    c = inner.mean(0)
+    lv = [c + (inner - c) * k / rings for k in range(rings + 1)]
+    for r in range(rings):
+        A, B = lv[r], lv[r + 1]
+        for k in range(len(inner)):
+            k2 = (k + 1) % len(inner)
+            if r == 0:
+                _face_tri(top, tmat, Z(c, h), Z(B[k], h), Z(B[k2], h), uv(c), uv(B[k]), uv(B[k2]), (0, 0, -1))
+            else:
+                _face_quad(top, tmat, Z(A[k], h), Z(A[k2], h), Z(B[k2], h), Z(B[k], h),
+                           uv(A[k]), uv(A[k2]), uv(B[k2]), uv(B[k]), (0, 0, -1))
+    nrm = _normals(poly)
+    hb = max(0.0, h - bevel * 0.8)
+    L = 0.0
+    for k in range(len(poly)):
+        k2 = (k + 1) % len(poly)
+        want = np.r_[nrm[k] + nrm[k2], 0.0]
+        l2 = L + np.linalg.norm(poly[k2] - poly[k])
+        u0, u1 = L * FINE / smat.tw, l2 * FINE / smat.tw
+        _face_quad(top, tmat, Z(inner[k], h), Z(inner[k2], h), Z(poly[k2], hb), Z(poly[k], hb),
+                   uv(inner[k]), uv(inner[k2]), uv(poly[k2]), uv(poly[k]), want + np.array([0, 0, -1.0]))
+        _face_quad(side, smat, Z(poly[k], hb), Z(poly[k2], hb), Z(poly[k2], 0), Z(poly[k], 0),
+                   (u0, 0), (u1, 0), (u1, hb * FINE / smat.th), (u0, hb * FINE / smat.th), want)
+        L = l2
+
+
+def _wood(name, seed, cols, across=False):
+    """Board wood like the hands' leather: soft grain streaks along the board, fine grain, a few dark pores."""
+    n = 16 * HR.HI
+    t = HR._fbm(n, n, seed, feat=HR.HI * 1.2, aniso=(6.0, 0.25) if across else (0.25, 6.0))
+    a = HR._ramp(t, cols)
+    rng = np.random.default_rng(seed)
+    for _ in range(30):                                       # pores: short dark ticks along the grain
+        y0, x0 = rng.integers(0, n, 2); L = rng.integers(3, 9)
+        for i in range(L):
+            yy, xx = (y0, (x0 + i) % n) if across else ((y0 + i) % n, x0)
+            a[yy, xx] = a[yy, xx] * 0.72
+    return Material(name, to_img(HR._grain(a, seed, 3).astype(np.uint8)), rough=0.85)
+
+
+def _inside_parts(face, top, side):
+    """The modelled inside of each face, on the dark body behind it (which shows in the gaps)."""
+    poly = _offset(OUTLINE, -INSET)
+    if face == 'oak':
+        boards = [_wood('fine_oak_%d' % k, 61 + k, c) for k, c in enumerate((
+            ['#3a2618', '#4a3020', '#5a3c28'], ['#402a1a', '#523622', '#62442c'], ['#36241a', '#46301e', '#563a26']))]
+        end = _wood('fine_oak_end', 64, ['#2a1a12', '#3a2618'])
+        batten = _wood('fine_oak_batten', 65, ['#2e1e14', '#3e2a1c', '#4a3222'], across=True)
+        iron = HR._steel('fine_nail', 66, size=8, light='#8a8e9c', mid='#6e7282', dark='#50525e')
+        w, gap = 0.092, 0.003
+        k = 0
+        for x0 in np.arange(-0.32, 0.32, w):
+            b = _box2(poly, x0 + gap / 2, x0 + w - gap / 2, -1, 1)
+            if len(b) >= 3:
+                _plate(top, side, boards[k % 3], end, b, 0.0, BACK_H[face], bevel=0.002)
+            k += 1
+        for by in (0.17, -0.155):                               # two battens across the boards, nailed
+            b = _box2(_offset(OUTLINE, -0.03), -1, 1, by - 0.022, by + 0.022)
+            _plate(top, side, batten, end, b, BACK_H[face], 0.006, bevel=0.0025)
+            xs = b[:, 0]
+            for nx in np.linspace(xs.min() + 0.02, xs.max() - 0.02, 5):
+                _rivet(top, iron, nx, by, BACK_H[face] + 0.006, r=0.004, h=0.0025)
+    elif face == 'iron':
+        plate = HR._steel('fine_iron_plate', 67, light='#7c808e', mid='#5e6270', dark='#40424e')
+        rib = HR._steel('fine_iron_rib', 68)
+        iron = HR._steel('fine_iron_rivet', 69, size=8)
+        _plate(top, side, plate, plate, poly, 0.0, BACK_H[face], bevel=0.003)
+        ry = 0.1                                                # the cross, as the sprite's back has it
+        hz = _box2(_offset(OUTLINE, -0.025), -1, 1, ry - 0.011, ry + 0.011)
+        _plate(top, side, rib, rib, hz, BACK_H[face], 0.004, bevel=0.002)
+        y_top, y_bot = OUTLINE[:, 1].max() - 0.025, OUTLINE[:, 1].min() + 0.05
+        cuts = sorted([y_top, ry + 0.011, ry - 0.011, STRAP_Y[0] + STRAP_W / 2 + 0.006, STRAP_Y[0] - STRAP_W / 2 - 0.006,
+                       STRAP_Y[1] + STRAP_W / 2 + 0.006, STRAP_Y[1] - STRAP_W / 2 - 0.006, y_bot], reverse=True)
+        for y1, y0 in zip(cuts[::2], cuts[1::2]):                # the upright, broken where the cross and straps run
+            if y1 - y0 > 0.012:
+                _plate(top, side, rib, rib, _box2(poly, -0.011, 0.011, y0, y1), BACK_H[face], 0.004, bevel=0.002)
+        for q in _spaced(_offset(OUTLINE, -0.026), 0.07):
+            _rivet(top, iron, q[0], q[1], BACK_H[face], r=0.0045, h=0.003)
+    elif face == 'hide':
+        hide = HR._mat('fine_rawhide', ['#5a3c26', '#6a4a30', '#7a5638', '#4e3420'], [30, 35, 20, 15], 70, size=16,
+                       cluster=2, rough=0.85)
+        lace = HR._mat('fine_lace', ['#c8b48a', '#a89470'], [60, 40], 71, size=4)
+        _plate(top, side, hide, hide, poly, 0.0, BACK_H[face], bevel=0.004)
+        # lacing over the edge: a stitch from the hide's border out round the shield's edge every 2.6 cm
+        ring = _spaced(poly, 0.026)
+        nr = _normals(ring)
+        for q, nv in zip(ring, nr):
+            a_ = (q[0] - nv[0] * 0.006, q[1] - nv[1] * 0.006)
+            b_ = (q[0] + nv[0] * (INSET + 0.002), q[1] + nv[1] * (INSET + 0.002))
+            top.tube(lace, [(a_[0], a_[1], zb(*a_) - BACK_H[face] - 0.0012),
+                            ((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2, zb(*b_) - 0.0025),
+                            (b_[0], b_[1], zb(*b_) + 0.002)], [0.0018] * 3, sides=4)
+    else:   # crystal: four facets meeting on a centre ridge and a chevron, as on the sprite
+        mats = [HR._mat('fine_crystal_%d' % k, c, [35, 35, 30], 72 + k, size=16, cluster=3, rough=0.25, metal=0.3)
+                for k, c in enumerate((['#28447e', '#365a9a', '#4a6eb0'], ['#1c3264', '#28447e', '#30508e'],
+                                       ['#20386e', '#2c4a86', '#3a5c9e'], ['#162a56', '#1e3668', '#28447e']))]
+        edge = HR._mat('fine_crystal_edge', ['#8ab4e8', '#a8d0f8'], [60, 40], 76, size=4, rough=0.2,
+                       emissive=(0.12, 0.2, 0.32), emissive_tex=True)
+        H = BACK_H[face]
+        # each facet rises toward the ridge and the chevron, so the four catch the light differently
+        def tilt(x, y, up):
+            return (0.0 - 0.006 * min(1.0, abs(x) / 0.2)) + (0.0 if up else -0.0015)
+        g = 0.0025
+        for sx in (-1, 1):
+            half = _clip(poly, sx, 0, -g)
+            # chevron line y = -0.06 + 0.35|x|: above it the upper facet, below the lower
+            upper = _clip(half, -0.35 * sx, 1, 0.06 - g)
+            lower = _clip(half, 0.35 * sx, -1, -0.06 - g)
+            for part, up, m in ((upper, True, mats[0 if sx < 0 else 1]), (lower, False, mats[2 if sx < 0 else 3])):
+                if len(part) >= 3:
+                    _plate(top, side, m, edge, part, 0.0, H, bevel=0.0025,
+                           tilt=lambda x, y, up=up: tilt(x, y, up))
+    return poly
+
+
+def _rivet(mesh, mat, x, y, lift, r=0.0065, h=0.0045):
+    """A domed rivet head standing on the inside."""
+    m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = (1, 0, 0), (0, 0, -1), (0, 1, 0), (x, y, zb(x, y) - lift)
+    prof = [(r, 0.0)] + [(r * math.cos(t), h * math.sin(t)) for t in np.linspace(0.3, math.pi / 2 * 0.95, 4)]
+    mesh.lathe(mat, prof, 8, m, cap_bottom=False, top_peak=(0, h, 0))
 
 
 def _ribbon(mesh, mat, x0, x1, y, w, lift, thick, n=14, edge=None):
@@ -256,26 +397,95 @@ def _stitched_leather(name, seed, base, dark, w_m, l_m):
     return Material(name, to_img(HR._grain(a, seed, 3).astype(np.uint8)), rough=0.8)
 
 
-def _rivet(mesh, mat, x, y, lift, r=0.0065, h=0.0045):
-    """A domed rivet head standing on the inside."""
-    m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = (1, 0, 0), (0, 0, -1), (0, 1, 0), (x, y, zb(x, y) - lift)
-    prof = [(r, 0.0)] + [(r * math.cos(t), h * math.sin(t)) for t in np.linspace(0.3, math.pi / 2 * 0.95, 4)]
-    mesh.lathe(mat, prof, 8, m, cap_bottom=False, top_peak=(0, h, 0))
+def _front_tex(img):
+    """The face sprite with its see-through pixels filled from their neighbours (the smooth outline cuts across the
+    staircase, so a texel just outside the drawing can show)."""
+    a = np.asarray(img).copy()
+    on = a[:, :, 3] > 100
+    for _ in range(3):
+        p = np.pad(a, ((1, 1), (1, 1), (0, 0))); po = np.pad(on, 1)
+        for dj, di in ((0, 1), (2, 1), (1, 0), (1, 2)):
+            take = ~on & po[dj:dj + on.shape[0], di:di + on.shape[1]]
+            a[take] = p[dj:dj + on.shape[0], di:di + on.shape[1]][take]
+            on = on | take
+    a[:, :, 3] = 255
+    return Image.fromarray(a)
+
+
+OUTLINE = _outline()
+
+
+EDGE_COLS = {'oak': ['#2a1a12', '#3a2618', '#46301e'], 'iron': ['#40424e', '#5e6270', '#6e7282'],
+             'hide': ['#4e3420', '#5a3c26', '#6a4a30'], 'crystal': ['#1c3264', '#28447e', '#365a9a']}
 
 
 def face_part(face):
-    """The body of the shield (front art and edges as sprite blocks), its inside drawn like the hands, and the
-    fittings on the inside: the hand grip on the upper strap, a quilted arm pad under the lower strap."""
+    """The body of the shield: the face sprite on a smooth bowed front, a bevelled edge all round, the modelled
+    inside, and the fittings: the hand grip on the upper strap, a quilted arm pad under the lower strap."""
     face_img = load('face_' + face)
-    f_m = Material('shield_face_' + face, face_img, rough=0.8)
-    body = Mesh('Face')
-    extrude(body, f_m, face_img, lambda x, y: bow(x, y, W_HALF) + T_FACE, lambda x, y: bow(x, y, W_HALF) - T_FACE)
-    inside = Mesh('Inside')
+    W, H = face_img.size
+    f_m = Material('shield_face_' + face, _front_tex(face_img), rough=0.8)
+    # front, edge and the dark inside are one closed shell, so its outline hull is a proper one (an open sheet's
+    # hull showed through the inside as dark patches)
+    front = edge = inside = Mesh('Face')
+    parts = Mesh('InsideParts')
     fit = Mesh('Fittings', outline=0.003)
+    o = OUTLINE
+    # the front: a fan from the middle to the outline, in rings, UV'd straight onto the sprite
+    fuv = lambda q: (q[0] / PX / W + 0.5, (H * 0.42 - q[1] / PX) / H)
+    cen = np.array([0.0, o[:, 1].mean()])
+    R = 12
+    lv = [cen + (o - cen) * k / R for k in range(R + 1)]
+    F = lambda q: np.array([q[0], q[1], zf(q[0], q[1])])
+    for r in range(R):
+        A, B = lv[r], lv[r + 1]
+        for k in range(len(o)):
+            k2 = (k + 1) % len(o)
+            if r == 0:
+                _face_tri(front, f_m, F(cen), F(B[k]), F(B[k2]), fuv(cen), fuv(B[k]), fuv(B[k2]), (0, 0, 1))
+            else:
+                _face_quad(front, f_m, F(A[k]), F(A[k2]), F(B[k2]), F(B[k]), fuv(A[k]), fuv(A[k2]), fuv(B[k2]),
+                           fuv(B[k]), (0, 0, 1))
     with _Fine():
-        _inside(inside, _inside_tex(face, face_img), face_img)
+        side_m = HR._mat('fine_edge_' + face, EDGE_COLS[face], [30, 40, 30], 60, size=8, rough=0.7,
+                         metal=0.5 if face == 'iron' else 0.0)
+        base_m = HR._mat('fine_inside_' + face, ['#140e0c', '#1c1410'], [60, 40], 59, size=8, rough=0.95)
+        # the edge: straight round from the front, then a chamfer onto the back
+        nrm = _normals(o)
+        ch = _offset(o, -0.004)
+        L = 0.0
+        for k in range(len(o)):
+            k2 = (k + 1) % len(o)
+            l2 = L + np.linalg.norm(o[k2] - o[k])
+            u0, u1 = L * FINE / side_m.tw, l2 * FINE / side_m.tw
+            want = np.r_[nrm[k] + nrm[k2], 0.0]
+            P = lambda q, z: np.array([q[0], q[1], z])
+            fz = lambda q: zf(q[0], q[1]); bz = lambda q: zb(q[0], q[1]) + 0.004
+            v = lambda z: z * FINE / side_m.th
+            _face_quad(edge, side_m, P(o[k], fz(o[k])), P(o[k2], fz(o[k2])), P(o[k2], bz(o[k2])), P(o[k], bz(o[k])),
+                       (u0, 0), (u1, 0), (u1, v(2 * T_FACE - 0.004)), (u0, v(2 * T_FACE - 0.004)), want)
+            _face_quad(edge, side_m, P(o[k], bz(o[k])), P(o[k2], bz(o[k2])), P(ch[k2], zb(*ch[k2])),
+                       P(ch[k], zb(*ch[k])), (u0, 0), (u1, 0), (u1, v(0.005)), (u0, v(0.005)), want - np.r_[0, 0, 1.0])
+            L = l2
+        # the dark body behind the inside's pieces (it shows in the gaps between them)
+        # in rings, so its flat triangles follow the bow (one big fan cut in front of the boards)
+        c2 = ch.mean(0)
+        bl = [c2 + (ch - c2) * k / R for k in range(R + 1)]
+        Bq = lambda q: np.array([q[0], q[1], zb(*q)])
+        buv = lambda q: (q[0] * FINE / base_m.tw, -q[1] * FINE / base_m.th)
+        for r in range(R):
+            A, B = bl[r], bl[r + 1]
+            for k in range(len(ch)):
+                k2 = (k + 1) % len(ch)
+                if r == 0:
+                    _face_tri(inside, base_m, Bq(c2), Bq(B[k]), Bq(B[k2]), buv(c2), buv(B[k]), buv(B[k2]), (0, 0, -1))
+                else:
+                    _face_quad(inside, base_m, Bq(A[k]), Bq(A[k2]), Bq(B[k2]), Bq(B[k]), buv(A[k]), buv(A[k2]),
+                               buv(B[k2]), buv(B[k]), (0, 0, -1))
+        _inside_parts(face, parts, parts)
+        lift = BACK_H[face]
         leather = _stitched_leather('fine_strap', 71, '#4a3226', '#2a1c16', STRAP_W, 2 * STRAP_X)
-        edge = HR._mat('fine_strap_edge', ['#2a1c16', '#34241c'], [60, 40], 72, size=4, rough=0.85)
+        sedge = HR._mat('fine_strap_edge', ['#2a1c16', '#34241c'], [60, 40], 72, size=4, rough=0.85)
         brass = HR._mat('fine_brass', ['#b8944e', '#d4b062', '#8a6c38', '#e4c478'], [45, 25, 20, 10], 14, size=8,
                         rough=0.3, metal=0.8)
         iron = HR._steel('fine_iron', 73, size=8, light='#8a8e9c', mid='#6e7282', dark='#50525e')
@@ -283,68 +493,109 @@ def face_part(face):
         pad = HR._quilt('fine_arm_pad', '#5e2224', '#3a1416', 75, size=6)
         # the two straps (enarmes), riveted at both ends with brass
         for sy in STRAP_Y:
-            _ribbon(fit, leather, -STRAP_X, STRAP_X, sy, STRAP_W, 0.0, 0.0045, edge=edge)
+            _ribbon(fit, leather, -STRAP_X, STRAP_X, sy, STRAP_W, lift, 0.0045, edge=sedge)
             for sx in (-STRAP_X + 0.014, STRAP_X - 0.014):
                 for dy in (-STRAP_W * 0.25, STRAP_W * 0.25):
-                    _rivet(fit, brass, sx, sy + dy, 0.0045, r=0.0048, h=0.0035)
+                    _rivet(fit, brass, sx, sy + dy, lift + 0.0045, r=0.0048, h=0.0035)
         # the lower strap rides on a quilted pad, where the forearm rests (the gauntlet's red gambeson)
         py = STRAP_Y[1]
-        _pillow(fit, pad, -STRAP_X + 0.02, STRAP_X - 0.02, py, STRAP_W * 2.3, 0.0045, 0.014)
-        _ribbon(fit, leather, -0.05, 0.05, py, STRAP_W, 0.017, 0.003, edge=edge)
+        _pillow(fit, pad, -STRAP_X + 0.02, STRAP_X - 0.02, py, STRAP_W * 2.3, lift + 0.0045, 0.014)
+        _ribbon(fit, leather, -0.05, 0.05, py, STRAP_W, lift + 0.017, 0.003, edge=sedge)
         bx = 0.055                                                          # its buckle and the strap's tail
-        m = np.eye(4); m[:3, 3] = (bx, py, zb(bx, py) - 0.021)
+        m = np.eye(4); m[:3, 3] = (bx, py, zb(bx, py) - lift - 0.021)
         fit.box(brass, (0.012, STRAP_W + 0.008, 0.004), m)
-        _ribbon(fit, leather, bx + 0.004, bx + 0.045, py, STRAP_W * 0.8, 0.017, 0.003, n=4, edge=edge)
+        _ribbon(fit, leather, bx + 0.004, bx + 0.045, py, STRAP_W * 0.8, lift + 0.017, 0.003, n=4, edge=sedge)
         # the hand grip: a leather-wrapped bar on two iron posts over the upper strap, brass caps at its ends
         gy, gz, gx = GRIP_Y, GRIP_Z, GRIP_X
         fit.tube(wrap, [(-gx - 0.012, gy, gz), (gx + 0.012, gy, gz)], [0.019, 0.019], sides=10)
         for sx in (-1, 1):
             x = sx * (gx + 0.012)
             fit.tube(brass, [(x, gy, gz), (x + sx * 0.008, gy, gz)], [0.021, 0.017], sides=10)
-            bz = zb(sx * gx, gy) - 0.0045
+            bz = zb(sx * gx, gy) - lift - 0.0045
             fit.tube(iron, [(sx * gx, gy, bz), (sx * gx, gy, gz)], [0.012, 0.009], sides=6)
             m = np.eye(4); m[:3, 3] = (sx * gx, gy, bz - 0.001)
             fit.box(iron, (0.03, STRAP_W + 0.004, 0.003), m)                # its foot plate on the strap
-            _rivet(fit, iron, sx * gx, gy, 0.0075, r=0.005, h=0.003)
+            _rivet(fit, iron, sx * gx, gy, lift + 0.0075, r=0.005, h=0.003)
     root = Node('ShieldFace')
-    root.add(Node('Face', body), Node('Inside', inside), Node('Fittings', fit))
+    root.add(Node('Face', front), Node('InsideParts', parts), Node('Fittings', fit))
     return root
 
 
-def _rim_inside(rim, img):
-    """The rim's inside face: worn metal in the rim's own colour, softly brushed along its length, catching light
-    along its middle and darkening to a fine dark border at both edges (so the band reads, not its pixel steps)."""
-    xs, ys, d, (tw, th) = _fine_field(img)
-    a = np.asarray(img).astype(float)
-    mean = a[a[:, :, 3] > 100][:, :3].mean(0)
-    seed = 81 + RIMS.index(rim)
-    n = HR._fbm(th, tw, seed, feat=12, aniso=(0.5, 2.0))
-    col = mean[None, None] * (0.72 + 0.5 * n)[..., None]
-    g = HR._fbm(th, tw, seed + 4, feat=14)
-    k = np.clip((g - 0.72) / 0.18, 0, 1)[..., None] * 0.5                 # grime
-    col = col * (1 - k) + mean * 0.4 * k
-    # the band's own edges: the outer edge from the distance field, the inner one where the rim's pixels end
-    inner = np.asarray(Image.fromarray(((np.asarray(img)[:, :, 3] > 100) * 255).astype(np.uint8)).resize(
-        (tw, th), Image.BILINEAR), float) / 255.0
-    lip = np.clip((1.45 - d) / 0.3, 0, 1) + np.clip((0.75 - inner) / 0.25, 0, 1)
-    lit = np.clip(np.minimum(d - 1.0, 1.0), 0, 1) * 0.12
-    col = col * (1 + lit[..., None])
-    col = col * (1 - np.clip(lip, 0, 1)[..., None]) + HR.hexc('#141014') * np.clip(lip, 0, 1)[..., None]
-    col = HR._grain(col, seed, 3)[:, ::-1]                       # mirrored, like the back UVs (seen from behind)
-    return Material('fine_rim_' + rim, to_img(np.clip(col, 0, 255).astype(np.uint8)), rough=0.45,
-                    metal={'bronze': 0.75}.get(rim, 0.6))
+# ---- rims: a band swept round the edge, wrapping it front and back, with rivets (and spikes)
+RIM_SPEC = {   # band width over the face, cross-section roundness (0 flat .. 1 half-round), rivet spacing
+    'bronze': dict(w=0.016, round=1.0, rivets=0.0, cols=['#8a6c38', '#b8944e', '#d4b062', '#e4c478'], metal=0.8),
+    'iron': dict(w=0.02, round=0.35, rivets=0.075, cols=['#40424e', '#585c6a', '#6e7282', '#8a8e9c'], metal=0.65),
+    'spiked': dict(w=0.022, round=0.35, rivets=0.0, cols=['#34363e', '#4a4c58', '#5e6270', '#767a88'], metal=0.65),
+    'wide': dict(w=0.034, round=0.2, rivets=0.055, cols=['#6e7282', '#8a8e9c', '#a4a8b4', '#b8bcc8'], metal=0.7),
+}
+SPIKES = [(-0.24, 0.23), (0.24, 0.23), (-0.25, 0.03), (0.25, 0.03), (-0.2, -0.17), (0.2, -0.17), (-0.09, -0.3),
+          (0.09, -0.3), (0.0, -0.36)]
 
 
 def rim_part(rim):
-    rim_img = load('rim_' + rim)
-    r_m = Material('shield_rim_' + rim, rim_img, rough=0.5, metal=0.3)
-    rim_m = Mesh('Rim')
+    sp = RIM_SPEC[rim]
+    rim_m = Mesh('Rim', smooth=sp['round'] > 0.6)
+    bits = Mesh('RimBits')
     with _Fine():
-        b_m = _rim_inside(rim, rim_img)
-    extrude(rim_m, r_m, rim_img, lambda x, y: bow(x, y, W_HALF) + T_FACE + 0.012,
-            lambda x, y: bow(x, y, W_HALF) - T_FACE - 0.004, back_mat=b_m)
+        if rim == 'bronze':
+            band = HR._steel('fine_rim_bronze', 81, size=12, light='#e0c070', mid='#c09a50', dark='#8a6c38',
+                             grime='#5a4424', rough=0.32, metal=0.8)
+        else:
+            band = HR._steel('fine_rim_' + rim, 82 + RIMS.index(rim), size=12, light=sp['cols'][3], mid=sp['cols'][2],
+                             dark=sp['cols'][1], grime=sp['cols'][0], rough=0.42, metal=sp['metal'])
+        rivet = HR._mat('fine_rim_rivet', ['#b8944e', '#d4b062', '#8a6c38'], [50, 30, 20], 85, size=4, rough=0.3,
+                        metal=0.8) if rim == 'wide' else band
+        spike = HR._steel('fine_rim_spike', 86, size=8, light='#c4c8d4', mid='#9a9eac', dark='#6a6e7c')
+        o = OUTLINE
+        nrm = _normals(o)
+        w, e, t = sp['w'], 0.006, 0.004          # over the face, out past its edge, thickness over each side
+        # cross-section (n outward from the edge, z from the face's middle surface): a U over the edge
+        k_r = sp['round']                         # 1: a half-round bead; smaller: squarer, flatter shoulders
+        ex = 0.3 + 0.7 * k_r
+        prof = [(-w, T_FACE + 0.0005), (-w + 0.0025, T_FACE + t)]
+        for a in np.linspace(math.pi / 2, -math.pi / 2, 11):
+            c_, s_ = math.cos(a), math.sin(a)
+            prof.append((-0.002 + (e + 0.002) * abs(c_) ** ex, (T_FACE + t) * math.copysign(abs(s_) ** ex, s_)))
+        prof += [(-w + 0.0025, -T_FACE - t), (-w, -T_FACE - 0.0005)]
+        plen = np.r_[0, np.cumsum([math.dist(prof[i], prof[i + 1]) for i in range(len(prof) - 1)])]
+        def P(k, pn, pz):
+            q = o[k] + nrm[k] * pn
+            return np.array([q[0], q[1], float(bow(q[0], q[1], W_HALF)) + pz])
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.roll(o, -1, 0) - o, axis=1))]
+        for k in range(len(o)):
+            k2 = (k + 1) % len(o)
+            for i in range(len(prof) - 1):
+                (n0, z0), (n1, z1) = prof[i], prof[i + 1]
+                want = np.r_[nrm[k] * (n0 + n1 + 0.01), (z0 + z1)]
+                if abs(z0 + z1) > 2 * T_FACE:
+                    want = np.r_[nrm[k] * 0.2, np.sign(z0 + z1)]
+                _face_quad(rim_m, band, P(k, n0, z0), P(k2, n0, z0), P(k2, n1, z1), P(k, n1, z1),
+                           (L[k] * FINE / band.tw, plen[i] * FINE / band.th), (L[k + 1] * FINE / band.tw,
+                            plen[i] * FINE / band.th), (L[k + 1] * FINE / band.tw, plen[i + 1] * FINE / band.th),
+                           (L[k] * FINE / band.tw, plen[i + 1] * FINE / band.th), want)
+        if sp['rivets']:
+            mid = _spaced(_offset(o, -w * 0.5), sp['rivets'])
+            for q in mid:
+                for side in (1, -1):
+                    z = float(bow(q[0], q[1], W_HALF)) + side * (T_FACE + t)
+                    m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = (1, 0, 0), (0, 0, side), (0, -side, 0), \
+                        (q[0], q[1], z)
+                    prof_r = [(0.0042, 0.0)] + [(0.0042 * math.cos(a), 0.003 * math.sin(a))
+                                                for a in np.linspace(0.3, math.pi / 2 * 0.95, 4)]
+                    bits.lathe(rivet, prof_r, 8, m, cap_bottom=False, top_peak=(0, 0.003, 0))
+        if rim == 'spiked':
+            for tx, ty in SPIKES:
+                k = int(np.argmin(np.linalg.norm(o - (tx, ty), axis=1)))
+                q, n2 = o[k], nrm[k]
+                z = float(bow(q[0], q[1], W_HALF))
+                base = (q[0] + n2[0] * e * 0.6, q[1] + n2[1] * e * 0.6, z)
+                tip = (q[0] + n2[0] * (e + 0.032), q[1] + n2[1] * (e + 0.032), z)
+                mid_ = tuple(np.add(base, tip) / 2)
+                bits.tube(spike, [base, mid_, tip], [0.009, 0.005, 0.0], sides=6)
     root = Node('ShieldRim')
     root.add(Node('Rim', rim_m))
+    if bits.groups:
+        root.add(Node('RimBits', bits))
     return root
 
 

@@ -5,6 +5,7 @@ class_name ThrownAmethyst
 ## tumbling end over end as it flies. Where it lands it grows a CrystalPillar of the same crystal.
 
 const SPIN := Vector3(9.0, 4.0, 2.5)     # rad/s about each axis
+const SIZE := 1.8                        # the size it's heaved in both fists (opalbuster_rig HELD_SIZE, x its model_scale)
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func _ready() -> void:
 		m.rotation = Vector3(sin(a) * 0.6, randf() * TAU, -cos(a) * 0.6)
 		add_child(m)
 	rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+	scale = Vector3.ONE * SIZE
 
 
 func _process(delta: float) -> void:

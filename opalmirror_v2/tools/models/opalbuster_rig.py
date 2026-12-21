@@ -67,6 +67,10 @@ NAPE = 9.0                    # px: the hump swells forward round the head into 
 NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
 HEAD_FWD = 7.0
+HEAD_S = 0.82                 # the threat pass (Drayton, Dec 21 2026: "more cartoony than threatening"): the head smaller,
+HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
+JAW_REST = 7.0                # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
+CLUBS = dict(n=30, gap=0.085, r=(0.045, 0.09), len=(0.14, 0.34), fist=1.5, bias=(0, -0.5, 0.25), seed=7)
 NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
@@ -258,7 +262,11 @@ def build():
     to_img = lambda a: Image.fromarray(np.dstack([np.clip(a, 0, 255), np.full(a.shape[:2], 255)]).astype(np.uint8), 'RGBA')
 
     def mats(name, img, glow=GLOW):
-        """A plain material and a glowing one, for the crystal triangles."""
+        """A plain material and a glowing one, for the crystal triangles. The paint takes the threat grade (darker,
+        greyer skin; painted crystals dimmed), while which triangles glow is still read from the drawing's colours."""
+        img = np.asarray(img, np.float32)
+        cr = is_crystal(img)
+        img = np.where(cr[..., None], opalbuster_head.grade_crystal(img), opalbuster_head.grade_rgb(img))
         im = to_img(img)
         return (Material(name, im, rough=0.85),
                 Material(name + '_glow', im, rough=0.5, emissive=(glow,) * 3, emissive_tex=True))
@@ -360,6 +368,9 @@ def build():
         tris += n
         par = PARENT.get(k, 'Torso')
         nodes[k] = Node(k, mesh, t=tuple(px(J.get(k, J['Torso'])) - (px(J[par]) if par else 0)))
+        if k == 'Head':                                 # smaller, lower and further forward: hunched, not a mascot
+            nodes[k].t = nodes[k].t + np.asarray(HEAD_SHIFT)
+            nodes[k].s = nodes[k].s * HEAD_S
         (nodes[par] if par else root).add(nodes[k])
 
     nodes['Head'].add(Node('HeadCrystals', crown_mesh))         # crystal horns at the brow and a mane behind
@@ -375,7 +386,50 @@ def build():
     tris += tri_count(m)
     nodes['HeldShard'] = Node('HeldShard', m, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
+    rng = np.random.default_rng(CLUBS['seed'])
+    for sd in 'RL':
+        m = club_crystals(nodes['Fore' + sd].mesh, head_mats, sd, rng)
+        tris += tri_count(m)
+        nodes['Fore' + sd].add(Node('ClubCrystals' + sd, m))
     return root, tris
+
+
+def club_crystals(fore, mats, sd, rng):
+    """Sharp crystals breaking out of a forearm club, thickest round the fist (CLUBS). The drawing's lumpy crystal
+    pixels under them stop glowing (their triangles move to the plain material), so the points are what shines."""
+    plain = {m.name: m for m in fore.groups}
+    tris = []
+    for mat in list(fore.groups):
+        if not mat.name.endswith('_glow'):
+            continue
+        tris.append(np.asarray(fore.groups[mat][0]).reshape(-1, 3, 3))
+        base = plain.get(mat.name[:-5])
+        if base is not None:
+            g = fore.groups.pop(mat)
+            fore._g(base)[0].extend(g[0]); fore._g(base)[1].extend(g[1])
+    T = np.concatenate(tris)
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(n, axis=1) / 2
+    n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    cen = T.mean(1)
+    yy = cen[:, 1]
+    fist = (yy.max() - yy) / max(yy.max() - yy.min(), 1e-6)            # 1 at the fist end
+    w = area * (fist ** CLUBS['fist'] + 1e-3)
+    picked = []
+    for i in rng.choice(len(T), size=min(4000, len(T)), replace=False, p=w / w.sum()):
+        if all(np.linalg.norm(cen[i] - q) > CLUBS['gap'] for q in picked):
+            picked.append(cen[i])
+            if len(picked) >= CLUBS['n']:
+                break
+    m = Mesh('ClubCrystals' + sd, OUTLINE)
+    for q in picked:
+        i = int(np.argmin(np.linalg.norm(cen - q, axis=1)))
+        d = n[i] + rng.normal(0, 0.3, 3) + np.asarray(CLUBS['bias'])
+        d /= np.linalg.norm(d)
+        r = rng.uniform(*CLUBS['r'])
+        ln = rng.uniform(*CLUBS['len'])
+        opalbuster_head.prism(m, mats, q - d * r * 0.5, d, r, ln * 0.72, ln * 0.28, rng)
+    return m
 
 
 AMETHYST = Material('ob_amethyst', color=(0.4, 0.25, 0.55, 1.0), emissive=(0.5, 0.31, 0.7), rough=0.15, metal=0.2)
@@ -494,7 +548,7 @@ def at(side, dy=0.0, dz=0.0):
 def base_pose(hips=(0, 0, 0), torso=(0, 0, 0), head=(0, 0, 0), jaw=0.0, arm_r=(0, 0, 0), arm_l=(0, 0, 0),
               fore_r=(0, 0, 0), fore_l=(0, 0, 0), hips_r=(0, 0, 0)):
     return {'Hips': {'t': tuple(hips), 'r': tuple(hips_r)}, 'Torso': {'r': tuple(torso)}, 'Head': {'r': tuple(head)},
-            'Jaw': {'r': (jaw, 0, 0)}, 'ShoulderR': {'r': tuple(arm_r)}, 'ShoulderL': {'r': tuple(arm_l)},
+            'Jaw': {'r': (jaw + JAW_REST, 0, 0)}, 'ShoulderR': {'r': tuple(arm_r)}, 'ShoulderL': {'r': tuple(arm_l)},
             'ForeR': {'r': tuple(fore_r)}, 'ForeL': {'r': tuple(fore_l)}}
 
 
@@ -514,8 +568,8 @@ def idle(t):
 
 
 WALK_T = 0.9
-STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (the scene's
-STANCE = 0.55                 # move_ref_speed), so at its 3.4 m/s chase it plays 1.6x, not 2.4x with short steps
+STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (2.6 m/s at the
+STANCE = 0.55                 # scene's model_scale 1.25: its move_ref_speed), so at its 3.4 m/s chase it plays 1.3x
 WALK_SINK = 0.15              # it walks crouched: the hips this far down, so the long strides reach
 
 
@@ -620,47 +674,19 @@ DIG_AT = 0.42                 # the club bites into the floor (AbThrow throws up
 THROW_LEN = 1.8
 
 
+HELD_SIZE = 2.2               # the torn-out crystal's size in the fists (x the amethyst as built)
+
+
 def throw(t):
-    """Tears a crystal out of the floor and hurls it (Drayton, Dec 21 2026: the old throw, the arm straight up over its
-    hump and down again, looked weird): it steps in and stoops, drives its left club into the floor, wrenches up an
-    amethyst, and as it straightens the arm swings back, under and up behind it in one windmill that comes over the
-    top and lets go out in front (release THROW_AT), the body twisting into it and the right arm swung back for weight,
-    then it follows through and settles."""
-    stoop = ramp(t, 0.0, 0.36) * (1 - ramp(t, 0.5, 0.85))
-    dig = bump(t, 0.34, 0.5)
-    rise = ramp(t, 0.48, 0.9)
-    hurl = snap(t, 0.96, THROW_AT)
-    fol = ramp(t, THROW_AT, 1.4)
-    rec = ramp(t, 1.4, THROW_LEN)
-    # the left arm's swing, one way round (+ = back): down in front to the floor, back, up behind, over the top,
-    # out in front at the release, down through, and back to hanging (360 = 0)
-    ax = lerp(0, -38, ramp(t, 0.05, 0.34)) + 8 * dig
-    ax = lerp(ax, 70, ramp(t, 0.5, 0.78))
-    ax = lerp(ax, 165, ramp(t, 0.78, 0.96))
-    ax = lerp(ax, 240, hurl)
-    ax = lerp(ax, 315, fol)
-    ax = lerp(ax, 360, rec)
-    fore = lerp(-6, -20, stoop) - 25 * ramp(t, 0.6, 0.96) * (1 - hurl) - 10 * hurl * (1 - fol)
-    az = lerp(4, 14, ramp(t, 0.5, 0.96)) * (1 - fol) + 4 * fol * (1 - rec)
-    # the body: stoop to the floor, straighten and lean back and turn away as the arm goes up behind, then twist and
-    # pitch into the throw
-    lean = 34 * stoop - 12 * ramp(t, 0.6, 0.96) * (1 - hurl) + 26 * hurl * (1 - rec) + 2 * rec
-    yaw = 26 * ramp(t, 0.55, 0.96) * (1 - hurl) - 22 * hurl * (1 - rec)
-    sink = -0.24 * stoop - 0.08 * rise * (1 - hurl) - 0.1 * hurl * (1 - rec)
-    fwd = 0.08 * stoop + 0.12 * hurl * (1 - rec)
-    f = base_pose(hips=(0.03 * yaw / 26, sink, fwd), hips_r=(0, yaw * 0.4, 0),
-                  torso=(lean, yaw * 0.6, -6 * stoop + 5 * ramp(t, 0.6, 0.96) * (1 - hurl)),
-                  head=(-lean * 0.55, -yaw * 0.7, 0),
-                  jaw=10 * dig + 24 * bump(t, 1.0, 1.45),
-                  arm_l=(ax, 0, az), fore_l=(fore, 0, 0),
-                  arm_r=(lerp(-6, -34, ramp(t, 0.6, 0.96)) * (1 - hurl) + 30 * hurl * (1 - rec), 0,
-                         -6 - 6 * stoop),
-                  fore_r=(-12 * ramp(t, 0.6, 0.96) * (1 - rec), 0, 0))
-    held = ramp(t, 0.4, 0.5) * (0.0 if t >= THROW_AT else 1.0)
-    f['HeldShard'] = {'s': (max(held, 1e-3),) * 3}
-    # the left foot steps in for the stoop and stays; the right heel lifts as it drives the throw
-    legs(f, f['Hips']['t'], at('R', 0.05 * hurl * (1 - rec), -0.05 * stoop - 0.12 * hurl * (1 - rec)),
-         at('L', 0, 0.3 * ramp(t, 0.0, 0.3) * (1 - rec)), -20 * hurl * (1 - rec), 0)
+    """Heaves a boulder of crystal over its head with both clubs (Drayton, Dec 21 2026: "the throw animation is
+    particularly bad"; he approved the storyboard /mnt/project-files/opalbuster-3d/v12_throw_storyboard.png): it plants a
+    foot and stoops, both clubs bite into the floor (DIG_AT), it rips the crystal up with a jerk, straightens hauling it
+    up its chest to over its head and arches back, then whips it down and forward, letting go at THROW_AT out in front,
+    and follows through bent over with its weight on the front foot before it settles."""
+    f = _throw_keys(t)
+    held = ramp(t, 0.44, 0.56) * (0.0 if t >= THROW_AT else 1.0)
+    # HeldShard rests at scale 0.001 (hidden) and a clip's scale multiplies that
+    f['HeldShard'] = {'s': (max(held * HELD_SIZE * 1000.0, 1.0),) * 3}
     return f
 
 
@@ -802,6 +828,30 @@ def keyed(keys):
 # The Rampage's timeline (ab_rampage.gd's constants: keep them in step). The overhead slam lands at R_SLAM, the low
 # sweep runs R_LOW..+R_SWEEP (the left club, from its own side across to its right), the haymaker R_HIGH..+R_SWEEP
 # (the right club, from its right side across), then it overbalances and the game plays `stunned`.
+# the throw (see `throw`): plant and stoop, clubs into the floor, rip, haul up the chest, overhead and arched back,
+# whip down to the release, follow through, settle
+_throw_keys = keyed([
+    (0.0, {}, 'ease'),
+    (0.3, {'hips': (0, -0.3, 0.12), 'torso': (42, 0, 0), 'head': (-34, 0, 0), 'jaw': 10, 'arm_r': (-40, 0, -6),
+           'arm_l': (-40, 0, 6), 'fore_r': -18, 'fore_l': -18, 'foot_l': (0, 0.25, 0), 'foot_r': (0, -0.05, 0)}, 'ease'),
+    (DIG_AT, {'hips': (0, -0.36, 0.15), 'torso': (48, 0, 0), 'arm_r': (-28, 0, -4), 'arm_l': (-28, 0, 4),
+              'fore_r': -4, 'fore_l': -4, 'jaw': 16}, 'snap'),
+    (0.56, {'hips': (0, -0.3, 0.1), 'torso': (40, 0, 0), 'head': (-30, 0, 0), 'arm_r': (-46, 0, -24), 'arm_l': (-46, 0, 24),
+            'fore_r': -14, 'fore_l': -14, 'jaw': 24}, 'out'),
+    (0.82, {'hips': (0, -0.12, 0.02), 'torso': (6, 0, 0), 'head': (-6, 0, 0), 'jaw': 12, 'arm_r': (-100, 0, -40),
+            'arm_l': (-100, 0, 40), 'fore_r': -60, 'fore_l': -60}, 'ease'),
+    (1.04, {'hips': (0, -0.05, -0.08), 'torso': (-20, 0, 0), 'head': (14, 0, 0), 'jaw': 30, 'arm_r': (-184, 0, -34),
+            'arm_l': (-184, 0, 34), 'fore_r': -42, 'fore_l': -42, 'foot_r': (0, -0.12, 0)}, 'ease'),
+    (1.12, {'torso': (-24, 0, 0), 'arm_r': (-192, 0, -34), 'arm_l': (-192, 0, 34), 'hips': (0, -0.07, -0.1)}, 'ease'),
+    (THROW_AT, {'hips': (0, -0.22, 0.24), 'torso': (40, 0, 0), 'head': (-28, 0, 0), 'jaw': 28, 'arm_r': (-70, 0, -36),
+                'arm_l': (-70, 0, 36), 'fore_r': -10, 'fore_l': -10, 'foot_l': (0, 0.45, 0), 'foot_r': (0.06, -0.2, -20)},
+     'snap'),
+    (1.45, {'hips': (0, -0.3, 0.28), 'torso': (50, 0, 0), 'head': (-36, 0, 0), 'jaw': 10, 'arm_r': (-22, 0, 4),
+            'arm_l': (-22, 0, -4), 'fore_r': -4, 'fore_l': -4}, 'out'),
+    (THROW_LEN, {'hips': (0, 0, 0.05), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0),
+                 'arm_l': (0, 0, 0), 'fore_r': -3, 'fore_l': -3, 'foot_l': (0, 0.2, 0), 'foot_r': (0, 0, 0)}, 'ease'),
+])
+
 R_SLAM = 1.2                  # WIND_STD
 R_GAP = 0.9                   # WIND_QUICK: one blow's end to the next one's start
 R_SWEEP = 0.42
@@ -890,6 +940,8 @@ def _blend_arm(f, side, solved, k):
 
 _rampage_keys = rampage
 SWEEP_HALF = 80.0             # the clubs' sweeps, degrees either side (the game's W_HALF is 75; the club draws past it)
+GAME_SCALE = 1.25             # the scene's model_scale (the threat pass made it bigger): the sweeps' heights are the game's
+                              # (feet clear the low one at 0.4 m, the high one passes at 1.7 m), so they're divided by it
 
 
 def rampage(t):
@@ -904,12 +956,12 @@ def rampage(t):
         u = ease((t - R_LOW) / R_SWEEP)
         k = clamp01((t - (R_LOW - lead)) / lead) * (1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.3))
         b = lerp(SWEEP_HALF, -SWEEP_HALF, u) + (12 * (1 - clamp01((t - (R_LOW - lead)) / lead)) if t < R_LOW else 0)
-        f = _blend_arm(f, 'L', aim_club(dict(f), 'L', _on_ring(b, 1.95, 0.4)), k)
+        f = _blend_arm(f, 'L', aim_club(dict(f), 'L', _on_ring(b, 1.95, 0.4 / GAME_SCALE)), k)
     if R_HIGH - lead <= t <= R_END + 0.25:                       # high: from its right across to its left, head height
         u = ease((t - R_HIGH) / R_SWEEP)
         k = clamp01((t - (R_HIGH - lead)) / lead) * (1 - ramp(t, R_END, R_END + 0.25))
         b = lerp(-SWEEP_HALF, SWEEP_HALF, u)
-        f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(b, 2.15, 1.7)), k)
+        f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(b, 2.15, 1.7 / GAME_SCALE)), k)
     return f
 
 

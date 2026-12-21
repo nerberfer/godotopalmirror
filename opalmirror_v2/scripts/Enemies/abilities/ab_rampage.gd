@@ -17,18 +17,18 @@ class_name AbRampage
 ## (MeleeCombo._dodge_moves: they count toward Full Circle). The Vine Lasher's whip asked for jump then duck; this
 ## adds the sidestep in front. The model's `rampage` clip follows this timeline: keep opalbuster_rig.R_* in step.
 
-const SLAM_REACH := 3.0          # the club lands ~1.9 m out; plus your width and its follow-through
+const SLAM_REACH := 3.5          # the club lands ~2.4 m out (1.9 m in the model, x its model_scale 1.25); plus your width and its follow-through
 const SLAM_HALF := 1.0           # half the strip's width (plus yours)
 const GAP := WIND_QUICK          # one blow's end to the next one's start (opalbuster_rig.R_GAP)
 const SWEEP := 0.42              # each sweep (opalbuster_rig.R_SWEEP)
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
-const REACH := 3.2               # the clubs reach ~2.1-2.5 m from its middle; plus your width
+const REACH := 3.8               # the clubs reach ~2.6-3.1 m from its middle (model_scale 1.25); plus your width
 const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (the Vine Lasher's)
 const HIGH_Y := 1.6              # the haymaker's line above its feet (the Toad's tongue and the Lasher's high whip)
 const REEL := 1.8                # overbalanced and Exposed
 const REEL_MAX := 3.2            # a hold keeps it there, up to this long in all
 const CREEP := 1.2               # m/s it shuffles after you while winding up, when you're out of reach
-const CREEP_FROM := 2.2          # ...further than this
+const CREEP_FROM := 2.7          # ...further than this
 const KNOCK_SLAM := 6.0
 const KNOCK_LOW := 5.0
 const KNOCK_HIGH := 4.0
