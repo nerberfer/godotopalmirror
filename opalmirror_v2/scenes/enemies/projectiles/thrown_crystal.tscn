@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal.png" id="t_a"]
 [ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal_n.png" id="t_n"]
 [ext_resource type="Texture2D" path="res://assets/sprites/thrown_crystal_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/thrown_amethyst.gd" id="am"]
 
 [sub_resource type="SphereShape3D" id="Sphere_p"]
 radius = 0.25
@@ -20,6 +21,7 @@ fps = 14.0
 shape = SubResource("Sphere_p")
 
 [node name="Sprite" type="MeshInstance3D" parent="."]
+visible = false
 script = ExtResource("bb")
 texture = ExtResource("t_a")
 normal_map = ExtResource("t_n")
@@ -29,7 +31,10 @@ pixel_size = 0.03
 fixed_y = false
 unshaded = false
 
+[node name="Crystal" type="Node3D" parent="."]
+script = ExtResource("am")
+
 [node name="OmniLight3D" type="OmniLight3D" parent="."]
-light_color = Color(0.6, 0.9, 1, 1)
+light_color = Color(0.75, 0.45, 1, 1)
 light_energy = 1.2
 omni_range = 3.0

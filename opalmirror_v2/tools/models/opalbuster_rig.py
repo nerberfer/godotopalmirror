@@ -43,6 +43,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import opalbuster_face
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,10 +64,13 @@ TAU = 2 * math.pi
 # and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
 # which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
 HI = 2
+FACE_RELIEF = 0.3             # the drawing's own shading as relief on the head, faint: the face paint (opalbuster_face) has its own
 NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
 NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
 HEAD_FWD = 7.0
+JAW_Z = 33.0                  # the jaw's middle depth at the mouth, flush with the face above it; it tucks back
+JAW_TUCK = 5.0                # px toward the chin, so the chin sits under the face instead of jutting out
 NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
@@ -85,7 +89,9 @@ POLYS = {
                   (90, 104), (84, 108), (76, 104), (76, 94)],
     'ShoulderL': [(146, 70), (152, 66), (162, 68), (168, 78), (168, 96), (167, 110), (164, 118), (156, 118),
                   (151, 104), (147, 90)],
-    'Jaw': [(127, 87), (147, 85), (148, 92), (142, 99), (130, 99), (125, 93)],
+    # the lower jaw, its top edge along the middle of the mouth (Drayton, Dec 21 2026: "the jaw needs work": it was cut
+    # under the eyes, so it carried the upper teeth with it and a seam ran across the face)
+    'Jaw': [(126, 90), (136, 89.5), (147, 89), (148, 93), (142, 99), (130, 99), (125, 94)],
     'Head': [(123, 60), (130, 53), (143, 52), (152, 60), (152, 70), (149, 78), (148, 92), (141, 98), (131, 97),
              (126, 88), (124, 76)],
     'Hips': [(94, 104), (150, 100), (152, 112), (140, 118), (120, 122), (102, 121), (86, 120), (84, 110)],
@@ -99,7 +105,8 @@ SHARD_POLY = [(174, 140), (186, 148), (198, 156), (196, 162), (178, 160), (170, 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
     'Hips': (118, 112, 0), 'Torso': (118, 106, -2),
-    'Head': (137, 86, 20 + HEAD_FWD), 'Jaw': (137, 88, 28 + HEAD_FWD),
+    'Head': (137, 86, 20 + HEAD_FWD),
+    'Jaw': (137, 90, 22 + HEAD_FWD),          # hinged behind the mouth, so it drops down and back
     'ShoulderR': (106, 72, 10), 'ForeR': (81, 100, 15),
     'ShoulderL': (156, 76, 10), 'ForeL': (160, 114, 15),
     'LegR': (95, 114, 0), 'ShinR': (92, 139, 5), 'FootR': (93, 171, 0),
@@ -294,7 +301,8 @@ def build():
     head_z = lambda r: 26.0 + HEAD_FWD + 6 * sstep(r, 60, 85)        # the face juts out under the crown
     head_back = lambda r: 1.15 - 0.6 * sstep(r, 72, 92)               # a full skull behind the crown, a thin chin: the neck shows under it
     part('Head', 12.0, head_z(rows), rel=1.4)
-    part('Jaw', 6.0, 33.0 + HEAD_FWD)
+    jaw_z = lambda r: JAW_Z + HEAD_FWD - JAW_TUCK * sstep(r, 91, 99)
+    part('Jaw', 6.0, jaw_z(rows))
     for sd in 'RL':
         part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
         part('Fore' + sd, 11.0, 16.0, rel=1.6)
@@ -320,6 +328,12 @@ def build():
 
     # ---- the head and jaw, built and painted at HI times the drawing's resolution
     hi_front, hi_mouth, hi_back = (upscale(np.clip(a, 0, 255).astype(np.uint8), HI) for a in (front, mouth_tex, back))
+    # the face: a stone plate for a forehead over glowing eyes and a toothed mouth, painted at 2x with its own relief
+    face_rgb, face_sel, face_h = opalbuster_face.paint(hi_front, head_px)
+    hi_front[face_sel] = face_rgb[face_sel]
+    # the head's paint where the jaw is cut away keeps the dark of the mouth, so an open jaw shows a throat
+    hi_jaw = np.kron(own['Jaw'], np.ones((HI, HI), bool))
+    hi_mouth[face_sel & ~hi_jaw] = face_rgb[face_sel & ~hi_jaw]
     hl = hi_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
     hi_relief = blur(hl - blur(hl, 6 * HI * HI), HI * HI) / 255.0 * 4.0
 
@@ -333,7 +347,9 @@ def build():
         mh = hi_mask(mask[y0:y1, x0:x1])
         b = balloon(mh, radius * HI) / HI
         rr = (y0 * HI + np.arange(mh.shape[0]) + 0.5) / HI - 0.5
-        fr, bk = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel, b * np.asarray(back_of(rr[:, None]), float)
+        # the drawing's own relief only faintly, the face's painted height in full
+        fr = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel * FACE_RELIEF + face_h[y0 * HI:y1 * HI, x0 * HI:x1 * HI]
+        bk = b * np.asarray(back_of(rr[:, None]), float)
         if cut is not None:
             ch = hi_mask(cut[y0:y1, x0:x1])
             fr, bk = np.where(ch, 3.0, fr), np.where(ch, 8.0, bk)
@@ -413,7 +429,7 @@ def build():
     root = Node('Opalbuster')
     tris = 0
     hi_parts = {'Head': (own['Head'] | own['Jaw'], 12.0, head_z, 1.4, own['Jaw'], 'hi_mouth', head_back),
-                'Jaw': (own['Jaw'], 6.0, lambda r: 33.0 + HEAD_FWD, 1.0, None, 'hi_front', lambda r: 1.0)}
+                'Jaw': (own['Jaw'], 6.0, jaw_z, 1.0, None, 'hi_front', lambda r: 1.0)}
     for k in ('Hips', 'Torso', 'Neck', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
               'LegR', 'ShinR', 'FootR', 'LegL', 'ShinL', 'FootL'):
         if k in hi_parts:
@@ -440,12 +456,55 @@ def build():
     tris += n
     nodes['BackShard'] = Node('BackShard', mesh, t=tuple(px(J['BackShard']) - px(J['Torso'])))
     nodes['Torso'].add(nodes['BackShard'])
-    held = np.array([[0.5, -0.87, 0], [0.87, 0.5, 0], [0, 0, 1]])   # point up in the fist
-    mesh, n = mesh_of('HeldShard', cubes, centre, 'front', 'back', 'Shard', rot=held)
-    tris += n
-    nodes['HeldShard'] = Node('HeldShard', mesh, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
+    # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
+    # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
+    m = amethyst('HeldShard')
+    tris += sum(len(g[0]) // 3 for g in m.groups.values())
+    nodes['HeldShard'] = Node('HeldShard', m, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
     return root, tris
+
+
+AMETHYST = Material('ob_amethyst', color=(0.4, 0.25, 0.55, 1.0), emissive=(0.5, 0.31, 0.7), rough=0.15, metal=0.2)
+
+
+def prism(m, base, axis, r, h, tip, rng, sides=6):
+    """A faceted crystal: a `sides`-gon prism from `base` along `axis`, `h` long, with a point `tip` beyond."""
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    u = np.cross(axis, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u)
+    v = np.cross(axis, u)
+    off = rng.uniform(0, TAU)
+    ring = [np.asarray(base) + r * (1 + rng.uniform(-0.06, 0.06)) * (math.cos(off + TAU * i / sides) * u +
+                                                                      math.sin(off + TAU * i / sides) * v)
+            for i in range(sides)]
+    top = [q + axis * h for q in ring]
+    apex = np.asarray(base) + axis * (h + tip)
+    bot = np.asarray(base) - axis * 0.02
+    z = (0.0, 0.0)
+    mid = np.asarray(base) + axis * h * 0.5
+
+    def tri(a, b, c):                                 # wound to face out (right-handed, glTF's front)
+        if np.dot(np.cross(b - a, c - a), (a + b + c) / 3 - mid) < 0:
+            b, c = c, b
+        m.tri(AMETHYST, a, b, c, z, z, z)
+    for i in range(sides):
+        j = (i + 1) % sides
+        tri(ring[i], ring[j], top[j])
+        tri(ring[i], top[j], top[i])
+        tri(top[i], top[j], apex)
+        tri(ring[j], ring[i], bot)
+
+
+def amethyst(name):
+    """A small cluster of violet prisms pointing up out of the fist."""
+    rng = np.random.default_rng(11)
+    m = Mesh(name, OUTLINE)
+    prism(m, (0, -0.05, 0), (0.05, 1, 0.1), 0.1, 0.34, 0.14, rng)
+    for k in range(3):
+        a = TAU * k / 3 + 0.4
+        d = np.array([math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55])
+        prism(m, (math.cos(a) * 0.06, -0.04, math.sin(a) * 0.06), d, 0.055, 0.16 + 0.04 * k, 0.08, rng)
+    return m
 
 
 # ===================================================================== posing
@@ -541,32 +600,43 @@ def idle(t):
     return f
 
 
-WALK_T = 1.0
-STRIDE = 0.4                  # the ankle's travel either side of its rest spot: 0.8 m a step, 1.4 m/s at 1x
+WALK_T = 0.9
+STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (the scene's
+STANCE = 0.55                 # move_ref_speed), so at its 3.4 m/s chase it plays 1.6x, not 2.4x with short steps
+WALK_SINK = 0.15              # it walks crouched: the hips this far down, so the long strides reach
 
 
 def foot_cycle(side, u):
-    """(y, z, pitch) of an ankle over one walk cycle; 0..0.6 on the ground moving back, then the swing forward."""
+    """(y, z, pitch) of an ankle over one walk cycle: 0..STANCE planted and moving back, then the swing forward."""
     u %= 1.0
-    if u < 0.6:
-        z = STRIDE - 2 * STRIDE * (u / 0.6)
-        return ANKLE[side][1], ANKLE[side][2] + 0.04 + z, 0.0
-    k = (u - 0.6) / 0.4
+    if u < STANCE:
+        z = STRIDE - 2 * STRIDE * (u / STANCE)
+        return ANKLE[side][1], ANKLE[side][2] + 0.04 + z, 6 * (1 - ramp(u, 0.0, 0.12)) - 18 * ramp(u, STANCE - 0.12, STANCE)
+    k = (u - STANCE) / (1 - STANCE)
     z = -STRIDE + 2 * STRIDE * ease(k)
-    return ANKLE[side][1] + 0.2 * math.sin(math.pi * k), ANKLE[side][2] + 0.04 + z, -14 * math.sin(math.pi * k)
+    return ANKLE[side][1] + 0.26 * math.sin(math.pi * k ** 0.8), ANKLE[side][2] + 0.04 + z, lerp(-18, 6, ease(k))
 
 
 def walk(t):
+    """A heavy lumber (Drayton, Dec 21 2026: the old walk was weird, short stiff steps sped up to 2.4x): long crouched
+    strides, the weight dropping onto each foot as it lands, the hips swaying over the planted leg, the shoulders
+    rolling and the big crystal arms swinging opposite the legs a beat behind, the head held steady."""
     p = t / WALK_T
-    s1 = math.sin(TAU * p)
-    bob = -0.05 + 0.045 * math.cos(2 * TAU * p)
-    hips_t = (0.05 * s1, bob, 0.0)
+    c = math.cos(TAU * p)                              # +1 with the right foot forward, just landing
+    land = math.cos(2 * TAU * (p - 0.3))               # high passing over the planted foot, low just after each landing
+    sway = math.cos(TAU * (p - 0.27))                  # over the right foot (model -x) while it's planted
+    hips_t = (-0.07 * sway, -WALK_SINK + 0.055 * land, 0.03)
     ry, zr, pr = foot_cycle('R', p)
     yl, zl, pl = foot_cycle('L', p + 0.5)
-    f = base_pose(hips=hips_t, hips_r=(0, 5 * s1, -2.5 * s1), torso=(4, -8 * s1, 3 * s1),
-                  head=(-3, 7 * s1, -2 * s1), jaw=2,
-                  arm_r=(15 * s1 - 3, 0, -2), arm_l=(-15 * s1 - 3, 0, 2),
-                  fore_r=(-6 + 8 * math.sin(TAU * p - 0.9), 0, 0), fore_l=(-6 - 8 * math.sin(TAU * p - 0.9), 0, 0))
+    arm = math.cos(TAU * (p - 0.1))                    # the arms a beat behind the legs
+    flex = math.cos(TAU * (p - 0.2))
+    # (yaw +: the left side goes back; roll +: the left side up) the right hip leads the right foot, the left
+    # shoulder the left arm; it leans over the planted foot and the head stays level
+    f = base_pose(hips=hips_t, hips_r=(0, 9 * c, -4 * sway),
+                  torso=(12 - 4 * land, -13 * c, 6 * sway), head=(-10 + 3 * land, 10 * c, -5 * sway),
+                  jaw=4 + 5 * max(0.0, -land),
+                  arm_r=(26 * arm - 4, 0, -7 - 4 * sway), arm_l=(-26 * arm - 4, 0, 7 - 4 * sway),
+                  fore_r=(-14 - 12 * flex, 0, 0), fore_l=(-14 + 12 * flex, 0, 0))
     legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
     return f
 
@@ -632,41 +702,52 @@ def slam(t):
     return f
 
 
-THROW_AT = 0.85
+THROW_AT = 1.2
+DIG_AT = 0.42                 # the club bites into the floor (AbThrow throws up grit then: DIG_AT / THROW_AT of its wind-up)
+THROW_LEN = 1.8
 
 
 def throw(t):
-    """Reaches up and back over its left shoulder, breaks the crystal off its hump, cocks and hurls it overhand
-    with the same arm, as the sprite does (release 0.85)."""
-    reach = ramp(t, 0.0, 0.32)
-    rip = ramp(t, 0.36, 0.46)
-    cock = ramp(t, 0.46, 0.72)
-    hurl = snap(t, 0.72, THROW_AT)
-    rec = ramp(t, 1.05, 1.45)
-    # the left arm: up and back to the hump, then further back over the head, then whipped forward and down
-    ax = lerp(lerp(lerp(0, -175, reach), -165, rip), -200, cock)
-    ax = lerp(ax, -50, hurl)
-    ax = lerp(ax, -3, rec)
-    az = lerp(lerp(lerp(0, -18, reach), -10, rip), 8, cock)
-    az = lerp(az, -6, hurl) * (1 - rec)
-    fore = lerp(lerp(lerp(-3, -75, reach), -60, rip), -80, cock)
-    fore = lerp(fore, -10, hurl) * (1 - rec)
-    yaw = lerp(lerp(lerp(0, -12, reach), -6, rip), 24, cock)
-    yaw = lerp(yaw, -24, hurl) * (1 - rec)
-    lean = lerp(lerp(2, -4, reach), -10, cock)
-    lean = lerp(lean, 22, hurl) * (1 - rec) + 2 * rec
-    f = base_pose(hips=(0, -0.05 * cock - 0.04 * hurl * (1 - rec), 0.0), hips_r=(0, yaw * 0.35, 0),
-                  torso=(lean, yaw * 0.65, 6 * cock * (1 - hurl)), head=(-lean * 0.4, -yaw * 0.6, 0),
-                  jaw=(14 * bump(t, 0.36, 0.6) + 18 * bump(t, 0.72, 1.0)),
-                  arm_l=(ax, 0, az), arm_r=(lerp(-4, -26, cock) * (1 - hurl) + 10 * hurl * (1 - rec), 0, -8 * cock * (1 - rec)),
-                  fore_l=(fore, 0, 0), fore_r=(-10 * cock * (1 - rec), 0, 0))
-    jolt = bump(t, 0.38, 0.5)
-    f['BackShard'] = {'s': (1 - rip + 1e-3,) * 3, 'r': (0, 0, 25 * jolt)}
-    if t > 0.5:
-        f['BackShard'] = {'s': (max(ramp(t, 1.05, 1.45), 1e-3),) * 3}
-    held = rip * (1 - (1.0 if t >= THROW_AT else 0.0))
+    """Tears a crystal out of the floor and hurls it (Drayton, Dec 21 2026: the old throw, the arm straight up over its
+    hump and down again, looked weird): it steps in and stoops, drives its left club into the floor, wrenches up an
+    amethyst, and as it straightens the arm swings back, under and up behind it in one windmill that comes over the
+    top and lets go out in front (release THROW_AT), the body twisting into it and the right arm swung back for weight,
+    then it follows through and settles."""
+    stoop = ramp(t, 0.0, 0.36) * (1 - ramp(t, 0.5, 0.85))
+    dig = bump(t, 0.34, 0.5)
+    rise = ramp(t, 0.48, 0.9)
+    hurl = snap(t, 0.96, THROW_AT)
+    fol = ramp(t, THROW_AT, 1.4)
+    rec = ramp(t, 1.4, THROW_LEN)
+    # the left arm's swing, one way round (+ = back): down in front to the floor, back, up behind, over the top,
+    # out in front at the release, down through, and back to hanging (360 = 0)
+    ax = lerp(0, -38, ramp(t, 0.05, 0.34)) + 8 * dig
+    ax = lerp(ax, 70, ramp(t, 0.5, 0.78))
+    ax = lerp(ax, 165, ramp(t, 0.78, 0.96))
+    ax = lerp(ax, 240, hurl)
+    ax = lerp(ax, 315, fol)
+    ax = lerp(ax, 360, rec)
+    fore = lerp(-6, -20, stoop) - 25 * ramp(t, 0.6, 0.96) * (1 - hurl) - 10 * hurl * (1 - fol)
+    az = lerp(4, 14, ramp(t, 0.5, 0.96)) * (1 - fol) + 4 * fol * (1 - rec)
+    # the body: stoop to the floor, straighten and lean back and turn away as the arm goes up behind, then twist and
+    # pitch into the throw
+    lean = 34 * stoop - 12 * ramp(t, 0.6, 0.96) * (1 - hurl) + 26 * hurl * (1 - rec) + 2 * rec
+    yaw = 26 * ramp(t, 0.55, 0.96) * (1 - hurl) - 22 * hurl * (1 - rec)
+    sink = -0.24 * stoop - 0.08 * rise * (1 - hurl) - 0.1 * hurl * (1 - rec)
+    fwd = 0.08 * stoop + 0.12 * hurl * (1 - rec)
+    f = base_pose(hips=(0.03 * yaw / 26, sink, fwd), hips_r=(0, yaw * 0.4, 0),
+                  torso=(lean, yaw * 0.6, -6 * stoop + 5 * ramp(t, 0.6, 0.96) * (1 - hurl)),
+                  head=(-lean * 0.55, -yaw * 0.7, 0),
+                  jaw=10 * dig + 24 * bump(t, 1.0, 1.45),
+                  arm_l=(ax, 0, az), fore_l=(fore, 0, 0),
+                  arm_r=(lerp(-6, -34, ramp(t, 0.6, 0.96)) * (1 - hurl) + 30 * hurl * (1 - rec), 0,
+                         -6 - 6 * stoop),
+                  fore_r=(-12 * ramp(t, 0.6, 0.96) * (1 - rec), 0, 0))
+    held = ramp(t, 0.4, 0.5) * (0.0 if t >= THROW_AT else 1.0)
     f['HeldShard'] = {'s': (max(held, 1e-3),) * 3}
-    legs(f, f['Hips']['t'], at('R', 0, 0.1 * hurl * (1 - rec)), at('L', 0, -0.12 * cock))
+    # the left foot steps in for the stoop and stays; the right heel lifts as it drives the throw
+    legs(f, f['Hips']['t'], at('R', 0.05 * hurl * (1 - rec), -0.05 * stoop - 0.12 * hurl * (1 - rec)),
+         at('L', 0, 0.3 * ramp(t, 0.0, 0.3) * (1 - rec)), -20 * hurl * (1 - rec), 0)
     return f
 
 
@@ -995,7 +1076,7 @@ def grounded(fn, from_t):
 
 
 CLIPS = [('idle', 3.0, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
-         ('slam', 1.7, slam), ('throw', 1.5, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
+         ('slam', 1.7, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
          ('leap_air', 0.6, leap_air), ('land', 0.6, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
          ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup)]
 CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else fists_clear(fn))

@@ -99,19 +99,19 @@ min_range = 3.5
 max_range = 12.0
 cooldown = 5.0
 weight = 1.0
-windup = 0.75
+windup = 1.2
 damage_mult = 0.9
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
 anim_map = {"walk": "idle", "slam": "slam", "charge_windup": "charge_windup", "charge": "charge", "throw": "throw", "stunned": "stunned", "land": "land", "Traverse:charge_windup": "leap_windup", "Traverse:charge": "leap_air"}
-strike_at = {"slam": 0.9, "rampage": 1.2, "wreck_windup": 2.0, "charge_windup": 0.9, "leap_windup": 0.7, "throw": 0.85}
+strike_at = {"slam": 0.9, "rampage": 1.2, "wreck_windup": 2.0, "charge_windup": 0.9, "leap_windup": 0.7, "throw": 1.2}
 one_shots = Array[String](["land"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.0
 move_map = {"idle": "walk"}
-move_ref_speed = 1.4
+move_ref_speed = 2.1
 death_heavy_clip = "die_heavy"
 death_knock = 1.0
 death_thud = 1.55
