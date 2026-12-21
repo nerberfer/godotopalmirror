@@ -76,6 +76,7 @@ var _passive_text: Label
 var _kit_box: VBoxContainer
 var _descend: Button
 var _descend_label: Label
+var _tip: HoverTip
 var _t := 0.0
 
 
@@ -282,7 +283,9 @@ func _set_hot(i: int) -> void:
 		(it.mark as Control).visible = on
 		var l := it.label as Label
 		l.position.x = 10.0 if on else 4.0
-		(it.mark as Control).position = Vector2(l.position.x + l.get_minimum_size().x + 4, 4)
+		var mark := it.mark as Control
+		var lh := l.get_minimum_size()
+		mark.position = Vector2(l.position.x + lh.x + 4, l.position.y + (lh.y - mark.get_minimum_size().y) * 0.5)
 		if on:
 			l.material = _gold_mat(l)
 		else:
@@ -374,12 +377,11 @@ func _build_class_picker() -> void:
 		var locked: bool = c.get("locked", false)
 		if locked:
 			off.text = "Coming next"
-		b.mouse_entered.connect(func(): _select_class(id))
-		b.pressed.connect(func():
-			if _class_id == id and not locked:
-				Game.start_run_as(id)
-			else:
-				_select_class(id))
+		# a click picks the class (hovering only lights the name), so moving the mouse across the list
+		# toward the details never switches class
+		b.mouse_entered.connect(func(): _hover_class(id, true))
+		b.mouse_exited.connect(func(): _hover_class(id, false))
+		b.pressed.connect(func(): _select_class(id))
 		_class_rows.append({"id": id, "name": name_l, "bar": bar, "off": off})
 		i += 1
 
@@ -446,6 +448,8 @@ func _build_class_picker() -> void:
 	_descend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_descend_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_descend.add_child(_descend_label)
+	_tip = HoverTip.new()
+	_classes.add_child(_tip)
 	_select_class(ItemDB.CLASSES.keys()[0])
 
 
@@ -455,13 +459,24 @@ func _open_classes() -> void:
 
 func _close_classes() -> void:
 	_classes.visible = false
+	_tip.hide_tip()
+
+
+## A class name under the cursor brightens; only a click selects it.
+func _hover_class(id: String, on: bool) -> void:
+	for row in _class_rows:
+		if row.id == id and id != _class_id:
+			(row.name as Label).add_theme_color_override("font_color", C_TEXT if on else C_TEXT.darkened(0.15))
 
 
 func _select_class(id: String) -> void:
 	if id == _class_id:
 		return
 	_class_id = id
+	if _tip:
+		_tip.hide_tip()
 	var c: Dictionary = ItemDB.CLASSES[id]
+	var kit_items := ItemDB.starting_kit(id)
 	var path := CLASS_TEX % id
 	_class_bg.texture = load(path) if ResourceLoader.exists(path) else load(ROOM_TEX)
 	for row in _class_rows:
@@ -489,7 +504,12 @@ func _select_class(id: String) -> void:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		row.mouse_filter = MOUSE_FILTER_IGNORE
+		# hover for the item's tooltip, as in the inventory (a controller selects it the same way)
+		row.mouse_filter = MOUSE_FILTER_STOP
+		var item: Dictionary = kit_items.get(slot, {})
+		if not item.is_empty():
+			row.mouse_entered.connect(func():
+				_tip.show_for(row, ItemDB.tooltip_bb(item, {}, {}, false, true), ItemDB.rarity_color(item)))
 		var frame := PanelContainer.new()
 		var fs := StyleBoxFlat.new()
 		fs.bg_color = Color(0.06, 0.05, 0.1, 0.9)
@@ -499,6 +519,7 @@ func _select_class(id: String) -> void:
 		frame.add_theme_stylebox_override("panel", fs)
 		frame.mouse_filter = MOUSE_FILTER_IGNORE
 		var icon := TextureRect.new()
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
 		var ip := ItemDB.icon_path({"kind": kind, "type": c.kit[slot]})
 		if ResourceLoader.exists(ip):
 			icon.texture = load(ip)
