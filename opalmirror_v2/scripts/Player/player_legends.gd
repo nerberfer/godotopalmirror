@@ -125,9 +125,16 @@ func _cinder_step() -> void:
 		var e := n as Enemy
 		if e == null or e.is_dead or not e.status.burning() or _cinder.has(e.get_instance_id()):
 			continue
-		var to := e.global_position - p.global_position
-		to.y = 0.0
-		if to.length() > CINDER_REACH + e.body_radius:
+		# through it in 3D (Codex review, Dec 2026: a flat check fanned burning enemies on another floor):
+		# your body centre near its body (centre line from feet to top), and no wall between you
+		var foot := e.floor_point()
+		var top := foot + Vector3.UP * e.body_height
+		var me: Vector3 = p.global_position
+		var near := Geometry3D.get_closest_point_to_segment(me, foot, top)
+		if me.distance_to(near) > CINDER_REACH + e.body_radius:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(me, e.center(), 1)
+		if not p.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			continue
 		_cinder[e.get_instance_id()] = CINDER_CD
 		e.status.burn_dps *= CINDER_MULT

@@ -225,7 +225,18 @@ func _bearing(pos: Vector3) -> float:
 	return _dir.signed_angle_to(rel, Vector3.UP)
 
 
+## Only on this storey: feet from 1 m below its floor to LEVEL_UP above it (a double jump's height),
+## so the area, strike_in, the dodges and the hit all ignore a player on another level (Codex review,
+## Dec 2026: a jump 8 m above it earned a counter). `pos` is a player position (capsule centre).
+const LEVEL_UP := 2.5
+func _level_ok(pos: Vector3) -> bool:
+	var gap := pos.y - Player.FEET - enemy.floor_point().y
+	return gap > -1.0 and gap < LEVEL_UP
+
+
 func _in_area(pos: Vector3) -> bool:
+	if not _level_ok(pos):
+		return false
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
 	var reach := HIGH_REACH if _high_now() else REACH

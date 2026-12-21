@@ -227,8 +227,11 @@ func _fly(delta: float) -> void:
 
 func _contact(p: Player) -> void:
 	enemy.strike_in = 99.0
-	if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, dodged_by):
-		# dashed through it: it snaps shut on air and flies on past
+	var hp: float = p.health_component.health
+	if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, dodged_by) \
+			or p.health_component.health >= hp:
+		# dashed through it, or the bite did nothing (damage immunity after a hit, a perfect block, Ward):
+		# it snaps shut on air and flies on past, no hold or yank (like the Spore web's ensnare)
 		Sfx.play_at("vine_chomp", _head, -4.0, 1.35)
 		_phase = Phase.PAST
 		_t = 0.0

@@ -5,6 +5,7 @@ extends SceneTree
 ##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, points); the
 ##            next floor opens paused on the level-up screen, where points can be spent
 ##   save:    unspent points stay after Continue, but can't be spent until the next mirror
+##   final:   the last floor's mirror applies the banked XP before the victory screen
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -60,6 +61,15 @@ func _physics_process(_delta: float) -> bool:
 	_check("Continue starts the floor", not paused and not _game.at_mirror and not _game.level_screen)
 	_check("a saved point waits for the next mirror", _game.skill_points == 1
 			and _game.take_skill("might.0.0") == "Spend skill points at the mirror")
+	# the final mirror (Codex review, Dec 2026): the run ends there, but its banked XP still levels you before
+	# the victory screen shows and records the level
+	_game.floor_num = LevelTheme.LAST_FLOOR
+	var lv0: int = _game.level
+	_game.add_xp(_game.xp_need())
+	_game.next_floor()
+	_check("the final mirror applies the banked levels", _game.level == lv0 + 1 and _game.best_level >= lv0 + 1
+			and hud._death_stats.text.contains("Level %d" % (lv0 + 1)) and not _game.level_screen,
+			"level %d -> %d, best %d, '%s'" % [lv0, _game.level, _game.best_level, hud._death_stats.text.get_slice("\n", 1)])
 	var failed := false
 	for r in _results:
 		print("MIRROR ", r)

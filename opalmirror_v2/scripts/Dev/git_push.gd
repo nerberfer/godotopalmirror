@@ -79,12 +79,17 @@ func diff(files: Array) -> String:
 
 
 ## Commits files with message, brings in the remote branch (rebase) and pushes. Blocking: run it
-## on a thread. Returns {"ok": bool, "log": [lines]}.
-func commit_and_push(files: Array, message: String) -> Dictionary:
+## on a thread. Returns {"ok": bool, "log": [lines]}. `expected` is the branch the console announced
+## before Claude wrote the message: if the checkout has moved since (GitHub Desktop switched branch),
+## nothing is committed. The branch is checked again before the rebase and the push, and the push
+## names the branch's own ref, so a checkout that changes mid-way never sends this commit elsewhere.
+func commit_and_push(files: Array, message: String, expected: String = "") -> Dictionary:
 	var lines: Array = []
 	var b := branch()
-	if b in PROTECTED or b == "":
+	if b in PROTECTED or b == "" or b == "HEAD":
 		return {"ok": false, "log": ["Not pushing from branch '%s'. Switch to your own branch first (GitHub Desktop)." % b]}
+	if expected != "" and b != expected:
+		return {"ok": false, "log": ["The checkout changed from '%s' to '%s' while the commit message was written, so nothing was committed. Commit & push again." % [expected, b]]}
 	var r := _git(["add", "-A", "--"] + files)
 	if r.code != 0:
 		return {"ok": false, "log": ["git add failed: " + r.out]}
@@ -92,12 +97,18 @@ func commit_and_push(files: Array, message: String) -> Dictionary:
 	if r.code != 0:
 		return {"ok": false, "log": ["git commit failed: " + r.out]}
 	lines.append("Committed on %s: %s" % [b, message.get_slice("\n", 0)])
+	if branch() != b:
+		lines.append("The checkout changed away from %s during the commit, so nothing was pushed. The commit is saved on %s; push it from GitHub Desktop." % [b, b])
+		return {"ok": false, "log": lines}
 	r = _git(["pull", "--rebase", "--autostash", "origin", b])
 	if r.code != 0:
 		_git(["rebase", "--abort"])
 		lines.append("Couldn't bring in the latest %s from GitHub (it clashes with this commit), so nothing was pushed. The commit is saved locally; sort it out in GitHub Desktop.\n%s" % [b, r.out.strip_edges()])
 		return {"ok": false, "log": lines}
-	r = _git(["push", "origin", b])
+	if branch() != b:
+		lines.append("The checkout changed away from %s before the push, so nothing was pushed. The commit is saved on %s; push it from GitHub Desktop." % [b, b])
+		return {"ok": false, "log": lines}
+	r = _git(["push", "origin", "refs/heads/%s:refs/heads/%s" % [b, b]])
 	if r.code != 0:
 		lines.append("Push failed (the commit is saved locally; push it from GitHub Desktop):\n" + r.out.strip_edges())
 		return {"ok": false, "log": lines}

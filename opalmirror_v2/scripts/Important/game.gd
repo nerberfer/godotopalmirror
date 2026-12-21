@@ -829,6 +829,8 @@ func force_equip(kind: String, type: String, rarity: int) -> void:
 
 func next_floor() -> void:
 	if not sandbox and floor_num >= LevelTheme.LAST_FLOOR:
+		_mirror_levels()                                   # the last mirror still applies the banked XP
+		level_screen = false                               # (no next floor to open the level-up screen on)
 		_record_best()
 		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
 		return

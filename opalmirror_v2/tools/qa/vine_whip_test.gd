@@ -254,6 +254,21 @@ func _cases() -> void:
 				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 		_p._set_low(false)
 		_e.state_machine.transition_to("EnemyKite")
+	# another storey (Codex review, Dec 2026): 8 m above it a jump earned the low sweep's counter, and 8 m below
+	# a slide counted as ducking the high one; neither is in its reach, so no hit, no counter, no strike_in
+	for c in [[8.0, false, "jump", "8 m above, jumping the low sweep"], [-8.0, true, "slide", "8 m below, sliding at the high sweep"]]:
+		hp0 = _start(2.0, c[1])
+		_p.global_position.y += c[0]
+		_run(t_low - 0.2)
+		var si_far: float = _e.strike_in
+		_run(t_low + sweep * 0.5 - 0.1)
+		_move(c[2])
+		_run(t_low + sweep)
+		_p.global_position.y -= c[0]
+		_check(c[3] + ": not in reach", _p.health_component.health == hp0 and _m._counter_kind == "" and si_far > 50.0,
+				"damage %.1f counter '%s' strike_in %.2f" % [hp0 - _p.health_component.health, _m._counter_kind, si_far])
+		_p._set_low(false)
+		_e.state_machine.transition_to("EnemyKite")
 	# high first: slide under the first sweep, then jump the low one
 	hp0 = _start(2.0, true)
 	_run(t_low + sweep * 0.5 - 0.15)

@@ -6,6 +6,7 @@ extends SceneTree
 ##   strafe:   walking sideways the whole time doesn't clear it (it turns after you)
 ##   dash:     a dash through the head as it arrives is a counter, no damage, no yank
 ##   slide:    a slide doesn't help
+##   immune:   bitten while still immune from an earlier hit, or fully blocked: no hold, no yank
 ##   exit:     a late dash sideways out of its locked line is an exit counter
 ##   timing:   strike_in counts down to the head reaching you
 ##   model:    the model plays its latch clip and the vine stretches out to the head (VineReach)
@@ -60,6 +61,20 @@ func _move(kind: String) -> void:
 
 var _home := Vector3.ZERO
 
+## A flat, open floor far from the sandbox's random layout (walls and pillars stopped the head in some
+## runs), as in wisp_test.
+const ARENA := Vector3(400.0, 40.0, 400.0)
+func _arena() -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(80.0, 1.0, 80.0)
+	cs.shape = box
+	body.add_child(cs)
+	current_scene.add_child(body)
+	body.global_position = ARENA
+
 func _start(dist: float) -> float:
 	_reset()
 	_p.global_position = _home
@@ -67,6 +82,16 @@ func _start(dist: float) -> float:
 	_e.velocity = Vector3.ZERO
 	_e.state_machine.transition_to("Latch")
 	return _p.health_component.health
+
+
+## Step the lunge until the head reaches you or misses (bounded): its ETA varies with the vine's pose
+## at launch, so a fixed time made the test flaky (Codex review, Dec 2026).
+func _run_lunge(limit: float = 1.5) -> float:
+	var el := 0.0
+	while el < limit and _state() == "Latch" and _l._phase <= _l.Phase.LUNGE:
+		_l.process(0.02)
+		el += 0.02
+	return el
 
 
 ## Step the latch; `walk` moves you sideways at run speed; `act` is called each step with the step's strike_in.
@@ -107,7 +132,8 @@ func _physics_process(_delta: float) -> bool:
 	if _f == 56:
 		_e = get_first_node_in_group("Enemy")
 		_p.set_physics_process(false)
-		_home = _p.global_position
+		_arena()
+		_home = ARENA + Vector3(0.0, 1.5, 10.0)
 		_e.health_component.MaxHealth = 1.0e4
 		_e.health_component.heal(1.0e4)
 		var sm = _e.state_machine
@@ -130,8 +156,10 @@ func _cases() -> void:
 	var hp0 := _start(8.0)
 	_run(w + 0.04)
 	var si: float = _e.strike_in
-	_check("strike_in counts to the head reaching you", si > 0.25 and si < 0.6, "%.2f s at launch" % si)
-	_run(0.35)
+	var took: float = _run_lunge()
+	# (the ETA itself varies with the vine's pose at launch, ~0.2-0.5 s: check it against the real arrival)
+	_check("strike_in counts to the head reaching you", si > 0.1 and si < 0.7 and absf(took - si) < 0.1,
+			"%.2f s at launch, reached you after %.2f s" % [si, took])
 	var dmg: float = hp0 - _p.health_component.health
 	_check("standing 8 m out: bitten", dmg > 0.0 and _l._phase == _l.Phase.HELD, "damage %.1f phase %d" % [dmg, _l._phase])
 	var r = _l._reach[_l._v] if _l._v < _l._reach.size() else null
@@ -174,6 +202,34 @@ func _cases() -> void:
 	_check("a slide doesn't help", _p.health_component.health < hp0 and _m._counter_kind == "",
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_p._set_low(false)
+	_run(2.0)
+	_p.velocity = Vector3.ZERO
+	# still immune from an earlier hit: the bite does nothing, so no hold and no yank (Codex review)
+	hp0 = _start(8.0)
+	_run(w)
+	_p.health_component._invuln = 2.0
+	_run_lunge()
+	var held := [_l._phase == _l.Phase.HELD]
+	_run(1.5, 0.0, func(_s: float):
+		if _l._phase == _l.Phase.HELD:
+			held[0] = true)
+	_check("immune after a hit: no hold, no yank", _p.health_component.health == hp0 and not held[0] and _p.velocity.length() < 1.0,
+			"damage %.1f held %s vel %s" % [hp0 - _p.health_component.health, held[0], _p.velocity])
+	_run(2.0)
+	_p.velocity = Vector3.ZERO
+	# fully blocked (a perfect block or Ward soaks it): no hold, no yank either
+	hp0 = _start(8.0)
+	var hook: Callable = _p.health_component.block_hook
+	_p.health_component.block_hook = func(_a): return null
+	_run(w)
+	_run_lunge()
+	var held_b := [_l._phase == _l.Phase.HELD]
+	_run(1.5, 0.0, func(_s: float):
+		if _l._phase == _l.Phase.HELD:
+			held_b[0] = true)
+	_p.health_component.block_hook = hook
+	_check("fully blocked: no hold, no yank", _p.health_component.health == hp0 and not held_b[0] and _p.velocity.length() < 1.0,
+			"damage %.1f held %s vel %s" % [hp0 - _p.health_component.health, held_b[0], _p.velocity])
 	_run(2.0)
 	_p.velocity = Vector3.ZERO
 	# a late dash sideways out of its locked line: an exit counter
