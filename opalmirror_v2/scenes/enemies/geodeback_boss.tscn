@@ -106,7 +106,9 @@ script = ExtResource("s5")
 
 [node name="PlateShell" type="Node" parent="."]
 script = ExtResource("ps")
-plate_share = 0.06
+plates = 4
+rubble = true
+plate_share = 0.09
 mode = 1
 
 [node name="HeartLight" type="OmniLight3D" parent="."]

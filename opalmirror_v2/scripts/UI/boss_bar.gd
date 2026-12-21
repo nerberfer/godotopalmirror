@@ -1,8 +1,8 @@
 extends Control
 class_name BossBar
-## A floor boss's name and health across the top of the screen, under the floor bar (HUD.show_boss), with a pip for
-## each of its shell plates (a PlateShell): stone while whole, violet once broken, so the shell phase reads as a
-## count-down. Fades in when the boss starts fighting and out when it dies. Drawn in whole pixels like FloorBar.
+## A floor boss's name and health across the top of the screen, under the floor bar (HUD.show_boss), with a short
+## bar for each of its shell plates (a PlateShell): stone for what is left of it, magenta once broken, so you see the
+## shell wear down and what its roll takes back. Fades in when the boss starts fighting and out when it dies. Drawn in whole pixels like FloorBar.
 
 const W := 220
 const BAR_H := 5
@@ -78,15 +78,12 @@ func _draw() -> void:
 	if ps == null:
 		return
 	var n := ps.plates
-	var gap := 9
-	var x0 := floorf((W - (n - 1) * gap) * 0.5)
-	var py := by + BAR_H + 7
+	var pw := 22                                   # each plate a short bar: stone for what is left of it, on magenta
+	var gap := 3
+	var x0 := floorf((W - (n * pw + (n - 1) * gap)) * 0.5)
+	var py := by + BAR_H + 4
 	for i in n:
-		var c := C_BROKEN
-		if ps.intact(i):
-			c = C_STONE.lerp(C_FRAME, 1.0 - ps.plate_frac(i)) if ps.mode == PlateShell.Mode.SHELL else C_STONE
-		var p := Vector2(x0 + i * gap, py)
-		var pts := PackedVector2Array([p + Vector2(0, -3), p + Vector2(3, 0), p + Vector2(0, 3), p + Vector2(-3, 0)])
-		draw_colored_polygon(pts, Color(0, 0, 0, 0.8))
-		var pts2 := PackedVector2Array([p + Vector2(0, -2), p + Vector2(2, 0), p + Vector2(0, 2), p + Vector2(-2, 0)])
-		draw_colored_polygon(pts2, c)
+		var x := x0 + i * (pw + gap)
+		draw_rect(Rect2(x, py, pw, 4), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(x + 1, py + 1, pw - 2, 2), C_BROKEN if not ps.intact(i) else C_BROKEN.darkened(0.55))
+		draw_rect(Rect2(x + 1, py + 1, ceilf((pw - 2) * ps.plate_frac(i)), 2), C_STONE)

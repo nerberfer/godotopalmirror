@@ -17,6 +17,8 @@ var source: Node3D = null
 const JUMP_WINDOW := 0.8
 var dodged_by: Array = ["jump"]
 var _r := 0.3
+## Drawn no smaller than this (a wind-up already showed it lying there, AbShellPhase).
+var show_from := 0.0
 var _hit := false
 var _mesh: MeshInstance3D
 var _torus: TorusMesh
@@ -78,8 +80,9 @@ func _physics_process(delta: float) -> void:
 			p.melee.try_dodge(dodged_by, JUMP_WINDOW)
 
 func _update_mesh() -> void:
-	_torus.inner_radius = maxf(_r - THICKNESS, 0.01)
-	_torus.outer_radius = _r + THICKNESS
+	var r := maxf(_r, show_from)
+	_torus.inner_radius = maxf(r - THICKNESS, 0.01)
+	_torus.outer_radius = r + THICKNESS
 
 
 ## Recolour the ring (call after adding it to the tree).
