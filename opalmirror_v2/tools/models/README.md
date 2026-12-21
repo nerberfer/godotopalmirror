@@ -102,7 +102,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   (both cut from the left club's crystal); LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
   drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
   prints the lowest foot and club point per clip.
-- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026: steps in and stoops, drives the left club into the floor at DIG_AT 0.42, wrenches up HeldShard, a small cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars), and hurls it in one windmill back, up and over the top, release THROW_AT 1.2; BackShard now stays on the hump), walk (Dec 21 2026: long crouched strides, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s, weight dropping on each landing, hip sway, shoulder roll, arms swinging a beat behind the legs), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 - The head (Drayton, Dec 21 2026: the drawing's own face, "slightly better resolution with a more clearly defined head and neck"; a
   first pass with new eyes, brow and fangs was dropped): Head and Jaw are built at `HI` 2x the drawing's resolution (`hi_skin`: the
