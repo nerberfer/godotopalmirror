@@ -14,7 +14,6 @@ const C_MARK := Color8(255, 210, 120)
 
 const SUBTITLE := "The mirror waits below."
 const ROOM_TEX := "res://assets/ui/title/title_room.png"
-const CLASS_TEX := "res://assets/ui/title/class_%s.png"
 
 ## The capture's camera: 1.84 m over a flat floor (y 0), looking down -Z, level, 75 degree vertical FOV.
 const CAM_POS := Vector3(0, 1.84, 0)
@@ -27,6 +26,24 @@ const HOVER := [1.5, 1.8, 2.3]
 const TURN := 0.35              # radians off facing the camera: a three-quarter view
 
 ## Torch-gold lettering: a gradient across each label; dark pixels (the shadow) keep their colour.
+const FADE_TIME := 0.18
+## The stage's floor: pure magenta (filmic keeps 1 at 1 and 0 at 0), unlit and unfogged.
+const FLOOR_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled;
+void fragment() { ALBEDO = vec3(1.0, 0.0, 1.0); }
+"""
+## The stage's view: the floor's magenta turns transparent; a blob shadow darkening it becomes black at that strength.
+const UNKEY_SHADER := """
+shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (c.a > 0.5 && c.g < 0.03 && abs(c.r - c.b) < 0.04) {
+		c = vec4(0.0, 0.0, 0.0, clamp(1.0 - max(c.r, c.b), 0.0, 1.0));
+	}
+	COLOR = c;
+}
+"""
 const GOLD_SHADER := """
 shader_type canvas_item;
 uniform float width = 100.0;
@@ -69,7 +86,8 @@ var _dev_floor := 5
 var _dev_label: Label
 var _class_rows: Array[Dictionary] = []
 var _class_id := ""
-var _class_bg: TextureRect
+var _home: Control              # the title, menu and their shades: hidden while the class picker is up
+var _fade: Tween
 var _class_desc: Label
 var _passive_name: Label
 var _passive_text: Label
@@ -90,6 +108,7 @@ func _ready() -> void:
 
 	add_child(_cover(load(ROOM_TEX)))
 	_build_stage()
+	var home_from := get_child_count()
 	_add_shade(Vector2(0, 0), Vector2(1, 0), 0.62, Color(0, 0, 0, 0.82), PRESET_LEFT_WIDE, Vector2(300, 0))
 	_add_shade(Vector2(0, 1), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.6), PRESET_BOTTOM_WIDE, Vector2(0, 60))
 
@@ -123,6 +142,14 @@ func _ready() -> void:
 		best.grow_vertical = GROW_DIRECTION_BEGIN
 		add_child(best)
 	_build_dev_row()
+	# the room and its enemy stay put; only this layer swaps for the class picker
+	_home = Control.new()
+	_home.set_anchors_preset(PRESET_FULL_RECT)
+	_home.mouse_filter = MOUSE_FILTER_IGNORE
+	var home_nodes := get_children().slice(home_from)
+	add_child(_home)
+	for n in home_nodes:
+		n.reparent(_home, false)
 
 	_settings = SettingsPanel.new()
 	add_child(_settings)
@@ -187,6 +214,19 @@ func _build_stage() -> void:
 	shape.position.y = -0.5
 	floor_body.add_child(shape)
 	_stage.add_child(floor_body)
+	# The floor, drawn in a key colour the view below turns transparent: it hides what lies under the sand
+	# (the Burrower's buried body) and lets the room picture show through, blob shadows included.
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(80, 80)
+	ground.mesh = plane
+	ground.position.y = -0.01
+	var gmat := ShaderMaterial.new()
+	gmat.shader = Shader.new()
+	gmat.shader.code = FLOOR_SHADER
+	ground.material_override = gmat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(ground)
 
 	var view := TextureRect.new()
 	view.texture = _stage.get_texture()
@@ -195,6 +235,10 @@ func _build_stage() -> void:
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	view.set_anchors_preset(PRESET_FULL_RECT)
 	view.mouse_filter = MOUSE_FILTER_IGNORE
+	var vmat := ShaderMaterial.new()
+	vmat.shader = Shader.new()
+	vmat.shader.code = UNKEY_SHADER
+	view.material = vmat
 	add_child(view)
 	_spawn_enemy()
 
@@ -221,6 +265,8 @@ func _spawn_enemy() -> void:
 		e.set_meta("home", at)
 		e.set_meta("phase", randf() * TAU)
 		e.set_meta("hover", HOVER[i % HOVER.size()])
+		if e._shadow:      # fog would tint it off the floor's key colour
+			(e._shadow.mesh.material as StandardMaterial3D).disable_fog = true
 		_enemies.append(e)
 	_place_enemies()
 
@@ -335,8 +381,6 @@ func _build_class_picker() -> void:
 	_classes.mouse_filter = MOUSE_FILTER_STOP
 	_classes.visible = false
 	add_child(_classes)
-	_class_bg = _cover(null)
-	_classes.add_child(_class_bg)
 	_add_shade(Vector2(0, 0), Vector2(1, 0), 0.45, Color(0, 0, 0, 0.75), PRESET_LEFT_WIDE, Vector2(220, 0), _classes)
 	_add_shade(Vector2(1, 0), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.8), PRESET_RIGHT_WIDE, Vector2(240, 0), _classes)
 	_add_shade(Vector2(0, 0), Vector2(0, 1), 0.6, Color(0, 0, 0, 0.6), PRESET_TOP_WIDE, Vector2(0, 50), _classes)
@@ -453,13 +497,26 @@ func _build_class_picker() -> void:
 	_select_class(ItemDB.CLASSES.keys()[0])
 
 
+## The room and its enemy stay; the title and menu fade out as the class picker fades in, and back.
 func _open_classes() -> void:
-	_classes.visible = true
+	_swap(_home, _classes)
 
 
 func _close_classes() -> void:
-	_classes.visible = false
 	_tip.hide_tip()
+	_swap(_classes, _home)
+
+
+func _swap(out: Control, into: Control) -> void:
+	if _fade:
+		_fade.kill()
+	if not into.visible:
+		into.modulate.a = 0.0
+		into.visible = true
+	_fade = create_tween().set_parallel()
+	_fade.tween_property(out, "modulate:a", 0.0, FADE_TIME)
+	_fade.tween_property(into, "modulate:a", 1.0, FADE_TIME)
+	_fade.chain().tween_callback(func(): out.visible = false)
 
 
 ## A class name under the cursor brightens; only a click selects it.
@@ -477,8 +534,6 @@ func _select_class(id: String) -> void:
 		_tip.hide_tip()
 	var c: Dictionary = ItemDB.CLASSES[id]
 	var kit_items := ItemDB.starting_kit(id)
-	var path := CLASS_TEX % id
-	_class_bg.texture = load(path) if ResourceLoader.exists(path) else load(ROOM_TEX)
 	for row in _class_rows:
 		var on: bool = row.id == id
 		(row.bar as Control).visible = on
