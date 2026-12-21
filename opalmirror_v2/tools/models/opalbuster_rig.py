@@ -59,6 +59,13 @@ SIDE_BAND = 9                 # the sides are painted from this many pixels of t
 GLOW = 0.5                    # how strongly the pink crystal glows (x its own colour)
 GLOW_AWAY = 0.25              # on the sides and back, which carry more crystal pixels than the drawing shows
 TAU = 2 * math.pi
+# the head (Drayton, Dec 21 2026: keep the drawing's own face, "slightly better resolution with a more clearly defined head
+# and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
+# which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
+HI = 2
+NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
+HEAD_FWD = 7.0
+NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
 
 # ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
 POLYS = {
@@ -90,7 +97,7 @@ SHARD_POLY = [(174, 140), (186, 148), (198, 156), (196, 162), (178, 160), (170, 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
     'Hips': (118, 112, 0), 'Torso': (118, 106, -2),
-    'Head': (137, 86, 20), 'Jaw': (137, 88, 26),
+    'Head': (137, 86, 20 + HEAD_FWD), 'Jaw': (137, 88, 28 + HEAD_FWD),
     'ShoulderR': (106, 72, 10), 'ForeR': (81, 100, 15),
     'ShoulderL': (156, 76, 10), 'ForeL': (160, 114, 15),
     'LegR': (95, 114, 0), 'ShinR': (92, 139, 5), 'FootR': (93, 171, 0),
@@ -152,19 +159,41 @@ def solid_of(mask, front, back, z0):
     return mask[..., None] & (zc < f) & (zc > b)
 
 
-def skin_of(cubes, soften=0.85):
-    """Smooth a solid and wrap it: vertices (n,3) in sprite pixels (x, y, z) and triangles (m,3), facing out."""
+def skin_of(cubes, soften=0.85, scale=1, at=(0.0, 0.0, Z_LO)):
+    """Smooth a solid and wrap it: vertices (n,3) in sprite pixels (x, y, z) and triangles (m,3), facing out.
+    A solid built at `scale` times the drawing's resolution gives its grid's corner `at` (x, y, z) in sprite pixels."""
     vol = ndimage.gaussian_filter(np.pad(cubes, 4).astype(np.float32), soften)
     k = CELL
     sy, sx, sz = (n // k * k for n in vol.shape)
     vol = vol[:sy, :sx, :sz].reshape(sy // k, k, sx // k, k, sz // k, k).mean((1, 3, 5))
     v, f, _, _ = measure.marching_cubes(vol, 0.5)
     v = v * k + (k - 1) / 2.0
-    v = np.stack([v[:, 1] - 4 + 0.5, v[:, 0] - 4 + 0.5, v[:, 2] - 4 + Z_LO + 0.5], 1)
+    v = np.stack([(v[:, 1] - 4 + 0.5) / scale + at[0], (v[:, 0] - 4 + 0.5) / scale + at[1],
+                  (v[:, 2] - 4 + 0.5) / scale + at[2]], 1)
     a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
     if np.einsum('ij,ij->i', a, np.cross(b, c)).sum() > 0:       # px space is left-handed (y down): face out in metres
         f = f[:, ::-1]
     return v, f
+
+
+def scale2x(a):
+    """Scale2x (EPX): double a pixel-art image, rounding its diagonal edges without blurring."""
+    p = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode='edge').astype(np.int32)
+    B, D, E, F, H = p[:-2, 1:-1], p[1:-1, :-2], p[1:-1, 1:-1], p[1:-1, 2:], p[2:, 1:-1]
+    eq = lambda x, y: (np.abs(x - y).sum(-1) < 24)[..., None]
+    c = ~eq(B, H) & ~eq(D, F)
+    o = np.zeros((a.shape[0] * 2, a.shape[1] * 2, a.shape[2]), np.int32)
+    o[0::2, 0::2] = np.where(c & eq(D, B), D, E)
+    o[0::2, 1::2] = np.where(c & eq(B, F), F, E)
+    o[1::2, 0::2] = np.where(c & eq(D, H), D, E)
+    o[1::2, 1::2] = np.where(c & eq(H, F), F, E)
+    return o.astype(a.dtype)
+
+
+def upscale(a, n):
+    while n > 1:
+        a, n = scale2x(a), n // 2
+    return a
 
 
 def is_crystal(c):
@@ -249,8 +278,10 @@ def build():
     def part(k, r, z0, front_extra=0.0, back_extra=0.0, rel=1.0):
         b = balloon(own[k], r)
         parts[k] = (own[k], np.maximum(b + front_extra + relief * rel, 2.0), np.maximum(b + back_extra, 2.0), z0, front)
-    part('Head', 12.0, 26.0 + 4 * sstep(rows, 60, 85), rel=1.4)
-    part('Jaw', 6.0, 31.0)
+    head_z = lambda r: 26.0 + HEAD_FWD + 6 * sstep(r, 60, 85)        # the face juts out under the crown
+    head_back = lambda r: 1.15 - 0.6 * sstep(r, 72, 92)               # a full skull behind the crown, a thin chin: the neck shows under it
+    part('Head', 12.0, head_z(rows), rel=1.4)
+    part('Jaw', 6.0, 33.0 + HEAD_FWD)
     for sd in 'RL':
         part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
         part('Fore' + sd, 11.0, 16.0, rel=1.6)
@@ -262,6 +293,43 @@ def build():
     hm, hf, hb, hz, _ = parts['Head']
     parts['Head'] = (hm | own['Jaw'], np.where(own['Jaw'], 3.0, hf), np.where(own['Jaw'], 8.0, hb), hz, front)
     shard = no_specks(poly_mask(SHARD_POLY, w, h) & solid)
+    # the neck: a thick round stalk from the trunk's front into the back of the head, so the head stands off the shoulders
+    (ncx, ncy), (nrx, nry), nz = NECK
+    neck = ((cols + 0.5 - ncx) / nrx) ** 2 + ((rows + 0.5 - ncy) / nry) ** 2 <= 1.0
+    neck_end = 26.0 + HEAD_FWD + 3.0
+    parts['Neck'] = (neck, np.full((h, w), (neck_end - nz) / 2), np.full((h, w), (neck_end - nz) / 2), (neck_end + nz) / 2,
+                     back * NECK_SHADE)
+    zc = (np.arange(Z_LO, Z_HI) + 0.5)[None, None, :]
+    u = np.clip((zc - nz) / (neck_end - nz), 0, 1)
+    flare = 1.2 - 0.35 * u                                      # thick where it leaves the shoulders, narrowing into the skull
+    neck_cubes = ((((cols + 0.5 - ncx)[..., None] / (nrx * flare)) ** 2 +
+                   ((rows + 0.5 - ncy)[..., None] - 6.0 * (1 - u)) ** 2 / (nry * flare) ** 2) <= 1.0) & (zc > nz) & (zc < neck_end)
+
+    # ---- the head and jaw, built and painted at HI times the drawing's resolution
+    hi_front, hi_mouth, hi_back = (upscale(np.clip(a, 0, 255).astype(np.uint8), HI) for a in (front, mouth_tex, back))
+    hl = hi_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
+    hi_relief = blur(hl - blur(hl, 6 * HI * HI), HI * HI) / 255.0 * 4.0
+
+    def hi_mask(m):
+        up = np.kron(m.astype(np.float32), np.ones((HI, HI), np.float32))
+        return ndimage.gaussian_filter(up, 0.35 * HI) > 0.5
+
+    def hi_skin(mask, radius, z0_of, rel, cut=None, back_of=lambda r: 1.0):
+        ys, xs = np.nonzero(mask)
+        y0, y1, x0, x1 = ys.min() - 3, ys.max() + 4, xs.min() - 3, xs.max() + 4
+        mh = hi_mask(mask[y0:y1, x0:x1])
+        b = balloon(mh, radius * HI) / HI
+        rr = (y0 * HI + np.arange(mh.shape[0]) + 0.5) / HI - 0.5
+        fr, bk = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel, b * np.asarray(back_of(rr[:, None]), float)
+        if cut is not None:
+            ch = hi_mask(cut[y0:y1, x0:x1])
+            fr, bk = np.where(ch, 3.0, fr), np.where(ch, 8.0, bk)
+        fr, bk = np.maximum(fr, 2.0), np.maximum(bk, 2.0)
+        z0 = np.zeros(mh.shape) + np.asarray(z0_of(rr[:, None]), float)
+        lo, hi = int(np.floor((z0 - bk)[mh].min())) - 2, int(np.ceil((z0 + fr)[mh].max())) + 2
+        zc = (np.arange(lo * HI, hi * HI) + 0.5) / HI
+        cubes = mh[..., None] & (zc < (z0 + fr)[..., None]) & (zc > (z0 - bk)[..., None])
+        return skin_of(cubes, 1.2, scale=HI, at=(x0, y0, lo))
 
     # ---- the meshes
     tex_ids = {}
@@ -273,14 +341,27 @@ def build():
         tex = back if tex is None else tex                # the trunk's sides: its back's plates, not the dark chest
         for sd in 'RL':
             side_id[(k, sd)] = side_strip(mask, tex, sd)
+            if k == 'Neck':                               # shaded darker toward the head, mottled like the skin round it
+                zz = np.arange(Z_LO, Z_HI) + 0.5
+                shade = 1.0 - 0.45 * np.clip((zz - nz) / (neck_end - nz), 0, 1)
+                rng = np.random.default_rng(7 if sd == 'R' else 8)
+                mott = 1.0 + 0.35 * (blur(rng.random((h, depth_n)), 3) - 0.5) * 4
+                side_cols[-1] = side_cols[-1] * shade[None, :, None] * mott[..., None]
     side_id[('Shard', 'R')] = side_strip(shard, front, 'R')
     side_id[('Shard', 'L')] = side_strip(shard, front, 'L')
     atlas = np.concatenate(side_cols, 1)
     side_mats = mats('ob_sides', atlas, GLOW_AWAY)
     aw = atlas.shape[1]
+    hi_atlas = np.concatenate([hi_mouth, hi_front, hi_back], 0)       # one image, three slots stacked
+    hi_slot = {'hi_mouth': 0, 'hi_front': 1, 'hi_back': 2}
+    him = to_img(hi_atlas.astype(np.float32))
+    hi_plain = Material('ob_head', him, rough=0.85)
+    hi_mats = {k: (hi_plain, Material('ob_head_glow' + ('_back' if k == 'hi_back' else ''), him, rough=0.5,
+                                       emissive=((GLOW_AWAY if k == 'hi_back' else GLOW),) * 3, emissive_tex=True))
+               for k in hi_slot}
 
-    def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None):
-        v, f = skin_of(cubes)
+    def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None, skin=None):
+        v, f = skin_of(cubes) if skin is None else skin
         P = np.stack([(v[:, 0] - CX) * M_PER_PX, (GROUND - v[:, 1]) * M_PER_PX, v[:, 2] * M_PER_PX], 1)
         fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])     # in metres (px space is left-handed)
         P = P - px(origin_px)
@@ -296,6 +377,12 @@ def build():
             cx_, cy_ = (v[a, 0] + v[b, 0] + v[c, 0]) / 3, (v[a, 1] + v[b, 1] + v[c, 1]) / 3
             if abs(z) >= STEEP:
                 key = tex_key if z > 0 else back_key
+                if key in hi_slot:
+                    sl = hi_slot[key]
+                    col = hi_atlas[sl * h * HI + int(np.clip(cy_ * HI, 0, h * HI - 1)), int(np.clip(cx_ * HI, 0, w * HI - 1))]
+                    hu = lambda i: (v[i, 0] / w, (v[i, 1] / h + sl) / 3.0)
+                    m.tri(hi_mats[key][1 if is_crystal(col) else 0], P[a], P[b], P[c], hu(a), hu(b), hu(c))
+                    continue
                 img = tex_img[key]
                 col = img[int(np.clip(cy_, 0, h - 1)), int(np.clip(cx_, 0, w - 1))]
                 mat = plain_mats[key][1 if is_crystal(col) else 0]
@@ -312,15 +399,21 @@ def build():
     nodes = {}
     root = Node('Opalbuster')
     tris = 0
-    for k in ('Hips', 'Torso', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
+    hi_parts = {'Head': (own['Head'] | own['Jaw'], 12.0, head_z, 1.4, own['Jaw'], 'hi_mouth', head_back),
+                'Jaw': (own['Jaw'], 6.0, lambda r: 33.0 + HEAD_FWD, 1.0, None, 'hi_front', lambda r: 1.0)}
+    for k in ('Hips', 'Torso', 'Neck', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
               'LegR', 'ShinR', 'FootR', 'LegL', 'ShinL', 'FootL'):
-        mask, fr, bk, z0, tex = parts[k]
-        cubes = solid_of(mask, fr, bk, z0)
-        key = {'Torso': 'torso', 'Head': 'mouth'}.get(k, 'front')
-        mesh, n = mesh_of(k, cubes, J[k], key, 'back', k)
+        if k in hi_parts:
+            hm_, r_, z_, rel_, cut_, key_, bk_ = hi_parts[k]
+            mesh, n = mesh_of(k, None, J[k], key_, 'hi_back', k, skin=hi_skin(hm_, r_, z_, rel_, cut_, bk_))
+        else:
+            mask, fr, bk, z0, tex = parts[k]
+            key = {'Torso': 'torso', 'Neck': 'torso'}.get(k, 'front')
+            cubes = neck_cubes if k == 'Neck' else solid_of(mask, fr, bk, z0)
+            mesh, n = mesh_of(k, cubes, J.get(k, J['Torso']), key, 'back', k)
         tris += n
-        par = PARENT[k]
-        nodes[k] = Node(k, mesh, t=tuple(px(J[k]) - (px(J[par]) if par else 0)), s=(HEAD_SCALE,) * 3 if k == 'Head' else (1, 1, 1))
+        par = PARENT.get(k, 'Torso')
+        nodes[k] = Node(k, mesh, t=tuple(px(J.get(k, J['Torso'])) - (px(J[par]) if par else 0)))
         (nodes[par] if par else root).add(nodes[k])
 
     # the crystal shard: cut from the club, stood on the hump behind its left shoulder, and a copy held in the fist
@@ -339,81 +432,7 @@ def build():
     tris += n
     nodes['HeldShard'] = Node('HeldShard', mesh, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
-    tris += face_features(nodes)
     return root, tris
-
-
-# ---------------------------------------------------------------- the face (Drayton, Dec 20 2026: "its face and head
-# need to be more readable"). The drawing's face is a dark, mottled patch under the forehead; in game it read as no face
-# at all. A heavy brow over two glowing eyes (the focal point, like the toad's: they flare with the wind-up glow and burn
-# breaker red with the Wrecker) and crystal fangs in the mouth give it one, in the drawing's colours.
-EYE_GLOW = 2.2
-EYES = [(-0.115, 0.105, 0.415, 14.0), (0.095, 0.105, 0.425, -14.0)]   # Head-local x, y, z of each eye, its slant (deg)
-EYE_R = (0.062, 0.03, 0.03)
-BROW = [(-0.105, 0.152, 0.44, -18.0), (0.085, 0.152, 0.45, 18.0)]      # a ridge over each eye, sloping down to the middle
-BROW_R = (0.13, 0.04, 0.085)
-SOCKET_R = (0.085, 0.05, 0.03)
-FANGS_LOW = [(-0.14, 0.03, 0.18, 0.11), (-0.045, 0.04, 0.215, 0.04), (0.03, 0.04, 0.215, 0.05), (0.125, 0.03, 0.18, 0.1)]
-FANGS_UP = [(-0.085, -0.04, 0.33, 0.06), (0.06, -0.04, 0.335, 0.055)]  # Head-local: from the upper lip, down
-HEAD_SCALE = 1.15             # the head a little bigger than the drawing's, so the face carries at fighting range
-
-
-def _flat(name, rgb, glow=None, rough=0.8):
-    """A plain colour, no texture (no extra image for the game to import). A glow over 1 burns white."""
-    col = tuple(c / 255.0 for c in rgb)
-    return Material(name, color=col + (1.0,), rough=rough, emissive=tuple(c * glow for c in col) if glow else None)
-
-
-def _blob(m, mat, centre, radii, roll=0.0, seg=10):
-    """An ellipsoid (radii x, y, z), rolled `roll` degrees about z."""
-    c, rad = np.asarray(centre, float), np.asarray(radii, float)
-    k = math.radians(roll)
-    R = np.array([[math.cos(k), -math.sin(k), 0], [math.sin(k), math.cos(k), 0], [0, 0, 1]])
-    def pt(i, j):
-        th, ph = math.pi * i / seg, TAU * j / seg
-        return c + R @ (rad * np.array([math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph)]))
-    for i in range(seg):
-        for j in range(seg):
-            a, b, cc, d = pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)
-            m.tri(mat, a, cc, b, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
-            m.tri(mat, a, d, cc, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
-    return 2 * seg * seg
-
-
-def _fang(m, mat, base, height, up=True, w=None):
-    """A four-sided crystal tooth standing on `base`, pointing up (or down), leaning out toward its side."""
-    b, w = np.asarray(base, float), (w or max(height * 0.4, 0.022))
-    tip = b + np.array([0.25 * height * np.sign(b[0]), height if up else -height, 0.012])
-    ring = [b + np.array([w * math.cos(a), 0.0, w * 0.8 * math.sin(a)]) for a in (0.0, TAU / 4, TAU / 2, 3 * TAU / 4)]
-    for i in range(4):
-        p, q = ring[i], ring[(i + 1) % 4]
-        if up:
-            m.tri(mat, p, tip, q, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
-        else:
-            m.tri(mat, p, q, tip, (0.5, 0.5), (0.5, 0.5), (0.5, 0.5))
-    return 4
-
-
-def face_features(nodes):
-    eye = _flat('ob_eye', (255, 214, 246), EYE_GLOW, rough=0.3)
-    socket = _flat('ob_socket', (26, 10, 26), rough=0.9)
-    brow = _flat('ob_brow', (62, 32, 66), rough=0.9)
-    tooth = _flat('ob_fang', (238, 158, 218), 0.35, rough=0.35)
-    n = 0
-    face = Mesh('Face', OUTLINE, smooth=True)
-    for x, y, z, roll in EYES:
-        n += _blob(face, socket, (x, y, z - 0.012), SOCKET_R, roll)
-        n += _blob(face, eye, (x, y, z + 0.004), EYE_R, roll)
-    for x, y, z, roll in BROW:
-        n += _blob(face, brow, (x, y, z), BROW_R, roll)
-    for x, y, z, hgt in FANGS_UP:
-        n += _fang(face, tooth, (x, y, z), hgt, up=False)
-    nodes['Head'].add(Node('Face', face))
-    teeth = Mesh('Teeth', OUTLINE, smooth=False)
-    for x, y, z, hgt in FANGS_LOW:
-        n += _fang(teeth, tooth, (x, y, z), hgt, up=True)
-    nodes['Jaw'].add(Node('Teeth', teeth))
-    return n
 
 
 # ===================================================================== posing
