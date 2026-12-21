@@ -41,8 +41,8 @@ enum Mode { PLATES, ARMOUR, SHELL, OPEN }
 @export var plate_share := 0.12
 @export var mode: Mode = Mode.PLATES
 
-const STONE := Color(0.53, 0.47, 0.42)
-const HEART := Color(0.78, 0.55, 1.0)
+const STONE := Color(0.3, 0.28, 0.34)   # black basalt chips (Drayton, Dec 21 2026, picked basalt)
+const HEART := Color(1.0, 0.45, 0.82)   # its magenta heart
 const NUM_COLOR := Color(0.74, 0.68, 0.62)
 const CLINK_TEXT_GAP := 1.6      # s between "ARMOURED" popups
 const HEART_CHIP := 0.12         # a hit on the bare heart while it is still shelled does this much

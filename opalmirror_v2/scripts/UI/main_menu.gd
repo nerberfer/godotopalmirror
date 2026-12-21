@@ -14,7 +14,6 @@ const C_MARK := Color8(255, 210, 120)
 
 const SUBTITLE := "The mirror waits below."
 const ROOM_TEX := "res://assets/ui/title/title_room.png"
-const CLASS_TEX := "res://assets/ui/title/class_%s.png"
 
 ## The capture's camera: 1.84 m over a flat floor (y 0), looking down -Z, level, 75 degree vertical FOV.
 const CAM_POS := Vector3(0, 1.84, 0)
@@ -27,6 +26,24 @@ const HOVER := [1.5, 1.8, 2.3]
 const TURN := 0.35              # radians off facing the camera: a three-quarter view
 
 ## Torch-gold lettering: a gradient across each label; dark pixels (the shadow) keep their colour.
+const FADE_TIME := 0.18
+## The stage's floor: pure magenta (filmic keeps 1 at 1 and 0 at 0), unlit and unfogged.
+const FLOOR_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled;
+void fragment() { ALBEDO = vec3(1.0, 0.0, 1.0); }
+"""
+## The stage's view: the floor's magenta turns transparent; a blob shadow darkening it becomes black at that strength.
+const UNKEY_SHADER := """
+shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (c.a > 0.5 && c.g < 0.03 && abs(c.r - c.b) < 0.04) {
+		c = vec4(0.0, 0.0, 0.0, clamp(1.0 - max(c.r, c.b), 0.0, 1.0));
+	}
+	COLOR = c;
+}
+"""
 const GOLD_SHADER := """
 shader_type canvas_item;
 uniform float width = 100.0;
@@ -60,6 +77,8 @@ var _settings: SettingsPanel
 var _classes: Control
 var _stage: SubViewport
 var _cam: Camera3D
+var _fx: Array = []
+var qa_moves: Array = []           # tests: force these moves
 var _enemies: Array[Node3D] = []
 var _gold: Shader
 var _title_mats: Array[ShaderMaterial] = []
@@ -69,7 +88,8 @@ var _dev_floor := 5
 var _dev_label: Label
 var _class_rows: Array[Dictionary] = []
 var _class_id := ""
-var _class_bg: TextureRect
+var _home: Control              # the title, menu and their shades: hidden while the class picker is up
+var _fade: Tween
 var _class_desc: Label
 var _passive_name: Label
 var _passive_text: Label
@@ -90,6 +110,7 @@ func _ready() -> void:
 
 	add_child(_cover(load(ROOM_TEX)))
 	_build_stage()
+	var home_from := get_child_count()
 	_add_shade(Vector2(0, 0), Vector2(1, 0), 0.62, Color(0, 0, 0, 0.82), PRESET_LEFT_WIDE, Vector2(300, 0))
 	_add_shade(Vector2(0, 1), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.6), PRESET_BOTTOM_WIDE, Vector2(0, 60))
 
@@ -123,6 +144,14 @@ func _ready() -> void:
 		best.grow_vertical = GROW_DIRECTION_BEGIN
 		add_child(best)
 	_build_dev_row()
+	# the room and its enemy stay put; only this layer swaps for the class picker
+	_home = Control.new()
+	_home.set_anchors_preset(PRESET_FULL_RECT)
+	_home.mouse_filter = MOUSE_FILTER_IGNORE
+	var home_nodes := get_children().slice(home_from)
+	add_child(_home)
+	for n in home_nodes:
+		n.reparent(_home, false)
 
 	_settings = SettingsPanel.new()
 	add_child(_settings)
@@ -187,6 +216,19 @@ func _build_stage() -> void:
 	shape.position.y = -0.5
 	floor_body.add_child(shape)
 	_stage.add_child(floor_body)
+	# The floor, drawn in a key colour the view below turns transparent: it hides what lies under the sand
+	# (the Burrower's buried body) and lets the room picture show through, blob shadows included.
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(80, 80)
+	ground.mesh = plane
+	ground.position.y = -0.01
+	var gmat := ShaderMaterial.new()
+	gmat.shader = Shader.new()
+	gmat.shader.code = FLOOR_SHADER
+	ground.material_override = gmat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(ground)
 
 	var view := TextureRect.new()
 	view.texture = _stage.get_texture()
@@ -195,7 +237,27 @@ func _build_stage() -> void:
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	view.set_anchors_preset(PRESET_FULL_RECT)
 	view.mouse_filter = MOUSE_FILTER_IGNORE
+	var vmat := ShaderMaterial.new()
+	vmat.shader = Shader.new()
+	vmat.shader.code = UNKEY_SHADER
+	view.material = vmat
 	add_child(view)
+	# a second view of the same world for attack effects (FX_LAYER only), drawn over the first
+	var fxv := SubViewport.new()
+	fxv.size = _stage.size
+	fxv.transparent_bg = true
+	fxv.world_3d = _stage.find_world_3d()        # own_world_3d leaves world_3d empty
+	fxv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(fxv)
+	var fx_cam := Camera3D.new()
+	fx_cam.fov = CAM_FOV
+	fx_cam.position = CAM_POS
+	fx_cam.cull_mask = FX_LAYER
+	fxv.add_child(fx_cam)
+	fx_cam.current = true
+	_cam.cull_mask &= ~FX_LAYER
+	var fx_view := _cover(fxv.get_texture())
+	add_child(fx_view)
 	_spawn_enemy()
 
 
@@ -221,24 +283,166 @@ func _spawn_enemy() -> void:
 		e.set_meta("home", at)
 		e.set_meta("phase", randf() * TAU)
 		e.set_meta("hover", HOVER[i % HOVER.size()])
+		e.set_meta("kind", kind)
+		e.set_meta("side", 1.0 if i % 2 == 0 else -0.6)
+		e.set_meta("left", randf_range(0.8, 2.5) + i * 0.7)
+		if e._shadow:      # fog would tint it off the floor's key colour
+			(e._shadow.mesh.material as StandardMaterial3D).disable_fog = true
 		_enemies.append(e)
 	_place_enemies()
 
 
+## What each first-floor enemy does on the title screen: how far it roams from its spot, how fast, and the attack
+## wind-ups it shows off now and then ([game anim, wind-up s]). The scarab's dive also lunges a little.
+const LIFE := {
+	"scarab": {"roam": 1.1, "speed": 1.4, "moves": [["dive_windup", 0.9]]},
+	# rooted, as in game; it fires its real bolt, beam and ring at you (they pass harmlessly: no player here)
+	"sentry": {"roam": 0.0, "speed": 0.0, "chance": 0.8, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
+	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2]]},
+}
+const LUNGE := [0.35, 4.5]
+const FX_LAYER := 1 << 9
+const HOLD_POSE := 0.45          # after the wind-up: the strike pose held a beat
+const BOLT_AIM := 1.0            # the bolt flies at this height (the player's middle, as in game)       # the scarab's dive after its wind-up: seconds, m/s
+
+
 func _place_enemies() -> void:
+	_move_enemies(0.0)
+
+
+## Each enemy idles, turns, strolls about its spot and now and then winds up an attack toward you
+## (its AI is off: the menu drives its animation, place and facing).
+func _move_enemies(delta: float) -> void:
 	for e in _enemies:
+		var kind: String = e.get_meta("kind")
+		var life: Dictionary = LIFE.get(kind, {"roam": 0.0, "speed": 1.0, "moves": []})
 		var home: Vector3 = e.get_meta("home")
+		var at: Vector3 = e.get_meta("at", home)
+		var act: String = e.get_meta("act", "idle")
+		var left: float = float(e.get_meta("left", randf_range(1.0, 3.0))) - delta
+		var face := _cam_dir(at)
+		var vel := Vector3.ZERO
+		match act:
+			"walk":
+				var to: Vector3 = e.get_meta("to")
+				var d := to - at
+				d.y = 0.0
+				if d.length() < 0.08 or left <= 0.0:
+					act = "idle"
+					left = randf_range(1.2, 3.0)
+				else:
+					vel = d.normalized() * float(life.speed)
+					at += vel * delta
+					face = vel
+			"attack":
+				if left <= HOLD_POSE and not e.get_meta("fired", true):
+					e.set_meta("fired", true)
+					_fire(e, String(e.get_meta("state")))
+				if left <= 0.0:
+					if kind == "scarab":
+						act = "lunge"
+						left = LUNGE[0]
+						e.play_anim("dive", 1.0, true)
+					else:
+						act = "idle"
+						left = randf_range(1.5, 3.5)
+						e.play_anim(e.idle_anim)
+			"lunge":
+				vel = _cam_dir(at) * float(LUNGE[1])
+				at += vel * delta
+				if left <= 0.0:
+					act = "walk"                       # drift back to its spot
+					e.set_meta("to", home)
+					left = 3.0
+					e.play_anim(e.idle_anim)
+			_:
+				if left <= 0.0:
+					var moves: Array = qa_moves if not qa_moves.is_empty() else life.moves
+					if not moves.is_empty() and (not qa_moves.is_empty() or randf() < float(life.get("chance", 0.4))):
+						var m: Array = moves.pick_random()
+						act = "attack"
+						left = float(m[1]) + HOLD_POSE     # the wind-up, then a beat holding the strike pose
+						var state: String = m[2] if m.size() > 2 else ""
+						var sm := e.get_node_or_null("StateMachine")
+						if sm and sm.has_node(state):
+							sm.current_state = sm.get_node(state)     # picks the clip for that attack (anim_map "State:anim")
+						e.set_meta("state", state)
+						e.set_meta("fired", false)
+						e.play_attack_anim(m[0], float(m[1]))
+					elif float(life.roam) > 0.0:
+						act = "walk"
+						var a := randf() * TAU
+						e.set_meta("to", home + Vector3(cos(a), 0, sin(a)) * randf_range(0.4, 1.0) * float(life.roam))
+						left = 4.0
+						e.play_anim(e.idle_anim)
+					else:
+						left = randf_range(1.5, 3.0)
+		e.set_meta("act", act)
+		e.set_meta("left", left)
+		e.set_meta("at", at)
+		e.velocity = vel                               # the model picks its travel clip and pace from this
+		# turn smoothly toward where it's going, or toward you (a little to one side) when it stands
+		var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
+		var want := atan2(face.x, face.z) - atan2(fwd.x, fwd.z)
+		if act != "walk" and act != "lunge":
+			want += TURN * float(e.get_meta("side"))
+		e.rotation.y = want if delta == 0.0 else lerp_angle(e.rotation.y, want, clampf(3.0 * delta, 0.0, 1.0))
 		var y := 0.0
 		if e.flying:
 			y = float(e.get_meta("hover")) + sin(_t * 1.9 + float(e.get_meta("phase"))) * 0.15
-		e.position = Vector3(home.x, y, home.z)
+		e.position = Vector3(at.x, y, at.z)
 		if e._shadow:
-			e._shadow.global_position = Vector3(home.x, 0.02, home.z)
+			e._shadow.global_position = Vector3(at.x, 0.02, at.z)
+
+
+## The Sentry's attacks, made as in its abilities but aimed at the camera. With no player they hurt nothing.
+func _fire(e: Enemy, state: String) -> void:
+	var to := _cam_dir(e.position)
+	match state:
+		"Bolt":
+			var ab = e.get_node("StateMachine/Bolt")
+			var from := e.center() + to * 0.5
+			var aim := (CAM_POS - Vector3.UP * (CAM_POS.y - BOLT_AIM) - from).normalized()
+			var b = ab.projectile.instantiate()
+			_stage.add_child(b)
+			b.global_position = from
+			b.launch(aim * float(ab.speed), 0.0, e, 0.0, 0.0, 0.0, 4.0)
+			_fx.append(b)
+		"Laser":
+			var arc = load("res://scripts/World/sand_arc.gd").new()
+			_stage.add_child(arc)
+			arc.launch(e, 0.0, [] as Array[String])
+			arc._forward = to
+			_fx.append(arc)
+		"Shockwave":
+			var wave = load("res://scripts/World/shockwave.gd").new()
+			_stage.add_child(wave)
+			var reach := Vector2(e.position.x - CAM_POS.x, e.position.z - CAM_POS.z).length() + 1.5
+			wave.setup(e.floor_point(), AbBlast.SPEED, reach, 0.0, e)
+			wave.set_color(AbBlast.SAND)
+			wave.use_shards(AbBlast.SHARD, AbBlast.CRACK)
+			_fx.append(wave)
+
+
+## Attack effects draw in their own view, without the floor: the floor's key colour would tint their see-through
+## parts. Everything they make is moved onto FX_LAYER, which only that view's camera sees.
+func _layer_fx() -> void:
+	_fx = _fx.filter(func(n): return is_instance_valid(n))
+	for n in _fx:
+		for v in n.find_children("*", "VisualInstance3D", true, false) + ([n] if n is VisualInstance3D else []):
+			(v as VisualInstance3D).layers = FX_LAYER
+
+
+func _cam_dir(at: Vector3) -> Vector3:
+	var d := CAM_POS - at
+	d.y = 0.0
+	return d.normalized()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_place_enemies()
+	_move_enemies(delta)
+	_layer_fx()
 	# a slow sheen across the title every few seconds
 	var s := fmod(_t, 7.0) / 1.6
 	for m in _title_mats:
@@ -335,8 +539,6 @@ func _build_class_picker() -> void:
 	_classes.mouse_filter = MOUSE_FILTER_STOP
 	_classes.visible = false
 	add_child(_classes)
-	_class_bg = _cover(null)
-	_classes.add_child(_class_bg)
 	_add_shade(Vector2(0, 0), Vector2(1, 0), 0.45, Color(0, 0, 0, 0.75), PRESET_LEFT_WIDE, Vector2(220, 0), _classes)
 	_add_shade(Vector2(1, 0), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.8), PRESET_RIGHT_WIDE, Vector2(240, 0), _classes)
 	_add_shade(Vector2(0, 0), Vector2(0, 1), 0.6, Color(0, 0, 0, 0.6), PRESET_TOP_WIDE, Vector2(0, 50), _classes)
@@ -453,13 +655,26 @@ func _build_class_picker() -> void:
 	_select_class(ItemDB.CLASSES.keys()[0])
 
 
+## The room and its enemy stay; the title and menu fade out as the class picker fades in, and back.
 func _open_classes() -> void:
-	_classes.visible = true
+	_swap(_home, _classes)
 
 
 func _close_classes() -> void:
-	_classes.visible = false
 	_tip.hide_tip()
+	_swap(_classes, _home)
+
+
+func _swap(out: Control, into: Control) -> void:
+	if _fade:
+		_fade.kill()
+	if not into.visible:
+		into.modulate.a = 0.0
+		into.visible = true
+	_fade = create_tween().set_parallel()
+	_fade.tween_property(out, "modulate:a", 0.0, FADE_TIME)
+	_fade.tween_property(into, "modulate:a", 1.0, FADE_TIME)
+	_fade.chain().tween_callback(func(): out.visible = false)
 
 
 ## A class name under the cursor brightens; only a click selects it.
@@ -477,8 +692,6 @@ func _select_class(id: String) -> void:
 		_tip.hide_tip()
 	var c: Dictionary = ItemDB.CLASSES[id]
 	var kit_items := ItemDB.starting_kit(id)
-	var path := CLASS_TEX % id
-	_class_bg.texture = load(path) if ResourceLoader.exists(path) else load(ROOM_TEX)
 	for row in _class_rows:
 		var on: bool = row.id == id
 		(row.bar as Control).visible = on

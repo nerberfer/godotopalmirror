@@ -201,6 +201,22 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   driven by the body's height and tilt lag the shell, squash, neck, head and tail behind it (follow-through), looped
   clips settled over three cycles. Stomp reworked (load, rear up pawing, hang, accelerating drop, impact at 1.0,
   head shake), and withdraw (flinch then tuck), emerge (overshoot) and roar (dip, head throw, slam at 1.0). ~85k tris.
+- Picked look (Drayton, Dec 21 2026, from the part mockups: "shell A, head B but it needs some work, leg d, crown A,
+  surface B (this one should be refined a bit but it makes the enemy feel much more in line with the style)", and "for
+  color i like black basalt"): this replaces the husk skull and the smooth textures described above and below. Palette
+  black basalt (`STONE`, `SKIN` near-black, `HORN` pale ash for the beak and toenails, `AMETHYST` magenta, `GLOW` its
+  emissive). A turtle head like the drawing's (`face_volume`, modelled round `HEAD_C0`, `HEAD_SCALE` 1.1, `HEAD_AT` z 1.2):
+  domed crown, a scowling brow band (`geo_brow`, darker), magenta eyes in sockets under it (`EYES`, `SOCKETS0`), jowls,
+  throat, and a pale hooked upper beak (`beak*` parts, plus the V the drawing paints over the face, `in_beak`) with a
+  groove down it; the lower beak is `JawMesh` on Jaw, shut at rest (its top and the beak's roof are `geo_mouth`); two
+  crystals and a small one on the crown (`HeadBits`). No teeth, no `JawBits`. Legs: today's scaly legs without the spurs,
+  plus `LegCrystals` (`leg_crystals()`: three at each elbow, two on the forearm), each crystal skinned with the flesh
+  weights at its root so it rides the bending leg. Surface: pixel tiles at glb_kit's 40 px/m, unfiltered (`write_glb`
+  without `smooth_tex`), painted like the sprites, never single-texel noise: `pix_scales` (staggered round scales, a lit
+  cap, dark line low right, lit line high left), `pix_stone` (flat patches in two shades, some outlined, one-pixel
+  cracks with a lit lip, pits, rare magenta glints), `pix_horn` (growth bands), `pix_glow` (heart and bowl), `pix_crystal`.
+  The smooth tile functions stay for `geodeback_mockups.py`. In game the plate chips, bursts, ring tells and the boss
+  bar's broken-plate pips went magenta to match (`PlateShell.STONE`/`HEART`, `ShellBurst.AMETHYST`, `BossBar.C_BROKEN`).
 - Face and textures (earlier, the turtle face; Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
   over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
   with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows

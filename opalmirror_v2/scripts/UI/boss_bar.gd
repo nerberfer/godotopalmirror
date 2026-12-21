@@ -13,7 +13,7 @@ const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_HEALTH := Color(0.78, 0.36, 0.95)
 const C_LOST := Color(0.95, 0.85, 0.75)
 const C_STONE := Color(0.62, 0.56, 0.5)
-const C_BROKEN := Color(0.78, 0.55, 1.0)
+const C_BROKEN := Color(1.0, 0.45, 0.82)
 const C_EXPOSED := Color(1.0, 0.77, 0.32)
 
 var boss: Enemy = null

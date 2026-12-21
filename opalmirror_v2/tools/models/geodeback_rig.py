@@ -51,8 +51,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import glb_kit
 from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, mat_to_quat, write_glb
 
-glb_kit.PX_PER_M = 80.0       # finer texels than the default 40, drawn smooth (Drayton, Dec 20 2026: the speckled
-                              # 40 px/m tiles read as pixelated noise all over it); the glb's textures are filtered
+# Drayton, Dec 21 2026, from the part-by-part mockups (`geodeback_mockups.py`): "surface B ... makes the enemy feel
+# much more in line with the style": pixel texels like the other enemies (glb_kit's 40 px/m, crisp), painted the
+# way the sprites are (clustered cells, a dark pixel line low and right, a lit one high and left), never single-texel
+# noise (the first pixel textures, Dec 20, read as speckle)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTLINE = 0.02                # hull outline, metres (the game draws its own 1 px line and hides this one)
@@ -60,18 +62,20 @@ VOX = 0.045                   # the flesh is wrapped at this many metres a cell
 VOX_FACE = 0.02               # the face, wrapped finer so the beak, brows and eye sockets keep their shape
 SEED = 5
 
-# ---- the drawing's colours
+# ---- colours: black basalt (Drayton, Dec 21 2026, "for color i like black basalt", option B of the colour mockup):
+# near-black stone and skin, magenta crystal glowing in the cracks, a pale ash beak and toenails so the face reads
 def hexc(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
-STONE = [hexc(c) for c in ('342f3d', '4f474c', '6b5e5a', '867669', 'a28e78')]   # dark crack .. sunlit top
-CRACK = hexc('18182f')
-SKIN = [hexc(c) for c in ('102033', '283840', '3f514e', '576a5c', '6e836a', '869c78')]
-HORN = [hexc(c) for c in ('726558', '988870', 'beab88')]
-AMETHYST = [hexc(c) for c in ('180b25', '28123c', '4c3573', '775c94', 'a183b5', 'f6d2f7')]
-EYE_PINK = hexc('f6c8ff')
-BONE = [hexc(c) for c in ('2a2628', '4e474a', '7a7072', 'a39a96')]   # ash-grey bone: warm light turned the first, paler one peach
-ASH = [hexc(c) for c in ('2e2a2c', '48403f', '645a55', '7e726a')]         # the neck: ashen skin, violet veins
+STONE = [hexc(c) for c in ('0e0d12', '1b1920', '2a2630', '3c3644', '524a5a')]   # dark crack .. lit top
+CRACK = hexc('060509')
+SKIN = [hexc(c) for c in ('0f0d13', '1b1820', '28242d', '36313c', '46404d', '5a5262')]
+HORN = [hexc(c) for c in ('3a3438', '5e5559', '857a7c', 'aa9ea0')]               # beak and toenails: ash bone
+AMETHYST = [hexc(c) for c in ('2a0420', '4e0a3c', '8a1a68', 'c93a98', 'f06cc4', 'ffd0f0')]   # magenta crystal
+GLOW = (1.0, 0.25, 0.75)                                                           # its emissive colour
+EYE_PINK = hexc('ffd0f0')
+BONE = [hexc(c) for c in ('2a2628', '4e474a', '7a7072', 'a39a96')]   # (the old skull's; kept for the mockups)
+ASH = [hexc(c) for c in ('2e2a2c', '48403f', '645a55', '7e726a')]
 VEIN = hexc('3b1450')
 
 # ---- the body, in metres
@@ -114,13 +118,17 @@ NECK_PTS = [np.array(p_) for p_ in ((0.0, 0.95, 0.5), (0.0, 1.0, 0.88), (0.0, 1.
 NECK_RAD = (0.27, 0.25, 0.23, 0.21)
 NECK2_AT = NECK_PTS[1]                         # the neck's middle bone
 HEAD_AT0 = np.array([0.0, 0.9, 1.98])          # the back of the skull as modelled
-HEAD_AT = np.array([0.0, 1.06, 1.3])           # the Head bone: the back of the skull, where it is
+HEAD_AT = np.array([0.0, 1.04, 1.12])          # the Head bone: the back of the head, where it is (its tip 2.24 out)
 HEAD_PITCH = 10.0                              # degrees the skull is tipped snout-down
-HEAD_SCALE = 0.9                               # (Drayton, Dec 21 2026: at 0.8 it "looks a tiny bit small")
-SKULL_C0 = np.array([0.0, 0.84, 2.2])
-SKULL_R = np.array([0.36, 0.3, 0.42])
-SOCKETS0 = [np.array([s * 0.2, 0.92, 2.42]) for s in (1, -1)]
-NOSTRILS0 = [np.array([s * 0.05, 0.76, 2.86]) for s in (1, -1)]
+HEAD_SCALE = 1.1                               # (the turtle head is shorter than the skull was, so bigger: the
+                                               # drawing's head is big for its body)
+# the turtle head (Drayton, Dec 21 2026, from the part-by-part mockups: "head B but it needs some work": the
+# drawing's own head over the husk skull): a domed head, a heavy scowling brow band, glowing eyes under it, a big
+# pale hooked beak with a ridge down it, jowls and a throat; the lower beak is its own mesh on Jaw, shut at rest
+HEAD_C0 = np.array([0.0, 0.92, 2.32])          # the middle of the head as modelled
+SOCKETS0 = [HEAD_C0 + [s * 0.21, 0.03, 0.33] for s in (1, -1)]
+SOCKET_R = np.array([0.075, 0.062, 0.07])
+NOSTRILS0 = [HEAD_C0 + [s * 0.045, 0.06, 0.55] for s in (1, -1)]
 _HR = np.array([[1, 0, 0], [0, math.cos(math.radians(HEAD_PITCH)), -math.sin(math.radians(HEAD_PITCH))],
                 [0, math.sin(math.radians(HEAD_PITCH)), math.cos(math.radians(HEAD_PITCH))]])
 
@@ -131,9 +139,9 @@ def head_xf(p, vec=False):
     return p @ _HR.T if vec else (p - HEAD_AT0) @ _HR.T * HEAD_SCALE + HEAD_AT
 
 
-JAW_HINGE = head_xf([0.0, 0.66, 2.08])
-EYES = [head_xf([s * 0.172, 0.915, 2.335]) for s in (1, -1)]   # the pinpoints, deep in the sockets
-EYE_R = 0.04 * HEAD_SCALE
+JAW_HINGE = head_xf(HEAD_C0 + [0.0, -0.12, 0.1])
+EYES = [head_xf(c + [s * -0.006, -0.004, -0.01]) for s, c in zip((1, -1), SOCKETS0)]   # the eyes, in their sockets
+EYE_R = 0.05 * HEAD_SCALE
 LEGS = {
     'FR': ((0.9, 0.88, 0.62), (1.08, 0.0, 0.82), 0.3, 0.34),
     'FL': ((-0.9, 0.88, 0.62), (-1.08, 0.0, 0.82), 0.3, 0.34),
@@ -351,8 +359,130 @@ def eye_tex():
     """The glowing eye: hot pink fading to a deeper rim."""
     h = w = 16
     v = np.linspace(0, 1, h)[:, None] + np.zeros((1, w))
-    rim = np.array(hexc('a13cc8'), float)
+    rim = np.array(hexc('c93a98'), float)
     return rim + (np.array(EYE_PINK, float) - rim) * np.sin(v * math.pi)[..., None] ** 0.6
+
+
+# ---- pixel-art tiles (the game's look; the smooth tiles above are kept for geodeback_mockups.py's option A)
+def cell_labels(size, pts, stretch=1.0):
+    """Which of the seed points `pts` ((n, 2) x, y in pixels) each pixel of a wrapping size x size tile is nearest,
+    and its offset from that seed; stretch > 1 makes the cells long across x."""
+    yy, xx = np.mgrid[0:size, 0:size].astype(float)
+    best = np.full((size, size), 1e9)
+    lab = np.zeros((size, size), int)
+    off = np.zeros((size, size, 2))
+    for i, (px, py) in enumerate(pts):
+        dx = (xx - px + size / 2) % size - size / 2
+        dy = (yy - py + size / 2) % size - size / 2
+        d = dy * dy + (dx / stretch) ** 2
+        m = d < best
+        best[m] = d[m]
+        lab[m] = i
+        off[m] = np.stack([dx, dy], -1)[m]
+    return lab, off
+
+
+def edges_of(lab):
+    """Pixels whose neighbour below or to the right is another cell (the dark line), and above or to the left (lit)."""
+    dn = (np.roll(lab, -1, 0) != lab) | (np.roll(lab, -1, 1) != lab)
+    up = (np.roll(lab, 1, 0) != lab) | (np.roll(lab, 1, 1) != lab)
+    return dn, up & ~dn
+
+
+def pix_scales(cols, size=64, rows=10, seed=3, stretch=1.25):
+    """Scaled hide drawn like the sprites' legs: rows of rounded scales on a staggered grid, each one flat shade with
+    a lit cap high on the left, a dark pixel line along its lower right and a lit one along its upper left."""
+    rng = np.random.default_rng(seed)
+    per = max(3, int(round(rows / stretch)))
+    pts = []
+    for gy in range(rows):
+        for gx in range(per):
+            pts.append(((gx + 0.5 * (gy % 2) + rng.uniform(-0.22, 0.22)) * size / per,
+                        (gy + rng.uniform(-0.2, 0.2)) * size / rows))
+    lab, off = cell_labels(size, np.array(pts), stretch)
+    k = len(cols)
+    base = rng.choice([k // 2 - 1, k // 2, k // 2], len(pts))
+    idx = base[lab]
+    r = size / rows
+    cap = (off[..., 1] < -0.1 * r) & (off[..., 0] < 0.15 * r) & (off[..., 0] > -0.55 * r * stretch)
+    idx = np.where(cap, idx + 1, idx)
+    dn, up = edges_of(lab)
+    idx = np.where(up, np.maximum(idx, base[lab] + 1), idx)
+    idx = np.where(dn, 0, idx)
+    return np.array(cols, float)[np.clip(idx, 0, k - 1)]
+
+
+def pix_stone(cols, size=64, seed=30, light=1):
+    """Basalt drawn in pixels: broad flat patches in two neighbouring shades (lighter on the lit stones, `light` 0 ..
+    2), a dark line low and right along some patch edges, cracks one pixel wide with a lit lip above them, a few dark
+    pits, and a rare magenta glint in a crack (the heart showing through)."""
+    rng = np.random.default_rng(seed)
+    n = 26
+    lab, off = cell_labels(size, rng.uniform(0, size, (n, 2)))
+    lo = light + 1                                        # the patches' darker shade
+    tone = lo + (rng.random(n) < 0.5)
+    idx = tone[lab]
+    dn, up = edges_of(lab)
+    keep = rng.random(n) < 0.55                           # only some patches are outlined: stone, not tiles
+    idx = np.where(dn & keep[lab], lo - 1, idx)
+    idx = np.where(up & keep[lab], np.minimum(tone[lab] + 1, len(cols) - 1), idx)
+    cr = crack_mask(size, 3, seed + 3, step=2.0, length=(8, 18)) > 0.5
+    lip = np.roll(np.roll(cr, -1, 0), 0, 1) & ~cr          # the pixel above a crack catches the light
+    idx = np.where(lip, np.minimum(idx + 1, len(cols) - 1), idx)
+    idx = np.where(cr, 0, idx)
+    col = np.array(cols, float)[np.clip(idx, 0, len(cols) - 1)]
+    for _ in range(5):                                    # pits: 2x2 dark
+        y, x = rng.integers(0, size, 2)
+        col[y:y + 2, x:x + 2] = cols[0]
+    ys, xs = np.nonzero(cr)
+    for i in rng.choice(len(ys), min(3, len(ys)), replace=False):
+        col[ys[i], xs[i]] = AMETHYST[3]
+        col[ys[i], (xs[i] + 1) % size] = AMETHYST[2]
+    return col
+
+
+def pix_horn(cols, size=32, seed=4):
+    """Beak and toenail horn: growth bands across it, two to four pixels tall, alternating shades with a darker line
+    under every other one, their edges wandering a pixel up and down."""
+    rng = np.random.default_rng(seed)
+    rows = np.zeros(size, int)
+    y, i = 0, 0
+    while y < size:
+        h = int(rng.integers(2, 5))
+        rows[y:y + h] = i
+        y, i = y + h, i + 1
+    wob = np.round(np.sin(np.arange(size) / size * math.tau * 2 + rng.uniform(0, 6)) * 0.8).astype(int)
+    band = rows[(np.arange(size)[:, None] + wob[None, :]) % size]
+    k = len(cols)
+    tone = np.where(np.arange(band.max() + 1) % 2, k - 1, k - 2)
+    idx = tone[band]
+    under = (np.roll(band, -1, 0) != band) & (band % 2 == 1)
+    idx = np.where(under, k - 3, idx)
+    return np.array(cols, float)[np.clip(idx, 0, k - 1)]
+
+
+def pix_glow(cols, size=32, seed=8):
+    """The heart and the geode's bowl in pixels: crystal shades in flat cells, a bright line along each upper left."""
+    rng = np.random.default_rng(seed)
+    lab, _ = cell_labels(size, rng.uniform(0, size, (16, 2)))
+    k = len(cols)
+    tone = rng.integers(0, k - 1, 16)
+    dn, up = edges_of(lab)
+    idx = np.where(up, k - 1, np.where(dn, 0, tone[lab]))
+    return np.array(cols, float)[idx]
+
+
+def pix_crystal():
+    """A crystal point in pixels: deep at the root, lighter up the faces, a lit edge down one side and a dark one
+    down the other."""
+    h, w = 24, 8
+    t = np.linspace(0, 1, h)[::-1, None] + np.zeros((1, w))
+    across = np.abs(np.linspace(-1, 1, w))[None, :]
+    c = AMETHYST[1:]
+    q = np.clip((0.15 + 0.75 * t - 0.3 * across) * (len(c) - 1), 0, len(c) - 1).astype(int)
+    q[:, 1] = np.minimum(q[:, 1] + 1, len(c) - 1)
+    q[:, -1] = np.maximum(q[:, -1] - 1, 0)
+    return np.array(c, float)[q]
 
 
 # ===================================================================== geometry helpers
@@ -470,11 +600,7 @@ def flesh_volume():
                 d_ = np.array([math.cos(a), 0.0, math.sin(a)])
                 c = ax + d_ * ra * 1.0 + [0, lr.uniform(-0.03, 0.03), 0]
                 bumps = np.maximum(bumps, blob(c, np.array([0.13, 0.1, 0.13]) * lr.uniform(0.8, 1.15)))
-        out = np.array([np.sign(hip[0]), 0, 0])
-        for t_ in (0.25, 0.45, 0.65):                    # spurs down the outside
-            ax = hip + (knee - hip) * min(t_ * 2, 1) if t_ < 0.5 else knee + (foot - knee) * (t_ * 2 - 1)
-            bumps = np.maximum(bumps, capsule(ax + out * rh * 0.8, ax + out * (rh + 0.13) + [0, -0.06, 0], 0.07, 0.015))
-        bumps = np.maximum(bumps, capsule(knee + out * rh * 0.9, knee + out * (rh + 0.2) + [0, 0.05, -0.08], 0.08, 0.015))
+        # (the bony spurs down the outside went for the crystals at the elbow and forearm, `leg_crystals`)
         parts['leg' + k] = np.maximum(bumps, pad)
         out_ = norm(np.array([hip[0], 0.0, hip[2] - SHELL_C[2]]))
         sk_ = hip + out_ * 0.02 + np.array([0, 0.04, 0])
@@ -499,10 +625,32 @@ def flesh_volume():
     return acc, lo, parts, P
 
 
+def leg_crystals():
+    """Crystals growing out of each leg (Drayton, Dec 21 2026, legs option D of the mockups): a cluster of three at
+    the elbow pointing out and up, two smaller on the forearm. A list of (leg, base, direction, radius, length)."""
+    out_ = []
+    for k, (hip, foot, rh, rf) in LEGS.items():
+        hip, foot = np.array(hip), np.array(foot)
+        out = np.array([np.sign(hip[0]), 0.0, 0.0])
+        knee = hip * 0.45 + foot * 0.55 + out * 0.12
+        lr = np.random.default_rng(61 + list(LEGS).index(k))
+        back = k[0] == 'B'
+        sc = 0.8 if back else 1.0
+        for j in range(3):
+            d = norm(out * 0.9 + np.array([0, 0.75, -0.15]) + lr.normal(0, 0.28, 3))
+            out_.append((k, knee + out * rh * 0.85 + [0, 0.03 * j, 0.05 * (j - 1)], d, lr.uniform(0.07, 0.1) * sc,
+                         lr.uniform(0.4, 0.6) * sc))
+        for j in range(2):
+            p = knee * 0.5 + foot * 0.5 + out * rh * 0.85 + [0, 0.12, 0.08 * (j - 0.5)]
+            out_.append((k, p, norm(out + np.array([0, 0.35, 0]) + lr.normal(0, 0.35, 3)), 0.055 * sc,
+                         lr.uniform(0.22, 0.32) * sc))
+    return out_
+
+
 def face_volume(lower):
-    """The skull on a finer grid (VOX_FACE), like flesh_volume: lower=False the skull (cranium, a long snout to a
-    hooked beak, a ridge down the crown, brow overhangs and cheekbones, deep eye sockets and nostril holes carved in);
-    lower=True the jaw alone, hanging open (on the Jaw bone, its own mesh so the mouth can open cleanly)."""
+    """The head on a finer grid (VOX_FACE), like flesh_volume: lower=False the head (domed crown, brow band, jowls,
+    snout, upper beak and its hook, throat; eye sockets and nostrils carved in); lower=True the lower beak alone,
+    shut (on the Jaw bone, its own mesh so the mouth opens cleanly). Returns (field, origin, parts)."""
     lo = np.array([-0.5, 0.18, 1.72])
     hi = np.array([0.5, 1.28, 3.12])
     n = np.ceil((hi - lo) / VOX_FACE).astype(int) + 1
@@ -520,30 +668,42 @@ def face_volume(lower):
         r = np.asarray(r, float)
         return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
 
+    c = HEAD_C0
     parts = {}
     if lower:
-        # the jaw: a bony bar hanging open from the hinge to the chin, its two rami back to the skull's sides
-        parts['jaw'] = capsule([0, 0.56, 2.15], [0, 0.3, 2.8], 0.12, 0.05)
+        # the lower beak: two rami from the hinge meeting in a blunt chin under the upper beak's hook
         for sg in (1, -1):
-            parts['ramus%d' % sg] = capsule([sg * 0.22, 0.66, 2.0], [sg * 0.06, 0.32, 2.75], 0.05, 0.03)
+            parts['beak_r%d' % sg] = capsule(c + [sg * 0.17, -0.15, 0.16], c + [sg * 0.03, -0.23, 0.55], 0.065, 0.045)
+        parts['beak_chin'] = blob(c + [0, -0.22, 0.49], [0.11, 0.07, 0.1])
+        parts['beak_floor'] = blob(c + [0, -0.18, 0.34], [0.15, 0.06, 0.2])
     else:
-        parts['skull'] = blob(SKULL_C0, SKULL_R)
-        parts['snout'] = capsule([0, 0.8, 2.3], [0, 0.62, 2.95], 0.22, 0.06)
-        parts['beak'] = capsule([0, 0.64, 2.92], [0, 0.42, 3.0], 0.08, 0.015)              # the hook
-        parts['ridge'] = capsule([0, 1.12, 1.95], [0, 1.0, 2.55], 0.08, 0.05)              # down the crown
+        parts['crown'] = blob(c, [0.33, 0.27, 0.38])
+        parts['dome'] = blob(c + [0, 0.07, -0.03], [0.27, 0.22, 0.31])
         for sg in (1, -1):
-            parts['brow%d' % sg] = capsule([sg * 0.08, 1.06, 2.5], [sg * 0.34, 1.0, 2.25], 0.07, 0.05)
-            parts['cheek%d' % sg] = capsule([sg * 0.3, 0.86, 2.0], [sg * 0.24, 0.7, 2.55], 0.06, 0.04)
-    k = 0.035
+            parts['jowl%d' % sg] = blob(c + [sg * 0.2, -0.11, 0.08], [0.15, 0.15, 0.2])
+            # the brow band: a heavy ridge from the temple to over the beak, the two meeting low in a scowl
+            parts['brow%d' % sg] = capsule(c + [sg * 0.03, 0.08, 0.41], c + [sg * 0.26, 0.12, 0.22], 0.068, 0.055)
+        parts['snout'] = capsule(c + [0, -0.02, 0.16], c + [0, -0.08, 0.42], 0.2, 0.12)
+        parts['throat'] = blob(c + [0, -0.19, -0.02], [0.25, 0.13, 0.3])
+        # the upper beak: a broad pale shield over the front of the face, a ridge down it, a hook at its tip
+        parts['beak'] = capsule(c + [0, 0.02, 0.44], c + [0, -0.12, 0.66], 0.11, 0.055)
+        parts['beak_side'] = blob(c + [0, -0.1, 0.5], [0.15, 0.14, 0.17])
+        parts['beak_ridge'] = capsule(c + [0, 0.12, 0.36], c + [0, -0.06, 0.64], 0.04, 0.032)
+        parts['beak_hook'] = capsule(c + [0, -0.12, 0.66], c + [0, -0.31, 0.61], 0.062, 0.014)
+    k = 0.03
     acc = np.full(X.shape, -1.0)
     for v in parts.values():
         h = np.clip(0.5 + 0.5 * (v - acc) / k, 0, 1)
         acc = acc * (1 - h) + v * h + k * h * (1 - h)
     if not lower:
-        for c in SOCKETS0:                                # the empty eye sockets
-            acc = np.minimum(acc, -blob(c, [0.11, 0.1, 0.12]))
+        for q in SOCKETS0:                                # the eye sockets under the brow
+            acc = np.minimum(acc, -blob(q, SOCKET_R))
         for q in NOSTRILS0:
-            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.03)
+            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.022)
+        # the upper beak's cutting edge: hollowed underneath, so the lower beak sits up inside it
+        acc = np.minimum(acc, -capsule(c + [0, -0.2, 0.3], c + [0, -0.23, 0.56], 0.07, 0.04))
+        # and a groove down the middle of the beak, the line drawn down it in the sprite
+        acc = np.minimum(acc, -capsule(c + [0, 0.02, 0.56], c + [0, -0.2, 0.71], 0.018, 0.014))
     edge = np.zeros(X.shape, bool)                        # closed at the grid's walls
     edge[[0, -1], :, :] = edge[:, [0, -1], :] = edge[:, :, [0, -1]] = True
     acc = np.where(edge, -1.0, acc)
@@ -554,21 +714,22 @@ def face_volume(lower):
 def geodeback():
     rng = np.random.default_rng(SEED)
 
-    # ---- materials
-    m_skin = Material('geo_skin', img(scale_tile()), rough=0.9)
-    m_horn = Material('geo_horn', img(horn_tile()), rough=0.6)
-    m_bone = Material('geo_bone', img(bone_tex()), rough=0.7)
-    m_neck = Material('geo_neck', img(veined_tex()), rough=0.85)
-    m_void = Material('geo_void', img(np.full((4, 4, 3), hexc('0a0410'), float)), rough=1.0,   # sockets and nostrils:
-                      emissive=(0.05, 0.01, 0.09))                                              # dark, a violet glow deep in
-    m_core = Material('geo_core', img(glow_tile(AMETHYST[1:5], 64, 6)), rough=0.6,    # the glowing heart
-                      emissive=(0.5, 0.32, 0.7), emissive_tex=True)
-    m_rock = [Material('geo_rock%d' % i, img(stone_tile(128, 30 + i, i)), rough=0.95) for i in range(3)]
-    m_bowl = Material('geo_bowl', img(glow_tile(AMETHYST[:4], 64, 8)), rough=0.6,
-                      emissive=(0.7, 0.45, 1.0), emissive_tex=True)
-    m_crys = Material('geo_crystal', img(crystal_tex()), rough=0.25, emissive=(0.9, 0.7, 1.0), emissive_tex=True)
+    # ---- materials (pixel tiles, black basalt)
+    m_skin = Material('geo_skin', img(pix_scales(SKIN, 64, 9, 3, 1.0)), rough=0.9)
+    m_brow = Material('geo_brow', img(pix_scales(SKIN[:4], 32, 6, 9, 1.6)), rough=0.9)   # the brow band: darker
+    m_horn = Material('geo_horn', img(pix_horn(HORN)), rough=0.6)
+    m_void = Material('geo_void', img(np.full((4, 4, 3), hexc('0a0308'), float)), rough=1.0,   # eye sockets and
+                      emissive=(0.07, 0.01, 0.05))                                              # nostrils: a glow deep in
+    m_mouth = Material('geo_mouth', img(pix_glow([hexc('140409'), hexc('2a0a1c'), hexc('4e0a3c')], 16, 12)),
+                       rough=0.8, emissive=(0.25, 0.05, 0.18), emissive_tex=True)              # inside the beak
+    m_core = Material('geo_core', img(pix_glow(AMETHYST[1:5], 32, 6)), rough=0.6,       # the glowing heart
+                      emissive=tuple(0.6 * g for g in GLOW), emissive_tex=True)
+    m_rock = [Material('geo_rock%d' % i, img(pix_stone(STONE, 64, 30 + i, i)), rough=0.95) for i in range(3)]
+    m_bowl = Material('geo_bowl', img(pix_glow(AMETHYST[:4], 32, 8)), rough=0.6,
+                      emissive=tuple(0.85 * g for g in GLOW), emissive_tex=True)
+    m_crys = Material('geo_crystal', img(pix_crystal()), rough=0.25, emissive=(1.0, 0.5, 0.85), emissive_tex=True)
     m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
-                     emissive=(1.0, 0.5, 1.0), emissive_tex=True)
+                     emissive=(1.0, 0.5, 0.9), emissive_tex=True)
 
     # ---- skeleton
     root = Node('Geodeback')
@@ -683,8 +844,6 @@ def geodeback():
         mid = (pa + pb + pc) / 3
         if all(x.startswith('toe') for x in o):
             mat = m_horn
-        elif sum(x == 'neck' for x in o) >= 2 and mid[2] > 0.9:
-            mat = m_neck                                  # the long neck out of the shell: ashen and veined
         else:
             mat = m_skin
         flesh.ptri(mat, pa, pb, pc)
@@ -724,6 +883,23 @@ def geodeback():
     flesh.binder = binder
     meshes.append(('Flesh', flesh))
 
+    # the crystals out of the legs: each takes the skin's weights at its root, so it rides the leg as it bends
+    lc = Mesh('LegCrystals', OUTLINE, smooth=False)
+    root_of = {}
+    for k, base, d, r_, ln in leg_crystals():
+        before = len(lc.groups[m_crys][0]) if m_crys in lc.groups else 0
+        crystal(lc, m_crys, base, d, r_, ln, float(np.degrees(math.atan2(d[0], d[2]))))
+        for q in lc.groups[m_crys][0][before:]:
+            root_of[tuple(np.round(q, 5))] = base
+
+    def lc_binder(pos):
+        roots = np.array([root_of.get(tuple(np.round(q, 5)), q) for q in pos])
+        wt = flesh_weights(roots)
+        top = np.argsort(-wt, axis=1)[:, :4]
+        return top, np.take_along_axis(wt, top, 1)
+    lc.binder = lc_binder
+    meshes.append(('LegCrystals', lc))
+
     # ---- the face: the head and the lower beak, each its own smooth mesh on a finer grid
     for lower in (False, True):
         fv, flo, fparts = face_volume(lower)
@@ -735,20 +911,33 @@ def geodeback():
         fn_ = list(fparts)
         ii = np.clip(np.round((v2 - flo) / VOX_FACE).astype(int), 0, np.array(fv.shape) - 1)
         own2 = np.array(fn_)[np.stack([fparts[k_][ii[:, 0], ii[:, 1], ii[:, 2]] for k_ in fn_], 1).argmax(1)]
+        def in_beak(q, nz):
+            """The upper beak's pale shield as drawn: a V over the front of the face, wide under the eyes and
+            narrowing to the hook's point."""
+            c = HEAD_C0
+            u = (c[1] - 0.0 - q[1]) / 0.33                  # 0 under the eyes .. 1 at the hook's point
+            return q[2] > c[2] + 0.36 and nz[2] > -0.3 and 0 <= u <= 1 and abs(q[0]) < 0.2 * (1 - u) + 0.03
         fm = Mesh('JawMesh' if lower else 'Face', OUTLINE, smooth=True)
         for tri_ in f2:
             pa, pb, pc = v2[tri_]
             mid = (pa + pb + pc) / 3
             nz = norm(np.cross(pb - pa, pc - pa))
             o = [own2[i] for i in tri_]
+            beak = sum(x.startswith('beak') for x in o) >= 2
             if lower:
-                mat = m_bone
-            elif min(np.linalg.norm(mid - q) for q in NOSTRILS0) < 0.036:
+                mat = m_mouth if nz[1] > 0.45 and mid[2] < HEAD_C0[2] + 0.5 else m_horn   # its top: inside the mouth
+            elif min(np.linalg.norm(mid - q) for q in NOSTRILS0) < 0.03:
                 mat = m_void
-            elif min(np.linalg.norm((mid - c) / [0.11, 0.1, 0.12]) for c in SOCKETS0) < 1.15:
+            elif min(np.linalg.norm((mid - q) / SOCKET_R) for q in SOCKETS0) < 1.12:
                 mat = m_void                                               # the inside of the sockets
+            elif nz[1] < -0.3 and HEAD_C0[2] + 0.2 < mid[2] < HEAD_C0[2] + 0.56 and mid[1] < HEAD_C0[1] - 0.12:
+                mat = m_mouth                                              # the roof of the mouth, under the beak
+            elif beak or in_beak(mid, nz):
+                mat = m_horn
+            elif any(x.startswith('brow') for x in o):
+                mat = m_brow
             else:
-                mat = m_bone
+                mat = m_skin
             fm.ptri(mat, head_xf(pa), head_xf(pb), head_xf(pc))
 
         def fbinder(pos, lower=lower):
@@ -782,9 +971,9 @@ def geodeback():
     # just feels too smooth". The heart is now a druse (a crust of crystal points, faceted, in three shades), and
     # each plate is a rough slab: stepped growth rings like a tortoise scute, a lumpy face and a chipped rim.
     m_druse = [Material('geo_druse%d' % i, img(np.full((4, 4, 3), hexc(c_), float)), rough=0.3,
-                        emissive=e_) for i, (c_, e_) in enumerate((('3a1d57', (0.16, 0.06, 0.26)),
-                                                                   ('7b4fb0', (0.42, 0.22, 0.62)),
-                                                                   ('d9b4f2', (0.85, 0.6, 1.0))))]
+                        emissive=e_) for i, (c_, e_) in enumerate((('4e0a3c', (0.26, 0.05, 0.18)),
+                                                                   ('a02478', (0.62, 0.15, 0.45)),
+                                                                   ('f6a8de', (1.0, 0.55, 0.85))))]
 
     def subdivide(tl):
         out = []
@@ -866,7 +1055,7 @@ def geodeback():
                         out.append(tri_)
         return out
 
-    m_lining = Material('geo_lining', img(np.full((4, 4, 3), hexc('120a1a'), float)), rough=1.0)
+    m_lining = Material('geo_lining', img(np.full((4, 4, 3), hexc('08070b'), float)), rough=1.0)
 
     def build_core(m):
         # the heart: the dome, just inside the plates so it glows in the cracks between them, cut along the rim
@@ -1028,27 +1217,16 @@ def geodeback():
                     crystal(m, m_crys, base + rng.normal(0, 0.06, 3), dd, r * 0.5, length * 0.38, 40 * k_)
         rigid('Crystal%dMesh' % i, build_crystal, lambda q, i=i: 'Crystal%d' % i)
     def build_head_bits(m):
-        hb = np.random.default_rng(13)
-        for e in EYES:                                    # a violet pinpoint deep in each socket
-            m.ellipsoid(m_eye, EYE_R, EYE_R, EYE_R, 8, 5, at(np.eye(4), e))
-        for t_ in np.linspace(0.1, 0.9, 6):               # bone teeth down the upper jaw
-            for sg in (1, -1):
-                z = 2.35 + 0.55 * t_
-                x = sg * (0.17 * (1 - t_) + 0.04)
-                spike(m, m_bone, head_xf((x, 0.6 - 0.18 * t_ + 0.02, z)), head_xf((0, -1, 0.1), True),
-                      0.025 * HEAD_SCALE, 0.11 * HEAD_SCALE)
-        for j, d in enumerate(((0.3, 0.8, -0.6), (-0.3, 0.8, -0.6), (0, 1, -0.3))):   # out of the back of the skull
-            crystal(m, m_crys, head_xf(np.array([0, 0.92, 2.1]) + hb.normal(0, 0.02, 3)), head_xf(norm(np.array(d)), True),
-                    0.045 * HEAD_SCALE, (0.32 - 0.04 * j) * HEAD_SCALE, j * 20)
+        c = HEAD_C0
+        for e in EYES:                                    # the glowing eyes under the brow
+            m.ellipsoid(m_eye, EYE_R, EYE_R * 0.85, EYE_R * 0.9, 8, 5, at(np.eye(4), e))
+        # crystals out of the crown, as drawn: two either side of the middle and a small one behind
+        for j, (off, d, r_, ln) in enumerate((((0.12, 0.2, 0.02), (0.4, 1.0, -0.3), 0.055, 0.3),
+                                              ((-0.12, 0.2, 0.02), (-0.4, 1.0, -0.3), 0.055, 0.3),
+                                              ((0.0, 0.23, -0.13), (0.0, 1.0, -0.6), 0.04, 0.2))):
+            crystal(m, m_crys, head_xf(c + off), head_xf(norm(np.array(d)), True), r_ * HEAD_SCALE, ln * HEAD_SCALE,
+                    j * 25)
 
-    def build_jaw_bits(m):
-        for t_ in np.linspace(0.1, 0.9, 6):               # bone teeth up the lower jaw
-            for sg in (1, -1):
-                z = 2.35 + 0.55 * t_
-                x = sg * (0.17 * (1 - t_) + 0.04) * 0.9
-                spike(m, m_bone, head_xf((x, 0.5 - 0.3 * t_, z - 0.05)), head_xf((0, 1, 0.3), True),
-                      0.022 * HEAD_SCALE, 0.09 * HEAD_SCALE)
-    rigid('JawBits', build_jaw_bits, lambda q: 'Jaw')
     rigid('HeadBits', build_head_bits, lambda q: 'Head')
 
     for name, m in meshes:
@@ -1369,7 +1547,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     root, anims, tris = geodeback()
     path = os.path.join(out, 'geodeback.glb')
-    J = write_glb(path, root, anims, smooth_tex=True, indexed=True)
+    J = write_glb(path, root, anims, indexed=True)
     print(f'geodeback.glb  nodes={len(J["nodes"])}  tris={tris}  {os.path.getsize(path) // 1024} KB  anims={[a.name for a in anims]}')
 
 
