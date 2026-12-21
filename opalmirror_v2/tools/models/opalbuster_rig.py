@@ -1,34 +1,21 @@
-"""Opalbuster in 3D (Amethyst, floors 5-6), built from the sprite's own art (frame 0 of `assets/sprites/opalbuster.png`).
+"""Opalbuster in 3D (Amethyst, floors 5-6), after the sprite (`assets/sprites/opalbuster.png`).
 
-    python3 tools/models/opalbuster_rig.py [out_dir] [--check]     (needs numpy, Pillow, scipy and scikit-image)
+    python3 tools/models/opalbuster_rig.py [out_dir] [--check]     (needs numpy, Pillow, scipy, scikit-image and bpy)
 
 Writes opalbuster.glb (default: assets/models/enemies/).
 
-Drayton, Dec 20 2026: the first 3D version (faceted lumps and crystal prisms in the sprite's palette) didn't look
-like the drawing; "redesign this to match the original art that was underlying it". So, like the toad and the
-puffer, the model is the drawing itself given depth, at the sprite's size and place (0.0225 m a pixel, feet on the
-floor): a hunched brute leaning to its left, a small skull sunk between huge lavender shoulder plates under a crown
-of pink crystal, long arms whose forearms are clubs of crystal rubble, and bowed legs on heavy feet.
+Drayton, Dec 21 2026: the model before this was the drawing cut into rigid balloons; he asked for a redesign, sculpted. The
+body is one skin that bends (`opalbuster_body`), with a stone skull for a face (`opalbuster_face`), and keeps the drawing's
+stance and places: a hunched brute leaning to its left, small head sunk between huge shoulders, long arms ending in clubs of
+crystal, bowed legs. This file has the skeleton, puts the parts on it and makes the clips.
 
-Each part of the drawing (head, jaw, each shoulder and upper arm, each crystal forearm, pelvis, thighs, shins,
-feet, and the trunk behind them) is cut out by a polygon in sprite pixels and blown up like a balloon inside its
-outline, in a grid of cubes one pixel wide, at a depth chosen for it (the trunk hunches forward, the head juts out
-in front of it, the crystal clubs hang forward of the shoulders, the feet reach forward). Each solid is smoothed and
-skinned over (marching cubes) and the drawing is projected onto it from the front, so from the front it is the
-sprite. Its back takes the same pixels (the face painted out), and its sides are painted from the drawing's own
-edge on that side, row by row, so the plates and crystals run round it. The drawing's black outline is taken off;
-the game draws its own 1-pixel outline (`Outline.apply`). The pink crystal pixels glow faintly (and flare with the
-telegraph glow).
-
-It is rigid parts on a hierarchy (stone doesn't bend):
-    Hips                    pelvis; carries the legs and the trunk
-      Torso                 the trunk and the hump of its back; BackShard, a cluster of crystal on the hump behind its
-                            left shoulder
-        Head > Jaw          the sculpted head (opalbuster_head: not from the drawing) with HeadCrystals, horns at the
-                            brow and a mane behind; the jaw drops to roar
-        ShoulderR > ForeR   (R = its right, -X, on the viewer's left) shoulder plate and upper arm; the crystal club
+    Hips                    the pelvis; carries the legs and the trunk
+      Torso                 the trunk and the hump; BackShard, the crest of crystal down its back
+        Head > Jaw          the face, with HeadCrystals; the jaw drops to roar
+        ShoulderR > ForeR   (R = its right, -X, on the viewer's left) upper arm, and forearm with the club; ClubCrystalsR
         ShoulderL > ForeL   ForeL also carries HeldShard, the broken-off crystal (scaled to nothing until it is held)
       LegR > ShinR > FootR, LegL > ShinL > FootL        (feet are planted by a small two-bone solve)
+    Body                    the skin, on the twelve joints from Hips to FootL
 
 The model faces +Z with its origin on the floor. Clips (game anims in brackets): idle [walk while standing], walk,
 slam [slam], charge_windup [charge_windup], charge [charge], throw [throw], stunned [stunned], leap_windup and
@@ -57,7 +44,6 @@ HEAD_S = 0.82                 # the threat pass (Drayton, Dec 21 2026: "more car
 HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
 JAW_REST = 7.0                # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
 CLUB_SEED = 7
-FACE = 'brute'                # opalbuster_face's sculpts
 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
@@ -97,7 +83,7 @@ def build():
         nodes[b].pts = pts[b] - px(J[b])
 
     mats = opalbuster_head.materials()
-    nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_face.head(FACE, mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
+    nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_face.head(mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
     nodes['Head'].t = nodes['Head'].t + np.asarray(HEAD_SHIFT)      # smaller, lower and further forward: hunched
     nodes['Head'].s = nodes['Head'].s * HEAD_S
     nodes['Head'].add(Node('HeadCrystals', crown))                  # crystal horns at the brow and a mane behind

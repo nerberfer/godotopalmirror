@@ -1,8 +1,8 @@
 """The Opalbuster's face, sculpted with the body's own tools (`sculpt_kit`) and painted the same way.
 
 Drayton, Dec 21 2026, on the redesigned body: "can we redesign his face a bit". The face before (opalbuster_head) was made
-of balls: round eyes, a grin and a chin like a puppet's. These are planes and overhangs: a stone brow that shades the
-eyes, eyes that are slits under it, cheekbones, a mouth full of uneven teeth.
+of balls: round eyes, a grin and a chin like a puppet's. These are planes and overhangs. He picked the stone skull
+from three (/mnt/project-files/opalbuster-3d/v14_texture_and_faces.png; the scowling brute and the boar are in git history).
 
 Coordinates are the Head node's own: metres, x to the model's left, y up, z forward, origin at the head pivot.
 """
@@ -74,93 +74,8 @@ def _skull(s, wide=1.0):
     s.add((0, -0.13, 0.13), (0.185, 0.17, 0.15), k=0.04)                                 # the throat, behind the teeth
 
 
-def brute():
-    """The same brute, meaner: one heavy stone brow bent into a scowl, sunken slits, cheekbones, a flat broken nose."""
-    s = Head((-0.45, -0.42, -0.42), (0.45, 0.46, 0.8))
-    _skull(s)
-    s.block((0, -0.06, 0.36), (0.14, 0.085, 0.16), 0.05, rotx(6), 0.05)                  # muzzle
-    for sd in (-1, 1):
-        s.bar([(sd * 0.1, -0.02, 0.45, 0.045), (sd * 0.225, 0.015, 0.3, 0.055), (sd * 0.235, 0.0, 0.08, 0.06)], 0.03)   # cheekbone
-        s.bar([(sd * 0.21, -0.02, 0.2, 0.06), (sd * 0.2, -0.17, 0.12, 0.075)], 0.04)     # the jaw's muscle
-        s.block((sd * 0.115, 0.098, 0.425), (0.112, 0.042, 0.09), 0.03, rotx(-14) @ roty(sd * 24) @ rotz(sd * 24), 0.02)
-        s.bar([(sd * 0.05, -0.03, 0.53, 0.035), (sd * 0.13, -0.12, 0.48, 0.03)], 0.02)   # a snarl beside the nose
-    s.block((0, 0.075, 0.47), (0.045, 0.05, 0.055), 0.02, rotx(-18), 0.02)
-    s.bar([(0, 0.05, 0.5, 0.035), (0.004, -0.02, 0.545, 0.045)], 0.02)
-    for sd in (-1, 1):
-        s.add((sd * 0.045, -0.032, 0.525), (0.042, 0.032, 0.04), k=0.012)
-        s.scoop((sd * 0.034, -0.045, 0.56), (0.02, 0.011, 0.03), rotz(sd * 30), 0.006)
-        s.scoop((sd * 0.112, 0.03, 0.47), (0.062, 0.032, 0.085), rotz(sd * 24), 0.01)    # the socket, under the brow
-    s.scoop((0, -0.165, 0.42), (0.155, 0.065, 0.2), k=0.02)
-    for sd in (-1, 1):
-        s.scoop((sd * 0.15, -0.17, 0.4), (0.03, 0.045, 0.1), k=0.012)
-    s.plate_at((-0.1, 0.4, 0.75), (0.02, -0.75, -0.8), (0.12, 0.085), 0.026, 33)
-    s.plate_at((0.12, 0.42, 0.7), (-0.02, -0.75, -0.75), (0.1, 0.09), 0.022, 34, 5)
-    s.plate_at((0, 0.7, 0.15), (0, -1, 0), (0.15, 0.13), 0.028, 35)
-    for sd in (-1, 1):
-        s.plate_at((sd * 0.7, 0.08, 0.35), (-sd, -0.1, -0.15), (0.1, 0.06), 0.022, 36 + sd, 5)
-    j = Head((-0.42, -0.5, -0.12), (0.42, 0.0, 0.8))
-    for sd in (-1, 1):
-        j.bar([(sd * 0.21, -0.08, 0.08, 0.055), (sd * 0.215, -0.21, 0.16, 0.07), (sd * 0.16, -0.25, 0.42, 0.06),
-               (sd * 0.05, -0.245, 0.53, 0.06)], 0.03)
-    j.block((0, -0.255, 0.46), (0.13, 0.055, 0.1), 0.035, rotx(8), 0.03)
-    j.add((0.0, -0.24, 0.3), (0.17, 0.045, 0.2), k=0.03)
-    j.block((0.0, -0.29, 0.52), (0.07, 0.035, 0.045), 0.02, k=0.015)                    # the chin's boss
-    j.plate_at((0, -0.3, 1.2), (0, 0, -1), (0.12, 0.05), 0.02, 38, 5)
-    for sd in (-1, 1):
-        j.plate_at((sd * 0.7, -0.22, 0.25), (-sd, 0, 0), (0.13, 0.055), 0.02, 40 + sd, 5)
-    eyes = [((sd * 0.112, 0.024, 0.475), sd * 24, sd * 18, (0.034, 0.0095, 0.02)) for sd in (-1, 1)]
-    up = [(x, -0.112 - abs(x) * 0.05, 0.475 - 1.6 * x * x, ln, r) for x, ln, r in
-          ((-0.125, 0.11, 0.022), (-0.08, 0.05, 0.014), (-0.045, 0.065, 0.016), (-0.008, 0.045, 0.014), (0.03, 0.06, 0.015),
-           (0.068, 0.04, 0.013), (0.118, 0.095, 0.021))]
-    dn = [(x, -0.205, 0.525 - 1.8 * x * x, ln, r) for x, ln, r in
-          ((-0.085, 0.05, 0.014), (-0.05, 0.065, 0.016), (-0.015, 0.04, 0.013), (0.025, 0.06, 0.015), (0.06, 0.045, 0.014),
-           (0.09, 0.055, 0.014))]
-    tusks = [((0.135, -0.22, 0.48), (0.55, 1, 0.25), 0.036, 0.25, (-0.5, 0.2, -0.3)),
-             ((-0.135, -0.22, 0.48), (-0.55, 1, 0.25), 0.036, 0.13, (0.3, 0.2, -0.2))]
-    return s, j, eyes, up, dn, tusks, (0, -0.16, 0.36), CROWN
-
-
-def boar():
-    """Half boar: a long wrinkled snout, small eyes set back, two pairs of tusks."""
-    s = Head((-0.45, -0.45, -0.42), (0.45, 0.46, 0.9))
-    _skull(s, 0.95)
-    s.limb('Head', [(0, 0.02, 0.28, 0.165), (0, -0.045, 0.5, 0.12), (0, -0.07, 0.68, 0.098)], 0.05)
-    s.add((0, -0.055, 0.735), (0.115, 0.085, 0.05), rotx(-14), 0.012)                    # the snout's disc
-    for i in range(4):                                                                   # wrinkles rolled up behind it
-        z = 0.45 + 0.06 * i
-        s.bar([(-0.085, -0.01 - 0.02 * i, z, 0.022), (0, 0.085 - 0.03 * i, z + 0.01, 0.028), (0.085, -0.01 - 0.02 * i, z, 0.022)], 0.012)
-    for sd in (-1, 1):
-        s.bar([(sd * 0.1, 0.02, 0.4, 0.045), (sd * 0.22, 0.03, 0.24, 0.06), (sd * 0.24, 0.0, 0.05, 0.06)], 0.03)
-        s.bar([(sd * 0.21, -0.02, 0.18, 0.07), (sd * 0.19, -0.18, 0.12, 0.08)], 0.04)
-        s.block((sd * 0.105, 0.12, 0.35), (0.11, 0.04, 0.09), 0.03, rotx(-10) @ roty(sd * 28) @ rotz(sd * 26), 0.018)
-        s.scoop((sd * 0.038, -0.055, 0.785), (0.021, 0.027, 0.03), rotz(sd * 18), 0.006)
-        s.scoop((sd * 0.12, 0.052, 0.39), (0.05, 0.026, 0.07), rotz(sd * 26), 0.01)
-        s.bar([(sd * 0.075, -0.09, 0.66, 0.035), (sd * 0.13, -0.12, 0.45, 0.04)], 0.02)  # the lip rides over the tusk
-    s.scoop((0, -0.2, 0.46), (0.11, 0.07, 0.25), k=0.02)
-    s.plate_at((-0.11, 0.42, 0.65), (0.02, -0.8, -0.75), (0.12, 0.085), 0.026, 33)
-    s.plate_at((0.12, 0.42, 0.65), (-0.02, -0.8, -0.75), (0.11, 0.085), 0.024, 34, 5)
-    s.plate_at((0, 0.7, 0.2), (0, -1, 0), (0.16, 0.12), 0.03, 35)
-    for sd in (-1, 1):
-        s.plate_at((sd * 0.7, 0.06, 0.25), (-sd, -0.1, -0.1), (0.11, 0.06), 0.022, 36 + sd, 5)
-    j = Head((-0.42, -0.5, -0.12), (0.42, 0.0, 0.85))
-    for sd in (-1, 1):
-        j.bar([(sd * 0.2, -0.08, 0.08, 0.055), (sd * 0.2, -0.21, 0.16, 0.07), (sd * 0.11, -0.235, 0.45, 0.05),
-               (sd * 0.04, -0.22, 0.62, 0.05)], 0.03)
-    j.add((0.0, -0.235, 0.36), (0.12, 0.045, 0.28), k=0.03)
-    for sd in (-1, 1):
-        j.plate_at((sd * 0.7, -0.22, 0.25), (-sd, 0, 0), (0.12, 0.055), 0.02, 40 + sd, 5)
-    eyes = [((sd * 0.12, 0.046, 0.40), sd * 26, sd * 34, (0.028, 0.0095, 0.02)) for sd in (-1, 1)]
-    up = [(sd * x, -0.135, z, ln, 0.013) for sd in (-1, 1) for x, z, ln in ((0.075, 0.6, 0.04), (0.085, 0.53, 0.05), (0.095, 0.46, 0.04))]
-    dn = [(sd * x, -0.2, z, ln, 0.013) for sd in (-1, 1) for x, z, ln in ((0.03, 0.655, 0.045), (0.07, 0.56, 0.045), (0.08, 0.5, 0.05), (0.09, 0.44, 0.04))]
-    tusks = [((0.075, -0.205, 0.61), (1.0, 0.75, 0.35), 0.036, 0.3, (-0.9, 1.1, -0.5)),
-             ((-0.075, -0.205, 0.61), (-1.0, 0.75, 0.35), 0.036, 0.15, (0.4, 0.5, -0.2)),
-             ((0.11, -0.1, 0.52), (1.0, 0.1, 0.4), 0.028, 0.18, (-0.5, 1.3, 0)),
-             ((-0.11, -0.1, 0.52), (-1.0, 0.1, 0.4), 0.028, 0.2, (0.5, 1.3, 0))]
-    return s, j, eyes, up, dn, tusks, (0, -0.19, 0.42), CROWN
-
-
 def skull():
-    """A death's head of stone: hollow cheeks, no lips, no nose left, and crystal grown through its right eye."""
+    """A death's head of stone: hollow cheeks, no lips, no nose left, two eyes burning deep in their sockets."""
     s = Head((-0.45, -0.42, -0.42), (0.45, 0.46, 0.8))
     _skull(s, 1.05)
     s.block((0, -0.045, 0.37), (0.12, 0.085, 0.14), 0.045, rotx(4), 0.04)
@@ -188,10 +103,11 @@ def skull():
                (sd * 0.05, -0.245, 0.5, 0.05)], 0.025)
     j.block((0, -0.27, 0.48), (0.1, 0.045, 0.05), 0.02, rotx(-8), 0.02)
     j.add((0.0, -0.255, 0.28), (0.15, 0.03, 0.19), k=0.02)
+    j.add((0.0, -0.205, 0.33), (0.1, 0.06, 0.18), k=0.02)                               # the tongue
     for i in range(7):
         x = -0.096 + 0.032 * i
         j.bar([(x, -0.245, 0.525 - 2.2 * x * x, 0.014), (x, -0.205, 0.52 - 2.2 * x * x, 0.015)], 0.008)
-    eyes = [((0.106, 0.026, 0.43), 17, 14, (0.024, 0.017, 0.02))]
+    eyes = [((sd * 0.106, 0.028, 0.445), sd * 17, sd * 14, (0.03, 0.016, 0.02)) for sd in (-1, 1)]
     rng = np.random.default_rng(3)
     up = [(x, -0.13, 0.515 - 2.2 * x * x, rng.uniform(0.045, 0.075) * (1.5 if i in (0, 7) else 1), 0.0165)
           for i, x in enumerate(-0.115 + 0.033 * np.arange(8))]
@@ -201,32 +117,26 @@ def skull():
     j.plate_at((0, -0.29, 1.2), (0, 0, -1), (0.1, 0.045), 0.018, 38, 5)
     tusks = [((0.13, -0.225, 0.45), (0.5, 1, 0.3), 0.032, 0.24, (-0.4, 0.2, -0.4)),
              ((-0.13, -0.225, 0.45), (-0.5, 1, 0.3), 0.032, 0.11, (0.3, 0.2, -0.2))]
-    crown = CROWN + [((-0.105, 0.03, 0.4), (-0.35, 0.35, 1), 0.036, 0.19), ((-0.14, 0.055, 0.39), (-0.8, 0.6, 0.8), 0.026, 0.13),
-                     ((-0.08, 0.005, 0.41), (0.1, -0.1, 1), 0.022, 0.1)]
-    return s, j, eyes, up, dn, tusks, (0, -0.175, 0.36), crown
+    return s, j, eyes, up, dn, tusks, (0, -0.175, 0.36)
 
 
-# crystals: (where a ray down finds the skull, direction, radius, length), a mane swept back from horns at the brow
-CROWN = [((0.1, None, 0.12), (0.4, 1, -0.6), 0.05, 0.3), ((-0.09, None, 0.1), (-0.35, 1, -0.7), 0.055, 0.34),
-         ((0.01, None, 0.2), (0.05, 1, -0.5), 0.042, 0.24), ((0.05, None, -0.05), (0.2, 0.9, -0.9), 0.06, 0.4),
-         ((-0.08, None, -0.08), (-0.3, 0.9, -1), 0.055, 0.34),
-         ((0.2, None, 0.3), (1, 0.75, 0.05), 0.036, 0.2), ((-0.2, None, 0.3), (-1, 0.75, 0.05), 0.038, 0.07)]
-FACES = {'brute': brute, 'boar': boar, 'skull': skull}
+# crystals: (where a ray down finds the skull, direction, radius, length): a mane swept back, and two horns on the temples
+# behind the brow, the right one snapped short. Nothing grows in front of or beside the eyes (Drayton, Dec 21 2026: "there
+# are crystals in the way of the eyes making them look weird").
+CROWN = [((0.1, 0.12), (0.4, 1, -0.6), 0.05, 0.3), ((-0.09, 0.1), (-0.35, 1, -0.7), 0.055, 0.34),
+         ((0.01, 0.2), (0.05, 1, -0.5), 0.042, 0.24), ((0.05, -0.05), (0.2, 0.9, -0.9), 0.06, 0.4),
+         ((-0.08, -0.08), (-0.3, 0.9, -1), 0.055, 0.34),
+         ((0.17, 0.1), (0.9, 1, -0.35), 0.04, 0.24), ((-0.17, 0.1), (-0.9, 1, -0.35), 0.042, 0.09)]
 
 
-def head(style, mats, jaw_pivot, outline):
-    """(Head mesh, Jaw mesh in its own space, crystal mesh) of a face in FACES."""
-    s, j, eyes, up, dn, tusks, mouth, crown = FACES[style]()
+def head(mats, jaw_pivot, outline):
+    """(Head mesh, Jaw mesh in its own space, crystal mesh) of the face."""
+    s, j, eyes, up, dn, tusks, mouth = skull()
     jaw_pivot, mouth = np.asarray(jaw_pivot, float), np.asarray(mouth, float)
     spots = []
-    for (x, y, z), d, r, ln in crown:
-        b = np.array((x, y or 0, z), float)
-        if y is None:
-            p, _ = s.hit((x, 0.45, z), (0, -1, 0), 0.9)
-            if p is None:
-                continue
-            b = p - np.array(d, float) / np.linalg.norm(d) * r * 0.6
-        spots.append((b, d, r, ln))
+    for (x, z), d, r, ln in CROWN:
+        p, _ = s.hit((x, 0.45, z), (0, -1, 0), 0.9)
+        spots.append((p - np.array(d, float) / np.linalg.norm(d) * r * 0.6, d, r, ln))
     inside = lambda c, r: lambda p: np.clip(1.6 * (1 - np.linalg.norm((p - c) / r, axis=1)), 0, 1)
     roughen(s, HEAD_FOLDS, RELIEF, 0.8)
     roughen(j, HEAD_FOLDS, RELIEF, 0.8)

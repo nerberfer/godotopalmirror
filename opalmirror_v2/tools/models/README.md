@@ -91,39 +91,22 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 # Opalbuster (Amethyst, floors 5-6)
 
-- `opalbuster_rig.py` (Dec 20 2026) writes `assets/models/enemies/opalbuster.glb` from the sprite's own art (frame 0), like the toad:
-  Drayton turned down a first, faceted version ("redesign this to match the original art that was underlying it"). Each part of
-  the drawing is cut out by a polygon in sprite pixels (`POLYS`; the trunk carries on behind the head and shoulders, `TORSO_HULL`),
-  blown up like a balloon at its own depth (the trunk hunches forward with a hump behind, the head and jaw jut out, the crystal clubs
-  hang forward), wrapped with marching cubes (needs scipy and scikit-image) and painted by projecting the drawing from the front.
-  Backs take the same pixels with the face painted out, sides the drawing's own edge on that side row by row (one atlas); the
-  drawing's black outline is removed for the game's outline. Pink crystal pixels (`is_crystal`) use a glowing material.
-  Rigid parts on a hierarchy: Hips > Torso > Head > Jaw (HeadCrystals on Head), ShoulderR/L > ForeR/L (HeldShard in the left
-  club), BackShard on the hump; LegR/L > ShinR/L > FootR/L, feet planted by a two-bone solve (`leg_ik`, per side: the
-  drawing's legs differ). `fists_clear` keeps the clubs out of the floor and `grounded` lays the death poses on it. `--check`
-  prints the lowest foot and club point per clip.
+- `opalbuster_rig.py` writes `assets/models/enemies/opalbuster.glb`: the skeleton, the parts and the clips. The redesign (Drayton,
+  Dec 21 2026: "can you give the 3d model a redesign"; the version before was the drawing cut into 12 rigid balloons) has one skin
+  that bends, sculpted with `sculpt_kit.py`:
+  - `opalbuster_body.py`: `masses` (hump, narrow waist, long arms, bowed legs), `muscles`, `clubs` (boulders of crystal rubble for
+    fists), `PLATES` (stone laid over shoulders, spine, hump, forearms, knees, shins), `FOLDS` (creases at the joints), then the
+    crystals: `club_crystals` (a few big, many small) and `ridge_crystals` (`BackShard`, the crest down the spine).
+  - `opalbuster_face.py`: the stone skull and its jaw. `opalbuster_head.py`: the shared colours, bone and crystal materials, `prism`,
+    `cluster`, teeth and tusks.
+  - The joints (`J`, sprite pixels) and node names are the old model's, so its approved clips carried over. A joint's `pts` are the
+    skin's points that follow it: `fists_clear`, `aim_fist` and `grounded` go by them.
+  - 43,000 triangles (the balloons were 113,000), 4 textures. Builds in ~35 s, ~15 s of it the walk's arms (`_evened`, cached).
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026, second version from the approved storyboard `/mnt/project-files/opalbuster-3d/v12_throw_storyboard.png`, keys in `_throw_keys`: plants a foot and stoops, both clubs into the floor at DIG_AT 0.42, rips up HeldShard, a cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars) shown at HELD_SIZE 2.2 (the clip's scale x1000, since its rest scale 0.001 hides it), hauls it overhead, arches back, whips it down to the release at THROW_AT 1.2 and follows through bent over), walk (Dec 21 2026, second version: a knuckle-walk, the trunk pitched KNUCKLE_LEAN forward, feet and fists in a lateral sequence a quarter cycle apart, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s; the fists plant where they land, solved by `aim_fist` at KNUCKLE_N points and cached in `opalbuster_knuckle.json`), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
-- The head (Drayton, Dec 21 2026, picked "B" of `/mnt/project-files/opalbuster-3d/v11_head_crystal_options.png`, after the
-  painted face "splits open as a jaw" and looked "rudimentary", and the drawn crystal crown and hump "read more like a brain"):
-  sculpted in `opalbuster_head.py`, not taken from the drawing. Signed-distance parts (skull, temples, jowls, a heavy brow of two
-  angled rounded boxes, a boxy muzzle, nose, lip, eye bags, cheekbones, masseters) are smooth-unioned and skinned with marching
-  cubes (like `geodeback_rig.face_volume`); sockets, snarl furrows and a scowling mouth are carved in. Skin is shaded in three bands
-  of the drawing's plum ramp by curvature (creases dark, ridges lit), the sockets painted darkest so the glowing eyes show from
-  shadow; bone teeth on the head, and the `Jaw` is its own sculpted mesh with lower teeth, curved tusks and a dark tongue bed, so an
-  open jaw shows a mouth. Crystals are faceted prisms (`prism`, `cluster`: three pink tones, a darker face, a lighter point, small
-  ones at each base): `HeadCrystals` (horns at the brow corners and a mane behind the head) and `BackShard`, a cluster on the hump.
-  The drawing's crown is painted out of the trunk's paint. Head and Jaw stand `HEAD_FWD` px further forward than the other parts,
-  and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull. The hump swells forward round the head
-  (`NAPE`, `NAPE_R`), the drawing's black head shadow there repainted with the nearest lit hump skin (Drayton, Dec 21 2026: the
-  join was a flat black wall). In-game shots: `toad_shot.gd` with `QA_ENEMY=opalbuster`.
-- Threat pass (Dec 21 2026; Drayton: "more cartoony than threatening", approved `/mnt/project-files/opalbuster-3d/v12_threat_look.png`):
-  `opalbuster_head.grade_rgb` greys, darkens and cools the body's paint (in `build`'s `mats`) and the head's plum ramp, and
-  `grade_crystal` dims the painted crystal pixels; the Head node is scaled `HEAD_S` 0.82 and moved `HEAD_SHIFT`; the eyes are
-  smaller; `JAW_REST` hangs the jaw open in every clip; crystals are sharp, uneven and leaning (`opalbuster_head.prism`, `TAPER`,
-  `TIP_K`, three small ones at each base), the right brow horn a stub and the right tusk `TUSK_SHORT`; `club_crystals` grows
-  `ClubCrystalsR/L` on the forearms from their glowing crystal triangles (weighted to the fist end, `CLUBS`), which then stop
-  glowing. The scene plays it at `model_scale` 1.25 (`GAME_SCALE`): the Rampage's sweep heights are divided by it.
+- Kept from the threat pass (Dec 21 2026; Drayton: "more cartoony than threatening"): the graded plum ramp (`grade_rgb`), the small,
+  low, forward head (`HEAD_S`, `HEAD_SHIFT`), the jaw always hanging open (`JAW_REST`), sharp uneven crystals, one broken tusk and
+  one snapped horn. The scene plays it at `model_scale` 1.25 (`GAME_SCALE`): the Rampage's sweep heights are divided by it.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
@@ -145,7 +128,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 - `sculpt_kit.py` (Dec 21 2026, from the Opalbuster's redesign) builds a body as one volume from signed-distance parts, lays
   plates on it, roughens it, thins, unwraps and paints it, and works out its skin weights. How to use it:
-  `.claude/skills/enemy-sculpting/SKILL.md`; worked example `opalbuster_body.py` (the redesign, not in the game yet).
+  `.claude/skills/enemy-sculpting/SKILL.md`; worked example `opalbuster_body.py`.
 
 # Crystal Wisp (Amethyst, floors 5-6)
 
