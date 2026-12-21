@@ -1,6 +1,6 @@
 extends Control
 class_name FloorBar
-## The framed strip at the top of the screen: floor | enemies left before the mirror wakes | clear time and the
+## The framed strip at the top of the screen: floor | enemies left before the mirror appears | clear time and the
 ## chest you're on track for ("gold chest 1:30" until par, then "silver chest 2:15"...),
 ## with a thin par track underneath (gold zone up to par, silver to SILVER x par,
 ## bronze after). Drawn in whole pixels to match the pixel font.
@@ -21,14 +21,16 @@ const MIRROR := ["..#..", ".###.", "##.##", "#...#", "##.##", ".###.", "..#.."]
 const CLOCK := [".###.", "#.#.#", "#.#.#", "#.###", "#...#", ".###."]
 
 var floor_text := "F1"
-var left := 0              # enemies still alive: the mirror wakes when none are left
+var left := 0              # enemies still alive: the mirror appears when none are left
 var cleared := false       # the floor is cleared and the mirror awake
+var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", or ""
 var sandbox := false
 var t := 0.0
 var par := 0.0
 var silver := 1.5
 var tier := ""             # set once cleared: the time is final
 var bonus := 0.0           # seconds added to both deadlines (the vault)
+var beside: Control        # the health numbers on its left: a long bar moves over for them
 var _flash_until := 0      # msec: show "+0:30" until then
 var _tx: Dictionary = {}
 
@@ -90,8 +92,10 @@ func _segments() -> Array:
 	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
 	if cleared or tier != "":
 		segs.append(["mirror", "awake", C_ACCENT, "cleared", C_DIM])
+	elif pit == "open":
+		segs.append(["mirror", "boss left", C_TEXT, "pit open", C_ACCENT])
 	else:
-		segs.append(["mirror", "%d left" % left, C_TEXT, "", C_DIM])
+		segs.append(["mirror", "%d left" % left, C_TEXT, "pit sealed" if pit == "sealed" else "", C_DIM])
 	var tc: Color = TIER[current_tier()]
 	if tier != "":
 		segs.append(["clock", clock_text(t), tc, tier.capitalize(), tc])
@@ -124,7 +128,10 @@ func refresh() -> void:
 	var want := Vector2(w, TRACK_Y + 3 if not sandbox else H)
 	custom_minimum_size = want
 	size = want
-	position = Vector2(floorf((get_parent_area_size().x - want.x) * 0.5), 4)
+	var x := (get_parent_area_size().x - want.x) * 0.5
+	if beside:                                 # centred, but never over the health numbers
+		x = maxf(x, beside.get_global_rect().end.x - (get_parent() as Control).global_position.x + GAP)
+	position = Vector2(floorf(x), 4)
 	queue_redraw()
 
 

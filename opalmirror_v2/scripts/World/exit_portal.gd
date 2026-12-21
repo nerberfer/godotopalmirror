@@ -1,6 +1,7 @@
 extends Area3D
-## The Opal Mirror: the exit to the next floor. It stays dormant until every enemy
-## on the floor is slain (`Dungeon._full_clear`); entering it while
+## The Opal Mirror: the exit to the next floor. It appears, awake, in the room where the
+## floor's last enemy died (`Dungeon._full_clear`, `arrive`). On the old grid floors it
+## stands in the exit room and stays dormant until then; entering it while
 ## dormant just shows how many are left. Get close (within ~2 m) and press Interact (E):
 ## emits `entered` then.
 
@@ -30,6 +31,12 @@ func set_awake(v: bool) -> void:
 		_show_prompt()
 	if awake:
 		FX.burst(get_parent(), global_position + Vector3.UP * 1.4, Color(0.8, 0.6, 1.0), 40, 5.0, 0.2)
+
+## Appear awake: a sliver of light that opens into the mirror.
+func arrive() -> void:
+	set_awake(true)
+	sprite.scale = Vector3(0.03, 1.0, 1.0)
+	create_tween().tween_property(sprite, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _apply_look() -> void:
 	sprite.modulate = Color.WHITE if awake else Color(0.35, 0.33, 0.45)

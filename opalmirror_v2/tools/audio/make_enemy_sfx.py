@@ -72,6 +72,8 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                quickening heartbeat thud, no pitch bend.
   geo_plate_hit  a hit wearing down a Geodeback shell plate (PlateShell; Drayton, Dec 21 2026: hitting the shell
                "doesn't feel heavy or impactful enough"): a deep stone thump with a short crunch and a grit tail.
+  gate_open      the boss pit's portcullises rising (2.9 s; written to audio/sfx/world/): a clank, a chain ratcheting
+               over a stone grind, a heavy clunk as they lock.
   geo_stone_fall one stone of a plate cracking off and tumbling away (0.7 s): a sharp crack, then clattering bounces.
 """
 import math
@@ -87,7 +89,7 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "audio", "sfx", "enemy
 def _write(name: str, x: np.ndarray) -> None:
     x = x / max(np.max(np.abs(x)), 1e-9) * 10 ** (-3 / 20)
     data = (x * 32767).astype(np.int16)
-    path = os.path.join(OUT, name + ".wav")
+    path = os.path.join(OUT if name != "gate_open" else os.path.join(OUT, "..", "world"), name + ".wav")
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -765,6 +767,35 @@ def geo_stone_fall(length: float = 0.7) -> np.ndarray:
         at += rng.uniform(0.07, 0.13) * (1.2 - at / length)
         amp *= 0.72
     return _soft(x * np.minimum(1.0, t / 0.002) * np.minimum(1.0, (length - t) / 0.03), 4500)
+
+
+def gate_open(length: float = 2.9) -> np.ndarray:
+    """The boss pit's portcullises rising (PitGate, RISE_TIME 2.4 s): an iron clank as they jerk free, a chain
+    ratcheting over a stone grind, and a heavy clunk as they lock. Low and dull, not ringing."""
+    rng = np.random.default_rng(61)
+    n = int(SR * length)
+    t = np.arange(n) / SR
+    noise = rng.standard_normal(n)
+    grind = np.convolve(noise, np.ones(90) / 90, "same")
+    grind /= np.abs(grind).max()
+    env = np.clip((t - 0.2) / 0.3, 0, 1) * np.clip((2.4 - t) / 0.15, 0, 1)
+    x = grind * env * (0.4 + 0.15 * np.sin(2 * np.pi * 7.0 * t))
+
+    def knock(at, amp, parts, decay, grit):
+        i = int(at * SR)
+        u = t[: n - i]
+        k = sum(a * np.sin(2 * np.pi * f * u) for f, a in parts) * np.exp(-u / decay)
+        x[i:] += amp * (k + grit * noise[i:] * np.exp(-u / 0.012))
+
+    iron = ((92, 1.0), (163, 0.7), (287, 0.5), (431, 0.35), (702, 0.2))
+    knock(0.0, 0.7, iron, 0.16, 0.5)
+    at = 0.32
+    while at < 2.3:                                        # the chain, link by link
+        f = rng.uniform(0.9, 1.1)
+        knock(at, 0.22, ((310 * f, 1.0), (523 * f, 0.6), (880 * f, 0.3)), 0.035, 0.6)
+        at += 0.115
+    knock(2.4, 1.0, ((58, 1.2),) + iron, 0.2, 0.5)
+    return x * np.clip((length - t) / 0.1, 0, 1)
 
 
 GEO = ("geo_ring_low", "geo_ring_high", "geo_ring_wall", "geo_plate_hit", "geo_stone_fall")

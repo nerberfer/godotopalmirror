@@ -2280,7 +2280,8 @@ func _rotunda(s: Dictionary) -> void:
 #     kick off it, air dash (kept 2 m: an air dash just under an edge snags on it)
 #   platform 2 -> the landing under the doorway: a 6.7 m gap, 0.6 m up: a dash jump
 # (gaps stay out of 5.5-6.5 m, which looks like a running jump but falls just short). A pit
-# with one doorway has no portcullis: that doorway gets the climb.
+# with one doorway has no portcullis: that doorway gets the climb. The boss's pit has a gate in
+# every doorway instead (pit_gates), sealed until the rest of the floor is dead, then raised.
 const PIT_PORT_GAP := 1.5
 const PIT_PLAT_D := 2.5        # platforms stand this far out of the wall
 const PIT_PLATS := [           # [faces before the doorway, width along the wall, top below the doorway]
@@ -2291,6 +2292,7 @@ const PIT_PLATS := [           # [faces before the doorway, width along the wall
 const PIT_PIER_UP := 1.8       # the climbing pedestal's top above the floor
 const PIT_PED := 2.6           # ... and how wide it is
 var pit_routes: Array = []     # per pit: [doorway, [platform tops and centres...], pier top] (tests climb them)
+var pit_gates: Array = []      # the boss pit's doorways: [floor middle, normal out of the pit]
 
 
 func _pit(s: Dictionary, si: int) -> void:
@@ -2342,7 +2344,7 @@ func _pit(s: Dictionary, si: int) -> void:
 	var entry := -1
 	var boss_pit: bool = g.boss_exit and si == g.exit
 	if boss_pit and s.doors.size() == 1:
-		entry = 0                    # the boss's arena always has its portcullis way in (and a climb out beside it)
+		entry = 0                    # (its one way in gets a landing kept clear, and a climb out beside it)
 	if s.doors.size() > 1:
 		var lowest := si
 		for di in s.doors.size():
@@ -2354,16 +2356,20 @@ func _pit(s: Dictionary, si: int) -> void:
 	var taken := {}                                           # faces with a doorway or a climb on them
 	for di in s.doors.size():
 		taken[face_of.call(Vector2(s.doors[di].pos.x, s.doors[di].pos.z))] = true
+	if boss_pit:                                               # the boss's pit: a gate in every doorway, shut until the
+		for d in s.doors:                                      # rest of the floor is dead (Dungeon hangs them: PitGate)
+			pit_gates.append([d.pos, d.normal])
 	if entry >= 0:
 		var d: Dictionary = s.doors[entry]
 		var nrm: Vector3 = d.normal
-		var t := nrm.cross(Vector3.UP).normalized()
-		var k := (DOOR_H - PIT_PORT_GAP) / DOOR_H
-		var b := Basis(t, Vector3.UP * k, t.cross(Vector3.UP))
-		_kit_iron("portcullis", Transform3D(b, d.pos + Vector3.UP * PIT_PORT_GAP))
-		var box := BoxShape3D.new()
-		box.size = Vector3(RuinGraph.DOOR_W + 0.2, DOOR_H - PIT_PORT_GAP + 0.4, 0.3)
-		_bodies.append([box, Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos + Vector3.UP * (PIT_PORT_GAP + (DOOR_H - PIT_PORT_GAP + 0.4) * 0.5)), "portcullis"])
+		if not boss_pit:
+			var t := nrm.cross(Vector3.UP).normalized()
+			var k := (DOOR_H - PIT_PORT_GAP) / DOOR_H
+			var b := Basis(t, Vector3.UP * k, t.cross(Vector3.UP))
+			_kit_iron("portcullis", Transform3D(b, d.pos + Vector3.UP * PIT_PORT_GAP))
+			var box := BoxShape3D.new()
+			box.size = Vector3(RuinGraph.DOOR_W + 0.2, DOOR_H - PIT_PORT_GAP + 0.4, 0.3)
+			_bodies.append([box, Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos + Vector3.UP * (PIT_PORT_GAP + (DOOR_H - PIT_PORT_GAP + 0.4) * 0.5)), "portcullis"])
 		var under := Vector3(d.pos.x, y, d.pos.z) - nrm * 4.0
 		nospawn.append([Vector2(under.x, under.z), 4.0])       # (where you land: keep it clear)
 		_claim(under, 3.5)

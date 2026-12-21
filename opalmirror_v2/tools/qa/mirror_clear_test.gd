@@ -1,6 +1,6 @@
 extends SceneTree
-## The mirror wakes only once every enemy on the floor is dead: kill all but one, check it
-## still slumbers, kill the last, check it woke (and the floor bar says "cleared").
+## The mirror appears only once every enemy on the floor is dead: kill all but one, check there
+## is none yet, kill the last, check it stands there awake (and the floor bar says "cleared").
 var _f := 0
 var _ok := true
 
@@ -28,17 +28,17 @@ func _process(_d: float) -> bool:
 		for e in alive.slice(0, alive.size() - 1):
 			e.health_component.damage(Attack.new(1.0e9, null, 0.0))
 	if _f == 170:
-		if dg._portal.awake:
-			_fail("mirror awoke before the floor was cleared")
+		if dg._portal != null:
+			_fail("a mirror appeared before the floor was cleared")
 		var bar = get_first_node_in_group("HUD")._floor_bar
-		print("before last kill: awake=", dg._portal.awake, " bar left=", bar.left, " cleared=", bar.cleared)
+		print("before last kill: mirror=", dg._portal, " bar left=", bar.left, " cleared=", bar.cleared)
 		for e in _alive():
 			e.health_component.damage(Attack.new(1.0e9, null, 0.0))
 	if _f == 200:
 		var bar = get_first_node_in_group("HUD")._floor_bar
-		print("after last kill: awake=", dg._portal.awake, " cleared=", dg._cleared, " alive=", dg._enemies_alive, " bar cleared=", bar.cleared)
-		if not dg._portal.awake or not dg._cleared or not bar.cleared:
-			_fail("mirror did not wake on full clear")
+		print("after last kill: mirror=", dg._portal, " cleared=", dg._cleared, " alive=", dg._enemies_alive, " bar cleared=", bar.cleared)
+		if dg._portal == null or not dg._portal.awake or not dg._cleared or not bar.cleared:
+			_fail("no awake mirror on full clear")
 		print("PASS" if _ok else "FAILED")
 		quit(0 if _ok else 1)
 		return true

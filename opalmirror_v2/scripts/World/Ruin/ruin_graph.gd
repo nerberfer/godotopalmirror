@@ -32,7 +32,10 @@ const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m b
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
-var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES)
+var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES). It is sealed
+                              # until every other enemy is dead (PitGate), so the other rooms are linked without it
+var walkable := false         # (a real boss floor; not the sandbox) every other room can be walked to: no second pit to climb
+                              # out of, no gap in a chasm's bridge, no hallway ending in a ledge
 var spaces: Array = []
 var links: Array = []
 var joins: Array = []         # thick doorways: {a, b, pa, na, pb, nb} (2D door spots and outward normals)
@@ -239,9 +242,14 @@ func _through_room(l: Dictionary) -> int:
 
 
 func _reachable_without(skip: int) -> bool:
+	return _reaches_all(skip) and (not boss_exit or _reaches_all(skip, exit))
+
+
+## Can every room be reached from the start without link `skip` and without going through room `shut`?
+func _reaches_all(skip: int, shut: int = -1) -> bool:
 	var adj := {}
 	for k in links.size():
-		if k == skip:
+		if k == skip or links[k].a == shut or links[k].b == shut:
 			continue
 		adj.get_or_add(links[k].a, []).append(links[k].b)
 		adj.get_or_add(links[k].b, []).append(links[k].a)
@@ -253,7 +261,7 @@ func _reachable_without(skip: int) -> bool:
 			if not seen.has(y):
 				seen[y] = true
 				todo.append(y)
-	return seen.size() == spaces.size()
+	return seen.size() == spaces.size() - (1 if shut >= 0 else 0)
 
 
 ## The floor's final check: "" if it's sound, else what's wrong. Every room must be
@@ -279,6 +287,8 @@ func verify() -> String:
 		var thru := _through_room(l)
 		if thru >= 0:
 			return "hallway %d-%d runs into room %d" % [l.a, l.b, thru]
+		if walkable and _has_ledge(l.path):
+			return "hallway %d-%d is too short for its climb" % [l.a, l.b]
 		adj.get_or_add(l.a, []).append(l.b)
 		adj.get_or_add(l.b, []).append(l.a)
 	var seen := {start: true}
@@ -294,7 +304,18 @@ func verify() -> String:
 			return "room %d (%s) has no doorway" % [i, spaces[i].kind]
 		if not seen.has(i):
 			return "room %d (%s) can't be reached from the start" % [i, spaces[i].kind]
+	if boss_exit and not _reaches_all(-1, exit):
+		return "a room can only be reached through the sealed boss pit"
 	return ""
+
+
+## Does a hallway's floor line jump up or down more than a step?
+static func _has_ledge(path: PackedVector3Array) -> bool:
+	for k in range(1, path.size()):
+		var dy := absf(path[k].y - path[k - 1].y)
+		if dy > 0.25 and dy > _xz(path[k]).distance_to(_xz(path[k - 1])):
+			return true
+	return false
 
 
 # ---------------- spaces ----------------
@@ -324,7 +345,11 @@ func _plan_kinds(n: int) -> Array:
 		out[maxi(n - 2, 1)] = force_kind
 	if boss_exit:
 		out[n - 2] = out[n - 1]                # (the grand room moves one on)
-		out[n - 1] = "pit"                     # the boss's arena, with the mirror in it
+		out[n - 1] = "pit"                     # the boss's arena
+		if walkable:                           # (an open pit elsewhere would pass for the arena, and has to be climbed out of)
+			for i in n - 1:
+				if out[i] == "pit":
+					out[i] = "rotunda"
 	return out
 
 
@@ -395,7 +420,7 @@ func _make_space(kind: String) -> Dictionary:
 			s.width = rng.randf_range(22.0, 26.0)
 			s.height = 20.0
 			s.gap = CHASM_GAP
-			s.broken = rng.randf() < 0.75
+			s.broken = rng.randf() < 0.75 and not walkable
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 	return s
 
@@ -660,7 +685,13 @@ func _pick_links() -> Array:
 		return x
 	var chosen := []
 	var spare := []
+	# the boss's pit (the last room) is sealed until the rest of the floor is dead: the other rooms
+	# are joined up among themselves first, and the pit is hung on afterwards
+	var pit := n - 1 if boss_exit else -1
+	var pit_cand := cand.filter(func(e): return e[0] == pit or e[1] == pit)
 	for e in cand:
+		if pit_cand.has(e):
+			continue
 		var ra: int = find.call(find, e[0])
 		var rb: int = find.call(find, e[1])
 		if ra != rb:
@@ -671,6 +702,7 @@ func _pick_links() -> Array:
 	# the clear-line candidates can leave the floor in separate pieces: join each piece to
 	# the rest by its nearest pair of rooms (avoiding any line through a third room when
 	# there's a choice) until it's all one floor
+	var pit_waits := pit >= 0
 	while true:
 		var comp := {}
 		for i in n:
@@ -679,7 +711,7 @@ func _pick_links() -> Array:
 		var best_score := INF
 		for i in n:
 			for j in range(i + 1, n):
-				if comp[i] == comp[j]:
+				if comp[i] == comp[j] or (pit_waits and j == pit):
 					continue
 				var a := _xz(spaces[i].center)
 				var b := _xz(spaces[j].center)
@@ -692,7 +724,16 @@ func _pick_links() -> Array:
 					best_score = gap + blocked
 					best = [i, j, a.distance_to(b)]
 		if best.is_empty():
-			break
+			if not pit_waits:
+				break
+			pit_waits = false                        # now the pit, by its shortest clear line if it has one
+			for e in pit_cand:
+				if find.call(find, e[0]) != find.call(find, e[1]):
+					parent[find.call(find, e[0])] = find.call(find, e[1])
+					chosen.append(e)
+				else:
+					spare.append(e)
+			continue
 		parent[find.call(find, best[0])] = find.call(find, best[1])
 		chosen.append(best)
 		extra.append([best[0], best[1], "joins two pieces"])
@@ -973,6 +1014,8 @@ func _route_between(da: Dictionary, db: Dictionary) -> Array:
 		# its inside to walk
 		var free := total - n * run_k
 		var landing := clampf(free * 0.15, 1.2, 2.4) if nf > 1 else 0.0
+		if n * run_k + landing * (nf - 1) > total - 0.8:   # (a short hallway: the landings pushed the last steps past its end)
+			run_k = maxf((total - 0.8 - landing * (nf - 1)) / n, STEP_RISE * 1.3)
 		var group_len := n * run_k + landing * (nf - 1)
 		var at := maxf((total - group_len) * 0.5, 0.5)
 		var done := 0

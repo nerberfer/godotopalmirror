@@ -355,6 +355,17 @@ func setup_ruin_minimap(graph: RuinGraph, portal: Node3D, reveal_all: bool) -> v
 	(_minimap as RuinMap).setup_ruin(graph, portal, reveal_all)
 
 
+## The mirror has appeared (Dungeon._full_clear): on the map from now on.
+func set_map_mirror(portal: Node3D) -> void:
+	_minimap.portal = portal
+
+
+## The boss pit's gates opened: show room i on the map and point the way to it.
+func set_map_goal(i: int) -> void:
+	if _minimap is RuinMap:
+		(_minimap as RuinMap).set_goal(i)
+
+
 func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
@@ -366,7 +377,9 @@ func show_boss(e: Enemy) -> void:
 		_boss_bar.show_boss(e)
 
 
-func set_mirror(left: int, cleared: bool = false) -> void:
+## `pit`: a boss floor's pit, "sealed" (left leaves the boss out) or "open".
+func set_mirror(left: int, cleared: bool = false, pit: String = "") -> void:
+	_floor_bar.pit = pit
 	_floor_bar.left = left
 	_floor_bar.cleared = cleared
 	_floor_bar.refresh()
@@ -826,6 +839,7 @@ func _build_hud() -> void:
 
 	# floor | mirror | clear time vs par, with the par track (top-centre)
 	_floor_bar = FloorBar.new()
+	_floor_bar.beside = _hp_label
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
 	# a floor boss's name, health and shell plates, under it once the boss fights
