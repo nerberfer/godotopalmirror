@@ -556,21 +556,120 @@ def breathe(t, period=3.0):
     return math.sin(TAU * t / period)
 
 
+# ---- posing from keys
+# Each key is (time, pose, curve into it). A pose names only what moves; the rest carries over from the pose before.
+# Channels: hips (xyz m), hips_r, torso, head (xyz deg), jaw, arm_r, arm_l (xyz deg), fore_r, fore_l (deg),
+# foot_r, foot_l ((dy, dz) m from the ankle's rest spot, pitch deg).
+FPS = 30                      # the clips' keys: blows at 0.9 and 1.2 s fall on a frame (at 24 they landed a frame late)
+REST = {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2.0, 'arm_r': (0, 0, 0),
+        'arm_l': (0, 0, 0), 'fore_r': -3.0, 'fore_l': -3.0, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}
+# overlap: the hips start a move, the trunk follows, then the shoulders, the clubs drag behind and the head and jaw settle
+# last (seconds each channel runs behind the keys), so no two parts start or stop together. The left arm trails the right.
+LAG = {'hips': -0.035, 'hips_r': -0.035, 'torso': 0.0, 'arm_r': 0.03, 'arm_l': 0.05, 'fore_r': 0.065, 'fore_l': 0.085,
+       'head': 0.045, 'jaw': 0.07}
+LAG_FADE = 0.2                # the lag fades out this long before a blow and back in after it: contacts stay on their frame
+
+
+def _vec(v):
+    return np.atleast_1d(np.asarray(v, float))
+
+
+def _jolt(t, at, k):
+    """A blow's shudder, `k` strong: a quick swing that dies away, from the moment of contact."""
+    u = t - at
+    return k * math.exp(-u / 0.13) * math.sin(TAU * 4.5 * u) if u > 0 else 0.0
+
+
+def keyed(keys, hits=(), jolts=(), lag=LAG):
+    """fn(t) from [(time, pose, curve)], curve 'ease' (comes to rest at the pose), 'flow' (passes through it: a breakdown
+    in the middle of a move, no stop), 'snap' (accelerating: a blow), 'out' (fast then settling) or 'hold'.
+    `hits`: times when a blow or a contact lands, where every channel is exactly on its key. `jolts`: (time, strength)
+    of the shudders that run up through the body. (Overlap, flow and jolts: Dec 21 2026, from the enemy animation skill;
+    before, every joint stopped on the same frame at every key.)"""
+    T = [k[0] for k in keys]
+    C = [k[2] for k in keys]
+    full, cur = [], {c: _vec(v) for c, v in REST.items()}
+    for _, pose, _c in keys:
+        cur = {**cur, **{c: _vec(v) for c, v in pose.items()}}
+        full.append(cur)
+    hits = tuple(hits) + (T[-1],)
+
+    def slope(c, i):
+        """The speed through key i: only where the move flows on through it, and never past the key's own value."""
+        if i <= 0 or i >= len(T) - 1 or C[i] != 'flow':
+            return 0.0 * full[i][c]
+        a = (full[i][c] - full[i - 1][c]) / (T[i] - T[i - 1])
+        b = (full[i + 1][c] - full[i][c]) / (T[i + 1] - T[i])
+        return np.where(a * b > 0, 2 * a * b / np.where(a + b == 0, 1, a + b), 0.0)
+
+    def value(c, t):
+        if t <= T[0]:
+            return full[0][c]
+        if t >= T[-1]:
+            return full[-1][c]
+        i = next(n for n in range(1, len(T)) if t <= T[n])
+        a, b, dt = full[i - 1][c], full[i][c], T[i] - T[i - 1]
+        x = (t - T[i - 1]) / dt
+        if C[i] == 'snap':
+            return a + (b - a) * x * x
+        if C[i] == 'out':
+            return a + (b - a) * (1 - (1 - x) ** 2)
+        if C[i] == 'hold':
+            return a
+        x2, x3 = x * x, x * x * x
+        return ((2 * x3 - 3 * x2 + 1) * a + (x3 - 2 * x2 + x) * dt * slope(c, i - 1) +
+                (3 * x2 - 2 * x3) * b + (x3 - x2) * dt * slope(c, i))
+
+    def fn(t):
+        w = min(ease(abs(t - h) / LAG_FADE) for h in hits)
+        q = {c: value(c, t - lag.get(c, 0.0) * w) for c in REST}
+        j, j2 = sum(_jolt(t, at_, k) for at_, k in jolts), sum(_jolt(t - 0.04, at_, k) for at_, k in jolts)
+        q['torso'] = q['torso'] + np.array([-5.0 * j, 0, 0])
+        q['head'] = q['head'] + np.array([9.0 * j2, 0, 2.5 * j2])
+        q['jaw'] = q['jaw'] + 9.0 * abs(j2)
+        q['fore_r'], q['fore_l'] = q['fore_r'] - 5.0 * j2, q['fore_l'] - 5.0 * j2
+        v = {c: tuple(float(x) for x in q[c]) for c in q}
+        f = base_pose(hips=v['hips'], hips_r=v['hips_r'], torso=v['torso'], head=v['head'], jaw=v['jaw'][0],
+                      arm_r=v['arm_r'], arm_l=v['arm_l'], fore_r=(v['fore_r'][0], 0, 0), fore_l=(v['fore_l'][0], 0, 0))
+        fr, fl = v['foot_r'], v['foot_l']
+        legs(f, f['Hips']['t'], at('R', fr[0], fr[1]), at('L', fl[0], fl[1]), fr[2], fl[2])
+        return f
+    return fn
+
+
+def blend_frames(a, b, k):
+    """Frame a turned k of the way into frame b."""
+    out = {}
+    for n in set(a) | set(b):
+        out[n] = {c: tuple(lerp(x, y, k) for x, y in zip(a.get(n, {}).get(c, d), b.get(n, {}).get(c, d)))
+                  for c, d in (('t', (0, 0, 0)), ('r', (0, 0, 0)))}
+    return out
+
+
 # ---------------------------------------------------------------- clips
+IDLE_T = 6.0
+
+
 def idle(t):
-    b = breathe(t, 3.0)
-    look = 7 * math.sin(TAU * t / 6.0)
-    f = base_pose(hips=(0, -0.012 * b, 0), torso=(1.5 + 1.5 * b, 0, 0), head=(-1.5 * b, look, 0), jaw=1.5 + 1.5 * b,
-                  arm_r=(-1.5 * b, 0, -1.5 * b), arm_l=(-1.5 * b, 0, 1.5 * b),
-                  fore_r=(-2 + 2 * math.sin(TAU * t / 3 + 0.8), 0, 0), fore_l=(-2 + 2 * math.sin(TAU * t / 3 + 1.1), 0, 0))
-    legs(f, f['Hips']['t'], STAND['R'], STAND['L'])
+    """Heavy breathing, two breaths a loop, while its weight rolls slowly from one foot to the other: the chest swells
+    first, the shoulders ride up on it, the clubs and the jaw follow a beat later; the head keeps watch, one way and then
+    the other, against the sway."""
+    w = TAU * t / IDLE_T
+    b, b1, b2 = (math.sin(2 * w - d) for d in (0.0, 0.35, 0.8))
+    s, s1 = math.sin(w), math.sin(w - 0.5)
+    look = 9 * math.sin(w - 0.9) + 4 * math.sin(2 * w + 0.4)
+    hips_t = (0.055 * s, -0.05 - 0.018 * b - 0.015 * abs(s), 0.0)
+    f = base_pose(hips=hips_t, hips_r=(0, 2 * s, 2.0 * s), torso=(4 + 2.6 * b, -2.5 * s1, -3.0 * s1),
+                  head=(-3 - 2.4 * b1, look, -2.5 * s1), jaw=2.5 + 3 * max(0.0, b2),
+                  arm_r=(-3 - 2.2 * b1, 0, -2 - 2.2 * b1 - 2 * s1), arm_l=(-3 - 2.2 * b1, 0, 2 + 2.2 * b1 - 2 * s1),
+                  fore_r=(-5 + 3 * b2, 0, 0), fore_l=(-5 + 3 * math.sin(2 * w - 1.1), 0, 0))
+    legs(f, hips_t, STAND['R'], STAND['L'])
     return f
 
 
 WALK_T = 0.9
 STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (2.6 m/s at the
 STANCE = 0.55                 # scene's model_scale 1.25: its move_ref_speed), so at its 3.4 m/s chase it plays 1.3x
-WALK_SINK = 0.15              # it walks crouched: the hips this far down, so the long strides reach
 KNUCKLE_LEAN = 30.0           # the knuckle-walk: the trunk pitched this far forward over the clubs (degrees)
 KNUCKLE_SINK = 0.28           # the hips this far down
 KNUCKLE_X = {'R': -1.3, 'L': 1.4}    # where the fists land either side (the drawing's shoulders aren't symmetric)
@@ -582,7 +681,8 @@ KNUCKLE_LIFT = 0.32
 KNUCKLE_LAG = 0.25            # each fist lands a quarter cycle after the foot on its side
 KNUCKLE_N = 36                # the arms are solved at this many points round the cycle
 ARM_SEEDS = ([-30, 0, 0, 40], [-30, 40, -20, 40], [-10, 0, -10, 80], [-40, 20, 0, 0])   # right arm; mirrored for the left
-ELBOW = {'R': (-35.0, 100.0), 'L': (-100.0, 0.0)}   # the elbows' range from the drawing's pose (its right arm is drawn bent)
+ELBOW = {'R': (-10.0, 100.0), 'L': (-100.0, 10.0)}  # the elbows' range from the drawing's pose (its right arm is drawn bent)
+SHOULDER_YAW = 60.0           # and how far a shoulder turns about the arm's own length: past this the arm is wrung round
 
 
 def foot_cycle(side, u):
@@ -609,38 +709,69 @@ def club_cycle(side, u):
             KNUCKLE_Z[side] + KNUCKLE_STRIDE * (2 * ease(k) - 1))
 
 
-def aim_fist(f, side, target, r0, floor=0.02, pull=0.0004):
-    """Shoulder (3 angles) and elbow solved together, starting from `r0` (shoulder xyz, elbow), so the club's far end is
-    over `target` (model space; its y is for the forearm's lowest point, which is what touches the floor) with no part
-    of the forearm under `floor`, the elbow within ELBOW. Returns the solution (4 angles)."""
+def aim_fist(f, side, target, floor=0.02):
+    """Ways to hold the arm (shoulder xyz and elbow, degrees) that put the club's far end over `target` (model space; its
+    y is for the forearm's lowest point, which is what touches the floor) with no part of the forearm under `floor` and
+    both joints in their range. The arm has more than one solution: returns [(how badly it misses, angles)]."""
     from scipy.optimize import minimize
     key, fk_ = 'Shoulder' + side, 'Fore' + side
-    r0 = np.asarray(r0, float)
+    root = _root()
     tip = _club_tip(side)
     pts = _MESH_PTS[fk_][::max(1, len(_MESH_PTS[fk_]) // 300)]
     goal = np.asarray(target, float)
+    lo, hi = ELBOW[side]
 
-    def cost(r, pull=pull):
+    def cost(r, pull):
         g = {**f, key: {**f[key], 'r': tuple(r[:3])}, fk_: {'r': (r[3], 0, 0)}}
-        W = fk(_root(), g)[fk_]
+        W = fk(root, g)[fk_]
         p = (W @ tip)[:3]
         ys = (pts @ W.T)[:, 1]
         under = np.minimum(ys - floor, 0.0)
-        return ((p[0] - goal[0]) ** 2 + (p[2] - goal[2]) ** 2 + (ys.min() - goal[1]) ** 2 +
-                4.0 * float(np.sum(under ** 2)) + 0.01 * (max(r[3] - ELBOW[side][1], 0.0) + max(ELBOW[side][0] - r[3], 0.0)) ** 2 +
-                pull * float(np.sum(((r - r0) / 10.0) ** 2)))
-    best = None
-    starts = [r0, r0 + np.r_[0.0, 0.0, 0.0, 45.0], r0 - np.r_[0.0, 0.0, 0.0, 45.0]]
-    starts += [np.asarray(q, float) * (1 if side == 'R' else np.r_[1, -1, -1, -1]) for q in ARM_SEEDS]
-    for s0 in starts:                                   # the arms have more than one solution: try a few
+        return ((p[0] - goal[0]) ** 2 + (p[2] - goal[2]) ** 2 + (ys.min() - goal[1]) ** 2 + 4.0 * float(np.sum(under ** 2)) +
+                0.01 * (max(r[3] - hi, 0.0) + max(lo - r[3], 0.0)) ** 2 + 0.01 * max(abs(r[1]) - SHOULDER_YAW, 0.0) ** 2 +
+                pull * float(np.sum((np.asarray(r[:3]) / 10.0) ** 2)))
+    out = []
+    for q in ARM_SEEDS:
+        s0 = np.asarray(q, float) * (1 if side == 'R' else np.r_[1, -1, -1, -1])
         simplex = np.vstack([s0] + [s0 + 8.0 * np.eye(4)[i] for i in range(4)])     # (zeros would start it microscopic)
-        res = minimize(cost, s0, method='Nelder-Mead',
-                       options={'xatol': 0.05, 'fatol': 1e-9, 'maxiter': 2000, 'initial_simplex': simplex})
-        # pick by the fit, near the last pose only as a tie-break (the pull alone held it on a sliding branch)
-        score = cost(res.x, pull * 0.1)
-        if best is None or score < best[0]:
-            best = (score, res.x)
-    return best[1]
+        res = minimize(cost, s0, args=(0.0001,), method='Nelder-Mead',
+                       options={'xatol': 0.05, 'fatol': 1e-8, 'maxiter': 700, 'initial_simplex': simplex})
+        out.append((cost(res.x, 0.0), res.x))
+    return out
+
+
+def _solve_point(job):
+    kind, n, i, side = job
+    p = i / n
+    if kind == 'walk':
+        return aim_fist(_knuckle_body(p), side, club_cycle(side, p - KNUCKLE_LAG + (0.0 if side == 'R' else 0.5)))
+    return aim_fist(_gallop_body(p), side, gallop_club(side, p - (0.0 if side == 'R' else GALLOP_LAG)))
+
+
+def _smoothest(cands):
+    """One way to hold the arm at each point of the cycle: the round of them that turns least from point to point (and
+    closes), of those that reach. Picking each point's best on its own made the elbow snap from one to another."""
+    def step(a, b):
+        return float(np.sum(((a - b) / 10.0) ** 2))
+    n, best = len(cands), None
+    for a0 in range(len(cands[0])):
+        cost, back = {a0: 400.0 * cands[0][a0][0]}, []
+        for i in range(1, n):
+            new, frm = {}, {}
+            for b, (miss, rb) in enumerate(cands[i]):
+                k = min(cost, key=lambda a: cost[a] + step(cands[i - 1][a][1], rb))
+                new[b], frm[b] = cost[k] + step(cands[i - 1][k][1], rb) + 400.0 * miss, k
+            cost = new
+            back.append(frm)
+        end = min(cost, key=lambda a: cost[a] + step(cands[-1][a][1], cands[0][a0][1]))
+        total = cost[end] + step(cands[-1][end][1], cands[0][a0][1])
+        if best is None or total < best[0]:
+            path = [end]
+            for frm in reversed(back):
+                path.append(frm[path[-1]])
+            best = (total, path[::-1])
+    r = np.array([cands[i][k][1] for i, k in enumerate(best[1])])
+    return 0.25 * np.roll(r, 1, 0) + 0.5 * r + 0.25 * np.roll(r, -1, 0)      # and the last of the solver's jitter
 
 
 def _knuckle_body(p, rest=False):
@@ -666,37 +797,77 @@ def _knuckle_body(p, rest=False):
     return f
 
 
+# the Wrecker's gallop: on all fours, the fists landing one just after the other, then the feet, then a moment in the air
+GALLOP_N = 24
+GALLOP_LAG = 0.09             # the left fist lands this much of the cycle after the right; the feet the other way round
+GALLOP_STANCE = 0.3
+GALLOP_FEET = 0.45            # the left foot lands here in the cycle
+GALLOP_REACH = 0.5            # each way from the middle, while planted
+
+
+def gallop_club(side, u):
+    """(x, y, z) of a fist over the gallop: planted and hauled back under it, then thrown forward, high."""
+    u %= 1.0
+    x, mid = KNUCKLE_X[side] * 0.9, KNUCKLE_Z[side] + 0.15
+    if u < GALLOP_STANCE:
+        return x, KNUCKLE_Y, mid + GALLOP_REACH * (1 - 2 * u / GALLOP_STANCE)
+    k = (u - GALLOP_STANCE) / (1 - GALLOP_STANCE)
+    return x * (1 - 0.1 * math.sin(math.pi * k)), KNUCKLE_Y + 0.55 * math.sin(math.pi * k ** 0.8), mid + GALLOP_REACH * (2 * ease(k) - 1)
+
+
+def _gallop_body(p):
+    """The gallop's body over one cycle (p 0..1), without the arms: the chest plunges onto the fists, the haunches swing
+    through under it and drive, the chest rises into the reach."""
+    plunge = math.cos(TAU * (p - 0.2))                 # +1 with the weight on the fists
+    drive = math.cos(TAU * (p - 0.68))                 # +1 as the feet push off
+    hips_t = (0.03 * math.sin(TAU * p), -0.27 + 0.07 * plunge + 0.05 * math.cos(2 * TAU * (p - 0.9)), 0.12 + 0.08 * drive)
+
+    def foot(side, u):
+        u %= 1.0
+        if u < GALLOP_STANCE:
+            k = u / GALLOP_STANCE
+            return ANKLE[side][1], ANKLE[side][2] + 0.1 + 0.55 * (1 - 2 * k), lerp(8, -22, ease(k))
+        k = (u - GALLOP_STANCE) / (1 - GALLOP_STANCE)
+        return ANKLE[side][1] + 0.36 * math.sin(math.pi * k ** 0.85), ANKLE[side][2] + 0.1 + 0.55 * (2 * ease(k) - 1), \
+            lerp(-22, 8, k) - 26 * math.sin(math.pi * k)
+    yl, zl, pl = foot('L', p - GALLOP_FEET)
+    ry, zr, pr = foot('R', p - GALLOP_FEET - GALLOP_LAG)
+    lean = 38 + 9 * plunge
+    roll = math.sin(TAU * (p - 0.05))                  # onto the fist that lands first, then the other
+    f = base_pose(hips=hips_t, hips_r=(0, 4 * roll, 2 * roll), torso=(lean, -5 * roll, -4 * roll),
+                  head=(-lean * 0.8 - 5 * math.cos(TAU * (p - 0.27)), 0, 3 * roll), jaw=12 + 8 * math.cos(TAU * (p - 0.3)))
+    legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
+    return f
+
+
 _KNUCKLE = {}
 KNUCKLE_CACHE = os.path.join(HERE, 'opalbuster_knuckle.json')   # the solved table, kept while this file and the head's
-                                                               # source are unchanged (solving it takes about 2 minutes)
+                                                               # source are unchanged (solving it takes a minute or two)
 
 
 def _knuckle_table():
-    """The arms' solution at KNUCKLE_N points round the walk cycle, solved in order, each from the one before, twice
-    round so the loop closes (fists that stay planted don't slide, and no frame flips to another solution)."""
+    """The arms' solutions round the walk's and the gallop's cycles, KNUCKLE_N and GALLOP_N points."""
     if 'walk' in _KNUCKLE:
         return _KNUCKLE
     import hashlib, json
-    key = hashlib.sha1(open(__file__, 'rb').read() + open(os.path.join(HERE, 'opalbuster_head.py'), 'rb').read()
-                       ).hexdigest()
+    src = open(__file__, encoding='utf-8').read()          # (without the clips posed by hand, which it doesn't use)
+    src = src[:src.index('# ---- posing from keys')] + src[src.index('\nWALK_T = '):src.index('\nCHARGE_T = ')]
+    key = hashlib.sha1(src.encode() + open(os.path.join(HERE, 'opalbuster_head.py'), 'rb').read()).hexdigest()
     try:
         c = json.load(open(KNUCKLE_CACHE))
         if c.get('key') == key:
-            _KNUCKLE.update({k: {sd: np.array(v) for sd, v in c[k].items()} for k in ('walk',)})
+            _KNUCKLE.update({k: {sd: np.array(v) for sd, v in c[k].items()} for k in ('walk', 'gallop')})
             return _KNUCKLE
     except (OSError, ValueError, KeyError):
         pass
-    sols = {'R': [None] * KNUCKLE_N, 'L': [None] * KNUCKLE_N}
-    prev = {'R': np.r_[-10.0, 0.0, -4.0, 20.0], 'L': np.r_[-10.0, 0.0, 4.0, -20.0]}
-    for lap in range(2):
-        for i in range(KNUCKLE_N):
-            p = i / KNUCKLE_N
-            f = _knuckle_body(p)
-            for sd, u in (('R', p - KNUCKLE_LAG), ('L', p + 0.5 - KNUCKLE_LAG)):
-                prev[sd] = aim_fist(f, sd, club_cycle(sd, u), prev[sd])
-                sols[sd][i] = prev[sd]
-    _KNUCKLE['walk'] = {sd: np.array(v) for sd, v in sols.items()}
-    json.dump({'key': key, 'walk': {sd: np.round(v, 4).tolist() for sd, v in _KNUCKLE['walk'].items()}},
+    from multiprocessing import Pool
+    _root()
+    jobs = [(kind, n, i, sd) for kind, n in (('walk', KNUCKLE_N), ('gallop', GALLOP_N)) for sd in 'RL' for i in range(n)]
+    with Pool() as pool:
+        got = dict(zip(jobs, pool.map(_solve_point, jobs, chunksize=4)))
+    for kind, n in (('walk', KNUCKLE_N), ('gallop', GALLOP_N)):
+        _KNUCKLE[kind] = {sd: _smoothest([got[(kind, n, i, sd)] for i in range(n)]) for sd in 'RL'}
+    json.dump({'key': key, **{c: {sd: np.round(v, 4).tolist() for sd, v in d.items()} for c, d in _KNUCKLE.items()}},
               open(KNUCKLE_CACHE, 'w'))
     return _KNUCKLE
 
@@ -727,23 +898,14 @@ CHARGE_T = 0.5
 
 
 def charge(t):
-    p = t / CHARGE_T
-    s1 = math.sin(TAU * p)
-    hips_t = (0.04 * s1, -0.14 + 0.06 * abs(math.cos(TAU * p)), 0.1)
-
-    def fc(side, u):
-        u %= 1.0
-        if u < 0.45:
-            return ANKLE[side][1], 0.25 + 0.55 - 1.1 * (u / 0.45), 0.0
-        k = (u - 0.45) / 0.55
-        return ANKLE[side][1] + 0.34 * math.sin(math.pi * k), 0.25 - 0.55 + 1.1 * ease(k), -25 * math.sin(math.pi * k)
-    ry, zr, pr = fc('R', p)
-    yl, zl, pl = fc('L', p + 0.5)
-    f = base_pose(hips=hips_t, hips_r=(0, -6, 0), torso=(26 + 3 * s1, -12, 4 * s1), head=(-20, 8, 0), jaw=8,
-                  arm_r=(28 + 12 * s1, 0, -6), arm_l=(-32 - 20 * s1, 0, 10),
-                  fore_r=(-26, 0, 0), fore_l=(-36 - 10 * s1, 0, 0))
-    legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
-    return f
+    """The Wrecker's run (Dec 21 2026): a gallop on its clubs, like its knuckle-walk at full tilt (it ran upright on two
+    legs before, its arms hardly moving)."""
+    p = (t / CHARGE_T) % 1.0
+    tab = _knuckle_table()['gallop']
+    x = p * GALLOP_N
+    i, k = int(x) % GALLOP_N, x - int(x)
+    j = (i + 1) % GALLOP_N
+    return _arms(_gallop_body(p), {sd: tab[sd][i] * (1 - k) + tab[sd][j] * k for sd in 'RL'})
 
 
 def charge_windup(t):
@@ -764,23 +926,41 @@ def charge_windup(t):
 SLAM_AT = 0.9
 
 
+SLAM_TOP = 0.767
+_slam_keys = keyed([
+    (0.0, {}, 'ease'),
+    # gathers itself: sinks, the clubs dragged back past its hips
+    (0.27, {'hips': (0, -0.24, -0.02), 'torso': (28, 0, 0), 'head': (-22, 0, 0), 'jaw': 8, 'arm_r': (22, 0, -12),
+            'arm_l': (16, 0, 12), 'fore_r': -12, 'fore_l': -12}, 'ease'),
+    # heaves them up, the left foot coming off the floor under it
+    (0.5, {'hips': (0, -0.08, -0.06), 'torso': (0, 0, 0), 'head': (-4, 0, 0), 'jaw': 20, 'arm_r': (-92, 0, -24),
+           'arm_l': (-84, 0, 22), 'fore_r': -34, 'fore_l': -34, 'foot_l': (0.1, 0.06, -10)}, 'flow'),
+    (0.7, {'hips': (0, -0.03, -0.12), 'torso': (-17, 0, 0), 'head': (8, 0, 0), 'jaw': 30, 'arm_r': (-162, 0, -16),
+           'arm_l': (-158, 0, 16), 'fore_r': -40, 'fore_l': -40, 'foot_l': (0.2, 0.2, -12)}, 'flow'),
+    # the top: still stretching back, never frozen
+    (SLAM_TOP, {'hips': (0, -0.05, -0.15), 'torso': (-23, 0, 0), 'head': (12, 0, 0), 'jaw': 34, 'arm_r': (-176, 0, -14),
+           'arm_l': (-173, 0, 14), 'fore_r': -48, 'fore_l': -48, 'foot_l': (0.2, 0.28, -10)}, 'ease'),
+    # stamps forward and brings everything down with the foot
+    (SLAM_AT, {'hips': (0, -0.42, 0.24), 'torso': (40, 0, 0), 'head': (-30, 0, 0), 'jaw': 8, 'arm_r': (-60, 0, 2),
+               'arm_l': (-60, 0, -2), 'fore_r': -4, 'fore_l': -4, 'foot_l': (0, 0.36, 0), 'foot_r': (0.05, -0.04, -16)}, 'snap'),
+    (SLAM_AT + 0.067, {}, 'hold'),
+    (1.12, {'hips': (0, -0.36, 0.2), 'torso': (35, 0, 0), 'head': (-24, 0, 0), 'jaw': 14}, 'out'),
+    (1.34, {'hips': (0, -0.34, 0.16), 'torso': (33, 0, 0), 'head': (-26, 0, 0), 'jaw': 16, 'arm_r': (-50, 0, 0),
+            'arm_l': (-54, 0, 0)}, 'flow'),
+    (1.55, {'hips': (0, -0.12, 0.05), 'torso': (14, 0, 0), 'head': (-10, 0, 0), 'jaw': 6, 'arm_r': (-16, 0, 0),
+            'arm_l': (-22, 0, 0), 'foot_l': (0.08, 0.14, -8), 'foot_r': (0, 0, 0)}, 'flow'),
+    (1.8, {'hips': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
+           'fore_r': -3, 'fore_l': -3, 'foot_l': (0, 0, 0)}, 'ease'),
+], hits=(SLAM_AT, SLAM_AT + 0.067), jolts=((SLAM_AT + 0.067, 1.0),))
+
+
 def slam(t):
-    """Both clubs up over its head, then down in front of it (strike_at 0.9)."""
-    up = ramp(t, 0.05, 0.72)
-    down = snap(t, 0.74, SLAM_AT)
-    rec = ramp(t, 1.15, 1.6)
-    arm = lerp(lerp(0, -150, up), -42, down)
-    arm = lerp(arm, -4, rec)
-    hips_t = (0, lerp(lerp(0, 0.05, up), -0.28, down) * (1 - rec), lerp(0, 0.12, down) * (1 - rec))
-    torso = lerp(lerp(2, -14, up), 32, down) * (1 - rec) + 2 * rec
-    f = base_pose(hips=hips_t, torso=(torso, 0, 0), head=(lerp(lerp(0, 14, up), -24, down) * (1 - rec), 0, 0),
-                  jaw=lerp(lerp(2, 22, up), 6, down) * (1 - rec),
-                  arm_r=(arm, 0, lerp(lerp(0, -18, up), 6, down) * (1 - rec)),
-                  arm_l=(arm, 0, lerp(lerp(0, 18, up), -6, down) * (1 - rec)),
-                  fore_r=(lerp(lerp(-3, -30, up), -6, down) * (1 - rec), 0, 0),
-                  fore_l=(lerp(lerp(-3, -30, up), -6, down) * (1 - rec), 0, 0))
-    f['Hips']['t'] = (hips_t[0], hips_t[1] + 0.03 * bump(t, SLAM_AT, SLAM_AT + 0.2) * (1 - rec), hips_t[2])
-    legs(f, f['Hips']['t'], at('R', 0, -0.1 * up * (1 - down)), STAND['L'])
+    """Gathers low, heaves both clubs up over its head, stamps forward and brings them down in front of it (strike_at 0.9)."""
+    f = _slam_keys(t)
+    if t > SLAM_TOP:
+        k = 1 - ramp(t, 1.34, 1.6)
+        for side, x in (('R', -1.0), ('L', 1.05)):       # the clubs' ends into the floor
+            f = _blend_arm(f, side, drive(f, side, t, SLAM_TOP, SLAM_AT, _slam_keys(SLAM_TOP), _slam_keys, (x, CLUB_DOWN, 1.6)), k)
     return f
 
 
@@ -806,54 +986,71 @@ def throw(t):
 
 
 def stunned(t):
-    p = t / 1.6
-    s1, c1 = math.sin(TAU * p), math.cos(TAU * p)
-    hips_t = (0.07 * s1, -0.1, 0.0)
-    f = base_pose(hips=hips_t, hips_r=(0, 0, -3 * s1), torso=(14 + 3 * c1, 4 * s1, 6 * s1),
-                  head=(20 + 6 * c1, 10 * math.sin(TAU * p + 0.6), -14 * math.sin(TAU * p + 0.4)), jaw=16 + 6 * c1,
-                  arm_r=(8 + 6 * math.sin(TAU * p + 1.0), 0, -3 + 5 * s1), arm_l=(10 + 6 * math.sin(TAU * p + 1.3), 0, 3 + 5 * s1),
-                  fore_r=(4, 0, 0), fore_l=(6, 0, 0))
-    legs(f, hips_t, at('R', 0, 0.06), at('L', 0, -0.04))
+    """Out on its feet: the whole body rolls round like a drunk's, hips first, the trunk after, the head lolling last,
+    the knees buckling as the weight comes over each leg and the clubs dragging."""
+    p = TAU * t / 1.6
+    s, c = math.sin(p), math.cos(p)
+    s1, c1, s2, c2 = math.sin(p - 0.5), math.cos(p - 0.5), math.sin(p - 1.1), math.cos(p - 1.1)
+    hips_t = (0.11 * s, -0.17 - 0.05 * abs(s), 0.05 * c)
+    f = base_pose(hips=hips_t, hips_r=(0, 4 * c, -3 * s), torso=(18 + 6 * c1, 7 * s1, 9 * s1),
+                  head=(22 + 9 * c2, 10 * s2, -16 * s2), jaw=18 + 7 * math.cos(p - 1.5),
+                  arm_r=(-14 + 9 * math.sin(p - 0.9), 0, -10 + 7 * s2), arm_l=(-14 + 9 * math.sin(p - 1.2), 0, 10 + 7 * s2),
+                  fore_r=(4 + 7 * math.sin(p - 1.5), 0, 0), fore_l=(4 + 7 * math.sin(p - 1.8), 0, 0))
+    legs(f, hips_t, at('R', 0, 0.08), at('L', 0, -0.08))
     return f
 
 
 LEAP_AT = 0.7
 
 
-def leap_windup(t):
-    """A deep crouch with the clubs swung back, then it springs (strike_at 0.7)."""
-    c = ramp(t, 0.0, 0.55)
-    go = snap(t, 0.55, LEAP_AT)
-    hips_t = (0, lerp(-0.4 * c, 0.06, go), lerp(0.05 * c, 0.12, go))
-    f = base_pose(hips=hips_t, torso=(lerp(28 * c, 8, go), 0, 0), head=(lerp(-22 * c, -6, go), 0, 0), jaw=10 * c,
-                  arm_r=(lerp(40 * c, -60, go), 0, -10 * c), arm_l=(lerp(40 * c, -60, go), 0, 10 * c),
-                  fore_r=(-10 * c, 0, 0), fore_l=(-10 * c, 0, 0))
-    legs(f, hips_t, at('R', 0, -0.08 * c), at('L', 0, -0.08 * c), 0, 0)
-    return f
+LEAP_LEN = 0.6
+
+
+leap_windup = keyed([
+    (0.0, {}, 'ease'),
+    (0.3, {'hips': (0, -0.3, 0.02), 'torso': (26, 0, 0), 'head': (-20, 0, 0), 'jaw': 8, 'arm_r': (34, 0, -12),
+           'arm_l': (30, 0, 12), 'fore_r': -14, 'fore_l': -14}, 'flow'),
+    # the bottom of the crouch, still sinking, the clubs right back
+    (0.52, {'hips': (0, -0.46, -0.04), 'torso': (38, 0, 0), 'head': (-34, 0, 0), 'jaw': 14, 'arm_r': (56, 0, -14),
+            'arm_l': (52, 0, 14), 'fore_r': -20, 'fore_l': -20}, 'ease'),
+    # throws the clubs up and drives off both feet, up onto its toes
+    (LEAP_AT, {'hips': (0, 0.1, 0.16), 'torso': (2, 0, 0), 'head': (-4, 0, 0), 'jaw': 26, 'arm_r': (-120, 0, -14),
+               'arm_l': (-112, 0, 14), 'fore_r': -20, 'fore_l': -20, 'foot_r': (0.12, -0.05, -26), 'foot_l': (0.12, -0.05, -26)},
+     'snap'),
+    (0.8, {'arm_r': (-146, 0, -18), 'arm_l': (-140, 0, 18), 'torso': (-6, 0, 0)}, 'out'),
+], hits=(LEAP_AT,))
 
 
 def leap_air(t):
-    p = t / 0.6
-    hips_t = (0, 0, 0)
-    f = base_pose(hips=hips_t, torso=(-6 + 2 * math.sin(TAU * p), 0, 0), head=(6, 0, 0), jaw=20,
-                  arm_r=(-150 + 6 * math.sin(TAU * p), 0, -20), arm_l=(-150 + 6 * math.sin(TAU * p + 0.4), 0, 20),
-                  fore_r=(-26, 0, 0), fore_l=(-26, 0, 0))
-    legs(f, hips_t, at('R', 0.42, 0.12), at('L', 0.3, -0.15), 15, -10)
+    """In the air: the clubs hauled up over its head for the blow, the legs trailing and treading (a loop)."""
+    p = TAU * t / LEAP_LEN
+    s, s1, s2 = math.sin(p), math.sin(p - 0.6), math.sin(p - 1.2)
+    hips_t = (0, 0.02 * s, 0)
+    f = base_pose(hips=hips_t, torso=(-9 + 3 * s, 3 * s1, 0), head=(4 - 3 * s1, 0, 0), jaw=26 + 4 * s2,
+                  arm_r=(-154 + 6 * s1, 0, -18 + 3 * s), arm_l=(-150 + 6 * s2, 0, 18 - 3 * s),
+                  fore_r=(-34 + 6 * s2, 0, 0), fore_l=(-34 + 6 * math.sin(p - 1.7), 0, 0))
+    legs(f, hips_t, at('R', 0.46 + 0.05 * s, 0.2 + 0.05 * s1), at('L', 0.3 - 0.05 * s, -0.22 - 0.05 * s1), 12 + 5 * s, -28 + 5 * s1)
     return f
 
 
-def land(t):
-    """It comes down clubs first and absorbs it in a deep crouch."""
-    hit = ramp(t, 0.0, 0.08)
-    rise = ramp(t, 0.18, 0.6)
-    k = hit * (1 - rise)
-    hips_t = (0, -0.36 * k, 0.08 * k)
-    f = base_pose(hips=hips_t, torso=(30 * k + 2, 0, 0), head=(-22 * k, 0, 0), jaw=12 * k,
-                  arm_r=(lerp(-150, -40, hit) * (1 - rise) - 3 * rise, 0, -6 * k),
-                  arm_l=(lerp(-150, -40, hit) * (1 - rise) - 3 * rise, 0, 6 * k),
-                  fore_r=(-8 * k, 0, 0), fore_l=(-8 * k, 0, 0))
-    legs(f, hips_t, STAND['R'], STAND['L'])
-    return f
+LAND_AT = 0.067
+
+
+land = keyed([
+    (0.0, {'hips': (0, -0.05, 0), 'torso': (-4, 0, 0), 'head': (4, 0, 0), 'jaw': 26, 'arm_r': (-140, 0, -14), 'arm_l': (-136, 0, 14),
+           'fore_r': -26, 'fore_l': -26}, 'ease'),
+    # everything comes down at once: clubs, chest, haunches
+    (LAND_AT, {'hips': (0, -0.52, 0.14), 'torso': (42, 0, 0), 'head': (-30, 0, 0), 'jaw': 10, 'arm_r': (-62, 0, -4),
+               'arm_l': (-58, 0, 4), 'fore_r': -6, 'fore_l': -6}, 'snap'),
+    (LAND_AT + 0.067, {}, 'hold'),
+    (0.3, {'hips': (0, -0.42, 0.12), 'torso': (36, 0, 0), 'head': (-22, 0, 0), 'jaw': 16, 'arm_r': (-52, 0, -4),
+           'arm_l': (-54, 0, 4)}, 'out'),
+    # pushes itself up off the clubs, one side after the other
+    (0.47, {'hips': (-0.03, -0.18, 0.06), 'torso': (20, -6, -3), 'head': (-14, 4, 0), 'jaw': 8, 'arm_r': (-20, 0, -4),
+            'arm_l': (-34, 0, 4)}, 'flow'),
+    (0.7, {'hips': (0, -0.02, 0), 'torso': (3, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
+           'fore_r': -3, 'fore_l': -3}, 'ease'),
+], hits=(0.0, LAND_AT, LAND_AT + 0.067), jolts=((LAND_AT + 0.067, 1.0),))
 
 
 DIE_THUD = 1.55
@@ -897,49 +1094,6 @@ def die_heavy(t):
     return f
 
 
-# ---------------------------------------------------------------- the Rampage and the Wrecker (Dec 20 2026)
-# Posed from keys: each key is (time, pose, curve into it). A pose names only what moves; the rest is at rest.
-# Channels: hips (xyz m), hips_r, torso, head (xyz deg), jaw, arm_r, arm_l (xyz deg), fore_r, fore_l (deg),
-# foot_r, foot_l ((dy, dz) m from the ankle's rest spot, pitch deg).
-REST = {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2.0, 'arm_r': (0, 0, 0),
-        'arm_l': (0, 0, 0), 'fore_r': -3.0, 'fore_l': -3.0, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}
-
-
-def _mix(a, b, k):
-    if isinstance(a, tuple):
-        return tuple(lerp(x, y, k) for x, y in zip(a, b))
-    return lerp(a, b, k)
-
-
-def keyed(keys):
-    """fn(t) from [(time, pose, curve)], curve 'ease' (smooth), 'snap' (accelerating: a blow) or 'out' (fast then
-    settling). Each pose carries over what it doesn't name from the pose before."""
-    full = []
-    cur = dict(REST)
-    for tk, pose, curve in keys:
-        cur = {**cur, **pose}
-        full.append((tk, dict(cur), curve))
-
-    def fn(t):
-        if t <= full[0][0]:
-            q = full[0][1]
-        elif t >= full[-1][0]:
-            q = full[-1][1]
-        else:
-            for (t0, a, _), (t1, b, curve) in zip(full, full[1:]):
-                if t0 <= t <= t1:
-                    x = clamp01((t - t0) / max(t1 - t0, 1e-6))
-                    k = x * x if curve == 'snap' else (1 - (1 - x) ** 2 if curve == 'out' else ease(x))
-                    q = {c: _mix(a[c], b[c], k) for c in a}
-                    break
-        f = base_pose(hips=q['hips'], hips_r=q['hips_r'], torso=q['torso'], head=q['head'], jaw=q['jaw'],
-                      arm_r=q['arm_r'], arm_l=q['arm_l'], fore_r=(q['fore_r'], 0, 0), fore_l=(q['fore_l'], 0, 0))
-        fr, fl = q['foot_r'], q['foot_l']
-        legs(f, f['Hips']['t'], at('R', fr[0], fr[1]), at('L', fl[0], fl[1]), fr[2], fl[2])
-        return f
-    return fn
-
-
 # The Rampage's timeline (ab_rampage.gd's constants: keep them in step). The overhead slam lands at R_SLAM, the low
 # sweep runs R_LOW..+R_SWEEP (the left club, from its own side across to its right), the haymaker R_HIGH..+R_SWEEP
 # (the right club, from its right side across), then it overbalances and the game plays `stunned`.
@@ -954,7 +1108,7 @@ _throw_keys = keyed([
     (0.56, {'hips': (0, -0.3, 0.1), 'torso': (40, 0, 0), 'head': (-30, 0, 0), 'arm_r': (-46, 0, -24), 'arm_l': (-46, 0, 24),
             'fore_r': -14, 'fore_l': -14, 'jaw': 24}, 'out'),
     (0.82, {'hips': (0, -0.12, 0.02), 'torso': (6, 0, 0), 'head': (-6, 0, 0), 'jaw': 12, 'arm_r': (-100, 0, -40),
-            'arm_l': (-100, 0, 40), 'fore_r': -60, 'fore_l': -60}, 'ease'),
+            'arm_l': (-100, 0, 40), 'fore_r': -60, 'fore_l': -60}, 'flow'),
     (1.04, {'hips': (0, -0.05, -0.08), 'torso': (-20, 0, 0), 'head': (14, 0, 0), 'jaw': 30, 'arm_r': (-184, 0, -34),
             'arm_l': (-184, 0, 34), 'fore_r': -42, 'fore_l': -42, 'foot_r': (0, -0.12, 0)}, 'ease'),
     (1.12, {'torso': (-24, 0, 0), 'arm_r': (-192, 0, -34), 'arm_l': (-192, 0, 34), 'hips': (0, -0.07, -0.1)}, 'ease'),
@@ -965,9 +1119,10 @@ _throw_keys = keyed([
             'arm_l': (-22, 0, -4), 'fore_r': -4, 'fore_l': -4}, 'out'),
     (THROW_LEN, {'hips': (0, 0, 0.05), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0),
                  'arm_l': (0, 0, 0), 'fore_r': -3, 'fore_l': -3, 'foot_l': (0, 0.2, 0), 'foot_r': (0, 0, 0)}, 'ease'),
-])
+], hits=(DIG_AT, THROW_AT), jolts=((DIG_AT, 0.5),))
 
 R_SLAM = 1.2                  # WIND_STD
+R_TOP = R_SLAM - 0.133          # the top of the slam's swing
 R_GAP = 0.9                   # WIND_QUICK: one blow's end to the next one's start
 R_SWEEP = 0.42
 R_LOW = R_SLAM + R_GAP
@@ -977,40 +1132,58 @@ RAMPAGE_T = R_END + 0.7
 
 rampage = keyed([
     (0.0, {}, 'ease'),
-    # the right club goes up over its head; the left hangs back for balance
-    (0.95, {'hips': (0, 0.05, -0.04), 'torso': (-12, -8, 0), 'head': (10, -4, 0), 'jaw': 18, 'arm_r': (-168, 0, 8),
-            'fore_r': -28, 'arm_l': (16, 0, 10), 'foot_r': (0, -0.1, 0)}, 'ease'),
-    (R_SLAM - 0.06, {'hips': (0, 0.07, -0.06), 'torso': (-16, -6, 0), 'arm_r': (-176, 0, 10), 'fore_r': -34}, 'ease'),
-    # ...and comes down in front of it, into the floor
-    (R_SLAM, {'hips': (0, -0.26, 0.14), 'torso': (34, 10, 0), 'head': (-24, -6, 0), 'jaw': 6, 'arm_r': (-52, 0, 40),
-              'fore_r': -4, 'arm_l': (22, 0, 12), 'foot_r': (0, 0.05, 0)}, 'snap'),
-    (R_SLAM + 0.22, {'hips': (0, -0.29, 0.15), 'torso': (36, 5, 0)}, 'out'),
-    # wrenched out, the body turns to its left and the left club drops low behind it
-    (R_LOW - 0.12, {'hips': (0, -0.2, 0.05), 'hips_r': (0, 12, 0), 'torso': (22, 32, -4), 'head': (-14, -24, 0),
-                    'jaw': 12, 'arm_r': (-60, -10, -6), 'fore_r': -18, 'arm_l': (-30, 50, 2), 'fore_l': -14,
-                    'foot_r': (0, 0, 0), 'foot_l': (0, -0.08, 0)}, 'ease'),
-    (R_LOW, {'hips_r': (0, 14, 0), 'torso': (26, 36, -4), 'arm_l': (-32, 56, 2)}, 'ease'),
-    # the low sweep: across to its right, skimming the floor
-    (R_LOW + R_SWEEP, {'hips': (0, -0.28, 0.1), 'hips_r': (0, -26, 0), 'torso': (32, -52, 4), 'head': (-20, 30, 0),
-                       'jaw': 16, 'arm_r': (-20, -20, -10), 'fore_r': -10, 'arm_l': (-38, -105, -4), 'fore_l': -6,
-                       'foot_l': (0, 0.04, 0)}, 'ease'),
-    # the right club rears up high on its right side, the body coiled that way
-    (R_HIGH - 0.15, {'hips': (0, -0.1, 0.0), 'hips_r': (0, -16, 0), 'torso': (14, -40, -6), 'head': (-10, 26, 0),
-                     'jaw': 20, 'arm_r': (-62, -88, -14), 'fore_r': -14, 'arm_l': (-6, 0, 10), 'fore_l': -8,
-                     'foot_r': (0, -0.12, 0), 'foot_l': (0, 0.06, 0)}, 'ease'),
-    (R_HIGH, {'torso': (14, -44, -6), 'arm_r': (-62, -96, -14), 'fore_r': -16}, 'ease'),
-    # the haymaker: back across at head height
-    (R_END, {'hips': (0, -0.14, 0.1), 'hips_r': (0, 18, 0), 'torso': (20, 42, 6), 'head': (-12, -22, 0), 'jaw': 10,
-             'arm_r': (-58, 85, 0), 'fore_r': -8, 'arm_l': (10, 0, 14), 'foot_r': (0, 0.08, 0)}, 'ease'),
-    # ...and it overbalances: the swing carries it round, it stumbles and sags into its daze
-    (R_END + 0.25, {'hips': (0, -0.14, 0.12), 'hips_r': (0, 24, -4), 'torso': (20, 52, 10), 'head': (14, -10, -10),
-                    'arm_r': (-50, 74, 6), 'fore_r': -6, 'foot_r': (0.12, 0.2, -10)}, 'out'),
-    (RAMPAGE_T, {'hips': (0, -0.1, 0.0), 'hips_r': (0, 0, -3), 'torso': (17, 0, 0), 'head': (26, 0, -6), 'jaw': 22,
-                 'arm_r': (8, 0, -3), 'fore_r': 4, 'arm_l': (10, 0, 3), 'fore_l': 6, 'foot_r': (0, 0.06, 0),
-                 'foot_l': (0, -0.04, 0)}, 'ease'),
-])
+    # 1. winds down and round to its right, dragging the right club back
+    (0.32, {'hips': (-0.05, -0.2, 0.0), 'hips_r': (0, -10, 0), 'torso': (22, -16, -4), 'head': (-16, 14, 0), 'jaw': 8,
+            'arm_r': (26, 0, -16), 'fore_r': -16, 'arm_l': (-12, 0, 10)}, 'ease'),
+    # ...swings it up in a wide arc, the left club out for balance, the left foot lifting
+    (0.62, {'hips': (-0.07, -0.06, -0.05), 'hips_r': (0, -14, 0), 'torso': (2, -20, -6), 'head': (0, 14, 0), 'jaw': 20,
+            'arm_r': (-94, 0, -30), 'fore_r': -40, 'arm_l': (14, 0, 16), 'foot_l': (0.06, 0.04, -8)}, 'flow'),
+    (0.9, {'hips': (-0.08, -0.03, -0.1), 'torso': (-14, -22, -7), 'head': (8, 14, 0), 'jaw': 26, 'arm_r': (-168, 0, 2),
+           'fore_r': -46, 'arm_l': (22, 0, 20), 'foot_l': (0.18, 0.14, -12)}, 'flow'),
+    # the top, still stretching
+    (R_TOP, {'hips': (-0.08, -0.05, -0.14), 'hips_r': (0, -16, 0), 'torso': (-21, -24, -8), 'head': (12, 15, 0), 'jaw': 30,
+                      'arm_r': (-182, 0, 8), 'fore_r': -56, 'foot_l': (0.2, 0.22, -10)}, 'ease'),
+    # ...and stamps down behind it, into the floor
+    (R_SLAM, {'hips': (0.05, -0.4, 0.24), 'hips_r': (0, 12, 0), 'torso': (38, 16, 5), 'head': (-26, -12, 0), 'jaw': 6,
+              'arm_r': (-56, 0, 30), 'fore_r': -4, 'arm_l': (34, 0, 18), 'foot_l': (0, 0.32, 0), 'foot_r': (0.05, -0.05, -18)}, 'snap'),
+    (R_SLAM + 0.067, {}, 'hold'),
+    (R_SLAM + 0.27, {'hips': (0.05, -0.36, 0.2), 'torso': (35, 13, 4), 'jaw': 12, 'arm_l': (18, 0, 14)}, 'out'),
+    # 2. wrenched out, the body turns to its left and sinks, the left club dropping low behind it
+    (R_LOW - 0.3, {'hips': (0.07, -0.26, 0.04), 'hips_r': (0, 14, 0), 'torso': (26, 28, -3), 'head': (-16, -24, 0), 'jaw': 10,
+                   'arm_r': (-58, -8, -4), 'fore_r': -18, 'arm_l': (-20, 40, 4), 'fore_l': -12, 'foot_l': (0.05, 0.08, -4),
+                   'foot_r': (0, 0, 0)}, 'flow'),
+    (R_LOW - 0.03, {'hips': (0.09, -0.33, -0.02), 'hips_r': (0, 20, 0), 'torso': (30, 42, -5), 'head': (-20, -34, 0), 'jaw': 14,
+                    'arm_l': (-32, 58, 2), 'foot_l': (0, -0.1, 0)}, 'ease'),
+    # the low sweep: hips first, the trunk and the club dragged after them, skimming the floor
+    (R_LOW + R_SWEEP * 0.5, {'hips': (0.0, -0.4, 0.1), 'hips_r': (0, -12, 0), 'torso': (36, -8, 0), 'head': (-24, 4, 0), 'jaw': 20,
+                             'arm_r': (-34, -16, -8), 'fore_r': -14, 'arm_l': (-38, -24, -2), 'fore_l': -8}, 'flow'),
+    (R_LOW + R_SWEEP, {'hips': (-0.07, -0.33, 0.12), 'hips_r': (0, -30, 0), 'torso': (33, -52, 4), 'head': (-20, 36, 0),
+                       'arm_r': (-12, -20, -12), 'fore_r': -10, 'arm_l': (-38, -105, -4), 'fore_l': -4,
+                       'foot_l': (0.04, 0.1, -14)}, 'flow'),
+    (R_LOW + R_SWEEP + 0.17, {'hips': (-0.09, -0.26, 0.08), 'hips_r': (0, -34, 0), 'torso': (28, -60, 4), 'head': (-16, 42, 0)}, 'out'),
+    # 3. the swing carries on up into the right club, reared high on its right side, the body coiled that way
+    (R_HIGH - 0.3, {'hips': (-0.09, -0.12, 0.0), 'hips_r': (0, -24, 0), 'torso': (16, -48, -5), 'head': (-10, 34, 0), 'jaw': 20,
+                    'arm_r': (-48, -66, -14), 'fore_r': -22, 'arm_l': (-10, -20, 8), 'fore_l': -8, 'foot_r': (0.06, -0.1, -8),
+                    'foot_l': (0, 0.06, 0)}, 'flow'),
+    (R_HIGH - 0.03, {'hips': (-0.1, -0.09, -0.05), 'hips_r': (0, -26, 0), 'torso': (13, -54, -8), 'head': (-8, 40, 0), 'jaw': 28,
+                     'arm_r': (-62, -96, -14), 'fore_r': -26, 'arm_l': (0, 0, 12), 'foot_r': (0, -0.2, -4)}, 'ease'),
+    # the haymaker: back across at head height, the right foot stepping through with it
+    (R_HIGH + R_SWEEP * 0.5, {'hips': (0.0, -0.22, 0.1), 'hips_r': (0, 0, 0), 'torso': (20, 0, 0), 'head': (-14, 0, 0), 'jaw': 18,
+                              'arm_r': (-62, -8, -6), 'fore_r': -12, 'arm_l': (12, 0, 14), 'foot_r': (0.14, 0.05, -10)}, 'flow'),
+    (R_END, {'hips': (0.08, -0.22, 0.2), 'hips_r': (0, 26, 0), 'torso': (24, 46, 6), 'head': (-12, -26, 0), 'jaw': 10,
+             'arm_r': (-58, 85, 0), 'fore_r': -6, 'arm_l': (24, 0, 18), 'foot_r': (0, 0.3, 0)}, 'flow'),
+    # ...and it overbalances: the swing carries it round, it staggers, catches itself and sags into its daze
+    (R_END + 0.2, {'hips': (0.13, -0.2, 0.2), 'hips_r': (0, 32, -5), 'torso': (24, 60, 12), 'head': (8, -22, -12),
+                   'arm_r': (-46, 78, 6), 'foot_l': (0.1, -0.08, -14)}, 'out'),
+    (R_END + 0.42, {'hips': (0.03, -0.3, 0.08), 'hips_r': (0, 14, 0), 'torso': (28, 22, 4), 'head': (24, -4, -6), 'jaw': 22,
+                    'arm_r': (-14, 20, 0), 'fore_r': 2, 'arm_l': (8, 0, 8), 'foot_l': (0, -0.08, 0), 'foot_r': (0, 0.2, 0)}, 'flow'),
+    (RAMPAGE_T, {'hips': (0, -0.17, 0.05), 'hips_r': (0, 4, 0), 'torso': (22, 0, 0), 'head': (26, 0, 0), 'jaw': 18,
+                 'arm_r': (0, 0, 0), 'fore_r': 0, 'arm_l': (0, 0, 0), 'fore_l': 0, 'foot_r': (0, 0.08, 0),
+                 'foot_l': (0, -0.08, 0)}, 'ease'),
+], hits=(R_SLAM, R_SLAM + 0.067), jolts=((R_SLAM + 0.067, 1.0),))
 
 _TIP = {}
+CLUB_DOWN = 0.12              # a club's far end this high when it is driven into the floor (its crystals bite in)
 
 
 def _club_tip(side):
@@ -1042,6 +1215,26 @@ def aim_club(f, side, target, pull=0.002):
     return f
 
 
+def drive(f, side, t, start, hit, pose0, posed, target):
+    """A club driven down into `target`: from its place at `start` (frame `pose0`) it speeds up all the way into the pose
+    that reaches it at `hit` (`posed`: the frame there), then stays on it. Solving every frame on the way down instead
+    bent the arm's path: the club wandered before it landed."""
+    key = 'Shoulder' + side
+    if (id(posed), side) not in _DRIVE:
+        g = posed(hit)
+        _DRIVE[(id(posed), side)] = aim_club(dict(g), side, target)[key]['r']
+    end = _DRIVE[(id(posed), side)]
+    if t < hit:
+        x = clamp01((t - start) / (hit - start)) ** 2
+        r = tuple(lerp(a, b, x) for a, b in zip(pose0[key]['r'], end))
+    else:
+        r = aim_club({**f, key: {**f[key], 'r': end}}, side, target)[key]['r']
+    return {**f, key: {**f[key], 'r': r}}
+
+
+_DRIVE = {}
+
+
 def _on_ring(bearing, dist, y):
     b = math.radians(bearing)
     return (dist * math.sin(b), y, dist * math.cos(b))
@@ -1064,9 +1257,11 @@ def rampage(t):
     haymaker with the right; the clubs' ends are put on their paths (aim_club), the keys pose the body round them."""
     f = _rampage_keys(t)
     lead = 0.12
-    if R_SLAM - 0.04 <= t <= R_SLAM + 0.5:                       # the slam's club in the floor in front of it
-        k = clamp01((t - (R_SLAM - 0.04)) / 0.04) * (1 - ramp(t, R_SLAM + 0.3, R_SLAM + 0.5))
-        f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(-8, 1.9, 0.08)), k)
+    if t > RAMPAGE_T - 0.25:                                     # into `stunned`, which the game plays next
+        f = blend_frames(f, stunned(0.0), ramp(t, RAMPAGE_T - 0.25, RAMPAGE_T))
+    if R_TOP < t <= R_SLAM + 0.55:                               # the slam's club into the floor in front of it
+        f = _blend_arm(f, 'R', drive(f, 'R', t, R_TOP, R_SLAM, _rampage_keys(R_TOP), _rampage_keys, _on_ring(-8, 1.9, CLUB_DOWN)),
+                       1 - ramp(t, R_SLAM + 0.3, R_SLAM + 0.55))
     if R_LOW - lead <= t <= R_LOW + R_SWEEP + 0.3:               # low: from its left across to its right, at the shins
         u = ease((t - R_LOW) / R_SWEEP)
         k = clamp01((t - (R_LOW - lead)) / lead) * (1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.3))
@@ -1081,28 +1276,45 @@ def rampage(t):
 
 
 WRECK_AT = 2.0                # WIND_HEAVY: the Wrecker charge launches (strike_at)
+DROP_AT = 1.13
 _wreck_keys = keyed([
     (0.0, {}, 'ease'),
-    # rears up and bellows, clubs spread wide
-    (0.55, {'hips': (0, 0.08, -0.06), 'torso': (-20, 0, 0), 'head': (-30, 0, 0), 'jaw': 34, 'arm_r': (-55, 0, -70),
-            'arm_l': (-55, 0, 70), 'fore_r': -50, 'fore_l': -50}, 'out'),
-    (0.85, {'torso': (-22, 0, 0), 'head': (-34, 0, 0), 'jaw': 36, 'arm_r': (-60, 0, -76), 'arm_l': (-60, 0, 76)}, 'ease'),
-    # drops low like a bull, head down, clubs planted in front
-    (1.15, {'hips': (0, -0.24, 0.06), 'torso': (30, -6, 0), 'head': (-28, 6, 0), 'jaw': 12, 'arm_r': (-36, 0, -10),
-            'arm_l': (-36, 0, 10), 'fore_r': -24, 'fore_l': -24, 'foot_l': (0, 0.14, 0)}, 'out'),
-    (1.85, {'hips': (0, -0.26, 0.08), 'torso': (32, -8, 0)}, 'ease'),
-    (WRECK_AT, {'hips': (0, -0.16, 0.18), 'torso': (36, -10, 0), 'head': (-22, 8, 0), 'arm_r': (-10, 0, -8),
-                'arm_l': (-50, 0, 10)}, 'snap'),
-])
+    # a breath in: it sinks and hunches, the clubs drawn in
+    (0.22, {'hips': (0, -0.2, 0.0), 'torso': (24, 0, 0), 'head': (10, 0, 0), 'jaw': 0, 'arm_r': (-14, 0, 6),
+            'arm_l': (-10, 0, -6), 'fore_r': -26, 'fore_l': -26}, 'ease'),
+    # rears up and bellows, the clubs flung wide, chest out
+    (0.5, {'hips': (0, -0.03, -0.1), 'torso': (-20, 0, 0), 'head': (-28, 0, 0), 'jaw': 36, 'arm_r': (-22, 0, -62),
+           'arm_l': (-18, 0, 62), 'fore_r': -46, 'fore_l': -46}, 'out'),
+    (0.9, {'hips': (0, -0.05, -0.13), 'torso': (-25, 0, 0), 'head': (-34, 0, 0), 'jaw': 38, 'arm_r': (-30, 0, -74),
+           'arm_l': (-26, 0, 74), 'fore_r': -54, 'fore_l': -54}, 'ease'),
+    # crashes down onto its clubs like a bull, head low
+    (DROP_AT, {'hips': (0, -0.36, 0.1), 'torso': (38, -4, 0), 'head': (-30, 4, 0), 'jaw': 10, 'arm_r': (-44, 0, -8),
+               'arm_l': (-44, 0, 8), 'fore_r': -16, 'fore_l': -16, 'foot_l': (0, 0.14, 0)}, 'snap'),
+    (DROP_AT + 0.067, {}, 'hold'),
+    (1.4, {'hips': (0, -0.3, 0.06), 'torso': (34, -7, 0), 'head': (-30, 6, 0), 'jaw': 14}, 'out'),
+    (1.72, {'hips': (0, -0.33, 0.02), 'torso': (36, -8, 0), 'jaw': 12}, 'flow'),
+    # rocks back on its haunches, then launches off them
+    (1.88, {'hips': (0, -0.4, -0.12), 'torso': (40, -6, 0), 'head': (-36, 4, 0), 'jaw': 8, 'arm_r': (-52, 0, -8),
+            'arm_l': (-52, 0, 8), 'fore_r': -8, 'fore_l': -8}, 'ease'),
+    (WRECK_AT, {'hips': (0, -0.2, 0.26), 'torso': (34, 0, 0), 'head': (-28, 0, 0), 'jaw': 24, 'arm_r': (-76, 0, -10),
+                'arm_l': (-66, 0, 10), 'foot_r': (0, 0, 0)}, 'snap'),
+    (WRECK_AT + 0.1, {}, 'hold'),
+], hits=(DROP_AT, DROP_AT + 0.067, WRECK_AT), jolts=((DROP_AT + 0.067, 0.9),))
 
 
 def wreck_windup(t):
-    """The Wrecker charge's wind-up (the breaker; strike_at WRECK_AT): it rears up and bellows, drops low with its head
-    down, scrapes its right foot back twice, and launches."""
+    """The Wrecker charge's wind-up (the breaker; strike_at WRECK_AT): a breath in, it rears up and bellows, shaking with
+    it, crashes down onto its clubs, scrapes its right foot back twice, rocks back and launches."""
     f = _wreck_keys(t)
-    scrape = bump(t, 1.2, 1.48) + bump(t, 1.52, 1.8)
-    legs(f, f['Hips']['t'], at('R', 0.06 * scrape, -0.34 * scrape), at('L', 0, 0.14 * ramp(t, 0.85, 1.15)),
-         -16 * scrape, 0)
+    scrape = bump(t, 1.24, 1.5) + bump(t, 1.52, 1.78)
+    push = ramp(t, 1.9, WRECK_AT)
+    legs(f, f['Hips']['t'], at('R', 0.06 * scrape + 0.04 * push, -0.34 * scrape - 0.1 * push), at('L', 0, 0.14 * ramp(t, 0.9, DROP_AT)),
+         -16 * scrape - 20 * push, 0)
+    roar = ramp(t, 0.4, 0.52) * (1 - ramp(t, 0.86, 0.96))        # the bellow shakes the head, the jaw and the clubs
+    q1, q2 = math.sin(TAU * 9 * t), math.sin(TAU * 9 * t - 1.2)
+    for n, d in (('Head', (1.6 * q1, 1.2 * q2, 2.2 * q1)), ('Jaw', (3.0 * q2, 0, 0)), ('Torso', (0.7 * q2, 0, 0)),
+                 ('ForeR', (2.2 * q2, 0, 0)), ('ForeL', (2.2 * q1, 0, 0))):
+        f[n] = {**f[n], 'r': tuple(a + roar * b for a, b in zip(f[n]['r'], d))}
     f['Jaw'] = {'r': (f['Jaw']['r'][0] + 6 * scrape, 0, 0)}
     return f
 
@@ -1130,15 +1342,22 @@ def _low(frame, names=None):
 
 
 def fists_clear(fn, floor=0.03):
-    """No club through the floor: swing that arm further forward (out in front) until it clears."""
+    """No club through the floor: swing that arm further forward (out in front) until it just clears."""
     def g(t):
         f = fn(t)
         for s in 'RL':
-            for _ in range(30):
-                if _low(f, {'Fore' + s}) >= floor:
-                    break
-                r = f['Shoulder' + s]['r']
-                f['Shoulder' + s] = {**f['Shoulder' + s], 'r': (r[0] - 2.5, r[1], r[2])}
+            r = f['Shoulder' + s]['r']
+
+            def turned(a):
+                return {**f, 'Shoulder' + s: {**f['Shoulder' + s], 'r': (r[0] - a, r[1], r[2])}}
+            if _low(f, {'Fore' + s}) >= floor:
+                continue
+            hi = next((a for a in range(3, 76, 3) if _low(turned(a), {'Fore' + s}) >= floor), 75)
+            lo = hi - 3.0                              # just enough, exactly: whole steps made the clubs jitter
+            for _ in range(6):
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if _low(turned(mid), {'Fore' + s}) >= floor else (mid, hi)
+            f = turned(hi)
         return f
     return g
 
@@ -1155,11 +1374,12 @@ def grounded(fn, from_t):
     return g
 
 
-CLIPS = [('idle', 3.0, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
-         ('slam', 1.7, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
-         ('leap_air', 0.6, leap_air), ('land', 0.6, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
+CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
+         ('slam', 1.8, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
+         ('leap_air', 0.6, leap_air), ('land', 0.7, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
          ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup)]
-CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else fists_clear(fn))
+CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else
+          fn if n in ('walk', 'charge') else fists_clear(fn))      # (those two are solved to the floor already)
          for n, ln, fn in CLIPS]
 
 
@@ -1191,7 +1411,7 @@ def main():
         os.path.join(HERE, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
     root = _root()
-    anims = [Anim(n, ln, fn) for n, ln, fn in CLIPS]
+    anims = [Anim(n, ln, fn, FPS) for n, ln, fn in CLIPS]
     path = os.path.join(out, 'opalbuster.glb')
     J_ = write_glb(path, root, anims, indexed=True)
     tris = sum(len(g[0]) // 3 for nd in walk_nodes(root) if nd.mesh for g in nd.mesh.groups.values())

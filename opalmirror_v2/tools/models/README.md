@@ -130,6 +130,15 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   drops low, scrapes its foot, launches at WRECK_AT). Posed from keys (`keyed`: time, pose, curve), with the clubs' far ends put
   on their paths by `aim_club` (a small solve of the shoulder angles against the game's sweep: SWEEP_HALF either side, the low
   one ~0.4 m up, the high one ~1.7 m).
+- Animation pass (Dec 21 2026): `keyed` has overlap (`LAG`), 'flow' keys, `hits` and `jolts`; `drive` brings a club straight into a
+  solved contact; `charge` is a gallop. The walk's and gallop's arms are solved in parallel (~15 s) and cached in
+  `opalbuster_knuckle.json`; editing the hand-posed clips doesn't invalidate it. Clips bake at `FPS` 30.
+
+# Reviewing clips
+
+- `clip_review.py <model>` (Dec 21 2026) reads any enemy's .glb and prints, per clip: the longest freeze, how many joints stop on the
+  same frame, the biggest jump in turning speed, the loop seam and the lowest foot. `--sheet out.png --clips slam:0.5:1.1 --step 0.0667`
+  draws film strips from the front and the side, `--black` their silhouettes, `--glb old.glb` another version to compare.
 
 # Crystal Wisp (Amethyst, floors 5-6)
 
