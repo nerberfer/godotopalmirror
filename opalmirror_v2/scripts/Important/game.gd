@@ -62,8 +62,10 @@ var skill_points: int = 0
 var at_mirror := false          # the level-up screen after the mirror is open: skill points can be spent
 var level_screen := false       # show the level-up screen when the next floor loads
 var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
-var skills: Dictionary = {}     # learned skill-tree node ids ("might.t", "might.0.1"...) -> true
-var abilities: Dictionary = {}  # capstone abilities learned this run ("meteor", "air_jump"...) -> true
+const SkillTree := preload("res://scripts/Important/skill_tree.gd")
+var tree: SkillTree             # this run's skill tree (rolled in new_run)
+var skills: Dictionary = {}     # learned skill-tree node ids -> true
+var perks: Dictionary = {}      # what learned notables and keystones do ("kindling", "air_jump"...) -> true
 var coins: int = 0
 var floors_since_shop := 0
 var shop_here := false          # does this floor have a merchant?
@@ -240,8 +242,6 @@ func new_run() -> void:
 	at_mirror = false
 	level_screen = false
 	mirror_from = 1
-	skills = {}
-	abilities = {}
 	coins = 0
 	floors_since_shop = 0
 	shop_here = false
@@ -255,6 +255,7 @@ func new_run() -> void:
 			equipped[slot] = null
 	boots_given = false
 	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0, "stam_regen": 1.0, "stam_max": 0.0}
+	new_tree(randi())
 	# the class passive rides along as a permanent boon
 	var cb: Dictionary = ItemDB.CLASS_BOONS.get(player_class, {})
 	for k in cb:
@@ -367,7 +368,7 @@ func elite_chance() -> float:
 # ---------------- XP and levels ----------------
 
 ## Shards are experience. Each level needs a little more; a level up gives +4 max
-## health, +2% damage, a small heal and a skill point for the tree.
+## health, +2% damage, a small heal and skill points for the tree (points_at).
 ## Levels only at the mirror (Drayton, Dec 14 2026): XP banks during a floor, and stepping through
 ## the mirror applies the levels it covers and opens the level-up screen on the next floor, the only
 ## place skill points are spent (they can be saved). The sandbox levels at once (there's no mirror).
@@ -412,10 +413,15 @@ func pending_levels(more: int = 0) -> int:
 func can_spend() -> bool:
 	return at_mirror or sandbox or dev_run
 
+## Skill points reaching a level gives: one more each level (Drayton, Dec 21 2026: enough for a full movement branch and two
+## full status branches by floor 6, about level 10: 63 points).
+func points_at(lv: int) -> int:
+	return lv + 1
+
 func _level_once() -> void:
 	xp -= xp_need()
 	level += 1
-	skill_points += 1
+	skill_points += points_at(level)
 	boons.max_health += LEVEL_HEALTH
 	boons.damage *= LEVEL_DAMAGE
 	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
@@ -429,112 +435,55 @@ func _mirror_levels() -> void:
 	level_screen = not sandbox and (level > mirror_from or skill_points > 0)
 
 
-## The skill tree grows out from the centre (your level) into three paths. Each path
-## has a trunk node, then splits into two arms: two stat nodes and a capstone ability.
-## Node ids: "<path>.t" for the trunk, "<path>.<arm>.<k>" for arm nodes (k 2 = capstone).
-## A node needs the one before it. Stat effects are boons (same keys as the
-## class passives); a capstone's "ability" goes in `abilities`.
-const SKILL_TREE := {
-	"might": {"name": "Might", "color": Color(1.0, 0.55, 0.4), "icon": 0,
-		"trunk": {"name": "Keen Edge", "desc": "+10% damage", "fx": {"damage": 1.10}},
-		"arms": [
-			{"name": "Brute", "nodes": [
-				{"name": "Heavy Hand", "desc": "+15% damage", "fx": {"damage": 1.15}},
-				{"name": "Long Reach", "desc": "+0.3 m reach", "fx": {"reach": 0.3}},
-				{"name": "Meteor Strike", "desc": "Attack in midair while looking down to slam into the ground. The higher you fell from, the harder it hits.", "fx": {"ability": "meteor"}}]},
-			{"name": "Tempo", "nodes": [
-				{"name": "Flurry", "desc": "+12% swing speed", "fx": {"speed": 1.12}},
-				{"name": "Cutting Wind", "desc": "+8% damage, +6% swing speed", "fx": {"damage": 1.08, "speed": 1.06}},
-				{"name": "Momentum Edge", "desc": "The faster you move, the harder you hit: up to +40% damage at dash speed.", "fx": {"ability": "momentum"}}]}]},
-	"vitality": {"name": "Vitality", "color": Color(0.5, 1.0, 0.6), "icon": 1,
-		"trunk": {"name": "Hardy", "desc": "+20 max health", "fx": {"max_health": 20.0}},
-		"arms": [
-			{"name": "Blood", "nodes": [
-				{"name": "Bloodthirst", "desc": "Heal 3 per kill", "fx": {"heal_on_kill": 3.0}},
-				{"name": "Feast", "desc": "Heal 4 more per kill", "fx": {"heal_on_kill": 4.0}},
-				{"name": "Last Stand", "desc": "Once per floor, a killing blow leaves you at 1 health instead, and you heal 30% over 3 s.", "fx": {"ability": "last_stand"}}]},
-			{"name": "Grace", "nodes": [
-				{"name": "Stout", "desc": "+20 max health", "fx": {"max_health": 20.0}},
-				{"name": "Thick Skin", "desc": "Take 8% less damage", "fx": {"dmg_taken": 0.92}},
-				{"name": "Close Call", "desc": "Dash through an attack to heal 5 and get the dash back.", "fx": {"ability": "close_call"}}]}]},
-	"agility": {"name": "Agility", "color": Color(0.45, 0.85, 1.0), "icon": 2,
-		"trunk": {"name": "Light Step", "desc": "+6% move speed, stamina regenerates 10% faster", "fx": {"move": 1.06, "stam_regen": 1.1}},
-		"arms": [
-			{"name": "Wind", "nodes": [
-				{"name": "Deep Breath", "desc": "+1 stamina bar", "fx": {"stam_max": 1.0}},
-				{"name": "Flow", "desc": "Stamina regenerates 25% faster, spells recharge 15% faster", "fx": {"stam_regen": 1.25, "spell_cd": 0.85}},
-				{"name": "Double Dash", "desc": "One more stamina bar, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
-			{"name": "Sky", "nodes": [
-				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
-				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},
-				{"name": "Air Jump", "desc": "Jump once more in midair. It comes back when you land or hit an enemy.", "fx": {"ability": "air_jump"}}]}]},
-}
 const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash", "stam_max"]
 
-## The node behind an id ("might.t", "might.0.2"...), or {}.
-func skill_node(id: String) -> Dictionary:
-	var parts := id.split(".")
-	if parts.size() < 2 or not SKILL_TREE.has(parts[0]):
-		return {}
-	var path: Dictionary = SKILL_TREE[parts[0]]
-	if parts[1] == "t":
-		return path.trunk
-	var arm := int(parts[1])
-	var k := int(parts[2]) if parts.size() > 2 else 0
-	var arms: Array = path.arms
-	if arm < 0 or arm >= arms.size():
-		return {}
-	var nodes: Array = arms[arm].nodes
-	return nodes[k] if k >= 0 and k < nodes.size() else {}
+# ---------------- skill tree (skill_tree.gd; notes/items.md "Skill tree") ----------------
 
-## The node that has to be learned before this one ("" for a trunk).
-func skill_parent(id: String) -> String:
-	var parts := id.split(".")
-	if parts[1] == "t":
-		return ""
-	var k := int(parts[2])
-	return "%s.t" % parts[0] if k == 0 else "%s.%s.%d" % [parts[0], parts[1], k - 1]
+## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
+func new_tree(tree_seed: int) -> void:
+	tree = SkillTree.new(tree_seed, player_class)
+	skills = {}
+	perks = {}
+	boons["tree"] = {}
+
+func skill_node(id: String) -> Dictionary:
+	return tree.nodes.get(id, {}) if tree else {}
 
 func has_skill(id: String) -> bool:
 	return skills.has(id)
 
-func can_take_skill(id: String) -> bool:
-	if has_skill(id) or skill_node(id).is_empty():
-		return false
-	var par := skill_parent(id)
-	return par == "" or has_skill(par)
+## Has this notable or keystone been learned (its name in snake_case)?
+func perk(id: String) -> bool:
+	return perks.has(id)
+
+## The nodes a click on `id` would learn: the shortest way there from what you have.
+func skill_path(id: String) -> Array:
+	return tree.path_to(id, skills)
 
 ## A legendary property worn (ItemDB.LEGENDARY_PROPS).
 func has_prop(id: String) -> bool:
 	return stats.get("props", {}).has(id)
 
 
-func has_ability(id: String) -> bool:
-	return abilities.has(id)
-
-## Learn a node. "" on success, else why not.
+## Learn a node and everything on the shortest way to it. "" on success, else why not.
 func take_skill(id: String) -> String:
-	var node := skill_node(id)
-	if node.is_empty():
+	if skill_node(id).is_empty():
 		return "No such skill"
-	if has_skill(id):
+	if has_skill(id) or tree.nodes[id].kind == "start":
 		return "Already learned"
-	if not can_take_skill(id):
-		return "Learn the node before it first"
-	if skill_points <= 0:
-		return "No skill points (level up to earn one)"
+	var path := skill_path(id)
+	if path.is_empty():
+		return "Can't be reached"
 	if not can_spend():
 		return "Spend skill points at the mirror"
-	var fx: Dictionary = node.fx
-	for k in fx:
-		if k == "ability":
-			abilities[fx[k]] = true
-		elif k in ADDITIVE_BOONS:
-			boons[k] = float(boons.get(k, 0.0)) + fx[k]
-		else:
-			boons[k] = float(boons.get(k, 1.0)) * fx[k]
-	skills[id] = true
-	skill_points -= 1
+	if path.size() > skill_points:
+		return "%d point%s short" % [path.size() - skill_points, "" if path.size() - skill_points == 1 else "s"]
+	for n: String in path:
+		skills[n] = true
+		if tree.nodes[n].perk != "":
+			perks[tree.nodes[n].perk] = true
+	skill_points -= path.size()
+	boons["tree"] = tree.stat_sums(skills.keys())
 	recalc()
 	skills_changed.emit()
 	return ""
@@ -1115,7 +1064,7 @@ func _dev_setup(f: int) -> void:
 	var target := 1 + roundi((floor_num - 1) * DEV_LEVELS_PER_FLOOR)
 	while level < target:
 		level += 1
-		skill_points += 1
+		skill_points += points_at(level)
 		boons.max_health += LEVEL_HEALTH
 		boons.damage *= LEVEL_DAMAGE
 	level_screen = skill_points > 0                  # spend them before the floor starts

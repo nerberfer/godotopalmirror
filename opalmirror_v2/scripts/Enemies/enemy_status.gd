@@ -61,6 +61,12 @@ var burn_peak := 0.0               # the strongest single burn while burning (Wi
 var siphon_t := 0.0
 var siphon_dps := 0.0
 var _siphon_tick := 0.0
+var _burns: Array = []             # Pyre: each burn on it, [damage a second, time left]
+var stored := 0.0                  # Capacitor: what your hits have stored while it was shocked
+
+const PYRE_BURNS := 3
+const PLAGUE_STACKS := 3
+const PLAGUE_R := 3.0
 
 
 func _init(owner: Enemy) -> void:
@@ -87,6 +93,7 @@ func add_siphon(dps: float, time: float = SIPHON_TIME) -> void:
 	if not siphoned():
 		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_SIPHON, 8, 2.0, 0.08, -1.0, 0.4)
 		siphon_dps = 0.0
+	time += amp("siphon_time")
 	siphon_dps = maxf(siphon_dps, dps)
 	siphon_t = maxf(siphon_t, time)
 	_mark_string()
@@ -116,16 +123,24 @@ func _mark_string() -> void:
 
 
 ## Burn: one burn at a time, the stronger one kept. Wildfire: burns add up, to 3x the strongest.
-## `time` gets the burn-time amplifier; burn damage % applies as it ticks.
-func add_burn(total_damage: float, time: float) -> void:
+## `time` gets the burn-time amplifier; burn damage % applies as it ticks. `passed`: a burn handed on by
+## another enemy (Spreading Flame), its time stretched already.
+func add_burn(total_damage: float, time: float, passed: bool = false) -> void:
 	if e.is_dead or time <= 0.0:
 		return
 	var was := burning()
 	var dps := total_damage / time
-	time += amp("burn_time")
+	if not passed:
+		time = (time + amp("burn_time")) * (2.0 if Game.perk("smoulder") else 1.0)
 	burn_peak = maxf(burn_peak if was else 0.0, dps)
 	if was and prop("wildfire"):
 		burn_dps = minf(burn_dps + dps, burn_peak * WILDFIRE_CAP)
+	elif Game.perk("pyre"):
+		_burns.append([dps, time])
+		if _burns.size() > PYRE_BURNS:               # the weakest gives way
+			_burns.sort_custom(func(a, b): return a[0] * a[1] > b[0] * b[1])
+			_burns.resize(PYRE_BURNS)
+		_sum_burns()
 	else:
 		burn_dps = maxf(burn_dps if was else 0.0, dps)
 	burn_t = maxf(burn_t, time)
@@ -137,6 +152,24 @@ func add_burn(total_damage: float, time: float) -> void:
 			_react_pop("toxic_flare")
 
 
+## Pyre: the burns on it side by side; burn_dps and burn_t are their sum and the longest.
+func _sum_burns() -> void:
+	burn_dps = 0.0
+	burn_t = 0.0
+	for b in _burns:
+		burn_dps += b[0]
+		burn_t = maxf(burn_t, b[1])
+
+
+## Cinder Step: the flames `mult` stronger, lasting at least `time`.
+func fan_burn(mult: float, time: float) -> void:
+	burn_dps *= mult
+	burn_t = maxf(burn_t, time)
+	for b in _burns:
+		b[0] *= mult
+		b[1] = maxf(b[1], time)
+
+
 ## Poison: up to POISON_CAP stacks, each `dps` a second; a new stack refreshes the timer.
 func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 	if e.is_dead or stacks <= 0:
@@ -144,8 +177,14 @@ func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 	var was := poisoned()
 	poison_stacks = mini((poison_stacks if was else 0) + stacks, cap())
 	poison_dps = maxf(poison_dps if was else 0.0, dps)
-	poison_t = maxf(poison_t, time)
+	poison_t = maxf(poison_t, time + amp("poison_time"))
 	_mark_string()
+	if poison_stacks >= cap() and react_ready("plague_heart") and Game.perk("plague_heart"):
+		_react_cd["plague_heart"] = REACT_CD
+		FX.puffs(e.get_parent(), e.center(), C_POISON, 26, 4.0, 0.2, 0.0, 0.7)
+		Sfx.play_at("hit_flesh", e.center(), -4.0, 0.6)
+		for o: Enemy in _others(PLAGUE_R):
+			o.apply_poison(PLAGUE_STACKS, poison_dps)
 	if not was:
 		if burning():
 			_react_pop("toxic_flare")
@@ -177,13 +216,14 @@ func add_chill(fraction: float, time: float) -> void:
 	if freeze_cd > 0.0 or frozen():
 		return
 	chill_build += 1
-	if chill_build >= CHILL_FREEZE_AT:
+	if chill_build >= CHILL_FREEZE_AT - (1 if Game.perk("permafrost") else 0):
 		_try_freeze()
 
 
 func add_charge(time: float = CHARGE_TIME) -> void:
 	if e.is_dead:
 		return
+	time += amp("shock_time")
 	if prop("storm"):
 		time = maxf(time, STORM_CHARGE)
 	if not charged():
@@ -206,14 +246,20 @@ func _try_freeze() -> void:
 	if cur is EnemyAbility and (cur as EnemyAbility).committed and (e.winding > 0.0 or e.strike_in < 50.0):
 		return
 	chill_build = 0
-	freeze_t = FREEZE_TIME
-	freeze_cd = FREEZE_IMMUNE + FREEZE_TIME
+	freeze_t = FREEZE_TIME + (0.4 if Game.perk("permafrost") else 0.0)
+	freeze_cd = FREEZE_IMMUNE + freeze_t
 	if sm and not e.dummy:
 		sm.process_mode = Node.PROCESS_MODE_DISABLED
 	e.velocity = Vector3.ZERO
 	FX.burst(e.get_parent(), e.center(), C_FREEZE, 18, 3.0, 0.12, 1.0, 0.5)
 	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.7 + e.body_radius), "Frozen", C_FREEZE)
 	Sfx.play_at("hit_crystal", e.center(), -3.0, 1.35)
+
+
+## Glacier Heart: freeze it now if it's chilled, by the same rules as the build-up.
+func freeze_chilled() -> void:
+	if chilled() and not frozen() and freeze_cd <= 0.0:
+		_try_freeze()
 
 
 func _thaw() -> void:
@@ -242,10 +288,16 @@ func tick(delta: float) -> void:
 		if chill_t <= 0.0:
 			chill_build = 0                  # the build-up wears off with the chill
 	if burn_t > 0.0:
-		burn_t -= delta
+		if _burns.is_empty():
+			burn_t -= delta
+		else:
+			for b in _burns:
+				b[1] -= delta
+			_burns = _burns.filter(func(b): return b[1] > 0.0)
+			_sum_burns()
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
-			_burn_tick = TICK
+			_burn_tick = TICK / 0.7 if Game.perk("smoulder") else TICK
 			var d := burn_dps * TICK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
 			_dot(d, DamageNumber.BURN_COLOR)
 			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
@@ -253,7 +305,7 @@ func tick(delta: float) -> void:
 		siphon_t -= delta
 		_siphon_tick -= delta
 		if _siphon_tick <= 0.0:
-			_siphon_tick = TICK
+			_siphon_tick = TICK / 1.25 if Game.perk("bloodletting") else TICK
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
 			FX.puffs(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
@@ -262,6 +314,8 @@ func tick(delta: float) -> void:
 		poison_t -= delta * (0.5 if chilled() else 1.0)
 		# Toxic Flare: poison ticks twice as fast while it burns
 		var every := TICK * (0.5 if burning() else 1.0)
+		if poison_stacks >= cap() and Game.perk("festering"):
+			every /= 1.2
 		_poison_tick -= delta
 		if _poison_tick <= 0.0:
 			_poison_tick = every
@@ -312,6 +366,43 @@ func _score(dealt: float) -> void:
 		p.melee.status_landed(_serial, dealt)
 
 
+# ---------------- its death (skill tree) ----------------
+
+## Other living enemies within `r`, nearest first.
+func _others(r: float) -> Array:
+	var out: Array = []
+	for n in e.get_tree().get_nodes_in_group("Enemy"):
+		var o := n as Enemy
+		if o != null and o != e and not o.is_dead and o.center().distance_to(e.center()) <= r + o.body_radius:
+			out.append(o)
+	out.sort_custom(func(a, b): return a.center().distance_squared_to(e.center()) < b.center().distance_squared_to(e.center()))
+	return out
+
+
+## Enemy.on_death: what its statuses do to the others (Spreading Flame, Contagion, Avalanche, Capacitor).
+func on_death() -> void:
+	if burning() and Game.perk("spreading_flame"):
+		for o: Enemy in _others(6.0).slice(0, 1):
+			o.status.add_burn(burn_dps * maxf(burn_t, 1.0), maxf(burn_t, 1.0), true)
+			Spells._beam(e.get_parent(), e.center(), o.center(), Color(1.0, 0.5, 0.15))
+	if poisoned() and Game.perk("contagion") and not prop("blight"):     # (Blight passes them all)
+		for o: Enemy in _others(6.0).slice(0, 1):
+			o.apply_poison(ceili(poison_stacks * 0.5), poison_dps)
+			Spells._beam(e.get_parent(), e.center(), o.center(), C_POISON)
+	if chilled() and Game.perk("avalanche"):
+		FX.burst(e.get_parent(), e.center(), C_FREEZE, 24, 5.0, 0.1, 0.0, 0.5)
+		Sfx.play_at("hit_crystal", e.center(), -4.0, 1.2)
+		for o: Enemy in _others(4.0):
+			o.apply_chill(0.3, 3.0)
+	if stored > 0.0 and charged():
+		var hit := {}
+		for o: Enemy in _others(4.0):
+			if not hit.has(o):
+				arc(e, o, stored, e.player, hit)
+		if not hit.is_empty():
+			Sfx.play_at("chain_spark", e.center(), -2.0, 0.8)
+
+
 # ---------------- reactions ----------------
 
 func react_ready(id: String) -> bool:
@@ -351,6 +442,8 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 		_extra_jumps = 0
 		if prop("conductor") and p != null and is_instance_valid(p) and p.melee != null:
 			_extra_jumps = int(p.melee.streak / 3)
+		if Game.perk("spark_gap"):
+			_extra_jumps += 1
 	hit[dst] = int(hit.get(dst, 0)) + 1
 	var ds := dst.status
 	var crit := false
