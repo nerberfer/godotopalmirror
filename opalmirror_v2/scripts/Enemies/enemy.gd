@@ -110,7 +110,7 @@ var _stun := 0.0
 const STUN_RESIST_GAIN := 0.3      # per stun
 const STUN_RESIST_MAX := 0.8
 const STUN_RESIST_DECAY := 0.2     # per second
-const STUN_INTERRUPT := 0.3        # stuns at least this long cancel an attack wind-up
+const STUN_INTERRUPT := 0.3        # an interrupting stagger at least this long cancels an attack wind-up
 var _stun_resist := 0.0
 ## Combo hold (the player's turn): a landed combo hit delays this enemy's next attack until
 ## just after the player's next beat. Each hit spends poise; when it runs out the enemy breaks
@@ -820,7 +820,7 @@ func _poise_max() -> float:
 	return 3.0 if knockback_resist < 0.3 else (2.0 if knockback_resist < 0.7 else 1.0)
 
 
-## A landed combo hit: hold the enemy (no new attacks, a wind-up is cut short) for `time`,
+## A landed combo hit: hold the enemy (no new attacks) for `time`,
 ## spending `cost` poise. Out of poise: it breaks free and strikes back instead.
 ## Returns true if it is held.
 ## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
@@ -838,12 +838,10 @@ func beat_hold(time: float, cost: float, free: bool = false) -> bool:
 	if _poise < -0.01:
 		_break_free()
 		return false
+	# Hits never stop an attack already winding up (Drayton, Dec 21 2026: "i shouldn't be able to hit an
+	# enemy mid windup and stop their attack"): the hold only keeps it from starting the next one, so an
+	# attack you swing into still comes and you dodge it (the dodge counter keeps the string going).
 	_hold_t = maxf(_hold_t, time)
-	var cur := state_machine.current_state if state_machine else null
-	if cur is EnemyAbility and winding > 0.0 and not (cur as EnemyAbility).committed:
-		strike_in = 99.0
-		winding = 0.0
-		(cur as EnemyAbility).finish()           # cut the wind-up short: it never lands
 	return true
 
 
@@ -887,7 +885,11 @@ func is_held() -> bool:
 	return _hold_t > 0.0
 
 
-func stagger(time: float) -> void:
+## `interrupt`: only the shield bash and a fully charged hatchet strike (Drayton, Dec 21 2026) knock an
+## enemy out of an attack it is winding up; every other stagger lets an attack already under way play on
+## untouched (no AI pause either: that stalled the wind-up while `strike_in` kept counting, so a dodge
+## timed off the cue came early). Committed attacks are never cut.
+func stagger(time: float, interrupt: bool = false) -> void:
 	if boss or unstoppable or is_dead:
 		return
 	var t := time * (1.0 - knockback_resist * 0.5) * (1.0 - _stun_resist)
@@ -895,12 +897,16 @@ func stagger(time: float) -> void:
 		return
 	_stun_resist = minf(_stun_resist + STUN_RESIST_GAIN, STUN_RESIST_MAX)
 	_stun = maxf(_stun, t)
-	_hard_stun = maxf(_hard_stun, t)
-	# a real stun knocks it out of whatever attack it was winding up
-	if t >= STUN_INTERRUPT and state_machine and winding > 0.0:
+	var under_way := winding > 0.0 or strike_in < 50.0
+	if interrupt and t >= STUN_INTERRUPT and state_machine and winding > 0.0:
 		var cur := state_machine.current_state
 		if cur is EnemyAbility and not (cur as EnemyAbility).committed:
-			(cur as EnemyAbility).finish()
+			(cur as EnemyAbility).finish()           # knocked out of its wind-up: it never lands
+			strike_in = 99.0
+			winding = 0.0
+			under_way = false
+	if not under_way:
+		_hard_stun = maxf(_hard_stun, t)
 	FX.burst(get_parent(), center() + Vector3.UP * 0.6, Color(1.0, 0.9, 0.4), 8, 2.0, 0.1, 1.0, 0.4)
 
 func _tick_status(delta: float) -> void:

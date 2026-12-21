@@ -57,7 +57,7 @@ func _test_bite() -> void:
 	var held := []
 	for i in 6:
 		held.append(e.beat_hold(1.0, 1.0))
-	check("poise 5, interrupted", held == [true, true, true, true, true, false] and e.state_machine.current_state.name != "Bite")
+	check("poise 5, the bite keeps winding up", held == [true, true, true, true, true, false] and e.state_machine.current_state.name == "Bite")
 	_bite("stand", "", Vector3.FORWARD * 2.0, true, "")
 	_bite("dash into jaws", "dash", Vector3.FORWARD, true, "")
 	_bite("dash through jaws", "dash", Vector3.BACK, true, "")
@@ -149,7 +149,13 @@ func _test_sand_wave() -> void:
 	ab.process(0.05)
 	check("wave: strike_in counts the travel", e.strike_in > 1.2 + 4.0 / 9.0)
 	e.beat_hold(1.0, 1.0)
-	check("wave: a hold cuts the wind-up, no wave", e.state_machine.current_state != ab and ab._wave == null)
+	check("wave: a hold doesn't cut the wind-up", e.state_machine.current_state == ab and e.strike_in < 50.0)
+	e.stagger(1.0, true)
+	check("wave: an interrupting stagger cuts it, no wave", e.state_machine.current_state != ab and ab._wave == null)
+	e._hard_stun = 0.0
+	e._stun = 0.0
+	e._stun_resist = 0.0
+	e._hold_t = 0.0
 	ab._cd = 0.0
 	var r := _wave_run(func(_eta, _dt): pass)
 	check("wave: standing is hit", r[0] and r[1] == "")

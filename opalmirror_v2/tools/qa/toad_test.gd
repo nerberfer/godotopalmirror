@@ -118,7 +118,12 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if _f == 80:
 		_e.beat_hold(1.0, 1.0)
-		_check("a hold still cuts the swipe", _state() != "Swipe", "state %s" % _state())
+		var kept: bool = _state() == "Swipe"
+		_e.stagger(1.0, true)
+		_check("a hold no longer cuts the swipe, a bash does", kept and _state() != "Swipe", "kept %s state %s" % [kept, _state()])
+		_e._hard_stun = 0.0
+		_e._stun = 0.0
+		_e._stun_resist = 0.0
 		_e._hold_t = 0.0
 		_e._hold_cd = 0.0
 		return false
