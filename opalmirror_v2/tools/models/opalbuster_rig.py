@@ -43,6 +43,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import opalbuster_face
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +64,7 @@ TAU = 2 * math.pi
 # and neck"): the head and jaw are built and painted at HI times the drawing's resolution (the paint upscaled with Scale2x,
 # which keeps its pixel-art edges), stand HEAD_FWD px further forward, clear of the trunk, and sit on a neck
 HI = 2
+FACE_RELIEF = 0.3             # the drawing's own shading as relief on the head, faint: the face paint (opalbuster_face) has its own
 NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
 NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
 NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
@@ -320,6 +322,10 @@ def build():
 
     # ---- the head and jaw, built and painted at HI times the drawing's resolution
     hi_front, hi_mouth, hi_back = (upscale(np.clip(a, 0, 255).astype(np.uint8), HI) for a in (front, mouth_tex, back))
+    # the face: a stone plate for a forehead over glowing eyes and a toothed mouth, painted at 2x with its own relief
+    face_rgb, face_sel, face_h = opalbuster_face.paint(hi_front, head_px)
+    for a in (hi_front, hi_mouth):
+        a[face_sel] = face_rgb[face_sel]
     hl = hi_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
     hi_relief = blur(hl - blur(hl, 6 * HI * HI), HI * HI) / 255.0 * 4.0
 
@@ -333,7 +339,9 @@ def build():
         mh = hi_mask(mask[y0:y1, x0:x1])
         b = balloon(mh, radius * HI) / HI
         rr = (y0 * HI + np.arange(mh.shape[0]) + 0.5) / HI - 0.5
-        fr, bk = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel, b * np.asarray(back_of(rr[:, None]), float)
+        # the drawing's own relief only faintly, the face's painted height in full
+        fr = b + hi_relief[y0 * HI:y1 * HI, x0 * HI:x1 * HI] * rel * FACE_RELIEF + face_h[y0 * HI:y1 * HI, x0 * HI:x1 * HI]
+        bk = b * np.asarray(back_of(rr[:, None]), float)
         if cut is not None:
             ch = hi_mask(cut[y0:y1, x0:x1])
             fr, bk = np.where(ch, 3.0, fr), np.where(ch, 8.0, bk)

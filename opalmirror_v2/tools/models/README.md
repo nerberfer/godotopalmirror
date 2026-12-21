@@ -113,6 +113,10 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   forward round the head into the back of the skull (`NAPE` px, fading out over `NAPE_R` px from the head's outline), and the
   drawing's black head shadow there is repainted with the nearest lit hump skin in the drawing's palette, darker toward the head
   (Drayton, Dec 21 2026: the join between the head and the hunchback was a flat black wall).
+  The face (Drayton, Dec 21 2026, picked from mockups: a stone face plate, with the drawing's lit bulb read as the forehead and the
+  eyes under it) is painted by `opalbuster_face.py` at 2x: heights and materials (plum skin, bone teeth, dark sockets and mouth,
+  glowing eyes) shaded in the drawing's ramps and inked where the surface breaks; it replaces the face's colours in the front and
+  mouth paint, and its heights are added to the head's front, where the drawing's own relief counts only `FACE_RELIEF` 0.3.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
