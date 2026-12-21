@@ -292,18 +292,31 @@ func _spawn_enemy() -> void:
 	_place_enemies()
 
 
-## What each first-floor enemy does on the title screen: how far it roams from its spot, how fast, and the attack
-## wind-ups it shows off now and then ([game anim, wind-up s]). The scarab's dive also lunges a little.
+## What each first-floor enemy does on the title screen: how far it roams from its spot, how fast, the share of
+## its pauses that end in an attack, and the attack wind-ups it shows off ([game anim, wind-up s, state]).
+## The scarab's dive also lunges a little; the Burrower's "dig" goes under, tunnels to another spot in the room,
+## bursts up and slams a sand wave at you.
 const LIFE := {
 	"scarab": {"roam": 1.1, "speed": 1.4, "moves": [["dive_windup", 0.9]]},
 	# rooted, as in game; it fires its real bolt, beam and ring at you (they pass harmlessly: no player here)
-	"sentry": {"roam": 0.0, "speed": 0.0, "chance": 0.8, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
-	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2]]},
+	"sentry": {"roam": 0.0, "speed": 0.0, "chance": 0.35, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
+	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2], ["dig", 1.2], ["dig", 1.2]]},
 }
 const LUNGE := [0.35, 4.5]
 const FX_LAYER := 1 << 9
 const HOLD_POSE := 0.45          # after the wind-up: the strike pose held a beat
-const BOLT_AIM := 1.0            # the bolt flies at this height (the player's middle, as in game)       # the scarab's dive after its wind-up: seconds, m/s
+const BOLT_AIM := 1.0            # the bolt flies at this height (the player's middle, as in game)
+const CHANCE := 0.25             # share of pauses that end in an attack, unless LIFE says otherwise
+const REST := [3.5, 6.0]         # s it waits after an attack
+const PAUSE := [2.0, 4.0]        # s it waits after a stroll, or between pauses
+# The Burrower's dig: s to sink (its burrow clip), tunnel speed m/s, s the mound swells before it bursts up,
+# s of its erupt clip before the head slam, and the box in the room it may come up in (x, z ranges).
+const DIG_SINK := 1.2
+const DIG_SPEED := 3.2
+const DIG_RUMBLE := 0.6
+const DIG_UP := 1.3
+const DIG_X := [0.6, 3.3]
+const DIG_Z := [-9.0, -6.9]
 
 
 func _place_enemies() -> void:
@@ -329,7 +342,7 @@ func _move_enemies(delta: float) -> void:
 				d.y = 0.0
 				if d.length() < 0.08 or left <= 0.0:
 					act = "idle"
-					left = randf_range(1.2, 3.0)
+					left = randf_range(PAUSE[0], PAUSE[1])
 				else:
 					vel = d.normalized() * float(life.speed)
 					at += vel * delta
@@ -345,7 +358,7 @@ func _move_enemies(delta: float) -> void:
 						e.play_anim("dive", 1.0, true)
 					else:
 						act = "idle"
-						left = randf_range(1.5, 3.5)
+						left = randf_range(REST[0], REST[1])
 						e.play_anim(e.idle_anim)
 			"lunge":
 				vel = _cam_dir(at) * float(LUNGE[1])
@@ -355,20 +368,75 @@ func _move_enemies(delta: float) -> void:
 					e.set_meta("to", home)
 					left = 3.0
 					e.play_anim(e.idle_anim)
+			"sink":
+				if left <= 0.0:
+					act = "tunnel"
+					_go_under(e, true)
+					e.play_anim("tunnel", 1.0, true)
+					var to := at
+					for _i in 12:                      # somewhere else in the room, not just next door
+						to = Vector3(randf_range(DIG_X[0], DIG_X[1]), 0, randf_range(DIG_Z[0], DIG_Z[1]))
+						if to.distance_to(at) > 1.6:
+							break
+					e.set_meta("to", to)
+					e.set_meta("home", to)
+					home = to
+					left = 6.0
+			"tunnel":
+				var to: Vector3 = e.get_meta("to")
+				var d := to - at
+				d.y = 0.0
+				var step := d.normalized() * minf(DIG_SPEED * delta, d.length())
+				at += step
+				face = d if d.length() > 0.05 else face
+				_mound(e, at, step, 0.0, delta)
+				if d.length() < 0.05 or left <= 0.0:
+					act = "rumble"
+					left = DIG_RUMBLE
+					e.play_anim("tunnel", 2.2)
+			"rumble":
+				_mound(e, at, Vector3.ZERO, clampf(1.0 - left / DIG_RUMBLE, 0.0, 1.0), delta)
+				if left <= 0.0:
+					act = "erupt"
+					left = DIG_UP
+					_go_under(e, false)
+					e.rotation.y = _face_yaw(e, _cam_dir(at))  # it comes up already facing you
+					e.play_anim("erupt", 1.0, true)
+					e.set_meta("pop", 0.0)
+			"erupt":
+				if left <= 0.0:
+					act = "attack"
+					var w: float = DIG_SINK
+					left = w + HOLD_POSE
+					var sm := e.get_node_or_null("StateMachine")
+					if sm and sm.has_node("SandWave"):
+						sm.current_state = sm.get_node("SandWave")   # its head slam clip
+					e.set_meta("state", "SandWave")
+					e.set_meta("fired", false)
+					e.play_attack_anim("burrow", w)
 			_:
 				if left <= 0.0:
 					var moves: Array = qa_moves if not qa_moves.is_empty() else life.moves
-					if not moves.is_empty() and (not qa_moves.is_empty() or randf() < float(life.get("chance", 0.4))):
+					if not moves.is_empty() and (not qa_moves.is_empty() or randf() < float(life.get("chance", CHANCE))):
 						var m: Array = moves.pick_random()
-						act = "attack"
-						left = float(m[1]) + HOLD_POSE     # the wind-up, then a beat holding the strike pose
-						var state: String = m[2] if m.size() > 2 else ""
-						var sm := e.get_node_or_null("StateMachine")
-						if sm and sm.has_node(state):
-							sm.current_state = sm.get_node(state)     # picks the clip for that attack (anim_map "State:anim")
-						e.set_meta("state", state)
-						e.set_meta("fired", false)
-						e.play_attack_anim(m[0], float(m[1]))
+						if m[0] == "dig":
+							act = "sink"
+							left = DIG_SINK
+							e.set_meta("state", "")
+							var bsm := e.get_node_or_null("StateMachine")
+							if bsm and bsm.has_node("Burrow"):
+								bsm.current_state = bsm.get_node("Burrow")   # "burrow" is the dive, not the head slam
+							e.play_attack_anim("burrow", DIG_SINK)
+						else:
+							act = "attack"
+							left = float(m[1]) + HOLD_POSE     # the wind-up, then a beat holding the strike pose
+							var state: String = m[2] if m.size() > 2 else ""
+							var sm := e.get_node_or_null("StateMachine")
+							if sm and sm.has_node(state):
+								sm.current_state = sm.get_node(state)     # picks the clip for that attack (anim_map "State:anim")
+							e.set_meta("state", state)
+							e.set_meta("fired", false)
+							e.play_attack_anim(m[0], float(m[1]))
 					elif float(life.roam) > 0.0:
 						act = "walk"
 						var a := randf() * TAU
@@ -376,7 +444,7 @@ func _move_enemies(delta: float) -> void:
 						left = 4.0
 						e.play_anim(e.idle_anim)
 					else:
-						left = randf_range(1.5, 3.0)
+						left = randf_range(PAUSE[0], PAUSE[1])
 		e.set_meta("act", act)
 		e.set_meta("left", left)
 		e.set_meta("at", at)
@@ -384,9 +452,12 @@ func _move_enemies(delta: float) -> void:
 		# turn smoothly toward where it's going, or toward you (a little to one side) when it stands
 		var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
 		var want := atan2(face.x, face.z) - atan2(fwd.x, fwd.z)
-		if act != "walk" and act != "lunge":
+		if act != "walk" and act != "lunge" and act != "tunnel":
 			want += TURN * float(e.get_meta("side"))
+		if act == "attack" and String(e.get_meta("state", "")) == "SandWave":
+			want = _face_yaw(e, _cam_dir(at))         # the slam goes straight at you
 		e.rotation.y = want if delta == 0.0 else lerp_angle(e.rotation.y, want, clampf(3.0 * delta, 0.0, 1.0))
+		_pop_mound(e, delta)
 		var y := 0.0
 		if e.flying:
 			y = float(e.get_meta("hover")) + sin(_t * 1.9 + float(e.get_meta("phase"))) * 0.15
@@ -395,10 +466,78 @@ func _move_enemies(delta: float) -> void:
 			e._shadow.global_position = Vector3(at.x, 0.02, at.z)
 
 
-## The Sentry's attacks, made as in its abilities but aimed at the camera. With no player they hurt nothing.
+func _face_yaw(e: Enemy, dir: Vector3) -> float:
+	var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
+	return atan2(dir.x, dir.z) - atan2(fwd.x, fwd.z)
+
+
+## Under the floor only the sand mound shows, as in game (AbBurrow).
+func _go_under(e: Enemy, under: bool) -> void:
+	if e.model:
+		e.model.hidden = under
+	if e._shadow:
+		e._shadow.visible = not under
+
+
+## The mound of sand over the tunnelling Burrower (AbBurrow's mesh and its heap's sand): long and low along its
+## way while it travels, swelling round and trembling (k 0..1) before it bursts up.
+func _mound(e: Enemy, at: Vector3, step: Vector3, k: float, delta: float) -> void:
+	var mi: MeshInstance3D = e.get_meta("mound") if e.has_meta("mound") else null
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.mesh = AbBurrow._mound_mesh()
+		var hump := e.model.find_child("Hump", true, false) as MeshInstance3D if e.model else null
+		if hump and hump.mesh:
+			mi.material_override = hump.get_active_material(0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_stage.add_child(mi)
+		e.set_meta("mound", mi)
+		e.set_meta("mound_r", 0.8)
+	var r := lerpf(float(e.get_meta("mound_r")), lerpf(0.8, 1.6, k * k * (3.0 - 2.0 * k)), minf(delta * 10.0, 1.0))
+	e.set_meta("mound_r", r)
+	var shake := 0.03 * k * sin(_t * 60.0)
+	mi.position = at + Vector3(shake, -0.02, shake * 0.7)
+	if step.length() > 0.001 and k <= 0.0:
+		mi.basis = Basis.looking_at(step.normalized(), Vector3.UP)
+	var length := lerpf(AbBurrow.MOUND_LEN, r * 2.0, k) if k > 0.0 else AbBurrow.MOUND_LEN
+	mi.scale = Vector3(r, lerpf(AbBurrow.MOUND_H, 0.45, k) * (1.0 + 0.08 * sin(_t * 13.0)), length * 0.5)
+
+
+## As it bursts up, the mound flattens out round it and goes.
+func _pop_mound(e: Enemy, delta: float) -> void:
+	if not e.has_meta("pop"):
+		return
+	var mi: MeshInstance3D = e.get_meta("mound") if e.has_meta("mound") else null
+	var u := clampf((float(e.get_meta("pop")) + delta) / AbBurrow.POP_TIME, 0.0, 1.0)
+	e.set_meta("pop", float(e.get_meta("pop")) + delta)
+	if mi:
+		var r := float(e.get_meta("mound_r"))
+		mi.scale = Vector3(r * (1.0 + 0.25 * u), 0.45 * (1.0 - u) + 0.001, r * (1.0 + 0.25 * u))
+	if u >= 1.0:
+		if mi:
+			mi.queue_free()
+		e.remove_meta("mound")
+		e.remove_meta("pop")
+
+
+## The Sentry's attacks and the Burrower's sand wave, made as in their abilities but aimed at the camera. With
+## no player they hurt nothing.
 func _fire(e: Enemy, state: String) -> void:
 	var to := _cam_dir(e.position)
 	match state:
+		"SandWave":
+			var origin := e.floor_point() + to * AbSandWave.SLAM_REACH
+			var before := _stage.get_child_count()
+			var wave := SandWave.new()
+			_stage.add_child(wave)
+			wave.launch(e, origin, to, 0.0)
+			FX.dust_ring(_stage, origin, 1.0)
+			FX.debris(_stage, origin + Vector3.UP * 0.3, SandWave.SAND, 22, 4.5, 0.18, -10.0, 0.7)
+			for i in range(before, _stage.get_child_count()):
+				if _stage.get_child(i) != wave:
+					_fx.append(_stage.get_child(i))
+			if wave._spray:
+				_fx.append(wave._spray)     # the ridge itself stays in the room's view: the key floor hides it under the sand
 		"Bolt":
 			var ab = e.get_node("StateMachine/Bolt")
 			var from := e.center() + to * 0.5
