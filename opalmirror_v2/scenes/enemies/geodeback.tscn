@@ -35,7 +35,7 @@ attack_gap = 1.0
 knockback_resist = 0.75
 shard_drop = Vector2i(4, 7)
 potion_chance = 0.35
-body_height = 2.4
+body_height = 2.1
 body_radius = 1.35
 shadow_size = 1.9
 anims = {"walk": [0, 7, 5.0], "stomp": [8, 11, 1.0, false], "withdraw": [12, 13, 1.0, false], "spin": [14, 16, 14.0], "roar": [17, 19, 1.0, false], "emerge": [12, 13, 1.0, false]}
@@ -99,7 +99,7 @@ damage_mult = 1.3
 script = ExtResource("ps")
 
 [node name="HeartLight" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0)
 light_color = Color(1, 0.45, 0.82, 1)
 light_energy = 0.6
 omni_range = 3.0

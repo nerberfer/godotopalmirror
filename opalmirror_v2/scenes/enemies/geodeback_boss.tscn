@@ -38,7 +38,7 @@ shard_drop = Vector2i(22, 28)
 potion_chance = 1.0
 boss = true
 sequences = [["Stomp", "Eruption", "ShellSpin"], ["Eruption", "Stomp", "Stomp", "ShellSpin"], ["Stomp", "Stomp", "Eruption", "ShellSpin"]]
-body_height = 3.0
+body_height = 2.6
 body_radius = 1.85
 shadow_size = 2.6
 anims = {"walk": [0, 7, 5.0], "stomp": [8, 11, 1.0, false], "withdraw": [12, 13, 1.0, false], "spin": [14, 16, 14.0], "roar": [17, 19, 1.0, false], "emerge": [12, 13, 1.0, false], "shell": [12, 13, 1.0, false], "shell_shake": [12, 13, 1.0, false], "flip": [12, 13, 1.0, false], "flipped": [12, 13, 1.0, false], "right": [12, 13, 1.0, false]}
@@ -110,7 +110,7 @@ plate_share = 0.06
 mode = 1
 
 [node name="HeartLight" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
 light_color = Color(1, 0.45, 0.82, 1)
 light_energy = 1.0
 omni_range = 5.0
