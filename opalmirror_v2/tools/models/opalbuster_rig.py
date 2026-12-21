@@ -39,66 +39,23 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
-from scipy import ndimage
-from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import opalbuster_body
 import opalbuster_head
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPRITE = os.path.join(HERE, '..', '..', 'assets', 'sprites', 'opalbuster.png')
-FRAMES = 23
 M_PER_PX = 0.0225             # the sprite's pixel_size in the scene: the model is the size the sprite was
 GROUND = 184.0                # sprite row the feet stand on (the bottom edge of the last row)
 CX = 115.0                    # sprite x at the model's x = 0 (between the feet)
 OUTLINE = 0.02                # baked hull outline, metres (the game replaces it with its own)
-Z_LO, Z_HI = -64, 56          # depth of the cube grid, in sprite pixels (+ toward the viewer)
-CELL = 2                      # the skin is wrapped at this many pixels a cell
-STEEP = 0.38                  # faces turned further than this from the viewer or from behind take the side paint
-SIDE_BAND = 9                 # the sides are painted from this many pixels of the drawing in from its edge
-GLOW = 0.5                    # how strongly the pink crystal glows (x its own colour)
-GLOW_AWAY = 0.25              # on the sides and back, which carry more crystal pixels than the drawing shows
 TAU = 2 * math.pi
-# the head (Drayton, Dec 21 2026): sculpted, not drawn (`opalbuster_head`); it stands HEAD_FWD px forward of the shoulders,
-# clear of the trunk, on a neck
-NAPE = 9.0                    # px: the hump swells forward round the head into the back of the skull (Drayton, Dec 21 2026:
-NAPE_R = 13.0                 # "the transition between the head and the hunchback"; it ended in a flat black wall), this far out
-NECK_SHADE = 0.7               # the neck's skin is the back's plum, in the shadow of the head
-HEAD_FWD = 7.0
+HEAD_FWD = 7.0                # px the head stands forward of the shoulders, on its neck
 HEAD_S = 0.82                 # the threat pass (Drayton, Dec 21 2026: "more cartoony than threatening"): the head smaller,
 HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
 JAW_REST = 7.0                # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
-CLUBS = dict(n=30, gap=0.085, r=(0.045, 0.09), len=(0.14, 0.34), fist=1.5, bias=(0, -0.5, 0.25), seed=7)
-NECK = ((137.0, 90.0), (8.0, 7.5), 6.0)    # the neck's cross-section: centre and radii (sprite px), and where it starts (z)
-
-# ---- the parts, as polygons in sprite pixels (x right, y down). Earlier parts take the pixels they share.
-POLYS = {
-    'ForeR': [(52, 100), (62, 94), (74, 92), (84, 96), (86, 104), (82, 120), (80, 140), (72, 150),
-              (60, 160), (52, 160), (54, 140), (52, 120)],
-    'ForeL': [(148, 114), (156, 110), (166, 110), (172, 122), (178, 140), (186, 150), (195, 152), (202, 158),
-              (200, 164), (180, 163), (162, 160), (152, 150), (150, 130)],
-    'FootR': [(78, 168), (106, 168), (110, 184), (78, 184)],
-    'FootL': [(114, 168), (144, 168), (152, 177), (152, 184), (114, 184)],
-    'ShinR': [(82, 138), (104, 138), (103, 170), (84, 170)],
-    'ShinL': [(130, 140), (149, 140), (146, 152), (141, 172), (118, 172), (122, 150), (120, 146)],
-    'LegR': [(82, 112), (104, 112), (105, 124), (103, 140), (82, 140), (80, 124)],
-    'LegL': [(114, 112), (140, 112), (150, 132), (149, 146), (136, 148), (122, 148), (116, 134)],
-    'ShoulderR': [(80, 82), (86, 70), (100, 64), (112, 62), (124, 63), (126, 72), (118, 80), (108, 86), (98, 96),
-                  (90, 104), (84, 108), (76, 104), (76, 94)],
-    'ShoulderL': [(146, 70), (152, 66), (162, 68), (168, 78), (168, 96), (167, 110), (164, 118), (156, 118),
-                  (151, 104), (147, 90)],
-    # the lower jaw, its top edge along the middle of the mouth (Drayton, Dec 21 2026: "the jaw needs work": it was cut
-    # under the eyes, so it carried the upper teeth with it and a seam ran across the face)
-    'Jaw': [(126, 90), (136, 89.5), (147, 89), (148, 93), (142, 99), (130, 99), (125, 94)],
-    'Head': [(123, 60), (130, 53), (143, 52), (152, 60), (152, 70), (149, 78), (148, 92), (141, 98), (131, 97),
-             (126, 88), (124, 76)],
-    'Hips': [(94, 104), (150, 100), (152, 112), (140, 118), (120, 122), (102, 121), (86, 120), (84, 110)],
-}
-# the trunk carries on behind the head and the shoulders
-TORSO_HULL = [(86, 82), (96, 68), (112, 59), (124, 55), (146, 58), (158, 72), (160, 98), (152, 110), (120, 114), (98, 112),
-              (88, 100)]
+CLUB_SEED = 7
 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
@@ -121,315 +78,36 @@ def px(p):
     return np.array([(p[0] - CX) * M_PER_PX, (GROUND - p[1]) * M_PER_PX, p[2] * M_PER_PX])
 
 
-def sstep(x, a, b):
-    x = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
-    return x * x * (3 - 2 * x)
-
-
-# ===================================================================== image helpers
-def poly_mask(poly, w, h):
-    im = Image.new('L', (w, h), 0)
-    ImageDraw.Draw(im).polygon([(x + 0.5, y + 0.5) for x, y in poly], fill=255)
-    return np.asarray(im) > 0
-
-
-def balloon(mask, radius):
-    """Height (px) of a rounded bulge over the mask: 0 at its edge, `radius` once that far inside."""
-    d = np.minimum(np.maximum(ndimage.distance_transform_edt(mask) - 0.5, 0), radius) / radius
-    return radius * np.sqrt(np.clip(1 - (1 - d) ** 2, 0, 1))
-
-
-def spread(rgb, known):
-    """Fill the unknown pixels from the nearest known ones."""
-    idx = ndimage.distance_transform_edt(~known, return_distances=False, return_indices=True)
-    return rgb[idx[0], idx[1]]
-
-
-def blur(a, n=2):
-    return ndimage.gaussian_filter(a.astype(np.float32), 0.7 * math.sqrt(n), mode='nearest')
-
-
-def no_specks(mask, least=30):
-    lab, n = ndimage.label(mask)
-    if n <= 1:
-        return mask
-    sizes = ndimage.sum(mask, lab, range(1, n + 1))
-    return np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= least])
-
-
-def solid_of(mask, front, back, z0):
-    """The cubes of a part: at each of its pixels, from `back` px behind z0 to `front` px in front of it."""
-    zc = (np.arange(Z_LO, Z_HI) + 0.5)[None, None, :]
-    shape = mask.shape
-    f = (np.zeros(shape) + z0 + front)[..., None]
-    b = (np.zeros(shape) + z0 - back)[..., None]
-    return mask[..., None] & (zc < f) & (zc > b)
-
-
-def skin_of(cubes, soften=0.85, scale=1, at=(0.0, 0.0, Z_LO)):
-    """Smooth a solid and wrap it: vertices (n,3) in sprite pixels (x, y, z) and triangles (m,3), facing out.
-    A solid built at `scale` times the drawing's resolution gives its grid's corner `at` (x, y, z) in sprite pixels."""
-    vol = ndimage.gaussian_filter(np.pad(cubes, 4).astype(np.float32), soften)
-    k = CELL
-    sy, sx, sz = (n // k * k for n in vol.shape)
-    vol = vol[:sy, :sx, :sz].reshape(sy // k, k, sx // k, k, sz // k, k).mean((1, 3, 5))
-    v, f, _, _ = measure.marching_cubes(vol, 0.5)
-    v = v * k + (k - 1) / 2.0
-    v = np.stack([(v[:, 1] - 4 + 0.5) / scale + at[0], (v[:, 0] - 4 + 0.5) / scale + at[1],
-                  (v[:, 2] - 4 + 0.5) / scale + at[2]], 1)
-    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-    if np.einsum('ij,ij->i', a, np.cross(b, c)).sum() > 0:       # px space is left-handed (y down): face out in metres
-        f = f[:, ::-1]
-    return v, f
-
-
-def is_crystal(c):
-    """The drawing's pink crystal (its plates and flesh are lavender and plum, much bluer)."""
-    c = np.asarray(c, float)
-    return (c[..., 0] > 1.3 * c[..., 2]) & (c[..., 0] > 100)
-
-
 # ===================================================================== the Opalbuster
 def build():
-    sheet = Image.open(SPRITE).convert('RGBA')
-    fw = sheet.size[0] // FRAMES
-    art = np.asarray(sheet.crop((0, 0, fw, sheet.size[1])))
-    h, w = art.shape[:2]
-    rgb, solid = art[..., :3], no_specks(art[..., 3] > 127)
-    luma = rgb.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
-    rows = np.arange(h)[:, None] + np.zeros((1, w))
-    cols = np.arange(w)[None, :] + np.zeros((h, 1))
-
-    # ---- who owns which pixel
-    own, taken = {}, np.zeros((h, w), bool)
-    for k, poly in POLYS.items():
-        own[k] = no_specks(poly_mask(poly, w, h) & solid & ~taken, 12)
-        taken |= own[k]
-    hull = poly_mask(TORSO_HULL, w, h)
-    own['Torso'] = no_specks(solid & ~taken & hull)           # (a stray speck outside every part is dropped)
-    head_px = own['Head'] | own['Jaw']
-    torso_mask = own['Torso'] | (hull & solid)
-
-    # ---- textures. The drawing's black outline is taken off (those pixels take their neighbours' colour); the
-    # trunk's hidden part (behind the head and shoulders) is painted from its own visible pixels.
-    inner = ndimage.binary_erosion(solid)
-    line = solid & ~inner & (luma < 34)
-    front = spread(rgb, solid & ~line)
-    torso_front = spread(rgb, own['Torso'] & ~line)
-    # the back of the head: the face painted out with the plum skin round it (the crown stays)
-    face = head_px & (rows > 70)
-    skin = solid & ~line & ~head_px & ~is_crystal(rgb) & (luma > 40)
-    plain = np.dstack([blur(spread(rgb, skin)[..., c], 6) for c in range(3)])
-    pal = np.unique(rgb[skin].reshape(-1, 3), axis=0).astype(np.float32)
-    # round the head the drawing's trunk is the head's dark shadow; in 3D that's the hump's slope up into the skull, so it
-    # takes the hump's own skin (the nearest lit skin, in the drawing's palette) instead of a black wall
-    d_head = ndimage.distance_transform_edt(~head_px)
-    tl = torso_front.astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
-    nape_px = (d_head < NAPE_R) & (tl < 55) & (rows < 100)
-    near = spread(rgb, skin).astype(np.float32)
-    shade = 0.62 + 0.33 * np.clip(d_head / NAPE_R, 0, 1)            # darker in close under the head
-    q = pal[((near[nape_px][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)] * shade[nape_px][:, None]
-    torso_front = torso_front.copy()
-    torso_front[nape_px] = q.astype(torso_front.dtype)
-    back = front.astype(np.float32)
-    back[face] = pal[((plain[face][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
-    # the drawing's crown is replaced by real crystals on the sculpted head: where it showed on the trunk, plain skin
-    crown = ndimage.binary_dilation(head_px & (rows < 78), iterations=3) & solid
-    cq = pal[((plain[crown][:, None, :] - pal[None]) ** 2).sum(2).argmin(1)]
-    back[crown] = cq
-    front = front.astype(np.float32); front[crown] = cq; front = front.astype(np.uint8)
-    torso_front = torso_front.astype(np.float32); torso_front[crown] = cq; torso_front = torso_front.astype(np.uint8)
-
-    # ---- the sides: for each part, painted from the drawing's own edge on that side, row by row
-    depth_n = Z_HI - Z_LO
-    hop = np.arange(depth_n) % (2 * SIDE_BAND)
-    hop = np.where(hop < SIDE_BAND, hop, 2 * SIDE_BAND - 1 - hop)
-    side_cols = []
-
-    def side_strip(mask, tex, sd):
-        has = mask.any(1)
-        row_of = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True)[0]
-        img = np.zeros((h, depth_n, 3), np.float32)
-        for y in range(h):
-            xs = np.nonzero(mask[row_of[y]])[0]
-            span = max(xs.max() - xs.min() - 1, 1)
-            hh = np.minimum(hop, span)
-            cc = (xs.max() - 1 - hh) if sd == 'R' else (xs.min() + 1 + hh)
-            img[y] = tex[row_of[y], np.clip(cc, 0, w - 1)]
-        side_cols.append(img)
-        return len(side_cols) - 1
-
-    to_img = lambda a: Image.fromarray(np.dstack([np.clip(a, 0, 255), np.full(a.shape[:2], 255)]).astype(np.uint8), 'RGBA')
-
-    def mats(name, img, glow=GLOW):
-        """A plain material and a glowing one, for the crystal triangles. The paint takes the threat grade (darker,
-        greyer skin; painted crystals dimmed), while which triangles glow is still read from the drawing's colours."""
-        img = np.asarray(img, np.float32)
-        cr = is_crystal(img)
-        img = np.where(cr[..., None], opalbuster_head.grade_crystal(img), opalbuster_head.grade_rgb(img))
-        im = to_img(img)
-        return (Material(name, im, rough=0.85),
-                Material(name + '_glow', im, rough=0.5, emissive=(glow,) * 3, emissive_tex=True))
-
-    # ---- depth: where each part sits (z0) and how far it bulges in front of and behind that
-    relief = blur(luma - blur(luma, 6), 1) / 255.0 * 4.0           # painted plates and crystals, as a little relief
-    lean = 16.0 * sstep(rows, 108, 66)                               # the hunch: the upper trunk comes forward
-    sw = balloon(torso_mask, 26.0)
-    hump = 5.0 * sstep(rows, 56, 70) * (1 - sstep(rows, 92, 112)) * sstep(sw, 0, 14)
-    nape = NAPE * sstep(NAPE_R - d_head, 0, NAPE_R) * (1 - sstep(rows, 94, 106))
-    parts = {'Torso': (torso_mask, sw * 0.45 + relief + nape, sw * 0.55 + hump, lean - 2.0, None)}
-
-    def part(k, r, z0, front_extra=0.0, back_extra=0.0, rel=1.0):
-        b = balloon(own[k], r)
-        parts[k] = (own[k], np.maximum(b + front_extra + relief * rel, 2.0), np.maximum(b + back_extra, 2.0), z0, front)
-    for sd in 'RL':
-        part('Shoulder' + sd, 12.0, 15.0 + 2.0 * sstep(rows, 70, 110), rel=1.2)
-        part('Fore' + sd, 11.0, 16.0, rel=1.6)
-        part('Leg' + sd, 9.0, 1.0 + 4.0 * sstep(rows, 116, 140))
-        part('Shin' + sd, 7.0, 5.0 - 5.0 * sstep(rows, 140, 168))
-        part('Foot' + sd, 7.0, 4.0, front_extra=9.0 * sstep(rows, 168, 178), back_extra=2.0)
-    part('Hips', 13.0, 2.0)
-    # the neck: a thick round stalk from the trunk's front into the back of the head, so the head stands off the shoulders
-    (ncx, ncy), (nrx, nry), nz = NECK
-    neck = ((cols + 0.5 - ncx) / nrx) ** 2 + ((rows + 0.5 - ncy) / nry) ** 2 <= 1.0
-    neck_end = 26.0 + HEAD_FWD + 3.0
-    parts['Neck'] = (neck, np.full((h, w), (neck_end - nz) / 2), np.full((h, w), (neck_end - nz) / 2), (neck_end + nz) / 2,
-                     back * NECK_SHADE)
-    zc = (np.arange(Z_LO, Z_HI) + 0.5)[None, None, :]
-    u = np.clip((zc - nz) / (neck_end - nz), 0, 1)
-    flare = 1.2 - 0.35 * u                                      # thick where it leaves the shoulders, narrowing into the skull
-    neck_cubes = ((((cols + 0.5 - ncx)[..., None] / (nrx * flare)) ** 2 +
-                   ((rows + 0.5 - ncy)[..., None] - 6.0 * (1 - u)) ** 2 / (nry * flare) ** 2) <= 1.0) & (zc > nz) & (zc < neck_end)
-
-    # ---- the meshes
-    tex_ids = {}
-    plain_mats = {'front': mats('ob_art', front), 'torso': mats('ob_trunk', torso_front), 'back': mats('ob_back', back, GLOW_AWAY)}
-    tex_img = {'front': front, 'torso': torso_front, 'back': back}
-    side_id = {}
-    for k, (mask, _, _, _, tex) in parts.items():
-        tex = back if tex is None else tex                # the trunk's sides: its back's plates, not the dark chest
-        for sd in 'RL':
-            side_id[(k, sd)] = side_strip(mask, tex, sd)
-            if k == 'Neck':                               # shaded darker toward the head, mottled like the skin round it
-                zz = np.arange(Z_LO, Z_HI) + 0.5
-                shade = 1.0 - 0.45 * np.clip((zz - nz) / (neck_end - nz), 0, 1)
-                rng = np.random.default_rng(7 if sd == 'R' else 8)
-                mott = 1.0 + 0.35 * (blur(rng.random((h, depth_n)), 3) - 0.5) * 4
-                side_cols[-1] = side_cols[-1] * shade[None, :, None] * mott[..., None]
-    atlas = np.concatenate(side_cols, 1)
-    side_mats = mats('ob_sides', atlas, GLOW_AWAY)
-    aw = atlas.shape[1]
-    def mesh_of(name, cubes, origin_px, tex_key, back_key, side_key, rot=None, place=None):
-        v, f = skin_of(cubes)
-        P = np.stack([(v[:, 0] - CX) * M_PER_PX, (GROUND - v[:, 1]) * M_PER_PX, v[:, 2] * M_PER_PX], 1)
-        fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])     # in metres (px space is left-handed)
-        P = P - px(origin_px)
-        if rot is not None:
-            P = P @ rot.T
-        if place is not None:
-            P = P + place
-        uv = np.stack([v[:, 0] / w, v[:, 1] / h], 1)
-        nz = fn[:, 2] / np.maximum(np.linalg.norm(fn, axis=1), 1e-12)
-        nx = fn[:, 0]
-        m = Mesh(name, OUTLINE, smooth=True)
-        for (a, b, c), z, x in zip(f, nz, nx):
-            cx_, cy_ = (v[a, 0] + v[b, 0] + v[c, 0]) / 3, (v[a, 1] + v[b, 1] + v[c, 1]) / 3
-            if abs(z) >= STEEP:
-                key = tex_key if z > 0 else back_key
-                img = tex_img[key]
-                col = img[int(np.clip(cy_, 0, h - 1)), int(np.clip(cx_, 0, w - 1))]
-                mat = plain_mats[key][1 if is_crystal(col) else 0]
-                m.tri(mat, P[a], P[b], P[c], uv[a], uv[b], uv[c])
-            else:
-                sd = 'R' if x < 0 else 'L'                      # px x runs the same way as model x
-                off = side_id[(side_key, sd)] * depth_n
-                su = lambda i: ((off + v[i, 2] - Z_LO) / aw, v[i, 1] / h)
-                cz = (v[a, 2] + v[b, 2] + v[c, 2]) / 3
-                col = atlas[int(np.clip(cy_, 0, h - 1)), int(np.clip(off + cz - Z_LO, 0, aw - 1))]
-                m.tri(side_mats[1 if is_crystal(col) else 0], P[a], P[b], P[c], su(a), su(b), su(c))
-        return m, len(f)
-
-    nodes = {}
-    root = Node('Opalbuster')
-    tris = 0
-    tri_count = lambda m: sum(len(g[0]) // 3 for g in m.groups.values())
-    head_mats = opalbuster_head.materials()
-    head_mesh, jaw_mesh, crown_mesh = opalbuster_head.head(head_mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
-    for k in ('Hips', 'Torso', 'Neck', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
+    """The skeleton (plain nodes at the joints J), the sculpted body skinned to it, and the rigid parts that ride on it:
+    head, jaw and every crystal. A joint's `pts` are the body's points that follow it, in its own space: what the solvers
+    and the floor checks go by."""
+    root, nodes = Node('Opalbuster'), {}
+    for k in ('Hips', 'Torso', 'Head', 'Jaw', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL',
               'LegR', 'ShinR', 'FootR', 'LegL', 'ShinL', 'FootL'):
-        if k in ('Head', 'Jaw'):
-            mesh = head_mesh if k == 'Head' else jaw_mesh
-            n = tri_count(mesh)
-        else:
-            mask, fr, bk, z0, tex = parts[k]
-            key = {'Torso': 'torso', 'Neck': 'torso'}.get(k, 'front')
-            cubes = neck_cubes if k == 'Neck' else solid_of(mask, fr, bk, z0)
-            mesh, n = mesh_of(k, cubes, J.get(k, J['Torso']), key, 'back', k)
-        tris += n
-        par = PARENT.get(k, 'Torso')
-        nodes[k] = Node(k, mesh, t=tuple(px(J.get(k, J['Torso'])) - (px(J[par]) if par else 0)))
-        if k == 'Head':                                 # smaller, lower and further forward: hunched, not a mascot
-            nodes[k].t = nodes[k].t + np.asarray(HEAD_SHIFT)
-            nodes[k].s = nodes[k].s * HEAD_S
+        par = PARENT[k]
+        nodes[k] = Node(k, t=tuple(px(J[k]) - (px(J[par]) if par else 0)))
         (nodes[par] if par else root).add(nodes[k])
+    skin, sculpt, pts = opalbuster_body.body(opalbuster_body.BONES, OUTLINE)
+    root.add(Node('Body', skin, skin=[nodes[b] for b in opalbuster_body.BONES]))
+    for b in opalbuster_body.BONES:
+        nodes[b].pts = pts[b] - px(J[b])
 
-    nodes['Head'].add(Node('HeadCrystals', crown_mesh))         # crystal horns at the brow and a mane behind
-    tris += tri_count(crown_mesh)
-    # a cluster of crystal on the hump behind its left shoulder
-    m = opalbuster_head.back_crystals(head_mats, OUTLINE)
-    tris += tri_count(m)
-    nodes['BackShard'] = Node('BackShard', m, t=tuple(px(J['BackShard']) - px(J['Torso'])))
-    nodes['Torso'].add(nodes['BackShard'])
+    mats = opalbuster_head.materials()
+    nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_head.head(mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
+    nodes['Head'].t = nodes['Head'].t + np.asarray(HEAD_SHIFT)      # smaller, lower and further forward: hunched
+    nodes['Head'].s = nodes['Head'].s * HEAD_S
+    nodes['Head'].add(Node('HeadCrystals', crown))                  # crystal horns at the brow and a mane behind
+    nodes['Torso'].add(Node('BackShard', opalbuster_body.ridge_crystals(sculpt, mats, px(J['Torso']), OUTLINE)))
     # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
     # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
-    m = amethyst('HeldShard')
-    tris += tri_count(m)
-    nodes['HeldShard'] = Node('HeldShard', m, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
-    nodes['ForeL'].add(nodes['HeldShard'])
-    rng = np.random.default_rng(CLUBS['seed'])
+    nodes['ForeL'].add(Node('HeldShard', amethyst('HeldShard'), t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3))
+    rng = np.random.default_rng(CLUB_SEED)
     for sd in 'RL':
-        m = club_crystals(nodes['Fore' + sd].mesh, head_mats, sd, rng)
-        tris += tri_count(m)
-        nodes['Fore' + sd].add(Node('ClubCrystals' + sd, m))
-    return root, tris
-
-
-def club_crystals(fore, mats, sd, rng):
-    """Sharp crystals breaking out of a forearm club, thickest round the fist (CLUBS). The drawing's lumpy crystal
-    pixels under them stop glowing (their triangles move to the plain material), so the points are what shines."""
-    plain = {m.name: m for m in fore.groups}
-    tris = []
-    for mat in list(fore.groups):
-        if not mat.name.endswith('_glow'):
-            continue
-        tris.append(np.asarray(fore.groups[mat][0]).reshape(-1, 3, 3))
-        base = plain.get(mat.name[:-5])
-        if base is not None:
-            g = fore.groups.pop(mat)
-            fore._g(base)[0].extend(g[0]); fore._g(base)[1].extend(g[1])
-    T = np.concatenate(tris)
-    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
-    area = np.linalg.norm(n, axis=1) / 2
-    n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    cen = T.mean(1)
-    yy = cen[:, 1]
-    fist = (yy.max() - yy) / max(yy.max() - yy.min(), 1e-6)            # 1 at the fist end
-    w = area * (fist ** CLUBS['fist'] + 1e-3)
-    picked = []
-    for i in rng.choice(len(T), size=min(4000, len(T)), replace=False, p=w / w.sum()):
-        if all(np.linalg.norm(cen[i] - q) > CLUBS['gap'] for q in picked):
-            picked.append(cen[i])
-            if len(picked) >= CLUBS['n']:
-                break
-    m = Mesh('ClubCrystals' + sd, OUTLINE)
-    for q in picked:
-        i = int(np.argmin(np.linalg.norm(cen - q, axis=1)))
-        d = n[i] + rng.normal(0, 0.3, 3) + np.asarray(CLUBS['bias'])
-        d /= np.linalg.norm(d)
-        r = rng.uniform(*CLUBS['r'])
-        ln = rng.uniform(*CLUBS['len'])
-        opalbuster_head.prism(m, mats, q - d * r * 0.5, d, r, ln * 0.72, ln * 0.28, rng)
-    return m
+        b = 'Fore' + sd
+        nodes[b].add(Node('ClubCrystals' + sd, opalbuster_body.club_crystals(sculpt, pts[b], mats, b, px(J[b]), OUTLINE, rng)))
+    return root
 
 
 AMETHYST = Material('ob_amethyst', color=(0.4, 0.25, 0.55, 1.0), emissive=(0.5, 0.31, 0.7), rough=0.15, metal=0.2)
@@ -852,7 +530,8 @@ def _knuckle_table():
     import hashlib, json
     src = open(__file__, encoding='utf-8').read()          # (without the clips posed by hand, which it doesn't use)
     src = src[:src.index('# ---- posing from keys')] + src[src.index('\nWALK_T = '):src.index('\nCHARGE_T = ')]
-    key = hashlib.sha1(src.encode() + open(os.path.join(HERE, 'opalbuster_head.py'), 'rb').read()).hexdigest()
+    key = hashlib.sha1(src.encode() + b''.join(
+        open(os.path.join(HERE, 'opalbuster_%s.py' % n), 'rb').read() for n in ('head', 'body'))).hexdigest()
     try:
         c = json.load(open(KNUCKLE_CACHE))
         if c.get('key') == key:
@@ -1327,9 +1006,11 @@ _MESH_PTS = {}
 def _root():
     global _ROOT
     if _ROOT is None:
-        _ROOT, _ = build()
+        _ROOT = build()
         for nd in walk_nodes(_ROOT):
-            if nd.mesh is not None:
+            if getattr(nd, 'pts', None) is not None:
+                _MESH_PTS[nd.name] = np.c_[nd.pts, np.ones(len(nd.pts))]
+            elif nd.mesh is not None and nd.skin is None:
                 pts = np.concatenate([np.asarray(g[0]) for g in nd.mesh.groups.values()])
                 _MESH_PTS[nd.name] = np.c_[pts, np.ones(len(pts))]
     return _ROOT
