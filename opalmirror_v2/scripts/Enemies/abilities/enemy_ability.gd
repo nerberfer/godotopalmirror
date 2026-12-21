@@ -45,7 +45,7 @@ var _cue_player: AudioStreamPlayer3D
 
 ## An audible wind-up cue from the enemy (Drayton: every attack needs one, so you can react while
 ## tracking other enemies). Make it as long as the wind-up; exit() stops it if the attack is cut.
-func play_cue(stream: AudioStream, db: float = -4.0) -> void:
+func play_cue(stream: AudioStream, db: float = -4.0, from: float = 0.0) -> void:
 	if stream == null:
 		return
 	if _cue_player == null:
@@ -57,7 +57,7 @@ func play_cue(stream: AudioStream, db: float = -4.0) -> void:
 		enemy.health_component.died.connect(_cue_player.stop)
 	_cue_player.stream = stream
 	_cue_player.volume_db = db
-	_cue_player.play()
+	_cue_player.play(maxf(from, 0.0))
 	Sfx.groove.cue_dip(stream.get_length())          # the music dips under the wind-up cue
 
 

@@ -65,6 +65,11 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   opal_pillar    a thrown crystal growing into a pillar where it lands (0.6 s): a fast glassy crackle, a cluster of
                chimes and a thud.
   opal_crash     the Wrecker slamming into a wall or pillar (0.9 s): a heavy crunch and shattering crystal.
+  geo_ring_low   the Elder Geodeback's shell-phase rings (AbShellPhase; Dec 20 2026), each 2.4 s and played from its
+  geo_ring_high  end back as long as that wind-up runs (1.2-2.4 s), so every one climbs to its release. low (jump):
+  geo_ring_wall  stone grinding round faster and faster, its ring bending DOWN; high (duck): a crystal hum and gathering
+               chimes bending UP (the Lasher's rule); wall (dash): a deep rumble swelling under spreading crackles and a
+               quickening heartbeat thud, no pitch bend.
 """
 import math
 import os
@@ -774,6 +779,58 @@ def wisp_glint(length: float = 0.7) -> np.ndarray:
     _ping(x, 0.07, 988, 0.2, 0.25)
     return _soft(x * np.minimum(1.0, (length - t) / 0.05))
 
+# ---------------------------------------------------------------- Elder Geodeback shell phase (Dec 20 2026)
+def geo_ring_low(length: float = 2.4) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(61)
+    rate = 2.5 + 11 * u ** 1.6                                   # the shell spinning faster
+    am = 0.45 + 0.55 * np.abs(np.sin(np.pi * np.cumsum(rate) / SR))
+    grind = _band(rng.standard_normal(t.size), 0.03 + 0.05 * u, 0.004) * 5.0 * am
+    grit = (rng.random(t.size) < 0.004 + 0.02 * u) * rng.standard_normal(t.size) * 0.5
+    ring = _hum(240 - 120 * u ** 1.3, t, ((1, 1.0), (2.4, 0.4), (3.9, 0.2))) * 0.35 * u   # bending down: jump
+    env = (0.25 + 0.75 * u ** 1.4) * np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return _soft((grind + grit + ring) * env, 3200)
+
+
+def geo_ring_high(length: float = 2.4) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(62)
+    x = np.zeros(t.size)
+    at = 0.0
+    while at < length - 0.05:                                     # chimes gathering, quicker and higher
+        v = at / length
+        _ping(x, at, rng.uniform(300, 340) * (1 + 0.8 * v), 0.1, 0.25 + 0.5 * v)
+        at += 0.26 - 0.18 * v + rng.uniform(-0.01, 0.01)
+    hum = _hum(140 + 190 * u ** 1.3, t) * (0.2 + 0.8 * u ** 1.2) * (0.8 + 0.2 * np.sin(2 * np.pi * 7 * t))   # bending up: duck
+    air = _band(rng.standard_normal(t.size), 0.1 + 0.1 * u, 0.02) * u ** 2 * 0.8
+    env = np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return _soft((x + hum * 0.5 + air) * env)
+
+
+def geo_ring_wall(length: float = 2.4) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(63)
+    rumble = _band(rng.standard_normal(t.size), 0.02, 0.002) * 9.0 * (0.2 + 0.8 * u ** 1.3)
+    crack = (rng.random(t.size) < 0.002 + 0.03 * u ** 1.5) * rng.standard_normal(t.size)
+    crack = _band(crack, 0.5, 0.05) * 3.0
+    x = rumble + crack
+    at, gap = 0.0, 0.7
+    while at < length - 0.05:                                     # a heartbeat thud, quickening (no pitch bend)
+        i0 = int(at * SR)
+        tt = np.arange(t.size - i0) / SR
+        x[i0:] += np.sin(2 * np.pi * 55 * tt) * np.exp(-tt / 0.09) * (0.6 + 0.8 * at / length)
+        at += gap
+        gap = max(0.22, gap * 0.82)
+    env = np.minimum(1.0, t / 0.05) * np.minimum(1.0, (length - t) / 0.02)
+    return _soft(x * env, 2400)
+
+
+GEO = ("geo_ring_low", "geo_ring_high", "geo_ring_wall")
+
+
 WISP = ("wisp_sight", "wisp_lance", "wisp_ring_charge", "wisp_ring_whirr", "wisp_ring_catch", "wisp_volley_charge",
         "wisp_shard", "wisp_regrow", "wisp_grounded", "wisp_blink", "wisp_glint")
 
@@ -790,7 +847,7 @@ if __name__ == "__main__":
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
                  "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch",
-                 "opal_slam_cue", "opal_low_cue", "opal_high_cue", "opal_wreck", "opal_pillar", "opal_crash") + WISP:
+                 "opal_slam_cue", "opal_low_cue", "opal_high_cue", "opal_wreck", "opal_pillar", "opal_crash") + WISP + GEO:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

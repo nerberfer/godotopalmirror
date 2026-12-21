@@ -143,27 +143,70 @@ def skin_texture(a, src, scale=2):
     return img.resize((img.width * scale, img.height * scale), Image.NEAREST)
 
 
+VEIN = 'd8707f'               # the inside's veins (glow_texture picks them out by this colour)
+
+
 def maw_texture(a):
     """The trap's inside: the drawn maw's vein stripes (teeth and outline painted out), running from the rim (v = 0)
-    back to the throat (v = 1), darkening toward the throat."""
+    back to the throat (v = 1), darkening toward the throat, with bright veins branching out from the throat (u 0.5,
+    v 1) toward the rim."""
     rgb, black, pink, cream = classes(a)
     filled = masked_fill(rgb, pink)
     x0, y0, x1, y1 = MAW_SRC
     cols = filled[y0:y1, x0:x1].mean(0)                 # one colour per column: the vein stripes
-    W, Hh = cols.shape[0], 32
+    cols = np.repeat(cols, 2, axis=0)
+    W, Hh = cols.shape[0], 64
     rng = np.random.default_rng(5)
-    deep = hexc('3a1022')
+    deep = hexc('2a0c18')
     t = np.zeros((Hh, W, 3))
     for j in range(Hh):
         k = j / (Hh - 1)
         for i in range(W):
             c = cols[i] * (1 - 0.15 * rng.random())
-            if rng.random() < 0.06:
+            if rng.random() < 0.05:
                 c = hexc('501c2f')
-            t[j, i] = c * (1 - 0.75 * k ** 1.5) + deep * 0.75 * k ** 1.5
-    for j in range(2):                                   # a pale lip at the rim
+            t[j, i] = c * (1 - 0.8 * k ** 1.4) + deep * 0.8 * k ** 1.4
+    vein = hexc(VEIN)
+    for v in range(11):                                  # veins from the throat out, forking once
+        ang = -1.25 + 2.5 * v / 10 + rng.uniform(-0.08, 0.08)
+        x, y = W / 2 + rng.uniform(-2, 2), Hh - 1.0
+        dx, dy = math.sin(ang) * W / Hh * 0.9, -math.cos(ang)
+        fork = rng.uniform(0.35, 0.6) * Hh
+        branch = None
+        for step in range(int(Hh * 1.3)):
+            for (px, py) in ([(x, y)] + ([branch[:2]] if branch else [])):
+                if 0 <= int(px) < W and 0 <= int(py) < Hh:
+                    t[int(py), int(px)] = vein
+            x += dx + rng.uniform(-0.35, 0.35)
+            y += dy
+            if branch:
+                branch[0] += branch[2] + rng.uniform(-0.35, 0.35)
+                branch[1] += dy
+            elif Hh - y > fork:
+                branch = [x, y, dx + rng.choice([-0.5, 0.5])]
+            if y < 3:
+                break
+    for j in range(3):                                   # a pale lip at the rim
         t[j] = t[j] * 0.4 + hexc('b8707a') * 0.6
     return Image.fromarray(np.dstack([t, np.full((Hh, W), 255.0)]).astype(np.uint8), 'RGBA')
+
+
+def blush(img, rim_at_bottom):
+    """The flytrap's red bleeding from the rim out over the skin (the rim is the texture's bottom rows on the upper
+    lobe, its top rows on the lower), and a few darker veins running from the rim up the shell."""
+    t = np.array(img).astype(float)
+    Hh, W = t.shape[:2]
+    red = hexc('75303f')
+    rng = np.random.default_rng(9)
+    veins = set(int(x) for x in rng.choice(W, W // 5, replace=False))
+    for j in range(Hh):
+        k = 1 - j / (Hh - 1) if not rim_at_bottom else j / (Hh - 1)      # 1 at the rim
+        b = max(0.0, (k - 0.72) / 0.28) ** 1.6 * 0.75
+        t[j, :, :3] = t[j, :, :3] * (1 - b) + red * b
+        for x in veins:
+            if k > 0.8 and rng.random() < 0.8:
+                t[j, x, :3] = t[j, x, :3] * 0.7 + hexc('501c2f') * 0.3
+    return Image.fromarray(t.astype(np.uint8), 'RGBA')
 
 
 def glow_texture(maw):
@@ -172,7 +215,9 @@ def glow_texture(maw):
     Hh = arr.shape[0]
     k = np.clip((np.arange(Hh) / (Hh - 1) - 0.35) / 0.65, 0, 1) ** 1.3
     g = np.zeros_like(arr)
-    g[:, :, :3] = (np.array([1.0, 0.32, 0.4]) * 255 * k[:, None, None])
+    veins = np.all(np.abs(arr[:, :, :3] - hexc(VEIN)) < 1, axis=2)
+    k = np.maximum(k[:, None], veins * (0.25 + 0.5 * np.arange(Hh)[:, None] / (Hh - 1)))
+    g[:, :, :3] = (np.array([1.0, 0.32, 0.4]) * 255 * np.clip(k, 0, 1)[:, :, None])
     g[:, :, 3] = 255
     return Image.fromarray(g.astype(np.uint8), 'RGBA')
 
@@ -300,59 +345,112 @@ def rotx(deg):
 
 
 # ===================================================================== the trap
+# Drayton, Dec 21 2026: the open mouth was "just two basic ovals with a clean line around the rim". So each lobe is
+# ribbed like a clam (ridges fanning from the hinge, scalloping the rim), swells into a thick fleshy rim with a rolled
+# red lip over it, carries curved fangs of mixed sizes with a row of small inner teeth behind them, and its inside is
+# a ribbed, veined cup running down to a dark throat at the hinge, studded with glowing glands, trigger hairs and
+# strands of drool between the lobes; nectar beads glow along the outside of the rim and a collar of sepals wraps
+# the hinge.
+RIBS = 7                      # ridges fanning from the hinge over each lobe
+RIB_Y = 0.18                  # how much a ridge swells the shell (share of the lobe's depth)
+RIB_R = 0.04                  # how far a ridge pushes the rim out (share of the outline)
+RIM_SWELL = 0.16              # the fleshy thickening just inside the rim (share of the lobe's depth)
+LIP_R = 0.042                 # the rolled lip over each rim
+SPAN = 150.0                  # degrees either side of the front that the lip and the teeth run (the hinge is bare)
+
+
+def smooth01(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _psi(p):
+    return math.atan2(p[0], max(p[2], 1e-4))           # the angle out from the hinge
+
+
+def _ridge(p, phase=0.0, sharp=3):
+    """0..1: how much `p` (hinge frame) sits on one of the ridges fanning from the hinge."""
+    dh = math.hypot(p[0] / RX, p[2] / (2 * RZ))
+    fade = smooth01((dh - 0.1) / 0.3)
+    return (0.5 + 0.5 * math.cos(2 * RIBS * _psi(p) + phase)) ** sharp * fade
+
+
+def _rn(p):
+    return min(1.0, math.hypot(p[0] / RX, (p[2] - RZ) / RZ))
+
+
+def deform(p):
+    """The scalloped outline: ridges push the rim out a little. Shell, inside, lip and teeth all go through it, so they
+    meet."""
+    p = np.array(p, float)
+    push = 1 + RIB_R * _ridge(p, 0.0, 2) * _rn(p) ** 3
+    p[0] *= push
+    p[2] = RZ + (p[2] - RZ) * push
+    return p
+
+
 def lobe_point(sign, fx, fz, ry):
     """A point on a lobe's shell in the hinge frame: fx across (-1..1), fz along (-1 hinge .. 1 front), on the
-    ellipse of the lobe's outline; sign +1 upper, -1 lower."""
+    ellipse of the lobe's outline; sign +1 upper, -1 lower. Ribbed, lumpy and swelling into the rim."""
     r2 = fx * fx + fz * fz
-    return np.array([RX * fx, sign * ry * math.sqrt(max(0.0, 1 - r2)), RZ + RZ * fz])
+    p = np.array([RX * fx, sign * ry * math.sqrt(max(0.0, 1 - r2)), RZ + RZ * fz])
+    rn = math.sqrt(min(1.0, r2))
+    k = 1 + RIB_Y * _ridge(p) + 0.05 * math.sin(5.3 * fx + 1.1) * math.sin(4.1 * fz + 0.4)
+    y = p[1] * k + sign * ry * RIM_SWELL * math.sin(math.pi * smooth01((rn - 0.62) / 0.38)) * (0.6 + 0.4 * _ridge(p))
+    return deform(np.array([p[0], y, p[2]]))
 
 
-def build_lobe(B, sign, ry, m_skin, src, skin_tex, m_maw, jw, to_world):
+def rim_point(th_, inset=0.0):
+    """The rim (y 0) at th_ round the outline (0 at the front), `inset` toward the middle."""
+    k = 1 - inset
+    return deform(np.array([RX * math.sin(th_) * k, 0.0, RZ + RZ * math.cos(th_) * k]))
+
+
+def inner_point(sign, ry, rr, th_):
+    """The inside: a cup over the rim, deepest toward the throat at the hinge, with raised veins between the shell's
+    ridges."""
+    fx, fz = rr * math.sin(th_), rr * math.cos(th_)
+    p = np.array([RX * fx, 0.0, RZ + RZ * fz])
+    back = (1 - fz) / 2
+    vein = _ridge(p, math.pi, 6)
+    y = sign * ry * CUP * (1 - rr * rr) * (0.72 + 0.55 * back) * (1 - 0.18 * vein)
+    return deform(np.array([p[0], y, p[2]]))
+
+
+def build_lobe(B, sign, ry, m_skin, src, skin_tex, m_maw, jw, to_world, na=96, nr=16):
     """The shell (outer skin, projected straight on from the drawing) and its cupped pink inside."""
-    na, nr = 40, 12
-    x0, y0, x1, y1 = src
-    tw, th = skin_tex.size
-
-    def uv_skin(p_local):
-        u = (p_local[0] + RX) / (2 * RX)
+    def uv_skin(fx, fz):
+        u = (RX * fx + RX) / (2 * RX)
         # how far round the shell from the rim (0) to the crest (1), so the drawing spreads evenly over the dome
         # instead of its top row stretching over the whole crest
-        h = 1 - math.acos(min(1.0, abs(p_local[1]) / ry)) / (math.pi / 2)
+        h = 1 - math.acos(min(1.0, math.sqrt(max(0.0, 1 - fx * fx - fz * fz)))) / (math.pi / 2)
         v = 1 - h if sign > 0 else h                    # the drawn upper head's top row is the crest
         return (min(0.999, max(0.001, u)), min(0.999, max(0.001, v)))
 
     def shell(phi, th_):
         # phi from the crest (0) to the rim (pi/2); th_ round the outline (0 at the front)
         fx, fz = math.sin(phi) * math.sin(th_), math.sin(phi) * math.cos(th_)
-        return lobe_point(sign, fx, fz, ry)
+        return lobe_point(sign, fx, fz, ry), uv_skin(fx, fz)
 
     ctr_out = to_world(np.array([0.0, -sign * ry, RZ]))
+    grid = [[shell(r / nr * math.pi / 2, k / na * math.tau) for k in range(na + 1)] for r in range(nr + 1)]
     for r in range(nr):
-        p0, p1 = r / nr * math.pi / 2, (r + 1) / nr * math.pi / 2
         for k in range(na):
-            a0, a1 = k / na * math.tau, (k + 1) / na * math.tau
-            A, Bp, C, D = shell(p0, a0), shell(p0, a1), shell(p1, a1), shell(p1, a0)
+            (A, ua), (Bp, ub), (C, uc), (D, ud) = grid[r][k], grid[r][k + 1], grid[r + 1][k + 1], grid[r + 1][k]
             W = [to_world(q) for q in (A, Bp, C, D)]
-            U = [uv_skin(q) for q in (A, Bp, C, D)]
             if r > 0:
-                B.tri(m_skin, W[0], W[1], W[2], U[0], U[1], U[2], jw, jw, jw, outward_from=ctr_out)
-            B.tri(m_skin, W[0], W[2], W[3], U[0], U[2], U[3], jw, jw, jw, outward_from=ctr_out)
-    # the inside: a cupped disc over the rim, facing the other lobe
-    rings, na2 = 8, 40
-
-    def inner(rr, th_):
-        fx, fz = rr * math.sin(th_), rr * math.cos(th_)
-        y = sign * ry * CUP * (1 - rr * rr)
-        return np.array([RX * fx, y, RZ + RZ * fz])
+                B.tri(m_skin, W[0], W[1], W[2], ua, ub, uc, jw, jw, jw, outward_from=ctr_out)
+            B.tri(m_skin, W[0], W[2], W[3], ua, uc, ud, jw, jw, jw, outward_from=ctr_out)
+    # the inside, facing the other lobe
+    rings, na2 = nr // 2 + 2, na
 
     def uv_in(p_local):
         return ((p_local[0] + RX) / (2 * RX), min(0.999, max(0.001, 1 - p_local[2] / (2 * RZ))))
     above = to_world(np.array([0.0, sign * ry * 3, RZ]))
+    ig = [[inner_point(sign, ry, r / rings, k / na2 * math.tau) for k in range(na2 + 1)] for r in range(rings + 1)]
     for r in range(rings):
-        r0, r1 = r / rings, (r + 1) / rings
         for k in range(na2):
-            a0, a1 = k / na2 * math.tau, (k + 1) / na2 * math.tau
-            A, Bp, C, D = inner(r0, a0), inner(r0, a1), inner(r1, a1), inner(r1, a0)
+            A, Bp, C, D = ig[r][k], ig[r][k + 1], ig[r + 1][k + 1], ig[r + 1][k]
             W = [to_world(q) for q in (A, Bp, C, D)]
             U = [uv_in(q) for q in (A, Bp, C, D)]
             if r > 0:
@@ -360,27 +458,192 @@ def build_lobe(B, sign, ry, m_skin, src, skin_tex, m_maw, jw, to_world):
             B.tri(m_maw, W[0], W[2], W[3], U[0], U[2], U[3], jw, jw, jw, outward_from=above)
 
 
-def build_teeth(B, sign, ry, n, m_tooth, jw, to_world, offset):
-    """Pale teeth along the rim, leaning out a little and pointing at the other lobe (they interlock: the two rims'
-    teeth are offset by half a step)."""
-    span = math.radians(150)
+def tube_along(B, mat, pts, radii, jws, uv_fn, sides=6, up_hint=(0, 1.0, 0), closed_ends=True):
+    """A tube through `pts` (world), radius and joint weights per point; uv_fn(i, side_angle) -> uv."""
+    pts = [np.asarray(p, float) for p in pts]
+    n = len(pts)
+    rings = []
+    for i in range(n):
+        t = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
+        t /= np.linalg.norm(t)
+        a = np.cross(t, up_hint)
+        if np.linalg.norm(a) < 1e-4:
+            a = np.cross(t, [1.0, 0, 0])
+        a /= np.linalg.norm(a)
+        b = np.cross(t, a)
+        rings.append([(pts[i] + radii[i] * (math.cos(k * math.tau / sides) * a + math.sin(k * math.tau / sides) * b),
+                       k * math.tau / sides) for k in range(sides)])
+    for i in range(n - 1):
+        for k in range(sides):
+            (A, aa), (Bq, ab) = rings[i][k], rings[i][(k + 1) % sides]
+            (C, ac), (D, ad) = rings[i + 1][(k + 1) % sides], rings[i + 1][k]
+            B.tri(mat, A, Bq, C, uv_fn(i, aa), uv_fn(i, ab), uv_fn(i + 1, ac), jws[i], jws[i], jws[i + 1],
+                  outward_from=(pts[i] + pts[i + 1]) / 2)
+            B.tri(mat, A, C, D, uv_fn(i, aa), uv_fn(i + 1, ac), uv_fn(i + 1, ad), jws[i], jws[i + 1], jws[i + 1],
+                  outward_from=(pts[i] + pts[i + 1]) / 2)
+    if closed_ends:
+        for i, nb in ((0, 1), (n - 1, n - 2)):
+            c = pts[i] + (pts[i] - pts[nb]) * 0.3
+            for k in range(sides):
+                (A, aa), (Bq, ab) = rings[i][k], rings[i][(k + 1) % sides]
+                B.tri(mat, A, Bq, c, uv_fn(i, aa), uv_fn(i, ab), uv_fn(i, aa), jws[i], jws[i], jws[i],
+                      outward_from=pts[nb])
+
+
+def build_lip(B, sign, m_lip, jw, to_world, n=80):
+    """The rolled lip over the rim: thick and red, swelling on the ridges, thinning to nothing toward the hinge.
+    Its side toward the shell is green (u low), the side toward the mouth pink (u high)."""
+    span = math.radians(SPAN)
+    pts, radii = [], []
+    for i in range(n + 1):
+        th_ = -span + 2 * span * i / n
+        p = rim_point(th_, 0.02)
+        end = min(1.0, (span - abs(th_)) / math.radians(30))
+        p[1] = sign * LIP_R * 0.35
+        pts.append(to_world(p))
+        radii.append(LIP_R * (0.7 + 0.45 * _ridge(p)) * (0.35 + 0.65 * smooth01(end)) * (1 + 0.08 * math.sin(i * 1.7)))
+    shell_side = to_world(np.array([0.0, sign * 1.0, RZ]))
+
+    # a green-to-pink strip, picked by which way each vertex faces: the shell side or the mouth
+    pts_np = [np.asarray(p, float) for p in pts]
+    sides = 7
+    jws = [jw] * len(pts)
+    rings = []
+    for i in range(len(pts_np)):
+        t = pts_np[min(i + 1, n)] - pts_np[max(i - 1, 0)]
+        t /= np.linalg.norm(t)
+        up = shell_side - pts_np[i]
+        a = np.cross(t, up)
+        a /= np.linalg.norm(a)
+        b = np.cross(a, t)                                 # toward the shell side
+        rings.append([pts_np[i] + radii[i] * (math.cos(k * math.tau / sides) * a + math.sin(k * math.tau / sides) * b)
+                      for k in range(sides)])
+        rings[-1] = [(q, (0.08 + 0.84 * (0.5 - 0.5 * math.sin(k * math.tau / sides)), 0.5)) for k, q in
+                     enumerate(rings[-1])]
+    for i in range(len(pts_np) - 1):
+        for k in range(sides):
+            (A, ua), (Bq, ub) = rings[i][k], rings[i][(k + 1) % sides]
+            (C, uc), (D, ud) = rings[i + 1][(k + 1) % sides], rings[i + 1][k]
+            mid = (pts_np[i] + pts_np[i + 1]) / 2
+            B.tri(m_lip, A, Bq, C, ua, ub, uc, jw, jw, jw, outward_from=mid)
+            B.tri(m_lip, A, C, D, ua, uc, ud, jw, jw, jw, outward_from=mid)
+
+
+def fang(B, mat, base, axis, bend, r, L, jw, sides=5, twist=0.0):
+    """A curved fang: from base along axis, hooking toward `bend`, gum-dark at the root and pale at the tip."""
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    bend = np.asarray(bend, float)
+    bend = bend - axis * np.dot(bend, axis)
+    side = np.cross(axis, [0.3, 1.0, 0.2])
+    side /= np.linalg.norm(side)
+    up = np.cross(axis, side)
+    base = np.asarray(base, float) - axis * r * 0.5
+    ss = (0.0, 0.3, 0.62)
+    cs = [base + axis * L * s + bend * L * 0.45 * s * s for s in ss]
+    tip = base + axis * L + bend * L * 0.45
+    rings = []
+    for s, c in zip(ss, cs):
+        rr = r * (1 - s) ** 0.85
+        rings.append([c + rr * (math.cos(twist + k * math.tau / sides) * side + math.sin(twist + k * math.tau / sides) * up)
+                      for k in range(sides)])
+    u = [((0.5 + 5.0 * s) / 6, 0.5) for s in ss] + [(5.5 / 6, 0.5)]
+    for i in range(len(ss) - 1):
+        for k in range(sides):
+            A, Bq = rings[i][k], rings[i][(k + 1) % sides]
+            C, D = rings[i + 1][(k + 1) % sides], rings[i + 1][k]
+            B.tri(mat, A, Bq, C, u[i], u[i], u[i + 1], jw, jw, jw, outward_from=cs[i])
+            B.tri(mat, A, C, D, u[i], u[i + 1], u[i + 1], jw, jw, jw, outward_from=cs[i])
+    for k in range(sides):
+        A, Bq = rings[-1][k], rings[-1][(k + 1) % sides]
+        B.tri(mat, A, Bq, tip, u[2], u[2], u[3], jw, jw, jw, outward_from=cs[-1])
+
+
+def build_teeth(B, sign, ry, n, m_tooth, jw, to_world, offset, inner_n=0):
+    """Curved fangs along the rim, leaning out and hooking back into the mouth, interlocking with the other lobe's
+    (offset by half a step): every third one a big fang, the front ones longest. Behind them, `inner_n` small teeth
+    set in the inside, raking back toward the throat."""
+    span = math.radians(SPAN - 6)
     for i in range(n):
         th_ = -span + (i + offset) / (n - 1 + 2 * offset) * 2 * span
-        fx, fz = math.sin(th_), math.cos(th_)
-        p = np.array([RX * fx * 0.98, 0.0, RZ + RZ * fz * 0.98])
-        out = np.array([fx / RX, 0.0, fz / RZ])
+        p = rim_point(th_, 0.03)
+        p[1] = sign * LIP_R * 0.5
+        out = np.array([math.sin(th_) / RX, 0.0, math.cos(th_) / RZ])
         out /= np.linalg.norm(out)
-        axis = out * 0.42 + np.array([0, -sign, 0])
-        front = 0.75 + 0.25 * math.cos(th_)                      # the front teeth are longest
-        L = TOOTH_LEN * front * (0.85 + 0.3 * ((i * 7) % 5) / 4)
-        tip = p + axis / np.linalg.norm(axis) * L
-        base_w, tip_w = to_world(p), to_world(tip)
-        cone(B, m_tooth, base_w, tip_w - base_w, 0.032 * (0.8 + 0.4 * front), np.linalg.norm(tip_w - base_w) * 0.95,
-             jw, sides=5, twist=i, u_side=1 / 6, u_tip=5 / 6)
+        axis = out * 0.5 + np.array([0, -sign, 0])
+        front = 0.75 + 0.25 * math.cos(th_)
+        big = (i + (1 if sign < 0 else 0)) % 3 == 0
+        L = TOOTH_LEN * front * (1.35 if big else 0.8) * (0.9 + 0.2 * ((i * 7) % 5) / 4)
+        base_w, tip_w = to_world(p), to_world(p + axis / np.linalg.norm(axis) * L)
+        bend_w = to_world(p - out) - to_world(p)
+        fang(B, m_tooth, base_w, tip_w - base_w, bend_w, (0.038 if big else 0.026) * (0.8 + 0.4 * front),
+             np.linalg.norm(tip_w - base_w), jw, twist=i)
+    span_in = math.radians(115)
+    for i in range(inner_n):
+        th_ = -span_in + (i + 0.5) / inner_n * 2 * span_in
+        p = inner_point(sign, ry, 0.84, th_)
+        down = np.array([0, -sign, 0.0])
+        back = np.array([-math.sin(th_), 0.0, -math.cos(th_)])
+        base_w = to_world(p)
+        tip_w = to_world(p + (down * 0.8 + back * 0.6) * 0.09)
+        bend_w = to_world(p + back) - base_w
+        fang(B, m_tooth, base_w, tip_w - base_w, bend_w, 0.018, np.linalg.norm(tip_w - base_w), jw, sides=4, twist=i)
+
+
+def build_inside(B, sign, ry, m_gland, m_tooth, jw, to_world, seed, n_glands=11, hairs=3):
+    """Glowing glands studding the inside and a few pale trigger hairs standing up from it."""
+    rng = np.random.default_rng(seed)
+    for k in range(n_glands):
+        rr = math.sqrt(rng.uniform(0.08, 0.6))
+        th_ = rng.uniform(-2.4, 2.4)
+        p = inner_point(sign, ry, rr, th_)
+        sphere(B, m_gland, to_world(p), rng.uniform(0.02, 0.034), jw, lambda q: (rng.uniform(0.4, 0.9), 0.5),
+               segs=7, rings=5, squash=(1.0, 0.55, 1.0))
+    for k in range(hairs):
+        th_ = (k - (hairs - 1) / 2) * 1.0 + rng.uniform(-0.2, 0.2)
+        p = inner_point(sign, ry, 0.45 + 0.08 * k % 2, th_)
+        base_w = to_world(p)
+        tip_w = to_world(p + np.array([0.02 * math.sin(th_), -sign * 0.14, 0.02]))
+        cone(B, m_tooth, base_w, tip_w - base_w, 0.009, np.linalg.norm(tip_w - base_w), jw, sides=4, twist=k,
+             u_side=4.5 / 6, u_tip=5.5 / 6)
+
+
+def build_beads(B, sign, ry, m_gland, jw, to_world, n=9):
+    """Nectar beads glowing along the outside of the rim, between the ridges."""
+    span = math.radians(SPAN - 15)
+    for i in range(n):
+        th_ = -span + (i + 0.5) / n * 2 * span
+        fx, fz = 0.965 * math.sin(th_), 0.965 * math.cos(th_)
+        p = lobe_point(sign, fx, fz, ry)
+        nrm = np.array([p[0] / RX ** 2, p[1] / ry ** 2, (p[2] - RZ) / RZ ** 2])
+        nrm /= np.linalg.norm(nrm)
+        sphere(B, m_gland, to_world(p + nrm * 0.006), 0.016 + 0.005 * (i % 2), jw, lambda q: (0.4, 0.5),
+               segs=6, rings=4)
+
+
+def build_drool(B, m_drool, ju, jl, up_w, lo_w, ry_up, ry_lo, n=24):
+    """Strands of drool hanging between the lobes: each end on one lobe's inside, the strand between them skinned to
+    both, so it stretches as the trap opens and folds away as it shuts."""
+    (iu, il) = (list(ju)[0], list(jl)[0])
+    for (rr_u, th_u, rr_l, th_l, r, sag) in ((0.72, 2.15, 0.78, 2.3, 0.012, 0.07), (0.68, -2.2, 0.74, -2.05, 0.01, 0.06),
+                                             (0.8, 1.75, 0.86, 1.62, 0.008, 0.05)):
+        a = up_w(inner_point(1, ry_up, rr_u, th_u))
+        b = lo_w(inner_point(-1, ry_lo, rr_l, th_l))
+        pts, radii, jws = [], [], []
+        for i in range(n + 1):
+            s = i / n
+            q = a + (b - a) * s + np.array([0, -0.4, 1.0]) * sag * math.sin(math.pi * s) \
+                + np.array([1.0, 0, 0]) * 0.012 * math.sin(3 * math.pi * s)
+            w = smooth01((s - 0.1) / 0.8)
+            pts.append(q)
+            # thick where it clings, a thread in the middle with a drop hanging on it
+            drop = math.exp(-((s - 0.62) / 0.07) ** 2)
+            radii.append(r * (1.4 - 0.9 * math.sin(math.pi * s) + 1.6 * drop))
+            jws.append({iu: 1 - w, il: w})
+        tube_along(B, m_drool, pts, radii, jws, lambda i, ang: (0.6, 0.5), sides=5, up_hint=(1.0, 0, 0))
 
 
 def build_spines(B, ry, m_spine, jw, to_world):
-    """The crest of green spines on the upper lobe (the drawing's crown), swept back a little."""
+    """The crest of green spines on the upper lobe (the drawing's crown), swept back a little, set on the ridges."""
     rows = [(0.15, [-0.78, -0.5, -0.2, 0.12, 0.42, 0.7], 1.0), (0.55, [-0.62, -0.05, 0.55], 0.75),
             (-0.35, [-0.55, 0.0, 0.5], 0.8)]
     for fz, fxs, size in rows:
@@ -393,10 +656,32 @@ def build_spines(B, ry, m_spine, jw, to_world):
             n /= np.linalg.norm(n)
             axis = n + np.array([0.0, 0.5, -0.25])
             L = (0.2 + 0.07 * ((j * 3) % 3) / 2) * size
-            pw = to_world(p)
+            pw = to_world(p - n * 0.02)
             tw = to_world(p + axis / np.linalg.norm(axis) * L)
             cone(B, m_spine, pw, tw - pw, 0.055 * size, np.linalg.norm(tw - pw), jw, sides=5, twist=j,
                  u_side=0.375, u_tip=0.875)
+
+
+def build_trap(B, ctx, up_w, lo_w, ju, jl, main=True):
+    """Both lobes with everything on them. `main`: the big trap (finer, with the spines, drool and trigger hairs);
+    otherwise a lesser trap on a vine (coarser, fewer parts)."""
+    m_lip, m_gland = ctx.get('m_lip'), ctx.get('m_gland')
+    na, nr = (96, 16) if main else (56, 10)
+    build_lobe(B, 1, RY_UP, ctx['m_up'], UPPER_SRC, ctx['up_tex'], ctx['m_maw'], ju, up_w, na, nr)
+    build_lobe(B, -1, RY_LO, ctx['m_lo'], LOWER_SRC, ctx['lo_tex'], ctx['m_maw'], jl, lo_w, na, nr)
+    build_teeth(B, 1, RY_UP, TEETH_UP if main else 9, ctx['m_tooth'], ju, up_w, 0.0, 10 if main else 0)
+    build_teeth(B, -1, RY_LO, TEETH_LO if main else 8, ctx['m_tooth'], jl, lo_w, 0.5, 9 if main else 0)
+    if m_lip is not None:
+        build_lip(B, 1, m_lip, ju, up_w, 80 if main else 40)
+        build_lip(B, -1, m_lip, jl, lo_w, 80 if main else 40)
+    if m_gland is not None:
+        build_inside(B, 1, RY_UP, m_gland, ctx['m_tooth'], ju, up_w, 3, 11 if main else 4, 3 if main else 0)
+        build_inside(B, -1, RY_LO, m_gland, ctx['m_tooth'], jl, lo_w, 4, 10 if main else 3, 2 if main else 0)
+        if main:
+            build_beads(B, 1, RY_UP, m_gland, ju, up_w)
+            build_beads(B, -1, RY_LO, m_gland, jl, lo_w, 7)
+    if main and ctx.get('m_drool') is not None:
+        build_drool(B, ctx['m_drool'], ju, jl, up_w, lo_w, RY_UP, RY_LO)
 
 
 # ===================================================================== leaves, moss, lesser traps
@@ -477,10 +762,7 @@ def mini_trap(B, ctx, tip, d, scale, jw, open_deg=22.0, jw_lo=None):
         R = rotx(op)
         return lambda p: base + M @ (scale * (R @ (np.asarray(p, float) - np.array([0, 0, 0.0]))))
     up_w, lo_w = fn(-open_deg), fn(open_deg)
-    build_lobe(B, 1, RY_UP, ctx['m_up'], UPPER_SRC, ctx['up_tex'], ctx['m_maw'], jw, up_w)
-    build_lobe(B, -1, RY_LO, ctx['m_lo'], LOWER_SRC, ctx['lo_tex'], ctx['m_maw'], jw_lo or jw, lo_w)
-    build_teeth(B, 1, RY_UP, 9, ctx['m_tooth'], jw, up_w, 0.0)
-    build_teeth(B, -1, RY_LO, 8, ctx['m_tooth'], jw_lo or jw, lo_w, 0.5)
+    build_trap(B, ctx, up_w, lo_w, jw, jw_lo or jw, main=False)
 
 
 
@@ -488,14 +770,21 @@ def mini_trap(B, ctx, tip, d, scale, jw, open_deg=22.0, jw_lo=None):
 def vine_lasher(extra=None):
     """`extra(B, J, ctx)`: adds parts before the mesh is bound (vine_concepts.py)."""
     a = load_frame()
-    up_tex = skin_texture(a, UPPER_SRC)
-    lo_tex = skin_texture(a, LOWER_SRC)
+    up_tex = blush(skin_texture(a, UPPER_SRC), rim_at_bottom=True)
+    lo_tex = blush(skin_texture(a, LOWER_SRC), rim_at_bottom=False)
     maw = maw_texture(a)
     m_up = Material('lasher_upper', tex=up_tex)
     m_lo = Material('lasher_lower', tex=lo_tex)
     m_maw = Material('lasher_maw', tex=maw, emissive=(MAW_GLOW,) * 3, emissive_tex=True, rough=0.6)
     m_maw.emissive_img = glow_texture(maw)
-    m_tooth = Material('tooth', tex=solid_texture(['7d735f', '9f947f', 'c8bb9d', 'e0d6bd', 'e0d6bd', 'c8bb9d']))
+    m_tooth = Material('tooth', tex=solid_texture(['501c2f', '7d735f', '9f947f', 'c8bb9d', 'e0d6bd', 'f0e8d0']))
+    m_lip = Material('lip', tex=solid_texture(['3e4318', '616328', '5a2a2a', '75303f', '99454f', 'b8707a', 'c98a8a']),
+                     rough=0.5)
+    m_gland = Material('gland', tex=solid_texture(['75303f', '99454f', 'c05a6c', 'd8707f']), emissive=(0.55,) * 3,
+                       emissive_tex=True, rough=0.4)
+    m_drool = Material('drool', tex=solid_texture(['c98a8a', 'e8b8b8', 'f4dada']), emissive=(0.35,) * 3,
+                       emissive_tex=True, rough=0.2)
+    m_throat = Material('throat', tex=solid_texture(['05020a', '12060c', '2a0c18', '501c2f']), rough=0.8)
     m_spine = Material('spine', tex=solid_texture(['3e4318', '616328', '848338', 'a7a348']))
     m_stalk = Material('stalk', tex=bark_texture(7))
     m_leg = Material('root_leg', tex=bark_texture(9, tip='1c1718'))
@@ -577,15 +866,26 @@ def vine_lasher(extra=None):
         return lambda p: H + R @ np.asarray(p, float)
     up_w, lo_w = world_fn(-REST_OPEN), world_fn(REST_OPEN)
     ju, jl = {J['Upper']: 1.0}, {J['Lower']: 1.0}
-    build_lobe(B, 1, RY_UP, m_up, UPPER_SRC, up_tex, m_maw, ju, up_w)
-    build_lobe(B, -1, RY_LO, m_lo, LOWER_SRC, lo_tex, m_maw, jl, lo_w)
-    build_teeth(B, 1, RY_UP, TEETH_UP, m_tooth, ju, up_w, 0.0)
-    build_teeth(B, -1, RY_LO, TEETH_LO, m_tooth, jl, lo_w, 0.5)
+    ctx_trap = dict(m_up=m_up, m_lo=m_lo, up_tex=up_tex, lo_tex=lo_tex, m_maw=m_maw, m_tooth=m_tooth, m_lip=m_lip,
+                    m_gland=m_gland, m_drool=m_drool)
+    build_trap(B, ctx_trap, up_w, lo_w, ju, jl, main=True)
     build_spines(B, RY_UP, m_spine, ju, up_w)
-    # the hinge: a knot of stalk where the lobes meet it
+    # the throat at the hinge, between the lobes: a dark hole in a glowing ring of flesh, on the Head (it stays put as
+    # the lobes open round it); behind it a knot of stalk where the lobes meet it
     jh = {J['Head']: 1.0}
-    sphere(B, m_stalk, H + pitch @ np.array([0, -0.06, -0.1]), 0.11, jh, lambda p: (0.2, 0.5), segs=10, rings=6,
-           squash=(1.3, 1.0, 0.9))
+    hw = lambda q: H + pitch @ np.asarray(q, float)
+    sphere(B, m_maw, hw((0, 0.0, 0.05)), 0.13, jh, lambda q: (0.5, 0.82), segs=14, rings=8, squash=(1.7, 0.5, 0.8))
+    sphere(B, m_throat, hw((0, 0.0, 0.1)), 0.09, jh, lambda q: (0.2 + 0.25 * (q[1] < H[1]), 0.5), segs=12, rings=7,
+           squash=(1.55, 0.42, 0.6))
+    sphere(B, m_stalk, hw((0, -0.04, -0.13)), 0.12, jh, lambda q: (0.2, 0.5), segs=10, rings=6, squash=(1.4, 1.0, 0.9))
+    # a collar of sepals cupping the back of the trap
+    m_sepal = Material('sepal', tex=leaf_texture(base=('2e3620', '3e4318', '515122', '616328', '75303f'),
+                                                 rib='99454f', seed=7), double=True)
+    for dx, dy, length in ((0.85, 0.35, 0.5), (-0.85, 0.35, 0.5), (0.8, -0.35, 0.42), (-0.8, -0.35, 0.42),
+                           (0.0, 0.75, 0.55), (0.35, 0.65, 0.4), (-0.35, 0.65, 0.4)):
+        out = pitch @ np.array([dx, dy, -0.55])
+        leaf(B, m_sepal, hw((dx * 0.08, dy * 0.08, -0.1)), out, length, 0.13, jh, lift=0.15, droop=0.45, curl=0.2,
+             up=pitch @ np.array([0, 0, 1.0]), frill=0.2)
 
     # ---- the stalk, with thorns
     sj = [J[nd.name] for nd in stalk]
@@ -636,7 +936,6 @@ def vine_lasher(extra=None):
     m_moss = Material('moss', tex=solid_texture(['3e4318', '515122', '616328', '80853e']))
     m_vine = Material('whip_vine', tex=bark_texture(11))
     m_thorn = Material('thorn', tex=solid_texture(['3a2c22', '5a4632', 'c8bb9d', 'e0d6bd']))
-    ctx_trap = dict(m_up=m_up, m_lo=m_lo, up_tex=up_tex, lo_tex=lo_tex, m_maw=m_maw, m_tooth=m_tooth)
     vsegs = [k / (VINE_N - 1) for k in range(VINE_N - 1)]
     for v, (base, d) in enumerate(vine_dirs):
         chain = [J['W%d_%d' % (v, k)] for k in range(VINE_N)]

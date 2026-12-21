@@ -9,6 +9,7 @@ extends SceneTree
 ##   dash out:  a dash out of the swept area is an exit counter
 ##   reach:     the vines sweep to ~7 m, so a step back 6 m out doesn't clear it; running clean out early is safe
 ##   order:     high first works the same way round (slide, then jump)
+##   windows:   a jump up to 0.8 s early (still in the air) or just off the ground counts; a slide up to 0.6 s early
 ##   timing:    strike_in falls to the moment the edge reaches you
 ##   bite:      then it bites the floor: Exposed, stuck (longer while held), then rips free
 ## Prints one PASS/FAIL line per check.
@@ -228,6 +229,46 @@ func _cases() -> void:
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_p.global_position += _fwd() * 3.0
 	_e.state_machine.transition_to("EnemyKite")
+	# timing (Drayton, Dec 20 2026: the jump and slide dodges didn't register consistently): an early jump still
+	# in the air, a jump just off the ground and a slide still under the high line all count; a crouch long after
+	# its slide is safe but gives nothing
+	for c in [[0.6, 1.0, "early jump (0.6 s), high in the air"], [0.15, 0.58, "late jump (0.15 s), just clear"]]:
+		hp0 = _start(2.0)
+		_run(t_low + sweep * 0.5 - 0.1)
+		_move("jump")
+		_m._last_move_ago = c[0]                     # the test's clock doesn't run between steps: set the age
+		_p.global_position.y += c[1]
+		_run(t_low + sweep)
+		_p.global_position.y -= c[1]
+		_check(c[2] + ": a counter", _p.health_component.health == hp0 and _m._counter_kind == "jump",
+				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
+		_e.state_machine.transition_to("EnemyKite")
+	for c in [[0.5, "jump", "early slide (0.5 s), still under: a counter"], [1.0, "", "crouching long after a slide: safe, no counter"]]:
+		hp0 = _start(2.0, true)
+		_run(t_low + sweep * 0.5 - 0.1)
+		_move("slide")
+		_m._last_move_ago = c[0]
+		_run(t_low + sweep)
+		var want: String = "slide" if c[1] != "" else ""
+		_check("high sweep, " + c[2], _p.health_component.health == hp0 and _m._counter_kind == want,
+				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
+		_p._set_low(false)
+		_e.state_machine.transition_to("EnemyKite")
+	# another storey (Codex review, Dec 2026): 8 m above it a jump earned the low sweep's counter, and 8 m below
+	# a slide counted as ducking the high one; neither is in its reach, so no hit, no counter, no strike_in
+	for c in [[8.0, false, "jump", "8 m above, jumping the low sweep"], [-8.0, true, "slide", "8 m below, sliding at the high sweep"]]:
+		hp0 = _start(2.0, c[1])
+		_p.global_position.y += c[0]
+		_run(t_low - 0.2)
+		var si_far: float = _e.strike_in
+		_run(t_low + sweep * 0.5 - 0.1)
+		_move(c[2])
+		_run(t_low + sweep)
+		_p.global_position.y -= c[0]
+		_check(c[3] + ": not in reach", _p.health_component.health == hp0 and _m._counter_kind == "" and si_far > 50.0,
+				"damage %.1f counter '%s' strike_in %.2f" % [hp0 - _p.health_component.health, _m._counter_kind, si_far])
+		_p._set_low(false)
+		_e.state_machine.transition_to("EnemyKite")
 	# high first: slide under the first sweep, then jump the low one
 	hp0 = _start(2.0, true)
 	_run(t_low + sweep * 0.5 - 0.15)

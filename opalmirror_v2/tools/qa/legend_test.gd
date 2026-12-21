@@ -511,7 +511,15 @@ func _infusions_zones(game, p) -> void:
 	p._dash_t = 0.0
 	_check("Cinder Step: dashing through a burning enemy makes its burn 50% stronger", absf(cs.status.burn_dps - 22.5) < 0.01
 			and cs.status.burn_t >= 3.0, "%.1f/s" % cs.status.burn_dps)
-	cs.global_position += Vector3(0, 0, -50)
+	# Codex review, Dec 2026: not through floors: 8 m below you at the same spot, its burn stays as it was
+	cs.global_position += Vector3(0, -8, 0)
+	var dps_before: float = cs.status.burn_dps
+	p.legend._cinder.clear()
+	p._dash_t = 0.2
+	p.legend.tick(0.0)
+	p._dash_t = 0.0
+	_check("Cinder Step: not through a floor (8 m below)", absf(cs.status.burn_dps - dps_before) < 0.01, "%.1f/s" % cs.status.burn_dps)
+	cs.global_position += Vector3(0, 8, -50)
 	_reset(game)
 
 

@@ -24,7 +24,11 @@ const BITE_GAP := 0.15           # second sweep's end to the jaws in the soil (v
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
 const REACH := 7.0               # the low vine's head reaches ~6.7 m from the middle; plus your width
 const HIGH_REACH := 6.4          # the high one rises first, so reaches ~6.1 m
-const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (AbSandSweep's)
+const CLEAR_HEIGHT := 0.45       # feet this high clear the low sweep (the Sentry ring's): a jump is over it from
+                                 # 0.12 s to 0.82 s after take-off
+const JUMP_WINDOW := 0.8         # a jump up to this long before the sweep reaches you counts (Shockwave, SandWave)
+const SLIDE_WINDOW := 0.6        # a slide up to this long before the high sweep counts while it keeps you under it
+                                 # (a slide lasts Player.SLIDE_MAX_TIME 0.5 s)
 const HIGH_Y := 1.6              # the high sweep's line above the Lasher's feet (the Toad's tongue height)
 const STUCK := 2.0               # stuck in the floor, Exposed
 const STUCK_MAX := 4.0           # a hold keeps it there, up to this long in all
@@ -221,7 +225,18 @@ func _bearing(pos: Vector3) -> float:
 	return _dir.signed_angle_to(rel, Vector3.UP)
 
 
+## Only on this storey: feet from 1 m below its floor to LEVEL_UP above it (a double jump's height),
+## so the area, strike_in, the dodges and the hit all ignore a player on another level (Codex review,
+## Dec 2026: a jump 8 m above it earned a counter). `pos` is a player position (capsule centre).
+const LEVEL_UP := 2.5
+func _level_ok(pos: Vector3) -> bool:
+	var gap := pos.y - Player.FEET - enemy.floor_point().y
+	return gap > -1.0 and gap < LEVEL_UP
+
+
 func _in_area(pos: Vector3) -> bool:
+	if not _level_ok(pos):
+		return false
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
 	var reach := HIGH_REACH if _high_now() else REACH
@@ -279,7 +294,9 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 func _low_contact(p: Player) -> void:
 	var gap := enemy.height_gap()
 	if gap >= CLEAR_HEIGHT:
-		p.melee.try_dodge(["jump"])                      # jumped it on time: a counter
+		# over it from a jump: a counter. Judged like the Sentry's ring (Drayton, Dec 20 2026: the jump dodge wasn't
+		# registering consistently; with DODGE_TIME and 0.55 m only a jump 0.14-0.35 s before the sweep counted)
+		p.melee.try_dodge(["jump"], JUMP_WINDOW)
 	elif gap > -1.0 and enemy.can_see_player():
 		if Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, KNOCK_LOW, []):
 			p.add_shake(0.3)
@@ -290,7 +307,9 @@ func _high_contact(p: Player) -> void:
 	var half := (body.shape as CapsuleShape3D).height * 0.5
 	var line := enemy.global_position.y + HIGH_Y
 	if body.global_position.y + half < line - 0.05:
-		p.melee.try_dodge(["slide"])                     # slid or crouched under it on time: a counter
+		# slid or crouched under it: a counter if it was a slide within SLIDE_WINDOW (Drayton, Dec 20 2026: with
+		# DODGE_TIME a slide started early kept you safe under it but gave no counter)
+		p.melee.try_dodge(["slide"], SLIDE_WINDOW)
 		return
 	if body.global_position.y - half > line + 0.1:
 		return                                           # over it

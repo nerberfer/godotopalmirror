@@ -2,6 +2,7 @@ extends SceneTree
 ## The Geodeback boss's shell phase in game, scripted: armoured, shut in its shell, a plate breaking (the spin and its
 ## ring), most of the shell gone, the flip, on its back (Exposed, the boss bar gold) and righting itself. The player
 ## stands QA_DIST m away (default 5) looking at it (QA_PIT=1: in the sandbox's boss pit). Shots go to QA_OUT (default /tmp/boss_shots/).
+## QA_RINGS=1 instead breaks three plates and shoots each ring's wind-up (early, late) and the ring on its way.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 -s tools/qa/boss_shot.gd
 var _f := 0
 var _game = null
@@ -18,6 +19,7 @@ func _physics_process(_delta: float) -> bool:
 	if _game == null:
 		return false
 	if _f == 3:
+		Engine.max_physics_steps_per_frame = 1     # (in step with drawing: a slow renderer otherwise shoots frames late)
 		_out = OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/boss_shots/"
 		DirAccess.make_dir_recursive_absolute(_out)
 		_game.start_sandbox()
@@ -41,22 +43,44 @@ func _physics_process(_delta: float) -> bool:
 	if _e == null:
 		_e = get_first_node_in_group("Enemy")
 		_e.state_machine.on_child_transitioned(_e.state_machine.current_state, "EnemyChase")   # (the bar comes up)
-		_shots = {100: "01_armoured", 150: "02_shell", 175: "03_spin", 200: "04_ring", 240: "05_rest"}
-		_break_at[165] = true
-		for k in 6:
-			_break_at[260 + k * 100] = true
-		_shots[790] = "06_one_left"
-		_break_at[810] = true
-		_shots[835] = "07_flip_air"
-		_shots[865] = "08_landed"
-		_shots[950] = "09_on_its_back"
-		_shots[1050] = "10_on_its_back_b"
-		_shots[1290] = "11_righting"
-		_shots[1345] = "12_back_up"
+		if OS.get_environment("QA_RINGS") != "":
+			for k in 3:
+				_break_at[165 + k * 240] = true
+			_shots = {100: "00_face"}
+			_p.set_physics_process(false)            # (held where it stands: the rings would knock it about)
+		else:
+			_shots = {100: "01_armoured", 150: "02_shell", 175: "03_spin", 200: "04_ring", 240: "05_rest"}
+			_break_at[165] = true
+			for k in 6:
+				_break_at[260 + k * 100] = true
+		if OS.get_environment("QA_RINGS") != "":
+			pass
+		else:
+			_shots[790] = "06_one_left"
+			_break_at[810] = true
+			_shots[835] = "07_flip_air"
+			_shots[865] = "08_landed"
+			_shots[950] = "09_on_its_back"
+			_shots[1050] = "10_on_its_back_b"
+			_shots[1290] = "11_righting"
+			_shots[1345] = "12_back_up"
 	if _f == 120:
 		_e.state_machine.on_child_transitioned(_e.state_machine.current_state, "ShellPhase")
-	if _break_at.has(_f) and _e.plate_shell:
+	if _break_at.has(_f) and _e.plate_shell and OS.get_environment("QA_RINGS") != "":
+		var ps = _e.plate_shell                         # (break an intact plate: a knocked-about player may face a bare one)
+		var i: int = ps.nearest_intact()
+		ps.hp[i] = 1.0
+		ps._break(i, ps.plate_point(i), Vector3.FORWARD)
+	elif _break_at.has(_f) and _e.plate_shell:
 		_e.take_hit(Attack.new(1.0e5, _p, 0.0))
+	if _break_at.has(_f) and _e.plate_shell:
+		if OS.get_environment("QA_RINGS") != "":
+			var ph = _e.state_machine.get_node("ShellPhase")
+			var at := int(ph._ring_at * 60.0)
+			var nm: String = ["low", "high", "wall"][ph._kind]
+			_shots[_f + 30] = "%d_%s_a_early" % [_f, nm]
+			_shots[_f + at - 6] = "%d_%s_b_late" % [_f, nm]
+			_shots[_f + at + 9] = "%d_%s_c_ring" % [_f, nm]
 	var dist := float(OS.get_environment("QA_DIST")) if OS.get_environment("QA_DIST") != "" else 5.0
 	var away: Vector3 = _p.global_position - _e.global_position
 	away.y = 0.0
@@ -71,7 +95,7 @@ func _physics_process(_delta: float) -> bool:
 	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 	if _shots.has(_f):
 		_shot(_shots[_f])
-	if _f > 1360:
+	if _f > 1360 or (_f > 820 and OS.get_environment("QA_RINGS") != ""):
 		quit(0)
 		return true
 	return false

@@ -13,11 +13,14 @@ extends Node
 ## The Geodeback boss (`geodeback_boss.tscn`, Drayton: "this one can use the plates to make sure the player
 ## understands the importance of long combos building to high multipliers") uses the other three, set by
 ## `AbShellPhase`:
-##   ARMOUR  out of its shell (and while it spins): every hit clinks off, the plates take nothing, the body nothing.
-##           The hit still counts as a landed link for the string (MeleeCombo treats a struck enemy as hit).
+##   ARMOUR  out of its shell (and while it spins): a hit on a plate clinks off, the plates take nothing, the body
+##           nothing. The hit still counts as a landed link for the string (MeleeCombo treats a struck enemy as hit).
 ##   SHELL   shut in its shell: hits on an intact plate wear it down, and at `plate_share` of max health it breaks
-##           off (`plate_broken`); a bare side clinks (the body is invulnerable). Plates break on damage, so a
-##           higher string multiplier breaks them faster.
+##           off (`plate_broken`). Plates break on damage, so a higher string multiplier breaks them faster.
+##   In both, a bare side (a broken plate's glowing heart) takes HEART_CHIP of the hit, with "BREAK EVERY PLATE" now
+##   and then (Drayton, Dec 20 2026: it was unclear that the purple spots only open up once the whole shell is broken;
+##   a hit there now does a little, much reduced, instead of nothing). Broken plates stay broken until it has flipped
+##   (AbShellPhase).
 ##   OPEN    flipped on its back: nothing is absorbed, the body takes the hit.
 ## Damage over time (burn, poison, siphon) doesn't come through take_hit, so it isn't stopped by the plates.
 
@@ -35,11 +38,14 @@ const STONE := Color(0.53, 0.47, 0.42)
 const HEART := Color(0.78, 0.55, 1.0)
 const NUM_COLOR := Color(0.74, 0.68, 0.62)
 const CLINK_TEXT_GAP := 1.6      # s between "ARMOURED" popups
+const HEART_CHIP := 0.12         # a hit on the bare heart while it is still shelled does this much
+const HINT_GAP := 3.0            # s between "BREAK EVERY PLATE" popups
 
 var hp: Array[float] = []
 var enemy: Enemy
 var _skel: Skeleton3D
 var _clink_t := 0.0
+var _hint_t := 0.0
 
 
 func _ready() -> void:
@@ -64,6 +70,7 @@ func _part(nm: String) -> Node3D:
 
 func _process(delta: float) -> void:
 	_clink_t -= delta
+	_hint_t -= delta
 	if mode == Mode.PLATES:
 		guard()
 
@@ -187,8 +194,11 @@ func absorb(attack: Attack) -> bool:
 	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 	if mode == Mode.PLATES and not intact(i):
 		return false                     # its bare side: the body takes it
-	if mode == Mode.ARMOUR or not intact(i):
-		_clink(at if intact(i) else enemy.center(), away)
+	if not intact(i):
+		_chip(attack)                    # the bare heart while still shelled: a little gets through
+		return false
+	if mode == Mode.ARMOUR:
+		_clink(at, away)
 		return true
 	hp[i] -= attack.damage
 	var lvl := enemy.get_parent()
@@ -206,6 +216,19 @@ func absorb(attack: Attack) -> bool:
 	else:
 		_break(i, at, -away)
 	return true
+
+
+## A hit on the bare heart before the whole shell is broken: HEART_CHIP of it reaches the body, the crystals ring
+## dully, and now and then "BREAK EVERY PLATE" says why so little.
+func _chip(attack: Attack) -> void:
+	attack.damage *= HEART_CHIP
+	var lvl := enemy.get_parent()
+	var at := enemy.center()
+	FX.burst(lvl, at, HEART, 4, 2.0, 0.08)
+	Sfx.play_at("hit_crystal", at, -6.0, 0.6)
+	if _hint_t <= 0.0:
+		_hint_t = HINT_GAP
+		DamageNumber.spawn(lvl, at + Vector3.UP * 0.9, "BREAK EVERY PLATE", HEART)
 
 
 ## A hit that does nothing: sparks and grit kick back off the stone, a dull clank, and now and then "ARMOURED".

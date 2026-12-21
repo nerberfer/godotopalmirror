@@ -7,11 +7,13 @@ Writes geodeback.glb (default: assets/models/enemies/). Colours are the old spri
 ~2.6 m across the shell and ~2.8 m tall to the crystal tips (the scene scales it by 0.85).
 
 Built from parts:
-    Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): neck, four
-                  elephantine legs with toes, a stub of a tail. Scaled skin in the drawing's greens, toes in its horn.
-    Face          the head on a finer grid (face_volume): skull, jowls and throat, a dark horn beak sheath with a hook,
-                  scowling stone brows, eye sockets and nostrils (on Head; the throat under the beak's edge on Jaw)
-    JawMesh       the lower beak, on Jaw (never name a mesh like a bone: it takes the bone's place in the skin)
+    Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): a long S-curved neck
+                  with vertebra knobs and sinews, four elephantine legs with toes, a stub of a tail. Scaled skin in the
+                  drawing's greens, toes in its horn; the neck out of the shell is grey, veined violet.
+    Face          the head on a finer grid (face_volume; Drayton, Dec 20 2026, picked the "crystal-ridden husk" head on
+                  today's body): a bare bone skull, long snout ending in a hooked beak, crown ridge, cheekbones, deep
+                  dark eye sockets with pinpoint glints and dark nostril holes (on Head)
+    JawMesh       the hanging lower jaw with its rami, on Jaw (never name a mesh like a bone: it takes the bone's place)
     Core          the heart: the shell's dome under the plates, violet and glowing, so it shows in the cracks
     Plate0..7Mesh the plates (Drayton: "i want the player to have to hit the plates to expose and deal damage to the
                   actual enemy"): a Voronoi split of the dome into ~50 plates, lifted and shrunk so the cracks glow,
@@ -21,13 +23,14 @@ Built from parts:
                   them only once that wedge breaks, and grows them out by scaling the bone
     Geode         the crater on top: a dark violet bowl that glows from inside
     Crystal0..8   the amethyst points standing out of it, each on its own bone so they can flare, shiver and sink
-    HeadBits      the two crystal horns on the brow and the glowing pink eyes with slit pupils, on the head bone
+    HeadBits      the pinpoint eyes deep in the sockets, the upper bone teeth and three amethyst points breaking out of
+                  the back of the skull, on Head; JawBits the lower teeth, on Jaw
 All are skinned to one skeleton:
     Body                where the shell is and how it leans (everything but the feet hangs off it)
       Shell             the shell itself (it squashes and lifts on its own when the legs push)
         Crystal0..8
         Plate0..7       never keyed by a clip, so the game can pose them
-      Neck > Head > Jaw the neck pulls into the shell when it withdraws; the jaw is the lower beak
+      Neck > Neck2 > Head > Jaw   the neck pulls into the shell when it withdraws; Neck2 is its upper bend
       HipFR, HipFL, HipBR, HipBL    the top of each leg
       Tail
     FootFR, FootFL, FootBR, FootBL  the feet, under the root, so they stay planted while the body moves over them
@@ -65,9 +68,11 @@ STONE = [hexc(c) for c in ('342f3d', '4f474c', '6b5e5a', '867669', 'a28e78')]   
 CRACK = hexc('18182f')
 SKIN = [hexc(c) for c in ('102033', '283840', '3f514e', '576a5c', '6e836a', '869c78')]
 HORN = [hexc(c) for c in ('726558', '988870', 'beab88')]
-BEAK_HORN = [hexc(c) for c in ('231c1c', '3d322d', '5e4e42', '857160')]   # the beak: dark horn, paler to the edge
 AMETHYST = [hexc(c) for c in ('180b25', '28123c', '4c3573', '775c94', 'a183b5', 'f6d2f7')]
-EYE_PINK = hexc('ec96ff')
+EYE_PINK = hexc('f6c8ff')
+BONE = [hexc(c) for c in ('2a2628', '4e474a', '7a7072', 'a39a96')]   # ash-grey bone: warm light turned the first, paler one peach
+ASH = [hexc(c) for c in ('2e2a2c', '48403f', '645a55', '7e726a')]         # the neck: ashen skin, violet veins
+VEIN = hexc('3b1450')
 
 # ---- the body, in metres
 SHELL_C = np.array([0.0, 1.28, -0.12])     # the dome's middle
@@ -77,18 +82,37 @@ GEODE_DIR = np.array([0.0, 0.86, 0.36])    # where the geode opens: on top, tipp
 GEODE_R = 0.62                             # its rim's radius
 CRYSTALS = 9
 PLATES = 8                     # plate wedges round the shell, each on its own bone
-NECK = ((0.0, 0.98, 0.55), (0.0, 0.9, 1.12))
 # the face (Drayton, Dec 20 2026: "the geodeback face needs work"; it was an egg with a cone for a beak and two pale
 # dots): a broad, heavy snapping-turtle head, wrapped on its own finer grid (`face_volume`)
-SKULL_C = np.array([0.0, 0.9, 1.32])
-SKULL_R = np.array([0.33, 0.27, 0.34])
-TOMIUM_Y = 0.645                               # the beak's cutting edge, where the upper and lower beak meet
-JAW_HINGE = np.array([0.0, 0.72, 1.3])
-EYES = [np.array([s * 0.2, 0.93, 1.535]) for s in (1, -1)]      # deep under the brows, looking forward
-EYE_R = 0.058
-NOSTRILS = [np.array([s * 0.048, 0.895, 1.745]) for s in (1, -1)]
-HORNS = [(np.array([s * 0.15, 1.1, 1.36]), np.array([s * 0.35, 0.9, -0.15])) for s in (1, -1)]   # base, lean
-# legs: hip (under the shell's rim), foot (on the floor), thickness at the hip and at the foot
+# the head (Drayton, Dec 20 2026: the tortoise felt "very out of theme with the game and a bit childish. i want it to
+# be terrifying"; of three directions he picked the crystal-ridden husk's head, "but use the current body design"):
+# a bare skull on a long sinewy neck that climbs out of the shell and hangs the skull at your eye height, tipped
+# down at you like a vulture's; the jaw hangs open, empty sockets with a violet pinpoint deep in each, crystals
+# pushing out of the back of the skull. The skull is modelled level (the *0 points, as in the blockout) and then
+# carried to its place by `head_xf`: turned HEAD_PITCH snout-down about HEAD_AT0 and moved to HEAD_AT.
+NECK_PTS = [np.array(p_) for p_ in ((0.0, 0.98, 0.55), (0.0, 1.1, 1.35), (0.0, 1.46, 1.95), (0.0, 1.6, 2.36))]
+NECK_RAD = (0.26, 0.2, 0.15, 0.14)
+NECK2_AT = NECK_PTS[1]                         # the neck's middle bone, so it bends in an S
+HEAD_AT0 = np.array([0.0, 0.9, 1.98])          # the back of the skull as modelled
+HEAD_AT = np.array([0.0, 1.58, 2.38])          # the Head bone: the back of the skull, where it is
+HEAD_PITCH = 30.0                              # degrees the skull is tipped snout-down
+SKULL_C0 = np.array([0.0, 0.84, 2.2])
+SKULL_R = np.array([0.36, 0.3, 0.42])
+SOCKETS0 = [np.array([s * 0.2, 0.92, 2.42]) for s in (1, -1)]
+NOSTRILS0 = [np.array([s * 0.05, 0.76, 2.86]) for s in (1, -1)]
+_HR = np.array([[1, 0, 0], [0, math.cos(math.radians(HEAD_PITCH)), -math.sin(math.radians(HEAD_PITCH))],
+                [0, math.sin(math.radians(HEAD_PITCH)), math.cos(math.radians(HEAD_PITCH))]])
+
+
+def head_xf(p, vec=False):
+    """A point (or, vec=True, a direction) of the level skull as modelled, carried to where the skull is."""
+    p = np.asarray(p, float)
+    return p @ _HR.T if vec else (p - HEAD_AT0) @ _HR.T + HEAD_AT
+
+
+JAW_HINGE = head_xf([0.0, 0.66, 2.08])
+EYES = [head_xf([s * 0.172, 0.915, 2.335]) for s in (1, -1)]   # the pinpoints, deep in the sockets
+EYE_R = 0.04
 LEGS = {
     'FR': ((0.9, 0.98, 0.62), (1.08, 0.0, 0.82), 0.3, 0.34),
     'FL': ((-0.9, 0.98, 0.62), (-1.08, 0.0, 0.82), 0.3, 0.34),
@@ -285,6 +309,23 @@ def crystal_tex():
     return col + (c[5] - col) * np.clip(gl, 0, 1)[..., None]
 
 
+def bone_tex(seed=5, size=64):
+    """The skull: old bone, mottled and stained, with hairline cracks."""
+    t = 0.3 + 0.55 * smooth_noise(size, size, 3, 3, seed, 3)
+    col = palette_map(t, BONE)
+    cr = crack_mask(size, 6, seed + 2)
+    return col * (1 - 0.6 * cr)[..., None]
+
+
+def veined_tex(seed=7, size=64):
+    """The neck: ashen skin with dark violet veins running through it (the geode in its blood)."""
+    t = 0.15 + 0.6 * smooth_noise(size, size, 4, 4, seed, 3)
+    col = palette_map(t, ASH)
+    v = smooth_noise(size, size, 5, 5, seed + 1, 2)
+    line = 1 - sstep(np.abs(v - 0.5), 0.0, 0.035)
+    return col + (np.array(VEIN, float) - col) * (0.85 * line)[..., None]
+
+
 def eye_tex():
     """The glowing eye: hot pink fading to a deeper rim."""
     h = w = 16
@@ -311,6 +352,13 @@ class Builder:
         return {m: len(g[0]) for m, g in self.mesh.groups.items()}
 
 
+def spike(mesh, mat, base, d, r, h, sides=4):
+    """A tooth or a broken point standing on `base` along `d`."""
+    m = at(basis_from_y(norm(np.asarray(d, float))), np.asarray(base, float))
+    mesh.lathe(mat, [(r, -0.03), (r * 0.62, h * 0.45), (r * 0.25, h * 0.8), (0.0, h)], sides, m, cap_bottom=True,
+               cap_top=False)
+
+
 def crystal(mesh, mat, base, d, r, length, twist):
     """A six-sided amethyst point standing on `base` along `d`."""
     m = at(basis_from_y(d) @ Ry(twist), base)
@@ -318,10 +366,35 @@ def crystal(mesh, mat, base, d, r, length, twist):
                cap_top=False)
 
 
+def neck_at(t):
+    """The point t (0 .. 1, by length) along the neck's centre line, and its radius."""
+    seg = [np.linalg.norm(NECK_PTS[i + 1] - NECK_PTS[i]) for i in range(len(NECK_PTS) - 1)]
+    d = t * sum(seg)
+    for i, L in enumerate(seg):
+        if d <= L or i == len(seg) - 1:
+            u = min(d / L, 1.0)
+            return NECK_PTS[i] * (1 - u) + NECK_PTS[i + 1] * u, NECK_RAD[i] * (1 - u) + NECK_RAD[i + 1] * u
+        d -= L
+
+
+def neck_param(q):
+    """How far along the neck (0 .. 1, by length) the point nearest q lies."""
+    seg = [np.linalg.norm(NECK_PTS[i + 1] - NECK_PTS[i]) for i in range(len(NECK_PTS) - 1)]
+    best, bt, acc = 1e9, 0.0, 0.0
+    for i, L in enumerate(seg):
+        a_, b_ = NECK_PTS[i], NECK_PTS[i + 1]
+        u = float(np.clip((q - a_) @ (b_ - a_) / (L * L), 0, 1))
+        d = np.linalg.norm(q - (a_ + u * (b_ - a_)))
+        if d < best:
+            best, bt = d, (acc + u * L) / sum(seg)
+        acc += L
+    return bt
+
+
 def flesh_volume():
     """Signed blob field of the flesh on a grid: > 0.5 inside. Returns (field, origin, per-part owner masks)."""
     lo = np.array([-1.5, -0.05, -2.1])
-    hi = np.array([1.5, 1.45, 2.0])
+    hi = np.array([1.5, 1.85, 2.6])
     n = np.ceil((hi - lo) / VOX).astype(int) + 1
     xs = [lo[i] + VOX * np.arange(n[i]) for i in range(3)]
     X, Y, Z = np.meshgrid(*xs, indexing='ij')
@@ -338,8 +411,19 @@ def flesh_volume():
         return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
 
     parts = {}
-    parts['neck'] = capsule(*NECK, 0.27, 0.24)
-    # (the head is its own finer mesh, `face_volume`; the neck reaches into it)
+    # the long neck (the head is its own finer mesh, `face_volume`; the neck reaches into it): an S of capsules, a
+    # row of vertebrae standing up along its top and sinews down its sides
+    neck = None
+    for i in range(len(NECK_PTS) - 1):
+        c_ = capsule(NECK_PTS[i], NECK_PTS[i + 1], NECK_RAD[i], NECK_RAD[i + 1])
+        neck = c_ if neck is None else np.maximum(neck, c_)
+    for t_ in np.linspace(0.12, 0.88, 7):
+        q, _ = neck_at(t_)
+        neck = np.maximum(neck, blob(q + [0, 0.15, 0], np.array([0.055, 0.065, 0.05])))
+        for sg in (1, -1):
+            q2, _ = neck_at(min(t_ + 0.1, 1.0))
+            neck = np.maximum(neck, capsule(q + [sg * 0.11, 0.0, 0], q2 + [sg * 0.1, -0.05, 0], 0.035, 0.03))
+    parts['neck'] = neck
     for k, (hip, foot, rh, rf) in LEGS.items():
         hip, foot = np.array(hip), np.array(foot)
         knee = hip * 0.45 + foot * 0.55 + np.array([np.sign(hip[0]) * 0.12, 0, 0])   # bowed out like the drawing
@@ -363,11 +447,11 @@ def flesh_volume():
 
 
 def face_volume(lower):
-    """The head on a finer grid (VOX_FACE), like flesh_volume: lower=False the head (skull, jowls, throat, the
-    horn sheath of the upper beak with its hook, the stone brows and crown, eye sockets and nostrils carved in);
-    lower=True the lower beak alone (on the Jaw bone, a mesh of its own so the mouth can open cleanly)."""
-    lo = np.array([-0.5, 0.36, 0.92])
-    hi = np.array([0.5, 1.3, 1.95])
+    """The skull on a finer grid (VOX_FACE), like flesh_volume: lower=False the skull (cranium, a long snout to a
+    hooked beak, a ridge down the crown, brow overhangs and cheekbones, deep eye sockets and nostril holes carved in);
+    lower=True the jaw alone, hanging open (on the Jaw bone, its own mesh so the mouth can open cleanly)."""
+    lo = np.array([-0.5, 0.18, 1.72])
+    hi = np.array([0.5, 1.28, 3.12])
     n = np.ceil((hi - lo) / VOX_FACE).astype(int) + 1
     xs = [lo[i] + VOX_FACE * np.arange(n[i]) for i in range(3)]
     X, Y, Z = np.meshgrid(*xs, indexing='ij')
@@ -383,40 +467,30 @@ def face_volume(lower):
         r = np.asarray(r, float)
         return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
 
-    ax = np.abs(P[..., 0])
     parts = {}
     if lower:
-        # the lower beak: a shallow scoop under the upper one, its top cut flat a finger's width below the edge,
-        # narrowing to a blunt point inside the hook
-        jaw = blob(np.array([0.0, 0.59, 1.49]), [0.17, 0.1, 0.25])
-        jaw = np.minimum(jaw, (TOMIUM_Y - 0.018) - P[..., 1])
-        jaw = jaw - np.maximum(ax - (0.19 - 0.5 * np.clip(P[..., 2] - 1.5, 0, 1)), 0) * 2
-        parts['jaw'] = jaw
+        # the jaw: a bony bar hanging open from the hinge to the chin, its two rami back to the skull's sides
+        parts['jaw'] = capsule([0, 0.56, 2.15], [0, 0.3, 2.8], 0.12, 0.05)
+        for sg in (1, -1):
+            parts['ramus%d' % sg] = capsule([sg * 0.22, 0.66, 2.0], [sg * 0.06, 0.32, 2.75], 0.05, 0.03)
     else:
-        parts['skull'] = blob(SKULL_C, SKULL_R)
-        parts['cheek'] = np.maximum(blob(np.array([0.19, 0.77, 1.38]), [0.16, 0.15, 0.19]),
-                                    blob(np.array([-0.19, 0.77, 1.38]), [0.16, 0.15, 0.19]))
-        parts['throat'] = blob(np.array([0.0, 0.66, 1.3]), [0.21, 0.13, 0.22])
-        # the horn sheath over the snout: a dome cut flat at the cutting edge, narrowing to the front, and a hook
-        # curling down over the lower beak
-        beak = blob(np.array([0.0, 0.77, 1.6]), [0.18, 0.18, 0.2])
-        beak = np.minimum(beak, P[..., 1] - TOMIUM_Y)
-        beak = beak - np.maximum(ax - (0.19 - 0.45 * np.clip(P[..., 2] - 1.5, 0, 1)), 0) * 2
-        hook = capsule([0.0, 0.73, 1.75], [0.0, 0.59, 1.79], 0.05, 0.014)
-        parts['beak'] = np.maximum(beak, hook)
-        # heavy stone brows over the eyes, angled down toward the beak (a scowl), and a stone crown on top
-        for sgn, nm in ((1, 'browR'), (-1, 'browL')):
-            parts[nm] = capsule([sgn * 0.075, 0.995, 1.64], [sgn * 0.32, 1.065, 1.47], 0.06, 0.055)
+        parts['skull'] = blob(SKULL_C0, SKULL_R)
+        parts['snout'] = capsule([0, 0.8, 2.3], [0, 0.62, 2.95], 0.22, 0.06)
+        parts['beak'] = capsule([0, 0.64, 2.92], [0, 0.42, 3.0], 0.08, 0.015)              # the hook
+        parts['ridge'] = capsule([0, 1.12, 1.95], [0, 1.0, 2.55], 0.08, 0.05)              # down the crown
+        for sg in (1, -1):
+            parts['brow%d' % sg] = capsule([sg * 0.08, 1.06, 2.5], [sg * 0.34, 1.0, 2.25], 0.07, 0.05)
+            parts['cheek%d' % sg] = capsule([sg * 0.3, 0.86, 2.0], [sg * 0.24, 0.7, 2.55], 0.06, 0.04)
     k = 0.035
     acc = np.full(X.shape, -1.0)
     for v in parts.values():
         h = np.clip(0.5 + 0.5 * (v - acc) / k, 0, 1)
         acc = acc * (1 - h) + v * h + k * h * (1 - h)
     if not lower:
-        for e in EYES:                                    # the sockets the eyes sit in
-            acc = np.minimum(acc, np.linalg.norm(P - e, axis=-1) - (EYE_R + 0.016))
-        for q in NOSTRILS:
-            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.02)
+        for c in SOCKETS0:                                # the empty eye sockets
+            acc = np.minimum(acc, -blob(c, [0.11, 0.1, 0.12]))
+        for q in NOSTRILS0:
+            acc = np.minimum(acc, np.linalg.norm(P - q, axis=-1) - 0.03)
     edge = np.zeros(X.shape, bool)                        # closed at the grid's walls
     edge[[0, -1], :, :] = edge[:, [0, -1], :] = edge[:, :, [0, -1]] = True
     acc = np.where(edge, -1.0, acc)
@@ -430,12 +504,10 @@ def geodeback():
     # ---- materials
     m_skin = Material('geo_skin', img(scale_tile()), rough=0.9)
     m_horn = Material('geo_horn', img(horn_tile()), rough=0.6)
-    m_beak = Material('geo_beak', img(horn_tile(cols=BEAK_HORN)), rough=0.45)
-    m_brow = Material('geo_brow', img(stone_tile(64, 21, 0)), rough=0.95)
-    m_lid = Material('geo_lid', img(palette_map(0.1 + 0.25 * smooth_noise(32, 32, 4, 4, 41), SKIN)), rough=0.9)
-    m_mouth = Material('geo_mouth', img(palette_map(smooth_noise(32, 32, 4, 4, 42), [hexc('1a0a14'), hexc('3c1626'),
-                                                                                     hexc('5e2436')])), rough=0.5)
-    m_pupil = Material('geo_pupil', img(np.full((4, 4, 3), hexc('1a0822'), float)), rough=0.3)
+    m_bone = Material('geo_bone', img(bone_tex()), rough=0.7)
+    m_neck = Material('geo_neck', img(veined_tex()), rough=0.85)
+    m_void = Material('geo_void', img(np.full((4, 4, 3), hexc('0a0410'), float)), rough=1.0,   # sockets and nostrils:
+                      emissive=(0.05, 0.01, 0.09))                                              # dark, a violet glow deep in
     m_core = Material('geo_core', img(glow_tile(AMETHYST[1:5], 64, 6)), rough=0.6,    # the glowing heart
                       emissive=(0.5, 0.32, 0.7), emissive_tex=True)
     m_rock = [Material('geo_rock%d' % i, img(stone_tile(128, 30 + i, i)), rough=0.95) for i in range(3)]
@@ -443,17 +515,16 @@ def geodeback():
                       emissive=(0.7, 0.45, 1.0), emissive_tex=True)
     m_crys = Material('geo_crystal', img(crystal_tex()), rough=0.25, emissive=(0.9, 0.7, 1.0), emissive_tex=True)
     m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
-                     emissive=(0.62, 0.26, 0.78), emissive_tex=True)
+                     emissive=(1.0, 0.5, 1.0), emissive_tex=True)
 
     # ---- skeleton
     root = Node('Geodeback')
     body = root.add(Node('Body', t=BODY_J))
     shell = body.add(Node('Shell'))
-    neck_at = np.array(NECK[0])
-    neck = body.add(Node('Neck', t=neck_at - BODY_J))
-    head_at = np.array([0.0, 0.88, 1.16])
-    head = neck.add(Node('Head', t=head_at - neck_at))
-    jaw = head.add(Node('Jaw', t=JAW_HINGE - head_at))
+    neck = body.add(Node('Neck', t=NECK_PTS[0] - BODY_J))
+    neck2 = neck.add(Node('Neck2', t=NECK2_AT - NECK_PTS[0]))
+    head = neck2.add(Node('Head', t=HEAD_AT - NECK2_AT))
+    jaw = head.add(Node('Jaw', t=JAW_HINGE - HEAD_AT))
     tail = body.add(Node('Tail', t=np.array(TAIL[0]) - BODY_J))
     hips, feet = {}, {}
     for k, (hip, foot, _, _) in LEGS.items():
@@ -534,7 +605,7 @@ def geodeback():
     for si, sec in enumerate(sections):
         c = np.mean([c_ for c_, _ in sec], 0)
         plates.append(shell.add(Node('Plate%d' % si, t=c - BODY_J)))
-    order = [body, shell, neck, head, jaw, tail] + [hips[k] for k in LEGS] + [feet[k] for k in LEGS] + crystals + plates
+    order = [body, shell, neck, neck2, head, jaw, tail] + [hips[k] for k in LEGS] + [feet[k] for k in LEGS] + crystals + plates
     jid = {nd.name: i for i, nd in enumerate(order)}
     meshes = []
 
@@ -559,6 +630,8 @@ def geodeback():
         mid = (pa + pb + pc) / 3
         if all(x.startswith('toe') for x in o):
             mat = m_horn
+        elif o.count('neck') >= 2 and mid[2] > 0.9:
+            mat = m_neck                                  # the long neck out of the shell: ashen and veined
         else:
             mat = m_skin
         flesh.ptri(mat, pa, pb, pc)
@@ -572,11 +645,12 @@ def geodeback():
         own = np.array(names)[st.argmax(1)]
         for n_, (q, o) in enumerate(zip(p, own)):
             if o == 'neck':
-                a_, b_ = np.array(NECK[0]), np.array(NECK[1])
-                t = float(np.clip((q - a_) @ (b_ - a_) / ((b_ - a_) @ (b_ - a_)), 0, 1))
-                hw = float(sstep(t, 0.55, 1.0))
-                wt[n_, jid['Head']] = hw
-                wt[n_, jid['Neck']] = 1 - hw
+                t = neck_param(q)                         # Neck at its base, Neck2 in the middle, Head at the skull
+                w2 = float(sstep(t, 0.1, 0.42))
+                wh = float(sstep(t, 0.62, 0.95))
+                wt[n_, jid['Neck']] = 1 - w2
+                wt[n_, jid['Neck2']] = w2 * (1 - wh)
+                wt[n_, jid['Head']] = w2 * wh
             elif o == 'tail':
                 wt[n_, jid['Tail']] = 1
             else:                                         # a leg, its foot or a toe: the hip at the top, the foot below
@@ -599,7 +673,7 @@ def geodeback():
     for lower in (False, True):
         fv, flo, fparts = face_volume(lower)
         v2, f2, _, _ = measure.marching_cubes(ndimage.gaussian_filter(fv, 0.7), 0.0, spacing=(VOX_FACE,) * 3)
-        v2 = v2 + flo
+        v2 = v2 + flo                                     # (the level skull as modelled; carried below)
         a2, b2, c2 = v2[f2[:, 0]], v2[f2[:, 1]], v2[f2[:, 2]]
         if np.einsum('ij,ij->i', (a2 + b2 + c2) / 3 - v2.mean(0), np.cross(b2 - a2, c2 - a2)).sum() < 0:
             f2 = f2[:, ::-1]
@@ -613,20 +687,14 @@ def geodeback():
             nz = norm(np.cross(pb - pa, pc - pa))
             o = [own2[i] for i in tri_]
             if lower:
-                mat = m_mouth if nz[1] > 0.6 else m_beak                  # its top is the inside of the mouth
-            elif min(np.linalg.norm(mid - q) for q in NOSTRILS) < 0.032:
-                mat = m_pupil
-            elif min(np.linalg.norm(mid - e) for e in EYES) < EYE_R + 0.035:
-                mat = m_lid                                                # a dark lid round each eye
-            elif mid[1] < TOMIUM_Y + 0.012 and nz[1] < -0.6 and mid[2] > 1.42:
-                mat = m_mouth                                              # the roof of the mouth, seen when it opens
-            elif o.count('beak') >= 2:
-                mat = m_beak
-            elif sum(x.startswith('brow') for x in o) >= 2:
-                mat = m_brow
+                mat = m_bone
+            elif min(np.linalg.norm(mid - q) for q in NOSTRILS0) < 0.036:
+                mat = m_void
+            elif min(np.linalg.norm((mid - c) / [0.11, 0.1, 0.12]) for c in SOCKETS0) < 1.15:
+                mat = m_void                                               # the inside of the sockets
             else:
-                mat = m_skin
-            fm.ptri(mat, pa, pb, pc)
+                mat = m_bone
+            fm.ptri(mat, head_xf(pa), head_xf(pb), head_xf(pc))
 
         def fbinder(pos, lower=lower):
             j = np.zeros((len(pos), 4), int)
@@ -634,11 +702,8 @@ def geodeback():
             j[:, 0], j[:, 1] = jid['Head'], jid['Jaw']
             if lower:
                 w[:, 1] = 1.0
-            else:                       # the jowls and throat under the beak's edge stretch down with the jaw
-                y_, z_ = pos[:, 1], pos[:, 2]
-                wj = np.array([sstep(TOMIUM_Y + 0.005 - y, 0.0, 0.09) * sstep(z, 1.26, 1.4) *
-                               (1 - sstep(z, 1.6, 1.68)) for y, z in zip(y_, z_)])
-                w[:, 0], w[:, 1] = 1 - wj, wj
+            else:
+                w[:, 0] = 1.0
             return j, w
         fm.binder = fbinder
         meshes.append((fm.name, fm))
@@ -791,13 +856,25 @@ def geodeback():
                     crystal(m, m_crys, base + rng.normal(0, 0.06, 3), dd, r * 0.5, length * 0.38, 40 * k_)
         rigid('Crystal%dMesh' % i, build_crystal, lambda q, i=i: 'Crystal%d' % i)
     def build_head_bits(m):
-        for base, lean in HORNS:
-            crystal(m, m_crys, base, norm(np.array([0, 1.0, 0]) + lean), 0.075, 0.3, 30)
-        for e in EYES:
-            look = norm(np.array([np.sign(e[0]) * 0.3, -0.05, 1.0]))      # forward and a little out
-            m.ellipsoid(m_eye, EYE_R, EYE_R * 0.9, EYE_R, 12, 6, at(basis_from_y(look), e))
-            # a slit pupil on the front of the eye (pink glow round a dark slit)
-            m.ellipsoid(m_pupil, 0.034, 0.012, 0.011, 6, 4, at(basis_from_y(look), e + look * (EYE_R * 0.86)))
+        hb = np.random.default_rng(13)
+        for e in EYES:                                    # a violet pinpoint deep in each socket
+            m.ellipsoid(m_eye, EYE_R, EYE_R, EYE_R, 8, 5, at(np.eye(4), e))
+        for t_ in np.linspace(0.1, 0.9, 6):               # bone teeth down the upper jaw
+            for sg in (1, -1):
+                z = 2.35 + 0.55 * t_
+                x = sg * (0.17 * (1 - t_) + 0.04)
+                spike(m, m_bone, head_xf((x, 0.6 - 0.18 * t_ + 0.02, z)), head_xf((0, -1, 0.1), True), 0.025, 0.11)
+        for j, d in enumerate(((0.3, 0.8, -0.6), (-0.3, 0.8, -0.6), (0, 1, -0.3))):   # out of the back of the skull
+            crystal(m, m_crys, head_xf(np.array([0, 0.92, 2.1]) + hb.normal(0, 0.02, 3)), head_xf(norm(np.array(d)), True), 0.045,
+                    0.32 - 0.04 * j, j * 20)
+
+    def build_jaw_bits(m):
+        for t_ in np.linspace(0.1, 0.9, 6):               # bone teeth up the lower jaw
+            for sg in (1, -1):
+                z = 2.35 + 0.55 * t_
+                x = sg * (0.17 * (1 - t_) + 0.04) * 0.9
+                spike(m, m_bone, head_xf((x, 0.5 - 0.3 * t_, z - 0.05)), head_xf((0, 1, 0.3), True), 0.022, 0.09)
+    rigid('JawBits', build_jaw_bits, lambda q: 'Jaw')
     rigid('HeadBits', build_head_bits, lambda q: 'Head')
 
     for name, m in meshes:
@@ -810,7 +887,7 @@ def geodeback():
     ZERO = (0.0, 0.0, 0.0)
 
     def pose(t=ZERO, r=ZERO, shell_t=ZERO, shell_r=ZERO, squash=0.0, neck=ZERO, neck_r=ZERO, head_r=ZERO, mouth=0.0,
-             tuck=0.0, feet=None, glow=None, tail_r=ZERO, spin=0.0, carry=0.0):
+             tuck=0.0, feet=None, glow=None, tail_r=ZERO, spin=0.0, carry=0.0, sway=ZERO):
         """t, r: the body's move and lean (r degrees: rx + tips the front down, ry turns, rz rolls). shell_*: the
         shell's own lift and tilt on the body; squash + flattens it. neck: the neck's move (z + reaches out);
         head_r its turn. mouth 0 shut .. 1 wide. tuck 0 .. 1: head, legs and tail drawn into the shell. feet: per
@@ -829,7 +906,9 @@ def geodeback():
         ins = 1 - 0.8 * tk                                                  # what is tucked in shrinks into the shell
         out['Neck'] = {'T': rest['Neck'] + np.array(neck, float) + np.array([0, 0.05, -0.55]) * tk,
                        'Q': Q(neck_r), 's': (ins,) * 3}
-        out['Head'] = {'Q': Q(head_r)}
+        # the long neck takes part of the head's turn in its middle (an S, not a stiff pole), plus its own `sway`
+        out['Neck2'] = {'Q': Q((0.35 * head_r[0] + sway[0], 0.4 * head_r[1] + sway[1], sway[2]))}
+        out['Head'] = {'Q': Q((0.65 * head_r[0] - 0.6 * sway[0], 0.6 * head_r[1] - 0.6 * sway[1], head_r[2]))}
         out['Jaw'] = {'Q': Q((24 * min(max(mouth, 0), 1), 0, 0))}
         out['Tail'] = {'T': rest['Tail'] + np.array([0, 0.1, 0.3]) * tk, 'Q': Q(tail_r), 's': (ins,) * 3}
         for k in LEGS:
@@ -954,6 +1033,8 @@ def geodeback():
 
     # ---- the boss fight's shell phase and flip
     FLIP_Y = 0.3                    # the body's lift on its back, resting on the geode's rim...
+    FLIP_NECK = 55                  # on its back the long neck bends this far (degrees) back toward the belly, so it
+    #                                 arches up off the floor instead of driving into it
     FLIP_TIP = -26                  # ...tipped so the belly faces you (it turns to face you as it lands)
 
     def shell(t):                   # 2.0 s loop: shut in its shell and still, the heart breathing in the cracks
@@ -986,14 +1067,14 @@ def geodeback():
         ty = h - 1.0 + 0.48 * tk * (1 - cy) + (-0.05 * land)
         return pose(t=(0.15 * math.sin(math.pi * k), ty, 0), r=(10 * math.sin(math.pi * k) + FLIP_TIP * k, 0, roll),
                     squash=0.1 * land - 0.04 * crouch, tuck=tk, carry=cy,
-                    feet=legs_pedal(t, 0.5, kick), neck=(0, 0, 0.1 * kick),
+                    feet=legs_pedal(t, 0.5, kick), neck=(0, 0, 0.1 * kick), neck_r=(FLIP_NECK * ramp(t, 0.3, 0.75), 0, 0),
                     head_r=(-20 * kick, 25 * kick * math.sin(t * 14), 0), mouth=0.7 * kick + 0.5 * land,
                     glow=1.2 - 0.85 * ramp(t, 0.4, 0.78), tail_r=(0, 20 * kick * math.sin(t * 12), 0))
 
     def flipped(t):                 # 1.0 s loop: helpless on its back, rocking, legs pedalling the air, bellowing
         a = math.tau * t / 1.0
         return pose(t=(0.04 * math.sin(a), FLIP_Y + 0.02 * abs(math.sin(a)), 0), r=(FLIP_TIP + 3 * math.sin(2 * a), 0, 180 + 7 * math.sin(a)),
-                    carry=1.0, feet=legs_pedal(t, 0.5), neck=(0.05 * math.sin(a), 0, 0.12),
+                    carry=1.0, feet=legs_pedal(t, 0.5), neck=(0.05 * math.sin(a), 0, 0.12), neck_r=(FLIP_NECK + 5 * math.sin(2 * a), 0, 0),
                     head_r=(-22 + 8 * math.sin(2 * a), 28 * math.sin(a), 6 * math.sin(a)),
                     mouth=0.45 + 0.35 * math.sin(2 * a), glow=0.35, tail_r=(0, 25 * math.sin(2 * a), 0))
 
@@ -1009,6 +1090,7 @@ def geodeback():
         grow = ramp(t, 0.98, 1.3)
         return pose(t=(0, h - 0.06 * land, 0), r=(FLIP_TIP * (1 - heave), 0, roll), squash=0.08 * land, tuck=tk, carry=cy,
                     feet=legs_pedal(t, 0.4, 1 - ramp(t, 0.55, 0.7)), head_r=(-15 * (1 - heave), 0, 0),
+                    neck_r=(FLIP_NECK * (1 - heave), 0, 0),
                     mouth=0.6 * (1 - heave) + 0.5 * land, glow=0.35 + 0.65 * grow + 0.2 * bump(t, 1.0, 1.3))
 
     def die_flipped(t):             # 2.6 s: dying on its back: the kicking slows and stops, the legs fold in, the head
@@ -1018,7 +1100,7 @@ def geodeback():
         a = math.tau * t * (1.0 * slow + 0.3)
         return pose(t=(0, FLIP_Y - 0.06 * fold, 0), r=(FLIP_TIP, 0, 180 + 7 * math.sin(a) * slow + 4 * fold),
                     carry=1.0, tuck=0.55 * fold, feet=legs_pedal(t, 0.5, slow),
-                    neck=(0, 0, 0.12 + 0.1 * fold), head_r=(-22 * slow + 30 * fold, 20 * math.sin(a) * slow, 10 * fold),
+                    neck=(0, 0, 0.12 + 0.1 * fold), neck_r=(FLIP_NECK - 25 * fold, 0, 0), head_r=(-22 * slow + 30 * fold, 20 * math.sin(a) * slow, 10 * fold),
                     mouth=0.4 * slow + 0.3 * fold, glow=0.35 * (1 - ramp(t, 1.2, 2.2)) + 0.05)
 
     clips = [('idle', 3.2, idle), ('walk', 1.2, walk), ('stomp', 1.9, stomp), ('withdraw', 1.0, withdraw),

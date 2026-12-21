@@ -53,6 +53,18 @@ Not wired into the game yet; the sprites are still what spawns.
   `stunned`, `die` (wilts onto the floor, the vines limp and curling up, `v_limp`; the scene's `death_end` swallow pulls it under). The lobes are built at their rest
   opening (`REST_OPEN`), so clip rotations are offsets from it. `glb_kit.Material.emissive_img` gives a material an
   emission map of its own (the throat glow). `vine_lasher(extra)` takes a hook that adds parts before binding.
+  Head detail (Drayton, Dec 21 2026: the open mouth was "just two basic ovals with a clean line around the rim"):
+  `build_trap` builds both lobes and everything on them, for the main trap (`main`) and, coarser and with fewer parts,
+  the lesser traps. Each lobe is ribbed like a clam (`RIBS` ridges fanning from the hinge, `_ridge`, `RIB_Y`), its rim
+  scalloped by them (`deform`, `RIB_R`; shell, inside, lip and teeth all go through it so they meet) and swelling into a
+  fleshy edge (`RIM_SWELL`), with a rolled lip over it (`build_lip`, `LIP_R`: green on the shell side, red on the mouth
+  side), the drawing's skin blushing red toward the rim (`blush`); curved fangs of mixed sizes (`fang`, every third
+  one big) and a row of small raking teeth inside; the inside is a ribbed cup deepening toward a dark throat at the
+  hinge (`inner_point`; the throat a glowing ring round a black hole on `Head`), its texture veined from the throat
+  out (`maw_texture`, the veins glow: `VEIN`), with glowing glands and trigger hairs (`build_inside`), nectar beads on
+  the outside of the rim (`build_beads`) and strands of drool between the lobes skinned to both, so they stretch
+  as it opens (`build_drool`); a collar of red-veined sepals cups the back of the trap. Sheet:
+  `/mnt/project-files/vine-lasher-3d/head_detail_v1.png`.
 - `vine_concepts.py`: the three directions Drayton chose from (a thorn hydra, a strangler bloom, a root warden), as
   `vine_lasher_<a|b|c>.glb` blockouts in a folder you give it (not the game's assets).
 
@@ -148,7 +160,16 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   pedalling, tipped `FLIP_TIP` so the belly faces the player), `right` (rocks and heaves back over, lands at 0.98 s),
   `die_flipped`. `pose(carry=1)` lifts the feet off the floor with the body (they wave in its frame). Shots of the fight:
   `tools/qa/boss_shot.gd`.
-- Face and textures (Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
+- Husk head (Drayton, Dec 20 2026: the tortoise felt "out of theme ... a bit childish"; he picked the "crystal-ridden
+  husk" of three blockouts, `geodeback_concepts.py` (`python3 tools/models/geodeback_concepts.py OUT_DIR [a b c]`), "but
+  use the current body design"): replaces the turtle face described next. `face_volume` models a bare skull level (the
+  `*0` points: `SKULL_C0`, `SOCKETS0`, `NOSTRILS0`) and `head_xf` carries it to its place, tipped `HEAD_PITCH` 30 degrees
+  snout-down about `HEAD_AT0` and moved to `HEAD_AT`, at eye height on a long S neck (`NECK_PTS`/`NECK_RAD`, bones
+  Neck > Neck2 > Head > Jaw; `pose(sway=)` bends Neck2, which also takes part of the head's turn). Ash-grey bone
+  (`BONE`, `bone_tex`), the neck veined (`ASH`, `VEIN`, `veined_tex`), sockets and nostrils `geo_void` (dark, glowing
+  violet), pinpoint eyes (`EYES`, `EYE_R`), bone teeth and three crystals on Head (`HeadBits`), lower teeth on Jaw
+  (`JawBits`). On its back the neck bends `FLIP_NECK` toward the belly so it arches up instead of into the floor.
+- Face and textures (earlier, the turtle face; Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
   over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
   with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows
   (a scowl) over glowing slit-pupil eyes (`EYES`, `EYE_R`, in carved sockets with dark lids), nostrils; the lower beak is

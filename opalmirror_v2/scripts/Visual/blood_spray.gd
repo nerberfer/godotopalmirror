@@ -10,6 +10,13 @@ class_name BloodSpray
 ##
 ## One spray = a white-hot contact flash (2-3 frames), a puff of mist, a fan of
 ## droplets thrown along the swing, and splats where they land.
+##
+## Splats are real 3D quads lying on whatever a drop flies into (one MultiMesh per spray, in the level; a ray
+## along each drop's step finds it): the floor, steps, a ledge below, walls and pillars, so they sit on the
+## real ground under a flying enemy and are hidden by whatever stands in front of them. Drops in flight are
+## skipped while something solid is between them and the camera (Drayton, Dec 20 2026: blood splatters
+## seemed to float above the ground; splats were flat ellipses on the overlay at the enemy's own height,
+## drawn over everything, and drops flew on through pillars).
 
 const GRAVITY := 11.0
 const DRAG := 1.6
@@ -27,6 +34,12 @@ var _flash_t := 0.0
 var _floor_y := 0.0
 var _color := Color.RED
 var _sparks := false             # the same system thrown as hot sparks (weapon glancing off stone)
+var _space: PhysicsDirectSpaceState3D
+var _world: Node                 # where the splats go (the level)
+var _splats: MultiMeshInstance3D
+
+static var _splat_mesh: PlaneMesh
+const SPLAT_LIFT := 0.008        # m off the floor along its normal (no z-fighting)
 var _spattered := false          # the patter of drops landing plays once, at the first one
 
 
@@ -46,7 +59,12 @@ static func spawn(from: Node3D, pos: Vector3, dir: Vector3, power: float, color:
 	if not from.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 		return
 	var b := BloodSpray.new()
-	b._setup(cam, pos, dir, power, color, floor_y)
+	b._space = from.get_world_3d().direct_space_state
+	b._world = from.get_parent() if from.get_parent() is Node3D else from
+	# land on the real floor under the hit (a flying enemy's origin hangs in the air), else its feet
+	var down := PhysicsRayQueryParameters3D.create(pos, pos + Vector3.DOWN * 40.0, 1)
+	var under := b._space.intersect_ray(down)
+	b._setup(cam, pos, dir, power, color, under.position.y if not under.is_empty() else floor_y)
 	if not flash:
 		b._flash_t = 0.0
 	layer.add_child(b)
@@ -112,9 +130,10 @@ func _setup(cam: Camera3D, pos: Vector3, dir: Vector3, power: float, color: Colo
 			"v": v,
 			"r": randf_range(0.045, 0.07) if big else randf_range(0.014, 0.035),
 			"age": 0.0,
-			"life": randf_range(0.45, 0.85),
+			"life": 2.0,                         # until it lands (from a flying enemy it has further to fall)
 			"shade": randf_range(0.7, 1.25),
 			"landed": false,
+			"seen": true,
 		})
 	for i in 3 + int(p):
 		_mists.append({
@@ -140,8 +159,25 @@ func _process(delta: float) -> void:
 		v *= 1.0 - minf(DRAG * delta, 0.5)
 		d.v = v
 		var p: Vector3 = d.p + v * delta
-		if p.y <= _floor_y + 0.01 and v.y < 0.0:
-			p.y = _floor_y + 0.01
+		# whatever it flies into catches it: the floor, a step, a ledge below, a wall or pillar
+		var hit := _hit_between(d.p, p) if not _sparks else {}
+		if hit.is_empty():
+			if p.y < _floor_y - 6.0:
+				d.life = d.age                  # fell out of the world
+			elif not _sparks:
+				# hidden behind something on the way (the overlay itself has no depth)
+				d.seen = _visible(p)
+		if not hit.is_empty():
+			var n: Vector3 = hit.normal
+			p = hit.position + n * SPLAT_LIFT
+			var along := v - n * v.dot(n)
+			if along.length() < 0.05:
+				along = n.cross(Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.FORWARD)
+			var x := along.normalized()
+			# a little smeared the way it was going
+			var smear := 1.0 + clampf(along.length() * 0.18, 0.0, 0.7)
+			d.basis = Basis(x, n, x.cross(n)).rotated(n, randf_range(-0.3, 0.3)) \
+					* Basis.from_scale(Vector3(smear, 1.0, 1.0))
 			d.landed = true
 			d.age = 0.0
 			d.life = SPLAT_LIFE * randf_range(0.7, 1.2)
@@ -151,6 +187,7 @@ func _process(delta: float) -> void:
 				Sfx.play_at("spatter", p)
 		d.p = p
 	_drops = _drops.filter(func(d): return d.age < d.life)
+	_update_splats()
 	for m in _mists:
 		m.age += delta
 		m.p += m.v * delta
@@ -159,6 +196,68 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	queue_redraw()
+
+
+func _hit_between(a: Vector3, b: Vector3) -> Dictionary:
+	if _space == null:
+		return {}
+	return _space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+
+
+func _visible(p: Vector3) -> bool:
+	if _space == null or not is_instance_valid(_cam):
+		return true
+	return _space.intersect_ray(PhysicsRayQueryParameters3D.create(_cam.global_position, p, 1)).is_empty()
+
+
+## Landed drops as flat quads on the floor, spreading as they hit, then fading.
+func _update_splats() -> void:
+	var landed := _drops.filter(func(d): return d.landed)
+	if landed.is_empty() and _splats == null:
+		return
+	if _splats == null:
+		if _world == null or not is_instance_valid(_world) or not _world.is_inside_tree():
+			return
+		_splats = MultiMeshInstance3D.new()
+		_splats.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _get_splat_mesh()
+		mm.instance_count = _drops.size()
+		_splats.multimesh = mm
+		_world.add_child(_splats)
+	var mm := _splats.multimesh
+	var n := mini(landed.size(), mm.instance_count)
+	for i in n:
+		var d: Dictionary = landed[i]
+		var k: float = d.age / d.life
+		var spread := lerpf(0.55, 1.0, minf(d.age / 0.07, 1.0))
+		mm.set_instance_transform(i, Transform3D((d.basis as Basis).scaled_local(Vector3.ONE * d.r * spread), d.p))
+		mm.set_instance_color(i, _shade(d.shade * 0.8, 0.92 * (1.0 - k * k)))
+	mm.visible_instance_count = n
+
+
+static func _get_splat_mesh() -> PlaneMesh:
+	if _splat_mesh:
+		return _splat_mesh
+	_make_textures()
+	_splat_mesh = PlaneMesh.new()
+	_splat_mesh.size = Vector2(2.0, 2.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _drop_tex
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.roughness = 0.25                       # wet
+	mat.metallic_specular = 0.7
+	_splat_mesh.material = mat
+	return _splat_mesh
+
+
+func _exit_tree() -> void:
+	if _splats and is_instance_valid(_splats):
+		_splats.queue_free()
 
 
 # ---------------- drawing ----------------
@@ -186,21 +285,9 @@ func _draw() -> void:
 		var c := Color(_color.r * 0.9, _color.g * 0.7, _color.b * 0.7, 0.5 * (1.0 - k))
 		draw_set_transform(pr[0], 0.0, Vector2.ONE)
 		draw_texture_rect(_mist_tex, Rect2(-rad, -rad, rad * 2.0, rad * 2.0), false, c)
-	# splats on the floor (flattened, darker, fading)
-	for d in _drops:
-		if not d.landed:
-			continue
-		var pr := _project(d.p)
-		if pr.is_empty():
-			continue
-		var k: float = d.age / d.life
-		var rad: float = maxf(d.r * pr[1], 1.0)
-		var c := _shade(d.shade * 0.65, 0.9 * (1.0 - k * k))
-		draw_set_transform(pr[0], 0.0, Vector2(1.0, 0.42))
-		draw_texture_rect(_drop_tex, Rect2(-rad, -rad, rad * 2.0, rad * 2.0), false, c)
 	# droplets in flight, stretched along their motion
 	for d in _drops:
-		if d.landed:
+		if d.landed or not d.get("seen", true):
 			continue
 		var pr := _project(d.p)
 		if pr.is_empty():

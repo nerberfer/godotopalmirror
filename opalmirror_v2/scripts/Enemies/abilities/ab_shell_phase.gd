@@ -7,11 +7,23 @@ class_name AbShellPhase
 ## revealing an exposed turtle and encouraging the player to unleash a lot of damage. this should be the only way to
 ## substantially damage the turtle").
 ## Never picked: the Shell Roll (AbShellSpin.then_state) hands over to it as it stops rolling.
-##   STILL   shut in its shell, not turning; the body invulnerable, the plates breakable (PlateShell SHELL). Up to
-##           shell_time, the last SHAKE_TIME trembling; then it bursts out (plates grow back, a ring) and goes on.
-##   SPIN    a plate broke: it spins in place (the plates clink, PlateShell ARMOUR) and sends a ring along the floor,
-##           released so it reaches you about one beat after the breaking hit (MeleeCombo's beat): jump it for a
-##           dodge counter, which carries the string on. It stops with an intact plate toward you.
+##   STILL   shut in its shell, not turning; the plates breakable (PlateShell SHELL), a bare side takes a little
+##           (PlateShell.HEART_CHIP). Up to shell_time, the last SHAKE_TIME trembling; then it bursts out and goes on,
+##           its broken plates still broken (Drayton, Dec 20 2026: the shell only grows back after it has been broken
+##           all the way and flipped).
+##   SPIN    a plate broke: it winds up one of three rings (a bag, so all three come before any repeats; Drayton,
+##           Dec 20 2026: "more varied attacks in that stage, but they should be more telegraphed so it is easier to
+##           maintain the long combo"), each telling its move for the whole wind-up and released so it reaches you
+##           a whole number of your beats (RING_BEATS, more for a fast weapon) after the breaking hit (MeleeCombo's beat): a swing on the beat between, then
+##           the dodge, which counters and carries the string on. Jump, duck and dash: all three moves, so a string
+##           through a shell can come Full Circle.
+##             LOW   spins in place, dust whirling at its feet, a grinding cue bending down; a stone ring along the
+##                   floor (Shockwave): jump it.
+##             HIGH  trembles, its heart flaring, shards gathering at head height round it, a crystal hum bending up;
+##                   a halo of shards (ShellBurst HIGH): slide or crouch under it.
+##             WALL  presses down, a violet crack spreading round it on the floor, a rumble swelling; a palisade of
+##                   crystal spikes (ShellBurst WALL), too tall to jump: dash through it.
+##           It stops with an intact plate toward you.
 ##   FLIP    the last plate broke: it pops up, turns over and lands on its back.
 ##   FLIPPED legs in the air, belly up: Exposed and open to every hit (PlateShell OPEN) for flip_time.
 ##   RIGHT   it rolls back over; the plates grow back and a ring goes out as it lands.
@@ -28,8 +40,10 @@ const SHOCKWAVE := preload("res://scripts/World/shockwave.gd")
 @export var ring_mult := 0.9
 
 const SHAKE_TIME := 3.0
-const SPIN_MIN := 0.35            # s from the break to the ring at the least...
-const SPIN_MAX := 1.1             # ...and at the most
+const RING_BEATS := 2             # the ring reaches you this many of your beats after the breaking hit, or a whole
+const WIND_MIN := 1.2             # beat more while its wind-up (break to release) would be shorter than this
+const WIND_MAX := 2.4             # (WIND_STD); never longer than this
+const CUE_LEN := 2.4              # the wind-up cues' length: each plays its last _ring_at seconds
 const SPIN_AFTER := 0.3           # s it keeps spinning after the ring leaves
 const FLIP_LAND := 0.78           # the flip clip lands on its back here (geodeback_rig.flip)
 const FLIP_LEN := 1.3
@@ -45,6 +59,19 @@ var _ring_at := 0.0               # SPIN: when the ring leaves
 var _ring: Node3D = null
 var _landed := false
 var _death_clip := ""
+var _kind := 0                    # Ring.LOW / HIGH / WALL
+var _bag: Array[int] = []
+const TELL_FLOOR := 0.08          # the WALL crack's lift off the floor (the pit's floor isn't quite flat)
+const TELL_OUT := 0.7             # the wind-up's marker and particles sit this far outside body_radius (clear of the shell's spikes and crystals)
+var _tell: MeshInstance3D = null  # the wind-up's marker (HIGH: a band at head height, WALL: a crack on the floor)
+var _tell_mat: StandardMaterial3D
+var _fx_t := 0.0
+var _hinted := false
+
+enum Ring { LOW, HIGH, WALL }
+const CUES := {Ring.LOW: preload("res://audio/sfx/enemy/geo_ring_low.wav"),
+		Ring.HIGH: preload("res://audio/sfx/enemy/geo_ring_high.wav"),
+		Ring.WALL: preload("res://audio/sfx/enemy/geo_ring_wall.wav")}
 
 
 func _init() -> void:
@@ -69,10 +96,11 @@ func enter():
 	if ps and not ps.plate_broken.is_connected(_on_break):
 		ps.plate_broken.connect(_on_break)
 	if ps:
-		if ps.broken_count() > 0:
-			ps.regrow()
 		ps.mode = PlateShell.Mode.SHELL
 		ps.face_plate(maxi(ps.nearest_intact(), 0))
+		if not _hinted:
+			_hinted = true                 # the first time: say what to do
+			DamageNumber.spawn(enemy.get_parent(), enemy.center() + Vector3.UP * 1.6, "BREAK EVERY PLATE", PlateShell.HEART)
 	_lock_facing()
 	_still()
 
@@ -98,24 +126,106 @@ func _on_break(_i: int) -> void:
 	if ps and ps.broken_count() >= ps.plates:
 		_flip()
 		return
-	# spin, and send the ring so it reaches you about one beat after this hit
+	# wind up the next ring of the bag, released so it reaches you RING_BEATS of your beats after this hit
 	phase = Phase.SPIN
 	ps.mode = PlateShell.Mode.ARMOUR
-	enemy.play_anim("spin", 1.0, true)
+	if _bag.is_empty():
+		_bag = [Ring.LOW, Ring.HIGH, Ring.WALL]
+		_bag.shuffle()
+	_kind = _bag.pop_back()
 	var beat := 0.9
 	var dist := 3.0
 	if enemy.player_alive():
 		beat = enemy.player.melee._beat_len()
 		dist = enemy.distance_to_player()
 	var travel := maxf(dist - enemy.body_radius, 0.0) / ring_speed
-	_ring_at = clampf(beat - travel, SPIN_MIN, SPIN_MAX)
+	var beats := RING_BEATS                           # on your beat grid: swing on the beats between, dodge on the last
+	while beats * beat - travel < WIND_MIN and beats < 6:
+		beats += 1
+	_ring_at = clampf(beats * beat - travel, WIND_MIN, WIND_MAX)
 	_t = 0.0
+	_fx_t = 0.0
 	enemy.strike_in = _ring_at + travel
 	enemy.telegraph(_ring_at)
-	Sfx.play_at("whoosh_heavy", enemy.global_position + Vector3.UP * 0.6, 0.0, 0.6)
+	enemy.play_anim({Ring.LOW: "spin", Ring.HIGH: "shell_shake", Ring.WALL: "shell"}[_kind], 1.0, true)
+	play_cue(CUES[_kind], -1.0 if _kind == Ring.WALL else -4.0, CUE_LEN - _ring_at)   # (A-weighted: wall 4 dB quieter)
+	_make_tell()
+
+
+## The wind-up's marker for the move it asks: HIGH a glowing band at head height round the shell (what you duck),
+## WALL a violet crack spreading over the floor round it (what bursts up). LOW needs none: it spins and throws dust.
+func _make_tell() -> void:
+	_free_tell()
+	if _kind == Ring.LOW:
+		return
+	_tell_mat = StandardMaterial3D.new()
+	_tell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # (added light: it reads over the violet heart too)
+	var c := PlateShell.HEART.lerp(Color.WHITE, 0.35)
+	_tell_mat.albedo_color = Color(c.r, c.g, c.b, 0.0)
+	var tor := TorusMesh.new()
+	tor.rings = 40
+	tor.ring_segments = 6
+	tor.material = _tell_mat
+	_tell = MeshInstance3D.new()
+	_tell.mesh = tor
+	_tell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	enemy.get_parent().add_child(_tell)
+	_tell.global_position = enemy.floor_point() + Vector3.UP * (ShellBurst.HIGH_Y if _kind == Ring.HIGH else TELL_FLOOR)
+	_step_tell(0.0)
+
+
+func _step_tell(u: float) -> void:
+	if _tell == null or not is_instance_valid(_tell):
+		return
+	var tor := _tell.mesh as TorusMesh
+	var r0 := enemy.body_radius + TELL_OUT
+	_tell.global_position = enemy.floor_point() + Vector3.UP * (ShellBurst.HIGH_Y if _kind == Ring.HIGH else TELL_FLOOR)
+	if _kind == Ring.HIGH:
+		# a thin band, brightening and flickering faster toward the release
+		tor.inner_radius = r0 - 0.14
+		tor.outer_radius = r0 + 0.14
+		_tell.scale = Vector3(1, 0.4, 1)
+		_tell_mat.albedo_color.a = (0.45 + 0.55 * u) * (0.75 + 0.25 * sin(_t * (8.0 + 30.0 * u)))
+	else:
+		# the crack creeps out to half a metre past the shell, pulsing like a heartbeat
+		var r := lerpf(r0 - 0.3, r0 + 0.6, u)
+		tor.inner_radius = maxf(r - 0.12, 0.01)
+		tor.outer_radius = r + 0.12
+		_tell.scale = Vector3(1, 0.15, 1)
+		_tell_mat.albedo_color.a = (0.5 + 0.5 * u) * (0.6 + 0.4 * absf(sin(_t * (4.0 + 10.0 * u))))
+
+
+func _free_tell() -> void:
+	if _tell and is_instance_valid(_tell):
+		_tell.queue_free()
+	_tell = null
+
+
+## The wind-up's particles, every FX_GAP: LOW dust whirling at its feet, HIGH violet streaks gathering at head
+## height, WALL stone grains hopping on the floor round it.
+func _tell_fx(u: float) -> void:
+	var lvl := enemy.get_parent()
+	var base := enemy.floor_point()
+	var a := randf() * TAU
+	var out := Vector3(cos(a), 0.0, sin(a))
+	var r := enemy.body_radius + TELL_OUT
+	match _kind:
+		Ring.LOW:
+			FX.puffs(lvl, base + out * r + Vector3.UP * 0.15, Color(0.62, 0.56, 0.52), 3, 1.5 + 2.0 * u, 0.35)
+		Ring.HIGH:
+			FX.burst(lvl, base + out * r + Vector3.UP * ShellBurst.HIGH_Y, PlateShell.HEART, 3, 1.2 + u, 0.12)
+		Ring.WALL:
+			FX.debris(lvl, base + out * (r + 0.4 * u) + Vector3.UP * 0.05, PlateShell.STONE, 3, 1.0 + 2.0 * u, 0.1)
+			FX.burst(lvl, base + out * (r + 0.4 * u) + Vector3.UP * 0.05, PlateShell.HEART, 2, 1.5, 0.1)
 
 
 func _send_ring() -> void:
+	_free_tell()
+	if phase == Phase.SPIN and _kind != Ring.LOW:
+		_send_burst()
+		return
 	var origin := enemy.floor_point()
 	var wave := SHOCKWAVE.new()
 	enemy.get_parent().add_child(wave)
@@ -127,6 +237,27 @@ func _send_ring() -> void:
 	Sfx.play_at("golem_stomp", origin + Vector3.UP * 0.5, 0.0, 1.1)
 	if enemy.player_alive() and enemy.distance_to_player() < 16.0:
 		enemy.player.add_shake(0.35)
+
+
+## HIGH or WALL: a ShellBurst.
+func _send_burst() -> void:
+	var origin := enemy.floor_point()
+	var burst := ShellBurst.new()
+	burst.setup(origin, ShellBurst.Kind.HIGH if _kind == Ring.HIGH else ShellBurst.Kind.WALL, ring_speed, ring_range,
+		enemy.attack_damage * ring_mult, enemy)
+	enemy.get_parent().add_child(burst)
+	burst.set("_r", enemy.body_radius * 0.8)
+	_ring = burst
+	if _kind == Ring.HIGH:
+		FX.burst(enemy.get_parent(), origin + Vector3.UP * ShellBurst.HIGH_Y, PlateShell.HEART, 20, 6.0, 0.2)
+		Sfx.play_at("hit_crystal", origin + Vector3.UP * 1.5, 3.0, 0.7)
+		Sfx.play_at("whoosh_heavy", origin + Vector3.UP * 1.5, 0.0, 1.3)
+	else:
+		FX.debris(enemy.get_parent(), origin + Vector3.UP * 0.2, PlateShell.STONE, 16, 4.0, 0.25)
+		Sfx.play_at("crumble_block", origin + Vector3.UP * 0.5, 3.0, 0.8)
+		Sfx.play_at("hit_crystal", origin + Vector3.UP * 0.5, 0.0, 0.6)
+	if enemy.player_alive() and enemy.distance_to_player() < 16.0:
+		enemy.player.add_shake(0.3)
 
 
 func _flip() -> void:
@@ -166,6 +297,13 @@ func process(delta: float):
 			elif _shut >= shell_time - SHAKE_TIME and enemy._anim != "shell_shake":
 				enemy.play_anim("shell_shake", 1.0, true)
 		Phase.SPIN:
+			if _ring == null and _t < _ring_at:
+				var u := clampf(_t / _ring_at, 0.0, 1.0)
+				_step_tell(u)
+				_fx_t -= delta
+				if _fx_t <= 0.0:
+					_fx_t = 0.12 - 0.07 * u
+					_tell_fx(u)
 			if _ring == null and _t >= _ring_at:
 				_send_ring()
 				var ps := _shell()
@@ -204,11 +342,11 @@ func process(delta: float):
 				finish()
 
 
-## It bursts out of its shell by itself: the plates grow back and a ring goes out.
+## It bursts out of its shell by itself and a ring goes out; the plates you broke stay broken (only a flip regrows
+## them), so the next shell phase picks up where you left it.
 func _burst() -> void:
 	phase = Phase.BURST
 	_t = 0.0
-	_shell().regrow()
 	_shell().mode = PlateShell.Mode.ARMOUR
 	enemy.play_anim("emerge", 1.0, true)
 	_send_ring()
@@ -237,8 +375,7 @@ func physics_process(_delta: float):
 func exit():
 	super.exit()
 	_restore_death()
+	_free_tell()
 	if _shell():
 		_shell().mode = PlateShell.Mode.ARMOUR
-		if _shell().broken_count() > 0:
-			_shell().regrow()
 	enemy.close_weak()

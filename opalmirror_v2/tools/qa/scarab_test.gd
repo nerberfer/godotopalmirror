@@ -93,7 +93,7 @@ func _physics_process(delta: float) -> bool:
 		var dive = _a.get_node("StateMachine/Dive")
 		if OS.has_environment("QA_DEBUG") and _f % 10 == 0:
 			print("f=%d pos=%s hp=%.0f dead=%s phase=%d state=%s" % [_f, _a.global_position, _a.health_component.health, _a.is_dead, dive._phase, _a.state_machine.current_state.name])
-		if not _dashed and dive._phase == 1 and _a.strike_in < 0.3:
+		if not _dashed and dive._phase == 1 and _a.strike_in < 0.33:     # late in the window shown by strike_in (DODGE_TIME 0.35)
 			var face: Vector3 = _a.global_position - _p.global_position
 			face.y = 0.0
 			var hd0 := _p.get_node("Head") as Node3D
@@ -151,11 +151,11 @@ func _physics_process(delta: float) -> bool:
 			_m.movement("slide")
 			_p.global_position += Vector3.RIGHT
 			_check("already clear", not dive._left_path(), "slide started outside")
-			_p.global_position = _a.center() + Vector3.FORWARD
+			_p.global_position = _a.center() + Vector3.FORWARD * 2.5
 			_m.movement("slide")
 			_p.global_position += Vector3.RIGHT * 2.0
-			_check("no early counter", not dive._left_path(), "still approaching")
-			_a.global_position += Vector3.FORWARD * 1.1
+			_check("no early counter", not dive._left_path(), "still approaching (its hit sphere's front 0.9 m short)")
+			_a.global_position += Vector3.FORWARD * 1.1      # the front of its hit sphere reaches the old position
 			_check("slide clear", dive._left_path() and _m._counter_kind == "slide", "passed the old position")
 			# Drayton, Dec 20 2026: running into the dive hurts, a slide or dash included.
 			for mv in ["slide", "dash"]:
