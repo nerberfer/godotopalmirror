@@ -1593,11 +1593,17 @@ func _update_flask(delta: float) -> void:
 
 
 func _finish_drink() -> void:
-	if Game.potions > 0:
-		Sfx.play("flask_drink")
-		Sfx.play_later("heal", 0.25)
-	if not Game.use_potion():
-		return
+	if Game.use_potion():
+		drink_draught()
+	if Game.potions <= 0:
+		_flask_up = false            # stays up while there's another dose in it
+
+
+## A draught's heal, the way your flask gives it (at once or over time). Also a chest's draught drunk on the
+## spot, when the flask is full.
+func drink_draught() -> void:
+	Sfx.play("flask_drink")
+	Sfx.play_later("heal", 0.25)
 	var st: Dictionary = Game.stats
 	var amount: float = health_component.MaxHealth * float(st.flask_heal)
 	var over: float = st.flask_over
@@ -1609,8 +1615,6 @@ func _finish_drink() -> void:
 	else:
 		health_component.heal(amount)
 	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.5), amount, DamageNumber.HEAL_COLOR)
-	if Game.potions <= 0:
-		_flask_up = false            # stays up while there's another dose in it
 
 
 func fwd_point(dist: float) -> Vector3:

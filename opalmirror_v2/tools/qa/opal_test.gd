@@ -6,7 +6,7 @@ extends SceneTree
 ##   perfect:   a perfect block (no health lost) keeps it on
 ##   hurt:      losing health turns it off for the rest of the floor
 ##   next:      the next floor turns it back on
-##   loot:      opal gold drops a legendary, opal silver an epic, opal bronze an uncommon or better
+## What an opal chest holds is in chest_test.gd.
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -46,35 +46,9 @@ func _physics_process(_delta: float) -> bool:
 		_check("healing doesn't bring it back", not _game.opal_on())
 		_game.floor_hurt = false                         # (what next_floor does, without reloading)
 		_check("the next floor turns it back on", _game.opal_on())
-		_loot()
 		_done()
 		return true
 	return false
-
-
-## Open an opal clear chest of each tier and read the parts it drops.
-func _loot() -> void:
-	var chest_scene := load("res://scenes/world/chest.tscn")
-	var want := {"gold": 4, "silver": 3, "bronze": 1}
-	for tier in ["gold", "silver", "bronze"]:
-		for trial in 6:                                  # rolls are random: the floor must hold every time
-			var holder := Node3D.new()
-			_p.get_parent().add_child(holder)
-			var c = chest_scene.instantiate()
-			c.tier = tier
-			c.opal = true
-			holder.add_child(c)
-			c._open_clear_chest(Vector3.FORWARD)
-			var best := -1
-			for n in holder.get_children():
-				var it = n.get("item")
-				if it != null:
-					best = maxi(best, int(it.rarity))
-			holder.queue_free()
-			if best < want[tier]:
-				_check("opal %s loot" % tier, false, "best rarity %d < %d" % [best, want[tier]])
-				return
-		_check("opal %s loot" % tier, true, "always rarity >= %d" % want[tier])
 
 
 func _done() -> void:
