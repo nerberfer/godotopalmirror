@@ -131,6 +131,8 @@ var player: Player
 var viewmodel: Viewmodel
 
 var phase := ""                  # "" = idle
+var last_cast := {}               # what the last spell got from spell_cast (Twin Cast's second shot uses it again)
+var grapple_speed := 0.0         # m/s as the grapple strike began (Swing Weight)
 var step_i := 0                  # chain index of the step playing (0 for openers too)
 var combo_step := 0              # 1-based, for tests / HUD; 0 when idle
 var _ctx := ""                   # special step playing ("dash", "slide", "air", "down") or "" for the plain chain step
@@ -572,7 +574,7 @@ func _spell_arm() -> float:
 
 
 func _dodge_time() -> float:
-	return DODGE_TIME + _aff("c_dodge")
+	return DODGE_TIME + _aff("c_dodge") + (0.1 if _last_move == "slide" and Game.perk("low_profile") else 0.0)
 
 
 ## Extra damage from combo affixes on this step's hit (finisher, timing, its special, grade,
@@ -592,7 +594,7 @@ func _affix_mult() -> float:
 		m *= 1.0 + _aff("c_flawless") / 100.0
 	if _step_counter:
 		m *= 1.0 + (_aff("c_counter") + (_aff("c_shield") if _step_counter_kind == "block" else 0.0)) / 100.0
-	return m
+	return m * player.skill_fx.step_mult(self)
 
 
 ## Damage multiplier for timing: the running streak's, times this step's one-hit bonus.
@@ -865,6 +867,26 @@ func perfect_block() -> void:
 		player.get_tree().call_group("HUD", "combo_counter", "block")
 
 
+## Ward Strike: Ward soaked a hit, which primes a counter as a dodge would.
+func ward_counter() -> void:
+	if armed and not _opener:
+		return
+	_counter("", false)
+	_counter_kind = "ward"
+	player.get_tree().call_group("HUD", "combo_counter", "ward")
+
+
+## Resonant Staff: a spell cast off a movement is a link of its own in the string that's going.
+func spell_link() -> void:
+	if _spell_next > 0 or _spell_opened_string:
+		streak += 1
+
+
+## Aegis Strike: a finisher's follow-through, when the shield is up without being held.
+func finisher_recovering() -> bool:
+	return _finisher and phase in ["follow", "hold", "ret"]
+
+
 ## The player took damage: a counter primed just now didn't dodge anything after all.
 func player_hit() -> void:
 	if phase == "charge":
@@ -1124,9 +1146,11 @@ func _start_step() -> void:
 		# Full Circle (Drayton, Dec 2026; was "Double Encore"): the pass that just looped used all
 		# three moves (dash, jump and slide, counting the move that started it): the Encore count
 		# goes up by two
-		var double := _pass_moves.has("dash") and _pass_moves.has("jump") and _pass_moves.has("slide")
+		# (three different ones: Unbroken Line's perfect block can stand in for one of them)
+		var double := _pass_moves.size() >= 3
 		_pass_moves.clear()
-		_encores += 2 if double else 1
+		_encores += (3 if Game.perk("full_voice") else 2) if double else 1
+		player.skill_fx.on_encore(self)
 		if _aff("c_encore_mend") > 0.0:              # gem trigger: each loop heals (Full Circle counts two)
 			player.health_component.heal(_aff("c_encore_mend") * (2.0 if double else 1.0))
 		if double and _aff("c_circle") > 0.0:        # the Full Circle affix: stamina back
@@ -1154,7 +1178,11 @@ func _start_step() -> void:
 		_counter_pending = false
 		for k in _dodge_moves:                       # every move that dodged into it counts toward Full Circle
 			_pass_moves[k] = true
+		if _step_counter_kind == "block" and Game.perk("unbroken_line"):
+			_pass_moves["block"] = true
 	_dodge_moves.clear()
+	grapple_speed = player.velocity.length() if _ctx == "grapple" else 0.0
+	player.skill_fx.riptide = false
 	_step_hit = false
 	_whiffed = false
 	_needle_done = false
@@ -1168,6 +1196,8 @@ func _start_step() -> void:
 		_step = _moveset()[weapon_move]
 		_specials[weapon_move] = true
 		_pass_moves["jump" if weapon_move in ["air", "down"] else weapon_move] = true
+		if _ctx == "grapple" and Game.perk("anchor_point"):
+			_pass_moves["jump"] = true
 	else:
 		_step = _chain()[step_i]
 	combo_step = step_i + 1
@@ -1192,6 +1222,8 @@ func _start_step() -> void:
 	# then the attack), so working movement in raises the multiplier faster. An untimed special
 	# (an opener) still starts the streak with its movement.
 	var move_link := 1 if _ctx != "" or _step_counter else 0   # a counter's dodge or block is a link too
+	if _ctx == "dash" and Game.perk("blade_rush"):
+		move_link += 1
 	if _step_counter:
 		move_link += _chain_dodges
 	_chain_dodges = 0
@@ -1463,6 +1495,8 @@ func _chain_next() -> void:
 		_ctx = _special()
 		if _ctx == "":
 			_ctx = _next_ctx                         # e.g. clicked mid-dash, dash over by now
+		if _ctx == "" and player.skill_fx.riptide:
+			_ctx = "dash"                            # Riptide: a slide strike hands you a dash strike
 	_move_chain = false
 	step_i += 1
 	_start_step()
@@ -1647,6 +1681,8 @@ func _on_active_start() -> void:
 			player.velocity += fwd * lunge
 	if _step.has("vault") and on_floor:
 		player.combo_vault(float(_step.vault[0]), float(_step.vault[1]))
+	elif not on_floor and _ctx == "air" and Game.perk("hang_time"):
+		player.combo_hold()
 	elif not on_floor and (_step.get("hang", false) or _moveset().get("air_hang", false)):
 		player.combo_hang()
 
@@ -1821,15 +1857,18 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
+	var hit_exposed := false
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var glance := _grade(enemy, eye) == 0
 		if glance:
 			mult *= GLANCE_DMG                       # a poorly spaced hit lands light (spacing test)
+		mult *= player.skill_fx.target_mult(self, enemy)
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
 		var on_weak: bool = enemy.exposed()
+		hit_exposed = hit_exposed or on_weak
 		var head_hit: bool = on_weak and _step.get("weakspot", false)
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
@@ -1846,13 +1885,15 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		# legendary sure crits: True Verdict (any hit on an exposed enemy), Shatterpoint (a finisher
 		# on a chilled enemy)
 		var sure: bool = head_hit or (on_weak and Game.has_prop("true_verdict")) \
-				or (_finisher and was_chilled and Game.has_prop("shatterpoint"))
+				or (_finisher and was_chilled and Game.has_prop("shatterpoint")) \
+				or (_finisher and on_weak and Game.perk("executioner"))
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
 		_add_score(hp_was - enemy.health_component.health)
 		if first_dmg < 0.0:
 			first_dmg = float(res.get("damage", 0.0))
 		_gem_on_hit(enemy, float(res.get("damage", 0.0)), was_chilled, res.get("crit", false))
+		player.skill_fx.on_step_hit(self, enemy)
 		player.melee_beat = 0.0
 		player.melee_bonus = 1.0
 		player.melee_slash = {}
@@ -1897,6 +1938,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_stone = 0.0
 	if new_step:
 		_gem_on_step(landed_now, first_dmg)
+		player.skill_fx.on_step(self, landed_now, first_dmg, hit_exposed)
 		if _step_grade == 2:                         # Flawless: lands heavy
 			hs *= FLAWLESS_STOP
 			player.add_shake(0.35)
@@ -1930,7 +1972,7 @@ const RIPOSTE_EXPOSE := 1.5     # Riposte Mail: counters expose for this long (i
 ## Siphon's damage a second for infusions and legendaries (ItemDB.compute_stats).
 func _siphon_dps() -> float:
 	var d := float(Game.stats.get("siphon_dps", 0.0))
-	return d if d > 0.0 else ItemDB.STATUS_BASE.siphon * float(Game.stats.get("dmg_scale", 1.0))
+	return d if d > 0.0 else ItemDB.STATUS_BASE.siphon * float(Game.stats.get("tree_power", 1.0))   # (a skill's own)
 
 
 func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool = false) -> void:
@@ -2083,7 +2125,7 @@ func _side_hit(e: Enemy, dmg: float, crit: bool = false) -> void:
 ## A poison stack's damage a second for infusions and legendaries (ItemDB: stats.poison_dps).
 func _poison_dps() -> float:
 	var d := float(Game.stats.get("poison_dps", 0.0))
-	return d if d > 0.0 else ItemDB.STATUS_BASE.poison * float(Game.stats.get("dmg_scale", 1.0))
+	return d if d > 0.0 else ItemDB.STATUS_BASE.poison * float(Game.stats.get("tree_power", 1.0))
 
 
 ## How far a movement special surges (dash and slide specials; air and the "down" stab don't).
@@ -2093,6 +2135,8 @@ func _surge_for(time: float = 0.0) -> float:
 		d = COUNTER_SURGE                            # a plain counter (no strike learned) still gets back in
 	elif SURGE.has(_weapon_move(_ctx)):
 		d = float(_step.get("surge", SURGE[_weapon_move(_ctx)]))
+		if _ctx in ["dash", "slide"] and d > 0.0:
+			d += float(Game.stats.get(_ctx + "_surge", 0.0))      # skill tree
 	if _ctx == "grapple":
 		# Carry the reel speed along the swing direction without adding it twice.
 		d = maxf(d, player.velocity.dot(_surge_dir()) * time * (1.0 + _aff("c_carry") / 100.0))

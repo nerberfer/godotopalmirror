@@ -60,7 +60,8 @@ static func blink_target(p: Player, eye: Vector3, dir: Vector3) -> Vector3:
 
 
 ## Cast `kind` from the player. Returns false if it fizzled (nothing to hit).
-static func cast(p: Player, kind: String, mult: float) -> bool:
+## `again`: Twin Cast's second shot, on the same string and multiplier as the first (what cast left in p.melee.last_cast).
+static func cast(p: Player, kind: String, mult: float, again: bool = false) -> bool:
 	var st: Dictionary = Game.stats
 	var power: float = float(st.spell_power) * mult
 	var base: float = float(st.spell_base) * power   # the staff's own damage, never the weapon's (ItemDB.STATUS_BASE)
@@ -79,7 +80,8 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 		blink_to = blink_target(p, eye, dir)
 		if blink_to == Vector3.INF:
 			return false
-	var combo := p.melee.spell_cast(kind)
+	var combo: Dictionary = p.melee.last_cast if again else p.melee.spell_cast(kind)
+	p.melee.last_cast = combo
 	var string_id: int = combo.string
 	var beat: float = combo.mult
 	match kind:
@@ -165,6 +167,8 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			p.global_position = blink_to
 			p.health_component.grant_invuln(0.25)
 			FX.burst(p.get_parent(), blink_to, col, 14, 3.0)
+			if Game.perk("blink_edge"):
+				p.skill_fx.blink_cut(start, blink_to, base * 0.7, string_id, beat)
 		"ward":
 			p.ward_hp = float(st.max_health) * 0.3 * power
 			p.ward_max = p.ward_hp
@@ -184,6 +188,10 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 		return
 	if target != null and not target.is_dead:
 		_hurt(p, target, b.damage, b.crit, b.kind, b.spell_string, b.beat)
+		if target.is_dead and b.kind == "arcane" and Game.perk("echo_bolt"):
+			# (deferred: not from inside the physics callback, and the bolt is gone by then)
+			p.skill_fx.echo_bolt.call_deferred({"velocity": b.velocity, "damage": b.damage, "kind": b.kind, "color": b.color,
+					"string": b.spell_string, "beat": b.beat}, target.center())
 	smash_near(b.get_tree(), b.global_position, b.splash)
 	if b.splash > 0.0:
 		for node in b.get_tree().get_nodes_in_group("Enemy"):
@@ -225,7 +233,7 @@ static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
 
 static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, string_id: int, beat: float) -> void:
 	var st: Dictionary = Game.stats
-	var mult := beat if p.alive else 1.0
+	var mult := (beat if p.alive else 1.0) * p.skill_fx.hit_mult(e)
 	var atk := Attack.new(dmg * mult, p, 3.0)
 	atk.beat = mult
 	atk.crit = crit
@@ -233,6 +241,7 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	var hp_before := e.health_component.health
 	e.take_hit(atk)
 	p.melee.spell_landed(string_id, hp_before - e.health_component.health)
+	p.skill_fx.on_hit(e, dmg * mult)
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
 		"frost": e.apply_chill(0.4, 2.0)

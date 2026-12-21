@@ -20,6 +20,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - Godot 4.8 (Noah's code uses 4.8-only API such as `Basis.scaled_local`, so 4.4 can't parse the project).
 - The UI is 480x270 with canvas_items stretch and aspect expand. The world renders in `scripts/Visual/world_view.gd` (a SubViewportContainer at 2x detail). Its grow direction must be END, or Godot 4.5+ pushes it into the top-left corner.
 - Since 4.5, Controls grow from their centre unless the grow direction is set.
+- Don't add a `class_name` to a script that already exists (new files are fine): an editor that is open while someone pulls can miss it, and every script naming that type then fails with "Could not find type" until the project is reloaded (Drayton, Dec 21 2026, `chest.gd` gaining `Chest`). Leave it untyped, or preload it.
 
 ## Outline
 - One outline for everything you fight, hold or pick up (Drayton, Dec 20 2026, after an audit found the hands had a heavy line, 3D enemies a hairline that thinned with distance, and weapons and the Sand Sentry none): `Outline.apply` (`scripts/Visual/outline.gd`, `shaders/outline/outline.gdshader`) hides each .glb's baked metre-wide hull and draws its own, `Outline.WIDTH_PX` 1 pixel of the 960x540 world or viewmodel view whatever the distance, from the mesh's welded normals (skinned models keep their skin). Meshes without a baked hull get one only when asked (`add`): weapons and shield parts all, the Sentry's `EnemyModel.outline_add`. Call it right after instantiating a model, before code that walks its materials. The environment stays unlined. 2D sprite enemies and loot icons keep the black line drawn into their art. The gold Exposed outline is separate (`enemy_model.gd`). Audit and before/after: `/mnt/project-files/outline-audit/`.
@@ -48,7 +49,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `enemies-grotto.md`: Toad, Vine Lasher, Spore Puffer.
 - `enemies-amethyst.md`: Crystal Wisp, Geodeback and its boss, Opalbuster, floor bosses.
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.
-- `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror.
+- `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror, the skill tree.
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, sandbox and F1 menu.

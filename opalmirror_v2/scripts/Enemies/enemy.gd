@@ -714,7 +714,7 @@ func expose(time: float, natural: bool = false) -> bool:
 	if is_dead or time <= 0.0:
 		return false
 	if not natural:
-		if _expose_cd > 0.0 and not exposed():
+		if _expose_cd > 0.0 and not exposed() and not (player and player.skill_fx and player.skill_fx.unmask()):
 			return false
 		time += EnemyStatus.amp("expose_time")
 	var was := exposed()
@@ -1139,6 +1139,7 @@ func on_death() -> void:
 	Game.kills += 1
 	if status.poisoned() and Game.has_prop("blight"):
 		_blight()
+	status.on_death()
 	if Game.stats.heal_on_kill > 0.0 and player:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):

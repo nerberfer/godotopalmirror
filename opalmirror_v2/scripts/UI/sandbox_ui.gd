@@ -594,7 +594,12 @@ func _build_cheats(r: VBoxContainer) -> void:
 	pl.add_child(_button("+5 levels", func():
 		for i in 5:
 			Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
-		_say("Level %d. %s opens the skill tree." % [Game.level, Game.key_name("skills")])))
+		_say("Level %d, %d skill points. %s opens the skill tree." % [Game.level, Game.skill_points, Game.key_name("skills")])))
+	pl.add_child(_button("New tree", func():       # as a new run would roll it; the points come back
+		Game.skill_points += Game.skills.size()
+		Game.new_tree(randi())
+		Game.recalc()
+		_say("A new skill tree, %d points to spend. %s opens it." % [Game.skill_points, Game.key_name("skills")])))
 
 
 func _build_world() -> void:

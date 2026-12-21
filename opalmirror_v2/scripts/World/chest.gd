@@ -1,5 +1,4 @@
 extends Area3D
-class_name Chest
 ## Treasure chest: walk up and press Interact to open it, then choose ONE thing (Drayton, Dec 21 2026):
 ## an item, bonus XP, or a healing draught. A floor chest (the vault's too) offers 2 items; the clear chest
 ## at the mirror 2 / 3 / 4 for bronze / silver / gold, +1 if it is opal. What's on offer is rolled once, so
