@@ -1,6 +1,6 @@
 extends Control
 class_name FloorBar
-## The framed strip at the top of the screen: floor | enemies left before the mirror wakes | clear time and the
+## The framed strip at the top of the screen: floor | enemies left before the mirror appears | clear time and the
 ## chest you're on track for ("gold chest 1:30" until par, then "silver chest 2:15"...),
 ## with a thin par track underneath (gold zone up to par, silver to SILVER x par,
 ## bronze after). Drawn in whole pixels to match the pixel font.
@@ -21,8 +21,9 @@ const MIRROR := ["..#..", ".###.", "##.##", "#...#", "##.##", ".###.", "..#.."]
 const CLOCK := [".###.", "#.#.#", "#.#.#", "#.###", "#...#", ".###."]
 
 var floor_text := "F1"
-var left := 0              # enemies still alive: the mirror wakes when none are left
+var left := 0              # enemies still alive: the mirror appears when none are left
 var cleared := false       # the floor is cleared and the mirror awake
+var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", or ""
 var sandbox := false
 var t := 0.0
 var par := 0.0
@@ -90,8 +91,10 @@ func _segments() -> Array:
 	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
 	if cleared or tier != "":
 		segs.append(["mirror", "awake", C_ACCENT, "cleared", C_DIM])
+	elif pit == "open":
+		segs.append(["mirror", "boss left", C_TEXT, "pit open", C_ACCENT])
 	else:
-		segs.append(["mirror", "%d left" % left, C_TEXT, "", C_DIM])
+		segs.append(["mirror", "%d left" % left, C_TEXT, "pit sealed" if pit == "sealed" else "", C_DIM])
 	var tc: Color = TIER[current_tier()]
 	if tier != "":
 		segs.append(["clock", clock_text(t), tc, tier.capitalize(), tc])

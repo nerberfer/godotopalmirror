@@ -49,11 +49,13 @@ var _room_px := {}                   # room index -> its pixel indices
 var _pending: Array[int] = []        # pixels to repaint
 var _pending_walls: Array[int] = []  # newly seen wall pixels (the hatching round them changes)
 var _prev_room := -1
+var _goal := -1                      # the room to head for (the boss pit, once its gates are open)
 
 
 func setup_ruin(graph: RuinGraph, exit_portal: Node3D, reveal_everything: bool) -> void:
 	rg = graph
 	portal = exit_portal
+	_goal = -1
 	_n = rg.spaces.size()
 	var hw := RuinGraph.HALL_W * 0.5
 	var lo := Vector2(1e9, 1e9)
@@ -234,6 +236,12 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+## Ink room i in and mark it as the place to go (the corner view keeps the mark at its edge while the room is out of view).
+func set_goal(i: int) -> void:
+	_goal = i
+	_reveal_room(i)
+
+
 ## A whole room, plus the first few metres of each hallway at its doorways.
 func _reveal_room(i: int) -> void:
 	for idx in _room_px.get(i, []):
@@ -342,6 +350,16 @@ func _draw() -> void:
 		var elite: bool = not (e3.get("elite_traits") as Array).is_empty() if e3.get("elite_traits") is Array else false
 		var r := (1.5 if big else 1.0) + (1.0 if elite else 0.0)
 		draw_rect(Rect2(at - Vector2(r, r), Vector2(r * 2, r * 2)), M_ELITE if elite else M_ENEMY)
+	# the boss pit, open: a red-ink gate
+	if _goal >= 0 and not (portal and is_instance_valid(portal)):
+		var at := (origin + _pxf(rg.spaces[_goal].center) * k).round()
+		if not big:
+			at = at.clamp(Vector2(6, 6), (size - Vector2(6, 6)).floor())
+		var up := 1.0 if fmod(Time.get_ticks_msec() * 0.001, 1.0) < 0.7 else 0.0
+		draw_rect(Rect2(at - Vector2(4, 4), Vector2(9, 8)), INK)
+		draw_rect(Rect2(at - Vector2(3, 3), Vector2(7, 6)), M_CHEST if up > 0.0 else M_PLAYER)
+		for x in [-2, 0, 2]:
+			draw_rect(Rect2(at + Vector2(x, -3), Vector2(1, 6)), INK)
 	# the exit mirror: an opal diamond, its colour drifting through the opal's hues once awake
 	if portal and is_instance_valid(portal) and _seen_at(portal.global_position):
 		var at := (origin + _pxf(portal.global_position) * k).round()
