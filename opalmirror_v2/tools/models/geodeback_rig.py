@@ -79,8 +79,11 @@ ASH = [hexc(c) for c in ('2e2a2c', '48403f', '645a55', '7e726a')]
 VEIN = hexc('3b1450')
 
 # ---- the body, in metres
-SHELL_C = np.array([0.0, 1.28, -0.12])     # the dome's middle
-SHELL_R = np.array([1.32, 1.22, 1.58])     # its radii: across, up, front to back
+# Drayton, Dec 21 2026: "can we change the shape of the shell to be more turtle like too. i feel like it is
+# contributing to the strangeness": the dome used to stand on its middle 0.6 m above the rim, so it bulged out past
+# the rim like a boulder. Now it is a carapace: widest at the rim, lower and longer, rising to a low crown.
+SHELL_C = np.array([0.0, 0.8, -0.12])      # the dome's middle (just above the rim: widest there)
+SHELL_R = np.array([1.32, 1.12, 1.68])     # its radii: across, up, front to back
 SHELL_FLOOR = 0.66                         # the dome is cut flat here (the underside, the plastron)
 # Drayton, Dec 21 2026: "add spots in the shell that make the head and legs look more natural. then it will read
 # more as a turtle": the shell's rim arches up over the neck, each leg and the tail like a tortoise's carapace, and
@@ -101,7 +104,7 @@ def rim_y(p):
     return SHELL_FLOOR + h
 
 
-GEODE_DIR = np.array([0.0, 0.86, 0.36])    # where the geode opens: on top, tipped toward the front like the drawing
+GEODE_DIR = np.array([0.0, 1.0, 0.1])      # where the geode opens: on the crown, between the vertebral scutes
 GEODE_R = 0.62                             # its rim's radius
 CRYSTALS = 9
 PLATES = 8                     # plate wedges round the shell, each on its own bone
@@ -132,7 +135,7 @@ HEAD_SCALE = 1.1                               # (the turtle head is shorter tha
 HEAD_C0 = np.array([0.0, 0.92, 2.32])          # the middle of the head as modelled
 SOCKETS0 = [HEAD_C0 + [s * 0.205, 0.0, 0.27] for s in (1, -1)]
 SOCKET_R = np.array([0.06, 0.03, 0.055])
-NOSTRILS0 = [HEAD_C0 + [s * 0.032, -0.03, 0.52] for s in (1, -1)]
+NOSTRILS0 = [HEAD_C0 + [s * 0.035, -0.052, 0.49] for s in (1, -1)]
 # amethyst through the skull, as modelled: (root, direction, radius, length); a cluster bursting out behind the left
 # brow and a lone shard out of the right one
 HEAD_CRYSTALS = [((-0.15, 0.13, -0.1), (-0.45, 1.0, -0.45), 0.085, 0.52),
@@ -729,14 +732,21 @@ def face_volume(lower):
             # the jaw muscles: the head is widest here, behind the eyes
             parts['cheek%d' % sg] = blob(c + [sg * 0.21, -0.07, -0.04], [0.19, 0.18, 0.25])
             # the brow ridge: a heavy bar from the temple forward over the eye, down toward the snout
-            parts['brow%d' % sg] = capsule(c + [sg * 0.28, 0.08, 0.06], c + [sg * 0.1, 0.06, 0.42], 0.055, 0.035)
-            parts['snout%d' % sg] = capsule(c + [sg * 0.13, -0.04, 0.2], c + [sg * 0.045, -0.09, 0.48], 0.12, 0.065)
-        parts['snout'] = capsule(c + [0, -0.01, 0.12], c + [0, -0.05, 0.43], 0.17, 0.095, 1.15)
-        # the upper beak, a heavy horn sheath, then the hook bending hard down past the lower jaw
-        parts['beak'] = capsule(c + [0, -0.05, 0.38], c + [0, -0.125, 0.565], 0.105, 0.055, 1.45)
-        parts['beak_keel'] = capsule(c + [0, 0.03, 0.3], c + [0, -0.09, 0.575], 0.035, 0.022, 1.3)
-        parts['beak_hook'] = capsule(c + [0, -0.12, 0.565], c + [0, -0.235, 0.585], 0.055, 0.028, 1.3)
-        parts['beak_tip'] = capsule(c + [0, -0.235, 0.585], c + [0, -0.31, 0.55], 0.028, 0.006)
+            parts['brow%d' % sg] = capsule(c + [sg * 0.28, 0.08, 0.06], c + [sg * 0.1, 0.05, 0.38], 0.055, 0.035)
+        # the snout: broad and flat, wider than it is tall (Drayton, Dec 21 2026: a round snout between two side
+        # lobes, ending in a long pale hook, read as "balls and a dick")
+        parts['snout'] = blob(c + [0, -0.07, 0.2], [0.26, 0.12, 0.25])
+        # the upper beak: one hard-edged wedge, a V seen from above and from the front, a roof ridge along the top,
+        # its front curling steeply down into a short hooked point just past the lower jaw
+        L = P - c
+        z, y, ax = L[..., 2], L[..., 1], np.abs(L[..., 0])
+        t = np.clip((z - 0.2) / 0.4, 0, 1)
+        top = 0.04 - 0.3 * np.clip(z - 0.25, 0, 0.25) - 1.15 * np.clip(z - 0.5, 0, None) - 0.4 * ax
+        bot = tomium_y(z + c[2]) - c[1] - 0.065 * np.clip((z - 0.46) / 0.12, 0, 1) ** 1.5
+        s_ = np.clip((y - bot) / np.maximum(top - bot, 0.02), 0, 1)
+        hw = (0.28 * (1 - t) ** 1.3 + 0.035 * t) * (0.55 + 0.45 * s_)
+        front = 0.6 + 0.12 * (y + 0.1)
+        parts['beak'] = np.minimum.reduce([hw - ax, top - y, y - bot, front - z, z - 0.12]) * 0.8
         parts['throat'] = blob(c + [0, -0.19, -0.08], [0.24, 0.12, 0.28])
         # knobs over the skull and down the cheeks: rough, not a smooth dome
         for k in range(26):
@@ -833,20 +843,27 @@ def geodeback():
     # a ring of bigger ones round the rim like the drawing's skirt of stones), none where the geode opens. The plates
     # fall into PLATES wedges round the shell, Plate0 over the neck and counting round toward +x; each wedge is on
     # its own bone, so the game can knock it off and bare the heart underneath
-    seeds = []
-    for i in range(40):
-        y_ = 1 - 2 * (i + 0.5) / 40
-        r_ = math.sqrt(max(1 - y_ * y_, 0))
-        th = math.pi * (3 - math.sqrt(5)) * i
-        p = SHELL_C + np.array([r_ * math.cos(th), y_, r_ * math.sin(th)]) * SHELL_R
-        if p[1] < rim_y(p) + 0.05 or np.linalg.norm(p - gpos) < GEODE_R * 1.15:
-            continue
+    # the seeds are laid out like a turtle's scutes: a row of vertebrals down the middle (one before the geode, two
+    # behind it), four costals up each flank, and a ring of 24 marginals round the rim. keel[k]: how much the scute
+    # rises to a ridge in its middle (the vertebrals and costals carry the snapper's three keels of knobs)
+    seeds, keel = [], []
+
+    def seed_at(th_deg, el_deg):
+        th, el = math.radians(th_deg), math.radians(el_deg)
+        return norm(np.array([math.sin(th) * math.cos(el), math.sin(el), math.cos(th) * math.cos(el)]))
+    for th_, el_ in ((0, 48), (180, 52), (180, 24)):
+        seeds.append(seed_at(th_, el_))
+        keel.append(1.0)
+    for sg in (1, -1):
+        for th_, el_ in ((38, 34), (72, 40), (108, 40), (142, 34)):
+            seeds.append(seed_at(sg * th_, el_))
+            keel.append(0.7)
+    for i in range(24):
+        a = math.tau * i / 24                       # (one over the neck: the nuchal, one over the tail)
+        p = np.array([SHELL_C[0] + math.sin(a) * SHELL_R[0] * 0.98, 0.0, SHELL_C[2] + math.cos(a) * SHELL_R[2] * 0.98])
+        p[1] = rim_y(p) + 0.1
         seeds.append(norm(p - SHELL_C))
-    for i in range(12):
-        a = math.tau * i / 12 + 0.1
-        p = np.array([SHELL_C[0] + math.cos(a) * SHELL_R[0] * 0.98, 0.0, SHELL_C[2] + math.sin(a) * SHELL_R[2] * 0.98])
-        p[1] = rim_y(p) + 0.12
-        seeds.append(norm(p - SHELL_C))
+        keel.append(0.0)
     rings_, segs_ = 21, 40
     noise = np.random.default_rng(11)
     grid = {}
@@ -873,10 +890,10 @@ def geodeback():
     for k, tl in sorted(plate_tris.items()):
         c = np.array([q for tri_ in tl for q in tri_]).mean(0)
         a = math.atan2(c[0] - SHELL_C[0], c[2] - SHELL_C[2])             # 0 over the neck
-        sections[int(round(a / math.tau * PLATES)) % PLATES].append((c, tl))
+        sections[int(round(a / math.tau * PLATES)) % PLATES].append((c, tl, keel[k]))
     plates = []
     for si, sec in enumerate(sections):
-        c = np.mean([c_ for c_, _ in sec], 0)
+        c = np.mean([c_ for c_, _, _ in sec], 0)
         plates.append(shell.add(Node('Plate%d' % si, t=c - BODY_J)))
     order = [body, shell, neck, neck2, head, jaw, tail] + [hips[k] for k in LEGS] + [feet[k] for k in LEGS] + crystals + plates
     jid = {nd.name: i for i, nd in enumerate(order)}
@@ -982,7 +999,7 @@ def geodeback():
             o = [own2[i] for i in tri_]
             horn = sum(x.startswith(('beak', 'jaw_chin')) for x in o) >= 2 or mid[2] > c0[2] + 0.5
             # the cutting edges and the hook's point are worn pale; the rest of the horn is dark
-            worn = mid[1] < tomium_y(mid[2]) + 0.018 and mid[2] < c0[2] + 0.53
+            worn = tomium_y(mid[2]) - 0.02 < mid[1] < tomium_y(mid[2]) + 0.018 and mid[2] < c0[2] + 0.5
             if lower:
                 uu = np.clip((mid[2] - c0[2] + 0.03) / 0.5, 0, 1)
                 if nz[1] > 0.45 and mid[2] < c0[2] + 0.5 and abs(mid[0]) < 0.21 - 0.16 * uu - 0.04:
@@ -1062,15 +1079,21 @@ def geodeback():
     def lumps(v_):
         return sum(math.sin(d_ @ v_ * f_ + ph_) / (1 + 0.6 * i) for i, (d_, f_, ph_) in enumerate(WAVES)) / 2.3
 
-    def plate_point(v_, c, nrm, span):
-        """Where a point of the dome's plate grid sits on its slab: pulled toward the plate's middle (a crack round
-        it, wider in places: a chipped rim), lifted off the heart, and raised in stepped growth rings toward a
-        low peak, with lumps over it."""
+    def plate_point(v_, c, nrm, span, kl=0.0):
+        """Where a point of the dome's plate grid sits on its scute: pulled toward the scute's middle (a narrow
+        groove round it, a little wider in places: a chipped rim), lifted off the heart, and raised in stepped growth
+        rings toward a low peak, with a few lumps over it. kl: the keel's knob in the middle (vertebrals and costals);
+        0 is a marginal, which flares out over the legs a little, like a carapace's rim."""
         r_ = min(np.linalg.norm(v_ - c) / span, 1.0)
-        shrink = 0.86 + 0.05 * lumps(v_ * 2.3)
+        shrink = 1.0 - (0.05 + 0.02 * lumps(v_ * 2.3)) / span
         q = c + (v_ - c) * shrink
         ring = math.floor((1 - r_) * 3.2) / 3.2                      # three steps up to the middle
-        h = 0.055 + 0.08 * ring + 0.03 * (1 - r_) ** 2 + 0.025 * lumps(v_ * 1.7) - 0.035 * max(r_ - 0.85, 0) / 0.15
+        h = 0.05 + 0.05 * ring + 0.02 * (1 - r_) ** 2 + 0.012 * lumps(v_ * 1.7) - 0.03 * max(r_ - 0.85, 0) / 0.15
+        h += kl * 0.13 * max(1 - r_ / 0.4, 0) ** 1.5                  # a keel knob rising in the middle
+        if kl == 0.0:                                                 # the marginals: the rim flares out
+            out = np.array([q[0] - SHELL_C[0], 0.0, q[2] - SHELL_C[2]])
+            low = float(np.clip(1 - (q[1] - rim_y(q)) / 0.45, 0, 1))
+            q = q + norm(out) * 0.07 * low
         return q + nrm * h
 
     def druse(m):
@@ -1210,7 +1233,7 @@ def geodeback():
     for si, sec in enumerate(sections):
         def build_heart(m, sec=sec, si=si):
             hr = np.random.default_rng(23 + si)
-            for c, _ in sec:
+            for c, _, _ in sec:
                 d0 = norm((c - SHELL_C) / SHELL_R)
                 n0 = norm(d0 / SHELL_R)
                 tx = norm(np.cross(n0, [0, 1.0, 0.0]) if abs(n0[1]) < 0.95 else np.cross(n0, [1.0, 0, 0]))
@@ -1242,12 +1265,12 @@ def geodeback():
         uv = [((v_ @ tx) * k / mat.tw + off, -(v_ @ ty) * k / mat.th + off * 0.7) for v_ in q]
         m.tri(mat, *q, *uv)
 
-    def build_stone(m, c, tl):
+    def build_stone(m, c, tl, kl=0.0):
         nrm = norm((c - SHELL_C) / SHELL_R ** 2)
         lit = 2 if nrm[1] > 0.55 else 1 if nrm[1] > 0.0 else 0             # the tops catch the light, as drawn
         tl = subdivide(subdivide(tl))
         span = max(np.linalg.norm(v_ - c) for t_ in tl for v_ in t_) + 1e-6
-        place = lambda v_: plate_point(v_, c, nrm, span)
+        place = lambda v_: plate_point(v_, c, nrm, span, kl)
         for tri_ in tl:
             pm(m, m_rock[lit], [place(v_) for v_ in tri_], nrm, c)
         edges = {}                                                          # the plate's rim: edges used once
@@ -1267,11 +1290,11 @@ def geodeback():
 
     stone_counts = []
     for si, sec in enumerate(sections):
-        mid = np.mean([c_ for c_, _ in sec], 0)
+        mid = np.mean([c_ for c_, _, _ in sec], 0)
         ordered = sorted(sec, key=lambda e: -np.linalg.norm(e[0] - mid))
         stone_counts.append(len(ordered))
-        for k_, (c, tl) in enumerate(ordered):
-            rigid('Plate%dS%d' % (si, k_), lambda m, c=c, tl=tl: build_stone(m, c, tl),
+        for k_, (c, tl, kl) in enumerate(ordered):
+            rigid('Plate%dS%d' % (si, k_), lambda m, c=c, tl=tl, kl=kl: build_stone(m, c, tl, kl),
                   lambda q, si=si: 'Plate%d' % si)      # (flat: rough, faceted stone)
     print('stones per plate', stone_counts)
 
@@ -1509,7 +1532,7 @@ def geodeback():
                     feet=feet, glow=glow, tail_r=(20 * sag, 0, 0))
 
     # ---- the boss fight's shell phase and flip
-    FLIP_Y = 0.3                    # the body's lift on its back, resting on the geode's rim...
+    FLIP_Y = -0.2                   # the body's lift on its back, resting on the geode's rim (the dome is lower now)...
     FLIP_NECK = 25                  # on its back the neck bends this far (degrees) back toward the belly, so the head
     #                                 lifts off the floor instead of driving into it
     FLIP_TIP = -26                  # ...tipped so the belly faces you (it turns to face you as it lands)

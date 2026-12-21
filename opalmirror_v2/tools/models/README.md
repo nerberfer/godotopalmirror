@@ -208,12 +208,18 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   driven by the body's height and tilt lag the shell, squash, neck, head and tail behind it (follow-through), looped
   clips settled over three cycles. Stomp reworked (load, rear up pawing, hang, accelerating drop, impact at 1.0,
   head shake), and withdraw (flinch then tuck), emerge (overshoot) and roar (dip, head throw, slam at 1.0). ~85k tris.
+- Shell (Drayton, Dec 21 2026: "change the shape of the shell to be more turtle like too"): a low carapace widest at
+  the rim (`SHELL_C` y 0.8, `SHELL_R` 1.32/1.12/1.68, `GEODE_DIR` tipped forward), its plates seeded as scutes: 3
+  vertebrals down the spine (keel 1: a knob rises in the middle), 4 costals a side (keel 0.7), 24 marginals round the
+  rim (keel 0, flaring outward near the rim); `plate_point(.., keel)` sets each stone's height, gaps are an absolute
+  width. `FLIP_Y` -0.2 (it lies on its back on the floor). Sheet `/mnt/project-files/geodeback-redesign/shell/`.
 - Head (Drayton, Dec 21 2026: the drawing's turtle face kept reading strangely; "forget about the picture and design
   the head like you think it should look to be most fitting with the theme of the game, not cartoonish, scary, and
   profressional"; this replaces the turtle head described in the next bullet): `face_volume` builds an old alligator
   snapper's head gone to stone: `cranium` (low, wedge-shaped), `crest`, `cheek*` (the jaw muscles, its widest part),
-  `brow*` ridges, `snout*`, the keeled upper `beak`, `beak_keel`, `beak_hook` and `beak_tip` (`capsule(.., sx)` narrows
-  them across), `throat` and 26 random `knob*`s; small almond sockets (`SOCKETS0`, `SOCKET_R`), nostrils near the tip,
+  `brow*` ridges, a broad flat `snout`, the upper `beak` (one hard-edged wedge from half-spaces: a V from above and
+  from the front, a roof ridge, its front curling down into a short hooked point; it replaced side lobes and a long
+  pale hook that read as "balls and a dick", Drayton, Dec 21 2026), `throat` and 26 random `knob*`s; small almond sockets (`SOCKETS0`, `SOCKET_R`), nostrils near the tip,
   the gape cut along each side (dark), the underside hollowed for the lower jaw. The lower jaw: deep rami, a floor, the
   chin turning up behind the hook, knobs along its bottom; `JAW_HINGE` sits further back. Colours: `geo_beak` (dark
   horn) on the beak and the jaw's front, `geo_horn` (pale) only on the cutting edge (`tomium_y`), basalt `geo_rock1`
