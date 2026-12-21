@@ -2,11 +2,13 @@ extends EnemyAbility
 class_name AbCharge
 ## OPALBUSTER - Wrecker charge (Dec 20 2026; the game's first combo breaker, `breaker`: landing it ends your string).
 ##   WINDUP (WIND_HEAVY 2.0 s, committed, `opal_wreck`: a bellow, two hoof scrapes, and the breakers' dissonant
-##          crystal drone): it rears up and roars, drops low and scrapes its foot. Its crystals burn breaker red
-##          (BREAKER_COLOR) and a red lane (`_lane`) runs from it along its aim for the last LANE_FROM s.
-##   RUN:   it barrels along the lane at SPEED, steering at you (STEER rad/s) until DODGE_TIME before it reaches
-##          you, then holds its line. Walking can't clear it; a dash or slide out of the lane late (a lane exit,
-##          like the Scarab's dive) dodges it and primes a counter. Running into it hurts, mid-dash too (no
+##          crystal drone): it rears up and roars, drops low and scrapes its foot, and its crystals burn breaker
+##          red (BREAKER_COLOR). Nothing is drawn on the floor (Drayton, Dec 21 2026: a red chevron lane was dropped).
+##   RUN:   it barrels at you at SPEED, steering (STEER rad/s) along the navmesh path, so it runs round walls and
+##          props between you (Drayton, Dec 21 2026: it ran into whatever stood in its way), quicker (STEER_PATH)
+##          while the path bends, until DODGE_TIME before it reaches you, then holds its line. Crystal pillars aren't
+##          in the navmesh, so a pillar between you still stops it. Walking can't clear it; a dash or slide out
+##          of its path late (a lane exit, like the Scarab's dive) dodges it and primes a counter. Running into it hurts, mid-dash too (no
 ##          contact dodge), and ends your string.
 ##   CRASH: if it runs into a wall or a CrystalPillar (its own thrown crystals grow them; the pillar shatters) it is
 ##          stunned and Exposed for STUN s (a hold stops that clock, up to STUN_MAX): bait it into one.
@@ -16,9 +18,8 @@ const SPEED := 11.0
 const RUN_MAX := 1.3             # s at most
 const STEER := 1.8               # rad/s it turns toward you while running
 const HIT_R := 0.9               # contact: its body radius plus this
+const STEER_PATH := 4.0          # rad/s while the path to you bends round something
 const LANE_HALF := 1.2           # judged lane (an exit counter needs your old spot inside it)
-const LANE_FROM := 1.1           # the lane shows for this much of the wind-up's end
-const LANE_LEN := 13.0
 const STUN := 2.4
 const STUN_MAX := 4.0
 const SKID := 0.7
@@ -27,24 +28,6 @@ const CRYSTAL := Color(0.95, 0.5, 0.85)
 const STONE := Color(0.55, 0.5, 0.55)
 
 const CUE := preload("res://audio/sfx/enemy/opal_wreck.wav")
-
-const LANE_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform vec4 tint : source_color = vec4(1.0, 0.2, 0.14, 1.0);
-uniform float power = 0.0;
-uniform float flare = 0.0;
-void fragment() {
-	// UV.x across the lane, UV.y along it (0 at the Opalbuster). Pixel steps keep it in the game's look.
-	float across = abs(UV.x - 0.5) * 2.0;
-	float px = floor(UV.y * 52.0) / 52.0;
-	float rim = step(0.86, across);
-	float chev = step(0.62, fract(px * 7.0 - across * 0.55 - TIME * 2.4));
-	float fade = (1.0 - smoothstep(0.55, 1.0, px)) * smoothstep(0.0, 0.04, px);
-	float a = (rim * 0.85 + chev * (1.0 - rim) * 0.4 + 0.08) * fade * clamp(power + flare, 0.0, 1.6);
-	ALBEDO = tint.rgb * a;
-}
-"""
 
 enum Phase { WINDUP, RUN, STUNNED, SKID }
 var _phase := Phase.WINDUP
@@ -56,9 +39,9 @@ var _start := Vector3.ZERO
 var _stun_t := 0.0
 var _stun_time := 0.0
 var _skid_v := Vector3.ZERO
-var _lane: MeshInstance3D
-var _lane_mat: ShaderMaterial
-var _lane_len := LANE_LEN
+var _path_dir := Vector3.ZERO
+var _repath := 0.0
+var _rounding := false           # on its way round something (it turns faster and doesn't lock on until lined up)
 
 
 func _init() -> void:
@@ -85,18 +68,18 @@ func process(delta: float):
 	match _phase:
 		Phase.WINDUP:
 			_aim()
-			var k := clampf((LANE_FROM - _t) / LANE_FROM, 0.0, 1.0)
 			_tint(0.35 + 0.65 * clampf(1.0 - _t / windup, 0.0, 1.0))
-			_show_lane(k, 0.0)
 			if _t <= 0.0:
 				_launch()
 		Phase.RUN:
 			if not _hit and enemy.player_alive():   # lands when it reaches you (Enemy.strike_in)
-				var ahead := (enemy.player.global_position - enemy.global_position).dot(_dir)
+				var to := enemy.player.global_position - enemy.global_position
+				to.y = 0.0
+				# heading straight at you (or locked): how far along its line; still on its way round: how far
+				var ahead := to.dot(_dir) if _locked or not _rounding else to.length()
 				enemy.strike_in = maxf(ahead - enemy.body_radius - HIT_R, 0.0) / SPEED if ahead > -0.5 else 99.0
 			else:
 				enemy.strike_in = 99.0
-			_show_lane(1.0 - clampf((RUN_MAX - _t) / 0.5, 0.0, 1.0), 0.6 if _locked else 0.0)
 			if not _hit and enemy.player_alive():
 				var flat := enemy.player.global_position - enemy.global_position
 				flat.y = 0.0
@@ -141,26 +124,57 @@ func physics_process(delta: float):
 
 
 func _aim() -> void:
-	var d := enemy.direction_to_player()
+	var d := _way_round()                         # round a corner, it sets off along the way round
+	if d == Vector3.ZERO:
+		d = enemy.direction_to_player()
 	d.y = 0.0
 	if d.length() > 0.01:
 		_dir = d.normalized()
+
+
+## Nothing in the way: the path runs straight at you (so it may lock on and you can dodge it).
+func _direct() -> bool:
+	var to := enemy.player.global_position - enemy.global_position
+	to.y = 0.0
+	return _path_dir == Vector3.ZERO or to.length() < 0.1 or _path_dir.angle_to(to.normalized()) <= 0.2
+
+
+## The navmesh's next step toward you, flat; ZERO when there's no path from here (off the navmesh: the next
+## point would be on some other floor).
+func _way_round() -> Vector3:
+	enemy.nav.target_position = enemy.player.global_position
+	var d := enemy.nav.get_next_path_position() - enemy.global_position
+	if absf(d.y) > 1.5:
+		return Vector3.ZERO
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.05 else Vector3.ZERO
 
 
 ## While running it turns toward you, until you're DODGE_TIME away (then it holds its line) or it's past you.
 func _steer(delta: float) -> void:
 	if _locked or _hit or not enemy.player_alive():
 		return
-	if enemy.strike_in < MeleeCombo.DODGE_TIME:
+	var want := enemy.player.global_position - enemy.global_position
+	want.y = 0.0
+	_repath -= delta
+	if _repath <= 0.0:
+		_repath = 0.1
+		_path_dir = _way_round()
+	if not _direct():
+		_rounding = true                             # something stands between: follow the way round it
+	elif want.length() > 0.1 and _dir.angle_to(want.normalized()) < 0.2:
+		_rounding = false                            # round it and lined up on you again
+	if enemy.strike_in < MeleeCombo.DODGE_TIME and not _rounding:
 		_locked = true
 		enemy.face_lock = _dir
 		return
-	var want := enemy.player.global_position - enemy.global_position
-	want.y = 0.0
-	if want.length() < 0.1 or want.dot(_dir) < 0.0:
+	if want.length() < 0.1 or (want.dot(_dir) < 0.0 and not _rounding):
 		return
+	var rate := STEER_PATH if _rounding else STEER
+	if not _direct():
+		want = _path_dir
 	var ang := _dir.signed_angle_to(want.normalized(), Vector3.UP)
-	_dir = _dir.rotated(Vector3.UP, clampf(ang, -STEER * delta, STEER * delta)).normalized()
+	_dir = _dir.rotated(Vector3.UP, clampf(ang, -rate * delta, rate * delta)).normalized()
 	enemy.face_lock = _dir
 
 
@@ -170,11 +184,16 @@ func _launch() -> void:
 		return
 	_phase = Phase.RUN
 	_t = RUN_MAX
+	_repath = 0.0
+	_path_dir = _way_round()
+	_rounding = not _direct()
 	_start = enemy.global_position
 	enemy.unstoppable = true
 	enemy.winding = 0.0
 	enemy.face_lock = _dir
-	var ahead := (enemy.player.global_position - enemy.global_position).dot(_dir)
+	var to := enemy.player.global_position - enemy.global_position
+	to.y = 0.0
+	var ahead := to.dot(_dir) if not _rounding else to.length()
 	enemy.strike_in = maxf(ahead - enemy.body_radius - HIT_R, 0.0) / SPEED    # the wind-up's countdown is over: now distance
 	enemy.play_anim("charge", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.8)
@@ -207,7 +226,6 @@ func _crash(pillar: bool) -> void:
 	enemy.face_lock = Vector3.ZERO
 	enemy.calm(0.15)
 	_tint(0.0)
-	_show_lane(0.0, 0.0)
 	enemy.play_anim("stunned", 1.0, true)
 	enemy.expose_weak(STUN)
 	var at := enemy.center() + _dir * enemy.body_radius
@@ -228,7 +246,6 @@ func _skid() -> void:
 	enemy.face_lock = Vector3.ZERO
 	enemy.calm(0.2)
 	_tint(0.0)
-	_show_lane(0.0, 0.0)
 	_skid_v = _dir * SPEED * 0.45
 	enemy.play_anim("land", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.6)
@@ -243,41 +260,7 @@ func _tint(k: float) -> void:
 		m.glow_tint = c
 
 
-## The red lane on the floor ahead, along the aim; it stops at the first wall.
-func _show_lane(power: float, flare: float) -> void:
-	if power <= 0.0 and flare <= 0.0:
-		if _lane:
-			_lane.visible = false
-		return
-	if _lane == null or not is_instance_valid(_lane):
-		_lane = MeshInstance3D.new()
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(LANE_HALF * 2.0, 1.0)
-		_lane.mesh = pm
-		_lane_mat = ShaderMaterial.new()
-		var sh := Shader.new()
-		sh.code = LANE_SHADER
-		_lane_mat.shader = sh
-		_lane_mat.set_shader_parameter("tint", BREAKER_COLOR)
-		_lane.material_override = _lane_mat
-		_lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		enemy.get_parent().add_child(_lane)
-		enemy.health_component.died.connect(_lane.queue_free)
-	_lane.visible = true
-	var from := enemy.floor_point() + Vector3.UP * 0.04
-	var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.6, from + Vector3.UP * 0.6 + _dir * LANE_LEN, 1)
-	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
-	_lane_len = from.distance_to(Vector3(hit.position.x, from.y, hit.position.z)) if not hit.is_empty() else LANE_LEN
-	_lane_len = maxf(_lane_len, 1.0)
-	# the plane's +Z end is UV.y = 1: lay it from the Opalbuster's feet outward
-	var b := Basis.looking_at(-_dir, Vector3.UP)
-	_lane.global_transform = Transform3D(b.scaled_local(Vector3(1.0, 1.0, _lane_len)), from + _dir * _lane_len * 0.5)
-	_lane_mat.set_shader_parameter("power", power)
-	_lane_mat.set_shader_parameter("flare", flare)
-
-
 func exit():
 	super.exit()
 	_tint(0.0)
-	_show_lane(0.0, 0.0)
 	enemy.play_anim(enemy.idle_anim)

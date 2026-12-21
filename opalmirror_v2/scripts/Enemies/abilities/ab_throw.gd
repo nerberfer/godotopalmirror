@@ -1,26 +1,35 @@
 extends EnemyAbility
 class_name AbThrow
-## OPALBUSTER - Crystal Toss. Rips a crystal off its hump and lobs it at you. It arcs, so keep moving.
-## Where it lands it grows into a CrystalPillar (Dec 20 2026): cover from shots, and something to bait the Wrecker
-## charge (AbCharge) into.
+## OPALBUSTER - Crystal Toss. Tears an amethyst out of the floor with its left club and hurls it at you in one
+## windmill over the top (Drayton, Dec 21 2026: the old throw, the arm straight up over its hump, looked weird; the
+## wind-up went from 0.75 s to WIND_STD so the stoop and swing read). It arcs, so keep moving. Where it lands it grows
+## into a CrystalPillar (Dec 20 2026): cover from shots, and something to bait the Wrecker charge (AbCharge) into.
 
 const CRYSTAL := preload("res://scenes/enemies/projectiles/thrown_crystal.tscn")
 
 @export var throw_speed: float = 10.0
 @export var arc_gravity: float = 14.0
 
+const DIG := 0.42 / 1.2           # the club bites the floor this far through the wind-up (opalbuster_rig DIG_AT / THROW_AT)
+const GRIT := Color(0.5, 0.42, 0.5)
+
 var _t := 0.0
 var _thrown := false
+var _dug := false
 
 func enter():
 	_t = windup
 	_thrown = false
+	_dug = false
 	enemy.stop()
 	enemy.play_attack_anim("throw", windup)
 	enemy.telegraph(windup)
 
 func process(delta: float):
 	_t -= delta
+	if not _dug and _t <= windup * (1.0 - DIG):
+		_dug = true
+		_dig()
 	if not _thrown and _t <= 0.0:
 		_thrown = true
 		_throw()
@@ -34,6 +43,9 @@ func _throw() -> void:
 	if not enemy.player_alive():
 		return
 	var from := enemy.global_position + Vector3.UP * enemy.body_height * 0.9 + enemy.direction_to_player() * 0.6
+	var held := (enemy.model as EnemyModel).part("HeldShard") if enemy.model else null
+	if held:
+		from = held.global_position                       # out of its fist at the release
 	# lead the target a little
 	var target: Vector3 = enemy.player.global_position + enemy.player.velocity * 0.35
 	var flat := Vector3(target.x - from.x, 0, target.z - from.z)
@@ -45,6 +57,17 @@ func _throw() -> void:
 	c.global_position = from
 	c.launch(vel, enemy.attack_damage * damage_mult, enemy, arc_gravity)
 	c.landed.connect(_plant)
+
+
+## The club bites the floor in front of its left side: grit and a crack as it wrenches the crystal up.
+func _dig() -> void:
+	var fwd := enemy.direction_to_player()
+	var side := fwd.cross(Vector3.UP)
+	var at := enemy.floor_point() + fwd * 1.1 - side * 0.5
+	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.15, GRIT, 10, 3.0, 0.12, -10.0, 0.45)
+	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, CrystalPillar.COLOR, 5, 2.5, 0.09, -10.0, 0.4)
+	FX.puffs(enemy.get_parent(), at, GRIT, 4, 0.8)
+	Sfx.play_at("opal_pillar", at + Vector3.UP * 0.3, -8.0, 1.3)
 
 
 ## The crystal hit the level: a pillar grows from the floor under where it struck (not on a wall or a ledge).

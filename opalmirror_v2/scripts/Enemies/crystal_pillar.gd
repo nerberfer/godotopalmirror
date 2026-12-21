@@ -1,7 +1,8 @@
 extends StaticBody3D
 class_name CrystalPillar
-## A pillar of opal crystal the Opalbuster's thrown crystal grows into where it lands (Dec 20 2026, with the Wrecker
-## charge). It is cover: a solid part of the level (layer 1), so it stops shots (the Crystal Wisp's included) and
+## A pillar of amethyst the Opalbuster's thrown crystal grows into where it lands (Dec 20 2026, with the Wrecker
+## charge). It looks like the glowing wall amethysts of the old cave floors (Drayton, Dec 21 2026): faceted violet
+## prisms (PropMesh.spike, PropMesh.crystal_mat 0) with a violet light. It is cover: a solid part of the level (layer 1), so it stops shots (the Crystal Wisp's included) and
 ## bodies, and the Wrecker charge that runs into it shatters it and is left stunned and Exposed (AbCharge). Stand a
 ## pillar between you and the Opalbuster and bait the charge into it. It lasts LIFE s, then crumbles; each
 ## Opalbuster keeps at most MAX_EACH up (the oldest goes).
@@ -12,8 +13,8 @@ const RISE := 0.28               # growing out of the floor
 const LIFE := 14.0
 const MAX_EACH := 2
 const CLEAR := 1.0               # never grows on you: pushed out to this far from the player
-const COLOR := Color(0.9, 0.48, 0.82)
-const GLOW := Color(0.95, 0.35, 0.75)
+const COLOR := Color(0.72, 0.45, 1.0)     # PropMesh.CRYSTAL_COLORS[0], the wall amethysts
+const GLOW := Color(0.75, 0.45, 1.0)
 const STONE := Color(0.5, 0.42, 0.5)
 
 var maker: Node = null
@@ -58,28 +59,31 @@ func _ready() -> void:
 	add_child(shape)
 	_art = Node3D.new()
 	add_child(_art)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = COLOR
-	mat.roughness = 0.35
-	mat.metallic = 0.1
-	mat.emission_enabled = true
-	mat.emission = GLOW
-	mat.emission_energy_multiplier = 0.45
-	# one tall shard and a few leaning ones round its foot: hexagonal prisms with pointed tops
-	for s in [[0.0, 0.0, 0.0, 0.0, 0.46, HEIGHT], [0.38, 0.0, 0.0, 24.0, 0.24, 1.2], [-0.3, 0.0, 0.22, -28.0, 0.2, 0.95],
-			[0.05, 0.0, -0.38, 30.0, 0.22, 1.05]]:
+	var mat := PropMesh.crystal_mat(0)
+	# one tall prism and a cluster of leaning ones round its foot, like a wall amethyst grown out of the floor
+	var main := MeshInstance3D.new()
+	main.mesh = PropMesh.spike(6, 0.4, 0.34, HEIGHT - 0.45, 0.45, 0.06)
+	main.material_override = mat
+	main.rotation = Vector3(randf_range(-0.06, 0.06), 0.0, randf_range(-0.06, 0.06))
+	_art.add_child(main)
+	var n := 6
+	for i in n:
+		var h := randf_range(0.55, 1.35)
+		var r := h * randf_range(0.15, 0.2)
 		var m := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.radial_segments = 6
-		cm.rings = 1
-		cm.bottom_radius = s[4]
-		cm.top_radius = s[4] * 0.15
-		cm.height = s[5]
-		m.mesh = cm
+		m.mesh = PropMesh.spike(6, r, r, h, r * 1.7, 0.06)
 		m.material_override = mat
-		m.position = Vector3(s[0], s[5] * 0.5 - 0.05, s[2])
-		m.rotation_degrees = Vector3(s[3], 0.0, s[3] * 0.4)
+		var a := TAU * i / n + randf_range(-0.3, 0.3)
+		var lean := randf_range(0.35, 0.7)
+		m.position = Vector3(cos(a), 0.0, sin(a)) * randf_range(0.32, 0.5)
+		m.rotation = Vector3(sin(a) * lean, randf() * TAU, -cos(a) * lean)
 		_art.add_child(m)
+	var light := OmniLight3D.new()
+	light.light_color = GLOW
+	light.light_energy = 0.8
+	light.omni_range = 3.6
+	light.position.y = HEIGHT * 0.55
+	_art.add_child(light)
 	_art.position.y = -HEIGHT
 
 

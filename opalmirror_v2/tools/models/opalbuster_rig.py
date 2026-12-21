@@ -440,12 +440,55 @@ def build():
     tris += n
     nodes['BackShard'] = Node('BackShard', mesh, t=tuple(px(J['BackShard']) - px(J['Torso'])))
     nodes['Torso'].add(nodes['BackShard'])
-    held = np.array([[0.5, -0.87, 0], [0.87, 0.5, 0], [0, 0, 1]])   # point up in the fist
-    mesh, n = mesh_of('HeldShard', cubes, centre, 'front', 'back', 'Shard', rot=held)
-    tris += n
-    nodes['HeldShard'] = Node('HeldShard', mesh, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
+    # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
+    # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
+    m = amethyst('HeldShard')
+    tris += sum(len(g[0]) // 3 for g in m.groups.values())
+    nodes['HeldShard'] = Node('HeldShard', m, t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3)
     nodes['ForeL'].add(nodes['HeldShard'])
     return root, tris
+
+
+AMETHYST = Material('ob_amethyst', color=(0.4, 0.25, 0.55, 1.0), emissive=(0.5, 0.31, 0.7), rough=0.15, metal=0.2)
+
+
+def prism(m, base, axis, r, h, tip, rng, sides=6):
+    """A faceted crystal: a `sides`-gon prism from `base` along `axis`, `h` long, with a point `tip` beyond."""
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    u = np.cross(axis, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u)
+    v = np.cross(axis, u)
+    off = rng.uniform(0, TAU)
+    ring = [np.asarray(base) + r * (1 + rng.uniform(-0.06, 0.06)) * (math.cos(off + TAU * i / sides) * u +
+                                                                      math.sin(off + TAU * i / sides) * v)
+            for i in range(sides)]
+    top = [q + axis * h for q in ring]
+    apex = np.asarray(base) + axis * (h + tip)
+    bot = np.asarray(base) - axis * 0.02
+    z = (0.0, 0.0)
+    mid = np.asarray(base) + axis * h * 0.5
+
+    def tri(a, b, c):                                 # wound to face out (right-handed, glTF's front)
+        if np.dot(np.cross(b - a, c - a), (a + b + c) / 3 - mid) < 0:
+            b, c = c, b
+        m.tri(AMETHYST, a, b, c, z, z, z)
+    for i in range(sides):
+        j = (i + 1) % sides
+        tri(ring[i], ring[j], top[j])
+        tri(ring[i], top[j], top[i])
+        tri(top[i], top[j], apex)
+        tri(ring[j], ring[i], bot)
+
+
+def amethyst(name):
+    """A small cluster of violet prisms pointing up out of the fist."""
+    rng = np.random.default_rng(11)
+    m = Mesh(name, OUTLINE)
+    prism(m, (0, -0.05, 0), (0.05, 1, 0.1), 0.1, 0.34, 0.14, rng)
+    for k in range(3):
+        a = TAU * k / 3 + 0.4
+        d = np.array([math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55])
+        prism(m, (math.cos(a) * 0.06, -0.04, math.sin(a) * 0.06), d, 0.055, 0.16 + 0.04 * k, 0.08, rng)
+    return m
 
 
 # ===================================================================== posing
@@ -541,32 +584,43 @@ def idle(t):
     return f
 
 
-WALK_T = 1.0
-STRIDE = 0.4                  # the ankle's travel either side of its rest spot: 0.8 m a step, 1.4 m/s at 1x
+WALK_T = 0.9
+STRIDE = 0.5                  # the ankle's travel either side of its rest spot: 1 m a step, 2.1 m/s at 1x (the scene's
+STANCE = 0.55                 # move_ref_speed), so at its 3.4 m/s chase it plays 1.6x, not 2.4x with short steps
+WALK_SINK = 0.15              # it walks crouched: the hips this far down, so the long strides reach
 
 
 def foot_cycle(side, u):
-    """(y, z, pitch) of an ankle over one walk cycle; 0..0.6 on the ground moving back, then the swing forward."""
+    """(y, z, pitch) of an ankle over one walk cycle: 0..STANCE planted and moving back, then the swing forward."""
     u %= 1.0
-    if u < 0.6:
-        z = STRIDE - 2 * STRIDE * (u / 0.6)
-        return ANKLE[side][1], ANKLE[side][2] + 0.04 + z, 0.0
-    k = (u - 0.6) / 0.4
+    if u < STANCE:
+        z = STRIDE - 2 * STRIDE * (u / STANCE)
+        return ANKLE[side][1], ANKLE[side][2] + 0.04 + z, 6 * (1 - ramp(u, 0.0, 0.12)) - 18 * ramp(u, STANCE - 0.12, STANCE)
+    k = (u - STANCE) / (1 - STANCE)
     z = -STRIDE + 2 * STRIDE * ease(k)
-    return ANKLE[side][1] + 0.2 * math.sin(math.pi * k), ANKLE[side][2] + 0.04 + z, -14 * math.sin(math.pi * k)
+    return ANKLE[side][1] + 0.26 * math.sin(math.pi * k ** 0.8), ANKLE[side][2] + 0.04 + z, lerp(-18, 6, ease(k))
 
 
 def walk(t):
+    """A heavy lumber (Drayton, Dec 21 2026: the old walk was weird, short stiff steps sped up to 2.4x): long crouched
+    strides, the weight dropping onto each foot as it lands, the hips swaying over the planted leg, the shoulders
+    rolling and the big crystal arms swinging opposite the legs a beat behind, the head held steady."""
     p = t / WALK_T
-    s1 = math.sin(TAU * p)
-    bob = -0.05 + 0.045 * math.cos(2 * TAU * p)
-    hips_t = (0.05 * s1, bob, 0.0)
+    c = math.cos(TAU * p)                              # +1 with the right foot forward, just landing
+    land = math.cos(2 * TAU * (p - 0.3))               # high passing over the planted foot, low just after each landing
+    sway = math.cos(TAU * (p - 0.27))                  # over the right foot (model -x) while it's planted
+    hips_t = (-0.07 * sway, -WALK_SINK + 0.055 * land, 0.03)
     ry, zr, pr = foot_cycle('R', p)
     yl, zl, pl = foot_cycle('L', p + 0.5)
-    f = base_pose(hips=hips_t, hips_r=(0, 5 * s1, -2.5 * s1), torso=(4, -8 * s1, 3 * s1),
-                  head=(-3, 7 * s1, -2 * s1), jaw=2,
-                  arm_r=(15 * s1 - 3, 0, -2), arm_l=(-15 * s1 - 3, 0, 2),
-                  fore_r=(-6 + 8 * math.sin(TAU * p - 0.9), 0, 0), fore_l=(-6 - 8 * math.sin(TAU * p - 0.9), 0, 0))
+    arm = math.cos(TAU * (p - 0.1))                    # the arms a beat behind the legs
+    flex = math.cos(TAU * (p - 0.2))
+    # (yaw +: the left side goes back; roll +: the left side up) the right hip leads the right foot, the left
+    # shoulder the left arm; it leans over the planted foot and the head stays level
+    f = base_pose(hips=hips_t, hips_r=(0, 9 * c, -4 * sway),
+                  torso=(12 - 4 * land, -13 * c, 6 * sway), head=(-10 + 3 * land, 10 * c, -5 * sway),
+                  jaw=4 + 5 * max(0.0, -land),
+                  arm_r=(26 * arm - 4, 0, -7 - 4 * sway), arm_l=(-26 * arm - 4, 0, 7 - 4 * sway),
+                  fore_r=(-14 - 12 * flex, 0, 0), fore_l=(-14 + 12 * flex, 0, 0))
     legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
     return f
 
@@ -632,41 +686,52 @@ def slam(t):
     return f
 
 
-THROW_AT = 0.85
+THROW_AT = 1.2
+DIG_AT = 0.42                 # the club bites into the floor (AbThrow throws up grit then: DIG_AT / THROW_AT of its wind-up)
+THROW_LEN = 1.8
 
 
 def throw(t):
-    """Reaches up and back over its left shoulder, breaks the crystal off its hump, cocks and hurls it overhand
-    with the same arm, as the sprite does (release 0.85)."""
-    reach = ramp(t, 0.0, 0.32)
-    rip = ramp(t, 0.36, 0.46)
-    cock = ramp(t, 0.46, 0.72)
-    hurl = snap(t, 0.72, THROW_AT)
-    rec = ramp(t, 1.05, 1.45)
-    # the left arm: up and back to the hump, then further back over the head, then whipped forward and down
-    ax = lerp(lerp(lerp(0, -175, reach), -165, rip), -200, cock)
-    ax = lerp(ax, -50, hurl)
-    ax = lerp(ax, -3, rec)
-    az = lerp(lerp(lerp(0, -18, reach), -10, rip), 8, cock)
-    az = lerp(az, -6, hurl) * (1 - rec)
-    fore = lerp(lerp(lerp(-3, -75, reach), -60, rip), -80, cock)
-    fore = lerp(fore, -10, hurl) * (1 - rec)
-    yaw = lerp(lerp(lerp(0, -12, reach), -6, rip), 24, cock)
-    yaw = lerp(yaw, -24, hurl) * (1 - rec)
-    lean = lerp(lerp(2, -4, reach), -10, cock)
-    lean = lerp(lean, 22, hurl) * (1 - rec) + 2 * rec
-    f = base_pose(hips=(0, -0.05 * cock - 0.04 * hurl * (1 - rec), 0.0), hips_r=(0, yaw * 0.35, 0),
-                  torso=(lean, yaw * 0.65, 6 * cock * (1 - hurl)), head=(-lean * 0.4, -yaw * 0.6, 0),
-                  jaw=(14 * bump(t, 0.36, 0.6) + 18 * bump(t, 0.72, 1.0)),
-                  arm_l=(ax, 0, az), arm_r=(lerp(-4, -26, cock) * (1 - hurl) + 10 * hurl * (1 - rec), 0, -8 * cock * (1 - rec)),
-                  fore_l=(fore, 0, 0), fore_r=(-10 * cock * (1 - rec), 0, 0))
-    jolt = bump(t, 0.38, 0.5)
-    f['BackShard'] = {'s': (1 - rip + 1e-3,) * 3, 'r': (0, 0, 25 * jolt)}
-    if t > 0.5:
-        f['BackShard'] = {'s': (max(ramp(t, 1.05, 1.45), 1e-3),) * 3}
-    held = rip * (1 - (1.0 if t >= THROW_AT else 0.0))
+    """Tears a crystal out of the floor and hurls it (Drayton, Dec 21 2026: the old throw, the arm straight up over its
+    hump and down again, looked weird): it steps in and stoops, drives its left club into the floor, wrenches up an
+    amethyst, and as it straightens the arm swings back, under and up behind it in one windmill that comes over the
+    top and lets go out in front (release THROW_AT), the body twisting into it and the right arm swung back for weight,
+    then it follows through and settles."""
+    stoop = ramp(t, 0.0, 0.36) * (1 - ramp(t, 0.5, 0.85))
+    dig = bump(t, 0.34, 0.5)
+    rise = ramp(t, 0.48, 0.9)
+    hurl = snap(t, 0.96, THROW_AT)
+    fol = ramp(t, THROW_AT, 1.4)
+    rec = ramp(t, 1.4, THROW_LEN)
+    # the left arm's swing, one way round (+ = back): down in front to the floor, back, up behind, over the top,
+    # out in front at the release, down through, and back to hanging (360 = 0)
+    ax = lerp(0, -38, ramp(t, 0.05, 0.34)) + 8 * dig
+    ax = lerp(ax, 70, ramp(t, 0.5, 0.78))
+    ax = lerp(ax, 165, ramp(t, 0.78, 0.96))
+    ax = lerp(ax, 240, hurl)
+    ax = lerp(ax, 315, fol)
+    ax = lerp(ax, 360, rec)
+    fore = lerp(-6, -20, stoop) - 25 * ramp(t, 0.6, 0.96) * (1 - hurl) - 10 * hurl * (1 - fol)
+    az = lerp(4, 14, ramp(t, 0.5, 0.96)) * (1 - fol) + 4 * fol * (1 - rec)
+    # the body: stoop to the floor, straighten and lean back and turn away as the arm goes up behind, then twist and
+    # pitch into the throw
+    lean = 34 * stoop - 12 * ramp(t, 0.6, 0.96) * (1 - hurl) + 26 * hurl * (1 - rec) + 2 * rec
+    yaw = 26 * ramp(t, 0.55, 0.96) * (1 - hurl) - 22 * hurl * (1 - rec)
+    sink = -0.24 * stoop - 0.08 * rise * (1 - hurl) - 0.1 * hurl * (1 - rec)
+    fwd = 0.08 * stoop + 0.12 * hurl * (1 - rec)
+    f = base_pose(hips=(0.03 * yaw / 26, sink, fwd), hips_r=(0, yaw * 0.4, 0),
+                  torso=(lean, yaw * 0.6, -6 * stoop + 5 * ramp(t, 0.6, 0.96) * (1 - hurl)),
+                  head=(-lean * 0.55, -yaw * 0.7, 0),
+                  jaw=10 * dig + 24 * bump(t, 1.0, 1.45),
+                  arm_l=(ax, 0, az), fore_l=(fore, 0, 0),
+                  arm_r=(lerp(-6, -34, ramp(t, 0.6, 0.96)) * (1 - hurl) + 30 * hurl * (1 - rec), 0,
+                         -6 - 6 * stoop),
+                  fore_r=(-12 * ramp(t, 0.6, 0.96) * (1 - rec), 0, 0))
+    held = ramp(t, 0.4, 0.5) * (0.0 if t >= THROW_AT else 1.0)
     f['HeldShard'] = {'s': (max(held, 1e-3),) * 3}
-    legs(f, f['Hips']['t'], at('R', 0, 0.1 * hurl * (1 - rec)), at('L', 0, -0.12 * cock))
+    # the left foot steps in for the stoop and stays; the right heel lifts as it drives the throw
+    legs(f, f['Hips']['t'], at('R', 0.05 * hurl * (1 - rec), -0.05 * stoop - 0.12 * hurl * (1 - rec)),
+         at('L', 0, 0.3 * ramp(t, 0.0, 0.3) * (1 - rec)), -20 * hurl * (1 - rec), 0)
     return f
 
 
@@ -995,7 +1060,7 @@ def grounded(fn, from_t):
 
 
 CLIPS = [('idle', 3.0, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
-         ('slam', 1.7, slam), ('throw', 1.5, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
+         ('slam', 1.7, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
          ('leap_air', 0.6, leap_air), ('land', 0.6, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
          ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup)]
 CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else fists_clear(fn))

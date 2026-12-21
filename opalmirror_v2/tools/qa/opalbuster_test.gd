@@ -10,8 +10,9 @@ extends SceneTree
 ##   wrong:     a jump over the slam or a dash through the low sweep's middle doesn't help
 ##   reel:      after the haymaker it is Exposed and dazed (longer while held), then the attack ends
 ##   wrecker:   standing in its lane you're hit and your string ends; a late dash out of the lane is a counter;
-##              a pillar in its path shatters and leaves it stunned and Exposed; its crystals burn red and a lane
-##              shows during the wind-up
+##              a pillar in its path shatters and leaves it stunned and Exposed; its crystals burn red during
+##              the wind-up (nothing on the floor)
+##   way round: on a navmesh, with a wall between you, it runs round the wall and reaches you instead of crashing
 ##   pillar:    a thrown crystal that lands grows a pillar (solid, layer 1); at most two per Opalbuster
 ## Prints one PASS/FAIL line per check.
 var _f := 0
@@ -156,6 +157,7 @@ func _main() -> void:
 	_e.state_machine.transition_to("EnemyChase")
 	await _wrecker()
 	await _pillars()
+	await _way_round()
 	_done()
 
 
@@ -285,12 +287,11 @@ func _wrecker() -> void:
 	await _frames(60)
 	var tint: float = _e.model.glow_tint.a
 	await _frames(40)
-	var lane: bool = _c._lane != null and _c._lane.visible
 	for i in 120:
 		await physics_frame
 		if _p.health_component.health < hp0 or _state() != "Charge":
 			break
-	_check("Wrecker: its crystals burn red and its lane shows", tint > 0.3 and lane, "tint %.2f lane %s" % [tint, lane])
+	_check("Wrecker: its crystals burn red", tint > 0.3, "tint %.2f" % tint)
 	_check("Wrecker: standing in its lane, you're hit and the string ends", _p.health_component.health < hp0 and _m.streak == 0,
 			"damage %.1f streak %d" % [hp0 - _p.health_component.health, _m.streak])
 	_quiet()
@@ -329,6 +330,53 @@ func _wrecker() -> void:
 			not is_instance_valid(pil), _e.exposed(), hp0 - _p.health_component.health])
 	_quiet()
 	await _frames(300)
+
+
+## A navmesh over a patch of the arena with a wall in it, like the real floors have.
+func _way_round() -> void:
+	_quiet()
+	_reset()
+	for n in get_nodes_in_group("CrystalPillar"):
+		n.queue_free()
+	_lane_dir = Vector3.FORWARD
+	var region := NavigationRegion3D.new()
+	_e.get_parent().add_child(region)
+	var centre: Vector3 = _p.global_position + _fwd() * 4.0 + Vector3.DOWN * 1.0
+	for spec in [[Vector3(30.0, 1.0, 30.0), centre + Vector3.DOWN * 0.5], [Vector3(4.0, 3.0, 0.6), centre + Vector3.UP * 1.5]]:
+		var b := StaticBody3D.new()
+		b.collision_layer = 1
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = spec[0]
+		cs.shape = box
+		b.add_child(cs)
+		region.add_child(b)
+		b.global_position = spec[1]
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.5
+	nm.agent_height = 2.0
+	nm.agent_max_climb = 0.25
+	nm.filter_baking_aabb = AABB(centre - Vector3(16.0, 3.0, 16.0), Vector3(32.0, 8.0, 32.0))
+	region.navigation_mesh = nm
+	region.bake_navigation_mesh(false)
+	await _frames(10)
+	var hp0 := _charge_from(8.0)
+	var crashed := false
+	for i in 300:
+		await physics_frame
+		if _state() != "Charge" or _p.health_component.health < hp0:
+			break
+		if _c._phase == _c.Phase.STUNNED:
+			crashed = true
+			break
+	_check("Wrecker: round a wall to reach you on the navmesh (no crash)", not crashed and _p.health_component.health < hp0,
+			"crashed %s damage %.1f" % [crashed, hp0 - _p.health_component.health])
+	_quiet()
+	region.queue_free()
 
 
 func _pillars() -> void:
