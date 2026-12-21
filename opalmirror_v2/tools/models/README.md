@@ -104,10 +104,12 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   prints the lowest foot and club point per clip.
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (the left arm breaks BackShard off the hump and hurls it overhand, as the sprite throws, release 0.85), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
-- The face (Drayton, Dec 20 2026: "its face and head need to be more readable"; the drawing's face is a dark mottled patch):
-  `face_features` adds a `Face` mesh to the Head (two glowing eyes in dark sockets under a heavy brow sloping to the middle, two
-  small upper fangs) and `Teeth` to the Jaw (crystal fangs, tusks at the corners), plain-colour materials (no extra images); the
-  Head is HEAD_SCALE 1.15 of the drawing's. The eyes glow with the wind-up and burn red with the Wrecker like the crystals.
+- The head (Drayton, Dec 21 2026: the drawing's own face, "slightly better resolution with a more clearly defined head and neck"; a
+  first pass with new eyes, brow and fangs was dropped): Head and Jaw are built at `HI` 2x the drawing's resolution (`hi_skin`: the
+  mask upscaled and smoothed, the bulge and depth worked out at that scale) and painted from one atlas of the drawing upscaled with
+  Scale2x (`ob_head`: face, jaw and back stacked), `HEAD_FWD` px further forward than the other parts so the head stands off the
+  shoulders, and a `Neck` (child of Torso, `NECK`) runs from the chest into the back of the skull, thick at the chest, its sides
+  shaded darker toward the head. The skull is full behind the crown and thin under the chin (`head_back`), so the neck shows.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
@@ -162,11 +164,17 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   husk" of three blockouts, `geodeback_concepts.py` (`python3 tools/models/geodeback_concepts.py OUT_DIR [a b c]`), "but
   use the current body design"): replaces the turtle face described next. `face_volume` models a bare skull level (the
   `*0` points: `SKULL_C0`, `SOCKETS0`, `NOSTRILS0`) and `head_xf` carries it to its place, tipped `HEAD_PITCH` 30 degrees
-  snout-down about `HEAD_AT0` and moved to `HEAD_AT`, at eye height on a long S neck (`NECK_PTS`/`NECK_RAD`, bones
+  snout-down about `HEAD_AT0` and moved to `HEAD_AT`, on a neck (`NECK_PTS`/`NECK_RAD`, bones
   Neck > Neck2 > Head > Jaw; `pose(sway=)` bends Neck2, which also takes part of the head's turn). Ash-grey bone
   (`BONE`, `bone_tex`), the neck veined (`ASH`, `VEIN`, `veined_tex`), sockets and nostrils `geo_void` (dark, glowing
   violet), pinpoint eyes (`EYES`, `EYE_R`), bone teeth and three crystals on Head (`HeadBits`), lower teeth on Jaw
-  (`JawBits`). On its back the neck bends `FLIP_NECK` toward the belly so it arches up instead of into the floor.
+  (`JawBits`). On its back the neck bends `FLIP_NECK` (25) toward the belly so it arches up instead of into the floor.
+- Short neck and rough body (Drayton, Dec 21 2026: the long neck made you stand inside the head to hit it; the heart was
+  a flat textured surface and the body too smooth): `NECK_PTS` is short and thick (vertebrae ridges, sinews, hide folds),
+  the skull is scaled `HEAD_SCALE` 0.8 in `head_xf` and tucked under the shell lip. `druse()` covers the heart (`Core`,
+  0.95 of the old loft) and the plastron's heart with faceted crystal points in three flat emissive violets
+  (`geo_druse0..2`). Plates are subdivided twice and lifted by `plate_point` into terraced, lumpy stones with chipped
+  rims and 0.16 m walls, flat-shaded. The legs carry raised scutes and spurs (fixed seeds). ~82k tris.
 - Face and textures (earlier, the turtle face; Drayton, Dec 20 2026: "the geodeback face needs work, and we need to fix the pixelated textures all
   over it"): the head is its own finer mesh (`face_volume`, `VOX_FACE` 0.02 m, `Face` on the Head bone): a broad skull
   with jowls and a throat, a dark horn beak sheath (`geo_beak`) cut flat at `TOMIUM_Y` with a hook, angled stone brows

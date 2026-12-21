@@ -86,16 +86,18 @@ PLATES = 8                     # plate wedges round the shell, each on its own b
 # dots): a broad, heavy snapping-turtle head, wrapped on its own finer grid (`face_volume`)
 # the head (Drayton, Dec 20 2026: the tortoise felt "very out of theme with the game and a bit childish. i want it to
 # be terrifying"; of three directions he picked the crystal-ridden husk's head, "but use the current body design"):
-# a bare skull on a long sinewy neck that climbs out of the shell and hangs the skull at your eye height, tipped
-# down at you like a vulture's; the jaw hangs open, empty sockets with a violet pinpoint deep in each, crystals
-# pushing out of the back of the skull. The skull is modelled level (the *0 points, as in the blockout) and then
-# carried to its place by `head_xf`: turned HEAD_PITCH snout-down about HEAD_AT0 and moved to HEAD_AT.
-NECK_PTS = [np.array(p_) for p_ in ((0.0, 0.98, 0.55), (0.0, 1.1, 1.35), (0.0, 1.46, 1.95), (0.0, 1.6, 2.36))]
-NECK_RAD = (0.26, 0.2, 0.15, 0.14)
-NECK2_AT = NECK_PTS[1]                         # the neck's middle bone, so it bends in an S
+# a bare skull thrust out from under the shell's front lip on a short, thick neck (Drayton, Dec 21 2026: the long
+# neck made it feel "like you have to stand inside it's head to hit it"), the jaw hanging open, empty sockets with a
+# violet pinpoint deep in each, crystals pushing out of the back of the skull. The skull is modelled level (the *0
+# points, as in the blockout) and then carried to its place by `head_xf`: scaled HEAD_SCALE and turned HEAD_PITCH
+# snout-down about HEAD_AT0, and moved to HEAD_AT.
+NECK_PTS = [np.array(p_) for p_ in ((0.0, 0.95, 0.5), (0.0, 1.0, 0.88), (0.0, 1.04, 1.14), (0.0, 1.06, 1.32))]
+NECK_RAD = (0.27, 0.25, 0.23, 0.21)
+NECK2_AT = NECK_PTS[1]                         # the neck's middle bone
 HEAD_AT0 = np.array([0.0, 0.9, 1.98])          # the back of the skull as modelled
-HEAD_AT = np.array([0.0, 1.58, 2.38])          # the Head bone: the back of the skull, where it is
-HEAD_PITCH = 30.0                              # degrees the skull is tipped snout-down
+HEAD_AT = np.array([0.0, 1.06, 1.3])           # the Head bone: the back of the skull, where it is
+HEAD_PITCH = 10.0                              # degrees the skull is tipped snout-down
+HEAD_SCALE = 0.8
 SKULL_C0 = np.array([0.0, 0.84, 2.2])
 SKULL_R = np.array([0.36, 0.3, 0.42])
 SOCKETS0 = [np.array([s * 0.2, 0.92, 2.42]) for s in (1, -1)]
@@ -107,12 +109,12 @@ _HR = np.array([[1, 0, 0], [0, math.cos(math.radians(HEAD_PITCH)), -math.sin(mat
 def head_xf(p, vec=False):
     """A point (or, vec=True, a direction) of the level skull as modelled, carried to where the skull is."""
     p = np.asarray(p, float)
-    return p @ _HR.T if vec else (p - HEAD_AT0) @ _HR.T + HEAD_AT
+    return p @ _HR.T if vec else (p - HEAD_AT0) @ _HR.T * HEAD_SCALE + HEAD_AT
 
 
 JAW_HINGE = head_xf([0.0, 0.66, 2.08])
 EYES = [head_xf([s * 0.172, 0.915, 2.335]) for s in (1, -1)]   # the pinpoints, deep in the sockets
-EYE_R = 0.04
+EYE_R = 0.04 * HEAD_SCALE
 LEGS = {
     'FR': ((0.9, 0.98, 0.62), (1.08, 0.0, 0.82), 0.3, 0.34),
     'FL': ((-0.9, 0.98, 0.62), (-1.08, 0.0, 0.82), 0.3, 0.34),
@@ -393,8 +395,8 @@ def neck_param(q):
 
 def flesh_volume():
     """Signed blob field of the flesh on a grid: > 0.5 inside. Returns (field, origin, per-part owner masks)."""
-    lo = np.array([-1.5, -0.05, -2.1])
-    hi = np.array([1.5, 1.85, 2.6])
+    lo = np.array([-1.8, -0.05, -2.1])
+    hi = np.array([1.8, 1.6, 2.0])
     n = np.ceil((hi - lo) / VOX).astype(int) + 1
     xs = [lo[i] + VOX * np.arange(n[i]) for i in range(3)]
     X, Y, Z = np.meshgrid(*xs, indexing='ij')
@@ -411,25 +413,47 @@ def flesh_volume():
         return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
 
     parts = {}
-    # the long neck (the head is its own finer mesh, `face_volume`; the neck reaches into it): an S of capsules, a
-    # row of vertebrae standing up along its top and sinews down its sides
+    # the short, thick neck (the head is its own finer mesh, `face_volume`; the neck reaches into it): capsules, a
+    # row of vertebrae standing up along its top, sinews down its sides and folds of hide round it
     neck = None
     for i in range(len(NECK_PTS) - 1):
         c_ = capsule(NECK_PTS[i], NECK_PTS[i + 1], NECK_RAD[i], NECK_RAD[i + 1])
         neck = c_ if neck is None else np.maximum(neck, c_)
-    for t_ in np.linspace(0.12, 0.88, 7):
-        q, _ = neck_at(t_)
-        neck = np.maximum(neck, blob(q + [0, 0.15, 0], np.array([0.055, 0.065, 0.05])))
+    for t_ in np.linspace(0.3, 0.95, 4):
+        q, r_ = neck_at(t_)
+        neck = np.maximum(neck, blob(q + [0, r_ * 0.95, 0], np.array([0.06, 0.07, 0.05])))
         for sg in (1, -1):
-            q2, _ = neck_at(min(t_ + 0.1, 1.0))
-            neck = np.maximum(neck, capsule(q + [sg * 0.11, 0.0, 0], q2 + [sg * 0.1, -0.05, 0], 0.035, 0.03))
+            q2, _ = neck_at(min(t_ + 0.15, 1.0))
+            neck = np.maximum(neck, capsule(q + [sg * r_ * 0.85, -0.03, 0], q2 + [sg * r_ * 0.8, -0.08, 0], 0.045, 0.035))
+    for t_ in (0.45, 0.7):                                # loose folds of hide
+        q, r_ = neck_at(t_)
+        for a in np.linspace(0, math.tau, 10, endpoint=False):
+            neck = np.maximum(neck, blob(q + np.array([math.cos(a) * r_ * 0.95, math.sin(a) * r_ * 0.9, 0]),
+                                         np.array([0.07, 0.07, 0.045])))
     parts['neck'] = neck
     for k, (hip, foot, rh, rf) in LEGS.items():
         hip, foot = np.array(hip), np.array(foot)
         knee = hip * 0.45 + foot * 0.55 + np.array([np.sign(hip[0]) * 0.12, 0, 0])   # bowed out like the drawing
         leg = np.maximum(capsule(hip, knee, rh, rh * 1.05), capsule(knee, foot + [0, 0.2, 0], rh * 1.05, rf))
         pad = capsule(foot + [0, 0.02, 0], foot + [0, 0.22, 0], rf * 1.05, rf * 1.02)   # a round elephant foot
-        parts['leg' + k] = np.maximum(leg, pad)
+        # Drayton, Dec 21 2026: the body "feels too smooth": the legs are armoured in raised, uneven scutes, with
+        # a row of bony spurs down the outside and a spur at the elbow
+        lr = np.random.default_rng(41 + list(LEGS).index(k))
+        bumps = leg
+        for t_ in np.linspace(0.12, 0.9, 7):
+            ax = hip + (knee - hip) * min(t_ * 2, 1) if t_ < 0.5 else knee + (foot + [0, 0.2, 0] - knee) * (t_ * 2 - 1)
+            ra = rh * (1.02 + 0.06 * math.sin(math.pi * t_))
+            for j_ in range(9):
+                a = math.tau * (j_ + 0.5 * (int(t_ * 10) % 2)) / 9 + lr.uniform(-0.15, 0.15)
+                d_ = np.array([math.cos(a), 0.0, math.sin(a)])
+                c = ax + d_ * ra * 1.0 + [0, lr.uniform(-0.03, 0.03), 0]
+                bumps = np.maximum(bumps, blob(c, np.array([0.13, 0.1, 0.13]) * lr.uniform(0.8, 1.15)))
+        out = np.array([np.sign(hip[0]), 0, 0])
+        for t_ in (0.25, 0.45, 0.65):                    # spurs down the outside
+            ax = hip + (knee - hip) * min(t_ * 2, 1) if t_ < 0.5 else knee + (foot - knee) * (t_ * 2 - 1)
+            bumps = np.maximum(bumps, capsule(ax + out * rh * 0.8, ax + out * (rh + 0.13) + [0, -0.06, 0], 0.07, 0.015))
+        bumps = np.maximum(bumps, capsule(knee + out * rh * 0.9, knee + out * (rh + 0.2) + [0, 0.05, -0.08], 0.08, 0.015))
+        parts['leg' + k] = np.maximum(bumps, pad)
         fwd = norm(foot - hip * [1, 0, 1] + [0, 0, 0.6])
         for i, s in enumerate((-1, 0, 1)):               # three blunt toes along the front of the foot
             side = np.cross([0, 1, 0], fwd)
@@ -723,6 +747,71 @@ def geodeback():
         m.binder = binder_
         meshes.append((name, m))
 
+    # Drayton, Dec 21 2026: "the purple inside is mostly just a flat textured surface and the overall body shape
+    # just feels too smooth". The heart is now a druse (a crust of crystal points, faceted, in three shades), and
+    # each plate is a rough slab: stepped growth rings like a tortoise scute, a lumpy face and a chipped rim.
+    m_druse = [Material('geo_druse%d' % i, img(np.full((4, 4, 3), hexc(c_), float)), rough=0.3,
+                        emissive=e_) for i, (c_, e_) in enumerate((('3a1d57', (0.16, 0.06, 0.26)),
+                                                                   ('7b4fb0', (0.42, 0.22, 0.62)),
+                                                                   ('d9b4f2', (0.85, 0.6, 1.0))))]
+
+    def subdivide(tl):
+        out = []
+        for a_, b_, c_ in tl:
+            ab, bc, ca = (a_ + b_) / 2, (b_ + c_) / 2, (c_ + a_) / 2
+            out += [(a_, ab, ca), (ab, b_, bc), (ca, bc, c_), (ab, bc, ca)]
+        return out
+
+    WAVES = [(norm(np.random.default_rng(70 + i).normal(0, 1, 3)), 6 + 5 * i, np.random.default_rng(80 + i).uniform(0, 6))
+             for i in range(5)]
+
+    def lumps(v_):
+        return sum(math.sin(d_ @ v_ * f_ + ph_) / (1 + 0.6 * i) for i, (d_, f_, ph_) in enumerate(WAVES)) / 2.3
+
+    def plate_point(v_, c, nrm, span):
+        """Where a point of the dome's plate grid sits on its slab: pulled toward the plate's middle (a crack round
+        it, wider in places: a chipped rim), lifted off the heart, and raised in stepped growth rings toward a
+        low peak, with lumps over it."""
+        r_ = min(np.linalg.norm(v_ - c) / span, 1.0)
+        shrink = 0.86 + 0.05 * lumps(v_ * 2.3)
+        q = c + (v_ - c) * shrink
+        ring = math.floor((1 - r_) * 3.2) / 3.2                      # three steps up to the middle
+        h = 0.055 + 0.08 * ring + 0.03 * (1 - r_) ** 2 + 0.025 * lumps(v_ * 1.7) - 0.035 * max(r_ - 0.85, 0) / 0.15
+        return q + nrm * h
+
+    def druse(m):
+        """A crust of crystal points over the heart: cells spread over the dome (a Fibonacci sphere), each a
+        faceted pyramid whose faces take the dark, middle or bright shade by how they face the light, so it
+        glints like the inside of a geode."""
+        dr = np.random.default_rng(57)
+        rr = SHELL_R * 0.93
+        n_ = 520
+        for i in range(n_):
+            y_ = 1 - 2 * (i + 0.5) / n_
+            r_ = math.sqrt(max(1 - y_ * y_, 0))
+            th = math.pi * (3 - math.sqrt(5)) * i
+            d0 = np.array([r_ * math.cos(th), y_, r_ * math.sin(th)])
+            base = SHELL_C + d0 * rr
+            if base[1] < SHELL_FLOOR + 0.03:
+                continue
+            nrm = norm(d0 / rr)
+            ax = norm(nrm + dr.normal(0, 0.25, 3))
+            tx = norm(np.cross(ax, [0, 1.0, 0]) if abs(ax[1]) < 0.95 else np.cross(ax, [1.0, 0, 0]))
+            ty = np.cross(ax, tx)
+            rad = dr.uniform(0.06, 0.09)
+            hgt = dr.uniform(0.04, 0.085)
+            k_ = int(dr.integers(4, 7))
+            tw = dr.uniform(0, math.tau)
+            ring = [base + (math.cos(tw + math.tau * j / k_) * tx + math.sin(tw + math.tau * j / k_) * ty) * rad
+                    - nrm * 0.02 for j in range(k_)]
+            tip = base + ax * hgt
+            for j in range(k_):
+                a_, b_ = ring[j], ring[(j + 1) % k_]
+                fn = norm(np.cross(b_ - a_, tip - a_))
+                lit = fn @ norm(np.array([0.35, 1.0, 0.45]))
+                shade = 2 if lit > 0.75 else 1 if lit > 0.2 else 0
+                m.ptri(m_druse[shade], a_, b_, tip)
+
     # ---- the rigid parts: the heart, the plates, the geode, the crystals, the horns and the eyes
     def build_core(m):
         # the heart: the dome, cut flat underneath, just inside the plates so it glows in the cracks between them
@@ -737,7 +826,9 @@ def geodeback():
         lv = [(y_ * rr[1], r_ * rr[0], r_ * rr[2]) for r_, y_ in prof]
         ang = np.linspace(0, math.tau, 16, endpoint=False)
         circle = np.c_[np.cos(ang), -np.sin(ang)]
-        m.loft(m_core, circle, lv, at(np.eye(4), SHELL_C), cap_bottom=True, cap_top=True)
+        m.loft(m_core, circle, [(y_ * 0.95, a_ * 0.95, b_ * 0.95) for y_, a_, b_ in lv], at(np.eye(4), SHELL_C),
+               cap_bottom=True, cap_top=True)
+        druse(m)
     rigid('Core', build_core, lambda q: 'Shell')
 
     # the plastron (the belly, seen when it lies flipped on its back in the boss fight): stone slabs over the heart's
@@ -776,7 +867,26 @@ def geodeback():
                 m.ptri(mat, a3[0], a3[1], a3[2])                               # facing down (up when flipped)
         # the bare heart in the middle swells out a little, glowing (only just: upright it mustn't show under the
         # shell between the legs)
-        m.ellipsoid(m_core, 0.3 * rx, 0.05, 0.26 * rz, 10, 4, at(np.eye(4), np.array([0, y0 + 0.02, SHELL_C[2]])))
+        m.ellipsoid(m_core, 0.3 * rx, 0.03, 0.26 * rz, 10, 4, at(np.eye(4), np.array([0, y0 + 0.02, SHELL_C[2]])))
+        # and a crust of crystal points over the heart's underside, pointing down: in the bare middle they stand
+        # proud (the soft spot glitters), elsewhere they only show in the cracks
+        for i in range(260):
+            a_, rad_ = pr.uniform(0, math.tau), math.sqrt(pr.uniform(0, 1)) * 0.96
+            x_, z_ = math.cos(a_) * rad_ * rx, math.sin(a_) * rad_ * rz
+            mid_ = (x_ / (0.3 * rx)) ** 2 + (z_ / (0.26 * rz)) ** 2 < 1
+            base = np.array([x_, (y0 + 0.03) if mid_ else (SHELL_FLOOR + 0.01), z_ + SHELL_C[2]])
+            ax = norm(np.array([0, -1.0, 0]) + pr.normal(0, 0.3, 3))
+            tx = norm(np.cross(ax, [1.0, 0, 0]))
+            ty = np.cross(ax, tx)
+            r2, h2, k_ = pr.uniform(0.04, 0.07), pr.uniform(0.05, 0.09) if mid_ else 0.04, int(pr.integers(4, 7))
+            tw = pr.uniform(0, math.tau)
+            ring = [base + (math.cos(tw + math.tau * j / k_) * tx + math.sin(tw + math.tau * j / k_) * ty) * r2
+                    for j in range(k_)]
+            tip = base + ax * h2
+            for j in range(k_):
+                fn = norm(np.cross(ring[(j + 1) % k_] - ring[j], tip - ring[j]))
+                lit = fn @ norm(np.array([0.35, -1.0, 0.45]))            # (lit as it lies on its back)
+                m.ptri(m_druse[2 if lit > 0.75 else 1 if lit > 0.2 else 0], ring[j], ring[(j + 1) % k_], tip)
     rigid('Plastron', build_plastron, lambda q: 'Shell')
 
     # under each plate, a cluster of amethyst points (Heart<i>Mesh, on the plate's bone): they stand taller than the
@@ -818,11 +928,11 @@ def geodeback():
             for c, tl in sec:
                 nrm = norm((c - SHELL_C) / SHELL_R ** 2)
                 lit = 2 if nrm[1] > 0.55 else 1 if nrm[1] > 0.0 else 0     # the tops catch the light, as drawn
-                lift = nrm * 0.07
+                tl = subdivide(subdivide(tl))
+                span = max(np.linalg.norm(v_ - c) for t_ in tl for v_ in t_) + 1e-6
+                place = lambda v_, c=c, nrm=nrm, span=span: plate_point(v_, c, nrm, span)
                 for tri_ in tl:
-                    q = [c + (v_ - c) * 0.9 + lift + norm(v_ - SHELL_C) * 0.03 * (1 - np.linalg.norm(v_ - c) / 0.8)
-                         for v_ in tri_]
-                    pm(m_rock[lit], q, nrm, c)
+                    pm(m_rock[lit], [place(v_) for v_ in tri_], nrm, c)
                 edges = {}                                                  # the plate's rim: edges used once
                 for tri_ in tl:
                     for e0, e1 in ((0, 1), (1, 2), (2, 0)):
@@ -833,12 +943,11 @@ def geodeback():
                         else:
                             edges[key] = (tri_[e0], tri_[e1])
                 for v0, v1 in edges.values():
-                    t0 = c + (v0 - c) * 0.9 + lift
-                    t1 = c + (v1 - c) * 0.9 + lift
-                    b0, b1 = t0 - nrm * 0.12, t1 - nrm * 0.12
+                    t0, t1 = place(v0), place(v1)
+                    b0, b1 = t0 - nrm * 0.16, t1 - nrm * 0.16
                     m.ptri(m_rock[0], t0, b1, t1)       # (walls: per face; they are short and dark)
                     m.ptri(m_rock[0], t0, b0, b1)
-        rigid('Plate%dMesh' % si, build_plates, lambda q, si=si: 'Plate%d' % si, smooth=True)   # rounded stones
+        rigid('Plate%dMesh' % si, build_plates, lambda q, si=si: 'Plate%d' % si)   # (flat: rough, faceted stone)
 
     def build_geode(m):
         # the bowl: a shallow dish set into the dome, glowing violet from inside
@@ -863,17 +972,19 @@ def geodeback():
             for sg in (1, -1):
                 z = 2.35 + 0.55 * t_
                 x = sg * (0.17 * (1 - t_) + 0.04)
-                spike(m, m_bone, head_xf((x, 0.6 - 0.18 * t_ + 0.02, z)), head_xf((0, -1, 0.1), True), 0.025, 0.11)
+                spike(m, m_bone, head_xf((x, 0.6 - 0.18 * t_ + 0.02, z)), head_xf((0, -1, 0.1), True),
+                      0.025 * HEAD_SCALE, 0.11 * HEAD_SCALE)
         for j, d in enumerate(((0.3, 0.8, -0.6), (-0.3, 0.8, -0.6), (0, 1, -0.3))):   # out of the back of the skull
-            crystal(m, m_crys, head_xf(np.array([0, 0.92, 2.1]) + hb.normal(0, 0.02, 3)), head_xf(norm(np.array(d)), True), 0.045,
-                    0.32 - 0.04 * j, j * 20)
+            crystal(m, m_crys, head_xf(np.array([0, 0.92, 2.1]) + hb.normal(0, 0.02, 3)), head_xf(norm(np.array(d)), True),
+                    0.045 * HEAD_SCALE, (0.32 - 0.04 * j) * HEAD_SCALE, j * 20)
 
     def build_jaw_bits(m):
         for t_ in np.linspace(0.1, 0.9, 6):               # bone teeth up the lower jaw
             for sg in (1, -1):
                 z = 2.35 + 0.55 * t_
                 x = sg * (0.17 * (1 - t_) + 0.04) * 0.9
-                spike(m, m_bone, head_xf((x, 0.5 - 0.3 * t_, z - 0.05)), head_xf((0, 1, 0.3), True), 0.022, 0.09)
+                spike(m, m_bone, head_xf((x, 0.5 - 0.3 * t_, z - 0.05)), head_xf((0, 1, 0.3), True),
+                      0.022 * HEAD_SCALE, 0.09 * HEAD_SCALE)
     rigid('JawBits', build_jaw_bits, lambda q: 'Jaw')
     rigid('HeadBits', build_head_bits, lambda q: 'Head')
 
@@ -1033,8 +1144,8 @@ def geodeback():
 
     # ---- the boss fight's shell phase and flip
     FLIP_Y = 0.3                    # the body's lift on its back, resting on the geode's rim...
-    FLIP_NECK = 55                  # on its back the long neck bends this far (degrees) back toward the belly, so it
-    #                                 arches up off the floor instead of driving into it
+    FLIP_NECK = 25                  # on its back the neck bends this far (degrees) back toward the belly, so the head
+    #                                 lifts off the floor instead of driving into it
     FLIP_TIP = -26                  # ...tipped so the belly faces you (it turns to face you as it lands)
 
     def shell(t):                   # 2.0 s loop: shut in its shell and still, the heart breathing in the cracks
