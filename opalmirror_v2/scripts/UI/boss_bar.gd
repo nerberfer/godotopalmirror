@@ -59,7 +59,7 @@ func _frac() -> float:
 
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
-	var fs := Game.font_px(10)
+	var fs := Game.FONT_BODY
 	var name_ := boss.display_name if boss != null and is_instance_valid(boss) else ""
 	var tw := font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ty := 9

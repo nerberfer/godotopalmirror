@@ -399,7 +399,7 @@ func set_prompt(text: String) -> void:
 
 ## Small stacking message in the bottom-left (loot pickups etc.).
 func show_pickup(text: String, color: Color = C_TEXT) -> void:
-	var l := _label(text, 8, color)
+	var l := _label(text, Game.FONT_BODY, color)
 	_log.add_child(l)
 	if _log.get_child_count() > 5:
 		_log.get_child(0).queue_free()
@@ -545,7 +545,7 @@ func descend() -> void:
 func _shop_hover(offer: Dictionary) -> void:
 	match offer.type:
 		"part": ScrollText.set_text(_shop_info, ItemDB.tooltip_bb(offer.item, Game.equipped, Game.boons, true))
-		"potion": ScrollText.set_text(_shop_info, "+1 dose for your flask (Q raises it, click drinks).\nFlask: %d / %d" % [Game.potions, Game.max_potions()])
+		"potion": ScrollText.set_text(_shop_info, "+1 dose for your flask.\nFlask: %d / %d" % [Game.potions, Game.max_potions()])
 		"reforge": ScrollText.set_text(_shop_info, "Rerolls the random bonuses on\nyour equipped head, shaft and gem.")
 
 func _shop_buy(offer: Dictionary, offers: Array) -> void:
@@ -603,8 +603,7 @@ func _on_potions(n: int) -> void:
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	# sizes are given for the old 240p layout; bump them for readability at 270p
-	l.add_theme_font_size_override("font_size", Game.font_px(size + (2 if size <= 10 else 4)))
+	l.add_theme_font_size_override("font_size", size)          # Game.FONT_* pixels
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	l.add_theme_constant_override("shadow_offset_x", 1)
@@ -615,7 +614,7 @@ func _button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", Game.font_px(12))
+	b.add_theme_font_size_override("font_size", Game.FONT_BODY)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.14, 0.12, 0.2)
 	normal.border_color = Color(0.3, 0.28, 0.4)
@@ -715,7 +714,7 @@ func _build_hud() -> void:
 	_hp_bar.add_theme_stylebox_override("fill", fill)
 	_hp_bar.add_theme_stylebox_override("background", back)
 	hp_row.add_child(_hp_bar)
-	_hp_label = _label("100/100", 8)
+	_hp_label = _label("100/100", Game.FONT_BODY)
 	hp_row.add_child(_hp_label)
 
 	# blood shield (thin crimson bar over the health bar; Blood Ward / Vein Runner)
@@ -753,7 +752,7 @@ func _build_hud() -> void:
 	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
 	root.add_child(_stamina)
 	_stamina.visible = false      # shown by the crosshair arcs now
-	_spell_label = _label("", 8, Color.WHITE)
+	_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
 	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
 	root.add_child(_spell_label)
 
@@ -764,7 +763,7 @@ func _build_hud() -> void:
 	root.add_child(flask)
 	_flask_icon = _icon(ICON_POTION)
 	flask.add_child(_flask_icon)
-	_flask_label = _label("x1", 8)
+	_flask_label = _label("x1", Game.FONT_BODY)
 	flask.add_child(_flask_label)
 
 	# pickup log (bottom-left)
@@ -781,12 +780,12 @@ func _build_hud() -> void:
 	var coin_icon := _icon(ICON_COIN)
 	coin_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh_row.add_child(coin_icon)
-	_coin_label = _label("0", 10, Color(1.0, 0.85, 0.35))
+	_coin_label = _label("0", Game.FONT_HEAD, Color(1.0, 0.85, 0.35))
 	_coin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh_row.add_child(_coin_label)
 
 	# interaction prompt (just under the crosshair)
-	_prompt = _label("", 10, C_TEXT)
+	_prompt = _label("", Game.FONT_HEAD, C_TEXT)
 	_prompt.custom_minimum_size = Vector2(240, 0)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_prompt, Vector2(0.5, 0.5), Vector2(-120, 18))
@@ -800,7 +799,7 @@ func _build_hud() -> void:
 	var xi := _icon(ICON_XP)
 	xi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xp_row.add_child(xi)
-	_level_label = _label("Lv 1", 8, C_ACCENT)
+	_level_label = _label("Lv 1", Game.FONT_BODY, C_ACCENT)
 	_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xp_row.add_child(_level_label)
 	_xp_bar = ProgressBar.new()
@@ -817,7 +816,7 @@ func _build_hud() -> void:
 	_xp_bar.add_theme_stylebox_override("fill", xfill)
 	_xp_bar.add_theme_stylebox_override("background", xback)
 	xp_row.add_child(_xp_bar)
-	_skill_hint = _label("", 8, Color(1.0, 0.85, 0.4))
+	_skill_hint = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
 	_skill_hint.custom_minimum_size = Vector2(240, 0)
 	_skill_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_skill_hint, Vector2(0.5, 1), Vector2(-120, -30))
@@ -843,21 +842,21 @@ func _build_hud() -> void:
 	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
-	_unlock_title = _label("", 18, C_OPAL)
+	_unlock_title = _label("", Game.FONT_DISPLAY, C_OPAL)
 	_unlock_title.custom_minimum_size = Vector2(300, 0)
 	_unlock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_unlock_title, Vector2(0.5, 0.5), Vector2(-150, -82))
 	_unlock_title.modulate.a = 0.0
 	root.add_child(_unlock_title)
 	_ignore_mouse(_unlock_title)
-	_unlock_body = _label("", 8, C_TEXT)
+	_unlock_body = _label("", Game.FONT_BODY, C_TEXT)
 	_unlock_body.custom_minimum_size = Vector2(300, 0)
 	_unlock_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_unlock_body, Vector2(0.5, 0.5), Vector2(-150, -58))
 	_unlock_body.modulate.a = 0.0
 	root.add_child(_unlock_body)
 	_ignore_mouse(_unlock_body)
-	_message = _label("", 18, C_TEXT)
+	_message = _label("", Game.FONT_DISPLAY, C_TEXT)
 	_message.custom_minimum_size = Vector2(300, 30)
 	_place(_message, Vector2(0.5, 0.5), Vector2(-150, -60))
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -949,14 +948,14 @@ func _build_style(root: Control) -> void:
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
 	# "ENCORE xN", popped just above the reticle when a loop begins
-	_encore_pop = _label("", 8, C_ENCORE)
+	_encore_pop = _label("", Game.FONT_BODY, C_ENCORE)
 	_encore_pop.custom_minimum_size = Vector2(120, 0)
 	_place(_encore_pop, Vector2(0.5, 0.5), Vector2(10, -4))
 	_encore_pop.modulate.a = 0.0
 	root.add_child(_encore_pop)
 	_ignore_mouse(_encore_pop)
 	# "Full Circle!": under the reticle, big, punched in (an Encore loop that used all three moves)
-	_circle_pop = _label("Full Circle!", 14, C_ENCORE)
+	_circle_pop = _label("Full Circle!", Game.FONT_TITLE, C_ENCORE)
 	_circle_pop.custom_minimum_size = Vector2(160, 0)
 	_circle_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_circle_pop, Vector2(0.5, 0.5), Vector2(-80, 16))
@@ -965,19 +964,19 @@ func _build_style(root: Control) -> void:
 	root.add_child(_circle_pop)
 	_ignore_mouse(_circle_pop)
 	# the per-hit popup just below and right of the reticle
-	_combo_pop = _label("", 6, C_STYLE_DIM)
+	_combo_pop = _label("", Game.FONT_SMALL, C_STYLE_DIM)
 	_combo_pop.custom_minimum_size = Vector2(120, 0)
 	_place(_combo_pop, Vector2(0.5, 0.5), Vector2(10, 6))
 	_combo_pop.modulate.a = 0.0
 	root.add_child(_combo_pop)
 	_ignore_mouse(_combo_pop)
-	_primed_spell_label = _label("", 8, Color.WHITE)
+	_primed_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
 	_place(_primed_spell_label, Vector2(0.5, 0.5), Vector2(14, -17))
 	root.add_child(_primed_spell_label)
 	_ignore_mouse(_primed_spell_label)
 	_primed_spell_label.hide()
 	# timing hint: centred under the reticle, below the hit text
-	_timing_hint = _label("", 8, C_TIMING_HINT)
+	_timing_hint = _label("", Game.FONT_BODY, C_TIMING_HINT)
 	_timing_hint.custom_minimum_size = Vector2(240, 0)
 	_timing_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_timing_hint, Vector2(0.5, 0.5), Vector2(-120, 30))
@@ -1012,7 +1011,7 @@ func _update_style(delta: float) -> void:
 
 ## The first health lost on a floor: the opal chest is gone (its diamond goes dark).
 func opal_lost() -> void:
-	show_pickup("Hit taken: no opal chest this floor", C_STYLE_DIM)
+	show_pickup("Hit taken: opal chest lost", C_STYLE_DIM)
 
 
 const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
@@ -1199,7 +1198,7 @@ func _panel(title: String, title_color: Color) -> Array:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
 	panel.add_child(box)
-	var t := _label(title, 16, title_color)
+	var t := _label(title, Game.FONT_TITLE, title_color)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(t)
 	return [bg, box, t]
@@ -1207,7 +1206,7 @@ func _panel(title: String, title_color: Color) -> Array:
 func _build_shop_panel() -> Control:
 	var p := _panel("Mirror Merchant", Color(1.0, 0.85, 0.4))
 	var box: VBoxContainer = p[1]
-	_shop_shards = _label("", 8, C_ACCENT)
+	_shop_shards = _label("", Game.FONT_BODY, C_ACCENT)
 	_shop_shards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_shop_shards)
 	var row := HBoxContainer.new()
@@ -1223,8 +1222,8 @@ func _build_shop_panel() -> Control:
 	ScrollText.setup(_shop_info)        # long descriptions scroll with the mouse wheel
 	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_info.custom_minimum_size = Vector2(170, 196)
-	_shop_info.add_theme_font_size_override("normal_font_size", Game.font_px(9))
-	_shop_info.add_theme_font_size_override("bold_font_size", Game.font_px(9))
+	_shop_info.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
+	_shop_info.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
 	_shop_info.add_theme_color_override("default_color", C_TEXT)
 	_shop_info.text = "[color=#a8a2b4]Hover an item for details.[/color]"
 	row.add_child(_shop_info)
@@ -1248,7 +1247,7 @@ func _build_skill_panel() -> Control:
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 4)
 	row.add_child(side)
-	_skill_gain = _label("", 10, Color(0.75, 0.95, 1.0))     # the level-up screen: what the levels gave
+	_skill_gain = _label("", Game.FONT_HEAD, Color(0.75, 0.95, 1.0))     # the level-up screen: what the levels gave
 	_skill_gain.custom_minimum_size = Vector2(158, 0)
 	_skill_gain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_skill_gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1258,7 +1257,7 @@ func _build_skill_panel() -> Control:
 	side.add_child(_skill_card)
 	_skill_learned = _skill_text(Vector2(158, 62))
 	side.add_child(_skill_learned)
-	_skill_info = _label("", 8, Color(1.0, 0.85, 0.4))
+	_skill_info = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
 	_skill_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	side.add_child(_skill_info)
 	_skill_close = _button("Close  (%s)" % Game.key_name("skills"))
@@ -1274,8 +1273,8 @@ func _skill_text(size: Vector2) -> RichTextLabel:
 	r.scroll_active = false
 	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.custom_minimum_size = size
-	r.add_theme_font_size_override("normal_font_size", Game.font_px(10))
-	r.add_theme_font_size_override("bold_font_size", Game.font_px(10))
+	r.add_theme_font_size_override("normal_font_size", Game.FONT_BODY)
+	r.add_theme_font_size_override("bold_font_size", Game.FONT_BODY)
 	r.add_theme_color_override("default_color", C_TEXT)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.09, 0.07, 0.13)
@@ -1390,7 +1389,7 @@ func _build_death_panel() -> Control:
 	var p := _panel("You Died", Color(0.9, 0.3, 0.3))
 	var box: VBoxContainer = p[1]
 	_death_title = p[2]
-	_death_stats = _label("", 10)
+	_death_stats = _label("", Game.FONT_HEAD)
 	_death_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_death_stats)
 	var retry := _button("Try again  (R)")

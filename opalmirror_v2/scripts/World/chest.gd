@@ -17,7 +17,7 @@ var tier := ""
 var opal := false
 const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
 const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
-const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "A better part"}
+const OPAL_NOTE := {"gold": "A legendary part", "silver": "An epic part", "bronze": "An uncommon or better part"}
 const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 
 var opened := false

@@ -39,8 +39,8 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var font: Font = Game.ui_font
-	var big := Game.font_px(20)
-	var small := Game.font_px(8)
+	var big := Game.FONT_DISPLAY
+	var small := Game.FONT_SMALL
 	var r := size.x
 	# the string's score (its total damage, counting up), big at the top
 	_text(font, "%d" % roundi(_shown), r, 17.0, big, C_SCORE if score > 0.0 else C_EMPTY)
@@ -52,7 +52,7 @@ func _draw() -> void:
 	_text(font, "Combo x%d" % hits + SEP, fl_left, 39.0, small, Color(0.93, 0.9, 0.84))
 	var y := 0.0                                     # how far the opal line moves down
 	if encores > 0:                                  # the string has looped: its Encore count, big, in its colour
-		_text(font, "Encore x%d" % encores, r, 51.0, Game.font_px(12), C_ENCORE)
+		_text(font, "Encore x%d" % encores, r, 51.0, Game.FONT_HEAD, C_ENCORE)
 		y = 11.0
 	if not show_opal:
 		return

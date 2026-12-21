@@ -2097,7 +2097,7 @@ func _fps_readout() -> void:
 	cl.layer = 20
 	var lb := Label.new()
 	lb.position = Vector2(4, 250)
-	lb.add_theme_font_size_override("font_size", 8)
+	lb.add_theme_font_size_override("font_size", Game.FONT_SMALL)
 	lb.modulate = Color(0.8, 1.0, 0.8)
 	cl.add_child(lb)
 	hud.add_child(cl)

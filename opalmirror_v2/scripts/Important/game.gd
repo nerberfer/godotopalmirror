@@ -158,6 +158,10 @@ func _ready() -> void:
 			theme.set_font(style, "RichTextLabel", plain)
 	get_tree().root.size_changed.connect(_fit_text_grid)
 	_fit_text_grid()
+	# square buttons, switches, slider handles and scrollbars for any control without its own
+	# style (Godot's built-in ones are rounded), UiTheme
+	# (merged into the default theme: a theme on the root window stops at CanvasLayers)
+	ThemeDB.get_default_theme().merge_with(preload("res://scripts/UI/ui_theme.gd").build())
 	_init_keybinds()
 	_load()
 	pad = Gamepad.new()
@@ -179,6 +183,21 @@ func _fit_text_grid() -> void:
 
 ## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
 ## its size): Enchanted Land's capitals are a bit smaller, so sizes go up ~15% to match.
+## UI type scale (Noah, Dec 21 2026: one size per role, in final pixels of the 480x270 UI;
+## every label helper takes these directly). Small: tooltips, inventory text, lists, map
+## labels, captions. Body: HUD labels, bars, buttons, settings and menu rows. Head: section
+## headers, coins, prompt, class names. Title: screen and panel titles. Display: big HUD
+## messages and the string score. Logo: the title screen's name.
+const FONT_SMALL := 10
+const FONT_BODY := 12
+const FONT_HEAD := 14
+const FONT_TITLE := 21
+const FONT_DISPLAY := 25
+const FONT_LOGO := 46
+
+
+## Old pixel-font size -> pixels (world labels and the dev console still use it; the UI uses
+## the FONT_* scale above).
 func font_px(size: int) -> int:
 	return maxi(10, int(round(size * 1.15)))
 
@@ -294,11 +313,11 @@ func reforge_item(item) -> String:
 	return ""
 
 
-## A special move's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
+## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
 func move_title(u: String) -> String:
 	if u == "encore":
 		return "Encore"
-	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
+	return "%s strike" % u.capitalize()
 
 
 ## How to use a special move, in plain lines (the inventory's move tooltips). No keybinds

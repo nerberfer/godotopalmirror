@@ -50,7 +50,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	var title := _label("Settings", 18, C_ACCENT)
+	var title := _label("Settings", Game.FONT_TITLE, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
@@ -61,22 +61,22 @@ func _ready() -> void:
 	box.add_child(grid)
 
 	# look sensitivity: 0..1, 0.5 = original feel
-	_sens_value = _label("", 12, C_DIM)
+	_sens_value = _label("", Game.FONT_BODY, C_DIM)
 	_add_slider(grid, "Look sensitivity", 0.0, 1.0, 0.01, Game.settings.look_sensitivity, _sens_value, _on_sens)
 	_sens_value.text = "%d" % int(round(float(Game.settings.look_sensitivity) * 100.0))
 
-	_pad_value = _label("", 12, C_DIM)
+	_pad_value = _label("", Game.FONT_BODY, C_DIM)
 	_add_slider(grid, "Controller look", 0.0, 1.0, 0.01, Game.settings.get("pad_sensitivity", 0.5), _pad_value, _on_pad_sens)
 	_pad_value.text = "%d" % int(round(float(Game.settings.get("pad_sensitivity", 0.5)) * 100.0))
 
-	_fov_value = _label("", 12, C_DIM)
+	_fov_value = _label("", Game.FONT_BODY, C_DIM)
 	_add_slider(grid, "Field of view", 60.0, 100.0, 1.0, Game.settings.fov, _fov_value, _on_fov)
 	_fov_value.text = "%d°" % int(Game.settings.fov)
 
-	_vol_value = _label("", 12, C_DIM)
+	_vol_value = _label("", Game.FONT_BODY, C_DIM)
 	_add_slider(grid, "Volume", 0.0, 1.0, 0.01, Game.settings.volume, _vol_value, _on_vol)
 	_vol_value.text = "%d" % int(round(float(Game.settings.volume) * 100.0))
-	_amb_value = _label("", 12, C_DIM)
+	_amb_value = _label("", Game.FONT_BODY, C_DIM)
 	_add_slider(grid, "Ambience", 0.0, 1.0, 0.01, Game.settings.get("ambience_volume", 0.7), _amb_value, _on_amb)
 	_amb_value.text = "%d" % int(round(float(Game.settings.get("ambience_volume", 0.7)) * 100.0))
 
@@ -91,7 +91,7 @@ func _ready() -> void:
 	_add_toggle(toggles, "Fullscreen", "fullscreen")
 	_add_toggle(toggles, "Controller rumble", "rumble")
 
-	_pad_status = _label("", 12, C_DIM)
+	_pad_status = _label("", Game.FONT_BODY, C_DIM)
 	_pad_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_pad_status)
 	var row := HBoxContainer.new()
@@ -162,7 +162,7 @@ func _build_controls(sb: StyleBox) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	var title := _label("Controls", 18, C_ACCENT)
+	var title := _label("Controls", Game.FONT_TITLE, C_ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var scroll := ScrollContainer.new()
@@ -176,7 +176,7 @@ func _build_controls(sb: StyleBox) -> Control:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)
 	for pair in Game.KEYBINDS:
-		var name_l := _label(pair[1], 12, C_TEXT)
+		var name_l := _label(pair[1], Game.FONT_BODY, C_TEXT)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(name_l)
 		for slot in Game.BINDS_PER_ACTION:
@@ -186,11 +186,11 @@ func _build_controls(sb: StyleBox) -> Control:
 			b.pressed.connect(_listen.bind(pair[0], slot))
 			grid.add_child(b)
 			_bind_btns["%s:%d" % [pair[0], slot]] = b
-		var pad_l := _label(Gamepad.button_name(pair[0]), 12, C_DIM)     # fixed, not rebindable
+		var pad_l := _label(Gamepad.button_name(pair[0]), Game.FONT_BODY, C_DIM)     # fixed, not rebindable
 		pad_l.custom_minimum_size = Vector2(54, 0)
 		pad_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		grid.add_child(pad_l)
-	_controls_hint = _label("", 12, C_DIM)
+	_controls_hint = _label("", Game.FONT_BODY, C_DIM)
 	_controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_controls_hint.custom_minimum_size = Vector2(300, 0)
@@ -293,7 +293,7 @@ func _apply_bind(ev: InputEvent) -> void:
 
 func _add_slider(grid: GridContainer, text: String, lo: float, hi: float, step: float,
 		value, value_label: Label, on_change: Callable) -> void:
-	grid.add_child(_label(text, 12, C_TEXT))
+	grid.add_child(_label(text, Game.FONT_BODY, C_TEXT))
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
@@ -319,7 +319,7 @@ func _add_slider(grid: GridContainer, text: String, lo: float, hi: float, step: 
 
 
 func _add_toggle(grid: GridContainer, text: String, key: String) -> void:
-	grid.add_child(_label(text, 12, C_TEXT))
+	grid.add_child(_label(text, Game.FONT_BODY, C_TEXT))
 	var c := CheckButton.new()
 	c.button_pressed = bool(Game.settings[key])
 	c.focus_mode = Control.FOCUS_ALL
@@ -336,7 +336,7 @@ func _on_toggle(on: bool, key: String) -> void:
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", Game.font_px(size))
+	l.add_theme_font_size_override("font_size", size)          # Game.FONT_* pixels
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	l.add_theme_constant_override("shadow_offset_x", 1)
@@ -348,7 +348,7 @@ func _button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", Game.font_px(12))
+	b.add_theme_font_size_override("font_size", Game.FONT_BODY)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.14, 0.12, 0.2)
 	normal.border_color = Color(0.3, 0.28, 0.4)

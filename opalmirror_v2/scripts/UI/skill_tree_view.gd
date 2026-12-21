@@ -218,7 +218,7 @@ func _blit(key: String, p: Vector2, col: Color) -> void:
 
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
-	var fs := Game.font_px(10)
+	var fs := Game.FONT_BODY
 	var c := centre()
 	# branches first, so nodes sit on top
 	for pid: String in ANGLES:
@@ -248,7 +248,7 @@ func _draw() -> void:
 	# the root: your level
 	_blit("root_fill", c, Color(0.16, 0.13, 0.24))
 	_blit("root_edge", c, C_ROOT)
-	_text(font, Game.font_px(8), c, "LV%d" % Game.level, C_ROOT)
+	_text(font, Game.FONT_SMALL, c, "LV%d" % Game.level, C_ROOT)
 
 
 func _text(font: Font, fs: int, at: Vector2, s: String, col: Color) -> void:

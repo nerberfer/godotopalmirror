@@ -21,7 +21,7 @@ const HEADS := {
 	"hatchet": {"name": "Hatchet", "damage": 25.0, "speed": 1.0, "reach": 2.4, "arc": 55.0, "crit": 0.05, "knock": 6.0, "style": "chop",
 		"desc": "Balanced chopper."},
 	"maul": {"name": "Mace", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
-		"desc": "Slow, crushing, sends foes flying."},
+		"desc": "Slow, crushing, sends enemies flying."},
 	"sickle": {"name": "Sickle", "damage": 15.0, "speed": 1.5, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
 		"desc": "Fast, wide sweeps."},
 	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.95, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
@@ -35,7 +35,7 @@ const HAFTS := {
 	"wood": {"name": "Ash Shaft", "damage_pct": 0.05, "speed_pct": 0.0, "reach": 0.0, "crit": 0.0, "desc": "Reliable."},
 	"bone": {"name": "Bone Shaft", "damage_pct": 0.0, "speed_pct": 0.12, "reach": 0.0, "crit": 0.0, "desc": "Light and quick."},
 	"iron": {"name": "Iron Shaft", "damage_pct": 0.18, "speed_pct": -0.08, "reach": 0.0, "crit": 0.0, "desc": "Heavy hitting."},
-	"crystal": {"name": "Crystal Shaft", "damage_pct": 0.0, "speed_pct": 0.0, "reach": 0.0, "crit": 0.08, "desc": "Finds weak points."},
+	"crystal": {"name": "Crystal Shaft", "damage_pct": 0.0, "speed_pct": 0.0, "reach": 0.0, "crit": 0.08, "desc": "Keen-edged: more crits."},
 	"long": {"name": "Long Shaft", "damage_pct": 0.0, "speed_pct": -0.05, "reach": 0.6, "crit": 0.0, "desc": "Extra reach."},
 }
 
@@ -46,17 +46,17 @@ const GEMS := {
 	# Gems are one per theme (Drayton, Dec 16 2026). Emerald: Siphon (blood), a flat damage over time
 	# whose ticks feed the blood shield. Amethyst: Exposed (precision), the whole enemy takes more damage.
 	"emerald": {"name": "Emerald", "color": Color(0.4, 1.0, 0.55), "effect": "siphon", "amount": 1.0,
-		"desc": "Hits siphon %.1f/s"},
+		"desc": "Hits siphon %.1f a second"},
 	"amethyst": {"name": "Amethyst", "color": Color(0.8, 0.5, 1.0), "effect": "expose", "amount": 1.2,
-		"desc": "Flawless hits expose for %.1fs"},
+		"desc": "Flawless hits expose for %.1f s"},
 	# Topaz: Charge (EnemyStatus). It used to stagger, which cuts wind-ups like a hold (items never do).
 	"topaz": {"name": "Topaz", "color": Color(1.0, 0.85, 0.35), "effect": "charge", "amount": 0.25,
-		"desc": "Hits shock, arcing %d%% between shocked foes"},
+		"desc": "Hits shock, arcing %d%% between shocked enemies"},
 	# Malachite: deep banded green, apart from Emerald. Poison stacks (EnemyStatus).
 	# Its poison is flat (STATUS_BASE.poison), scaled by the gem's own rarity and item level, not by the
 	# weapon (Drayton, Dec 14 2026: tying it to weapon damage made the slow, heavy Mace the poison weapon).
 	"malachite": {"name": "Malachite", "color": Color(0.1, 0.62, 0.42), "effect": "poison", "amount": 1.0,
-		"desc": "Hits poison, %.1f/s a stack"},
+		"desc": "Hits poison, %.1f a second per stack"},
 }
 
 ## Damage of statuses and spells that don't come from a weapon hit. Drayton, Dec 14 2026: they scale
@@ -90,13 +90,13 @@ const ARMORS := {
 ## body armour rolls one or two as well. The same enhancement twice does nothing extra.
 const PERKS := {
 	"dash": {"name": "Quick dash", "desc": "Dashes cost 30% less stamina and go 20% further"},
-	"endurance": {"name": "Endurance", "desc": "+1 stamina bar (+2 on Epic+ gear); rare"},
+	"endurance": {"name": "Endurance", "desc": "+1 stamina bar (+2 on Epic and Legendary gear)"},
 	"second_wind": {"name": "Second wind", "desc": "Stamina regenerates faster (+40%, more on rarer gear)"},
 	"air_dash": {"name": "Twin air dash", "desc": "Two air dashes per jump instead of one"},
 	"wall_jump": {"name": "Wall runner", "desc": "4+ wall jumps in a row instead of 2, each losing less height; slower wall slide"},
 	"high_jump": {"name": "Spring step", "desc": "Jump about 25% higher"},
 	"long_slide": {"name": "Long slide", "desc": "Slides go further and keep more speed"},
-	"double_jump": {"name": "Double jump", "desc": "Jump again in mid-air (rare: Epic+ gear only)"},
+	"double_jump": {"name": "Double jump", "desc": "Jump again in mid-air (Epic and Legendary gear only)"},
 }
 ## Rare enhancements: only roll on gear of at least this rarity, and only this often per pick.
 const RARE_PERKS := {"double_jump": {"min_rarity": 3, "chance": 0.3},
@@ -136,7 +136,7 @@ const RIMS := {
 }
 const NO_RIM := {"guard": 40.0, "regen": 14.0, "arc": 100.0}   # every rim (even Rusted) beats this
 const EMBLEMS := {
-	"bash": {"name": "Ram Emblem", "move": "Heavy Bash", "desc": "Your bash (attack while blocking) charges further and faster, hits harder and staggers longer."},
+	"bash": {"name": "Ram Emblem", "move": "Heavy Bash", "desc": "Your bash (attack while blocking) reaches further, hits harder and staggers longer."},
 	"parry": {"name": "Duelist Emblem", "move": "Parry", "desc": "Much wider perfect-block window. A perfect block stuns the attacker, and your next hit on them is a big crit."},
 	"reflect": {"name": "Mirror Emblem", "move": "Reflect", "desc": "Blocked projectiles fly back at whoever shot them (harder on a perfect block)."},
 	"bulwark": {"name": "Tower Emblem", "move": "Bulwark", "desc": "Blocks cost half the guard, cover a wider arc, and slow you less."},
@@ -159,8 +159,8 @@ const SHIELD_GEMS := {
 const HOOKS := {
 	"claw": {"name": "Claw Hook", "enemy": "yank", "desc": "Yanks enemies to you and staggers them. Too heavy to move? It pulls you to them instead."},
 	"harpoon": {"name": "Harpoon", "enemy": "strike", "desc": "Zips you to the enemy and strikes on arrival (110% weapon damage, can crit)."},
-	"snare": {"name": "Snare Hook", "enemy": "root", "desc": "Pins the enemy in place for 2s and makes it take 20% more damage."},
-	"grapnel": {"name": "Grapnel", "enemy": "zip", "desc": "Built for climbing: on walls, rings and enemies alike it reels 25% faster, and every hook refunds your air dash and wall jumps."},
+	"snare": {"name": "Snare Hook", "enemy": "root", "desc": "Pins the enemy in place for 2 s and makes it take 20% more damage."},
+	"grapnel": {"name": "Grapnel", "enemy": "zip", "desc": "Built for climbing: reels 25% faster, and every hook refunds your air dash and wall jumps."},
 }
 const CHAINS := {
 	"rope": {"name": "Hemp Rope", "range": 16.0, "reel": 15.0, "desc": "Light and quick."},
@@ -173,7 +173,7 @@ const REEL_PER_RARITY := 0.08     # reel speed +8% per rarity step of the chain 
 const GLOVES := {
 	"leather": {"name": "Leather Glove", "cooldown": 1.2, "charges": 1, "desc": "Quick to reload."},
 	"twin": {"name": "Twin-Reel Gauntlet", "cooldown": 1.9, "charges": 2, "desc": "Two hooks before you need to reload (each recharges on its own)."},
-	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Keep holding the grapple as you zip into a wall to hang there for up to 1.5s (let go to drop). Refreshes your wall jumps and air dash."},
+	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Hold the grapple into a wall to hang there up to 1.5 s. Refreshes your wall jumps and air dash."},
 	"slam": {"name": "Brawler's Fist", "cooldown": 1.4, "charges": 1, "special": "slam", "desc": "Arriving at the end of a zip sends out a shockwave (40% weapon damage, knockback)."},
 }
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
@@ -252,7 +252,7 @@ const SCROLLS := {
 	"blink": {"name": "Scroll of Blink", "spell": "Blink", "color": Color(0.5, 1.0, 0.85),
 		"desc": "Teleport to where you aim, up to 7 m away (and at most 1.5 m higher)."},
 	"ward": {"name": "Scroll of Ward", "spell": "Ward", "color": Color(1.0, 0.9, 0.5),
-		"desc": "A barrier that soaks 30% of your max health in damage for 5s."},
+		"desc": "A barrier that soaks 30% of your max health in damage for 5 s."},
 }
 ## What each gem does in a staff.
 const STAFF_GEMS := {
@@ -333,15 +333,15 @@ const AFFIXES := {
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 	# amplifiers (synergy plan step 2): strengthen a status; Rare and up, on their own parts (AFFIX_SLOTS)
 	"burn_pct": ["Burn damage +%d%%", 20.0, 40.0],
-	"burn_time": ["Burns last +%.1fs", 1.0, 2.0],
+	"burn_time": ["Burns last +%.1f s", 1.0, 2.0],
 	"poison_pct": ["Poison damage +%d%%", 20.0, 40.0],
 	"poison_cap": ["Poison max stacks +%d", 3.0, 5.0],
 	"chill_pct": ["Chill slows +%d%% more", 10.0, 20.0],
-	"chill_time": ["Chill lasts +%.1fs", 1.0, 2.0],
+	"chill_time": ["Chill lasts +%.1f s", 1.0, 2.0],
 	"shock_pct": ["Shock damage +%d%%", 20.0, 40.0],
 	"arc_range": ["Shock arcs reach +%.1fm", 1.0, 2.0],
 	"heal_pct": ["Healing +%d%%", 15.0, 30.0],
-	"expose_time": ["Exposed lasts +%.1fs", 0.5, 1.0],
+	"expose_time": ["Exposed lasts +%.1f s", 0.5, 1.0],
 	"expose_pct": ["Exposed enemies take +%d%%", 10.0, 20.0],
 	"siphon_pct": ["Siphon damage +%d%%", 20.0, 40.0],
 	"blood_cap": ["Blood shield holds +%d%% of max health", 5.0, 10.0],
@@ -372,15 +372,15 @@ const GEM_PARTS := ["gem"]
 const COMBO_AFFIXES := {
 	"c_finisher": {"text": "Finisher hits +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_dash": {"text": "Dash strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
+	"c_dash": {"text": "Dash strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
 	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
-	"c_slide": {"text": "Slide strike +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
+	"c_slide": {"text": "Slide strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
 	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
-	"c_dodge": {"text": "Dodge window +%.2fs", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
-	"c_prime": {"text": "Primed moves wait +%.1fs longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
-	"c_encore": {"text": "Each Encore loop +%d%% more damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
+	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_prime": {"text": "Move strikes stay ready %.1f s longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
+	"c_encore": {"text": "Each Encore loop: +%d%% damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
 	"c_circle": {"text": "A Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
 	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
 	"c_headstart": {"text": "Every string starts at %d link", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
@@ -388,13 +388,13 @@ const COMBO_AFFIXES := {
 	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
 	"c_line": {"text": "Grapple strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["hook", "chain", "glove"], "move": ""},
 	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
-	"c_link": {"text": "Spell countdown +%.2fs", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	"c_link": {"text": "Time to follow a spell with an attack +%.2f s", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
 	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
 	"c_ignite": {"text": "Finishers burn for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_shock": {"text": "Flawless hits shock foes within 3 m for %d%%", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_weak": {"text": "Crits on exposed foes +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_shock": {"text": "Flawless hits also shock enemies within 3 m for %d%%", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_chill": {"text": "Dodge counters chill, %d%% slower", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
@@ -406,15 +406,15 @@ const COMBO_AFFIXES := {
 	"c_slide_poison": {"text": "Slide strikes poison x%d", "min": 3.0, "max": 3.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
 	"c_slide_chill": {"text": "Slide strikes chill, %d%% slower", "min": 25.0, "max": 35.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
 	"c_counter_chill": {"text": "Counters chill, %d%% slower", "min": 25.0, "max": 35.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_dash_charge": {"text": "Dash strikes shock for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
-	"c_jump_charge": {"text": "Jump strikes shock for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
+	"c_dash_charge": {"text": "Dash strikes shock for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
+	"c_jump_charge": {"text": "Jump strikes shock for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
 	# Exposed and Siphon sources (Drayton, Dec 16 2026: like the other themes, only gems and these apply them)
-	"c_fin_expose": {"text": "Finishers expose for %.1fs", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_counter_expose": {"text": "Counters expose for %.1fs", "min": 1.5, "max": 2.5, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
-	"c_jump_expose": {"text": "Jump strikes expose for %.1fs", "min": 1.0, "max": 2.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
-	"c_slide_siphon": {"text": "Slide strikes siphon for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
-	"c_fin_siphon": {"text": "Finishers siphon for %ds", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
-	"c_counter_siphon": {"text": "Dodge counters siphon for %ds", "min": 4.0, "max": 4.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_fin_expose": {"text": "Finishers expose for %.1f s", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_counter_expose": {"text": "Counters expose for %.1f s", "min": 1.5, "max": 2.5, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_jump_expose": {"text": "Jump strikes expose for %.1f s", "min": 1.0, "max": 2.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
+	"c_slide_siphon": {"text": "Slide strikes siphon for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
+	"c_fin_siphon": {"text": "Finishers siphon for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_counter_siphon": {"text": "Dodge counters siphon for %d s", "min": 4.0, "max": 4.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
 }
 
 ## ---- Legendary properties (synergy plan steps 3-4; Drayton, Dec 15 2026: "implement the rest") ----
@@ -443,22 +443,22 @@ const LEGENDARY_PROPS := {
 		"text": "When a poisoned enemy dies, its stacks jump to the nearest enemy within 6 m"},
 	# Chill
 	"shatterpoint": {"name": "Shatterpoint", "kind": "head", "theme": "chill",
-		"text": "A finisher on a chilled enemy always crits and throws shards: 30% of the hit and a chill to everything within 3 m"},
+		"text": "Finishers on a chilled enemy always crit and throw shards that chill enemies within 3 m for 30% of the hit"},
 	"glacial_run": {"name": "Glacial Run", "kind": "haft", "theme": "chill",
 		"text": "The slide strike freezes a 3 m strip of ground for 4 s that chills enemies on it"},
 	"cold_snap": {"name": "Cold Snap", "kind": "armor", "theme": "chill",
-		"text": "Dodge and block counters chill every enemy within 3 m"},
+		"text": "Counters chill every enemy within 3 m"},
 	"frostglide": {"name": "Frostglide", "kind": "boots", "theme": "chill",
 		"text": "On frozen ground, slides keep full speed and dashes cost no stamina"},
 	# Shock (Charge)
 	"conductor": {"name": "Conductor", "kind": "head", "theme": "charge",
 		"text": "Arcs can jump to uncharged enemies too: 1 extra jump for every 3 links in your streak"},
 	"thunderfall": {"name": "Thunderfall", "kind": "haft", "theme": "charge",
-		"text": "Jump strikes call lightning: it arcs to every charged enemy within 5 m for 40% of the hit"},
+		"text": "Jump strikes call lightning: it arcs to every shocked enemy within 5 m for 40% of the hit"},
 	"grounding_plate": {"name": "Grounding Plate", "kind": "armor", "theme": "charge",
-		"text": "A counter strike discharges: every charged enemy within 4 m takes 50% of its hit"},
+		"text": "Counters discharge: every shocked enemy within 4 m takes 50% of the hit"},
 	"storm": {"name": "Storm", "kind": "gem", "type": "topaz", "theme": "charge",
-		"text": "Charge lasts 8 s, and an arc can pass through the same enemy twice"},
+		"text": "Shock lasts 8 s, and an arc can pass through the same enemy twice"},
 	# Precision
 	"true_verdict": {"name": "True Verdict", "kind": "head", "theme": "crit",
 		"text": "Hits on an exposed enemy always crit"},
@@ -467,7 +467,7 @@ const LEGENDARY_PROPS := {
 	"riposte_mail": {"name": "Riposte Mail", "kind": "armor", "theme": "crit",
 		"text": "Counters expose what they hit for 1.5 s, even right after an exposure"},
 	"prism": {"name": "Prism", "kind": "gem", "type": "amethyst", "theme": "crit",
-		"text": "Crits deal +15% more for every status on the target (Exposed and Siphon count)"},
+		"text": "Crits deal +15% for every status on the target (Exposed and Siphon count)"},
 	# Blood
 	"blood_ward": {"name": "Blood Ward", "kind": "armor", "theme": "blood",
 		"text": "Siphon ticks give twice as much blood shield"},
@@ -476,7 +476,7 @@ const LEGENDARY_PROPS := {
 	"vein_runner": {"name": "Vein Runner", "kind": "boots", "theme": "blood",
 		"text": "A dash or slide that dodges an attack siphons every enemy within 3 m"},
 	"heartstone": {"name": "Heartstone", "kind": "gem", "type": "emerald", "theme": "blood",
-		"text": "On a siphoned enemy, your other statuses' ticks also feed the blood shield, at half the siphon rate"},
+		"text": "On a siphoned enemy, your other statuses also feed the blood shield, at half the siphon rate"},
 }
 
 ## The properties an item of this kind (and type, for gems) can roll.
@@ -608,12 +608,12 @@ static func kit_reactions(roles: Dictionary) -> Array:
 
 ## What each reaction does, for the inventory's Build block hover (EnemyStatus has the numbers).
 const REACTION_TEXT := {
-	"toxic_flare": "Burn and Poison on one enemy: its poison ticks twice as fast while it burns.",
-	"thermal_shock": "Burn and Chill on one enemy: when the second lands, half of the remaining burn hits at once.",
-	"overload": "Charge and Burn: an arc leaving a burning enemy passes half its burn to the next one.",
-	"numbing_venom": "Poison and Chill on one enemy: its poison runs down at half speed, so it lasts twice as long.",
-	"galvanic": "Charge and Poison: an arc that hits a poisoned enemy adds a poison stack.",
-	"brittle": "Charge and Chill: an arc that hits a chilled enemy can crit, at your crit chance.",
+	"toxic_flare": "Burn + Poison: poison ticks twice as fast while the enemy burns.",
+	"thermal_shock": "Burn + Chill: when the second lands, half the remaining burn hits at once.",
+	"overload": "Shock + Burn: an arc leaving a burning enemy passes half its burn to the next.",
+	"numbing_venom": "Poison + Chill: poison runs down at half speed, so it lasts twice as long.",
+	"galvanic": "Shock + Poison: an arc that hits a poisoned enemy adds a poison stack.",
+	"brittle": "Shock + Chill: an arc that hits a chilled enemy can crit.",
 }
 
 ## Legendary properties that change a combo move (for the inventory's move chips).
@@ -663,11 +663,11 @@ const _AMP_PCT := ["burn_pct", "poison_pct", "chill_pct", "shock_pct", "heal_pct
 static func kit_effects(st: Dictionary) -> Array:
 	var out: Array = []
 	if float(st.get("burn", 0.0)) > 0.0: out.append(["burn", "Hits burn for %d%%" % (st.burn * 100.0), ""])
-	if float(st.get("poison", 0.0)) > 0.0: out.append(["poison", "Hits poison (%.1f/s a stack)" % st.poison, ""])
+	if float(st.get("poison", 0.0)) > 0.0: out.append(["poison", "Hits poison (%.1f a second per stack)" % st.poison, ""])
 	if float(st.get("charge", 0.0)) > 0.0: out.append(["charge", "Hits charge, arcs %d%%" % (st.charge * 100.0), ""])
 	if float(st.get("slow", 0.0)) > 0.0: out.append(["chill", "Hits chill %d%%" % (st.slow * 100.0), ""])
-	if float(st.get("expose", 0.0)) > 0.0: out.append(["crit", "Flawless hits expose for %.1fs" % st.expose, ""])
-	if float(st.get("siphon", 0.0)) > 0.0: out.append(["blood", "Hits siphon (%.1f/s)" % st.siphon, ""])
+	if float(st.get("expose", 0.0)) > 0.0: out.append(["crit", "Flawless hits expose for %.1f s" % st.expose, ""])
+	if float(st.get("siphon", 0.0)) > 0.0: out.append(["blood", "Hits siphon (%.1f a second)" % st.siphon, ""])
 	var combo: Dictionary = st.get("combo", {})
 	for id in combo:
 		if AFFIX_THEMES.has(id) and COMBO_AFFIXES.has(id) and float(combo[id]) > 0.0:
@@ -1434,18 +1434,18 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		["reach", "Reach", "%.1fm", 1.0], ["arc", "Arc", "%d°", 2.0], ["crit", "Crit", "%d%%", 100.0],
 		["crit_mult", "Crit damage", "x%.2f", 1.0], ["max_health", "Max health", "%d", 1.0],
 		["move_speed", "Move speed", "x%.2f", 1.0], ["heal_on_kill", "Heal on kill", "%d", 1.0],
-		["expose", "Exposes", "%.1fs", 1.0], ["siphon", "Siphon", "%.1f/s", 1.0], ["burn", "Burn", "%d%%", 100.0],
-		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Charge arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
+		["expose", "Exposes", "%.1f s", 1.0], ["siphon", "Siphon", "%.1f a second", 1.0], ["burn", "Burn", "%d%%", 100.0],
+		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Shock arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
 		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
 		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
-		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1fs", 1.0],
+		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1f s", 1.0],
 		["poison_pct", "Poison damage", "+%d%%", 100.0], ["poison_cap", "Poison cap", "+%d", 1.0],
-		["chill_pct", "Chill slow", "+%d%%", 100.0], ["chill_time", "Chill time", "+%.1fs", 1.0],
+		["chill_pct", "Chill slow", "+%d%%", 100.0], ["chill_time", "Chill time", "+%.1f s", 1.0],
 		["shock_pct", "Shock damage", "+%d%%", 100.0], ["arc_range", "Arc reach", "+%.1fm", 1.0],
 		["heal_pct", "Healing", "+%d%%", 100.0],
-		["expose_time", "Exposure time", "+%.1fs", 1.0], ["expose_pct", "Exposed damage", "+%d%%", 100.0],
+		["expose_time", "Exposure time", "+%.1f s", 1.0], ["expose_pct", "Exposed damage", "+%d%%", 100.0],
 		["siphon_pct", "Siphon damage", "+%d%%", 100.0], ["blood_cap", "Blood shield cap", "+%d%%", 100.0],
 	]
 	var out: Array[String] = []

@@ -126,7 +126,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["move", "Moves"], ["status", "Effects"], ["combo", "Combo"]]
+const TABS := [["stats", "Stats"], ["move", "Movement"], ["status", "Effects"], ["combo", "Combo"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
@@ -158,7 +158,7 @@ func _tab_button(id: String, title: String) -> Control:
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ic)
-	var l := _label(title, 8, C_DIM)
+	var l := _label(title, Game.FONT_SMALL, C_DIM)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(l)
@@ -295,8 +295,8 @@ func _moves_bb() -> String:
 func _effects_bb() -> String:
 	var ks := ItemDB.kit_status(_kit())
 	# the key for the markers sits on the header line, so it doesn't read as one more effect (Drayton)
-	var key := "" if ks.is_empty() else "    [font_size=8][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
-		ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
+	var key := "" if ks.is_empty() else "    [font_size=%d][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
+		Game.FONT_SMALL, ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
 	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
 	if ks.is_empty():
 		out.append("[color=#a8a2b4]None yet. Gems apply a status on hit; other parts can apply or boost one.[/color]")
@@ -478,24 +478,24 @@ var _cmp: RichTextLabel           # "If equipped" lines while a bag item is hove
 
 
 func _build_kit(parent: Control) -> void:
-	_kit_title = _label("Build", 12, C_HEAD)
+	_kit_title = _label("Build", Game.FONT_HEAD, C_HEAD)
 	parent.add_child(_kit_title)
 	_kit_box = VBoxContainer.new()
 	_kit_box.add_theme_constant_override("separation", 2)
 	parent.add_child(_kit_box)
 	_kit_th = _flow()
 	_kit_box.add_child(_kit_th)
-	_rx_label = _label("Reactions", 8, C_DIM)
+	_rx_label = _label("Reactions", Game.FONT_SMALL, C_DIM)
 	_kit_box.add_child(_rx_label)
 	_kit_rx = _flow()
 	_kit_box.add_child(_kit_rx)
-	_opal_label = _label("", 8, C_OPAL)
+	_opal_label = _label("", Game.FONT_SMALL, C_OPAL)
 	_opal_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_opal_label.mouse_entered.connect(func(): _popup.show_for(_opal_label, _opal_bb(), C_OPAL))
 	_kit_box.add_child(_opal_label)
 	_cmp = _rich(Vector2(150, 58))
-	_cmp.add_theme_font_size_override("normal_font_size", Game.font_px(8))
-	_cmp.add_theme_font_size_override("bold_font_size", Game.font_px(8))
+	_cmp.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
+	_cmp.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
 	_cmp.visible = false
 	parent.add_child(_cmp)
 
@@ -531,7 +531,7 @@ func _show_build() -> void:
 				_set_tab("status"))
 		_kit_th.add_child(chip)
 	if ks.is_empty():
-		var none := _label("No status effects yet", 8, C_DIM)
+		var none := _label("No status effects yet", Game.FONT_SMALL, C_DIM)
 		_kit_th.add_child(none)
 	for c in _kit_rx.get_children():
 		c.queue_free()
@@ -546,7 +546,7 @@ func _show_build() -> void:
 		_kit_rx.add_child(chip)
 	_rx_label.text = "Reactions" if not rx.is_empty() else "Two different statuses set off a reaction"
 	_opal_label.visible = not Game.sandbox
-	_opal_label.text = "Opal chest: no damage so far" if Game.opal_on() else "Opal chest: lost (hit taken)"
+	_opal_label.text = "Opal chest: no damage taken" if Game.opal_on() else "Opal chest: lost to a hit"
 	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)
 
 
@@ -599,7 +599,7 @@ func _chip(text: String, color: Color) -> PanelContainer:
 	st.border_color = color.darkened(0.3)
 	chip.add_theme_stylebox_override("panel", st)
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	chip.add_child(_label(text, 8, color))
+	chip.add_child(_label(text, Game.FONT_SMALL, color))
 	return chip
 
 
@@ -614,13 +614,13 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal.\nOpal gold: a legendary part, 3 reforges\nOpal silver: an epic part, 2 reforges\nOpal bronze: a better part, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
+	return "[b]Opal chest[/b]\nClear a floor without losing health and its chest turns opal.\nGold: a legendary part, 3 reforges\nSilver: an epic part, 2 reforges\nBronze: an uncommon or better part, 1 reforge\nA reforge rerolls an item's bonuses.\nPerfect blocks, Ward and a blood shield don't count as hits."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", Game.font_px(size))
+	l.add_theme_font_size_override("font_size", size)          # Game.FONT_* pixels
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	l.add_theme_constant_override("shadow_offset_x", 1)
@@ -633,8 +633,8 @@ func _rich(min_size: Vector2) -> RichTextLabel:
 	r.fit_content = false        # fixed height so hovering never resizes the panel
 	ScrollText.setup(r)          # long text scrolls (mouse wheel) instead of overflowing
 	r.custom_minimum_size = min_size
-	r.add_theme_font_size_override("normal_font_size", Game.font_px(9))
-	r.add_theme_font_size_override("bold_font_size", Game.font_px(9))
+	r.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
+	r.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
 	r.add_theme_color_override("default_color", C_TEXT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
@@ -648,7 +648,7 @@ func _slot(area: String) -> InvSlot:
 	return s
 
 func _gear_row(parent: Control, title: String, slots: Array) -> void:
-	parent.add_child(_label(title, 12, C_HEAD))
+	parent.add_child(_label(title, Game.FONT_HEAD, C_HEAD))
 	var eq := HBoxContainer.new()
 	eq.add_theme_constant_override("separation", 6)
 	parent.add_child(eq)
@@ -659,7 +659,7 @@ func _gear_row(parent: Control, title: String, slots: Array) -> void:
 		s.slot_name = slot_name
 		_equip[slot_name] = s
 		v.add_child(s)
-		var cap := _label(ItemDB.SLOT_DEFS[slot_name].label, 10, C_DIM)
+		var cap := _label(ItemDB.SLOT_DEFS[slot_name].label, Game.FONT_BODY, C_DIM)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(cap)
 		eq.add_child(v)
@@ -701,14 +701,14 @@ func _build() -> void:
 		"arcanist":
 			# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem
 			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
-			_spell_keys = _label("", 9, C_DIM)
+			_spell_keys = _label("", Game.FONT_SMALL, C_DIM)
 			left.add_child(_spell_keys)
 
 	# ---- column 2: bag + salvage
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 4)
 	cols.add_child(mid)
-	_bag_title = _label("Bag", 12, C_HEAD)
+	_bag_title = _label("Bag", Game.FONT_HEAD, C_HEAD)
 	mid.add_child(_bag_title)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -725,8 +725,8 @@ func _build() -> void:
 	mid.add_child(bin_row)
 	_salvage = _slot("salvage")
 	bin_row.add_child(_salvage)
-	bin_row.add_child(_label("< drop here\n   to salvage", 10, C_DIM))
-	_hint = _label("", 10, C_DIM)
+	bin_row.add_child(_label("< drop here\n   to salvage", Game.FONT_BODY, C_DIM))
+	_hint = _label("", Game.FONT_BODY, C_DIM)
 	_hint.custom_minimum_size = Vector2(150, 28)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.max_lines_visible = 3      # never grow the panel
@@ -737,7 +737,7 @@ func _build() -> void:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 2)
 	cols.add_child(right)
-	right.add_child(_label("Character", 12, C_HEAD))
+	right.add_child(_label("Character", Game.FONT_HEAD, C_HEAD))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	tabs.custom_minimum_size = Vector2(150, 0)
