@@ -42,6 +42,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import opalbuster_body
+import opalbuster_face
 import opalbuster_head
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
@@ -56,6 +57,7 @@ HEAD_S = 0.82                 # the threat pass (Drayton, Dec 21 2026: "more car
 HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
 JAW_REST = 7.0                # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
 CLUB_SEED = 7
+FACE = 'brute'                # opalbuster_face's sculpts
 
 # ---- the joints, in sprite pixels (x, y, z)
 J = {
@@ -95,7 +97,7 @@ def build():
         nodes[b].pts = pts[b] - px(J[b])
 
     mats = opalbuster_head.materials()
-    nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_head.head(mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
+    nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_face.head(FACE, mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
     nodes['Head'].t = nodes['Head'].t + np.asarray(HEAD_SHIFT)      # smaller, lower and further forward: hunched
     nodes['Head'].s = nodes['Head'].s * HEAD_S
     nodes['Head'].add(Node('HeadCrystals', crown))                  # crystal horns at the brow and a mane behind
@@ -531,7 +533,8 @@ def _knuckle_table():
     src = open(__file__, encoding='utf-8').read()          # (without the clips posed by hand, which it doesn't use)
     src = src[:src.index('# ---- posing from keys')] + src[src.index('\nWALK_T = '):src.index('\nCHARGE_T = ')]
     key = hashlib.sha1(src.encode() + b''.join(
-        open(os.path.join(HERE, 'opalbuster_%s.py' % n), 'rb').read() for n in ('head', 'body'))).hexdigest()
+        open(os.path.join(HERE, 'opalbuster_%s.py' % n), 'rb').read() for n in ('head', 'body', 'face')) +
+        open(os.path.join(HERE, 'sculpt_kit.py'), 'rb').read()).hexdigest()
     try:
         c = json.load(open(KNUCKLE_CACHE))
         if c.get('key') == key:

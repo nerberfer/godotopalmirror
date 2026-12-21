@@ -53,6 +53,12 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, sandbox and F1 menu.
 
+## Skills (`.claude/skills/`)
+Shared by everyone who works on the project (Drayton, Dec 21 2026: Noah's Claude should use them by default too). Load the one that fits before you start, even if nobody names it:
+- `enemy-animation`: any enemy clip (attack, walk, idle, stun, death), made or changed.
+- `enemy-sculpting`: any enemy model (body, face, surface), made or changed.
+Edit them here when Drayton changes how this work should be done.
+
 ## QA (`opalmirror_v2/tools/qa/README.md` has the full list)
 - Run from `opalmirror_v2/`. On Linux use `godot` if it is on PATH (the "godotopalmirror" cloud environment installs it, with `bpy`), else download `Godot_v4.8-stable_linux.x86_64.zip` from the godotengine/godot GitHub release `4.8-stable`.
 - On a fresh checkout, first run `godot --headless --path . --import`.

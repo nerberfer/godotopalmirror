@@ -4,6 +4,7 @@
   python3 tools/models/clip_review.py opalbuster                              the numbers, every clip
   python3 tools/models/clip_review.py opalbuster --clips slam rampage:0:1.5   only these (clip or clip:from:to, seconds)
   ... --sheet out.png [--step 0.1] [--black] [--ortho 4.4]                    film strips: from the front and from the side
+  ... --turn out.png [--ortho 4.4]                                            the model from eight sides, with its silhouettes
   ... --glb other.glb                                                         another file (an older version, to compare)
 
 The numbers (what to look for is in the enemy animation skill):
@@ -13,7 +14,7 @@ The numbers (what to look for is in the enemy animation skill):
            A blow landing is one too; anywhere else it is a fault
   seam     loops only: how far the last frame is from the first, in degrees, and the jump in speed across the seam
   low      the lowest foot over the clip (nodes named Foot*), metres: under 0 is through the floor
---sheet needs godot on the PATH and a display (xvfb-run is used when there is none)."""
+--sheet and --turn need godot on the PATH and a display (xvfb-run is used when there is none)."""
 import argparse
 import json
 import os
@@ -131,8 +132,9 @@ def numbers(g, clip, a=0.0, b=1e9):
     return out
 
 
-def sheet(path, picks, out, step, black, ortho):
-    from PIL import Image, ImageDraw
+def render(path, jobs, size):
+    """Draws the preview project's jobs of a model: fn(shot name) -> its picture."""
+    from PIL import Image
     tmp = tempfile.mkdtemp(prefix='clip_review_')
     shots = os.path.join(tmp, 'shots')
     prev = os.path.join(HERE, 'preview')
@@ -143,6 +145,30 @@ def sheet(path, picks, out, step, black, ortho):
     shutil.copy(os.path.join(HERE, '..', '..', 'assets', 'tileset_atlas.png'), tmp)
     os.makedirs(os.path.join(tmp, 'models'))
     shutil.copy(path, os.path.join(tmp, 'models', 'm.glb'))
+    json.dump(jobs, open(os.path.join(tmp, 'jobs.json'), 'w'))
+    x = [] if os.environ.get('DISPLAY') else ['xvfb-run', '-a']
+    subprocess.run(['godot', '--headless', '--path', tmp, '--import'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(x + ['godot', '--path', tmp, '--rendering-driver', 'opengl3', '--resolution', size],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    got = {f[2]: Image.open(os.path.join(shots, f[2] + '.png')).convert('RGB') for j in jobs for f in j['frames']}
+    shutil.rmtree(tmp, ignore_errors=True)
+    return got
+
+
+def middle(im, W, H):
+    cw = int(im.height * W / H)
+    return im.crop(((im.width - cw) // 2, 0, (im.width + cw) // 2, im.height)).resize((W, H), 0)
+
+
+def silhouette(im):
+    from PIL import Image
+    p = np.asarray(im).astype(int)
+    on = np.abs(p - p[2, 2]).sum(-1) > 24
+    return Image.fromarray(np.repeat(np.where(on, 0, 185).astype(np.uint8)[..., None], 3, -1))
+
+
+def sheet(path, picks, out, step, black, ortho):
+    from PIL import Image, ImageDraw
     mid = ortho * 0.33
     views = {'front': ([0.5, mid + 0.1, 6], [0, mid, 0]), 'side': ([6, mid + 0.1, 0.5], [0, mid, 0.5])}
     jobs, rows = [], []
@@ -152,27 +178,39 @@ def sheet(path, picks, out, step, black, ortho):
             fr = [[clip, t, f'{r}_{v}_{i:03d}'] for i, t in enumerate(ts)]
             jobs.append(dict(model='m', name='m', cam=cam, look=look, studio=True, ortho=ortho, frames=fr))
             rows.append((clip, v, ts, [f[2] for f in fr]))
-    json.dump(jobs, open(os.path.join(tmp, 'jobs.json'), 'w'))
-    x = [] if os.environ.get('DISPLAY') else ['xvfb-run', '-a']
-    subprocess.run(['godot', '--headless', '--path', tmp, '--import'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(x + ['godot', '--path', tmp, '--rendering-driver', 'opengl3', '--resolution', '480x270'],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    got = render(path, jobs, '480x270')
     W, H = 250, 240
     S = Image.new('RGB', (W * max(len(r[2]) for r in rows), (H + 14) * len(rows)), (30, 28, 32))
     d = ImageDraw.Draw(S)
     for j, (clip, v, ts, fs) in enumerate(rows):
         for i, (t, f) in enumerate(zip(ts, fs)):
-            im = Image.open(os.path.join(shots, f + '.png')).convert('RGB')
-            cw = int(im.height * W / H)
-            im = im.crop(((im.width - cw) // 2, 0, (im.width + cw) // 2, im.height)).resize((W, H), 0)
-            if black:                                  # the silhouette alone: does the pose still read?
-                p = np.asarray(im).astype(int)
-                on = np.abs(p - p[2, 2]).sum(-1) > 24
-                im = Image.fromarray(np.repeat(np.where(on, 0, 185).astype(np.uint8)[..., None], 3, -1))
-            S.paste(im, (i * W, j * (H + 14) + 14))
+            im = middle(got[f], W, H)
+            S.paste(silhouette(im) if black else im, (i * W, j * (H + 14) + 14))      # the outline alone: does the pose read?
             d.text((i * W + 3, j * (H + 14) + 1), f'{clip} {v} {t:.2f}', fill=(255, 255, 255))
     S.save(out)
-    shutil.rmtree(tmp, ignore_errors=True)
+    print('wrote', out, S.size)
+
+
+def turnaround(path, clip, t, out, ortho):
+    """The model from eight sides (the first is the player's view), and small silhouettes of each under them."""
+    from PIL import Image, ImageDraw
+    mid = ortho * 0.36
+    jobs = []
+    for i in range(8):
+        a = 2 * np.pi * i / 8
+        jobs.append(dict(model='m', name='m', cam=[6 * float(np.sin(a)), mid + 0.4, 6 * float(np.cos(a))], look=[0, mid, 0],
+                         studio=True, ortho=ortho, frames=[[clip, t, f't{i}']]))
+    got = render(path, jobs, '854x480')
+    W, H = 440, 480
+    S = Image.new('RGB', (W * 4, (H + 110) * 2), (185, 174, 154))
+    d = ImageDraw.Draw(S)
+    for i in range(8):
+        x, y = i % 4 * W, i // 4 * (H + 110)
+        im = middle(got[f't{i}'], W, H)
+        S.paste(im, (x, y))
+        S.paste(silhouette(im).resize((W * 100 // H, 100)), (x + 10, y + H + 5))      # as small as across a room
+        d.text((x + 8, y + 6), f'{45 * i} deg', fill=(0, 0, 0))
+    S.save(out)
     print('wrote', out, S.size)
 
 
@@ -182,6 +220,7 @@ def main():
     p.add_argument('--glb')
     p.add_argument('--clips', nargs='*')
     p.add_argument('--sheet')
+    p.add_argument('--turn')
     p.add_argument('--step', type=float, default=0.1)
     p.add_argument('--black', action='store_true')
     p.add_argument('--ortho', type=float, default=4.4)
@@ -195,6 +234,8 @@ def main():
         picks.append((n, float(r[0]) if r else 0.0, min(float(r[1]), end) if len(r) > 1 else end, bool(r)))
     for n, a, b, cut in picks:
         print(numbers(g, n, a, b if cut else 1e9))
+    if o.turn:
+        turnaround(path, picks[0][0] if picks else '', picks[0][1] if picks else 0.0, o.turn, o.ortho)
     if o.sheet:
         sheet(path, [q[:3] for q in picks], o.sheet, o.step, o.black, o.ortho)
 

@@ -138,7 +138,14 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 - `clip_review.py <model>` (Dec 21 2026) reads any enemy's .glb and prints, per clip: the longest freeze, how many joints stop on the
   same frame, the biggest jump in turning speed, the loop seam and the lowest foot. `--sheet out.png --clips slam:0.5:1.1 --step 0.0667`
-  draws film strips from the front and the side, `--black` their silhouettes, `--glb old.glb` another version to compare.
+  draws film strips from the front and the side, `--black` their silhouettes, `--glb old.glb` another version to compare. `--turn out.png`
+  draws the model from eight sides with small silhouettes under them.
+
+# Sculpting kit
+
+- `sculpt_kit.py` (Dec 21 2026, from the Opalbuster's redesign) builds a body as one volume from signed-distance parts, lays
+  plates on it, roughens it, thins, unwraps and paints it, and works out its skin weights. How to use it:
+  `.claude/skills/enemy-sculpting/SKILL.md`; worked example `opalbuster_body.py` (the redesign, not in the game yet).
 
 # Crystal Wisp (Amethyst, floors 5-6)
 
