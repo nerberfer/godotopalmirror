@@ -1,13 +1,15 @@
 extends EnemyAbility
 class_name AbSling
 ## GULPING MOSSBACK - slingshot: it rears up tall, spits its tongue past your shoulder into the wall behind you, hauls back against it and
-## flings itself along it at you. Dash out of its path: the tongue lying across the pit is the path.
+## flings itself along it at you. Dash out of its path: the tongue lying across the pit is the path. It lands just past you, not at the
+## wall: this is the boss you stay close to, and your combo with it (Drayton, Dec 22 2026).
 const FIRE := 1.2                # the sling clip: the tongue leaves
 const GO := 1.55                 # ...and so does it
 const SPEED := 25.0
 const FAR := 34.0
 const LANE := 1.7                # m either side of the tongue that its body takes (with yours)
 const SHOULDER := 0.45           # the tongue passes this far beside you
+const PAST := 4.5                # m past you it lands
 const STOP_SHORT := 2.3          # m from the wall it lands
 const LAND_LEN := 0.7
 const CUE := preload("res://audio/sfx/enemy/mossback_sling.wav")
@@ -61,7 +63,7 @@ func _aim() -> void:
 func process(delta: float):
 	_t += delta
 	if phase in [Phase.FLY, Phase.LAND] and enemy.player_alive():
-		enemy.player.melee.keep_counter()        # the counter you dodged for waits while it comes to rest across the pit
+		AbGulp.hold_combo(enemy)                 # it flies out from under your counter: the combo waits while it comes to rest
 	var mouth := AbBossLash.mouth_of(enemy)
 	match phase:
 		Phase.WIND:
@@ -106,6 +108,8 @@ func _fire() -> void:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + _dir * FAR, 1))
 	_stick = hit.position if not hit.is_empty() else from + _dir * FAR
 	_goal = maxf(from.distance_to(_stick) - STOP_SHORT, 0.5)
+	if enemy.player_alive():
+		_goal = minf(_goal, enemy.distance_to_player() + PAST)
 
 
 func _launch() -> void:

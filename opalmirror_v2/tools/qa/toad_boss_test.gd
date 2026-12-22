@@ -148,6 +148,7 @@ func _attacks_test() -> void:
 	_check(r[0] > 0.0, "standing in the slingshot's path hurts")
 	r = _attack("Sling", "dash", -7.0)
 	_check(r[0] == 0.0 and r[1] == 1, "a dash out of it counts %s" % str(r))
+	_check(e.distance_to_player() < 7.0, "it lands near you, not across the pit (%.1f m)" % e.distance_to_player())
 	_check(not p.get_collision_exceptions().has(e), "and you can bump into it again")
 
 
