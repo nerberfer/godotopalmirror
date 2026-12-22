@@ -251,12 +251,13 @@ func _spawn_enemy() -> void:
 		e.position = at
 		var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
 		var to_cam := CAM_POS - at
-		e.rotation.y = atan2(to_cam.x, to_cam.z) - atan2(fwd.x, fwd.z) + TURN * (1.0 if i % 2 == 0 else -0.6)
+		var side := 0.0 if LIFE.get(kind, {}).get("face_you", false) else (1.0 if i % 2 == 0 else -0.6)
+		e.rotation.y = atan2(to_cam.x, to_cam.z) - atan2(fwd.x, fwd.z) + TURN * side
 		e.set_meta("home", at)
 		e.set_meta("phase", randf() * TAU)
 		e.set_meta("hover", HOVER[i % HOVER.size()])
 		e.set_meta("kind", kind)
-		e.set_meta("side", 1.0 if i % 2 == 0 else -0.6)
+		e.set_meta("side", side)
 		e.set_meta("left", randf_range(0.8, 2.5) + i * 0.7)
 		if e._shadow:      # fog would tint it off the floor's key colour
 			(e._shadow.mesh.material as StandardMaterial3D).disable_fog = true
@@ -271,7 +272,8 @@ func _spawn_enemy() -> void:
 const LIFE := {
 	"scarab": {"roam": 1.1, "speed": 1.4, "moves": [["dive_windup", 0.9]]},
 	# rooted, as in game; it fires its real bolt, beam and ring at you (they pass harmlessly: no player here)
-	"sentry": {"roam": 0.0, "speed": 0.0, "chance": 0.35, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
+	# face_you: straight at you, no three-quarter turn (Drayton, Dec 22 2026: its eyes are all on its front, so it looked away)
+	"sentry": {"face_you": true, "roam": 0.0, "speed": 0.0, "chance": 0.35, "moves": [["charge_bolt", 1.2, "Bolt"], ["charge_fan", 1.6, "Laser"], ["charge_fan", 1.2, "Shockwave"]]},
 	"burrower": {"roam": 1.2, "speed": 1.1, "moves": [["bite", 1.2], ["dig", 1.2], ["dig", 1.2]]},
 }
 const LUNGE := [0.35, 4.5]
