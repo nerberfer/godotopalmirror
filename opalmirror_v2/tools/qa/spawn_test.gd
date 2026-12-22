@@ -1,8 +1,9 @@
 extends SceneTree
 ## Where enemies start on seeded floors (Dungeon._enemy_spot): no walker on a great hall's walkways, nobody near
 ## a chasm's edge, walkers on the arrival side of a broken bridge, everyone clear of walls for their size, every
-## walker able to walk to a doorway of its room (not sealed under a raised end), and no room overfull.
-## Env: QA_FLOORS="1,2,3,4,5,6"  QA_SEEDS=4  QA_FROM=0. Exits 1 on any problem.
+## walker able to walk to a doorway of its room (not sealed under a raised end), and no room overfull. In a biome's
+## own rooms (RuinGraph.BIOME_ROOMS) every doorway can be walked to from the middle of the fight.
+## Env: QA_FLOORS="1,2,3,4,5,6"  QA_SEEDS=4  QA_FROM=0  QA_KIND=island (one of that room on every floor). Exits 1 on any problem.
 var _f := 0
 var _queue: Array = []
 var _cur: Array = []
@@ -44,6 +45,7 @@ func _process(_dt: float) -> bool:
 	game.floor_num = _cur[0]
 	game.dev_run = true
 	game.god = true
+	game.ruin_force_kind = OS.get_environment("QA_KIND")
 	game.set_meta("ruin_seed", _cur[1])
 	_inst = load("res://scenes/game_root.tscn").instantiate()
 	_d = _inst.get_node("WorldView/WorldViewport/Dungeon")
@@ -92,6 +94,17 @@ func _check() -> void:
 			out = out or (path.size() > 0 and path[-1].distance_to(to) < 1.5)
 		if not out:
 			_problem(e, room, "no way to walk to a doorway")
+	for r in _d.ruin.spaces.size():
+		var sp: Dictionary = _d.ruin.spaces[r]
+		if not RuinGraph.BIOME_ROOMS.get(_d.ruin.biome, []).has(sp.kind):
+			continue
+		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5      # (clear of the obelisk)
+		for d in sp.doors:
+			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
+			var path := NavigationServer3D.map_get_path(map, from, to, true)
+			if path.is_empty() or path[-1].distance_to(to) > 1.5:
+				_bad += 1
+				print("SPAWN FAIL floor %d seed %d room %d (%s): no way to walk to the doorway at %s" % [_cur[0], _cur[1], r, sp.kind, d.pos])
 	var most: int = maxi(_d.ROOM_MOST_MIN, ceili(float(_d._par_enemies) / (_d.ruin.spaces.size() - (2 if _d._boss != "" else 1)) * _d.ROOM_MOST_K))
 	for r in load_of:
 		if load_of[r] > most:

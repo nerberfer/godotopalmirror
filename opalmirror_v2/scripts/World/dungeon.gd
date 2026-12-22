@@ -1965,7 +1965,7 @@ func sandbox_test_room(i: int) -> void:
 ## A Sandstone fight in the middle of the test room the player is in (instead of any already there).
 func sandbox_test_fight() -> void:
 	if _test_rooms == null or _test_rooms.room < 0:
-		hud.show_message("Go to a test room first")
+		hud.show_message("Go to a Sandstone room first")
 		return
 	_clear_test_rooms()
 	for f in _test_rooms.fight_spots():
@@ -2008,6 +2008,7 @@ func _ready_ruin() -> void:
 	get_viewport().use_occlusion_culling = true    # rooms behind walls aren't drawn (see RuinBuilder._commit)
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
+	ruin.biome = String(theme.get("id", ""))
 	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num)
 	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
 	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
@@ -2088,7 +2089,7 @@ func _ready_ruin() -> void:
 	var hi := -lo
 	for sp in ruin.spaces:
 		for v: Vector2 in sp.poly:
-			lo = lo.min(Vector3(v.x, sp.center.y, v.y))
+			lo = lo.min(Vector3(v.x, sp.center.y - float(sp.get("moat", 0.0)), v.y))
 			hi = hi.max(Vector3(v.x, sp.center.y, v.y))
 	var nm := NavigationMesh.new()
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS

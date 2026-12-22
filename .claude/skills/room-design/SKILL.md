@@ -95,7 +95,7 @@ A dash, jump or slide on the beat keeps the combo going, so the room should give
 
 ## Making a biome its own place
 
-Today every biome draws from the same rooms, and only the light and props change. A biome's room should be recognisable from a grey blockout.
+Sandstone has rooms of its own since Dec 22 2026 (`RuinGraph.BIOME_ROOMS`, `ruin_sandstone.gd`: a working example to copy). Every other biome still draws from the same shared rooms, and only the light and props change. A biome's room should be recognisable from a grey blockout.
 
 - Pick one terrain feature, use it in several rooms, and give it something to do: a slope to slide, a surface that bounces, ground that slows.
 - Change the shape first (outline, floor, ceiling height), then the pieces, then the light.

@@ -153,7 +153,10 @@ func build() -> void:
 			"rotunda": _rotunda(s)
 			"pit": _pit(s, si)
 			"cavern": _cavern(s)
+			"dune_bowl", "fallen_arches", "island", "obelisk", "crossing": RuinSandstone.build(self, s)
 			_: _chamber(s)
+		if String(theme.get("id", "")) == "sandstone":
+			RuinSandstone.lone_arch(self, s)     # (a fallen arch to slide under, in the shared rooms too)
 		_doorways(s)
 		for f: Callable in _later:          # (now everything standing has claimed its floor)
 			f.call()
@@ -169,7 +172,7 @@ func build() -> void:
 	_hang_braziers()
 	for b in braziers:
 		_group = b[2]
-		_brazier(b[0], b[1])
+		_brazier(b[0], b[1], b.size() > 3)
 	_commit()
 
 
@@ -960,6 +963,7 @@ func _doorways(s: Dictionary) -> void:
 ## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
+var lone_arches: Array = []   # middles of the fallen arches put in shared rooms (tests)
 var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
 # The level is built in groups, one per room ("s<i>") and per hallway ("l<i>"), each with its
 # own meshes and kit batches, so Godot can cull what's out of view and a light only touches
@@ -1208,7 +1212,7 @@ func _hang_broken_for(c: Vector3) -> Dictionary:
 
 ## A hanging brazier: the anchor at the vault's crown, whole metres of chain, the bowl, and
 ## its fire (the torch's flame and light, made big: it lights the vault from below the apex).
-func _brazier(apex: Vector3, drop: float) -> void:
+func _brazier(apex: Vector3, drop: float, big: bool = false) -> void:
 	_kit_iron("brazier_anchor", Transform3D(Basis(), apex))
 	var y := apex.y - 0.42
 	var n := int(ceil(drop))
@@ -1225,9 +1229,9 @@ func _brazier(apex: Vector3, drop: float) -> void:
 	lt.distance_fade_begin = 28.0
 	lt.distance_fade_length = 6.0
 	lt.light_color = theme.torch
-	lt.omni_range = 18.0
+	lt.omni_range = 26.0 if big else 18.0       # (big: a room 34 m across, lit mostly by this one)
 	lt.omni_attenuation = 1.05                      # reaches across the vault, fading gently
-	fire.set("base_energy", 2.8)
+	fire.set("base_energy", 5.0 if big else 2.8)
 	fire.position.y += 0.6                          # above the rim, so the light washes up into the vault
 	var sp := fire.get_node("Sprite3D") as Sprite3D
 	sp.modulate = theme.flame
