@@ -13,7 +13,6 @@ const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_GOLD := Color(1.0, 0.85, 0.4)
-const C_PANEL := Color(0.06, 0.05, 0.09, 0.92)
 const C_HP := Color(0.82, 0.22, 0.24)
 const C_HP_BACK := Color(0.2, 0.08, 0.1)
 
@@ -88,16 +87,16 @@ void fragment() {
 	COLOR = vec4(mix(tint.rgb, vec3(0.85, 1.0, 0.6), th * 0.5), clamp(a, 0.0, 0.85));
 }
 """
-var _death_panel: Control
-var _death_stats: Label
-var _death_title: Label
+const EndScreen := preload("res://scripts/UI/end_screen.gd")
+const PauseScreen := preload("res://scripts/UI/pause_screen.gd")
+const ShopScreen := preload("res://scripts/UI/shop_screen.gd")
+var _hud_root: Control            # everything shown while playing: hidden behind the full-screen menus
+var _world_text: Control
+var _death_panel: EndScreen
 var _minimap: Minimap
-var _pause_panel: Control
+var _pause_panel: PauseScreen
 var _settings: SettingsPanel
-var _shop_panel: Control
-var _shop_box: VBoxContainer
-var _shop_info: RichTextLabel
-var _shop_shards: Label          # "You have N coins"
+var _shop_panel: ShopScreen
 var _coin_label: Label
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
 var _cross_tw: Tween
@@ -106,7 +105,6 @@ var _level_label: Label
 var _xp_bar: ProgressBar
 const SkillScreen := preload("res://scripts/UI/skill_screen.gd")
 var _skill_panel: SkillScreen     # the skill tree, and the level-up screen after the mirror
-var _shop_leave := "Descend  >"   # what the shop's last button says / does
 var _shop_on_close: Callable
 var _guard_bar: ProgressBar
 const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
@@ -126,7 +124,6 @@ const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
 var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
 var _run_log: RunLogScreen        # past runs, from the end screen
-var _run_btn: Button
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
 # style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
@@ -187,10 +184,9 @@ func _ready() -> void:
 	world_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world_text.add_to_group("WorldTextLayer")
 	add_child(world_text)
+	_world_text = world_text
 	_build_hud()
-	_death_panel = _build_death_panel()
-	_pause_panel = _build_pause_panel()
-	_shop_panel = _build_shop_panel()
+	_build_menus()
 	_skill_panel = SkillScreen.new()
 	add_child(_skill_panel)
 	_skill_panel.view.picked.connect(_on_skill_picked)
@@ -229,14 +225,6 @@ func _ready() -> void:
 	_on_potions(Game.potions)
 	if Game.level_screen:
 		show_level_screen.call_deferred()
-
-
-func _input(event: InputEvent) -> void:
-	# merchant: the wheel scrolls the item description from anywhere in the shop,
-	# so you can keep hovering the item you're reading about
-	if _shop_panel and _shop_panel.visible and not (_settings and _settings.visible):
-		if ScrollText.wheel(_shop_info, event):
-			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -485,20 +473,13 @@ func show_message(text: String) -> void:
 
 ## The run's end: through the last floor's mirror.
 func show_victory() -> void:
-	_death_title.text = "The Mirror Is Behind You"
-	_death_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d\nTime: %s" % [
-		Game.floor_num, Game.level, Game.kills, Game.coins, RunLogScreen.clock(Game.run_time)]
-	_run_btn.visible = not Game.sandbox
+	_death_panel.open(true)
 	_open_menu(_death_panel)
 
 
 func show_death() -> void:
 	var p := get_tree().get_first_node_in_group("Player")
-	var killer: String = p.health_component.last_hit_by if p and p.get("health_component") else ""
-	_death_stats.text = ("Killed by: %s\n\n" % killer if killer != "" else "") + "Reached floor %d\nLevel %d    Kills: %d    Coins: %d\n\nBest: floor %d, level %d" % [
-		Game.floor_num, Game.level, Game.kills, Game.coins, Game.best_floor, Game.best_level]
-	_run_btn.visible = not Game.sandbox
+	_death_panel.open(false, p.health_component.last_hit_by if p and p.get("health_component") else "")
 	_open_menu(_death_panel)
 
 
@@ -510,8 +491,7 @@ func show_death() -> void:
 ## `on_close` runs when you walk away (Leave / Esc).
 func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_shop_on_close = on_close
-	_shop_leave = "Leave"
-	_fill_shop(offers)
+	_shop_panel.open(offers)
 	_open_menu(_shop_panel)
 
 ## A chest's choice (Chest calls this when you open it).
@@ -540,44 +520,10 @@ func _close_shop() -> void:
 	if cb.is_valid():
 		cb.call()
 
-func _fill_shop(offers: Array) -> void:
-	for c in _shop_box.get_children():
-		_shop_box.remove_child(c)
-		c.queue_free()
-	_shop_shards.text = "You have %d coins" % Game.coins
-	for offer in offers:
-		var b := _button("%s   %d" % [offer.label, offer.price])
-		if offer.type == "part":
-			b.add_theme_color_override("font_color", ItemDB.rarity_color(offer.item))
-		b.disabled = Game.coins < offer.price
-		b.mouse_entered.connect(_shop_hover.bind(offer))
-		b.focus_entered.connect(_shop_hover.bind(offer))
-		b.pressed.connect(_shop_buy.bind(offer, offers))
-		_shop_box.add_child(b)
-	var go := _button(_shop_leave)
-	go.pressed.connect(_close_shop)
-	_shop_box.add_child(go)
-
 ## Step through the mirror: on to the next floor.
 func descend() -> void:
 	_menu_open = false
 	Game.next_floor()
-
-func _shop_hover(offer: Dictionary) -> void:
-	match offer.type:
-		"part": ScrollText.set_text(_shop_info, ItemDB.tooltip_bb(offer.item, Game.equipped, Game.boons, true))
-		"potion": ScrollText.set_text(_shop_info, "+1 dose for your flask (Q raises it, click drinks).\nFlask: %d / %d" % [Game.potions, Game.max_potions()])
-		"reforge": ScrollText.set_text(_shop_info, "Rerolls the random bonuses on\nyour equipped head, shaft and gem.")
-
-func _shop_buy(offer: Dictionary, offers: Array) -> void:
-	var err := Game.buy(offer)
-	if err != "":
-		_shop_info.text = err
-		return
-	if offer.type == "part":
-		offers.erase(offer)
-		_shop_info.text = "Bought! It's in your bag (Tab)."
-	_fill_shop(offers)
 
 func _open_menu(panel: Control) -> void:
 	_menu_open = true
@@ -586,6 +532,7 @@ func _open_menu(panel: Control) -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 func _open_pause() -> void:
+	_pause_panel.open()
 	_open_menu(_pause_panel)
 
 func _close_pause() -> void:
@@ -632,28 +579,6 @@ func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
 
-func _button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", Game.font_px(12))
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.14, 0.12, 0.2)
-	normal.border_color = Color(0.3, 0.28, 0.4)
-	normal.set_border_width_all(1)
-	normal.set_content_margin_all(4)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.2, 0.3, 0.36)
-	hover.border_color = C_ACCENT
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("focus", hover)
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_color_override("font_color", C_TEXT)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_focus_color", Color.WHITE)
-	return b
-
 ## Pin a control's top-left corner to an anchor point (0..1 of the screen) plus a pixel offset.
 func _place(c: Control, anchor: Vector2, offset: Vector2) -> void:
 	c.anchor_left = anchor.x
@@ -677,6 +602,7 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_hud_root = root
 
 	_vignette = ColorRect.new()
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1187,57 +1113,6 @@ func _ignore_mouse(n: Node) -> void:
 	for c in n.get_children():
 		_ignore_mouse(c)
 
-func _panel(title: String, title_color: Color) -> Array:
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0, 0, 0, 0.55)
-	bg.visible = false
-	add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = C_PANEL
-	sb.border_color = Color(0.35, 0.3, 0.45)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", sb)
-	center.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
-	panel.add_child(box)
-	var t := _label(title, 16, title_color)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(t)
-	return [bg, box, t]
-
-func _build_shop_panel() -> Control:
-	var p := _panel("Mirror Merchant", Color(1.0, 0.85, 0.4))
-	var box: VBoxContainer = p[1]
-	_shop_shards = _label("", 8, C_ACCENT)
-	_shop_shards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_shop_shards)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	box.add_child(row)
-	_shop_box = VBoxContainer.new()
-	_shop_box.add_theme_constant_override("separation", 2)
-	row.add_child(_shop_box)
-	# item details sit beside the list so long tooltips never push off-screen
-	_shop_info = RichTextLabel.new()
-	_shop_info.bbcode_enabled = true
-	_shop_info.fit_content = false      # fixed size so hovering never re-centres the panel
-	ScrollText.setup(_shop_info)        # long descriptions scroll with the mouse wheel
-	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_shop_info.custom_minimum_size = Vector2(170, 196)
-	_shop_info.add_theme_font_size_override("normal_font_size", Game.font_px(9))
-	_shop_info.add_theme_font_size_override("bold_font_size", Game.font_px(9))
-	_shop_info.add_theme_color_override("default_color", C_TEXT)
-	_shop_info.text = "[color=#a8a2b4]Hover an item for details.[/color]"
-	row.add_child(_shop_info)
-	return p[0]
-
 # ---------------- skill tree (K) ----------------
 
 ## Over a chest's choice too, to plan by (Drayton, Dec 22 2026); it closes back to it.
@@ -1296,46 +1171,40 @@ func _on_skill_picked(id: String) -> void:
 	_skill_panel.refresh()
 
 
-func _build_death_panel() -> Control:
-	var p := _panel("You Died", Color(0.9, 0.3, 0.3))
-	var box: VBoxContainer = p[1]
-	_death_title = p[2]
-	_death_stats = _label("", 10)
-	_death_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_death_stats)
-	_run_btn = _button("See this run")
-	_run_btn.pressed.connect(func(): _run_log.open())
-	box.add_child(_run_btn)
-	var retry := _button("Try again  (R)")
-	retry.pressed.connect(Game.restart_run)
-	box.add_child(retry)
-	var menu := _button("Main menu")
-	menu.pressed.connect(Game.to_menu)
-	box.add_child(menu)
-	var quit := _button("Quit")
-	quit.pressed.connect(func(): get_tree().quit())
-	box.add_child(quit)
-	return p[0]
+## The full-screen menus in the title screen's style: the end of a run, pause (with Settings) and the merchant.
+func _build_menus() -> void:
+	_death_panel = EndScreen.new()
+	add_child(_death_panel)
+	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
+	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
+	_death_panel.list.add("Main Menu", Game.to_menu)
+	_death_panel.list.add("Quit", func(): get_tree().quit())
 
-func _build_pause_panel() -> Control:
-	var p := _panel("Paused", C_TEXT)
-	var box: VBoxContainer = p[1]
-	var resume := _button("Resume  (Esc)")
-	resume.pressed.connect(_close_pause)
-	box.add_child(resume)
-	var restart := _button("Restart run")
-	restart.pressed.connect(Game.restart_run)
-	box.add_child(restart)
-	var settings_btn := _button("Settings")
-	box.add_child(settings_btn)
+	_pause_panel = PauseScreen.new()
+	add_child(_pause_panel)
 	_settings = SettingsPanel.new()
 	add_child(_settings)
-	settings_btn.pressed.connect(_settings.open)
-	_settings.closed.connect(settings_btn.grab_focus)
-	var menu := _button("Main menu")
-	menu.pressed.connect(Game.to_menu)
-	box.add_child(menu)
-	var quit := _button("Quit")
-	quit.pressed.connect(func(): get_tree().quit())
-	box.add_child(quit)
-	return p[0]
+	_pause_panel.list.add("Resume", _close_pause)
+	_pause_panel.list.add("Restart Run", Game.restart_run)
+	var settings_btn := _pause_panel.list.add("Settings", _settings.open)
+	_pause_panel.list.add("Main Menu", Game.to_menu)
+	_pause_panel.list.add("Quit", func(): get_tree().quit())
+	_settings.visibility_changed.connect(func():            # Settings takes the pause menu's place
+		if _settings.visible:
+			_pause_panel.visible = false)
+	_settings.closed.connect(func():
+		_pause_panel.open(true)
+		settings_btn.grab_focus())
+
+	_shop_panel = ShopScreen.new()
+	add_child(_shop_panel)
+	_shop_panel.left.connect(_close_shop)
+	for menu: Control in [_death_panel, _pause_panel, _settings, _shop_panel]:
+		menu.visibility_changed.connect(_hide_hud)
+
+
+## The health bar, minimap and floating text make way for a full-screen menu.
+func _hide_hud() -> void:
+	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible
+	_hud_root.visible = not up
+	_world_text.visible = not up

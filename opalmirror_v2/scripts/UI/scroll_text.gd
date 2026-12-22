@@ -10,7 +10,11 @@ static func setup(r: RichTextLabel) -> void:
 	r.scroll_active = true
 	r.scroll_following = false
 	r.clip_contents = true
-	var bar := r.get_v_scroll_bar()
+	style_bar(r.get_v_scroll_bar())
+
+
+## The thin pixel scrollbar on its own (for a ScrollContainer).
+static func style_bar(bar: ScrollBar) -> void:
 	bar.custom_minimum_size.x = 4
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(0.1, 0.09, 0.15)
