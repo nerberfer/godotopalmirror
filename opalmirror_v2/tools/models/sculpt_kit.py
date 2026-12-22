@@ -314,7 +314,7 @@ def _noise(seed, sigma, n=64):
     return (a - a.mean()) / a.std()
 
 
-def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, zones=None):
+def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, zones=None, sun=(-0.42, 0.8, 0.42)):
     """The skin's colours, a texel at a time, out of the sculpt. `dark`: fn(points) -> how far inside the mouth (0..1).
     `ramps`: {'skin', 'rock', 'horn', 'gum'}: each a list of colours from dark to light (only the ones the sculpt uses).
     `zones`: fn(points, normals) -> [(ramp's name, which points take it)], for a belly or warts in colours of their own."""
@@ -334,7 +334,7 @@ def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, z
     i = np.clip(np.round((p - n * 0.6 * s.vox - s.lo) / s.vox).astype(int), 0, s.n - 1)
     at = lambda g: g[i[:, 0], i[:, 1], i[:, 2]]
     plate, rock, horn = at(s.plate), at(s.rock), at(s.horn) & ~at(s.rock)
-    L = np.array((-0.42, 0.8, 0.42))
+    L = np.array(sun)                                                              # where the painted light comes from
     light = n @ L
     # the relief, lit from above: its faces turned to the light are pale, the far sides and the cracks dark
     T = L - n * light[:, None]
