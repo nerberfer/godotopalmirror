@@ -42,10 +42,10 @@ func process(delta: float):
 		_locked = true
 		_dir = enemy.direction_to_player()
 		enemy.face_lock = _dir                   # the jaws stay on the locked sector
-		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65)
+		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65, SandWave.DUST)
 		for angle in [-HALF_ANGLE, 0.0, HALF_ANGLE]:
 			var edge := _dir * LUNGE + _dir.rotated(Vector3.UP, angle) * REACH
-			FX.dust_ring(enemy.get_parent(), enemy.floor_point() + edge, 0.25)
+			FX.dust_ring(enemy.get_parent(), enemy.floor_point() + edge, 0.25, SandWave.DUST)
 	if not _struck and _left <= 0.0:
 		_struck = true
 		_jaw.center_offset = Vector3.ZERO
@@ -53,7 +53,7 @@ func process(delta: float):
 		_advance = LUNGE if collision == null else collision.get_travel().length()
 		Sfx.play_at("whoosh_heavy", enemy.center())
 		enemy.lunge(0.38, _dir)
-		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + _dir * 1.2, 0.8)
+		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + _dir * 1.2, 0.8, SandWave.DUST)
 		if enemy.player_alive():
 			_bite(enemy.player)
 		enemy.move_and_collide(_dir * LUNGE)

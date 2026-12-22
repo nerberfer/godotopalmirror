@@ -7,9 +7,14 @@ Not wired into the game yet; the sprites are still what spawns.
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
 - `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
+- `scarab_body.py`, `scarab_rig.py`: the Scarab Swarmer in the game (Dec 21 2026). `python3 scarab_rig.py [out folder]`, 8 s, about 39,500
+  triangles. Shell, head and belly are sculpted, the rest are rigid parts so its death can crumble it a piece at a time; only the belly
+  and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
+  `dive_windup`, `dive`, `crash`, `stunned`, `rise`, `die`. Never name a part `Shell...`: `EnemyModel` draws those as an outline only
+  (the old Sentry's blocks), and its back came out flat black in the game while the preview looked right.
 - `sandstone_enemies.py`: the older three enemies. This Sentry (`sand_sentry()`, now written as `sand_sentry_v3.glb`) is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
   `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
-- Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
+- Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`. The Scarab is `scarab_rig.py`'s (below).
   Godot imports them into an AnimationPlayer.
 - Models face +Z (glTF forward). Godot's forward is -Z, so turn the model 180° under the enemy node.
 - `preview/`: tiny Godot project that renders shots at 480x270 (copy the .glb files to `preview/models/`,
@@ -18,10 +23,16 @@ Not wired into the game yet; the sprites are still what spawns.
 - `art_project.py`: the projection step used for the concept-art versions. The model is built in metres so that,
   seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
   behind another part) get the art. Everything else gets a tile cut from the art.
-- The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
-  and its head points to -X. `burrower_rig.py` (v3) skins the neck on a chain of joints; under the floor it runs on
-  into a short stub (`STUB_DEPTH`, the same tube and chain, so no seam) and only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
-  Sand Wave: rear up, head into the sand at 1.2 s), `burrow`, `erupt`, `die`.
+- The Dune Burrower (v4, Dec 21 2026) keeps the look of `art/dune_burrower_concept.png` (its head points to -X) with nothing
+  projected from the drawing. `burrower_body.py` builds the skin (overlapping rings with plates and a keel on the back and folds
+  on the belly, and a texture painted from that same relief), the legs, and the mouth: a lobed lip, a ribbed throat, three rows
+  of solid teeth and the ridged hooks. `burrower_rig.py` lays it on one chain of joints; under the floor it runs on into a short
+  stub (`STUB_DEPTH`) and only the neck and head show. Clips are poses blended as directions along the body, with a lag up from
+  the base, travelling bends (`ripple`) and rings of muscle (`squeeze`): `idle`, `bite`, `slither`, `slam` (the Sand Wave: rear up,
+  head into the sand at 1.2 s), `burrow`, `erupt`, `stunned`, `die`. The heap (`Hump`) and craters (`Dirt*`) are only shapes: the
+  game draws them with `LiveSand`. `python3 tools/models/burrower_rig.py` writes the .glb in about 3 s (numpy, scipy, pillow).
+- `write_glb(..., mip=True)` asks for smaller copies of the textures at a distance (`EnemyModel` makes them, since the importer
+  doesn't for textures kept inside the .glb), so fine detail doesn't flicker.
 
 # Toad Leaper (Grotto, floors 3-4)
 

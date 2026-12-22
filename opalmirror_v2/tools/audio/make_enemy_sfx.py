@@ -5,6 +5,12 @@
 Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   scarab_buzz  the Scarab's dive wind-up (WIND_QUICK 0.9 s): wings rev up, the pitch and
                loudness climb to the moment it dives, so you can hear which one is coming.
+  scarab_wings its wings in flight (1 s, loops seamlessly; Drayton, Dec 21 2026: only the wind-up had a sound).
+  scarab_ram   the dive leaving (0.7 s): the wings scream and fall away in pitch as it goes past.
+  scarab_crash the dive ploughing to a stop (0.7 s): a shell clack, legs scrabbling, wings slapping out of time.
+  scarab_hurt_0..2  a hit: chitin cracking and a short, dry shriek.
+  scarab_death (1.5 s): a rattling shriek running down, its shell clacking on the floor at 0.5 s (DIE_LAND in
+               scarab_rig.py), then the last ticks of its legs.
   sand_blast   the Sand Sentry's Sandblast (WIND_STD 1.2 s wind-up, then the blast): a hiss of
                sand that climbs and thickens, then a hard, gritty burst.
   The Toad Leaper's voice (Drayton, Dec 21 2026: the first set was "not very toad like"): knocks from
@@ -115,6 +121,114 @@ def scarab_buzz(length: float = 0.9) -> np.ndarray:
     env = (0.15 + 0.85 * u ** 1.3) * np.minimum(1.0, (length - t) / 0.03)   # swell, then cut as it dives
     env *= np.minimum(1.0, t / 0.04)
     return (tone + noise) * flutter * env
+
+
+def _wings(t: np.ndarray, f0: np.ndarray, beat: np.ndarray, rng) -> np.ndarray:
+    """A buzz: a rich tone at `f0` gated by the wings at `beat` Hz, with a papery edge."""
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    tone = sum(np.sin(k * ph + 0.7 * k * k) / k ** 0.9 for k in range(1, 12))
+    gate = 0.45 + 0.55 * np.sin(np.pi * np.cumsum(beat) / SR) ** 2
+    paper = np.diff(rng.standard_normal(t.size + 1)) * 0.35
+    return (tone + paper * gate ** 3) * gate
+
+
+def _shell(out: np.ndarray, at: float, amp: float, rng, size: float = 1.0) -> None:
+    """A knock on hard hollow shell: a few short, dry modes under a click."""
+    n = int(SR * 0.12)
+    t = np.arange(n) / SR
+    y = sum(a * np.sin(2 * np.pi * f / size * rng.uniform(0.94, 1.06) * t) * np.exp(-t / d) for f, a, d in
+            ((340, 0.9, 0.022), (910, 0.8, 0.014), (1730, 0.6, 0.009), (3100, 0.35, 0.005)))
+    _put(out, at, y + rng.standard_normal(n) * np.exp(-t / 0.0025) * 0.7, amp)
+
+
+def _shriek(out: np.ndarray, at: float, ln: float, f0: float, f1: float, amp: float, rng, rate: float = 90.0) -> None:
+    """An insect's voice: hard parts rasped together, a train of tiny clicks ringing high."""
+    n = int(SR * ln)
+    t = np.arange(n) / SR
+    u = t / ln
+    f = f0 + (f1 - f0) * u
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    teeth = (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(rate * (1 - 0.45 * u)) / SR)) ** 4
+    y = (np.sin(ph) + 0.5 * np.sin(2.31 * ph) + 0.3 * np.sin(3.9 * ph) + 0.35 * rng.standard_normal(n)) * teeth
+    _put(out, at, y * np.minimum(1, t / 0.006) * (1 - u) ** 1.2, amp)
+
+
+def scarab_wings(length: float = 1.0) -> np.ndarray:
+    # whole numbers of every wave in the second, so it loops without a seam
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(21)
+    f = 128 + 6 * np.sin(2 * np.pi * 2 * t) + 3 * np.sin(2 * np.pi * 5 * t)
+    x = _wings(t, f, 2.0 * np.full(t.size, 24.0), rng)
+    return x * (0.85 + 0.15 * np.sin(2 * np.pi * 2 * t + 1.0))
+
+
+def scarab_ram(length: float = 0.7) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(22)
+    u = t / length
+    x = _wings(t, 330 - 170 * np.clip((u - 0.25) / 0.6, 0, 1) ** 0.7 + 60 * np.clip(u / 0.2, 0, 1), 95 - 45 * u, rng)
+    wind = np.convolve(rng.standard_normal(t.size), np.ones(9) / 9, mode="same") * 5.0
+    env = np.minimum(1, t / 0.05) * np.exp(-np.clip(t - 0.22, 0, None) / 0.16)
+    return (0.8 * x + wind * np.exp(-((u - 0.3) / 0.22) ** 2)) * env * np.clip((length - t) / 0.05, 0, 1)
+
+
+def scarab_crash(length: float = 0.7) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(23)
+    x = np.sin(2 * np.pi * (95 - 60 * np.clip(t / 0.12, 0, 1)) * t) * np.exp(-t / 0.06) * 1.6
+    grit = np.convolve(rng.standard_normal(t.size), np.ones(4) / 4, mode="same")
+    x += grit * np.exp(-t / 0.13) * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * t)) * 1.2
+    _shell(x, 0.0, 1.3, rng, 1.3)
+    at = 0.05
+    while at < 0.52:                                                              # legs scrabbling, slower and slower
+        _shell(x, at, 0.75 * (1 - at) ** 2 * rng.uniform(0.5, 1), rng, rng.uniform(0.55, 0.9))
+        at += rng.uniform(0.022, 0.05) * (1 + 1.6 * at)
+    for a, k in ((0.13, 0.5), (0.24, 0.42), (0.38, 0.3), (0.5, 0.2)):              # wings slapping out of time
+        n = int(SR * 0.075)
+        s = np.arange(n) / SR
+        _put(x, a, _wings(s, np.full(n, 150.0 - 90 * a), np.full(n, 60.0), rng) * np.sin(np.pi * s / 0.075), k)
+    return x * np.clip((length - t) / 0.08, 0, 1)
+
+
+def _scarab_hurt(seed: int, f: float) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    x = np.zeros(int(SR * 0.28))
+    _shell(x, 0.0, 1.2, rng, 0.9)
+    _shell(x, 0.018, 0.7, rng, 0.65)
+    _shriek(x, 0.012, 0.2, f, f * 0.7, 0.6, rng, 120)
+    return x
+
+
+def scarab_hurt_0() -> np.ndarray:
+    return _scarab_hurt(31, 2100)
+
+
+def scarab_hurt_1() -> np.ndarray:
+    return _scarab_hurt(32, 2450)
+
+
+def scarab_hurt_2() -> np.ndarray:
+    return _scarab_hurt(33, 1850)
+
+
+def scarab_death(length: float = 1.5) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(24)
+    x = np.zeros(t.size)
+    _shell(x, 0.0, 1.0, rng, 1.0)
+    _shriek(x, 0.01, 0.6, 2500, 900, 0.8, rng, 95)
+    n = int(SR * 0.45)
+    s = np.arange(n) / SR
+    _put(x, 0.0, _wings(s, 210 - 240 * s, 90 - 130 * s, rng) * np.exp(-s / 0.2), 0.3)
+    m = int(SR * 0.2)
+    s = np.arange(m) / SR
+    _put(x, 0.5, np.sin(2 * np.pi * (80 - 120 * s) * s) * np.exp(-s / 0.05), 1.0)
+    for a, k, z in ((0.5, 1.3, 1.5), (0.56, 0.7, 1.2), (0.68, 0.5, 1.35), (0.8, 0.3, 1.4)):       # rocking on its shell
+        _shell(x, a, k, rng, z)
+    for a in (0.86, 0.9, 0.93, 1.1, 1.13, 1.18, 1.38):                              # the legs' last ticks
+        _shell(x, a, rng.uniform(0.14, 0.26), rng, 0.55)
+    _shriek(x, 1.08, 0.2, 1000, 700, 0.12, rng, 40)
+    return x * np.clip((length - t) / 0.06, 0, 1)
 
 
 def sand_blast(windup: float = 1.2, tail: float = 0.55) -> np.ndarray:
@@ -824,6 +938,10 @@ def gate_open(length: float = 2.9) -> np.ndarray:
     return x * np.clip((length - t) / 0.1, 0, 1)
 
 
+SCARAB = ("scarab_buzz", "scarab_wings", "scarab_ram", "scarab_crash", "scarab_hurt_0", "scarab_hurt_1", "scarab_hurt_2",
+          "scarab_death")
+
+
 TOAD = ("toad_slurp", "toad_tongue", "toad_spring", "toad_croak", "toad_swish", "toad_leap")
 
 
@@ -843,9 +961,8 @@ if __name__ == "__main__":
             _write(name, globals()[name]())
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
-    _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + TOAD + WISP + GEO:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + TOAD + WISP + GEO:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

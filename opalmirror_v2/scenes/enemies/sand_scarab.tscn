@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_dive.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/sand_scarab.glb" id="m_glb"]
+[ext_resource type="Script" path="res://scripts/Enemies/wing_hum.gd" id="hum"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.5
@@ -37,9 +38,11 @@ body_radius = 0.5
 flying = true
 hover_height = 2.6
 shadow_size = 0.9
-anims = {"fly": [0, 3, 14.0], "float": [0, 3, 14.0], "dive_windup": [4, 6, 1.0, false], "dive": [7, 8, 14.0], "stunned": [9, 10, 6.0]}
+anims = {"fly": [0, 3, 14.0], "float": [0, 3, 14.0], "dive_windup": [4, 6, 1.0, false], "dive": [7, 8, 14.0], "stunned": [9, 10, 6.0], "crash": [9, 10, 6.0], "rise": [0, 3, 14.0]}
 idle_anim = "fly"
 telegraph_tint = false
+hurt_sound = "scarab_hurt"
+death_sound = "scarab_death"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -84,12 +87,15 @@ return_state = "EnemyKite"
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"fly": "fly", "float": "fly", "dive_windup": "dive_windup", "dive": "dive", "stunned": "stunned"}
+anim_map = {"fly": "fly", "float": "fly", "dive_windup": "dive_windup", "dive": "dive", "stunned": "stunned", "crash": "crash", "rise": "rise"}
 strike_at = {"dive_windup": 0.9}
-one_shots = Array[String]([])
-forward = Vector3(1, 0, 0)
+one_shots = Array[String](["crash", "rise"])
+forward = Vector3(0, 0, 1)
 model_scale = 1.4
 model_offset = Vector3(0, 0.09, 0)
 death_knock = 2.2
 death_thud = 0.5
 death_dust = Color(0.8, 0.68, 0.5, 1)
+
+[node name="WingHum" type="AudioStreamPlayer3D" parent="."]
+script = ExtResource("hum")

@@ -233,7 +233,7 @@ static func _tex_grains() -> ImageTexture:
 
 
 ## Flat ring of dust kicked out along the floor.
-static func dust_ring(parent: Node, pos: Vector3, radius: float = 1.5) -> void:
+static func dust_ring(parent: Node, pos: Vector3, radius: float = 1.5, color: Color = Color(0.75, 0.7, 0.72)) -> void:
 	var p := CPUParticles3D.new()
 	shape(p, PUFF, 0.3)
 	p.amount = 28
@@ -255,8 +255,8 @@ static func dust_ring(parent: Node, pos: Vector3, radius: float = 1.5) -> void:
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.1
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.75, 0.7, 0.72, 0.9))
-	grad.set_color(1, Color(0.5, 0.45, 0.5, 0.0))
+	grad.set_color(0, Color(color, 0.9))
+	grad.set_color(1, Color(color * 0.66, 0.0))
 	p.color_ramp = grad
 	parent.add_child(p)
 	p.global_position = pos + Vector3.UP * 0.1
