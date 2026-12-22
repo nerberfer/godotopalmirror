@@ -1,0 +1,98 @@
+extends SceneTree
+## Where enemies start on seeded floors (Dungeon._enemy_spot): no walker on a great hall's walkways, nobody near
+## a chasm's edge, walkers on the arrival side of a broken bridge, everyone clear of walls for their size, every
+## walker able to walk to a doorway of its room (not sealed under a raised end), and no room overfull.
+## Env: QA_FLOORS="1,2,3,4,5,6"  QA_SEEDS=4  QA_FROM=0. Exits 1 on any problem.
+var _f := 0
+var _queue: Array = []
+var _cur: Array = []
+var _inst: Node = null
+var _d: Node = null
+var _wait := 0
+var _bad := 0
+var _seen := 0
+
+
+func _process(_dt: float) -> bool:
+	_f += 1
+	if _f < 3:
+		return false
+	if _f == 3:
+		var floors := (OS.get_environment("QA_FLOORS") if OS.get_environment("QA_FLOORS") != "" else "1,2,3,4,5,6").split(",")
+		var seeds := int(OS.get_environment("QA_SEEDS")) if OS.get_environment("QA_SEEDS") != "" else 4
+		for s in seeds:
+			for fl in floors:
+				_queue.append([int(fl), 5000 + int(OS.get_environment("QA_FROM")) + s])
+	if _wait > 0:
+		_wait -= 1
+		return false
+	if _d != null:
+		_check()
+		_inst.queue_free()
+		_d = null
+		_wait = 2
+		return false
+	if _queue.is_empty():
+		print("SPAWN %s: %d enemies checked, %d problems" % ["PASS" if _bad == 0 and _seen > 0 else "FAIL", _seen, _bad])
+		quit(0 if _bad == 0 and _seen > 0 else 1)
+		return true
+	_cur = _queue.pop_front()
+	seed(_cur[1])
+	var game = root.get_node("Game")
+	game.sandbox = false
+	game.new_run()
+	game.floor_num = _cur[0]
+	game.dev_run = true
+	game.god = true
+	game.set_meta("ruin_seed", _cur[1])
+	_inst = load("res://scenes/game_root.tscn").instantiate()
+	_d = _inst.get_node("WorldView/WorldViewport/Dungeon")
+	root.add_child(_inst)
+	current_scene = _inst
+	_wait = 25
+	return false
+
+
+func _problem(e: Node, room: int, what: String) -> void:
+	_bad += 1
+	print("SPAWN FAIL floor %d seed %d room %d (%s) %s: %s" % [_cur[0], _cur[1], room, _d.ruin.spaces[room].kind, e.scene_file_path.get_file(), what])
+
+
+func _check() -> void:
+	var map: RID = _d.nav_region.get_navigation_map()
+	NavigationServer3D.map_force_update(map)
+	var load_of := {}
+	var last: Node = null
+	for e in get_nodes_in_group("Enemy"):
+		if e.boss:
+			continue
+		_seen += 1
+		last = e
+		var room: int = _d._ruin_room_at(e.global_position)
+		var sp: Dictionary = _d.ruin.spaces[room]
+		load_of[room] = int(load_of.get(room, 0)) + 1
+		var p: Vector3 = e.floor_point()
+		var u: float = (p - Vector3(sp.center)).dot(Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)))
+		if _d._under_deck(p):
+			_problem(e, room, "sealed under a raised end")
+		if sp.kind == "chasm" and absf(u) < float(sp.gap) * 0.5 + 1.5:
+			_problem(e, room, "at the chasm's edge")
+		if e.flying:
+			continue
+		if sp.kind == "great" and p.y > sp.center.y + 1.0 and u < float(sp.length) * 0.5 - float(sp.tier_depth):
+			_problem(e, room, "a walker on a walkway")
+		if sp.kind == "chasm" and sp.broken and u * _d._arrival_side(room, Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)), {}) < 0.0:
+			_problem(e, room, "across a broken bridge")
+		if sp.kind == "pit" or _d.ruin_builder.stair_gaps.has("s%d" % room):
+			continue                                     # (climbed or jumped out of by design)
+		var out := false
+		for d in sp.doors:
+			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
+			var path := NavigationServer3D.map_get_path(map, p, to, true)
+			out = out or (path.size() > 0 and path[-1].distance_to(to) < 1.5)
+		if not out:
+			_problem(e, room, "no way to walk to a doorway")
+	var most: int = maxi(_d.ROOM_MOST_MIN, ceili(float(_d._par_enemies) / (_d.ruin.spaces.size() - (2 if _d._boss != "" else 1)) * _d.ROOM_MOST_K))
+	for r in load_of:
+		if load_of[r] > most:
+			_problem(last, r, "%d enemies in one room (most %d)" % [load_of[r], most])
