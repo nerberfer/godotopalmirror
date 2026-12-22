@@ -26,12 +26,12 @@ const BLAST := preload("res://scripts/World/volatile_blast.gd")
 ## Elite traits: picked at random; any enemy type can roll them.
 const ELITE_TRAITS := {
 	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "Moves 45% faster, attacks more often and winds up quicker."},
-	"bulwark": {"name": "Bulwark", "color": Color(0.75, 0.8, 0.9), "desc": "Bigger, double health and hard to knock back."},
+	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health and hard to knock back."},
 	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes when it dies. Back off after the killing blow."},
-	"splitting": {"name": "Splitting", "color": Color(0.5, 1.0, 0.35), "desc": "Splits into two smaller copies when it dies."},
+	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into two smaller copies when it dies."},
 	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals to you."},
 	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks twice as often; abilities recharge twice as fast."},
-	"shielded": {"name": "Shielded", "color": Color(0.45, 0.85, 1.0), "desc": "A crystal shield blocks the first 4 hits."},
+	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "A glass shell blocks the first 4 hits."},
 }
 
 @export_group("Stats")
@@ -115,7 +115,9 @@ var dummy := false
 var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
 var shield_hits := 0
-var _shield_mesh: MeshInstance3D
+const SHIELD_HITS := 4
+## Draws its traits and statuses on its body (null without a 3D model).
+var looks: EnemyLooks = null
 var _slow_t := 0.0
 var _slow_f := 0.0
 ## Burn, Poison, Chill (and its freeze) and Charge, and their Fusions (EnemyStatus).
@@ -197,6 +199,8 @@ func _ready() -> void:
 	nav.target_desired_distance = 0.6 + reach_pad
 	_add_traversal()
 	_make_shadow()
+	if model:
+		looks = EnemyLooks.attach(self, model as EnemyModel)
 	play_anim(idle_anim)
 	_anim_t = randf() * 2.0
 	attack_timer = randf_range(0.3, 1.2)   # don't all attack on the same frame
@@ -507,6 +511,7 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
+				EnemyLooks.drain(get_parent(), player.global_position + Vector3.UP * 0.8, center(), 14)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
 
 ## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
@@ -761,6 +766,8 @@ func _tick_weak(delta: float) -> void:
 
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
+	if looks:
+		looks.vent()
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate", base_modulate, time)
 	tw.parallel().tween_property(sprite, "glow", 1.0, time)
@@ -791,7 +798,6 @@ func take_hit(attack: Attack) -> bool:
 		shield_hits -= 1
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
 		_update_shield()
-		sprite.flash(0.05)
 		return false
 	var exposed_mult := exposure_damage_multiplier()
 	attack.damage *= damage_taken_mult * exposed_mult
@@ -1000,11 +1006,9 @@ func _tick_status(delta: float) -> void:
 func make_elite(traits: Array) -> void:
 	elite_traits = traits
 	var names: Array[String] = []
-	var col := Color(0, 0, 0)
+	var kind := display_name
 	for t in traits:
 		names.append(ELITE_TRAITS[t].name)
-		col += ELITE_TRAITS[t].color
-	col = col / float(traits.size())
 	display_name = " ".join(names) + " " + display_name
 	health_component.set_max(health_component.MaxHealth * 1.6, health_component.MaxHealth * 1.6)
 	attack_damage *= 1.2
@@ -1026,20 +1030,14 @@ func make_elite(traits: Array) -> void:
 				for ab in _abilities():
 					ab.cooldown *= 0.5
 			"shielded":
-				shield_hits = 4
-				_make_shield(col)
-	base_modulate = Color.WHITE.lerp(col, 0.35)
-	sprite.modulate = base_modulate
-	# aura light + nameplate
-	var light := OmniLight3D.new()
-	light.light_color = col
-	light.light_energy = 1.2
-	light.omni_range = 3.5
-	light.position = Vector3(0, body_height * 0.5, 0)
-	add_child(light)
-	var plate := ReadableLabel.new()
-	plate.text = display_name
-	plate.color = ItemDB.RARITIES[2 + mini(traits.size(), 2) - 1].color
+				shield_hits = SHIELD_HITS
+	# its traits show on its body (EnemyLooks) and over its head, each word in its own colour
+	var plate := EnemyTag.new()
+	var parts: Array = []
+	for t in traits:
+		parts.append([t, ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
+	parts.append(["", kind, Color(0.93, 0.9, 0.84)])
+	plate.set_parts(parts)
 	plate.show_within = 10.0   # only when you're close enough to care
 	plate.full_size_at = 4.0
 	plate.position = Vector3(0, body_height + 0.45, 0)
@@ -1078,37 +1076,13 @@ func _abilities() -> Array[EnemyAbility]:
 			out.append(c)
 	return out
 
-func _make_shield(col: Color) -> void:
-	_shield_mesh = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = maxf(body_radius * 1.8, body_height * 0.55)
-	sph.height = sph.radius * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.18)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.rim_enabled = true
-	sph.material = mat
-	_shield_mesh.mesh = sph
-	_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shield_mesh.position = Vector3(0, body_height * 0.5, 0)
-	add_child(_shield_mesh)
-
+## The glass shell took a blow, or broke (EnemyLooks draws it).
 func _update_shield() -> void:
-	if _shield_mesh == null:
-		return
-	if shield_hits <= 0:
-		FX.burst(get_parent(), center(), Color(0.5, 0.9, 1.0), 26, 4.0)
-		_shield_mesh.queue_free()
-		_shield_mesh = null
-	else:
-		var tw := create_tween()
-		_shield_mesh.scale = Vector3.ONE * 1.15
-		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
+	if looks:
+		looks.shield_hit()
 
 func on_damage(attack: Attack) -> void:
-	if not attack.slashed:
+	if not attack.slashed and not attack.status_tick:
 		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
 		if model and attack.attacker and is_instance_valid(attack.attacker):
 			model.hit(global_position - attack.attacker.global_position, 0.5)   # spells, shield bash: a lighter recoil
@@ -1146,6 +1120,8 @@ func _blight() -> void:
 func on_death() -> void:
 	Sfx.play_at(death_sound if death_sound != "" else "enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
+	if looks:
+		looks.end()
 	remove_from_group("Enemy")
 	collision_layer = 0
 	collision_mask = 1

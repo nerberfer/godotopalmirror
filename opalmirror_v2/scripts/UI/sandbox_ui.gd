@@ -556,6 +556,13 @@ func _build_right() -> void:
 	spawn.add_child(_button("x5", _spawn.bind(5)))
 	spawn.add_child(_button("Kill all", _kill_all))
 
+	r.add_child(_label("Put a status on every enemy here (Poison and Chill stack with each press)", 9, C_DIM))
+	var sts := HBoxContainer.new()
+	sts.add_theme_constant_override("separation", 3)
+	r.add_child(sts)
+	for id in ["Burn", "Poison", "Chill", "Shock", "Siphon"]:
+		sts.add_child(_button(id, _put_status.bind(id)))
+
 	r = _pages["Player"]
 	if Game.sandbox:                                 # a class switch restarts the sandbox
 		_build_class_row(r)
@@ -600,6 +607,21 @@ func _build_cheats(r: VBoxContainer) -> void:
 		Game.new_tree(randi())
 		Game.recalc()
 		_say("A new skill tree, %d points to spend. %s opens it." % [Game.skill_points, Game.key_name("skills")])))
+
+
+## Long enough to look at; the damage is next to nothing.
+func _put_status(id: String) -> void:
+	var n := 0
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		var s: EnemyStatus = e.status
+		match id:
+			"Burn": s.add_burn(e.health_component.MaxHealth * 0.02, 12.0)
+			"Poison": s.add_poison(1, 0.2, 12.0)
+			"Chill": s.add_chill(0.3, 12.0)
+			"Shock": s.add_charge(12.0)
+			"Siphon": s.add_siphon(0.5, 12.0)
+		n += 1
+	_say("%s on %d enemies. Close the menu to see it." % [id, n])
 
 
 func _build_world() -> void:

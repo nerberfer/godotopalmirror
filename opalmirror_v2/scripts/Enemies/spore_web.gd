@@ -37,8 +37,8 @@ const KICK_AT := 2.4             # the tentacles' kick sends it
 const HOLD_SPREAD := 0.6         # the net's size while it is spun (x its full size)
 const HOLD_UP := 0.42            # m: its middle above the puffer's origin, and ahead of it
 const HOLD_AHEAD := 1.3
-const MOUTH_UP := 0.88           # m: the mouth above the puffer's origin
-const SPINNERS := [["T0_4", "T0_5"], ["T1_4", "T1_5"]]   # the front tentacles' last two joints
+const MOUTH_UP := 0.88           # m: the mouth above the puffer's origin, when the model has no Mouth bone
+const SPINNERS := [["T0_8", "T0_9"], ["T1_8", "T1_9"]]   # the front tentacles' last two joints
 const LIFE := 7.0                # s hunting before it sags and falls apart
 const CHEST_DROP := 0.55         # m under the eye it aims its middle at
 const BALL_R := 0.2
@@ -75,6 +75,7 @@ var _grow := 1.0
 var _paths: Array = []           # [order from, order to, a, b]: each thread in the order it is laid
 var _strands: Array[MeshInstance3D] = []
 var _skel: Skeleton3D
+var _mouth_bone := -1
 var _tip_bones: Array = []
 var _kick_flash := 0.0
 static var _shader: Shader
@@ -424,6 +425,7 @@ func _find_spinners() -> void:
 	if sks.is_empty():
 		return
 	_skel = sks[0]
+	_mouth_bone = _skel.find_bone("Mouth")
 	for pair in SPINNERS:
 		var a := _skel.find_bone(pair[0])
 		var b := _skel.find_bone(pair[1])
@@ -633,6 +635,8 @@ func _process_held() -> void:
 	_web_mat.set_shader_parameter("glow", 0.25 + 0.5 * clampf((t - SPIN_TO) / (KICK_AT - SPIN_TO), 0.0, 1.0))
 	_web_mat.set_shader_parameter("sheen", 0.0)
 	var mouth := to_local(_owner.global_position + Vector3.UP * MOUTH_UP + _fwd * 0.05)
+	if _mouth_bone >= 0 and is_instance_valid(_skel):
+		mouth = to_local(_skel.global_transform * _skel.get_bone_global_pose(_mouth_bone).origin)
 	for i in 3:
 		var since: float = t - SPIT_AT[i]
 		var b := _balls[i]

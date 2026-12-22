@@ -34,6 +34,8 @@ class_name EnemyModel
 @export var model_offset := Vector3.ZERO
 ## Meshes (names, "Prefix*" or "*") to outline that the model's builder left without one (Outline.apply).
 @export var outline_add: Array[String] = []
+## Its skin is already red (the Sentry, the Burrower): EnemyLooks draws the red looks with more contrast.
+@export var red_body := false
 @export var turn_speed := 5.0
 ## Top turning speed in rad/s (0: none), for heavy enemies you can circle round (the Geodeback).
 @export var max_turn := 0.0
@@ -61,6 +63,8 @@ var _aim: Node3D = null
 ## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
 ## bones "<prefix><i>_<k>"). Empty: none.
 @export var drag_prefix := ""
+## Seconds each joint of those chains follows the one above it (TentacleDrag.follow).
+@export var drag_follow := 0.0
 ## Death (Drayton, Dec 20 2026: one topple for every enemy and sinking through the floor looked arcadey and silly):
 ## the model's own clip, played once and held. A finisher or Flawless kill plays the heavy clip if there is one.
 @export var death_clip := "die"
@@ -270,6 +274,7 @@ func _ready() -> void:
 		for sk in _model.find_children("*", "Skeleton3D", true, false):
 			var drag := TentacleDrag.new()
 			drag.prefix = drag_prefix
+			drag.follow = drag_follow
 			sk.add_child(drag)
 	if ap:
 		for nm in ap.get_animation_list():
@@ -1212,6 +1217,17 @@ func outline_color() -> Color:
 
 
 ## A named node of the model (a part an ability shows, hides or fires: the Crystal Wisp's rings and shards), or null.
+## Where one of the model's bones is now, in the world (`or_else` when it has no such bone).
+func bone_point(bone_name: String, or_else: Vector3) -> Vector3:
+	if _model == null:
+		return or_else
+	for sk in _model.find_children("*", "Skeleton3D", true, false):
+		var b := (sk as Skeleton3D).find_bone(bone_name)
+		if b >= 0:
+			return ((sk as Skeleton3D).global_transform * (sk as Skeleton3D).get_bone_global_pose(b)).origin
+	return or_else
+
+
 func part(part_name: String) -> Node3D:
 	return _model.find_child(part_name, true, false) as Node3D if _model else null
 
