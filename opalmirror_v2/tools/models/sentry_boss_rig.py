@@ -27,8 +27,6 @@ sb.SHAPE.update({'BlockCrown': dict(taper=0.06, cut=((0.75, 1.0, 0.35), 0.4)), '
                  'BlockHornRight': dict(taper=0.03, cut=((0.8, 0.9, -0.4), 0.38))})
 for nm, r in (('Eye1', 0.13), ('Eye3', 0.155)):            # which eye blazes tells you the dodge, so none is as small as the floor Sentry's
     sb.EYES[nm] = (sb.EYES[nm][0], r, *sb.EYES[nm][2:])
-sb.EYES['Eye0'] = ((0.14, 2.1, 0.30), *sb.EYES['Eye0'][1:])     # the floor Sentry's sits a touch higher and its cracks glow (Dec 22 2026); not asked for here
-sb.CRACK_GLOW = 0
 sb.EYE_GLOW = (1.3, 0.62, 0.42)      # and they burn brighter: the pit is darker than the halls
 sb.GRIPPED += ('BlockHornLeft', 'BlockHornRight')
 sr.CARRY['J4'] += ('BlockCrown',)
