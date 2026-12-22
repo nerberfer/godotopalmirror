@@ -35,6 +35,7 @@ var _pressed := false
 var _last_step := -1
 var _counter_hits := 0
 var _best := 0
+var _ring = null
 var _was_hang := false
 var _open := 0.0                  # s she could be hit
 var _shot_i := 0
@@ -180,6 +181,10 @@ func _watch(delta: float) -> void:
 		_was = now
 	if _state() in ["Sag", "Pop"]:
 		_open += delta
+		var sw := "%s %d" % [_m.phase, _m.step_i]
+		if _env("QA_LOG") == "2" and sw != _seen.get("sw", ""):
+			_seen["sw"] = sw
+			print("%6.2f      swing '%s' t=%.2f d=%.1f whiffed %s armed %s hp %.0f  you %s she %s" % [_t, sw, _m._t, _e.distance_to_player(), _m._whiffed, _m.armed, _e.health_component.health, _p.global_position.snappedf(0.1), _e.global_position.snappedf(0.1)])
 	if _state() == "Hang":
 		_seen["hangs"] = int(_seen.get("hangs", 0)) + (0 if _was_hang else 1)
 	_was_hang = _state() == "Hang"
@@ -222,6 +227,13 @@ func _play() -> void:
 			return
 	elif _acted == "hung":
 		_acted = ""
+	# a ring from further off, still on its way when the next attack has begun
+	if st == "Drop":
+		_ring = ab._ring
+	elif is_instance_valid(_ring) and _ring.time_to_contact(_p) < 0.24:
+		_ring = null
+		_tap("jump", 6)
+		return
 	var key := st
 	if st == "Drop":
 		key = "Drop%d" % (0 if ab.phase <= 1 else 1)
@@ -276,7 +288,9 @@ func _go_hit() -> void:
 	_look(_e.center())
 	var d: float = _e.distance_to_player() - _e.body_radius
 	var reach := float(_game.stats.reach)
-	if d > reach * 0.75:
+	if _m.phase == "glance":
+		_tap("right" if _f % 240 < 120 else "left", 20)   # the swing caught on a wall or a step: hit from somewhere else
+	if d > reach * (0.75 if _m.phase != "glance" else 0.5):
 		_tap("forward", 2)
 		if _hold.has("forward") and _f % 6 == 0 and Vector2(_p.velocity.x, _p.velocity.z).length() < 1.0:
 			_tap("right", 40)                             # round the pillar

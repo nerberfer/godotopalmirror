@@ -6,8 +6,8 @@ extends Node3D
 ##   LOW   the floor cracks like its shell, magenta light in the seams, and heaves up in slabs and small points as the
 ##         ring passes under them, knee high: jump it. Used by the Stomp (floor enemy and boss) and the shell phase.
 ##   HIGH  a halo of its crystals and slivers of shell, whirling at head height with streaks of light between: duck it.
-##   WALL  crystals like its crown bursting up row after row, taller than you, slabs of floor thrown up at their feet,
-##         light hanging between them: dash through it.
+##   WALL  a curtain of its magenta light taller than you (DashVeil, the look of every dash-through attack) standing on crystals
+##         and slabs of floor bursting up waist high, row after row: dash through it. They used to be as tall as the wall.
 ## LOW and WALL pieces stand still where they broke through: rows of them ROW apart rise as the ring reaches them and sink
 ## behind it. While a wind-up holds the ring (`show_held`) one row stands at its radius; `show_at` sends it on from there.
 ## Pieces: assets/models/fx/geode_ring.glb (tools/models/geodeback_fx.py). LOW can wear another boss's materials (`wear`):
@@ -23,6 +23,7 @@ const ROW := {Kind.LOW: 0.55, Kind.WALL: 0.6}              # m from one row to t
 const GAP := {Kind.LOW: 0.52, Kind.WALL: 0.55}             # m between the pieces of a row
 const AHEAD := {Kind.LOW: 0.35, Kind.WALL: 0.45}           # a row starts to rise this far before the ring,
 const BEHIND := {Kind.LOW: 0.85, Kind.WALL: 0.75}          # and is gone this far behind it
+const SIDES := 72                                          # flat pieces round the curtain
 const HALO := 48                                           # shards round the halo at its widest
 
 static var _meshes := {}                                   # glb -> {piece name -> its mesh with the game's outline}
@@ -39,8 +40,13 @@ var _sets := {}                   # piece name -> MultiMesh
 var _rows: Array = []             # LOW, WALL: [radius, [[angle, piece, size, lean, turn, lag], ...]]
 var _halo: Array = []             # HIGH: [angle, piece, size, height, tumble, shows from this many shards]
 var _floor_mat: ShaderMaterial    # LOW, WALL: the cracks in the floor
-var _light: MeshInstance3D        # HIGH, WALL: the light between the pieces
+var _light: MeshInstance3D        # HIGH: the light between the pieces
 var _light_mat: ShaderMaterial
+var _veil: ShaderMaterial         # WALL: its curtain
+var _curtain: MeshInstance3D
+var _torn_t := -1.0               # s since you dashed through it, at this bearing
+var _torn_a := 0.0
+var eta := 99.0                   # WALL: seconds until it reaches you (ShellBurst)
 
 ## The floor breaking: cracks between cells, in pixels, bright under the ring and cooling behind it.
 const CRACKS := """shader_type spatial;
@@ -77,36 +83,25 @@ void fragment() {
 }
 """
 
-## The light between the pieces: WALL streaks climbing from the floor, HIGH streaks whipping round the halo's line.
+## The light between the halo's pieces: streaks whipping round its line.
 const LIGHT := """shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 tint : source_color = vec3(1.0, 0.45, 0.82);
 uniform float power = 0.5;
 uniform float cols = 90.0;
 uniform float turn = 0.0;
-uniform bool halo = false;
 float rnd(float x) { return fract(sin(x * 91.7) * 4375.5); }
 void fragment() {
 	float h = 1.0 - UV.y * 2.0;                             // 0 at the foot, 1 at the top (a cylinder's side has half the UVs)
-	if (halo) {
-		float row = floor(h * 9.0);
-		float mid = 1.0 - abs(row - 4.0) / 4.5;
-		float u = floor(UV.x * cols) / cols;
-		float s = fract(u * (5.0 + floor(rnd(row) * 4.0)) + turn * (0.6 + 0.5 * rnd(row + 5.0)) + rnd(row + 2.0));
-		float streak = smoothstep(0.35, 1.0, s) * mid;
-		float core = step(3.5, row) * step(row, 4.5);
-		float v = floor((streak + 0.55 * core) * 5.0) / 5.0;
-		ALBEDO = mix(tint, vec3(1.0, 0.85, 0.97), core * 0.5);
-		ALPHA = clamp(v * power, 0.0, 1.0);
-	} else {
-		float c = floor(UV.x * cols);
-		float y = floor(h * 26.0) / 26.0;
-		float top = 0.55 + 0.45 * rnd(c);
-		float streak = step(0.72, fract(y * 1.6 - TIME * (0.8 + rnd(c + 7.0)) + rnd(c + 3.0)));
-		float body = pow(clamp(1.0 - y / top, 0.0, 1.0), 1.4);
-		ALBEDO = tint * (body * 0.55 + streak * body * 0.9);
-		ALPHA = clamp(power * (body + 0.2 * streak * step(y, top)), 0.0, 1.0);
-	}
+	float row = floor(h * 9.0);
+	float mid = 1.0 - abs(row - 4.0) / 4.5;
+	float u = floor(UV.x * cols) / cols;
+	float s = fract(u * (5.0 + floor(rnd(row) * 4.0)) + turn * (0.6 + 0.5 * rnd(row + 5.0)) + rnd(row + 2.0));
+	float streak = smoothstep(0.35, 1.0, s) * mid;
+	float core = step(3.5, row) * step(row, 4.5);
+	float v = floor((streak + 0.55 * core) * 5.0) / 5.0;
+	ALBEDO = mix(tint, vec3(1.0, 0.85, 0.97), core * 0.5);
+	ALPHA = clamp(v * power, 0.0, 1.0);
 }
 """
 
@@ -146,8 +141,14 @@ func _ready() -> void:
 	else:
 		_plan_rows(rng)
 		_make_floor()
-	if kind != Kind.LOW:
+	if kind == Kind.HIGH:
 		_make_light()
+	elif kind == Kind.WALL:
+		_veil = DashVeil.make(Color(0.34, 0.05, 0.28), tint, WALL_H)
+		_curtain = MeshInstance3D.new()
+		_curtain.mesh = ImmediateMesh.new()
+		_curtain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_curtain)
 
 
 func _plan_rows(rng: RandomNumberGenerator) -> void:
@@ -167,7 +168,7 @@ func _plan_rows(rng: RandomNumberGenerator) -> void:
 			if kind == Kind.LOW:
 				size = rng.randf_range(0.42, 0.62) if crystal else rng.randf_range(0.45, 0.65)
 			else:
-				size = WALL_H * rng.randf_range(0.72, 1.12) if crystal else rng.randf_range(0.8, 1.15)
+				size = WALL_H * rng.randf_range(0.28, 0.45) if crystal else rng.randf_range(0.8, 1.15)
 			row.append([(i + rng.randf_range(-0.3, 0.3)) / n * TAU, piece, size, rng.randf_range(0.15, 0.6),
 					rng.randf_range(-0.5, 0.5), rng.randf_range(0.0, 0.22)])
 		_rows.append([r, row])
@@ -235,7 +236,6 @@ func _make_light() -> void:
 	cyl.radial_segments = 48
 	cyl.rings = 1
 	_light_mat = _shader(LIGHT)
-	_light_mat.set_shader_parameter("halo", kind == Kind.HIGH)
 	cyl.material = _light_mat
 	_light = MeshInstance3D.new()
 	_light.mesh = cyl
@@ -342,13 +342,36 @@ func _draw_halo(r: float, up: float, left: float) -> void:
 
 
 func _draw_curtain(r: float, up: float) -> void:
-	if _light == null:
+	if _curtain == null:
 		return
-	var tall := maxf(WALL_H * 1.05 * up, 0.01)
-	_light.scale = Vector3(r, tall, r)
-	_light.position.y = tall * 0.5
-	_light_mat.set_shader_parameter("power", 0.25 + 0.35 * up)
-	_light_mat.set_shader_parameter("cols", floorf(TAU * r * 7.0))
+	var p := get_tree().get_first_node_in_group("Player") as Node3D
+	var at := 0.0
+	if p:
+		var d := to_local(p.global_position)
+		at = atan2(d.x, d.z)
+	if _torn_t >= 0.0:
+		_torn_t += get_physics_process_delta_time()
+		DashVeil.tear(_veil, _torn_a * r, _torn_t)
+	else:
+		DashVeil.follow(_veil, at * r, eta)
+	_veil.set_shader_parameter("solid", smoothstep(0.0, 0.3, up))
+	var m := _curtain.mesh as ImmediateMesh
+	m.clear_surfaces()
+	if up <= 0.02:
+		return
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _veil)
+	for i in SIDES:
+		var a := (2.0 * i / SIDES - 1.0) * PI
+		var b := (2.0 * (i + 1) / SIDES - 1.0) * PI
+		DashVeil.piece(m, Vector3(sin(a), 0.0, cos(a)) * r, Vector3(sin(b), 0.0, cos(b)) * r, a * r, b * r, WALL_H * up)
+	m.surface_end()
+
+
+## You dashed through the curtain at `at`.
+func tear(at: Vector3) -> void:
+	var d := to_local(at)
+	_torn_a = atan2(d.x, d.z)
+	_torn_t = 0.0
 
 
 func _put(nm: String, xf: Transform3D, used: Dictionary) -> void:

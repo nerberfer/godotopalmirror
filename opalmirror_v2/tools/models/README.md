@@ -7,7 +7,7 @@ Not wired into the game yet; the sprites are still what spawns.
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
 - `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes and colours in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
-- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_boss_body`'s (the Sentry's look before Dec 22 2026, which the boss keeps for now) and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
+- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_body`'s and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
 - `scarab_body.py`, `scarab_rig.py`: the Scarab Swarmer in the game (Dec 21 2026). `python3 scarab_rig.py [out folder]`, 8 s, about 39,500
   triangles. Shell, head and belly are sculpted, the rest are rigid parts so its death can crumble it a piece at a time; only the belly
   and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
@@ -77,6 +77,9 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Vine Lasher (Grotto, floors 3-4)
 
+- `hydra_rig.py` (Dec 22 2026; needs scipy and scikit-image): the Thorn Hydra, the Grotto boss, built from `vine_rig`'s traps, leaves and bark: `hydra_boss.glb`
+  (three necks bound straight, posed in game by `HydraNecks`; keep `ROOTS`, `NECK_N`, `NECK_SEG` in step) and `hydra_parts.glb` (the loose heads and the
+  hedge's brambles). About 17 s.
 - `vine_rig.py` (Dec 20 2026; needs scipy): writes `assets/models/enemies/vine_lasher.glb` from sprite frame 0, at the sprite's
   size (about 3 m tall, origin on the floor). The Thorn hydra: a flytrap with two lobes hinged at the back (`Upper`, `Lower`
   under `Head`), their skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows

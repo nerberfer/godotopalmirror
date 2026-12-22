@@ -6,6 +6,7 @@ class_name AbPufferWeb
 @export var hang := false
 const CUE := preload("res://audio/sfx/enemy/spore_web.wav")
 const HANG_AFTER := 0.5           # s from that kick to her next attack
+const ROOM := 5.0                 # m she wants between you when she kicks it
 var _web: SporeWeb
 var _fired := false
 
@@ -69,3 +70,12 @@ func exit():
 	if not _fired and is_instance_valid(_web):
 		_web.tear()
 	_web = null
+
+
+## Too close and it would be kicked from beside you, with no time to dash: she draws back as she spins.
+func physics_process(_delta: float) -> void:
+	var gap := to_you() if enemy.player_alive() else Vector3.ZERO
+	if not _fired and _t > 0.3 and gap.length() > 0.1 and gap.length() < ROOM:
+		enemy.move(-gap, minf((ROOM - gap.length()) * 4.0, 3.6))
+	else:
+		enemy.stop()

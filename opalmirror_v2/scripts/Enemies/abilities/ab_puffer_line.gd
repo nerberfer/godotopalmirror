@@ -27,6 +27,7 @@ var _wind := FIRST
 var _dir := Vector3.FORWARD
 var _len := 8.0
 var _floor := 0.0
+var _yours := 0.0                 # the floor under you: the pit has steps, and the canopy climbs with them
 var _from := Vector3.ZERO
 var _judged := false
 var _root: Node3D
@@ -65,6 +66,13 @@ func _open() -> void:
 
 func _aim() -> void:
 	_floor = enemy.floor_point().y
+	_yours = _floor
+	if enemy.player_alive():
+		var p := enemy.player.global_position
+		var q := PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 6.0, 1)
+		var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			_yours = hit.position.y
 	_from = Vector3(enemy.global_position.x, _floor, enemy.global_position.z)
 	if enemy.player_alive() and to_you().length() > 0.3:
 		_dir = to_you().normalized()
@@ -117,7 +125,7 @@ func _judge() -> void:
 		return
 	var body := p.get_node("CollisionShape3D") as CollisionShape3D
 	var top := body.global_position.y + (body.shape as CapsuleShape3D).height * 0.5
-	if top < _floor + LOW:
+	if top < _yours + LOW:
 		if p.melee.try_dodge(["slide"], 0.6):
 			boss().dodged(p.global_position + Vector3.UP * 0.6 + _dir * 0.5, 1)
 	elif aside <= HALF:
@@ -129,7 +137,7 @@ func _judge() -> void:
 func _build() -> void:
 	_clear()
 	_len = clampf(_reach_at() + PAST, 6.0, 15.0)
-	_len = maxf(PufferBoss.head_way(enemy, _from, _dir, _len), 3.0)
+	_len = maxf(PufferBoss.head_way(enemy, Vector3(_from.x, maxf(_floor, _yours), _from.z), _dir, _len), 3.0)
 	_root = Node3D.new()
 	enemy.get_parent().add_child(_root)
 	var rows := int((_len - START) / ROW) + 1
@@ -168,7 +176,7 @@ func _place(u: float) -> void:
 		for k in 3:
 			var i := r * 3 + k
 			var home := _from + _dir * (START + ROW * r) + side * float(SIDES[k])
-			home.y = _floor + Y + 0.07 * sin(Time.get_ticks_msec() * 0.004 + r * 0.9 + k * 2.0) - (0.1 if k == 1 else 0.0)
+			home.y = lerpf(_floor, _yours, clampf((START + ROW * r) / maxf(_reach_at() - 0.8, 1.0), 0.0, 1.0)) + Y + 0.07 * sin(Time.get_ticks_msec() * 0.004 + r * 0.9 + k * 2.0) - (0.1 if k == 1 else 0.0)
 			var pod := _pods[i]
 			pod.visible = out > 0.01 and r > _gone
 			pod.global_position = mouth.lerp(home, out)

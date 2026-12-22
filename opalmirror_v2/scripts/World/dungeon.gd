@@ -20,6 +20,7 @@ const BOSS_SCENES := {
 	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
 	"puffer_boss": preload("res://scenes/enemies/puffer_boss.tscn"),
 	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
+	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
 }
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")

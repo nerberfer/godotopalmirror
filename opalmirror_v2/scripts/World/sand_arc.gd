@@ -25,6 +25,8 @@ signal judged(result: String)
 ## Set these before launch (the Unblinking Sentry's eyes: a low arc along the floor, a longer reach).
 var height := HEIGHT                  # low enough to jump (under LOW): then only a jump over it counters
 var reach := REACH
+var speed := SPEED
+var half_angle := HALF_ANGLE
 var eye := "Eye0"                     # the part of the model it breaks away from
 const LOW := 0.8
 var damage := 0.0
@@ -76,7 +78,7 @@ func launch(e: Enemy, mult: float, moves: Array[String]) -> void:
 	set_physics_process(true)
 
 func _ray(fraction: float) -> Vector3:
-	return _forward.rotated(Vector3.UP, (2.0 * fraction - 1.0) * HALF_ANGLE)
+	return _forward.rotated(Vector3.UP, (2.0 * fraction - 1.0) * half_angle)
 
 func _clip_walls() -> void:
 	var space := get_world_3d().direct_space_state
@@ -88,7 +90,7 @@ func _clip_walls() -> void:
 
 func _draw_arc(alpha: float) -> void:
 	_beam.clear_surfaces()
-	_material.set_shader_parameter("metres", _radius * 2.0 * HALF_ANGLE)
+	_material.set_shader_parameter("metres", _radius * 2.0 * half_angle)
 	var tint := Color(0.0, 1, 1, alpha)
 	var wake := maxf(_radius - WAKE, 0.25) if not _returning else _radius + WAKE
 	var up := Vector3.UP * HALF_WIDTH
@@ -154,23 +156,23 @@ func _distance(pos: Vector3) -> float:
 	var d := pos - global_position
 	d.y = 0.0
 	var angle := _forward.signed_angle_to(d, Vector3.UP)
-	if absf(angle) > HALF_ANGLE:
+	if absf(angle) > half_angle:
 		return -1.0
-	var i := clampi(int((angle / HALF_ANGLE + 1.0) * 0.5 * SLICES), 0, SLICES - 1)
+	var i := clampi(int((angle / half_angle + 1.0) * 0.5 * SLICES), 0, SLICES - 1)
 	return d.length() if d.length() <= _limits[i] else -1.0
 
 func eta(p: Node3D) -> float:
 	if _passed or _returning:
 		return 99.0
 	var d := _distance(p.global_position)
-	return (d - _radius) / SPEED if d >= _radius else 99.0
+	return (d - _radius) / speed if d >= _radius else 99.0
 
 func _physics_process(delta: float) -> void:
 	if not _clipped:
 		_clipped = true
 		_clip_walls()
 	var previous := _radius
-	_radius = clampf(_radius + delta * SPEED * (-1.0 if _returning else 1.0), 0.0, reach)
+	_radius = clampf(_radius + delta * speed * (-1.0 if _returning else 1.0), 0.0, reach)
 	if _returning:
 		_hit_enemies(previous)
 	elif not _passed:

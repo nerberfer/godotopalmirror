@@ -4,7 +4,7 @@ most of the detail only shows in 2d, and that the eyes aren't as striking in the
 It keeps the concept art's design (art/sand_sentry_concept.png): ruined blocks held in a column of flesh, four bleeding eyes.
 Everything is a real volume, all the way round, and the eyes are balls behind lids of their own, so they can look, blink and stare.
 Players called it soft (Drayton, Dec 22 2026), so it is bleached, broken stone with hard edges now, gripped by bare muscle, with
-bloodshot human eyes of uneven sizes and dried blood. The boss still wears the look before that (`sentry_boss_body.py`).
+bloodshot human eyes of uneven sizes and dried blood. The boss is built from the same stone and flesh (`sentry_boss_rig.py`).
 
 Parts, in model metres (x to the model's left, y up, z forward): the flesh (`core`, one skin that bends), the blocks (`block`,
 rigid), the eyes (`eyeball`, `lid`), the tears (`tears`), and the fallen stones round the foot (`rubble`, `pool`), which

@@ -92,6 +92,8 @@ const POTION_DROP_MULT := 0.5
 ## hits, spacing and contact go by these instead of the upright body. Empty: it stands. (The Elder Burrower, BurrowerBoss)
 var parts := PackedVector3Array()
 const PART_RADIUS := 0.5
+## Where a spell's bolt met one of them (PlayerBolt), only while that blow is dealt; a swing goes by your crosshair.
+var struck_at := Vector3.INF
 @export var flying: bool = false
 @export var hover_height: float = 1.4
 @export var shadow_size: float = 1.2
@@ -408,6 +410,24 @@ func player_alive() -> bool:
 
 func center() -> Vector3:
 	return global_position + Vector3.UP * body_height * 0.5
+
+## The one of its `parts` the blow being dealt lands on: where a bolt met it, else the one nearest your crosshair within
+## your reach (MeleeCombo._body_at's rule).
+func part_struck() -> Vector3:
+	if struck_at != Vector3.INF or parts.is_empty() or player == null:
+		return struck_at
+	var eye: Vector3 = player.camera.global_position
+	var look: Vector3 = -player.camera.global_basis.z
+	var reach := float(Game.stats.reach) + PART_RADIUS
+	var best := parts[0]
+	var best_s := -INF
+	for at in parts:
+		var to := at - eye
+		var s := look.dot(to.normalized()) - (10.0 + to.length() if to.length() > reach + 1.0 else 0.0)
+		if s > best_s:
+			best_s = s
+			best = at
+	return best
 
 ## Point on the floor directly below the enemy.
 func floor_point() -> Vector3:
@@ -811,7 +831,7 @@ func exposure_damage_multiplier() -> float:
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
 		return false
-	var num_pos := center() + Vector3.UP * body_height * 0.35
+	var num_pos := center() + Vector3.UP * body_height * 0.35 if parts.is_empty() else part_struck() + Vector3.UP * 0.7
 	if shield_hits > 0:
 		shield_hits -= 1
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)

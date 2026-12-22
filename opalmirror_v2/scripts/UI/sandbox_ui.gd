@@ -21,8 +21,8 @@ const ENEMIES := [["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", 
 		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
 		["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab_boss", "Scarab Queen (boss)"], ["sentry_boss", "Unblinking Sentry (boss)"],
-		["burrower_boss", "Elder Burrower (boss)"], ["geodeback_boss", "Elder Geodeback (boss)"], ["puffer_boss", "Sporemother (boss)"],
-		["dummy", "Test Dummy"]]
+		["burrower_boss", "Elder Burrower (boss)"], ["hydra_boss", "Thorn Hydra (boss)"], ["puffer_boss", "Sporemother (boss)"],
+		["geodeback_boss", "Elder Geodeback (boss)"], ["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
 	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
@@ -38,6 +38,7 @@ const ENEMY_DESC := {
 	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
 	"puffer_boss": "Grotto boss. Every attack you dodge cleanly leaves live spores on your weapon; the last strike of a combo throws them all back, and enough of them burst her and drop her, Exposed. Carry more than nine, or too long, and they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
 	"burrower_boss": "Sandstone boss. After each run of attacks it goes under and hunts you, leaping out from beneath you and leaving quicksand that holds you for its bite. Dash off its last leap and it crashes down on its back, open; four counters drag it out sooner.",
+	"hydra_boss": "Grotto boss. Three heads: jump the low sweep, slide under the high one, dash the lunge or the wall of thorns. A head that misses sticks in the floor: hit it enough and it's cut off. All three gone, the bulb opens. Near death it hides behind a hedge: jump onto the stuck neck to be thrown over.",
 	"dummy": "A Sand Sentry that never attacks and can't die. It takes knockback and pulls, then slides back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }

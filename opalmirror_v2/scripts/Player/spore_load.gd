@@ -12,7 +12,7 @@ class_name SporeLoad
 signal burst
 
 const MOST := 9
-const FUSE := 10.0                # s since the last spore stuck
+const FUSE := 12.5                # s since the last spore stuck: long enough that a missed finisher still gets you to the next chain
 const WARN := 3.5                 # of it: they throb and tick
 const FLY := 0.38                 # s from the attack to your weapon
 const POD := 0.024                # m, on the weapon (its own small world: Weapon3D)

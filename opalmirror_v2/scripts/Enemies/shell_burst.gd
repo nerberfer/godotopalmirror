@@ -5,7 +5,7 @@ class_name ShellBurst
 ## asks for a different move:
 ##   HIGH  a halo of its crystals and slivers of shell whirling out at head height (HIGH_Y, the Toad tongue's and Vine whip's line):
 ##         slide or crouch under it for the counter; standing you're cut.
-##   WALL  a palisade of crystal spikes with light hanging between them, too tall to jump: dash through it for the
+##   WALL  a curtain of light (DashVeil) standing on crystals, too tall to jump: dash through it for the
 ##         counter (`Enemy.strike_player(.., ["dash"])`). Its wind-up is the wall itself (Drayton, Dec 21 2026: the dash
 ##         one "needs a visual rework plus a better windup since it is currently ring on the floor"): `hold` keeps it
 ##         standing round the shell while AbShellPhase drives it up out of the floor (`rise`), `release` sends it out.
@@ -91,7 +91,9 @@ func _physics_process(delta: float) -> void:
 	_hit = true
 	if kind == Kind.WALL:
 		if feet < WALL_H:
-			Enemy.strike_player(p, damage, self, 8.0, ["dash"])     # dashed through it on time: a counter
+			if not Enemy.strike_player(p, damage, self, 8.0, ["dash"]):     # dashed through it on time: a counter
+				look.tear(p.global_position)
+				DashVeil.broke(p)
 		return
 	var body := p.get_node("CollisionShape3D") as CollisionShape3D
 	var half := (body.shape as CapsuleShape3D).height * 0.5
@@ -110,6 +112,11 @@ func _update() -> void:
 		look = GeodeRing.new()
 		look.setup(GeodeRing.Kind.HIGH if kind == Kind.HIGH else GeodeRing.Kind.WALL, max_radius, r)
 		add_child(look)
+	if kind == Kind.WALL and not held:
+		var p := get_tree().get_first_node_in_group("Player") as Player
+		look.eta = time_to_contact(p) if p else 99.0
+		if p and look.eta < DashVeil.CRACK_FROM:
+			DashVeil.spare_dash(p)
 	if held:
 		look.show_held(r, rise)
 	else:
