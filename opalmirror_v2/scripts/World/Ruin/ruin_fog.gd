@@ -283,7 +283,7 @@ func _room_sheets(s: Dictionary) -> MeshInstance3D:
 		return null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var y0 := float(s.center.y)
+	var y0 := float(s.center.y) - float(s.get("moat", 0.0))        # (an island's fog lies in its moat)
 	for k in LAYERS:
 		var t := pow(float(k) / float(LAYERS - 1), 1.6)
 		var y := y0 + 0.05 + (HEIGHT - 0.05) * t
