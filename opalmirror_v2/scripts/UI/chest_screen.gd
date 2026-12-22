@@ -198,12 +198,12 @@ func _item_row(b: Button, item: Dictionary) -> void:
 	after[into] = item
 	# right: the statuses it brings or takes, over the first number it changes
 	var chips := HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 2)
+	chips.add_theme_constant_override("separation", 6)
 	chips.alignment = BoxContainer.ALIGNMENT_END
 	b.add_child(chips)
 	for d in _status_changes(Game.equipped, after):
 		if d[1] != d[2] and chips.get_child_count() < 2:
-			chips.add_child(_chip(("+ " if d[2] > d[1] else "- ") + ItemDB.THEMES[d[0]].name, ItemDB.theme_color(d[0])))
+			chips.add_child(_status_tag(ItemDB.THEMES[d[0]].name, ItemDB.theme_color(d[0]), d[2] - d[1]))
 	chips.size = chips.get_combined_minimum_size()
 	chips.position = Vector2(LIST_W - 4 - chips.size.x, 3)
 	var nm := _line(b, ItemDB.item_name(item), 10, ItemDB.rarity_color(item), Vector2(36, 2), LIST_W - 44 - chips.size.x)
@@ -213,8 +213,9 @@ func _item_row(b: Button, item: Dictionary) -> void:
 	head.scroll_active = false
 	b.add_child(head)
 	head.text = _headline(item, after)
-	var plain := RegEx.create_from_string("\\[[^\\]]*\\]").sub(head.text, "", true)
-	var room := ceilf(Game.ui_font.get_string_size(plain, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.font_px(8)).x) + 2.0
+	# (its sign is an icon: count its width apart)
+	var plain := RegEx.create_from_string("\\[img.*?\\[/img\\]|\\[[^\\]]*\\]").sub(head.text, "", true)
+	var room := ceilf(Game.ui_font.get_string_size(plain, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.font_px(8)).x) + (10.0 if head.text.contains("[img") else 2.0)
 	head.position = Vector2(LIST_W - 4 - room, 18)
 	head.size = Vector2(room, 13)
 	_line(b, _summary(item, into), 8, C_DIM, Vector2(36, 18), LIST_W - 44 - room)
@@ -342,8 +343,8 @@ func _show_item(item: Dictionary) -> void:
 	after[into] = item
 	for d in _status_changes(Game.equipped, after):
 		var nm: String = ItemDB.THEMES[d[0]].name
-		_build_row.add_child(_chip(nm + (" %d" % d[1] if d[1] == d[2] else " %d > %d" % [d[1], d[2]]),
-				ItemDB.theme_color(d[0]), d[1] == d[2]))
+		_build_row.add_child(_status_tag(nm + (" %d" % d[1] if d[1] == d[2] else " %d > %d" % [d[1], d[2]]),
+				ItemDB.theme_color(d[0]), d[2] - d[1]))
 	_build_row.visible = _build_row.get_child_count() > 0
 	_take.text = "Take and equip"
 	_bag.text = "Take to bag" if Game.bag_count() < Game.BAG_SIZE else "Bag full: put it down"
@@ -460,7 +461,7 @@ func _build() -> void:
 	_lines.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(_lines)
 	_build_row = HFlowContainer.new()
-	_build_row.add_theme_constant_override("h_separation", 2)
+	_build_row.add_theme_constant_override("h_separation", 6)
 	_build_row.add_theme_constant_override("v_separation", 2)
 	side.add_child(_build_row)
 
@@ -538,20 +539,23 @@ func _rich(px: int) -> RichTextLabel:
 	return r
 
 
-func _chip(text: String, color: Color, quiet := false) -> PanelContainer:
-	var chip := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.1, 0.09, 0.14)
-	st.border_color = color.darkened(0.6 if quiet else 0.2)
-	st.set_border_width_all(1)
-	st.set_content_margin_all(1)
-	st.content_margin_left = 3
-	st.content_margin_right = 3
-	chip.add_theme_stylebox_override("panel", st)
-	chip.add_child(_label(text, 8, color.darkened(0.35) if quiet else color))
-	_ignore_mouse(chip)
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return chip
+## A status in its own colour, behind a bold green + or red - when the choice adds to it or takes from it
+## (`change` above or below 0). No frame: framed in its own colour, a gained red Siphon looked like a loss and
+## a lost green Poison like a gain (Drayton, Dec 21 2026).
+func _status_tag(text: String, color: Color, change: int) -> HBoxContainer:
+	var tag := HBoxContainer.new()
+	tag.add_theme_constant_override("separation", 2)
+	if change != 0:
+		var t := TextureRect.new()
+		t.texture = load(ItemDB.sign_icon(change > 0))
+		t.modulate = Color(ItemDB.GAIN if change > 0 else ItemDB.LOSS)
+		t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tag.add_child(t)
+	tag.add_child(_label(text, 8, color if change != 0 else color.darkened(0.35)))
+	_ignore_mouse(tag)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tag
 
 
 func _button(text: String, main: bool) -> Button:

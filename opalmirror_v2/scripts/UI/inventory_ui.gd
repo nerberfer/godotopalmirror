@@ -147,7 +147,7 @@ func _set_tab(id: String) -> void:
 
 
 ## Drayton, Dec 17 2026 (tab mockup D): an outlined icon over a small label, the tabs spread across
-## the column, the active one underlined in its category colour. Icons: rising bars, boot, flame, star.
+## the column, the active one underlined in its category colour. Icons: rising bars, boot, hourglass, star.
 func _tab_button(id: String, title: String) -> Control:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
