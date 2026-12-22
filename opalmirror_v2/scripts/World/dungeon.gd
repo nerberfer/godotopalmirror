@@ -1859,7 +1859,7 @@ func _nearest_room(at: Vector2) -> int:
 
 
 ## Open floor for the clear chest a couple of metres from the mirror at `at0` (INF if there's none).
-func _chest_spot_by(at0: Vector3) -> Vector3:
+func _chest_spot_by(at0: Vector3, half: float = 0.95) -> Vector3:
 	# Floor level with the mirror (not a pit bottom or a ledge), with floor all round
 	# the chest's footprint so it never hangs over an edge.
 	var base_y := at0.y
@@ -1867,14 +1867,14 @@ func _chest_spot_by(at0: Vector3) -> Vector3:
 	if under != Vector3.INF:
 		base_y = under.y
 	var space := get_world_3d().direct_space_state
-	for r: float in [3.0, 2.4, 3.6, 1.8, 4.5]:
+	for r: float in [3.0, 2.5, 3.6, 2.1, 4.5]:
 		for k in 16:
 			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
 			var g := ground_hit(at0.x + dir.x * r, at0.z + dir.z * r, base_y + 1.5, 3.0)
 			if g == Vector3.INF or absf(g.y - base_y) > 0.4:
 				continue
 			var solid := true
-			for e: Vector3 in [Vector3(0.6, 0, 0), Vector3(-0.6, 0, 0), Vector3(0, 0, 0.6), Vector3(0, 0, -0.6)]:
+			for e: Vector3 in [Vector3(half, 0, 0), Vector3(-half, 0, 0), Vector3(0, 0, half), Vector3(0, 0, -half)]:
 				var ge := ground_hit(g.x + e.x, g.z + e.z, g.y + 1.0, 1.5)
 				if ge == Vector3.INF or absf(ge.y - g.y) > 0.3:
 					solid = false
@@ -1888,7 +1888,10 @@ func _chest_spot_by(at0: Vector3) -> Vector3:
 ## Where the clear chest goes: beside the mirror (old grid floors: a floor cell of the exit room near it).
 func _clear_chest_spot() -> Vector3:
 	if ruin:
-		var by := _chest_spot_by(_portal.global_position if _portal else player.global_position)
+		var by0: Vector3 = _portal.global_position if _portal else player.global_position
+		var by := _chest_spot_by(by0)
+		if by == Vector3.INF:
+			by = _chest_spot_by(by0, 0.6)            # (cramped: the corners may overhang a little)
 		if by != Vector3.INF:
 			return by
 		var pg := ground_hit(player.global_position.x, player.global_position.z, player.global_position.y + 1.0, 3.0)

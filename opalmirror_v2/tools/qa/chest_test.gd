@@ -160,12 +160,15 @@ func _process(_d: float) -> bool:
 			_check("the inventory from that tree closes to the tree, then the chest", both and _back(scr, 1))
 			# what you change in there shows when you're back
 			scr.gear.pressed.emit()
-			var into: String = _g.slot_for(_c.options[1].item)
-			var worn = _g.equipped.get(into)
-			_g.equipped[into] = load("res://scripts/Items/item_db.gd").make_item(_c.options[1].item.kind, _c.options[1].item.type, 0, 1)
+			var new: Dictionary = _c.options[1].item
+			var was: Dictionary = _g.equipped.duplicate()
+			# (a gem compares with an empty socket first, so fill both)
+			for s in ["gem", "sgem"] if new.kind == "gem" else [_g.slot_for(new)]:
+				_g.equipped[s] = load("res://scripts/Items/item_db.gd").make_item(new.kind, new.type, 0, 1)
+			var into: String = _g.slot_for(new)
 			_press("inventory")
 			_check("the comparison follows a change of gear", _back(scr, 1) and is_same(scr._old_slot.item, _g.equipped[into]))
-			_g.equipped[into] = worn
+			_g.equipped = was
 			_check("the offer and the reforges stay as they were", _c.options == had and _g.reforge_charges == 3)
 			_wait = 3
 		5:
