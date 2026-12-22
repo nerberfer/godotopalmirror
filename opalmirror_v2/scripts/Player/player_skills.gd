@@ -240,8 +240,9 @@ func taken_mult(attack: Attack) -> float:
 	var k := 1.0
 	if p._sliding and Game.perk("grit"):
 		k *= GRIT
-	var e := (from if from is Enemy else from.get("shooter")) as Enemy
-	if e != null and is_instance_valid(e) and e.status.chilled() and Game.perk("cold_blooded"):
+	var who = from if from is Enemy else from.get("shooter")
+	var e: Enemy = who as Enemy if is_instance_valid(who) else null     # a shot can outlive its shooter
+	if e != null and e.status.chilled() and Game.perk("cold_blooded"):
 		k *= COLD_TAKEN
 	return k
 

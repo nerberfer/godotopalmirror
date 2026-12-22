@@ -6,10 +6,13 @@ class_name ProjectileModel
 
 @export var scene: PackedScene
 @export var model_scale := 1.0
+## Embers shed along its way (transparent: none).
+@export var trail := Color(0, 0, 0, 0)
 
 var _shot: Node3D
 var _sprite: GeometryInstance3D
 var _model: Node3D
+var _embers: CPUParticles3D
 var _mats: Array = []          # [material, base albedo, base emission]
 
 
@@ -38,6 +41,20 @@ func _ready() -> void:
 				m.set_surface_override_material(i, mat)
 				_mats.append([mat, mat.albedo_color, mat.emission])
 	Outline.apply(_model)
+	if trail.a > 0.0:
+		_embers = CPUParticles3D.new()
+		FX.shape(_embers, FX.STREAK, 0.09)
+		_embers.amount = 22
+		_embers.lifetime = 0.45
+		_embers.local_coords = false
+		_embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_embers.emission_sphere_radius = 0.13
+		_embers.spread = 180.0
+		_embers.gravity = Vector3(0, -3.0, 0)
+		_embers.initial_velocity_min = 0.2
+		_embers.initial_velocity_max = 0.9
+		_embers.color = trail
+		add_child(_embers)
 
 
 func _process(_delta: float) -> void:
@@ -52,3 +69,5 @@ func _process(_delta: float) -> void:
 			var mat: StandardMaterial3D = e[0]
 			mat.albedo_color = (e[1] as Color) * tint
 			mat.emission = (e[2] as Color) * tint
+		if _embers:
+			_embers.color = trail if tint == Color.WHITE else tint

@@ -276,6 +276,8 @@ func _ready() -> void:
 	Outline.apply(_model, outline_add)
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		Outline.outline_only(mi as MeshInstance3D)      # a shard block's outline, as one block (sand_sentry)
+	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false          # what its blocks break into, swapped in at death (sentry_rig.py)
 	add_child(_model)
 	_model.position = model_offset
 	_model.scale = Vector3.ONE * model_scale
@@ -531,6 +533,11 @@ func _start_death() -> void:
 		(pair[0] as StandardMaterial3D).next_pass = null
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).visible = false         # the block breaks up: its one outline goes
+	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = true          # each block gives way to its pieces, which are cut from it
+		var whole := part("Block" + String(mi.name).trim_prefix("Bit").rstrip("0123456789"))
+		if whole:
+			whole.visible = false
 	_paint(true)
 	_death_base = global_position
 	# the model's own origin is its feet (or, for a floater, where its feet hang): bring that down to the floor
@@ -629,7 +636,7 @@ func _begin_end() -> void:
 		var found: Array = []
 		for mi in _model.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
-			if m.name == Outline.NODE_NAME:            # a part's outline goes with its part
+			if m.name == Outline.NODE_NAME or not m.is_visible_in_tree():   # a part's outline goes with its part
 				continue
 			var d := 0
 			var n: Node = m
@@ -1310,6 +1317,12 @@ func bone_point(bone_name: String, or_else: Vector3) -> Vector3:
 		if b >= 0:
 			return ((sk as Skeleton3D).global_transform * (sk as Skeleton3D).get_bone_global_pose(b)).origin
 	return or_else
+
+
+## Where a named part is now, in the world (`or_else` when there is none): the Sentry's top eye fires its shots.
+func part_point(part_name: String, or_else: Vector3) -> Vector3:
+	var n := part(part_name)
+	return n.global_position if n else or_else
 
 
 func part(part_name: String) -> Node3D:
