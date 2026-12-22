@@ -6,7 +6,8 @@ a gullet that hangs to the floor, a sac in each cheek, tusks, a taller crest and
 Writes toad_boss.glb. Same skeleton as the toad's, plus Jaw > CheekR, CheekL (the sacs: channels cheek_r, cheek_l, 1 full).
 
 Clips (each one's silhouette names its answer):
-  gulp      flat on the floor, square to you, the jaws opening: the tongue leaves at 1.2. Then gulp_pull (loop) while it reels you in
+  gulp      flat on the floor, square to you, the jaws opening: the tongue leaves at 1.2. Then gulp_hold (loop) with a gulp_tug now and then,
+            and gulp_pull (loop) while it reels you in
   regulp    the second gulp, out of the smashed pose: the tongue leaves at 0.6
   chomp     the jaws shut on you at 0.1, two chews, spits at 1.0
   smashed   your blow lands at 0: the jaws torn open and the head thrown back; then gagged (loop), then recover
@@ -185,14 +186,12 @@ GULP = [                      # the tongue leaves at 1.2: up on its hands for a 
     (1.4, PULL, 'ease')]
 gulp = keyed(GULP, hits=(1.2,), jolts=((1.2, 0.5),))
 
-PULL_T = 0.7
-def gulp_pull(t):
-    """Braced flat, hauling the tongue in by gulps: the throat swallows, the trunk rocks back on each haul, the gape never closes."""
-    w = TAU * t / PULL_T
-    s = lambda d: math.sin(w - d)
-    q = {k: np.array(v, float) for k, v in PULL.items()}
+PULL_T, HOLD_T = 0.7, 1.4
+def _haul(w, k):
+    s = lambda d: k * math.sin(w - d)
+    q = {c: np.array(v, float) for c, v in PULL.items()}
     q['body'] = q['body'] + (0, 0.02 * s(0.8), -0.05 * s(0))
-    q['body_r'] = q['body_r'] + (-2.2 * s(0.2), 0, 1.0 * math.sin(w - 0.4))
+    q['body_r'] = q['body_r'] + (-2.2 * s(0.2), 0, 1.0 * s(0.4))
     q['chest'] = q['chest'] + (-2.5 * s(0.5), 0, 0)
     q['head'] = q['head'] + (-2.5 * s(1.0), 0, 1.5 * s(1.4))
     q['jaw'] = q['jaw'] + 4 * s(1.3)
@@ -200,6 +199,24 @@ def gulp_pull(t):
     q['belly'] = 0.06 + 0.03 * s(1.5)
     q['eyes'] = 0.25 + 0.25 * s(1.9)
     return pose(**q)
+
+
+def gulp_pull(t):
+    """Braced flat, hauling the tongue in by gulps: the throat swallows, the trunk rocks back on each haul, the gape never closes."""
+    return _haul(TAU * t / PULL_T, 1.0)
+
+
+def gulp_hold(t):
+    """Braced, the tongue taut: it only breathes and strains."""
+    return _haul(TAU * t / HOLD_T, 0.45)
+
+
+gulp_tug = keyed([            # one jerk back against the tongue with the whole trunk, held a moment, and slowly given up again
+    (0.0, PULL, 'ease'),
+    (0.09, {'body': (0, 0.0, -0.34), 'body_r': (-8, 0, 0), 'chest': (-7, 0, 0), 'head': (-37, 0, 4), 'jaw': 50, 'throat': 1.2, 'eyes': 1.0}, 'snap'),
+    (0.17, {'body': (0, -0.02, -0.37)}, 'ease'),
+    (0.42, {'body': (0, -0.07, -0.12), 'body_r': (-2, 0, 0), 'chest': (0, 0, 0), 'head': (-33, 0, -1), 'jaw': 60, 'throat': 0.7, 'eyes': 0.3}, 'flow'),
+    (0.8, PULL, 'ease')], hits=(0.09,), jolts=((0.09, 0.5),))
 
 
 chomp = keyed([               # shut at 0.1; two chews that roll the head; spat at 1.0
@@ -356,7 +373,7 @@ def swipe_l(t):
 
 
 CLIPS = [('idle', tr.IDLE_T, tr.idle, True), ('walk', tr.WALK_T, tr.walk, True),
-         ('gulp', 1.4, gulp, False), ('gulp_pull', PULL_T, gulp_pull, True), ('regulp', 0.8, regulp, False), ('chomp', 1.6, chomp, False),
+         ('gulp', 1.4, gulp, False), ('gulp_pull', PULL_T, gulp_pull, True), ('gulp_hold', HOLD_T, gulp_hold, True), ('gulp_tug', 0.8, gulp_tug, False), ('regulp', 0.8, regulp, False), ('chomp', 1.6, chomp, False),
          ('smashed', 0.95, smashed, False), ('gagged', STUN_T, gagged, True), ('recover', 1.0, recover, False),
          ('lash_r', 2.4, lash(lash_keys), False), ('lash_l', 2.4, lash(mirrored(lash_keys)), False),
          ('lash2_r', 3.46, lash(lash2_keys, True), False), ('lash2_l', 3.46, lash(mirrored(lash2_keys), True), False),

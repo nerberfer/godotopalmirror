@@ -1057,12 +1057,12 @@ def quake_free(t):
     return f
 
 
-CLASH_AT = 1.2                # WIND_STD, AbWallRing's wind-up: the fists meet and every wall answers
+CLASH_AT = 1.2                # WIND_STD, AbPillarRing's wind-up: the fists meet and every pillar answers
 CLASH_LEN = 2.6
 
 _clash_keys = keyed([
     (0.0, {}, 'ease'),
-    # draws its fists together low before it, looking round at its walls
+    # draws its fists together low before it, looking round at its pillars
     (0.32, {'hips': (0, -0.2, 0.0), 'torso': (22, 0, 0), 'head': (-18, 16, 0), 'jaw': 6, 'arm_r': (-30, 0, 18), 'arm_l': (-24, 0, -18),
             'fore_r': -30, 'fore_l': -30}, 'ease'),
     # ...then flings them out level, chest open
@@ -1087,8 +1087,8 @@ _clash_keys = keyed([
 
 
 def clash(t):
-    """The ringing walls (ab_wall_ring.gd): it flings its arms wide and claps its two fists of crystal together (CLASH_AT), like
-    a bell struck, then roars round at the walls while they answer."""
+    """The clap (ab_pillar_ring.gd): it flings its arms wide and claps its two fists of crystal together (CLASH_AT), like
+    a bell struck, then roars round at the pillars while they answer."""
     return _clash_keys(t)
 
 
@@ -1179,7 +1179,7 @@ def club_high(t):
     return _sweep_arm(_club_high(t), 'R', t, 1, 2.1, 1.7 / BOSS_SCALE)
 
 
-PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbWallCharge)
+PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbPillarCharge)
 _paw_keys = keyed([
     (0.0, {}, 'ease'),
     # straight down onto its fists like a bull: the only thing it does on all fours (the Wrecker's wind-up rears up and roars

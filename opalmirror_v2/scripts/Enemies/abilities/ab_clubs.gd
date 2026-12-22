@@ -9,13 +9,15 @@ const BLOWS := [3, 4, 5]
 const CLIP_AT := 1.2             # where each blow lands in its clip (opalbuster_rig CLUB_AT)
 const FIST := {"slam": "R", "low": "L", "high": "R"}
 # He sways back out of your face as he winds up, so you see the club, and lunges back in with the blow
-const BACK_TO := 4.8
-const BACK_SPEED := 4.0
-const LUNGE_TO := 2.9
+const BACK_TO := 5.8             # (out of your reach: you get at him by dodging the blow, not by swinging through his wind-up)
+const BACK_SPEED := 8.0
+const LUNGE_TO := 3.2
 const LUNGE := 0.24              # s before it lands
-const LUNGE_SPEED := 8.0
+const LUNGE_SPEED := 13.0
+const FOLLOW := 7.8              # m/s: run from him and he keeps up (you run 6.2)
 const AFTER_SLAM := 0.25
-const BREATH := 1.5
+const BREATH := 0.6
+const BEAM_GAP := 1.3            # s he only stalks you between two blows while a pillar fires (PillarBeam)
 
 var boss: OpalBoss
 var plan: Array[String] = []
@@ -23,6 +25,7 @@ var _i := 0
 var _at := 0.0                   # when this blow lands (or its sweep starts)
 var _swinging := false
 var _over := false
+var _rest := 0.0                 # s of BEAM_GAP left
 
 
 func enter():
@@ -41,6 +44,7 @@ func enter():
 	_i = 0
 	_t = 0.0
 	_over = false
+	_rest = 0.0
 	_wind(WIND_STD)
 
 
@@ -64,7 +68,19 @@ func _wind(wind: float) -> void:
 	boss.glow.charge(String(FIST[k]), wind, 0.1 if k == "slam" else SWEEP)
 
 
+## Between two blows, for a pillar to fire in.
+func resting() -> bool:
+	return _rest > 0.0 or _over
+
+
 func physics_process(_delta: float):
+	if _rest > 0.0 and enemy.player_alive():
+		var w := boss.way_to(enemy.player.global_position)
+		if w.w > BACK_TO:
+			enemy.move(Vector3(w.x, 0, w.z), enemy.run_speed)
+		else:
+			enemy.stop()
+		return
 	if _over or _swinging or not enemy.player_alive():
 		enemy.stop()
 		return
@@ -78,7 +94,8 @@ func physics_process(_delta: float):
 	elif left > LUNGE + 0.2 and d < BACK_TO:
 		enemy.move(-to, BACK_SPEED)
 	elif left > LUNGE and d > BACK_TO + 0.5:
-		enemy.move(to, CREEP)
+		var w := boss.way_to(enemy.player.global_position)
+		enemy.move(Vector3(w.x, 0, w.z), minf(FOLLOW, (d - BACK_TO) * 6.0))
 	else:
 		enemy.stop()
 
@@ -86,6 +103,12 @@ func physics_process(_delta: float):
 func process(delta: float):
 	if not enemy.player_alive():
 		finish()
+		return
+	if _rest > 0.0:
+		_rest -= delta
+		enemy.player.melee.keep_counter()
+		if _rest <= 0.0:
+			_wind(WIND_QUICK)
 		return
 	var prev := _t
 	_t += delta
@@ -123,6 +146,15 @@ func process(delta: float):
 func _done() -> void:
 	var was := plan[_i]
 	_i += 1
+	if _i < plan.size() and boss.beam_waits():
+		_rest = BEAM_GAP
+		_locked = false
+		_swinging = false
+		enemy.face_lock = Vector3.ZERO
+		enemy.strike_in = 99.0
+		enemy.winding = 0.0
+		enemy.play_anim("walk", 1.0)
+		return
 	if _i < plan.size():
 		_wind(WIND_QUICK + (AFTER_SLAM if was == "slam" else 0.0))
 		return

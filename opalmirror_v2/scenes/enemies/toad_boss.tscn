@@ -41,7 +41,7 @@ death_sound = "mossback_death"
 body_height = 2.4
 body_radius = 1.2
 shadow_size = 2.6
-anims = {"walk": [0, 5, 8.0], "swipe": [18, 20, 1.0, false], "bite": [14, 15, 4.0, false], "stunned": [16, 17, 4.0], "gulp": [18, 20, 1.0, false], "gulp_pull": [16, 17, 4.0], "regulp": [18, 20, 1.0, false], "chomp": [18, 20, 1.0, false], "smashed": [18, 20, 1.0, false], "gagged": [16, 17, 4.0], "recover": [18, 20, 1.0, false], "lash_r": [18, 20, 1.0, false], "lash_l": [18, 20, 1.0, false], "lash2_r": [18, 20, 1.0, false], "lash2_l": [18, 20, 1.0, false], "swipe_l": [18, 20, 1.0, false], "lunge": [18, 20, 1.0, false], "lunge_air": [16, 17, 4.0]}
+anims = {"walk": [0, 5, 8.0], "swipe": [18, 20, 1.0, false], "bite": [14, 15, 4.0, false], "stunned": [16, 17, 4.0], "gulp": [18, 20, 1.0, false], "gulp_pull": [16, 17, 4.0], "gulp_hold": [16, 17, 4.0], "gulp_tug": [18, 20, 1.0, false], "regulp": [18, 20, 1.0, false], "chomp": [18, 20, 1.0, false], "smashed": [18, 20, 1.0, false], "gagged": [16, 17, 4.0], "recover": [18, 20, 1.0, false], "lash_r": [18, 20, 1.0, false], "lash_l": [18, 20, 1.0, false], "lash2_r": [18, 20, 1.0, false], "lash2_l": [18, 20, 1.0, false], "swipe_l": [18, 20, 1.0, false], "lunge": [18, 20, 1.0, false], "lunge_air": [16, 17, 4.0]}
 idle_anim = "walk"
 telegraph_tint = false
 
@@ -92,9 +92,9 @@ script = ExtResource("boss")
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "gulp": "gulp", "gulp_pull": "gulp_pull", "regulp": "regulp", "chomp": "chomp", "smashed": "smashed", "gagged": "gagged", "recover": "recover", "lash_r": "lash_r", "lash_l": "lash_l", "lash2_r": "lash2_r", "lash2_l": "lash2_l", "swipe_l": "swipe_l", "lunge": "lunge", "lunge_air": "lunge_air", "swipe": "swipe", "bite": "bite", "stunned": "stunned"}
+anim_map = {"walk": "idle", "gulp": "gulp", "gulp_pull": "gulp_pull", "gulp_hold": "gulp_hold", "gulp_tug": "gulp_tug", "regulp": "regulp", "chomp": "chomp", "smashed": "smashed", "gagged": "gagged", "recover": "recover", "lash_r": "lash_r", "lash_l": "lash_l", "lash2_r": "lash2_r", "lash2_l": "lash2_l", "swipe_l": "swipe_l", "lunge": "lunge", "lunge_air": "lunge_air", "swipe": "swipe", "bite": "bite", "stunned": "stunned"}
 strike_at = {"swipe": 1.2, "swipe_l": 1.2}
-one_shots = Array[String](["gulp", "regulp", "chomp", "smashed", "recover", "lash_r", "lash_l", "lash2_r", "lash2_l", "lunge", "bite"])
+one_shots = Array[String](["gulp", "gulp_tug", "regulp", "chomp", "smashed", "recover", "lash_r", "lash_l", "lash2_r", "lash2_l", "lunge", "bite"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.5
 turn_speed = 7.0

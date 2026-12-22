@@ -1,8 +1,8 @@
 extends SceneTree
 ## Gulping Mossback (toad_boss.tscn, ToadBoss): plain hits do full damage at any time. Lash: slid under, not stood or jumped; it can whip
-## back. Claw: jumped. Leaping bite: walking aside doesn't clear it, a dash does. Gulp: grabs you through a dash without hurting you, pulls at one
-## speed, and is Exposed from when a swing would land, at once whatever the weapon; a hit from then on stuns it, an early one
-## doesn't, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
+## back. Claw: jumped. Leaping bite: walking aside doesn't clear it, a dash does. Gulp: knocks you back and holds you through a
+## dash without hurting you, tugs unevenly, then pulls and is Exposed, with the same time to click whatever the weapon; a hit then
+## stuns it, a swing in the tugs gets you bitten there and then, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
 ## tongue. The runs before a gulp grow. It dies in the middle of a gulp and lets you go.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_test.gd
 var _f := 0
@@ -158,15 +158,15 @@ func _attacks_test() -> void:
 	_check(not p.get_collision_exceptions().has(e), "and you can bump into it again")
 
 
-## A gulp stepped by hand. `when`: s after it is Exposed that the blow lands (< 0: before it is; 99: never).
+## A gulp stepped by hand. `when`: s after the pull (Exposed) that the blow lands (99: never). `early`: click while it still holds you.
 ## `block`: raise the shield just before the jaws shut. Returns what happened.
-func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) -> Dictionary:
+func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, early := false, fighting := false) -> Dictionary:
 	_reset(z)
 	m.streak = streak
 	var ab = _node("Gulp")
 	ab.twice = twice
 	_force("Gulp")
-	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false}
+	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false, "tugs": 0, "far": 0.0, "held": 0.0}
 	var done := func(won: bool, missed: bool) -> void:
 		out.won = won
 		out.missed = missed
@@ -175,11 +175,28 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) 
 	var full := -1.0
 	var was = null
 	var hit := false
-	for i in 1500:
+	var tug := 0.0
+	for i in 2400:
 		if e.state_machine.current_state != ab:
 			break
 		if m._last_move != "":
 			m._last_move_ago += DT
+		if ab.phase == ab.Phase.HELD:
+			if was != ab.phase:
+				out.caught_hurt = out.hurt
+				out.yanked = out.yanked and p._reel_t > 0.0
+				out.tugs = 0
+			if ab._tug > tug:
+				out.tugs += 1
+			tug = ab._tug
+			p.global_position += p._reel_v * DT
+			out.held = ab._t
+			if ab._t > ab.KNOCK and out.far == 0.0:
+				out.far = e.distance_to_player()
+			if early and ab._t > 0.6 and m.phase == "":
+				m.press()
+			if fighting:                         # a blow that was falling as the tongue hit, and outlasts DEAF
+				m.phase = "active" if ab._t < ab.DEAF + 0.1 else ""
 		if ab.phase == ab.Phase.DART and was != ab.phase:
 			m.movement("dash")
 			p.health_component.grant_dash_invuln(0.4)
@@ -189,17 +206,17 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) 
 				t = 0.0
 				full = -1.0
 				hit = false
-				out.caught_hurt = out.hurt
-				out.yanked = out.yanked and p._reel_t > 0.0
+				if early:
+					m.cancel()
 			t += DT
 			if full < 0.0 and e.exposed():
 				full = t
 				out.full = t
-			var go: bool = (full >= 0.0 and t >= full + when) if when >= 0.0 else t > 0.03
+			var go: bool = (full >= 0.0 and t >= full + when) if when >= 0.0 else false
 			if go and not hit and when < 90.0:
 				hit = true
 				_hit(10.0)
-			if ab._t > ab._hold + 0.1 and p._reel_v.length() > 0.0:
+			if ab._t > 0.05 and p._reel_v.length() > 0.0:
 				var v: float = snappedf(p._reel_v.length(), 0.01)
 				if not out.speeds.has(v):
 					out.speeds.append(v)
@@ -238,15 +255,25 @@ func _gulp_test(game) -> void:
 		_check(r.yanked and r.caught_hurt == 0.0, "%s: it grabs you through a dash, and that doesn't hurt" % w)
 		_check(r.speeds.size() == 1, "%s: one speed all the way (%s m/s)" % [w, str(r.speeds)])
 		var spare: float = r.bite - r.full - r.fresh
-		_check(r.full >= 0.0 and r.full < 0.25 and spare > 0.4 and r.shut, "%s: Exposed after %.2f s, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
+		_check(r.far > 5.5 and r.tugs >= 1 and r.tugs <= 3, "%s: knocked back to %.1f m, held %.1f s, %d tugs" % [w, r.far, r.held, r.tugs])
+		_check(r.full >= 0.0 and r.full < 0.05 and spare > 0.36 and spare < 0.5 and r.shut, "%s: Exposed %.2f s into the pull, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
 		_check(r.hurt > 0.0 and r.blown and r.won == false, "%s: do nothing and it chews you and spits you out" % w)
 	game.equipped["head"] = DB.make_item("head", "sickle", 1, 1)
 	game.recalc()
 	p.health_component.MaxHealth = 1.0e6
 	var r := _gulp(0.3)
 	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "a hit while it is Exposed: jaws smashed, and it lies Exposed")
-	r = _gulp(-0.4)
-	_check(r.hurt > 0.0 and r.won == false, "a hit before that doesn't stop it")
+	r = _gulp(99.0, false, false, -5.0, 0, true)
+	_check(r.hurt > 0.0 and r.won == false and r.full < 0.0, "a swing during the tugs: it pulls you straight in, never Exposed, and bites")
+	r = _gulp(0.3, false, false, -5.0, 0, false, true)
+	_check(r.won and r.hurt == 0.0, "a swing already falling as it grabs you isn't too early")
+	var counts := {}
+	var runs := []
+	for k in 8:
+		r = _gulp(0.3)
+		counts[r.tugs] = true
+		runs.append(snappedf(r.held, 0.1))
+	_check(counts.size() >= 2, "the tugs change: %s kinds, held for %s s" % [counts.size(), str(runs)])
 	r = _gulp(0.3, true)
 	_check(r.reels == 2 and r.hurt == 0.0 and r.won == true, "twice: it grabs you again, and both hit wins (%d)" % r.reels)
 	r = _gulp(99.0, false, true)

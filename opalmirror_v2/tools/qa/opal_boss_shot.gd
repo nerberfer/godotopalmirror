@@ -1,7 +1,7 @@
 extends SceneTree
 ## The Opalbuster boss's wind-ups as you see them: you stand still QA_DIST m from him (default 3.4), looking at QA_LOOK m up him
 ## (default 2.0), and every attack is shot at the same shares of its wind-up. Can each be told from the others by its shape alone?
-##   QA_OUT=dir QA_DIST=3.4 [QA_ONLY=slam,low,high,Walls,Floor,Ring,Charge] xvfb-run -a godot --path . \
+##   QA_OUT=dir QA_DIST=3.4 [QA_ONLY=slam,low,high,Pillars,Floor,Ring,Charge] xvfb-run -a godot --path . \
 ##       --rendering-driver opengl3 --resolution 960x540 --fixed-fps 30 -s tools/qa/opal_boss_shot.gd
 ## QA_HOP=1: with the leap back that comes before the big ones in the fight. QA_ONLY's order is kept.
 ## Files: <attack>_<n>.jpg, n = the place in SHARES (1.0 = it lands).
@@ -52,7 +52,7 @@ func _physics_process(delta: float) -> bool:
 		_boss = _e.get_node("Boss")
 		_e.sequences = []
 		_dist = float(_env("QA_DIST", "3.4"))
-		_list = Array(_env("QA_ONLY", "slam,low,high,Walls,Floor,Ring,Charge").split(","))
+		_list = Array(_env("QA_ONLY", "slam,low,high,Pillars,Floor,Ring,Charge").split(","))
 		_wait = 0.5
 	_t += delta
 	_p.health_component.health = _p.health_component.MaxHealth
@@ -89,12 +89,12 @@ func _begin() -> void:
 	var what: String = _list[_i]
 	_n = 0
 	_t = 0.0
-	for w in _boss.walls():
+	for w in _boss.pillars():
 		w.queue_free()
-		w.remove_from_group("CrystalWall")
-	var wall = load("res://scripts/Enemies/crystal_wall.gd")
+		w.remove_from_group("OpalPillar")
+	var pillar = load("res://scripts/Enemies/opal_pillar.gd")
 	if what in ["Floor", "Ring", "Charge"]:
-		wall.plant(_e.get_parent(), _boss.middle + Vector3(-3, 0, 5), 0.0, _e)
+		pillar.plant(_e.get_parent(), _boss.middle + Vector3(-3, 0, 5), 0.0, _e)
 	_e._seq.clear()
 	if OS.get_environment("QA_HOP") != "" and not what in ["slam", "low", "high"]:
 		_e._seq.append(what)

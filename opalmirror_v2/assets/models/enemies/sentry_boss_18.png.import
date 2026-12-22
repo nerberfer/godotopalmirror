@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dp3t05fr8yukk"
-path="res://.godot/imported/crystal_wall_0.png-539987b7cff14924c0197735d7c35c83.ctex"
+uid="uid://7kv2qqyvspg4"
+path="res://.godot/imported/sentry_boss_18.png-632e020d2bb2f1e65e9c5c0add9cd13f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "8084cd6094034199d917789b57593455"
+"md5": "14c0061637e9055a093133386491b37e"
 }
 
 [deps]
 
-source_file="res://assets/models/fx/crystal_wall_0.png"
-dest_files=["res://.godot/imported/crystal_wall_0.png-539987b7cff14924c0197735d7c35c83.ctex"]
+source_file="res://assets/models/enemies/sentry_boss_18.png"
+dest_files=["res://.godot/imported/sentry_boss_18.png-632e020d2bb2f1e65e9c5c0add9cd13f.ctex"]
 
 [params]
 

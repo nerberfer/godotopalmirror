@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cmnd8a0cpxp2q"
-path="res://.godot/imported/crystal_wall.glb-77a270d0b2f1e3b3c827aaf34406b326.scn"
+uid="uid://c585i3y2qcwla"
+path="res://.godot/imported/opal_pillar.glb-b432cfc66b1656981375dd3bc9c9fd46.scn"
 
 [deps]
 
-source_file="res://assets/models/fx/crystal_wall.glb"
-dest_files=["res://.godot/imported/crystal_wall.glb-77a270d0b2f1e3b3c827aaf34406b326.scn"]
+source_file="res://assets/models/fx/opal_pillar.glb"
+dest_files=["res://.godot/imported/opal_pillar.glb-b432cfc66b1656981375dd3bc9c9fd46.scn"]
 
 [params]
 

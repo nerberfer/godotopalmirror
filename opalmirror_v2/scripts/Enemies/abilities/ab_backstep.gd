@@ -2,7 +2,7 @@ class_name AbBackstep
 extends EnemyAbility
 ## THE OPALBUSTER BOSS - he leaps back before a big attack, then goes straight into it, so you see the whole of him wind up: from
 ## arm's length his fists went up out of sight (Drayton, Dec 22 2026: his attacks "aren't very readable"). Far enough away
-## already, he doesn't. Never hurts, and it stays inside the pit and off his walls.
+## already, he doesn't. Never hurts, and it stays inside the pit and off his pillars.
 
 const TIME := 0.6                # opalbuster_rig.HOP_LEN
 const AIR := [0.12, 0.44]

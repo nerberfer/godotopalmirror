@@ -39,7 +39,7 @@ func grow(middle: Vector3, radius: float) -> void:
 			at += middle
 			var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * COVER_UP, at + Vector3.DOWN * 0.6, 1)
 			var hit := space.intersect_ray(q)
-			if hit.is_empty() or hit.collider is CrystalWall or (hit.normal as Vector3).y < 0.6:
+			if hit.is_empty() or hit.collider is OpalPillar or (hit.normal as Vector3).y < 0.6:
 				continue
 			var d := Vector2(hit.position.x - global_position.x, hit.position.z - global_position.z).length()
 			if d < 1.0:
@@ -99,4 +99,4 @@ func under(p: Player) -> bool:
 		return false
 	var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.4, feet + Vector3.DOWN * FOOT, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return not hit.is_empty() and not (hit.collider is CrystalWall)
+	return not hit.is_empty() and not (hit.collider is OpalPillar)
