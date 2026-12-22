@@ -44,7 +44,14 @@ func _fire() -> void:
 	for i in pods:
 		var side := vel.cross(Vector3.UP).normalized() * (float(i) - float(pods - 1) * 0.5) * 2.2
 		var target := p.global_position + Vector3.DOWN + vel * lead + side
-		_spawn(enemy.center(), target, flight)
+		_spawn(_mouth(), target, flight)
+
+## Between its lips: it used to leave from the middle of the body and rise through the head.
+func _mouth() -> Vector3:
+	var at := enemy.center()
+	if enemy.model and enemy.model.has_method("bone_point"):
+		at = enemy.model.bone_point("Mouth", at)
+	return at
 
 func _spawn(from: Vector3, to: Vector3, t: float) -> void:
 	var c := CLOUD.new()
