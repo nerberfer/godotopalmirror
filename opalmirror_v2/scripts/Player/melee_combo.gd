@@ -972,6 +972,12 @@ func keep_counter() -> void:
 		_armed_t = 0.0
 
 
+## The Scarab Queen's ball is on its way back: a step primed by a move on your beat (an Encore too) waits for it.
+func keep_primed() -> void:
+	if armed and not _opener:
+		_armed_t = 0.0
+
+
 ## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
 ## where the string stands, as by a dodge, so the walk there doesn't end it.
 func carry_counter() -> void:
@@ -980,14 +986,45 @@ func carry_counter() -> void:
 	_counter_kind = "carry"
 
 
-## s from this strike to when the next could land: a beat, or after a finisher the whole recovery and a fresh first swing
-## (AbSunBall times the ball's return by it).
+## s from this strike landing to when the next one does, clicked on time: the rest of this swing and the next one's wind-up as they
+## are really played (3D swings run longer than their steps say: _stretched), or after a finisher the whole recovery and a fresh first
+## swing. AbSunBall times the ball's return by it. LANDS_AT: how far through its strike a swing meets something flying in.
+const LANDS_AT := 0.8
 func next_hit_in() -> float:
-	if _step.is_empty() or not (_finisher or _is_last()):
-		return _beat_len() / maxf(_current_speed(), 0.05)
-	var first: Dictionary = _chain()[0]
-	return ((1.0 - WHIFF_AT) * float(_step.active) + float(_step.follow) + float(_step.hold) + float(_step.ret)
-			+ float(first.wind) + WHIFF_AT * float(first.active)) / maxf(_current_speed(), 0.05)
+	if _step.is_empty():
+		return fresh_hit_in()
+	var rest := float(_step.follow) + (maxf(float(_step.active) - _t, 0.0) if phase == "active" else 0.0)
+	if finished_loop():
+		return (rest + float(_step.hold) + float(_step.ret)) / maxf(_current_speed(), 0.05) + fresh_hit_in()
+	var next: Dictionary = _swing_of(step_i + 1)
+	var wind := clampf(_beat_len() - rest - WHIFF_AT * float(next.active), float(next.wind) * WIND_MIN, float(next.wind) * WIND_MAX)
+	return (rest + wind + LANDS_AT * float(next.active)) / maxf(_current_speed(), 0.05)
+
+
+## This strike ends the weapon's loop: only an Encore or a fresh swing comes after it.
+func finished_loop() -> bool:
+	return _step.is_empty() or _finisher or _is_last()
+
+
+## s from a click to when the swing it starts lands: the step a move on your beat primed (an Encore), else a combo's first.
+func fresh_hit_in() -> float:
+	var first := _swing_of(0)
+	var wind := float(first.wind)
+	if armed and not _opener:
+		var ctx := _armed_pick()
+		first = _swing_of(_armed_step % _chain().size())
+		if ctx != "":
+			first = _moveset()[_weapon_move(ctx)]
+			if Game.swing3d:
+				first = _stretched(first)
+		wind = float(first.wind) * PERFECT_WIND * WIND_MIN      # (your last strike is long over: it doesn't wait for the beat)
+	return (wind + LANDS_AT * float(first.active)) / maxf(_current_speed(), 0.05)
+
+
+## A step of the weapon's loop, as long as it is really played.
+func _swing_of(i: int) -> Dictionary:
+	var st: Dictionary = _chain()[i]
+	return _stretched(st) if Game.swing3d else st
 
 
 ## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move
