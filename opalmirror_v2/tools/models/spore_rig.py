@@ -151,7 +151,7 @@ def spore_puffer():
     node['Pod'] = node['Head'].add(Node('Pod'))
     for i, (c, r, yaw) in enumerate(zip(sb.EYES, sb.EYE_R, sb.EYE_YAW)):
         node[f'Eye{i}'] = node['Head'].add(Node(f'Eye{i}', t=c - C))
-        node[f'Pupil{i}'] = node[f'Eye{i}'].add(Node(f'Pupil{i}', t=roty(yaw) @ (0, 0, r * 0.93)))
+        node[f'Pupil{i}'] = node[f'Eye{i}'].add(Node(f'Pupil{i}', t=roty(yaw) @ (0, 0, r * 0.95)))
         node[f'Lid{i}'] = node['Head'].add(Node(f'Lid{i}', t=c - C))
     for ti, sp in enumerate(specs):
         up, prev = node['Body'], C
@@ -171,7 +171,12 @@ def spore_puffer():
     sb.tentacles(B, specs, [[J[f'T{ti}_{k}'] for k in range(N)] for ti in range(len(specs))], J['Body'])
     mesh.binder = B.binder()
     root.add(Node('SporePufferMesh', mesh, skin=order))
-    tris = sum(len(g[0]) // 3 for m in (skin, mesh) for g in m.groups.values())
+    eyes = Mesh('SporePufferEyes', outline=0.0, smooth=True)
+    E = Builder(eyes)
+    sb.eyes(E, J)
+    eyes.binder = E.binder()
+    root.add(Node('SporePufferEyes', eyes, skin=order))
+    tris = sum(len(g[0]) // 3 for m in (skin, mesh, eyes) for g in m.groups.values())
 
     # ===================================================================== animation
     lid_ax = [roty(y) @ (1, 0, 0) for y in sb.EYE_YAW]

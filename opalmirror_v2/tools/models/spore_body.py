@@ -46,7 +46,7 @@ SKIN = hx('16302f 26443f 38564e 4a645b 5d766b 6d807d 8d9f8f a5b59f bccbb0 d9e8c8
 SPOT = hx('081c26 0c2430 112d38 183842 1f4247 264c4f 2e5756 3a6560 477268 5a8375')
 PALE = hx('1c3338 2c464b 3e5659 4c6265 5e7472 6d807d 7e9189 8d9f95 9daea1 adbdad')
 TEAL = hx('061820 0b222c 112d38 183842 1f4247 264c4f 2e5756 356160 3d6c65 4a7b70')
-SOCK = hx('050d12 08141a 0b1c23 10262d 173138 1f3d42 2a4a4c 375855 45665f 547469')
+SOCK = hx('16302f 1c383a 234345 2b4d4d 335755 3c605c 476a64 53756d 607f75 6e8a7f')
 LIPS = hx('081c26 0c2430 112d38 1b3b42 264c4f 33595a 466a66 5f7f77 7c978b 9db3a2')
 GUM = hx('0a0a10 1c1119 321c28 4d2c39 6b414a 865860')
 HORN = hx('1d4a20 3a7a2b 5a9a35 7ec146 a8dd62')
@@ -90,14 +90,16 @@ def head(s, specs):
     s.limb('Head', [(*(C + (0, -0.2, 0.1)), 0.25), (*(C + (0, -0.32, 0.25)), 0.19), (*(MOUTH - MOUTH_AX * 0.07), 0.15)], 0.06)
     for sd, n in ((1, 'CheekR'), (-1, 'CheekL')):
         s.blob(n, J[n], (0.13, 0.1, 0.13), roty(sd * 30) @ rotz(sd * 20), 0.06)
-    # one deep socket for the three eyes, a pill lying on its side as drawn
-    for x, w in ((-0.19, 0.125), (0.0, 0.14), (0.19, 0.125)):
-        scoop(s, C + (x, -0.19, 0.5 - abs(x) * 0.25), (w, 0.118, 0.17), roty(math.copysign(16, x) if x else 0), 0.02)
+    # one socket for the three eyes, a pill lying on its side as drawn. Its walls hug the eyeballs all the way round: any gap left
+    # over them shows as a black hole when a lid or the brow moves (Drayton, Dec 21 2026)
+    for (x, y, z), er in zip(EYES, EYE_R):
+        for ahead in (0.0, 0.07):
+            scoop(s, (x, y, z + ahead), (er * 1.02,) * 3, k=0.012)
     # its rim: the dome hangs over the eyes in a heavy fold, and a thinner one runs under them
     edge = lambda a: C + (0.33 * math.copysign(abs(math.cos(a)) ** 0.7, math.cos(a)), -0.19 + 0.125 * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a)),
-                          0.455 - 0.17 * abs(math.cos(a)) ** 2.2 + (0.045 if math.sin(a) > 0 else -0.035) * abs(math.sin(a)))
+                          0.455 - 0.17 * abs(math.cos(a)) ** 2.2 + (0.022 if math.sin(a) > 0 else -0.035) * abs(math.sin(a)))
     top = [edge(a) for a in np.radians((172, 150, 125, 100, 80, 55, 30, 8))]
-    s.limb('Brow', [(*p, q) for p, q in zip(top, (0.04, 0.056, 0.064, 0.058, 0.06, 0.068, 0.058, 0.04))], 0.035)
+    s.limb('Brow', [(*p, q) for p, q in zip(top, (0.034, 0.045, 0.05, 0.045, 0.047, 0.053, 0.046, 0.034))], 0.035)
     low = [edge(a) for a in np.radians((188, 212, 240, 270, 300, 328, 352))]
     s.limb('Head', [(*p, q) for p, q in zip(low, (0.035, 0.034, 0.03, 0.028, 0.03, 0.035, 0.035))], 0.022)
     # the lips: a ring of puckered folds
@@ -111,24 +113,41 @@ def head(s, specs):
     s.carve([MOUTH - MOUTH_AX * 0.05, MOUTH - MOUTH_AX * 0.17], 0.105, 0.04)
 
 
-THORNS = [(0, 0, 1.2), (33, 92, 1.05), (31, -88, 1.0), (62, 84, 0.95), (64, -95, 1.0), (40, 178, 0.9), (72, 142, 0.85), (70, -146, 0.9),
-          (100, 116, 0.6), (98, -122, 0.65), (103, 178, 0.6)]
+# degrees from the top, degrees round from the front, length (m), and the buds beside it (which way round its foot, their size)
+THORNS = [(2, 180, 0.32, ((200, 0.4), (75, 0.3))), (33, 88, 0.29, ((160, 0.42),)), (32, -92, 0.28, ((20, 0.32), (190, 0.4))),
+          (63, 86, 0.24, ((100, 0.38),)), (64, -92, 0.25, ((60, 0.42),)), (38, 172, 0.26, ((90, 0.4), (250, 0.32))),
+          (62, 140, 0.22, ((200, 0.4),)), (60, -140, 0.23, ((150, 0.36),)), (74, 184, 0.20, ((40, 0.42),)), (92, 118, 0.14, ()),
+          (93, -120, 0.16, ()), (99, 165, 0.12, ()), (98, -160, 0.13, ())]
+SPIKES = []                                            # (foot, direction, length, radius) of each, for `spikes`
 PITS = []                                              # (centre, radius) of each spot, for the paint
 def thorns_and_pits(s):
     rng = np.random.default_rng(3)
-    for deg, az, size in THORNS:                       # from the top, round from the front: the drawing's five, and more behind
+    SPIKES.clear()
+    for deg, az, ln, buds in THORNS:                   # the drawing's five across the crown, and more behind
         a, b = math.radians(deg), math.radians(az)
         d = np.array((math.sin(a) * math.sin(b), math.cos(a), math.sin(a) * math.cos(b)))
         p, n = s.hit(C + d * 1.2, -d)
-        s.blob('Head', p - n * 0.02, (0.075 * size, 0.045, 0.075 * size), k=0.05)            # the skin swells up round its foot
-        up = n + np.array((0, 0.35, 0)) + rng.normal(0, 0.1, 3)
-        ln = 0.15 * size
-        s.claw('Head', [(*(p - n * 0.02), 0.042 * size), (*(p + n * ln * 0.5), 0.026 * size), (*(p + n * ln * 0.55 + up * ln * 0.45), 0.007)])
+        e1 = np.cross(n, (0.2, 0.1, 1.0)); e1 /= np.linalg.norm(e1)
+        e2 = np.cross(n, e1)
+        r = ln * 0.24
+        s.blob('Head', p - n * 0.02, (r * 1.7, r * 1.1, r * 1.7), k=0.05)                    # the skin swells up round its foot
+        for i in range(6):                             # and splits into a ragged collar gripping it
+            c = math.tau * (i + rng.uniform(-0.2, 0.2)) / 6
+            o = math.cos(c) * e1 + math.sin(c) * e2
+            s.limb('Head', [(*(p + o * r * 1.5 - n * 0.01), r * 0.42), (*(p + o * r * 1.02 + n * r * rng.uniform(0.5, 1.1)), r * 0.24)], 0.014)
+        lean = n + rng.normal(0, 0.07, 3)
+        SPIKES.append((p - n * 0.012, lean, ln, r))
+        for way, size in buds:
+            c = math.radians(way)
+            o = math.cos(c) * e1 + math.sin(c) * e2
+            q, m = s.hit(p + o * r * 2.5 + n * 0.3, -n)
+            s.blob('Head', q - m * 0.012, (r * size * 1.9,) * 3, k=0.03)
+            SPIKES.append((q - m * 0.004, m + o * 0.35, ln * size, r * size * 1.1))
     PITS.clear()
-    feet = [C + np.array((math.sin(a) * math.sin(b), math.cos(a), math.sin(a) * math.cos(b))) * R for a, b in np.radians([t[:2] for t in THORNS if t[2]])]
+    feet = [C + np.array((math.sin(a) * math.sin(b), math.cos(a), math.sin(a) * math.cos(b))) * R for a, b in np.radians([t[:2] for t in THORNS])]
     def pit(o, d, r):
         p, n = s.hit(o, d)
-        if p is None or min(np.linalg.norm(p - f) for f in feet) < 0.09 + r or any(np.linalg.norm(p - q) < (r + rr) * 1.05 for q, rr in PITS):
+        if p is None or min(np.linalg.norm(p - f) for f in feet) < 0.1 + r or any(np.linalg.norm(p - q) < (r + rr) * 1.05 for q, rr in PITS):
             return False
         PITS.append((p, r))
         k = np.eye(3)
@@ -180,7 +199,7 @@ def zones(specs):
         spot = d < rad[i] * 1.0 + wob * 0.4
         q = p - C
         sock = np.min([np.linalg.norm((p - e) / (1.0, 1.0, 1.6), axis=1) for e in EYES], 0) < 0.122 + wob * 0.5
-        sock &= q[:, 2] > 0.2
+        sock &= (q[:, 2] > 0.2) & (q[:, 1] > -0.27)                         # not down on the snout
         lip = np.linalg.norm(p - MOUTH, axis=1) < 0.15 + wob
         dist = np.array([np.linalg.norm(p - c, axis=1) for c, _ in collars])
         near = dist.argmin(0)
@@ -406,13 +425,56 @@ def ball(B, mat, c, r, rot, jw, uv, segs=12, rings=8, squash=(1, 1, 1)):
                 B.tri(mat, w[0], w[2], w[3], t[0], t[2], t[3], jw, jw, jw, outward_from=c)
 
 
-def lid(B, mat, c, r, rot, jw, segs=14, rows=5):
+def spike_skin():
+    """Round (ridges) by along: skin-dark at the foot, green, lime toward a pale point, with growth rings and streaks."""
+    y, x = np.mgrid[0:48, 0:30]
+    rng = np.random.default_rng(12)
+    ramp = np.array(hx('16302f 1d4a20 2c6426 3f7a2c 5a9a35 7ec146 a8dd62 d6f0a0'))
+    v = (y + 0.5) / 48
+    val = 0.6 + 6.0 * v ** 0.8 + 1.0 * np.cos(math.tau * x / 6) + 0.25 * rng.normal(0, 1, x.shape)
+    val += rng.normal(0, 0.45, 30)[None, :]                                                  # streaks down it
+    for k in (0.1, 0.19, 0.27, 0.36, 0.46, 0.58):
+        val -= 1.3 * np.clip(1 - np.abs(y - 48 * k - 0.9 * np.sin(math.tau * x / 10 + 9 * k)) / 0.9, 0, 1)
+    return Image.fromarray(ramp[np.clip(np.round(val), 0, 7).astype(int)].astype(np.uint8))
+
+
+def spikes(B, mat, jw):
+    """Ridged thorns that hook back off the face, each out of its collar of skin."""
+    n, sides = 7, 10
+    for foot, d, ln, r in SPIKES:
+        d = d / np.linalg.norm(d)
+        back = np.array((0, 0.25, -1.0)) if d[2] > -0.6 else np.array((0, 1.0, 0.0))       # back, or up on the ones behind
+        back = back - d * (back @ d)
+        P, p = [], foot
+        for i in range(n + 1):
+            P.append(p)
+            d = d + back * 0.95 * (i + 1) / n / n * 1.6; d /= np.linalg.norm(d)
+            p = p + d * ln / n
+        P = np.array(P)
+        T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
+        a = np.cross(T[0], (0.3, 0.2, 1.0))
+        rows = []
+        for i, (q, t) in enumerate(zip(P, T)):
+            a = a - t * (a @ t); a /= np.linalg.norm(a)
+            b, u = np.cross(t, a), i / n
+            w = max(r * (1 - u) ** 0.85 * (1 + 0.16 * math.sin(9.5 * u)), 0.0008)
+            rows.append([q + w * (1.0 if k % 2 == 0 else 0.76) * (math.cos(math.tau * k / sides + 0.5 * u) * a + math.sin(math.tau * k / sides + 0.5 * u) * b)
+                         for k in range(sides)])
+        for i in range(n):
+            mid = (P[i] + P[i + 1]) / 2
+            for k in range(sides):
+                m, uv = (k + 1) % sides, lambda kk, ii: (kk / sides, min(max(ii / n, 0.01), 0.99))
+                B.tri(mat, rows[i][k], rows[i][m], rows[i + 1][m], uv(k, i), uv(k + 1, i), uv(k + 1, i + 1), jw, jw, jw, outward_from=mid)
+                B.tri(mat, rows[i][k], rows[i + 1][m], rows[i + 1][k], uv(k, i), uv(k + 1, i + 1), uv(k, i + 1), jw, jw, jw, outward_from=mid)
+
+
+def lid(B, mat, c, r, rot, jw, segs=18, rows=6):
     """An upper lid half shut: a thick shell over the eye's upper half, from its edge across the front back to behind it.
     It turns about the eye's side-to-side axis."""
     def pt(i, j, k):                                   # i: side to side, j: front edge to back, k: 0 inside, 1 outside
-        a, b = math.pi * i / segs, math.radians(150) * j / rows
+        a, b = math.pi * i / segs, math.radians(165) * j / rows
         d = np.array((-math.cos(a), math.sin(a) * math.sin(b), math.sin(a) * math.cos(b)))
-        return c + rot @ (d * r * (1.015 if k == 0 else 1.06 + 0.02 * (j == 0)))
+        return c + rot @ (d * r * (1.045 if k == 0 else 1.11 + 0.015 * (j == 0)))
     for i in range(segs):
         for j in range(rows):
             for k in (0, 1):
@@ -425,20 +487,25 @@ def lid(B, mat, c, r, rot, jw, segs=14, rows=5):
             B.tri(mat, *[q[x] for x in t], u, u, u, jw, jw, jw, outward_from=c + rot @ (0, r * 0.4, r * 0.9))
 
 
-def parts(B, jt):
-    """The eyes with their pupils and lids, the teeth, the glowing throat and the spore pod. `jt`: joint name -> number."""
+def eyes(B, jt):
+    """The eyes with their pupils and lids. They get no outline: its black showed in every slit between them."""
     m_eye = Material('puffer_eye', eye_skin(), rough=0.35)
     m_pupil = Material('puffer_pupil', color=(0.5, 0.95, 0.4, 1.0), emissive=(0.55, 1.0, 0.38))
     m_lid = Material('puffer_lid', strip('16302f 4a645b 6d807d 8d9f8f'), rough=0.85)
-    m_tooth = Material('puffer_tooth', strip('6a7048 989c68 c2c48e e2e2b8'), rough=0.6)
-    m_maw = Material('puffer_maw', color=(0.2, 0.34, 0.16, 1.0), emissive=(0.38, 0.7, 0.26))
-    m_pod = Material('puffer_pod', color=(0.35, 0.5, 0.25, 1.0), emissive=(0.5, 0.82, 0.32))
     clip = lambda t: min(max(t, 0.01), 0.99)
     for i, (c, r, yaw) in enumerate(zip(EYES, EYE_R, EYE_YAW)):
         rot = roty(yaw)
-        ball(B, m_eye, c, r, rot, {jt[f'Eye{i}']: 1.0}, lambda p: (clip(0.5 + 0.5 * p[0]), clip(0.5 - 0.5 * p[1])), 14, 9)
-        ball(B, m_pupil, c + rot @ (0, 0, r * 0.93), r * 0.2, rot, {jt[f'Pupil{i}']: 1.0}, lambda p: (0.5, 0.5), 7, 4, squash=(1, 1.15, 0.55))
+        ball(B, m_eye, c, r, rot, {jt[f'Eye{i}']: 1.0}, lambda p: (clip(0.5 + 0.5 * p[0]), clip(0.5 - 0.5 * p[1])), 18, 11)
+        ball(B, m_pupil, c + rot @ (0, 0, r * 0.95), r * 0.2, rot, {jt[f'Pupil{i}']: 1.0}, lambda p: (0.5, 0.5), 8, 5, squash=(1, 1.15, 0.35))
         lid(B, m_lid, c, r, rot, {jt[f'Lid{i}']: 1.0})
+
+
+def parts(B, jt):
+    """The spikes, the teeth, the glowing throat and the spore pod. `jt`: joint name -> number."""
+    m_tooth = Material('puffer_tooth', strip('6a7048 989c68 c2c48e e2e2b8'), rough=0.6)
+    m_maw = Material('puffer_maw', color=(0.2, 0.34, 0.16, 1.0), emissive=(0.38, 0.7, 0.26))
+    m_pod = Material('puffer_pod', color=(0.35, 0.5, 0.25, 1.0), emissive=(0.5, 0.82, 0.32))
+    spikes(B, Material('puffer_spike', spike_skin(), rough=0.7), {jt['Head']: 1.0})
     rng = np.random.default_rng(6)
     jm = {jt['Mouth']: 1.0}
     for i, (p, d) in enumerate(ring(MOUTH - MOUTH_AX * 0.012, MOUTH_AX, 0.088, 11)):
