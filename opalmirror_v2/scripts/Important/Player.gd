@@ -118,6 +118,7 @@ var _dash_t := 0.0
 var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensnared)
 ## Air blowing against you (the Unblinking Sentry's gust, AbEyeGust): carries you along at this speed on top of your own.
 var headwind := Vector3.ZERO
+var drift := Vector3.ZERO       # the same, from the ground: sliding sand underfoot (SandPull)
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
 var _mire_t := 0.0              # time left held by quicksand (mire)
@@ -991,8 +992,9 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 				velocity.z = horizontal.y
 	if _blown_t > 0.0 and is_on_wall() and get_wall_normal().dot(_blown_v.normalized()) < -0.5:
 		_blown_t = 0.0                   # the wall stopped you
-	if headwind != Vector3.ZERO and _blown_t <= 0.0:
-		var rest := move_and_collide(headwind * delta)
+	var carried := headwind + drift
+	if carried != Vector3.ZERO and _blown_t <= 0.0:
+		var rest := move_and_collide(carried * delta)
 		if rest:                         # along a pillar or the wall, not stuck on it
 			move_and_collide(rest.get_remainder().slide(rest.get_normal()))
 	_head_nudge(pre_vy, pre_move)

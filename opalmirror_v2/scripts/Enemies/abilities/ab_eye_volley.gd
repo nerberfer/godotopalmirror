@@ -7,7 +7,8 @@ class_name AbEyeVolley
 ##           top     the arc at head height      slide under it
 ##           middle  a curtain                   dash through it
 ##           bottom  an arc along the floor      jump it
-##         An eye you shut in the meantime misses its turn: a gap opens in the volley.
+##         Shut eyes strike too, forced open for it (Drayton, Dec 22 2026: "eliminating an eye eliminates the attacks
+##         from that eye but it shouldn't"), so every volley can hold all three moves.
 ##   REST  it draws breath: the time to get in and hit it (SentryEyes: that shuts an eye).
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
@@ -56,22 +57,17 @@ func enter():
 
 func _make_order() -> void:
 	var span: Array = LENGTH[eyes.stage]
-	var n := randi_range(span[0], span[1])
-	if eyes.open_eyes().size() == 1:
-		n = mini(n, 3)                        # one eye left: the same move over and over, and only three dashes in you
-	_deal(n)
+	_deal(randi_range(span[0], span[1]))
 
 
-## `n` open eyes from a shuffled bag, never the same move twice running if it can be helped.
+## `n` eyes from shuffled bags of the three moves (one of the two middle eyes in each), never the same move twice running.
 func _deal(n: int) -> void:
 	order.clear()
 	var bag: Array[int] = []
 	while order.size() < n:
 		if bag.is_empty():
-			bag = eyes.open_eyes()
+			bag = [0, [1, 2].pick_random(), 3]
 			bag.shuffle()
-			if bag.is_empty():
-				return
 		var k := 0
 		if not order.is_empty():
 			for j in bag.size():
@@ -118,15 +114,11 @@ func process(delta: float):
 	if _next < n:
 		var i := order[_next]
 		var left := _fires_at(_next) - _t
-		if not _wound and left <= _wind(_next) and eyes.is_open(i):
+		if not _wound and left <= _wind(_next):
 			_wound = true
 			var kind: int = SentryEyes.KIND[i]
 			enemy.play_attack_anim(CLIP[kind], maxf(left, 0.1))
 			play_cue(CUES[kind], -3.0, CUE_LEN - maxf(left, 0.1))
-		if _wound and not eyes.is_open(i):
-			stop_cue()                       # shut as it was about to strike
-			enemy.play_anim("float", 1.0)
-			_wound = false
 		if _wound:
 			enemy.winding = maxf(left, 0.0)
 			enemy.strike_in = minf(maxf(left, 0.0) + _travel(), eyes.next_shot())
@@ -158,25 +150,38 @@ func _travel() -> float:
 
 
 func _fire(i: int) -> void:
-	var kind: int = SentryEyes.KIND[i]
 	enemy.winding = 0.0
 	enemy.lunge(0.15)
-	var from := eyes.point(i)
-	Sfx.play_at("sentry_gaze", from, 0.0, [1.0, 0.86, 0.72][kind])
+	shoot(eyes, i, _reach(), damage_mult)
+
+
+## Extra s before a shot of kind `next` that follows one of kind `was`: after a jump you must land before you can slide,
+## and a dash carries you toward the next shot. (Found with the bot, Dec 22 2026: it could not dodge these.)
+static func leeway(was: int, next: int) -> float:
+	if was == SentryEyes.Kind.LOW and next == SentryEyes.Kind.HIGH:
+		return 0.3
+	return 0.18 if was == SentryEyes.Kind.MID else 0.0
+
+
+## Eye `i` lets go of its shot at the player (AbEyeSweep's too).
+static func shoot(of: SentryEyes, i: int, how_far: float, mult: float) -> void:
+	var e := of.enemy
+	var kind: int = SentryEyes.KIND[i]
+	Sfx.play_at("sentry_gaze", of.point(i), 0.0, [1.0, 0.86, 0.72][kind])
 	var arc := CURTAIN.new() if kind == SentryEyes.Kind.MID else ARC.new()
-	arc.reach = _reach()
-	arc.speed = SPEED[eyes.stage]
+	arc.reach = how_far
+	arc.speed = SPEED[of.stage]
 	arc.eye = "Eye%d" % i
 	if kind == SentryEyes.Kind.LOW:
 		arc.height = LOW_Y
-	enemy.get_parent().add_child(arc)
+	e.get_parent().add_child(arc)
 	var moves: Array[String] = []
 	moves.append(["slide", "dash", "jump"][kind])
 	if kind == SentryEyes.Kind.MID:
-		DashVeil.spare_dash(enemy.player)
-	arc.launch(enemy, damage_mult, moves)
-	arc.judged.connect(eyes.on_judged)
-	eyes.track(arc)
+		DashVeil.spare_dash(e.player)
+	arc.launch(e, mult, moves)
+	arc.judged.connect(of.on_judged)
+	of.track(arc)
 
 
 func physics_process(_delta: float):

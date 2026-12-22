@@ -5,11 +5,12 @@ class_name AbEyeGust
 ##   DRAW   it leans back and draws in air, every eye screwed shut.
 ##   BLOW   the eyes fly open and you are thrown to the wall behind you. It can't be dodged and it doesn't hurt.
 ##   RUN    a wind keeps blowing out from it (SentryEyes.blow) while its eyes fire one after another (AbEyeVolley's shots,
-##          without the call), or every second time while it sweeps (AbEyeSweep). Walking in against it is slow, so several
-##          reach you on the way, and each that hits throws you back out (SentryEyes.on_judged).
-##          It never lets up while you are away, so a pillar shelters you but gets you nowhere.
-##   SPENT  you got close (SentryEyes.ARRIVE): the wind drops and it gasps. Hit it: that shuts an
-##          eye and brings the next gust.
+##          without the call). Once it has been blind (SentryEyes.sweeps) it also sweeps (AbEyeSweep), by turns; every
+##          second gust starts with the sweep. Walking in against it is slow, so several reach you on the way, and each that hits throws you back out
+##          (SentryEyes.on_judged). A pillar shelters you but gets you nowhere.
+##   SPENT  you got close (SentryEyes.ARRIVE): it holds its fire and gasps, though the wind keeps blowing. Hit it: that
+##          shuts an eye, stops the wind and brings the next gust. Wait too long and its eyes fire again.
+## Only that hit stops the wind (Drayton, Dec 22 2026: it "shouldn't stop blowing until it gets hit").
 
 const DRAW := 1.6
 const THROW := 25.0                    # m/s outward...
@@ -18,13 +19,14 @@ const THROW_MAX := 0.9                 # ... for this long, or until a wall stop
 const CLEAR := 10.0                    # m of open floor it looks for behind you
 const SETTLE := 0.1                    # after you land, before its first wind-up
 const WIND := [4.5, 4.7, 4.9]          # m/s against you, by stage (you run at 6.2)
-const SHOTS := 6                       # dealt at a time, for as long as you are away
+const SHOTS := [4, 6]                  # at least, at most; then a sweep, then shots again (no sweep in the first stage), for as long as you are away
 const SHOT_BEAT := [1.1, 1.0, 0.95]
 const PAIR_EVERY := [0, 4, 3]          # from the second stage every so many shots come as a quick pair...
 const PAIR_GAP := 0.6                  # ... this far apart
 const QUICKEN := 0.06                  # less of that for each eye you have shut
 const GUST_REACH := 18.0               # the arcs reach you at the wall
-const SPENT := 1.6                     # out of breath once you get there
+const SPENT := 1.6                     # out of breath once you get there (once, until you are out again)
+const OUT := 1.5                       # m past ARRIVE that is out again
 const DRAW_CUE := preload("res://audio/sfx/enemy/sentry_draw.wav")
 const DUST := Color(0.86, 0.72, 0.55)
 
@@ -33,17 +35,17 @@ var phase := Phase.DRAW
 var _pt := 0.0
 var _at: Array[float] = []             # when each shot leaves, from the first
 var _air: CPUParticles3D = null
-var _handed_on := false                # to the sweep, wind and all
+var _rested := false                   # it has had its breath since you got here
 
 
 func enter():
 	super.enter()
 	_pt = 0.0
-	_handed_on = false
 	if eyes.wind > 0.0:                    # back from the sweep, and you still aren't there
 		_run()
 		return
 	phase = Phase.DRAW
+	_rested = false
 	enemy.play_attack_anim("gust", DRAW)
 	enemy.winding = DRAW
 	play_cue(DRAW_CUE, -1.0)
@@ -51,7 +53,7 @@ func enter():
 
 
 func _make_order() -> void:
-	_deal(SHOTS)
+	_deal(randi_range(SHOTS[0], SHOTS[1]))
 	_at.clear()
 	_time_shots()
 
@@ -65,7 +67,7 @@ func _time_shots() -> void:
 		var every: int = PAIR_EVERY[eyes.stage]
 		var quick: bool = every > 0 and k % every == every - 1 and SentryEyes.KIND[order[k - 1]] != SentryEyes.Kind.LOW \
 				and SentryEyes.KIND[order[k - 1]] != SentryEyes.KIND[order[k]]
-		_at.append(_at[k - 1] + (PAIR_GAP if quick else _beat()))
+		_at.append(_at[k - 1] + (PAIR_GAP if quick else _beat()) + leeway(SentryEyes.KIND[order[k - 1]], SentryEyes.KIND[order[k]]))
 
 
 func _fires_at(k: int) -> float:
@@ -77,12 +79,7 @@ func _gap(k: int) -> float:
 
 
 func _beat() -> float:
-	# (one kind of eye left: the same move each time, so leave time to get your breath back)
-	var kinds := {}
-	for i in eyes.open_eyes():
-		kinds[SentryEyes.KIND[i]] = true
-	var shut := 4 - eyes.open_eyes().size()
-	return float(SHOT_BEAT[eyes.stage]) - QUICKEN * shut + (0.35 if kinds.size() == 1 else 0.0)
+	return float(SHOT_BEAT[eyes.stage]) - QUICKEN * (4 - eyes.open_eyes().size())
 
 
 func process(delta: float):
@@ -95,26 +92,58 @@ func process(delta: float):
 		Phase.BLOW:
 			eyes.staring = true
 			for i in 4:
-				eyes.flare[i] = maxf(1.0 - _pt * 2.0, 0.0) if eyes.is_open(i) else 0.0
+				eyes.flare[i] = maxf(1.0 - _pt * 2.0, 0.0)
 			if _pt >= THROW_MAX or (_pt > 0.15 and enemy.player_alive() and not enemy.player.is_blown()):
 				eyes.can_shut = true                   # (not before you have landed: a swing already on its way would count)
 				eyes.blow(WIND[eyes.stage])
 				eyes.gusts += 1
-				if eyes.gusts % 2 == 0 and eyes.open_eyes().size() > 1:
-					_handed_on = true
+				if eyes.sweeps() and eyes.gusts % 2 == 0:
 					emit_signal("Transitioned", self, "Sweep")
 					return
 				_run()
 		Phase.RUN:
-			if order.size() - _next < 2:
+			if _away_for_good():
+				return
+			if enemy.distance_to_player() > SentryEyes.ARRIVE + OUT:
+				_rested = false
+			elif eyes.arrived() and not _rested:
+				_hold_fire()
+				return
+			if eyes.sweeps() and _next >= order.size():
+				emit_signal("Transitioned", self, "Sweep")       # (the wind blows on, and it hands back here)
+				return
+			if not eyes.sweeps() and order.size() - _next < 2:
 				_deal_more()
 			super.process(delta)
-			if phase == Phase.RUN and eyes.wind <= 0.0:
-				_drop_wind()
 		Phase.SPENT:
+			if _away_for_good():
+				return
 			enemy.strike_in = eyes.next_shot()
-			if _pt >= SPENT:
-				finish()
+			if _pt >= SPENT or enemy.distance_to_player() > SentryEyes.ARRIVE + OUT:
+				_make_order()
+				_next = 0
+				_wound = false
+				_run()
+
+
+func _deal_more() -> void:
+	var was := order.duplicate()
+	_deal(SHOTS[1])
+	if SentryEyes.KIND[order[0]] == SentryEyes.KIND[was.back()]:
+		order.pop_front()                  # (never the same move twice running)
+	was.append_array(order)
+	order = was
+	_called = order.size()
+	_time_shots()
+
+
+## You died, or climbed out of its pit: nobody to blow at.
+func _away_for_good() -> bool:
+	if eyes.wind > 0.0 and enemy.player_alive() and absf(enemy.height_gap()) <= EnemyWander.BOSS_WAKE_GAP + 1.0:
+		return false
+	eyes.calm()
+	finish()
+	return true
 
 
 func _run() -> void:
@@ -122,15 +151,6 @@ func _run() -> void:
 	_t = 0.0
 	_called = order.size()                 # no call: you can see them coming
 	_first = SETTLE + WIND_STD
-
-
-func _deal_more() -> void:
-	var was := order.duplicate()
-	_deal(SHOTS)
-	was.append_array(order)
-	order = was
-	_called = order.size()
-	_time_shots()
 
 
 func _blow() -> void:
@@ -179,9 +199,10 @@ func _way_out() -> Vector3:
 	return best
 
 
-## You made it in: the wind drops and it gasps.
-func _drop_wind() -> void:
+## You made it in: it gasps, and for that long nothing but the wind comes at you.
+func _hold_fire() -> void:
 	phase = Phase.SPENT
+	_rested = true
 	_pt = 0.0
 	stop_cue()
 	enemy.winding = 0.0
@@ -189,7 +210,6 @@ func _drop_wind() -> void:
 	eyes.flare.fill(0.0)
 	enemy.play_anim("float", 1.0)
 	Sfx.play_at("eye_strain", enemy.center(), 2.0, 0.55)
-	eyes.calm()
 
 
 func _reach() -> float:
@@ -243,5 +263,3 @@ static func spray(e: Enemy, up: float, amount: int, speed: float, style: int, si
 func exit():
 	super.exit()
 	_stop_air()
-	if not _handed_on:
-		eyes.calm()

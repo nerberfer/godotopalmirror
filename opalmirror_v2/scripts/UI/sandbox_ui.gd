@@ -690,6 +690,19 @@ func _build_world() -> void:
 		close()
 		get_tree().call_group("Dungeon", "sandbox_boss_pit", "")))
 	go.add_child(_button("Start (new floor)", _reload))
+	var tr := _row(r, "Sandstone rooms")
+	for i in TestRooms.ROOMS.size():
+		var info: Dictionary = TestRooms.ROOMS[i]
+		var rb := _button(info.name, func():
+			close()
+			get_tree().call_group("Dungeon", "sandbox_test_room", i))
+		rb.mouse_entered.connect(func(): _popup.show_for(rb, "[b]%s[/b]\n%s. One of the rooms only Sandstone has: two of the five are on each of its floors. Here all five join up in order." % [info.name, info.idea]))
+		tr.add_child(rb)
+	var fb := _button("Put a fight in this room", func():
+		close()
+		get_tree().call_group("Dungeon", "sandbox_test_fight"))
+	fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]Put a fight in this room[/b]\nThree scarabs, a sentry and a burrower in the Sandstone room you are in. Press it again to start over."))
+	tr.add_child(fb)
 
 	r.add_child(_rule())
 	r.add_child(_label("These rebuild the sandbox.", Game.FONT_SMALL, C_DIM))
