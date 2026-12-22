@@ -5,6 +5,7 @@ extends SceneTree
 ## BOT_MISS=0.2: it fluffs that share of its dodges. BOT_GULP=0.7: the share of gulps it times right (else too early, or not at all).
 ## BOT_TIME: s before it gives up (default 200). BOT_SEED. BOT_HP: the boss's health. BOT_KEEP=1: the player's health is refilled.
 ## BOT_WEAPON=mace: a weapon to use. BOT_CLASS. BOT_LAZY=1: it only hits when the boss lies open.
+## BOT_REACT: s from the pull to its click (0.25).
 ## BOT_HITS=1: prints every hit it lands.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
@@ -163,7 +164,7 @@ func _play() -> void:
 		var head = _p.get_node("Head")
 		head.global_rotation.y = lerp_angle(head.global_rotation.y, atan2(-to.x, -to.z), 0.2)
 		_p.camera.rotation.x = lerpf(_p.camera.rotation.x, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.7, 0.5), 0.2)
-	if nm == "Gulp" and st.phase in [st.Phase.DART, st.Phase.REEL]:
+	if nm == "Gulp" and st.phase in [st.Phase.DART, st.Phase.HELD, st.Phase.REEL]:
 		_gulp(m, st)
 		return
 	_swung = false
@@ -226,7 +227,7 @@ func _gulp(m, st) -> void:
 		return
 	if _swung or _plan == 2:
 		return
-	if (_plan == 0 and st._open and _t - _caught > 0.35) or (_plan == 1 and _t - _caught > 0.02):
+	if (_plan == 0 and st._open and st._t > _env("BOT_REACT", 0.25)) or (_plan == 1 and st.phase == st.Phase.HELD and st._t > 0.8):
 		_swung = true
 		_log("   swings at %.2f m, %.2f s after it caught me, exposed %s, reach %.2f, %.1f m/s" % [_e.distance_to_player(), _t - _caught, st._open, st._reach, st._speed])
 		m.press()

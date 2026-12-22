@@ -19,6 +19,7 @@ const HANG_TURN := 0.35          # their tops over the fight (the rim is at RISE
 const HANG_LOW := 3.6
 const HANG_HIGH := 5.1
 const HANG_RING := 5.0          # over a platform, where its four chains come together
+const HANG_CHANCE := {"great": 0.7, "chasm": 0.7}      # how often a shared room gets some, where the vault can hold them
 const SIGNS := ["opal", "sun", "eye", "dunes", "scarab", "worm", "mirror", "gate", "blade", "moon", "jar", "sentry"]
 const EMBLEMS := ["queen", "eye", "mirror", "worm"]
 const SIGN_ROOMS := ["obelisk"]  # the rooms with signs on their walls (Drayton, Dec 22 2026: no others "for now")
@@ -125,7 +126,7 @@ static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring:
 			var top := c + Vector3(cos(a), 0, sin(a)) * HANG_R + Vector3.UP * (HANG_HIGH if high else HANG_LOW)
 			tops.append(top)
 			var has_chest: bool = high == 1 and pair == chest
-			_platform(b, s, top, w.randf() * TAU, spring, rise, has_chest)
+			_platform(b, top, w.randf() * TAU, c.y + _vault_y(s, _flat(top - c), up, spring, rise), has_chest)
 			if not high:
 				b.nospawn.append([_xz(top), 1.8])
 			if has_chest:
@@ -134,8 +135,8 @@ static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring:
 	return Vector3(cos(turn + PI * 0.5), 0, sin(turn + PI * 0.5))
 
 
-static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, spring: float, rise: float, still: bool) -> void:
-	var c: Vector3 = s.center
+## roof: how high the vault is over it (the world's y).
+static func _platform(b: RuinBuilder, top: Vector3, turn: float, roof: float, still: bool = false) -> void:
 	var p := HangingPlatform.new()
 	p.still = still
 	p.transform = Transform3D(Basis(Vector3.UP, turn), top)
@@ -157,10 +158,9 @@ static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, 
 		var step := eye.distance_to(ring) / n
 		for m in n:
 			links.append(Transform3D(Basis(side, up, side.cross(up)).scaled_local(Vector3(1, step, 1)), eye + up * step * (m + 1)))
-	var roof := _vault_y(s, top - Vector3(c.x, top.y, c.z), float(s.door_up), spring, rise)
-	b._kit_iron("brazier_anchor", Transform3D(Basis(), Vector3(top.x, c.y + roof, top.z)))
+	b._kit_iron("brazier_anchor", Transform3D(Basis(), Vector3(top.x, roof, top.z)))
 	var y := HANG_RING
-	while top.y + y < c.y + roof - 0.1:                     # whole metres of chain, up into the vault
+	while top.y + y < roof - 0.1:                     # whole metres of chain, up into the vault
 		y += 1.0
 		links.append(Transform3D(Basis(), Vector3.UP * y))
 	var mm := MultiMesh.new()
@@ -174,6 +174,117 @@ static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, 
 	mmi.material_override = b._iron_kit_mat()
 	p.chains.add_child(mmi)
 	b.solid.add_child(p)
+
+
+## Platforms in the shared rooms (Drayton: "incorporated in other rooms, but do it carefully ... add flow, verticality,
+## an decoration without being in weird spots or crowding the space ... useable for traversal and combat"). So only
+## where there's a level to jump from and height over the fight:
+##   great   two from the terrace out over the lower floor: over the fight, drop on it, or down onto a side gallery
+##   chasm   three beside the bridge, a second way over the drop, on a side without a ledge path
+## s.platforms: their tops. s.hang_routes: [where you start, the gap you jump, the top you land on] (tests jump them).
+static func hang_shared(b: RuinBuilder, s: Dictionary) -> void:
+	if not HANG_CHANCE.has(String(s.kind)):
+		return
+	var rail: Array = s.get("hang_rail", [])        # (the railing where you'd jump from, left out so far)
+	var spots := _hang_spots(b, s)
+	var c: Vector3 = s.center
+	var spring: float = float(s.height) * 0.62
+	if spots.any(func(p: Vector3): return _under_hole(b, s, p)):
+		spots = []
+	if spots.is_empty():
+		for xf: Transform3D in rail:
+			b._kit("balustrade", xf)
+		return
+	var ac := _dir(s, 0.0).cross(Vector3.UP)
+	for p: Vector3 in spots:
+		_platform(b, p, _hang_rng(b).randf() * TAU + p.x, c.y + spring + _barrel_y(float(s.width), (p - c).dot(ac)))
+		b.nospawn.append([_xz(p), 2.2])
+		if s.kind == "great":
+			b._claim(p, 1.6)
+	s["platforms"] = spots
+	var ax := _dir(s, 0.0)
+	if s.kind == "great":
+		var first: Vector3 = spots[0]
+		var edge: Vector3 = c + ax * (float(s.length) * 0.5 - float(s.tier_depth) + 2.0) + ac * (first - c).dot(ac) + Vector3.UP * float(s.tier_h)
+		s["hang_routes"] = [[edge, 2.7, spots[0]], [spots[0], 3.76, spots[1]]]
+		# a fire beside them, or they're black shapes in the dark (the hall's own hang far up in its vault)
+		var v := -signf((spots[1] - c).dot(ac)) * 2.0
+		var fire: Vector3 = c + ax * ((spots[0] + spots[1]) * 0.5 - c).dot(ax) + ac * v
+		if not _under_hole(b, s, fire):
+			var apex := spring + _barrel_y(float(s.width), v)
+			b.braziers.append([fire + Vector3.UP * apex, apex - 8.0, b._group, true])
+	else:
+		var way := []
+		for e: float in [-1.0, 1.0]:
+			var on: Array = spots if e < 0.0 else [spots[2], spots[1], spots[0]]
+			var lip: Vector3 = c + ax * e * (float(s.gap) * 0.5 + 2.5) + ac * ((spots[0] as Vector3) - c).dot(ac)
+			way.append_array([[lip, 3.65, on[0]], [on[0], 3.65, on[1]]])
+		s["hang_routes"] = way
+
+
+static func _hang_rng(b: RuinBuilder) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()            # (its own, so floors keep their layout)
+	r.seed = hash([b.g.rng.seed, b._group, "hang"])
+	return r
+
+
+## Where a shared room's platforms go, or [] if it gets none. The same answer however often it's asked.
+static func _hang_spots(b: RuinBuilder, s: Dictionary) -> Array:
+	var r := _hang_rng(b)
+	if r.randf() > float(HANG_CHANCE[String(s.kind)]):
+		return []
+	var c: Vector3 = s.center
+	var ax := _dir(s, 0.0)
+	var ac := ax.cross(Vector3.UP)
+	var sd := 1.0 if r.randf() < 0.5 else -1.0
+	if s.kind == "great":
+		var split := float(s.length) * 0.5 - float(s.tier_depth)
+		var v := [0.0, 3.2] if String(s.stairs) == "twin" else [4.9, 1.7]      # (clear of the stairs, and of the piers)
+		if s.has("bite") and absf(float(s.bite) - sd * float(v[0])) < 3.7:                    # (not where its edge has broken away)
+			sd = -sd
+			if absf(float(s.bite) - sd * float(v[0])) < 3.7:
+				return []
+		return [c + ax * (split - 4.25) + ac * sd * float(v[0]) + Vector3.UP * 4.2,
+				c + ax * (split - 10.25) + ac * sd * float(v[1]) + Vector3.UP * 5.6]
+	var ledges: Dictionary = s.get("chasm_ledges", {})
+	if ledges.has(sd):
+		sd = -sd
+	if ledges.has(sd):
+		return []
+	var v := (float(s.width) * 0.5 + 2.0) * 0.5
+	return [c - ax * 6.8 + ac * sd * v + Vector3.UP * 0.9, c + ac * sd * (v + 0.5) + Vector3.UP * 1.8, c + ax * 6.8 + ac * sd * v + Vector3.UP * 0.9]
+
+
+## Would the railing at `at` on the chasm's edge stand where you jump to a platform?
+static func hang_gate(b: RuinBuilder, s: Dictionary, at: Vector3) -> bool:
+	var spots := _hang_spots(b, s)
+	var ac := _dir(s, 0.0).cross(Vector3.UP)
+	return not spots.is_empty() and absf((at - (spots[0] as Vector3)).dot(ac)) < 1.9
+
+
+## Has the vault over `p` come down, so there's nothing to hang from? (Its ribs still stand.)
+static func _under_hole(b: RuinBuilder, s: Dictionary, p: Vector3) -> bool:
+	var L: float = s.length
+	var bay := L / ceilf(L / 4.2)
+	var u := (p - Vector3(s.center)).dot(_dir(s, 0.0)) + L * 0.5
+	return b._hang_broken_for(s.center).has(int(u / bay)) and absf(u - roundf(u / bay) * bay) > 0.3
+
+
+## How far a barrel vault W wide rises over its springing, `v` from its middle.
+static func _barrel_y(W: float, v: float) -> float:
+	var lo := 0.0
+	var hi := 0.5
+	for k in 20:
+		var mid := (lo + hi) * 0.5
+		if RuinBuilder.arch_pt(mid, W).x < -absf(v):
+			lo = mid
+		else:
+			hi = mid
+	return RuinBuilder.arch_pt(lo, W).y
+
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0, v.z)
 
 
 static func _part(b: RuinBuilder, piece: String, mat: Material) -> MeshInstance3D:
@@ -288,6 +399,22 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 		_stair(b, Vector3(c.x, low, c.z) + o * edge, o, 3.6)
 		b.nospawn.append([_xz(c + o * (edge + 1.0)), 2.0])
 		b._claim(c + o * (edge + 3.0), 3.0)
+	# two platforms over the moat, a jump and a pull-up from the island: height over the fight, and a step on the way out
+	s["platforms"] = []
+	s["hang_routes"] = []
+	var hung: Array = []
+	for k in 2:
+		var a := _free_angle(b, taken, hung, 1.9)      # (on different sides of the island)
+		if _angle_gap(a, taken) < 0.42 or _angle_gap(a, hung) < 1.9:
+			break
+		taken.append(a)
+		hung.append(a)
+		var o := Vector3(cos(a), 0, sin(a))
+		var top := c + o * 10.7 + Vector3.UP * 1.5
+		_platform(b, top, b._wear.randf() * TAU, c.y + _vault_y(s, o * 10.7, 0.0, 6.0, 4.5))
+		b.nospawn.append([_xz(top), 2.2])
+		s.platforms.append(top)
+		s.hang_routes.append([c + o * 4.5, 1.9, top])
 	for k in 3:
 		var a := _free_angle(b, taken)
 		if _angle_gap(a, taken) < 0.42:            # (a stone is 2.8 m across, 11 m out)
@@ -329,7 +456,7 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 	b._floor_poly(s.poly, c.y)
 	var fires: Array = []                           # between the fallen lengths, to light the carving
 	for k in 4:
-		fires.append(_dir(s, k * 0.25 + 0.125) * 8.0)
+		fires.append(_dir(s, k * 0.25 + 0.125) * 5.9)
 	_shell(b, s, 0.0, 9.0, 5.0, 0.0, 6.2, fires)
 	# the stone, broken off at a slant: nearly plumb, so you can kick off it
 	var turn := -float(s.angle)
@@ -357,6 +484,25 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 		_drift(b, at + along * 2.6 * e + out * 1.6, 1.9, 0.4)
 		if piece != "obelisk_tip" and not b.chest_spots.has(b._group):
 			b.chest_spots[b._group] = at + Vector3.UP * BLOCK_TOP
+	# two platforms at opposite corners, a jump up from the blocks either side: with them you can go all the way round
+	# over the fight. They hang on the pair of corners further from the doorways.
+	var gap := func(k: int) -> float:
+		var least := INF
+		for d in s.doors:
+			for e: float in [0.125, 0.625]:
+				least = minf(least, absf(_dir(s, k * 0.25 + e).signed_angle_to(_flat(Vector3(d.pos) - c), Vector3.UP)))
+		return least
+	var first := 0 if gap.call(0) > gap.call(1) else 1
+	s["platforms"] = []
+	s["hang_routes"] = []
+	for k: int in [first, first + 2]:
+		var o := _dir(s, k * 0.25 + 0.125)
+		var top := c + o * 10.5 + Vector3.UP * (BLOCK_TOP + 1.2)
+		_platform(b, top, w.randf() * TAU, c.y + _vault_y(s, o * 10.5, 0.0, 9.0, 5.0))
+		b.nospawn.append([_xz(top), 2.2])
+		s.platforms.append(top)
+		for q in 2:
+			s.hang_routes.append([c + _dir(s, (k + q) * 0.25) * 8.35 + Vector3.UP * BLOCK_TOP, 3.5, top])
 	for k in (s.poly as PackedVector2Array).size():
 		_wall_column(b, s, k, 0.0, 9.0, true)
 
@@ -365,18 +511,35 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
 	b._kit_of(piece, xf, "MONOLITH")
 	var faces: PackedVector3Array = b._faces[piece]
-	var points := {}                                # its outermost corners are enough to stand on and kick off
-	for i in 160:
-		var y := 1.0 - 2.0 * (i + 0.5) / 160.0
-		var dir := Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
-		var best := faces[0]
+	# what you stand on and kick off: its outermost corners, a slab of it at a time, so its broken ends are where they look
+	var box := AABB(faces[0], Vector3.ZERO)
+	for v in faces:
+		box = box.expand(v)
+	var ax := box.get_longest_axis_index()
+	var n := ceili(box.size[ax] / 1.3)
+	for k in n:
+		var lo := box.position[ax] + box.size[ax] * k / n - 0.12
+		var hi := box.position[ax] + box.size[ax] * (k + 1) / n + 0.12
+		var slab := PackedVector3Array()
 		for v in faces:
-			if v.dot(dir) > best.dot(dir):
-				best = v
-		points[best.snapped(Vector3.ONE * 0.01)] = true
-	var sh := ConvexPolygonShape3D.new()
-	sh.points = PackedVector3Array(points.keys())
-	b._bodies.append([sh, xf, piece])
+			if v[ax] > lo and v[ax] < hi:
+				slab.append(v)
+		if slab.is_empty():
+			continue
+		var points := {}
+		for i in 90:
+			var y := 1.0 - 2.0 * (i + 0.5) / 90.0
+			var dir := Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
+			var best := slab[0]
+			for v in slab:
+				if v.dot(dir) > best.dot(dir):
+					best = v
+			points[best.snapped(Vector3.ONE * 0.01)] = true
+		if points.size() < 4:
+			continue
+		var sh := ConvexPolygonShape3D.new()
+		sh.points = PackedVector3Array(points.keys())
+		b._bodies.append([sh, xf, piece])
 
 
 static func _crossing(b: RuinBuilder, s: Dictionary) -> void:
@@ -838,14 +1001,15 @@ static func _dir(s: Dictionary, turn: float) -> Vector3:
 
 
 ## The direction furthest from all of `taken` (angles), with a little of the room's own chance in it.
-static func _free_angle(b: RuinBuilder, taken: Array) -> float:
+## far: directions to stay at least `apart` from.
+static func _free_angle(b: RuinBuilder, taken: Array, far: Array = [], apart: float = 0.0) -> float:
 	var best := 0.0
 	var best_gap := -1.0
 	var a0 := b._wear.randf() * TAU
 	for k in 48:
 		var a := a0 + TAU * k / 48.0
 		var gap := _angle_gap(a, taken)
-		if gap > best_gap:
+		if gap > best_gap and _angle_gap(a, far) >= apart:
 			best_gap = gap
 			best = a
 	return best
