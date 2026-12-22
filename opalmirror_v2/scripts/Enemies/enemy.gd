@@ -468,7 +468,7 @@ func _group_clear(land: float) -> bool:
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_burrow": "burrow",
-	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
+	"ab_spore": "spore_puff", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:

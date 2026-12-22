@@ -133,6 +133,11 @@ const SOUNDS := {
 	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -10.0, 0.03],     # the glint where it will reappear
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
+	# the Sand Sentry (make_enemy_sfx.py): its eye spitting the bolt, the arc let go, stone and throat when hurt, its death
+	"sentry_spit": [[F + "enemy/sentry_spit.wav"], -4.0, 0.06],
+	"sentry_gaze": [[F + "enemy/sentry_gaze.wav"], -3.0, 0.04],
+	"sentry_hurt": [[F + "enemy/sentry_hurt_0.wav", F + "enemy/sentry_hurt_1.wav", F + "enemy/sentry_hurt_2.wav"], -7.0, 0.06],
+	"sentry_death": [[F + "enemy/sentry_death.wav"], -3.0, 0.04],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
@@ -325,7 +330,7 @@ func _duck(sname: String) -> float:
 ## An enemy's body sounds (footfalls, growls): not cues, so no music dip, and dropped rather than heard
 ## everywhere when every 3D player is busy.
 const AMBIENT := ["opal_step", "opal_knuckle", "opal_growl"]
-const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death"]
+const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death", "sentry_hurt", "sentry_death"]
 
 
 ## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.

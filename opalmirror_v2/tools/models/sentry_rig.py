@@ -3,6 +3,7 @@ import math
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 
 import numpy as np
 
@@ -28,6 +29,51 @@ def shift(m, by):
     return m
 
 
+# ---------------------------------------------------------------- the pieces each block breaks into when it dies
+
+PIECES = {'BlockTop': 20, 'BlockLeft': 11, 'BlockRight': 10, 'BlockBack': 9, 'BlockLow': 11, 'BlockHeel': 10}
+BITS = {}                                                      # piece name -> (its block, its middle from the block's, its radius)
+
+
+def bits(nm, mesh, inside):
+    """A block's own triangles shared out between pieces, each closed by a wedge running in to the block's heart, closed by a blunt wedge toward the block's heart, so The game hides them (EnemyModel, `Bit*`) and swaps them in for the block at death."""
+    tris = [(mat, k) for mat, g in mesh.groups.items() for k in range(0, len(g[0]), 3)]
+    mid = np.array([np.mean(mesh.groups[m][0][k:k + 3], axis=0) for m, k in tris])
+    rng = np.random.default_rng(sum(map(ord, nm)))
+    n = PIECES[nm]
+    seeds = [mid[rng.integers(len(mid))]]
+    while len(seeds) < n:                                      # spread the pieces over the block, unevenly
+        far = np.min([np.linalg.norm(mid - q, axis=1) for q in seeds], axis=0)
+        seeds.append(mid[rng.choice(len(mid), p=far ** 2 / (far ** 2).sum())])
+    near = np.argmin([np.linalg.norm(mid - q, axis=1) for q in seeds], axis=0)
+    out = []
+    for b in range(n):
+        own = [tris[i] for i in np.nonzero(near == b)[0]]
+        if len(own) < 6:
+            continue
+        c = mid[near == b].mean(0) * 0.8
+        m = Mesh(f'Bit{nm[5:]}{b}', smooth=True)
+        edges = {}
+        for mat, k in own:
+            g = mesh.groups[mat]
+            q = [np.asarray(p) - c for p in g[0][k:k + 3]]
+            m.tri(mat, *q, *g[1][k:k + 3])
+            for x, y in ((0, 1), (1, 2), (2, 0)):
+                kx, ky = tuple(np.round(q[x], 4)), tuple(np.round(q[y], 4))
+                if (ky, kx) in edges:
+                    del edges[(ky, kx)]
+                else:
+                    edges[(kx, ky)] = (q[x], q[y])
+        heart = -c * 0.5                                       # part of the way to the block's middle: chunky, not a spike
+        side = np.cross(c, (0.3, 1.0, 0.2)); side /= np.linalg.norm(side)
+        flat = np.stack([side, np.cross(c / np.linalg.norm(c), side)], 1) * 2.4        # its broken face, seen square on
+        for x, y in edges.values():
+            m.tri(inside, y, x, heart, *[tuple(q @ flat) for q in (y, x, heart)])
+        BITS[m.name] = (nm, c, float(np.linalg.norm(mid[near == b] - mid[near == b].mean(0), axis=1).max()))
+        out.append(Node(m.name, m, t=tuple(c)))
+    return out
+
+
 def bind(pos):
     """The storeys a point of the flesh follows, by its height."""
     y = np.asarray(pos)[:, 1]
@@ -48,6 +94,7 @@ def build():
     blood = Material('sentry_blood', to_img(paint_noise(8, 8, ['#c4221c', '#b01a1a', '#d8301f'], [60, 25, 15], 5, cluster=2)),
                      rough=0.15, emissive=(0.16, 0.16, 0.16), emissive_tex=True)
     poolm = Material('sentry_pool', to_img(paint_noise(32, 32, ['#5a1218', '#7a1a1c', '#3a0c14', '#9a2622'], [42, 28, 20, 10], 52, cluster=2)), rough=0.25)
+    inside = Material('sentry_inside', to_img(paint_noise(24, 24, ['#5c3c46', '#74494c', '#40283a', '#8e2c2a'], [42, 28, 20, 10], 77, cluster=2)), rough=0.9)
     root = Node('SandSentry')
     root.add(Node('Rubble', parts['Rubble'][0]), Node('Pool', sb.pool(poolm)))
     core = root.add(Node('Core'))
@@ -70,7 +117,11 @@ def build():
                 m, s = parts[nm]
                 if nm == 'BlockTop':
                     sb.tears(m, blood, s, 'Eye0', rng, 0.62, 5)
-                joints[j].add(Node(nm, shift(m, c), t=tuple(c - where[j])))
+                shift(m, c)
+                joints[j].add(Node(nm, m, t=tuple(c - where[j])))
+                for b in bits(nm, m, inside):
+                    b.t = b.t + c - where[j]
+                    joints[j].add(b)
                 continue
             c, r, (yaw, up), _, (a, b) = sb.EYES[nm]
             i = nm[-1]
@@ -285,25 +336,80 @@ def start_turn(start, k):
     return m
 
 
-def dying(flesh, falls, shut_at):
-    """A death clip: `flesh(t)` poses the storeys, the blocks fall free of them, the eyes gutter and close."""
+def landing(nm, start, push, lie):
+    """How long a block falls."""
+    floor = float(np.abs(turned(lie)[1, :3]) @ (np.array(sb.BLOCKS[nm][1]) / 2)) * 0.9
+    return (push[1] + math.sqrt(push[1] ** 2 + 2 * G * max(start[1, 3] - floor, 0.01))) / G
+
+
+def loose(start, t0, v, spin, rest, t):
+    """One piece flying free: falls, hops once, skids and stops turning."""
+    u, p0 = t - t0, start[:3, 3]
+    fall = (v[1] + math.sqrt(v[1] ** 2 + 2 * G * max(p0[1] - rest, 0.001))) / G
+    if u < fall:
+        y, along = p0[1] + v[1] * u - G * u * u / 2, u
+    else:
+        w, hop = u - fall, 0.25 * math.sqrt(2 * G * max(p0[1] - rest, 0.001))
+        y, along = rest + max(hop * w - G * w * w / 2, 0.0), fall + 0.14 * (1 - math.exp(-w / 0.14))
+    m = turned(tuple(np.array(spin) * along)) @ start
+    m[:3, 3] = (p0[0] + v[0] * along, y, p0[2] + v[2] * along)
+    return m
+
+
+def dying(flesh, falls, shut_at, burst=False):
+    """A death clip: `flesh(t)` poses the storeys. Pieces shake loose from each block and drop, then what is left of it
+    comes away whole and smashes on the floor (`burst`: every block blows apart where it stands). The eyes gutter and close."""
+    storeys = lru_cache(None)(lambda t: chain(flesh(t)))
+    seats = {nm: (next(k for k, v in CARRY.items() if nm in v), np.array(sb.BLOCKS[nm][0])) for nm in falls}
+
+    def seated(nm, t):
+        j, c = seats[nm]
+        return storeys(t)[j] @ T(*(c - (0, JOINTS[j], 0)))
+    ends = {nm: t0 + landing(nm, seated(nm, t0), push, lie) for nm, (t0, push, lie) in falls.items()}
+
+    @lru_cache(None)
+    def block(nm, t):
+        t0, push, lie = falls[nm]
+        return seated(nm, t) if t <= t0 else tumble(nm, seated(nm, t0), t0, push, lie, t)
+
+    def plan(name, nm, c, r):
+        """When a piece leaves its block, how fast, how it spins."""
+        g = np.random.default_rng(sum(map(ord, name)) * 7 + burst)
+        t0, push, _ = falls[nm]
+        out = np.array(c) / (np.linalg.norm(c) or 1.0)
+        if burst:
+            go = t0 + g.uniform(0, 0.05)
+            v = np.array(push) * g.uniform(0.6, 1.2) + out * g.uniform(0.6, 1.8)
+        elif g.random() < 0.35 and name != 'Socket0':
+            go = g.uniform(0.15, 0.95) * ends[nm] - 0.05        # an early one: shaken off the standing tower
+            go = min(max(go, 0.1), max(t0 - 0.02, 0.1))
+            v = out * g.uniform(0.3, 0.8)
+        else:
+            go = ends[nm] + g.uniform(0, 0.03)
+            v = np.array(push) * 0.5 + block(nm, go)[:3, :3] @ out * g.uniform(0.7, 1.7) + (0, g.uniform(0.3, 1.1), 0)
+        return go, v, g.uniform(-420, 420, 3), max(r * g.uniform(0.35, 0.55), 0.03)
+    plans = {}
+
     def fn(t):
         out = flesh(t)
-        ms = chain(out)
-        for nm, (t0, push, lie) in falls.items():
-            if t <= t0:
-                continue
-            j = next(k for k, v in CARRY.items() if nm in v)
-            c = np.array(sb.BLOCKS[nm][0])
-            seat = T(*(c - (0, JOINTS[j], 0)))
-            m = tumble(nm, chain(flesh(t0))[j] @ seat, t0, push, lie, t)
-            riders = [(nm, np.eye(4))]
-            if nm == 'BlockTop':                                    # its eye goes with it
-                e, _, (yaw, up), _, _ = sb.EYES['Eye0']
-                riders.append(('Socket0', T(*(np.array(e) - c)) @ Ry(yaw) @ Rx(-up)))
-            for name, on in riders:
-                loc = np.linalg.inv(ms[j]) @ m @ on
-                out[name] = {'T': tuple(loc[:3, 3]), 'Q': tuple(mat_to_quat(loc[:3, :3]))}
+        ms = storeys(t)
+        e, r0, (yaw, up), _, _ = sb.EYES['Eye0']
+        eye = (np.array(e) - sb.BLOCKS['BlockTop'][0])
+        riders = {**BITS, 'Socket0': ('BlockTop', eye, r0 * 1.7)}
+        for name, (nm, c, r) in riders.items():
+            if name not in plans:
+                plans[name] = plan(name, nm, c, r)
+            go, v, spin, rest = plans[name]
+            on = T(*c) @ (Ry(yaw) @ Rx(-up) if name == 'Socket0' else np.eye(4))
+            if t <= go:
+                m = block(nm, t) @ on
+                if name != 'Socket0':
+                    k = smooth((t - go + 0.25) / 0.25) * 0.012       # it trembles before it goes
+                    m = T(k * math.sin(t * 90 + r * 50), k * math.sin(t * 77 + r * 90), 0) @ m
+            else:
+                m = loose(block(nm, go) @ on, go, v, spin if name != 'Socket0' else (90, 0, 25), rest, t)
+            loc = np.linalg.inv(ms[seats[nm][0]]) @ m
+            out[name] = {'T': tuple(loc[:3, 3]), 'Q': tuple(mat_to_quat(loc[:3, :3]))}
         for n, i in enumerate('32410'):
             s = shut_at + 0.13 * n
             lids(out, i, -bump(t, 0.08, 0.2) + 0.5 * bump(t, s - 0.25, 0.09) + 0.92 * smooth((t - s) / 0.22))
@@ -334,7 +440,7 @@ def thrown_back(t):                # a heavy kill: snapped backwards off its foo
 
 
 CLIPS = [('idle', 6.0, idle), ('charge_bolt', 1.2, charge_bolt), ('laser', 1.8, laser), ('shockwave', 1.1, shockwave), ('stunned', 2.0, stunned),
-         ('die', 2.6, dying(fold_up, FALLS, 0.75)), ('die_heavy', 1.4, dying(thrown_back, FALLS_HEAVY, 0.4))]
+         ('die', 2.6, dying(fold_up, FALLS, 0.75)), ('die_heavy', 1.4, dying(thrown_back, FALLS_HEAVY, 0.4, True))]
 
 
 def main():

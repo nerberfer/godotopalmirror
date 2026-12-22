@@ -19,6 +19,11 @@ class_name AbShoot
 ## Wind-up sound (the Sand Sentry's bolt: sentry_bolt_charge, as long as its wind-up).
 @export var cue: AudioStream
 
+## The part of the 3D model it leaves from (the Sand Sentry's top eye); empty: the enemy's middle.
+@export var from_part := ""
+## Sound as it fires.
+@export var fire_sound := ""
+
 var _t := 0.0
 var _fired := false
 
@@ -46,6 +51,10 @@ func _fire() -> void:
 	if not enemy.player_alive() or projectile == null:
 		return
 	var from := enemy.center() + enemy.direction_to_player() * 0.5
+	if from_part != "" and enemy.model:
+		from = enemy.model.part_point(from_part, enemy.center()) + enemy.direction_to_player() * 0.25
+	if fire_sound != "":
+		Sfx.play_at(fire_sound, from)
 	var aim: Vector3 = (enemy.player.global_position + Vector3.UP * aim_offset - from).normalized()
 	for i in count:
 		var a := 0.0

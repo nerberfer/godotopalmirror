@@ -21,6 +21,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                off as the bolt fires.
   sentry_beam_charge  the Sand Sentry's beam wind-up (1.6 s): a low hum that swells and brightens
                with the eye's glow, a fast tremolo in the last third, cut as the arc releases.
+  sentry_spit  the bolt leaving its eye (0.45 s; Dec 21 2026): a wet pop and a hot rush falling away.
+  sentry_gaze  the arc let go (0.9 s): a crack as the lids fly open, then a searing roar that sinks as it spreads.
+  sentry_hurt_0..2  hit (0.4 s): a crack of stone over a short groan from deep in the tower.
+  sentry_death  its death (2.2 s, sentry_rig.py's `die`): a long groan sinking, then blocks smashing one after another.
   spore_web  the Spore Puffer's web, spit and spun (2.4 s, SporeWeb's timeline; Drayton, Dec 20 2026): a
                gurgle swelling, three wet pops as the pods leave the mouth, a silky whirr of plucks while
                the tentacles spin it, a creaking draw-back to the kick.
@@ -824,6 +828,74 @@ def gate_open(length: float = 2.9) -> np.ndarray:
     return x * np.clip((length - t) / 0.1, 0, 1)
 
 
+def _sweep(f):
+    return np.sin(2 * np.pi * np.cumsum(f) / SR)
+
+
+def _throat(f, rng):
+    """A stony groan: a rough low buzz whose pitch wavers, through a dull filter."""
+    f = f * (1 + 0.03 * np.interp(np.arange(f.size), np.linspace(0, f.size, 24), rng.uniform(-1, 1, 24)))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.sin(k * ph + k) / k ** 0.8 for k in range(1, 9)) * (0.7 + 0.3 * np.sin(ph / 2))
+    return _soft(np.tanh(1.5 * x), 750)
+
+
+def _smash(x, at, amp, f, rng):
+    """A block landing: a thud, a crunch, then clattering bits."""
+    i = int(at * SR)
+    u = np.arange(x.size - i) / SR
+    x[i:] += amp * (np.sin(2 * np.pi * (f * u - f * 0.6 * u * u)) * np.exp(-u * 16)
+                    + 1.3 * _band(rng.standard_normal(u.size), 0.22, 0.02) * np.exp(-u * 22))
+    for _ in range(5):
+        j = i + int(rng.uniform(0.05, 0.4) * SR)
+        if j < x.size - 400:
+            w = np.arange(x.size - j) / SR
+            x[j:] += amp * 0.25 * np.sin(2 * np.pi * rng.uniform(260, 620) * w) * np.exp(-w * 90)
+
+
+def sentry_spit(length: float = 0.45) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(71)
+    pop = _sweep(170 + 520 * np.exp(-t * 45)) * np.exp(-t * 26)
+    rush = _band(rng.standard_normal(t.size), 0.08 + 0.3 * np.exp(-t * 9), 0.02) * np.minimum(1, t / 0.012) * np.exp(-t * 8)
+    return _soft((pop + 1.6 * rush) * np.minimum(1, (length - t) / 0.04), 4000)
+
+
+def sentry_gaze(length: float = 0.9) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(72)
+    crack = _band(rng.standard_normal(t.size), 0.4, 0.05) * np.exp(-t * 55) * 1.6
+    f = 95 + 170 * np.exp(-t * 4)
+    roar = np.tanh(2 * (_sweep(f) + 0.6 * _sweep(f * 1.507))) * 0.6
+    sear = _band(rng.standard_normal(t.size), 0.05 + 0.25 * np.exp(-t * 3), 0.015) * (0.8 + 0.2 * np.sin(2 * np.pi * 23 * t))
+    return _soft(crack + (roar + 1.5 * sear) * np.minimum(1, t / 0.015) * np.exp(-t * 3.2) * np.minimum(1, (length - t) / 0.1), 3600)
+
+
+def sentry_hurt(variant: int = 0, length: float = 0.4) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(73 + variant)
+    groan = _throat((88, 74, 101)[variant] - 40 * t, rng) * np.minimum(1, t / 0.03) * np.exp(-t * 7)
+    x = groan / np.abs(groan).max()
+    _smash(x, 0.0, 0.7, (150, 125, 170)[variant], rng)
+    return x * np.minimum(1, (length - t) / 0.05)
+
+
+def sentry_death(length: float = 2.2) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(79)
+    groan = _throat(96 - 34 * np.clip(t / 1.3, 0, 1), rng) * np.minimum(1, t / 0.06) * np.clip((1.5 - t) / 0.7, 0, 1)
+    x = groan / np.abs(groan).max() * 0.8
+    for at, amp, f in LANDINGS:
+        _smash(x, at, amp, f, rng)
+    return x * np.minimum(1, (length - t) / 0.2)
+
+
+# when the blocks land in `die` (sentry_rig.py: FALLS plus `landing`), how loud, how deep
+LANDINGS = ((0.26, 0.5, 120), (0.77, 0.7, 105), (1.0, 0.6, 115), (1.1, 1.0, 62))
+SENTRY = ("sentry_spit", "sentry_gaze", "sentry_hurt_0", "sentry_hurt_1", "sentry_hurt_2", "sentry_death")
+sentry_hurt_0, sentry_hurt_1, sentry_hurt_2 = (lambda: sentry_hurt(0)), (lambda: sentry_hurt(1)), (lambda: sentry_hurt(2))
+
+
 TOAD = ("toad_slurp", "toad_tongue", "toad_spring", "toad_croak", "toad_swish", "toad_leap")
 
 
@@ -845,7 +917,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     _write("scarab_buzz", scarab_buzz())
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + TOAD + WISP + GEO:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + TOAD + WISP + GEO + SENTRY:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
