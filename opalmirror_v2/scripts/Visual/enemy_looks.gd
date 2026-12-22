@@ -307,8 +307,8 @@ func thaw() -> void:
 	FX.debris(e.get_parent(), e.center(), C_ICE, 16, 2.6, 0.11, -9.0, 0.6)
 
 
-## A thin thread of blood from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
-static func drain(parent: Node, from: Vector3, to: Vector3, n: int = 8) -> void:
+## A thin thread of `col` from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
+static func drain(parent: Node, from: Vector3, to: Vector3, col: Color, n: int = 8) -> void:
 	var d := to - from
 	var p := CPUParticles3D.new()
 	FX.shape(p, FX.PUFF, 0.05)
@@ -321,7 +321,7 @@ static func drain(parent: Node, from: Vector3, to: Vector3, n: int = 8) -> void:
 	p.initial_velocity_min = d.length() / 0.5
 	p.initial_velocity_max = d.length() / 0.42
 	p.gravity = Vector3.ZERO
-	p.color = C_BLOOD
+	p.color = col
 	parent.add_child(p)
 	p.global_position = from
 	p.emitting = true
@@ -333,16 +333,16 @@ static func drain(parent: Node, from: Vector3, to: Vector3, n: int = 8) -> void:
 func _counts(st: EnemyStatus) -> void:
 	var parts: Array = []
 	if st.poisoned() and st.poison_stacks >= COUNT_FROM:
-		parts.append(["poison", str(st.poison_stacks), Color(0.75, 0.97, 0.5)])
+		parts.append(["Poison %d" % st.poison_stacks, Color(0.75, 0.97, 0.5)])
 	if st.chilled() and st.chill_build >= COUNT_FROM:
-		parts.append(["chill", str(st.chill_build), Color(0.88, 0.96, 1.0)])
+		parts.append(["Chill %d" % st.chill_build, Color(0.88, 0.96, 1.0)])
 	if st.burning() and st.burn_count() >= COUNT_FROM:
-		parts.append(["burn", str(st.burn_count()), Color(1.0, 0.82, 0.4)])
+		parts.append(["Burn %d" % st.burn_count(), Color(1.0, 0.82, 0.4)])
 	if _tag == null:
 		if parts.is_empty():
 			return
 		_tag = EnemyTag.new()
-		_tag.font_size = 11
+		_tag.font_size = 9
 		_tag.full_size_at = 6.0
 		_tag.show_within = 16.0
 		add_child(_tag)
@@ -385,6 +385,8 @@ func _build() -> void:
 	_skin.set_shader_parameter("side", fwd.cross(Vector3.UP).normalized())
 	_skin.set_shader_parameter("mid", _rest.get_center().dot(fwd.cross(Vector3.UP).normalized()))
 	_skin.set_shader_parameter("red_body", model.red_body)
+	var pink := EnemyStatus.C_SIPHON
+	_skin.set_shader_parameter("siphon_color", Vector3(pink.r, pink.g, pink.b))
 
 
 func _fit(m: ShaderMaterial) -> void:
