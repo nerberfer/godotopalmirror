@@ -1,5 +1,5 @@
 extends Area3D
-## A weapon part lying on the floor, with a light beam in its rarity colour.
+## A part lying on the floor as its 3D model (WareModel), slowly turning, with a light beam in its rarity colour.
 ## Walk over it to put it in your bag (Tab to open).
 
 var item: Dictionary = {}
@@ -7,7 +7,10 @@ var item: Dictionary = {}
 var _t := 0.0
 var _cooldown := 0.0
 
-@onready var icon: Sprite3D = $Icon
+const WareModel := preload("res://scripts/World/ware_model.gd")
+const SPIN := 0.9              # rad/s
+
+var icon: Node3D
 @onready var beam: MeshInstance3D = $Beam
 var label: ReadableLabel        # the name, drawn on the HUD overlay in the UI font
 var tags: ReadableLabel         # its themes under the name ("Burn · Precision"), if any
@@ -23,7 +26,11 @@ func _ready() -> void:
 	if item.is_empty():
 		item = ItemDB.roll_part(Game.floor_num)
 	var col := ItemDB.rarity_color(item)
-	icon.texture = load(ItemDB.icon_path(item))
+	icon = WareModel.loose(item.kind, item.type)
+	if item.get("rusted", false):
+		WareModel.tint(icon, ItemDB.RUST_TINT)
+	icon.rotation.y = randf() * TAU
+	add_child(icon)
 	label.text = ItemDB.item_name(item)
 	label.color = col
 	var th := ItemDB.sorted_themes(ItemDB.item_themes(item))
@@ -60,6 +67,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_cooldown -= delta
 	icon.position.y = 0.45 + sin(_t * 2.5) * 0.07
+	icon.rotation.y += SPIN * delta
 	# show the name only when the player is near
 	var p := get_tree().get_first_node_in_group("Player") as Node3D
 	label.visible = p != null and p.global_position.distance_to(global_position) < 5.0

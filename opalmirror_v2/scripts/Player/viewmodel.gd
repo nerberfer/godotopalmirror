@@ -176,6 +176,10 @@ func _ready() -> void:
 		_off.w3d = _w3d
 		_w3d.add_child(_off)
 		_off.set_class(Game.player_class)
+	_flask = Flask3D.new()
+	_flask.w3d = _w3d
+	_flask.visible = false
+	_w3d.add_child(_flask)
 	_w3d_rect = TextureRect.new()
 	_w3d_rect.texture = _w3d.get_texture()
 	_w3d_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -459,7 +463,6 @@ func _update_3d() -> void:
 	_w3d_rect.position = Vector2.ZERO
 	_w3d_rect.size = real / k
 	_w3d_rect.modulate = _weapon.modulate
-	_w3d_rect.visible = not _flask_hide
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
@@ -517,14 +520,12 @@ func _update_3d() -> void:
 
 
 # ---------------- flask (Q) ----------------
-var _flask: Node2D
-var _flask_spr: Sprite2D
-var _flask_type := ""
+const Flask3D := preload("res://scripts/Player/flask_3d.gd")
+var _flask: Flask3D
 var _flask_up := false
 var _flask_k := 0.0             # 0 = put away, 1 = raised
-var _flask_hide := false        # flask fully up: the 3D layer is hidden
+var _flask_hide := false        # flask fully up: the weapon and off-hand are hidden
 var _drink_k := 0.0             # 0..1 through a swig
-const FLASK_SCALE := 3.0
 const FLASK_DROP := 200.0       # how far everything else sinks while the flask is up
 
 var _crouch_k := 0.0
@@ -541,29 +542,18 @@ func set_flask(up: bool, drink: float) -> void:
 
 func _process_flask(delta: float) -> void:
 	_flask_k = move_toward(_flask_k, 1.0 if _flask_up else 0.0, delta * 6.0)
-	if _flask == null:
-		_flask = Node2D.new()
-		_flask.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		add_child(_flask)
-		_flask_spr = Sprite2D.new()
-		_flask_spr.scale = Vector2.ONE * FLASK_SCALE
-		_flask.add_child(_flask_spr)
 	var fl = Game.equipped.get("flask")
-	var ty: String = fl.type if fl != null else ""
-	var look := ty + ("_empty" if ty != "" and Game.potions <= 0 else "")
-	if look != _flask_type:
-		_flask_type = look
-		if ty != "":
-			_flask_spr.texture = load("res://assets/weapons/flask_%s.png" % look)
-			_rust(_flask_spr, fl)
 	var k := _flask_k * _flask_k * (3.0 - 2.0 * _flask_k)
-	_flask.visible = k > 0.01 and ty != ""
+	_flask.visible = k > 0.01 and fl != null
 	# weapon and off-hand sink out of view while the flask is up
 	_crouch_k = move_toward(_crouch_k, _crouch_want, delta * 6.0)
 	# (the 3D weapon is taller than its old sprite, so it sinks twice as far, and leaves the view
 	# altogether once the flask is fully up)
 	var sink := Vector2(0, FLASK_DROP * k * (2.0 if _off else 1.0)) + Vector2(-14, 30) * _crouch_k
 	_flask_hide = k > 0.97
+	_w3d.pivot.visible = not _flask_hide
+	if _off:
+		_off.visible = not _flask_hide
 	_rig.position += sink
 	_shield.position += sink
 	_grapple.position += sink
@@ -575,8 +565,8 @@ func _process_flask(delta: float) -> void:
 	var mouth := Vector2(screen.x * 0.53, screen.y * 0.5)
 	# a swig: up to the mouth and tipped back, then down again
 	var sw := sin(clampf(_drink_k, 0.0, 1.0) * PI)
-	_flask.position = held.lerp(mouth, sw) + Vector2(0, (1.0 - k) * 180.0)
-	_flask.rotation = lerpf(-0.12, -1.9, sw)
+	_flask.build(fl, Game.potions <= 0)
+	_flask.pose((held.lerp(mouth, sw) + Vector2(0, (1.0 - k) * 180.0)) * scale.x, sw)
 
 
 ## The screen in the weapon's own units. The world renders finer than the HUD's 480x270

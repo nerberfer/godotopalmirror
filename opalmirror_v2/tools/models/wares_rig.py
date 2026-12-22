@@ -86,7 +86,8 @@ def bottle(name, prof, fill, liquid, segs=12, sq=1.0, cork=0.02, band=None):
     m.lathe(glass.mid, [(r_at(fill + 0.012), fill + 0.012)] + [p for p in prof if p[1] > fill + 0.012], segs, X, cap_bottom=False)
     y, r = prof[-1][1], prof[-1][0]
     m.lathe(glass.hi, [(r * 1.35, y - 0.012), (r * 1.4, y - 0.004), (r * 1.3, y)], segs, X)
-    m.lathe(G.wood.mid, [(cork * 0.85, y - 0.002), (cork, y + 0.022), (cork * 0.95, y + 0.03)], 8, X)
+    m.cork = Mesh(name + '_cork', OUTLINE)
+    m.cork.lathe(G.wood.mid, [(cork * 0.85, y - 0.002), (cork, y + 0.022), (cork * 0.95, y + 0.03)], 8, X)
     # a streak of light on the shoulder
     s = [(-0.62 * r_at(q) * 1.03, q, 0.8 * r_at(q) * sq * 1.03) for q in np.linspace(prof[1][1] + 0.03, fill + 0.02, 4)]
     m.tube(flat('w_shine', '#e8f4f8', 0.15), s, [0.002, 0.005, 0.005, 0.002], 4)
@@ -113,7 +114,8 @@ def flask(k):
     m.lathe(clay.mid, [(0.078, -0.232), (0.088, -0.18), (0.084, -0.14), (0.06, -0.105), (0.03, -0.085), (0.027, -0.05)], 12, cap_bottom=False)
     m.lathe(clay.hi, [(0.036, -0.06), (0.036, -0.045)], 10)
     m.lathe(flat('w_jugband', '#62b848', 0.25), [(0.0885, -0.196), (0.0905, -0.18), (0.0885, -0.162)], 12, cap_bottom=False, cap_top=False)
-    m.lathe(G.wood.mid, [(0.024, -0.047), (0.026, -0.02)], 8)
+    m.cork = Mesh(name + '_cork', OUTLINE)
+    m.cork.lathe(G.wood.mid, [(0.024, -0.047), (0.026, -0.02)], 8)
     m.tube(clay.mid, [(0.07, -0.115, 0), (0.115, -0.115, 0), (0.125, -0.15, 0), (0.115, -0.185, 0), (0.082, -0.195, 0)], [0.011] * 5, 6)
     return m
 
@@ -363,12 +365,15 @@ def build():
     root, seen = Node('Wares'), {}
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as ex:
         for m in ex.map(run, JOBS):
-            g = {}
-            for mat, v in m.groups.items():                                 # one copy of each shared material
-                key = (mat.name, mat.tex.tobytes() if mat.tex else None)
-                g[seen.setdefault(key, mat)] = v
-            m.groups = g
-            root.add(Node(m.name, m))
+            nd = root.add(Node(m.name, m))
+            if getattr(m, 'cork', None):                                    # (out while you drink)
+                nd.add(Node(m.cork.name, m.cork))
+            for q in [m] + [c.mesh for c in nd.children]:
+                g = {}
+                for mat, v in q.groups.items():                             # one copy of each shared material
+                    key = (mat.name, mat.tex.tobytes() if mat.tex else None)
+                    g[seen.setdefault(key, mat)] = v
+                q.groups = g
     return root
 
 
@@ -376,4 +381,4 @@ if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else OUT
     J = write_glb(out, build(), [], indexed=True, mip=True)
     tri = sum(J['accessors'][p['indices']]['count'] // 3 for m in J['meshes'] for p in m['primitives'] if J['materials'][p['material']]['name'] != 'outline')
-    print(out, os.path.getsize(out) // 1024, 'KB,', tri, 'triangles,', len(J['meshes']), 'items')
+    print(out, os.path.getsize(out) // 1024, 'KB,', tri, 'triangles,', len(JOBS), 'items')
