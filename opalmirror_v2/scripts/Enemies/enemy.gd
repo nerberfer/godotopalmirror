@@ -15,6 +15,8 @@ class_name Enemy
 ##        └─ one node per attack (EnemyAbility subclasses)
 
 signal killed(enemy: Enemy)
+## A counter (a dodge's or a block's) struck it: emitted for a boss too, which no counter can hold.
+signal countered
 
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")     # XP
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
@@ -59,6 +61,11 @@ const ELITE_TRAITS := {
 ## the last has run out. Empty: abilities are picked by weight as usual.
 @export var sequences: Array = []
 var _seq: Array = []
+## A row of marks under a boss's health (BossBar), 0..1 each: whatever its fight counts (the Unblinking Sentry's shut
+## eyes). `boss_mark_eyes` draws them as eyes closing instead of short bars. (The Geodeback's plates are its PlateShell's.)
+var boss_marks: Array[float] = []
+var boss_mark_color := Color(1.0, 0.77, 0.32)
+var boss_mark_eyes := false
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -895,6 +902,8 @@ func _poise_max() -> float:
 ## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
 ## poise and starts a fresh exchange (full poise).
 func beat_hold(time: float, cost: float, free: bool = false) -> bool:
+	if free and not is_dead:
+		countered.emit()
 	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
 	if free:
