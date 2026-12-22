@@ -173,7 +173,6 @@ func _send_ring() -> void:
 	wave.cleared.connect(func() -> void: b.dodged(b.enemy.player.global_position + Vector3.DOWN * 0.8, 1))
 	_ring = wave
 	Sfx.play_at("mother_ring", enemy.floor_point() + Vector3.UP * 0.4)
-	b.call_web(_ring_eta())
 
 
 # ---------------------------------------------------------------- her shadow on the floor

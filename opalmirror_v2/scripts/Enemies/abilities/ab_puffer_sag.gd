@@ -1,7 +1,6 @@
 extends AbPuffer
 class_name AbPufferSag
-## SPOREMOTHER - spent at the end of a chain: she sinks to the floor and hangs there panting, long enough for one combo if you go straight in. If a web still
-## hangs behind you it comes now, before she is safe to turn to.
+## SPOREMOTHER - spent at the end of a chain: she sinks to the floor and hangs there panting, long enough for one combo if you go straight in.
 
 const TIME := [3.0, 2.7, 2.4]
 const STAY := 1.6                 # s more at most, while a combo is still going: one swing caught on a step must not cost you the finisher
@@ -20,14 +19,10 @@ func enter():
 	stay_facing()                                    # (spent: she doesn't turn after you)
 	enemy.play_anim("sag", 1.0, true)
 	Sfx.play_at("mother_sag", enemy.center())
-	boss().call_web(0.0)                             # (if the last attack never got as far as calling it)
 
 
 func step(_delta: float) -> void:
 	enemy.strike_in = 99.0
-	if boss().web_coming() and enemy.player_alive():
-		enemy.strike_in = boss().hung.eta(enemy.player)
-		_t = 0.0                                     # (your time with her starts once it is past)
 	var time: float = TIME[mini(boss().stage, 2)]
 	if _t >= time + _more():
 		finish()

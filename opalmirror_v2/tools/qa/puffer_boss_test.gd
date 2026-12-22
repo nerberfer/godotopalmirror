@@ -1,7 +1,7 @@
 extends SceneTree
 ## (No class names in here: a -s script that names one compiles it before the autoloads exist.)
 ## The Sporemother (puffer_boss.tscn: PufferBoss, AbPuffer*, SporeLoad), played by a bot in the sandbox's boss pit with real input: it dashes
-## through the webs (the hung one too), dashes out from under the drop, jumps its ring, slides under the pods, and throws what stuck
+## through the webs, dashes out from under the drop, jumps its ring, slides under the pods, and throws what stuck
 ## to its weapon back with every finisher.
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/puffer_boss_test.gd          three pops, and not one hit taken in all of it
 ##   QA_BOT=still    stands there and does nothing: every attack must land
@@ -39,7 +39,6 @@ var _ring = null
 var _web = null
 var _last_st := ""
 var _turned := 0.0                # rad she turned while spent or downed
-var _was_hang := false
 var _open := 0.0                  # s she could be hit
 var _shot_i := 0
 
@@ -195,16 +194,7 @@ func _watch(delta: float) -> void:
 		if _env("QA_LOG") == "2" and sw != _seen.get("sw", ""):
 			_seen["sw"] = sw
 			print("%6.2f      swing '%s' t=%.2f d=%.1f whiffed %s armed %s hp %.0f  you %s she %s" % [_t, sw, _m._t, _e.distance_to_player(), _m._whiffed, _m.armed, _e.health_component.health, _p.global_position.snappedf(0.1), _e.global_position.snappedf(0.1)])
-	if _state() == "Hang":
-		_seen["hangs"] = int(_seen.get("hangs", 0)) + (0 if _was_hang else 1)
-	_was_hang = _state() == "Hang"
-	if is_instance_valid(_b.hung) and not _seen.has(_b.hung):
-		_seen[_b.hung] = true
-		_b.hung.cut_through.connect(func(_at: Vector3) -> void: _seen["cut"] = int(_seen.get("cut", 0)) + 1)
 	if _env("QA_LOG") == "2" and _f % 12 == 0:
-		if is_instance_valid(_b.hung):
-			print("%6.2f      web at %s, %.1f m off, eta %.2f, loose in %.2f, done %s; you %s she %s" % [_t, _b.hung.global_position.snappedf(0.1), _b.hung.global_position.distance_to(_p.global_position),
-					_b.hung.eta(_p), _b._loose_in, _b.hung._done, _p.global_position.snappedf(0.1), _e.global_position.snappedf(0.1)])
 		if _state() == "Line":
 			var q := PhysicsRayQueryParameters3D.create(ab._from + Vector3.UP * 1.6, ab._from + Vector3.UP * 1.6 + ab._dir * 12.0, 1)
 			var hit: Dictionary = _p.get_world_3d().direct_space_state.intersect_ray(q)
@@ -214,7 +204,7 @@ func _watch(delta: float) -> void:
 	_best = maxi(_best, _m.streak)
 	var hp: float = _p.health_component.health
 	if hp < _hp - 0.01:
-		_hurts.append("Burst" if _bursts > _seen.get("bursts", 0) else now + ("+hung" if _b.web_coming() else ""))
+		_hurts.append("Burst" if _bursts > _seen.get("bursts", 0) else now)
 		_seen["bursts"] = _bursts
 		if _env("QA_LOG") != "":
 			print("%6.2f    HURT %.0f by %s (at %.1f m, stamina %.1f, last move '%s' %.2f ago)" % [_t, _hp - hp, now, _e.distance_to_player(), _p.stamina, _m._last_move, _m._last_move_ago])
@@ -224,27 +214,12 @@ func _watch(delta: float) -> void:
 func _play() -> void:
 	var st := _state()
 	var ab = _e.state_machine.current_state
-	# the hung web, from behind: turn and dash through it
-	if _b.web_coming() and not _b.hung.parked():
-		var eta: float = _b.hung.eta(_p)
-		if eta < 0.5:
-			_look(_b.hung.global_position)
-		if eta < 0.17 and _acted != "hung":
-			_acted = "hung"
-			_tap("forward", 8)
-			_tap("sprint", 2)
-			return
-		if eta < 0.5:
-			return
-	elif _acted == "hung":
-		_acted = ""
 	if st != _last_st:
 		_last_st = st
-		if _acted != "hung":
-			_acted = ""
+		_acted = ""
 	if st == "Web":
 		_web = ab._web if ab._fired else null
-	elif is_instance_valid(_web) and not _web._done and _web != _b.hung:
+	elif is_instance_valid(_web) and not _web._done:
 		_look(_web.global_position)
 		if _web.eta(_p) < 0.17:
 			_web = null
@@ -288,7 +263,7 @@ func _play() -> void:
 				_tap("slide", 24)
 	elif st in ["Sag", "Pop"]:
 		_acted = ""
-		if _bot != "hoard" and not _b.web_coming():
+		if _bot != "hoard":
 			_go_hit()
 	else:
 		if st != _acted:
@@ -342,7 +317,6 @@ func _shots() -> void:
 func _finish() -> bool:
 	print("pops at %s  thrown %s  most carried %d  bursts %d  hurt by %s  best streak %d  counters %d  open %.0f of %.0f s" % [_pop_at, _b.thrown if is_instance_valid(_b) else [],
 			_most, _bursts, _hurts, _best, _counter_hits, _open, _t])
-	print("webs hung %d, dashed through %d" % [_seen.get("hangs", 0), _seen.get("cut", 0)])
 	if _bot == "still":
 		for a in ["Web", "Line", "Drop"]:
 			_check(_hurts.any(func(h: String) -> bool: return h.begins_with(a)), "%s hits you if you stand there" % a)
@@ -354,7 +328,7 @@ func _finish() -> bool:
 		_check(_bot == "kill" or _counter_hits == 0, "no counter was used")
 		_check(not is_instance_valid(_e) or _e.is_dead, "she can be killed (%.0f s)" % _t)
 	else:
-		_check(_seen.has("Web") and _seen.has("Drop") and _seen.has("Line") and _seen.has("Hang"), "she uses everything she has")
+		_check(_seen.has("Web") and _seen.has("Drop") and _seen.has("Line"), "she uses everything she has")
 		_check(_pop_at.size() >= 3, "three pops")
 		_check(_seen.get("exposed", false), "popped, she is Exposed")
 		_check(_turned < 0.1, "spent or downed she doesn't turn after you (%.2f rad)" % _turned)

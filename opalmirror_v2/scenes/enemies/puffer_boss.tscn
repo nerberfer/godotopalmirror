@@ -80,11 +80,6 @@ max_range = 8.0
 script = ExtResource("s2")
 return_state = "BossHover"
 
-[node name="Hang" type="Node" parent="StateMachine"]
-script = ExtResource("s2")
-hang = true
-return_state = "BossHover"
-
 [node name="Drop" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 damage_mult = 1.2

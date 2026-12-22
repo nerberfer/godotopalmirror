@@ -11,13 +11,12 @@ class_name PufferBoss
 ## Plain blows always do their full damage, and a dodge counter is only a bonus, never needed (Drayton, on the Burrower).
 ##
 ## She fights in chains: attacks one after another with no rest between, then she sags, spent, within reach (AbPufferSag). After each
-## pop the chains get longer and overlap: a web kicked over your head hangs behind you ("hang") until the end of the chain, and
-## comes as the last attack is dodged.
+## pop the chains get longer and overlap: the next attack begins with the last one still on its way.
 ## A child node of the enemy, named "Boss". Her attacks are never picked by weight: this hands them out (`next`).
 
 const FIRST_CHAIN := ["Web", "Line", "Drop"]     # each once, the web first: it shows where spores go
 const LENGTH := [4, 5, 6]         # attacks in a chain, by stage; which ones is rolled each time (_roll_chain)
-const HANG := [0.0, 0.6, 0.8]     # chance that a chain opens with a web hung behind you
+const WEBS := [1, 1, 2]           # webs in one, at most
 const LINES := [2, 2, 2]          # canopies in a Line that opens a chain...
 const LINES_LATER := 1            # ...and in one further on
 const NEED := [10, 15, 20]         # spores to pop her
@@ -25,7 +24,6 @@ const WEB_SPORES := 3             # one for each of its pods
 const SHARE := 0.007              # of her health, a spore
 const SHARE_MORE := 0.0006        # and this much more for each other one with it
 const SWELL := 0.3                # how much bigger she is just before she pops
-const WEB_AFTER := 0.8           # s between the last dodge and the hung web getting to you
 const REST := 0.3                 # s she hovers before a chain
 const BLIND_WAIT := 2.5           # s out of her sight before she comes anyway
 const MARK := Color(0.62, 0.95, 0.4)
@@ -36,14 +34,11 @@ var fed := 0
 var chain: Array = []
 var opening := false               # the attack now on is the chain's first
 var carried: SporeLoad
-var hung: SporeWeb = null
 var pops := 0
 var thrown: Array[int] = []       # how many each time (tests)
 var _chains := 0                  # begun
 var _rest := REST
 var _blind := 0.0
-var _loose_in := -1.0
-var _look_in := 0.0
 var _finished := false
 var _swell := 0.0
 var _started := false
@@ -58,9 +53,6 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(hung):
-		hung.queue_free()                            # (the floor is going: no puffs)
-	hung = null
 	_over()
 
 
@@ -69,9 +61,6 @@ func _over() -> void:
 		carried.drop()
 		carried.queue_free()
 	carried = null
-	if is_instance_valid(hung):
-		hung._snap(false)
-	hung = null
 
 
 func need() -> int:
@@ -100,38 +89,8 @@ func last_of_chain() -> bool:
 	return chain.is_empty()
 
 
-## The chain's last attack reaches you in `eta` s: the hung web follows it by WEB_AFTER.
-func call_web(eta: float) -> void:
-	if is_instance_valid(hung) and _loose_in < 0.0 and last_of_chain():
-		_loose_in = maxf(eta + WEB_AFTER - hung.travel(), 0.0)
-
-
-## Is the hung web still to come? (The sag waits for it, and a primed counter does too.)
-func web_coming() -> bool:
-	return is_instance_valid(hung) and not hung._done
-
-
 func own(web: SporeWeb) -> void:
 	web.cut_through.connect(func(at: Vector3) -> void: dodged(at, WEB_SPORES, true))
-
-
-## Where a web can hang: about 8 m from you on the far side from her, with a clear way at you.
-func hang_spot() -> Vector3:
-	var p := enemy.player.global_position
-	p.y = enemy.floor_point().y
-	var back := -(enemy.global_position - p)
-	back.y = 0.0
-	back = back.normalized() if back.length() > 0.1 else Vector3.BACK
-	var best := p + back * 3.0
-	var best_v := -INF
-	for i in 12:
-		var d := back.rotated(Vector3.UP, TAU * i / 12.0)
-		var free := head_way(enemy, p, d, 8.0)
-		var v := free + 3.0 * d.dot(back)
-		if v > best_v:
-			best_v = v
-			best = p + d * maxf(free - 0.4, 0.5)
-	return best + Vector3.UP * 1.25
 
 
 ## How far something can fly from `from` (on the floor) at chest to head height: over the rubble, but not through walls and pillars.
@@ -144,21 +103,6 @@ static func head_way(e: Enemy, from: Vector3, dir: Vector3, want: float) -> floa
 	q.motion = dir * want
 	q.collision_mask = 1
 	return want * e.get_world_3d().direct_space_state.cast_motion(q)[0]
-
-
-## The hung web keeps behind you, with nothing between, as you move (you must be able to count on it).
-func _keep_behind(delta: float) -> void:
-	_look_in -= delta
-	if _look_in > 0.0 or _loose_in >= 0.0 or not enemy.player_alive() or not is_instance_valid(hung) or not hung.parked():
-		return
-	_look_in = 0.3
-	var p := enemy.player.global_position
-	var at := hung.global_position
-	var to := Vector3(at.x - p.x, 0.0, at.z - p.z)
-	var her := Vector3(enemy.global_position.x - p.x, 0.0, enemy.global_position.z - p.z)
-	if to.length() < 4.5 or to.length() > 10.0 or to.normalized().dot(her.normalized()) > 0.3 \
-			or head_way(enemy, Vector3(p.x, enemy.floor_point().y, p.z), to.normalized(), to.length()) < to.length() - 0.6:
-		hung.shift(hang_spot())
 
 
 func _process(delta: float) -> void:
@@ -175,13 +119,6 @@ func _process(delta: float) -> void:
 	if _finished:
 		_finished = false
 		_throw()
-	_keep_behind(delta)
-	if _loose_in >= 0.0:
-		_loose_in -= delta
-		if _loose_in < 0.0 and is_instance_valid(hung):
-			hung.let_go()
-	if web_coming() and enemy.player_alive():
-		enemy.player.melee.keep_counter()
 	# she swells with what she has swallowed
 	var want := 0.0 if st is AbPufferPop else SWELL * float(fed) / need()
 	_swell = lerpf(_swell, want, 1.0 - exp(-delta * 7.0))
@@ -201,17 +138,15 @@ func _begin() -> void:
 	next(enemy.state_machine.current_state)
 
 
-## A chain in any order (Drayton, Dec 22 2026: her attacks should "be more mixed"): never the same attack twice running, one web
-## at most besides the hung one, or it is all dashes.
+## A chain in any order (Drayton, Dec 22 2026: her attacks should "be more mixed"): never the same attack twice running, and
+## few webs (WEBS), or it is all dashes.
 func _roll_chain() -> Array:
 	var s := mini(stage, LENGTH.size() - 1)
 	var out: Array = []
 	var webs := 0
-	if randf() < HANG[s]:
-		out.append("Hang")
 	while out.size() < LENGTH[s]:
 		var pick: Array = ["Web", "Line", "Line", "Drop", "Drop"]
-		if webs > 0 or (not out.is_empty() and out.back() == "Hang"):
+		if webs >= WEBS[s]:
 			pick.erase("Web")
 		if not out.is_empty():
 			pick = pick.filter(func(a: String) -> bool: return a != out.back())
@@ -257,9 +192,6 @@ func _swallow(i: int, n: int) -> void:
 	enemy.react_hit(enemy.direction_to_player() * -1.0, 0.8 + 0.2 * n, n >= 5)
 	if fed >= need() and not (enemy.state_machine.current_state is AbPufferPop):
 		chain.clear()
-		if is_instance_valid(hung):
-			hung._snap(false)
-		_loose_in = -1.0
 		enemy.state_machine.transition_to("Pop")
 
 
