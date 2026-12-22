@@ -74,6 +74,9 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Vine Lasher (Grotto, floors 3-4)
 
+- `hydra_rig.py` (Dec 22 2026; needs scipy and scikit-image): the Thorn Hydra, the Grotto boss, built from `vine_rig`'s traps, leaves and bark: `hydra_boss.glb`
+  (three necks bound straight, posed in game by `HydraNecks`; keep `ROOTS`, `NECK_N`, `NECK_SEG` in step) and `hydra_parts.glb` (the loose heads and the
+  hedge's brambles). About 17 s.
 - `vine_rig.py` (Dec 20 2026; needs scipy): writes `assets/models/enemies/vine_lasher.glb` from sprite frame 0, at the sprite's
   size (about 3 m tall, origin on the floor). The Thorn hydra: a flytrap with two lobes hinged at the back (`Upper`, `Lower`
   under `Head`), their skin the drawing's own greens projected straight on, a pink inside from the drawn maw that glows

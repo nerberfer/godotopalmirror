@@ -172,6 +172,17 @@ const SOUNDS := {
 	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap
 	"elder_leap": [[F + "enemy/elder_leap.wav"], -1.0, 0.03],      # the leap
 	"elder_death": [[F + "enemy/elder_death.wav"], 0.0, 0.03],
+	# the Thorn Hydra, a Grotto boss (make_hydra_sfx.py; its wind-up cues and the taut neck's hum are played by AbHydra and HydraBoss)
+	"hydra_stick": [[F + "enemy/hydra_stick.wav"], -1.0, 0.06],
+	"hydra_cut": [[F + "enemy/hydra_cut.wav"], 0.0, 0.03],
+	"hydra_grow": [[F + "enemy/hydra_grow.wav"], -3.0, 0.04],
+	"hydra_bloom": [[F + "enemy/hydra_bloom.wav"], 0.0, 0.0],
+	"hydra_shut": [[F + "enemy/hydra_shut.wav"], -2.0, 0.0],
+	"hydra_part": [[F + "enemy/hydra_part.wav"], -4.0, 0.05],
+	"hydra_roar": [[F + "enemy/hydra_roar.wav"], 0.0, 0.0],
+	"hydra_hedge": [[F + "enemy/hydra_hedge.wav"], -1.0, 0.0],
+	"hydra_snap": [[F + "enemy/hydra_snap.wav"], 0.0, 0.0],
+	"hydra_death": [[F + "enemy/hydra_death.wav"], 0.0, 0.02],
 	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
 	"scarab_ram": [[F + "enemy/scarab_ram.wav"], -6.0, 0.06],         # the dive leaving
 	"scarab_crash": [[F + "enemy/scarab_crash.wav"], -6.0, 0.08],     # ploughing to a stop after it
