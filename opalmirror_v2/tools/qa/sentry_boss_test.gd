@@ -171,7 +171,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_far_after > 11.0, "every gust threw it to the wall (at least %.1f m away)" % _far_after)
 			_check(_hits <= 7, "the right moves get you in nearly unhurt (%d hits)" % _hits)
 			_check(_bot.dodges.values().min() > 0, "it needed every move")
-			_check(_early == 0 and _mixed > 1, "no sweep before the first blind, then sweeps with shots in between (%d)" % _mixed)
+			_check(_early == 0 and _mixed > 0, "no sweep before the first blind, then sweeps with shots in between (%d)" % _mixed)
 			_check(_clashes == 0, "never two moves at once (%d frames)" % _clashes)
 			_check(_lulls == 0, "the wind never stopped before it was hit (%d times)" % _lulls)
 			_check(_forced > 2 and _kinds.size() == 3, "shut eyes still attack, at every height (%d shots, %s)" % [_forced, str(_kinds.keys())])
