@@ -35,6 +35,7 @@ var _goal := Vector3.ZERO         # OUT: where it is headed (its middle)
 var _u := 0.0                     # share of the flight done
 var _left := 1.0                  # s of it to go
 var _slack := 0.0
+var _hop := 0.45                  # how high it bounces on the way (a long return is a lob)
 var _v := Vector3.ZERO
 var _past := false                # by the spot in front of you: flying straight on
 var _past_t := 0.0
@@ -126,6 +127,7 @@ func come(time: float) -> void:
 	_u = 0.0
 	_left = time
 	_slack = SLACK
+	_hop = 0.45 + 1.7 * maxf(time - 1.2, 0.0)
 	_past = false
 	_past_t = 0.0
 	collision_layer = 4
@@ -138,6 +140,7 @@ func leave(goal: Vector3, time: float) -> void:
 	mode = Mode.OUT
 	_start = center()
 	_goal = goal
+	_hop = 0.45
 	_u = 0.0
 	_left = time
 	_quiet()
@@ -196,7 +199,7 @@ func _step_to(goal: Vector3, delta: float) -> void:
 	_u = minf(_u + du, 1.0)
 	var was := center()
 	var at := _start.lerp(goal, _u)
-	at.y += sin(PI * _u) * 0.45
+	at.y += sin(PI * _u) * _hop
 	put(at)
 	_v = (at - was) / delta
 	roll(at - was)

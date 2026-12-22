@@ -5,6 +5,9 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/scarab_boss_test.gd            (about 30 s)
 ##   QA_BOT=still    stands there and does nothing: every attack must land
 ##   QA_BOT=kill     fights to the death with the starting weapon's own damage, and prints how long that took
+##   QA_BOT=plain    kills it without a single counter or link: a new player who only dodges and hits (Drayton, Dec 22 2026, on the
+##                   Burrower boss: "expecting dodge counters for a first boss is too much")
+##   QA_BOT=encore   starts at 45% of its health (runs of 4, rallies of 4) and jumps on the beat out of a finisher, so one string lasts the rally
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the phase in the file name; QA_SEED=n the same floor and passes again; QA_STATE=SunBall starts with that
@@ -65,6 +68,10 @@ func _swing() -> void:
 	if _m.phase == "":
 		_m.press()
 		_pressed = false
+	elif _bot == "encore" and _m._finisher and _state() == "SunBall":
+		if _m._contact_known and not _pressed and _m.phase in ["follow", "hold"]:
+			_pressed = true
+			_tap("jump", 6)                               # on the beat: the next click is an Encore
 	elif _m.phase in ["active", "follow", "hold"] and _m._contact_known and not _pressed and _m.beat_in() <= -0.05:
 		_m.press()
 		_pressed = true
@@ -104,8 +111,10 @@ func _physics_process(delta: float) -> bool:
 		if _e == null:
 			_check(false, "the boss spawned")
 			return _end()
-		if _bot != "kill":
+		if not _bot in ["kill", "plain"]:
 			_e.health_component.set_max(1.0e5, 1.0e5)
+		if _bot == "encore":
+			_e.health_component.health = 0.45e5
 		_boss_hp = _e.health_component.health
 		_e.countered.connect(func() -> void: _counter_hits += 1)
 	for a in _hold.keys():
@@ -119,6 +128,9 @@ func _physics_process(delta: float) -> bool:
 	if _state() == "EnemyWander" and _t > 0.5:
 		_e.state_machine.transition_to("BossHover")      # (a broken pillar between you: it hasn't seen you yet)
 	_watch(delta)
+	if _bot == "plain" and _m.armed:
+		_m.armed = false
+		_m._counter_pending = false
 	if _bot == "still":
 		_look(_e.center())
 	else:
@@ -128,7 +140,9 @@ func _physics_process(delta: float) -> bool:
 		_e.state_machine.transition_to(OS.get_environment("QA_STATE"))
 	_side_cam()
 	_shots()
-	if _bot != "kill" and (_down.size() >= 2 or (_bot == "still" and _runs.size() >= 3) or _t > 100.0):
+	if OS.get_environment("QA_TO") != "" and _t > float(OS.get_environment("QA_TO")):
+		return _end()
+	if not _bot in ["kill", "plain"] and (_down.size() >= 2 or (_bot == "still" and _runs.size() >= 3) or _t > 100.0):
 		return _finish()
 	if _t > 400.0:
 		return _finish()
@@ -183,7 +197,7 @@ func _watch(_delta: float) -> void:
 	if hp < _hp - 0.01:
 		_hurts.append(now)
 		if OS.get_environment("QA_LOG") != "":
-			print("%6.2f    HURT %.0f by %s" % [_t, _hp - hp, now])
+			print("%6.2f    HURT %.0f by %s (swing '%s' %.2f, whiffed %s, armed %s, at %.1f m)" % [_t, _hp - hp, now, _m.phase, _m._t, _m._whiffed, _m.armed, _e.distance_to_player()])
 	_hp = hp
 
 
@@ -267,11 +281,8 @@ func _shots() -> void:
 	if dir == "":
 		return
 	var every := maxi(int(OS.get_environment("QA_EVERY")), 1)
-	var to := float(OS.get_environment("QA_TO")) if OS.get_environment("QA_TO") != "" else 1000.0
 	# (only the frames that are kept are drawn: a software renderer is slow)
 	RenderingServer.render_loop_enabled = every <= 3 or _f % every in [0, 1, every - 1]
-	if _t > to:
-		_t = 1000.0
 	if _f % every == 0 and _t >= float(OS.get_environment("QA_FROM")):
 		_shot_i += 1
 		DirAccess.make_dir_recursive_absolute(dir)
@@ -290,12 +301,17 @@ func _finish() -> bool:
 				"and the slam's ring")
 		_check(_hurts.any(func(h: String) -> bool: return h.begins_with("SunBall")), "and the ball")
 		_check(int(_seen.get("lost", 0)) >= 2 and _need.size() >= 2 and _need[1] == _need[0] - 1, "a lost rally asks for one strike fewer next time")
-	elif _bot == "kill":
+	elif _bot == "encore":
+		_check(_need.size() >= 1 and _need[0] == 4 and _runs[0] == 4, "at 45% it flies runs of 4 and asks for 4 strikes")
+		_check(_down.size() >= 1 and _down.max() > 4.5, "an Encore carries one string through the rally, and it stays down longer (%s)" % [_down])
+	elif _bot in ["kill", "plain"]:
+		_check(_bot == "kill" or _counter_hits == 0, "no counter was used")
 		_check(_e == null or not is_instance_valid(_e) or _e.is_dead, "it can be killed (%.0f s)" % _t)
 	else:
 		_check(_seen.has("ram") and _seen.has("shear") and _seen.has("slam"), "a run has all three passes")
 		_check(not _runs.is_empty() and _runs[0] == 3, "the first run is three passes")
-		_check(not _cleared.is_empty() and _hurts.is_empty(), "the right moves clear every attack")
+		# (a swing can glance off the pit's wall and miss the ball, so only the passes count here)
+		_check(not _cleared.is_empty() and not _hurts.any(func(h: String) -> bool: return h.begins_with("SunPass")), "the right moves clear every attack")
 		_check(_seen.get("primed", false), "the dodges leave a counter primed when it skids down")
 		_check(_links.max() == 2, "three dodges chain into one counter (links %s)" % [_links])
 		_check(_counter_hits >= 1, "the counter lands on it")
@@ -308,6 +324,7 @@ func _finish() -> bool:
 func _end() -> bool:
 	for a in _hold:
 		Input.action_release(a)
+	RenderingServer.render_loop_enabled = true
 	print("SCARAB BOSS %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
 	return true

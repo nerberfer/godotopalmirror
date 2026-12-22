@@ -8,6 +8,7 @@ class_name AbSunBall
 ##   RALLY   you strike it on its way in and it bats it back. Each return comes in on your weapon's own beat after your last strike, so the
 ##           rally is your string: every strike is a link, and a rally longer than your weapon's loop has to be Encored to stay whole.
 ##           It takes `rallies` strikes (more as its health falls; marks on the boss bar), a step nearer you with every bat.
+##           After a finisher your weapon needs longer, so the ball comes back in a high lob.
 ##   FLIP    the last strike is too hot to bat: it takes the ball in the face and lands on its back, Exposed for DOWN_BASE s and DOWN_LINK more
 ##           for every link of your string (up to DOWN_MAX). A counter is primed so the string carries over to it.
 ##   LOST    you missed the ball: it breaks on you or behind you, the fight goes on, and the next rally asks for one strike fewer
@@ -32,6 +33,7 @@ const BAT_AT := 0.25              # the bat clip meets the ball here
 const OUT_SHARE := 0.42           # of your beat, the way out; the rest is the way back
 const OUT_MAX := 0.45
 const BACK_MIN := 0.5
+const LOB_SPARE := 0.25           # s more than the soonest a fresh swing could meet it
 const STEP_UP := 0.8              # m nearer you with every bat, to NEAREST
 const NEAREST := 5.0
 const MIN_RALLY := 2
@@ -256,7 +258,8 @@ func _on_struck(_melee: bool) -> void:
 	var melee := enemy.player.melee
 	var beat := clampf(melee._beat_len() / maxf(melee._current_speed(), 0.05), 0.7, 1.7)
 	_out = minf(beat * OUT_SHARE, OUT_MAX)
-	_back = maxf(beat - _out, BACK_MIN)
+	# after a finisher it comes back in a high lob, in time for a fresh swing (an Encore's quicker one brings it in sooner)
+	_back = maxf(maxf(melee.next_hit_in() + LOB_SPARE, beat) - _out if melee.next_hit_in() > beat * 1.2 else beat - _out, BACK_MIN)
 	FX.debris(enemy.get_parent(), at, SunBall.SAND, 16, 4.0, 0.12)
 	FX.burst(enemy.get_parent(), at, GOLD, 12 + 4 * hits, 5.0, 0.15)
 	Sfx.play_at("sunball_hit", at, 2.0, 0.9 + 0.35 * hits / need)
