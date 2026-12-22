@@ -1179,7 +1179,7 @@ def club_high(t):
     return _sweep_arm(_club_high(t), 'R', t, 1, 2.1, 1.7 / BOSS_SCALE)
 
 
-PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbWallCharge)
+PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbPillarCharge)
 _paw_keys = keyed([
     (0.0, {}, 'ease'),
     # straight down onto its fists like a bull: the only thing it does on all fours (the Wrecker's wind-up rears up and roars

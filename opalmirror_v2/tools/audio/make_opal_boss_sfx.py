@@ -2,7 +2,7 @@
 Run: python3 make_opal_boss_sfx.py
 
   wall_ring   a crystal wall humming up before its beam (0.95 s): a deep glass bowl swelling, a fifth added as it peaks. The game
-              pitches it by the beam's height (AbWallRing.HUMS): low = jump, high = slide.
+              pitches it by the beam's height (PillarBeam.HUMS): low = jump, high = slide.
 """
 import numpy as np
 

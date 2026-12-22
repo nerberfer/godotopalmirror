@@ -90,7 +90,7 @@ def pillar(name, seed, mat, small):
         a = (2 * i + r.integers(0, 2)) * math.tau / 6 + math.tau / 12
         d = np.array([math.sin(a), 0, math.cos(a)])
         quartz(m, small, r.uniform(1.5, 3.0), r.uniform(0.24, 0.34), (d[0] * 0.05, 1.0, d[2] * 0.05), d * RADIUS * 0.9 + [0, -0.15, 0],
-               (0, 0, 0), n=6, tip=0.3, rr=r.uniform(0, 1), base_tip=0.02, seed=seed * 10 + 2 + i, lift=1, texels=TEXELS)
+               (0, 0, 0), n=6, tip=0.3, rr=r.uniform(0, 1), base_tip=0.02, seed=seed * 10 + 2 + i, texels=TEXELS)
     for i in range(16):                                              # and a skirt of small ones leaning out of the floor
         a = (i + r.uniform(-0.3, 0.3)) * math.tau / 16
         d = np.array([math.sin(a), 0, math.cos(a)])
@@ -103,7 +103,7 @@ def pillar(name, seed, mat, small):
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets',
                                                              'models', 'fx')
-    small = amethyst_kit.quartz_mat('pillar_points', TH * 0.4, 0.8)
+    small = amethyst_kit.quartz_mat('pillar_points', TH * 0.4)
     tex, lit = faces_texture(4)
     mat = Material('pillar_crystal', tex=tex, rough=0.55, emissive=(1.0, 1.0, 1.0))
     mat.emissive_img = lit
