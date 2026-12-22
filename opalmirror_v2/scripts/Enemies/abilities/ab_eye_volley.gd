@@ -5,13 +5,13 @@ class_name AbEyeVolley
 ##         read it, then dance it.
 ##   FIRE  each eye winds up with the floor Sentry's own tells and lets go as the last one's shot has passed:
 ##           top     the arc at head height      slide under it
-##           middle  the burning bolt            dash through it (or dash / slide out of its lane)
+##           middle  a curtain                   dash through it
 ##           bottom  an arc along the floor      jump it
 ##         An eye you shut in the meantime misses its turn: a gap opens in the volley.
 ##   REST  it draws breath: the time to get in and hit it (SentryEyes: that shuts an eye).
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
-const BOLT := preload("res://scenes/enemies/projectiles/sand_bolt.tscn")
+const CURTAIN := preload("res://scripts/World/veil_arc.gd")
 const CLIP := ["charge_fan", "charge_bolt", "gaze_low"]        # by SentryEyes.Kind
 const CALL := ["eye_call_high", "eye_call_mid", "eye_call_low"]
 const CUES := [preload("res://audio/sfx/enemy/eye_wind_high.wav"), preload("res://audio/sfx/enemy/eye_wind_mid.wav"),
@@ -23,7 +23,7 @@ const CALL_GAP := 0.32
 const CALL_REST := 0.25                        # after the call, before the first wind-up
 const LOW_Y := 0.32                            # the floor arc's line
 const ARC_REACH := 15.0
-const SPEED := 7.0                             # arcs and bolts alike, so the beat reaches you as it was sent
+const SPEED := [8.0, 8.8, 9.6]                 # m/s, by stage; all alike, so the beat reaches you as it was sent
 const REST := 1.2                              # on top of Enemy.attack_gap
 
 var eyes: SentryEyes
@@ -89,8 +89,13 @@ func _fires_at(k: int) -> float:
 	return _first + k * _beat()
 
 
+## Seconds between shot `k` and the one before it.
+func _gap(_k: int) -> float:
+	return _beat()
+
+
 func _wind(k: int) -> float:
-	return WIND_STD if k == 0 else minf(_beat(), WIND_STD)
+	return WIND_STD if k == 0 else minf(_gap(k), WIND_STD)
 
 
 func process(delta: float):
@@ -149,7 +154,7 @@ func _reach() -> float:
 
 ## How long a shot takes to reach you.
 func _travel() -> float:
-	return maxf(enemy.distance_to_player() - ARC.START, 0.0) / SPEED
+	return maxf(enemy.distance_to_player() - ARC.START, 0.0) / float(SPEED[eyes.stage])
 
 
 func _fire(i: int) -> void:
@@ -157,26 +162,18 @@ func _fire(i: int) -> void:
 	enemy.winding = 0.0
 	enemy.lunge(0.15)
 	var from := eyes.point(i)
-	if kind == SentryEyes.Kind.MID:
-		Sfx.play_at("sentry_spit", from)
-		from += enemy.direction_to_player() * 0.35
-		var b = BOLT.instantiate()
-		enemy.get_parent().add_child(b)
-		b.global_position = from
-		b.dodged_by = ["dash"]
-		b.judged.connect(eyes.on_judged)
-		eyes.track(b)
-		b.launch((enemy.player.global_position - from).normalized() * SPEED, enemy.attack_damage * damage_mult, enemy)
-		return
-	Sfx.play_at("sentry_gaze", from, 0.0, 1.0 if kind == SentryEyes.Kind.HIGH else 0.72)
-	var arc := ARC.new()
+	Sfx.play_at("sentry_gaze", from, 0.0, [1.0, 0.86, 0.72][kind])
+	var arc := CURTAIN.new() if kind == SentryEyes.Kind.MID else ARC.new()
 	arc.reach = _reach()
+	arc.speed = SPEED[eyes.stage]
 	arc.eye = "Eye%d" % i
 	if kind == SentryEyes.Kind.LOW:
 		arc.height = LOW_Y
 	enemy.get_parent().add_child(arc)
 	var moves: Array[String] = []
-	moves.append("jump" if kind == SentryEyes.Kind.LOW else "slide")
+	moves.append(["slide", "dash", "jump"][kind])
+	if kind == SentryEyes.Kind.MID:
+		DashVeil.spare_dash(enemy.player)
 	arc.launch(enemy, damage_mult, moves)
 	arc.judged.connect(eyes.on_judged)
 	eyes.track(arc)

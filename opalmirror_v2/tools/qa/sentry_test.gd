@@ -49,7 +49,7 @@ func _check_laser() -> void:
 	laser.process(0.6)
 	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.6))
 	_e.state_machine.transition_to("Bolt")
-	_check("bolt release timed to its shot", is_equal_approx(_e._anim_speed * _e.get_node("StateMachine/Bolt").windup, 2.0))
+	_check("curtain release timed to its shot", is_equal_approx(_e._anim_speed * _e.get_node("StateMachine/Bolt").windup, 2.0))
 	_e.state_machine.transition_to("EnemyKite")
 	_check("interrupt", not eye.visible and laser._arc == null)
 	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:
@@ -274,16 +274,16 @@ func _physics_process(delta: float) -> bool:
 			_p._set_low(mode != "dash")
 			_e.get_node("StateMachine/Bolt")._fire()
 		if frame == 30 and mode == "already clear":
-			_p.global_position += _fwd().cross(Vector3.UP) * 1.0
+			_p.global_position += _fwd().cross(Vector3.UP) * 2.0
 		if frame == 35 and mode != "crouch":
 			if mode in ["exit", "already clear"]:
 				_m.movement("slide")
-				_p.global_position += _fwd().cross(Vector3.UP) * 1.0
+				_p.global_position += _fwd().cross(Vector3.UP) * 2.0
 			else:
 				_m.movement(mode)
 		if frame == 59:
 			var hit: bool = _p.health_component.health < _dmg0
-			_check("bolt " + mode, hit == (mode in ["crouch", "slide"]) and _m._counter_kind == {"exit": "slide", "dash": "dash"}.get(mode, ""), "hit=%s counter=%s" % [hit, _m._counter_kind])
+			_check("curtain " + mode, hit == (mode in ["crouch", "slide"]) and _m._counter_kind == {"exit": "slide", "dash": "dash"}.get(mode, ""), "hit=%s counter=%s" % [hit, _m._counter_kind])
 			if idx == modes.size() - 1:
 				_done()
 	return false
