@@ -24,6 +24,7 @@ wave runs along them all the time (`drift`), and the skin shares every bend betw
 import math
 import os
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -141,7 +142,8 @@ class Builder:
 
 
 # ===================================================================== the model
-def spore_puffer():
+def spore_puffer(more=None):
+    """more(kit): more clips [(name, seconds, fn)] built from this one's helpers (the Sporemother, spore_boss_rig.py)."""
     specs = sb.specs()
     root = Node('SporePuffer')
     node = {'Body': root.add(Node('Body', t=C))}
@@ -453,6 +455,8 @@ def spore_puffer():
 
     clips = [('float', FLOAT, float_), ('charge_spore', 1.6, charge_spore), ('stunned', 1.2, stunned), ('die', DIE_POP + 0.2, die),
              ('spin_web', 3.0, spin_web)]
+    if more:
+        clips = more(SimpleNamespace(**locals()))
     anims = [Anim(nm, ln, fn, fps=30) for nm, ln, fn in clips]
     return root, anims, tris
 

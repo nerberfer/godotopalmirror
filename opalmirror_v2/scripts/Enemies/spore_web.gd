@@ -24,6 +24,9 @@ class_name SporeWeb
 ## Groups: "EnemyShot" (eta: a move mid-string waits for it), "Strikeable" (a swing snaps it),
 ## "SporeWeb" (AbSporeWeb counts them).
 
+## A dash went through it (the Sporemother: its spores stick to your weapon, PufferBoss).
+signal cut_through(at: Vector3)
+
 const SPEED := 7.4               # m/s: a bit faster than your run (6.2)
 const TURN := 2.5                # rad/s it can turn toward you
 const LAUNCH_TIME := 0.35        # s after the kick, opening out to full size before it hunts
@@ -67,6 +70,12 @@ var _last_side := 0.0            # which side of the net the player was on last 
 var _corners: Array[Vector3] = [] # the pods' places now, in the net's frame
 var _loose := 1.0
 var _spread := HOLD_SPREAD
+var _big := 1.0                  # a bigger puffer's web is spun as much bigger, and further off (the Sporemother)
+var _park := Vector3.INF         # hung up behind you instead of hunting (park), until let_go
+var _park_from := Vector3.ZERO
+var _parked := false             # it hangs there
+const PARK_TIME := 1.1           # s to fly there
+const DRIFT := 5.0               # m/s it moves its place at (shift)
 var _held := false               # being spun in front of the puffer (not yet kicked)
 var _spin_t := 0.0               # seconds into the attack (AbSporeWeb sets it)
 var _owner: Enemy
@@ -127,7 +136,11 @@ func hold(src: Enemy, dmg: float) -> void:
 	source_name = src.display_name + "'s web"
 	_player = get_tree().get_first_node_in_group("Player") as Player
 	_held = true
-	_spread = HOLD_SPREAD
+	if src.model and "model_scale" in src.model:
+		_big = maxf(float(src.model.model_scale), 1.0)
+	if src.boss:
+		remove_from_group("Strikeable")     # hers are too thick to cut: a swing at her while she spun it cost her the attack
+	_spread = HOLD_SPREAD * _big
 	_grow = 0.0
 	_fwd = _model_forward()
 	_build()
@@ -155,6 +168,73 @@ func kick(dir: Vector3) -> void:
 		st.visible = false
 	FX.burst(get_parent(), global_position, COLOR.lightened(0.3), 14, 3.5, 0.1, 0.0, 0.35)
 	Sfx.play_at("web_launch", global_position)
+
+
+## Kicked over your head to hang at `at` (the net's middle), harmless and open, until let_go sends it hunting.
+func park(at: Vector3) -> void:
+	kick(at - global_position)
+	_park = at
+	_park_from = global_position
+
+
+func parked() -> bool:
+	return _parked and not _done
+
+
+## s it takes to reach you from where it hangs.
+func travel() -> float:
+	return maxf(_aim().distance_to(global_position) - PASS_DEPTH, 0.0) / SPEED
+
+
+## Hang somewhere else: it drifts there.
+func shift(to: Vector3) -> void:
+	if parked() and _park != Vector3.INF:
+		_park = to
+
+
+func let_go() -> void:
+	if _done or _park == Vector3.INF:
+		return
+	_park = Vector3.INF
+	_parked = false
+	_t = LAUNCH_TIME
+	_kick_flash = 1.0
+	_last_side = 0.0
+	velocity = (_aim() - global_position).normalized() * SPEED
+	Sfx.play_at("web_launch", global_position, 5.0, 0.85)
+
+
+## Flying to where it hangs, over your head, then swaying there, always square to you.
+func _hang(delta: float) -> void:
+	if _parked:
+		global_position = _toward_park(DRIFT * delta) + Vector3.UP * 0.08 * (sin(_t * 2.2) - sin((_t - delta) * 2.2))
+		_face(_flat(_aim() - global_position))
+		return
+	var u := clampf(_t / PARK_TIME, 0.0, 1.0)
+	_spread = lerpf(HOLD_SPREAD * _big, 1.0, u)
+	var e := smoothstep(0.0, 1.0, u)
+	global_position = _park_from.lerp(_park, e) + Vector3.UP * (2.6 * 4.0 * e * (1.0 - e) + 0.08 * sin(_t * 2.2) * u)
+	_parked = u >= 1.0
+	velocity = Vector3.ZERO
+	_face(_flat(_aim() - global_position))
+
+
+## A step on the way to where it should hang, round you and never through you.
+func _toward_park(step: float) -> Vector3:
+	var mid := _aim()
+	var from := _flat(global_position - mid)
+	var to := _flat(_park - mid)
+	if from.distance_to(to) <= step or from.length() < 0.5:
+		return global_position.move_toward(_park, step)
+	var r := maxf(from.length(), 0.5)
+	var ang := from.signed_angle_to(to, Vector3.UP)
+	var turn := clampf(ang, -step / r, step / r)
+	var out := from.normalized().rotated(Vector3.UP, turn) * move_toward(r, maxf(to.length(), 4.0), step * 0.7)
+	return Vector3(mid.x + out.x, move_toward(global_position.y, _park.y, step), mid.z + out.z)
+
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
 
 
 ## The attack ended before the kick (the puffer died or was interrupted): the half-spun web falls apart.
@@ -413,7 +493,7 @@ func _model_forward() -> Vector3:
 ## While it is spun: in front of the puffer's face, turning with it.
 func _place_held() -> void:
 	_fwd = _model_forward()
-	global_position = _owner.global_position + Vector3.UP * HOLD_UP + _fwd * HOLD_AHEAD
+	global_position = _owner.global_position + Vector3.UP * HOLD_UP * _big + _fwd * HOLD_AHEAD * _big
 	_face(_fwd)
 
 
@@ -479,7 +559,7 @@ func _aim() -> Vector3:
 ## Seconds until the net reaches `p` (99 while it is still being spun, or heading away).
 ## MeleeCombo._threat_soon reads it, and the strands draw taut by it.
 func eta(_p: Node3D) -> float:
-	if _done or _held:
+	if _done or _held or _park != Vector3.INF:
 		return 99.0
 	var to := _aim() - global_position
 	var closing := velocity.dot(to.normalized())
@@ -498,11 +578,14 @@ func _physics_process(delta: float) -> void:
 		_place_held()
 		return
 	_t += delta
+	if _park != Vector3.INF:
+		_hang(delta)
+		return
 	var was := global_position
 	if _t < LAUNCH_TIME:
 		# just kicked: straight out, opening out to full size
 		var k := _t / LAUNCH_TIME
-		_spread = lerpf(HOLD_SPREAD, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
+		_spread = lerpf(HOLD_SPREAD * _big, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
 		_face(velocity)
 	else:
 		_spread = 1.0
@@ -564,6 +647,7 @@ func _check_player() -> void:
 	var dashing: bool = p.health_component._dash_invuln > 0.0
 	var hp: float = p.health_component.health
 	if not Enemy.strike_player(p, damage, self, 2.0, ["dash"]) or dashing:
+		cut_through.emit(p.camera.global_position + velocity.normalized() * 0.8)
 		_snap(true)                   # dashed through: the counter is primed
 	else:
 		# caught (and not blocked or soaked): the net wraps you, held still then slowed (Player.ensnare)
