@@ -3,7 +3,7 @@ extends SceneTree
 ##   walk    a walking route joins the doorways of all five rooms' fight floors (enemies can use every room)
 ##   moves   a bot does each room's movement idea with real key presses
 ##   fight   the fight placed in each room stands on its floor, reaches the player and stays in the room
-## QA_SHOTS=<folder> saves a picture of each room from its doorway and from above instead (needs xvfb-run).
+## QA_SHOTS=<folder> saves a picture of each room from its doorway (the arches: from the middle) and from above instead (needs xvfb-run).
 ## QA_ONLY=moves or fight runs just that half, so the two can run side by side.
 ## Usage: godot --headless --path . -s tools/qa/test_rooms_test.gd
 
@@ -12,8 +12,11 @@ extends SceneTree
 ## until the next point.
 const ROUTES := [
 	[0, "slide in, run up the far side", [[0, 15.5, ""], [0, 12.9, "slide"], [0, 2, ""], [0, -15.5, ""]], 0.0],
-	[1, "slide under the arch", [[0, 15.5, ""], [0, 11.5, "slide"], [0, 5, ""], [0, 0, ""]], 0.0],
-	[1, "slide under it 0.8 m off its middle", [[0.8, 15.5, ""], [0.8, 11.5, "slide"], [0.8, 5, ""], [0, 0, ""]], 0.0],
+	[1, "slide under the south arch", [[0.3, 15.5, ""], [0.3, 12.5, "slide"], [0.3, 5, ""], [0, 0, ""]], 0.0],
+	[1, "slide under it 0.7 m off its middle", [[1.0, 15.5, ""], [1.0, 12.5, "slide"], [1.0, 5, ""], [0, 0, ""]], 0.0],
+	[1, "slide out under the east arch", [[0, 0.5, ""], [6, 0.5, "slide"], [13, 0.5, ""], [15.5, 0.5, ""]], 0.0],
+	[1, "slide in under the west arch", [[-15.5, 0.2, ""], [-12.5, 0.2, "slide"], [-6, 0.2, ""], [0, 0, ""]], 0.0],
+	[1, "slide out under the north arch", [[-0.4, 0, ""], [-0.4, -6, "slide"], [-0.4, -13, ""], [-0.4, -15.5, ""]], 0.0],
 	[2, "dash to the island and off it", [[0, 16.4, ""], [0, 14.4, "dash"], [0, 0, ""], [0, -7.1, "dash"], [0, -15.5, ""]], 0.0],
 	[2, "hop off by a corner stone", [[2, 2, ""], [7.0, 7.1, "jump"], [10.4, 11.4, ""], [9.4, 12, "jump"], [2, 15.3, ""]], 0.0],
 	[2, "back up a ramp", [[15.8, 0, ""], [13, 0, ""], [0, 0, ""]], 0.0],
@@ -235,8 +238,8 @@ func _run_shot() -> void:
 		_p.viewmodel.visible = false
 	if _t < 0.1:
 		var mid: Vector3 = _rooms.middle(i)
-		_cam.global_position = mid + (Vector3(-15.5, 9.8, 15.5) if above else Vector3(0, 1.7, 16.5))
-		_cam.look_at(mid + (Vector3(1, -2, -1) if above else Vector3(0, 0.6, 0)))
+		_cam.global_position = mid + (Vector3(-15.5, 9.8, 15.5) if above else Vector3(0, 1.7, 16.5) if i != 1 else Vector3(3.5, 1.7, 1.5))
+		_cam.look_at(mid + (Vector3(1, -2, -1) if above else Vector3(0, 0.6, 0) if i != 1 else Vector3(-1, 1.6, -9.5)))
 		_cam.make_current()
 	elif _t > 0.5:
 		DirAccess.make_dir_recursive_absolute(_shots)

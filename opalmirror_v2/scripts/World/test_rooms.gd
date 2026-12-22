@@ -25,7 +25,11 @@ const SLOPE := 6.4              # length of a 3 m drop at 25 degrees
 const ARCH_H := 1.5             # a low way through: you have to slide or crouch
 const FIGHT := ["sentry", "burrower", "scarab", "scarab", "scarab"]
 const SPOTS := [Vector3(0, 0, -4), Vector3(3.5, 0, 2), Vector3(-4, 0, -2), Vector3(-3, 0, 1), Vector3(-1.5, 0, -1.5)]
-const ARCH_SINK := 2.2          # how far the sunken arcade's arches stand below their springing: 1.8 m under the crown
+## The fallen arches, south side first and round: [crown height (m), sideways tilt, forward lean, turn (degrees),
+## shift along its side (m)]. Under the crown you have to slide (you stand 2.3 m, and are 1.3 m low).
+const FALLEN := [[1.75, 11.0, -8.0, 5.0, 0.3], [1.85, -15.0, 9.0, -8.0, -0.5], [1.75, 9.0, 13.0, -5.0, 0.4], [1.8, -13.0, -6.0, 9.0, 0.2]]
+const ARCH_SCALE := Vector3(1.5, 1.5, 1.25)     # of the kit's great arch: only the top of it shows
+const ARCH_CROWN := 4.01                        # its springing to the underside of its crown, before scaling
 
 var room := -1                  # the one the player is in
 var _nav := NavigationRegion3D.new()
@@ -153,25 +157,74 @@ func _bowl() -> void:
 		_slab([_v(d0 * top, 0), _v(d1 * top, 0), _v(q1, 0), _v(q0, 0)], _sand)
 
 
-## A fighting ring inside an arcade the sand has swallowed: one great arch a side, sunk until you have to slide
-## under it, between broken piers. Each corner is a wide gap on foot. Drayton asked for these arches to belong to
-## the level (Dec 22 2026), so this room is in the floors' own stone, from the same kit pieces.
+## A fighting ring under a crossing that fell in: four great piers, broken off, and the tops of the four arches
+## they carried, come down whole between them. Each arch lies tilted and half buried, with its stones heaped at
+## both ends; you slide under it. Each corner of the ring is a wide gap on foot. (Drayton, Dec 22 2026: the arches
+## should belong to the level, then "it should look like a bigger arch top that crumbled down", with rubble at the
+## corners and not so parallel with the ground.) In the floors' own stone, from the same kit pieces.
 func _arches() -> void:
 	_box(-HALF, -HALF, HALF, HALF, 0, BASE, _sand)
 	var b := _ruin
 	b._room = {"wall": "Bricks076A", "floor": "Ground103"}
 	b._group = "test_arches"
 	b._ruin = 2
+	b._wear.seed = 11
 	for turn in 4:
 		var out := Vector3(0, 0, 1).rotated(Vector3.UP, turn * PI / 2.0)
 		var along := Vector3(1, 0, 0).rotated(Vector3.UP, turn * PI / 2.0)
-		var mid := _at + out * 8.6
-		b._kit("great_arch", Transform3D(Basis(along, Vector3.UP, out), mid + Vector3.DOWN * ARCH_SINK))
+		var f: Array = FALLEN[turn]
+		var mid := _at + out * 9.5 + along * float(f[4])
+		_fallen_arch(mid, Basis(along, Vector3.UP, out), f)
 		for s: float in [-1.0, 1.0]:
-			b._pillar("pier", mid + along * s * 4.7, 4.2 if s * (1 if turn % 2 == 0 else -1) > 0.0 else 3.2, true)
-		b._torch(mid + along * (4.7 if turn % 2 == 0 else -4.7), -out, 2.0)
+			_pile(mid + along * s * 5.0 + out * 0.4, 1.3)
+			_pile(mid + along * s * 4.7 - out * 1.1, 0.8)
+		# the pier on this side's right, broken off at its own height, its stones round its foot
+		var p := _at + (out + along) * 12.2
+		var stump: float = [3.2, 5.4, 2.4, 4.2][turn]
+		b._kit("great_pier_base", Transform3D(Basis(), p), "none")
+		b._kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, stump, 1)), p + Vector3.UP * 1.1), "none")
+		b._kit("great_pier_broken_" + "abca"[turn], Transform3D(Basis(Vector3.UP, turn * 1.3), p + Vector3.UP * (1.1 + stump)), "none")
+		var col := CylinderShape3D.new()
+		col.radius = 1.15
+		col.height = stump + 2.2
+		b._bodies.append([col, Transform3D(Basis(), p + Vector3.UP * col.height * 0.5)])
+		_pile(p - along * 1.9 + out * 0.6, 0.9)
+		_pile(p + along * 0.8 - out * 2.0, 0.7)
+		b._torch(p, -out - along, 2.6)
 		for s: float in [-1.0, 1.0]:
-			b._torch(_at + out * HALF + along * s * 9.0, -out)
+			b._torch(_at + out * HALF + along * s * 6.0, -out)
+
+
+## The top of a great arch lying where it fell: `f` is its line of FALLEN, `side` its side of the ring (x along it,
+## z out). It turns about the underside of its crown, so that ends up at the height given.
+func _fallen_arch(mid: Vector3, side: Basis, f: Array) -> void:
+	var turn := side * Basis(Vector3.UP, deg_to_rad(f[3])) * Basis(Vector3.BACK, deg_to_rad(f[1])) * Basis(Vector3.RIGHT, deg_to_rad(f[2]))
+	var at := mid + Vector3.UP * float(f[0]) - turn * Vector3(0, ARCH_CROWN * ARCH_SCALE.y, 0)
+	_ruin._kit("great_arch", Transform3D(turn * Basis.from_scale(ARCH_SCALE), at), "none")
+	var faces := PackedVector3Array()                            # (a stretched collision shape misbehaves: stretch its points)
+	for v: Vector3 in _ruin._faces["great_arch"]:
+		faces.append(v * ARCH_SCALE)
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(faces)
+	sh.backface_collision = true
+	_ruin._bodies.append([sh, Transform3D(turn, at), "great_arch"])
+
+
+## A heap of an arch's stones, `r` across from its middle: the biggest sunk in the middle, one lying over them,
+## smaller ones tumbled out round it.
+func _pile(at: Vector3, r: float) -> void:
+	var w := _ruin._wear
+	var n := roundi(r * 7.0)
+	var a0 := w.randf() * TAU
+	for i in n + 2:
+		var inner := i >= n                                       # (the last two: in the middle, one on the other)
+		var a := a0 + TAU * i / n + w.randf_range(-0.3, 0.3)
+		var size := w.randf_range(1.5, 1.9) * minf(r, 1.1) if inner else w.randf_range(0.7, 1.35)
+		var piece: String = RuinBuilder.STONES[w.randi() % 3] if w.randf() < 0.8 else "rubble_slab"
+		var p := at + Vector3(cos(a), 0, sin(a)) * (w.randf_range(0.0, 0.25) if inner else r * w.randf_range(0.55, 1.05))
+		p.y += (0.45 * r if i == n + 1 else -0.12) if inner else w.randf_range(-0.2, -0.05)
+		var lie := Basis(Vector3.UP, w.randf() * TAU) * Basis(Vector3.RIGHT, w.randf_range(-0.35, 0.35)) * Basis(Vector3.BACK, w.randf_range(-0.3, 0.3))
+		_ruin._kit(piece, Transform3D(lie * Basis.from_scale(Vector3.ONE * size), p))
 
 
 ## The fight stands on an island in a dry moat 3 m deep: 6.5 m to dash from either doorway, stones to hop at the
