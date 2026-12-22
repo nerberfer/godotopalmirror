@@ -1,8 +1,8 @@
 extends Area3D
 ## Treasure chest: walk up and press Interact to open it, then choose ONE thing (Drayton, Dec 21 2026):
 ## an item, bonus XP, or a healing draught. A floor chest (the vault's too) offers 2 items; the clear chest
-## at the mirror 2 / 3 / 4 for bronze / silver / gold, +1 if it is opal. What's on offer is rolled once, so
-## backing out keeps it. The coins and the loose XP a chest always spilled still spill when you choose.
+## at the mirror 2 / 3 / 4 for bronze / silver / gold, +1 if it is opal. Once open, the choice stays
+## up until one is taken. The coins and the loose XP a chest always spilled still spill when you choose.
 ## The choice itself is ChestScreen (scripts/UI/chest_screen.gd); everything it does is here.
 
 const PART_DROP := preload("res://scenes/pickups/part_drop.tscn")
@@ -94,7 +94,7 @@ func note() -> String:
 	if not opal:
 		return ""
 	var rf: int = OPAL_REFORGE[tier]
-	return "No damage taken: an extra item, %s, +%d reforge%s" % [OPAL_NOTE[tier], rf, "" if rf == 1 else "s"]
+	return "No damage: +1 item, %s, +%d reforge%s" % [OPAL_NOTE[tier], rf, "" if rf == 1 else "s"]
 
 
 func _build_model() -> void:

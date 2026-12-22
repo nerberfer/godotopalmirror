@@ -300,7 +300,7 @@ SWINGS = {
         (0.7, ("dir", -5, 9), (0.11, -0.16, -1.5), 8),      # right out at full reach
         (1.0, ("dir", -5, 9), (0.11, -0.16, -1.46), 8),
     ]},
-    # Vault stab (slide): the point dipped and stabbed low into their legs, where it plants for the vault.
+    # Low stab (slide): the point dipped and stabbed low into their legs.
     "vault_stab": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [
         (0.0, (-10, -5), (0.3, -0.2, -1.2)),
         (0.3, ("dir", -10, -3), (0.3, -0.2, -0.9), 8),      # drawn back, the point a little dipped
