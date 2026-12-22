@@ -307,8 +307,8 @@ func thaw() -> void:
 	FX.debris(e.get_parent(), e.center(), C_ICE, 16, 2.6, 0.11, -9.0, 0.6)
 
 
-## A thin thread of blood from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
-static func drain(parent: Node, from: Vector3, to: Vector3, n: int = 8) -> void:
+## A thin thread of `col` from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
+static func drain(parent: Node, from: Vector3, to: Vector3, col: Color, n: int = 8) -> void:
 	var d := to - from
 	var p := CPUParticles3D.new()
 	FX.shape(p, FX.PUFF, 0.05)
@@ -321,7 +321,7 @@ static func drain(parent: Node, from: Vector3, to: Vector3, n: int = 8) -> void:
 	p.initial_velocity_min = d.length() / 0.5
 	p.initial_velocity_max = d.length() / 0.42
 	p.gravity = Vector3.ZERO
-	p.color = C_BLOOD
+	p.color = col
 	parent.add_child(p)
 	p.global_position = from
 	p.emitting = true
@@ -385,6 +385,8 @@ func _build() -> void:
 	_skin.set_shader_parameter("side", fwd.cross(Vector3.UP).normalized())
 	_skin.set_shader_parameter("mid", _rest.get_center().dot(fwd.cross(Vector3.UP).normalized()))
 	_skin.set_shader_parameter("red_body", model.red_body)
+	var pink := EnemyStatus.C_SIPHON
+	_skin.set_shader_parameter("siphon_color", Vector3(pink.r, pink.g, pink.b))
 
 
 func _fit(m: ShaderMaterial) -> void:
