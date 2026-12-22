@@ -755,7 +755,7 @@ const CATEGORIES := {
 	"stats": {"name": "Stats", "color": Color(0.96, 0.9, 0.72)},
 	"move": {"name": "Movement", "color": Color(0.62, 0.9, 1.0)},
 	"combo": {"name": "Combo bonuses", "color": Color(1.0, 0.9, 0.63)},
-	"status": {"name": "Status effects", "color": Color(1.0, 0.52, 0.25)},
+	"status": {"name": "Status effects", "color": Color(0.8, 0.77, 0.95)},
 	"legend": {"name": "Legendary", "color": Color(1.0, 0.7, 0.28)},
 	"ability": {"name": "Ability", "color": Color(0.56, 0.83, 1.0)},
 }
