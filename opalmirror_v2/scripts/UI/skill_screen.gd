@@ -16,6 +16,8 @@ var _gain: Label
 var _points: Label
 var _points_box: StyleBoxFlat
 var _hint: Label
+var _leave := ""                 # what the button says when you can leave
+var _nudge: Tween
 var _totals: RichTextLabel
 
 
@@ -105,7 +107,7 @@ func open(heading: String, gain: String, button: String) -> void:
 	title.text = heading
 	_gain.text = gain
 	_gain.offset_left = M + ceilf(title.get_theme_font("font").get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.font_px(16)).x) + 10.0
-	close.text = button
+	_leave = button
 	visible = true
 	view.open_at_you()
 	refresh()
@@ -117,6 +119,10 @@ func refresh() -> void:
 	var col: Color = SkillTreeView.C_GOLD if n > 0 else Color("7d7393")
 	_points.add_theme_color_override("font_color", col)
 	_points_box.border_color = col
+	var stay := Game.must_spend()                # (the level-up screen: every point first)
+	close.text = "Spend all points" if stay else _leave
+	close.add_theme_color_override("font_color", Color("7d7393") if stay else C_TEXT)
+	close.add_theme_color_override("font_hover_color", Color("7d7393") if stay else Color.WHITE)
 	if Game.pad.active:
 		_hint.text = "%s learns the path · %s and %s zoom" % [Gamepad.XBOX_NAMES.get(JOY_BUTTON_A, "A") if not Gamepad.playstation else Gamepad.PS_NAMES.get(JOY_BUTTON_A, "X"),
 				"L2" if Gamepad.playstation else "LT", "R2" if Gamepad.playstation else "RT"]
@@ -135,6 +141,19 @@ func refresh() -> void:
 		lines.append("[color=#7d7393]Nothing yet. Every level gives points to spend at the mirror.[/color]")
 	_totals.text = "\n".join(lines)
 	view.refresh()
+
+
+## You tried to leave with points left: the points box flashes.
+func nudge() -> void:
+	Sfx.play("combo_miss")
+	if _nudge:
+		_nudge.kill()
+	_points.modulate = Color(2.0, 2.0, 2.0)
+	_points_box.draw_center = true
+	_points_box.bg_color = Color(SkillTreeView.C_GOLD, 0.45)
+	_nudge = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
+	_nudge.tween_property(_points, "modulate", Color.WHITE, 0.45)
+	_nudge.tween_property(_points_box, "bg_color", Color(SkillTreeView.C_GOLD, 0.0), 0.45)
 
 
 func _input(event: InputEvent) -> void:

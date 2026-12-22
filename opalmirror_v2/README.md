@@ -330,19 +330,11 @@ Opening the **vault** chest before the clear adds 25 s + 2.5 s per floor (max 45
 Enemies hit 30% harder than before (`ENEMY_DAMAGE_BASE`), and potions drop about half as often.
 
 **XP and levels:** shards are experience (the bar at the bottom of the screen). Each level needs a little
-more (30, 50, 70...) and gives +4 max health, +2% damage and a **skill point**. Press **R** for the skill
-tree. It grows out from the centre (your level) into three paths: Might, Vitality and Agility. Each
-path has a trunk node, then splits into two arms of two stat nodes ending in a **capstone ability**
-(the star nodes). A node needs the one before it; 21 nodes in all, so a run can't take everything.
-
-| Path | Arm | Capstone |
-|---|---|---|
-| Might | Brute | **Meteor Strike**: attack in midair while looking down to slam; hits harder the higher you started, no fall damage |
-| Might | Tempo | **Momentum Edge**: up to +40% damage the faster you're moving (full at dash speed) |
-| Vitality | Blood | **Last Stand**: once per floor a killing blow leaves you at 1 health, then heal 30% over 3 s |
-| Vitality | Grace | **Close Call**: an attack that hits you mid-dash heals 5 and gives the dash back |
-| Agility | Wind | **Double Dash**: two dash charges, and two dashes in the air |
-| Agility | Sky | **Air Jump**: one more jump in midair; it comes back on landing or on hitting an enemy |
+more (30, 40, 50...). Levels are applied when you step through the mirror, each giving +4 max health, +2% damage
+and **skill points** (one more each level), and the next floor opens on the skill tree, which stays up until every
+point is spent. Each class starts in a different place on the tree. Roads are the same every run; the clusters for
+your class, the six statuses and dash, jump and slide roll new skills, and swap places, every run. **R** shows the
+tree between mirrors.
 
 The sandbox Player tab has +1 / +5 levels for testing the tree.
 

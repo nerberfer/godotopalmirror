@@ -194,7 +194,7 @@ func _ready() -> void:
 	_skill_panel = SkillScreen.new()
 	add_child(_skill_panel)
 	_skill_panel.view.picked.connect(_on_skill_picked)
-	_skill_panel.close.pressed.connect(_close_skills)
+	_skill_panel.close.pressed.connect(_leave_skills)
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func(): _menu_open = false)
@@ -251,7 +251,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("skills") and not _death_panel.visible:
 		if _skill_panel.visible:
-			_close_skills()
+			_leave_skills()
 		elif not _menu_open:
 			show_skills()
 		get_viewport().set_input_as_handled()
@@ -266,7 +266,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("quit"):
 		if _skill_panel.visible:
-			_close_skills()
+			_leave_skills()
 		elif _shop_panel.visible:
 			_close_shop()
 		elif _inventory.visible:
@@ -1242,7 +1242,7 @@ func show_level_screen() -> void:
 	Game.level_screen = false
 	Game.at_mirror = true
 	var gained := Game.level - Game.mirror_from
-	var gain := "Spend your saved points, or keep them for later"
+	var gain := "Spend your points"
 	if gained > 0:
 		var points := 0
 		for lv in range(Game.mirror_from + 1, Game.level + 1):
@@ -1253,6 +1253,13 @@ func show_level_screen() -> void:
 	_open_menu(_skill_panel)
 	if gained > 0:
 		Sfx.play("skill_unlock")
+
+## The button, the skills key, Esc or B: only once every point that can be spent is.
+func _leave_skills() -> void:
+	if Game.must_spend():
+		_skill_panel.nudge()
+		return
+	_close_skills()
 
 func _close_skills() -> void:
 	Game.at_mirror = false
