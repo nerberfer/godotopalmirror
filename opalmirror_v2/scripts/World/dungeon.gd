@@ -1196,13 +1196,13 @@ func _enemy_weights() -> Dictionary:
 		"opalbuster": 1.0,
 		"wisp": 0.7 + 0.05 * f,
 		# one Geodeback on floor 1 (guaranteed below), more common from floor 2
-		"geodeback": 0.0 if f < 2 else 0.25 + 0.06 * f,
+		"geodeback": 0.0 if f < 2 else 0.25 + 0.1 * f,
 		"scarab": 0.5,             # per pack of three
 		"sentry": 0.6,
 		# one Burrower on floor 1 (guaranteed below), more common from floor 2
 		"burrower": 0.0 if f < 2 else 0.35,
 		"puffer": 0.8,
-		"lasher": 0.5,
+		"lasher": 0.5 + 0.1 * maxi(f - 2, 0),
 		"toad": 0.8,
 	}
 	var out := {}
@@ -1293,7 +1293,7 @@ func _deck_point(c: Vector2i) -> Vector3:
 func _roll_elite_traits() -> Array:
 	var pool: Array = Enemy.ELITE_TRAITS.keys()
 	pool.shuffle()
-	var n := 2 if Game.floor_num >= 3 and randf() < 0.35 else 1
+	var n := 2 if randf() < Game.elite_double_chance() else 1
 	return pool.slice(0, n)
 
 
