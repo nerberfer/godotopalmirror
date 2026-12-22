@@ -19,6 +19,7 @@ const BOSS_SCENES := {
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
 	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
 	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
+	"opalbuster_boss": preload("res://scenes/enemies/opalbuster_boss.tscn"),
 	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
 }
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
