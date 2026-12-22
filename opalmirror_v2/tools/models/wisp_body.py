@@ -30,9 +30,9 @@ COL = {n: c for n, c, _ in PAL}
 GLO = {n: g for n, _, g in PAL}
 
 
-def quartz_texture(glow=7.5):
+def quartz_texture(glow=7.5, col_=COL):
     """One tile per violet shade, side by side: v 0 (top) is the crystal's root, glowing pink for about `glow` texels,
-    dithered into the shade."""
+    dithered into the shade. `col_`: the colours, by name."""
     rng = np.random.default_rng(4)
     col, glo = np.zeros((TH, TW * len(SHADES), 3)), np.zeros((TH, TW * len(SHADES), 3))
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
@@ -46,16 +46,16 @@ def quartz_texture(glow=7.5):
                 if g > 0.35:
                     n = GLOWS[int(np.clip(g, 0, 3))]
                     lit = 0.6 + 0.4 * i / (len(SHADES) - 1)                  # facets turned away glow less
-                    col[y, TW * i + x] = hexc(COL[n]) * lit
+                    col[y, TW * i + x] = hexc(col_[n]) * lit
                     glo[y, TW * i + x] = hexc(GLO[n]) * (0.25 + 0.5 * max(0.0, near))
                 else:
                     k = i + (lines[x] if (y // 7 + x) % 3 else 0)
-                    col[y, TW * i + x] = hexc(COL[SHADES[int(np.clip(k, 0, len(SHADES) - 1))]])
+                    col[y, TW * i + x] = hexc(col_[SHADES[int(np.clip(k, 0, len(SHADES) - 1))]])
         for cy, cx, d in cracks:
             for j in range(rng.integers(3, 6)):
                 y, x = cy + j, cx + d * (j // 2)
                 if 0 <= x < TW and y < TH:
-                    col[y, TW * i + x] = hexc(COL[SHADES[max(0, i - 2) if j % 2 else min(len(SHADES) - 1, i + 2)]])
+                    col[y, TW * i + x] = hexc(col_[SHADES[max(0, i - 2) if j % 2 else min(len(SHADES) - 1, i + 2)]])
     a = np.full((TH, TW * len(SHADES), 1), 255.0)
     return tuple(Image.fromarray(np.concatenate([t, a], 2).astype(np.uint8), 'RGBA') for t in (col, glo))
 
