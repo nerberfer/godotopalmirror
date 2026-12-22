@@ -1560,7 +1560,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
 		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
 	var st: Dictionary = Game.stats
-	var crit: bool = force_crit or randf() < st.crit + (0.1 if enemy.exposed() and Game.perk("cruel_angle") else 0.0)
+	var crit: bool = force_crit or randf() < st.crit + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
 	if enemy.has_meta("parried"):
 		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit

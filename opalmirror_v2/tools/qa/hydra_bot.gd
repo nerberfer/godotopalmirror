@@ -7,6 +7,7 @@ var e = null
 var boss = null
 var miss := 0.0
 var ride := true
+var vine := false              # hacks at the neck behind a stuck head, not at the head
 var idle := false
 var keep := -1                 # only hack at this head (or -1)
 var _held := {}
@@ -62,6 +63,8 @@ func tick(delta: float) -> void:
 			goal = 2
 		if goal >= 0:
 			look = boss.necks.at[goal] + boss.necks.aim[goal] * 0.45
+			if vine:
+				look = boss.necks.points(goal)[11]
 			want = look
 	if st is AbBloom and st._phase == 0:
 		want = e.global_position + Vector3.UP * 1.25

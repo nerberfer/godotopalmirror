@@ -1955,7 +1955,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		mult *= player.skill_fx.target_mult(self, enemy)
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
-		var on_weak: bool = enemy.exposed()
+		var on_weak: bool = enemy.exposed_here()
 		hit_exposed = hit_exposed or on_weak
 		var head_hit: bool = on_weak and _step.get("weakspot", false)
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
@@ -2068,7 +2068,7 @@ func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool
 	if enemy.is_dead:
 		return
 	var jump := _ctx in ["air", "down"]
-	var was_exposed := enemy.exposed()
+	var was_exposed := enemy.exposed_here()
 	# Amethyst (built in): Flawless hits expose; Siphon and Exposed infusions; Riposte Mail
 	var st0: Dictionary = Game.stats
 	if _step_grade == 2 and float(st0.get("expose", 0.0)) > 0.0:
@@ -2421,7 +2421,7 @@ func _view_box(enemy: Enemy, eye: Vector3, cam_pitch: float, reach: float) -> Re
 	var all := Rect2()
 	for at in enemy.parts:
 		var box := _box_of(at + Vector3.DOWN * Enemy.PART_RADIUS, Enemy.PART_RADIUS, PART_HEIGHT, eye, cam_pitch, reach)
-		if box.size != Vector2.ZERO:
+		if box.size != Vector2.ZERO and box.position.x < 60.0 and box.end.x > -60.0:      # (not one that lies behind you)
 			all = box if all.size == Vector2.ZERO else all.merge(box)
 	return all
 

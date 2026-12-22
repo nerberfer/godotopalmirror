@@ -393,11 +393,11 @@ func target_mult(m: MeleeCombo, e: Enemy) -> float:
 			k *= 1.2
 		if e.status.frozen() and Game.perk("brittle_bones"):
 			k *= 1.3
-		if e.exposed() and Game.perk("executioner"):
+		if e.exposed_here() and Game.perk("executioner"):
 			k *= 1.5
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
-	if m._step_grade == 2 and e.exposed() and Game.perk("read_the_gap"):
+	if m._step_grade == 2 and e.exposed_here() and Game.perk("read_the_gap"):
 		k *= 1.25
 	if m._ctx == "slide":
 		var hp: float = e.health_component.health

@@ -21,6 +21,8 @@ signal countered
 signal finished
 ## It lost health to this hit (after armour and exposure; status ticks too).
 signal hurt(attack: Attack)
+## A blow met a part of it that nothing gets through (shut_parts), at that point.
+signal blocked(at: Vector3)
 
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")     # XP
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
@@ -92,6 +94,10 @@ const POTION_DROP_MULT := 0.5
 ## hits, spacing and contact go by these instead of the upright body. Empty: it stands. (The Elder Burrower, BurrowerBoss)
 var parts := PackedVector3Array()
 const PART_RADIUS := 0.5
+## Those of them (by index) that are Exposed on their own, while the rest of it isn't (the Thorn Hydra's stuck heads).
+var open_parts := {}
+## Those of them that nothing gets through (the Thorn Hydra's shut bulb): a blow there does no damage and leaves no status.
+var shut_parts := {}
 ## Where a spell's bolt met one of them (PlayerBolt), only while that blow is dealt; a swing goes by your crosshair.
 var struck_at := Vector3.INF
 @export var flying: bool = false
@@ -753,6 +759,14 @@ const EXPOSURE_FADE := 0.3
 func exposed() -> bool:
 	return _weak_t > 0.0 and not is_dead
 
+## For the blow being dealt: all of it is Exposed, or the part the blow lands on is.
+func exposed_here() -> bool:
+	return exposed() or not is_dead and not open_parts.is_empty() and open_parts.has(parts.find(part_struck()))
+
+## The blow being dealt lands on a part nothing gets through.
+func sealed_here() -> bool:
+	return not shut_parts.is_empty() and shut_parts.has(parts.find(part_struck()))
+
 ## Expose for `time` s (the exposure-time amplifier adds to item sources). Returns false while on
 ## cooldown. `natural`: the enemy's own opening, which ignores the cooldown and the amplifier.
 func expose(time: float, natural: bool = false) -> bool:
@@ -821,15 +835,21 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 
 # ---------------- damage ----------------
 
-func exposure_damage_multiplier() -> float:
-	if not exposed():
+## `blow`: a hit that lands somewhere, so one Exposed part is enough (not a status's damage).
+func exposure_damage_multiplier(blow: bool = false) -> float:
+	if not (exposed_here() if blow else exposed()):
 		return 1.0
-	return (KILL_WINDOW if _weak_age < 1.0 and Game.perk("kill_window") else EXPOSED_DAMAGE_MULT) * (1.0 + EnemyStatus.amp("expose_pct"))
+	return (KILL_WINDOW if exposed() and _weak_age < 1.0 and Game.perk("kill_window") else EXPOSED_DAMAGE_MULT) * (1.0 + EnemyStatus.amp("expose_pct"))
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
+		return false
+	if not attack.status_tick and sealed_here():
+		var spot := part_struck()
+		DamageNumber.spawn(get_parent(), spot + Vector3.UP * 0.7, "BLOCK", DamageNumber.BLOCK_COLOR)
+		blocked.emit(spot)
 		return false
 	var num_pos := center() + Vector3.UP * body_height * 0.35 if parts.is_empty() else part_struck() + Vector3.UP * 0.7
 	if shield_hits > 0:
@@ -837,7 +857,7 @@ func take_hit(attack: Attack) -> bool:
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
 		_update_shield()
 		return false
-	var exposed_mult := exposure_damage_multiplier()
+	var exposed_mult := exposure_damage_multiplier(not attack.status_tick)
 	attack.damage *= damage_taken_mult * exposed_mult * hide_mult
 	if plate_shell and plate_shell.absorb(attack):
 		return false                     # a stone plate took it (Geodeback): break it to reach the body
@@ -869,22 +889,27 @@ func apply_slow(fraction: float, time: float) -> void:
 	_slow_t = maxf(_slow_t, time)
 
 func apply_burn(total_damage: float, time: float) -> void:
-	status.add_burn(total_damage, time)
+	if not sealed_here():
+		status.add_burn(total_damage, time)
 
 ## Chill sources (Sapphire, the chill gem trigger, Frost): the slow plus freeze build-up.
 ## Move slows (a step's "slow", the snare) use apply_slow and don't build up.
 func apply_chill(fraction: float, time: float) -> void:
-	status.add_chill(fraction, time)
+	if not sealed_here():
+		status.add_chill(fraction, time)
 
 ## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
 func apply_poison(stacks: int, dps: float) -> void:
-	status.add_poison(stacks, dps)
+	if not sealed_here():
+		status.add_poison(stacks, dps)
 
 func apply_siphon(dps: float, time: float = EnemyStatus.SIPHON_TIME) -> void:
-	status.add_siphon(dps, time)
+	if not sealed_here():
+		status.add_siphon(dps, time)
 
 func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
-	status.add_charge(time)
+	if not sealed_here():
+		status.add_charge(time)
 
 const YANK_SPEED := 17.0
 
