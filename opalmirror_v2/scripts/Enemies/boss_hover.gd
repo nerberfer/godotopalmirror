@@ -1,13 +1,7 @@
 extends EnemyKite
 class_name BossHover
-## A flying boss between its attacks: hovers at its distance like any EnemyKite, shows the boss bar (HUD.show_boss, as
-## EnemyChase does for one that walks), and waits while you are out of its pit.
-
-
-func enter():
-	super()
-	if enemy.boss:
-		enemy.get_tree().call_group("HUD", "show_boss", enemy)
+## A flying boss between its attacks: hovers at its distance like any EnemyKite, and waits while you are
+## out of its pit.
 
 
 func process(delta: float):
