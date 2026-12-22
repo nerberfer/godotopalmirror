@@ -7,7 +7,7 @@ Not wired into the game yet; the sprites are still what spawns.
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
 - `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes and colours in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
-- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_boss_body`'s (the Sentry's look before Dec 22 2026, which the boss keeps for now) and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
+- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_body`'s and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
 - `scarab_body.py`, `scarab_rig.py`: the Scarab Swarmer in the game (Dec 21 2026). `python3 scarab_rig.py [out folder]`, 8 s, about 39,500
   triangles. Shell, head and belly are sculpted, the rest are rigid parts so its death can crumble it a piece at a time; only the belly
   and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
