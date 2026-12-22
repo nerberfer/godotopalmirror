@@ -145,7 +145,9 @@ def dune_burrower():
     gape_n = Node('Gape', throat); maw.add(gape_n)
     for ri, tm in enumerate(teeth):
         (maw if ri == 0 else gape_n).add(Node(f'Teeth{ri}', tm))
-    HOOKS = (('HookL', 35, 0.95), ('HookM', 90, 1.12), ('HookR', 145, 1.0))
+    # three on each side of the face, mirrored (Drayton, Dec 21 2026: "matching 3 spikes coming out of the other side")
+    HOOKS = (('HookL', 35, 0.95), ('HookM', 90, 1.12), ('HookR', 145, 1.0),
+             ('HookL2', 325, 0.95), ('HookM2', 270, 1.12), ('HookR2', 215, 1.0))
     for nm, ang, ln in HOOKS:
         a = math.radians(ang)
         hm = Mesh(nm, hook.outline, smooth=True)
@@ -297,7 +299,7 @@ def dune_burrower():
             g = 1 + gulp * math.sin(TAU * t - ri * 1.1) - (0.10 - 0.10 * open_ if ri == 0 else 0.0)
             out[f'Teeth{ri}'] = {'s': (g, 1, g)}
         for i, (nm, _, _) in enumerate(HOOKS):
-            out[nm] = {'r': (0, 0, -34 * hooks + 5 * gulp / 0.05 * math.sin(TAU * t + i * 1.3))}
+            out[nm] = {'r': (0, 0, -34 * hooks + 5 * gulp / 0.05 * math.sin(TAU * t + i % 3 * 1.3))}
         return out
 
     def dirt(nm, s_, tall=1.0):
