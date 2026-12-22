@@ -727,7 +727,7 @@ func _build_world() -> void:
 	vflow.add_theme_constant_override("h_separation", 2)
 	vflow.add_theme_constant_override("v_separation", 2)
 	r.add_child(vflow)
-	for f in range(1, LevelTheme.LAST_FLOOR + 1):
+	for f in range(1, LevelTheme.ROUTE_FLOORS + 1):
 		var vb := _chip(str(f), C_TEXT)
 		vb.set_pressed_no_signal(f == Game.sandbox_vault_floor)
 		vb.toggled.connect(func(_on: bool): _pick_vault(f))

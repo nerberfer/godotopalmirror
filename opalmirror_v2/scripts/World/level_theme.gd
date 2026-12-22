@@ -71,7 +71,10 @@ const THEMES := [
 ## The run's fixed route: each environment lasts FLOORS_PER_ENV floors, in this order.
 const ROUTE := ["sandstone", "grotto", "amethyst", "crypt", "frost", "ember"]
 const FLOORS_PER_ENV := 2
-const LAST_FLOOR := 12          # the run ends after this floor (a boss goes here later)
+## The run ends at this floor's mirror, after its boss (Drayton, Dec 22 2026: "for now", instead of going on to
+## the unfinished floors 7-12, which mix every enemy together). Set it back to ROUTE_FLOORS for the whole route.
+const LAST_FLOOR := 6
+const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can still start on 7-12
 ## Floor bosses (Drayton, Dec 20 2026: "each set of 2 floors should have a boss at the end that ensures the player
 ## understands certain core mechanics", each "a more complex version of an existing enemy on the floor"): the
 ## environment's second floor ends in a fighting pit (RuinGraph.boss_exit) with this boss in it (Dungeon.BOSS_SCENES).

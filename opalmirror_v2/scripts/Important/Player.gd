@@ -2353,6 +2353,7 @@ func _on_animation_player_animation_finished(_anim_name):
 
 func on_damage(attack: Attack) -> void:
 	Sfx.play("hurt")
+	Game.damage_taken += attack.damage
 	if not Game.floor_hurt and not Game.sandbox:
 		Game.floor_hurt = true                       # health lost: this floor's chest won't be opal
 		get_tree().call_group("HUD", "opal_lost")

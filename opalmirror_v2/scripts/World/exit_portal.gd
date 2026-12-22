@@ -1,8 +1,8 @@
 extends Area3D
-## The Opal Mirror: the exit to the next floor. It appears, awake, in the room where the
-## floor's last enemy died (`Dungeon._full_clear`, `arrive`). On the old grid floors it
-## stands in the exit room and stays dormant until then; entering it while
-## dormant just shows how many are left. Get close (within ~2 m) and press Interact (E):
+## The Opal Mirror: the exit to the next floor. It appears in the room where the floor's last
+## enemy died (`Dungeon._full_clear`, `arrive`), asleep until you open the clear chest beside it
+## (Drayton, Dec 22 2026). On the old grid floors it stands in the exit room from the start;
+## trying it while it sleeps says what it is waiting for. Get close (within ~2 m) and press Interact (E):
 ## emits `entered` then.
 
 signal entered
@@ -11,6 +11,7 @@ signal entered
 @export var fps: float = 10.0
 
 var awake := false
+var waits_for_chest := false     # the floor is cleared: only the chest is left to open
 var _t := 0.0
 var _inside := false
 
@@ -32,9 +33,9 @@ func set_awake(v: bool) -> void:
 	if awake:
 		FX.burst(get_parent(), global_position + Vector3.UP * 1.4, Color(0.8, 0.6, 1.0), 40, 5.0, 0.2)
 
-## Appear awake: a sliver of light that opens into the mirror.
+## Appear, still asleep: a sliver that opens into the mirror.
 func arrive() -> void:
-	set_awake(true)
+	FX.burst(get_parent(), global_position + Vector3.UP * 1.4, Color(0.8, 0.6, 1.0), 16, 3.0, 0.2)
 	sprite.scale = Vector3(0.03, 1.0, 1.0)
 	create_tween().tween_property(sprite, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -61,4 +62,5 @@ func _on_body_exited(body: Node3D) -> void:
 
 func _show_prompt() -> void:
 	var k := Game.key_name("interact")
-	get_tree().call_group("HUD", "set_prompt", ("%s  Step through the mirror" % k) if awake else ("%s  The mirror slumbers" % k))
+	get_tree().call_group("HUD", "set_prompt", ("%s  Step through the mirror" % k) if awake else (
+			("Open the chest to wake the mirror") if waits_for_chest else ("%s  The mirror slumbers" % k)))

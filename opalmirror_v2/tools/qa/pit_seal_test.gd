@@ -146,7 +146,7 @@ func _physics_process(_d: float) -> bool:
 		_last(dg, p, dg._boss_enemy)
 	if _t == 395:
 		_ran += 1
-		_check(dg._portal != null and dg._portal.awake, "seed %d: no mirror after the clear (left: %s)" % [_seeds[_k],
+		_check(dg._portal != null and dg._portal.waits_for_chest, "seed %d: no mirror after the clear (left: %s)" % [_seeds[_k],
 			_alive().map(func(e): return "%s %.0f hp, traits %s, at %s" % [e.display_name, e.health_component.health, e.elite_traits, e.global_position])])
 		if dg._portal:
 			var m: Vector3 = dg._portal.global_position
