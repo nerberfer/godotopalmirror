@@ -179,6 +179,7 @@ func _add_score(dmg: float) -> void:
 	if dmg <= 0.0:
 		return
 	string_damage += dmg
+	Game.note_string(string_damage, _string_hits, _encores)
 	player.get_tree().call_group("HUD", "combo_score", string_damage)
 
 

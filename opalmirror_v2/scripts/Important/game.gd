@@ -70,6 +70,16 @@ var coins: int = 0
 var floors_since_shop := 0
 var shop_here := false          # does this floor have a merchant?
 var kills: int = 0
+# for the run log (RunLog, Drayton, Dec 22 2026): written once when a run ends
+const RunLog := preload("res://scripts/Important/run_log.gd")
+var run_live := false           # a run is being played and isn't in the log yet
+var run_time := 0.0             # s played, pauses left out
+var damage_taken := 0.0
+var best_string := 0.0          # the most damage one string dealt...
+var best_links := 0             # ... the most hits in one, and the most Encore loops
+var best_encore := 0
+var bosses: Array = []          # ids of the floor bosses beaten
+var floors_cleared: Array = []  # {"floor", "time", "tier", "opal"} for each full clear
 var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
 var health: float = 100.0
 var potions: int = 1
@@ -163,11 +173,23 @@ func _ready() -> void:
 	_fit_text_grid()
 	_init_keybinds()
 	_load()
+	if get_tree().get_script() != null:                # a test (-s script): keep its runs out of the real log
+		RunLog.path = "user://runs_qa.json"
 	pad = Gamepad.new()
 	pad.name = "Gamepad"
 	add_child(pad)
 	_apply_settings()
 	new_run()
+
+
+func _process(delta: float) -> void:
+	if run_live and not get_tree().paused:
+		run_time += minf(delta, 0.25)              # (not the time a floor takes to load)
+
+
+## Closing the game mid-run: that run is over too.
+func _exit_tree() -> void:
+	_log_run("left")
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -247,6 +269,13 @@ func new_run() -> void:
 	floors_since_shop = 0
 	shop_here = false
 	kills = 0
+	run_time = 0.0
+	damage_taken = 0.0
+	best_string = 0.0
+	best_links = 0
+	best_encore = 0
+	bosses = []
+	floors_cleared = []
 	trophies = 0
 	potions = 1
 	bag = []
@@ -776,7 +805,9 @@ func start_run_as(cls: String) -> void:
 func start_run() -> void:
 	sandbox = false
 	god = false
+	_log_run("left")
 	new_run()
+	run_live = true
 	dev_run = dev_start or dev_floor > 1
 	dev_start = false
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
@@ -786,6 +817,7 @@ func start_run() -> void:
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 func start_sandbox() -> void:
+	_log_run("left")
 	sandbox = true
 	new_run()
 	potions = max_potions()
@@ -796,6 +828,7 @@ func start_sandbox() -> void:
 
 func to_menu() -> void:
 	_record_best()
+	_log_run("left")
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
 
@@ -806,12 +839,17 @@ func force_equip(kind: String, type: String, rarity: int) -> void:
 	recalc()
 	inventory_changed.emit()
 
+## The run ends at this floor's mirror (a dev run started past it goes on to the end of the route).
+func last_floor() -> bool:
+	return floor_num == LevelTheme.LAST_FLOOR or floor_num >= LevelTheme.ROUTE_FLOORS
+
+
 func next_floor() -> void:
-	# (a dev run started past the last floor goes on to the end of the route)
-	if not sandbox and (floor_num == LevelTheme.LAST_FLOOR or floor_num >= LevelTheme.ROUTE_FLOORS):
+	if not sandbox and last_floor():
 		_mirror_levels()                                   # the last mirror still applies the banked XP
 		level_screen = false                               # (no next floor to open the level-up screen on)
 		_record_best()
+		_log_run("won")
 		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
@@ -832,7 +870,9 @@ func replay_floor() -> void:
 
 func restart_run() -> void:
 	_record_best()
+	_log_run("left")
 	new_run()
+	run_live = not sandbox
 	if sandbox:
 		potions = max_potions()
 		coins = 500
@@ -842,6 +882,51 @@ func restart_run() -> void:
 
 func on_player_died() -> void:
 	_record_best()
+	_log_run("died")
+
+
+## Put this run in the log, once: `how` it ended is "won", "died" or "left". Runs left on the first floor and
+## developer runs left early aren't worth a line; a developer run that ends is kept, marked as one.
+func _log_run(how: String) -> void:
+	if not run_live:
+		return
+	run_live = false
+	if sandbox or (how == "left" and (floor_num <= 1 or dev_run)):
+		return
+	var killer := ""
+	if how == "died":
+		var p := get_tree().get_first_node_in_group("Player")
+		if p and p.get("health_component"):
+			killer = p.health_component.last_hit_by
+	var gear: Array = []
+	var props: Array = []
+	for slot in ItemDB.SLOT_DEFS:
+		var item = equipped.get(slot)
+		if item == null:
+			continue
+		gear.append({"slot": slot, "kind": item.kind, "type": item.type, "rarity": int(item.rarity), "name": ItemDB.item_name(item),
+				"color": ItemDB.rarity_color(item).to_html(false), "tip": ItemDB.tooltip_bb(item, equipped, boons, false)})
+		if String(item.get("prop", "")) != "":
+			props.append(item.prop)
+	var learned: Array = []
+	for id: String in skills:
+		var n: Dictionary = tree.nodes[id]
+		if n.kind != "small":
+			learned.append({"name": n.name, "desc": n.desc, "kind": n.kind, "color": (tree.COLORS[n.region] as Color).to_html(false)})
+	RunLog.add({"date": Time.get_datetime_string_from_system(false, true), "end": how, "killer": killer, "dev": dev_run,
+			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
+			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
+			"damage_taken": roundf(damage_taken), "best_string": roundf(best_string), "best_links": best_links,
+			"best_encore": best_encore, "bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
+			"gear": gear, "props": props, "points": skills.size(), "skills": learned,
+			"tree": tree.stat_lines(skills.keys(), road_mult()), "symbol": RunLog.symbol_of(tree, skills)})
+
+
+## The current string's numbers, as each hit lands (MeleeCombo).
+func note_string(damage: float, links: int, encores: int) -> void:
+	best_string = maxf(best_string, damage)
+	best_links = maxi(best_links, links)
+	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
 	if sandbox or dev_run:

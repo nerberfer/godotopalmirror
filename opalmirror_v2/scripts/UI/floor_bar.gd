@@ -22,7 +22,8 @@ const CLOCK := [".###.", "#.#.#", "#.#.#", "#.###", "#...#", ".###."]
 
 var floor_text := "F1"
 var left := 0              # enemies still alive: the mirror appears when none are left
-var cleared := false       # the floor is cleared and the mirror awake
+var cleared := false       # the floor is cleared
+var awake := false         # ... and its chest opened, so the mirror is awake
 var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", or ""
 var sandbox := false
 var t := 0.0
@@ -91,7 +92,7 @@ func _segments() -> Array:
 		return [["", "Sandbox", C_ACCENT, "", C_DIM], ["", "F1 test menu", C_DIM, "", C_DIM], ["", "Tab inventory", C_DIM, "", C_DIM]]
 	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
 	if cleared or tier != "":
-		segs.append(["mirror", "awake", C_ACCENT, "cleared", C_DIM])
+		segs.append(["mirror", "awake" if awake else "open the chest", C_ACCENT, "cleared", C_DIM])
 	elif pit == "open":
 		segs.append(["mirror", "boss left", C_TEXT, "pit open", C_ACCENT])
 	else:

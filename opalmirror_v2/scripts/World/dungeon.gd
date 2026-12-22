@@ -1396,6 +1396,8 @@ func _on_enemy_killed(e: Enemy) -> void:
 	_enemies_alive -= 1
 	if Game.sandbox:
 		return
+	if _boss != "" and e == _boss_enemy:
+		Game.bosses.append(_boss)
 	_check_pit()
 	_show_left()
 	if _enemies_alive <= 0 and not _cleared:
@@ -1431,7 +1433,7 @@ func _on_exit_entered() -> void:
 	if _leaving:
 		return
 	if not _portal.awake:
-		hud.show_message("THE MIRROR SLUMBERS\nslay %d more" % _enemies_alive)
+		hud.show_message("THE MIRROR SLUMBERS\n%s" % ("open the chest to wake it" if _cleared else "slay %d more" % _enemies_alive))
 		return
 	_leaving = true
 	hud.descend()
@@ -1717,20 +1719,28 @@ func _full_clear(last: Enemy = null) -> void:
 		_portal.entered.connect(_on_exit_entered)
 		_portal.arrive()
 		hud.set_map_mirror(_portal)
-	elif _portal and not _portal.awake:
-		_portal.set_awake(true)
+	_portal.waits_for_chest = true
 	hud.set_mirror(0, true)
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
 	var opal := not Game.sandbox and Game.opal_on()   # no health lost this floor
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
+	Game.floors_cleared.append({"floor": Game.floor_num, "time": roundf(_clear_t), "tier": tier, "opal": opal})
 	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])
 	var c = CHEST_SCENE.instantiate()
 	c.tier = tier
 	c.opal = opal
+	c.last = Game.last_floor()
 	entities.add_child(c)
 	c.global_position = _clear_chest_spot()
 	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS["opal" if opal else tier], 24, 4.0)
+
+
+## The clear chest was opened: the mirror wakes (Drayton, Dec 22 2026: "only accessible once the floor chest is open").
+func on_clear_chest_opened() -> void:
+	if _portal and _cleared and not _portal.awake:
+		_portal.set_awake(true)
+		hud.set_mirror(0, true, "", true)
 
 
 ## The vault chest was opened: more time for the clear chest (before the clear only).
@@ -1882,7 +1892,9 @@ func _clear_chest_spot() -> Vector3:
 		if by != Vector3.INF:
 			return by
 		var pg := ground_hit(player.global_position.x, player.global_position.z, player.global_position.y + 1.0, 3.0)
-		return pg if pg != Vector3.INF else player.global_position
+		if pg != Vector3.INF:
+			return pg
+		return _portal.global_position if _portal else player.global_position    # (never out of reach: it wakes the mirror)
 	var best := Vector3.ZERO
 	var best_d := INF
 	var at: Vector3 = _portal.global_position if _portal else player.global_position

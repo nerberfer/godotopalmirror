@@ -40,6 +40,9 @@ var tier := ""
 ## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
 ## than bronze (Drayton, Dec 13 2026).
 var opal := false
+## The last floor's clear chest holds no loot, since the run ends at the mirror beside it: it shows the symbol your
+## skill tree path drew (SymbolScreen; Drayton, Dec 22 2026).
+var last := false
 
 var options: Array = []          # {"type": "item", "item": ..} | {"type": "xp", "xp": n} | {"type": "draught"}
 var lid_up := false              # opened, maybe still undecided
@@ -155,7 +158,7 @@ func _prompt() -> void:
 
 func _process(_delta: float) -> void:
 	if _inside and not opened and not get_tree().paused and Input.is_action_just_pressed("interact"):
-		get_tree().call_group("HUD", "show_chest", self)
+		get_tree().call_group("HUD", "show_symbol" if last else "show_chest", self)
 
 
 ## The lid swings up and what's inside is settled (the first time only).
@@ -163,10 +166,17 @@ func open_lid() -> void:
 	if lid_up:
 		return
 	lid_up = true
-	roll_options()
+	if last:
+		opened = true                                          # nothing to choose
+		_loot.visible = false
+		_prompt()
+	else:
+		roll_options()
+	if tier != "":
+		get_tree().call_group("Dungeon", "on_clear_chest_opened")
 	if vault:
 		get_tree().call_group("Dungeon", "on_vault_opened")    # more time on the clear chest
-	if opal:
+	if opal and not last:
 		# reforge charges let players steer toward a synergy (Drayton, Dec 14 2026): one rerolls an
 		# item's affixes and, on a legendary, its property
 		Game.reforge_charges += OPAL_REFORGE[tier]
