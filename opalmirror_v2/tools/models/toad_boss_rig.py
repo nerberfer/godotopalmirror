@@ -44,13 +44,8 @@ tb.PARTS['Toad'] = (tb.PARTS['Toad'][0], 19000)
 tb.PARTS['ToadCheeks'] = (('CheekR', 'CheekL'), 1600)
 tb.STONES[:] = [(-0.38, -0.1, 0.27, 0.24, 0.26), (0.36, -0.26, 0.3, 0.27, 0.3), (-0.44, -0.55, 0.24, 0.22, 0.2), (0.36, -0.74, 0.22, 0.2, 0.18),
                 (-0.18, -0.92, 0.16, 0.15, 0.13)]
-tb.CAPS[:] = [('Chest', -0.42, -0.12, 9, 0.44), ('Chest', 0.3, -0.38, 8, 0.4), ('Hips', 0.04, -0.74, 8, 0.34), ('Head', -0.46, 0.55, 11, 0.28),
+tb.CAPS[:] = [('Chest', -0.42, -0.12, 9, 0.44), ('Chest', 0.3, -0.38, 8, 0.4), ('Hips', 0.04, -0.74, 8, 0.34),
               ('Chest', 0.6, 0.0, 6, 0.26), ('Hips', -0.32, -0.88, 6, 0.24)]
-
-# both eyes are its own (Drayton, Dec 22 2026: the spores were "getting in the way of one eye which i don't like")
-tr.BLIND = False
-_mushrooms = tb.mushrooms
-tb.mushrooms = lambda *a: [c for c in _mushrooms(*a) if c[0] != 'Head']
 
 _trunk, _head, _finish = tb.trunk, tb.head, tb.finish
 
