@@ -174,6 +174,13 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 # Geodeback (Amethyst, floors 5-6)
 
+- Now (Dec 21 2026; it replaces what the bullets below say about legs, tail, neck skin, crown bowl, idle, walk, stunned and
+  death; reasons in `notes/enemies-amethyst.md`): `geodeback_body.py` sculpts neck, tail and legs with `sculpt_kit` (so
+  `geodeback_rig.py` also needs bpy) and gives the rig `LEGS` (hip, knee, foot), `ANKLE`, `TAIL`, the skin's weights and
+  where the leg stones sit (`scutes`). The rig adds `LegStones`, `LegCrystals` on bones `Spur<k>`, the crown (`CROWN`,
+  `crown_r`, `build_geode`) and the wandering seams (`warp`, then the borders eased). `pose(feet=)` takes a fourth number
+  a foot, how far its toes droop; `reach` solves each leg (Hip, Shin) to its foot; `TUCK` is how far the hiding shell
+  drops. About 70k triangles, built in 15 s.
 - `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
   he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
   so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with

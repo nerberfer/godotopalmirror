@@ -1,15 +1,14 @@
 """Geodeback in 3D (Drayton, Dec 20 2026: a full redesign, "cracked geode tortoise" picked from three blockouts):
 a great tortoise whose shell is stone plates over a glowing amethyst heart, with a geode cracked open on top.
 
-    python3 tools/models/geodeback_rig.py [out_dir]        (needs numpy, Pillow, scipy and scikit-image)
+    python3 tools/models/geodeback_rig.py [out_dir]        (needs numpy, Pillow, scipy, scikit-image, bpy)
 
 Writes geodeback.glb (default: assets/models/enemies/). Colours are the old sprite's (`assets/sprites/geodeback.png`).
 ~2.6 m across the shell and ~2.8 m tall to the crystal tips (the scene scales it by 0.85).
 
 Built from parts:
-    Flesh         one smooth skinned mesh (marching cubes over a blend of capsules and blobs): a long S-curved neck
-                  with vertebra knobs and sinews, four elephantine legs with toes, a stub of a tail. Scaled skin in the
-                  drawing's greens, toes in its horn; the neck out of the shell is grey, veined violet.
+    Flesh         neck, tail and legs, one sculpted skin (geodeback_body.py)
+    LegStones     the stones on the outside of the legs; LegCrystals the points at the elbows and knees
     Face          the head on a finer grid (face_volume): an old alligator snapper's head gone to stone, wedge-shaped,
                   basalt plates and a crest over the skull, heavy brow ridges over small sockets, a keeled hooked beak
                   of dark horn, glowing cracks round the amethyst (on Head)
@@ -21,7 +20,7 @@ Built from parts:
                   its own bone, so the game (PlateShell) can knock a wedge off
     Heart0..7Mesh a cluster of amethyst points under each wedge, on its bone, taller than the plates: the game shows
                   them only once that wedge breaks, and grows them out by scaling the bone
-    Geode         the crater on top: a dark violet bowl that glows from inside
+    Geode         the hole burst open on top: its bed of small points, the slabs shoved up round it, crystals in the seams
     Crystal0..8   the amethyst points standing out of it, each on its own bone so they can flare, shiver and sink
     HeadBits      the slit eyes, the amethyst bursting out of the skull and the spines on the brows and cheeks, on
                   Head; JawBits the spines under the jaw, on Jaw
@@ -31,7 +30,8 @@ All are skinned to one skeleton:
         Crystal0..8
         Plate0..7       never keyed by a clip, so the game can pose them
       Neck > Neck2 > Head > Jaw   the neck pulls into the shell when it withdraws; Neck2 is its upper bend
-      HipFR, HipFL, HipBR, HipBL    the top of each leg
+      HipFR, HipFL, HipBR, HipBL    the upper legs
+      ShinFR .. ShinBL              the lower legs, each with Spur<leg>, its crystals
       Tail
     FootFR, FootFL, FootBR, FootBL  the feet, under the root, so they stay planted while the body moves over them
 
@@ -48,6 +48,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geodeback_body
 import glb_kit
 from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, mat_to_quat, write_glb
 
@@ -67,8 +68,13 @@ SEED = 5
 def hexc(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
+HIDE = [hexc(c) for c in ('08070b', '121017', '1d1a23', '2a2631', '3a3542', '4d4656', '655d6d', '80778a')]   # the sculpted flesh
+CLAW = [hexc(c) for c in ('2b2629', '4e474a', '7d7274', 'aa9ea0', 'c4b8b4')]                               # claws: pale worn horn
 STONE = [hexc(c) for c in ('0e0d12', '1b1920', '2a2630', '3c3644', '524a5a')]   # dark crack .. lit top
 CRACK = hexc('060509')
+FACE = [hexc(c) for c in ('19161d', '2c2832', '413b48', '585060', '6f667a', '8a8094')]   # the head: ashen, paler than the
+#                                 shell behind it, so the face reads in a dark room
+FACE_HORN = [hexc(c) for c in ('2b2629', '4a4347', '6d6366', '918589')]                 # its beak: old bone
 SKIN = [hexc(c) for c in ('0f0d13', '1b1820', '28242d', '36313c', '46404d', '5a5262')]
 HORN = [hexc(c) for c in ('3a3438', '5e5559', '857a7c', 'aa9ea0')]               # beak and toenails: ash bone
 AMETHYST = [hexc(c) for c in ('2a0420', '4e0a3c', '8a1a68', 'c93a98', 'f06cc4', 'ffd0f0')]   # magenta crystal
@@ -105,8 +111,28 @@ def rim_y(p):
 
 
 GEODE_DIR = np.array([0.0, 1.0, 0.1])      # where the geode opens: on the crown, between the vertebral scutes
-GEODE_R = 0.62                             # its rim's radius
 CRYSTALS = 9
+# the crown's points: where each stands (across, along, metres from the crown's middle), which way it leans, its length and
+# radius. Uneven on purpose, one great point and the rest thrown out round it, most of them backward
+CROWN = ((-0.04, -0.08, -0.14, -0.24, 1.02, 0.2), (0.24, 0.17, 0.5, 0.42, 0.7, 0.14), (-0.28, 0.12, -0.7, 0.3, 0.6, 0.13),
+         (0.26, -0.28, 0.55, -0.6, 0.66, 0.135), (-0.2, -0.36, -0.4, -0.85, 0.82, 0.15), (0.0, 0.38, 0.05, 0.95, 0.42, 0.1),
+         (0.46, -0.05, 1.15, -0.05, 0.46, 0.1), (-0.48, -0.14, -1.25, -0.1, 0.38, 0.09), (0.08, -0.56, 0.15, -1.3, 0.46, 0.1))
+
+
+def crown_r(a):
+    """How far the crown's hole reaches at bearing a: broken wide open, longer behind and on its left."""
+    return 0.5 + 0.09 * math.sin(2 * a + 0.8) + 0.07 * math.sin(3 * a + 2.1) + 0.05 * math.sin(7 * a) - 0.06 * math.cos(a)
+
+
+def on_dome(x, z, lift=0.0):
+    """The point of the shell's dome over (x, z), and its normal there."""
+    u, w = (x - SHELL_C[0]) / SHELL_R[0], (z - SHELL_C[2]) / SHELL_R[2]
+    p = SHELL_C + SHELL_R * [u, math.sqrt(max(1 - u * u - w * w, 0)), w]
+    n = (p - SHELL_C) / SHELL_R ** 2
+    n = n / np.linalg.norm(n)
+    return p + n * lift, n
+
+
 PLATES = 8                     # plate wedges round the shell, each on its own bone
 # the face (Drayton, Dec 20 2026: "the geodeback face needs work"; it was an egg with a cone for a beak and two pale
 # dots): a broad, heavy snapping-turtle head, wrapped on its own finer grid (`face_volume`)
@@ -134,7 +160,7 @@ HEAD_SCALE = 1.1                               # (the turtle head is shorter tha
 # mesh on Jaw, shut at rest.
 HEAD_C0 = np.array([0.0, 0.92, 2.32])          # the middle of the head as modelled
 SOCKETS0 = [HEAD_C0 + [s * 0.205, 0.0, 0.27] for s in (1, -1)]
-SOCKET_R = np.array([0.06, 0.03, 0.055])
+SOCKET_R = np.array([0.074, 0.04, 0.066])
 NOSTRILS0 = [HEAD_C0 + [s * 0.035, -0.052, 0.49] for s in (1, -1)]
 # amethyst through the skull, as modelled: (root, direction, radius, length); a cluster bursting out behind the left
 # brow and a lone shard out of the right one
@@ -180,13 +206,8 @@ def seg_dist(q, a, b):
 JAW_HINGE = head_xf(HEAD_C0 + [0.0, -0.12, 0.0])
 EYES = [head_xf(c - eye_dir(s) * 0.004) for s, c in zip((1, -1), SOCKETS0)]   # the eyes, sunk in their sockets
 EYE_R = 0.03 * HEAD_SCALE
-LEGS = {
-    'FR': ((0.9, 0.88, 0.62), (1.08, 0.0, 0.82), 0.3, 0.34),
-    'FL': ((-0.9, 0.88, 0.62), (-1.08, 0.0, 0.82), 0.3, 0.34),
-    'BR': ((0.88, 0.84, -0.98), (1.0, 0.0, -1.08), 0.28, 0.31),
-    'BL': ((-0.88, 0.84, -0.98), (-1.0, 0.0, -1.08), 0.28, 0.31),
-}
-TAIL = ((0.0, 0.66, -1.5), (0.0, 0.32, -1.98))
+LEGS = geodeback_body.LEGS                      # hip, knee, foot of each
+TAIL = geodeback_body.TAIL
 BODY_J = np.array([0.0, 1.0, 0.0])
 
 def norm(v):
@@ -453,7 +474,7 @@ def pix_scales(cols, size=64, rows=10, seed=3, stretch=1.25):
 def pix_stone(cols, size=64, seed=30, light=1):
     """Basalt drawn in pixels: broad flat patches in two neighbouring shades (lighter on the lit stones, `light` 0 ..
     2), a dark line low and right along some patch edges, cracks one pixel wide with a lit lip above them, a few dark
-    pits, and a rare magenta glint in a crack (the heart showing through)."""
+    pits. (The heart shows in the real cracks; the magenta texels once dotted in here read as stray pixels.)"""
     rng = np.random.default_rng(seed)
     n = 26
     lab, off = cell_labels(size, rng.uniform(0, size, (n, 2)))
@@ -472,10 +493,6 @@ def pix_stone(cols, size=64, seed=30, light=1):
     for _ in range(5):                                    # pits: 2x2 dark
         y, x = rng.integers(0, size, 2)
         col[y:y + 2, x:x + 2] = cols[0]
-    ys, xs = np.nonzero(cr)
-    for i in rng.choice(len(ys), min(3, len(ys)), replace=False):
-        col[ys[i], xs[i]] = AMETHYST[3]
-        col[ys[i], (xs[i] + 1) % size] = AMETHYST[2]
     return col
 
 
@@ -555,133 +572,21 @@ def crystal(mesh, mat, base, d, r, length, twist):
                cap_top=False)
 
 
-def neck_at(t):
-    """The point t (0 .. 1, by length) along the neck's centre line, and its radius."""
-    seg = [np.linalg.norm(NECK_PTS[i + 1] - NECK_PTS[i]) for i in range(len(NECK_PTS) - 1)]
-    d = t * sum(seg)
-    for i, L in enumerate(seg):
-        if d <= L or i == len(seg) - 1:
-            u = min(d / L, 1.0)
-            return NECK_PTS[i] * (1 - u) + NECK_PTS[i + 1] * u, NECK_RAD[i] * (1 - u) + NECK_RAD[i + 1] * u
-        d -= L
-
-
-def neck_param(q):
-    """How far along the neck (0 .. 1, by length) the point nearest q lies."""
-    seg = [np.linalg.norm(NECK_PTS[i + 1] - NECK_PTS[i]) for i in range(len(NECK_PTS) - 1)]
-    best, bt, acc = 1e9, 0.0, 0.0
-    for i, L in enumerate(seg):
-        a_, b_ = NECK_PTS[i], NECK_PTS[i + 1]
-        u = float(np.clip((q - a_) @ (b_ - a_) / (L * L), 0, 1))
-        d = np.linalg.norm(q - (a_ + u * (b_ - a_)))
-        if d < best:
-            best, bt = d, (acc + u * L) / sum(seg)
-        acc += L
-    return bt
-
-
-def flesh_volume():
-    """Signed blob field of the flesh on a grid: > 0.5 inside. Returns (field, origin, per-part owner masks)."""
-    lo = np.array([-1.8, -0.05, -2.1])
-    hi = np.array([1.8, 1.6, 2.0])
-    n = np.ceil((hi - lo) / VOX).astype(int) + 1
-    xs = [lo[i] + VOX * np.arange(n[i]) for i in range(3)]
-    X, Y, Z = np.meshgrid(*xs, indexing='ij')
-    P = np.stack([X, Y, Z], -1)
-
-    def capsule(a, b, ra, rb):
-        a, b = np.asarray(a, float), np.asarray(b, float)
-        ab = b - a
-        t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
-        d = np.linalg.norm(P - a - t[..., None] * ab, axis=-1)
-        return (ra + (rb - ra) * t) - d                   # > 0 inside
-
-    def blob(c, r):
-        return (1.0 - np.linalg.norm((P - c) / r, axis=-1)) * r.min()
-
-    parts = {}
-    # the short, thick neck (the head is its own finer mesh, `face_volume`; the neck reaches into it): capsules, a
-    # row of vertebrae standing up along its top, sinews down its sides and folds of hide round it
-    neck = None
-    for i in range(len(NECK_PTS) - 1):
-        c_ = capsule(NECK_PTS[i], NECK_PTS[i + 1], NECK_RAD[i], NECK_RAD[i + 1])
-        neck = c_ if neck is None else np.maximum(neck, c_)
-    for t_ in np.linspace(0.3, 0.95, 4):
-        q, r_ = neck_at(t_)
-        neck = np.maximum(neck, blob(q + [0, r_ * 0.95, 0], np.array([0.06, 0.07, 0.05])))
-        for sg in (1, -1):
-            q2, _ = neck_at(min(t_ + 0.15, 1.0))
-            neck = np.maximum(neck, capsule(q + [sg * r_ * 0.85, -0.03, 0], q2 + [sg * r_ * 0.8, -0.08, 0], 0.045, 0.035))
-    for t_ in (0.45, 0.7):                                # loose folds of hide
-        q, r_ = neck_at(t_)
-        for a in np.linspace(0, math.tau, 10, endpoint=False):
-            neck = np.maximum(neck, blob(q + np.array([math.cos(a) * r_ * 0.95, math.sin(a) * r_ * 0.9, 0]),
-                                         np.array([0.07, 0.07, 0.045])))
-    parts['neck'] = neck
-    # loose folds of skin filling the shell's opening round the neck and round each leg (ARCHES), so a limb comes
-    # out of a hollow in the shell like a tortoise's, not from under a skirt of stone
-    parts['neck_skirt'] = blob(np.array([0.0, 0.98, 1.0]), np.array([0.34, 0.3, 0.3]))
-    for k, (hip, foot, rh, rf) in LEGS.items():
-        hip, foot = np.array(hip), np.array(foot)
-        knee = hip * 0.45 + foot * 0.55 + np.array([np.sign(hip[0]) * 0.12, 0, 0])   # bowed out like the drawing
-        leg = np.maximum(capsule(hip, knee, rh, rh * 1.05), capsule(knee, foot + [0, 0.2, 0], rh * 1.05, rf))
-        pad = capsule(foot + [0, 0.02, 0], foot + [0, 0.22, 0], rf * 1.05, rf * 1.02)   # a round elephant foot
-        # Drayton, Dec 21 2026: the body "feels too smooth": the legs are armoured in raised, uneven scutes, with
-        # a row of bony spurs down the outside and a spur at the elbow
-        lr = np.random.default_rng(41 + list(LEGS).index(k))
-        bumps = leg
-        for t_ in np.linspace(0.12, 0.9, 7):
-            ax = hip + (knee - hip) * min(t_ * 2, 1) if t_ < 0.5 else knee + (foot + [0, 0.2, 0] - knee) * (t_ * 2 - 1)
-            ra = rh * (1.02 + 0.06 * math.sin(math.pi * t_))
-            for j_ in range(9):
-                a = math.tau * (j_ + 0.5 * (int(t_ * 10) % 2)) / 9 + lr.uniform(-0.15, 0.15)
-                d_ = np.array([math.cos(a), 0.0, math.sin(a)])
-                c = ax + d_ * ra * 1.0 + [0, lr.uniform(-0.03, 0.03), 0]
-                bumps = np.maximum(bumps, blob(c, np.array([0.13, 0.1, 0.13]) * lr.uniform(0.8, 1.15)))
-        # (the bony spurs down the outside went for the crystals at the elbow and forearm, `leg_crystals`)
-        parts['leg' + k] = np.maximum(bumps, pad)
-        out_ = norm(np.array([hip[0], 0.0, hip[2] - SHELL_C[2]]))
-        sk_ = hip + out_ * 0.02 + np.array([0, 0.04, 0])
-        skirt = blob(sk_, np.array([0.36, 0.28, 0.36]))
-        for a_ in np.linspace(0, math.tau, 9, endpoint=False):       # wrinkled: a ring of folds round the leg
-            q_ = sk_ + np.array([math.cos(a_) * 0.3, 0.02 * math.sin(3 * a_), math.sin(a_) * 0.3])
-            skirt = np.maximum(skirt, blob(q_, np.array([0.08, 0.07, 0.08])))
-        parts['leg' + k + 's'] = skirt
-        fwd = norm(foot - hip * [1, 0, 1] + [0, 0, 0.6])
-        for i, s in enumerate((-1, 0, 1)):               # three blunt toes along the front of the foot
-            side = np.cross([0, 1, 0], fwd)
-            c = foot + fwd * rf * 0.92 + side * s * rf * 0.55 + [0, 0.07, 0]
-            parts['toe%s%d' % (k, i)] = blob(c, np.array([0.08, 0.07, 0.08]))
-    parts['tail'] = capsule(*TAIL, 0.17, 0.03)
-    # a smooth union (soft maximum), so the parts flow into each other
-    k = 0.06
-    acc = np.full(X.shape, -1.0)
-    for v in parts.values():
-        h = np.clip(0.5 + 0.5 * (v - acc) / k, 0, 1)
-        acc = acc * (1 - h) + v * h + k * h * (1 - h)
-    acc = np.where(P[..., 1] < 0.0, -1.0, acc)            # flat on the floor
-    return acc, lo, parts, P
-
-
 def leg_crystals():
-    """Crystals growing out of each leg (Drayton, Dec 21 2026, legs option D of the mockups): a cluster of three at
-    the elbow pointing out and up, two smaller on the forearm. A list of (leg, base, direction, radius, length)."""
+    """Crystals growing out of each elbow and knee (Drayton, Dec 21 2026, legs option D of the mockups): a great point
+    raked back, two lesser ones and a few splinters at their foot. A list of (leg, base, direction, radius, length)."""
     out_ = []
-    for k, (hip, foot, rh, rf) in LEGS.items():
-        hip, foot = np.array(hip), np.array(foot)
+    for k, (hip, knee, foot) in LEGS.items():
         out = np.array([np.sign(hip[0]), 0.0, 0.0])
-        knee = hip * 0.45 + foot * 0.55 + out * 0.12
         lr = np.random.default_rng(61 + list(LEGS).index(k))
-        back = k[0] == 'B'
-        sc = 0.8 if back else 1.0
-        for j in range(3):
-            d = norm(out * 0.9 + np.array([0, 0.75, -0.15]) + lr.normal(0, 0.28, 3))
-            out_.append((k, knee + out * rh * 0.85 + [0, 0.03 * j, 0.05 * (j - 1)], d, lr.uniform(0.07, 0.1) * sc,
-                         lr.uniform(0.4, 0.6) * sc))
-        for j in range(2):
-            p = knee * 0.5 + foot * 0.5 + out * rh * 0.85 + [0, 0.12, 0.08 * (j - 0.5)]
-            out_.append((k, p, norm(out + np.array([0, 0.35, 0]) + lr.normal(0, 0.35, 3)), 0.055 * sc,
-                         lr.uniform(0.22, 0.32) * sc))
+        front = k[0] == 'F'
+        sc = 1.0 if front else 0.75
+        root = knee + out * 0.12 + [0, 0.05, -0.06 if front else 0.08]
+        for j, (up, back, r_, ln) in enumerate(((0.75, -0.75, 0.085, 0.52), (0.25, -0.5, 0.06, 0.34), (1.2, -0.2, 0.055, 0.3),
+                                                (0.1, 0.3, 0.035, 0.18), (0.6, 0.5, 0.035, 0.16))):
+            d = norm(out + np.array([0, up, back if front else -0.4 * back]) + lr.normal(0, 0.12, 3))
+            at_ = root + np.array([0, 0.05 * (up - 0.5), 0.09 * (back + 0.2)]) + lr.normal(0, 0.015, 3)
+            out_.append((k, at_, d, r_ * sc, ln * sc * lr.uniform(0.85, 1.15)))
     return out_
 
 
@@ -783,10 +688,10 @@ def geodeback():
     rng = np.random.default_rng(SEED)
 
     # ---- materials (pixel tiles, black basalt)
-    m_skin = Material('geo_skin', img(pix_scales(SKIN, 64, 9, 3, 1.0)), rough=0.9)
-    m_brow = Material('geo_brow', img(pix_scales(SKIN[:4], 32, 6, 9, 1.6)), rough=0.9)   # the brow band: darker
+    m_skin = Material('geo_skin', img(pix_scales(FACE, 64, 9, 3, 1.0)), rough=0.9)
+    m_brow = Material('geo_brow', img(pix_scales(FACE[1:5], 32, 6, 9, 1.6)), rough=0.9)   # the brow band: darker
     m_horn = Material('geo_horn', img(pix_horn(HORN)), rough=0.6)
-    m_beak = Material('geo_beak', img(pix_horn(SKIN[0:4], seed=6)), rough=0.45)               # the beak's dark horn
+    m_beak = Material('geo_beak', img(pix_horn(FACE_HORN, seed=6)), rough=0.45)               # the beak's dark horn
     m_void = Material('geo_void', img(np.full((4, 4, 3), hexc('0a0308'), float)), rough=1.0,   # eye sockets and
                       emissive=(0.07, 0.01, 0.05))                                              # nostrils: a glow deep in
     m_mouth = Material('geo_mouth', img(pix_glow([hexc('140409'), hexc('2a0a1c'), hexc('4e0a3c')], 16, 12)),
@@ -794,8 +699,7 @@ def geodeback():
     m_core = Material('geo_core', img(pix_glow(AMETHYST[1:5], 32, 6)), rough=0.6,       # the glowing heart
                       emissive=tuple(0.6 * g for g in GLOW), emissive_tex=True)
     m_rock = [Material('geo_rock%d' % i, img(pix_stone(STONE, 64, 30 + i, i)), rough=0.95) for i in range(3)]
-    m_bowl = Material('geo_bowl', img(pix_glow(AMETHYST[:4], 32, 8)), rough=0.6,
-                      emissive=tuple(0.85 * g for g in GLOW), emissive_tex=True)
+    m_skull = Material('geo_skull', img(pix_stone(FACE[:5], 64, 37, 1)), rough=0.95)
     m_crys = Material('geo_crystal', img(pix_crystal()), rough=0.25, emissive=(1.0, 0.5, 0.85), emissive_tex=True)
     m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
                      emissive=(1.0, 0.5, 0.9), emissive_tex=True)
@@ -809,35 +713,23 @@ def geodeback():
     head = neck2.add(Node('Head', t=HEAD_AT - NECK2_AT))
     jaw = head.add(Node('Jaw', t=JAW_HINGE - HEAD_AT))
     tail = body.add(Node('Tail', t=np.array(TAIL[0]) - BODY_J))
-    hips, feet = {}, {}
-    for k, (hip, foot, _, _) in LEGS.items():
-        hips[k] = body.add(Node('Hip' + k, t=np.array(hip) - BODY_J))
-    for k, (hip, foot, _, _) in LEGS.items():
-        feet[k] = root.add(Node('Foot' + k, t=np.array(foot, float)))
+    hips, shins, spurs, feet = {}, {}, {}, {}
+    for k, (hip, knee, foot) in LEGS.items():
+        hips[k] = body.add(Node('Hip' + k, t=hip - BODY_J))
+        shins[k] = body.add(Node('Shin' + k, t=knee - BODY_J))
+        spurs[k] = shins[k].add(Node('Spur' + k))                         # its crystals, drawn in when it hides
+        feet[k] = root.add(Node('Foot' + k, t=foot.copy()))
     gpos = SHELL_C + norm(GEODE_DIR / SHELL_R) * 0 + 0                      # placeholder, set below
     # the geode's middle on the dome: along GEODE_DIR from the dome's centre, onto its surface
     gd = norm(GEODE_DIR)
     s = 1.0 / np.linalg.norm(gd / SHELL_R)
     gpos = SHELL_C + gd * s
-    gnrm = norm(gd / SHELL_R ** 2)                                           # the dome's normal there
     crystals = []
     crys_specs = []
-    for i in range(CRYSTALS):
-        if i == 0:
-            off, lean, length, r = np.zeros(3), 0.0, 0.95, 0.18
-        else:
-            a = math.tau * (i - 1) / (CRYSTALS - 1) + rng.uniform(-0.25, 0.25)
-            rad = GEODE_R * rng.uniform(0.38, 0.62)
-            tx = norm(np.cross(gnrm, [0, 0, 1.0]))
-            ty = np.cross(gnrm, tx)
-            off = (math.cos(a) * tx + math.sin(a) * ty) * rad
-            lean = 0.55
-            length = rng.uniform(0.5, 0.8)
-            r = rng.uniform(0.11, 0.15)
-        base = gpos + off - gnrm * 0.12
-        d = norm(gnrm + norm(off) * lean if np.linalg.norm(off) > 0 else gnrm)
-        d = norm(d + rng.normal(0, 0.08, 3))
-        crys_specs.append((base, d, r, length))
+    for i, (x_, z_, lx, lz, length, r) in enumerate(CROWN):
+        p_, n_ = on_dome(gpos[0] + x_, gpos[2] + z_)
+        base = p_ - n_ * 0.12
+        crys_specs.append((base, norm([lx, 1.0, lz]), r, length))
         crystals.append(shell.add(Node('Crystal%d' % i, t=base - BODY_J)))
     # ---- the shell's plates: a Voronoi split of the dome round seeds spread evenly over it (a Fibonacci spiral, and
     # a ring of bigger ones round the rim like the drawing's skirt of stones), none where the geode opens. The plates
@@ -864,7 +756,16 @@ def geodeback():
         p[1] = rim_y(p) + 0.1
         seeds.append(norm(p - SHELL_C))
         keel.append(0.0)
-    rings_, segs_ = 21, 40
+    # broken, not cut (the seams used to run dead straight, one down the middle of each flank): the scutes a little out
+    # of true, and the ground they are drawn on warped, so every seam wanders
+    jit = np.random.default_rng(19)
+    seeds = [norm(sd + jit.normal(0, 0.05 if kl_ else 0.02, 3)) for sd, kl_ in zip(seeds, keel)]
+    WARP = [(jit.normal(0, 1, 3) * f_, jit.uniform(0, math.tau), jit.normal(0, 1, 3) * a_)
+            for f_, a_ in ((3.5, 0.035), (3.5, 0.035), (8, 0.02), (8, 0.02), (17, 0.011), (17, 0.011))]
+
+    def warp(d_):
+        return d_ + sum(math.sin(w_ @ d_ + ph_) * am_ for w_, ph_, am_ in WARP)
+    rings_, segs_ = 42, 80
     noise = np.random.default_rng(11)
     grid = {}
     for i in range(rings_ + 1):
@@ -874,18 +775,54 @@ def geodeback():
             d = np.array([math.cos(phi) * math.cos(th), math.sin(phi), math.cos(phi) * math.sin(th)])
             p = SHELL_C + d * SHELL_R
             p[1] = max(p[1], rim_y(p) - 0.02)
-            grid[i, j] = p + norm(d / SHELL_R) * noise.normal(0, 0.025)
+            grid[i, j] = p + norm(d / SHELL_R) * noise.normal(0, 0.012)
     plate_tris = {}
     for i in range(rings_):
         for j in range(segs_):
             a_, b_, c_, d_ = grid[i, j], grid[i, (j + 1) % segs_], grid[i + 1, (j + 1) % segs_], grid[i + 1, j]
             for tri_ in ((a_, b_, c_), (a_, c_, d_)):
                 cen = sum(tri_) / 3
-                if np.linalg.norm(cen - gpos) < GEODE_R * 0.95 or cen[1] < rim_y(cen):
+                off_ = cen - gpos
+                if math.hypot(off_[0], off_[2]) < crown_r(math.atan2(off_[0], off_[2])) or cen[1] < rim_y(cen):
                     continue
                 dn = norm(cen - SHELL_C)
-                k = int(np.argmax([dn @ sd for sd in seeds]))
+                dw = warp(dn)
+                k = int(np.argmax([dw @ sd for sd in seeds]))
                 plate_tris.setdefault(k, []).append(tri_)
+    # no scrap of one scute stranded inside another: a triangle with two neighbours in the same other scute joins it
+    key = lambda q: tuple(np.round(q, 5))
+    owner = {tuple(key(q) for q in tri_): k for k, tl in plate_tris.items() for tri_ in tl}
+    shape_ = {tuple(key(q) for q in tri_): tri_ for tl in plate_tris.values() for tri_ in tl}
+    by_edge = {}
+    for t_ in owner:
+        for e_ in ((t_[0], t_[1]), (t_[1], t_[2]), (t_[2], t_[0])):
+            by_edge.setdefault(frozenset(e_), []).append(t_)
+    for _ in range(8):
+        for t_ in list(owner):
+            near = [owner[o] for e_ in ((t_[0], t_[1]), (t_[1], t_[2]), (t_[2], t_[0])) for o in by_edge[frozenset(e_)] if o != t_]
+            for k in set(near):
+                if k != owner[t_] and near.count(k) >= 2:
+                    owner[t_] = k
+    plate_tris = {}
+    for t_, k in owner.items():
+        plate_tris.setdefault(k, []).append(shape_[t_])
+    # the seams follow the grid's triangles in a saw's teeth: ease each border into a line, leaving it a little ragged
+    owners = {}
+    for k, tl in plate_tris.items():
+        for tri_ in tl:
+            for e0, e1 in ((0, 1), (1, 2), (2, 0)):
+                owners.setdefault(frozenset((key(tri_[e0]), key(tri_[e1]))), []).append(k)
+    nxt = {}
+    for e_, ks in owners.items():
+        if len(e_) == 2 and (len(ks) == 1 or ks[0] != ks[1]):
+            a_, b_ = e_
+            nxt.setdefault(a_, set()).add(b_)
+            nxt.setdefault(b_, set()).add(a_)
+    where_ = {q: np.array(q) for q in nxt}
+    for _ in range(3):
+        where_ = {q: 0.45 * where_[q] + 0.55 * np.mean([where_[o] for o in sorted(nxt[q])], 0) if len(nxt[q]) == 2 else where_[q]
+                  for q in nxt}
+    plate_tris = {k: [tuple(where_.get(key(q), q) for q in tri_) for tri_ in tl] for k, tl in plate_tris.items()}
     sections = [[] for _ in range(PLATES)]
     for k, tl in sorted(plate_tris.items()):
         c = np.array([q for tri_ in tl for q in tri_]).mean(0)
@@ -895,84 +832,27 @@ def geodeback():
     for si, sec in enumerate(sections):
         c = np.mean([c_ for c_, _, _ in sec], 0)
         plates.append(shell.add(Node('Plate%d' % si, t=c - BODY_J)))
-    order = [body, shell, neck, neck2, head, jaw, tail] + [hips[k] for k in LEGS] + [feet[k] for k in LEGS] + crystals + plates
+    order = [body, shell, neck, neck2, head, jaw, tail] + [d_[k] for d_ in (hips, shins, spurs, feet) for k in LEGS] + crystals + plates
     jid = {nd.name: i for i, nd in enumerate(order)}
     meshes = []
 
-    # ---- the flesh: one smooth skin over every soft part
-    field, lo, parts, P = flesh_volume()
-    v, f, _, _ = measure.marching_cubes(ndimage.gaussian_filter(field, 0.6), 0.0, spacing=(VOX,) * 3)
-    v = v + lo
-    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-    fn = np.cross(b - a, c - a)
-    cen = (a + b + c) / 3
-    if np.einsum('ij,ij->i', cen - cen.mean(0), fn).sum() < 0:
-        f = f[:, ::-1]
-    # which part each vertex belongs to: the part with the deepest field there
-    names = list(parts)
-    idx = np.clip(np.round((v - lo) / VOX).astype(int), 0, np.array(field.shape) - 1)
-    stack = np.stack([parts[nm][idx[:, 0], idx[:, 1], idx[:, 2]] for nm in names], 1)
-    owner = np.array(names)[stack.argmax(1)]
-    flesh = Mesh('Flesh', OUTLINE, smooth=True)
-    for tri_ in f:
-        pa, pb, pc = v[tri_]
-        o = [owner[i] for i in tri_]
-        mid = (pa + pb + pc) / 3
-        if all(x.startswith('toe') for x in o):
-            mat = m_horn
-        else:
-            mat = m_skin
-        flesh.ptri(mat, pa, pb, pc)
-    vb = v.copy()
-
-    def flesh_weights(p):
-        """(n,3) -> (n, bones)"""
-        wt = np.zeros((len(p), len(order)))
-        ii = np.clip(np.round((p - lo) / VOX).astype(int), 0, np.array(field.shape) - 1)
-        st = np.stack([parts[nm][ii[:, 0], ii[:, 1], ii[:, 2]] for nm in names], 1)
-        own = np.array(names)[st.argmax(1)]
-        for n_, (q, o) in enumerate(zip(p, own)):
-            if o == 'neck_skirt':
-                wt[n_, jid['Neck']] = 1                   # the folds round the opening stay at the neck's root
-            elif o.startswith('neck'):
-                t = neck_param(q)                         # Neck at its base, Neck2 in the middle, Head at the skull
-                w2 = float(sstep(t, 0.1, 0.42))
-                wh = float(sstep(t, 0.62, 0.95))
-                wt[n_, jid['Neck']] = 1 - w2
-                wt[n_, jid['Neck2']] = w2 * (1 - wh)
-                wt[n_, jid['Head']] = w2 * wh
-            elif o == 'tail':
-                wt[n_, jid['Tail']] = 1
-            else:                                         # a leg, its foot or a toe: the hip at the top, the foot below
-                k = o[3:5] if o.startswith('leg') else o[3:5]
-                hip, foot = np.array(LEGS[k][0]), np.array(LEGS[k][1])
-                t = float(np.clip((hip[1] - q[1]) / (hip[1] - foot[1]), 0, 1))
-                fw = float(sstep(t, 0.35, 0.85))
-                wt[n_, jid['Foot' + k]] = fw
-                wt[n_, jid['Hip' + k]] = 1 - fw
-        return wt
-
-    def binder(pos):
-        wt = flesh_weights(pos)
-        top = np.argsort(-wt, axis=1)[:, :4]
-        return top, np.take_along_axis(wt, top, 1)
-    flesh.binder = binder
+    # ---- the flesh: neck, tail and legs, sculpted (geodeback_body.py)
+    flesh, _, body_s = geodeback_body.flesh([nd.name for nd in order], OUTLINE, NECK_PTS, NECK_RAD, HIDE, CLAW)
     meshes.append(('Flesh', flesh))
-
-    # the crystals out of the legs: each takes the skin's weights at its root, so it rides the leg as it bends
     lc = Mesh('LegCrystals', OUTLINE, smooth=False)
-    root_of = {}
+    leg_of = {}
     for k, base, d, r_, ln in leg_crystals():
         before = len(lc.groups[m_crys][0]) if m_crys in lc.groups else 0
         crystal(lc, m_crys, base, d, r_, ln, float(np.degrees(math.atan2(d[0], d[2]))))
         for q in lc.groups[m_crys][0][before:]:
-            root_of[tuple(np.round(q, 5))] = base
+            leg_of[tuple(np.round(q, 5))] = jid['Spur' + k]
 
     def lc_binder(pos):
-        roots = np.array([root_of.get(tuple(np.round(q, 5)), q) for q in pos])
-        wt = flesh_weights(roots)
-        top = np.argsort(-wt, axis=1)[:, :4]
-        return top, np.take_along_axis(wt, top, 1)
+        j = np.zeros((len(pos), 4), int)
+        w = np.zeros((len(pos), 4))
+        j[:, 0] = [leg_of.get(tuple(np.round(q, 5))) or leg_of[min(leg_of, key=lambda o: np.linalg.norm(q - o))] for q in pos]
+        w[:, 0] = 1.0
+        return j, w
     lc.binder = lc_binder
     meshes.append(('LegCrystals', lc))
 
@@ -1024,7 +904,7 @@ def geodeback():
             elif mid[1] < tomium_y(mid[2]) + 0.025 and mid[2] > c0[2] + 0.1:
                 mat = m_beak                                               # the horn lip along the gape
             elif nz[1] > 0.4 and mid[1] > c0[1] + 0.02 and mid[2] < c0[2] + 0.4:
-                mat = m_rock[1]                                            # basalt plates over the skull
+                mat = m_skull                                              # basalt plates over the skull
             elif any(x.startswith('brow') for x in o):
                 mat = m_brow
             else:
@@ -1087,7 +967,8 @@ def geodeback():
         r_ = min(np.linalg.norm(v_ - c) / span, 1.0)
         shrink = 1.0 - (0.05 + 0.02 * lumps(v_ * 2.3)) / span
         q = c + (v_ - c) * shrink
-        ring = math.floor((1 - r_) * 3.2) / 3.2                      # three steps up to the middle
+        st = (1 - r_) * 3.2                                           # three steps up to the middle, their edges worn
+        ring = (math.floor(st) + float(sstep(st % 1.0, 0.62, 1.0))) / 3.2
         h = 0.05 + 0.05 * ring + 0.02 * (1 - r_) ** 2 + 0.012 * lumps(v_ * 1.7) - 0.03 * max(r_ - 0.85, 0) / 0.15
         h += kl * 0.13 * max(1 - r_ / 0.4, 0) ** 1.5                  # a keel knob rising in the middle
         if kl == 0.0:                                                 # the marginals: the rim flares out
@@ -1101,7 +982,7 @@ def geodeback():
         faceted pyramid whose faces take the dark, middle or bright shade by how they face the light, so it
         glints like the inside of a geode."""
         dr = np.random.default_rng(57)
-        rr = SHELL_R * 0.93
+        rr = SHELL_R * 0.91
         n_ = 520
         for i in range(n_):
             y_ = 1 - 2 * (i + 0.5) / n_
@@ -1147,8 +1028,7 @@ def geodeback():
             for j in range(segs):
                 a_, b_, c_, d_ = pts[i, j], pts[i, (j + 1) % segs], pts[i + 1, (j + 1) % segs], pts[i + 1, j]
                 for tri_ in ((a_, c_, b_), (a_, d_, c_)):
-                    cen = sum(tri_) / 3
-                    if cen[1] >= rim_y(cen) + below and tri_[0][1] > -9:
+                    if any(q[1] > rim_y(q) + below - 0.019 for q in tri_):               # (down to a clean edge)
                         out.append(tri_)
         return out
 
@@ -1174,6 +1054,8 @@ def geodeback():
     # bare, the soft spot to hit. Legs, neck and tail come out through it.
     def build_plastron(m):
         y0 = SHELL_FLOOR - 0.035
+        m.lathe(m_lining, [(1.0, -0.05), (1.0, 0.04), (0.001, 0.05)], 24, at(np.diag([SHELL_R[0] * 0.64, 1.0, SHELL_R[2] * 0.66, 1.0]),
+                np.array([0, SHELL_FLOOR, SHELL_C[2]])), cap_bottom=False, cap_top=False)   # shut in dark stone from the sides
         k_ = math.sqrt(max(1 - ((SHELL_FLOOR - SHELL_C[1]) / SHELL_R[1]) ** 2, 0))
         rx, rz = SHELL_R[0] * k_ * 0.99, SHELL_R[2] * k_ * 0.99
         pr = np.random.default_rng(31)
@@ -1184,13 +1066,19 @@ def geodeback():
         seeds2 = [s_ + pr.normal(0, 0.06, 2) for s_ in seeds2]
         cells = {}
         n_ = 26
+
+        def to_disc(q):
+            """The square grid drawn into the belly's outline: a disc, cut back where a limb comes out."""
+            q = np.array([q[0] * math.sqrt(1 - q[1] ** 2 / 2), q[1] * math.sqrt(1 - q[0] ** 2 / 2)]) * 0.98
+            open_ = (rim_y(np.array([q[0] * rx, 0.0, q[1] * rz + SHELL_C[2]])) - SHELL_FLOOR) / 0.6 if q @ q > 1e-6 else 0
+            return q * (1 - 0.24 * min(open_, 1) * (q @ q))
         for i in range(n_):
             for j in range(n_):
-                q = [np.array([-1 + 2 * (i + a) / n_, -1 + 2 * (j + b) / n_]) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                q = [to_disc((-1 + 2 * (i + a) / n_, -1 + 2 * (j + b) / n_)) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
                 for tri_ in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
                     cen = sum(tri_) / 3
-                    if cen @ cen > 0.97 or (cen[0] / 0.3) ** 2 + (cen[1] / 0.26) ** 2 < 1:
-                        continue                                               # off the rim, or the bare heart
+                    if (cen[0] / 0.3) ** 2 + (cen[1] / 0.26) ** 2 < 1:
+                        continue                                               # the bare heart
                     pts = [np.array([t_[0] * rx, t_[1] * rz]) for t_ in tri_]
                     c2 = np.array([cen[0] * rx, cen[1] * rz])
                     k2 = int(np.argmin([np.linalg.norm(c2 - s_) for s_ in seeds2]))
@@ -1199,7 +1087,8 @@ def geodeback():
             c = np.mean([q for t_ in tl for q in t_], 0)
             mat = m_rock[1 if k2 % 3 else 0]
             for t_ in tl:
-                q = [c + (v_ - c) * 0.86 for v_ in t_]
+                rim_ = (c[0] / rx) ** 2 + (c[1] / rz) ** 2 > 0.4             # the outer slabs close up: no glow at the edge
+                q = [c + (v_ - c) * (1.03 if rim_ else 0.86) for v_ in t_]
                 a3 = [np.array([v_[0], y0 - 0.05 * (1 - (v_[0] / rx) ** 2 - (v_[1] / rz) ** 2), v_[1] + SHELL_C[2]])
                       for v_ in q]
                 m.ptri(mat, a3[0], a3[1], a3[2])                               # facing down (up when flipped)
@@ -1209,7 +1098,7 @@ def geodeback():
         # and a crust of crystal points over the heart's underside, pointing down: in the bare middle they stand
         # proud (the soft spot glitters), elsewhere they only show in the cracks
         for i in range(260):
-            a_, rad_ = pr.uniform(0, math.tau), math.sqrt(pr.uniform(0, 1)) * 0.96
+            a_, rad_ = pr.uniform(0, math.tau), math.sqrt(pr.uniform(0, 1)) * 0.55
             x_, z_ = math.cos(a_) * rad_ * rx, math.sin(a_) * rad_ * rz
             mid_ = (x_ / (0.3 * rx)) ** 2 + (z_ / (0.26 * rz)) ** 2 < 1
             base = np.array([x_, (y0 + 0.03) if mid_ else (SHELL_FLOOR + 0.01), z_ + SHELL_C[2]])
@@ -1268,11 +1157,14 @@ def geodeback():
     def build_stone(m, c, tl, kl=0.0):
         nrm = norm((c - SHELL_C) / SHELL_R ** 2)
         lit = 2 if nrm[1] > 0.55 else 1 if nrm[1] > 0.0 else 0             # the tops catch the light, as drawn
-        tl = subdivide(subdivide(tl))
+        tl = subdivide(tl)
         span = max(np.linalg.norm(v_ - c) for t_ in tl for v_ in t_) + 1e-6
         place = lambda v_: plate_point(v_, c, nrm, span, kl)
         for tri_ in tl:
-            pm(m, m_rock[lit], [place(v_) for v_ in tri_], nrm, c)
+            q = [place(v_) for v_ in tri_]
+            if np.cross(q[1] - q[0], q[2] - q[0]) @ nrm < 0:                # (a corner eased past its neighbour)
+                q = [q[0], q[2], q[1]]
+            pm(m, m_rock[lit], q, nrm, c)
         edges = {}                                                          # the plate's rim: edges used once
         for tri_ in tl:
             for e0, e1 in ((0, 1), (1, 2), (2, 0)):
@@ -1288,6 +1180,33 @@ def geodeback():
             m.ptri(m_rock[0], t0, b1, t1)               # (walls: per face; they are short and dark)
             m.ptri(m_rock[0], t0, b0, b1)
 
+    # the stones on the legs, cut like the shell's: a flat worn top, bevelled, standing a little off the hide
+    def build_scutes(m):
+        sr = np.random.default_rng(47)
+        for k in LEGS:
+            for bone, c, d, rim in geodeback_body.scutes(body_s, k):
+                top = [c + (q - c) * 0.74 + d * (0.062 + sr.uniform(0, 0.02)) for q in rim]
+                mid = c + d * (0.085 + sr.uniform(0, 0.02))
+                foot_ = [q - d * 0.05 for q in rim]
+                edge = [q + d * 0.038 for q in rim]
+                before = {mt: len(g[0]) for mt, g in m.groups.items()}
+                n_ = len(rim)
+                for i in range(n_):
+                    j = (i + 1) % n_
+                    up_ = norm(np.cross(top[j] - top[i], mid - top[i]))
+                    for tri_, mt in (((top[i], top[j], mid), 2 if up_[1] > 0.35 else 1), ((edge[i], edge[j], top[j]), 1),
+                                     ((edge[i], top[j], top[i]), 1), ((foot_[i], foot_[j], edge[j]), 0), ((foot_[i], edge[j], edge[i]), 0)):
+                        nn = norm(np.cross(tri_[1] - tri_[0], tri_[2] - tri_[0]))
+                        if nn @ ((tri_[0] + tri_[1] + tri_[2]) / 3 - (c - d * 0.1)) < 0:
+                            tri_, nn = (tri_[0], tri_[2], tri_[1]), -nn
+                        pm(m, m_rock[mt], tri_, d if mt else nn, c)
+                for mt, g in m.groups.items():
+                    for q in g[0][before.get(mt, 0):]:
+                        scute_of[tuple(np.round(q, 5))] = bone
+    scute_of = {}
+    rigid('LegStones', build_scutes, lambda q: scute_of.get(tuple(np.round(q, 5))) or
+          scute_of[min(scute_of, key=lambda o: np.linalg.norm(q - o))])
+
     stone_counts = []
     for si, sec in enumerate(sections):
         mid = np.mean([c_ for c_, _, _ in sec], 0)
@@ -1298,11 +1217,62 @@ def geodeback():
                   lambda q, si=si: 'Plate%d' % si)      # (flat: rough, faceted stone)
     print('stones per plate', stone_counts)
 
+    def rubble(m, base, up, face, size, seed):
+        """A slab of the shell broken loose: an angular plate standing on `base` along `up`, its flat side to `face`."""
+        r_ = np.random.default_rng(seed)
+        up, w_ = norm(up), None
+        w_ = norm(np.cross(up, face))
+        f_ = np.cross(w_, up)
+        wd, ht, th = size
+        out2 = [(-0.5 * wd, -0.14), (0.5 * wd, -0.14), (0.52 * wd, ht * r_.uniform(0.2, 0.5)),
+                (0.22 * wd, ht * r_.uniform(0.6, 0.85)), (r_.uniform(-0.25, 0.05) * wd, ht), (-0.5 * wd, ht * r_.uniform(0.3, 0.7))]
+        if seed % 2:
+            out2 = [(-x_, y_) for x_, y_ in out2][::-1]
+            out2 = out2[-2:] + out2[:-2]
+        a_ = [base + w_ * x_ + up * y_ - f_ * th / 2 for x_, y_ in out2]
+        b_ = [base + w_ * x_ * 0.86 + up * (y_ * 0.93) + f_ * th / 2 for x_, y_ in out2]
+        ca, cb = np.mean(a_, 0), np.mean(b_, 0)
+        for i_ in range(6):
+            j_ = (i_ + 1) % 6
+            pm(m, m_rock[1], [a_[j_], a_[i_], ca], -f_, ca)
+            pm(m, m_rock[2], [b_[i_], b_[j_], cb], f_, cb)
+            side = norm(np.cross(a_[j_] - a_[i_], b_[i_] - a_[i_]))
+            pm(m, m_rock[2 if side[1] > 0.3 else 0], [a_[i_], a_[j_], b_[j_]], side, ca)
+            pm(m, m_rock[2 if side[1] > 0.3 else 0], [a_[i_], b_[j_], b_[i_]], side, ca)
+
     def build_geode(m):
-        # the bowl: a shallow dish set into the dome, glowing violet from inside
-        mm = at(basis_from_y(gnrm), gpos)
-        prof = [(GEODE_R * 1.02, 0.02), (GEODE_R * 0.9, -0.08), (GEODE_R * 0.6, -0.17), (0.001, -0.2)]
-        m.lathe(m_bowl, [(r_, y_) for r_, y_ in prof], 12, mm, cap_bottom=False, cap_top=False)
+        # the crown: a hole burst open from inside. A bed of crystal points crowds it up to its edge, all thrown
+        # outward, slabs of the broken shell stand up round it, shoved aside, and a few points have come up through the
+        # seams further down
+        gr = np.random.default_rng(91)
+        placed = []
+        for i in range(400):
+            a = gr.uniform(0, math.tau)
+            rr = crown_r(a) * math.sqrt(gr.uniform(0.02, 1.0))
+            x_, z_ = math.sin(a) * rr, math.cos(a) * rr
+            if any(math.hypot(x_ - q[0], z_ - q[1]) < 0.095 for q in placed):
+                continue
+            placed.append((x_, z_))
+            p_, n_ = on_dome(gpos[0] + x_, gpos[2] + z_)
+            t_ = rr / crown_r(a)
+            d = norm(n_ + np.array([math.sin(a), 0, math.cos(a)]) * 0.9 * t_ + gr.normal(0, 0.16, 3))
+            crystal(m, m_crys, p_ - n_ * 0.1, d, gr.uniform(0.045, 0.075), gr.uniform(0.16, 0.34), gr.uniform(0, 60))
+        n_slabs = 11
+        for i in range(n_slabs):
+            a = math.tau * (i + gr.uniform(-0.3, 0.3)) / n_slabs
+            if i in (3, 8):
+                continue                                                     # gaps, where the seams run in
+            rr = crown_r(a) + 0.05
+            p_, n_ = on_dome(gpos[0] + math.sin(a) * rr, gpos[2] + math.cos(a) * rr)
+            o_ = np.array([math.sin(a), 0, math.cos(a)])
+            rubble(m, p_, n_ + o_ * gr.uniform(0.35, 1.1) + gr.normal(0, 0.12, 3), o_ + gr.normal(0, 0.2, 3),
+                   (gr.uniform(0.28, 0.46), gr.uniform(0.24, 0.42), gr.uniform(0.08, 0.13)), 300 + i)
+        for x_, z_, ln in ((-0.62, -0.62, 0.3), (-0.74, -0.7, 0.2), (0.7, 0.32, 0.26), (0.8, 0.25, 0.16), (0.3, -0.98, 0.26),
+                           (-0.75, 0.42, 0.18)):
+            p_, n_ = on_dome(gpos[0] + x_, gpos[2] + z_)
+            for j in range(3):
+                crystal(m, m_crys, p_ + gr.normal(0, 0.035, 3), norm(n_ + gr.normal(0, 0.35, 3)), 0.05 - 0.012 * j,
+                        ln * (1.35 - 0.35 * j), 20 * j)
     rigid('Geode', build_geode, lambda q: 'Shell')
 
     for i, (base, d, r, length) in enumerate(crys_specs):
@@ -1318,8 +1288,8 @@ def geodeback():
         hs = HEAD_SCALE
         for s_, e in zip((1, -1), EYES):                  # narrow glowing eyes sunk under the brow, slanted in a scowl
             look = np.eye(4)
-            look[:3, :3] = _HR @ Ry(s_ * 45.0)[:3, :3] @ Rz(-s_ * 14.0)[:3, :3]   # out to its side, low at the front
-            m.ellipsoid(m_eye, EYE_R * 1.6, EYE_R * 0.6, EYE_R * 0.8, 10, 5, at(look, e))
+            look[:3, :3] = _HR @ Ry(s_ * 45.0)[:3, :3] @ Rz(-s_ * 20.0)[:3, :3]   # out to its side, low at the front
+            m.ellipsoid(m_eye, EYE_R * 2.1, EYE_R * 0.62, EYE_R * 0.95, 10, 5, at(look, e))
         for j_, (off, d, r_, ln) in enumerate(HEAD_CRYSTALS):  # amethyst bursting out of the skull
             crystal(m, m_crys, head_xf(c + np.array(off) - norm(np.array(d)) * 0.03), head_xf(norm(np.array(d)), True),
                     r_ * hs, ln * hs, j_ * 25)
@@ -1359,6 +1329,40 @@ def geodeback():
     Q = lambda r: mat_to_quat(rot(r))
     ZERO = (0.0, 0.0, 0.0)
 
+    TUCK = 0.56                     # how far the body drops when it hides: its belly rests on the floor
+    UNDER = [head_xf(HEAD_C0 + np.array(q_)) - HEAD_AT for q_ in ((0, -0.27, 0.53), (0, -0.33, 0.3), (0.21, -0.3, 0.05), (-0.21, -0.3, 0.05),
+                                                                  (0.3, -0.12, 0.0), (-0.3, -0.12, 0.0))]   # the head's underside
+    BONES = {}
+    for k, (hip, knee, foot) in LEGS.items():                              # each leg at rest, in the body's frame
+        ank = foot + [0, geodeback_body.ANKLE, 0]
+        u1, u2, line = norm(knee - hip), norm(ank - knee), norm(ank - hip)
+        pole = knee - hip - line * ((knee - hip) @ line)                   # which way its knee stands out
+        BONES[k] = (np.linalg.norm(knee - hip), np.linalg.norm(ank - knee), u1, u2, norm(pole))
+
+    def frame(d, side):
+        x_ = norm(side - d * (side @ d))
+        return np.stack([x_, d, np.cross(x_, d)], 1)
+
+    def reach(k, h, a, scale):
+        """A leg from the hip at h to the ankle at a (the body's frame): how its upper and lower bones turn, and where
+        its knee is. The knee keeps standing out the way it does at rest; past its full length the leg stretches."""
+        l1, l2, u1, u2, pole = BONES[k]
+        l1, l2 = l1 * scale, l2 * scale
+        v = a - h
+        d = max(np.linalg.norm(v), 1e-4)
+        ax = v / d
+        full = (l1 + l2) * 0.985
+        if d > full:
+            l1, l2 = l1 * d / full, l2 * d / full
+        d_ = max(d, abs(l1 - l2) * 1.05)
+        c_ = np.clip((l1 * l1 + d_ * d_ - l2 * l2) / (2 * l1 * d_), -1, 1)
+        kn = h + ax * l1 * c_ + norm(pole - ax * (pole @ ax)) * l1 * math.sqrt(1 - c_ * c_)
+        n0, n1 = np.cross(u1, u2), np.cross(norm(kn - h), norm(a - kn))
+        if n1 @ n0 < 0 or np.linalg.norm(n1) < 1e-3:
+            n1 = np.cross(pole, ax)
+            n1 = n1 if n1 @ n0 > 0 else -n1
+        return (frame(norm(kn - h), n1) @ frame(u1, n0).T, frame(norm(a - kn), n1) @ frame(u2, n0).T, kn)
+
     def pose(t=ZERO, r=ZERO, shell_t=ZERO, shell_r=ZERO, squash=0.0, neck=ZERO, neck_r=ZERO, head_r=ZERO, mouth=0.0,
              tuck=0.0, feet=None, glow=None, tail_r=ZERO, spin=0.0, carry=0.0, sway=ZERO):
         """t, r: the body's move and lean (r degrees: rx + tips the front down, ry turns, rz rolls). shell_*: the
@@ -1372,7 +1376,7 @@ def geodeback():
         Rb = rot((r[0], r[1] + spin, r[2]))
         tk = min(max(tuck, 0.0), 1.0)
         cy = min(max(carry, 0.0), 1.0)
-        origin = BODY_J + np.array(t, float) + np.array([0, -0.48 * tk * (1 - cy), 0])   # tucked, the shell sits on the floor
+        origin = BODY_J + np.array(t, float) + np.array([0, -TUCK * tk * (1 - cy), 0])   # tucked, the shell sits on the floor
         out['Body'] = {'T': origin, 'Q': mat_to_quat(Rb)}
         out['Shell'] = {'T': rest['Shell'] + np.array(shell_t, float), 'Q': Q(shell_r),
                         's': (1 + 0.5 * squash, 1 - squash, 1 + 0.5 * squash)}
@@ -1386,22 +1390,50 @@ def geodeback():
         # the long neck takes part of the head's turn in its middle (an S, not a stiff pole), plus its own `sway`
         out['Neck2'] = {'Q': Q((0.35 * head_r[0] + sway[0], 0.4 * head_r[1] + sway[1], sway[2]))}
         out['Head'] = {'Q': Q((0.65 * head_r[0] - 0.6 * sway[0], 0.6 * head_r[1] - 0.6 * sway[1], head_r[2]))}
+        if cy == 0 and tk == 0:                                            # the head comes to rest on the floor, never in it
+            for tip_ in (0.55, 0.0):
+                Rn = Rb @ rot(neck_r)
+                R2 = Rn @ rot((0.35 * head_r[0] + sway[0], 0.4 * head_r[1] + sway[1], sway[2]))
+                turn = (0.65 * head_r[0] - 0.6 * sway[0], 0.6 * head_r[1] - 0.6 * sway[1], head_r[2])
+                R3 = R2 @ rot(turn)
+                at_ = origin + Rb @ out['Neck']['T'] + Rn @ rest['Neck2'] + R2 @ rest['Head']
+                low = min((at_ + R3 @ q_)[1] for q_ in UNDER) - 0.07 * min(max(mouth, 0), 1) - 0.03
+                if low < 0 and tip_:                                       # first the snout tips up, and then the neck lifts
+                    head_r = (head_r[0] + math.degrees(low / 0.9) * tip_, head_r[1], head_r[2])
+                elif low < 0:
+                    out['Neck']['T'] = out['Neck']['T'] + Rb.T @ np.array([0, -low, 0])
+            out['Neck2'] = {'Q': mat_to_quat(rot((0.35 * head_r[0] + sway[0], 0.4 * head_r[1] + sway[1], sway[2])))}
+            out['Head'] = {'Q': mat_to_quat(rot((0.65 * head_r[0] - 0.6 * sway[0], 0.6 * head_r[1] - 0.6 * sway[1], head_r[2])))}
         out['Jaw'] = {'Q': Q((24 * min(max(mouth, 0), 1), 0, 0))}
         out['Tail'] = {'T': rest['Tail'] + np.array([0, 0.1, 0.3]) * tk, 'Q': Q(tail_r), 's': (ins,) * 3}
         for k in LEGS:
             hip = rest['Hip' + k]
-            out['Hip' + k] = {'T': hip + np.array([-np.sign(hip[0]) * 0.2, 0.1, -np.sign(hip[2]) * 0.12]) * tk,
-                              's': (ins_leg,) * 3}
-            f = np.array(feet.get(k, ZERO), float)
+            sx, sz = np.sign(hip[0]), np.sign(hip[2])
+            hip_l = hip + np.array([-sx * 0.12, 0.1, -sz * 0.05]) * tk
+            f = np.array(feet.get(k, ZERO), float)                         # x, y, z and, if given, how far the toes droop
+            droop = f[3] if len(f) > 3 else 0.0
+            f = f[:3]
             planted = rest['Foot' + k] + f
+            Rf = rot((droop * (1 - tk), 0, 0))
+            if cy == 0:                                                    # it rolls over its claws (or its heel), not into the floor
+                roll_ = math.radians(droop)
+                planted[1] += max(0.0, 0.46 * math.sin(roll_), 0.2 * math.sin(-roll_)) * (1 - ramp(planted[1], 0.25, 0.5))
             if cy > 0:                                                     # carried with the body, waved in its frame
                 held = origin + Rb @ (rest['Foot' + k] - BODY_J + f)
                 planted = planted * (1 - cy) + held * cy
+            if tk > 0 or cy > 0.5:
+                Rf = Rb @ Rf
             if tk > 0:                                                     # the foot folds up under its hip
-                hip_w = origin + Rb @ (out['Hip' + k]['T'] + np.array([np.sign(hip[0]) * 0.06, -0.2, 0]))
+                hip_w = origin + Rb @ (hip_l + np.array([-sx * 0.02, -0.24, sz * 0.16]))
                 planted = planted * (1 - tk) + hip_w * tk
-            out['Foot' + k] = {'T': planted, 'Q': mat_to_quat(Rb) if tk > 0 or cy > 0.5 else (0, 0, 0, 1.0),
-                               's': (1 - 0.25 * tk,) * 3}
+            sl = 1 - 0.2 * tk
+            ankle = (Rb.T @ (planted + Rf @ np.array([0, geodeback_body.ANKLE * sl, 0]) - origin))   # in the body's frame
+            r1, r2, knee_l = reach(k, hip_l, ankle, sl)
+            out['Hip' + k] = {'T': hip_l, 'Q': mat_to_quat(r1), 's': (sl,) * 3}
+            out['Shin' + k] = {'T': knee_l, 'Q': mat_to_quat(r2), 's': (sl,) * 3}
+            sp = 1 - 0.9 * ease(tk * 1.6)
+            out['Spur' + k] = {'s': (sp,) * 3}
+            out['Foot' + k] = {'T': planted, 'Q': mat_to_quat(Rf), 's': (sl,) * 3}
         if glow is None:
             glow = 1.0
         for i in range(CRYSTALS):
@@ -1410,34 +1442,55 @@ def geodeback():
         return out
 
     # ---- clips
-    def idle(t):                    # 3.2 s loop: slow breaths, the head looking about, the crystals faintly pulsing
-        b = wave(t, 3.2)
-        look = wave(t, 6.4, 0.7) if False else math.sin(math.tau * t / 3.2 + 0.7)
-        return dict(t=(0, 0.015 * b, 0), shell_t=(0, 0.012 * b, 0), squash=-0.006 * b,
-                    neck=(0, 0.01 * b, 0.03 + 0.02 * b), head_r=(-3 * b, 10 * look, 0),
-                    glow=[1 + 0.03 * wave(t, 3.2, i) for i in range(CRYSTALS)])
+    def idle(t):                    # 6.4 s loop: it breathes, leans its weight over one side and then the other, looks
+        #                             slowly about, tastes the air, and once drags a forefoot back to a better place
+        T = 6.4
+        a = math.tau * t / T
+        br = math.sin(4 * a)                                              # four breaths
+        lean = math.sin(a - 0.4)
+        look = math.tanh(1.7 * math.sin(a - 1.0)) + 0.18 * math.sin(3 * a)
+        sniff = bump(t, 1.2, 1.75) + bump(t, 1.65, 2.2) + 0.8 * bump(t, 4.9, 5.7)
+        lift = bump(t, 3.0, 3.9)
+        slip = ease(ramp(t, 3.1, 3.75)) - ease(ramp(t, 4.3, 6.2))         # set down ahead, then eased back under it
+        return dict(t=(0.055 * lean, 0.014 * br - 0.02 * abs(lean) - 0.02 * lift, 0.02 * math.sin(2 * a + 0.5)),
+                    r=(0.8 * math.sin(2 * a) - 1.0 * lift, 1.4 * math.sin(a - 1.3), -1.7 * lean + 1.2 * lift),
+                    shell_t=(0, 0.014 * math.sin(4 * a - 0.5), 0), squash=-0.012 * math.sin(4 * a - 0.5),
+                    neck=(0.03 * look, 0.02 * math.sin(4 * a - 1.0) + 0.05 * sniff, 0.04 + 0.03 * math.sin(2 * a - 0.8) + 0.05 * sniff),
+                    head_r=(-3 * br * 0.5 + 4 * math.sin(2 * a - 1.4) - 9 * sniff, 19 * look, 4 * math.sin(a - 1.9)),
+                    mouth=0.22 * sniff + 0.05 * max(math.sin(4 * a - 1.2), 0), sway=(2 * math.sin(2 * a), 5 * math.sin(a - 0.6), 0),
+                    feet={'FR': (0.03 * slip, 0.1 * lift, 0.13 * slip, 26 * lift)},
+                    tail_r=(3 * math.sin(2 * a), 14 * math.sin(2 * a - 1.0), 0),
+                    glow=[1 + 0.035 * math.sin(4 * a - 0.7 * i) for i in range(CRYSTALS)])
 
     def step(u, stride, lift):
-        """A foot over one cycle: planted for the first 3/4 and drifting back, lifted and carried forward in the
-        last quarter (a heavy, slow gait). Returns (y, z)."""
+        """A foot over one cycle: planted for the first 3/4 and drifting back, then rolled up off its claws, swung forward
+        high and early, and set down flat and hard. Returns (y, z, droop)."""
         u %= 1.0
         if u < 0.75:
-            return 0.0, stride * (0.5 - u / 0.75)
+            return 0.0, stride * (0.5 - u / 0.75), 26 * ramp(u, 0.68, 0.75) ** 2
         v = (u - 0.75) / 0.25
-        return lift * math.sin(math.pi * v), stride * (-0.5 + ease(v))
+        fwd = v * v * (3 - 2 * v)
+        return lift * math.sin(math.pi * v ** 0.8), stride * (-0.5 + fwd), 26 * (1 - ramp(v, 0.0, 0.55)) + 16 * bump(v, 0.0, 0.7) - 12 * bump(v, 0.55, 1.0)
 
-    def walk(t):                    # 1.2 s loop: a lumbering four-beat walk, the shell rocking over each step
+    def walk(t):                    # 1.2 s loop: a heavy four-beat walk, a hind foot and then the forefoot of the same
+        #                             side. The weight swings over the standing side, the shoulders turn to reach, the
+        #                             empty corner sags until its foot lands, and the head swims against it all
         u = t / 1.2
         ph = math.tau * u
         feet = {}
-        for k, off in (('FR', 0.0), ('BL', 0.25), ('FL', 0.5), ('BR', 0.75)):
-            y_, z_ = step(u + off, 0.75, 0.2)
-            feet[k] = (0, y_, z_)
-        return dict(t=(0.03 * math.sin(ph), 0.025 * abs(math.sin(2 * ph)), 0.0),
-                    r=(1.0 * math.sin(2 * ph), 0, 2.2 * math.sin(ph)), shell_r=(0, 0, 0.8 * math.sin(ph + 0.6)),
-                    neck=(0.03 * math.sin(ph), 0, 0.05 + 0.03 * math.sin(2 * ph)),
-                    head_r=(2 * math.sin(2 * ph + 0.5), -5 * math.sin(ph), 0), feet=feet,
-                    tail_r=(0, 12 * math.sin(ph), 0))
+        for k, off in (('BL', 0.75), ('FL', 0.5), ('BR', 0.25), ('FR', 0.0)):
+            y_, z_, dr = step(u + off, 0.9, 0.24 if k[0] == 'F' else 0.17)
+            out_ = math.sin(math.pi * min(max(((u + off) % 1.0 - 0.75) / 0.25, 0), 1))
+            feet[k] = (0.07 * out_ * np.sign(LEGS[k][2][0]), y_, z_, dr)
+        thud = lambda x: x / 0.04 * math.exp(1 - x / 0.04)                 # each foot's weight coming down: quick on, slow off
+        land = sum(thud((u - q) % 1.0) * (1 if i % 2 else 0.7) for i, q in enumerate((0.25, 0.5, 0.75, 1.0)))
+        return dict(t=(0.075 * math.sin(ph - 0.2), -0.03 - 0.028 * land + 0.012 * math.sin(2 * ph), 0.03 * math.sin(2 * ph - 0.6)),
+                    r=(1.6 * math.sin(2 * ph + 2.2) + 0.8 * land, 4.5 * math.sin(ph - 0.95), 3.2 * math.sin(ph - 0.45)),
+                    shell_r=(0.8 * math.sin(2 * ph + 1.4), 0, 1.4 * math.sin(ph - 1.1)), shell_t=(0, -0.012 * land, 0),
+                    neck=(0.03 * math.sin(ph - 1.4), 0.02 * math.sin(2 * ph - 0.4), 0.06 + 0.05 * math.sin(2 * ph - 1.5)),
+                    head_r=(3.5 * math.sin(2 * ph - 2.0), -9 * math.sin(ph - 1.5), -4 * math.sin(ph - 0.9)),
+                    sway=(0, 5 * math.sin(ph - 0.2), 0), mouth=0.1 + 0.07 * math.sin(2 * ph - 2.4), feet=feet,
+                    tail_r=(4 * math.sin(2 * ph - 1), -16 * math.sin(ph - 1.8), 0))
 
     def stomp(t):                   # strike at 1.0 s (Drayton, Dec 21 2026: "very stiff ... especially the stomp"):
         #                             it dips its front and gathers itself, rears up on its hind legs pawing the
@@ -1461,10 +1514,10 @@ def geodeback():
                     neck=(0, 0.12 * up - 0.05 * hit - 0.04 * load, -0.06 * load + 0.12 * up + 0.04 * hit),
                     head_r=(14 * load - 26 * up + 14 * hit, 6 * shake, 9 * shake),
                     mouth=0.25 * load + 0.85 * up * (1 - drop * 0.6) + 0.3 * hit + 0.45 * bump(t, 1.2, 1.7),
-                    feet={'FR': (0.05 * up + 0.1 * hit, lift + 0.12 * max(paw, 0), 0.18 * up + 0.04 * hit),
-                          'FL': (-0.05 * up - 0.1 * hit, lift + 0.12 * max(-paw, 0), 0.18 * up + 0.04 * hit),
+                    feet={'FR': (0.05 * up + 0.1 * hit, lift + 0.12 * max(paw, 0), 0.18 * up + 0.04 * hit, 38 * up + 14 * paw),
+                          'FL': (-0.05 * up - 0.1 * hit, lift + 0.12 * max(-paw, 0), 0.18 * up + 0.04 * hit, 30 * up - 14 * paw),
                           'BR': (0, 0, 0.06 * up), 'BL': (0, 0, 0.06 * up)},
-                    tail_r=(-18 * up + 10 * hit, 8 * shake, 0),
+                    tail_r=(22 * up + 10 * hit, 8 * shake, 0),
                     glow=1 + 0.12 * load + 0.22 * up + 0.4 * hit - 0.1 * after)
 
     def withdraw(t):                # 1.0 s, tucked by 1.0: a flinch, then head, legs and tail haul in and the shell
@@ -1501,35 +1554,63 @@ def geodeback():
                     shell_t=(0, 0.02 * heave + 0.04 * out_, 0), shell_r=(2 * heave, 0, 0),
                     neck=(0, -0.06 * dip + 0.2 * up - 0.08 * out_, -0.04 * dip + 0.12 * up - 0.02 * out_),
                     head_r=(22 * dip - 36 * up + 30 * out_, 0, 3 * shake), mouth=max(up, out_ * 0.8),
-                    feet={'FR': (0.18 * brace, 0.12 * bump(t, 0.75, 1.0), 0.1 * brace),
-                          'FL': (-0.18 * brace, 0.12 * bump(t, 0.75, 1.0), 0.1 * brace)},
+                    feet={'FR': (0.18 * brace, 0.12 * bump(t, 0.75, 1.0), 0.1 * brace, 20 * bump(t, 0.75, 0.97)),
+                          'FL': (-0.18 * brace, 0.12 * bump(t, 0.75, 1.0), 0.1 * brace, 20 * bump(t, 0.75, 0.97))},
                     tail_r=(-10 * up, 0, 0),
                     glow=1 + 0.12 * up + 0.4 * out_ + 0.03 * shake)
 
-    def stunned(t):                 # 1.4 s loop: sagging on its legs, head lolling, the crystals dull and shivering
-        a = math.tau * t / 1.4
-        return dict(t=(0, -0.12, 0), r=(4, 0, 3 * math.sin(a)), neck=(0, -0.1, -0.05),
-                    head_r=(18 + 4 * math.cos(a), 14 * math.sin(a), 6 * math.sin(a)), mouth=0.2,
+    def stunned(t):                 # 1.8 s loop: reeling. Its weight rolls round over legs spread to hold it up, hips
+        #                             first, then the shell, and the head hangs and swings after them; as it tips
+        #                             furthest to its left that arm gives, slides out and is dragged back under it
+        T = 1.8
+        a = math.tau * t / T
+        give = bump(t, 0.95, 1.6)
+        slide = ramp(t, 1.0, 1.25) - ramp(t, 1.3, 1.75)
+        return dict(t=(0.12 * math.sin(a), -0.17 + 0.03 * math.cos(2 * a) - 0.05 * give, 0.05 * math.cos(a)),
+                    r=(6 + 2.5 * math.cos(a - 0.5) + 2 * give, 3 * math.cos(a - 0.4), -5.5 * math.sin(a - 0.45) + 3 * give),
+                    shell_r=(1.5 * math.cos(a - 1.1), 0, -2.0 * math.sin(a - 1.1)),
+                    neck=(0.05 * math.sin(a - 1.0), -0.09, 0.0 + 0.04 * math.cos(a - 1.2)), neck_r=(4, 0, 0),
+                    head_r=(10 + 6 * math.cos(2 * a - 1.6), 21 * math.sin(a - 1.35), 13 * math.sin(a - 1.7)),
+                    sway=(0, 7 * math.sin(a - 0.9), 0), mouth=0.4 + 0.2 * math.sin(a - 2.2),
+                    feet={'FR': (0.16, 0, 0.06), 'FL': (-0.14 - 0.14 * slide, 0.035 * bump(t, 1.35, 1.7), 0.02 + 0.08 * slide, 8 * bump(t, 1.35, 1.7)),
+                          'BR': (0.1, 0, -0.06), 'BL': (-0.1, 0, -0.03)},
+                    tail_r=(-6, 16 * math.sin(a - 2.0), 0),
                     glow=[0.92 + 0.03 * wave(t, 0.09, i) for i in range(CRYSTALS)])
 
-    def die(t):                     # 3.0 s: a last bellow, its legs buckle and it drops onto its plastron, the head
-        #                             sags out onto the floor, then the crystals sink into the geode one by one and
-        #                             it lies still (the game then crumbles it, a group of boulders at a time)
-        gasp = bump(t, 0.0, 0.5)
-        k = min(max((t - 0.35) / 0.35, 0.0), 1.0)
-        drop = k * k
-        hit = bump(t, 0.68, 0.9)
-        sag = ramp(t, 0.8, 1.6)
-        roll = ramp(t, 0.7, 1.3)
+    def die(t):                     # 3.0 s: a last bellow; its left arm goes, then the right, and the front of the shell
+        #                             crashes down (0.75); the hind legs hold a moment longer, shake and slide out, and
+        #                             the shell rocks to rest. The head slaps the floor, lifts once more as the crown
+        #                             goes out point by point, and falls (the game then crumbles it, stone by stone)
+        gasp = bump(t, 0.0, 0.55)
+        k = min(max((t - 0.4) / 0.35, 0.0), 1.0)
+        front = k * k                                                     # the front falls, faster and faster
+        left = ramp(t, 0.36, 0.62)
+        h = min(max((t - 1.0) / 0.3, 0.0), 1.0)
+        hind = h * h
+        shudder = math.sin(math.tau * t / 0.11) * bump(t, 0.72, 1.05)
+        hit = bump(t, 0.74, 0.94) + 0.7 * bump(t, 1.29, 1.48)
+        rock = math.exp(-max(t - 1.3, 0) * 2.4) * math.sin(math.tau * (t - 1.3) / 0.62) if t > 1.3 else 0.0
+        n = min(max((t - 0.72) / 0.26, 0.0), 1.0)
+        down = n * n                                                      # the head, a beat after the shell
+        slap = bump(t, 0.98, 1.22)
+        last = ramp(t, 1.55, 2.05) * (1 - ramp(t, 2.25, 2.47) ** 2)       # it lifts its head once more
+        tremble = math.sin(math.tau * t / 0.13) * last
         glow = []
         for i in range(CRYSTALS):
-            s0 = 1.3 + 0.13 * ((i * 5) % CRYSTALS)
-            glow.append(1.0 + 0.1 * gasp - 0.85 * ramp(t, s0, s0 + 0.35))
-        feet = {k_: (0.12 * np.sign(LEGS[k_][1][0]) * drop, 0, 0.05 * drop) for k_ in LEGS}
-        return dict(t=(0.03 * roll, -0.36 * drop - 0.03 * hit, 0), r=(5 * drop - 6 * gasp, 0, 6 * roll),
-                    squash=0.06 * hit, neck=(0, -0.28 * sag + 0.08 * gasp, 0.12 * sag),
-                    head_r=(-25 * gasp + 32 * sag, -14 * sag, 10 * sag), mouth=0.8 * gasp + 0.3 * sag,
-                    feet=feet, glow=glow, tail_r=(20 * sag, 0, 0))
+            s0 = 1.35 + 0.15 * ((i * 5) % CRYSTALS)
+            glow.append(1.0 + 0.1 * gasp + 0.1 * bump(t, s0 - 0.14, s0 + 0.05) - 0.85 * ramp(t, s0, s0 + 0.3))
+        slide = ramp(t, 0.5, 0.95)
+        late = ramp(t, 1.0, 1.5)
+        return dict(t=(-0.05 * left - 0.02 * rock, 0.05 * gasp - 0.32 * front - 0.16 * hind - 0.02 * hit, 0.1 * front - 0.04 * hind),
+                    r=(-9 * gasp + 13 * front - 11.5 * hind + 1.2 * shudder, 4 * left, 6 * left * (1 - 0.35 * hind) + 5 * rock + 1.5 * shudder),
+                    squash=0.07 * hit, shell_r=(0, 0, 1.5 * rock),
+                    neck=(-0.03 * down, 0.1 * gasp - 0.15 * down + 0.1 * last, 0.06 * gasp + 0.14 * down),
+                    neck_r=(4 * down - 6 * last, 0, 0),
+                    head_r=(-28 * gasp - 6 * down + 14 * down * hind - 7 * slap - 13 * last + 1.5 * tremble, -16 * down + 9 * last, 13 * down - 9 * last),
+                    mouth=0.9 * gasp + 0.2 * down + 0.35 * last,
+                    feet={'FL': (-0.34 * slide, 0, 0.16 * slide), 'FR': (0.28 * ramp(t, 0.58, 1.05), 0, 0.2 * ramp(t, 0.58, 1.05)),
+                          'BL': (-0.2 * late, 0, -0.16 * late), 'BR': (0.26 * late, 0, -0.1 * late)},
+                    glow=glow, tail_r=(14 * front - 6 * hind + 10 * slap, 12 * rock + 10 * late, 0))
 
     # ---- the boss fight's shell phase and flip
     FLIP_Y = -0.2                   # the body's lift on its back, resting on the geode's rim (the dome is lower now)...
@@ -1550,7 +1631,7 @@ def geodeback():
         out_ = {}
         for i, k_ in enumerate(('FR', 'BL', 'FL', 'BR')):
             ph = math.tau * t / period + i * 1.7 + phase0
-            out_[k_] = (0.08 * amp * math.sin(ph * 0.5), 0.2 * amp * math.sin(ph), 0.28 * amp * math.cos(ph))
+            out_[k_] = (0.08 * amp * math.sin(ph * 0.5), 0.2 * amp * math.sin(ph), 0.28 * amp * math.cos(ph), 28 * amp * math.sin(ph - 0.9))
         return out_
 
     def flip(t):                    # 1.3 s: the last plate goes; it pops up out of the floor, turns over in the air
@@ -1558,13 +1639,13 @@ def geodeback():
         crouch = ramp(t, 0.0, 0.18) * (1 - ramp(t, 0.18, 0.24))
         up = ramp(t, 0.2, 0.78)
         k = ease(up)
-        h = 0.52 + (FLIP_Y + 1.0 - 0.52) * k + 1.7 * math.sin(math.pi * k) - 0.06 * crouch
+        h = 1 - TUCK + (FLIP_Y + TUCK) * k + 1.7 * math.sin(math.pi * k) - 0.06 * crouch
         land = bump(t, 0.76, 0.98)
         cy = ramp(t, 0.18, 0.3)
         tk = 1 - ramp(t, 0.82, 1.2)
         kick = ramp(t, 0.95, 1.3)
         roll = 180 * k + 8 * land
-        ty = h - 1.0 + 0.48 * tk * (1 - cy) + (-0.05 * land)
+        ty = h - 1.0 + TUCK * tk * (1 - cy) + (-0.05 * land)
         return dict(t=(0.15 * math.sin(math.pi * k), ty, 0), r=(10 * math.sin(math.pi * k) + FLIP_TIP * k, 0, roll),
                     squash=0.1 * land - 0.04 * crouch, tuck=tk, carry=cy,
                     feet=legs_pedal(t, 0.5, kick), neck=(0, 0, 0.1 * kick), neck_r=(FLIP_NECK * ramp(t, 0.3, 0.75), 0, 0),
@@ -1595,11 +1676,14 @@ def geodeback():
 
     def die_flipped(t):             # 2.6 s: dying on its back: the kicking slows and stops, the legs fold in, the head
         #                             sags out to the floor and the heart in its belly goes dark
-        slow = 1 - ramp(t, 0.0, 1.2)
-        fold = ramp(t, 0.8, 1.8)
+        slow = 1 - ramp(t, 0.0, 1.3)
+        fold = ramp(t, 0.8, 2.5)
+        jerk = bump(t, 1.72, 2.02) + 0.6 * bump(t, 2.1, 2.36)            # two last kicks of one leg
+        legs = legs_pedal(t, 0.5, slow)
+        legs['FR'] = tuple(np.array(legs['FR']) + np.array([0.05, 0.22, 0.12, -20]) * jerk)
         a = math.tau * t * (1.0 * slow + 0.3)
-        return dict(t=(0, FLIP_Y - 0.06 * fold, 0), r=(FLIP_TIP, 0, 180 + 7 * math.sin(a) * slow + 4 * fold),
-                    carry=1.0, tuck=0.55 * fold, feet=legs_pedal(t, 0.5, slow),
+        return dict(t=(0, FLIP_Y - 0.06 * fold, 0), r=(FLIP_TIP, 0, 180 + 7 * math.sin(a) * slow + 4 * fold + 1.5 * jerk),
+                    carry=1.0, tuck=0.5 * fold, feet=legs,
                     neck=(0, 0, 0.12 + 0.1 * fold), neck_r=(FLIP_NECK - 25 * fold, 0, 0), head_r=(-22 * slow + 30 * fold, 20 * math.sin(a) * slow, 10 * fold),
                     mouth=0.4 * slow + 0.3 * fold, glow=0.35 * (1 - ramp(t, 1.2, 2.2)) + 0.05)
 
@@ -1618,7 +1702,7 @@ def geodeback():
             tv = kw.get('t', ZERO)
             tk, cy = min(max(kw.get('tuck', 0.0), 0.0), 1.0), min(max(kw.get('carry', 0.0), 0.0), 1.0)
             rv = kw.get('r', ZERO)
-            return np.array([tv[1] - 0.48 * tk * (1 - cy), rv[0], rv[2]])
+            return np.array([tv[1] - TUCK * tk * (1 - cy), rv[0], rv[2]])
         xs = np.array([sig(i * dt) for i in range(n)])
         acc = np.gradient(np.gradient(xs, dt, axis=0), dt, axis=0)
         # springs: [shell bounce (m), head lag on the vertical (m), pitch lag (deg), roll lag (deg)]
@@ -1654,8 +1738,8 @@ def geodeback():
             return pose(**kw)
         return fn
 
-    clips = [('idle', 3.2, idle), ('walk', 1.2, walk), ('stomp', 1.9, stomp), ('withdraw', 1.0, withdraw),
-             ('emerge', 0.6, emerge), ('spin', 0.5, spin), ('roar', 1.9, roar), ('stunned', 1.4, stunned),
+    clips = [('idle', 6.4, idle), ('walk', 1.2, walk), ('stomp', 1.9, stomp), ('withdraw', 1.0, withdraw),
+             ('emerge', 0.6, emerge), ('spin', 0.5, spin), ('roar', 1.9, roar), ('stunned', 1.8, stunned),
              ('die', 3.0, die), ('shell', 2.0, shell), ('shell_shake', 0.3, shell_shake), ('flip', 1.3, flip),
              ('flipped', 1.0, flipped), ('right', 1.3, right), ('die_flipped', 2.6, die_flipped)]
     anims = [Anim(nm, ln, follow(fn, ln, nm in LOOPS), fps=30) for nm, ln, fn in clips]
