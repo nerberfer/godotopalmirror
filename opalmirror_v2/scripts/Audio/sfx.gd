@@ -145,6 +145,7 @@ const SOUNDS := {
 	"eye_strain": [[F + "enemy/eye_strain.wav"], -4.0, 0.03],
 	"eye_shut": [[F + "enemy/eye_shut.wav"], -1.0, 0.02],
 	"eye_open": [[F + "enemy/eye_open.wav"], -3.0, 0.04],
+	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
 	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar

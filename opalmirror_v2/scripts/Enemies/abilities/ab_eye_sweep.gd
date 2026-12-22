@@ -4,6 +4,7 @@ class_name AbEyeSweep
 ## like a lighthouse, each open eye a beam at its own height (EyeBeam): jump the low one, dash the curtain, slide under
 ## the high one, again and again as they come round. Shut eyes are missing from it. First stage: two beams at most
 ## (the low and the high), and slowly; later all three, faster, and in the last stage it stops and comes back the other way.
+## After a gust it can come with the wind still blowing (AbEyeGust): then it ends as you get to the tower.
 
 const TURN := [1.45, 1.6, 1.75]        # rad/s, by stage
 const TURNS := [1.2, 1.5, 1.05]        # times round (the last stage: each way)
@@ -31,6 +32,7 @@ var _speed := 0.0
 var _gone := 0.0                       # rad turned this way round
 var _legs := 1
 var _home_turn := 5.0
+var _windy := false                    # it started in the wind
 
 
 func _init() -> void:
@@ -43,11 +45,11 @@ func _init() -> void:
 
 func enter():
 	eyes = enemy.get_node("Eyes") as SentryEyes
-	eyes.begin_attack()
 	eyes.staring = true
 	enemy.stop()
 	enemy.play_anim("wring", 1.0, true)
 	play_cue(CUE, -3.0)
+	_windy = eyes.wind > 0.0
 	phase = Phase.WIND
 	_t = 0.0
 	_speed = 0.0
@@ -87,7 +89,7 @@ func _pick_beams() -> void:
 		b.source_name = enemy.display_name
 		enemy.get_parent().add_child(b)
 		b.global_position = enemy.floor_point()
-		b.judged.connect(eyes.on_judged.bind(use[k]))
+		b.judged.connect(eyes.on_judged)
 		eyes.track(b)
 		beams.append(b)
 
@@ -137,7 +139,9 @@ func physics_process(delta: float):
 			enemy.strike_in = soon
 			if soon < 50.0:
 				enemy.player.melee.keep_counter()       # the whole sweep can chain into one counter
-			if (_gone >= goal and _legs <= 1) or beams.is_empty():
+			var there := _windy and eyes.wind <= 0.0          # you made it in through the wind
+			if (_gone >= goal and _legs <= 1) or beams.is_empty() or there:
+				eyes.calm()
 				phase = Phase.REST
 				_t = 0.0
 				enemy.strike_in = 99.0

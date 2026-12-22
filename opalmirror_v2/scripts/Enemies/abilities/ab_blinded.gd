@@ -1,15 +1,13 @@
 extends EnemyAbility
 class_name AbBlinded
 ## THE UNBLINKING SENTRY - every eye shut (SentryEyes hands over to this; never picked). The tower slumps open, Exposed,
-## and its hide no longer turns blows aside: the time to spend the combo you built dodging. The more eyes the last blow
-## shut together, the longer it lies open. Then it rears up, its eyes fly open and it slams back together: a ring to jump
-## (the floor Sentry's slam), and the next stage of the fight.
+## and its hide no longer turns blows aside: the time to spend the combo you built dodging. Then it rears up, its eyes fly open and it slams back together: a ring to jump
+## (the floor Sentry's slam), then a gust and the next stage of the fight.
 
 const WAVE := preload("res://scripts/World/shockwave.gd")
 const CHARGE := preload("res://audio/sfx/enemy/sentry_ring_charge.wav")
 const SLUMP := 0.7                 # falling open; Exposed from its end
-@export var blind_time := 5.5
-const PER_EYE := 0.75              # s more for each further eye the last blow shut at once
+@export var blind_time := 7.0
 const RING_SPEED := 8.0
 const RING_REACH := 11.0
 
@@ -37,7 +35,7 @@ func enter():
 	phase = Phase.SLUMP
 	_t = 0.0
 	_wave = null
-	_len = blind_time + PER_EYE * maxi(eyes.shut_at_once - 1, 0)
+	_len = blind_time
 	enemy.stop()
 	enemy.strike_in = 99.0
 	enemy.winding = 0.0
@@ -81,7 +79,7 @@ func process(delta: float):
 		Phase.RING:
 			enemy.strike_in = _wave.time_to_contact(enemy.player) if is_instance_valid(_wave) and enemy.player_alive() else 99.0
 			if _t >= 0.9:
-				finish()
+				emit_signal("Transitioned", self, "Gust")
 
 
 func _ring() -> void:

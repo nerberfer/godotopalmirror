@@ -2,7 +2,7 @@
 obelisk, with a broken spire for a crown and two slabs heaved up like shoulders, plus the clips its fight needs.
 Run: python3 sentry_boss_rig.py [out.glb]
 
-Its own clips: gaze_low (the floor arc: fires at 0.9), wring and sweep (the sweeping stare; the storeys' turning against each
+Its own clips: gaze_low (the floor arc: fires at 0.9), gust (draws in air, blows at 1.6), wring and sweep (the sweeping stare; the storeys' turning against each
 other is the game's, SentryEyes.twist), slump, blind and wake (all eyes shut: AbBlinded). The lids of shut, straining and
 staring eyes are the game's too (SentryEyes)."""
 import math
@@ -62,6 +62,20 @@ def gaze_low(t):                 # 1.5 s, fires at 0.9: hunches down on its foot
     lids(out, '3', float(track(t, low)[0]))
     for i, d in (('2', 0.05), ('1', 0.1), ('0', 0.15)):
         lids(out, i, 0.7 * smooth((t - d - 0.1) / 0.3) * (1 - smooth((t - 0.9 - d) / 0.15)))
+    return out
+
+
+def gust(t):                     # 2.1 s, blows at 1.6: rocks back swelling with air, eyes screwed shut, then throws itself open at you
+    keys = lambda a, tw, c: [(0, REST, ''), (0.16, (3, 0, 0), 'ease'), (0.9, (-a, tw, 0), 'ease'), (1.45, (-a * 1.3, tw * 1.3, 0), 'ease'),
+                             (1.6, (c, 0, 0), 'blow'), (1.7, (c * 1.2, 0, 0), 'out'), (2.1, REST, 'ease')]
+    out = pose(t, 1.6, {'J1': keys(4, 3, 6), 'J2': keys(6, -5, 8), 'J3': keys(7, 5, 8), 'J4': keys(8, -4, 7)},
+               [(0, (0,), ''), (0.16, (-0.03,), 'ease'), (0.9, (0.04,), 'ease'), (1.45, (0.06,), 'ease'), (1.6, (-0.05,), 'blow'), (2.1, (0,), 'ease')])
+    full = smooth((t - 0.9) / 0.5) * (t < 1.6)
+    for n, j in enumerate(JOINTS):
+        x, y, z = out[j]['r']
+        out[j]['r'] = (x + shudder(t, 1.62, 2.0 + 0.5 * n), y, z + full * 1.0 * math.sin(math.tau * 10 * t + n * 1.3))
+    spread(out, float(track(t, [(0, (0,), ''), (0.16, (-0.02,), 'ease'), (1.45, (0.05,), 'ease'), (1.6, (0.14,), 'blow'), (2.1, (0,), 'ease')])[0]))
+    lids(out, '01234', float(track(t, [(0, (0,), ''), (0.4, (1,), 'ease'), (1.48, (1,), 'ease'), (1.6, (-1,), 'blow'), (1.8, (-1,), 'ease'), (2.1, (0,), 'ease')])[0]))
     return out
 
 
@@ -144,7 +158,7 @@ def slowed(name, length, fn):
 
 
 CLIPS = [c for c in sr.CLIPS if c[0] in ('idle', 'charge_bolt', 'laser', 'stunned')] + [
-    ('gaze_low', 1.5, gaze_low), ('wring', 2.0, wring), ('sweep', 1.0, sweep), ('slump', 0.7, slump), ('blind', 2.4, blind), ('wake', 1.1, wake),
+    ('gaze_low', 1.5, gaze_low), ('gust', 2.1, gust), ('wring', 2.0, wring), ('sweep', 1.0, sweep), ('slump', 0.7, slump), ('blind', 2.4, blind), ('wake', 1.1, wake),
     slowed('die', 2.6, sr.dying(sr.fold_up, sr.FALLS, 0.75)), slowed('die_heavy', 1.4, sr.dying(sr.thrown_back, sr.FALLS_HEAVY, 0.4, True))]
 
 

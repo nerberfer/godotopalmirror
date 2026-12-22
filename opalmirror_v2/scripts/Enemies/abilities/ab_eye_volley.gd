@@ -8,7 +8,7 @@ class_name AbEyeVolley
 ##           middle  the burning bolt            dash through it (or dash / slide out of its lane)
 ##           bottom  an arc along the floor      jump it
 ##         An eye you shut in the meantime misses its turn: a gap opens in the volley.
-##   REST  it draws breath: the time to hit it, which shuts the eyes you dodged (SentryEyes), and to build the combo.
+##   REST  it draws breath: the time to get in and hit it (SentryEyes: that shuts an eye).
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
 const BOLT := preload("res://scenes/enemies/projectiles/sand_bolt.tscn")
@@ -44,7 +44,6 @@ func _init() -> void:
 
 func enter():
 	eyes = enemy.get_node("Eyes") as SentryEyes
-	eyes.begin_attack()
 	enemy.stop()
 	enemy.play_anim("float", 1.0)
 	_make_order()
@@ -55,13 +54,17 @@ func enter():
 	_first = order.size() * CALL_GAP + CALL_REST + WIND_STD
 
 
-## Open eyes in a shuffled bag, never the same move twice running if it can be helped.
 func _make_order() -> void:
-	order.clear()
 	var span: Array = LENGTH[eyes.stage]
 	var n := randi_range(span[0], span[1])
 	if eyes.open_eyes().size() == 1:
 		n = mini(n, 3)                        # one eye left: the same move over and over, and only three dashes in you
+	_deal(n)
+
+
+## `n` open eyes from a shuffled bag, never the same move twice running if it can be helped.
+func _deal(n: int) -> void:
+	order.clear()
 	var bag: Array[int] = []
 	while order.size() < n:
 		if bag.is_empty():
@@ -98,13 +101,13 @@ func process(delta: float):
 		var i := order[_called]
 		Sfx.play_at(CALL[SentryEyes.KIND[i]], eyes.point(i))
 		_called += 1
-	var calling := _t < n * CALL_GAP + CALL_REST
+	var calling := _t < _first - WIND_STD
 	eyes.staring = calling
 	for i in 4:
 		eyes.flare[i] = 0.0
 	if calling:
 		var c := _called - 1
-		if c >= 0:
+		if c >= 0 and _t < _called * CALL_GAP:
 			eyes.flare[order[c]] = 0.75 * clampf(1.0 - (_t - c * CALL_GAP) / CALL_GAP, 0.0, 1.0)
 	# the shots
 	if _next < n:
@@ -140,6 +143,10 @@ func process(delta: float):
 		finish()
 
 
+func _reach() -> float:
+	return ARC_REACH
+
+
 ## How long a shot takes to reach you.
 func _travel() -> float:
 	return maxf(enemy.distance_to_player() - ARC.START, 0.0) / SPEED
@@ -157,13 +164,13 @@ func _fire(i: int) -> void:
 		enemy.get_parent().add_child(b)
 		b.global_position = from
 		b.dodged_by = ["dash"]
-		b.judged.connect(eyes.on_judged.bind(i))
+		b.judged.connect(eyes.on_judged)
 		eyes.track(b)
 		b.launch((enemy.player.global_position - from).normalized() * SPEED, enemy.attack_damage * damage_mult, enemy)
 		return
 	Sfx.play_at("sentry_gaze", from, 0.0, 1.0 if kind == SentryEyes.Kind.HIGH else 0.72)
 	var arc := ARC.new()
-	arc.reach = ARC_REACH
+	arc.reach = _reach()
 	arc.eye = "Eye%d" % i
 	if kind == SentryEyes.Kind.LOW:
 		arc.height = LOW_Y
@@ -171,7 +178,7 @@ func _fire(i: int) -> void:
 	var moves: Array[String] = []
 	moves.append("jump" if kind == SentryEyes.Kind.LOW else "slide")
 	arc.launch(enemy, damage_mult, moves)
-	arc.judged.connect(eyes.on_judged.bind(i))
+	arc.judged.connect(eyes.on_judged)
 	eyes.track(arc)
 
 

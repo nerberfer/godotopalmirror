@@ -29,7 +29,7 @@ const ENEMY_DESC := {
 	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted thorn hydra. Up close its two vines whip low (jump) and high (slide), either first, out to 7 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
-	"sentry_boss": "Floor 2 boss. Never moves. An eye's height says how to dodge it: slide under the top one, dash the middle two, jump the bottom one. Each eye you dodge strains; your next hit shuts every straining eye at once. Shut all four and it falls open for full damage. Getting hit opens one again.",
+	"sentry_boss": "Floor 2 boss. Never moves. An eye's height says how to dodge it: slide under the top one, dash the middle two, jump the bottom one. Get in close and any hit shuts one eye, then it blasts you back to the wall. Its attacks throw you back too, so dodge your way in. Shut all four and it falls open for full damage.",
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
 	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",

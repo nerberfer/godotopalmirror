@@ -5,37 +5,41 @@ class_name SentryEyes
 ## mechanics, and skill expression"). A child of the boss, next to its StateMachine.
 ##   An eye's height is the move that dodges it: the top eye stares at head height (slide), the middle two fire
 ##   straight at you (dash), the bottom one rakes the floor (jump).
-##   OPEN     it attacks (AbEyeVolley, AbEyeSweep), and its hide turns most of a blow aside (HIDE).
-##   MARKED   you dodged it: it strains, half shut. Dodge on and more eyes are marked; your next hit of any kind shuts
-##            every marked eye at once (no counter needed: Drayton, Dec 22 2026, of the Burrower boss, "expecting dodge
-##            counters for a first boss is too much").
-##   SHUT     it attacks no more, so the volleys and the sweep thin out.
-##   Getting hit loses the marks and lets one shut eye open again (once an attack): progress slips, it never resets.
-##   With all four shut it is blind (AbBlinded): it slumps open, Exposed, and takes everything.
-## Each time it wakes it is a stage angrier (SEQUENCES here; the abilities read `stage`).
+##   One loop (Drayton, Dec 22 2026: "maybe attacking it is what closes a random eye, and the attacks knock players back
+##   when hit forcing them to dodge each one successfully before hitting the boss"; and the gust that throws you to the wall):
+##     dodge your way in, any hit from close up (NEAR) shuts one open eye at random, it blows you back to the wall
+##     (AbEyeGust), and you do it again. Whatever it hits you with on the way throws you back (HIT_BACK).
+##   One eye a gust, so every eye costs a way in. A shut eye attacks no more: the volleys and the sweep thin out.
+##   While it can see, its hide turns most of a blow aside (HIDE). With all four shut it is blind (AbBlinded): it slumps
+##   open, Exposed, and takes everything.
+## Each time it wakes it is a stage angrier (the abilities read `stage`).
 
-enum State { OPEN, MARKED, SHUT }
+enum State { OPEN, SHUT }
 enum Kind { HIGH, MID, LOW }
 ## Eye0 (top) to Eye3 (bottom). Its fifth eye, on the back, only watches.
 const KIND := [Kind.HIGH, Kind.MID, Kind.MID, Kind.LOW]
 const HIDE := 0.25                # the share of a hit that gets through while it can see
-const SEQUENCES := [
-	[["Volley", "Volley", "Sweep"]],
-	[["Volley", "Sweep", "Volley"], ["Sweep", "Volley", "Volley"]],
-	[["Sweep", "Volley"], ["Volley", "Sweep", "Volley"]],
-]
+const SEQUENCES := [["Volley", "Gust"], ["Sweep", "Gust"]]
+const LAST_STAGE := 2
+const NEAR := 5.5                 # m: a hit from further off (a spell) hurts it but shuts no eye
+const ARRIVE := 4.6               # m: this close and its wind drops
+const HIT_BACK := 19.0            # m/s its hits throw you away from it at...
+const HIT_TIME := 0.4             # ... for this long
 const LID_U := 34.0               # degrees that shut the upper and lower lid (sentry_rig.py `lids`)
 const LID_L := -14.0
 const STARE_U := -13.0            # ... and fling them wide
 const STARE_L := 11.0
 const JOINTS := ["J2", "J3", "J4"]
 const BLOOD := Color(1.0, 0.25, 0.18)
+const WIND_LOOP := preload("res://audio/sfx/enemy/sentry_wind.wav")
 const GLINT := preload("res://scripts/Enemies/abilities/ab_laser.gd")
 
 var enemy: Enemy
 var state: Array[int] = [0, 0, 0, 0]
 var stage := 0
-var shut_at_once := 0             # eyes the blow that blinded it shut together
+var can_shut := true              # one eye a gust
+var gusts := 0
+var wind := 0.0                   # m/s blowing outward from it now (AbEyeGust starts it; it drops when you arrive)
 ## Set by the abilities, per eye: 0 as the clip has it .. 1 blazing.
 var flare: Array[float] = [0.0, 0.0, 0.0, 0.0]
 ## Every open eye held wide (the call, the sweep).
@@ -45,7 +49,8 @@ var twist := Vector3.ZERO
 var shots: Array = []             # its arcs and bolts in the air
 var _shut: Array[float] = [0.0, 0.0, 0.0, 0.0]   # lids now: 1 closed .. -1 staring
 var _lidded: Array[bool] = [false, false, false, false]
-var _slipped := false
+var _air: CPUParticles3D = null
+var _wind_player: AudioStreamPlayer3D = null
 var _t := 0.0
 var _glints: Array[Sprite3D] = []
 var _lights: Array[OmniLight3D] = []
@@ -115,18 +120,8 @@ func open_eyes() -> Array[int]:
 	return out
 
 
-func marked() -> int:
-	return state.count(State.MARKED)
-
-
 func blind() -> bool:
-	return state.count(State.SHUT) == 4
-
-
-## A new attack can make you slip once more. Marks stay until you spend them or get hit: cash in two now, or dodge on
-## and shut all four with one blow.
-func begin_attack() -> void:
-	_slipped = false
+	return not state.has(State.OPEN)
 
 
 ## When the next of its shots in the air reaches you (for Enemy.strike_in).
@@ -138,56 +133,43 @@ func next_shot() -> float:
 	return soon
 
 
-## Eye i's attack met you (SandArc, Projectile and EyeBeam `judged`).
-func on_judged(result: String, i: int) -> void:
-	if enemy.is_dead or blind():
-		return
-	match result:
-		"dodge", "block", "mirror":
-			if state[i] == State.OPEN:
-				state[i] = State.MARKED
-				Sfx.play_at("eye_strain", point(i), -2.0 + marked(), 0.9 + 0.12 * marked())
-				FX.burst(enemy.get_parent(), point(i) + enemy.direction_to_player() * 0.3, BLOOD, 8, 2.2, 0.1)
-		"hit":
-			for k in 4:
-				if state[k] == State.MARKED:
-					state[k] = State.OPEN
-			if not _slipped and state.has(State.SHUT):
-				_slipped = true
-				var closed: Array = range(4).filter(func(k: int) -> bool: return state[k] == State.SHUT)
-				var k: int = closed.pick_random()
-				state[k] = State.OPEN
-				Sfx.play_at("eye_open", point(k))
-	_show_marks()
+## One of its attacks met you (SandArc, Projectile and EyeBeam `judged`): a hit throws you back.
+func on_judged(result: String) -> void:
+	if result == "hit" and not enemy.is_dead and enemy.player_alive():
+		enemy.player.blow_away(_away() * HIT_BACK, HIT_TIME, 3.0)
 
 
-## Any hit of the player's: a swing (timed or not), a spell, a bash, its own mirrored stare. Not a status ticking.
+## From it to the player, along the floor.
+func _away() -> Vector3:
+	var d := enemy.direction_to_player()
+	d.y = 0.0
+	return d.normalized()
+
+
+## Any hit of the player's from close up: a swing (timed or not), a spell, a bash. Not a status ticking.
 func _on_hurt(attack: Attack) -> void:
-	if not attack.status_tick and attack.attacker is Player:
-		shut_marked()
+	if not attack.status_tick and attack.attacker is Player and enemy.distance_to_player() < NEAR:
+		shut_one()
 
 
-func shut_marked() -> void:
-	var n := marked()
-	if n == 0 or enemy.is_dead:
+func shut_one() -> void:
+	if not can_shut or enemy.is_dead or blind():
 		return
-	for i in 4:
-		if state[i] == State.MARKED:
-			state[i] = State.SHUT
-			flare[i] = 0.0
-			var at := point(i) + enemy.direction_to_player() * 0.35
-			FX.burst(enemy.get_parent(), at, BLOOD, 16, 3.5, 0.14)
-			FX.debris(enemy.get_parent(), at, Color(0.45, 0.3, 0.32), 8, 2.5, 0.12)
-	Sfx.play_at("eye_shut", enemy.center(), 1.0 + n, 1.08 - 0.06 * n)
+	can_shut = false
+	calm()
+	var i: int = open_eyes().pick_random()
+	state[i] = State.SHUT
+	flare[i] = 0.0
+	var n := state.count(State.SHUT)
+	var at := point(i) + enemy.direction_to_player() * 0.35
+	FX.burst(enemy.get_parent(), at, BLOOD, 18, 3.5, 0.14)
+	FX.debris(enemy.get_parent(), at, Color(0.45, 0.3, 0.32), 10, 2.5, 0.12)
+	Sfx.play_at("eye_shut", enemy.center(), 2.0, 1.08 - 0.06 * n)       # deeper the closer it is to blind
 	if enemy.model:
-		(enemy.model as EnemyModel).press(1.5 + n)
-	if enemy.player_alive():
-		enemy.player.add_shake(0.12 + 0.08 * n)
+		(enemy.model as EnemyModel).press(3.0)
 	_show_marks()
-	if blind():
-		shut_at_once = n
-		snuff()
-		enemy.state_machine.transition_to("Blinded")
+	snuff()
+	enemy.state_machine.transition_to("Blinded" if blind() else "Gust")
 
 
 ## Whatever it still had in the air goes out with its sight.
@@ -201,13 +183,14 @@ func snuff() -> void:
 ## Awake again: every eye open, a stage angrier.
 func reopen() -> void:
 	state.fill(State.OPEN)
-	_set_stage(mini(stage + 1, SEQUENCES.size() - 1))
+	can_shut = false                  # (not until it has blown you away: AbBlinded goes straight on to a gust)
+	_set_stage(mini(stage + 1, LAST_STAGE))
 	_show_marks()
 
 
 func _set_stage(s: int) -> void:
 	stage = s
-	enemy.sequences = SEQUENCES[s]
+	enemy.sequences = SEQUENCES
 	enemy._seq = []
 
 
@@ -219,12 +202,13 @@ func track(shot: Node) -> void:
 func _show_marks() -> void:
 	var m: Array[float] = []
 	for i in 4:
-		m.append([0.0, 0.5, 1.0][state[i]])
+		m.append(1.0 if state[i] == State.SHUT else 0.0)
 	enemy.boss_marks = m
 
 
 func _on_died() -> void:
 	snuff()
+	calm()
 	set_process(false)
 	for i in _glints.size():
 		_glints[i].hide()
@@ -247,15 +231,13 @@ func _process(delta: float) -> void:
 			was = twist[j]
 
 
-## The clips move the lids; a shut, straining or staring eye overrides them.
+## The clips move the lids; a shut or staring eye overrides them.
 func _pose_lids(i: int, delta: float) -> void:
 	var want := 0.0
 	var ours := true
 	match state[i]:
 		State.SHUT:
 			want = 1.0
-		State.MARKED:
-			want = 0.55 + 0.2 * sin(_t * 23.0 + i) * absf(sin(_t * 5.0 + i * 2.0))
 		_:
 			want = -1.0
 			ours = staring
@@ -297,3 +279,48 @@ func _light(i: int) -> void:
 	_glints[i].modulate = Color(1, 1, 1, lerpf(0.3, 1.0, f))
 	_lights[i].global_position = at + out * 0.6
 	_lights[i].light_energy = 1.4 * f * flutter
+
+
+# ---------------- the wind ----------------
+
+## A wind out from it, `speed` m/s against you, until you are close (ARRIVE) or `calm`.
+func blow(speed: float) -> void:
+	wind = speed
+	_air = AbEyeGust.spray(enemy, 1.4, 110, 17.0, FX.STREAK, 0.16, 0.85)
+	_air.emitting = true
+	_wind_player = AudioStreamPlayer3D.new()
+	_wind_player.stream = WIND_LOOP
+	_wind_player.bus = &"SFX"
+	_wind_player.max_distance = 60.0
+	_wind_player.unit_size = 14.0
+	_wind_player.volume_db = -6.0
+	enemy.add_child(_wind_player)
+	_wind_player.finished.connect(_wind_player.play)
+	_wind_player.play()
+
+
+func calm() -> void:
+	wind = 0.0
+	if is_instance_valid(enemy.player):
+		enemy.player.headwind = Vector3.ZERO
+	if is_instance_valid(_air):
+		_air.emitting = false
+		_air.get_tree().create_timer(1.5).timeout.connect(_air.queue_free)
+	_air = null
+	if is_instance_valid(_wind_player):
+		_wind_player.queue_free()
+	_wind_player = null
+
+
+func _physics_process(_delta: float) -> void:
+	if wind <= 0.0:
+		return
+	if not enemy.player_alive() or enemy.distance_to_player() < ARRIVE:
+		calm()
+		return
+	enemy.player.headwind = _away() * wind
+
+
+func _exit_tree() -> void:
+	if wind > 0.0:
+		calm()

@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_eye_volley.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_eye_sweep.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_blinded.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_eye_gust.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Enemies/sentry_eyes.gd" id="eyes"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/sentry_boss.glb" id="m_glb"]
@@ -25,7 +26,7 @@ collision_layer = 4
 collision_mask = 7
 script = ExtResource("en")
 display_name = "The Unblinking Sentry"
-max_health = 760.0
+max_health = 620.0
 walk_speed = 0.0
 run_speed = 0.0
 chase_distance = 30.0
@@ -38,7 +39,7 @@ boss = true
 body_height = 3.7
 body_radius = 0.78
 shadow_size = 1.7
-anims = {"float": [0, 3, 3.0], "charge_bolt": [4, 6, 1.0, false], "charge_fan": [7, 9, 1.0, false], "gaze_low": [7, 9, 1.0, false], "wring": [7, 9, 1.0, false], "sweep": [7, 9, 1.0], "slump": [10, 11, 1.0, false], "blind": [10, 11, 4.0], "wake": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
+anims = {"float": [0, 3, 3.0], "charge_bolt": [4, 6, 1.0, false], "charge_fan": [7, 9, 1.0, false], "gaze_low": [7, 9, 1.0, false], "gust": [7, 9, 1.0, false], "wring": [7, 9, 1.0, false], "sweep": [7, 9, 1.0], "slump": [10, 11, 1.0, false], "blind": [10, 11, 4.0], "wake": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
 idle_anim = "float"
 hurt_sound = "sentry_hurt"
 death_sound = "sentry_death"
@@ -77,6 +78,9 @@ script = ExtResource("s2")
 [node name="Sweep" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 
+[node name="Gust" type="Node" parent="StateMachine"]
+script = ExtResource("s5")
+
 [node name="Blinded" type="Node" parent="StateMachine"]
 script = ExtResource("s4")
 
@@ -87,8 +91,8 @@ script = ExtResource("eyes")
 script = ExtResource("m_em")
 red_body = true
 scene = ExtResource("m_glb")
-anim_map = {"float": "idle", "charge_bolt": "charge_bolt", "charge_fan": "laser", "gaze_low": "gaze_low", "wring": "wring", "sweep": "sweep", "slump": "slump", "blind": "blind", "wake": "wake", "stunned": "stunned"}
-strike_at = {"charge_bolt": 0.7, "laser": 1.1, "gaze_low": 0.9, "wake": 0.8}
+anim_map = {"float": "idle", "charge_bolt": "charge_bolt", "charge_fan": "laser", "gaze_low": "gaze_low", "gust": "gust", "wring": "wring", "sweep": "sweep", "slump": "slump", "blind": "blind", "wake": "wake", "stunned": "stunned"}
+strike_at = {"charge_bolt": 0.7, "laser": 1.1, "gaze_low": 0.9, "gust": 1.6, "wake": 0.8}
 one_shots = Array[String](["slump", "wring"])
 finish_first = Array[String](["charge_bolt", "laser", "gaze_low"])
 forward = Vector3(0, 0, 1)

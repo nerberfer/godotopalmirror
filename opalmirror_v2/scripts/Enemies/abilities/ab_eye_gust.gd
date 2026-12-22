@@ -1,0 +1,203 @@
+extends AbEyeVolley
+class_name AbEyeGust
+## THE UNBLINKING SENTRY - the gust (Drayton, Dec 22 2026: "an attack that does no damage but blasts the player all the
+## way to the back wall and forces them to dodge several attacks to close the distance").
+##   DRAW   it leans back and draws in air, every eye screwed shut.
+##   BLOW   the eyes fly open and you are thrown to the wall behind you. It can't be dodged and it doesn't hurt.
+##   RUN    a wind keeps blowing out from it (SentryEyes.blow) while its eyes fire one after another (AbEyeVolley's shots,
+##          without the call), or every second time while it sweeps (AbEyeSweep). Walking in against it is slow, so several
+##          reach you on the way, and each that hits throws you back out (SentryEyes.on_judged).
+##   SPENT  you got close (SentryEyes.ARRIVE), or its breath ran out: the wind drops and it gasps. Hit it: that shuts an
+##          eye and brings the next gust.
+
+const DRAW := 1.6
+const THROW := 25.0                    # m/s outward...
+const THROW_UP := 4.5
+const THROW_MAX := 0.9                 # ... for this long, or until a wall stops you
+const CLEAR := 10.0                    # m of open floor it looks for behind you
+const SETTLE := 0.1                    # after you land, before its first wind-up
+const WIND := [4.9, 5.0, 5.1]          # m/s against you, by stage (you run at 6.2)
+const SHOTS := 10
+const SHOT_BEAT := [1.25, 1.15, 1.05]
+const QUICKEN := 0.06                  # less of that for each eye you have shut
+const GUST_REACH := 18.0               # the arcs reach you at the wall
+const SPENT := 1.6                     # out of breath once you get there
+const DRAW_CUE := preload("res://audio/sfx/enemy/sentry_draw.wav")
+const DUST := Color(0.86, 0.72, 0.55)
+
+enum Phase { DRAW, BLOW, RUN, SPENT }
+var phase := Phase.DRAW
+var _pt := 0.0
+var _air: CPUParticles3D = null
+var _handed_on := false                # to the sweep, wind and all
+
+
+func enter():
+	super.enter()
+	phase = Phase.DRAW
+	_pt = 0.0
+	enemy.play_attack_anim("gust", DRAW)
+	enemy.winding = DRAW
+	play_cue(DRAW_CUE, -1.0)
+	_handed_on = false
+	_draw_air()
+
+
+func _make_order() -> void:
+	_deal(SHOTS)
+
+
+func _beat() -> float:
+	# (one kind of eye left: the same move each time, so leave time to get your breath back)
+	var kinds := {}
+	for i in eyes.open_eyes():
+		kinds[SentryEyes.KIND[i]] = true
+	var shut := 4 - eyes.open_eyes().size()
+	return float(SHOT_BEAT[eyes.stage]) - QUICKEN * shut + (0.35 if kinds.size() == 1 else 0.0)
+
+
+func process(delta: float):
+	_pt += delta
+	match phase:
+		Phase.DRAW:
+			enemy.winding = maxf(DRAW - _pt, 0.0)
+			if _pt >= DRAW:
+				_blow()
+		Phase.BLOW:
+			eyes.staring = true
+			for i in 4:
+				eyes.flare[i] = maxf(1.0 - _pt * 2.0, 0.0) if eyes.is_open(i) else 0.0
+			if _pt >= THROW_MAX or (_pt > 0.15 and enemy.player_alive() and not enemy.player.is_blown()):
+				eyes.can_shut = true                   # (not before you have landed: a swing already on its way would count)
+				eyes.blow(WIND[eyes.stage])
+				eyes.gusts += 1
+				if eyes.gusts % 2 == 0 and eyes.open_eyes().size() > 1:
+					_handed_on = true
+					emit_signal("Transitioned", self, "Sweep")
+					return
+				phase = Phase.RUN
+				_t = 0.0
+				_called = order.size()                 # no call: you can see them coming
+				_first = SETTLE + WIND_STD
+		Phase.RUN:
+			super.process(delta)
+			if phase == Phase.RUN and (eyes.wind <= 0.0 or _next >= order.size()):
+				_drop_wind()
+		Phase.SPENT:
+			enemy.strike_in = eyes.next_shot()
+			if _pt >= SPENT:
+				finish()
+
+
+func _blow() -> void:
+	phase = Phase.BLOW
+	_pt = 0.0
+	stop_cue()
+	enemy.winding = 0.0
+	_stop_air()
+	var at := enemy.floor_point()
+	Sfx.play_at("sentry_gust", enemy.center(), 3.0)
+	FX.dust_ring(enemy.get_parent(), at, 2.2, DUST)
+	var p := spray(enemy, 0.8, 70, 26.0, FX.PUFF, 0.55, 0.7)
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.emitting = true
+	p.get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+	if enemy.player_alive():
+		enemy.player.blow_away(_way_out() * THROW, THROW_MAX, THROW_UP)
+		enemy.player.add_shake(0.6)
+
+
+## Straight out from it, or as little to the side as clears the pillars.
+func _way_out() -> Vector3:
+	var out := enemy.direction_to_player()
+	out.y = 0.0
+	out = out.normalized()
+	var space := enemy.get_world_3d().direct_space_state
+	var from := enemy.player.global_position
+	var best := out
+	var far := 0.0
+	for deg: float in [0.0, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0, 50.0, -50.0]:
+		var way := out.rotated(Vector3.UP, deg_to_rad(deg))
+		var clear := CLEAR
+		for side: float in [-0.6, 0.0, 0.6]:
+			var at := from + way.cross(Vector3.UP) * side
+			var q := PhysicsRayQueryParameters3D.create(at, at + way * CLEAR, enemy.player.collision_mask,
+					[enemy.get_rid(), enemy.player.get_rid()])
+			var hit := space.intersect_ray(q)
+			if hit:
+				clear = minf(clear, at.distance_to(hit.position))
+		if clear > far + 0.5:
+			far = clear
+			best = way
+		if clear >= CLEAR:
+			break
+	return best
+
+
+## You made it in (or it has no breath left): the wind drops and it gasps.
+func _drop_wind() -> void:
+	phase = Phase.SPENT
+	_pt = 0.0
+	stop_cue()
+	enemy.winding = 0.0
+	eyes.staring = false
+	eyes.flare.fill(0.0)
+	enemy.play_anim("float", 1.0)
+	Sfx.play_at("eye_strain", enemy.center(), 2.0, 0.55)
+	eyes.calm()
+
+
+func _reach() -> float:
+	return GUST_REACH
+
+
+## Streaks of dusty air drawn into it.
+func _draw_air() -> void:
+	_stop_air()
+	_air = spray(enemy, 1.4, 60, 1.0, FX.STREAK, 0.16, 0.7)
+	_air.emission_ring_radius = 6.0
+	_air.emission_ring_inner_radius = 3.5
+	_air.radial_accel_min = -26.0
+	_air.radial_accel_max = -18.0
+	_air.emitting = true
+
+
+func _stop_air() -> void:
+	if is_instance_valid(_air):
+		_air.emitting = false
+		_air.get_tree().create_timer(1.5).timeout.connect(_air.queue_free)
+	_air = null
+
+
+## Particles sent out flat, every way round, from a ring `up` metres above the Sentry's foot.
+static func spray(e: Enemy, up: float, amount: int, speed: float, style: int, size: float, life: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	FX.shape(p, style, size)
+	p.emitting = false
+	p.amount = amount
+	p.lifetime = life
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_height = 2.6 if style == FX.STREAK else 1.0
+	p.emission_ring_radius = 1.6
+	p.emission_ring_inner_radius = 0.9
+	p.direction = Vector3.RIGHT
+	p.spread = 180.0
+	p.flatness = 1.0
+	p.initial_velocity_min = speed * 0.7
+	p.initial_velocity_max = speed
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	p.color = DUST
+	e.get_parent().add_child(p)
+	p.global_position = e.floor_point() + Vector3.UP * up
+	return p
+
+
+func exit():
+	super.exit()
+	_stop_air()
+	if not _handed_on:
+		eyes.calm()

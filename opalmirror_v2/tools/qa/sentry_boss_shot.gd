@@ -1,20 +1,16 @@
 extends SceneTree
-## The Unblinking Sentry's fight from the player's eyes, scripted (its pit, a player who dodges with the right move and
-## counters after each attack): a still every QA_EVERY frames (default 0: none) into QA_OUT (default /tmp/sentry_shots/),
-## from QA_FROM to QA_TO (frames of the fight; it ends there). QA_DIST: metres away (default 6). QA_STAGE: the stage it
-## starts in. QA_CAM=9: from a camera of its own that far off. QA_FORCE=Volley or Sweep: only that attack. QA_SHUT: how
-## many eyes start shut. With --write-movie x.avi it films instead.
+## The Unblinking Sentry's fight from the player's eyes, played with real key presses (sentry_bot.gd): a still every
+## QA_EVERY frames (default 0: none) into QA_OUT (default /tmp/sentry_shots/), from QA_FROM to QA_TO (frames of the
+## fight; it ends there). QA_STAGE: the stage it starts in. QA_CAM=9: from a camera of its own that far off.
+## QA_FORCE=Volley, Sweep or Gust: only that attack. QA_SHUT: how many eyes start shut. QA_WRONG=1: the wrong dodges.
+## QA_SEED: another roll. With --write-movie x.avi it films instead.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 60 -s tools/qa/sentry_boss_shot.gd
 var _f := 0
 var _t := -1
 var _p = null
 var _e = null
 var _eyes = null
-var _at := Vector3.ZERO
-var _low_t := 0
-var _up_t := 0
-var _swing := 0
-var _done := {}
+var _bot = null
 var _cam: Camera3D = null
 
 
@@ -22,48 +18,7 @@ func _env(nm: String, d: float) -> float:
 	return float(OS.get_environment(nm)) if OS.get_environment(nm) != "" else d
 
 
-func _script_is(n, f: String) -> bool:
-	return n.get_script() != null and String(n.get_script().resource_path).ends_with(f)
-
-
-func _move_for(s) -> String:
-	if _script_is(s, "eye_beam.gd"):
-		return ["slide", "dash", "jump"][s.kind]
-	if _script_is(s, "sand_arc.gd"):
-		return "jump" if s.height < 0.8 else "slide"
-	return "dash"
-
-
-func _dance() -> void:
-	_low_t -= 1
-	_up_t -= 1
-	if _low_t == 0:
-		_p._set_low(false)
-	var u := clampf(1.0 - _up_t / 26.0, 0.0, 1.0)
-	_p.global_position = _at + Vector3.UP * (4.0 * 1.1 * u * (1.0 - u) if _up_t > 0 else 0.0)
-	var ring = _e.state_machine.get_node("Blinded")._wave
-	if is_instance_valid(ring) and ring.time_to_contact(_p) < 0.2 and _up_t < 0:
-		_up_t = 26
-		_p.melee.movement("jump")
-	for s in _eyes.shots:
-		if not is_instance_valid(s) or (_script_is(s, "eye_beam.gd") and not s.live):
-			continue
-		var move := _move_for(s)
-		if s.eta(_p) > (0.25 if move == "dash" else 0.2) or _t - int(_done.get(s.get_instance_id(), -99)) < 30:
-			continue
-		_done[s.get_instance_id()] = _t
-		if move == "slide":
-			_p._set_low(true)
-			_low_t = 26
-		elif move == "jump":
-			_up_t = 26
-		_p.melee.movement(move)
-
-
 func _look() -> void:
-	var to: Vector3 = _e.global_position + Vector3.UP * 2.0 - _p.camera.global_position
-	(_p.get_node("Head") as Node3D).global_rotation.y = atan2(-to.x, -to.z)
-	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 	if _env("QA_CAM", 0.0) > 0.0:
 		if _cam == null:
 			_cam = Camera3D.new()
@@ -98,11 +53,10 @@ func _physics_process(_delta: float) -> bool:
 			if n.boss:
 				_e = n
 		_eyes = _e.get_node("Eyes")
-		_p.set_physics_process(false)
-		var d: Vector3 = (_p.global_position - _e.global_position) * Vector3(1, 0, 1)
-		_at = _e.global_position + d.normalized() * _env("QA_DIST", 6.0) + Vector3.UP
+		_bot = load("res://tools/qa/sentry_bot.gd").new(_p, _e)
+		_bot.wrong = _env("QA_WRONG", 0.0) > 0.0
 		for k in int(_env("QA_SHUT", 0)):
-			_eyes.state[k] = 2
+			_eyes.state[k] = 1
 		_eyes._show_marks()
 		_eyes._set_stage(int(_env("QA_STAGE", 0)))
 		if OS.get_environment("QA_FORCE") != "":
@@ -114,20 +68,9 @@ func _physics_process(_delta: float) -> bool:
 		return true
 	_look()
 	if _e.is_dead:
-		return _still()
-	_dance()
-	var st := String(_e.state_machine.current_state.name)
-	# step in to swing once the shots are past (or it lies open), step back out for the next attack
-	var open: bool = st == "Blinded" and _e.exposed()
-	var clear: bool = st != "Blinded" and _eyes.shots.all(func(s): return not is_instance_valid(s) or s.eta(_p) > 50.0) and _e.strike_in > 50.0
-	var go: bool = open or (clear and _eyes.marked() > 0)
-	var out: Vector3 = (_at - _e.global_position) * Vector3(1, 0, 1)
-	var want := move_toward(out.length(), 2.3 if go else _env("QA_DIST", 6.0), 6.2 / 60.0)
-	_at = _e.global_position + out.normalized() * want + Vector3.UP
-	_swing -= 1
-	if go and want < 2.6 and _swing <= 0 and _p.melee.phase in ["", "idle", "rest", "hold", "follow"]:
-		_swing = 12
-		_p.melee.press()
+		_bot.let_go()
+	else:
+		_bot.tick()
 	return _still()
 
 

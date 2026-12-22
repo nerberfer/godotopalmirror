@@ -10,6 +10,9 @@ Run: python3 make_sentry_boss_sfx.py [name ...]
   eye_open      an eye flying open again (0.5 s): a sticky crack and a rising gasp.
   eye_sweep_charge  the tower wringing itself round (2.0 s): stone grinding on stone, climbing, under a choir of its three notes.
   eye_sweep     its stare turning like a lighthouse (6.5 s, stopped when it ends): a low roar that throbs.
+  sentry_draw   it draws in air for the gust (1.6 s): a wide hoarse breath, rising and tightening to nothing just before it lets go.
+  sentry_gust   the gust (1.3 s): a deep thump and a wall of air tearing past.
+  sentry_wind   the wind after it (3.0 s, loops): airy gusts over a low hollow tone, under the eyes' own notes.
   sentry_blinded    all eyes shut (1.4 s): a long groan falling off, then blocks dropping.
 """
 import sys
@@ -109,9 +112,41 @@ def sentry_blinded(length=1.4):
     return x * np.minimum(1, (length - t) / 0.2)
 
 
+def sentry_draw(length=1.6):
+    t = _time(length)
+    u = t / length
+    rng = np.random.default_rng(109)
+    breath = _norm(_band(rng.standard_normal(t.size), 0.05 + 0.3 * u ** 1.4, 0.02))
+    rasp = _norm(_throat(70 + 120 * u ** 1.5, rng)) * (0.6 + 0.4 * _sweep(13 + 12 * u))
+    return (1.0 * breath + 0.55 * rasp) * u ** 0.8 * np.minimum(1, t / 0.1) * np.clip((length - 0.05 - t) / 0.08, 0, 1)
+
+
+def sentry_gust(length=1.3):
+    t = _time(length)
+    rng = np.random.default_rng(110)
+    thump = np.sin(2 * np.pi * (95 * t - 38 * t * t)) * np.exp(-t * 9)
+    air = _norm(_band(rng.standard_normal(t.size), 0.05 + 0.4 * np.exp(-t * 3.5), 0.012)) * np.minimum(1, t / 0.02) * np.exp(-t * 2.4)
+    roar = _norm(_throat(120 - 50 * t / length, rng)) * np.minimum(1, t / 0.02) * np.exp(-t * 4)
+    return (1.1 * thump + 1.0 * air + 0.7 * roar) * np.minimum(1, (length - t) / 0.2)
+
+
+def sentry_wind(length=3.0):
+    """Loops: its last third of a second is faded into its first."""
+    n, lap = int(SR * length), int(SR * 0.35)
+    t = np.arange(n + lap) / SR
+    rng = np.random.default_rng(111)
+    gusts = 0.65 + 0.2 * np.sin(2 * np.pi * t * 2 / length) + 0.15 * np.sin(2 * np.pi * t * 5 / length + 1)
+    air = _norm(_band(rng.standard_normal(t.size), 0.07 + 0.09 * gusts, 0.02)) * gusts
+    hollow = _norm(_soft(rng.standard_normal(t.size) * 1.0, 260))
+    x = air + 0.5 * hollow * gusts
+    k = np.linspace(0, 1, lap)
+    x[:lap] = x[:lap] * np.sqrt(k) + x[n:] * np.sqrt(1 - k)
+    return x[:n]
+
+
 SOUNDS = {**{f"eye_call_{n}": (lambda n=n: eye_call(n)) for n in NOTE}, **{f"eye_wind_{n}": (lambda n=n: eye_wind(n)) for n in NOTE},
           "eye_strain": eye_strain, "eye_shut": eye_shut, "eye_open": eye_open, "eye_sweep_charge": eye_sweep_charge, "eye_sweep": eye_sweep,
-          "sentry_blinded": sentry_blinded}
+          "sentry_draw": sentry_draw, "sentry_gust": sentry_gust, "sentry_wind": sentry_wind, "sentry_blinded": sentry_blinded}
 
 
 if __name__ == "__main__":

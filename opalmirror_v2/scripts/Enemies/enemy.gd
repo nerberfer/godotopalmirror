@@ -15,8 +15,6 @@ class_name Enemy
 ##        └─ one node per attack (EnemyAbility subclasses)
 
 signal killed(enemy: Enemy)
-## A counter (a dodge's or a block's) struck it: emitted for a boss too, which no counter can hold.
-signal countered
 ## It lost health to this hit (after armour and exposure; status ticks too).
 signal hurt(attack: Attack)
 
@@ -907,8 +905,6 @@ func _poise_max() -> float:
 ## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
 ## poise and starts a fresh exchange (full poise).
 func beat_hold(time: float, cost: float, free: bool = false) -> bool:
-	if free and not is_dead:
-		countered.emit()
 	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
 	if free:
