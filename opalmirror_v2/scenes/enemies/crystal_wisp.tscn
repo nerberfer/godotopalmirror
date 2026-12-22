@@ -97,6 +97,7 @@ one_shots = Array[String](["grounded", "blink_out", "blink_in"])
 forward = Vector3(0, 0, 1)
 face_travel = false
 drag_prefix = "T"
+drag_follow = 0.03
 death_fall = "drop"
 death_knock = 0.8
 death_thud = 0.9
