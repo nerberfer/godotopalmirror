@@ -145,11 +145,11 @@ const SOUNDS := {
 	# Levels A-weighted: hit_stone is ~15 dB under hit_flesh, which is why plate hits felt weak (Drayton, Dec 21 2026)
 	"geo_plate_hit": [[F + "enemy/geo_plate_hit.wav"], 8.0, 0.06],
 	"geo_stone_fall": [[F + "enemy/geo_stone_fall.wav"], 2.0, 0.1],
-	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
-	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
-	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up
+	"toad_leap": [[F + "enemy/toad_leap.wav"], -9.0, 0.08],
+	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -5.5, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
+	"toad_croak": [[F + "enemy/toad_croak.wav"], -5.0, 0.05],       # Toad hop wind-up
 	"toad_tongue": [[F + "enemy/toad_tongue.wav"], -3.0, 0.05],      # the tongue firing
-	"toad_spring": [[F + "enemy/toad_spring.wav"], -3.0, 0.05],      # the first hop leaving the ground
+	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
 	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst

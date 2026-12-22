@@ -314,9 +314,10 @@ def _noise(seed, sigma, n=64):
     return (a - a.mean()) / a.std()
 
 
-def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0):
+def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, zones=None):
     """The skin's colours, a texel at a time, out of the sculpt. `dark`: fn(points) -> how far inside the mouth (0..1).
-    `ramps`: {'skin', 'rock', 'horn', 'gum'}: each a list of colours from dark to light (only the ones the sculpt uses)."""
+    `ramps`: {'skin', 'rock', 'horn', 'gum'}: each a list of colours from dark to light (only the ones the sculpt uses).
+    `zones`: fn(points, normals) -> [(ramp's name, which points take it)], for a belly or warts in colours of their own."""
     side = where.shape[0]
     has = ~np.isnan(where[..., 0])
     p = where[has].astype(float)
@@ -353,6 +354,8 @@ def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0):
     val -= np.where((plate > 0) & (pit > 1.9), 1.6, 0)                             # pits in the stone
     val += 0.4 * blot + 0.2 * grain
     out = np.array(ramps['skin'])[np.clip(np.round(val), 0, len(ramps['skin']) - 1).astype(int)]
+    for name, on in zones(p, n) if zones else []:
+        out[on] = np.array(ramps[name])[np.clip(np.round(val), 0, len(ramps[name]) - 1).astype(int)][on]
     if rock.any():
         rv = 2.4 + 1.9 * light - np.clip(cre, -1.2, 2.4) * 0.8 + 0.4 * blot + 0.35 * _smooth_noise(p, 0.07, 6) + 0.2 * grain
         out[rock] = np.array(ramps['rock'])[np.clip(np.round(rv), 0, len(ramps['rock']) - 1).astype(int)][rock]

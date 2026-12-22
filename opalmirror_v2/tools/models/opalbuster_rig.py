@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import opalbuster_body
 import opalbuster_face
 import opalbuster_head
+from clip_kit import FPS, Curves, jolt
 from glb_kit import Anim, Material, Mesh, Node, quat, quat_mul, trs_matrix, write_glb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -226,24 +227,12 @@ def breathe(t, period=3.0):
 # Each key is (time, pose, curve into it). A pose names only what moves; the rest carries over from the pose before.
 # Channels: hips (xyz m), hips_r, torso, head (xyz deg), jaw, arm_r, arm_l (xyz deg), fore_r, fore_l (deg),
 # foot_r, foot_l ((dy, dz) m from the ankle's rest spot, pitch deg).
-FPS = 30                      # the clips' keys: blows at 0.9 and 1.2 s fall on a frame (at 24 they landed a frame late)
 REST = {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2.0, 'arm_r': (0, 0, 0),
         'arm_l': (0, 0, 0), 'fore_r': -3.0, 'fore_l': -3.0, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}
 # overlap: the hips start a move, the trunk follows, then the shoulders, the clubs drag behind and the head and jaw settle
 # last (seconds each channel runs behind the keys), so no two parts start or stop together. The left arm trails the right.
 LAG = {'hips': -0.035, 'hips_r': -0.035, 'torso': 0.0, 'arm_r': 0.03, 'arm_l': 0.05, 'fore_r': 0.065, 'fore_l': 0.085,
        'head': 0.045, 'jaw': 0.07}
-LAG_FADE = 0.2                # the lag fades out this long before a blow and back in after it: contacts stay on their frame
-
-
-def _vec(v):
-    return np.atleast_1d(np.asarray(v, float))
-
-
-def _jolt(t, at, k):
-    """A blow's shudder, `k` strong: a quick swing that dies away, from the moment of contact."""
-    u = t - at
-    return k * math.exp(-u / 0.13) * math.sin(TAU * 4.5 * u) if u > 0 else 0.0
 
 
 def keyed(keys, hits=(), jolts=(), lag=LAG):
@@ -252,44 +241,11 @@ def keyed(keys, hits=(), jolts=(), lag=LAG):
     `hits`: times when a blow or a contact lands, where every channel is exactly on its key. `jolts`: (time, strength)
     of the shudders that run up through the body. (Overlap, flow and jolts: Dec 21 2026, from the enemy animation skill;
     before, every joint stopped on the same frame at every key.)"""
-    T = [k[0] for k in keys]
-    C = [k[2] for k in keys]
-    full, cur = [], {c: _vec(v) for c, v in REST.items()}
-    for _, pose, _c in keys:
-        cur = {**cur, **{c: _vec(v) for c, v in pose.items()}}
-        full.append(cur)
-    hits = tuple(hits) + (T[-1],)
-
-    def slope(c, i):
-        """The speed through key i: only where the move flows on through it, and never past the key's own value."""
-        if i <= 0 or i >= len(T) - 1 or C[i] != 'flow':
-            return 0.0 * full[i][c]
-        a = (full[i][c] - full[i - 1][c]) / (T[i] - T[i - 1])
-        b = (full[i + 1][c] - full[i][c]) / (T[i + 1] - T[i])
-        return np.where(a * b > 0, 2 * a * b / np.where(a + b == 0, 1, a + b), 0.0)
-
-    def value(c, t):
-        if t <= T[0]:
-            return full[0][c]
-        if t >= T[-1]:
-            return full[-1][c]
-        i = next(n for n in range(1, len(T)) if t <= T[n])
-        a, b, dt = full[i - 1][c], full[i][c], T[i] - T[i - 1]
-        x = (t - T[i - 1]) / dt
-        if C[i] == 'snap':
-            return a + (b - a) * x * x
-        if C[i] == 'out':
-            return a + (b - a) * (1 - (1 - x) ** 2)
-        if C[i] == 'hold':
-            return a
-        x2, x3 = x * x, x * x * x
-        return ((2 * x3 - 3 * x2 + 1) * a + (x3 - 2 * x2 + x) * dt * slope(c, i - 1) +
-                (3 * x2 - 2 * x3) * b + (x3 - x2) * dt * slope(c, i))
+    curves = Curves(REST, keys, hits, lag)
 
     def fn(t):
-        w = min(ease(abs(t - h) / LAG_FADE) for h in hits)
-        q = {c: value(c, t - lag.get(c, 0.0) * w) for c in REST}
-        j, j2 = sum(_jolt(t, at_, k) for at_, k in jolts), sum(_jolt(t - 0.04, at_, k) for at_, k in jolts)
+        q = curves(t)
+        j, j2 = sum(jolt(t, at_, k) for at_, k in jolts), sum(jolt(t - 0.04, at_, k) for at_, k in jolts)
         q['torso'] = q['torso'] + np.array([-5.0 * j, 0, 0])
         q['head'] = q['head'] + np.array([9.0 * j2, 0, 2.5 * j2])
         q['jaw'] = q['jaw'] + 9.0 * abs(j2)

@@ -22,6 +22,16 @@ Not wired into the game yet; the sprites are still what spawns.
   into a short stub (`STUB_DEPTH`, the same tube and chain, so no seam) and only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
   Sand Wave: rear up, head into the sand at 1.2 s), `burrow`, `erupt`, `die`.
 
+# Toad Leaper (Grotto, floors 3-4)
+
+- `toad_body.py` (Dec 21 2026) sculpts him with `sculpt_kit.py`, the mouth open by `JAW_REST` 24 degrees so it can be hollowed out
+  (`mouth`, `find_cave`), and paints him by `zones` (pale belly, blotches, warts). `toad_rig.py` hangs it on 18 joints and writes
+  `assets/models/enemies/toad_leaper.glb`. Clips are made of channels (`pose`): hands and feet are placed on the floor and the
+  arms and legs solved to them, and the belly and rump are kept out of the floor (`grounded`). The game's moments: `tongue` and
+  `hop_windup` 1.0 s, `swipe` 1.2 s, `die` bursts at 2.5 s. One skin holds hands and feet that nearly touch at rest: keep a gap
+  between them in the sculpt, or the web between them stretches when they part.
+- `clip_kit.py`: the key curves and contact shudder he and the Opalbuster share.
+
 # Spore Puffer (Grotto, floors 3-4)
 
 - `spore_rig.py` (Dec 19 2026): writes `assets/models/enemies/spore_puffer.glb` from sprite frame 0, at the sprite's size and
@@ -128,7 +138,8 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 - `sculpt_kit.py` (Dec 21 2026, from the Opalbuster's redesign) builds a body as one volume from signed-distance parts, lays
   plates on it, roughens it, thins, unwraps and paints it, and works out its skin weights. How to use it:
-  `.claude/skills/enemy-sculpting/SKILL.md`; worked example `opalbuster_body.py`.
+  `.claude/skills/enemy-sculpting/SKILL.md`; worked examples `opalbuster_body.py` and, with a hollow mouth and paint by area
+  (`finish(zones=...)`), `toad_body.py`.
 
 # Crystal Wisp (Amethyst, floors 5-6)
 

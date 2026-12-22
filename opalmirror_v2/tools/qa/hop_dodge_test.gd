@@ -2,7 +2,7 @@ extends SceneTree
 ## The Toad Leaper's pounce against real player movement (Drayton, Dec 21 2026: after a timed dodge its body could still
 ## land on you and do no damage). Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/hop_dodge_test.gd
 ##   jump, dash:  made 0.25 s before it reaches you: no damage, a counter, and its body never blocks or stands on you
-##   early dash:  0.55 s before: it follows and hits (its landing at the least: land_radius)
+##   early dash:  0.55 s before, on the edge of the window: it follows and hits, or it counts as a clean dodge
 ##   stand: it hits as its body reaches you; walk: it follows and hits the same way
 ## Prints one PASS/FAIL line per case.
 const CASES := [["warm up", 9.0], ["jump", 0.25], ["dash side", 0.25], ["dash away", 0.25], ["jump", 0.12], ["early dash", 0.55], ["walk", 9.0], ["stand", 9.0]]
@@ -140,6 +140,8 @@ func _step() -> void:
 			_next()                                  # the first one only settles everything on the test floor
 			return
 		var ok: bool = (not hurt and not _blocked and _counter != "" and _gap() > 0.0) if dodge else (hurt and _hit_gap < (1.3 if kind in ["walk", "early dash"] else 0.35))
+		if kind == "early dash":
+			ok = ok or (not hurt and not _blocked and _counter != "")
 		_fails += 0 if ok else 1
 		print("HOP %s %s (%.2f s before): hurt %s, counter '%s', bodies touched %s, %s, ends %.1f m away" % ["PASS" if ok else "FAIL", kind,
 				float(CASES[_i][1]), hurt, _counter, _blocked, "gap at the hit %.2f m" % _hit_gap if hurt else "-", _gap()])

@@ -117,8 +117,8 @@ func physics_process(delta: float):
 		return
 	if not _cleared:
 		_cleared = _dodged_now()
-		if _cleared:
-			_pass_through(enemy.player)
+		if _cleared or (_ghost == null and enemy.strike_in < 0.15 and _just_moved()):
+			_pass_through(enemy.player)          # (just moved: the dodge may only count on the very frame it arrives)
 	if _touching():
 		_strike()
 		return
@@ -153,7 +153,11 @@ func _touching() -> bool:
 ## Did you just jump or dash close enough to the pounce reaching you for it to count?
 func _dodged_now() -> bool:
 	var m := enemy.player.melee
-	return m._last_move in dodged_by and enemy.strike_in + m._last_move_ago <= m._dodge_time()
+	return _just_moved() and enemy.strike_in + m._last_move_ago <= m._dodge_time()
+
+func _just_moved() -> bool:
+	var m := enemy.player.melee
+	return m._last_move in dodged_by and m._last_move_ago <= m._dodge_time()
 
 ## The pounce reaches you: a hit, or the counter you earned.
 func _strike() -> void:
@@ -162,6 +166,7 @@ func _strike() -> void:
 	if _cleared:
 		enemy.player.melee.try_dodge(dodged_by, 1.0)
 	else:
+		_solid_again()
 		enemy.hit_player(damage_mult, 6.0)
 
 ## Its body can't push or land on you until it is clear of you again.
@@ -176,10 +181,14 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(_ghost):
 		_ghost = null
-	elif _phase != Phase.AIR and _to_ghost() > enemy.body_radius + TOUCH:
+	elif (_phase != Phase.AIR or enemy.state_machine.current_state != self) and _to_ghost() > enemy.body_radius + TOUCH + 0.4:    # well clear: it may still be sliding
+		_solid_again()
+
+func _solid_again() -> void:
+	if _ghost != null and is_instance_valid(_ghost):
 		enemy.remove_collision_exception_with(_ghost)
 		_ghost.remove_collision_exception_with(enemy)
-		_ghost = null
+	_ghost = null
 
 func _to_ghost() -> float:
 	var to := _ghost.global_position - enemy.global_position
