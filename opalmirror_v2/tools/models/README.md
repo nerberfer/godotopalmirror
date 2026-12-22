@@ -43,6 +43,8 @@ Not wired into the game yet; the sprites are still what spawns.
   `hop_windup` 1.0 s, `swipe` 1.2 s, `die` bursts at 2.5 s. One skin holds hands and feet that nearly touch at rest: keep a gap
   between them in the sculpt, or the web between them stretches when they part.
 - `clip_kit.py`: the key curves and contact shudder he and the Opalbuster share.
+- `toad_concepts.py` (Dec 22 2026): three still directions for reworking him (horned, moss, brood), low and wide like a real toad.
+  `python3 toad_concepts.py OUT_DIR [--open]`, about 30 s. Not used by the game.
 
 # Spore Puffer (Grotto, floors 3-4)
 
