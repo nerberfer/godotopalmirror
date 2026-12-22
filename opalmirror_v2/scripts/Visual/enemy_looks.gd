@@ -402,7 +402,7 @@ func _solid() -> Array:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var nm := String(mi.name)
 		if (mi as MeshInstance3D).mesh and nm != Outline.NODE_NAME and not nm.begins_with(NODE_NAME) \
-				and not nm.begins_with("Shell") and _hull(mi) != null:
+				and not nm.begins_with("Shell") and not nm.begins_with("Bit") and _hull(mi) != null:
 			out.append(mi)
 	return out
 

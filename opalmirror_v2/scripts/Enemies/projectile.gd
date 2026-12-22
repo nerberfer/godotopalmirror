@@ -7,6 +7,9 @@ extends Area3D
 ## Seekers can be knocked out of the air by the player's swing.
 @export var strikeable: bool = false
 
+## The burst it leaves where it ends.
+@export var burst_color := Color(1.0, 0.75, 0.9)
+
 var velocity := Vector3.ZERO
 var damage := 8.0
 var shooter: Node3D = null
@@ -204,5 +207,5 @@ func _explode() -> void:
 
 func _vanish() -> void:
 	_done = true
-	FX.burst(get_parent(), global_position, Color(1.0, 0.75, 0.9), 8, 2.0, 0.12)
+	FX.burst(get_parent(), global_position, burst_color, 8, 2.0, 0.12)
 	queue_free()

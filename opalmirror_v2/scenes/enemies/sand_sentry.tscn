@@ -42,6 +42,8 @@ body_radius = 0.55
 shadow_size = 1.1
 anims = {"float": [0, 3, 3.0], "charge_bolt": [4, 6, 1.0, false], "charge_fan": [7, 9, 1.0, false], "stunned": [10, 11, 4.0]}
 idle_anim = "float"
+hurt_sound = "sentry_hurt"
+death_sound = "sentry_death"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
@@ -81,6 +83,8 @@ windup = 1.2
 dodged_by = Array[String](["dash"])
 cue = ExtResource("cue_bolt")
 aim_offset = 0.0
+from_part = "Eye0"
+fire_sound = "sentry_spit"
 return_state = "EnemyKite"
 projectile = ExtResource("p_bolt")
 anim = "charge_bolt"
@@ -114,7 +118,7 @@ model_offset = Vector3(0, 0, 0)
 outline_add = Array[String](["Rubble", "CoreMesh", "Block*"])
 death_heavy_clip = "die_heavy"
 death_knock = 0.0
-death_thud = 0.9
+death_thud = 1.1
 death_thud_heavy = 0.5
 death_dust = Color(0.78, 0.6, 0.48, 1)
 death_end = "sand"
