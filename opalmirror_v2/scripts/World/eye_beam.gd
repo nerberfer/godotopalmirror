@@ -32,6 +32,7 @@ var live := false                     # hitting; before that it is a thin line s
 var strength := 0.0                   # how solid it is drawn
 var eye_at := Vector3.ZERO
 var bands: Array = ARC.BLOOD           # another caster's colours (AbWallRing)
+var veil := [Color(0.30, 0.04, 0.08), Color(1.0, 0.36, 0.26)]      # and its curtain's: body, edge
 var passes: Array[RID] = []            # bodies it goes through
 var _limit := REACH
 var _mesh := ImmediateMesh.new()
@@ -50,7 +51,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter("metres", REACH)
 	add_to_group("EnemyShot")
 	if kind == SentryEyes.Kind.MID:
-		_veil = DashVeil.make(Color(0.30, 0.04, 0.08), Color(1.0, 0.36, 0.26))
+		_veil = DashVeil.make(veil[0], veil[1])
 		_veil.set_shader_parameter("along", DashVeil.SWEEPING)
 
 

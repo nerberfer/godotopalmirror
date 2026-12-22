@@ -14,6 +14,7 @@ const CUE := preload("res://audio/sfx/enemy/opal_wreck.wav")
 const HUMS := {0: 1.35, 1: 1.0, 2: 0.7}            # the hum's pitch says the height too
 const VIOLET := [Color(0.1, 0.03, 0.16), Color(0.1, 0.03, 0.16), Color(0.42, 0.12, 0.62), Color(0.42, 0.12, 0.62),
 		Color(0.85, 0.3, 0.8), Color(1.0, 0.5, 0.85), Color(1.0, 0.76, 0.95), Color(1.0, 0.94, 1.0)]
+const VEIL := [Color(0.17, 0.05, 0.3), Color(0.9, 0.42, 1.0)]
 const PINK := Color(1.0, 0.5, 0.85)
 
 var boss: OpalBoss
@@ -128,6 +129,7 @@ func _open(i: int) -> void:
 	b.source = enemy
 	b.source_name = enemy.display_name
 	b.bands = VIOLET
+	b.veil = VEIL
 	for o in boss.walls():
 		b.passes.append(o.get_rid())
 	enemy.get_parent().add_child(b)
