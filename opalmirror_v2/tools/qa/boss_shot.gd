@@ -55,7 +55,7 @@ func _physics_process(_delta: float) -> bool:
 		for n in get_nodes_in_group("Enemy"):
 			n.remove_from_group("Enemy")
 			n.queue_free()
-		if OS.get_environment("QA_PIT") != "":          # in the sandbox's boss pit (F1 World: Boss pit)
+		if OS.get_environment("QA_PIT") != "":          # in the sandbox's boss pit (F1: "In the boss pit")
 			get_first_node_in_group("Dungeon").sandbox_boss_pit("geodeback_boss")
 		else:
 			get_first_node_in_group("Dungeon").sandbox_spawn("geodeback_boss", [])

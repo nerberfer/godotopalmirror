@@ -51,6 +51,7 @@ const SLIDE_STAIR_SNAP := STEP_UP_DASH
 const SLIDE_DOWNHILL_GRACE := 0.14
 const SLIDE_DOWNHILL_CAP := 15.0
 const SLIDE_CAP = 1.1          # a slide from a run tops out at this x run speed...
+const MIRE_CAM_DROP := 0.5      # m the view sinks in quicksand
 const SLIDE_BOOST_CD = 1.5     # ...and the boost only comes back after this long, so slide-spam is slower than running
 const LONG_SLIDE_BOOST = 3.0
 const LONG_SLIDE_FRICTION = 2.5
@@ -115,6 +116,7 @@ var _slide_dust_t := 0.0
 var _jump_buffer := 0.0
 var _dash_t := 0.0
 var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensnared)
+var _mire_t := 0.0              # time left held by quicksand (mire)
 var _snare_t := 0.0             # time left caught in the Spore Puffer's net (ensnare)
 var _dash_cd := 0.0            # time until the next dash charge comes back
 var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
@@ -447,6 +449,14 @@ func _physics_process(delta):
 		run_speed *= float(Game.stats.flask_slow)     # drinking: slow going, no dash
 	elif _flask_up:
 		run_speed *= 0.85
+	# --- caught in quicksand: held still, sinking ---
+	if _mire_t > 0.0:
+		_mire_t = maxf(_mire_t - delta, 0.0)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_jump_buffer = 0.0
+		_finish_move(delta, on_floor, run_speed)
+		return
 	# --- caught in a net: held still, then slowed, fading ---
 	if _snare_t > 0.0:
 		_snare_t = maxf(_snare_t - delta, 0.0)
@@ -827,6 +837,19 @@ func ensnare() -> void:
 	get_tree().call_group("HUD", "set_snare", 1.0)
 
 
+## Caught in quicksand (Quicksand): held still for `time`. You can still strike and block.
+func mire(time: float) -> void:
+	_mire_t = time
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_surge_t = 0.0
+
+
+## Moving too fast for quicksand to take hold.
+func dashing_or_sliding() -> bool:
+	return _dash_t > 0.0 or _sliding or _surge_t > 0.0
+
+
 ## How strongly the net still holds you: 1 while held still, then fading to 0 (eased out).
 func snare_k() -> float:
 	if _snare_t <= 0.0:
@@ -850,6 +873,8 @@ func run_speed_for(st: Dictionary) -> float:
 func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	# camera dips while sliding
 	var drop_to: float = SLIDE_CAM_DROP if _sliding else (CROUCH_CAM_DROP if _crouching or _low else 0.0)
+	if _mire_t > 0.0:
+		drop_to = maxf(drop_to, MIRE_CAM_DROP)
 	_cam_drop = lerpf(_cam_drop, drop_to, delta * 12.0)
 	# head bob (not while sliding or dashing)
 	if on_floor and not _sliding and _dash_t <= 0.0:

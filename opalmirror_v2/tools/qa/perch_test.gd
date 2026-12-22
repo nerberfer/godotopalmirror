@@ -1,6 +1,6 @@
 extends SceneTree
 ## Enemies never rest on your head (Drayton, Dec 18 2026: "enemies can get stuck on your head", the toad's
-## slam too). Drops a toad and a test dummy (an Opalbuster) straight onto a player standing still and
+## slam too). Drops a toad and a test dummy (a Sand Sentry) straight onto a player standing still and
 ## checks each has slid off and is on the floor a moment later.
 ## Usage: godot --headless --path . -s tools/qa/perch_test.gd
 var _f := 0

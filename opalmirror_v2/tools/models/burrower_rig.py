@@ -12,6 +12,7 @@ The joints sit directly under the root and are keyed in model space.
 """
 import math
 import os
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -86,9 +87,15 @@ class Pose:
         self.f = unit(np.broadcast_to(np.asarray(f, float), self.t.shape) * [1, 0, 1])
 
 
-def dune_burrower():
+def dune_burrower(look=None, more=None):
+    """look: how a variant differs (burrower_boss.py: `at` the drawing's point that stands over the origin, `stub` how much
+    of it is buried, `slam` where the head goes in from there, `hooks` their lengths, and what `body` and `mouth` take);
+    more(rig): its extra clips, given everything built here."""
+    look = look or {}
     # ------------------------------------------------------------------ the line it lies on
-    W = lambda px, py, z: np.array([(px - 800.0) / PPM, (660.0 - py) / PPM, z])
+    at_x, at_z = look.get('at', (800.0, 0.0))
+    stub_depth = look.get('stub', STUB_DEPTH)
+    W = lambda px, py, z: np.array([(px - at_x) / PPM, (660.0 - py) / PPM, z - at_z])
     neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (805, 255, 0.05, 90),
                  (780, 160, 0.05, 90), (725, 98, 0.05, 90), (645, 72, 0.05, 90), (570, 82, 0.1, 90), (508, 112, 0.3, 90),
                  (468, 152, 0.55, 90)]
@@ -96,8 +103,8 @@ def dune_burrower():
     nfr = np.interp(np.linspace(0, len(neck_ctrl) - 1, len(nfine)), range(len(neck_ctrl)), [r / PPM for *_, r in neck_ctrl])
     tn = unit(nfine[1] - nfine[0])
     flat = tn * [1, 0, 1]
-    s_c = [nfine[0], nfine[0] - tn * STUB_EASE, nfine[0] - flat * 0.3 + [0, -STUB_DEPTH + STUB_EASE, 0],
-           nfine[0] - flat * 0.3 + [0, -STUB_DEPTH, 0]]
+    s_c = [nfine[0], nfine[0] - tn * STUB_EASE, nfine[0] - flat * 0.3 + [0, -stub_depth + STUB_EASE, 0],
+           nfine[0] - flat * 0.3 + [0, -stub_depth, 0]]
     u = np.linspace(0, 1, 400)[:, None]
     B = (1 - u) ** 3 * s_c[0] + 3 * (1 - u) ** 2 * u * s_c[1] + 3 * (1 - u) * u * u * s_c[2] + u ** 3 * s_c[3]
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(B, axis=0), axis=1))]
@@ -126,7 +133,7 @@ def dune_burrower():
     back_deg = math.degrees(math.atan2(top[1, 2], top[1, 0]))
 
     # ------------------------------------------------------------------ nodes
-    skin, legs = body(path, s_head, js, back_deg, OUTLINE)
+    skin, legs = body(path, s_head, js, back_deg, OUTLINE, look)
     root = Node('DuneBurrower')
     rest_F = [path.at(s) for s in js]
     joints = []
@@ -136,7 +143,7 @@ def dune_burrower():
     root.add(Node('Skin', skin, skin=joints), Node('LegSkin', legs, skin=joints))
 
     re = 0.375
-    lip, throat, teeth, hook = mouth(re, OUTLINE)
+    lip, throat, teeth, hook = mouth(re, OUTLINE, look)
     hp_, hF = rest_F[-1]
     xv = np.cross([0, 0, 1.0], end_dir); xv /= np.linalg.norm(xv)
     maw = Node('Maw', lip, t=hF.T @ (nfine[-1] - hp_))
@@ -148,6 +155,7 @@ def dune_burrower():
     # three on each side of the face, mirrored (Drayton, Dec 21 2026: "matching 3 spikes coming out of the other side")
     HOOKS = (('HookL', 35, 0.95), ('HookM', 90, 1.12), ('HookR', 145, 1.0),
              ('HookL2', 325, 0.95), ('HookM2', 270, 1.12), ('HookR2', 215, 1.0))
+    HOOKS = tuple((nm, ang, ln * k) for (nm, ang, ln), k in zip(HOOKS, look.get('hooks', (1.0,) * 6)))
     for nm, ang, ln in HOOKS:
         a = math.radians(ang)
         hm = Mesh(nm, hook.outline, smooth=True)
@@ -191,7 +199,7 @@ def dune_burrower():
         root.add(Node(nm, mesh, t=(at[0], 0.0, at[2]), s=(0.001, 0.001, 0.001)))
 
     base0 = nfine[0].copy()
-    slam_spot = np.array([-0.2, 0.0, base0[2] + 1.75])       # in front, toward the player (+Z faces them): AbSandWave.SLAM_REACH x 0.8
+    slam_spot = np.array(look['slam'] if 'slam' in look else [-0.2, 0.0, base0[2] + 1.75])       # in front, toward the player (+Z faces them): AbSandWave.SLAM_REACH x 0.8
     for nm, at, seed in (('DirtHead', hole, 400), ('DirtBase', base0, 500), ('DirtSlam', slam_spot, 700)):
         crater(nm, at, seed)
 
@@ -474,6 +482,8 @@ def dune_burrower():
 
     clips = [('idle', IDLE, idle), ('bite', BITE_LEN, bite), ('slither', SLITHER, slither), ('slam', SLAM_LEN, slam),
              ('burrow', 2.4, burrow), ('erupt', ERUPT, erupt), ('stunned', STUN, stunned), ('die', 2.2, die)]
+    if more:
+        clips += more(SimpleNamespace(**locals()))
     return root, [Anim(nm, ln, fn, fps=FPS) for nm, ln, fn in clips]
 
 

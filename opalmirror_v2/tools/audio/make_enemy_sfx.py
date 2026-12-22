@@ -1166,6 +1166,100 @@ WISP = ("wisp_sight", "wisp_lance", "wisp_ring_charge", "wisp_ring_whirr", "wisp
         "wisp_shard", "wisp_regrow", "wisp_grounded", "wisp_blink", "wisp_glint")
 
 
+def _maw(f, rng, wet=0.35):
+    """The Elder Burrower's voice: a huge throat, two rough low tones beating, with sand rattling in it."""
+    f = f * (1 + 0.04 * np.interp(np.arange(f.size), np.linspace(0, f.size, 30), rng.uniform(-1, 1, 30)))
+    a = np.cumsum(f) / SR * 2 * np.pi
+    x = sum((np.sin(k * a + k) + 0.7 * np.sin(k * a * 1.013)) / k ** 0.75 for k in range(1, 10))
+    rattle = 0.6 + 0.4 * np.sign(np.sin(a * 0.5)) * np.abs(np.sin(a * 0.5)) ** 0.4
+    return _soft(np.tanh(0.9 * x) * rattle, 1500) + wet * _band(rng.standard_normal(f.size), 0.12, 0.02) * rattle
+
+
+def _edges(t, length, a=0.02, b=0.06):
+    return np.minimum(1, t / a) * np.minimum(1, (length - t) / b)
+
+
+def elder_scythe_high(length: float = 1.2) -> np.ndarray:
+    """Coiling up over its shoulder: the groan climbs, plates creak taut."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(81)
+    creak = _band(rng.standard_normal(t.size), 0.5, 0.1) * (np.sin(2 * np.pi * np.cumsum(9 + 26 * u) / SR) > 0.86)
+    return (_maw(62 + 95 * u ** 1.6, rng) + 1.1 * creak * u) * (0.3 + 0.7 * u) * _edges(t, length)
+
+
+def elder_scythe_low(length: float = 1.2) -> np.ndarray:
+    """Flattening itself on the sand: the groan sinks, sand hisses louder under it."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(82)
+    hiss = _band(rng.standard_normal(t.size), 0.08 + 0.2 * u, 0.015)
+    return (_maw(96 - 52 * u, rng, 0.1) * (1 - 0.3 * u) + 2.4 * hiss * u ** 1.3) * (0.45 + 0.55 * u) * _edges(t, length)
+
+
+def elder_swing(length: float = 0.95) -> np.ndarray:
+    """Tons of worm going by: a wide rush that peaks as it passes."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(83)
+    pass_ = np.exp(-((t - 0.45) / 0.17) ** 2)
+    rush = _band(rng.standard_normal(t.size), 0.03 + 0.2 * pass_, 0.008) * pass_
+    return (1.6 * rush + 0.35 * _sweep(48 + 30 * pass_) * pass_) * _edges(t, length)
+
+
+def elder_beach(length: float = 1.9) -> np.ndarray:
+    """Dragged right out: a long failing shriek and the whole of it coming down at 0.75 s."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(85)
+    f = 130 + 230 * np.exp(-((t - 0.3) / 0.22) ** 2) - 45 * np.clip(t - 0.6, 0, 1)
+    x = _maw(f, rng, 0.5) * np.clip((1.5 - t) / 0.9, 0, 1) * 0.8
+    for at, amp, tone in ((0.0, 0.7, 110), (0.75, 1.3, 58), (0.93, 0.8, 74), (1.1, 0.5, 90)):
+        _smash(x, at, amp, tone, rng)
+    return x * _edges(t, length, 0.004, 0.2)
+
+
+def elder_dive(length: float = 1.5) -> np.ndarray:
+    """Pouring back into the floor: gulps of sand, sinking away."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(86)
+    gulp = np.abs(np.sin(2 * np.pi * 3.2 * t)) ** 0.6
+    sand = _band(rng.standard_normal(t.size), 0.12, 0.015) * gulp * np.exp(-((t - 0.75) / 0.5) ** 2)
+    return (2.0 * sand + 0.5 * _maw(84 - 34 * t, rng, 0.1) * np.exp(-t * 2)) * _edges(t, length, 0.03, 0.25)
+
+
+def elder_rumble(length: float = 0.55) -> np.ndarray:
+    """The ground swelling under you, faster and harder right up to the leap."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(87)
+    knock = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(12 + 30 * u) / SR)
+    return (_sweep(44 + 50 * u ** 2) + 0.4 * _sweep(91 + 100 * u ** 2)
+            + 7 * _band(rng.standard_normal(t.size), 0.05 + 0.1 * u, 0.006)) * knock * (0.25 + 0.75 * u ** 1.3) * _edges(t, length, 0.02, 0.012)
+
+
+def elder_leap(length: float = 1.1) -> np.ndarray:
+    """Out of the floor: the burst, a roar that goes over your head, and in again at 0.5 s."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(88)
+    x = _maw(105 + 120 * np.exp(-((t - 0.18) / 0.15) ** 2) - 50 * t, rng, 0.5) * np.clip((0.75 - t) / 0.5, 0, 1)
+    x = x + 1.4 * _band(rng.standard_normal(t.size), 0.3, 0.02) * np.exp(-t * 9)
+    _smash(x, 0.0, 1.2, 80, rng)
+    _smash(x, 0.5, 0.6, 66, rng)
+    return x * _edges(t, length, 0.003, 0.12)
+
+
+def elder_death(length: float = 2.4) -> np.ndarray:
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(89)
+    x = _maw(170 * np.exp(-t * 0.75) + 40, rng, 0.5) * np.minimum(1, t / 0.05) * np.clip((2.0 - t) / 1.2, 0, 1)
+    for at, amp, tone in ((0.55, 0.9, 62), (0.85, 0.5, 80)):
+        _smash(x, at, amp, tone, rng)
+    return x * _edges(t, length, 0.01, 0.3)
+
+
+ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_beach", "elder_dive", "elder_rumble",
+         "elder_leap", "elder_death")
+
+
 if __name__ == "__main__":
     import sys
     only = sys.argv[1:]
@@ -1176,7 +1270,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + SUNROLLER + TOAD + WISP + GEO + SENTRY:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + SUNROLLER + TOAD + WISP + GEO + SENTRY + ELDER:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately
