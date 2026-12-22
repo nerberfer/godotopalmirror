@@ -21,6 +21,7 @@ var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Style tab turns it off)
+var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; the sandbox Music button switches back to the combo beat)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat (F1 Style tab)
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)
@@ -171,6 +172,10 @@ func _ready() -> void:
 			theme.set_font(style, "RichTextLabel", plain)
 	get_tree().root.size_changed.connect(_fit_text_grid)
 	_fit_text_grid()
+	# square buttons, switches, slider handles and scrollbars for any control without its own
+	# style (Godot's built-in ones are rounded), UiTheme
+	# (merged into the default theme: a theme on the root window stops at CanvasLayers)
+	ThemeDB.get_default_theme().merge_with(preload("res://scripts/UI/ui_theme.gd").build())
 	_init_keybinds()
 	_load()
 	if get_tree().get_script() != null:                # a test (-s script): keep its runs out of the real log
@@ -204,6 +209,21 @@ func _fit_text_grid() -> void:
 
 ## UI font size for a size picked for the old 9 px pixel font (whose capitals were 7/9 of
 ## its size): Enchanted Land's capitals are a bit smaller, so sizes go up ~15% to match.
+## UI type scale (Noah, Dec 21 2026: one size per role, in final pixels of the 480x270 UI;
+## every label helper takes these directly). Small: tooltips, inventory text, lists, map
+## labels, captions. Body: HUD labels, bars, buttons, settings and menu rows. Head: section
+## headers, coins, prompt, class names. Title: screen and panel titles. Display: big HUD
+## messages and the string score. Logo: the title screen's name.
+const FONT_SMALL := 10
+const FONT_BODY := 12
+const FONT_HEAD := 14
+const FONT_TITLE := 21
+const FONT_DISPLAY := 25
+const FONT_LOGO := 46
+
+
+## Old pixel-font size -> pixels (world labels and the dev console still use it; the UI uses
+## the FONT_* scale above).
 func font_px(size: int) -> int:
 	return maxi(10, int(round(size * 1.15)))
 
@@ -326,11 +346,11 @@ func reforge_item(item) -> String:
 	return ""
 
 
-## A special move's name as the player sees it ("Dash strike", "Jump strikes", "Encore").
+## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
 func move_title(u: String) -> String:
 	if u == "encore":
 		return "Encore"
-	return "%s strike%s" % [u.capitalize(), "s" if u == "jump" else ""]
+	return "%s strike" % u.capitalize()
 
 
 ## How to use a special move, in plain lines (the inventory's move tooltips). No keybinds
@@ -338,7 +358,7 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"encore":
-			return "Keep a string going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the string starts again from its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the string hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and its Encore counts twice"
+			return "Keep a combo going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the combo loops back to its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the combo hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and it counts as two Encores"
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]

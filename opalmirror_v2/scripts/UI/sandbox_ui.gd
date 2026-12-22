@@ -396,11 +396,11 @@ func _build() -> void:
 	# header
 	var top := HBoxContainer.new()
 	outer.add_child(top)
-	top.add_child(_label("Sandbox" if Game.sandbox else "Dev menu", 12, C_GOLD))
+	top.add_child(_label("Sandbox" if Game.sandbox else "Dev menu", Game.FONT_HEAD, C_GOLD))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
-	top.add_child(_label("F1 / Esc to close", 9, C_DIM))
+	top.add_child(_label("F1 / Esc to close", Game.FONT_SMALL, C_DIM))
 	outer.add_child(_rule())
 
 	# tabs: one category at a time
@@ -441,7 +441,7 @@ func _build() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 4)
 	outer.add_child(foot)
-	_status = _label("", 9, C_DIM)
+	_status = _label("", Game.FONT_SMALL, C_DIM)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -470,7 +470,7 @@ func _show_tab(tname: String) -> void:
 
 func _build_weapon() -> void:
 	var w: VBoxContainer = _pages["Items"]
-	w.add_child(_label("Pick a slot, then a part and a rarity for it. Only that slot changes.", 9, C_DIM))
+	w.add_child(_label("Pick a slot, then a part and a rarity for it. Only that slot changes.", Game.FONT_SMALL, C_DIM))
 	var srow := HFlowContainer.new()
 	srow.add_theme_constant_override("h_separation", 2)
 	srow.add_theme_constant_override("v_separation", 2)
@@ -501,10 +501,10 @@ func _build_weapon() -> void:
 	_item_name.bbcode_enabled = true
 	_item_name.fit_content = true
 	_item_name.scroll_active = false
-	_item_name.add_theme_font_size_override("normal_font_size", Game.font_px(9))
+	_item_name.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
 	_item_name.add_theme_color_override("default_color", C_TEXT)
 	w.add_child(_item_name)
-	_summary = _label("", 9, C_GOLD)
+	_summary = _label("", Game.FONT_SMALL, C_GOLD)
 	_summary.clip_text = true
 	w.add_child(_summary)
 	var acts := HBoxContainer.new()
@@ -518,7 +518,7 @@ func _build_weapon() -> void:
 
 func _build_right() -> void:
 	var r: VBoxContainer = _pages["Enemies"]
-	r.add_child(_label("Pick a type and up to 2 elite traits, then spawn in front of you.", 9, C_DIM))
+	r.add_child(_label("Pick a type and up to 2 elite traits, then spawn in front of you.", Game.FONT_SMALL, C_DIM))
 
 	# one row per environment (ENEMIES is listed three per environment), so it never runs off screen
 	var types := GridContainer.new()
@@ -535,7 +535,7 @@ func _build_right() -> void:
 		_enemy_btns.append(b)
 	_enemy_btns[0].set_pressed_no_signal(true)
 
-	r.add_child(_label("Elite traits (pick up to 2)", 9, C_DIM))
+	r.add_child(_label("Elite traits (pick up to 2)", Game.FONT_SMALL, C_DIM))
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 2)
 	flow.add_theme_constant_override("v_separation", 2)
@@ -556,7 +556,7 @@ func _build_right() -> void:
 	spawn.add_child(_button("x5", _spawn.bind(5)))
 	spawn.add_child(_button("Kill all", _kill_all))
 
-	r.add_child(_label("Put a status on every enemy here (Poison and Chill stack with each press)", 9, C_DIM))
+	r.add_child(_label("Put a status on every enemy here (Poison and Chill stack with each press)", Game.FONT_SMALL, C_DIM))
 	var sts := HBoxContainer.new()
 	sts.add_theme_constant_override("separation", 3)
 	r.add_child(sts)
@@ -588,7 +588,7 @@ func _build_class_row(r: VBoxContainer) -> void:
 
 
 func _build_cheats(r: VBoxContainer) -> void:
-	r.add_child(_label("Cheats for testing.", 9, C_DIM))
+	r.add_child(_label("Cheats for testing.", Game.FONT_SMALL, C_DIM))
 	var pl := HBoxContainer.new()
 	pl.add_theme_constant_override("separation", 3)
 	r.add_child(pl)
@@ -626,7 +626,7 @@ func _put_status(id: String) -> void:
 
 func _build_world() -> void:
 	var r: VBoxContainer = _pages["World"]
-	r.add_child(_label("Theme (reloads the sandbox)", 9, C_DIM))
+	r.add_child(_label("Theme (reloads the sandbox)", Game.FONT_SMALL, C_DIM))
 	var tflow := HFlowContainer.new()
 	tflow.add_theme_constant_override("h_separation", 2)
 	tflow.add_theme_constant_override("v_separation", 2)
@@ -639,7 +639,7 @@ func _build_world() -> void:
 		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nReload the sandbox with this floor's textures, lighting, props and wall details." % t.name))
 		tflow.add_child(b)
 
-	r.add_child(_label("Room type for the test rooms (reloads; depth = the vault floor below)", 9, C_DIM))
+	r.add_child(_label("Room type for the test rooms (reloads; depth = the vault floor below)", Game.FONT_SMALL, C_DIM))
 	var lflow := HFlowContainer.new()
 	lflow.add_theme_constant_override("h_separation", 2)
 	lflow.add_theme_constant_override("v_separation", 2)
@@ -652,7 +652,7 @@ func _build_world() -> void:
 		lb.mouse_entered.connect(func(): _popup.show_for(lb, "[b]%s[/b]\n%s" % [nm, "Each test room a different room type." if k == "" else "Rebuild every test room as this type (if it fits there; some need big rooms, and Floating Islands / Broken Bridge need depth 2+)."]))
 		lflow.add_child(lb)
 
-	r.add_child(_label("Movement range: a huge open arena with pillars, gaps, ledges and wall-jump walls", 9, C_DIM))
+	r.add_child(_label("Movement range: a huge open arena with pillars, gaps, ledges and wall-jump walls", Game.FONT_SMALL, C_DIM))
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 2)
 	r.add_child(mrow)
@@ -669,7 +669,7 @@ func _build_world() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
-	r.add_child(_label("Boss pit: every sandbox floor ends in the fighting pit, the portcullis arena (the old hub reloads first)", 9, C_DIM))
+	r.add_child(_label("Boss pit: every sandbox floor ends in the fighting pit, the portcullis arena (the old hub reloads first)", Game.FONT_SMALL, C_DIM))
 	var bflow := HFlowContainer.new()
 	bflow.add_theme_constant_override("h_separation", 2)
 	bflow.add_theme_constant_override("v_separation", 2)
@@ -692,7 +692,7 @@ func _build_world() -> void:
 		fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]%s[/b]\nInto the boss pit with %s in the middle (other enemies there are removed). It wakes once you are down on the pit floor." % [bname, bname]))
 		bflow.add_child(fb)
 
-	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", 9, C_DIM))
+	r.add_child(_label("Sandbox floor: the new generator (default; rooms per floor) or Off for the old test hub (reloads; the theme above still applies)", Game.FONT_SMALL, C_DIM))
 	var nflow := HFlowContainer.new()
 	nflow.add_theme_constant_override("h_separation", 2)
 	r.add_child(nflow)
@@ -709,7 +709,7 @@ func _build_world() -> void:
 			get_tree().reload_current_scene())
 		nflow.add_child(nb)
 
-	r.add_child(_label("Big room test: a hub + one great room of this type (reloads; Off = the usual hub)", 9, C_DIM))
+	r.add_child(_label("Big room test: a hub + one great room of this type (reloads; Off = the usual hub)", Game.FONT_SMALL, C_DIM))
 	var gflow := HFlowContainer.new()
 	gflow.add_theme_constant_override("h_separation", 2)
 	gflow.add_theme_constant_override("v_separation", 2)
@@ -722,7 +722,7 @@ func _build_world() -> void:
 		gb.mouse_entered.connect(func(): _popup.show_for(gb, "[b]%s[/b]\n%s" % [gn, "The usual test hub." if k == "" else "Walk east into a great room built as this type, with its shard trail, high cache, ambush (on entry) and maybe launch vents. Depth = the vault floor below."]))
 		gflow.add_child(gb)
 
-	r.add_child(_label("Vault jump puzzle: floor (north room, reloads)", 9, C_DIM))
+	r.add_child(_label("Vault jump puzzle: floor (north room, reloads)", Game.FONT_SMALL, C_DIM))
 	var vflow := HFlowContainer.new()
 	vflow.add_theme_constant_override("h_separation", 2)
 	vflow.add_theme_constant_override("v_separation", 2)
@@ -741,7 +741,7 @@ var _style_info: Label
 
 func _build_style() -> void:
 	var r: VBoxContainer = _pages["Style"]
-	r.add_child(_label("Every run has the whole combo system. The opal chest needs a floor with no health lost.", 9, C_DIM))
+	r.add_child(_label("Every run has the whole combo system. The opal chest needs a floor with no health lost.", Game.FONT_SMALL, C_DIM))
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 3)
 	r.add_child(arow)
@@ -754,7 +754,7 @@ func _build_style() -> void:
 	arow.add_child(_button("+3 reforge charges", func():
 		Game.reforge_charges += 3
 		_refresh_style()))
-	_style_info = _label("", 9, C_DIM)
+	_style_info = _label("", Game.FONT_SMALL, C_DIM)
 	r.add_child(_style_info)
 	# compare the 3D swing paths (sickle so far) with the old flat swings
 	var swing_btn := _button("3D swings: on" if Game.swing3d else "3D swings: off (old flat)", func(): pass)
@@ -769,6 +769,13 @@ func _build_style() -> void:
 		Sfx.refresh_ambience()
 		groove_btn.text = "Combo beat: on" if Game.combo_groove else "Combo beat: off")
 	r.add_child(groove_btn)
+	# music 2.0 (ComboLayers) or the classic combo beat, for demos
+	var music_btn := _button("Music: 2.0" if Game.music_v2 else "Music: classic", func(): pass)
+	music_btn.pressed.connect(func():
+		Game.music_v2 = not Game.music_v2
+		Sfx.switch_music()
+		music_btn.text = "Music: 2.0" if Game.music_v2 else "Music: classic")
+	r.add_child(music_btn)
 	# per weapon: the values for whatever head is equipped when pressed
 	var len_btn := _button("Strike length", func(): pass)
 	var cam_btn := _button("Swing camera", func(): pass)
@@ -806,7 +813,7 @@ func _refresh_style() -> void:
 
 func _build_effects() -> void:
 	var r: VBoxContainer = _pages["Effects"]
-	var intro := _label("Switch effects on without gear: they add to what you wear and stay until cleared. Hover one for what it does. Spawn enemies or the dummy to try them; gems are on the Items tab.", 9, C_DIM)
+	var intro := _label("Switch effects on without gear: they add to what you wear and stay until cleared. Hover one for what it does. Spawn enemies or the dummy to try them; gems are on the Items tab.", Game.FONT_SMALL, C_DIM)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.custom_minimum_size = Vector2(10, 0)
 	r.add_child(intro)
@@ -829,7 +836,7 @@ func _build_effects() -> void:
 		_say("Health at 40% (to test healing).")))
 	for th in ItemDB.THEME_ORDER:
 		var col: Color = ItemDB.theme_color(th)
-		r.add_child(_label(ItemDB.THEMES[th].name, 10, col))
+		r.add_child(_label(ItemDB.THEMES[th].name, Game.FONT_BODY, col))
 		# legendary properties
 		var lrow := HFlowContainer.new()
 		lrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -888,7 +895,7 @@ func _set_effect(group: String, id: String, on: bool, v: float, label: String) -
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", Game.font_px(size))
+	l.add_theme_font_size_override("font_size", size)          # Game.FONT_* pixels
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	l.add_theme_constant_override("shadow_offset_x", 1)
@@ -896,7 +903,7 @@ func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	return l
 
 func _row_label(text: String) -> Label:
-	var l := _label(text, 9, C_DIM)
+	var l := _label(text, Game.FONT_SMALL, C_DIM)
 	l.custom_minimum_size = Vector2(30, 0)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return l
@@ -927,7 +934,7 @@ func _style(b: Button, margin: int) -> void:
 	b.add_theme_stylebox_override("pressed", on)
 	b.add_theme_stylebox_override("hover_pressed", on)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_font_size_override("font_size", Game.font_px(9))
+	b.add_theme_font_size_override("font_size", Game.FONT_SMALL)
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 

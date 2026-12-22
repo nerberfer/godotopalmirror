@@ -230,7 +230,9 @@ var _amb_path := ""
 var _amb_tween: Tween = null                 # the crossfade in progress (the bed's lift waits for it)
 var _amb_theme := ""                         # the theme last asked for (to switch the bed on and off)
 var _fight: Array[AudioStreamPlayer] = []
-var groove: ComboGroove = null               # the combo beat (Game.combo_groove)
+var groove = null                            # the music system in use: classic or layers (Game.music_v2)
+var classic: ComboGroove = null              # the combo beat (Game.combo_groove)
+var layers: ComboLayers = null               # music 2.0
 
 
 func _ready() -> void:
@@ -259,8 +261,11 @@ func _ready() -> void:
 		f.volume_db = -80.0
 		add_child(f)
 		_fight.append(f)
-	groove = ComboGroove.new()
-	add_child(groove)
+	classic = ComboGroove.new()
+	add_child(classic)
+	layers = ComboLayers.new()
+	add_child(layers)
+	groove = layers if Game.music_v2 else classic
 	Game.settings_changed.connect(_apply_volume)
 	_apply_volume()
 	get_tree().node_added.connect(_on_node_added)
@@ -414,6 +419,12 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 	_amb_theme = theme_id
 	if fresh:
 		groove.stop()                               # a new floor or run: no beat carries over
+	if Game.music_v2:
+		# music 2.0 plays its own synced bed and layers in place of the floor's ambience loop
+		_quiet_classic()
+		layers.start()
+		return
+	layers.halt()
 	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
 	var db := AMBIENCE_DB
 	if Game.combo_groove and ResourceLoader.exists(ComboGroove.BED):
@@ -444,8 +455,31 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 
 ## Switch between the combo beat's bed and the floor's own ambience (Game.combo_groove changed).
 func refresh_ambience() -> void:
-	if _amb_path != "":
+	if _amb_path != "" or layers._running:
 		play_ambience(_amb_theme, false)
+
+
+## Switch between music 2.0 and the classic combo beat (the sandbox's Music button).
+func switch_music() -> void:
+	groove.stop()
+	groove = layers if Game.music_v2 else classic
+	if Game.music_v2:
+		play_ambience(_amb_theme, false)
+	else:
+		layers.halt()
+		_amb_path = ""
+		play_ambience(_amb_theme, false)
+
+
+## Fade out the classic bed, its fight layers and the floor loop (music 2.0 took over).
+func _quiet_classic() -> void:
+	_amb_path = ""
+	_start_fight(false)
+	for a in _amb:
+		if a.playing:
+			var tw := create_tween()
+			tw.tween_property(a, "volume_db", -60.0, AMBIENCE_FADE)
+			tw.tween_callback(a.stop)
 
 
 ## Lift the music bed `db` over its resting level (ComboGroove, while a string is going).
@@ -491,6 +525,7 @@ func fight_levels(low: float, high: float) -> void:
 func stop_ambience() -> void:
 	_amb_path = ""
 	groove.stop()
+	layers.halt()
 	_start_fight(false)
 	for a in _amb:
 		if a.playing:

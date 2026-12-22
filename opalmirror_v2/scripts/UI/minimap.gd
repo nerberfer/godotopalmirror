@@ -338,6 +338,6 @@ func _frame(r: Rect2, filled: bool) -> void:
 	if filled:
 		var f := get_theme_default_font()
 		var txt := "MAP  -  M to close"
-		var fs := 8
+		var fs := Game.FONT_SMALL
 		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(f, Vector2(r.get_center().x - tw * 0.5, r.end.y + 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, C_FRAME_HI)
