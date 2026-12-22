@@ -297,11 +297,13 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 # The merchant
 
-- `merchant_rig.py` (Dec 22 2026): `python3 merchant_rig.py` writes `assets/models/props/merchant.glb` (about 35,000 triangles, 30 s), the
+- `merchant_rig.py` (Dec 22 2026): `python3 merchant_rig.py` writes `assets/models/props/merchant.glb` (about 31,000 triangles, 25 s), the
   Mirror Trader. The cloak is sculpted wide open and folds shut on three hinges a side (`W<L|R>0..2`); under each a second joint
-  (`H..`) carries the loose cloth, which trails behind the arms (`Spring`). Every ware is a node hung at its hook, so it swings, and is
-  scaled away while the cloak covers it. Clips `wrapped`, `open`, `idle`, `bow`, `close`; each one-off starts and ends on the loops' first
+  (`H..`) carries the loose cloth, which trails behind the arms (`Spring`). Four hooks (`Hook0..3`) carry a cord each (`Ware0..3`); the
+  game hangs his stock on them. They swing, are held clear of the cloth in every frame (`Clear`), and are scaled away while the cloak covers them. Clips `wrapped`, `open`, `idle`, `bow`, `close`; each one-off starts and ends on the loops' first
   frames. The textures stay embedded; keep `gltf/embedded_image_handling=3` in the .import file.
+- `wares_rig.py` (Dec 22 2026): writes `assets/models/props/wares.glb`, the 36 items that had only an icon (gems, armour, boots, chains,
+  gloves, scrolls, flasks, the healing draught), a node each named `<kind>_<type>`, hanging from its origin; about 5 s. Same import setting.
 - `merchant_kit.py`: cloth for `sculpt_kit` (sheets, pleats, hoods, sleeves, a woven texture), long hands, and goods: flasks, purses,
   a lantern, coins, and `stock`, which reads the game's own .glb models back in as wares.
 - `merchant_concepts.py`: the two designs Drayton didn't pick (a pack peddler, a stall keeper), written to a folder you give it.

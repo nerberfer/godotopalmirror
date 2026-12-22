@@ -6,6 +6,7 @@ extends SceneTree
 ##   the prompt is on the name tag, only in range; interact opens the shop; he bows only after a purchase
 ## With a display (xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/qa/merchant_test.gd)
 ## and QA_OUT=<folder> it saves pictures on the way. QA_THEME=1: the rooms of that LevelTheme.
+## QA_SEED and QA_CLASS change what he stocks.
 var _p
 var _m
 var _hud
@@ -80,6 +81,10 @@ func _run(g) -> void:
 			best = far
 			_dir = -d
 	_spot = o - _dir * minf(best - 1.5, 11.5) - Vector3.UP * 1.0
+	var cls := OS.get_environment("QA_CLASS")            # (whose off-hand parts he may stock)
+	if cls != "":
+		g.player_class = cls
+	seed(int(OS.get_environment("QA_SEED")) if OS.get_environment("QA_SEED") != "" else 7)
 	_m = load("res://scripts/World/merchant.gd").new()
 	_dist = 11.5
 	_p.get_parent().add_child(_m)
@@ -97,6 +102,7 @@ func _run(g) -> void:
 	_check("then stands open", _m._anim.current_animation == "idle" and _shown())
 	var off := absf(angle_difference(_m.rotation.y, atan2(_dir.x, _dir.z)))
 	_check("facing you", off < 0.31, "%.2f rad off" % off)
+	_check("every ware hangs in the cloak", _m._wares.size() == 4 and _m._wares.all(func(w): return not w[1].find_children("*", "MeshInstance3D", true, false).is_empty()), str(_m._wares.map(func(w): return w[0].label)))
 	_check("no prompt out of reach", not "Trade" in _m._tag.text)
 	await _shot("2_open")
 	_dist = 2.0
@@ -116,6 +122,15 @@ func _run(g) -> void:
 	if _hud._shop_panel._tw:
 		_hud._shop_panel._tw.custom_step(5.0)
 	await _shot("6_shop")
+	var had: int = _m.offers.size()
+	g.coins = 9999
+	_hud._shop_panel._buy(0)
+	await process_frame
+	await process_frame
+	_check("what you buy leaves its hook", _m.offers.size() == had - 1 and not _m._wares[0][1].visible and _m._wares[1][1].visible)
+	await _shot("7_bought")
+	_m._wares[0][1].visible = true
+	_hud._shop_on_close = Callable()
 	_hud._close_shop()
 	await process_frame
 	_check("no bow for nothing", _m._anim.current_animation == "idle")

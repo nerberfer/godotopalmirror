@@ -12,7 +12,7 @@ import os
 import sys
 
 from merchant_kit import *
-from chest_rig import opal
+from chest_rig import basis, opal
 from clip_kit import FPS, TAU, Curves
 from glb_kit import Anim, Node, write_glb
 
@@ -45,7 +45,8 @@ def cloak(u, v):
     low = np.interp(A, [0, 0.5, 0.8, 1.0], [0.03, 0.06, 0.22, 0.42]) + 0.05 * np.sin(A * 23) * np.clip(A * 2, 0, 1)
     wide = np.interp(v, [0, 0.35, 1], [1.0, 1.0, 0.86])
     x = np.sign(a) * np.interp(A, [0, 0.2, 0.6, 1], CX) * wide
-    z = np.interp(A, [0, 0.2, 0.6, 1], CZ) + (0.055 * np.sin(a * 26 + 1) + 0.02 * np.sin(a * 47)) * (0.2 + v) + 0.05 * v * np.sin(a * 9)
+    calm = 1 - 0.75 * np.clip((A - 0.12) / 0.1, 0, 1)                          # the lining hangs smoother where the wares are
+    z = np.interp(A, [0, 0.2, 0.6, 1], CZ) + calm * (0.055 * np.sin(a * 26 + 1) + 0.02 * np.sin(a * 47)) * (0.2 + v) + 0.05 * v * np.sin(a * 9)
     return (x, arm + (low - arm) * v, z)
 
 
@@ -85,8 +86,8 @@ def body(s, cave, order):
         A = np.abs(p[:, 0])
         narrow = np.interp((1.68 - p[:, 1]) / 1.26, [0.35, 1], [1.0, 0.86])
         back = np.interp(A / narrow, CX, CZ) + 0.03
-        lining = (p[:, 1] < 1.62) & (A > 0.22) & (n[:, 2] - n[:, 0] * np.sign(p[:, 0]) * 0.4 > 0.05)
-        lining &= (np.abs(p[:, 2] - back) < 0.17) & ((A > 0.36) | (p[:, 1] > 0.5) | (p[:, 2] < -0.1))
+        lining = (p[:, 1] < 1.62) & (A > 0.15) & (n[:, 2] - n[:, 0] * np.sign(p[:, 0]) * 0.4 > 0.05)
+        lining &= (np.abs(p[:, 2] - back) < 0.17) & ((A > 0.36) | (p[:, 2] < -0.05) | ((A > 0.24) & (p[:, 1] > 0.5)))
         edge = lining & (np.abs(A - 1.06 * narrow + 0.05) < 0.018)
         # a woven diamond pattern in the lining, a shade darker
         a, b = (A * 9.5) % 1 - 0.5, (p[:, 1] * 6.2 + 0.5 * (np.floor(A * 9.5) % 2)) % 1 - 0.5
@@ -173,6 +174,7 @@ def face_mirror(g, R, at):
 
 
 # ===================================================================== the wares
+BROOCH = 1.7                                                               # its height
 SWING = {}                                                                  # node -> (the side it hangs on, its hinge, the length it swings by)
 
 
@@ -182,64 +184,47 @@ def moved(m, off):
     return m
 
 
+SLOTS = [(0.445, 1.43), (-0.445, 1.43), (0.815, 1.48), (-0.815, 1.48)]             # where each hook is: x, y
+ROPE, OFF = 0.09, 0.045                                                      # its cord, and how far its back is held off the cloth
+HALF, LONG = 0.18, 0.81                                                      # the biggest ware there is (scripts/World/ware_model.gd, ROOM), hung from its cord
+
+
 def wares(g, s, nodes):
-    """What hangs in the lining, each on a node of its own at its hook."""
-    def add(name, x, y, draw, off):
+    """Four hooks in the lining, each with a cord. The game hangs what he is selling at the cord's end, (0, -ROPE, OFF)."""
+    for k, (x, y) in enumerate(SLOTS):
         sn, sd = ('L', 1) if x > 0 else ('R', -1)
         i = int(np.searchsorted(HINGE, abs(x)) - 1)
         q, n = s.hit((x, y, 1.6), (0, 0, -1), 3.0)
-        hook = q + (0, 0, 0.012)
-        m = Mesh(name, OUTLINE)
-        p = hook + (0, -0.1, off)
-        g.rope_(m, [hook, (hook + p) / 2 + (0, 0.01, off * 0.3), p], 0.007)
-        stud(m, g.brass, hook, n, 0.017, 0.012)
-        L = draw(m, p, math.degrees(math.atan2(n[0], n[2])))
-        nd = Node(name, moved(m, hook))
-        par = nodes[('H' if y < 1 else 'W') + sn + str(i)]
-        nd.t = hook - par.at
-        par.add(nd)
-        SWING[name] = (sn, i, L)
-    for k, (hd, x, y, r) in enumerate((('sickle', 0.44, 1.46, 5), ('hatchet', 0.8, 1.45, -3), ('pick', -0.52, 1.45, -4), ('spear', -0.86, 1.46, 3))):
-        def draw(m, p, yaw, hd=hd, r=r):
-            w = Mesh('w')
-            weapon(w, hd, Ry(yaw * 0.6) @ Rz(r) @ S(1.1))
-            pts = np.concatenate([np.array(a) for a, _ in w.groups.values()])
-            top = pts[pts[:, 1] > pts[:, 1].max() - 0.02].mean(0)                       # tied by its highest point
-            for mat, (a, uv) in moved(w, top - p - (0, 0.012, 0)).groups.items():
-                q = m._g(mat)
-                q[0].extend(a); q[1].extend(uv)
-            return 0.6
-        add('Ware%d' % k, x, y, draw, 0.05)
-    for k, (x, y, col, z) in enumerate(((0.4, 0.8, 'red', 1.3), (0.63, 0.74, 'green', 1.25), (0.85, 0.8, 'blue', 1.2), (-0.4, 0.78, 'violet', 1.3), (-0.64, 0.74, 'red', 1.2))):
-        def draw(m, p, yaw, col=col, z=z):
-            g.potion(m, (p[0], p[1] - 0.17 * z, p[2]), col, z)
-            return 0.25
-        add('Flask%d' % k, x, y, draw, 0.085)
-    def draw(m, p, yaw):
-        g.pouch_(m, p - (0, 0.08, 0), 0.07, seed=2)
-        return 0.2
-    add('Purse', -0.86, 0.8, draw, 0.09)
+        yaw = -sd * (15 if k < 2 else 34)                                     # faces about the way the cloth does
+        hook = q + (0, 0, 0.008)
+        par = nodes['W' + sn + str(i)]
+        nd = par.add(Node('Hook%d' % k, t=hook - par.at, r=(0, yaw, 0)))
+        m = Mesh('Ware%d' % k, OUTLINE)
+        g.rope_(m, [(0, 0, 0), (0, -ROPE * 0.4, OFF * 0.9), (0, -ROPE - 0.012, OFF + 0.02)], 0.007)
+        stud(m, g.brass, (0, 0, 0), (0, 0, 1), 0.02, 0.014)
+        nd.add(Node('Ware%d' % k, m))
+        SWING['Ware%d' % k] = (sn, i, 0.4)
 
 
-def dress(g, nodes):
-    """What he wears: the chain of office on his chest, the belt, a purse and the lantern at his hip."""
-    m = Mesh('Chain', OUTLINE)
-    pts = [np.array((0.21 * math.sin(a), 1.62 - 0.17 * (1 + math.cos(a)), 0.225 + 0.012 * (1 + math.cos(a)))) for a in np.linspace(-2.1, 2.1, 15)]
-    for i in range(14):
-        torus(m, g.gold, (pts[i] + pts[i + 1]) / 2, (0.5 * (i % 2), 0, 1), 0.02, 0.0065, 8, 4)
-    g.gem(m, (0, 1.235, 0.265), 'blue', 0.05)
-    nodes['Chest'].add(Node('Chain', moved(m, nodes['Chest'].at)))
+def dress(g, s, nodes):
+    """What he wears: an opal brooch that holds the mantle shut, the belt and the lantern at his hip."""
+    m = Mesh('Brooch', OUTLINE)
+    at, n = s.hit((0, BROOCH, 1.6), (0, 0, -1), 3.0)
+    n = np.array((0, n[1], n[2])) / np.hypot(n[1], n[2])
+    disc(m, g.gold, at, n, 0.032, 0.056, 0.016, 12)
+    stud(m, Tone('m_opal', opal(5, 48), glow=0.3, hi=1.1, lo=0.8), at + n * 0.004, n, 0.036, 0.02, 10)
+    u, v, _ = basis(n)
+    for a in range(0, 360, 90):
+        stud(m, g.gold, at + (u * math.cos(math.radians(a)) + v * math.sin(math.radians(a))) * 0.058, n, 0.014, 0.018)
+    nodes['Chest'].add(Node('Brooch', moved(m, nodes['Chest'].at)))
     b = Mesh('Belt', OUTLINE)
     b.tube(g.leather, [(0.215 * math.sin(a), 0.98, 0.215 * math.cos(a)) for a in np.linspace(0, TAU, 21)], [0.024] * 21, 5)
     disc(b, g.brass, (0, 0.98, 0.235), (0, 0, 1), 0.022, 0.05, 0.015, 10)
     nodes['Spine'].add(Node('Belt', moved(b, nodes['Spine'].at)))
-    for name, at, draw in (('HipPurse', (0.12, 0.96, 0.24), lambda m, p: g.pouch_(m, p - (0, 0.085, -0.015), 0.062, seed=1)),
-                           ('Lantern', (-0.13, 0.965, 0.265), lambda m, p: g.lantern(m, p, 0.9))):
-        at = np.array(at)
-        w = Mesh(name, OUTLINE)
-        draw(w, at)
-        nd = Node(name, moved(w, at), t=at - nodes['Spine'].at)
-        nodes['Spine'].add(nd)
+    at = np.array((-0.13, 0.965, 0.265))
+    w = Mesh('Lantern', OUTLINE)
+    g.lantern(w, at, 0.9)
+    nodes['Spine'].add(Node('Lantern', moved(w, at), t=at - nodes['Spine'].at))
 
 
 # ===================================================================== the clips
@@ -273,7 +258,7 @@ def pose(q, off, t, n, breeze):
          'Head': {'r': tuple(q['head'])}}
     lean = float(q['spine'][0] + q['chest'][0])
     # shut, the cloak lies closer to him than the wares are deep: they are put away while it covers them
-    shown = lambda sn: 0.001 + 0.999 * (1 - float(smooth(q['fold_' + sn.lower()][0], 0.62, 0.86)))
+    shown = lambda sn: 0.001 + 0.999 * (1 - float(smooth(q['fold_' + sn.lower()][0], 0.28, 0.5)))
     for sn, sd in SIDES:
         fold, drop = float(q['fold_' + sn.lower()][0]), float(q['drop_' + sn.lower()][0])
         cloth, sway = off[sn]
@@ -287,11 +272,10 @@ def pose(q, off, t, n, breeze):
     for name, (sn, i, L) in SWING.items():
         cloth, sway = off[sn]
         k = 1.0 / (0.5 + L)
-        x = -sway * 34 * k * (i + 1) / 2 + 2.5 * breeze(hash_(name)) - lean * (0.5 if name[:4] == 'Ware' else 0.1)
-        f[name] = {'r': (min(x, 1.5 + 0.1 * x), 0, (1 if sn == 'L' else -1) * sway * 10 * k), 's': (shown(sn),) * 3}         # never back through the cloth
+        x = -sway * 34 * k * (i + 1) / 2 + 2.5 * breeze(hash_(name)) - lean * 0.5
+        f[name] = {'r': (x, 0, (1 if sn == 'L' else -1) * sway * 10 * k), 's': (shown(sn),) * 3}
     hip, seen = 3 * breeze(0.7), min(shown('L'), shown('R'))
     f['Lantern'] = {'r': (-lean - 1.5 * hip, 0, hip), 's': (seen,) * 3}
-    f['HipPurse'] = {'r': (-lean, 0, -0.6 * hip), 's': (seen,) * 3}
     return f
 
 
@@ -320,6 +304,77 @@ def clip(name, length, keys, wave=(), hits=()):
     fn = lambda t: pose(q[min(int(round(t * FPS)), n - 1)], {s: (a(t), b(t)) for s, (a, b) in off.items()}, t, n,
                         lambda ph: fade(t) * (math.sin(TAU * turns * t / length + ph) - (0 if wave else math.sin(ph))))
     return Anim(name, length, fn, FPS)
+
+
+class Clear:
+    """Keeps every ware in front of the cloth: at each frame the cloth under it is bent as the game will bend it, and the ware is
+    swung forward far enough that its flat back, HALF to each side and down to LONG, lies clear of it."""
+    MARGIN = 0.012
+
+    def __init__(s, root, mesh, joints):
+        s.root, s.joints = root, joints
+        pos = np.unique(np.round(np.concatenate([np.asarray(p, float) for p, _ in mesh.groups.values()]), 5), axis=0)
+        pos = pos[(np.abs(pos[:, 0]) > 0.1) & (pos[:, 1] > 0.3) & (pos[:, 1] < 1.6)]
+        s.pos = np.c_[pos, np.ones(len(pos))]
+        s.idx, s.w = mesh.binder(pos)
+
+    def world(s, f):
+        out = {}
+        def go(nd, P):
+            d = f.get(nd.name, {})
+            x, y, z, w = nd.r
+            R = np.eye(4)
+            R[:3, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+            r = d.get('r', (0, 0, 0))
+            out[nd.name] = P @ T(*(nd.t + np.asarray(d.get('t', (0, 0, 0))))) @ R @ Rz(r[2]) @ Ry(r[1]) @ Rx(r[0])
+            for c in nd.children:
+                go(c, out[nd.name])
+        go(s.root, np.eye(4))
+        return out
+
+    def cloth(s, W):
+        J = np.stack([W[n.name] @ T(*-n.at) for n in s.joints])
+        return np.einsum('vj,vjab,vb->va', s.w, J[s.idx], s.pos)
+
+    def need(s, f):
+        """Degrees each ware has to hang forward, and how deep the cloth is in it as posed (metres)."""
+        W = s.world(f)
+        c = s.cloth(W)
+        out = {}
+        for name in SWING:
+            p = (c @ np.linalg.inv(W['Hook' + name[4:]]).T)[:, :3]
+            p = p[(np.abs(p[:, 0]) < HALF) & (p[:, 1] < -ROPE) & (p[:, 1] > -LONG) & (np.abs(p[:, 2]) < 0.24)]
+            d, z = -p[:, 1], p[:, 2]
+            a = np.arccos(np.clip((OFF - s.MARGIN) / np.hypot(d, z), -1, 1)) - np.arctan2(d, z)
+            back = math.radians(-f[name]['r'][0])
+            out[name] = (math.degrees(a.max()), float((z * math.cos(back) - d * math.sin(back)).max() - OFF))
+        return out
+
+    def fix(s, anim, loop):
+        """The clip with its wares held clear."""
+        n = int(round(anim.length * FPS)) + 1
+        F = [anim.fn(k / FPS) for k in range(n)]
+        need = [s.need(f) for f in F]
+        deep = -1.0
+        for name in SWING:
+            lo = np.array([min(q[name][0], 60.0) for q in need])
+            pad = (lambda x: np.r_[x[-7:-1], x, x[1:7]]) if loop else (lambda x: np.r_[[x[0]] * 6, x, [x[-1]] * 6])
+            e = pad(lo)
+            e = np.array([e[max(0, k - 3):k + 4].max() for k in range(len(e))])                            # early, late and smooth
+            e = np.convolve(np.r_[[e[0]] * 3, e, [e[-1]] * 3], np.ones(7) / 7, 'valid')[6:-6]
+            for k, f in enumerate(F):
+                fwd = -f[name]['r'][0]
+                over = fwd - e[k]
+                f[name]['r'] = (-(e[k] + (over if over > 3 else 3 * math.exp((over - 3) / 3))), 0, f[name]['r'][2])   # swings freely, but never back past it
+        if loop:
+            print('  ', {w: (round(np.mean([-f[w]['r'][0] for f in F]), 1), round(np.mean([q[w][0] for q in need]), 1)) for w in SWING})
+        for k, f in enumerate(F):
+            got = s.need(f)
+            deep = max([deep] + [got[w][1] for w in SWING if f[w]['s'][0] > 0.3])
+        print('  %-8s wares hang %2.0f..%2.0f degrees forward, cloth %.1f mm from the nearest' % (
+            anim.name, min(-f[w]['r'][0] for f in F for w in SWING), max([0] + [-f[w]['r'][0] for f in F for w in SWING if f[w]['s'][0] > 0.3]), -deep * 1000))
+        return Anim(anim.name, anim.length, lambda t: F[min(int(round(t * FPS)), n - 1)], FPS)
 
 
 def clips():
@@ -366,19 +421,20 @@ def build():
             p = hinge(sd, i)
             joint('W%s%d' % (sn, i), p, 'W%s%d' % (sn, i - 1) if i else 'Chest')
             joint('H%s%d' % (sn, i), (p[0], HY, p[2]), 'W%s%d' % (sn, i))
-    root.add(Node('Robe', body(s, cave, JOINTS), skin=[nodes[n] for n in JOINTS]))
+    robe = body(s, cave, JOINTS)
+    root.add(Node('Robe', robe, skin=[nodes[n] for n in JOINTS]))
     nodes['Head'].add(Node('Face', moved(face_mirror(g, R, at), nodes['Head'].at)))
     for sn, sd in SIDES:
         h = hand('Hand' + sn, (sd * 0.98, 1.68, 0.36), (sd * 0.5, 0.35, 0.75), (sd * 0.3, 0.7, -0.6), sd, (52, 60, 66, 70), 1.3, 0.8, 0.8)
         nodes['W%s2' % sn].add(Node('Hand' + sn, moved(h, nodes['W%s2' % sn].at)))
     wares(g, s, nodes)
-    dress(g, nodes)
-    return root
+    dress(g, s, nodes)
+    return root, Clear(root, robe, [nodes[n] for n in JOINTS])
 
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else OUT
-    r = build()
-    J = write_glb(out, r, clips(), indexed=True, mip=True)
+    r, clear = build()
+    J = write_glb(out, r, [clear.fix(a, a.name in ('wrapped', 'idle')) for a in clips()], indexed=True, mip=True)
     tri = sum(J['accessors'][p['indices']]['count'] // 3 for m in J['meshes'] for p in m['primitives'] if J['materials'][p['material']]['name'] != 'outline')
     print(out, os.path.getsize(out) // 1024, 'KB,', tri, 'triangles,', len(J['meshes']), 'meshes,', sum(len(m['primitives']) for m in J['meshes']), 'surfaces')

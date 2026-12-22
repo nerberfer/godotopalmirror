@@ -2,11 +2,13 @@ extends Node3D
 class_name Merchant
 ## The mirror trader (Drayton, Dec 22 2026, picked from three designs): a hooded figure with a cracked opal mirror for a
 ## face. He turns up on some floors (every 2-3 floors) and waits wrapped in his cloak; as you come near he turns to you and
-## throws it open on the wares in its lining, and closes it when you leave. Press Interact (E) next to him to trade coins for
+## throws it open on the wares in its lining, which are what he is really selling, and closes it when you leave. Press Interact (E) next to him to trade coins for
 ## parts, potions and services. The stock is rolled once, so what you buy stays sold; press E again to reopen.
 ## The model and its clips come from tools/models/merchant_rig.py.
 
 const MODEL := preload("res://assets/models/props/merchant.glb")
+const WareModel := preload("res://scripts/World/ware_model.gd")
+const CORD_END := Vector3(0, -0.09, 0.045)     # where a ware hangs from its hook (merchant_rig.py: ROPE, OFF)
 const TALK_RANGE := 3.2       # was 1.8: too close (KAN-8)
 const GREET_RANGE := 7.5      # he opens his cloak when you're this near and he can see you...
 const LEAVE_RANGE := 10.5     # ...and wraps up again once you're this far
@@ -24,7 +26,8 @@ var _tag: ReadableLabel
 var _lantern: OmniLight3D
 var _face: OmniLight3D
 var _opal: Array[StandardMaterial3D] = []
-var _hung: Array[Node3D] = []        # the wares and what's on his belt, put away while the cloak covers them
+var _hung: Array[Node3D] = []        # the wares' cords and the lantern, put away while the cloak covers them
+var _wares := []                     # [offer, its model]
 var _t := 0.0
 var _turning := false
 
@@ -84,7 +87,7 @@ func _build_model() -> void:
 		if mi.name == Outline.NODE_NAME:
 			continue
 		var nm := String(mi.name)
-		if nm.begins_with("Ware") or nm.begins_with("Flask") or nm in ["Purse", "HipPurse", "Lantern"]:
+		if nm.begins_with("Ware") or nm == "Lantern":
 			_hung.append(mi)
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(i) as StandardMaterial3D
@@ -93,8 +96,28 @@ func _build_model() -> void:
 			mat = mat.duplicate()
 			mat.albedo_texture = EnemyModel._mipped(mat.albedo_texture)
 			mi.set_surface_override_material(i, mat)
-			if nm == "Face" and mat.resource_name.begins_with("m_opal"):
+			if nm in ["Face", "Brooch"] and mat.resource_name.begins_with("m_opal"):
 				_opal.append(mat)
+	_hang_stock(m)
+
+
+## What he is selling, one to a hook.
+func _hang_stock(m: Node3D) -> void:
+	for o in offers:
+		var hook := m.find_child("Ware%d" % _wares.size(), true, false)
+		var w: Node3D = WareModel.for_offer(o) if hook else null
+		if w == null:                                    # (reforging is a service)
+			continue
+		w.position = CORD_END
+		hook.add_child(w)
+		_wares.append([o, w])
+	Game.coins_changed.connect(func(_n): _show_stock.call_deferred())
+
+
+## What you've bought is gone from its hook.
+func _show_stock() -> void:
+	for w in _wares:
+		w[1].visible = offers.any(func(o): return is_same(o, w[0]))
 
 
 func _light(col: Color, energy: float, reach: float, at: Vector3) -> OmniLight3D:
