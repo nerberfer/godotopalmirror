@@ -7,7 +7,7 @@ class_name AbDive
 ##          out of its path to counter. Running into it (a dash or slide through it included)
 ##          always hurts (Drayton, Dec 20 2026: a slide into the dive dodged it). Walking clear
 ##          gives no counter.
-##   SKID:  it overshoots and skids along low, at chest height, for SKID_TIME: open to a string
+##   SKID:  it overshoots and ploughs to a stop low, at chest height (clip "crash", then dazed in "stunned"), for SKID_TIME: open to a string
 ##          (hops across the pack count as one string). A counter's free hold keeps it there.
 ##   RISE:  climbs back up to rejoin the swarm.
 ## The pack takes turns (Enemy.takes_turns): only one scarab winds up or dives at a time.
@@ -28,6 +28,8 @@ var _hit := false
 var _launch_pos := Vector3.ZERO
 var _hover := 0.0
 var _skid_v := Vector3.ZERO
+var _crashing := false
+const CRASH := 0.6               # s of the crash clip (scarab_rig.py) before it hangs there dazed
 
 
 func _init() -> void:
@@ -64,11 +66,14 @@ func process(delta: float):
 			if _t <= 0.0 or (enemy.get_slide_collision_count() > 0 and _t < dive_time - 0.1):
 				_skid()
 		Phase.SKID:
+			if _crashing and _t <= skid_time - CRASH:
+				_crashing = false
+				enemy.play_anim("stunned", 1.0, true)
 			if _t <= 0.0:
 				_phase = Phase.RISE
 				_t = 0.6
 				enemy.hover_height = _hover
-				enemy.play_anim("fly", 1.0)
+				enemy.play_anim("rise", 1.0, true)
 		Phase.RISE:
 			if _t <= 0.0:
 				finish()
@@ -97,6 +102,7 @@ func _launch() -> void:
 	enemy.unstoppable = true
 	enemy.velocity = _dir * dive_speed
 	enemy.play_anim("dive", 1.0, true)
+	Sfx.play_at("scarab_ram", _launch_pos)
 
 ## Award a miss only once the dive reaches the old position and will pass clear. "Reaches" is judged
 ## with the same swept hit shape as the contact check and strike_in (the front of the hit sphere,
@@ -132,7 +138,9 @@ func _skid() -> void:
 	enemy.hover_height = skid_height
 	enemy.reset_hover_base()                               # dove off a ledge: skid and rise over this floor
 	_skid_v = Vector3(_dir.x, 0.0, _dir.z) * 3.0          # a short slide: it stays in reach
-	enemy.play_anim("stunned", 1.0, true)
+	_crashing = true
+	enemy.play_anim("crash", 1.0, true)
+	Sfx.play_at("scarab_crash", enemy.center())
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.7)
 
 func exit():
