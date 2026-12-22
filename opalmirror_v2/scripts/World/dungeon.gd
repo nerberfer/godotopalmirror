@@ -1367,12 +1367,14 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		_spawn_batch.clear()
 	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
 	_spawn_batch.append(spot)
-	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["opalbuster" if kind == "dummy" else kind]
+	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["sentry" if kind == "dummy" else kind]
 	var e: Enemy = scene.instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if kind == "dummy":
+		e.walk_speed = 1.5                 # a Sentry is rooted: let it be knocked about and slide back
+		e.knockback_resist = 0.0
 		e.make_dummy()
 	if not traits.is_empty():
 		e.make_elite(traits)

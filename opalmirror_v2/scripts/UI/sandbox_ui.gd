@@ -16,9 +16,10 @@ const C_CHIP := Color(0.12, 0.1, 0.18)
 const C_CHIP_ON := Color(0.18, 0.32, 0.38)
 const C_BORDER := Color(0.3, 0.28, 0.4)
 const PANEL_SIZE := Vector2(464, 262)
-const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
-		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
+## In floor order (LevelTheme.ROUTE), a row of three per environment; the bosses too, among themselves.
+const ENEMIES := [["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
 		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
+		["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["geodeback_boss", "Elder Geodeback (boss)"], ["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
@@ -31,7 +32,7 @@ const ENEMY_DESC := {
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted thorn hydra. Up close its two vines whip low (jump) and high (slide), either first, out to 7 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
-	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
+	"dummy": "A Sand Sentry that never attacks and can't die. It takes knockback and pulls, then slides back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }
 
@@ -540,7 +541,7 @@ func _build_weapon() -> void:
 
 func _build_enemies() -> void:
 	var r: VBoxContainer = _pages["Enemies"]
-	# one row per environment (ENEMIES is listed three per environment), then the bosses
+	# one row per environment, in floor order, then the bosses
 	var types := GridContainer.new()
 	types.columns = 3
 	types.add_theme_constant_override("h_separation", 2)
