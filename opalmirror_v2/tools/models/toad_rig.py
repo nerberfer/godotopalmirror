@@ -9,14 +9,14 @@ Writes toad_leaper.glb (default: assets/models/enemies/). Faces +Z, origin on th
       ThighR > ShinR > FootR (and L)      solved so a planted foot stays planted
       Chest
         Throat               the sac: it fills for a croak and lags like the belly
-        Caps*, Tufts*        the mushrooms sway after the body, a clump at a time; the moss hangs from it
+        Caps*, Tufts*        the stalks sway after the body, a clump at a time; the moss hangs from it
         Head > Jaw           the jaw is sculpted JAW_REST degrees open and turned shut by the clips
-             > EyeR, EyeL    they sink into the head when it blinks or gulps, as a toad's do
+             > EyeR, EyeL    (the left is a hole full of fungus, no ball) they sink into the head when it blinks or gulps, as a toad's do
         ArmR > ForeR > HandR (and L)
 
 Clips (game names in brackets): idle, walk, tongue [tongue] strike 1.0, hop_windup [charge_windup] leaves the ground 1.0,
 hop_air [charge], land [land], swipe [swipe] strike 1.2, stunned, die (bursts at 2.5). Drayton, Dec 18 2026: the tongue's
-wind-up is only the toad stopping and opening its mouth, and the mouth stays shut unless it makes a noise or uses it.
+wind-up is only the toad stopping and opening its mouth. His jaw hangs a little open even at rest (HANG).
 He rests with his belly on the floor, so he has no height to crouch from: the belly flattens as he sinks (`grounded`), and
 the wind-ups read by what they lift: the front for the tongue, the throat for the hop, one arm for the swipe.
 """
@@ -47,6 +47,8 @@ PARENT = {'Hips': 'Body', 'Belly': 'Body', 'Chest': 'Body', 'Head': 'Chest', 'Th
 REST = {'body': (0, 0, 0), 'body_r': (0, 0, 0), 'chest': (0, 0, 0), 'head': (0, 0, 0), 'jaw': 1.0, 'throat': 0.0, 'belly': 0.0,
         'eyes': 0.0, 'bloat': 0.0, 'hand_r': (0, 0, 0), 'hand_l': (0, 0, 0), 'grip_r': 1.0, 'grip_l': 1.0,
         'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0), 'heel_r': 0.0, 'heel_l': 0.0}
+HANG = 13.0                   # degrees the jaw hangs open at 'jaw' 0: too many teeth to shut it on
+SAC = 0.5                     # there is little sac left to fill
 # overlap: the hips start a move, the chest follows, then the head, and the loose parts come last
 LAG = {'body': -0.03, 'body_r': -0.03, 'chest': 0.0, 'hand_r': 0.02, 'hand_l': 0.045, 'head': 0.045, 'jaw': 0.05, 'throat': 0.07,
        'belly': 0.07, 'eyes': 0.03}
@@ -144,10 +146,9 @@ def pose(**over):
     out['Body'] = {'T': Tb, 'Q': mat_to_quat(Rb), 's': (bl,) * 3}
     out['Chest'] = {'Q': mat_to_quat(rot(q['chest']))}
     out['Head'] = {'Q': mat_to_quat(rot(q['head']))}
-    j = num('jaw')
-    j -= 4.5 * max(0.0, 1 - j / 12)                                # the lips meet, corners and all, when he is quiet
+    j = HANG + (1 - HANG / 45) * num('jaw')
     out['Jaw'] = {'Q': mat_to_quat(rot((j - tb.JAW_REST - 3.5, 0, 0)))}
-    f = num('throat')
+    f = SAC * num('throat')
     out['Throat'] = {'T': J['Throat'] - J['Chest'] + np.array((0, 0.02, 0.07)) * f, 's': (1 + 0.22 * f, 1 + 0.2 * f, 1 + 0.42 * f)}
     f = num('belly')
     out['Belly'] = {'T': J['Belly'] - J['Hips'], 's': tuple(belly_size(f, press))}
@@ -428,7 +429,8 @@ def build():
     for b, m in tb.beard(s, 0.01):
         node[b].add(Node(m.name, m))
     for side in 'RL':
-        node['Head'].add(Node('Eye' + side, tb.eye(0.0), t=J_EYE[side] - J['Head'], r=(0, 20 * SIGN[side], 0)))
+        ball = tb.eye(0.0) if side == 'R' else None                # the fungus has had the other one
+        node['Head'].add(Node('Eye' + side, ball, t=J_EYE[side] - J['Head'], r=(0, 20 * SIGN[side], 0)))
     return root
 
 
