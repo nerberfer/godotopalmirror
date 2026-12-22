@@ -1,6 +1,5 @@
 # The signs carved into Sandstone's monuments: small ones for lines of writing and big emblems, all drawn as flat
-# outlines (shapely). Each function returns (cut, inlay): what is cut into the stone, and the part of that cut which
-# holds a piece of opal (or None). Signs fit -1..1 both ways; emblems say their own size.
+# outlines (shapely): what is cut into the stone. Signs fit -1..1 both ways; emblems about -1.6..1.6 by -1.5..1.5.
 #   python3 glyphs.py <out.png>     draws them all, to look at before carving
 import math
 from shapely.geometry import LineString, Polygon, Point, box
@@ -52,7 +51,22 @@ def turned(g, deg, x=0, y=0):
 
 
 def put(sign, x, y, s, deg=0):
-    return tuple(None if g is None else affinity.translate(affinity.rotate(affinity.scale(g, s, s, origin=(0, 0)), deg, origin=(0, 0)), x, y) for g in sign)
+    return affinity.translate(affinity.rotate(affinity.scale(sign, s, s, origin=(0, 0)), deg, origin=(0, 0)), x, y)
+
+
+def worn(g, rr, share, size=0.4):
+    """Rubbed away in patches: about `share` of the area it covers is gone, in blots `size` across."""
+    x0, y0, x1, y1 = g.bounds
+    n = int(share * (x1 - x0) * (y1 - y0) / (size * size * 0.8))
+    blots = []
+    for _ in range(n):
+        x, y, r = rr.uniform(x0, x1), rr.uniform(y0, y1), size * rr.uniform(0.3, 0.8)
+        blots.append(Polygon([(x + math.cos(math.tau * k / 9) * r * rr.uniform(0.6, 1.3), y + math.sin(math.tau * k / 9) * r * rr.uniform(0.6, 1.3)) for k in range(9)]).buffer(0))
+    return g.difference(unary_union(blots)) if blots else g
+
+
+def outline(g, w):
+    return g.difference(g.buffer(-w, join_style='mitre'))
 
 
 # ---------------- the signs ----------------
@@ -62,14 +76,20 @@ def gem(x, y, a, b):
     return Polygon([(x, y + b), (x + a, y + b * 0.42), (x + a, y - b * 0.42), (x, y - b), (x - a, y - b * 0.42), (x - a, y + b * 0.42)])
 
 
+def cut_gem(x, y, a, b, w):
+    """The same drawn in lines: its edge, its table, and the facets between."""
+    table = gem(x, y, a * 0.45, b * 0.5)
+    facets = [ln([p, q], w * 0.35) for p, q in zip(gem(x, y, a * 0.9, b * 0.9).exterior.coords, table.exterior.coords)]
+    return unary_union([outline(gem(x, y, a, b), w), outline(table, w * 0.7)] + facets)
+
+
 def s_opal():
-    g = gem(0, 0, 0.36, 0.62)
-    return unary_union([g, gem(0, 0, 0.62, 0.98).difference(gem(0, 0, 0.5, 0.82))]), g
+    return cut_gem(0, 0, 0.62, 0.98, 0.09)
 
 
 def s_sun():
     rays = [Polygon([(-0.1, 0.62), (0.1, 0.62), (0, 1.0)]) if k % 2 == 0 else box(-0.045, 0.62, 0.045, 0.86) for k in range(12)]
-    return unary_union([disc(0, 0, 0.34), ring(0, 0, 0.5, 0.05)] + [turned(r, 30 * k) for k, r in enumerate(rays)]), None
+    return unary_union([disc(0, 0, 0.34), ring(0, 0, 0.5, 0.05)] + [turned(r, 30 * k) for k, r in enumerate(rays)])
 
 
 def almond(a, b, n=9):
@@ -82,7 +102,7 @@ def s_eye():
     brow = taper(curve((-0.95, 0.42), (-0.5, 0.86), (0.4, 0.88), (0.98, 0.5)), 0.05, 0.1)
     tail = taper(curve((0.12, -0.3), (0.2, -0.6), (0.5, -0.85), (0.86, -0.62), 9), 0.09, 0.03)
     tear = taper([(-0.3, -0.28), (-0.34, -0.6), (-0.42, -0.92)], 0.1, 0.03)
-    return unary_union([lid, brow, tail, tear, disc(0, 0.02, 0.2, 12)]), None
+    return unary_union([lid, brow, tail, tear, disc(0, 0.02, 0.2, 12)])
 
 
 def s_dunes():
@@ -94,7 +114,7 @@ def s_dunes():
             x = x0 + j * 0.667
             pts += curve((x, y - 0.14), (x + 0.3, y - 0.12), (x + 0.42, y + 0.1), (x + 0.5, y + 0.2), 4)[(1 if j else 0):] + [(x + 0.667, y - 0.14)]
         out.append(ln(pts, 0.06))
-    return unary_union(out), None
+    return unary_union(out)
 
 
 def scarab(detail=1.0):
@@ -110,7 +130,7 @@ def scarab(detail=1.0):
 
 
 def s_scarab():
-    return scarab(), None
+    return scarab()
 
 
 def spiral(r0, r1, turns, a0, n=30):
@@ -128,42 +148,42 @@ def s_worm():
         gaps.append(ln([(x + nx * 0.34, y + ny * 0.34), (x - nx * 0.34, y - ny * 0.34)], 0.035))
     jaw = [taper(curve((0.2 + sd * 0.08, 0.06), (0.2 + sd * 0.42, 0.0), (0.2 + sd * 0.42, -0.36), (0.2 + sd * 0.1, -0.44), 7), 0.1, 0.02) for sd in (-1, 1)]
     sand = ln([(-1.0, -0.78), (-0.6, -0.68), (-0.2, -0.8), (0.2, -0.68), (0.6, -0.8), (0.98, -0.7)], 0.055)
-    return unary_union([body.difference(unary_union(gaps)), sand] + jaw), None
+    return unary_union([body.difference(unary_union(gaps)), sand] + jaw)
 
 
 def s_mirror():
-    glass = oval(0, 0.36, 0.3, 0.42, 18)
+    crack = ln([(-0.3, 0.62), (-0.04, 0.42), (0.02, 0.2), (0.24, 0.06)], 0.035)
     rim = oval(0, 0.36, 0.52, 0.64, 22).difference(oval(0, 0.36, 0.41, 0.53, 22))
-    return unary_union([glass, rim, box(-0.07, -1.0, 0.07, -0.34), box(-0.3, -0.52, 0.3, -0.42), box(-0.17, -1.0, 0.17, -0.88)]), glass
+    return unary_union([crack, rim, box(-0.07, -1.0, 0.07, -0.34), box(-0.3, -0.52, 0.3, -0.42), box(-0.17, -1.0, 0.17, -0.88)])
 
 
 def s_gate():
     def arch(a, h):
         return Polygon([(-a, -0.95)] + [(-a * math.cos(math.pi * k / 10), h + a * math.sin(math.pi * k / 10)) for k in range(11)] + [(a, -0.95)])
-    return unary_union([arch(0.72, 0.2).difference(arch(0.56, 0.2)), arch(0.36, 0.0), box(-0.95, -0.95, -0.6, -0.8), box(0.6, -0.95, 0.95, -0.8)]), None
+    return unary_union([arch(0.72, 0.2).difference(arch(0.56, 0.2)), arch(0.36, 0.0), box(-0.95, -0.95, -0.6, -0.8), box(0.6, -0.95, 0.95, -0.8)])
 
 
 def s_blade():
     edge = curve((-0.12, 0.05), (-0.62, 0.35), (-0.4, 0.98), (0.42, 0.92), 9)
     back = curve((0.42, 0.92), (0.0, 0.7), (0.02, 0.4), (0.12, 0.05), 9)
-    return unary_union([Polygon(edge + back[1:]), box(-0.24, -0.1, 0.24, 0.0), box(-0.07, -0.85, 0.07, -0.16), disc(0, -0.88, 0.13, 10)]), None
+    return unary_union([Polygon(edge + back[1:]), box(-0.24, -0.1, 0.24, 0.0), box(-0.07, -0.85, 0.07, -0.16), disc(0, -0.88, 0.13, 10)])
 
 
 def s_moon():
-    return unary_union([disc(0, 0.0, 0.72, 26).difference(disc(0.0, 0.3, 0.62, 24)), disc(0, 0.42, 0.2, 12)]), None
+    return unary_union([disc(0, 0.0, 0.72, 26).difference(disc(0.0, 0.3, 0.62, 24)), disc(0, 0.42, 0.2, 12)])
 
 
 def s_jar():
     body = Polygon(curve((-0.2, 0.42), (-0.85, 0.2), (-0.55, -0.7), (-0.2, -0.9), 9) + [(x, y) for x, y in curve((0.2, -0.9), (0.55, -0.7), (0.85, 0.2), (0.2, 0.42), 9)])
     return unary_union([body.difference(box(-1, 0.02, 1, 0.1)).difference(box(-1, -0.22, 1, -0.16)), box(-0.32, 0.54, 0.32, 0.68),
-                        both(ln(curve((0.2, 0.74), (0.24, 0.9), (0.1, 0.95), (0.0, 1.0), 4), 0.045))]), None
+                        both(ln(curve((0.2, 0.74), (0.24, 0.9), (0.1, 0.95), (0.0, 1.0), 4), 0.045))])
 
 
 def s_sentry():
     """A Sand Sentry: stacked stones, a slit of an eye, sand at its foot."""
     return unary_union([Polygon([(-0.34, 0.95), (0.3, 0.98), (0.42, 0.55), (-0.4, 0.5)]).difference(box(-0.2, 0.68, 0.24, 0.77)),
                         Polygon([(-0.5, 0.4), (0.52, 0.45), (0.46, -0.05), (-0.42, -0.02)]), Polygon([(-0.36, -0.12), (0.4, -0.15), (0.6, -0.6), (-0.58, -0.6)]),
-                        ln([(-0.95, -0.82), (-0.45, -0.7), (0.0, -0.84), (0.45, -0.7), (0.95, -0.82)], 0.05)]), None
+                        ln([(-0.95, -0.82), (-0.45, -0.7), (0.0, -0.84), (0.45, -0.7), (0.95, -0.82)], 0.05)])
 
 
 SIGNS = {'opal': s_opal, 'sun': s_sun, 'eye': s_eye, 'dunes': s_dunes, 'scarab': s_scarab, 'worm': s_worm, 'mirror': s_mirror,
@@ -186,14 +206,12 @@ def e_queen():
     lead = affinity.translate(taper([(math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r) for a, r in ((52, 0.42), (50, 0.8), (47, 1.2), (45, 1.6), (39, 1.86))], 0.05, 0.08), 0, -0.32)
     bug = affinity.translate(affinity.scale(scarab(), 0.72, 0.8, origin=(0, 0)), 0, -0.42)
     wings = both(unary_union(wing + [lead])).difference(bug.buffer(0.07, quad_segs=2)).difference(oval(0, -0.4, 0.42, 0.62, 16))
-    stone = gem(0, 0.92, 0.26, 0.4)
-    halo = gem(0, 0.92, 0.46, 0.66).difference(gem(0, 0.92, 0.37, 0.545))
-    return unary_union([wings, bug, stone, halo.difference(bug.buffer(0.05))]), stone
+    return unary_union([wings, bug, cut_gem(0, 0.92, 0.46, 0.66, 0.08).difference(bug.buffer(0.05))])
 
 
 def e_eye():
     """The Sentry's eye with the sun behind it."""
-    iris = disc(0, 0.06, 0.24, 16)
+    iris = disc(0, 0.06, 0.16, 12)
     lid = almond(1.18, 0.66, 13).difference(almond(1.0, 0.5, 13))
     ball = ring(0, 0.06, 0.4, 0.05, 20)
     rays = []
@@ -205,7 +223,7 @@ def e_eye():
     tail = taper(curve((0.22, -0.5), (0.3, -0.95), (0.75, -1.3), (1.2, -0.95), 12), 0.11, 0.03)
     curl = taper(curve((1.2, -0.95), (1.32, -0.8), (1.12, -0.66), (1.02, -0.8), 6), 0.035, 0.03)
     tear = taper([(-0.35, -0.52), (-0.4, -0.95), (-0.52, -1.45)], 0.14, 0.03)
-    return unary_union([lid, ball, iris] + rays + [tail, curl, tear]), iris
+    return unary_union([lid, ball, iris] + rays + [tail, curl, tear])
 
 
 def e_mirror():
@@ -213,13 +231,12 @@ def e_mirror():
     glass = oval(0, 0.42, 0.52, 0.76, 24)
     cracks = unary_union([ln(p, 0.03) for p in ([(0.08, 0.5), (0.3, 0.72), (0.34, 1.0), (0.5, 1.2)], [(0.08, 0.5), (-0.2, 0.66), (-0.3, 0.98), (-0.6, 1.1)],
                                                  [(0.08, 0.5), (0.02, 0.16), (0.2, -0.1), (0.16, -0.4)], [(0.08, 0.5), (0.36, 0.42), (0.7, 0.36)], [(0.02, 0.16), (-0.3, 0.06), (-0.6, 0.1)])])
-    glass = glass.difference(cracks)
     rim = oval(0, 0.42, 0.74, 0.98, 28).difference(oval(0, 0.42, 0.61, 0.85, 28))
     beads = [disc(math.cos(a) * 0.9, 0.42 + math.sin(a) * 1.14, 0.06, 8) for a in (math.tau * k / 18 for k in range(18)) if math.sin(a) > -0.8]
     foot = unary_union([Polygon([(-0.12, -0.62), (0.12, -0.62), (0.2, -1.05), (-0.2, -1.05)]), box(-0.55, -1.22, 0.55, -1.12), box(-0.8, -1.42, 0.8, -1.29)])
     arms = both(taper(curve((0.22, -0.9), (0.9, -0.95), (1.25, -0.4), (1.1, 0.2), 12), 0.07, 0.05))
     hand = both(unary_union([taper([(1.1, 0.2), (1.1 + dx, 0.2 + dy)], 0.05, 0.02) for dx, dy in ((-0.1, 0.34), (0.08, 0.38), (0.24, 0.3))]))
-    return unary_union([glass, rim] + beads + [foot, arms.difference(foot.buffer(0.05)), hand]), glass
+    return unary_union([cracks.intersection(glass), rim] + beads + [foot, arms.difference(foot.buffer(0.05)), hand])
 
 
 def e_worm():
@@ -241,9 +258,9 @@ def e_worm():
         jaw.append(taper(hook, 0.12, 0.02))
         jaw += [Polygon([(u, v * sd), (u + 0.12, v * sd), (u + 0.08, (v - 0.14) * sd)]) for u, v in ((0.2, 0.24), (0.36, 0.28))]
     jaw = affinity.translate(turned(unary_union(jaw), math.degrees(a)), x + math.cos(a) * 0.07, y + math.sin(a) * 0.07)
-    stone = gem(0.02, 0.02, 0.2, 0.32)
+    stone = cut_gem(0.02, 0.02, 0.24, 0.36, 0.055)
     sand = [ln(p, 0.05) for p in ([(-1.6 + 0.4 * k, -1.42 + (0.07 if k % 2 else -0.07)) for k in range(9)],)]
-    return unary_union([body, jaw, stone] + sand), stone
+    return unary_union([body, jaw, stone] + sand)
 
 
 EMBLEMS = [e_queen, e_eye, e_mirror, e_worm]
@@ -255,13 +272,10 @@ if __name__ == '__main__':
     S = 150
     im = Image.new('RGB', (S * 12, S * 2 + 560), (205, 150, 96)); d = ImageDraw.Draw(im)
     def draw(sign, cx, cy, s):
-        for g, col in ((sign[0], (92, 58, 38)), (sign[1], (120, 215, 235))):
-            if g is None:
-                continue
-            for p in getattr(g, 'geoms', [g]):
-                d.polygon([(cx + x * s, cy - y * s) for x, y in p.exterior.coords], fill=col)
-                for h in p.interiors:
-                    d.polygon([(cx + x * s, cy - y * s) for x, y in h.coords], fill=(205, 150, 96))
+        for p in sorted(getattr(sign, 'geoms', [sign]), key=lambda p: -Polygon(p.exterior).area):
+            d.polygon([(cx + x * s, cy - y * s) for x, y in p.exterior.coords], fill=(92, 58, 38))
+            for h in p.interiors:
+                d.polygon([(cx + x * s, cy - y * s) for x, y in h.coords], fill=(205, 150, 96))
     for k, fn in enumerate(SIGNS.values()):
         draw(fn(), S * 2 * (k % 6) + S, S * (k // 6) + S // 2, 62)
     for k, fn in enumerate(EMBLEMS):

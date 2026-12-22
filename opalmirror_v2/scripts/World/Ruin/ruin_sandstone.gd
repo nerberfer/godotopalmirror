@@ -18,6 +18,9 @@ const HANG_R := 10.0             # the dune bowl's platforms: from the middle, h
 const HANG_TURN := 0.35          # their tops over the fight (the rim is at RISE)
 const HANG_LOW := 3.6
 const HANG_HIGH := 5.1
+const HANG_RING := 5.0          # over a platform, where its four chains come together
+const SIGNS := ["opal", "sun", "eye", "dunes", "scarab", "worm", "mirror", "gate", "blade", "moon", "jar", "sentry"]
+const EMBLEMS := ["queen", "eye", "mirror", "worm"]
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
 const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
@@ -92,7 +95,8 @@ static func _dune_bowl(b: RuinBuilder, s: Dictionary) -> void:
 ## Platforms on chains over the slope: two pairs, across the room from each other. The low one of a pair is a jump from
 ## the rim or a pull-up from the slope, the high one a jump from the low one. From pair to pair is further than any
 ## jump, so you come down into the bowl on the way (Drayton: "spread out enough to force interaction with the bowl
-## below"). The chest hangs on one of the high ones. Loose chains and broken platforms hang round them.
+## below"). The chest hangs on one of the high ones. Nothing else hangs there but the fires (Drayton: "way
+## too much on the ceiling now. just some platforms and hanging lights will be fine").
 ## Returns the direction across the pairs, where the fires go.
 static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring: float, rise: float) -> Vector3:
 	var c: Vector3 = s.center
@@ -126,33 +130,7 @@ static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring:
 			if has_chest:
 				b.chest_spots[b._group] = top
 	s["platforms"] = tops
-	# what else hangs up there, high over everyone's head
-	var hung: Array = tops.map(func(t): return [_xz(t), 2.6])
-	var axis := Vector3(cos(turn + PI * 0.5), 0, sin(turn + PI * 0.5))
-	for sd: float in [-6.0, 6.0]:
-		hung.append([_xz(c + axis * sd), 1.6])
-	for k in 13:
-		for tries in 12:
-			var a := w.randf() * TAU
-			var wreck := k < 3
-			var o := Vector3(cos(a), 0, sin(a)) * (w.randf_range(2.0, 8.0) if wreck else w.randf_range(1.0, 14.0))
-			var room := 1.9 if wreck else 0.5
-			if hung.any(func(h): return _xz(c + o).distance_to(h[0]) < float(h[1]) + room):
-				continue
-			hung.append([_xz(c + o), room])
-			var at := c + o + Vector3.UP * _vault_y(s, o, up, spring, rise)
-			var long := w.randi_range(1, 2) if wreck else w.randi_range(1, 4)
-			b._kit_iron("brazier_anchor", Transform3D(Basis(), at))
-			for m in long:
-				b._kit_iron("brazier_chain", Transform3D(Basis(), at + Vector3.DOWN * (0.42 + m)))
-			if wreck:                                  # a platform whose other chains gave way, on its edge
-				var eye := Vector3(cos(PI * 0.25), 0, -sin(PI * 0.25)) * (HangingPlatform.RADIUS + 0.1) + Vector3.UP * 0.1
-				var lie := Basis(Vector3.UP, w.randf() * TAU) * Basis(Vector3.RIGHT, w.randf_range(-0.2, 0.2)) * Basis(Quaternion(eye.normalized(), Vector3.UP))
-				var xf := Transform3D(lie, at + Vector3.DOWN * (0.42 + long + 0.1) - lie * eye)
-				b._kit_iron("hang_frame", xf)
-				b._kit_of("hang_slab_broken", xf, "MONOLITH")
-			break
-	return axis
+	return Vector3(cos(turn + PI * 0.5), 0, sin(turn + PI * 0.5))
 
 
 static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, spring: float, rise: float, still: bool) -> void:
@@ -166,16 +144,24 @@ static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, 
 	p.chains.top_level = true
 	p.chains.position = top
 	p.add_child(p.chains)
+	# four chains up to a ring well over your head, and one from there to the vault
 	var links: Array = []
+	var ring := Vector3.UP * HANG_RING
 	for k in 4:
 		var a := turn + TAU * (k + 0.5) / 4.0
-		var o := Vector3(cos(a), 0, -sin(a)) * (HangingPlatform.RADIUS + 0.1)
-		var roof := c.y + _vault_y(s, top + o - Vector3(c.x, top.y, c.z), float(s.door_up), spring, rise)
-		b._kit_iron("brazier_anchor", Transform3D(Basis(), Vector3(top.x + o.x, roof, top.z + o.z)))
-		var y := 0.2
-		while top.y + y < roof - 0.1:                       # whole metres of chain, up from the eye into the vault
-			y += 1.0
-			links.append(Transform3D(Basis(Vector3.UP, -a), o + Vector3.UP * y))
+		var eye := Vector3(cos(a), 0, -sin(a)) * (HangingPlatform.RADIUS + 0.1) + Vector3.UP * 0.2
+		var up := (ring - eye).normalized()
+		var side := up.cross(Vector3(-sin(a), 0, -cos(a))).normalized()
+		var n := roundi(eye.distance_to(ring))
+		var step := eye.distance_to(ring) / n
+		for m in n:
+			links.append(Transform3D(Basis(side, up, side.cross(up)).scaled_local(Vector3(1, step, 1)), eye + up * step * (m + 1)))
+	var roof := _vault_y(s, top - Vector3(c.x, top.y, c.z), float(s.door_up), spring, rise)
+	b._kit_iron("brazier_anchor", Transform3D(Basis(), Vector3(top.x, c.y + roof, top.z)))
+	var y := HANG_RING
+	while top.y + y < c.y + roof - 0.1:                     # whole metres of chain, up into the vault
+		y += 1.0
+		links.append(Transform3D(Basis(), Vector3.UP * y))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = b._mesh("brazier_chain")
@@ -377,7 +363,6 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 ## A carved stone in the dark rock the obelisk was cut from.
 static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
 	b._kit_of(piece, xf, "MONOLITH")
-	b._kit_of(piece + "_opal", xf, "OPAL")          # the opals set in its carving
 	var faces: PackedVector3Array = b._faces[piece]
 	var points := {}                                # its outermost corners are enough to stand on and kick off
 	for i in 160:
@@ -436,7 +421,11 @@ static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw:
 		var a := -half + (k + 0.5) * 2.0 * half / 9.0
 		var turn := side * Basis(Vector3.RIGHT, -a)
 		var mid: Vector3 = at.call(MID + sin(a) * (rad + RING * 0.5), cy + cos(a) * (rad + RING * 0.5), 0.0)
-		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(turn, mid), Vector3(hw * 2.0 + w.randf_range(0.1, 0.22), RING, 2.0 * rad * half / 9.0 * 1.1)))
+		var stone := Vector3(hw * 2.0 + w.randf_range(0.1, 0.22), RING, 2.0 * rad * half / 9.0 * 1.1)
+		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(turn, mid), stone))
+		if k % 2 == 0:                                       # a small sign on every other one
+			for sd: float in [-1.0, 1.0]:
+				b.rune(mid + x * sd * stone.x * 0.5, x * sd, turn.y, 0.27, "rune_" + String(SIGNS[(k * 5 + int(sd) + 1) % SIGNS.size()]))
 	# both walls, from the stair to the break, with the arch cut out of them
 	var ragged := [[0.0, 3.55], [0.55, 3.4], [0.6, 3.75], [1.25, 3.65], [1.3, 3.3], [1.9, 3.45], [1.95, 3.8], [2.45, 3.6], [2.5, 3.35], [RISE, 3.5]]
 	var ends: Array = []
@@ -490,6 +479,61 @@ static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw:
 		b._kit("balustrade", Transform3D(Basis(o, Vector3.UP, o.cross(Vector3.UP)), at.call(7.4, RISE, sd * (hw - 0.24))))
 		if w.randf() < 0.5:
 			b._kit("balustrade", Transform3D(Basis(o, Vector3.UP, o.cross(Vector3.UP)), at.call(5.4, RISE, sd * (hw - 0.24))))
+
+
+# ---------------- carved signs ----------------
+
+## The obelisk's signs, small and worn, here and there in every Sandstone room that isn't a cave (Drayton, Dec 22 2026:
+## "working these runes more into the other rooms as well though in a subtle way"): a column of three beside some
+## doorways, and in Sandstone's own rooms a line on some of the walls and a few on what stands in them. Its own chance,
+## so floors keep their layout.
+static func carve_signs(b: RuinBuilder, s: Dictionary) -> void:
+	if s.kind == "cavern":
+		return
+	var w := RandomNumberGenerator.new()
+	w.seed = hash([b.g.rng.seed, b._group, "signs"])
+	var bag: Array = []                             # (all of them before one comes round again)
+	var pick := func() -> String:
+		if bag.is_empty():
+			bag.append_array(SIGNS)
+		return "rune_" + String(bag.pop_at(w.randi() % bag.size()))
+	for d in s.doors:
+		var t: Vector3 = Vector3(d.normal).cross(Vector3.UP).normalized()
+		var sd := 1.0 if w.randf() < 0.5 else -1.0
+		if w.randf() < 0.7:
+			for k in 3:
+				b.rune(d.pos + t * sd * 2.62 + Vector3.UP * (2.5 - k * 0.56), -d.normal, Vector3.UP, 0.4, pick.call())
+	if not RuinGraph.BIOME_ROOMS.sandstone.has(s.kind):
+		return
+	var c: Vector3 = s.center
+	var poly: PackedVector2Array = s.poly
+	var emblems := EMBLEMS.duplicate()              # (each at most once in a room)
+	for k in poly.size():
+		var p := poly[k]
+		var q := poly[(k + 1) % poly.size()]
+		var way := (q - p).normalized()
+		var mid := (p + q) * 0.5
+		if p.distance_to(q) < 4.5 or w.randf() > 0.4 or s.doors.any(func(d): return _xz(d.pos).distance_to(mid) < 5.0):
+			continue
+		var out := Vector2(way.y, -way.x)
+		if Geometry2D.is_point_in_polygon(mid - out, poly):
+			out = -out
+		if not Geometry2D.is_point_in_polygon(mid + out, poly):
+			continue
+		var on := _v(mid, c.y + float(s.get("door_up", 0.0)) + 2.3)
+		var along := Vector3.UP.cross(_v(out, 0.0))
+		var emblem := w.randf() < 0.35 and not emblems.is_empty()
+		if emblem:
+			b.rune(on, _v(out, 0.0), Vector3.UP, 1.3, "emblem_" + String(emblems.pop_at(w.randi() % emblems.size())))
+		for m in [-2, -1, 1, 2] if emblem else [-2, -1, 0, 1, 2]:
+			b.rune(on + along * (m * 0.62 + (signf(m) * 0.45 if emblem else 0.0)), _v(out, 0.0), Vector3.UP, 0.42, pick.call())
+	if s.kind == "island":                          # on the drum's stones, and let into the paving round its top
+		for k in 14:
+			var o := Vector3.RIGHT.rotated(Vector3.UP, TAU * (k + w.randf()) / 14.0)
+			b.rune(c + o * (ISLAND + 0.05) + Vector3.DOWN * (float(s.moat) - 0.5 - (float(s.moat) - 0.86) * (0.25 if w.randf() < 0.5 else 0.75)), o, Vector3.UP, 0.5, pick.call())
+		for k in 18:
+			var o := Vector3.RIGHT.rotated(Vector3.UP, TAU * (k + w.randf() * 0.5) / 18.0)
+			b.rune(c + o * 4.6, Vector3.UP, o, 0.42, pick.call())
 
 
 # ---------------- fallen arches ----------------

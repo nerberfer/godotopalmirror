@@ -158,6 +158,8 @@ func build() -> void:
 		if String(theme.get("id", "")) == "sandstone":
 			RuinSandstone.lone_arch(self, s)     # (a fallen arch to slide under, in the shared rooms too)
 		_doorways(s)
+		if String(theme.get("id", "")) == "sandstone":
+			RuinSandstone.carve_signs(self, s)
 		for f: Callable in _later:          # (now everything standing has claimed its floor)
 			f.call()
 		_later.clear()
@@ -306,21 +308,6 @@ func _wood_kit_mat() -> StandardMaterial3D:
 	return _wood_mat
 
 
-var _opal_mat: StandardMaterial3D = null
-
-## The opals set in the obelisk's carvings: they hold a little light of their own.
-func _opal_kit_mat() -> StandardMaterial3D:
-	if _opal_mat == null:
-		_opal_mat = StandardMaterial3D.new()
-		_opal_mat.albedo_color = Color(0.42, 0.78, 0.84)
-		_opal_mat.roughness = 0.3
-		_opal_mat.emission_enabled = true
-		_opal_mat.emission = Color(0.22, 0.62, 0.74)
-		_opal_mat.emission_energy_multiplier = 0.7
-		_opal_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return _opal_mat
-
-
 ## The dune bowl's sliding sand (_s("flow"), UV = metres from its middle): the floor `tex`, in motion.
 func _flow_mat(tex: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -397,7 +384,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _opal_kit_mat() if tex == "OPAL" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -1116,6 +1103,66 @@ func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 
 
 func place_torches(space: PhysicsDirectSpaceState3D) -> void:
+	_place_torches(space)
+	_place_runes(space)
+
+
+## Signs to carve into the stone (Sandstone): [point on the surface, out of it, the sign's own up, size (m), node in
+## runes.glb, group, wall stone].
+var runes: Array = []
+var runes_cut: Array = []        # where they ended up (tests, pictures): [point, out, size]
+
+func rune(on: Vector3, out: Vector3, up: Vector3, size: float, sign_name: String) -> void:
+	runes.append([on, out, up, size, sign_name, _group, String(_room.wall)])
+
+
+## Lay each sign where rays find flat, bare stone under all of it; anywhere else (a torch, a column, an alcove, a
+## stone that has fallen out) it is left off, as if it had worn away.
+func _place_runes(space: PhysicsDirectSpaceState3D) -> void:
+	if runes.is_empty():
+		return
+	var shapes := {}
+	var lib: Node = (load(KIT + "runes.glb") as PackedScene).instantiate()
+	for mi: MeshInstance3D in lib.find_children("*", "MeshInstance3D", true, false):
+		shapes[String(mi.name)] = mi.mesh
+	lib.free()
+	var tools := {}
+	for r in runes:
+		var out: Vector3 = r[1]
+		var up: Vector3 = r[2]
+		var size: float = r[3]
+		var side := up.cross(out).normalized()
+		var hits: Array = []
+		for k: Vector2 in [Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var at: Vector3 = r[0] + (side * k.x + up * k.y) * size * 0.48
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + out * 0.5, at - out * 0.5, 1))
+			if hit.is_empty() or (hit.normal as Vector3).dot(out) < 0.96:
+				break
+			hits.append(hit)
+		if hits.size() < 5:
+			continue
+		var n: Vector3 = hits[0].normal
+		var mid: Vector3 = hits[0].position
+		if hits.any(func(h): return absf((Vector3(h.position) - mid).dot(n)) > 0.015):
+			continue
+		if _sconces.get(r[5], []).any(func(x): return x.origin.distance_to(mid) < 0.45 + size * 0.5):
+			continue
+		var y := (up - n * up.dot(n)).normalized()
+		var key := "%s|%s" % [r[5], r[6]]
+		if not tools.has(key):
+			tools[key] = SurfaceTool.new()
+		(tools[key] as SurfaceTool).append_from(shapes[r[4]], 0, Transform3D(Basis(y.cross(n), y, n).scaled_local(Vector3.ONE * size), mid + n * 0.008))
+		runes_cut.append([mid, n, size])
+	for key: String in tools:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (tools[key] as SurfaceTool).commit()
+		mi.material_override = _mat("kit", key.get_slice("|", 1))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		solid.add_child(mi)
+		details.get_or_add(key.get_slice("|", 0), []).append(mi)
+
+
+func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 	var placed: Array[Vector3] = []
 	var lit := []                 # [at, out, surf, group]
 	for t in torches:
@@ -1277,7 +1324,7 @@ func _kit_iron(piece: String, xf: Transform3D) -> void:
 	_kit_of(piece, xf, "IRON")
 
 
-## A kit piece in a material of its own (a stone's name, IRON or OPAL), without wear or collision.
+## A kit piece in a material of its own (a stone's name, or IRON), without wear or collision.
 func _kit_of(piece: String, xf: Transform3D, tex: String) -> void:
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + tex, []).append(xf)

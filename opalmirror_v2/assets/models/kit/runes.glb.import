@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dfwrs7kq0h7nx"
-path="res://.godot/imported/hang_slab_broken.glb-ec60ebe41b7e54d6a1fb5bce43e4a9b6.scn"
+uid="uid://ckgt3qjgbly6j"
+path="res://.godot/imported/runes.glb-b51ace55f10079fbfea451ea2a21e72b.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/hang_slab_broken.glb"
-dest_files=["res://.godot/imported/hang_slab_broken.glb-ec60ebe41b7e54d6a1fb5bce43e4a9b6.scn"]
+source_file="res://assets/models/kit/runes.glb"
+dest_files=["res://.godot/imported/runes.glb-b51ace55f10079fbfea451ea2a21e72b.scn"]
 
 [params]
 

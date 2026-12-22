@@ -213,6 +213,11 @@ func _ready() -> void:
 	var reach_pad := hover_height if flying else 0.0
 	nav.path_desired_distance = 0.6 + reach_pad
 	nav.target_desired_distance = 0.6 + reach_pad
+	if not flying:
+		# Route points float 0.5 m above the floor, 0.7 where the baked mesh bumps up, and "reached" counts height: a
+		# walker stood under such a point for good (a burrower in the crossing). So bring them down to its feet.
+		nav.path_height_offset = 0.4
+		nav.path_desired_distance = 0.5
 	_add_traversal()
 	_make_shadow()
 	if model:
