@@ -1069,9 +1069,9 @@ _clash_keys = keyed([
             'arm_l': (-60, 50, 30), 'fore_r': -12, 'fore_l': -12, 'foot_r': (0.05, -0.12, -6)}, 'flow'),
     (CLASH_AT - 0.133, {'hips': (0, -0.08, -0.14), 'torso': (-15, 0, 0), 'head': (12, 0, 0), 'jaw': 30, 'arm_r': (-70, -84, -34),
                         'arm_l': (-66, 81, 34), 'fore_r': -8, 'fore_l': -8, 'foot_r': (0, -0.16, 0)}, 'ease'),
-    # and claps them together, solved so the fists meet in front of its jaws
-    (CLASH_AT, {'hips': (0, -0.24, 0.14), 'torso': (18, 0, 0), 'head': (-20, 0, 0), 'jaw': 36, 'arm_r': (-8, 24, 7),
-                'arm_l': (-32, -35, -14), 'fore_r': -85, 'fore_l': -67, 'foot_l': (0, 0.2, 0)}, 'snap'),
+    # and claps them together, solved so the fists meet out over its jaws, above your eyes
+    (CLASH_AT, {'hips': (0, -0.24, 0.14), 'torso': (18, 0, 0), 'head': (-14, 0, 0), 'jaw': 36, 'arm_r': (-50, 13, -18),
+                'arm_l': (-96, -48, -14), 'fore_r': -86, 'fore_l': -15, 'foot_l': (0, 0.2, 0)}, 'snap'),
     (CLASH_AT + 0.067, {}, 'hold'),
     # thrown apart by it, it roars at them with its arms out and stays there while they answer
     (1.5, {'hips': (0, -0.16, 0.02), 'torso': (2, 0, 0), 'head': (-6, 0, 0), 'jaw': 34, 'arm_r': (-54, -36, -26), 'arm_l': (-50, 36, 26),

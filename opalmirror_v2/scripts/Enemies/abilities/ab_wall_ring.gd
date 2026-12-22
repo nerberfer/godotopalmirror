@@ -111,8 +111,8 @@ func physics_process(delta: float):
 
 func _clap() -> void:
 	_clapped = true
-	var at := enemy.floor_point() + enemy.direction_to_player().slide(Vector3.UP).normalized() * 2.4 \
-			+ Vector3.UP * enemy.body_height * 0.58
+	var at := enemy.floor_point() + enemy.direction_to_player().slide(Vector3.UP).normalized() * 2.7 \
+			+ Vector3.UP * enemy.body_height * 1.02
 	FX.burst(enemy.get_parent(), at, PINK, 26, 7.0, 0.13)
 	FX.debris(enemy.get_parent(), at, CrystalWall.COLOR, 12, 4.5, 0.13, -10.0, 0.6)
 	Sfx.play_at("opal_crash", at, -2.0, 1.25)
