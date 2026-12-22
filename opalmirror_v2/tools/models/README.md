@@ -156,7 +156,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   inner face glowing, two flush pink studs each; Drayton found the first, segmented rings janky) with three pink shards riding on them (`Shard0`, `Shard2` on the outer ring, `Shard1` on the inner;
   no clip keys them: the Shard volley hides and regrows them), a crown of spires
   (`Crown` > `Spire0..3`), four shoulder clusters (`Plate0..3`), a `Keel`, and three braided ribbon tails on chains
-  `T0..T2_0..4` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
+  `T0..T2_0..8` (`EnemyModel.drag_prefix = "T"`). Shared helpers in `wisp_concepts.py`: `gem()` bevels every facet (a
   rim one step lighter round an inset face) and glows the facets that face a point (the core) from an emission map
   (`PAL`, one strip of colours with their glow); `skinned_strip()` makes the ribbons. Clips (every one keys every rigid
   node, `full()`, so no clip leaves a pose behind): `float`; `sight` (the Sight lance: rings upright round the eye like a
@@ -167,7 +167,9 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   lies dazed, rights itself from GROUND_RIGHT 1.9 s); `blink_out`/`blink_in` (eye shut, rings folded flat); `die`;
   `charge_bolt` (unused). The game's attack timings mirror these constants (`ab_sight_lance.gd`, `ab_ring_saw.gd`,
   `ab_shard_volley.gd`, `ab_grounded.gd`, `ab_blink.gd`). Wired in `crystal_wisp.tscn` (`death_end` "dry"), with a pink
-  `CoreLight`. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=1.6 QA_DIST=6 QA_FORCE=SightLance`
+  `CoreLight`. Since Dec 21 2026 the model itself is `wisp_body.py` (`build_body`: `quartz` crystals with a baked glow at
+  the root, the iris, the lids `LidU`/`LidL`, tails of `TAIL_JOINTS` 9), which keeps the concept's parts and joint names; the
+  concept file keeps the first version and the shared helpers. In-game shots: `tools/qa/toad_shot.gd` with `QA_ENEMY=wisp QA_LOOK=1.6 QA_DIST=6 QA_FORCE=SightLance`
   (or RingSaw, ShardVolley, Grounded, Traverse).
 
 # Geodeback (Amethyst, floors 5-6)

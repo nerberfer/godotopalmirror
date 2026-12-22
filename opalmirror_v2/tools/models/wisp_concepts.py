@@ -207,9 +207,11 @@ def catmull(pts, per=8):
     return np.array(out)
 
 
-def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name, lobes=0, flat_tip=True):
+def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name, lobes=0, flat_tip=True,
+                  round_bend=False):
     """A flat ribbon (or a lobed tube if lobes) along the control points, skinned on its own chain of joints
-    under parent. width(s), thick(s): half sizes. Returns (Node with skin, joints)."""
+    under parent. width(s), thick(s): half sizes. round_bend: blend three joints (a quadratic B-spline), so a long
+    chain bends as one curve. Returns (Node with skin, joints)."""
     path = catmull(ctrl)
     n = len(path)
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
@@ -244,6 +246,12 @@ def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name
     P, J, W = [], [], []
 
     def wts(s):
+        if round_bend:
+            x = s * segs
+            k = min(segs - 1, int(x))
+            u = x - k - 0.5
+            return ([max(k - 1, 0), k, min(k + 1, segs - 1), 0],
+                    [0.5 * (0.5 - u) ** 2, 0.75 - u * u, 0.5 * (0.5 + u) ** 2, 0])
         k = int(np.clip(np.searchsorted(js, s) - 1, 0, len(js) - 1))
         if k == len(js) - 1:
             return [k, 0, 0, 0], [1.0, 0, 0, 0]
