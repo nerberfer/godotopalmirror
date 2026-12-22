@@ -658,13 +658,16 @@ func finisher_next() -> bool:
 
 ## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
 ## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
-## counts), "armed" (k 1->0: primed time left; "spell": the Arcanist's cast countdown), or ""
+## counts), "armed" (k 1->0: primed time left; "spell": the Arcanist's cast countdown; "kept": a boss's
+## attack chain, or a click waiting for your swing to end, is holding it, so it isn't running out), or ""
 ## (nothing to show).
 func ring_state() -> Dictionary:
 	if _spell_time > 0.0:
-		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true}   # drawn in Arcane Bolt violet
+		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true, "kept": _spell_swing_queued}   # drawn in Arcane Bolt violet
 	if armed:
-		return {"mode": "armed", "k": clampf(1.0 - _armed_t / _arm_time(), 0.0, 1.0)}
+		if _kept > 0.0:
+			return {"mode": "armed", "k": 1.0, "kept": true}
+		return {"mode": "armed", "k": clampf(1.0 - _armed_t / _arm_time(), 0.0, 1.0), "kept": _move_chain}
 	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
 			and _held_s() >= CHARGE_TAP:
 		return {"mode": ""}                          # holding into a charge: only the charge ring closes
@@ -847,6 +850,7 @@ func guard_cancel(window: float) -> bool:
 	_dodge_wait = 0.0
 	armed = false
 	_opener = false
+	_counter_pending = false                         # (or the next plain move would be primed as a counter)
 	_lower()                                         # weapon down, place and streak held
 	return true
 
@@ -982,12 +986,20 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 func keep_counter() -> void:
 	if armed and _counter_pending:
 		_armed_t = 0.0
+		_kept = KEPT_FOR
 
 
 ## The Scarab Queen's ball is on its way back: a step primed by a move on your beat (an Encore too) waits for it.
 func keep_primed() -> void:
 	if armed and not _opener:
 		_armed_t = 0.0
+		_kept = KEPT_FOR
+
+
+## s left of the primed step being held for you (keep_counter, keep_primed: called every frame): its ring breathes
+## instead of standing still, which looked stuck (Drayton, Dec 22 2026).
+const KEPT_FOR := 0.1
+var _kept := 0.0
 
 
 ## s in which a swing that hits nothing doesn't end the combo: the Gulping Mossback backed out from under it (AbGulp).
@@ -1129,6 +1141,7 @@ func _prime(ctx: String, next_step: int, spell_slot: String = "") -> void:
 	_armed_t = 0.0
 	_armed_spell_slot = spell_slot
 	_armed_step = next_step
+	_spell_swing_queued = false                      # this step replaces a queued swing: left on, the cast countdown never ran out
 	if phase in ["follow", "hold", "ret"]:
 		_lower()                                     # the swing is over: weapon down, place held
 
@@ -1406,6 +1419,7 @@ func _physics_process(delta: float) -> void:
 		_guard_restart = false                       # long enough: the next swing is a normal one
 	_last_move_ago += delta
 	spare_whiff = maxf(spare_whiff - delta, 0.0)
+	_kept = maxf(_kept - delta, 0.0)
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:
 		_guard_wait -= delta
