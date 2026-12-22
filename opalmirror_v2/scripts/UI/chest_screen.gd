@@ -3,9 +3,10 @@ class_name ChestScreen
 ## A chest's choice (Drayton, Dec 21 2026: a choice at every chest, on a screen that lets you make it against
 ## what you're wearing; from his pick of the mockups). The options are on the left: 2 items on the floor, 2 to 5
 ## at the end of it, then bonus XP and a healing draught. The one you point out is set beside what you wear on
-## the right, with what your build gains and loses. Backing out leaves the chest as it is. The game is paused.
+## the right, with what your build gains and loses. The game is paused, and the screen stays until one is taken
+## (Drayton, Dec 22 2026); the inventory and the skill tree open from it, by key or button, and close back to it.
 ##   Mouse: click an option, then a button (double-click takes and equips). Keys: 1-7 and Enter.
-##   Controller: the stick previews options, A goes to the option's button, A again takes it, B backs out.
+##   Controller: the stick previews options, A goes to the option's button, A again takes it.
 
 signal closed
 
@@ -26,6 +27,9 @@ const REVEAL := 0.38             # s the lid takes to open before the screen com
 const ICON_XP := preload("res://assets/ui/xp_icon.png")
 const ICON_DRAUGHT := preload("res://assets/sprites/potion.png")
 
+var gear: Button                  # opens the inventory (HUD)
+var tree: Button                  # opens the skill tree (HUD)
+var aside := false                # put away while the inventory or the skill tree is up
 var chest: Area3D                 # the chest being opened (chest.gd; untyped on purpose, see CLAUDE.md "Engine")
 var _sel := -1
 var _rows: Array[Button] = []
@@ -34,6 +38,7 @@ var _back: ColorRect
 var _root: Control               # everything but the backdrop: hidden until the lid is open
 var _title: Label
 var _note: Label
+var _one: Label                  # "Choose one"
 var _list: VBoxContainer
 var _cards: HBoxContainer        # an item beside the one it replaces
 var _old_slot: InvSlot
@@ -49,6 +54,7 @@ var _build_row: HFlowContainer
 var _take: Button
 var _bag: Button
 var _tw: Tween
+var _nudge: Tween
 
 
 func _ready() -> void:
@@ -66,6 +72,9 @@ func open(c: Area3D) -> void:
 	visible = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	gear.text = "Inventory  (%s)" % Game.key_name("inventory")
+	# (in a menu the D-pad selects, so on a controller the tree has only its button)
+	tree.text = "Skill tree" if Game.pad.active else "Skill tree  (%s)" % Game.key_name("skills")
 	_fill()
 	_root.visible = false
 	_root.modulate.a = 0.0
@@ -85,6 +94,42 @@ func _reveal() -> void:
 	Game.pad.select_control.call_deferred(_rows[0])
 
 
+## The options are up (not the lid still opening, nor put aside).
+func is_up() -> bool:
+	return visible and _root.visible
+
+
+## Out of the way for the inventory or the skill tree; the game stays paused.
+func put_aside() -> void:
+	if not is_up():
+		return
+	aside = true
+	visible = false
+
+
+## Back from them, on the same option: what you wear, your bag or your flask may have changed.
+func bring_back() -> void:
+	aside = false
+	visible = true
+	var was := _sel
+	_fill()
+	_select(0 if _rows[was].disabled else was)
+	Game.pad.select_control.call_deferred(_rows[_sel])
+
+
+## Esc or B: there's no leaving without a choice, so "Choose one" flashes.
+func nudge() -> void:
+	if not is_up():
+		return
+	Sfx.play("combo_miss")
+	if _nudge:
+		_nudge.kill()
+	_one.modulate = Color(2.4, 2.1, 1.0)
+	_nudge = create_tween()
+	_nudge.tween_property(_one, "modulate", Color.WHITE, 0.6)
+
+
+## Once something is taken.
 func close() -> void:
 	if not visible:
 		return
@@ -149,6 +194,7 @@ func _fill() -> void:
 		_rows.append(row)
 		(_list if o.type == "item" else extras).add_child(row)
 	_list.add_child(extras)
+	_rows[0].set_meta("pad_next", {Vector2.UP: gear})      # (the buttons are too far aside to be "up" from it)
 
 
 func _row(i: int, o: Dictionary) -> Button:
@@ -417,13 +463,16 @@ func _build() -> void:
 	top.add_child(_title)
 	_note = _label("", 9, C_TEXT)
 	_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_note.clip_text = true                       # (a long one never widens the screen)
+	_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_note.size_flags_vertical = Control.SIZE_FILL
 	top.add_child(_note)
-	var one := _label("Choose one", 10, C_DIM)
-	one.size_flags_vertical = Control.SIZE_FILL
-	one.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	top.add_child(one)
+	gear = _button("", false, 9)
+	tree = _button("", false, 9)
+	for b: Button in [gear, tree]:
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(b)
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 6)
@@ -474,6 +523,11 @@ func _build() -> void:
 	_bag = _button("Take to bag", false)
 	_bag.pressed.connect(_take_selected.bind(false))
 	btns.add_child(_bag)
+	_one = _label("Choose one", 10, C_DIM)
+	_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_one.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_one.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btns.add_child(_one)
 
 
 ## Icon, name and effects of one item: [caption, slot, name, text].
@@ -558,11 +612,11 @@ func _status_tag(text: String, color: Color, change: int) -> HBoxContainer:
 	return tag
 
 
-func _button(text: String, main: bool) -> Button:
+func _button(text: String, main: bool, px: int = 10) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", Game.font_px(10))
+	b.add_theme_font_size_override("font_size", Game.font_px(px))
 	var n := StyleBoxFlat.new()
 	n.bg_color = Color(0.89, 0.85, 0.76) if main else Color(0.12, 0.1, 0.17)
 	n.border_color = Color(1.0, 0.97, 0.88) if main else Color(0.35, 0.3, 0.45)
