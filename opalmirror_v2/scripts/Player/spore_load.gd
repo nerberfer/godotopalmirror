@@ -168,7 +168,8 @@ func _draw(delta: float) -> void:
 		var h := 0.035 - 0.021 * i
 		var home := Vector3(0.0, h, 0.0) + Vector3(cos(ang), 0.0, sin(ang)) * 0.026
 		if i % 3 == 0:
-			home = Vector3(0.0, 0.0, 0.0).lerp(a.lerp(b, 0.2 + 0.3 * (i / 3)), 0.8) + Vector3(0, 0, 0.012 if i % 2 == 0 else -0.012)
+			var edge := a.lerp(b, 0.2 + 0.3 * (i / 3))
+			home = edge + Vector3(edge.x, 0.0, edge.z).normalized() * 0.008 + Vector3(0, 0, 0.012 if i % 2 == 0 else -0.012)
 		var out := (mid - Vector3(0, -0.1, 0)).normalized()
 		var strain := _loose * _loose
 		var at := home + out * 0.03 * strain * (0.6 + 0.4 * sin(_t * 31.0 + i * 1.7))

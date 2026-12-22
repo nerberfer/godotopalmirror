@@ -15,6 +15,7 @@ const LOW := 1.45                 # it hurts from here up (a slide and a crouch 
 const ROW := 0.95                 # m between rows
 const SIDES := [-1.25, 0.0, 1.25]
 const HALF := 1.75                # m either side that it catches you
+const SLIDE_OUT := 1.6            # ...and a slide that carried you this far out from under it still counts
 const START := 1.4                # m from her that it begins
 const PAST := 3.0                 # m it goes on past you
 const LOCK := 0.25
@@ -111,14 +112,15 @@ func _judge() -> void:
 		return
 	var p := enemy.player
 	var off := to_you()
-	if absf(off.dot(_dir.cross(Vector3.UP))) > HALF or off.dot(_dir) > _len + 0.4:
+	var aside := absf(off.dot(_dir.cross(Vector3.UP)))
+	if aside > HALF + SLIDE_OUT or off.dot(_dir) > _len + 0.4:
 		return
 	var body := p.get_node("CollisionShape3D") as CollisionShape3D
 	var top := body.global_position.y + (body.shape as CapsuleShape3D).height * 0.5
 	if top < _floor + LOW:
 		if p.melee.try_dodge(["slide"], 0.6):
 			boss().dodged(p.global_position + Vector3.UP * 0.6 + _dir * 0.5, 1)
-	else:
+	elif aside <= HALF:
 		enemy.hit_player(damage_mult, 5.0)
 
 

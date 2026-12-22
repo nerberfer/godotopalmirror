@@ -278,6 +278,8 @@ func _go_hit() -> void:
 	var reach := float(_game.stats.reach)
 	if d > reach * 0.75:
 		_tap("forward", 2)
+		if _hold.has("forward") and _f % 6 == 0 and Vector2(_p.velocity.x, _p.velocity.z).length() < 1.0:
+			_tap("right", 40)                             # round the pillar
 	if d < reach * 0.95:
 		_swing()
 
