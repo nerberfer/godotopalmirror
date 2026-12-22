@@ -278,7 +278,7 @@ const CLASSES := {
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: every kill restores a spell charge. Always knows Arcane Bolt",
-		"desc": "Assign spells to dash, jump and slide. Cast after moving to link spells into combos. Weapon hits deal 80% damage.",
+		"desc": "Assign spells to dash, jump and slide. Cast after moving to fold spells into your combo. Weapon hits deal 80% damage.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
 const CLASS_BOONS := {
@@ -377,19 +377,19 @@ const COMBO_AFFIXES := {
 	"c_slide": {"text": "Slide strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
 	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
-	"c_variety": {"text": "Finisher +%d%% damage per different special in the string", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Move strikes stay ready %.1f s longer", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_encore": {"text": "Each Encore loop: +%d%% damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
 	"c_circle": {"text": "A Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
 	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
-	"c_headstart": {"text": "Every string starts at %d link", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_headstart": {"text": "Every combo starts with +%d to its count", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
 	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
 	"c_line": {"text": "Grapple strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["hook", "chain", "glove"], "move": ""},
 	"c_carry": {"text": "Reel speed carried into the strike +%d%%", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["chain"], "move": ""},
 	"c_link": {"text": "Time to follow a spell with an attack +%.2f s", "min": 0.1, "max": 0.25, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
-	"c_weave": {"text": "Spell damage +%d%% during a weapon string", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
+	"c_weave": {"text": "Spell damage +%d%% during a weapon combo", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
 	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
 	"c_ignite": {"text": "Finishers burn for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
@@ -434,9 +434,9 @@ const LEGENDARY_PROPS := {
 		"text": "Burns add up instead of keeping the stronger one, up to 3x the strongest"},
 	# Poison
 	"thousand_cuts": {"name": "Thousand Cuts", "kind": "head", "theme": "poison",
-		"text": "Plain timed steps add 1 more poison stack; the finisher makes every stack tick at once"},
+		"text": "Timed plain attacks add 1 more poison stack; finishers make every stack tick at once"},
 	"vipers_fall": {"name": "Viper's Fall", "kind": "haft", "theme": "poison",
-		"text": "Jump strikes add poison stacks equal to half your streak (at least 1)"},
+		"text": "Jump strikes add poison stacks equal to half your combo count (at least 1)"},
 	"toxic_wake": {"name": "Toxic Wake", "kind": "boots", "theme": "poison",
 		"text": "Slides leave a 4 m toxic trail for 3 s; enemies in it gain a stack every 0.5 s"},
 	"blight": {"name": "Blight", "kind": "gem", "type": "malachite", "theme": "poison",
@@ -452,7 +452,7 @@ const LEGENDARY_PROPS := {
 		"text": "On frozen ground, slides keep full speed and dashes cost no stamina"},
 	# Shock (Charge)
 	"conductor": {"name": "Conductor", "kind": "head", "theme": "charge",
-		"text": "Arcs can jump to uncharged enemies too: 1 extra jump for every 3 links in your streak"},
+		"text": "Arcs can jump to unshocked enemies too: 1 extra jump for every 3 in your combo count"},
 	"thunderfall": {"name": "Thunderfall", "kind": "haft", "theme": "charge",
 		"text": "Jump strikes call lightning: it arcs to every shocked enemy within 5 m for 40% of the hit"},
 	"grounding_plate": {"name": "Grounding Plate", "kind": "armor", "theme": "charge",
