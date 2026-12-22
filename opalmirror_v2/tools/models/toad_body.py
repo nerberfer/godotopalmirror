@@ -3,7 +3,7 @@
 Drayton, Dec 21 2026, on the model before this (the sprite's drawing blown up like a balloon): "i dislike how blobby and
 undefined it is, i dislike the lack of an inside of it's mouth". Kept from the drawing: the tall hunch on long arms, the
 gaping maw with its uneven teeth, the folds under it, the eyes glowing on top of the head, the slate and yellow-green skin.
-New, from real toads: a wide flat head with bony brow ridges, the big glands behind the eyes, a hanging throat, warts down
+New, from real toads: the big glands behind the eyes, a hanging throat, warts down
 the back, the angular hump of the pelvis, long folded hind legs and webbed feet.
 
 Built with `sculpt_kit` in model metres (x to the model's left, y up, z forward). The skin is sculpted with the mouth OPEN
