@@ -516,7 +516,8 @@ const THEMES := {
 	# inventory says one word per element: Shock (was Charge), Exposed (Precision), Siphon (Blood).
 	"charge": {"name": "Shock", "color": Color(1.0, 0.9, 0.35)},
 	"crit": {"name": "Exposed", "color": Color(0.82, 0.55, 1.0)},
-	"blood": {"name": "Siphon", "color": Color(0.95, 0.32, 0.42)},
+	# Siphon is pink (Drayton, Dec 21 2026): in red, "+ Siphon" looked like something being taken away
+	"blood": {"name": "Siphon", "color": Color("ff5fc4")},
 }
 const THEME_ORDER := ["burn", "poison", "chill", "charge", "crit", "blood"]
 const GEM_THEMES := {"ruby": ["burn", "source"], "malachite": ["poison", "source"], "sapphire": ["chill", "source"],
@@ -686,10 +687,22 @@ static func theme_tags_bb(item: Dictionary) -> String:
 		parts.append("[color=%s][b]%s[/b][/color] [color=#a8a2b4]%s[/color]" % [_hex(theme_color(th)), THEMES[th].name, role_text(t[th])])
 	return "  ·  ".join(parts)
 
+## Gained and lost, wherever an item is compared: green and red mean only this, and a status keeps its own
+## colour (Drayton, Dec 21 2026). The sign itself is a bold icon.
+const GAIN := "#7ee08a"
+const LOSS := "#ff7a6e"
+
+static func sign_icon(gain: bool) -> String:
+	return "res://assets/ui/categories/%s.png" % ("sign_gain" if gain else "sign_loss")
+
+## The bold green + or red - in front of a gained or lost line (or after a number).
+static func sign_bb(gain: bool) -> String:
+	return "[img=8x8 color=%s]%s[/img] " % [GAIN if gain else LOSS, sign_icon(gain)]
+
 ## What swapping in an item changes in the kit's themes, and which of this run's Fusions it feeds (green gained, red lost).
 static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[String]:
-	var good := "#7ee08a"
-	var bad := "#ff7b6e"
+	var good := GAIN
+	var bad := LOSS
 	var out: Array[String] = []
 	var tb := kit_roles(before)
 	var ta := kit_roles(after)
@@ -700,20 +713,20 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 	var la := _effect_lines(after)
 	for k in la:
 		if not lb.has(k):
-			out.append("[color=%s]+[/color] %s[color=%s]%s[/color]" % [good, role_bb(la[k][0], la[k][1]), good, la[k][2]])
+			out.append("%s%s[color=%s]%s[/color]" % [sign_bb(true), role_bb(la[k][0], la[k][1]), good, la[k][2]])
 		elif lb[k][2] != la[k][2]:
 			out.append("%s%s  [color=#a8a2b4]was %s[/color]" % [role_bb(la[k][0], la[k][1]), la[k][2], _first_num(lb[k][2])])
 	for k in lb:
 		if not la.has(k):
-			out.append("[color=%s]-[/color] %s[color=%s]%s[/color]" % [bad, role_bb(lb[k][0], lb[k][1]), bad, lb[k][2]])
+			out.append("%s%s[color=%s]%s[/color]" % [sign_bb(false), role_bb(lb[k][0], lb[k][1]), bad, lb[k][2]])
 	var xb := kit_fusions(tb)
 	var xa := kit_fusions(ta)
 	for id: String in Game.tree.fusions if Game.tree else []:
 		var nm: String = Game.tree.nodes[id].name
 		if id in xa and not id in xb:
-			out.append("[color=%s]+ Both statuses for the %s Fusion[/color]" % [good, nm])
+			out.append("%s[color=%s]Both statuses for the %s Fusion[/color]" % [sign_bb(true), good, nm])
 		elif id in xb and not id in xa:
-			out.append("[color=%s]- Loses a status for the %s Fusion[/color]" % [bad, nm])
+			out.append("%s[color=%s]Loses a status for the %s Fusion[/color]" % [sign_bb(false), bad, nm])
 	return out
 
 
@@ -1446,15 +1459,14 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 		if absf(vb - va) < 0.005:
 			continue
 		var col := "#7ee08a" if vb > va else "#ff7a6e"
-		var arrow := "+" if vb > va else "-"
-		out.append("%s  %s > [color=%s]%s %s[/color]" % [r[1], r[2] % va, col, r[2] % vb, arrow])
+		out.append("%s  %s > [color=%s]%s[/color] %s" % [r[1], r[2] % va, col, r[2] % vb, sign_bb(vb > va).strip_edges()])
 	var pa: Dictionary = a.get("props", {})
 	var pb: Dictionary = b.get("props", {})
 	for id in LEGENDARY_PROPS:
 		if pb.has(id) and not pa.has(id):
-			out.append("[color=#ffb347]+ %s[/color]" % LEGENDARY_PROPS[id].name)
+			out.append(sign_bb(true) + "[color=#ffb347]%s[/color]" % LEGENDARY_PROPS[id].name)
 		elif pa.has(id) and not pb.has(id):
-			out.append("[color=#ff7a6e]- %s[/color]" % LEGENDARY_PROPS[id].name)
+			out.append(sign_bb(false) + "[color=#ff7a6e]%s[/color]" % LEGENDARY_PROPS[id].name)
 	var ca: Dictionary = a.get("combo", {})
 	var cb: Dictionary = b.get("combo", {})
 	for id in COMBO_AFFIXES:              # combo and gem-trigger bonuses gained, lost or changed
@@ -1464,14 +1476,14 @@ static func compare_lines(a: Dictionary, b: Dictionary) -> Array[String]:
 			continue
 		var txt: String = COMBO_AFFIXES[id].text
 		if va <= 0.0:
-			out.append("[color=#7ee08a]+ %s[/color]" % (txt % vb))
+			out.append(sign_bb(true) + "[color=#7ee08a]%s[/color]" % (txt % vb))
 		elif vb <= 0.0:
-			out.append("[color=#ff7a6e]- %s[/color]" % (txt % va))
+			out.append(sign_bb(false) + "[color=#ff7a6e]%s[/color]" % (txt % va))
 		else:
 			out.append("[color=%s]%s[/color]  [color=#a8a2b4](was %s)[/color]" % ["#7ee08a" if vb > va else "#ff7a6e", txt % vb, _num(txt, va)])
 	for p in ["quick_dash", "high_jump", "long_slide", "double_jump"]:
 		if a.get(p, false) != b.get(p, false):
-			out.append(("[color=#7ee08a]+ %s[/color]" if b.get(p, false) else "[color=#ff7a6e]- %s[/color]") % PERKS["dash" if p == "quick_dash" else p].name)
+			out.append(sign_bb(b.get(p, false)) + "[color=%s]%s[/color]" % [GAIN if b.get(p, false) else LOSS, PERKS["dash" if p == "quick_dash" else p].name])
 	if out.is_empty():
 		out.append("[color=#a8a2b4]No change[/color]")
 	return out

@@ -25,7 +25,7 @@ const C_POISON := Color(0.45, 0.85, 0.3)
 const C_CHILL := Color(0.55, 0.78, 1.0)
 const C_FREEZE := Color(0.7, 0.9, 1.25)
 const C_CHARGE := Color(1.0, 0.9, 0.35)
-const C_SIPHON := Color(0.95, 0.32, 0.42)
+const C_SIPHON := Color("ff5fc4")     # (as in the menus, ItemDB.THEMES)
 const SIPHON_TIME := 4.0
 ## Siphon (Blood's status, Drayton Dec 16 2026): a steady drain, never a build-up and burst. This
 ## much of each tick's damage goes into the player's blood shield (Blood Ward doubles it).

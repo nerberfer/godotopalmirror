@@ -17,7 +17,7 @@ const CENTRE := Vector2(550, 550)
 const COLORS := {
 	"basic": Color("b8aa88"), "class": Color("e6e9f2"), "move": Color("9ee6ff"), "encore": Color("ffb3db"),
 	"burn": Color("ff8540"), "poison": Color("73d94d"), "chill": Color("8cc7ff"), "charge": Color("ffe659"),
-	"crit": Color("d18cff"), "blood": Color("f2526b"),
+	"crit": Color("d18cff"), "blood": Color("ff5fc4"),
 	"wild": Color("ffc94d"), "fusion": Color("f4ecff"),
 }
 const REGION_NAMES := {"basic": "Road", "class": "Class", "move": "Movement", "encore": "Encore", "burn": "Burn",
