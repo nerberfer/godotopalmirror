@@ -6,8 +6,9 @@ class_name SentryEyes
 ##   An eye's height is the move that dodges it: the top eye stares at head height (slide), the middle two fire
 ##   straight at you (dash), the bottom one rakes the floor (jump).
 ##   OPEN     it attacks (AbEyeVolley, AbEyeSweep), and its hide turns most of a blow aside (HIDE).
-##   MARKED   you dodged it: it strains, half shut. Dodge on and more eyes are marked; the next counter that lands
-##            (or a spell, a bash, its own stare mirrored back) shuts every marked eye at once.
+##   MARKED   you dodged it: it strains, half shut. Dodge on and more eyes are marked; your next hit of any kind shuts
+##            every marked eye at once (no counter needed: Drayton, Dec 22 2026, of the Burrower boss, "expecting dodge
+##            counters for a first boss is too much").
 ##   SHUT     it attacks no more, so the volleys and the sweep thin out.
 ##   Getting hit loses the marks and lets one shut eye open again (once an attack): progress slips, it never resets.
 ##   With all four shut it is blind (AbBlinded): it slumps open, Exposed, and takes everything.
@@ -60,7 +61,6 @@ func _ready() -> void:
 
 
 func _setup() -> void:
-	enemy.countered.connect(_on_countered)
 	enemy.hurt.connect(_on_hurt)
 	enemy.health_component.died.connect(_on_died)
 	enemy.hide_mult = HIDE
@@ -161,13 +161,9 @@ func on_judged(result: String, i: int) -> void:
 	_show_marks()
 
 
-func _on_countered() -> void:
-	shut_marked()
-
-
-## Spells, bashes, the grapple's slam and its own mirrored stare do it too: not every counter is a swing.
+## Any hit of the player's: a swing (timed or not), a spell, a bash, its own mirrored stare. Not a status ticking.
 func _on_hurt(attack: Attack) -> void:
-	if not attack.slashed and not attack.status_tick and attack.attacker is Player:
+	if not attack.status_tick and attack.attacker is Player:
 		shut_marked()
 
 

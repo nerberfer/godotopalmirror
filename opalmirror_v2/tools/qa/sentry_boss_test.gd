@@ -1,7 +1,7 @@
 extends SceneTree
 ## The Unblinking Sentry (sentry_boss.tscn: SentryEyes, AbEyeVolley, AbEyeSweep, AbBlinded, EyeBeam): it is placed at the
 ## end of floor 2 from the floor's seed; a scripted player in its pit dodges every shot with the move its eye's height
-## asks for, which marks the eye; a counter shuts the marked ones; a hit loses the marks and opens one again; all four
+## asks for, which marks the eye; any hit shuts the marked ones; a hit loses the marks and opens one again; all four
 ## shut blind it (Exposed, full damage), longer the more were shut at once; it wakes with a ring, a stage angrier. Then the
 ## wrong move for each height gets hit, and it dies clean.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/sentry_boss_test.gd
@@ -157,7 +157,9 @@ func _physics_process(_delta: float) -> bool:
 				_step = "blind"
 				_t = _f
 			elif _state() == "EnemyChase" and _eyes.marked() > 0:
-				_e.countered.emit()
+				var swing := Attack.new(1.0, _p, 0.0)      # (a plain swing: no counter needed)
+				swing.slashed = true
+				_e.take_hit(swing)
 		"blind":
 			if _eyes.stage > _seen.get("stage", 0):
 				_seen["stage"] = _eyes.stage

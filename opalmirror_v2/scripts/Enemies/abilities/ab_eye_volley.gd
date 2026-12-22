@@ -8,7 +8,7 @@ class_name AbEyeVolley
 ##           middle  the burning bolt            dash through it (or dash / slide out of its lane)
 ##           bottom  an arc along the floor      jump it
 ##         An eye you shut in the meantime misses its turn: a gap opens in the volley.
-##   REST  it draws breath: the time to land the counter (SentryEyes) and build the combo on it.
+##   REST  it draws breath: the time to hit it, which shuts the eyes you dodged (SentryEyes), and to build the combo.
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
 const BOLT := preload("res://scenes/enemies/projectiles/sand_bolt.tscn")
