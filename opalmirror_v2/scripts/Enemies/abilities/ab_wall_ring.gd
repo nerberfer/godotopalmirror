@@ -1,6 +1,6 @@
 class_name AbWallRing
 extends EnemyAbility
-## THE OPALBUSTER BOSS - his walls ring. He bellows and every wall that stands answers in turn, nearest first and each passing
+## THE OPALBUSTER BOSS - his walls ring. He claps his two fists of crystal together like a bell and every wall that stands answers in turn, nearest first and each passing
 ## it on to the next: it hums, a band lights up on it at the height its beam will have, and the beam (EyeBeam) sweeps through
 ## you: low = jump, high = slide under, floor to ceiling = dash through. As many beams as walls, so leaving them all up costs.
 ## The beams go through his other walls; the pit's stone stops them.
@@ -24,6 +24,7 @@ var _beams: Array = []               # EyeBeam or null, one a wall
 var _from: Array[float] = []
 var _way: Array[float] = []
 var _hummed: Array[bool] = []
+var _clapped := false
 
 
 func _init() -> void:
@@ -43,6 +44,7 @@ func enter():
 	_from.clear()
 	_way.clear()
 	_hummed.clear()
+	_clapped = false
 	var left := boss.walls()
 	var at := enemy.global_position
 	while not left.is_empty():
@@ -60,7 +62,7 @@ func enter():
 		_from.append(0.0)
 		_way.append(1.0 if randf() < 0.5 else -1.0)
 		_hummed.append(false)
-	enemy.play_attack_anim("bellow", windup)
+	enemy.play_attack_anim("clash", windup)
 	enemy.telegraph(_beam_at(0) + SWEEP * 0.5)
 	play_cue(CUE, -4.0, maxf(CUE.get_length() - windup, 0.0))
 
@@ -76,6 +78,8 @@ func physics_process(delta: float):
 		finish()
 		return
 	enemy.winding = maxf(windup - _t, 0.0)
+	if not _clapped and _t >= windup:
+		_clap()
 	enemy.player.melee.keep_counter()
 	var soon := 99.0
 	for i in _order.size():
@@ -103,6 +107,17 @@ func physics_process(delta: float):
 	enemy.strike_in = soon
 	if _t >= _beam_at(_order.size() - 1) + SWEEP + REST:
 		finish()
+
+
+func _clap() -> void:
+	_clapped = true
+	var at := enemy.floor_point() + enemy.direction_to_player().slide(Vector3.UP).normalized() * 2.4 \
+			+ Vector3.UP * enemy.body_height * 0.58
+	FX.burst(enemy.get_parent(), at, PINK, 26, 7.0, 0.13)
+	FX.debris(enemy.get_parent(), at, CrystalWall.COLOR, 12, 4.5, 0.13, -10.0, 0.6)
+	Sfx.play_at("opal_crash", at, -2.0, 1.25)
+	Sfx.play_at("wall_ring", at, 0.0, 0.85)
+	enemy.player.add_shake(0.4)
 
 
 func _open(i: int) -> void:

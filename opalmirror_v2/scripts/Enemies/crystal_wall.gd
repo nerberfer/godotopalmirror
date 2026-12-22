@@ -8,6 +8,7 @@ extends StaticBody3D
 ##   - a bell: left standing, it rings and throws a beam at you (AbWallRing)
 ## Solid on the level's layer, too tall to climb. The flat faces look along its own +Z and -Z. It stands until it is broken.
 
+const MODEL := preload("res://assets/models/fx/crystal_wall.glb")       # tools/models/crystal_wall.py
 const WIDTH := 3.4
 const HEIGHT := 4.3              # two wall kicks and a mantle reach about 3.8 m
 const THICK := 0.7
@@ -25,6 +26,7 @@ var _t := 0.0
 var _gone := false
 var _art: Node3D
 var _mat: StandardMaterial3D
+var _glow := 1.0
 var _band: MeshInstance3D
 var _band_mat: StandardMaterial3D
 
@@ -72,18 +74,18 @@ func _ready() -> void:
 	add_child(shape)
 	_art = Node3D.new()
 	add_child(_art)
-	_mat = PropMesh.crystal_mat(0).duplicate()
-	# a row of tall prisms grown into one slab, its top broken; a few points leaning out at its foot and ends
-	var n := 6
-	for i in n:
-		var x := lerpf(-WIDTH * 0.5 + 0.28, WIDTH * 0.5 - 0.28, float(i) / (n - 1))
-		var tall := HEIGHT * randf_range(0.8, 0.98)
-		_prism(Vector3(x, 0, randf_range(-0.03, 0.03)), 0.4, tall, Vector3(0, 0, randf_range(-0.025, 0.025)))
-	for i in 8:
-		var h := randf_range(0.45, 1.0)
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var x := randf_range(-0.5, 0.5) * WIDTH
-		_prism(Vector3(x, 0, side * THICK * 0.42), h * 0.17, h, Vector3(side * randf_range(0.25, 0.5), 0, randf_range(-0.3, 0.3)))
+	var wall := (GeodeRing.meshes_of(MODEL).values().pick_random() as Mesh)
+	var mi := MeshInstance3D.new()
+	mi.mesh = wall
+	if randf() < 0.5:
+		mi.rotation.y = PI
+	for i in wall.get_surface_count():               # its own copy of the crystal, to brighten when it rings
+		var m := wall.surface_get_material(i) as StandardMaterial3D
+		if m and m.emission_enabled:
+			_mat = m.duplicate()
+			mi.set_surface_override_material(i, _mat)
+	_glow = _mat.emission_energy_multiplier
+	_art.add_child(mi)
 	_band = MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(WIDTH * 0.98, 0.14, THICK + 0.12)
@@ -105,15 +107,6 @@ func _ready() -> void:
 	_art.position.y = -HEIGHT
 
 
-func _prism(at: Vector3, r: float, h: float, lean: Vector3) -> void:
-	var m := MeshInstance3D.new()
-	m.mesh = PropMesh.spike(6, r, r * 0.86, h - r * 1.1, r * 1.1, 0.07)
-	m.material_override = _mat
-	m.position = at
-	m.rotation = lean
-	_art.add_child(m)
-
-
 func _sprout() -> void:
 	for x: float in [-1.2, 0.0, 1.2]:
 		var at := global_position + global_basis.x * x
@@ -128,8 +121,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_art.position.y = -HEIGHT * pow(1.0 - clampf(_t / RISE, 0.0, 1.0), 3.0)
-	_mat.emission = COLOR.lerp(ring_color, clampf(ring, 0.0, 1.0) * 0.7)
-	_mat.emission_energy_multiplier = 0.55 + 1.1 * ring
+	_mat.emission_energy_multiplier = _glow * (1.0 + 1.6 * ring)
 	_art.position.x = sin(_t * 90.0) * 0.012 * ring
 	_band.visible = ring > 0.02
 	_band.position.y = ring_y

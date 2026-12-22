@@ -129,6 +129,8 @@ func _slam() -> void:
 
 func _stand_up() -> void:
 	phase = Phase.LIVE
+	if pulse == 0:
+		enemy.play_anim("quake_hold")               # stuck fast: he hauls at his fists until it is over
 	_t = 0.0
 	_hit = false
 	_shot = false

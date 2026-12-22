@@ -6,6 +6,7 @@ extends SceneTree
 ## BOT_HOLD=1: with BOT_STAGE, the boss stays alive. BOT_KEEP=1: the player's health is refilled. BOT_STAGE=1|2: starts at that stage's health. BOT_BROKE=1: stamina is always 0
 ## while the floor is live (is it beatable for free?). BOT_AIR=1: only the floor attack's own numbers. BOT_NODASH=1.
 ## BOT_SHOTS=dir: a picture every BOT_EVERY frames (default 20; needs xvfb). BOT_FROM: s before the first.
+## BOT_ONLY=Walls,Ring: only these attacks, in this order. BOT_SIDE=9: filmed from this many m to the side of the two of you.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_boss_bot.gd
 var _f := 0
 var _t := 0.0
@@ -32,6 +33,7 @@ var _stuns := 0
 var _shot_n := 0
 var _kicks := 0
 var _wall = null
+var _cam: Camera3D = null
 
 
 func _env(n: String, def: float) -> float:
@@ -84,6 +86,12 @@ func _physics_process(delta: float) -> bool:
 		if _env("BOT_STAGE", 0.0) > 0.0:
 			hc.health = hc.MaxHealth * (1.0 - _env("BOT_STAGE", 0.0) / 3.0) - 1.0
 			_boss.stage = int(_env("BOT_STAGE", 0.0)) - 1
+		if OS.get_environment("BOT_ONLY") != "":
+			var only: Array = Array(OS.get_environment("BOT_ONLY").split(","))
+			_boss.stage = int(_env("BOT_STAGE", 0.0))
+			_boss.reset_marks()
+			_e.sequences = [only]
+			_e._seq.clear()
 		_hp = _p.health_component.health
 		_ehp = hc.health
 		_log("boss health %.0f, player health %.0f" % [_ehp, _hp])
@@ -95,6 +103,8 @@ func _physics_process(delta: float) -> bool:
 		if _held[a] <= 0.0:
 			Input.action_release(a)
 			_held.erase(a)
+	if _env("BOT_SIDE", 0.0) > 0.0:
+		_film()
 	if OS.get_environment("BOT_SHOTS") != "" and _t > _env("BOT_FROM", 0.0) and _f % int(_env("BOT_EVERY", 20)) == 0:
 		var img := root.get_texture().get_image()
 		img.save_jpg("%s/%04d.jpg" % [OS.get_environment("BOT_SHOTS"), _shot_n], 0.85)
@@ -114,6 +124,20 @@ func _physics_process(delta: float) -> bool:
 	return false
 
 
+func _film() -> void:
+	if _cam == null:
+		_cam = Camera3D.new()
+		_p.get_parent().add_child(_cam)
+		_cam.make_current()
+	var a: Vector3 = _boss.middle + Vector3.UP * 1.8
+	if is_instance_valid(_e):
+		a = (_e.global_position + _p.global_position) * 0.5 + Vector3.UP * 1.2
+	var out: Vector3 = (_p.global_position - _e.global_position).slide(Vector3.UP).normalized().cross(Vector3.UP) if is_instance_valid(_e) else Vector3.RIGHT
+	var at: Vector3 = a + out * _env("BOT_SIDE", 9.0) + Vector3.UP * 3.0
+	_cam.global_position = at if _cam.global_position == Vector3.ZERO else _cam.global_position.lerp(at, 0.06)
+	_cam.look_at(a)
+
+
 func _stop() -> bool:
 	print("BOT  %.1f s, stuns %d, hits taken %s, best streak %d, damage by state %s" % [_t, _stuns, str(_took), _best, str(_dealt)])
 	quit(0)
@@ -129,7 +153,7 @@ func _watch(_delta: float) -> void:
 	var h: float = _p.health_component.health
 	if h < _hp - 0.5:
 		_took[st] = int(_took.get(st, 0)) + 1
-		_log("   HIT for %.0f (%s) feet %.2f wall kicks %d stamina %.1f" % [_hp - h, st, _p.global_position.y - 1.0 - _boss.middle.y, _p._walljumps, _p.stamina])
+		_log("   HIT %s for %.0f (%s) feet %.2f wall kicks %d stamina %.1f" % [_what(), _hp - h, st, _p.global_position.y - 1.0 - _boss.middle.y, _p._walljumps, _p.stamina])
 	if OS.get_environment("BOT_KEEP") != "":
 		_p.health_component.health = _p.health_component.MaxHealth
 		h = _p.health_component.health
@@ -224,7 +248,7 @@ func _play() -> void:
 			for i in st._beams.size():
 				if st._beams[i] != null and is_instance_valid(st._beams[i]) and st._t < st._beam_at(i) + st.SWEEP:
 					var due: float = st._beams[i].eta(_p)
-					_answer(["slide", "dash", "jump"][st._kinds[i]], due, "b%d" % i, st._beams[i].dir().cross(Vector3.UP) * -signf(st._beams[i].speed))
+					_answer(["slide", "dash", "jump"][st._kinds[i]], due, "b%d" % i, st._beams[i].dir().cross(Vector3.UP) * signf(st._beams[i].speed))
 			hit = st.strike_in > 0.5 if "strike_in" in st else _e.strike_in > 0.6
 		"Clubs":
 			if not st._over:
@@ -336,7 +360,7 @@ func _charge(st) -> void:
 
 func _fight(to: Vector3, hit: bool) -> void:
 	var m = _p.melee
-	_look(_e.global_position + Vector3.UP * 1.6)
+	_look(_e.global_position + Vector3.UP * 2.1)
 	var edge: float = to.length() - _e.body_radius
 	if edge > 1.7 and hit:
 		_go(to)
@@ -358,3 +382,15 @@ func _fight(to: Vector3, hit: bool) -> void:
 	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= -0.03:
 		_pressed = true
 		m.press()
+
+
+## Which part of the attack is on.
+func _what() -> String:
+	var st = _e.state_machine.current_state
+	if String(st.name) == "Ring":
+		for i in st._beams.size():
+			if st._t >= st._beam_at(i) and st._t < st._beam_at(i) + st.SWEEP and is_instance_valid(st._order[i]):
+				return "beam %d kind %d, wall %.1f m away, %.2f s in" % [i, st._kinds[i], st._order[i].global_position.distance_to(_p.global_position), st._t - st._beam_at(i)]
+	elif String(st.name) == "Clubs" and st._i < st.plan.size():
+		return st.plan[st._i]
+	return ""

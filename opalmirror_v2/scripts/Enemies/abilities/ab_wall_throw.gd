@@ -130,13 +130,14 @@ func _aim() -> void:
 	var p := enemy.player.global_position
 	p.y = boss.middle.y
 	var best := 99.0
+	var must := _left == 1 and not boss.walls().any(_paired)      # the last throw always leaves a pair, wherever you ran
 	for w in boss.walls():
 		if _paired(w):
 			continue
 		for s: float in [1.0, -1.0]:
 			var spot := w.global_position + w.normal() * s * (CrystalWall.GAP + CrystalWall.THICK)
 			var d := spot.distance_to(p)
-			if d < best and d < 9.0 and _clear(spot):
+			if d < best and (d < 9.0 or must) and _clear(spot):
 				best = d
 				_at = spot
 				_yaw = w.rotation.y
@@ -194,8 +195,7 @@ func _make_tell() -> void:
 	enemy.get_parent().add_child(_tell)
 	for i in 9:
 		var m := MeshInstance3D.new()
-		m.mesh = PropMesh.spike(6, 0.13, 0.11, 0.35, 0.2, 0.08)
-		m.material_override = PropMesh.crystal_mat(0)
+		m.mesh = GeodeRing.meshes_of(GeodeRing.PIECES)["PointA" if i % 2 == 0 else "PointB"]
 		m.position = Vector3(lerpf(-CrystalWall.WIDTH * 0.5, CrystalWall.WIDTH * 0.5, i / 8.0), 0, 0.12 if i % 2 == 0 else -0.12)
 		m.rotation.z = randf_range(-0.25, 0.25)
 		_tell.add_child(m)
@@ -212,7 +212,7 @@ func _show(u: float) -> void:
 	for i in _tips.size():
 		# they come up from the middle outward
 		var h := clampf(u * 2.2 - absf(i - 4) * 0.22, 0.05, 1.0)
-		_tips[i].scale = Vector3(0.6 + 0.4 * h, h, 0.6 + 0.4 * h)
+		_tips[i].scale = Vector3(0.6 + 0.4 * h, h, 0.6 + 0.4 * h) * 0.6
 
 
 func exit():
