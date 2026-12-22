@@ -305,3 +305,8 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 - `merchant_kit.py`: cloth for `sculpt_kit` (sheets, pleats, hoods, sleeves, a woven texture), long hands, and goods: flasks, purses,
   a lantern, coins, and `stock`, which reads the game's own .glb models back in as wares.
 - `merchant_concepts.py`: the two designs Drayton didn't pick (a pack peddler, a stall keeper), written to a folder you give it.
+
+# The Opal Mirror (every floor's exit)
+
+- `mirror_rig.py` (Dec 21 2026; numpy, scipy) writes `assets/models/props/opal_mirror.glb`: glass, stone rim (`stone_rim`), plinth and
+  crystals, with `chest_rig`'s solids and opal colours. The game draws the glass with `shaders/world/opal_glass.gdshader`.
