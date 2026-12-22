@@ -1,6 +1,6 @@
 extends Enemy
 class_name SunBall
-## The Scarab Sunroller's ball of burning sand (AbSunBall). An Enemy in name only, so that everything you can hit an enemy with (a swing on
+## The Scarab Queen's ball of burning sand (AbSunBall). An Enemy in name only, so that everything you can hit an enemy with (a swing on
 ## your beat, a spell, a counter's surge) can hit it too; it never thinks, takes no damage and counts for nothing.
 ##   PACK  swells between its forelegs                    HELD  finished, waiting for the shove
 ##   BACK  on its way to you: can be struck (`struck`). It reaches the spot in front of you, STAND_OFF inside your weapon's reach, just as your

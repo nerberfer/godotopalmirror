@@ -1,5 +1,5 @@
 extends SceneTree
-## The Scarab Sunroller (scarab_boss.tscn: AbSunPass, AbSunBall, SunBall), played by a bot in the sandbox's boss pit with real input: it
+## The Scarab Queen (scarab_boss.tscn: AbSunPass, AbSunBall, SunBall), played by a bot in the sandbox's boss pit with real input: it
 ## dashes out of the rams, slides under the high passes, jumps the rings, chains it all into one counter, hits the ball back on
 ## its beat and bursts the boss while it lies on its back.
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/scarab_boss_test.gd            (about 30 s)

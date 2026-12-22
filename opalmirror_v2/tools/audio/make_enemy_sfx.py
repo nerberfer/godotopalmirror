@@ -9,7 +9,7 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   scarab_ram   the dive leaving (0.7 s): the wings scream and fall away in pitch as it goes past.
   scarab_crash the dive ploughing to a stop (0.7 s): a shell clack, legs scrabbling, wings slapping out of time.
   scarab_hurt_0..2  a hit: chitin cracking and a short, dry shriek.
-  sunroller_ram, _shear, _slam (1.2 s)  the Scarab Sunroller's three pass wind-ups (AbSunPass): a deep wing-buzz revving up; legs
+  sunroller_ram, _shear, _slam (1.2 s)  the Scarab Queen's three pass wind-ups (AbSunPass): a deep wing-buzz revving up; legs
                drawn along each other like a blade; heavy wing beats hauling it up. sunroller_pass, _thud: going by, landing.
   sunroller_roll (2 s), _bat, sunball_hit, sunball_burst  its ball (AbSunBall): packed, batted, struck, broken.
   sunroller_hurt_0..1, sunroller_death  the Swarmer's, slower and lower.
@@ -239,7 +239,7 @@ def scarab_death(length: float = 1.5) -> np.ndarray:
     return x * np.clip((length - t) / 0.06, 0, 1)
 
 
-# --- the Scarab Sunroller (the Scarab floor boss): the Swarmer's sounds, a great deal bigger and lower
+# --- the Scarab Queen (the Scarab floor boss): the Swarmer's sounds, a great deal bigger and lower
 def _low(x: np.ndarray, n: int) -> np.ndarray:
     return np.convolve(x, np.ones(n) / n, mode="same")
 

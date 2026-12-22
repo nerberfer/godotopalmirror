@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
-// The Sunroller's ball: packed sand, split by glowing cracks. `heat` rises with every exchange of the rally until it is
+// The Scarab Queen's ball: packed sand, split by glowing cracks. `heat` rises with every exchange of the rally until it is
 // more fire than sand.
 uniform float heat : hint_range(0.0, 1.0) = 0.0;
 varying vec3 at;

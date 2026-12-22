@@ -1,6 +1,6 @@
 extends EnemyAbility
 class_name AbSunBall
-## SCARAB SUNROLLER - the sun ball (Dec 22 2026; Drayton: "combo buildups, unique mechanics, and skill expression"). It flies off,
+## SCARAB QUEEN - the sun ball (Dec 22 2026; Drayton: "combo buildups, unique mechanics, and skill expression"). It flies off,
 ## lands, and packs a ball of burning sand, then shoves it at you, and the two of you hit it back and forth (SunBall):
 ##   OFF     flies to a spot STAND_AWAY m from you with a clear line, and lands
 ##   ROLL    ROLL_TIME packing the ball: room to breathe, and to close in a little

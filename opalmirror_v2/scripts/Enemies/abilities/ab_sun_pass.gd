@@ -1,13 +1,14 @@
 extends EnemyAbility
 class_name AbSunPass
-## SCARAB SUNROLLER - Fly-bys (Dec 22 2026; Drayton: bosses that "encourage long sequences of dodging attacks, combo
+## SCARAB QUEEN - Fly-bys (Dec 22 2026; Drayton: bosses that "encourage long sequences of dodging attacks, combo
 ## buildups, unique mechanics, and skill expression"). The Swarmer's dive grown into a run of passes: PASSES of them in a row (more as
 ## its health falls), each one of three attacks with its own shape, marker (SunTell), sound and move:
 ##   RAM    rears high, horns flung wide, a lane lit along the floor: comes straight through where you stand. Dash or
 ##          slide out of the lane. Touching it always hurts, as the Swarmer's dive does.
 ##   SHEAR  spreads out flat, hooked legs hanging in a row, a level blade of light at head height: slide (or crouch) under it. It is
 ##          wide, slides over after you, and is too tall to jump.
-##   SLAM   balls up over a ring lit on the floor, hauls itself up and drops: jump the ring it throws out.
+##   SLAM   balls up over a ring heaving up out of the floor, hauls itself up and drops: jump the ring, which it sends out.
+## Each marker is made of the attack itself and goes on into it (SunTell), as the Geodeback's rings do.
 ## Every run has all three, none twice running, and never ends on the slam. The first wind-up is WIND_STD, the rest `quick`.
 ## A counter primed by one dodge waits for the whole run (MeleeCombo.keep_counter), so clean dodges chain, a link each, into one
 ## counter; three different moves count toward Full Circle. The last pass ploughs in low and it hangs there dazed for
@@ -44,6 +45,10 @@ const PAST_LAST := 3.2            # ...and on the last pass, so you can reach it
 const SHEAR_Y := 1.6              # the high pass's lower edge over the floor (the Toad tongue's and Vine whip's line)
 const SLAM_FROM := 3.4            # hover height the slam drops from
 const SLAM_AWAY := Vector2(3.6, 5.5)      # it comes down this far from you
+const SLAM_SET := 0.3             # of the wind-up: it stays over its spot from here, so the ring stands still
+const RING_R := 1.3               # the slam's ring stands this wide till it is sent
+const BLADE_AHEAD := 0.9          # the high pass's line runs this far in front of its middle,
+const BLADE_UP := 0.17            # and its middle this far over the lower edge
 const SLAM_FALL := 0.3            # s from the top to the floor
 const TURN := Vector2(0.3, 1.1)    # s it takes, at least and at most, to come round to where the next pass starts
 const LAND_TIME := 0.5
@@ -70,7 +75,8 @@ var _judged := false
 var _hover := 0.0
 var _floor := 0.0
 var _speed := 0.0
-var _tell: SunTell = null
+var _tell: SunTell = null         # RAM, SHEAR: goes with it through the pass
+var _held: GeodeRing = null       # SLAM: the ring it will send, standing where it comes down
 var _ring: Node3D = null
 var _dazed := false
 var _skid_v := Vector3.ZERO
@@ -179,7 +185,13 @@ func _next() -> void:
 	enemy.telegraph(_wind)
 	play_cue(CUES[kind], -3.0, maxf(CUE_LEN - _wind, 0.0))
 	_free_tell()
-	_tell = SunTell.make(enemy.get_parent(), {Pass.RAM: SunTell.Kind.LANE, Pass.SHEAR: SunTell.Kind.BLADE, Pass.SLAM: SunTell.Kind.RING}[kind])
+	if kind == Pass.SLAM:
+		_held = GeodeRing.new()
+		_held.wear(SunTell.SKIN)
+		_held.setup(GeodeRing.Kind.LOW, ring_range, RING_R)
+		enemy.get_parent().add_child(_held)
+	else:
+		_tell = SunTell.make(enemy.get_parent(), SunTell.Kind.LANE if kind == Pass.RAM else SunTell.Kind.BLADE)
 	_aim()
 	_show_tell(0.0)
 
@@ -195,18 +207,21 @@ func _aim() -> void:
 	_length = clampf(clear_way(enemy, _from, _dir, _to_player + past), 1.0, _to_player + past)
 
 
+## u: the wind-up so far, 1 once it is on its way.
 func _show_tell(u: float) -> void:
-	if _tell == null:
+	if _held and is_instance_valid(_held):
+		_held.global_position = _from + Vector3.UP * 0.04
+		_held.global_position.y = _floor + 0.04
+		# the floor cracks at once; the stones strain up once it has settled over its spot
+		_held.show_held(RING_R, smoothstep(0.1, 0.85, u) + 0.06 * u * sin(_t * (6.0 + 18.0 * u)))
+	if _tell == null or not is_instance_valid(_tell):
 		return
-	_tell.heat(u)
-	match kind:
-		Pass.RAM:
-			_tell.lane(_from, _dir, _length + 1.0, ram_reach * 2.0)
-		Pass.SHEAR:
-			_tell.blade(Vector3(enemy.global_position.x, maxf(enemy.global_position.y, _floor + SHEAR_Y) + 0.16, enemy.global_position.z) + _dir * 0.9,
-					_dir, shear_reach * 2.0, 0.75)
-		Pass.SLAM:
-			_tell.ring(_from, 1.3 + 0.1 * sin(_t * (8.0 + 14.0 * u)))
+	var going := phase == Phase.GO
+	if kind == Pass.RAM:
+		_tell.lane(Vector3(_from.x, _floor, _from.z), _dir, _length + 1.0, ram_reach * 2.0, u, _gone if going else -1.0)
+	else:
+		_tell.blade(Vector3(enemy.global_position.x, _floor, enemy.global_position.z) + _dir * BLADE_AHEAD, _dir, shear_reach * 2.0,
+				SHEAR_Y + BLADE_UP, u)
 
 
 func process(delta: float):
@@ -233,6 +248,7 @@ func process(delta: float):
 			if _t >= _wind:
 				_go()
 		Phase.GO:
+			_show_tell(1.0)
 			if kind == Pass.SLAM:
 				enemy.strike_in = maxf(SLAM_FALL - _t, 0.0) + maxf(_to_player - 1.0, 0.0) / ring_speed
 			else:
@@ -295,7 +311,7 @@ static func _flat(v: Vector3) -> Vector3:
 func _hold_distance() -> void:
 	var d := enemy.distance_to_player()
 	var to := enemy.direction_to_player()
-	if _t >= _wind - LOCK:
+	if _t >= _wind - LOCK or (kind == Pass.SLAM and _t >= _wind * SLAM_SET):
 		enemy.stop()
 	elif kind == Pass.SLAM:
 		if d > SLAM_AWAY.y:
@@ -323,12 +339,16 @@ func _wind_fx(u: float) -> void:
 	match kind:
 		Pass.RAM:
 			FX.burst(lvl, enemy.center() + Vector3(randf_range(-1, 1), randf_range(-0.3, 0.8), randf_range(-1, 1)), GOLD, 2, 1.0 + 2.0 * u, 0.1)
+			var front := SunTell.front(u, _length)
+			if front < _length:                        # the floor breaking open along the lane
+				for sg in [-1.0, 1.0]:
+					FX.debris(lvl, Vector3(_from.x, _floor + 0.1, _from.z) + _dir * front + _dir.cross(Vector3.UP) * ram_reach * sg, SAND, 3, 1.8, 0.12)
 		Pass.SHEAR:
 			var side := _dir.cross(Vector3.UP)
 			FX.debris(lvl, enemy.global_position + side * randf_range(-1, 1) * shear_reach * minf(u * 2.0, 1.0) + _dir * 0.9, SAND, 2, 0.6, 0.07)
 		Pass.SLAM:
 			var a := randf() * TAU
-			FX.puffs(lvl, _from + Vector3(cos(a), 0.05, sin(a)) * 1.3, SAND, 2, 0.9, 0.16)
+			FX.puffs(lvl, Vector3(_from.x, _floor, _from.z) + Vector3(cos(a), 0.05, sin(a)) * RING_R, SAND, 2, 0.9, 0.16)
 
 
 # ---------------------------------------------------------------- going
@@ -350,7 +370,6 @@ func _go() -> void:
 		enemy.play_anim("slam", 1.0, true)
 		Sfx.play_at("whoosh_heavy", enemy.center(), 2.0, 0.6)
 		return
-	_free_tell_soon()
 	enemy.play_anim("dive" if kind == Pass.RAM else "shear", 1.0, true)
 	Sfx.play_at("sunroller_pass", enemy.center(), 0.0, 1.0 if kind == Pass.RAM else 1.25)
 
@@ -419,6 +438,7 @@ func _judge_shear() -> void:
 	if _ahead() > 0.5:
 		return
 	_judged = true
+	_free_tell()
 	var p := enemy.player
 	var off := p.global_position - enemy.global_position
 	if absf(off.dot(_dir.cross(Vector3.UP))) > shear_reach or off.dot(_dir) < -2.0:
@@ -446,7 +466,6 @@ func _drop() -> void:
 func _slammed() -> void:
 	phase = Phase.LAND
 	_t = 0.0
-	_free_tell()
 	enemy.kinematic = false
 	enemy.unstoppable = false
 	enemy.collision_mask = _mask
@@ -456,33 +475,17 @@ func _slammed() -> void:
 	var lvl := enemy.get_parent()
 	var at := enemy.floor_point()
 	var wave := WAVE.new()
+	if _held and is_instance_valid(_held):
+		wave.look = _held                              # the ring that stood there goes out
+		wave.show_from = RING_R
+	_held = null
 	lvl.add_child(wave)
 	wave.setup(at, ring_speed, ring_range, enemy.attack_damage * damage_mult, enemy)
-	wave.set_color(GOLD)
-	wave.use_shards(preload("res://assets/models/fx/sentry_shard.glb"), Color(1.0, 0.58, 0.16))
-	for mmi in wave._shard_sets:
-		_sandstone(mmi)
 	_ring = wave
 	FX.dust_ring(lvl, at, 1.6, SAND)
 	FX.debris(lvl, at + Vector3.UP * 0.2, SAND, 18, 4.0, 0.16)
 	Sfx.play_at("sunroller_thud", at + Vector3.UP * 0.5)
 	_shake(0.4)
-
-
-## The Sentry's red shards, cut from sandstone here.
-static var _stone_mesh: Mesh
-static func _sandstone(mmi: MultiMeshInstance3D) -> void:
-	if _stone_mesh == null:
-		_stone_mesh = mmi.multimesh.mesh.duplicate()
-		for i in _stone_mesh.get_surface_count():
-			var m := _stone_mesh.surface_get_material(i) as StandardMaterial3D
-			if m == null or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
-				continue                               # (its outline)
-			var s := StandardMaterial3D.new()
-			s.albedo_color = Color(0.72, 0.5, 0.27)
-			s.roughness = 1.0
-			_stone_mesh.surface_set_material(i, s)
-	mmi.multimesh.mesh = _stone_mesh
 
 
 func _over() -> void:
@@ -493,6 +496,7 @@ func _over() -> void:
 	enemy.reset_hover_base()
 	enemy.strike_in = 99.0
 	_t = 0.0
+	_free_tell()
 	if not run.is_empty():
 		_turn()
 		return
@@ -512,24 +516,17 @@ func _shake(k: float) -> void:
 		enemy.player.add_shake(k)
 
 
+## The stones sink back and the light goes out.
 func _free_tell() -> void:
 	if _tell and is_instance_valid(_tell):
-		_tell.queue_free()
+		_tell.let_go()
 	_tell = null
-
-
-## The lane stays lit while the ram runs along it; the blade is the beetle's own now.
-func _free_tell_soon() -> void:
-	if _tell == null:
-		return
-	var t := _tell
-	_tell = null
-	if kind == Pass.SHEAR:
-		t.reparent(enemy, true)
-	var life := (_to_player - (1.4 if kind == Pass.SHEAR else -1.0)) / _speed      # (the blade goes out before it fills your view)
-	t.get_tree().create_timer(maxf(life, 0.05)).timeout.connect(func() -> void:
-		if is_instance_valid(t):
-			t.queue_free())
+	if _held and is_instance_valid(_held):
+		var ring := _held
+		var tw := ring.create_tween()
+		tw.tween_method(func(up: float) -> void: ring.show_held(RING_R, up), 1.0, 0.0, 0.3)
+		tw.tween_callback(ring.queue_free)
+	_held = null
 
 
 func _on_killed(_e: Enemy) -> void:

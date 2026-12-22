@@ -7,7 +7,7 @@ const LOOP := preload("res://audio/sfx/enemy/scarab_wings.wav")
 ## clip -> [pitch, volume dB]
 const FLIGHT := {"fly": [1.0, -21.0], "dive_windup": [1.1, -30.0], "dive": [1.75, -15.0], "crash": [0.7, -19.0],
 	"stunned": [0.72, -21.0], "rise": [1.3, -18.0],
-	# the Scarab Sunroller's (scarab_boss_rig.py): under its cues, and silent on its feet or its back
+	# the Scarab Queen's (scarab_boss_rig.py): under its cues, and silent on its feet or its back
 	"ram_windup": [1.1, -30.0], "shear_windup": [1.2, -30.0], "slam_windup": [1.3, -28.0], "shear": [1.5, -15.0], "slam": [0.9, -24.0],
 	"land": [0.6, -60.0], "stand": [0.6, -60.0], "roll": [0.6, -60.0], "serve": [0.6, -60.0], "bat": [0.6, -60.0], "flip": [0.6, -45.0],
 	"flipped": [0.7, -34.0], "right": [0.7, -40.0]}

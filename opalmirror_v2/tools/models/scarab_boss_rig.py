@@ -1,4 +1,4 @@
-"""The Scarab Sunroller, the Scarab floor boss: the Swarmer's own body (`scarab_body.py`, `scarab_rig.py`) in lapis and gold, with a
+"""The Scarab Queen, the Scarab floor boss: the Swarmer's own body (`scarab_body.py`, `scarab_rig.py`) in lapis and gold, with a
 rayed shovel for a crown, heavier horns, a disc of sunstone in its shell and another in its chest, and clips for its own fight.
 
     python3 tools/models/scarab_boss_rig.py [out_dir]        (needs what scarab_rig.py needs)

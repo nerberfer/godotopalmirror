@@ -967,7 +967,7 @@ func keep_counter() -> void:
 		_armed_t = 0.0
 
 
-## The string carries over to an opening somewhere else (the Sunroller's ball knocks it over, AbSunBall): a counter is primed
+## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
 ## where the string stands, as by a dodge, so the walk there doesn't end it.
 func carry_counter() -> void:
 	if not (armed and _counter_pending):

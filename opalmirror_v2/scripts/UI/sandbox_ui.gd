@@ -18,7 +18,7 @@ const PANEL_SIZE := Vector2(464, 296)
 const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
 		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
-		["geodeback_boss", "Elder Geodeback (boss)"], ["scarab_boss", "Scarab Sunroller (boss)"],
+		["geodeback_boss", "Elder Geodeback (boss)"], ["scarab_boss", "Scarab Queen (boss)"],
 		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {

@@ -160,7 +160,7 @@ const SOUNDS := {
 	"scarab_ram": [[F + "enemy/scarab_ram.wav"], -6.0, 0.06],         # the dive leaving
 	"scarab_crash": [[F + "enemy/scarab_crash.wav"], -6.0, 0.08],     # ploughing to a stop after it
 	"scarab_hurt": [[F + "enemy/scarab_hurt_0.wav", F + "enemy/scarab_hurt_1.wav", F + "enemy/scarab_hurt_2.wav"], -9.0, 0.08],
-	"sunroller_pass": [[F + "enemy/sunroller_pass.wav"], -4.0, 0.05],     # the Scarab Sunroller going by (AbSunPass)
+	"sunroller_pass": [[F + "enemy/sunroller_pass.wav"], -4.0, 0.05],     # the Scarab Queen going by (AbSunPass)
 	"sunroller_thud": [[F + "enemy/sunroller_thud.wav"], -4.0, 0.05],     # landing, and falling on its back
 	"sunroller_bat": [[F + "enemy/sunroller_bat.wav"], -5.0, 0.03],       # the shovel into the ball (AbSunBall)
 	"sunball_hit": [[F + "enemy/sunball_hit.wav"], -5.0, 0.02],           # your weapon into it
