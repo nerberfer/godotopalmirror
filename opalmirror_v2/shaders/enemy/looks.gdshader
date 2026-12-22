@@ -32,6 +32,7 @@ uniform float chill_reach = 0.0;
 uniform float frozen = 0.0;
 uniform float shock = 0.0;
 uniform float siphon = 0.0;
+uniform vec3 siphon_color = vec3(1.0, 0.37, 0.77);   // EnemyStatus.C_SIPHON
 
 varying vec3 v_rest;
 varying float v_up;
@@ -201,7 +202,7 @@ void fragment() {
 		float r = abs(vn(p * vec3(4.5, 2.6, 4.5) + 5.0) - 0.5);
 		if (r < 0.018 * far) {
 			float beat = 0.5 + 0.5 * sin(TIME * 7.0 + p.y * 7.0);
-			lay(al, em, a, mix(red_body ? vec3(0.65, 0.05, 0.2) : vec3(0.45, 0.03, 0.09), red_body ? vec3(1.2, 0.35, 0.5) : vec3(0.95, 0.14, 0.24), beat), 0.9, 0.82 * siphon);
+			lay(al, em, a, siphon_color * mix(red_body ? 0.65 : 0.42, red_body ? 1.2 : 1.0, beat), 0.9, 0.82 * siphon);
 		}
 	}
 	if (shock > 0.01) {
