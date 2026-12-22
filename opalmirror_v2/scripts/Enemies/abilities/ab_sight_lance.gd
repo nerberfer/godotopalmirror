@@ -7,7 +7,8 @@ class_name AbSightLance
 ## you (a random side). Then the beam opens there and sweeps across, through where you stand, to ARC on the other side
 ## over SWEEP s, so you see it coming. Dash through it as it reaches you (the dash's i-frames, a dash counter);
 ## running only delays it (it sweeps faster than you run), a wall or pillar between you and the wisp shields you (the
-## beam stops at the first wall), a high jump may clear it without a counter. Teaches the dash, and reading an
+## beam stops at the first wall). A curtain hangs from the beam to the floor and rises over your head (DashVeil, the look of every
+## dash-through attack; the bare beam looked like the Sentry's, which you slide under). Teaches the dash, and reading an
 ## attack's direction. The model's clip is `sight` (wisp_rig.py: LANCE_LOCK 0.9, LANCE_FIRE 1.2, LANCE_SWEEP 1.4 s,
 ## played so that LANCE_FIRE lands at the end of the wind-up).
 
@@ -22,6 +23,7 @@ const BODY_R := 0.4             # your half width
 const BODY_H := 0.9             # your half height round Player.global_position
 const AIM_UP := 0.3             # m above your middle (your chest)
 const BEAM_R := 0.1             # its drawn half width
+const SHEET_FROM := 0.9         # m from the wisp the curtain starts
 const COL := Color(1.0, 0.55, 0.86)
 const CORE_COL := Color(1.0, 0.92, 0.97)
 
@@ -41,6 +43,11 @@ var _beam: Node3D
 var _glow: MeshInstance3D
 var _core: MeshInstance3D
 var _light: OmniLight3D
+var _sheet: MeshInstance3D      # the curtain that hangs from the beam (DashVeil)
+var _veil: ShaderMaterial
+var _torn_t := -1.0             # s since you dashed through it
+var _torn_at := 0.0
+var _floor_y := 0.0
 var _spark := 0.0
 
 
@@ -104,7 +111,10 @@ func physics_process(_delta: float):
 	enemy.strike_in = maxf(windup - _t, 0.0) + _to_you(p) if ahead > -0.2 else 99.0   # until it reaches your bearing
 	if _fired and not _struck and _meets(p):
 		_struck = true
-		Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 5.0, dodged_by)
+		if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 5.0, dodged_by):
+			_torn_t = 0.0
+			_torn_at = Vector2(p.global_position.x - _from.x, p.global_position.z - _from.z).length()
+			DashVeil.broke(p)
 
 
 func exit():
@@ -152,11 +162,38 @@ func _aim_beam() -> void:
 		enemy.face_lock = flat.normalized()
 	if is_instance_valid(_beam):
 		_place(_glow)
+		_draw_sheet()
 		_place(_core)
 		_light.global_position = _from + _dir * minf(_len, 3.0)
 
 
+## The curtain along the beam, over the floor under the wisp.
+func _draw_sheet() -> void:
+	var p := enemy.player
+	if _torn_t >= 0.0:
+		_torn_t += get_process_delta_time()
+		DashVeil.tear(_veil, _torn_at, _torn_t)
+	else:
+		var soon := _to_you(p)
+		if soon < DashVeil.CRACK_FROM and not _struck:
+			DashVeil.spare_dash(p)
+		DashVeil.follow(_veil, Vector2(p.global_position.x - _from.x, p.global_position.z - _from.z).length(), 99.0 if _struck else soon)
+	var m := _sheet.mesh as ImmediateMesh
+	m.clear_surfaces()
+	var flat := Vector3(_dir.x, 0.0, _dir.z)
+	var far := _len * flat.length()
+	if far < SHEET_FROM + 0.1:
+		return
+	flat = flat.normalized()
+	var foot := Vector3(_from.x, _floor_y + 0.03, _from.z)
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _veil)
+	DashVeil.piece(m, foot + flat * SHEET_FROM, foot + flat * far, SHEET_FROM, far)
+	m.surface_end()
+
+
 func _fire() -> void:
+	_floor_y = enemy.floor_point().y
+	_torn_t = -1.0
 	if is_instance_valid(_line):
 		_line.queue_free()
 	_line = null
@@ -168,6 +205,12 @@ func _fire() -> void:
 	_core = _rod(BEAM_R * 0.4, CORE_COL)
 	_beam.add_child(_glow)
 	_beam.add_child(_core)
+	_veil = DashVeil.make(Color(0.36, 0.08, 0.32), COL)
+	_veil.set_shader_parameter("along", DashVeil.SWEEPING)
+	_sheet = MeshInstance3D.new()
+	_sheet.mesh = ImmediateMesh.new()
+	_sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.add_child(_sheet)
 	_light = OmniLight3D.new()
 	_light.light_color = COL
 	_light.light_energy = 2.0
@@ -192,8 +235,8 @@ func _bearing(p: Player) -> float:
 	return a.signed_angle_to(b, Vector3.UP)
 
 
-## Does the beam reach you now: at your bearing (within your width), not stopped by a wall before you, and at a height
-## your body covers.
+## Does the beam reach you now: at your bearing (within your width), not stopped by a wall before you, and your body
+## within the curtain's height.
 func _meets(p: Player) -> bool:
 	var to := p.global_position - _from
 	var flat_d := Vector2(to.x, to.z).length()
@@ -206,8 +249,8 @@ func _meets(p: Player) -> bool:
 	var flat_dir := Vector2(_dir.x, _dir.z).length()
 	if flat_dir < 0.01 or flat_d > _len * flat_dir + BODY_R:
 		return false                                    # a wall takes it first
-	var beam_y := _from.y + _dir.y / flat_dir * flat_d
-	return absf(beam_y - p.global_position.y) < BODY_H + RADIUS
+	var feet := p.global_position.y - BODY_H
+	return feet < _floor_y + DashVeil.TALL and feet + 2.0 * BODY_H > _floor_y
 
 
 func _on_killed(_e) -> void:
