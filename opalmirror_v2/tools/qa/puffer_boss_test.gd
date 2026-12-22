@@ -36,6 +36,9 @@ var _last_step := -1
 var _counter_hits := 0
 var _best := 0
 var _ring = null
+var _web = null
+var _last_st := ""
+var _turned := 0.0                # rad she turned while spent or downed
 var _was_hang := false
 var _open := 0.0                  # s she could be hit
 var _shot_i := 0
@@ -179,6 +182,13 @@ func _watch(delta: float) -> void:
 		if now == "Pop:2":
 			_seen["exposed"] = _e.exposed()
 		_was = now
+	if _state() == "Sag" or _state() == "Pop" and ab.phase <= 2:
+		var yaw: float = _e.model._model.rotation.y
+		if not _seen.has("yaw"):
+			_seen["yaw"] = yaw
+		_turned = maxf(_turned, absf(angle_difference(_seen["yaw"], yaw)))
+	else:
+		_seen.erase("yaw")
 	if _state() in ["Sag", "Pop"]:
 		_open += delta
 		var sw := "%s %d" % [_m.phase, _m.step_i]
@@ -204,7 +214,8 @@ func _watch(delta: float) -> void:
 	_best = maxi(_best, _m.streak)
 	var hp: float = _p.health_component.health
 	if hp < _hp - 0.01:
-		_hurts.append(now + ("+hung" if _b.web_coming() else ""))
+		_hurts.append("Burst" if _bursts > _seen.get("bursts", 0) else now + ("+hung" if _b.web_coming() else ""))
+		_seen["bursts"] = _bursts
 		if _env("QA_LOG") != "":
 			print("%6.2f    HURT %.0f by %s (at %.1f m, stamina %.1f, last move '%s' %.2f ago)" % [_t, _hp - hp, now, _e.distance_to_player(), _p.stamina, _m._last_move, _m._last_move_ago])
 	_hp = hp
@@ -227,6 +238,19 @@ func _play() -> void:
 			return
 	elif _acted == "hung":
 		_acted = ""
+	if st != _last_st:
+		_last_st = st
+		if _acted != "hung":
+			_acted = ""
+	if st == "Web":
+		_web = ab._web if ab._fired else null
+	elif is_instance_valid(_web) and not _web._done and _web != _b.hung:
+		_look(_web.global_position)
+		if _web.eta(_p) < 0.17:
+			_web = null
+			_tap("forward", 8)
+			_tap("sprint", 2)
+		return
 	# a ring from further off, still on its way when the next attack has begun
 	if st == "Drop":
 		_ring = ab._ring
@@ -243,6 +267,7 @@ func _play() -> void:
 		_look(_e.center())
 		if ab._fired and is_instance_valid(ab._web) and _acted != key and ab._web.eta(_p) < 0.17:
 			_acted = key
+			_web = null
 			_tap("forward", 8)
 			_tap("sprint", 2)
 	elif st == "Drop":
@@ -332,7 +357,9 @@ func _finish() -> bool:
 		_check(_seen.has("Web") and _seen.has("Drop") and _seen.has("Line") and _seen.has("Hang"), "she uses everything she has")
 		_check(_pop_at.size() >= 3, "three pops")
 		_check(_seen.get("exposed", false), "popped, she is Exposed")
-		_check(_hurts.is_empty() and _bursts == 0, "and all of it can be dodged: not one hit taken")
+		_check(_turned < 0.1, "spent or downed she doesn't turn after you (%.2f rad)" % _turned)
+		_check(_hurts.all(func(h: String) -> bool: return h == "Burst"), "and all of it can be dodged: no attack of hers hit")
+		_check(_bursts == 0, "and no spores burst on you (%d; the bot carries on when a swing glances off a step, so it can lose its finisher)" % _bursts)
 		_check(_counter_hits >= 1, "a chain of dodges leaves a counter for her")
 	return _end()
 

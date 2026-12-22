@@ -6,8 +6,8 @@ class_name AbPufferLine
 ## but leaves nothing on you.
 
 const CUE := preload("res://audio/sfx/enemy/mother_line.wav")
-const FIRST := 1.35               # s of wind-up
-const AGAIN := 1.0                # ...and of the next canopy's
+const FIRST := [1.15, 1.0, 0.95]  # s of wind-up, by stage
+const AGAIN := 0.75                # ...and of the next canopy's
 const CUE_LEN := 1.35
 const SPEED := 9.0                # m/s it goes off at
 const Y := 1.78                   # m over the floor its pods hang at
@@ -17,13 +17,14 @@ const SIDES := [-1.25, 0.0, 1.25]
 const HALF := 1.75                # m either side that it catches you
 const SLIDE_OUT := 1.6            # ...and a slide that carried you this far out from under it still counts
 const START := 1.4                # m from her that it begins
-const PAST := 3.0                 # m it goes on past you
+const PAST := 2.4                 # m it goes on past you
 const LOCK := 0.25
+const ROOM := 3.5                 # m she wants between you before it goes off
 
 enum Phase { WIND, GO }
 var phase := Phase.WIND
 var to_go := 1
-var _wind := FIRST
+var _wind: float = FIRST[0]
 var _dir := Vector3.FORWARD
 var _len := 8.0
 var _floor := 0.0
@@ -39,13 +40,13 @@ var _gone := -1                   # rows gone off
 func _init() -> void:
 	super()
 	dodged_by = ["slide"]
-	windup = FIRST
+	windup = FIRST[0]
 
 
 func enter():
 	var b := boss()
 	to_go = PufferBoss.LINES[mini(b.stage, 2)] if b.opening else PufferBoss.LINES_LATER
-	_wind = FIRST
+	_wind = FIRST[mini(b.stage, 2)]
 	_open()
 
 
@@ -217,3 +218,12 @@ func _clear() -> void:
 func exit():
 	super()
 	_clear()
+
+
+## With you right under her it would go off over you the moment it started, faster than a slide gets clear: she draws back first.
+func physics_process(_delta: float) -> void:
+	var gap := to_you() if enemy.player_alive() else Vector3.ZERO
+	if phase == Phase.WIND and _t < _wind - 0.15 and gap.length() > 0.1 and gap.length() < ROOM:
+		enemy.move(-gap, minf((ROOM - gap.length()) * 4.0, 4.5))
+	else:
+		enemy.stop()

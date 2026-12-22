@@ -41,6 +41,16 @@ func physics_process(_delta: float):
 	enemy.stop()
 
 
+## She keeps facing the way she faces now, wherever you go (spent or downed), until face_lock is cleared.
+func stay_facing() -> void:
+	var m := enemy.model
+	if m == null or m._model == null:
+		enemy.face_lock = enemy.direction_to_player()
+		return
+	var yaw: float = m._model.rotation.y + enemy.global_rotation.y + atan2(m.forward.x, m.forward.z)
+	enemy.face_lock = Vector3(sin(yaw), 0.0, cos(yaw))
+
+
 ## Flat, from her to you.
 func to_you() -> Vector3:
 	var d := enemy.player.global_position - enemy.global_position

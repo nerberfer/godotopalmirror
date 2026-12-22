@@ -8,20 +8,21 @@ const WAVE := preload("res://scripts/World/shockwave.gd")
 const CUE := preload("res://audio/sfx/enemy/mother_drop.wav")
 const SKIN := {"pieces": preload("res://assets/models/fx/spore_ring.glb"), "tint": Color(0.45, 0.9, 0.3), "hot": Color(0.85, 1.0, 0.6),
 		"deep": Color(0.5, 0.85, 0.5)}
-const WIND := 1.6
+const WINDS := [1.35, 1.15, 1.0]  # s, by stage
 const REACH := 2.3                # m from her middle that she comes down on
 const HIGH := 4.3                 # m over the floor she drops from
 const FALL := 0.22                # s
 const LOCK := 0.3                 # s before she lands that she stops following you (you run 1.9 m in that)
-const RING_WAIT := 0.55           # s from landing to the ring
+const RING_WAIT := 0.45           # s from landing to the ring
 const RING_R := 1.5
 const RING_SPEED := 8.0
 const RING_REACH := 11.0
-const GET_UP := 0.75              # s after the ring leaves
+const GET_UP := 0.35              # s after the ring leaves: the next attack begins with it still running
 
 enum Phase { WIND, FALL, SQUASH, UP }
 var phase := Phase.WIND
 var _hover := 0.0
+var _wind: float = WINDS[0]
 var _floor := 0.0
 var _mask := 0
 var _shade: MeshInstance3D
@@ -33,20 +34,23 @@ var _was_in := false              # you were under her when you dashed
 func _init() -> void:
 	super()
 	dodged_by = ["dash"]
-	windup = WIND + FALL
+	windup = WINDS[0] + FALL
 
 
 func enter():
 	phase = Phase.WIND
 	_t = 0.0
+	_wind = WINDS[mini(boss().stage, 2)]
+	windup = _wind + FALL
 	_was_in = false
 	_ring = null
 	_hover = enemy.hover_height
 	_mask = enemy.collision_mask
 	enemy.hover_height = HIGH
-	enemy.play_attack_anim("drop", WIND + FALL)
-	enemy.telegraph(WIND + FALL)
+	enemy.play_attack_anim("drop", _wind + FALL)
+	enemy.telegraph(_wind + FALL)
 	play_cue(CUE)
+	_cue_player.pitch_scale = 1.8 / windup        # (the cue is 1.8 s long)
 	if enemy.player:
 		enemy.add_collision_exception_with(enemy.player)
 	_shade = _make_shade()
@@ -55,9 +59,9 @@ func enter():
 func step(_delta: float) -> void:
 	match phase:
 		Phase.WIND:
-			enemy.strike_in = WIND + FALL - _t
-			_show_shade(_t / WIND)
-			if _t >= WIND:
+			enemy.strike_in = _wind + FALL - _t
+			_show_shade(_t / _wind)
+			if _t >= _wind:
 				phase = Phase.FALL
 				_t = 0.0
 				_floor = enemy.floor_point().y
@@ -89,7 +93,7 @@ func physics_process(delta: float):
 	match phase:
 		Phase.WIND:
 			var way := to_you() if enemy.player_alive() else Vector3.ZERO
-			if _t < WIND + FALL - LOCK:
+			if _t < _wind + FALL - LOCK:
 				# over you well before the end, and with you from then on
 				enemy.move(way, minf(way.length() * 9.0, lerpf(5.0, 13.0, clampf(_t / 0.6, 0.0, 1.0))))
 			else:

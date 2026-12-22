@@ -95,13 +95,22 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 	var feet_height := (p.global_position.y - 1.0) - global_position.y
 	if absf(flat.length() - _r) < THICKNESS + 0.35 and feet_height > FLOOR_BELOW:
-		if feet_height < 0.45:
+		if feet_height < 0.45 and not _over_own_floor(p):
 			_hit = true
 			Enemy.strike_player(p, damage, self, 8.0, [])   # on the ground as it passes: no dodge
 		elif feet_height < AIR_TOP:
 			_hit = true                  # cleared it in the air: a counter if it was a jump just now
 			if p.melee.try_dodge(dodged_by, JUMP_WINDOW):
 				cleared.emit()
+
+## Jumping on a lower step than the ring's: as high over your own floor as the jump has to be over the ring's.
+func _over_own_floor(p: Player) -> bool:
+	if p.is_on_floor():
+		return false
+	var feet := p.global_position + Vector3.DOWN * 0.95
+	var q := PhysicsRayQueryParameters3D.create(feet, feet + Vector3.DOWN * 0.5, 1)
+	return p.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
 
 func _update_mesh() -> void:
 	var r := maxf(_r, show_from)

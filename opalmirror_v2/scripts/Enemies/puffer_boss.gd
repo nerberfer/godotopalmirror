@@ -15,20 +15,18 @@ class_name PufferBoss
 ## comes as the last attack is dodged.
 ## A child node of the enemy, named "Boss". Her attacks are never picked by weight: this hands them out (`next`).
 
-const CHAINS := [
-	[["Web"], ["Line"], ["Drop"]],
-	[["Hang", "Drop"], ["Line", "Web"], ["Drop", "Line"]],
-	[["Hang", "Drop", "Line", "Web"], ["Hang", "Line", "Drop"], ["Drop", "Line", "Web"]],
-]
+const FIRST_CHAIN := ["Web", "Line", "Drop"]     # each once, the web first: it shows where spores go
+const LENGTH := [4, 5, 6]         # attacks in a chain, by stage; which ones is rolled each time (_roll_chain)
+const HANG := [0.0, 0.6, 0.8]     # chance that a chain opens with a web hung behind you
 const LINES := [2, 2, 2]          # canopies in a Line that opens a chain...
 const LINES_LATER := 1            # ...and in one further on
-const NEED := [6, 9, 12]          # spores to pop her
+const NEED := [10, 15, 20]         # spores to pop her
 const WEB_SPORES := 3             # one for each of its pods
-const SHARE := 0.009              # of her health, a spore
-const SHARE_MORE := 0.0012        # and this much more for each other one with it
+const SHARE := 0.007              # of her health, a spore
+const SHARE_MORE := 0.0006        # and this much more for each other one with it
 const SWELL := 0.3                # how much bigger she is just before she pops
-const WEB_AFTER := 0.95           # s between the last dodge and the hung web getting to you
-const REST := 0.7                 # s she hovers before a chain
+const WEB_AFTER := 0.8           # s between the last dodge and the hung web getting to you
+const REST := 0.3                 # s she hovers before a chain
 const BLIND_WAIT := 2.5           # s out of her sight before she comes anyway
 const MARK := Color(0.62, 0.95, 0.4)
 
@@ -41,7 +39,7 @@ var carried: SporeLoad
 var hung: SporeWeb = null
 var pops := 0
 var thrown: Array[int] = []       # how many each time (tests)
-var _bag: Array = []
+var _chains := 0                  # begun
 var _rest := REST
 var _blind := 0.0
 var _loose_in := -1.0
@@ -60,6 +58,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(hung):
+		hung.queue_free()                            # (the floor is going: no puffs)
+	hung = null
 	_over()
 
 
@@ -195,12 +196,28 @@ func _process(delta: float) -> void:
 
 
 func _begin() -> void:
-	if _bag.is_empty():
-		_bag = CHAINS[mini(stage, CHAINS.size() - 1)].duplicate(true)
-		if stage > 0 or pops > 0:
-			_bag.shuffle()                              # (the first time they come in order: the web shows where spores go)
-	chain = _bag.pop_front()
+	chain = FIRST_CHAIN.duplicate() if _chains == 0 and stage == 0 else _roll_chain()
+	_chains += 1
 	next(enemy.state_machine.current_state)
+
+
+## A chain in any order (Drayton, Dec 22 2026: her attacks should "be more mixed"): never the same attack twice running, one web
+## at most besides the hung one, or it is all dashes.
+func _roll_chain() -> Array:
+	var s := mini(stage, LENGTH.size() - 1)
+	var out: Array = []
+	var webs := 0
+	if randf() < HANG[s]:
+		out.append("Hang")
+	while out.size() < LENGTH[s]:
+		var pick: Array = ["Web", "Line", "Line", "Drop", "Drop"]
+		if webs > 0 or (not out.is_empty() and out.back() == "Hang"):
+			pick.erase("Web")
+		if not out.is_empty():
+			pick = pick.filter(func(a: String) -> bool: return a != out.back())
+		out.append(pick.pick_random())
+		webs += int(out.back() == "Web")
+	return out
 
 
 # ---------------------------------------------------------------- what she swallows
@@ -250,7 +267,6 @@ func _swallow(i: int, n: int) -> void:
 func next_stage() -> void:
 	stage += 1
 	fed = 0
-	_bag.clear()
 	_marks()
 
 

@@ -11,8 +11,8 @@ class_name SporeLoad
 
 signal burst
 
-const MOST := 9
-const FUSE := 12.5                # s since the last spore stuck: long enough that a missed finisher still gets you to the next chain
+const MOST := 14
+const FUSE := 11.0                # s since the last spore stuck: long enough that a missed finisher still gets you to the next chain
 const WARN := 3.5                 # of it: they throb and tick
 const FLY := 0.38                 # s from the attack to your weapon
 const POD := 0.024                # m, on the weapon (its own small world: Weapon3D)
@@ -165,10 +165,10 @@ func _draw(delta: float) -> void:
 	for i in _pods.size():
 		# round the head and the top of the haft, the first ones by the edge; a strike slings them out along the blade
 		var ang := i * 2.4
-		var h := 0.035 - 0.021 * i
+		var h := 0.035 - 0.016 * i
 		var home := Vector3(0.0, h, 0.0) + Vector3(cos(ang), 0.0, sin(ang)) * 0.026
 		if i % 3 == 0:
-			var edge := a.lerp(b, 0.2 + 0.3 * (i / 3))
+			var edge := a.lerp(b, 0.2 + 0.15 * (i / 3))
 			home = edge + Vector3(edge.x, 0.0, edge.z).normalized() * 0.008 + Vector3(0, 0, 0.012 if i % 2 == 0 else -0.012)
 		var out := (mid - Vector3(0, -0.1, 0)).normalized()
 		var strain := _loose * _loose

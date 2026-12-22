@@ -5,7 +5,7 @@ class_name AbPufferPop
 
 const SWELL := 0.75               # the pop clip bursts here (spore_boss_rig.py)
 const DOWN := 1.15                # and she is on the floor
-@export var open_time := 6.5
+@export var open_time := 5.0
 const FILL := 1.3                 # the fill clip
 
 enum Phase { SWELL, FALL, OPEN, FILL }
@@ -20,6 +20,7 @@ func enter():
 	boss().pops += 1
 	enemy.strike_in = 99.0
 	enemy.winding = 0.0
+	stay_facing()                                    # she lies as she fell (Drayton: "when downed she shouldn't spin to face me")
 	enemy.play_anim("pop", 1.0, true)
 	Sfx.play_at("mother_swell", enemy.center(), 2.0)
 
@@ -46,6 +47,7 @@ func step(_delta: float) -> void:
 		Phase.OPEN:
 			if _t >= DOWN + open_time:
 				phase = Phase.FILL
+				enemy.face_lock = Vector3.ZERO
 				_t = 0.0
 				enemy.close_weak()
 				enemy.play_anim("fill", 1.0, true)
@@ -59,5 +61,6 @@ func step(_delta: float) -> void:
 
 func exit():
 	super()
+	enemy.face_lock = Vector3.ZERO
 	enemy.close_weak()
 	enemy.hover_height = _hover
