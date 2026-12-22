@@ -5,8 +5,8 @@ class_name AbEyeGust
 ##   DRAW   it leans back and draws in air, every eye screwed shut.
 ##   BLOW   the eyes fly open and you are thrown to the wall behind you. It can't be dodged and it doesn't hurt.
 ##   RUN    a wind keeps blowing out from it (SentryEyes.blow) while its eyes fire one after another (AbEyeVolley's shots,
-##          without the call) and while it sweeps (AbEyeSweep), by turns; every second gust starts with the sweep. Walking
-##          in against it is slow, so several reach you on the way, and each that hits throws you back out
+##          without the call). Once it has been blind (SentryEyes.sweeps) it also sweeps (AbEyeSweep), by turns; every
+##          second gust starts with the sweep. Walking in against it is slow, so several reach you on the way, and each that hits throws you back out
 ##          (SentryEyes.on_judged). A pillar shelters you but gets you nowhere.
 ##   SPENT  you got close (SentryEyes.ARRIVE): it holds its fire and gasps, though the wind keeps blowing. Hit it: that
 ##          shuts an eye, stops the wind and brings the next gust. Wait too long and its eyes fire again.
@@ -19,7 +19,7 @@ const THROW_MAX := 0.9                 # ... for this long, or until a wall stop
 const CLEAR := 10.0                    # m of open floor it looks for behind you
 const SETTLE := 0.1                    # after you land, before its first wind-up
 const WIND := [4.5, 4.7, 4.9]          # m/s against you, by stage (you run at 6.2)
-const SHOTS := [4, 6]                  # at least, at most; then a sweep, then shots again, for as long as you are away
+const SHOTS := [4, 6]                  # at least, at most; then a sweep, then shots again (no sweep in the first stage), for as long as you are away
 const SHOT_BEAT := [1.1, 1.0, 0.95]
 const PAIR_EVERY := [0, 4, 3]          # from the second stage every so many shots come as a quick pair...
 const PAIR_GAP := 0.6                  # ... this far apart
@@ -67,7 +67,7 @@ func _time_shots() -> void:
 		var every: int = PAIR_EVERY[eyes.stage]
 		var quick: bool = every > 0 and k % every == every - 1 and SentryEyes.KIND[order[k - 1]] != SentryEyes.Kind.LOW \
 				and SentryEyes.KIND[order[k - 1]] != SentryEyes.KIND[order[k]]
-		_at.append(_at[k - 1] + (PAIR_GAP if quick else _beat()))
+		_at.append(_at[k - 1] + (PAIR_GAP if quick else _beat()) + leeway(SentryEyes.KIND[order[k - 1]], SentryEyes.KIND[order[k]]))
 
 
 func _fires_at(k: int) -> float:
@@ -97,7 +97,7 @@ func process(delta: float):
 				eyes.can_shut = true                   # (not before you have landed: a swing already on its way would count)
 				eyes.blow(WIND[eyes.stage])
 				eyes.gusts += 1
-				if eyes.gusts % 2 == 0:
+				if eyes.sweeps() and eyes.gusts % 2 == 0:
 					emit_signal("Transitioned", self, "Sweep")
 					return
 				_run()
@@ -109,9 +109,11 @@ func process(delta: float):
 			elif eyes.arrived() and not _rested:
 				_hold_fire()
 				return
-			if _next >= order.size():
+			if eyes.sweeps() and _next >= order.size():
 				emit_signal("Transitioned", self, "Sweep")       # (the wind blows on, and it hands back here)
 				return
+			if not eyes.sweeps() and order.size() - _next < 2:
+				_deal_more()
 			super.process(delta)
 		Phase.SPENT:
 			if _away_for_good():
@@ -122,6 +124,17 @@ func process(delta: float):
 				_next = 0
 				_wound = false
 				_run()
+
+
+func _deal_more() -> void:
+	var was := order.duplicate()
+	_deal(SHOTS[1])
+	if SentryEyes.KIND[order[0]] == SentryEyes.KIND[was.back()]:
+		order.pop_front()                  # (never the same move twice running)
+	was.append_array(order)
+	order = was
+	_called = order.size()
+	_time_shots()
 
 
 ## You died, or climbed out of its pit: nobody to blow at.

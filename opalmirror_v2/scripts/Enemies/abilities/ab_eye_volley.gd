@@ -150,25 +150,38 @@ func _travel() -> float:
 
 
 func _fire(i: int) -> void:
-	var kind: int = SentryEyes.KIND[i]
 	enemy.winding = 0.0
 	enemy.lunge(0.15)
-	var from := eyes.point(i)
-	Sfx.play_at("sentry_gaze", from, 0.0, [1.0, 0.86, 0.72][kind])
+	shoot(eyes, i, _reach(), damage_mult)
+
+
+## Extra s before a shot of kind `next` that follows one of kind `was`: after a jump you must land before you can slide,
+## and a dash carries you toward the next shot. (Found with the bot, Dec 22 2026: it could not dodge these.)
+static func leeway(was: int, next: int) -> float:
+	if was == SentryEyes.Kind.LOW and next == SentryEyes.Kind.HIGH:
+		return 0.3
+	return 0.18 if was == SentryEyes.Kind.MID else 0.0
+
+
+## Eye `i` lets go of its shot at the player (AbEyeSweep's too).
+static func shoot(of: SentryEyes, i: int, how_far: float, mult: float) -> void:
+	var e := of.enemy
+	var kind: int = SentryEyes.KIND[i]
+	Sfx.play_at("sentry_gaze", of.point(i), 0.0, [1.0, 0.86, 0.72][kind])
 	var arc := CURTAIN.new() if kind == SentryEyes.Kind.MID else ARC.new()
-	arc.reach = _reach()
-	arc.speed = SPEED[eyes.stage]
+	arc.reach = how_far
+	arc.speed = SPEED[of.stage]
 	arc.eye = "Eye%d" % i
 	if kind == SentryEyes.Kind.LOW:
 		arc.height = LOW_Y
-	enemy.get_parent().add_child(arc)
+	e.get_parent().add_child(arc)
 	var moves: Array[String] = []
 	moves.append(["slide", "dash", "jump"][kind])
 	if kind == SentryEyes.Kind.MID:
-		DashVeil.spare_dash(enemy.player)
-	arc.launch(enemy, damage_mult, moves)
-	arc.judged.connect(eyes.on_judged)
-	eyes.track(arc)
+		DashVeil.spare_dash(e.player)
+	arc.launch(e, mult, moves)
+	arc.judged.connect(of.on_judged)
+	of.track(arc)
 
 
 func physics_process(_delta: float):

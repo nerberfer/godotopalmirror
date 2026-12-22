@@ -1,17 +1,17 @@
 extends EnemyAbility
 class_name AbEyeSweep
 ## THE UNBLINKING SENTRY - the sweeping stare: it wrings itself round until its eyes look out on every side, then turns
-## like a lighthouse, one eye of each height a beam (EyeBeam): jump the low one, dash the curtain, slide under
-## the high one, again and again as they come round. Shut eyes are forced open for it. First stage: two of the three
-## beams, and slowly; later all three, faster, and in the last stage it stops and comes back the other way.
+## like a lighthouse, two of the three heights a beam (EyeBeam) while an eye of the third shoots into the gaps between
+## them: jump the low one, dash the curtain, slide under the high one. Shut eyes are forced open for it. Only once it has
+## been blind (SentryEyes.sweeps); in the last stage it stops and comes back the other way.
 ## After a gust it can come with the wind still blowing (AbEyeGust): then it ends as you get to the tower, or goes back to
 ## the gust's shots if you haven't by its end.
 
 const TURN := [1.45, 1.6, 1.75]        # rad/s, by stage
 const TURNS := [1.2, 1.5, 1.05]        # times round (the last stage: each way)
-const LONE := 1.3                      # a single beam turns this much faster
 const LEAD := 1.9                      # rad between you and the first beam as it lets go
-const SPREAD := 1.75                   # rad between three beams: jump, dash, slide, then a breath
+const SPREAD := PI                     # rad between the two beams
+const TELL := 0.75                     # s the third eye blazes up before it shoots
 const WIND := 2.0
 const AIM_LOCK := 0.5                  # it stops following you round this long before it lets go
 const SPIN_UP := 0.45                  # s to reach full speed, or to turn about
@@ -34,6 +34,11 @@ var _speed := 0.0
 var _gone := 0.0                       # rad turned this way round
 var _legs := 1
 var _home_turn := 5.0
+var _shooter := 0                      # the eye without a beam
+var _lands := -1.0                     # when its next shot is to reach you (_t; -1: none yet), midway between the beams
+var _landed := -99.0                   # ... and the last one
+var _told := false
+var _rel := {}                         # each eye's turn against the foot, unwrapped
 var _windy := false                    # it lets go with you still on your way in through the wind
 
 
@@ -52,6 +57,10 @@ func enter():
 	enemy.play_anim("wring", 1.0, true)
 	play_cue(CUE, -3.0)
 	_windy = false
+	_lands = -1.0
+	_landed = -99.0
+	_told = false
+	_rel.clear()
 	phase = Phase.WIND
 	_t = 0.0
 	_speed = 0.0
@@ -69,15 +78,14 @@ func enter():
 	enemy.strike_in = WIND + LEAD / float(TURN[eyes.stage])
 
 
-## One beam a height: the low eye, a middle one, the top one, from the foot up.
+## Two of the three heights are beams, the third shoots.
 func _pick_beams() -> void:
 	_free_beams()
 	var use: Array[int] = [3, [1, 2].pick_random(), 0]
-	if eyes.stage == 0:
-		use.remove_at(randi() % 3)
+	_shooter = use.pop_at(randi() % 3)
 	for k in use.size():
 		_of.append(use[k])
-		_off.append(k * (PI if use.size() == 2 else SPREAD))
+		_off.append(k * SPREAD)
 		var b := EyeBeam.new()
 		b.kind = SentryEyes.KIND[use[k]]
 		b.damage = enemy.attack_damage * damage_mult
@@ -112,6 +120,7 @@ func physics_process(delta: float):
 			enemy.winding = maxf(WIND - _t, 0.0)
 			if _t >= WIND:
 				phase = Phase.SWEEP
+				_t = 0.0
 				_windy = eyes.wind > 0.0 and not eyes.arrived()
 				enemy.winding = 0.0
 				enemy.play_anim("sweep", 1.0, true)
@@ -120,7 +129,7 @@ func physics_process(delta: float):
 				if enemy.player_alive():
 					enemy.player.add_shake(0.3)
 		Phase.SWEEP:
-			var top: float = TURN[eyes.stage] * (LONE if beams.size() == 1 else 1.0)
+			var top: float = TURN[eyes.stage]
 			var goal: float = TAU * float(TURNS[eyes.stage])
 			var stopping := _gone >= goal and _legs > 1
 			_speed = move_toward(_speed, 0.0 if stopping else _way * top, top / SPIN_UP * delta)
@@ -131,7 +140,9 @@ func physics_process(delta: float):
 				_way = -_way
 				_gone = 0.0
 				Sfx.play_at("eye_strain", enemy.center(), 3.0, 0.6)
+			_wring(1.0)
 			_step(delta, true, 1.0)
+			_shoot_between(goal, top)
 			var soon := eyes.next_shot()
 			enemy.strike_in = soon
 			if soon < 50.0:
@@ -139,6 +150,8 @@ func physics_process(delta: float):
 			var there := _windy and eyes.arrived()            # you made it in through the wind
 			if (_gone >= goal and _legs <= 1) or beams.is_empty() or there:
 				phase = Phase.REST
+				for i: int in _rel:                       # (the shorter way back; twice round, so the storey half as far matches)
+					_rel[i] = fposmod(_rel[i] + TAU, 2.0 * TAU) - TAU
 				_t = 0.0
 				enemy.strike_in = 99.0
 				stop_cue()
@@ -148,7 +161,7 @@ func physics_process(delta: float):
 				enemy.play_anim("float", 1.0)
 				_restore()
 		Phase.REST:
-			_wring(1.0 - smoothstep(0.0, UNWIND, _t))
+			_wring(1.0 - smoothstep(0.0, UNWIND, _t), false)
 			_step(delta, false, maxf(1.0 - _t / FADE, 0.0), false)
 			if _t >= FADE:
 				_free_beams()
@@ -158,20 +171,79 @@ func physics_process(delta: float):
 				finish()
 
 
-## Each storey turned so that its eye looks along its beam.
-func _wring(k: float) -> void:
-	var at := {"low": 0.0, "mid": -1.0, "high": -1.0}
-	for j in _of.size():
-		at[["high", "mid", "mid", "low"][_of[j]]] = _off[j]
-	var high: float = at.high if at.high >= 0.0 else (at.mid if at.mid >= 0.0 else 0.0)
-	var mid: float = at.mid if at.mid >= 0.0 else high * 0.5
-	var lower := mid if 2 in _of else mid * 0.5             # (its middle eye is on the second storey or the third)
-	eyes.twist = Vector3(lower, mid, high) * k
+## Where eye `i` looks (world yaw): along its beam, or at you.
+func _aim(i: int) -> float:
+	var k := _of.find(i)
+	if k >= 0:
+		return _yaw + _off[k]
+	var to := enemy.direction_to_player()
+	return atan2(to.x, to.z)
+
+
+## Each storey turned against the foot (which looks where the low eye does) so that its eye looks where it should.
+func _wring(k: float, follow: bool = true) -> void:
+	var middle := 2 if 2 in _of or _shooter == 2 else 1
+	if follow:
+		var foot := _aim(3)
+		for i: int in [middle, 0]:
+			var was: float = _rel.get(i, 0.0)
+			_rel[i] = was + angle_difference(was, _aim(i) - foot)
+	var mid: float = _rel.get(middle, 0.0)
+	eyes.twist = Vector3(mid if middle == 2 else mid * 0.5, mid, _rel.get(0, 0.0)) * k      # (eye 2 is on the second storey, eye 1 on the third)
+
+
+## The third eye shoots while the beams turn (Drayton, Dec 22 2026: sweeps "incorporated alongside the shooting attacks"),
+## each shot reaching you midway between two beams, so there is always one move at a time.
+func _shoot_between(goal: float, top: float) -> void:
+	if not enemy.player_alive() or beams.size() < 2 or absf(_speed) < top * 0.5:
+		return
+	var gap := SPREAD / top
+	var soonest := 99.0                                # until a beam comes round to you...
+	var kinds := [0, 0]                                # ... and that one's kind, and the other's
+	for k in 2:
+		var s := fposmod(_way * (_aim(_shooter) - _yaw - _off[k]), TAU) / absf(_speed)
+		if s < soonest:
+			soonest = s
+			kinds = [beams[k].kind, beams[1 - k].kind]
+	var travel := maxf(enemy.distance_to_player() - AbEyeVolley.ARC.START, 0.0) / float(AbEyeVolley.SPEED[eyes.stage])
+	var n := 0                                         # the gap it aims for: after beam n - 1, before beam n
+	if _lands < 0.0:
+		var first := maxf(travel + TELL, _landed - _t + gap * 0.6)
+		while _between(soonest, gap, n, kinds) < first:
+			n += 1
+		var mid := _between(soonest, gap, n, kinds)
+		if _gone + mid * top > goal:                   # it will have turned about, or stopped
+			return
+		_lands = _t + mid
+		_told = false
+	else:
+		n = roundi((_lands - _t - soonest) / gap + 0.5)     # (you have moved since)
+		_lands = _t + _between(soonest, gap, n, kinds)
+	var left := _lands - _t - travel
+	if left <= TELL and not _told:
+		_told = true
+		Sfx.play_at(AbEyeVolley.CALL[SentryEyes.KIND[_shooter]], eyes.point(_shooter), 2.0)
+	var u := clampf(1.0 - left / TELL, 0.0, 1.0)
+	eyes.flare[_shooter] = u * u
+	if left <= 0.0:
+		AbEyeVolley.shoot(eyes, _shooter, AbEyeGust.GUST_REACH, damage_mult)
+		eyes.flare[_shooter] = 0.0
+		_landed = _lands
+		_lands = -1.0
+
+
+## The middle of the gap before the beam `n` from now, eased toward its far or near end where a move needs longer.
+func _between(soonest: float, gap: float, n: int, kinds: Array) -> float:
+	var next: int = kinds[posmod(n, 2)]
+	var was: int = kinds[posmod(n + 1, 2)]
+	var ours: int = SentryEyes.KIND[_shooter]
+	return soonest + (n - 0.5) * gap + 0.5 * (AbEyeVolley.leeway(was, ours) - AbEyeVolley.leeway(ours, next))
 
 
 func _step(delta: float, live: bool, strength: float, face: bool = true) -> void:
 	if face:
-		enemy.face_lock = Vector3(sin(_yaw), 0, cos(_yaw))
+		var foot := _aim(3)
+		enemy.face_lock = Vector3(sin(foot), 0, cos(foot))
 	for k in range(beams.size() - 1, -1, -1):
 		var b := beams[k]
 		if not is_instance_valid(b):

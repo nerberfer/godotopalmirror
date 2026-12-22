@@ -20,6 +20,7 @@ enum Kind { HIGH, MID, LOW }
 ## Eye0 (top) to Eye3 (bottom). Its fifth eye, on the back, only watches.
 const KIND := [Kind.HIGH, Kind.MID, Kind.MID, Kind.LOW]
 const HIDE := 0.25                # the share of a hit that gets through while it can see
+const FIRST := [["Volley", "Gust"]]
 const SEQUENCES := [["Volley", "Gust"], ["Sweep", "Gust"]]
 const LAST_STAGE := 2
 const NEAR := 5.5                 # m: a hit from further off (a spell) hurts it but shuts no eye
@@ -124,6 +125,11 @@ func open_eyes() -> Array[int]:
 	return out
 
 
+## It sweeps only once it has been blind (Drayton, Dec 22 2026: "later in the fight. maybe only after the first stun").
+func sweeps() -> bool:
+	return stage > 0
+
+
 ## The player is in close.
 func arrived() -> bool:
 	return enemy.distance_to_player() < ARRIVE
@@ -199,7 +205,7 @@ func reopen() -> void:
 
 func _set_stage(s: int) -> void:
 	stage = s
-	enemy.sequences = SEQUENCES
+	enemy.sequences = SEQUENCES if sweeps() else FIRST
 	enemy._seq = []
 
 
