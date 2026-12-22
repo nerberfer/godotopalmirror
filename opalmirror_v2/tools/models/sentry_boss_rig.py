@@ -11,10 +11,13 @@ import sys
 
 import numpy as np
 
-import sentry_body as sb
+import sentry_boss_body as sb
 import sentry_rig as sr
 from glb_kit import Anim, write_glb
 from sentry_rig import JOINTS, OUTWARD, lids, pose, shudder, smooth, track
+
+sr.sb = sb                       # the boss keeps the look before the floor Sentry's harsher one
+sr.SHUT.update({i: (34, 14) for i in sr.SHUT})
 
 # Changed before anything is built: the shapes and the death read these tables.
 sb.kit.DOMAIN = ((-1.7, -0.1, -1.7), (1.7, 3.7, 1.7))
@@ -29,7 +32,7 @@ sb.GRIPPED += ('BlockHornLeft', 'BlockHornRight')
 sr.CARRY['J4'] += ('BlockCrown',)
 sr.CARRY['J3'] += ('BlockHornLeft', 'BlockHornRight')
 sr.PIECES.update({'BlockCrown': 15, 'BlockHornLeft': 11, 'BlockHornRight': 10})
-sr.TRIS['BlockCrown'] = 2400
+sb.TRIS['BlockCrown'] = 2400
 OUTWARD.update({'BlockHornLeft': (-1, 0.5, -0.2), 'BlockHornRight': (1, 0.5, -0.2), 'BlockCrown': (0, 0.8, 0)})
 sr.FALLS.update({'BlockCrown': (0.2, (0.5, 0.3, -1.0), (-80, 25, 30)), 'BlockHornLeft': (0.34, (-1.5, 0.5, -0.3), (10, 30, 98)),
                  'BlockHornRight': (0.16, (1.5, 0.5, -0.4), (20, -20, -94))})
