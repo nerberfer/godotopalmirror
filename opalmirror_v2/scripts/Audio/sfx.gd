@@ -123,6 +123,19 @@ const SOUNDS := {
 	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
 	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
 	"puffer_swell": [[F + "enemy/puffer_swell.wav"], -1.0, 0.0],   # a dead Spore Puffer swelling to burst (make_enemy_sfx.py)
+	# the Sporemother (make_puffer_boss_sfx.py)
+	"spore_stick": [[F + "enemy/spore_stick.wav"], -4.0, 0.0],
+	"spore_tick": [[F + "enemy/spore_tick.wav"], -5.0, 0.0],
+	"spore_overripe": [[F + "enemy/spore_overripe.wav"], 0.0, 0.03],
+	"spore_throw": [[F + "enemy/spore_throw.wav"], -2.0, 0.03],
+	"spore_swallow": [[F + "enemy/spore_swallow.wav"], -3.0, 0.0],
+	"pod_pop": [[F + "enemy/pod_pop.wav"], -3.0, 0.05],
+	"mother_land": [[F + "enemy/mother_land.wav"], 0.0, 0.03],
+	"mother_ring": [[F + "enemy/mother_ring.wav"], -2.0, 0.03],
+	"mother_sag": [[F + "enemy/mother_sag.wav"], -2.0, 0.0],
+	"mother_swell": [[F + "enemy/mother_swell.wav"], 0.0, 0.0],
+	"mother_pop": [[F + "enemy/mother_pop.wav"], 0.0, 0.0],
+	"mother_fill": [[F + "enemy/mother_fill.wav"], -2.0, 0.0],
 	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],

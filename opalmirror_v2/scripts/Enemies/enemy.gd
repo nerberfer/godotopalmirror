@@ -17,6 +17,8 @@ class_name Enemy
 signal killed(enemy: Enemy)
 ## A counter (a dodge's or a block's) struck it: emitted for a boss too, which no counter can hold.
 signal countered
+## The last strike of your combo landed on it (the Sporemother: it throws the spores on your weapon back, PufferBoss).
+signal finished
 ## It lost health to this hit (after armour and exposure; status ticks too).
 signal hurt(attack: Attack)
 

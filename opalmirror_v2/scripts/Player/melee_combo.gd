@@ -931,6 +931,10 @@ func _move_special(kind: String) -> String:
 func can_evade() -> bool:
 	return _last_move in ["dash", "slide"] and _last_move_ago <= _dodge_time()
 
+## Seconds since your last dash, slide or jump.
+func move_ago() -> float:
+	return _last_move_ago
+
 func try_evade() -> bool:
 	return try_dodge(["dash", "slide"])
 
@@ -2011,6 +2015,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		for enemy in landed_now:
 			if not enemy.is_dead:
 				enemy.stagger(FINISHER_STAGGER)
+				enemy.finished.emit()
 		player.add_shake(0.3)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # only timed special steps give stamina back
@@ -2385,6 +2390,8 @@ func _shockwave() -> void:
 		_hit_ids[enemy.get_instance_id()] = true
 		if not enemy.is_dead:
 			enemy.stagger(0.3)
+			if _finisher:
+				enemy.finished.emit()
 	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * (1.0 if around else 0.6))
 	Sfx.play_at("land_heavy", pt)
 	player.add_shake(0.35)

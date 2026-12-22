@@ -22,7 +22,8 @@ const ENEMIES := [["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", 
 		["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab_boss", "Scarab Queen (boss)"], ["sentry_boss", "Unblinking Sentry (boss)"],
 		["burrower_boss", "Elder Burrower (boss)"], ["toad_boss", "Gulping Mossback (boss)"],
-		["hydra_boss", "Thorn Hydra (boss)"], ["geodeback_boss", "Elder Geodeback (boss)"], ["opalbuster_boss", "Opalbuster Tyrant (boss)"],
+		["hydra_boss", "Thorn Hydra (boss)"], ["puffer_boss", "Sporemother (boss)"],
+		["geodeback_boss", "Elder Geodeback (boss)"], ["opalbuster_boss", "Opalbuster Tyrant (boss)"],
 		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
@@ -38,6 +39,7 @@ const ENEMY_DESC := {
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
 	"opalbuster_boss": "Floor 6 boss. Throws crystal walls where you stand. When the floor turns to crystal, jump and kick off a wall to stay off it. Get him to charge through his own walls and he goes down stunned; walls left standing ring and throw beams at you.",
 	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
+	"puffer_boss": "Grotto boss. Every attack you dodge cleanly leaves live spores on your weapon; the last strike of a combo throws them all back, and enough of them burst her and drop her, Exposed. Carry more than nine, or too long, and they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
 	"toad_boss": "Grotto boss. Dodge a run of attacks: slide under the tongue when a cheek swells, jump the claw, dash out of the tongue's path when it rears up. Then it grabs you whatever you do and reels you in. Swing when the yellow light fills its whole body to smash its jaws open. Below half health it grabs you twice.",
 	"burrower_boss": "Sandstone boss. After each run of attacks it goes under and hunts you, leaping out from beneath you and leaving quicksand that holds you for its bite. Dash off its last leap and it crashes down on its back, open; four counters drag it out sooner.",
 	"hydra_boss": "Grotto boss. Three heads: jump the low sweep, slide under the high one, dash the lunge or the wall of thorns. A head that misses sticks in the floor: hit it enough and it's cut off. All three gone, the bulb opens. Near death it hides behind a hedge: jump onto the stuck neck to be thrown over.",
