@@ -116,6 +116,10 @@ var _slide_dust_t := 0.0
 var _jump_buffer := 0.0
 var _dash_t := 0.0
 var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensnared)
+## Air blowing against you (the Unblinking Sentry's gust, AbEyeGust): carries you along at this speed on top of your own.
+var headwind := Vector3.ZERO
+var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
+var _blown_v := Vector3.ZERO
 var _mire_t := 0.0              # time left held by quicksand (mire)
 var _snare_t := 0.0             # time left caught in the Spore Puffer's net (ensnare)
 var _dash_cd := 0.0            # time until the next dash charge comes back
@@ -837,6 +841,21 @@ func ensnare() -> void:
 	get_tree().call_group("HUD", "set_snare", 1.0)
 
 
+## Thrown along at `v` for up to `time` s, or until a wall: your own steering does nothing meanwhile. No damage.
+func blow_away(v: Vector3, time: float, up: float = 0.0) -> void:
+	_blown_v = Vector3(v.x, 0.0, v.z)
+	_blown_t = time
+	velocity.y = maxf(velocity.y, up)
+	_dash_t = 0.0
+	_surge_t = 0.0
+	_sliding = false
+	_fov_kick = 8.0
+
+
+func is_blown() -> bool:
+	return _blown_t > 0.0
+
+
 ## Caught in quicksand (Quicksand): held still for `time`. You can still strike and block.
 func mire(time: float) -> void:
 	_mire_t = time
@@ -914,6 +933,10 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
 	_was_on_floor = on_floor
 	_dash_ago += delta
+	if _blown_t > 0.0:
+		_blown_t -= delta
+		velocity.x = _blown_v.x
+		velocity.z = _blown_v.z
 	var pre_move := Vector2(velocity.x, velocity.z)
 	var pre_vy := velocity.y
 	var sliding_down := _sliding and pre_vy <= 0.0 and (on_floor or _slide_has_step_below())
@@ -938,6 +961,12 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 				var horizontal := pre_move.normalized() * minf(boosted, maxf(speed, SLIDE_DOWNHILL_CAP))
 				velocity.x = horizontal.x
 				velocity.z = horizontal.y
+	if _blown_t > 0.0 and is_on_wall() and get_wall_normal().dot(_blown_v.normalized()) < -0.5:
+		_blown_t = 0.0                   # the wall stopped you
+	if headwind != Vector3.ZERO and _blown_t <= 0.0:
+		var rest := move_and_collide(headwind * delta)
+		if rest:                         # along a pillar or the wall, not stuck on it
+			move_and_collide(rest.get_remainder().slide(rest.get_normal()))
 	_head_nudge(pre_vy, pre_move)
 	_unwedge(pre_vy, start_y, delta)
 	_step_up(pre_move, delta)

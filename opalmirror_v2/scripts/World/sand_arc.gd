@@ -7,6 +7,7 @@ const REACH := 10.0
 const HALF_ANGLE := PI / 4.0
 const SLICES := 64
 const START := 1.0
+const JUMP_WINDOW := 0.8               # (as over any ring: Shockwave.JUMP_WINDOW)
 ## Its look (Drayton, Dec 21 2026: keep the arc, restyle it): a burning crescent of the Sentry's stare. Only the core
 ## (HALF_WIDTH) hits; the flames rise above it and the wake lies flat behind it, so neither hides the gap you slide through.
 const SHADER := preload("res://shaders/enemy/sentry_gaze.gdshader")
@@ -19,6 +20,13 @@ const BLOOD := [Color(0.16, 0.03, 0.06), Color(0.16, 0.03, 0.06), Color(0.62, 0.
 const MIRROR := [Color(0.03, 0.12, 0.2), Color(0.03, 0.12, 0.2), Color(0.08, 0.45, 0.62), Color(0.08, 0.45, 0.62),
 		Color(0.2, 0.75, 0.9), Color(0.4, 0.9, 1.0), Color(0.7, 0.97, 1.0), Color(0.92, 1.0, 1.0)]
 
+## Judged as it passed the player: "hit", "dodge" (a counter earned), "block" (a perfect block) or "mirror".
+signal judged(result: String)
+## Set these before launch (the Unblinking Sentry's eyes: a low arc along the floor, a longer reach).
+var height := HEIGHT                  # low enough to jump (under LOW): then only a jump over it counters
+var reach := REACH
+var eye := "Eye0"                     # the part of the model it breaks away from
+const LOW := 0.8
 var damage := 0.0
 var source_name := ""
 var shooter: Enemy:
@@ -50,13 +58,14 @@ func _ready() -> void:
 	_rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rays)
 	_limits.resize(SLICES)
-	_limits.fill(REACH)
+	_limits.fill(reach)
 	set_physics_process(false)
 
 func launch(e: Enemy, mult: float, moves: Array[String]) -> void:
-	global_transform = Transform3D(Basis.IDENTITY, e.floor_point() + Vector3.UP * HEIGHT)
+	_limits.fill(reach)
+	global_transform = Transform3D(Basis.IDENTITY, e.floor_point() + Vector3.UP * height)
 	_forward = e.direction_to_player()
-	_eye_at = e.model.part_point("Eye0", global_position) - global_position if e.model else Vector3.ZERO
+	_eye_at = e.model.part_point(eye, global_position) - global_position if e.model else Vector3.ZERO
 	_draw_arc(1.0)
 	_draw_rays()
 	_source = e
@@ -72,7 +81,7 @@ func _ray(fraction: float) -> Vector3:
 func _clip_walls() -> void:
 	var space := get_world_3d().direct_space_state
 	for i in SLICES:
-		var tip := global_position + _ray((i + 0.5) / SLICES) * REACH
+		var tip := global_position + _ray((i + 0.5) / SLICES) * reach
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(global_position, tip, 1))
 		if not hit.is_empty():
 			_limits[i] = global_position.distance_to(hit.position)
@@ -83,6 +92,7 @@ func _draw_arc(alpha: float) -> void:
 	var tint := Color(0.0, 1, 1, alpha)
 	var wake := maxf(_radius - WAKE, 0.25) if not _returning else _radius + WAKE
 	var up := Vector3.UP * HALF_WIDTH
+	var flame := FLAME * (0.6 if height < LOW else 1.0)      # (a low one stays plainly jumpable)
 	var started := false
 	for i in SLICES:
 		if _limits[i] < _radius:
@@ -99,7 +109,7 @@ func _draw_arc(alpha: float) -> void:
 		# lower toward the ends of the arc, so it reads as one crescent
 		var end := 1.0 - pow(absf(2.0 * (i + 0.5) / SLICES - 1.0), 3.0)
 		_beam.surface_set_color(Color(0.4, 1, 1, alpha))
-		_strip(_beam, i, a, b, a + Vector3.UP * FLAME * end, b + Vector3.UP * FLAME * end, 0.0, 1.0)
+		_strip(_beam, i, a, b, a + Vector3.UP * flame * end, b + Vector3.UP * flame * end, 0.0, 1.0)
 		_beam.surface_set_color(Color(0.7, 1, 1, alpha * 0.85))
 		_strip(_beam, i, a, b, a.normalized() * lerpf(_radius, wake, 0.3 + 0.7 * end), b.normalized() * lerpf(_radius, wake, 0.3 + 0.7 * end), 0.0, 1.0)
 	if started:
@@ -160,14 +170,14 @@ func _physics_process(delta: float) -> void:
 		_clipped = true
 		_clip_walls()
 	var previous := _radius
-	_radius = clampf(_radius + delta * SPEED * (-1.0 if _returning else 1.0), 0.0, REACH)
+	_radius = clampf(_radius + delta * SPEED * (-1.0 if _returning else 1.0), 0.0, reach)
 	if _returning:
 		_hit_enemies(previous)
 	elif not _passed:
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive:
 			_cross_player(p, previous)
-	if _radius <= 0.0 or (_radius >= REACH and not _returning):
+	if _radius <= 0.0 or (_radius >= reach and not _returning):
 		queue_free()
 		return
 	_draw_arc(_opacity())
@@ -176,32 +186,41 @@ func _physics_process(delta: float) -> void:
 		_draw_rays()
 
 func _opacity() -> float:
-	return 1.0 - smoothstep(REACH - 1.5, REACH, _radius)
+	return 1.0 - smoothstep(reach - 1.5, reach, _radius)
 
 func _cross_player(p: Player, previous: float) -> void:
+	var low := height < LOW
 	var d := _distance(p.global_position)
 	if d < 0.0 and p.melee.can_evade():
 		var start := p.melee.move_origin
 		var old := _distance(start)
-		if old >= previous and old <= _radius and absf(start.y + HEIGHT - Player.FEET - global_position.y) <= 0.6:
+		if old >= previous and old <= _radius and absf(start.y - Player.FEET - (global_position.y - height)) <= 0.6:
 			_passed = p.melee.try_evade()
+			if _passed:
+				judged.emit("dodge")
 		return
 	if d < previous - 0.5 or d > _radius:
 		return
 	_passed = true
 	var body := p.get_node("CollisionShape3D") as CollisionShape3D
 	var half := (body.shape as CapsuleShape3D).height * 0.5
-	if body.global_position.y + half < global_position.y - HALF_WIDTH:
-		p.melee.try_dodge(_moves)
-	elif body.global_position.y - half <= global_position.y + HALF_WIDTH and not p.try_reflect(self):
+	if not low and body.global_position.y + half < global_position.y - HALF_WIDTH:
+		judged.emit("dodge" if p.melee.try_dodge(_moves) else "miss")
+	elif low and body.global_position.y - half > global_position.y + HALF_WIDTH and body.global_position.y - half < global_position.y + 2.5:
+		judged.emit("dodge" if p.melee.try_dodge(_moves, JUMP_WINDOW) else "miss")
+	elif body.global_position.y - half <= global_position.y + HALF_WIDTH and body.global_position.y + half >= global_position.y - HALF_WIDTH:
+		if p.try_reflect(self):
+			judged.emit("mirror")
+			return
 		Enemy.strike_player(p, damage, self, 4.0, [])
+		judged.emit("block" if p.melee.just_blocked() else "hit")
 
 func reflect(by: Player, mult: float) -> void:
 	_returning = true
 	_material.set_shader_parameter("bands", _bands(MIRROR))
 	_reflector = by
 	damage *= mult
-	FX.burst(get_parent(), by.global_position + Vector3.UP * (HEIGHT - Player.FEET), Color(0.6, 0.95, 1.0), 12, 3.0)
+	FX.burst(get_parent(), by.global_position + Vector3.UP * (height - Player.FEET), Color(0.6, 0.95, 1.0), 12, 3.0)
 
 func _hit_enemies(previous: float) -> void:
 	for node in get_tree().get_nodes_in_group("Enemy"):
@@ -209,7 +228,7 @@ func _hit_enemies(previous: float) -> void:
 		if not e or e.is_dead or _hits.has(e.get_instance_id()):
 			continue
 		var d := _distance(e.global_position)
-		if e.global_position.distance_to(global_position - Vector3.UP * HEIGHT) < e.body_radius:
+		if e.global_position.distance_to(global_position - Vector3.UP * height) < e.body_radius:
 			d = 0.0
 		if d < 0.0 or d - e.body_radius > previous or d + e.body_radius < _radius:
 			continue

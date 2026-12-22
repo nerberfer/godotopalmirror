@@ -46,7 +46,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `combat-combo.md`: Melee combo, timing, streak, Encore, grades, hit slash, class combat hooks.
 - `weapons.md`: Weapon moves, 3D swings, weapon models and icons.
 - `enemy-design.md`: Rules and decisions every enemy attack follows: telegraphs, dodges, counters, poise, breakers, Exposed.
-- `enemies-sandstone.md`: Scarab, Sentry, Burrower and its boss.
+- `enemies-sandstone.md`: Scarab, Sentry, Burrower, and the sandstone floor bosses.
 - `enemies-grotto.md`: Toad, Vine Lasher, Spore Puffer.
 - `enemies-amethyst.md`: Crystal Wisp, Geodeback and its boss, Opalbuster, floor bosses.
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.

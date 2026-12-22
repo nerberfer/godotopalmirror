@@ -38,6 +38,8 @@ BLOCKS = {  # centre, size, extra turn (degrees: yaw, roll), seed
     'BlockLow': ((0.42, 0.42, -0.02), (0.44, 0.7, 0.46), (4, 0), 9),
     'BlockHeel': ((-0.24, 0.42, -0.36), (0.46, 0.62, 0.4), (30, -5), 10),
 }
+GRIPPED = ('BlockLeft', 'BlockRight', 'BlockBack', 'BlockLow', 'BlockHeel')      # the ones fingers of flesh hold
+SHAPE = {}                              # block name -> `hewn`'s taper and cut (the boss's crown: sentry_boss_rig.py)
 EYES = {  # centre, radius, the way it faces (degrees: turn, up), what it sits in, how far its lids stand open (degrees: upper, lower)
     'Eye0': ((0.14, 2.1, 0.30), 0.185, (6, 0), 'BlockTop', (25, 30)),
     'Eye1': ((-0.05, 1.56, 0.24), 0.145, (-4, 0), 'Core', (22, 27)),
@@ -61,8 +63,9 @@ def block_frame(nm):
 
 
 # ===================================================================== sculpting
-def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02):
-    """A block of cut stone: nearly square sides, its corners and edges broken off by flat chips."""
+def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02, taper=0.0, cut=None):
+    """A block of cut stone: nearly square sides, its corners and edges broken off by flat chips.
+    taper: how far its sides lean in as it rises. cut: ((x, y, z), at), a plane it was broken off along."""
     rng = np.random.default_rng(seed)
     c, h = np.asarray(c, float), np.asarray(size, float) / 2
     m = np.linalg.norm(h) + 0.05
@@ -72,7 +75,7 @@ def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02):
     for ax in range(3):
         for sd in (-1, 1):
             n = np.zeros(3); n[ax] = sd
-            n += rng.normal(0, 0.03, 3); n /= np.linalg.norm(n)
+            n += rng.normal(0, 0.03, 3) + (0, taper * (ax != 1), 0); n /= np.linalg.norm(n)
             d = np.minimum(d, h[ax] - q @ n)
     for _ in range(chips):                                         # a corner or an edge knocked off
         sg = rng.choice([-1, 1], 3).astype(float)
@@ -81,6 +84,9 @@ def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02):
         n = sg * rng.uniform(0.6, 1.3, 3); n /= np.linalg.norm(n)
         reach = np.abs(n) @ (h * np.minimum(np.abs(sg), 1))
         d = np.minimum(d, reach - rng.uniform(0.3, 1.0) * wear * 1.6 - (q - 0) @ n)
+    if cut:
+        n = np.array(cut[0], float); n /= np.linalg.norm(n)
+        d = np.minimum(d, cut[1] - q @ n)
     s.plate[sl] = np.where(d > np.maximum(s.acc[sl], -0.03), seed % 250 + 1, s.plate[sl])
     s._put(bone, sl, d, k)
 
@@ -122,7 +128,7 @@ def block(nm):
     m = np.linalg.norm(size) / 2 + 0.16
     s = Sculpt(0.0125, c - m, c + m, bones=('Block',))
     top = nm == 'BlockTop'
-    hewn(s, 'Block', c, size, R, seed, 12 if top else 9, 0.085 if top else 0.06)
+    hewn(s, 'Block', c, size, R, seed, 12 if top else 9, 0.085 if top else 0.06, **SHAPE.get(nm, {}))
     if top:
         eye_folds(s, 'Block', 'Eye0', rings=((1.45, 0.034), (1.8, 0.03)), mound=0.93)
         rng = np.random.default_rng(3)                              # stone gone soft under the eye, running down off the block
@@ -161,7 +167,7 @@ def core():
             pts.append((math.sin(a) * r, y, math.cos(a) * r, rng.uniform(0.028, 0.05)))
         s.limb(B, pts, 0.018)
     # fingers of flesh that hold each block: over its nearest edges, thinning to nothing on its faces
-    for nm in ('BlockLeft', 'BlockRight', 'BlockBack', 'BlockLow', 'BlockHeel'):
+    for nm in GRIPPED:
         c, size, R, seed = block_frame(nm)
         g = np.random.default_rng(seed + 100)
         inward = -c * (1, 0, 1); inward /= np.linalg.norm(inward)

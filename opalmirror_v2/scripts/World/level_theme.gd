@@ -78,11 +78,16 @@ const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can s
 ## Floor bosses (Drayton, Dec 20 2026: "each set of 2 floors should have a boss at the end that ensures the player
 ## understands certain core mechanics", each "a more complex version of an existing enemy on the floor"): the
 ## environment's second floor ends in a fighting pit (RuinGraph.boss_exit) with this boss in it (Dungeon.BOSS_SCENES).
-const BOSSES := {"amethyst": "geodeback_boss"}
+## An area can have several (Drayton, Dec 22 2026: "the 3 sandstone bosses"): a run meets one of them, drawn from the
+## floor's seed, so a rebuilt floor keeps its boss.
+const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "amethyst": ["geodeback_boss"]}
 
-## The boss at the end of floor f in environment `env` ("" if none).
-static func boss_for(env: String, f: int) -> String:
-	return String(BOSSES.get(env, "")) if f % FLOORS_PER_ENV == 0 else ""
+## The boss at the end of floor f in environment `env` ("" if none); `pick` (the floor's seed) chooses among several.
+static func boss_for(env: String, f: int, pick: int = 0) -> String:
+	var all: Array = BOSSES.get(env, [])
+	if all.is_empty() or f % FLOORS_PER_ENV != 0:
+		return ""
+	return String(all[posmod(hash(pick), all.size())])
 
 ## Theme index for a floor on the route.
 static func for_floor(f: int) -> int:

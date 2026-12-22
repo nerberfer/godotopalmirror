@@ -875,6 +875,11 @@ func perfect_block() -> void:
 		player.get_tree().call_group("HUD", "combo_counter", "block")
 
 
+## A perfect block primed a counter this very moment (for an attack that wants to know how it was met).
+func just_blocked() -> bool:
+	return armed and _counter_pending and _counter_kind == "block" and _counter_t >= 0.0 and _counter_t < 0.02
+
+
 ## Ward Strike: Ward soaked a hit, which primes a counter as a dodge would.
 func ward_counter() -> void:
 	if armed and not _opener:

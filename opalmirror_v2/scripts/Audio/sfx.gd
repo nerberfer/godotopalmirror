@@ -138,6 +138,15 @@ const SOUNDS := {
 	"sentry_gaze": [[F + "enemy/sentry_gaze.wav"], -3.0, 0.04],
 	"sentry_hurt": [[F + "enemy/sentry_hurt_0.wav", F + "enemy/sentry_hurt_1.wav", F + "enemy/sentry_hurt_2.wav"], -7.0, 0.06],
 	"sentry_death": [[F + "enemy/sentry_death.wav"], -3.0, 0.04],
+	# the Unblinking Sentry, the sandstone boss (make_sentry_boss_sfx.py): its eyes called, straining, shut, open again
+	"eye_call_high": [[F + "enemy/eye_call_high.wav"], -2.0, 0.0],
+	"eye_call_mid": [[F + "enemy/eye_call_mid.wav"], -2.0, 0.0],
+	"eye_call_low": [[F + "enemy/eye_call_low.wav"], -1.0, 0.0],
+	"eye_strain": [[F + "enemy/eye_strain.wav"], -4.0, 0.03],
+	"eye_shut": [[F + "enemy/eye_shut.wav"], -1.0, 0.02],
+	"eye_open": [[F + "enemy/eye_open.wav"], -3.0, 0.04],
+	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
+	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
