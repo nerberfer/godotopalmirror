@@ -4,7 +4,7 @@ most of the detail only shows in 2d, and that the eyes aren't as striking in the
 It keeps the concept art's design (art/sand_sentry_concept.png): ruined blocks held in a column of flesh, four bleeding eyes.
 Everything is a real volume, all the way round, and the eyes are balls behind lids of their own, so they can look, blink and stare.
 Players called it soft (Drayton, Dec 22 2026), so it is bleached, broken stone with hard edges now, gripped by bare muscle, with
-bloodshot human eyes of uneven sizes and dried blood. The boss still wears the look before that (`sentry_boss_body.py`).
+bloodshot human eyes of uneven sizes and dried blood. The boss is built from the same stone and flesh (`sentry_boss_rig.py`).
 
 Parts, in model metres (x to the model's left, y up, z forward): the flesh (`core`, one skin that bends), the blocks (`block`,
 rigid), the eyes (`eyeball`, `lid`), the tears (`tears`), and the fallen stones round the foot (`rubble`, `pool`), which
@@ -40,9 +40,9 @@ BLOCKS = {  # centre, size, extra turn (degrees: yaw, roll), seed
     'BlockHeel': ((-0.24, 0.42, -0.36), (0.46, 0.62, 0.4), (30, -5), 10),
 }
 GRIPPED = ('BlockLeft', 'BlockRight', 'BlockBack', 'BlockLow', 'BlockHeel')      # the ones fingers of flesh hold
-SHAPE = {                               # `hewn`'s taper and cut: each block snapped off along one plane
-    'BlockTop': dict(taper=0.1, cut=((-0.75, 1.0, 0.25), 0.36)), 'BlockLeft': dict(cut=((-0.5, 1, 0.1), 0.34)),
-    'BlockRight': dict(cut=((0.8, 1, 0.3), 0.22)), 'BlockLow': dict(cut=((0.7, 1, 0.2), 0.27)), 'BlockHeel': dict(cut=((-0.4, 1, -0.5), 0.27))}
+SHAPE = {                               # `hewn`'s taper and cut: one corner of each block snapped off, the rest left square
+    'BlockTop': dict(taper=0.03, cut=((-0.9, 0.8, 0.45), 0.53)), 'BlockLeft': dict(cut=((-0.7, 0.8, 0.4), 0.42)),
+    'BlockRight': dict(cut=((0.8, 0.9, 0.5), 0.34)), 'BlockLow': dict(cut=((0.8, 0.8, 0.5), 0.39)), 'BlockHeel': dict(cut=((-0.6, 0.8, -0.6), 0.39))}
 EYES = {  # centre, radius, the way it faces (degrees: turn, up), what it sits in, how far its lids stand open (degrees: upper, lower)
     'Eye0': ((0.14, 2.1, 0.30), 0.165, (6, 0), 'BlockTop', (19, 38)),
     'Eye1': ((-0.1, 1.6, 0.25), 0.1, (-4, 0), 'Core', (30, 36)),
@@ -78,7 +78,7 @@ def hewn(s, bone, c, size, R, seed, chips=15, wear=0.1, k=0.003, taper=0.0, cut=
     for ax in range(3):
         for sd in (-1, 1):
             n = np.zeros(3); n[ax] = sd
-            n += rng.normal(0, 0.03, 3) + (0, taper * (ax != 1), 0); n /= np.linalg.norm(n)
+            n += rng.normal(0, 0.015, 3) + (0, taper * (ax != 1), 0); n /= np.linalg.norm(n)
             d = np.minimum(d, h[ax] - q @ n)
     for _ in range(chips):                                         # a corner or an edge knocked off
         sg = rng.choice([-1, 1], 3).astype(float)
@@ -119,7 +119,7 @@ def block(nm):
     m = np.linalg.norm(size) / 2 + 0.16
     s = Sculpt(0.0095, c - m, c + m, bones=('Block',))
     top = nm == 'BlockTop'
-    hewn(s, 'Block', c, size, R, seed, 18 if top else 14, 0.13 if top else 0.11, **SHAPE.get(nm, {}))
+    hewn(s, 'Block', c, size, R, seed, 9 if top else 7, 0.055 if top else 0.045, **SHAPE.get(nm, {}))
     if top:
         eye_folds(s, 'Block', 'Eye0')
         rng = np.random.default_rng(3)                              # stone gone soft under the eye, running down off the block
@@ -203,11 +203,12 @@ def rubble():
         r = rng.uniform(0.8, 0.88) + (0.06 if big else 0)
         c = (math.sin(a) * r, h * 0.42, math.cos(a) * r)
         hewn(s, 'Rubble', c, (w, h, w * rng.uniform(0.8, 1.1)), rot(rng.uniform(0, 90), rng.uniform(-13, 13), rng.uniform(-13, 13)),
-             200 + i, 6, 0.045, 0.006)
+             200 + i, 4, 0.03, 0.006)
     for i in range(26):
         a, r = rng.uniform(0, math.tau), rng.uniform(0.98, 1.36)
         w = rng.uniform(0.05, 0.12) * (1.5 - 0.6 * (r - 0.98) / 0.38)
-        s.rock_blob('Rubble', (math.sin(a) * r, w * 0.35, math.cos(a) * r), (w, w * 0.8, w), 300 + i, 0.006, 11, stone=False)
+        hewn(s, 'Rubble', (math.sin(a) * r, w * 0.6, math.cos(a) * r), (w * 1.7, w * 1.4, w * 1.5),
+             rot(rng.uniform(0, 90), rng.uniform(-20, 20), rng.uniform(-20, 20)), 170 + i, 3, 0.02, 0.006)
     s.plate[...] = 1
     weather(s)
     return s
@@ -373,7 +374,7 @@ def weather(s):
     j = np.argwhere(f)
     s.acc[f] -= (0.013 * wrinkles(s.lo + j * s.vox)).astype(np.float32)
     dent = np.clip(kit._smooth_noise(p, 0.17, 55) - 1.1, 0, 1.2)
-    s.acc[near] -= (0.017 * c + 0.007 * dent).astype(np.float32)
+    s.acc[near] -= (0.017 * c + 0.003 * dent).astype(np.float32)
 
 
 def bloodied(p, flesh):
