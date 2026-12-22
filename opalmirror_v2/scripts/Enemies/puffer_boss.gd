@@ -5,10 +5,11 @@ class_name PufferBoss
 ## mechanics"; of three ideas, "i like carry the spores and your suggestions".
 ##
 ##   CARRY    every attack is full of live spores: dodge it cleanly and some stick to your weapon (SporeLoad).
-##   THROW    the last strike of a combo on her throws all you carry back into her: SHARE of her health each, and each one
-##            worth more the more there are. Hold too many or too long and they burst on you.
+##   THROW    the last strike of a combo on her throws all you carry back into her. Hold too many or too long and they burst on you.
 ##   POP      `need` of her own spores and she swells, bursts and drops to the floor, Exposed (AbPufferPop).
-## Plain blows always do their full damage, and a dodge counter is only a bonus, never needed (Drayton, on the Burrower).
+##   HIDE     until she bursts hardly anything gets through to her (Drayton, Dec 22 2026: "the only way to do material damage to it
+##            should be to build the spores up and make it exposed"); while she lies Exposed all of it does. A dodge counter
+##            is only a bonus, never needed.
 ##
 ## She fights in chains: attacks one after another with no rest between, then she sags, spent, within reach (AbPufferSag). After each
 ## pop the chains get longer and overlap: the next attack begins with the last one still on its way.
@@ -21,6 +22,8 @@ const LINES := [2, 2, 2]          # canopies in a Line that opens a chain...
 const LINES_LATER := 1            # ...and in one further on
 const NEED := [10, 15, 20]         # spores to pop her
 const WEB_SPORES := 3             # one for each of its pods
+const HIDE := 0.05                # what gets through her hide until she bursts (AbPufferPop opens her)
+const BURST := 0.06               # of her health, her own burst
 const SHARE := 0.007              # of her health, a spore
 const SHARE_MORE := 0.0006        # and this much more for each other one with it
 const SWELL := 0.3                # how much bigger she is just before she pops
@@ -47,6 +50,7 @@ var _started := false
 func _ready() -> void:
 	enemy = get_parent() as Enemy
 	enemy.boss_mark_color = MARK
+	enemy.hide_mult = HIDE
 	enemy.finished.connect(func() -> void: _finished = true)     # (thrown in _process, not in the middle of the blow)
 	enemy.killed.connect(func(_e: Enemy) -> void: _over())
 	_marks()

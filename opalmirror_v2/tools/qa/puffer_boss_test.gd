@@ -38,6 +38,9 @@ var _best := 0
 var _ring = null
 var _web = null
 var _last_st := ""
+var _chip := 0.0                  # damage done to her while she wasn't downed
+var _her := -1.0
+var _max := 1.0
 var _turned := 0.0                # rad she turned while spent or downed
 var _open := 0.0                  # s she could be hit
 var _shot_i := 0
@@ -116,6 +119,7 @@ func _physics_process(delta: float) -> bool:
 			return _end()
 		_b = _e.get_node("Boss")
 		_b.stage = int(_env("QA_STAGE"))
+		_max = _e.health_component.MaxHealth
 		if not _bot in ["kill", "plain"]:
 			_e.health_component.set_max(1.0e5, 1.0e5)
 		_e.countered.connect(func() -> void: _counter_hits += 1)
@@ -188,6 +192,10 @@ func _watch(delta: float) -> void:
 		_turned = maxf(_turned, absf(angle_difference(_seen["yaw"], yaw)))
 	else:
 		_seen.erase("yaw")
+	var her: float = _e.health_component.health
+	if _her > her and not (_state() == "Pop" and ab.phase in [1, 2]):
+		_chip += _her - her
+	_her = her
 	if _state() in ["Sag", "Pop"]:
 		_open += delta
 		var sw := "%s %d" % [_m.phase, _m.step_i]
@@ -327,6 +335,7 @@ func _finish() -> bool:
 	elif _bot in ["kill", "plain"]:
 		_check(_bot == "kill" or _counter_hits == 0, "no counter was used")
 		_check(not is_instance_valid(_e) or _e.is_dead, "she can be killed (%.0f s)" % _t)
+		_check(_chip < 0.2 * _max, "and nearly all of it is done while she is Exposed (%.0f%% isn't)" % (100.0 * _chip / _max))
 	else:
 		_check(_seen.has("Web") and _seen.has("Drop") and _seen.has("Line"), "she uses everything she has")
 		_check(_pop_at.size() >= 3, "three pops")
