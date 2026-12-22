@@ -510,8 +510,8 @@ func _fire(e: Enemy, state: String) -> void:
 			var wave := SandWave.new()
 			_stage.add_child(wave)
 			wave.launch(e, origin, to, 0.0)
-			FX.dust_ring(_stage, origin, 1.0, SandWave.SAND)
-			FX.debris(_stage, origin + Vector3.UP * 0.3, SandWave.SAND, 22, 4.5, 0.18, -10.0, 0.7)
+			FX.dust_ring(_stage, origin, 1.0, SandWave.DUST)
+			FX.debris(_stage, origin + Vector3.UP * 0.3, SandWave.DUST, 22, 4.5, 0.18, -10.0, 0.7)
 			for i in range(before, _stage.get_child_count()):
 				if _stage.get_child(i) != wave:
 					_fx.append(_stage.get_child(i))

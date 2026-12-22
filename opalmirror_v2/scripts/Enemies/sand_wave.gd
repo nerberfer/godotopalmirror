@@ -27,6 +27,7 @@ const SINK := 0.35             # s to sink back after it has passed or run out
 const AFTER := 1.5             # m it runs on after passing you
 const SAND := Color(0.8, 0.66, 0.46)
 const CREST := Color(1.0, 0.86, 0.52)
+const DUST := Color(0.74, 0.55, 0.34)      # thrown into the air it is drawn unlit, so darker or it reads as white
 
 ## The same loose sand as the heap round the Burrower's neck (LiveSand; Drayton, Dec 21 2026): grain that stays put in
 ## the world while the ridge runs through it, folds of sand sliding down its back, and an edge that breaks up into
@@ -110,7 +111,7 @@ func _ready() -> void:
 	_spray.gravity = Vector3(0, -12, 0)
 	_spray.scale_amount_min = 0.6
 	_spray.scale_amount_max = 1.3
-	_spray.color = SAND
+	_spray.color = DUST
 	_spray.position = Vector3(0, HEIGHT * 0.8, 0)
 	add_child(_spray)
 
@@ -281,4 +282,4 @@ func _collapse() -> void:
 	_sink = 0.0
 	_spray.emitting = false
 	remove_from_group("EnemyShot")
-	FX.debris(get_parent(), global_position + Vector3.UP * 0.3, SAND, 18, 3.0, 0.16, -9.0, 0.6)
+	FX.debris(get_parent(), global_position + Vector3.UP * 0.3, DUST, 18, 3.0, 0.16, -9.0, 0.6)
