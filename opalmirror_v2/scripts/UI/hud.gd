@@ -122,6 +122,11 @@ var _flask_icon_type := "-"
 var _log: VBoxContainer
 var _inventory: InventoryUI
 var _chest_screen: ChestScreen
+const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
+var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
+const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+var _run_log: RunLogScreen        # past runs, from the end screen
+var _run_btn: Button
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
 # style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
@@ -196,6 +201,11 @@ func _ready() -> void:
 	_chest_screen = ChestScreen.new()
 	add_child(_chest_screen)
 	_chest_screen.closed.connect(func(): _menu_open = false)
+	_symbol_screen = SymbolScreen.new()
+	add_child(_symbol_screen)
+	_symbol_screen.closed.connect(func(): _menu_open = false)
+	_run_log = RunLogScreen.new()
+	add_child(_run_log)
 	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
@@ -372,15 +382,16 @@ func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
 
-## `left`: enemies still alive on the floor; the mirror wakes once they're all slain (`cleared`).
+## `left`: enemies still alive on the floor; the chest and mirror appear once they're all slain (`cleared`).
 ## A floor boss has started fighting (EnemyChase.enter): its bar comes up at the top.
 func show_boss(e: Enemy) -> void:
 	if _boss_bar:
 		_boss_bar.show_boss(e)
 
 
-## `pit`: a boss floor's pit, "sealed" (left leaves the boss out) or "open".
-func set_mirror(left: int, cleared: bool = false, pit: String = "") -> void:
+## `pit`: a boss floor's pit, "sealed" (left leaves the boss out) or "open". `awake`: the chest was opened.
+func set_mirror(left: int, cleared: bool = false, pit: String = "", awake: bool = false) -> void:
+	_floor_bar.awake = awake
 	_floor_bar.pit = pit
 	_floor_bar.left = left
 	_floor_bar.cleared = cleared
@@ -468,8 +479,9 @@ func show_message(text: String) -> void:
 func show_victory() -> void:
 	_death_title.text = "The Mirror Is Behind You"
 	_death_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d" % [
-		Game.floor_num, Game.level, Game.kills, Game.coins]
+	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d\nTime: %s" % [
+		Game.floor_num, Game.level, Game.kills, Game.coins, RunLogScreen.clock(Game.run_time)]
+	_run_btn.visible = not Game.sandbox
 	_open_menu(_death_panel)
 
 
@@ -478,6 +490,7 @@ func show_death() -> void:
 	var killer: String = p.health_component.last_hit_by if p and p.get("health_component") else ""
 	_death_stats.text = ("Killed by: %s\n\n" % killer if killer != "" else "") + "Reached floor %d\nLevel %d    Kills: %d    Coins: %d\n\nBest: floor %d, level %d" % [
 		Game.floor_num, Game.level, Game.kills, Game.coins, Game.best_floor, Game.best_level]
+	_run_btn.visible = not Game.sandbox
 	_open_menu(_death_panel)
 
 
@@ -499,6 +512,15 @@ func show_chest(chest: Area3D) -> void:
 		return
 	_menu_open = true
 	_chest_screen.open(chest)
+
+## The last floor's chest (Chest calls this): the lid goes up on the symbol your path drew.
+func show_symbol(chest: Area3D) -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	chest.open_lid()
+	_symbol_screen.open()
+
 
 func _close_shop() -> void:
 	_shop_panel.visible = false
@@ -1252,6 +1274,9 @@ func _build_death_panel() -> Control:
 	_death_stats = _label("", 10)
 	_death_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_death_stats)
+	_run_btn = _button("See this run")
+	_run_btn.pressed.connect(func(): _run_log.open())
+	box.add_child(_run_btn)
 	var retry := _button("Try again  (R)")
 	retry.pressed.connect(Game.restart_run)
 	box.add_child(retry)

@@ -78,6 +78,8 @@ func _physics_process(_delta: float) -> bool:
 	_check("the final mirror applies the banked levels", _game.level == lv0 + 1 and _game.best_level >= lv0 + 1
 			and hud._death_stats.text.contains("Level %d" % (lv0 + 1)) and not _game.level_screen,
 			"level %d -> %d, best %d, '%s'" % [lv0, _game.level, _game.best_level, hud._death_stats.text.get_slice("\n", 1)])
+	_check("the run ends after the floor 6 boss", LevelTheme.LAST_FLOOR == 6 and _game.floor_num == 6 and paused
+			and hud._death_panel.visible and LevelTheme.boss_for("amethyst", LevelTheme.LAST_FLOOR) != "")
 	var failed := false
 	for r in _results:
 		print("MIRROR ", r)

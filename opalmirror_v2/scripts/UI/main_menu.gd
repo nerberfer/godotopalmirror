@@ -74,6 +74,8 @@ void fragment() {
 """
 
 var _settings: SettingsPanel
+const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+var _run_log: RunLogScreen
 var _classes: Control
 var _stage: SubViewport
 var _cam: Camera3D
@@ -133,8 +135,9 @@ func _ready() -> void:
 		Game.dev_start = false
 		_open_classes())
 	_menu_item("Sandbox", 1).pressed.connect(Game.start_sandbox)
-	var settings_btn := _menu_item("Settings", 2)
-	_menu_item("Quit", 3).pressed.connect(func(): get_tree().quit())
+	var runs := _menu_item("Past Runs", 2)
+	var settings_btn := _menu_item("Settings", 3)
+	_menu_item("Quit", 4).pressed.connect(func(): get_tree().quit())
 	_set_hot(0)
 
 	if Game.best_floor > 0:
@@ -157,6 +160,9 @@ func _ready() -> void:
 	add_child(_settings)
 	settings_btn.pressed.connect(_settings.open)
 	_build_class_picker()
+	_run_log = RunLogScreen.new()
+	add_child(_run_log)
+	runs.pressed.connect(func(): _run_log.open())
 
 
 # ---------------- the room and its enemy ----------------
@@ -664,7 +670,7 @@ func _build_dev_row() -> void:
 
 
 func _step_dev(d: int) -> void:
-	_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.LAST_FLOOR)
+	_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.ROUTE_FLOORS)
 	_dev_label.text = str(_dev_floor)
 
 
