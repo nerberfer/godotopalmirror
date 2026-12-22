@@ -28,6 +28,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import amethyst_kit
 import opalbuster_body
 import opalbuster_face
 import opalbuster_head
@@ -88,14 +89,20 @@ def build():
     nodes['Head'].t = nodes['Head'].t + np.asarray(HEAD_SHIFT)      # smaller, lower and further forward: hunched
     nodes['Head'].s = nodes['Head'].s * HEAD_S
     nodes['Head'].add(Node('HeadCrystals', crown))                  # crystal horns at the brow and a mane behind
-    nodes['Torso'].add(Node('BackShard', opalbuster_body.ridge_crystals(sculpt, mats, px(J['Torso']), OUTLINE)))
+    roots = []                                                      # where crystals stand on the body, for the light in its skin
+    nodes['Torso'].add(Node('BackShard', opalbuster_body.ridge_crystals(sculpt, mats, px(J['Torso']), OUTLINE, roots)))
     # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
     # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
     nodes['ForeL'].add(Node('HeldShard', amethyst('HeldShard'), t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3))
     rng = np.random.default_rng(CLUB_SEED)
     for sd in 'RL':
-        b = 'Fore' + sd
-        nodes[b].add(Node('ClubCrystals' + sd, opalbuster_body.club_crystals(sculpt, pts[b], mats, b, px(J[b]), OUTLINE, rng)))
+        a, b = 'Shoulder' + sd, 'Fore' + sd
+        nodes[a].add(Node('ShoulderCrystals' + sd, opalbuster_body.shoulder_crystals(sculpt, mats, sd, px(J[a]), OUTLINE, roots)))
+        nodes[b].add(Node('ClubCrystals' + sd, opalbuster_body.club_crystals(sculpt, mats, sd, px(J[b]), OUTLINE, rng, roots)))
+    for nd in walk_nodes(root):                                     # a long point goes into the floor the body falls on:
+        if nd.name == 'BackShard' or nd.name.startswith('ShoulderCrystals'):     # it doesn't hold the body up
+            nd.pts = nd.mesh.stub
+    amethyst_kit.soak(skin, sculpt, roots, opalbuster_body.SOAK, opalbuster_body.FOLDS, lambda p: opalbuster_body.on_stone(sculpt, p))
     return root
 
 

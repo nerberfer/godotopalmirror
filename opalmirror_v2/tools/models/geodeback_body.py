@@ -141,7 +141,7 @@ def sculpt(neck_pts, neck_rad):
 
 
 def flesh(order, outline, neck_pts, neck_rad, skin, horn, tris=17000, density=48):
-    """The body's Mesh, bound to `order`, the function that gives any points the skin's weights, and the sculpt."""
+    """The body's Mesh, bound to `order`, the function that gives any points the skin's weights, the sculpt and its folds."""
     s, folds = sculpt(neck_pts, neck_rad)
     m, v, f = finish(s, 'Flesh', tris, density, outline, ramps={'skin': skin, 'horn': horn}, folds=folds, low=False, lift=-0.2)
     # clustered pixels, no lone specks: how Drayton picked this enemy's surface. A texel unlike all four of its
@@ -161,4 +161,4 @@ def flesh(order, outline, neck_pts, neck_rad, skin, horn, tris=17000, density=48
         i = near.query(pos)[1]
         return J[i], W[i]
     m.binder = binder
-    return m, binder, s
+    return m, binder, s, folds

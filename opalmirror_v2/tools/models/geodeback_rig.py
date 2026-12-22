@@ -48,6 +48,7 @@ from scipy import ndimage
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import amethyst_kit
 import geodeback_body
 import glb_kit
 from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, mat_to_quat, write_glb
@@ -117,9 +118,9 @@ GEODE_DIR = np.array([0.0, 1.0, 0.1])      # where the geode opens: on the crown
 CRYSTALS = 9
 # the crown's points: where each stands (across, along, metres from the crown's middle), which way it leans, its length and
 # radius. Uneven on purpose, one great point and the rest thrown out round it, most of them backward
-CROWN = ((-0.04, -0.08, -0.14, -0.24, 1.02, 0.2), (0.24, 0.17, 0.5, 0.42, 0.7, 0.14), (-0.28, 0.12, -0.7, 0.3, 0.6, 0.13),
-         (0.26, -0.28, 0.55, -0.6, 0.66, 0.135), (-0.2, -0.36, -0.4, -0.85, 0.82, 0.15), (0.0, 0.38, 0.05, 0.95, 0.42, 0.1),
-         (0.46, -0.05, 1.15, -0.05, 0.46, 0.1), (-0.48, -0.14, -1.25, -0.1, 0.38, 0.09), (0.08, -0.56, 0.15, -1.3, 0.46, 0.1))
+CROWN = ((-0.04, -0.08, -0.154, -0.36, 1.142, 0.22), (0.24, 0.17, 0.55, 0.3, 0.945, 0.154), (-0.28, 0.12, -0.77, 0.18, 0.81, 0.143),
+         (0.26, -0.28, 0.605, -0.72, 0.891, 0.149), (-0.2, -0.36, -0.44, -0.97, 1.107, 0.165), (0, 0.38, 0.055, 0.83, 0.567, 0.11),
+         (0.46, -0.05, 1.265, -0.17, 0.621, 0.11), (-0.48, -0.14, -1.375, -0.22, 0.513, 0.099), (0.08, -0.56, 0.165, -1.42, 0.621, 0.11))
 
 
 def crown_r(a):
@@ -530,19 +531,6 @@ def pix_glow(cols, size=32, seed=8):
     return np.array(cols, float)[idx]
 
 
-def pix_crystal():
-    """A crystal point in pixels: deep at the root, lighter up the faces, a lit edge down one side and a dark one
-    down the other."""
-    h, w = 24, 8
-    t = np.linspace(0, 1, h)[::-1, None] + np.zeros((1, w))
-    across = np.abs(np.linspace(-1, 1, w))[None, :]
-    c = AMETHYST[1:]
-    q = np.clip((0.15 + 0.75 * t - 0.3 * across) * (len(c) - 1), 0, len(c) - 1).astype(int)
-    q[:, 1] = np.minimum(q[:, 1] + 1, len(c) - 1)
-    q[:, -1] = np.maximum(q[:, -1] - 1, 0)
-    return np.array(c, float)[q]
-
-
 # ===================================================================== geometry helpers
 class Builder:
     """Collects triangles for one skinned mesh, each vertex bound to one bone (rigid parts)."""
@@ -569,10 +557,8 @@ def spike(mesh, mat, base, d, r, h, sides=4):
 
 
 def crystal(mesh, mat, base, d, r, length, twist):
-    """A six-sided amethyst point standing on `base` along `d`."""
-    m = at(basis_from_y(d) @ Ry(twist), base)
-    mesh.lathe(mat, [(r * 0.85, -0.12), (r, 0.0), (r * 0.92, length * 0.68), (0.0, length)], 6, m, cap_bottom=True,
-               cap_top=False)
+    """An amethyst point standing on `base` along `d`, in the Crystal Wisp's quartz. `twist` turns it and varies its facets."""
+    amethyst_kit.point(mesh, mat, base, d, r * 1.05, length * 1.08, int(abs(twist) * 7 + length * 1000))
 
 
 def leg_crystals():
@@ -704,7 +690,7 @@ def geodeback():
     m_rock = [Material('geo_rock%d' % i, img(pix_stone(STONE, 64, 30 + i, i)), rough=0.95) for i in range(3)]
     m_limb = [Material('geo_limb%d' % i, img(pix_stone(LIMB, 64, 40 + i, i)), rough=0.95) for i in range(3)]   # the leg stones
     m_skull = Material('geo_skull', img(pix_stone(FACE[:5], 64, 37, 1)), rough=0.95)
-    m_crys = Material('geo_crystal', img(pix_crystal()), rough=0.25, emissive=(1.0, 0.5, 0.85), emissive_tex=True)
+    m_crys = amethyst_kit.quartz_mat('geo_crystal', 24.0)
     m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
                      emissive=(1.0, 0.5, 0.9), emissive_tex=True)
 
@@ -841,7 +827,7 @@ def geodeback():
     meshes = []
 
     # ---- the flesh: neck, tail and legs, sculpted (geodeback_body.py)
-    flesh, _, body_s = geodeback_body.flesh([nd.name for nd in order], OUTLINE, NECK_PTS, NECK_RAD, HIDE, CLAW)
+    flesh, _, body_s, folds = geodeback_body.flesh([nd.name for nd in order], OUTLINE, NECK_PTS, NECK_RAD, HIDE, CLAW)
     meshes.append(('Flesh', flesh))
     lc = Mesh('LegCrystals', OUTLINE, smooth=False)
     leg_of = {}
@@ -858,6 +844,7 @@ def geodeback():
         w[:, 0] = 1.0
         return j, w
     lc.binder = lc_binder
+    amethyst_kit.soak(flesh, body_s, [(q, r_) for _, q, _, r_, _ in leg_crystals()], 0.22, folds)
     meshes.append(('LegCrystals', lc))
 
     # ---- the face: the head and the lower beak, each its own smooth mesh on a finer grid

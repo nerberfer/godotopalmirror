@@ -5,7 +5,7 @@ paths:
   - "opalmirror_v2/scripts/UI/boss_bar.gd"
   - "opalmirror_v2/scripts/Visual/geode_ring.gd"
   - "opalmirror_v2/scenes/enemies/{crystal_wisp,geodeback,geodeback_boss,opalbuster}.tscn"
-  - "opalmirror_v2/tools/models/{wisp,geodeback,opalbuster}*.py"
+  - "opalmirror_v2/tools/models/{amethyst_kit,wisp*,geodeback*,opalbuster*}.py"
   - "opalmirror_v2/tools/audio/make_opal_sfx.py"
   - "opalmirror_v2/tools/qa/{wisp,boss,plate,opalbuster,opal_sound}*.gd"
 ---

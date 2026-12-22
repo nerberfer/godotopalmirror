@@ -37,9 +37,11 @@ def hexc(h):
 
 # ---------------------------------------------------------------- one palette strip for every gem facet
 # name -> (colour, glow colour or None). The emission map glows only the glow columns.
+# s0..s7 are violet amethyst, shared with the Opalbuster and the Geodeback (amethyst_kit.py). They were a cold grey slate
+# until Dec 21 2026: grey is what the Bulwark trait's iron plates look like.
 PAL = [
-    ('s0', '2c3648', None), ('s1', '3d5174', None), ('s2', '536a86', None), ('s3', '6f879c', None),
-    ('s4', '8aa0ac', None), ('s5', 'b4cac6', None), ('s6', 'd8f0e4', None), ('s7', 'f2fffa', None),
+    ('s0', '1c1440', None), ('s1', '2f2163', None), ('s2', '46328a', None), ('s3', '6048ab', None),
+    ('s4', '7d64c6', None), ('s5', '9d86da', None), ('s6', 'c2b0ee', None), ('s7', 'e6dcff', None),
     ('p0', '5a1c53', None), ('p1', '7c416e', None), ('p2', '9e668a', None), ('p3', 'c08ba6', None),
     ('p4', 'ffd6de', None),
     ('g0', '8a3a7c', 'a8346f'), ('g1', 'c25a9c', 'e0569a'), ('g2', 'ff96c8', 'ff7ab8'),

@@ -36,6 +36,7 @@ class Sculpt:
         s.plate = np.zeros(s.n, np.uint8)          # 0 flesh, else the plate's number
         s.rock = np.zeros(s.n, bool)               # the clubs' crystal rubble
         s.horn = np.zeros(s.n, bool)               # the toes' claws
+        s.stone_cell = STONE_CELL                  # how broad the stone's facets are
 
     def box(s, lo, hi):
         a = np.clip(np.floor((np.asarray(lo) - s.lo) / s.vox).astype(int), 0, s.n)
@@ -187,16 +188,17 @@ def _smooth_noise(p, size, seed):
     return ndimage.map_coordinates(_noise(seed, 1.6), (p / (size / 3)).T % 64, order=1, mode='grid-wrap')
 
 
-def relief(p, stone, fine=True, folds=(), scale=1.0):
+def relief(p, stone, fine=True, folds=(), scale=1.0, cell=None):
     """How far the surface stands out (metres) at points `p`, on stone or on hide, and how deep in a crack each is (0..1).
-    `fine`: with what is too small to cut (it is only painted). `scale` shrinks it all, for the face."""
+    `fine`: with what is too small to cut (it is only painted). `scale` shrinks it all, for the face;
+    `cell`: metres across a facet of stone."""
     p = np.asarray(p, float)
     q = (p + 0.02 * scale * np.stack([_smooth_noise(p, 0.12 * scale, 40 + i) for i in range(3)], 1)) / scale   # no straight lines
     calm = np.clip(0.75 + 0.45 * _smooth_noise(p, 0.5 * scale, 50), 0.4, 1)
     h, crack = np.zeros(len(p)), np.zeros(len(p))
     a = stone
     if a.any():
-        e, i, off = cells(q[a], STONE_CELL, 61)
+        e, i, off = cells(q[a], cell or STONE_CELL, 61)
         rng = np.random.default_rng(62)
         tilt = rng.normal(0, 0.17, (int(i.max()) + 1, 3))[i]                     # each facet leans its own way
         f = np.clip((off * tilt).sum(1), -0.02, 0.02)
@@ -238,7 +240,7 @@ def roughen(s, folds=(), scale=1.0, amount=1.0):
     near = np.abs(s.acc) < 0.06
     i = np.argwhere(near)
     p = s.lo + i * s.vox
-    h, _ = relief(p, (s.plate > 0)[near], False, folds, scale)
+    h, _ = relief(p, (s.plate > 0)[near], False, folds, scale, s.stone_cell)
     h[(s.rock | s.horn)[near]] = 0
     s.acc[near] += (h * amount).astype(np.float32)
 
@@ -340,8 +342,8 @@ def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, z
     T = L - n * light[:, None]
     T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-6)
     step = 0.011 * scale
-    h0, crack = relief(p, plate > 0, True, folds, scale)
-    h1, _ = relief(p + T * step, plate > 0, True, folds, scale)
+    h0, crack = relief(p, plate > 0, True, folds, scale, s.stone_cell)
+    h1, _ = relief(p + T * step, plate > 0, True, folds, scale, s.stone_cell)
     lit = np.clip((h0 - h1) / step, -0.9, 0.9)
     val = 2.8 + lift + 1.5 * light
     if low:
@@ -396,5 +398,6 @@ def finish(s, name, tris, density, outline, **kw):
     v, f, uv = thin_and_unwrap(*skin(s), tris=tris)
     side, where = texels(v, f, uv, density)
     m = Mesh(name, outline, smooth=True)
+    m.where = where                                                                # each texel's place, for amethyst_kit.soak
     m.groups[Material(name.lower() + '_skin', paint(s, where, **kw), rough=0.85)] = [list(v[f].reshape(-1, 3)), list(uv.reshape(-1, 2))]
     return m, v, f
