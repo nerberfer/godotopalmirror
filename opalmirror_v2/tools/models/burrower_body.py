@@ -27,6 +27,7 @@ KEEL = (0.0, 38.0, 76.0)        # degrees from the middle of the back: a row of 
 BACK = ['#120d0c', '#21181c', '#30262e', '#432e38', '#5e3238', '#803a30', '#a84a30', '#d06a38', '#e88c4e']
 FLANK = ['#140b0a', '#2a1110', '#451714', '#641f18', '#842c1f', '#a44028', '#c25a36', '#dc824a']
 BELLY = ['#180b0a', '#34120f', '#541a15', '#73271e', '#91392b', '#ab523d', '#c07054']
+SPINE = ['#1a100c', '#38241a', '#5e4230', '#8a6a4c', '#b8976e', '#d8c096', '#ece0c0']
 FANG = ['#170807', '#2c0d0b', '#4c1611', '#702018', '#963322', '#b9502e', '#d47a48']
 
 
@@ -90,7 +91,7 @@ class Segments:
         return h, slide, crack, back, belly
 
 
-def paint(seg):
+def paint(seg, look):
     """The body's texture: u round the worm (0.5 = the middle of the back), v along it from the tail."""
     w, h = int(round(TAU * 0.4 * TEXELS / 16) * 16), int(round(seg.length * TEXELS / 8) * 8)
     S = (np.arange(h) + 0.5) / h * seg.length
@@ -108,7 +109,8 @@ def paint(seg):
     val -= np.where((pits > 1.9) & (back > 0.5), 1.5, 0)
     out = np.zeros((h, w, 3), np.uint8)
     mix = 0.10 * noise(34, (h, w), 1.4)
-    for cols, on, lift in ((FLANK, np.ones((h, w), bool), 0.9), (BACK, back + mix > 0.5, 0.35), (BELLY, belly + mix > 0.5, 1.1)):
+    for cols, on, lift in ((look.get('flank', FLANK), np.ones((h, w), bool), 0.9), (look.get('back', BACK), back + mix > 0.5, 0.35),
+                          (look.get('belly', BELLY), belly + mix > 0.5, 1.1)):
         c = ramp(cols)
         out[on] = c[np.clip(np.round(val + lift), 0, len(c) - 1).astype(int)][on]
     return Image.fromarray(out)
@@ -136,11 +138,11 @@ class Bound:
         return bind
 
 
-def body(path, length, js, back_deg, outline):
+def body(path, length, js, back_deg, outline, look={}):
     """The skin and its legs, along the first `length` metres of `path`; js: the joints' places along it;
     back_deg: which way round the path's frames the back is."""
     seg = Segments(length)
-    mat = Material('burrower_body', paint(seg), rough=0.8)
+    mat = Material('burrower_body', paint(seg, look), rough=0.8)
     m = Mesh('Body', outline, smooth=True)
     b = Bound(js)
     deg = np.linspace(-180, 180, SIDES + 1)
@@ -198,8 +200,36 @@ def body(path, length, js, back_deg, outline):
             was = len(legs._g(lm)[0])
             horn(legs, lm, smooth(pts, 2), [rr * x for x in (1.3, 1.0, 0.85, 0.7, 0.55, 0.35, 0.06)], 5)
             lb.add(np.array(legs.groups[lm][0][was:]), S)
+    if look.get('spines'):
+        spines(legs, lb, seg, path, radius, out_dir)
     legs.binder = lb.binder()
     return m, legs
+
+
+def spines(m, b, seg, path, radius, out_dir):
+    """A ragged crest of horn down the back, raked toward the tail: tallest over the shoulders, some snapped short."""
+    mat = fang_material('burrower_spines', 43, SPINE)
+    rng = np.random.default_rng(12)
+    for i in range(1, seg.n - 1):
+        S = seg.edges[i] + 0.3 * (seg.edges[i + 1] - seg.edges[i])
+        c, F = path.at(S)
+        r = radius(S)
+        if r < 0.26:
+            continue
+        along = S / seg.length
+        tall = 0.16 + 0.26 * math.exp(-((along - 0.8) / 0.16) ** 2) + 0.10 * math.exp(-((along - 0.45) / 0.2) ** 2)
+        for d, k in ((0, 1.0), (38, 0.55), (-38, 0.55)) if i % 2 else ((0, 0.7),):
+            ln = tall * k * rng.uniform(0.8, 1.2)
+            n = out_dir(F, d + rng.uniform(-6, 6))
+            t = -F[:, 1]
+            at = c + n * r * 0.98
+            pts = [at - n * 0.05, at + n * ln * 0.45 + t * ln * 0.1, at + n * ln * 0.85 + t * ln * 0.42, at + n * ln + t * ln * 0.95]
+            rad = [0.075 * (0.6 + ln * 1.6) * x for x in (1.25, 1.0, 0.85, 0.68, 0.5, 0.28, 0.05)]
+            if rng.random() < 0.2:                       # snapped off
+                pts, rad = pts[:3], [0.075 * (0.6 + ln * 1.6) * x for x in (1.25, 1.05, 0.9, 0.75, 0.35)]
+            was = len(m._g(mat)[0])
+            horn(m, mat, smooth(pts, 2), rad, 6, 0.1)
+            b.add(np.array(m.groups[mat][0][was:]), S)
 
 
 def smooth(pts, n):
@@ -230,14 +260,14 @@ def horn(m, mat, pts, radii, sides, ridge=0.0):
             m.quad(mat, A, B, C, D, (u0, v0), (u1, v0), (u1, v1), (u0, v1))
 
 
-def fang_material(name, seed):
+def fang_material(name, seed, cols=FANG):
     """Horn: black at the root, rust red along it with streaks and growth rings, a pale worn ridge, the point dark and wet."""
     h, w = 40, 24
     v = (np.arange(h) + 0.5)[:, None] / h
     u = (np.arange(w) + 0.5)[None] / w
     val = 1.2 + 4.2 * np.sin(np.pi * np.clip(v * 1.05, 0, 1)) ** 0.8 * (0.62 + 0.38 * np.cos(TAU * u))
     val = val + 0.5 * noise(seed, (h, w), (2.0, 0.6)) - 0.9 * (np.sin(v * 42) > 0.75) * (v < 0.6)
-    c = ramp(FANG)
+    c = ramp(cols)
     return Material(name, Image.fromarray(c[np.clip(np.round(val), 0, len(c) - 1).astype(int)]), rough=0.4)
 
 
@@ -262,7 +292,7 @@ def revolve(m, mat, prof, sides, mod=None):
 LOBES = 11
 
 
-def mouth(re, outline):
+def mouth(re, outline, look={}):
     """(lip, throat, three rows of teeth, one hook built pointing outward along +x), in the maw's frame: +y is out of it."""
     # the lip: a rolled, pleated ring of muscle, one lobe behind each front tooth
     w, h = 132, 40
@@ -288,7 +318,7 @@ def mouth(re, outline):
     val = 4.6 - 5.4 * v ** 0.8 + 0.9 * np.sin(v * 30) + 0.5 * noise(52, (h, w), (2.5, 0.8))
     c = ramp(['#070202', '#160504', '#2c0907', '#4a0f0c', '#6c1812', '#8e271c'])
     throat_m = Material('burrower_gullet', Image.fromarray(c[np.clip(np.round(np.broadcast_to(val, (h, w))), 0, 5).astype(int)]),
-                        emissive=(0.3, 0.03, 0.02), emissive_tex=True, rough=0.4)
+                        emissive=look.get('gullet', (0.3, 0.03, 0.02)), emissive_tex=True, rough=0.4)
     throat = Mesh('Throat', smooth=True)
     revolve(throat, throat_m, [(0.86 * re, 0.09), (0.76 * re, 0.0), (0.71 * re, -0.06), (0.62 * re, -0.11), (0.58 * re, -0.18),
                                (0.47 * re, -0.23), (0.42 * re, -0.31), (0.28 * re, -0.37), (0.004, -0.42)], 22)
