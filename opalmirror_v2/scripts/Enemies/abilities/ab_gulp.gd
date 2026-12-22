@@ -169,7 +169,7 @@ func process(delta: float):
 				finish()
 
 
-## The boss taking itself out of your reach (backing off to grab you; the slingshot, AbSling) doesn't end your combo: a swing at the
+## The boss taking itself out of your reach (backing off to grab you; its leaping bite, AbLunge) doesn't end your combo: a swing at the
 ## air it left is free, and a counter is primed where the combo stands.
 static func hold_combo(enemy: Enemy) -> void:
 	var melee := enemy.player.melee

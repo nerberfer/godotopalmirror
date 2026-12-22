@@ -13,8 +13,8 @@ sac), far bigger and lower. Run: python3 make_toad_boss_sfx.py [name ...]
   mossback_cheek   the lash's wind-up (1.2 s): a cheek filling, skin creaking tighter and higher like a balloon.
   mossback_lash    the lash (0.7 s): a lip pop and a long whip of air crossing.
   mossback_claw    the claw's wind-up (1.2 s): a low growl, and the arm coming down.
-  mossback_sling   the slingshot's wind-up (1.55 s): a roar as it rears, a crack at 1.2, a rope pulled tight.
-  mossback_fling   leaving the floor along it (0.6 s).    mossback_land   landing (0.8 s).
+  mossback_lunge   the leaping bite's wind-up (1.2 s): a growl that climbs as it squats back, and a breath drawn.
+  mossback_fling   leaving the floor (0.6 s).    mossback_land   landing (0.8 s).
   mossback_hurt_0, _1, mossback_death (2.6 s: it bursts at 2.5, in the model's clip).
 """
 import sys
@@ -163,14 +163,13 @@ def mossback_claw(length=1.2):
     return _ends(growl + 0.9 * air, t, 0.02, 0.01)
 
 
-def mossback_sling(length=1.55):
+def mossback_lunge(length=1.2):
     t = _time(length)
     rng = np.random.default_rng(212)
-    v = np.minimum(t / 1.1, 1)
-    roar = _voice(34 + 22 * np.sin(np.pi * v), 120 + 150 * np.sin(np.pi * v * 0.7), rng, 0.06, 3.0) * smooth(t, 0.05, 0.3) * (1 - smooth(t, 1.0, 1.18))
-    w = np.clip((t - 1.2) / 0.35, 0, 1)
-    rope = np.tanh(3 * _sweep(120 + 330 * w ** 1.4)) * np.maximum(0, np.sin(2 * np.pi * np.cumsum(40 + 60 * w) / SR)) * (t > 1.2) * (0.4 + 0.6 * w)
-    return _ends(roar + 0.7 * _soft(rope, 2600), t, 0.02, 0.01)
+    u = t / length
+    growl = _voice(26 + 34 * u ** 2, 96 + 60 * u, rng, 0.05, 3.0) * smooth(t, 0.05, 0.3) * (1 - smooth(t, 1.0, 1.1)) * (0.5 + 0.5 * u)
+    creak = _norm(_band(rng.standard_normal(t.size), 0.05 + 0.1 * u, 0.012)) * smooth(u, 0.5, 0.95) * (1 - smooth(t, 1.1, 1.18))      # drawing breath
+    return _ends(growl + 0.5 * creak, t, 0.02, 0.02)
 
 
 def mossback_fling(length=0.6):
@@ -216,7 +215,7 @@ def mossback_death(length=3.3):
 
 
 SOUNDS = {f.__name__: f for f in (mossback_gulp, mossback_regulp, mossback_dart, mossback_caught, mossback_reel, mossback_ripe, mossback_smash, mossback_chomp,
-                                  mossback_spit, mossback_cheek, mossback_lash, mossback_claw, mossback_sling, mossback_fling, mossback_land, mossback_death)}
+                                  mossback_spit, mossback_cheek, mossback_lash, mossback_claw, mossback_lunge, mossback_fling, mossback_land, mossback_death)}
 SOUNDS["mossback_hurt_0"] = lambda: _hurt(215, 46, 30, 0.3)
 SOUNDS["mossback_hurt_1"] = lambda: _hurt(216, 38, 52, 0.26)
 
