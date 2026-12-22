@@ -28,6 +28,8 @@ const LEAPS := [3, 4, 5]
 var enemy: Enemy
 var round_n := 0                 # times it has been on its back
 var _stuck := 0.0
+var _skel: Skeleton3D
+var _bones: Array[int] = []
 
 
 func _ready() -> void:
@@ -57,6 +59,36 @@ func _hunt() -> AbHunt:
 func come_after(under: bool) -> void:
 	_hunt().chase(under)
 	enemy.state_machine.transition_to("Hunt")
+
+
+## Its body as drawn, for the strikes (Enemy.parts), while it leaps or lies: the upright body stands at one spot, and
+## Drayton couldn't hit it as it flailed on the floor (Dec 22 2026).
+func _physics_process(_delta: float) -> void:
+	var st := enemy.state_machine.current_state
+	if enemy.is_dead or enemy.collision_layer == 0 or not (st is AbBeach or (st is AbHunt and (st as AbHunt).leaping())):
+		if not enemy.parts.is_empty():
+			enemy.parts = PackedVector3Array()
+		return
+	enemy.parts = body_points()
+
+
+func body_points() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if _skel == null:
+		for sk in enemy.model.find_children("*", "Skeleton3D", true, false):
+			_skel = sk
+			for i in range(0, 51, 2):
+				var b := _skel.find_bone("W%02d" % i)
+				if b >= 0:
+					_bones.append(b)
+	if _skel == null:
+		return out
+	var floor_y := enemy.floor_point().y
+	for b in _bones:
+		var at := (_skel.global_transform * _skel.get_bone_global_pose(b)).origin
+		if at.y > floor_y:
+			out.append(at)
+	return out
 
 
 func _process(delta: float) -> void:

@@ -1203,7 +1203,8 @@ func _face(snap: bool, delta: float) -> void:
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
-	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
+	# (a boss is put in its pit already turned to a way in: the model turns within the body)
+	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z) - enemy.global_rotation.y
 	if aiming:
 		var at := (enemy.get("player") as Node3D).global_position
 		if lock is Vector3 and lock != Vector3.ZERO:       # the mouth keeps to the locked line too, so it doesn't swing off it

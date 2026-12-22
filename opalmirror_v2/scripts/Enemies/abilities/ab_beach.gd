@@ -9,7 +9,8 @@ const OUT := 1.3                 # the beach clip (burrower_boss.py)
 const LANDS := 0.75              # it is down, and can be hurt
 const DIVE := 1.5
 const UNDER := 0.95              # s into the dive most of it is gone
-const LIE_RADIUS := 1.75         # the heap it lies in
+const LIE_RADIUS := 2.2          # the heap it lies in, for blasts and the like (strikes go by its body: Enemy.parts)
+const CORE_RADIUS := 1.2         # what you walk into: the middle of the coil, and a ball for each length of body
 const LIE_HEIGHT := 1.3
 
 enum Phase { OUT, LIE, DIVE }
@@ -19,6 +20,7 @@ var _down := false
 var _shape: Shape3D
 var _body: CollisionShape3D
 var _was := {}
+var _balls: Array[CollisionShape3D] = []
 var _death_clip := ""
 
 
@@ -76,11 +78,20 @@ func _land() -> void:
 	_shape = _body.shape
 	_was = {"r": enemy.body_radius, "h": enemy.body_height, "y": _body.position.y}
 	var heap := CylinderShape3D.new()
-	heap.radius = LIE_RADIUS
+	heap.radius = CORE_RADIUS
 	heap.height = LIE_HEIGHT
 	_body.shape = heap
 	_body.position.y = LIE_HEIGHT * 0.5
 	enemy.body_radius = LIE_RADIUS
+	var pts := _boss().body_points()
+	for i in range(0, pts.size(), 2):
+		var c := CollisionShape3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = Enemy.PART_RADIUS
+		c.shape = ball
+		enemy.add_child(c)
+		c.global_position = pts[i]
+		_balls.append(c)
 	enemy.body_height = LIE_HEIGHT
 	if enemy.model:
 		_death_clip = enemy.model.death_clip
@@ -98,6 +109,9 @@ func physics_process(_delta: float):
 
 func exit():
 	super.exit()
+	for c in _balls:
+		c.queue_free()
+	_balls.clear()
 	enemy.close_weak()
 	if _shape:
 		_body.shape = _shape
