@@ -1,6 +1,7 @@
 extends SceneTree
 ## Pass/fail for the Opalbuster boss (scripts/Enemies/opal_boss.gd), about 30 s:
 ##   - walls: he throws until enough stand, one pair facing each other a kick apart
+##   - wherever you and he stand, no wall lands in another and one pair always faces each other
 ##   - floor: standing on it hurts once a time, being off it doesn't, and it asks for nothing but a jump and a kick
 ##   - ring: one beam a wall
 ##   - charge: his walls stop him and stun him at the last mark, the pit's stone never does, marks last between charges
@@ -47,6 +48,34 @@ func _put(at: Vector3) -> void:
 	_p.velocity = Vector3.ZERO
 
 
+## Four walls picked for each of 40 places you and he could stand, the pit's very middle among them.
+func _spots() -> void:
+	var st = _e.state_machine.get_node("Walls")
+	st.boss = _boss
+	var me: Vector3 = _p.global_position
+	var him: Vector3 = _e.global_position
+	var near := 99.0
+	var lone := 0
+	for i in 40:
+		_put(_boss.middle + Vector3.UP + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (i % 8) * 1.6)
+		_e.global_position = _boss.middle + Vector3(cos(i * 1.7 + 1.0), 0, sin(i * 1.7 + 1.0)) * (3.0 + i % 5 * 1.8)
+		for left in [4, 3, 2, 1]:
+			st._left = left
+			st._aim()
+			for w in _boss.walls():
+				near = minf(near, w.global_position.distance_to(st._at))
+			_wall.plant(_e.get_parent(), st._at, st._yaw, _e)
+		if not _boss.walls().any(st._paired):
+			lone += 1
+		for w in _boss.walls():
+			w.free()
+	st._left = 0
+	_put(me)
+	_e.global_position = him
+	_check(near > 3.5, "walls never land in each other (nearest two %.1f m)" % near)
+	_check(lone == 0, "always a pair to kick between (%d of 40 without)" % lone)
+
+
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	_game = root.get_node_or_null("Game")
@@ -77,6 +106,7 @@ func _physics_process(_delta: float) -> bool:
 		_wall = load("res://scripts/Enemies/crystal_wall.gd")
 		_e.sequences = []
 		_hp = _p.health_component.MaxHealth
+		_spots()
 		_next()
 		_force("Walls")
 		return false
