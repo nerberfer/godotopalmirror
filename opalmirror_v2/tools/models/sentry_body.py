@@ -142,7 +142,7 @@ def core():
     s = Sculpt(0.0135, (-0.85, -0.06, -0.85), (0.85, 2.35, 0.85), bones=('Core',))
     B = 'Core'
     s.limb(B, [(0, -0.1, 0, 0.5), (0.0, 0.3, 0.0, 0.38), (-0.03, 0.75, 0.02, 0.32), (0.02, 1.1, 0.0, 0.27), (-0.03, 1.5, 0.0, 0.24),
-               (0.0, 1.75, 0.0, 0.23), (0, 2.1, 0, 0.28)], 0.08)
+               (0.0, 1.75, 0.0, 0.23), (0, 1.98, 0, 0.24)], 0.08)         # ends inside the top block, closed: the death bares it
     # roots spreading at the foot, between the stones
     for i in range(9):
         a = i * math.tau / 9 + 0.25

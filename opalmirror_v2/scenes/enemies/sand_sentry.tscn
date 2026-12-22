@@ -107,6 +107,7 @@ scene = ExtResource("m_glb")
 anim_map = {"float": "idle", "charge_bolt": "charge_bolt", "Laser:charge_fan": "laser", "Shockwave:charge_fan": "shockwave", "charge_fan": "shockwave", "stunned": "stunned"}
 strike_at = {"charge_bolt": 0.7, "laser": 1.1, "shockwave": 0.8}
 one_shots = Array[String]([])
+finish_first = Array[String](["charge_bolt", "laser"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.0
 model_offset = Vector3(0, 0, 0)

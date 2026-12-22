@@ -48,6 +48,8 @@ func _check_laser() -> void:
 	var start_alpha: float = eye.modulate.a
 	laser.process(0.6)
 	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.6))
+	_e.state_machine.transition_to("Bolt")
+	_check("bolt release timed to its shot", is_equal_approx(_e._anim_speed * _e.get_node("StateMachine/Bolt").windup, 2.0))
 	_e.state_machine.transition_to("EnemyKite")
 	_check("interrupt", not eye.visible and laser._arc == null)
 	for mode in ["stand", "crouch", "slide", "dash", "mirror"]:

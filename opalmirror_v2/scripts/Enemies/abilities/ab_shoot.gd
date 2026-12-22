@@ -26,7 +26,7 @@ func enter():
 	_t = windup
 	_fired = false
 	enemy.stop()
-	enemy.play_anim(anim, 1.0, true)
+	enemy.play_attack_anim(anim, windup)          # its release lands as the shot leaves
 	enemy.telegraph(windup)
 	play_cue(cue)
 

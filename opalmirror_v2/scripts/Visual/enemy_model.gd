@@ -613,7 +613,10 @@ func _begin_end() -> void:
 			var start := CRUMBLE_SPREAD * (0.65 * float(deep - int(f[1])) / maxf(float(deep - 1), 1.0) + 0.35 * randf())
 			if death_end == "dry":
 				start += DRY_TIME
-			_pieces.append([m, m.transform, start, m.get_aabb().get_center(), false])
+			var mid := m.get_aabb().get_center()
+			if death_end == "sand" and m.skin != null:
+				mid.y = m.get_aabb().position.y            # its box is the standing pose's: it shrinks into the floor, not the air
+			_pieces.append([m, m.transform, start, mid, false])
 		if death_end == "sand":
 			_mound = _make_mound()
 			get_parent().add_child(_mound)
