@@ -2,7 +2,7 @@ extends SceneTree
 ## The Unblinking Sentry (sentry_boss.tscn: SentryEyes, AbEyeVolley, AbEyeSweep, AbEyeGust, AbBlinded, EyeBeam), played with real
 ## key presses by sentry_bot.gd: a hit from close up shuts one open eye and brings the gust, which throws you to the wall
 ## unhurt; dodging your way in against the wind gets you to the next eye; an attack that hits throws you back; a hit from
-## far off shuts nothing; all four shut leaves it Exposed and unguarded; it wakes a stage angrier; it dies clean.
+## far off shuts nothing; the wind blows until the hit that shuts an eye; shut eyes still attack; all four shut leaves it Exposed and unguarded; it wakes a stage angrier; it dies clean.
 ## Also its place at the end of floor 2, from the floor's seed.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/sentry_boss_test.gd   (seed=N: another roll)
 var _f := 0
@@ -30,6 +30,14 @@ var _hp := 0.0
 var _ways := []                 # s from each gust to the next eye
 var _dodged := []               # and the dodges it took
 var _dodged_was := 0
+var _blowing := false
+var _lulls := 0                 # times the wind stopped with nothing having hit it
+var _forced := 0                # attacks from shut eyes
+var _seen := {}
+var _clashes := 0               # two moves asked for at once
+var _mixed := 0                 # shots during a sweep
+var _early := 0                 # sweeps before it was ever blind
+var _kinds := {}                # what each way in threw at it
 
 
 func _check(ok: bool, what: String) -> void:
@@ -109,6 +117,23 @@ func _physics_process(_delta: float) -> bool:
 	if _f == _hit_t:
 		_of += 1
 		_thrown += int(_p.is_blown() or dist > 10.0)          # (at the wall there is no further back)
+	if _blowing and _eyes.wind <= 0.0 and _shut() == _shut_was:
+		_lulls += 1
+	_blowing = _eyes.wind > 0.0
+	var due := {}
+	for s in _eyes.shots:
+		if is_instance_valid(s) and s.eta(_p) < 0.2:
+			due[_bot.move_for(s)] = true
+	_clashes += int(due.size() > 1)
+	_early += int(st == "Sweep" and _blinds == 0)
+	for s in _eyes.shots:
+		if not is_instance_valid(s) or _seen.has(s.get_instance_id()):
+			continue
+		_seen[s.get_instance_id()] = true
+		_mixed += int(st == "Sweep" and "eye" in s)
+		if "eye" in s and _eyes.state[int(String(s.eye).trim_prefix("Eye"))] == 1:
+			_forced += 1
+			_kinds[_bot.move_for(s)] = true
 	if _shut() != _shut_was:
 		if _shut() > _shut_was:
 			if _shut() - _shut_was > 1:
@@ -117,6 +142,8 @@ func _physics_process(_delta: float) -> bool:
 				_far_after = minf(_far_after, _farthest)
 				_ways.append(snappedf((_f - _gust_from) / 60.0, 0.1))
 				_dodged.append(_count() - _dodged_was)
+			_gust_from = _f
+			_dodged_was = _count()
 		_shut_was = _shut()
 	# a gust
 	if st == "Gust" and _state_was != "Gust" and _eyes.wind <= 0.0:      # (not the sweep handing back to it)
@@ -144,6 +171,10 @@ func _physics_process(_delta: float) -> bool:
 			_check(_far_after > 11.0, "every gust threw it to the wall (at least %.1f m away)" % _far_after)
 			_check(_hits <= 7, "the right moves get you in nearly unhurt (%d hits)" % _hits)
 			_check(_bot.dodges.values().min() > 0, "it needed every move")
+			_check(_early == 0 and _mixed > 0, "no sweep before the first blind, then sweeps with shots in between (%d)" % _mixed)
+			_check(_clashes == 0, "never two moves at once (%d frames)" % _clashes)
+			_check(_lulls == 0, "the wind never stopped before it was hit (%d times)" % _lulls)
+			_check(_forced > 2 and _kinds.size() == 3, "shut eyes still attack, at every height (%d shots, %s)" % [_forced, str(_kinds.keys())])
 			_step = "wrong"
 			_t0 = _f
 			_bot.wrong = true
