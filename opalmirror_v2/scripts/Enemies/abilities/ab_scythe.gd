@@ -168,7 +168,7 @@ func _judge(i: int) -> void:
 	Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 6.0, [])
 
 
-## More of it to come: the boss isn't hauled off its attack before then.
+## More of it to come: swings still to go by.
 func pending() -> bool:
 	return _judged < _passes.size()
 

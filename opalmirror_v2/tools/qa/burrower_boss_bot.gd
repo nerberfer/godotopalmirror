@@ -1,8 +1,9 @@
 extends SceneTree
 ## A bot fights the Elder Burrower in the sandbox's boss pit with real inputs: it dodges each attack its own way (slide
 ## under a high scythe and the bite, jump a low one and the waves, dash or jump off the hunt's leaps), spends each
-## counter, and hits on the beat in between. Prints what happens and when: fight length, notches, hits taken, combo.
+## counter, and hits on the beat in between. Prints what happens and when: fight length, hits taken, combo.
 ## BOT_MISS=0.2: it fluffs that share of its dodges. BOT_TIME: s before it gives up (default 150). BOT_SEED.
+## BOT_PIT=1: in the first hunt it walks into the quicksand, to be held.
 ## BOT_HP: the boss's health. BOT_KEEP=1: the player's health is refilled.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
@@ -20,13 +21,13 @@ var _pressed := false
 var _step := -1
 var _hp := 0.0
 var _took := 0
-var _notch := 0
 var _best := 0
 var _side := 1.0
 var _miss := 0.0
 var _end := -1.0
 var _limit := 150.0
 var _ehp := 0.0
+var _mired := false
 var _dealt := {}
 
 
@@ -119,15 +120,11 @@ func _watch() -> void:
 	if eh < _ehp:
 		_dealt[st] = snappedf(_dealt.get(st, 0.0) + _ehp - eh, 0.1)
 	_ehp = eh
-	var b = _e.get_node("Boss")
-	if b.notch != _notch:
-		_notch = b.notch
-		_log("   notch %d (streak %d, boss at %.0f)" % [_notch, _p.melee.streak, eh])
 	_best = maxi(_best, int(_p.melee.streak))
 	if st != _say:
 		_say = st
 		_done = -1
-		_log(st + (" " + str(_e.state_machine.current_state._passes) if st == "Scythe" else "") + "  dist %.1f streak %d" % [_e.distance_to_player(), _p.melee.streak])
+		_log(st + (" " + str(_e.state_machine.current_state._passes) if st == "Scythe" else "") + "  boss at %.0f dist %.1f streak %d" % [eh, _e.distance_to_player(), _p.melee.streak])
 
 
 func _fluff() -> bool:
@@ -167,7 +164,7 @@ func _play() -> void:
 			if st._sink > 0.0:
 				in_hunt = false
 			blow = st._n
-			move = "dash" if st._n % 2 == 0 else "jump"
+			move = "dash"
 	for w in _e.get_parent().get_children():
 		if w.get_script() and String(w.get_script().resource_path).ends_with("/sand_wave.gd") and not _wave_done.has(w):
 			var eta: float = w.eta(_p)
@@ -200,6 +197,16 @@ func _play() -> void:
 					_press("sprint", 0.1)
 	if _done == blow and move != "wave" and due < 0.05:
 		due = 99.0                                              # (that one has gone by)
+	if OS.get_environment("BOT_PIT") != "" and in_hunt and not _mired and not st._pits.is_empty():
+		var pit: Node3D = st._pits[0]
+		if _p._mire_t > 0.0:
+			_mired = true
+			_done = -1
+			_log("   held by the quicksand, bite in %.2f s" % st._t)
+		elif is_instance_valid(pit) and pit.global_position.distance_to(_p.global_position) > 1.2 and _p.is_on_floor():
+			var way: Vector3 = _p.get_node("Head").global_transform.basis.inverse() * (pit.global_position - _p.global_position)
+			_press("right" if way.x > 0.0 else "left", 0.03) if absf(way.x) > 0.3 else null
+			_press("back" if way.z > 0.0 else "forward", 0.03) if absf(way.z) > 0.3 else null
 	# close in and hit
 	var there: bool = _e.collision_layer != 0
 	var edge: float = dist - _e.body_radius

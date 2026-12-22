@@ -1,9 +1,9 @@
 extends SceneTree
-## Elder Burrower (burrower_boss.tscn, BurrowerBoss): its hide lets a quarter of a blow through, a counter strike lands
-## in full and hauls it a notch out, a hit on you digs it back in, and the fourth notch beaches it: Exposed, every blow
-## in full. Then the hunt: that many leaps, GAP apart, each dodged by a dash or a jump, and it is dug in for the next
-## round. The Scythe is slid under when high and jumped when low, and hurts anyone standing in it; a slam sends the
-## round's number of waves. It dies in either state.
+## Elder Burrower (burrower_boss.tscn, BurrowerBoss): every blow does its full damage. The hunt: that many leaps, GAP
+## apart, each got off by a dash or a jump, a pit of quicksand left by each but the last; a pit holds you and the
+## Burrower comes for you with time to get away. Get off the last leap and it lies on its back, Exposed; let it hit you
+## and it doesn't. The Scythe is slid under when high and jumped when low, and hurts anyone standing in it; a slam sends
+## the round's number of waves. Keep out of its reach and it comes after you. It dies in either state.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_test.gd
 var _f := 0
 var _fails := 0
@@ -47,7 +47,6 @@ func _reset(z := -3.0) -> void:
 	m._counter_kind = ""
 	e.global_position = Vector3(0, 100, 0)
 	e.attack_timer = 1.0e6
-	boss._hp_was = -1.0
 
 
 ## A blow, a counter strike or not. Returns the damage it did.
@@ -78,32 +77,9 @@ func _found() -> void:
 	_force("EnemyChase")
 
 
-func _hide_test() -> void:
-	_check(e.boss and boss.rooted and boss.notch == 0, "it starts rooted")
-	_check(is_equal_approx(_hit(100.0), 25.0), "its hide lets a quarter of a blow through")
-	_check(is_equal_approx(_hit(100.0, true), 100.0), "a counter strike lands in full")
-	boss._process(0.01)
-	_check(boss.notch == 1 and _state() == "Hauled", "and hauls it a notch out (%s)" % _state())
-	_hit(1.0, true)
-	boss._process(0.01)
-	_check(boss.notch == 1, "the other passes of the same strike don't count again")
-	boss._process(0.6)
-	_hit(1.0, true)
-	boss._process(0.01)
-	_check(boss.notch == 2 and e.boss_marks == [1.0, 1.0, 0.0, 0.0], "the next counter does, and the bar shows it")
-	p.health_component.health -= 10.0
-	boss._process(0.01)
-	_check(boss.notch == 1, "a hit on you digs it back in a notch")
-	p.health_component.health -= 10.0
-	boss._process(0.01)
-	_check(boss.notch == 1, "one notch an attack")
-	# mid wind-up a counter counts, but doesn't stop the attack
-	_force("Scythe")
-	boss._process(0.6)
-	_hit(1.0, true)
-	boss._process(0.01)
-	_check(boss.notch == 2 and _state() == "Scythe", "a counter during a wind-up doesn't stop the attack")
-	_force("EnemyChase")
+func _damage_test() -> void:
+	_check(e.boss and boss.round_n == 0, "it starts above ground, round one")
+	_check(is_equal_approx(_hit(100.0), 100.0), "a plain blow does its full damage")
 
 
 ## One scythe at a player standing `z` in front, who makes `move` shortly before each swing arrives. Returns the
@@ -197,10 +173,91 @@ func _wave_test() -> void:
 			c.queue_free()
 
 
-var _leaps := []
-var _hunt := ""
-var _pt := 0.0
+## A whole hunt, stepped by hand: `moves` is the answer to each leap ("" stands still). `mire`: walk into the first
+## leap's pit instead of answering the second. Returns what each leap did and where it ended.
+func _hunt(moves: Array, chase := false, mire := false) -> Dictionary:
+	_reset(-4.0)
+	for c in _pits():
+		c.free()
+	var ab = _node("Hunt")
+	if chase:
+		ab.chase(false)
+	_force("Hunt")
+	var dt := 1.0 / 60.0
+	var out := {"hurt": [], "counter": [], "at": [], "pits": 0, "held": -1.0, "bite": -1.0, "early": false}
+	var t := 0.0
+	var answered := -1
+	for i in 1500:
+		t += dt
+		if e.state_machine.current_state != ab:
+			break
+		var n: int = ab._n
+		if m._last_move != "":
+			m._last_move_ago += dt
+		if ab._sink <= 0.0 and not ab._done and ab._t < 0.1 and answered < n:
+			answered = n
+			p.health_component.clear_invuln()
+			m._counter_kind = ""
+			var mv: String = moves[n]
+			if mv != "":
+				m.movement(mv)
+			if mv == "dash":
+				p.global_position += Vector3(2.6, 0, 0)
+			elif mv == "jump":
+				p.global_position.y = 102.2
+		var hp: float = p.health_component.health
+		ab.process(dt)
+		if ab._n > n:
+			out.hurt.append(hp - p.health_component.health > 0.0)
+			out.counter.append(m._counter_kind)
+			out.at.append(t)
+			p.global_position.y = 101.0
+			p.velocity = Vector3.ZERO
+			if moves[n] != "dash" and not mire:
+				p.global_position += Vector3(2.6, 0, 0)        # (out of the pit it left before that forms)
+			if out.held >= 0.0 and out.bite < 0.0:
+				out.bite = t - out.held
+		for q in _pits():
+			if mire and ab._n == 1 and out.held < 0.0:
+				p.global_position = q.global_position + Vector3.UP
+				out.early = out.early or (p._mire_t > 0.0 and q._t < 1.0)
+			p.move_and_slide()                             # (so it knows it is on the floor)
+			q._physics_process(dt)
+			if p._mire_t > 0.0 and out.held < 0.0:
+				out.held = t
+				out.hold_time = p._mire_t
+				_check(is_equal_approx(ab._t, ab.CAUGHT_BITE), "and the Burrower comes for you, %.1f s later" % ab._t)
+				p._mire_t = 0.0
+				p.global_position += Vector3(3.0, 0, 0)
+		out.pits = maxi(out.pits, _pits().filter(func(q) -> bool: return not q._closing).size())
+	out.end = _state()
+	return out
+
+
+func _pits() -> Array:
+	return e.get_parent().get_children().filter(func(c) -> bool:
+		return c.get_script() != null and String(c.get_script().resource_path).ends_with("quicksand.gd") and not c.is_queued_for_deletion())
+
+
+func _hunt_test() -> void:
+	var r := _hunt(["", "dash", "jump"])
+	_check(r.hurt == [true, false, false], "standing on the swell hurts, a dash or a jump gets you off it (%s)" % str(r.hurt))
+	_check(r.counter[1] == "dash" and r.counter[2] == "jump", "and either primes a counter")
+	_check(absf(r.at[1] - r.at[0] - 1.25) < 0.05 and absf(r.at[2] - r.at[1] - 1.25) < 0.05, "on a steady beat")
+	_check(r.pits == 2, "every leap but the last leaves a pit (%d)" % r.pits)
+	_check(r.end == "Beach", "get off the last leap and it goes over (%s)" % r.end)
+	_force("EnemyChase")
+	r = _hunt(["dash", "dash", ""])
+	_check(r.hurt[2] and r.end == "EnemyChase", "let the last one hit you and it doesn't")
+	r = _hunt(["dash"], true)
+	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
+	r = _hunt(["dash", "dash", "dash"], false, true)
+	_check(r.held > 0.0 and not r.early and is_equal_approx(r.hold_time, 1.1), "a pit that has formed holds you")
+	_check(r.bite > 1.5 and not r.hurt[1], "and half a second after it lets go there is time to get off the bite (%.2f s)" % r.bite)
+
+
 var _pursued := -1
+var _back := 0
 
 
 func _physics_process(delta: float) -> bool:
@@ -228,64 +285,27 @@ func _physics_process(delta: float) -> bool:
 	if _f == 60:
 		_found()
 	if _f == 63:
-		_hide_test()
+		_damage_test()
 		_scythe_test()
 		_wave_test()
 	if _f == 66:
+		_hunt_test()
 		_reset()
-		_force("EnemyChase")
-		boss.notch = 3
-		boss._process(1.0)
-		_hit(1.0, true)
-	if _f == 70:
-		_check(_state() == "Beach" and not boss.rooted, "the fourth notch drags it out")
+		_force("Beach")
 	if _f == 66 + 60:
-		_check(e.exposed() and boss.open, "it lies Exposed")
-		_check(is_equal_approx(_hit(100.0), 130.0), "every blow lands in full")
+		_check(e.exposed(), "on its back it is Exposed")
+		_check(is_equal_approx(_hit(100.0), 130.0), "and takes 1.3 times the damage")
 		_check(e.body_radius > 1.5, "the heap is what is hit")
 	if _f == 66 + int(60 * (1.3 + 6.0 + 0.3)):
-		_check(not e.exposed() and not boss.open, "it rights itself")
-	if _f > 500 and _hunt == "" and _state() == "Hunt":
-		_hunt = "on"
-		print("  hunt begins at %.2f s after the haul" % ((_f - 66) / 60.0))
-	if _hunt == "on":
-		_pt += delta
-		var ab = _node("Hunt")
-		# first leap: stand still. second: dash off. third: jump
-		if _state() == "Hunt":
-			var due: float = ab._t
-			if not ab._done and due < 0.1 and due > 0.0 and _leaps.size() == ab._n:
-				_leaps.append({"t": _pt + due, "n": ab._n + 1})
-				p.health_component.clear_invuln()
-				m._counter_kind = ""
-				_leaps.back().hp = p.health_component.health
-				if ab._n == 1:
-					m.movement("dash")
-					p.global_position += Vector3(2.6, 0, 0)
-				elif ab._n == 2:
-					p.global_position.y = 102.2
-					m.movement("jump")
-			if not _leaps.is_empty() and ab._n == _leaps.size() and not _leaps.back().has("hurt"):
-				_leaps.back().hurt = _leaps.back().hp - p.health_component.health
-				_leaps.back().counter = m._counter_kind
-				p.global_position.y = 101.0
-				p.velocity = Vector3.ZERO
-				if ab._n == 1:
-					_check(_hit(100.0) > 20.0, "its body can be struck as it goes by")
-		else:
-			_hunt = "over"
-			print("  ", _leaps)
-			_check(_leaps.size() == 3, "three leaps in the first hunt (%d)" % _leaps.size())
-			if _leaps.size() == 3:
-				_check(absf(_leaps[1].t - _leaps[0].t - 1.25) < 0.1 and absf(_leaps[2].t - _leaps[1].t - 1.25) < 0.1, "on a steady beat")
-				_check(_leaps[0].hurt > 0.0, "standing on the swell hurts")
-				_check(_leaps[1].hurt == 0.0 and _leaps[1].counter == "dash", "a dash off it counters")
-				_check(_leaps[2].hurt == 0.0 and _leaps[2].counter == "jump", "a jump over the eruption counters")
-			_check(boss.rooted and boss.notch == 0 and boss.round_n == 1, "then it is dug in anew, a round on")
-			_check(_node("SandWave").waves == 2 and _node("Hunt").leaps == 4, "and the round is longer")
-			_check(e.collision_layer == 4 and e.collision_mask == 7 and not e.unstoppable and e.damage_taken_mult == 1.0 and e.body_radius < 1.0, "its body is back")
-			_force("Beach")
-			_f = 2000
+		_check(not e.exposed(), "it rights itself")
+	if _f > 500 and _f < 2000 and _state() == "Hunt" and _back == 0:
+		_back = _f
+		_check(boss.round_n == 1 and _node("SandWave").waves == 2 and _node("Hunt").leaps == 4, "a round on, and longer")
+	if _back > 0 and _f < 2000 and _state() == "EnemyChase":
+		_check(_node("Hunt")._n == 1, "it comes back up with one leap")
+		_check(e.collision_layer == 4 and e.collision_mask == 7 and not e.unstoppable and e.damage_taken_mult == 1.0 and e.body_radius < 1.0, "its body is as it was")
+		_force("Beach")
+		_f = 2000
 	if _f == 2060:
 		_hit(1.0e7)
 	if _f == 2064:
@@ -293,14 +313,13 @@ func _physics_process(delta: float) -> bool:
 		_spawn()
 	if _f == 2075:
 		_found()
-		_hit(1.0e7, true)
+		_hit(1.0e7)
 	if _f == 2080:
-		_check(not is_instance_valid(e) or e.is_dead, "and to a counter while rooted")
+		_check(not is_instance_valid(e) or e.is_dead, "and above ground")
 	if _f == 2085:
 		_spawn()
 	if _f == 2095:
 		_found()
-		boss.notch = 2
 		e.attack_timer = 0.0
 		p.global_position = Vector3(0, 101, -15)             # out of reach of everything it has
 		p.velocity = Vector3.ZERO
@@ -311,13 +330,13 @@ func _physics_process(delta: float) -> bool:
 			_check(_f - 2095 >= 145, "keep out of its reach and it comes after you (%.1f s)" % ((_f - 2095) / 60.0))
 			p.global_position = Vector3(0, 101, -4)
 		elif _pursued > 0 and _state() != "Hunt":
-			_check(_node("Hunt")._n == 1 and boss.rooted and boss.notch == 1 and boss.round_n == 0, "one leap, and it is as far out as before, less the hit you took (%d)" % boss.notch)
+			_check(_node("Hunt")._n == 1 and boss.round_n == 0, "with one leap")
 			_f = 2700
 	if _f == 2690:
 		_check(false, "it came after you")
 	if _f >= 2700 or (_f < 2000 and _f > 1700):
 		if _f < 2000:
-			_check(false, "the hunt finished (%s)" % _state())
+			_check(false, "it came back up (%s)" % _state())
 		print("BURROWER BOSS %s" % ("ALL PASS" if _fails == 0 else "%d FAILED" % _fails))
 		quit(0 if _fails == 0 else 1)
 		return true

@@ -33,7 +33,7 @@ Not wired into the game yet; the sprites are still what spawns.
   game draws them with `LiveSand`. `python3 tools/models/burrower_rig.py` writes the .glb in about 3 s (numpy, scipy, pillow).
 - The Elder Burrower (the sandstone boss, Dec 22 2026) is the same model with another look and more clips: `burrower_boss.py` calls
   `burrower_rig.dune_burrower(look, more)` (bone-grey plates, a crest of horns, wine-red flanks, longer hooks) and adds `scythe_high`,
-  `scythe_low`, `scythe_both`, `slam2`, `slam3`, `breach`, `hauled`, `beach`, `beached`, `dive` and `die_beached`. Its times match
+  `scythe_low`, `scythe_both`, `slam2`, `slam3`, `breach`, `beach`, `beached`, `dive` and `die_beached`. Its times match
   `AbScythe`, `AbSandWave`, `AbHunt` and `AbBeach`. `python3 tools/models/burrower_boss.py` writes it in about 6 s. The plain
   Burrower's .glb doesn't change with it.
 - `write_glb(..., mip=True)` asks for smaller copies of the textures at a distance (`EnemyModel` makes them, since the importer

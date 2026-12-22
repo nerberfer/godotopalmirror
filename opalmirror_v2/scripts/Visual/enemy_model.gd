@@ -172,8 +172,6 @@ var _clip := ""
 var _game_anim := ""
 var _last_t := 0.0
 var _mats: Array = []          # [material, base albedo, base emission energy, emission on?, base emission colour]
-## Lifts the body, not its ground parts (m): how far a counter has hauled the Elder Burrower out of its heap.
-var raise := 0.0
 ## Set by abilities that take the enemy out of sight (the Burrower underground): the model stays hidden.
 var hidden := false
 var _home := Vector3.INF
@@ -459,7 +457,7 @@ func _react(delta: float) -> void:
 		shake = Vector3(sin(_strain_t * TAU * 21.0), 0.0, cos(_strain_t * TAU * 17.0)) * amp
 	# nudges the code gives the sprite (lunges, hit shake) and its scale (blink); the death squash is ours now
 	_size = _enemy_size()
-	position = sprite.position - _rest_spot() + shake + Vector3.UP * raise
+	position = sprite.position - _rest_spot() + shake
 	visible = sprite.visible and not hidden
 	var sc: Vector3 = sprite.scale
 	var stretch := Vector3(sc.x * (1.0 - 0.5 * _sq), sc.y * (1.0 + _sq), sc.z * (1.0 - 0.5 * _sq))

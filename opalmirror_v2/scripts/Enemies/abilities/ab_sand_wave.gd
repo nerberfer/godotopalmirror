@@ -68,7 +68,7 @@ func _slam() -> void:
 	stop_cue()
 	_send()
 
-## More waves of this slam still to come: a boss isn't hauled off its attack before them.
+## More waves of this slam still to come.
 func pending() -> bool:
 	return _sent < waves
 

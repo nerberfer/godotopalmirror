@@ -157,7 +157,6 @@ const SOUNDS := {
 	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
 	"elder_swing": [[F + "enemy/elder_swing.wav"], -1.0, 0.03],      # the Elder Burrower's neck going by
-	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
 	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out
 	"elder_dive": [[F + "enemy/elder_dive.wav"], -3.0, 0.03],      # back into the floor
 	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap

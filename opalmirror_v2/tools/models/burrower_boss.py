@@ -4,7 +4,6 @@ Its back is bleached and crusted by the sand, a crest of horn runs down it, its 
 the Burrower's clips and its own, for the fight in scripts/Enemies/burrower_boss.gd:
   scythe_high, scythe_low, scythe_both   the whole neck swings round it at head height, along the floor, or out and back
   breach                                 the whole worm leaps out of the floor, over, and in again
-  hauled                                 a counter drags it a notch out of the sand
   beach, beached, dive, die_beached      dragged right out onto the floor, belly up; then back down; or dying there
 """
 import math
@@ -272,22 +271,8 @@ def boss_clips(g):
             return g.slam(cut + 0.12 * (0.5 - 0.5 * math.cos(TAU * (t - cut) / WAVE_GAP)))
         return g.SLAM_LEN + hold, fn
 
-    # Hauled: a counter's blow wrenches it up out of the sand; it whips over and sinks back, not as far as it was.
-    HAULED = 0.8
-    wrench = g.curve([(0, 0), (0.18, 1.1), (0.12, 2.2), (-0.35, 3.1), (-1.05, 3.5), (-1.6, 3.3)], g.AIM)
-    reel = g.curve([(0, 0), (-0.35, 0.9), (-0.55, 1.8), (-0.25, 2.6), (0.45, 2.75), (0.95, 2.3)], g.AIM)
-    haul_keys = [(0.0, g.REST, ''), (0.14, wrench, 'out'), (0.26, wrench, 'flow'), (0.5, reel, 'ease'), (HAULED, g.REST, 'ease')]
-
-    def hauled(t):
-        p = g.play(haul_keys, t, 0.06, (HAULED,))
-        jolt = math.exp(-t * 6)
-        p = g.ripple(p, 0.16 * jolt * np.sin(TAU * 5 * t - 5 * U) * U, 0.08 * jolt * np.sin(TAU * 6 * t - 4 * U))
-        p.base = np.array([0.0, 0.55 * ramp(t, 0.0, 0.12) * (1 - ramp(t, 0.28, 0.7)), 0.0])
-        return g.frame(g.keys_of(p, 0.12 * bump(t, 0.0, 0.4)), g.jaws(0.15 + 0.85 * bump(t, 0.0, 0.6), 1.2 * bump(t, 0.0, 0.55), t, 0.05),
-                       g.dirt('DirtBase', 1.25 * bump(t, -0.1, HAULED), 1.3 * bump(t, -0.05, 0.6) + 0.001))
-
     return [('scythe_high', *scythe(['high'])), ('scythe_low', *scythe(['low'])), ('scythe_both', *scythe(['high', 'low'])),
-            ('slam2', *slams(2)), ('slam3', *slams(3)), ('breach', BREACH, breach), ('hauled', HAULED, hauled), ('beach', BEACH, beach), ('beached', 2.0, beached),
+            ('slam2', *slams(2)), ('slam3', *slams(3)), ('breach', BREACH, breach), ('beach', BEACH, beach), ('beached', 2.0, beached),
             ('dive', DIVE, dive), ('die_beached', 2.0, die_beached)]
 
 

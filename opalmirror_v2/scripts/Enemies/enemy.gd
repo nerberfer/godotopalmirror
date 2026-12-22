@@ -66,8 +66,6 @@ var _seq: Array = []
 var boss_marks: Array[float] = []
 var boss_mark_color := Color(1.0, 0.77, 0.32)
 var boss_mark_eyes := false
-## A hide that turns blows (the Elder Burrower's): given the attack, returns the share of its damage that gets through.
-var hide := Callable()
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -810,8 +808,6 @@ func take_hit(attack: Attack) -> bool:
 		return false
 	var exposed_mult := exposure_damage_multiplier()
 	attack.damage *= damage_taken_mult * exposed_mult
-	if hide.is_valid():
-		attack.damage *= float(hide.call(attack))
 	if plate_shell and plate_shell.absorb(attack):
 		return false                     # a stone plate took it (Geodeback): break it to reach the body
 	if exposed_mult > 1.0 and attack.damage > 0.0:

@@ -1,18 +1,23 @@
 extends EnemyAbility
 class_name AbHunt
-## ELDER BURROWER - the hunt: under the floor after you, it leaps out from beneath your feet, over and in again,
-## `leaps` times on a steady beat (GAP from one to the next), and the last time it stays up and digs itself in anew.
+## ELDER BURROWER - the hunt: it sinks into the floor and comes after you, leaps out from beneath your feet, over and in
+## again, `leaps` times on a steady beat (GAP from one to the next). Get off the last one and it overreaches and comes
+## down on its back (AbBeach); let it hit you and it only digs itself in anew.
+## Each leap but the last leaves a pit of quicksand (Quicksand). Walk into one and it holds you, and the Burrower drops
+## its beat and comes straight for you: CAUGHT_BITE after it caught you, half a second after it lets go.
 ## The sand running at you shows where it is; it swells and shakes under you until LOCK before the leap, then holds:
 ## dash or slide off it, or jump the eruption, for a counter. GAP is shorter than a counter stays primed, so dodging
 ## one after the other keeps the combo and adds to it; or strike the body as it goes by overhead.
-## Never picked: AbBeach's dive hands over to it. Keep out of its sight or its reach while it is rooted and it comes
-## after you the same way, one leap, its notches as they were (BurrowerBoss).
+## The last of every sequence (BurrowerBoss.SEQUENCES). chase(): one leap that opens nothing, when you hide from it and
+## when it comes back from lying on its back.
 @export var radius := 1.7
 @export var launch_vy := 6.0
 var leaps := 3
 
 const FIRST := 2.0               # s from going under to the first leap
-const SINK := 1.2                # s it takes to go under when it only comes after you
+const SINK := 1.2                # s it takes to go under
+const CAUGHT_BITE := 1.6         # s from the quicksand catching you to the leap
+const OVERREACH := 0.42          # s it rises on a last leap that missed before it goes over
 const GAP := 1.25
 const SWELL := 0.55              # s the ground swells under you first
 const LOCK := MeleeCombo.DODGE_TIME
@@ -35,6 +40,10 @@ var _done := false
 var _swelling := false
 var _count := 3                  # leaps this time
 var _sink := 0.0
+var _chase := false              # one leap, and it opens nothing
+var _is_under := false
+var _over_t := -1.0              # s until it goes over on its back
+var _pits: Array[Quicksand] = []
 
 
 func _init() -> void:
@@ -42,8 +51,13 @@ func _init() -> void:
 	committed = true
 
 
+func chase(is_under: bool) -> void:
+	_chase = true
+	_is_under = is_under
+
+
 func usable(_dist: float, _sees: bool) -> bool:
-	return false
+	return _cd <= 0.0
 
 
 func enter():
@@ -56,10 +70,10 @@ func enter():
 	_swelling = false
 	_at = enemy.floor_point()
 	enemy.stop()
-	var rooted: bool = (enemy.get_node("Boss") as BurrowerBoss).rooted
-	_count = 1 if rooted else leaps
-	_sink = SINK if rooted else 0.0
-	if rooted:
+	_count = 1 if _chase else leaps
+	_over_t = -1.0
+	_sink = 0.0 if _is_under else SINK
+	if not _is_under:
 		enemy.play_attack_anim("burrow", SINK, 2)
 		Sfx.play_at("elder_dive", enemy.center(), -2.0, 1.2)
 	else:
@@ -102,6 +116,11 @@ func process(delta: float):
 			_go_under()
 		return
 	_since += delta
+	if _over_t > 0.0:
+		_over_t -= delta
+		if _over_t <= 0.0:
+			enemy.state_machine.transition_to("Beach")
+		return
 	if _done:
 		enemy.strike_in = 99.0
 		if _since >= SURFACED:
@@ -200,21 +219,40 @@ func _leap() -> void:
 	FX.dust_ring(enemy.get_parent(), _at, radius, SandWave.DUST)
 	FX.debris(enemy.get_parent(), _at + Vector3.UP * 0.3, SandWave.DUST, 26, 6.0, 0.2, -11.0, 0.8)
 	Sfx.play_at("elder_leap", _at + Vector3.UP, 1.0, 1.0 + 0.05 * (_n - 1))
-	_strike()
+	var hit := _strike()
+	if not last:
+		var q := Quicksand.make(enemy.get_parent(), _at, radius, enemy.model.death_dust if enemy.model else SandWave.SAND, enemy.player)
+		q.caught.connect(_on_caught)
+		_pits.append(q)
 	if last:
 		_done = true
 		enemy.face_lock = Vector3.ZERO
 		enemy.unstoppable = false
 		if enemy._shadow:
 			enemy._shadow.visible = true
-		var b := enemy.get_node("Boss") as BurrowerBoss
-		if not b.rooted:
-			b.root()
+		_close_pits()
+		if not hit and not _chase:
+			_over_t = OVERREACH
 	else:
 		_t = GAP
 
 
-func _strike() -> void:
+## The quicksand has you: it comes for you there and then.
+func _on_caught() -> void:
+	if not _done:
+		_t = CAUGHT_BITE
+		_swelling = false
+
+
+func _close_pits() -> void:
+	for q in _pits:
+		if is_instance_valid(q):
+			q.close()
+	_pits.clear()
+
+
+## True if it hit you.
+func _strike() -> bool:
 	var p := enemy.player
 	var dist := enemy.distance_to_player()
 	p.add_shake(0.3 if dist < 6.0 else 0.12)
@@ -229,6 +267,8 @@ func _strike() -> void:
 		enemy.hit_player(damage_mult, 5.0)
 		if p.health_component.health < before:
 			p.velocity.y = maxf(p.velocity.y, launch_vy)
+			return true
+	return false
 
 
 func physics_process(_delta: float):
@@ -243,6 +283,6 @@ func exit():
 	if is_instance_valid(_trail):
 		_trail.release()
 	_trail = null
-	var b := enemy.get_node("Boss") as BurrowerBoss
-	if not b.rooted:
-		b.root()
+	_close_pits()
+	_chase = false
+	_is_under = false

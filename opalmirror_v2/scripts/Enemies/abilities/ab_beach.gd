@@ -1,8 +1,8 @@
 extends EnemyAbility
 class_name AbBeach
-## ELDER BURROWER - beached: the last counter drags it right out of the ground and it comes down in a heap on its back.
-## Exposed, every blow in full, for `lie_time`; then it rights itself, pours back into the floor and the hunt is on
-## (AbHunt). Never picked: BurrowerBoss sends it here.
+## ELDER BURROWER - on its back: you got off the last leap of the hunt, it overreached, came right out of the ground and
+## lies in a heap. Exposed for `lie_time`; then it rights itself, pours back into the floor and comes up under you to
+## fight on, a round further. Never picked: AbHunt sends it here.
 @export var lie_time := 6.0
 
 const OUT := 1.3                 # the beach clip (burrower_boss.py)
@@ -35,7 +35,6 @@ func enter():
 	_t = 0.0
 	_down = false
 	enemy.stop()
-	_boss().rooted = false
 	enemy.face_lock = enemy.direction_to_player()
 	enemy.play_anim("beach", 1.0, true)
 	Sfx.play_at("elder_beach", enemy.center(), 2.0)
@@ -59,19 +58,18 @@ func process(delta: float):
 				phase = Phase.DIVE
 				_t = 0.0
 				enemy.close_weak()
-				_boss().open = false
 				enemy.play_anim("dive", 1.0, true)
 				Sfx.play_at("elder_dive", enemy.center(), 0.0)
 		Phase.DIVE:
 			if _t >= UNDER:
 				enemy.collision_layer = 0
 			if _t >= DIVE:
-				emit_signal("Transitioned", self, "Hunt")
+				_boss().next_round()
+				_boss().come_after(true)
 
 
 func _land() -> void:
 	_down = true
-	_boss().open = true
 	enemy.expose(OUT - LANDS + lie_time, true)
 	# it is the heap that is hit now, not a neck
 	_body = enemy.get_node("CollisionShape3D")
@@ -101,7 +99,6 @@ func physics_process(_delta: float):
 func exit():
 	super.exit()
 	enemy.close_weak()
-	_boss().open = false
 	if _shape:
 		_body.shape = _shape
 		_body.position.y = _was.y
