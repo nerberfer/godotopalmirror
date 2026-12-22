@@ -31,6 +31,8 @@ var speed := 0.0                      # rad/s it turns now, signed
 var live := false                     # hitting; before that it is a thin line showing where it will start
 var strength := 0.0                   # how solid it is drawn
 var eye_at := Vector3.ZERO
+var bands: Array = ARC.BLOOD           # another caster's colours (AbWallRing)
+var passes: Array[RID] = []            # bodies it goes through
 var _limit := REACH
 var _mesh := ImmediateMesh.new()
 var _mat := ShaderMaterial.new()
@@ -41,7 +43,7 @@ func _ready() -> void:
 	mesh = _mesh
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mat.shader = SHADER
-	_mat.set_shader_parameter("bands", ARC._bands(ARC.BLOOD))
+	_mat.set_shader_parameter("bands", ARC._bands(bands))
 	_mat.set_shader_parameter("metres", REACH)
 	add_to_group("EnemyShot")
 
@@ -58,7 +60,7 @@ func turn(to: float, delta: float) -> void:
 	speed = angle_difference(was, to) / maxf(delta, 0.0001)
 	_judged_t = maxf(_judged_t - delta, 0.0)
 	var at := global_position + Vector3.UP * float(Y[kind])
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + dir() * REACH, 1))
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + dir() * REACH, 1, passes))
 	_limit = at.distance_to(hit.position) if not hit.is_empty() else REACH
 	if live and _judged_t <= 0.0:
 		var p := get_tree().get_first_node_in_group("Player") as Player

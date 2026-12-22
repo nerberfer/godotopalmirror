@@ -169,6 +169,8 @@ var sprite: Node3D
 var ap: AnimationPlayer
 var _model: Node3D
 var _clip := ""
+## clip name -> seconds into it that it starts from (AbClubs: one blow out of the rampage).
+var start_at := {}
 var _game_anim := ""
 var _last_t := 0.0
 var _mats: Array = []          # [material, base albedo, base emission energy, emission on?, base emission colour]
@@ -1099,6 +1101,8 @@ func _play() -> void:
 		else:
 			ap.play(clip)
 			ap.seek(0.0, true)
+		if start_at.has(clip):
+			ap.seek(float(start_at[clip]), true)
 		_clip = clip
 	if moving:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
