@@ -93,6 +93,7 @@ scene = ExtResource("m_glb")
 anim_map = {"float": "idle", "stunned": "stunned"}
 strike_at = {"whip_l": 1.2, "whip_r": 1.2, "whip_hl": 1.2, "whip_hr": 1.2, "latch_0": 1.2, "latch_1": 1.2}
 one_shots = Array[String](["rip"])
+finish_first = Array[String](["rip"])
 forward = Vector3(0, 0, 1)
 face_travel = false
 turn_speed = 3.0

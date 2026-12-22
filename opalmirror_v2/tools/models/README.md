@@ -55,11 +55,13 @@ Not wired into the game yet; the sprites are still what spawns.
   its branch (`B0`, `B1`), four arched root legs (`L<i>_0..2`), a mossy soil mound with broad leaves, and two barbed whip
   vines (`W0_0..9` on the right/+X, `W1_0..9` on the left, bound straight out along `VINE_AZ`, `VINE_SEG` 0.62 m apart) with
   hooked thorns, leaf tufts and a lesser trap on each end (`W<v>U`/`W<v>L` jaws; `mini_trap`). Vine poses are built with
-  `vp`/`vine_q` (per joint inward/pitch/world yaw, mirrored per vine). Clips `idle` (sway, one hungry snap, the vines coiled
-  and slithering), `whip_l`/`whip_r` and `whip_hl`/`whip_hr` (the High-low whip, low or high first, starting on your
+  `vp`/`vine_q` (per joint inward/pitch/world yaw, mirrored per vine) or, for vines that lie on the floor, `lay` (each
+  segment's heading and climb). Its shapes (`Builder`, `sphere`, `cone`, `torus`) are in `rig_shapes.py`. Clips `idle` (sway, one hungry snap, each vine in a
+  loop on the floor, neck and lesser trap raised), `whip_l`/`whip_r` and `whip_hl`/`whip_hr` (the High-low whip, low or high first, starting on your
   left/right: the first vine winds alone, the plant crouching for a low sweep (`crouch`) or stretching up for a high one
   (`rise`), and sweeps from 1.2 s; the other winds the other height and sweeps from 2.52 s; both heads bite the floor at
-  3.09 s; `W_*` mirror `AbVineWhip`), `stuck` (the vines snaking low over the floor, heads in the soil, heaving), `rip` (tears free), `latch_0`/`latch_1` (that vine cocks into an S
+  3.09 s; `W_*` mirror `AbVineWhip`), `stuck` (the vines snaking over the floor to the buried heads, heaves
+  running down them), `rip` (tears free by 0.45 s, coiled again at 1.6 s), `latch_0`/`latch_1` (that vine cocks into an S
   and thrusts out at `L_STRIKE` 1.2 s; in game `VineReach` stretches it the rest of the way to the head, then it coils),
   `stunned`, `die` (wilts onto the floor, the vines limp and curling up, `v_limp`; the scene's `death_end` swallow pulls it under). The lobes are built at their rest
   opening (`REST_OPEN`), so clip rotations are offsets from it. `glb_kit.Material.emissive_img` gives a material an

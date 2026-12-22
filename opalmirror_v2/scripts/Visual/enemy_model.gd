@@ -28,6 +28,9 @@ class_name EnemyModel
 @export var strike_at: Dictionary = {}
 ## other clips that play once and hold their last pose (everything else loops)
 @export var one_shots: Array[String] = []
+## One-shot clips that play to their end when the game goes back to the idle (Vine Lasher `rip`: the attack is over once
+## the heads are free, but the vines still have to fall back into their coils). Any other animation cuts them short.
+@export var finish_first: Array[String] = []
 ## the model's own front, in its local space (turned to face the player)
 @export var forward := Vector3(0, 0, 1)
 @export var model_scale := 1.0
@@ -1030,6 +1033,9 @@ func _play() -> void:
 	if moving:
 		clip = move_map[clip]
 	if not ap.has_animation(clip):
+		return
+	if finish_first.has(_clip) and game_anim == enemy.get("idle_anim") and not moving \
+			and ap.current_animation == _clip and ap.is_playing():
 		return
 	# restart on a new clip, or when the same game anim starts over (another bite)
 	var restart := clip != _clip or (game_anim == _game_anim and t < _last_t)
