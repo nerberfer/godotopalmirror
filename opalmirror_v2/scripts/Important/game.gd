@@ -21,7 +21,8 @@ var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Style tab turns it off)
-var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; the sandbox Music button switches back to the combo beat)
+var music_v2 := true    # music 2.0 or 2.1 is on (both take MeleeCombo's ticks and strikes); false = the classic combo beat
+var music_mode := "2.1" # "2.1" (MusicDirector: biome sections, flow, rooms), "2.0" (ComboLayers), "classic" (ComboGroove); the sandbox Music button cycles them
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat (F1 Style tab)
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)

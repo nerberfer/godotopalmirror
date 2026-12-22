@@ -24,6 +24,7 @@ func _ready() -> void:
 func set_awake(v: bool) -> void:
 	if v and not awake:
 		Sfx.play("mirror_awaken")
+		Sfx.stinger("mirror")
 	awake = v
 	_apply_look()
 	if _inside:

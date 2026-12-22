@@ -2447,6 +2447,19 @@ func _player_rooms() -> Array:
 	return found if not found.is_empty() else _lod_here
 
 
+## The kind of room the player stands in for the music (MusicDirector): a ruin space's kind,
+## "hall" between rooms, "" when unknown (old generator, test hub).
+func music_room() -> String:
+	if ruin == null or player == null or not is_instance_valid(player):
+		return ""
+	var p := player.global_position
+	var q := Vector2(p.x, p.z)
+	for sp: Dictionary in ruin.spaces:
+		if absf(p.y - float(sp.center.y)) < 10.0 and Geometry2D.is_point_in_polygon(q, sp.poly):
+			return String(sp.kind)
+	return "hall"
+
+
 ## Show each room's and hallway's fine detail (kit pieces, torches, braziers) only within
 ## LOD_LINKS links of where the player is; further away, just the walls, floors and ceilings.
 func _ruin_lod_tick() -> void:

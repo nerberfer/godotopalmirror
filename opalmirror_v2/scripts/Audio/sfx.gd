@@ -221,6 +221,7 @@ var _fight: Array[AudioStreamPlayer] = []
 var groove = null                            # the music system in use: classic or layers (Game.music_v2)
 var classic: ComboGroove = null              # the combo beat (Game.combo_groove)
 var layers: ComboLayers = null               # music 2.0
+var director: MusicDirector = null           # music 2.1
 
 
 func _ready() -> void:
@@ -253,7 +254,9 @@ func _ready() -> void:
 	add_child(classic)
 	layers = ComboLayers.new()
 	add_child(layers)
-	groove = layers if Game.music_v2 else classic
+	director = MusicDirector.new()
+	add_child(director)
+	groove = _system()
 	Game.settings_changed.connect(_apply_volume)
 	_apply_volume()
 	get_tree().node_added.connect(_on_node_added)
@@ -407,11 +410,17 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 	if fresh:
 		groove.stop()                               # a new floor or run: no beat carries over
 	if Game.music_v2:
-		# music 2.0 plays its own synced bed and layers in place of the floor's ambience loop
+		# music 2.0 and 2.1 play their own synced pieces in place of the floor's ambience loop
 		_quiet_classic()
-		layers.start()
+		if Game.music_mode == "2.1":
+			layers.halt()
+			director.start()
+		else:
+			director.halt()
+			layers.start()
 		return
 	layers.halt()
+	director.halt()
 	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
 	var db := AMBIENCE_DB
 	if Game.combo_groove and ResourceLoader.exists(ComboGroove.BED):
@@ -442,20 +451,33 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 
 ## Switch between the combo beat's bed and the floor's own ambience (Game.combo_groove changed).
 func refresh_ambience() -> void:
-	if _amb_path != "" or layers._running:
+	if _amb_path != "" or layers._running or director._running:
 		play_ambience(_amb_theme, false)
 
 
-## Switch between music 2.0 and the classic combo beat (the sandbox's Music button).
+## The music system Game.music_mode asks for.
+func _system():
+	Game.music_v2 = Game.music_mode != "classic"
+	if Game.music_mode == "2.1":
+		return director
+	return layers if Game.music_mode == "2.0" else classic
+
+
+## Switch music systems (the sandbox's Music button set Game.music_mode).
 func switch_music() -> void:
 	groove.stop()
-	groove = layers if Game.music_v2 else classic
-	if Game.music_v2:
-		play_ambience(_amb_theme, false)
-	else:
+	groove = _system()
+	if not Game.music_v2:
 		layers.halt()
+		director.halt()
 		_amb_path = ""
-		play_ambience(_amb_theme, false)
+	play_ambience(_amb_theme, false)
+
+
+## A music stinger (music 2.1 only): "mirror" as the exit mirror wakes, "chest", "vault".
+func stinger(kind: String) -> void:
+	if groove == director:
+		director.stinger(kind)
 
 
 ## Fade out the classic bed, its fight layers and the floor loop (music 2.0 took over).
@@ -513,6 +535,7 @@ func stop_ambience() -> void:
 	_amb_path = ""
 	groove.stop()
 	layers.halt()
+	director.halt()
 	_start_fight(false)
 	for a in _amb:
 		if a.playing:

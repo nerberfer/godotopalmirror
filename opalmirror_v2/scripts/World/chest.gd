@@ -59,6 +59,7 @@ func _on_body_entered(body: Node3D) -> void:
 		_open_clear_chest(away)
 		return
 	Sfx.play_at("chest_open_vault" if vault else "chest_open", global_position)
+	Sfx.stinger("vault" if vault else "chest")
 	for i in parts:
 		var d = PART_DROP.instantiate()
 		# the first chest of every run guarantees boots (movement abilities live on them)
