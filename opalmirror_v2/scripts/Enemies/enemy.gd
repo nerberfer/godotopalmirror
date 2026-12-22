@@ -81,6 +81,10 @@ const POTION_DROP_MULT := 0.5
 @export_group("Body")
 @export var body_height: float = 2.0
 @export var body_radius: float = 0.4
+## Where its body is drawn, while it isn't standing over its own spot (world points along it, PART_RADIUS thick): melee
+## hits, spacing and contact go by these instead of the upright body. Empty: it stands. (The Elder Burrower, BurrowerBoss)
+var parts := PackedVector3Array()
+const PART_RADIUS := 0.5
 @export var flying: bool = false
 @export var hover_height: float = 1.4
 @export var shadow_size: float = 1.2
