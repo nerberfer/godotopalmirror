@@ -80,7 +80,7 @@ const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can s
 ## environment's second floor ends in a fighting pit (RuinGraph.boss_exit) with this boss in it (Dungeon.BOSS_SCENES).
 ## An area can have several (Drayton, Dec 22 2026: "the 3 sandstone bosses"): a run meets one of them, drawn from the
 ## floor's seed, so a rebuilt floor keeps its boss.
-const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "amethyst": ["geodeback_boss"]}
+const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "grotto": ["toad_boss"], "amethyst": ["geodeback_boss"]}
 
 ## The boss at the end of floor f in environment `env` ("" if none); `pick` (the floor's seed) chooses among several.
 static func boss_for(env: String, f: int, pick: int = 0) -> String:
