@@ -1232,12 +1232,13 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
-    from burrower_rig import dune_burrower          # v3: the rigged one (imports helpers from this file)
+    from burrower_rig import dune_burrower          # v4: the rigged one (imports helpers from this file)
     for name, fn in (('sand_sentry_v3', sand_sentry), ('sand_sentry_obelisk', sand_sentry_obelisk), ('dune_burrower', dune_burrower),
                      ('sand_scarab_v1', sand_scarab)):
         root, anims = fn()
         J = write_glb(os.path.join(out, name + '.glb'), root, anims,
-                      outline_color=(0.1, 0.05, 0.08) if name == 'sand_sentry_v3' else (0.0, 0.0, 0.0))
+                      outline_color=(0.1, 0.05, 0.08) if name == 'sand_sentry_v3' else (0.0, 0.0, 0.0),
+                      **({'indexed': True, 'mip': True} if name == 'dune_burrower' else {}))
         tris = sum(J['accessors'][p['attributes']['POSITION']]['count'] for m in J['meshes'] for p in m['primitives']) // 3
         print(f'{name}.glb  nodes={len(J["nodes"])}  tris={tris} (incl. outline)  anims={[a.name for a in anims]}')
 

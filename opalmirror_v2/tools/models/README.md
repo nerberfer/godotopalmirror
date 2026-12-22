@@ -23,10 +23,16 @@ Not wired into the game yet; the sprites are still what spawns.
 - `art_project.py`: the projection step used for the concept-art versions. The model is built in metres so that,
   seen from the art's camera, it covers the drawing. Faces that the art shows (facing that camera and not hidden
   behind another part) get the art. Everything else gets a tile cut from the art.
-- The Dune Burrower follows `art/dune_burrower_concept.png`, which is a side view. The model's +Z side is that view,
-  and its head points to -X. `burrower_rig.py` (v3) skins the neck on a chain of joints; under the floor it runs on
-  into a short stub (`STUB_DEPTH`, the same tube and chain, so no seam) and only the neck and head show, out of a sand mound (`Hump`). Clips `idle`, `bite`, `slither`, `slam` (the
-  Sand Wave: rear up, head into the sand at 1.2 s), `burrow`, `erupt`, `die`.
+- The Dune Burrower (v4, Dec 21 2026) keeps the look of `art/dune_burrower_concept.png` (its head points to -X) with nothing
+  projected from the drawing. `burrower_body.py` builds the skin (overlapping rings with plates and a keel on the back and folds
+  on the belly, and a texture painted from that same relief), the legs, and the mouth: a lobed lip, a ribbed throat, three rows
+  of solid teeth and the ridged hooks. `burrower_rig.py` lays it on one chain of joints; under the floor it runs on into a short
+  stub (`STUB_DEPTH`) and only the neck and head show. Clips are poses blended as directions along the body, with a lag up from
+  the base, travelling bends (`ripple`) and rings of muscle (`squeeze`): `idle`, `bite`, `slither`, `slam` (the Sand Wave: rear up,
+  head into the sand at 1.2 s), `burrow`, `erupt`, `stunned`, `die`. The heap (`Hump`) and craters (`Dirt*`) are only shapes: the
+  game draws them with `LiveSand`. `python3 tools/models/burrower_rig.py` writes the .glb in about 3 s (numpy, scipy, pillow).
+- `write_glb(..., mip=True)` asks for smaller copies of the textures at a distance (`EnemyModel` makes them, since the importer
+  doesn't for textures kept inside the .glb), so fine detail doesn't flicker.
 
 # Toad Leaper (Grotto, floors 3-4)
 

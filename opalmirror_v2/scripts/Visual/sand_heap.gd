@@ -15,6 +15,8 @@ shader_type spatial;
 render_mode cull_back;
 uniform vec3 dust : source_color = vec3(0.78, 0.67, 0.5);
 uniform float churn = 0.0;        // 0..1: ripples running inward as it drains
+uniform float scatter = 0.0;      // 0..1: thins out into scattered grains, then nothing
+uniform float flow = 1.0;         // 1: the ripples run in to the middle; -1: out from it
 uniform sampler2D grain : filter_nearest, repeat_enable;
 varying vec3 wpos;
 varying float groove;
@@ -22,7 +24,7 @@ void vertex() {
 	float r = length(VERTEX.xz);
 	// stronger on the slopes than at the rim (which stays on the floor) or the very top
 	float w = smoothstep(1.05, 0.55, r) * smoothstep(0.0, 0.25, r);
-	float ripple = sin(r * 15.0 + TIME * 9.0 + sin(atan(VERTEX.z, VERTEX.x) * 3.0) * 1.3);
+	float ripple = sin(r * 15.0 + TIME * 9.0 * flow + sin(atan(VERTEX.z, VERTEX.x) * 3.0) * 1.3);
 	VERTEX.y += churn * w * 0.09 * ripple;
 	VERTEX.xz *= 1.0 - churn * w * 0.04 * ripple;
 	groove = churn * w * ripple;
@@ -34,7 +36,7 @@ void fragment() {
 	vec3 c = dust * COLOR.rgb * 0.95 * (0.86 + 0.18 * g) * (0.94 + 0.1 * g2) * (1.0 + 0.14 * groove);
 	ALBEDO = c;
 	// the skirt breaks up into scattered grains instead of ending in a clean edge
-	ALPHA = COLOR.a + (g - 0.5) * 0.7;
+	ALPHA = COLOR.a + (g - 0.5) * 0.7 - scatter * 0.9;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.2;
@@ -49,20 +51,36 @@ static func make(dust: Color) -> MeshInstance3D:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER
-		var img := Image.create(32, 32, false, Image.FORMAT_L8)
-		for y in 32:
-			for x in 32:
-				img.set_pixel(x, y, Color.from_hsv(0.0, 0.0, randf()))
-		_grain = ImageTexture.create_from_image(img)
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
 	mat.set_shader_parameter("dust", dust)
-	mat.set_shader_parameter("grain", _grain)
+	mat.set_shader_parameter("grain", grain())
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh(randi())
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+
+## Speckle for sand shaders (LiveSand and SandTrail use the same).
+static func grain() -> Texture2D:
+	if _grain == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_L8)
+		for y in 32:
+			for x in 32:
+				img.set_pixel(x, y, Color.from_hsv(0.0, 0.0, randf()))
+		_grain = ImageTexture.create_from_image(img)
+	return _grain
+
+
+## 1: the ripples run in as it drains (a death); -1: out, as something under it pushes up.
+static func set_flow(mi: MeshInstance3D, k: float) -> void:
+	(mi.material_override as ShaderMaterial).set_shader_parameter("flow", k)
+
+
+## 0..1: it thins out into scattered grains and is gone.
+static func set_scatter(mi: MeshInstance3D, k: float) -> void:
+	(mi.material_override as ShaderMaterial).set_shader_parameter("scatter", k)
 
 
 static func set_churn(mi: MeshInstance3D, k: float) -> void:
