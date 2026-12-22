@@ -294,3 +294,8 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   chest (oak and black iron), bronze, silver and gold (each its own body, trim, feet and lock) and an opal version of each clear
   chest (ice blue opal panels, crystals growing off it). Nodes `Body`, `BodyBits`, `Loot` and `Lid`, whose origin is the hinge: the
   game turns it about X. The textures stay embedded; keep `gltf/embedded_image_handling=3` in the .import files.
+
+# The Opal Mirror (every floor's exit)
+
+- `mirror_rig.py` (Dec 21 2026; numpy, scipy) writes `assets/models/props/opal_mirror.glb`: glass, stone rim (`stone_rim`), plinth and
+  crystals, with `chest_rig`'s solids and opal colours. The game draws the glass with `shaders/world/opal_glass.gdshader`.
