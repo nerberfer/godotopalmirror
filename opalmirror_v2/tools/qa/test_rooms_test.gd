@@ -40,7 +40,6 @@ var _hold := ""
 var _vmax := 0.0
 var _kicked := false
 var _near := {}
-var _woken := false
 var _failed := false
 var _shots := OS.get_environment("QA_SHOTS")
 var _only := OS.get_environment("QA_ONLY")
@@ -277,11 +276,10 @@ func _run_fight() -> void:
 		_near = {"set": true}
 		_d.sandbox_test_fight()
 		return
-	if not _woken and _t > 0.5:                                   # (all of them after you at once: can they get to you?)
-		_woken = true
+	if _t > 0.5:                      # (all of them after you, and kept so: one that starts too far off gives up. Can they get to you?)
 		for e in get_nodes_in_group("Enemy"):
 			var st = e.state_machine.current_state
-			if e.global_position.x < -1500.0 and "alert_state" in st:
+			if e.global_position.x < -1500.0 and st and "alert_state" in st:
 				st.Transitioned.emit(st, st.alert_state)
 	for e in get_nodes_in_group("Enemy"):
 		if e.global_position.x < -1500.0 and not e.is_queued_for_deletion():
@@ -290,7 +288,11 @@ func _run_fight() -> void:
 			if who.begins_with("sand_sentry"):
 				dist = 0.0                                        # (it never moves)
 			_near[who] = minf(_near.get(who, INF), dist)
-			if not Geometry2D.is_point_in_polygon(Vector2(e.global_position.x, e.global_position.z), _rooms.graph.spaces[_n].poly) or e.global_position.y < floor_y - 4.0:
+			var at := Vector2(e.global_position.x, e.global_position.z)
+			var poly: PackedVector2Array = _rooms.graph.spaces[_n].poly
+			# (a hair to the side too: the check is wrong for a point exactly in line with a corner)
+			var inside := Geometry2D.is_point_in_polygon(at, poly) or Geometry2D.is_point_in_polygon(at + Vector2(0.013, 0.021), poly)
+			if not inside or e.global_position.y < floor_y - 4.0:
 				_near[who + " out"] = -1.0
 	var bad := _near.keys().any(func(k): return k != "set" and (_near[k] < 0.0 or _near[k] > 8.0))
 	if _t > FIGHT_TIME and not (bad and _t < FIGHT_TIME * 2.0):     # (a burrower can throw sand from 8.5 m for a while first)
@@ -298,7 +300,6 @@ func _run_fight() -> void:
 		var words: Array = _near.keys().map(func(k): return "%s %.1f" % [k, _near[k]])
 		_say(not bad and _near.size() == 5, "fight in %s, nearest each came: %s" % [_rooms.ROOMS[_n].name, ", ".join(words)])
 		_near = {}
-		_woken = false
 		_n += 1
 		_t = 0.0
 

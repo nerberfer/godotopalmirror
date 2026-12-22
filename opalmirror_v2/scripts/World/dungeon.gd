@@ -2102,6 +2102,8 @@ func _ready_ruin() -> void:
 	nm.agent_radius = 0.5
 	nm.agent_height = 2.0           # (whole 0.25 m voxels: no rounding on every bake)
 	nm.agent_max_climb = 0.25       # (steps are 0.2 m)
+	nm.region_min_size = 14         # (no patches under 12 m2 cut off from the rest, such as a fallen block's top: a
+									# scarab beside one took it for where it stood and flew into its side for good)
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)

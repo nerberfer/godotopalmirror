@@ -104,6 +104,7 @@ var struck_at := Vector3.INF
 @export var telegraph_tint: bool = true
 
 const GRAVITY := 9.8
+const DUCK_Y := 0.8             # flyers: how high they fly while getting past stone that held them (_note_snag)
 const HURT_GAP := 0.7
 const GROWL_GAP := Vector2(5.0, 10.0)
 var _hurt_cd := 0.0
@@ -185,6 +186,8 @@ var _move_speed := 0.0
 var _shadow: MeshInstance3D
 var _base_glow := 1.0
 var _hover_base := INF          # flyers: the floor height they hover over (kept over pits)
+var _snag_t := 0.0              # flyers: how long stone has held it while it tries to move (_note_snag)
+var _duck_t := 0.0              # ... and how much longer it flies low to get past
 var _pit_spot := Vector3.INF    # flyers: a spot over a pit they're holding for a while
 var _pit_t := 0.0
 var _pit_cd := 0.0
@@ -347,7 +350,7 @@ func _physics_process(delta: float) -> void:
 			_hover_base = floor_y
 		else:
 			floor_y = _hover_base
-		var target_y := floor_y + hover_height + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
+		var target_y := floor_y + (minf(hover_height, DUCK_Y) if _duck_t > 0.0 else hover_height) + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
 		velocity.y = (target_y - global_position.y) * 4.0
 	elif _launch > 0.0:
 		velocity.y = _launch                     # knocked up (MeleeCombo "launch" step field)
@@ -359,6 +362,8 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_note_perch()
+	if flying and not boss:
+		_note_snag(delta, horiz)
 	if _shadow:
 		_shadow.global_position = Vector3(global_position.x, (floor_y if flying else global_position.y) + 0.03, global_position.z)
 
@@ -652,6 +657,17 @@ func _note_perch() -> void:
 ## Flyers: the player stands on (or below) this floor height, so it isn't a pit to keep height over.
 func _player_down_at(floor_y: float) -> bool:
 	return player != null and player.global_position.y - 1.0 < floor_y + 1.0
+
+## Flyers: held by stone while trying to move (jammed where a fallen block leans out over the way), so fly low for a
+## while. Routes are only clear up to 2 m, a walker's height, and a scarab hovers above that.
+func _note_snag(delta: float, want: Vector3) -> void:
+	_duck_t = maxf(0.0, _duck_t - delta)
+	var got := get_real_velocity()
+	var held := is_on_wall() and _stun <= 0.0 and want.length() > 1.0 and Vector2(got.x, got.z).length() < want.length() * 0.3
+	_snag_t = _snag_t + delta if held else 0.0
+	if _snag_t > 0.5:
+		_snag_t = 0.0
+		_duck_t = 1.5
 
 ## Flyers: hover over the floor below now, forgetting a higher floor kept over a pit (after a dive).
 func reset_hover_base() -> void:

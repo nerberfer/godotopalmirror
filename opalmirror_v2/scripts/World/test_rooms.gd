@@ -107,5 +107,6 @@ func _bake() -> void:
 	nm.agent_radius = 0.5
 	nm.agent_height = 2.0
 	nm.agent_max_climb = 0.25
+	nm.region_min_size = 14
 	_nav.navigation_mesh = nm
 	_nav.bake_navigation_mesh(false)
