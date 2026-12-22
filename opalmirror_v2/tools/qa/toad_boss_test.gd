@@ -1,0 +1,335 @@
+extends SceneTree
+## Gulping Mossback (toad_boss.tscn, ToadBoss): plain hits do full damage at any time. Lash: slid under, not stood or jumped; it can whip
+## back. Claw: jumped. Slingshot: hits its lane, a dash out of it counts. Gulp: grabs you through a dash without hurting you, pulls at one
+## speed, and fills with light by the time a swing would land, whatever the weapon; a hit with the light full stuns it, an early one
+## doesn't, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
+## tongue. The runs before a gulp grow. It dies in the middle of a gulp and lets you go.
+## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_test.gd
+var _f := 0
+var _fails := 0
+var p = null
+var e = null
+var m = null
+var boss = null
+const DT := 1.0 / 60.0
+
+
+func _check(ok: bool, what: String) -> void:
+	print(("  ok    " if ok else "  FAIL  ") + what)
+	if not ok:
+		_fails += 1
+
+
+func _state() -> String:
+	return String(e.state_machine.current_state.name)
+
+
+func _node(n: String):
+	return e.state_machine.get_node(n)
+
+
+func _force(n: String) -> void:
+	e.state_machine.transition_to(n)
+
+
+func _hp() -> float:
+	return e.health_component.health
+
+
+func _reset(z := -3.0) -> void:
+	p.global_position = Vector3(0, 101, z)
+	p.velocity = Vector3.ZERO
+	p._set_low(false)
+	p._dash_ago = 99.0
+	p.health_component.health = 1.0e6
+	p.health_component.clear_invuln()
+	m.cancel()
+	m._last_move = ""
+	m._counter_kind = ""
+	e.global_position = Vector3(0, 100, 0)
+	e.attack_timer = 1.0e6
+
+
+## A blow, a counter strike or not. Returns the damage it did.
+func _hit(dmg: float, counter := false) -> float:
+	var was := _hp()
+	var a = load("res://scripts/Components/attack.gd").new(dmg, p, 0.0)
+	a.slashed = counter
+	m._step_counter = counter
+	e.health_component.clear_invuln()
+	e.take_hit(a)
+	m._step_counter = false
+	return was - _hp()
+
+
+func _spawn() -> void:
+	for n in get_nodes_in_group("Enemy"):
+		n.remove_from_group("Enemy")
+		n.queue_free()
+	get_first_node_in_group("Dungeon").sandbox_spawn("toad_boss", [])
+
+
+func _found() -> void:
+	e = get_first_node_in_group("Enemy")
+	boss = e.get_node("Boss")
+	e.health_component.MaxHealth = 1.0e5
+	e.health_component.health = 1.0e5
+	_reset()
+	_force("EnemyChase")
+
+
+## One attack stepped by hand at a player who makes `move` just before each blow. Returns [damage taken, dodges counted].
+func _attack(n: String, move: String, z := -4.0) -> Array:
+	_reset(z)
+	var ab = _node(n)
+	_force(n)
+	var hurt := 0.0
+	var dodges := 0
+	var down := 0.0
+	for i in 400:
+		if e.state_machine.current_state != ab:
+			break
+		if m._last_move != "":
+			m._last_move_ago += DT
+		if down <= 0.0 and e.strike_in < 0.14 and move != "":
+			down = 0.5
+			m.movement(move)
+			if move == "slide":
+				p._set_low(true)
+			elif move == "jump":
+				p.global_position.y = 101.9
+			elif move == "dash":
+				p.global_position.x += 2.6
+		down -= DT
+		if down <= 0.0:
+			p._set_low(false)
+			p.global_position.y = 101.0
+		var hp: float = p.health_component.health
+		ab.process(DT)
+		ab.physics_process(DT)
+		if n == "Sling":
+			e._physics_process(DT)
+		if p.health_component.health < hp:
+			hurt += hp - p.health_component.health
+			p.health_component.clear_invuln()
+		if m._counter_kind != "" and m._counter_kind != "carry":
+			dodges += 1
+			m._counter_kind = ""
+	p._set_low(false)
+	return [hurt, dodges]
+
+
+func _attacks_test() -> void:
+	_check(e.boss and is_equal_approx(_hit(100.0), 100.0), "a plain blow does its full damage")
+	var ab = _node("Lash")
+	ab.again = false
+	var r := _attack("Lash", "")
+	_check(r[0] > 0.0, "standing in the lash hurts")
+	r = _attack("Lash", "slide")
+	_check(r[0] == 0.0 and r[1] == 1, "sliding under it counts as a dodge %s" % str(r))
+	r = _attack("Lash", "dash")
+	_check(r[0] > 0.0, "a dash doesn't clear it")
+	r = _attack("Lash", "slide", -12.0)
+	_check(r[0] == 0.0, "nor does distance matter: slid under at 12 m")
+	r = _attack("Lash", "", -12.0)
+	_check(r[0] > 0.0, "it reaches 12 m")
+	ab.again = true
+	r = _attack("Lash", "slide")
+	_check(r[0] == 0.0 and r[1] == 2, "whipping back, it is slid under twice %s" % str(r))
+	ab.again = false
+	r = _attack("Claw", "")
+	_check(r[0] > 0.0, "standing in the claw hurts")
+	r = _attack("Claw", "jump", -3.0)
+	_check(r[0] == 0.0 and r[1] == 1, "a jump clears it and counts %s" % str(r))
+	r = _attack("Claw", "slide", -3.0)
+	_check(r[0] > 0.0, "a slide doesn't")
+	r = _attack("Sling", "", -7.0)
+	_check(r[0] > 0.0, "standing in the slingshot's path hurts")
+	r = _attack("Sling", "dash", -7.0)
+	_check(r[0] == 0.0 and r[1] == 1, "a dash out of it counts %s" % str(r))
+	_check(not p.get_collision_exceptions().has(e), "and you can bump into it again")
+
+
+## A gulp stepped by hand. `when`: s after the light is full that the blow lands (< 0: that long before it is full; 99: never).
+## `block`: raise the shield just before the jaws shut. Returns what happened.
+func _gulp(when: float, twice := false, block := false, z := -5.0) -> Dictionary:
+	_reset(z)
+	var ab = _node("Gulp")
+	ab.twice = twice
+	_force("Gulp")
+	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true}
+	var done := func(won: bool, missed: bool) -> void:
+		out.won = won
+		out.missed = missed
+	ab.over.connect(done, CONNECT_ONE_SHOT)
+	var t := 0.0
+	var full := -1.0
+	var was = null
+	var hit := false
+	for i in 1500:
+		if e.state_machine.current_state != ab:
+			break
+		if m._last_move != "":
+			m._last_move_ago += DT
+		if ab.phase == ab.Phase.DART and was != ab.phase:
+			m.movement("dash")
+			p.health_component.grant_dash_invuln(0.4)
+		if ab.phase == ab.Phase.REEL:
+			if was != ab.phase:
+				out.reels += 1
+				t = 0.0
+				full = -1.0
+				hit = false
+				out.caught_hurt = out.hurt
+				out.yanked = out.yanked and p._reel_t > 0.0
+			t += DT
+			if full < 0.0 and ab._k >= 1.0:
+				full = t
+				out.full = t
+			var go := (full >= 0.0 and t >= full + when) if when >= 0.0 else ab._k >= 1.0 + when
+			if go and not hit and when < 90.0:
+				hit = true
+				_hit(10.0)
+			if ab._t > ab._hold + 0.1 and p._reel_v.length() > 0.0:
+				var v: float = snappedf(p._reel_v.length(), 0.01)
+				if not out.speeds.has(v):
+					out.speeds.append(v)
+			p.global_position += p._reel_v * DT
+		if ab.phase == ab.Phase.CHOMP and out.bite < 0.0:
+			out.bite = t
+			if block:
+				p.blocking = true
+				p._block_t = 0.0
+		was = ab.phase
+		var hp: float = p.health_component.health
+		ab.process(DT)
+		ab.physics_process(DT)
+		if p.health_component.health < hp:
+			out.hurt += hp - p.health_component.health
+		out.blown = out.blown or p._blown_t > 0.0
+		if ab.phase == ab.Phase.GAGGED:
+			out.open = e.exposed()
+	p.blocking = false
+	p._blown_t = 0.0
+	if ab.over.is_connected(done):
+		ab.over.disconnect(done)
+	out.fresh = m.fresh_hit_in()
+	return out
+
+
+func _gulp_test(game) -> void:
+	p.health_component.MaxHealth = 1.0e6
+	var DB = load("res://scripts/Items/item_db.gd")
+	for w: String in ["sickle", "maul", "hatchet", "spear"]:
+		game.equipped["head"] = DB.make_item("head", w, 1, 1)
+		game.recalc()
+		p.health_component.MaxHealth = 1.0e6
+		var r := _gulp(99.0)
+		_check(r.yanked and r.caught_hurt == 0.0, "%s: it grabs you through a dash, and that doesn't hurt" % w)
+		_check(r.speeds.size() == 1, "%s: one speed all the way (%s m/s)" % [w, str(r.speeds)])
+		var spare: float = r.bite - r.full - r.fresh
+		_check(r.full > 0.55 and spare > 0.3, "%s: %.2f s of light, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
+		_check(r.hurt > 0.0 and r.blown and r.won == false, "%s: do nothing and it chews you and spits you out" % w)
+	game.equipped["head"] = DB.make_item("head", "sickle", 1, 1)
+	game.recalc()
+	p.health_component.MaxHealth = 1.0e6
+	var r := _gulp(0.3)
+	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "a hit with the light full: jaws smashed, and it lies Exposed")
+	r = _gulp(-0.4)
+	_check(r.hurt > 0.0 and r.won == false, "a hit before that doesn't stop it")
+	r = _gulp(0.3, true)
+	_check(r.reels == 2 and r.hurt == 0.0 and r.won == true, "twice: it grabs you again, and both hit wins (%d)" % r.reels)
+	r = _gulp(99.0, false, true)
+	_check(r.hurt == 0.0 and r.won == true, "a perfect block holds the jaws open and wins it too")
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2, 6, 0.5)
+	col.shape = box
+	wall.add_child(col)
+	root.add_child(wall)
+	wall.global_position = Vector3(0, 102, -3.4)
+	_wall = wall
+
+
+var _wall = null
+func _wall_test() -> void:
+	var r := _gulp(99.0)
+	_check(r.reels == 0 and r.missed == true and boss.next == "Gulp", "a pillar takes the tongue, and it means to try again (%s)" % boss.next)
+	_wall.queue_free()
+
+
+func _rounds_test() -> void:
+	_reset()
+	_force("EnemyChase")
+	boss.won = 0
+	boss.low = false
+	var runs := []
+	for g in 5:
+		boss._on_gulp_over(true, false)
+		var n := 0
+		while boss.next != "Gulp" and n < 20:
+			var was: String = boss.next
+			_force(was)
+			boss._process(DT)
+			_force("EnemyChase")
+			boss._process(DT)
+			if boss.next == was:
+				_check(false, "%s twice running" % was)
+			n += 1
+		runs.append(n)
+	_check(runs == [3, 3, 4, 4, 4], "the runs grow with each gulp you win %s" % str(runs))
+	boss._on_gulp_over(false, false)
+	_check(boss.won == 5, "one you lose doesn't lengthen them")
+	e.health_component.health = 4.0e4
+	boss._process(DT)
+	boss._on_gulp_over(true, false)
+	_check(boss.low and boss.left == 5, "below half health they are longer (%d)" % boss.left)
+	boss.left = 0
+	boss._choose()
+	_check(_node("Gulp").twice, "and the gulp comes twice")
+
+
+func _physics_process(_delta: float) -> bool:
+	_f += 1
+	var game = root.get_node_or_null("Game")
+	if game == null:
+		return false
+	if _f == 3:
+		game.start_sandbox()
+	if _f == 50:
+		p = get_first_node_in_group("Player")
+		m = p.melee
+		game.god = false
+		p.set_physics_process(false)
+		_spawn()
+		var ground := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(80, 1, 80)
+		col.shape = box
+		ground.add_child(col)
+		root.add_child(ground)
+		ground.global_position = Vector3(0, 99.5, 0)
+	if _f == 60:
+		_found()
+	if _f == 63:
+		p.health_component.MaxHealth = 1.0e6
+		_attacks_test()
+	if _f == 66:
+		_gulp_test(game)
+	if _f == 70:
+		_wall_test()
+	if _f == 74:
+		_rounds_test()
+		_reset(-5.0)
+		_force("Gulp")
+	if _f > 74 and _f < 400 and _state() == "Gulp" and _node("Gulp").phase == 2:
+		_hit(1.0e7)
+		_f = 400
+	if _f == 405:
+		_check((not is_instance_valid(e) or e.is_dead) and p._reel_t <= 0.0, "killed in the middle of a gulp, it lets you go")
+		print("TOAD BOSS %s" % ("ALL PASS" if _fails == 0 else "%d FAILED" % _fails))
+		quit(0 if _fails == 0 else 1)
+		return true
+	return false

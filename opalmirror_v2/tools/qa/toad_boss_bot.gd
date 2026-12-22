@@ -62,6 +62,8 @@ func _physics_process(delta: float) -> bool:
 		_limit = _env("BOT_TIME", 200.0)
 		_game.set_meta("ruin_seed", int(_env("BOT_SEED", 7)))
 		_game.sandbox_theme = 2
+		if OS.get_environment("BOT_CLASS") != "":
+			_game.player_class = OS.get_environment("BOT_CLASS")
 		_game.start_sandbox()
 		return false
 	if _f == 20:
@@ -72,6 +74,9 @@ func _physics_process(delta: float) -> bool:
 	if _f == 80:
 		_p = get_first_node_in_group("Player")
 		_game.god = false
+		if OS.get_environment("BOT_WEAPON") != "":
+			_game.equipped["head"] = load("res://scripts/Items/item_db.gd").make_item("head", OS.get_environment("BOT_WEAPON"), 1, 1)
+			_game.recalc()
 		for n in get_nodes_in_group("Enemy"):
 			if n.boss:
 				_e = n

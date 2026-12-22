@@ -11,7 +11,7 @@ extends SceneTree
 ##   QA_BOT=rally    only the sun ball, one after another, and how each flight of it moved: its speed must not lurch, stall or turn round whatever
 ##                   you do. QA_ERR=0.1 clicks up to that many s off the beat, QA_MOVE=strafe|close|away walks while it does
 ##   QA_BOT=naive    looks at the boss, walks up to it and clicks away, and knows nothing about the ball: does it hit one by accident?
-##   QA_CLOSED=1.0   other damage while it is not Exposed (kill, plain: how much longer the fight gets)
+##   QA_HEALTH=600    other health (kill, plain: how long the fight gets)
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the phase in the file name; QA_SEED=n the same floor and passes again; QA_STATE=SunBall starts with that
@@ -116,8 +116,9 @@ func _physics_process(delta: float) -> bool:
 		if _e == null:
 			_check(false, "the boss spawned")
 			return _end()
-		if OS.get_environment("QA_CLOSED") != "":
-			_e.closed_mult = float(OS.get_environment("QA_CLOSED"))
+		if OS.get_environment("QA_HEALTH") != "":
+			var full := float(OS.get_environment("QA_HEALTH"))
+			_e.health_component.set_max(full, full)
 		if not _bot in ["kill", "plain"]:
 			_e.health_component.set_max(1.0e5, 1.0e5)
 		if _bot == "encore":
