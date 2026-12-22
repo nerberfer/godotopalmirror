@@ -49,6 +49,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `enemies-grotto.md`: Toad, Vine Lasher, Spore Puffer.
 - `enemies-amethyst.md`: Crystal Wisp, Geodeback and its boss, Opalbuster, floor bosses.
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.
+- `enemy-looks.md`: How elite traits and statuses show on an enemy, stack counters, elite names.
 - `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror, the skill tree.
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, controller.

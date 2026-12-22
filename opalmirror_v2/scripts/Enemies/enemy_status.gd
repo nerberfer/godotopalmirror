@@ -68,7 +68,6 @@ var _said := {}                    # Fusion (or "plague_heart") -> time until it
 var _burn_age := 0.0               # s it has been burning without a break (Melting Point)
 var _spread_t := 0.0               # Conflagration: time to the next spread
 var _serial := 0                   # the string that last applied a status (its ticks score for it)
-var _fx_t := 0.0
 var burn_peak := 0.0               # the strongest single burn while burning (Wildfire's cap)
 var siphon_t := 0.0
 var siphon_dps := 0.0
@@ -276,8 +275,18 @@ func add_chill(fraction: float, time: float) -> void:
 	if freeze_cd > 0.0 or frozen():
 		return
 	chill_build += 1
-	if chill_build >= CHILL_FREEZE_AT - (2 if Game.perk("permafrost") else 0):
+	if chill_build >= freeze_at():
 		_try_freeze()
+
+
+## How many chills freeze it.
+func freeze_at() -> int:
+	return CHILL_FREEZE_AT - (2 if Game.perk("permafrost") else 0)
+
+
+## Burns side by side on it (Pyre), else 1 while it burns.
+func burn_count() -> int:
+	return _burns.size() if not _burns.is_empty() else int(burning())
 
 
 func add_charge(time: float = CHARGE_TIME) -> void:
@@ -349,7 +358,8 @@ func _thaw() -> void:
 	var sm := e.state_machine
 	if sm and not e.dummy and not e.is_dead:
 		sm.process_mode = Node.PROCESS_MODE_INHERIT
-	e.sprite.modulate = e.base_modulate
+	if e.looks and not e.is_dead:
+		e.looks.thaw()
 
 
 # ---------------- ticking ----------------
@@ -385,7 +395,6 @@ func tick(delta: float) -> void:
 		if _burn_tick <= 0.0:
 			_burn_tick = TICK
 			_dot(burn_over(TICK), DamageNumber.BURN_COLOR, siphoned() and Game.perk("boiling_blood"))
-			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
 		if Game.perk("conflagration"):
 			_spread_t -= delta
 			if _spread_t <= 0.0:
@@ -398,7 +407,8 @@ func tick(delta: float) -> void:
 			_siphon_tick = TICK / siphon_rate()
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
-			FX.puffs(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
+			if e.player_alive():
+				EnemyLooks.drain(e.get_parent(), e.center(), e.player.global_position + Vector3.UP * 0.8)
 	if poisoned():
 		if not (chilled() and Game.perk("numbing_venom")):
 			poison_t -= delta
@@ -407,18 +417,8 @@ func tick(delta: float) -> void:
 			_poison_tick = TICK / poison_rate()
 			var crit: bool = Game.perk("patient_killer") and randf() < float(Game.stats.crit)
 			_dot(poison_tick() * (float(Game.stats.crit_mult) if crit else 1.0), C_POISON, false, crit)
-			FX.puffs(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
 		if poison_t <= 0.0:
 			poison_stacks = 0
-	_fx_t -= delta
-	if _fx_t <= 0.0:
-		_fx_t = 0.2
-		if chilled():
-			FX.puffs(e.get_parent(), e.center(), C_CHILL, 3, 0.8, 0.1, 1.0, 0.5)
-		if charged():
-			FX.burst(e.get_parent(), e.center() + Vector3.UP * randf_range(-0.2, 0.4), C_CHARGE, 2, 2.5, 0.05, 0.0, 0.18)
-	if frozen():
-		e.sprite.modulate = C_FREEZE
 
 
 ## What its burn deals over `time` s: the burn amplifier, White Heat while your streak is up, Boiling Blood.
@@ -465,7 +465,9 @@ func _dot(d: float, col: Color, siphon: bool = false, crit: bool = false) -> voi
 		return
 	var hp_was: float = e.health_component.health
 	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col, crit)
-	e.health_component.damage(Attack.new(d, null, 0.0))
+	var tick_hit := Attack.new(d, null, 0.0)
+	tick_hit.status_tick = true
+	e.health_component.damage(tick_hit)
 	var dealt: float = hp_was - e.health_component.health
 	_score(dealt)
 	var share := 0.0

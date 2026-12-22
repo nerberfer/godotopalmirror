@@ -102,6 +102,7 @@ return_state = "EnemyKite"
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
+red_body = true
 scene = ExtResource("m_glb")
 anim_map = {"float": "idle", "charge_bolt": "charge_bolt", "Laser:charge_fan": "laser", "Shockwave:charge_fan": "shockwave", "charge_fan": "shockwave", "stunned": "stunned"}
 strike_at = {"charge_bolt": 0.7, "laser": 1.1, "shockwave": 0.8}
