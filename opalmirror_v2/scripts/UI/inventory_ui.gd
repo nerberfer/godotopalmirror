@@ -21,6 +21,7 @@ var _tip: RichTextLabel        # the Character tab's text
 var _hint: Label
 var _bag_title: Label
 var _hover: InvSlot = null
+var _over := false
 
 
 func _ready() -> void:
@@ -41,7 +42,9 @@ func _process(_d: float) -> void:
 		_show_build()
 
 
-func open() -> void:
+## `over`: on top of another menu (the skill tree), which is still there and still paused when this closes.
+func open(over: bool = false) -> void:
+	_over = over
 	Sfx.play("inventory_open")
 	visible = true
 	get_tree().paused = true
@@ -53,8 +56,9 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
-	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	if not _over:
+		get_tree().paused = false
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	closed.emit()
 
 

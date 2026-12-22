@@ -5,6 +5,7 @@ extends SceneTree
 ##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, level + 1 points); the
 ##            next floor opens paused on the level-up screen, where points can be spent
 ##   stay:    the screen stays up (button, Esc, skills key) until every point is spent, or the tree has nothing left
+##   bag:     the inventory opens over the screen and closes back to it
 ##   final:   the last floor's mirror applies the banked XP before the victory screen
 ## Prints one PASS/FAIL line per check.
 var _f := 0
@@ -19,6 +20,13 @@ func _check(name: String, ok: bool, info: String = "") -> void:
 
 
 ## A node next to what's learned: one point.
+func _press(hud, action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	hud._unhandled_input(ev)
+
+
 func _first() -> String:
 	for id in _game.tree.nodes:
 		if _game.tree.open(id, _game.skills):
@@ -66,12 +74,19 @@ func _physics_process(_delta: float) -> bool:
 			and hud._skill_panel.close.text == "Spend all points", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
 	_check("points can be spent there", _game.take_skill(_first()) == "" and _game.skill_points == 6)
 	for key in ["quit", "skills"]:
-		var ev := InputEventAction.new()
-		ev.action = key
-		ev.pressed = true
-		hud._unhandled_input(ev)
+		_press(hud, key)
 	hud._skill_panel.close.pressed.emit()
 	_check("it stays up while points are left", paused and hud._skill_panel.visible and _game.at_mirror)
+	# the inventory opens over it, by key and button, and closing it goes back to the tree
+	for how in ["inventory", "quit", "skills"]:
+		if how == "quit":
+			hud._skill_panel.gear.pressed.emit()
+		else:
+			_press(hud, "inventory")
+		var up: bool = hud._inventory.visible and hud._skill_panel.visible and paused
+		_press(hud, how)
+		_check("the inventory opens over the tree and closes back to it (%s)" % how, up and not hud._inventory.visible
+				and hud._skill_panel.visible and paused and _game.at_mirror and hud._menu_open)
 	while _game.skill_points > 1:
 		hud._on_skill_picked(_first())
 	hud._skill_panel.close.pressed.emit()
@@ -80,6 +95,10 @@ func _physics_process(_delta: float) -> bool:
 	_check("the button says Continue once they're spent", _game.skill_points == 0 and hud._skill_panel.close.text == "Continue")
 	hud._skill_panel.close.pressed.emit()
 	_check("Continue starts the floor", not paused and not hud._skill_panel.visible and not _game.at_mirror and not _game.level_screen)
+	_press(hud, "inventory")
+	var alone: bool = hud._inventory.visible and paused
+	_press(hud, "inventory")
+	_check("without the tree the inventory closes to the game", alone and not hud._inventory.visible and not paused and not hud._menu_open)
 	_game.skill_points = 1
 	_check("no spending between mirrors, and K closes with a point left", _game.take_skill(_first()) == "Spend skill points at the mirror" and not _game.must_spend())
 	# nothing left on the tree to learn: you can leave with points over, and the next mirror doesn't stop you for them
