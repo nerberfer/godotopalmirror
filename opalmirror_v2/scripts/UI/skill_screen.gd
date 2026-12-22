@@ -7,11 +7,13 @@ const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_LINE := Color("453d59")
 const SIDE_W := 106.0
 const TOP := 30.0
+const GEAR_W := 82.0
 const M := 8.0
 
 var view: SkillTreeView
 var title: Label
 var close: Button
+var gear: Button                # opens the inventory over this
 var _gain: Label
 var _points: Label
 var _points_box: StyleBoxFlat
@@ -56,19 +58,26 @@ func _ready() -> void:
 	_totals.add_theme_color_override("default_color", C_TEXT)
 	ScrollText.setup(_totals)
 	_put(_totals, 1, 0, 1, 1, -M - SIDE_W + 5, TOP + 17, -M - 2, -M - 27)
-	close = Button.new()
-	close.focus_mode = Control.FOCUS_NONE
-	close.add_theme_font_size_override("font_size", Game.font_px(11))
+	close = _button(11)
+	_put(close, 1, 1, 1, 1, -M - SIDE_W, -M - 19, -M, -M)
+	gear = _button(9)
+	_put(gear, 1, 0, 1, 0, -M - SIDE_W - 6 - GEAR_W, 8, -M - SIDE_W - 6, 25)
+	view.pop_room = SIDE_W + 6.0
+	view._pop.reparent(self)                     # over everything here, and not cut off at the map's edge
+
+
+func _button(px: int) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", Game.font_px(px))
 	for st in [["normal", Color(0.14, 0.12, 0.2), Color(0.3, 0.28, 0.4)], ["hover", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)],
 			["pressed", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)]]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = st[1]
 		sb.border_color = st[2]
 		sb.set_border_width_all(1)
-		close.add_theme_stylebox_override(st[0], sb)
-	_put(close, 1, 1, 1, 1, -M - SIDE_W, -M - 19, -M, -M)
-	view.pop_room = SIDE_W + 6.0
-	view._pop.reparent(self)                     # over everything here, and not cut off at the map's edge
+		b.add_theme_stylebox_override(st[0], sb)
+	return b
 
 
 func _label(px: int, col: Color) -> Label:
@@ -108,6 +117,7 @@ func open(heading: String, gain: String, button: String) -> void:
 	_gain.text = gain
 	_gain.offset_left = M + ceilf(title.get_theme_font("font").get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.font_px(16)).x) + 10.0
 	_leave = button
+	gear.text = "Inventory  (%s)" % Game.key_name("inventory")
 	visible = true
 	view.open_at_you()
 	refresh()

@@ -195,9 +195,12 @@ func _ready() -> void:
 	add_child(_skill_panel)
 	_skill_panel.view.picked.connect(_on_skill_picked)
 	_skill_panel.close.pressed.connect(_leave_skills)
+	_skill_panel.gear.pressed.connect(_open_inventory)
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
-	_inventory.closed.connect(func(): _menu_open = false)
+	_inventory.closed.connect(func():
+		_menu_open = _skill_panel.visible                # (back to the skill tree if it was opened from there)
+		_skill_panel.set_process_input(true))
 	_chest_screen = ChestScreen.new()
 	add_child(_chest_screen)
 	_chest_screen.closed.connect(func(): _menu_open = false)
@@ -250,7 +253,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("skills") and not _death_panel.visible:
-		if _skill_panel.visible:
+		if _skill_panel.visible and _inventory.visible:
+			_inventory.close()
+		elif _skill_panel.visible:
 			_leave_skills()
 		elif not _menu_open:
 			show_skills()
@@ -259,18 +264,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("inventory"):
 		if _inventory.visible:
 			_inventory.close()
-		elif not _menu_open:
-			_menu_open = true
-			_inventory.open()
+		elif not _menu_open or _skill_panel.visible:
+			_open_inventory()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("quit"):
-		if _skill_panel.visible:
+		if _inventory.visible:
+			_inventory.close()
+		elif _skill_panel.visible:
 			_leave_skills()
 		elif _shop_panel.visible:
 			_close_shop()
-		elif _inventory.visible:
-			_inventory.close()
 		elif _chest_screen.visible:
 			_chest_screen.close()
 		elif _sandbox_ui and _sandbox_ui.visible:
@@ -1253,6 +1257,12 @@ func show_level_screen() -> void:
 	_open_menu(_skill_panel)
 	if gained > 0:
 		Sfx.play("skill_unlock")
+
+## The inventory; from the skill tree it opens on top of it (Drayton, Dec 21 2026).
+func _open_inventory() -> void:
+	_menu_open = true
+	_skill_panel.set_process_input(false)            # (its own wheel scrolling)
+	_inventory.open(_skill_panel.visible)
 
 ## The button, the skills key, Esc or B: only once every point that can be spent is.
 func _leave_skills() -> void:

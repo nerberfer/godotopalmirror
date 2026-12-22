@@ -145,9 +145,9 @@ func _process(_d: float) -> bool:
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
 			if inv != null and inv.has_method("open"):
-				inv.open()
+				n._open_inventory()                  # (over the level-up screen with QA_LEVELUP=1)
 				break
-	if _f == _shot_at - 30 and OS.get_environment("QA_LEVELUP") != "":
+	if _f == _shot_at - 32 and OS.get_environment("QA_LEVELUP") != "":
 		var g = root.get_node("Game")                    # QA_LEVELUP=1: the level-up screen after the mirror (2 levels)
 		g.mirror_from = g.level
 		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))

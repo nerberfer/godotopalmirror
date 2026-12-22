@@ -29,7 +29,7 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | Left click | swing your weapon (with a Ram emblem, while blocking: shield bash) |
 | Right click | off-hand: hold to block (Guardian's shield), click to fire the grapple (Grappler), click to cast (Arcanist) |
 | Mouse wheel | switch spell (Arcanist) |
-| Tab | inventory: drag to move, right-click to equip / take off, X or the bin to salvage |
+| Tab | inventory: drag to move, right-click to equip / take off, X or the bin to salvage (also opens over the skill tree) |
 | Q | raise your flask (weapon and off-hand go down); left click drinks a dose; Q again puts it away |
 | R | skill tree: spend the points you get from levelling up |
 | E | interact: trade with a merchant, step through the awakened mirror |
