@@ -92,7 +92,17 @@ func _on_body_entered(body: Node3D) -> void:
 	_done = true
 	if body.has_method("rune_hit"):
 		body.call("rune_hit")            # vault rune (Arcanist)
-	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
+	var e := body as Enemy
+	var met := e != null and e.struck_at == Vector3.INF and not e.parts.is_empty()
+	if met:                              # its own body's collider: the part of it this bolt is nearest, not where you look
+		var best := e.parts[0]
+		for at in e.parts:
+			if at.distance_to(global_position) < best.distance_to(global_position):
+				best = at
+		e.struck_at = best
+	Spells.bolt_hit(self, e)
+	if met and is_instance_valid(e):
+		e.struck_at = Vector3.INF
 	_finish()
 
 

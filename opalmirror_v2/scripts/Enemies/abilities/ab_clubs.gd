@@ -2,10 +2,18 @@ class_name AbClubs
 extends AbRampage
 ## THE OPALBUSTER BOSS - the Rampage's blows (AbRampage: slam = sidestep, low = jump, high = slide) in an order of their own
 ## every time, never one twice running, 3, 4 or 5 of them by stage. Each keeps its own wind-up, cue and swing, so what
-## you learned from the Opalbuster still reads. Clean dodges chain into one counter.
+## you learned from the Opalbuster still reads, and its own place for the club while it waits: over his right shoulder = slam, on
+## the floor at his left = low, out level at his right = high (the clips club_*). Clean dodges chain into one counter.
 
 const BLOWS := [3, 4, 5]
-const CLIP_AT := {"slam": 1.2, "low": 2.1, "high": 3.42}      # where each lands in the rampage clip (opalbuster_rig R_*)
+const CLIP_AT := 1.2             # where each blow lands in its clip (opalbuster_rig CLUB_AT)
+const FIST := {"slam": "R", "low": "L", "high": "R"}
+# He sways back out of your face as he winds up, so you see the club, and lunges back in with the blow
+const BACK_TO := 4.8
+const BACK_SPEED := 4.0
+const LUNGE_TO := 2.9
+const LUNGE := 0.24              # s before it lands
+const LUNGE_SPEED := 8.0
 const AFTER_SLAM := 0.25
 const BREATH := 1.5
 
@@ -51,8 +59,28 @@ func _wind(wind: float) -> void:
 		play_cue(cue, -4.0, cue.get_length() - wind)
 	var m := enemy.model as EnemyModel
 	if m:
-		m.start_at["blow_" + k] = float(CLIP_AT[k]) - wind
+		m.start_at["club_" + k] = CLIP_AT - wind
 	enemy.play_anim("blow_" + k, 1.0, true)
+	boss.glow.charge(String(FIST[k]), wind, 0.1 if k == "slam" else SWEEP)
+
+
+func physics_process(_delta: float):
+	if _over or _swinging or not enemy.player_alive():
+		enemy.stop()
+		return
+	var left := _at - _t
+	if not _locked:                                # sways back facing you
+		enemy.face_lock = enemy.direction_to_player().slide(Vector3.UP).normalized()
+	var d := enemy.distance_to_player()
+	var to := enemy.direction_to_player().slide(Vector3.UP).normalized()
+	if left < LUNGE and d > LUNGE_TO:
+		enemy.move(_dir if _locked else to, minf((d - LUNGE_TO) / maxf(left, 0.03), LUNGE_SPEED))
+	elif left > LUNGE + 0.2 and d < BACK_TO:
+		enemy.move(-to, BACK_SPEED)
+	elif left > LUNGE and d > BACK_TO + 0.5:
+		enemy.move(to, CREEP)
+	else:
+		enemy.stop()
 
 
 func process(delta: float):
@@ -104,4 +132,9 @@ func _done() -> void:
 	enemy.face_lock = Vector3.ZERO
 	enemy.strike_in = 99.0
 	_phase = Phase.REEL
-	enemy.play_anim("land", 1.0, true)
+
+
+func exit():
+	boss.glow.off()
+	enemy.face_lock = Vector3.ZERO
+	super.exit()

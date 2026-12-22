@@ -8,14 +8,17 @@ extends Node
 ##   CLUBS    (AbClubs)       his three blows in a changing order, up close
 ##   RING     (AbWallRing)    every wall left standing rings in turn and throws a beam: hoarding them costs
 ##   FLOOR    (AbLiveFloor)   the floor goes live: stay off it, walls and all
+##   BACK     (AbBackstep)    a leap back before each big one, so you see all of him
 ##   CHARGE   (AbWallCharge)  only his walls stop him; smash enough of them and he lies stunned
 ## He takes full damage all the time and more while stunned (Drayton agreed). A stage a third of his health: more walls,
 ## more of each attack, more walls to stun him.
 
 const SEQUENCES := [
-	[["Walls", "Clubs", "Floor", "Charge"]],
-	[["Walls", "Ring", "Clubs", "Floor", "Charge"], ["Walls", "Clubs", "Floor", "Ring", "Charge"]],
-	[["Walls", "Ring", "Floor", "Clubs", "Charge"], ["Walls", "Clubs", "Ring", "Floor", "Charge"]],
+	[["Back", "Walls", "Clubs", "Back", "Floor", "Back", "Charge"]],
+	[["Back", "Walls", "Back", "Ring", "Clubs", "Back", "Floor", "Back", "Charge"],
+			["Back", "Walls", "Clubs", "Back", "Floor", "Back", "Ring", "Back", "Charge"]],
+	[["Back", "Walls", "Back", "Ring", "Back", "Floor", "Clubs", "Back", "Charge"],
+			["Back", "Walls", "Clubs", "Back", "Ring", "Back", "Floor", "Back", "Charge"]],
 ]
 const WALLS := [2, 3, 4]          # he throws until this many stand
 const NEED := [1, 2, 3]           # walls he has to go through to be stunned
@@ -27,6 +30,7 @@ var stage := 0
 var middle := Vector3.ZERO        # the pit's floor, where he was put
 var smashed := 0
 var _chase := 0.0
+var glow: ClubGlow                # which fist is coming
 
 
 func _ready() -> void:
@@ -41,11 +45,10 @@ func _ready() -> void:
 func _begin() -> void:
 	middle = enemy.floor_point()
 	var m := enemy.model as EnemyModel
-	if m and m.ap:                                # each club blow is the rampage clip under a name of its own, so they blend
-		var lib := m.ap.get_animation_library(&"")
-		for k: String in ["blow_slam", "blow_low", "blow_high"]:
-			if not lib.has_animation(k):
-				lib.add_animation(k, m.ap.get_animation("rampage"))
+	glow = ClubGlow.new()
+	enemy.add_child(glow)
+	if m:
+		glow.setup(m)
 	enemy.sequences = SEQUENCES[0]
 	reset_marks()
 

@@ -11,6 +11,7 @@ class_name AbHydra
 ## s from you. Whichever way you avoided it, the head that missed ends up in the floor (HydraBoss.stick), until the phrase is over
 ## and OPEN s more: choose which to hack at. A head that hit you comes back at once.
 ## A cut head's blows drop out of the phrase; a wall with one head left is that head's own sweep.
+## Once the hedge is up the Fang ends the phrase: missing you, it is the vine to ride, and the others hold off (_hold_back).
 ## The gaps leave time for one move to end before the next is due: a jump lasts 0.94 s, a slide 0.5 s.
 
 const PHRASES := [
@@ -35,7 +36,7 @@ const PHRASES := [
 ]
 const OPEN := [3.0, 2.5, 2.2]     # s the heads stay stuck once the last blow is over (more for each one that missed)
 const OPEN_EACH := 0.5
-const RIDE_OPEN := 1.6           # s more when one of them is the vine to ride
+const RIDE_OPEN := 7.0           # s they stay stuck when one of them is the vine to ride, and nothing else comes
 const FIRST := 1.35              # s to the first landing
 const SWEEP := 0.55
 const WALL_SWEEP := 0.75
@@ -576,6 +577,24 @@ func _fly(b: Blow, delta: float) -> void:
 			boss.pull_free(2)
 		else:
 			boss.stick(2, next, b.vel)
+			if boss.hedge:
+				_hold_back(b)
+
+
+## The way over the hedge lies open: whatever hasn't struck yet is called off, so there is time to see it and take it
+## (Drayton, Dec 22 2026: "i just get spammed with attacks before i can do anything on the blue vine").
+func _hold_back(fang: Blow) -> void:
+	for b: Blow in blows:
+		if b == fang or not b.state in [WAIT, WIND]:
+			continue
+		if b.state == WIND:
+			_stop_voice(b)
+			for h in b.heads:
+				if boss.mode[h] == HydraBoss.Mode.BUSY:
+					boss.set_mode(h, HydraBoss.Mode.FREE)
+			if b.kind == "X":
+				_end_wall()
+		b.state = DONE
 
 
 func _past(b: Blow) -> void:
@@ -593,7 +612,7 @@ func _opening(delta: float) -> void:
 	if _open_t < 0.0:
 		_open_t = float(OPEN[mini(boss.stage, 2)]) + OPEN_EACH * (stuck.size() - 1) if not stuck.is_empty() else 0.5
 		if boss.hedge and 2 in stuck:
-			_open_t += RIDE_OPEN
+			_open_t = RIDE_OPEN
 		_loose = 0.0
 	_open_t = maxf(_open_t - delta, 0.0)
 	if _open_t > 0.0 and not (stuck.is_empty() and _open_t > 0.5):

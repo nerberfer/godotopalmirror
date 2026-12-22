@@ -64,6 +64,7 @@ func enter():
 		_way.append(1.0 if randf() < 0.5 else -1.0)
 		_hummed.append(false)
 	enemy.play_attack_anim("clash", windup)
+	boss.glow.charge("RL", windup, 0.05)
 	enemy.telegraph(_beam_at(0) + SWEEP * 0.5)
 	play_cue(CUE, -4.0, maxf(CUE.get_length() - windup, 0.0))
 
@@ -144,6 +145,7 @@ func _open(i: int) -> void:
 
 
 func exit():
+	boss.glow.off()
 	super.exit()
 	for b in _beams:
 		if b != null and is_instance_valid(b):

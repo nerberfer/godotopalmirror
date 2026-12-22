@@ -50,6 +50,7 @@ func _next(wind: float) -> void:
 	_t = 0.0
 	_flying = false
 	enemy.play_attack_anim("throw", wind)
+	boss.glow.charge("RL", wind, 0.05)
 	enemy.telegraph(wind + FLIGHT)
 	play_cue(CUE, -3.0, CUE.get_length() - wind)
 
@@ -143,19 +144,24 @@ func _aim() -> void:
 				_yaw = w.rotation.y
 	if best < 99.0:
 		return
-	var off := p - boss.middle
-	off = off.limit_length(PIT_ROOM - 2.0)
 	var way := (p - enemy.global_position).slide(Vector3.UP)
 	way = way.normalized() if way.length() > 0.1 else Vector3.FORWARD
-	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, PI]:
-		for pull: float in [0.0, 2.5, 5.0]:
-			var spot := boss.middle + (off - off.normalized() * minf(pull, off.length())).rotated(Vector3.UP, turn)
-			if _clear(spot):
-				_at = spot
-				_yaw = atan2(way.x, way.z)
-				return
-	_at = boss.middle + off
 	_yaw = atan2(way.x, way.z)
+	# at you, else the nearest free spot round you; first only where a second wall can still face it
+	for pair: bool in [true, false]:
+		for far: float in [0.0, 1.5, 3.0, 4.5, 6.0, 8.0, 10.0]:
+			for i in (1 if far == 0.0 else 12):
+				var spot := p + way.rotated(Vector3.UP, (i + 1) / 2 * (PI / 6.0) * (1.0 if i % 2 == 1 else -1.0)) * far
+				if _clear(spot) and (not pair or _pair_room(spot)):
+					_at = spot
+					return
+	_at = p
+
+
+## Room on one side of a wall here (standing at _yaw) for the one that would face it.
+func _pair_room(spot: Vector3) -> bool:
+	var n := Vector3(sin(_yaw), 0, cos(_yaw)) * (CrystalWall.GAP + CrystalWall.THICK)
+	return _clear(spot + n) or _clear(spot - n)
 
 
 func _paired(w: CrystalWall) -> bool:
@@ -216,6 +222,7 @@ func _show(u: float) -> void:
 
 
 func exit():
+	boss.glow.off()
 	super.exit()
 	if is_instance_valid(_tell):
 		_tell.queue_free()

@@ -28,6 +28,7 @@ func _wind_up() -> void:
 	_broke = false
 	_runs -= 1
 	super.enter()
+	enemy.play_attack_anim("paw", windup)
 	if windup < WIND_HEAVY:
 		play_cue(CUE, -2.0, maxf(CUE.get_length() - windup, 0.0))
 
