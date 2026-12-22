@@ -11,11 +11,13 @@ import math
 import numpy as np
 
 from glb_kit import Material, Mesh
-from opalbuster_body import RAMPS
+from opalbuster_body import RAMPS, STONE_CELL
 from opalbuster_head import _at, _horn, _spike, cluster, rotx, roty, rotz
 from sculpt_kit import Sculpt, finish, roughen
 
 VOX = 0.0085
+SKULL = [(13, 8, 20), (26, 16, 41), (43, 29, 64), (61, 45, 86), (81, 64, 112), (106, 86, 136), (132, 112, 160),
+         (160, 143, 186)]        # the skull's stone: violet like the plates, paler so the face leads
 TEXELS = 120                    # a metre (the head node is drawn at 0.82)
 RELIEF = 0.5                    # the skin's relief, this much smaller than the body's
 EYE = Material('obf_eye', color=(0.8, 0.1, 0.4, 1.0), emissive=(1.0, 0.12, 0.5), rough=0.3)
@@ -26,6 +28,7 @@ HEAD_FOLDS = [((0, 0.02, 0.6), (0, 1, 0.3), 0.13, 0.034), ((-0.2, -0.1, 0.3), (1
 class Head(Sculpt):
     def __init__(s, lo, hi):
         super().__init__(VOX, lo, hi, ('Head',))
+        s.stone_cell = STONE_CELL
 
     def add(s, c, r, rot=None, k=0.04):
         s.blob('Head', c, r, rot, k)
@@ -140,7 +143,7 @@ def head(mats, jaw_pivot, outline):
     inside = lambda c, r: lambda p: np.clip(1.6 * (1 - np.linalg.norm((p - c) / r, axis=1)), 0, 1)
     roughen(s, HEAD_FOLDS, RELIEF, 0.8)
     roughen(j, HEAD_FOLDS, RELIEF, 0.8)
-    kw = dict(ramps=RAMPS, folds=HEAD_FOLDS, scale=RELIEF, low=False, lift=1.3)
+    kw = dict(ramps={**RAMPS, 'skin': SKULL}, folds=HEAD_FOLDS, scale=RELIEF, low=False, lift=1.3)
     hm, _, _ = finish(s, 'Head', 9000, TEXELS, outline, dark=inside(mouth - (0, 0.03, 0.08), (0.17, 0.13, 0.3)), **kw)
     jm, v, _ = finish(j, 'Jaw', 4500, TEXELS, outline, dark=inside(mouth - (0, 0.03, 0), (0.15, 0.055, 0.19)), **kw)
     for c, tilt, yaw, size in eyes:

@@ -13,6 +13,7 @@ import sys
 
 import numpy as np
 
+import amethyst_kit
 import geodeback_rig as G
 from glb_kit import Material, Mesh, Node, write_glb
 
@@ -22,7 +23,7 @@ PX = G.glb_kit.PX_PER_M
 
 def materials():
     rock = [Material('ring_rock%d' % i, G.img(G.pix_stone(G.STONE, 64, 30 + i, i)), rough=0.95) for i in range(3)]
-    crys = Material('ring_crystal', G.img(G.pix_crystal()), rough=0.25, emissive=(1.0, 0.5, 0.85), emissive_tex=True)
+    crys = amethyst_kit.quartz_mat('ring_crystal', 44.0)               # lit further up than its own: these are the danger
     core = Material('ring_core', G.img(G.pix_glow(G.AMETHYST[1:5], 32, 6)), rough=0.6, emissive=tuple(0.9 * g for g in G.GLOW), emissive_tex=True)
     return rock, crys, core
 
