@@ -848,16 +848,11 @@ var _timing_hint_t := 0.0
 var _timing_hint: Label
 
 func _show_timing_hint(d: float, charge: bool) -> void:
-	var when := "Too early" if d < 0.0 else "Too late"
-	var how := "let go as the ring closes on the circle" if charge else "click as the ring meets the circle"
-	show_hint("%s: %s" % [when, how])
-
-
-## One line under the reticle for TIMING_HINT_TIME s: what to do about what just went wrong.
-func show_hint(text: String) -> void:
 	if _timing_hint == null:
 		return
-	_timing_hint.text = text
+	var when := "Too early" if d < 0.0 else "Too late"
+	var how := "let go as the ring closes on the circle" if charge else "click as the ring meets the circle"
+	_timing_hint.text = "%s: %s" % [when, how]
 	_timing_hint.modulate.a = 1.0
 	_timing_hint.visible = true
 	_timing_hint_t = TIMING_HINT_TIME

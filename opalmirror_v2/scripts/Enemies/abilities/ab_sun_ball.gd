@@ -4,7 +4,8 @@ class_name AbSunBall
 ## lands, and packs a ball of burning sand, then shoves it at you, and the two of you hit it back and forth (SunBall):
 ##   OFF     flies to a spot STAND_AWAY m from you with a clear line, and lands
 ##   ROLL    ROLL_TIME packing the ball: room to breathe
-##   SERVE   shoves it at you, SPEED m/s, the same as every shove after it
+##   SERVE   the first of the fight, and any after it till you have hit one back, it only rolls to your feet, where it lies smouldering;
+##           from then on it shoves it at you, SPEED m/s, the same as every shove after it
 ##   RALLY   you strike it on its way in, it catches the ball on its shovel, and shoves it back so that it reaches you on your weapon's own beat
 ##           after your last strike: the rally is your string, every strike a link, and a rally longer than your weapon's loop has to be
 ##           Encored to stay whole. When your weapon needs longer (a slow head, the recovery after a finisher) it holds the ball that
@@ -54,7 +55,7 @@ const RISE_TIME := 0.6
 const LOST_TIME := 0.7
 const GOLD := Color(1.0, 0.72, 0.28)
 
-static var _knows := false        # you have hit a ball back since the game was started: no more hint when you lose one
+var _taught := false              # you have hit a ball back this fight: until then its serve only rolls one to your feet (SunBall.settle)
 
 var phase := Phase.OFF
 var hits := 0                     # your strikes this rally
@@ -132,7 +133,7 @@ func process(delta: float):
 				_begin_roll()
 		Phase.ROLL:
 			_roll_step(delta)
-			if _t >= ROLL_TIME and _room(delta):
+			if _t >= ROLL_TIME and (not _taught or _room(delta)):
 				_go(Phase.SERVE, "serve")
 				_batted = false
 				_ball.mode = SunBall.Mode.HELD
@@ -141,7 +142,7 @@ func process(delta: float):
 			if not _batted:
 				enemy.strike_in = SERVE_AT - _t + _flight()
 				_hold_ball(1.0)
-				if _t >= SERVE_AT and enemy.distance_to_player() < _nearest() - LEEWAY:
+				if _t >= SERVE_AT and _taught and enemy.distance_to_player() < _nearest() - LEEWAY:
 					_crumble()             # you ran it down while it was pushing
 				elif _t >= SERVE_AT:
 					_batted = true
@@ -299,11 +300,14 @@ func _shove(speed: float) -> void:
 	FX.debris(enemy.get_parent(), at, SunBall.SAND, 14, 3.5, 0.12)
 	FX.burst(enemy.get_parent(), at, GOLD, 10 + 3 * hits, 4.0, 0.14)
 	Sfx.play_at("sunroller_bat", at, 1.0, 1.0 + 0.06 * hits)
-	_ball.come(speed)
+	if _taught:
+		_ball.come(speed)
+	else:
+		_ball.settle()
 
 
 func _on_struck(_melee: bool) -> void:
-	_knows = true
+	_taught = true
 	hits += 1
 	_ball.glow(float(hits) / need)
 	var at := _ball.center()
@@ -405,8 +409,6 @@ func _knock_over() -> void:
 
 
 func _on_lost(_hurt: bool) -> void:
-	if not _knows:
-		enemy.get_tree().call_group("HUD", "show_hint", "Swing at the ball to hit it back")
 	_ball = null
 	_mercy += 1
 	enemy.boss_marks.clear()

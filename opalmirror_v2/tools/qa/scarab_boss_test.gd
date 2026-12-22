@@ -10,6 +10,7 @@ extends SceneTree
 ##   QA_BOT=encore   starts at 45% of its health (runs of 4, rallies of 4) and jumps on the beat out of a finisher, so one string lasts the rally
 ##   QA_BOT=rally    only the sun ball, one after another, and how each flight of it moved: its speed must not lurch, stall or turn round whatever
 ##                   you do. QA_ERR=0.1 clicks up to that many s off the beat, QA_MOVE=strafe|close|away walks while it does
+##   QA_BOT=naive    looks at the boss, walks up to it and clicks away, and knows nothing about the ball: the first one must get hit
 ##   QA_CLOSED=1.0   other damage while it is not Exposed (kill, plain: how much longer the fight gets)
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
@@ -190,10 +191,10 @@ func _watch(_delta: float) -> void:
 			_down.append(ab.down)
 			_seen["exposed"] = _e.exposed()
 			_seen["carry"] = _m.counter_ready() or _m.phase != ""
+		if st == "SunBall" and ab.hits > 0:
+			_seen["struck"] = true
 		if st == "SunBall" and ab.phase == 8:
 			_seen["lost"] = _seen.get("lost", 0) + 1
-			var hint: Label = _p.get_tree().get_first_node_in_group("HUD")._timing_hint
-			_seen["hint"] = _seen.get("hint", false) or hint.visible and hint.text.contains("hit it back")
 		if not (now.begins_with("SunPass:1") and _was.begins_with("SunPass:0")):
 			_acted = -1.0
 		_was = now
@@ -219,7 +220,7 @@ var _flying := {}
 func _track(delta: float) -> void:
 	var ab = _e.state_machine.current_state
 	var b = ab._ball if _state() == "SunBall" else null
-	var coming: bool = b != null and is_instance_valid(b) and b.mode == 2 and not b._gone
+	var coming: bool = b != null and is_instance_valid(b) and b.mode == 2 and not b._gone and b._settling < 0.0
 	if coming and not _flying.has("at"):
 		_flying = {"t": 0.0, "v": [], "back": 0.0, "at": b.center(), "gap": _e.distance_to_player(), "ab": ab, "hits": ab.hits}
 		return
@@ -256,6 +257,13 @@ var _err := 0.0
 func _play() -> void:
 	var st := _state()
 	var ab = _e.state_machine.current_state
+	if _bot == "naive" and st == "SunBall" and ab.phase in [3, 4]:
+		_look(_e.center())
+		if _f % 24 == 0:
+			_m.press()
+		if _e.distance_to_player() > 2.6 and _m.phase == "":
+			_tap("forward", 2)
+		return
 	if _bot == "rally" and st == "SunBall":
 		match OS.get_environment("QA_MOVE"):
 			"strafe":
@@ -289,7 +297,10 @@ func _play() -> void:
 			_go_hit()
 		elif b and is_instance_valid(b) and b.mode == 2:
 			_look(b.center())
-			if _m.phase == "" or _m.armed:
+			if b._settling >= 0.0:
+				if b._settling > b.ROLL_TIME + 0.2:            # (lying there: hit it)
+					_swing()
+			elif _m.phase == "" or _m.armed:
 				# the first swing (or an Encore's), timed so that it meets the ball
 				# (by eye: how fast the gap closes, your own running included)
 				var nearing: float = b._speed + (maxf(-_p.velocity.dot(_e.direction_to_player()), 0.0) if OS.get_environment("QA_MOVE") == "close" else 0.0)
@@ -363,7 +374,6 @@ func _finish() -> bool:
 				"and the slam's ring")
 		_check(_hurts.any(func(h: String) -> bool: return h.begins_with("SunBall")), "and the ball")
 		_check(int(_seen.get("lost", 0)) >= 2 and _need.size() >= 2 and _need[1] == _need[0] - 1, "a lost rally asks for one strike fewer next time")
-		_check(_seen.get("hint", false), "losing the ball without ever hitting one says what to do")
 	elif _bot == "rally" and _flights.is_empty():
 		# (run after it without a pause and it never gets to shove: the ball falls apart, and must not have hurt you)
 		_check(OS.get_environment("QA_MOVE") == "close" and _hurts.is_empty(), "it shoves the ball at all")
@@ -377,6 +387,8 @@ func _finish() -> bool:
 	elif _bot == "encore":
 		_check(_need.size() >= 1 and _need[0] == 4 and _runs[0] == 4, "at 45% it flies runs of 4 and asks for 4 strikes")
 		_check(_down.size() >= 1 and _down.max() > 4.5, "an Encore carries one string through the rally, and it stays down longer (%s)" % [_down])
+	elif _bot == "naive":
+		_check(_down.size() >= 1 or _seen.get("struck", false), "someone who only goes for the boss finds out that the ball can be hit")
 	elif _bot in ["kill", "plain"]:
 		_check(_bot == "kill" or _counter_hits == 0, "no counter was used")
 		_check(_e == null or not is_instance_valid(_e) or _e.is_dead, "it can be killed (%.0f s)" % _t)
