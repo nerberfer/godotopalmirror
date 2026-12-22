@@ -1927,13 +1927,55 @@ var _range_spawn := Vector3.INF
 func sandbox_movement_range() -> void:
 	if _range_spawn == Vector3.INF:
 		_range_spawn = MovementRange.build(self, RANGE_ORIGIN)
-	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if we and we.environment:
-		we.environment.fog_density = 0.004          # see across the whole arena
-		we.environment.volumetric_fog_enabled = false
-		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+	_clear_air()
 	player.global_position = _range_spawn
 	player.velocity = Vector3.ZERO
+
+
+## Thin fog and even light, to see across a practice space.
+func _clear_air() -> void:
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		we.environment.fog_density = 0.004
+		we.environment.volumetric_fog_enabled = false
+		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+
+
+const TEST_ROOMS_ORIGIN := Vector3(-3000, 0, 3000)
+var _test_rooms: TestRooms = null
+
+## Into Sandstone test room `i` (all five are built on first use). Enemies left in the last room are removed.
+func sandbox_test_room(i: int) -> void:
+	if _test_rooms == null:
+		_test_rooms = TestRooms.new()
+		add_child(_test_rooms)
+		_test_rooms.global_position = TEST_ROOMS_ORIGIN
+		_test_rooms.build()
+	else:
+		_clear_test_rooms()
+	_clear_air()
+	player.global_position = _test_rooms.entrance(i)
+	player.velocity = Vector3.ZERO
+	(player.get_node("Head") as Node3D).rotation.y = 0.0
+
+
+## A Sandstone fight in the middle of the test room the player is in (instead of any already there).
+func sandbox_test_fight() -> void:
+	if _test_rooms == null or _test_rooms.room < 0:
+		hud.show_message("Go to a test room first")
+		return
+	_clear_test_rooms()
+	for f in _test_rooms.fight_spots():
+		var e: Enemy = ENEMY_SCENES[f[0]].instantiate()
+		entities.add_child(e)
+		e.global_position = f[1]
+		register_enemy(e, false)
+
+
+func _clear_test_rooms() -> void:
+	for e: Node3D in get_tree().get_nodes_in_group("Enemy"):
+		if e.global_position.x < TEST_ROOMS_ORIGIN.x * 0.5:
+			e.queue_free()
 
 
 

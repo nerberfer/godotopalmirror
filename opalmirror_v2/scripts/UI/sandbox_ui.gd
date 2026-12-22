@@ -669,6 +669,28 @@ func _build_world() -> void:
 		get_tree().reload_current_scene())
 	mrow.add_child(mback)
 
+	r.add_child(_label("Sandstone test rooms: plain shapes, one movement idea each, to play and rate", Game.FONT_SMALL, C_DIM))
+	var sflow := HFlowContainer.new()
+	sflow.add_theme_constant_override("h_separation", 2)
+	sflow.add_theme_constant_override("v_separation", 2)
+	r.add_child(sflow)
+	for i in TestRooms.ROOMS.size():
+		var info: Dictionary = TestRooms.ROOMS[i]
+		var sb := _chip("%d. %s" % [i + 1, info.name], C_GOLD)
+		sb.toggle_mode = false
+		sb.pressed.connect(func():
+			close()
+			get_tree().call_group("Dungeon", "sandbox_test_room", i))
+		sb.mouse_entered.connect(func(): _popup.show_for(sb, "[b]%s[/b]\n%s. The rooms join up in order, so you can also walk on to the next." % [info.name, info.idea]))
+		sflow.add_child(sb)
+	var sfight := _chip("Put a fight in this room", C_TEXT)
+	sfight.toggle_mode = false
+	sfight.pressed.connect(func():
+		close()
+		get_tree().call_group("Dungeon", "sandbox_test_fight"))
+	sfight.mouse_entered.connect(func(): _popup.show_for(sfight, "[b]Put a fight in this room[/b]\nThree scarabs, a sentry and a burrower in the middle of the test room you are in. Press it again to start over."))
+	sflow.add_child(sfight)
+
 	r.add_child(_label("Boss pit: every sandbox floor ends in the fighting pit, the portcullis arena (the old hub reloads first)", Game.FONT_SMALL, C_DIM))
 	var bflow := HFlowContainer.new()
 	bflow.add_theme_constant_override("h_separation", 2)
