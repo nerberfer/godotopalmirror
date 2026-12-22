@@ -76,6 +76,7 @@ func _draw() -> void:
 	# the plates: a little diamond each, stone while whole (dimmer as it wears), violet once broken
 	var ps: PlateShell = boss.plate_shell if boss != null and is_instance_valid(boss) else null
 	if ps == null:
+		_draw_marks(by + BAR_H + 4)
 		return
 	var n := ps.plates
 	var pw := 22                                   # each plate a short bar: stone for what is left of it, on magenta
@@ -87,3 +88,38 @@ func _draw() -> void:
 		draw_rect(Rect2(x, py, pw, 4), Color(0, 0, 0, 0.8))
 		draw_rect(Rect2(x + 1, py + 1, pw - 2, 2), C_BROKEN if not ps.intact(i) else C_BROKEN.darkened(0.55))
 		draw_rect(Rect2(x + 1, py + 1, ceilf((pw - 2) * ps.plate_frac(i)), 2), C_STONE)
+
+
+## The row under a boss without plates (Enemy.boss_marks): short bars filling up, or eyes that close.
+func _draw_marks(y: int) -> void:
+	if boss == null or not is_instance_valid(boss) or boss.boss_marks.is_empty():
+		return
+	var n := boss.boss_marks.size()
+	var pw := 13 if boss.boss_mark_eyes else 22
+	var gap := 5 if boss.boss_mark_eyes else 3
+	var x0 := floorf((W - (n * pw + (n - 1) * gap)) * 0.5)
+	for i in n:
+		var x := x0 + i * (pw + gap)
+		var k := clampf(boss.boss_marks[i], 0.0, 1.0)
+		if boss.boss_mark_eyes:
+			_draw_eye(Vector2(x, y), k, boss.boss_mark_color)
+			continue
+		draw_rect(Rect2(x, y, pw, 4), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(x + 1, y + 1, pw - 2, 2), boss.boss_mark_color.darkened(0.65))
+		draw_rect(Rect2(x + 1, y + 1, roundf((pw - 2) * k), 2), boss.boss_mark_color)
+
+
+## An almond 13 x 7: wide open (0), narrowed to a slit (part way), or a shut lid with its lashes (1).
+func _draw_eye(at: Vector2, shut: float, col: Color) -> void:
+	const HALF := [0, 1, 2, 2, 3, 3, 3, 3, 3, 2, 2, 1, 0]
+	if shut >= 1.0:
+		for x in 13:
+			draw_rect(Rect2(at + Vector2(x, 3 + int(HALF[x]) / 2), Vector2(1, 1)), C_STONE)
+		for x in [2, 6, 10]:
+			draw_rect(Rect2(at + Vector2(x, 5), Vector2(1, 1)), C_STONE)
+		return
+	for x in 13:
+		var h := mini(int(HALF[x]), 1 if shut > 0.0 else 3)
+		draw_rect(Rect2(at + Vector2(x, 2 - h), Vector2(1, 2 * h + 3)), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(at + Vector2(x, 3 - h), Vector2(1, 2 * h + 1)), C_EXPOSED if shut > 0.0 else col)
+	draw_rect(Rect2(at + Vector2(5, 3 if shut > 0.0 else 2), Vector2(3, 1 if shut > 0.0 else 3)), Color(0.08, 0.0, 0.03))
