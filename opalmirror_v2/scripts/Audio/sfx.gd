@@ -161,6 +161,7 @@ const SOUNDS := {
 	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
 	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
+	"wall_ring": [[F + "enemy/wall_ring.wav"], -3.0, 0.0],        # one of the Opalbuster boss's walls ringing before its beam (make_opal_boss_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
 	"opal_hurt": [[F + "enemy/opal_hurt_0.wav", F + "enemy/opal_hurt_1.wav", F + "enemy/opal_hurt_2.wav"], -6.0, 0.06],
