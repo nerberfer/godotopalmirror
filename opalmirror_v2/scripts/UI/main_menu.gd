@@ -664,7 +664,7 @@ func _build_dev_row() -> void:
 
 
 func _step_dev(d: int) -> void:
-	_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.LAST_FLOOR)
+	_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.ROUTE_FLOORS)
 	_dev_label.text = str(_dev_floor)
 
 

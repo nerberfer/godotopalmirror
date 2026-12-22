@@ -807,11 +807,12 @@ func force_equip(kind: String, type: String, rarity: int) -> void:
 	inventory_changed.emit()
 
 func next_floor() -> void:
-	if not sandbox and floor_num >= LevelTheme.LAST_FLOOR:
+	# (a dev run started past the last floor goes on to the end of the route)
+	if not sandbox and (floor_num == LevelTheme.LAST_FLOOR or floor_num >= LevelTheme.ROUTE_FLOORS):
 		_mirror_levels()                                   # the last mirror still applies the banked XP
 		level_screen = false                               # (no next floor to open the level-up screen on)
 		_record_best()
-		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
+		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
 	floor_num += 1
@@ -1077,7 +1078,7 @@ const DEV_COINS_PER_FLOOR := 45
 const DEV_GEAR_PICKS := 3
 const DEV_GEAR_LUCK := 1.0
 func _dev_setup(f: int) -> void:
-	floor_num = clampi(f, 1, LevelTheme.LAST_FLOOR)
+	floor_num = clampi(f, 1, LevelTheme.ROUTE_FLOORS)
 	var target := 1 + roundi((floor_num - 1) * DEV_LEVELS_PER_FLOOR)
 	while level < target:
 		level += 1
