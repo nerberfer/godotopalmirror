@@ -94,8 +94,6 @@ func step(_delta: float) -> void:
 				_t = 0.0
 				enemy.winding = 0.0
 				Sfx.play_at("whoosh_heavy", enemy.center(), -2.0, 1.2)
-				if to_go == 0:
-					boss().call_web(maxf(_reach_at() - START, 0.0) / SPEED)
 		Phase.GO:
 			var front := START + _t * SPEED
 			var eta := (_reach_at() - front) / SPEED

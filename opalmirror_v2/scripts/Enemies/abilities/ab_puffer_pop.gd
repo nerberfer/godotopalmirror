@@ -5,7 +5,7 @@ class_name AbPufferPop
 
 const SWELL := 0.75               # the pop clip bursts here (spore_boss_rig.py)
 const DOWN := 1.15                # and she is on the floor
-@export var open_time := 5.0
+@export var open_time := 6.0
 const FILL := 1.3                 # the fill clip
 
 enum Phase { SWELL, FALL, OPEN, FILL }
@@ -33,6 +33,10 @@ func step(_delta: float) -> void:
 				phase = Phase.FALL
 				enemy.hover_height = 0.0
 				enemy.expose(DOWN - SWELL + open_time, true)
+				enemy.hide_mult = 1.0
+				enemy.take_hit(Attack.new(enemy.health_component.MaxHealth * PufferBoss.BURST, enemy.player, 0.0))
+				if enemy.is_dead:
+					return
 				var at := enemy.center()
 				FX.puffs(enemy.get_parent(), at, SporeWeb.COLOR, 44, 6.0, 0.35, -1.0, 1.0)
 				FX.burst(enemy.get_parent(), at, Color(0.85, 1.0, 0.6), 20, 7.0, 0.12, -4.0, 0.5)
@@ -50,6 +54,7 @@ func step(_delta: float) -> void:
 				enemy.face_lock = Vector3.ZERO
 				_t = 0.0
 				enemy.close_weak()
+				enemy.hide_mult = PufferBoss.HIDE
 				enemy.play_anim("fill", 1.0, true)
 				enemy.hover_height = _hover
 				Sfx.play_at("mother_fill", enemy.center())
@@ -61,6 +66,7 @@ func step(_delta: float) -> void:
 
 func exit():
 	super()
+	enemy.hide_mult = PufferBoss.HIDE
 	enemy.face_lock = Vector3.ZERO
 	enemy.close_weak()
 	enemy.hover_height = _hover
