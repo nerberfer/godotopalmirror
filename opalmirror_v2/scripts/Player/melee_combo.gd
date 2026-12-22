@@ -875,6 +875,11 @@ func perfect_block() -> void:
 		player.get_tree().call_group("HUD", "combo_counter", "block")
 
 
+## A perfect block primed a counter this very moment (for an attack that wants to know how it was met).
+func just_blocked() -> bool:
+	return armed and _counter_pending and _counter_kind == "block" and _counter_t >= 0.0 and _counter_t < 0.02
+
+
 ## Ward Strike: Ward soaked a hit, which primes a counter as a dodge would.
 func ward_counter() -> void:
 	if armed and not _opener:
@@ -965,6 +970,24 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 func keep_counter() -> void:
 	if armed and _counter_pending:
 		_armed_t = 0.0
+
+
+## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
+## where the string stands, as by a dodge, so the walk there doesn't end it.
+func carry_counter() -> void:
+	if not (armed and _counter_pending):
+		_counter("", false)
+	_counter_kind = "carry"
+
+
+## s from this strike to when the next could land: a beat, or after a finisher the whole recovery and a fresh first swing
+## (AbSunBall times the ball's return by it).
+func next_hit_in() -> float:
+	if _step.is_empty() or not (_finisher or _is_last()):
+		return _beat_len() / maxf(_current_speed(), 0.05)
+	var first: Dictionary = _chain()[0]
+	return ((1.0 - WHIFF_AT) * float(_step.active) + float(_step.follow) + float(_step.hold) + float(_step.ret)
+			+ float(first.wind) + WHIFF_AT * float(first.active)) / maxf(_current_speed(), 0.05)
 
 
 ## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move

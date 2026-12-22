@@ -138,6 +138,15 @@ const SOUNDS := {
 	"sentry_gaze": [[F + "enemy/sentry_gaze.wav"], -3.0, 0.04],
 	"sentry_hurt": [[F + "enemy/sentry_hurt_0.wav", F + "enemy/sentry_hurt_1.wav", F + "enemy/sentry_hurt_2.wav"], -7.0, 0.06],
 	"sentry_death": [[F + "enemy/sentry_death.wav"], -3.0, 0.04],
+	# the Unblinking Sentry, the sandstone boss (make_sentry_boss_sfx.py): its eyes called, straining, shut, open again
+	"eye_call_high": [[F + "enemy/eye_call_high.wav"], -2.0, 0.0],
+	"eye_call_mid": [[F + "enemy/eye_call_mid.wav"], -2.0, 0.0],
+	"eye_call_low": [[F + "enemy/eye_call_low.wav"], -1.0, 0.0],
+	"eye_strain": [[F + "enemy/eye_strain.wav"], -4.0, 0.03],
+	"eye_shut": [[F + "enemy/eye_shut.wav"], -1.0, 0.02],
+	"eye_open": [[F + "enemy/eye_open.wav"], -3.0, 0.04],
+	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
+	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
@@ -157,6 +166,7 @@ const SOUNDS := {
 	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
 	"elder_swing": [[F + "enemy/elder_swing.wav"], -1.0, 0.03],      # the Elder Burrower's neck going by
+	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
 	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out
 	"elder_dive": [[F + "enemy/elder_dive.wav"], -3.0, 0.03],      # back into the floor
 	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap
@@ -166,6 +176,13 @@ const SOUNDS := {
 	"scarab_ram": [[F + "enemy/scarab_ram.wav"], -6.0, 0.06],         # the dive leaving
 	"scarab_crash": [[F + "enemy/scarab_crash.wav"], -6.0, 0.08],     # ploughing to a stop after it
 	"scarab_hurt": [[F + "enemy/scarab_hurt_0.wav", F + "enemy/scarab_hurt_1.wav", F + "enemy/scarab_hurt_2.wav"], -9.0, 0.08],
+	"sunroller_pass": [[F + "enemy/sunroller_pass.wav"], -4.0, 0.05],     # the Scarab Queen going by (AbSunPass)
+	"sunroller_thud": [[F + "enemy/sunroller_thud.wav"], -4.0, 0.05],     # landing, and falling on its back
+	"sunroller_bat": [[F + "enemy/sunroller_bat.wav"], -5.0, 0.03],       # the shovel into the ball (AbSunBall)
+	"sunball_hit": [[F + "enemy/sunball_hit.wav"], -5.0, 0.02],           # your weapon into it
+	"sunball_burst": [[F + "enemy/sunball_burst.wav"], -3.0, 0.05],
+	"sunroller_hurt": [[F + "enemy/sunroller_hurt_0.wav", F + "enemy/sunroller_hurt_1.wav"], -8.0, 0.08],
+	"sunroller_death": [[F + "enemy/sunroller_death.wav"], -3.0, 0.03],
 	"scarab_death": [[F + "enemy/scarab_death.wav"], -4.0, 0.06],
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
 	"sand_wave_slam": [[F + "enemy/sand_wave_slam.wav"], -4.0, 0.05],  # Burrower's head into the sand, the wave rolling off
@@ -348,7 +365,7 @@ func _duck(sname: String) -> float:
 ## everywhere when every 3D player is busy.
 const AMBIENT := ["opal_step", "opal_knuckle", "opal_growl"]
 const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death", "scarab_crash", "scarab_hurt", "scarab_death",
-		"sentry_hurt", "sentry_death"]
+		"sentry_hurt", "sentry_death", "sunroller_thud", "sunroller_hurt", "sunroller_death", "sunball_hit", "sunball_burst"]
 
 
 ## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.

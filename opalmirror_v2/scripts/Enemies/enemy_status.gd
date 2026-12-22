@@ -463,6 +463,7 @@ func poison_tick() -> float:
 func _dot(d: float, col: Color, siphon: bool = false, crit: bool = false) -> void:
 	if d <= 0.0 or e.is_dead:
 		return
+	d *= e.hide_mult
 	var hp_was: float = e.health_component.health
 	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col, crit)
 	var tick_hit := Attack.new(d, null, 0.0)

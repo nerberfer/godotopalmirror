@@ -1,9 +1,9 @@
 extends EnemyAbility
 class_name AbBeach
-## ELDER BURROWER - on its back: you got off the last leap of the hunt, it overreached, came right out of the ground and
-## lies in a heap. Exposed for `lie_time`; then it rights itself, pours back into the floor and comes up under you to
-## fight on, a round further. Never picked: AbHunt sends it here.
-@export var lie_time := 6.0
+## ELDER BURROWER - on its back: you got off the last leap of the hunt and it overreached, or counters hauled it right out
+## of the ground (BurrowerBoss.NOTCHES), and it lies in a heap. Exposed for `lie_time`; then it rights itself, pours back into the floor and comes up under you to
+## fight on, a round further. Never picked: AbHunt or BurrowerBoss sends it here.
+@export var lie_time := 5.0
 
 const OUT := 1.3                 # the beach clip (burrower_boss.py)
 const LANDS := 0.75              # it is down, and can be hurt

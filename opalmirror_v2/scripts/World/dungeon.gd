@@ -15,7 +15,9 @@ const ENEMY_SCENES := {
 }
 ## Floor bosses (LevelTheme.BOSSES): never in the spawn pools, only in their arena or from the F1 menu.
 const BOSS_SCENES := {
+	"sentry_boss": preload("res://scenes/enemies/sentry_boss.tscn"),
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
+	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
 	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
 }
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
@@ -2009,11 +2011,6 @@ func _ready_ruin() -> void:
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
 	ruin.biome = String(theme.get("id", ""))
-	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num)
-	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
-	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
-	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
-	ruin.walkable = _boss != ""
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
 	if Game.replay_seed >= 0:
 		seed_v = Game.replay_seed     # dev: rebuild this floor (Game.replay_floor)
@@ -2021,6 +2018,11 @@ func _ready_ruin() -> void:
 		seed_v = randi() % 2147483647   # pick a seed we can report, so this floor can be rebuilt
 	Game.replay_seed = -1
 	Game.floor_seed = seed_v
+	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num, seed_v)
+	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
+	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
+	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
+	ruin.walkable = _boss != ""
 	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num, seed_v)
 	if seed_v >= 0:
 		print("Ruin floor %d: seed %d, %d rooms" % [Game.floor_num, seed_v, n_rooms])   # replayable

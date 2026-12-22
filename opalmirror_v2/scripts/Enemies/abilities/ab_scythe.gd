@@ -3,7 +3,7 @@ class_name AbScythe
 ## ELDER BURROWER - the Scythe: it coils its neck right round to one side, then swings the whole length of it past you.
 ##   "high"  at head height: slide or crouch under it (a slide counters)
 ##   "low"   along the floor, ploughing the sand: jump it
-##   "both"  high, then TURN later back the other way, low
+##   "both"  high, then TURN later back the other way, low;  "triple"  and high once more
 ## What it will do shows in how it coils: reared up over that side for a high one, flat on the sand for a low one.
 ## The blow is the neck itself, where the clip draws it (`swing`, the same curve as tools/models/burrower_boss.py), so it
 ## reaches you when the body you see does. Dash or slide out of its reach at the last moment for an exit counter.
@@ -44,7 +44,7 @@ func enter():
 		_bag = _pool.duplicate()
 		_bag.shuffle()
 	var kind: String = _bag.pop_back()
-	_passes = ["high", "low"] if kind == "both" else [kind]
+	_passes = {"both": ["high", "low"], "triple": ["high", "low", "high"]}.get(kind, [kind])
 	_t = 0.0
 	_judged = 0
 	_swung = 0

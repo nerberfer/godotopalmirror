@@ -38,7 +38,8 @@ def face(m, mat, q):
 
 
 def slab(name, seed, rock, crys, core):
-    """A broken plate standing on edge: thick, chipped along the top, bulging outward like the shell it matches."""
+    """A broken plate standing on edge: thick, chipped along the top, bulging outward like the shell it matches.
+    (crys None: bare, for sun_fx.py's sandstone.)"""
     r = np.random.default_rng(seed)
     m = Mesh(name, OUTLINE)
     shape = [(0.5, -0.2), (-0.5, -0.2), (-0.6, 0.28), (-0.4, 0.66), (-0.08, 0.95), (0.2, 0.74), (0.55, 0.6), (0.62, 0.2)]
@@ -58,6 +59,8 @@ def slab(name, seed, rock, crys, core):
             if np.cross(q[1] - q[0], q[2] - q[0]) @ out < 0:
                 q = (q[0], q[2], q[1])
             face(m, mat, q)
+    if crys is None:
+        return m
     for _ in range(3):
         p = np.array((r.uniform(-0.3, 0.3), r.uniform(0.3, 0.65), -0.1))
         G.crystal(m, crys, p, G.norm((r.uniform(-0.4, 0.4), r.uniform(0.1, 0.8), -1)), r.uniform(0.045, 0.075), r.uniform(0.16, 0.3), r.uniform(0, 60))

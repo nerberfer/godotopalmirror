@@ -4,10 +4,11 @@ class_name AbSandWave
 ## a rising rumble), slams its head into the sand in front of it, and a ridge of sand (SandWave) runs
 ## along the floor at you. Jump it as it passes to counter, or dash or slide out of its lane at the last
 ## moment. Its head stays in the sand for a moment after the slam: an opening.
-## The Elder Burrower (Dec 22 2026) keeps its head down and sends `waves` of them, WAVE_GAP apart: a jump for each.
+## The Elder Burrower (Dec 22 2026) sends `waves` of them, WAVE_GAP apart, rearing right up again before each (Drayton: the
+## second had no wind-up): a jump for each.
 const CHARGE := preload("res://audio/sfx/enemy/sand_wave_charge.wav")
 const SLAM_REACH := 1.5        # m in front of it where the head goes in and the wave starts (the model's slam spot)
-const WAVE_GAP := 1.2          # s between the waves of one slam (burrower_boss.py: the slam2 and slam3 clips pulse with them)
+const WAVE_GAP := 1.35         # s between the waves of one slam (burrower_boss.py: the slam2 and slam3 clips)
 const RECOVER := 0.8           # s after the slam before it moves again (the head comes back out of the sand)
 
 @export var slam_reach := SLAM_REACH
@@ -53,6 +54,10 @@ func process(delta: float):
 	enemy.strike_in = 99.0                   # the wave carries the threat now (its eta)
 	if _sent < waves:
 		enemy.strike_in = maxf(_left + WAVE_GAP * _sent, 0.0) + maxf(enemy.distance_to_player() - slam_reach, 0.0) / SandWave.SPEED
+	if _sent < waves:
+		# its head comes out of the sand, turns to you as it rears, and comes down where it will really go in
+		var next := _left + WAVE_GAP * _sent
+		enemy.face_lock = enemy.direction_to_player() if next <= 0.15 else (_dir if next > WAVE_GAP - 0.2 else Vector3.ZERO)
 	if _sent < waves and _left <= -WAVE_GAP * _sent:
 		_dir = enemy.direction_to_player()
 		_send()

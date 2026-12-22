@@ -36,6 +36,8 @@ var _from_enemy := false
 var source_name := ""              # read by HealthComponent.describe_attacker
 ## It hit the level (not you): where, and how it was flying.
 signal landed(at: Vector3, vel: Vector3)
+## How it met the player, once: "hit", "dodge" (a counter earned), "block" (a perfect block) or "mirror".
+signal judged(result: String)
 
 @onready var sprite: BillboardSprite = $Sprite
 
@@ -100,7 +102,8 @@ func _physics_process(delta: float) -> void:
 			var dd := global_position.distance_to(pl.global_position)
 			if dd > _closest + 0.05 and _closest < EVADE_SHOT:
 				_evaded = true                   # it's past you: a dodge just before counts
-				pl.melee.try_dodge(dodged_by)
+				if pl.melee.try_dodge(dodged_by):
+					judged.emit("dodge")
 			_closest = minf(_closest, dd)
 	if _life <= 0.0:
 		if explode_radius > 0.0:
@@ -122,6 +125,8 @@ func _check_lane_exit(p: Player, delta: float) -> void:
 	var side := dir.cross(Vector3.UP).normalized()
 	if (global_position - dir * passed).distance_to(start) <= radius and absf((p.global_position - global_position).dot(side)) > radius:
 		_evaded = p.melee.try_evade()
+		if _evaded:
+			judged.emit("dodge")
 
 func _on_body_entered(body: Node3D) -> void:
 	if _done:
@@ -141,6 +146,7 @@ func _on_body_entered(body: Node3D) -> void:
 	if body is Enemy:
 		return
 	if body is Player and (body as Player).try_reflect(self):
+		judged.emit("mirror")
 		return
 	if explode_radius > 0.0:
 		_explode()
@@ -148,7 +154,9 @@ func _on_body_entered(body: Node3D) -> void:
 	if body is Player:
 		_evaded = true
 		if not Enemy.strike_player(body as Player, damage, self, knock, dodged_by):
+			judged.emit("dodge")
 			return                     # dodged through: it flies on past
+		judged.emit("block" if (body as Player).melee.just_blocked() else "hit")
 	else:
 		landed.emit(global_position, velocity)   # hit the level (the Opalbuster's crystal grows a pillar there)
 	_vanish()
