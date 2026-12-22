@@ -23,6 +23,7 @@ const PULL_UP := 3.0
 const PAST := 0.18               # s it flies on after missing
 const BACK := 0.35               # s to draw back
 const CUE := preload("res://audio/sfx/enemy/vine_latch.wav")
+const SHEET_W := 0.95            # half the width of the curtain of tendrils it drags along
 const VINE := Color(0.33, 0.5, 0.16)
 
 enum Phase { COCK, LUNGE, HELD, PAST, BACK }
@@ -37,6 +38,9 @@ var _locked := false
 var _pvel := Vector3.ZERO        # your horizontal speed, smoothed
 var _last_chest := Vector3.INF
 var _reach: Array[VineReach] = []
+var _sheet: MeshInstance3D = null  # the curtain (DashVeil, the look of every dash-through attack)
+var _veil: ShaderMaterial
+var _torn_t := -1.0
 
 
 func _init() -> void:
@@ -92,6 +96,7 @@ func process(delta: float):
 		Phase.PAST:
 			_head += _vel * delta
 			_set_target(_head, 1.0)
+			_draw_sheet(99.0, 1.0 - _t / PAST)
 			if _t >= PAST:
 				_start_back()
 		Phase.BACK:
@@ -167,11 +172,51 @@ func _launch() -> void:
 	_pvel = Vector3.ZERO
 	_last_chest = Vector3.INF
 	enemy.face_lock = Vector3(aim.x, 0.0, aim.z).normalized()
+	_make_sheet()
+	if enemy.player_alive():
+		DashVeil.spare_dash(enemy.player)
 	Sfx.play_at("whoosh_heavy", _head, 0.0, 1.25)
 	Sfx.play_at("vine_lash", _head, -2.0, 1.1)
 	_set_target(_head, 1.0)
 
 const VINE_N := 10
+
+
+## The tendrils hanging and rising round the flying head, across its path.
+func _draw_sheet(eta: float, solid: float) -> void:
+	if _sheet == null or not is_instance_valid(_sheet):
+		return
+	if _torn_t >= 0.0:
+		_torn_t += get_process_delta_time()
+		DashVeil.tear(_veil, 0.0, _torn_t)
+	else:
+		DashVeil.follow(_veil, 0.0, eta)
+	_veil.set_shader_parameter("solid", solid)
+	var side := Vector3(_vel.x, 0.0, _vel.z).cross(Vector3.UP).normalized() * SHEET_W
+	var foot := Vector3(_head.x, enemy.player.global_position.y - Player.FEET + 0.03, _head.z)
+	var m := _sheet.mesh as ImmediateMesh
+	m.clear_surfaces()
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _veil)
+	DashVeil.piece(m, foot - side, foot + side, -SHEET_W, SHEET_W)
+	m.surface_end()
+
+
+func _make_sheet() -> void:
+	_drop_sheet()
+	_torn_t = -1.0
+	_veil = DashVeil.make(Color(0.12, 0.2, 0.07), Color(0.62, 0.85, 0.3))
+	_veil.set_shader_parameter("ends", SHEET_W)
+	_sheet = MeshInstance3D.new()
+	_sheet.mesh = ImmediateMesh.new()
+	_sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	enemy.get_parent().add_child(_sheet)
+	_sheet.global_transform = Transform3D.IDENTITY
+
+
+func _drop_sheet() -> void:
+	if is_instance_valid(_sheet):
+		_sheet.queue_free()
+	_sheet = null
 
 
 func _fly(delta: float) -> void:
@@ -213,6 +258,7 @@ func _fly(delta: float) -> void:
 		return
 	_head = nxt
 	_set_target(_head, 1.0)
+	_draw_sheet(eta if not _locked or _vel.dot(to) > 0.0 else 99.0, minf(_t / 0.15, 1.0))
 	# contact: the closest the segment came to your body centre
 	var seg := nxt - prev
 	var u := clampf((chest - prev).dot(seg) / maxf(seg.length_squared(), 1e-6), 0.0, 1.0)
@@ -233,9 +279,13 @@ func _contact(p: Player) -> void:
 		# dashed through it, or the bite did nothing (damage immunity after a hit, a perfect block, Ward):
 		# it snaps shut on air and flies on past, no hold or yank (like the Spore web's ensnare)
 		Sfx.play_at("vine_chomp", _head, -4.0, 1.35)
+		if p.health_component.health >= hp and p.health_component._dash_invuln > 0.0:
+			_torn_t = 0.0
+			DashVeil.broke(p)
 		_phase = Phase.PAST
 		_t = 0.0
 		return
+	_drop_sheet()
 	_phase = Phase.HELD
 	_t = 0.0
 	Sfx.play_at("vine_chomp", _head, -2.0, 1.25)
@@ -266,6 +316,7 @@ func _yank() -> void:
 
 
 func _start_back() -> void:
+	_drop_sheet()
 	_phase = Phase.BACK
 	_t = 0.0
 	enemy.strike_in = 99.0
@@ -273,6 +324,7 @@ func _start_back() -> void:
 
 
 func _release(now: bool) -> void:
+	_drop_sheet()
 	for r in _reach:
 		if is_instance_valid(r) and (now or r.influence > 0.0):
 			r.influence = 0.0
