@@ -305,7 +305,8 @@ func calm() -> void:
 		enemy.player.headwind = Vector3.ZERO
 	if is_instance_valid(_air):
 		_air.emitting = false
-		_air.get_tree().create_timer(1.5).timeout.connect(_air.queue_free)
+		if _air.is_inside_tree():                # (not when the whole floor goes with it)
+			_air.get_tree().create_timer(1.5).timeout.connect(_air.queue_free)
 	_air = null
 	if is_instance_valid(_wind_player):
 		_wind_player.queue_free()

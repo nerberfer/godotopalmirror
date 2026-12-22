@@ -7,7 +7,8 @@ class_name AbEyeGust
 ##   RUN    a wind keeps blowing out from it (SentryEyes.blow) while its eyes fire one after another (AbEyeVolley's shots,
 ##          without the call), or every second time while it sweeps (AbEyeSweep). Walking in against it is slow, so several
 ##          reach you on the way, and each that hits throws you back out (SentryEyes.on_judged).
-##   SPENT  you got close (SentryEyes.ARRIVE), or its breath ran out: the wind drops and it gasps. Hit it: that shuts an
+##          It never lets up while you are away, so a pillar shelters you but gets you nowhere.
+##   SPENT  you got close (SentryEyes.ARRIVE): the wind drops and it gasps. Hit it: that shuts an
 ##          eye and brings the next gust.
 
 const DRAW := 1.6
@@ -16,8 +17,8 @@ const THROW_UP := 4.5
 const THROW_MAX := 0.9                 # ... for this long, or until a wall stops you
 const CLEAR := 10.0                    # m of open floor it looks for behind you
 const SETTLE := 0.1                    # after you land, before its first wind-up
-const WIND := [4.9, 5.0, 5.1]          # m/s against you, by stage (you run at 6.2)
-const SHOTS := 10
+const WIND := [4.5, 4.7, 4.9]          # m/s against you, by stage (you run at 6.2)
+const SHOTS := 6                       # dealt at a time, for as long as you are away
 const SHOT_BEAT := [1.25, 1.15, 1.05]
 const QUICKEN := 0.06                  # less of that for each eye you have shut
 const GUST_REACH := 18.0               # the arcs reach you at the wall
@@ -34,12 +35,15 @@ var _handed_on := false                # to the sweep, wind and all
 
 func enter():
 	super.enter()
-	phase = Phase.DRAW
 	_pt = 0.0
+	_handed_on = false
+	if eyes.wind > 0.0:                    # back from the sweep, and you still aren't there
+		_run()
+		return
+	phase = Phase.DRAW
 	enemy.play_attack_anim("gust", DRAW)
 	enemy.winding = DRAW
 	play_cue(DRAW_CUE, -1.0)
-	_handed_on = false
 	_draw_air()
 
 
@@ -75,18 +79,32 @@ func process(delta: float):
 					_handed_on = true
 					emit_signal("Transitioned", self, "Sweep")
 					return
-				phase = Phase.RUN
-				_t = 0.0
-				_called = order.size()                 # no call: you can see them coming
-				_first = SETTLE + WIND_STD
+				_run()
 		Phase.RUN:
+			if order.size() - _next < 2:
+				_deal_more()
 			super.process(delta)
-			if phase == Phase.RUN and (eyes.wind <= 0.0 or _next >= order.size()):
+			if phase == Phase.RUN and eyes.wind <= 0.0:
 				_drop_wind()
 		Phase.SPENT:
 			enemy.strike_in = eyes.next_shot()
 			if _pt >= SPENT:
 				finish()
+
+
+func _run() -> void:
+	phase = Phase.RUN
+	_t = 0.0
+	_called = order.size()                 # no call: you can see them coming
+	_first = SETTLE + WIND_STD
+
+
+func _deal_more() -> void:
+	var was := order.duplicate()
+	_deal(SHOTS)
+	was.append_array(order)
+	order = was
+	_called = order.size()
 
 
 func _blow() -> void:
@@ -135,7 +153,7 @@ func _way_out() -> Vector3:
 	return best
 
 
-## You made it in (or it has no breath left): the wind drops and it gasps.
+## You made it in: the wind drops and it gasps.
 func _drop_wind() -> void:
 	phase = Phase.SPENT
 	_pt = 0.0

@@ -16,6 +16,7 @@ var _jump_t := 0
 var _click := 0
 var _stuck := 0
 var _side := 0
+var _best := 99.0
 
 
 func _init(player, boss) -> void:
@@ -93,8 +94,12 @@ func tick() -> void:
 	_press("slide", _slide_t > 0)
 	_press("jump", _jump_t > 0)
 	# round a pillar
-	_stuck = _stuck + 1 if fwd and Vector2(p.velocity.x, p.velocity.z).length() < 0.8 and not p.is_blown() else 0
-	if _stuck > 12:
+	if d < _best - 0.1 or not fwd or p.is_blown() or _side > 0:
+		_best = 99.0 if _side > 0 else d
+		_stuck = 0
+	else:
+		_stuck += 1
+	if _stuck > 45:
 		_side = 40
 	_press("right", _side > 0)
 	_press("forward", fwd)

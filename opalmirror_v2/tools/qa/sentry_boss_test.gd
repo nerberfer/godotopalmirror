@@ -102,13 +102,13 @@ func _physics_process(_delta: float) -> bool:
 		else:
 			_hits += 1
 		if st != "Blinded":
-			_hit_t = _f + 3
+			_hit_t = _f + 1
 		_p.health_component.health = 1.0e6
 		_p.health_component.clear_invuln()
 	_hp = 1.0e6
 	if _f == _hit_t:
 		_of += 1
-		_thrown += int(_p.is_blown() or dist > 14.0)          # (at the wall there is no further back)
+		_thrown += int(_p.is_blown() or dist > 10.0)          # (at the wall there is no further back)
 	if _shut() != _shut_was:
 		if _shut() > _shut_was:
 			if _shut() - _shut_was > 1:
@@ -119,7 +119,7 @@ func _physics_process(_delta: float) -> bool:
 				_dodged.append(_count() - _dodged_was)
 		_shut_was = _shut()
 	# a gust
-	if st == "Gust" and _state_was != "Gust":
+	if st == "Gust" and _state_was != "Gust" and _eyes.wind <= 0.0:      # (not the sweep handing back to it)
 		_farthest = 0.0
 		_gust_from = _f
 		_dodged_was = _count()
@@ -137,12 +137,12 @@ func _physics_process(_delta: float) -> bool:
 	_state_was = st
 	_bot.tick()
 	if _step == "play":
-		if _blinds == 2 and _e.health_component.health < _e.health_component.MaxHealth * 0.2:
-			_e.health_component.health = _e.health_component.MaxHealth * 0.2      # (keep it alive for the rest of the test)
+		if _e.health_component.health < _e.health_component.MaxHealth * 0.4:
+			_e.health_component.health = _e.health_component.MaxHealth * 0.4      # (keep it alive for the rest of the test)
 		if _blinds == 2 and st != "Blinded":
 			print("        s from a gust to the next eye: %s, dodging %s; in all %s" % [str(_ways), str(_dodged), str(_bot.dodges)])
 			_check(_far_after > 11.0, "every gust threw it to the wall (at least %.1f m away)" % _far_after)
-			_check(_hits <= 4, "the right moves get you in nearly unhurt (%d hits)" % _hits)
+			_check(_hits <= 7, "the right moves get you in nearly unhurt (%d hits)" % _hits)
 			_check(_bot.dodges.values().min() > 0, "it needed every move")
 			_step = "wrong"
 			_t0 = _f

@@ -4,7 +4,8 @@ class_name AbEyeSweep
 ## like a lighthouse, each open eye a beam at its own height (EyeBeam): jump the low one, dash the curtain, slide under
 ## the high one, again and again as they come round. Shut eyes are missing from it. First stage: two beams at most
 ## (the low and the high), and slowly; later all three, faster, and in the last stage it stops and comes back the other way.
-## After a gust it can come with the wind still blowing (AbEyeGust): then it ends as you get to the tower.
+## After a gust it can come with the wind still blowing (AbEyeGust): then it ends as you get to the tower, or goes back to
+## the gust's shots if you haven't by its end.
 
 const TURN := [1.45, 1.6, 1.75]        # rad/s, by stage
 const TURNS := [1.2, 1.5, 1.05]        # times round (the last stage: each way)
@@ -16,6 +17,7 @@ const AIM_LOCK := 0.5                  # it stops following you round this long 
 const SPIN_UP := 0.45                  # s to reach full speed, or to turn about
 const FADE := 0.3
 const REST := 1.0
+const UNWIND := 0.7
 const CUE := preload("res://audio/sfx/enemy/eye_sweep_charge.wav")
 const ROAR := preload("res://audio/sfx/enemy/eye_sweep.wav")
 
@@ -141,7 +143,6 @@ func physics_process(delta: float):
 				enemy.player.melee.keep_counter()       # the whole sweep can chain into one counter
 			var there := _windy and eyes.wind <= 0.0          # you made it in through the wind
 			if (_gone >= goal and _legs <= 1) or beams.is_empty() or there:
-				eyes.calm()
 				phase = Phase.REST
 				_t = 0.0
 				enemy.strike_in = 99.0
@@ -152,11 +153,13 @@ func physics_process(delta: float):
 				enemy.play_anim("float", 1.0)
 				_restore()
 		Phase.REST:
-			_wring(1.0 - smoothstep(0.0, 0.7, _t))
+			_wring(1.0 - smoothstep(0.0, UNWIND, _t))
 			_step(delta, false, maxf(1.0 - _t / FADE, 0.0), false)
 			if _t >= FADE:
 				_free_beams()
-			if _t >= REST:
+			if eyes.wind > 0.0 and _t >= UNWIND:              # still out there: the shots again, the wind never dropped
+				emit_signal("Transitioned", self, "Gust")
+			elif _t >= REST:
 				finish()
 
 
