@@ -35,7 +35,7 @@ var _bow := 0.0                    # 0..1 how hard it is whipping now (bends the
 # the drawn tongue
 const T_SEG := 14                  # rings along it
 const T_SIDES := 8
-const T_MOUTH := Vector3(0.0, -0.15, 0.32)      # inside the open mouth, from the jaw's hinge (up, forward), m
+const T_MOUTH := Vector3(0.0, -0.06, 0.3)       # inside the open mouth, from the jaw's hinge (up, forward), m
 const T_COL := Color(0.84, 0.33, 0.4)
 const T_TIP := Color(0.98, 0.58, 0.6)
 const T_GROOVE := Color(0.58, 0.17, 0.26)
