@@ -875,6 +875,11 @@ func perfect_block() -> void:
 		player.get_tree().call_group("HUD", "combo_counter", "block")
 
 
+## A perfect block primed a counter this very moment (for an attack that wants to know how it was met).
+func just_blocked() -> bool:
+	return armed and _counter_pending and _counter_kind == "block" and _counter_t >= 0.0 and _counter_t < 0.02
+
+
 ## Ward Strike: Ward soaked a hit, which primes a counter as a dodge would.
 func ward_counter() -> void:
 	if armed and not _opener:
@@ -1919,6 +1924,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
 						0.5 if _ctx != "" else 1.0, _step_counter)
+			elif _step_counter:
+				enemy.countered.emit()           # (a counter that ends the string holds nothing, but it still countered)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:

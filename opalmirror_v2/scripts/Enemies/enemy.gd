@@ -17,6 +17,8 @@ class_name Enemy
 signal killed(enemy: Enemy)
 ## A counter (a dodge's or a block's) struck it: emitted for a boss too, which no counter can hold.
 signal countered
+## It lost health to this hit (after armour and exposure; status ticks too).
+signal hurt(attack: Attack)
 
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")     # XP
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
@@ -61,6 +63,9 @@ const ELITE_TRAITS := {
 ## the last has run out. Empty: abilities are picked by weight as usual.
 @export var sequences: Array = []
 var _seq: Array = []
+## A boss's hide: the share of a blow (and of status damage) that gets through until its fight opens it up. Its own
+## variable because every attack resets damage_taken_mult.
+var hide_mult := 1.0
 ## A row of marks under a boss's health (BossBar), 0..1 each: whatever its fight counts (the Unblinking Sentry's shut
 ## eyes). `boss_mark_eyes` draws them as eyes closing instead of short bars. (The Geodeback's plates are its PlateShell's.)
 var boss_marks: Array[float] = []
@@ -807,7 +812,7 @@ func take_hit(attack: Attack) -> bool:
 		_update_shield()
 		return false
 	var exposed_mult := exposure_damage_multiplier()
-	attack.damage *= damage_taken_mult * exposed_mult
+	attack.damage *= damage_taken_mult * exposed_mult * hide_mult
 	if plate_shell and plate_shell.absorb(attack):
 		return false                     # a stone plate took it (Geodeback): break it to reach the body
 	if exposed_mult > 1.0 and attack.damage > 0.0:
@@ -1091,6 +1096,7 @@ func _update_shield() -> void:
 		looks.shield_hit()
 
 func on_damage(attack: Attack) -> void:
+	hurt.emit(attack)
 	if not attack.slashed and not attack.status_tick:
 		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
 		if model and attack.attacker and is_instance_valid(attack.attacker):
