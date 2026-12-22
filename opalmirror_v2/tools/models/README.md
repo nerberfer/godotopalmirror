@@ -13,6 +13,10 @@ Not wired into the game yet; the sprites are still what spawns.
   and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
   `dive_windup`, `dive`, `crash`, `stunned`, `rise`, `die`. Never name a part `Shell...`: `EnemyModel` draws those as an outline only
   (the old Sentry's blocks), and its back came out flat black in the game while the preview looked right.
+- `sun_fx.py`: the Scarab Queen's attack indicators (`assets/models/fx/sun_ring.glb`): sandstone flags, lapis tiles and gold crown rays, with `geodeback_fx.py`'s piece names, so a `GeodeRing` can wear either set.
+- `scarab_boss_rig.py`: the Scarab Queen (Dec 22 2026), the Swarmer's builder in other colours with a shovel, sunstones and its own 15
+  clips. `python3 scarab_boss_rig.py [out folder]`, 9 s, about 82,000 triangles, half of them the preview outline. Feet on the floor
+  are solved to their spots (`plant`).
 - `sandstone_enemies.py`: the older three enemies. This Sentry (`sand_sentry()`, now written as `sand_sentry_v3.glb`) is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
   `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
 - Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`. The Scarab is `scarab_rig.py`'s (below).

@@ -56,6 +56,11 @@ func chase(is_under: bool) -> void:
 	_is_under = is_under
 
 
+## Its body is up out of the floor.
+func leaping() -> bool:
+	return _n > 0
+
+
 func usable(_dist: float, _sees: bool) -> bool:
 	return _cd <= 0.0
 

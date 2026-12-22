@@ -17,6 +17,7 @@ const ENEMY_SCENES := {
 const BOSS_SCENES := {
 	"sentry_boss": preload("res://scenes/enemies/sentry_boss.tscn"),
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
+	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
 	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
 }
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")

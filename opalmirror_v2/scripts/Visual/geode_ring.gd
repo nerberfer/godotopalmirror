@@ -10,7 +10,8 @@ extends Node3D
 ##         light hanging between them: dash through it.
 ## LOW and WALL pieces stand still where they broke through: rows of them ROW apart rise as the ring reaches them and sink
 ## behind it. While a wind-up holds the ring (`show_held`) one row stands at its radius; `show_at` sends it on from there.
-## Pieces: assets/models/fx/geode_ring.glb (tools/models/geodeback_fx.py).
+## Pieces: assets/models/fx/geode_ring.glb (tools/models/geodeback_fx.py). LOW can wear another boss's materials (`wear`):
+## the Scarab Queen's slam ring is sandstone, lapis and gold (SunTell.SKIN).
 
 enum Kind { LOW, HIGH, WALL }
 
@@ -24,7 +25,11 @@ const AHEAD := {Kind.LOW: 0.35, Kind.WALL: 0.45}           # a row starts to ris
 const BEHIND := {Kind.LOW: 0.85, Kind.WALL: 0.75}          # and is gone this far behind it
 const HALO := 48                                           # shards round the halo at its widest
 
-static var _meshes := {}                                   # piece name -> its mesh with the game's outline
+static var _meshes := {}                                   # glb -> {piece name -> its mesh with the game's outline}
+var pieces := PIECES
+var tint := TINT
+var hot := Color(1.0, 0.75, 0.95)                          # the cracks at their brightest
+var deep := Color(0.85, 0.5, 0.85)                         # ...and what the tint cools by
 
 var kind := Kind.LOW
 var reach := 9.0                  # how far the ring runs
@@ -41,6 +46,8 @@ var _light_mat: ShaderMaterial
 const CRACKS := """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
 uniform vec3 tint : source_color = vec3(1.0, 0.45, 0.82);
+uniform vec3 hot = vec3(1.0, 0.75, 0.95);
+uniform vec3 deep = vec3(0.85, 0.5, 0.85);
 uniform float r = 1.0;
 uniform float inner = 0.0;       // the cracks reach back no nearer the middle than this
 uniform float trail = 1.6;       // metres they take to cool
@@ -65,7 +72,7 @@ void fragment() {
 	float front = 1.0 - smoothstep(0.0, 0.42, abs(length(p) - r));
 	float v = seam * on * 0.8 + front * (0.12 + 0.6 * seam);
 	v = floor(v * 5.0 + 0.5) / 5.0;
-	ALBEDO = mix(tint * vec3(0.85, 0.5, 0.85), vec3(1.0, 0.75, 0.95), clamp(v * 2.0 - 1.4, 0.0, 0.7));
+	ALBEDO = mix(tint * deep, hot, clamp(v * 2.0 - 1.4, 0.0, 0.7));
 	ALPHA = clamp(v * power, 0.0, 1.0);
 }
 """
@@ -111,12 +118,27 @@ func setup(k: Kind, run: float, from: float) -> void:
 	anchor = from
 
 
-func _ready() -> void:
-	if _meshes.is_empty():
-		var inst := PIECES.instantiate()
+## Other materials for a LOW ring (SunTell.SKIN: pieces, tint, hot, deep). Call before adding it to the tree.
+func wear(skin: Dictionary) -> void:
+	pieces = skin.pieces
+	tint = skin.tint
+	hot = skin.hot
+	deep = skin.deep
+
+
+## The meshes of a glb of pieces, by name, with the game's outline.
+static func meshes_of(glb: PackedScene) -> Dictionary:
+	if not _meshes.has(glb):
+		var found := {}
+		var inst := glb.instantiate()
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
-			_meshes[String(mi.name)] = Outline.mesh_with_outline((mi as MeshInstance3D).mesh)
+			found[String(mi.name)] = Outline.mesh_with_outline((mi as MeshInstance3D).mesh)
 		inst.free()
+		_meshes[glb] = found
+	return _meshes[glb]
+
+
+func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11                                            # (the same ring every time: a wind-up and its ring match)
 	if kind == Kind.HIGH:
@@ -179,7 +201,7 @@ func _plan_halo(rng: RandomNumberGenerator) -> void:
 func _add_set(nm: String, n: int) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _meshes[nm]
+	mm.mesh = meshes_of(pieces)[nm]
 	mm.instance_count = n
 	mm.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()
@@ -193,6 +215,9 @@ func _make_floor() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 2.0 * (reach + 0.6)
 	_floor_mat = _shader(CRACKS)
+	_floor_mat.set_shader_parameter("tint", tint)
+	_floor_mat.set_shader_parameter("hot", Vector3(hot.r, hot.g, hot.b))
+	_floor_mat.set_shader_parameter("deep", Vector3(deep.r, deep.g, deep.b))
 	plane.material = _floor_mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane

@@ -972,6 +972,24 @@ func keep_counter() -> void:
 		_armed_t = 0.0
 
 
+## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
+## where the string stands, as by a dodge, so the walk there doesn't end it.
+func carry_counter() -> void:
+	if not (armed and _counter_pending):
+		_counter("", false)
+	_counter_kind = "carry"
+
+
+## s from this strike to when the next could land: a beat, or after a finisher the whole recovery and a fresh first swing
+## (AbSunBall times the ball's return by it).
+func next_hit_in() -> float:
+	if _step.is_empty() or not (_finisher or _is_last()):
+		return _beat_len() / maxf(_current_speed(), 0.05)
+	var first: Dictionary = _chain()[0]
+	return ((1.0 - WHIFF_AT) * float(_step.active) + float(_step.follow) + float(_step.hold) + float(_step.ret)
+			+ float(first.wind) + WHIFF_AT * float(first.active)) / maxf(_current_speed(), 0.05)
+
+
 ## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move
 ## that would end the combo waits instead: if it dodges, the counter carries the string on.
 func _threat_soon() -> bool:
@@ -1799,14 +1817,18 @@ func _grade(enemy: Enemy, eye: Vector3) -> int:
 ## Distance from your eye to the enemy's body surface, as a fraction of this strike's reach.
 func _reach_frac(enemy: Enemy, eye: Vector3) -> float:
 	var reach := float(Game.stats.reach) * (float(_shape.reach_to) if _is_thrust() else float(_shape.get("reach_mult", 1.0)))
-	var flat := enemy.global_position + Vector3.UP * enemy.body_height * 0.5 - eye
-	var dist := maxf(flat.length() - enemy.body_radius, 0.0)
+	var b := _body_at(enemy, eye)
+	var flat := (b[0] as Vector3) + Vector3.UP * float(b[2]) * 0.5 - eye
+	var dist := maxf(flat.length() - float(b[1]), 0.0)
 	return dist / maxf(reach, 0.1)
 
 
 ## Closer than this fraction of reach a hit is always a Glance (spacing test).
 func _jam_frac() -> float:
 	return float(_moveset().get("jam", JAM_FRAC))
+
+
+const PART_HEIGHT := 1.3          # m: a body on the floor is hit up to here (Enemy.parts), so you needn't stare at your feet
 
 
 ## Enemies whose body (as a box in view angles) the blade's path segment passes over.
@@ -1834,7 +1856,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			continue
 		if not _touches(a, b, box, width):
 			continue
-		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.5
+		var body := _body_at(enemy, eye)
+		var center: Vector3 = (body[0] as Vector3) + Vector3.UP * float(body[2]) * 0.5
 		var q := PhysicsRayQueryParameters3D.create(eye, center, 1)
 		if not space.intersect_ray(q).is_empty():
 			continue
@@ -2164,11 +2187,12 @@ func _surge_for(time: float = 0.0) -> float:
 			var e := n as Enemy
 			if e == null or e.is_dead:
 				continue
-			var to := e.global_position - eye
+			var body := _body_at(e, eye)
+			var to := (body[0] as Vector3) - eye
 			to.y = 0.0
 			if to.length() < 0.01 or f.dot(to.normalized()) < 0.85:
 				continue
-			d = minf(d, maxf(to.length() - e.body_radius - _sweet_mid(), 0.0))
+			d = minf(d, maxf(to.length() - float(body[1]) - _sweet_mid(), 0.0))
 	return d
 
 
@@ -2338,19 +2362,49 @@ func _strike_projectiles(a: Vector2, b: Vector2, reach: float) -> void:
 
 ## An enemy as a rectangle in view angles (x: yaw right, y: pitch up). Zero size = out of reach.
 func _view_box(enemy: Enemy, eye: Vector3, cam_pitch: float, reach: float) -> Rect2:
-	var to: Vector3 = enemy.global_position - eye
+	if enemy.parts.is_empty():
+		return _box_of(enemy.global_position, enemy.body_radius, enemy.body_height, eye, cam_pitch, reach)
+	# a body lying or leaping: all of it that is in reach
+	var all := Rect2()
+	for at in enemy.parts:
+		var box := _box_of(at + Vector3.DOWN * Enemy.PART_RADIUS, Enemy.PART_RADIUS, PART_HEIGHT, eye, cam_pitch, reach)
+		if box.size != Vector2.ZERO:
+			all = box if all.size == Vector2.ZERO else all.merge(box)
+	return all
+
+
+## What a strike meets on this enemy: [the foot of it, radius, height]. For a body that isn't standing (Enemy.parts), the
+## part nearest your crosshair among those within your reach.
+func _body_at(enemy: Enemy, eye: Vector3) -> Array:
+	if enemy.parts.is_empty():
+		return [enemy.global_position, enemy.body_radius, enemy.body_height]
+	var look := -_aim_basis().z
+	var reach := float(Game.stats.reach) + Enemy.PART_RADIUS
+	var best := enemy.parts[0]
+	var best_s := -INF
+	for at in enemy.parts:
+		var to := at - eye
+		var s := look.dot(to.normalized()) - (10.0 + to.length() if to.length() > reach + 1.0 else 0.0)
+		if s > best_s:
+			best_s = s
+			best = at
+	return [best + Vector3.DOWN * Enemy.PART_RADIUS, Enemy.PART_RADIUS, PART_HEIGHT]
+
+
+func _box_of(foot: Vector3, radius: float, height: float, eye: Vector3, cam_pitch: float, reach: float) -> Rect2:
+	var to: Vector3 = foot - eye
 	var dh := Vector2(to.x, to.z).length()
-	if dh > reach + enemy.body_radius:
+	if dh > reach + radius:
 		return Rect2()
 	var fwd := _flat_forward()
 	var right := fwd.cross(Vector3.UP)
 	var yaw := rad_to_deg(atan2(to.dot(right), to.dot(fwd)))
-	var r := rad_to_deg(atan2(enemy.body_radius, maxf(dh, 0.1)))
-	if dh < enemy.body_radius + 0.35:
+	var r := rad_to_deg(atan2(radius, maxf(dh, 0.1)))
+	if dh < radius + 0.35:
 		r = 80.0                                     # right up against you: it fills the view
-	var feet := enemy.global_position.y - eye.y
+	var feet := foot.y - eye.y
 	var lo := rad_to_deg(atan2(feet, maxf(dh, 0.1)) - cam_pitch)
-	var hi := rad_to_deg(atan2(feet + enemy.body_height, maxf(dh, 0.1)) - cam_pitch)
+	var hi := rad_to_deg(atan2(feet + height, maxf(dh, 0.1)) - cam_pitch)
 	return Rect2(Vector2(yaw - r, lo), Vector2(r * 2.0, maxf(hi - lo, 1.0)))
 
 
@@ -2388,16 +2442,19 @@ func _aim_basis() -> Basis:
 ## the body, kept within its width and height.
 func _contact_point(enemy: Enemy, eye: Vector3, p: Vector2) -> Vector3:
 	var dir := _view_dir(p)
-	var c: Vector3 = enemy.global_position
+	var b := _body_at(enemy, eye)
+	var c: Vector3 = b[0]
+	var radius: float = b[1]
+	var height: float = b[2]
 	var to := c - eye
 	var dh := Vector2(to.x, to.z).length()
 	var flat := maxf(Vector2(dir.x, dir.z).length(), 0.05)
-	var reach_h := maxf(dh - enemy.body_radius * 0.7, 0.3)
+	var reach_h := maxf(dh - radius * 0.7, 0.3)
 	var pt := eye + dir * (reach_h / flat)
 	var off := Vector2(pt.x - c.x, pt.z - c.z)
-	if off.length() > enemy.body_radius:
-		off = off.normalized() * enemy.body_radius
-	var y := clampf(pt.y, c.y + enemy.body_height * 0.2, c.y + enemy.body_height * 0.95)
+	if off.length() > radius:
+		off = off.normalized() * radius
+	var y := clampf(pt.y, c.y + height * 0.2, c.y + height * 0.95)
 	return Vector3(c.x + off.x, y, c.z + off.y)
 
 
@@ -2430,8 +2487,9 @@ func _enemy_ahead(from: Vector2, d: float) -> bool:
 		var box := _view_box(enemy, eye, cam_pitch, reach)
 		if box.size == Vector2.ZERO:
 			continue
-		var to: Vector3 = enemy.global_position - eye
-		if Vector2(to.x, to.z).length() - enemy.body_radius > d:
+		var body := _body_at(enemy, eye)
+		var to: Vector3 = (body[0] as Vector3) - eye
+		if Vector2(to.x, to.z).length() - float(body[1]) > d:
 			continue
 		if _seg_rect_dist(from, _shape.to, box) <= float(_shape.width):
 			return true
