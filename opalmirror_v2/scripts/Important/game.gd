@@ -353,18 +353,28 @@ func _apply_dev_effects() -> void:
 
 # ---------------- difficulty ----------------
 
+## Sized from tools/qa/build_curve.gd (notes/enemy-design.md "Floor curve"): floors 1 and 2 as they were, then steeper,
+## since from there builds take off. Health grows slower than damage does, so builds still kill faster every floor.
 func enemy_health_mult() -> float:
-	return 1.0 + 0.18 * (floor_num - 1)
+	return 1.0 + 0.18 * (floor_num - 1) + 0.08 * pow(_deep(), 2.0)
+
+## Floors past the second.
+func _deep() -> int:
+	return maxi(floor_num - 2, 0)
 
 ## Enemies hit 30% harder than they used to across the board: dodging matters.
 const ENEMY_DAMAGE_BASE := 1.3
 
 func enemy_damage_mult() -> float:
-	return ENEMY_DAMAGE_BASE * (1.0 + 0.12 * (floor_num - 1))
+	return ENEMY_DAMAGE_BASE * (1.0 + 0.12 * (floor_num - 1) + 0.18 * _deep())
 
 ## Chance that any given enemy spawns as an Elite.
 func elite_chance() -> float:
-	return minf(0.06 + 0.04 * (floor_num - 1), 0.4)
+	return minf(0.06 + 0.04 * (floor_num - 1) + 0.03 * _deep(), 0.5)
+
+## Chance that an Elite has two traits.
+func elite_double_chance() -> float:
+	return 0.0 if floor_num < 3 else minf(0.35 + 0.08 * (floor_num - 3), 0.75)
 
 
 # ---------------- XP and levels ----------------
