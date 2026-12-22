@@ -70,10 +70,9 @@ const WALL_STAGES := [[0.0, 0.3], [0.3, 0.65], [0.6, 1.0]]   # of the wind-up, h
 const WALL_DRAW := 0.22           # the last this many seconds the wall draws in before it shoots out
 const WALL_IN := 0.25             # by this many metres
 const TELL_OUT := 0.35            # the wind-up's marker and particles sit this far outside body_radius (clear of the shell's spikes and crystals)
-var _tell: MeshInstance3D = null  # the wind-up's marker (LOW: the ring on the floor, HIGH: a band at head height)
+var _tell: GeodeRing = null       # the wind-up shows the ring itself (LOW heaving up round it, HIGH gathering at head height)
 var _wall: ShellBurst = null      # WALL: the wall standing round it till it is let go
 var _stage := 0
-var _tell_mat: StandardMaterial3D
 var _fx_t := 0.0
 
 enum Ring { LOW, HIGH, WALL }
@@ -168,24 +167,9 @@ func _make_tell() -> void:
 		enemy.get_parent().add_child(_wall)
 		_wall.hold(enemy.body_radius + TELL_OUT, 0.0)
 		return
-	_tell_mat = StandardMaterial3D.new()
-	_tell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # (added light: it reads over the glowing heart too)
-	var c := PlateShell.HEART.lerp(Color.WHITE, 0.35)
-	if _kind == Ring.LOW:
-		c = Color(0.85, 0.7, 1.0)                                 # the Shockwave's own colour
-		_tell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	_tell_mat.albedo_color = Color(c.r, c.g, c.b, 0.0)
-	var tor := TorusMesh.new()
-	tor.rings = 40
-	tor.ring_segments = 6
-	tor.material = _tell_mat
-	_tell = MeshInstance3D.new()
-	_tell.mesh = tor
-	_tell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tell = GeodeRing.new()
+	_tell.setup(GeodeRing.Kind.HIGH if _kind == Ring.HIGH else GeodeRing.Kind.LOW, ring_range, enemy.body_radius + TELL_OUT)
 	enemy.get_parent().add_child(_tell)
-	_tell.global_position = enemy.floor_point() + Vector3.UP * (ShellBurst.HIGH_Y if _kind == Ring.HIGH else TELL_FLOOR)
 	_step_tell(0.0)
 
 
@@ -195,22 +179,15 @@ func _step_tell(u: float) -> void:
 		return
 	if _tell == null or not is_instance_valid(_tell):
 		return
-	var tor := _tell.mesh as TorusMesh
 	var r0 := enemy.body_radius + TELL_OUT
-	_tell.global_position = enemy.floor_point() + Vector3.UP * (ShellBurst.HIGH_Y if _kind == Ring.HIGH else TELL_FLOOR)
+	_tell.global_position = enemy.floor_point() + Vector3.UP * TELL_FLOOR
 	if _kind == Ring.HIGH:
-		# a thin band, brightening and flickering faster toward the release
-		tor.inner_radius = r0 - 0.14
-		tor.outer_radius = r0 + 0.14
-		_tell.scale = Vector3(1, 0.4, 1)
-		_tell_mat.albedo_color.a = (0.45 + 0.55 * u) * (0.75 + 0.25 * sin(_t * (8.0 + 30.0 * u)))
+		# its crystals fly up to head height early and whirl there, faster toward the release
+		_tell.spin += get_process_delta_time() * lerpf(1.0, ShellBurst.WHIRL / r0, u)
+		_tell.show_held(r0, smoothstep(0.0, 0.3, u))
 	else:
-		# the ring lying there, swelling to the size it runs out at and brightening, beating faster toward the release
-		var w := lerpf(0.14, SHOCKWAVE.THICKNESS, u)
-		tor.inner_radius = r0 - w
-		tor.outer_radius = r0 + w
-		_tell.scale = Vector3(1, 0.35, 1)
-		_tell_mat.albedo_color.a = (0.5 + 0.4 * u) * (0.8 + 0.2 * sin(_t * (6.0 + 18.0 * u)))
+		# the floor cracks round it at once, and the slabs strain up out of it to the height you jump
+		_tell.show_held(r0, 0.25 + 0.75 * smoothstep(0.0, 0.85, u) + 0.06 * sin(_t * (6.0 + 18.0 * u)))
 
 
 ## The wall's wind-up: each stage the shell bears down and drives it higher; then it draws in and trembles.
@@ -265,20 +242,26 @@ func _tell_fx(u: float) -> void:
 
 
 func _send_ring() -> void:
+	var tell := _tell
+	_tell = null
 	var wall := _wall
 	_wall = null                       # (let go below, not freed with the marker)
 	_free_tell()
 	if phase == Phase.SPIN and _kind != Ring.LOW:
-		_send_burst(wall)
+		_send_burst(wall, tell)
 		return
 	var origin := enemy.floor_point()
 	var wave := SHOCKWAVE.new()
+	wave.max_radius = ring_range
+	wave.look = tell
+	if phase == Phase.SPIN:
+		wave.show_from = enemy.body_radius + TELL_OUT      # it starts where the wind-up showed it
+	else:
+		wave.show_from = enemy.body_radius * 0.8
 	enemy.get_parent().add_child(wave)
 	wave.setup(origin, ring_speed, ring_range, enemy.attack_damage * ring_mult, enemy)
 	wave.speed = ring_speed
 	wave.set("_r", enemy.body_radius * 0.8)
-	if phase == Phase.SPIN:
-		wave.show_from = enemy.body_radius + TELL_OUT      # it starts where the wind-up showed it
 	_ring = wave
 	FX.dust_ring(enemy.get_parent(), origin, enemy.body_radius + 0.4)
 	Sfx.play_at("golem_stomp", origin + Vector3.UP * 0.5, 0.0, 1.1)
@@ -287,7 +270,7 @@ func _send_ring() -> void:
 
 
 ## HIGH or WALL: a ShellBurst (the wall is the one that has been standing there).
-func _send_burst(wall: ShellBurst) -> void:
+func _send_burst(wall: ShellBurst, tell: GeodeRing) -> void:
 	var origin := enemy.floor_point()
 	var burst := wall
 	if burst and is_instance_valid(burst):
@@ -296,6 +279,7 @@ func _send_burst(wall: ShellBurst) -> void:
 		burst = ShellBurst.new()
 		burst.setup(origin, ShellBurst.Kind.HIGH if _kind == Ring.HIGH else ShellBurst.Kind.WALL, ring_speed, ring_range,
 			enemy.attack_damage * ring_mult, enemy)
+		burst.look = tell
 		enemy.get_parent().add_child(burst)
 		burst.set("_r", enemy.body_radius * 0.8)
 	_ring = burst

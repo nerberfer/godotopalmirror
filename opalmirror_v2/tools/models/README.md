@@ -192,6 +192,8 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   `crown_r`, `build_geode`) and the wandering seams (`warp`, then the borders eased). `pose(feet=)` takes a fourth number
   a foot, how far its toes droop; `reach` solves each leg (Hip, Shin) to its foot; `TUCK` is how far the hiding shell
   drops. About 70k triangles, built in 15 s.
+- `geodeback_fx.py` (Dec 21 2026): `assets/models/fx/geode_ring.glb`, the slabs, crystals and shard its ring attacks are made of
+  (`scripts/Visual/geode_ring.gd`), in the rig's own stone and crystal textures: rerun it after changing `STONE` or `AMETHYST`.
 - `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
   he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
   so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with

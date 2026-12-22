@@ -115,6 +115,7 @@ func _physics_process(_delta: float) -> bool:
 			_shots[_f + at / 2] = "%d_%s_b_half" % [_f, nm]
 			_shots[_f + at - 6] = "%d_%s_c_late" % [_f, nm]
 			_shots[_f + at + 9] = "%d_%s_d_ring" % [_f, nm]
+			_shots[_f + at + 27] = "%d_%s_e_out" % [_f, nm]
 	var dist := float(OS.get_environment("QA_DIST")) if OS.get_environment("QA_DIST") != "" else 5.0
 	var away: Vector3 = _p.global_position - _e.global_position
 	away.y = 0.0
@@ -127,6 +128,8 @@ func _physics_process(_delta: float) -> bool:
 	var to: Vector3 = _e.global_position + Vector3.UP * 1.3 - _p.camera.global_position
 	(_p.get_node("Head") as Node3D).global_rotation.y = atan2(-to.x, -to.z)
 	_p.camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+	# (only the frames round a shot are drawn: a software renderer is slow)
+	RenderingServer.render_loop_enabled = _f < 60 or range(-1, 4).any(func(i: int) -> bool: return _shots.has(_f - i))
 	if _shots.has(_f):
 		_shot(_shots[_f])
 	if _f > 1360 or (_f > 330 and OS.get_environment("QA_RINGS") in ["low", "high", "wall"]) or (_f > 820 and OS.get_environment("QA_RINGS") + OS.get_environment("QA_RUBBLE") != ""):

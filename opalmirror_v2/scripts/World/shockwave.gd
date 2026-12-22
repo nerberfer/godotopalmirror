@@ -1,5 +1,6 @@
 extends Node3D
-## Expanding ring along the floor (Geodeback's Quake Stomp).
+## Expanding ring along the floor (Geodeback's Quake Stomp and shell phase). Drawn as the floor cracking and heaving up
+## in its shell stone and crystal (GeodeRing LOW); the title screen's Sentry colours it as a plain band with its spikes.
 ## Hits the player once if the ring passes under them while they're on the ground.
 
 const THICKNESS := 0.45
@@ -17,8 +18,9 @@ var source: Node3D = null
 const JUMP_WINDOW := 0.8
 var dodged_by: Array = ["jump"]
 var _r := 0.3
-## Drawn no smaller than this (a wind-up already showed it lying there, AbShellPhase).
+## Drawn no smaller than this (a wind-up already showed it standing there, AbShellPhase).
 var show_from := 0.0
+var look: GeodeRing = null         # a wind-up can hand over the ring it was showing (set it before adding this to the tree)
 var _hit := false
 var _mesh: MeshInstance3D
 var _torus: TorusMesh
@@ -37,6 +39,22 @@ func setup(origin: Vector3, spd: float, rng: float, dmg: float, src: Node3D) -> 
 	source = src
 
 func _ready() -> void:
+	if look:
+		look.reparent(self, false)
+		look.position = Vector3.ZERO
+	else:
+		look = GeodeRing.new()
+		look.setup(GeodeRing.Kind.LOW, max_radius, maxf(show_from, 0.5))
+		add_child(look)
+	look.show_at(maxf(_r, show_from))
+
+
+## The plain band instead (set_color, use_shards).
+func _make_band() -> void:
+	if _mesh:
+		return
+	look.queue_free()
+	look = null
 	_torus = TorusMesh.new()
 	_torus.rings = 48
 	_torus.ring_segments = 6
@@ -60,10 +78,12 @@ func _physics_process(delta: float) -> void:
 	if _r >= max_radius:
 		queue_free()
 		return
-	_update_mesh()
-	_update_shards()
-	var fade := 1.0 - _r / max_radius
-	_mat.albedo_color.a = 0.85 * fade
+	if look:
+		look.show_at(maxf(_r, show_from))
+	else:
+		_update_mesh()
+		_update_shards()
+		_mat.albedo_color.a = 0.85 * (1.0 - _r / max_radius)
 	if _hit:
 		return
 	var p := get_tree().get_first_node_in_group("Player") as Player
@@ -87,6 +107,7 @@ func _update_mesh() -> void:
 
 ## Recolour the ring (call after adding it to the tree).
 func set_color(c: Color) -> void:
+	_make_band()
 	_mat.albedo_color = Color(c.r, c.g, c.b, 0.85)
 	_mat.emission = c
 
@@ -104,6 +125,7 @@ func time_to_contact(player: Node3D) -> float:
 ## Show the ring as stone spikes (the mesh of `shard_scene`, base at its origin) bursting up out of the floor, over a
 ## thin glowing crack of `crack` colour. Call after adding it to the tree.
 func use_shards(shard_scene: PackedScene, crack: Color) -> void:
+	_make_band()
 	var inst := shard_scene.instantiate()
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var mm := MultiMesh.new()

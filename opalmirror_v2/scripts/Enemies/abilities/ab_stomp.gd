@@ -30,6 +30,7 @@ func process(delta: float):
 		_struck = true
 		var origin := enemy.floor_point()
 		var wave := SHOCKWAVE.new()
+		wave.max_radius = wave_range
 		enemy.get_parent().add_child(wave)
 		wave.setup(origin, wave_speed, wave_range, enemy.attack_damage * damage_mult * 0.8, enemy)
 		FX.dust_ring(enemy.get_parent(), origin, 1.8)
