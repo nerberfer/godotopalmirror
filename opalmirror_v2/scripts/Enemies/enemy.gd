@@ -1035,8 +1035,8 @@ func make_elite(traits: Array) -> void:
 	var plate := EnemyTag.new()
 	var parts: Array = []
 	for t in traits:
-		parts.append([t, ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
-	parts.append(["", kind, Color(0.93, 0.9, 0.84)])
+		parts.append([ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
+	parts.append([kind, Color(0.93, 0.9, 0.84)])
 	plate.set_parts(parts)
 	plate.show_within = 10.0   # only when you're close enough to care
 	plate.full_size_at = 4.0

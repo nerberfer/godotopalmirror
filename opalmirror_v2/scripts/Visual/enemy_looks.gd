@@ -333,16 +333,16 @@ static func drain(parent: Node, from: Vector3, to: Vector3, col: Color, n: int =
 func _counts(st: EnemyStatus) -> void:
 	var parts: Array = []
 	if st.poisoned() and st.poison_stacks >= COUNT_FROM:
-		parts.append(["poison", str(st.poison_stacks), Color(0.75, 0.97, 0.5)])
+		parts.append(["Poison %d" % st.poison_stacks, Color(0.75, 0.97, 0.5)])
 	if st.chilled() and st.chill_build >= COUNT_FROM:
-		parts.append(["chill", str(st.chill_build), Color(0.88, 0.96, 1.0)])
+		parts.append(["Chill %d" % st.chill_build, Color(0.88, 0.96, 1.0)])
 	if st.burning() and st.burn_count() >= COUNT_FROM:
-		parts.append(["burn", str(st.burn_count()), Color(1.0, 0.82, 0.4)])
+		parts.append(["Burn %d" % st.burn_count(), Color(1.0, 0.82, 0.4)])
 	if _tag == null:
 		if parts.is_empty():
 			return
 		_tag = EnemyTag.new()
-		_tag.font_size = 11
+		_tag.font_size = 9
 		_tag.full_size_at = 6.0
 		_tag.show_within = 16.0
 		add_child(_tag)
