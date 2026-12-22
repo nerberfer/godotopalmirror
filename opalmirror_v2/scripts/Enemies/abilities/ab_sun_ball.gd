@@ -54,6 +54,8 @@ const RISE_TIME := 0.6
 const LOST_TIME := 0.7
 const GOLD := Color(1.0, 0.72, 0.28)
 
+static var _knows := false        # you have hit a ball back since the game was started: no more hint when you lose one
+
 var phase := Phase.OFF
 var hits := 0                     # your strikes this rally
 var need := 3
@@ -301,6 +303,7 @@ func _shove(speed: float) -> void:
 
 
 func _on_struck(_melee: bool) -> void:
+	_knows = true
 	hits += 1
 	_ball.glow(float(hits) / need)
 	var at := _ball.center()
@@ -402,6 +405,8 @@ func _knock_over() -> void:
 
 
 func _on_lost(_hurt: bool) -> void:
+	if not _knows:
+		enemy.get_tree().call_group("HUD", "show_hint", "Swing at the ball to hit it back")
 	_ball = null
 	_mercy += 1
 	enemy.boss_marks.clear()

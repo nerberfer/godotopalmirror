@@ -10,6 +10,7 @@ extends SceneTree
 ##   QA_BOT=encore   starts at 45% of its health (runs of 4, rallies of 4) and jumps on the beat out of a finisher, so one string lasts the rally
 ##   QA_BOT=rally    only the sun ball, one after another, and how each flight of it moved: its speed must not lurch, stall or turn round whatever
 ##                   you do. QA_ERR=0.1 clicks up to that many s off the beat, QA_MOVE=strafe|close|away walks while it does
+##   QA_CLOSED=1.0   other damage while it is not Exposed (kill, plain: how much longer the fight gets)
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the phase in the file name; QA_SEED=n the same floor and passes again; QA_STATE=SunBall starts with that
@@ -114,6 +115,8 @@ func _physics_process(delta: float) -> bool:
 		if _e == null:
 			_check(false, "the boss spawned")
 			return _end()
+		if OS.get_environment("QA_CLOSED") != "":
+			_e.closed_mult = float(OS.get_environment("QA_CLOSED"))
 		if not _bot in ["kill", "plain"]:
 			_e.health_component.set_max(1.0e5, 1.0e5)
 		if _bot == "encore":
@@ -189,6 +192,8 @@ func _watch(_delta: float) -> void:
 			_seen["carry"] = _m.counter_ready() or _m.phase != ""
 		if st == "SunBall" and ab.phase == 8:
 			_seen["lost"] = _seen.get("lost", 0) + 1
+			var hint: Label = _p.get_tree().get_first_node_in_group("HUD")._timing_hint
+			_seen["hint"] = _seen.get("hint", false) or hint.visible and hint.text.contains("hit it back")
 		if not (now.begins_with("SunPass:1") and _was.begins_with("SunPass:0")):
 			_acted = -1.0
 		_was = now
@@ -358,6 +363,7 @@ func _finish() -> bool:
 				"and the slam's ring")
 		_check(_hurts.any(func(h: String) -> bool: return h.begins_with("SunBall")), "and the ball")
 		_check(int(_seen.get("lost", 0)) >= 2 and _need.size() >= 2 and _need[1] == _need[0] - 1, "a lost rally asks for one strike fewer next time")
+		_check(_seen.get("hint", false), "losing the ball without ever hitting one says what to do")
 	elif _bot == "rally" and _flights.is_empty():
 		# (run after it without a pause and it never gets to shove: the ball falls apart, and must not have hurt you)
 		_check(OS.get_environment("QA_MOVE") == "close" and _hurts.is_empty(), "it shoves the ball at all")
