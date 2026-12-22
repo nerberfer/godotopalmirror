@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var enemy := get_parent()
-	if enemy.is_dead:
+	if enemy.is_dead or not enemy.is_physics_processing():     # (the title screen's scarabs have no physics: silent there)
 		stop()
 		set_process(false)
 		return
