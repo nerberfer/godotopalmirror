@@ -923,6 +923,10 @@ func _move_special(kind: String) -> String:
 func can_evade() -> bool:
 	return _last_move in ["dash", "slide"] and _last_move_ago <= _dodge_time()
 
+## Seconds since your last dash, slide or jump.
+func move_ago() -> float:
+	return _last_move_ago
+
 func try_evade() -> bool:
 	return try_dodge(["dash", "slide"])
 

@@ -1,10 +1,12 @@
 extends SceneTree
 ## Vine Lasher Latch (Drayton, Dec 20 2026; AbVineLatch, replaces the Snare).
 ## Usage: godot --headless --path . -s tools/qa/vine_latch_test.gd
-##   setup:    committed, WIND_STD wind-up, dash only, the Snare is gone, it starts where the whip's reach ends
+##   setup:    committed, WIND_STD wind-up, no way through, the Snare is gone, it starts where the whip's reach ends
 ##   stand:    standing 8 m out, the head bites you and yanks you back toward the plant
 ##   strafe:   walking sideways the whole time doesn't clear it (it turns after you)
-##   dash:     a dash through the head as it arrives is a counter, no damage, no yank
+##   dash:     dashing at it as it arrives doesn't help
+##   walked:   a late dash on along your walk, out of its line, is an exit counter
+##   early:    a dash too early is followed
 ##   slide:    a slide doesn't help
 ##   immune:   bitten while still immune from an earlier hit, or fully blocked: no hold, no yank
 ##   exit:     a late dash sideways out of its locked line is an exit counter
@@ -107,6 +109,24 @@ func _run(t: float, walk: float = 0.0, act: Callable = Callable()) -> void:
 			act.call(_e.strike_in)
 
 
+## Walk sideways (`way`), dash on that way once the head is `at` s off (10 m/s for 0.24 s, as the player's), walk on.
+func _dash_run(way: float, at: float) -> void:
+	var dash := [-1.0]
+	var el := 0.0
+	while el < 1.8 and _state() == "Latch" and _l._phase <= _l.Phase.LUNGE:
+		if dash[0] < 0.0 and _l._phase == _l.Phase.LUNGE and _e.strike_in < at:
+			dash[0] = 0.0
+			_move("dash")
+		_m._last_move_ago += 0.02 if dash[0] >= 0.0 else 0.0
+		_l.process(0.02)
+		el += 0.02
+		var v := 6.2
+		if dash[0] >= 0.0:
+			dash[0] += 0.02
+			v = 10.0 if dash[0] <= 0.24 else 6.2
+		_p.global_position += _side() * way * v * 0.02
+
+
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	_game = root.get_node_or_null("Game")
@@ -140,7 +160,7 @@ func _physics_process(_delta: float) -> bool:
 		_l = sm.get_node("Latch")
 		var whip = sm.get_node("Whip")
 		_check("setup", String(_l.get_script().resource_path).ends_with("ab_vine_latch.gd") and _l.committed
-				and is_equal_approx(_l.windup, 1.2) and _l.dodged_by == ["dash"] and sm.get_node_or_null("Snare") == null
+				and is_equal_approx(_l.windup, 1.2) and _l.dodged_by == [] and sm.get_node_or_null("Snare") == null
 				and _l.min_range <= whip.max_range,
 				"windup %.1f dodged_by %s latch from %.1f whip to %.1f" % [_l.windup, _l.dodged_by, _l.min_range, whip.max_range])
 		_cases()
@@ -178,7 +198,7 @@ func _cases() -> void:
 	_run(1.3, 6.2)                                   # from just before it strikes
 	_check("walking sideways doesn't clear it", _p.health_component.health < hp0, "damage %.1f" % (hp0 - _p.health_component.health))
 	_e.state_machine.transition_to("EnemyKite")
-	# dash through the head as it arrives: a counter
+	# dashing at it as it arrives: bitten
 	hp0 = _start(8.0)
 	_run(w)
 	var dashed := [false]
@@ -186,11 +206,26 @@ func _cases() -> void:
 		if not dashed[0] and s < 0.12:
 			dashed[0] = true
 			_move("dash"))
-	_check("a dash through the head: a counter, no yank", dashed[0] and _p.health_component.health == hp0 and _m._counter_kind == "dash"
-			and _p.velocity.length() < 1.0,
-			"damage %.1f counter '%s' vel %s" % [hp0 - _p.health_component.health, _m._counter_kind, _p.velocity])
+	_check("a dash through the head doesn't help", dashed[0] and _p.health_component.health < hp0 and _m._counter_kind == "",
+			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_run(2.0)
-	_p._set_low(false)
+	_p.velocity = Vector3.ZERO
+	# walking sideways, then a real dash's worth of ground the same way, 0.25 s before it lands: an exit counter
+	for way in [1.0, -1.0]:
+		hp0 = _start(8.0)
+		_run(w - 0.3, 0.0)
+		_dash_run(way, 0.25)
+		_check("walking %s, a late dash on that way: an exit counter" % ("right" if way > 0.0 else "left"),
+				_p.health_component.health == hp0 and _m._counter_kind == "dash",
+				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
+		_run(2.0)
+	# too early: it turns after you
+	hp0 = _start(11.0)
+	_run(w - 0.3, 0.0)
+	_dash_run(1.0, 0.62)
+	_check("a dash too early doesn't counter", _m._counter_kind == "", "damage %.1f" % (hp0 - _p.health_component.health))
+	_run(2.0)
+	_p.velocity = Vector3.ZERO
 	# a slide doesn't help
 	hp0 = _start(8.0)
 	_run(w)

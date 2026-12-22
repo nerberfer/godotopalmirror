@@ -7,7 +7,8 @@ class_name AbEyeVolley
 ##           top     the arc at head height      slide under it
 ##           middle  a curtain                   dash through it
 ##           bottom  an arc along the floor      jump it
-##         An eye you shut in the meantime misses its turn: a gap opens in the volley.
+##         Shut eyes strike too, forced open for it (Drayton, Dec 22 2026: "eliminating an eye eliminates the attacks
+##         from that eye but it shouldn't"), so every volley can hold all three moves.
 ##   REST  it draws breath: the time to get in and hit it (SentryEyes: that shuts an eye).
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
@@ -56,22 +57,17 @@ func enter():
 
 func _make_order() -> void:
 	var span: Array = LENGTH[eyes.stage]
-	var n := randi_range(span[0], span[1])
-	if eyes.open_eyes().size() == 1:
-		n = mini(n, 3)                        # one eye left: the same move over and over, and only three dashes in you
-	_deal(n)
+	_deal(randi_range(span[0], span[1]))
 
 
-## `n` open eyes from a shuffled bag, never the same move twice running if it can be helped.
+## `n` eyes from shuffled bags of the three moves (one of the two middle eyes in each), never the same move twice running.
 func _deal(n: int) -> void:
 	order.clear()
 	var bag: Array[int] = []
 	while order.size() < n:
 		if bag.is_empty():
-			bag = eyes.open_eyes()
+			bag = [0, [1, 2].pick_random(), 3]
 			bag.shuffle()
-			if bag.is_empty():
-				return
 		var k := 0
 		if not order.is_empty():
 			for j in bag.size():
@@ -118,15 +114,11 @@ func process(delta: float):
 	if _next < n:
 		var i := order[_next]
 		var left := _fires_at(_next) - _t
-		if not _wound and left <= _wind(_next) and eyes.is_open(i):
+		if not _wound and left <= _wind(_next):
 			_wound = true
 			var kind: int = SentryEyes.KIND[i]
 			enemy.play_attack_anim(CLIP[kind], maxf(left, 0.1))
 			play_cue(CUES[kind], -3.0, CUE_LEN - maxf(left, 0.1))
-		if _wound and not eyes.is_open(i):
-			stop_cue()                       # shut as it was about to strike
-			enemy.play_anim("float", 1.0)
-			_wound = false
 		if _wound:
 			enemy.winding = maxf(left, 0.0)
 			enemy.strike_in = minf(maxf(left, 0.0) + _travel(), eyes.next_shot())

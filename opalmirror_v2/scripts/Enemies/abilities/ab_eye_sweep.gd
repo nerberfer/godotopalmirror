@@ -1,9 +1,9 @@
 extends EnemyAbility
 class_name AbEyeSweep
 ## THE UNBLINKING SENTRY - the sweeping stare: it wrings itself round until its eyes look out on every side, then turns
-## like a lighthouse, each open eye a beam at its own height (EyeBeam): jump the low one, dash the curtain, slide under
-## the high one, again and again as they come round. Shut eyes are missing from it. First stage: two beams at most
-## (the low and the high), and slowly; later all three, faster, and in the last stage it stops and comes back the other way.
+## like a lighthouse, one eye of each height a beam (EyeBeam): jump the low one, dash the curtain, slide under
+## the high one, again and again as they come round. Shut eyes are forced open for it. First stage: two of the three
+## beams, and slowly; later all three, faster, and in the last stage it stops and comes back the other way.
 ## After a gust it can come with the wind still blowing (AbEyeGust): then it ends as you get to the tower, or goes back to
 ## the gust's shots if you haven't by its end.
 
@@ -34,7 +34,7 @@ var _speed := 0.0
 var _gone := 0.0                       # rad turned this way round
 var _legs := 1
 var _home_turn := 5.0
-var _windy := false                    # it started in the wind
+var _windy := false                    # it lets go with you still on your way in through the wind
 
 
 func _init() -> void:
@@ -51,7 +51,7 @@ func enter():
 	enemy.stop()
 	enemy.play_anim("wring", 1.0, true)
 	play_cue(CUE, -3.0)
-	_windy = eyes.wind > 0.0
+	_windy = false
 	phase = Phase.WIND
 	_t = 0.0
 	_speed = 0.0
@@ -72,15 +72,9 @@ func enter():
 ## One beam a height: the low eye, a middle one, the top one, from the foot up.
 func _pick_beams() -> void:
 	_free_beams()
-	var open := eyes.open_eyes()
-	var use: Array[int] = []
-	for want: Array in [[3], [1, 2], [0]]:
-		for i: int in want:
-			if i in open:
-				use.append(i)
-				break
-	if eyes.stage == 0 and use.size() > 2:
-		use.remove_at(1)
+	var use: Array[int] = [3, [1, 2].pick_random(), 0]
+	if eyes.stage == 0:
+		use.remove_at(randi() % 3)
 	for k in use.size():
 		_of.append(use[k])
 		_off.append(k * (PI if use.size() == 2 else SPREAD))
@@ -118,6 +112,7 @@ func physics_process(delta: float):
 			enemy.winding = maxf(WIND - _t, 0.0)
 			if _t >= WIND:
 				phase = Phase.SWEEP
+				_windy = eyes.wind > 0.0 and not eyes.arrived()
 				enemy.winding = 0.0
 				enemy.play_anim("sweep", 1.0, true)
 				play_cue(ROAR, -5.0)
@@ -141,7 +136,7 @@ func physics_process(delta: float):
 			enemy.strike_in = soon
 			if soon < 50.0:
 				enemy.player.melee.keep_counter()       # the whole sweep can chain into one counter
-			var there := _windy and eyes.wind <= 0.0          # you made it in through the wind
+			var there := _windy and eyes.arrived()            # you made it in through the wind
 			if (_gone >= goal and _legs <= 1) or beams.is_empty() or there:
 				phase = Phase.REST
 				_t = 0.0
@@ -157,7 +152,7 @@ func physics_process(delta: float):
 			_step(delta, false, maxf(1.0 - _t / FADE, 0.0), false)
 			if _t >= FADE:
 				_free_beams()
-			if eyes.wind > 0.0 and _t >= UNWIND:              # still out there: the shots again, the wind never dropped
+			if eyes.wind > 0.0 and _t >= UNWIND:              # the shots again, or its gasp if you got there
 				emit_signal("Transitioned", self, "Gust")
 			elif _t >= REST:
 				finish()
@@ -180,13 +175,6 @@ func _step(delta: float, live: bool, strength: float, face: bool = true) -> void
 	for k in range(beams.size() - 1, -1, -1):
 		var b := beams[k]
 		if not is_instance_valid(b):
-			beams.remove_at(k)
-			_of.remove_at(k)
-			_off.remove_at(k)
-			continue
-		if not eyes.is_open(_of[k]):               # you shut that eye: its beam goes out
-			b.queue_free()
-			eyes.flare[_of[k]] = 0.0
 			beams.remove_at(k)
 			_of.remove_at(k)
 			_off.remove_at(k)
