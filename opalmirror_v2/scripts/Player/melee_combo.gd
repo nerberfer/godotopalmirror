@@ -1866,6 +1866,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var crit_any := false
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	var hit_exposed := false
+	if _hits == 0 and not landed_now.is_empty() and Game.music_v2 and Sfx.groove.has_method("strike"):
+		Sfx.groove.strike(_finisher)                 # music 2.0: a harp chord when a swing first lands
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
