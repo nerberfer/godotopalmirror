@@ -28,7 +28,7 @@ SCALE = 0.75                                                    # the skin's rel
 # ---- the skeleton's joints, model metres (side +1 is R in the game's names: the viewer's right)
 J = {'Hips': (0, 0.8, -0.55), 'Chest': (0, 1.3, -0.05), 'Belly': (0, 0.85, 0.25), 'Head': (0, 1.9, -0.05),
      'Throat': (0, 1.45, 0.35), 'Jaw': (0, 1.9, 0.02)}
-SIDE = {'Arm': (0.66, 1.42, 0.16), 'Fore': (1.0, 0.86, 0.26), 'Hand': (0.94, 0.2, 0.52),
+SIDE = {'Arm': (0.6, 1.22, 0.14), 'Fore': (1.08, 0.88, 0.05), 'Hand': (0.88, 0.17, 0.5),
         'Thigh': (0.4, 0.74, -0.62), 'Shin': (0.93, 0.7, -0.26), 'Foot': (0.66, 0.2, -0.8)}
 TOES = (0.74, 0.06, -0.2)                                       # the ball of the hind foot
 for _n, (_x, _y, _z) in SIDE.items():
@@ -36,7 +36,7 @@ for _n, (_x, _y, _z) in SIDE.items():
 BONES = ['Hips', 'Chest', 'Belly', 'Head', 'Throat', 'Jaw'] + [n + s for s in 'RL' for n in ('Arm', 'Fore', 'Hand', 'Thigh', 'Shin', 'Foot')]
 JAW_REST = 24.0                                                 # degrees the mouth is open as sculpted
 EYES = {'R': (0.44, 2.27, 0.42), 'L': (-0.44, 2.27, 0.42)}
-EYE_R = 0.145
+EYE_R = 0.155
 
 # the sprite's own greens: near-black, grey-green, and a sudden acid yellow where the light lands
 SKIN = [(6, 14, 2), (11, 23, 6), (18, 30, 14), (30, 41, 26), (44, 55, 43), (58, 69, 54), (84, 99, 62), (132, 142, 61), (170, 176, 62)]
@@ -79,8 +79,8 @@ def trunk(s):
         s.limb('Chest', [(sd * 0.3, 1.72, -0.48, 0.09), (sd * 0.24, 1.3, -0.84, 0.07)], 0.06)
         s.blob('Chest', (sd * 0.42, 1.46, -0.3), (0.2, 0.3, 0.2), rotz(sd * 18), 0.12)    # shoulder blade
         s.blob('Belly', (sd * 0.5, 0.86, 0.0), (0.2, 0.34, 0.36), rotz(sd * 10), 0.08)        # flanks bulging over the legs
-        s.blob('Chest', (sd * 0.42, 1.68, -0.08), (0.44, 0.4, 0.44), rotz(-sd * 34), 0.14)     # the slope from the eyes to the arms
-        s.limb('Chest', [(sd * 0.32, 2.05, -0.12, 0.22), (sd * 0.68, 1.6, 0.0, 0.23)], 0.12)
+        s.limb('Chest', [(sd * 0.3, 2.0, -0.14, 0.24), (sd * 0.45, 1.68, -0.06, 0.28), (sd * 0.54, 1.36, 0.06, 0.25), (sd * 0.5, 1.08, 0.08, 0.2)],
+               0.14)                                                                       # one slope from the eyes down into the arms
     s.blob('Chest', (0, 1.12, 0.26), (0.5, 0.34, 0.3), k=0.12)                            # throat and belly hang as one front
     # the throat: a loose sack hung from the jaw
     s.blob('Throat', (0, 1.36, 0.45), (0.5, 0.25, 0.3), rotx(-24), 0.1)
@@ -122,31 +122,26 @@ def drapes(s):
 
 
 def arms(s):
+    """A toad's forelimb, not a man's: a short upper arm that leaves the flank with no shoulder to it, the elbow out and back,
+    one stout forearm swelling below it and thin at the wrist, and the hand turned in, its four long fingers spread."""
     for n, sd in (('R', 1), ('L', -1)):
         at = lambda x, y, z: (sd * x, y, z)
         a, f, h = 'Arm' + n, 'Fore' + n, 'Hand' + n
-        s.blob(a, at(0.68, 1.42, 0.12), (0.22, 0.25, 0.23), rotz(sd * 24), 0.08)          # deltoid
-        s.limb(a, [(*at(0.7, 1.38, 0.16), 0.19), (*at(0.99, 0.9, 0.25), 0.135)])
-        s.blob(a, at(0.89, 1.14, 0.1), (0.095, 0.21, 0.1), rotz(sd * 31), 0.03)           # triceps
-        s.blob(a, at(0.8, 1.17, 0.3), (0.09, 0.18, 0.08), rotz(sd * 31), 0.03)            # biceps
-        s.blob(f, at(1.02, 0.87, 0.19), (0.085, 0.09, 0.085), k=0.03)                     # elbow
-        s.limb(f, [(*at(1.0, 0.86, 0.26), 0.135), (*at(1.0, 0.64, 0.34), 0.17), (*at(0.95, 0.26, 0.5), 0.125)])
-        s.blob(f, at(1.07, 0.66, 0.33), (0.09, 0.2, 0.12), rotx(-20), 0.03)
-        s.limb(f, [(*at(0.92, 0.8, 0.36), 0.05), (*at(0.89, 0.3, 0.58), 0.035)], 0.02)
-        # the hand: a broad pad, four thick fingers with knuckles, short webs
-        s.blob(h, at(0.94, 0.11, 0.56), (0.15, 0.1, 0.16), k=0.05)
-        c = np.array(at(0.94, 0.0, 0.56))
+        s.limb(a, [(*at(0.56, 1.26, 0.13), 0.2), (*at(0.84, 1.05, 0.1), 0.165), (*at(1.06, 0.89, 0.06), 0.125)], 0.08)
+        s.blob(f, at(1.09, 0.88, 0.02), (0.1, 0.1, 0.1), k=0.04)                          # elbow
+        s.limb(f, [(*at(1.08, 0.87, 0.06), 0.125), (*at(1.05, 0.66, 0.2), 0.16), (*at(0.96, 0.4, 0.37), 0.115), (*at(0.88, 0.17, 0.5), 0.078)], 0.04)
+        s.blob(f, at(1.1, 0.7, 0.16), (0.09, 0.19, 0.12), rotz(-sd * 16) @ rotx(-38), 0.04)       # the forearm's one big muscle
+        c = np.array(at(0.87, 0.0, 0.53))
+        s.blob(h, c + (0, 0.08, 0), (0.115, 0.075, 0.115), k=0.04)
         tips = []
-        for deg, ln, r in ((-52, 0.23, 0.056), (-15, 0.29, 0.062), (19, 0.28, 0.062), (56, 0.23, 0.056)):
+        for deg, ln, r in ((-92, 0.25, 0.043), (-52, 0.35, 0.047), (-14, 0.36, 0.047), (30, 0.29, 0.043)):
             d = np.array((sd * math.sin(math.radians(deg)), 0, math.cos(math.radians(deg))))
             p = lambda t, y: tuple(c + d * t + (0, y, 0))
-            s.limb(h, [(*p(0.08, 0.1), r), (*p(ln * 0.62, 0.105), r * 0.92), (*p(ln, 0.045), r * 0.72)], 0.02)
-            s.blob(h, p(ln * 0.6, 0.12), (r * 1.08,) * 3, k=0.015)
-            s.blob(h, p(ln, 0.045), (r * 1.05, 0.042, r * 1.05), k=0.015)
-            s.claw(h, [(*p(ln + 0.02, 0.055), r * 0.5), (*p(ln + 0.07, 0.025), 0.01)])
-            tips.append(c + d * ln * 0.62)
+            s.limb(h, [(*p(0.05, 0.075), r * 1.2), (*p(ln * 0.55, 0.075), r), (*p(ln, 0.036), r * 0.72)], 0.018)
+            s.blob(h, p(ln, 0.034), (r * 0.98, 0.034, r * 0.98), k=0.012)                 # the pad at its tip
+            tips.append(c + d * ln * 0.5)
         for p, q in zip(tips, tips[1:]):
-            s.blob(h, (p + q + c) / 3 + (0, 0.045, 0), (0.1, 0.022, 0.1), k=0.02)
+            s.blob(h, (p + q + c) / 3 + (0, 0.036, 0), (0.085, 0.02, 0.085), k=0.02)
 
 
 def legs(s):
@@ -185,6 +180,8 @@ def head(s):
         s.blob('Head', (sd * 0.42, 2.25, 0.24), (0.22, 0.2, 0.27), roty(sd * 14), 0.07)               # the corners of the head, a socket in each
         s.limb('Head', [(0.0, 2.36, 0.5, 0.1), (sd * 0.2, 2.375, 0.5, 0.1), (sd * 0.4, 2.4, 0.47, 0.085), (sd * 0.56, 2.36, 0.36, 0.07),
                         (sd * 0.61, 2.24, 0.22, 0.05)], 0.05)                                         # the flat high brow, its ends hanging over the eyes
+        s.limb('Head', [(sd * 0.17, 2.235, 0.71, 0.04), (sd * 0.3, 2.325, 0.63, 0.056), (sd * 0.44, 2.39, 0.54, 0.062), (sd * 0.58, 2.36, 0.38, 0.055)],
+               0.025)                                                                                 # the lid slanting down over it
         s.limb('Head', [(sd * 0.27, 2.19, 0.6, 0.045), (sd * 0.42, 2.13, 0.58, 0.05), (sd * 0.57, 2.14, 0.42, 0.045)], 0.025)     # the bag under each
         s.blob('Head', (sd * 0.17, 2.25, 0.62), (0.15, 0.12, 0.2), rotx(20), 0.06)                    # the lumpy front between them
         s.blob('Head', (sd * 0.09, 2.12, 0.91), (0.06, 0.045, 0.05), k=0.05)
@@ -269,8 +266,8 @@ def warts(s):
 FOLDS = [  # where, along which way the limb runs, how far, spacing (metres)
     ((0, 1.3, 0.55), (0, 1, 0.15), 0.4, 0.075), ((0, 0.95, 0.45), (0, 1, 0), 0.4, 0.085),
     ((0.6, 1.0, 0.0), (0.2, 1, 0), 0.26, 0.075), ((-0.6, 1.0, 0.0), (-0.2, 1, 0), 0.26, 0.075),
-    ((1.0, 0.86, 0.3), (0.1, 1, -0.2), 0.16, 0.05), ((-1.0, 0.86, 0.3), (-0.1, 1, -0.2), 0.16, 0.05),
-    ((0.94, 0.24, 0.5), (0, 1, -0.3), 0.12, 0.04), ((-0.94, 0.24, 0.5), (0, 1, -0.3), 0.12, 0.04),
+    ((1.04, 0.86, 0.1), (0.3, 1, -0.4), 0.16, 0.05), ((-1.04, 0.86, 0.1), (-0.3, 1, -0.4), 0.16, 0.05),
+    ((0.9, 0.22, 0.47), (0.3, 1, -0.5), 0.12, 0.04), ((-0.9, 0.22, 0.47), (-0.3, 1, -0.5), 0.12, 0.04),
     ((0.67, 0.22, -0.74), (0.3, 1, 0.5), 0.13, 0.045), ((-0.67, 0.22, -0.74), (-0.3, 1, 0.5), 0.13, 0.045),
     ((0.6, 1.7, 0.1), (0, 1, 0), 0.2, 0.06), ((-0.6, 1.7, 0.1), (0, 1, 0), 0.2, 0.06)]
 
@@ -348,7 +345,7 @@ def zones(p, n):
     side = n @ (np.array((0.88, 0.3, 0.37)) / np.linalg.norm((0.88, 0.3, 0.37))) + broad
     brow = (n[:, 1] * 0.8 + n[:, 2] * 0.35 + broad) * ((p[:, 1] > 2.16) & (p[:, 2] > 0.28) & (np.abs(p[:, 0]) < 0.34))           # and on the brow
     side = np.maximum(side, brow)
-    hollow = np.min([np.linalg.norm((p - EYES[k]) / (1.0, 0.9, 1.3), axis=1) for k in 'RL'], 0) < 0.19 + broad * 0.3
+    hollow = np.min([np.linalg.norm((p - EYES[k]) / (1.0, 0.9, 1.3), axis=1) for k in 'RL'], 0) < 0.18 + broad * 0.3
     return [('blot', blot | (side < -0.35)), ('pale', pale), ('half', side > 0.68), ('wart', wart | gland), ('lit', side > 0.84), ('blot', hollow)]
 
 
@@ -389,19 +386,23 @@ def teeth(outline):
 
 
 def eye_tex():
-    """A wet black eye with a small burning pupil, as the drawing has: 32x32, looked at along +z, wrapped by `eye`."""
+    """A golden eye with a level slit: 32x32, looked at along +z, wrapped by `eye`."""
     from PIL import Image
     y, x = np.mgrid[0:32, 0:32]
     u, v = (x - 15.5) / 15.5, (y - 15.5) / 15.5
-    rad = np.hypot(u, v * 1.15)
-    ring = np.array([(250, 250, 150), (236, 232, 92), (196, 192, 58), (110, 112, 34), (34, 42, 14), (10, 16, 5), (6, 10, 3)])
-    img = ring[np.clip(np.searchsorted((0.08, 0.2, 0.3, 0.36, 0.42, 0.6), rad), 0, 6)]
+    rad = np.hypot(u, v)
+    rng = np.random.default_rng(2)
+    ray = np.sin(np.arctan2(v, u) * 11) * 0.12 + rng.normal(0, 0.1, rad.shape)
+    ring = np.array([(255, 246, 150), (246, 222, 84), (214, 176, 40), (150, 112, 20), (60, 44, 10), (10, 12, 4)])
+    img = ring[np.clip((rad * 5.2 + ray).astype(int), 0, 5)]
+    img[(np.abs(v) < 0.2 * np.sqrt(np.clip(1 - (u / 0.62) ** 2, 0, 1)) + 0.02) & (np.abs(u) < 0.62)] = (6, 5, 2)
+    img[(np.abs(u + 0.3) < 0.09) & (np.abs(v + 0.36) < 0.09)] = (255, 255, 235)
     return Image.fromarray(img.astype(np.uint8))
 
 
 def eye(outline):
     """An eyeball at its own origin, looking along +z."""
-    mat = Material('toad_eye', eye_tex(), rough=0.35, emissive=(1.0, 1.0, 0.8), emissive_tex=True)
+    mat = Material('toad_eye', eye_tex(), rough=0.35, emissive=(1.3, 1.3, 1.3), emissive_tex=True)
     m = Mesh('Eye', outline)
     segs, rings = 14, 9
     P = lambda i, j: EYE_R * np.array((math.sin(math.pi * j / rings) * math.cos(math.tau * i / segs),
