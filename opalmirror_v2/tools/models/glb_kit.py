@@ -321,10 +321,11 @@ def outline_tris(pos, width):
 
 
 # ----------------------------------------------------------------- writer
-def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=False, indexed=False):
-    """smooth_tex: filtered, mipmapped textures (finely drawn ones) instead of crisp nearest-neighbour texels.
+def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=False, indexed=False, mip=False):
+    """mip: crisp texels up close, but mipmapped, so fine detail doesn't flicker at a distance.
+    smooth_tex: filtered, mipmapped textures (finely drawn ones) instead of crisp nearest-neighbour texels.
     indexed: share identical vertices through an index buffer (much smaller files for smooth, dense meshes)."""
-    filt = {"magFilter": 9729, "minFilter": 9987} if smooth_tex else {"magFilter": 9728, "minFilter": 9728}
+    filt = {"magFilter": 9729, "minFilter": 9987} if smooth_tex else {"magFilter": 9728, "minFilter": 9986 if mip else 9728}
     bin_ = bytearray()
     J = {"asset": {"version": "2.0", "generator": "opalmirror glb_kit.py"}, "scene": 0,
          "scenes": [{"nodes": [0]}], "nodes": [], "meshes": [], "materials": [], "accessors": [],

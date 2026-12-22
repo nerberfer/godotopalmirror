@@ -27,6 +27,38 @@ const SINK := 0.35             # s to sink back after it has passed or run out
 const AFTER := 1.5             # m it runs on after passing you
 const SAND := Color(0.8, 0.66, 0.46)
 const CREST := Color(1.0, 0.86, 0.52)
+const DUST := Color(0.74, 0.55, 0.34)      # thrown into the air it is drawn unlit, so darker or it reads as white
+
+## The same loose sand as the heap round the Burrower's neck (LiveSand; Drayton, Dec 21 2026): grain that stays put in
+## the world while the ridge runs through it, folds of sand sliding down its back, and an edge that breaks up into
+## grains. The glow keeps it readable in a dark room.
+const SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D grain : filter_nearest, repeat_enable;
+varying vec3 wpos;
+varying float rise;
+varying float groove;
+void vertex() {
+	rise = VERTEX.y;
+	float fold = sin(VERTEX.z * 8.0 - TIME * 16.0 + sin(VERTEX.x * 3.0) * 1.2);
+	groove = fold * smoothstep(0.03, 0.2, rise) * smoothstep(-0.1, 0.5, VERTEX.z);
+	VERTEX.y += 0.03 * groove;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float g = texture(grain, wpos.xz * 3.0).r;
+	float g2 = texture(grain, wpos.xz * 0.9 + vec2(0.37, 0.61)).r;
+	vec3 c = COLOR.rgb * (0.8 + 0.3 * g) * (0.92 + 0.14 * g2) * (1.0 + 0.16 * groove);
+	ALBEDO = c;
+	EMISSION = c * vec3(0.3, 0.25, 0.16);
+	ALPHA = smoothstep(-0.02, 0.12, rise) + (g - 0.5) * 0.8;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.2;
+}
+"""
+static var _shader: Shader
 
 var damage := 0.0
 var source_name := ""
@@ -79,7 +111,7 @@ func _ready() -> void:
 	_spray.gravity = Vector3(0, -12, 0)
 	_spray.scale_amount_min = 0.6
 	_spray.scale_amount_max = 1.3
-	_spray.color = SAND
+	_spray.color = DUST
 	_spray.position = Vector3(0, HEIGHT * 0.8, 0)
 	add_child(_spray)
 
@@ -122,12 +154,12 @@ func _ridge_mesh() -> ArrayMesh:
 				st.set_color(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.emission_enabled = true
-	mat.emission = Color(0.35, 0.26, 0.12)           # readable in a dark room
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader
+	mat.set_shader_parameter("grain", SandHeap.grain())
 	st.set_material(mat)
 	return st.commit()
 
@@ -250,4 +282,4 @@ func _collapse() -> void:
 	_sink = 0.0
 	_spray.emitting = false
 	remove_from_group("EnemyShot")
-	FX.debris(get_parent(), global_position + Vector3.UP * 0.3, SAND, 18, 3.0, 0.16, -9.0, 0.6)
+	FX.debris(get_parent(), global_position + Vector3.UP * 0.3, DUST, 18, 3.0, 0.16, -9.0, 0.6)
