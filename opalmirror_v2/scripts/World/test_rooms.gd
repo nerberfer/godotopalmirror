@@ -5,12 +5,12 @@ class_name TestRooms
 ## jumps to each one and puts a fight in it.
 
 const ROOMS := [
-	{"kind": "dune_bowl", "name": "Dune bowl", "idea": "Slide down any side into the fight"},
-	{"kind": "fallen_arches", "name": "Fallen arches", "idea": "Slide under a fallen arch to get to the middle"},
-	{"kind": "island", "name": "The island", "idea": "Dash the moat to get to the fight, and again to leave"},
-	{"kind": "obelisk", "name": "The obelisk", "idea": "Run past the stone, jump at it and kick off onto a block",
+	{"kind": "dune_bowl", "name": "Dune bowl"},
+	{"kind": "fallen_arches", "name": "Fallen arches"},
+	{"kind": "island", "name": "The island"},
+	{"kind": "obelisk", "name": "The obelisk",
 		"fight": [Vector3(0, 0, -7.5), Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(-9.5, 0, 1.5), Vector3(-9.5, 0, -1.5)]},
-	{"kind": "crossing", "name": "The crossing", "idea": "Dash over the middle, slide down, come back under the bridge",
+	{"kind": "crossing", "name": "The crossing",
 		"fight": [Vector3(0, 0, 0), Vector3(8, 0, 1), Vector3(-8, 0, -2), Vector3(-9, 0, 1), Vector3(-7, 0, 3)]},
 ]
 const FIGHT := ["sentry", "burrower", "scarab", "scarab", "scarab"]
@@ -92,7 +92,6 @@ func _physics_process(_delta: float) -> void:
 	for i in graph.spaces.size():
 		if i != room and Geometry2D.is_point_in_polygon(at, graph.spaces[i].poly):
 			room = i
-			get_tree().call_group("HUD", "show_message", "%s\n%s" % [ROOMS[i].name, ROOMS[i].idea])
 	if at.distance_to(Vector2(global_position.x, global_position.z)) > 500.0:
 		room = -1
 

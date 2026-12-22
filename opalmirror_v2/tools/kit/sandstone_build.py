@@ -17,6 +17,9 @@ import shapely
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 from shapely import affinity
+from mathutils.bvhtree import BVHTree
+import numpy as np
+import broken_stone
 from glyphs import SIGNS, EMBLEMS, put, disc, ring, turned, worn
 
 RELIEF = 0.0
@@ -67,31 +70,6 @@ def on_face(side, half, taper, u, z, out=0.0):
     return p
 
 
-def shaft(m, half, z0, z1, taper, cham, designs, tip=0.0):
-    """A square shaft with cut corners, `half` wide at z=0, narrowing by `taper` a metre, a design cut into each face;
-    tip: a point this tall on top."""
-    ring = lambda z, h, c: [Vector((x, y, z)) for x, y in [(h, -h + c), (h, h - c), (h - c, h), (-h + c, h), (-h, h - c), (-h, -h + c), (-h + c, -h), (h - c, -h)]]
-    lo, hi = ring(z0, half - taper * z0, cham), ring(z1, half - taper * z1, cham)
-    for side in range(4):
-        w0, w1 = half - taper * z0 - cham, half - taper * z1 - cham
-        panel = Polygon([(-w0, z0), (w0, z0), (w1, z1), (-w1, z1)])
-        carve_panel(m, panel, designs[side], lambda u, z, out, side=side: on_face(side, half, taper, u, z, out))
-        i, j = side * 2 + 1, (side * 2 + 2) % 8                 # the cut corner after it
-        m.f([m.v(lo[i]), m.v(lo[j]), m.v(hi[j]), m.v(hi[i])])
-    m.f([m.v(p) for p in lo][::-1])
-    m.f([m.v(p) for p in hi])
-    if tip:
-        # the pointed cap stands out a little over the shaft, as a course of its own
-        h = half - taper * z1 + 0.14
-        a, b = [m.v(p) for p in ring(z1, h, cham)], [m.v(p) for p in ring(z1 + 0.3, h, cham)]
-        top = m.v(Vector((0, 0, z1 + tip)))
-        m.f(a[::-1])
-        for i in range(8):
-            j = (i + 1) % 8
-            m.f((a[i], a[j], b[j], b[i]))
-            m.f((b[i], b[j], top))
-
-
 def rule(w, z, t=0.05):
     return shapely.box(-w, z - t * 0.5, w, z + t * 0.5)
 
@@ -115,11 +93,11 @@ def stump_faces():
         w, pool = 1.9, []
         signs = [put(EMBLEMS[side](), 0, 5.2, 0.92), rule(w, 3.52, 0.035), rule(w, 2.78, 0.035)]
         signs += writing(rr, w, 3.15, 0.5, pool) + writing(rr, w, 7.55, 0.5, pool)
-        out.append(worn(unary_union(signs), rr, 0.2, 0.5))
+        out.append(worn(unary_union(signs), rr, 0.12, 0.5))
     return out
 
 
-def length_faces(seed, z0, z1, middle):
+def length_faces(seed, middle):
     """A fallen length: a small emblem on two of its faces, and a line of writing across it nearer one end."""
     rr = random.Random(seed)
     out = []
@@ -129,34 +107,94 @@ def length_faces(seed, z0, z1, middle):
         signs = [] if side % 2 else [put(EMBLEMS[order[side]](), 0, middle, 0.5)]
         z = middle + rr.choice((-1, 1)) * 1.45
         signs += writing(rr, w, z, 0.44, pool) + [rule(w, z - 0.32, 0.03), rule(w, z + 0.32, 0.03)]
-        out.append(worn(unary_union(signs), rr, 0.2, 0.4))
+        out.append(worn(unary_union(signs), rr, 0.12, 0.4))
     return out
 
 
-def obelisk(half, z0, z1, taper, cham, faces, planes, tip=0.0):
+def rock(name, lo, hi, step, tris, half, taper, breaks, seed, faces, tip=None, calm=None):
+    """A piece of the shaft as weathered stone (broken_stone.py) of about `tris` triangles, the signs laid on what is
+    left of its faces: where the stone has gone, they have too."""
+    p = broken_stone.grid(lo, hi, step)
+    d = broken_stone.shaft(p, half, taper, breaks, seed, tip=tip, calm=calm)
+    for ax in range(3):                                     # closed where the grid ends
+        for end in (0, -1):
+            at = [slice(None)] * 3; at[ax] = end
+            d[tuple(at)] = np.maximum(d[tuple(at)], step)
+    points, quads = broken_stone.surface(d, p)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in points], [], [tuple(int(i) for i in f) for f in quads])
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    for ob in bpy.context.selected_objects:
+        ob.select_set(False)
+    o.select_set(True)
     m = M()
-    shaft(m, half, z0, z1, taper, cham, faces, tip)
-    bmesh.ops.remove_doubles(m.bm, verts=m.bm.verts[:], dist=1e-4)
-    for co, no in planes:
-        bmesh.ops.bisect_plane(m.bm, geom=m.bm.verts[:] + m.bm.edges[:] + m.bm.faces[:], plane_co=co, plane_no=no, clear_outer=True)
-    # the broken ends, from the plain stone (filling a cut across the carving leaves holes)
-    plain = M()
-    shaft(plain, half, z0, z1, taper, cham, [Polygon()] * 4)
-    bmesh.ops.remove_doubles(plain.bm, verts=plain.bm.verts[:], dist=1e-4)
-    bmesh.ops.recalc_face_normals(plain.bm, faces=plain.bm.faces)
-    fracture(plain, planes, 0.0)
-    for f in plain.bm.faces:
-        if any(all(abs((v.co - co).dot(no)) < 1e-3 for v in f.verts) for co, no in planes):
-            m.f([m.v(v.co) for v in f.verts])
+    m.bm.from_mesh(me)
+    loose(m.bm)
+    bmesh.ops.triangulate(m.bm, faces=m.bm.faces[:])
+    m.bm.to_mesh(me); m.bm.free()
+    mod = o.modifiers.new('d', 'DECIMATE'); mod.ratio = min(1.0, tris / len(me.polygons))
+    bpy.ops.object.modifier_apply(modifier='d')
+    m = M()
+    m.bm.from_mesh(o.data)
+    bpy.data.objects.remove(o)
+    tree = BVHTree.FromBMesh(m.bm)
+    for side, signs in enumerate(faces):
+        lay_signs(m, tree, signs, side, half, taper)
     return m
 
 
+def loose(bm):
+    """Drop the crumbs that hang in the air: keep the biggest piece."""
+    left, best = set(bm.verts), []
+    while left:
+        todo, piece = [left.pop()], []
+        while todo:
+            v = todo.pop(); piece.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.discard(w); todo.append(w)
+        if len(piece) > len(best):
+            best = piece
+    keep = set(best)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in keep], context='VERTS')
+
+
+def lay_signs(m, tree, signs, side, half, taper):
+    """The signs of one face, laid on the uneven stone a hair above it, darkest under their upper edges."""
+    tag = m.bm.faces.layers.int.get('part') or m.bm.faces.layers.int.new('part')
+    signs = signs.buffer(0)
+    lip = signs.difference(affinity.translate(signs, 0.0, -0.022)).buffer(0)
+    normal = on_face(side, half, taper, 0, 0, 1.0) - on_face(side, half, taper, 0, 0)
+    cell = 0.16
+    for part, kind in ((signs.difference(lip), CUT), (lip, SIDE)):
+        x0, y0, x1, y1 = part.bounds
+        for i in range(math.floor(x0 / cell), math.ceil(x1 / cell)):
+            for j in range(math.floor(y0 / cell), math.ceil(y1 / cell)):
+                for t in triangles(part.intersection(shapely.box(i * cell, j * cell, (i + 1) * cell, (j + 1) * cell))):
+                    on = []
+                    for u, z in t:
+                        hit, no, _, far = tree.ray_cast(on_face(side, half, taper, u, z, 1.0), -normal)
+                        if hit is None or not 0.86 < far < 1.13 or no.dot(normal) < 0.8:
+                            break                           # flaked or broken off here
+                        on.append((hit + normal * 0.012, far))
+                    if len(on) < 3 or max(q[1] for q in on) - min(q[1] for q in on) > 0.05:
+                        continue
+                    f = m.f([m.v(q[0]) for q in on])
+                    if f:
+                        f[tag] = kind
+
+
+def slant(co, no, rough=1.0):
+    return (co, tuple(Vector(no).normalized()), rough)
+
+
 def obelisk_stump():
-    """What still stands: 6 m wide at the foot, about 9 m tall, broken off at a slant."""
-    return obelisk(3.0, -0.3, 10.5, 0.03, 0.34, stump_faces(),
-                   [(Vector((0, 0, 8.3)), Vector((0.42, 0.18, 0.89)).normalized()),
-                    (Vector((-1.5, -1.2, 8.3)), Vector((-0.75, -0.35, 0.56)).normalized()),
-                    (Vector((1.0, 2.35, 7.2)), Vector((0.25, 0.86, 0.45)).normalized())])
+    """What still stands: 6 m wide at the foot, about 9 m tall, broken off at a slant, with a corner gone lower down."""
+    return rock('s', (-3.3, -3.3, -0.3), (3.3, 3.3, 10.4), 0.075, 11000, 3.0, 0.03,
+                [slant((0, 0, 8.3), (0.42, 0.18, 0.89), 1.3), slant((-1.5, -1.2, 8.3), (-0.75, -0.35, 0.56), 1.3),
+                 slant((1.0, 2.35, 7.2), (0.25, 0.86, 0.45), 1.2), slant((2.35, -2.35, 5.6), (0.62, -0.62, 0.42))], 101, stump_faces())
 
 
 def lie(m):
@@ -172,20 +210,20 @@ def lie(m):
 def obelisk_length(seed):
     """A length of the shaft, 6 m long and 3 m thick, snapped at both ends and lying down."""
     rr = random.Random(seed)
-    planes = []
+    breaks = []
     for e in (-1, 1):
         a = rr.uniform(0, math.tau)
-        planes.append((Vector((0, 0, e * rr.uniform(2.75, 3.0))), Vector((math.cos(a) * 0.32, math.sin(a) * 0.32, e)).normalized()))
+        breaks.append(slant((0, 0, e * rr.uniform(2.75, 3.0)), (math.cos(a) * 0.32, math.sin(a) * 0.32, e)))
         b = a + rr.uniform(2.2, 4.0)
-        planes.append((Vector((math.cos(b) * 0.9, math.sin(b) * 0.9, e * 2.7)), Vector((math.cos(b) * 0.8, math.sin(b) * 0.8, e * 0.7)).normalized()))
-    return lie(obelisk(1.55, -3.6, 3.6, 0.012, 0.24, length_faces(seed, -3.5, 3.5, 0.0), planes))
+        breaks.append(slant((math.cos(b) * 0.9, math.sin(b) * 0.9, e * 2.7), (math.cos(b) * 0.8, math.sin(b) * 0.8, e * 0.7)))
+    return lie(rock('l', (-1.8, -1.8, -3.7), (1.8, 1.8, 3.7), 0.055, 5500, 1.55, 0.012, breaks, seed, length_faces(seed, 0.0), calm=2))
 
 
 def obelisk_tip():
-    """The top of it: a snapped length and the pointed cap."""
-    return lie(obelisk(1.55, -3.4, 1.0, 0.012, 0.24, length_faces(9, -3.3, 0.85, -0.55),
-                        [(Vector((0, 0, -2.7)), Vector((0.3, 0.2, -1)).normalized()),
-                         (Vector((-0.9, 0.5, -2.5)), Vector((-0.75, 0.3, -0.7)).normalized())], 3.4))
+    """The top of it: a snapped length and its point."""
+    return lie(rock('t', (-1.8, -1.8, -3.5), (1.8, 1.8, 4.6), 0.055, 5500, 1.55, 0.012,
+                    [slant((0, 0, -2.7), (0.3, 0.2, -1)), slant((-0.9, 0.5, -2.5), (-0.75, 0.3, -0.7)), slant((0, 0, 4.05), (0.2, 0.3, 1), 0.6)],
+                    57, length_faces(9, -0.55), tip=(1.0, 3.4), calm=2))
 
 
 # ---------------- the dune bowl's hanging platforms ----------------

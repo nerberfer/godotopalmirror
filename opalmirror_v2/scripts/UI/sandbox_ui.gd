@@ -696,7 +696,6 @@ func _build_world() -> void:
 		var rb := _button(info.name, func():
 			close()
 			get_tree().call_group("Dungeon", "sandbox_test_room", i))
-		rb.mouse_entered.connect(func(): _popup.show_for(rb, "[b]%s[/b]\n%s. One of the rooms only Sandstone has: two of the five are on each of its floors. Here all five join up in order." % [info.name, info.idea]))
 		tr.add_child(rb)
 	var fb := _button("Put a fight in this room", func():
 		close()
