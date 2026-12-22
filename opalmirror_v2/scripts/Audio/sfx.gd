@@ -182,7 +182,6 @@ const SOUNDS := {
 	"mossback_dart": [[F + "enemy/mossback_dart.wav"], -1.0, 0.03],      # the Gulping Mossback's tongue firing straight (make_toad_boss_sfx.py)
 	"mossback_caught": [[F + "enemy/mossback_caught.wav"], -3.0, 0.03],
 	"mossback_ripe": [[F + "enemy/mossback_ripe.wav"], -4.0, 0.03],      # the real pull, Exposed: swing
-	"mossback_tug": [[F + "enemy/mossback_tug.wav"], -1.0, 0.05],      # ...and a tug before it
 	"mossback_smash": [[F + "enemy/mossback_smash.wav"], 1.0, 0.03],      # its jaws smashed open
 	"mossback_chomp": [[F + "enemy/mossback_chomp.wav"], 0.0, 0.03],
 	"mossback_spit": [[F + "enemy/mossback_spit.wav"], -1.0, 0.03],
