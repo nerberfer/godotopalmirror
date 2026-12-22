@@ -34,6 +34,8 @@ class_name EnemyModel
 @export var model_offset := Vector3.ZERO
 ## Meshes (names, "Prefix*" or "*") to outline that the model's builder left without one (Outline.apply).
 @export var outline_add: Array[String] = []
+## Its skin is already red (the Sentry, the Burrower): EnemyLooks draws the red looks with more contrast.
+@export var red_body := false
 @export var turn_speed := 5.0
 ## Top turning speed in rad/s (0: none), for heavy enemies you can circle round (the Geodeback).
 @export var max_turn := 0.0
