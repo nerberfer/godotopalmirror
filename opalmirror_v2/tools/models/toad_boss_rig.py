@@ -5,7 +5,7 @@ a gullet that hangs to the floor, a sac in each cheek, tusks, a taller crest and
 
 Writes toad_boss.glb. Same skeleton as the toad's, plus Jaw > CheekR, CheekL (the sacs: channels cheek_r, cheek_l, 1 full).
 
-Clips (each one's silhouette names its answer; only the gulp glows, and the game draws that, `gulp_glow.gdshader`):
+Clips (each one's silhouette names its answer):
   gulp      flat on the floor, square to you, the jaws opening: the tongue leaves at 1.2. Then gulp_pull (loop) while it reels you in
   regulp    the second gulp, out of the smashed pose: the tongue leaves at 0.6
   chomp     the jaws shut on you at 0.1, two chews, spits at 1.0
@@ -46,6 +46,11 @@ tb.STONES[:] = [(-0.38, -0.1, 0.27, 0.24, 0.26), (0.36, -0.26, 0.3, 0.27, 0.3), 
                 (-0.18, -0.92, 0.16, 0.15, 0.13)]
 tb.CAPS[:] = [('Chest', -0.42, -0.12, 9, 0.44), ('Chest', 0.3, -0.38, 8, 0.4), ('Hips', 0.04, -0.74, 8, 0.34), ('Head', -0.46, 0.55, 11, 0.28),
               ('Chest', 0.6, 0.0, 6, 0.26), ('Hips', -0.32, -0.88, 6, 0.24)]
+
+# both eyes are its own (Drayton, Dec 22 2026: the spores were "getting in the way of one eye which i don't like")
+tr.BLIND = False
+_mushrooms = tb.mushrooms
+tb.mushrooms = lambda *a: [c for c in _mushrooms(*a) if c[0] != 'Head']
 
 _trunk, _head, _finish = tb.trunk, tb.head, tb.finish
 

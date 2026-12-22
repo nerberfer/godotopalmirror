@@ -2,12 +2,12 @@ extends Node
 class_name ToadBoss
 ## THE GULPING MOSSBACK, the Grotto's Toad boss (Dec 22 2026). Drayton wanted floor 4's bosses "mechanically more difficult than those on
 ## floor 2 but also still possible to no-hit for a very seasoned player", teaching "more complicated mechanics", and picked the gulp out of
-## five ideas ("i like the gulp"). What it teaches: hold your swing until the right moment.
+## five ideas ("i like the gulp"). What it teaches: some things you can't dodge: read the opening and hit.
 ##
 ##   DODGES   a run of attacks, each answered by one move: tongue lash (slide or duck under), claw swipe (jump), slingshot (dash out of
-##            its path). None of them glows.
-##   GULP     then it grabs you with its tongue, which nothing avoids, and reels you in (AbGulp). It fills with yellow light as you come:
-##            swing when it is full and you smash its jaws open, and it lies stunned, Exposed. Swing too early or not at all and it chews
+##            its path). It is never Exposed in them.
+##   GULP     then it grabs you with its tongue, which nothing avoids, and reels you in (AbGulp). It is Exposed almost at once:
+##            swing then and you smash its jaws open, and it lies stunned, Exposed. Swing too early or not at all and it chews
 ##            you and spits you across the pit, and the fight goes on.
 ## Every gulp you win makes the next run longer (DODGES). Below half its health the runs are longer again, the lash can whip back, and
 ## the gulp comes twice (AbGulp.twice).

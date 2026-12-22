@@ -11,6 +11,7 @@ var _t := 0.0
 var _k := 0.0
 var _to := 1.0
 var _light: OmniLight3D
+var _rise: CPUParticles3D
 
 
 func _init() -> void:
@@ -33,6 +34,19 @@ func _init() -> void:
 	_light.light_color = Color(0.62, 0.9, 1.0)
 	_light.omni_range = 4.5
 	add_child(_light)
+	# where you can reach it from the floor, the same streaks rise as over a vent: jump here
+	_rise = CPUParticles3D.new()
+	_rise.amount = 26
+	_rise.lifetime = 0.9
+	_rise.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_rise.direction = Vector3.UP
+	_rise.spread = 3.0
+	_rise.gravity = Vector3.ZERO
+	_rise.initial_velocity_min = 2.0
+	_rise.initial_velocity_max = 3.6
+	FX.shape(_rise, FX.STREAK, 0.12)
+	_rise.color = Color(0.62, 0.9, 1.0)
+	add_child(_rise)
 
 
 func run(pts: PackedVector3Array) -> void:
@@ -47,12 +61,19 @@ func run(pts: PackedVector3Array) -> void:
 		var fat := (0.27 + 0.07 * sin(u * PI)) * minf(u * 8.0, 1.0) * _k
 		var b := Basis(Quaternion(Vector3.UP, along)) if along.y > -0.99 else Basis.IDENTITY
 		_drops[i].global_transform = Transform3D(b.scaled_local(Vector3(fat, fat * 1.9, fat)), at + Vector3.UP * 0.05)
+	var low := pts[pts.size() - 2]
+	var up := pts[pts.size() - 5]
+	var way := Vector3(up.x - low.x, 0.0, up.z - low.z)
+	_rise.emission_box_extents = Vector3(0.35, 0.05, way.length() * 0.5)
+	_rise.global_position = Vector3((low.x + up.x) * 0.5, low.y - 0.1, (low.z + up.z) * 0.5)
+	_rise.rotation.y = atan2(way.x, way.z)
 	_light.global_position = pts[pts.size() - 3] + Vector3.UP * 0.6
 	_light.light_energy = (1.6 + 0.5 * sin(_t * 9.0)) * _k
 
 
 func fade() -> void:
 	_to = 0.0
+	_rise.emitting = false
 
 
 func _process(delta: float) -> void:

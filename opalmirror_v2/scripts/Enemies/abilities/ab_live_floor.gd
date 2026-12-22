@@ -53,6 +53,7 @@ func enter():
 	_slammed = false
 	enemy.telegraph(windup)
 	enemy.play_attack_anim("quake", SLAM)
+	boss.glow.charge("RL", SLAM, 0.1)
 	play_cue(CUE, -2.0, maxf(CUE.get_length() - SLAM, 0.0))
 
 
@@ -152,6 +153,7 @@ func _fire() -> void:
 
 
 func exit():
+	boss.glow.off()
 	super.exit()
 	if is_instance_valid(floor_):
 		floor_.queue_free()

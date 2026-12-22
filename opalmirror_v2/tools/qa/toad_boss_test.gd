@@ -1,7 +1,7 @@
 extends SceneTree
 ## Gulping Mossback (toad_boss.tscn, ToadBoss): plain hits do full damage at any time. Lash: slid under, not stood or jumped; it can whip
 ## back. Claw: jumped. Slingshot: hits its lane, a dash out of it counts. Gulp: grabs you through a dash without hurting you, pulls at one
-## speed, and fills with light by the time a swing would land, whatever the weapon; a hit with the light full stuns it, an early one
+## speed, and is Exposed from when a swing would land, at once whatever the weapon; a hit from then on stuns it, an early one
 ## doesn't, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
 ## tongue. The runs before a gulp grow. It dies in the middle of a gulp and lets you go.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_test.gd
@@ -151,7 +151,7 @@ func _attacks_test() -> void:
 	_check(not p.get_collision_exceptions().has(e), "and you can bump into it again")
 
 
-## A gulp stepped by hand. `when`: s after the light is full that the blow lands (< 0: that long before it is full; 99: never).
+## A gulp stepped by hand. `when`: s after it is Exposed that the blow lands (< 0: before it is; 99: never).
 ## `block`: raise the shield just before the jaws shut. Returns what happened.
 func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) -> Dictionary:
 	_reset(z)
@@ -159,7 +159,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) 
 	var ab = _node("Gulp")
 	ab.twice = twice
 	_force("Gulp")
-	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true}
+	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false}
 	var done := func(won: bool, missed: bool) -> void:
 		out.won = won
 		out.missed = missed
@@ -185,10 +185,10 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) 
 				out.caught_hurt = out.hurt
 				out.yanked = out.yanked and p._reel_t > 0.0
 			t += DT
-			if full < 0.0 and ab._k >= 1.0:
+			if full < 0.0 and e.exposed():
 				full = t
 				out.full = t
-			var go: bool = (full >= 0.0 and t >= full + when) if when >= 0.0 else ab._k >= 1.0 + when
+			var go: bool = (full >= 0.0 and t >= full + when) if when >= 0.0 else t > 0.03
 			if go and not hit and when < 90.0:
 				hit = true
 				_hit(10.0)
@@ -199,6 +199,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) 
 			p.global_position += p._reel_v * DT
 		if ab.phase == ab.Phase.CHOMP and out.bite < 0.0:
 			out.bite = t
+			out.shut = not e.exposed()
 			if block:
 				p.blocking = true
 				p._block_t = 0.0
@@ -230,13 +231,13 @@ func _gulp_test(game) -> void:
 		_check(r.yanked and r.caught_hurt == 0.0, "%s: it grabs you through a dash, and that doesn't hurt" % w)
 		_check(r.speeds.size() == 1, "%s: one speed all the way (%s m/s)" % [w, str(r.speeds)])
 		var spare: float = r.bite - r.full - r.fresh
-		_check(r.full > 0.55 and spare > 0.3, "%s: %.2f s of light, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
+		_check(r.full >= 0.0 and r.full < 0.25 and spare > 0.4 and r.shut, "%s: Exposed after %.2f s, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
 		_check(r.hurt > 0.0 and r.blown and r.won == false, "%s: do nothing and it chews you and spits you out" % w)
 	game.equipped["head"] = DB.make_item("head", "sickle", 1, 1)
 	game.recalc()
 	p.health_component.MaxHealth = 1.0e6
 	var r := _gulp(0.3)
-	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "a hit with the light full: jaws smashed, and it lies Exposed")
+	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "a hit while it is Exposed: jaws smashed, and it lies Exposed")
 	r = _gulp(-0.4)
 	_check(r.hurt > 0.0 and r.won == false, "a hit before that doesn't stop it")
 	r = _gulp(0.3, true)

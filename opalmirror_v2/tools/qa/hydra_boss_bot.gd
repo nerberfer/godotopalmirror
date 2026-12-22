@@ -1,7 +1,7 @@
 extends SceneTree
 ## hydra_bot.gd fights the Thorn Hydra in the sandbox's boss pit: prints what happens and when, how long it took, the hits it took.
 ## BOT_MISS=0.2: the share of blows it answers with nothing. BOT_TIME (default 200 s), BOT_SEED, BOT_HP (share of the boss's health to start
-## at), BOT_KEEP=1 (the player can't die), BOT_RIDE=0 (never takes the neck over the hedge), BOT_IDLE=1 (only dodges), BOT_STAGE.
+## at), BOT_KEEP=1 (the player can't die), BOT_RIDE=0 (never takes the neck over the hedge), BOT_VINE=1 (hacks at the necks, not the heads), BOT_IDLE=1 (only dodges), BOT_STAGE.
 ## BOT_FORCE="X,B:1.2": only this phrase (blow:gap, AbHydra.PHRASES), over and over.
 ## Stills: BOT_SHOTS=<dir> with BOT_EVERY (frames, default 20), BOT_FROM, BOT_TO; BOT_CAM=9: from a camera of its own that far off.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/hydra_boss_bot.gd
@@ -71,6 +71,7 @@ func _physics_process(delta: float) -> bool:
 			_e.state_machine.transition_to("EnemyChase")
 		_bot.miss = _env("BOT_MISS", 0.0)
 		_bot.ride = _env("BOT_RIDE", 1.0) > 0.0
+		_bot.vine = OS.get_environment("BOT_VINE") == "1"
 		_bot.idle = _env("BOT_IDLE", 0.0) > 0.0
 		_bot.log_to = _log
 		if _env("BOT_CAM", 0.0) > 0.0:

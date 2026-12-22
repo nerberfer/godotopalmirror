@@ -18,6 +18,7 @@ var _k := 0
 var _hp := 0.0
 var _rode := false
 var _started := false
+var _wait := 0
 var _eye := 99.0                    # the nearest any neck's line came to the camera (the thickest is 0.25 m in radius)
 
 
@@ -36,6 +37,33 @@ func _hit(h: int, dmg: float) -> void:
 	_e.struck_at = _boss.necks.at[h] + _boss.necks.aim[h] * 0.45
 	_e.take_hit(load("res://scripts/Components/attack.gd").new(dmg, _p, 0.0))
 	_e.struck_at = Vector3.INF
+
+
+## The Plough is stuck: struck on the neck behind the head.
+func _vine() -> void:
+	var on := -1
+	for i in _e.parts.size():
+		if _boss._part_head[i] == 0 and _boss._part_at[i] == 11:
+			on = i
+	_ok("the vine behind the head can be struck, further back it can't", on >= 0 and _boss._part_at.min() >= -1 and not _boss._part_at.has(9))
+	if on < 0:
+		return
+	var was: float = _e.health_component.health
+	_e.struck_at = _e.parts[on]
+	_ok("a stuck neck is Exposed and gold, the rest of it isn't", _e.exposed_here() and not _e.exposed() and _boss._gold[0].alpha() > 0.9
+			and _boss._gold[1].alpha() == 0.0)
+	_e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, _p, 0.0))
+	_e.struck_at = Vector3.INF
+	_ok("a hit on the vine wears its head down, at Exposed damage", is_equal_approx(was - _e.health_component.health, 26.0)
+			and is_equal_approx(_boss.hurt_by[0], 26.0) and _boss._cut_at[0] == 11)
+	_boss.hurt_by[0] = 0.0
+	var body: int = _boss._part_head.find(-1)
+	was = _e.health_component.health
+	_e.struck_at = _e.parts[body]
+	var in_vain: bool = not _e.take_hit(load("res://scripts/Components/attack.gd").new(50.0, _p, 0.0))
+	_e.apply_burn(50.0, 2.0)
+	_e.struck_at = Vector3.INF
+	_ok("the shut body takes no damage and no burn", in_vain and _e.health_component.health == was and not _e.status.burning())
 
 
 func _state() -> String:
@@ -99,6 +127,11 @@ func _physics_process(delta: float) -> bool:
 				var hurt: bool = _p.health_component.health < _hp - 1.0
 				var stuck: Array = _boss.stuck_heads()
 				var want: Array = {"L": [0], "H": [1], "B": [2], "X": [0, 1]}[_kinds[_k]]
+				if _step == 0 and _k == 0 and _wait < 15:       # (its gold comes up)
+					_wait += 1
+					return false
+				if _step == 0 and _k == 0:
+					_vine()
 				if _step == 0:
 					_ok("%s answered: unhurt, and stuck" % _kinds[_k], not hurt and stuck == want)
 				else:
@@ -156,13 +189,23 @@ func _physics_process(delta: float) -> bool:
 				_bot.idle = true
 				_next()
 		6:
-			if _boss.hedge != null and _t > 3.0:
-				_ok("nearly dead: the hedge", _boss.necks.petals > 0.4)
+			if _boss.hedge != null and _t > 3.0 and _boss.necks.petals > 0.4:      # (once its phrase is over)
+				_ok("nearly dead: the hedge, its petals half open", true)
 				_e.attack_timer = 99.0
 				_next()
 		7:
 			if not _started and _state() == "EnemyChase":
-				_phrase([["B", 0.0]])
+				_phrase([["B", 0.0], ["L", 0.9], ["H", 1.1]])
+			if _started and _wait < 100 and 2 in _boss.stuck_heads():
+				_wait = 100
+				_ok("the vine is ready: the other heads hold off", _heads.blows[1].state == 3 and _heads.blows[2].state == 3
+						and not 0 in _boss.stuck_heads() and _boss.mode[0] != 1)
+				_e.health_component.health += 520.0          # (so the blow doesn't kill it)
+				_hit(2, 400.0)
+			if _wait == 100 and _boss.necks.taut[2] > 0.9:
+				_wait = 101
+				_ok("hitting its head doesn't cost you the way over", _boss.alive(2) and _boss.way_open() and _boss._blue.on)
+				_boss.hurt_by[2] = 0.0
 			_rode = _rode or _boss.riding > 0.0
 			if _rode and _boss.riding <= 0.0:
 				_ok("over the hedge, at the open heart", _boss.hedge.inside(_p.global_position) and _e.exposed() and _p.health_component.health >= _hp - 1.0)
