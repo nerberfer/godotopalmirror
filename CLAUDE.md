@@ -47,7 +47,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `weapons.md`: Weapon moves, 3D swings, weapon models and icons.
 - `enemy-design.md`: Rules and decisions every enemy attack follows: telegraphs, dodges, counters, poise, breakers, Exposed.
 - `enemies-sandstone.md`: Scarab, Sentry, Burrower, and the sandstone floor bosses.
-- `enemies-grotto.md`: Toad and its boss, Vine Lasher and its boss, Spore Puffer.
+- `enemies-grotto.md`: Toad and its boss, Vine Lasher and its boss, Spore Puffer and its boss.
 - `enemies-amethyst.md`: Crystal Wisp, Geodeback and its boss, Opalbuster, floor bosses.
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.
 - `enemy-looks.md`: How elite traits and statuses show on an enemy, stack counters, elite names.

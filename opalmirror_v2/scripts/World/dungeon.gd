@@ -18,6 +18,7 @@ const BOSS_SCENES := {
 	"sentry_boss": preload("res://scenes/enemies/sentry_boss.tscn"),
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
 	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
+	"puffer_boss": preload("res://scenes/enemies/puffer_boss.tscn"),
 	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
 	"toad_boss": preload("res://scenes/enemies/toad_boss.tscn"),
 	"opalbuster_boss": preload("res://scenes/enemies/opalbuster_boss.tscn"),

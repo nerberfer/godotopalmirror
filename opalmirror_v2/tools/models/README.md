@@ -60,6 +60,9 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Spore Puffer (Grotto, floors 3-4)
 
+- `spore_boss_rig.py`: the Sporemother (Dec 22 2026), built with the puffer's sculpt and rig (`spore_puffer(more)` hands it the clip helpers);
+  27 s, about 38,000 triangles. Its clips' times are the consts of `AbPuffer*`. `spore_fx.py` writes her ring's pieces
+  (`fx/spore_ring.glb`).
 - `spore_body.py` sculpts the head with `sculpt_kit` and builds the tentacles, eyes, lids, teeth and pod; `spore_rig.py` has the
   skeleton and the clips and writes `assets/models/enemies/spore_puffer.glb` (about 25,000 triangles, 11 s), at the sprite's size and
   place (origin = the enemy's hover origin). Eight tentacles on ten-joint chains (`T<i>_0..9`). Clips `float`, `charge_spore` (the pod
