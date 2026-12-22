@@ -6,9 +6,10 @@ Not wired into the game yet; the sprites are still what spawns.
 - `glb_kit.py`: small toolkit that builds low-poly, flat-shaded, pixel-textured meshes in Python and writes .glb
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
-- `sandstone_enemies.py`: the three enemies. The Sentry is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
+- `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
+- `sandstone_enemies.py`: the older three enemies. This Sentry (`sand_sentry()`, now written as `sand_sentry_v3.glb`) is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
   `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
-- Animations: Sentry `idle`, `charge_bolt`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
+- Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
   Godot imports them into an AnimationPlayer.
 - Models face +Z (glTF forward). Godot's forward is -Z, so turn the model 180° under the enemy node.
 - `preview/`: tiny Godot project that renders shots at 480x270 (copy the .glb files to `preview/models/`,
@@ -101,7 +102,7 @@ Not wired into the game yet; the sprites are still what spawns.
 # Deaths (Dec 20 2026)
 
 Every 3D enemy's rig script also writes a `die` clip (the Sentry a `die_heavy` too), played once and held by
-`EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The Sentry's
+`EnemyModel` when it dies, then it goes in its own way (`death_end` on the scene's Model node). The older Sentry's
 blocks are built from uneven shards (`BlockTop0..`, cells of a jittered lattice, so the cracks don't read as a grid)
 so its clip can crumble them one at a time; `crack_seams` paints dark stone cracks along about half the seams, and
 each block has an invisible `Shell<Block>` box that only carries the outline. The toad's and the

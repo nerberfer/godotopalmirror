@@ -111,6 +111,10 @@ var pop_damage := 0.0
 ## Dec 20 2026: the heap "flinches with it and looks attached to it rather than actually part of the ground").
 ## A copy outside this node draws each one; the original comes back at death.
 @export var ground_parts: Array[String] = []
+## Those parts don't turn with it either: they lie as they were when it appeared (the Sentry's fallen stones. Drayton,
+## Dec 21 2026: "the crumbling ground at the bottom turns when it turns in a way it shouldn't").
+@export var ground_rooted := false
+var _ground_home := Transform3D.IDENTITY
 var _ground: Array = []          # [original, copy]
 ## Parts that are loose sand (the Burrower's heap and craters): drawn with LiveSand, so the grain stays put in the
 ## world while the sand slides off as the body works in it, and a low track (SandTrail) settles behind it as it goes.
@@ -317,6 +321,7 @@ func _ready() -> void:
 		_aim = _model.find_child(aim_part, true, false) as Node3D
 	_face(true, 0.0)
 	_box = _bounds()
+	_ground_home = _model.transform
 	for nm in ground_parts:
 		var src := _model.find_child(nm, true, false) as MeshInstance3D
 		if src == null:
@@ -478,7 +483,7 @@ func _ground_step(delta: float) -> void:
 	var nudge := sprite.position - _rest_spot()
 	nudge.y = 0.0
 	_ground_nudge = _ground_nudge.lerp(nudge, minf(delta * 6.0, 1.0))
-	var rest := Transform3D(Basis.from_scale(Vector3.ONE * _size), _ground_nudge) * _model.transform
+	var rest := Transform3D(Basis.from_scale(Vector3.ONE * _size), _ground_nudge) * (_ground_home if ground_rooted else _model.transform)
 	var inv := _model.global_transform.affine_inverse()
 	for g in _ground:
 		var src := g[0] as MeshInstance3D
@@ -505,6 +510,8 @@ func _start_death() -> void:
 	_size = _enemy_size()
 	for g in _ground:
 		(g[0] as Node3D).visible = true             # the heap goes with the body now
+		if ground_rooted and (g[1] as Node3D).is_inside_tree():
+			(g[0] as Node3D).global_transform = (g[1] as Node3D).global_transform
 		(g[1] as Node).queue_free()
 		if death_end == "swallow":
 			_old_heaps.append(g[0])
@@ -637,7 +644,10 @@ func _begin_end() -> void:
 			var start := CRUMBLE_SPREAD * (0.65 * float(deep - int(f[1])) / maxf(float(deep - 1), 1.0) + 0.35 * randf())
 			if death_end == "dry":
 				start += DRY_TIME
-			_pieces.append([m, m.transform, start, m.get_aabb().get_center(), false])
+			var mid := m.get_aabb().get_center()
+			if death_end == "sand" and m.skin != null:
+				mid.y = m.get_aabb().position.y            # its box is the standing pose's: it shrinks into the floor, not the air
+			_pieces.append([m, m.transform, start, mid, false])
 		if death_end == "sand":
 			_mound = _make_mound()
 			get_parent().add_child(_mound)
