@@ -3,9 +3,10 @@ class_name SunBall
 ## The Scarab Queen's ball of burning sand (AbSunBall). An Enemy in name only, so that everything you can hit an enemy with (a swing on
 ## your beat, a spell, a counter's surge) can hit it too; it never thinks, takes no damage and counts for nothing.
 ##   PACK  swells between its forelegs                    HELD  finished, waiting for the shove
-##   BACK  on its way to you: can be struck (`struck`). It reaches the spot in front of you, STAND_OFF inside your weapon's reach, just as your
-##         swing does: while a swing is under way it keeps to that swing's contact time, up to SLACK later than it was sent for.
-##         Left alone it carries on into you (dash or slide out of it) and breaks on whatever is behind you.
+##   BACK  on its way to you: can be struck (`struck`), anywhere in your weapon's reach. It comes at one speed from the shove till it is hit
+##         or breaks, whatever you do. (It used to slow down and speed up to meet your swing, which crawled to 1 m/s in front of you:
+##         "the ball part behaves really strangely", Drayton, Dec 22 2026. AbSunBall times the shove instead.) It follows your steps
+##         until LOCK m from you, then flies straight: dash or slide out of it. It breaks on whatever is behind you.
 ##   OUT   on its way to the beetle, untouchable, glowing hotter each time (`arrived`)
 ## A shot from a gun or a hook counts as a strike like any other hit.
 
@@ -19,8 +20,9 @@ const SHADER := preload("res://shaders/enemy/sun_ball.gdshader")
 const RADIUS := 0.68
 const SAND := Color(0.95, 0.71, 0.38)
 const EMBER := Color(1.0, 0.55, 0.16)
-const SLACK := 0.75               # s it will hang back for a swing already on its way
-const MERCY := 0.55               # while you recover from a swing it comes on this much slower (inside SLACK)
+const LOCK := 1.7                 # m from you it stops following you
+const TOUCH := RADIUS + 0.4       # its middle this near you: it hits
+const HOP := 0.45                 # how high it bounces on the way
 const RISE := 1.1                 # its middle over the floor as it reaches you
 
 var mode := Mode.PACK
@@ -33,9 +35,10 @@ var _light: OmniLight3D
 var _start := Vector3.ZERO
 var _goal := Vector3.ZERO         # OUT: where it is headed (its middle)
 var _u := 0.0                     # share of the flight done
-var _left := 1.0                  # s of it to go
-var _slack := 0.0
-var _hop := 0.45                  # how high it bounces on the way (a long return is a lob)
+var _left := 1.0                  # s of it to go (BACK: till it is where your swing should meet it)
+var _speed := 5.0                 # BACK: m/s along the floor, the same all the way
+var _way := 1.0                   # BACK: m it had to go when it was sent
+var _dir := Vector3.FORWARD
 var _v := Vector3.ZERO
 var _past := false                # by the spot in front of you: flying straight on
 var _past_t := 0.0
@@ -120,19 +123,33 @@ func roll(d: Vector3) -> void:
 		_body.global_basis = Basis(axis.normalized(), d.length() / maxf(_r, 0.1)) * _body.global_basis
 
 
-## Sent back at you, to reach you `time` s from now.
-func come(time: float) -> void:
+## m from its middle to where your swing should meet it.
+func way() -> float:
+	return maxf(_flat_to_you().length() - stand_off(), 0.0)
+
+
+func _flat_to_you() -> Vector3:
+	var to := player.global_position - center()
+	to.y = 0.0
+	return to
+
+
+## Sent at you, at `speed` m/s.
+func come(speed: float) -> void:
 	mode = Mode.BACK
 	_start = center()
 	_u = 0.0
-	_left = time
-	_slack = SLACK
-	_hop = 0.45 + 1.7 * maxf(time - 1.2, 0.0)
+	_speed = speed
+	_way = maxf(way(), 0.5)
+	_left = _way / speed
+	_dir = _flat_to_you().normalized()
 	_past = false
 	_past_t = 0.0
 	collision_layer = 4
+	add_collision_exception_with(player)       # it hits you or misses you, but never pushes you along in front of it
+	player.add_collision_exception_with(self)
 	add_to_group("Enemy")
-	strike_in = time
+	strike_in = _left
 
 
 ## Struck: off to the beetle.
@@ -140,7 +157,6 @@ func leave(goal: Vector3, time: float) -> void:
 	mode = Mode.OUT
 	_start = center()
 	_goal = goal
-	_hop = 0.45
 	_u = 0.0
 	_left = time
 	_quiet()
@@ -152,18 +168,9 @@ func _quiet() -> void:
 	remove_from_group("Enemy")
 
 
-## How far from you its middle is when your swing should meet it.
+## How far from you its middle is when your swing should meet it: the middle of your weapon's sweet range.
 func stand_off() -> float:
-	return clampf(float(Game.stats.reach) * 0.72, 1.25, 2.3) + RADIUS * 0.5
-
-
-## The next contact of the swing you are in, s from now (99: none coming).
-func _swing_in() -> float:
-	var m: MeleeCombo = player.melee
-	if m.phase not in ["wind", "active"] or m._contact_known:
-		return 99.0
-	var s := (m._contact - m._clock) / maxf(m._speed, 0.001)
-	return s if s > 0.0 else 99.0
+	return player.melee._sweet_mid() + body_radius
 
 
 func _physics_process(delta: float) -> void:
@@ -199,48 +206,40 @@ func _step_to(goal: Vector3, delta: float) -> void:
 	_u = minf(_u + du, 1.0)
 	var was := center()
 	var at := _start.lerp(goal, _u)
-	at.y += sin(PI * _u) * _hop
+	at.y += sin(PI * _u) * HOP
 	put(at)
 	_v = (at - was) / delta
 	roll(at - was)
 
 
 func _come_step(delta: float) -> void:
-	var feet := _floor_y()
-	var flat := player.global_position - from_boss.global_position if is_instance_valid(from_boss) else player.global_position - _start
-	flat.y = 0.0
-	flat = flat.normalized()
-	if not _past:
-		# keep to your swing
-		var want := _swing_in()
-		var step := 0.0
-		if want < 90.0:
-			step = clampf(want - _left, -delta * 3.0, delta * 3.0)
-		elif player.melee.phase in ["follow", "hold", "ret"]:
-			step = delta * MERCY
-		if step > 0.0:
-			step = minf(step, _slack)
-			_slack -= step
-		_left = maxf(_left + step - delta, 0.0)
-		var spot := Vector3(player.global_position.x, feet + RISE, player.global_position.z) - flat * stand_off()
-		_step_to(spot, delta)
-		strike_in = _left + maxf(stand_off() - RADIUS - 0.4, 0.0) / 9.0
-		if _left <= 0.0:
-			_past = true
-			_v = flat * clampf(_v.length(), 8.0, 13.0)
+	var to := _flat_to_you()
+	if not _past and to.length() > LOCK:
+		_dir = to.normalized()
 	else:
+		_past = true
 		_past_t += delta
-		put(center() + _v * delta)
-		roll(_v * delta)
+	_left = maxf(to.length() - stand_off(), 0.0) / _speed if not _past else 0.0
+	_u = maxf(_u, 1.0 - _left * _speed / _way)
+	var was := center()
+	var at := was + _dir * _speed * delta
+	at.y = lerpf(_start.y, _floor_y() + RISE, _u) + sin(PI * _u) * HOP
+	put(at)
+	_v = _dir * _speed
+	roll(at - was)
+	strike_in = maxf(to.length() - TOUCH, 0.0) / _speed
 	var off := player.global_position - center()
 	off.y = 0.0
-	if player.alive and off.length() < RADIUS + 0.4 and mode == Mode.BACK:
+	# (a blade already coming down gets to meet it first, till the ball is by you)
+	if player.melee.phase == "active" and not player.melee._contact_known and off.dot(_dir) > -0.6:
+		return
+	if player.alive and off.length() < TOUCH and mode == Mode.BACK:
 		if Enemy.strike_player(player, damage, self, 7.0, ["dash", "slide"]):
 			shatter()
 			lost.emit(true)
 			return
 		_pass_by()
-	elif _past and off.dot(_v.normalized()) < -0.3 and mode == Mode.BACK and collision_layer != 0:
+	elif _past and off.dot(_dir) < -0.3 and mode == Mode.BACK and collision_layer != 0:
 		player.melee.try_dodge(["dash", "slide"])     # you got out of its way just in time
 		_pass_by()
 	if _past and (_past_t > 1.2 or _blocked()):
@@ -252,8 +251,6 @@ func _come_step(delta: float) -> void:
 func _pass_by() -> void:
 	_quiet()
 	_past = true
-	if _v.length() < 8.0:
-		_v = _v.normalized() * 8.0
 
 
 func _blocked() -> bool:

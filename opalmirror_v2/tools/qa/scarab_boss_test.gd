@@ -8,6 +8,8 @@ extends SceneTree
 ##   QA_BOT=plain    kills it without a single counter or link: a new player who only dodges and hits (Drayton, Dec 22 2026, on the
 ##                   Burrower boss: "expecting dodge counters for a first boss is too much")
 ##   QA_BOT=encore   starts at 45% of its health (runs of 4, rallies of 4) and jumps on the beat out of a finisher, so one string lasts the rally
+##   QA_BOT=rally    only the sun ball, one after another, and how each flight of it moved: its speed must not lurch, stall or turn round whatever
+##                   you do. QA_ERR=0.1 clicks up to that many s off the beat, QA_MOVE=strafe|close|away walks while it does
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the phase in the file name; QA_SEED=n the same floor and passes again; QA_STATE=SunBall starts with that
@@ -72,8 +74,9 @@ func _swing() -> void:
 		if _m._contact_known and not _pressed and _m.phase in ["follow", "hold"]:
 			_pressed = true
 			_tap("jump", 6)                               # on the beat: the next click is an Encore
-	elif _m.phase in ["active", "follow", "hold"] and _m._contact_known and not _pressed and _m.beat_in() <= -0.05:
+	elif _m.phase in ["active", "follow", "hold"] and _m._contact_known and not _pressed and _m.beat_in() <= -0.05 + _err:
 		_m.press()
+		_err = randf_range(-1.0, 1.0) * float(OS.get_environment("QA_ERR"))
 		_pressed = true
 
 
@@ -128,6 +131,10 @@ func _physics_process(delta: float) -> bool:
 	if _state() == "EnemyWander" and _t > 0.5:
 		_e.state_machine.transition_to("BossHover")      # (a broken pillar between you: it hasn't seen you yet)
 	_watch(delta)
+	if _bot == "rally":
+		_track(delta)
+		if _state() == "SunPass" or _state() == "BossHover":
+			_e.state_machine.transition_to("SunBall")
 	if _bot == "plain" and _m.armed:
 		_m.armed = false
 		_m._counter_pending = false
@@ -142,7 +149,7 @@ func _physics_process(delta: float) -> bool:
 	_shots()
 	if OS.get_environment("QA_TO") != "" and _t > float(OS.get_environment("QA_TO")):
 		return _end()
-	if not _bot in ["kill", "plain"] and (_down.size() >= 2 or (_bot == "still" and _runs.size() >= 3) or _t > 100.0):
+	if not _bot in ["kill", "plain"] and (_down.size() >= 2 and _bot != "rally" or _t > 45.0 and _bot == "rally" or (_bot == "still" and _runs.size() >= 3) or _t > 100.0):
 		return _finish()
 	if _t > 400.0:
 		return _finish()
@@ -192,7 +199,7 @@ func _watch(_delta: float) -> void:
 		_last_hit_t = _t
 		_seen["hits_was"] = ab.hits
 		if OS.get_environment("QA_LOG") != "" and ab.hits > 0:
-			print("%6.2f    strike %d  streak %d  grade %d" % [_t, ab.hits, _m.streak, _m._step_grade])
+			print("%6.2f    strike %d  streak %d  met %.1f m away  grade %d" % [_t, ab.hits, _m.streak, _flat_to(ab._ball), _m._step_grade])
 	var hp: float = _p.health_component.health
 	if hp < _hp - 0.01:
 		_hurts.append(now)
@@ -201,9 +208,58 @@ func _watch(_delta: float) -> void:
 	_hp = hp
 
 
+## The ball's flights (QA_BOT=rally): [s, slowest, fastest, biggest change of speed in a tenth of a second, m it went back, struck] each.
+var _flights := []
+var _flying := {}
+func _track(delta: float) -> void:
+	var ab = _e.state_machine.current_state
+	var b = ab._ball if _state() == "SunBall" else null
+	var coming: bool = b != null and is_instance_valid(b) and b.mode == 2 and not b._gone
+	if coming and not _flying.has("at"):
+		_flying = {"t": 0.0, "v": [], "back": 0.0, "at": b.center(), "gap": _e.distance_to_player(), "ab": ab, "hits": ab.hits}
+		return
+	if coming:
+		var step: Vector3 = b.center() - _flying.at
+		var to: Vector3 = _p.global_position - b.center()
+		to.y = 0.0
+		step.y = 0.0
+		_flying.v.append(step.length() / delta)
+		if step.dot(to) < 0.0 and to.length() > 1.6 and not b._past:
+			_flying.back += step.length()
+		_flying.at = b.center()
+		_flying.t += delta
+	elif _flying.has("at"):
+		var v: Array = _flying.v.slice(1)
+		if v.size() > 8:
+			var jump := 0.0
+			for i in v.size() - 6:
+				jump = maxf(jump, absf(v[i + 6] - v[i]))
+			_flights.append([_flying.t, v.min(), v.max(), jump, _flying.back, _flying.ab.hits > _flying.hits, _flying.gap])
+			if OS.get_environment("QA_LOG") != "":
+				print("%6.2f    flight %.2f s, %.1f to %.1f m/s, lurch %.1f, back %.1f m, %s, boss %.1f m away" % [_t, _flying.t, v.min(), v.max(), jump, _flying.back,
+						"struck" if _flights[-1][5] else "MISSED", _flying.gap])
+		_flying = {}
+
+
+func _flat_to(b) -> float:
+	if b == null or not is_instance_valid(b):
+		return 0.0
+	return Vector2(b.global_position.x - _p.global_position.x, b.global_position.z - _p.global_position.z).length()
+
+
+var _err := 0.0
 func _play() -> void:
 	var st := _state()
 	var ab = _e.state_machine.current_state
+	if _bot == "rally" and st == "SunBall":
+		match OS.get_environment("QA_MOVE"):
+			"strafe":
+				_tap("right" if int(_t / 1.5) % 2 == 0 else "left", 2)
+			"close":
+				if _e.distance_to_player() > 2.6:
+					_tap("forward", 2)
+			"away":
+				_tap("back", 2)
 	if st == "SunPass":
 		if ab.phase == 5 and ab._t > 0.15:
 			_go_hit()
@@ -228,10 +284,11 @@ func _play() -> void:
 			_go_hit()
 		elif b and is_instance_valid(b) and b.mode == 2:
 			_look(b.center())
-			if _m.phase == "" and not _m.armed:
-				# the first swing, timed so that it meets the ball
-				var step: Dictionary = _m._chain()[0]
-				if b._left < (float(step.wind) + 0.6 * float(step.active)) / _m._current_speed() + 0.03:
+			if _m.phase == "" or _m.armed:
+				# the first swing (or an Encore's), timed so that it meets the ball
+				# (by eye: how fast the gap closes, your own running included)
+				var nearing: float = b._speed + (maxf(-_p.velocity.dot(_e.direction_to_player()), 0.0) if OS.get_environment("QA_MOVE") == "close" else 0.0)
+				if b.way() / nearing < _m.fresh_hit_in() + 0.05 + _err * 2.0:
 					_swing()
 			else:
 				_swing()
@@ -301,6 +358,16 @@ func _finish() -> bool:
 				"and the slam's ring")
 		_check(_hurts.any(func(h: String) -> bool: return h.begins_with("SunBall")), "and the ball")
 		_check(int(_seen.get("lost", 0)) >= 2 and _need.size() >= 2 and _need[1] == _need[0] - 1, "a lost rally asks for one strike fewer next time")
+	elif _bot == "rally" and _flights.is_empty():
+		# (run after it without a pause and it never gets to shove: the ball falls apart, and must not have hurt you)
+		_check(OS.get_environment("QA_MOVE") == "close" and _hurts.is_empty(), "it shoves the ball at all")
+	elif _bot == "rally":
+		var hit := _flights.filter(func(f: Array) -> bool: return f[5]).size()
+		var worst := func(i: int): return _flights.map(func(f: Array): return f[i]).max()
+		print("flights %d, struck %d, slowest %.1f m/s, fastest %.1f, worst lurch %.1f m/s in 0.1 s, went back %.1f m" % [_flights.size(), hit,
+				_flights.map(func(f: Array) -> float: return f[1]).min(), worst.call(2), worst.call(3), worst.call(4)])
+		_check(worst.call(3) < 0.5 and worst.call(4) < 0.1, "the ball keeps one speed all the way and never turns back")
+		_check(hit >= _flights.size() * 0.7 and (_down.size() >= 1 or OS.get_environment("QA_MOVE") == "close"), "a swing in time meets it")
 	elif _bot == "encore":
 		_check(_need.size() >= 1 and _need[0] == 4 and _runs[0] == 4, "at 45% it flies runs of 4 and asks for 4 strikes")
 		_check(_down.size() >= 1 and _down.max() > 4.5, "an Encore carries one string through the rally, and it stays down longer (%s)" % [_down])
