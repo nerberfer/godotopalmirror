@@ -1,9 +1,10 @@
 """The Sand Sentry's sculpted tower (Drayton, Dec 21 2026: his least favourite things were "the back of the model, the fact that
 most of the detail only shows in 2d, and that the eyes aren't as striking in the game as in the original design").
 
-It keeps the concept art's design (art/sand_sentry_concept.png): ruined blocks held in a column of folded flesh, four bleeding
-eyes, red stone. Everything is a real volume now, all the way round: chipped blocks, sinews that grip them, ridged folds round
-the eyes, and eyes that are balls behind lids of their own, so they can look, blink and stare.
+It keeps the concept art's design (art/sand_sentry_concept.png): ruined blocks held in a column of flesh, four bleeding eyes.
+Everything is a real volume, all the way round, and the eyes are balls behind lids of their own, so they can look, blink and stare.
+Players called it soft (Drayton, Dec 22 2026), so it is bleached, broken stone with hard edges now, gripped by bare muscle, with
+bloodshot human eyes of uneven sizes and dried blood. The boss still wears the look before that (`sentry_boss_body.py`).
 
 Parts, in model metres (x to the model's left, y up, z forward): the flesh (`core`, one skin that bends), the blocks (`block`,
 rigid), the eyes (`eyeball`, `lid`), the tears (`tears`), and the fallen stones round the foot (`rubble`, `pool`), which
@@ -22,30 +23,32 @@ from sculpt_kit import Sculpt
 kit.DOMAIN = ((-1.7, -0.1, -1.7), (1.7, 2.9, 1.7))
 
 hexs = lambda *a: [tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) for c in a]
-STONE = hexs('140a10', '22141c', '33222f', '443040', '5c3a44', '7a4446', '9c4b45', 'bb5548', 'cf6f5a', 'e0907a')
-FLESH = hexs('0f0508', '1b0d13', '2a1821', '3a2431', '4c2e39', '643840', '7e4447', '99504b', 'b3665a')
-# the halls' torches turn everything redder, which drowned the red eyes: the body starts out cooler than the concept's to end up like it
-COOL = np.array((0.8, 1.02, 1.24))
+STONE = hexs('090707', '130f0e', '201a17', '302722', '42362e', '56483c', '6c5c4c', '83725e', '988770', 'ac9c83')       # bleached sandstone...
+FLESH = hexs('070203', '0f0405', '1b0708', '2b0b0b', '3f110f', '561a15', '70281f', '8c3e30', 'aa604c')                 # ...and raw muscle
+# the halls' torches turn everything redder, which drowned the red eyes: the body starts out cooler to end up like it
+COOL = np.array((0.86, 1.0, 1.12))
 STONE, FLESH = ([tuple(np.clip(np.array(c) * COOL, 0, 255).astype(int)) for c in ramp] for ramp in (STONE, FLESH))
 SUN = (0.5, 0.74, 0.45)                 # the concept's light: from its left (the viewer's right), above and in front
 
 YAW = 23.6                              # the concept's blocks all stand turned the same way
 BLOCKS = {  # centre, size, extra turn (degrees: yaw, roll), seed
-    'BlockTop': ((0.0, 2.18, 0.0), (0.86, 0.8, 0.82), (0, 0), 5),
-    'BlockLeft': ((-0.36, 1.16, 0.0), (0.42, 0.7, 0.48), (0, 3), 6),
-    'BlockRight': ((0.34, 1.1, -0.04), (0.4, 0.54, 0.42), (0, -4), 7),
+    'BlockTop': ((0.05, 2.2, 0.0), (0.72, 0.98, 0.72), (6, -7), 5),
+    'BlockLeft': ((-0.38, 1.18, 0.0), (0.34, 0.86, 0.42), (0, 9), 6),
+    'BlockRight': ((0.36, 1.0, -0.04), (0.34, 0.6, 0.38), (0, -12), 7),
     'BlockBack': ((-0.02, 1.5, -0.33), (0.46, 0.42, 0.34), (-14, 5), 8),
     'BlockLow': ((0.42, 0.42, -0.02), (0.44, 0.7, 0.46), (4, 0), 9),
     'BlockHeel': ((-0.24, 0.42, -0.36), (0.46, 0.62, 0.4), (30, -5), 10),
 }
 GRIPPED = ('BlockLeft', 'BlockRight', 'BlockBack', 'BlockLow', 'BlockHeel')      # the ones fingers of flesh hold
-SHAPE = {}                              # block name -> `hewn`'s taper and cut (the boss's crown: sentry_boss_rig.py)
+SHAPE = {                               # `hewn`'s taper and cut: each block snapped off along one plane
+    'BlockTop': dict(taper=0.1, cut=((-0.75, 1.0, 0.25), 0.36)), 'BlockLeft': dict(cut=((-0.5, 1, 0.1), 0.34)),
+    'BlockRight': dict(cut=((0.8, 1, 0.3), 0.22)), 'BlockLow': dict(cut=((0.7, 1, 0.2), 0.27)), 'BlockHeel': dict(cut=((-0.4, 1, -0.5), 0.27))}
 EYES = {  # centre, radius, the way it faces (degrees: turn, up), what it sits in, how far its lids stand open (degrees: upper, lower)
-    'Eye0': ((0.14, 2.1, 0.30), 0.185, (6, 0), 'BlockTop', (25, 30)),
-    'Eye1': ((-0.05, 1.56, 0.24), 0.145, (-4, 0), 'Core', (22, 27)),
-    'Eye2': ((0.2, 1.13, 0.29), 0.155, (8, 0), 'Core', (23, 28)),
-    'Eye3': ((-0.07, 0.72, 0.36), 0.19, (-3, 0), 'Core', (22, 27)),
-    'Eye4': ((0.13, 1.02, -0.33), 0.15, (168, 0), 'Core', (17, 14)),                # one that watches its back, half shut
+    'Eye0': ((0.14, 2.1, 0.30), 0.165, (6, 0), 'BlockTop', (19, 38)),
+    'Eye1': ((-0.1, 1.6, 0.25), 0.1, (-4, 0), 'Core', (30, 36)),
+    'Eye2': ((0.2, 1.13, 0.29), 0.17, (8, 0), 'Core', (12, 34)),
+    'Eye3': ((-0.12, 0.76, 0.33), 0.125, (-3, 0), 'Core', (34, 40)),
+    'Eye4': ((0.13, 1.02, -0.33), 0.12, (168, 0), 'Core', (40, 40)),                # one that watches its back
 }
 
 
@@ -63,7 +66,7 @@ def block_frame(nm):
 
 
 # ===================================================================== sculpting
-def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02, taper=0.0, cut=None):
+def hewn(s, bone, c, size, R, seed, chips=15, wear=0.1, k=0.003, taper=0.0, cut=None):
     """A block of cut stone: nearly square sides, its corners and edges broken off by flat chips.
     taper: how far its sides lean in as it rises. cut: ((x, y, z), at), a plane it was broken off along."""
     rng = np.random.default_rng(seed)
@@ -91,46 +94,34 @@ def hewn(s, bone, c, size, R, seed, chips=9, wear=0.05, k=0.02, taper=0.0, cut=N
     s._put(bone, sl, d, k)
 
 
-def eye_folds(s, bone, nm, rings=((1.45, 0.034), (1.85, 0.036)), mound=1.0):
-    """The flesh round an eye: a mound, almond ridges round it (heavy above, bags below), and the hole for the ball."""
-    c, r, (yaw, up), _, _ = EYES[nm]
+def eye_folds(s, bone, nm):
+    """The eye sits bare in a torn hole, held by strands of muscle that pull away from it on every side."""
+    c, rr, (yaw, up), _, _ = EYES[nm]
     c, R = np.array(c), rot(yaw, up)
     rng = np.random.default_rng(int(nm[-1]) + 40)
-    s.blob(bone, c + R @ (0, 0.02, -0.35 * r), np.array((2.15, 1.62, 1.0)) * r * mound, R, 0.05)
-    for j, (f, th) in enumerate(rings):
-        for sd in (1, -1):
-            pts = []
-            wide = f * (1.0 if sd > 0 else 0.96)
-            for a in np.linspace(-1, 1, 15):
-                x = a * wide * r * 1.12
-                lift = (1 - abs(a) ** 2.2) * (f - 0.28) * r * (0.98 if sd > 0 else 0.82)
-                y = sd * lift + rng.normal(0, 0.006)
-                z = 0.74 * r - 0.5 * r * (f - 1.3) - 0.95 * r * a * a
-                w = th * (r / 0.17) * (0.45 + 0.75 * (1 - a * a)) * (1.1 if sd > 0 else 0.95)
-                pts.append((*(c + R @ (x, y, z)), max(w, 0.008)))
-            s.limb(bone, pts, 0.013)
-    # crow's feet
-    for sd in (-1, 1):
-        for a in (-24, 4, 30):
-            d = np.array((sd * math.cos(math.radians(a)), math.sin(math.radians(a)), -0.55))
-            p0 = c + R @ (d * 1.55 * r + (0, 0, 0.62 * r))
-            p1 = c + R @ (d * 2.35 * r + (0, 0, 0.45 * r))
-            s.limb(bone, [(*p0, 0.022), (*p1, 0.008)], 0.014)
-    hole = r * 1.2
+    s.blob(bone, c + R @ (0, 0, -0.5 * rr), np.array((1.5, 1.35, 0.95)) * rr, R, 0.04)
+    n = 26
+    for i in range(n):
+        a = math.tau * i / n + rng.uniform(-0.08, 0.08)
+        d = np.array((math.cos(a), math.sin(a), 0))
+        far = rng.uniform(1.7, 2.9)
+        w = rng.uniform(0.009, 0.02)
+        s.limb(bone, [(*(c + R @ (d * 1.06 * rr + (0, 0, 0.42 * rr))), w * 0.9), (*(c + R @ (d * 1.45 * rr + (0, 0, 0.3 * rr))), w * 1.35),
+                      (*(c + R @ (d * far * rr + (0, 0, -0.25 * rr))), w * 0.6)], 0.008)
+    hole = rr * 1.13
     sl, P = s.box(c - hole - 0.04, c + hole + 0.04)
-    s.acc[sl] = -s._smax(-s.acc[sl], hole - np.linalg.norm(P - c, axis=-1), 0.012)
-    front = c + R @ (0, 0, r)                                       # and nothing in front of it
-    s.carve([tuple(front), tuple(c + R @ (0, 0, 2.6 * r))], r * 0.9, 0.02)
+    s.acc[sl] = -s._smax(-s.acc[sl], hole - np.linalg.norm(P - c, axis=-1), 0.008)
+    s.carve([tuple(c + R @ (0, 0, rr)), tuple(c + R @ (0, 0, 2.6 * rr))], rr * 0.92, 0.01)
 
 
 def block(nm):
     c, size, R, seed = block_frame(nm)
     m = np.linalg.norm(size) / 2 + 0.16
-    s = Sculpt(0.0125, c - m, c + m, bones=('Block',))
+    s = Sculpt(0.0095, c - m, c + m, bones=('Block',))
     top = nm == 'BlockTop'
-    hewn(s, 'Block', c, size, R, seed, 12 if top else 9, 0.085 if top else 0.06, **SHAPE.get(nm, {}))
+    hewn(s, 'Block', c, size, R, seed, 18 if top else 14, 0.13 if top else 0.11, **SHAPE.get(nm, {}))
     if top:
-        eye_folds(s, 'Block', 'Eye0', rings=((1.45, 0.034), (1.8, 0.03)), mound=0.93)
+        eye_folds(s, 'Block', 'Eye0')
         rng = np.random.default_rng(3)                              # stone gone soft under the eye, running down off the block
         for i, (x, z) in enumerate(((-0.2, 0.34), (-0.02, 0.4), (0.13, 0.38), (0.28, 0.3))):
             s.limb('Block', [(x, 1.98, z, 0.05), (x + 0.03, 1.86, z + 0.015, 0.06), (x - 0.02, 1.76, z - 0.05, 0.035)], 0.02)
@@ -140,6 +131,7 @@ def block(nm):
         edge = np.sqrt((q[..., 0] * 0.8) ** 2 + q[..., 1] ** 2 + (1.3 * np.minimum(q[..., 2], 0)) ** 2) + 0.12 * kit._smooth_noise(P.reshape(-1, 3), 0.1, 65).reshape(P.shape[:3])
         s.plate[sl] = np.where((edge < 1.62) | ((q[..., 1] < -0.9) & (np.abs(q[..., 0]) < 1.1 - 0.25 * (q[..., 1] + 0.9)) & (q[..., 2] > -0.3)), 0, s.plate[sl])
     weather(s)
+    drop_crumbs(s)
     return s
 
 
@@ -147,7 +139,7 @@ def core():
     """The flesh: a heavy trunk that swells round each eye and squeezes between the blocks, with sinews gripping the stone."""
     s = Sculpt(0.0135, (-0.85, -0.06, -0.85), (0.85, 2.35, 0.85), bones=('Core',))
     B = 'Core'
-    s.limb(B, [(0, -0.1, 0, 0.5), (0.0, 0.3, 0.0, 0.38), (-0.03, 0.75, 0.02, 0.32), (0.02, 1.1, 0.0, 0.27), (-0.03, 1.5, 0.0, 0.24),
+    s.limb(B, [(0, -0.1, 0, 0.4), (0.0, 0.3, 0.0, 0.29), (-0.03, 0.75, 0.02, 0.23), (0.02, 1.1, 0.0, 0.2), (-0.03, 1.5, 0.0, 0.17),
                (0.0, 1.75, 0.0, 0.23), (0, 1.98, 0, 0.24)], 0.08)         # ends inside the top block, closed: the death bares it
     # roots spreading at the foot, between the stones
     for i in range(9):
@@ -156,15 +148,15 @@ def core():
         s.limb(B, [(*(d * 0.32 + (0, 0.42, 0)), 0.09), (*(d * 0.52 + (0, 0.17, 0)), 0.075), (*(d * 0.74 + (0, 0.02, 0)), 0.045)], 0.035)
     # ropes of sinew winding up the trunk, all the way round
     rng = np.random.default_rng(12)
-    for i in range(15):
-        a0, y0 = i * math.tau / 15 + rng.uniform(-0.15, 0.15), rng.uniform(0.15, 0.4)
+    for i in range(24):
+        a0, y0 = i * math.tau / 24 + rng.uniform(-0.15, 0.15), rng.uniform(0.15, 0.4)
         turn, y1 = rng.uniform(-0.9, 0.9), rng.uniform(1.5, 1.95)
         pts = []
         for t in np.linspace(0, 1, 13):
             y = y0 + (y1 - y0) * t
-            r = np.interp(y, [0, 0.3, 0.75, 1.1, 1.5, 1.95], [0.5, 0.385, 0.325, 0.28, 0.25, 0.27])
+            r = np.interp(y, [0, 0.3, 0.75, 1.1, 1.5, 1.95], [0.42, 0.31, 0.25, 0.22, 0.2, 0.24])
             a = a0 + turn * t + 0.16 * math.sin(t * 9 + i)
-            pts.append((math.sin(a) * r, y, math.cos(a) * r, rng.uniform(0.028, 0.05)))
+            pts.append((math.sin(a) * r, y, math.cos(a) * r, rng.uniform(0.014, 0.034)))
         s.limb(B, pts, 0.018)
     # fingers of flesh that hold each block: over its nearest edges, thinning to nothing on its faces
     for nm in GRIPPED:
@@ -176,7 +168,7 @@ def core():
             for v in (-0.62, -0.1, 0.42):
                 y = c[1] + (v + g.uniform(-0.12, 0.12)) * size[1] / 2
                 p = []
-                for out, w, th in ((0.75, 0.55, 0.055), (0.25, 0.98, 0.045), (-0.2, 1.05, 0.034), (-0.62, 1.03, 0.014)):
+                for out, w, th in ((0.75, 0.5, 0.03), (0.4, 0.98, 0.02), (0.22, 1.06, 0.034), (0.0, 1.05, 0.019), (-0.2, 1.07, 0.03), (-0.42, 1.05, 0.016), (-0.7, 1.02, 0.007)):
                     q = c + inward * out * size[2] / 2 + side * sd * w * max(size[0], size[2]) / 2 * 1.04
                     p.append((q[0], y + g.uniform(-0.03, 0.03) - 0.05 * (0.75 - out), q[2], th))
                 s.limb(B, p, 0.018)
@@ -194,6 +186,7 @@ def core():
     for nm in ('Eye1', 'Eye2', 'Eye3', 'Eye4'):
         eye_folds(s, B, nm)
     weather(s)
+    drop_crumbs(s)
     return s
 
 
@@ -221,22 +214,23 @@ def rubble():
 
 
 # ===================================================================== the eyes
-def eye_tex(n=48):
-    """The concept's eye, looked at along +z: a big black pupil in a crimson iris, its lower rim burning, dark at the edge."""
+def eye_tex(n=64):
+    """A real eye, looked at along +z: bloodshot, its white yellowed, a small hot iris round a pin of a pupil."""
     y, x = np.mgrid[0:n, 0:n]
     u, v = (x - (n - 1) / 2) / (n / 2), (y - (n - 1) / 2) / (n / 2)
     rad, ang = np.hypot(u, v), np.arctan2(v, u)
     rng = np.random.default_rng(4)
-    ramp = np.array(hexs('0a0204', '2a060a', '5a0c10', '8e1418', 'c22420', 'ea3e28', 'ff6a3c', 'ffa566'))
-    ray = 0.55 * np.sin(ang * 17 + 2 * np.sin(ang * 5)) + rng.normal(0, 0.45, rad.shape)
-    low = np.clip((v + 0.12) / 0.55, 0, 1)                             # light pooled in the lower half
-    val = 2.5 + 3.3 * low - 1.5 * np.clip(-v / 0.4, 0, 1) + ray - np.clip((rad - 0.52) / 0.2, 0, 1) * 4.2
-    val += np.clip(1 - np.abs(rad - 0.32) / 0.07, 0, 1) * 1.1               # a hot ring round the pupil
-    img = ramp[np.clip(np.round(val), 0, 6).astype(int)]
-    img[rad < 0.27] = (6, 1, 3)
-    veins = (rad > 0.72) & (np.sin(ang * 11 + 5 * rad) > 0.86)
-    img[veins] = (122, 20, 22)
-    img[(np.hypot(u + 0.17, v + 0.2) < 0.05)] = (255, 190, 160)          # a wet glint
+    white = np.array(hexs('6e5c42', '5c4632', '482c22', '321615', '1c090a'))
+    val = np.clip((rad - 0.34) / 0.13 + rng.normal(0, 0.25, rad.shape), 0, 4).astype(int)
+    img = white[val].astype(float)
+    vein = np.abs(np.sin(ang * 8 + 1.8 * np.sin(rad * 17) + 0.6 * np.sin(ang * 3))) < 0.13 + 0.3 * np.clip(rad - 0.5, 0, 1)
+    img[vein & (rad > 0.34)] = (122, 18, 16)
+    iris = np.array(hexs('3a0806', '7a140c', 'c02c14', 'f0582a', 'ff9a50'))
+    k = np.clip(np.round(4.2 - np.abs(rad - 0.17) / 0.035 + 0.8 * np.sin(ang * 15) + rng.normal(0, 0.3, rad.shape)), 0, 4).astype(int)
+    img[rad < 0.3] = iris[k][rad < 0.3]
+    img[(rad > 0.27) & (rad < 0.31)] = (24, 5, 5)
+    img[rad < 0.095] = (3, 1, 2)
+    img[np.hypot(u + 0.2, v + 0.22) < 0.04] = (220, 190, 160)
     return Image.fromarray(img.astype(np.uint8)).convert('RGBA')
 
 
@@ -344,7 +338,7 @@ def pool(mat):
 
 
 # ===================================================================== surface
-CRACK_CELL = 0.27                       # metres between cracks: the concept's blocks have broad calm faces
+CRACK_CELL = 0.2                        # metres between cracks
 
 
 def cracks(p):
@@ -364,19 +358,9 @@ def cracks(p):
 
 
 def wrinkles(p):
-    """Creases of the flesh (0..1): almond rings round every eye, closing up toward it, and long strands up the trunk between."""
-    out, near = np.zeros(len(p)), np.zeros(len(p))
-    for nm, (c, r, (yaw, up), _, _) in EYES.items():
-        q = (p - np.array(c)) @ rot(yaw, up) / r
-        f = np.hypot(q[:, 0] * 0.74, q[:, 1] * np.where(q[:, 1] > 0, 1.0, 1.12)) + 0.05 * kit._smooth_noise(p, 0.09, 61)
-        on = np.clip((2.35 - f) / 0.5, 0, 1) * (q[:, 2] > -0.75) * (f > 1.02)
-        ph = np.abs((f - 1.02) / 0.235 % 1.0 - 0.5) * 2                                # 1 at a crease
-        c_ = np.clip((ph - 0.62) / 0.38, 0, 1) * np.clip(0.75 + 0.6 * kit._smooth_noise(p, 0.12, 62), 0, 1)
-        out = np.maximum(out, on * c_)
-        near = np.maximum(near, on)
-    a = np.arctan2(p[:, 0], p[:, 2]) * 11 + 1.3 * kit._smooth_noise(p * (1, 0.35, 1), 0.12, 63) + p[:, 1] * 3
-    strand = np.clip((np.abs(np.sin(a)) - 0.8) / 0.2, 0, 1)
-    return np.maximum(out, 0.7 * strand * (1 - near))
+    """Creases of the flesh (0..1): long strands of muscle up the trunk, all the way round."""
+    a = np.arctan2(p[:, 0], p[:, 2]) * 17 + 1.6 * kit._smooth_noise(p * (1, 0.35, 1), 0.12, 63) + p[:, 1] * 4
+    return 0.95 * np.clip((np.abs(np.sin(a)) - 0.62) / 0.38, 0, 1)
 
 
 def weather(s):
@@ -392,11 +376,26 @@ def weather(s):
     s.acc[near] -= (0.017 * c + 0.007 * dent).astype(np.float32)
 
 
+def bloodied(p, flesh):
+    """Where old blood has soaked in: running down below each eye, and round the foot."""
+    stain = kit._smooth_noise(p * (1, 0.28, 1), 0.09, 91) + 0.4 * kit._smooth_noise(p, 0.03, 92)
+    below = [(np.clip(1 - np.abs(p[:, 0] - x) / 0.3, 0, 1), y - p[:, 1]) for nm, ((x, y, _), *_) in EYES.items() if nm != 'Eye4']
+    near = np.max([k * np.clip(d / 0.1, 0, 1) * np.clip(1 - d / 0.95, 0, 1) * (p[:, 2] > 0) for k, d in below], 0)
+    return stain + 2.4 * near + 0.9 * np.clip((0.5 - p[:, 1]) / 0.5, 0, 1) > (3.2 if flesh else 1.75)
+
+
+def drop_crumbs(s):
+    """Only what hangs together stays: a strand that reaches past what it grips leaves crumbs floating in the air."""
+    lump, n = ndimage.label(s.acc > 0)
+    size = np.bincount(lump.ravel())[1:]
+    s.acc[(lump > 0) & (lump != 1 + size.argmax())] = -s.vox
+
+
 def paint(s, where, flesh):
     side = where.shape[0]
     has = ~np.isnan(where[..., 0])
     p = where[has].astype(float)
-    n = s.normal(p, 1.6 * s.vox)
+    n = s.normal(p, (1.6 if flesh else 1.0) * s.vox)                         # stone's sharp, so an edge stays an edge
     fine = ndimage.gaussian_filter(s.acc, 0.8)
     small = ndimage.gaussian_filter(fine, 2.2) - fine
     broad = ndimage.gaussian_filter((s.acc > 0).astype(np.float32), 6.0)
@@ -412,19 +411,32 @@ def paint(s, where, flesh):
     walled = np.clip((shut - 0.34) / 0.22, 0, 1)
     c, tone = cracks(p)
     pit = np.clip(kit._smooth_noise(p, 0.05, 5) - 1.75, 0, 0.5) * 2
-    sv = 4.35 + 2.9 * light + 0.7 * back + 0.9 * (tone - 0.5) - 0.75 * cre - 2.2 * walled - 3.8 * c - 2.2 * pit + 0.35 * blot + 0.12 * grain
+    worn = np.clip((0.33 - shut) / 0.1, 0, 1) * (kit._smooth_noise(p, 0.05, 71) > -0.4)                        # edges rubbed pale
+    beds = (np.sin(p[:, 1] * 55 + 1.4 * kit._smooth_noise(p, 0.2, 72)) > 0.7) & (kit._smooth_noise(p, 0.13, 73) > -0.2)
+    sv = 3.9 + 3.7 * light + 2.0 * worn - 0.8 * beds + 0.7 * back + 0.9 * (tone - 0.5) - 0.75 * cre - 2.2 * walled - 3.8 * c - 2.2 * pit + 0.35 * blot + 0.12 * grain
     fv = 2.95 + 2.7 * light + 0.7 * back - 1.1 * cre - 2.6 * walled - 2.7 * wrinkles(p) + 0.35 * blot + 0.15 * grain
     out = np.where(stone[:, None], np.array(STONE)[np.clip(np.round(sv), 0, len(STONE) - 1).astype(int)],
                    np.array(FLESH)[np.clip(np.round(fv), 0, len(FLESH) - 1).astype(int)])
+    out = np.where(bloodied(p, flesh)[:, None], out * (0.5, 0.16, 0.15) + (12, 1, 1), out)
     img = np.zeros((side, side, 3), np.uint8)
-    img[has] = out
+    img[has] = np.clip(out, 0, 255).astype(np.uint8)
     idx = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True)
     return Image.fromarray(img[idx[0], idx[1]])
 
 
 def painted(s, name, tris, outline, flesh=False, density=72):
-    v, f, uv = kit.thin_and_unwrap(*kit.skin(s), tris=tris)
-    side, where = kit.texels(v, f, uv, density)
-    m = Mesh(name, outline, smooth=True)
+    """The sculpt as a painted Mesh. Stone keeps the edges its planes made: hardly smoothed, and each facet lit flat."""
+    skin = kit.skin(s) if flesh else kit.skin(s, 0.25)
+    v, f, uv = kit.thin_and_unwrap(*skin, tris=tris)
+    side, where = kit.texels(v, f, uv, density if flesh else 88)
+    m = Mesh(name, outline, smooth=flesh)
     m.groups[Material(name.lower() + '_skin', paint(s, where, flesh), rough=0.9)] = [list(v[f].reshape(-1, 3)), list(uv.reshape(-1, 2))]
     return m, v, f
+
+
+# ===================================================================== what sentry_rig colours itself
+EYE_GLOW = (0.6, 0.36, 0.28)
+BLOOD, BLOOD_GLOW = ('#4c0b0c', '#3a0709', '#64100f'), None                       # dried
+INSIDE = ('#5a5044', '#6e6252', '#3c342d', '#4a1512')                             # a broken block's heart
+POOL = ('#2a0608', '#38090a', '#1a0406', '#4a0d0d')
+TRIS = dict(Core=13000, Rubble=8000, BlockTop=7600, Block=3000)
