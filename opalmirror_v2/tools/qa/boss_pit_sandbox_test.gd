@@ -1,6 +1,6 @@
 extends SceneTree
-## The sandbox's boss pit (F1 World: Boss pit; Dungeon.sandbox_boss_pit): every new-generator sandbox floor ends in
-## the fighting pit, empty; "Fight <boss> in the pit" stands you on its floor with the boss in the middle, which
+## The sandbox's boss pit (F1 Enemies: a boss, "In the boss pit"; Dungeon.sandbox_boss_pit): every new-generator sandbox floor ends in
+## the fighting pit, empty; the button stands you on its floor with the boss in the middle, which
 ## wakes; and from the old test hub (no pit) the button reloads as a new-generator sandbox and goes there.
 ## Usage: godot --headless --path . -s tools/qa/boss_pit_sandbox_test.gd
 var _f := 0

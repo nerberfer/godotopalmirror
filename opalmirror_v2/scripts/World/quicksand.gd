@@ -37,13 +37,13 @@ void vertex() {
 void fragment() {
 	float r = length(at);
 	float a = atan(at.y, at.x);
-	// arms of sand winding in to the middle, faster the closer they are
+	// wet and dark next to the dry floor, so it reads as a place not to step; arms of sand winding in to the middle, faster the closer they are
 	float arm = sin(a * 4.0 + log(r + 0.08) * 7.0 + spin);
 	float fine = sin(a * 9.0 + log(r + 0.08) * 15.0 + spin * 1.6);
 	float in_ = 1.0 - smoothstep(0.62, 0.85, r);
 	float g = texture(grain, wpos.xz * 3.0).r;
-	float lit = mix(1.0, 0.46 + 0.32 * smoothstep(0.0, 0.7, r) + 0.13 * arm + 0.06 * fine, in_);
-	lit = mix(lit, 0.2, (1.0 - smoothstep(0.03, 0.2, r)) * in_);
+	float lit = mix(1.0, 0.2 + 0.3 * smoothstep(0.0, 0.7, r) + 0.12 * arm + 0.05 * fine, in_);
+	lit = mix(lit, 0.03, (1.0 - smoothstep(0.08, 0.3, r)) * in_);
 	ALBEDO = dust * floor(lit * 9.0 + g * 0.9) / 9.0;
 	float edge = 0.98 + 0.05 * sin(a * 5.0) + 0.04 * sin(a * 11.0 + 2.0);
 	ALPHA = (1.0 - smoothstep(edge * 0.82 * open, edge * open + 0.001, r)) + (g - 0.5) * 0.6;

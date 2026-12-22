@@ -1368,12 +1368,14 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		_spawn_batch.clear()
 	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
 	_spawn_batch.append(spot)
-	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["opalbuster" if kind == "dummy" else kind]
+	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["sentry" if kind == "dummy" else kind]
 	var e: Enemy = scene.instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if kind == "dummy":
+		e.walk_speed = 1.5                 # a Sentry is rooted: let it be knocked about and slide back
+		e.knockback_resist = 0.0
 		e.make_dummy()
 	if not traits.is_empty():
 		e.make_elite(traits)
@@ -2265,7 +2267,7 @@ func _pick_ruin_enemy() -> String:
 ## Frames per second in the corner, so performance can be checked on real machines.
 func _fps_readout() -> void:
 	var cl := CanvasLayer.new()
-	cl.layer = 20
+	cl.layer = 12                                  # (under the F1 menu, 13)
 	var lb := Label.new()
 	lb.position = Vector2(4, 250)
 	lb.add_theme_font_size_override("font_size", Game.FONT_SMALL)

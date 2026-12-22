@@ -1,6 +1,6 @@
 class_name ComboGroove
 extends Node
-## The combo beat (Drayton, Dec 18 2026; a trial: Game.combo_groove, F1 Style tab, turns it off).
+## The combo beat (Drayton, Dec 18 2026; a trial: Game.combo_groove, F1 Player tab: Music, turns it off).
 ## The music bed has no drums or pulse of its own (audio/music/dungeon_bed.ogg, G Phrygian, made by
 ## tools/audio/make_groove.py); a melee string plays the beat over it.
 ##   - the beat runs on its own clock (Drayton, Dec 18 2026: with every kick fired by a swing, the
