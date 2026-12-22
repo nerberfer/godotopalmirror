@@ -25,28 +25,36 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
-// The two nearest of a scatter of points: a pane's shards.
-vec2 cells(vec2 p) {
+// How far it is to the nearest border between a pane's shards (cells round a scatter of points). The difference of
+// the two distances alone fills whole patches where two points lie close together.
+float shard_edge(vec2 p) {
 	vec2 g = floor(p);
 	float a = 9.0;
 	float b = 9.0;
+	vec2 pa = p;
+	vec2 pb = p;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 o = g + vec2(float(x), float(y));
-			float d = length(o + vec2(hash(o), hash(o + 17.3)) - p);
+			vec2 c = o + vec2(hash(o), hash(o + 17.3));
+			float d = length(c - p);
 			if (d < a) {
 				b = a;
+				pb = pa;
 				a = d;
+				pa = c;
 			} else if (d < b) {
 				b = d;
+				pb = c;
 			}
 		}
 	}
-	return vec2(a, b);
+	return (b * b - a * a) / max(2.0 * length(pb - pa), 0.001);
 }
 
 void fragment() {
-	vec2 at = (floor(vec2(UV.x, UV.y * tall) / 0.04) + 0.5) * 0.04;
+	float px = mix(0.02, 0.04, body);          // the net's cracks are as fine as its threads
+	vec2 at = (floor(vec2(UV.x, UV.y * tall) / px) + 0.5) * px;
 	float t = floor(TIME * 15.0) / 15.0;
 	float dx = at.x - you;
 	float up = at.y / tall;
@@ -71,10 +79,9 @@ void fragment() {
 	float far = length(q0);
 	float reach = 1.25 * near;
 	if (near > 0.0 && far < reach + 0.3) {
-		vec2 cell = cells(vec2(s, at.y) * 2.6);
 		float ang = atan(q0.y, q0.x) + 0.35 * noise(at * 3.0);
 		float spoke = abs(fract(ang / 6.2832 * 7.0) - 0.5) * 6.2832 / 7.0 * far;      // metres from the nearest ray
-		float crack = max(step(cell.y - cell.x, 0.10), step(0.5 * 6.2832 / 7.0 * far - spoke, 0.045));
+		float crack = max(step(shard_edge(vec2(s, at.y) * 2.6), mix(0.03, 0.06, body)), body * step(0.5 * 6.2832 / 7.0 * far - spoke, 0.045));
 		float in_reach = step(far + 0.35 * noise(at * 5.0), reach);
 		float heart = (1.0 - smoothstep(0.0, 0.55, far)) * near;
 		c = mix(c, opal * 0.55, 0.55 * in_reach * near);
