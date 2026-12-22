@@ -5,7 +5,8 @@ extends SceneTree
 ##   rarity:  silver at least Uncommon, gold at least Rare, opal gold has a legendary, opal silver an epic
 ##   kinds:   the items on offer are different kinds
 ##   boots:   the first floor chest of a run offers boots
-##   screen:  opening pauses and shows every option; backing out keeps the offer; a key and Enter take one
+##   screen:  opening pauses and shows every option; Esc and B don't close it; a key and Enter take one
+##   look:    the inventory and the skill tree open over it, by key and button, and close back to the same option
 ##   equip:   the item is worn and the old one goes to the bag, or to the floor if the bag is full
 ##   pad:     A on an option goes to the Take button, and A there takes it
 ##   xp, draught: they bank XP, fill the flask, or heal when it is full; no use for one, it can't be taken
@@ -85,6 +86,19 @@ func _rolls() -> void:
 		_check("%s offers %d items, XP and a draught" % [kind, KINDS[kind]], why == "", why)
 
 
+func _press(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	_hud._unhandled_input(ev)
+
+
+## The choice is up again, on option `sel`, with the game paused and nothing over it.
+func _back(scr, sel: int) -> bool:
+	return paused and scr.visible and not scr.aside and scr._sel == sel and _hud._menu_open \
+			and not _hud._inventory.visible and not _hud._skill_panel.visible and not _c.opened
+
+
 func _key(code: Key) -> void:
 	for on in [true, false]:
 		var k := InputEventKey.new()
@@ -119,13 +133,40 @@ func _process(_d: float) -> bool:
 			_key(KEY_2)
 			_wait = 3
 		4:
+			_check("the longest header keeps the screen's width", scr._root.size.x <= scr.SIZE.x, "%d" % scr._root.size.x)
 			_check("the 2 key picks the second option", scr._sel == 1)
-			var had: Array = _c.options
-			scr.close()
-			_check("backing out unpauses and keeps the offer", not paused and not _c.opened and _c.options == had)
-			_hud.show_chest(_c)
-			scr._tw.custom_step(2.0)
-			_check("the reforges come once", _g.reforge_charges == 3)
+			var had: Array = _c.options.duplicate()
+			_press("quit")
+			_check("Esc and B don't close it", _back(scr, 1))
+			for how in ["inventory", "quit"]:
+				_press("inventory")
+				var bag: bool = _hud._inventory.visible and not scr.visible and paused
+				_press(how)
+				_check("the inventory opens over it and closes back to it (%s)" % how, bag and _back(scr, 1))
+			for how in ["skills", "quit", "button"]:
+				_press("skills")
+				var tree: bool = _hud._skill_panel.visible and not scr.visible and paused
+				if how == "button":
+					_hud._skill_panel.close.pressed.emit()
+				else:
+					_press(how)
+				_check("so does the skill tree (%s)" % how, tree and _back(scr, 1))
+			scr.tree.pressed.emit()
+			_hud._skill_panel.gear.pressed.emit()
+			var both: bool = _hud._skill_panel.visible and _hud._inventory.visible
+			_press("quit")
+			both = both and _hud._skill_panel.visible and not scr.visible and paused
+			_press("quit")
+			_check("the inventory from that tree closes to the tree, then the chest", both and _back(scr, 1))
+			# what you change in there shows when you're back
+			scr.gear.pressed.emit()
+			var into: String = _g.slot_for(_c.options[1].item)
+			var worn = _g.equipped.get(into)
+			_g.equipped[into] = load("res://scripts/Items/item_db.gd").make_item(_c.options[1].item.kind, _c.options[1].item.type, 0, 1)
+			_press("inventory")
+			_check("the comparison follows a change of gear", _back(scr, 1) and is_same(scr._old_slot.item, _g.equipped[into]))
+			_g.equipped[into] = worn
+			_check("the offer and the reforges stay as they were", _c.options == had and _g.reforge_charges == 3)
 			_wait = 3
 		5:
 			_key(KEY_1)
@@ -133,7 +174,7 @@ func _process(_d: float) -> bool:
 			_wait = 3
 		6:
 			var it: Dictionary = _c.options[0].item
-			_check("Enter takes and equips it", _c.opened and _g.equipped.values().has(it) and not scr.visible and not paused, it.kind)
+			_check("Enter takes and equips it", _c.opened and _g.equipped.values().has(it) and not scr.visible and not paused and not _hud._menu_open, it.kind)
 			# a full bag: what it replaces lies on the floor
 			var c2 = _chest("gold")
 			c2.open_lid()
@@ -183,6 +224,13 @@ func _process(_d: float) -> bool:
 			_wait = 4
 		8:
 			_check("down previews the next one", _g.pad._sel_ctrl == scr._rows[1] and scr._sel == 1, "sel %d" % scr._sel)
+			_g.pad._dpad(Vector2.UP)
+			_g.pad._dpad(Vector2.UP)
+			var top = _g.pad._sel_ctrl
+			_g.pad._dpad(Vector2.RIGHT)
+			_check("up from the options reaches the inventory button, and right of it the skill tree's", top == scr.gear and _g.pad._sel_ctrl == scr.tree, str(top))
+			_check("the screen keeps its width", scr._root.size.x <= scr.SIZE.x, "%d" % scr._root.size.x)
+			_g.pad.select_control(scr._rows[1])
 			scr._rows[1].pressed.emit()
 			_wait = 4
 		9:

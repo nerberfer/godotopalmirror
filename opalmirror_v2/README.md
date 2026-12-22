@@ -220,8 +220,8 @@ doesn't help, and a dash's brief invulnerability only covers attacks you can das
   Meteor Drop with a bigger shockwave.
 - **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
   Slide: hamstring (slows). Air: two-turn cyclone.
-- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault
-  (launches you up and forward). Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
+- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: low stab
+  at the legs. Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
 - **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
   enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
 All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
