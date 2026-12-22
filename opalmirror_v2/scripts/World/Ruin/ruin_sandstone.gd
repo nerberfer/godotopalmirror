@@ -21,6 +21,7 @@ const HANG_HIGH := 5.1
 const HANG_RING := 5.0          # over a platform, where its four chains come together
 const SIGNS := ["opal", "sun", "eye", "dunes", "scarab", "worm", "mirror", "gate", "blade", "moon", "jar", "sentry"]
 const EMBLEMS := ["queen", "eye", "mirror", "worm"]
+const SIGN_ROOMS := ["obelisk"]  # the rooms with signs on their walls (Drayton, Dec 22 2026: no others "for now")
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
 const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
@@ -423,7 +424,7 @@ static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw:
 		var mid: Vector3 = at.call(MID + sin(a) * (rad + RING * 0.5), cy + cos(a) * (rad + RING * 0.5), 0.0)
 		var stone := Vector3(hw * 2.0 + w.randf_range(0.1, 0.22), RING, 2.0 * rad * half / 9.0 * 1.1)
 		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(turn, mid), stone))
-		if k % 2 == 0:                                       # a small sign on every other one
+		if k % 2 == 0 and SIGN_ROOMS.has("crossing"):        # a small sign on every other one
 			for sd: float in [-1.0, 1.0]:
 				b.rune(mid + x * sd * stone.x * 0.5, x * sd, turn.y, 0.27, "rune_" + String(SIGNS[(k * 5 + int(sd) + 1) % SIGNS.size()]))
 	# both walls, from the stair to the break, with the arch cut out of them
@@ -483,12 +484,11 @@ static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw:
 
 # ---------------- carved signs ----------------
 
-## The obelisk's signs, small and worn, here and there in every Sandstone room that isn't a cave (Drayton, Dec 22 2026:
-## "working these runes more into the other rooms as well though in a subtle way"): a column of three beside some
-## doorways, and in Sandstone's own rooms a line on some of the walls and a few on what stands in them. Its own chance,
-## so floors keep their layout.
+## The obelisk's signs, small and worn, on the walls of the rooms in SIGN_ROOMS: a column of three beside some doorways,
+## and in Sandstone's own rooms a line on some of the walls and a few on what stands in them. Its own chance, so floors
+## keep their layout.
 static func carve_signs(b: RuinBuilder, s: Dictionary) -> void:
-	if s.kind == "cavern":
+	if not SIGN_ROOMS.has(s.kind):
 		return
 	var w := RandomNumberGenerator.new()
 	w.seed = hash([b.g.rng.seed, b._group, "signs"])
