@@ -14,12 +14,11 @@ from glb_kit import Anim, Material, Mesh, Node, Rx, Ry, Rz, T, mat_to_quat, pain
 JOINTS = {'J1': 0.25, 'J2': 0.93, 'J3': 1.35, 'J4': 1.8}                       # name -> the height it turns at
 CARRY = {'J1': ('Eye3', 'BlockLow', 'BlockHeel'), 'J2': ('Eye2', 'Eye4', 'BlockLeft', 'BlockRight'),
          'J3': ('Eye1', 'BlockBack'), 'J4': ('BlockTop', 'Eye0')}
-TRIS = dict(Core=13000, Rubble=6000, BlockTop=4500)
 
 
 def _part(nm):
     s = sb.core() if nm == 'Core' else sb.rubble() if nm == 'Rubble' else sb.block(nm)
-    m, v, f = sb.painted(s, nm, TRIS.get(nm, 1800), 0.0, nm == 'Core')
+    m, v, f = sb.painted(s, nm, sb.TRIS.get(nm, sb.TRIS['Block']), 0.0, nm == 'Core')
     return nm, m, s
 
 
@@ -52,7 +51,7 @@ def bits(nm, mesh, inside):
         if len(own) < 6:
             continue
         c = mid[near == b].mean(0) * 0.8
-        m = Mesh(f'Bit{nm[5:]}{b}', smooth=True)
+        m = Mesh(f'Bit{nm[5:]}{b}', smooth=mesh.smooth)
         edges = {}
         for mat, k in own:
             g = mesh.groups[mat]
@@ -89,12 +88,12 @@ def bind(pos):
 def build():
     with ProcessPoolExecutor(4) as ex:
         parts = {n: (m, s) for n, m, s in ex.map(_part, ['Core', 'Rubble', *sb.BLOCKS])}
-    eye = Material('sentry_eye', sb.eye_tex(), rough=0.7, emissive=(1.0, 0.38, 0.26), emissive_tex=True)
+    eye = Material('sentry_eye', sb.eye_tex(), rough=0.7, emissive=sb.EYE_GLOW, emissive_tex=True)
     lidm = Material('sentry_lid', sb.lid_tex(), rough=0.6, double=True)
-    blood = Material('sentry_blood', to_img(paint_noise(8, 8, ['#c4221c', '#b01a1a', '#d8301f'], [60, 25, 15], 5, cluster=2)),
-                     rough=0.15, emissive=(0.16, 0.16, 0.16), emissive_tex=True)
-    poolm = Material('sentry_pool', to_img(paint_noise(32, 32, ['#5a1218', '#7a1a1c', '#3a0c14', '#9a2622'], [42, 28, 20, 10], 52, cluster=2)), rough=0.25)
-    inside = Material('sentry_inside', to_img(paint_noise(24, 24, ['#5c3c46', '#74494c', '#40283a', '#8e2c2a'], [42, 28, 20, 10], 77, cluster=2)), rough=0.9)
+    blood = Material('sentry_blood', to_img(paint_noise(8, 8, list(sb.BLOOD), [60, 25, 15], 5, cluster=2)),
+                     rough=0.15, emissive=sb.BLOOD_GLOW, emissive_tex=sb.BLOOD_GLOW is not None)
+    poolm = Material('sentry_pool', to_img(paint_noise(32, 32, list(sb.POOL), [42, 28, 20, 10], 52, cluster=2)), rough=0.25)
+    inside = Material('sentry_inside', to_img(paint_noise(24, 24, list(sb.INSIDE), [42, 28, 20, 10], 77, cluster=2)), rough=0.9)
     root = Node('SandSentry')
     root.add(Node('Rubble', parts['Rubble'][0]), Node('Pool', sb.pool(poolm)))
     core = root.add(Node('Core'))
@@ -131,6 +130,15 @@ def build():
     return root
 
 
+def shut_by(nm):
+    """How far an eye's upper and lower lid turn (degrees) to meet: the wider it stands open, the further."""
+    a, b = sb.EYES[nm][4]
+    return 0.72 * (a + b), 0.28 * (a + b)
+
+
+SHUT = {nm[-1]: shut_by(nm) for nm in sb.EYES}
+
+
 def bump(t, at, half):
     """0 to 1 and back round `at`."""
     x = abs(t - at) / half
@@ -153,15 +161,14 @@ def idle(t):                       # 6 s: it breathes, turns its storeys against
                 yaw, pitch = y0 + (y1 - y0) * k, p0 + (p1 - p0) * k
         shut = max(bump(t, b, 0.14) for b in bs)
         out['Eye' + i] = {'r': (pitch, yaw, 0)}
-        out['LidU' + i] = {'r': (34 * shut, 0, 0)}
-        out['LidL' + i] = {'r': (-14 * shut, 0, 0)}
+        lids(out, i, shut)
     return out
 
 
 # ---------------------------------------------------------------- attacks: a few key poses, each part a little late
 
 LAG = {'J1': 0.0, 'J2': 0.025, 'J3': 0.05, 'J4': 0.075}        # s, foot first and the top block last
-STARE = {'U': -13.0, 'L': 11.0}                                # lids flung wide; 34 and -14 meet in a blink
+STARE = {'U': -13.0, 'L': 11.0}                                # lids flung wide
 
 
 def smooth(k):
@@ -189,7 +196,7 @@ def shudder(t, at, size, rate=11.0, fade=0.16):
 def lids(out, eyes, shut):
     """shut: 1 closed, 0 as at rest, -1 staring."""
     for i in eyes:
-        u, l = (34 * shut, -14 * shut) if shut > 0 else (-STARE['U'] * shut, -STARE['L'] * shut)
+        u, l = (SHUT[i][0] * shut, -SHUT[i][1] * shut) if shut > 0 else (-STARE['U'] * shut, -STARE['L'] * shut)
         out['LidU' + i], out['LidL' + i] = {'r': (u, 0, 0)}, {'r': (l, 0, 0)}
 
 

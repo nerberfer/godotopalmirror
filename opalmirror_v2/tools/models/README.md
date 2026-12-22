@@ -6,8 +6,8 @@ Not wired into the game yet; the sprites are still what spawns.
 - `glb_kit.py`: small toolkit that builds low-poly, flat-shaded, pixel-textured meshes in Python and writes .glb
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
-- `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
-- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_body`'s and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
+- `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes and colours in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
+- `sentry_boss_rig.py`: the Unblinking Sentry (the sandstone boss), the same tower with a crown and shoulders added to `sentry_boss_body`'s (the Sentry's look before Dec 22 2026, which the boss keeps for now) and `sentry_rig`'s tables, and its fight's clips. `python3 sentry_boss_rig.py [out.glb]`.
 - `scarab_body.py`, `scarab_rig.py`: the Scarab Swarmer in the game (Dec 21 2026). `python3 scarab_rig.py [out folder]`, 8 s, about 39,500
   triangles. Shell, head and belly are sculpted, the rest are rigid parts so its death can crumble it a piece at a time; only the belly
   and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
@@ -46,14 +46,14 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Toad Leaper (Grotto, floors 3-4)
 
-- `toad_body.py` (Dec 22 2026, the Mossback) sculpts him with `sculpt_kit.py`, the mouth open by `JAW_REST` 26 degrees so it can be
-  hollowed out (`mouth`), and paints him by `zones` (skin, moss, stone, pale belly). He is four sculpts (`PARTS`: trunk and head, arms,
+- `toad_body.py` (Dec 22 2026, the starved Mossback) sculpts him with `sculpt_kit.py`, the mouth open by `JAW_REST` 26 degrees so it can be
+  hollowed out (`mouth`), and paints him by `zones` (skin, moss, stone, pale belly, wounds, bone, eye sockets). He is four sculpts (`PARTS`: trunk and head, arms,
   thighs, shins), because folded limbs that touch in one skin web together when they part. `jaw_lip` gives the skin under the gap wholly
-  to the jaw, so the mouth shuts. Teeth, eyes, seven clumps of mushrooms and the moss tufts are laid on as separate meshes.
+  to the jaw, so the mouth can shut. Teeth, the one eye, five clumps of fungus stalks and the moss tufts are laid on as separate meshes.
 - `toad_rig.py` hangs it on 18 joints and writes `assets/models/enemies/toad_leaper.glb` (about 35 s). Clips are made of channels
   (`pose`): hands and feet are placed on the floor and the arms and legs solved to them. His belly rests on the floor, so `grounded`
   presses it flat as he sinks and lifts him only when it can't flatten more. `springy` lets the belly, the throat and each clump of
-  mushrooms lag and wobble. The game's moments: `tongue` and `hop_windup` 1.0 s, `swipe` 1.2 s, `die` bursts at 2.5 s.
+  stalks lag and wobble. The game's moments: `tongue` and `hop_windup` 1.0 s, `swipe` 1.2 s, `die` bursts at 2.5 s.
 - `clip_kit.py`: the key curves and contact shudder he and the Opalbuster share.
 - `toad_concepts.py` (Dec 22 2026): three still directions for reworking him (horned, moss, brood), low and wide like a real toad.
   `python3 toad_concepts.py OUT_DIR [--open]`, about 30 s. Not used by the game.
