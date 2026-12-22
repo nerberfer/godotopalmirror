@@ -156,6 +156,7 @@ func build() -> void:
 			"dune_bowl", "fallen_arches", "island", "obelisk", "crossing": RuinSandstone.build(self, s)
 			_: _chamber(s)
 		if String(theme.get("id", "")) == "sandstone":
+			RuinSandstone.hang_shared(self, s)
 			RuinSandstone.lone_arch(self, s)     # (a fallen arch to slide under, in the shared rooms too)
 		_doorways(s)
 		if String(theme.get("id", "")) == "sandstone":
@@ -1637,7 +1638,7 @@ func _great(s: Dictionary) -> void:
 		flights = [[-off + 3.6, 3.6], [off - 3.6, 3.6]]
 	else:
 		flights = [[0.0, 6.0]]
-	_terrace(c, ax, split, hl, W, th, flights, gal_sides, true)
+	_terrace(c, ax, split, hl, W, th, flights, gal_sides, true, s)
 	for side: float in gal_sides:
 		# (as ruined as the hall) a deck has fallen from the middle of a gallery: a running
 		# jump across the gap to the rest of it
@@ -1703,7 +1704,7 @@ func _great(s: Dictionary) -> void:
 ## terrace runs from `split` to `far` along it (distances from c), `th` up. Its face is the
 ## kit's retaining wall; balustrades line its edge, open where each stair arrives and where
 ## a side gallery joins (gal_sides: -1 / 1). flights: [[centre across, width], ...].
-func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: float, flights: Array, gal_sides: Array = [], breaks: bool = false) -> void:
+func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: float, flights: Array, gal_sides: Array = [], breaks: bool = false, hall: Dictionary = {}) -> void:
 	var fv := fa.cross(Vector3.UP)
 	var hw := W * 0.5
 	var at := func(u: float, v: float, h: float = 0.0) -> Vector3:
@@ -1733,6 +1734,7 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		if not ok.is_empty():
 			notch = ok[_wear.randi() % ok.size()]
 			nv = -n_tw * 4.2 * 0.5 + (notch + 0.5) * 4.2
+			hall["bite"] = nv
 			for i in 5:
 				back.append([split + _wear.randf_range(1.1, 2.0), nv + 2.1 - i * 1.05])
 	var poly := PackedVector2Array()
@@ -1852,7 +1854,10 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 			continue                                   # fallen from the edge: a real drop here
 		if (route >= 0 and absi(k - route) == 1) or (notch >= 0 and absf(v - nv) < 5.0):
 			_force_stage = 3                       # what's left either side of the fall
-		_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th)))
+		var rail := Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th))
+		if not hall.is_empty() and _hang_gate(hall, rail):
+			continue
+		_kit("balustrade", rail)
 	nospawn.append([Vector2(at.call(split + 0.6, 0).x, at.call(split + 0.6, 0).z), 0.0])
 
 
@@ -1917,6 +1922,15 @@ func _gallery(c: Vector3, fa: Vector3, side: float, hw: float, u0: float, u1: fl
 	_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), end + inward * 1.2 - fa * dirn * 0.2))
 	if n > 0:
 		_torch(c + fa * (u0 + u) * 0.5 + fv * side * hw, inward, th + TORCH_H)   # a light along the gallery
+
+
+## A length of railing where you'd jump to a hanging platform: left out, and put back if none gets hung
+## (RuinSandstone.hang_shared).
+func _hang_gate(s: Dictionary, rail: Transform3D) -> bool:
+	if String(theme.get("id", "")) != "sandstone" or not RuinSandstone.hang_gate(self, s, rail.origin):
+		return false
+	s.get_or_add("hang_rail", []).append(rail)
+	return true
 
 
 ## What came down with a gallery's deck: the deck broken in two below it, and stones.
@@ -2016,7 +2030,9 @@ func _chasm(s: Dictionary) -> void:
 				continue
 			if absf(v) > hw - 2.6 and ledges.has(signf(v)):
 				continue
-			_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v)))
+			var rail := Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v))
+			if not _hang_gate(s, rail):
+				_kit("balustrade", rail)
 	# torches along the side walls, over both floors and above the drop
 	for sd: float in [-1.0, 1.0]:
 		for u: float in [-hl + 4.0, -gh - 3.0, -gh * 0.5, 0.0, gh * 0.5, gh + 3.0, hl - 4.0]:
