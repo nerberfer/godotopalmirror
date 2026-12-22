@@ -1,8 +1,8 @@
 extends SceneTree
 ## Elder Burrower (burrower_boss.tscn, BurrowerBoss): every blow does its full damage. The hunt: that many leaps, GAP
-## apart, each got off by a dash or a jump, a pit of quicksand left by each but the last; a pit holds you and the
+## apart, each got off by a dash only, which costs no stamina, a pit of quicksand left by each but the last; a pit holds you and the
 ## Burrower comes for you with time to get away. Get off the last leap and it lies on its back, Exposed; let it hit you
-## and it doesn't. The Scythe is slid under when high and jumped when low, and hurts anyone standing in it; a slam sends
+## and it doesn't. The Scythe is slid under when high and jumped when low, and hurts anyone standing in it; four counters lay it on its back and a hit on you takes one back; a slam sends
 ## the round's number of waves. Keep out of its reach and it comes after you. It dies in either state.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_test.gd
 var _f := 0
@@ -11,6 +11,13 @@ var p = null
 var e = null
 var m = null
 var boss = null
+
+
+func _dash_test() -> void:
+	p.stamina = 1.0
+	_hunt(["dash", "dash", "dash", "dash", "dash"])
+	_check(p.stamina > 1.0, "dashes that dodge give their stamina back (%.1f)" % p.stamina)
+	_force("EnemyChase")
 
 
 func _check(ok: bool, what: String) -> void:
@@ -155,6 +162,26 @@ func _scythe_test() -> void:
 	_check(r[0] == 0.0 and r[1] == 0, "out of its reach nothing happens")
 
 
+func _notch_test() -> void:
+	_reset()
+	_force("EnemyChase")
+	boss._process(0.02)
+	for i in 3:
+		e.beat_hold(0.1, 1.0, true)                      # what a counter's hit calls
+		boss._process(0.6)
+	_check(boss.notch == 3 and _state() == "Hauled", "three counters: three notches (%d, %s)" % [boss.notch, _state()])
+	p.health_component.health -= 20.0
+	boss._process(1.1)
+	_check(boss.notch == 2, "a hit on you digs it back in one (%d)" % boss.notch)
+	_check(is_equal_approx(_hit(100.0), 100.0), "plain blows still do their full damage")
+	for i in 2:
+		e.beat_hold(0.1, 1.0, true)
+		boss._process(0.6)
+	_check(_state() == "Beach", "the fourth notch lays it on its back (%s)" % _state())
+	_force("EnemyChase")
+	boss._set_round(0)
+
+
 func _wave_test() -> void:
 	for n in [1, 2, 3]:
 		_reset(-7.0)
@@ -240,18 +267,19 @@ func _pits() -> Array:
 
 
 func _hunt_test() -> void:
-	var r := _hunt(["", "dash", "jump"])
-	_check(r.hurt == [true, false, false], "standing on the swell hurts, a dash or a jump gets you off it (%s)" % str(r.hurt))
-	_check(r.counter[1] == "dash" and r.counter[2] == "jump", "and either primes a counter")
+	_node("Hunt").leaps = 5
+	var r := _hunt(["", "dash", "jump", "slide", "dash"])
+	_check(r.hurt == [true, false, true, true, false], "only a dash gets you off a leap, not standing, a jump or a slide (%s)" % str(r.hurt))
+	_check(r.counter[1] == "dash" and r.counter[4] == "dash", "and it primes a counter")
 	_check(absf(r.at[1] - r.at[0] - 1.25) < 0.05 and absf(r.at[2] - r.at[1] - 1.25) < 0.05, "on a steady beat")
-	_check(r.pits == 2, "every leap but the last leaves a pit (%d)" % r.pits)
+	_check(r.pits == 4, "every leap but the last leaves a pit (%d)" % r.pits)
 	_check(r.end == "Beach", "get off the last leap and it goes over (%s)" % r.end)
 	_force("EnemyChase")
-	r = _hunt(["dash", "dash", ""])
-	_check(r.hurt[2] and r.end == "EnemyChase", "let the last one hit you and it doesn't")
+	r = _hunt(["dash", "dash", "dash", "dash", ""])
+	_check(r.hurt[4] and r.end == "EnemyChase", "let the last one hit you and it doesn't")
 	r = _hunt(["dash"], true)
 	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
-	r = _hunt(["dash", "dash", "dash"], false, true)
+	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, true)
 	_check(r.held > 0.0 and not r.early and is_equal_approx(r.hold_time, 1.1), "a pit that has formed holds you")
 	_check(r.bite > 1.5 and not r.hurt[1], "and half a second after it lets go there is time to get off the bite (%.2f s)" % r.bite)
 
@@ -287,20 +315,22 @@ func _physics_process(delta: float) -> bool:
 	if _f == 63:
 		_damage_test()
 		_scythe_test()
+		_notch_test()
 		_wave_test()
 	if _f == 66:
 		_hunt_test()
+		_dash_test()
 		_reset()
 		_force("Beach")
 	if _f == 66 + 60:
 		_check(e.exposed(), "on its back it is Exposed")
 		_check(is_equal_approx(_hit(100.0), 130.0), "and takes 1.3 times the damage")
 		_check(e.body_radius > 1.5, "the heap is what is hit")
-	if _f == 66 + int(60 * (1.3 + 6.0 + 0.3)):
+	if _f == 66 + int(60 * (1.3 + 5.0 + 0.3)):
 		_check(not e.exposed(), "it rights itself")
 	if _f > 500 and _f < 2000 and _state() == "Hunt" and _back == 0:
 		_back = _f
-		_check(boss.round_n == 1 and _node("SandWave").waves == 2 and _node("Hunt").leaps == 4, "a round on, and longer")
+		_check(boss.round_n == 1 and _node("SandWave").waves == 2 and _node("Hunt").leaps == 5, "a round on, and longer")
 	if _back > 0 and _f < 2000 and _state() == "EnemyChase":
 		_check(_node("Hunt")._n == 1, "it comes back up with one leap")
 		_check(e.collision_layer == 4 and e.collision_mask == 7 and not e.unstoppable and e.damage_taken_mult == 1.0 and e.body_radius < 1.0, "its body is as it was")

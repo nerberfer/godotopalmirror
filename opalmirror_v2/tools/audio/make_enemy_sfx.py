@@ -1206,6 +1206,15 @@ def elder_swing(length: float = 0.95) -> np.ndarray:
     return (1.6 * rush + 0.35 * _sweep(48 + 30 * pass_) * pass_) * _edges(t, length)
 
 
+def elder_hauled(length: float = 0.8) -> np.ndarray:
+    """Wrenched up out of the ground: a crack, a shriek that breaks, sand falling off it."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(84)
+    x = _maw(150 + 190 * np.exp(-((t - 0.12) / 0.12) ** 2) - 60 * t, rng, 0.5) * np.exp(-t * 4.2)
+    _smash(x, 0.0, 0.8, 120, rng)
+    return (x + 0.7 * _band(rng.standard_normal(t.size), 0.3, 0.05) * np.exp(-t * 5)) * _edges(t, length, 0.004)
+
+
 def elder_beach(length: float = 1.9) -> np.ndarray:
     """Dragged right out: a long failing shriek and the whole of it coming down at 0.75 s."""
     t = np.arange(int(SR * length)) / SR
@@ -1256,7 +1265,7 @@ def elder_death(length: float = 2.4) -> np.ndarray:
     return x * _edges(t, length, 0.01, 0.3)
 
 
-ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_beach", "elder_dive", "elder_rumble",
+ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_hauled", "elder_beach", "elder_dive", "elder_rumble",
          "elder_leap", "elder_death")
 
 
