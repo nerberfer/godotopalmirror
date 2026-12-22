@@ -7,8 +7,7 @@ class_name SunBall
 ##         or breaks, whatever you do. (It used to slow down and speed up to meet your swing, which crawled to 1 m/s in front of you:
 ##         "the ball part behaves really strangely", Drayton, Dec 22 2026. AbSunBall times the shove instead.) It follows your steps
 ##         until LOCK m from you, then flies straight: dash or slide out of it. It breaks on whatever is behind you.
-##         The first of a fight only rolls (`settle`): it slows down, comes to rest within your weapon's reach and smoulders there for
-##         FUSE s before it bursts, so that you find out by hitting it that it can be hit.
+##         While it can be struck its outline is gold, as an Exposed enemy's.
 ##   OUT   on its way to the beetle, untouchable, glowing hotter each time (`arrived`)
 ## A shot from a gun or a hook counts as a strike like any other hit.
 
@@ -24,9 +23,6 @@ const SAND := Color(0.95, 0.71, 0.38)
 const EMBER := Color(1.0, 0.55, 0.16)
 const LOCK := 1.7                 # m from you it stops following you
 const TOUCH := RADIUS + 0.4       # its middle this near you: it hits
-const ROLL_TIME := 1.5            # settle: s it rolls,
-const FUSE := 3.5                 # lies there,
-const BURST_NEAR := 3.4                # and hurts you this near when it bursts
 const HOT := Color(1.0, 0.77, 0.32)   # its outline while you can hit it: the gold of anything Exposed (BossBar.C_EXPOSED)
 const HOP := 0.45                 # how high it bounces on the way
 const RISE := 1.1                 # its middle over the floor as it reaches you
@@ -51,9 +47,6 @@ var _past_t := 0.0
 var _trail := 0.0
 var _r := 0.1
 var _gone := false
-var _settling := -1.0             # settle: s since it was sent
-var _beat := 0.0                  # till its next flare
-var _flare := 0.0
 var _hot_line: ShaderMaterial
 
 
@@ -163,14 +156,6 @@ func come(speed: float) -> void:
 	_line(true)
 
 
-## Sent rolling at you, to come to rest where your swing meets it.
-func settle() -> void:
-	come(1.0)
-	_way = way()
-	_settling = 0.0
-	strike_in = 99.0
-
-
 ## Gold outline while you can hit it, the usual black one else.
 func _line(hot: bool) -> void:
 	var o := _body.get_node_or_null(Outline.NODE_NAME) as MeshInstance3D
@@ -194,7 +179,6 @@ func leave(goal: Vector3, time: float) -> void:
 
 
 func _quiet() -> void:
-	_settling = -1.0
 	_line(false)
 	collision_layer = 0
 	strike_in = 99.0
@@ -245,39 +229,7 @@ func _step_to(goal: Vector3, delta: float) -> void:
 	roll(at - was)
 
 
-## Rolls to a stop, lies there flaring faster and faster, bursts.
-func _settle_step(delta: float) -> void:
-	_settling += delta
-	var u := minf(_settling / ROLL_TIME, 1.0)
-	var was := center()
-	var at := _start + _dir * _way * (1.0 - (1.0 - u) * (1.0 - u))
-	at.y = lerpf(_start.y, _floor_y() + RADIUS * 0.92, minf(u * 3.0, 1.0))
-	put(at)
-	_v = (at - was) / delta
-	roll(at - was)
-	_flare = maxf(_flare - delta * 3.0, 0.0)
-	var left := ROLL_TIME + FUSE - _settling
-	if u >= 1.0:
-		_beat -= delta
-		if _beat <= 0.0:
-			_beat = clampf(left * 0.22, 0.12, 0.7)
-			_flare = 1.0
-			FX.burst(get_parent(), at, EMBER, 5, 2.2, 0.1)
-			Sfx.play_at("sunball_hit", at, -12.0, 1.5 - 0.15 * left)
-	glow(0.75 * _flare)
-	_body.scale = Vector3.ONE * _r * (1.0 + 0.07 * _flare)
-	strike_in = left if u >= 1.0 and _flat_to_you().length() < BURST_NEAR else 99.0
-	if left > 0.0:
-		return
-	var hurt := player.alive and _flat_to_you().length() < BURST_NEAR and Enemy.strike_player(player, damage, self, 7.0, ["dash", "slide"])
-	shatter(1.3)
-	lost.emit(hurt)
-
-
 func _come_step(delta: float) -> void:
-	if _settling >= 0.0:
-		_settle_step(delta)
-		return
 	var to := _flat_to_you()
 	if not _past and to.length() > LOCK:
 		_dir = to.normalized()
@@ -332,8 +284,6 @@ func take_hit(attack: Attack) -> bool:
 		attack.stone = 1.0                     # a mark on the ball, and the blade sticks in it a moment
 		player.melee.stone_hit(1.0)
 	mode = Mode.HELD
-	_settling = -1.0
-	size_to(RADIUS)
 	struck.emit(by_melee)
 	return false
 
