@@ -27,10 +27,66 @@ const HEARTH_R := 6.0
 const RIME_REACH := 1.4
 const RIME_CD := 1.0
 const PASS_R := 6.0              # Spreading Flame, Contagion
+const HEMORRHAGE_SHIELD := 1.3   # Hemorrhage while the blood shield is up
+const COLD := 1.2                # Cold Blooded: dealt to chilled enemies...
+const COLD_TAKEN := 0.8          # ...and taken from them
+const ZERO_HIT := 2.0            # Absolute Zero: the hit that breaks the ice
+const FAULT := 1.5               # Faultline: crits on frozen enemies
+const INSTINCT := 0.15
+const FRENZY := 1.4
+const FRENZY_T := 5.0
+const BLADE_T := 3.0             # Spellblade after a spell
+const BLADE := 1.3
+const LIVE_T := 3.0              # Live Current
+const LIVE := 1.5
+const HEART := 3.0
+const HEART_R := 5.0
+const DASH_REACH := 1.4          # what a dash passes: this from its body
+const BLITZ := 0.6
+const EDGE := 2.0
+const RUSH := 0.2
+const RUNNING := 1.4
+const GHOST := 0.5
+const AIR_STEP := 0.15
+const AIR_STEPS := 4
+const QUAKE := 0.5
+const QUAKE_R := 3.0
+const STOMP := 0.6
+const STOMP_GAP := 0.45          # how far under your feet an enemy's head can be
+const LIGHT_T := 1.0
+const GRIT := 0.7
+const LOW_BLOW := 1.3
+const OPENING := 2.0
+const REVENGE := 5.0
+const FINALE := 2.0
+const WEAVE := 0.4
+const COLLECTOR := 0.1
+const TROPHY := 0.03
+const OVERKILL_R := 6.0
+const VARIETY := 0.12
+const FULL := 1.25
+const LUCKY := 7
 
 var p: Player
 var riptide := false             # a slide strike landed: the next timed plain step is a dash strike
-var _unmasked := 0               # the string whose free exposure is spent (MeleeCombo._string_serial)
+var marked: Enemy                # Marked Prey: exposed until it dies or another is
+var free_spell := false          # Open Channel: the next spell costs nothing
+var finale := false              # Grand Finale: the next spell is twice as strong
+var aegis := false               # Aegis Strike blocked something: the next finisher hits double
+var _frenzy_t := 0.0
+var _blade_t := 0.0
+var _live_t := 0.0
+var _beat_dash := false          # this dash was on the beat (Blitz, Live Current)
+var _passed := {}                # enemies this dash has passed
+var _air_hits := 0               # steps landed since you left the ground (Sky Dancer)
+var _air_strike_ago := 99.0
+var _jumped := false             # in the air from a jump (Earthshaker)
+var _stomp_cd := 0.0
+var _timed := 0                  # timed steps in a row (Lucky Seven)
+var _steady_in := 0              # the string whose one slip is spent (Steady Hands)
+var _crits := [0, 0]             # [string, crits in it] (Killer Instinct)
+var _rushes := [0, 0]            # [string, dash strikes landed in it] (Blade Rush)
+var _wreck := {}                 # Wrecking Ball: {"ball": the pulled enemy, or null for you, "t", "hit"}
 var _rime := {}                  # enemy id -> cooldown left
 var _was_sliding := false
 
@@ -46,6 +102,20 @@ func tick(delta: float) -> void:
 	if sliding and not _was_sliding and Game.perk("ash_walker"):
 		p.legend.start_trail("fire", 4.0, 2.0, 2.0, float(Game.stats.tree_power), true)
 	_was_sliding = sliding
+	_frenzy_t -= delta
+	_blade_t -= delta
+	_live_t -= delta
+	_stomp_cd -= delta
+	_air_strike_ago += delta
+	if marked != null and (not is_instance_valid(marked) or marked.is_dead or not Game.perk("marked_prey")):
+		marked = null
+	if p._dash_t > 0.0 and _beat_dash:
+		_pass_by()
+	_phase()
+	if not _wreck.is_empty():
+		_wreck_tick(delta)
+	if p.velocity.y < -0.5 and _stomp_cd <= 0.0 and not p._meteor and Game.perk("stomp"):
+		_stomp()
 	for k in _rime.keys():
 		_rime[k] = float(_rime[k]) - delta
 		if _rime[k] <= 0.0:
@@ -55,6 +125,125 @@ func tick(delta: float) -> void:
 			if e.status.chilled() and not _rime.has(e.get_instance_id()):
 				_rime[e.get_instance_id()] = RIME_CD
 				e.apply_chill(0.3, 2.0)
+
+
+## A dash on the beat, by what it passes: Blitz cuts it, Live Current shocks it.
+func _pass_by() -> void:
+	for e: Enemy in near(p.global_position, DASH_REACH):
+		if _passed.has(e.get_instance_id()) or walled(p.global_position, e.center()):
+			continue
+		_passed[e.get_instance_id()] = true
+		if Game.perk("live_current"):
+			e.apply_charge()
+		if Game.perk("blitz"):
+			p.melee._side_hit(e, float(Game.stats.damage) * BLITZ)
+			HitSlash.spawn(p, e, e.center(), p._dash_dir)
+			Sfx.play_at("hit_flesh", e.center(), -5.0, 1.2)
+
+
+## Phantom: enemies' bodies don't stop you for the dash, and until you're out of any you ended up in.
+func _phase() -> void:
+	if p._phantom and p._dash_t > 0.0:
+		p.collision_mask &= ~Player.ENEMY_BODIES
+	elif p.collision_mask & Player.ENEMY_BODIES == 0 and near(p.global_position, 0.5).is_empty():
+		p.collision_mask |= Player.ENEMY_BODIES
+
+
+## Stomp: feet coming down on an enemy's head.
+func _stomp() -> void:
+	var feet := p.global_position + Vector3.DOWN * Player.FEET
+	for n in p.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e.is_dead:
+			continue
+		var head := e.floor_point() + Vector3.UP * e.body_height
+		if Vector2(head.x - feet.x, head.z - feet.z).length() > e.body_radius + 0.4 or absf(feet.y - head.y) > STOMP_GAP:
+			continue
+		_stomp_cd = 0.4
+		p.melee._side_hit(e, float(Game.stats.damage) * STOMP)
+		p.velocity.y = p._jump_v(Game.stats)
+		FX.dust_ring(p.get_parent(), head, 1.0)
+		Sfx.play_at("land_heavy", head, -4.0, 1.3)
+		return
+
+
+## Wrecking Ball: `ball` is being pulled for `time` s, or (`to`: the enemy you zip to, or null) you're the ball.
+func wreck(ball: Enemy, time: float, to: Enemy = null) -> void:
+	if not Game.perk("wrecking_ball"):
+		return
+	_wreck = {"ball": ball, "t": time, "hit": [ball if ball != null else to], "you": ball == null}
+
+
+func _wreck_tick(delta: float) -> void:
+	_wreck.t -= delta
+	var over: bool = p._hook_state != "zip" if _wreck.you else (_wreck.t <= 0.0 or not is_instance_valid(_wreck.ball) or _wreck.ball.is_dead)
+	if over:
+		_wreck = {}
+		return
+	var at: Vector3 = p.global_position if _wreck.you else _wreck.ball.center()
+	var r: float = 0.9 if _wreck.you else _wreck.ball.body_radius + 0.4
+	for e: Enemy in near(at, r, _wreck.hit):
+		_wreck.hit.append(e)
+		p.melee._side_hit(e, float(Game.stats.damage))
+		FX.burst(p.get_parent(), e.center(), Color(0.9, 0.92, 1.0), 12, 4.5, 0.12, 0.0, 0.3)
+		Sfx.play_at("hit_heavy", e.center(), -3.0)
+		p.add_shake(0.2)
+
+
+# ---------------- moving ----------------
+
+func on_dash() -> void:
+	_beat_dash = false
+	_passed.clear()
+
+
+## A move on the combo's beat (MeleeCombo.movement).
+func on_beat_move(kind: String) -> void:
+	if kind != "dash":
+		return
+	_beat_dash = Game.perk("blitz") or Game.perk("live_current")
+	if Game.perk("live_current"):
+		_live_t = LIVE_T
+
+
+func on_jump() -> void:
+	_jumped = true
+
+
+## Your feet touched the ground.
+func on_land() -> void:
+	if _air_strike_ago <= LIGHT_T and Game.perk("light_landing"):
+		give_stamina(0.5)
+	_air_strike_ago = 99.0
+	_air_hits = 0
+	if _jumped and not p._meteor and Game.perk("earthshaker"):
+		var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)
+		FX.dust_ring(p.get_parent(), feet, QUAKE_R)
+		Sfx.play_at("land_heavy", feet, -4.0)
+		p.add_shake(0.25)
+		for e: Enemy in near(p.global_position, QUAKE_R):
+			p.melee._side_hit(e, float(Game.stats.damage) * QUAKE)
+	_jumped = false
+
+
+## A move got you out of an attack.
+func on_dodge(kind: String) -> void:
+	if kind == "dash" and Game.perk("ghost_step"):
+		p.health_component.grant_invuln(GHOST)
+
+
+## What you take of an attack: Grit, Cold Blooded.
+func taken_mult(attack: Attack) -> float:
+	var from = attack.attacker
+	if from == null or not is_instance_valid(from):
+		return 1.0                                   # a fall
+	var k := 1.0
+	if p._sliding and Game.perk("grit"):
+		k *= GRIT
+	var e := (from if from is Enemy else from.get("shooter")) as Enemy
+	if e != null and is_instance_valid(e) and e.status.chilled() and Game.perk("cold_blooded"):
+		k *= COLD_TAKEN
+	return k
 
 
 ## Hearthside: stamina comes back faster near a fire.
@@ -84,14 +273,83 @@ func hit_mult(e: Enemy) -> float:
 	if Game.perk("toxic_tempo") and e.status.poisoned():
 		m += TOXIC_TEMPO * e.status.poison_stacks
 	if Game.perk("hemorrhage") and e.status.siphoned():
-		m *= HEMORRHAGE
+		m *= HEMORRHAGE_SHIELD if p.legend.blood > 0.0 else HEMORRHAGE
+	if Game.perk("cold_blooded") and e.status.chilled():
+		m *= COLD
+	if Game.perk("absolute_zero") and e.status.frozen():
+		m *= ZERO_HIT
+	if Game.perk("collector"):
+		m *= 1.0 + COLLECTOR * e.status.count()
+	if Game.perk("trophy_hunter"):
+		m *= 1.0 + TROPHY * Game.trophies
+	if Game.perk("full_strength") and p.health_component.health >= p.health_component.MaxHealth - 0.5:
+		m *= FULL
 	return m
+
+
+## Weapon hits only: Blood Frenzy, Spellblade.
+func weapon_mult() -> float:
+	return (FRENZY if _frenzy_t > 0.0 else 1.0) * (BLADE if _blade_t > 0.0 and Game.perk("spellblade") else 1.0)
+
+
+## A weapon crit: Killer Instinct by the crits before it in this string, Faultline on a frozen enemy.
+func crit_mult(e: Enemy) -> float:
+	var k := FAULT if e.status.frozen() and Game.perk("faultline") else 1.0
+	if Game.perk("killer_instinct"):
+		var serial: int = p.melee.status_string()
+		if _crits[0] != serial:
+			_crits = [serial, 0]
+		k *= 1.0 + INSTINCT * _crits[1]
+		_crits[1] += 1
+	return k
+
+
+## Every arc's damage: Live Current.
+func arc_mult() -> float:
+	return LIVE if _live_t > 0.0 else 1.0
+
+
+func frenzy() -> void:
+	_frenzy_t = FRENZY_T
+
+
+## Overkill: `extra` damage past what killed this enemy.
+func overkill(e: Enemy, extra: float) -> void:
+	if extra <= 0.5 or not e.is_dead or not Game.perk("overkill"):
+		return
+	var others := near(e.center(), OVERKILL_R, [e])
+	if others.is_empty():
+		return
+	others.sort_custom(func(x, y): return x.center().distance_squared_to(e.center()) < y.center().distance_squared_to(e.center()))
+	Spells._beam(p.get_parent(), e.center(), others[0].center(), Color(1.0, 0.85, 0.6))
+	p.melee._side_hit(others[0], extra)
+
+
+## Bursting Heart: the blood shield broke.
+func bursting_heart() -> void:
+	var at := p.global_position
+	FX.puffs(p.get_parent(), at + Vector3.UP * 0.4, Color(0.85, 0.12, 0.22), 40, 7.0, 0.22, 0.0, 0.6)
+	FX.dust_ring(p.get_parent(), at + Vector3.DOWN * 0.95, HEART_R)
+	Sfx.play("hit_heavy", 0.0, 0.7)
+	for e: Enemy in near(at, HEART_R):
+		if not walled(at, e.center()):
+			p.melee._side_hit(e, p.legend.blood_cap() * HEART)
+
+
+## Retribution: a perfect block hands `raw` damage back.
+func retribution(e: Enemy, raw: float) -> void:
+	Spells._beam(p.get_parent(), p.global_position + p.fwd_point(0.8), e.center(), Color(0.7, 0.95, 1.0))
+	p.melee._side_hit(e, raw * REVENGE)
 
 
 ## After a weapon hit or spell for `dmg`.
 func on_hit(e: Enemy, dmg: float) -> void:
 	if dmg <= 0.0 or e.is_dead:
 		return
+	if Game.perk("absolute_zero") and e.status.frozen():
+		e.status._thaw()
+	if Game.perk("winter_heart") and p.legend.blood > 0.0:
+		e.apply_chill(0.3, 2.0)
 	if Game.perk("capacitor") and e.status.charged():
 		e.status.stored += dmg * CAPACITOR
 	if Game.perk("kindling") and not e.has_meta("kindled"):
@@ -110,6 +368,19 @@ func step_mult(m: MeleeCombo) -> float:
 		k *= 1.25
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
 		k *= 1.0 + 0.02 * m.grapple_speed
+	if m._ctx == "dash":
+		if Game.perk("blade_rush") and _rushes[0] == m._string_serial:
+			k *= 1.0 + RUSH * _rushes[1]
+		if m.step_i == 0 and not m._step_encore and Game.perk("running_start"):
+			k *= RUNNING
+	if m._step_counter and m._step_counter_kind in ["dash", "jump", "slide"] and Game.perk("razors_edge"):
+		k *= EDGE
+	if m._finisher and aegis and Game.perk("aegis_strike"):
+		k *= 2.0
+	if Game.perk("sky_dancer") and not p.is_on_floor():
+		k *= 1.0 + AIR_STEP * mini(_air_hits, AIR_STEPS)
+	if Game.perk("variety_show"):
+		k *= 1.0 + VARIETY * (int(m._specials.has("dash")) + int(m._specials.has("air") or m._specials.has("down")) + int(m._specials.has("slide")))
 	return k
 
 
@@ -121,10 +392,19 @@ func target_mult(m: MeleeCombo, e: Enemy) -> float:
 			k *= 1.2
 		if e.status.frozen() and Game.perk("brittle_bones"):
 			k *= 1.3
+		if e.exposed() and Game.perk("executioner"):
+			k *= 1.5
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
 	if m._step_grade == 2 and e.exposed() and Game.perk("read_the_gap"):
 		k *= 1.25
+	if m._ctx == "slide":
+		var hp: float = e.health_component.health
+		var most: float = e.health_component.MaxHealth
+		if hp >= most - 0.5 and Game.perk("opening_act"):
+			k *= OPENING
+		if hp < most / 3.0 and Game.perk("low_blow"):
+			k *= LOW_BLOW
 	return k
 
 
@@ -140,6 +420,8 @@ func on_step_hit(m: MeleeCombo, e: Enemy) -> void:
 		e.apply_siphon(m._siphon_dps())
 	if m._step_counter and m._step_counter_kind != "block" and Game.perk("seam_finder"):
 		e.expose(1.0)
+	if m._finisher and m._step_grade == 2 and Game.perk("rupture"):
+		e.status.rupture()
 	if m._ctx == "slide" and Game.perk("undertow"):
 		e.yank(p, TUG_TIME)
 
@@ -150,6 +432,26 @@ func on_step(m: MeleeCombo, landed: Array, dmg: float, exposed: bool) -> void:
 		give_stamina(1.0)
 	if m._ctx == "slide" and Game.perk("riptide"):
 		riptide = true
+	if m._ctx == "dash":
+		_rushes = [m._string_serial, _rushes[1] + 1 if _rushes[0] == m._string_serial else 1]
+	if m._ctx in ["air", "down"]:
+		_air_strike_ago = 0.0
+		if m._perfect and Game.perk("never_land"):
+			give_stamina(p._stamina_max())
+	if not p.is_on_floor():
+		_air_hits += 1
+	if m._finisher:
+		aegis = false
+		if Game.perk("grand_finale"):
+			finale = true
+	if m._step_grade == 2:
+		if Game.perk("open_channel") and not free_spell and Game.stats.staff:
+			free_spell = true
+			DamageNumber.spawn(p.get_parent(), p.global_position + p.fwd_point(1.6), "FREE SPELL", Color(0.75, 0.7, 1.0))
+		if Game.perk("arcane_weave") and Game.stats.staff:
+			Spells.weave(p, WEAVE, m.status_string(), m._run_mult())
+	if m._ctx == "grapple" and Game.perk("chain_reaction") and landed.any(func(e): return e.is_dead):
+		p.hook_charges = int(Game.stats.hook_charges)
 	if landed.is_empty() or dmg <= 0.0:
 		return
 	var tgt: Enemy = landed[0]
@@ -255,18 +557,40 @@ func give_stamina(n: float) -> void:
 	p.stamina = minf(p.stamina + n, p._stamina_max())
 
 
-## Unmasked: once per string an exposure ignores its cooldown.
+## Unmasked: no exposure cooldown on a long streak.
 func unmask() -> bool:
-	if not Game.perk("unmasked"):
+	return Game.perk("unmasked") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT
+
+
+## You (not its own opening) exposed this enemy: Marked Prey keeps the one a Flawless hit exposed.
+func on_expose(e: Enemy) -> void:
+	if marked != e:
+		marked = null
+	if Game.perk("marked_prey") and p.melee.phase != "" and p.melee._step_hit and p.melee._step_grade == 2:
+		marked = e
+
+
+## Lucky Seven: is this step the 7th timed one in a row?
+func lucky_step(timed: bool) -> bool:
+	_timed = _timed + 1 if timed else 0
+	return timed and _timed % LUCKY == 0 and Game.perk("lucky_seven")
+
+
+## Steady Hands: does this mistimed click count as timed? Once a string, and only where a timed one would go on.
+func steady(m: MeleeCombo) -> bool:
+	if not Game.perk("steady_hands") or _steady_in == m._string_serial or not m._can_chain():
 		return false
-	var serial: int = p.melee.status_string()
-	if serial == 0 or serial == _unmasked:
-		return false
-	_unmasked = serial
+	_steady_in = m._string_serial
 	return true
 
 
 # ---------------- spells ----------------
+
+## A spell went off.
+func on_cast() -> void:
+	finale = false
+	_blade_t = BLADE_T
+
 
 ## Blink Edge: Blink cuts what it passes.
 func blink_cut(from: Vector3, to: Vector3, dmg: float, string_id: int, beat: float) -> void:

@@ -118,7 +118,7 @@ var shield_hits := 0
 var _shield_mesh: MeshInstance3D
 var _slow_t := 0.0
 var _slow_f := 0.0
-## Burn, Poison, Chill (and its freeze) and Charge, and their reactions (EnemyStatus).
+## Burn, Poison, Chill (and its freeze) and Charge, and their Fusions (EnemyStatus).
 var status := EnemyStatus.new(self)
 var _stun := 0.0
 ## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
@@ -700,7 +700,9 @@ func telegraph(time: float) -> void:
 ## (`expose`) can't expose it again for EXPOSE_CD s after an exposure ends, so it can't stay up.
 const EXPOSED_DAMAGE_MULT := 1.3
 const EXPOSE_CD := 3.0
+const KILL_WINDOW := 2.0         # Kill Window (skill tree): this instead for its first second
 var _weak_t := 0.0
+var _weak_age := 0.0             # s since this exposure began
 var _expose_cd := 0.0
 const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
 const EXPOSURE_FADE := 0.3
@@ -714,10 +716,15 @@ func expose(time: float, natural: bool = false) -> bool:
 	if is_dead or time <= 0.0:
 		return false
 	if not natural:
-		if _expose_cd > 0.0 and not exposed() and not (player and player.skill_fx and player.skill_fx.unmask()):
+		var fx: Object = player.skill_fx if player else null
+		if _expose_cd > 0.0 and not exposed() and not (fx and fx.unmask()):
 			return false
 		time += EnemyStatus.amp("expose_time")
+		if fx:
+			fx.on_expose(self)
 	var was := exposed()
+	if not was:
+		_weak_age = 0.0
 	_weak_t = maxf(_weak_t, time)
 	sprite.set_outline(EXPOSURE_GOLD)
 	if not was:
@@ -740,7 +747,10 @@ func _tick_weak(delta: float) -> void:
 	_expose_cd = maxf(_expose_cd - delta, 0.0)
 	if _weak_t <= 0.0:
 		return
+	_weak_age += delta
 	_weak_t -= delta
+	if player and player.skill_fx and player.skill_fx.marked == self:
+		_weak_t = maxf(_weak_t, EXPOSURE_FADE + 0.1)       # Marked Prey: until it dies or you expose another
 	if _weak_t <= 0.0 or is_dead:
 		close_weak()
 	elif _weak_t < EXPOSURE_FADE:
@@ -767,7 +777,9 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 # ---------------- damage ----------------
 
 func exposure_damage_multiplier() -> float:
-	return EXPOSED_DAMAGE_MULT * (1.0 + EnemyStatus.amp("expose_pct")) if exposed() else 1.0
+	if not exposed():
+		return 1.0
+	return (KILL_WINDOW if _weak_age < 1.0 and Game.perk("kill_window") else EXPOSED_DAMAGE_MULT) * (1.0 + EnemyStatus.amp("expose_pct"))
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
@@ -840,12 +852,14 @@ func yank(by: Node3D, time: float) -> void:
 	_yank_t = time
 
 
-## Snare Hook: take `mult` x damage for `time` seconds.
+## Snare Hook, Meat Hook: take `mult` x damage for `time` seconds (the stronger kept).
 func mark_vulnerable(mult: float, time: float) -> void:
-	if _vuln_t <= 0.0:
+	if _vuln_t > 0.0 and mult > _vuln_mult:
+		damage_taken_mult /= _vuln_mult
+	if _vuln_t <= 0.0 or mult > _vuln_mult:
 		_vuln_mult = mult
 		damage_taken_mult *= mult
-	_vuln_t = time
+	_vuln_t = maxf(_vuln_t, time)
 
 
 ## Poise left in this exchange, 0..1 (1 when not held): what the model's strain shows.
@@ -1144,6 +1158,8 @@ func on_death() -> void:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):
 		player.on_kill()
+	if not elite_traits.is_empty() and Game.perk("trophy_hunter"):
+		Game.trophies += 1
 	if "volatile" in elite_traits:
 		var b := BLAST.new()
 		get_parent().add_child(b)
