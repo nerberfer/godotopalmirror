@@ -1,6 +1,6 @@
 extends SceneTree
 ## Gulping Mossback (toad_boss.tscn, ToadBoss): plain hits do full damage at any time. Lash: slid under, not stood or jumped; it can whip
-## back. Claw: jumped. Slingshot: hits its lane, a dash out of it counts. Gulp: grabs you through a dash without hurting you, pulls at one
+## back. Claw: jumped. Leaping bite: walking aside doesn't clear it, a dash does. Gulp: grabs you through a dash without hurting you, pulls at one
 ## speed, and is Exposed from when a swing would land, at once whatever the weapon; a hit from then on stuns it, an early one
 ## doesn't, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
 ## tongue. The runs before a gulp grow. It dies in the middle of a gulp and lets you go.
@@ -92,7 +92,9 @@ func _attack(n: String, move: String, z := -4.0) -> Array:
 			break
 		if m._last_move != "":
 			m._last_move_ago += DT
-		if down <= 0.0 and e.strike_in < 0.14 and move != "":
+		if move == "walk":
+			p.global_position.x += 6.2 * DT * float(e.strike_in < 0.8)
+		elif down <= 0.0 and e.strike_in < 0.14 and move != "":
 			down = 0.5
 			m.movement(move)
 			if move == "slide":
@@ -108,7 +110,7 @@ func _attack(n: String, move: String, z := -4.0) -> Array:
 		var hp: float = p.health_component.health
 		ab.process(DT)
 		ab.physics_process(DT)
-		if n == "Sling":
+		if n == "Lunge":
 			e._physics_process(DT)
 		if p.health_component.health < hp:
 			hurt += hp - p.health_component.health
@@ -144,10 +146,15 @@ func _attacks_test() -> void:
 	_check(r[0] == 0.0 and r[1] == 1, "a jump clears it and counts %s" % str(r))
 	r = _attack("Claw", "slide", -3.0)
 	_check(r[0] > 0.0, "a slide doesn't")
-	r = _attack("Sling", "", -7.0)
-	_check(r[0] > 0.0, "standing in the slingshot's path hurts")
-	r = _attack("Sling", "dash", -7.0)
+	r = _attack("Lunge", "", -7.0)
+	_check(r[0] > 0.0, "standing in the leaping bite's path hurts")
+	r = _attack("Lunge", "walk", -7.0)
+	_check(r[0] > 0.0, "walking aside doesn't get you out of it")
+	r = _attack("Lunge", "", -14.0)
+	_check(r[0] > 0.0, "it reaches 14 m")
+	r = _attack("Lunge", "dash", -7.0)
 	_check(r[0] == 0.0 and r[1] == 1, "a dash out of it counts %s" % str(r))
+	_check(e.distance_to_player() < 7.0, "it lands near you, not across the pit (%.1f m)" % e.distance_to_player())
 	_check(not p.get_collision_exceptions().has(e), "and you can bump into it again")
 
 

@@ -1,7 +1,7 @@
 extends MeshInstance3D
 class_name ToadTongue
 ## A toad's tongue, drawn from its mouth to wherever the tip is: flat, tapering, a groove down its middle and a sticky bulb on the end
-## (AbTongue, the Toad Leaper; AbGulp, AbBossLash and AbSling, the Gulping Mossback, `thick` times as thick).
+## (AbTongue, the Toad Leaper; AbGulp and AbBossLash, the Gulping Mossback, `thick` times as thick).
 const SEG := 14                  # rings along it
 const SIDES := 8
 const COL := Color(0.84, 0.33, 0.4)

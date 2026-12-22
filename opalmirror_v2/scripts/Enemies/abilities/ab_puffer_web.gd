@@ -1,13 +1,10 @@
 extends AbPuffer
 class_name AbPufferWeb
 ## SPOREMOTHER - the Spore Puffer's web, spun bigger (SporeWeb): dash through it and its three pods stick to your weapon.
-## `hang`: she kicks it over your head instead, to hang open behind you until the end of the chain.
 
-@export var hang := false
 const CUE := preload("res://audio/sfx/enemy/spore_web.wav")
 const RATE := [1.3, 1.5, 1.65]     # how much faster than the puffer she spins it, by stage (1.85, 1.6, 1.45 s)
 const NEXT_AT := 0.45             # s before it reaches you that her next attack begins, from the second stage
-const HANG_AFTER := 0.25           # s from that kick to her next attack
 const ROOM := 5.0                 # m she wants between you when she kicks it
 var _web: SporeWeb
 var _fired := false
@@ -28,8 +25,6 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("web", windup)
 	enemy.telegraph(windup)
-	if hang:
-		enemy.strike_in = 99.0
 	play_cue(CUE, -2.0)
 	_cue_player.pitch_scale = _rate
 	_web = SporeWeb.new()
@@ -47,11 +42,6 @@ func step(_delta: float) -> void:
 			_kick()
 		return
 	# hers to wait for: the next attack starts once this one has reached you
-	if hang:
-		enemy.strike_in = 99.0
-		if _t >= windup + HANG_AFTER:
-			done()
-		return
 	enemy.strike_in = _web.eta(enemy.player) if is_instance_valid(_web) else 99.0
 	if boss().stage > 0 and not boss().last_of_chain() and enemy.strike_in < NEXT_AT and _t >= windup + 0.3:
 		done()
@@ -66,12 +56,7 @@ func _kick() -> void:
 	if not enemy.player_alive():
 		_web.tear()
 		return
-	if hang:
-		boss().hung = _web
-		_web.park(boss().hang_spot())
-		return
 	_web.kick(enemy.player.camera.global_position + Vector3.DOWN * SporeWeb.CHEST_DROP - _web.global_position)
-	boss().call_web(to_you().length() / SporeWeb.SPEED)
 
 
 func exit():

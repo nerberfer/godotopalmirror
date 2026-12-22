@@ -4,8 +4,8 @@ class_name ToadBoss
 ## floor 2 but also still possible to no-hit for a very seasoned player", teaching "more complicated mechanics", and picked the gulp out of
 ## five ideas ("i like the gulp"). What it teaches: some things you can't dodge: read the opening and hit.
 ##
-##   DODGES   a run of attacks, each answered by one move: tongue lash (slide or duck under), claw swipe (jump), slingshot (dash out of
-##            its path). It is never Exposed in them.
+##   DODGES   a run of attacks, each answered by one move: tongue lash (slide or duck under), claw swipe (jump), leaping bite (dash
+##            out of its path). It is never Exposed in them.
 ##   GULP     then it grabs you with its tongue, which nothing avoids, and reels you in (AbGulp). It is Exposed almost at once:
 ##            swing then and you smash its jaws open, and it lies stunned, Exposed. Swing too early or not at all and it chews
 ##            you and spits you across the pit, and the fight goes on.
@@ -58,14 +58,14 @@ func _process(_delta: float) -> void:
 	var st := enemy.state_machine.current_state
 	if st != _was:
 		_was = st
-		if st is AbBossLash or st is AbBossClaw or st is AbSling:
+		if st is AbBossLash or st is AbBossClaw or st is AbLunge:
 			last = String(st.name)
 			left -= 1
 			_choose()
 	if st is EnemyChase:
 		var d := enemy.distance_to_player()
 		if next == "Claw" and d > CLAW_GIVE_UP:
-			_set_next("Sling" if last == "Lash" else "Lash")
+			_set_next("Lunge" if last == "Lash" else "Lash")
 		enemy._seq = [next]
 
 
@@ -77,11 +77,11 @@ func _choose() -> void:
 	if near and last != "Claw" and randf() < CLAW_ODDS:
 		_set_next("Claw")
 	elif last == "Lash":
-		_set_next("Sling")
-	elif last == "Sling":
+		_set_next("Lunge")
+	elif last == "Lunge":
 		_set_next("Lash")
 	else:
-		_set_next("Lash" if randf() < 0.5 else "Sling")
+		_set_next("Lash" if randf() < 0.5 else "Lunge")
 
 
 func _set_next(n: String) -> void:

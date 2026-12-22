@@ -379,7 +379,7 @@ func set_sandbox() -> void:
 	_floor_bar.refresh()
 
 ## `left`: enemies still alive on the floor; the chest and mirror appear once they're all slain (`cleared`).
-## A floor boss has started fighting (EnemyChase.enter): its bar comes up at the top.
+## A floor boss has started fighting (EnemyWander.exit): its bar comes up at the top.
 func show_boss(e: Enemy) -> void:
 	if _boss_bar:
 		_boss_bar.show_boss(e)

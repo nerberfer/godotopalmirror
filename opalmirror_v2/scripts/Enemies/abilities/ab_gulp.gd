@@ -125,7 +125,7 @@ func process(delta: float):
 	match phase:
 		Phase.WIND:
 			_aim()
-			_hold_combo()
+			hold_combo(enemy)
 			if _t >= windup:
 				_dart()
 		Phase.DART:
@@ -169,8 +169,9 @@ func process(delta: float):
 				finish()
 
 
-## Backing out of your reach to grab you doesn't end your combo: a counter is primed where it stands.
-func _hold_combo() -> void:
+## The boss taking itself out of your reach (backing off to grab you; its leaping bite, AbLunge) doesn't end your combo: a swing at the
+## air it left is free, and a counter is primed where the combo stands.
+static func hold_combo(enemy: Enemy) -> void:
 	var melee := enemy.player.melee
 	melee.spare_whiff = 0.1
 	if melee.streak > 0 and not melee.armed and melee.phase in ["", "follow", "hold", "ret"] \
