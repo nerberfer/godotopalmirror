@@ -25,7 +25,7 @@ Not wired into the game yet; the sprites are still what spawns.
 # Toad Leaper (Grotto, floors 3-4)
 
 - `toad_body.py` (Dec 21 2026) sculpts him with `sculpt_kit.py`, the mouth open by `JAW_REST` 24 degrees so it can be hollowed out
-  (`mouth`, `find_cave`), and paints him by `zones` (pale belly, blotches, warts). `toad_rig.py` hangs it on 18 joints and writes
+  (`mouth`, `find_cave`), and hangs the sprite's folds on him (`drapes`), and paints him by `zones` in the sprite's colours, its side light included. `toad_rig.py` hangs it on 18 joints and writes
   `assets/models/enemies/toad_leaper.glb`. Clips are made of channels (`pose`): hands and feet are placed on the floor and the
   arms and legs solved to them, and the belly and rump are kept out of the floor (`grounded`). The game's moments: `tongue` and
   `hop_windup` 1.0 s, `swipe` 1.2 s, `die` bursts at 2.5 s. One skin holds hands and feet that nearly touch at rest: keep a gap

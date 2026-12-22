@@ -126,7 +126,9 @@ def pose(**over):
     out['Body'] = {'T': Tb, 'Q': mat_to_quat(Rb), 's': (bl,) * 3}
     out['Chest'] = {'Q': mat_to_quat(rot(q['chest']))}
     out['Head'] = {'Q': mat_to_quat(rot(q['head']))}
-    out['Jaw'] = {'Q': mat_to_quat(rot((num('jaw') - tb.JAW_REST, 0, 0)))}
+    j = num('jaw')
+    j -= 4.5 * max(0.0, 1 - j / 12)                                # the lips meet, corners and all, when he is quiet
+    out['Jaw'] = {'Q': mat_to_quat(rot((j - tb.JAW_REST, 0, 0)))}
     f = num('throat')
     out['Throat'] = {'T': J['Throat'] - J['Chest'] + np.array((0, -0.03, 0.1)) * f, 's': (1 + 0.28 * f, 1 + 0.4 * f, 1 + 0.5 * f)}
     f = num('belly')
@@ -260,11 +262,11 @@ def walk(t):
 tongue = keyed([              # strikes at 1.0: it stops, settles back on its haunches, and the mouth opens wide
     (0.0, {}, 'ease'),
     (0.18, {'body': (0, -0.05, -0.02), 'chest': (2, 0, 0), 'head': (4, 0, 0), 'jaw': 0.0, 'eyes': 0.35}, 'ease'),
-    (0.55, {'body': (0, -0.06, -0.07), 'body_r': (-2, 0, 0), 'chest': (-3, 0, 0), 'head': (-7, 0, 0), 'jaw': 27, 'throat': 0.5, 'eyes': 0.0}, 'flow'),
-    (0.93, {'body': (0, -0.07, -0.12), 'body_r': (-4, 0, 0), 'chest': (-6, 0, 0), 'head': (-13, 0, 0), 'jaw': 44, 'throat': 1.0, 'belly': 0.04}, 'ease'),
-    (1.0, {'body': (0, -0.05, 0.06), 'body_r': (3, 0, 0), 'chest': (5, 0, 0), 'head': (-10, 0, 0), 'jaw': 50, 'throat': 0.1, 'belly': 0.0}, 'snap'),
+    (0.55, {'body': (0, -0.06, -0.07), 'body_r': (-2, 0, 0), 'chest': (-3, 0, 0), 'head': (-8, 0, 0), 'jaw': 34, 'throat': 0.5, 'eyes': 0.0}, 'flow'),
+    (0.93, {'body': (0, -0.07, -0.12), 'body_r': (-4, 0, 0), 'chest': (-6, 0, 0), 'head': (-16, 0, 0), 'jaw': 58, 'throat': 1.0, 'belly': 0.04}, 'ease'),
+    (1.0, {'body': (0, -0.05, 0.06), 'body_r': (3, 0, 0), 'chest': (5, 0, 0), 'head': (-13, 0, 0), 'jaw': 64, 'throat': 0.1, 'belly': 0.0}, 'snap'),
     (1.07, {}, 'hold'),
-    (1.36, {'body': (0, -0.07, 0.03), 'chest': (3, 0, 0), 'head': (-9, 0, 0), 'jaw': 46}, 'ease'),
+    (1.36, {'body': (0, -0.07, 0.03), 'chest': (3, 0, 0), 'head': (-12, 0, 0), 'jaw': 60}, 'ease'),
     (1.48, {'head': (7, 0, 0), 'jaw': 0.0, 'eyes': 1.0, 'throat': 0.7, 'body': (0, -0.05, -0.03), 'chest': (0, 0, 0)}, 'snap'),     # the gulp
     (1.6, {'head': (0, 0, 0), 'jaw': 1.0, 'eyes': 0.0, 'throat': 0.2, 'body': (0, 0, 0), 'body_r': (0, 0, 0)}, 'ease')],
     hits=(1.0,), jolts=((1.0, 0.5),))
