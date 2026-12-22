@@ -280,6 +280,7 @@ func _send_burst(wall: ShellBurst, tell: GeodeRing) -> void:
 		burst.setup(origin, ShellBurst.Kind.HIGH if _kind == Ring.HIGH else ShellBurst.Kind.WALL, ring_speed, ring_range,
 			enemy.attack_damage * ring_mult, enemy)
 		burst.look = tell
+		burst.set("_show_from", enemy.body_radius + TELL_OUT)      # it starts where the wind-up showed it
 		enemy.get_parent().add_child(burst)
 		burst.set("_r", enemy.body_radius * 0.8)
 	_ring = burst

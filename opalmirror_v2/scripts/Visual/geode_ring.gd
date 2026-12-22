@@ -256,12 +256,13 @@ func show_at(r: float) -> void:
 		return
 	var used := {}
 	for row in _rows:
-		var past: float = r - float(row[0])                  # < 0 still ahead of the ring
+		var past: float = maxf(r, anchor) - float(row[0])                  # < 0 still ahead of the ring
 		if past < -float(AHEAD[kind]) or past > float(BEHIND[kind]):
 			continue
 		for q in row[1]:
-			var h := smoothstep(-float(AHEAD[kind]), 0.0, past - float(q[5]) * 0.5) * (1.0 - smoothstep(0.25, float(BEHIND[kind]), past))
-			_place(q, float(row[0]), h * left, 0.0, used)
+			# (some start late, but all are up as the ring gets there: a wind-up's row is, when it is let go)
+			var h := smoothstep(float(q[5]) - float(AHEAD[kind]), 0.0, past) * (1.0 - smoothstep(0.25, float(BEHIND[kind]), past))
+			_place(q, minf(float(row[0]), r), h * left, 0.0, used)       # (a wall drawn in for the push starts from there)
 	_show(used)
 	_floor_mat.set_shader_parameter("r", r)
 	_floor_mat.set_shader_parameter("inner", 0.0)
