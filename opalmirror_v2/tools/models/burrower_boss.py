@@ -1,9 +1,11 @@
 """The Elder Burrower, the Sandstone boss: the Dune Burrower's own body (burrower_rig.py), older and far longer.
 
-Its back is bleached and crusted by the sand, a crest of horn runs down it, its hooks are long and two are broken. It has
+Its back is bleached and crusted by the sand, a crest of horn runs down it, its hooks are long. It has
 the Burrower's clips and its own, for the fight in scripts/Enemies/burrower_boss.gd:
-  scythe_high, scythe_low, scythe_both   the whole neck swings round it at head height, along the floor, or out and back
+  scythe_high, scythe_low, scythe_both, scythe_triple
+                                         the whole neck swings round it at head height, along the floor, or out and back
   breach                                 the whole worm leaps out of the floor, over, and in again
+  hauled                                 a counter drags it a notch out of the sand
   beach, beached, dive, die_beached      dragged right out onto the floor, belly up; then back down; or dying there
 """
 import math
@@ -20,7 +22,7 @@ LOOK = {
     'stub': 3.4,
     'slam': (0.0, 0.0, 1.8),             # AbSandWave.slam_reach / the model's scale
     'spines': True,
-    'hooks': (1.35, 1.6, 0.7, 1.3, 1.5, 1.4),
+    'hooks': (1.35, 1.6, 1.3, 1.3, 1.5, 1.4),
     'back': ['#17110f', '#2e2420', '#4a3b32', '#6b5746', '#8a7058', '#a98b6a', '#c6a882', '#dec49c', '#efdfbe'],
     'flank': ['#120708', '#260c10', '#3f1118', '#5c1820', '#7a2428', '#983630', '#b4503c', '#cc7450'],
     'belly': ['#1c0a0a', '#3c1412', '#64211d', '#8c3429', '#ae4e3a', '#c86e52', '#dc9270'],
@@ -33,7 +35,7 @@ PASS = 0.9                              # s one swing takes
 TURN = 0.55                             # s between the swing out and the swing back
 SWING = 150.0                           # degrees each side of where it faces
 BREACH = 1.2
-WAVE_GAP = 1.2                          # s between the waves of one slam (AbSandWave)
+WAVE_GAP = 1.35                         # s between the waves of one slam (AbSandWave)
 SPAN = 4.0                              # m from where it comes out to where it goes in
 
 
@@ -258,20 +260,59 @@ def boss_clips(g):
         return g.frame(lay(way, s_lie, 0.035 * k, t * 0.9, lift - slack, w['roll'] * k + 10 * (1 - k) * np.sin(4 * HEAD), w['side'] * k),
                        g.jaws(0.5 + 0.5 * big - 0.2 * ramp(t, 1.0, 1.6), 0.9 * big + 0.2 * k), *LYING)
 
-    # The slam held down for more waves, its neck pumping once for each (AbSandWave.waves, WAVE_GAP).
+    # More waves from one slam (AbSandWave.waves, WAVE_GAP): it hauls its head out and rears right up again before each, so
+    # every wave has a wind-up you can see (Drayton, Dec 22 2026: the second "only had a windup for the first").
     def slams(n):
-        hold = (n - 1) * WAVE_GAP
-        cut = 1.35
+        A = g.SLAM_AT
+        at = [A + i * WAVE_GAP for i in range(n)]
+        length = g.SLAM_LEN + (n - 1) * WAVE_GAP
+        keys = [(0.0, g.REST, ''), (0.27, g.sunk, 'ease'), (0.78, g.tall, 'ease'), (1.02, g.tall2, 'flow'), (A, g.buried, 'fast')]
+        for a, b in zip(at, at[1:]):
+            keys += [(a + 0.16, g.buried, 'flow'), (b - 0.52, g.tall, 'ease'), (b - 0.18, g.tall2, 'flow'), (b, g.buried, 'fast')]
+        e = at[-1]
+        keys += [(e + 0.3, g.buried, 'flow'), (e + 0.58, g.sunk, 'ease'), (length, g.REST, 'ease')]
+
+        def feel(w):
+            """What the slam does besides its pose, at w of its own time: shiver, in the sand, stretch, jaws, hooks, crater."""
+            shiver = ramp(w, 0.65, 0.9) * (1 - ramp(w, 1.0, 1.06))
+            inside = ramp(w, A, A + 0.05) * (1 - ramp(w, 1.45, 1.6))
+            long = (-0.15 * bump(w, 0.05, 0.5) + 0.10 * ramp(w, 0.45, 0.9) * (1 - ramp(w, 1.1, 1.2))
+                    + 0.17 * inside * np.sin(TAU * (1.2 * U - 2.6 * (w - A))))
+            o = 0.12 + 0.88 * ramp(w, 0.35, 0.95) * (1 - ramp(w, 1.08, 1.18)) + 0.4 * bump(w, 1.6, 2.05)
+            h = 1.2 * ramp(w, 0.35, 0.95) * (1 - ramp(w, 1.08, 1.18)) - 0.8 * inside
+            d = ramp(w, A - 0.02, A + 0.07)
+            return (shiver, inside, long, o, h, 1.05 * d * (1 - 0.35 * ramp(w, 1.45, 2.05)),
+                    (1.5 - 0.5 * ramp(w, 1.22, 1.45)) * (1 - ramp(w, 1.55, 2.08)))
 
         def fn(t):
-            if t < cut:
-                return g.slam(t)
-            if t > cut + hold:
-                return g.slam(t - hold)
-            return g.slam(cut + 0.12 * (0.5 - 0.5 * math.cos(TAU * (t - cut) / WAVE_GAP)))
-        return g.SLAM_LEN + hold, fn
+            i = sum(t >= a for a in at) - 1                     # the last wave sent
+            f = feel(t if i < 0 else A + t - at[i])
+            if 0 <= i < n - 1:
+                k = ramp(t, at[i] + 0.4, at[i] + 0.75)
+                f = tuple(x * (1 - k) + y * k for x, y in zip(f, feel(A - (at[i + 1] - t))))
+            shiver, inside, long, o, h, wide, high = f
+            p = g.play(keys, t, 0.09, (*at, length))
+            p = g.ripple(p, 0.04 * shiver * np.sin(TAU * 9 * t - 6 * U) + 0.07 * inside * g.ENV * np.sin(TAU * 4.5 * t - 5 * U),
+                         0.03 * shiver * np.sin(TAU * 8 * t - 4 * U) + 0.05 * inside * g.ENV * np.sin(TAU * 6 * t))
+            return g.frame(g.keys_of(p, long), g.jaws(o, h, t, 0.04), g.dirt('DirtSlam', wide, high + 0.001))
+        return length, fn
+
+    # Hauled: a counter's blow wrenches it up out of the sand; it whips over and sinks back, not as far as it was.
+    HAULED = 0.8
+    wrench = g.curve([(0, 0), (0.18, 1.1), (0.12, 2.2), (-0.35, 3.1), (-1.05, 3.5), (-1.6, 3.3)], g.AIM)
+    reel = g.curve([(0, 0), (-0.35, 0.9), (-0.55, 1.8), (-0.25, 2.6), (0.45, 2.75), (0.95, 2.3)], g.AIM)
+    haul_keys = [(0.0, g.REST, ''), (0.14, wrench, 'out'), (0.26, wrench, 'flow'), (0.5, reel, 'ease'), (HAULED, g.REST, 'ease')]
+
+    def hauled(t):
+        p = g.play(haul_keys, t, 0.06, (HAULED,))
+        jolt = math.exp(-t * 6)
+        p = g.ripple(p, 0.16 * jolt * np.sin(TAU * 5 * t - 5 * U) * U, 0.08 * jolt * np.sin(TAU * 6 * t - 4 * U))
+        p.base = np.array([0.0, 0.55 * ramp(t, 0.0, 0.12) * (1 - ramp(t, 0.28, 0.7)), 0.0])
+        return g.frame(g.keys_of(p, 0.12 * bump(t, 0.0, 0.4)), g.jaws(0.15 + 0.85 * bump(t, 0.0, 0.6), 1.2 * bump(t, 0.0, 0.55), t, 0.05),
+                       g.dirt('DirtBase', 1.25 * bump(t, -0.1, HAULED), 1.3 * bump(t, -0.05, 0.6) + 0.001))
 
     return [('scythe_high', *scythe(['high'])), ('scythe_low', *scythe(['low'])), ('scythe_both', *scythe(['high', 'low'])),
+            ('scythe_triple', *scythe(['high', 'low', 'high'])), ('hauled', HAULED, hauled),
             ('slam2', *slams(2)), ('slam3', *slams(3)), ('breach', BREACH, breach), ('beach', BEACH, beach), ('beached', 2.0, beached),
             ('dive', DIVE, dive), ('die_beached', 2.0, die_beached)]
 

@@ -5,25 +5,29 @@ class_name AbHunt
 ## down on its back (AbBeach); let it hit you and it only digs itself in anew.
 ## Each leap but the last leaves a pit of quicksand (Quicksand). Walk into one and it holds you, and the Burrower drops
 ## its beat and comes straight for you: CAUGHT_BITE after it caught you, half a second after it lets go.
-## The sand running at you shows where it is; it swells and shakes under you until LOCK before the leap, then holds:
-## dash or slide off it, or jump the eruption, for a counter. GAP is shorter than a counter stays primed, so dodging
-## one after the other keeps the combo and adds to it; or strike the body as it goes by overhead.
+## The sand running at you shows where it is; it swells and shakes under you until LOCK before the leap, too late to walk,
+## slide or jump off it: only a dash gets you out (Drayton, Dec 22 2026: "i am ok with the dash dodge being necessary to
+## dodge the jumping attacks"), and it counters. A dash that dodges gives its stamina back, and nobody meets a leap with less
+## than one dash in hand (stamina comes back far slower than it leaps). `gap` is shorter than a counter stays primed, so dodging one after
+## the other keeps the combo and adds to it; or strike the body as it goes by overhead.
 ## The last of every sequence (BurrowerBoss.SEQUENCES). chase(): one leap that opens nothing, when you hide from it and
 ## when it comes back from lying on its back.
-@export var radius := 1.7
+@export var radius := 2.0
 @export var launch_vy := 6.0
-var leaps := 3
+var leaps := 4
+var gap := 1.25                  # s from one leap to the next
 
 const FIRST := 2.0               # s from going under to the first leap
 const SINK := 1.2                # s it takes to go under
 const CAUGHT_BITE := 1.6         # s from the quicksand catching you to the leap
 const OVERREACH := 0.42          # s it rises on a last leap that missed before it goes over
-const GAP := 1.25
+const PIT := 1.7                 # m the quicksand it leaves reaches
 const SWELL := 0.55              # s the ground swells under you first
-const LOCK := MeleeCombo.DODGE_TIME
-const TUNNEL_MAX := 14.0         # m/s
+const LOCK := 0.2                # s before a leap its spot is fixed
+const TUNNEL_MAX := 20.0         # m/s
 const LAND_AT := 0.5             # s into a leap its head is back in the floor, SPAN further on (burrower_boss.py)
 const SPAN := 4.8
+const OVER := 3.0                # m up you are clear of its jaws: no jump gets there
 const BODY_TIME := 0.95          # s the body is there to be struck
 const CLIP := 1.2
 const SURFACED := 1.7            # s it hangs dazed after the last one, before it fights on
@@ -47,7 +51,7 @@ var _pits: Array[Quicksand] = []
 
 
 func _init() -> void:
-	dodged_by = ["jump"]
+	dodged_by = ["dash"]
 	committed = true
 
 
@@ -75,6 +79,7 @@ func enter():
 	_swelling = false
 	_at = enemy.floor_point()
 	enemy.stop()
+	_spare_dash()
 	_count = 1 if _chase else leaps
 	_over_t = -1.0
 	_sink = 0.0 if _is_under else SINK
@@ -225,8 +230,9 @@ func _leap() -> void:
 	FX.debris(enemy.get_parent(), _at + Vector3.UP * 0.3, SandWave.DUST, 26, 6.0, 0.2, -11.0, 0.8)
 	Sfx.play_at("elder_leap", _at + Vector3.UP, 1.0, 1.0 + 0.05 * (_n - 1))
 	var hit := _strike()
+	_spare_dash()
 	if not last:
-		var q := Quicksand.make(enemy.get_parent(), _at, radius, enemy.model.death_dust if enemy.model else SandWave.SAND, enemy.player)
+		var q := Quicksand.make(enemy.get_parent(), _at, PIT, enemy.model.death_dust if enemy.model else SandWave.SAND, enemy.player)
 		q.caught.connect(_on_caught)
 		_pits.append(q)
 	if last:
@@ -239,13 +245,20 @@ func _leap() -> void:
 		if not hit and not _chase:
 			_over_t = OVERREACH
 	else:
-		_t = GAP
+		_t = gap
+
+
+## Never without the one move that answers this.
+func _spare_dash() -> void:
+	var p := enemy.player
+	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
 
 
 ## The quicksand has you: it comes for you there and then.
 func _on_caught() -> void:
 	if not _done:
 		_t = CAUGHT_BITE
+		_spare_dash()
 		_swelling = false
 
 
@@ -261,18 +274,21 @@ func _strike() -> bool:
 	var p := enemy.player
 	var dist := enemy.distance_to_player()
 	p.add_shake(0.3 if dist < 6.0 else 0.12)
+	var up := enemy.height_gap()
+	if up <= -1.8 or up >= OVER:
+		return false
+	var from := p.melee.move_origin - enemy.global_position
+	var was_in := Vector2(from.x, from.z).length() <= radius
+	if (dist <= radius or was_in) and p.melee.try_dodge(dodged_by):
+		p.stamina = minf(p.stamina + Player.COST_DASH, p._stamina_max())
+		return false
 	if dist > radius:
-		var from := p.melee.move_origin - enemy.global_position
-		if Vector2(from.x, from.z).length() <= radius and absf(from.y - Player.FEET) < 0.8:
-			p.melee.try_evade()
-	elif enemy.height_gap() >= 0.8:
-		p.melee.try_dodge(dodged_by)
-	elif enemy.height_gap() > -1.8:
-		var before := p.health_component.health
-		enemy.hit_player(damage_mult, 5.0)
-		if p.health_component.health < before:
-			p.velocity.y = maxf(p.velocity.y, launch_vy)
-			return true
+		return false
+	var before := p.health_component.health
+	enemy.hit_player(damage_mult, 5.0)
+	if p.health_component.health < before:
+		p.velocity.y = maxf(p.velocity.y, launch_vy)
+		return true
 	return false
 
 
