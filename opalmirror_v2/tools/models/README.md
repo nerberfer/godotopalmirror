@@ -34,16 +34,17 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Spore Puffer (Grotto, floors 3-4)
 
-- `spore_rig.py` (Dec 19 2026): writes `assets/models/enemies/spore_puffer.glb` from sprite frame 0, at the sprite's size and
-  place (origin = the enemy's hover origin). The head ellipsoid is painted from the drawing (straight on at the front, the same
-  skin with the eye band painted out at the back, part of the drawn light taken out), with a crown of green spikes, three eye
-  balls with glowing pupils, a mouth underneath, and eight tentacles on six-joint chains. One skinned mesh; clips `float`,
-  `charge_spore` (pod leaves at 1.0 s), `stunned` and `spin_web` (the spore web: three pods spat, the front tentacles whirling round to spin it, then a kick at 2.4 s; `WEB_*` match `SporeWeb`'s timeline). `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=2.4`
-  shows it in game.
+- `spore_body.py` sculpts the head with `sculpt_kit` and builds the tentacles, eyes, lids, teeth and pod; `spore_rig.py` has the
+  skeleton and the clips and writes `assets/models/enemies/spore_puffer.glb` (about 25,000 triangles, 11 s), at the sprite's size and
+  place (origin = the enemy's hover origin). Eight tentacles on ten-joint chains (`T<i>_0..9`). Clips `float`, `charge_spore` (the pod
+  leaves at 1.0 s), `stunned`, `die` and `spin_web` (three pods spat, the front tentacles whirling round to spin the web, then a kick at
+  2.4 s; `WEB_*` match `SporeWeb`'s timeline, and its `SPINNERS` name the front tentacles' last two joints). In game:
+  `tools/qa/toad_shot.gd` with `QA_ENEMY=puffer QA_FORCE=Spore QA_LOOK=1.7`.
 - Tentacle drag (Dec 20 2026; Drayton: "the legs are a bit stiff sometimes"): the clips' sway has a second, faster wobble
   per tentacle, and in game `scripts/Visual/tentacle_drag.gd` (a SkeletonModifier3D, added by `EnemyModel.drag_prefix = "T"`)
   bends every `T<i>_<k>` chain back against the puffer's own movement on a springy lag, so they trail and swing when it
-  drifts or stops. Any model can use it: name its chains `<prefix><i>_<k>`.
+  drifts or stops. Any model can use it: name its chains `<prefix><i>_<k>`. `drag_follow` (seconds a joint) makes the swing run
+  down the chain instead of bending it all at once.
 
 # Vine Lasher (Grotto, floors 3-4)
 
