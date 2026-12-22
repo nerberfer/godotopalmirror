@@ -9,6 +9,10 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
   scarab_ram   the dive leaving (0.7 s): the wings scream and fall away in pitch as it goes past.
   scarab_crash the dive ploughing to a stop (0.7 s): a shell clack, legs scrabbling, wings slapping out of time.
   scarab_hurt_0..2  a hit: chitin cracking and a short, dry shriek.
+  sunroller_ram, _shear, _slam (1.2 s)  the Scarab Sunroller's three pass wind-ups (AbSunPass): a deep wing-buzz revving up; legs
+               drawn along each other like a blade; heavy wing beats hauling it up. sunroller_pass, _thud: going by, landing.
+  sunroller_roll (2 s), _bat, sunball_hit, sunball_burst  its ball (AbSunBall): packed, batted, struck, broken.
+  sunroller_hurt_0..1, sunroller_death  the Swarmer's, slower and lower.
   scarab_death (1.5 s): a rattling shriek running down, its shell clacking on the floor at 0.5 s (DIE_LAND in
                scarab_rig.py), then the last ticks of its legs.
   sand_blast   the Sand Sentry's Sandblast (WIND_STD 1.2 s wind-up, then the blast): a hiss of
@@ -233,6 +237,140 @@ def scarab_death(length: float = 1.5) -> np.ndarray:
         _shell(x, a, rng.uniform(0.14, 0.26), rng, 0.55)
     _shriek(x, 1.08, 0.2, 1000, 700, 0.12, rng, 40)
     return x * np.clip((length - t) / 0.06, 0, 1)
+
+
+# --- the Scarab Sunroller (the Scarab floor boss): the Swarmer's sounds, a great deal bigger and lower
+def _low(x: np.ndarray, n: int) -> np.ndarray:
+    return np.convolve(x, np.ones(n) / n, mode="same")
+
+
+def _slowed(x: np.ndarray, k: float) -> np.ndarray:
+    """Played k times slower: lower and longer, a bigger beetle's."""
+    return np.interp(np.arange(0, x.size - 1, 1 / k), np.arange(x.size), x)
+
+
+def sunroller_ram(length: float = 1.2) -> np.ndarray:
+    """A deep wing-buzz revving up, with a growl under it that breaks off as it goes."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(41)
+    x = _wings(t, 62 + 105 * u ** 1.8, 26 + 34 * u, rng)
+    x += 0.6 * np.sin(2 * np.pi * np.cumsum(41 + 20 * u) / SR) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * t))
+    return x * (0.2 + 0.8 * u ** 1.2) * np.minimum(1, t / 0.05) * np.clip((length - t) / 0.03, 0, 1)
+
+
+def sunroller_shear(length: float = 1.2) -> np.ndarray:
+    """Hooked legs drawn along each other like a blade on a stone, twice, the second higher; a thin steady ring grows out of it."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(42)
+    x = np.zeros(t.size)
+    noise = np.diff(rng.standard_normal(t.size + 1))
+    for a, ln, f in ((0.02, 0.42, 1500.0), (0.44, 0.7, 2100.0)):
+        k = np.clip((t - a) / ln, 0, 1)
+        env = np.sin(np.pi * k) ** 0.7 * ((t > a) & (t < a + ln))
+        ph = 2 * np.pi * np.cumsum(f * (1 + 0.55 * k)) / SR
+        rasp = (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(70 + 60 * k) / SR)) ** 2
+        x += (0.5 * np.sin(ph) + 0.3 * np.sin(1.507 * ph) + 0.55 * noise) * env * (0.35 + 0.65 * rasp)
+    x += 0.35 * np.sin(2 * np.pi * 2350 * t) * u ** 2 * (0.8 + 0.2 * np.sin(2 * np.pi * 12 * t))
+    return x * np.clip((length - t) / 0.03, 0, 1)
+
+
+def sunroller_slam(length: float = 1.2) -> np.ndarray:
+    """Great wings labouring: five heavy beats, each quicker, hauling a weight upward; the last cuts out before the drop."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(43)
+    x = np.zeros(t.size)
+    at, gap, i = 0.0, 0.29, 0
+    while at < length - 0.16:
+        n = int(SR * 0.2)
+        s = np.arange(n) / SR
+        air = _low(rng.standard_normal(n), 14) * 5
+        y = (np.sin(2 * np.pi * (70 + 14 * i + 40 * s) * s) + 0.9 * air) * np.sin(np.pi * np.clip(s / 0.2, 0, 1)) ** 1.5
+        _put(x, at, y, 0.6 + 0.12 * i)
+        at += gap
+        gap *= 0.84
+        i += 1
+    u = t / length
+    x += 0.22 * _wings(t, 90 + 90 * u, 30 + 20 * u, rng) * u
+    return x * np.clip((length - t) / 0.05, 0, 1)
+
+
+def sunroller_pass(length: float = 0.8) -> np.ndarray:
+    return _slowed(scarab_ram(0.55), 1.5)[:int(SR * length)]
+
+
+def sunroller_thud(length: float = 0.8) -> np.ndarray:
+    """A great weight on sand: a deep knock, shell clattering, grit falling back."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(44)
+    x = 1.9 * np.sin(2 * np.pi * (74 * t - 38 * t * t)) * np.exp(-t / 0.1)
+    x += _low(rng.standard_normal(t.size), 6) * 2.2 * np.exp(-t / 0.09)
+    for a, k in ((0.0, 1.0), (0.05, 0.6), (0.13, 0.4), (0.2, 0.25)):
+        _shell(x, a, k, rng, 2.2)
+    x += _low(rng.standard_normal(t.size), 3) * 0.35 * np.exp(-((t - 0.32) / 0.13) ** 2)
+    return x * np.clip((length - t) / 0.08, 0, 1)
+
+
+def sunroller_roll(length: float = 2.0) -> np.ndarray:
+    """Sand packed round and round by legs: grinding that turns quicker and lower as the ball grows, and a hot hum waking in it."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(45)
+    turn = np.sin(2 * np.pi * np.cumsum(2.2 + 2.0 * u) / SR)
+    grit = _low(rng.standard_normal(t.size), 4) * 2.0 * (0.35 + 0.65 * np.clip(turn, 0, 1) ** 1.5)
+    x = grit * (0.5 + 0.5 * u) + 0.55 * np.sin(2 * np.pi * np.cumsum(120 - 45 * u) / SR) * (0.3 + 0.7 * np.clip(turn, 0, 1)) * u
+    x += 0.4 * u ** 2 * (np.sin(2 * np.pi * 220 * t) + 0.5 * np.sin(2 * np.pi * 331 * t)) * (0.8 + 0.2 * np.sin(2 * np.pi * 9 * t))
+    at = 0.05
+    while at < length - 0.2:
+        _shell(x, at, rng.uniform(0.1, 0.25), rng, 0.9)
+        at += rng.uniform(0.07, 0.14)
+    return x * np.minimum(1, t / 0.08) * np.clip((length - t) / 0.06, 0, 1)
+
+
+def sunroller_bat(length: float = 0.5) -> np.ndarray:
+    """Shovel into packed sand: a dull whump, a crack of shell, a lick of flame."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(46)
+    x = 1.6 * np.sin(2 * np.pi * (120 * t - 90 * t * t)) * np.exp(-t / 0.07)
+    x += _low(rng.standard_normal(t.size), 5) * 1.6 * np.exp(-t / 0.05)
+    _shell(x, 0.0, 1.0, rng, 1.6)
+    x += _low(rng.standard_normal(t.size), 8) * 2.0 * np.exp(-((t - 0.16) / 0.09) ** 2) * (0.6 + 0.4 * np.sin(2 * np.pi * 37 * t))
+    return x * np.clip((length - t) / 0.06, 0, 1)
+
+
+def sunball_hit(length: float = 0.45) -> np.ndarray:
+    """Your weapon into the ball: a heavy crunch of sand with a warm ring in it."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(47)
+    x = 1.5 * np.sin(2 * np.pi * (165 * t - 170 * t * t)) * np.exp(-t / 0.055)
+    x += np.diff(rng.standard_normal(t.size + 1)) * 0.9 * np.exp(-t / 0.018) + _low(rng.standard_normal(t.size), 4) * 1.5 * np.exp(-t / 0.06)
+    for f, k in ((392, 0.5), (587, 0.32), (1046, 0.14)):
+        x += k * np.sin(2 * np.pi * f * t) * np.exp(-t / 0.13)
+    return x * np.clip((length - t) / 0.06, 0, 1)
+
+
+def sunball_burst(length: float = 1.1) -> np.ndarray:
+    """It breaks: a hot boom, then sand raining down."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(48)
+    x = 2.0 * np.sin(2 * np.pi * (88 * t - 40 * t * t)) * np.exp(-t / 0.14)
+    x += _low(rng.standard_normal(t.size), 7) * 3.2 * np.exp(-t / 0.12)
+    x += np.diff(rng.standard_normal(t.size + 1)) * 0.7 * np.exp(-t / 0.03)
+    x += _low(rng.standard_normal(t.size), 2) * 0.4 * np.exp(-((t - 0.45) / 0.2) ** 2) * (0.5 + 0.5 * rng.random(t.size))
+    return x * np.clip((length - t) / 0.1, 0, 1)
+
+
+def sunroller_hurt_0() -> np.ndarray:
+    return _slowed(_scarab_hurt(51, 1500), 1.7)
+
+
+def sunroller_hurt_1() -> np.ndarray:
+    return _slowed(_scarab_hurt(52, 1750), 1.6)
+
+
+def sunroller_death() -> np.ndarray:
+    return _slowed(scarab_death(), 1.65)
 
 
 def sand_blast(windup: float = 1.2, tail: float = 0.55) -> np.ndarray:
@@ -1014,6 +1152,10 @@ SCARAB = ("scarab_buzz", "scarab_wings", "scarab_ram", "scarab_crash", "scarab_h
           "scarab_death")
 
 
+SUNROLLER = ("sunroller_ram", "sunroller_shear", "sunroller_slam", "sunroller_pass", "sunroller_thud", "sunroller_roll", "sunroller_bat",
+             "sunball_hit", "sunball_burst", "sunroller_hurt_0", "sunroller_hurt_1", "sunroller_death")
+
+
 TOAD = ("toad_slurp", "toad_tongue", "toad_spring", "toad_croak", "toad_swish", "toad_leap")
 
 
@@ -1034,7 +1176,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + TOAD + WISP + GEO + SENTRY:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + SUNROLLER + TOAD + WISP + GEO + SENTRY:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

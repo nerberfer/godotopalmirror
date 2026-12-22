@@ -16,6 +16,7 @@ const ENEMY_SCENES := {
 ## Floor bosses (LevelTheme.BOSSES): never in the spawn pools, only in their arena or from the F1 menu.
 const BOSS_SCENES := {
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
+	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
 }
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")

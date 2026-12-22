@@ -1203,7 +1203,9 @@ func _face(snap: bool, delta: float) -> void:
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
-	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
+	# (the model turns inside the enemy, which may itself be turned: Dungeon._spawn_boss faces a boss at a doorway, and it then
+	# fought facing that much off you)
+	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z) - (enemy as Node3D).global_rotation.y
 	if aiming:
 		var at := (enemy.get("player") as Node3D).global_position
 		if lock is Vector3 and lock != Vector3.ZERO:       # the mouth keeps to the locked line too, so it doesn't swing off it

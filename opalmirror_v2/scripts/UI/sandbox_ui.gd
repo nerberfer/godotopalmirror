@@ -18,7 +18,8 @@ const PANEL_SIZE := Vector2(464, 296)
 const ENEMIES := [["opalbuster", "Opalbuster"], ["geodeback", "Geodeback"], ["wisp", "Crystal Wisp"],
 		["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", "Dune Burrower"],
 		["puffer", "Spore Puffer"], ["lasher", "Vine Lasher"], ["toad", "Toad Leaper"],
-		["geodeback_boss", "Elder Geodeback (boss)"], ["dummy", "Test Dummy"]]
+		["geodeback_boss", "Elder Geodeback (boss)"], ["scarab_boss", "Scarab Sunroller (boss)"],
+		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
 	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
@@ -30,6 +31,7 @@ const ENEMY_DESC := {
 	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
 	"lasher": "Rooted thorn hydra. Up close its two vines whip low (jump) and high (slide), either first, out to 7 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
+	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
 	"dummy": "An Opalbuster that never attacks and can't die. It takes knockback and pulls, then walks back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
 }

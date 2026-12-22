@@ -967,6 +967,14 @@ func keep_counter() -> void:
 		_armed_t = 0.0
 
 
+## The string carries over to an opening somewhere else (the Sunroller's ball knocks it over, AbSunBall): a counter is primed
+## where the string stands, as by a dodge, so the walk there doesn't end it.
+func carry_counter() -> void:
+	if not (armed and _counter_pending):
+		_counter("", false)
+	_counter_kind = "carry"
+
+
 ## Is an enemy attack about to land (wind-up or travel ending within DODGE_WAIT)? Then a move
 ## that would end the combo waits instead: if it dodges, the counter carries the string on.
 func _threat_soon() -> bool:
