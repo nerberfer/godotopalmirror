@@ -30,6 +30,7 @@ var t := 0.0
 var par := 0.0
 var silver := 1.5
 var tier := ""             # set once cleared: the time is final
+var stopped := false       # a boss floor's clock has stopped: only the boss is left
 var bonus := 0.0           # seconds added to both deadlines (the vault)
 var beside: Control        # the health numbers on its left: a long bar moves over for them
 var _flash_until := 0      # msec: show "+0:30" until then
@@ -107,7 +108,9 @@ func _segments() -> Array:
 		var goal := "%s%s chest" % ["opal " if opal else "", cur]
 		if opal:
 			tc = TIER["opal"]
-		if cur == "gold":
+		if stopped:
+			pass                                   # (no deadline left to beat)
+		elif cur == "gold":
 			goal += " " + clock_text(gold_deadline())
 		elif cur == "silver":
 			goal += " " + clock_text(silver_deadline())
