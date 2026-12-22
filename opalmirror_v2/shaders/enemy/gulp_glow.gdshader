@@ -19,6 +19,8 @@ void fragment() {
 	float d = spread + rag * min(spread, 1.0) - distance(q, throat);
 	float body = step(0.0, d) * (0.3 + 0.12 * step(0.35, d) + 0.12 * step(0.8, d));
 	float rim = step(0.0, d) * (1.0 - step(0.14, d)) * 0.45;
-	float facing = 0.65 + 0.35 * clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	ALBEDO = glow * (body + rim) * facing * strength;
+	// its shape still shows through the light: bright where it faces you, darker toward its edges and in patches of its hide
+	float facing = 0.2 + 0.95 * pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.4);
+	float grain = 0.8 + 0.4 * fract(sin(dot(floor(at * 22.0), vec3(12.9, 78.2, 37.7))) * 437.5);
+	ALBEDO = glow * (body * grain + rim) * facing * strength;
 }

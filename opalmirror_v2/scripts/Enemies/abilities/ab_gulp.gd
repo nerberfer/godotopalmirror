@@ -143,6 +143,7 @@ func process(delta: float):
 		Phase.DART:
 			var u := clampf(_t / DART_TIME, 0.0, 1.0)
 			_aim()
+			enemy.player.melee.spare_whiff = 0.25
 			_glow.set_k(0.12, _throat())
 			_tongue.stretch(mouth(), mouth().lerp(_chest(), u))
 			if u >= 1.0:
@@ -185,7 +186,8 @@ func process(delta: float):
 ## Backing out of your reach to grab you doesn't end your combo: a counter is primed where it stands.
 func _hold_combo() -> void:
 	var melee := enemy.player.melee
-	if melee.streak > 0 and not melee.armed and melee.phase in ["", "hold", "ret"] \
+	melee.spare_whiff = 0.1
+	if melee.streak > 0 and not melee.armed and melee.phase in ["", "follow", "hold", "ret"] \
 			and enemy.distance_to_player() > float(Game.stats.reach) + enemy.body_radius:
 		melee.carry_counter()
 	melee.keep_counter()
@@ -195,7 +197,8 @@ func _hold_combo() -> void:
 func physics_process(_delta: float):
 	match phase:
 		Phase.WIND:
-			_scoot(SCOOT if _t < windup - 0.35 else 0.0)
+			var swinging: bool = _t < 0.45 and enemy.player.melee.phase in ["wind", "active"]      # (a swing already on its way still lands)
+			_scoot(SCOOT if _t < windup - 0.3 and not swinging else 0.0)
 		Phase.AGAIN:
 			_scoot(SCOOT_AGAIN if _t > 0.06 and _t < AGAIN_AT - 0.1 else 0.0)
 		Phase.REEL:
@@ -329,7 +332,7 @@ func _smash() -> void:
 	p.add_shake(0.7)
 	Sfx.play_at("mossback_smash", mouth(), 3.0)
 	FX.burst(enemy.get_parent(), mouth(), GulpGlow.YELLOW, 34, 8.0, 0.16)
-	FX.puffs(enemy.get_parent(), mouth(), SPIT_COL, 14, 3.0, 0.3)
+	FX.burst(enemy.get_parent(), mouth(), SPIT_COL, 18, 4.0, 0.13)
 	FX.debris(enemy.get_parent(), mouth(), Color(0.74, 0.66, 0.5), 12, 6.0, 0.12)       # teeth
 	if twice and smashes == 1:
 		_go(Phase.AGAIN, "regulp")
@@ -360,8 +363,9 @@ func _chomp_step(delta: float) -> void:
 		_shake = 0.3
 		stop_cue()
 		Sfx.play_at("mossback_chomp", mouth(), 3.0)
+		var blocks: int = p.melee.blocks
 		Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, [])
-		if p.melee.just_blocked():
+		if p.melee.blocks > blocks:
 			_smash()                                 # a perfect block: the shield props its jaws open
 			return
 		p.add_shake(0.9)
@@ -377,7 +381,7 @@ func _chomp_step(delta: float) -> void:
 		p.blow_away(_way_out() * SPIT_V, 0.6, 5.0)
 		p.add_shake(0.6)
 		Sfx.play_at("mossback_spit", mouth(), 2.0)
-		FX.puffs(enemy.get_parent(), mouth() + _dir * 0.6, SPIT_COL, 22, 5.0, 0.35)
+		FX.burst(enemy.get_parent(), mouth() + _dir * 0.6, SPIT_COL, 26, 6.0, 0.14)
 	if _t >= CHOMP_LEN:
 		over.emit(false, false)
 		finish()

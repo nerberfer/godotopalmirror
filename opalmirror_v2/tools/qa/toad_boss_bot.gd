@@ -5,6 +5,7 @@ extends SceneTree
 ## BOT_MISS=0.2: it fluffs that share of its dodges. BOT_GULP=0.7: the share of gulps it times right (else too early, or not at all).
 ## BOT_TIME: s before it gives up (default 200). BOT_SEED. BOT_HP: the boss's health. BOT_KEEP=1: the player's health is refilled.
 ## BOT_WEAPON=mace: a weapon to use. BOT_CLASS. BOT_LAZY=1: it only hits when the boss lies open.
+## BOT_HITS=1: prints every hit it lands.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
 ##   --fixed-fps 30 --write-movie /tmp/bot.avi -s tools/qa/toad_boss_bot.gd
@@ -134,6 +135,8 @@ func _watch() -> void:
 	_hp = h
 	var eh: float = _e.health_component.health
 	if eh < _ehp:
+		if OS.get_environment("BOT_HITS") != "":
+			_log("      %.1f damage, streak %d, %.1f m" % [_ehp - eh, _p.melee.streak, _e.distance_to_player()])
 		_dealt[st] = snappedf(_dealt.get(st, 0.0) + _ehp - eh, 0.1)
 	_ehp = eh
 	_best = maxi(_best, int(_p.melee.streak))

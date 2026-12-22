@@ -39,6 +39,7 @@ func _hp() -> float:
 func _reset(z := -3.0) -> void:
 	p.global_position = Vector3(0, 101, z)
 	p.velocity = Vector3.ZERO
+	p.get_node("Head").global_rotation.y = PI        # facing it
 	p._set_low(false)
 	p._dash_ago = 99.0
 	p.health_component.health = 1.0e6
@@ -152,8 +153,9 @@ func _attacks_test() -> void:
 
 ## A gulp stepped by hand. `when`: s after the light is full that the blow lands (< 0: that long before it is full; 99: never).
 ## `block`: raise the shield just before the jaws shut. Returns what happened.
-func _gulp(when: float, twice := false, block := false, z := -5.0) -> Dictionary:
+func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0) -> Dictionary:
 	_reset(z)
+	m.streak = streak
 	var ab = _node("Gulp")
 	ab.twice = twice
 	_force("Gulp")
@@ -186,7 +188,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0) -> Dictionary
 			if full < 0.0 and ab._k >= 1.0:
 				full = t
 				out.full = t
-			var go := (full >= 0.0 and t >= full + when) if when >= 0.0 else ab._k >= 1.0 + when
+			var go: bool = (full >= 0.0 and t >= full + when) if when >= 0.0 else ab._k >= 1.0 + when
 			if go and not hit and when < 90.0:
 				hit = true
 				_hit(10.0)
@@ -241,6 +243,8 @@ func _gulp_test(game) -> void:
 	_check(r.reels == 2 and r.hurt == 0.0 and r.won == true, "twice: it grabs you again, and both hit wins (%d)" % r.reels)
 	r = _gulp(99.0, false, true)
 	_check(r.hurt == 0.0 and r.won == true, "a perfect block holds the jaws open and wins it too")
+	r = _gulp(99.0, false, true, -5.0, 3)
+	_check(r.hurt == 0.0 and r.won == true, "...with a combo carried into it as well")
 	var wall := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
