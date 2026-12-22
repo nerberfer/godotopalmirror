@@ -180,6 +180,17 @@ static func cast(p: Player, kind: String, mult: float, again: bool = false) -> b
 	return true
 
 
+## Arcane Weave: a free Arcane Bolt where you're looking, at `share` of its power, on the string's multiplier.
+static func weave(p: Player, share: float, string_id: int, beat: float) -> void:
+	var dir: Vector3 = -p.camera.global_transform.basis.z
+	var dmg: float = float(Game.stats.spell_base) * float(Game.stats.spell_power) * 0.7 * share
+	var b := PlayerBolt.fire(p.get_parent(), p.camera.global_position + dir * 0.6, dir * SHARD_SPEED, dmg, "arcane",
+			ItemDB.spell_info("arcane").color, 0.12)
+	b.spell_string = string_id
+	b.beat = beat
+	b.caster = p
+
+
 ## A bolt landed. Splash for Firebolt; on-hit effects for everything.
 static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 	var p := b.caster
@@ -240,6 +251,7 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	e.set_meta("spell_hit", true)
 	var hp_before := e.health_component.health
 	e.take_hit(atk)
+	p.skill_fx.overkill(e, atk.damage - hp_before)
 	p.melee.spell_landed(string_id, hp_before - e.health_component.health)
 	p.skill_fx.on_hit(e, dmg * mult)
 	match kind:

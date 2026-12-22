@@ -14,7 +14,8 @@ extends SceneTree
 ## theme pips, the folded tooltip and the theme compare.
 ## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
 ## QA_TAB=stats|move|status|combo (with QA_INVENTORY=1) opens that Character tab.
-## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
+## QA_PERKS=treasure_map,... has those skills on; QA_FUSION=1 learns the way to the run's first Fusion.
+## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first Fusion instead.
 ## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
 ## QA_SHIELD=iron,spiked,bash equips that shield face, rim and emblem (Guardian; any may be left empty).
 ## QA_BLOCK=1 holds the shield (or off-hand) raised, to check the back of the shield and the hand on it.
@@ -123,9 +124,12 @@ func _process(_d: float) -> bool:
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
 			if inv != null:
-				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first reaction instead
-					var chip = inv._kit_rx.get_child(0)
-					chip.get_viewport().warp_mouse(chip.get_global_rect().get_center())
+				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first Fusion instead
+					var chip = inv._kit_rx.get_children().filter(func(c): return not c.is_queued_for_deletion())[0]
+					var mv := InputEventMouseMotion.new()
+					mv.position = root.get_final_transform() * chip.get_global_rect().get_center()
+					mv.global_position = mv.position
+					root.push_input(mv)
 					chip.mouse_entered.emit()
 				elif OS.get_environment("QA_HOVER") != "":
 					var bs = inv._bag[int(OS.get_environment("QA_HOVER"))]
@@ -149,6 +153,15 @@ func _process(_d: float) -> bool:
 		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))
 		g._mirror_levels()
 		call_group("HUD", "show_level_screen")
+	if _f == _shot_at - 95:
+		var g = root.get_node("Game")
+		if OS.get_environment("QA_FUSION") != "":
+			g.skill_points = 99
+			g.at_mirror = true                           # (points can only be spent at the mirror)
+			g.take_skill(g.tree.fusions[0])
+			g.at_mirror = false
+		for id in OS.get_environment("QA_PERKS").split(",", false):
+			g.perks[id] = true
 	if _f == _shot_at - 90 and OS.get_environment("QA_CHEST") != "":
 		_chest(OS.get_environment("QA_CHEST"))
 	if _f == _shot_at - 40 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":

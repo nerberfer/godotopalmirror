@@ -70,6 +70,7 @@ var coins: int = 0
 var floors_since_shop := 0
 var shop_here := false          # does this floor have a merchant?
 var kills: int = 0
+var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
 var health: float = 100.0
 var potions: int = 1
 var bag: Array = []                 # BAG_SIZE entries, each an item Dictionary or null
@@ -246,6 +247,7 @@ func new_run() -> void:
 	floors_since_shop = 0
 	shop_here = false
 	kills = 0
+	trophies = 0
 	potions = 1
 	bag = []
 	bag.resize(BAG_SIZE)
@@ -421,7 +423,7 @@ func points_at(lv: int) -> int:
 func _level_once() -> void:
 	xp -= xp_need()
 	level += 1
-	skill_points += points_at(level)
+	skill_points += points_at(level) + (2 if perk("prodigy") else 0)
 	boons.max_health += LEVEL_HEALTH
 	boons.damage *= LEVEL_DAMAGE
 	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
@@ -444,6 +446,7 @@ func new_tree(tree_seed: int) -> void:
 	tree = SkillTree.new(tree_seed, player_class)
 	skills = {}
 	perks = {}
+	trophies = 0
 	boons["tree"] = {}
 
 func skill_node(id: String) -> Dictionary:
@@ -455,6 +458,10 @@ func has_skill(id: String) -> bool:
 ## Has this notable or keystone been learned (its name in snake_case)?
 func perk(id: String) -> bool:
 	return perks.has(id)
+
+## What a small road node counts for: double with Well Traveled (learned, or on `path`, for what a path would give).
+func road_mult(path: Array = []) -> float:
+	return 2.0 if perk("well_traveled") or path.any(func(id): return tree.nodes[id].perk == "well_traveled") else 1.0
 
 ## The nodes a click on `id` would learn: the shortest way there from what you have.
 func skill_path(id: String) -> Array:
@@ -483,7 +490,7 @@ func take_skill(id: String) -> String:
 		if tree.nodes[n].perk != "":
 			perks[tree.nodes[n].perk] = true
 	skill_points -= path.size()
-	boons["tree"] = tree.stat_sums(skills.keys())
+	boons["tree"] = tree.stat_sums(skills.keys(), road_mult())
 	recalc()
 	skills_changed.emit()
 	return ""

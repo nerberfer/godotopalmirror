@@ -171,7 +171,8 @@ func _layout() -> void:
 	var c = Tree3.new(9, "guardian")
 	var d = Tree3.new(9, "guardian")
 	_check("the same seed gives the same tree", str(c.nodes) == str(d.nodes))
-	_check("about 200 nodes", a.nodes.size() > 180 and a.nodes.size() < 220, str(a.nodes.size()))
+	_check("about 250 nodes", a.nodes.size() > 230 and a.nodes.size() < 270, str(a.nodes.size()))
+	_specials()
 	var points := 0
 	for lv in range(2, 11):
 		points += game.points_at(lv)
@@ -183,6 +184,44 @@ func _layout() -> void:
 				for j in range(i + 1, 6):
 					worst = maxi(worst, _cost(t, t.clusters[mv] + t.clusters[t.sockets[i]] + t.clusters[t.sockets[j]]))
 		_check("%s: a movement branch and two statuses fit in level 10's points" % cls, worst <= points, "%d of %d" % [worst, points])
+		worst = 0
+		for f in t.fusions:
+			var two: Array = t.nodes[f].pair
+			worst = maxi(worst, _cost(t, t.clusters[two[0]] + t.clusters[two[1]] + [f]))
+		_check("%s: any Fusion and both its statuses, filled, for 40 points" % cls, worst <= 40, str(worst))
+
+
+## The three Fusions, the Wildcards, and skills that would spoil each other.
+func _specials() -> void:
+	var bad: Array = []
+	var wilds := {}
+	var fused := {}
+	var small := true
+	for s in 200:
+		for cls in ["guardian", "grappler", "arcanist"]:
+			var t = Tree3.new(s, cls)
+			if t.fusions.size() != 3 or t.wilds.size() != 3:
+				bad.append("%d %s: %d Fusions, %d Wildcards" % [s, cls, t.fusions.size(), t.wilds.size()])
+			for i in 3:
+				var n: Dictionary = t.nodes[t.fusions[i]]
+				var beside: Array = [t.sockets[2 * i], t.sockets[2 * i + 1]]
+				if not (beside.has(n.pair[0]) and beside.has(n.pair[1])) or t.near[t.fusions[i]].size() != 2:
+					bad.append("%d %s: %s isn't between %s" % [s, cls, n.name, beside])
+				fused[n.name] = true
+			var names: Array = t.wilds.values().map(func(id): return t.nodes[id].name)
+			for w in names:
+				wilds[w] = true
+				if names.count(w) > 1:
+					bad.append("%d %s: %s twice" % [s, cls, w])
+			var burn: Array = t.clusters.burn.map(func(id): return t.nodes[id].name)
+			if burn.has("Conflagration") and burn.has("Spreading Flame"):
+				bad.append("%d %s: Conflagration with Spreading Flame" % [s, cls])
+	_check("three Fusions between neighbouring statuses, three different Wildcards, no spoilt pairs", bad.is_empty(), str(bad.slice(0, 4)))
+	_check("all 15 Fusions and all 10 Wildcards come up", fused.size() == 15 and wilds.size() == 10, "%d, %d" % [fused.size(), wilds.size()])
+	for g in [Tree3.STATUS, Tree3.CLASSES, Tree3.MOVES]:
+		for k in g:
+			small = small and g[k].notables.size() >= 5 and g[k]["keys"].size() >= 5
+	_check("at least 5 notables and 5 keystones everywhere", small)
 
 
 func _cost(t, want: Array) -> int:
@@ -215,6 +254,19 @@ func _learning() -> void:
 	_check("another class's start can't be learned", game.take_skill(t.starts.arcanist) != "")
 	var next: String = t.clusters["guardian"][0]
 	_check("learned nodes aren't paid for again", game.skill_path(next).is_empty())
+	game.new_tree(3)
+	var road := {"max_health": 0.0}
+	for id in game.tree.nodes:
+		if game.tree.nodes[id].kind == "small" and game.tree.nodes[id].region == "basic":
+			for k in game.tree.nodes[id].fx:
+				road[k] = float(road.get(k, 0.0)) + game.tree.nodes[id].fx[k]
+	var one: Dictionary = game.tree.stat_sums(game.tree.nodes.keys())
+	var twice: Dictionary = game.tree.stat_sums(game.tree.nodes.keys(), 2.0)
+	_check("Well Traveled doubles the road nodes only", road.keys().all(func(k): return is_equal_approx(float(twice.get(k, 0.0)) - float(one.get(k, 0.0)), road[k])))
+	_perks(["prodigy"])
+	var had: int = game.skill_points
+	game._level_once()
+	_check("Prodigy: 2 more points a level", game.skill_points - had == game.points_at(game.level) + 2)
 	game.new_tree(6)
 	_check("a new tree forgets the old one", game.skills.is_empty() and game.perks.is_empty() and game.boons.tree.is_empty())
 
@@ -260,9 +312,10 @@ func _perks_used() -> void:
 	for group in [Tree3.STATUS, Tree3.CLASSES, Tree3.MOVES]:
 		for k in group:
 			all += group[k].notables + group[k]["keys"]
+	all += Tree3.WILDCARDS + Tree3.FUSIONS.values()
 	var missing: Array = []
 	for w in all:
-		if w[1] != "" and not code.contains("perk(\"%s\")" % w[0].to_lower().replace(" ", "_")):
+		if w[1] != "" and not code.contains("perk(\"%s\")" % w[0].to_lower().replace(" ", "_").replace("'", "")):
 			missing.append(w[0])
 	_check("every perk is asked for in the code", missing.is_empty(), str(missing))
 
@@ -361,9 +414,9 @@ func _fight(cls: String) -> void:
 	for group in [Tree3.STATUS, Tree3.CLASSES, Tree3.MOVES]:
 		for k in group:
 			for w in group[k].notables + group[k]["keys"]:
-				game.perks[w[0].to_lower().replace(" ", "_")] = true
-	for w in Tree3.ENCORE_NOTABLES:
-		game.perks[w[0].to_lower().replace(" ", "_")] = true
+				game.perks[w[0].to_lower().replace(" ", "_").replace("'", "")] = true
+	for w in Tree3.ENCORE_NOTABLES + Tree3.WILDCARDS + Tree3.FUSIONS.values():
+		game.perks[w[0].to_lower().replace(" ", "_").replace("'", "")] = true
 	game.force_equip("head", "hatchet", 0)
 	var home: Vector3 = p.global_position
 	for i in 3:
@@ -454,7 +507,7 @@ func _status() -> void:
 	e.apply_burn(30.0, 3.0)
 	h = _hp(e)
 	_tick(e, 6.1)
-	_check("Smoulder: twice as long, 30% slower (1.4x in all)", absf(smoulder / (h - _hp(e)) - 1.4) < 0.2, "%.1f vs %.1f" % [smoulder, h - _hp(e)])
+	_check("Smoulder: burns last twice as long", absf(smoulder / (h - _hp(e)) - 2.0) < 0.2, "%.1f vs %.1f" % [smoulder, h - _hp(e)])
 	_perks(["pyre"])
 	e = _enemy(_far())
 	for i in 5:
@@ -511,7 +564,7 @@ func _status() -> void:
 	while not e.status.frozen() and n < 10:
 		e.apply_chill(0.3, 3.0)
 		n += 1
-	_check("Permafrost: one chill fewer, 0.4 s longer", n == ES.CHILL_FREEZE_AT - 1
+	_check("Permafrost: two chills fewer, 0.4 s longer", n == ES.CHILL_FREEZE_AT - 2
 			and is_equal_approx(e.status.freeze_t, ES.FREEZE_TIME + 0.4), "%d chills, %.1f s" % [n, e.status.freeze_t])
 	_perks(["avalanche"])
 	a = _enemy(_far())
@@ -565,6 +618,9 @@ func _status() -> void:
 	e.apply_siphon(1.0)
 	_perks(["hemorrhage"])
 	_check("Hemorrhage: +10%", is_equal_approx(_hit(e) / d, 1.1))
+	p.legend.blood = 5.0
+	_check("Hemorrhage: +30% with the blood shield up", is_equal_approx(_hit(e) / d, 1.3))
+	p.legend.blood = 0.0
 	_perks([])
 	e = _enemy(_far())
 	e.apply_siphon(10.0)
@@ -592,13 +648,308 @@ func _status() -> void:
 	m._end_now()
 	m._ctx = ""
 	m._start_step()
+	m.streak = 4
 	e._expose_cd = 3.0
-	var first: bool = e.expose(0.5)
-	_check("Unmasked: exposing ignores the cooldown", first)
-	var o = _enemy(_far())
-	o._expose_cd = 3.0
-	_check("Unmasked: only once a string", not o.expose(0.5))
+	_check("Unmasked: not below streak 5", not e.expose(0.5))
+	m.streak = 5
+	_check("Unmasked: no cooldown from streak 5", e.expose(0.5))
 	m._end_now()
+	_clear()
+	await _frames(1)
+	await _status_new()
+	await _fusions()
+
+
+## The dot damage `e` takes over `time` s.
+func _over(e, time: float) -> float:
+	var h := _hp(e)
+	_tick(e, time)
+	return h - _hp(e)
+
+
+func _pair(gap: float = 3.0) -> Array:
+	var at := _far()
+	return [_enemy(at), _enemy(at + Vector3(gap, 0, 0))]
+
+
+## The skills added on Dec 21 2026.
+func _status_new() -> void:
+	var e = _enemy(_far())
+	e.apply_burn(30.0, 3.0)
+	var d := _over(e, 1.0)
+	_perks(["white_heat"])
+	m._ctx = ""
+	m._start_step()
+	m.streak = 5
+	e = _enemy(_far())
+	e.apply_burn(30.0, 3.0)
+	var hot := _over(e, 1.0)
+	m.streak = 4
+	e = _enemy(_far())
+	e.apply_burn(30.0, 3.0)
+	_check("White Heat: double from streak 5, not before", is_equal_approx(hot, d * 2.0) and is_equal_approx(_over(e, 1.0), d), "%.1f, %.1f" % [hot, d])
+	m._end_now()
+	_perks(["conflagration"])
+	var two := _pair(2.0)
+	two[0].apply_burn(30.0, 3.0)
+	_tick(two[0], 1.1)
+	_check("Conflagration spreads after a second, ending with the first", two[1].status.burning()
+			and absf(two[1].status.burn_t - two[0].status.burn_t) < 0.15, "%.2f / %.2f" % [two[1].status.burn_t, two[0].status.burn_t])
+	_perks(["bottomless"])
+	e = _enemy(_far())
+	e.apply_poison(30, 1.0)
+	_check("Bottomless: 30 stacks", e.status.poison_stacks == 30, str(e.status.poison_stacks))
+	_perks([])
+	e = _enemy(_far())
+	e.apply_poison(4, 1.0)
+	var h := _hp(e)
+	e.status.rupture()
+	_check("Rupture: everything the poison had left, and it stays", is_equal_approx(h - _hp(e), 24.0) and e.status.poison_stacks == 4, str(h - _hp(e)))
+	_perks(["patient_killer"])
+	game.stats.crit = 1.0
+	e = _enemy(_far())
+	e.apply_poison(4, 1.0)
+	d = _over(e, 0.9)
+	_check("Patient Killer: poison ticks crit", is_equal_approx(d, 4.0 * float(game.stats.crit_mult)), str(d))
+	game.stats.crit = 0.0
+	# chill
+	_perks(["shatter"])
+	two = _pair(3.0)
+	two[0].health_component.set_max(200.0, 200.0)
+	two[0].status.freeze_t = 1.0
+	h = _hp(two[1])
+	_kill(two[0])
+	_check("Shatter: 20% of its max health", is_equal_approx(h - _hp(two[1]), 40.0), str(h - _hp(two[1])))
+	_perks([])
+	e = _enemy(_far())
+	d = _hit(e)
+	_perks(["absolute_zero"])
+	for i in 5:
+		e.apply_chill(0.3, 3.0)
+	_check("Absolute Zero: a 2 s freeze", is_equal_approx(e.status.freeze_t, 2.0), str(e.status.freeze_t))
+	_check("Absolute Zero: the hit doubles and breaks it", is_equal_approx(_hit(e), d * 2.0) and not e.status.frozen())
+	_perks(["cold_blooded"])
+	e = _enemy(_far())
+	e.apply_chill(0.3, 3.0)
+	_check("Cold Blooded: deal 20% more, take 20% less", is_equal_approx(_hit(e), d * 1.2)
+			and is_equal_approx(p.skill_fx.taken_mult(Atk.new(10.0, e)), 0.8))
+	# shock
+	_perks(["overcharge"])
+	var line: Array = []
+	var at := _far()
+	for i in 9:
+		line.append(_enemy(at + Vector3(2.0 * i, 0, 0)))
+		line[i].apply_charge()
+	h = _hp(line[8])
+	ES.arc(null, line[0], 10.0, p, {})
+	_check("Overcharge: a ninth jump, 20% more each", absf(h - _hp(line[8]) - 10.0 * pow(1.2, 8)) < 0.5, str(h - _hp(line[8])))
+	_perks(["live_current"])
+	e = _enemy(Vector3(0, 0, 1.0))
+	p.skill_fx.on_dash()
+	p.skill_fx.on_beat_move("dash")
+	p.skill_fx._pass_by()
+	_check("Live Current shocks what the dash passes", e.status.charged() and p.skill_fx.arc_mult() == 1.5)
+	p.skill_fx._live_t = 0.0
+	_clear()
+	await _frames(1)
+	_perks(["closed_circuit"])
+	e = _enemy(_far())
+	h = _hp(e)
+	ES.arc(null, e, 10.0, p, {})
+	_check("Closed Circuit: again for 60%", is_equal_approx(h - _hp(e), 16.0), str(h - _hp(e)))
+	# exposed
+	_perks([])
+	e = _enemy(_far())
+	d = _hit(e)
+	_perks(["kill_window"])
+	e.expose(3.0)
+	var early := _hit(e) / d
+	e._tick_weak(1.1)
+	_check("Kill Window: double for a second, then the usual", is_equal_approx(early, 2.0) and is_equal_approx(_hit(e) / d, 1.3), str(early))
+	_perks(["killer_instinct"])
+	e = _enemy(_far())
+	m._ctx = ""
+	m._start_step()
+	var ks: Array = [p.skill_fx.crit_mult(e), p.skill_fx.crit_mult(e), p.skill_fx.crit_mult(e)]
+	_check("Killer Instinct: 15% more a crit", is_equal_approx(ks[0], 1.0) and is_equal_approx(ks[2], 1.3), str(ks))
+	_perks(["marked_prey"])
+	m._step_grade = 2
+	m._step_hit = true
+	e.expose(0.5)
+	for i in 300:
+		e._tick_weak(1.0 / 60.0)
+	_check("Marked Prey: still exposed 5 s later", e.exposed())
+	var o = _enemy(_far())
+	o.expose(0.5)
+	for i in 60:
+		e._tick_weak(1.0 / 60.0)
+	_check("Marked Prey: until another is", not e.exposed() and p.skill_fx.marked == o)
+	m._end_now()
+	# siphon
+	_perks(["blood_pact"])
+	_check("Blood Pact: a shield as big as your health", is_equal_approx(p.legend.blood_cap(), float(game.stats.max_health) * (1.0 + float(game.stats.get("blood_cap", 0.0)))))
+	_perks(["blood_frenzy"])
+	e = _enemy(_far())
+	e.apply_siphon(1.0)
+	_kill(e)
+	_check("Blood Frenzy: +40%", is_equal_approx(p.skill_fx.weapon_mult(), 1.4))
+	p.skill_fx._frenzy_t = 0.0
+	_perks(["bursting_heart"])
+	_clear()
+	e = _enemy(Vector3(0, 0, 3.0))
+	await _frames(1)
+	h = _hp(e)
+	p.legend.blood = 5.0
+	p.legend.soak(20.0)
+	_check("Bursting Heart: 3 times what the shield could hold", is_equal_approx(h - _hp(e), p.legend.blood_cap() * 3.0), str(h - _hp(e)))
+	# Wildcards
+	_perks([])
+	d = _hit(e)
+	_perks(["collector"])
+	e.apply_poison(1, 0.1)
+	e.apply_charge()
+	_check("Collector: 10% a status", is_equal_approx(_hit(e) / d, 1.2))
+	_perks(["trophy_hunter"])
+	game.trophies = 4
+	_check("Trophy Hunter: 3% an elite", is_equal_approx(_hit(e) / d, 1.12))
+	game.trophies = 0
+	_perks(["full_strength"])
+	p.health_component.health = p.health_component.MaxHealth
+	var full := _hit(e) / d
+	p.health_component.health -= 5.0
+	_check("Full Strength: +25% at full health only", is_equal_approx(full, 1.25) and is_equal_approx(_hit(e) / d, 1.0), str(full))
+	p.health_component.health = p.health_component.MaxHealth
+	_perks(["overkill"])
+	two = _pair(3.0)
+	h = _hp(two[1])
+	two[0].health_component.health = 1.0
+	p.deal_melee_hit(two[0], 5.0, 0.0, Vector3.ZERO, Vector3.INF)
+	_check("Overkill: the rest hits the next one", is_equal_approx(h - _hp(two[1]), d * 5.0 - 1.0), "%.1f of %.1f" % [h - _hp(two[1]), d * 5.0])
+	var seven: Array = []
+	_perks(["lucky_seven"])
+	p.skill_fx._timed = 0
+	for i in 14:
+		seven.append(p.skill_fx.lucky_step(true))
+	_check("Lucky Seven: the 7th and the 14th", seven.count(true) == 2 and seven[6] and seven[13])
+	_perks([])
+	_clear()
+	await _frames(1)
+
+
+## All 15, one at a time.
+func _fusions() -> void:
+	var e = _enemy(_far())
+	e.apply_poison(4, 1.0)
+	var d := _over(e, 1.9)
+	_perks(["toxic_flare"])
+	e = _enemy(_far())
+	e.apply_poison(4, 1.0)
+	e.apply_burn(0.0003, 3.0)
+	var got := _over(e, 1.9)
+	_check("Toxic Flare: three times as fast", absf(got / d - 3.0) < 0.35, "%.1f vs %.1f" % [got, d])
+	_perks(["steam_burst"])
+	var two := _pair(3.0)
+	two[0].apply_burn(300.0, 3.0)
+	var h := [_hp(two[0]), _hp(two[1])]
+	for i in 5:
+		two[0].apply_chill(0.3, 3.0)
+	_check("Steam Burst: all the burn, to both, and the fire is out", is_equal_approx(h[0] - _hp(two[0]), 300.0) and is_equal_approx(h[1] - _hp(two[1]), 300.0)
+			and not two[0].status.burning(), "%.0f, %.0f" % [h[0] - _hp(two[0]), h[1] - _hp(two[1])])
+	_perks(["firestorm"])
+	two = _pair(3.0)
+	two[0].apply_burn(30.0, 3.0)
+	ES.arc(two[0], two[1], 1.0, p, {})
+	_check("Firestorm: the full burn", is_equal_approx(two[1].status.burn_dps, 10.0) and is_equal_approx(two[1].status.burn_t, 3.0))
+	_perks(["melting_point"])
+	e = _enemy(_far())
+	e.apply_burn(50.0, 5.0)
+	_tick(e, 2.8)
+	var before: bool = e.exposed()
+	_tick(e, 0.4)
+	_check("Melting Point: exposed after 3 s of fire", not before and e.exposed())
+	_perks([])
+	e = _enemy(_far())
+	e.apply_burn(30.0, 3.0)
+	d = _over(e, 1.0)
+	_perks(["boiling_blood"])
+	e = _enemy(_far())
+	e.apply_burn(30.0, 3.0)
+	e.apply_siphon(0.0001)
+	p.legend.blood = 0.0
+	got = _over(e, 1.0)
+	_check("Boiling Blood: 50% more, and it fills the shield", absf(got / d - 1.5) < 0.01 and absf(p.legend.blood - got * 0.5) < 0.1, "%.1f vs %.1f, %.1f" % [got, d, p.legend.blood])
+	p.legend.blood = 0.0
+	_perks(["numbing_venom"])
+	e = _enemy(_far())
+	e.apply_poison(1, 1.0)
+	e.apply_chill(0.3, 10.0)
+	_tick(e, 8.0)
+	_check("Numbing Venom: 2 stacks a chill, and it never runs out", e.status.poison_stacks == 3, str(e.status.poison_stacks))
+	_perks(["galvanic"])
+	e = _enemy(_far())
+	e.apply_poison(1, 1.0)
+	ES.arc(null, e, 1.0, p, {})
+	_check("Galvanic: 3 stacks an arc", e.status.poison_stacks == 4)
+	_perks(["weak_point"])
+	e = _enemy(_far())
+	e.apply_poison(4, 1.0)
+	h[0] = _hp(e)
+	e.expose(1.0)
+	_check("Weak Point: 3 s of poison at once, and it stays", absf(h[0] - _hp(e) - 12.0 * 1.3) < 0.1 and e.status.poison_stacks == 4, str(h[0] - _hp(e)))
+	_perks(["leech"])
+	e = _enemy(_far())
+	e.apply_poison(5, 0.0)
+	e.apply_siphon(1.0)
+	_check("Leech: twice as fast at 5 stacks", is_equal_approx(e.status.siphon_rate(), 2.0))
+	_perks(["superconductor"])
+	e = _enemy(_far())
+	e.apply_chill(0.3, 5.0)
+	h[0] = _hp(e)
+	ES.arc(null, e, 10.0, p, {})
+	d = h[0] - _hp(e)
+	e.status.freeze_t = 1.0
+	h[0] = _hp(e)
+	ES.arc(null, e, 10.0, p, {})
+	_check("Superconductor: crits, double on frozen", is_equal_approx(d, 10.0 * float(game.stats.crit_mult)) and is_equal_approx(h[0] - _hp(e), d * 2.0), "%.1f" % d)
+	_perks(["faultline"])
+	e = _enemy(_far())
+	for i in 5:
+		e.apply_chill(0.3, 5.0)
+	_check("Faultline: frozen is exposed, crits 50% more", e.exposed() and is_equal_approx(p.skill_fx.crit_mult(e), 1.5))
+	_perks(["winter_heart"])
+	e = _enemy(_far())
+	p.legend.blood = 1.0
+	_hit(e)
+	var chilled: bool = e.status.chilled()
+	for i in 5:
+		e.apply_chill(0.3, 5.0)
+	_check("Winter Heart: hits chill, a freeze fills the shield", chilled and is_equal_approx(p.legend.blood, p.legend.blood_cap()))
+	p.legend.blood = 0.0
+	_perks(["lightning_rod"])
+	e = _enemy(_far())
+	e.expose(2.0)
+	h[0] = _hp(e)
+	ES.arc(null, e, 10.0, p, {})
+	_check("Lightning Rod: exposing shocks, arcs double", e.status.charged() and is_equal_approx(h[0] - _hp(e), 26.0), str(h[0] - _hp(e)))
+	_perks(["blood_circuit"])
+	e = _enemy(_far())
+	ES.arc(null, e, 10.0, p, {})
+	_check("Blood Circuit: half the arc into the shield", is_equal_approx(p.legend.blood, 5.0), str(p.legend.blood))
+	p.legend.blood = 0.0
+	_perks(["open_vein"])
+	e = _enemy(_far())
+	e.apply_siphon(1.0)
+	e.expose(2.0)
+	_check("Open Vein: three times as fast while exposed", is_equal_approx(e.status.siphon_rate(), 3.0))
+	# without their Fusions, two statuses do nothing to each other
+	_perks([])
+	two = _pair(3.0)
+	for i in 5:
+		two[0].apply_burn(30.0, 3.0)
+		two[0].apply_poison(1, 1.0)
+		two[0].apply_chill(0.3, 3.0)
+	_check("no Fusion, no reaction", two[0].status.burning() and two[0].status.poison_stacks == 5 and two[0].status.poison_rate() == 1.0
+			and _hp(two[0]) == 100000.0 and _hp(two[1]) == 100000.0)
 	_clear()
 	await _frames(1)
 
@@ -675,7 +1026,7 @@ func _strikes() -> void:
 	_perks([])
 	base = _strike(e, "", true, true)
 	_perks(["executioner"])
-	_check("Executioner always crits", is_equal_approx(_strike(e, "", true, true) / base, game.stats.crit_mult), str(_strike(e, "", true, true) / base))
+	_check("Executioner always crits, for 50% more", is_equal_approx(_strike(e, "", true, true) / base, game.stats.crit_mult * 1.5), str(_strike(e, "", true, true) / base))
 	_perks(["pressure"])
 	p.stamina = 0.5
 	_strike(e, "", true, true)
@@ -809,6 +1160,145 @@ func _strikes() -> void:
 	m._end_now()
 	_clear()
 	await _frames(1)
+	await _moves_new()
+
+
+## The movement skills added on Dec 21 2026, and the combo Wildcards.
+func _moves_new() -> void:
+	var e = _enemy(Vector3(0, 0, 2.0))
+	await _frames(1)
+	var fx = p.skill_fx
+	_perks([])
+	var base := _strike(e, "dash")
+	_perks(["running_start"])
+	m.step_i = -1
+	_check("Running Start: a dash strike opening a string", is_equal_approx(_strike(e, "dash") / base, 1.4) or m.step_i != 0, "step %d" % m.step_i)
+	_perks(["blade_rush"])
+	_strike(e, "dash")
+	fx._rushes = [m._string_serial, 2]
+	_check("Blade Rush: 20% more each", is_equal_approx(fx.step_mult(m), 1.4), str(fx.step_mult(m)))
+	_perks(["razors_edge"])
+	m._step_counter = true
+	m._step_counter_kind = "dash"
+	_check("Razor's Edge: dodge counters double", is_equal_approx(fx.step_mult(m), 2.0))
+	m._step_counter = false
+	_perks(["variety_show"])
+	m._specials = {"dash": true, "air": true, "down": true}
+	_check("Variety Show: 12% for each kind", is_equal_approx(fx.step_mult(m), 1.24), str(fx.step_mult(m)))
+	m._ctx = "slide"
+	_perks(["opening_act"])
+	e.health_component.health = e.health_component.MaxHealth
+	var fresh: float = fx.target_mult(m, e)
+	e.health_component.health -= 10.0
+	_check("Opening Act: double at full health only", is_equal_approx(fresh, 2.0) and is_equal_approx(fx.target_mult(m, e), 1.0))
+	_perks(["low_blow"])
+	e.health_component.health = e.health_component.MaxHealth * 0.3
+	_check("Low Blow: 30% under a third", is_equal_approx(fx.target_mult(m, e), 1.3))
+	e.health_component.health = e.health_component.MaxHealth
+	_perks(["grit"])
+	p._sliding = true
+	_check("Grit: 30% less while sliding", is_equal_approx(fx.taken_mult(Atk.new(10.0, e)), 0.7))
+	p._sliding = false
+	var steps := 0
+	_perks(["steady_hands"])
+	m._ctx = ""
+	m._start_step()
+	for i in 200:
+		await physics_frame
+		if m._can_chain():
+			steps += int(fx.steady(m)) + int(fx.steady(m))
+			break
+	_check("Steady Hands: one slip a string", steps == 1, str(steps))
+	m._end_now()
+	_perks(["ghost_step"])
+	p.health_component.clear_invuln()
+	fx.on_dodge("dash")
+	_check("Ghost Step: untouchable after a dodge", p.health_component._invuln > 0.4)
+	p.health_component.clear_invuln()
+	_perks(["blitz"])
+	_clear()
+	await _frames(1)
+	e = _enemy(Vector3(0, 0, 1.0))
+	var h := _hp(e)
+	fx.on_dash()
+	fx.on_beat_move("dash")
+	fx._pass_by()
+	fx._pass_by()
+	_check("Blitz: 60% once a dash", is_equal_approx(h - _hp(e), float(game.stats.damage) * 0.6), str(h - _hp(e)))
+	fx.on_dash()
+	_perks(["earthshaker"])
+	h = _hp(e)
+	fx.on_land()
+	var idle := _hp(e) == h
+	fx.on_jump()
+	fx.on_land()
+	_check("Earthshaker: half a hit when a jump lands", idle and is_equal_approx(h - _hp(e), float(game.stats.damage) * 0.5), str(h - _hp(e)))
+	_perks(["light_landing", "never_land"])
+	p.stamina = 0.5
+	fx._air_strike_ago = 0.3
+	fx.on_land()
+	_check("Light Landing: half a bar", is_equal_approx(p.stamina, 1.0), str(p.stamina))
+	m._ctx = "air"
+	m._perfect = true
+	fx.on_step(m, [e], 1.0, false)
+	_check("Never Land: all your stamina", is_equal_approx(p.stamina, p._stamina_max()))
+	m._end_now()
+	# real falls and dashes
+	_clear()
+	await _frames(20)
+	var home: Vector3 = p.global_position
+	_perks(["stomp"])
+	e = _enemy(Vector3(0, 0, 0))
+	e.global_position = p.global_position + Vector3.DOWN * 0.95
+	h = _hp(e)
+	p.global_position = home + Vector3.UP * 4.0
+	p.velocity = Vector3.ZERO
+	var up := 0.0
+	for i in 60:
+		await physics_frame
+		up = maxf(up, p.velocity.y)
+	_check("Stomp: hits what you land on and bounces you", is_equal_approx(h - _hp(e), float(game.stats.damage) * 0.6) and up > 3.0, "%.1f, up %.1f" % [h - _hp(e), up])
+	_clear()
+	_perks(["sky_dancer"])
+	p.global_position = home + Vector3.UP * 4.0
+	p.velocity = Vector3.ZERO
+	var down := 0.0
+	for i in 30:
+		await physics_frame
+		down = minf(down, p.velocity.y)
+	_check("Sky Dancer: a slow fall", down > -4.4 and down < -2.0, str(down))
+	fx._air_hits = 9
+	_check("Sky Dancer: up to 60% in the air", is_equal_approx(fx.step_mult(m), 1.6), str(fx.step_mult(m)))
+	await _frames(120)
+	var far: Array = []
+	for ids in [[], ["phantom"]]:
+		_perks(ids)
+		p.global_position = home
+		p.velocity = Vector3.ZERO
+		p.stamina = p._stamina_max()
+		e = _enemy(Vector3(0, 0, 2.0))
+		e.process_mode = Node.PROCESS_MODE_INHERIT
+		e.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+		e.process_mode = Node.PROCESS_MODE_DISABLED
+		await _frames(30)
+		Input.action_press("forward")
+		Input.action_press("sprint")
+		await physics_frame
+		await physics_frame
+		Input.action_release("sprint")
+		for i in 40:
+			if p._dash_t <= 0.0:
+				break
+			await physics_frame
+		Input.action_release("forward")
+		far.append(Vector2(p.global_position.x - home.x, p.global_position.z - home.z).length())
+		_clear()
+		await _frames(10)
+	_check("Phantom: through an enemy, and far", far[1] > 4.0 and far[1] > far[0] * 1.7, str(far))
+	_check("Phantom: enemies are solid again afterwards", p.collision_mask & 4 == 4)
+	p.global_position = home
+	_perks([])
+	await _frames(5)
 
 
 ## Start the step after a finisher (an Encore loop), with these moves used in the pass before it.
@@ -851,6 +1341,20 @@ func _guardian() -> void:
 	m.phase = "wind"
 	_check("Aegis Strike: not in its wind-up", not p._guard_up())
 	m._end_now()
+	p.skill_fx.aegis = true
+	m._ctx = ""
+	m._start_step()
+	m._finisher = true
+	_check("Aegis Strike: a hit blocked that way doubles the next finisher", is_equal_approx(p.skill_fx.step_mult(m), 2.0))
+	p.skill_fx.aegis = false
+	m._end_now()
+	_perks(["retribution"])
+	var h := _hp(e)
+	p._on_blocked(e, 7.0, true, false)
+	_check("Retribution: 5 times what it stopped", is_equal_approx(h - _hp(e), 35.0), str(h - _hp(e)))
+	var items = load("res://scripts/Items/item_db.gd")
+	_check("Iron Colossus: twice the guard", is_equal_approx(items.compute_stats(game.equipped, _boons({"guard_pct": 1.0})).guard_max,
+			items.compute_stats(game.equipped, _boons({})).guard_max * 2.0))
 	_perks(["unbroken_line"])
 	m._ctx = ""
 	m._counter_pending = true
@@ -919,6 +1423,27 @@ func _grappler() -> void:
 	p._on_hook_enemy(e)
 	_check("Catch Breath: half a stamina", is_equal_approx(p.stamina, 1.0), str(p.stamina))
 	_check("Chain Gang drags the ones beside it", o._yank_t > 0.0 and o._yank_by == e)
+	_perks(["meat_hook"])
+	var d := _hit(e)
+	p._on_hook_enemy(e)
+	_check("Meat Hook: 40% more", is_equal_approx(_hit(e) / d, 1.4))
+	_perks(["chain_reaction"])
+	m._ctx = "grapple"
+	p.hook_charges = 0
+	var dead = _enemy(_far(), 1.0)
+	_kill(dead)
+	p.skill_fx.on_step(m, [dead], 1.0, false)
+	_check("Chain Reaction: every charge back", p.hook_charges == int(game.stats.hook_charges))
+	m._end_now()
+	_perks(["wrecking_ball"])
+	var hit = _enemy(Vector3(0.6, 0, 4.0))
+	var h := _hp(hit)
+	p.skill_fx.wreck(e, 0.5)
+	e.global_position = hit.global_position + p._look_flat() * 0.3
+	p.skill_fx._wreck_tick(0.01)
+	p.skill_fx._wreck_tick(0.01)
+	_check("Wrecking Ball: a normal hit to what it crashes into, once", is_equal_approx(h - _hp(hit), float(game.stats.damage)), str(h - _hp(hit)))
+	p.skill_fx._wreck = {}
 	_perks(["free_zip"])
 	p._hook_miss = false
 	p._hook_ring = false
@@ -966,6 +1491,22 @@ func _arcanist() -> void:
 	var d := _hit(e)
 	_perks(["spellblade"])
 	_check("Spellblade: 100% instead of 80%", is_equal_approx(_hit(e) / d, 1.25), str(_hit(e) / d))
+	p.skill_fx.on_cast()
+	_check("Spellblade: +30% after a spell", is_equal_approx(p.skill_fx.weapon_mult(), 1.3))
+	p.skill_fx._blade_t = 0.0
+	_perks(["open_channel", "grand_finale", "arcane_weave"])
+	m._ctx = ""
+	m._start_step()
+	m._finisher = true
+	m._step_grade = 2
+	var were := _bolts().size()
+	p.skill_fx.on_step(m, [], 0.0, false)
+	_check("Open Channel, Grand Finale, Arcane Weave", p.skill_fx.free_spell and p.skill_fx.finale and _bolts().size() == were + 1)
+	p.skill_fx.free_spell = false
+	p.skill_fx.finale = false
+	for b in _bolts():
+		b.queue_free()
+	m._end_now()
 	_perks(["overflow"])
 	p.spell_charges = 0
 	p.on_kill()

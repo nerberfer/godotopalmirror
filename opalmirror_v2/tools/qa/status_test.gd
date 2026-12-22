@@ -1,6 +1,6 @@
 extends SceneTree
 ## Enemy statuses (EnemyStatus; legendary synergy plan step 1): Burn, Poison, Chill and its
-## freeze, Charge and arcs, the six reactions, Topaz (Charge) and Malachite (Poison) gems, and
+## freeze, Charge and arcs, Topaz (Charge) and Malachite (Poison) gems, and
 ## status damage scoring for the string that applied it. Never poise or holds.
 ## Usage: godot --headless --path . -s tools/qa/status_test.gd
 ## Prints one PASS/FAIL line per check.
@@ -116,37 +116,13 @@ func _static_checks(game, p) -> void:
 	_tick(b, 3.0)
 	_check("burn keeps the stronger one (30 over 3 s)", absf(hp0 - _hp(b) - 30.0) < 0.5, "%.1f" % (hp0 - _hp(b)))
 
-	# --- Toxic Flare: poison ticks twice as fast while burning
-	var c = _enemy(p, Vector3(6, 0, -20))
-	c.apply_poison(5, 2.0)
-	hp0 = _hp(c)
-	_tick(c, 1.0)
-	var plain = hp0 - _hp(c)
-	c.apply_burn(0.003, 3.0)                         # a tiny burn, so only the poison counts
-	hp0 = _hp(c)
-	_tick(c, 1.0)
-	var flare = hp0 - _hp(c)
-	_check("Toxic Flare: poison ticks twice as fast while burning", absf(flare - plain * 2.0) < 1.0,
-			"%.1f vs %.1f" % [flare, plain])
-
-	# --- Numbing Venom: poison lasts twice as long while chilled
-	var d = _enemy(p, Vector3(9, 0, -20))
-	d.apply_poison(1, 1.0)
-	d.apply_chill(0.3, 10.0)
-	_tick(d, 2.0)
-	_check("Numbing Venom: poison runs down at half speed when chilled", absf(d.status.poison_t - 5.0) < 0.1,
-			"%.2f s left" % d.status.poison_t)
-
-	# --- Thermal Shock: chill landing on a burning enemy: half the remaining burn at once
+	# --- together they do nothing extra: that takes a Fusion (skill_tree_test.gd)
 	var e = _enemy(p, Vector3(12, 0, -20))
-	e.apply_burn(40.0, 4.0)                          # 10/s, 40 left
+	e.apply_burn(40.0, 4.0)
+	e.apply_poison(2, 1.0)
 	hp0 = _hp(e)
 	e.apply_chill(0.3, 3.0)
-	_check("Thermal Shock: half the remaining burn at once", absf(hp0 - _hp(e) - 20.0) < 0.5, "%.1f" % (hp0 - _hp(e)))
-	e.status.chill_t = 0.0
-	hp0 = _hp(e)
-	e.apply_chill(0.3, 3.0)
-	_check("Thermal Shock waits 4 s before it can happen again", absf(hp0 - _hp(e)) < 0.01)
+	_check("no reactions without a Fusion", is_equal_approx(_hp(e), hp0) and is_equal_approx(e.status.poison_rate(), 1.0))
 
 	# --- statuses never touch poise or holds
 	var poise_before = e._poise
@@ -168,26 +144,6 @@ func _static_checks(game, p) -> void:
 	_check("but not past 4 m", is_equal_approx(_hp(x4), h4))
 	_tick(x2, 4.1)
 	_check("charge wears off after 4 s", not x2.status.charged())
-
-	# Galvanic, Brittle, Overload
-	var g = _enemy(p, Vector3(0, 0, -50))
-	g.apply_poison(2, 1.0)
-	ES.arc(null, g, 1.0, p, {})
-	_check("Galvanic: an arc adds a poison stack", g.status.poison_stacks == 3)
-	var br = _enemy(p, Vector3(3, 0, -50))
-	br.apply_chill(0.3, 3.0)
-	game.stats.crit = 1.0
-	var hb = _hp(br)
-	ES.arc(null, br, 10.0, p, {})
-	game.stats.crit = 0.0
-	_check("Brittle: an arc on a chilled enemy can crit", hb - _hp(br) > 10.5, "%.1f" % (hb - _hp(br)))
-	var src = _enemy(p, Vector3(6, 0, -50))
-	var dst = _enemy(p, Vector3(8, 0, -50))
-	src.apply_burn(30.0, 3.0)
-	ES.arc(src, dst, 1.0, p, {})
-	_check("Overload: an arc from a burning enemy carries half its burn", dst.status.burning()
-			and absf(dst.status.burn_dps * dst.status.burn_t - 15.0) < 0.5,
-			"%.1f total" % (dst.status.burn_dps * dst.status.burn_t))
 
 	# --- committed attacks aren't frozen
 	var cm = _enemy(p, Vector3(0, 0, -60))

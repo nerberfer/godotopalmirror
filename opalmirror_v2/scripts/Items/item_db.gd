@@ -536,11 +536,6 @@ const AFFIX_THEMES := {
 	"burn_pct": ["burn", "boost"], "burn_time": ["burn", "boost"], "poison_pct": ["poison", "boost"],
 	"poison_cap": ["poison", "boost"], "chill_pct": ["chill", "boost"], "chill_time": ["chill", "boost"],
 	"shock_pct": ["charge", "boost"], "arc_range": ["charge", "boost"]}
-## Reactions (EnemyStatus.REACTIONS) and the two statuses that set each off.
-const REACTION_PAIRS := {"toxic_flare": ["burn", "poison"], "thermal_shock": ["burn", "chill"],
-	"overload": ["charge", "burn"], "numbing_venom": ["poison", "chill"], "galvanic": ["charge", "poison"],
-	"brittle": ["charge", "chill"]}
-
 ## Theme -> its roles on one item ({"source": true, ...}): "source" applies it, "boost" strengthens
 ## it, "payoff" is a legendary property of that theme.
 static func item_roles(item) -> Dictionary:
@@ -599,23 +594,11 @@ static func role_text(r: Dictionary) -> String:
 			parts.append(role)
 	return " + ".join(parts)
 
-## The reactions a kit can set off on its own (both statuses applied by something it wears).
-static func kit_reactions(roles: Dictionary) -> Array:
-	var out: Array = []
-	for r in REACTION_PAIRS:
-		if roles.get(REACTION_PAIRS[r][0], {}).has("source") and roles.get(REACTION_PAIRS[r][1], {}).has("source"):
-			out.append(r)
-	return out
-
-## What each reaction does, for the inventory's Build block hover (EnemyStatus has the numbers).
-const REACTION_TEXT := {
-	"toxic_flare": "Burn and Poison on one enemy: its poison ticks twice as fast while it burns.",
-	"thermal_shock": "Burn and Chill on one enemy: when the second lands, half of the remaining burn hits at once.",
-	"overload": "Charge and Burn: an arc leaving a burning enemy passes half its burn to the next one.",
-	"numbing_venom": "Poison and Chill on one enemy: its poison runs down at half speed, so it lasts twice as long.",
-	"galvanic": "Charge and Poison: an arc that hits a poisoned enemy adds a poison stack.",
-	"brittle": "Charge and Chill: an arc that hits a chilled enemy can crit, at your crit chance.",
-}
+## This run's Fusions (skill tree) whose two statuses a kit applies on its own: their node ids.
+static func kit_fusions(roles: Dictionary) -> Array:
+	if Game.tree == null:
+		return []
+	return Game.tree.fusions.filter(func(id): return Game.tree.nodes[id].pair.all(func(th): return roles.get(th, {}).has("source")))
 
 ## Legendary properties that change a combo move (for the inventory's move chips).
 const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "vipers_fall": ["jump"],
@@ -703,7 +686,7 @@ static func theme_tags_bb(item: Dictionary) -> String:
 		parts.append("[color=%s][b]%s[/b][/color] [color=#a8a2b4]%s[/color]" % [_hex(theme_color(th)), THEMES[th].name, role_text(t[th])])
 	return "  ·  ".join(parts)
 
-## What swapping in an item changes in the kit's themes and reactions (green gained, red lost).
+## What swapping in an item changes in the kit's themes, and which of this run's Fusions it feeds (green gained, red lost).
 static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[String]:
 	var good := "#7ee08a"
 	var bad := "#ff7b6e"
@@ -723,15 +706,14 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 	for k in lb:
 		if not la.has(k):
 			out.append("[color=%s]-[/color] %s[color=%s]%s[/color]" % [bad, role_bb(lb[k][0], lb[k][1]), bad, lb[k][2]])
-	var xb := kit_reactions(tb)
-	var xa := kit_reactions(ta)
-	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
-	for r in REACTION_PAIRS:
-		var nm: String = es.REACTIONS[r].name
-		if r in xa and not r in xb:
-			out.append("[color=%s]+ Reaction: %s[/color]" % [good, nm])
-		elif r in xb and not r in xa:
-			out.append("[color=%s]- Lose reaction: %s[/color]" % [bad, nm])
+	var xb := kit_fusions(tb)
+	var xa := kit_fusions(ta)
+	for id: String in Game.tree.fusions if Game.tree else []:
+		var nm: String = Game.tree.nodes[id].name
+		if id in xa and not id in xb:
+			out.append("[color=%s]+ Both statuses for the %s Fusion[/color]" % [good, nm])
+		elif id in xb and not id in xa:
+			out.append("[color=%s]- Loses a status for the %s Fusion[/color]" % [bad, nm])
 	return out
 
 
@@ -754,14 +736,13 @@ static func _first_num(t: String) -> String:
 ## ---- Inventory categories (Drayton, Dec 17 2026) ----
 ## Everything an item can change sorts into one of these (11 px outlined icons), with the same header in item tooltips and
 ## the inventory's Character tabs: plain numbers, movement upgrades, combo bonuses (rewards for how
-## you strike), status effects (each line causes or boosts one), reactions, legendary properties,
+## you strike), status effects (each line causes or boosts one), legendary properties,
 ## and an off-hand part's own ability.
 const CATEGORIES := {
 	"stats": {"name": "Stats", "color": Color(0.96, 0.9, 0.72)},
 	"move": {"name": "Movement", "color": Color(0.62, 0.9, 1.0)},
 	"combo": {"name": "Combo bonuses", "color": Color(1.0, 0.9, 0.63)},
 	"status": {"name": "Status effects", "color": Color(1.0, 0.52, 0.25)},
-	"react": {"name": "Reactions", "color": Color(1.0, 0.6, 0.75)},
 	"legend": {"name": "Legendary", "color": Color(1.0, 0.7, 0.28)},
 	"ability": {"name": "Ability", "color": Color(0.56, 0.83, 1.0)},
 }
@@ -1347,7 +1328,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 static func _bare(l: String) -> String:
 	return RegEx.create_from_string("\\[img.*?\\[/img\\]|\\[[^\\]]*\\]|\\s").sub(l, "", true)
 
-## What equipping `item` changes (themes and reactions, then stats); empty for the worn item itself.
+## What equipping `item` changes (themes and Fusions, then stats); empty for the worn item itself.
 static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dictionary, slot: String = "") -> Array[String]:
 	var into := slot if slot != "" else String(item.kind)
 	var cur: Dictionary = equipped.get(into) if equipped.get(into) != null else {}

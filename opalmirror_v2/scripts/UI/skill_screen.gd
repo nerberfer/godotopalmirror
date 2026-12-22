@@ -125,7 +125,7 @@ func refresh() -> void:
 	var t := Game.tree
 	var lines := PackedStringArray()
 	var ids: Array = Game.skills.keys()
-	for l: String in t.stat_lines(ids):
+	for l: String in t.stat_lines(ids, Game.road_mult()):
 		lines.append("[color=#%s]%s[/color]" % [SkillTreeView.C_GOOD.to_html(false), l])
 	for id: String in ids:
 		var nd: Dictionary = t.nodes[id]

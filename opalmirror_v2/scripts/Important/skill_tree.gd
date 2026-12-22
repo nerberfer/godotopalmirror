@@ -1,13 +1,15 @@
 extends RefCounted
-## One run's skill tree (Drayton, Dec 21 2026; notes/items.md "Skill tree"): Path of Exile style, about 200 nodes.
+## One run's skill tree (Drayton, Dec 21 2026; notes/items.md "Skill tree"): Path of Exile style, about 250 nodes.
 ## Each class starts in its own place on the inner ring. The same every run: the roads (small stat nodes and road
 ## notables) and the Encore hub in the middle. Rolled from the run's seed: which class, status and movement
-## notables and keystones there are, which status sits in which outer socket, and where dash, jump and slide sit.
+## notables and keystones there are, which status sits in which outer socket, where dash, jump and slide sit, the
+## Wildcard in front of each start, and so the three Fusions, each between two neighbouring statuses.
 ## Game.tree holds it; Game.skills the learned node ids. Node ids are the same places on the map every run.
 ## No class_name on purpose: Game preloads it (an editor open during a pull can miss a new type name).
 ##
-## A node: {"pos", "kind" ("small", "notable", "key", "start"), "region", "name", "desc", "fx" {stat: amount},
-## "perk" (what combat code asks for with Game.perk; "" for plain stats), "rolled", "needs" (a class, or "")}.
+## A node: {"pos", "kind" ("small", "notable", "key", "wild", "fusion", "start"), "region", "name", "desc", "fx" {stat: amount},
+## "perk" (what combat code asks for with Game.perk; "" for plain stats), "rolled", "needs" (a class, or ""),
+## "pair" (a Fusion's two statuses, else [])}.
 ## Stats add up over the whole tree (two +4% damage nodes are +8%) and go in through ItemDB.compute_stats.
 ## Skills never touch poise or holds, and status chances to freeze keep Chill's own rules.
 
@@ -16,10 +18,11 @@ const COLORS := {
 	"basic": Color("b8aa88"), "class": Color("e6e9f2"), "move": Color("9ee6ff"), "encore": Color("ffb3db"),
 	"burn": Color("ff8540"), "poison": Color("73d94d"), "chill": Color("8cc7ff"), "charge": Color("ffe659"),
 	"crit": Color("d18cff"), "blood": Color("f2526b"),
+	"wild": Color("ffc94d"), "fusion": Color("f4ecff"),
 }
 const REGION_NAMES := {"basic": "Road", "class": "Class", "move": "Movement", "encore": "Encore", "burn": "Burn",
-	"poison": "Poison", "chill": "Chill", "charge": "Shock", "crit": "Exposed", "blood": "Siphon"}
-const KIND_NAMES := {"small": "node", "notable": "notable", "key": "keystone", "start": "start"}
+	"poison": "Poison", "chill": "Chill", "charge": "Shock", "crit": "Exposed", "blood": "Siphon", "wild": "Wildcard", "fusion": "Fusion"}
+const KIND_NAMES := {"small": "node", "notable": "notable", "key": "keystone", "wild": "", "fusion": "", "start": "start"}
 const CLASS_NEEDS := {"guardian": "a shield", "grappler": "a grapple", "arcanist": "a staff"}
 
 ## Every stat a node can give: [text, what to multiply the amount by for the text]. compute_stats applies them.
@@ -59,11 +62,13 @@ const STATUS := {
 			["Kindling", "Your first hit on each enemy burns it for 20% of the hit."],
 			["Flashpoint", "Finishers deal +20% to burning enemies."],
 			["Hearthside", "Stamina regenerates 20% faster while an enemy within 6 m is burning."],
-			["Smoulder", "Burns last twice as long but tick 30% slower."]],
+			["Smoulder", "Burns last twice as long."]],
 		"keys": [
 			["Pyre", "Burns stop replacing each other: up to 3 burn on one enemy at once."],
 			["Ash Walker", "Your slides leave a burning strip for 2 s."],
-			["Searing Encore", "Each Encore loop sets every enemy within 4 m burning."]]},
+			["Searing Encore", "Each Encore loop sets every enemy within 4 m burning."],
+			["White Heat", "Your burns deal double damage while your streak is 5 or more."],
+			["Conflagration", "Every second, a burning enemy sets fire to every enemy within 3 m. The new fires end when the first one does."]]},
 	"poison": {"small": [{"poison_pct": 0.08}, {"poison_cap": 1.0}, {"poison_pct": 0.08}, {"damage": 0.04}],
 		"notables": [
 			["Virulent", "", {"poison_cap": 3.0}],
@@ -73,7 +78,10 @@ const STATUS := {
 			["Slow Rot", "", {"poison_time": 3.0}]],
 		"keys": [
 			["Plague Heart", "An enemy that reaches full stacks bursts: 3 stacks to everything within 3 m, once every 4 s."],
-			["Toxic Tempo", "Each poison stack on your target gives your hits +2% damage."]]},
+			["Toxic Tempo", "Each poison stack on your target gives your hits +2% damage."],
+			["Bottomless", "Poison has no stack limit."],
+			["Rupture", "Flawless finishers deal all the poison damage an enemy has left at once, and the poison stays on it."],
+			["Patient Killer", "Poison ticks can crit, at your crit chance."]]},
 	"chill": {"small": [{"chill_pct": 0.05}, {"chill_time": 0.5}, {"chill_pct": 0.05}, {"max_health": 6.0}],
 		"notables": [
 			["Deep Cold", "", {"chill_pct": 0.1}],
@@ -82,9 +90,12 @@ const STATUS := {
 			["Frostbite", "Chilled enemies take +10% from dodge counters."],
 			["Rime Step", "Dashing through a chilled enemy chills it again."]],
 		"keys": [
-			["Permafrost", "Freezes last 0.4 s longer and need one chill fewer."],
+			["Permafrost", "Freezes last 0.4 s longer and need two chills fewer."],
 			["Avalanche", "A chilled enemy that dies chills every enemy within 4 m."],
-			["Glacier Heart", "A perfect block freezes an attacker that is already chilled.", {}, "guardian"]]},
+			["Glacier Heart", "A perfect block freezes an attacker that is already chilled.", {}, "guardian"],
+			["Shatter", "An enemy that dies frozen bursts for 20% of its max health to everything within 4 m."],
+			["Absolute Zero", "Freezes last 2 s, or until you hit the enemy. That hit deals double damage."],
+			["Cold Blooded", "You deal 20% more to chilled enemies, and they deal 20% less to you."]]},
 	"charge": {"small": [{"shock_pct": 0.08}, {"shock_time": 0.5}, {"shock_pct": 0.08}, {"speed": 0.04}],
 		"notables": [
 			["Long Arc", "", {"arc_range": 1.5}],
@@ -94,7 +105,10 @@ const STATUS := {
 			["Spark Gap", "Arcs can jump to one unshocked enemy."]],
 		"keys": [
 			["Storm Herald", "Flawless hits arc to every shocked enemy within 6 m for 40% of the hit."],
-			["Capacitor", "Shocked enemies store 10% of your hits and release it on everything within 4 m when they die."]]},
+			["Capacitor", "Shocked enemies store 10% of your hits and release it on everything within 4 m when they die."],
+			["Overcharge", "Arcs have no jump limit and gain 20% damage with every jump."],
+			["Live Current", "A dash on the beat shocks every enemy you pass, and your arcs deal 50% more for 3 s."],
+			["Closed Circuit", "With no other shocked enemy in range, an arc strikes the same enemy again for 60%."]]},
 	"crit": {"small": [{"expose_time": 0.3}, {"crit": 0.03}, {"crit_mult": 0.1}, {"reach": 0.1}],
 		"notables": [
 			["Open Guard", "", {"expose_time": 0.5}],
@@ -103,8 +117,11 @@ const STATUS := {
 			["Cruel Angle", "+10% crit chance against exposed enemies."],
 			["Pressure", "Finishers on exposed enemies refund 1 stamina."]],
 		"keys": [
-			["Executioner", "Finishers on exposed enemies always crit."],
-			["Unmasked", "Once per string, exposing an enemy ignores its 3 s cooldown."]]},
+			["Executioner", "Finishers on exposed enemies always crit, and those crits deal 50% more."],
+			["Unmasked", "Exposing an enemy has no cooldown while your streak is 5 or more."],
+			["Kill Window", "Enemies take double damage for the first second they're exposed."],
+			["Killer Instinct", "Each crit in a string makes your later crits in it deal 15% more."],
+			["Marked Prey", "An enemy you expose with a Flawless hit stays exposed until it dies or you expose another one."]]},
 	"blood": {"small": [{"siphon_pct": 0.08}, {"blood_cap": 0.05}, {"siphon_pct": 0.08}, {"max_health": 6.0}],
 		"notables": [
 			["Deep Vein", "", {"blood_cap": 0.1}],
@@ -114,8 +131,11 @@ const STATUS := {
 			["Thin Blood", "", {"siphon_time": 2.0}],
 			["Bloodthirst", "", {"heal_on_kill": 3.0}]],
 		"keys": [
-			["Hemorrhage", "Siphoned enemies take +10% from your hits."],
-			["Sanguine Encore", "Each Encore loop siphons every enemy within 4 m."]]},
+			["Hemorrhage", "Siphoned enemies take +10% from your hits, +30% while your blood shield is up."],
+			["Sanguine Encore", "Each Encore loop siphons every enemy within 4 m."],
+			["Blood Pact", "Your blood shield can hold as much as your full max health."],
+			["Blood Frenzy", "Killing a siphoned enemy gives your weapon hits +40% damage for 5 s."],
+			["Bursting Heart", "When a hit breaks your blood shield, it deals 3 times what the shield could hold to everything within 5 m."]]},
 }
 
 const CLASSES := {
@@ -130,9 +150,11 @@ const CLASSES := {
 			["Rampart", "Projectiles you block fly back at 50% damage."]],
 		"keys": [
 			["Bastion", "Holding block for 1 s makes your next block perfect."],
-			["Aegis Strike", "Your shield stays up through a finisher's follow-through."],
+			["Aegis Strike", "Your shield stays up through a finisher's follow-through. Blocking a hit that way doubles your next finisher."],
 			["Unbroken Line", "A perfect block counts as a move for Full Circle."],
-			["Last Stand", "Once per floor, a killing blow leaves you at 1 health instead, and you heal 30% over 3 s.", {}, "any"]]},
+			["Last Stand", "Once per floor, a killing blow leaves you at 1 health instead, and you heal 30% over 3 s.", {}, "any"],
+			["Retribution", "A perfect block deals 5 times the damage it stopped back to the attacker."],
+			["Iron Colossus", "Your guard doubles, and bashes hit as hard as your weapon.", {"guard_pct": 1.0}]]},
 	"grappler": {"name": "Grappler", "ang": 30.0,
 		"small": [{"hook_cd_pct": 0.08}, {"reel_pct": 0.08}, {"stam_regen": 0.05}, {"move": 0.03}],
 		"notables": [
@@ -145,7 +167,10 @@ const CLASSES := {
 		"keys": [
 			["Anchor Point", "A grapple strike counts as a dash and a jump for Full Circle."],
 			["Chain Gang", "Hooking an enemy also drags in enemies within 3 m of it."],
-			["Swing Weight", "Grapple strikes deal +2% for every m/s you're moving."]]},
+			["Swing Weight", "Grapple strikes deal +2% for every m/s you're moving."],
+			["Meat Hook", "Enemies you hook take 40% more damage for 4 s."],
+			["Wrecking Ball", "An enemy you pull crashes into the others on its way, and so do you when you zip. Each takes a full normal hit."],
+			["Chain Reaction", "Killing an enemy with a grapple strike gives back every grapple charge."]]},
 	"arcanist": {"name": "Arcanist", "ang": 150.0,
 		"small": [{"spell_pct": 0.06}, {"spell_cd_pct": 0.06}, {"c_link": 0.1}, {"max_health": 6.0}],
 		"notables": [
@@ -156,9 +181,12 @@ const CLASSES := {
 			["Focused Socket", "", {"socket_pct": 0.1}],
 			["Overflow", "Kills restore one more spell charge."]],
 		"keys": [
-			["Spellblade", "Weapon hits deal full damage instead of 80%."],
+			["Spellblade", "Weapon hits deal full damage instead of 80%, and +30% for 3 s after a spell."],
 			["Resonant Staff", "Spells cast off a movement count as a link in the string."],
-			["Twin Cast", "Attack spells cast off a movement fire twice at 60%."]]},
+			["Twin Cast", "Attack spells cast off a movement fire twice."],
+			["Open Channel", "A Flawless hit makes your next spell free."],
+			["Grand Finale", "The first spell you cast after a timed finisher is twice as strong."],
+			["Arcane Weave", "Every Flawless hit also fires a free Arcane Bolt at 40% power."]]},
 }
 
 const MOVES := {
@@ -167,36 +195,84 @@ const MOVES := {
 			["Piercing Dash", "Dash strikes go through: the next enemy within 3 m behind takes the hit too."],
 			["Long Lunge", "", {"dash_surge": 1.0}],
 			["Afterimage", "A timed dash strike hits again 0.3 s later at 40%."],
-			["Slipstream", "Dash through an attack to heal 5 and get the dash back."]],
+			["Slipstream", "Dash through an attack to heal 5 and get the dash back."],
+			["Ghost Step", "After you dash through an attack, nothing can hurt you for half a second."],
+			["Running Start", "A dash strike that opens a string deals +40%."]],
 		"keys": [
 			["Double Dash", "One more stamina bar, and dash twice in the air.", {"stam_max": 1.0}],
-			["Blade Rush", "Dash strikes add one more link to the streak."]]},
+			["Blade Rush", "Dash strikes add one more link to the streak, and each one in a string deals 20% more than the last."],
+			["Blitz", "A dash on the beat cuts every enemy it passes for 60% of a normal hit."],
+			["Phantom", "You dash twice as far and pass through enemies."],
+			["Razor's Edge", "Dodge counters deal double damage."]]},
 	"jump": {"name": "Jump", "small": [{"c_jump": 8.0}, {"jump": 0.05}, {"stam_regen": 0.05}, {"move": 0.03}],
 		"notables": [
 			["Hang Time", "Air strikes hold you in the air for 0.3 s."],
 			["Meteor Strike", "Look down mid-air and attack to slam the ground, harder the higher you fell from."],
 			["High Pogo", "Down strikes bounce you 30% higher."],
-			["Wind Shear", "Air strikes also hit everything within 2 m of the target for 50%."]],
+			["Wind Shear", "Air strikes also hit everything within 2 m of the target for 50%."],
+			["Stomp", "Landing on an enemy hits it for 60% of a normal hit and bounces you off."],
+			["Light Landing", "Landing within 1 s of an air strike gives back half a stamina bar."]],
 		"keys": [
 			["Air Jump", "Jump once more in mid-air. It comes back when you land or hit an enemy."],
-			["Skyfall", "Air finishers send out a shockwave: 60% of the hit to everything within 4 m."]]},
+			["Skyfall", "Air finishers send out a shockwave: 60% of the hit to everything within 4 m."],
+			["Sky Dancer", "You fall slowly, and each hit in the air deals 15% more than the last, up to +60%, until you land."],
+			["Earthshaker", "Landing from a jump hits everything within 3 m for 50% of a normal hit."],
+			["Never Land", "Every timed air strike that lands refills all your stamina."]]},
 	"slide": {"name": "Slide", "small": [{"c_slide": 8.0}, {"slide_surge": 0.3}, {"stam_regen": 0.05}, {"move": 0.03}],
 		"notables": [
 			["Long Slide", "", {"slide_time": 0.3}],
 			["Sweeping Slide", "Slide strikes also hit every enemy in reach within 120 degrees."],
 			["Low Profile", "Sliding under an attack counts as a dodge 0.1 s longer."],
-			["Undertow", "Slide strikes pull enemies toward you."]],
+			["Undertow", "Slide strikes pull enemies toward you."],
+			["Grit", "You take 30% less damage while sliding."],
+			["Low Blow", "Slide strikes deal +30% to enemies under a third of their health."]],
 		"keys": [
 			["Ground Skimmer", "Jump out of a slide 20% faster, and your speed doesn't fade when you land."],
 			["Riptide", "After a slide strike, your next timed click is a dash strike."],
-			["Momentum Edge", "The faster you move, the harder you hit: up to +40% damage at dash speed."]]},
+			["Momentum Edge", "The faster you move, the harder you hit: up to +40% damage at dash speed."],
+			["Perpetual Motion", "Your slides don't slow down until you let go."],
+			["Opening Act", "Slide strikes deal double damage to enemies at full health."]]},
 }
 
 const ENCORE_NOTABLES := [
 	["Curtain Call", "Finishers that can Encore deal +15%."],
 	["Encore Stride", "Each Encore loop refunds 1 stamina."],
 	["Full Voice", "A Full Circle adds 3 to Encore instead of 2."]]
-const ENCORE_KEY := ["Standing Ovation", "Each Encore loop adds 15% to later hits instead of 10%.", {"c_encore": 5.0}]
+const ENCORE_KEY := ["Standing Ovation", "Each Encore loop adds 20% to later hits instead of 10%.", {"c_encore": 10.0}]
+# One in front of each class's start, all different: skills for the whole run that fit any build.
+const WILDCARDS := [
+	["Collector", "You deal 10% more for each different status on an enemy."],
+	["Treasure Map", "Every chest offers one more item to choose from."],
+	["Well Traveled", "Small road nodes give double."],
+	["Lucky Seven", "Every 7th timed hit in a row counts as a finisher."],
+	["Steady Hands", "Once per string, a mistimed click doesn't break it."],
+	["Trophy Hunter", "Each elite you kill gives +3% damage for the rest of the run."],
+	["Overkill", "Damage beyond what a kill needed hits the nearest enemy within 6 m."],
+	["Variety Show", "Each different movement attack in a string makes the rest of it deal +12%."],
+	["Prodigy", "You get 2 more points every time you level up."],
+	["Full Strength", "You deal +25% while your health is full."]]
+
+# A Fusion for every two statuses (Drayton, Dec 21 2026: they replaced reactions, which came free with any two
+# statuses). The three pairs side by side on the outer edge, with no class skills between them, are this run's.
+const FUSIONS := {
+	"burn+poison": ["Toxic Flare", "Poison ticks three times as fast on burning enemies."],
+	"burn+chill": ["Steam Burst", "When a burning enemy freezes, it and everything within 4 m take all its remaining burn at once."],
+	"burn+charge": ["Firestorm", "Arcs from a burning enemy pass its full burn to every enemy they reach."],
+	"burn+crit": ["Melting Point", "An enemy that has burned for 3 s is exposed until the fire goes out."],
+	"burn+blood": ["Boiling Blood", "Burns deal 50% more to siphoned enemies and fill your blood shield."],
+	"poison+chill": ["Numbing Venom", "Poison never runs out on a chilled enemy, and each chill adds 2 stacks."],
+	"poison+charge": ["Galvanic", "Every arc that hits a poisoned enemy adds 3 stacks."],
+	"poison+crit": ["Weak Point", "Exposing a poisoned enemy deals 3 s of its poison at once, and the poison stays on it."],
+	"poison+blood": ["Leech", "Siphon drains 20% faster for each poison stack on the enemy."],
+	"chill+charge": ["Superconductor", "Arcs always crit on chilled enemies and deal double to frozen ones."],
+	"chill+crit": ["Faultline", "Frozen enemies count as exposed, and your crits on them deal 50% more."],
+	"chill+blood": ["Winter Heart", "Your hits chill while your blood shield is up, and freezing an enemy fills the shield."],
+	"charge+crit": ["Lightning Rod", "Exposing an enemy also shocks it, and arcs deal double to exposed enemies."],
+	"charge+blood": ["Blood Circuit", "Half the damage your arcs deal fills your blood shield."],
+	"crit+blood": ["Open Vein", "Siphon drains three times as fast on exposed enemies."]}
+
+## Never in the same cluster: with this keystone, that notable would do next to nothing.
+const CLASHES := {"Conflagration": "Spreading Flame"}
 const GAP_ANGS := [-30.0, 90.0, 210.0]            # the road notables between the classes, each a way out to two statuses
 const GAPS := [["Hardy", "", {"max_health": 20.0}], ["Light Step", "", {"move": 0.06, "stam_regen": 0.1}], ["Keen Edge", "", {"damage": 0.1}]]
 const ARC_NOTABLES := [["Heavy Hand", "", {"damage": 0.15}], ["Stout", "", {"max_health": 20.0}], ["Flurry", "", {"speed": 0.12}],
@@ -204,6 +280,8 @@ const ARC_NOTABLES := [["Heavy Hand", "", {"damage": 0.15}], ["Stout", "", {"max
 const SOCKET_ANGS := [-54.0, -6.0, 66.0, 114.0, 186.0, 234.0]
 const MOVE_ANGS := [90.0, 210.0, 330.0]
 const INNER_R := 250.0
+const WILD_R := 160.0
+const FUSION_R := 445.0
 
 var run_seed := 0
 var player_class := ""
@@ -215,6 +293,8 @@ var starts := {}                # class -> its start's id
 var clusters := {}              # "dash", "burn", "guardian", "encore"... -> its node ids
 var sockets: Array = []         # the statuses in SOCKET_ANGS order
 var move_spots: Array = []      # the moves in MOVE_ANGS order
+var wilds := {}                 # class -> the Wildcard in front of its start
+var fusions: Array = []         # this run's three Fusions' ids, in GAP_ANGS order
 
 var _roll := RandomNumberGenerator.new()     # this run's rolls
 var _road := RandomNumberGenerator.new()     # the roads: the same every run
@@ -274,13 +354,15 @@ func open(id: String, have: Dictionary) -> bool:
 	return false
 
 
-## Every stat those nodes give, added up: {stat: amount}, in STATS order.
-func stat_sums(ids: Array) -> Dictionary:
+## Every stat those nodes give, added up: {stat: amount}, in STATS order. `roads`: what a small road node counts for
+## (2 with Well Traveled).
+func stat_sums(ids: Array, roads: float = 1.0) -> Dictionary:
 	var sums := {}
 	for id: String in ids:
 		var fx: Dictionary = nodes[id].fx
+		var k_road: float = roads if nodes[id].region == "basic" and nodes[id].kind == "small" else 1.0
 		for k in fx:
-			sums[k] = float(sums.get(k, 0.0)) + float(fx[k])
+			sums[k] = float(sums.get(k, 0.0)) + float(fx[k]) * k_road
 	var out := {}
 	for k in STATS:
 		if sums.has(k):
@@ -297,9 +379,9 @@ static func stat_text(key: String, v: float) -> String:
 	return t + "s" if key in ["stam_max", "hook_charges"] and v > 1.0 else t
 
 
-func stat_lines(ids: Array) -> Array:
+func stat_lines(ids: Array, roads: float = 1.0) -> Array:
 	var out: Array = []
-	var sums := stat_sums(ids)
+	var sums := stat_sums(ids, roads)
 	for k in sums:
 		out.append(stat_text(k, sums[k]))
 	return out
@@ -309,6 +391,11 @@ func stat_lines(ids: Array) -> Array:
 func needs_text(id: String) -> String:
 	var need: String = nodes[id].needs
 	return "" if need == "" or need == player_class else "Needs %s" % CLASS_NEEDS[need]
+
+
+## The Fusion of two statuses, whichever comes first: [name, text].
+static func fusion_of(a: String, b: String) -> Array:
+	return FUSIONS.get("%s+%s" % [a, b], FUSIONS.get("%s+%s" % [b, a], []))
 
 
 # ---------------- building it ----------------
@@ -337,7 +424,7 @@ func _add(pos: Vector2, kind: String, region: String, what: Array, rolled: bool 
 	var desc: String = what[1] if what.size() > 1 else ""
 	var perk := ""
 	if desc != "":
-		perk = title.to_lower().replace(" ", "_")      # it does something of its own
+		perk = title.to_lower().replace(" ", "_").replace("'", "")      # it does something of its own
 	else:
 		var parts := PackedStringArray()
 		for k in fx:
@@ -346,7 +433,7 @@ func _add(pos: Vector2, kind: String, region: String, what: Array, rolled: bool 
 		if title == "":
 			title = desc
 	nodes[id] = {"pos": pos, "kind": kind, "region": region, "name": title, "desc": desc, "fx": fx, "perk": perk,
-			"rolled": rolled, "needs": needs}
+			"rolled": rolled, "needs": needs, "pair": []}
 	near[id] = []
 	return id
 
@@ -387,7 +474,9 @@ func _chain(a: String, b: String, n: int, arc: Array = []) -> void:
 func _cluster(key: String, ang: float, r: float, radius: float, region: String, data: Dictionary, ring_n: int, needs: String = "") -> Array:
 	var mid := _polar(ang, r)
 	var notable_at := [2, 4] if ring_n == 6 else [2, 4, 6]
-	var picks := _shuffled(_for_class(data.notables, needs), _roll)
+	var keys := _for_class(data["keys"], needs)
+	var keystone: Array = keys[_roll.randi_range(0, keys.size() - 1)]
+	var picks := _shuffled(_for_class(data.notables, needs), _roll).filter(func(w): return w[0] != CLASHES.get(keystone[0], ""))
 	var ids: Array = []
 	var small := 0
 	for i in ring_n:
@@ -399,8 +488,7 @@ func _cluster(key: String, ang: float, r: float, radius: float, region: String, 
 			small += 1
 	for i in ring_n:
 		_link(ids[i], ids[(i + 1) % ring_n])
-	var keys := _for_class(data["keys"], needs)
-	var core := _add(mid, "key", region, keys[_roll.randi_range(0, keys.size() - 1)], true, needs)
+	var core := _add(mid, "key", region, keystone, true, needs)
 	for i: int in notable_at:
 		_link(ids[i], core)
 	ids.append(core)
@@ -452,7 +540,7 @@ func _build() -> void:
 	for i in [1, 3, 5]:
 		_link(hub[i], core)
 	clusters["encore"] = hub + [core]
-	labels.append({"pos": CENTRE + Vector2(0, 88), "text": "Encore", "region": "encore", "dir": Vector2.ZERO})
+	labels.append({"pos": CENTRE + Vector2(7, 69), "text": "Encore", "region": "encore", "dir": Vector2.RIGHT})
 	# the inner ring: three starts, the gap notables between them, an arc notable halfway to each
 	for cid: String in CLASSES:
 		starts[cid] = _add(_polar(CLASSES[cid].ang, INNER_R), "start", "class", [CLASSES[cid].name, ""], false, "", "start_" + cid)
@@ -478,8 +566,8 @@ func _build() -> void:
 		_chain(_closest(gaps, _polar(ang, INNER_R)), ids[3], 1)
 		_chain(ids[0], _closest(hub, nodes[ids[0]].pos), 1)
 		var at := _polar(ang, 150.0)
-		labels.append({"pos": at + (Vector2(-54, 0) if ang == 90.0 else Vector2(0, 58)), "text": MOVES[mv].name, "region": "move",
-				"dir": Vector2.LEFT if ang == 90.0 else Vector2.ZERO})
+		var side := Vector2.RIGHT if ang == 330.0 else Vector2.LEFT       # beside the cluster, off the Wildcards' roads
+		labels.append({"pos": at + side * 54.0, "text": MOVES[mv].name, "region": "move", "dir": side})
 	# each class's skills, outside its start
 	for cid: String in CLASSES:
 		var a: float = CLASSES[cid].ang
@@ -512,3 +600,38 @@ func _build() -> void:
 		var out := Vector2(cos(deg_to_rad(ang)), sin(deg_to_rad(ang)))
 		labels.append({"pos": _polar(ang, 420.0 + 58.0), "text": REGION_NAMES[st], "region": st,
 				"dir": Vector2(signf(out.x), 0.0) if absf(out.x) > 0.3 else Vector2.ZERO})
+	_wildcards(hub)
+	_shortcuts()
+
+
+## Three different Wildcards, one in front of each start, on the way to Encore and the two movements beside it.
+func _wildcards(hub: Array) -> void:
+	var picks := _shuffled(WILDCARDS, _roll)
+	for cid: String in CLASSES:
+		var w := _add(_polar(CLASSES[cid].ang, WILD_R), "wild", "wild", picks.pop_back(), true)
+		wilds[cid] = w
+		_chain(starts[cid], w, 2)
+		_chain(w, _closest(hub, nodes[w].pos), 2)
+		for i in 3:
+			if absf(_turn(MOVE_ANGS[i], CLASSES[cid].ang)) < 90.0:
+				_chain(w, _closest((clusters[move_spots[i]] as Array).slice(0, 6), nodes[w].pos), 1)
+
+
+## Ways through the outer pockets: from the ring's arc notables to the status beside each, and the three Fusions between
+## the statuses that share a gap.
+func _shortcuts() -> void:
+	var arcs: Array = nodes.keys().filter(func(id): return nodes[id].kind == "notable" and nodes[id].region == "basic" \
+			and ARC_NOTABLES.any(func(w): return w[0] == nodes[id].name))
+	for i in 6:
+		var arc := _closest(arcs, _polar(SOCKET_ANGS[i], 420.0))
+		_chain(arc, _closest((clusters[sockets[i]] as Array).slice(0, 6), nodes[arc].pos), 2)
+	for g: float in GAP_ANGS:
+		var pair: Array = []
+		for i in 6:
+			if absf(_turn(SOCKET_ANGS[i], g)) < 30.0:
+				pair.append(sockets[i])
+		var f := _add(_polar(g, FUSION_R), "fusion", "fusion", fusion_of(pair[0], pair[1]), true)
+		nodes[f].pair = pair
+		fusions.append(f)
+		for st: String in pair:
+			_chain(f, _closest((clusters[st] as Array).slice(0, 6), nodes[f].pos), 2)

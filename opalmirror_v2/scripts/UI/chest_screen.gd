@@ -20,6 +20,7 @@ const DIM_BB := "#a8a2b4"
 const SIZE := Vector2(464, 256)
 const LIST_W := 216.0
 const ROW_H := 34.0
+const ROW_TIGHT := 30.0       # with more than 5 items (Treasure Map on an opal gold chest)
 const REVEAL := 0.38             # s the lid takes to open before the screen comes up
 
 const ICON_XP := preload("res://assets/ui/xp_icon.png")
@@ -153,7 +154,7 @@ func _fill() -> void:
 func _row(i: int, o: Dictionary) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(LIST_W, ROW_H)
+	b.custom_minimum_size = Vector2(LIST_W, ROW_TIGHT if _tight() else ROW_H)
 	_style_row(b, false)
 	b.pressed.connect(_on_row.bind(i))
 	b.mouse_entered.connect(func():
@@ -175,8 +176,15 @@ func _row(i: int, o: Dictionary) -> Button:
 		if not xp and use == "":
 			b.disabled = true
 			b.modulate = Color(0.5, 0.5, 0.5)
+	if _tight():
+		for c: Control in b.get_children():
+			c.position.y -= 2.0
 	_ignore_mouse(b)
 	return b
+
+
+func _tight() -> bool:
+	return chest.options.size() > 7                  # (bonus XP and the draught share the last row)
 
 
 func _item_row(b: Button, item: Dictionary) -> void:
@@ -242,12 +250,12 @@ func _summary(item: Dictionary, slot: String) -> String:
 	return ItemDB.KIND_NAMES[item.kind]
 
 
-## The first change equipping it makes: a reaction gained, else a number.
+## The first change equipping it makes: both statuses of one of this run's Fusions, else a number.
 func _headline(item: Dictionary, after: Dictionary) -> String:
-	var before := ItemDB.kit_reactions(ItemDB.kit_roles(Game.equipped))
-	for r in ItemDB.kit_reactions(ItemDB.kit_roles(after)):
+	var before := ItemDB.kit_fusions(ItemDB.kit_roles(Game.equipped))
+	for r in ItemDB.kit_fusions(ItemDB.kit_roles(after)):
 		if not r in before:
-			return "[color=#7ee08a]new reaction[/color]"
+			return "[color=#7ee08a]feeds %s[/color]" % Game.tree.nodes[r].name
 	var lines := ItemDB.compare_lines(Game.stats, ItemDB.compute_stats(after, Game.boons))
 	return lines[0] if lines[0].contains(" > ") else ""
 

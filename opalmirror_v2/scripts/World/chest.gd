@@ -182,6 +182,7 @@ func roll_options() -> void:
 	options.clear()
 	var f := Game.floor_num
 	var n: int = FLOOR_ITEMS if tier == "" else int(CLEAR_ITEMS[tier]) + (1 if opal else 0)
+	n += 1 if Game.perk("treasure_map") else 0
 	var luck: float = (VAULT_LUCK if vault else FLOOR_LUCK) if tier == "" else float(CLEAR_LUCK[tier]) + (1.0 if opal else 0.0)
 	var items: Array = []
 	var kinds := {}
