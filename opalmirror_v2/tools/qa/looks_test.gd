@@ -56,7 +56,7 @@ func _physics_process(_d: float) -> bool:
 		for k in _es:
 			var e = _es[k]
 			var tag = e.looks._tag
-			_ok(tag != null and tag._parts.size() == 1 and tag._parts[0][1] == "4", k + ": counts 4 poison and not 1 chill")
+			_ok(tag != null and tag._parts.size() == 1 and tag._parts[0][0] == "Poison 4", k + ": counts 4 poison and not 1 chill")
 			_ok(not e.looks.find_all().is_empty(), k + ": looks on its body")
 			for n in e.looks._glass_nodes:
 				_ok(not n.visible, k + ": shell gone")

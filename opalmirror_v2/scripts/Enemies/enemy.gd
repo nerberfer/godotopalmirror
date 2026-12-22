@@ -511,7 +511,7 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
-				EnemyLooks.drain(get_parent(), player.global_position + Vector3.UP * 0.8, center(), 14)
+				EnemyLooks.drain(get_parent(), player.global_position + Vector3.UP * 0.8, center(), EnemyLooks.C_BLOOD, 14)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
 
 ## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
@@ -1035,8 +1035,8 @@ func make_elite(traits: Array) -> void:
 	var plate := EnemyTag.new()
 	var parts: Array = []
 	for t in traits:
-		parts.append([t, ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
-	parts.append(["", kind, Color(0.93, 0.9, 0.84)])
+		parts.append([ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
+	parts.append([kind, Color(0.93, 0.9, 0.84)])
 	plate.set_parts(parts)
 	plate.show_within = 10.0   # only when you're close enough to care
 	plate.full_size_at = 4.0

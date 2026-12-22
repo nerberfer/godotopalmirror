@@ -408,7 +408,7 @@ func tick(delta: float) -> void:
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
 			if e.player_alive():
-				EnemyLooks.drain(e.get_parent(), e.center(), e.player.global_position + Vector3.UP * 0.8)
+				EnemyLooks.drain(e.get_parent(), e.center(), e.player.global_position + Vector3.UP * 0.8, C_SIPHON)
 	if poisoned():
 		if not (chilled() and Game.perk("numbing_venom")):
 			poison_t -= delta
