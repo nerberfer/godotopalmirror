@@ -61,6 +61,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 Shared by everyone who works on the project (Drayton, Dec 21 2026: Noah's Claude should use them by default too). Load the one that fits before you start, even if nobody names it:
 - `enemy-animation`: any enemy clip (attack, walk, idle, stun, death), made or changed.
 - `enemy-sculpting`: any enemy model (body, face, surface), made or changed.
+- `room-design`: any room, hallway or floor layout, made, changed or reviewed.
 Edit them here when Drayton changes how this work should be done.
 
 ## QA (`opalmirror_v2/tools/qa/README.md` has the full list)
