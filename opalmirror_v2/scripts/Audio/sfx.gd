@@ -152,6 +152,10 @@ const SOUNDS := {
 	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
 	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
+	"scarab_ram": [[F + "enemy/scarab_ram.wav"], -6.0, 0.06],         # the dive leaving
+	"scarab_crash": [[F + "enemy/scarab_crash.wav"], -6.0, 0.08],     # ploughing to a stop after it
+	"scarab_hurt": [[F + "enemy/scarab_hurt_0.wav", F + "enemy/scarab_hurt_1.wav", F + "enemy/scarab_hurt_2.wav"], -9.0, 0.08],
+	"scarab_death": [[F + "enemy/scarab_death.wav"], -4.0, 0.06],
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
 	"sand_wave_slam": [[F + "enemy/sand_wave_slam.wav"], -4.0, 0.05],  # Burrower's head into the sand, the wave rolling off
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
@@ -325,7 +329,7 @@ func _duck(sname: String) -> float:
 ## An enemy's body sounds (footfalls, growls): not cues, so no music dip, and dropped rather than heard
 ## everywhere when every 3D player is busy.
 const AMBIENT := ["opal_step", "opal_knuckle", "opal_growl"]
-const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death"]
+const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death", "scarab_crash", "scarab_hurt", "scarab_death"]
 
 
 ## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.

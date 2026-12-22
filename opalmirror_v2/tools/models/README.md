@@ -7,9 +7,14 @@ Not wired into the game yet; the sprites are still what spawns.
   (nearest filtering, ~40 texels per metre like the walls, inverted-hull black outline, node hierarchy,
   baked animations). No Blender needed.
 - `sentry_body.py`, `sentry_rig.py`: the Sand Sentry in the game (sculpted all round; shapes in the first, skeleton and clips in the second). `python3 sentry_rig.py [out.glb]`.
+- `scarab_body.py`, `scarab_rig.py`: the Scarab Swarmer in the game (Dec 21 2026). `python3 scarab_rig.py [out folder]`, 8 s, about 39,500
+  triangles. Shell, head and belly are sculpted, the rest are rigid parts so its death can crumble it a piece at a time; only the belly
+  and the four wings are skinned (each wing on five joints, so it bends and never goes edge-on as a flat card). It faces +Z. Clips `fly`,
+  `dive_windup`, `dive`, `crash`, `stunned`, `rise`, `die`. Never name a part `Shell...`: `EnemyModel` draws those as an outline only
+  (the old Sentry's blocks), and its back came out flat black in the game while the preview looked right.
 - `sandstone_enemies.py`: the older three enemies. This Sentry (`sand_sentry()`, now written as `sand_sentry_v3.glb`) is built to the silhouette of `art/sand_sentry_concept.png` and textured with that art: every face that the art shows is projected from it, and the eyes are separate spheres so they can look around. The back and sides use tiles cut from the art. Earlier versions: `sand_sentry_obelisk.glb`, plus `sand_sentry_v2()` in the code.
   `assets/models/enemies/*.glb`. Colours are sampled from the existing sprites.
-- Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`; Scarab `fly`, `dive_windup`.
+- Animations: Sentry `idle`, `charge_bolt`, `laser`, `shockwave`, `stunned`, `die`, `die_heavy`; Burrower `idle`, `bite`. The Scarab is `scarab_rig.py`'s (below).
   Godot imports them into an AnimationPlayer.
 - Models face +Z (glTF forward). Godot's forward is -Z, so turn the model 180° under the enemy node.
 - `preview/`: tiny Godot project that renders shots at 480x270 (copy the .glb files to `preview/models/`,
