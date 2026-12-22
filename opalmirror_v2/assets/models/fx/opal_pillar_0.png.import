@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dp3t05fr8yukk"
-path="res://.godot/imported/crystal_wall_0.png-539987b7cff14924c0197735d7c35c83.ctex"
+uid="uid://c45fkerl7c6mx"
+path="res://.godot/imported/opal_pillar_0.png-e644950fd57ae7105e20b79760ab3f9d.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "8084cd6094034199d917789b57593455"
+"md5": "d46ec3f1a533de0acafad94680dbbddd"
 }
 
 [deps]
 
-source_file="res://assets/models/fx/crystal_wall_0.png"
-dest_files=["res://.godot/imported/crystal_wall_0.png-539987b7cff14924c0197735d7c35c83.ctex"]
+source_file="res://assets/models/fx/opal_pillar_0.png"
+dest_files=["res://.godot/imported/opal_pillar_0.png-e644950fd57ae7105e20b79760ab3f9d.ctex"]
 
 [params]
 
