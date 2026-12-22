@@ -24,6 +24,7 @@ const ROUTES := [
 ]
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 const FIGHT_TIME := 12.0
+const PLATE := 1.55              # HangingPlatform.RADIUS (naming the class here would load the player before Game is there)
 const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 0, 11), Vector3(-6, 0, 8)]   # where you wait, per room
 
 var _f := 0
@@ -53,6 +54,9 @@ func _physics_process(delta: float) -> bool:
 		return false
 	_t += delta
 	match _phase:
+		"sand":
+			if _run_sand():
+				_go("moves")
 		"boot":
 			if _f == 3:
 				_game.god = true
@@ -67,7 +71,7 @@ func _physics_process(delta: float) -> bool:
 					_go("shots")
 				else:
 					_walk()
-					_go("fight" if _only == "fight" else "moves")
+					_go("fight" if _only == "fight" else "sand")
 		"moves":
 			if _n >= ROUTES.size():
 				if _only == "moves":
@@ -181,6 +185,84 @@ func _run_route(r: Array) -> bool:
 	return true
 
 
+## The dune bowl's sand: where standing still takes you from, and whether you get back out. Then up on its platforms:
+## a hanging one doesn't move you along, and no jump goes from one pair to the other. True when it's all over.
+func _run_sand() -> bool:
+	var mid: Vector3 = _rooms.middle(0)
+	var tops: Array = _rooms.graph.spaces[0].platforms
+	var low: Vector3 = tops[0]
+	var high: Vector3 = tops[1]
+	var out := (low - mid).slide(Vector3.UP).normalized()
+	var side := out.cross(Vector3.UP)
+	if (high - mid).dot(side) < 0.0:
+		side = -side                                              # (away from the high one is -side)
+	var head := _p.get_node("Head") as Node3D
+	var flat := func() -> float: return (_p.global_position - mid).slide(Vector3.UP).length()
+	var put := func(at: Vector3) -> void:
+		if _t < 0.2:
+			_p.global_position = at + Vector3.UP * 1.05
+			_p.velocity = Vector3.ZERO
+			_p.stamina = _p._stamina_max()
+	if _hold != "up":                                             # (a held jump stays held: let go early and it's a short hop)
+		_release()
+	match _n:
+		0:                                                        # from the rim, standing still
+			var d: Vector3 = (out - side * 1.4).normalized()
+			put.call(mid + d * 13.8)
+			if _t > 9.5:
+				_say(flat.call() < 5.0, "Dune bowl: standing still, the sand takes you from 13.8 to %.1f m from the middle in 9 s" % flat.call())
+				_next()
+		1:                                                        # walk back out against it
+			put.call(mid + Vector3.DOWN * 3.0 + out * 4.0)
+			if _t > 0.3:
+				var d: Vector3 = (out - side * 1.4).normalized()
+				var to: Vector3 = mid + d * 14.6 - _p.global_position
+				head.rotation.y = atan2(-to.x, -to.z)
+				Input.action_press("forward")
+				if to.slide(Vector3.UP).length() < 0.7 or _t > 7.0:
+					_say(_t < 5.0, "Dune bowl: run from the middle to the rim against the sand in %.1f s" % (_t - 0.3))
+					_next()
+		2:                                                        # on a platform it can't
+			put.call(low)
+			if _t > 3.0:
+				var moved: float = (_p.global_position - low).slide(Vector3.UP).length()
+				_say(moved < 0.15 and absf(_p.global_position.y - 1.0 - low.y) < 0.3, "Dune bowl: standing on a platform for 3 s moves you %.2f m" % moved)
+				_next()
+		3, 4, 5:                                                  # rim to low, slope to low, low to high
+			var from: Vector3 = [mid + out * 14.6, mid + out * 12.1 + Vector3.DOWN * 0.75, low - (high - low).slide(Vector3.UP).normalized() * 0.8][_n - 3]
+			var goal := high if _n == 5 else low
+			put.call(from)
+			if _t > 0.3:
+				var to: Vector3 = goal - _p.global_position
+				head.rotation.y = atan2(-to.x, -to.z)
+				if to.slide(Vector3.UP).length() > 0.5:
+					Input.action_press("forward")
+				else:
+					Input.action_release("forward")
+				var edge: float = to.slide(Vector3.UP).length() - PLATE
+				if (edge < [1.7, 0.9, 3.75][_n - 3] and edge > 0.0) and _hold == "":
+					_hold = "up"
+					Input.action_press("jump")
+				if _t > 3.0:
+					_hold = ""
+					var name: String = ["the rim to a low platform", "the slope up onto a low platform", "a low platform to its high one"][_n - 3]
+					_say(absf(_p.global_position.y - 1.0 - goal.y) < 0.4, "Dune bowl: %s (height %.1f, wanted %.1f)" % [name, _p.global_position.y - 1.0 - mid.y, goal.y - mid.y])
+					_next()
+		6:
+			var least := INF
+			for a: Vector3 in tops.slice(0, 2):
+				for b: Vector3 in tops.slice(2):
+					least = minf(least, (a - b).slide(Vector3.UP).length() - PLATE * 2.0)
+			_say(least > 14.1, "Dune bowl: %.1f m from one pair of platforms to the other (a dash jump with an air dash reaches 14.1)" % least)
+			return true
+	return false
+
+
+func _next() -> void:
+	_n += 1
+	_t = 0.0
+
+
 func _run_fight() -> void:
 	var mid: Vector3 = _rooms.middle(_n)
 	var floor_y: float = mid.y - _rooms.floor_down(_n)
@@ -210,9 +292,9 @@ func _run_fight() -> void:
 			_near[who] = minf(_near.get(who, INF), dist)
 			if not Geometry2D.is_point_in_polygon(Vector2(e.global_position.x, e.global_position.z), _rooms.graph.spaces[_n].poly) or e.global_position.y < floor_y - 4.0:
 				_near[who + " out"] = -1.0
-	if _t > FIGHT_TIME:
+	var bad := _near.keys().any(func(k): return k != "set" and (_near[k] < 0.0 or _near[k] > 8.0))
+	if _t > FIGHT_TIME and not (bad and _t < FIGHT_TIME * 2.0):     # (a burrower can throw sand from 8.5 m for a while first)
 		_near.erase("set")
-		var bad := _near.values().any(func(v): return v < 0.0 or v > 8.0)
 		var words: Array = _near.keys().map(func(k): return "%s %.1f" % [k, _near[k]])
 		_say(not bad and _near.size() == 5, "fight in %s, nearest each came: %s" % [_rooms.ROOMS[_n].name, ", ".join(words)])
 		_near = {}

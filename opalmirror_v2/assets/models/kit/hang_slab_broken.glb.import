@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dge6gfnubo3g8"
-path="res://.godot/imported/colossus_maw.glb-45b5275a64ebb0c7fc2ce9e1956cca94.scn"
+uid="uid://dfwrs7kq0h7nx"
+path="res://.godot/imported/hang_slab_broken.glb-ec60ebe41b7e54d6a1fb5bce43e4a9b6.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/colossus_maw.glb"
-dest_files=["res://.godot/imported/colossus_maw.glb-45b5275a64ebb0c7fc2ce9e1956cca94.scn"]
+source_file="res://assets/models/kit/hang_slab_broken.glb"
+dest_files=["res://.godot/imported/hang_slab_broken.glb-ec60ebe41b7e54d6a1fb5bce43e4a9b6.scn"]
 
 [params]
 

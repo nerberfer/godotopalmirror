@@ -3,7 +3,7 @@ class_name RuinSandstone
 ## Sandstone's own rooms (RuinGraph.BIOME_ROOMS), each built round one way of moving through the fight, and the
 ## fallen arches you slide under. Drayton picked them from test rooms, Dec 22 2026 (notes/world-movement.md,
 ## "Sandstone's own rooms"). Static: every function works on the RuinBuilder that is building the floor.
-##   dune_bowl      slide down any side into the fight
+##   dune_bowl      slide down any side into the fight; the sand draws you to the middle, platforms hang over it
 ##   fallen_arches  slide under a fallen arch to reach the middle
 ##   island         dash the dry moat to reach the fight, and again to leave
 ##   obelisk        kick off the great stone onto a block beside it, then drop on the fight
@@ -14,6 +14,10 @@ const SLOPE := 6.4
 const FLIGHT := 6.0
 const LOW := 1.5                 # a way through you slide or crouch (you stand 2.3 m, and are 1.3 m low)
 const BOWL_FOOT := 7.3
+const HANG_R := 10.0             # the dune bowl's platforms: from the middle, half the angle between two of a pair, and
+const HANG_TURN := 0.35          # their tops over the fight (the rim is at RISE)
+const HANG_LOW := 3.6
+const HANG_HIGH := 5.1
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
 const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
@@ -39,19 +43,25 @@ static func build(b: RuinBuilder, s: Dictionary) -> void:
 
 static func _dune_bowl(b: RuinBuilder, s: Dictionary) -> void:
 	const N := 84
+	const SPRING := 6.0
+	const VAULT := 4.5
 	var c: Vector3 = s.center
 	var up: float = s.door_up
 	var w := b._wear
 	var doors: Array = s.doors.map(func(d): return atan2(d.pos.z - c.z, d.pos.x - c.x))
-	var head := _free_angle(b, doors)              # where the giant's mouth is, far from every doorway
-	var spine := Vector3(cos(head), 0, sin(head))
-	_shell(b, s, up, 6.0, 4.5, 0.0, 7.4, [spine * 6.0, spine * -5.0])
+	var axis := _hang_platforms(b, s, doors, SPRING, VAULT)
+	_shell(b, s, up, SPRING, VAULT, 0.0, 7.4, [axis * 6.0, axis * -6.0])
 	# the slope: a smooth way down in front of every doorway, wind-blown dunes between them
 	var wind := FastNoiseLite.new()
 	wind.seed = w.randi()
 	wind.frequency = 0.16
-	var rings: Array = []                          # of points, the foot first
-	for r: float in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.15]:
+	var rings: Array = []                          # of points, from the middle out
+	for r: float in [0.02, 1.2, 2.6, 4.2, 5.8, BOWL_FOOT]:
+		var flat := PackedVector3Array()
+		for k in N:
+			flat.append(c + Vector3(cos(TAU * k / N), 0, sin(TAU * k / N)) * r)
+		rings.append(flat)
+	for r: float in [0.2, 0.4, 0.6, 0.8, 1.0, 1.15]:
 		var ring := PackedVector3Array()
 		for k in N:
 			var a := TAU * k / N
@@ -63,63 +73,127 @@ static func _dune_bowl(b: RuinBuilder, s: Dictionary) -> void:
 			ring.append(p + o * brink + Vector3.UP * (minf(r, 1.0) * up + dune))
 		rings.append(ring)
 	var edge := PackedVector3Array()
-	var foot := PackedVector2Array()
 	for k in N:
 		var a := TAU * k / N
 		edge.append(c + Vector3(cos(a), 0, sin(a)) * (_reach(s.poly, _xz(c), Vector2.from_angle(a)) + 0.05) + Vector3.UP * up)
-		foot.append(_xz(rings[0][k]))
 	rings.append(edge)
-	b._floor_poly(foot, c.y)
-	_sheet(b, rings)
-	_colossus(b, s, doors, head)
+	_sheet(b, rings, Vector3.ZERO, "flow", c)
+	var pull := SandPull.new()                     # it slides in to the middle, and carries you
+	pull.rise = up
+	pull.foot = BOWL_FOOT
+	pull.slope = SLOPE
+	pull.position = c
+	b.solid.add_child(pull)
 	for k in (s.poly as PackedVector2Array).size():
 		if k % 2 == 0:
-			_wall_column(b, s, k, up, 6.0, true)
+			_wall_column(b, s, k, up, SPRING, true)
 
 
-## What's left of a giant burrower that died here: its mouth against the wall, as far from the doorways as it can
-## be, and the rings of its body curving up out of the slopes on both sides and in over the fight.
-static func _colossus(b: RuinBuilder, s: Dictionary, doors: Array, a: float) -> void:
+## Platforms on chains over the slope: two pairs, across the room from each other. The low one of a pair is a jump from
+## the rim or a pull-up from the slope, the high one a jump from the low one. From pair to pair is further than any
+## jump, so you come down into the bowl on the way (Drayton: "spread out enough to force interaction with the bowl
+## below"). The chest hangs on one of the high ones. Loose chains and broken platforms hang round them.
+## Returns the direction across the pairs, where the fires go.
+static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring: float, rise: float) -> Vector3:
 	var c: Vector3 = s.center
 	var w := b._wear
 	var up: float = s.door_up
-	var u := Vector3(cos(a), 0, sin(a))
-	var v := u.cross(Vector3.UP)
-	var at := c + u * (_reach(s.poly, _xz(c), _xz(u)) - 2.3) + Vector3.UP * up
-	var look := (-u).rotated(Vector3.UP, w.randf_range(-0.15, 0.15))
-	_bone(b, "colossus_maw", Transform3D(Basis(look, Vector3.UP, look.cross(Vector3.UP)), at))
-	b._claim(at, 3.6)
-	b.nospawn.append([_xz(at), 4.5])
-	b.chest_spots[b._group] = at + look * 0.3       # (in its mouth)
-	_drift(b, at + v * 3.1 - u * 0.2, 1.7, 0.6)
-	_drift(b, at - v * 3.1 - u * 0.2, 1.7, 0.6)
-	for k in 5:
-		for sd: float in [-1.0, 1.0]:
-			var along := 6.6 - k * 3.7 + w.randf_range(-0.35, 0.35)
-			var out := v * sd
-			# its feet stand on the slope, 10 m from the middle, closing in toward the tail
-			var foot := c + u * along + out * sqrt(maxf(10.4 * 10.4 - along * along, 16.0)) * (1.0 if k < 4 else 0.85)
-			var clear := true
-			for d: float in doors:                  # (not in the way of anyone sliding in)
-				var line := Vector3(cos(d), 0, sin(d))
-				clear = clear and ((foot - c).dot(line) < 0.0 or absf((foot - c).cross(line).y) > 1.9)
-			if not clear:
+	# turn them so nobody sliding in from a doorway runs into a low one (you fit under the high ones)
+	var best := -1.0
+	var turn := 0.0
+	var sides := [1.0, 1.0]
+	var a0 := w.randf() * TAU
+	for k in 72:
+		for flip in 4:
+			var sd := [1.0 if flip & 1 else -1.0, 1.0 if flip & 2 else -1.0]
+			var a := a0 + TAU * k / 72.0
+			var gap := minf(_angle_gap(a + HANG_TURN * sd[0], doors), _angle_gap(a + PI + HANG_TURN * sd[1], doors))
+			if gap > best + 0.01:
+				best = gap
+				turn = a
+				sides = sd
+	var tops: Array = []
+	var chest := w.randi() % 2
+	for pair in 2:
+		for high in 2:
+			var a: float = turn + PI * pair + HANG_TURN * float(sides[pair]) * (-1.0 if high else 1.0)
+			var top := c + Vector3(cos(a), 0, sin(a)) * HANG_R + Vector3.UP * (HANG_HIGH if high else HANG_LOW)
+			tops.append(top)
+			var has_chest: bool = high == 1 and pair == chest
+			_platform(b, s, top, w.randf() * TAU, spring, rise, has_chest)
+			if not high:
+				b.nospawn.append([_xz(top), 1.8])
+			if has_chest:
+				b.chest_spots[b._group] = top
+	s["platforms"] = tops
+	# what else hangs up there, high over everyone's head
+	var hung: Array = tops.map(func(t): return [_xz(t), 2.6])
+	var axis := Vector3(cos(turn + PI * 0.5), 0, sin(turn + PI * 0.5))
+	for sd: float in [-6.0, 6.0]:
+		hung.append([_xz(c + axis * sd), 1.6])
+	for k in 13:
+		for tries in 12:
+			var a := w.randf() * TAU
+			var wreck := k < 3
+			var o := Vector3(cos(a), 0, sin(a)) * (w.randf_range(2.0, 8.0) if wreck else w.randf_range(1.0, 14.0))
+			var room := 1.9 if wreck else 0.5
+			if hung.any(func(h): return _xz(c + o).distance_to(h[0]) < float(h[1]) + room):
 				continue
-			var r := _xz(foot - c).length()
-			foot.y = c.y + clampf((r - BOWL_FOOT) / SLOPE, 0.0, 1.0) * up
-			var whole := w.randf() < 0.6
-			var piece := "colossus_rib_" + ("a" if whole else "bc"[w.randi() % 2])
-			var inward := (-out + u * w.randf_range(-0.12, 0.12)).normalized()
-			var turn := Basis(inward, Vector3.UP, inward.cross(Vector3.UP)) * Basis(Vector3.RIGHT, w.randf_range(-0.12, 0.12))
-			_bone(b, piece, Transform3D(turn * Basis.from_scale(Vector3.ONE * (1.0 - k * 0.07)), foot))
-			_drift(b, foot, 1.5, 0.4, (Vector3.UP * SLOPE - (foot - c).slide(Vector3.UP).normalized() * up).normalized() if r < BOWL_FOOT + SLOPE else Vector3.UP)
-			b._claim(foot, 1.0)
-			b.fog_blockers.append([_xz(foot), 0.6])
+			hung.append([_xz(c + o), room])
+			var at := c + o + Vector3.UP * _vault_y(s, o, up, spring, rise)
+			var long := w.randi_range(1, 2) if wreck else w.randi_range(1, 4)
+			b._kit_iron("brazier_anchor", Transform3D(Basis(), at))
+			for m in long:
+				b._kit_iron("brazier_chain", Transform3D(Basis(), at + Vector3.DOWN * (0.42 + m)))
+			if wreck:                                  # a platform whose other chains gave way, on its edge
+				var eye := Vector3(cos(PI * 0.25), 0, -sin(PI * 0.25)) * (HangingPlatform.RADIUS + 0.1) + Vector3.UP * 0.1
+				var lie := Basis(Vector3.UP, w.randf() * TAU) * Basis(Vector3.RIGHT, w.randf_range(-0.2, 0.2)) * Basis(Quaternion(eye.normalized(), Vector3.UP))
+				var xf := Transform3D(lie, at + Vector3.DOWN * (0.42 + long + 0.1) - lie * eye)
+				b._kit_iron("hang_frame", xf)
+				b._kit_of("hang_slab_broken", xf, "MONOLITH")
+			break
+	return axis
 
 
-static func _bone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
-	b._kit_of(piece, xf, "BONE")
-	_solid(b, piece, xf)
+static func _platform(b: RuinBuilder, s: Dictionary, top: Vector3, turn: float, spring: float, rise: float, still: bool) -> void:
+	var c: Vector3 = s.center
+	var p := HangingPlatform.new()
+	p.still = still
+	p.transform = Transform3D(Basis(Vector3.UP, turn), top)
+	p.add_child(_part(b, "hang_slab", b._mat("kit", "MONOLITH")))
+	p.add_child(_part(b, "hang_frame", b._iron_kit_mat()))
+	p.chains = Node3D.new()
+	p.chains.top_level = true
+	p.chains.position = top
+	p.add_child(p.chains)
+	var links: Array = []
+	for k in 4:
+		var a := turn + TAU * (k + 0.5) / 4.0
+		var o := Vector3(cos(a), 0, -sin(a)) * (HangingPlatform.RADIUS + 0.1)
+		var roof := c.y + _vault_y(s, top + o - Vector3(c.x, top.y, c.z), float(s.door_up), spring, rise)
+		b._kit_iron("brazier_anchor", Transform3D(Basis(), Vector3(top.x + o.x, roof, top.z + o.z)))
+		var y := 0.2
+		while top.y + y < roof - 0.1:                       # whole metres of chain, up from the eye into the vault
+			y += 1.0
+			links.append(Transform3D(Basis(Vector3.UP, -a), o + Vector3.UP * y))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = b._mesh("brazier_chain")
+	mm.instance_count = links.size()
+	for k in links.size():
+		mm.set_instance_transform(k, links[k])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = b._iron_kit_mat()
+	p.chains.add_child(mmi)
+	b.solid.add_child(p)
+
+
+static func _part(b: RuinBuilder, piece: String, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = b._mesh(piece)
+	mi.material_override = mat
+	return mi
 
 
 static func _fallen_arches(b: RuinBuilder, s: Dictionary) -> void:
@@ -303,6 +377,7 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 ## A carved stone in the dark rock the obelisk was cut from.
 static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
 	b._kit_of(piece, xf, "MONOLITH")
+	b._kit_of(piece + "_opal", xf, "OPAL")          # the opals set in its carving
 	var faces: PackedVector3Array = b._faces[piece]
 	var points := {}                                # its outermost corners are enough to stand on and kick off
 	for i in 160:
@@ -537,9 +612,15 @@ static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise
 		prev = ring
 		prev_y = y
 	for o: Vector3 in fires:
-		var far := o.length() / maxf(_reach(poly, _xz(c), _xz(o.normalized())), 0.1) if o != Vector3.ZERO else 0.0
-		var y := c.y + up + spring + rise * sin((1.0 - far) * PI * 0.5)
+		var y := c.y + _vault_y(s, o, up, spring, rise)
 		b.braziers.append([Vector3(c.x, y, c.z) + o, y - c.y - hang, b._group, true])
+
+
+## How high _shell's vault is over the floor at `o` from the middle.
+static func _vault_y(s: Dictionary, o: Vector3, up: float, spring: float, rise: float) -> float:
+	var flat := Vector2(o.x, o.z)
+	var far := flat.length() / maxf(_reach(s.poly, _xz(s.center), flat.normalized()), 0.1) if flat != Vector2.ZERO else 0.0
+	return up + spring + rise * sin((1.0 - minf(far, 1.0)) * PI * 0.5)
 
 
 ## A column against the wall in corner k, from `base` up to the vault, with a torch at doorway height if asked.
@@ -635,11 +716,10 @@ static func _carved_pier(b: RuinBuilder, at: Vector3, yaw: float) -> void:
 	b.fog_blockers.append([_xz(at), 1.2])
 
 
-## Sand blown up against something: a low mound you walk over. normal: of the ground it lies on.
-static func _drift(b: RuinBuilder, at: Vector3, r: float, h: float, normal := Vector3.UP) -> void:
+## Sand blown up against something: a low mound you walk over.
+static func _drift(b: RuinBuilder, at: Vector3, r: float, h: float) -> void:
 	const N := 14
 	var w := b._wear
-	var lie := Basis(Quaternion(Vector3.UP, normal))
 	var a0 := w.randf() * TAU
 	var wide := w.randf_range(1.0, 1.35)
 	var rings: Array = []
@@ -649,16 +729,16 @@ static func _drift(b: RuinBuilder, at: Vector3, r: float, h: float, normal := Ve
 			var a := TAU * k / N
 			var far := r * t * (1.0 + 0.14 * sin(a * 3.0 + a0))
 			var p := Vector3(cos(a) * wide, 0, sin(a) / wide).rotated(Vector3.UP, a0) * far
-			ring.append(at + lie * (p + Vector3.UP * (h * (0.5 + 0.5 * cos(t * PI)) - 0.03)))
+			ring.append(at + p + Vector3.UP * (h * (0.5 + 0.5 * cos(t * PI)) - 0.03))
 		rings.append(ring)
-	_sheet(b, rings, normal)
+	_sheet(b, rings, Vector3.UP)
 
 
 ## Sand as one smooth surface through rings of points, the inmost first. rim: the outer edge's own slope, to melt
-## into the ground round it.
-static func _sheet(b: RuinBuilder, rings: Array, rim := Vector3.ZERO) -> void:
+## into the ground round it. kind "flow": sliding sand, in to `mid`.
+static func _sheet(b: RuinBuilder, rings: Array, rim := Vector3.ZERO, kind := "floor", mid := Vector3.ZERO) -> void:
 	var n: int = rings[0].size()
-	var st := b._s("floor")
+	var st := b._s(kind)
 	var up: Array = []
 	for r in rings.size():
 		var row := PackedVector3Array()
@@ -676,6 +756,8 @@ static func _sheet(b: RuinBuilder, rings: Array, rim := Vector3.ZERO) -> void:
 				var flip: bool = (Vector3(rings[t[1][0]][t[1][1]]) - a).cross(Vector3(rings[t[2][0]][t[2][1]]) - a).y > 0.0
 				for q in ([t[0], t[2], t[1]] if flip else t):                 # (Godot's front faces wind clockwise)
 					st.set_normal(up[q[0]][q[1]])
+					if kind == "flow":
+						st.set_uv(_xz(rings[q[0]][q[1]] - mid))
 					st.add_vertex(rings[q[0]][q[1]])
 
 

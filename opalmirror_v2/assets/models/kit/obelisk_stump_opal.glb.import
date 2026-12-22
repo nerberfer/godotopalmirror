@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://3avnds1egpho"
-path="res://.godot/imported/colossus_rib_b.glb-c53ca78c21f62e37cfbc80acf93c4b39.scn"
+uid="uid://dqfokb1qanqk8"
+path="res://.godot/imported/obelisk_stump_opal.glb-126b31c5066e60706143108fa46a2202.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/colossus_rib_b.glb"
-dest_files=["res://.godot/imported/colossus_rib_b.glb-c53ca78c21f62e37cfbc80acf93c4b39.scn"]
+source_file="res://assets/models/kit/obelisk_stump_opal.glb"
+dest_files=["res://.godot/imported/obelisk_stump_opal.glb-126b31c5066e60706143108fa46a2202.scn"]
 
 [params]
 

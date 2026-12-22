@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c1mn4juscsq0m"
-path="res://.godot/imported/colossus_rib_c.glb-97d807ff18d3538e359d5e7617271cab.scn"
+uid="uid://pkv46wrtifc0"
+path="res://.godot/imported/hang_slab.glb-2e8fc14643e76b22a9805bf8157dfc40.scn"
 
 [deps]
 
-source_file="res://assets/models/kit/colossus_rib_c.glb"
-dest_files=["res://.godot/imported/colossus_rib_c.glb-97d807ff18d3538e359d5e7617271cab.scn"]
+source_file="res://assets/models/kit/hang_slab.glb"
+dest_files=["res://.godot/imported/hang_slab.glb-2e8fc14643e76b22a9805bf8157dfc40.scn"]
 
 [params]
 

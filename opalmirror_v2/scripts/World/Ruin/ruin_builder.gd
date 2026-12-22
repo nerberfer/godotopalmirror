@@ -209,7 +209,7 @@ func _clear(p: Vector3, r: float) -> bool:
 
 
 func _s(kind: String) -> SurfaceTool:
-	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
+	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
 	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
@@ -306,20 +306,34 @@ func _wood_kit_mat() -> StandardMaterial3D:
 	return _wood_mat
 
 
-var _bone_big: StandardMaterial3D = null
+var _opal_mat: StandardMaterial3D = null
 
-## Colossal bones (ruin_sandstone.gd): the small bones' texture (RuinProps), laid on by world position.
-func _bone_kit_mat() -> StandardMaterial3D:
-	if _bone_big == null:
-		_bone_big = StandardMaterial3D.new()
-		_bone_big.albedo_texture = load("res://assets/textures/props/bone.png")
-		_bone_big.uv1_triplanar = true
-		_bone_big.uv1_world_triplanar = true
-		_bone_big.uv1_scale = Vector3.ONE * 0.5
-		_bone_big.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-		_bone_big.roughness = 0.9
-		_bone_big.vertex_color_use_as_albedo = true
-	return _bone_big
+## The opals set in the obelisk's carvings: they hold a little light of their own.
+func _opal_kit_mat() -> StandardMaterial3D:
+	if _opal_mat == null:
+		_opal_mat = StandardMaterial3D.new()
+		_opal_mat.albedo_color = Color(0.42, 0.78, 0.84)
+		_opal_mat.roughness = 0.3
+		_opal_mat.emission_enabled = true
+		_opal_mat.emission = Color(0.22, 0.62, 0.74)
+		_opal_mat.emission_energy_multiplier = 0.7
+		_opal_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _opal_mat
+
+
+## The dune bowl's sliding sand (_s("flow"), UV = metres from its middle): the floor `tex`, in motion.
+func _flow_mat(tex: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/flowing_sand.gdshader")
+	m.set_shader_parameter("ground", load(TEX + "floor_" + tex + ".png"))
+	m.set_shader_parameter("ground_n", load(TEX + "floor_" + tex + "_n.png"))
+	m.set_shader_parameter("repeat_m", REPEAT_M)
+	m.set_shader_parameter("pull", SandPull.PULL)
+	m.set_shader_parameter("still", SandPull.STILL)
+	m.set_shader_parameter("full", SandPull.FULL)
+	m.set_shader_parameter("ease", SandPull.EASE)
+	m.set_meta("occludes", true)
+	return m
 
 
 func _iron_kit_mat() -> StandardMaterial3D:
@@ -340,7 +354,7 @@ func _commit() -> void:
 		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _mat(kind, tex), true])
+		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex), true])
 	for grp: String in low:
 		var holder := Node3D.new()
 		holder.name = grp
@@ -383,7 +397,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _bone_kit_mat() if tex == "BONE" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _opal_kit_mat() if tex == "OPAL" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -1263,7 +1277,7 @@ func _kit_iron(piece: String, xf: Transform3D) -> void:
 	_kit_of(piece, xf, "IRON")
 
 
-## A kit piece in a material of its own (a stone's name, IRON or BONE), without wear or collision.
+## A kit piece in a material of its own (a stone's name, IRON or OPAL), without wear or collision.
 func _kit_of(piece: String, xf: Transform3D, tex: String) -> void:
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + tex, []).append(xf)
