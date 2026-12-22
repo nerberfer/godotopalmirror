@@ -127,7 +127,7 @@ reach them.
   sits 18 m higher (24 m from floor 4, 30 m from floor 7). The bottom is a bottomless abyss with just a ledge at
   the way in; the way up is a spiral of floating platforms round the walls, a hop apart (1.4 m at most, one cell
   of air), ending at the high doorway. Falling voids you out back onto the last platform. Torch rows light it,
-  and a shard floats over every other platform. Sandbox: F1 > World > Big room test > Vertical Shaft.
+  and a shard floats over every other platform. Sandbox: F1 > World > Old test hub, then Great room > Vertical Shaft.
 - **Great rooms:** from floor 2 the generator places one big room (two from floor 6), 22-26 cells a side, before
   the others. It's never the start, exit or vault, and gets a big archetype (`GREAT_WEIGHTS` in `dungeon.gd`).
   Every great room has a **shard trail** along its high ground (each shard a hop from the last), a **high cache**
@@ -144,7 +144,7 @@ reach them.
 
 Every floor you fight on connects to the doorways on foot (so enemies can follow you), and big raised or sunken
 areas get two ways on where they fit. Jump-only tops ("perches") never have enemies or props. Deeper floors
-get taller tiers, deeper pits and taller columns. In the sandbox (F1) you can pick which room type the test rooms are built as.
+get taller tiers, deeper pits and taller columns. In the sandbox's old test hub (F1 > World) you can pick which room type the test rooms are built as.
 
 ## Grapples (Grappler)
 Click **right mouse** to fire at what you're looking at (enemies get a little aim assist). A grapple is a
@@ -383,7 +383,7 @@ you land, up to 60% (armor doesn't help; a wall slide, air dash or double jump o
 zip through (rings sling you on past them). The gate is a **ring chain**: two rings stacked so the upper one
 is out of reach from the ledge. You need a second charge (Twin-Reel Gauntlet) or a very fast reload to chain
 them. Reeling never leaves you with much upward speed, so you can't rocket up walls.
-In the sandbox, the north room is a vault: pick its floor in the F1 panel.
+In the sandbox's old test hub (F1 > World), the north room is a vault: Depth picks its floor.
 
 **Elites:** at least one per floor, more as you go deeper. Any enemy can roll random traits, such as Swift, Bulwark,
 Volatile (explodes on death), Splitting (splits in two), Vampiric, Frenzied, or Shielded (blocks the first 4 hits).

@@ -2264,7 +2264,7 @@ func _pick_ruin_enemy() -> String:
 ## Frames per second in the corner, so performance can be checked on real machines.
 func _fps_readout() -> void:
 	var cl := CanvasLayer.new()
-	cl.layer = 20
+	cl.layer = 12                                  # (under the F1 menu, 13)
 	var lb := Label.new()
 	lb.position = Vector2(4, 250)
 	lb.add_theme_font_size_override("font_size", Game.FONT_SMALL)
