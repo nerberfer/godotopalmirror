@@ -106,17 +106,21 @@ var _aim: Node3D = null
 @export var death_linger := 0.5
 ## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
 var pop_damage := 0.0
-## Sand thrown up at this point of the model (model space, before model_scale) while it travels: the Burrower's
-## wake where its neck cuts through the sand (INF: none).
-@export var wake_point := Vector3.INF
-@export var wake_color := Color(0.8, 0.68, 0.5)
-var _wake_t := 0.0
 ## Parts that belong to the ground, not the body (the Burrower's `Hump` heap): they keep still while the body
 ## recoils, squashes, strains and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
 ## Dec 20 2026: the heap "flinches with it and looks attached to it rather than actually part of the ground").
 ## A copy outside this node draws each one; the original comes back at death.
 @export var ground_parts: Array[String] = []
 var _ground: Array = []          # [original, copy]
+## Parts that are loose sand (the Burrower's heap and craters): drawn with LiveSand, so the grain stays put in the
+## world while the sand slides off as the body works in it, and a low track (SandTrail) settles behind it as it goes.
+@export var live_sand: Array[String] = []
+var _sand: ShaderMaterial
+var _sand_work := 0.0
+var _sand_slide := 0.0
+var _sand_push := Vector2.ZERO
+var _sand_maw := Vector3.INF
+var _track: SandTrail
 var _ground_nudge := Vector3.ZERO
 var _mound_size := Vector2.ONE   # "swallow": the heap's half-length and half-width over the body (m)
 var _old_heaps: Array = []       # ground parts kept through the death clip, shrunk away under the swallow heap
@@ -283,12 +287,21 @@ func _ready() -> void:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)
 			a.loop_mode = Animation.LOOP_NONE if (strike_at.has(nm) or one_shots.has(nm)) else Animation.LOOP_LINEAR
+	if live_sand.size():
+		_sand = LiveSand.material(death_dust)           # one for all of it; set before the body's materials are gathered,
+		for nm in live_sand:                            # so hits don't flash it and nothing outlines it
+			var part := _model.find_child(nm, true, false) as MeshInstance3D
+			if part:
+				part.material_override = _sand
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for s in m.mesh.get_surface_count():
 			var mat := m.get_active_material(s)
 			if mat is StandardMaterial3D:
 				var own := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				if own.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS:
+					own.albedo_texture = _mipped(own.albedo_texture)
 				m.set_surface_override_material(s, own)
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
 				# not on the model's own black hull outline (unshaded): its faces point inward, so a grown copy
@@ -313,6 +326,7 @@ func _ready() -> void:
 		copy.mesh = src.mesh
 		for i in src.mesh.get_surface_count():
 			copy.set_surface_override_material(i, src.get_active_material(i))
+		copy.material_override = src.material_override
 		copy.cast_shadow = src.cast_shadow
 		var line := src.get_node_or_null(Outline.NODE_NAME)
 		if line:
@@ -320,6 +334,23 @@ func _ready() -> void:
 		enemy.add_child.call_deferred(copy)
 		src.visible = false
 		_ground.append([src, copy])
+
+
+## The texture with smaller copies of itself for when it is far away. A model that asks for them (glb_kit's `mip`) comes
+## out of the importer without any, and its fine detail would flicker at a distance.
+static var _mips := {}
+
+
+static func _mipped(tex: Texture2D) -> Texture2D:
+	if tex == null or _mips.has(tex):
+		return _mips.get(tex)
+	var img := tex.get_image()
+	var out := tex
+	if img and not img.has_mipmaps() and not img.is_compressed():
+		img.generate_mipmaps()
+		out = ImageTexture.create_from_image(img)
+	_mips[tex] = out
+	return out
 
 
 func _process(delta: float) -> void:
@@ -339,7 +370,7 @@ func _process(delta: float) -> void:
 	_face(false, delta)
 	_paint()
 	_paint_outline()
-	_wake(delta)
+	_work_sand(delta)
 
 
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.
@@ -1085,15 +1116,51 @@ func _footfalls(steps: Array) -> void:
 	_step_p = p
 
 
-func _wake(delta: float) -> void:
-	if wake_point == Vector3.INF or enemy.collision_layer == 0:
+## Another colour for its loose sand (the title screen's floor is redder than its light makes the sand).
+func tint_sand(c: Color) -> void:
+	death_dust = c
+	if _sand:
+		_sand.set_shader_parameter("dust", c)
+
+
+## The loose sand round it: how hard the body works in it (its speed, and how fast its head swings about), which
+## way it is pushed, and the track behind it.
+func _work_sand(delta: float) -> void:
+	if _sand == null or delta <= 0.0:
 		return
-	_wake_t -= delta
-	if _wake_t > 0.0 or _ground_speed() < 0.5:
-		return
-	_wake_t = 0.09
-	var at := _model.global_transform * wake_point
-	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.1, wake_color, 5, 2.2, 0.13, -9.0, 0.45)
+	var floor_at: Vector3 = enemy.floor_point() if enemy.has_method("floor_point") else enemy.global_position
+	var above: bool = enemy.collision_layer != 0 and not hidden
+	var v: Vector3 = enemy.get("velocity") if above else Vector3.ZERO
+	var swing := 0.0
+	if _aim:
+		if _sand_maw != Vector3.INF:
+			swing = minf(((_aim.global_position - _sand_maw) / delta - v).length(), 12.0)
+		_sand_maw = _aim.global_position
+	var work := clampf(0.08 + 0.45 * Vector2(v.x, v.z).length() + 0.09 * swing, 0.0, 1.0)
+	_sand_work = lerpf(_sand_work, work, 1.0 - exp(-delta * (10.0 if work > _sand_work else 3.0)))
+	_sand_slide = fmod(_sand_slide + delta * (1.0 + 9.0 * _sand_work), TAU)
+	_sand_push = _sand_push.lerp((Vector2(v.x, v.z) / 2.4).limit_length(1.0), 1.0 - exp(-delta * 5.0))
+	_sand.set_shader_parameter("work", _sand_work)
+	_sand.set_shader_parameter("slide", _sand_slide)
+	_sand.set_shader_parameter("push", _sand_push)
+	_sand.set_shader_parameter("floor_y", floor_at.y)
+	if _ground.size() and enemy.get("_shadow"):          # its shadow lies under the heap, and goes down with it
+		var heap := _ground[0][1] as MeshInstance3D
+		var c := heap.global_transform * heap.get_aabb().get_center()
+		var sunk := heap.global_position.y < floor_at.y - 0.15
+		(enemy.get("_shadow") as Node3D).global_position = Vector3(c.x, floor_at.y + (-0.5 if sunk else 0.03), c.z)
+	if above and Vector2(v.x, v.z).length() > 0.3:
+		if not is_instance_valid(_track):
+			_track = SandTrail.make(enemy.get_parent(), death_dust, false)
+		_track.go(floor_at)
+	elif not above and is_instance_valid(_track):
+		_track.release()
+		_track = null
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_track):
+		_track.release()
 
 
 func _ground_speed() -> float:
@@ -1114,14 +1181,18 @@ func _face(snap: bool, delta: float) -> void:
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
 	var aiming := false
-	if _aim and not (lock is Vector3 and lock != Vector3.ZERO) and fwd == forward and ap and aim_clips.has(String(ap.current_animation)):
+	if _aim and fwd == forward and ap and aim_clips.has(String(ap.current_animation)):
 		aiming = true
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
 	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
 	if aiming:
-		want = _aim_yaw(want)
+		var at := (enemy.get("player") as Node3D).global_position
+		if lock is Vector3 and lock != Vector3.ZERO:       # the mouth keeps to the locked line too, so it doesn't swing off it
+			var gap := at - enemy.global_position
+			at = enemy.global_position + d.normalized() * maxf(Vector2(gap.x, gap.z).length(), 1.5)
+		want = _aim_yaw(want, at)
 	var r := _model.rotation
 	if snap:
 		r.y = want
@@ -1133,19 +1204,16 @@ func _face(snap: bool, delta: float) -> void:
 	_model.rotation = r
 
 
-## The model yaw that points the aim part's mouth at the player, from `want` (its front at the player): the part's
-## place and heading in the model as this frame of the clip has them, turned until its line runs through you.
-func _aim_yaw(want: float) -> float:
-	var player := enemy.get("player") as Node3D
-	if player == null:
-		return want
+## The model yaw that points the aim part's mouth at `at`, from `want` (its front that way): the part's place and
+## heading in the model as this frame of the clip has them, turned until its line runs through that point.
+func _aim_yaw(want: float, at: Vector3) -> float:
 	var local := _model.transform.affine_inverse() * (global_transform.affine_inverse() * _aim.global_transform)
 	var h := local.origin * _model.scale.x + _model.position
 	var m := local.basis.y
 	m.y = 0.0
 	if m.length() < 0.05:
 		return want
-	var p := enemy.global_transform.affine_inverse() * player.global_position
+	var p := enemy.global_transform.affine_inverse() * at
 	var yaw := want
 	for i in 3:
 		var b := Basis(Vector3.UP, yaw)

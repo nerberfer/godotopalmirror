@@ -282,6 +282,7 @@ func _spawn_enemy() -> void:
 		var at: Vector3 = SPOT if count == 1 else PACK_SPOTS[i % PACK_SPOTS.size()]
 		if kind == "burrower":
 			at = Vector3(2.3, 0, -8.2)            # it's big: further back, under the arch's light
+			e.model.tint_sand(Color(0.83, 0.6, 0.38))
 		e.position = at
 		var fwd: Vector3 = e.model.forward if e.model else Vector3(0, 0, 1)
 		var to_cam := CAM_POS - at
@@ -395,20 +396,22 @@ func _move_enemies(delta: float) -> void:
 				var step := d.normalized() * minf(DIG_SPEED * delta, d.length())
 				at += step
 				face = d if d.length() > 0.05 else face
-				_mound(e, at, step, 0.0, delta)
+				_sand(e, at, -1.0)
 				if d.length() < 0.05 or left <= 0.0:
 					act = "rumble"
 					left = DIG_RUMBLE
 					e.play_anim("tunnel", 2.2)
 			"rumble":
-				_mound(e, at, Vector3.ZERO, clampf(1.0 - left / DIG_RUMBLE, 0.0, 1.0), delta)
+				_sand(e, at, clampf(1.0 - left / DIG_RUMBLE, 0.0, 1.0))
 				if left <= 0.0:
 					act = "erupt"
 					left = DIG_UP
 					_go_under(e, false)
 					e.rotation.y = _face_yaw(e, _cam_dir(at))  # it comes up already facing you
 					e.play_anim("erupt", 1.0, true)
-					e.set_meta("pop", 0.0)
+					if e.has_meta("sand"):
+						(e.get_meta("sand") as SandTrail).burst()
+						e.remove_meta("sand")
 			"erupt":
 				if left <= 0.0:
 					act = "attack"
@@ -463,7 +466,6 @@ func _move_enemies(delta: float) -> void:
 		if act == "attack" and String(e.get_meta("state", "")) == "SandWave":
 			want = _face_yaw(e, _cam_dir(at))         # the slam goes straight at you
 		e.rotation.y = want if delta == 0.0 else lerp_angle(e.rotation.y, want, clampf(3.0 * delta, 0.0, 1.0))
-		_pop_mound(e, delta)
 		var y := 0.0
 		if e.flying:
 			y = float(e.get_meta("hover")) + sin(_t * 1.9 + float(e.get_meta("phase"))) * 0.15
@@ -477,7 +479,7 @@ func _face_yaw(e: Enemy, dir: Vector3) -> float:
 	return atan2(dir.x, dir.z) - atan2(fwd.x, fwd.z)
 
 
-## Under the floor only the sand mound shows, as in game (AbBurrow).
+## Under the floor only its sand shows, as in game (AbBurrow).
 func _go_under(e: Enemy, under: bool) -> void:
 	if e.model:
 		e.model.hidden = under
@@ -485,45 +487,16 @@ func _go_under(e: Enemy, under: bool) -> void:
 		e._shadow.visible = not under
 
 
-## The mound of sand over the tunnelling Burrower (AbBurrow's mesh and its heap's sand): long and low along its
-## way while it travels, swelling round and trembling (k 0..1) before it bursts up.
-func _mound(e: Enemy, at: Vector3, step: Vector3, k: float, delta: float) -> void:
-	var mi: MeshInstance3D = e.get_meta("mound") if e.has_meta("mound") else null
-	if mi == null:
-		mi = MeshInstance3D.new()
-		mi.mesh = AbBurrow._mound_mesh()
-		var hump := e.model.find_child("Hump", true, false) as MeshInstance3D if e.model else null
-		if hump and hump.mesh:
-			mi.material_override = hump.get_active_material(0)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_stage.add_child(mi)
-		e.set_meta("mound", mi)
-		e.set_meta("mound_r", 0.8)
-	var r := lerpf(float(e.get_meta("mound_r")), lerpf(0.8, 1.6, k * k * (3.0 - 2.0 * k)), minf(delta * 10.0, 1.0))
-	e.set_meta("mound_r", r)
-	var shake := 0.03 * k * sin(_t * 60.0)
-	mi.position = at + Vector3(shake, -0.02, shake * 0.7)
-	if step.length() > 0.001 and k <= 0.0:
-		mi.basis = Basis.looking_at(step.normalized(), Vector3.UP)
-	var length := lerpf(AbBurrow.MOUND_LEN, r * 2.0, k) if k > 0.0 else AbBurrow.MOUND_LEN
-	mi.scale = Vector3(r, lerpf(AbBurrow.MOUND_H, 0.45, k) * (1.0 + 0.08 * sin(_t * 13.0)), length * 0.5)
-
-
-## As it bursts up, the mound flattens out round it and goes.
-func _pop_mound(e: Enemy, delta: float) -> void:
-	if not e.has_meta("pop"):
-		return
-	var mi: MeshInstance3D = e.get_meta("mound") if e.has_meta("mound") else null
-	var u := clampf((float(e.get_meta("pop")) + delta) / AbBurrow.POP_TIME, 0.0, 1.0)
-	e.set_meta("pop", float(e.get_meta("pop")) + delta)
-	if mi:
-		var r := float(e.get_meta("mound_r"))
-		mi.scale = Vector3(r * (1.0 + 0.25 * u), 0.45 * (1.0 - u) + 0.001, r * (1.0 + 0.25 * u))
-	if u >= 1.0:
-		if mi:
-			mi.queue_free()
-		e.remove_meta("mound")
-		e.remove_meta("pop")
+## The sand over the tunnelling Burrower, as in game (SandTrail): a swell that runs over it, then (k 0..1) a heap
+## that swells and trembles before it bursts up.
+func _sand(e: Enemy, at: Vector3, k: float) -> void:
+	var tr: SandTrail = e.get_meta("sand") if e.has_meta("sand") else null
+	if tr == null:
+		tr = SandTrail.make(_stage, e.model.death_dust if e.model else SandWave.SAND)
+		e.set_meta("sand", tr)
+	tr.go(at)
+	if k >= 0.0:
+		tr.swell(at, 1.6, k)
 
 
 ## The Sentry's attacks and the Burrower's sand wave, made as in their abilities but aimed at the camera. With
@@ -537,7 +510,7 @@ func _fire(e: Enemy, state: String) -> void:
 			var wave := SandWave.new()
 			_stage.add_child(wave)
 			wave.launch(e, origin, to, 0.0)
-			FX.dust_ring(_stage, origin, 1.0)
+			FX.dust_ring(_stage, origin, 1.0, SandWave.SAND)
 			FX.debris(_stage, origin + Vector3.UP * 0.3, SandWave.SAND, 22, 4.5, 0.18, -10.0, 0.7)
 			for i in range(before, _stage.get_child_count()):
 				if _stage.get_child(i) != wave:
