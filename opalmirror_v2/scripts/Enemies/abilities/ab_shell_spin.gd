@@ -86,5 +86,5 @@ func physics_process(delta: float):
 	if n != Vector3.ZERO and _dir.dot(n) < 0.0:
 		n.y = 0.0
 		_dir = _dir.bounce(n.normalized()).normalized()
-		FX.debris(enemy.get_parent(), enemy.global_position + Vector3.UP * 0.6 - n * enemy.body_radius, Color(0.3, 0.28, 0.34), 10, 3.0)
+		FX.debris(enemy.get_parent(), enemy.global_position + Vector3.UP * 0.6 - n * enemy.body_radius, PlateShell.STONE, 10, 3.0)
 	enemy.move(_dir, spin_speed)
