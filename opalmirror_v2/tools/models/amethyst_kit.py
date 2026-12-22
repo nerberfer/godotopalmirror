@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 
 from glb_kit import Material
 from sculpt_kit import relief
-from wisp_body import quartz, quartz_texture
+from wisp_body import COL, SHADES, quartz, quartz_texture
 from wisp_concepts import hexc
 
 TEXELS = 55.0                                                               # a metre, on a body bigger than the Wisp
@@ -21,9 +21,15 @@ SOAK_AT = (0.34, 0.5, 0.68, 0.88)                                           # ho
 SOAK_GLOW = (0.22, 0.4, 0.6, 0.8)                                           # and how much each shines in the dark
 
 
-def quartz_mat(name, glow):
-    """The Wisp's crystal; `glow`: how many texels up from the root it still glows (TEXELS to the metre)."""
-    tex, lit = quartz_texture(glow)
+def quartz_mat(name, glow, dark=1.0):
+    """The Wisp's crystal; `glow`: how many texels up from the root it still glows (TEXELS to the metre); `dark` below 1:
+    its violet duller and that much darker, the glow as it is."""
+    cols = dict(COL)
+    if dark < 1:
+        for n in SHADES:
+            c = np.array(hexc(COL[n]), float)
+            cols[n] = '%02x%02x%02x' % tuple(int(v) for v in (c.mean() * 0.35 + c * 0.65) * dark)
+    tex, lit = quartz_texture(glow, cols)
     m = Material(name, tex=tex, rough=0.35, emissive=(1.0, 1.0, 1.0))
     m.emissive_img = lit
     return m
@@ -36,9 +42,10 @@ def point(mesh, mat, base, d, r, length, seed):
            texels=TEXELS)
 
 
-def soak(m, s, roots, reach, folds=(), stone=None):
+def soak(m, s, roots, reach, folds=(), stone=None, tones=SOAK, shines=SOAK_GLOW):
     """Light from the crystals' roots soaking into the sculpted skin `m` (from sculpt_kit.finish) round them, in steps and
-    further along its cracks. `roots`: [(where, radius)]; `stone`: fn(points) -> which are on stone."""
+    further along its cracks. `roots`: [(where, radius)]; `stone`: fn(points) -> which are on stone;
+    `tones`, `shines`: other colours for the light than SOAK's."""
     mat = next(iter(m.groups))
     has = ~np.isnan(m.where[..., 0])
     p = m.where[has].astype(float)
@@ -52,7 +59,7 @@ def soak(m, s, roots, reach, folds=(), stone=None):
     glow = np.zeros_like(col)
     c, e = col[has], np.zeros((len(p), 3))
     lum = c @ np.array([0.3, 0.59, 0.11]) / 255
-    for k, (tone, shine) in enumerate(zip(SOAK, SOAK_GLOW), 1):
+    for k, (tone, shine) in enumerate(zip(tones, shines), 1):
         on = level == k
         c[on] = tone * (0.75 + 0.5 * np.clip(lum[on][:, None] * 3, 0, 0.6))          # the skin's own relief shows through
         e[on] = c[on] * shine
