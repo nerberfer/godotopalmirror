@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 from glb_kit import Anim, Material, Mesh, Node, M, T, Rx, Ry, Rz, write_glb, paint_noise, to_img
-import sentry_body as sb
+import sentry_boss_body as sb
 from sandstone_enemies import _art_tile
 
 FX_OUTLINE = 0.012
