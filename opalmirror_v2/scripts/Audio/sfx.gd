@@ -179,6 +179,17 @@ const SOUNDS := {
 	"toad_tongue": [[F + "enemy/toad_tongue.wav"], -3.0, 0.05],      # the tongue firing
 	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
+	"mossback_dart": [[F + "enemy/mossback_dart.wav"], -1.0, 0.03],      # the Gulping Mossback's tongue firing straight (make_toad_boss_sfx.py)
+	"mossback_caught": [[F + "enemy/mossback_caught.wav"], -3.0, 0.03],
+	"mossback_ripe": [[F + "enemy/mossback_ripe.wav"], -4.0, 0.03],      # its light is full: swing
+	"mossback_smash": [[F + "enemy/mossback_smash.wav"], 1.0, 0.03],      # its jaws smashed open
+	"mossback_chomp": [[F + "enemy/mossback_chomp.wav"], 0.0, 0.03],
+	"mossback_spit": [[F + "enemy/mossback_spit.wav"], -1.0, 0.03],
+	"mossback_lash": [[F + "enemy/mossback_lash.wav"], -1.0, 0.03],      # its tongue whipping across
+	"mossback_fling": [[F + "enemy/mossback_fling.wav"], -2.0, 0.03],
+	"mossback_land": [[F + "enemy/mossback_land.wav"], -2.0, 0.03],
+	"mossback_death": [[F + "enemy/mossback_death.wav"], 0.0, 0.03],
+	"mossback_hurt": [[F + "enemy/mossback_hurt_0.wav", F + "enemy/mossback_hurt_1.wav"], -8.0, 0.08],
 	"elder_swing": [[F + "enemy/elder_swing.wav"], -1.0, 0.03],      # the Elder Burrower's neck going by
 	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
 	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out
