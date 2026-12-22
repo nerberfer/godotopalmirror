@@ -220,8 +220,12 @@ func _cases() -> void:
 				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 		_run(2.0)
 	# too early: it turns after you
-	hp0 = _start(11.0)
-	_run(w - 0.3, 0.0)
+	for _try in 8:                                   # (the vine's pose at launch decides how long it flies: a long one)
+		hp0 = _start(11.0)
+		_run(w + 0.04)
+		if _e.strike_in > 0.5:
+			break
+		_run(2.0)
 	_dash_run(1.0, 0.62)
 	_check("a dash too early doesn't counter", _m._counter_kind == "", "damage %.1f" % (hp0 - _p.health_component.health))
 	_run(2.0)

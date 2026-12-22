@@ -227,7 +227,11 @@ func _fly(delta: float) -> void:
 	if chest.distance_to(prev + seg * u) <= HIT_R:
 		_contact(p)
 		return
-	if _head.distance_to(_root) >= REACH or (_locked and _vel.dot(chest - _head) < 0.0):
+	var line := _vel.normalized()
+	var off := chest - _head
+	# past the spot you dodged from, and you are out of its line: judged there, however far on you have got
+	var dodged := p.melee.can_evade() and line.dot(from - _head) <= 0.0 and (off - line * off.dot(line)).length() > HIT_R
+	if dodged or _head.distance_to(_root) >= REACH or (_locked and _vel.dot(off) < 0.0):
 		_miss(p)
 		_phase = Phase.PAST
 		_t = 0.0
