@@ -90,6 +90,14 @@ func _physics_process(_delta: float) -> bool:
 			n.remove_from_group("Enemy")
 			n.queue_free()
 		get_first_node_in_group("Dungeon").sandbox_spawn("toad", [])
+		var ground := StaticBody3D.new()             # its own flat floor: the sandbox's random walls and ledges blocked hits
+		var box := CollisionShape3D.new()
+		box.shape = BoxShape3D.new()
+		box.shape.size = Vector3(80, 1, 80)
+		ground.add_child(box)
+		root.add_child(ground)
+		ground.global_position = _p.global_position + Vector3.UP * 60.0
+		_p.global_position = ground.global_position + Vector3.UP * 1.52
 		return false
 	if _f == 56:
 		_e = get_first_node_in_group("Enemy")
