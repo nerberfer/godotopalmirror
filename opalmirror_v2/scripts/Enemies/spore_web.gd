@@ -61,6 +61,8 @@ var _done := false
 var _player: Player
 var _web: MeshInstance3D
 var _web_mat: ShaderMaterial
+var _cracks: MeshInstance3D
+var _crack_mat: ShaderMaterial
 var _balls: Array[MeshInstance3D] = []
 var _light: OmniLight3D
 var _last_side := 0.0            # which side of the net the player was on last frame
@@ -91,6 +93,10 @@ uniform float loose = 1.0;       // 1 = billowing and fluttering, 0 = drawn taut
 uniform float glow = 0.0;        // brightens as it closes in
 uniform float sheen = 0.0;       // a glint running across the strands once taut
 uniform float grow = 1.0;        // how much of the web is spun yet (each vertex's order is CUSTOM0.a)
+uniform vec2 you;                // where your chest will meet it, in its frame
+uniform float near = 0.0;        // the strands there strain and turn opal as the moment to dash comes (as DashVeil's curtains)
+uniform vec3 opal : source_color = vec3(0.62, 0.93, 1.0);
+varying vec2 off;
 varying vec3 rest;
 varying float ord;
 void vertex() {
@@ -101,6 +107,8 @@ void vertex() {
 	p.z += b * (0.15 + 0.85 * loose);
 	p.z += sin(TIME * 4.0 + rest.x * 1.6 + rest.y * 1.2) * 0.12 * (0.2 + loose) * b;
 	p.x += sin(TIME * 3.1 + rest.y * 2.0) * 0.06 * loose * b;
+	off = (p.xy - you) * vec2(1.0, 0.6);
+	p.z -= 0.35 * near * exp(-dot(off, off) / 0.4);         // (straining toward you)
 	VERTEX = p;
 }
 void fragment() {
@@ -114,8 +122,10 @@ void fragment() {
 	float glint = sheen * smoothstep(0.9, 1.0, sin(rest.x * 2.0 - rest.y * 1.4 + TIME * 9.0));
 	vec3 bright = mix(tint.rgb, vec3(0.85, 1.0, 0.6), 0.6);
 	vec3 c = mix(tint.rgb * 0.7, bright, clamp(core * 0.5 + glow * 0.4 + bead * 0.7 + glint + front, 0.0, 1.0));
+	float rim = clamp(1.5 * near * exp(-dot(off, off) / 0.45), 0.0, 1.0);
+	c = mix(c, opal, rim);
 	ALBEDO = c;
-	ALPHA = clamp((0.3 + 0.7 * core) * COLOR.a * (0.55 + 0.45 * glow) + bead * 0.45 + glint + front * 0.5, 0.0, 1.0);
+	ALPHA = clamp((0.3 + 0.7 * core) * COLOR.a * (0.55 + 0.45 * glow) + bead * 0.45 + glint + front * 0.5 + rim * (0.3 + core), 0.0, 1.0);
 }
 """
 
@@ -214,6 +224,12 @@ func _build() -> void:
 	_web.material_override = _web_mat
 	_web.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_web)
+	_cracks = MeshInstance3D.new()
+	_cracks.mesh = ImmediateMesh.new()
+	_cracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_crack_mat = DashVeil.make(COLOR.darkened(0.6), COLOR)
+	_crack_mat.set_shader_parameter("body", 0.0)
+	add_child(_cracks)
 	_light = OmniLight3D.new()
 	_light.light_color = COLOR
 	_light.light_energy = 0.6
@@ -572,6 +588,20 @@ func _check_player() -> void:
 		_burst()
 
 
+## The opal cracks every dash-through attack shows (DashVeil), across the net between its pods.
+func _draw_cracks(at: Vector3, e: float) -> void:
+	var m := _cracks.mesh as ImmediateMesh
+	m.clear_surfaces()
+	if e > DashVeil.CRACK_FROM:
+		return
+	DashVeil.follow(_crack_mat, at.x, e)
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _crack_mat)
+	for c in _corners:
+		m.surface_set_uv(Vector2(c.x, (c.y - at.y + 1.25) / DashVeil.TALL))      # (they spread from 1.25 m up: your chest)
+		m.surface_add_vertex(c)
+	m.surface_end()
+
+
 func _in_net(pt: Vector2) -> bool:
 	var a := Vector2(_corners[0].x, _corners[0].y)
 	var b := Vector2(_corners[1].x, _corners[1].y)
@@ -600,6 +630,11 @@ func _process(_delta: float) -> void:
 	_web_mat.set_shader_parameter("loose", _loose)       # billowing and fluttering until it draws taut
 	_web_mat.set_shader_parameter("glow", k)
 	_web_mat.set_shader_parameter("sheen", 0.6 + 0.4 * shimmer if close else 0.0)
+	if _player:
+		var at := to_local(_aim())
+		_web_mat.set_shader_parameter("you", Vector2(at.x, at.y))
+		_web_mat.set_shader_parameter("near", smoothstep(DashVeil.CRACK_FROM, DashVeil.CRACK_BY, e))
+		_draw_cracks(at, e)
 	if _held:
 		_process_held()
 	else:

@@ -1,5 +1,5 @@
-"""The Unblinking Sentry's shapes and paint: the Sand Sentry's look of Dec 21 2026, which the boss keeps until Drayton has played
-the floor Sentry's harsher one (`sentry_body.py`). Then sentry_boss_rig.py can go back to that and this file can go."""
+"""The Sand Sentry's shapes and paint as they were on Dec 21 2026. No enemy wears them any more (the floor Sentry and the
+boss both use `sentry_body.py`); only the Sentry's bolt still takes its eye and lid from here (`sentry_fx.py`)."""
 import math
 
 import numpy as np

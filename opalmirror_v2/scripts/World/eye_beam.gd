@@ -3,19 +3,19 @@ class_name EyeBeam
 ## One of the Unblinking Sentry's stares, turning with it like a lighthouse's beam (AbEyeSweep). Its height says the
 ## move, as everywhere in that fight (SentryEyes):
 ##   HIGH  a beam at head height           slide (or crouch) under it
-##   MID   a curtain from floor to ceiling dash through it
+##   MID   a curtain (DashVeil)              dash through it
 ##   LOW   a beam along the floor          jump it
 ## Walls and pillars stop it. Looks: the Sentry arc's shader and colours; only the bright core (and the curtain) hits.
 
 const SHADER := preload("res://shaders/enemy/sentry_gaze.gdshader")
 const ARC := preload("res://scripts/World/sand_arc.gd")
 const Y := [1.7, 1.15, 0.32]          # by SentryEyes.Kind
-const CURTAIN := 2.5
 const HALF_WIDTH := 0.1
 const NEAR := 1.3                     # where it has come down (or up) from the eye to its own height
 const REACH := 18.0
 const FLAME := [0.34, 0.0, 0.2]
 const WAKE := 1.0
+const MEND := 1.0                     # s until the curtain is whole again behind you
 
 signal judged(result: String)
 
@@ -35,6 +35,9 @@ var _limit := REACH
 var _mesh := ImmediateMesh.new()
 var _mat := ShaderMaterial.new()
 var _judged_t := 0.0
+var _veil: ShaderMaterial = null       # MID
+var _torn_t := -1.0                   # s since you dashed through it, _torn_at metres out
+var _torn_at := 0.0
 
 
 func _ready() -> void:
@@ -44,6 +47,9 @@ func _ready() -> void:
 	_mat.set_shader_parameter("bands", ARC._bands(ARC.BLOOD))
 	_mat.set_shader_parameter("metres", REACH)
 	add_to_group("EnemyShot")
+	if kind == SentryEyes.Kind.MID:
+		_veil = DashVeil.make(Color(0.30, 0.04, 0.08), Color(1.0, 0.36, 0.26))
+		_veil.set_shader_parameter("along", DashVeil.SWEEPING)
 
 
 ## Its node stands on the floor under the Sentry.
@@ -64,7 +70,26 @@ func turn(to: float, delta: float) -> void:
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		if p and p.alive:
 			_cross(p, was)
+	if _veil:
+		_follow(delta)
 	_draw_beam()
+
+
+## The curtain cracks where it will meet you; the hole you tore closes again before it comes round.
+func _follow(delta: float) -> void:
+	_veil.set_shader_parameter("solid", strength)
+	var p := get_tree().get_first_node_in_group("Player") as Player
+	if _torn_t >= 0.0:
+		_torn_t += delta
+		DashVeil.tear(_veil, _torn_at, _torn_t)
+		if _torn_t > MEND:
+			_torn_t = -1.0
+			_veil.set_shader_parameter("torn", 0.0)
+	elif p:
+		var soon := eta(p)
+		if live and soon < DashVeil.CRACK_FROM:
+			DashVeil.spare_dash(p)
+		DashVeil.follow(_veil, _flat(p), soon)
 
 
 func _bearing(p: Node3D) -> float:
@@ -110,9 +135,12 @@ func _cross(p: Player, was: float) -> void:
 			if top < y - HALF_WIDTH:
 				return
 		_:
-			if feet > global_position.y + CURTAIN or top < global_position.y:
+			if feet > global_position.y + DashVeil.TALL or top < global_position.y:
 				return
 	if not Enemy.strike_player(p, damage, self, 5.0, ["dash"] if kind == SentryEyes.Kind.MID else []):
+		_torn_t = 0.0
+		_torn_at = _flat(p)
+		DashVeil.broke(p)
 		judged.emit("dodge")
 		return
 	judged.emit("block" if p.melee.just_blocked() else "hit")
@@ -147,18 +175,19 @@ func _draw_beam() -> void:
 		_quad(a, b, a + off, b + off, 1.0, 0.0)
 		_quad(eye_at - global_position, a, eye_at - global_position + off * 0.6, a + off, 1.0, 0.0, 0.1)
 	if live:
-		if kind == SentryEyes.Kind.MID:
-			var foot := Vector3.DOWN * float(Y[kind]) + Vector3.UP * 0.03
-			_mesh.surface_set_color(Color(0.4, 1, 1, strength))
-			for h: float in [1.0, 0.55]:                                  # tall tongues over short ones: no gap to aim for
-				_quad(a + foot, b + foot, a + foot + Vector3.UP * CURTAIN * h * 1.4, b + foot + Vector3.UP * CURTAIN * h * 1.4, 0.0, 1.0)
-		else:
+		if kind != SentryEyes.Kind.MID:           # (its curtain is below, in its own material)
 			_mesh.surface_set_color(Color(0.4, 1, 1, strength))
 			var up := Vector3.UP * float(FLAME[kind])
 			_quad(a, b, a + up, b + up, 0.0, 1.0)
 		_mesh.surface_set_color(Color(0.7, 1, 1, strength * 0.85))
 		_quad(a, b, a + back * WAKE * 0.3, b + back * WAKE, 0.0, 1.0)
 	_mesh.surface_end()
+	if live and _veil:
+		var foot := Vector3.UP * 0.03
+		var n := minf(NEAR, _limit)
+		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _veil)
+		DashVeil.piece(_mesh, along * n + foot, along * _limit + foot, n, _limit)
+		_mesh.surface_end()
 
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, near: float, far: float, share: float = 1.0) -> void:

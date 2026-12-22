@@ -32,6 +32,8 @@ func is_beam(s) -> bool:
 func move_for(s) -> String:
 	if is_beam(s):
 		return ["slide", "dash", "jump"][s.kind]
+	if String(s.get_script().resource_path).ends_with("veil_arc.gd"):
+		return "dash"
 	if "height" in s:
 		return "jump" if s.height < 0.8 else "slide"
 	return "dash"
