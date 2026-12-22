@@ -592,7 +592,11 @@ func _dpad(dir: Vector2) -> void:
 		if score < best_score:
 			best_score = score
 			best = t
-	if best == null and _sel_ctrl == null:
+	if best == null and _sel_ctrl and _sel_ctrl.has_meta("pad_next"):
+		var next: Control = _sel_ctrl.get_meta("pad_next").get(dir)      # {direction: where to go when nothing is that way}
+		if next:
+			select_control(next)
+	elif best == null and _sel_ctrl == null:
 		_select_near()
 	elif best != null:
 		_select(best[0], best[1])

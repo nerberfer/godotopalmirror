@@ -199,11 +199,15 @@ func _ready() -> void:
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
 	_inventory.closed.connect(func():
-		_menu_open = _skill_panel.visible                # (back to the skill tree if it was opened from there)
-		_skill_panel.set_process_input(true))
+		_menu_open = _skill_panel.visible or _chest_screen.aside      # (back to what it was opened from)
+		_skill_panel.set_process_input(true)
+		if _chest_screen.aside and not _skill_panel.visible:
+			_chest_screen.bring_back())
 	_chest_screen = ChestScreen.new()
 	add_child(_chest_screen)
 	_chest_screen.closed.connect(func(): _menu_open = false)
+	_chest_screen.gear.pressed.connect(_open_inventory)
+	_chest_screen.tree.pressed.connect(show_skills)
 	_symbol_screen = SymbolScreen.new()
 	add_child(_symbol_screen)
 	_symbol_screen.closed.connect(func(): _menu_open = false)
@@ -257,14 +261,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.close()
 		elif _skill_panel.visible:
 			_leave_skills()
-		elif not _menu_open:
+		elif not _menu_open or _chest_screen.is_up():
 			show_skills()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("inventory"):
 		if _inventory.visible:
 			_inventory.close()
-		elif not _menu_open or _skill_panel.visible:
+		elif not _menu_open or _skill_panel.visible or _chest_screen.is_up():
 			_open_inventory()
 		get_viewport().set_input_as_handled()
 		return
@@ -276,7 +280,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _shop_panel.visible:
 			_close_shop()
 		elif _chest_screen.visible:
-			_chest_screen.close()
+			_chest_screen.nudge()                    # (a choice first)
 		elif _sandbox_ui and _sandbox_ui.visible:
 			_sandbox_ui.close()
 		elif _settings and _settings.visible:
@@ -1236,8 +1240,11 @@ func _build_shop_panel() -> Control:
 
 # ---------------- skill tree (K) ----------------
 
+## Over a chest's choice too, to plan by (Drayton, Dec 22 2026); it closes back to it.
 func show_skills() -> void:
-	_skill_panel.open("Skill Tree", "", "Close  (%s)" % Game.key_name("skills"))
+	_chest_screen.put_aside()
+	_skill_panel.open("Skill Tree", "", ("Back to the chest  (%s)" if _chest_screen.aside else "Close  (%s)")
+			% Game.key_name("quit" if Game.pad.active else "skills"))      # (in a menu the D-pad selects)
 	_open_menu(_skill_panel)
 
 ## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
@@ -1258,11 +1265,13 @@ func show_level_screen() -> void:
 	if gained > 0:
 		Sfx.play("skill_unlock")
 
-## The inventory; from the skill tree it opens on top of it (Drayton, Dec 21 2026).
+## The inventory; from the skill tree it opens on top of it (Drayton, Dec 21 2026), and from a chest's choice
+## it closes back to that (Drayton, Dec 22 2026).
 func _open_inventory() -> void:
 	_menu_open = true
 	_skill_panel.set_process_input(false)            # (its own wheel scrolling)
-	_inventory.open(_skill_panel.visible)
+	_chest_screen.put_aside()
+	_inventory.open(_skill_panel.visible or _chest_screen.aside)
 
 ## The button, the skills key, Esc or B: only once every point that can be spent is.
 func _leave_skills() -> void:
@@ -1274,6 +1283,9 @@ func _leave_skills() -> void:
 func _close_skills() -> void:
 	Game.at_mirror = false
 	_skill_panel.visible = false
+	if _chest_screen.aside:                          # (still paused, and still to be chosen)
+		_chest_screen.bring_back()
+		return
 	_menu_open = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
