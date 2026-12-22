@@ -914,6 +914,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 				velocity.x = horizontal.x
 				velocity.z = horizontal.y
 	_head_nudge(pre_vy, pre_move)
+	_unwedge(pre_vy, start_y, delta)
 	_step_up(pre_move, delta)
 	_update_land_mark()
 	_bonk_cd = maxf(_bonk_cd - delta, 0.0)
@@ -1000,6 +1001,38 @@ func _head_nudge(pre_vy: float, pre_move: Vector2) -> void:
 		velocity.y = pre_vy
 		velocity.x = pre_move.x                  # (no sideways shove from the corner itself)
 		velocity.z = pre_move.y
+		return
+
+
+## Falling but held up in a crease too steep to stand in (the curve of an arch against a
+## wall): the capsule can't slide out on its own, so nudge it off sideways, away from what
+## it's resting on, and let it drop.
+func _unwedge(pre_vy: float, start_y: float, delta: float) -> void:
+	if is_on_floor() or pre_vy > -4.0:
+		return
+	if start_y - global_position.y > -pre_vy * delta * 0.25:
+		return                                   # still falling freely
+	var away := Vector3.ZERO
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		if n.y > 0.0:
+			away += Vector3(n.x, 0.0, n.z)
+	var dirs: Array[Vector3] = []
+	if away.length() > 0.05:
+		dirs.append(away.normalized())
+	for k in 8:
+		dirs.append(Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0))
+	for d in dirs:
+		var push: Vector3 = d * 0.2
+		if test_move(global_transform, push):
+			continue
+		var moved := global_transform
+		moved.origin += push
+		if test_move(moved, Vector3.DOWN * 0.1):
+			continue                             # still propped up there
+		global_position += push
+		velocity.x = d.x * 2.0
+		velocity.z = d.z * 2.0
 		return
 
 
