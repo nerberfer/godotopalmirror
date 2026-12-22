@@ -26,7 +26,7 @@ func _physics_process(_delta: float) -> bool:
 		_e = get_first_node_in_group("Enemy") as Node3D
 		_pos = _e.global_position
 	if _f >= 90 and _f <= 150 and _f % 10 == 0 and _e:
-		_e.health_component.damage(Attack.new(1.0e6, _p, 8.0))   # far more than an Opalbuster's health
+		_e.health_component.damage(Attack.new(1.0e6, _p, 8.0))   # far more than a Sentry's health
 	if _f > 80 and _f < 400 and _e and is_instance_valid(_e):
 		_max_push = maxf(_max_push, _e.global_position.distance_to(_pos))
 	if _f == 400:
