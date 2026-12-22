@@ -1001,7 +1001,7 @@ func _cue_vol() -> float:
 const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "cross_smash": "Cross smash", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
 	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram",
-	"fall_thrust": "Falling cut"}
+	"fall_thrust": "Falling cut", "vault_stab": "Low stab"}
 
 static func move_name(shape_id: String) -> String:
 	if MOVE_NAMES.has(shape_id):
@@ -1689,9 +1689,7 @@ func _on_active_start() -> void:
 		var q := PhysicsRayQueryParameters3D.create(player.global_position, player.global_position + fwd * 1.0, 1)
 		if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			player.velocity += fwd * lunge
-	if _step.has("vault") and on_floor:
-		player.combo_vault(float(_step.vault[0]), float(_step.vault[1]))
-	elif not on_floor and _ctx == "air" and Game.perk("hang_time"):
+	if not on_floor and _ctx == "air" and Game.perk("hang_time"):
 		player.combo_hold()
 	elif not on_floor and (_step.get("hang", false) or _moveset().get("air_hang", false)):
 		player.combo_hang()

@@ -1594,19 +1594,6 @@ func attack_context() -> String:
 	return ""
 
 
-## Spear slide attack: plant the shaft and vault up and forward.
-func combo_vault(up_mult: float, forward: float) -> void:
-	velocity.y = _jump_v(Game.stats) * up_mult
-	var f := _look_flat()
-	velocity.x += f.x * forward
-	velocity.z += f.z * forward
-	_sliding = false
-	_crouching = false
-	_jump_cut_ok = false
-	_fov_kick = 10.0
-	Sfx.play("jump", 2.0, 0.9)
-
-
 ## Downward air attack connected: bounce off the enemy and get an air dash back.
 func combo_pogo() -> void:
 	velocity.y = maxf(velocity.y, _jump_v(Game.stats) * 1.15 * (sqrt(1.3) if Game.perk("high_pogo") else 1.0))
