@@ -395,7 +395,8 @@ In the sandbox, the north room is a vault: pick its floor in the F1 panel.
 
 **Elites:** at least one per floor, more as you go deeper. Any enemy can roll random traits, such as Swift, Bulwark,
 Volatile (explodes on death), Splitting (splits in two), Vampiric, Frenzied, or Shielded (blocks the first 4 hits).
-They glow and show their name above their head.
+Each trait shows on the body (a Shielded one wears a glass shell that cracks with every blocked hit) and in its name
+above the head. Statuses show on the body too, with a count over the head from two stacks up.
 
 **Enemies:** each has three attacks. Every attack is telegraphed: the enemy glows red and its eyes and crystals flare during the wind-up.
 
