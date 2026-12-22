@@ -1,7 +1,7 @@
 """The Crystal Wisp's model (Dec 21 2026): the Reliquary eye of `wisp_concepts.concept_a()`, refined. Drayton likes that
 design better than the original drawing, so its parts, places and joint names stay; what changed is how they are made:
 
-    - crystals are quartz: each facet is textured, glowing pink where it grows out of the core and fading to cold slate
+    - crystals are quartz: each facet is textured, glowing pink where it grows out of the core and fading to violet
       toward the tip, with growth lines and a few cracks (`quartz`); every cluster has crystals of several sizes
     - the eye has a dished iris cut in spokes, a dark rim, a slit pupil and a glint, between two crystal lids (`LidU`,
       `LidL`, hinged at the core): the upper one dips in the middle like a brow. They give it its expression
@@ -30,8 +30,9 @@ COL = {n: c for n, c, _ in PAL}
 GLO = {n: g for n, _, g in PAL}
 
 
-def quartz_texture():
-    """One tile per slate shade, side by side: v 0 (top) is the crystal's root, glowing pink, dithered into the shade."""
+def quartz_texture(glow=7.5):
+    """One tile per violet shade, side by side: v 0 (top) is the crystal's root, glowing pink for about `glow` texels,
+    dithered into the shade."""
     rng = np.random.default_rng(4)
     col, glo = np.zeros((TH, TW * len(SHADES), 3)), np.zeros((TH, TW * len(SHADES), 3))
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
@@ -40,7 +41,7 @@ def quartz_texture():
         cracks = [(rng.integers(12, TH - 6), rng.integers(0, TW), rng.choice([-1, 1])) for _ in range(5)]
         for y in range(TH):
             for x in range(TW):
-                near = 1.0 - (y + 1.5 * math.sin(x * 1.1 + i)) / 7.5           # 1 at the root, 0 about 0.08 m up
+                near = 1.0 - (y + 1.5 * math.sin(x * 1.1 + i)) / glow          # 1 at the root, 0 about 0.08 m up
                 g = near * 2.9 + (bayer[y % 4, x % 4] - 0.5) * 0.7
                 if g > 0.35:
                     n = GLOWS[int(np.clip(g, 0, 3))]
@@ -86,7 +87,8 @@ def tail_texture():
     return tuple(Image.fromarray(np.concatenate([x, a], 2).clip(0, 255).astype(np.uint8), 'RGBA') for x in (t, g))
 
 
-def quartz(mesh, mat, L, r, axis, base, at, n=6, tip=0.36, rr=0.0, base_tip=0.15, seed=0, lift=0, squash=1.0):
+def quartz(mesh, mat, L, r, axis, base, at, n=6, tip=0.36, rr=0.0, base_tip=0.15, seed=0, lift=0, squash=1.0,
+           texels=TEXELS):
     """A quartz point of length L growing from `base` along `axis`, every facet bevelled with a paler rim."""
     raw = prism(L, r, n=n, tip=tip, rr=rr, base_tip=base_tip)
     raw[:, 2] *= squash
@@ -111,8 +113,8 @@ def quartz(mesh, mat, L, r, axis, base, at, n=6, tip=0.36, rr=0.0, base_tip=0.15
         i = int(np.clip(round(1 + lit * 5.2) + lift, 0, 6))
 
         def at_uv(p, shade):
-            u = TW / 2 + float((p - mid) @ across) * TEXELS
-            v = max(0.0, float((p - foot) @ axis)) * TEXELS
+            u = TW / 2 + float((p - mid) @ across) * texels
+            v = max(0.0, float((p - foot) @ axis)) * texels
             return ((TW * shade + min(TW - 0.6, max(0.6, u))) / (TW * len(SHADES)), min(TH - 0.6, v + 0.5) / TH)
         P = pts[list(ix)]
         c = P.mean(0)

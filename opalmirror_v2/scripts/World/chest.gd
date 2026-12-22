@@ -26,6 +26,9 @@ const OPAL_NOTE := {"gold": "one is legendary", "silver": "one is epic or better
 const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 const FLOOR_COLOR := Color(1.0, 0.8, 0.45)
 
+## Each model's size over the first ones, which were 1 m wide (Drayton, Dec 22 2026: "let's make them bigger"): the same
+## numbers as SCALE in tools/models/chest_rig.py, for the collision, light, name and spill.
+const SCALE := {"": 1.25, "bronze": 1.3, "silver": 1.4, "gold": 1.5}
 const LID_OPEN := -112.0         # degrees the lid swings back
 const LID_TIME := 0.32
 const GLOW_REST := 0.5           # light energy, shut
@@ -60,6 +63,9 @@ func _ready() -> void:
 	add_to_group("Chest")
 	body_entered.connect(_on_body.bind(true))
 	body_exited.connect(_on_body.bind(false))
+	var k := size()
+	light.position *= k
+	light.omni_range *= k
 	light.light_color = color()
 	light.light_energy = GLOW_REST
 	_build_model()
@@ -69,9 +75,13 @@ func _ready() -> void:
 		lbl.color = color()
 		lbl.font_size = 10
 		lbl.show_within = 12.0
-		lbl.position = Vector3.UP * 1.4
+		lbl.position = Vector3.UP * (0.95 * k + 0.25)
 		add_child(lbl)
 	_face_room.call_deferred()
+
+
+func size() -> float:
+	return SCALE[tier]
 
 
 ## "floor", "bronze", "silver", "gold", "opal_bronze", "opal_silver" or "opal_gold": one model each.
@@ -110,9 +120,9 @@ func _build_model() -> void:
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.0, 0.72, 0.66)
+	box.size = Vector3(1.0, 0.72, 0.66) * size()
 	cs.shape = box
-	cs.position.y = 0.36
+	cs.position.y = 0.36 * size()
 	body.add_child(cs)
 	add_child(body)
 
@@ -282,8 +292,8 @@ func _spill(col: Color) -> void:
 	for k in xp + coins:
 		var s: Node3D = (SHARD if k < xp else COIN).instantiate()
 		get_parent().add_child(s)
-		s.global_position = global_position + Vector3.UP * 0.6
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.6, col, 24, 4.0)
+		s.global_position = global_position + Vector3.UP * 0.6 * size()
+	FX.burst(get_parent(), global_position + Vector3.UP * 0.6 * size(), col, 24, 4.0)
 	if _tw:
 		_tw.kill()
 	_lid.rotation_degrees.x = LID_OPEN
@@ -296,4 +306,4 @@ func _drop_part(item: Dictionary) -> void:
 	var d = PART_DROP.instantiate()
 	d.item = item
 	get_parent().add_child(d)
-	d.global_position = global_position + global_transform.basis.z * (0.75 if vault else 1.2)
+	d.global_position = global_position + global_transform.basis.z * (0.85 if vault else 1.2 * size())

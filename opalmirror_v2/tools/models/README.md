@@ -118,6 +118,13 @@ each block has an invisible `Shell<Block>` box that only carries the outline. Th
 puffer's clips swell up to the moment they burst (`death_pop`); the toad then melts in a shader (`EnemyModel.MELT_SHADER`).
 The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` keeps the neck's base arching up out of it. See the "3D enemy reactions" note in `notes/enemy-models.md`.
 
+# What floors 5-6 share
+
+- `amethyst_kit.py` (Dec 21 2026; why in `notes/enemies-amethyst.md`): the Wisp's crystal for the Opalbuster, the Geodeback and
+  its rings. `quartz_mat(name, glow)` is the material (`glow`: texels up from the root that shine pink), `point` one crystal,
+  `soak` the light round its foot in a sculpted skin. The violet is `s0..s7` in `wisp_concepts.PAL`: change it there, then run
+  `wisp_rig.py`, `opalbuster_rig.py`, `geodeback_rig.py` and `geodeback_fx.py`.
+
 # Opalbuster (Amethyst, floors 5-6)
 
 - `opalbuster_rig.py` writes `assets/models/enemies/opalbuster.glb`: the skeleton, the parts and the clips. The redesign (Drayton,
@@ -125,12 +132,12 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   that bends, sculpted with `sculpt_kit.py`:
   - `opalbuster_body.py`: `masses` (hump, narrow waist, long arms, bowed legs), `muscles`, `clubs` (boulders of crystal rubble for
     fists), `PLATES` (stone laid over shoulders, spine, hump, forearms, knees, shins), `FOLDS` (creases at the joints), then the
-    crystals: `club_crystals` (a few big, many small) and `ridge_crystals` (`BackShard`, the crest down the spine).
-  - `opalbuster_face.py`: the stone skull and its jaw. `opalbuster_head.py`: the shared colours, bone and crystal materials, `prism`,
+    crystals: `club_crystals` (`CLUB`), `shoulder_crystals` (on the shoulder bones) and `ridge_crystals` (`BackShard`, the crest).
+  - `opalbuster_face.py`: the stone skull and its jaw. `opalbuster_head.py`: bone and crystal materials, `prism`,
     `cluster`, teeth and tusks.
   - The joints (`J`, sprite pixels) and node names are the old model's, so its approved clips carried over. A joint's `pts` are the
     skin's points that follow it: `fists_clear`, `aim_fist` and `grounded` go by them.
-  - 43,000 triangles (the balloons were 113,000), 4 textures. Builds in ~35 s, ~15 s of it the walk's arms (`_evened`, cached).
+  - 57,000 triangles, 7 textures. Builds in ~75 s, most of it the walk's arms (`_evened`, cached until the model changes).
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026, second version from the approved storyboard `/mnt/project-files/opalbuster-3d/v12_throw_storyboard.png`, keys in `_throw_keys`: plants a foot and stoops, both clubs into the floor at DIG_AT 0.42, rips up HeldShard, a cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars) shown at HELD_SIZE 2.2 (the clip's scale x1000, since its rest scale 0.001 hides it), hauls it overhead, arches back, whips it down to the release at THROW_AT 1.2 and follows through bent over), walk (Dec 21 2026, second version: a knuckle-walk, the trunk pitched KNUCKLE_LEAN forward, feet and fists in a lateral sequence a quarter cycle apart, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s; the fists plant where they land, solved by `aim_fist` at KNUCKLE_N points and cached in `opalbuster_knuckle.json`), stunned,
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 - Kept from the threat pass (Dec 21 2026; Drayton: "more cartoony than threatening"): the graded plum ramp (`grade_rgb`), the small,
@@ -197,7 +204,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   a foot, how far its toes droop; `reach` solves each leg (Hip, Shin) to its foot; `TUCK` is how far the hiding shell
   drops. About 70k triangles, built in 15 s.
 - `geodeback_fx.py` (Dec 21 2026): `assets/models/fx/geode_ring.glb`, the slabs, crystals and shard its ring attacks are made of
-  (`scripts/Visual/geode_ring.gd`), in the rig's own stone and crystal textures: rerun it after changing `STONE` or `AMETHYST`.
+  (`scripts/Visual/geode_ring.gd`), in the rig's own stone and crystal textures: rerun it after changing `STONE` or the crystal (`amethyst_kit.py`).
 - `geodeback_rig.py` (Dec 20 2026; needs scipy and scikit-image): a full redesign (Drayton didn't like the sprite's art;
   he picked the "cracked geode tortoise" of three blockouts, `/mnt/project-files/geodeback-redesign/three_directions.png`),
   so it is built from parts, not blown up from the drawing, in the sprite's palette. A smooth skinned flesh mesh (head with
