@@ -742,6 +742,13 @@ func _build_style() -> void:
 		Sfx.refresh_ambience()
 		groove_btn.text = "Combo beat: on" if Game.combo_groove else "Combo beat: off")
 	r.add_child(groove_btn)
+	# music 2.0 (ComboLayers) or the classic combo beat, for demos
+	var music_btn := _button("Music: 2.0" if Game.music_v2 else "Music: classic", func(): pass)
+	music_btn.pressed.connect(func():
+		Game.music_v2 = not Game.music_v2
+		Sfx.switch_music()
+		music_btn.text = "Music: 2.0" if Game.music_v2 else "Music: classic")
+	r.add_child(music_btn)
 	# per weapon: the values for whatever head is equipped when pressed
 	var len_btn := _button("Strike length", func(): pass)
 	var cam_btn := _button("Swing camera", func(): pass)

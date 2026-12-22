@@ -1,0 +1,165 @@
+{
+ "bpm": 66.0,
+ "beat": 0.9090909090909091,
+ "bar": 3.6363636363636362,
+ "bars": 64,
+ "loop": 232.72727891156464,
+ "layers": [
+  "bed",
+  "open",
+  "pulse",
+  "bass",
+  "carp",
+  "war",
+  "horn",
+  "choir",
+  "t1",
+  "t2",
+  "t3",
+  "t4"
+ ],
+ "chord_by_bar": [
+  "Gm",
+  "Gm",
+  "Gm",
+  "Gm",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Cm9",
+  "Cm9",
+  "Cm9",
+  "Cm9",
+  "Dsus",
+  "Dsus",
+  "Dsus",
+  "Dsus",
+  "Gm",
+  "Gm",
+  "Gm",
+  "Gm",
+  "Bb",
+  "Bb",
+  "Bb",
+  "Bb",
+  "F",
+  "F",
+  "F",
+  "F",
+  "Dsus",
+  "Dsus",
+  "Dsus",
+  "Dsus",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Bb",
+  "Bb",
+  "Bb",
+  "Bb",
+  "Cm",
+  "Cm",
+  "Cm",
+  "Cm",
+  "Gm",
+  "Gm",
+  "Gm",
+  "Gm",
+  "Ab",
+  "Ab",
+  "Ab",
+  "Ab",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Eb",
+  "Cm",
+  "Cm",
+  "Cm",
+  "Cm",
+  "Dsus",
+  "Dsus",
+  "Dsus",
+  "Dsus"
+ ],
+ "chords": {
+  "Gm": {
+   "pcs": [
+    2,
+    7,
+    10
+   ],
+   "root": 43
+  },
+  "Eb": {
+   "pcs": [
+    2,
+    3,
+    7,
+    10
+   ],
+   "root": 39
+  },
+  "Cm9": {
+   "pcs": [
+    0,
+    2,
+    3,
+    7
+   ],
+   "root": 36
+  },
+  "Dsus": {
+   "pcs": [
+    2,
+    7,
+    9
+   ],
+   "root": 38
+  },
+  "Bb": {
+   "pcs": [
+    2,
+    5,
+    10
+   ],
+   "root": 46
+  },
+  "F": {
+   "pcs": [
+    0,
+    5,
+    9
+   ],
+   "root": 41
+  },
+  "Cm": {
+   "pcs": [
+    0,
+    3,
+    7
+   ],
+   "root": 36
+  },
+  "Ab": {
+   "pcs": [
+    0,
+    3,
+    8
+   ],
+   "root": 44
+  }
+ },
+ "stem_from": {
+  "pulse": 1,
+  "bass": 2,
+  "carp": 3,
+  "war": 4,
+  "horn": 5,
+  "choir": 6
+ },
+ "open_from": 8,
+ "peak_dbfs": -6.51
+}
