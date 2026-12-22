@@ -560,5 +560,5 @@ func _items(game, p) -> void:
 	leg.prop = "furnace_heart"
 	var tip = DB.tooltip_bb(leg, game.equipped, game.boons, true)
 	_check("tooltip: the property's gold line", tip.find("Furnace Heart") >= 0)
-	_check("tooltip compare: the property gained", tip.find("+ Furnace Heart") >= 0)
+	_check("tooltip compare: the property gained", tip.contains(DB.sign_bb(true) + DB.role_bb("burn", "legend") + "[color=%s]Furnace Heart" % DB.GAIN))
 	_check("tags: Burn payoff", DB.item_themes(leg).get("burn", "") == "payoff")
