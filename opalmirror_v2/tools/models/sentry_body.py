@@ -44,7 +44,7 @@ SHAPE = {                               # `hewn`'s taper and cut: one corner of 
     'BlockTop': dict(taper=0.03, cut=((-0.9, 0.8, 0.45), 0.53)), 'BlockLeft': dict(cut=((-0.7, 0.8, 0.4), 0.42)),
     'BlockRight': dict(cut=((0.8, 0.9, 0.5), 0.34)), 'BlockLow': dict(cut=((0.8, 0.8, 0.5), 0.39)), 'BlockHeel': dict(cut=((-0.6, 0.8, -0.6), 0.39))}
 EYES = {  # centre, radius, the way it faces (degrees: turn, up), what it sits in, how far its lids stand open (degrees: upper, lower)
-    'Eye0': ((0.14, 2.1, 0.30), 0.165, (6, 0), 'BlockTop', (19, 38)),
+    'Eye0': ((0.14, 2.16, 0.30), 0.165, (6, 0), 'BlockTop', (19, 38)),
     'Eye1': ((-0.1, 1.6, 0.25), 0.1, (-4, 0), 'Core', (30, 36)),
     'Eye2': ((0.2, 1.13, 0.29), 0.17, (8, 0), 'Core', (12, 34)),
     'Eye3': ((-0.12, 0.76, 0.33), 0.125, (-3, 0), 'Core', (34, 40)),
@@ -340,6 +340,9 @@ def pool(mat):
 
 # ===================================================================== surface
 CRACK_CELL = 0.2                        # metres between cracks
+CRACK_GLOW = 0.75                       # how brightly the eyes' colour burns in some of the blocks' cracks (0: not at all)
+EMBER_FROM = 0.15                       # which stretches of crack glow: higher is fewer
+EMBER = hexs('3a0806', '6e100a', 'a81e0c', 'd63410', 'f0501c')            # the irises' colours, short of their palest
 
 
 def cracks(p):
@@ -356,6 +359,13 @@ def cracks(p):
     wide = 0.007 + 0.006 * np.clip(kit._smooth_noise(p, 0.2, 51), -0.6, 1.5)
     tone = np.modf(np.sin(i[:, 0] * 91.17) * 9543.31)[0] % 1.0
     return open_ * np.clip(1.25 - (d[:, 1] - d[:, 0]) / 2 / np.maximum(wide, 0.002), 0, 1), tone
+
+
+def embers(p):
+    """How brightly the light inside the stone shows through each point (0..1): only in cracks, and only in some stretches of them."""
+    c, _ = cracks(p)
+    lit = np.clip((kit._smooth_noise(p, 0.3, 95) - EMBER_FROM) / 0.6, 0, 1)
+    return np.where(c > 0.12, lit * (0.25 + 0.75 * c), 0.0)
 
 
 def wrinkles(p):
@@ -392,7 +402,7 @@ def drop_crumbs(s):
     s.acc[(lump > 0) & (lump != 1 + size.argmax())] = -s.vox
 
 
-def paint(s, where, flesh):
+def paint(s, where, flesh, lit=False):
     side = where.shape[0]
     has = ~np.isnan(where[..., 0])
     p = where[has].astype(float)
@@ -419,10 +429,18 @@ def paint(s, where, flesh):
     out = np.where(stone[:, None], np.array(STONE)[np.clip(np.round(sv), 0, len(STONE) - 1).astype(int)],
                    np.array(FLESH)[np.clip(np.round(fv), 0, len(FLESH) - 1).astype(int)])
     out = np.where(bloodied(p, flesh)[:, None], out * (0.5, 0.16, 0.15) + (12, 1, 1), out)
-    img = np.zeros((side, side, 3), np.uint8)
-    img[has] = np.clip(out, 0, 255).astype(np.uint8)
+    hot = np.zeros((len(p), 3))
+    if lit and CRACK_GLOW:
+        e = np.where(stone, embers(p), 0)
+        hot = np.array([(0, 0, 0)] + EMBER)[np.ceil(e * len(EMBER)).astype(int)]
+        out = np.where(e[:, None] > 0, hot * 0.35, out)
     idx = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True)
-    return Image.fromarray(img[idx[0], idx[1]])
+    pics = []
+    for col in (out, hot):
+        img = np.zeros((side, side, 3), np.uint8)
+        img[has] = np.clip(col, 0, 255).astype(np.uint8)
+        pics.append(Image.fromarray(img[idx[0], idx[1]]))
+    return pics[0], pics[1] if hot.any() else None
 
 
 def painted(s, name, tris, outline, flesh=False, density=72):
@@ -431,7 +449,10 @@ def painted(s, name, tris, outline, flesh=False, density=72):
     v, f, uv = kit.thin_and_unwrap(*skin, tris=tris)
     side, where = kit.texels(v, f, uv, density if flesh else 88)
     m = Mesh(name, outline, smooth=flesh)
-    m.groups[Material(name.lower() + '_skin', paint(s, where, flesh), rough=0.9)] = [list(v[f].reshape(-1, 3)), list(uv.reshape(-1, 2))]
+    skin_tex, hot = paint(s, where, flesh, name.startswith('Block'))         # the fallen stones have gone cold
+    mat = Material(name.lower() + '_skin', skin_tex, rough=0.9, emissive=(CRACK_GLOW,) * 3 if hot else None)
+    mat.emissive_img = hot
+    m.groups[mat] = [list(v[f].reshape(-1, 3)), list(uv.reshape(-1, 2))]
     return m, v, f
 
 
