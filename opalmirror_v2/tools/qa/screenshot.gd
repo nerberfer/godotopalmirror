@@ -44,7 +44,7 @@ func _chest(kind: String) -> void:
 	_the_chest.tier = "" if kind in ["floor", "vault"] else kind.trim_prefix("opal_")
 	pl.get_parent().add_child(_the_chest)
 	var f: Vector3 = -pl.get_node("Head").global_transform.basis.z
-	var at: Vector3 = pl.global_position + Vector3(f.x, 0, f.z).normalized() * 1.9
+	var at: Vector3 = pl.global_position + Vector3(f.x, 0, f.z).normalized() * 2.3
 	var hit: Dictionary = pl.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 3.0, 1))
 	_the_chest.global_position = hit.position if not hit.is_empty() else at
 	pl.camera.rotation.x = deg_to_rad(-30.0)

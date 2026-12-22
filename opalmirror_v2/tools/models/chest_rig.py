@@ -309,6 +309,9 @@ STYLES = {
                  w=0.50, h=0.43, d=0.31, lid=0.30, boards=3, flare=0.08, feet='claw', crest='gold', worn=0.004),
 }
 STAVES = 7
+# How much bigger each stands than the sizes above (Drayton, Dec 22 2026: "let's make them bigger"), a step up a tier.
+# chest.gd's SCALE holds the same numbers for the collision, light and name.
+SCALE = {'floor': 1.25, 'bronze': 1.3, 'silver': 1.4, 'gold': 1.5}
 
 
 def crystals(mesh, tones, at, out, n, size, seed):
@@ -578,11 +581,30 @@ def build(key):
     return root
 
 
+def build_scaled(key):
+    """build() at the chest's SCALE, with the pixels of its textures kept at the same size in the world."""
+    k, px = SCALE[key.replace('opal_', '')], glb_kit.PX_PER_M
+    glb_kit.PX_PER_M = px * k
+    try:
+        root = build(key)
+    finally:
+        glb_kit.PX_PER_M = px
+
+    def grow(n):
+        n.t = n.t * k
+        for g in (n.mesh.groups.values() if n.mesh else ()):
+            g[0][:] = [p * k for p in g[0]]
+        for c in n.children:
+            grow(c)
+    grow(root)
+    return root
+
+
 KEYS = ['floor', 'bronze', 'silver', 'gold', 'opal_bronze', 'opal_silver', 'opal_gold']
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else OUT
     for key in KEYS:
         path = os.path.join(out, 'chest_%s.glb' % key)
-        write_glb(path, build(key), indexed=True)
+        write_glb(path, build_scaled(key), indexed=True)
         print(key, os.path.getsize(path) // 1024, 'KB')

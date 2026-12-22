@@ -40,7 +40,7 @@ func _initialize() -> void:
 		Outline.apply(m)
 		if one == "":
 			# the clear chests in columns, bronze to gold, the opal ones in front; the floor chest at the left
-			m.position = Vector3(-2.85, 0, 0.0) if i == 0 else Vector3(-1.2 + ((i - 1) % 3) * 1.65, 0, -0.95 if i < 4 else 0.9)
+			m.position = Vector3(-3.75, 0, 0.0) if i == 0 else Vector3(-1.7 + ((i - 1) % 3) * 2.3, 0, -1.35 if i < 4 else 1.1)
 		m.rotation_degrees.y = float(OS.get_environment("QA_YAW")) if OS.get_environment("QA_YAW") != "" else 22.0
 		var lid := m.find_child("Lid", true, false) as Node3D
 		if open:
@@ -67,7 +67,7 @@ func _initialize() -> void:
 	var cam := Camera3D.new()
 	w.add_child(cam)
 	cam.fov = 50.0
-	cam.look_at_from_position(Vector3(0, 1.35, 1.75) if one != "" else Vector3(-0.1, 2.35, 4.4), Vector3(0, 0.4, 0) if one != "" else Vector3(-0.1, 0.2, 0.0))
+	cam.look_at_from_position(Vector3(0, 1.9, 2.5) if one != "" else Vector3(-0.1, 3.1, 5.9), Vector3(0, 0.55, 0) if one != "" else Vector3(-0.1, 0.2, 0.0))
 	cam.current = true
 
 
