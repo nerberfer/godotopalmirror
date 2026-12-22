@@ -68,12 +68,15 @@ SEED = 5
 def hexc(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
-HIDE = [hexc(c) for c in ('08070b', '121017', '1d1a23', '2a2631', '3a3542', '4d4656', '655d6d', '80778a')]   # the sculpted flesh
+# Drayton, Dec 21 2026: "the color scheme should allow the legs and heads to be distinguished from the shell better": the
+# shell a step nearer black, everything alive cool slate. Of ash, plum, umber and slate, slate stood out from the shell,
+# the floor and the walls alike in the Amethyst rooms' warm pink light, which turns greys brown
+LIMB = [hexc(c) for c in ('1d2831', '3a4c59', '50687a', '6b8391', '859cab')]                    # the stones on the legs
+HIDE = [hexc(c) for c in ('0f151b', '1c2730', '2d3e4a', '415564', '577082', '728b9b', '90a7b4', 'b0c1c9')]   # neck, tail, legs
 CLAW = [hexc(c) for c in ('2b2629', '4e474a', '7d7274', 'aa9ea0', 'c4b8b4')]                               # claws: pale worn horn
-STONE = [hexc(c) for c in ('0e0d12', '1b1920', '2a2630', '3c3644', '524a5a')]   # dark crack .. lit top
+STONE = [hexc(c) for c in ('08070b', '121016', '1b1921', '27242e', '343039')]   # the shell: dark crack .. lit top
 CRACK = hexc('060509')
-FACE = [hexc(c) for c in ('19161d', '2c2832', '413b48', '585060', '6f667a', '8a8094')]   # the head: ashen, paler than the
-#                                 shell behind it, so the face reads in a dark room
+FACE = [hexc(c) for c in ('1d2831', '344655', '4c6373', '6b8292', '899fae', 'a8bbc7')]   # the head: a shade paler
 FACE_HORN = [hexc(c) for c in ('2b2629', '4a4347', '6d6366', '918589')]                 # its beak: old bone
 SKIN = [hexc(c) for c in ('0f0d13', '1b1820', '28242d', '36313c', '46404d', '5a5262')]
 HORN = [hexc(c) for c in ('3a3438', '5e5559', '857a7c', 'aa9ea0')]               # beak and toenails: ash bone
@@ -699,6 +702,7 @@ def geodeback():
     m_core = Material('geo_core', img(pix_glow(AMETHYST[1:5], 32, 6)), rough=0.6,       # the glowing heart
                       emissive=tuple(0.6 * g for g in GLOW), emissive_tex=True)
     m_rock = [Material('geo_rock%d' % i, img(pix_stone(STONE, 64, 30 + i, i)), rough=0.95) for i in range(3)]
+    m_limb = [Material('geo_limb%d' % i, img(pix_stone(LIMB, 64, 40 + i, i)), rough=0.95) for i in range(3)]   # the leg stones
     m_skull = Material('geo_skull', img(pix_stone(FACE[:5], 64, 37, 1)), rough=0.95)
     m_crys = Material('geo_crystal', img(pix_crystal()), rough=0.25, emissive=(1.0, 0.5, 0.85), emissive_tex=True)
     m_eye = Material('geo_eye', img(eye_tex()), rough=0.3,
@@ -1199,7 +1203,7 @@ def geodeback():
                         nn = norm(np.cross(tri_[1] - tri_[0], tri_[2] - tri_[0]))
                         if nn @ ((tri_[0] + tri_[1] + tri_[2]) / 3 - (c - d * 0.1)) < 0:
                             tri_, nn = (tri_[0], tri_[2], tri_[1]), -nn
-                        pm(m, m_rock[mt], tri_, d if mt else nn, c)
+                        pm(m, m_limb[mt], tri_, d if mt else nn, c)
                 for mt, g in m.groups.items():
                     for q in g[0][before.get(mt, 0):]:
                         scute_of[tuple(np.round(q, 5))] = bone

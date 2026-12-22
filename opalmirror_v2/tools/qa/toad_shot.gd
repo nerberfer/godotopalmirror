@@ -24,6 +24,11 @@ func _physics_process(_delta: float) -> bool:
 	if _f == 3:
 		_out = OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/toad_shots/"
 		DirAccess.make_dir_recursive_absolute(_out)
+		if OS.get_environment("QA_THEME") != "":             # QA_THEME=1: the rooms and light of that LevelTheme (LevelTheme.THEMES order)
+			_game.sandbox_theme = int(OS.get_environment("QA_THEME"))
+		if OS.get_environment("QA_SEED") != "":              # QA_SEED=7: the same rooms and spot every run, to compare looks
+			seed(int(OS.get_environment("QA_SEED")))
+			_game.set_meta("ruin_seed", int(OS.get_environment("QA_SEED")))
 		_game.start_sandbox()
 		return false
 	if _f < 50:
