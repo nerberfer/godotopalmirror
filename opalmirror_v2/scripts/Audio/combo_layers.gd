@@ -47,6 +47,7 @@ const DUCK_DB := 0.6                       # dB the bed dips under each combo la
 const CUE_DIP := -5.0                      # dB the music dips under an enemy's wind-up cue...
 const CUE_DIP_MAX := 2.0                   # ...for at most this long
 const HIT_STRUM := 0.018                   # s between the strings of a hit chord
+const HIT_DB := 8.0                        # the hit chords over the files' level (Noah, Dec 21: at the demos' level they vanished under the hit sounds)
 const POOL := 10                           # one-shot players (harp notes, cadences)
 
 var primed := false                        # set by MeleeCombo every frame: a move is primed
@@ -202,8 +203,16 @@ func tick(n: int, encore: bool, _beat_len: float, _base_vol: float) -> void:
 	_top = maxi(_top, _rung)
 	_since_hit = 0.0
 	_calm = 0.0
-	var open_from := int(_data.get("open_from", 8))
-	_hit_chord(_rung, _rung == open_from, encore)
+	if encore:                                    # Noah: a harp turn says this finisher can loop
+		_turn(_rung)
+
+
+## A swing landed (MeleeCombo, once per swing): a harp chord in the chord the bed is playing,
+## at the combo's rung. Chords follow the hits; the timed ticks only climb the ladder (Noah, Dec
+## 21: tick-only chords meant most hits made no sound).
+func strike(finisher: bool) -> void:
+	_calm = 0.0
+	_hit_chord(maxi(_rung, 1), finisher or _rung >= int(_data.get("open_from", 8)))
 
 
 ## The player was hit (Player.damaged): tension for HURT_WINDOW seconds.
@@ -349,15 +358,15 @@ func _chord() -> Array:
 	return [name, _data["chords"][name]["pcs"]]
 
 
-func _hit_chord(rung: int, finisher: bool, encore: bool) -> void:
-	var ch := _chord()
-	var pcs: Array = ch[1]
+## The chord tones from C3 up, and where a hit chord for `rung` starts among them.
+func _voicing(rung: int) -> Array:
+	var pcs: Array = _chord()[1]
 	var tones: Array[int] = []
 	for m in range(48, 80):
 		if pcs.has(float(m % 12)) or pcs.has(m % 12):
 			tones.append(m)
 	if tones.size() < 4:
-		return
+		return [tones, -1]
 	var lo := 0
 	while lo < tones.size() and tones[lo] < 50:
 		lo += 1
@@ -365,10 +374,28 @@ func _hit_chord(rung: int, finisher: bool, encore: bool) -> void:
 	for i in tones.size():
 		if tones[i] <= 74:
 			top = i
-	top -= 2
-	var base := mini(lo + int((rung - 1) / 2.0), top)
+	return [tones, mini(lo + int((rung - 1) / 2.0), top - 2)]
+
+
+func _turn(rung: int) -> void:
+	var v := _voicing(rung)
+	var tones: Array = v[0]
+	var base: int = v[1]
+	if base < 0:
+		return
+	_queue.append([0.14, tones[mini(base + 3, tones.size() - 1)], HIT_DB - 3.0])
+	_queue.append([0.26, tones[base + 2], HIT_DB - 4.0])
+
+
+func _hit_chord(rung: int, finisher: bool) -> void:
+	var ch := _chord()
+	var v := _voicing(rung)
+	var tones: Array = v[0]
+	var base: int = v[1]
+	if base < 0:
+		return
 	var notes: Array[int] = [tones[base], tones[base + 1], tones[base + 2]]
-	var vol := 0.0 if finisher else -1.4
+	var vol := HIT_DB + (0.0 if finisher else -1.4)
 	if finisher:                                  # the finisher adds the root an octave down
 		var root := int(_data["chords"][ch[0]]["root"])
 		while root >= 48:
@@ -379,11 +406,6 @@ func _hit_chord(rung: int, finisher: bool, encore: bool) -> void:
 	for i in notes.size():
 		var m := notes[i]
 		_queue.append([i * HIT_STRUM, m, vol + (2.5 if m < 48 else 0.0)])   # the low root a little louder
-	if encore:                                    # Noah: a harp flourish says this finisher can loop
-		var a := tones[mini(base + 3, tones.size() - 1)]
-		var b := tones[base + 2]
-		_queue.append([0.14, a, vol - 3.0])
-		_queue.append([0.26, b, vol - 4.0])
 
 
 func _strum(delta: float) -> void:
