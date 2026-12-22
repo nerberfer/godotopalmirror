@@ -184,6 +184,8 @@ const SOUNDS := {
 	"mirror_enter": [[F + "world/mirror_enter.wav"], -2.0, 0.0],
 	"breakable_smash": [[F + "world/breakable_smash.wav"], -3.0, 0.08],
 	"crumble_block": [[F + "world/crumble_block.wav"], -3.0, 0.06],
+	"merchant_open": [[F + "world/merchant_open.wav"], -4.0, 0.03],      # the cloak thrown open, and shut (make_merchant_sfx.py)
+	"merchant_close": [[F + "world/merchant_close.wav"], -7.0, 0.03],
 	"merchant_buy": [[F + "world/merchant_buy.wav"], -4.0, 0.03],
 	"merchant_reroll": [[F + "world/merchant_reroll.wav"], -4.0, 0.03],
 	# --- UI ---

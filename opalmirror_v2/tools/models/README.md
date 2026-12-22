@@ -294,3 +294,14 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   chest (oak and black iron), bronze, silver and gold (each its own body, trim, feet and lock) and an opal version of each clear
   chest (ice blue opal panels, crystals growing off it). Nodes `Body`, `BodyBits`, `Loot` and `Lid`, whose origin is the hinge: the
   game turns it about X. The textures stay embedded; keep `gltf/embedded_image_handling=3` in the .import files.
+
+# The merchant
+
+- `merchant_rig.py` (Dec 22 2026): `python3 merchant_rig.py` writes `assets/models/props/merchant.glb` (about 35,000 triangles, 30 s), the
+  Mirror Trader. The cloak is sculpted wide open and folds shut on three hinges a side (`W<L|R>0..2`); under each a second joint
+  (`H..`) carries the loose cloth, which trails behind the arms (`Spring`). Every ware is a node hung at its hook, so it swings, and is
+  scaled away while the cloak covers it. Clips `wrapped`, `open`, `idle`, `bow`, `close`; each one-off starts and ends on the loops' first
+  frames. The textures stay embedded; keep `gltf/embedded_image_handling=3` in the .import file.
+- `merchant_kit.py`: cloth for `sculpt_kit` (sheets, pleats, hoods, sleeves, a woven texture), long hands, and goods: flasks, purses,
+  a lantern, coins, and `stock`, which reads the game's own .glb models back in as wares.
+- `merchant_concepts.py`: the two designs Drayton didn't pick (a pack peddler, a stall keeper), written to a folder you give it.

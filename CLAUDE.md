@@ -53,7 +53,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror, the skill tree.
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
-- `world-movement.md`: Movement, vaults, level generation, exit mirror, sandbox and F1 menu.
+- `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
 - `progression.md`: Planned, not built: what carries over between runs (boss, class and skill tree unlocks).
 
 ## Skills (`.claude/skills/`)

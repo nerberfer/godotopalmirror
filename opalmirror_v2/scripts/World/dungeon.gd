@@ -2509,14 +2509,15 @@ func _ruin_merchant() -> void:
 	if _boss != "":
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
-	for i in rooms:
-		var at := _room_spot(i, 1.0, 0.7)
-		if at == Vector3.INF or at.distance_to(player.global_position) < 8.0:
-			continue
-		var m := Merchant.new()
-		entities.add_child(m)
-		m.global_position = at
-		return
+	for room: float in [1.5, 1.0]:                 # room to throw the cloak open, if any has it
+		for i in rooms:
+			var at := _room_spot(i, room, 0.7)
+			if at == Vector3.INF or at.distance_to(player.global_position) < 8.0:
+				continue
+			var m := Merchant.new()
+			entities.add_child(m)
+			m.global_position = at
+			return
 
 
 ## A wide catch area far below the floor: anything that ever falls out of the level is a
