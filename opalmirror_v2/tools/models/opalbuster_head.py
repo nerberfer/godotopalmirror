@@ -23,10 +23,13 @@ def tile(cols, seed, size=64, grain=1.2, spread=2.2):
     return Image.fromarray(c[(v * len(c)).astype(int)].astype(np.uint8))
 
 
+DARK = 0.55                     # its crystal is nearly black but for the light at the root
+
+
 def materials():
-    bone = Material('obh_bone', tile([(124, 92, 110), (143, 108, 124), (168, 144, 152), (196, 176, 180), (222, 206, 206)], 3,
+    bone = Material('obh_bone', tile([(52, 38, 36), (84, 64, 56), (118, 94, 80), (148, 124, 104)], 3,
                                      grain=1.0, spread=3.0), rough=0.6)
-    return dict(bone=bone, quartz=amethyst_kit.quartz_mat('ob_quartz', 15.0))
+    return dict(bone=bone, quartz=amethyst_kit.quartz_mat('ob_quartz', 8.0, DARK), dark=amethyst_kit.quartz_mat('ob_quartz_dark', 0.6, DARK))
 
 
 def rotx(deg):

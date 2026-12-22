@@ -17,6 +17,7 @@ import numpy as np
 
 from glb_kit import Mesh
 import amethyst_kit
+import sculpt_kit
 from opalbuster_head import cluster, rotx, roty, rotz
 from sculpt_kit import Sculpt, finish, roughen, weights
 
@@ -26,25 +27,25 @@ BONES = ['Hips', 'Torso', 'ShoulderR', 'ForeR', 'ShoulderL', 'ForeL', 'LegR', 'S
 def masses(s):
     """The big shapes: what reads in silhouette."""
     # ---- trunk: it leans to its left (+x) and hunches forward over a narrow waist
-    s.blob('Hips', (-0.12, 1.56, -0.05), (0.36, 0.2, 0.24), rotz(-6))
+    s.blob('Hips', (-0.12, 1.56, -0.05), (0.38, 0.2, 0.27), rotz(-6))
     s.limb('Torso', [(-0.09, 1.66, 0.02, 0.25), (0.0, 1.9, 0.05, 0.28)], 0.1)
-    s.blob('Torso', (0.25, 2.18, 0.08), (0.56, 0.4, 0.39), rotz(-24), 0.1)
-    s.blob('Torso', (0.34, 2.55, -0.1), (0.52, 0.38, 0.42), rotz(6) @ rotx(-18), 0.12)                          # the hump
+    s.blob('Torso', (0.25, 2.18, 0.08), (0.64, 0.42, 0.42), rotz(-24), 0.1)
+    s.blob('Torso', (0.34, 2.55, -0.1), (0.62, 0.42, 0.46), rotz(6) @ rotx(-18), 0.12)                          # the hump
     s.blob('Torso', (0.42, 2.74, -0.02), (0.3, 0.22, 0.28), rotx(-15), 0.12)
     s.limb('Torso', [(0.42, 2.44, 0.05, 0.31), (0.48, 2.3, 0.3, 0.29), (0.495, 2.17, 0.5, 0.275)], 0.1)      # the neck
     s.limb('Torso', [(0.35, 2.62, 0.02, 0.2), (-0.2, 2.48, 0.08, 0.19)], 0.08)                                  # yoke
     s.limb('Torso', [(0.45, 2.55, 0.02, 0.2), (0.86, 2.38, 0.08, 0.17)], 0.08)
     # ---- arms: long, the reach of a knuckle-walker, thin above and swelling into the clubs
-    s.blob('ShoulderR', (-0.4, 2.36, 0.17), (0.38, 0.29, 0.33), rotz(42), 0.07)
-    s.limb('ShoulderR', [(-0.42, 2.3, 0.2, 0.2), (-0.76, 1.9, 0.33, 0.145)])
-    s.blob('ShoulderL', (0.95, 2.27, 0.18), (0.29, 0.34, 0.32), rotz(-14), 0.07)
-    s.limb('ShoulderL', [(0.97, 2.22, 0.2, 0.2), (1.01, 1.6, 0.33, 0.14)])
-    s.limb('ForeR', [(-0.77, 1.89, 0.34, 0.15), (-0.97, 1.55, 0.37, 0.2), (-1.09, 1.1, 0.4, 0.17), (-1.12, 0.8, 0.42, 0.2)])
-    s.limb('ForeL', [(1.01, 1.6, 0.34, 0.145), (1.1, 1.3, 0.37, 0.19), (1.2, 0.95, 0.4, 0.17), (1.25, 0.75, 0.42, 0.2)])
+    s.blob('ShoulderR', (-0.4, 2.36, 0.17), (0.43, 0.32, 0.36), rotz(42), 0.07)
+    s.limb('ShoulderR', [(-0.42, 2.3, 0.2, 0.25), (-0.76, 1.9, 0.33, 0.165)])
+    s.blob('ShoulderL', (0.95, 2.27, 0.18), (0.34, 0.37, 0.36), rotz(-14), 0.07)
+    s.limb('ShoulderL', [(0.97, 2.22, 0.2, 0.25), (1.01, 1.6, 0.33, 0.16)])
+    s.limb('ForeR', [(-0.77, 1.89, 0.34, 0.165), (-0.97, 1.55, 0.37, 0.235), (-1.09, 1.1, 0.4, 0.2), (-1.12, 0.8, 0.42, 0.2)])
+    s.limb('ForeL', [(1.01, 1.6, 0.34, 0.16), (1.1, 1.3, 0.37, 0.225), (1.2, 0.95, 0.4, 0.2), (1.25, 0.75, 0.42, 0.2)])
     # ---- legs: short and bowed under the weight
-    s.limb('LegR', [(-0.36, 1.52, 0.0, 0.25), (-0.5, 1.06, 0.1, 0.17)])
+    s.limb('LegR', [(-0.36, 1.52, 0.0, 0.28), (-0.5, 1.06, 0.1, 0.18)])
     s.limb('ShinR', [(-0.52, 1.01, 0.1, 0.16), (-0.53, 0.7, 0.03, 0.13), (-0.5, 0.3, 0.0, 0.115)])
-    s.limb('LegL', [(0.13, 1.52, 0.0, 0.25), (0.55, 0.98, 0.1, 0.17)])
+    s.limb('LegL', [(0.13, 1.52, 0.0, 0.28), (0.55, 0.98, 0.1, 0.18)])
     s.limb('ShinL', [(0.585, 0.92, 0.1, 0.16), (0.54, 0.65, 0.03, 0.13), (0.39, 0.3, 0.0, 0.115)])
     for b, x, turn in (('FootR', -0.5, 9), ('FootL', 0.4, -22)):
         R = roty(-turn)
@@ -56,8 +57,8 @@ def masses(s):
             s.blob(b, at((tx, 0.085, tz)), (r, 0.09, r * 1.35), R @ roty(tx * 90), 0.025)
             out = np.array((tx * 0.5, 0, 1.0)) / math.hypot(tx * 0.5, 1.0)
             q = np.array((tx, 0, tz)) + out * r * 0.9
-            s.claw(b, [(*at(q + (0, 0.1, 0)), r * 0.62), (*at(q + out * 0.09 + (0, 0.07, 0)), r * 0.42),
-                       (*at(q + out * 0.17 + (0, 0.025, 0)), 0.012)])
+            s.claw(b, [(*at(q + (0, 0.1, 0)), r * 0.62), (*at(q + out * 0.13 + (0, 0.09, 0)), r * 0.42),
+                       (*at(q + out * 0.28 + (0, 0.025, 0)), 0.012)])
 
 
 def muscles(s):
@@ -71,7 +72,7 @@ def muscles(s):
         y = 1.62 + 0.15 * i
         cx = -0.1 + 0.3 * (y - 1.6)
         for sd in (-1, 1):
-            s.blob('Torso' if i else 'Hips', (cx + sd * 0.095, y, 0.235 + 0.025 * i), (0.1, 0.075, 0.07), rotz(-12), 0.018)
+            s.blob('Torso' if i else 'Hips', (cx + sd * 0.095, y, 0.235 + 0.025 * i), (0.12, 0.08, 0.05), rotz(-12), 0.03)
     for sd, x0 in ((-1, -0.3), (1, 0.2)):
         for i in range(3):                                                              # ribs' teeth down the flank
             y = 1.86 + 0.12 * i
@@ -108,6 +109,12 @@ def muscles(s):
     s.blob('ShinL', (0.49, 0.7, -0.07), (0.09, 0.19, 0.1), rotz(-14), 0.03)
     s.limb('ShinR', [(-0.51, 0.6, -0.12, 0.05), (-0.5, 0.2, -0.13, 0.045)], 0.03)
     s.limb('ShinL', [(0.53, 0.55, -0.12, 0.05), (0.39, 0.2, -0.13, 0.045)], 0.03)
+    s.limb('Torso', [(0.16, 1.98, 0.34, 0.035), (0.32, 2.4, 0.42, 0.045)], 0.02)                       # the breastbone
+    for i in range(9):                                                                                 # the spine, through the hide
+        t = i / 8
+        p, n = s.hit((-0.1 + 0.42 * t, 1.6 + 0.85 * t, -1.6), (0, 0, 1), 2)
+        if p is not None:
+            s.claw('Torso', [(*(p - n * 0.02), 0.06), (*(p + n * 0.07), 0.04), (*(p + n * 0.18 + (0, 0.05, 0)), 0.01)])
 
 
 def clubs(s):
@@ -115,49 +122,42 @@ def clubs(s):
     rng = np.random.default_rng(4)
     for b, path, fist in (('ForeR', [(-1.0, 1.5, 0.38), (-1.09, 1.12, 0.4), (-1.12, 0.8, 0.42)], (-1.12, 0.68, 0.43)),
                           ('ForeL', [(1.13, 1.22, 0.38), (1.2, 0.95, 0.4), (1.25, 0.8, 0.42)], (1.26, 0.67, 0.43))):
-        s.rock_blob(b, fist, (0.3, 0.26, 0.31), int(rng.integers(999)), 0.015, 15)
+        s.rock_blob(b, fist, (0.32, 0.28, 0.33), int(rng.integers(999)), 0.015, 15)
         path = np.array(path)
-        for i in range(15):                                                 # rubble creeping up the forearm, thinning out
-            t = (i / 14) ** 0.8
+        for i in range(10):                                                 # rubble creeping up the forearm, thinning out
+            t = (i / 9) ** 0.8
             j = min(int(t * 2), 1); u = t * 2 - j
             c = path[2 - j] * (1 - u) + path[1 - j] * u
             a = i * 2.4 + rng.uniform(-0.3, 0.3)
-            r = 0.16 - 0.075 * t
+            r = 0.18 - 0.08 * t
             c = c + np.array([math.cos(a), 0.0, math.sin(a)]) * (0.14 + 0.02 * (1 - t))
             s.rock_blob(b, c, (r, r * rng.uniform(1.0, 1.5), r), int(rng.integers(999)), 0.012, 11)
 
 
-STONE_CELL = 0.33               # metres across a facet of its stone: broad and calm, so the crystals lead the eye
-PLATES = [  # bone, where the ray starts, its direction, half-sizes (across, up), thickness, seed, sides. Few and big: a crowd of
-    # small ones read as lumps
-    # down the spine like a bison in armour, each laid over the one below it
-    ('Torso', (0.02, 1.85, -1.5), (0, -0.1, 1.2), (0.24, 0.16), 0.074, 12, 5),
-    ('Torso', (0.14, 2.12, -1.5), (0, -0.15, 1.2), (0.29, 0.18), 0.081, 11, 6),
-    ('Torso', (0.3, 2.5, -1.5), (0, -0.2, 1.2), (0.45, 0.3), 0.095, 10, 6),
-    ('Torso', (0.02, 3.2, 1.3), (0.02, -0.85, -1.15), (0.36, 0.26), 0.108, 3, 6),      # the drawing's great plate
-    ('Torso', (0.4, 3.6, 0.45), (0.0, -1, -0.45), (0.39, 0.3), 0.081, 14, 6),      # the crest of the hump
-    ('ShoulderR', (-1.3, 3.0, 0.75), (0.9, -0.75, -0.5), (0.38, 0.36), 0.115, 5, 6),
-    ('ShoulderL', (1.7, 2.95, 1.0), (-0.7, -0.7, -0.8), (0.4, 0.38), 0.115, 8, 6),
-    ('ForeR', (-1.5, 1.75, 1.0), (0.6, -0.1, -0.75), (0.16, 0.21), 0.068, 25, 6),
-    ('ForeL', (1.6, 1.5, 1.0), (-0.6, -0.1, -0.75), (0.16, 0.22), 0.068, 26, 5),
-    ('LegR', (-1.2, 1.7, -0.9), (0.8, -0.15, 0.8), (0.18, 0.22), 0.068, 23, 6),      # the haunches
-    ('LegL', (0.95, 1.7, -0.9), (-0.8, -0.15, 0.8), (0.18, 0.22), 0.068, 24, 6),
-    ('LegL', (1.3, 1.6, 0.6), (-0.8, -0.3, -0.5), (0.18, 0.26), 0.074, 15, 6),
-    ('LegR', (-1.2, 1.55, 0.8), (0.65, -0.25, -0.7), (0.18, 0.22), 0.074, 16, 6),
-    ('ShinR', (-0.53, 1.08, 1.0), (0, -0.05, -1), (0.16, 0.14), 0.095, 17, 6),
-    ('ShinL', (0.62, 0.98, 1.0), (-0.03, -0.05, -1), (0.16, 0.14), 0.095, 18, 6),
-    ('ShinR', (-0.54, 0.68, 1.0), (0, 0, -1), (0.13, 0.22), 0.061, 19, 5),
-    ('ShinL', (0.56, 0.62, 1.0), (0, 0, -1), (0.13, 0.21), 0.061, 20, 5),
-    ('FootR', (-0.5, 0.7, 0.8), (0, -0.75, -0.8), (0.18, 0.13), 0.061, 21, 6),
-    ('FootL', (0.5, 0.7, 0.8), (-0.05, -0.75, -0.8), (0.18, 0.13), 0.061, 22, 6),
+STONE_CELL = 0.42               # metres across a facet of its stone: broad and calm, so the crystals lead the eye
+PLATES = [  # bone, centre, half-sizes, turn (degrees: x, z), seed: broken slabs that stand off the shoulders and back
+    ('ShoulderR', (-0.5, 2.52, 0.08), (0.2, 0.4, 0.3), (0, 38), 3),
+    ('ShoulderR', (-0.72, 2.36, 0.16), (0.12, 0.33, 0.24), (10, 58), 4),
+    ('ShoulderR', (-0.36, 2.6, 0.25), (0.14, 0.3, 0.12), (-20, 14), 5),
+    ('ShoulderL', (1.02, 2.46, 0.08), (0.22, 0.42, 0.3), (0, -30), 6),
+    ('ShoulderL', (1.22, 2.24, 0.16), (0.12, 0.36, 0.25), (-10, -46), 7),
+    ('ShoulderL', (0.86, 2.56, 0.27), (0.14, 0.32, 0.12), (-18, -8), 8),
+    ('Torso', (0.4, 2.86, -0.12), (0.34, 0.2, 0.3), (-20, 6), 9),
+    ('Torso', (0.1, 2.68, 0.0), (0.24, 0.17, 0.3), (-10, 24), 10),
+    ('Torso', (0.68, 2.72, -0.02), (0.22, 0.17, 0.28), (-10, -22), 11),
+    ('Torso', (0.26, 2.5, -0.42), (0.34, 0.28, 0.14), (-24, 8), 12),
+    ('ShinR', (-0.53, 0.98, 0.2), (0.13, 0.22, 0.09), (-8, 4), 13),
+    ('ShinL', (0.6, 0.9, 0.2), (0.13, 0.22, 0.09), (-8, -6), 14),
 ]
 
 
 def plates(s):
-    for bone, a, d, size, thick, seed, sides in PLATES:
-        p, n = s.hit(a, d, bone=bone)
-        if p is not None:
-            s.slab(bone, p, n, size, thick, seed, sides)
+    for bone, c, size, (rx, rz), seed in PLATES:
+        old, was = s.acc.copy(), s.rock.copy()
+        s.rock_blob(bone, c, np.array(size) * 1.22 + 0.02, 70 + seed, 0.008, 9, rot=rotz(rz) @ rotx(rx))
+        new = s.rock & (~was | (s.acc > old + 0.002))              # painted as plate, not as the fists' rubble
+        s.plate[new] = 20 + seed * 9
+        s.rock[new] = False
 
 
 # ===================================================================== the skin's relief (Drayton, Dec 21 2026: "he is a
@@ -188,14 +188,16 @@ def sculpt(level=3):
 # ===================================================================== the mesh and its paint
 TRIS = 26000
 DENSITY = 72                    # texels a metre
-HIDE = [(13, 6, 16), (26, 12, 28), (42, 21, 45), (60, 32, 64), (79, 45, 83), (99, 61, 103), (120, 80, 122), (142, 103, 142)]
-STONE = [(7, 5, 15), (15, 10, 30), (24, 16, 46), (35, 23, 64), (49, 33, 83), (68, 48, 104), (93, 70, 132), (124, 100, 164)]
+HIDE = [(6, 3, 7), (13, 7, 13), (23, 13, 21), (35, 21, 30), (50, 32, 41), (67, 46, 54), (88, 64, 70), (112, 86, 88)]
+STONE = [(5, 4, 9), (11, 8, 18), (19, 14, 29), (29, 22, 42), (42, 33, 57), (59, 48, 76), (80, 68, 98), (106, 93, 122)]
 #       dark amethyst over plum hide, like the Geodeback's. Never grey: that is the Bulwark trait's iron
-ROCK = [(18, 16, 31), (29, 26, 48), (44, 39, 68), (67, 58, 92), (95, 85, 124), (132, 120, 160), (169, 156, 192)]
+ROCK = [(9, 7, 14), (16, 13, 24), (26, 21, 37), (39, 32, 53), (56, 46, 72), (78, 65, 95), (104, 88, 120)]
 
 HORN = [(34, 24, 34), (58, 44, 56), (88, 70, 82), (124, 102, 112), (160, 138, 142)]
 GUM = [(10, 4, 8), (24, 8, 16), (48, 14, 28), (78, 26, 44), (108, 42, 62)]
-RAMPS = dict(skin=HIDE, stone=STONE, rock=ROCK, horn=HORN, gum=GUM)
+RAW = [(8, 2, 3), (18, 4, 5), (34, 7, 8), (54, 11, 12), (76, 19, 17), (98, 34, 28)]                        # torn open
+BONE = [(34, 27, 22), (62, 51, 41), (94, 79, 62), (128, 110, 86), (160, 142, 112), (188, 171, 138)]
+RAMPS = dict(skin=HIDE, stone=STONE, rock=ROCK, horn=HORN, gum=GUM, raw=RAW, bone=BONE)
 
 
 def on_stone(s, p):
@@ -204,11 +206,23 @@ def on_stone(s, p):
     return s.plate[i[:, 0], i[:, 1], i[:, 2]] > 0
 
 
+def zones(s):
+    """What each point of the skin is painted as, later entries over earlier: wounds down to the bone, stone, its worn edges."""
+    noise = sculpt_kit._smooth_noise
+
+    def fn(p, n):
+        stone = on_stone(s, p - n * 0.6 * s.vox)
+        torn = noise(p, 0.34, 77) + 0.35 * noise(p, 0.07, 78)
+        worn = noise(p, 0.06, 41) + 0.5 * noise(p, 0.02, 42) > 1.7
+        return [('raw', ~stone & (torn > 1.5)), ('bone', ~stone & (torn > 2.05)), ('stone', stone), ('rock', stone & worn)]
+    return fn
+
+
 def body(order, outline):
     """(the skinned body's Mesh, the sculpt, {bone: the points that follow it}). `order`: the skin's joint names."""
     s = sculpt()
     m, v, f = finish(s, 'Body', TRIS, DENSITY, outline, ramps=RAMPS, folds=FOLDS,
-                     zones=lambda p, n: [('stone', on_stone(s, p - n * 0.6 * s.vox))])
+                     zones=zones(s))
     J, W, full = weights(s, v, f, order)
     from scipy.spatial import cKDTree
     near = cKDTree(v)
@@ -225,20 +239,24 @@ def body(order, outline):
 # Each one stands where a ray from outside meets the skin: (direction out of the body, radius, length). A few great points and
 # lesser ones at their feet, all thrown one way, so each cluster has a shape of its own in silhouette.
 FIST = {'R': (-1.12, 0.68, 0.43), 'L': (1.26, 0.67, 0.43)}
-CLUB = [  # x: away from the body
-    ((0.62, 0.05, 0.85), 0.15, 0.62), ((0.05, -0.12, 1.0), 0.13, 0.52), ((1.0, 0.22, 0.15), 0.135, 0.56), ((0.75, 0.75, -0.35), 0.11, 0.46),
-    ((-0.5, 0.1, 0.8), 0.1, 0.38), ((0.4, -0.45, 0.7), 0.09, 0.3), ((0.85, -0.35, -0.3), 0.09, 0.34), ((0.3, 0.8, 0.5), 0.085, 0.36),
-    ((-0.2, 0.2, -1.0), 0.085, 0.3)]
+CLUB = [  # x: away from the body. One great blade and a few long ones
+    ((0.62, 0.0, 0.85), 0.15, 0.72), ((0.05, -0.2, 1.0), 0.1, 0.5), ((1.0, 0.3, 0.1), 0.13, 0.68),
+    ((0.8, 0.8, -0.4), 0.085, 0.3), ((-0.5, 0.05, 0.8), 0.075, 0.5), ((0.4, -0.5, 0.7), 0.07, 0.28),
+    ((0.9, -0.3, -0.3), 0.07, 0.24), ((0.3, 0.8, 0.5), 0.06, 0.52), ((-0.2, 0.2, -1.0), 0.06, 0.2)]
 SHOULDER_AT = {'R': (-0.62, 2.62, 0.05), 'L': (1.12, 2.5, 0.05)}
-SHOULDER = [((0.9, 1, -0.5), 0.12, 0.6), ((1.2, 0.45, -0.2), 0.085, 0.36), ((0.3, 1.1, -0.7), 0.085, 0.4), ((1.0, 0.8, 0.35), 0.06, 0.24)]
+SHOULDER = [
+    ((0.9, 1, -0.6), 0.12, 0.85), ((1.3, 0.5, -0.2), 0.07, 0.3), ((0.3, 1.1, -0.8), 0.07, 0.55),
+    ((1.0, 0.8, 0.35), 0.045, 0.34)]
 RIDGE = [  # where a ray meets the back, which way the crystal points, radius, length: a swept-back crest that dwindles down the spine.
     # On all fours it is what stands highest: any longer and it goes well through the 3.75 m ceilings of the corridors
-    ((0.52, 3.3, -0.36), (0.1, 1, -0.62), 0.165, 0.68), ((0.76, 3.3, -0.26), (0.7, 1, -0.5), 0.125, 0.52),
-    ((0.27, 3.3, -0.4), (-0.42, 1, -0.75), 0.12, 0.5), ((0.95, 3.3, -0.05), (1.4, 0.8, -0.7), 0.095, 0.42),
-    ((-0.05, 3.3, -0.2), (-0.95, 0.9, -0.95), 0.1, 0.44), ((0.34, 2.31, -2), (0.1, 0.6, -1), 0.1, 0.46),
+    ((0.52, 3.3, -0.36), (0.1, 1, -0.62), 0.165, 0.52), ((0.76, 3.3, -0.26), (0.7, 1, -0.5), 0.125, 0.4),
+    ((0.27, 3.3, -0.4), (-0.42, 1, -0.75), 0.12, 0.4), ((0.95, 3.3, -0.05), (1.4, 0.8, -0.7), 0.095, 0.34),
+    ((-0.05, 3.3, -0.2), (-0.95, 0.9, -0.95), 0.1, 0.36), ((0.34, 2.31, -2), (0.1, 0.6, -1), 0.1, 0.46),
     ((0.16, 1.98, -2), (0.05, 0.5, -1), 0.075, 0.32)]
 STUB = 0.35                     # metres of a crystal on the body that hold it off the floor when it falls on them
-SOAK = 0.13                     # metres the crystals' light reaches into the skin
+SOAK = 0.13                     # metres the crystals' light reaches into the skin...
+SOAK_TONES = [(46, 8, 14), (88, 16, 24), (138, 34, 46), (255, 120, 176)]        # ...as an inflamed wound, outermost first
+SOAK_SHINES = (0.0, 0.04, 0.12, 0.8)
 
 
 def _stand(m, mats, s, bone, origin, start, d, r, ln, seed, roots):

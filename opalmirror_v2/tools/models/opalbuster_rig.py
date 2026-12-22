@@ -5,7 +5,7 @@
 Writes opalbuster.glb (default: assets/models/enemies/).
 
 Drayton, Dec 21 2026: the model before this was the drawing cut into rigid balloons; he asked for a redesign, sculpted. The
-body is one skin that bends (`opalbuster_body`), with a stone skull for a face (`opalbuster_face`), and keeps the drawing's
+body is one skin that bends (`opalbuster_body`), with a horned skull for a face (`opalbuster_face`), and keeps the drawing's
 stance and places: a hunched brute leaning to its left, small head sunk between huge shoulders, long arms ending in clubs of
 crystal, bowed legs. This file has the skeleton, puts the parts on it and makes the clips.
 
@@ -42,9 +42,9 @@ CX = 115.0                    # sprite x at the model's x = 0 (between the feet)
 OUTLINE = 0.02                # baked hull outline, metres (the game replaces it with its own)
 TAU = 2 * math.pi
 HEAD_FWD = 7.0                # px the head stands forward of the shoulders, on its neck
-HEAD_S = 0.82                 # the threat pass (Drayton, Dec 21 2026: "more cartoony than threatening"): the head smaller,
+HEAD_S = 1.025                # the long skull, big enough to lead between those shoulders (Dec 22 2026),
 HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
-JAW_REST = 7.0                # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
+JAW_REST = 13.0               # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
 CLUB_SEED = 7
 
 # ---- the joints, in sprite pixels (x, y, z)
@@ -88,7 +88,7 @@ def build():
     nodes['Head'].mesh, nodes['Jaw'].mesh, crown = opalbuster_face.head(mats, px(J['Jaw']) - px(J['Head']), OUTLINE)
     nodes['Head'].t = nodes['Head'].t + np.asarray(HEAD_SHIFT)      # smaller, lower and further forward: hunched
     nodes['Head'].s = nodes['Head'].s * HEAD_S
-    nodes['Head'].add(Node('HeadCrystals', crown))                  # crystal horns at the brow and a mane behind
+    nodes['Head'].add(Node('HeadCrystals', crown))                  # its horns
     roots = []                                                      # where crystals stand on the body, for the light in its skin
     nodes['Torso'].add(Node('BackShard', opalbuster_body.ridge_crystals(sculpt, mats, px(J['Torso']), OUTLINE, roots)))
     # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
@@ -102,7 +102,8 @@ def build():
     for nd in walk_nodes(root):                                     # a long point goes into the floor the body falls on:
         if nd.name == 'BackShard' or nd.name.startswith('ShoulderCrystals'):     # it doesn't hold the body up
             nd.pts = nd.mesh.stub
-    amethyst_kit.soak(skin, sculpt, roots, opalbuster_body.SOAK, opalbuster_body.FOLDS, lambda p: opalbuster_body.on_stone(sculpt, p))
+    amethyst_kit.soak(skin, sculpt, roots, opalbuster_body.SOAK, opalbuster_body.FOLDS, lambda p: opalbuster_body.on_stone(sculpt, p),
+                      opalbuster_body.SOAK_TONES, opalbuster_body.SOAK_SHINES)
     return root
 
 
@@ -696,7 +697,7 @@ DIE_THUD = 1.55
 
 
 def die(t):
-    """Staggers back from the blow, its knees give, it pitches forward onto its clubs and slumps face down.
+    """Staggers back from the blow, its knees give, it pitches forward onto its clubs and slumps onto its chin.
     The crystals keep their glow until EnemyModel guts it, then it shatters (death_end "shatter")."""
     rec = bump(t, 0.0, 0.5)
     kneel = ramp(t, 0.35, 0.95)
@@ -705,7 +706,8 @@ def die(t):
     hips_t = (0.0, -0.8 * kneel - 0.25 * fall, 0.1 * kneel + 0.5 * fall)
     f = base_pose(hips=hips_t, hips_r=(lerp(0, 58, fall) + 3 * settle, 0, 0),
                   torso=(lerp(-14 * rec + 10 * kneel, 26, fall), 6 * rec, 0),
-                  head=(lerp(-18 * rec + 14 * kneel, 16, fall), 12 * kneel, -10 * kneel), jaw=lerp(8 * rec, 24, kneel),
+                  head=(lerp(-18 * rec + 14 * kneel, -84, fall), 12 * kneel, -10 * kneel),       # onto its chin: the skull is too long to lie on
+                  jaw=lerp(lerp(8 * rec, 24, kneel), 4, fall),
                   arm_r=(lerp(14 * rec + 8 * kneel, -70, fall), 0, -8 * kneel),
                   arm_l=(lerp(14 * rec + 4 * kneel, -62, fall), 0, 10 * kneel),
                   fore_r=(lerp(0, -25, fall), 0, 0), fore_l=(lerp(0, -18, fall), 0, 0))
