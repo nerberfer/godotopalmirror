@@ -4,7 +4,7 @@ class_name AbHydra
 ##   L  the Plough  drags along the floor to one side, creaking DOWN, and sweeps across it: jump
 ##   H  the Crest   rears up on the other side, creaking UP, and sweeps across at head height: slide
 ##   B  the Fang    draws back over the bulb, gaping, rattling, and lunges at your chest: dash
-##   X  both sweeps from the same side with a curtain of thorns strung between their necks, floor to over your head: dash
+##   X  both sweeps from the same side with a curtain (DashVeil) hung between their necks, floor to over your head: dash
 ## Each blow winds up WIND_STD, its own way, with its own cue from its own head, so the order they start in is the order they
 ## land in: hear it, look for it, answer it. Early on they take turns; later the wind-ups overlap (stage: how often it has bloomed).
 ## A sweep reaches as far as you are, so there is no standing out of it, and runs on past you; a lunge follows you until LOCK
@@ -334,7 +334,7 @@ func _wind(b: Blow, delta: float) -> void:
 		if _wall == null:
 			_wall = HydraWall.new()
 			enemy.get_parent().add_child(_wall)
-		_wall.draw_between(boss.necks.points(0), boss.necks.points(1), smoothstep(0.15, 0.75, u), 0.0, Vector3.ZERO)
+		_wall.draw_between(boss.necks.points(0), boss.necks.points(1), smoothstep(0.15, 0.75, u), 9.0, boss.chest())
 	if u >= 1.0:
 		_let_go(b)
 
@@ -398,8 +398,7 @@ func _sweep(b: Blow, delta: float) -> void:
 		var at := boss.necks.at[0]
 		FX.debris(enemy.get_parent(), Vector3(at.x, boss.floor_y() + 0.15, at.z), HydraBoss.SOIL, 5, 3.6, 0.14, -9.0, 0.45)
 	if b.kind == "X" and _wall:
-		var gap := smoothstep(0.3, 0.08, _eta_sweep(b, span))
-		_wall.draw_between(boss.necks.points(0), boss.necks.points(1), 1.0, gap, boss.chest())
+		_wall.draw_between(boss.necks.points(0), boss.necks.points(1), 1.0, 9.0 if b.judged else _eta_sweep(b, span), boss.chest())
 	_judge_sweep(b, bear, span)
 	b.last = bear
 	if u >= 1.0:
@@ -485,9 +484,10 @@ func _high(b: Blow, p: Player) -> void:
 
 func _through(b: Blow, p: Player) -> void:
 	if not _hurt_player(b, p, ["dash"], KNOCK) and _sees(p):
-		_pay_back()
-		Sfx.play_at("hydra_part", boss.chest(), -1.0)
-		FX.debris(enemy.get_parent(), boss.chest(), Color(0.33, 0.42, 0.18), 14, 4.0, 0.13, -8.0, 0.6)
+		DashVeil.broke(p)
+		Sfx.play_at("hydra_part", boss.chest(), -4.0)
+		if _wall:
+			_wall.tear()
 
 
 ## The way from the head to you is clear (a pillar between you takes the blow). Not from the bulb: its own hedge stands there.

@@ -167,6 +167,9 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   solved contact; `charge` is a gallop. The walk's and gallop's arms are solved in parallel (~15 s) and cached in
   `opalbuster_knuckle.json`; editing the hand-posed clips doesn't invalidate it. Clips bake at `FPS` 30.
 
+- The boss's own clips (Dec 22 2026): `quake` (both fists into the floor at QUAKE_AT 1.1), `quake_hold` (loop, stuck and hauling), `quake_free`,
+  `clash` (the fists clapped at CLASH_AT 1.2). `crystal_wall.py` builds his walls, `assets/models/fx/crystal_wall.glb`, in his crystal.
+
 # Reviewing clips
 
 - `clip_review.py <model>` (Dec 21 2026) reads any enemy's .glb and prints, per clip: the longest freeze, how many joints stop on the

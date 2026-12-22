@@ -19,7 +19,9 @@ const CLEAR := 10.0                    # m of open floor it looks for behind you
 const SETTLE := 0.1                    # after you land, before its first wind-up
 const WIND := [4.5, 4.7, 4.9]          # m/s against you, by stage (you run at 6.2)
 const SHOTS := 6                       # dealt at a time, for as long as you are away
-const SHOT_BEAT := [1.25, 1.15, 1.05]
+const SHOT_BEAT := [1.1, 1.0, 0.95]
+const PAIR_EVERY := [0, 4, 3]          # from the second stage every so many shots come as a quick pair...
+const PAIR_GAP := 0.6                  # ... this far apart
 const QUICKEN := 0.06                  # less of that for each eye you have shut
 const GUST_REACH := 18.0               # the arcs reach you at the wall
 const SPENT := 1.6                     # out of breath once you get there
@@ -29,6 +31,7 @@ const DUST := Color(0.86, 0.72, 0.55)
 enum Phase { DRAW, BLOW, RUN, SPENT }
 var phase := Phase.DRAW
 var _pt := 0.0
+var _at: Array[float] = []             # when each shot leaves, from the first
 var _air: CPUParticles3D = null
 var _handed_on := false                # to the sweep, wind and all
 
@@ -49,6 +52,28 @@ func enter():
 
 func _make_order() -> void:
 	_deal(SHOTS)
+	_at.clear()
+	_time_shots()
+
+
+## A pair never opens with the jump: you would still be in the air.
+func _time_shots() -> void:
+	for k in range(_at.size(), order.size()):
+		if k == 0:
+			_at.append(0.0)
+			continue
+		var every: int = PAIR_EVERY[eyes.stage]
+		var quick: bool = every > 0 and k % every == every - 1 and SentryEyes.KIND[order[k - 1]] != SentryEyes.Kind.LOW \
+				and SentryEyes.KIND[order[k - 1]] != SentryEyes.KIND[order[k]]
+		_at.append(_at[k - 1] + (PAIR_GAP if quick else _beat()))
+
+
+func _fires_at(k: int) -> float:
+	return _first + _at[k]
+
+
+func _gap(k: int) -> float:
+	return _at[k] - _at[k - 1]
 
 
 func _beat() -> float:
@@ -105,6 +130,7 @@ func _deal_more() -> void:
 	was.append_array(order)
 	order = was
 	_called = order.size()
+	_time_shots()
 
 
 func _blow() -> void:
