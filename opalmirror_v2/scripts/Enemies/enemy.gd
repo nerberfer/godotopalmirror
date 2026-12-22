@@ -799,12 +799,9 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 
 # ---------------- damage ----------------
 
-## Damage it takes while it is not Exposed (a boss's bar is purple then); Exposed has its own multiplier.
-@export var closed_mult := 1.0
-
 func exposure_damage_multiplier() -> float:
 	if not exposed():
-		return closed_mult
+		return 1.0
 	return (KILL_WINDOW if _weak_age < 1.0 and Game.perk("kill_window") else EXPOSED_DAMAGE_MULT) * (1.0 + EnemyStatus.amp("expose_pct"))
 
 ## Use this (not health_component.damage) so armour multipliers apply.
@@ -822,7 +819,7 @@ func take_hit(attack: Attack) -> bool:
 	attack.damage *= damage_taken_mult * exposed_mult * hide_mult
 	if plate_shell and plate_shell.absorb(attack):
 		return false                     # a stone plate took it (Geodeback): break it to reach the body
-	if exposed() and attack.damage > 0.0:
+	if exposed_mult > 1.0 and attack.damage > 0.0:
 		weak_hits += 1
 	if attack.beat > 1.0:
 		# a combo step on the beat: amber, with the string's multiplier and any one-hit bonus apart
