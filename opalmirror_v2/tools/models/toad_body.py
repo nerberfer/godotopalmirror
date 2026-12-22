@@ -3,7 +3,7 @@ with the rest of the game better"; he picked this one of the three in `toad_conc
 
 A real toad's build, low and wide: no neck, a mouth from flank to flank, the back falling from the eyes to the rump, elbows
 out, hind legs folded at its sides. Players called the first Mossback soft (Drayton, the same day), so it is starved now: bones
-and spines through near-black slate skin, wounds, needle teeth, one small eye deep in its socket and fungus growing from the other.
+and spines through near-black slate skin, wounds, needle teeth, small eyes deep in their sockets and fungus growing from its back.
 
 Built with `sculpt_kit` in model metres (x to the model's left, y up, z forward), the mouth sculpted open by JAW_REST degrees so
 it is a real hollow; the clips turn the jaw shut. Trunk, arms, thighs and shins are sculpts of their own that meet inside each
@@ -396,26 +396,23 @@ def eye(outline):
     return m
 
 
-CAPS = [('Chest', -0.4, -0.1, 7, 0.34), ('Chest', 0.3, -0.36, 6, 0.3), ('Hips', 0.02, -0.72, 6, 0.26), ('Head', -0.46, 0.55, 9, 0.24), ('Chest', 0.6, 0.0, 4, 0.18)]      # bone, x, z, how many, the longest
+CAPS = [('Chest', -0.4, -0.1, 7, 0.34), ('Chest', 0.3, -0.36, 6, 0.3), ('Hips', 0.02, -0.72, 6, 0.26), ('Chest', -0.2, -0.44, 9, 0.28), ('Chest', 0.6, 0.0, 4, 0.18)]      # bone, x, z, how many, the longest
 
 
 def mushrooms(s, outline):
-    """[(bone, where it stands, Mesh about that point)]: pale stalks that burst out of the skin, one clump through an eye."""
+    """[(bone, where it stands, Mesh about that point)]: pale stalks that burst out of the skin of its back.
+    None on its face: a clump grew out of one eye till Drayton had it moved (Dec 22 2026)."""
     stalk = Material('toad_stalk', tile([(84, 74, 60), (118, 106, 86), (152, 140, 114), (182, 170, 140)], 6, size=32), rough=0.8)
     bulb = Material('toad_bulb', tile([(104, 122, 60), (146, 160, 84)], 5, size=16), rough=0.5, emissive=(0.4, 0.4, 0.4), emissive_tex=True)
     rng, res = np.random.default_rng(5), []
     for k, (bone, x, z, count, size) in enumerate(CAPS):
         m, root = Mesh('Caps%d' % k, outline), None
         for i in range(count):
-            if bone == 'Head':
-                p = EYE * (-1, 1, 1) + (-0.05, 0, 0.06) + rng.normal(0, 0.035, 3)
-                d = np.array((-0.35 + rng.normal(0, 0.4), 0.75 + rng.normal(0, 0.35), 0.9))
-            else:
-                q = np.array((x, z)) + rng.normal(0, 0.07, 2)
-                p, n = s.hit((q[0], 2.0, q[1]), (0, -1, 0), 2)
-                if p is None:
-                    continue
-                d = n * 0.5 + np.array((rng.normal(0, 0.3), 0.9, rng.normal(0, 0.3)))
+            q = np.array((x, z)) + rng.normal(0, 0.07, 2)
+            p, n = s.hit((q[0], 2.0, q[1]), (0, -1, 0), 2)
+            if p is None:
+                continue
+            d = n * 0.5 + np.array((rng.normal(0, 0.3), 0.9, rng.normal(0, 0.3)))
             root = p if root is None else root
             ln = size * rng.uniform(0.45, 1.1)
             d = d / np.linalg.norm(d)

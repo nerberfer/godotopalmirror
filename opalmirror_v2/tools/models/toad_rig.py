@@ -11,7 +11,7 @@ Writes toad_leaper.glb (default: assets/models/enemies/). Faces +Z, origin on th
         Throat               the sac: it fills for a croak and lags like the belly
         Caps*, Tufts*        the stalks sway after the body, a clump at a time; the moss hangs from it
         Head > Jaw           the jaw is sculpted JAW_REST degrees open and turned shut by the clips
-             > EyeR, EyeL    (the left is a hole full of fungus, no ball) they sink into the head when it blinks or gulps, as a toad's do
+             > EyeR, EyeL    they sink into the head when it blinks or gulps, as a toad's do
         ArmR > ForeR > HandR (and L)
 
 Clips (game names in brackets): idle, walk, tongue [tongue] strike 1.0, hop_windup [charge_windup] leaves the ground 1.0,
@@ -183,7 +183,6 @@ def pose(**over):
     return out
 
 
-BLIND = True                  # its left eye is a hole the fungus grows from (toad_boss_rig.py turns it off)
 J_EYE = {s: np.array(tb.EYES[s], float) for s in 'RL'}
 
 
@@ -430,8 +429,7 @@ def build():
     for b, m in tb.beard(s, 0.01):
         node[b].add(Node(m.name, m))
     for side in 'RL':
-        ball = tb.eye(0.0) if side == 'R' or not BLIND else None   # the fungus has had the other one
-        node['Head'].add(Node('Eye' + side, ball, t=J_EYE[side] - J['Head'], r=(0, 20 * SIGN[side], 0)))
+        node['Head'].add(Node('Eye' + side, tb.eye(0.0), t=J_EYE[side] - J['Head'], r=(0, 20 * SIGN[side], 0)))
     return root
 
 
