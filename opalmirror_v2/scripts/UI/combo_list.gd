@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var font: Font = Game.ui_font
-	var fs := Game.font_px(8)
+	var fs := Game.FONT_SMALL
 	var x := size.x - DOT_X
 	var shown: Array = _rows
 	var hidden := 0
@@ -74,7 +74,7 @@ func _draw() -> void:
 			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
 		var text: String = shown[i][0]
 		var flawless: bool = shown[i].size() > 3 and int(shown[i][3]) == 2
-		var rfs := Game.font_px(10) if flawless else fs
+		var rfs := Game.FONT_BODY if flawless else fs
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
 		var base := y + rfs * 0.35
 		draw_string(font, Vector2(x - 5.0 - w + 1.0, base + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(0, 0, 0, 0.9))

@@ -386,8 +386,8 @@ func _draw() -> void:
 	else:
 		var f := get_theme_default_font()
 		var txt := "M to close"
-		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-		draw_string(f, Vector2(panel.get_center().x - tw * 0.5, panel.end.y + 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, IRON_HI)
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL).x
+		draw_string(f, Vector2(panel.get_center().x - tw * 0.5, panel.end.y + 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL, IRON_HI)
 
 
 ## A dark iron frame with brass studs at the corners and midpoints.

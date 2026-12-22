@@ -13,6 +13,10 @@ func _physics_process(delta: float) -> bool:
 	var sfx := root.get_node_or_null("Sfx")
 	if sfx and not _hooked:
 		_hooked = true
+		var game := root.get_node_or_null("Game")
+		if game and game.music_v2:                 # this test is for the classic combo beat (music 2.0 is the default)
+			game.music_v2 = false
+			sfx.switch_music()
 		sfx.played.connect(func(n: String):
 			if n.begins_with("groove_") or n.begins_with("combo_tick") or n.begins_with("combo_encore"):
 				print("GROOVE %7.2f  %s%s" % [_clock, n, "  (primed)" if sfx.groove.primed else ""]))

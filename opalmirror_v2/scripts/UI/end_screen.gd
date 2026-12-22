@@ -115,7 +115,7 @@ func _fill_stats() -> void:
 		_stats.remove_child(c)
 		c.queue_free()
 	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
-			"Time": RunLogScreen.clock(Game.run_time), "Best string": "%d damage" % roundi(Game.best_string) if Game.best_string > 0.0 else "none"}
+			"Time": RunLogScreen.clock(Game.run_time), "Best combo": "%d damage" % roundi(Game.best_string) if Game.best_string > 0.0 else "none"}
 	for k: String in values:
 		_stats.add_child(MenuArt.label(k, 9, MenuArt.C_DIM))
 		var v := MenuArt.label(values[k], 9)

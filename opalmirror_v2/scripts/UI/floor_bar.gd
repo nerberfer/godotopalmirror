@@ -119,7 +119,7 @@ func _segments() -> Array:
 
 func refresh() -> void:
 	var font := get_theme_font("font", "Label")
-	var fs := Game.font_px(10)
+	var fs := Game.FONT_BODY
 	var w := PAD * 2
 	var segs := _segments()
 	for i in segs.size():
@@ -148,7 +148,7 @@ func _seg_width(font: Font, fs: int, seg: Array) -> int:
 
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
-	var fs := Game.font_px(10)
+	var fs := Game.FONT_BODY
 	var w := int(custom_minimum_size.x)
 	draw_rect(Rect2(0, 0, w, H), C_FRAME_BG)
 	draw_rect(Rect2(0.5, 0.5, w - 1, H - 1), C_FRAME, false, 1.0)

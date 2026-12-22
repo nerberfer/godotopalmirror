@@ -63,7 +63,7 @@ var _fade: Tween
 var _class_desc: Label
 var _passive_name: Label
 var _passive_text: Label
-var _kit_box: VBoxContainer
+var _kit_box: GridContainer
 var _descend: Button
 var _descend_label: Label
 var _tip: HoverTip
@@ -543,20 +543,20 @@ func _build_dev_row() -> void:
 	row.grow_vertical = GROW_DIRECTION_BEGIN
 	row.position = Vector2(-16, -12)
 	add_child(row)
-	var go := _text_button("Developer run:  floor", 8, C_DIM)
+	var go := _text_button("Developer run:  floor", Game.FONT_SMALL, C_DIM)
 	go.pressed.connect(func():
 		Game.dev_floor = _dev_floor
 		Game.dev_start = true
 		_open_classes())
 	row.add_child(go)
-	var less := _text_button("<", 8, C_DIM)
+	var less := _text_button("<", Game.FONT_SMALL, C_DIM)
 	less.pressed.connect(func(): _step_dev(-1))
 	row.add_child(less)
 	_dev_label = MenuArt.label(str(_dev_floor), 8, C_TEXT)
 	_dev_label.custom_minimum_size.x = 10
 	_dev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_dev_label)
-	var more := _text_button(">", 8, C_DIM)
+	var more := _text_button(">", Game.FONT_SMALL, C_DIM)
 	more.pressed.connect(func(): _step_dev(1))
 	row.add_child(more)
 
@@ -580,11 +580,11 @@ func _build_class_picker() -> void:
 	_add_shade(Vector2(1, 0), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.8), PRESET_RIGHT_WIDE, Vector2(240, 0), _classes)
 	_add_shade(Vector2(0, 0), Vector2(0, 1), 0.6, Color(0, 0, 0, 0.6), PRESET_TOP_WIDE, Vector2(0, 50), _classes)
 
-	var back := _text_button("< Back", 10, C_TEXT)
+	var back := _text_button("< Back", Game.FONT_BODY, C_TEXT)
 	back.position = Vector2(16, 8)
 	back.pressed.connect(_close_classes)
 	_classes.add_child(back)
-	var head := MenuArt.label("Choose your class", 14, C_TEXT)
+	var head := MenuArt.label("Choose your class", 18, C_TEXT)
 	head.set_anchors_preset(PRESET_CENTER_TOP)
 	head.grow_horizontal = GROW_DIRECTION_BOTH
 	head.position.y = 6
@@ -598,7 +598,7 @@ func _build_class_picker() -> void:
 		_classes.add_child(b)
 		var bar := MenuArt.bar(Vector2(130, 36))
 		b.add_child(bar)
-		var name_l := MenuArt.label(String(c.name), 16, C_TEXT)
+		var name_l := MenuArt.label(String(c.name), 12, C_TEXT)
 		name_l.position = Vector2(8, -4)
 		b.add_child(name_l)
 		var off := MenuArt.label("Off-hand: " + String(c.offhand), 8, C_DIM)
@@ -620,14 +620,14 @@ func _build_class_picker() -> void:
 	panel.add_theme_constant_override("separation", 4)
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
-	panel.offset_left = -164
+	panel.offset_left = -214
 	panel.offset_right = -14
 	panel.offset_top = 56
 	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	_classes.add_child(panel)
-	_class_desc = MenuArt.label("", 8, C_TEXT)
+	_class_desc = MenuArt.label("", 10, C_TEXT)
 	_class_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_class_desc.custom_minimum_size.x = 150
+	_class_desc.custom_minimum_size.x = 200
 	panel.add_child(_class_desc)
 	var box := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -641,16 +641,19 @@ func _build_class_picker() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 1)
 	box.add_child(pv)
-	_passive_name = MenuArt.label("", 11, C_GOLD)
+	_passive_name = MenuArt.label("", 12, C_GOLD)
 	pv.add_child(_passive_name)
-	_passive_text = MenuArt.label("", 8, C_TEXT)
+	_passive_text = MenuArt.label("", 10, C_TEXT)
 	_passive_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_passive_text.custom_minimum_size.x = 138
+	_passive_text.custom_minimum_size.x = 188
 	pv.add_child(_passive_text)
 	var starts := MenuArt.label("Starts with", 8, C_DIM)
 	panel.add_child(starts)
-	_kit_box = VBoxContainer.new()
-	_kit_box.add_theme_constant_override("separation", 2)
+	# two columns, so the kit fits above Descend at the larger text sizes
+	_kit_box = GridContainer.new()
+	_kit_box.columns = 2
+	_kit_box.add_theme_constant_override("h_separation", 8)
+	_kit_box.add_theme_constant_override("v_separation", 2)
 	panel.add_child(_kit_box)
 
 	_descend = _flat_button(Vector2(150, 24))
@@ -673,7 +676,7 @@ func _build_class_picker() -> void:
 		if not ItemDB.CLASSES[_class_id].get("locked", false):
 			Game.start_run_as(_class_id))
 	_classes.add_child(_descend)
-	_descend_label = MenuArt.label("", 13, C_TEXT)
+	_descend_label = MenuArt.label("", 10, C_TEXT)
 	_descend_label.set_anchors_preset(PRESET_FULL_RECT)
 	_descend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_descend_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -724,7 +727,7 @@ func _select_class(id: String) -> void:
 		var on: bool = row.id == id
 		(row.bar as Control).visible = on
 		var n := row.name as Label
-		n.add_theme_font_size_override("font_size", Game.font_px(18 if on else 15))
+		n.add_theme_font_size_override("font_size", Game.FONT_HEAD)      # selection shows by gold and the bar
 		n.material = MenuArt.letter_mat(n) if on else null
 		if not on:
 			n.add_theme_color_override("font_color", C_TEXT.darkened(0.15))
@@ -771,6 +774,7 @@ func _select_class(id: String) -> void:
 		frame.add_child(icon)
 		row.add_child(frame)
 		var nl := MenuArt.label(String(t[c.kit[slot]].name), 10, C_TEXT)
+		nl.custom_minimum_size.x = 72
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(nl)
 		_kit_box.add_child(row)
@@ -826,7 +830,7 @@ func _text_button(text: String, size: int, color: Color) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", Game.font_px(size))
+	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_color_override("font_color", color)
 	b.add_theme_color_override("font_hover_color", C_MARK)
 	b.add_theme_color_override("font_pressed_color", C_MARK)

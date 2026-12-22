@@ -77,7 +77,7 @@ func _rolls(items) -> void:
 func _tooltip(items) -> void:
 	var it: Dictionary = {"kind": "head", "type": "hatchet", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_dash", "v": 20.0}]}
 	var bb: String = items.tooltip_bb(it, {}, {}, false)
-	_check("a move affix shows the move's how-to", bb.contains("Dash strike +20% damage") and bb.contains("In a combo, dash as the ring closes"),
+	_check("a move affix shows the move's how-to", bb.contains("Dash strikes +20% damage") and bb.contains("In a combo, dash as the ring closes"),
 			bb.substr(0, 300))
 
 

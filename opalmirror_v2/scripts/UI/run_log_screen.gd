@@ -243,7 +243,7 @@ func _details(run: Dictionary) -> String:
 	var loops := int(run.get("best_encore", 0))
 	var rows := [["Time", clock(float(run.get("time", 0)))], ["Level", int(run.get("level", 1))], ["Kills", int(run.get("kills", 0))],
 			["Max health", int(run.get("max_health", 0))], ["Damage taken", int(run.get("damage_taken", 0))], ["Coins left", int(run.get("coins", 0))],
-			["Best string", "%d damage" % int(run.get("best_string", 0))], ["Longest string", "%d hit%s" % [links, "" if links == 1 else "s"]],
+			["Best combo", "%d damage" % int(run.get("best_string", 0))], ["Longest combo", "%d hit%s" % [links, "" if links == 1 else "s"]],
 			["Most Encores", "x%d" % loops if loops > 0 else "none"]]
 	var cells := ""
 	for r: Array in rows:
