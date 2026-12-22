@@ -12,6 +12,7 @@ const N := 14
 const SEG := 0.5
 const SAMPLES := 26
 const REACH := 14.0
+const CLEAR := 1.15              # m a neck's line keeps from your eyes: one lying across the camera blacked out the whole view
 
 ## Where each head's hinge is and where its mouth points, world.
 var at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
@@ -140,6 +141,7 @@ func _pose(sk: Skeleton3D, h: int, delta: float) -> void:
 			var u := float(k) / (N - 1)
 			var rate := lerpf(60.0, 19.0, sin(PI * u))              # the middle trails
 			pts[k] = want[k] if k == 0 or k == N - 1 else pts[k].lerp(want[k], 1.0 - exp(-rate * delta))
+	_keep_clear(pts)
 	_pts[h] = pts
 	var inv := sk.global_transform.affine_inverse()
 	var loc := PackedVector3Array()
@@ -170,6 +172,30 @@ func _pose(sk: Skeleton3D, h: int, delta: float) -> void:
 	sk.set_bone_pose_rotation(_up_b[h], Quaternion(Vector3.RIGHT, deg_to_rad(lerpf(8.0, -34.0, gape))))
 	sk.set_bone_pose_rotation(_lo_b[h], Quaternion(Vector3.RIGHT, deg_to_rad(lerpf(-8.0, 34.0, gape))))
 	sk.set_bone_pose_scale(_cap_b[h], Vector3.ONE * clampf(1.2 - 1.6 * head[h], 0.001, 1.0))
+
+
+## Bends a neck round the camera.
+func _keep_clear(pts: PackedVector3Array) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	for i in 4:
+		for k in N - 1:
+			var on := Geometry3D.get_closest_point_to_segment(eye, pts[k], pts[k + 1])
+			var off := on - eye
+			var d := off.length()
+			if d >= CLEAR:
+				continue
+			var push := (off / d if d > 0.01 else Vector3.UP) * (CLEAR - d)
+			var w := clampf(pts[k].distance_to(on) / maxf(pts[k].distance_to(pts[k + 1]), 0.001), 0.0, 1.0)
+			var most := maxf(w, 1.0 - w)
+			if k > 0:
+				pts[k] += push * (1.0 - w) / most
+			if k + 1 < N - 1:
+				pts[k + 1] += push * w / most
+	for k in range(1, N - 1):
+		pts[k].y = maxf(pts[k].y, floor_y + 0.12)
 
 
 func _pose_petals(sk: Skeleton3D) -> void:

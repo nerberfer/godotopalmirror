@@ -838,7 +838,7 @@ def _club_tip(side):
     return _TIP[side]
 
 
-def aim_club(f, side, target, pull=0.002):
+def aim_club(f, side, target, pull=0.002, method='Nelder-Mead'):
     """Turn the shoulder so the club's far end reaches `target` (model space, metres), staying near the keyed angles
     (`pull`) so the solution doesn't flip between frames."""
     from scipy.optimize import minimize
@@ -851,7 +851,7 @@ def aim_club(f, side, target, pull=0.002):
         g = {**f, key: {**f[key], 'r': tuple(r)}}
         p = (fk(_root(), g)['Fore' + side] @ tip)[:3]
         return float(np.sum((p - goal) ** 2)) + pull * float(np.sum(((r - r0) / 10.0) ** 2))
-    best = minimize(cost, r0, method='Nelder-Mead', options={'xatol': 0.2, 'fatol': 1e-6, 'maxiter': 600})
+    best = minimize(cost, r0, method=method, options={'xatol': 0.2, 'fatol': 1e-6, 'maxiter': 600} if method == 'Nelder-Mead' else {})
     f[key] = {**f[key], 'r': tuple(best.x)}
     return f
 
@@ -960,6 +960,137 @@ def wreck_windup(t):
     return f
 
 
+# ===================================================================== the boss's own (scripts/Enemies/opal_boss.gd)
+QUAKE_AT = 1.1                # AbLiveFloor.SLAM: both fists go into the floor
+QUAKE_FISTS = {'R': (-0.85, CLUB_DOWN - 0.14, 1.72), 'L': (0.95, CLUB_DOWN - 0.14, 1.8)}     # deeper than a blow: they stick
+QUAKE_LEN = 1.8
+STRAIN_T = 1.6
+
+_quake_keys = keyed([
+    (0.0, {}, 'ease'),
+    # sinks and gathers, the fists dragged in low before it
+    (0.3, {'hips': (0, -0.26, -0.04), 'torso': (32, 0, 0), 'head': (-20, 0, 0), 'jaw': 6, 'arm_r': (-20, 0, 14),
+           'arm_l': (-14, 0, -14), 'fore_r': -26, 'fore_l': -26}, 'ease'),
+    # opens right out as it rises, fists wide to either side: no other wind-up of its is this wide
+    (0.58, {'hips': (0, -0.05, -0.04), 'torso': (0, 0, 0), 'head': (-2, 0, 0), 'jaw': 22, 'arm_r': (-62, 0, -74),
+            'arm_l': (-56, 0, 72), 'fore_r': -18, 'fore_l': -18, 'foot_l': (0.05, 0.1, -6)}, 'flow'),
+    (0.82, {'hips': (0, 0.02, -0.12), 'torso': (-20, 0, 0), 'head': (16, 0, 0), 'jaw': 34, 'arm_r': (-128, 0, -62),
+            'arm_l': (-122, 0, 60), 'fore_r': -30, 'fore_l': -30, 'foot_r': (0.06, -0.02, -12), 'foot_l': (0.06, 0.12, -12)}, 'flow'),
+    (QUAKE_AT - 0.133, {'hips': (0, 0.04, -0.15), 'torso': (-26, 0, 0), 'head': (20, 0, 0), 'jaw': 38, 'arm_r': (-146, 0, -52),
+                        'arm_l': (-141, 0, 50), 'fore_r': -40, 'fore_l': -40}, 'ease'),
+    # drops its whole weight onto them
+    (QUAKE_AT, {'hips': (0, -0.44, 0.16), 'torso': (52, 0, 0), 'head': (-44, 0, 0), 'jaw': 6, 'arm_r': (-58, 0, 6),
+                'arm_l': (-58, 0, -6), 'fore_r': -4, 'fore_l': -4, 'foot_r': (0, -0.16, 0), 'foot_l': (0, 0.14, 0)}, 'snap'),
+    (QUAKE_AT + 0.067, {}, 'hold'),
+    (QUAKE_AT + 0.32, {'hips': (0, -0.38, 0.13), 'torso': (46, 0, 0), 'head': (-38, 0, 0), 'jaw': 18}, 'out'),
+    (QUAKE_LEN, {'hips': (0, -0.34, 0.06), 'torso': (45, 0, 0), 'head': (-40, 0, 0), 'jaw': 22}, 'ease'),
+], hits=(QUAKE_AT, QUAKE_AT + 0.067), jolts=((QUAKE_AT + 0.067, 1.3),))
+
+
+def _stuck(f):
+    """The fists held where they went into the floor, whatever the body does over them."""
+    for side in 'RL':
+        key = 'Shoulder' + side
+        f[key] = {**f[key], 'r': _DRIVE[(id(_quake_keys), side)]}
+        f = aim_club(f, side, QUAKE_FISTS[side], 0.0015, 'BFGS')          # smooth from frame to frame: it holds for seconds
+    return f
+
+
+def quake(t):
+    """The live floor (ab_live_floor.gd): it gathers, rises with its arms flung wide, and drives both fists into the floor
+    with all its weight (QUAKE_AT). They stick."""
+    f = _quake_keys(t)
+    if t > QUAKE_AT - 0.133:
+        for side in 'RL':
+            f = drive(f, side, t, QUAKE_AT - 0.133, QUAKE_AT, _quake_keys(QUAKE_AT - 0.133), _quake_keys, QUAKE_FISTS[side])
+    return f
+
+
+def _strain_body(t):
+    p = TAU * t / STRAIN_T
+    s, s1, s2 = math.sin(p), math.sin(p - 0.6), math.sin(p - 1.2)
+    heave = math.sin(2 * p - 0.4)
+    hips_t = (0.07 * s, -0.34 + 0.05 * heave, 0.06 - 0.07 * abs(s1))
+    f = base_pose(hips=hips_t, hips_r=(0, 5 * s, 0), torso=(45 - 5 * heave, 6 * s1, 5 * s), head=(-40 + 7 * s2, -8 * s1, 9 * s2),
+                  jaw=22 + 9 * math.sin(2 * p - 1.4), arm_r=(-58, 0, 6), arm_l=(-58, 0, -6), fore_r=(-4 - 5 * s1, 0, 0),
+                  fore_l=(-4 + 5 * s1, 0, 0))
+    legs(f, hips_t, at('R', 0, -0.16), at('L', 0, 0.14))
+    return f
+
+
+def quake_hold(t):
+    """While the floor is live (a loop): the fists are stuck fast and it hauls at them, one shoulder and then the other."""
+    if (id(_quake_keys), 'R') not in _DRIVE:
+        quake(QUAKE_AT)
+    return _stuck(_strain_body(t))
+
+
+_free_keys = keyed([
+    (0.0, {'hips': (0, -0.34, 0.06), 'torso': (45, 0, 0), 'head': (-40, 0, 0), 'jaw': 22, 'arm_r': (-58, 0, 6), 'arm_l': (-58, 0, -6),
+           'fore_r': -4, 'fore_l': -4, 'foot_r': (0, -0.16, 0), 'foot_l': (0, 0.14, 0)}, 'ease'),
+    # one last heave, down onto its haunches
+    (0.16, {'hips': (0, -0.54, -0.04), 'torso': (50, 0, 0), 'head': (-34, 0, 0), 'jaw': 6}, 'ease'),
+    # the right fist tears out and throws it back and round
+    (0.3, {'hips': (-0.05, -0.3, -0.16), 'hips_r': (0, -14, 0), 'torso': (24, -26, -6), 'head': (-10, 12, 0), 'jaw': 30,
+           'arm_r': (-40, 0, -58), 'fore_r': -30}, 'flow'),
+    # then the left, and it staggers back off them
+    (0.46, {'hips': (0.04, -0.2, -0.26), 'hips_r': (0, 6, 0), 'torso': (-4, 14, 5), 'head': (6, -10, 6), 'jaw': 26,
+            'arm_r': (-16, 0, -40), 'arm_l': (-50, 0, 62), 'fore_l': -34, 'foot_r': (0.06, -0.42, -10)}, 'flow'),
+    (0.68, {'hips': (0.02, -0.26, -0.18), 'hips_r': (0, 2, 0), 'torso': (16, 4, 2), 'head': (6, -2, -3), 'jaw': 14,
+            'arm_r': (6, 0, -12), 'arm_l': (4, 0, 18), 'fore_r': -8, 'fore_l': -8, 'foot_r': (0, -0.34, 0), 'foot_l': (0.05, 0.02, -6)}, 'flow'),
+    (1.0, {'hips': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
+           'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
+], hits=(0.0,))
+
+
+def quake_free(t):
+    """Tears its fists out, the right one first, and reels back off them: the opening after the live floor."""
+    f = _free_keys(t)
+    if (id(_quake_keys), 'R') not in _DRIVE:
+        quake(QUAKE_AT)
+    for side, until in (('R', 0.17), ('L', 0.3)):               # each stays where it is stuck until it comes out
+        k = 1 - ramp(t, until, until + 0.1)
+        if k > 0:
+            f = _blend_arm(f, side, aim_club({**f, 'Shoulder' + side: {**f['Shoulder' + side], 'r': _DRIVE[(id(_quake_keys), side)]}},
+                                             side, QUAKE_FISTS[side]), k)
+    return f
+
+
+CLASH_AT = 1.2                # WIND_STD, AbWallRing's wind-up: the fists meet and every wall answers
+CLASH_LEN = 2.6
+
+_clash_keys = keyed([
+    (0.0, {}, 'ease'),
+    # draws its fists together low before it, looking round at its walls
+    (0.32, {'hips': (0, -0.2, 0.0), 'torso': (22, 0, 0), 'head': (-18, 16, 0), 'jaw': 6, 'arm_r': (-30, 0, 18), 'arm_l': (-24, 0, -18),
+            'fore_r': -30, 'fore_l': -30}, 'ease'),
+    # ...then flings them out level, chest open
+    (0.66, {'hips': (0, -0.06, -0.06), 'torso': (-2, 0, 0), 'head': (0, -8, 0), 'jaw': 16, 'arm_r': (-66, -52, -30),
+            'arm_l': (-60, 50, 30), 'fore_r': -12, 'fore_l': -12, 'foot_r': (0.05, -0.12, -6)}, 'flow'),
+    (CLASH_AT - 0.133, {'hips': (0, -0.08, -0.14), 'torso': (-15, 0, 0), 'head': (12, 0, 0), 'jaw': 30, 'arm_r': (-70, -84, -34),
+                        'arm_l': (-66, 81, 34), 'fore_r': -8, 'fore_l': -8, 'foot_r': (0, -0.16, 0)}, 'ease'),
+    # and claps them together, solved so the fists meet out over its jaws, above your eyes
+    (CLASH_AT, {'hips': (0, -0.24, 0.14), 'torso': (18, 0, 0), 'head': (-14, 0, 0), 'jaw': 36, 'arm_r': (-50, 13, -18),
+                'arm_l': (-96, -48, -14), 'fore_r': -86, 'fore_l': -15, 'foot_l': (0, 0.2, 0)}, 'snap'),
+    (CLASH_AT + 0.067, {}, 'hold'),
+    # thrown apart by it, it roars at them with its arms out and stays there while they answer
+    (1.5, {'hips': (0, -0.16, 0.02), 'torso': (2, 0, 0), 'head': (-6, 0, 0), 'jaw': 34, 'arm_r': (-54, -36, -26), 'arm_l': (-50, 36, 26),
+           'fore_r': -26, 'fore_l': -26}, 'out'),
+    (1.9, {'hips': (0.04, -0.14, -0.02), 'torso': (-8, -12, 0), 'head': (4, -14, 0), 'jaw': 38, 'arm_r': (-48, -40, -30),
+           'arm_l': (-42, 38, 30)}, 'flow'),
+    (2.25, {'hips': (-0.03, -0.14, 0.0), 'torso': (-2, 12, 0), 'head': (0, 16, 0), 'jaw': 28, 'arm_r': (-36, -24, -22),
+            'arm_l': (-34, 26, 22), 'fore_r': -18, 'fore_l': -18}, 'flow'),
+    (CLASH_LEN, {'hips': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
+                 'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
+], hits=(CLASH_AT, CLASH_AT + 0.067), jolts=((CLASH_AT + 0.067, 1.2),))
+
+
+def clash(t):
+    """The ringing walls (ab_wall_ring.gd): it flings its arms wide and claps its two fists of crystal together (CLASH_AT), like
+    a bell struck, then roars round at the walls while they answer."""
+    return _clash_keys(t)
+
+
 # ===================================================================== keeping it out of the floor
 _ROOT = None
 _MESH_PTS = {}
@@ -1020,9 +1151,10 @@ def grounded(fn, from_t):
 CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
          ('slam', 1.8, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
          ('leap_air', 0.6, leap_air), ('land', 0.7, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
-         ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup)]
+         ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup),
+         ('quake', QUAKE_LEN, quake), ('quake_hold', STRAIN_T, quake_hold), ('quake_free', 1.0, quake_free), ('clash', CLASH_LEN, clash)]
 CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else
-          fn if n in ('walk', 'charge') else fists_clear(fn))      # (those two are solved to the floor already)
+          fn if n in ('walk', 'charge') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
          for n, ln, fn in CLIPS]
 
 

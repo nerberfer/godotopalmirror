@@ -60,6 +60,9 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Spore Puffer (Grotto, floors 3-4)
 
+- `spore_boss_rig.py`: the Sporemother (Dec 22 2026), built with the puffer's sculpt and rig (`spore_puffer(more)` hands it the clip helpers);
+  27 s, about 38,000 triangles. Its clips' times are the consts of `AbPuffer*`. `spore_fx.py` writes her ring's pieces
+  (`fx/spore_ring.glb`).
 - `spore_body.py` sculpts the head with `sculpt_kit` and builds the tentacles, eyes, lids, teeth and pod; `spore_rig.py` has the
   skeleton and the clips and writes `assets/models/enemies/spore_puffer.glb` (about 25,000 triangles, 11 s), at the sprite's size and
   place (origin = the enemy's hover origin). Eight tentacles on ten-joint chains (`T<i>_0..9`). Clips `float`, `charge_spore` (the pod
@@ -74,6 +77,8 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Vine Lasher (Grotto, floors 3-4)
 
+- `toad_boss_rig.py` (Dec 22 2026; needs scipy and scikit-image): the Gulping Mossback, `toad_boss.glb`. The Toad Leaper's body and skeleton
+  (`toad_body`, `toad_rig`) with a huge gullet, horns, tusks, a crest and loose cheeks (their own mesh and bones), and its own 20 clips.
 - `hydra_rig.py` (Dec 22 2026; needs scipy and scikit-image): the Thorn Hydra, the Grotto boss, built from `vine_rig`'s traps, leaves and bark: `hydra_boss.glb`
   (three necks bound straight, posed in game by `HydraNecks`; keep `ROOTS`, `NECK_N`, `NECK_SEG` in step) and `hydra_parts.glb` (the loose heads and the
   hedge's brambles). About 17 s.
@@ -164,6 +169,9 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 - Animation pass (Dec 21 2026): `keyed` has overlap (`LAG`), 'flow' keys, `hits` and `jolts`; `drive` brings a club straight into a
   solved contact; `charge` is a gallop. The walk's and gallop's arms are solved in parallel (~15 s) and cached in
   `opalbuster_knuckle.json`; editing the hand-posed clips doesn't invalidate it. Clips bake at `FPS` 30.
+
+- The boss's own clips (Dec 22 2026): `quake` (both fists into the floor at QUAKE_AT 1.1), `quake_hold` (loop, stuck and hauling), `quake_free`,
+  `clash` (the fists clapped at CLASH_AT 1.2). `crystal_wall.py` builds his walls, `assets/models/fx/crystal_wall.glb`, in his crystal.
 
 # Reviewing clips
 

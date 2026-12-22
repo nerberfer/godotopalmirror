@@ -3,6 +3,9 @@ extends Node3D
 ## in its shell stone and crystal (GeodeRing LOW); the title screen's Sentry colours it as a plain band with its spikes.
 ## Hits the player once if the ring passes under them while they're on the ground.
 
+## You jumped it in time (the Sporemother's ring leaves a spore on you).
+signal cleared
+
 const THICKNESS := 0.45
 ## Vertical reach, measured from the ring's floor to the player's feet: below FLOOR_BELOW the player is
 ## on a lower level (a ramp or stair drop is still in reach), above AIR_TOP they are on a higher one.
@@ -97,7 +100,8 @@ func _physics_process(delta: float) -> void:
 			Enemy.strike_player(p, damage, self, 8.0, [])   # on the ground as it passes: no dodge
 		elif feet_height < AIR_TOP:
 			_hit = true                  # cleared it in the air: a counter if it was a jump just now
-			p.melee.try_dodge(dodged_by, JUMP_WINDOW)
+			if p.melee.try_dodge(dodged_by, JUMP_WINDOW):
+				cleared.emit()
 
 func _update_mesh() -> void:
 	var r := maxf(_r, show_from)

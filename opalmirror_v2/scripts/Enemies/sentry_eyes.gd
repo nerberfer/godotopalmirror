@@ -9,7 +9,8 @@ class_name SentryEyes
 ##   when hit forcing them to dodge each one successfully before hitting the boss"; and the gust that throws you to the wall):
 ##     dodge your way in, any hit from close up (NEAR) shuts one open eye at random, it blows you back to the wall
 ##     (AbEyeGust), and you do it again. Whatever it hits you with on the way throws you back (HIT_BACK).
-##   One eye a gust, so every eye costs a way in. A shut eye attacks no more: the volleys and the sweep thin out.
+##   One eye a gust, so every eye costs a way in. The wind blows until that hit (Drayton, Dec 22 2026). A shut eye still
+##   attacks, its lids forced open for the shot (Drayton, same day), so the mix never thins out.
 ##   While it can see, its hide turns most of a blow aside (HIDE). With all four shut it is blind (AbBlinded): it slumps
 ##   open, Exposed, and takes everything.
 ## Each time it wakes it is a stage angrier (the abilities read `stage`).
@@ -19,10 +20,14 @@ enum Kind { HIGH, MID, LOW }
 ## Eye0 (top) to Eye3 (bottom). Its fifth eye, on the back, only watches.
 const KIND := [Kind.HIGH, Kind.MID, Kind.MID, Kind.LOW]
 const HIDE := 0.25                # the share of a hit that gets through while it can see
+const FIRST := [["Volley", "Gust"]]
 const SEQUENCES := [["Volley", "Gust"], ["Sweep", "Gust"]]
 const LAST_STAGE := 2
 const NEAR := 5.5                 # m: a hit from further off (a spell) hurts it but shuts no eye
-const ARRIVE := 4.6               # m: this close and its wind drops
+const ARRIVE := 4.6               # m: this close it holds its fire for a breath (AbEyeGust)
+const LEE := 0.3                  # share of the wind left right at its foot, so you can stand and swing
+const LEE_FROM := Vector2(3.0, 6.0)   # m: all of that .. none of it
+const FORCED := -0.3              # how far a shut eye's lids are flung open for its shot (as _shut)
 const HIT_BACK := 19.0            # m/s its hits throw you away from it at...
 const HIT_TIME := 0.4             # ... for this long
 const LID_U := 34.0               # degrees that shut the upper and lower lid (sentry_rig.py `lids`)
@@ -39,7 +44,7 @@ var state: Array[int] = [0, 0, 0, 0]
 var stage := 0
 var can_shut := true              # one eye a gust
 var gusts := 0
-var wind := 0.0                   # m/s blowing outward from it now (AbEyeGust starts it; it drops when you arrive)
+var wind := 0.0                   # m/s blowing outward from it now (AbEyeGust starts it; the hit that shuts an eye stops it)
 ## Set by the abilities, per eye: 0 as the clip has it .. 1 blazing.
 var flare: Array[float] = [0.0, 0.0, 0.0, 0.0]
 ## Every open eye held wide (the call, the sweep).
@@ -120,6 +125,16 @@ func open_eyes() -> Array[int]:
 	return out
 
 
+## It sweeps only once it has been blind (Drayton, Dec 22 2026: "later in the fight. maybe only after the first stun").
+func sweeps() -> bool:
+	return stage > 0
+
+
+## The player is in close.
+func arrived() -> bool:
+	return enemy.distance_to_player() < ARRIVE
+
+
 func blind() -> bool:
 	return not state.has(State.OPEN)
 
@@ -190,7 +205,7 @@ func reopen() -> void:
 
 func _set_stage(s: int) -> void:
 	stage = s
-	enemy.sequences = SEQUENCES
+	enemy.sequences = SEQUENCES if sweeps() else FIRST
 	enemy._seq = []
 
 
@@ -237,7 +252,7 @@ func _pose_lids(i: int, delta: float) -> void:
 	var ours := true
 	match state[i]:
 		State.SHUT:
-			want = 1.0
+			want = lerpf(1.0, FORCED, clampf(flare[i], 0.0, 1.0))      # (wide by the time it fires)
 		_:
 			want = -1.0
 			ours = staring
@@ -264,7 +279,7 @@ func _light(i: int) -> void:
 	var f := clampf(flare[i], 0.0, 1.0)
 	for m in _mats[i]:
 		if m is StandardMaterial3D:
-			(m as StandardMaterial3D).emission_energy_multiplier = 0.15 if state[i] == State.SHUT else 1.0 + 3.5 * f
+			(m as StandardMaterial3D).emission_energy_multiplier = lerpf(0.15, 4.5, f) if state[i] == State.SHUT else 1.0 + 3.5 * f
 	var on := f > 0.02
 	_glints[i].visible = on
 	_lights[i].visible = on
@@ -283,8 +298,9 @@ func _light(i: int) -> void:
 
 # ---------------- the wind ----------------
 
-## A wind out from it, `speed` m/s against you, until you are close (ARRIVE) or `calm`.
+## A wind out from it, `speed` m/s against you, until `calm`.
 func blow(speed: float) -> void:
+	calm()
 	wind = speed
 	_air = AbEyeGust.spray(enemy, 1.4, 110, 17.0, FX.STREAK, 0.16, 0.85)
 	_air.emitting = true
@@ -316,10 +332,10 @@ func calm() -> void:
 func _physics_process(_delta: float) -> void:
 	if wind <= 0.0:
 		return
-	if not enemy.player_alive() or enemy.distance_to_player() < ARRIVE:
+	if not enemy.player_alive():
 		calm()
 		return
-	enemy.player.headwind = _away() * wind
+	enemy.player.headwind = _away() * wind * lerpf(LEE, 1.0, smoothstep(LEE_FROM.x, LEE_FROM.y, enemy.distance_to_player()))
 
 
 func _exit_tree() -> void:

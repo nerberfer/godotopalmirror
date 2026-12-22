@@ -123,6 +123,19 @@ const SOUNDS := {
 	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
 	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
 	"puffer_swell": [[F + "enemy/puffer_swell.wav"], -1.0, 0.0],   # a dead Spore Puffer swelling to burst (make_enemy_sfx.py)
+	# the Sporemother (make_puffer_boss_sfx.py)
+	"spore_stick": [[F + "enemy/spore_stick.wav"], -4.0, 0.0],
+	"spore_tick": [[F + "enemy/spore_tick.wav"], -5.0, 0.0],
+	"spore_overripe": [[F + "enemy/spore_overripe.wav"], 0.0, 0.03],
+	"spore_throw": [[F + "enemy/spore_throw.wav"], -2.0, 0.03],
+	"spore_swallow": [[F + "enemy/spore_swallow.wav"], -3.0, 0.0],
+	"pod_pop": [[F + "enemy/pod_pop.wav"], -3.0, 0.05],
+	"mother_land": [[F + "enemy/mother_land.wav"], 0.0, 0.03],
+	"mother_ring": [[F + "enemy/mother_ring.wav"], -2.0, 0.03],
+	"mother_sag": [[F + "enemy/mother_sag.wav"], -2.0, 0.0],
+	"mother_swell": [[F + "enemy/mother_swell.wav"], 0.0, 0.0],
+	"mother_pop": [[F + "enemy/mother_pop.wav"], 0.0, 0.0],
+	"mother_fill": [[F + "enemy/mother_fill.wav"], -2.0, 0.0],
 	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
@@ -148,6 +161,7 @@ const SOUNDS := {
 	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
 	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
+	"wall_ring": [[F + "enemy/wall_ring.wav"], -3.0, 0.0],        # one of the Opalbuster boss's walls ringing before its beam (make_opal_boss_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
 	"opal_hurt": [[F + "enemy/opal_hurt_0.wav", F + "enemy/opal_hurt_1.wav", F + "enemy/opal_hurt_2.wav"], -6.0, 0.06],
@@ -165,6 +179,17 @@ const SOUNDS := {
 	"toad_tongue": [[F + "enemy/toad_tongue.wav"], -3.0, 0.05],      # the tongue firing
 	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
+	"mossback_dart": [[F + "enemy/mossback_dart.wav"], -1.0, 0.03],      # the Gulping Mossback's tongue firing straight (make_toad_boss_sfx.py)
+	"mossback_caught": [[F + "enemy/mossback_caught.wav"], -3.0, 0.03],
+	"mossback_ripe": [[F + "enemy/mossback_ripe.wav"], -4.0, 0.03],      # its light is full: swing
+	"mossback_smash": [[F + "enemy/mossback_smash.wav"], 1.0, 0.03],      # its jaws smashed open
+	"mossback_chomp": [[F + "enemy/mossback_chomp.wav"], 0.0, 0.03],
+	"mossback_spit": [[F + "enemy/mossback_spit.wav"], -1.0, 0.03],
+	"mossback_lash": [[F + "enemy/mossback_lash.wav"], -1.0, 0.03],      # its tongue whipping across
+	"mossback_fling": [[F + "enemy/mossback_fling.wav"], -2.0, 0.03],
+	"mossback_land": [[F + "enemy/mossback_land.wav"], -2.0, 0.03],
+	"mossback_death": [[F + "enemy/mossback_death.wav"], 0.0, 0.03],
+	"mossback_hurt": [[F + "enemy/mossback_hurt_0.wav", F + "enemy/mossback_hurt_1.wav"], -8.0, 0.08],
 	"elder_swing": [[F + "enemy/elder_swing.wav"], -1.0, 0.03],      # the Elder Burrower's neck going by
 	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
 	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out

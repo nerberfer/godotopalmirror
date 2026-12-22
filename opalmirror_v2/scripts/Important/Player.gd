@@ -122,6 +122,8 @@ var drift := Vector3.ZERO       # the same, from the ground: sliding sand underf
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
 var _mire_t := 0.0              # time left held by quicksand (mire)
+var _reel_t := 0.0              # still on the Gulping Mossback's tongue, dragged along at _reel_v (reel)
+var _reel_v := Vector3.ZERO
 var _snare_t := 0.0             # time left caught in the Spore Puffer's net (ensnare)
 var _dash_cd := 0.0            # time until the next dash charge comes back
 var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
@@ -429,6 +431,14 @@ func _physics_process(delta):
 		skill_fx.tick(delta)
 	if velocity.y < -SKY_FALL and not _meteor and Game.perk("sky_dancer"):
 		velocity.y = -SKY_FALL
+	# --- on the Gulping Mossback's tongue: dragged in, free only to look, strike, block and cast ---
+	if _reel_t > 0.0:
+		_reel_t -= delta
+		velocity.x = _reel_v.x
+		velocity.z = _reel_v.z
+		_jump_buffer = 0.0
+		_finish_move(delta, is_on_floor(), RUN_SPEED)
+		return
 	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
 	if _cling_t > 0.0:
 		_cling_t -= delta
@@ -851,6 +861,24 @@ func blow_away(v: Vector3, time: float, up: float = 0.0) -> void:
 	_surge_t = 0.0
 	_sliding = false
 	_fov_kick = 8.0
+
+
+## Dragged along at `v` (AbGulp), called again every step for as long as it lasts: no walking, jumping, dashing or sliding meanwhile.
+func reel(v: Vector3) -> void:
+	if _reel_t <= 0.0:
+		_dash_t = 0.0
+		_surge_t = 0.0
+		_sliding = false
+		_blown_t = 0.0
+		_mire_t = 0.0
+		_cling_t = 0.0
+		_hook_state = ""
+	_reel_v = Vector3(v.x, 0.0, v.z)
+	_reel_t = 0.1
+
+
+func let_go() -> void:
+	_reel_t = 0.0
 
 
 func is_blown() -> bool:

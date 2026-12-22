@@ -7,14 +7,18 @@ class_name AbVineLatch
 ##   2. LUNGE - the vine head strikes like a snake: it flies at your chest at SPEED, the vine stretching out behind it
 ##              (VineReach on the model's skeleton), turning after you at TURN and leading your walk until LOCK s
 ##              from you, so walking or a side step can't clear it, and an early dash is followed. Walls and REACH stop it.
+##              A dash or slide that will still count when it arrives (MeleeCombo.DODGE_TIME) isn't followed: it strikes
+##              where you were, as the Sand Wave holds its line.
 ##   3. Caught: it bites on (damage), holds HOLD s and yanks you back toward the plant, into its whip's reach.
-## Only a dash through the head counts (its i-frames, within DODGE_TIME: "Dash dodge  Counter!"); the head snaps
-## shut on air and flies on past. A late dash or slide out of its locked line also counts (an exit counter). The
-## whip asks for jump-then-slide up close, this for a dash at range: together the Lasher teaches all three moves.
+## The answer is a dash to the side (Drayton, Dec 22 2026: it "should be a side dash instead" of one through it): out of
+## its line at the last moment is an exit counter; through the head, or straight back, you are bitten. A slide out of the
+## line counts as well. The whip asks for jump-then-slide up close, this for a dash at range: together the Lasher
+## teaches all three moves.
 
 const SPEED := 16.0              # m/s the head flies
 const TURN := 3.0                # rad/s it turns after you
 const LOCK := 0.15               # s from you it stops turning
+const SWERVE := 9.0              # rad/s it turns back to where you dashed from
 const REACH := 13.0              # most it reaches from its root
 const HIT_R := 0.75              # head to your body centre
 const HOLD := 0.25               # s it hangs on before the yank
@@ -42,7 +46,7 @@ var _reach: Array[VineReach] = []
 func _init() -> void:
 	committed = true
 	windup = WIND_STD
-	dodged_by = ["dash"]
+	dodged_by = []                   # (dashing through it hurts: see _miss)
 
 
 func _ready() -> void:
@@ -188,13 +192,17 @@ func _fly(delta: float) -> void:
 	_last_chest = chest
 	var to := chest - _head
 	var eta := to.length() / SPEED
-	if eta > LOCK and not _locked:               # turns after you until the last moment, leading your walk
-		var want := (chest + _pvel * minf(eta, 0.6) - _head).normalized() * SPEED
+	var from := p.melee.move_origin + (chest - p.global_position)
+	var there := from.distance_to(_head) / SPEED
+	var dodging := p.melee.can_evade() and p.melee.move_ago() + there <= MeleeCombo.DODGE_TIME
+	if (there if dodging else eta) > LOCK and not _locked:   # turns after you until the last moment, leading your walk
+		var at := from if dodging else chest + _pvel * minf(eta, 0.6)
+		var want := (at - _head).normalized() * SPEED
 		var ang := _vel.angle_to(want)
 		if ang > 0.001:
 			var ax := _vel.cross(want).normalized()
 			if ax.length() > 0.5:
-				_vel = _vel.rotated(ax, minf(ang, TURN * delta))
+				_vel = _vel.rotated(ax, minf(ang, (SWERVE if dodging else TURN) * delta))
 	else:
 		_locked = true
 	enemy.strike_in = eta if _vel.dot(to) > 0.0 else 99.0
@@ -219,7 +227,11 @@ func _fly(delta: float) -> void:
 	if chest.distance_to(prev + seg * u) <= HIT_R:
 		_contact(p)
 		return
-	if _head.distance_to(_root) >= REACH or (_locked and _vel.dot(chest - _head) < 0.0):
+	var line := _vel.normalized()
+	var off := chest - _head
+	# past the spot you dodged from, and you are out of its line: judged there, however far on you have got
+	var dodged := p.melee.can_evade() and line.dot(from - _head) <= 0.0 and (off - line * off.dot(line)).length() > HIT_R
+	if dodged or _head.distance_to(_root) >= REACH or (_locked and _vel.dot(off) < 0.0):
 		_miss(p)
 		_phase = Phase.PAST
 		_t = 0.0
@@ -230,7 +242,7 @@ func _contact(p: Player) -> void:
 	var hp: float = p.health_component.health
 	if not Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, dodged_by) \
 			or p.health_component.health >= hp:
-		# dashed through it, or the bite did nothing (damage immunity after a hit, a perfect block, Ward):
+		# the bite did nothing (damage immunity after a hit, a perfect block, Ward):
 		# it snaps shut on air and flies on past, no hold or yank (like the Spore web's ensnare)
 		Sfx.play_at("vine_chomp", _head, -4.0, 1.35)
 		_phase = Phase.PAST
@@ -243,7 +255,7 @@ func _contact(p: Player) -> void:
 	FX.burst(enemy.get_parent(), _head, VINE, 10, 2.5)
 
 
-## Missed you: a late dash or slide out of its locked line still counts.
+## Missed you: a dash or slide out of its line just before counts.
 func _miss(p: Player) -> void:
 	enemy.strike_in = 99.0
 	if p.melee.can_evade():

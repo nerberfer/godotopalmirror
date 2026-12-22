@@ -185,6 +185,8 @@ func _add_score(dmg: float) -> void:
 
 func _whiff() -> void:
 	_whiffed = true
+	if spare_whiff > 0.0:
+		return
 	_string_serial += 1
 	_string_clean = false
 	var had := _string_hits > 0 or streak > 0 or _encores > 0   # swinging at air with nothing going: no fuss
@@ -856,6 +858,7 @@ func counter_ready() -> bool:
 
 ## A perfect block: primes a counter (the plain step, no move special).
 func perfect_block() -> void:
+	blocks += 1
 	if _guard_wait > 0.0:                            # blocked out of a swing: the string goes on
 		_guard_wait = 0.0
 		_guard_lock = 0.0
@@ -873,6 +876,11 @@ func perfect_block() -> void:
 		_counter("", false)                          # the block already says PERFECT
 		_counter_kind = "block"
 		player.get_tree().call_group("HUD", "combo_counter", "block")
+
+
+## Perfect blocks so far. An attack that wants to know whether it was met by one compares it across its blow: just_blocked() misses
+## one made while a counter was already primed.
+var blocks := 0
 
 
 ## A perfect block primed a counter this very moment (for an attack that wants to know how it was met).
@@ -922,6 +930,10 @@ func _move_special(kind: String) -> String:
 ## Each attack checks its own shape at move_origin and at the current position.
 func can_evade() -> bool:
 	return _last_move in ["dash", "slide"] and _last_move_ago <= _dodge_time()
+
+## Seconds since your last dash, slide or jump.
+func move_ago() -> float:
+	return _last_move_ago
 
 func try_evade() -> bool:
 	return try_dodge(["dash", "slide"])
@@ -976,6 +988,10 @@ func keep_counter() -> void:
 func keep_primed() -> void:
 	if armed and not _opener:
 		_armed_t = 0.0
+
+
+## s in which a swing that hits nothing doesn't end the combo: the Gulping Mossback backed out from under it (AbGulp).
+var spare_whiff := 0.0
 
 
 ## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
@@ -1389,6 +1405,7 @@ func _physics_process(delta: float) -> void:
 	if _guard_restart and phase == "" and _since_beat > _beat_len() * MISS_SLOW:
 		_guard_restart = false                       # long enough: the next swing is a normal one
 	_last_move_ago += delta
+	spare_whiff = maxf(spare_whiff - delta, 0.0)
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:
 		_guard_wait -= delta
@@ -1998,6 +2015,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		for enemy in landed_now:
 			if not enemy.is_dead:
 				enemy.stagger(FINISHER_STAGGER)
+				enemy.finished.emit()
 		player.add_shake(0.3)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # only timed special steps give stamina back
@@ -2372,6 +2390,8 @@ func _shockwave() -> void:
 		_hit_ids[enemy.get_instance_id()] = true
 		if not enemy.is_dead:
 			enemy.stagger(0.3)
+			if _finisher:
+				enemy.finished.emit()
 	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * (1.0 if around else 0.6))
 	Sfx.play_at("land_heavy", pt)
 	player.add_shake(0.35)

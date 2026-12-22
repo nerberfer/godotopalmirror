@@ -18,6 +18,7 @@ var _k := 0
 var _hp := 0.0
 var _rode := false
 var _started := false
+var _eye := 99.0                    # the nearest any neck's line came to the camera (the thickest is 0.25 m in radius)
 
 
 func _ok(what: String, good: bool) -> void:
@@ -83,6 +84,12 @@ func _physics_process(delta: float) -> bool:
 		return _done()
 	if _step < 11:
 		_bot.tick(delta)
+	var cam: Camera3D = _p.get_viewport().get_camera_3d()
+	if cam and is_instance_valid(_boss) and _step < 11:
+		for h in 3:
+			var pts: PackedVector3Array = _boss.necks.points(h)
+			for k in pts.size() - 1:
+				_eye = minf(_eye, cam.global_position.distance_to(Geometry3D.get_closest_point_to_segment(cam.global_position, pts[k], pts[k + 1])))
 	match _step:
 		0, 1:                                                # each blow alone: answered, then not
 			if not _started:
@@ -193,6 +200,7 @@ func _physics_process(delta: float) -> bool:
 
 
 func _done() -> bool:
+	_ok("no neck ever lay across your eyes (%.2f m)" % _eye, _eye > 0.4)
 	print("HYDRA: %s" % ("PASS" if _fails == 0 else "%d FAILED" % _fails))
 	quit(1 if _fails else 0)
 	return true
