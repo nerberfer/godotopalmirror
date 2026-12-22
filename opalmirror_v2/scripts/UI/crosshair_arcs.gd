@@ -39,6 +39,7 @@ const C_RING_FIN := Color(1.0, 0.94, 0.74)
 const FIN_GAP := 1.6                       # px between the finisher's two rings
 const C_ENCORE := Color(1.0, 0.7, 0.86)       # Encore loops (as in the string list)
 var _ripple_encore := false
+const KEPT_BREATH := 0.9                      # s: one breath of a primed ring that is being held for you
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 ## The Arcanist's cast countdown uses Arcane Bolt's colour, so it reads apart from movement opal (Drayton).
 const C_RING_SPELL: Color = ItemDB.ARCANE_BOLT.color
@@ -235,6 +236,8 @@ func _draw() -> void:
 			"armed":                                     # primed: click before it runs out
 				var ac := C_RING_SPELL if _ring.get("spell", false) else C_RING_ARMED
 				ac.a = top + 0.2
+				if _ring.get("kept", false):         # held through a boss's attacks or till your click fires: breathes, so it doesn't look stuck
+					ac.a *= 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.001 * TAU / KEPT_BREATH)
 				draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
 	if _alpha <= 0.01:
 		return
