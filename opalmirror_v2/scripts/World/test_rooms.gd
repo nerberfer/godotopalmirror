@@ -1,6 +1,6 @@
 extends Node3D
 class_name TestRooms
-## Sandbox: five plain Sandstone rooms in a row, each built round one movement idea, for Drayton to play and
+## Sandbox: five Sandstone rooms in a row, each built round one movement idea, for Drayton to play and
 ## rate before any of them is dressed and joins the generator (notes/world-movement.md, "Sandstone test rooms").
 ## Far from the floor, with their own navigation. F1 > World jumps to each one and puts a fight in it.
 ## Every room is 34 m square, 11 m high, entered at height 0 from the south and left to the north. Blue-grey
@@ -8,10 +8,12 @@ class_name TestRooms
 
 const ROOMS := [
 	{"name": "Dune bowl", "idea": "Slide down any side into the fight", "floor": -3.0},
-	{"name": "Low arches", "idea": "Slide under an arch to get to the middle", "floor": 0.0},
-	{"name": "Broken causeway", "idea": "Dash the wide gaps, jump the short ones, drop on the fight", "floor": -3.0},
-	{"name": "Slot canyon", "idea": "Kick up a slot to the ledge, then drop on the fight", "floor": 0.0},
-	{"name": "The loop", "idea": "Ramp, dash gap, slide, low arch: lap it without stopping", "floor": 0.0},
+	{"name": "Low arches", "idea": "Slide under a sunken arch to get to the middle", "floor": 0.0},
+	{"name": "The island", "idea": "Dash the moat to get to the fight, and again to leave", "floor": 0.0},
+	{"name": "The obelisk", "idea": "Kick off the obelisk onto the broken ring, then drop on the fight", "floor": 0.0,
+		"fight": [Vector3(0, 0, -7.5), Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(-9.5, 0, 1.5), Vector3(-9.5, 0, -1.5)]},
+	{"name": "The crossing", "idea": "Dash over the middle, slide down, come back under your own ramp", "floor": 0.0,
+		"fight": [Vector3(0, 0, 0), Vector3(8, 0, 1), Vector3(-8, 0, -2), Vector3(-9, 0, 1), Vector3(-7, 0, 3)]},
 ]
 const HALF := 17.0              # wall to middle
 const PITCH := 40.0             # room to room (a 4 m passage and two 1 m walls between them)
@@ -20,9 +22,10 @@ const BASE := -5.0              # everything solid goes down to here
 const DOOR := 1.8               # half a doorway (3.6 m, a hallway's width)
 const DOOR_H := 3.4
 const SLOPE := 6.4              # length of a 3 m drop at 25 degrees
-const ARCH_H := 1.5             # an arch you have to slide or crouch under
-const FIGHT := [["sentry", Vector3(0, 0, -4)], ["burrower", Vector3(3.5, 0, 2)],
-	["scarab", Vector3(-4, 0, -2)], ["scarab", Vector3(-3, 0, 1)], ["scarab", Vector3(-1.5, 0, -1.5)]]
+const ARCH_H := 1.5             # a low way through: you have to slide or crouch
+const FIGHT := ["sentry", "burrower", "scarab", "scarab", "scarab"]
+const SPOTS := [Vector3(0, 0, -4), Vector3(3.5, 0, 2), Vector3(-4, 0, -2), Vector3(-3, 0, 1), Vector3(-1.5, 0, -1.5)]
+const ARCH_SINK := 2.2          # how far the sunken arcade's arches stand below their springing: 1.8 m under the crown
 
 var room := -1                  # the one the player is in
 var _nav := NavigationRegion3D.new()
@@ -30,6 +33,7 @@ var _roof := Node3D.new()       # ceilings and lights: not part of the navigatio
 var _sand: Material
 var _wall: Material
 var _move: Material
+var _ruin: RuinBuilder          # the floors' stone and kit pieces, for the rooms past the plain stage
 var _at := Vector3.ZERO         # the middle of the room being built
 
 
@@ -40,16 +44,32 @@ func build() -> void:
 	_sand = MovementRange._grid_mat(Color(0.46, 0.38, 0.27), Color(0.58, 0.49, 0.35))
 	_wall = MovementRange._grid_mat(Color(0.31, 0.23, 0.17), Color(0.4, 0.31, 0.23))
 	_move = MovementRange._grid_mat(Color(0.33, 0.42, 0.48), Color(0.5, 0.62, 0.68))
+	_ruin = RuinBuilder.new()
+	var stone := Node3D.new()                     # (it places its pieces in world space)
+	stone.top_level = true
+	_nav.add_child(stone)
+	_ruin.solid = stone
+	_ruin.roof = stone
+	_ruin.props = stone
+	_ruin.theme = LevelTheme.THEMES[0]
+	_ruin._ramp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var plain := [_sand, _wall]
 	for i in ROOMS.size():
 		_at = middle(i)
-		_shell(i)
+		_sand = _ruin._mat("floor", "Ground103") if i == 1 else plain[0]
+		_wall = _ruin._mat("wall", "Bricks076A") if i == 1 else plain[1]
+		_shell(i, 1.5 if i == 1 else 2.6)
 		match i:
 			0: _bowl()
 			1: _arches()
-			2: _causeway()
-			3: _canyon()
-			4: _loop()
+			2: _island()
+			3: _obelisk()
+			4: _crossing()
+	_ruin._commit()
 	_bake()
+	await get_tree().physics_frame                # (torches look for the stone they hang on)
+	await get_tree().physics_frame
+	_ruin.place_torches(get_world_3d().direct_space_state)
 
 
 ## The middle of room i, at doorway height.
@@ -66,8 +86,9 @@ func entrance(i: int) -> Vector3:
 func fight_spots() -> Array:
 	var out: Array = []
 	if room >= 0:
-		for f in FIGHT:
-			out.append([f[0], middle(room) + Vector3(f[1]) + Vector3.UP * (float(ROOMS[room].floor) + 0.1)])
+		var spots: Array = ROOMS[room].get("fight", SPOTS)
+		for k in FIGHT.size():
+			out.append([FIGHT[k], middle(room) + Vector3(spots[k]) + Vector3.UP * (float(ROOMS[room].floor) + 0.1)])
 	return out
 
 
@@ -87,7 +108,7 @@ func _physics_process(_delta: float) -> void:
 # ---------------- the rooms ----------------
 
 ## Walls, ceiling, doorways, the passage north and even light.
-func _shell(i: int) -> void:
+func _shell(i: int, light: float) -> void:
 	var h := HALF
 	_box(-h - 1, -h - 1, -h, h + 1, TOP, BASE, _wall)
 	_box(h, -h - 1, h + 1, h + 1, TOP, BASE, _wall)
@@ -111,7 +132,7 @@ func _shell(i: int) -> void:
 		for z: float in [-9.0, 9.0]:
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.88, 0.7)
-			l.light_energy = 2.6
+			l.light_energy = light
 			l.omni_range = 26.0
 			l.omni_attenuation = 0.8
 			_roof.add_child(l)
@@ -132,57 +153,62 @@ func _bowl() -> void:
 		_slab([_v(d0 * top, 0), _v(d1 * top, 0), _v(q1, 0), _v(q0, 0)], _sand)
 
 
-## A fighting ring with a wall round it. Each side has one low arch, each corner a wide gap on foot.
+## A fighting ring inside an arcade the sand has swallowed: one great arch a side, sunk until you have to slide
+## under it, between broken piers. Each corner is a wide gap on foot. Drayton asked for these arches to belong to
+## the level (Dec 22 2026), so this room is in the floors' own stone, from the same kit pieces.
 func _arches() -> void:
 	_box(-HALF, -HALF, HALF, HALF, 0, BASE, _sand)
+	var b := _ruin
+	b._room = {"wall": "Bricks076A", "floor": "Ground103"}
+	b._group = "test_arches"
+	b._ruin = 2
 	for turn in 4:
+		var out := Vector3(0, 0, 1).rotated(Vector3.UP, turn * PI / 2.0)
+		var along := Vector3(1, 0, 0).rotated(Vector3.UP, turn * PI / 2.0)
+		var mid := _at + out * 8.6
+		b._kit("great_arch", Transform3D(Basis(along, Vector3.UP, out), mid + Vector3.DOWN * ARCH_SINK))
 		for s: float in [-1.0, 1.0]:
-			_turned(turn, minf(s * 2.0, s * 5.0), 8.0, maxf(s * 2.0, s * 5.0), 9.2, 3.2, 0.0, _wall)
-		_turned(turn, -2.0, 8.0, 2.0, 9.2, 3.2, ARCH_H, _move)
+			b._pillar("pier", mid + along * s * 4.7, 4.2 if s * (1 if turn % 2 == 0 else -1) > 0.0 else 3.2, true)
+		b._torch(mid + along * (4.7 if turn % 2 == 0 else -4.7), -out, 2.0)
+		for s: float in [-1.0, 1.0]:
+			b._torch(_at + out * HALF + along * s * 9.0, -out)
 
 
-## A broken walkway round the walls, 3 m over the fight: wide gaps (7 m) and short ones (4 m) by turns.
-func _causeway() -> void:
-	var w := HALF - 4.5
+## The fight stands on an island in a dry moat 3 m deep: 6.5 m to dash from either doorway, stones to hop at the
+## corners, and two ramps back up. (Its first version ran the platforms round the walls. Drayton: "when platforms
+## are on the edges of rooms they don't get used much".)
+func _island() -> void:
 	_box(-HALF, -HALF, HALF, HALF, -3, BASE, _sand)
+	_box(-7.5, -7.5, 7.5, 7.5, 0, -3, _sand)
+	for turn in [0, 2]:
+		_turned(turn, -4, 14, 4, HALF, 0, -3, _move)
 	for turn in 4:
-		_turned(turn, -3.0, w, 3.0, HALF, 0, -3, _move)          # the middle of a side
-		_turned(turn, 7.0, w, HALF, HALF, 0, -3, _move)          # the corner on its right: 4 m along
-		if turn % 2 == 1:                                         # a way back up on two sides
-			var foot := w - SLOPE
-			_turned_slab(turn, [Vector3(-2, -3, foot), Vector3(2, -3, foot), Vector3(2, 0, w), Vector3(-2, 0, w)], _sand)
-		_turned(turn, w, 10.0, HALF, w, 0, -3, _move)            # (the corner's other leg: 7 m along)
+		_turned(turn, 9, 10, 12, 13, 0, -3, _move)
+	for turn in [1, 3]:
+		var foot := 7.5 + SLOPE
+		_turned_slab(turn, [Vector3(-2, -3, foot), Vector3(2, -3, foot), Vector3(2, 0, 7.5), Vector3(-2, 0, 7.5)], _sand)
 
 
-## A ledge 3 m up round three sides. Slots between pairs of fins to kick up; one ramp for the walk back.
-func _canyon() -> void:
+## One great stone in the middle of the fight, set cornerwise, and four broken blocks round it, 2.8 m high: too
+## high to jump to. Run past the stone, jump at it and kick off, and you land on the block beside you. (Drayton
+## turned down the first wall jump room, pairs of fins to climb like a chimney.)
+func _obelisk() -> void:
 	_box(-HALF, -HALF, HALF, HALF, 0, BASE, _sand)
-	var top := 3.0
-	_box(-HALF, -HALF, -12, HALF, top, 0, _sand)
-	_box(12, -HALF, HALF, 8.0 - SLOPE, top, 0, _sand)
-	_slab([_v(Vector2(12, 8.0 - SLOPE), top), _v(Vector2(HALF, 8.0 - SLOPE), top), _v(Vector2(HALF, 8), 0), _v(Vector2(12, 8), 0)], _sand)
-	_box(-12, -HALF, -DOOR, -13, top, 0, _sand)
-	_box(DOOR, -HALF, 12, -13, top, 0, _sand)
-	_box(-DOOR, -HALF, DOOR, -13, top, top - 0.4, _sand)         # a bridge over the way out
-	for spot in [[-1.0, 5.0], [-1.0, -5.0], [1.0, -5.0]]:
-		for side: float in [-1.0, 1.0]:
-			var z: float = spot[1] + side * 1.5
-			var s: float = spot[0]
-			_box(minf(s * 12.0, s * 9.0), z - 0.2, maxf(s * 12.0, s * 9.0), z + 0.2, 5.5, 0, _move)
+	_turned(0.5, -3, -3, 3, 3, 8.0, 0, _move)
+	for turn in 4:
+		_turned(turn + 0.5, -3, 6.8, 3, 9.2, 2.8, 0, _sand)
 
 
-## One lap round an open middle: up a ramp, along a deck, dash a gap, slide down, under an arch, and round.
-func _loop() -> void:
-	var w := HALF - 4.5
+## A broken bridge through the middle: up a ramp, dash the gap over the fight, slide down the far side, and back
+## through a low arch under either half. The fight has open floor on both sides, joined through the gap.
+func _crossing() -> void:
+	const W := 2.2                                               # (narrow, so both sides show from the doorway)
 	_box(-HALF, -HALF, HALF, HALF, 0, BASE, _sand)
-	_slab([_v(Vector2(-HALF, 8), 0), _v(Vector2(-w, 8), 0), _v(Vector2(-w, 8 - SLOPE), 3), _v(Vector2(-HALF, 8 - SLOPE), 3)], _move)
-	_box(-HALF, -HALF, -w, 8 - SLOPE, 3, 0, _sand)
-	_box(-w, -HALF, -3.5, -w, 3, 0, _sand)
-	_box(3.5, -HALF, w, -w, 3, 0, _sand)
-	_box(w, -HALF, HALF, -6, 3, 0, _sand)
-	_slab([_v(Vector2(w, -6), 3), _v(Vector2(HALF, -6), 3), _v(Vector2(HALF, -6 + SLOPE), 0), _v(Vector2(w, -6 + SLOPE), 0)], _move)
-	_box(w, 5.0, HALF, 6.2, 3.2, ARCH_H, _move)
-	_box(w - 1.0, 5.0, w, 6.2, 3.2, 0, _wall)                    # the arch's inner foot
+	for turn in [0, 2]:
+		_turned_slab(turn, [Vector3(-W, 0, 8.5 + SLOPE), Vector3(W, 0, 8.5 + SLOPE), Vector3(W, 3, 8.5), Vector3(-W, 3, 8.5)], _move)
+		_turned(turn, -W, 3.5, W, 4.3, ARCH_H, 0, _sand)
+		_turned(turn, -W, 7.7, W, 8.5, ARCH_H, 0, _sand)
+		_turned(turn, -W, 3.5, W, 8.5, 3, ARCH_H, _move)
 
 
 # ---------------- plain pieces ----------------
@@ -197,11 +223,11 @@ func _box(x0: float, z0: float, x1: float, z1: float, hi: float, lo: float, mat:
 
 
 ## The same box for each side of the room: written for the south side (x along it, z out to the wall).
-func _turned(turn: int, x0: float, z0: float, x1: float, z1: float, hi: float, lo: float, mat: Material) -> void:
+func _turned(turn: float, x0: float, z0: float, x1: float, z1: float, hi: float, lo: float, mat: Material) -> void:
 	_turned_slab(turn, [Vector3(x0, hi, z0), Vector3(x1, hi, z0), Vector3(x1, hi, z1), Vector3(x0, hi, z1)], mat, lo)
 
 
-func _turned_slab(turn: int, top: Array, mat: Material, lo: float = BASE) -> void:
+func _turned_slab(turn: float, top: Array, mat: Material, lo: float = BASE) -> void:
 	_slab(top.map(func(p: Vector3): return p.rotated(Vector3.UP, turn * PI / 2.0)), mat, lo)
 
 

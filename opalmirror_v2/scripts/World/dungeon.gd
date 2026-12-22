@@ -1367,12 +1367,14 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		_spawn_batch.clear()
 	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
 	_spawn_batch.append(spot)
-	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["opalbuster" if kind == "dummy" else kind]
+	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["sentry" if kind == "dummy" else kind]
 	var e: Enemy = scene.instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if kind == "dummy":
+		e.walk_speed = 1.5                 # a Sentry is rooted: let it be knocked about and slide back
+		e.knockback_resist = 0.0
 		e.make_dummy()
 	if not traits.is_empty():
 		e.make_elite(traits)
@@ -2098,6 +2100,7 @@ func _ready_ruin() -> void:
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())      # (_walks_out asks it below)
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
@@ -2109,10 +2112,12 @@ func _ready_ruin() -> void:
 		if sp.purpose != "fight" or i == ruin.exit:      # (the boss pit stays empty)
 			continue
 		for k in 2:
-			var spot := _room_spot(i)
+			var kind := _pick_ruin_enemy()
+			var e: Enemy = ENEMY_SCENES[kind].instantiate()
+			var spot := _enemy_spot(i, kind, e.flying)
 			if spot == Vector3.INF:
+				e.free()
 				continue
-			var e: Enemy = ENEMY_SCENES[_pick_ruin_enemy()].instantiate()
 			entities.add_child(e)
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
@@ -2256,7 +2261,7 @@ func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 
 ## plinth), nothing solid is over it (a ray cast from above starts inside a tall platform and
 ## lands on the floor under it), and the ground `probe` m round it is level, not a ledge.
 func _open_floor(g: Vector3, floor_y: float, probe: float) -> bool:
-	if absf(g.y - floor_y) > 0.45:
+	if absf(g.y - floor_y) > 0.45 or _under_deck(g):
 		return false
 	var space := get_world_3d().direct_space_state
 	var up := PhysicsRayQueryParameters3D.create(g + Vector3.UP * 0.05, g + Vector3.UP * 2.2, 1)
@@ -2268,6 +2273,23 @@ func _open_floor(g: Vector3, floor_y: float, probe: float) -> bool:
 		if h == Vector3.INF or absf(h.y - g.y) > 0.3:
 			return false
 	return true
+
+
+## True for a point below a raised end (a nave's mezzanine, a great hall's terrace): the space under it is
+## walled off, so an enemy put there could never be reached and the floor never cleared.
+func _under_deck(p: Vector3) -> bool:
+	if ruin == null:
+		return false
+	for sp in ruin.spaces:
+		var mezz := float(sp.get("mezz", 0))
+		var tier := float(sp.get("tier_h", 0.0))
+		if (mezz == 0.0 and tier == 0.0) or absf(p.y - float(sp.center.y)) > 1.5 \
+				or not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), sp.poly):
+			continue
+		var u := (p - Vector3(sp.center)).dot(Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)))
+		var deck := RuinGraph.NAVE_MEZZ_D if tier == 0.0 else float(sp.tier_depth)
+		return u * (1.0 if tier > 0.0 else mezz) > float(sp.length) * 0.5 - deck - 0.3
+	return false
 
 
 func _pick_ruin_enemy() -> String:
@@ -2286,7 +2308,7 @@ func _pick_ruin_enemy() -> String:
 ## Frames per second in the corner, so performance can be checked on real machines.
 func _fps_readout() -> void:
 	var cl := CanvasLayer.new()
-	cl.layer = 20
+	cl.layer = 12                                  # (under the F1 menu, 13)
 	var lb := Label.new()
 	lb.position = Vector2(4, 250)
 	lb.add_theme_font_size_override("font_size", Game.FONT_SMALL)
@@ -2326,10 +2348,116 @@ static func ruin_rooms_for_floor(f: int, seed_v: int = -1) -> int:
 	return clampi(6 + extra + (f - 1) / 3, 6, 9)
 
 
-## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.
+## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it. In a great hall small
+## things (loot) also land on its upper level; anything bigger stands on the main floor.
 func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector3:
 	var sp: Dictionary = ruin.spaces[i]
-	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + float(sp.get("tier_h", 0.0)) + 1.5, radius)
+	var up := float(sp.get("tier_h", 0.0)) if radius < 0.5 and randf() < 0.5 else 0.0
+	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + up + 1.5, radius)
+
+
+## Clear floor each enemy needs round it to start (m): its body and tail, not just its capsule.
+const SPAWN_ROOM := {"geodeback": 2.0, "burrower": 2.0, "lasher": 1.6, "opalbuster": 1.4, "toad": 1.4, "sentry": 1.0}
+const SPAWN_ROOM_MIN := 0.8
+const SPAWN_ROOTED := ["sentry", "lasher"]      # can't walk: never up on a level you have to climb to
+const SPAWN_DOOR_GAP := 5.0                     # from a doorway (less in a small chamber)
+const SPAWN_EDGE_GAP := 2.5                     # from a chasm's edge, past the clear floor above
+const SPAWN_TERRACE := 0.3                      # walkers that start on a great hall's terrace, if its stair is whole
+const SPAWN_WALKWAY := 0.5                      # flyers that start on a great hall's upper level, walkways included
+
+## Where an enemy starts in space i (Vector3.INF if it has no room): anywhere on the open floor, with
+## SPAWN_ROOM clear round it. Drayton, Dec 22 2026: walkers fight on open floor, only flyers may start on a
+## great hall's walkways. Across a broken chasm bridge walkers start on the side you arrive on.
+func _enemy_spot(i: int, kind: String, flying: bool, depth: Dictionary = {}) -> Vector3:
+	var sp: Dictionary = ruin.spaces[i]
+	var c: Vector3 = sp.center
+	var ax := Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle))      # along a long room
+	var tier := float(sp.get("tier_h", 0.0))
+	var up := false
+	if tier > 0.0 and flying:
+		up = randf() < SPAWN_WALKWAY
+	elif tier > 0.0 and not kind in SPAWN_ROOTED and not ruin_builder.stair_gaps.has("s%d" % i):
+		up = randf() < SPAWN_TERRACE
+	var side := 0.0
+	if sp.kind == "chasm" and bool(sp.get("broken", false)) and not flying:
+		side = _arrival_side(i, ax, depth)
+	var box := Rect2(sp.poly[0], Vector2.ZERO)
+	for v: Vector2 in sp.poly:
+		box = box.expand(v)
+	var need: float = SPAWN_ROOM.get(kind, SPAWN_ROOM_MIN)
+	# a cramped room settles for less; a walker must be able to walk to a doorway (rubble can cut off a corner)
+	# unless nowhere in the room allows it (a pit, or a great hall whose only way out is up a broken stair)
+	var walks: bool = not flying and sp.kind != "pit"
+	for step: Array in ([[1.0, true], [0.7, true], [0.5, true]] if walks else []) + [[1.0, false], [0.7, false], [0.5, false]]:
+		var ease: float = step[0]
+		var room := maxf(need * ease, 0.6)
+		var gap := minf(SPAWN_DOOR_GAP, float(sp.radius) * 0.7) * ease
+		var level := tier if up else 0.0
+		for tries in 60:
+			var q := box.position + Vector2(randf(), randf()) * box.size
+			if not Geometry2D.is_point_in_polygon(q, sp.poly):
+				continue
+			var u := (Vector3(q.x, c.y, q.y) - c).dot(ax)
+			if up and not flying and u < float(sp.length) * 0.5 - float(sp.tier_depth) + room:
+				continue                                       # (a walkway, or the terrace's edge)
+			if sp.kind == "chasm" and (absf(u) < float(sp.gap) * 0.5 + SPAWN_EDGE_GAP + room or u * side < 0.0):
+				continue
+			var at := Vector3(q.x, c.y + level, q.y)
+			if sp.doors.any(func(d): return Vector3(d.pos).distance_to(at) < gap):
+				continue
+			var g := _enemy_floor(at, room)
+			if g != Vector3.INF and (not step[1] or _walks_out(g, sp)):
+				_taken.append(g)
+				return g
+	return Vector3.INF
+
+
+## The floor at `at` if it is level and clear for `room` m round it, low rubble included (an enemy
+## started against a knee-high stone gets wedged on it); Vector3.INF if not.
+func _enemy_floor(at: Vector3, room: float) -> Vector3:
+	var g := ground_hit(at.x, at.z, at.y + 1.5, 3.0)
+	if g == Vector3.INF or not _open_floor(g, at.y, room):
+		return Vector3.INF
+	for ns in ruin_builder.nospawn:
+		if Vector2(g.x, g.z).distance_to(ns[0]) < ns[1]:
+			return Vector3.INF
+	for t: Vector3 in _taken:
+		if t.distance_to(g) < room + 1.2:
+			return Vector3.INF
+	var body := CylinderShape3D.new()
+	body.radius = room
+	body.height = 1.7
+	var pq := PhysicsShapeQueryParameters3D.new()
+	pq.shape = body
+	pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.0)          # (from 0.15 m up)
+	pq.collision_mask = 1
+	return g if get_world_3d().direct_space_state.intersect_shape(pq, 1).is_empty() else Vector3.INF
+
+
+## True when there's a walking path from `g` to one of the room's doorways.
+func _walks_out(g: Vector3, sp: Dictionary) -> bool:
+	var map := nav_region.get_navigation_map()
+	for d in sp.doors:
+		var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
+		var path := NavigationServer3D.map_get_path(map, g, to, true)
+		if not path.is_empty() and path[path.size() - 1].distance_to(to) < 1.5:
+			return true
+	return false
+
+
+## Which half of a chasm hall you come in on (-1 or 1 along `ax`): the doorway nearest the start.
+func _arrival_side(i: int, ax: Vector3, depth: Dictionary) -> float:
+	if depth.is_empty():
+		depth = _room_depths()
+	var best := 999
+	var side := 0.0
+	for d in ruin.spaces[i].doors:
+		var l: Dictionary = ruin.links[d.link]
+		var far := int(depth.get(l.b if l.a == i else l.a, 99))
+		if far < best:
+			best = far
+			side = signf((Vector3(d.pos) - Vector3(ruin.spaces[i].center)).dot(ax))
+	return side
 
 
 ## Enemies, potions, shards, chests and the merchant on a new-generator floor.
@@ -2424,6 +2552,11 @@ func _room_depths() -> Dictionary:
 	return depth
 
 
+const ROOM_MOST_MIN := 4         # enemies in one room: at most this many, or ROOM_MOST_K x the floor's average
+const ROOM_MOST_K := 1.6
+const CHAMBER_MOST := 2          # ... in a small chamber on a long hallway
+const EMPTY_DRAW := 4.0          # how much likelier an empty room is to be picked
+
 ## Same counts, mix, elites, mirror requirement and par as the old floors; the further a room
 ## is from the start, the more of them it gets and the likelier they are elite.
 func _ruin_enemies() -> void:
@@ -2454,33 +2587,48 @@ func _ruin_enemies() -> void:
 	for r in rooms:
 		max_d = maxi(max_d, int(depth.get(r, 1)))
 	var weight := {}
-	var total := 0.0
 	for r in rooms:
 		var w := 1.0 + 2.0 * float(depth.get(r, 1)) / max_d          # the last rooms get about 3x the first
 		if ruin.spaces[r].purpose == "passage":
 			w *= 0.4                                                   # small chambers on long hallways: a few
 		weight[r] = w
-		total += w
+	# spread out: the more a room holds the less it draws, and none goes past `most`
+	var most := maxi(ROOM_MOST_MIN, ceili(float(count) / rooms.size() * ROOM_MOST_K))
+	var load := {}
 	var spawns: Array = []
 	for k in kinds:
-		var roll := randf() * total
-		var ri0: int = rooms[0]
+		var pack := mini(int(PACK_SIZE.get(k, 1)), count - spawns.size())
+		if pack <= 0:
+			break
+		var draw := {}
+		var total := 0.0
 		for r in rooms:
-			roll -= weight[r]
+			var has: int = load.get(r, 0)
+			var small: bool = ruin.spaces[r].purpose == "passage"
+			if has + pack > (CHAMBER_MOST if small else most) or (small and float(SPAWN_ROOM.get(k, 0.0)) >= 2.0):
+				continue
+			draw[r] = weight[r] * (EMPTY_DRAW if has == 0 and not small else 1.0 / (1 + has))
+			total += draw[r]
+		var roll := randf() * total
+		var ri0: int = rooms[-1]
+		for r in draw:
+			roll -= draw[r]
+			ri0 = r
 			if roll <= 0.0:
-				ri0 = r
 				break
-		for _j in int(PACK_SIZE.get(k, 1)):
+		load[ri0] = int(load.get(ri0, 0)) + pack
+		for _j in pack:
 			spawns.append([k, ri0])
 	var placed := 0
-	for n in count:
-		var ri: int = spawns[n][1]
-		var spot := _room_spot(ri)
+	for sn in spawns:
+		var ri: int = sn[1]
+		var e: Enemy = ENEMY_SCENES[sn[0]].instantiate()
+		var spot := _enemy_spot(ri, sn[0], e.flying, depth)
 		if spot == Vector3.INF:
 			spot = _room_spot(ri, 0.5, 0.85)
 		if spot == Vector3.INF:
+			e.free()
 			continue
-		var e: Enemy = ENEMY_SCENES[spawns[n][0]].instantiate()
 		entities.add_child(e)
 		e.global_position = spot + Vector3.UP * 0.05
 		register_enemy(e, true)

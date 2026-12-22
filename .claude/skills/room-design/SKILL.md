@@ -76,7 +76,7 @@ Measured on flat ground, Dec 22 2026. After any change to the constants in `scri
 These are read from `scenes/enemies/` and the notes. Check them again before relying on one.
 
 - **Navigation is baked for a body 0.5 m wide and 2 m tall**, climbing 0.25 m. It lets a Geodeback plan a path it can't fit through, so keep every enemy route at least 3.5 m wide, the width of a hallway (3.6 m).
-- **Fight on open floor.** Leave a clear, level middle at least 12 m across (a first guess: a burrower circling at 6 m). Put pillars, steps and ledges round it. A dodge has to be possible in at least two directions from anywhere in it.
+- **Fight on open floor.** Leave a clear, level middle at least 12 m across (a first guess: a burrower circling at 6 m). Keep small obstacles out of it; one large movement feature through its middle is fine when each side still has 12 m. A dodge has to be possible in at least two directions from anywhere in it.
 - **No enemies on thin walkways.** Drayton, Dec 22 2026, on a room with a thin walkway round the edge: enemies get stuck, the burrower's tail clips through the floor and the combat isn't fun. A 2.4 m walkway is a route for the player.
 - Attacks along the floor (rings, sand waves) need level ground to be read. Don't break up the middle with small steps.
 - Rooted enemies belong where you can reach them on foot and where they cover a route, not in a corner.
@@ -86,7 +86,8 @@ These are read from `scenes/enemies/` and the notes. Check them again before rel
 
 A dash, jump or slide on the beat keeps the combo going, so the room should give reasons to move toward a fight.
 
-- Put movement features on the rim, pointing at the middle: a ledge to drop from, a short ramp to slide down, a low arch, a gap to dash.
+- Put movement features where the fight is, or on the only way into it. Drayton, Dec 22 2026, after playing two test rooms with platforms round the walls: "when platforms are on the edges of rooms they don't get used much". A slope all round the fight or a ring of low arches worked, because you cross it to reach the middle; a lap round the walls didn't.
+- Wall jumps: a big stone in the middle of the fight to kick off, or something else out in the open. He turned down a chimney (kicking up between two close walls).
 - Leave 3 to 6 m of flat floor after each one, so the strike lands on level ground.
 - Offer more than one kind of move, because using all three in one loop earns Full Circle.
 - Give a route back up from every drop, short enough to use mid-fight.

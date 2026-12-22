@@ -4,24 +4,27 @@ extends SceneTree
 ##   moves   a bot does each room's movement idea with real key presses
 ##   fight   the fight placed in each room stands on its floor, reaches the player and stays in the room
 ## QA_SHOTS=<folder> saves a picture of each room from its doorway and from above instead (needs xvfb-run).
+## QA_ONLY=moves or fight runs just that half, so the two can run side by side.
 ## Usage: godot --headless --path . -s tools/qa/test_rooms_test.gd
 
 ## Per route: room, name, points [x, z, what to do on reaching it], and the height to end at. "jump", "dash"
-## (dash, then jump) and "kick" (up between two fins) are pressed there; "slide" is held until the next point.
+## (dash, then jump) and "kick" (jump at the stone in the middle, kick off it) are pressed there; "slide" is held
+## until the next point.
 const ROUTES := [
 	[0, "slide in, run up the far side", [[0, 15.5, ""], [0, 12.9, "slide"], [0, 2, ""], [0, -15.5, ""]], 0.0],
 	[1, "slide under the arch", [[0, 15.5, ""], [0, 11.5, "slide"], [0, 5, ""], [0, 0, ""]], 0.0],
-	[2, "short gap, wide gap, short, wide", [[-1.5, 15, ""], [2.7, 15, "jump"], [11, 15, ""], [14.8, 13.5, ""], [14.8, 10.3, "dash"],
-		[14.8, 0, ""], [14.8, -2.7, "jump"], [14.8, -11, ""], [13, -14.8, ""], [10.3, -14.8, "dash"], [0, -14.8, ""]], 0.0],
-	[2, "back up a ramp", [[0, 0, ""], [5, 0, ""], [14.8, 0, ""]], 0.0],
-	[3, "kick up a west slot", [[-6, 5, ""], [-10.3, 5, "kick"], [-14, 5, ""]], 3.0],
-	[3, "kick up the east slot", [[6, -5, ""], [10.3, -5, "kick"], [14, -5, ""]], 3.0],
-	[3, "round the ledge and off", [[14.5, 9, ""], [14.5, 0, ""], [14.5, -15, ""], [0, -15, ""], [0, -4, ""]], 0.0],
-	[4, "a whole lap", [[-14.7, 12, ""], [-14.7, 0, ""], [-14.7, -14.7, ""], [-3.8, -14.7, "dash"], [8, -14.7, ""], [14.7, -14.7, ""],
-		[14.7, -6.5, "slide"], [14.7, 9, ""], [14.7, 14.5, ""], [-13, 14.5, ""]], 0.0],
+	[1, "slide under it 0.8 m off its middle", [[0.8, 15.5, ""], [0.8, 11.5, "slide"], [0.8, 5, ""], [0, 0, ""]], 0.0],
+	[2, "dash to the island and off it", [[0, 16.4, ""], [0, 14.4, "dash"], [0, 0, ""], [0, -7.1, "dash"], [0, -15.5, ""]], 0.0],
+	[2, "hop off by a corner stone", [[2, 2, ""], [7.0, 7.1, "jump"], [10.4, 11.4, ""], [9.4, 12, "jump"], [2, 15.3, ""]], 0.0],
+	[2, "back up a ramp", [[15.8, 0, ""], [13, 0, ""], [0, 0, ""]], 0.0],
+	[3, "kick off the obelisk onto a block", [[7.3, -1.2, ""], [4.1, 2.0, "kick"], [5.66, 5.66, ""]], 2.8],
+	[3, "jump on to the next block", [[6.9, 4.4, ""], [2.95, 7.1, "jump"], [-4.6, 6.4, ""]], 2.8],
+	[4, "over the gap, down, and back under", [[0, 16, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13.5, ""],
+		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
 ]
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 const FIGHT_TIME := 12.0
+const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 0, 11), Vector3(-6, 0, 8)]   # where you wait, per room
 
 var _f := 0
 var _game: Node
@@ -34,11 +37,12 @@ var _pt := 0
 var _t := 0.0
 var _hold := ""
 var _vmax := 0.0
-var _side := 1
-var _next_kick := 0.0
+var _kicked := false
 var _near := {}
+var _woken := false
 var _failed := false
 var _shots := OS.get_environment("QA_SHOTS")
+var _only := OS.get_environment("QA_ONLY")
 var _cam: Camera3D
 
 
@@ -63,9 +67,12 @@ func _physics_process(delta: float) -> bool:
 					_go("shots")
 				else:
 					_walk()
-					_go("moves")
+					_go("fight" if _only == "fight" else "moves")
 		"moves":
 			if _n >= ROUTES.size():
+				if _only == "moves":
+					quit(1 if _failed else 0)
+					return true
 				_go("fight")
 			elif _run_route(ROUTES[_n]):
 				_release()
@@ -105,15 +112,15 @@ func _walk() -> void:
 	var map := _rooms.get_world_3d().navigation_map
 	NavigationServer3D.map_force_update(map)
 	for i in _rooms.ROOMS.size():
-		var mid: Vector3 = _rooms.middle(i) + Vector3.UP * float(_rooms.ROOMS[i].floor)
+		var mid: Vector3 = _rooms.middle(i) + _rooms.ROOMS[i].get("fight", _rooms.SPOTS)[1] + Vector3.UP * float(_rooms.ROOMS[i].floor)
 		for door in [["south", 15.8], ["north", -15.8]]:
 			var to: Vector3 = _rooms.middle(i) + Vector3(0, 0, door[1])
 			var path := NavigationServer3D.map_get_path(map, mid, to, true)
 			var left: float = path[-1].distance_to(to) if not path.is_empty() else INF
 			if i == 2:
-				_say(left > 1.0, "walk Broken causeway: the %s doorway is a jump away, so enemies stay below" % door[0])
+				_say(left > 1.0, "walk The island: the %s doorway is a jump away, so enemies stay on it" % door[0])
 				continue
-			_say(left < 1.0, "walk %s: middle to the %s doorway, stops %.1f m short" % [_rooms.ROOMS[i].name, door[0], left])
+			_say(left < 1.0, "walk %s: fight to the %s doorway, stops %.1f m short" % [_rooms.ROOMS[i].name, door[0], left])
 
 
 ## One frame of a route. True when it's over.
@@ -153,23 +160,18 @@ func _run_route(r: Array) -> bool:
 		if _t > 0.1:
 			_hold = ""
 	elif _hold == "kick":
-		# between the fins: jump, then off one and the other, then over the ledge
-		var along: float = signf(pts[_pt][0])
-		head.rotation.y = -along * PI / 2.0
-		Input.action_press("right" if _side > 0 else "left")
-		var touching: bool = _p._wall_normal() != Vector3.ZERO and not _p.is_on_floor()
-		if _t < 0.1 or (_t > 0.2 and touching and _t >= _next_kick and _p.velocity.y < 0.6):
-			Input.action_press("jump")
-			_next_kick = _t + 0.15
-			if _t > 0.2:
-				_side = -_side
+		if not _kicked:
+			head.rotation.y = atan2(here.x - mid.x, here.z - mid.z)
+			var touching: bool = _p._wall_normal() != Vector3.ZERO and not _p.is_on_floor()
+			if _t < 0.1 or (_t > 0.2 and touching and _p.velocity.y < 1.5):
+				Input.action_press("jump")
+				_kicked = _t > 0.2
 	var passed: bool = (at - from).normalized().dot(to) < 0.0 or to.length() < 0.6
 	if passed:
 		_hold = pts[_pt][2]
 		_pt += 1
 		_t = 0.0
-		_side = 1
-		_next_kick = 0.0
+		_kicked = false
 		if _pt < pts.size():
 			return false
 	elif _t < 7.0:
@@ -187,13 +189,19 @@ func _run_fight() -> void:
 		_release()
 		if _near.is_empty():
 			_d.sandbox_test_room(_n)
-			_p.global_position = Vector3(mid.x + 5.0, floor_y + 1.1, mid.z + 5.0)
+			_p.global_position = Vector3(mid.x, floor_y + 1.1, mid.z) + STAND[_n]
 			_near = {"set": false}
 		return
 	if not _near.set:
 		_near = {"set": true}
 		_d.sandbox_test_fight()
 		return
+	if not _woken and _t > 0.5:                                   # (all of them after you at once: can they get to you?)
+		_woken = true
+		for e in get_nodes_in_group("Enemy"):
+			var st = e.state_machine.current_state
+			if e.global_position.x < -1500.0 and "alert_state" in st:
+				st.Transitioned.emit(st, st.alert_state)
 	for e in get_nodes_in_group("Enemy"):
 		if e.global_position.x < -1500.0 and not e.is_queued_for_deletion():
 			var dist: float = e.global_position.distance_to(_p.global_position)
@@ -210,6 +218,7 @@ func _run_fight() -> void:
 		var words: Array = _near.keys().map(func(k): return "%s %.1f" % [k, _near[k]])
 		_say(not bad and _near.size() == 5, "fight in %s, nearest each came: %s" % [_rooms.ROOMS[_n].name, ", ".join(words)])
 		_near = {}
+		_woken = false
 		_n += 1
 		_t = 0.0
 
