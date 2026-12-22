@@ -5,12 +5,12 @@ extends Control
 ## is a real enemy scene, AI off, in a transparent 3D viewport whose camera matches the capture's.
 ## Start Run opens the class picker: each class's own first-person view behind its details.
 
-const C_TEXT := Color8(237, 230, 214)
-const C_DIM := Color8(158, 153, 168)
-const C_INK := Color8(8, 6, 14)
-const C_GOLD := Color8(240, 196, 110)
-const C_BAR := Color8(200, 130, 50)
-const C_MARK := Color8(255, 210, 120)
+const MenuArt := preload("res://scripts/UI/menu_art.gd")      # the lettering, bars and rows the in-game menus share
+const MenuList := preload("res://scripts/UI/menu_list.gd")
+const C_TEXT := MenuArt.C_TEXT
+const C_DIM := MenuArt.C_DIM
+const C_GOLD := MenuArt.C_GOLD
+const C_MARK := MenuArt.C_MARK
 
 const SUBTITLE := "The mirror waits below."
 const ROOM_TEX := "res://assets/ui/title/title_room.png"
@@ -25,7 +25,6 @@ const PACK_SPOTS := [Vector3(1.0, 0, -6.6), Vector3(2.8, 0, -5.8), Vector3(2.3, 
 const HOVER := [1.5, 1.8, 2.3]
 const TURN := 0.35              # radians off facing the camera: a three-quarter view
 
-## Torch-gold lettering: a gradient across each label; dark pixels (the shadow) keep their colour.
 const FADE_TIME := 0.18
 ## The stage's floor: pure magenta (filmic keeps 1 at 1 and 0 at 0), unlit and unfogged.
 const FLOOR_SHADER := """
@@ -44,34 +43,6 @@ void fragment() {
 	COLOR = c;
 }
 """
-const GOLD_SHADER := """
-shader_type canvas_item;
-uniform float width = 100.0;
-uniform float sheen = 0.0;
-varying float vx;
-void vertex() { vx = VERTEX.x; }
-vec3 ramp(float t) {
-	vec3 a = vec3(1.0, 0.925, 0.706);
-	vec3 b = vec3(0.941, 0.769, 0.431);
-	vec3 c = vec3(0.839, 0.588, 0.275);
-	t = clamp(t, 0.0, 1.0) * 4.0;
-	if (t < 1.0) return mix(a, b, t);
-	if (t < 2.0) return mix(b, c, t - 1.0);
-	if (t < 3.0) return mix(c, b, t - 2.0);
-	return mix(b, a, t - 3.0);
-}
-void fragment() {
-	vec4 t = texture(TEXTURE, UV) * COLOR;
-	float lum = dot(COLOR.rgb, vec3(0.33));
-	if (lum > 0.5) {
-		float u = vx / max(width, 1.0);
-		vec3 g = ramp(u);
-		float s = sheen > 0.0 ? smoothstep(0.12, 0.0, abs(u - sheen)) * 0.25 : 0.0;
-		t.rgb = g * (t.rgb / max(COLOR.rgb, vec3(0.001))) + s;
-	}
-	COLOR = t;
-}
-"""
 
 var _settings: SettingsPanel
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
@@ -82,10 +53,7 @@ var _cam: Camera3D
 var _fx: Array = []
 var qa_moves: Array = []           # tests: force these moves
 var _enemies: Array[Node3D] = []
-var _gold: Shader
 var _title_mats: Array[ShaderMaterial] = []
-var _items: Array[Dictionary] = []    # home menu rows: {button, label, bar, mark}
-var _hot := 0
 var _dev_floor := 5
 var _dev_label: Label
 var _class_rows: Array[Dictionary] = []
@@ -107,8 +75,6 @@ func _ready() -> void:
 	get_tree().paused = false
 	Sfx.stop_ambience()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_gold = Shader.new()
-	_gold.code = GOLD_SHADER
 
 	add_child(_cover(load(ROOM_TEX)))
 	_build_stage()
@@ -117,31 +83,33 @@ func _ready() -> void:
 	_add_shade(Vector2(0, 1), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.6), PRESET_BOTTOM_WIDE, Vector2(0, 60))
 
 	# title, two lines stepped like the mockup
-	var opal := _gold_label("Opal", 40, Vector2(34, 12))
-	var mirror := _gold_label("Mirror", 40, Vector2(56, 48))
-	for l in [opal, mirror]:
-		l.add_theme_constant_override("shadow_offset_x", 2)
-		l.add_theme_constant_override("shadow_offset_y", 2)
-		l.add_theme_constant_override("outline_size", 3)
-		l.add_theme_color_override("font_outline_color", Color(C_INK, 0.85))
+	for line in [["Opal", Vector2(34, 12)], ["Mirror", Vector2(56, 48)]]:
+		var l := MenuArt.title(line[0], 40)
+		l.position = line[1]
+		add_child(l)
 		_title_mats.append(l.material as ShaderMaterial)
-	var sub := _label(SUBTITLE, 9, C_TEXT.darkened(0.08))
+	var sub := MenuArt.label(SUBTITLE, 9, C_TEXT.darkened(0.08))
 	sub.position = Vector2(38, 96)
 	add_child(sub)
 
-	var start := _menu_item("Begin a Run", 0)
-	start.pressed.connect(func():
+	var menu := MenuList.new()
+	menu.position = Vector2(30, 128)
+	add_child(menu)
+	_settings = SettingsPanel.new()
+	_run_log = RunLogScreen.new()
+	menu.add("Begin a Run", func():
 		Game.dev_floor = 1
 		Game.dev_start = false
 		_open_classes())
-	_menu_item("Sandbox", 1).pressed.connect(Game.start_sandbox)
-	var runs := _menu_item("Past Runs", 2)
-	var settings_btn := _menu_item("Settings", 3)
-	_menu_item("Quit", 4).pressed.connect(func(): get_tree().quit())
-	_set_hot(0)
+	menu.add("Sandbox", Game.start_sandbox)
+	menu.add("Past Runs", _run_log.open)
+	menu.add("Settings", _settings.open)
+	menu.add("Quit", func(): get_tree().quit())
+	for it in menu.rows:
+		(it.button as Button).focus_mode = FOCUS_NONE
 
 	if Game.best_floor > 0:
-		var best := _label("Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level], 8, C_DIM)
+		var best := MenuArt.label("Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level], 8, C_DIM)
 		best.set_anchors_preset(PRESET_BOTTOM_LEFT)
 		best.position = Vector2(40, -24)
 		best.grow_vertical = GROW_DIRECTION_BEGIN
@@ -156,13 +124,10 @@ func _ready() -> void:
 	for n in home_nodes:
 		n.reparent(_home, false)
 
-	_settings = SettingsPanel.new()
 	add_child(_settings)
-	settings_btn.pressed.connect(_settings.open)
+	_settings.visibility_changed.connect(func(): _home.visible = not _settings.visible)
 	_build_class_picker()
-	_run_log = RunLogScreen.new()
 	add_child(_run_log)
-	runs.pressed.connect(func(): _run_log.open())
 
 
 # ---------------- the room and its enemy ----------------
@@ -569,52 +534,6 @@ func _process(delta: float) -> void:
 
 # ---------------- home menu ----------------
 
-func _menu_item(text: String, i: int) -> Button:
-	var b := _flat_button(Vector2(150, 18))
-	b.position = Vector2(30, 128 + i * 19)
-	add_child(b)
-	var bar := TextureRect.new()
-	bar.texture = _bar_tex()
-	bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bar.size = Vector2(110, 15)
-	bar.position = Vector2(-6, 1)
-	bar.mouse_filter = MOUSE_FILTER_IGNORE
-	b.add_child(bar)
-	var edge := ColorRect.new()
-	edge.color = C_GOLD
-	edge.size = Vector2(1, 15)
-	edge.mouse_filter = MOUSE_FILTER_IGNORE
-	bar.add_child(edge)
-	var l := _label(text, 13, C_TEXT)
-	l.position = Vector2(4, -3)
-	b.add_child(l)
-	var mark := _label("◆", 6, C_MARK)
-	mark.mouse_filter = MOUSE_FILTER_IGNORE
-	b.add_child(mark)
-	b.mouse_entered.connect(func(): _set_hot(i))
-	_items.append({"label": l, "bar": bar, "mark": mark})
-	return b
-
-
-func _set_hot(i: int) -> void:
-	_hot = i
-	for k in _items.size():
-		var it: Dictionary = _items[k]
-		var on := k == i
-		(it.bar as Control).visible = on
-		(it.mark as Control).visible = on
-		var l := it.label as Label
-		l.position.x = 10.0 if on else 4.0
-		var mark := it.mark as Control
-		var lh := l.get_minimum_size()
-		mark.position = Vector2(l.position.x + lh.x + 4, l.position.y + (lh.y - mark.get_minimum_size().y) * 0.5)
-		if on:
-			l.material = _gold_mat(l)
-		else:
-			l.material = null
-			l.add_theme_color_override("font_color", C_TEXT.darkened(0.12))
-
-
 ## Bottom right: "Developer run: floor < 5 >" starts a run on any floor with a typical build (best-run records off).
 func _build_dev_row() -> void:
 	var row := HBoxContainer.new()
@@ -633,7 +552,7 @@ func _build_dev_row() -> void:
 	var less := _text_button("<", 8, C_DIM)
 	less.pressed.connect(func(): _step_dev(-1))
 	row.add_child(less)
-	_dev_label = _label(str(_dev_floor), 8, C_TEXT)
+	_dev_label = MenuArt.label(str(_dev_floor), 8, C_TEXT)
 	_dev_label.custom_minimum_size.x = 10
 	_dev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_dev_label)
@@ -665,7 +584,7 @@ func _build_class_picker() -> void:
 	back.position = Vector2(16, 8)
 	back.pressed.connect(_close_classes)
 	_classes.add_child(back)
-	var head := _label("Choose your class", 14, C_TEXT)
+	var head := MenuArt.label("Choose your class", 14, C_TEXT)
 	head.set_anchors_preset(PRESET_CENTER_TOP)
 	head.grow_horizontal = GROW_DIRECTION_BOTH
 	head.position.y = 6
@@ -677,21 +596,12 @@ func _build_class_picker() -> void:
 		var b := _flat_button(Vector2(140, 36))
 		b.position = Vector2(14, 66 + i * 40)
 		_classes.add_child(b)
-		var bar := TextureRect.new()
-		bar.texture = _bar_tex()
-		bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bar.size = Vector2(130, 36)
-		bar.mouse_filter = MOUSE_FILTER_IGNORE
+		var bar := MenuArt.bar(Vector2(130, 36))
 		b.add_child(bar)
-		var edge := ColorRect.new()
-		edge.color = C_GOLD
-		edge.size = Vector2(1, 36)
-		edge.mouse_filter = MOUSE_FILTER_IGNORE
-		bar.add_child(edge)
-		var name_l := _label(String(c.name), 16, C_TEXT)
+		var name_l := MenuArt.label(String(c.name), 16, C_TEXT)
 		name_l.position = Vector2(8, -4)
 		b.add_child(name_l)
-		var off := _label("Off-hand: " + String(c.offhand), 8, C_DIM)
+		var off := MenuArt.label("Off-hand: " + String(c.offhand), 8, C_DIM)
 		off.position = Vector2(9, 22)
 		b.add_child(off)
 		var locked: bool = c.get("locked", false)
@@ -715,7 +625,7 @@ func _build_class_picker() -> void:
 	panel.offset_top = 56
 	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	_classes.add_child(panel)
-	_class_desc = _label("", 8, C_TEXT)
+	_class_desc = MenuArt.label("", 8, C_TEXT)
 	_class_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_class_desc.custom_minimum_size.x = 150
 	panel.add_child(_class_desc)
@@ -731,13 +641,13 @@ func _build_class_picker() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 1)
 	box.add_child(pv)
-	_passive_name = _label("", 11, C_GOLD)
+	_passive_name = MenuArt.label("", 11, C_GOLD)
 	pv.add_child(_passive_name)
-	_passive_text = _label("", 8, C_TEXT)
+	_passive_text = MenuArt.label("", 8, C_TEXT)
 	_passive_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_passive_text.custom_minimum_size.x = 138
 	pv.add_child(_passive_text)
-	var starts := _label("Starts with", 8, C_DIM)
+	var starts := MenuArt.label("Starts with", 8, C_DIM)
 	panel.add_child(starts)
 	_kit_box = VBoxContainer.new()
 	_kit_box.add_theme_constant_override("separation", 2)
@@ -763,7 +673,7 @@ func _build_class_picker() -> void:
 		if not ItemDB.CLASSES[_class_id].get("locked", false):
 			Game.start_run_as(_class_id))
 	_classes.add_child(_descend)
-	_descend_label = _label("", 13, C_TEXT)
+	_descend_label = MenuArt.label("", 13, C_TEXT)
 	_descend_label.set_anchors_preset(PRESET_FULL_RECT)
 	_descend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_descend_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -815,7 +725,7 @@ func _select_class(id: String) -> void:
 		(row.bar as Control).visible = on
 		var n := row.name as Label
 		n.add_theme_font_size_override("font_size", Game.font_px(18 if on else 15))
-		n.material = _gold_mat(n) if on else null
+		n.material = MenuArt.letter_mat(n) if on else null
 		if not on:
 			n.add_theme_color_override("font_color", C_TEXT.darkened(0.15))
 		(row.off as Label).add_theme_color_override("font_color", C_TEXT if on else C_DIM)
@@ -860,14 +770,14 @@ func _select_class(id: String) -> void:
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		frame.add_child(icon)
 		row.add_child(frame)
-		var nl := _label(String(t[c.kit[slot]].name), 10, C_TEXT)
+		var nl := MenuArt.label(String(t[c.kit[slot]].name), 10, C_TEXT)
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(nl)
 		_kit_box.add_child(row)
 	var locked: bool = c.get("locked", false)
 	_descend.disabled = locked
 	_descend_label.text = "Coming next" if locked else "Descend as " + String(c.name)
-	_descend_label.material = null if locked else _gold_mat(_descend_label)
+	_descend_label.material = null if locked else MenuArt.letter_mat(_descend_label)
 
 
 ## Back (Esc, or B on a controller) closes the class picker.
@@ -905,55 +815,9 @@ func _add_shade(from: Vector2, to: Vector2, end: float, color: Color, preset: in
 	parent.add_child(r)
 
 
-func _bar_tex() -> GradientTexture2D:
-	var g := Gradient.new()
-	g.set_color(0, Color(C_BAR, 0.55))
-	g.set_color(1, Color(C_BAR, 0.0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.width = 64
-	gt.height = 4
-	return gt
-
-
-func _gold_label(text: String, size: int, at: Vector2) -> Label:
-	var l := _label(text, size, C_TEXT)
-	l.position = at
-	l.material = _gold_mat(l)
-	add_child(l)
-	return l
-
-
-## The torch-gold gradient material for a label, spread over its own width.
-func _gold_mat(l: Label) -> ShaderMaterial:
-	l.add_theme_color_override("font_color", Color.WHITE)
-	var m := ShaderMaterial.new()
-	m.shader = _gold
-	m.set_shader_parameter("width", maxf(l.get_minimum_size().x, 20.0))
-	l.resized.connect(func(): m.set_shader_parameter("width", maxf(l.size.x, 20.0)))
-	return m
-
-
-func _label(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", Game.font_px(size))
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	l.add_theme_constant_override("shadow_offset_x", 1)
-	l.add_theme_constant_override("shadow_offset_y", 1)
-	l.mouse_filter = MOUSE_FILTER_IGNORE
-	return l
-
-
-## An invisible button (the art is drawn by its children); still a Button so the controller can select it.
 func _flat_button(min_size: Vector2) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = min_size
-	b.size = min_size
+	var b := MenuArt.flat_button(min_size)
 	b.focus_mode = Control.FOCUS_NONE
-	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
-		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 	return b
 
 
