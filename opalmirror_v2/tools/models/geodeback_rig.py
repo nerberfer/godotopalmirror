@@ -69,14 +69,13 @@ def hexc(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 # Drayton, Dec 21 2026: "the color scheme should allow the legs and heads to be distinguished from the shell better": the
-# shell a step nearer black, everything alive cool slate. Of ash, plum, umber and slate, slate stood out from the shell,
-# the floor and the walls alike in the Amethyst rooms' warm pink light, which turns greys brown
-LIMB = [hexc(c) for c in ('1d2831', '3a4c59', '50687a', '6b8391', '859cab')]                    # the stones on the legs
-HIDE = [hexc(c) for c in ('0f151b', '1c2730', '2d3e4a', '415564', '577082', '728b9b', '90a7b4', 'b0c1c9')]   # neck, tail, legs
+# shell a step nearer black, everything alive plum, which he picked over slate, ash and umber from shots in an Amethyst room
+LIMB = [hexc(c) for c in ('281328', '4f2b50', '674068', '7f557e', '966f93')]                    # the stones on the legs
+HIDE = [hexc(c) for c in ('130914', '281328', '422244', '5c355d', '744873', '8b5f89', 'a1789c', 'b692ae')]   # neck, tail, legs
 CLAW = [hexc(c) for c in ('2b2629', '4e474a', '7d7274', 'aa9ea0', 'c4b8b4')]                               # claws: pale worn horn
 STONE = [hexc(c) for c in ('08070b', '121016', '1b1921', '27242e', '343039')]   # the shell: dark crack .. lit top
 CRACK = hexc('060509')
-FACE = [hexc(c) for c in ('1d2831', '344655', '4c6373', '6b8292', '899fae', 'a8bbc7')]   # the head: a shade paler
+FACE = [hexc(c) for c in ('291329', '472649', '673e68', '815580', '986f95', 'ad8aa8')]   # the head: a shade paler
 FACE_HORN = [hexc(c) for c in ('2b2629', '4a4347', '6d6366', '918589')]                 # its beak: old bone
 SKIN = [hexc(c) for c in ('0f0d13', '1b1820', '28242d', '36313c', '46404d', '5a5262')]
 HORN = [hexc(c) for c in ('3a3438', '5e5559', '857a7c', 'aa9ea0')]               # beak and toenails: ash bone
