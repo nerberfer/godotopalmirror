@@ -412,7 +412,7 @@ func elite_double_chance() -> float:
 ## health, +2% damage, a small heal and skill points for the tree (points_at).
 ## Levels only at the mirror (Drayton, Dec 14 2026): XP banks during a floor, and stepping through
 ## the mirror applies the levels it covers and opens the level-up screen on the next floor, the only
-## place skill points are spent (they can be saved). The sandbox levels at once (there's no mirror).
+## place skill points are spent, all of them (must_spend). The sandbox levels at once (there's no mirror).
 ## Shards are worth SHARD_XP and the curve is flatter than before, for about two levels a floor.
 const LEVEL_HEALTH := 4.0
 const LEVEL_DAMAGE := 1.02
@@ -454,6 +454,16 @@ func pending_levels(more: int = 0) -> int:
 func can_spend() -> bool:
 	return at_mirror or sandbox or dev_run
 
+## Points left, and something on the tree to learn with them. Every step on it costs one, so any point has a use
+## until all that can be reached is learned.
+func can_learn() -> bool:
+	return skill_points > 0 and tree != null and tree.nodes.keys().any(func(id): return tree.open(id, skills))
+
+## The level-up screen stays up until this is false (Drayton, Dec 21 2026: "not be closeable until all points are
+## spent"). Not where points can be spent any time (the sandbox, dev runs).
+func must_spend() -> bool:
+	return at_mirror and not sandbox and not dev_run and can_learn()
+
 ## Skill points reaching a level gives: one more each level (Drayton, Dec 21 2026: enough for a full movement branch and two
 ## full status branches by floor 6, about level 10: 63 points).
 func points_at(lv: int) -> int:
@@ -473,7 +483,7 @@ func _mirror_levels() -> void:
 	mirror_from = level
 	while xp >= xp_need():
 		_level_once()
-	level_screen = not sandbox and (level > mirror_from or skill_points > 0)
+	level_screen = not sandbox and (level > mirror_from or can_learn())
 
 
 const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash", "stam_max"]

@@ -51,6 +51,10 @@ func _process(_d: float) -> bool:
 			_hover(view, game.tree.clusters[game.tree.sockets[2]][-1])
 		60:
 			_save("whole")
+			game.skill_points = 0
+			hud._skill_panel.refresh()
+		63:
+			_save("spent")
 			quit()
 	return false
 

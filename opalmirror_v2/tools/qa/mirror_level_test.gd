@@ -4,7 +4,7 @@ extends SceneTree
 ##   bank:    XP picked up during a floor banks: no level, no skill point, nothing to spend
 ##   mirror:  stepping through applies the banked levels (+4 max health and +8 heal each, damage, level + 1 points); the
 ##            next floor opens paused on the level-up screen, where points can be spent
-##   save:    unspent points stay after Continue, but can't be spent until the next mirror
+##   stay:    the screen stays up (button, Esc, skills key) until every point is spent, or the tree has nothing left
 ##   final:   the last floor's mirror applies the banked XP before the victory screen
 ## Prints one PASS/FAIL line per check.
 var _f := 0
@@ -63,12 +63,34 @@ func _physics_process(_delta: float) -> bool:
 	_check("each level adds max health and heals", is_equal_approx(float(_game.stats.max_health), _max_before + 8.0)
 			and is_equal_approx(float(_game.health), 74.0), "max %.0f, health %.1f" % [_game.stats.max_health, _game.health])
 	_check("the next floor opens paused on the level-up screen", paused and hud._skill_panel.visible and _game.at_mirror
-			and hud._skill_panel.close.text == "Continue", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
+			and hud._skill_panel.close.text == "Spend all points", "paused %s, panel %s" % [paused, hud._skill_panel.visible])
 	_check("points can be spent there", _game.take_skill(_first()) == "" and _game.skill_points == 6)
-	hud._close_skills()
-	_check("Continue starts the floor", not paused and not _game.at_mirror and not _game.level_screen)
-	_check("saved points wait for the next mirror", _game.skill_points == 6
-			and _game.take_skill(_first()) == "Spend skill points at the mirror")
+	for key in ["quit", "skills"]:
+		var ev := InputEventAction.new()
+		ev.action = key
+		ev.pressed = true
+		hud._unhandled_input(ev)
+	hud._skill_panel.close.pressed.emit()
+	_check("it stays up while points are left", paused and hud._skill_panel.visible and _game.at_mirror)
+	while _game.skill_points > 1:
+		hud._on_skill_picked(_first())
+	hud._skill_panel.close.pressed.emit()
+	_check("...down to the last one", paused and hud._skill_panel.visible)
+	hud._on_skill_picked(_first())
+	_check("the button says Continue once they're spent", _game.skill_points == 0 and hud._skill_panel.close.text == "Continue")
+	hud._skill_panel.close.pressed.emit()
+	_check("Continue starts the floor", not paused and not hud._skill_panel.visible and not _game.at_mirror and not _game.level_screen)
+	_game.skill_points = 1
+	_check("no spending between mirrors, and K closes with a point left", _game.take_skill(_first()) == "Spend skill points at the mirror" and not _game.must_spend())
+	# nothing left on the tree to learn: you can leave with points over, and the next mirror doesn't stop you for them
+	var learned: Dictionary = _game.skills.duplicate()
+	for id in _game.tree.nodes:
+		_game.skills[id] = true
+	_game.at_mirror = true
+	_check("a full tree lets you leave with points over", not _game.must_spend() and not _game.can_learn())
+	_game.at_mirror = false
+	_game.skills = learned
+	_game.skill_points = 0
 	# the final mirror (Codex review, Dec 2026): the run ends there, but its banked XP still levels you before
 	# the victory screen shows and records the level
 	_game.floor_num = LevelTheme.LAST_FLOOR
