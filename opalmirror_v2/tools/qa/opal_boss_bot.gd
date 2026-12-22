@@ -6,7 +6,7 @@ extends SceneTree
 ## BOT_HOLD=1: with BOT_STAGE, the boss stays alive. BOT_KEEP=1: the player's health is refilled. BOT_STAGE=1|2: starts at that stage's health. BOT_BROKE=1: stamina is always 0
 ## while the floor is live (is it beatable for free?). BOT_AIR=1: only the floor attack's own numbers. BOT_NODASH=1.
 ## BOT_SHOTS=dir: a picture every BOT_EVERY frames (default 20; needs xvfb). BOT_FROM: s before the first.
-## BOT_ONLY=Walls,Ring: only these attacks, in this order. BOT_SIDE=9: filmed from this many m to the side of the two of you.
+## BOT_ONLY=Pillars,Ring: only these attacks, in this order. BOT_SIDE=9: filmed from this many m to the side of the two of you.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_boss_bot.gd
 var _f := 0
 var _t := 0.0
@@ -34,6 +34,15 @@ var _shot_n := 0
 var _kicks := 0
 var _wall = null
 var _cam: Camera3D = null
+
+
+var _path = null
+var _fired := {}
+var _time := 0                   # frames, and how many of them: something about to land, he is near, you swing
+var _threat := 0
+var _near := 0
+var _swing := 0
+var _shots := 0
 
 
 func _env(n: String, def: float) -> float:
@@ -139,6 +148,7 @@ func _film() -> void:
 
 
 func _stop() -> bool:
+	print("SHARE  dodging %d%%, he is within 5 m %d%%, swinging %d%%, %d pillar shots" % [100 * _threat / maxi(_time, 1), 100 * _near / maxi(_time, 1), 100 * _swing / maxi(_time, 1), _shots])
 	print("BOT  %.1f s, stuns %d, hits taken %s, best streak %d, damage by state %s" % [_t, _stuns, str(_took), _best, str(_dealt)])
 	quit(0)
 	return true
@@ -161,17 +171,35 @@ func _watch(_delta: float) -> void:
 	var eh: float = _e.health_component.health
 	if eh < _ehp:
 		_dealt[st] = snappedf(_dealt.get(st, 0.0) + _ehp - eh, 0.1)
+	var beams: Array = _boss.beams() if _boss.has_method("beams") else []
+	var soon: float = _e.strike_in
+	for n in get_nodes_in_group("EnemyShot"):
+		if n.has_method("eta"):
+			soon = minf(soon, n.eta(_p))
+	_time += 1
+	_threat += int(soon < 1.2 or st == "Floor")
+	_near += int(_e.distance_to_player() < 5.0)
+	_swing += int(_p.melee.phase != "")
+	if _log_beams(beams):
+		_shots += 1
 	_ehp = eh
 	_best = maxi(_best, int(_p.melee.streak))
 	if st == "Charge" and int(_e.state_machine.current_state._phase) == 2 and _say != "down":
 		_say = "down"
 		_stuns += 1
 		_log("STUNNED  boss at %.0f" % eh)
+	elif st == "Charge" and _say != "down" and _f % 30 == 0 and OS.get_environment("BOT_CHARGE") != "":
+		var o := ""
+		for w in _boss.pillars():
+			o += " [%.1f,%.1f]" % [w.global_position.x - _boss.middle.x, w.global_position.z - _boss.middle.z]
+		var c: Vector3 = _e.global_position - _boss.middle
+		var q: Vector3 = _p.global_position - _boss.middle
+		_log("   charge %d boss %.1f,%.1f me %.1f,%.1f %s" % [_e.state_machine.current_state._phase, c.x, c.z, q.x, q.z, o])
 	elif st != _say and not (st == "Charge" and _say == "down"):
 		_say = st
 		_done.clear()
 		_wall = null
-		_log("%s  boss at %.0f stage %d walls %d marks %s dist %.1f streak %d" % [st, eh, _boss.stage, _boss.walls().size(), str(_e.boss_marks), _e.distance_to_player(), _p.melee.streak])
+		_log("%s  boss at %.0f stage %d walls %d marks %s dist %.1f streak %d" % [st, eh, _boss.stage, _boss.pillars().size(), str(_e.boss_marks), _e.distance_to_player(), _p.melee.streak])
 	if _p.is_on_floor():
 		if _air_from >= 0.0 and _t - _air_from > 1.0:
 			_log("   %.2f s in the air, %d kicks" % [_t - _air_from, _kicks])
@@ -181,6 +209,14 @@ func _watch(_delta: float) -> void:
 		if _air_from < 0.0:
 			_air_from = _t
 		_kicks = maxi(_kicks, _p._walljumps)
+
+
+func _log_beams(beams: Array) -> bool:
+	for b in beams:
+		if b._fired >= 0.0 and not _fired.has(b.get_instance_id()):
+			_fired[b.get_instance_id()] = true
+			return true
+	return false
 
 
 func _fluff() -> bool:
@@ -230,12 +266,16 @@ func _play() -> void:
 	to.y = 0.0
 	var side := to.normalized().cross(Vector3.UP)
 	var hit := true
+	for b in _boss.beams():
+		if b._fired >= 0.0 and is_instance_valid(b.beam):
+			var due: float = b.beam.eta(_p)
+			_answer(["slide", "dash", "jump"][b.kind], due, "p%d" % b.get_instance_id(), b.beam.dir().cross(Vector3.UP) * signf(b.beam.speed))
+			hit = hit and due > 0.6
 	match String(st.name):
-		"Walls":
-			if st._inside(me) or (st._flying and (me - st._at).length() < 2.2):
-				if st._flying or st._t > st._wind - 0.3:
-					var n := Vector3(sin(st._yaw), 0, cos(st._yaw))
-					_go(n if (me - st._at).dot(n) >= 0.0 else -n)
+		"Pillars":
+			for shot in st._air + ([st._held] if st._held else []):
+				if st.inside(shot.at, me) and (shot.t >= 0.0 or st._t > st._wind - 0.3):
+					_go((me - shot.at) if (me - shot.at).slide(Vector3.UP).length() > 0.1 else side)
 					hit = false
 		"Floor":
 			_floor(st)
@@ -244,17 +284,11 @@ func _play() -> void:
 			if int(st._phase) != 2:
 				_charge(st)
 				return
-		"Ring":
-			for i in st._beams.size():
-				if st._beams[i] != null and is_instance_valid(st._beams[i]) and st._t < st._beam_at(i) + st.SWEEP:
-					var due: float = st._beams[i].eta(_p)
-					_answer(["slide", "dash", "jump"][st._kinds[i]], due, "b%d" % i, st._beams[i].dir().cross(Vector3.UP) * signf(st._beams[i].speed))
-			hit = st.strike_in > 0.5 if "strike_in" in st else _e.strike_in > 0.6
 		"Clubs":
-			if not st._over:
+			if not st._over and st._rest <= 0.0:
 				var k: String = st.plan[st._i]
 				_answer({"slam": "dash", "low": "jump", "high": "slide"}[k], _e.strike_in, "c%d" % st._i, side * _side)
-			hit = _e.strike_in > 0.6
+			hit = hit and _e.strike_in > 0.6
 	_fight(to, hit)
 
 
@@ -273,12 +307,12 @@ func _answer(move: String, due: float, key: String, way: Vector3) -> void:
 			_press(move, 0.4 if move == "slide" else 0.25)
 
 
-## Stand by a wall that has another facing it, jump just before the floor goes live, kick, kick again off the other if it needs to.
+## Stand by a pillar that has another facing it, jump just before the floor goes live, kick, kick again off the other if it needs to.
 func _floor(st) -> void:
 	var me: Vector3 = _p.global_position
 	if _wall == null or not is_instance_valid(_wall):
 		var best := 99.0
-		for w in _boss.walls():
+		for w in _boss.pillars():
 			var d: float = w.global_position.distance_to(me) + (0.0 if _has_pair(w) else 6.0)
 			if d < best:
 				best = d
@@ -288,15 +322,13 @@ func _floor(st) -> void:
 	if OS.get_environment("BOT_BROKE") != "" and _t > 0.0:
 		_p.stamina = 0.0
 	var pairs = _partner(_wall)
-	var l: Vector2 = _wall.flat_local(me)
-	var out: float = signf(l.y) if pairs == null else signf(_wall.flat_local(pairs.global_position).y)
-	var n: Vector3 = _wall.normal() * out
-	var spot: Vector3 = _wall.global_position + n * 0.95
+	var n: Vector3 = (pairs.global_position - _wall.global_position if pairs else me - _wall.global_position).slide(Vector3.UP).normalized()
+	var spot: Vector3 = _wall.global_position + n * (_wall.FLAT + 0.6)
 	var near: Vector3 = spot - me
 	near.y = 0.0
 	if _p.is_on_floor():
-		if signf(l.y) != out and absf(l.x) < 2.3:         # it is on the wrong side: round the end
-			near = _wall.global_position + _wall.global_basis.x * signf(l.x if l.x != 0.0 else 1.0) * 2.9 - me
+		if near.length() > 0.8:
+			near = _around(spot)
 		if near.length() > 0.12:
 			_go(near)
 		_look(_wall.global_position + n * 6.0 + Vector3.UP * 1.5, 0.3)
@@ -305,7 +337,7 @@ func _floor(st) -> void:
 			if not _fluff():
 				_press("jump", 0.4)
 		return
-	# in the air: the first kick on the way down, back off the same wall; the next as we fall by the other one
+	# in the air: the first kick on the way down, back off the same pillar; the next as we fall by the other one
 	var feet: float = me.y - 1.0 - _boss.middle.y
 	var left: float = st.LIVE[_boss.stage] - st._t if int(st.phase) == 1 else 0.0
 	if _p.velocity.y < -2.4 and feet < 0.75 + 0.25 * _p._walljumps and left > 0.0:
@@ -319,36 +351,49 @@ func _floor(st) -> void:
 		_go(n)
 
 
+## The way there, round the pillars and the pit's stone.
+func _around(to: Vector3) -> Vector3:
+	if _path == null:
+		_path = load("res://scripts/Enemies/opal_path.gd").new()
+		_path.setup(_p.get_world_3d(), _boss.middle, 0.42)
+	var w: Vector4 = _path.way(_p.global_position, to, _boss.pillars())
+	return Vector3(w.x, 0, w.z)
+
+
 func _partner(w):
-	for o in _boss.walls():
+	for o in _boss.pillars():
 		if o != w:
-			var l: Vector2 = w.flat_local(o.global_position)
-			if absf(l.x) < 1.2 and absf(l.y) < 5.5:
+			if absf((o.global_position - w.global_position).length() - w.APART) < 0.3 and _facing(w, o):
 				return o
 	return null
+
+
+func _facing(w, o) -> bool:
+	var spots := [[w.global_position, w.rotation.y], [o.global_position, o.rotation.y]]
+	return _e.state_machine.get_node("Pillars").paired(spots[0], spots)
 
 
 func _has_pair(w) -> bool:
 	return _partner(w) != null
 
 
-## A wall between us, and out of the line late.
+## A pillar between us, and out of the line late.
 func _charge(st) -> void:
 	var me: Vector3 = _p.global_position
 	_look(_e.global_position + Vector3.UP * 1.5)
 	if int(st._phase) == 0:
 		var best := 99.0
 		var goal := Vector3.INF
-		for w in _boss.walls():
+		for w in _boss.pillars():
 			var away: Vector3 = (w.global_position - _e.global_position).slide(Vector3.UP).normalized()
-			var s: Vector3 = w.global_position + away * 2.6
+			var s: Vector3 = w.global_position + away * 3.0
 			if (s - _boss.middle).slide(Vector3.UP).length() > 14.0:
 				continue
 			if s.distance_to(me) < best:
 				best = s.distance_to(me)
 				goal = s
 		if goal != Vector3.INF and best > 0.4:
-			_go(goal - me)
+			_go(_around(goal))
 		_done.clear()
 		return
 	if int(st._phase) == 1 and _e.strike_in < 0.3 and not _done.has("run"):
@@ -363,10 +408,7 @@ func _fight(to: Vector3, hit: bool) -> void:
 	_look(_e.global_position + Vector3.UP * 2.1)
 	var edge: float = to.length() - _e.body_radius
 	if edge > 1.7 and hit:
-		_go(to)
-		var q := PhysicsRayQueryParameters3D.create(_p.global_position, _p.global_position + to.normalized() * 1.2, 1)
-		if not _p.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			_go(to.cross(Vector3.UP))
+		_go(_around(_e.global_position))
 	elif edge < 0.9:
 		_go(-to)
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
@@ -387,10 +429,9 @@ func _fight(to: Vector3, hit: bool) -> void:
 ## Which part of the attack is on.
 func _what() -> String:
 	var st = _e.state_machine.current_state
-	if String(st.name) == "Ring":
-		for i in st._beams.size():
-			if st._t >= st._beam_at(i) and st._t < st._beam_at(i) + st.SWEEP and is_instance_valid(st._order[i]):
-				return "beam %d kind %d, wall %.1f m away, %.2f s in" % [i, st._kinds[i], st._order[i].global_position.distance_to(_p.global_position), st._t - st._beam_at(i)]
-	elif String(st.name) == "Clubs" and st._i < st.plan.size():
+	for b in _boss.beams():
+		if b._fired >= 0.0 and b._fired < b.SWEEP:
+			return "beam kind %d, pillar %.1f m away, %.2f s in" % [b.kind, b.global_position.distance_to(_p.global_position), b._fired]
+	if String(st.name) == "Clubs" and st._i < st.plan.size():
 		return st.plan[st._i]
 	return ""
