@@ -25,6 +25,11 @@ const EMBLEMS := ["queen", "eye", "mirror", "worm"]
 const SIGN_ROOMS := ["obelisk"]  # the rooms with signs on their walls (Drayton, Dec 22 2026: no others "for now")
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
+const SHELF_TOP := 6.2           # the ledge in the obelisk where its chest is (SHELF in tools/kit/sandstone_build.py)
+## The platform you jump to it from: its top, higher than a jump and pull-up from a block, and where it hangs, out from
+## the stone's face and along it: past the end of the block you kick off from, since a kick throws you straight back.
+const HIGH := Vector3(8.0, 5.5, 4.0)
+const HIGH_ROOM := 1.1           # that block lies this much further along, clear of the platform over its end
 const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
 ## A fallen arch is the top of the kit's great arch, turned about the underside of its crown, so the way through
 ## stays CROWN metres high however it lies.
@@ -454,20 +459,42 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 	var c: Vector3 = s.center
 	var w := b._wear
 	b._floor_poly(s.poly, c.y)
+	# two platforms, at the opposite corners further from the doorways. The low one is a jump up from the blocks either
+	# side; the high one is out of a jump's reach, so you kick off the stone to it, and from there jump onto the ledge
+	# where the stone's corner has gone, to the chest (Drayton, Dec 22 2026: "more reason to do the wall jumps").
+	var gap := func(k: int) -> float:
+		var least := INF
+		for d in s.doors:
+			for e: float in [0.125, 0.625]:
+				least = minf(least, absf(_dir(s, k * 0.25 + e).signed_angle_to(_flat(Vector3(d.pos) - c), Vector3.UP)))
+		return least
+	var high := 0 if gap.call(0) > gap.call(1) else 1
 	var fires: Array = []                           # between the fallen lengths, to light the carving
 	for k in 4:
-		fires.append(_dir(s, k * 0.25 + 0.125) * 5.9)
+		if k != high:                               # (none in the way of the jump to the ledge)
+			fires.append(_dir(s, k * 0.25 + 0.125) * 5.9)
 	_shell(b, s, 0.0, 9.0, 5.0, 0.0, 6.2, fires)
 	# the stone, broken off at a slant: nearly plumb, so you can kick off it
 	var turn := -float(s.angle)
-	_stone(b, "obelisk_stump", Transform3D(Basis(Vector3.UP, turn + PI / 2.0 * (w.randi() % 4)), c))
+	var to_high := _dir(s, high * 0.25 + 0.125)
+	var stand := Basis()                            # turned so its ledge, at (+x, +z) in the model, faces the high platform
+	for k in 4:
+		var way := Basis(Vector3.UP, turn + PI / 2.0 * k)
+		if (way * Vector3(1, 0, 1)).dot(to_high) > (stand * Vector3(1, 0, 1)).dot(to_high) or k == 0:
+			stand = way
+	_stone(b, "obelisk_stump", Transform3D(stand, c), SHELF_TOP)
+	b.chest_spots[b._group] = c + to_high * 1.35 + Vector3.UP * SHELF_TOP
+	b._torch(c + to_high * 0.6 + to_high.cross(Vector3.UP) * 1.35 + Vector3.UP * SHELF_TOP, to_high, 1.5, true)      # (so you see it from the floor)
 	b._claim(c, 4.6)
+	b.nospawn.append([_xz(c), 4.4])
 	b.fog_blockers.append([_xz(c), 3.2])
 	# what broke off it, one length beside each face: three pieces of the shaft and its tip
 	var fell := ["obelisk_length_a", "obelisk_length_b", "obelisk_length_a", "obelisk_tip"]
 	for k in 4:
 		var out := _dir(s, k * 0.25)
 		var at := c + out * 8.35
+		if k == high:
+			at -= _dir(s, k * 0.25 + 0.25) * HIGH_ROOM
 		b._torch(c + out * 3.0 + out.cross(Vector3.UP) * 2.3, out)      # (off the middle of the face, where you kick)
 		var piece: String = fell.pop_at(w.randi() % fell.size())
 		var yaw := turn - k * PI / 2.0 + PI / 2.0 + w.randf_range(-0.1, 0.1) + (PI if w.randf() < 0.5 else 0.0)
@@ -482,33 +509,29 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 		_pile(b, at + along * 3.6 * e + out * 0.6, 0.8)
 		_drift(b, at - along * 3.0 * e + out * 1.2, 2.3, 0.5)
 		_drift(b, at + along * 2.6 * e + out * 1.6, 1.9, 0.4)
-		if piece != "obelisk_tip" and not b.chest_spots.has(b._group):
-			b.chest_spots[b._group] = at + Vector3.UP * BLOCK_TOP
-	# two platforms at opposite corners, a jump up from the blocks either side: with them you can go all the way round
-	# over the fight. They hang on the pair of corners further from the doorways.
-	var gap := func(k: int) -> float:
-		var least := INF
-		for d in s.doors:
-			for e: float in [0.125, 0.625]:
-				least = minf(least, absf(_dir(s, k * 0.25 + e).signed_angle_to(_flat(Vector3(d.pos) - c), Vector3.UP)))
-		return least
-	var first := 0 if gap.call(0) > gap.call(1) else 1
 	s["platforms"] = []
 	s["hang_routes"] = []
-	for k: int in [first, first + 2]:
+	for k: int in [high, high + 2]:
 		var o := _dir(s, k * 0.25 + 0.125)
 		var top := c + o * 10.5 + Vector3.UP * (BLOCK_TOP + 1.2)
-		_platform(b, top, w.randf() * TAU, c.y + _vault_y(s, o * 10.5, 0.0, 9.0, 5.0))
+		if k == high:
+			top = c + _dir(s, high * 0.25) * HIGH.x + _dir(s, high * 0.25 + 0.25) * HIGH.z + Vector3.UP * HIGH.y
+		_platform(b, top, w.randf() * TAU, c.y + _vault_y(s, (top - c).slide(Vector3.UP), 0.0, 9.0, 5.0))
 		b.nospawn.append([_xz(top), 2.2])
 		s.platforms.append(top)
-		for q in 2:
-			s.hang_routes.append([c + _dir(s, (k + q) * 0.25) * 8.35 + Vector3.UP * BLOCK_TOP, 3.5, top])
+		if k != high:
+			for q in 2:
+				s.hang_routes.append([c + _dir(s, (k + q) * 0.25) * 8.35 + Vector3.UP * BLOCK_TOP, 3.5, top])
+	# (tests: the blocks either side of the high platform, the platform, the ledge)
+	s["climb"] = [c + _dir(s, high * 0.25) * 8.35 - _dir(s, high * 0.25 + 0.25) * HIGH_ROOM + Vector3.UP * BLOCK_TOP, c + _dir(s, high * 0.25 + 0.25) * 8.35 + Vector3.UP * BLOCK_TOP,
+			s.platforms[0], c + to_high * 2.6 + Vector3.UP * SHELF_TOP]
 	for k in (s.poly as PackedVector2Array).size():
 		_wall_column(b, s, k, 0.0, 9.0, true)
 
 
 ## A carved stone in the dark rock the obelisk was cut from.
-static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
+## `shelf`: how high a ledge cut into it lies, 0 for none.
+static func _stone(b: RuinBuilder, piece: String, xf: Transform3D, shelf: float = 0.0) -> void:
 	b._kit_of(piece, xf, "MONOLITH")
 	var faces: PackedVector3Array = b._faces[piece]
 	# what you stand on and kick off: its outermost corners, a slab of it at a time, so its broken ends are where they look
@@ -516,10 +539,14 @@ static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
 	for v in faces:
 		box = box.expand(v)
 	var ax := box.get_longest_axis_index()
-	var n := ceili(box.size[ax] / 1.3)
-	for k in n:
-		var lo := box.position[ax] + box.size[ax] * k / n - 0.12
-		var hi := box.position[ax] + box.size[ax] * (k + 1) / n + 0.12
+	var spans: Array = []                           # [from, to] along it
+	for part: Array in ([[box.position[ax], shelf], [shelf + 0.25, box.end[ax]]] if shelf > 0.0 else [[box.position[ax], box.end[ax]]]):
+		var n := ceili((part[1] - part[0]) / 1.3)
+		for k in n:
+			spans.append([lerpf(part[0], part[1], float(k) / n), lerpf(part[0], part[1], float(k + 1) / n)])
+	for span: Array in spans:
+		var lo: float = span[0] - (0.0 if span[0] == shelf + 0.25 else 0.12)       # (what stands over a ledge starts clear of it)
+		var hi: float = span[1] + 0.12
 		var slab := PackedVector3Array()
 		for v in faces:
 			if v[ax] > lo and v[ax] < hi:
