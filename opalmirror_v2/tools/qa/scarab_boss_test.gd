@@ -10,6 +10,8 @@ extends SceneTree
 ##   QA_BOT=encore   starts at 45% of its health (runs of 4, rallies of 4) and jumps on the beat out of a finisher, so one string lasts the rally
 ##   QA_BOT=rally    only the sun ball, one after another, and how each flight of it moved: its speed must not lurch, stall or turn round whatever
 ##                   you do. QA_ERR=0.1 clicks up to that many s off the beat, QA_MOVE=strafe|close|away walks while it does
+##   QA_BOT=naive    looks at the boss, walks up to it and clicks away, and knows nothing about the ball: does it hit one by accident?
+##   QA_HEALTH=600    other health (kill, plain: how long the fight gets)
 ##   QA_HEAD=maul    another weapon head      QA_CLASS=guardian   another class     QA_LOG=1  every change of phase
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir, from the bot's eyes (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the phase in the file name; QA_SEED=n the same floor and passes again; QA_STATE=SunBall starts with that
@@ -114,6 +116,9 @@ func _physics_process(delta: float) -> bool:
 		if _e == null:
 			_check(false, "the boss spawned")
 			return _end()
+		if OS.get_environment("QA_HEALTH") != "":
+			var full := float(OS.get_environment("QA_HEALTH"))
+			_e.health_component.set_max(full, full)
 		if not _bot in ["kill", "plain"]:
 			_e.health_component.set_max(1.0e5, 1.0e5)
 		if _bot == "encore":
@@ -187,6 +192,8 @@ func _watch(_delta: float) -> void:
 			_down.append(ab.down)
 			_seen["exposed"] = _e.exposed()
 			_seen["carry"] = _m.counter_ready() or _m.phase != ""
+		if st == "SunBall" and ab.hits > 0:
+			_seen["struck"] = true
 		if st == "SunBall" and ab.phase == 8:
 			_seen["lost"] = _seen.get("lost", 0) + 1
 		if not (now.begins_with("SunPass:1") and _was.begins_with("SunPass:0")):
@@ -251,6 +258,13 @@ var _err := 0.0
 func _play() -> void:
 	var st := _state()
 	var ab = _e.state_machine.current_state
+	if _bot == "naive" and st == "SunBall" and ab.phase in [3, 4]:
+		_look(_e.center())
+		if _f % 24 == 0:
+			_m.press()
+		if _e.distance_to_player() > 2.6 and _m.phase == "":
+			_tap("forward", 2)
+		return
 	if _bot == "rally" and st == "SunBall":
 		match OS.get_environment("QA_MOVE"):
 			"strafe":
@@ -371,6 +385,9 @@ func _finish() -> bool:
 	elif _bot == "encore":
 		_check(_need.size() >= 1 and _need[0] == 4 and _runs[0] == 4, "at 45% it flies runs of 4 and asks for 4 strikes")
 		_check(_down.size() >= 1 and _down.max() > 4.5, "an Encore carries one string through the rally, and it stays down longer (%s)" % [_down])
+	elif _bot == "naive":
+		# (it only hits a ball by luck, so this is a number to look at and not a check)
+		print("balls that got hit back by someone who only goes for the boss: %s" % _seen.get("struck", false))
 	elif _bot in ["kill", "plain"]:
 		_check(_bot == "kill" or _counter_hits == 0, "no counter was used")
 		_check(_e == null or not is_instance_valid(_e) or _e.is_dead, "it can be killed (%.0f s)" % _t)

@@ -7,6 +7,7 @@ class_name SunBall
 ##         or breaks, whatever you do. (It used to slow down and speed up to meet your swing, which crawled to 1 m/s in front of you:
 ##         "the ball part behaves really strangely", Drayton, Dec 22 2026. AbSunBall times the shove instead.) It follows your steps
 ##         until LOCK m from you, then flies straight: dash or slide out of it. It breaks on whatever is behind you.
+##         While it can be struck its outline is gold, as an Exposed enemy's.
 ##   OUT   on its way to the beetle, untouchable, glowing hotter each time (`arrived`)
 ## A shot from a gun or a hook counts as a strike like any other hit.
 
@@ -22,6 +23,7 @@ const SAND := Color(0.95, 0.71, 0.38)
 const EMBER := Color(1.0, 0.55, 0.16)
 const LOCK := 1.7                 # m from you it stops following you
 const TOUCH := RADIUS + 0.4       # its middle this near you: it hits
+const HOT := Color(1.0, 0.77, 0.32)   # its outline while you can hit it: the gold of anything Exposed (BossBar.C_EXPOSED)
 const HOP := 0.45                 # how high it bounces on the way
 const RISE := 1.1                 # its middle over the floor as it reaches you
 
@@ -45,6 +47,7 @@ var _past_t := 0.0
 var _trail := 0.0
 var _r := 0.1
 var _gone := false
+var _hot_line: ShaderMaterial
 
 
 func _ready() -> void:
@@ -150,6 +153,19 @@ func come(speed: float) -> void:
 	player.add_collision_exception_with(self)
 	add_to_group("Enemy")
 	strike_in = _left
+	_line(true)
+
+
+## Gold outline while you can hit it, the usual black one else.
+func _line(hot: bool) -> void:
+	var o := _body.get_node_or_null(Outline.NODE_NAME) as MeshInstance3D
+	if o == null:
+		return
+	if _hot_line == null:
+		_hot_line = (o.material_override as ShaderMaterial).duplicate()
+		_hot_line.set_shader_parameter("line_color", HOT)
+		_hot_line.set_shader_parameter("width_px", 2.0)
+	o.material_override = _hot_line if hot else Outline._mat(Color.BLACK)
 
 
 ## Struck: off to the beetle.
@@ -163,6 +179,7 @@ func leave(goal: Vector3, time: float) -> void:
 
 
 func _quiet() -> void:
+	_line(false)
 	collision_layer = 0
 	strike_in = 99.0
 	remove_from_group("Enemy")
