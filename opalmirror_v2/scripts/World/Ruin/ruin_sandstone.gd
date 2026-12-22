@@ -14,7 +14,7 @@ const SLOPE := 6.4
 const FLIGHT := 6.0
 const LOW := 1.5                 # a way through you slide or crouch (you stand 2.3 m, and are 1.3 m low)
 const BOWL_FOOT := 7.3
-const ISLAND := 0.42             # the island's outline, as a share of the room's
+const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
 const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
 ## A fallen arch is the top of the kit's great arch, turned about the underside of its crown, so the way through
@@ -38,21 +38,88 @@ static func build(b: RuinBuilder, s: Dictionary) -> void:
 # ---------------- the rooms ----------------
 
 static func _dune_bowl(b: RuinBuilder, s: Dictionary) -> void:
+	const N := 84
 	var c: Vector3 = s.center
-	var poly: PackedVector2Array = s.poly
 	var up: float = s.door_up
-	var foot := _ring(s, BOWL_FOOT)
-	var lip := _ring(s, BOWL_FOOT + SLOPE)
+	var w := b._wear
+	var doors: Array = s.doors.map(func(d): return atan2(d.pos.z - c.z, d.pos.x - c.x))
+	var head := _free_angle(b, doors)              # where the giant's mouth is, far from every doorway
+	var spine := Vector3(cos(head), 0, sin(head))
+	_shell(b, s, up, 6.0, 4.5, 0.0, 7.4, [spine * 6.0, spine * -5.0])
+	# the slope: a smooth way down in front of every doorway, wind-blown dunes between them
+	var wind := FastNoiseLite.new()
+	wind.seed = w.randi()
+	wind.frequency = 0.16
+	var rings: Array = []                          # of points, the foot first
+	for r: float in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.15]:
+		var ring := PackedVector3Array()
+		for k in N:
+			var a := TAU * k / N
+			var o := Vector3(cos(a), 0, sin(a))
+			var calm := smoothstep(0.12, 0.4, _angle_gap(a, doors))
+			var p := c + o * (BOWL_FOOT + SLOPE * r)
+			var dune := wind.get_noise_2d(p.x * 1.6, p.z * 1.6) * 1.15 * calm * sin(clampf(r, 0.0, 1.0) * PI)
+			var brink := wind.get_noise_2d(p.x + 90.0, p.z) * 1.3 * calm * (1.0 if r > 0.5 and r < 1.1 else 0.0)
+			ring.append(p + o * brink + Vector3.UP * (minf(r, 1.0) * up + dune))
+		rings.append(ring)
+	var edge := PackedVector3Array()
+	var foot := PackedVector2Array()
+	for k in N:
+		var a := TAU * k / N
+		edge.append(c + Vector3(cos(a), 0, sin(a)) * (_reach(s.poly, _xz(c), Vector2.from_angle(a)) + 0.05) + Vector3.UP * up)
+		foot.append(_xz(rings[0][k]))
+	rings.append(edge)
 	b._floor_poly(foot, c.y)
-	var sky := c + Vector3.UP * 50.0
-	for k in poly.size():
-		var j := (k + 1) % poly.size()
-		_face(b, _v(foot[k], c.y), _v(foot[j], c.y), _v(lip[j], c.y + up), _v(lip[k], c.y + up), sky)
-		_face(b, _v(lip[k], c.y + up), _v(lip[j], c.y + up), _v(poly[j], c.y + up), _v(poly[k], c.y + up), sky)
-	_shell(b, s, up, 6.0, 4.5)
-	for k in poly.size():
+	_sheet(b, rings)
+	_colossus(b, s, doors, head)
+	for k in (s.poly as PackedVector2Array).size():
 		if k % 2 == 0:
 			_wall_column(b, s, k, up, 6.0, true)
+
+
+## What's left of a giant burrower that died here: its mouth against the wall, as far from the doorways as it can
+## be, and the rings of its body curving up out of the slopes on both sides and in over the fight.
+static func _colossus(b: RuinBuilder, s: Dictionary, doors: Array, a: float) -> void:
+	var c: Vector3 = s.center
+	var w := b._wear
+	var up: float = s.door_up
+	var u := Vector3(cos(a), 0, sin(a))
+	var v := u.cross(Vector3.UP)
+	var at := c + u * (_reach(s.poly, _xz(c), _xz(u)) - 2.3) + Vector3.UP * up
+	var look := (-u).rotated(Vector3.UP, w.randf_range(-0.15, 0.15))
+	_bone(b, "colossus_maw", Transform3D(Basis(look, Vector3.UP, look.cross(Vector3.UP)), at))
+	b._claim(at, 3.6)
+	b.nospawn.append([_xz(at), 4.5])
+	b.chest_spots[b._group] = at + look * 0.3       # (in its mouth)
+	_drift(b, at + v * 3.1 - u * 0.2, 1.7, 0.6)
+	_drift(b, at - v * 3.1 - u * 0.2, 1.7, 0.6)
+	for k in 5:
+		for sd: float in [-1.0, 1.0]:
+			var along := 6.6 - k * 3.7 + w.randf_range(-0.35, 0.35)
+			var out := v * sd
+			# its feet stand on the slope, 10 m from the middle, closing in toward the tail
+			var foot := c + u * along + out * sqrt(maxf(10.4 * 10.4 - along * along, 16.0)) * (1.0 if k < 4 else 0.85)
+			var clear := true
+			for d: float in doors:                  # (not in the way of anyone sliding in)
+				var line := Vector3(cos(d), 0, sin(d))
+				clear = clear and ((foot - c).dot(line) < 0.0 or absf((foot - c).cross(line).y) > 1.9)
+			if not clear:
+				continue
+			var r := _xz(foot - c).length()
+			foot.y = c.y + clampf((r - BOWL_FOOT) / SLOPE, 0.0, 1.0) * up
+			var whole := w.randf() < 0.6
+			var piece := "colossus_rib_" + ("a" if whole else "bc"[w.randi() % 2])
+			var inward := (-out + u * w.randf_range(-0.12, 0.12)).normalized()
+			var turn := Basis(inward, Vector3.UP, inward.cross(Vector3.UP)) * Basis(Vector3.RIGHT, w.randf_range(-0.12, 0.12))
+			_bone(b, piece, Transform3D(turn * Basis.from_scale(Vector3.ONE * (1.0 - k * 0.07)), foot))
+			_drift(b, foot, 1.5, 0.4, (Vector3.UP * SLOPE - (foot - c).slide(Vector3.UP).normalized() * up).normalized() if r < BOWL_FOOT + SLOPE else Vector3.UP)
+			b._claim(foot, 1.0)
+			b.fog_blockers.append([_xz(foot), 0.6])
+
+
+static func _bone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
+	b._kit_of(piece, xf, "BONE")
+	_solid(b, piece, xf)
 
 
 static func _fallen_arches(b: RuinBuilder, s: Dictionary) -> void:
@@ -90,17 +157,32 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 	var poly: PackedVector2Array = s.poly
 	b._floor_poly(poly, low)
 	_shell(b, s, 0.0, 6.0, 4.5, low - c.y)
-	var isle := PackedVector2Array()
-	for v in poly:
-		isle.append(_xz(c) + (v - _xz(c)) * ISLAND)
+	var isle := PackedVector2Array()               # round, a little uneven
+	var lean := b._wear.randf() * TAU
+	for k in 26:
+		var a := TAU * k / 26.0
+		isle.append(_xz(c) + Vector2.from_angle(a) * (ISLAND + 0.22 * sin(a * 2.0 + lean) + 0.12 * sin(a * 5.0 - lean)))
 	_block(b, isle, low, c.y)
+	_dress(b, isle, low, c.y)
+	for ring: Vector2 in [Vector2(2.2, 0.8), Vector2(4.6, 0.7)]:       # worn paving let into its top
+		var many := roundi(TAU * ring.x / 1.05)
+		for k in many:
+			if b._wear.randf() < 0.16:
+				continue
+			var a := lean + TAU * k / many
+			var o := Vector3(cos(a), 0, sin(a))
+			var turn := Basis(o.cross(Vector3.UP), Vector3.UP, -o) * Basis(Vector3.UP, b._wear.randf_range(-0.05, 0.05))
+			RuinBlocks.block(b._s("block"), Transform3D(turn, c + o * ring.x + Vector3.DOWN * b._wear.randf_range(0.05, 0.09)), Vector3(TAU * ring.x / many - 0.05, 0.2, ring.y))
 	var stairs: Array = []                         # points along the ledges' stairs so far
 	var taken: Array = []                          # directions already used round the room
 	for d in s.doors:
 		var n: Vector3 = d.normal
 		var t := n.cross(Vector3.UP)
 		taken.append(atan2(d.pos.z - c.z, d.pos.x - c.x))
-		_clip_block(b, poly, [d.pos - t * 4.0, d.pos + t * 4.0, d.pos + t * 4.0 - n * LEDGE, d.pos - t * 4.0 - n * LEDGE], low, c.y)
+		var ledge := PackedVector2Array([_xz(d.pos - t * 4.3 + n * 0.5), _xz(d.pos + t * 4.3 + n * 0.5)])     # a round-fronted landing
+		for k in 11:
+			var a := PI * k / 10.0
+			ledge.append(_xz(d.pos + t * 4.3 * signf(cos(a)) * pow(absf(cos(a)), 0.75) - n * LEDGE * pow(sin(a), 0.6)))
 		# a stair out of the moat along the ledge's front, where its foot has the most room (2.6 m wide: enemies
 		# can't find their way up a 2 m one)
 		var front: Vector3 = d.pos - n * (LEDGE + 1.3)
@@ -124,8 +206,11 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 					down = t * sd
 		b.nospawn.append([_xz(d.pos - n * 2.5), 5.0])
 		if s.doors.any(func(o): return o != d and s.doors.find(o) < s.doors.find(d) and d.pos.distance_to(o.pos) < 7.6):
+			_ledge(b, poly, ledge, low, c.y)
 			continue                                # (one ledge with the doorway beside it: its stair does for both)
-		_clip_block(b, poly, [top - t - n * 1.3, top + t - n * 1.3, top + t + n * 1.3, top - t + n * 1.3], low, c.y)
+		var head := PackedVector2Array([_xz(top - t - n * 1.3), _xz(top + t - n * 1.3), _xz(top + t + n * 2.8), _xz(top - t + n * 2.8)])
+		var joined := Geometry2D.merge_polygons(ledge, head)
+		_ledge(b, poly, joined[0] if joined.size() == 1 else ledge, low, c.y)
 		_stair(b, Vector3(top.x, low, top.z) + down, down, 2.6)
 		for k in 5:
 			b._claim(top + down * k * 1.7, 1.6)
@@ -149,12 +234,29 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 		taken.append(a)
 		var o := Vector3(cos(a), 0, sin(a))
 		var p := c + o * (_reach(isle, _xz(c), _xz(o)) + 4.3)
-		var box := RuinBlocks.slab(b._s("block"), p, Vector3(2.8, float(s.moat) + 0.3, 2.8), c.y, b._wear.randf_range(-0.3, 0.3) - a)
-		b._bodies.append(box)
+		_carved_pier(b, Vector3(p.x, low, p.z), b._wear.randf_range(-0.3, 0.3) - a)
 		b._claim(p, 2.0)
 		b.nospawn.append([_xz(p), 2.6])
 		if k == 0:
 			b.chest_spots[b._group] = p            # (worth the hop)
+	# what fell into the moat, and columns standing out of the island's side
+	for k in 5:
+		var o := Vector3.RIGHT.rotated(Vector3.UP, b._wear.randf() * TAU)
+		var p := Vector3(c.x, low, c.z) + o * b._wear.randf_range(ISLAND + 2.2, ISLAND + 5.5)
+		if b._spot(p, 1.4) and _wall_dist(poly, p) > 1.4:
+			_pile(b, p, b._wear.randf_range(0.7, 1.1))
+			_drift(b, p, 1.9, 0.3)
+	for k in 9:
+		var a := lean + TAU * k / 9.0
+		var o := Vector3(cos(a), 0, sin(a))
+		var p := Vector3(c.x, low, c.z) + o * (_reach(isle, _xz(c), _xz(o)) - 0.1)
+		if not b._occupied(p + o * 0.8, 0.5):
+			b._pillar("column", p, float(s.moat) - 0.32, false, -a)
+		var a2 := a + TAU / 18.0
+		var o2 := Vector3(cos(a2), 0, sin(a2))
+		var p2 := Vector3(c.x, low, c.z) + o2 * _reach(isle, _xz(c), _xz(o2))
+		if k % 2 == 0 and not b._occupied(p2 + o2 * 0.8, 0.5):
+			b._torch(p2, o2, 1.7)
 	for k in poly.size():
 		if k % 2 == 0:
 			_wall_column(b, s, k, float(low - c.y), 6.0, true)
@@ -164,52 +266,155 @@ static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
 	var c: Vector3 = s.center
 	var w := b._wear
 	b._floor_poly(s.poly, c.y)
-	_shell(b, s, 0.0, 9.0, 5.0, 0.0, 10.5)
-	# the stone: plumb so you can kick off it, broken off at a slant
+	var fires: Array = []                           # between the fallen lengths, to light the carving
+	for k in 4:
+		fires.append(_dir(s, k * 0.25 + 0.125) * 8.0)
+	_shell(b, s, 0.0, 9.0, 5.0, 0.0, 6.2, fires)
+	# the stone, broken off at a slant: nearly plumb, so you can kick off it
 	var turn := -float(s.angle)
-	b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(Basis(Vector3.UP, turn), c + Vector3.UP * 4.1), Vector3(6.0, 8.8, 6.0)))
-	b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, 0.2), c + Vector3.UP * 8.3), Vector3(4.6, 1.6, 4.4)))
+	_stone(b, "obelisk_stump", Transform3D(Basis(Vector3.UP, turn + PI / 2.0 * (w.randi() % 4)), c))
 	b._claim(c, 4.6)
 	b.fog_blockers.append([_xz(c), 3.2])
-	# what broke off it, one length beside each face
+	# what broke off it, one length beside each face: three pieces of the shaft and its tip
+	var fell := ["obelisk_length_a", "obelisk_length_b", "obelisk_length_a", "obelisk_tip"]
 	for k in 4:
 		var out := _dir(s, k * 0.25)
-		var at := c + out * 8.0
+		var at := c + out * 8.35
 		b._torch(c + out * 3.0 + out.cross(Vector3.UP) * 2.3, out)      # (off the middle of the face, where you kick)
-		var yaw := turn - k * PI / 2.0 + PI / 2.0 + w.randf_range(-0.05, 0.05)
-		b._bodies.append(RuinBlocks.slab(b._s("block"), at, Vector3(6.0, BLOCK_TOP + 0.4, 2.4), c.y + BLOCK_TOP, yaw))
+		var piece: String = fell.pop_at(w.randi() % fell.size())
+		var yaw := turn - k * PI / 2.0 + PI / 2.0 + w.randf_range(-0.1, 0.1) + (PI if w.randf() < 0.5 else 0.0)
+		var lie := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, w.randf_range(-0.05, 0.05)) \
+				* Basis(Vector3.BACK, -0.07 if piece == "obelisk_tip" else w.randf_range(-0.05, 0.05))
+		_stone(b, piece, Transform3D(lie, at + Vector3.UP * BLOCK_TOP))
 		var along := out.cross(Vector3.UP)
 		for q in 5:
-			b._claim(at + along * (q - 2) * 1.4, 1.5)
-		_pile(b, at + along * (3.4 if w.randf() < 0.5 else -3.4) + out * 0.6, 0.8)
-		if k == 0:
+			b._claim(at + along * (q - 2) * 1.4, 1.7)
+		b.nospawn.append([_xz(at), 3.4])
+		var e := 1.0 if w.randf() < 0.5 else -1.0
+		_pile(b, at + along * 3.6 * e + out * 0.6, 0.8)
+		_drift(b, at - along * 3.0 * e + out * 1.2, 2.3, 0.5)
+		_drift(b, at + along * 2.6 * e + out * 1.6, 1.9, 0.4)
+		if piece != "obelisk_tip" and not b.chest_spots.has(b._group):
 			b.chest_spots[b._group] = at + Vector3.UP * BLOCK_TOP
 	for k in (s.poly as PackedVector2Array).size():
 		_wall_column(b, s, k, 0.0, 9.0, true)
+
+
+## A carved stone in the dark rock the obelisk was cut from.
+static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
+	b._kit_of(piece, xf, "MONOLITH")
+	var faces: PackedVector3Array = b._faces[piece]
+	var points := {}                                # its outermost corners are enough to stand on and kick off
+	for i in 160:
+		var y := 1.0 - 2.0 * (i + 0.5) / 160.0
+		var dir := Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
+		var best := faces[0]
+		for v in faces:
+			if v.dot(dir) > best.dot(dir):
+				best = v
+		points[best.snapped(Vector3.ONE * 0.01)] = true
+	var sh := ConvexPolygonShape3D.new()
+	sh.points = PackedVector3Array(points.keys())
+	b._bodies.append([sh, xf, piece])
 
 
 static func _crossing(b: RuinBuilder, s: Dictionary) -> void:
 	const HALF_W := 2.2
 	var c: Vector3 = s.center
 	b._floor_poly(s.poly, c.y)
-	_shell(b, s, 0.0, 7.0, 5.0)
+	_shell(b, s, 0.0, 7.0, 5.0, 0.0, 6.2, [_dir(s, 0.25) * 6.5, _dir(s, 0.75) * 6.5])      # (either side of the bridge)
 	for turn in 2:
 		var o := _dir(s, turn * 0.5)
 		var x := o.cross(Vector3.UP)
-		var side := Basis(x, Vector3.UP, x.cross(Vector3.UP))
-		for part in [[3.5, 4.3, 0.0, LOW], [7.7, 8.5, 0.0, LOW], [3.5, 8.5, LOW, RISE]]:      # two legs and the deck
-			var size := Vector3(HALF_W * 2.0, float(part[3]) - float(part[2]), float(part[1]) - float(part[0]))
-			b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(side, c + o * (float(part[0]) + float(part[1])) * 0.5 + Vector3.UP * (float(part[2]) + float(part[3])) * 0.5), size))
-		_stair(b, c + o * 8.5, o, HALF_W * 2.0)
+		_half_bridge(b, c, o, x, HALF_W)
+		_stair(b, c + o * 8.5, o, HALF_W * 2.0, true)
 		for k in 7:
 			b._claim(c + o * (3.5 + k * 1.8), 2.6)
 		b.nospawn.append([_xz(c + o * 6.0), 3.4])
 		b.nospawn.append([_xz(c + o * 11.5), 3.6])
-		_pile(b, c + o * 2.9 + x * 1.6, 0.6)
+		_pile(b, c + o * 2.9 + x * 1.7, 0.7)
+		_drift(b, c + o * 3.6 - x * 2.3, 1.6, 0.35)
+		_drift(b, c + o * 8.4 + x * 2.7, 1.8, 0.4)
+		_drift(b, c + o * 8.6 - x * 2.7, 1.5, 0.35)
 		for sd: float in [-1.0, 1.0]:                                  # by the way through under it
-			b._torch(c + o * 8.1 + x * sd * HALF_W, x * sd, 2.2)
+			b._torch(c + o * 8.3 + x * sd * HALF_W, x * sd, 2.2)
 	for k in (s.poly as PackedVector2Array).size():
 		_wall_column(b, s, k, 0.0, 7.0, true)
+
+
+## Half of a broken stone bridge, from its stair (8.5 m from the middle) to where it gave way (about 3.5 m): one low
+## arch you slide through, its ring of stones, a moulding and railings along the deck, and a ragged end.
+static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw: float) -> void:
+	const MID := 6.0
+	const OPEN := 1.95                             # half the arch's opening
+	const SPRING := 0.9
+	const CROWN_Y := 1.85                          # (you stand 2.3 m)
+	const RING := 0.42
+	var w := b._wear
+	var side := Basis(x, Vector3.UP, x.cross(Vector3.UP))        # across, up, and in toward the middle
+	var at := func(u: float, y: float, v: float) -> Vector3: return c + o * u + Vector3.UP * y + x * v
+	var rad := (OPEN * OPEN + (CROWN_Y - SPRING) * (CROWN_Y - SPRING)) / (2.0 * (CROWN_Y - SPRING))
+	var cy := CROWN_Y - rad
+	var half := asin(OPEN / rad)
+	# the arch's stones, right through from one side to the other, a little proud of the walls
+	for k in 9:
+		var a := -half + (k + 0.5) * 2.0 * half / 9.0
+		var turn := side * Basis(Vector3.RIGHT, -a)
+		var mid: Vector3 = at.call(MID + sin(a) * (rad + RING * 0.5), cy + cos(a) * (rad + RING * 0.5), 0.0)
+		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(turn, mid), Vector3(hw * 2.0 + w.randf_range(0.1, 0.22), RING, 2.0 * rad * half / 9.0 * 1.1)))
+	# both walls, from the stair to the break, with the arch cut out of them
+	var ragged := [[0.0, 3.55], [0.55, 3.4], [0.6, 3.75], [1.25, 3.65], [1.3, 3.3], [1.9, 3.45], [1.95, 3.8], [2.45, 3.6], [2.5, 3.35], [RISE, 3.5]]
+	var ends: Array = []
+	for sd: float in [-1.0, 1.0]:
+		var end := PackedVector2Array()
+		for e in ragged:
+			end.append(Vector2(float(e[1]) + w.randf_range(-0.18, 0.18), e[0]))
+		ends.append(end)
+		var face := PackedVector2Array([Vector2(8.5, RISE), Vector2(8.5, 0), Vector2(MID + OPEN, 0)])
+		for k in 13:
+			var a := half - k * half / 6.0
+			face.append(Vector2(MID + sin(a) * rad, cy + cos(a) * rad))
+		face.append(Vector2(MID - OPEN, 0))
+		face.append_array(end)
+		var idx := Geometry2D.triangulate_polygon(face)
+		for k in range(0, idx.size(), 3):
+			var p := face[idx[k]]
+			var q := face[idx[k + 1]]
+			var r := face[idx[k + 2]]
+			RuinBuilder.tri_toward(b._s("wall"), at.call(p.x, p.y, sd * hw), at.call(q.x, q.y, sd * hw), at.call(r.x, r.y, sd * hw), at.call(MID, 1.0, sd * 50.0))
+		for u: float in [MID - OPEN, MID + OPEN]:         # the opening's upright sides
+			RuinBuilder.quad_out(b._s("wall"), at.call(u, 0, 0), at.call(u, 0, sd * hw), at.call(u, SPRING, sd * hw), at.call(u, SPRING, 0), at.call(u + signf(u - MID), 0.5, 0))
+	var toward: Vector3 = at.call(-50.0, 1.5, 0)
+	for k in ragged.size() - 1:
+		var l0: Vector2 = ends[0][k]
+		var l1: Vector2 = ends[0][k + 1]
+		var r0: Vector2 = ends[1][k]
+		var r1: Vector2 = ends[1][k + 1]
+		RuinBuilder.tri_toward(b._s("wall"), at.call(l0.x, l0.y, -hw), at.call(r0.x, r0.y, hw), at.call(r1.x, r1.y, hw), toward)
+		RuinBuilder.tri_toward(b._s("wall"), at.call(l0.x, l0.y, -hw), at.call(r1.x, r1.y, hw), at.call(l1.x, l1.y, -hw), toward)
+	_face(b, at.call(8.5, RISE, -hw), at.call(8.5, RISE, hw), at.call(ends[1][-1].x, RISE, hw), at.call(ends[0][-1].x, RISE, -hw), c + Vector3.UP * 50.0)
+	# stones still hanging out of the break
+	for y: float in [0.3, 0.95, 1.6, 2.2, 2.78]:
+		for k in 3:
+			if w.randf() < 0.75:
+				var size := Vector3(w.randf_range(0.7, 1.3), w.randf_range(0.32, 0.46), w.randf_range(0.7, 1.1))
+				var put: Vector3 = at.call(3.75 - w.randf_range(0.0, 0.35), minf(y, RISE - size.y * 0.5 - 0.02), (k - 1) * 1.4 + w.randf_range(-0.2, 0.2))
+				b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(side * Basis(Vector3.UP, w.randf_range(-0.15, 0.15)) * Basis(Vector3.BACK, w.randf_range(-0.05, 0.05)), put), size))
+	# what you walk on and bump into behind the drawn stone
+	for part in [[3.5, MID - OPEN, 0.0, SPRING], [MID + OPEN, 8.5, 0.0, SPRING], [3.5, MID - OPEN + 0.35, SPRING, 2.2], [MID + OPEN - 0.35, 8.5, SPRING, 2.2], [3.5, 8.5, 2.2, RISE]]:
+		var box := BoxShape3D.new()
+		box.size = Vector3(hw * 2.0, float(part[3]) - float(part[2]), float(part[1]) - float(part[0]))
+		b._bodies.append([box, Transform3D(side, at.call((float(part[0]) + float(part[1])) * 0.5, (float(part[2]) + float(part[3])) * 0.5, 0.0))])
+	for sd: float in [-1.0, 1.0]:
+		var u := 8.4
+		while u > 4.2:                                # a moulding under the deck's edge
+			var run := w.randf_range(0.8, 1.25)
+			if w.randf() < 0.9:
+				RuinBlocks.block(b._s("block"), Transform3D(side * Basis(Vector3.UP, w.randf_range(-0.02, 0.02)), at.call(u - run * 0.5, 2.62, sd * (hw + 0.02))), Vector3(0.36, 0.24, run - 0.03))
+			u -= run
+		b._kit("balustrade", Transform3D(Basis(o, Vector3.UP, o.cross(Vector3.UP)), at.call(7.4, RISE, sd * (hw - 0.24))))
+		if w.randf() < 0.5:
+			b._kit("balustrade", Transform3D(Basis(o, Vector3.UP, o.cross(Vector3.UP)), at.call(5.4, RISE, sd * (hw - 0.24))))
 
 
 # ---------------- fallen arches ----------------
@@ -271,13 +476,7 @@ static func _fallen_arch(b: RuinBuilder, mid: Vector3, along: Vector3, scale: fl
 	var size := Vector3(scale, scale, minf(scale, 1.25))
 	var at := mid + Vector3.UP * w.randf_range(CROWN.x, CROWN.y) - turn * Vector3(0, ARCH_SPRING * scale, 0)
 	b._kit("great_arch", Transform3D(turn * Basis.from_scale(size), at), "none")
-	var faces := PackedVector3Array()              # (a stretched collision shape misbehaves: stretch its points)
-	for v: Vector3 in b._faces["great_arch"]:
-		faces.append(v * size)
-	var sh := ConcavePolygonShape3D.new()
-	sh.set_faces(faces)
-	sh.backface_collision = true
-	b._bodies.append([sh, Transform3D(turn, at), "great_arch"])
+	_solid(b, "great_arch", Transform3D(turn * Basis.from_scale(size), at))
 	var reach := 3.4 * scale
 	b._cluster += 1                                # (all one fall)
 	for e: float in [-1.0, 1.0]:
@@ -307,14 +506,15 @@ static func _pile(b: RuinBuilder, at: Vector3, r: float, own := true) -> void:
 		p.y += (0.45 * r if i == n + 1 else -0.12) if inner else w.randf_range(-0.2, -0.05)
 		var lie := Basis(Vector3.UP, w.randf() * TAU) * Basis(Vector3.RIGHT, w.randf_range(-0.35, 0.35)) * Basis(Vector3.BACK, w.randf_range(-0.3, 0.3))
 		b._debris(piece, Transform3D(lie * Basis.from_scale(Vector3.ONE * size), p), true)
-	b._claim(at, r * 1.1)
+	b._claim(at, r * 1.1 + 0.4)                    # (its outer stones lie half over the edge)
 
 
 # ---------------- shared pieces ----------------
 
 ## Walls from `base` (against the doorways' floor) to `spring` over the doorways, a vault over them drawn in from
-## the room's own outline, and a brazier hung `hang` over the fight.
-static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise: float, base: float = 0.0, hang: float = 6.5) -> void:
+## the room's own outline, and a brazier hung `hang` over the fight at
+## each of `fires` (from the middle).
+static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise: float, base: float = 0.0, hang: float = 6.5, fires: Array = [Vector3.ZERO]) -> void:
 	var bands := [[0.0, 0.0], [up + RuinBuilder.DOOR_H, 0.0], [up + spring, 0.0]]
 	if up > 0.0:
 		bands.insert(1, [up, 0.0])
@@ -336,7 +536,10 @@ static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise
 			RuinBuilder.quad(b._s("ceil"), _v(prev[k], prev_y), _v(prev[j], prev_y), _v(ring[j], y), _v(ring[k], y))
 		prev = ring
 		prev_y = y
-	b.braziers.append([Vector3(c.x, prev_y, c.z), prev_y - c.y - hang, b._group, true])
+	for o: Vector3 in fires:
+		var far := o.length() / maxf(_reach(poly, _xz(c), _xz(o.normalized())), 0.1) if o != Vector3.ZERO else 0.0
+		var y := c.y + up + spring + rise * sin((1.0 - far) * PI * 0.5)
+		b.braziers.append([Vector3(c.x, y, c.z) + o, y - c.y - hang, b._group, true])
 
 
 ## A column against the wall in corner k, from `base` up to the vault, with a torch at doorway height if asked.
@@ -355,8 +558,8 @@ static func _wall_column(b: RuinBuilder, s: Dictionary, k: int, base: float, spr
 
 
 ## A stair one level high: its top step under `top` (at the height of its foot), running down along `out`.
-static func _stair(b: RuinBuilder, top: Vector3, out: Vector3, width: float) -> void:
-	b._straight_flight(top + out * FLIGHT, -out, (-out).cross(Vector3.UP), width, 15, false)   # (turned the other way, its ramp faces down)
+static func _stair(b: RuinBuilder, top: Vector3, out: Vector3, width: float, rails := false) -> void:
+	b._straight_flight(top + out * FLIGHT, -out, (-out).cross(Vector3.UP), width, 15, rails)   # (turned the other way, its ramp faces down)
 
 
 ## An upright block on the outline `poly` from `lo` to `hi`: floor on top, wall stone round it.
@@ -370,15 +573,122 @@ static func _block(b: RuinBuilder, poly: PackedVector2Array, lo: float, hi: floa
 		RuinBuilder.quad_out(b._s("wall"), _v(poly[k], lo), _v(poly[j], lo), _v(poly[j], hi), _v(poly[k], hi), _v(mid, (lo + hi) * 0.5))
 
 
-## The same, cut to the room's outline.
-static func _clip_block(b: RuinBuilder, room: PackedVector2Array, corners: Array, lo: float, hi: float) -> void:
-	var p := PackedVector2Array()
-	for v: Vector3 in corners:
-		p.append(_xz(v))
-	for part in Geometry2D.intersect_polygons(p, room):
+## A landing out of the room's wall: the same, cut to the room's outline, and dressed in laid stones.
+static func _ledge(b: RuinBuilder, room: PackedVector2Array, shape: PackedVector2Array, lo: float, hi: float) -> void:
+	for part in Geometry2D.intersect_polygons(shape, room):
 		if Geometry2D.is_polygon_clockwise(part):
 			part.reverse()
 		_block(b, part, lo, hi)
+		_dress(b, part, lo, hi, room)
+
+
+## Laid stones over the face of a raised block: a foot course that stands out, two courses each a little out of
+## line, and a coping round the top with a stone missing here and there. Drawn only; the block behind it is solid.
+## Nothing goes where the outline runs along the room's own wall.
+static func _dress(b: RuinBuilder, poly: PackedVector2Array, lo: float, hi: float, room := PackedVector2Array()) -> void:
+	var w := b._wear
+	var st := b._s("block")
+	var round_: Array = [0.0]                      # how far along the outline each corner is
+	for k in poly.size():
+		round_.append(float(round_[-1]) + poly[k].distance_to(poly[(k + 1) % poly.size()]))
+	var on := func(d: float) -> Array:             # the point there, and the way along
+		var k := 0
+		while k < poly.size() - 1 and float(round_[k + 1]) < d:
+			k += 1
+		var way := (poly[(k + 1) % poly.size()] - poly[k]).normalized()
+		return [poly[k] + way * (d - float(round_[k])), way]
+	var tall := hi - lo
+	#            bottom, height, stands out, longest stone, missing
+	for row in [[0.0, 0.5, 0.2, 1.7, 0.0], [0.5, (tall - 0.86) * 0.5, 0.03, 1.4, 0.06], [0.5 + (tall - 0.86) * 0.5, (tall - 0.86) * 0.5, 0.03, 1.4, 0.1], [tall - 0.36, 0.38, 0.2, 1.3, 0.1]]:
+		var d := 0.0
+		while d < float(round_[-1]) - 0.05:
+			var run := minf(w.randf_range(0.55, 1.0) * float(row[3]), float(round_[-1]) - d)
+			var p0: Vector2 = on.call(d + 0.01)[0]
+			var p1: Vector2 = on.call(minf(d + run, float(round_[-1])) - 0.01)[0]
+			d += run
+			var mid := (p0 + p1) * 0.5
+			if w.randf() < float(row[4]) or p0.distance_to(p1) < 0.2 or (not room.is_empty() and RuinGraph._poly_dist(room, mid) < 0.35):
+				continue
+			var way := (p1 - p0).normalized()
+			var out := Vector2(way.y, -way.x)          # (the outlines run counter-clockwise)
+			var deep := 0.5
+			var proud := float(row[2]) + w.randf_range(0.0, 0.09)
+			var at := mid + out * (proud - deep * 0.5)
+			var turn := Basis(Vector3(way.x, 0, way.y), Vector3.UP, Vector3(way.x, 0, way.y).cross(Vector3.UP)) * Basis(Vector3.UP, w.randf_range(-0.03, 0.03))
+			RuinBlocks.block(st, Transform3D(turn, _v(at, lo + float(row[0]) + float(row[1]) * 0.5)), Vector3(p0.distance_to(p1) - 0.015, float(row[1]) - 0.015, deep))
+
+
+## A clustered pier with its carved capital, the vault it held long gone: 3 m wide on top, one level high.
+static func _carved_pier(b: RuinBuilder, at: Vector3, yaw: float) -> void:
+	const K := 0.8
+	var turn := Basis(Vector3.UP, yaw)
+	b._kit("great_pier_base", Transform3D(turn * Basis.from_scale(Vector3.ONE * K), at), "none")
+	b._kit("great_pier_shaft", Transform3D(turn * Basis.from_scale(Vector3(K, RISE - 2.4 * K, K)), at + Vector3.UP * 1.1 * K), "none")
+	b._kit("great_pier_capital", Transform3D(turn * Basis.from_scale(Vector3.ONE * K), at + Vector3.UP * (RISE - 1.3 * K)), "none")
+	var top := BoxShape3D.new()
+	top.size = Vector3(2.96, 0.4, 2.96)
+	b._bodies.append([top, Transform3D(turn, at + Vector3.UP * (RISE - 0.2))])
+	var body := CylinderShape3D.new()
+	body.radius = 1.05
+	body.height = RISE - 0.4
+	b._bodies.append([body, Transform3D(Basis(), at + Vector3.UP * body.height * 0.5)])
+	b.fog_blockers.append([_xz(at), 1.2])
+
+
+## Sand blown up against something: a low mound you walk over. normal: of the ground it lies on.
+static func _drift(b: RuinBuilder, at: Vector3, r: float, h: float, normal := Vector3.UP) -> void:
+	const N := 14
+	var w := b._wear
+	var lie := Basis(Quaternion(Vector3.UP, normal))
+	var a0 := w.randf() * TAU
+	var wide := w.randf_range(1.0, 1.35)
+	var rings: Array = []
+	for t: float in [0.02, 0.3, 0.55, 0.8, 1.0]:
+		var ring := PackedVector3Array()
+		for k in N:
+			var a := TAU * k / N
+			var far := r * t * (1.0 + 0.14 * sin(a * 3.0 + a0))
+			var p := Vector3(cos(a) * wide, 0, sin(a) / wide).rotated(Vector3.UP, a0) * far
+			ring.append(at + lie * (p + Vector3.UP * (h * (0.5 + 0.5 * cos(t * PI)) - 0.03)))
+		rings.append(ring)
+	_sheet(b, rings, normal)
+
+
+## Sand as one smooth surface through rings of points, the inmost first. rim: the outer edge's own slope, to melt
+## into the ground round it.
+static func _sheet(b: RuinBuilder, rings: Array, rim := Vector3.ZERO) -> void:
+	var n: int = rings[0].size()
+	var st := b._s("floor")
+	var up: Array = []
+	for r in rings.size():
+		var row := PackedVector3Array()
+		for k in n:
+			var along: Vector3 = rings[r][(k + 1) % n] - rings[r][(k + n - 1) % n]
+			var out: Vector3 = rings[mini(r + 1, rings.size() - 1)][k] - rings[maxi(r - 1, 0)][k]
+			var normal := along.cross(out).normalized()
+			row.append(rim if rim != Vector3.ZERO and r == rings.size() - 1 else normal if normal.y > 0.0 else -normal)
+		up.append(row)
+	for r in rings.size() - 1:
+		for k in n:
+			var j := (k + 1) % n
+			for t in [[[r, k], [r, j], [r + 1, j]], [[r, k], [r + 1, j], [r + 1, k]]]:
+				var a: Vector3 = rings[t[0][0]][t[0][1]]
+				var flip: bool = (Vector3(rings[t[1][0]][t[1][1]]) - a).cross(Vector3(rings[t[2][0]][t[2][1]]) - a).y > 0.0
+				for q in ([t[0], t[2], t[1]] if flip else t):                 # (Godot's front faces wind clockwise)
+					st.set_normal(up[q[0]][q[1]])
+					st.add_vertex(rings[q[0]][q[1]])
+
+
+## A kit piece's own faces as its collision, whatever its size and turn.
+static func _solid(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
+	var size := xf.basis.get_scale()               # (a stretched collision shape misbehaves: stretch its points)
+	var faces := PackedVector3Array()
+	for v: Vector3 in b._faces[piece]:
+		faces.append(v * size)
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(faces)
+	sh.backface_collision = true
+	b._bodies.append([sh, Transform3D(xf.basis.orthonormalized(), xf.origin), piece])
 
 
 static func _face(b: RuinBuilder, p: Vector3, q: Vector3, r: Vector3, t: Vector3, toward: Vector3) -> void:

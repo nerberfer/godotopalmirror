@@ -224,7 +224,7 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var key := kind + "|" + tex
 	if _mats.has(key):
 		return _mats[key]
-	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
+	var file := TEX + "rock_Rock030.png" if tex == "MONOLITH" else TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
 	if kind == "wood":
 		file = "res://assets/textures/props/wood.png"            # (timber built in code: RuinBlocks)
 	var m := StandardMaterial3D.new()
@@ -232,6 +232,8 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0) if not tex.begins_with("Rock") else 1.3
 	m.albedo_color = Color(v, v, v)
+	if tex == "MONOLITH":                                  # the obelisk: the dark cave rock, dressed and pale with sand
+		m.albedo_color = Color(1.85, 1.65, 1.42)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE / REPEAT_M
@@ -304,6 +306,22 @@ func _wood_kit_mat() -> StandardMaterial3D:
 	return _wood_mat
 
 
+var _bone_big: StandardMaterial3D = null
+
+## Colossal bones (ruin_sandstone.gd): the small bones' texture (RuinProps), laid on by world position.
+func _bone_kit_mat() -> StandardMaterial3D:
+	if _bone_big == null:
+		_bone_big = StandardMaterial3D.new()
+		_bone_big.albedo_texture = load("res://assets/textures/props/bone.png")
+		_bone_big.uv1_triplanar = true
+		_bone_big.uv1_world_triplanar = true
+		_bone_big.uv1_scale = Vector3.ONE * 0.5
+		_bone_big.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		_bone_big.roughness = 0.9
+		_bone_big.vertex_color_use_as_albedo = true
+	return _bone_big
+
+
 func _iron_kit_mat() -> StandardMaterial3D:
 	if _iron_mat == null:
 		_iron_mat = (PropMesh.iron as StandardMaterial3D).duplicate()
@@ -365,7 +383,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else _bone_kit_mat() if tex == "BONE" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -1242,8 +1260,13 @@ func _brazier(apex: Vector3, drop: float, big: bool = false) -> void:
 
 
 func _kit_iron(piece: String, xf: Transform3D) -> void:
+	_kit_of(piece, xf, "IRON")
+
+
+## A kit piece in a material of its own (a stone's name, IRON or BONE), without wear or collision.
+func _kit_of(piece: String, xf: Transform3D, tex: String) -> void:
 	_mesh(piece)
-	_inst.get_or_add(_group + "|" + piece + "|IRON", []).append(xf)
+	_inst.get_or_add(_group + "|" + piece + "|" + tex, []).append(xf)
 
 
 ## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay

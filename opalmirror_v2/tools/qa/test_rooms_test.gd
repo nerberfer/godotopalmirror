@@ -18,7 +18,7 @@ const ROUTES := [
 	[1, "slide out under the north arch", [[0, 0, ""], [0, -6, "slide"], [0, -13, ""], [0, -15.5, ""]], 0.0],
 	[2, "dash to the island and off it", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [0, -6.4, "dash"], [0, -15, ""]], 0.0],
 	[3, "kick off the obelisk onto a block", [[7.3, -1.2, ""], [4.1, 2.0, "kick"], [5.66, 5.66, ""]], 2.8],
-	[3, "jump on to the next block", [[6.9, 4.4, ""], [2.95, 7.1, "jump"], [-4.6, 6.4, ""]], 2.8],
+	[3, "dash jump on to the next block", [[6.9, 4.4, ""], [2.95, 7.1, "dash"], [-4.6, 6.4, ""]], 2.8],
 	[4, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
 		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
 ]
@@ -126,13 +126,14 @@ func _run_route(r: Array) -> bool:
 	var mid: Vector3 = _rooms.middle(r[0])
 	var pts: Array = r[2]
 	var head := _p.get_node("Head") as Node3D
-	if _pt == 0:
+	if _pt == 0 or (_pt == 1 and _t < 0.2):                       # (held there: a pull-up still going from the last route moves you)
 		var g: Vector3 = _d.ground_hit(mid.x + pts[0][0], mid.z + pts[0][1], mid.y + 4.5, 12.0)
 		_p.global_position = g + Vector3.UP * 1.1
 		_p.velocity = Vector3.ZERO
 		_p.stamina = _p._stamina_max()
+		if _pt == 0:
+			_t = 0.0
 		_pt = 1
-		_t = 0.0
 		_hold = ""
 		_vmax = 0.0
 	var at := Vector3(mid.x + pts[_pt][0], 0, mid.z + pts[_pt][1])
