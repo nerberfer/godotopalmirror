@@ -183,6 +183,7 @@ def pose(**over):
     return out
 
 
+BLIND = True                  # its left eye is a hole the fungus grows from (toad_boss_rig.py turns it off)
 J_EYE = {s: np.array(tb.EYES[s], float) for s in 'RL'}
 
 
@@ -429,7 +430,7 @@ def build():
     for b, m in tb.beard(s, 0.01):
         node[b].add(Node(m.name, m))
     for side in 'RL':
-        ball = tb.eye(0.0) if side == 'R' else None                # the fungus has had the other one
+        ball = tb.eye(0.0) if side == 'R' or not BLIND else None   # the fungus has had the other one
         node['Head'].add(Node('Eye' + side, ball, t=J_EYE[side] - J['Head'], r=(0, 20 * SIGN[side], 0)))
     return root
 

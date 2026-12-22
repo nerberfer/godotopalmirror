@@ -1,6 +1,6 @@
 extends SceneTree
 ## A bot fights the Gulping Mossback in the sandbox's boss pit with real inputs: it slides under the tongue lash, jumps the claw, dashes
-## out of the slingshot's path, and swings into the gulp when the light is full. In between it hits on the beat. Prints what happens and
+## out of the slingshot's path, and swings into the gulp once it is Exposed. In between it hits on the beat. Prints what happens and
 ## when: fight length, hits taken, gulps won, combo.
 ## BOT_MISS=0.2: it fluffs that share of its dodges. BOT_GULP=0.7: the share of gulps it times right (else too early, or not at all).
 ## BOT_TIME: s before it gives up (default 200). BOT_SEED. BOT_HP: the boss's health. BOT_KEEP=1: the player's health is refilled.
@@ -226,7 +226,7 @@ func _gulp(m, st) -> void:
 		return
 	if _swung or _plan == 2:
 		return
-	if (_plan == 0 and st._k >= 1.0) or (_plan == 1 and st._k > 0.45):
+	if (_plan == 0 and st._open and _t - _caught > 0.35) or (_plan == 1 and _t - _caught > 0.02):
 		_swung = true
-		_log("   swings at %.2f m, %.2f s after it caught me, light %.2f, reach %.2f, %.1f m/s" % [_e.distance_to_player(), _t - _caught, st._k, st._reach, st._speed])
+		_log("   swings at %.2f m, %.2f s after it caught me, exposed %s, reach %.2f, %.1f m/s" % [_e.distance_to_player(), _t - _caught, st._open, st._reach, st._speed])
 		m.press()
