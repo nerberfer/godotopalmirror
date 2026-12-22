@@ -127,6 +127,11 @@ const METEOR_SPEED = 17.0      # Meteor Strike: how hard you plunge
 const METEOR_RADIUS = 3.6
 const METEOR_MIN_DROP = 1.2    # need at least this much air under you to start one
 const METEOR_PITCH = -22.0     # look at least this far down (degrees) for an attack to become a slam
+const SKY_FALL := 4.0            # m/s: the fastest you fall with Sky Dancer
+const PHANTOM_SPEED := 1.5       # Phantom: twice as far, partly faster and partly longer
+const PHANTOM_TIME := 4.0 / 3.0
+const ENEMY_BODIES := 4          # the collision layer you pass through in a Phantom dash
+var _phantom := false            # this dash is one
 const MOMENTUM_MAX = 0.4       # Momentum Edge: +40% damage at dash speed
 var _meteor := false
 var _meteor_y := 0.0
@@ -415,6 +420,8 @@ func _physics_process(delta):
 	if legend != null:
 		legend.tick(delta)
 		skill_fx.tick(delta)
+	if velocity.y < -SKY_FALL and not _meteor and Game.perk("sky_dancer"):
+		velocity.y = -SKY_FALL
 	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
 	if _cling_t > 0.0:
 		_cling_t -= delta
@@ -485,6 +492,7 @@ func _physics_process(delta):
 	# --- fall damage: from your downward speed when you hit the ground ---
 	if on_floor:
 		if not _was_on_floor:
+			skill_fx.on_land()
 			if _meteor:
 				_meteor_land()
 			else:
@@ -558,9 +566,12 @@ func _physics_process(delta):
 		_dash_dir = dash_dir
 		dashed_back = dash_dir.dot(_look_flat()) < -0.5
 		_dash_mult = 1.0 - SNARE_DASH * snare_k()     # ensnared: a shorter dash, shorter i-frames
-		_dash_t = DASH_TIME
+		_phantom = Game.perk("phantom")
+		var dash_time := DASH_TIME * (PHANTOM_TIME if _phantom else 1.0)
+		_dash_t = dash_time
 		_dash_cd = DASH_GAP
-		_dodge_t = (DASH_TIME + 0.05) * _dash_mult
+		_dodge_t = (dash_time + 0.05) * _dash_mult
+		skill_fx.on_dash()
 		_dodged = false
 		if _meteor:
 			_meteor = false
@@ -569,7 +580,7 @@ func _physics_process(delta):
 			_air_dashes -= 1
 		_sliding = false
 		_crouching = false
-		health_component.grant_dash_invuln((DASH_TIME + 0.05) * _dash_mult)
+		health_component.grant_dash_invuln((dash_time + 0.05) * _dash_mult)
 		_fov_kick = 10.0
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
@@ -587,7 +598,7 @@ func _physics_process(delta):
 	if _dash_t > 0.0:
 		_dash_t -= delta
 		var dv: Vector3 = _dash_dir * DASH_SPEED * float(Game.stats.move_speed) * (QUICK_DASH_MULT if st.quick_dash else 1.0) * _dash_mult
-		velocity = Vector3(dv.x, 0.0, dv.z)
+		velocity = Vector3(dv.x, 0.0, dv.z) * (PHANTOM_SPEED if _phantom else 1.0)      # (what you keep after it stays the same)
 		_smash_ahead(Vector2(dv.x, dv.z))
 		# dash-jump: jump out of a ground dash and carry most of its speed into the air
 		if _jump_buffer > 0.0 and (on_floor or _coyote > 0.0):
@@ -599,12 +610,13 @@ func _physics_process(delta):
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_fov_kick = 12.0
+			skill_fx.on_jump()
 			Sfx.play("jump", 1.0)
 			_finish_move(delta, false, run_speed_for(st))
 			return
 		if _dash_t <= 0.0:
-			velocity.x *= DASH_KEEP * DASH_CARRY / DASH_SPEED
-			velocity.z *= DASH_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.x = dv.x * DASH_KEEP * DASH_CARRY / DASH_SPEED
+			velocity.z = dv.z * DASH_KEEP * DASH_CARRY / DASH_SPEED
 			if on_floor:
 				_post_dash_t = POST_DASH_GRACE
 			# dashing into the ground while holding slide flows straight into a slide
@@ -648,6 +660,7 @@ func _physics_process(delta):
 		var downhill := step_below or (on_floor and (slope.dot(hv.normalized()) > 0.01 or _slide_downhill_t > 0.0))
 		var longer := 1.0 + float(st.get("slide_time", 0.0))     # skill tree
 		var glide: bool = legend != null and legend.on_frost()   # Frostglide: full speed on frozen ground
+		glide = glide or Game.perk("perpetual_motion")
 		if not sled and not downhill and not glide:
 			_slide_t += delta
 		var mag := hv.length() if sled or downhill or glide else maxf(hv.length() - (LONG_SLIDE_FRICTION if st.long_slide else SLIDE_FRICTION) / longer * delta, 0.0)
@@ -688,6 +701,7 @@ func _physics_process(delta):
 			_coyote = 0.0
 			Sfx.play("jump")
 			melee.movement("jump")
+			skill_fx.on_jump()
 		else:
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
 			if n != Vector3.ZERO and _last_wall_n != Vector3.ZERO and n.dot(_last_wall_n) > 0.85 \
@@ -720,6 +734,7 @@ func _physics_process(delta):
 				FX.dust_ring(get_parent(), global_position + Vector3.UP * 0.8 - n * 0.3, 0.8)
 				Sfx.play("wall_jump" if _walljumps <= 1 else "wall_jump_chain")
 				melee.movement("jump")
+				skill_fx.on_jump()
 			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
@@ -729,6 +744,7 @@ func _physics_process(delta):
 				FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.8, Color(0.85, 0.9, 1.0), 10, 2.0)
 				Sfx.play("air_jump")
 				melee.movement("jump")
+				skill_fx.on_jump()
 
 	# --- mantle: airborne, pushing toward a ledge that's within reach ---
 	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5 and _try_mantle(dir2):
@@ -1251,7 +1267,10 @@ func _meteor_land() -> void:
 ## Slipstream: an attack that hits you mid-dash heals you and hands the dash back.
 func _on_dodge(attack: Attack) -> void:
 	Sfx.play("close_call")
-	if _dodge_t <= 0.0 or _dodged or attack.attacker == null or not Game.perk("slipstream"):
+	if _dodge_t <= 0.0 or _dodged or attack.attacker == null:
+		return
+	skill_fx.on_dodge("dash")
+	if not Game.perk("slipstream"):
 		return
 	_dodged = true
 	stamina = minf(stamina + COST_DASH, _stamina_max())
@@ -1415,6 +1434,8 @@ func _topaz_arc(from: Enemy, dmg: float) -> void:
 	if best != null:
 		EnemyStatus.arc(from, best, dmg, self, {from: true})
 		Sfx.play_at("chain_spark", from.center(), -8.0)
+	else:
+		EnemyStatus.recircuit(from, dmg * skill_fx.arc_mult(), self)
 
 
 ## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
@@ -1440,7 +1461,9 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
 	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
 		dmg *= ARCANIST_WEAPON_MULT
-	dmg *= skill_fx.hit_mult(enemy)
+	dmg *= skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	if crit:
+		dmg *= skill_fx.crit_mult(enemy)
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push
@@ -1448,7 +1471,9 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.beat_bonus = melee_bonus
 	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
+	var hp_was: float = enemy.health_component.health
 	var wounded: bool = enemy.take_hit(atk)
+	skill_fx.overkill(enemy, atk.damage - hp_was)
 	if not is_on_floor() and not enemy.is_dead:
 		enemy.air_struck()                              # an air strike knocks a flyer down (the Crystal Wisp)
 	Game.rumble(0.25 if crit else 0.15, 0.35 * minf(mult, 2.0), 0.08)     # controller: a short thud per hit
@@ -1729,6 +1754,7 @@ func _ward_break() -> void:
 
 ## HealthComponent.block_hook: a Ward soaks first, then a raised shield.
 func _block_check(attack: Attack):
+	attack.damage *= skill_fx.taken_mult(attack)
 	if ward_hp > 0.0:
 		var soak := minf(ward_hp, attack.damage)
 		ward_hp -= soak
@@ -1785,6 +1811,8 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	_shake = maxf(_shake, 0.25)
 	Sfx.play("perfect_block" if perfect else "block")
 	_bastion_t = 0.0
+	if not blocking and Game.perk("aegis_strike"):
+		skill_fx.aegis = true
 	if perfect:
 		if Game.perk("second_wind"):
 			skill_fx.give_stamina(1.0)
@@ -1799,6 +1827,10 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	if enemy == null or enemy.is_dead:
 		return
 	if perfect:
+		if Game.perk("retribution"):
+			skill_fx.retribution(enemy, raw)
+			if enemy.is_dead:
+				return
 		if Game.perk("glacier_heart"):
 			enemy.status.freeze_chilled()
 		if st.emblem == "parry":
@@ -1875,12 +1907,12 @@ func _update_staff(delta: float) -> void:
 		var cast := _staff_spell(slot)
 		var kind: String = cast.kind
 		var info := ItemDB.spell_info(kind)
-		if Input.is_action_just_pressed("block") and spell_charges > 0 and not _flask_up:
+		if Input.is_action_just_pressed("block") and (spell_charges > 0 or skill_fx.free_spell) and not _flask_up:
 			# Drayton, Dec 13 2026: no preview while moving (it popped up constantly while
 			# bunnyhopping); the name flashes beside the reticle when a movement-primed cast fires.
 			var from_move := not melee.primed_spell_slot().is_empty()
 			var twin: bool = from_move and not kind in ["blink", "ward"] and Game.perk("twin_cast")
-			var power := float(cast.mult) * (0.6 if twin else 1.0)
+			var power := float(cast.mult) * (skill_fx.FINALE if skill_fx.finale else 1.0)
 			if Spells.cast(self, kind, power):
 				if from_move and Game.perk("resonant_staff"):
 					melee.spell_link()
@@ -1890,7 +1922,11 @@ func _update_staff(delta: float) -> void:
 							Spells.cast(self, kind, power, true))
 				if from_move:
 					get_tree().call_group("HUD", "flash_primed_spell", String(info.spell), info.color)
-				spell_charges -= 1
+				if skill_fx.free_spell:
+					skill_fx.free_spell = false
+				else:
+					spell_charges -= 1
+				skill_fx.on_cast()
 				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
 					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
 				viewmodel.cast(ItemDB.spell_info(kind).color)
@@ -2094,6 +2130,7 @@ func _hook_land() -> void:
 					_start_zip(true)
 				else:
 					e.yank(self, YANK_TIME)
+					skill_fx.wreck(e, YANK_TIME)
 					e.stagger(0.8)
 					_hook_state = "hold"
 					_hook_t = YANK_TIME
@@ -2120,6 +2157,8 @@ func _on_hook_enemy(e: Enemy) -> void:
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 0.6, "HOOKED", Color(0.8, 0.9, 1.0))
 	if Game.perk("catch_breath"):
 		skill_fx.give_stamina(0.5)
+	if Game.perk("meat_hook"):
+		e.mark_vulnerable(1.4, 4.0)
 	if Game.perk("chain_gang"):
 		for o: Enemy in skill_fx.near(e.center(), 3.0, [e]):
 			o.yank(e, YANK_TIME)                  # in to the one you hooked, and along with it if it's yanked
@@ -2136,6 +2175,7 @@ func _start_zip(to_enemy: bool) -> void:
 	Sfx.play("grapple_zip")
 	_zip_to_enemy = to_enemy
 	_hook_state = "zip"
+	skill_fx.wreck(null, 0.0, _hook_enemy if to_enemy else null)
 	_hook_t = global_position.distance_to(_hook_target()) / maxf(float(Game.stats.hook_reel), 1.0) + 0.4 + ZIP_DELAY + ZIP_RAMP
 	_zip_age = 0.0
 	_sliding = false
@@ -2263,7 +2303,7 @@ func _bash() -> void:
 	_bash_dir = _look_flat()
 	guard -= BASH_GUARD
 	_guard_delay = GUARD_DELAY
-	var power := float(st.damage) * (0.7 if heavy else 0.4) * (1.0 + float(st.get("bash_pct", 0.0)))
+	var power := float(st.damage) * (1.0 if Game.perk("iron_colossus") else (0.7 if heavy else 0.4)) * (1.0 + float(st.get("bash_pct", 0.0)))
 	var shove := (16.0 if heavy else 11.0) + (16.0 if Game.perk("shoulder_check") else 0.0)
 	viewmodel.bash()
 	_fov_kick = 6.0

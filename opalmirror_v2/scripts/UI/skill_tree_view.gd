@@ -26,9 +26,9 @@ const C_ROAD_NAME := Color("cdbf9e")
 const C_DIM := Color("a99fbd")
 const C_GOOD := Color("8fe39a")
 const C_SHORT := Color("ff7b6e")
-const RADII := {"small": 4.5, "notable": 8.5, "key": 13.0, "start": 17.0}
-const MIN_RADII := {"small": 1.3, "notable": 2.4, "key": 3.6, "start": 4.5}
-const HIT := {"small": 7.0, "notable": 9.0, "key": 11.0, "start": 0.0}
+const RADII := {"small": 4.5, "notable": 8.5, "key": 13.0, "wild": 15.0, "fusion": 14.0, "start": 17.0}
+const MIN_RADII := {"small": 1.3, "notable": 2.4, "key": 3.6, "wild": 4.0, "fusion": 3.8, "start": 4.5}
+const HIT := {"small": 7.0, "notable": 9.0, "key": 11.0, "wild": 11.0, "fusion": 11.0, "start": 0.0}
 const POP_W := 158.0
 const POP_CLEAR := 9.0           # px it keeps from the path (a keystone and its rings)
 const POP_STEP := 8.0            # px between the spots it tries
@@ -255,7 +255,7 @@ func _fill_pop() -> void:
 	_pop.visible = _hover != ""
 	if _hover == "":
 		return
-	var usual := POP_WIDE if Game.tree.stat_lines(_path).size() > WIDE_FROM else POP_W
+	var usual := POP_WIDE if Game.tree.stat_lines(_path, Game.road_mult(_path)).size() > WIDE_FROM else POP_W
 	var best := usual
 	var least := 1 << 30
 	for w: float in [usual, POP_WIDE, POP_W, POP_WIDEST]:
@@ -283,7 +283,9 @@ func _lay_pop(w: float) -> void:
 	var kind: String = t.KIND_NAMES[n.kind]
 	var learned := Game.has_skill(_hover)
 	var way := "learned" if learned else ("next to what you have" if _path.size() == 1 else "shortest path: %d nodes" % _path.size())
-	lines.append(_bb(C_DIM, "%s %s · %s" % [where, kind, way]))
+	if n.kind == "fusion":
+		where = "%s of %s and %s" % [where, _bb(t.COLORS[n.pair[0]], t.REGION_NAMES[n.pair[0]]), _bb(t.COLORS[n.pair[1]], t.REGION_NAMES[n.pair[1]])]
+	lines.append(_bb(C_DIM, "%s · %s" % [("%s %s" % [where, kind]).strip_edges(), way]))
 	if n.desc != n.name:
 		lines.append(n.desc)
 	var need := t.needs_text(_hover)
@@ -292,7 +294,7 @@ func _lay_pop(w: float) -> void:
 	if _path.size() > 1:
 		lines.append("[font_size=4] [/font_size]")
 		lines.append(_bb(C_DIM, "The whole path gives you"))
-		var stats: Array = t.stat_lines(_path)
+		var stats: Array = t.stat_lines(_path, Game.road_mult(_path))
 		if w > POP_W:
 			var cells := ""
 			for l: String in stats:
@@ -444,11 +446,13 @@ func _draw() -> void:
 			_outlined(font, NAME_PX, at + spots[id], n.name, c)
 
 
-## From a class's start to the middle of its name: on the side facing Encore, where no road runs.
+## From a class's start to the middle of its name: on the outer side, where no road runs.
 func _start_name(font: Font, n: Dictionary) -> Vector2:
-	var inward: Vector2 = ((Game.tree.CENTRE as Vector2) - n.pos).normalized()
 	var w := font.get_string_size(n.name, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.font_px(9)).x
-	return inward * (_radius(n) + 7.0) + Vector2(inward.x * w * 0.5, 0.0)
+	var out := signf(n.pos.x - Game.tree.CENTRE.x) if absf(n.pos.x - Game.tree.CENTRE.x) > 1.0 else 0.0
+	if out == 0.0:                                   # the top one: above its ring road, right of the way up
+		return Vector2(_radius(n) * 0.6 + 4.0 + w * 0.5, -_radius(n) - 4.0)
+	return Vector2(out * (_radius(n) + 4.0 * zoom + 5.0 + w * 0.5), 0.0)
 
 
 ## Where the way to the hovered node leaves what you have.
@@ -485,6 +489,23 @@ func _draw_node(font: Font, id: String) -> void:
 			var d := r * 0.45
 			draw_colored_polygon(PackedVector2Array([p + Vector2(d, 0), p + Vector2(0, d), p + Vector2(-d, 0), p + Vector2(0, -d)]),
 					C_FILL if on else (C_GOLD if way else col))
+		"wild":
+			draw_colored_polygon(_star(p, r), edge)
+			draw_colored_polygon(_star(p, r - maxf(3.0 * zoom, 0.9)), fill)
+			draw_circle(p, r * 0.24, C_FILL if on else (C_GOLD if way else col))
+		"fusion":                                  # half and half: the two statuses' colours
+			var left: Color = t.COLORS[n.pair[0]]
+			var right: Color = t.COLORS[n.pair[1]]
+			draw_circle(p, r, edge if on or way else C_FILL)
+			draw_circle(p, r - maxf(1.6 * zoom, 0.5), C_FILL)
+			var thick := maxf(3.4 * zoom, 1.0)
+			var at_r := r - (maxf(1.6 * zoom, 0.5) if on or way else 0.0) - thick * 0.5
+			draw_arc(p, at_r, PI * 0.5, PI * 1.5, 20, left, thick)
+			draw_arc(p, at_r, -PI * 0.5, PI * 0.5, 20, right, thick)
+			if on:
+				draw_circle(p, at_r - thick * 0.5, C_ON)
+			draw_colored_polygon(_half(p, r * 0.42, true), left)
+			draw_colored_polygon(_half(p, r * 0.42, false), right)
 		"start":
 			var mine := id == t.start_id()
 			var c: Color = t.COLORS["class"] if mine else (t.COLORS["class"] as Color).darkened(0.55)
@@ -496,7 +517,7 @@ func _draw_node(font: Font, id: String) -> void:
 				_text(font, Game.font_px(9), p + _start_name(font, n), n.name, c, 0.0)
 			return
 	if n.rolled and zoom >= 0.35:                  # a dashed ring: rolled this run
-		var rr := r + (5.0 if n.kind == "key" else 4.0) * zoom
+		var rr := r + (4.0 if n.kind == "notable" else 5.0) * zoom
 		for i in 10:
 			draw_arc(p, rr, TAU * i / 10.0, TAU * (i + 0.5) / 10.0, 4, Color(1, 1, 1, 0.6), maxf(1.2 * zoom, 0.5))
 	if not on and not way and t.open(id, Game.skills) and Game.skill_points > 0:
@@ -507,6 +528,22 @@ func _octagon(p: Vector2, r: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in 8:
 		out.append(p + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * r)
+	return out
+
+
+## An eight-pointed star: a Wildcard.
+func _star(p: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 16:
+		out.append(p + Vector2.from_angle(TAU * i / 16.0 - PI * 0.5) * (r if i % 2 == 0 else r * 0.66))
+	return out
+
+
+## The left or right half of a disc.
+func _half(p: Vector2, r: float, left: bool) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 13:
+		out.append(p + Vector2.from_angle((PI * 0.5 if left else -PI * 0.5) + PI * i / 12.0) * r)
 	return out
 
 
@@ -537,18 +574,18 @@ func _name_spots(font: Font) -> Dictionary:
 	var dots: Array = []
 	for id: String in t.nodes:
 		var n: Dictionary = t.nodes[id]
-		var r := _radius(n) + (4.0 * zoom + 1.0 if n.kind in ["notable", "key"] else 0.5)
+		var r := _radius(n) + (4.0 * zoom + 1.0 if n.kind != "small" else 0.5)
 		(dots if n.kind == "small" else boxes).append(Rect2((n.pos as Vector2) * zoom - Vector2(r, r), Vector2(r, r) * 2.0))
 		if n.kind == "start":
-			boxes.append(Rect2((n.pos as Vector2) * zoom + _start_name(font, n) - Vector2(20, 6), Vector2(40, 12)))
+			boxes.append(Rect2((n.pos as Vector2) * zoom + _start_name(font, n) - Vector2(24, 6), Vector2(48, 12)))
 	for l: Dictionary in t.labels:
 		var px := Game.font_px(10)
 		var w := font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var at: Vector2 = l.pos * zoom
 		at.x -= w * 0.5 if l.dir.x == 0.0 else (0.0 if l.dir.x > 0.0 else w)
 		boxes.append(Rect2(at - Vector2(1, px * 0.5), Vector2(w + 2.0, px)))
-	var ids: Array = t.nodes.keys().filter(func(id): return t.nodes[id].kind in ["notable", "key"])
-	ids.sort_custom(func(a, b): return t.nodes[a].kind == "key" and t.nodes[b].kind != "key")
+	var ids: Array = t.nodes.keys().filter(func(id): return not t.nodes[id].kind in ["small", "start"])
+	ids.sort_custom(func(a, b): return t.nodes[a].kind != "notable" and t.nodes[b].kind == "notable")
 	var out := {}
 	var named: Array = []
 	for id: String in ids:

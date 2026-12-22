@@ -1,7 +1,7 @@
 class_name EnemyStatus
 extends RefCounted
 ## Statuses on one enemy (legendary synergy plan, step 1; Drayton, Dec 14 2026): Burn, Poison,
-## Chill and Charge, and the reactions between any two of them. Rules: status damage is never a
+## Chill and Charge, and the skill tree's Fusions of any two of them. Rules: status damage is never a
 ## link, never holds, never saves a whiff, and counts toward the string score of the string that
 ## applied it. Nothing here spends poise, holds, staggers or cuts a wind-up; Chill's freeze only
 ## pauses the enemy (movement, wind-up, attack timer) and skips committed attacks.
@@ -15,9 +15,8 @@ const ARC_JUMPS := 6               # at most this many jumps in one arc chain
 const CHILL_FREEZE_AT := 5         # chill applications that freeze (they reset when the chill wears off)
 const FREEZE_TIME := 0.8
 const FREEZE_IMMUNE := 6.0         # after a freeze it can't freeze again (or build up) for this long
-const REACT_CD := 4.0              # each reaction at most once every 4 s per enemy
-const THERMAL_SHOCK := 0.5         # Burn + Chill: this much of the remaining burn at once
-const OVERLOAD := 0.5              # Burn + Charge: arcs carry this much of the source's remaining burn
+const SAY_LONG := 30.0
+const SAY_CD := 4.0                # a Fusion's name shows at most once every 4 s per enemy (Plague Heart bursts as often)
 const WILDFIRE_CAP := 3.0          # Wildfire: stacked burns up to this x the strongest single one
 const STORM_CHARGE := 8.0          # Storm: Charge lasts this long
 const STORM_PASSES := 2            # Storm: an arc can pass through the same enemy this many times
@@ -32,13 +31,24 @@ const SIPHON_TIME := 4.0
 ## much of each tick's damage goes into the player's blood shield (Blood Ward doubles it).
 const SIPHON_SHIELD := 0.5
 const HEARTSTONE_SHIELD := 0.25    # Heartstone: other statuses' ticks on a siphoned enemy feed it too
-const REACTIONS := {
+## Fusions (skill tree; Drayton, Dec 21 2026: they replaced the reactions every two statuses used to set off): what two
+## statuses do together once their Fusion is learned. The name shows over an enemy when one happens.
+const FUSIONS := {
 	"toxic_flare": {"name": "Toxic Flare", "color": Color(0.85, 0.75, 0.2)},
-	"thermal_shock": {"name": "Thermal Shock", "color": Color(1.0, 0.6, 0.75)},
-	"overload": {"name": "Overload", "color": Color(1.0, 0.7, 0.25)},
+	"steam_burst": {"name": "Steam Burst", "color": Color(1.0, 0.8, 0.85)},
+	"firestorm": {"name": "Firestorm", "color": Color(1.0, 0.7, 0.25)},
+	"melting_point": {"name": "Melting Point", "color": Color(1.0, 0.65, 0.4)},
+	"boiling_blood": {"name": "Boiling Blood", "color": Color(1.0, 0.4, 0.3)},
 	"numbing_venom": {"name": "Numbing Venom", "color": Color(0.45, 0.85, 0.8)},
 	"galvanic": {"name": "Galvanic", "color": Color(0.75, 0.95, 0.3)},
-	"brittle": {"name": "Brittle", "color": Color(0.85, 0.9, 1.0)},
+	"weak_point": {"name": "Weak Point", "color": Color(0.75, 0.8, 0.5)},
+	"leech": {"name": "Leech", "color": Color(0.75, 0.5, 0.35)},
+	"superconductor": {"name": "Superconductor", "color": Color(0.85, 0.9, 1.0)},
+	"faultline": {"name": "Faultline", "color": Color(0.8, 0.7, 1.0)},
+	"winter_heart": {"name": "Winter Heart", "color": Color(0.8, 0.6, 0.85)},
+	"lightning_rod": {"name": "Lightning Rod", "color": Color(1.0, 0.85, 0.6)},
+	"blood_circuit": {"name": "Blood Circuit", "color": Color(1.0, 0.6, 0.4)},
+	"open_vein": {"name": "Open Vein", "color": Color(0.9, 0.45, 0.65)},
 }
 
 var e: Enemy
@@ -54,7 +64,9 @@ var chill_build := 0
 var freeze_t := 0.0
 var freeze_cd := 0.0
 var charge_t := 0.0
-var _react_cd := {}
+var _said := {}                    # Fusion (or "plague_heart") -> time until it can show (burst) again
+var _burn_age := 0.0               # s it has been burning without a break (Melting Point)
+var _spread_t := 0.0               # Conflagration: time to the next spread
 var _serial := 0                   # the string that last applied a status (its ticks score for it)
 var _fx_t := 0.0
 var burn_peak := 0.0               # the strongest single burn while burning (Wildfire's cap)
@@ -67,6 +79,29 @@ var stored := 0.0                  # Capacitor: what your hits have stored while
 const PYRE_BURNS := 3
 const PLAGUE_STACKS := 3
 const PLAGUE_R := 3.0
+const NO_CAP := 9999               # Bottomless
+const WHITE_HEAT := 2.0
+const SPREAD_EVERY := 1.0          # Conflagration
+const SPREAD_R := 3.0
+const STREAK_HOT := 5              # White Heat, Unmasked: the streak they need
+const SHATTER := 0.2
+const SHATTER_R := 4.0
+const ZERO_TIME := 2.0             # Absolute Zero's freeze
+const OVERCHARGE := 1.2
+const RECIRCUIT := 0.6             # Closed Circuit
+# Fusions
+const FLARE_RATE := 3.0
+const STEAM_R := 4.0
+const MELT_AT := 3.0
+const BOILING := 1.5
+const VENOM_STACKS := 2
+const GALVANIC_STACKS := 3
+const WEAK_POINT_TIME := 3.0
+const LEECH := 0.2
+const FROZEN_ARC := 2.0
+const ROD := 2.0
+const CIRCUIT_SHARE := 0.5
+const VEIN_RATE := 3.0
 
 
 func _init(owner: Enemy) -> void:
@@ -102,6 +137,12 @@ func add_siphon(dps: float, time: float = SIPHON_TIME) -> void:
 ## Enemy.expose calls this when an exposure starts.
 func on_exposed() -> void:
 	_mark_string()
+	if Game.perk("lightning_rod"):
+		say("lightning_rod")
+		add_charge()
+	if poisoned() and Game.perk("weak_point"):
+		say("weak_point")
+		_dot(poison_over(WEAK_POINT_TIME), C_POISON)
 	FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.4, Enemy.EXPOSURE_GOLD, 10, 2.5, 0.08, 0.5, 0.35)
 
 
@@ -146,10 +187,10 @@ func add_burn(total_damage: float, time: float, passed: bool = false) -> void:
 	burn_t = maxf(burn_t, time)
 	_mark_string()
 	if not was:
-		if chilled():
-			_thermal_shock()
-		if poisoned():
-			_react_pop("toxic_flare")
+		_burn_age = 0.0
+		_spread_t = SPREAD_EVERY
+		if poisoned() and Game.perk("toxic_flare"):
+			say("toxic_flare")
 
 
 ## Pyre: the burns on it side by side; burn_dps and burn_t are their sum and the longest.
@@ -179,22 +220,44 @@ func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 	poison_dps = maxf(poison_dps if was else 0.0, dps)
 	poison_t = maxf(poison_t, time + amp("poison_time"))
 	_mark_string()
-	if poison_stacks >= cap() and react_ready("plague_heart") and Game.perk("plague_heart"):
-		_react_cd["plague_heart"] = REACT_CD
+	if poison_stacks >= full() and float(_said.get("plague_heart", 0.0)) <= 0.0 and Game.perk("plague_heart"):
+		_said["plague_heart"] = SAY_CD
 		FX.puffs(e.get_parent(), e.center(), C_POISON, 26, 4.0, 0.2, 0.0, 0.7)
 		Sfx.play_at("hit_flesh", e.center(), -4.0, 0.6)
 		for o: Enemy in _others(PLAGUE_R):
 			o.apply_poison(PLAGUE_STACKS, poison_dps)
-	if not was:
-		if burning():
-			_react_pop("toxic_flare")
-		if chilled():
-			_react_pop("numbing_venom")
+	if not was and burning() and Game.perk("toxic_flare"):
+		say("toxic_flare")
 
 
-## The poison stack cap, with the stack-cap amplifier.
-func cap() -> int:
+## Full stacks: the poison stack cap, with the stack-cap amplifier.
+func full() -> int:
 	return POISON_CAP + int(amp("poison_cap"))
+
+
+## How many stacks it can hold: Bottomless goes past full.
+func cap() -> int:
+	return NO_CAP if Game.perk("bottomless") else full()
+
+
+## How fast poison ticks (Toxic Flare on a burning enemy, Festering at full stacks).
+func poison_rate() -> float:
+	return (FLARE_RATE if burning() and Game.perk("toxic_flare") else 1.0) \
+			* (1.2 if poison_stacks >= full() and Game.perk("festering") else 1.0)
+
+
+## What its poison deals over the next `time` s as things stand (Rupture, Weak Point).
+func poison_over(time: float) -> float:
+	return poison_tick() * poison_rate() * time / TICK
+
+
+## Rupture: all the poison it has left at once; the poison stays.
+func rupture() -> void:
+	if not poisoned():
+		return
+	_dot(poison_over(poison_t), C_POISON)
+	FX.puffs(e.get_parent(), e.center(), C_POISON, 26, 4.0, 0.2, 0.0, 0.7)
+	Sfx.play_at("hit_flesh", e.center(), -3.0, 0.6)
 
 
 ## Chill: the movement slow (Enemy.apply_slow) plus one step of build-up toward a freeze.
@@ -204,19 +267,16 @@ func add_chill(fraction: float, time: float) -> void:
 		return
 	fraction = minf(fraction * (1.0 + amp("chill_pct")), ItemDB.CHILL_MAX)
 	time += amp("chill_time")
-	var was := chilled()
 	e.apply_slow(fraction, time)
 	chill_t = maxf(chill_t, time)
 	_mark_string()
-	if not was:
-		if burning():
-			_thermal_shock()
-		if poisoned():
-			_react_pop("numbing_venom")
+	if poisoned() and Game.perk("numbing_venom"):
+		say("numbing_venom")
+		add_poison(VENOM_STACKS, poison_dps)
 	if freeze_cd > 0.0 or frozen():
 		return
 	chill_build += 1
-	if chill_build >= CHILL_FREEZE_AT - (1 if Game.perk("permafrost") else 0):
+	if chill_build >= CHILL_FREEZE_AT - (2 if Game.perk("permafrost") else 0):
 		_try_freeze()
 
 
@@ -246,7 +306,7 @@ func _try_freeze() -> void:
 	if cur is EnemyAbility and (cur as EnemyAbility).committed and (e.winding > 0.0 or e.strike_in < 50.0):
 		return
 	chill_build = 0
-	freeze_t = FREEZE_TIME + (0.4 if Game.perk("permafrost") else 0.0)
+	freeze_t = ZERO_TIME if Game.perk("absolute_zero") else FREEZE_TIME + (0.4 if Game.perk("permafrost") else 0.0)
 	freeze_cd = FREEZE_IMMUNE + freeze_t
 	if sm and not e.dummy:
 		sm.process_mode = Node.PROCESS_MODE_DISABLED
@@ -254,6 +314,28 @@ func _try_freeze() -> void:
 	FX.burst(e.get_parent(), e.center(), C_FREEZE, 18, 3.0, 0.12, 1.0, 0.5)
 	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.7 + e.body_radius), "Frozen", C_FREEZE)
 	Sfx.play_at("hit_crystal", e.center(), -3.0, 1.35)
+	if burning() and Game.perk("steam_burst"):
+		_steam()
+	if Game.perk("faultline"):
+		say("faultline")
+		e.expose(freeze_t, true)
+	var p := e.player
+	if Game.perk("winter_heart") and p != null and is_instance_valid(p) and p.legend != null:
+		say("winter_heart")
+		p.legend.add_blood(p.legend.blood_cap())
+
+
+## Steam Burst: the fire goes out, and everything near takes what it had left.
+func _steam() -> void:
+	say("steam_burst")
+	var left := burn_over(burn_t)
+	burn_t = 0.0
+	_burns.clear()
+	FX.puffs(e.get_parent(), e.center(), Color(0.92, 0.95, 1.0), 34, 5.0, 0.3, 0.6, 0.8)
+	Sfx.play_at("hit_heavy", e.center(), -5.0, 1.3)
+	for o: Enemy in _others(STEAM_R):
+		o.status._dot(left, DamageNumber.BURN_COLOR)
+	_dot(left, DamageNumber.BURN_COLOR)
 
 
 ## Glacier Heart: freeze it now if it's chilled, by the same rules as the build-up.
@@ -274,8 +356,8 @@ func _thaw() -> void:
 
 ## Called every physics frame (also while frozen).
 func tick(delta: float) -> void:
-	for k in _react_cd.keys():
-		_react_cd[k] = maxf(float(_react_cd[k]) - delta, 0.0)
+	for k in _said.keys():
+		_said[k] = maxf(float(_said[k]) - delta, 0.0)
 	freeze_cd = maxf(freeze_cd - delta, 0.0)
 	if freeze_t > 0.0:
 		freeze_t -= delta
@@ -295,32 +377,36 @@ func tick(delta: float) -> void:
 				b[1] -= delta
 			_burns = _burns.filter(func(b): return b[1] > 0.0)
 			_sum_burns()
+		_burn_age += delta
+		if _burn_age >= MELT_AT and e._weak_t < 0.4 and burning() and Game.perk("melting_point"):
+			say("melting_point", SAY_LONG)
+			e.expose(0.5, true)                      # topped up for as long as it burns
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
-			_burn_tick = TICK / 0.7 if Game.perk("smoulder") else TICK
-			var d := burn_dps * TICK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
-			_dot(d, DamageNumber.BURN_COLOR)
+			_burn_tick = TICK
+			_dot(burn_over(TICK), DamageNumber.BURN_COLOR, siphoned() and Game.perk("boiling_blood"))
 			FX.burst(e.get_parent(), e.center(), Color(1.0, 0.5, 0.15), 5, 1.5, 0.12, 2.0, 0.4)
+		if Game.perk("conflagration"):
+			_spread_t -= delta
+			if _spread_t <= 0.0:
+				_spread_t = SPREAD_EVERY
+				_spread()
 	if siphon_t > 0.0:
 		siphon_t -= delta
 		_siphon_tick -= delta
 		if _siphon_tick <= 0.0:
-			_siphon_tick = TICK / 1.25 if Game.perk("bloodletting") else TICK
+			_siphon_tick = TICK / siphon_rate()
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
 			FX.puffs(e.get_parent(), e.center(), C_SIPHON, 3, 1.0, 0.1, -1.0, 0.5)
 	if poisoned():
-		# Numbing Venom: poison lasts twice as long on a chilled enemy
-		poison_t -= delta * (0.5 if chilled() else 1.0)
-		# Toxic Flare: poison ticks twice as fast while it burns
-		var every := TICK * (0.5 if burning() else 1.0)
-		if poison_stacks >= cap() and Game.perk("festering"):
-			every /= 1.2
+		if not (chilled() and Game.perk("numbing_venom")):
+			poison_t -= delta
 		_poison_tick -= delta
 		if _poison_tick <= 0.0:
-			_poison_tick = every
-			var d := poison_tick()   # full tick: Flare doubles the rate
-			_dot(d, C_POISON)
+			_poison_tick = TICK / poison_rate()
+			var crit: bool = Game.perk("patient_killer") and randf() < float(Game.stats.crit)
+			_dot(poison_tick() * (float(Game.stats.crit_mult) if crit else 1.0), C_POISON, false, crit)
 			FX.puffs(e.get_parent(), e.center() + Vector3.UP * 0.2, C_POISON, 3, 0.7, 0.1, -0.5, 0.6)
 		if poison_t <= 0.0:
 			poison_stacks = 0
@@ -335,18 +421,50 @@ func tick(delta: float) -> void:
 		e.sprite.modulate = C_FREEZE
 
 
+## What its burn deals over `time` s: the burn amplifier, White Heat while your streak is up, Boiling Blood.
+func burn_over(time: float) -> float:
+	var d := burn_dps * time * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
+	var p := e.player
+	if Game.perk("white_heat") and p != null and is_instance_valid(p) and p.melee.live_streak() >= STREAK_HOT:
+		d *= WHITE_HEAT
+	if siphoned() and Game.perk("boiling_blood"):
+		say("boiling_blood", SAY_LONG)
+		d *= BOILING
+	return d
+
+
+## Conflagration: its fire to everything near that isn't burning, ending when its own does.
+func _spread() -> void:
+	for o: Enemy in _others(SPREAD_R):
+		if not o.status.burning():
+			o.status.add_burn(burn_dps * burn_t, burn_t, true)
+			Spells._beam(e.get_parent(), e.center(), o.center(), Color(1.0, 0.5, 0.15))
+
+
+## How fast siphon drains (Bloodletting, Leech by its poison, Open Vein while exposed).
+func siphon_rate() -> float:
+	var k := 1.25 if Game.perk("bloodletting") else 1.0
+	if poisoned() and Game.perk("leech"):
+		say("leech", SAY_LONG)
+		k *= 1.0 + LEECH * poison_stacks
+	if exposed() and Game.perk("open_vein"):
+		say("open_vein", SAY_LONG)
+		k *= VEIN_RATE
+	return k
+
+
 ## One poison tick's damage (every stack, the poison amplifier).
 func poison_tick() -> float:
 	return poison_dps * poison_stacks * TICK * (1.0 + amp("poison_pct")) * e.exposure_damage_multiplier()
 
 
 ## A damage-over-time tick: no link, no hold; scores for the string that applied it. A Siphon
-## tick fills the player's blood shield; with Heartstone, other ticks on a siphoned enemy do too.
-func _dot(d: float, col: Color, siphon: bool = false) -> void:
+## tick (`siphon`; Boiling Blood's burns too) fills the player's blood shield; with Heartstone, other ticks on a siphoned enemy do too.
+func _dot(d: float, col: Color, siphon: bool = false, crit: bool = false) -> void:
 	if d <= 0.0 or e.is_dead:
 		return
 	var hp_was: float = e.health_component.health
-	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col)
+	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * 0.3, d, col, crit)
 	e.health_component.damage(Attack.new(d, null, 0.0))
 	var dealt: float = hp_was - e.health_component.health
 	_score(dealt)
@@ -394,6 +512,14 @@ func on_death() -> void:
 		Sfx.play_at("hit_crystal", e.center(), -4.0, 1.2)
 		for o: Enemy in _others(4.0):
 			o.apply_chill(0.3, 3.0)
+	var p := e.player
+	if p != null and is_instance_valid(p) and siphoned() and Game.perk("blood_frenzy"):
+		p.skill_fx.frenzy()
+	if frozen() and Game.perk("shatter") and p != null and is_instance_valid(p):
+		FX.debris(e.get_parent(), e.center(), C_FREEZE, 26, 6.0)
+		Sfx.play_at("hit_crystal", e.center(), 0.0, 0.8)
+		for o: Enemy in _others(SHATTER_R):
+			p.melee._side_hit(o, e.health_component.MaxHealth * SHATTER)
 	if stored > 0.0 and charged():
 		var hit := {}
 		for o: Enemy in _others(4.0):
@@ -403,40 +529,26 @@ func on_death() -> void:
 			Sfx.play_at("chain_spark", e.center(), -2.0, 0.8)
 
 
-# ---------------- reactions ----------------
+# ---------------- Fusions and arcs ----------------
 
-func react_ready(id: String) -> bool:
-	return float(_react_cd.get(id, 0.0)) <= 0.0
-
-
-## Shows the reaction's name over the enemy; returns false while it is on cooldown.
-func _react_pop(id: String) -> bool:
-	if not react_ready(id):
-		return false
-	_react_cd[id] = REACT_CD
-	var r: Dictionary = REACTIONS[id]
-	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.9 + e.body_radius), r.name, r.color)
-	return true
-
-
-## Burn + Chill: when the second one lands, half the remaining burn at once.
-func _thermal_shock() -> void:
-	if not _react_pop("thermal_shock"):
+## Shows a Fusion's name over the enemy, at most once every `again` s (a long wait for the ones that just go on).
+func say(id: String, again: float = SAY_CD) -> void:
+	if float(_said.get(id, 0.0)) > 0.0:
 		return
-	_dot(burn_dps * maxf(burn_t, 0.0) * THERMAL_SHOCK * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier(), REACTIONS.thermal_shock.color)
-	FX.burst(e.get_parent(), e.center(), Color(1.0, 0.8, 0.85), 14, 3.0, 0.1, 1.0, 0.4)
+	_said[id] = again
+	DamageNumber.spawn(e.get_parent(), e.center() + Vector3.UP * (0.9 + e.body_radius), FUSIONS[id].name, FUSIONS[id].color)
 
 
-## One arc of shock from `src` (an enemy, or null) to `dst` for `dmg`. Reactions on the way:
-## Brittle (a chilled target can crit), Galvanic (a poisoned target gains a stack), Overload (a
-## burning source passes half its burn). Then, if `dst` is charged, the arc jumps on to the nearest
+## One arc of shock from `src` (an enemy, or null) to `dst` for `dmg`. Fusions on the way:
+## Superconductor (a chilled target crits, a frozen one takes double), Galvanic (a poisoned target gains stacks),
+## Firestorm (a burning source passes its burn), Lightning Rod and Blood Circuit. Then, if `dst` is charged, the arc jumps on to the nearest
 ## other charged enemy within ARC_RANGE (+ the arc-reach amplifier) that this chain hasn't hit.
 ## `hit` counts the chain's hits per enemy (Storm: twice). Conductor: the root arc may also jump to
 ## uncharged enemies, 1 jump for every 3 links of the streak. Shock damage % applies to each hit.
 static var _extra_jumps := 0
 static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, col: Color = C_CHARGE, depth: int = 0) -> void:
 	var passes := STORM_PASSES if prop("storm") else 1
-	if dst == null or dst.is_dead or int(hit.get(dst, 0)) >= passes or depth >= ARC_JUMPS:
+	if dst == null or dst.is_dead or int(hit.get(dst, 0)) >= passes or (depth >= ARC_JUMPS and not Game.perk("overcharge")):
 		return
 	if depth == 0:
 		_extra_jumps = 0
@@ -448,15 +560,20 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 	var ds := dst.status
 	var crit := false
 	var dealt := dmg * (1.0 + amp("shock_pct"))
-	if ds.chilled() and ds._react_pop("brittle"):
-		var st: Dictionary = Game.stats
-		if randf() < float(st.get("crit", 0.0)):
-			crit = true
-			dealt *= float(st.get("crit_mult", 1.5))
-	if src != null and is_instance_valid(src) and src.status.burning() and ds._react_pop("overload"):
-		ds.add_burn(src.status.burn_dps * src.status.burn_t * OVERLOAD, 3.0)
-	if ds.poisoned() and ds._react_pop("galvanic"):
-		ds.add_poison(1, ds.poison_dps)
+	if p != null and is_instance_valid(p):
+		dealt *= p.skill_fx.arc_mult()
+	if ds.chilled() and Game.perk("superconductor"):
+		ds.say("superconductor")
+		crit = true
+		dealt *= float(Game.stats.get("crit_mult", 1.5)) * (FROZEN_ARC if ds.frozen() else 1.0)
+	if ds.exposed() and Game.perk("lightning_rod"):
+		dealt *= ROD
+	if src != null and is_instance_valid(src) and src.status.burning() and Game.perk("firestorm"):
+		ds.say("firestorm")
+		ds.add_burn(src.status.burn_dps * src.status.burn_t, src.status.burn_t, true)
+	if ds.poisoned() and Game.perk("galvanic"):
+		ds.say("galvanic")
+		ds.add_poison(GALVANIC_STACKS, ds.poison_dps)
 	var from: Vector3 = src.center() if src != null and is_instance_valid(src) else dst.center() + Vector3.UP
 	Spells._beam(dst.get_parent(), from, dst.center(), col)
 	if dealt > 0.0:
@@ -466,9 +583,13 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 		dst.take_hit(atk)
 		if p != null and is_instance_valid(p) and p.melee != null:
 			p.melee._add_score(hp_was - dst.health_component.health)
+			if Game.perk("blood_circuit") and p.legend != null:
+				ds.say("blood_circuit")
+				p.legend.add_blood((hp_was - dst.health_component.health) * CIRCUIT_SHARE)
 	var free := false
 	if not ds.charged():
 		if _extra_jumps <= 0:
+			recircuit(dst, dmg, p)
 			return
 		free = true                                  # Conductor: jump on anyway
 	var best: Enemy = null
@@ -486,4 +607,14 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 	if best != null:
 		if free or not best.status.charged():
 			_extra_jumps -= 1
-		arc(dst, best, dmg, p, hit, col, depth + 1)
+		arc(dst, best, dmg * (OVERCHARGE if Game.perk("overcharge") else 1.0), p, hit, col, depth + 1)
+	else:
+		recircuit(dst, dmg, p)
+
+
+## Closed Circuit: nowhere left to jump, so the arc strikes the same enemy again.
+static func recircuit(dst: Enemy, dmg: float, p: Player) -> void:
+	if dst.is_dead or p == null or not is_instance_valid(p) or not Game.perk("closed_circuit"):
+		return
+	FX.burst(dst.get_parent(), dst.center(), C_CHARGE, 10, 4.0, 0.08, 0.0, 0.25)
+	p.melee._side_hit(dst, dmg * RECIRCUIT * (1.0 + amp("shock_pct")))

@@ -29,7 +29,7 @@ func _init(owner: Player) -> void:
 # ---------------- blood shield ----------------
 
 func blood_cap() -> float:
-	return float(Game.stats.max_health) * (BLOOD_CAP + float(Game.stats.get("blood_cap", 0.0)))
+	return float(Game.stats.max_health) * ((1.0 if Game.perk("blood_pact") else BLOOD_CAP) + float(Game.stats.get("blood_cap", 0.0)))
 
 func add_blood(n: float) -> void:
 	if n <= 0.0:
@@ -50,6 +50,8 @@ func soak(dmg: float) -> float:
 	blood -= s
 	FX.burst(p.get_parent(), p.global_position + Vector3.UP, Color(0.85, 0.15, 0.25), 8, 2.0)
 	_hud()
+	if blood <= 0.0 and Game.perk("bursting_heart"):
+		p.skill_fx.bursting_heart()
 	return dmg - s
 
 ## Crimson Edge: up to +30% while the shield is up, by how full it is.

@@ -48,7 +48,7 @@ func open() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_hover = null
 	refresh()
-	_hint.text = "Drag items to move them. Right-click to equip."
+	_hint.text = "Drag to move, right-click to equip."
 
 
 func close() -> void:
@@ -463,13 +463,13 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 
 # ---------------- Build block (under the bag) ----------------
 ## Drayton, Dec 17 2026: under the bag, a Build summary when nothing is hovered (a chip per status
-## with how many effects feed it, the reactions the kit sets off, the opal chest line); hovering a
+## with how many effects feed it, this run's three Fusions, the opal chest line); hovering a
 ## bag item turns it into "If equipped", what you'd gain and lose (the popup no longer repeats it).
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
 var _kit_title: Label
-var _kit_box: VBoxContainer       # the summary: status chips, reactions, opal chest
+var _kit_box: VBoxContainer       # the summary: status chips, Fusions, opal chest
 var _kit_th: HFlowContainer
 var _kit_rx: HFlowContainer
 var _rx_label: Label
@@ -485,7 +485,7 @@ func _build_kit(parent: Control) -> void:
 	parent.add_child(_kit_box)
 	_kit_th = _flow()
 	_kit_box.add_child(_kit_th)
-	_rx_label = _label("Reactions", 8, C_DIM)
+	_rx_label = _label("Fusions this run", 8, C_DIM)
 	_kit_box.add_child(_rx_label)
 	_kit_rx = _flow()
 	_kit_box.add_child(_kit_rx)
@@ -535,16 +535,20 @@ func _show_build() -> void:
 		_kit_th.add_child(none)
 	for c in _kit_rx.get_children():
 		c.queue_free()
-	var rx := ItemDB.kit_reactions(ItemDB.kit_roles(kit))
-	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
-	for r in rx:
-		var col: Color = es.REACTIONS[r].color
-		var chip := _chip(es.REACTIONS[r].name, col)
-		var pair: Array = ItemDB.REACTION_PAIRS[r]
-		var bb := "[b]%s[/b]  [color=#a8a2b4]%s + %s[/color]\n%s" % [es.REACTIONS[r].name, ItemDB.THEMES[pair[0]].name, ItemDB.THEMES[pair[1]].name, ItemDB.REACTION_TEXT[r]]
+	# this run's Fusions (skill tree): bright once learned, and whether your gear applies both statuses
+	var fed := ItemDB.kit_fusions(ItemDB.kit_roles(kit))
+	for id: String in Game.tree.fusions if Game.tree else []:
+		var n: Dictionary = Game.tree.nodes[id]
+		var names: Array = n.pair.map(func(th): return "[color=#%s]%s[/color]" % [Color(Game.tree.COLORS[th]).to_html(false), Game.tree.REGION_NAMES[th]])
+		var on := Game.has_skill(id)
+		var col: Color = (Game.tree.COLORS[n.pair[0]] as Color).lerp(Game.tree.COLORS[n.pair[1]], 0.5)
+		if not on:
+			col = col.lerp(C_DIM, 0.65)
+		var chip := _chip(n.name, col)
+		var bb := "[b]%s[/b]  %s + %s\n%s\n[color=#a8a2b4]%s%s[/color]" % [n.name, names[0], names[1], n.desc,
+				"Learned." if on else "Not learned: it's on the skill tree.", " Your gear applies both." if id in fed else ""]
 		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
 		_kit_rx.add_child(chip)
-	_rx_label.text = "Reactions" if not rx.is_empty() else "Two different statuses set off a reaction"
 	_opal_label.visible = not Game.sandbox
 	_opal_label.text = "Opal chest: no damage so far" if Game.opal_on() else "Opal chest: lost (hit taken)"
 	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)

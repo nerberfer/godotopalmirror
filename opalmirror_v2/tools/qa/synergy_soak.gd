@@ -1,6 +1,6 @@
 extends SceneTree
 ## Live soak for the synergy effects: a bot fights waves of real enemies (AI on) in the sandbox
-## with a theme's F1 effects switched on, and reports damage, kills, reactions, freezes, zones and
+## with a theme's F1 effects switched on, and reports damage, kills, Fusions, freezes, zones and
 ## errors. SOAK_THEME=none|all|burn|poison|chill|charge|crit|blood (default all), SOAK_TIME s,
 ## SOAK_TREE=1 with every skill tree notable and keystone on, SOAK_CLASS (default guardian).
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/synergy_soak.gd
@@ -83,12 +83,12 @@ func _physics_process(delta: float) -> bool:
 		_enable(_theme)
 		if OS.get_environment("SOAK_TREE") == "1":
 			var tree = load("res://scripts/Important/skill_tree.gd")
-			var all: Array = tree.ENCORE_NOTABLES.duplicate()
+			var all: Array = tree.ENCORE_NOTABLES + tree.WILDCARDS + tree.FUSIONS.values()
 			for group in [tree.STATUS, tree.CLASSES, tree.MOVES]:
 				for k in group:
 					all += group[k].notables + group[k]["keys"]
 			for w in all:
-				_game.perks[w[0].to_lower().replace(" ", "_")] = true
+				_game.perks[w[0].to_lower().replace(" ", "_").replace("'", "")] = true
 		_hp_was = _p.health_component.health
 		_spawn_wave()
 		return false
@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> bool:
 	_hp_was = hc.health
 	if _p.legend != null:
 		_blood_max = maxf(_blood_max, float(_p.legend.blood))
-	# enemies: damage, kills, reactions, freezes
+	# enemies: damage, kills, Fusions, freezes
 	var live: Array = []
 	for e in get_nodes_in_group("Enemy"):
 		if not is_instance_valid(e) or e.is_dead:
@@ -124,10 +124,10 @@ func _physics_process(delta: float) -> bool:
 		if st.freeze_t > 0.0:
 			_frozen_f += 1
 		var was: Dictionary = _cd_was.get(e, {})
-		for r in st._react_cd:
-			if float(st._react_cd[r]) > float(was.get(r, 0.0)) + 0.01:
+		for r in st._said:
+			if float(st._said[r]) > float(was.get(r, 0.0)) + 0.01:
 				_react[r] = int(_react.get(r, 0)) + 1
-		_cd_was[e] = st._react_cd.duplicate()
+		_cd_was[e] = st._said.duplicate()
 	for e in _hp.keys():
 		if not is_instance_valid(e):
 			_kills += 1
@@ -194,7 +194,7 @@ func _physics_process(delta: float) -> bool:
 		var rx: Array = []
 		for r in _react:
 			rx.append("%s %d" % [r, _react[r]])
-		print("SOAK %-6s dmg %6.0f (%.0f/s)  kills %2d  waves %d  hurt %4.0f  streak max %d  encores %d  frozen %.1fs  zones max %d  blood max %.0f  reactions: %s" % [
+		print("SOAK %-6s dmg %6.0f (%.0f/s)  kills %2d  waves %d  hurt %4.0f  streak max %d  encores %d  frozen %.1fs  zones max %d  blood max %.0f  fusions: %s" % [
 			_theme, _dmg, _dmg / _len, _kills, _waves, _hurt, _maxstreak, _encores, _frozen_f / 60.0, _zones_max, _blood_max, ", ".join(rx)])
 		quit(0)
 		return true

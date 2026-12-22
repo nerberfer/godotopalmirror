@@ -404,7 +404,7 @@ func press() -> void:
 		# miss (or a late click) is kept: the combo restarts at step 1 (sloppy: no hold, streak
 		# lost) MISS_DELAY after the next swing could start. A click well before that is dropped;
 		# click again nearer the cue to get the restart.
-		if _missed or not _on_the_beat():
+		if _missed or not _on_the_beat() and not player.skill_fx.steady(self):
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss", -beat_in())   # how early (-) or late (+)
 				Sfx.play("combo_miss")
@@ -528,6 +528,11 @@ func spell_landed(string_id: int, damage: float) -> void:
 ## ticks count toward that string's score while it is still the current one (EnemyStatus).
 func status_string() -> int:
 	return _string_serial if (phase != "" or armed or _string_hits > 0) else 0
+
+
+## The streak while a string is going, else 0 (`streak` keeps the last string's).
+func live_streak() -> int:
+	return streak if phase != "" or armed or _spell_time > 0.0 else 0
 
 
 func status_landed(string_id: int, damage: float) -> void:
@@ -791,6 +796,7 @@ func movement(kind: String) -> void:
 		_prime(ctx, _spell_next, spell_slot)
 		_opener = _spell_next == 0
 		_clear_spell_window()
+		player.skill_fx.on_beat_move(kind)
 		return
 	var queued := _buffered and _perfect_next
 	if not can_prime:
@@ -806,6 +812,7 @@ func movement(kind: String) -> void:
 		cancel()                                     # backing out of a charge: the move opens a combo
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1, spell_slot)          # moved on your own beat
+		player.skill_fx.on_beat_move(kind)
 		player.get_tree().call_group("HUD", "beat_ok")
 		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click (Encore too)
 		return
@@ -944,6 +951,7 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		if kind in ["dash", "jump", "slide"]:
 			_dodge_moves[kind] = true                # (_counter clears it for a fresh counter)
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
+	player.skill_fx.on_dodge(_last_move_kind)
 	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
 		# Vein Runner: a dodging dash or slide siphons every enemy within LEG_RADIUS
 		for o in _near(player.global_position, LEG_RADIUS, null):
@@ -1232,7 +1240,8 @@ func _start_step() -> void:
 		streak += int(_aff("c_headstart"))           # the Head start affix: a new string starts at a link
 	if not _perfect:
 		_quality = 0.0
-	_finisher = _perfect and _is_last()
+	var lucky: bool = player.skill_fx.lucky_step(_perfect)      # Lucky Seven
+	_finisher = _perfect and (_is_last() or lucky)
 	_cued = false
 	_refunded = false
 	_clock = 0.0
