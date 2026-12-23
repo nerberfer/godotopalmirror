@@ -16,12 +16,15 @@ const COIN_ZOOM := 1.15               # icon sizes, rounded to whole screen pixe
 const FLASK_ZOOM := 0.9
 const MAX_FLASKS := 6                 # more charges than this: one flask and "7/8"
 const TRAIL_WAIT := 0.35              # s before the health just lost starts to drain
+const C_HEAL := Color(0.62, 1.0, 0.6)
 const C_LEVEL := Color(0.4, 0.6, 0.66)
 const ORB_SHADER := """
 shader_type canvas_item;
 uniform float r = 56.0;               // half pixels to the outer edge
 uniform float health = 1.0;
 uniform float trail = 1.0;            // the health just lost, pale above the blood
+uniform vec2 dose = vec2(0.0);        // a raised flask: the health its next dose fills, from and to
+uniform float dose_a = 0.0;
 uniform float xp = 0.0;
 uniform float shield = 0.0;           // blood shield
 uniform float frost = 0.0;            // Winter Heart's on it
@@ -60,6 +63,10 @@ void fragment() {
 			if (top - level < 0.045 && health < 0.999) { c = vec3(0.925, 0.361, 0.29); }
 		} else if (level < trail + wave) {   // (rides the same waves, or it shows as a grey line in their dips)
 			c = vec3(0.82, 0.66, 0.54);
+		} else if (level < dose.y + wave) {
+			// what a slow draught still has coming, the dose on top of it, and a line where you end up
+			float k = level < dose.x + wave ? 0.3 : (dose.y + wave - level < 0.04 ? 1.0 : 0.6);
+			c = mix(c, vec3(0.86, 0.3, 0.31), k * dose_a);
 		}
 		c *= 1.0 - clamp((d / ir - 0.6) * 0.9, 0.0, 0.4);
 		if (length(v - vec2(-ir * 0.42, -ir * 0.48)) < 3.5) { c = mix(c, vec3(1.0, 0.9, 0.85), 0.6); }
@@ -79,6 +86,9 @@ var _flask_empty: Texture2D
 var _flask_tint := Color.WHITE
 var _key := ""
 var _gold := 0.0
+var _dose := 0.0                      # health the raised flask's next dose would give back
+var _dose_on := false
+var _dose_a := 0.0
 var _trail := 1.0
 var _wait := 0.0
 var _slosh := 0.0
@@ -121,6 +131,19 @@ func set_health(cur: float, mx: float) -> void:
 		_slosh = clampf(_slosh + absf(now - was) * 4.0, 0.0, 1.0)
 	_mat.set_shader_parameter("health", now)
 	queue_redraw()
+
+
+## A raised flask: `dose` more health is what the next dose really gives (nothing past full), on top of
+## `coming`, what a slow draught already drunk still has to give. 0, 0: no flask up, or nothing in it.
+func set_dose(coming: float, dose: float) -> void:
+	_dose_on = dose >= 0.5
+	if not _dose_on:
+		return                                    # (the last one fades out)
+	if roundi(dose) != roundi(_dose):
+		queue_redraw()
+	_dose = dose
+	var mx := maxf(max_health, 1.0)
+	_mat.set_shader_parameter("dose", Vector2(health + coming, health + coming + dose) / mx)
 
 
 func set_shield(k: float, frost: bool) -> void:
@@ -166,10 +189,17 @@ func _process(delta: float) -> void:
 	_slosh = move_toward(_slosh, 0.0, delta * 0.7)
 	_mat.set_shader_parameter("trail", _trail)
 	_mat.set_shader_parameter("slosh", _slosh)
+	var a := move_toward(_dose_a, 1.0 if _dose_on else 0.0, delta * 7.0)
+	if a != _dose_a:
+		_dose_a = a
+		_mat.set_shader_parameter("dose_a", a)
+		queue_redraw()
 
 
 func _draw() -> void:
 	Art.text(self, str(ceili(health)), MID.x, MID.y + 7.0, Game.FONT_TITLE, Art.C_TEXT, 0.5)
+	if _dose_a > 0.0:
+		Art.text(self, "+%d" % roundi(_dose), MID.x, MID.y + 17.0, Game.FONT_BODY, Color(C_HEAL, _dose_a), 0.5)
 	for off: Vector2 in [Vector2(0, -24), Vector2(24, 0), Vector2(-24, 0)]:
 		Art.gem(self, MID + off, 6, Art.C_GOLD)
 	var g := MID + Vector2(0, 27)

@@ -277,6 +277,11 @@ func set_blood(cur: float, cap: float) -> void:
 	if _vitals:
 		_vitals.set_shield(cur / maxf(cap, 1.0) if cur > 0.05 else 0.0, Game.perk("winter_heart"))
 
+## A raised flask: the health its next dose gives, on top of what a slow draught still has `coming`.
+func set_dose(coming: float, dose: float) -> void:
+	if _vitals:
+		_vitals.set_dose(coming, dose)
+
 func set_stamina(cur: float, mx: float) -> void:
 	if _arcs:
 		_arcs.set_stamina(cur, mx)

@@ -1835,6 +1835,18 @@ func _update_flask(delta: float) -> void:
 		_regen_t -= step
 		health_component.heal(_regen_rate * step)
 	viewmodel.set_flask(_flask_up, 1.0 - (_drink_t / maxf(float(st.flask_drink), 0.01)) if _drink_t > 0.0 else 0.0)
+	var dose := next_dose() if _flask_up else Vector2.ZERO
+	get_tree().call_group("HUD", "set_dose", dose.x, dose.y)
+
+
+## What a slow draught already drunk still has to give (x), and what one more dose gives on top (y), as real health:
+## with your healing bonuses, and nothing past full.
+func next_dose() -> Vector2:
+	var hc := health_component
+	var room := hc.MaxHealth - hc.health
+	var coming := minf(_regen_rate * maxf(_regen_t, 0.0) * hc.heal_mult, room)
+	var dose := hc.MaxHealth * float(Game.stats.flask_heal) * hc.heal_mult if Game.potions > 0 else 0.0
+	return Vector2(coming, minf(dose, room - coming))
 
 
 func _finish_drink() -> void:
@@ -1859,7 +1871,7 @@ func drink_draught() -> void:
 		_regen_t = over
 	else:
 		health_component.heal(amount)
-	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.5), amount, DamageNumber.HEAL_COLOR)
+	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.5), amount * health_component.heal_mult, DamageNumber.HEAL_COLOR)
 
 
 func fwd_point(dist: float) -> Vector3:
