@@ -1,7 +1,7 @@
 extends Control
 ## The HUD's top left corner (Drayton, Dec 23 2026, picked from the mockups in /mnt/project-files/hud-refresh/):
-## your health as blood in a glass, XP as the ring round it with your level in the gem below; beside it the health
-## number, your coins over the flask's key and its charges. The bronze between glass and ring turns rose as the blood
+## your health as blood in a glass with "92 HP" on it in the headings' gold, XP as the ring round it with your level in
+## the gem below, then your coins over the flask's key and its charges. The bronze between glass and ring turns rose as the blood
 ## shield fills (frosted with Winter Heart). Drawn at the world's pixel size.
 
 const Art := preload("res://scripts/UI/hud_art.gd")
@@ -10,9 +10,8 @@ const NO_FLASK := preload("res://assets/sprites/potion.png")
 const MID := Vector2(33, 33)          # the glass's middle
 const R := 28.0                       # to the ring's outer edge
 const SIDE := 66.0                    # where the coins and flasks start
-const HP_BASE := 16.0                 # the health number's baseline
-const COIN_Y := 28.0                  # the middle of the coins' row
-const FLASK_Y := 48.0                 # and of the flasks'
+const COIN_Y := 21.0                  # the middle of the coins' row
+const FLASK_Y := 40.0                 # and of the flasks'
 const COIN_ZOOM := 1.15               # icon sizes, rounded to whole screen pixels (_zoom)
 const FLASK_ZOOM := 0.9
 const MAX_FLASKS := 6                 # more charges than this: one flask and "7/8"
@@ -86,6 +85,7 @@ var _flask_full: Texture2D
 var _flask_empty: Texture2D
 var _flask_tint := Color.WHITE
 var _key := ""
+var _hp: Label
 var _gold := 0.0
 var _dose := 0.0                      # health the raised flask's next dose would give back
 var _dose_on := false
@@ -113,6 +113,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_hp = Art.heading(Game.FONT_HEAD)
+	add_child(_hp)
 	get_viewport().size_changed.connect(queue_redraw)
 
 
@@ -198,6 +200,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	Art.set_heading(_hp, "%d HP" % ceili(health), MID.x, MID.y + 5.0, 0.5)
+	if _dose_a > 0.0:
+		Art.text(self, "+%d" % roundi(_dose), MID.x, MID.y + 16.0, Game.FONT_BODY, Color(C_HEAL, _dose_a), 0.5)
 	for off: Vector2 in [Vector2(0, -24), Vector2(24, 0), Vector2(-24, 0)]:
 		Art.gem(self, MID + off, 6, Art.C_GOLD)
 	var g := MID + Vector2(0, 27)
@@ -205,15 +210,6 @@ func _draw() -> void:
 	if _gold > 0.0:
 		Art.gem(self, g, 14, Color(0.72, 0.52, 0.2), true, _gold)
 	Art.text(self, str(level), g.x, g.y + 4.5, Game.FONT_HEAD if level < 10 else Game.FONT_BODY, Art.C_TEXT, 0.5)
-	# health, with what a raised flask's next dose adds
-	var hx := SIDE + 0.5
-	for part: Array in [[str(ceili(health)), Game.FONT_HEAD, Art.C_TEXT, 0.0], ["+%d" % roundi(_dose), Game.FONT_HEAD, Color(C_HEAL, _dose_a), 3.0],
-			["/ %d HP" % roundi(max_health), Game.FONT_BODY, Art.C_DIM, 4.0]]:
-		if part[2].a <= 0.0:
-			continue
-		hx += part[3]
-		Art.text(self, part[0], hx, HP_BASE, part[1], part[2])
-		hx += Art.width(part[0], part[1])
 	# coins
 	var cz := COIN.get_size() * _zoom(COIN_ZOOM)
 	draw_texture_rect(COIN, Rect2(Vector2(SIDE, COIN_Y - cz.y * 0.5), cz), false)
