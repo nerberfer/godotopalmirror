@@ -25,8 +25,8 @@ const SEQUENCES := [["Volley", "Gust"], ["Sweep", "Gust"]]
 const LAST_STAGE := 2
 const NEAR := 5.5                 # m: a hit from further off (a spell) hurts it but shuts no eye
 const ARRIVE := 4.6               # m: this close it holds its fire for a breath (AbEyeGust)
-const CLOSE := 7.0                # m: no eye lets go of a shot at you from nearer (Drayton, Dec 23 2026: up close they landed almost
-                                  # at once): from here every one gives you about 0.7 s
+const CLOSE := 6.0                # m: no eye lets go of a shot at you from nearer (Drayton, Dec 23 2026: up close they landed almost
+                                  # at once; then, at 7 m: "let you get slightly closer before it stops attacks")
 const LEE := 0.3                  # share of the wind left right at its foot, so you can stand and swing
 const LEE_FROM := Vector2(3.0, 6.0)   # m: all of that .. none of it
 const FORCED := -0.3              # how far a shut eye's lids are flung open for its shot (as _shut)
