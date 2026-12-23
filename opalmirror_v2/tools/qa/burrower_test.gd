@@ -333,7 +333,9 @@ const LIVE := [
 	["dashing away in time", ["forward"], "dash", 0.25, false, "dash"],
 	["dashing sideways in time", ["right"], "dash", 0.15, false, "dash"],
 	["dashing just after the cue starts", ["forward"], "dash", 0.34, false, "dash"],
-	["dashing before the cue", ["forward"], "dash", 0.6, true, ""],
+	["dashing the moment the cue starts", ["forward"], "dash", 0.6, false, ""],
+	["dashing and stopping", [], "dash", 0.55, false, ""],
+	["dashing before the cue", ["forward"], "dash", 1.0, true, ""],
 	["dashing long before", ["forward"], "dash", 1.3, true, ""],
 	["dashing with no stamina left", ["forward"], "dash", 0.25, true, ""],
 ]

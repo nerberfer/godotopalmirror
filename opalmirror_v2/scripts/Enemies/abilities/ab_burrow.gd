@@ -4,17 +4,17 @@ class_name AbBurrow
 ## before it erupts. Only the sink is interruptible.
 ## The attack that teaches the dash (Drayton, Dec 23 2026: walking on got you clear of it, and it should "teach dash
 ## dodges to the player early"): it closes in however fast you run and stays under you as it swells, until LOCK before
-## it erupts, too late to walk, slide or jump off it. A dash within the dodge time gets you off and counters; an earlier one
-## is followed, and with no stamina left you are hit (Drayton: "we should be punishing poor stamina management").
+## it erupts, too late to walk, slide or jump off it. A dash as it rumbles gets you off, and within the dodge time it
+## counters; one before the rumble is followed, and with no stamina left you are hit (Drayton: "we should be punishing poor stamina management").
 ## It feels like one leap of the Elder Burrower's hunt (AbHunt; Drayton, same day): the same swell, rumble cue, burst and
-## blow, once.
+## blow, once, but "a little less punishing": it rumbles longer, and a dash on the cue is never too early.
 ##
 ## Underground it shows as a swell of sand running over it, with a banked furrow slumping behind (SandTrail;
 ## Drayton, Dec 20 2026: no particles, and not the old trail of dust rings, which read as donuts).
 const TUNNEL := 2.6               # s at most: 10 m takes 1.25 s if you stand, longer if you run (it gains the same on you)
 const TUNNEL_SPEED := 8.0         # m/s it gains on you, on top of how fast you run from it
 const TUNNEL_MAX := 18.0
-const RUMBLE := 0.55              # AbHunt.SWELL, and as long as its cue (elder_rumble): dash as you hear it
+const RUMBLE := 0.75              # as long as its cue (burrower_rumble): dash as you hear it (the boss: 0.55)
 const EXPOSE := 2.2
 const EXPOSED_HEIGHT := 1.65
 const THROW := 4.0                # m/s sideways a hit from right under you throws you
@@ -39,6 +39,7 @@ var _trail: SandTrail            # the sand moving over it while it's under
 var _lead := Vector3.ZERO        # from its body to where its sand is, while that starts at the hole it dived into
 var _lead_speed := 0.0
 var _way := Vector3.ZERO         # the way it last travelled
+var _shaken := false             # you dashed as it rumbled: it stays where it is
 var _through: Player             # who it came up inside, until you're apart
 const LEAD_TIME := 0.4           # s for the sand to come level with its body
 
@@ -48,6 +49,7 @@ func _init() -> void:
 func enter():
 	_phase = Phase.SINK
 	_t = windup
+	_shaken = false
 	_way = Vector3.ZERO
 	_layer = enemy.collision_layer
 	_mask = enemy.collision_mask
@@ -85,9 +87,11 @@ func process(delta: float):
 				_phase = Phase.RUMBLE
 				_t = RUMBLE
 				enemy.play_anim("tunnel", 2.2)
-				Sfx.play_at("elder_rumble", enemy.floor_point(), 1.0)
+				Sfx.play_at("burrower_rumble", enemy.floor_point(), 1.0)
 		Phase.RUMBLE:
 			enemy.strike_in = _t
+			if enemy.player_alive() and enemy.player.melee._last_move in ["dash", "blink"] and enemy.player.melee.move_ago() <= RUMBLE - _t:
+				_shaken = true
 			# the tunnel's dust swells out to the eruption's size, faster and faster, while the ground shakes
 			var k := clampf(1.0 - _t / RUMBLE, 0.0, 1.0)
 			_sand(delta)
@@ -132,7 +136,7 @@ func _process(delta: float) -> void:
 
 ## It is still coming after you.
 func _following() -> bool:
-	return _phase == Phase.TUNNEL or _phase == Phase.RUMBLE and _t > LOCK
+	return _phase == Phase.TUNNEL or _phase == Phase.RUMBLE and _t > LOCK and not _shaken
 
 func physics_process(delta: float):
 	if not _following() or not enemy.player_alive():
