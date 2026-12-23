@@ -19,6 +19,9 @@ signal killed(enemy: Enemy)
 signal countered
 ## The last strike of your combo landed on it (the Sporemother: it throws the spores on your weapon back, PufferBoss).
 signal finished
+## A strike or spell of yours is landing on it, just before its damage: "dash", "jump" or "slide" when that move made it, else ""
+## (the Wisp boss: each move stops one of its rings, WispBoss).
+signal hit_with(move: String)
 ## It lost health to this hit (after armour and exposure; status ticks too).
 signal hurt(attack: Attack)
 ## A blow met a part of it that nothing gets through (shut_parts), at that point.

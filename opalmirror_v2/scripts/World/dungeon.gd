@@ -23,6 +23,7 @@ const BOSS_SCENES := {
 	"toad_boss": preload("res://scenes/enemies/toad_boss.tscn"),
 	"opalbuster_boss": preload("res://scenes/enemies/opalbuster_boss.tscn"),
 	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
+	"wisp_boss": preload("res://scenes/enemies/wisp_boss.tscn"),
 }
 const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")

@@ -144,6 +144,11 @@ const SOUNDS := {
 	"wisp_grounded": [[F + "enemy/wisp_grounded.wav"], 1.0, 0.06],   # knocked out of the air by an air strike
 	"wisp_blink": [[F + "enemy/wisp_blink.wav"], -5.0, 0.04],      # folding away to blink
 	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -10.0, 0.03],     # the glint where it will reappear
+	"ring_stop": [[F + "enemy/ring_stop.wav"], 0.0, 0.03],         # the Unbroken Wisp (make_wisp_boss_sfx.py): a ring struck still
+	"ring_start": [[F + "enemy/ring_start.wav"], -3.0, 0.03],      # one turning again
+	"ring_spent": [[F + "enemy/ring_spent.wav"], -3.0, 0.0],
+	"wisp_crash": [[F + "enemy/wisp_crash.wav"], 0.0, 0.0],
+	"wisp_rise": [[F + "enemy/wisp_rise.wav"], -2.0, 0.0],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
 	# the Sand Sentry (make_enemy_sfx.py): its eye spitting the bolt, the arc let go, stone and throat when hurt, its death
