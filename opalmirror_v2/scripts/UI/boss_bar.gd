@@ -1,18 +1,19 @@
 extends Control
 class_name BossBar
-## A floor boss's name and health across the top of the screen, under the floor bar (HUD.show_boss), with a short
+## A floor boss's name and health at the top of the screen, in place of the floor bar (HUD.show_boss), with a short
 ## bar for each of its shell plates (a PlateShell): stone for what is left of it, magenta once broken, so you see the
 ## shell wear down and what its roll takes back. Fades in when the boss starts fighting and out when it dies. Drawn like the rest of the HUD (hud_art.gd).
 
 const Art := preload("res://scripts/UI/hud_art.gd")
 const W := 200
 const BAR_H := 6.0
-const TOP := 25                  # below the floor bar and its par track
+const TOP := 3
 const C_STONE := Color(0.62, 0.56, 0.5)
 const C_BROKEN := Color(1.0, 0.45, 0.82)
 const C_EXPOSED := Color(1.0, 0.77, 0.32)
 
 var boss: Enemy = null
+var instead_of: Control          # the floor bar: faded out while this is up
 var _name: Label
 var _shown := 0.0
 var _trail := 1.0                # the lost health shown fading behind the bar
@@ -41,6 +42,7 @@ func _process(delta: float) -> void:
 	if not alive and _shown <= 0.0:
 		boss = null
 	visible = _shown > 0.0
+	instead_of.modulate.a = clampf(1.0 - _shown * 2.0, 0.0, 1.0)      # one is gone before the other comes
 	if not visible:
 		return
 	if alive:
@@ -48,7 +50,7 @@ func _process(delta: float) -> void:
 	var parent_w := get_parent_area_size().x
 	size = Vector2(W, 30)
 	position = Vector2(floorf((parent_w - W) * 0.5), TOP)
-	modulate.a = _shown
+	modulate.a = clampf(_shown * 2.0 - 1.0, 0.0, 1.0)
 	queue_redraw()
 
 
@@ -60,13 +62,13 @@ func _frac() -> float:
 
 
 func _draw() -> void:
-	Art.shade(self, Rect2(-20, -2, W * 0.5 + 20, 34), 0.0, 0.5)
-	Art.shade(self, Rect2(W * 0.5, -2, W * 0.5 + 20, 34), 0.5, 0.0)
+	Art.shade(self, Rect2(-20, -TOP, W * 0.5 + 20, 38), 0.0, 0.6, true)
+	Art.shade(self, Rect2(W * 0.5, -TOP, W * 0.5 + 20, 38), 0.6, 0.0, true)
 	Art.set_heading(_name, boss.display_name if boss != null and is_instance_valid(boss) else "", W * 0.5, 11.0, 0.5)
 	# the bar: the health left, then what was just lost (pale, draining)
 	var by := 14.5
 	var exposed := boss != null and is_instance_valid(boss) and boss.exposed()
-	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if exposed else Art.EMBER)
+	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if exposed else Art.BLOOD)
 	# the plates: a little diamond each, stone while whole (dimmer as it wears), violet once broken
 	var ps: PlateShell = boss.plate_shell if boss != null and is_instance_valid(boss) else null
 	if ps == null:

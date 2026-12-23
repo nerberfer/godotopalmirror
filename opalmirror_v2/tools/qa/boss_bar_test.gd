@@ -87,7 +87,10 @@ func _physics_process(_d: float) -> bool:
 			_boss.on_damage(load("res://scripts/Components/attack.gd").new(1.0, p, 0.0))
 			_why = String(_boss.state_machine.current_state.name)
 	if _t == (320 if game.island and not c[2] else 160):      # (there he lets you look round first: Dungeon.ISLAND_WAIT)
-		var up: bool = hud._boss_bar.is_visible_in_tree() and hud._boss_bar.boss == _boss and hud._boss_bar.modulate.a > 0.9
+		var up: bool = hud._boss_bar.is_visible_in_tree() and hud._boss_bar.boss == _boss and hud._boss_bar.modulate.a > 0.9 and hud._floor_bar.modulate.a == 0.0
+		hud._boss_bar.boss = null                      # over: the floor bar comes back
+		hud._boss_bar._process(2.0)
+		up = up and not hud._boss_bar.visible and hud._floor_bar.modulate.a == 1.0
 		if not up:
 			_fails += 1
 		print("  %s  %s, %s" % ["ok   " if up else "FAIL ", c[1], "struck while it waited (-> %s)" % _why if c[2] else "it noticed you"])

@@ -656,8 +656,9 @@ func _build_hud() -> void:
 	_floor_bar = FloorBar.new()
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
-	# a floor boss's name, health and shell plates, under it once the boss fights
+	# a floor boss's name, health and shell plates, in its place while the boss fights
 	_boss_bar = BossBar.new()
+	_boss_bar.instead_of = _floor_bar
 	root.add_child(_boss_bar)
 
 	# crosshair
