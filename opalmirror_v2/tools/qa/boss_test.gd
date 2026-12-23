@@ -70,8 +70,8 @@ func _initialize() -> void:
 			all_pit = false
 			print("  seed %d: exit is %s" % [sd, g.spaces[g.exit].kind])
 	_check(all_pit, "a boss floor's exit is a fighting pit (6 seeds)")
-	_check(LevelTheme.boss_for("amethyst", 6) in ["geodeback_boss", "opalbuster_boss"] and LevelTheme.boss_for("amethyst", 5) == "",
-		"an Amethyst boss, one of its two, comes at the end of its second floor")
+	_check(LevelTheme.boss_for("amethyst", 6) in ["geodeback_boss", "opalbuster_boss", "wisp_boss"] and LevelTheme.boss_for("amethyst", 5) == "",
+		"an Amethyst boss, one of its three, comes at the end of its second floor")
 
 
 func _physics_process(_delta: float) -> bool:

@@ -1,0 +1,131 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crystal_wisp_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/boss_hover.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_ring.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_blink.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_spent.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_crash.gd" id="s5"]
+[ext_resource type="Script" path="res://scripts/Enemies/wisp_boss.gd" id="boss"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/wisp_boss.glb" id="m_glb"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.8
+height = 2.6
+
+[node name="UnbrokenWisp" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Unbroken Wisp"
+max_health = 2300.0
+walk_speed = 1.6
+run_speed = 3.6
+chase_distance = 30.0
+attack_damage = 17.0
+attack_gap = 0.8
+knockback_resist = 1.0
+shard_drop = Vector2i(20, 26)
+potion_chance = 1.0
+boss = true
+body_height = 2.6
+body_radius = 0.85
+flying = true
+hover_height = 0.55
+shadow_size = 2.0
+anims = {"float": [0, 5, 8.0], "low": [9, 11, 6.0], "high": [12, 14, 6.0], "gate": [6, 8, 6.0], "spent": [0, 5, 8.0], "crash": [0, 5, 8.0], "down": [0, 5, 8.0], "rise": [0, 5, 8.0], "blink_out": [0, 5, 8.0], "blink_in": [0, 5, 8.0], "stunned": [0, 5, 8.0]}
+idle_anim = "float"
+telegraph_tint = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 15
+pixel_size = 0.022
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "BossHover"
+
+[node name="BossHover" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+min_range = 5.0
+max_range = 8.0
+
+[node name="LowRing" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+return_state = "BossHover"
+
+[node name="HighRing" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+ring = 1
+return_state = "BossHover"
+
+[node name="GateRing" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+ring = 2
+damage_mult = 1.1
+return_state = "BossHover"
+
+[node name="Blink" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+return_state = "BossHover"
+
+[node name="Spent" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+return_state = "BossHover"
+
+[node name="Crash" type="Node" parent="StateMachine"]
+script = ExtResource("s5")
+return_state = "BossHover"
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "float", "low": "low", "high": "high", "gate": "gate", "spent": "spent", "crash": "crash", "down": "down", "rise": "rise", "blink_out": "blink_out", "blink_in": "blink_in", "stunned": "down"}
+strike_at = {"low": 1.2, "high": 1.2, "gate": 1.2}
+one_shots = Array[String](["crash", "rise", "blink_out", "blink_in"])
+forward = Vector3(0, 0, 1)
+model_scale = 1.85
+face_travel = false
+drag_prefix = "T"
+drag_follow = 0.03
+max_turn = 6.0
+death_fall = "drop"
+death_knock = 0.6
+death_thud = 0.9
+death_dust = Color(0.72, 0.55, 0.95, 1)
+death_end = "shatter"
+death_linger = 0.1
+
+[node name="Boss" type="Node" parent="."]
+script = ExtResource("boss")
+
+[node name="Glow" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0.9)
+light_color = Color(1, 0.5, 0.82, 1)
+light_energy = 0.35
+omni_range = 5.0

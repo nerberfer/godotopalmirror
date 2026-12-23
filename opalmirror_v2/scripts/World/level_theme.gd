@@ -81,7 +81,7 @@ const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can s
 ## environment's second floor ends in a fighting pit (RuinGraph.boss_exit) with this boss in it (Dungeon.BOSS_SCENES).
 ## An area can have several (Drayton, Dec 22 2026: "the 3 sandstone bosses"): a run meets one of them, drawn from the
 ## floor's seed, so a rebuilt floor keeps its boss.
-const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "grotto": ["toad_boss", "hydra_boss", "puffer_boss"], "amethyst": ["geodeback_boss", "opalbuster_boss"]}
+const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "grotto": ["toad_boss", "hydra_boss", "puffer_boss"], "amethyst": ["geodeback_boss", "opalbuster_boss", "wisp_boss"]}
 
 ## The last floor's fight you on the island beyond its mirror (BossIsland), not in a pit.
 const ISLAND_BOSSES: Array = BOSSES.amethyst
