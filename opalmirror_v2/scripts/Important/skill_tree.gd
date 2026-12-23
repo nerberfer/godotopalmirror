@@ -195,7 +195,7 @@ const MOVES := {
 			["Piercing Dash", "Dash strikes go through: the next enemy within 3 m behind takes the hit too."],
 			["Long Lunge", "", {"dash_surge": 1.0}],
 			["Afterimage", "A timed dash strike hits again 0.3 s later at 40%."],
-			["Slipstream", "Dodging an attack with a dash heals you for 5."],
+			["Slipstream", "Dodging an attack with a dash heals you for 5 and gives half a stamina bar on top of the dash."],
 			["Ghost Step", "After you dash through an attack, nothing can hurt you for half a second."],
 			["Running Start", "A dash strike that opens a string deals +40%."]],
 		"keys": [

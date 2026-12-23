@@ -77,6 +77,7 @@ const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
 const STAMINA_DELAY := 0.6       # regen pauses this long after spending
 const COST_DASH := 1.0
 const COST_DASH_QUICK := 0.7     # with the Quick dash perk
+const SLIPSTREAM := 0.5          # stamina a dash dodge gives on top of the refund, with Slipstream
 const COST_AIR_JUMP := 1.0
 const COST_WALL_JUMP := 1.0      # wall jumps after the first one in an airtime
 const DASH_GAP := 0.3            # minimum time between dashes
@@ -1386,7 +1387,7 @@ func _meteor_land() -> void:
 	viewmodel.meteor_strike()
 
 ## A dash that dodges an attack gives back the stamina it cost (Drayton, Dec 23 2026: "always"), once per dash however many
-## attacks it dodges. Called for every dodge by dash: MeleeCombo.try_dodge, and _on_dodge below. Slipstream heals you too.
+## attacks it dodges. Called for every dodge by dash: MeleeCombo.try_dodge, and _on_dodge below. Slipstream heals you and adds SLIPSTREAM.
 func dash_dodged() -> void:
 	if _dodged:
 		return
@@ -1394,6 +1395,7 @@ func dash_dodged() -> void:
 	stamina = minf(stamina + _dash_paid, _stamina_max())
 	if not Game.perk("slipstream"):
 		return
+	stamina = minf(stamina + SLIPSTREAM, _stamina_max())
 	health_component.heal(5.0)
 	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "SLIPSTREAM", Color(0.6, 1.0, 0.7), true)
 	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.6, 1.0, 0.7), 12, 3.0)
