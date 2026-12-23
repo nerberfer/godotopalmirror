@@ -1430,12 +1430,19 @@ func _check_pit() -> void:
 	if not _pit_sealed or _others_alive() > 0:
 		return
 	_pit_sealed = false
+	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, "", _bonus, true)
 	for g: PitGate in _pit_gates:
 		g.open()
 	if is_instance_valid(_boss_enemy) and not _boss_enemy.is_dead:
 		Sfx.play("gate_open")
 		hud.set_map_goal(ruin.exit)
-		hud.show_message("THE PIT OPENS\n%s waits below" % _boss_enemy.display_name)
+		hud.show_message("THE PIT OPENS\n%s waits below\nchest time stopped at %s" % [_boss_enemy.display_name, _clock(_clear_t)])
+
+
+## On a boss floor the clear chest's clock stops as the pit opens: the boss fight takes as long as it takes
+## (Drayton, Dec 22 2026).
+func _timer_stopped() -> bool:
+	return _boss != "" and not _pit_sealed
 
 
 func _on_exit_entered() -> void:
@@ -1452,6 +1459,8 @@ func _process(delta: float) -> void:
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
 	if Game.sandbox or _cleared or _leaving or player == null or not player.alive:
+		return
+	if _timer_stopped():
 		return
 	_clear_t += delta      # keeps running with the big map open (you're still moving)
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, "", _bonus)
@@ -1752,9 +1761,9 @@ func on_clear_chest_opened() -> void:
 		hud.set_mirror(0, true, "", true)
 
 
-## The vault chest was opened: more time for the clear chest (before the clear only).
+## The vault chest was opened: more time for the clear chest (only while its clock runs).
 func on_vault_opened() -> void:
-	if Game.sandbox or _cleared or _bonus > 0.0:
+	if Game.sandbox or _cleared or _timer_stopped() or _bonus > 0.0:
 		return
 	_bonus = roundf(minf(VAULT_BONUS_BASE + VAULT_BONUS_PER_FLOOR * Game.floor_num, VAULT_BONUS_MAX))
 	hud.flash_clear_bonus(_bonus)

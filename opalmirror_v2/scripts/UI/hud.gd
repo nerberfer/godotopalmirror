@@ -394,8 +394,8 @@ func set_mirror(left: int, cleared: bool = false, pit: String = "", awake: bool 
 	_floor_bar.refresh()
 
 ## The full-clear clock in the top bar (time vs par, plus the par track). `tier` set =
-## cleared: the time is final.
-func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = "", bonus: float = 0.0) -> void:
+## cleared: the time is final. `stopped`: a boss floor's clock, stopped once only the boss is left.
+func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = "", bonus: float = 0.0, stopped: bool = false) -> void:
 	if not _floor_bar:
 		return
 	_floor_bar.t = t
@@ -403,6 +403,7 @@ func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = ""
 	_floor_bar.silver = silver_mult
 	_floor_bar.tier = tier
 	_floor_bar.bonus = bonus
+	_floor_bar.stopped = stopped
 	_floor_bar.refresh()
 
 ## Flash "+0:30" on the bar (the vault's time bonus).

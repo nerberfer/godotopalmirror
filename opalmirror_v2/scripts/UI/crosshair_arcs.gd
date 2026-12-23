@@ -233,6 +233,10 @@ func _draw() -> void:
 				else:
 					cc.a = lerpf(0.1, top + 0.1, ck)
 					draw_arc(centre, lerpf(RING_FROM, RING_TO, ck * ck * (3.0 - 2.0 * ck)), 0.0, TAU, 40, cc, RING_W, false)
+			"not_yet":                                   # hold your swing: faint and wide open, till it is asked for again
+				var nc := C_RING_ARMED
+				nc.a = 0.16
+				draw_arc(centre, RING_FROM, 0.0, TAU, 40, nc, RING_W, false)
 			"armed":                                     # primed: click before it runs out
 				var ac := C_RING_SPELL if _ring.get("spell", false) else C_RING_ARMED
 				ac.a = top + 0.2

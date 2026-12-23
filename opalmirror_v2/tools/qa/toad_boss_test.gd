@@ -1,8 +1,8 @@
 extends SceneTree
 ## Gulping Mossback (toad_boss.tscn, ToadBoss): plain hits do full damage at any time. Lash: slid under, not stood or jumped; it can whip
 ## back. Claw: jumped. Leaping bite: walking aside doesn't clear it, a dash does. Gulp: knocks you back and holds you through a
-## dash without hurting you, tugs unevenly, then pulls and is Exposed, with the same time to click whatever the weapon; a hit then
-## stuns it, a swing in the tugs gets you bitten there and then, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
+## dash without hurting you, draws you in slowly, then pulls and is Exposed, with the same time to click whatever the weapon; a hit then
+## stuns it, a swing before that gets you bitten there and then, none gets you chewed and spat out; a perfect block counts as the hit; below half health it comes twice. A pillar takes the
 ## tongue. The runs before a gulp grow. It dies in the middle of a gulp and lets you go.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_test.gd
 var _f := 0
@@ -46,6 +46,7 @@ func _reset(z := -3.0) -> void:
 	p.health_component.clear_invuln()
 	m.cancel()
 	m._last_move = ""
+	m.deaf = 0.0
 	m._counter_kind = ""
 	e.global_position = Vector3(0, 100, 0)
 	e.attack_timer = 1.0e6
@@ -160,13 +161,13 @@ func _attacks_test() -> void:
 
 ## A gulp stepped by hand. `when`: s after the pull (Exposed) that the blow lands (99: never). `early`: click while it still holds you.
 ## `block`: raise the shield just before the jaws shut. Returns what happened.
-func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, early := false, fighting := false) -> Dictionary:
+func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, early := false, fighting := false, mash := false) -> Dictionary:
 	_reset(z)
 	m.streak = streak
 	var ab = _node("Gulp")
 	ab.twice = twice
 	_force("Gulp")
-	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false, "tugs": 0, "far": 0.0, "held": 0.0}
+	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false, "jolt": 0.0, "stalls": 0, "far": 0.0, "held": 0.0}
 	var done := func(won: bool, missed: bool) -> void:
 		out.won = won
 		out.missed = missed
@@ -175,7 +176,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 	var full := -1.0
 	var was = null
 	var hit := false
-	var tug := 0.0
+	var v_was := 0.0
 	for i in 2400:
 		if e.state_machine.current_state != ab:
 			break
@@ -185,14 +186,15 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 			if was != ab.phase:
 				out.caught_hurt = out.hurt
 				out.yanked = out.yanked and p._reel_t > 0.0
-				out.tugs = 0
-			if ab._tug > tug:
-				out.tugs += 1
-			tug = ab._tug
+				v_was = 0.0
 			p.global_position += p._reel_v * DT
 			out.held = ab._t
-			if ab._t > ab.KNOCK and out.far == 0.0:
-				out.far = e.distance_to_player()
+			var v_now: float = p._reel_v.dot(e.direction_to_player() * -1.0)
+			if ab._t > ab.KNOCK * 0.5:
+				out.jolt = maxf(out.jolt, absf(v_now - v_was))
+				out.stalls += 1 if ab._t > ab.KNOCK + 0.1 and v_now < 0.5 else 0
+			v_was = v_now
+			out.far = maxf(out.far, e.distance_to_player())
 			if early and ab._t > 0.6 and m.phase == "":
 				m.press()
 			if fighting:                         # a blow that was falling as the tongue hit, and outlasts DEAF
@@ -229,6 +231,9 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 				p._block_t = 0.0
 		was = ab.phase
 		var hp: float = p.health_component.health
+		m.deaf = maxf(m.deaf - DT, 0.0)
+		if mash and ab.phase != ab.Phase.WIND:
+			m.press()
 		ab.process(DT)
 		ab.physics_process(DT)
 		if p.health_component.health < hp:
@@ -253,9 +258,9 @@ func _gulp_test(game) -> void:
 		p.health_component.MaxHealth = 1.0e6
 		var r := _gulp(99.0)
 		_check(r.yanked and r.caught_hurt == 0.0, "%s: it grabs you through a dash, and that doesn't hurt" % w)
-		_check(r.speeds.size() == 1, "%s: one speed all the way (%s m/s)" % [w, str(r.speeds)])
+		_check(r.speeds.size() < 20, "%s: up to speed at once, then one speed all the way (%.1f m/s)" % [w, r.speeds.max()])
 		var spare: float = r.bite - r.full - r.fresh
-		_check(r.far > 5.5 and r.tugs >= 1 and r.tugs <= 3, "%s: knocked back to %.1f m, held %.1f s, %d tugs" % [w, r.far, r.held, r.tugs])
+		_check(r.far > 5.5 and r.jolt < 3.5 and r.stalls == 0, "%s: knocked back to %.1f m, held %.1f s, drawn in without a jolt (%.1f m/s in a frame) or a stop" % [w, r.far, r.held, r.jolt])
 		_check(r.full >= 0.0 and r.full < 0.05 and spare > 0.36 and spare < 0.5 and r.shut, "%s: Exposed %.2f s into the pull, then %.2f s to click in (a swing lands after %.2f)" % [w, r.full, spare, r.fresh])
 		_check(r.hurt > 0.0 and r.blown and r.won == false, "%s: do nothing and it chews you and spits you out" % w)
 	game.equipped["head"] = DB.make_item("head", "sickle", 1, 1)
@@ -264,16 +269,20 @@ func _gulp_test(game) -> void:
 	var r := _gulp(0.3)
 	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "a hit while it is Exposed: jaws smashed, and it lies Exposed")
 	r = _gulp(99.0, false, false, -5.0, 0, true)
-	_check(r.hurt > 0.0 and r.won == false and r.full < 0.0, "a swing during the tugs: it pulls you straight in, never Exposed, and bites")
+	_check(r.hurt > 0.0 and r.won == false and r.full < 0.0, "a swing before the pull: it pulls you straight in, never Exposed, and bites")
 	r = _gulp(0.3, false, false, -5.0, 0, false, true)
 	_check(r.won and r.hurt == 0.0, "a swing already falling as it grabs you isn't too early")
-	var counts := {}
 	var runs := []
 	for k in 8:
 		r = _gulp(0.3)
-		counts[r.tugs] = true
-		runs.append(snappedf(r.held, 0.1))
-	_check(counts.size() >= 2, "the tugs change: %s kinds, held for %s s" % [counts.size(), str(runs)])
+		runs.append(snappedf(r.held, 0.01))
+	_check(runs.max() - runs.min() > 0.3 and runs.max() < 2.0, "no two holds alike: %s s" % str(runs))
+	r = _gulp(99.0, false, false, -5.0, 9)
+	_check(r.hurt > 0.0 and m.streak == 9 and m.armed and m._waits > 2.0, "bitten, and a combo of 9 waits for you (%d, %.1f s)" % [m.streak, m._waits])
+	r = _gulp(99.0, false, false, -5.0, 9, true)
+	_check(r.hurt > 0.0 and m.streak >= 9 and m.streak <= 11, "...bitten for a swing too early as well (%d)" % m.streak)
+	r = _gulp(99.0, false, false, -5.0, 9, false, false, true)
+	_check(r.hurt > 0.0 and m.streak >= 9 and m.streak <= 13, "mashing all the way through doesn't run the count up (%d: two swings with a dash)" % m.streak)
 	r = _gulp(0.3, true)
 	_check(r.reels == 2 and r.hurt == 0.0 and r.won == true, "twice: it grabs you again, and both hit wins (%d)" % r.reels)
 	r = _gulp(99.0, false, true)
