@@ -1,29 +1,30 @@
 """The map's symbols, ink marks on the surveyor's sheet (Drayton, Dec 23 2026, picked over small pictures of the things and
 wax seals): python3 tools/textures/make_map_symbols.py   -> assets/ui/map/<name>.png (needs Pillow)
 
-scripts/UI/ruin_map.gd draws them with half a UI pixel to each of their pixels. K dark ink, R red ink, E orange ink (elites),
-G gilt, O and W opal.
+scripts/UI/ruin_map.gd draws them with half a UI pixel to each of their pixels. What you fight is red or orange,
+what's good for you dark (Drayton). K dark ink, R red ink, r brighter red (enemies: they are the
+smallest), E orange ink (elites), P bare paper, G gilt, O and W opal.
 """
 import os
 
 from PIL import Image
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'ui', 'map')
-INKS = {'K': (30, 18, 12), 'R': (160, 24, 16), 'E': (200, 80, 28), 'G': (212, 154, 44), 'O': (82, 184, 204), 'W': (200, 244, 250)}
+INKS = {'K': (30, 18, 12), 'R': (160, 24, 16), 'r': (214, 36, 24), 'E': (236, 112, 32), 'P': (250, 226, 170), 'G': (212, 154, 44), 'O': (82, 184, 204), 'W': (200, 244, 250)}
 SYMBOLS = {
     'chest': '''
-RRR.......RRR
-RRRR.....RRRR
-.RRRR...RRRR.
-..RRRR.RRRR..
-...RRRRRRR...
-....RRRRR....
-....RRRRR....
-...RRRRRRR...
-..RRRR.RRRR..
-.RRRR...RRRR.
-RRRR.....RRRR
-RRR.......RRR
+KKK.......KKK
+KKKK.....KKKK
+.KKKK...KKKK.
+..KKKK.KKKK..
+...KKKKKKK...
+....KKKKK....
+....KKKKK....
+...KKKKKKK...
+..KKKK.KKKK..
+.KKKK...KKKK.
+KKKK.....KKKK
+KKK.......KKK
 ''',
     'mirror': '''
 .......K.......
@@ -103,23 +104,30 @@ RRR.RRRRRRRRR.RRR
 .....R.R.R.R.....
 ''',
     'enemy': '''
-..R.R.R
-.RR.RRR
-.R.RR.R
-RR.R.RR
-R.RR.R.
-R.R.RR.
+KK.....KK
+KrK...KrK
+KrrKKKrrK
+KrrrrrrrK
+KrPPrPPrK
+KrrPrPrrK
+KrrrrrrrK
+.KrrrrrK.
+..KKKKK..
 ''',
     'elite': '''
-EE.....EE
-EEE...EEE
-.EEE.EEE.
-..EEEEE..
-...EEE...
-..EEEEE..
-KEEE.EEEK
-KKE...EKK
-KKK...KKK
+KK.........KK
+KEK.......KEK
+KEEK.....KEEK
+KEEEKKKKKEEEK
+KEEEEEEEEEEEK
+KEEEEEEEEEEEK
+KEPPEEEEEPPEK
+KEEPPEEEPPEEK
+KEEEPEEEPEEEK
+KEEEEEEEEEEEK
+.KEEKPKPKEEK.
+..KEEEEEEEK..
+...KKKKKKK...
 ''',
 }
 
