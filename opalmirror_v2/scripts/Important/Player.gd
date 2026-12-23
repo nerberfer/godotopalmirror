@@ -112,6 +112,7 @@ const FEET = 1.0               # capsule centre -> feet
 # fell: a wall slide, air dash or double jump on the way down saves you.
 # Drayton, Dec 23 2026: "a lot more forgiving"; hopping down a hallway's stairs hurt. Those drop up to 5 m and a whole
 # floor about 8 m, so on foot nothing hurts; only a plunge down a shaft does.
+const FALL_DAMAGE := false     # off (Drayton, Dec 23 2026: "let's just take fall damage out for now"); an abyss still costs health
 const FALL_SAFE_SPEED = 14.0   # m/s: a 10 m drop from a standstill (was 8.9, 4 m)
 const LAND_HEAVY_SPEED = 6.2   # m/s: a landing thuds from here (about a 2 m drop)
 var _vent_safe := false      # set by vent_launch: skip fall damage on the next landing
@@ -1334,12 +1335,12 @@ func void_out(frac: float) -> void:
 	get_tree().call_group("HUD", "flash_damage")
 
 
-## Landing: long falls hurt (armour doesn't help). Mostly matters in the vault.
+## Landing: long falls hurt, while FALL_DAMAGE is on (armour doesn't help). Mostly matters in the vault.
 ## Landing sounds, by how fast you came down: a soft double step, or a heavy thud
 ## from a fall that hurts.
 func _land_sound(impact: float) -> void:
 	_step_i = int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))     # no footstep right on top of it
-	if impact >= FALL_SAFE_SPEED:
+	if FALL_DAMAGE and impact >= FALL_SAFE_SPEED:
 		Sfx.play("fall_damage")
 	elif impact >= LAND_HEAVY_SPEED:
 		Sfx.play("land_heavy")
@@ -1350,7 +1351,7 @@ func _land_sound(impact: float) -> void:
 func _land(impact: float) -> void:
 	var vented := _vent_safe or _sled_t > 0.0
 	_vent_safe = false
-	if impact <= FALL_SAFE_SPEED or vented:
+	if not FALL_DAMAGE or impact <= FALL_SAFE_SPEED or vented:
 		return
 	var frac := minf((impact - FALL_SAFE_SPEED) * FALL_DMG, FALL_DMG_CAP)
 	if Input.is_action_pressed("slide"):

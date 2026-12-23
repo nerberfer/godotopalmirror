@@ -3,7 +3,7 @@ extends SceneTree
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/fall_test.gd
 ##   hop, dash_hop:  bunny hopping, and dash-jumping first, down a stair's ramp (20 cm down every 40) 8 m high: unhurt
 ##   drop_8:         stepping off 8 m: unhurt
-##   drop_16:        16 m: hurts, by less than a quarter of max health, and the opal chest stays
+##   drop_16:        16 m: unhurt while Player.FALL_DAMAGE is off; with it on it hurts, by less than a quarter of max health, and the opal chest stays
 ##   then an abyss keeps the opal chest and a hit loses it
 ## Prints the hardest landing (m/s) of each, and one PASS/FAIL line per check.
 const O := Vector3(3000, 0, 3000)
@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> bool:
 	var info := "(hardest landing %.1f m/s, %d landings, lost %.0f%%)" % [_hardest, _landings, 100.0 * lost / _p.health_component.MaxHealth]
 	var down: bool = _p.global_position.y < O.y + 2.5
 	_check(_cur + " reached the bottom", down, str(_p.global_position - O))
-	if _cur == "drop_16":
+	if _cur == "drop_16" and _p.FALL_DAMAGE:
 		_check("a 16 m drop hurts a little", lost > 0.0 and lost < _p.health_component.MaxHealth * 0.25, info)
 	else:
 		_check(_cur + " is unhurt", lost == 0.0, info)

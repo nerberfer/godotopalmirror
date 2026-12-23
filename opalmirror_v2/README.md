@@ -163,8 +163,7 @@ Click **right mouse** to fire at what you're looking at (enemies get a little ai
 - **Gem** (off-hand gem slot): Ruby burns hooked enemies, Sapphire chills, Emerald heals, Topaz staggers
   longer, Amethyst makes your next hit crit, Opal refunds a charge on kills.
 
-Press **jump** while reeling to let go early and keep your momentum. Reeling resets your fall speed, so a
-hook on the way down also saves you from fall damage. The thin bar under your health shows charges.
+Press **jump** while reeling to let go early and keep your momentum. The thin bar under your health shows charges.
 
 ## Shields (Guardian)
 Hold **right mouse** to raise your shield. A shield is a **face** (required) + optional **rim**, **emblem**
