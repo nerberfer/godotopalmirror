@@ -1,6 +1,7 @@
 extends Control
 ## The merchant's wares (Drayton, Dec 22 2026): the list on the left, the picked ware's text on the right, and the
 ## merchant in view between them. Hovering a row (mouse, controller or keyboard) picks it; a click buys it.
+## Reforge opens a list of its own in the same place: what you wear, then its bonuses, then three to take one from (or none).
 ## No class_name on purpose: the HUD preloads it.
 
 signal left
@@ -24,6 +25,8 @@ var _wares: Control
 var _note: Label
 var _leave: MenuList
 var _tw: Tween
+var step := "wares"                   # "wares", then for a reforge "item", "line" and "pick"
+var _deal: Dictionary = {}            # the reforge offer, and once chosen {item, line, picks}
 
 
 func _ready() -> void:
@@ -45,12 +48,16 @@ func _ready() -> void:
 	_wares.position = Vector2(16, 58)
 	_back.add_child(_wares)
 	_note = MenuArt.label("", 9)
-	_note.position = Vector2(22, 211)
+	_note.position = Vector2(22, 208)
+	_note.size = Vector2(178, 24)
+	_note.clip_text = true
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.add_theme_constant_override("line_spacing", -2)
 	_back.add_child(_note)
 	_leave = MenuList.new()
 	_leave.position = Vector2(16, 236)
 	_back.add_child(_leave)
-	var b := _leave.add("Leave", func(): left.emit())
+	var b := _leave.add("Leave", back)
 	_leave.set_hot(-1)                                  # (lit only while it's picked)
 	b.mouse_entered.connect(_pick.bind(-1))
 	b.focus_entered.connect(_pick.bind(-1))
@@ -80,6 +87,8 @@ func _ready() -> void:
 ## `offers` stays with the merchant, so bought items stay gone.
 func open(offers: Array) -> void:
 	_offers = offers
+	step = "wares"
+	_deal = {}
 	_note.text = ""
 	visible = true
 	_fill()
@@ -105,8 +114,113 @@ func _fill() -> void:
 		c.queue_free()
 	rows.clear()
 	_coins.text = "%d coin%s" % [Game.coins, "" if Game.coins == 1 else "s"]
-	for i in _offers.size():
-		_row(i, _offers[i])
+	_leave.rows[0].label.text = {"wares": "Leave", "pick": "Keep the old one"}.get(step, "Back")
+	_leave.set_hot(_leave.hot)                          # (its diamond follows the text)
+	match step:
+		"wares":
+			for i in _offers.size():
+				_row(i, _offers[i])
+		"item":
+			for it in _worn():
+				_choice(ItemDB.item_name(it[1]), ItemDB.rarity_color(it[1]), it[1], ItemDB.SLOT_LABELS[it[0]] if it[0] in ["gem", "sgem"] else "", 16.0, _go.bind("line", {"item": it[1]}))
+		"line":
+			for l in ItemDB.reforge_lines(_deal.item):
+				var old = _line(l)
+				_choice(ItemDB.reforge_text(old), ItemDB.reforge_color(old), _deal.item, str(_deal.offer.price), 32.0, _roll.bind(l))
+		"pick":
+			for p in _deal.picks:
+				var after: Dictionary = _deal.item.duplicate(true)
+				ItemDB.reforge_apply(after, _deal.line, p)
+				_choice(ItemDB.reforge_text(p), ItemDB.reforge_color(p), after, "", 32.0, _take.bind(p))
+
+
+# ---------------- the reforge ----------------
+
+## [slot, item] for all you wear that has a bonus to replace.
+func _worn() -> Array:
+	var out: Array = []
+	for slot in ItemDB.SLOT_DEFS:
+		if not ItemDB.reforge_lines(Game.equipped.get(slot)).is_empty():
+			out.append([slot, Game.equipped[slot]])
+	return out
+
+
+func _line(l: int):
+	return _deal.item.prop if l == ItemDB.PROP_LINE else _deal.item.affixes[l]
+
+
+const ASK := {"wares": "", "item": "Reforge which item?", "line": "Replace which bonus?", "pick": ""}
+
+func _go(to: String, more: Dictionary = {}) -> void:
+	step = to
+	_deal.merge(more, true)
+	_say(ASK[to])
+	_fill()
+	_pick(0 if not rows.is_empty() else -1)
+	if not rows.is_empty():
+		Game.pad.select_control.call_deferred(rows[0].button)
+
+
+func _say(text: String, bad: bool = false) -> void:
+	_note.add_theme_color_override("font_color", MenuArt.C_NO if bad else MenuArt.C_GOLD)
+	_note.text = text
+
+
+func _roll(l: int) -> void:
+	if Game.coins < _deal.offer.price:
+		_say("Not enough coins", true)
+		return
+	_go("pick", {"line": l, "picks": Game.reforge_roll(_deal.offer, _deal.item, l)})
+	_say("Instead of: " + ItemDB.reforge_text(_line(l)))
+
+
+func _take(p) -> void:
+	Game.reforge_take(_deal.item, _deal.line, p)
+	_go("wares")
+	_say("Reforged: %s." % ItemDB.item_name(_deal.item))
+
+
+## Leave, Back or Keep the old one; Esc too.
+func back() -> void:
+	match step:
+		"wares": left.emit()
+		"line": _go("item")
+		_: _go("wares")
+
+
+## A row of the reforge: a line or two of text, and what's on the right (a price, a socket).
+func _choice(text: String, col: Color, item: Dictionary, right: String, h: float, press: Callable) -> void:
+	var i := rows.size()
+	var b := MenuArt.flat_button(Vector2(ROW.x, h - 1.0))
+	b.position = Vector2(0, i * h)
+	var bar := MenuArt.bar(Vector2(ROW.x, h - 1.0))
+	b.add_child(bar)
+	var priced := right.is_valid_int()
+	var l := MenuArt.label(text, 9, col)
+	l.position = Vector2(6, -1)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if h > 20.0 else TextServer.AUTOWRAP_OFF
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.clip_text = true
+	l.max_lines_visible = 2 if h > 20.0 else 1
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.add_theme_constant_override("line_spacing", -2)
+	b.add_child(l)
+	l.set_size.call_deferred(Vector2(ROW.x - (46.0 if right != "" else 10.0), h))        # (sooner, it is as wide as one line)
+	if right != "":
+		var r := MenuArt.label(right, 10 if priced else 8, (MenuArt.C_NO if Game.coins < int(right) else MenuArt.C_GOLD) if priced else MenuArt.C_DIM)
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		r.position = Vector2(ROW.x - (76.0 if priced else 66.0), -1)
+		r.size = Vector2(60, h)
+		b.add_child(r)
+		if priced:
+			b.add_child(_icon(ICON_COIN, Vector2(ROW.x - 13.0, h * 0.5 - 5.0), Vector2(9, 9)))
+	b.mouse_entered.connect(_pick.bind(i))
+	b.focus_entered.connect(_pick.bind(i))
+	b.pressed.connect(press)
+	_wares.add_child(b)
+	rows.append({"button": b, "bar": bar, "item": item})
+	bar.visible = i == _hot
 
 
 func _row(i: int, offer: Dictionary) -> void:
@@ -137,7 +251,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			var head = Game.equipped.get("head")
 			slot._icon.texture = load(ItemDB.icon_path(head)) if head != null else null
 			name_ = "Reforge"
-			kind = "New bonuses for your weapon"
+			kind = "Replace one bonus"
 	var poor: bool = Game.coins < offer.price
 	var n := MenuArt.label(name_, 10, col)
 	n.position = Vector2(38, -1)
@@ -173,26 +287,36 @@ func _pick(i: int) -> void:
 	_leave.set_hot(0 if i < 0 else -1)
 	if i < 0:
 		return
+	if rows[i].has("item"):
+		ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].item, Game.equipped, Game.boons, step == "pick"))
+		return
 	match rows[i].offer.type:
 		"part": ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].offer.item, Game.equipped, Game.boons, true))
 		"potion": ScrollText.set_text(info, "+1 dose for your flask (%s raises it, click drinks).\nFlask: %d / %d" % [
 				Game.key_name("drink"), Game.potions, Game.max_potions()])
-		"reforge": ScrollText.set_text(info, "Rerolls the random bonuses on your equipped head, shaft and gem.")
+		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nChoose the item and the bonus, pay, and take one of three others or keep the one you had. The rest of the item stays as it is.\n\nThe price goes up each time.")
 
 
 func _buy(i: int) -> void:
 	var offer: Dictionary = rows[i].offer
+	if offer.type == "reforge":
+		if Game.coins < offer.price:
+			_say("Not enough coins", true)
+		elif _worn().is_empty():
+			_say("Nothing you wear has a bonus to replace", true)
+		else:
+			_deal = {"offer": offer}
+			_go("item")
+		return
 	var err := Game.buy(offer)
-	_note.add_theme_color_override("font_color", MenuArt.C_NO if err != "" else MenuArt.C_GOLD)
+	_say(err, err != "")
 	if err != "":
-		_note.text = err
 		return
 	match offer.type:
 		"part":
 			_offers.erase(offer)
 			_note.text = "Bought! It's in your bag (%s)." % Game.key_name("inventory")
 		"potion": _note.text = "Flask: %d / %d" % [Game.potions, Game.max_potions()]
-		"reforge": _note.text = "Reforged: new bonuses."
 	_fill()
 	_pick(mini(i, rows.size() - 1))
 	if not rows.is_empty():

@@ -54,7 +54,6 @@ var _summary: Label
 var _pit_btn: Button
 var _run_btn: Button
 var _opal: Button
-var _reforge: Label
 var _god: Button
 var _status: Label
 
@@ -647,16 +646,11 @@ func _build_player() -> void:
 
 	var purse := _row(r, "Rewards")
 	purse.add_child(_button("+100 coins", _coins))
-	purse.add_child(_button("+3 reforges", func():
-		Game.reforge_charges += 3
-		_refresh_player()))
 	if not Game.sandbox:                             # (the sandbox has no floor chest to earn)
 		_opal = _chip("Opal chest", C_HEAD)
 		_opal.toggled.connect(func(on: bool): Game.floor_hurt = not on)
 		_opal.mouse_entered.connect(func(): _popup.show_for(_opal, "[b]Opal chest[/b]\nOn while you have lost no health on this floor. Click to lose it or get it back."))
 		purse.add_child(_opal)
-	_reforge = _label("", Game.FONT_SMALL, C_DIM)
-	purse.add_child(_reforge)
 
 	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
 	var music := _row(r, "Music")
@@ -676,7 +670,6 @@ func _build_player() -> void:
 
 func _refresh_player() -> void:
 	_god.set_pressed_no_signal(Game.god)
-	_reforge.text = "%d reforges" % Game.reforge_charges
 	if _opal:
 		_opal.set_pressed_no_signal(Game.opal_on())
 

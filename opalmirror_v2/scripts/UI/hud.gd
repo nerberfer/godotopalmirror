@@ -267,7 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _skill_panel.visible:
 			_leave_skills()
 		elif _shop_panel.visible:
-			_close_shop()
+			_shop_panel.back()                         # (a step back in a reforge, else you leave)
 		elif _chest_screen.visible:
 			_chest_screen.nudge()                    # (a choice first)
 		elif _sandbox_ui and _sandbox_ui.visible:

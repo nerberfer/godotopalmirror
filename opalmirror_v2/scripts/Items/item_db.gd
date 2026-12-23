@@ -1047,40 +1047,89 @@ const AFFIX_RARE := {"stam_max": {"min_rarity": 2, "chance": 0.25},
 const AFFIX_FLAT := ["stam_max"]
 
 static func reroll_affixes(item: Dictionary) -> void:
-	var n: int = RARITIES[item.rarity].affixes
 	var ids: Array = AFFIXES.keys()
 	ids.shuffle()
 	var combo := combo_pool(item)
 	combo.shuffle()
-	var share := 1.0 if String(item.kind) in GEM_PARTS else combo_share(int(item.ilvl))   # gems: triggers only
 	var out: Array = []
-	var used := {}
-	for i in n:
-		if not combo.is_empty() and randf() < share:          # a combo affix (never the same one twice)
-			var cid: String = combo.pop_back()
-			var c: Dictionary = COMBO_AFFIXES[cid]
-			var cv: float = float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))
-			out.append({"id": cid, "v": cv})
-			continue
-		if String(item.kind) in GEM_PARTS:
-			continue                                 # no stat affixes on gems
-		while not ids.is_empty():
-			var id: String = ids.pop_back()
-			if used.has(id):
-				continue
-			if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
-				continue
-			if AFFIX_SLOTS.has(id) and not String(item.kind) in AFFIX_SLOTS[id]:
-				continue
-			var a: Array = AFFIXES[id]
-			var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * affix_scale(int(item.ilvl))
-			if id == "poison_cap":
-				v = roundf(v)
-			out.append({"id": id, "v": v})
-			used[id] = true
-			break
+	for i in int(RARITIES[item.rarity].affixes):
+		var a := _roll_affix(item, combo, ids)
+		if not a.is_empty():
+			out.append(a)
 	item.affixes = out
-	roll_prop(item)          # a reforge rerolls a legendary's property with its affixes (Drayton)
+	roll_prop(item)
+
+## One bonus from these shuffled ids, which lose it so that it can't come twice; {} if none is left that fits the item.
+static func _roll_affix(item: Dictionary, combo: Array, ids: Array) -> Dictionary:
+	var gem := String(item.kind) in GEM_PARTS                     # gems: triggers only, no stat affixes
+	if not combo.is_empty() and (gem or randf() < combo_share(int(item.ilvl))):
+		var cid: String = combo.pop_back()
+		var c: Dictionary = COMBO_AFFIXES[cid]
+		return {"id": cid, "v": float(c.min) if c.get("flat", false) else randf_range(float(c.min), float(c.max)) * affix_scale(int(item.ilvl))}
+	while not gem and not ids.is_empty():
+		var id: String = ids.pop_back()
+		if AFFIX_RARE.has(id) and (int(item.rarity) < AFFIX_RARE[id].min_rarity or randf() >= AFFIX_RARE[id].chance):
+			continue
+		if AFFIX_SLOTS.has(id) and not String(item.kind) in AFFIX_SLOTS[id]:
+			continue
+		var a: Array = AFFIXES[id]
+		var v: float = a[1] if id in AFFIX_FLAT else randf_range(a[1], a[2]) * affix_scale(int(item.ilvl))
+		return {"id": id, "v": roundf(v) if id == "poison_cap" else v}
+	return {}
+
+
+# ---- the merchant's focused reforge (Drayton, Dec 23 2026): one bonus is rerolled, the rest stay ----
+
+const REFORGE_PICKS := 3
+const PROP_LINE := -1           # a legendary's property, among an item's lines (the others are places in its affixes)
+
+## The lines of an item that can come out as something else.
+static func reforge_lines(item) -> Array:
+	var out: Array = []
+	if item == null:
+		return out
+	if item.has("prop") and props_for(item).size() > 1:
+		out.append(PROP_LINE)
+	if item.kind == "gem":                                       # early gems have very few triggers to roll
+		var have: Array = item.affixes.map(func(a): return a.id)
+		if combo_pool(item).all(func(id): return id in have):
+			return out
+	out.append_array(range(item.affixes.size()))
+	return out
+
+## What to choose from instead of `line`: up to REFORGE_PICKS different ones, none of them on the item already. Affixes, or
+## property ids for PROP_LINE. Rolled with the odds of a fresh item.
+static func reforge_options(item: Dictionary, line: int) -> Array:
+	if line == PROP_LINE:
+		var props := props_for(item).filter(func(id): return id != item.prop)
+		props.shuffle()
+		return props.slice(0, REFORGE_PICKS)
+	var have: Array = item.affixes.map(func(a): return a.id)
+	var combo := combo_pool(item).filter(func(id): return not id in have)
+	var ids := AFFIXES.keys().filter(func(id): return not id in have)
+	combo.shuffle()
+	ids.shuffle()
+	var out: Array = []
+	for i in REFORGE_PICKS:
+		var a := _roll_affix(item, combo, ids)
+		if not a.is_empty():
+			out.append(a)
+	return out
+
+static func reforge_apply(item: Dictionary, line: int, pick) -> void:
+	if line == PROP_LINE:
+		item.prop = pick
+	else:
+		item.affixes[line] = pick
+
+## A line (or what could replace it) as plain text (a property's name: what it does is in the tooltip), and the colour of its status or legendary gold.
+static func reforge_text(pick) -> String:
+	return LEGENDARY_PROPS[pick].name if pick is String else affix_text(pick)
+
+static func reforge_color(pick) -> Color:
+	if pick is String:
+		return RARITIES[4].color
+	return theme_color(AFFIX_THEMES[pick.id][0]) if AFFIX_THEMES.has(pick.id) else Color8(237, 230, 214)
 
 static func starter_weapon() -> Dictionary:
 	return {

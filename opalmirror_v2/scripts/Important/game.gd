@@ -56,7 +56,6 @@ var dev_effects := {"props": {}, "affix": {}}
 var dev_looks := {}
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
-var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
 var floor_theme: int = -1       # LevelTheme index of the current floor
@@ -128,7 +127,7 @@ const KEYBINDS := [
 	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
 	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
 	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
-	["salvage", "Salvage (in inventory)"], ["reforge", "Reforge item (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
+	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
 ]
 const BINDS_PER_ACTION := 2
 var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
@@ -283,7 +282,6 @@ func new_run() -> void:
 	island = false
 	boss_fight = {}
 	floor_hurt = false
-	reforge_charges = 0
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0
@@ -336,21 +334,6 @@ func special_unlocked(_ctx: String) -> bool:
 ## Ward soaking a hit don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
 func opal_on() -> bool:
 	return not floor_hurt
-
-
-## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
-func reforge_item(item) -> String:
-	if reforge_charges <= 0:
-		return "No reforge charges"
-	if item == null or int(ItemDB.RARITIES[int(item.rarity)].affixes) <= 0:
-		return "Nothing to reroll on that item"
-	# (reroll_affixes also rerolls a legendary's property: one charge does both, Drayton)
-	ItemDB.reroll_affixes(item)
-	reforge_charges -= 1
-	recalc()
-	inventory_changed.emit()
-	Sfx.play("merchant_reroll")
-	return ""
 
 
 ## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
@@ -803,7 +786,8 @@ func roll_shop() -> Array:
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
-	offers.append({"type": "reforge", "price": 20 + 6 * floor_num, "label": "Reforge (reroll weapon bonuses)"})
+	var fee := 20 + 6 * floor_num
+	offers.append({"type": "reforge", "price": fee, "step": fee / 2, "label": "Reforge (replace one bonus)"})
 	return offers
 
 ## Returns "" on success or a reason it failed.
@@ -821,15 +805,26 @@ func buy(offer: Dictionary) -> String:
 				return "Flask is full"
 			spend(offer.price)
 			add_potion()
-		"reforge":
-			spend(offer.price)
-			for slot in ItemDB.SLOT_DEFS:
-				if equipped.get(slot) != null:
-					ItemDB.reroll_affixes(equipped[slot])
-			recalc()
-			inventory_changed.emit()
-	Sfx.play("merchant_reroll" if offer.type == "reforge" else "merchant_buy")
+	Sfx.play("merchant_buy")
 	return ""
+
+
+## The merchant's focused reforge (Drayton, Dec 23 2026; it used to reroll everything you wore): pay, and see what one line of
+## one worn item could be instead (ItemDB.reforge_lines, reforge_options). [] if you can't pay. Dearer each time.
+func reforge_roll(offer: Dictionary, item: Dictionary, line: int) -> Array:
+	if not spend(offer.price):
+		return []
+	offer.price += int(offer.step)
+	Sfx.play("merchant_reroll")
+	return ItemDB.reforge_options(item, line)
+
+
+## Take one of them (or keep what you had: don't call this).
+func reforge_take(item: Dictionary, line: int, pick) -> void:
+	ItemDB.reforge_apply(item, line, pick)
+	recalc()
+	inventory_changed.emit()
+	Sfx.play("merchant_buy")
 
 
 # ---------------- flow ----------------
@@ -1053,11 +1048,6 @@ func _init_keybinds() -> void:
 		var kk := InputEventKey.new()
 		kk.physical_keycode = KEY_R     # near WASD (R also restarts, but only on the death screen)
 		InputMap.action_add_event("skills", kk)
-	if not InputMap.has_action("reforge"):
-		InputMap.add_action("reforge")
-		var fk := InputEventKey.new()
-		fk.physical_keycode = KEY_F
-		InputMap.action_add_event("reforge", fk)
 	if not InputMap.has_action("salvage"):
 		InputMap.add_action("salvage")
 		var x := InputEventKey.new()

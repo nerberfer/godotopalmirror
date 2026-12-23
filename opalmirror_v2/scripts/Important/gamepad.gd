@@ -47,7 +47,6 @@ const BINDS := {
 	"quit": [JOY_BUTTON_START],
 	"restart": [JOY_BUTTON_Y],
 	"salvage": [JOY_BUTTON_Y],          # in the inventory (paused, so it never drinks)
-	"reforge": [JOY_BUTTON_RIGHT_STICK],  # (LB / RB step the inventory's tabs)
 }
 const LOOK_DEAD := 0.12
 

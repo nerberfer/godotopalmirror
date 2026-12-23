@@ -129,7 +129,6 @@ func _process(_d: float) -> bool:
 			Input.action_release("interact")
 			scr._tw.custom_step(2.0)
 			_check("Interact opens it: the game pauses and every option shows", paused and scr.visible and scr._rows.size() == 7, "%d rows" % scr._rows.size())
-			_check("an opal gold chest gives 3 reforges", _g.reforge_charges == 3)
 			_key(KEY_2)
 			_wait = 3
 		4:
@@ -169,7 +168,7 @@ func _process(_d: float) -> bool:
 			_press("inventory")
 			_check("the comparison follows a change of gear", _back(scr, 1) and is_same(scr._old_slot.item, _g.equipped[into]))
 			_g.equipped = was
-			_check("the offer and the reforges stay as they were", _c.options == had and _g.reforge_charges == 3)
+			_check("the offer stays as it was", _c.options == had)
 			_wait = 3
 		5:
 			_key(KEY_1)

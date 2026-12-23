@@ -548,14 +548,16 @@ func _items(game, p) -> void:
 			if DB.AFFIX_SLOTS.has(af.id) and (not kind in DB.AFFIX_SLOTS[af.id] or int(it.rarity) < 2):
 				bad += 1
 	_check("amplifiers roll only on their parts, Rare and up", bad == 0, "%d bad" % bad)
-	# a reforge rerolls the property too
+	# the merchant's reforge can replace the property
 	var leg = DB.make_item("head", "sickle", 4, 5)
 	var seen = {}
-	game.reforge_charges = 40
 	for i in 40:
-		game.reforge_item(leg)
+		var opts: Array = DB.reforge_options(leg, DB.PROP_LINE)
+		if leg.prop in opts:
+			break
+		DB.reforge_apply(leg, DB.PROP_LINE, opts[0])
 		seen[leg.get("prop", "")] = true
-	_check("a reforge rerolls a legendary's property", seen.size() >= 3 and not seen.has(""), "%d seen" % seen.size())
+	_check("a reforge replaces a legendary's property", seen.size() >= 3 and not seen.has(""), "%d seen" % seen.size())
 	# tooltip and compare
 	leg.prop = "furnace_heart"
 	var tip = DB.tooltip_bb(leg, game.equipped, game.boons, true)

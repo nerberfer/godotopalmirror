@@ -46,6 +46,64 @@ func _physics_process(_d: float) -> bool:
 var _dist := 0.0
 
 
+## One bonus replaced: you pay when you see the three, the rest of the item stays, and you can keep the old one.
+func _reforge(g, s) -> void:
+	var DB = load("res://scripts/Items/item_db.gd")
+	g.floor_num = 5
+	for slot in ["head", "gem", "armor", "boots"]:
+		g.equipped[slot] = DB.make_item(slot, DB.table_for(slot).keys()[1], 4 if slot == "head" else 3, 5)
+	g.equipped.haft = DB.make_item("haft", "bone", 0, 5)
+	var it: Dictionary = g.equipped.head
+	it.affixes[2] = {"id": "c_variety", "v": 8.0}          # (the longest line there is)
+	var offer: Dictionary = s._offers.filter(func(o): return o.type == "reforge")[0]
+	var price: int = offer.price
+	g.coins = 200
+	s._fill()
+	s._buy(s._offers.find(offer))
+	await process_frame
+	_check("reforge lists what you wear that has a bonus", s.step == "item" and s.rows.size() == 4, "%d rows" % s.rows.size())
+	await _shot("8_reforge_item")
+	s.rows[0].button.pressed.emit()
+	await process_frame
+	_check("then its bonuses and the property", s.step == "line" and s.rows.size() == 4 and g.coins == 200)
+	await _shot("9_reforge_bonus")
+	var before: Dictionary = it.duplicate(true)
+	s.rows[2].button.pressed.emit()
+	await process_frame
+	var had: Array = before.affixes.map(func(a): return a.id)
+	var picks: Array = s._deal.picks
+	_check("you pay and see three new ones", s.step == "pick" and picks.size() == 3 and g.coins == 200 - price and picks.all(func(p): return not p.id in had), str(picks))
+	_check("the item waits for your choice, and the price has gone up", it == before and offer.price > price)
+	await _shot("10_reforge_pick")
+	s.rows[1].button.pressed.emit()
+	await process_frame
+	_check("only that bonus changes", it.affixes[1] == picks[1] and it.affixes[0] == before.affixes[0] and it.affixes[2] == before.affixes[2] and it.prop == before.prop and s.step == "wares")
+	before = it.duplicate(true)
+	s._go("line", {"offer": offer, "item": it})
+	s.rows[0].button.pressed.emit()
+	_check("a legendary's property can be replaced too", s._deal.picks.size() == 3 and not it.prop in s._deal.picks)
+	await process_frame
+	await _shot("11_reforge_property")
+	s.back()
+	_check("or keep the old one", it == before and s.step == "wares")
+	g.coins = 0
+	s._buy(s._offers.find(offer))
+	_check("no coins, no reforge", s.step == "wares" and s._note.text == "Not enough coins")
+	# every kind, rarity and floor: the options fit the item and differ from what's on it
+	var bad := 0
+	for i in 3000:
+		var kind: String = ["head", "haft", "gem", "armor", "boots", "face", "flask"][i % 7]
+		var x: Dictionary = DB.make_item(kind, DB.table_for(kind).keys()[0], 1 + randi() % 4, 1 + randi() % 6)
+		for l in DB.reforge_lines(x):
+			var o: Array = DB.reforge_options(x, l)
+			bad += int(o.is_empty())
+			if l != DB.PROP_LINE:
+				for a in o:
+					var slots: Array = DB.COMBO_AFFIXES[a.id].slots if DB.COMBO_AFFIXES.has(a.id) else DB.AFFIX_SLOTS.get(a.id, [kind])
+					bad += int(x.affixes.any(func(b): return b.id == a.id) or not kind in slots)
+	_check("what comes up always fits the item", bad == 0, "%d bad" % bad)
+
+
 func _wait(t: float) -> void:
 	await create_timer(t, false, true).timeout
 
@@ -129,6 +187,7 @@ func _run(g) -> void:
 	await process_frame
 	_check("what you buy leaves its hook", _m.offers.size() == had - 1 and not _m._wares[0][1].visible and _m._wares[1][1].visible)
 	await _shot("7_bought")
+	await _reforge(g, _hud._shop_panel)
 	_m._wares[0][1].visible = true
 	_hud._shop_on_close = Callable()
 	_hud._close_shop()

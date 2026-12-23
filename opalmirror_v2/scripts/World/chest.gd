@@ -20,7 +20,6 @@ const VAULT_LUCK := 1.2
 const FLOOR_XP := 0.5
 const CLEAR_XP := {"gold": 1.0, "silver": 0.8, "bronze": 0.6}
 
-const OPAL_REFORGE := {"gold": 3, "silver": 2, "bronze": 1}       # reforge charges from an opal chest
 const OPAL_MIN_RARITY := {"gold": 4, "silver": 3, "bronze": 1}    # legendary, epic, uncommon
 const OPAL_NOTE := {"gold": "one is legendary", "silver": "one is epic or better", "bronze": "one is uncommon or better"}
 const TIER_COLOR := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
@@ -103,8 +102,7 @@ func title() -> String:
 func note() -> String:
 	if not opal:
 		return ""
-	var rf: int = OPAL_REFORGE[tier]
-	return "No damage: +1 item, %s, +%d reforge%s" % [OPAL_NOTE[tier], rf, "" if rf == 1 else "s"]
+	return "No damage: +1 item, %s" % OPAL_NOTE[tier]
 
 
 func _build_model() -> void:
@@ -186,10 +184,6 @@ func open_lid() -> void:
 		get_tree().call_group("Dungeon", "on_clear_chest_opened")
 	if vault:
 		get_tree().call_group("Dungeon", "on_vault_opened")    # more time on the clear chest
-	if opal and not last:
-		# reforge charges let players steer toward a synergy (Drayton, Dec 14 2026): one rerolls an
-		# item's affixes and, on a legendary, its property
-		Game.reforge_charges += OPAL_REFORGE[tier]
 	Sfx.play_at(("chest_clear_" + tier) if tier != "" else ("chest_open_vault" if vault else "chest_open"), global_position)
 	_tw = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)      # (the choice pauses the game)
 	_tw.tween_property(_lid, "rotation_degrees:x", LID_OPEN, LID_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

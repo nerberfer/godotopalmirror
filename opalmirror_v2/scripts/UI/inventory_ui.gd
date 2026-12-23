@@ -85,17 +85,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
 		if _hover and _hover.item != null:
 			_show_popup(_hover)
-	# typing in a text field (the Claude console) must not salvage or reforge
+	# typing in a text field (the Claude console) must not salvage
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
-		return
-	if event.is_action_pressed("reforge") and not event.is_echo():
-		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
-			var why := Game.reforge_item(_hover.item)
-			_hint.text = why if why != "" else "Reforged: new bonuses. %d charge%s left." % [Game.reforge_charges, "" if Game.reforge_charges == 1 else "s"]
-			if why == "":
-				refresh()
-		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("salvage") and not event.is_echo():
 		if _hover and _hover.area == "bag":
@@ -382,7 +374,7 @@ func _on_hover(s: InvSlot) -> void:
 	if s.area == "salvage":
 		return
 	if s.area == "bag" and s.item != null:
-		_hint.text = Game.input_word("Right-click", Gamepad.XBOX_NAMES[JOY_BUTTON_X] if not Gamepad.playstation else "Square") + ": equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
+		_hint.text = Game.input_word("Right-click", Gamepad.XBOX_NAMES[JOY_BUTTON_X] if not Gamepad.playstation else "Square") + ": equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)]
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
 		if s.item == null:
@@ -394,13 +386,6 @@ func _on_hover(s: InvSlot) -> void:
 			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
 		else:
 			_hint.text = "Equipped %s. Right-click to take it off." % label
-		if s.item != null:
-			_hint.text += _reforge_hint()
-
-func _reforge_hint() -> String:
-	if Game.reforge_charges <= 0:
-		return ""
-	return "   %s: reforge (%d left)" % [Game.key_name("reforge"), Game.reforge_charges]
 
 
 func _on_click(s: InvSlot) -> void:
@@ -622,7 +607,7 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal, with one more item to choose from.\nOpal gold: one is legendary, 3 reforges\nOpal silver: one is epic or better, 2 reforges\nOpal bronze: one is uncommon or better, 1 reforge\nA reforge rerolls an item's bonuses (and a legendary's property).\nPerfect blocks, Ward and a blood shield don't count as hits."
+	return "[b]Opal chest[/b]\nClear the floor without losing any health and its clear chest turns opal, with one more item to choose from.\nOpal gold: one is legendary\nOpal silver: one is epic or better\nOpal bronze: one is uncommon or better\nPerfect blocks, Ward and a blood shield don't count as hits."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
