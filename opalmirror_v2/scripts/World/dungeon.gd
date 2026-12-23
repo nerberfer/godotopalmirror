@@ -1444,7 +1444,7 @@ func _check_pit() -> void:
 	if is_instance_valid(_boss_enemy) and not _boss_enemy.is_dead:
 		Sfx.play("gate_open")
 		hud.set_map_goal(ruin.exit)
-		hud.show_message("THE PIT OPENS\n%s waits below\nchest time stopped at %s" % [_boss_enemy.display_name, _clock(_clear_t)])
+		hud.show_message("THE PIT OPENS\n%s waits below" % _boss_enemy.display_name)
 
 
 ## On a boss floor the clear chest's clock stops as the pit opens: the boss fight takes as long as it takes
