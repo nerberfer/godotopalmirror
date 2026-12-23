@@ -9,7 +9,7 @@ const GALLOP_CLIP := 11.0             # what the charge's clip was made for
 const FAR := 7.5                      # m of way left: he gallops from here...
 const NEAR := 6.0                     # ... until here
 
-const PAUSE := 0.45                   # s at most between his attacks (EnemyAbility.RECOVER_MIN is 0.9; every one of his winds up
+const PAUSE := 0.3                    # s at most between his attacks (EnemyAbility.RECOVER_MIN is 0.9; every one of his winds up
                                       # for longer than a counter takes to land)
 
 var _fast := false

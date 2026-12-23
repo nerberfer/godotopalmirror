@@ -77,6 +77,7 @@ func grow(middle: Vector3, radius: float) -> void:
 func _process(_delta: float) -> void:
 	_cracks.set_shader_parameter("r", front)
 	_cracks.set_shader_parameter("power", heat)
+	_cracks.set_shader_parameter("fill", lerpf(0.1, 0.32, up))          # all of it lights up the moment it hurts
 	if _drawn != Vector2(front, up):
 		_draw()
 

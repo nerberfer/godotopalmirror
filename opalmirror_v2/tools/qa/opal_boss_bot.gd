@@ -51,6 +51,9 @@ var _charges := 0
 var _broken := 0
 var _known := {}
 var _was := ""
+var _spent := {}                  # s in each state
+var _blows := 0                   # aimed at you: blows of a string, runs of a charge, beams, floors
+var _aimed := ""
 
 
 func _env(n: String, def: float) -> float:
@@ -160,6 +163,10 @@ func _film() -> void:
 func _stop() -> bool:
 	print("PILLARS  %.1f standing on average, %d grown, %d charges, %d smashed" % [float(_stood) / maxi(_time, 1), _thrown, _charges, _broken])
 	print("SHARE  dodging %d%%, he is within 5 m %d%%, swinging %d%%, %d pillar shots" % [100 * _threat / maxi(_time, 1), 100 * _near / maxi(_time, 1), 100 * _swing / maxi(_time, 1), _shots])
+	var pc := []
+	for k: String in _spent:
+		pc.append("%s %d%%" % [k, 100 * _spent[k] / maxf(_t, 0.1)])
+	print("PACE  %.1f attacks at you a minute (%d and %d beams); time: %s" % [60.0 * (_blows + _shots) / maxf(_t, 0.1), _blows, _shots, ", ".join(pc)])
 	print("BOT  %.1f s, stuns %d, dives %d, hits taken %s, best streak %d, damage by state %s" % [_t, _stuns, _dives, str(_took), _best, str(_dealt)])
 	quit(0)
 	return true
@@ -196,6 +203,16 @@ func _watch(_delta: float) -> void:
 			_thrown += 1
 	_broken = _thrown - up.size()
 	_charges += int(st == "Charge" and _was != "Charge")
+	_spent[st] = snappedf(_spent.get(st, 0.0) + _delta, 0.001)
+	var now = _e.state_machine.current_state
+	var aim := ""
+	match st:
+		"Duel": aim = "d%d" % now._i
+		"Charge": aim = "c%d" % now._runs if int(now._phase) < 2 else _aimed
+		"Floor": aim = "f"
+	if aim != "" and aim != _aimed:
+		_blows += 1
+	_aimed = aim
 	_was = st
 	_threat += int(soon < 1.2 or st == "Floor")
 	_near += int(_e.distance_to_player() < 5.0)
