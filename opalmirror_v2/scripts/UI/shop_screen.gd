@@ -9,6 +9,7 @@ signal left
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const MenuList := preload("res://scripts/UI/menu_list.gd")
 const ICON_COIN := preload("res://assets/ui/coin_icon.png")
+const ICON_REFORGE := preload("res://assets/ui/reforge_icon.png")
 const ICON_POTION := preload("res://assets/sprites/potion.png")
 const LOOK := {"saturation": 0.85, "tint": Color(0.92, 0.86, 0.8), "left": 0.92, "left_reach": 0.58, "right": 0.85, "right_reach": 0.5}
 const FADE := 0.15
@@ -271,8 +272,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			kind = "One dose for your flask"
 		"reforge":
 			slot.set_item(null)
-			var head = Game.equipped.get("head")
-			slot._icon.texture = load(ItemDB.icon_path(head)) if head != null else null
+			slot._icon.texture = ICON_REFORGE
 			name_ = "Reforge"
 			kind = "Replace one bonus"
 	var poor: bool = Game.coins < offer.price
