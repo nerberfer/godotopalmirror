@@ -7,7 +7,7 @@ class_name SunBall
 ##         or breaks, whatever you do. (It used to slow down and speed up to meet your swing, which crawled to 1 m/s in front of you:
 ##         "the ball part behaves really strangely", Drayton, Dec 22 2026. AbSunBall times the shove instead.) It follows your steps
 ##         until LOCK m from you, then flies straight: dash or slide out of it. It breaks on whatever is behind you.
-##         While it can be struck its outline is gold, as an Exposed enemy's.
+##         While it can be struck its outline is red, as an Exposed enemy's.
 ##   OUT   on its way to the beetle, untouchable, glowing hotter each time (`arrived`)
 ## A shot from a gun or a hook counts as a strike like any other hit.
 
