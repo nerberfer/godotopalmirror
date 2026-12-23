@@ -282,7 +282,6 @@ func _strike() -> bool:
 	var from := p.melee.move_origin - enemy.global_position
 	var was_in := Vector2(from.x, from.z).length() <= radius
 	if (dist <= radius or was_in) and p.melee.try_dodge(dodged_by):
-		p.stamina = minf(p.stamina + Player.COST_DASH, p._stamina_max())
 		return false
 	if dist > radius:
 		return false

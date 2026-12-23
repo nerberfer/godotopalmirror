@@ -35,6 +35,15 @@ uniform float frozen = 0.0;
 uniform float shock = 0.0;
 uniform float stored = 0.0;        // Capacitor: what it has stored, brighter and over more of it
 uniform float siphon = 0.0;
+// Fusions at work on it (EnemyLooks.FUSED)
+uniform float toxic_flare = 0.0;   // the slime itself burns: green flames
+uniform float melting_point = 0.0; // the skin is a dark crust with molten seams
+uniform float boiling_blood = 0.0; // hot veins that bubble
+uniform float numbing_venom = 0.0; // the slime is frozen: green ice
+uniform float leech = 0.0;         // the veins carry the poison to you
+uniform float superconductor = 0.0;// blue-white arcs under the frost
+uniform float faultline = 0.0;     // the ice splits along violet cracks
+uniform float open_vein = 0.0;     // the veins stand wide open
 uniform vec3 siphon_color = vec3(1.0, 0.37, 0.77);   // EnemyStatus.C_SIPHON
 
 varying vec3 v_rest;
@@ -167,25 +176,38 @@ void fragment() {
 	}
 
 	// ---- what you did to it
+	if (melting_point > 0.01) {
+		vec2 v = cells(p * vec3(3.6, 3.0, 3.6) + 5.0);
+		float w = (0.045 + 0.02 * sin(TIME * 2.6 + v.y * 6.0)) * far;
+		if (v.x < w) {
+			lay(al, em, a, vec3(1.30, 0.86, 0.32), 1.0, 0.92 * melting_point);
+		} else if (v.x < w * 2.1) {
+			lay(al, em, a, vec3(0.92, 0.26, 0.04), 1.0, 0.85 * melting_point);
+		} else {
+			lay(al, em, a, vec3(0.07, 0.035, 0.03), 0.0, 0.42 * melting_point);
+		}
+	}
 	if (poison > 0.01) {
 		float drip = vn(vec3(p.x * 12.0, 0.0, p.z * 12.0));
 		float bare = 0.40 - 0.30 * poison_over;
 		float line = 1.0 - (0.18 + 0.82 * poison_reach) * max(drip - bare, 0.0) * (1.9 + 0.9 * poison_over);
 		if (drip > bare && y > line) {
-			float s = vn(p * vec3(12.0, 5.0, 12.0) + vec3(0.0, TIME * 0.8, 0.0));
+			float s = vn(p * vec3(12.0, 5.0, 12.0) + vec3(0.0, numbing_venom > 0.5 ? 0.0 : TIME * 0.8, 0.0));
 			bool lip = y - line < 0.03;
-			lay(al, em, a, lip ? vec3(0.50, 0.82, 0.22) : mix(vec3(0.16, 0.36, 0.08), vec3(0.42, 0.70, 0.16), s), 0.35, (lip ? 0.88 : 0.74) * poison);
+			vec3 slime = lip ? vec3(0.50, 0.82, 0.22) : mix(vec3(0.16, 0.36, 0.08), vec3(0.42, 0.70, 0.16), s);
+			vec3 ice = y - line < 0.05 ? vec3(0.86, 1.0, 0.94) : mix(vec3(0.10, 0.46, 0.38), vec3(0.55, 0.96, 0.76), smoothstep(0.25, 0.9, s + rim * 0.5));
+			lay(al, em, a, mix(slime, ice, numbing_venom), 0.35, (lip ? 0.88 : 0.74) * poison);
 		}
 	}
 	if (burn > 0.01) {
 		float n = vn(p * vec3(8.0, 3.4, 8.0) - vec3(0.0, TIME * 2.6, 0.0)) * 0.65 + vn(p * vec3(17.0, 8.0, 17.0) - vec3(0.0, TIME * 4.5, 0.0)) * 0.35;
 		float v = n - y * mix(0.62, 0.22, burn) - (1.0 - min(burn * 4.0, 1.0)) * 0.3;
 		if (v > 0.585) {
-			lay(al, em, a, mix(vec3(1.25, 0.85, 0.28), vec3(1.25), white), 1.0, 0.85);
+			lay(al, em, a, mix(mix(vec3(1.25, 0.85, 0.28), vec3(0.90, 1.25, 0.35), toxic_flare), vec3(1.25), white), 1.0, 0.85);
 		} else if (v > 0.515) {
-			lay(al, em, a, mix(vec3(1.05, 0.38, 0.07), vec3(0.80, 0.90, 1.10), white), 1.0, 0.75);
+			lay(al, em, a, mix(mix(vec3(1.05, 0.38, 0.07), vec3(0.28, 0.95, 0.08), toxic_flare), vec3(0.80, 0.90, 1.10), white), 1.0, 0.75);
 		} else if (v > 0.45) {
-			lay(al, em, a, mix(vec3(0.50, 0.10, 0.03), vec3(0.35, 0.48, 0.80), white), 0.9, 0.5);
+			lay(al, em, a, mix(mix(vec3(0.50, 0.10, 0.03), vec3(0.05, 0.36, 0.04), toxic_flare), vec3(0.35, 0.48, 0.80), white), 0.9, 0.5);
 		}
 	}
 	if (chill > 0.01) {
@@ -201,12 +223,30 @@ void fragment() {
 		if (abs(n - 0.5) < 0.018) {
 			lay(al, em, a, vec3(0.78, 0.92, 1.0), 0.4, 0.7 * frozen);
 		}
+		if (faultline > 0.01) {
+			vec2 v = cells(p * 2.6 + 8.0);
+			if (v.x < 0.035 * far) {
+				lay(al, em, a, vec3(1.0, 0.82, 1.25), 1.0, 0.95 * faultline);
+			} else if (v.x < 0.095 * far) {
+				lay(al, em, a, vec3(0.50, 0.16, 1.0), 1.0, 0.85 * faultline);
+			}
+		}
 	}
 	if (siphon > 0.01) {
 		float r = abs(vn(p * vec3(4.5, 2.6, 4.5) + 5.0) - 0.5);
-		if (r < 0.018 * far) {
-			float beat = 0.5 + 0.5 * sin(TIME * 7.0 + p.y * 7.0);
-			lay(al, em, a, siphon_color * mix(red_body ? 0.65 : 0.42, red_body ? 1.2 : 1.0, beat), 0.9, 0.82 * siphon);
+		if (r < (0.018 + 0.026 * open_vein + 0.012 * boiling_blood) * far) {
+			float beat = 0.5 + 0.5 * sin(TIME * (7.0 + 7.0 * open_vein) + p.y * 7.0);
+			vec3 vein = siphon_color * mix(red_body ? 0.65 : 0.42, red_body ? 1.2 : 1.0, beat);
+			vein = mix(vein, mix(vec3(0.95, 0.12, 0.05), vec3(1.25, 0.72, 0.28), beat), boiling_blood);
+			vein = mix(vein, mix(siphon_color, vec3(0.38, 1.0, 0.12), step(fract(TIME * 1.2 + p.y * 2.2), 0.55)), leech);
+			lay(al, em, a, vein, 0.9, 0.82 * siphon);
+		}
+		if (boiling_blood > 0.01 && r < 0.13) {            // bubbles swell on the veins and burst
+			vec3 g = floor(p * 9.0);
+			float life = fract(TIME * 1.2 + hash(g));
+			if (hash(g + 9.0) > 0.66 && length(fract(p * 9.0) - 0.5) < 0.55 * life) {
+				lay(al, em, a, life > 0.82 ? vec3(1.2, 0.85, 0.65) : vec3(0.95, 0.22, 0.16), 0.8, 0.9 * boiling_blood);
+			}
 		}
 	}
 	if (shock > 0.01) {
@@ -215,9 +255,9 @@ void fragment() {
 		float r = abs(vn(q) - 0.5) + abs(vn(q * 2.1 + 9.0) - 0.5) * 0.4;
 		if (vn(p * 2.2 + tick * 1.7) > 0.5 - 0.35 * stored) {
 			if (r < (0.030 + 0.045 * stored) * far) {
-				lay(al, em, a, vec3(1.3, 1.25, 0.85), 1.0, 0.95 * shock);
+				lay(al, em, a, mix(vec3(1.3, 1.25, 0.85), vec3(1.0, 1.2, 1.35), superconductor), 1.0, 0.95 * shock);
 			} else if (r < (0.06 + 0.08 * stored) * far) {
-				lay(al, em, a, vec3(0.95, 0.72, 0.2), 1.0, 0.5 * shock);
+				lay(al, em, a, mix(vec3(0.95, 0.72, 0.2), vec3(0.15, 0.50, 1.15), superconductor), 1.0, (0.5 + 0.3 * superconductor) * shock);
 			}
 		}
 	}

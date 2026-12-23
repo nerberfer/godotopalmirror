@@ -16,7 +16,7 @@ var boss = null
 func _dash_test() -> void:
 	p.stamina = 1.0
 	_hunt(["dash", "dash", "dash", "dash", "dash"])
-	_check(p.stamina > 1.0, "dashes that dodge give their stamina back (%.1f)" % p.stamina)
+	_check(p.stamina >= 1.0, "dashes that dodge give their stamina back (%.1f)" % p.stamina)
 	_force("EnemyChase")
 
 
@@ -237,6 +237,10 @@ func _hunt(moves: Array, chase := false, mire := false) -> Dictionary:
 			m._counter_kind = ""
 			var mv: String = moves[n]
 			if mv != "":
+				if mv == "dash":                       # (as a real one: it costs a bar, once dodged it pays)
+					p.stamina -= 1.0
+					p._dash_paid = 1.0
+					p._dodged = false
 				m.movement(mv)
 			if mv == "dash":
 				p.global_position += Vector3(2.6, 0, 0)

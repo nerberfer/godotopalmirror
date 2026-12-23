@@ -200,7 +200,7 @@ out), and they can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
 their trail glows warm; early or late clicks start the combo over, but only after the swing fully recovers, and that swing doesn't hold the enemy (so spam-clicking is slow and leaves you open); holding the button does the same, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
-Air swings hold you up briefly (air combos). Only timed special steps give stamina back.
+Air swings hold you up briefly (air combos). Timed special steps give stamina back, and so does a dash that dodges an attack.
 
 Combo hits hold the enemy they land on: it can't start an attack until just after your next beat.
 Each hit spends its poise (light enemies take about a full combo, heavy ones one hit); out of poise

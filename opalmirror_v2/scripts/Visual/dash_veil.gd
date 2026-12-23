@@ -49,9 +49,8 @@ static func spare_dash(p: Player) -> void:
 	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
 
 
-## ... and a dash that broke through gives its stamina back (as off the Elder Burrower's leaps). Shards fly, it rings.
+## ... and as a dash breaks through (its stamina comes back as for any dash dodge: Player.dash_dodged) shards fly, it rings.
 static func broke(p: Player) -> void:
-	p.stamina = minf(p.stamina + Player.COST_DASH, p._stamina_max())
 	var ahead := Vector3(p.velocity.x, 0.0, p.velocity.z).normalized() * 0.9
 	FX.burst(p.get_parent(), p.global_position + ahead + Vector3.UP * 0.3, OPAL, 22, 5.0, 0.12)
 	Sfx.play("ward_shatter", -5.0, 1.35)

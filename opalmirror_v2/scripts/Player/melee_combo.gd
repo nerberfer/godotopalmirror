@@ -984,6 +984,8 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		if kind in ["dash", "jump", "slide"]:
 			_dodge_moves[kind] = true                # (_counter clears it for a fresh counter)
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
+	if _last_move_kind == "dash":
+		player.dash_dodged()                         # the dash is given back
 	player.skill_fx.on_dodge(_last_move_kind)
 	dodged.emit(_last_move_kind)
 	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
