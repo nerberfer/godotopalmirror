@@ -7,6 +7,7 @@ extends SceneTree
 ## BOT_HOLD=1: with BOT_STAGE, the boss stays alive. BOT_KEEP=1: the player's health is refilled. BOT_STAGE=1|2: starts at that stage's health. BOT_BROKE=1: stamina is always 0
 ## while the floor is live (is it beatable for free?). BOT_AIR=1: only the floor attack's own numbers. BOT_NODASH=1.
 ## BOT_SHOTS=dir: a picture every BOT_EVERY frames (default 20; needs xvfb). BOT_FROM: s before the first.
+## BOT_GEAR=guardian|grappler|arcanist: with an average run's gear and levels, and him as strong as on floor 6 (F1's "With average gear").
 ## BOT_ONLY=Duel,Ring: only these attacks, in this order. BOT_SIDE=9: filmed from this many m to the side of the two of you.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_boss_bot.gd
 var _f := 0
@@ -86,7 +87,12 @@ func _physics_process(delta: float) -> bool:
 		_game.start_sandbox()
 		return false
 	if _f == 20:
-		get_first_node_in_group("Dungeon").sandbox_boss_pit("opalbuster_boss")
+		if OS.get_environment("BOT_GEAR") != "":
+			_game.player_class = OS.get_environment("BOT_GEAR")
+			_game.fight_boss("opalbuster_boss", int(_env("BOT_SEED", 7)))
+			seed(int(_env("BOT_SEED", 7)))
+		else:
+			get_first_node_in_group("Dungeon").sandbox_boss_pit("opalbuster_boss")
 		return false
 	if _f < 80:
 		return false

@@ -2625,6 +2625,8 @@ func sandbox_boss_pit(kind: String = "") -> void:
 	player.velocity = Vector3.ZERO
 	var to := c - spot
 	player.rotation.y = atan2(-to.x, -to.z)               # (-Z forward: looking at the middle)
+	if kind != "" and Game.boss_fight.get("boss", "") == kind:
+		hud.show_message(RunBuild.text())
 
 
 ## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander). On the island: in
