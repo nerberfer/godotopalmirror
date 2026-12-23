@@ -290,8 +290,51 @@ class Stuck extends Node3D:
 			queue_free()
 
 
+# ---------------- Fusions ----------------
+
+const ARCS := {                    # Fusion -> its arcs' glow and core
+	"firestorm": [Color(1.0, 0.34, 0.04), Color(1.0, 0.85, 0.35)],
+	"superconductor": [Color(0.16, 0.52, 1.0), Color(0.88, 0.98, 1.0)],
+	"galvanic": [Color(0.24, 0.85, 0.08), Color(0.85, 1.0, 0.55)],
+	"blood_circuit": [Color(1.0, 0.22, 0.65), Color(1.0, 0.85, 0.95)],
+}
+const C_SLIME := Color(0.45, 0.78, 0.18)
+
+
+## An arc that set off Fusions (`ids`, at least one): the first gives its glow, a second its core, and each does its own
+## thing where it lands.
+static func fused_arc(parent: Node, a: Vector3, b: Vector3, ids: Array, thick: float) -> void:
+	var glow: Color = ARCS[ids[0]][0]
+	bolt(parent, a, b, ARCS[ids[0]][1] if ids.size() < 2 else ARCS[ids[1]][0].lightened(0.35), thick * 0.7, Color(glow, 0.55))
+	for id: String in ids:
+		match id:
+			"firestorm":                                     # it's fire that jumps, and catches
+				for i in 4:
+					FX.puffs(parent, a.lerp(b, (i + 0.5) / 4.0), Color(1.2, 0.48, 0.10), 3, 0.7, 0.20, 1.6, 0.4)
+				FX.puffs(parent, b, Color(1.2, 0.5, 0.12), 12, 3.0, 0.24, 1.8, 0.45)
+			"superconductor":
+				FX.debris(parent, b, Color(0.72, 0.90, 1.0), 10, 4.5, 0.11, -9.0, 0.5)
+				FX.burst(parent, b, Color(0.55, 0.85, 1.3), 14, 6.0, 0.11, 0.0, 0.25)
+			"galvanic":                                      # spits slime
+				FX.puffs(parent, b, C_SLIME, 14, 3.6, 0.15, -8.0, 0.5)
+
+
+## Lightning Rod: the exposure calls a bolt down on it.
+static func strike(parent: Node, at: Vector3) -> void:
+	bolt(parent, at + Vector3(randf_range(-0.6, 0.6), 5.0, randf_range(-0.6, 0.6)), at, Color(0.98, 0.94, 1.0), 0.9, Color(0.60, 0.30, 1.0, 0.55))
+	FX.burst(parent, at, Color(0.95, 0.80, 1.3), 20, 6.0, 0.13, -3.0, 0.35)
+
+
+## Weak Point: the slime bursts out of the wound.
+static func splatter(parent: Node, at: Vector3) -> void:
+	FX.puffs(parent, at, C_SLIME, 34, 5.5, 0.22, -9.0, 0.7)
+	FX.burst(parent, at, Color(0.66, 1.0, 0.30), 16, 6.5, 0.12, -9.0, 0.45)
+
+
 ## Overcharge: an arc past the usual jumps is a forked, jagged bolt, thicker with each jump (`thick`).
-static func bolt(parent: Node, a: Vector3, b: Vector3, col: Color, thick: float) -> void:
+## With `glow`, `col` is only its core.
+static func bolt(parent: Node, a: Vector3, b: Vector3, col: Color, thick: float, glow := Color(0, 0, 0, 0)) -> void:
+	var two := glow.a > 0.0
 	var d := b - a
 	var n := clampi(int(d.length() / 0.45), 3, 9)
 	var side := d.cross(Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT).normalized()
@@ -302,8 +345,10 @@ static func bolt(parent: Node, a: Vector3, b: Vector3, col: Color, thick: float)
 		if i < n:
 			to = a + d * (float(i) / n) + side * randf_range(-0.22, 0.22) + up * randf_range(-0.28, 0.28)
 			if i % 2 == 1:      # a thin fork off every other bend
-				Spells._beam(parent, to, to + d.normalized() * 0.25 + side * randf_range(-0.35, 0.35) + up * randf_range(-0.4, 0.4), col, thick * 0.4)
-		Spells._beam(parent, at, to, col, thick)
+				Spells._beam(parent, to, to + d.normalized() * 0.25 + side * randf_range(-0.35, 0.35) + up * randf_range(-0.4, 0.4), glow if two else col, thick * 0.4, two)
+		Spells._beam(parent, at, to, col, thick, two)
+		if two:
+			Spells._beam(parent, at, to, glow, thick * 2.6, true)
 		at = to
 
 

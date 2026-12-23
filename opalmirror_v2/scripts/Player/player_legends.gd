@@ -38,8 +38,12 @@ func add_blood(n: float) -> void:
 	blood = minf(blood + n, blood_cap())
 	_blood_idle = 0.0
 	if blood > was + 0.5 and was <= 0.0:
-		FX.burst(p.get_parent(), p.global_position + Vector3.UP, Color(0.9, 0.2, 0.3), 10, 2.0)
+		_spark(Color(0.9, 0.2, 0.3), 10)
 	_hud()
+
+## Small and out in front of your hands: at your own eyes the sparks drew red wedges over the whole screen.
+func _spark(col: Color, n: int) -> void:
+	FX.burst(p.get_parent(), p.global_position + p.fwd_point(1.1) + Vector3.DOWN * 0.25, col, n, 1.6, 0.05)
 
 ## Soaks what it can of an incoming hit; returns what gets through. Like Ward, a soaked hit isn't
 ## health lost, so the opal chest stays (Drayton).
@@ -48,7 +52,7 @@ func soak(dmg: float) -> float:
 		return dmg
 	var s := minf(blood, dmg)
 	blood -= s
-	FX.burst(p.get_parent(), p.global_position + Vector3.UP, Color(0.85, 0.15, 0.25), 8, 2.0)
+	_spark(Color(0.85, 0.15, 0.25), 8)
 	_hud()
 	if blood <= 0.0 and Game.perk("bursting_heart"):
 		p.skill_fx.bursting_heart()

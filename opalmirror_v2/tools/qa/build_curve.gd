@@ -9,14 +9,13 @@ extends SceneTree
 ## The bot never misses a beat, so compare floors and builds with each other; the numbers themselves are a ceiling.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/build_curve.gd
 ## QA_FLOORS=1,3,6 QA_BUILD=plain|strong QA_CLASS=guardian QA_ROLLS=8 (runs a floor) QA_TIME=12 (s a fight)
-const LEVELS_A_FLOOR := 1.8      # (level 10 on floor 6)
-
 var _started := false
 var _f := 0
 var game
 var p
 var m
 var DB
+var RB                           # RunBuild: the loot, levels and learning (F1's boss fights use it too)
 
 
 func _physics_process(_delta: float) -> bool:
@@ -34,6 +33,7 @@ func _env(key: String, or_else: String) -> String:
 
 func _run() -> void:
 	DB = load("res://scripts/Items/item_db.gd")
+	RB = load("res://scripts/Important/run_build.gd")
 	var cls := _env("QA_CLASS", "guardian")
 	for fl in _env("QA_FLOORS", "1,2,3,4,5,6,8,10,12").split(","):
 		for build in _env("QA_BUILD", "plain,strong").split(","):
@@ -95,20 +95,9 @@ func _build(fl: int, strong: bool) -> String:
 		want = t.nodes[fusion].pair
 	else:
 		randi()
-	for f in range(1, fl):
-		game.floor_num = f
-		var count := mini(3 + f * 2, 22)
-		for i in count:
-			var elite: bool = randf() < game.elite_chance()
-			if elite or randf() < 0.12:
-				_take([DB.roll_part(f, 0.6 if elite else 0.0)], want)
-		_take([DB.roll_part(f, 0.6), DB.roll_part(f, 0.6)], want)            # the floor's chest, then a silver clear chest
-		_take(range(3).map(func(_i): return _at_least(f, 1)), want)
+	RB.loot(fl - 1, want)
 	game.floor_num = fl
-	game.skill_points = 0
-	for i in int(round((fl - 1) * LEVELS_A_FLOOR)):
-		game.xp = game.xp_need()
-		game._level_once()
+	RB.level_to(fl - 1)
 	var plan: Array = [[t.wilds[game.player_class]]]
 	var cls: Array = t.clusters[game.player_class]
 	var moves: Array = t.MOVES.keys().map(func(k): return t.clusters[k])
@@ -119,69 +108,10 @@ func _build(fl: int, strong: bool) -> String:
 		plan += [cls, moves[0], moves[1]]
 	plan += [t.clusters.encore, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
 	for group: Array in plan:
-		_learn(group)
+		RB.learn(group)
 	game.floor_num = 1
 	game.recalc()
 	return "%s, %d skills%s" % [DB.item_name(game.equipped["head"]), game.skills.size(), ": " + t.nodes[fusion].name if strong else ""]
-
-
-func _at_least(f: int, rarity: int) -> Dictionary:
-	for i in 40:
-		var it: Dictionary = DB.roll_part(f, 1.0)
-		if it.rarity >= rarity:
-			return it
-	return DB.roll_part(f, 1.0)
-
-
-## Wear the best of these if it beats what's on.
-func _take(items: Array, want: Array) -> void:
-	var best: Dictionary = {}
-	var best_by := 0.0
-	for it: Dictionary in items:
-		var slot: String = game.slot_for(it)
-		if slot == "":
-			continue
-		var kit: Dictionary = game.equipped.duplicate()
-		var was := _score(kit, want)
-		kit[slot] = it
-		var by := _score(kit, want) - was
-		if by > best_by:
-			best_by = by
-			best = it
-	if not best.is_empty():
-		game.equipped[game.slot_for(best)] = best
-		game.recalc()
-
-
-func _score(kit: Dictionary, want: Array) -> float:
-	var st: Dictionary = DB.compute_stats(kit, game.boons)
-	var s: float = float(st.damage) * float(st.attack_speed) * (1.0 + float(st.crit) * (float(st.crit_mult) - 1.0)) + float(st.max_health) * 0.1 + float(st.armor) * 0.3
-	for slot in kit:
-		if kit[slot] != null:
-			s += float(kit[slot].rarity) * 1.5
-	for th in want:
-		var fed := false
-		for slot in kit:
-			var r: Dictionary = DB.item_roles(kit[slot]).get(th, {})
-			fed = fed or r.has("source")
-			s += 2.0 * int(r.has("source")) + 2.0 * int(r.has("boost")) + 5.0 * int(r.has("payoff"))
-		s += 8.0 if fed else 0.0
-	return s
-
-
-## The cheapest way into `ids`, for as long as the points last.
-func _learn(ids: Array) -> void:
-	while true:
-		var best: Array = []
-		for id in ids:
-			var path: Array = game.skill_path(id)
-			if not path.is_empty() and (best.is_empty() or path.size() < best.size()):
-				best = path
-		if best.is_empty():
-			return
-		for id in best:
-			if game.take_skill(id) != "":
-				return
 
 
 # ---------------- the fight ----------------

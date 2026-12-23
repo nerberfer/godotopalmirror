@@ -70,7 +70,7 @@ func _stage(p) -> void:
 	var dun = get_first_node_in_group("Dungeon")
 	var fwd: Vector3 = p._look_flat()
 	var side := fwd.cross(Vector3.UP)
-	for c in ([[3.6, -1.4], [3.6, 1.4]] if _show[(_f - 100) / EVERY] in ["chain_gang", "overcharge", "conflagration", "capacitor"] else [[3.0, -0.7], [4.6, 1.5]]):
+	for c in ([[3.6, -1.4], [3.6, 1.4]] if _show[(_f - 100) / EVERY] in ["chain_gang", "overcharge", "conflagration", "capacitor", "firestorm", "superconductor", "galvanic", "blood_circuit"] else [[3.0, -0.7], [4.6, 1.5]]):
 		var e = dun.ENEMY_SCENES["toad"].instantiate()
 		dun.entities.add_child(e)
 		dun.register_enemy(e, false)
@@ -81,6 +81,7 @@ func _stage(p) -> void:
 
 func _go(id: String, p, a, b) -> void:
 	var M: Script = p.skill_fx.Moments
+	root.get_node("Game").dev_perks = {id: true}
 	var par: Node3D = p.get_parent()
 	var feet: Vector3 = p.global_position + Vector3.DOWN * (p.FEET - 0.05)
 	var at: Vector3 = p.skill_fx._cut_at(a)
@@ -115,6 +116,41 @@ func _go(id: String, p, a, b) -> void:
 			var S: Script = a.status.get_script()
 			for j in 2:
 				S.arc(null if j == 0 else a, a if j == 0 else b, 0.1, p, {}, S.C_CHARGE, j * 4)
+		"firestorm", "superconductor", "galvanic", "blood_circuit":        # Fusions, each through its own trigger
+			a.apply_burn(20.0, 5.0)
+			if id != "firestorm":
+				a.status.burn_t = 0.0
+			b.status.add_charge()
+			if id == "superconductor":
+				b.apply_chill(0.3, 4.0)
+			if id == "galvanic":
+				b.status.add_poison(3, 0.1)
+			a.status.get_script().arc(a, b, 1.0, p, {})
+		"toxic_flare", "boiling_blood", "melting_point":
+			a.apply_burn(60.0, 5.0)
+			a.status._burn_age = 4.0
+			if id == "toxic_flare":
+				a.status.add_poison(8, 0.1)
+			if id == "boiling_blood":
+				a.status.add_siphon(1.0)
+		"lightning_rod": a.expose(2.0)
+		"weak_point":
+			a.status.add_poison(6, 0.1)
+			a.expose(2.0)
+		"leech":
+			a.status.add_poison(10, 0.1)
+			a.status.add_siphon(1.0)
+		"open_vein":
+			a.expose(3.0)
+			a.status.add_siphon(1.0)
+		"winter_heart", "steam_burst", "faultline", "numbing_venom":
+			a.apply_burn(20.0, 5.0)
+			if id != "steam_burst":
+				a.status.burn_t = 0.0
+			if id == "numbing_venom":
+				a.status.add_poison(8, 0.1)
+			for j in 2 if id == "numbing_venom" else 5:
+				a.apply_chill(0.3, 4.0)
 		"standing_ovation": get_first_node_in_group("HUD").encore(3, true)
 		"steady_hands": get_first_node_in_group("HUD").beat_held()
 		"white_heat":

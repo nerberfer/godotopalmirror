@@ -17,6 +17,7 @@ const C_HP := Color(0.82, 0.22, 0.24)
 const C_HP_BACK := Color(0.2, 0.08, 0.1)
 
 var _hp_bar: ProgressBar
+var _frost: Control              # Winter Heart's, on that bar
 var _blood_bar: ProgressBar      # blood shield (legendary Blood Ward / Vein Runner)
 var _hp_label: Label
 var _shard_label: Label
@@ -297,6 +298,16 @@ func set_blood(cur: float, cap: float) -> void:
 	_blood_bar.visible = cur > 0.05
 	_blood_bar.max_value = maxf(cap, 1.0)
 	_blood_bar.value = cur
+	_frost.visible = _blood_bar.visible and Game.perk("winter_heart")
+	_frost.queue_redraw()
+
+## Winter Heart: your blood shield chills what you hit, so frost grows along its bar as far as it is filled.
+func _draw_frost() -> void:
+	var w := _blood_bar.size.x * _blood_bar.value / _blood_bar.max_value
+	for x in int(w):
+		var h := [1, 2, 1, 3, 1, 1, 2, 4, 2, 1, 3, 1][x % 12] as int
+		_frost.draw_rect(Rect2(x, 0 if h < 4 else -1, 1, 1), Color(0.95, 0.98, 1.0))
+		_frost.draw_rect(Rect2(x, 2, 1, h), Color(0.70, 0.88, 1.0) if h > 1 else Color(0.90, 0.97, 1.0))
 
 func set_stamina(cur: float, mx: float) -> void:
 	if _arcs:
@@ -684,6 +695,12 @@ func _build_hud() -> void:
 	_blood_bar.add_theme_stylebox_override("background", bback)
 	_blood_bar.visible = false
 	root.add_child(_blood_bar)
+	_frost = Control.new()
+	_frost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frost.visible = false
+	_place(_frost, Vector2(0, 0), Vector2(19, 4))
+	_frost.draw.connect(_draw_frost)
+	root.add_child(_frost)
 
 	# guard (thin bar under the health bar, shield only)
 	_guard_bar = ProgressBar.new()

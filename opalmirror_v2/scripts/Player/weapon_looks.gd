@@ -22,11 +22,30 @@ const MOTES := {                   # what falls or floats off it: [FX shape, siz
 	"chill": [1, 0.016, Color(0.82, 0.94, 1.0), -0.12],
 	"blood": [1, 0.012, Color(1.0, 0.45, 0.8), -0.45],
 }
+## A learned Fusion blends its two statuses on the weapon (Drayton, Dec 23 2026: "let's do fusions"): what its arcs, its
+## shards and its extra motes look like, where it has any (`burn`: lower flames, so the rest shows; `leap`: arcs that
+## jump further off it). The rest is the shader's, a uniform by the Fusion's name.
+const FUSED := {
+	"steam_burst": {"motes": [1, 0.034, Color(0.92, 0.95, 1.0, 0.8), 0.55]},
+	"firestorm": {"burn": 0.6, "leap": 1.9, "arcs": [Color(1.0, 0.36, 0.04), Color(1.0, 0.96, 0.66)], "motes": [0, 0.016, Color(1.0, 0.55, 0.12), 0.5]},
+	"melting_point": {"burn": 0.45, "shards": Color(1.0, 0.46, 0.12), "motes": [1, 0.012, Color(1.0, 0.55, 0.15), -1.4]},
+	"boiling_blood": {"burn": 0.45, "motes": [1, 0.030, Color(1.0, 0.72, 0.74, 0.8), 0.6]},
+	"numbing_venom": {"shards": Color(0.36, 0.86, 0.62), "hang": true},
+	"galvanic": {"arcs": [Color(0.25, 0.80, 0.08), Color(0.86, 1.0, 0.55)]},
+	"weak_point": {"shards": Color(0.62, 0.90, 0.30)},
+	"superconductor": {"arcs": [Color(0.20, 0.55, 1.0), Color(0.90, 0.98, 1.0)]},
+	"winter_heart": {"shards": Color(1.0, 0.66, 0.88)},
+	"lightning_rod": {"arcs": [Color(0.62, 0.32, 1.0), Color(0.97, 0.92, 1.0)], "rod": true},
+	"blood_circuit": {"arcs": [Color(1.0, 0.22, 0.62), Color(1.0, 0.84, 0.94)]},
+	"open_vein": {"shards": Color(1.0, 0.24, 0.50), "motes": [1, 0.018, Color(1.0, 0.30, 0.62), -1.6]},
+}
+const DEV_FUSED := 4               # F1 > Skills: a Fusion without its statuses shows them at this many nodes
 const MOTES_FROM := 0.4            # a quiet look sheds nothing at rest
 
 static var _verts := {}            # mesh -> [vertices, normals]
 static var _outs := {}             # mesh -> _edge_out
 
+var fused := ""                   # the Fusion of the two showing, once learned
 var look := {}                     # status -> strength (0..1) of the ones showing
 var _swing: Array = []             # the thicker motes a swing throws off
 var _fires: Array = []             # the coats that burn (White Heat)
@@ -47,8 +66,14 @@ static func wanted() -> Dictionary:
 	if Game.sandbox or Game.dev_run:
 		for st: String in Game.dev_looks:             # F1 > Effects
 			n[st] = int(Game.dev_looks[st])
+		for st: String in _pair(Game.dev_perks):
+			n[st] = maxi(int(n.get(st, 0)), DEV_FUSED)
 	var ids: Array = n.keys().filter(func(st): return n[st] > 0)
 	var out := {}
+	for st: String in _pair(Game.perks if Game.dev_perks.is_empty() else Game.perks.merged(Game.dev_perks), n):      # a Fusion's two come first
+		if n.get(st, 0) > 0:
+			ids.erase(st)
+			out[st] = clampf(float(n[st]) / float(most.get(st, 7)), 0.0, 1.0)
 	while out.size() < MOST and not ids.is_empty():
 		var best: String = ids[0]
 		for st: String in ids:
@@ -59,9 +84,36 @@ static func wanted() -> Dictionary:
 	return out
 
 
+## The two statuses of a Fusion among `perks`, the one with the most nodes (`n`) in them; [] without one.
+static func _pair(perks: Dictionary, n: Dictionary = {}) -> Array:
+	var best: Array = []
+	var most := -1
+	if Game.tree != null and not perks.is_empty():
+		var T: Script = Game.tree.get_script()
+		for key: String in T.FUSIONS:
+			if perks.has(T.perk_id(T.FUSIONS[key][0])) and Game.perk(T.perk_id(T.FUSIONS[key][0])):
+				var two: Array = Array(key.split("+"))
+				var sum := int(n.get(two[0], 0)) + int(n.get(two[1], 0))
+				if sum > most:
+					most = sum
+					best = two
+	return best
+
+
+## The learned Fusion of the two statuses in `on`, else "".
+static func fusion_of(on: Dictionary) -> String:
+	if on.size() < 2 or Game.tree == null:
+		return ""
+	var T: Script = Game.tree.get_script()
+	var f: Array = T.fusion_of(on.keys()[0], on.keys()[1])
+	var id: String = T.perk_id(f[0]) if not f.is_empty() else ""
+	return id if id != "" and Game.perk(id) else ""
+
+
 ## Puts `want` on the assembled weapon: `head` and `shaft` its two models, `a` and `b` the ends of its edge.
 func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D, want: Dictionary) -> void:
 	look = want
+	fused = fusion_of(look)
 	if look.is_empty() or a == null or b == null:
 		return
 	for part: Node3D in [shaft, head]:
@@ -70,7 +122,7 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 			if part == shaft:
 				continue
 			for st: String in ["burn", "poison"]:
-				for i in ceili(LAYERS * float(look.get(st, 0.0))):
+				for i in ceili(LAYERS * _strength(st)):
 					_coat(mi, false, head_type in ALL_OVER, a, b, i + 1, st)
 			if look.has("charge"):
 				_arcs(mi, _parts(part).size())
@@ -79,7 +131,18 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 					_shards(mi, st)
 	for st: String in look:
 		if MOTES.has(st):
-			_motes(head, st)
+			_motes(head, look[st], MOTES[st])
+	if FUSED.get(fused, {}).has("motes"):
+		_motes(head, maxf(_both(), MOTES_FROM), FUSED[fused].motes)
+
+
+func _strength(st: String) -> float:
+	return float(look.get(st, 0.0)) * (FUSED.get(fused, {}).get("burn", 1.0) if st == "burn" else 1.0)
+
+
+## How strong the Fusion shows: as strong as the weaker of its two.
+func _both() -> float:
+	return look.values().min()
 
 
 ## While the blade is cutting: it throws off more.
@@ -108,7 +171,9 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 	m.shader = COAT
 	for st: String in look:
 		if st != "charge" and (only == "" or only == st):
-			m.set_shader_parameter(st, look[st])
+			m.set_shader_parameter(st, _strength(st))
+	if fused != "":
+		m.set_shader_parameter(fused, 0.4 + 0.6 * _both())
 	var size := _size_of(mi)
 	var inv := mi.global_transform.affine_inverse()
 	var box := mi.mesh.get_aabb()
@@ -166,7 +231,8 @@ static func _surface(mi: MeshInstance3D) -> Array:
 ## Ice or crystal growing out of the head: the same spots every time, so each pip adds to what was there.
 func _shards(mi: MeshInstance3D, st: String) -> void:
 	var k := clampf((float(look[st]) - SHARDS_FROM) / (1.0 - SHARDS_FROM), 0.0, 1.0)
-	var col := C_ICE if st == "chill" else C_CRYSTAL
+	var col: Color = FUSED.get(fused, {}).get("shards", C_ICE if st == "chill" else C_CRYSTAL)
+	var up := -1.0 if FUSED.get(fused, {}).has("hang") else 1.0        # Numbing Venom: icicles
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = 0.2
@@ -179,7 +245,7 @@ func _shards(mi: MeshInstance3D, st: String) -> void:
 	for i in roundi(SHARDS * k):
 		var v := rng.randi_range(0, at[0].size() - 1)
 		var h := rng.randf_range(0.014, 0.034) * lerpf(0.6, 1.0, k)
-		var out: Vector3 = (at[1][v] + Vector3(rng.randf_range(-0.4, 0.4), 0.35, rng.randf_range(-0.4, 0.4))).normalized()
+		var out: Vector3 = (at[1][v] + Vector3(rng.randf_range(-0.4, 0.4), 0.35 if up > 0.0 else -1.6, rng.randf_range(-0.4, 0.4))).normalized()
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.0
 		cone.height = h
@@ -197,13 +263,16 @@ func _arcs(mi: MeshInstance3D, parts: int) -> void:
 	var a := Arcs.new()
 	a.points = _surface(mi)[0]
 	a.k = look.charge
+	a.cols = FUSED.get(fused, {}).get("arcs", a.cols)
+	a.leap = FUSED.get(fused, {}).get("leap", 1.0)
+	a.rod = FUSED.get(fused, {}).has("rod")
 	a.share = 1.0 / parts
 	a.size = _size_of(mi)
 	mi.add_child(a)
 
 
-func _motes(head: Node3D, st: String) -> void:
-	var k: float = look[st]
+## `kind`: a row of MOTES.
+func _motes(head: Node3D, k: float, kind: Array) -> void:
 	for swing: bool in [false, true]:
 		if not swing and k < MOTES_FROM:
 			continue
@@ -217,9 +286,9 @@ func _motes(head: Node3D, st: String) -> void:
 		p.spread = 25.0
 		p.initial_velocity_min = 0.02
 		p.initial_velocity_max = 0.12
-		p.gravity = Vector3(0.0, MOTES[st][3], 0.0)
-		p.color = MOTES[st][2]
-		FX.shape(p, MOTES[st][0], MOTES[st][1])
+		p.gravity = Vector3(0.0, kind[3], 0.0)
+		p.color = kind[2]
+		FX.shape(p, kind[0], kind[1])
 		p.position = Vector3(0.0, 0.05, 0.0)
 		p.emitting = not swing
 		head.add_child(p)
@@ -233,6 +302,9 @@ class Arcs extends MeshInstance3D:
 	const STEPS := 7
 	var points: PackedVector3Array
 	var k := 1.0
+	var cols: Array = [Color(0.95, 0.66, 0.12), Color(1.0, 0.98, 0.80)]      # their glow and their core
+	var leap := 1.0            # how far they bow out from it
+	var rod := false           # Lightning Rod: now and then one stands straight up off the top
 	var share := 1.0           # of the arcs, when the head is several meshes
 	var size := Vector3.ONE
 	var _t := 0.0
@@ -269,15 +341,21 @@ class Arcs extends MeshInstance3D:
 			var a := points[_rng.randi_range(0, points.size() - 1)] * size
 			var b := points[_rng.randi_range(0, points.size() - 1)] * size
 			b = a + (b - a).limit_length(lerpf(0.06, 0.2, k))
-			var bulge := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.035
+			var bulge := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.035 * leap
+			if rod and i == 0 and _rng.randf() < 0.45:
+				for v in points:
+					if v.y * size.y > a.y:
+						a = v * size
+				b = a + Vector3(_rng.randf_range(-0.03, 0.03), 0.20, _rng.randf_range(-0.03, 0.03))
+				bulge *= 0.4
 			var prev := a
 			for j in range(1, STEPS + 1):
 				var u := float(j) / STEPS
 				var q := a.lerp(b, u) + bulge * sin(u * PI)
 				if j < STEPS:
 					q += Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.011
-				_line(im, prev, q, 0.0030, Color(0.95, 0.66, 0.12))
-				_line(im, prev, q, 0.0013, Color(1.0, 0.98, 0.80))
+				_line(im, prev, q, 0.0030, cols[0])
+				_line(im, prev, q, 0.0013, cols[1])
 				prev = q
 		im.surface_end()
 

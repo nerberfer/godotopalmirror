@@ -52,6 +52,7 @@ var _enemy_btns: Array[Button] = []
 var _trait_btns: Dictionary = {}    # trait id ("random" too) -> Button
 var _summary: Label
 var _pit_btn: Button
+var _run_btn: Button
 var _opal: Button
 var _reforge: Label
 var _god: Button
@@ -288,6 +289,7 @@ func _pick_enemy(i: int) -> void:
 		_enemy_btns[j].set_pressed_no_signal(j == i)
 	if _pit_btn:
 		_pit_btn.visible = _is_boss(i)
+		_run_btn.visible = _is_boss(i)
 
 func _is_boss(i: int) -> bool:
 	return String(ENEMIES[i][0]).ends_with("_boss")
@@ -295,6 +297,11 @@ func _is_boss(i: int) -> bool:
 func _fight_in_pit() -> void:
 	close()
 	get_tree().call_group("Dungeon", "sandbox_boss_pit", ENEMIES[_enemy][0])
+
+## With what a run has by then (Game.fight_boss).
+func _fight_as_run() -> void:
+	close()
+	Game.fight_boss.call_deferred(ENEMIES[_enemy][0])      # after this click finishes, not mid-signal
 
 func _toggle_trait(on: bool, id: String) -> void:
 	if on:
@@ -591,6 +598,9 @@ func _build_enemies() -> void:
 		_pit_btn = _button("In the boss pit", _fight_in_pit)
 		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor. The last floor's bosses wait on the island beyond the mirror instead."))
 		spawn.add_child(_pit_btn)
+		_run_btn = _button("With average gear", _fight_as_run)
+		_run_btn.mouse_entered.connect(func(): _popup.show_for(_run_btn, "[b]With average gear[/b]\nThe fight as a run would have it: gear, levels and skills an average run has by this boss, with the skills picked to suit the gear, and the boss as strong as on its own floor. Replaces what you wear and have learned. Click again for another build. Trying again after you die keeps the build."))
+		spawn.add_child(_run_btn)
 	spawn.add_child(_button("Kill all", _kill_all))
 	_pick_enemy(0)
 
@@ -625,6 +635,10 @@ func _build_player() -> void:
 	var prog := _row(r, "Levels")
 	prog.add_child(_button("+1 level", _level_up.bind(1)))
 	prog.add_child(_button("+5 levels", _level_up.bind(5)))
+	if Game.sandbox:
+		prog.add_child(_button("Starting gear", func():
+			close()
+			Game.start_sandbox.call_deferred()))
 	prog.add_child(_button("New skill tree", func():       # as a new run would roll it; the points come back
 		Game.skill_points += Game.skills.size()
 		Game.new_tree(randi())
