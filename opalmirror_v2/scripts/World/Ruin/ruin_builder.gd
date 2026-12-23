@@ -1293,7 +1293,10 @@ func _hang_braziers() -> void:
 					bu = u
 			if best == INF:
 				continue
-			braziers.append([c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5), hp[6]])
+			var hung := [c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5), hp[6]]
+			if hp.size() > 7:
+				hung.append(true)                      # big (a great hall)
+			braziers.append(hung)
 
 
 var _broken_by_vault := {}
@@ -1692,7 +1695,7 @@ func _great(s: Dictionary) -> void:
 				row.append([p, true])
 				continue
 			_great_pier(p, y + pier_top)
-			if k % 2 == 1 and k < nb:
+			if k > 0 and k < nb:                    # every inner pier (only every other one left the hall far too dark)
 				_torch(p - ac * side * 1.25, -ac * side)
 			row.append([p, false])
 		for k in row.size() - 1:
@@ -1710,6 +1713,7 @@ func _great(s: Dictionary) -> void:
 			var inward := -ac * side
 			_kit("window_tall", Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), wp + inward * 0.05), "none")
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
+	_hang_pending[-1].append(true)             # its vault braziers burn big: the hall's middle was black
 
 
 ## A raised level across one end of a long room: `fa` points toward the raised end, the
