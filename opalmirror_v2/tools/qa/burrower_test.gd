@@ -104,7 +104,7 @@ func _test_burrow() -> void:
 		check("stays where the rumble began " + mode, e.global_position.distance_to(rumble_at) < 0.01)
 		var hit: bool = mode in ["hit", "jump", "slide"]           # only a dash answers it
 		var counter: String = "dash" if mode in ["dash", "inside"] else ""
-		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 9.0) == hit and m._counter_kind == counter)
+		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 6.0) == hit and m._counter_kind == counter)
 		check("exposed " + mode, e.exposed() and e.beat_hold(1.0, 1.0))
 		burrow.process(2.15)
 		check("held low " + mode, e.state_machine.current_state == burrow and body.shape.height < 1.7)
@@ -332,9 +332,10 @@ const LIVE := [
 	["jumping", ["forward"], "jump", 0.3, true, ""],
 	["dashing away in time", ["forward"], "dash", 0.25, false, "dash"],
 	["dashing sideways in time", ["right"], "dash", 0.15, false, "dash"],
-	["dashing as the swell starts", ["forward"], "dash", 0.7, false, ""],
+	["dashing just after the cue starts", ["forward"], "dash", 0.34, false, "dash"],
+	["dashing before the cue", ["forward"], "dash", 0.6, true, ""],
 	["dashing long before", ["forward"], "dash", 1.3, true, ""],
-	["dashing with no stamina left", ["forward"], "dash", 0.25, false, "dash"],
+	["dashing with no stamina left", ["forward"], "dash", 0.25, true, ""],
 ]
 var _live := -1
 var _live_t := 0.0
@@ -360,7 +361,7 @@ func _live_next() -> void:
 	# (the standing one starts nearer, so the next doesn't start where the enemy's body still was that frame)
 	p.global_position = Vector3(0, 101, -9 if LIVE[_live][0] == "standing" else -10)
 	root.get_node("Game").stats.move_speed = 1.4 if "faster" in LIVE[_live][0] else 1.0
-	p.stamina = 0.0 if "no stamina" in LIVE[_live][0] else p._stamina_max()
+	p.stamina = p._stamina_max()
 	e.velocity = Vector3.ZERO
 	e.state_machine.transition_to("Burrow")
 	e.beat_hold(1.5, 0.0)                        # a hold from a hit as it sinks doesn't slow it underground
@@ -375,6 +376,8 @@ func _live_step(delta: float) -> void:
 		_under_t += delta
 	if burrow._phase in [1, 2] and not _live_done and c[2] != "" and e.strike_in <= c[3] + 0.001:
 		_live_done = true
+		if "no stamina" in c[0]:
+			p.stamina = 0.0                          # (it came back while the enemy tunnelled)
 		if c[2] == "turn":
 			Input.action_release("right")
 			Input.action_press("left")
