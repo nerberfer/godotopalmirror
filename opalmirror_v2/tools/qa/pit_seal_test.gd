@@ -10,6 +10,7 @@ var _fails := 0
 var _floor := 6
 var _seeds: Array = [11, 12, 13]
 var _graphs := 0
+var _kind := ""
 var _walk_only := false
 var _k := -1
 var _ran := 0
@@ -34,6 +35,8 @@ func _initialize() -> void:
 			_walk_only = true
 		elif a.begins_with("floor="):
 			_floor = int(a.trim_prefix("floor="))
+		elif a.begins_with("kind="):              # every floor gets this room (kind=island: the rest is past an abyss)
+			_kind = a.trim_prefix("kind=")
 		elif a.begins_with("seeds="):
 			_seeds = Array(a.trim_prefix("seeds=").split(",", false)).map(func(s): return int(s))
 	var doors := {}
@@ -84,6 +87,7 @@ func _physics_process(_d: float) -> bool:
 			return true
 		game.set_meta("ruin_seed", _seeds[_k])
 		game.dev_floor = _floor
+		game.ruin_force_kind = _kind
 		game.start_run_as("guardian")
 		game.god = true
 		return false
@@ -91,15 +95,21 @@ func _physics_process(_d: float) -> bool:
 	var p: Node3D = get_first_node_in_group("Player")
 	var hud = get_first_node_in_group("HUD")
 	if _t == 100 and dg._boss_enemy:                  # (a new navigation map takes a few frames to come up)
+		var from: Array = [_from]                  # where you can get to: once at an island, a dash takes you to all its ledges
+		var isles: Array = dg.ruin.spaces.filter(func(s): return s.kind == "island")
+		for again in isles.size():
+			for s: Dictionary in isles.duplicate():
+				var ledges: Array = s.doors.map(func(d): return d.pos - d.normal * 1.5)
+				if ledges.any(func(at): return _walks(from, at)):
+					from.append_array(ledges)
+					isles.erase(s)
 		for i in dg.ruin.spaces.size():
 			var sp: Dictionary = dg.ruin.spaces[i]
 			if i == dg.ruin.exit or i == dg.ruin.start:
 				continue
 			var ok := false
 			for d in sp.doors:                     # into the room past at least one doorway, gates shut
-				var goal: Vector3 = d.pos - d.normal * 1.5
-				var path := NavigationServer3D.map_get_path(_walk, _from, goal, true)
-				ok = ok or (not path.is_empty() and path[path.size() - 1].distance_to(goal) < 1.2)
+				ok = ok or _walks(from, d.pos - d.normal * 1.5)
 			_check(ok, "seed %d: no walk to room %d (%s)" % [_seeds[_k], i, sp.kind])
 		var hole: Vector3 = dg.ruin.spaces[dg.ruin.exit].center
 		var into := NavigationServer3D.map_get_path(_walk, _from, hole, true)
@@ -162,6 +172,14 @@ func _physics_process(_d: float) -> bool:
 			_check(walk, "seed %d: no walk from you to the mirror" % _seeds[_k])
 			print("floor %d seed %d: last kill in room %d (%s), mirror %.1f m from it, %.1f m from you, chest %.1f m beside it" % [_floor,
 				_seeds[_k], _last_room, dg.ruin.spaces[_last_room].kind, m.distance_to(_last_at), m.distance_to(p.global_position), chest.distance_to(m)])
+	return false
+
+
+func _walks(from: Array, goal: Vector3) -> bool:
+	for a: Vector3 in from:
+		var path := NavigationServer3D.map_get_path(_walk, a, goal, true)
+		if not path.is_empty() and path[path.size() - 1].distance_to(goal) < 1.2:
+			return true
 	return false
 
 

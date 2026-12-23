@@ -87,7 +87,7 @@ func _check() -> void:
 			_problem(e, room, "across a broken bridge")
 		if sp.kind == "pit" or _d.ruin_builder.stair_gaps.has("s%d" % room):
 			continue                                     # (climbed or jumped out of by design)
-		var out := false
+		var out: bool = sp.kind == "island"              # (over the abyss: its enemies stay on it)
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
 			var path := NavigationServer3D.map_get_path(map, p, to, true)
@@ -99,10 +99,18 @@ func _check() -> void:
 		if not RuinGraph.BIOME_ROOMS.get(_d.ruin.biome, []).has(sp.kind):
 			continue
 		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5
+		if sp.kind == "island":                          # every ledge a dash away (at most 0.7 of a 12.8 m dash jump)
+			for ledge: PackedVector2Array in sp.floors.slice(1):
+				var gap := INF
+				for a in Geometry2D.offset_polygon(ledge, 0.01)[0]:
+					for q in sp.floors[0].size():
+						gap = minf(gap, a.distance_to(Geometry2D.get_closest_point_to_segment(a, sp.floors[0][q - 1], sp.floors[0][q])))
+				if gap > 9.0:
+					_bad += 1
+					print("SPAWN FAIL floor %d seed %d room %d (island): a ledge %.1f m from it" % [_cur[0], _cur[1], r, gap])
+			continue
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
-			if sp.has("bridged") and not d in sp.bridged:
-				continue                                 # (an island: over the abyss)
 			var path := NavigationServer3D.map_get_path(map, from, to, true)
 			if path.is_empty() or path[-1].distance_to(to) > 1.5:
 				_bad += 1

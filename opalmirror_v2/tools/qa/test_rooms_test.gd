@@ -16,7 +16,7 @@ const ROUTES := [
 	[1, "slide out under the east arch", [[0, 0, ""], [6, 0, "slide"], [13, 0, ""], [15.5, 0, ""]], 0.0],
 	[1, "slide in under the west arch", [[-15.5, 0, ""], [-12.5, 0, "slide"], [-6, 0, ""], [0, 0, ""]], 0.0],
 	[1, "slide out under the north arch", [[0, 0, ""], [0, -6, "slide"], [0, -13, ""], [0, -15.5, ""]], 0.0],
-	[2, "dash to the island, over the bridge", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [-2.2, -5.6, ""], [-5.4, -13.4, ""], [-6.6, -14.9, ""]], 0.0],
+	[2, "dash to the island, and off it", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [-2.3, -5.7, "dash"], [-5.6, -13.8, ""], [-6.6, -14.9, ""]], 0.0],
 	[3, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
 		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
 ]
@@ -116,8 +116,8 @@ func _walk() -> void:
 		var sp: Dictionary = _rooms.graph.spaces[i]
 		var mid: Vector3 = Vector3(sp.center) + _rooms.ROOMS[i].get("fight", _rooms.SPOTS)[1]
 		for d in sp.doors:
-			if sp.has("bridged") and not d in sp.bridged:
-				continue                                 # (over the island's abyss)
+			if _rooms.ROOMS[i].name == "The island":
+				continue                                 # (over the abyss: the moves dash it)
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 1.5
 			var path := NavigationServer3D.map_get_path(map, mid, to, true)
 			var left: float = path[-1].distance_to(to) if not path.is_empty() else INF
