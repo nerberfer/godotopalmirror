@@ -12,7 +12,7 @@ class_name AbGulp
 ##   CHOMP   nothing hit it: the jaws shut. Chewed, then spat across the pit, and your combo is over. A perfect block holds them open and
 ##           counts as the hit (Guardian).
 ##   PRY     that hit has only wedged them open. It holds you there and swallows: NEED hits in all, each on the beat of your combo, and
-##           each knocks them wide again. Miss a beat and it spits you out (SPAT): no damage, no stun.
+##           each knocks them wide again and snaps one of the tongue's coils round you (TongueCoils). Moving only strains at them. Miss a beat and it spits you out (SPAT): no damage, no stun.
 ##   SMASHED the last one tears them open. `twice`: it hops back and grabs you again, with less time; else (or after both) it lies with its
 ##           tongue out, Exposed.
 ## Your combo waits through all of it, and a hit in time carries it on (Drayton: "i just want to be sure a successfully timed hit
@@ -34,6 +34,7 @@ const STARE := [0.35, 1.2]       # s, at random...
 const STARE_AGAIN := [0.25, 0.7]
 const NEAR := 1.2                # ...or till you are this close to being able to hit it (but STARE_MIN at least)
 const STARE_MIN := 0.25
+const THICK := 1.7               # its tongue
 const DART_TIME := 0.08
 const ON_BEAT := 0.32            # s after the grab that your ring closes
 const OPEN := 0.2                # ...and that it turns Exposed: a click from here on counts
@@ -45,6 +46,8 @@ const PULL_V := [9.0, 14.0]      # m/s: a snap, and faster if you would not be w
 const EARLY_V := 15.0            # ...if you swung too early
 const NEED := 3                  # hits to tear its jaws open
 const SLACK := 0.3               # s past your next hit on the beat that they shut
+const LEAN := 0.4                # PRY: m you can drag yourself toward where you push...
+const LURCH := 0.35              # ...and s between two tugs at it
 const ONE_HIT := 0.15            # s in which more damage is still the same hit
 const OPEN_FOR := 3.0            # s it would stay Exposed (the jaws shut or are smashed long before)
 const GRACE := 0.16              # s the jaws wait for a swing that is already on its way
@@ -87,6 +90,9 @@ var _tip := Vector3.ZERO
 var _spat := false
 var _down := 0.0
 var _tongue: ToadTongue
+var _coils: TongueCoils         # wound round you: one for every hit still to go
+var _strain := Vector2.ZERO      # PRY: which way you were pushing
+var _strained := 0.0             # s till pulling at it shows again
 var _shake := 0.0
 
 
@@ -110,7 +116,7 @@ func enter():
 	enemy.telegraph(LEAVE)
 	enemy.strike_in = 99.0                   # nothing to dodge
 	_tongue = ToadTongue.new()
-	_tongue.thick = 1.7
+	_tongue.thick = THICK
 	enemy.add_child(_tongue)
 	_aim()
 	_hop_back()
@@ -236,7 +242,7 @@ func physics_process(delta: float):
 			enemy.player.reel(-_dir * _v if enemy.distance_to_player() > BITE else Vector3.ZERO)
 		Phase.PRY:
 			enemy.stop()
-			enemy.player.reel(_to_jaws() * 8.0)
+			enemy.player.reel((_to_jaws() + _strain_at_it(delta)) * 8.0)
 		Phase.CHOMP:
 			enemy.stop()
 			if _t < SPIT and enemy.player_alive():
@@ -244,6 +250,26 @@ func physics_process(delta: float):
 				enemy.player.reel(_to_jaws() * 6.0 + _dir.cross(Vector3.UP) * sin(_t * 13.0) * 1.1)
 		_:
 			enemy.stop()
+
+
+## You can't walk out of its jaws, but you can try: you drag yourself a little way and the tongue hauls you back.
+func _strain_at_it(delta: float) -> Vector3:
+	var p := enemy.player
+	var push := Input.get_vector("left", "right", "forward", "back")
+	var jerk := Input.is_action_just_pressed("sprint") or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("slide")
+	_strained -= delta
+	if (jerk or push.length() > 0.3 and (_strain.length() <= 0.3 or push.dot(_strain) < 0.0)) and _strained <= 0.0:
+		_strained = LURCH
+		Sfx.play_at("mossback_tug", _chest(), 0.0 if jerk else -4.0)
+		p.add_shake(0.3 if jerk else 0.15)
+		if is_instance_valid(_coils):
+			_coils.strain(push.x)
+	_strain = push
+	var fwd: Vector3 = -p.camera.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	# it gives at first, then holds
+	return (fwd * -push.y + fwd.cross(Vector3.UP) * push.x) * LEAN * (0.45 + 0.55 * clampf(_strained / LURCH, 0.0, 1.0))
 
 
 func _to_jaws() -> Vector3:
@@ -317,6 +343,9 @@ func _catch() -> void:
 	_open = false
 	_struck = false
 	hits = 0
+	_drop_coils()
+	_coils = TongueCoils.new(NEED)
+	p.camera.add_child(_coils)
 	_v = 0.0
 	var swing := melee.fresh_hit_in()
 	_speed = clampf((enemy.distance_to_player() - _reach) / (ON_BEAT + swing) * 1.15, PULL_V[0], PULL_V[1])
@@ -380,6 +409,7 @@ func _reel_step(delta: float) -> void:
 	elif _stuck > STUCK:
 		_tip = _chest()
 		p.let_go()
+		_drop_coils()
 		enemy.close_weak()
 		_go(Phase.MISS, "recover")
 
@@ -397,6 +427,9 @@ func _on_hurt(attack: Attack) -> void:
 ## A hit on its jaws: wide open again, till your next one is due. The last tears them.
 func _wedge(blocked := false) -> void:
 	hits += 1
+	if is_instance_valid(_coils):
+		_coils.keep(NEED - hits)
+		FX.burst(enemy.get_parent(), _chest() + Vector3.UP * 0.2, ToadTongue.TIP, 10, 3.5)
 	if hits >= NEED:
 		_smash()
 		return
@@ -412,6 +445,8 @@ func _wedge(blocked := false) -> void:
 		if melee.finished_loop():
 			_due += OPEN                                  # a fresh swing after a loop's last strike
 			melee.carry_counter()
+	_strain = Vector2.ZERO
+	_strained = 0.0
 	_go(Phase.PRY, "pried")
 	enemy.expose(OPEN_FOR, true)
 	p.add_shake(0.35 + 0.1 * hits)
@@ -423,7 +458,10 @@ func _wedge(blocked := false) -> void:
 func _pry_step() -> void:
 	var melee := enemy.player.melee
 	enemy.strike_in = 99.0
-	_tongue.stretch(mouth(), mouth())
+	_tongue.thick = 0.8
+	_tongue.stretch(mouth(), _chest() + Vector3.DOWN * 0.1)      # what holds you: from its gullet to the coils
+	if is_instance_valid(_coils):
+		_coils.squeeze(_t / _due)
 	if melee.armed:
 		melee.keep_counter()
 		melee.keep_primed()
@@ -444,6 +482,7 @@ func _give_up() -> void:
 
 func _spit() -> void:
 	_spat = true
+	_drop_coils()
 	var p := enemy.player
 	if not enemy.player_alive():
 		return
@@ -457,6 +496,7 @@ func _spit() -> void:
 func _smash() -> void:
 	smashes += 1
 	stop_cue()
+	_drop_coils()
 	var p := enemy.player
 	p.let_go()
 	p.melee.carry_counter()
@@ -530,7 +570,16 @@ func _way_out() -> Vector3:
 	return best
 
 
+func _drop_coils() -> void:
+	if is_instance_valid(_coils):
+		_coils.let_go()
+	_coils = null
+	if is_instance_valid(_tongue):
+		_tongue.thick = THICK
+
+
 func _release() -> void:
+	_drop_coils()
 	if is_instance_valid(_tongue):
 		_tongue.queue_free()
 	_tongue = null
