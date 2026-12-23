@@ -6,7 +6,7 @@ class_name RuinMap
 ## - Fog of war: a room is inked in whole the moment you step into it, with the first few
 ##   metres of every hallway leaving it; hallways are inked around you as you walk them.
 ## - Corner view follows the player, north up; M opens the whole sheet.
-## Symbols are ink marks: you (red arrow), chests (red X), the workbench (anvil), the merchant (scales), enemies (red strokes),
+## Symbols are ink marks: you (red arrow), chests (red X), the workbench (anvil), the merchant (a coin pouch), enemies (red strokes),
 ## elites (crossed blades), the exit mirror (a star, filled once awake) and the boss (a red horned skull). The boss, once its
 ## pit is open, and the awake mirror wait at the edge of the corner view, glowing and pointing the way.
 
