@@ -38,7 +38,7 @@ const GLOW_EMPTY := 0.12         # once you've taken something
 var vault := false
 ## Full-clear chest at the mirror: "gold" / "silver" / "bronze" by clear time ("" = ordinary).
 var tier := ""
-## Opal version of the clear chest: the floor was cleared without losing any health (Game.opal_on).
+## Opal version of the clear chest: the floor was cleared without losing any health to a hit (Game.opal_on).
 ## Opal gold guarantees a legendary part, opal silver an epic, opal bronze one rarity better
 ## than bronze (Drayton, Dec 13 2026).
 var opal := false
@@ -102,7 +102,7 @@ func title() -> String:
 func note() -> String:
 	if not opal:
 		return ""
-	return "No damage: +1 item, %s" % OPAL_NOTE[tier]
+	return "No hits taken: +1 item, %s" % OPAL_NOTE[tier]
 
 
 func _build_model() -> void:
