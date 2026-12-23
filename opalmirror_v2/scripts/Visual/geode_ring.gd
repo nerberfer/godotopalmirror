@@ -61,6 +61,7 @@ uniform float inner = 0.0;       // the cracks reach back no nearer the middle t
 uniform float trail = 1.6;       // metres they take to cool
 uniform float power = 1.0;
 uniform float arc = 4.0;         // rad each side of +z
+uniform float fill = 0.0;        // light on the whole floor it has passed (LiveFloor: all of it will hurt)
 uniform vec3 rim = vec3(0.0, 0.0, 1000.0);      // where the floor ends: middle, radius (BossIsland)
 varying vec2 at;
 vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -80,7 +81,7 @@ void fragment() {
 	float on = step(inner, d) * step(0.0, back + 0.12) * (1.0 - smoothstep(0.0, 1.0, back));
 	float seam = 1.0 - step(0.03 + 0.07 * on, edge);
 	float front = 1.0 - smoothstep(0.0, 0.42, abs(length(p) - r));
-	float v = seam * on * 0.8 + front * (0.12 + 0.6 * seam);
+	float v = seam * on * 0.8 + front * (0.12 + 0.6 * seam) + fill * step(d, r);
 	v = floor(v * 5.0 + 0.5) / 5.0;
 	ALBEDO = mix(tint * deep, hot, clamp(v * 2.0 - 1.4, 0.0, 0.7));
 	v *= 1.0 - smoothstep(arc - 0.12, arc, abs(atan(at.x, at.y)));

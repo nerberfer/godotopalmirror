@@ -4,7 +4,8 @@ extends Node
 ## (wall jumps to dodge, forcing him to crash into them, etc. but i feel like the fight just doesn't feel very cool"), a child node
 ## named "Boss". He fights you on the island beyond the last mirror (BossIsland), which has no walls to climb. The crystals are the
 ## fight: his slams make them, you climb them to live through the floor, he stuns himself on them, and each use costs you some:
-##   DUEL     (AbDuel)          two or three blows, one clear answer each; every slam leaves a crystal (grow)
+##   DUEL     (AbDuel)          three or four blows, one clear answer each; the slam that ends a string
+##                              leaves a crystal, if fewer than OpalPillar.MAX_EACH stand (grow)
 ##   RING     (AbPillarRing)    from the second stage: a clap, and every crystal fires once in turn (PillarBeam)
 ##   FLOOR    (AbLiveFloor)     the floor turns to crystal: kick from crystal to crystal, or off one and onto his back
 ##   CHARGE   (AbPillarCharge)  only a crystal in his way stuns him
@@ -12,16 +13,16 @@ extends Node
 ## He takes full damage all the time and more while stunned (Drayton agreed). A stage a third of his health.
 
 const SEQUENCES := [               # (each opens on what is new, so that you see it however fast you are)
-	[["Duel", "Duel", "Floor", "Charge", "Duel", "Charge"], ["Duel", "Charge", "Duel", "Floor", "Duel", "Charge"]],
-	[["Duel", "Ring", "Floor", "Charge", "Duel", "Charge"], ["Duel", "Ring", "Charge", "Duel", "Floor", "Charge"]],
-	[["Duel", "Floor", "Charge", "Duel", "Ring", "Charge"], ["Duel", "Ring", "Floor", "Charge", "Duel", "Charge"]],
+	[["Duel", "Duel", "Floor", "Duel", "Charge"], ["Duel", "Duel", "Charge", "Duel", "Floor"]],
+	[["Duel", "Ring", "Duel", "Floor", "Duel", "Charge"], ["Duel", "Duel", "Charge", "Duel", "Ring", "Duel", "Floor"]],
+	[["Duel", "Duel", "Ring", "Duel", "Floor", "Charge"], ["Duel", "Floor", "Charge", "Duel", "Duel", "Ring", "Duel", "Charge"]],
 ]
 const STRINGS := [
-	[["plough", "slam"], ["slam", "slam"]],
-	[["lunge", "slam"], ["plough", "slam"], ["lunge", "slam"]],
-	[["plough", "lunge", "slam"], ["lunge", "plough", "slam"], ["slam", "lunge", "slam"]],
+	[["slam", "plough", "slam"], ["plough", "slam", "slam"], ["plough", "plough", "slam"]],
+	[["lunge", "plough", "slam"], ["slam", "lunge", "slam"], ["plough", "lunge", "slam"]],
+	[["plough", "lunge", "slam", "slam"], ["lunge", "slam", "plough", "slam"], ["slam", "plough", "lunge", "slam"], ["lunge", "lunge", "slam"]],
 ]
-const NEED := [1, 2, 3]           # crystals he has to go through to be stunned (the marks last from one charge to the next)
+const NEED := [1, 2, 2]           # crystals he has to go through to be stunned (the marks last from one charge to the next)
 const RUNS := [1, 2, 2]           # runs in one charge
 const SHOT_MULT := 0.9            # a beam's damage, x attack_damage
 const GIVE_UP := 4.0              # s he follows you for a string before he goes on to the next thing
@@ -119,16 +120,33 @@ func fits(at: Vector3, others: Array[OpalPillar], edge: float = EDGE_ROOM) -> bo
 	return others.all(func(p: OpalPillar) -> bool: return (p.global_position - at).slide(Vector3.UP).length() >= BETWEEN)
 
 
-## A crystal torn up out of the floor there, or as near to it as one fits.
+## A crystal torn up out of the floor there, or as near to it as one fits. None while enough of them stand.
 func grow(at: Vector3) -> OpalPillar:
 	at.y = middle.y
 	var mine := pillars()
+	if mine.size() >= OpalPillar.MAX_EACH:
+		return null
 	for ring: float in [0.0, 1.0, 2.0, 3.0, 4.2, 5.5, 7.0]:
 		for i in (1 if ring == 0.0 else 12):
 			var spot := at + Vector3(sin(i * TAU / 12.0), 0, cos(i * TAU / 12.0)) * ring
 			if fits(spot, mine):
 				return OpalPillar.plant(enemy.get_parent(), spot, randf() * TAU, enemy)
 	return null
+
+
+## Where one more would stand face to face with `a`, the two of them near you; INF if nowhere.
+func partner_spot(a: OpalPillar, near: float) -> Vector3:
+	var none: Array[OpalPillar] = []
+	var best := Vector3.INF
+	var least := near
+	for i in 6:
+		var way := Vector3(sin(a.rotation.y + i * TAU / 6.0), 0, cos(a.rotation.y + i * TAU / 6.0))
+		var spot := a.global_position + way * OpalPillar.APART
+		var d := (a.global_position + way * OpalPillar.APART * 0.5 - enemy.player.global_position).slide(Vector3.UP).length()
+		if d < least and fits(spot, none, PAIR_EDGE):
+			least = d
+			best = spot
+	return best
 
 
 ## Two face to face, a kick apart, near you and in reach of his back: [where, where, which way they face]; empty if they don't fit.

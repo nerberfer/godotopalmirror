@@ -5,6 +5,7 @@ extends SceneTree
 ##       --rendering-driver opengl3 --resolution 960x540 --fixed-fps 30 -s tools/qa/opal_boss_shot.gd
 ## Files: <attack>_<n>.jpg, n = the place in SHARES (1.0 = it lands).
 const SHARES := [0.25, 0.5, 0.75, 0.93, 1.02]
+const FLOOR_SHARES := [0.93, 1.25, 1.7, 2.2, 2.7]      # (the points creep out after his fists are in, and stand at 2.36)
 var _f := 0
 var _game = null
 var _p = null
@@ -69,7 +70,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	_look()
 	var wind := _wind()
-	if _t >= wind * float(SHARES[_n]):
+	if _t >= wind * float((FLOOR_SHARES if _list[_i] == "Floor" else SHARES)[_n]):
 		root.get_texture().get_image().save_jpg("%s/%d_%s_%d.jpg" % [_env("QA_OUT", "/tmp"), _i, _list[_i], _n], 0.9)
 		_n += 1
 		_wait = 0.4

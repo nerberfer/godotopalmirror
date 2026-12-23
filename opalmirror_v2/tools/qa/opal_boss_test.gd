@@ -96,6 +96,8 @@ func _physics_process(_delta: float) -> bool:
 				_plan = [["slam", false], ["slam", true], ["plough", false], ["plough", true], ["lunge", false], ["lunge", true]]
 				_blow()
 			_answer()
+			if _state() != "Duel":                              # (nothing else of his in between)
+				_e.attack_timer = 1.0
 			if _f - _since > 60 * (4 if _plan[0][0] == "slam" else 3):
 				var what: Array = _plan.pop_front()
 				if what[1]:
@@ -219,7 +221,7 @@ func _physics_process(_delta: float) -> bool:
 				_check(_boss.pillars().size() == 1, "the crystal on the ring goes with it")
 				_check(not _floor_at(Vector3(0, 0, 14)) and _floor_at(Vector3(0, 0, 11)), "no floor where it was")
 			if isl.ring == 2:
-				_check(_boss.need() == 3 and _e.boss_marks.size() == 3 and is_equal_approx(_boss.room(), 9.5), "last stage: the core, three crystals to stun him")
+				_check(_boss.need() == 2 and _e.boss_marks.size() == 2 and is_equal_approx(_boss.room(), 9.5), "last stage: the core, two crystals to stun him")
 				_next()
 				_e.health_component.damage(load("res://scripts/Components/attack.gd").new(1.0e9, null, 0.0))
 		11:

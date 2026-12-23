@@ -1,11 +1,12 @@
 class_name AbDuel
 extends AbRampage
-## THE OPALBUSTER BOSS up close: a string of two or three blows, always ending on a slam. Drayton, Dec 23 2026: "how am i supposed
+## THE OPALBUSTER BOSS up close: a string of three or four blows, always ending on a slam (two or three until Dec 23
+## 2026, when Drayton found him "not attacking the player enough"). Drayton, Dec 23 2026: "how am i supposed
 ## to dodge his closeup attacks? it seems unclear and i just end up dashing away when he starts". (Backing off beat all three of his
 ## old blows, and up close his body hid them.) So he stands off STAND m, all of him in view, each blow has a shape of its own with
 ## one clear answer, and the right answer leaves you where you can hit him:
-##   SLAM    rears up, both fists straight overhead, down before him: step aside. They stick for STUCK, his head hangs in reach, and
-##           he tears a crystal up out of the floor with them (OpalBoss.grow). Back away and you're safe, but he is free again first
+##   SLAM    rears up, both fists straight overhead, down before him: step aside. The last of a string sticks for STUCK, his head hangs
+##           in reach, and he tears a crystal up out of the floor with them (OpalBoss.grow). Back away and you're safe, but he is free again first
 ##   PLOUGH  crouched, one fist dragged back along the floor, spitting sparks, then ripped through it: a wave of crystal runs out
 ##           (OpalWave). Jump it. Backing away, it catches you
 ##   LUNGE   arms thrown wide, legs apart, a roar, and he throws himself at you: slide between his legs. He covers more ground than
@@ -24,13 +25,14 @@ const SLAM_FAR := 4.4             # m from him the slam reaches
 const STUCK := 1.5                # opalbuster_rig.SLAM_STICK
 const TEAR := 0.16                # s into tearing them out, the crystal comes up
 const AFTER_SLAM := 0.5           # s to be up again
+const PULL := 0.35                # s until his fists are free of a slam that doesn't end the string: only the last one sticks
 const FLY := 0.5                  # opalbuster_rig.LUNGE_FLY
 const FLY_MIN := 7.0              # m
 const FLY_MAX := 11.0
 const PAST := 3.4                 # m past you he comes down
 const ARMS := 2.7                 # m each side of him
 const FRONT := 2.0                # m before him his arms shut
-const AFTER_LUNGE := 0.65
+const AFTER_LUNGE := 0.5
 const AFTER_PLOUGH := 0.25
 const BREATH := 0.45
 const CUE_ROAR := preload("res://audio/sfx/enemy/opal_wreck.wav")
@@ -138,7 +140,7 @@ func process(delta: float):
 			if not _grown and _u >= STUCK + TEAR:
 				_grown = true
 				boss.grow(enemy.floor_point() + _dir * 2.9)
-			if _u >= STUCK + AFTER_SLAM:
+			if _u >= (STUCK + AFTER_SLAM if _i == plan.size() - 1 else PULL):
 				_done()
 		Part.FLY:
 			if _u >= FLY:

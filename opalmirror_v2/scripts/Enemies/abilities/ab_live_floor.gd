@@ -2,7 +2,7 @@ class_name AbLiveFloor
 extends EnemyAbility
 ## THE OPALBUSTER BOSS - the floor turns to crystal (LiveFloor). He drives both fists into it, the points creep out from
 ## them to the edge of the island, and as they arrive they stand up: be off the ground, and stay off until they sink. Two crystals
-## face to face come up near you as his fists go in, if two don't stand there already, so there is always a way (each takes
+## face to face come up near you as his fists go in, or the half that is missing if one stands there, so there is always a way (each takes
 ## OpalPillar.KICKS kicks).
 ## THE DIVE: his fists are stuck and the crystals on his back burn. Come down on him off a crystal and strike him, and it is over at
 ## once: the floor sinks and he goes over on his back for FLOORED (Drayton, Dec 23 2026, agreed to it as the fight's big moment;
@@ -159,13 +159,19 @@ func _raise_pair() -> void:
 			if a != b and a._kicks == 0 and b._kicks == 0 and gap > 4.6 and gap < 6.6 and a.faces(b) and b.faces(a) \
 					and enemy.player.global_position.distance_to((a.global_position + b.global_position) * 0.5) < NEAR_YOU:
 				return
+	for a in mine:                                    # one that stands near you gets the other half
+		var at := boss.partner_spot(a, NEAR_YOU) if a._kicks == 0 else Vector3.INF
+		if at != Vector3.INF:
+			for p in mine:
+				if p != a:
+					p.shatter(Vector3.ZERO)
+			OpalPillar.plant(enemy.get_parent(), at, a.rotation.y, enemy)
+			return
 	var spots := boss.pair_spots()
 	if spots.is_empty():
 		return
-	for p in mine:                                    # room for them
-		for i in 2:
-			if not p._gone and (p.global_position - (spots[i] as Vector3)).slide(Vector3.UP).length() < OpalPillar.RADIUS * 2.0 + 0.5:
-				p.shatter(Vector3.ZERO)
+	for p in mine:                                    # (his fists shake the old ones down)
+		p.shatter(Vector3.ZERO)
 	for i in 2:
 		OpalPillar.plant(enemy.get_parent(), spots[i], spots[2], enemy)
 
