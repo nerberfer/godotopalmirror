@@ -3,7 +3,7 @@ class_name InventoryUI
 ## Tab: equipped gear (weapon parts, armour, boots), a 15-slot bag and a salvage bin.
 ##   Drag items anywhere: between bag slots, onto the matching gear slot, or into
 ##   the salvage bin. Left-click drags; right-click = quick-equip / take off; X = salvage.
-##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo, Skills; Drayton, Dec 17 2026);
+##   The Character column shows your build in tabs (Stats, Skills, Effects, Moves, Combo; Drayton, Dec 23 2026);
 ##   under the bag a Build summary, which turns into "If equipped" while you hover a bag item.
 
 signal closed
@@ -122,7 +122,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["move", "Moves"], ["status", "Effects"], ["combo", "Combo"], ["skill", "Skills"]]
+const TABS := [["stats", "Stats"], ["skill", "Skills"], ["status", "Effects"], ["move", "Moves"], ["combo", "Combo"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
@@ -240,6 +240,15 @@ func _show_sheet() -> void:
 ## Tree bonuses already in a number on the Stats or Moves tab.
 const SHOWN_STATS := ["damage", "speed", "reach", "crit", "crit_mult", "max_health", "move", "heal_on_kill", "stam_max", "stam_regen"]
 
+## Tree bonuses to a status, on the Effects tab: the stat -> its status.
+const STATUS_STATS := {"burn_pct": "burn", "burn_time": "burn", "poison_pct": "poison", "poison_cap": "poison", "poison_time": "poison",
+	"chill_pct": "chill", "chill_time": "chill", "shock_pct": "charge", "shock_time": "charge", "arc_range": "charge",
+	"expose_time": "crit", "siphon_pct": "blood", "siphon_time": "blood", "blood_cap": "blood"}
+## Tree bonuses to strikes and Encore, on the Combo tab.
+const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "dash_surge", "slide_surge"]
+## Skills that put their status on an enemy that didn't have it; a status's other skills boost it.
+const APPLYING := ["kindling", "ash_walker", "searing_encore", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_encore"]
+
 ## Plain numbers, grouped.
 func _stats_bb() -> String:
 	var st: Dictionary = Game.stats
@@ -265,7 +274,7 @@ func _stats_bb() -> String:
 	var rest: Array[String] = []
 	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
 	for k: String in sums:
-		if not k in SHOWN_STATS:
+		if not (k in SHOWN_STATS or k in COMBO_STATS or STATUS_STATS.has(k)):
 			rest.append(Game.tree.stat_text(k, sums[k]))
 	if not rest.is_empty():
 		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
@@ -276,27 +285,57 @@ func _stats_bb() -> String:
 ## Learned skills that do something of their own (Drayton, Dec 23 2026: "only the major effects"), Fusions first, then
 ## keystones and Wildcards, then notables. Nodes that only add to a number are on the Stats tab.
 func _skills_bb() -> String:
-	var rows: Array = []                 # [order, name, text, region, note]
+	var t := Game.tree
+	var rows := _skill_rows()
+	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
+	if rows.is_empty():
+		out.append("[color=#a8a2b4]None yet. Notables, keystones, Wildcards and Fusions you learn on the skill tree show here.[/color]")
+	for r: Array in rows:
+		var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
+		out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
+		out.append("[color=#a8a2b4]%s[/color]" % r[2])
+	return "\n".join(out)
+
+
+## Those skills, in order: [order, name, text, region, note, perk].
+func _skill_rows() -> Array:
+	var rows: Array = []
 	var t := Game.tree
 	for id: String in Game.skills if t else {}:
 		var n: Dictionary = t.nodes[id]
 		if n.perk != "":
-			rows.append([["fusion", "key", "wild", "notable"].find(n.kind), n.name, n.desc, n.region, t.needs_text(id)])
+			rows.append([["fusion", "key", "wild", "notable"].find(n.kind), n.name, n.desc, n.region, t.needs_text(id), n.perk])
 	if t and (Game.sandbox or Game.dev_run):
 		for perk: String in Game.dev_perks:                        # F1 > Skills
 			var s: Array = t.skill_of(perk)
 			if not s.is_empty() and not Game.perks.has(perk):
-				rows.append([4, s[0], s[1], s[2], "test"])
-	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
-	if rows.is_empty():
-		out.append("[color=#a8a2b4]None yet. Notables, keystones, Wildcards and Fusions you learn on the skill tree show here.[/color]")
+				rows.append([4, s[0], s[1], s[2], "test", perk])
+	var out: Array = []
 	for order in 5:
-		for r: Array in rows:
-			if r[0] == order:
-				var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
-				out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
-				out.append("[color=#a8a2b4]%s[/color]" % r[2])
-	return "\n".join(out)
+		out += rows.filter(func(r): return r[0] == order)
+	return out
+
+
+## What the skill tree does with statuses (Drayton, Dec 23 2026), by status: its skills by name (hover: what one does),
+## then its nodes' bonuses added up. Fusions last.
+func _tree_status_rows() -> Array[String]:
+	var out: Array[String] = []
+	var t := Game.tree
+	if t == null:
+		return out
+	var skills := _skill_rows()
+	var sums: Dictionary = t.stat_sums(Game.skills.keys(), Game.road_mult())
+	for th: String in ItemDB.THEME_ORDER + ["fusion"]:
+		for r: Array in skills:
+			if r[3] == th:
+				var mark := "[img=9x9 color=%s]%s[/img] " % [ItemDB._hex(t.COLORS.fusion), ItemDB.cat_icon("role_off")] if th == "fusion" \
+						else ItemDB.role_bb(th, "causes" if r[5] in APPLYING else "boosts")
+				var link := _tip_link("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[th]), r[1]], "[b]%s[/b]\n%s" % [r[1], r[2]], t.COLORS[th])
+				out.append(_row(mark + link, t.REGION_NAMES[th] + (" · " + r[4] if r[4] != "" else "")))
+		for k: String in sums:
+			if STATUS_STATS.get(k, "") == th:
+				out.append(ItemDB.role_bb(th, "boosts") + t.stat_text(k, sums[k]))
+	return out
 
 
 ## The move set, its upgrades (and where they come from) and stamina.
@@ -330,12 +369,12 @@ func _moves_bb() -> String:
 func _effects_bb() -> String:
 	var ks := ItemDB.kit_status(_kit())
 	# the key for the markers sits on the header line, so it doesn't read as one more effect (Drayton)
-	var key := "" if ks.is_empty() else "    [font_size=%d][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
+	var tree := _tree_status_rows()
+	var key := "" if ks.is_empty() and tree.is_empty() else "    [font_size=%d][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
 		Game.FONT_SMALL, ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
 	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
 	if ks.is_empty():
-		out.append("[color=#a8a2b4]None yet. Gems apply a status on hit; other parts can apply or boost one.[/color]")
-		return "\n".join(out)
+		out.append("[color=#a8a2b4]%s Gems apply a status on hit; other parts can apply or boost one.[/color]" % ("None yet." if tree.is_empty() else "None from your gear."))
 	for th in ks:
 		var col := ItemDB.theme_color(th)
 		out.append("[color=%s]%s[/color]" % [ItemDB._hex(col), ItemDB.THEMES[th].name])
@@ -347,6 +386,9 @@ func _effects_bb() -> String:
 			else:
 				cells.append(_row(ItemDB.role_bb(th, l[0]) + l[1], l[2]))
 		out.append(_rows(cells))
+	if not tree.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(tree))
 	return "\n".join(out)
 
 
@@ -355,8 +397,13 @@ func _combo_bb() -> String:
 	var kit := _kit()
 	var cbs := ItemDB.kit_combo(kit)
 	var out: Array[String] = [ItemDB.cat_head_bb("combo", "", str(cbs.size()) if not cbs.is_empty() else "")]
+	var tree: Array[String] = []
+	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
+	for k: String in sums:
+		if k in COMBO_STATS:
+			tree.append(Game.tree.stat_text(k, sums[k]))
 	if cbs.is_empty():
-		out.append("[color=#a8a2b4]None yet: rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
+		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
 	else:
 		var cells: Array[String] = []
 		for c in cbs:
@@ -365,6 +412,9 @@ func _combo_bb() -> String:
 				txt = _tip_link(txt, "[b]%s[/b]\n%s" % [Game.move_title(c[2]), Game.move_howto(c[2])], C_OPAL)
 			cells.append(_row(txt, c[1]))
 		out.append(_rows(cells))
+	if not tree.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(tree))
 	# the special strikes (each run has them all): hover for how to use one and what your gear adds
 	out.append(ItemDB.cat_head_bb("combo", "Special strikes"))
 	var mt := ItemDB.move_themes(kit)
