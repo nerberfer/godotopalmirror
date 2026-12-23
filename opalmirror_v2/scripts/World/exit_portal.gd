@@ -90,9 +90,6 @@ func arrive() -> void:
 
 
 func _process(delta: float) -> void:
-	if _inside and not get_tree().paused and Input.is_action_just_pressed("interact"):
-		Sfx.play("mirror_enter" if awake else "mirror_slumber")
-		entered.emit()
 	_t += delta
 	if _rise < RISE_TIME:
 		_rise = minf(_rise + delta, RISE_TIME)
@@ -113,6 +110,10 @@ func _process(delta: float) -> void:
 		var p := get_tree().get_first_node_in_group("Player") as Node3D
 		if p == null or Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() > 1.5:
 			solid.collision_layer = SOLID_LAYER
+	# Last: stepping through takes this floor, and the mirror with it, out of the tree on the spot.
+	if _inside and not get_tree().paused and Input.is_action_just_pressed("interact"):
+		Sfx.play("mirror_enter" if awake else "mirror_slumber")
+		entered.emit()
 
 
 func _show_glow(k: float) -> void:

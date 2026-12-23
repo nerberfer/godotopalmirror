@@ -1,7 +1,8 @@
 extends SceneTree
 ## The mirror appears only once every enemy on the floor is dead, and wakes only once the clear chest is opened: kill
 ## all but one, check there is none yet, kill the last, check it stands there asleep (the floor bar says "cleared") and
-## can't be used, open the chest and back out, check it is awake.
+## can't be used, open the chest and back out, check it is awake. Then step through on the very frame its light reaches
+## the rim: that used to crash, since the floor was gone before the mirror had finished its frame.
 var _f := 0
 var _ok := true
 var _spare := true        # one enemy left alive on purpose
@@ -69,6 +70,17 @@ func _process(_d: float) -> bool:
 		hud._chest_screen.close()
 		if not dg._portal.awake or not bar.awake:
 			_fail("opening the chest didn't wake the mirror")
+		var m = dg._portal
+		m._wake = m.WAKE_TIME - 0.001
+		m._inside = true
+		Input.action_press("interact")
+		m._process(0.016)
+		Input.action_release("interact")
+		if m.is_inside_tree():
+			_fail("stepping through the awake mirror didn't leave the floor")
+		var sparks: Node = m.get_parent().get_child(-1)      # (round the mirror only if the floor was still there)
+		if not (sparks is CPUParticles3D) or sparks.position.distance_to(m.position) > 2.0:
+			_fail("the mirror was still at work after you had left the floor")
 		print("PASS" if _ok else "FAILED")
 		quit(0 if _ok else 1)
 		return true
