@@ -15,6 +15,12 @@ const HANDS := "res://assets/models/hands/hand_%s_%s.glb"
 const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
 const STAFF := "res://assets/models/staff/staff_%s.glb"
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
+## How much bigger the hands are drawn than modelled, so every hand is the size of the Grappler's launcher fist on
+## screen whatever it holds. The sickle is held larger than the other weapons (Viewmodel.HEAD_REST), its hand with it.
+const HAND_SIZE := 1.35
+const HAND_SIZE_HEAD := {"sickle": 1.05}
+const HAND_SIZE_SHIELD := 1.17
+const HAND_SIZE_STAFF := 1.27
 const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
 const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
 const ARM_N := Vector3(0.072, -0.782, -0.619)   # the forearm on a straight wrist, in the right fist's terms
@@ -72,6 +78,7 @@ var _climb_fore: Node3D
 var _cls := ""
 var _hand_r: Node3D
 var _hand_y := 0.0
+var _hand_k := HAND_SIZE
 var _forearm: Node3D               # the right forearm, bent at the wrist toward ELBOW (a two-bone skeleton)
 var _forearm_rest := Transform3D.IDENTITY
 var _fore_skel: Skeleton3D         # bones: the elbow end, the middle, the wrist end (the mesh blended along them)
@@ -136,6 +143,7 @@ func fit_hand(head_type: String) -> void:
 	if not _hand_r:
 		return
 	_hand_y = float(HAND_Y.get(head_type, 0.0))
+	_hand_k = float(HAND_SIZE_HEAD.get(head_type, HAND_SIZE))
 	_yaw = float(GRIP_YAW.get(head_type, HAND_YAW))
 	_swivel.clear()
 
@@ -188,7 +196,8 @@ func pose_rig(q: Array, size_k: float = 1.0) -> void:
 	var par := w3d.pivot.get_parent() as Node3D
 	var M := par.global_transform if par else Transform3D.IDENTITY
 	var Mb := M.basis.orthonormalized()
-	_hand_r.global_transform = Transform3D((Mb * H).scaled(Vector3.ONE * s), M * (pz.grip as Vector3))
+	var hs := s * _hand_k
+	_hand_r.global_transform = Transform3D((Mb * H).scaled(Vector3.ONE * hs), M * (pz.grip as Vector3))
 	if _forearm:
 		# the forearm model as it sits on a straight wrist, carried by the forearm's two ends: the wrist end
 		# rolled with the hand (twist), the elbow end not (fore); laid along the rig's forearm
@@ -199,8 +208,8 @@ func pose_rig(q: Array, size_k: float = 1.0) -> void:
 		var lay := Basis(Quaternion((Bt * ARM_R).normalized(), d))
 		Bt = lay * Bt
 		Be = lay * Be
-		var wrist := M * ((pz.grip as Vector3) + H * (_forearm_rest.origin * s))
-		_forearm.global_transform = Transform3D(Bt.scaled(Vector3.ONE * s), wrist)
+		var wrist := M * ((pz.grip as Vector3) + H * (_forearm_rest.origin * hs))
+		_forearm.global_transform = Transform3D(Bt.scaled(Vector3.ONE * hs), wrist)
 		if _fore_skel:
 			_twist(Bt, Be)
 
@@ -315,7 +324,7 @@ func build_shield(equipped: Dictionary) -> void:
 	if hl:
 		_shield_parts.add_child(hl)
 		hl.position = GRIP
-		hl.basis = GRIP_BASIS * Basis(Vector3.UP, deg_to_rad(GRIP_ROLL))
+		hl.basis = (GRIP_BASIS * Basis(Vector3.UP, deg_to_rad(GRIP_ROLL))).scaled(Vector3.ONE * HAND_SIZE_SHIELD)
 
 
 ## Place the shield. screen_px: its centre on screen (viewport pixels); block: 0 carried .. 1 raised;
@@ -507,6 +516,7 @@ func build_staff(equipped: Dictionary) -> void:
 	var hand := _load(HANDS % [_cls, "l"], true)      # the left glove closed round the grip (staff origin)
 	if hand:
 		_staff_model.add_child(hand)
+		hand.scale = Vector3.ONE * HAND_SIZE_STAFF
 	var gem = equipped.get("sgem")
 	var sock := body.find_child("GemSocket", true, false) as Node3D
 	if gem != null and sock:
