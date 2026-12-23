@@ -244,6 +244,8 @@ const SHOWN_STATS := ["damage", "speed", "reach", "crit", "crit_mult", "max_heal
 const STATUS_STATS := {"burn_pct": "burn", "burn_time": "burn", "poison_pct": "poison", "poison_cap": "poison", "poison_time": "poison",
 	"chill_pct": "chill", "chill_time": "chill", "shock_pct": "charge", "shock_time": "charge", "arc_range": "charge",
 	"expose_time": "crit", "siphon_pct": "blood", "siphon_time": "blood", "blood_cap": "blood"}
+## Tree bonuses to strikes and Encore, on the Combo tab.
+const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "dash_surge", "slide_surge"]
 ## Skills that put their status on an enemy that didn't have it; a status's other skills boost it.
 const APPLYING := ["kindling", "ash_walker", "searing_encore", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_encore"]
 
@@ -272,7 +274,7 @@ func _stats_bb() -> String:
 	var rest: Array[String] = []
 	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
 	for k: String in sums:
-		if not k in SHOWN_STATS and not STATUS_STATS.has(k):
+		if not (k in SHOWN_STATS or k in COMBO_STATS or STATUS_STATS.has(k)):
 			rest.append(Game.tree.stat_text(k, sums[k]))
 	if not rest.is_empty():
 		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
@@ -395,8 +397,13 @@ func _combo_bb() -> String:
 	var kit := _kit()
 	var cbs := ItemDB.kit_combo(kit)
 	var out: Array[String] = [ItemDB.cat_head_bb("combo", "", str(cbs.size()) if not cbs.is_empty() else "")]
+	var tree: Array[String] = []
+	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
+	for k: String in sums:
+		if k in COMBO_STATS:
+			tree.append(Game.tree.stat_text(k, sums[k]))
 	if cbs.is_empty():
-		out.append("[color=#a8a2b4]None yet: rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
+		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
 	else:
 		var cells: Array[String] = []
 		for c in cbs:
@@ -405,6 +412,9 @@ func _combo_bb() -> String:
 				txt = _tip_link(txt, "[b]%s[/b]\n%s" % [Game.move_title(c[2]), Game.move_howto(c[2])], C_OPAL)
 			cells.append(_row(txt, c[1]))
 		out.append(_rows(cells))
+	if not tree.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(tree))
 	# the special strikes (each run has them all): hover for how to use one and what your gear adds
 	out.append(ItemDB.cat_head_bb("combo", "Special strikes"))
 	var mt := ItemDB.move_themes(kit)

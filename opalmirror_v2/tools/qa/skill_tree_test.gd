@@ -354,10 +354,11 @@ func _inventory() -> void:
 	_check("and no plain bonus", not plain.is_empty() and plain.all(func(n): return not skills.contains("]%s[" % n.name)))
 	var stats: String = inv._stats_bb()
 	var effects: String = inv._effects_bb()
+	var combo: String = inv._combo_bb()
 	var sums: Dictionary = game.tree.stat_sums(game.skills.keys(), game.road_mult())
-	var lost: Array = sums.keys().filter(func(k): return not k in inv.SHOWN_STATS and not (effects if inv.STATUS_STATS.has(k) else stats).contains(Tree3.stat_text(k, sums[k])))
-	_check("every plain bonus is on the Stats tab, a status's on Effects", lost.is_empty(), str(lost))
-	_check("a status's bonuses aren't on Stats too", sums.keys().all(func(k): return not inv.STATUS_STATS.has(k) or not stats.contains(Tree3.stat_text(k, sums[k]))))
+	var lost: Array = sums.keys().filter(func(k): return not k in inv.SHOWN_STATS and not (effects if inv.STATUS_STATS.has(k) else combo if k in inv.COMBO_STATS else stats).contains(Tree3.stat_text(k, sums[k])))
+	_check("every plain bonus is on the Stats tab, a status's on Effects, a strike's on Combo", lost.is_empty(), str(lost))
+	_check("those aren't on Stats too", sums.keys().all(func(k): return not (inv.STATUS_STATS.has(k) or k in inv.COMBO_STATS) or not stats.contains(Tree3.stat_text(k, sums[k]))))
 	_check("the Effects tab names every status skill and Fusion", on.all(func(n): return effects.contains("]%s[" % n.name) == (n.kind == "fusion" or Tree3.STATUS.has(n.region))))
 	var known: Array = []
 	for st in Tree3.STATUS:
