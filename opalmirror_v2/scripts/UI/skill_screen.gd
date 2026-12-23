@@ -152,11 +152,21 @@ func refresh() -> void:
 	for id: String in ids:
 		var nd: Dictionary = t.nodes[id]
 		if nd.perk != "":
-			lines.append("[color=#%s]%s[/color]" % [(t.COLORS[nd.region] as Color).to_html(false), nd.name])
+			lines.append("[url=%s][color=#%s]%s[/color][/url]" % [id, (t.COLORS[nd.region] as Color).to_html(false), nd.name])
+	# hovering a key skill's name shows its window on the map, as if you hovered the node (Drayton, Dec 23 2026)
+	_totals.meta_underlined = false
+	if not _totals.meta_hover_started.is_connected(_on_skill_hover):
+		_totals.meta_hover_started.connect(_on_skill_hover)
+		_totals.meta_hover_ended.connect(func(_m): view._set_hover(""))
 	if lines.is_empty():
 		lines.append("[color=#7d7393]Nothing yet. Every level gives points to spend at the mirror.[/color]")
 	_totals.text = "\n".join(lines)
 	view.refresh()
+
+
+func _on_skill_hover(m) -> void:
+	if Game.tree.nodes.has(str(m)):
+		view._set_hover(str(m))
 
 
 ## You tried to leave with points left: the points box flashes.
