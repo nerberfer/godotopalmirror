@@ -212,7 +212,7 @@ func _wave_test() -> void:
 
 ## A whole hunt, stepped by hand: `moves` is the answer to each leap ("" stands still). `mire`: walk into the first
 ## leap's pit instead of answering the second. Returns what each leap did and where it ended.
-func _hunt(moves: Array, chase := false, mire := false) -> Dictionary:
+func _hunt(moves: Array, chase := false, mire := false, dash_at := 0.1) -> Dictionary:
 	_reset(-4.0)
 	for c in _pits():
 		c.free()
@@ -231,7 +231,7 @@ func _hunt(moves: Array, chase := false, mire := false) -> Dictionary:
 		var n: int = ab._n
 		if m._last_move != "":
 			m._last_move_ago += dt
-		if ab._sink <= 0.0 and not ab._done and ab._t < 0.1 and answered < n:
+		if ab._sink <= 0.0 and not ab._done and ab._t < (dash_at if n < moves.size() and moves[n] == "dash" else 0.1) and answered < n:
 			answered = n
 			p.health_component.clear_invuln()
 			m._counter_kind = ""
@@ -294,6 +294,12 @@ func _hunt_test() -> void:
 	_force("EnemyChase")
 	r = _hunt(["", "", "", "", ""])
 	_check(r.end == "EnemyChase", "dodge nothing and it doesn't fall (%s)" % r.end)
+	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, false, 0.7)
+	_check(r.hurt.size() >= 4 and not r.hurt.has(true) and r.counter[1] == "", "a dash as the rumble starts gets you off it, without a counter (%s)" % str(r.hurt))
+	_force("EnemyChase")
+	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, false, 0.9)
+	_check(r.hurt.size() >= 4 and not r.hurt.has(false), "one before the rumble is followed (%s)" % str(r.hurt))
+	_force("EnemyChase")
 	r = _hunt(["dash"], true)
 	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
 	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, true)

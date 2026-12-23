@@ -1267,19 +1267,14 @@ def elder_dive(length: float = 1.5) -> np.ndarray:
     return (2.0 * sand + 0.5 * _maw(84 - 34 * t, rng, 0.1) * np.exp(-t * 2)) * _edges(t, length, 0.03, 0.25)
 
 
-def elder_rumble(length: float = 0.55) -> np.ndarray:
-    """The ground swelling under you, faster and harder right up to the leap."""
+def elder_rumble(length: float = 0.75) -> np.ndarray:
+    """The ground swelling under you, faster and harder right up to the leap (AbHunt.SWELL, AbBurrow.RUMBLE)."""
     t = np.arange(int(SR * length)) / SR
     u = t / length
     rng = np.random.default_rng(87)
     knock = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(12 + 30 * u) / SR)
     return (_sweep(44 + 50 * u ** 2) + 0.4 * _sweep(91 + 100 * u ** 2)
             + 7 * _band(rng.standard_normal(t.size), 0.05 + 0.1 * u, 0.006)) * knock * (0.25 + 0.75 * u ** 1.3) * _edges(t, length, 0.02, 0.012)
-
-
-def burrower_rumble() -> np.ndarray:
-    """The Dune Burrower's: the boss's rumble, a touch longer (AbBurrow.RUMBLE)."""
-    return elder_rumble(0.75)
 
 
 def elder_leap(length: float = 1.1) -> np.ndarray:
@@ -1303,7 +1298,7 @@ def elder_death(length: float = 2.4) -> np.ndarray:
 
 
 ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_hauled", "elder_beach", "elder_dive", "elder_rumble",
-         "elder_leap", "elder_death", "burrower_rumble")
+         "elder_leap", "elder_death")
 
 
 if __name__ == "__main__":

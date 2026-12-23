@@ -200,8 +200,7 @@ const SOUNDS := {
 	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
 	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out
 	"elder_dive": [[F + "enemy/elder_dive.wav"], -3.0, 0.03],      # back into the floor
-	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap
-	"burrower_rumble": [[F + "enemy/burrower_rumble.wav"], -1.0, 0.03],      # the plain Burrower's, longer
+	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap, and before the plain Burrower erupts
 	"elder_leap": [[F + "enemy/elder_leap.wav"], -1.0, 0.03],      # the leap
 	"elder_death": [[F + "enemy/elder_death.wav"], 0.0, 0.03],
 	# the Thorn Hydra, a Grotto boss (make_hydra_sfx.py; its wind-up cues and the taut neck's hum are played by AbHydra and HydraBoss)

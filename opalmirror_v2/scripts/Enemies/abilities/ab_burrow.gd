@@ -14,7 +14,7 @@ class_name AbBurrow
 const TUNNEL := 2.6               # s at most: 10 m takes 1.25 s if you stand, longer if you run (it gains the same on you)
 const TUNNEL_SPEED := 8.0         # m/s it gains on you, on top of how fast you run from it
 const TUNNEL_MAX := 18.0
-const RUMBLE := 0.75              # as long as its cue (burrower_rumble): dash as you hear it (the boss: 0.55)
+const RUMBLE := 0.75              # as long as its cue (elder_rumble): dash as you hear it (AbHunt.SWELL)
 const EXPOSE := 2.2
 const EXPOSED_HEIGHT := 1.65
 const THROW := 4.0                # m/s sideways a hit from right under you throws you
@@ -87,7 +87,7 @@ func process(delta: float):
 				_phase = Phase.RUMBLE
 				_t = RUMBLE
 				enemy.play_anim("tunnel", 2.2)
-				Sfx.play_at("burrower_rumble", enemy.floor_point(), 1.0)
+				Sfx.play_at("elder_rumble", enemy.floor_point(), 1.0)
 		Phase.RUMBLE:
 			enemy.strike_in = _t
 			if enemy.player_alive() and enemy.player.melee._last_move in ["dash", "blink"] and enemy.player.melee.move_ago() <= RUMBLE - _t:

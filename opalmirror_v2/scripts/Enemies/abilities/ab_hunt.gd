@@ -12,6 +12,9 @@ class_name AbHunt
 ## so one bar lasts a whole hunt; run out by dashing at nothing and it hits you (Drayton, Dec 23 2026).
 ## `gap` is shorter than a counter stays primed, so dodging one after
 ## the other keeps the combo and adds to it; or strike the body as it goes by overhead.
+## The rumble and its timing are the plain Burrower's (AbBurrow; Drayton, Dec 23 2026: "this feels great. can we actually change
+## the boss to this timing too?"): a dash as it rumbles gets you off, in the dodge time it counters, before the rumble it is
+## followed.
 ## The last of every sequence (BurrowerBoss.SEQUENCES). chase(): one leap that opens nothing, when you hide from it and
 ## when it comes back from lying on its back.
 @export var radius := 2.0
@@ -24,7 +27,7 @@ const SINK := 1.2                # s it takes to go under
 const CAUGHT_BITE := 1.2         # s from the quicksand catching you to the leap
 const OVERREACH := 0.42          # s it rises on the last leap before it goes over
 const PIT := 1.7                 # m the quicksand it leaves reaches
-const SWELL := 0.55              # s the ground swells under you first
+const SWELL := 0.75              # s the ground swells under you first: as long as its cue (elder_rumble), as AbBurrow.RUMBLE
 const LOCK := 0.2                # s before a leap its spot is fixed
 const TUNNEL_MAX := 20.0         # m/s
 const LAND_AT := 0.5             # s into a leap its head is back in the floor, SPAN further on (burrower_boss.py)
@@ -45,6 +48,8 @@ var _mask := 7
 var _done := false
 var _caught := false             # the quicksand has you: the next leap hits
 var _swelling := false
+var _shaken := false             # you dashed as it rumbled: it comes up where you were (_left)
+var _left := Vector3.ZERO
 var _count := 3                  # leaps this time
 var _sink := 0.0
 var _chase := false              # one leap, and it opens nothing
@@ -76,6 +81,7 @@ func enter():
 	_layer = 4
 	_mask = 7
 	_n = 0
+	_shaken = false
 	_t = FIRST
 	_since = 99.0
 	_done = false
@@ -147,6 +153,14 @@ func process(delta: float):
 			enemy.damage_taken_mult = 0.0
 		if _since >= CLIP - 0.05 and enemy.model:
 			enemy.model.hidden = true
+	if _t <= SWELL and not _swelling:
+		# (late in the fight the next one rumbles just before its head is back in the floor)
+		_swelling = true
+		Sfx.play_at("elder_rumble", _at if is_instance_valid(_trail) else enemy.global_position + _heading * SPAN, 1.0)
+	var melee := enemy.player.melee
+	if _swelling and not _shaken and not _caught and melee._last_move in ["dash", "blink"] and melee.move_ago() <= SWELL - _t:
+		_shaken = true
+		_left = melee.move_origin
 	if _n == 0 or _since >= LAND_AT:
 		_run(delta)
 	if _t <= 0.0:
@@ -161,7 +175,7 @@ func _run(delta: float) -> void:
 			FX.dust_ring(enemy.get_parent(), _at, 1.2, SandWave.DUST)
 		_trail = SandTrail.make(enemy.get_parent(), enemy.model.death_dust if enemy.model else SandWave.SAND)
 	if _t > LOCK:
-		var to := enemy.player.global_position - _at
+		var to := (_left if _shaken else enemy.player.global_position) - _at
 		to.y = 0.0
 		var left := maxf(_t - LOCK - 0.1, delta)
 		var step := minf(to.length() / left, TUNNEL_MAX) * delta
@@ -171,9 +185,6 @@ func _run(delta: float) -> void:
 		_at = _floor(_at + to.limit_length(step)) if not _caught else _under_you(_at + to.limit_length(step))
 	_trail.go(_at)
 	if _t <= SWELL:
-		if not _swelling:
-			_swelling = true
-			Sfx.play_at("elder_rumble", _at, 1.0)
 		var k := clampf(1.0 - _t / SWELL, 0.0, 1.0)
 		_trail.swell(_at, radius, k)
 		enemy.player.add_shake(0.01 + 0.03 * k)
@@ -220,6 +231,7 @@ func _leap() -> void:
 	_n += 1
 	_since = 0.0
 	_swelling = false
+	_shaken = false
 	var last := _n >= _count
 	var stuck := _caught
 	if stuck:
@@ -270,6 +282,7 @@ func _on_caught() -> void:
 		_t = CAUGHT_BITE
 		_caught = true
 		_swelling = false
+		_shaken = false
 
 
 func _close_pits() -> void:
