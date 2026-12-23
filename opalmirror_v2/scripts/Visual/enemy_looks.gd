@@ -74,6 +74,7 @@ func _process(delta: float) -> void:
 	if e.is_dead or model == null or not is_instance_valid(model):
 		return
 	_exposed_step(delta)
+	_blur_step(delta)
 	var st := e.status
 	var elite := not e.elite_traits.is_empty()
 	if not elite and _k.is_empty() and st.count() == 0 and not st.frozen():
@@ -338,6 +339,40 @@ func _ghost_step(delta: float) -> void:
 			(n as MeshInstance3D).visible = k > 0.02
 
 
+# ---------------- Phantom: you dash through it ----------------
+
+const BLUR_FADE := 0.22            # s, once you are out of it
+const BLUR := [[0.16, 0.0, 0.11], [0.0, 0.07, 0.08], [0.0, -0.07, 0.08], [0.34, 0.0, 0.06]]     # copies: m along the dash, m to its side, strength
+var _blur: Array = []              # [material, its row of BLUR, its nodes]
+var _blur_k := 0.0
+var _blur_dir := Vector3.ZERO
+
+## Called while you pass through it: its body smears along your dash (Drayton, Dec 23 2026: on the lighter side).
+func phase(dir: Vector3) -> void:
+	_blur_dir = dir
+	_blur_k = 1.0
+	if _blur.is_empty():
+		for row: Array in BLUR:
+			var m := ShaderMaterial.new()
+			m.shader = GHOST
+			m.set_shader_parameter("color", Vector3(0.78, 0.90, 0.92))      # paler than frost
+			_blur.append([m, row, _copies(m, -1)])
+			if _blur[0][2].size() >= 40:                  # (the Sentry is 90 parts: one is enough)
+				break
+
+
+func _blur_step(delta: float) -> void:
+	if _blur_k <= 0.0:
+		return
+	_blur_k = maxf(_blur_k - delta / BLUR_FADE, 0.0)
+	var side := _blur_dir.cross(Vector3.UP)
+	for b in _blur:
+		(b[0] as ShaderMaterial).set_shader_parameter("lag", (_blur_dir * b[1][0] + side * b[1][1]) * (0.5 + 0.5 * _blur_k))
+		(b[0] as ShaderMaterial).set_shader_parameter("alpha", b[1][2] * _blur_k)
+		for n in b[2]:
+			(n as MeshInstance3D).visible = _blur_k > 0.0
+
+
 # ---------------- particles ----------------
 
 func _dust_step(want: Dictionary) -> void:
@@ -487,6 +522,8 @@ func end() -> void:
 	_nodes.clear()
 	_glass_nodes.clear()
 	_ghosts.clear()
+	_blur.clear()
+	_blur_k = 0.0
 	_exposed_nodes.clear()
 	_exposed_k = 0.0
 	if _tag:
