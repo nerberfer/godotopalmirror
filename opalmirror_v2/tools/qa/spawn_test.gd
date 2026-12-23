@@ -98,7 +98,7 @@ func _check() -> void:
 		var sp: Dictionary = _d.ruin.spaces[r]
 		if not RuinGraph.BIOME_ROOMS.get(_d.ruin.biome, []).has(sp.kind):
 			continue
-		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5      # (clear of the obelisk)
+		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
 			var path := NavigationServer3D.map_get_path(map, from, to, true)

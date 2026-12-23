@@ -2,7 +2,7 @@ extends SceneTree
 ## Not a pass/fail test: one picture from the first doorway and one from the far end of each kind of room on
 ## a real floor, without the HUD and with the enemies held still.
 ## QA_FLOOR (default 1), QA_SEED (the same floor every time; default 7), QA_KIND (only that kind; also makes sure
-## the floor has one: nave, rotunda, cavern, great, chasm, pit; on Sandstone floors dune_bowl, fallen_arches, island, obelisk, crossing), QA_OUT (a folder, default /tmp/rooms).
+## the floor has one: nave, rotunda, cavern, great, chasm, pit; on Sandstone floors dune_bowl, fallen_arches, island, crossing), QA_OUT (a folder, default /tmp/rooms).
 ## Usage: xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 -s tools/qa/room_shot.gd
 
 const SETTLE := 14               # frames per picture (torches and room detail switch on)
