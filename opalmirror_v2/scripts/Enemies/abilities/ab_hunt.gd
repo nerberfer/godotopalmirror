@@ -8,8 +8,9 @@ class_name AbHunt
 ## (Drayton, Dec 23 2026: a sand trap "should guarantee that the next eruption hits"); it throws you clear.
 ## The sand running at you shows where it is; it swells and shakes under you until LOCK before the leap, too late to walk,
 ## slide or jump off it: only a dash gets you out (Drayton, Dec 22 2026: "i am ok with the dash dodge being necessary to
-## dodge the jumping attacks"), and it counters. A dash that dodges gives its stamina back, and nobody meets a leap with less
-## than one dash in hand (stamina comes back far slower than it leaps). `gap` is shorter than a counter stays primed, so dodging one after
+## dodge the jumping attacks"), and it counters. A dash that dodges gives its stamina back,
+## so one bar lasts a whole hunt; run out by dashing at nothing and it hits you (Drayton, Dec 23 2026).
+## `gap` is shorter than a counter stays primed, so dodging one after
 ## the other keeps the combo and adds to it; or strike the body as it goes by overhead.
 ## The last of every sequence (BurrowerBoss.SEQUENCES). chase(): one leap that opens nothing, when you hide from it and
 ## when it comes back from lying on its back.
@@ -82,7 +83,6 @@ func enter():
 	_swelling = false
 	_at = enemy.floor_point()
 	enemy.stop()
-	_spare_dash()
 	_count = 1 if _chase else leaps
 	_over_t = -1.0
 	_sink = 0.0 if _is_under else SINK
@@ -245,7 +245,6 @@ func _leap() -> void:
 		_caught = false
 		enemy.player.mire(0.0)
 		_close_pits()
-	_spare_dash()
 	if not last and not stuck:                    # (none under someone it has just thrown up: they would land in it)
 		var q := Quicksand.make(enemy.get_parent(), _at, PIT, enemy.model.death_dust if enemy.model else SandWave.SAND, enemy.player)
 		q.caught.connect(_on_caught)
@@ -263,12 +262,6 @@ func _leap() -> void:
 			_over_t = OVERREACH
 	else:
 		_t = gap
-
-
-## Never without the one move that answers this.
-func _spare_dash() -> void:
-	var p := enemy.player
-	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
 
 
 ## The quicksand has you: it comes for you there and then.
