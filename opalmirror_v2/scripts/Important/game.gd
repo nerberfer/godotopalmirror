@@ -459,6 +459,13 @@ func pending_levels(more: int = 0) -> int:
 		n += 1
 	return n
 
+## The banked XP left over once those levels are paid for: your progress toward the next one.
+func xp_toward() -> int:
+	var x := xp
+	for i in pending_levels():
+		x -= xp_need(level + i)
+	return x
+
 ## Skill points can be spent on the level-up screen after the mirror (and anywhere in the sandbox
 ## and developer runs, for testing).
 func can_spend() -> bool:

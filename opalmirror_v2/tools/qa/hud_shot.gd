@@ -42,7 +42,6 @@ func _process(_d: float) -> bool:
 			paused = true                        # (the states below are set by hand)
 			hud._message.hide()
 			hud.set_health(92, 133)
-			hud._on_xp(24, 50, 12)
 			hud._on_coins(1145)
 			hud.set_blood(12.0, 30.0)
 			hud.combo_string_start()
@@ -52,7 +51,7 @@ func _process(_d: float) -> bool:
 			hud.encore(2, false)
 			hud.combo_hit(7, "Hamstring", ["Slide", "Encore"], true, 1.68, 1, "", 1.25)
 			hud.combo_score(1234.0)
-			game.add_xp(game.xp_need() + 5)
+			game.add_xp(game.xp_need() + 25)
 		245:
 			_shot("combo")
 			game.floor_hurt = true

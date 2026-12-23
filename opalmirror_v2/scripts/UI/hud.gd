@@ -124,7 +124,11 @@ var _circle_tw: Tween
 var _str_encores := 0
 
 
-## Pulses: the low-health edge glow, and the XP ring while a skill point waits.
+## The low-health edge glow's pulse, and the gold flash of the XP ring as a level is banked (once: Drayton,
+## Dec 23 2026, it flashed the whole time a level waited).
+const GOLD_FLASH := 1.6
+var _gold_t := 0.0
+var _pend := -1                   # levels banked last frame
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
@@ -140,15 +144,15 @@ func _process(delta: float) -> void:
 		var spend_now := Game.can_spend() and not Game.at_mirror and Game.skill_points > 0
 		_skill_hint.visible = pend > 0 or spend_now
 		if _skill_hint.visible:
-			var k := 0.5 + 0.5 * sin(_pulse_t * 5.0)
-			_vitals.set_gold(k)
 			if pend > 0:
 				_skill_hint.text = "+%d level%s at the mirror" % [pend, "s" if pend > 1 else ""]
 			else:
 				_skill_hint.text = "Skill point%s ready  -  %s" % ["s" if Game.skill_points > 1 else "", Game.key_name("skills")]
-			_skill_hint.modulate.a = 0.6 + 0.4 * k
-		else:
-			_vitals.set_gold(0.0)
+		if pend > _pend and _pend >= 0:
+			_gold_t = GOLD_FLASH
+		_pend = pend
+		_gold_t = maxf(_gold_t - delta, 0.0)
+		_vitals.set_gold(smoothstep(0.0, 1.0, _gold_t / GOLD_FLASH))
 
 
 func _ready() -> void:
@@ -521,8 +525,9 @@ func _close_pause() -> void:
 func _on_coins(n: int) -> void:
 	_vitals.set_coins(n)
 
-func _on_xp(x: int, need: int, lv: int) -> void:
-	_vitals.set_xp(float(x) / maxf(need, 1.0), lv)    # banked past a level: full until the mirror
+## The ring is the progress toward the next level not yet banked; the number is the level you are until the mirror.
+func _on_xp(_x: int, _need: int, lv: int) -> void:
+	_vitals.set_xp(float(Game.xp_toward()) / Game.xp_need(lv + Game.pending_levels()), lv)
 
 func _on_level_up(lv: int) -> void:
 	show_message("LEVEL %d" % lv)

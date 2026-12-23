@@ -23,7 +23,7 @@ uniform float trail = 1.0;            // the health just lost, pale above the bl
 uniform float xp = 0.0;
 uniform float shield = 0.0;           // blood shield
 uniform float frost = 0.0;            // Winter Heart's on it
-uniform float gold = 0.0;             // the XP ring glows: a level waits at the mirror
+uniform float gold = 0.0;             // the XP ring glows: a level was just banked
 uniform float slosh = 0.0;            // how choppy the blood is
 const vec3 INK = vec3(0.055, 0.031, 0.031);
 float turn(vec2 v) { return fract(atan(v.x, -v.y) / TAU); }
@@ -126,7 +126,7 @@ func set_xp(k: float, lv: int) -> void:
 	queue_redraw()
 
 
-## 0..1: how gold the XP ring and the level gem are (a level waits at the mirror, or points to spend).
+## 0..1: how gold the XP ring and the level gem are (a level was just banked).
 func set_gold(k: float) -> void:
 	if is_equal_approx(k, _gold):
 		return
