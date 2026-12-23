@@ -1153,9 +1153,12 @@ func _strikes() -> void:
 	_perks(["slipstream"])
 	p.health_component.health = p.health_component.MaxHealth - 20.0
 	var hurt: float = p.health_component.health
+	p.stamina = 0.0
+	p._dash_paid = 1.0
 	p._dodged = false
 	p.dash_dodged()
 	_check("Slipstream heals on a dash dodge", p.health_component.health > hurt + 4.9, "%.1f" % (p.health_component.health - hurt))
+	_check("Slipstream: half a bar on top of the dash", is_equal_approx(p.stamina, 1.5), str(p.stamina))
 	_perks([])
 	m._end_now()
 	_clear()
