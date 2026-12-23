@@ -51,11 +51,24 @@ func _process(_d: float) -> bool:
 		_perks()
 		_spawn()
 	if _f == 100:
+		game.dev_perks = {"phantom": true}               # dashing through an enemy blurs it, and only for the dash
+		p._phantom = true
+		p._dash_t = 0.1
+		p._dash_dir = Vector3.FORWARD
+		var home: Vector3 = p.global_position
+		p.global_position = _toads[0].global_position + Vector3.UP * 0.5
+		p.skill_fx._phase()
+		p.global_position = home
+		p._dash_t = 0.0
+		p._phantom = false
+		game.dev_perks = {}
+		_ok(_toads[0].looks._blur_k > 0.0 and _toads[1].looks._blur_k <= 0.0, "Phantom blurs the enemy you pass through, not the one beside it")
 		_was = _nodes()
 		_moments()
 		_ok(_nodes() > _was + 10, "the moments show (%d things)" % (_nodes() - _was))
 	if _f == 100 + ENDS:
 		_ok(_nodes() == _was, "and all free themselves (%d left)" % (_nodes() - _was))
+		_ok(_toads[0].looks._blur_k <= 0.0 and not _toads[0].looks._blur[0][2][0].visible, "Phantom's blur is over after the dash")
 		_toads[0].status.stored = 0.0
 		print("SKILL %s" % ("ALL PASS" if _bad == 0 else "%d FAILED" % _bad))
 		quit(_bad)
