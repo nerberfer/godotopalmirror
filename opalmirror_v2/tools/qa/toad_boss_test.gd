@@ -183,7 +183,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 		if m._last_move != "":
 			m._last_move_ago += DT
 		if ab.phase == ab.Phase.HOP:
-			e.global_position += Vector3(e.velocity.x, 0.0, e.velocity.z) * DT
+			e.global_position += e._move_dir * e._move_speed * DT      # (all of this runs in one frame: its velocity is never set)
 		if ab.phase == ab.Phase.STARE:
 			if was != ab.phase:
 				out.far = e.distance_to_player()
