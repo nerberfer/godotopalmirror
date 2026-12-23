@@ -60,7 +60,15 @@ const STAFF_DEPTH := 1.4
 const STAFF_CAST := Vector3(-18.0, 0.0, -10.0)   # a cast pushes the head forward and in (deg about X, Y, Z)
 const STAFF_PUSH := 0.25                         # ... and the staff out into the scene (m)
 
+# the hand on a ledge (pose_climb)
+const CLIMB := "res://assets/models/hands/hand_%s_climb.glb"
+const CLIMB_DEPTH := Vector2(1.15, 1.7)          # m into the viewmodel's world, near .. far
+const CLIMB_TURN := -8.0                         # deg the fingers point in toward the middle
+
 var w3d: Weapon3D
+var _climb: Node3D
+var _climb_cls := ""
+var _climb_fore: Node3D
 var _cls := ""
 var _hand_r: Node3D
 var _hand_y := 0.0
@@ -421,6 +429,58 @@ func hook_model() -> Array:
 	if mi == null:
 		return []
 	return [mi, _hook_eye.position - mi.position]
+
+
+## The left hand on a ledge you are hauling yourself up (Player's mantle). It lies on the real ledge: `lip` is a point on
+## its edge in the world and `fwd` the way over it, seen through the player's camera `eye`; k: 0 away .. 1 there; through: 0 .. 1
+## through the haul. The
+## Guardian and the Arcanist have an open hand for it (hand_<class>_climb.glb, tools/models/hands_rig.py climb), the
+## Grappler's own arm goes there.
+func pose_climb(k: float, through: float, lip: Vector3, fwd: Vector3, eye: Camera3D) -> void:
+	if _climb_cls != _cls:
+		_climb_cls = _cls
+		if _climb:
+			_climb.queue_free()
+		_climb = null if _cls == "grappler" else _load(CLIMB % _cls, true)
+		if _climb:
+			add_child(_climb)
+			_climb_fore = _climb.find_child("Forearm", true, false) as Node3D
+	var own := _cls == "grappler"
+	if _climb:
+		_climb.visible = k > 0.0
+	if k <= 0.0 or not w3d.cam or (own and not _arm_root.visible) or (not own and not _climb):
+		return
+	# where the edge is on screen, kept in view to begin with: a low ledge would be under your chin
+	var at := eye.global_transform.affine_inverse() * lip
+	var lens := tan(deg_to_rad(eye.fov) * 0.5) / tan(deg_to_rad(Weapon3D.FOV) * 0.5)      # the viewmodel's lens is longer
+	var far := maxf(-at.z, 0.25)
+	var on := Vector2(at.x, at.y) / (far * tan(deg_to_rad(eye.fov) * 0.5))
+	on = Vector2(clampf(on.x, -0.95, -0.3), clampf(on.y, lerpf(-0.6, -1.25, smoothstep(0.4, 0.95, through)), 0.45))
+	var depth := clampf(far * lens, CLIMB_DEPTH.x, CLIMB_DEPTH.y)
+	var half := depth * tan(deg_to_rad(Weapon3D.FOV) * 0.5)
+	# hanging from it the heel is below the edge and the elbow under the hand; pushing off it the hand is flat
+	var hang := smoothstep(-0.7, 0.1, on.y)
+	var up := Vector3.UP
+	var flat := Basis(up, fwd.cross(up), fwd).rotated(up, deg_to_rad(CLIMB_TURN))
+	var b := eye.global_basis.orthonormalized().inverse() * flat
+	b = Basis(b.y.normalized(), deg_to_rad(lerpf(8.0, 38.0, hang))) * b
+	var elbow := Vector3(lerpf(-0.5, -0.32, hang), -0.8, lerpf(0.8, 0.5, hang)).normalized()
+	var pos := Vector3(on.x * half, on.y * half, -depth) + b.z * 0.035 - b.x * 0.02
+	pos += Vector3(-0.12, -0.42, 0.0) * (1.0 - k)
+	var cam := w3d.cam.global_transform
+	if own:
+		# (one piece from the fingers to the elbow: the whole arm turns part of the way)
+		var turn := Quaternion((b * ARM_AXIS).normalized(), elbow)
+		b = Basis(Quaternion.IDENTITY.slerp(turn, 0.55)) * b
+		_arm_root.global_transform = _arm_root.global_transform.interpolate_with(cam * Transform3D(b, pos), k)
+		_arm.transform = _arm.transform.interpolate_with(Transform3D.IDENTITY, k)
+		curl = lerpf(curl, 0.12, k)
+		if _grip_anim:
+			_grip_anim.seek(curl, true)
+		return
+	_climb.global_transform = cam * Transform3D(b, pos)
+	if _climb_fore:
+		_climb_fore.basis = Basis(Quaternion(ARM_AXIS.normalized(), (b.inverse() * elbow).normalized()))
 
 
 ## Rebuild the Arcanist's staff for the equipped staff and staff gem (no staff = nothing in the left hand).

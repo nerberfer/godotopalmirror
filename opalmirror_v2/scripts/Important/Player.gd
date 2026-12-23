@@ -81,8 +81,8 @@ const SLIPSTREAM := 0.5          # stamina a dash dodge gives on top of the refu
 const COST_AIR_JUMP := 1.0
 const COST_WALL_JUMP := 1.0      # wall jumps after the first one in an airtime
 const DASH_GAP := 0.3            # minimum time between dashes
-## Same-wall rule: no wall jump off the wall you just jumped from (normal within ~30 deg and
-## within this distance). You have to go between walls, not climb one.
+## Same-wall rule: no wall jump off the wall you just jumped from, nor off another side of the same thin
+## platform or pillar (`_same_block`), within this distance. You have to go between walls, not climb one.
 const SAME_WALL_DIST := 2.5
 const WALLJUMP_UP = 4.8
 ## Upward kick of each wall jump in a row (x WALLJUMP_UP): the first is full, later ones
@@ -94,8 +94,19 @@ const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
 const QUICK_DASH_MULT = 1.2
 const DOUBLE_JUMP_VELOCITY = 4.2   # rare "Double jump" enhancement
-const MANTLE_REACH = 0.9       # catch a ledge up to this far above your feet and pull up (everyone can)
-const MANTLE_TIME = 0.28
+## The mantle (LedgeClimb; everyone has it): push at a ledge in the air and you haul yourself up. Drayton, Dec 23 2026: the
+## best way up something too tall to jump onto was "to jump, wall jump, then barely mantle with no animation". A jump
+## (1.04 m) and this reach climb 3.1 m, what the jump, the kick and the old 0.9 m reach climbed together.
+const MANTLE_REACH = 2.1       # m above your feet: hands up, just over your eyes
+const MANTLE_TIME := Vector2(0.26, 0.5)   # s: a low lip .. a full reach
+const MANTLE_EXIT := 0.8       # x run speed as you come over the lip, if you keep pushing
+## Hold slide through it and you come over the lip in a slide (Drayton: "exit the mantle with a slide that carries some
+## momentum into the next movements like in deadlock"): this x run speed, or what you came in with if that is more.
+const MANTLE_SLIDE := 1.35
+const MANTLE_SLIDE_MAX := 11.0 # m/s
+const MANTLE_LEAN := 5.0       # deg the view leans onto the hand, and nods over the lip
+const MANTLE_NOD := 6.0
+const CARRY_FADE := 9.0        # m/s^2: how fast the speed you hit the wall with is forgotten
 const FEET = 1.0               # capsule centre -> feet
 # Fall damage comes from how fast you're falling when you land, not how far you
 # fell: a wall slide, air dash or double jump on the way down saves you.
@@ -235,6 +246,11 @@ var ward_max := 1.0
 var _mantle_t := 0.0
 var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
+var _mantle_len := 0.3          # how long this one takes
+var _mantle_carry := 0.0        # the speed you came in with
+var _carry_v := 0.0             # your best recent speed in the air (hitting the wall kills the real one)
+var _mantle_nod := 0.0          # the mantle's nod added to camera.rotation.x last frame
+var _air_feet := 0.0            # how high your feet were when you left the ground
 var _fall_speed := 0.0         # downward speed on the last frame in the air
 var _flask_up := false          # flask raised (Q): clicks drink instead of swinging
 var _drink_t := 0.0             # drinking: time left in the swig
@@ -499,22 +515,7 @@ func _physics_process(delta):
 		return
 	# --- mantle in progress: up first, then over the lip ---
 	if _mantle_t > 0.0:
-		_mantle_t -= delta
-		var k := 1.0 - maxf(_mantle_t, 0.0) / MANTLE_TIME
-		var up_k := clampf(k / 0.6, 0.0, 1.0)
-		var fwd_k := clampf((k - 0.35) / 0.65, 0.0, 1.0)
-		var mp := _mantle_from
-		mp.y = lerpf(_mantle_from.y, _mantle_to.y, 1.0 - pow(1.0 - up_k, 2.0))
-		mp.x = lerpf(_mantle_from.x, _mantle_to.x, fwd_k)
-		mp.z = lerpf(_mantle_from.z, _mantle_to.z, fwd_k)
-		global_position = mp
-		velocity = Vector3.ZERO
-		if _mantle_t <= 0.0:
-			global_position = _mantle_to
-			var mf := Vector3(_mantle_to.x - _mantle_from.x, 0.0, _mantle_to.z - _mantle_from.z).normalized()
-			velocity = mf * run_speed * 0.5
-			_fall_speed = 0.0
-		_finish_move(delta, false, run_speed)
+		_mantle_step(delta, run_speed)
 		return
 	# --- fall damage: from your downward speed when you hit the ground ---
 	if on_floor:
@@ -573,8 +574,11 @@ func _physics_process(delta):
 		_air_jumps = _max_air_jumps(st)
 		_walljumps = 0
 		_last_wall_n = Vector3.ZERO
+		_air_feet = global_position.y - FEET
+		_carry_v = hv.length()
 	else:
 		_coyote = maxf(_coyote - delta, 0.0)
+		_carry_v = maxf(hv.length(), _carry_v - CARRY_FADE * delta)
 	if Input.is_action_just_pressed("jump"):
 		_jump_buffer = JUMP_BUFFER
 
@@ -732,10 +736,17 @@ func _physics_process(delta):
 			melee.movement("jump")
 			skill_fx.on_jump()
 		else:
-			var n := _wall_normal() if _walljumps < int(st.wall_jumps) else Vector3.ZERO
-			if n != Vector3.ZERO and _last_wall_n != Vector3.ZERO and n.dot(_last_wall_n) > 0.85 \
-					and Vector2(global_position.x - _last_wall_pos.x, global_position.z - _last_wall_pos.z).length() < SAME_WALL_DIST:
-				n = Vector3.ZERO      # same wall as the last jump: no climbing one wall
+			# at a ledge you can haul yourself onto, or will be able to by the top of this jump: that, not a kick
+			var ledge := _ledge(dir2, maxf(velocity.y, 0.0) * maxf(velocity.y, 0.0) / (2.0 * gravity))
+			if not ledge.is_empty():
+				_jump_buffer = 0.0
+				if ledge.rise <= MANTLE_REACH:
+					_start_mantle(ledge)
+					_finish_move(delta, false, run_speed)
+					return
+			var n := _wall_normal() if _walljumps < int(st.wall_jumps) and ledge.is_empty() else Vector3.ZERO
+			if n != Vector3.ZERO and _same_block(global_position - n * 0.5):
+				n = Vector3.ZERO      # same wall as the last jump, or round its corner: no climbing one wall
 			if n != Vector3.ZERO and _walljumps > 0 and not _spend(COST_WALL_JUMP):
 				n = Vector3.ZERO      # out of stamina: the first wall jump is free, the rest cost
 			if n != Vector3.ZERO:
@@ -765,7 +776,7 @@ func _physics_process(delta):
 				melee.movement("jump")
 				skill_fx.on_jump()
 				_kicked_off(n)
-			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
+			elif ledge.is_empty() and _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
 				velocity.y = _jump_v(st) * (DOUBLE_JUMP_VELOCITY / JUMP_VELOCITY)
@@ -777,9 +788,12 @@ func _physics_process(delta):
 				skill_fx.on_jump()
 
 	# --- mantle: airborne, pushing toward a ledge that's within reach ---
-	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5 and _try_mantle(dir2):
-		_finish_move(delta, false, run_speed)
-		return
+	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5:
+		var ledge := _ledge(dir2)
+		if not ledge.is_empty():
+			_start_mantle(ledge)
+			_finish_move(delta, false, run_speed)
+			return
 
 	# --- running and air control ---
 	_post_dash_t = maxf(_post_dash_t - delta, 0.0)
@@ -862,6 +876,7 @@ func blow_away(v: Vector3, time: float, up: float = 0.0) -> void:
 	_blown_v = Vector3(v.x, 0.0, v.z)
 	_blown_t = time
 	velocity.y = maxf(velocity.y, up)
+	_mantle_t = 0.0
 	_dash_t = 0.0
 	_surge_t = 0.0
 	_sliding = false
@@ -878,6 +893,7 @@ func reel(v: Vector3) -> void:
 		_mire_t = 0.0
 		_cling_t = 0.0
 		_hook_state = ""
+	_mantle_t = 0.0
 	_reel_v = Vector3(v.x, 0.0, v.z)
 	_reel_t = 0.1
 
@@ -946,6 +962,18 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	# forward through walls when looking down)
 	_step_ease = move_toward(_step_ease, 0.0, delta * 3.0)
 	camera.transform.origin = Vector3.UP * EYE_HEIGHT + _headbob(t_bob) + Vector3.DOWN * (_cam_drop + _step_ease)
+	# hauling yourself up: your weight comes onto the hand, the shoulder leans in, and you nod over the lip
+	var haul := 0.0
+	var nod := 0.0
+	if _mantle_t > 0.0 and Game.settings.screen_shake:
+		var mk := 1.0 - _mantle_t / _mantle_len
+		var big := inverse_lerp(MANTLE_TIME.x, MANTLE_TIME.y, _mantle_len) * 0.7 + 0.3
+		haul = sin(mk * PI) * big
+		nod = -deg_to_rad(MANTLE_NOD) * big * sin(clampf((mk - 0.2) / 0.8, 0.0, 1.0) * PI)
+		camera.transform.origin += Vector3.DOWN * 0.09 * big * sin(clampf(mk / 0.35, 0.0, 1.0) * PI)
+	if alive:
+		camera.rotation.x += nod - _mantle_nod
+		_mantle_nod = nod
 	# sliding: lean into it, and kick up dust as you go
 	var roll := 0.0
 	if _sliding:
@@ -958,6 +986,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 			FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
 	if alive:
 		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
+		swing_roll += deg_to_rad(MANTLE_LEAN) * haul                  # ... or onto the hand on the ledge
 		camera.rotation.z = lerpf(camera.rotation.z - _swing_roll_was, roll, delta * 10.0) + swing_roll
 		_swing_roll_was = swing_roll
 	viewmodel.set_crouch(1.0 if _sliding else (0.6 if _crouching else 0.0))
@@ -1195,47 +1224,81 @@ func _update_land_mark() -> void:
 	_land_mark.visible = true
 
 
-## Looks for a ledge just ahead whose top is between knee height and MANTLE_REACH
-## above your feet, with room to stand on it. Starts the pull-up if so.
-func _try_mantle(d2: Vector2) -> bool:
-	var f := Vector3(d2.x, 0.0, d2.y).normalized()
-	var feet := global_position.y - FEET
-	var space := get_world_3d().direct_space_state
-	var probe_y := feet + MANTLE_REACH + 0.15
-	var ahead := Vector3(global_position.x, probe_y, global_position.z) + f * 0.85
-	# nothing between you and the spot above the ledge (a wall would mean it's out of reach)
-	var q := PhysicsRayQueryParameters3D.create(Vector3(global_position.x, probe_y, global_position.z), ahead, 1)
-	q.exclude = [get_rid()]
-	if not space.intersect_ray(q).is_empty():
+## The ledge you are pushing at, if you can haul yourself onto it (`more`: m your feet will still rise). A wall kick
+## doesn't get you any higher up the thing you kicked off: that was the way up everything.
+func _ledge(d2: Vector2, more: float = 0.0) -> Dictionary:
+	if d2 == Vector2.ZERO:
+		return {}
+	var l := LedgeClimb.find(self, Vector3(d2.x, 0.0, d2.y), MANTLE_REACH + more)
+	if l.is_empty() or _walljumps == 0 or not _same_block(l.lip):
+		return l
+	var v := _jump_v(Game.stats)
+	return l if l.lip.y <= _air_feet + v * v / (2.0 * gravity) + MANTLE_REACH + 0.1 else {}
+
+
+## Is this point on the wall you last kicked off, or on another side of the same thin platform or pillar? Whatever
+## you can kick to and fro between stands in front of that wall; the block itself doesn't.
+func _same_block(at: Vector3) -> bool:
+	if _last_wall_n == Vector3.ZERO:
 		return false
-	# look down onto the ledge
-	q = PhysicsRayQueryParameters3D.create(ahead, Vector3(ahead.x, feet + 0.25, ahead.z), 1)
-	q.exclude = [get_rid()]
-	var hit := space.intersect_ray(q)
-	if hit.is_empty() or (hit.normal as Vector3).y < 0.7:
-		return false
-	var top: float = (hit.position as Vector3).y
-	var to := Vector3(ahead.x, top + FEET + 0.03, ahead.z)
-	# room to stand there, and to rise straight up to that height first
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.45
-	shape.height = 2.2      # matches the body capsule (2.3 tall, centred 0.15 up)
-	var sq := PhysicsShapeQueryParameters3D.new()
-	sq.shape = shape
-	sq.collision_mask = 1
-	sq.exclude = [get_rid()]
-	for at in [to + Vector3.UP * 0.02, Vector3(global_position.x, to.y + 0.02, global_position.z)]:
-		sq.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.15)
-		if not space.intersect_shape(sq, 1).is_empty():
-			return false
+	var off := at - (_last_wall_pos - _last_wall_n * 0.5)
+	off.y = 0.0
+	return off.length() < SAME_WALL_DIST and off.dot(_last_wall_n) < 0.3
+
+
+func _start_mantle(l: Dictionary) -> void:
 	_mantle_from = global_position
-	_mantle_to = to
-	_mantle_t = MANTLE_TIME
+	_mantle_to = l.to
+	_mantle_len = lerpf(MANTLE_TIME.x, MANTLE_TIME.y, smoothstep(0.5, MANTLE_REACH, l.rise))
+	_mantle_t = _mantle_len
+	_mantle_carry = _carry_v
 	_sliding = false
 	_crouching = false
+	_jump_cut_ok = false
 	velocity = Vector3.ZERO
+	viewmodel.climb(l.lip, l.fwd, _mantle_len, l.rise)
 	Sfx.play("mantle")
-	return true
+
+
+## Up beside the ledge, then over the lip, gathering speed. Jump on the way counts at the top.
+func _mantle_step(delta: float, run_speed: float) -> void:
+	_mantle_t -= delta
+	_jump_buffer = JUMP_BUFFER if Input.is_action_just_pressed("jump") else maxf(_jump_buffer - delta, 0.0)
+	var k := 1.0 - maxf(_mantle_t, 0.0) / _mantle_len
+	var over := clampf((k - 0.5) / 0.5, 0.0, 1.0)
+	over *= over
+	global_position = Vector3(lerpf(_mantle_from.x, _mantle_to.x, over),
+		lerpf(_mantle_from.y, _mantle_to.y, smoothstep(0.0, 0.7, k)), lerpf(_mantle_from.z, _mantle_to.z, over))
+	velocity = Vector3.ZERO
+	if _mantle_t > 0.0:
+		_finish_move(delta, false, run_speed)
+		return
+	_fall_speed = 0.0
+	_coyote = COYOTE                             # (your feet are on it: a jump goes from here)
+	_walljumps = 0
+	_last_wall_n = Vector3.ZERO
+	var fwd := Vector2(_mantle_to.x - _mantle_from.x, _mantle_to.z - _mantle_from.z).normalized()
+	var push := Input.get_vector("left", "right", "forward", "back")
+	var want: Vector3 = head.global_transform.basis * Vector3(push.x, 0.0, push.y)
+	var way := Vector2(want.x, want.z).normalized()
+	if way.dot(fwd) < 0.3:
+		way = fwd                                # (not back off the edge you just climbed)
+	if Input.is_action_pressed("slide"):
+		var run := run_speed_for(Game.stats)
+		var out := way * clampf(_mantle_carry, run * MANTLE_SLIDE, maxf(run * MANTLE_SLIDE, MANTLE_SLIDE_MAX))
+		velocity = Vector3(out.x, 0.0, out.y)
+		_start_slide(out)
+		_fov_kick = 6.0
+	else:
+		var out := way * run_speed * (MANTLE_EXIT if push != Vector2.ZERO else 0.3)
+		# onto a plank: you stop on it rather than run off the far side
+		var ahead := global_position + Vector3(way.x, 0.0, way.y) * 0.6
+		if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead,
+				ahead + Vector3.DOWN * (FEET + 0.5), 1, [get_rid()])).is_empty():
+			out = Vector2.ZERO
+		velocity = Vector3(out.x, 0.0, out.y)
+	_finish_move(delta, false, run_speed)
+	_wall_t = 0.0                                # (the lip you came over is no wall to kick off)
 
 
 ## Fell into an abyss: lose `frac` of max health (a shield or Ward can't stop it) and
@@ -1250,6 +1313,7 @@ func void_out(frac: float) -> void:
 	global_position = _safe_pos + Vector3.UP * 0.2
 	velocity = Vector3.ZERO
 	_fall_speed = 0.0
+	_mantle_t = 0.0
 	_dash_t = 0.0
 	_meteor = false
 	viewmodel.meteor_cancel()
