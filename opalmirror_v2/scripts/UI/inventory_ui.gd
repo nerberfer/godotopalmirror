@@ -3,7 +3,7 @@ class_name InventoryUI
 ## Tab: equipped gear (weapon parts, armour, boots), a 15-slot bag and a salvage bin.
 ##   Drag items anywhere: between bag slots, onto the matching gear slot, or into
 ##   the salvage bin. Left-click drags; right-click = quick-equip / take off; X = salvage.
-##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo, Skills; Drayton, Dec 17 2026);
+##   The Character column shows your build in tabs (Stats, Skills, Effects, Moves, Combo; Drayton, Dec 23 2026);
 ##   under the bag a Build summary, which turns into "If equipped" while you hover a bag item.
 
 signal closed
@@ -122,7 +122,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["move", "Moves"], ["status", "Effects"], ["combo", "Combo"], ["skill", "Skills"]]
+const TABS := [["stats", "Stats"], ["skill", "Skills"], ["status", "Effects"], ["move", "Moves"], ["combo", "Combo"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
