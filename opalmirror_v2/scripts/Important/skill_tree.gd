@@ -393,6 +393,22 @@ func needs_text(id: String) -> String:
 	return "" if need == "" or need == player_class else "Needs %s" % CLASS_NEEDS[need]
 
 
+## A skill that does something of its own, by what Game.perk calls it: [name, text, region] ([] if there is none).
+static func skill_of(perk: String) -> Array:
+	var groups := {"encore": ENCORE_NOTABLES + [ENCORE_KEY], "wild": WILDCARDS, "fusion": FUSIONS.values()}
+	for st: String in STATUS:
+		groups[st] = STATUS[st].notables + STATUS[st]["keys"]
+	for part in [["class", CLASSES], ["move", MOVES]]:
+		groups[part[0]] = []
+		for k: String in part[1]:
+			groups[part[0]] += part[1][k].notables + part[1][k]["keys"]
+	for region: String in groups:
+		for w: Array in groups[region]:
+			if w[1] != "" and perk_id(w[0]) == perk:
+				return [w[0], w[1], region]
+	return []
+
+
 ## The Fusion of two statuses, whichever comes first: [name, text].
 static func fusion_of(a: String, b: String) -> Array:
 	return FUSIONS.get("%s+%s" % [a, b], FUSIONS.get("%s+%s" % [b, a], []))

@@ -49,6 +49,7 @@ func _run() -> void:
 		_perks_used()
 	if part in ["", "screen"]:
 		await _screen()
+		_inventory()
 	if part in ["", "status"]:
 		await _status()
 	if part in ["", "strike"]:
@@ -327,6 +328,40 @@ func _stats() -> void:
 	var code := _code()
 	for k in ["dash_surge", "slide_surge", "slide_time", "bash_pct", "shock_time", "poison_time", "siphon_time"]:
 		_check("%s is read" % k, code.contains("\"%s\"" % k) or k.ends_with("_surge") and code.contains("_ctx + \"_surge\""))
+
+
+## The inventory: each skill with an effect of its own on the Skills tab, every plain bonus on Stats or Moves.
+func _inventory() -> void:
+	game.new_tree(8)
+	var inv = get_first_node_in_group("HUD")._inventory
+	inv.open()
+	_check("the Skills tab says so when it's empty", inv._skills_bb().contains("None yet"))
+	var on: Array = []
+	var plain: Array = []
+	for id: String in game.tree.nodes:
+		var n: Dictionary = game.tree.nodes[id]
+		if n.kind == "start":
+			continue
+		game.skills[id] = true
+		if n.perk != "":
+			game.perks[n.perk] = true
+			on.append(n)
+		elif n.kind != "small":
+			plain.append(n)
+	game._tree_changed()
+	var skills: String = inv._skills_bb()
+	_check("the Skills tab has every skill with its text", on.all(func(n): return skills.contains("]%s[" % n.name) and skills.contains(n.desc)))
+	_check("and no plain bonus", not plain.is_empty() and plain.all(func(n): return not skills.contains("]%s[" % n.name)))
+	var stats: String = inv._stats_bb()
+	var sums: Dictionary = game.tree.stat_sums(game.skills.keys(), game.road_mult())
+	var lost: Array = sums.keys().filter(func(k): return not k in inv.SHOWN_STATS and not stats.contains(Tree3.stat_text(k, sums[k])))
+	_check("every plain bonus is on the Stats tab", lost.is_empty(), str(lost))
+	game.new_tree(8)
+	game.dev_perks = {"full_strength": true}
+	_check("a skill switched on in F1 shows too", inv._skills_bb().contains("Full Strength"))
+	game.dev_perks = {}
+	game._tree_changed()
+	inv.close()
 
 
 func _boons(tree: Dictionary) -> Dictionary:

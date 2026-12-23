@@ -3,7 +3,7 @@ class_name InventoryUI
 ## Tab: equipped gear (weapon parts, armour, boots), a 15-slot bag and a salvage bin.
 ##   Drag items anywhere: between bag slots, onto the matching gear slot, or into
 ##   the salvage bin. Left-click drags; right-click = quick-equip / take off; X = salvage.
-##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo; Drayton, Dec 17 2026);
+##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo, Skills; Drayton, Dec 17 2026);
 ##   under the bag a Build summary, which turns into "If equipped" while you hover a bag item.
 
 signal closed
@@ -122,7 +122,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["move", "Movement"], ["status", "Effects"], ["combo", "Combo"]]
+const TABS := [["stats", "Stats"], ["move", "Moves"], ["status", "Effects"], ["combo", "Combo"], ["skill", "Skills"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
@@ -233,8 +233,12 @@ func _show_sheet() -> void:
 		"move": bb = _moves_bb()
 		"status": bb = _effects_bb()
 		"combo": bb = _combo_bb()
+		"skill": bb = _skills_bb()
 	ScrollText.set_text(_tip, bb)
 
+
+## Tree bonuses already in a number on the Stats or Moves tab.
+const SHOWN_STATS := ["damage", "speed", "reach", "crit", "crit_mult", "max_health", "move", "heal_on_kill", "stam_max", "stam_regen"]
 
 ## Plain numbers, grouped.
 func _stats_bb() -> String:
@@ -257,6 +261,41 @@ func _stats_bb() -> String:
 		for r in g[1]:
 			t += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % r
 		out.append(t + "[/table]")
+	# what the tree's nodes give that has no number above (Drayton, Dec 23 2026: plain node bonuses belong here)
+	var rest: Array[String] = []
+	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
+	for k: String in sums:
+		if not k in SHOWN_STATS:
+			rest.append(Game.tree.stat_text(k, sums[k]))
+	if not rest.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(rest))
+	return "\n".join(out)
+
+
+## Learned skills that do something of their own (Drayton, Dec 23 2026: "only the major effects"), Fusions first, then
+## keystones and Wildcards, then notables. Nodes that only add to a number are on the Stats tab.
+func _skills_bb() -> String:
+	var rows: Array = []                 # [order, name, text, region, note]
+	var t := Game.tree
+	for id: String in Game.skills if t else {}:
+		var n: Dictionary = t.nodes[id]
+		if n.perk != "":
+			rows.append([["fusion", "key", "wild", "notable"].find(n.kind), n.name, n.desc, n.region, t.needs_text(id)])
+	if t and (Game.sandbox or Game.dev_run):
+		for perk: String in Game.dev_perks:                        # F1 > Skills
+			var s: Array = t.skill_of(perk)
+			if not s.is_empty() and not Game.perks.has(perk):
+				rows.append([4, s[0], s[1], s[2], "test"])
+	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
+	if rows.is_empty():
+		out.append("[color=#a8a2b4]None yet. Notables, keystones, Wildcards and Fusions you learn on the skill tree show here.[/color]")
+	for order in 5:
+		for r: Array in rows:
+			if r[0] == order:
+				var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
+				out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
+				out.append("[color=#a8a2b4]%s[/color]" % r[2])
 	return "\n".join(out)
 
 
