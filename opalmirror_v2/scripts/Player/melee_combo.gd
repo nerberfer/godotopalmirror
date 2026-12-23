@@ -668,6 +668,10 @@ func ring_state() -> Dictionary:
 		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true, "kept": _spell_swing_queued}   # drawn in Arcane Bolt violet
 	if not_yet > 0.0:
 		return {"mode": "not_yet"}
+	if _cued_for > 0.0 and phase == "":
+		if _cue_left > 0.0:
+			return {"mode": "approach", "k": clampf(1.0 - _cue_left / APPROACH, 0.0, 1.0)}
+		return {"mode": "glow", "k": clampf(1.0 + _cue_left / maxf(_cue_window, 0.01), 0.0, 1.0)}
 	if armed:
 		if _kept > 0.0:
 			return {"mode": "armed", "k": 1.0, "kept": true}
@@ -1016,6 +1020,17 @@ var not_yet := 0.0
 ## s in which clicks do nothing (its tongue has only just hit you). Taking back a swing that had begun would keep its link in the
 ## combo: mashing then ran the count past 100.
 var deaf := 0.0
+
+
+## Your ring closes on a moment that isn't your swing's: the tongue has you, and in `left` s is the time to click (AbGulp; called every
+## frame). Below 0 it glows, for `window` s.
+var _cue_left := 0.0
+var _cue_window := 0.0
+var _cued_for := 0.0
+func ring_cue(left: float, window: float) -> void:
+	_cue_left = left
+	_cue_window = window
+	_cued_for = 0.05
 
 
 ## The Gulping Mossback's jaws shut on you (AbGulp): the combo is over, whatever was primed.
@@ -1444,6 +1459,7 @@ func _physics_process(delta: float) -> void:
 	_kept = maxf(_kept - delta, 0.0)
 	not_yet = maxf(not_yet - delta, 0.0)
 	deaf = maxf(deaf - delta, 0.0)
+	_cued_for = maxf(_cued_for - delta, 0.0)
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:
 		_guard_wait -= delta

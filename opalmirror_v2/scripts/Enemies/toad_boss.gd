@@ -6,9 +6,9 @@ class_name ToadBoss
 ##
 ##   DODGES   a run of attacks, each answered by one move: tongue lash (slide or duck under), claw swipe (jump), leaping bite (dash
 ##            out of its path). It is never Exposed in them.
-##   GULP     then it grabs you with its tongue, which nothing avoids, holds you and drags you slowly (AbGulp). When it really pulls it is Exposed:
-##            swing then and you smash its jaws open, and it lies stunned, Exposed. Swing too early or not at all and it chews
-##            you and spits you across the pit, and the fight goes on.
+##   GULP     then it hops back, stares, and snaps you in on its tongue, which nothing avoids (AbGulp). Swing as your ring closes and you
+##            wedge its jaws; two more hits on the beat tear them open, and it lies stunned, Exposed. Swing too early or not at all and
+##            it chews you; miss a beat in its jaws and it spits you across the pit.
 ## Every gulp you win makes the next run longer (DODGES). Below half its health the runs are longer again, the lash can whip back, and
 ## the gulp comes twice (AbGulp.twice).
 ## Plain hits do their full damage at any time (Drayton, of the Elder Burrower: "i just don't want the player's ability to damage the

@@ -5,7 +5,8 @@ extends SceneTree
 ## BOT_MISS=0.2: it fluffs that share of its dodges. BOT_GULP=0.7: the share of gulps it times right (else too early, or not at all).
 ## BOT_TIME: s before it gives up (default 200). BOT_SEED. BOT_HP: the boss's health. BOT_KEEP=1: the player's health is refilled.
 ## BOT_WEAPON=mace: a weapon to use. BOT_CLASS. BOT_LAZY=1: it only hits when the boss lies open.
-## BOT_REACT: s from the pull to its click (0.25).
+## BOT_REACT: how late it clicks on the ring, s (0).
+## BOT_PRY=mash or none: what it does in the jaws instead of keeping its combo.
 ## BOT_HITS=1: prints every hit it lands.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
@@ -35,6 +36,7 @@ var _plan := 0                 # this gulp: 0 right, 1 too early, 2 not at all
 var _swung := false
 var _had := [0, 0]               # the combo when it grabbed you: links, and hits as shown
 var _smashes := 0
+var _wedges := 0
 var _won := 0
 var _lost := 0
 var _caught := 0.0
@@ -150,6 +152,11 @@ func _watch() -> void:
 			var now := [int(_p.melee.streak), int(_p.melee._string_hits)]
 			var kept: bool = now[0] > _had[0] and now[1] > _had[1]
 			_log("   smashed it: combo %s -> %s %s" % [_had, now, "KEPT" if kept else "BROKEN"])
+		if g.hits != _wedges and g.hits > 0:
+			_log("   wedge %d at %.2f m, combo %d" % [g.hits, _e.distance_to_player(), _p.melee.streak])
+		_wedges = g.hits
+		if g.phase == g.Phase.SPAT and g._t < 0.02:
+			_log("   spat out after %d, %.2f s" % [g.hits, g._due])
 		_smashes = g.smashes
 	else:
 		_smashes = 0
@@ -177,7 +184,7 @@ func _play() -> void:
 		var head = _p.get_node("Head")
 		head.global_rotation.y = lerp_angle(head.global_rotation.y, atan2(-to.x, -to.z), 0.2)
 		_p.camera.rotation.x = lerpf(_p.camera.rotation.x, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.7, 0.5), 0.2)
-	if nm == "Gulp" and st.phase in [st.Phase.DART, st.Phase.HELD, st.Phase.REEL]:
+	if nm == "Gulp" and st.phase in [st.Phase.STARE, st.Phase.DART, st.Phase.REEL]:
 		_gulp(m, st)
 		return
 	_swung = false
@@ -214,10 +221,14 @@ func _play() -> void:
 		due = 99.0                                              # (that one has gone by)
 	# close in and hit
 	var edge: float = dist - _e.body_radius
-	if edge > 1.7 and due > 0.6 and not (nm == "Gulp" and st.phase in [st.Phase.WIND, st.Phase.AGAIN]):
+	if edge > 1.7 and due > 0.6 and not (nm == "Gulp" and st.phase in [st.Phase.HOP, st.Phase.AGAIN]):
 		_press("forward", 0.05)
 	elif edge < 0.7 and due > 0.6:
 		_press("back", 0.05)
+	if nm == "Gulp" and st.phase == st.Phase.PRY and OS.get_environment("BOT_PRY") != "":
+		if OS.get_environment("BOT_PRY") == "mash" and Engine.get_process_frames() % 8 == 0:
+			m.press()
+		return                                                  # (none: it stands there)
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
 		_step = int(m.step_i)
 		_pressed = false
@@ -234,13 +245,15 @@ func _play() -> void:
 
 
 func _gulp(m, st) -> void:
-	if st.phase == st.Phase.DART:
+	if st.phase == st.Phase.STARE and st._t < 0.03:
+		_swung = false
 		_plan = 0 if randf() < _env("BOT_GULP", 1.0) else 1 + randi() % 2
-		_caught = _t
 		return
+	if st.phase == st.Phase.DART:
+		_caught = _t
 	if _swung or _plan == 2:
 		return
-	if (_plan == 0 and st._open and st._t > _env("BOT_REACT", 0.25)) or (_plan == 1 and st.phase == st.Phase.HELD and st._t > 0.8):
+	if (_plan == 0 and st.phase == st.Phase.REEL and st._t > st.ON_BEAT + _env("BOT_REACT", 0.0)) or (_plan == 1 and st.phase == st.Phase.STARE and st._t > st._wait - 0.1):
 		_swung = true
 		_log("   swings at %.2f m, %.2f s after it caught me, exposed %s, reach %.2f, %.1f m/s" % [_e.distance_to_player(), _t - _caught, st._open, st._reach, st._speed])
 		m.press()

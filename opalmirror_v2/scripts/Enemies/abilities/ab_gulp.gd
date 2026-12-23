@@ -1,80 +1,88 @@
 extends EnemyAbility
 class_name AbGulp
-## GULPING MOSSBACK - the gulp (Dec 22 2026). Drayton: "the gulp tongue should just dart straight at you and be unavoidable"; "it should
-## just show exposed on the tongue pull"; of the version where any swing in the pull won, "the gulp just feels like a guaranteed lockout for
-## it. how can we make it more timing skill dependent ... maybe the first tongue hit also knocks you back and holds you still, then the tugs
-## start and the player has to time the swing? too early and the toad pulls you in and bites?".
-##   WIND    flat on the floor, square to you, jaws opening
-##   HELD    the tongue hits you, whatever you were doing, knocks you back to arm's length of it and holds you there (no damage: being
-##           grabbed is not being hit). It leans back and drags you in slowly, for a time you can't count. (It tugged first; Drayton:
-##           "the tongue pulling in increments looks a little odd".) Your ring goes faint: not yet.
-##   REEL    the real pull, and with it, it is Exposed: that is the moment to swing. A swing begun within WINDOW lands, whatever the weapon:
-##           the pull and the bite are fitted to yours. A swing begun in HELD is too early: it yanks you in there and then, not Exposed,
-##           and bites.
-##   CHOMP   nothing hit it: the jaws shut. Chewed, then spat across the pit. A perfect block holds them open and counts as the hit
-##           (Guardian).
-##   SMASHED one hit while it is Exposed, a swing or a spell into the open mouth: jaws torn open. `twice`: it grabs you again
-##           at once, with less time; else (or after both) it lies with its tongue out, Exposed.
-## Your combo waits through all of it, and a hit in time carries it on (Drayton: "i also worry that this could interrupt a combo"; "i just
-## want to be sure a successfully timed hit maintains it"). A bite ends it ("make a bit end the combo").
-## A pillar between you takes the tongue instead, and it tries again.
+## GULPING MOSSBACK - the gulp (Drayton, Dec 22 2026: "the gulp tongue should just dart straight at you and be unavoidable"; "i do like
+## the idea of the tongue getting you and requiring a timing element but i feel like the pause is not very frog like"; "the stun should
+## be more complicated than one timed swing"). A frog waits before it strikes, never after.
+##   HOP     it leaps back out of your reach
+##   STARE   dead still and silent, for a time you can't count, or till you come near: then the tongue. Your ring is faint: not yet.
+##   DART    the tongue takes you, whatever you were doing (no damage: being grabbed is not being hit)
+##   REEL    and yanks you in at once. Your combo ring closes on the moment to click: it turns Exposed just before. A swing then lands as
+##           you reach its mouth, whatever the weapon: the pull and the bite are fitted to yours. One begun sooner is too early: not
+##           Exposed, and bitten.
+##   CHOMP   nothing hit it: the jaws shut. Chewed, then spat across the pit, and your combo is over. A perfect block holds them open and
+##           counts as the hit (Guardian).
+##   PRY     that hit has only wedged them open. It holds you there and swallows: NEED hits in all, each on the beat of your combo, and
+##           each knocks them wide again. Miss a beat and it spits you out (SPAT): no damage, no stun.
+##   SMASHED the last one tears them open. `twice`: it hops back and grabs you again, with less time; else (or after both) it lies with its
+##           tongue out, Exposed.
+## Your combo waits through all of it, and a hit in time carries it on (Drayton: "i just want to be sure a successfully timed hit
+## maintains it"). A bite ends it ("make a bit end the combo").
+## A pillar between you takes the tongue: it lets go and tries again.
 
 signal over(smashed: bool, missed: bool)
 
-const CUE := preload("res://audio/sfx/enemy/mossback_gulp.wav")
-const CUE_AGAIN := preload("res://audio/sfx/enemy/mossback_regulp.wav")
+enum Phase { HOP, STARE, DART, REEL, CHOMP, SMASHED, AGAIN, GAGGED, RECOVER, MISS, PRY, SPAT }
+
 const PULL := preload("res://audio/sfx/enemy/mossback_reel.wav")
-const STRAIN := preload("res://audio/sfx/enemy/mossback_strain.wav")
-
-enum Phase { WIND, DART, HELD, REEL, CHOMP, SMASHED, AGAIN, GAGGED, RECOVER, MISS }
-
-## The second gulp follows the first (ToadBoss: below half its health).
-var twice := false
-
-const AGAIN_AT := 0.6            # the regulp clip: the tongue leaves
-const DART_TIME := 0.13
-const HELD_AT := 8.0             # m from its middle that you are knocked back to and held (less with a very quick swing)
-const KNOCK := 0.4               # s it takes, easing out
-const DEAF := 0.4                # s after the tongue hits in which a click does nothing: you were still fighting
-const HOLD := [0.55, 1.45]       # s it then drags you slowly before the pull, at random...
-const HOLD_AGAIN := [0.45, 1.05]
-const DRAG := 0.9                # ...at this many m/s
-const TAUT := 45.0               # m/s2: no change of speed on the tongue is a jolt
-const BITE := 1.95               # m from its middle to yours: in its jaws
-const PULL_V := [5.0, 11.0]      # m/s: as fast as brings you within reach when a swing begun with the pull lands
-const EARLY_V := 13.0            # ...if you swung too early
-const WINDOW := 0.42             # s from the pull (it turns Exposed) to click, before the jaws shut
+const PULL_TAIL := 0.9           # the end of its sound, where it is at its top
+const LEAVE := 0.3               # the hop_back clip: it leaves the floor...
+const LANDS := 0.72              # ...and comes down
+const HOP_LEN := 1.0
+const FAR := 7.5                 # m from you that it hops to
+const NARROW := 1.6              # m it keeps from a wall
+const STARE := [0.35, 1.2]       # s, at random...
+const STARE_AGAIN := [0.25, 0.7]
+const NEAR := 1.2                # ...or till you are this close to being able to hit it (but STARE_MIN at least)
+const STARE_MIN := 0.25
+const DART_TIME := 0.08
+const ON_BEAT := 0.32            # s after the grab that your ring closes
+const OPEN := 0.2                # ...and that it turns Exposed: a click from here on counts
+const WINDOW := 0.42             # s from then to click, before the jaws shut
 const WINDOW_AGAIN := 0.36
+const TAUT := 160.0              # m/s2 the pull starts with
+const BITE := 1.95               # m from its middle to yours: in its jaws
+const PULL_V := [9.0, 14.0]      # m/s: a snap, and faster if you would not be within reach when a swing on the beat lands
+const EARLY_V := 15.0            # ...if you swung too early
+const NEED := 3                  # hits to tear its jaws open
+const SLACK := 0.3               # s past your next hit on the beat that they shut
+const ONE_HIT := 0.15            # s in which more damage is still the same hit
 const OPEN_FOR := 3.0            # s it would stay Exposed (the jaws shut or are smashed long before)
 const GRACE := 0.16              # s the jaws wait for a swing that is already on its way
 const STUCK := 0.8               # s without coming closer: something is in the way, it lets go
 const SHUT := 0.1                # the chomp clip: the jaws meet
 const SPIT := 1.0
 const CHOMP_LEN := 1.6
+const SPAT_AT := 0.16            # the spit_out clip
+const SPAT_LEN := 0.85
 const SPIT_V := 17.0
+const AGAIN_AT := 0.45           # s it reels from the first smash before it hops back
 const DOWN := 3.6                # s it lies open after one smash
 const DOWN_TWICE := 6.0          # ...after two
 const SMASH_LEN := 0.95
 const RECOVER_LEN := 1.0
 const SPIT_COL := Color(0.62, 0.72, 0.3)
 
-var phase := Phase.WIND
+var twice := false
+var phase := Phase.HOP
 var smashes := 0
+var hits := 0                    # on its jaws, this grab
 var _t := 0.0
 var _dir := Vector3.FORWARD
-var _pull_at := 1.0              # s after the grab that it really pulls
+var _hop := Vector3.ZERO         # m/s of the leap
+var _wait := 1.0                 # s it stares
 var _v := 0.0                    # m/s it draws you in at now
-var _early := false              # you swung before the pull
-var _forgiven := false           # this swing began within DEAF
+var _early := false              # you swung too soon
+var _old := false                # the swing you are in began before it could be too soon
 var _speed := 4.0
-var _far := 8.0                  # m from its middle that it holds you at
 var _reach := 3.0                # m from its middle at which your weapon lands
 var _open := false               # Exposed: a swing begun now lands
-var _bite_at := 1.0              # s after the pull that the jaws shut
+var _bite_at := 1.0              # s after the grab that the jaws shut
 var _late := 0.0                 # s past the bite, waiting for your swing
 var _best := 99.0
 var _stuck := 0.0
 var _struck := false
+var _due := 1.0                  # PRY: s after the last hit that the jaws shut
+var _links := 0                  # your combo at the last hit: the next one goes on with it, or it was off the beat
 var _tip := Vector3.ZERO
 var _spat := false
 var _down := 0.0
@@ -84,7 +92,7 @@ var _shake := 0.0
 
 func _init() -> void:
 	committed = true
-	windup = WIND_STD
+	windup = LANDS
 	cooldown = 0.0
 	max_range = 40.0
 	damage_mult = 1.7
@@ -99,14 +107,13 @@ func _ready() -> void:
 func enter():
 	smashes = 0
 	_struck = false
-	_go(Phase.WIND, "gulp")
-	enemy.telegraph(windup)
+	enemy.telegraph(LEAVE)
 	enemy.strike_in = 99.0                   # nothing to dodge
-	play_cue(CUE, 0.0)
 	_tongue = ToadTongue.new()
 	_tongue.thick = 1.7
 	enemy.add_child(_tongue)
 	_aim()
+	_hop_back()
 
 
 func _go(p: Phase, anim: String = "") -> void:
@@ -132,27 +139,40 @@ func _chest() -> Vector3:
 
 func process(delta: float):
 	_t += delta
-	if not enemy.player_alive() and phase in [Phase.WIND, Phase.DART, Phase.HELD, Phase.REEL, Phase.AGAIN]:
+	if not enemy.player_alive() and phase in [Phase.HOP, Phase.STARE, Phase.DART, Phase.REEL, Phase.PRY, Phase.AGAIN]:
 		over.emit(false, true)
 		finish()
 		return
 	match phase:
-		Phase.WIND:
+		Phase.HOP:
 			_aim()
-			hold_combo(enemy)
-			if _t >= windup:
-				_dart()
+			if _t >= LEAVE:
+				hold_combo(enemy)
+				if _t - delta < LEAVE:
+					Sfx.play_at("mossback_fling", enemy.center(), 0.0, 1.1)
+					FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 1.6)
+			if _t >= LANDS and _t - delta < LANDS:
+				Sfx.play_at("mossback_land", enemy.floor_point(), -2.0)
+				FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 2.0)
+				enemy.player.add_shake(0.25)
+			if _t >= HOP_LEN:
+				_old = enemy.player.melee.phase in ["wind", "charge", "active"]
+				var s: Array = STARE_AGAIN if smashes > 0 else STARE
+				_wait = randf_range(s[0], s[1])
+				_go(Phase.STARE, "stare")
+		Phase.STARE:
+			_stare_step()
 		Phase.DART:
 			var u := clampf(_t / DART_TIME, 0.0, 1.0)
 			_aim()
-			enemy.player.melee.spare_whiff = 0.25
+			_keep_ring()
 			_tongue.stretch(mouth(), mouth().lerp(_chest(), u))
 			if u >= 1.0:
 				_catch()
-		Phase.HELD:
-			_held_step()
 		Phase.REEL:
 			_reel_step(delta)
+		Phase.PRY:
+			_pry_step()
 		Phase.CHOMP:
 			_chomp_step(delta)
 		Phase.SMASHED:
@@ -163,10 +183,9 @@ func process(delta: float):
 		Phase.AGAIN:
 			_aim()
 			_tongue.stretch(mouth(), mouth() + _dir * 1.4 * maxf(1.0 - _t / 0.3, 0.0), 1.0)
-			enemy.player.melee.keep_counter()
-			enemy.player.melee.keep_primed()
+			hold_combo(enemy)
 			if _t >= AGAIN_AT:
-				_dart()
+				_hop_back()
 		Phase.GAGGED:
 			_hang(1.0)
 			if _t >= _down - SMASH_LEN:
@@ -182,6 +201,13 @@ func process(delta: float):
 			_tongue.stretch(mouth(), mouth().lerp(_tip, clampf(1.0 - _t / 0.4, 0.0, 1.0)), 1.0)
 			if _t >= 0.6:
 				over.emit(false, true)
+				finish()
+		Phase.SPAT:
+			_tongue.stretch(mouth(), mouth())
+			if not _spat and _t >= SPAT_AT:
+				_spit()
+			if _t >= SPAT_LEN:
+				over.emit(false, false)
 				finish()
 
 
@@ -199,26 +225,71 @@ static func hold_combo(enemy: Enemy) -> void:
 
 func physics_process(delta: float):
 	match phase:
-		Phase.HELD:
-			enemy.stop()
-			if _t < KNOCK:
-				_v = clampf((enemy.distance_to_player() - _far) * 11.0, -26.0, 26.0)
+		Phase.HOP:
+			if _t >= LEAVE and _t < LANDS:
+				enemy.move(_hop.normalized(), _hop.length())
 			else:
-				_v = move_toward(_v, DRAG, TAUT * delta)
-			enemy.player.reel(-_dir * _v)
+				enemy.stop()
 		Phase.REEL:
 			enemy.stop()
 			_v = move_toward(_v, _speed, TAUT * delta)
 			enemy.player.reel(-_dir * _v if enemy.distance_to_player() > BITE else Vector3.ZERO)
+		Phase.PRY:
+			enemy.stop()
+			enemy.player.reel(_to_jaws() * 8.0)
 		Phase.CHOMP:
 			enemy.stop()
 			if _t < SPIT and enemy.player_alive():
 				# held between its teeth, tossed from side to side
-				var side := _dir.cross(Vector3.UP) * sin(_t * 13.0) * 1.1
-				var off := enemy.global_position + _dir * BITE - enemy.player.global_position
-				enemy.player.reel(Vector3(off.x, 0.0, off.z) * 6.0 + side)
+				enemy.player.reel(_to_jaws() * 6.0 + _dir.cross(Vector3.UP) * sin(_t * 13.0) * 1.1)
 		_:
 			enemy.stop()
+
+
+func _to_jaws() -> Vector3:
+	var off := enemy.global_position + _dir * BITE - enemy.player.global_position
+	return Vector3(off.x, 0.0, off.z)
+
+
+# ---------------------------------------------------------------- the hop, the stare
+
+## Away from you, or as near it as there is room for.
+func _hop_back() -> void:
+	_go(Phase.HOP, "hop_back")
+	enemy.close_weak()
+	var want := maxf(FAR - enemy.distance_to_player(), 0.0)
+	var space := enemy.get_world_3d().direct_space_state
+	var from := enemy.center()
+	var best := -1.0
+	for a: float in [0.0, 25.0, -25.0, 50.0, -50.0, 75.0, -75.0]:
+		var d := (-_dir).rotated(Vector3.UP, deg_to_rad(a))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * (want + NARROW + enemy.body_radius), 1))
+		var room := want if hit.is_empty() else clampf(from.distance_to(hit.position) - NARROW - enemy.body_radius, 0.0, want)
+		if room > best + 0.5:
+			best = room
+			_hop = d * room / (LANDS - LEAVE)
+
+
+func _stare_step() -> void:
+	_aim()
+	enemy.strike_in = 99.0
+	_keep_ring()
+	if _t >= _wait or (_t >= STARE_MIN and enemy.distance_to_player() < float(Game.stats.reach) * 0.95 + enemy.body_radius + NEAR):
+		_dart()
+
+
+## Your combo waits for the tongue. A swing at the air it left is free; one begun since it landed isn't.
+func _keep_ring() -> void:
+	var melee := enemy.player.melee
+	if not melee.phase in ["wind", "charge", "active"]:
+		_old = false
+	if _old:
+		melee.spare_whiff = 0.1
+	if melee.streak > 0 and not melee.armed and melee.phase in ["", "follow", "hold", "ret"]:
+		melee.carry_counter()
+	melee.keep_counter()
+	melee.keep_primed()
+	melee.not_yet = 0.1
 
 
 # ---------------------------------------------------------------- the tongue
@@ -233,92 +304,65 @@ func _dart() -> void:
 		Sfx.play_at("toad_tongue", _tip)
 		_go(Phase.MISS, "recover")
 		return
-	_go(Phase.DART)
+	_go(Phase.DART, "snap")
 
 
 func _catch() -> void:
 	var p := enemy.player
 	var melee := p.melee
-	if melee.streak > 0 or melee.phase != "":
+	_early = melee.phase in ["wind", "charge"] and not _old
+	if not _early and (melee.streak > 0 or melee.phase != ""):
 		melee.carry_counter()                    # the string holds on till it has something to hit again
 	_reach = float(Game.stats.reach) * 0.95 + enemy.body_radius
-	_far = clampf(_reach + 0.9 * PULL_V[1] * melee.fresh_hit_in(), 5.0, HELD_AT)
 	_open = false
-	_early = false
-	_forgiven = false
 	_struck = false
+	hits = 0
 	_v = 0.0
-	var hold: Array = HOLD_AGAIN if smashes > 0 else HOLD
-	melee.deaf = DEAF
-	_pull_at = KNOCK + randf_range(hold[0], hold[1])
-	_go(Phase.HELD, "gulp_hold")
-	p.reel(Vector3.ZERO)
-	p.add_shake(0.6)
-	Sfx.play_at("mossback_caught", p.global_position, 1.0)
-	play_cue(STRAIN, 0.0)
-	FX.burst(enemy.get_parent(), _chest(), ToadTongue.TIP, 14, 3.0)
-
-
-## Held at the end of its tongue.
-func _held_step() -> void:
-	var p := enemy.player
-	var melee := p.melee
-	_aim()
-	enemy.strike_in = 99.0
-	_tongue.stretch(mouth(), _chest(), 0.25 * (1.0 - smoothstep(0.0, KNOCK, _t)))
-	if not melee.phase in ["wind", "charge", "active"]:
-		_forgiven = false
-	elif _t <= DEAF or (_forgiven and melee.phase == "active"):
-		_forgiven = true                         # one begun before it could know plays out in the air
-		melee.carry_counter()
-	else:
-		_early = true
-		_pull()
-		return
-	melee.spare_whiff = 0.1
-	melee.keep_counter()
-	melee.keep_primed()
-	melee.not_yet = 0.1
-	if _t >= _pull_at:
-		_pull()
-
-
-## The real pull: Exposed, unless you swung too early.
-func _pull() -> void:
-	var swing := enemy.player.melee.fresh_hit_in()
-	var d := enemy.distance_to_player()
-	_speed = EARLY_V if _early else clampf((d - _reach) / maxf(swing, 0.05) * 1.1, PULL_V[0], PULL_V[1])
-	_bite_at = 0.0 if _early else swing + (WINDOW_AGAIN if smashes > 0 else WINDOW)
+	var swing := melee.fresh_hit_in()
+	_speed = clampf((enemy.distance_to_player() - _reach) / (ON_BEAT + swing) * 1.15, PULL_V[0], PULL_V[1])
+	_bite_at = OPEN + swing + (WINDOW_AGAIN if smashes > 0 else WINDOW)
+	if _early:
+		_too_early()
 	_late = 0.0
 	_best = 99.0
 	_stuck = 0.0
-	stop_cue()
 	_go(Phase.REEL, "gulp_pull")
-	enemy.player.add_shake(0.5)
-	Sfx.play_at("mossback_dart", mouth(), 0.0, 0.8)
-	if _early:
-		return
-	_open = true
-	enemy.expose(OPEN_FOR, true)
-	Sfx.play_at("mossback_ripe", mouth(), 2.0)
-	play_cue(PULL, 0.0, PULL.get_length() - PULL_TAIL)
+	p.reel(Vector3.ZERO)
+	p.add_shake(0.6)
+	Sfx.play_at("mossback_caught", p.global_position, 1.0)
+	FX.burst(enemy.get_parent(), _chest(), ToadTongue.TIP, 14, 3.0)
 
 
-## The end of the reel's sound, where it is at its top.
-const PULL_TAIL := 0.9
+func _too_early() -> void:
+	_early = true
+	_speed = EARLY_V
+	_bite_at = 0.0
 
 
 func _reel_step(delta: float) -> void:
 	var p := enemy.player
+	var melee := p.melee
 	enemy.strike_in = 99.0
-	p.melee.keep_counter()
-	p.melee.keep_primed()
-	if _early:
-		p.melee.spare_whiff = 0.3
+	melee.keep_counter()
+	melee.keep_primed()
 	_tongue.stretch(mouth(), _chest(), 0.0)
 	if _struck:
-		_smash()
+		_wedge()
 		return
+	if not _open and not _early:
+		if not melee.phase in ["wind", "charge", "active"]:
+			_old = false
+		elif not _old and melee.phase != "active":
+			_too_early()
+	if _early:
+		melee.spare_whiff = 0.3
+	else:
+		melee.ring_cue(ON_BEAT - _t, _bite_at - melee.fresh_hit_in() - ON_BEAT)
+		if not _open and _t >= OPEN:
+			_open = true
+			enemy.expose(OPEN_FOR, true)
+			Sfx.play_at("mossback_ripe", mouth(), 2.0)
+			play_cue(PULL, 0.0, PULL.get_length() - PULL_TAIL)
 	var d := enemy.distance_to_player()
 	if d < _best - 0.02:
 		_best = d
@@ -327,7 +371,7 @@ func _reel_step(delta: float) -> void:
 		_stuck += delta
 	if d <= BITE + 0.05 or (_stuck > STUCK and d < _reach):
 		# the swing that is already falling counts
-		var swinging := not _early and p.melee.phase in ["wind", "active", "charge"]
+		var swinging := not _early and melee.phase in ["wind", "active", "charge"]
 		if _t > _bite_at + (GRACE if swinging else 0.0):
 			enemy.close_weak()
 			_go(Phase.CHOMP, "chomp")
@@ -342,11 +386,73 @@ func _reel_step(delta: float) -> void:
 
 ## Any blow while it is Exposed. (Before that it is a blow like any other.)
 func _on_hurt(attack: Attack) -> void:
-	if phase == Phase.REEL and not attack.status_tick and _open and enemy.state_machine.current_state == self:
+	if attack.status_tick or enemy.state_machine.current_state != self:
+		return
+	if (phase == Phase.REEL and _open) or (phase == Phase.PRY and _t > ONE_HIT):
 		_struck = true
 
 
 # ---------------------------------------------------------------- the jaws
+
+## A hit on its jaws: wide open again, till your next one is due. The last tears them.
+func _wedge(blocked := false) -> void:
+	hits += 1
+	if hits >= NEED:
+		_smash()
+		return
+	_struck = false
+	var p := enemy.player
+	var melee := p.melee
+	_links = melee.streak
+	if blocked:
+		_due = OPEN + melee.fresh_hit_in() + WINDOW         # your shield did it: a fresh swing
+		melee.carry_counter()
+	else:
+		_due = melee.next_hit_in() + SLACK
+		if melee.finished_loop():
+			_due += OPEN                                  # a fresh swing after a loop's last strike
+			melee.carry_counter()
+	_go(Phase.PRY, "pried")
+	enemy.expose(OPEN_FOR, true)
+	p.add_shake(0.35 + 0.1 * hits)
+	Sfx.play_at("mossback_smash", mouth(), -2.0 + hits, 1.25 - 0.12 * hits)
+	FX.burst(enemy.get_parent(), mouth(), Enemy.EXPOSURE_GOLD, 12 + 6 * hits, 5.0, 0.14)
+	FX.debris(enemy.get_parent(), mouth(), Color(0.74, 0.66, 0.5), 4, 5.0, 0.1)
+
+
+func _pry_step() -> void:
+	var melee := enemy.player.melee
+	enemy.strike_in = 99.0
+	_tongue.stretch(mouth(), mouth())
+	if melee.armed:
+		melee.keep_counter()
+		melee.keep_primed()
+	if _struck and (melee.streak < _links or (melee.streak == 0 and melee.phase == "active")):
+		_give_up()                                   # off the beat: that one doesn't hold them
+	elif _struck:
+		_wedge()
+	elif _t >= _due + (GRACE if melee.phase == "active" else 0.0):
+		_give_up()
+
+
+func _give_up() -> void:
+	stop_cue()
+	enemy.close_weak()
+	_spat = false
+	_go(Phase.SPAT, "spit_out")
+
+
+func _spit() -> void:
+	_spat = true
+	var p := enemy.player
+	if not enemy.player_alive():
+		return
+	p.let_go()
+	p.blow_away(_way_out() * SPIT_V, 0.6, 5.0)
+	p.add_shake(0.6)
+	Sfx.play_at("mossback_spit", mouth(), 2.0)
+	FX.burst(enemy.get_parent(), mouth() + _dir * 0.6, SPIT_COL, 26, 6.0, 0.14)
+
 
 func _smash() -> void:
 	smashes += 1
@@ -361,8 +467,7 @@ func _smash() -> void:
 	FX.debris(enemy.get_parent(), mouth(), Color(0.74, 0.66, 0.5), 12, 6.0, 0.12)       # teeth
 	if twice and smashes == 1:
 		enemy.close_weak()                       # it shows again when the second pull can be hit
-		_go(Phase.AGAIN, "regulp")
-		play_cue(CUE_AGAIN, 1.0)
+		_go(Phase.AGAIN, "smashed")
 		return
 	_down = DOWN_TWICE if smashes > 1 else DOWN
 	enemy.expose(_down, true)
@@ -392,7 +497,7 @@ func _chomp_step(delta: float) -> void:
 		var blocks: int = p.melee.blocks
 		Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 0.0, [])
 		if p.melee.blocks > blocks:
-			_smash()                                 # a perfect block: the shield props its jaws open
+			_wedge(true)                             # a perfect block: the shield props its jaws open
 			return
 		p.melee.drop_combo()
 		p.add_shake(0.9)
@@ -403,12 +508,7 @@ func _chomp_step(delta: float) -> void:
 		_shake = 0.27
 		p.add_shake(0.5)                             # chewing
 	if not _spat and _t >= SPIT:
-		_spat = true
-		p.let_go()
-		p.blow_away(_way_out() * SPIT_V, 0.6, 5.0)
-		p.add_shake(0.6)
-		Sfx.play_at("mossback_spit", mouth(), 2.0)
-		FX.burst(enemy.get_parent(), mouth() + _dir * 0.6, SPIT_COL, 26, 6.0, 0.14)
+		_spit()
 	if _t >= CHOMP_LEN:
 		over.emit(false, false)
 		finish()

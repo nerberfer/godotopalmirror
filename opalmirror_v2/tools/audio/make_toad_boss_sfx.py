@@ -1,8 +1,6 @@
 """The Gulping Mossback's own sounds (the Grotto floors' Toad boss). A toad's voice (make_enemy_sfx.py: knocks from the throat ringing in its
 sac), far bigger and lower. Run: python3 make_toad_boss_sfx.py [name ...]
 
-  mossback_gulp    the gulp's wind-up (1.2 s): a long breath drawn down a wet well, and a hum under it, the one that climbs in the reel.
-  mossback_regulp  the second gulp's (0.6 s): the same, snatched.
   mossback_dart    a tongue firing dead straight (0.35 s): a deep pop and a crack.
   mossback_caught  it slaps round you (0.4 s).
   mossback_reel    the pull (4.6 s, played from where its top falls on the full light, 0.9 s before the end): swallows that quicken under a hum
@@ -13,7 +11,6 @@ sac), far bigger and lower. Run: python3 make_toad_boss_sfx.py [name ...]
   mossback_cheek   the lash's wind-up (1.2 s): a cheek filling, skin creaking tighter and higher like a balloon.
   mossback_lash    the lash (0.7 s): a lip pop and a long whip of air crossing.
   mossback_claw    the claw's wind-up (1.2 s): a low growl, and the arm coming down.
-  mossback_strain  the tongue drawn tight while it holds you (2.3 s).
   mossback_lunge   the leaping bite's wind-up (1.2 s): a growl that climbs as it squats back, and a breath drawn.
   mossback_fling   leaving the floor (0.6 s).    mossback_land   landing (0.8 s).
   mossback_hurt_0, _1, mossback_death (2.6 s: it bursts at 2.5, in the model's clip).
@@ -43,22 +40,6 @@ def _hum(f):
 
 
 HUM = 110.0
-def mossback_gulp(length=1.2, seed=201):
-    t = _time(length)
-    u = t / length
-    rng = np.random.default_rng(seed)
-    air = _norm(_band(rng.standard_normal(t.size), 0.03 + 0.16 * u ** 1.6, 0.012)) * (0.15 + 0.85 * u ** 1.4)
-    gurgle = _voice(9 + 16 * u, 88 + 50 * u, rng) * (0.55 + 0.2 * u)
-    out = 0.9 * air + gurgle + 0.5 * _norm(_hum(np.full(t.size, HUM))) * smooth(u, 0.35, 1.0)
-    for k in np.arange(0.15, length - 0.12, 0.11):
-        _put(out, k, _drip(180 + 160 * k / length, 420 + 300 * k / length, 0.07), 0.3)
-    return _ends(out, t, 0.04, 0.02)
-
-
-def mossback_regulp():
-    return mossback_gulp(0.6, 202)
-
-
 def mossback_dart(length=0.35):
     t = _time(length)
     rng = np.random.default_rng(203)
@@ -74,18 +55,6 @@ def mossback_caught(length=0.4):
     slap = _soft(rng.standard_normal(t.size), 2600) * np.exp(-t * 38)
     peel = _norm(_sac(_knocks(130 - 200 * t, rng, 0.5), 300 + 260 * t)) * np.exp(-t * 9) * 0.5
     return _ends(_norm(slap) + peel + 0.8 * _sweep(120 - 120 * t) * np.exp(-t * 18), t, 0.002)
-
-
-def mossback_strain(length=2.3):
-    """The tongue drawn tight: a wet rope creaking, higher and rougher as it goes. The pull cuts it off."""
-    t = _time(length)
-    rng = np.random.default_rng(217)
-    up = t / length
-    ticks = np.clip(np.sin(2 * np.pi * np.cumsum(9 + 17 * up) / SR), 0, 1) ** 3               # it gives in little slips
-    creak = np.tanh(2.2 * _sweep(70 + 55 * up + 5 * np.sin(2 * np.pi * 5 * t))) * (0.35 + 0.65 * ticks)
-    skin = _norm(_soft(rng.standard_normal(t.size), 1400)) * ticks
-    out = (0.8 * creak + 0.35 * skin) * (0.35 + 0.65 * up) * np.clip(t / 0.25, 0, 1)
-    return _ends(out, t, 0.01, 0.1)
 
 
 REEL, TOP = 4.6, 3.7
@@ -227,8 +196,8 @@ def mossback_death(length=3.3):
     return _ends(out, t, 0.003, 0.15)
 
 
-SOUNDS = {f.__name__: f for f in (mossback_gulp, mossback_regulp, mossback_dart, mossback_caught, mossback_reel, mossback_ripe, mossback_smash, mossback_chomp,
-                                  mossback_spit, mossback_strain, mossback_cheek, mossback_lash, mossback_claw, mossback_lunge, mossback_fling, mossback_land, mossback_death)}
+SOUNDS = {f.__name__: f for f in (mossback_dart, mossback_caught, mossback_reel, mossback_ripe, mossback_smash, mossback_chomp,
+                                  mossback_spit, mossback_cheek, mossback_lash, mossback_claw, mossback_lunge, mossback_fling, mossback_land, mossback_death)}
 SOUNDS["mossback_hurt_0"] = lambda: _hurt(215, 46, 30, 0.3)
 SOUNDS["mossback_hurt_1"] = lambda: _hurt(216, 38, 52, 0.26)
 
