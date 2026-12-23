@@ -451,6 +451,7 @@ func _process(delta: float) -> void:
 	if not _combo and _rel_k < 1.0:      # letting go of a swing that was cut short
 		_rel_k = minf(_rel_k + delta / RETURN_TIME, 1.0)
 		_track_w = _rel_w * (1.0 - _rel_k * _rel_k * (3.0 - 2.0 * _rel_k))
+	_climb_t += delta
 	_process_main(delta)
 	_process_flask(delta)
 	_update_3d()
@@ -523,6 +524,33 @@ func _update_3d() -> void:
 			var ck := sin(_cast_k * PI * 0.5)
 			_off.pose_staff((_staff.position - Vector2(30, -22) * ck + STAFF_3D) * k, ck,
 				0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006), _spell_c)
+		_off.pose_climb(climb_k(), _climb_t / maxf(_climb_len, 0.01), _climb_lip, _climb_fwd, (get_parent() as Player).camera)
+
+
+# ---------------- mantle ----------------
+var _climb_t := 9.0             # since the hand went up
+var _climb_len := 0.0           # how long the haul lasts
+var _climb_lip := Vector3.ZERO  # where on the ledge (world)
+var _climb_fwd := Vector3.FORWARD
+const CLIMB_IN := 0.07          # the hand is there at once...
+const CLIMB_OFF := 0.8          # ... holds until this far through the haul...
+const CLIMB_OUT := 0.22         # ... and comes back down
+const CLIMB_SIDE := 0.2         # m left of the way you go
+
+## The left hand goes onto the ledge (Player's mantle): its edge ahead of you, the way over it, how long, how high.
+func climb(lip: Vector3, fwd: Vector3, time: float, _rise: float) -> void:
+	_climb_t = 0.0
+	_climb_len = time
+	_climb_fwd = fwd
+	_climb_lip = lip - fwd.cross(Vector3.UP) * CLIMB_SIDE
+
+
+## How much of the arm is on the ledge (0..1).
+func climb_k() -> float:
+	var off := _climb_len * CLIMB_OFF
+	if _climb_t < off:
+		return smoothstep(0.0, CLIMB_IN, _climb_t)
+	return 1.0 - smoothstep(0.0, CLIMB_OUT, _climb_t - off)
 
 
 # ---------------- flask (Q) ----------------
@@ -564,6 +592,12 @@ func _process_flask(delta: float) -> void:
 	_shield.position += sink
 	_grapple.position += sink
 	_staff.position += sink
+	# hauling yourself up a ledge: the left hand lets go of what it holds, and the weapon is kept low out of the way
+	var ck := climb_k()
+	if ck > 0.0:
+		_rig.position += Vector2(34, 105) * ck * (0.25 if _combo else 1.0)
+		_shield.position += Vector2(-40, 190) * ck
+		_staff.position += Vector2(-60, 230) * ck
 	if not _flask.visible:
 		return
 	var screen := _screen()

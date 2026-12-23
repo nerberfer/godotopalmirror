@@ -161,7 +161,7 @@ func _physics_process(delta: float) -> bool:
 							_side = -_side
 							_kicks += 1
 					if _t > 2.5:
-						print("VAULT %-11s %d kicks, feet peaked %.2f m up (+ 0.9 mantle = %.2f; chimney ledges are 3.25-3.4)" % [_cur, _kicks, _ymax - 1.0 - _floor_y, _ymax - 1.0 - _floor_y + 0.9])
+						print("VAULT %-11s %d kicks, feet peaked %.2f m up (+ %.1f mantle = %.2f; chimney ledges are 3.4-3.6)" % [_cur, _kicks, _ymax - 1.0 - _floor_y, _p.MANTLE_REACH, _ymax - 1.0 - _floor_y + _p.MANTLE_REACH])
 						_phase = "start"
 				"blink_floor", "blink_open", "blink_wall":
 					if _t > 0.2 and _bolts == 0:

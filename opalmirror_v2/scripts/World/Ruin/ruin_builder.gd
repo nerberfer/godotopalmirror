@@ -2056,10 +2056,10 @@ const CHASM_PATH_CHANCE := 0.4                 # chasm halls with a ledge path a
 const CHASM_PATH_BOTH := 0.1                   # ... of those, the rare one with a path on both walls
 ## The jumps a chasm ledge path is built from: [kind, weight, gap (m of air), rise (m up to
 ## the next ledge)]. Sized from tools/qa/ledge_path_test.gd's envelopes, leaving each jump
-## out of reach of the simpler moves:
+## out of reach of the simpler moves (but see kick):
 ##   hop       a running jump (a breather)
-##   kick      too high for a running jump (it tops out about 2 m up with the mantle): jump,
-##             kick off the side wall near the top, mantle on
+##   kick      a long way up: a running jump and a full mantle, or a kick off the side wall near the
+##             top for a lower one (sized when the mantle reached 0.9 m; it is 2.1 since Dec 23 2026)
 ##   kickdash  too far and too high for a jump and a kick: jump, kick off the wall (it hands
 ##             your air dash back), air dash
 ##   dash      too far for a running jump (6 m): a dash jump, or a jump and an air dash

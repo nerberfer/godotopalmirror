@@ -41,7 +41,8 @@ class_name JumpPuzzle
 const G := 9.8
 const JUMP_VY := 4.6           # Player.JUMP_VELOCITY
 const REF_V := 6.2             # Player.RUN_SPEED: hops are measured against a plain running jump
-const MANTLE := 0.9            # Player.MANTLE_REACH
+const MANTLE := 0.9            # Player.MANTLE_REACH until Dec 23 2026 (2.1 m now): hops are still laid out for this, so every
+                               # one can be made and the tall ones take fewer kicks
 const JUMP_CLIMB := 1.94       # jump apex (1.04) + mantle: the most a plain jump climbs
 const RUN_REACH := 6.0         # measured, same height
 const DASH_REACH := 12.8       # measured: ground dash + jump
