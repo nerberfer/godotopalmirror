@@ -306,6 +306,28 @@ static func _grain(x: int, y: int) -> float:
 	return float(((x * 73856093) ^ (y * 19349663) ^ ((x * y) * 83492791)) & 255) / 255.0
 
 
+## The explored part of the sheet, in map pixels, with a little blank vellum round it.
+func _explored() -> Rect2:
+	if _seen_hi.x < 0:
+		return Rect2(Vector2.ZERO, Vector2.ONE)
+	var lo := (Vector2(_seen_lo) - Vector2(5, 5)).max(Vector2.ZERO)
+	var hi := (Vector2(_seen_hi) + Vector2(6, 6)).min(Vector2(_w, _h))
+	return Rect2(lo, (hi - lo).max(Vector2.ONE))
+
+
+## The full map's scale: a whole number up to 3 when it fits, below 1 when a big explored floor
+## would otherwise run off screen.
+func _full_scale(span: Vector2) -> float:
+	var fit := minf((size.x - 40.0) / span.x, (size.y - 70.0) / span.y)      # (clear of the floor bar and the XP bar)
+	return minf(floorf(fit), 3.0) if fit >= 1.0 else fit
+
+
+## Where the full map's sheet sits on screen (its iron frame is drawn just outside this).
+func _full_panel() -> Rect2:
+	var span := _explored().size * _full_scale(_explored().size)
+	return Rect2(((size - span) * 0.5).round() - Vector2(4, 4), span + Vector2(8, 8))
+
+
 func _draw() -> void:
 	if rg == null or _tex == null:
 		return
@@ -315,14 +337,12 @@ func _draw() -> void:
 	var origin: Vector2
 	var panel: Rect2
 	if big:
-		var lo := (Vector2(_seen_lo) - Vector2(5, 5)).max(Vector2.ZERO) if _seen_hi.x >= 0 else Vector2.ZERO
-		var hi := (Vector2(_seen_hi) + Vector2(6, 6)).min(Vector2(_w, _h)) if _seen_hi.x >= 0 else Vector2.ONE
-		var span := (hi - lo).max(Vector2.ONE)
-		k = clampf(floorf(minf((size.x - 40.0) / span.x, (size.y - 50.0) / span.y)), 1.0, 3.0)
-		origin = ((size - span * k) * 0.5 - lo * k).round()
-		panel = Rect2(origin + lo * k - Vector2(4, 4), span * k + Vector2(8, 8))
+		var part := _explored()
+		k = _full_scale(part.size)
+		origin = ((size - part.size * k) * 0.5 - part.position * k).round()
+		panel = _full_panel()
 		draw_rect(panel, SHEET_BG)
-		draw_texture_rect_region(_tex, Rect2(origin + lo * k, span * k), Rect2(lo, span))   # only the explored part
+		draw_texture_rect_region(_tex, Rect2(origin + part.position * k, part.size * k), part)   # only the explored part
 		_iron_frame(panel)
 	else:
 		panel = Rect2(Vector2.ZERO, size)

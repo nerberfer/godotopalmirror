@@ -6,6 +6,7 @@ Headless Godot scripts for checking the game without playing it. Run them from t
 | Script | What it does | Run |
 |---|---|---|
 | `check_all.gd` | Loads every script and scene; lists anything that fails to compile or load. Run before pushing. | `godot --headless --path . -s tools/qa/check_all.gd` |
+| `map_fit_test.gd` | The full map (M) stays on screen: seeded floors of 6-14 rooms, all revealed; the sheet, its frame and the "M to close" line must fit. `QA_SEEDS=4`; `QA_OUT` saves the tallest floor's map (needs xvfb). | `godot --headless --path . -s tools/qa/map_fit_test.gd` |
 | `font_grid_test.gd` | Checks theme font scaling at 1080p, 1823x1025, 1440p, 4K and back at 1080p. | `godot --headless --path . -s tools/qa/font_grid_test.gd` |
 | `smoke_floors.gd` | Starts a run and goes through every floor of a run (`LevelTheme.LAST_FLOOR`), one line per floor (theme, enemies, chests, and the vault: attempt it passed on (over 20 = checks relaxed), ways to skip a beat, ledges, height, beats; `QA_WHY=1` adds why attempts were rejected). Runtime errors appear in the output. `QA_CLASS=arcanist` picks the class. | `godot --headless --path . -s tools/qa/smoke_floors.gd` |
 | `spawn_test.gd` | Where enemies start on seeded floors: no walker on a great hall's walkways, nobody by a chasm's edge or (walkers) across a broken bridge, none sealed under a nave's mezzanine, every walker able to walk to a doorway, no room overfull. `QA_FLOORS="1,2"`, `QA_SEEDS=4`, `QA_FROM=100`. | `godot --headless --path . --fixed-fps 60 -s tools/qa/spawn_test.gd` |
