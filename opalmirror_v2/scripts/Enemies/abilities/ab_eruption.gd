@@ -42,7 +42,10 @@ func _spawn() -> void:
 	var spots: Array[Vector3] = [feet, feet + vel * 0.7]
 	var side := vel.cross(Vector3.UP).normalized() if vel.length() > 0.5 else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	spots.append(feet + side * 2.0 * (1 if randf() < 0.5 else -1))
+	var island := BossIsland.of(enemy)
 	for i in mini(spikes, spots.size()):
+		if island and (spots[i] - island.global_position).slide(Vector3.UP).length() > island.radius() - 0.5:
+			continue                              # off the edge
 		var e := ERUPTION.new()
 		enemy.get_parent().add_child(e)
 		e.setup(spots[i], spike_delay + i * stagger, enemy.attack_damage * damage_mult)

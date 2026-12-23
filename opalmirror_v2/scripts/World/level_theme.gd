@@ -71,7 +71,8 @@ const THEMES := [
 ## The run's fixed route: each environment lasts FLOORS_PER_ENV floors, in this order.
 const ROUTE := ["sandstone", "grotto", "amethyst", "crypt", "frost", "ember"]
 const FLOORS_PER_ENV := 2
-## The run ends at this floor's mirror, after its boss (Drayton, Dec 22 2026: "for now", instead of going on to
+## The run's last floor: its mirror leads to the island and the last boss (Dungeon._ready_island; Drayton, Dec 23 2026), and the
+## mirror there ends the run (Drayton, Dec 22 2026: "for now", instead of going on to
 ## the unfinished floors 7-12, which mix every enemy together). Set it back to ROUTE_FLOORS for the whole route.
 const LAST_FLOOR := 6
 const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can still start on 7-12
@@ -81,6 +82,9 @@ const ROUTE_FLOORS := 12         # every floor on the route; the dev tools can s
 ## An area can have several (Drayton, Dec 22 2026: "the 3 sandstone bosses"): a run meets one of them, drawn from the
 ## floor's seed, so a rebuilt floor keeps its boss.
 const BOSSES := {"sandstone": ["scarab_boss", "sentry_boss", "burrower_boss"], "grotto": ["toad_boss", "hydra_boss", "puffer_boss"], "amethyst": ["geodeback_boss", "opalbuster_boss"]}
+
+## The last floor's fight you on the island beyond its mirror (BossIsland), not in a pit.
+const ISLAND_BOSSES: Array = BOSSES.amethyst
 
 ## The boss at the end of floor f in environment `env` ("" if none); `pick` (the floor's seed) chooses among several.
 static func boss_for(env: String, f: int, pick: int = 0) -> String:

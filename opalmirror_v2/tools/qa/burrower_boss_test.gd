@@ -2,7 +2,7 @@ extends SceneTree
 ## Elder Burrower (burrower_boss.tscn, BurrowerBoss): every blow does its full damage. The hunt: that many leaps, GAP
 ## apart, each got off by a dash only, which costs no stamina, a pit of quicksand left by each but the last; a pit holds you and the
 ## Burrower comes for you with time to get away. After the last leap it lies on its back, Exposed, whether or not that one hit you;
-## the Scythe is slid under when high and jumped when low, and hurts anyone standing in it; each dodge marks it for half a second more on its back, and a hit on you takes none away; a slam sends
+## the Scythe is slid under when high and jumped when low, and hurts anyone standing in it; each dodge marks it for a second on its back, and a hit on you takes none away; a slam sends
 ## the round's number of waves. Keep out of its reach and it comes after you. It dies in either state.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_test.gd
 var _f := 0
@@ -173,10 +173,10 @@ func _notch_test() -> void:
 	_force("EnemyChase")
 	boss._process(0.02)
 	boss.next_round()
-	_check(is_equal_approx(boss.lie_time(), 4.0), "with no dodges it will lie there 4 s")
+	_check(is_equal_approx(boss.lie_time(), 0.0), "with no dodges it wouldn't lie there at all")
 	_dodge()
 	_dodge()
-	_check(boss.notch == 2 and _state() == "EnemyChase", "a dodge marks it and doesn't stagger it (%d)" % boss.notch)
+	_check(boss.notch == 2 and is_equal_approx(boss.lie_time(), 2.0) and _state() == "EnemyChase", "a dodge marks it and doesn't stagger it (%d)" % boss.notch)
 	p.health_component.health -= 20.0
 	boss._process(1.1)
 	_check(boss.notch == 2, "a hit on you takes no mark away")
@@ -287,6 +287,11 @@ func _hunt_test() -> void:
 	_force("EnemyChase")
 	r = _hunt(["dash", "dash", "dash", "dash", ""])
 	_check(r.hurt[4] and r.end == "Beach" and not boss.clean, "and when it hits you too, but the next round is no longer")
+	_force("EnemyChase")
+	boss.next_round()
+	_force("EnemyChase")
+	r = _hunt(["", "", "", "", ""])
+	_check(r.end == "EnemyChase", "dodge nothing and it doesn't fall (%s)" % r.end)
 	r = _hunt(["dash"], true)
 	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
 	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, true)
@@ -334,12 +339,18 @@ func _physics_process(delta: float) -> bool:
 		boss.clean = false
 		boss.next_round()
 		boss.clean = true
+		for i in 5:
+			_dodge()
 		_force("Beach")
+	if _f == 66 + int(60 * (0.75 + 2.5)):
+		_check(e.boss_marks[1] == 1.0 and e.boss_marks[2] > 0.3 and e.boss_marks[2] < 0.7 and e.boss_marks[3] == 0.0, "halfway its marks have run down to two and a half (%s)" % str(e.boss_marks))
+	if _f == 66 + int(60 * (0.75 + 5.0 - 0.2)):
+		_check(e.exposed(), "Exposed until the last mark is gone")
 	if _f == 66 + 60:
 		_check(e.exposed(), "on its back it is Exposed")
 		_check(is_equal_approx(_hit(100.0), 130.0), "and takes 1.3 times the damage")
 		_check(e.body_radius > 1.5, "the heap is what is hit")
-	if _f == 66 + int(60 * (1.3 + 4.0 + 0.3)):
+	if _f == 66 + int(60 * (0.75 + 5.0 + 0.1)):
 		_check(not e.exposed(), "it rights itself")
 	if _f > 500 and _f < 2000 and _state() == "Hunt" and _back == 0:
 		_back = _f

@@ -169,7 +169,7 @@ var sprite: Node3D
 var ap: AnimationPlayer
 var _model: Node3D
 var _clip := ""
-## clip name -> seconds into it that it starts from (AbClubs: one blow out of the rampage).
+## clip name -> seconds into it that it starts from (AbDuel: a shorter wind-up of the same blow).
 var start_at := {}
 var _game_anim := ""
 var _last_t := 0.0

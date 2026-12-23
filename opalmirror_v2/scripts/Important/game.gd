@@ -19,6 +19,7 @@ const BAG_SIZE := 15
 # ---- mode ----
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
+var island := false       # beyond the last floor's mirror, on the last boss's island (Dungeon._ready_island)
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
 var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; F1 Player tab: Music switches back to the combo beat)
@@ -275,6 +276,7 @@ func _apply_settings() -> void:
 
 func new_run() -> void:
 	floor_num = 1
+	island = false
 	floor_hurt = false
 	reforge_charges = 0
 	last_theme = -1
@@ -869,9 +871,9 @@ func force_equip(kind: String, type: String, rarity: int) -> void:
 	recalc()
 	inventory_changed.emit()
 
-## The run ends at this floor's mirror (a dev run started past it goes on to the end of the route).
+## The run ends at this floor's mirror: the island's (a dev run started past it goes on to the end of the route).
 func last_floor() -> bool:
-	return floor_num == LevelTheme.LAST_FLOOR or floor_num >= LevelTheme.ROUTE_FLOORS
+	return island or floor_num >= LevelTheme.ROUTE_FLOORS
 
 
 func next_floor() -> void:
@@ -883,10 +885,14 @@ func next_floor() -> void:
 		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
-	floor_num += 1
 	floor_hurt = false
-	if not sandbox:
-		roll_shop_floor()
+	if not sandbox and floor_num == LevelTheme.LAST_FLOOR:
+		island = true                                      # on to the last boss, still on this floor's count
+		shop_here = false
+	else:
+		floor_num += 1
+		if not sandbox:
+			roll_shop_floor()
 	_record_best()
 	get_tree().paused = false
 	get_tree().reload_current_scene()

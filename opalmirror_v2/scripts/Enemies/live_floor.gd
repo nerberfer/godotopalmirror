@@ -1,8 +1,8 @@
 class_name LiveFloor
 extends Node3D
-## The pit's floor turning to crystal under the Opalbuster boss's fists (AbLiveFloor). Cracks and small points creep out from
-## him (`front`), so you see it coming and how long you have; when they stand up (`up`) the floor hurts. Everything low in
-## the pit grows them, the climbing block too: only being off the ground helps. Looks: the Geodeback rings' own crystal.
+## The island's floor turning to crystal under the Opalbuster boss's fists (AbLiveFloor). Cracks and small points creep out from
+## him (`front`), so you see it coming and how long you have; when they stand up (`up`) the floor hurts. It
+## grows as far as there is floor: only being off the ground helps. Looks: the Geodeback rings' own crystal.
 
 const SPACING := 0.85
 const LIE := 0.1                  # how tall the points lie while it only warns
@@ -64,6 +64,7 @@ func grow(middle: Vector3, radius: float) -> void:
 	plane.size = Vector2.ONE * 2.0 * (reach + 1.0)
 	_cracks = GeodeRing._shader(GeodeRing.CRACKS)
 	_cracks.set_shader_parameter("trail", 60.0)
+	_cracks.set_shader_parameter("rim", GeodeRing.rim_of(self))
 	plane.material = _cracks
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane

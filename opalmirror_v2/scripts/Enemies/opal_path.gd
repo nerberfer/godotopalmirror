@@ -2,7 +2,7 @@ class_name OpalPath
 extends RefCounted
 ## The Opalbuster boss's way round his pillars. They come and go, so the level's navmesh doesn't know them, and feeling his way
 ## round what he bumped into made him "really easy to avoid" (Drayton, Dec 22 2026). A grid over the pit instead: closed where
-## his body doesn't fit, for good beside the pit's own stone and for as long as it stands round each pillar.
+## his body doesn't fit: for good where there is no floor, and round each pillar for as long as it stands.
 
 const CELL := 0.5
 const HALF := 16.0                    # m from the pit's middle

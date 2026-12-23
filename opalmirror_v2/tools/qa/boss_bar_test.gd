@@ -67,6 +67,10 @@ func _physics_process(_d: float) -> bool:
 		game.skill_points = 0
 		hud._close_skills()
 	var c: Array = _cases[_k]
+	if c[1] in _theme.ISLAND_BOSSES and not game.island:      # the last floor's bosses wait beyond its mirror
+		game.next_floor()
+		_t = 0
+		return false
 	if _t == 60:
 		_boss = dg._boss_enemy
 		if _boss == null:
@@ -82,7 +86,7 @@ func _physics_process(_d: float) -> bool:
 			_boss._born_t = INF
 			_boss.on_damage(load("res://scripts/Components/attack.gd").new(1.0, p, 0.0))
 			_why = String(_boss.state_machine.current_state.name)
-	if _t == 160:
+	if _t == (320 if game.island and not c[2] else 160):      # (there he lets you look round first: Dungeon.ISLAND_WAIT)
 		var up: bool = hud._boss_bar.is_visible_in_tree() and hud._boss_bar.boss == _boss and hud._boss_bar.modulate.a > 0.9
 		if not up:
 			_fails += 1

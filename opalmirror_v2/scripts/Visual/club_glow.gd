@@ -6,6 +6,7 @@ extends Node3D
 
 const HOT := Color(1.0, 0.5, 0.85)
 const WHITE := Color(1.0, 0.9, 1.0)
+const PARTS := {"R": "ClubCrystalsR", "L": "ClubCrystalsL", "B": "BackShard"}      # B: the crystals on his back, open to a dive (AbLiveFloor)
 const LIGHT := 5.0
 const RANGE := 5.5
 const TRAIL := 0.2               # s of its path that stay in the air
@@ -17,8 +18,8 @@ var _mat := StandardMaterial3D.new()
 
 
 func setup(model: EnemyModel) -> void:
-	for s: String in ["R", "L"]:
-		var n := model.part("ClubCrystals" + s)
+	for s: String in PARTS:
+		var n := model.part(PARTS[s])
 		if n == null:
 			continue
 		var over := StandardMaterial3D.new()
@@ -69,6 +70,13 @@ func charge(sides: String, time: float, swing: float) -> void:
 			d.t = -1.0
 
 
+## Where that fist is now.
+func fist(side: String, or_else: Vector3) -> Vector3:
+	if not _side.has(side) or not is_instance_valid(_side[side].node):
+		return or_else
+	return (_side[side].node as Node3D).global_transform * (_side[side].mid as Vector3)
+
+
 func off() -> void:
 	for s: String in _side:
 		_side[s].t = -1.0
@@ -88,7 +96,7 @@ func _process(delta: float) -> void:
 			want = 0.25 * clampf(u * 4.0, 0.0, 1.0) + 0.75 * clampf(u, 0.0, 1.0) ** 2      # lit at once, white hot as it lands
 			if d.t > d["for"] + d.swing:
 				d.t = -1.0
-			if d.t > d["for"] - 0.14:
+			if d.t > d["for"] - 0.14 and s != "B":
 				(d.path as Array).push_front([at, 0.0])
 		d.now = move_toward(d.now, want, delta * (6.0 if want > d.now else 3.5))
 		var k: float = d.now

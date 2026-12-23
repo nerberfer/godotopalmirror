@@ -347,6 +347,11 @@ func set_floor(n: int) -> void:
 	_floor_bar.floor_text = "F%d" % n
 	_floor_bar.refresh()
 
+## Beyond the last mirror: no floor number, no clock.
+func set_island() -> void:
+	_floor_bar.island = true
+	_floor_bar.refresh()
+
 func setup_minimap(gen: DungeonGenerator, grid: GridMap, portal: Node3D, reveal_all: bool) -> void:
 	_minimap.setup(gen, grid, portal, reveal_all)
 
@@ -939,7 +944,7 @@ func _update_style(delta: float) -> void:
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
 	sp.score = _str_score
-	sp.show_opal = not Game.sandbox                  # (the sandbox has no clear chest)
+	sp.show_opal = not (Game.sandbox or Game.island)                  # (the sandbox has no clear chest)
 	sp.opal = Game.opal_on()
 	sp.queue_redraw()
 

@@ -41,7 +41,7 @@ const ENEMY_DESC := {
 	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
 	"puffer_boss": "Grotto boss. Hardly anything hurts her until she bursts. Every attack you dodge cleanly leaves live spores on your weapon; the last strike of a combo throws them all back, and enough of them burst her and drop her, Exposed, for full damage. Carry more than fourteen, or too long, and they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
 	"toad_boss": "Grotto boss. Dodge a run of attacks: slide under the tongue when a cheek swells, jump the claw, dash out of the tongue's path when it rears up. Then it hops back, goes still, and its tongue snaps you in, whatever you do. Swing when your ring closes and it turns Exposed: too early or too late and it bites. In its jaws, land two more hits on the beat to tear them open and stun it. Miss one and it spits you out. Below half health it grabs you twice.",
-	"burrower_boss": "Sandstone boss. After each run of attacks it goes under and hunts you, leaping out from beneath you and leaving quicksand that holds you for its bite. Then it crashes down on its back, open, for longer the more of its attacks you dodged.",
+	"burrower_boss": "Sandstone boss. After each run of attacks it goes under and hunts you, leaping out from beneath you and leaving quicksand that holds you for its bite. Then it crashes down on its back, open, for a second for each attack you dodged.",
 	"hydra_boss": "Grotto boss. Three heads: jump the low sweep, slide under the high one, dash the lunge or the wall of thorns. A head that misses sticks in the floor: hit it enough and it's cut off. All three gone, the bulb opens. Near death it hides behind a hedge: jump onto the stuck neck to be thrown over.",
 	"dummy": "A Sand Sentry that never attacks and can't die. It takes knockback and pulls, then slides back to its spot. For testing hits, combos and damage.",
 	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
@@ -367,6 +367,7 @@ func _loot() -> void:
 
 ## Rebuild the sandbox (after a World choice).
 func _reload() -> void:
+	Game.island = false
 	visible = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -587,7 +588,7 @@ func _build_enemies() -> void:
 	spawn.add_child(_button("5", _spawn.bind(5)))
 	if Game.sandbox:                                 # (every sandbox floor ends in an empty boss pit)
 		_pit_btn = _button("In the boss pit", _fight_in_pit)
-		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor."))
+		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor. The last floor's bosses wait on the island beyond the mirror instead."))
 		spawn.add_child(_pit_btn)
 	spawn.add_child(_button("Kill all", _kill_all))
 	_pick_enemy(0)

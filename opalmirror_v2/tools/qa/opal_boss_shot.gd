@@ -1,9 +1,8 @@
 extends SceneTree
-## The Opalbuster boss's wind-ups as you see them: you stand still QA_DIST m from him (default 3.4), looking at QA_LOOK m up him
+## The Opalbuster boss's wind-ups as you see them: you stand still QA_DIST m from him (default 5.6, where he holds you), looking at QA_LOOK m up him
 ## (default 2.0), and every attack is shot at the same shares of its wind-up. Can each be told from the others by its shape alone?
-##   QA_OUT=dir QA_DIST=3.4 [QA_ONLY=slam,low,high,Pillars,Floor,Ring,Charge] xvfb-run -a godot --path . \
+##   QA_OUT=dir QA_DIST=5.6 [QA_ONLY=slam,plough,lunge,Floor,Ring,Charge,Break] xvfb-run -a godot --path . \
 ##       --rendering-driver opengl3 --resolution 960x540 --fixed-fps 30 -s tools/qa/opal_boss_shot.gd
-## QA_HOP=1: with the leap back that comes before the big ones in the fight. QA_ONLY's order is kept.
 ## Files: <attack>_<n>.jpg, n = the place in SHARES (1.0 = it lands).
 const SHARES := [0.25, 0.5, 0.75, 0.93, 1.02]
 var _f := 0
@@ -51,8 +50,8 @@ func _physics_process(delta: float) -> bool:
 				n.queue_free()
 		_boss = _e.get_node("Boss")
 		_e.sequences = []
-		_dist = float(_env("QA_DIST", "3.4"))
-		_list = Array(_env("QA_ONLY", "slam,low,high,Pillars,Floor,Ring,Charge").split(","))
+		_dist = float(_env("QA_DIST", "5.6"))
+		_list = Array(_env("QA_ONLY", "slam,plough,lunge,Floor,Ring,Charge,Break").split(","))
 		_wait = 0.5
 	_t += delta
 	_p.health_component.health = _p.health_component.MaxHealth
@@ -69,8 +68,6 @@ func _physics_process(delta: float) -> bool:
 		_look()
 		return false
 	_look()
-	if _e.state_machine.current_state.name == "Back":
-		_t = 0.0
 	var wind := _wind()
 	if _t >= wind * float(SHARES[_n]):
 		root.get_texture().get_image().save_jpg("%s/%d_%s_%d.jpg" % [_env("QA_OUT", "/tmp"), _i, _list[_i], _n], 0.9)
@@ -96,20 +93,18 @@ func _begin() -> void:
 	if what in ["Floor", "Ring", "Charge"]:
 		pillar.plant(_e.get_parent(), _boss.middle + Vector3(-3, 0, 5), 0.0, _e)
 	_e._seq.clear()
-	if OS.get_environment("QA_HOP") != "" and not what in ["slam", "low", "high"]:
-		_e._seq.append(what)
 	_e.global_position = _boss.middle + Vector3.UP * (_e.global_position.y - _e.floor_point().y)
 	var st = _e.state_machine.current_state
-	var club := what in ["slam", "low", "high"]
+	var blow := what in ["slam", "plough", "lunge"]
 	st.emit_signal("Transitioned", st, "EnemyChase")
 	st = _e.state_machine.current_state
-	st.emit_signal("Transitioned", st, "Clubs" if club else "Back" if OS.get_environment("QA_HOP") != "" else what)
-	if club:
+	st.emit_signal("Transitioned", st, "Duel" if blow else what)
+	if blow:
 		st = _e.state_machine.current_state
-		var plan: Array[String] = [what, "low" if what != "low" else "slam"]
+		var plan: Array[String] = [what, "slam"]
 		st.plan = plan
 		st._wind(1.2)
 
 
 func _wind() -> float:
-	return {"Floor": 1.1, "Charge": 2.0}.get(_list[_i], 1.2)
+	return {"Floor": 1.1, "Charge": 2.0, "Break": 1.5}.get(_list[_i], 1.2)

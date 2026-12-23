@@ -242,8 +242,9 @@ func _leap() -> void:
 		if enemy._shadow:
 			enemy._shadow.visible = true
 		_close_pits()
-		if not _chase:
-			(enemy.get_node("Boss") as BurrowerBoss).clean = not hit
+		var boss := enemy.get_node("Boss") as BurrowerBoss
+		if not _chase and boss.notch > 0:             # (nothing dodged since it last fell: it stays up)
+			boss.clean = not hit
 			_over_t = OVERREACH
 	else:
 		_t = gap
