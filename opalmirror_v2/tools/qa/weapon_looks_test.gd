@@ -83,6 +83,22 @@ func _process(_d: float) -> bool:
 			game.dev_looks = {st: 7}
 			game.recalc()
 			_ok(_count() > bare, "%s takes %s" % [head, st])
+	game.dev_looks = {"burn": 4, "poison": 4}
+	game.recalc()
+	var l: Node3D = p.viewmodel._w3d.looks
+	for i in 10:
+		l._process(0.05)
+	var fire: ShaderMaterial = l._moving[-1][2][-1]
+	var at: Vector3 = fire.get_shader_parameter("flow")
+	_ok(at.length() > 1.0, "the fire climbs (%.1f)" % at.length())
+	l._was -= Vector3.RIGHT
+	l._process(0.05)
+	var blown: Vector3 = l._moving[-1][0].global_basis * (fire.get_shader_parameter("lean") / l._moving[-1][1])
+	_ok(blown.x < -0.5 and blown.length() <= l.BLOWN_MOST + 0.01, "a swing blows it back (%s)" % blown)
+	game.recalc()
+	l = p.viewmodel._w3d.looks
+	l._process(0.01)
+	_ok((l._moving[-1][2][-1].get_shader_parameter("flow") as Vector3).length() >= at.length(), "a rebuilt weapon's fire carries on")
 	game.dev_looks = {}
 	game.recalc()
 	_ok(p.viewmodel._w3d.looks.get_child_count() == 0 and p.viewmodel._w3d.looks.look.is_empty(), "off again")
