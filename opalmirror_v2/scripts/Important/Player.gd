@@ -2446,9 +2446,10 @@ func _zip_step(delta: float) -> bool:
 	_hook_t -= delta
 	var jumped := Input.is_action_just_pressed("jump")
 	if to.length() < stop or _hook_t <= 0.0 or jumped:
-		if to.length() < stop and not jumped and not (_zip_to_enemy and st.hook == "harpoon"):
+		var arrived := to.length() < stop and not jumped
+		if arrived and not (_zip_to_enemy and st.hook == "harpoon"):
 			_grapple_strike_t = DASH_ATTACK_WINDOW
-		_end_zip(to.normalized(), jumped)
+		_end_zip(to.normalized(), jumped, arrived)
 		return false
 	_zip_age += delta
 	var k := clampf((_zip_age - ZIP_DELAY) / ZIP_RAMP, 0.0, 1.0)
@@ -2460,7 +2461,7 @@ func _zip_step(delta: float) -> bool:
 	return true
 
 
-func _end_zip(dir: Vector3, jumped: bool) -> void:
+func _end_zip(dir: Vector3, jumped: bool, arrived: bool) -> void:
 	var st: Dictionary = Game.stats
 	_hook_state = ""
 	var launch: float = maxf(float(st.hook_launch), RING_LAUNCH) if _hook_ring else float(st.hook_launch)
@@ -2476,8 +2477,8 @@ func _end_zip(dir: Vector3, jumped: bool) -> void:
 		_air_dashes = _max_air_dashes(st)
 		_walljumps = 0
 	if _zip_to_enemy and _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
-		if st.hook == "harpoon":
-			# arrive with a strike
+		if st.hook == "harpoon" and arrived:
+			# arrive with a strike (not when you jump off the reel or it runs out: that hit from any distance)
 			var crit: bool = randf() < float(st.crit)
 			var dmg: float = float(st.damage) * 1.1 * (float(st.crit_mult) if crit else 1.0)
 			var atk := Attack.new(dmg, self, float(st.knockback))

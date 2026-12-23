@@ -1525,7 +1525,7 @@ func _grappler() -> void:
 	for ids in [[], ["slingshot"]]:
 		_perks(ids)
 		p._hook_ring = false
-		p._end_zip(Vector3(1, 0, 0), true)
+		p._end_zip(Vector3(1, 0, 0), true, false)
 		speeds.append(Vector2(p.velocity.x, p.velocity.z).length())
 	_check("Slingshot: 30% further off a jump", is_equal_approx(speeds[1] / speeds[0], 1.3), str(speeds))
 	_perks(["swing_weight", "anchor_point"])
