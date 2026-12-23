@@ -961,7 +961,7 @@ func mark_vulnerable(mult: float, time: float) -> void:
 	_vuln_t = maxf(_vuln_t, time)
 
 
-## Poise left in this exchange, 0..1 (1 when not held): what the model's strain shows.
+## Poise left in this exchange, 0..1 (1 when not held): what the model's lean shows.
 func poise_frac() -> float:
 	if _hold_t <= 0.0:
 		return 1.0
