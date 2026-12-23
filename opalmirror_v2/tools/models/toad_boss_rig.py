@@ -6,9 +6,9 @@ a gullet that hangs to the floor, a sac in each cheek, tusks, a taller crest and
 Writes toad_boss.glb. Same skeleton as the toad's, plus Jaw > CheekR, CheekL (the sacs: channels cheek_r, cheek_l, 1 full).
 
 Clips (each one's silhouette names its answer):
-  gulp      flat on the floor, square to you, the jaws opening: the tongue leaves at 1.2. Then gulp_hold: it sits back on the taut tongue,
-            and gulp_pull (loop) while it reels you in
-  regulp    the second gulp, out of the smashed pose: the tongue leaves at 0.6
+  hop_back  the gulp: off the floor at 0.3, down at 0.72, flat; then stare (loop), dead still
+  snap      the tongue is out at 0.066; then gulp_pull (loop) while it reels you in
+  pried     a blow at 0 wedges the jaws open and they strain shut again; spit_out: it gives up, out with you at 0.16
   chomp     the jaws shut on you at 0.1, two chews, spits at 1.0
   smashed   your blow lands at 0: the jaws torn open and the head thrown back; then gagged (loop), then recover
   lash_r, lash_l     that cheek fills and the head twists over it; the tongue leaves at 1.2, sweeps 1.36 to 1.78
@@ -175,18 +175,40 @@ def mirrored(keys):
 FLAT = dict(hand_r=(0.3, 0, 0.12), hand_l=(-0.3, 0, 0.12), foot_r=(0.12, 0, 0), foot_l=(-0.12, 0, 0))
 PULL = dict(body=(0, -0.1, 0.1), body_r=(1, 0, 0), chest=(3, 0, 0), head=(-31, 0, 0), jaw=64, throat=0.4, belly=0.06, eyes=0.0, **FLAT)
 
-GULP = [                      # the tongue leaves at 1.2: up on its hands for a breath, then down flat, chin to the floor, and the jaws come apart
+STILL = dict(body=(0, -0.2, 0.02), body_r=(5, 0, 0), chest=(6, 0, 0), head=(-6, 0, 0), jaw=0, throat=0.25, belly=0.05, eyes=0.0, **FLAT)
+hop_back = keyed([            # leaves the floor at 0.3, down at 0.72: it dips at you, throws itself back off its hands, legs coming under it, and lands flat
     (0.0, {}, 'ease'),
-    (0.24, {'body': (0, 0.12, -0.06), 'body_r': (-7, 0, 0), 'chest': (-6, 0, 0), 'head': (4, 0, 0), 'jaw': 0, 'throat': 1.0, 'eyes': 0.0}, 'flow'),
-    (0.56, dict(FLAT, body=(0, -0.2, -0.05), body_r=(4, 0, 0), chest=(5, 0, 0), head=(-4, 0, 0), jaw=10, throat=0.3, belly=0.08), 'flow'),
-    (0.85, {'body': (0, -0.23, -0.1), 'head': (-17, 0, 0), 'jaw': 34, 'throat': 0.6}, 'flow'),
-    (1.12, {'body': (0, -0.24, -0.16), 'body_r': (5, 0, 0), 'head': (-23, 0, 0), 'jaw': 46, 'throat': 0.9, 'eyes': 0.3}, 'ease'),
-    (1.2, dict(PULL, body=(0, -0.16, 0.18), jaw=72, throat=0.0), 'snap'),
-    (1.25, {}, 'hold'),
-    (1.4, PULL, 'ease')]
-gulp = keyed(GULP, hits=(1.2,), jolts=((1.2, 0.5),))
+    (0.2, {'body': (0, -0.24, 0.16), 'body_r': (9, 0, 0), 'chest': (8, 0, 0), 'head': (-10, 0, 0), 'jaw': 0, 'throat': 0.4, 'eyes': 0.5, 'hand_r': (0.14, 0, 0.16),
+            'hand_l': (-0.14, 0, 0.12)}, 'flow'),
+    (0.3, {'body': (0, 0.3, -0.12), 'body_r': (-15, 0, 0), 'chest': (-9, 0, 0), 'head': (4, 0, 0), 'throat': 0.0, 'eyes': 0.0, 'hand_r': (0.12, 0.2, 0.3),
+           'hand_l': (-0.12, 0.26, 0.26), 'grip_r': 0.4, 'grip_l': 0.4, 'foot_r': (0.04, 0.0, 0.3), 'foot_l': (-0.04, 0.0, 0.26), 'heel_r': 24, 'heel_l': 24}, 'snap'),
+    (0.48, {'body': (0, 0.62, -0.1), 'body_r': (-9, 0, 2), 'chest': (-3, 0, 1), 'head': (-2, 0, 0), 'hand_r': (0.24, 0.72, 0.2), 'hand_l': (-0.24, 0.78, 0.16),
+            'foot_r': (0.1, 0.62, 0.2), 'foot_l': (-0.1, 0.56, 0.16), 'heel_r': 34, 'heel_l': 32}, 'flow'),
+    (0.64, {'body': (0, 0.3, -0.04), 'body_r': (1, 0, 0), 'chest': (2, 0, 0), 'head': (-10, 0, 0), 'hand_r': (0.3, 0.34, 0.16), 'hand_l': (-0.3, 0.38, 0.14),
+            'foot_r': (0.12, 0.12, 0.04), 'foot_l': (-0.12, 0.1, 0.02), 'heel_r': 8, 'heel_l': 8}, 'flow'),
+    (0.72, dict(STILL, body=(0, -0.34, 0.06), body_r=(8, 0, 0), chest=(10, 0, 0), head=(2, 0, 0), throat=1.0, belly=0.14, eyes=0.8, grip_r=1, grip_l=1, heel_r=0, heel_l=0), 'snap'),
+    (0.76, {}, 'hold'),
+    (0.88, {'body': (0, -0.15, 0.0), 'body_r': (3, 0, 0), 'chest': (4, 0, 0), 'head': (-8, 0, 0), 'throat': 0.4, 'eyes': 0.0}, 'flow'),
+    (1.0, STILL, 'ease')], hits=(0.3, 0.72), jolts=((0.72, 1.0),))
 
-PULL_T, HOLD_T = 0.7, 2.0
+STARE_T = 1.2
+def stare(t):
+    """A frog with a fly in front of it: nothing moves but the skin of its throat."""
+    a = TAU * t / STARE_T
+    q = {c: np.array(v, float) for c, v in STILL.items()}
+    q['throat'] = 0.25 + 0.16 * math.sin(3 * a)
+    q['belly'] = 0.05 + 0.015 * math.sin(a)
+    q['body'] = q['body'] + (0, 0.006 * math.sin(a), 0)
+    return pose(**q)
+
+
+snap = keyed([                # out of the stare: the head thrown forward and the jaws apart in two frames, and the tongue is gone
+    (0.0, STILL, 'ease'),
+    (0.066, dict(PULL, body=(0, -0.14, 0.26), jaw=74, throat=0.0, eyes=1.0), 'snap'),
+    (0.1, {}, 'hold'),
+    (0.3, PULL, 'ease')], hits=(0.066,), jolts=((0.066, 0.4),))
+
+PULL_T = 0.5
 def _haul(w, k):
     s = lambda d: k * math.sin(w - d)
     q = {c: np.array(v, float) for c, v in PULL.items()}
@@ -204,24 +226,6 @@ def _haul(w, k):
 def gulp_pull(t):
     """Braced flat, hauling the tongue in by gulps: the throat swallows, the trunk rocks back on each haul, the gape never closes."""
     return _haul(TAU * t / PULL_T, 1.0)
-
-
-def gulp_hold(t):
-    """The tongue taut: it sits back against your weight, further and further but never at rest, and starts to tremble. gulp_pull cuts in anywhere."""
-    lean = 1.0 - math.exp(-t / 0.45)
-    creep = t / HOLD_T
-    shake = 0.35 * lean + 0.65 * creep
-    q = {c: np.array(v, float) for c, v in PULL.items()}
-    w = TAU * t
-    q['body'] = q['body'] + (0.015 * shake * math.sin(9 * w), 0.05 * lean, -0.24 * lean - 0.08 * creep)
-    q['body_r'] = q['body_r'] + (-5.0 * lean - 1.5 * creep, 0, 0.8 * shake * math.sin(9 * w - 0.6) + 1.2 * math.sin(0.8 * w))
-    q['chest'] = q['chest'] + (-5.0 * lean - 2 * creep, 0, 0)
-    q['head'] = q['head'] + (-2.0 * lean + 0.9 * shake * math.sin(9 * w - 1.2), 0, 2.0 * math.sin(0.8 * w - 0.5))
-    q['jaw'] = q['jaw'] - 9 * lean + 1.2 * shake * math.sin(9 * w - 1.8)
-    q['throat'] = 0.4 + 0.5 * lean + 0.3 * creep
-    q['belly'] = 0.06 + 0.03 * math.sin(1.5 * w)
-    q['eyes'] = 0.3 * lean + 0.3 * creep
-    return pose(**q)
 
 
 chomp = keyed([               # shut at 0.1; two chews that roll the head; spat at 1.0
@@ -269,11 +273,26 @@ smashed = keyed(SMASH + [
     (0.65, {}, 'hold'),
     (0.95, dict(gag_pose(0.0)), 'ease')], hits=(0.08, 0.6), jolts=((0.08, 1.4), (0.6, 1.0)))
 
-regulp = keyed(SMASH[:3] + [  # it catches itself and throws its head straight back at you: the tongue leaves at 0.6
-    (0.3, {'body': (0.02, 0.1, -0.32), 'body_r': (-12, 1, 1), 'chest': (-10, 2, 2), 'head': (6, 3, 3), 'jaw': 30, 'throat': 0.8, 'eyes': 0.2}, 'flow'),
-    (0.52, dict(PULL, body=(0, -0.2, -0.16), head=(-20, 0, 0), jaw=46, throat=1.0, grip_r=1, grip_l=1), 'ease'),
-    (0.6, dict(PULL, body=(0, -0.16, 0.18), jaw=72, throat=0.0), 'snap'),
-    (0.8, PULL, 'ease')], hits=(0.08, 0.6), jolts=((0.08, 1.2), (0.6, 0.5)))
+WEDGED = dict(PULL, body=(0, -0.06, -0.08), body_r=(-5, 0, 0), chest=(-5, 0, 0), head=(-30, 0, 0), jaw=74, throat=0.2, eyes=0.6)
+pried = keyed([               # a blow at 0 knocks the jaws wide and the head off to one side; then they strain shut, in gulps, on whatever holds them
+    (0.0, dict(WEDGED, jaw=58), 'ease'),
+    (0.07, {'body': (0.03, 0.03, -0.2), 'body_r': (-11, 2, 2), 'chest': (-10, 4, 3), 'head': (-27, 9, 7), 'jaw': 84, 'throat': 0.0, 'eyes': 1.0}, 'snap'),
+    (0.12, {}, 'hold'),
+    (0.3, dict(WEDGED, jaw=66, head=(-26, -3, -2), throat=0.9), 'flow'),
+    (0.42, {'jaw': 69, 'throat': 0.3, 'head': (-27, 2, 2)}, 'flow'),
+    (0.66, {'body': (0, -0.1, 0.06), 'body_r': (-1, 0, 0), 'chest': (0, 0, 0), 'head': (-20, -2, -2), 'jaw': 50, 'throat': 1.1, 'eyes': 0.4}, 'flow'),
+    (0.8, {'jaw': 53, 'throat': 0.4, 'head': (-21, 2, 1)}, 'flow'),
+    (1.1, {'body': (0, -0.12, 0.12), 'head': (-13, 0, 0), 'jaw': 34, 'throat': 1.2, 'eyes': 0.7}, 'flow'),
+    (2.4, {'head': (-6, 0, 0), 'jaw': 22, 'throat': 0.8}, 'ease')], hits=(0.07,), jolts=((0.07, 1.0),))
+
+spit_out = keyed([            # it gives up: a heave back, and out with you at 0.16
+    (0.0, dict(WEDGED, jaw=36, head=(-14, 0, 0)), 'ease'),
+    (0.09, {'body': (0, 0.06, -0.2), 'body_r': (-10, 0, 0), 'chest': (-9, 0, 0), 'head': (4, 0, 0), 'jaw': 20, 'throat': 1.2}, 'flow'),
+    (0.16, {'body': (0, 0.02, 0.24), 'body_r': (1, 0, 0), 'chest': (3, 0, 0), 'head': (-18, 0, 0), 'jaw': 64, 'throat': 0.0, 'eyes': 0.0}, 'snap'),
+    (0.22, {}, 'hold'),
+    (0.5, {'body': (0, -0.06, 0.12), 'body_r': (2, 0, 0), 'head': (-4, 0, 2), 'jaw': 24, 'hand_r': (0.1, 0.06, 0.05), 'hand_l': (-0.2, 0, 0.1)}, 'flow'),
+    (0.85, {'body': (0, 0, 0), 'body_r': (0, 0, 0), 'chest': (0, 0, 0), 'head': (0, 0, 0), 'jaw': 1, 'throat': 0.2, 'hand_r': (0, 0, 0), 'hand_l': (0, 0, 0),
+            'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease')], hits=(0.16,), jolts=((0.16, 0.5),))
 
 recover = keyed([             # hauls its tongue in, shakes its head, swallows
     (0.0, dict(gag_pose(0.0)), 'ease'),
@@ -378,7 +397,8 @@ def swipe_l(t):
 
 
 CLIPS = [('idle', tr.IDLE_T, tr.idle, True), ('walk', tr.WALK_T, tr.walk, True),
-         ('gulp', 1.4, gulp, False), ('gulp_pull', PULL_T, gulp_pull, True), ('gulp_hold', HOLD_T, gulp_hold, False), ('regulp', 0.8, regulp, False), ('chomp', 1.6, chomp, False),
+         ('hop_back', 1.0, hop_back, False), ('stare', STARE_T, stare, True), ('snap', 0.3, snap, False), ('gulp_pull', PULL_T, gulp_pull, True),
+         ('pried', 2.4, pried, False), ('spit_out', 0.85, spit_out, False), ('chomp', 1.6, chomp, False),
          ('smashed', 0.95, smashed, False), ('gagged', STUN_T, gagged, True), ('recover', 1.0, recover, False),
          ('lash_r', 2.4, lash(lash_keys), False), ('lash_l', 2.4, lash(mirrored(lash_keys)), False),
          ('lash2_r', 3.46, lash(lash2_keys, True), False), ('lash2_l', 3.46, lash(mirrored(lash2_keys), True), False),
