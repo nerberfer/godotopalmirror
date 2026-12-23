@@ -23,7 +23,15 @@ static func speed(r: float, reach_m: float) -> float:
 	return PULL * lerpf(LIP, 1.0, smoothstep(HOLE, FULL, r)) * (1.0 - smoothstep(reach_m - EASE, reach_m, r))
 
 
+## Is `at` on this sand? (You can't get a grip on it: LedgeClimb.) Dunes stand up to 1.7 m off the bare slope.
+func holds(at: Vector3) -> bool:
+	var off := at - global_position
+	var r := Vector2(off.x, off.z).length()
+	return r < reach and absf(off.y - clampf((r - foot) / slope, 0.0, 1.0) * rise) < 1.7
+
+
 func _ready() -> void:
+	add_to_group("loose_sand")
 	stream = load(SOUND)
 	bus = "SFX"
 	volume_db = -14.0

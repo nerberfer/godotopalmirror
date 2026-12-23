@@ -36,6 +36,7 @@ var _t := 0.0
 var _hold := ""
 var _vmax := 0.0
 var _low := INF                  # how far down you got
+var _grabs: Array = []
 var _near := {}
 var _failed := false
 var _shots := OS.get_environment("QA_SHOTS")
@@ -264,10 +265,31 @@ func _run_sand() -> bool:
 			_low = minf(_low, _p.global_position.y)
 			if _low < mid.y - 12.0 and _p.global_position.y > mid.y - 4.0:
 				_say(flat.call() > 5.0 and flat.call() < 7.0, "Dune bowl: the sand takes you into the hole in %.1f s, and you're back %.1f m from its middle" % [_t, flat.call()])
-				return true
-			if _t > 12.0:
+				_low = INF
+				_next()
+			elif _t > 12.0:
 				_say(false, "Dune bowl: 12 s by the hole and never back from it (%s)" % (_p.global_position - mid))
 				return true
+		9:                                                        # no hands on the sand: jump at the slope all round, and at the hole's edge from inside
+			var turn := int(_t)
+			if turn >= 24:
+				_say(_grabs.is_empty(), "Dune bowl: jump up the slope 16 ways and fall down the hole 8 ways, mantles on sand: %s" % [_grabs])
+				return true
+			var into := turn >= 16
+			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * turn / (8.0 if into else 16.0) + 0.1)
+			var here := _t - turn
+			if here < 0.1:
+				var from: Vector3 = mid + way * (1.5 if into else 7.6)
+				_p._mantle_t = 0.0
+				_p.global_position = Vector3(from.x, mid.y - 3.0 + (0.6 if into else 1.05), from.z)
+				_p.velocity = Vector3.ZERO
+			else:
+				head.rotation.y = atan2(-way.x, -way.z)
+				Input.action_press("forward")
+				if not into and fmod(here, 0.45) > 0.1:
+					Input.action_press("jump")
+				if _p._mantle_t > 0.0 and not _grabs.has(turn):
+					_grabs.append(turn)
 	return false
 
 

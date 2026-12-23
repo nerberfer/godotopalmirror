@@ -375,7 +375,7 @@ const LAYOUT_WEIGHTS := {"flat": 0.07, "column_forest": 0.06, "sunken_arena": 0.
 ## Great rooms (big, floor 2+) pick from these instead.
 const GREAT_WEIGHTS := {"grand_atrium": 0.35, "descending_pits": 0.2, "broken_bridge": 0.2, "courtyard": 0.15,
 	"floating_islands": 0.1}
-const VOID_DAMAGE := 0.15      # fraction of max health for falling into an abyss
+const VOID_DAMAGE := 0.5       # fraction of max health for falling into an abyss
 
 func _pick_split_levels() -> void:
 	Enemy.pit_spots.clear()
