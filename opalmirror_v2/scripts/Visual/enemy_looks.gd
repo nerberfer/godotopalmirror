@@ -11,6 +11,11 @@ const SKIN := preload("res://shaders/enemy/looks.gdshader")
 const GLASS := preload("res://shaders/enemy/glass_shell.gdshader")
 const GHOST := preload("res://shaders/enemy/afterimage.gdshader")
 const NODE_NAME := "EnemyLook"
+const EXPOSED := preload("res://shaders/enemy/exposed.gdshader")
+const EXPOSED_LINE := preload("res://shaders/enemy/exposed_line.gdshader")
+const EXPOSED_NAME := "EnemyLookExposed"
+const PULSE := 1.2                 # s from one high of the Exposed pulse to the next
+const EXPOSED_IN := 0.08           # s it takes to come up
 const EASE := 5.0                  # looks fade in and out in about 0.2 s
 const FULL_STRENGTH := 2           # the newest statuses at full strength; older ones step back to DIMMED
 const DIMMED := 0.4
@@ -45,6 +50,10 @@ var _vent := 0.0
 var _was := Vector3.INF
 var _vel := Vector3.ZERO
 var _tag: EnemyTag
+var _exposed_mats: Array = []      # [edge light, outer line]
+var _exposed_nodes: Array = []
+var _exposed_k := 0.0
+var _exposed_t := 0.0              # s into the pulse
 
 
 static func attach(enemy: Enemy, m: EnemyModel) -> EnemyLooks:
@@ -62,6 +71,7 @@ static func attach(enemy: Enemy, m: EnemyModel) -> EnemyLooks:
 func _process(delta: float) -> void:
 	if e.is_dead or model == null or not is_instance_valid(model):
 		return
+	_exposed_step(delta)
 	var st := e.status
 	var elite := not e.elite_traits.is_empty()
 	if not elite and _k.is_empty() and st.count() == 0 and not st.frozen():
@@ -142,6 +152,46 @@ func _ease(id: String, to: float, delta: float) -> void:
 	_skin.set_shader_parameter(id, _eased[id])
 
 
+# ---------------- Exposed ----------------
+
+## The two materials of the Exposed look: the light on the body's edges, and the line round it, drawn after.
+static func exposed_mats(red_body: bool) -> Array:
+	var out: Array = []
+	for sh in [EXPOSED, EXPOSED_LINE]:
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.render_priority = out.size() + 1
+		m.set_shader_parameter("red_body", red_body)
+		out.append(m)
+	return out
+
+
+## Strength 0..1 and `t` s into the pulse, which starts at its high.
+static func pulse_exposed(mats: Array, k: float, t: float) -> void:
+	for m in mats:
+		(m as ShaderMaterial).set_shader_parameter("strength", k)
+		(m as ShaderMaterial).set_shader_parameter("beat", 0.5 + 0.5 * cos(TAU * t / PULSE))
+
+
+func _exposed_step(delta: float) -> void:
+	var to := e.exposed_left()
+	if to <= 0.0 and _exposed_k <= 0.0:
+		return
+	if _exposed_nodes.is_empty():
+		_exposed_mats = exposed_mats(model.red_body)
+		_exposed_nodes = _copies(_exposed_mats[0], 0, EXPOSED_NAME) + _copies(_exposed_mats[1], 0, EXPOSED_NAME + "Line")
+	_exposed_t = _exposed_t + delta if _exposed_k > 0.0 else 0.0
+	_exposed_k = move_toward(_exposed_k, to, delta / (EXPOSED_IN if to > _exposed_k else Enemy.EXPOSURE_FADE))
+	pulse_exposed(_exposed_mats, _exposed_k, _exposed_t)
+	for n in _exposed_nodes:
+		(n as MeshInstance3D).visible = _exposed_k > 0.0
+
+
+## How strongly it shows as Exposed now (0..1); for QA.
+func exposed_shown() -> float:
+	return _exposed_k if not _exposed_nodes.is_empty() and (_exposed_nodes[0] as MeshInstance3D).visible else 0.0
+
+
 # ---------------- the glass shell ----------------
 
 func _glass_step(delta: float) -> void:
@@ -159,7 +209,7 @@ func _glass_step(delta: float) -> void:
 	if on:
 		_glass.set_shader_parameter("cracks", 1.0 - float(e.shield_hits) / Enemy.SHIELD_HITS)
 		_glass.set_shader_parameter("hit", _hit)
-		_glass.set_shader_parameter("alpha", 0.45 if e.exposed() else 1.0)    # the gold outline comes first
+		_glass.set_shader_parameter("alpha", 0.45 if e.exposed() else 1.0)    # the Exposed light comes first
 
 
 ## A blow on the glass (Enemy.take_hit): it cracks further, or bursts on the last one.
@@ -362,6 +412,8 @@ func end() -> void:
 	_nodes.clear()
 	_glass_nodes.clear()
 	_ghosts.clear()
+	_exposed_nodes.clear()
+	_exposed_k = 0.0
 	if _tag:
 		_tag.queue_free()
 		_tag = null
@@ -414,12 +466,12 @@ static func _hull(mi: MeshInstance3D) -> Mesh:
 
 
 ## One copy of every solid mesh of the model, drawn with `mat`, posed by the same skeleton.
-func _copies(mat: Material, order: int) -> Array:
+func _copies(mat: Material, order: int, node_name := NODE_NAME) -> Array:
 	var out: Array = []
 	for mi: MeshInstance3D in _solid():
 		var mesh := _with_rest(_hull(mi), _rest_of(mi))
 		var o := MeshInstance3D.new()
-		o.name = NODE_NAME
+		o.name = node_name
 		o.mesh = mesh
 		o.material_override = mat
 		o.sorting_offset = order * 0.05

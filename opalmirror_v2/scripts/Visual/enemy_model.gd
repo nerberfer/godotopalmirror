@@ -187,10 +187,6 @@ var _glow := 1.0
 ## An attack's own colour on the glowing parts, alpha = how far (the Wrecker's breaker red; EnemyAbility.BREAKER_COLOR).
 var glow_tint := Color(0, 0, 0, 0)
 var _glow_tint := Color(0, 0, 0, 0)
-## Width (metres, in the world) of the gold exposure outline drawn round the model (an inverted hull).
-const OUTLINE_WIDTH := 0.03
-var _outline_pairs: Array = []  # [model material, its outline pass]
-var _outline_col := Color.TRANSPARENT
 var _tip := Vector2.ZERO        # the recoil/lean tip (world x, z), radians
 var _tip_v := Vector2.ZERO
 var _sq := 0.0                  # + stretched up, - squashed
@@ -314,10 +310,6 @@ func _ready() -> void:
 					own.albedo_texture = _mipped(own.albedo_texture)
 				m.set_surface_override_material(s, own)
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
-				# not on the model's own black hull outline (unshaded): its faces point inward, so a grown copy
-				# of it would wrap the whole model in the outline colour
-				if own.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-					_outline_pairs.append([own, _make_outline(m)])
 	if sprite:
 		_home = sprite.position
 		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
@@ -380,7 +372,6 @@ func _process(delta: float) -> void:
 	_react(delta)
 	_face(false, delta)
 	_paint()
-	_paint_outline()
 	_work_sand(delta)
 
 
@@ -533,8 +524,6 @@ func _start_death() -> void:
 	var lvl := enemy.get_parent()
 	if lvl:
 		reparent(lvl, true)
-	for pair in _outline_pairs:
-		(pair[0] as StandardMaterial3D).next_pass = null
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).visible = false         # the block breaks up: its one outline goes
 	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
@@ -1277,43 +1266,6 @@ func _paint(force: bool = false) -> void:
 			mat.emission_energy_multiplier = float(e[2]) * glow
 
 
-## An outline pass for one mesh: its back faces pushed out along the normals, drawn unshaded in the outline colour.
-## The grow is in the mesh's own space, so divide out its scale to keep the line the same width on every model.
-func _make_outline(m: MeshInstance3D) -> StandardMaterial3D:
-	var o := StandardMaterial3D.new()
-	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	o.cull_mode = BaseMaterial3D.CULL_FRONT
-	o.grow = true
-	var s := m.global_transform.basis.get_scale()
-	o.grow_amount = OUTLINE_WIDTH / maxf((s.x + s.y + s.z) / 3.0, 0.001)
-	return o
-
-
-## Mirror the sprite's outline (the gold exposure outline set by Enemy.expose_weak, fading at the end)
-## onto the model, since the sprite itself isn't drawn.
-func _paint_outline() -> void:
-	var bs := sprite as BillboardSprite
-	var col := Color.TRANSPARENT
-	if bs and bs.material_overlay != null and bs._outline != null:
-		col = bs._outline.albedo_color
-	if col == _outline_col:
-		return
-	var was_on := _outline_col.a > 0.0
-	_outline_col = col
-	var on := col.a > 0.0
-	for pair in _outline_pairs:
-		var o: StandardMaterial3D = pair[1]
-		o.albedo_color = col
-		if on != was_on:
-			(pair[0] as StandardMaterial3D).next_pass = o if on else null
-
-
-## The outline colour the model is drawing now (transparent when off); for QA.
-func outline_color() -> Color:
-	return _outline_col
-
-
 ## A named node of the model (a part an ability shows, hides or fires: the Crystal Wisp's rings and shards), or null.
 ## Where one of the model's bones is now, in the world (`or_else` when it has no such bone).
 func bone_point(bone_name: String, or_else: Vector3) -> Vector3:
@@ -1337,19 +1289,19 @@ func part(part_name: String) -> Node3D:
 
 
 ## A copy of a model part flown on its own (the Crystal Wisp's thrown ring and fired shards): give it materials of its
-## own without the gold exposure outline pass, which the model's shared materials carry while it is Exposed (it drew
-## a thick gold shell round the volley's last shard, still flying as the cage opened).
+## own, and leave the Exposed look behind (it is on the enemy, not on what it threw).
 static func detach_copy(n: Node) -> void:
 	var meshes := n.find_children("*", "MeshInstance3D", true, false)
 	if n is MeshInstance3D:
 		meshes.append(n)
 	for m in meshes:
 		var mi := m as MeshInstance3D
+		if String(mi.name).begins_with(EnemyLooks.EXPOSED_NAME):
+			mi.free()
+			continue
 		if mi.mesh == null:
 			continue
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(i) as StandardMaterial3D
-			if mat != null:                     # always: the model may be Exposed later, while the copy flies
-				var own := mat.duplicate() as StandardMaterial3D
-				own.next_pass = null
-				mi.set_surface_override_material(i, own)
+			if mat != null:
+				mi.set_surface_override_material(i, mat.duplicate())

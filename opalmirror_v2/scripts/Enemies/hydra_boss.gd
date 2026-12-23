@@ -8,7 +8,7 @@ class_name HydraBoss
 ##   HEADS    0 the Plough sweeps the floor (jump), 1 the Crest sweeps at head height (slide), 2 the Fang lunges (dash). They strike
 ##            in phrases (AbHydra): in turn at first, then overlapping, and the first two together as a wall you dash through.
 ##   STUCK    a head that misses you ploughs into the floor and stays there till the phrase is over and a moment longer.
-##            Till then the head and the neck right behind it are Exposed, outlined in gold. Hits on a head, or on the neck right behind a stuck one, count
+##            Till then the head and the neck right behind it are Exposed, lit red. Hits on a head, or on the neck right behind a stuck one, count
 ##            in full on the boss AND wear that head down (its mark under the bar): full, it is cut off where you struck, and its attack is gone for REGROW s, or until all three have been.
 ##   BLOOM    all three cut: the bulb falls open, Exposed (AbBloom). Then they grow back, and the phrases get longer.
 ##   HEDGE    under HEDGE_AT health a hedge of thorns rises round the open heart. The Fang, missing you, is left pulled tight over it,
@@ -98,9 +98,7 @@ func _setup() -> void:
 						bones.append("N%d_%d" % [h, k])
 					_gold[h] = LimbGold.make(m, necks.get_skeleton(), bones)
 			if _blue == null and necks:
-				_blue = LimbGold.make(m, necks.get_skeleton(), range(1, NECK_FROM).map(func(k): return "N%d_%d" % [FANG, k]))
-				if _blue:
-					_blue.color = OPAL
+				_blue = LimbGold.make(m, necks.get_skeleton(), range(1, NECK_FROM).map(func(k): return "N%d_%d" % [FANG, k]), OPAL)
 	for h in 3:
 		var l := OmniLight3D.new()                   # the pit is dark: a maw winding up lights its own head and the floor under it
 		l.light_color = [Color(1.0, 0.62, 0.35), Color(0.55, 0.95, 0.8), Color(1.0, 0.36, 0.42)][h]

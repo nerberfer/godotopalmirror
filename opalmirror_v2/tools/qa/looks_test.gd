@@ -1,7 +1,7 @@
 extends SceneTree
 ## Elite and status looks (EnemyLooks, EnemyTag), every enemy kind: a status tick doesn't flash the body white and a hit
 ## does; the glass shell cracks per blow and goes on the last; counters show the stacks from two up; every look comes off
-## the body as it dies, and an elite brings no light of its own.
+## the body as it dies, and an elite brings no light of its own; an Exposed one is lit red.
 ## godot --headless --path . --fixed-fps 60 -s tools/qa/looks_test.gd
 var _f := 0
 var _bad := 0
@@ -52,12 +52,14 @@ func _physics_process(_d: float) -> bool:
 			e.status.chill_t = 9.0
 			e.status.burn_dps = 0.01
 			e.status.burn_t = 9.0
+			e.expose(9.0, true)
 	if _f == 70:
 		for k in _es:
 			var e = _es[k]
 			var tag = e.looks._tag
 			_ok(tag != null and tag._parts.size() == 1 and tag._parts[0][0] == "Poison 4", k + ": counts 4 poison and not 1 chill")
 			_ok(not e.looks.find_all().is_empty(), k + ": looks on its body")
+			_ok(e.looks.exposed_shown() > 0.9, k + ": lit red while Exposed")
 			for n in e.looks._glass_nodes:
 				_ok(not n.visible, k + ": shell gone")
 			var f0 = e.sprite.get("_flash_t")

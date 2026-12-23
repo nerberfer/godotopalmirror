@@ -23,7 +23,7 @@ const SAND := Color(0.95, 0.71, 0.38)
 const EMBER := Color(1.0, 0.55, 0.16)
 const LOCK := 1.7                 # m from you it stops following you
 const TOUCH := RADIUS + 0.4       # its middle this near you: it hits
-const HOT := Color(1.0, 0.77, 0.32)   # its outline while you can hit it: the gold of anything Exposed (BossBar.C_EXPOSED)
+const HOT := Enemy.EXPOSURE_COLOR     # its outline while you can hit it: the red of anything Exposed
 const HOP := 0.45                 # how high it bounces on the way
 const RISE := 1.1                 # its middle over the floor as it reaches you
 
@@ -156,7 +156,7 @@ func come(speed: float) -> void:
 	_line(true)
 
 
-## Gold outline while you can hit it, the usual black one else.
+## Red outline while you can hit it, the usual black one else.
 func _line(hot: bool) -> void:
 	var o := _body.get_node_or_null(Outline.NODE_NAME) as MeshInstance3D
 	if o == null:

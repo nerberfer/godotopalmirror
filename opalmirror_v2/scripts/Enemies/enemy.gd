@@ -764,7 +764,7 @@ func telegraph(time: float) -> void:
 # ---------------- exposed ----------------
 ## Precision's status (Drayton, Dec 16 2026; it replaced weak-spot bands and headshots): an exposed
 ## enemy takes EXPOSED_DAMAGE_MULT damage over the whole body (more with the exposed-damage
-## amplifier), War Pick precision steps crit on it, and a thin gold outline follows the sprite,
+## amplifier), War Pick precision steps crit on it, and red light pulses on its edges (EnemyLooks),
 ## fading over the last EXPOSURE_FADE s. It never stops the enemy acting. Its own openings (Sentry
 ## vent, Burrower surfacing, Toad throat) expose it as designed (`natural`); items and gems
 ## (`expose`) can't expose it again for EXPOSE_CD s after an exposure ends, so it can't stay up.
@@ -774,11 +774,15 @@ const KILL_WINDOW := 2.0         # Kill Window (skill tree): this instead for it
 var _weak_t := 0.0
 var _weak_age := 0.0             # s since this exposure began
 var _expose_cd := 0.0
-const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
+const EXPOSURE_COLOR := Color(1.0, 0.28, 0.20)
 const EXPOSURE_FADE := 0.3
 
 func exposed() -> bool:
 	return _weak_t > 0.0 and not is_dead
+
+## 1 while Exposed, falling to 0 over its last EXPOSURE_FADE s: how strongly EnemyLooks shows it.
+func exposed_left() -> float:
+	return clampf(_weak_t / EXPOSURE_FADE, 0.0, 1.0) if exposed() else 0.0
 
 ## For the blow being dealt: all of it is Exposed, or the part the blow lands on is.
 func exposed_here() -> bool:
@@ -804,7 +808,7 @@ func expose(time: float, natural: bool = false) -> bool:
 	if not was:
 		_weak_age = 0.0
 	_weak_t = maxf(_weak_t, time)
-	sprite.set_outline(EXPOSURE_GOLD)
+	sprite.set_outline(EXPOSURE_COLOR)
 	if not was:
 		status.on_exposed()
 	return true
@@ -832,7 +836,7 @@ func _tick_weak(delta: float) -> void:
 	if _weak_t <= 0.0 or is_dead:
 		close_weak()
 	elif _weak_t < EXPOSURE_FADE:
-		var tint := EXPOSURE_GOLD
+		var tint := EXPOSURE_COLOR
 		tint.a = _weak_t / EXPOSURE_FADE
 		sprite.set_outline(tint)
 
