@@ -51,6 +51,8 @@ var floor_hurt := false         # lost health on this floor: no opal chest (Play
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
 var dev_effects := {"props": {}, "affix": {}}
+## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever the skill tree says.
+var dev_looks := {}
 var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)

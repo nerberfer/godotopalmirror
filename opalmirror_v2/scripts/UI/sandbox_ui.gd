@@ -767,13 +767,29 @@ func _build_effects() -> void:
 	top.add_theme_constant_override("separation", 3)
 	r.add_child(top)
 	var chips: Array = []
+	var look_chips := {}
 	top.add_child(_button("Clear all effects", func():
 		Game.dev_effects = {"props": {}, "affix": {}}
+		Game.dev_looks.clear()
+		for st in look_chips:
+			look_chips[st].text = _look_text(st)
 		for c in chips:
 			(c as Button).set_pressed_no_signal(false)
 		Game.recalc()
 		Game.inventory_changed.emit()
 		_say("All test effects off.")))
+	# how the weapon in your hand looks with a status's skills learned (Drayton, Dec 23 2026)
+	var looks := _row(r, "Weapon look")
+	for st in ItemDB.THEME_ORDER:
+		var b := _button(_look_text(st), func():
+			Game.dev_looks[st] = posmod(int(Game.dev_looks.get(st, 0)) + 1, LOOK_PIPS + 1)
+			if Game.dev_looks[st] == 0:
+				Game.dev_looks.erase(st)
+			look_chips[st].text = _look_text(st)
+			Game.stats_changed.emit())
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nThe look only, one skill tree node more with each click. The two strongest show.", ItemDB.theme_color(st)))
+		looks.add_child(b)
+		look_chips[st] = b
 	for th in ItemDB.THEME_ORDER:
 		var col: Color = ItemDB.theme_color(th)
 		r.add_child(_label(ItemDB.THEMES[th].name, Game.FONT_BODY, col))
@@ -818,6 +834,11 @@ func _build_effects() -> void:
 			b.toggled.connect(func(on: bool): _set_effect("affix", id, on, v, text))
 			arow.add_child(b)
 			chips.append(b)
+
+
+const LOOK_PIPS := 7               # the nodes in a status's cluster
+func _look_text(st: String) -> String:
+	return "%s %d" % [ItemDB.THEMES[st].name, int(Game.dev_looks.get(st, 0))]
 
 
 func _set_effect(group: String, id: String, on: bool, v: float, label: String) -> void:

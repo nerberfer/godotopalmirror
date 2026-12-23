@@ -30,6 +30,8 @@ const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 ## straight across the screen; turned, it points more forward into the scene.
 const HEAD_TURN := {"pick": -80.0}
 const TOP_SPIKE := {"pick": Vector3(0, 0.178, 0)}   # the spike on top of the head (head model space)
+const Looks := preload("res://scripts/Player/weapon_looks.gd")
+var looks: Looks             # the statuses you've learned skills in, on the weapon
 enum { STRIKE_EDGE, STRIKE_BACK, STRIKE_TOP }
 var head_turn := 0.0
 
@@ -140,6 +142,9 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 				g.position = Vector3(sock.position.x, sock.position.y, sock.position.z * side)
 				g.scale = Vector3.ONE / head_node.scale     # keep the gem round
 				head_node.add_child(g)
+	looks = Looks.new()
+	_model.add_child(looks)
+	looks.dress(head_node, head.type, haft_node, _blade_a, _blade_b, Looks.wanted())
 
 
 ## The sickle blade's mesh starts ~2.7 cm above the haft, off to one side of it: an iron
@@ -184,6 +189,7 @@ func _prep(n: Node, tint: Color, item: Dictionary) -> void:
 			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			mat.albedo_color = mat.albedo_color * tint
 			mi.material_override = mat
+			mi.set_meta("weapon_part", true)      # (WeaponLooks: not the outline or a gem)
 
 
 ## screen_px: where the grip is, in this viewport's pixels. roll: screen-plane

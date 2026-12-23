@@ -3,7 +3,7 @@
 A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_v2/`; `opalmirror/` is the old version.
 
 ## People and workflow
-- Drayton (`Drayton's-Branch`) and Noah (`Noahs-Branch`) each push only to their own branch.
+- Drayton (`Drayton's-Branch`) and Noah (`Noahs-Branch`) each push only to their own branch. Claude's finished work goes straight onto the branch of the person who asked, with no extra development branch or pull request (Drayton, Dec 22 2026: old branches piled up and cost time and tokens to merge and delete).
 - `playtest` is for shared testing. Claude merges a branch into it only when Drayton asks; it is usually a fast-forward from `Drayton's-Branch`. `main` gets an occasional checkpoint from `playtest`, also only on request.
 - Before working, fetch and bring `Drayton's-Branch` up to date with `origin/playtest` if playtest has new commits (Noah's work).
 - Drayton pulls with GitHub Desktop on Windows, at 2560x1440. To get playtest work, Noah merges `playtest` into his branch; a plain pull won't bring it.
