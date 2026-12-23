@@ -8,7 +8,7 @@ extends Node
 ##                            (PillarBeam), so leaving them up costs
 ##   CLUBS    (AbClubs)        his three blows in a changing order; between everything else he gallops you down (OpalStalk)
 ##   RING     (AbPillarRing)   a clap, and every pillar fires in turn
-##   FLOOR    (AbLiveFloor)    the floor goes live again and again: stay off it
+##   FLOOR    (AbLiveFloor)    the floor goes live: stay off it
 ##   BACK     (AbBackstep)     a leap back before each big one, so you see all of him
 ##   CHARGE   (AbPillarCharge) only his pillars stop him; smash enough of them and he lies stunned
 ## He takes full damage all the time and more while stunned (Drayton agreed). A stage a third of his health: more pillars,

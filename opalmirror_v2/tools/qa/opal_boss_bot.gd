@@ -332,20 +332,24 @@ func _floor(st) -> void:
 		if near.length() > 0.12:
 			_go(near)
 		_look(_wall.global_position + n * 6.0 + Vector3.UP * 1.5, 0.3)
-		if _e.strike_in < 0.13 and not _done.has("j%d" % st.pulse):
-			_done["j%d" % st.pulse] = true
+		if _e.strike_in < 0.13 and not _done.has("j"):
+			_done["j"] = true
 			if not _fluff():
 				_press("jump", 0.4)
 		return
 	# in the air: the first kick on the way down, back off the same pillar; the next as we fall by the other one
 	var feet: float = me.y - 1.0 - _boss.middle.y
-	var left: float = st.LIVE[_boss.stage] - st._t if int(st.phase) == 1 else 0.0
+	var left: float = st.LIVE - st._t if int(st.phase) == 1 else 0.0
+	# a dash into the pillar first: it holds us up, and the kick after it hands it back (BOT_CHAIN=1: without it, just the chain)
+	if _p._walljumps == 0 and _p.velocity.y < -1.0 and feet < 0.9 and OS.get_environment("BOT_CHAIN") == "" and _once("d0"):
+		_dash_out(-n)
+		return
 	if _p.velocity.y < -2.4 and feet < 0.75 + 0.25 * _p._walljumps and left > 0.0:
 		if _p._wall_normal() != Vector3.ZERO and not _held.has("jump"):
 			_press("jump", 0.05)
-		elif _p._walljumps > 0 and left > 0.12 and feet < 0.5 and _p.stamina >= 1.0 and _once("d%d" % st.pulse):
+		elif _p._walljumps > 1 and left > 0.12 and feet < 0.7 and _p.stamina >= 1.0 and _once("d"):
 			_dash_out(n)
-	if _p._walljumps == 0:
+	if _p._walljumps % 2 == 0:
 		_go(-n)
 	elif pairs != null:
 		_go(n)
