@@ -281,6 +281,7 @@ func _apply_settings() -> void:
 func new_run() -> void:
 	floor_num = 1
 	island = false
+	boss_fight = {}
 	floor_hurt = false
 	reforge_charges = 0
 	last_theme = -1
@@ -862,6 +863,34 @@ func start_sandbox() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
+## F1's boss fight as a run would have it: the gear, levels and skills of an average run by then (RunBuild), the boss as strong as on
+## its own floor, in its own place. `roll`: the same build again (a retry after you die); -1: a new one.
+var boss_fight := {}               # {"boss", "roll"} while the sandbox is one of these
+
+func fight_boss(boss: String, roll: int = -1) -> void:
+	_log_run("left")
+	sandbox = true
+	if roll < 0:
+		roll = randi() & 0x7fffffff
+	seed(roll)
+	new_run()
+	boss_fight = {"boss": boss, "roll": roll}
+	for e in LevelTheme.ROUTE.size():
+		if boss in LevelTheme.BOSSES.get(LevelTheme.ROUTE[e], []):
+			floor_num = (e + 1) * LevelTheme.FLOORS_PER_ENV
+	sandbox_theme = LevelTheme.for_floor(floor_num)
+	sandbox_ruin = true
+	sandbox_great = ""
+	set_block_signals(true)                       # (hundreds of finds, and the scene is about to be replaced)
+	RunBuild.to_boss(boss)
+	set_block_signals(false)
+	randomize()
+	coins = 500
+	island = boss in LevelTheme.ISLAND_BOSSES
+	set_meta("sandbox_pit_boss", boss)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
 func to_menu() -> void:
 	_record_best()
 	_log_run("left")
@@ -909,6 +938,9 @@ func replay_floor() -> void:
 	get_tree().reload_current_scene()
 
 func restart_run() -> void:
+	if sandbox and not boss_fight.is_empty():
+		fight_boss(boss_fight.boss, boss_fight.roll)
+		return
 	_record_best()
 	_log_run("left")
 	new_run()
