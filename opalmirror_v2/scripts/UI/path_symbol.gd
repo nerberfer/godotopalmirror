@@ -1,6 +1,8 @@
 extends Control
 ## The symbol a run's skill tree path draws: every learned node and the roads between them, fitted to this control.
 ## `data` comes from RunLog.symbol_of. `progress` 0 to 1 draws it from the class's start outwards.
+## Drawn in screen pixels, not UI units: antialiasing feathers an edge by about one unit of whatever it is drawn in, and
+## a UI unit is over 5 pixels at 1440p, which blurred every line (Drayton, Dec 23 2026).
 ## No class_name on purpose: the screens preload it.
 
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
@@ -8,6 +10,10 @@ const C_CORE := Color("fff8ea")
 const C_RIM := Color("8fdcf2")
 const FILL := 0.9               # the shape's share of the ring round it
 const MIN_REACH := 70.0          # tree units: a path of two or three nodes isn't blown up past this
+const LINE_MIN := 0.012          # line width, as a share of the ring's radius: a big tree's...
+const LINE_MAX := 0.018          # ...and a short path's (thicker looked bloated)
+const GLOW := 3.2                # how far the glow reaches from a line's middle, in line widths
+const GLOW_A := 0.3
 const DOTS := {"small": 1.0, "notable": 1.9, "key": 2.9, "wild": 2.7, "fusion": 2.9, "start": 2.4}
 
 var data: Dictionary = {}
@@ -22,6 +28,10 @@ var _deepest := 1.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(queue_redraw)   # (the pixels per UI unit change with the window)
 
 
 func show_symbol(d: Dictionary) -> void:
@@ -56,11 +66,13 @@ func _shown(depth: float) -> float:
 
 func _draw() -> void:
 	var nodes: Array = data.get("nodes", [])
-	var mid := size * 0.5
-	var r := minf(size.x, size.y) * 0.5 - 1.0
-	if r < 4.0:
+	var px := (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().x
+	var r := (minf(size.x, size.y) * 0.5 - 1.0) * px
+	if px <= 0.0 or r < 4.0 * px:
 		return
-	var thin := maxf(r * 0.008, 0.4)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / px)
+	var mid := size * 0.5 * px
+	var thin := maxf(r * 0.008, 1.0)
 	draw_arc(mid, r, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress * 2.0, 0.0, 1.0), 96, Color(C_RIM, 0.45), thin, true)
 	draw_arc(mid, r * 0.955, 0.0, TAU, 96, Color(C_RIM, 0.16 * progress), thin, true)
 	if nodes.is_empty():
@@ -73,7 +85,7 @@ func _draw() -> void:
 	for n: Array in nodes:
 		reach = maxf(reach, from.distance_to(_at(n)))
 	var k := r * FILL / reach
-	var w := clampf(k * 4.0, r * 0.012, r * 0.04)         # line width
+	var w := maxf(clampf(k * 4.0, r * LINE_MIN, r * LINE_MAX), 1.0)
 	var cut: Array = []                                    # [from, to, colour from, colour to]
 	for l: Array in data.get("links", []):
 		var a := int(l[0])
@@ -88,10 +100,10 @@ func _draw() -> void:
 			var pb := mid + (_at(nodes[b]) - from) * k
 			cut.append([pa, pa.lerp(pb, on), _color(nodes[a]), _color(nodes[b])])
 	# a glow, the coloured line, then a bright core
-	for pass_: Array in [[6.0, 0.07], [3.4, 0.14], [1.0, 1.0]]:
-		for c: Array in cut:
-			draw_polyline_colors([c[0], (c[0] + c[1]) * 0.5, c[1]], [Color(c[2], pass_[1]), Color((c[2] as Color).lerp(c[3], 0.5), pass_[1]),
-					Color(c[3], pass_[1])], w * pass_[0], true)
+	for c: Array in cut:
+		_glow(c[0], c[1], c[2], c[3], w * GLOW)
+	for c: Array in cut:
+		draw_polyline_colors([c[0], (c[0] + c[1]) * 0.5, c[1]], [c[2], (c[2] as Color).lerp(c[3], 0.5), c[3]], w, true)
 	for c: Array in cut:
 		draw_line(c[0], c[1], Color(C_CORE, 0.8), w * 0.35, true)
 	for i in nodes.size():
@@ -103,7 +115,7 @@ func _draw() -> void:
 func _mark(p: Vector2, kind: String, col: Color, w: float) -> void:
 	var r: float = w * float(DOTS.get(kind, 1.0))
 	if kind != "small":
-		draw_circle(p, r * 1.9, Color(col, 0.14), true, -1.0, true)
+		_glow(p, p, col, col, r * 2.2)
 	match kind:
 		"small":
 			draw_circle(p, r, col, true, -1.0, true)
@@ -119,12 +131,37 @@ func _mark(p: Vector2, kind: String, col: Color, w: float) -> void:
 			var pts := PackedVector2Array()
 			for i in 16:
 				pts.append(p + Vector2.from_angle(TAU * i / 16.0 - PI * 0.5) * r * (1.25 if i % 4 == 0 else (0.95 if i % 2 == 0 else 0.62)))
-			draw_colored_polygon(pts, col)
+			_shape(pts, col)
 			_diamond(p, r * 0.5, C_CORE)
 
 
 func _diamond(p: Vector2, r: float, col: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+	_shape(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+
+
+## A filled polygon with smooth edges (draw_colored_polygon has none).
+func _shape(pts: PackedVector2Array, col: Color) -> void:
+	draw_colored_polygon(pts, col)
+	pts.append(pts[0])
+	draw_polyline(pts, col, 1.0, true)
+
+
+## A soft glow along a to b with round ends, fading smoothly to nothing `reach` away (a = b: a round one).
+func _glow(a: Vector2, b: Vector2, ca: Color, cb: Color, reach: float) -> void:
+	const HALF := 12                                     # steps round each end
+	var out := (a - b).angle() - PI * 0.5
+	var pts := PackedVector2Array([a, b])
+	var cols := PackedColorArray([Color(ca, GLOW_A), Color(cb, GLOW_A)])
+	for end in 2:
+		for i in HALF + 1:
+			pts.append((b if end else a) + Vector2.from_angle(out + PI * (end + float(i) / HALF)) * reach)
+			cols.append(Color(cb if end else ca, 0.0))
+	var tris := PackedInt32Array()
+	var a_end := 2 + HALF                                # the last rim point round a; b's follow
+	for i in HALF:
+		tris.append_array([0, 2 + i, 3 + i, 1, a_end + 1 + i, a_end + 2 + i])
+	tris.append_array([0, a_end, a_end + 1, 0, a_end + 1, 1, 1, a_end + 1 + HALF, 2, 1, 2, 0])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), tris, pts, cols)
 
 
 static func _at(n: Array) -> Vector2:
