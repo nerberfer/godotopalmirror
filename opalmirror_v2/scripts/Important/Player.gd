@@ -110,10 +110,13 @@ const CARRY_FADE := 9.0        # m/s^2: how fast the speed you hit the wall with
 const FEET = 1.0               # capsule centre -> feet
 # Fall damage comes from how fast you're falling when you land, not how far you
 # fell: a wall slide, air dash or double jump on the way down saves you.
-const FALL_SAFE_SPEED = 8.9    # m/s: about a 4 m drop from a standstill
+# Drayton, Dec 23 2026: "a lot more forgiving"; hopping down a hallway's stairs hurt. Those drop up to 5 m and a whole
+# floor about 8 m, so on foot nothing hurts; only a plunge down a shaft does.
+const FALL_SAFE_SPEED = 14.0   # m/s: a 10 m drop from a standstill (was 8.9, 4 m)
+const LAND_HEAVY_SPEED = 6.2   # m/s: a landing thuds from here (about a 2 m drop)
 var _vent_safe := false      # set by vent_launch: skip fall damage on the next landing
-const FALL_DMG = 0.085         # fraction of max health per m/s beyond it
-const FALL_DMG_CAP = 0.6       # never more than this much in one landing (from full health)
+const FALL_DMG = 0.04          # fraction of max health per m/s beyond it
+const FALL_DMG_CAP = 0.3       # never more than this much in one landing (from full health)
 const SLIDE_LAND_DMG = 0.3     # land holding slide (a roll into the slide): this much of the fall damage (Noah, Dec 15 2026)
 const COYOTE = 0.12            # you can still jump this long after leaving a ledge
 const STEP_UP = 0.3            # walk up a lip this high without jumping (stray stone, a step)
@@ -1321,7 +1324,9 @@ func void_out(frac: float) -> void:
 	var hook := health_component.block_hook
 	health_component.block_hook = Callable()
 	health_component.clear_invuln()
-	health_component.damage(Attack.new(float(Game.stats.max_health) * frac / maxf(health_component.damage_mult, 0.05), null, 0.0))
+	var fall := Attack.new(float(Game.stats.max_health) * frac / maxf(health_component.damage_mult, 0.05), null, 0.0)
+	fall.fall = true
+	health_component.damage(fall)
 	health_component.block_hook = hook
 	health_component.grant_invuln(1.0)
 	_shake = maxf(_shake, 0.5)
@@ -1336,10 +1341,10 @@ func _land_sound(impact: float) -> void:
 	_step_i = int(floor((t_bob * BOB_FREQ - PI * 1.5) / TAU))     # no footstep right on top of it
 	if impact >= FALL_SAFE_SPEED:
 		Sfx.play("fall_damage")
-	elif impact >= FALL_SAFE_SPEED * 0.7:
+	elif impact >= LAND_HEAVY_SPEED:
 		Sfx.play("land_heavy")
 	elif impact > 2.0:
-		Sfx.play("land_light", lerpf(-10.0, 0.0, clampf((impact - 2.0) / (FALL_SAFE_SPEED - 2.0), 0.0, 1.0)))
+		Sfx.play("land_light", lerpf(-10.0, 0.0, clampf((impact - 2.0) / 6.9, 0.0, 1.0)))
 
 
 func _land(impact: float) -> void:
@@ -1351,7 +1356,9 @@ func _land(impact: float) -> void:
 	if Input.is_action_pressed("slide"):
 		frac *= SLIDE_LAND_DMG                  # rolled into a slide: most of the impact goes into it
 	var amount: float = float(Game.stats.max_health) * frac
-	health_component.damage(Attack.new(amount / maxf(health_component.damage_mult, 0.05), null, 0.0))
+	var fall := Attack.new(amount / maxf(health_component.damage_mult, 0.05), null, 0.0)
+	fall.fall = true
+	health_component.damage(fall)
 	_shake = maxf(_shake, 0.4 + frac)
 	FX.dust_ring(get_parent(), global_position + Vector3.DOWN * 0.95, 1.2)
 
@@ -2560,8 +2567,8 @@ func _on_animation_player_animation_finished(_anim_name):
 func on_damage(attack: Attack) -> void:
 	Sfx.play("hurt")
 	Game.damage_taken += attack.damage
-	if not Game.floor_hurt and not Game.sandbox:
-		Game.floor_hurt = true                       # health lost: this floor's chest won't be opal
+	if not attack.fall and not Game.floor_hurt and not Game.sandbox:
+		Game.floor_hurt = true                       # health lost (not to a fall): this floor's chest won't be opal
 		get_tree().call_group("HUD", "opal_lost")
 	melee.player_hit()
 	_shake = 1.0

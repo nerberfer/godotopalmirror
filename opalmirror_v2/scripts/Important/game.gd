@@ -46,9 +46,9 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 var floor_num: int = 1
 # ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
 # special strikes and Encore); enemies on later floors ask for longer, more varied strings.
-# The opal clear chest rewards a floor cleared without losing any health. ----
+# The opal clear chest rewards a floor cleared without losing any health to a hit. ----
 const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
-var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
+var floor_hurt := false         # lost health to a hit on this floor: no opal chest (Player.on_damage)
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
 var dev_effects := {"props": {}, "affix": {}}
@@ -330,9 +330,9 @@ func special_unlocked(_ctx: String) -> bool:
 	return true
 
 
-## The opal chest: a floor cleared without losing any health (Drayton, Dec 13 2026). Enemy hits,
-## chip damage through a normal block, pit falls and hazards all count; perfect blocks and the
-## Ward soaking a hit don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
+## The opal chest: a floor cleared without losing any health to a hit (Drayton, Dec 13 2026). Enemy
+## hits, chip damage through a normal block and hazards all count; perfect blocks, the Ward soaking a hit
+## and falls, into an abyss too (Drayton, Dec 23 2026), don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
 func opal_on() -> bool:
 	return not floor_hurt
 
