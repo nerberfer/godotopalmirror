@@ -3,7 +3,7 @@ most of the detail only shows in 2d, and that the eyes aren't as striking in the
 
 It keeps the concept art's design (art/sand_sentry_concept.png): ruined blocks held in a column of flesh, four bleeding eyes.
 Everything is a real volume, all the way round, and the eyes are balls behind lids of their own, so they can look, blink and stare.
-Players called it soft (Drayton, Dec 22 2026), so it is broken golden sandstone with hard edges now, gripped by bare muscle, with
+Players called it soft (Drayton, Dec 22 2026), so it is broken tan sandstone with hard edges now, gripped by bare muscle, with
 bloodshot human eyes of uneven sizes and dried blood. The boss is built from the same stone and flesh (`sentry_boss_rig.py`).
 
 Parts, in model metres (x to the model's left, y up, z forward): the flesh (`core`, one skin that bends), the blocks (`block`,
@@ -23,7 +23,7 @@ from sculpt_kit import Sculpt
 kit.DOMAIN = ((-1.7, -0.1, -1.7), (1.7, 2.9, 1.7))
 
 hexs = lambda *a: [tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) for c in a]
-STONE = hexs('0b0805', '19120a', '2c200f', '423016', '5d4520', '7a5e2e', '97773d', 'b2924f', 'caad68', 'dfc686')       # golden sandstone...
+STONE = hexs('0a0806', '17110c', '271e13', '3a2c1c', '524028', '6d5739', '886f4a', 'a2885d', 'baa273', 'cfb98d')       # tan sandstone...
 FLESH = hexs('070203', '0f0405', '1b0708', '2b0b0b', '3f110f', '561a15', '70281f', '8c3e30', 'aa604c')                 # ...and raw muscle
 # the halls' torches turn everything redder, which drowned the red eyes: the flesh starts out cooler to end up like it. Not the
 # stone: cooled, it came out grey (Drayton, Dec 23 2026: "more of a sandstone color instead of the grey")
@@ -460,6 +460,6 @@ def painted(s, name, tris, outline, flesh=False, density=72):
 # ===================================================================== what sentry_rig colours itself
 EYE_GLOW = (0.6, 0.36, 0.28)
 BLOOD, BLOOD_GLOW = ('#4c0b0c', '#3a0709', '#64100f'), None                       # dried
-INSIDE = ('#6a5028', '#846636', '#463418', '#4a1512')                             # a broken block's heart
+INSIDE = ('#645036', '#7c6442', '#423522', '#4a1512')                             # a broken block's heart
 POOL = ('#2a0608', '#38090a', '#1a0406', '#4a0d0d')
 TRIS = dict(Core=13000, Rubble=8000, BlockTop=7600, Block=3000)
