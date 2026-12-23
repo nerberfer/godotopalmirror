@@ -90,8 +90,6 @@ func _follow(delta: float) -> void:
 			_veil.set_shader_parameter("torn", 0.0)
 	elif p:
 		var soon := eta(p)
-		if live and soon < DashVeil.CRACK_FROM:
-			DashVeil.spare_dash(p)
 		DashVeil.follow(_veil, _flat(p), soon)
 
 

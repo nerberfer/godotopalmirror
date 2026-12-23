@@ -115,8 +115,6 @@ func _update() -> void:
 	if kind == Kind.WALL and not held:
 		var p := get_tree().get_first_node_in_group("Player") as Player
 		look.eta = time_to_contact(p) if p else 99.0
-		if p and look.eta < DashVeil.CRACK_FROM:
-			DashVeil.spare_dash(p)
 	if held:
 		look.show_held(r, rise)
 	else:

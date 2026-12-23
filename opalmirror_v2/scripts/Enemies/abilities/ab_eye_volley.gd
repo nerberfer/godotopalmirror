@@ -181,7 +181,6 @@ static func shoot(of: SentryEyes, i: int, how_far: float, mult: float) -> void:
 		b.eye = "Eye%d" % i
 		b.judged.connect(of.on_judged)
 		of.track(b)
-		DashVeil.spare_dash(e.player)
 		b.launch((e.player.global_position - from).normalized() * float(SPEED[of.stage]), e.attack_damage * mult, e)
 		return
 	Sfx.play_at("sentry_gaze", of.point(i), 0.0, 1.0 if kind == SentryEyes.Kind.HIGH else 0.72)

@@ -175,8 +175,6 @@ func _draw_sheet() -> void:
 		DashVeil.tear(_veil, _torn_at, _torn_t)
 	else:
 		var soon := _to_you(p)
-		if soon < DashVeil.CRACK_FROM and not _struck:
-			DashVeil.spare_dash(p)
 		DashVeil.follow(_veil, Vector2(p.global_position.x - _from.x, p.global_position.z - _from.z).length(), 99.0 if _struck else soon)
 	var m := _sheet.mesh as ImmediateMesh
 	m.clear_surfaces()

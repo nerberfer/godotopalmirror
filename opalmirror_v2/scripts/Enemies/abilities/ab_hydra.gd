@@ -353,13 +353,6 @@ func _launch(b: Blow) -> void:
 	b.vel = (boss.chest() - boss.necks.at[2]).normalized() * SPEED
 	Sfx.play_at("whoosh_heavy", boss.necks.at[2], 1.0, 1.05)
 	Sfx.play_at("vine_lash", boss.necks.at[2], 0.0, 0.8)
-	_spare_dash()
-
-
-## Never without the one move that answers this.
-func _spare_dash() -> void:
-	var p := enemy.player
-	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
 
 
 func _strike(b: Blow, delta: float) -> void:

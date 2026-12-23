@@ -308,8 +308,6 @@ func _draw_gate(im: ImmediateMesh, on: float) -> void:
 		DashVeil.tear(_veil, _torn_at, _torn)
 	elif p:
 		var soon := eta(p)
-		if soon < DashVeil.CRACK_FROM:
-			DashVeil.spare_dash(p)
 		DashVeil.follow(_veil, _along(p.global_position), soon)
 	_veil.set_shader_parameter("solid", on)
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _veil)

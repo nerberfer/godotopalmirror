@@ -44,12 +44,8 @@ static func tear(m: ShaderMaterial, at: float, since: float) -> void:
 	m.set_shader_parameter("torn", clampf(since / TEAR, 0.05, 1.0))
 
 
-## Nobody meets a curtain without the one move that answers it...
-static func spare_dash(p: Player) -> void:
-	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
-
-
-## ... and as a dash breaks through (its stamina comes back as for any dash dodge: Player.dash_dodged) shards fly, it rings.
+## As a dash breaks through (its stamina comes back as for any dash dodge: Player.dash_dodged) shards fly, it rings.
+## Out of stamina, you get no free one (Drayton, Dec 23 2026: "we should be punishing poor stamina management").
 static func broke(p: Player) -> void:
 	var ahead := Vector3(p.velocity.x, 0.0, p.velocity.z).normalized() * 0.9
 	FX.burst(p.get_parent(), p.global_position + ahead + Vector3.UP * 0.3, OPAL, 22, 5.0, 0.12)
