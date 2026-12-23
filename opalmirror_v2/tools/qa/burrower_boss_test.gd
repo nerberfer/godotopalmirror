@@ -1,8 +1,8 @@
 extends SceneTree
 ## Elder Burrower (burrower_boss.tscn, BurrowerBoss): every blow does its full damage. The hunt: that many leaps, GAP
 ## apart, each got off by a dash only, which costs no stamina, a pit of quicksand left by each but the last; a pit holds you and the
-## Burrower comes for you with time to get away. Get off the last leap and it lies on its back, Exposed; let it hit you
-## and it doesn't. The Scythe is slid under when high and jumped when low, and hurts anyone standing in it; four counters lay it on its back and a hit on you takes one back; a slam sends
+## Burrower comes for you with time to get away. After the last leap it lies on its back, Exposed, whether or not that one hit you;
+## the Scythe is slid under when high and jumped when low, and hurts anyone standing in it; each dodge marks it for half a second more on its back, and a hit on you takes none away; a slam sends
 ## the round's number of waves. Keep out of its reach and it comes after you. It dies in either state.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_test.gd
 var _f := 0
@@ -162,24 +162,34 @@ func _scythe_test() -> void:
 	_check(r[0] == 0.0 and r[1] == 0, "out of its reach nothing happens")
 
 
+## A timed dodge of something that lands now.
+func _dodge() -> void:
+	m.movement("dash")
+	m.try_dodge(["dash"])
+
+
 func _notch_test() -> void:
 	_reset()
 	_force("EnemyChase")
 	boss._process(0.02)
-	for i in 3:
-		e.beat_hold(0.1, 1.0, true)                      # what a counter's hit calls
-		boss._process(0.6)
-	_check(boss.notch == 3 and _state() == "Hauled", "three counters: three notches (%d, %s)" % [boss.notch, _state()])
+	boss.next_round()
+	_check(is_equal_approx(boss.lie_time(), 4.0), "with no dodges it will lie there 4 s")
+	_dodge()
+	_dodge()
+	_check(boss.notch == 2 and _state() == "EnemyChase", "a dodge marks it and doesn't stagger it (%d)" % boss.notch)
 	p.health_component.health -= 20.0
 	boss._process(1.1)
-	_check(boss.notch == 2, "a hit on you digs it back in one (%d)" % boss.notch)
-	_check(is_equal_approx(_hit(100.0), 100.0), "plain blows still do their full damage")
-	for i in 2:
-		e.beat_hold(0.1, 1.0, true)
-		boss._process(0.6)
-	_check(_state() == "Beach", "the fourth notch lays it on its back (%s)" % _state())
-	_force("EnemyChase")
-	boss._set_round(0)
+	_check(boss.notch == 2, "a hit on you takes no mark away")
+	e.beat_hold(0.1, 1.0, true)
+	boss._process(0.1)
+	_check(boss.notch == 2, "the counter strike itself adds nothing")
+	_check(not m.try_dodge(["dash"]) and boss.notch == 2, "nor does a move that dodges nothing")
+	for i in 8:
+		_dodge()
+	_check(boss.notch == 8 and is_equal_approx(boss.lie_time(), 8.0), "eight at most: 8 s")
+	_check(is_equal_approx(_hit(100.0), 100.0), "plain blows do their full damage")
+	boss.next_round()
+	_check(boss.notch == 0 and boss.round_n == 0, "the marks start again")
 
 
 func _wave_test() -> void:
@@ -273,10 +283,10 @@ func _hunt_test() -> void:
 	_check(r.counter[1] == "dash" and r.counter[4] == "dash", "and it primes a counter")
 	_check(absf(r.at[1] - r.at[0] - 1.25) < 0.05 and absf(r.at[2] - r.at[1] - 1.25) < 0.05, "on a steady beat")
 	_check(r.pits == 4, "every leap but the last leaves a pit (%d)" % r.pits)
-	_check(r.end == "Beach", "get off the last leap and it goes over (%s)" % r.end)
+	_check(r.end == "Beach" and boss.clean, "after the last leap it goes over (%s)" % r.end)
 	_force("EnemyChase")
 	r = _hunt(["dash", "dash", "dash", "dash", ""])
-	_check(r.hurt[4] and r.end == "EnemyChase", "let the last one hit you and it doesn't")
+	_check(r.hurt[4] and r.end == "Beach" and not boss.clean, "and when it hits you too, but the next round is no longer")
 	r = _hunt(["dash"], true)
 	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
 	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, true)
@@ -321,12 +331,15 @@ func _physics_process(delta: float) -> bool:
 		_hunt_test()
 		_dash_test()
 		_reset()
+		boss.clean = false
+		boss.next_round()
+		boss.clean = true
 		_force("Beach")
 	if _f == 66 + 60:
 		_check(e.exposed(), "on its back it is Exposed")
 		_check(is_equal_approx(_hit(100.0), 130.0), "and takes 1.3 times the damage")
 		_check(e.body_radius > 1.5, "the heap is what is hit")
-	if _f == 66 + int(60 * (1.3 + 5.0 + 0.3)):
+	if _f == 66 + int(60 * (1.3 + 4.0 + 0.3)):
 		_check(not e.exposed(), "it rights itself")
 	if _f > 500 and _f < 2000 and _state() == "Hunt" and _back == 0:
 		_back = _f

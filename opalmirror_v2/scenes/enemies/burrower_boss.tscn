@@ -14,7 +14,6 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_scythe.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/elder_burrower.glb" id="m_glb"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_hauled.gd" id="s4"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_beach.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_hunt.gd" id="s6"]
 [ext_resource type="Script" path="res://scripts/Enemies/burrower_boss.gd" id="boss"]
@@ -42,7 +41,7 @@ death_sound = "elder_death"
 body_height = 3.0
 body_radius = 0.8
 shadow_size = 1.8
-anims = {"walk": [0, 3, 4.0], "bite": [4, 6, 1.0, false], "burrow": [7, 9, 1.0, false], "erupt": [10, 12, 8.0, false], "stunned": [13, 14, 4.0], "tunnel": [15, 17, 9.0], "slam2": [10, 12, 1.0, false], "slam3": [10, 12, 1.0, false], "scythe_high": [10, 12, 1.0, false], "scythe_low": [10, 12, 1.0, false], "scythe_both": [10, 12, 1.0, false], "scythe_triple": [10, 12, 1.0, false], "hauled": [10, 12, 1.0, false], "beach": [10, 12, 1.0, false], "beached": [10, 12, 1.0, false], "dive": [10, 12, 1.0, false], "breach": [10, 12, 1.0, false]}
+anims = {"walk": [0, 3, 4.0], "bite": [4, 6, 1.0, false], "burrow": [7, 9, 1.0, false], "erupt": [10, 12, 8.0, false], "stunned": [13, 14, 4.0], "tunnel": [15, 17, 9.0], "slam2": [10, 12, 1.0, false], "slam3": [10, 12, 1.0, false], "scythe_high": [10, 12, 1.0, false], "scythe_low": [10, 12, 1.0, false], "scythe_both": [10, 12, 1.0, false], "scythe_triple": [10, 12, 1.0, false], "beach": [10, 12, 1.0, false], "beached": [10, 12, 1.0, false], "dive": [10, 12, 1.0, false], "breach": [10, 12, 1.0, false]}
 idle_anim = "walk"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -96,9 +95,6 @@ max_range = 4.8
 cooldown = 0.0
 damage_mult = 1.1
 
-[node name="Hauled" type="Node" parent="StateMachine"]
-script = ExtResource("s4")
-
 [node name="Beach" type="Node" parent="StateMachine"]
 script = ExtResource("s5")
 
@@ -114,9 +110,9 @@ script = ExtResource("boss")
 script = ExtResource("m_em")
 red_body = true
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "bite": "bite", "SandWave:burrow": "slam", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "stunned", "slam2": "slam2", "slam3": "slam3", "scythe_high": "scythe_high", "scythe_low": "scythe_low", "scythe_both": "scythe_both", "scythe_triple": "scythe_triple", "hauled": "hauled", "beach": "beach", "beached": "beached", "dive": "dive", "breach": "breach"}
+anim_map = {"walk": "idle", "bite": "bite", "SandWave:burrow": "slam", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "stunned", "slam2": "slam2", "slam3": "slam3", "scythe_high": "scythe_high", "scythe_low": "scythe_low", "scythe_both": "scythe_both", "scythe_triple": "scythe_triple", "beach": "beach", "beached": "beached", "dive": "dive", "breach": "breach"}
 strike_at = {"bite": 1.0, "burrow": 2.4, "slam": 1.2, "slam2": 1.2, "slam3": 1.2}
-one_shots = Array[String](["erupt", "scythe_high", "scythe_low", "scythe_both", "scythe_triple", "hauled", "beach", "dive", "breach"])
+one_shots = Array[String](["erupt", "scythe_high", "scythe_low", "scythe_both", "scythe_triple", "beach", "dive", "breach"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.2
 move_map = {"idle": "slither"}
