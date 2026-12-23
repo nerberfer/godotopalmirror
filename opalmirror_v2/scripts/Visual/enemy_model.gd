@@ -193,6 +193,7 @@ var _blow := Vector3.ZERO       # direction of the last hit (for the death)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
 var _box := AABB()              # the model's bounds in this node's space
 var _heavy := false             # the last hit was a finisher or Flawless
+var _dozing := false
 var _dead := false
 var _death_t := 0.0
 var _death_base := Vector3.ZERO  # where this node was when it died
@@ -365,11 +366,46 @@ func _process(delta: float) -> void:
 	if enemy.get("is_dead"):
 		_start_death()
 		return
-	_play()
+	if not _dozing:
+		_play()
+		_face(false, delta)
 	_react(delta)
-	_face(false, delta)
 	_paint()
 	_work_sand(delta)
+
+
+## Eyes shut, dark and dead still, like a statue (Enemy.doze); then they open and it stirs. The lids' shut pose is read off the
+## idle clip's own blinks.
+func doze(on: bool) -> void:
+	_dozing = on
+	if sprite is BillboardSprite:
+		if on:
+			(sprite as BillboardSprite).glow = 0.0
+		else:
+			create_tween().tween_property(sprite, "glow", 1.0, 0.35).from(3.0)
+	if ap == null:
+		return
+	if not on:
+		_clip = ""
+		return
+	var clip := _clip_for(String(enemy.get("idle_anim")))
+	ap.play(clip)
+	ap.pause()
+	var lids: Array = _model.find_children("Lid*", "Node3D", true, false)
+	var shut: Array = lids.map(func(l) -> Quaternion: return l.quaternion)
+	var far: Array = lids.map(func(_l) -> float: return 0.0)
+	var n := 150
+	for k in n:
+		ap.seek(ap.current_animation_length * k / n, true)
+		for i in lids.size():
+			var a: float = lids[i].quaternion.angle_to(Quaternion.IDENTITY)
+			if a > far[i]:
+				far[i] = a
+				shut[i] = lids[i].quaternion
+	ap.seek(0.0, true)
+	ap.stop(true)
+	for i in lids.size():
+		lids[i].quaternion = shut[i]
 
 
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.

@@ -1427,6 +1427,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 func _show_left() -> void:
 	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else ("shut" if _pit_shut else "open"))
 	hud.set_mirror(_others_alive() if _pit_sealed else _enemies_alive, _cleared, pit)
+	hud.show_hidden(only_hidden_left())
 
 
 ## Enemies alive outside the boss's pit.
@@ -2738,16 +2739,40 @@ const ROOM_MOST_K := 1.6
 const CHAMBER_MOST := 2          # ... in a small chamber on a long hallway
 const EMPTY_DRAW := 4.0          # how much likelier an empty room is to be picked
 
-## Same counts, mix, elites, mirror requirement and par as the old floors; the further a room
-## is from the start, the more of them it gets and the likelier they are elite.
+## A room with nothing in it: at most this many a floor, and never next to the start (Drayton, Dec 23 2026: "too many rooms
+## that have nothing more to them than a couple xp crystals"; "i do like some rooms to be empty"). See "Quiet rooms" in
+## notes/world-movement.md.
+const QUIET_MOST := 1
+const FILL_PAIR := 0.4           # how often a room filled past the floor's count gets two scarabs, not a lone enemy
+## Rooms with open floor all round, where enemies can burst out of the ground.
+const SURPRISE_ROOMS := ["nave", "cavern", "rotunda", "great", "fallen_arches"]
+const BURIED_FIRST := 0.65       # how often it is scarabs, where a floor has a room for either
+const SECOND_SURPRISE := 0.5     # on the second Sandstone floor
+const TRAP_CHANCE := 0.6         # how often the floor's chest is one that springs an ambush
+var hidden := 0                  # enemies still under the floor (RoomSurprise), in _enemies_alive but not in the tree
+var trap_room := -1              # the room of the chest with an ambush: no other fight in it
+var quiet_room := -1             # the room left empty, if any
+
+
+## Nobody left that you could see: the map shows where the hidden ones are, and they wait no longer.
+func only_hidden_left() -> bool:
+	if hidden <= 0 and not get_tree().get_nodes_in_group("Enemy").any(func(e): return e.get("asleep") == true):
+		return false
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		if e.get("asleep") != true and not e.is_dead and e != _boss_enemy:
+			return false
+	return true
+
+
+## Same mix, elites, mirror requirement and par as the old floors; the further a room is from the start, the more
+## enemies it gets and the likelier they are elite. The count is the old floors' too, plus whatever it takes to leave no
+## more than QUIET_MOST rooms empty: a scarab pack counts as three, so floor 1's went round only 4 of its 6 rooms.
 func _ruin_enemies() -> void:
 	# the old floors' count, but never fewer than one more than the floor has rooms
 	var count: int = maxi(mini(3 + Game.floor_num * 2, 22), ruin.spaces.size() + 1)
-	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
-	_par = roundf((PAR_BASE + count * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
-	_par_enemies = count
 	var rooms: Array = range(ruin.spaces.size())
 	rooms.erase(ruin.start)
+	rooms.erase(trap_room)
 	if _boss != "":
 		rooms.erase(ruin.exit)                     # the boss's arena: it fights you alone
 		_spawn_boss()
@@ -2776,9 +2801,12 @@ func _ruin_enemies() -> void:
 	# spread out: the more a room holds the less it draws, and none goes past `most`
 	var most := maxi(ROOM_MOST_MIN, ceili(float(count) / rooms.size() * ROOM_MOST_K))
 	var load := {}
-	var spawns: Array = []
+	var groups := {}                               # room -> [[kind, how many]]
+	for r in rooms:
+		groups[r] = []
+	var used := 0
 	for k in kinds:
-		var pack := mini(int(PACK_SIZE.get(k, 1)), count - spawns.size())
+		var pack := mini(int(PACK_SIZE.get(k, 1)), count - used)
 		if pack <= 0:
 			break
 		var draw := {}
@@ -2786,7 +2814,7 @@ func _ruin_enemies() -> void:
 		for r in rooms:
 			var has: int = load.get(r, 0)
 			var small: bool = ruin.spaces[r].purpose == "passage"
-			if has + pack > (CHAMBER_MOST if small else most) or (small and float(SPAWN_ROOM.get(k, 0.0)) >= 2.0):
+			if has + pack > (CHAMBER_MOST if small else most) or not _fits_room(k, pack, r):
 				continue
 			draw[r] = weight[r] * (EMPTY_DRAW if has == 0 and not small else 1.0 / (1 + has))
 			total += draw[r]
@@ -2798,31 +2826,150 @@ func _ruin_enemies() -> void:
 			if roll <= 0.0:
 				break
 		load[ri0] = int(load.get(ri0, 0)) + pack
-		for _j in pack:
-			spawns.append([k, ri0])
+		groups[ri0].append([k, pack])
+		used += pack
+	used += _fill_quiet_rooms(groups, depth)
+	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
+	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
+	_par_enemies = used
+	var asleep := _pick_surprises(groups, depth)
 	var placed := 0
-	for sn in spawns:
-		var ri: int = sn[1]
-		var e: Enemy = ENEMY_SCENES[sn[0]].instantiate()
-		var spot := _enemy_spot(ri, sn[0], e.flying, depth)
-		if spot == Vector3.INF:
-			spot = _room_spot(ri, 0.5, 0.85)
-		if spot == Vector3.INF:
-			e.free()
-			continue
-		entities.add_child(e)
-		e.global_position = spot + Vector3.UP * 0.05
-		register_enemy(e, true)
-		var late := float(depth.get(ri, 1)) / max_d
-		if (placed == 0 and late >= 0.5) or randf() < Game.elite_chance() * (0.5 + late):
-			e.make_elite(_roll_elite_traits())
-		placed += 1
+	for ri in rooms:
+		for g: Array in groups[ri]:
+			if ri in asleep and g[0] == "scarab":
+				_bury(ri, "scarab", int(g[1]))
+				continue
+			for _j in int(g[1]):
+				var e: Enemy = ENEMY_SCENES[g[0]].instantiate()
+				var spot := _enemy_spot(ri, g[0], e.flying, depth)
+				if spot == Vector3.INF:
+					spot = _room_spot(ri, 0.5, 0.85)
+				if spot == Vector3.INF:
+					e.free()
+					continue
+				entities.add_child(e)
+				e.global_position = spot + Vector3.UP * 0.05
+				register_enemy(e, true)
+				if ri in asleep:
+					e.doze()
+					var s := _surprise(ri, "dozing")
+					s.sleeper = e
+					continue
+				var late := float(depth.get(ri, 1)) / max_d
+				if (placed == 0 and late >= 0.5) or randf() < Game.elite_chance() * (0.5 + late):
+					e.make_elite(_roll_elite_traits())
+				placed += 1
 
+
+func _fits_room(kind: String, pack: int, r: int) -> bool:
+	return ruin.spaces[r].purpose != "passage" or (pack <= CHAMBER_MOST and float(SPAWN_ROOM.get(kind, 0.0)) < 2.0)
+
+
+## Leave at most QUIET_MOST rooms without a fight: one with two groups gives one up, else a small group is added.
+## Returns how many enemies it added.
+func _fill_quiet_rooms(groups: Dictionary, depth: Dictionary) -> int:
+	var none: Array = groups.keys().filter(func(r) -> bool: return groups[r].is_empty())
+	var keep: Array = none.filter(func(r) -> bool: return int(depth.get(r, 1)) > 1)
+	keep.shuffle()
+	keep.sort_custom(func(a, b) -> bool: return ruin.spaces[a].purpose == "passage" and ruin.spaces[b].purpose != "passage")
+	keep = keep.slice(0, QUIET_MOST)                # (a small chamber on a hallway is the best place to catch your breath)
+	quiet_room = keep[0] if not keep.is_empty() else -1
+	var lone: Array = []
+	var weights := _enemy_weights()
+	for k in weights:
+		if not PACK_SIZE.has(k) and float(SPAWN_ROOM.get(k, 0.0)) < 2.0:
+			lone.append(k)
+	var added := 0
+	for r in none:
+		if r in keep:
+			continue
+		var from: Array = groups.keys().filter(func(o) -> bool: return groups[o].size() > 1 and groups[o].any(func(g) -> bool: return _fits_room(g[0], g[1], r)))
+		if not from.is_empty():
+			var o: int = from.pick_random()
+			var g: Array = groups[o].filter(func(x) -> bool: return _fits_room(x[0], x[1], r)).pick_random()
+			groups[o].erase(g)
+			groups[r].append(g)
+		elif weights.has("scarab") and randf() < FILL_PAIR:
+			groups[r].append(["scarab", 2])
+			added += 2
+		else:
+			groups[r].append([lone.pick_random(), 1])
+			added += 1
+	return added
+
+
+## Sandstone rooms that only look empty: where the room's one group is scarabs they lie under the sand, where it is a
+## Sentry it dozes. One on the first floor, one or two on the second.
+func _pick_surprises(groups: Dictionary, depth: Dictionary) -> Array:
+	if ruin.biome != "sandstone":
+		return []
+	var can: Array = groups.keys().filter(func(r) -> bool:
+		return groups[r].size() == 1 and (groups[r][0][0] == "sentry" or (groups[r][0][0] == "scarab" and groups[r][0][1] > 1 and String(ruin.spaces[r].kind) in SURPRISE_ROOMS)))
+	can.shuffle()
+	var first := "scarab" if randf() < BURIED_FIRST else "sentry"
+	var rank := func(r: int) -> int:               # (not the room next to the start, if it can be helped)
+		return (0 if int(depth.get(r, 1)) > 1 else 2) + (0 if groups[r][0][0] == first else 1)
+	can.sort_custom(func(a, b) -> bool: return rank.call(a) < rank.call(b))
+	return can.slice(0, 1 + (1 if Game.floor_num > 1 and randf() < SECOND_SURPRISE else 0))
+
+
+func _surprise(ri: int, kind: String) -> RoomSurprise:
+	var s := RoomSurprise.new()
+	s.dungeon = self
+	s.room = ri
+	s.kind = kind
+	if ruin.biome != "sandstone":
+		s.dust = Color(0.5, 0.48, 0.5)
+	entities.add_child(s)
+	s.global_position = ruin.spaces[ri].center
+	s.add_to_group("Surprise")
+	return s
+
+
+## `n` enemies under the floor of space ri, spread over it.
+func _bury(ri: int, kind: String, n: int) -> void:
+	var s := _surprise(ri, "buried")
+	for k in n:
+		var at := _enemy_spot(ri, kind, false)
+		if at == Vector3.INF:
+			at = _room_spot(ri, 0.5, 0.85)
+		if at != Vector3.INF:
+			s.enemies.append([kind, at])
+	hidden += s.enemies.size()
+	_enemies_alive += s.enemies.size()
+	if s.enemies.is_empty():
+		s.queue_free()
+
+
+## What a trapped chest springs on you: a scarab pack in Sandstone, two of the biome's smaller enemies after it.
+func _set_trap(chest: Node3D) -> void:
+	var s := _surprise(trap_room, "chest")
+	s.chest = chest
+	var kinds: Array = _enemy_weights().keys().filter(func(k) -> bool: return float(SPAWN_ROOM.get(k, 0.0)) < 2.0)
+	for k in (int(PACK_SIZE.scarab) if ruin.biome == "sandstone" else 2):
+		var kind: String = "scarab" if ruin.biome == "sandstone" else kinds.pick_random()
+		var at := _enemy_spot(trap_room, kind, false)
+		if at != Vector3.INF:
+			s.enemies.append([kind, at])
+
+
+## Something was taken from a chest (Chest.take).
+func on_chest_taken(chest: Node3D) -> void:
+	for s in get_tree().get_nodes_in_group("Surprise"):
+		if s.chest == chest:
+			s.spring()
+
+
+## About as much XP lies about as before (1.5 crystals a room), but as trails (ShardTrail): the quiet room's first, then
+## rooms that have a slide, a dash or platforms of their own.
+const TRAIL_LEN := 5
 
 func _ruin_loot() -> void:
-	for i in ruin.spaces.size():
-		if i == ruin.start:
-			continue
+	var rooms: Array = range(ruin.spaces.size())
+	rooms.erase(ruin.start)
+	if _boss != "":
+		rooms.erase(ruin.exit)
+	for i in rooms:
 		if randf() < 0.15:
 			var at := _room_spot(i, 0.3, 0.8)
 			if at != Vector3.INF:
@@ -2830,14 +2977,31 @@ func _ruin_loot() -> void:
 				p.pop = false
 				entities.add_child(p)
 				p.global_position = at + Vector3.UP * 0.35
-		for k in randi_range(0, 3):
-			var at := _room_spot(i, 0.3, 0.8)
-			if at == Vector3.INF:
-				continue
-			var s = SHARD_SCENE.instantiate()
-			s.pop = false
-			entities.add_child(s)
-			s.global_position = at + Vector3.UP * 0.35
+	var want := roundi(rooms.size() * 1.5 / TRAIL_LEN)
+	rooms.shuffle()
+	var rank := func(i: int) -> int:
+		if i == quiet_room:
+			return 0
+		var s: Dictionary = ruin.spaces[i]
+		return 1 if s.kind in ["island", "dune_bowl", "fallen_arches"] or not s.get("hang_routes", []).is_empty() else 2
+	rooms.sort_custom(func(a, b) -> bool: return rank.call(a) < rank.call(b))
+	for i in rooms:
+		if want <= 0:
+			return
+		if ShardTrail.place(self, i) > 0:
+			want -= 1
+
+
+## A random spot on space i's main floor, whatever else stands there (Vector3.INF if it missed).
+func _floor_in(i: int) -> Vector3:
+	var sp: Dictionary = ruin.spaces[i]
+	var a := randf() * TAU
+	var r := randf() * float(sp.radius) * 0.7
+	var p := Vector3(sp.center) + Vector3(cos(a), 0, sin(a)) * r
+	if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), sp.poly):
+		return Vector3.INF
+	var g := ground_hit(p.x, p.z, float(sp.center.y) + 1.5, 3.0)
+	return g if g != Vector3.INF and _open_floor(g, sp.center.y, 0.6) else Vector3.INF
 
 
 ## One chest a floor (no vault on these floors yet), in a room that isn't the start or the boss's pit.
@@ -2850,6 +3014,11 @@ func _ruin_chests() -> void:
 	# rooms with a chest rule (a dais, a stair up to a terrace) are the likelier place for it
 	if ruin_builder and randf() < CHEST_RULE_ROOM:
 		rooms.sort_custom(func(a, b): return ruin_builder.chest_spots.has("s%d" % a) and not ruin_builder.chest_spots.has("s%d" % b))
+	var trap := randf() < float(Game.get_meta("chest_trap_test", TRAP_CHANCE))
+	if trap:                                       # a chest with a catch: its room has no other fight
+		var ok := func(i: int) -> bool: return String(ruin.spaces[i].kind) in SURPRISE_ROOMS and i != ruin.exit
+		rooms.sort_custom(func(a, b): return ok.call(a) and not ok.call(b))
+		trap = not rooms.is_empty() and ok.call(rooms[0])
 	var want := String(Game.get_meta("chest_test_kind", ""))      # (tests: put it in a room of this kind)
 	if want != "":
 		rooms.sort_custom(func(a, b): return ruin.spaces[a].kind == want and ruin.spaces[b].kind != want)
@@ -2872,6 +3041,9 @@ func _ruin_chests() -> void:
 		var c = CHEST_SCENE.instantiate()
 		entities.add_child(c)
 		c.global_position = at
+		if trap and String(ruin.spaces[i].kind) in SURPRISE_ROOMS and i != ruin.exit:
+			trap_room = i
+			_set_trap(c)
 		return
 
 
@@ -2880,6 +3052,7 @@ func _ruin_merchant() -> void:
 		return
 	var rooms: Array = range(ruin.spaces.size())
 	rooms.erase(ruin.start)
+	rooms.erase(trap_room)
 	if _boss != "":
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
@@ -2910,6 +3083,7 @@ func _ruin_workbench() -> void:
 					line.append(to)
 	line.erase(ruin.start)
 	line.append(ruin.start)
+	line.erase(trap_room)
 	if _boss != "":
 		line.erase(ruin.exit)
 	for i in line:

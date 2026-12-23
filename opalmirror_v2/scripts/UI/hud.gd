@@ -363,6 +363,12 @@ func set_map_goal(i: int) -> void:
 		(_minimap as RuinMap).set_goal(i)
 
 
+## Only enemies you can't see are left (RoomSurprise): the map marks them after all.
+func show_hidden(on: bool) -> void:
+	if _minimap is RuinMap:
+		(_minimap as RuinMap).show_hidden = on
+
+
 func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()

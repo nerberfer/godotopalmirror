@@ -995,6 +995,7 @@ func _doorways(s: Dictionary) -> void:
 ## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
+var arch_slides: Array = []   # [middle, way through, group] of every fallen arch (ShardTrail)
 var lone_arches: Array = []   # middles of the fallen arches put in shared rooms (tests)
 var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
 # The level is built in groups, one per room ("s<i>") and per hallway ("l<i>"), each with its

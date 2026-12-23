@@ -117,6 +117,7 @@ var struck_at := Vector3.INF
 const GRAVITY := 9.8
 const DUCK_Y := 0.8             # flyers: how high they fly while getting past stone that held them (_note_snag)
 const HURT_GAP := 0.7
+const WAKE_TIME := 1.3          # s after waking before it may start an attack
 const GROWL_GAP := Vector2(5.0, 10.0)
 var _hurt_cd := 0.0
 var _growl_t := 3.0
@@ -141,6 +142,8 @@ var size := 1.0
 var _born_t := INF
 const NEWBORN_TIME := 0.6
 ## Sandbox test dummy: no AI, never attacks, health refills every frame (see make_dummy).
+## Standing there like part of the ruin (RoomSurprise): no thinking, eyes shut, off the map, until woken or struck.
+var asleep := false
 var dummy := false
 var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
@@ -286,6 +289,27 @@ func make_dummy() -> void:
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	stop()
 	health_component.set_max(1.0e9, 1.0e9)
+
+
+func doze() -> void:
+	asleep = true
+	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	stop()
+	if model:
+		model.doze(true)
+
+
+func wake() -> void:
+	if not asleep:
+		return
+	asleep = false
+	state_machine.process_mode = Node.PROCESS_MODE_INHERIT
+	attack_timer = maxf(attack_timer, WAKE_TIME)
+	if model:
+		model.doze(false)
+	Sfx.play_at("sentry_hurt", center(), 2.0)
+	FX.debris(get_parent(), center(), Color(0.78, 0.67, 0.5), 20, 2.0)
+	FX.puffs(get_parent(), global_position + Vector3.UP * 0.2, Color(0.78, 0.67, 0.5), 12, 1.6)
 
 
 func _physics_process(delta: float) -> void:
@@ -906,6 +930,7 @@ func exposure_damage_multiplier(blow: bool = false) -> float:
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
 		return false
+	wake()
 	if not attack.status_tick and sealed_here():
 		var spot := part_struck()
 		DamageNumber.spawn(get_parent(), spot + Vector3.UP * 0.7, "BLOCK", DamageNumber.BLOCK_COLOR)

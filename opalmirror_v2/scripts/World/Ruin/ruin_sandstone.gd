@@ -741,6 +741,7 @@ static func _fallen_arch(b: RuinBuilder, mid: Vector3, along: Vector3, scale: fl
 	b._kit("great_arch", Transform3D(turn * Basis.from_scale(size), at), "none")
 	_solid(b, "great_arch", Transform3D(turn * Basis.from_scale(size), at))
 	var reach := 3.4 * scale
+	b.arch_slides.append([mid, side.z, b._group])
 	b._cluster += 1                                # (all one fall)
 	for e: float in [-1.0, 1.0]:
 		var end := mid + along * e * reach
