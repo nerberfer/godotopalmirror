@@ -1003,6 +1003,7 @@ func _ignore_mouse(n: Node) -> void:
 
 ## Over a chest's choice too, to plan by (Drayton, Dec 22 2026); it closes back to it.
 func show_skills() -> void:
+	Game.lock_skills()
 	_chest_screen.put_aside()
 	_skill_panel.open("Skill Tree", "", ("Back to the chest  (%s)" if _chest_screen.aside else "Close  (%s)")
 			% Game.key_name("quit" if Game.pad.active else "skills"))      # (in a menu the D-pad selects)
@@ -1013,6 +1014,7 @@ func show_skills() -> void:
 func show_level_screen() -> void:
 	Game.level_screen = false
 	Game.at_mirror = true
+	Game.lock_skills()
 	var gained := Game.level - Game.mirror_from
 	var gain := "Spend your points"
 	if gained > 0:
@@ -1043,6 +1045,7 @@ func _leave_skills() -> void:
 
 func _close_skills() -> void:
 	Game.at_mirror = false
+	Game.lock_skills()
 	_skill_panel.visible = false
 	if _chest_screen.aside:                          # (still paused, and still to be chosen)
 		_chest_screen.bring_back()
@@ -1052,8 +1055,20 @@ func _close_skills() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _on_skill_picked(id: String) -> void:
-	if Game.take_skill(id) == "":
-		Sfx.play("skill_unlock")
+	var view := _skill_panel.view
+	if Game.has_skill(id):
+		if view.lighting(id):                            # (the path is still on its way there)
+			return
+		var gone := Game.undo_skill(id)
+		if not gone.is_empty():
+			view.put_out(gone)
+			Sfx.play("skill_undo")
+	else:
+		var path := Game.skill_buy(id)
+		if Game.take_skill(id) == "":
+			view.light_up(path)
+		elif Game.can_spend() and Game.skill_points <= 0:
+			_skill_panel.nudge()
 	_skill_panel.refresh()
 
 

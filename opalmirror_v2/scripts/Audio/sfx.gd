@@ -263,6 +263,12 @@ const SOUNDS := {
 	"inventory_open": [[F + "ui/inventory_open.wav"], -7.0, 0.03],
 	"map_open": [[F + "ui/map_open.wav"], -7.0, 0.03],
 	"skill_unlock": [[F + "ui/skill_unlock.wav"], -4.0, 0.0],
+	"skill_node": [[F + "ui/skill_node.wav"], -9.0, 0.0],            # a path lighting up (make_skill_sfx.py)
+	"skill_notable": [[F + "ui/skill_notable.wav"], -2.5, 0.0],
+	"skill_key": [[F + "ui/skill_key.wav"], -1.0, 0.0],
+	"skill_wild": [[F + "ui/skill_wild.wav"], -2.0, 0.0],
+	"skill_fusion": [[F + "ui/skill_fusion.wav"], -1.0, 0.0],
+	"skill_undo": [[F + "ui/skill_undo.wav"], -7.0, 0.0],
 }
 
 ## LevelTheme id -> ambience loop. Anything else gets the generic dungeon drone.

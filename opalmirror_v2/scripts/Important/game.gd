@@ -64,6 +64,7 @@ var replay_seed: int = -1       # dev: >= 0 makes the next floor load rebuild th
 var xp: int = 0                 # towards the next level
 var level: int = 1
 var skill_points: int = 0
+var fresh_skills := {}         # learned since the tree's screen opened, so still undoable: {id: the last node of the click that bought it}
 var at_mirror := false          # the level-up screen after the mirror is open: skill points can be spent
 var level_screen := false       # show the level-up screen when the next floor loads
 var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
@@ -512,6 +513,7 @@ func new_tree(tree_seed: int) -> void:
 	tree = SkillTree.new(tree_seed, player_class)
 	skills = {}
 	perks = {}
+	fresh_skills = {}
 	trophies = 0
 	boons["tree"] = {}
 
@@ -538,7 +540,13 @@ func has_prop(id: String) -> bool:
 	return stats.get("props", {}).has(id)
 
 
-## Learn a node and everything on the shortest way to it. "" on success, else why not.
+## The part of the way to `id` the points you have pay for.
+func skill_buy(id: String) -> Array:
+	return skill_path(id).slice(0, maxi(skill_points, 0))
+
+
+## Learn a node and everything on the shortest way to it, or as much of that way as the points pay for (Drayton,
+## Dec 23 2026). "" if anything was learned, else why not.
 func take_skill(id: String) -> String:
 	if skill_node(id).is_empty():
 		return "No such skill"
@@ -549,17 +557,83 @@ func take_skill(id: String) -> String:
 		return "Can't be reached"
 	if not can_spend():
 		return "Spend skill points at the mirror"
-	if path.size() > skill_points:
-		return "%d point%s short" % [path.size() - skill_points, "" if path.size() - skill_points == 1 else "s"]
+	path = skill_buy(id)
+	if path.is_empty():
+		return "No points left"
 	for n: String in path:
 		skills[n] = true
+		fresh_skills[n] = path[-1]
 		if tree.nodes[n].perk != "":
 			perks[tree.nodes[n].perk] = true
 	skill_points -= path.size()
+	_tree_changed()
+	return ""
+
+
+func _tree_changed() -> void:
 	boons["tree"] = tree.stat_sums(skills.keys(), road_mult())
 	recalc()
 	skills_changed.emit()
-	return ""
+
+
+## What was learned stays learned: the tree's screen opened, or you left it.
+func lock_skills() -> void:
+	fresh_skills = {}
+
+
+## The nodes undoing `id` gives back (Drayton, Dec 23 2026: nothing is final until you hit Continue): the node,
+## everything learned beyond it that would be cut off from your start, and, when it's where a click's path ended,
+## the rest of that path, as far back as nothing else needs it. Empty if it can't be undone.
+func skill_undo(id: String) -> Array:
+	if not can_spend() or not fresh_skills.has(id):
+		return []
+	var out := {id: true}
+	for n: String in _cut_off(out):
+		out[n] = true
+	if fresh_skills[id] == id:
+		var ids: Array = fresh_skills.keys()           # (in the order they were learned)
+		ids.reverse()
+		for n: String in ids:
+			if fresh_skills[n] != id or out.has(n):
+				continue
+			var less := out.duplicate()
+			less[n] = true
+			if not _cut_off(less).is_empty():
+				break
+			out = less
+	return out.keys()
+
+
+## The undoable nodes that can't be reached from your start any more without the ones in `gone`.
+func _cut_off(gone: Dictionary) -> Array:
+	var seen := {tree.start_id(): true}
+	var queue: Array = [tree.start_id()]
+	while not queue.is_empty():
+		for n: String in tree.near[queue.pop_back()]:
+			if skills.has(n) and not gone.has(n) and not seen.has(n):
+				seen[n] = true
+				queue.append(n)
+	return fresh_skills.keys().filter(func(n): return not gone.has(n) and not seen.has(n))
+
+
+## Give back a node learned since the screen opened, and what goes with it (skill_undo). Returns what was undone.
+func undo_skill(id: String) -> Array:
+	var gone := skill_undo(id)
+	if gone.is_empty():
+		return gone
+	for n: String in gone:
+		skills.erase(n)
+		fresh_skills.erase(n)
+		perks.erase(tree.nodes[n].perk)
+	var ends := {}                                     # a path that lost its end now ends at its last node left
+	for n: String in fresh_skills:
+		ends[fresh_skills[n]] = n
+	for n: String in fresh_skills:
+		if fresh_skills[n] in gone:
+			fresh_skills[n] = ends[fresh_skills[n]]
+	skill_points += gone.size()
+	_tree_changed()
+	return gone
 
 
 # ---------------- coins ----------------

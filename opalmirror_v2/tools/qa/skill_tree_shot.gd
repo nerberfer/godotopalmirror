@@ -1,10 +1,12 @@
 extends SceneTree
 ## Screenshots of the skill tree's screen: the level-up screen with 7 points and a keystone hovered, then level 10 with
 ## a movement branch and two status branches learned (from the class's start, and the whole tree).
+## Then a path too long for the points, the same path lighting up, and one marked to be undone.
 ## Usage: xvfb-run -a godot --path . --resolution 2560x1440 --rendering-driver opengl3 -s tools/qa/skill_tree_shot.gd
 ## QA_CLASS=guardian|grappler|arcanist, QA_SEED=n, QA_OUT=dir (default /tmp/skill_tree).
 var _f := 0
 var _shot := 0
+var _lit_at := 0
 
 
 func _process(_d: float) -> bool:
@@ -55,7 +57,26 @@ func _process(_d: float) -> bool:
 			hud._skill_panel.refresh()
 		63:
 			_save("spent")
-			quit()
+			game.new_tree(game.tree.run_seed)
+			view._step = view.START_ZOOM + 1
+			view._opened = null
+			game.skill_points = 5
+			hud.show_level_screen()
+			_hover(view, game.tree.clusters[cls][-1])
+		66:
+			_save("too_far")
+			game.skill_points = 20
+			hud._on_skill_picked(game.tree.clusters[cls][-1])
+			_hover(view, "")
+	if _f > 66 and view.waiting() == 0 and _lit_at == 0:
+		_lit_at = _f
+		_save("lit")
+		_hover(view, game.tree.clusters[cls][-1])
+	elif _f > 66 and _lit_at == 0 and view.waiting() == 2:
+		_save("lighting")
+	elif _lit_at > 0 and _f == _lit_at + 4:
+		_save("undo")
+		quit()
 	return false
 
 

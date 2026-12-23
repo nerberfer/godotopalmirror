@@ -63,6 +63,7 @@ func _ready() -> void:
 	gear = _button(9)
 	_put(gear, 1, 0, 1, 0, -M - SIDE_W - 6 - GEAR_W, 8, -M - SIDE_W - 6, 25)
 	view.pop_room = SIDE_W + 6.0
+	view.lit.connect(_show_points)
 	view._pop.reparent(self)                     # over everything here, and not cut off at the map's edge
 
 
@@ -123,21 +124,26 @@ func open(heading: String, gain: String, button: String) -> void:
 	refresh()
 
 
-func refresh() -> void:
-	var n := Game.skill_points
+## The points box counts down as a path lights up.
+func _show_points() -> void:
+	var n := Game.skill_points + view.waiting()
 	_points.text = "%d point%s to spend" % [n, "" if n == 1 else "s"]
 	var col: Color = SkillTreeView.C_GOLD if n > 0 else Color("7d7393")
 	_points.add_theme_color_override("font_color", col)
 	_points_box.border_color = col
+
+
+func refresh() -> void:
+	_show_points()
 	var stay := Game.must_spend()                # (the level-up screen: every point first)
 	close.text = "Spend all points" if stay else _leave
 	close.add_theme_color_override("font_color", Color("7d7393") if stay else C_TEXT)
 	close.add_theme_color_override("font_hover_color", Color("7d7393") if stay else Color.WHITE)
 	if Game.pad.active:
-		_hint.text = "%s learns the path · %s and %s zoom" % [Gamepad.XBOX_NAMES.get(JOY_BUTTON_A, "A") if not Gamepad.playstation else Gamepad.PS_NAMES.get(JOY_BUTTON_A, "X"),
+		_hint.text = "%s learns the path, or undoes it · %s and %s zoom" % [Gamepad.XBOX_NAMES.get(JOY_BUTTON_A, "A") if not Gamepad.playstation else Gamepad.PS_NAMES.get(JOY_BUTTON_A, "X"),
 				"L2" if Gamepad.playstation else "LT", "R2" if Gamepad.playstation else "RT"]
 	else:
-		_hint.text = "Drag to pan · Scroll to zoom · Click to learn the path"
+		_hint.text = "Drag to pan · Scroll to zoom · Click to learn the path, again to undo it"
 	var t := Game.tree
 	var lines := PackedStringArray()
 	var ids: Array = Game.skills.keys()

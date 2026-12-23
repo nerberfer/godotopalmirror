@@ -245,8 +245,12 @@ func _learning() -> void:
 	var t = game.tree
 	var key: String = t.clusters["guardian"][-1]
 	var path: Array = game.skill_path(key)
+	game.skill_points = 0
+	_check("no points, nothing learned", game.take_skill(key) == "No points left" and game.skills.is_empty(), str(game.skills))
 	game.skill_points = path.size() - 1
-	_check("a path you can't afford isn't learned", game.take_skill(key) == "1 point short" and game.skills.is_empty(), str(game.skills))
+	_check("a path too far is learned as far as the points go", game.take_skill(key) == "" and game.skills.keys() == path.slice(0, -1)
+			and game.skill_points == 0, str(game.skills))
+	_undoing(path)
 	game.skill_points = path.size() + 2
 	_check("one click learns the whole path", game.take_skill(key) == "" and game.skills.size() == path.size() and game.skill_points == 2)
 	_check("its perk is on", t.nodes[key].perk == "" or game.perk(t.nodes[key].perk))
@@ -269,6 +273,40 @@ func _learning() -> void:
 	_check("Prodigy: 2 more points a level", game.skill_points - had == game.points_at(game.level) + 2)
 	game.new_tree(6)
 	_check("a new tree forgets the old one", game.skills.is_empty() and game.perks.is_empty() and game.boons.tree.is_empty())
+
+
+## Nothing is final until the screen closes. Starts with all but the last of `path` learned by one click, ends with none.
+func _undoing(path: Array) -> void:
+	var max_health: float = game.stats.max_health
+	_check("undoing the end of a path undoes the path", game.undo_skill(path[-2]).size() == path.size() - 1 and game.skills.is_empty()
+			and game.perks.is_empty() and game.fresh_skills.is_empty() and game.skill_points == path.size() - 1)
+	_check("undoing takes its stats back", game.boons.tree.is_empty() and game.stats.max_health <= max_health)
+	game.take_skill(path[-2])
+	game.skill_points = 9
+	var side := ""                                   # a branch off the path, before its end
+	var stem := -1
+	for k in path.size() - 2:
+		for n in game.tree.near[path[k]]:
+			var from: Array = game.tree.near[n].filter(func(m): return m in path or m == game.tree.start_id())
+			if side == "" and not n in path and game.tree.nodes[n].kind != "start" and from == [path[k]]:
+				side = n
+				stem = k
+	game.take_skill(side)
+	_check("undoing a path keeps what another node needs", side != "" and game.skill_undo(path[-2]).size() == path.size() - 2 - stem
+			and not path[stem] in game.skill_undo(path[-2]), "%s off %d of %d" % [side, stem, path.size()])
+	_check("undoing a node takes what hung from it", side in game.skill_undo(path[stem]) and path[-2] in game.skill_undo(path[stem]))
+	game.undo_skill(side)
+	game.undo_skill(path[-2])
+	_check("all undone", game.skills.is_empty(), str(game.skills))
+	game.skill_points = 9
+	game.take_skill(path[1])
+	game.undo_skill(path[1])
+	game.take_skill(path[0])
+	game.lock_skills()
+	game.take_skill(path[1])
+	_check("what was learned at an earlier mirror stays", game.undo_skill(path[0]).is_empty() and game.undo_skill(path[1]) == [path[1]]
+			and game.skills.keys() == [path[0]])
+	game.new_tree(5)
 
 
 func _stats() -> void:
@@ -397,7 +435,34 @@ func _screen() -> void:
 	_mouse(at, MOUSE_BUTTON_LEFT, true)
 	_mouse(at, MOUSE_BUTTON_LEFT, false)
 	_check("a click learns the path", game.skills.size() == path.size() and game.skill_points == 10 - path.size(), str(game.skills.size()))
+	_check("the first node lights at once, the rest wait", view.waiting() == path.size() - 1 and view._on(path[0]) and view.lighting(key))
+	_mouse(at, MOUSE_BUTTON_LEFT, true)
+	_mouse(at, MOUSE_BUTTON_LEFT, false)
+	_check("a second click while it's still lighting undoes nothing", game.skills.size() == path.size())
+	var heard: Array = []
+	var hear := func(s): heard.append(s)
+	root.get_node("Sfx").played.connect(hear)
+	var most := 0
+	for i in 300:
+		var before: int = view.waiting()
+		if before == 0:
+			break
+		await process_frame
+		most = maxi(most, before - view.waiting())
+	_check("then one at a time, each with its sound", view.waiting() == 0 and most == 1 and heard.size() == path.size() - 1
+			and heard[-1] == "skill_key", "%d at most, %s" % [most, heard])
 	_check("the points and totals follow", hud._skill_panel._points.text.begins_with(str(10 - path.size())) and hud._skill_panel._totals.text.contains("+"))
+	_mouse(at, MOUSE_BUTTON_LEFT, true)
+	_mouse(at, MOUSE_BUTTON_LEFT, false)
+	_check("clicking it again undoes it", game.skills.is_empty() and game.skill_points == 10 and heard[-1] == "skill_undo"
+			and view._path == path, str(game.skills))
+	game.skill_points = 2
+	hud._skill_panel.refresh()
+	_check("too far: lit and priced as far as the points go", view._reach == 2 and view._pop_after.text.contains("the first 2"), view._pop_after.text)
+	_mouse(at, MOUSE_BUTTON_LEFT, true)
+	_mouse(at, MOUSE_BUTTON_LEFT, false)
+	_check("...and a click learns that much", game.skills.keys() == path.slice(0, 2) and game.skill_points == 0)
+	root.get_node("Sfx").played.disconnect(hear)
 	var z: float = view.zoom
 	_mouse(at, MOUSE_BUTTON_WHEEL_UP, true)
 	_check("the wheel zooms", view.zoom > z)
