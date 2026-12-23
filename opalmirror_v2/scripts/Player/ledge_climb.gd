@@ -9,6 +9,7 @@ const FEET := 1.0                # body centre -> feet (Player.FEET)
 const MIN_RISE := 0.25           # lower lips are stepped over
 const PROBES := [0.56, 0.66, 0.78, 0.92, 1.08]   # m ahead of your middle: the first with a top under it has the lip
 const INTO := [0.4, 0.28, 0.16]  # m past the lip you end up, as far as the top is deep and clear
+const SLOPE := 0.7               # a face you can walk up is a slope, not a ledge (Drayton, Dec 23 2026: the dune bowl's side)
 const FACING := 0.5              # you have to push at the ledge, not along it
 
 
@@ -37,12 +38,17 @@ static func find(p: CollisionObject3D, dir: Vector3, reach: float) -> Dictionary
 			break
 	if top.is_empty() or (top.normal as Vector3).y < 0.7 or top.collider.has_method("kicked"):
 		return {}                                   # (a boss crystal is for kicking off, never for standing on)
+	for sand in p.get_tree().get_nodes_in_group("loose_sand"):
+		if top.collider is StaticBody3D and not top.collider is AnimatableBody3D and sand.holds(top.position):
+			return {}                               # (nothing to hold on to: SandPull)
 	var y: float = top.position.y
 	# its face: where the edge is, and which way it looks
 	var fwd := f
 	var lip: Vector3 = top.position
 	var side := _ray(space, p, Vector3(c.x, y - 0.06, c.z), Vector3(top.position.x, y - 0.06, top.position.z) + f * 0.05)
 	if not side.is_empty():
+		if (side.normal as Vector3).y > SLOPE:
+			return {}
 		lip = Vector3(side.position.x, y, side.position.z)
 		var n := Vector3(side.normal.x, 0.0, side.normal.z)
 		if n.length() > 0.3:
