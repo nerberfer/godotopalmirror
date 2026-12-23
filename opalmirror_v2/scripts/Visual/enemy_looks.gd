@@ -25,6 +25,8 @@ const C_BLOOD := Color(0.62, 0.03, 0.08)
 const C_IRON := Color(0.42, 0.40, 0.39)
 const C_GLASS := Color(1.0, 0.93, 0.86)
 const C_ICE := Color(0.72, 0.88, 1.0)
+const C_EMBER := Color(1.3, 0.6, 0.2)
+const C_EMBER_GREEN := Color(0.55, 1.3, 0.2)
 const C_SEAM := Color(0.74, 0.55, 0.96)
 
 static var _meshes := {}           # [hull mesh, its rest transform] -> the mesh with CUSTOM0
@@ -123,7 +125,25 @@ func _status_wants(st: EnemyStatus) -> Dictionary:
 		# taller flames for a stronger burn: what it has left against the enemy's health
 		var left: float = st.burn_dps * st.burn_t / maxf(e.health_component.MaxHealth * 0.3, 1.0)
 		out.burn *= clampf(0.45 + 0.55 * left, 0.45, 1.0)
+	_fused(st, out)
 	return out
+
+
+## Fusions at work on it (Drayton, Dec 23 2026: each gets a look of its own, not just its name): the shader's uniform for each.
+func _fused(st: EnemyStatus, out: Dictionary) -> void:
+	var on := {
+		"toxic_flare": st.burning() and st.poisoned(),
+		"melting_point": st.burning() and st._burn_age >= EnemyStatus.MELT_AT,
+		"boiling_blood": st.burning() and st.siphoned(),
+		"numbing_venom": st.poisoned() and st.chilled(),
+		"leech": st.poisoned() and st.siphoned(),
+		"superconductor": st.charged() and st.chilled(),
+		"faultline": st.frozen(),
+		"open_vein": st.siphoned() and st.exposed(),
+	}
+	for id: String in on:
+		if on[id] and Game.perk(id):
+			out[id] = 1.0
 
 
 func _levels(st: EnemyStatus, delta: float) -> void:
@@ -323,7 +343,7 @@ func _dust_step(want: Dictionary) -> void:
 	_vent = maxf(_vent - get_process_delta_time(), 0.0)
 	var h := e.body_height
 	var r := e.body_radius
-	for id in ["burn", "chill", "shock", "volatile", "vampiric", "frenzied"]:
+	for id in ["burn", "chill", "shock", "volatile", "vampiric", "frenzied", "boiling_blood"]:
 		var on: bool = float(want.get(id, 0.0)) > 0.0 and model.visible
 		if id == "frenzied":
 			on = on and _vent > 0.0
@@ -332,6 +352,8 @@ func _dust_step(want: Dictionary) -> void:
 				continue
 			_dust[id] = _make_dust(id, h, r)
 		(_dust[id] as CPUParticles3D).emitting = on
+		if id == "burn":
+			(_dust[id] as CPUParticles3D).color = C_EMBER_GREEN if want.has("toxic_flare") else C_EMBER
 
 
 func _make_dust(id: String, h: float, r: float) -> CPUParticles3D:
@@ -341,7 +363,7 @@ func _make_dust(id: String, h: float, r: float) -> CPUParticles3D:
 	match id:
 		"burn":
 			FX.shape(p, FX.STREAK, 0.06)
-			_flow(p, Color(1.3, 0.6, 0.2), 7, 0.7, 2.0)
+			_flow(p, C_EMBER, 7, 0.7, 2.0)
 		"chill":
 			FX.shape(p, FX.PUFF, 0.12)
 			_flow(p, Color(0.75, 0.88, 1.0, 0.35), 4, 1.3, -0.3)
@@ -354,6 +376,11 @@ func _make_dust(id: String, h: float, r: float) -> CPUParticles3D:
 		"volatile":
 			FX.shape(p, FX.STREAK, 0.035)
 			_flow(p, Color(1.3, 0.5, 0.15), 5, 0.9, 1.3)
+		"boiling_blood":
+			FX.shape(p, FX.PUFF, 0.20)
+			_flow(p, Color(1.0, 0.66, 0.68, 0.45), 9, 0.9, 1.1)
+			box.y = h * 0.2
+			mid = h * 0.75
 		"vampiric":
 			FX.shape(p, FX.PUFF, 0.12)
 			_flow(p, Color(0.35, 0.0, 0.04, 0.4), 4, 1.1, 0.35)
@@ -399,10 +426,11 @@ func thaw() -> void:
 
 
 ## A thin thread of `col` from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
-static func drain(parent: Node, from: Vector3, to: Vector3, col: Color, n: int = 8) -> void:
+## `stream`: drops running the whole way instead of soft puffs, which swell over the screen when there are many.
+static func drain(parent: Node, from: Vector3, to: Vector3, col: Color, n: int = 8, stream: bool = false) -> void:
 	var d := to - from
 	var p := CPUParticles3D.new()
-	FX.shape(p, FX.PUFF, 0.05)
+	FX.shape(p, FX.STREAK if stream else FX.PUFF, 0.085 if stream else 0.05)
 	p.amount = n
 	p.lifetime = 0.45
 	p.one_shot = true

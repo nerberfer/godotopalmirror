@@ -139,10 +139,12 @@ func on_exposed() -> void:
 	_mark_string()
 	if Game.perk("lightning_rod"):
 		say("lightning_rod")
+		Moments.strike(e.get_parent(), e.center())
 		add_charge()
 	if poisoned() and Game.perk("weak_point"):
 		say("weak_point")
 		_dot(poison_over(WEAK_POINT_TIME), C_POISON)
+		Moments.splatter(e.get_parent(), e.center() + Vector3.UP * 0.2)
 	FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.4, Enemy.EXPOSURE_COLOR, 10, 2.5, 0.08, 0.5, 0.35)
 
 
@@ -328,11 +330,13 @@ func _try_freeze() -> void:
 		_steam()
 	if Game.perk("faultline"):
 		say("faultline")
+		FX.burst(e.get_parent(), e.center(), Color(0.80, 0.45, 1.3), 18, 5.0, 0.12, 0.0, 0.4)
 		e.expose(freeze_t, true)
 	var p := e.player
 	if Game.perk("winter_heart") and p != null and is_instance_valid(p) and p.legend != null:
 		say("winter_heart")
 		p.legend.add_blood(p.legend.blood_cap())
+		EnemyLooks.drain(e.get_parent(), e.center(), p.global_position + Vector3.UP * 0.6, Color(1.0, 0.80, 0.95), 26, true)
 
 
 ## Steam Burst: the fire goes out, and everything near takes what it had left.
@@ -409,7 +413,7 @@ func tick(delta: float) -> void:
 			var d := siphon_dps * TICK * (1.0 + amp("siphon_pct")) * e.exposure_damage_multiplier()
 			_dot(d, C_SIPHON, true)
 			if e.player_alive():
-				EnemyLooks.drain(e.get_parent(), e.center(), e.player.global_position + Vector3.UP * 0.8, C_SIPHON)
+				_thread()
 	if poisoned():
 		if not (chilled() and Game.perk("numbing_venom")):
 			poison_t -= delta
@@ -420,6 +424,19 @@ func tick(delta: float) -> void:
 			_dot(poison_tick() * (float(Game.stats.crit_mult) if crit else 1.0), C_POISON, false, crit)
 		if poison_t <= 0.0:
 			poison_stacks = 0
+
+
+## The thread to you as siphon ticks. Leech: green, thicker with each stack of poison. Open Vein: a stream.
+func _thread() -> void:
+	var col := C_SIPHON
+	var n := 8
+	if poisoned() and Game.perk("leech"):
+		var k := clampf(float(poison_stacks) / full(), 0.0, 1.0)
+		col = Color(0.42, 0.95, 0.20)
+		n += roundi(14.0 * k)
+	if exposed() and Game.perk("open_vein"):
+		n += 18
+	EnemyLooks.drain(e.get_parent(), e.center(), e.player.global_position + Vector3.UP * (0.8 if n <= 8 else 0.3), col, n, n > 8)
 
 
 ## White Heat: your streak is up, so its fire deals double and burns white.
@@ -574,7 +591,9 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 	var dealt := dmg * (1.0 + amp("shock_pct"))
 	if p != null and is_instance_valid(p):
 		dealt *= p.skill_fx.arc_mult()
+	var fused: Array = []                            # the Fusions this arc sets off, for its look
 	if ds.chilled() and Game.perk("superconductor"):
+		fused.append("superconductor")
 		ds.say("superconductor")
 		crit = true
 		dealt *= float(Game.stats.get("crit_mult", 1.5)) * (FROZEN_ARC if ds.frozen() else 1.0)
@@ -582,14 +601,21 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 		dealt *= ROD
 	if src != null and is_instance_valid(src) and src.status.burning() and Game.perk("firestorm"):
 		ds.say("firestorm")
+		fused.push_front("firestorm")
 		ds.add_burn(src.status.burn_dps * src.status.burn_t, src.status.burn_t, true)
 	if ds.poisoned() and Game.perk("galvanic"):
 		ds.say("galvanic")
+		fused.append("galvanic")
 		ds.add_poison(GALVANIC_STACKS, ds.poison_dps)
 	var from: Vector3 = src.center() if src != null and is_instance_valid(src) else dst.center() + Vector3.UP
 	# Overcharge: thicker and whiter with every jump
 	var over := minf(depth, 6.0) if Game.perk("overcharge") else 0.0
-	if over > 0:
+	if dealt > 0.0 and Game.perk("blood_circuit") and p != null and is_instance_valid(p):
+		fused.append("blood_circuit")
+		EnemyLooks.drain(dst.get_parent(), dst.center(), p.global_position + Vector3.UP * 0.6, C_SIPHON, 16, true)
+	if not fused.is_empty():
+		Moments.fused_arc(dst.get_parent(), from, dst.center(), fused, 1.0 + 0.25 * minf(over, 5))
+	elif over > 0:
 		Moments.bolt(dst.get_parent(), from, dst.center(), col.lerp(Color(1.2, 1.2, 1.3), minf(over / 7.0, 1.0)), 1.0 + 0.25 * minf(over, 5))
 	else:
 		Spells._beam(dst.get_parent(), from, dst.center(), col)

@@ -4,6 +4,7 @@ extends SceneTree
 ## burn, poison, chill, frozen, shock, siphon, exposed, none; join several on one enemy with + and give a level after a colon
 ## (poison:3, chill:4, shielded:1 = hits left, hp:0.3 = health left). QA_OUT: file prefix (default /tmp/looks).
 ## QA_DIST: metres away (default by size). QA_MOVE=1: the enemies slide sideways (Swift's afterimage).
+## QA_PERKS=toxic_flare,...: those skills on (Fusions change how two statuses look together).
 ## QA_LIGHT=1: a lamp on each. Prints the frame time too, to compare looks with none.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 --fixed-fps 60 -s tools/qa/looks_shot.gd
 const TRAITS := ["swift", "bulwark", "volatile", "splitting", "vampiric", "frenzied", "shielded"]
@@ -28,6 +29,8 @@ func _process(delta: float) -> bool:
 		game.start_sandbox()
 		game.god = true
 	if _f == 90:
+		for id in _env("QA_PERKS", "").split(",", false):
+			game.dev_perks[id] = true
 		_spawn()
 	if _f > 140:
 		for it in _es:
@@ -97,6 +100,7 @@ func _apply(e, looks: String) -> void:
 			"burn":
 				s.burn_dps = e.health_component.MaxHealth * (0.1 if k < 0.0 else k)
 				s.burn_t = 3.0
+				s._burn_age = 4.0
 			"poison":
 				s.poison_stacks = 10 if k < 0.0 else int(k)
 				s.poison_t = 6.0

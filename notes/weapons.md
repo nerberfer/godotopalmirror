@@ -11,4 +11,4 @@
   - The mace and spear take patches over the whole head (`ALL_OVER`), since neither has a long edge to follow; the others grow the look from the edge.
   - F1 > Effects > "Weapon look" steps each status 0 to 7 without spending points (`Game.dev_looks`, sandbox and dev runs only).
   - Skills that are ready or running show on your hands, weapon, shield and staff too: `items.md`, "Skill looks".
-  - Proposed next, not built: a look for each Fusion.
+  - Fusions (Drayton, Dec 23 2026: "let's do fusions"; `FUSED`): once you learn a Fusion its two statuses blend on the weapon: green flames, frozen slime, blue arcs in the ice, molten seams. Its pair shows even when another status has more nodes, because a Fusion is what the run is built around (Claude's call, check in playtest). It is as strong as the weaker of the two. Flames are lower with Firestorm, Melting Point and Boiling Blood, or they hide the rest. F1 > Skills shows a Fusion's pair at 4 nodes when you have none.

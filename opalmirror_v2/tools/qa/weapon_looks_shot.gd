@@ -46,7 +46,13 @@ func _process(_d: float) -> bool:
 		quit()
 		return false
 	game.dev_looks = {}
-	for st in rows[_i / pips.size()].split("+"):
+	var row: String = rows[_i / pips.size()]
+	game.dev_perks = {}
+	for key in game.tree.get_script().FUSIONS:             # a Fusion's name: its two statuses, blended
+		if game.tree.get_script().perk_id(game.tree.get_script().FUSIONS[key][0]) == row:
+			game.dev_perks[row] = true
+			row = key
+	for st in row.split("+"):
 		game.dev_looks[st] = int(pips[_i % pips.size()])
 	game.recalc()
 	return false
