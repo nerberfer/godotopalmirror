@@ -472,6 +472,14 @@ func _skeleton() -> Skeleton3D:
 	return _skel
 
 
+## The share of a blow that reaches its health.
+func lets_through() -> float:
+	match mode:
+		Mode.ARMOUR: return ARMOUR_CHIP
+		Mode.SHELL: return HEART_CHIP
+	return 1.0
+
+
 ## A hit (its damage already scaled by the enemy's own multipliers): true when the shell took it.
 func absorb(attack: Attack) -> bool:
 	if mode == Mode.OPEN or attack.damage <= 0.0:

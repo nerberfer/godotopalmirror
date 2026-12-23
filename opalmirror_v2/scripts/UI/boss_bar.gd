@@ -8,6 +8,7 @@ const Art := preload("res://scripts/UI/hud_art.gd")
 const W := 200
 const BAR_H := 6.0
 const TOP := 3
+const STEEL_MIN := 0.45
 const C_STONE := Color(0.62, 0.56, 0.5)
 const C_BROKEN := Color(1.0, 0.45, 0.82)
 const C_EXPOSED := Color(1.0, 0.77, 0.32)
@@ -16,6 +17,7 @@ var boss: Enemy = null
 var instead_of: Control          # the floor bar: faded out while this is up
 var _name: Label
 var _shown := 0.0
+var _guard := 0.0                # how much of the steel is showing (Enemy.guarded)
 var _trail := 1.0                # the lost health shown fading behind the bar
 
 
@@ -34,6 +36,7 @@ func show_boss(e: Enemy) -> void:
 		return
 	boss = e
 	_trail = 1.0
+	_guard = _guard_now()
 
 
 func _process(delta: float) -> void:
@@ -47,11 +50,18 @@ func _process(delta: float) -> void:
 		return
 	if alive:
 		_trail = move_toward(_trail, _frac(), delta * 0.35) if _trail > _frac() else _frac()
+		_guard = move_toward(_guard, _guard_now(), delta * 4.0)
 	var parent_w := get_parent_area_size().x
 	size = Vector2(W, 30)
 	position = Vector2(floorf((parent_w - W) * 0.5), TOP)
 	modulate.a = clampf(_shown * 2.0 - 1.0, 0.0, 1.0)
 	queue_redraw()
+
+
+## 0 while your blows count in full; steel from STEEL_MIN up, so even one of the Wisp's rings shows.
+func _guard_now() -> float:
+	var g := boss.guarded()
+	return lerpf(STEEL_MIN, 1.0, g) if g > 0.01 and not boss.fallen() else 0.0
 
 
 func _frac() -> float:
@@ -68,7 +78,9 @@ func _draw() -> void:
 	# the bar: the health left, then what was just lost (pale, draining)
 	var by := 14.5
 	var fallen := boss != null and is_instance_valid(boss) and boss.fallen()      # (not whenever it is Exposed: Drayton)
-	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if fallen else Art.BLOOD)
+	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if fallen else _ramp())
+	if _guard > 0.0 and not fallen:
+		Art.shield(self, Vector2(-9.0, by + BAR_H * 0.5), minf(_guard / STEEL_MIN, 1.0))
 	# the plates: a little diamond each, stone while whole (dimmer as it wears), violet once broken
 	var ps: PlateShell = boss.plate_shell if boss != null and is_instance_valid(boss) else null
 	if ps == null:
@@ -84,6 +96,14 @@ func _draw() -> void:
 		draw_rect(Rect2(x, py, pw, 4), Color(0, 0, 0, 0.8))
 		draw_rect(Rect2(x + 1, py + 1, pw - 2, 2), C_BROKEN if not ps.intact(i) else C_BROKEN.darkened(0.55))
 		draw_rect(Rect2(x + 1, py + 1, ceilf((pw - 2) * ps.plate_frac(i)), 2), C_STONE)
+
+
+## Blood, turning to steel by how much of your damage it keeps out.
+func _ramp() -> Array:
+	var out := []
+	for i in 3:
+		out.append(Art.BLOOD[i].lerp(Art.STEEL[i], _guard))
+	return out
 
 
 ## The row under a boss without plates (Enemy.boss_marks): short bars filling up, or eyes that close.

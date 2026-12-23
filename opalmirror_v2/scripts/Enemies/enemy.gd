@@ -840,6 +840,16 @@ func expose_fallen(time: float) -> void:
 func fallen() -> bool:
 	return _fall_t > 0.0 and exposed()
 
+## How much of your blows its hide, rings or shell keep off its health right now, 0..1 (BossBar turns to steel by it).
+## Not while it is out of reach altogether (under the sand), and not the Thorn Hydra: its heads always take full damage.
+func guarded() -> float:
+	if is_dead or collision_layer == 0:
+		return 0.0
+	var through := damage_taken_mult * hide_mult
+	if plate_shell:
+		through *= plate_shell.lets_through()
+	return clampf(1.0 - through, 0.0, 1.0)
+
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:

@@ -3,6 +3,7 @@ extends SceneTree
 ## noticing you in its pit and once struck from close up while it still waits (a grapple or a jump down onto it: the
 ## Unblinking Sentry answers that with a gust, without ever chasing you).
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/boss_bar_test.gd [-- only=sentry_boss]
+const GUARDED := ["sentry_boss", "puffer_boss", "wisp_boss", "geodeback_boss"]      # steel from the start: they keep most of a blow off
 const FLOOR := {"sandstone": 2, "grotto": 4, "amethyst": 6}
 
 var _f := 0
@@ -88,6 +89,10 @@ func _physics_process(_d: float) -> bool:
 			_why = String(_boss.state_machine.current_state.name)
 	if _t == (320 if game.island and not c[2] else 160):      # (there he lets you look round first: Dungeon.ISLAND_WAIT)
 		var up: bool = hud._boss_bar.is_visible_in_tree() and hud._boss_bar.boss == _boss and hud._boss_bar.modulate.a > 0.9 and hud._floor_bar.modulate.a == 0.0
+		var steel: bool = hud._boss_bar._guard > 0.5
+		if steel != (c[1] in GUARDED):
+			_fails += 1
+			print("  FAIL  %s: the bar is %s (%.2f kept off)" % [c[1], "steel" if steel else "blood", _boss.guarded()])
 		hud._boss_bar.boss = null                      # over: the floor bar comes back
 		hud._boss_bar._process(2.0)
 		up = up and not hud._boss_bar.visible and hud._floor_bar.modulate.a == 1.0

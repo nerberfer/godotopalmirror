@@ -14,6 +14,7 @@ const TIER := {"opal": C_OPAL, "gold": C_GOLD, "silver": Color(0.82, 0.88, 1.0),
 ## Fills, top to bottom.
 const BLOOD := [Color8(226, 66, 56), Color8(178, 28, 36), Color8(98, 12, 26)]
 const EXPOSED := [Color8(255, 244, 190), Color8(255, 200, 84), Color8(196, 124, 40)]      # gold: the light red once here was lost on BLOOD
+const STEEL := [Color8(150, 160, 176), Color8(92, 102, 120), Color8(44, 50, 66)]        # what a boss keeps your blows off with
 const BRONZE := [Color8(236, 196, 120), Color8(160, 112, 58), Color8(78, 50, 30)]
 
 static var _gems := {}
@@ -80,6 +81,26 @@ static func gem(on: Control, c: Vector2, r: int, col: Color, full := true, alpha
 		_gems[key] = ImageTexture.create_from_image(img)
 	var tex: ImageTexture = _gems[key]
 	on.draw_texture_rect(tex, Rect2(c - tex.get_size() * 0.25, tex.get_size() * 0.5), false, Color(1, 1, 1, alpha))
+
+
+## Half of a small shield, from its middle out: how wide it is on each row (half pixels).
+const SHIELD := [9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 7, 6, 5, 4, 3, 2, 1]
+
+## A small steel shield with a bronze edge, centred on `c`.
+static func shield(on: Control, c: Vector2, alpha := 1.0) -> void:
+	var top := c.y - SHIELD.size() * 0.25
+	for i in SHIELD.size():
+		var h: float = SHIELD[i] * 0.5
+		var y := top + i * 0.5
+		on.draw_rect(Rect2(c.x - h, y, h * 2.0, 0.5), Color(C_INK, alpha))
+		if i == 0 or h <= 0.5:
+			continue
+		var rim: Color = BRONZE[0].lerp(BRONZE[2], i / float(SHIELD.size()))
+		on.draw_rect(Rect2(c.x - h + 0.5, y, h * 2.0 - 1.0, 0.5), Color(rim, alpha))
+		if i == 1 or h <= 1.0 or i >= SHIELD.size() - 3:
+			continue
+		on.draw_rect(Rect2(c.x - h + 1.0, y, h - 1.0, 0.5), Color(STEEL[0], alpha))        # lit from the left
+		on.draw_rect(Rect2(c.x, y, h - 1.0, 0.5), Color(STEEL[1], alpha))
 
 
 ## A bronze-edged bar with pointed ends: `k` of it filled, then `trail` more in pale (health just lost).
