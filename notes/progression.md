@@ -1,5 +1,11 @@
 # Progression between runs: boss unlocks, class unlocks, skill tree unlocks
 
+**Shelved, not built.** Drayton, Dec 23 2026: "we should abandon the old unlock doc for now". Don't build from the plan below or from the doc it names. It stays here only for its reasons and for reuse.
+
+**New direction (Drayton, Dec 23 2026: "i really like the idea of a win on a class unlocking hades style modifiers"):** being brainstormed in the project thread "Brainstorm long-term appeal and progression"; nothing is decided beyond that sentence. Don't start on it until Drayton asks.
+
+## The shelved plan (Dec 21 2026)
+
 **Not built yet.** Drayton, Dec 21 2026: "document this for now and implement/fine tune it later once the bosses are in". Don't start on it until Drayton asks. Lists of every unlock, with a Pick column Drayton hasn't gone through yet: Claude Doc "Opal Mirror: boss unlocks" (https://claude.ai/artifact/7b5y2kXgiL3HRyAUwmNNwS). Read its picks before building; the doc wins over the names here. All numbers are first guesses.
 
 - Variety and challenge carry over, not power: no permanent stats, saved currency or kept gear. Reason: the floor curve is sized from measured builds (`tools/qa/build_curve.gd`), and permanent stats would throw it off. Every combo move, status, notable and Fusion is there from the first run (see "Combo access" in `combat-combo.md`).

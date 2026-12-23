@@ -55,7 +55,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
-- `progression.md`: Planned, not built: what carries over between runs (boss, class and skill tree unlocks).
+- `progression.md`: Not built: what carries over between runs. The old unlock plan is shelved; class wins unlocking modifiers is the new direction.
 
 ## Skills (`.claude/skills/`)
 Shared by everyone who works on the project (Drayton, Dec 21 2026: Noah's Claude should use them by default too). Load the one that fits before you start, even if nobody names it:
