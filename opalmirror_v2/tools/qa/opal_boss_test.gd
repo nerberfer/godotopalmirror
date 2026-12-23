@@ -131,7 +131,7 @@ func _physics_process(_delta: float) -> bool:
 			_put(_boss.middle + Vector3(5.0 * cos(_f * 0.02), 1.0, 5.0 * sin(_f * 0.02)))
 			if _state() != "Pillars":
 				var w: Array = _boss.pillars()
-				_check(w.size() == 3, "first stage: 3 pillars stand (%d)" % w.size())
+				_check(w.size() == 2, "first stage: 2 pillars stand (%d)" % w.size())
 				var spots: Array = _e.state_machine.get_node("Pillars")._spots()
 				_check(spots.any(_e.state_machine.get_node("Pillars").paired.bind(spots)), "two of them stand face to face")
 				_next()
@@ -185,7 +185,7 @@ func _physics_process(_delta: float) -> bool:
 				_hits = 0
 				_seen.clear()
 				_next()
-				_boss.stage = 1
+				_boss.stage = 0
 				_boss.reset_marks()
 				_place_for_charge(true)
 				_force("Charge")
@@ -224,7 +224,7 @@ func _physics_process(_delta: float) -> bool:
 		8:                                                       # stages one at a time, only between rounds
 			_put(_boss.middle + Vector3(6.0, 1.0, 0))
 			if _boss.stage == 2:
-				_check(_boss.need() == 3 and _e.boss_marks.size() == 3, "last stage: three pillars to stun him")
+				_check(_boss.need() == 4 and _e.boss_marks.size() == 4, "last stage: four pillars to stun him")
 				_next()
 				_e.health_component.damage(load("res://scripts/Components/attack.gd").new(1.0e9, null, 0.0))
 		9:

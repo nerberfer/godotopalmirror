@@ -15,14 +15,18 @@ extends Node
 ## more of each attack, more pillars to stun him.
 
 const SEQUENCES := [
-	[["Pillars", "Clubs", "Back", "Floor", "Clubs", "Back", "Charge"]],
-	[["Pillars", "Clubs", "Back", "Ring", "Clubs", "Back", "Floor", "Clubs", "Back", "Charge"],
-			["Pillars", "Clubs", "Back", "Floor", "Clubs", "Back", "Ring", "Clubs", "Back", "Charge"]],
-	[["Pillars", "Back", "Ring", "Clubs", "Back", "Floor", "Clubs", "Back", "Charge"],
-			["Pillars", "Clubs", "Back", "Floor", "Back", "Ring", "Clubs", "Back", "Charge"]],
+	[["Pillars", "Clubs", "Back", "Charge", "Pillars", "Back", "Floor", "Back", "Charge"]],
+	[["Pillars", "Clubs", "Back", "Charge", "Pillars", "Back", "Ring", "Clubs", "Back", "Charge", "Pillars", "Back", "Floor", "Back", "Charge"],
+			["Pillars", "Back", "Floor", "Back", "Charge", "Pillars", "Clubs", "Back", "Charge", "Pillars", "Back", "Ring", "Clubs", "Back", "Charge"]],
+	[["Pillars", "Back", "Ring", "Clubs", "Back", "Charge", "Pillars", "Back", "Floor", "Back", "Charge", "Clubs"],
+			["Pillars", "Back", "Floor", "Back", "Charge", "Pillars", "Clubs", "Back", "Charge", "Pillars", "Back", "Ring", "Clubs"]],
 ]
-const PILLARS := [3, 4, 5]        # he throws until this many stand
-const NEED := [1, 2, 3]           # pillars he has to go through to be stunned
+## Drayton, Dec 22 2026: "the pillar throw to charge frequency is off. seems like there are usually 4 or so crystals on the stage".
+## So every throw is followed by a charge an attack or two later, and he throws only to 2 or 3. More marks to a stun, so more
+## charges don't mean more stuns.
+const PILLARS := [2, 3, 3]        # he throws until this many stand
+const NEED := [2, 3, 4]           # pillars he has to go through to be stunned (the marks last from one charge to the next)
+const RUNS := [2, 2, 3]           # runs in one charge
 const SHOT_EVERY := [3.5, 2.8, 2.2]      # s between one pillar's shot and the next one's warning
 const SHOT_MULT := 0.9            # a beam's damage, x attack_damage
 const CLEAR := 1.3                # s: no beam leaves with a blow of his this close...

@@ -43,6 +43,12 @@ var _threat := 0
 var _near := 0
 var _swing := 0
 var _shots := 0
+var _stood := 0                   # pillars standing, summed over every frame
+var _thrown := 0
+var _charges := 0
+var _broken := 0
+var _known := {}
+var _was := ""
 
 
 func _env(n: String, def: float) -> float:
@@ -148,6 +154,7 @@ func _film() -> void:
 
 
 func _stop() -> bool:
+	print("PILLARS  %.1f standing on average, %d thrown, %d charges, %d smashed" % [float(_stood) / maxi(_time, 1), _thrown, _charges, _broken])
 	print("SHARE  dodging %d%%, he is within 5 m %d%%, swinging %d%%, %d pillar shots" % [100 * _threat / maxi(_time, 1), 100 * _near / maxi(_time, 1), 100 * _swing / maxi(_time, 1), _shots])
 	print("BOT  %.1f s, stuns %d, hits taken %s, best streak %d, damage by state %s" % [_t, _stuns, str(_took), _best, str(_dealt)])
 	quit(0)
@@ -177,6 +184,15 @@ func _watch(_delta: float) -> void:
 		if n.has_method("eta"):
 			soon = minf(soon, n.eta(_p))
 	_time += 1
+	var up: Array = _boss.pillars()
+	_stood += up.size()
+	for w in up:
+		if not _known.has(w.get_instance_id()):
+			_known[w.get_instance_id()] = true
+			_thrown += 1
+	_broken = _thrown - up.size()
+	_charges += int(st == "Charge" and _was != "Charge")
+	_was = st
 	_threat += int(soon < 1.2 or st == "Floor")
 	_near += int(_e.distance_to_player() < 5.0)
 	_swing += int(_p.melee.phase != "")

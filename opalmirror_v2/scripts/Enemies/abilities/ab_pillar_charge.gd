@@ -20,7 +20,7 @@ var _full := false                    # enough of them
 func enter():
 	boss = enemy.get_node("Boss") as OpalBoss
 	windup = WIND_HEAVY
-	_runs = boss.need() + 1
+	_runs = int(OpalBoss.RUNS[boss.stage])
 	_full = false
 	_wind_up()
 
