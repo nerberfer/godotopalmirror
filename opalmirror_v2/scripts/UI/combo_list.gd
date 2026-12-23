@@ -1,10 +1,11 @@
 extends Control
 class_name ComboList
 ## The last combo string, in the bottom-right corner: one line per landed step, newest at the
-## bottom (the list is pinned to the bottom edge), right-aligned, with a dot per step and a
-## line joining the dots. Specials are opal, the finisher pale gold. It stays up until the next
+## bottom (the list is pinned to the bottom edge), right-aligned, with a gem per step (hollow
+## for a move, gold for a Flawless hit) and a line joining them. Specials are opal, the finisher pale gold. It stays up until the next
 ## string starts, dimming a little once the string is over.
 
+const Art := preload("res://scripts/UI/hud_art.gd")
 const ROW := 10.0                 # px between rows
 const MAX_ROWS := 8               # the longest string before Encore (a four-step chain, every step a
                                   # special: four moves, four attacks); past that (Encore) the newest
@@ -30,7 +31,7 @@ func clear_rows() -> void:
 
 
 ## grade (attacks only): 0 Glance (dimmed), 1 Solid (as is), 2 Flawless (bright, bigger, with
-## a gold mark), so a run of clean hits stands out in the string.
+## a gold gem), so a run of clean hits stands out in the string.
 func add_row(text: String, special: bool, finisher: bool, move := false, encore := false, grade := 1, counter := false) -> void:
 	var c := C_ENCORE if encore else (C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)))
 	if counter and not finisher:
@@ -54,8 +55,6 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var font: Font = Game.ui_font
-	var fs := Game.FONT_SMALL
 	var x := size.x - DOT_X
 	var shown: Array = _rows
 	var hidden := 0
@@ -66,19 +65,9 @@ func _draw() -> void:
 	for i in n:
 		var y := size.y - 6.0 - (n - 1 - i) * ROW        # pinned to the bottom
 		if i > 0:
-			draw_line(Vector2(x, y - ROW + 2.0), Vector2(x, y - 2.0), C_LINE, 1.0)
+			draw_rect(Rect2(x - 0.25, y - ROW + 2.0, 0.5, ROW - 4.0), Color(Art.C_GOLD, 0.45))
 		var c: Color = shown[i][1]
-		if shown[i][2]:
-			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c, false, 1.0)   # a move: hollow dot
-		else:
-			draw_rect(Rect2(x - 1.0, y - 1.0, 2.0, 2.0), c)
-		var text: String = shown[i][0]
 		var flawless: bool = shown[i].size() > 3 and int(shown[i][3]) == 2
-		var rfs := Game.FONT_BODY if flawless else fs
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
-		var base := y + rfs * 0.35
-		draw_string(font, Vector2(x - 5.0 - w + 1.0, base + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(0, 0, 0, 0.9))
-		draw_string(font, Vector2(x - 5.0 - w, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, c)
-		if flawless:                                  # a gold diamond beside the dot
-			var d := Vector2(x - 5.0 - w - 4.0, y)
-			draw_colored_polygon(PackedVector2Array([d + Vector2(0, -2), d + Vector2(2, 0), d + Vector2(0, 2), d + Vector2(-2, 0)]), C_FINISH)
+		Art.gem(self, Vector2(x, y), 5 if flawless else 4, Art.C_GOLD if flawless else Color(c, 1.0), not shown[i][2])
+		var fs := Game.FONT_BODY if flawless else Game.FONT_SMALL
+		Art.text(self, shown[i][0], x - 5.0, y + fs * 0.35, fs, c, 1.0)

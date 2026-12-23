@@ -1,6 +1,6 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
-## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost. QA_SANDBOX=1: the sandbox hub.
+## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost (the gem on the time line changes colour). QA_SANDBOX=1: the sandbox hub.
 ## QA_CHEST=floor|vault|bronze|silver|gold|opal_bronze|opal_silver|opal_gold stands that chest in front of you and
 ## opens its choice, option QA_PICK chosen (0 = first); QA_PICK=none leaves the chest shut. QA_CHEST=real goes to the
 ## floor's own chest instead. QA_LEVELUP=1 opens the level-up screen after the mirror.

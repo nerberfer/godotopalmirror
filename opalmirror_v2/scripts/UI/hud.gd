@@ -2,25 +2,15 @@ extends CanvasLayer
 ## In-game HUD + its menus (skill tree, shop, death, pause).
 ## Built in code so it scales cleanly at the game's 320x240 resolution.
 
-const ICON_HEART := preload("res://assets/ui/heart.png")
-const ICON_SHARD := preload("res://assets/ui/shard_icon.png")
-const ICON_COIN := preload("res://assets/ui/coin_icon.png")
-const ICON_XP := preload("res://assets/ui/xp_icon.png")
 const ICON_CROSS := preload("res://assets/ui/crosshair.png")
-const ICON_POTION := preload("res://assets/sprites/potion.png")
 
 const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_GOLD := Color(1.0, 0.85, 0.4)
-const C_HP := Color(0.82, 0.22, 0.24)
-const C_HP_BACK := Color(0.2, 0.08, 0.1)
+const Vitals := preload("res://scripts/UI/vitals.gd")
 
-var _hp_bar: ProgressBar
-var _frost: Control              # Winter Heart's, on that bar
-var _blood_bar: ProgressBar      # blood shield (legendary Blood Ward / Vein Runner)
-var _hp_label: Label
-var _shard_label: Label
+var _vitals: Vitals               # health, blood shield, XP, level, flask and coins (top left)
 var _floor_bar: FloorBar
 var _boss_bar: BossBar
 var _message: Label
@@ -28,11 +18,9 @@ var _vignette: ColorRect
 var _low_hp: ColorRect            # red glow at the screen edges when you're low
 var _low_mat: ShaderMaterial
 var _hp_frac := 1.0
-var _xp_fill: StyleBoxFlat
-var _skill_hint: Label            # "Skill point ready" over the XP bar while you have points
+var _skill_hint: Label            # "Skill point ready" under the level gem while you have points
 var _pulse_t := 0.0
 const LOW_HP := 0.35              # the edge glow starts below this much health
-const C_XP := Color(0.55, 0.85, 1.0)
 const LOW_HP_SHADER := """
 shader_type canvas_item;
 uniform float strength = 0.0;
@@ -98,26 +86,16 @@ var _minimap: Minimap
 var _pause_panel: PauseScreen
 var _settings: SettingsPanel
 var _shop_panel: ShopScreen
-var _coin_label: Label
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
 var _cross_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
-var _level_label: Label
-var _xp_bar: ProgressBar
 const SkillScreen := preload("res://scripts/UI/skill_screen.gd")
 var _skill_panel: SkillScreen     # the skill tree, and the level-up screen after the mirror
 var _shop_on_close: Callable
-var _guard_bar: ProgressBar
-const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
-var _stamina: Control           # (old top-left meter: hidden, the arcs show stamina now)
 const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
 var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
 var _primed_spell_label: Label
-var _guard_fill: StyleBoxFlat
-var _flask_label: Label
-var _flask_icon: TextureRect
-var _flask_icon_type := "-"
 var _log: VBoxContainer
 var _inventory: InventoryUI
 var _chest_screen: ChestScreen
@@ -138,7 +116,6 @@ var _combo_list: ComboList
 var _combo_pop: Label
 var _combo_pop_tw: Tween
 var _str_hits := 0
-var _str_moves := 0
 var _str_mult := 1.0
 var _str_flawless := 0
 var _last_double := false         # the last Encore loop was a Full Circle
@@ -147,7 +124,7 @@ var _circle_tw: Tween
 var _str_encores := 0
 
 
-## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
+## Pulses: the low-health edge glow, and the XP ring while a skill point waits.
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
@@ -157,23 +134,21 @@ func _process(delta: float) -> void:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
 		_low_mat.set_shader_parameter("strength", (0.35 + 0.45 * low + 0.2 * beat * low) if low > 0.0 else 0.0)
-	if _xp_fill and _skill_hint:
+	if _vitals and _skill_hint:
 		# banked levels wait for the mirror (the sandbox and dev runs can spend points any time)
 		var pend := Game.pending_levels()
 		var spend_now := Game.can_spend() and not Game.at_mirror and Game.skill_points > 0
 		_skill_hint.visible = pend > 0 or spend_now
 		if _skill_hint.visible:
 			var k := 0.5 + 0.5 * sin(_pulse_t * 5.0)
-			_xp_fill.bg_color = C_XP.lerp(Color(1.0, 0.85, 0.4), k)
-			_level_label.add_theme_color_override("font_color", C_ACCENT.lerp(Color(1.0, 0.85, 0.4), k))
+			_vitals.set_gold(k)
 			if pend > 0:
 				_skill_hint.text = "+%d level%s at the mirror" % [pend, "s" if pend > 1 else ""]
 			else:
 				_skill_hint.text = "Skill point%s ready  -  %s" % ["s" if Game.skill_points > 1 else "", Game.key_name("skills")]
 			_skill_hint.modulate.a = 0.6 + 0.4 * k
 		else:
-			_xp_fill.bg_color = C_XP
-			_level_label.add_theme_color_override("font_color", C_ACCENT)
+			_vitals.set_gold(0.0)
 
 
 func _ready() -> void:
@@ -287,27 +262,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_health(current: float, maximum: float) -> void:
 	_hp_frac = current / maxf(maximum, 1.0)
-	_hp_bar.max_value = maximum
-	_hp_bar.value = current
-	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
+	_vitals.set_health(current, maximum)
 
-## The blood shield: `cur` of `cap` (0 hides the bar).
+## The blood shield: `cur` of `cap`, round the glass. Winter Heart (it chills what you hit) frosts it.
 func set_blood(cur: float, cap: float) -> void:
-	if _blood_bar == null:
-		return
-	_blood_bar.visible = cur > 0.05
-	_blood_bar.max_value = maxf(cap, 1.0)
-	_blood_bar.value = cur
-	_frost.visible = _blood_bar.visible and Game.perk("winter_heart")
-	_frost.queue_redraw()
-
-## Winter Heart: your blood shield chills what you hit, so frost grows along its bar as far as it is filled.
-func _draw_frost() -> void:
-	var w := _blood_bar.size.x * _blood_bar.value / _blood_bar.max_value
-	for x in int(w):
-		var h := [1, 2, 1, 3, 1, 1, 2, 4, 2, 1, 3, 1][x % 12] as int
-		_frost.draw_rect(Rect2(x, 0 if h < 4 else -1, 1, 1), Color(0.95, 0.98, 1.0))
-		_frost.draw_rect(Rect2(x, 2, 1, h), Color(0.70, 0.88, 1.0) if h > 1 else Color(0.90, 0.97, 1.0))
+	if _vitals:
+		_vitals.set_shield(cur / maxf(cap, 1.0) if cur > 0.05 else 0.0, Game.perk("winter_heart"))
 
 func set_stamina(cur: float, mx: float) -> void:
 	if _arcs:
@@ -355,7 +315,7 @@ func set_spell(text: String, col: Color) -> void:
 	_spell_label.add_theme_color_override("font_color", col)
 
 func set_floor(n: int) -> void:
-	_floor_bar.floor_text = "F%d" % n
+	_floor_bar.floor_text = "Floor %d" % n
 	_floor_bar.refresh()
 
 ## Beyond the last mirror: no floor number, no clock.
@@ -559,28 +519,17 @@ func _close_pause() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _on_coins(n: int) -> void:
-	_coin_label.text = str(n)
+	_vitals.set_coins(n)
 
 func _on_xp(x: int, need: int, lv: int) -> void:
-	_xp_bar.max_value = need
-	_xp_bar.value = mini(x, need)                    # banked past a level: full until the mirror
-	_level_label.text = "Lv %d" % lv
+	_vitals.set_xp(float(x) / maxf(need, 1.0), lv)    # banked past a level: full until the mirror
 
 func _on_level_up(lv: int) -> void:
 	show_message("LEVEL %d" % lv)
 	show_pickup("Level up! +%d max health, +2%% damage, +%d skill points (%s)" % [int(Game.LEVEL_HEALTH), Game.points_at(lv), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
 
 func _on_potions(n: int) -> void:
-	# the icon is your equipped flask (its inventory icon; rusty if Rusted)
-	var fl = Game.equipped.get("flask")
-	var ty: String = (fl.type + ("_r" if fl.get("rusted", false) else "")) if fl != null else ""
-	if fl != null and n <= 0:
-		ty += "_empty"
-	if ty != _flask_icon_type and _flask_icon:
-		_flask_icon_type = ty
-		_flask_icon.texture = load(ItemDB.icon_path(fl).replace(".png", "_empty.png") if n <= 0 else ItemDB.icon_path(fl)) if fl != null else ICON_POTION
-		_flask_icon.modulate = ItemDB.RUST_TINT if fl != null and fl.get("rusted", false) else (Color(1, 1, 1, 0.35) if fl == null else Color.WHITE)
-	_flask_label.text = "%d/%d  %s" % [n, Game.max_potions(), Game.key_name("drink")]
+	_vitals.set_flask(n, Game.max_potions(), Game.equipped.get("flask"), Game.key_name("drink"))
 
 
 # ---------------- construction ----------------
@@ -659,100 +608,18 @@ func _build_hud() -> void:
 	_snare_fx.visible = false
 	root.add_child(_snare_fx)
 
-	# health (top-left)
-	var hp_row := HBoxContainer.new()
-	_place(hp_row, Vector2(0, 0), Vector2(6, 6))
-	hp_row.add_theme_constant_override("separation", 3)
-	root.add_child(hp_row)
-	hp_row.add_child(_icon(ICON_HEART))
-	_hp_bar = ProgressBar.new()
-	_hp_bar.custom_minimum_size = Vector2(90, 10)
-	_hp_bar.show_percentage = false
-	_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = C_HP
-	var back := StyleBoxFlat.new()
-	back.bg_color = C_HP_BACK
-	back.border_color = Color(0, 0, 0)
-	back.set_border_width_all(1)
-	_hp_bar.add_theme_stylebox_override("fill", fill)
-	_hp_bar.add_theme_stylebox_override("background", back)
-	hp_row.add_child(_hp_bar)
-	_hp_label = _label("100/100", Game.FONT_BODY)
-	hp_row.add_child(_hp_label)
-
-	# blood shield (thin crimson bar over the health bar; Blood Ward / Vein Runner)
-	_blood_bar = ProgressBar.new()
-	_blood_bar.show_percentage = false
-	_blood_bar.custom_minimum_size = Vector2(90, 2)
-	_blood_bar.size = Vector2(90, 2)
-	_place(_blood_bar, Vector2(0, 0), Vector2(19, 4))
-	var bfill := StyleBoxFlat.new()
-	bfill.bg_color = Color(0.95, 0.2, 0.32)
-	var bback := StyleBoxFlat.new()
-	bback.bg_color = Color(0.15, 0.03, 0.06)
-	_blood_bar.add_theme_stylebox_override("fill", bfill)
-	_blood_bar.add_theme_stylebox_override("background", bback)
-	_blood_bar.visible = false
-	root.add_child(_blood_bar)
-	_frost = Control.new()
-	_frost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frost.visible = false
-	_place(_frost, Vector2(0, 0), Vector2(19, 4))
-	_frost.draw.connect(_draw_frost)
-	root.add_child(_frost)
-
-	# guard (thin bar under the health bar, shield only)
-	_guard_bar = ProgressBar.new()
-	_guard_bar.show_percentage = false
-	_guard_bar.custom_minimum_size = Vector2(90, 3)
-	_guard_bar.size = Vector2(90, 3)
-	_place(_guard_bar, Vector2(0, 0), Vector2(19, 18))
-	_guard_fill = StyleBoxFlat.new()
-	_guard_fill.bg_color = Color(0.62, 0.78, 0.95)
-	var gback := StyleBoxFlat.new()
-	gback.bg_color = Color(0.08, 0.08, 0.12)
-	_guard_bar.add_theme_stylebox_override("fill", _guard_fill)
-	_guard_bar.add_theme_stylebox_override("background", gback)
-	_guard_bar.visible = false
-	root.add_child(_guard_bar)
-	_guard_bar.visible = false      # shown by the crosshair arcs now
-	# stamina pips just under the health bar (and the guard bar, when there is one)
-	_stamina = STAMINA_BAR.new()
-	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
-	root.add_child(_stamina)
-	_stamina.visible = false      # shown by the crosshair arcs now
+	# health, XP, flask and coins (top-left)
+	_vitals = Vitals.new()
+	root.add_child(_vitals)
 	_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
-	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
+	_place(_spell_label, Vector2(0, 0), Vector2(57, 41))     # under the coins
 	root.add_child(_spell_label)
-
-	# flask (under health)
-	var flask := HBoxContainer.new()
-	_place(flask, Vector2(0, 0), Vector2(6, 24))
-	flask.add_theme_constant_override("separation", 2)
-	root.add_child(flask)
-	_flask_icon = _icon(ICON_POTION)
-	flask.add_child(_flask_icon)
-	_flask_label = _label("x1", Game.FONT_BODY)
-	flask.add_child(_flask_label)
 
 	# pickup log (bottom-left)
 	_log = VBoxContainer.new()
 	_place(_log, Vector2(0, 1), Vector2(6, -76))
 	_log.add_theme_constant_override("separation", 0)
 	root.add_child(_log)
-
-	# coins (top-right)
-	var sh_row := HBoxContainer.new()
-	_place(sh_row, Vector2(1, 0), Vector2(-52, 6))
-	sh_row.add_theme_constant_override("separation", 3)
-	root.add_child(sh_row)
-	var coin_icon := _icon(ICON_COIN)
-	coin_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sh_row.add_child(coin_icon)
-	_coin_label = _label("0", Game.FONT_HEAD, Color(1.0, 0.85, 0.35))
-	_coin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sh_row.add_child(_coin_label)
 
 	# interaction prompt (just under the crosshair)
 	_prompt = _label("", Game.FONT_HEAD, C_TEXT)
@@ -761,41 +628,14 @@ func _build_hud() -> void:
 	_place(_prompt, Vector2(0.5, 0.5), Vector2(-120, 18))
 	root.add_child(_prompt)
 
-	# level + XP (bottom centre: shards you pick up fill it)
-	var xp_row := HBoxContainer.new()
-	_place(xp_row, Vector2(0.5, 1), Vector2(-74, -18))
-	xp_row.add_theme_constant_override("separation", 4)
-	root.add_child(xp_row)
-	var xi := _icon(ICON_XP)
-	xi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	xp_row.add_child(xi)
-	_level_label = _label("Lv 1", Game.FONT_BODY, C_ACCENT)
-	_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	xp_row.add_child(_level_label)
-	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(110, 4)
-	_xp_bar.show_percentage = false
-	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var xfill := StyleBoxFlat.new()
-	xfill.bg_color = C_XP
-	_xp_fill = xfill
-	var xback := StyleBoxFlat.new()
-	xback.bg_color = Color(0.08, 0.08, 0.14, 0.85)
-	xback.border_color = Color(0, 0, 0)
-	xback.set_border_width_all(1)
-	_xp_bar.add_theme_stylebox_override("fill", xfill)
-	_xp_bar.add_theme_stylebox_override("background", xback)
-	xp_row.add_child(_xp_bar)
+	# a level or skill points waiting: under the level gem
 	_skill_hint = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
-	_skill_hint.custom_minimum_size = Vector2(240, 0)
-	_skill_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_skill_hint, Vector2(0.5, 1), Vector2(-120, -30))
+	_place(_skill_hint, Vector2(0, 0), Vector2(6, 59))
 	_skill_hint.visible = false
 	root.add_child(_skill_hint)
 
-	# floor | mirror | clear time vs par, with the par track (top-centre)
+	# enemies left, floor and clear time, over the time to beat (top-centre)
 	_floor_bar = FloorBar.new()
-	_floor_bar.beside = _hp_label
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
 	# a floor boss's name, health and shell plates, under it once the boss fights
@@ -820,7 +660,7 @@ func _build_hud() -> void:
 	_message.modulate.a = 0.0
 	root.add_child(_message)
 	_build_style(root)
-	# minimap (top-right, under the shards); M toggles the full map
+	# minimap (top-right); M toggles the full map
 	_minimap = Minimap.new()
 	root.add_child(_minimap)
 	# the in-game HUD must never catch the mouse (menus have their own controls)
@@ -899,7 +739,7 @@ func _tick_timing_hint(delta: float) -> void:
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -22))
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -34))
 	root.add_child(_style_box)
 	_style_panel = StylePanel.new()
 	_style_panel.size = Vector2(200, 70)
@@ -961,18 +801,15 @@ func _update_style(delta: float) -> void:
 	_combo_list.visible = not _menu_open
 	var m := _melee
 	var sp := _style_panel
-	sp.hits = _str_hits                              # the last string's own numbers: moving after it
-	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
+	sp.hits = _str_hits                              # the last string's own numbers
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
 	sp.score = _str_score
-	sp.show_opal = not (Game.sandbox or Game.island)                  # (the sandbox has no clear chest)
-	sp.opal = Game.opal_on()
 	sp.queue_redraw()
 
 
-## The first health lost on a floor: the opal chest is gone (its diamond goes dark).
+## The first health lost on a floor: the opal chest is gone (the floor bar's gem loses its opal colour).
 func opal_lost() -> void:
 	show_pickup("Hit taken: opal chest lost", C_STYLE_DIM)
 
@@ -1037,7 +874,6 @@ func _flush_string() -> void:
 	_string_pending = false
 	_str_score = 0.0
 	_str_hits = 0
-	_str_moves = 0
 	_str_mult = 1.0
 	_str_flawless = 0
 	_str_encores = 0
@@ -1066,10 +902,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
-		_str_moves += 1
 		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
 	elif not moved.is_empty():
-		_str_moves += 1
 		_combo_list.add_row(moved[0], true, false, true)
 	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
 			special, finisher, false, false, grade, counter != "")
