@@ -33,6 +33,7 @@ var _turning := false
 
 
 func _ready() -> void:
+	add_to_group("Merchant")
 	offers = Game.roll_shop()
 	_build_model()
 	_tag = ReadableLabel.new()      # drawn on the HUD overlay in the UI font

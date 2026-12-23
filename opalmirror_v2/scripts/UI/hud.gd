@@ -630,7 +630,7 @@ func _build_hud() -> void:
 	_vitals = Vitals.new()
 	root.add_child(_vitals)
 	_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
-	_place(_spell_label, Vector2(0, 0), Vector2(57, 41))     # under the coins
+	_place(_spell_label, Vector2(0, 0), Vector2(66, 50))     # under the flasks
 	root.add_child(_spell_label)
 
 	# pickup log (bottom-left)
@@ -648,7 +648,7 @@ func _build_hud() -> void:
 
 	# a level or skill points waiting: under the level gem
 	_skill_hint = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
-	_place(_skill_hint, Vector2(0, 0), Vector2(6, 59))
+	_place(_skill_hint, Vector2(0, 0), Vector2(6, 68))
 	_skill_hint.visible = false
 	root.add_child(_skill_hint)
 
@@ -656,8 +656,9 @@ func _build_hud() -> void:
 	_floor_bar = FloorBar.new()
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
-	# a floor boss's name, health and shell plates, under it once the boss fights
+	# a floor boss's name, health and shell plates, in its place while the boss fights
 	_boss_bar = BossBar.new()
+	_boss_bar.instead_of = _floor_bar
 	root.add_child(_boss_bar)
 
 	# crosshair

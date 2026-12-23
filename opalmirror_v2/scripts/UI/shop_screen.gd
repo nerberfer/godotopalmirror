@@ -26,7 +26,6 @@ var _wares: Control
 var _note: Label
 var _leave: MenuList
 var _tw: Tween
-var heading := "Mirror Merchant"
 var _scroll: ScrollContainer          # the rows, when there are more than fit
 var step := "wares"                   # "wares", then for a reforge "item", "line" and "pick"
 var _deal: Dictionary = {}            # the reforge offer, and once chosen {item, line, picks}
@@ -38,7 +37,7 @@ func _ready() -> void:
 	visible = false
 	_back = MenuArt.backdrop(LOOK)
 	add_child(_back)
-	var title := MenuArt.title(heading, 21)
+	var title := MenuArt.title("Mirror Merchant", 21)
 	title.position = Vector2(20, 6)
 	_back.add_child(title)
 	var coin := _icon(ICON_COIN, Vector2(24, 37), Vector2(9, 9))

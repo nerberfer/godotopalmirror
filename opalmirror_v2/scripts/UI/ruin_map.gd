@@ -6,8 +6,9 @@ class_name RuinMap
 ## - Fog of war: a room is inked in whole the moment you step into it, with the first few
 ##   metres of every hallway leaving it; hallways are inked around you as you walk them.
 ## - Corner view follows the player, north up; M opens the whole sheet.
-## Markers: you (red-ink arrow), the exit mirror (opal diamond, pulsing once awake),
-## unopened chests (gilt), living enemies in explored parts (red ink; elites larger).
+## Symbols are ink marks, red or orange for what you fight and dark for what's good for you: you (red arrow), chests (black X), the workbench (anvil), the merchant (a coin pouch), enemies (small red horned heads),
+## elites (a larger orange one), the exit mirror (a star, filled once awake) and the boss (a red horned skull). The boss, once its
+## pit is open, and the awake mirror wait at the edge of the corner view, glowing and pointing the way.
 
 const M_PER_PX := 0.5            # map scale: 2 pixels per metre
 const PAD := 6                   # blank pixels round the edge of the sheet
@@ -25,10 +26,12 @@ const IRON_OUT := Color(0.02, 0.018, 0.016)
 const IRON := Color(0.24, 0.21, 0.19)
 const IRON_HI := Color(0.42, 0.38, 0.33)
 const STUD := Color(0.62, 0.5, 0.3)
+## Ink marks (tools/textures/make_map_symbols.py).
+const SYMBOLS := {"chest": preload("res://assets/ui/map/chest.png"), "bench": preload("res://assets/ui/map/bench.png"),
+	"merchant": preload("res://assets/ui/map/merchant.png"), "mirror": preload("res://assets/ui/map/mirror.png"),
+	"mirror_asleep": preload("res://assets/ui/map/mirror_asleep.png"), "enemy": preload("res://assets/ui/map/enemy.png"),
+	"elite": preload("res://assets/ui/map/elite.png"), "boss": preload("res://assets/ui/map/boss.png")}
 const M_PLAYER := Color(0.62, 0.1, 0.08)
-const M_CHEST := Color(0.9, 0.7, 0.28)
-const M_ENEMY := Color(0.55, 0.08, 0.06)
-const M_ELITE := Color(0.85, 0.35, 0.08)
 
 var rg: RuinGraph
 var _w := 0
@@ -349,13 +352,8 @@ func _draw() -> void:
 		draw_rect(panel, SHEET_BG)
 		origin = (size * 0.5 - ppx).round()
 		draw_texture_rect(_tex, Rect2(origin, Vector2(_tex.get_size()) * k), false)
-	# chests
-	for ch in get_tree().get_nodes_in_group("Chest"):
-		if ch.get("opened") or not _seen_at(ch.global_position):
-			continue
-		var at := (origin + _pxf(ch.global_position) * k).round()
-		draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), INK)
-		draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), M_CHEST)
+	var s := 1.0 if big and k >= 2.0 else 0.5         # symbols: their pixels are the world's, half a UI pixel
+	var t := Time.get_ticks_msec() * 0.001
 	# enemies, only where you've explored
 	for e in get_tree().get_nodes_in_group("Enemy"):
 		var e3 := e as Node3D
@@ -366,38 +364,29 @@ func _draw() -> void:
 			continue
 		if not _seen_at(e3.global_position):
 			continue
-		var at := (origin + _pxf(e3.global_position) * k).round()
-		var elite: bool = not (e3.get("elite_traits") as Array).is_empty() if e3.get("elite_traits") is Array else false
-		var r := (1.5 if big else 1.0) + (1.0 if elite else 0.0)
-		draw_rect(Rect2(at - Vector2(r, r), Vector2(r * 2, r * 2)), M_ELITE if elite else M_ENEMY)
-	# the boss pit, open: a red-ink gate
-	if _goal >= 0 and not (portal and is_instance_valid(portal)):
-		var at := (origin + _pxf(rg.spaces[_goal].center) * k).round()
-		if not big:
-			at = at.clamp(Vector2(6, 6), (size - Vector2(6, 6)).floor())
-		var up := 1.0 if fmod(Time.get_ticks_msec() * 0.001, 1.0) < 0.7 else 0.0
-		draw_rect(Rect2(at - Vector2(4, 4), Vector2(9, 8)), INK)
-		draw_rect(Rect2(at - Vector2(3, 3), Vector2(7, 6)), M_CHEST if up > 0.0 else M_PLAYER)
-		for x in [-2, 0, 2]:
-			draw_rect(Rect2(at + Vector2(x, -3), Vector2(1, 6)), INK)
-	# the exit mirror: an opal diamond, its colour drifting through the opal's hues once awake
-	if portal and is_instance_valid(portal) and _seen_at(portal.global_position):
-		var at := (origin + _pxf(portal.global_position) * k).round()
+		var elite: bool = e3.get("elite_traits") is Array and not (e3.get("elite_traits") as Array).is_empty()
+		_symbol("elite" if elite else "enemy", origin + _pxf(e3.global_position) * k, s)
+	# what waits for you, once you've seen it: gone from the map when it's spent
+	for q: Array in [["Workbench", "bench", "used"], ["Merchant", "merchant", ""], ["Chest", "chest", "opened"]]:
+		for n: Node3D in get_tree().get_nodes_in_group(q[0]):
+			if _seen_at(n.global_position) and not (q[2] != "" and n.get(q[2])):
+				_symbol(q[1], origin + _pxf(n.global_position) * k, s)
+	# where to go: the boss pit once it's open, then the exit mirror. In the corner view it waits at the edge, pointing the way
+	if portal and is_instance_valid(portal):
 		var awake: bool = portal.get("awake") == true
-		var t := Time.get_ticks_msec() * 0.001
-		var col := Color.from_hsv(fmod(0.45 + t * 0.12, 1.0), 0.35, 1.0) if awake else Color(0.5, 0.55, 0.6)
-		var s := (4.0 if big else 3.0) * (1.0 + (0.2 * sin(t * 6.0) if awake else 0.0))
-		_diamond(at, s + 1.0, INK)
-		_diamond(at, s, col)
+		if awake or _seen_at(portal.global_position):
+			_goal_symbol("mirror" if awake else "mirror_asleep", origin + _pxf(portal.global_position) * k, s, awake, Color(0.5, 0.9, 1.0), t)
+	elif _goal >= 0:
+		_goal_symbol("boss", origin + _pxf(rg.spaces[_goal].center) * k, s, true, Color(1.0, 0.72, 0.28), t)          # (gold: red ink is lost on a red glow)
 	# you: a red-ink arrow pointing where you look
 	if p:
 		var at := origin + ppx * k
 		var hd := p.get_node_or_null("Head") as Node3D
 		var fwd := -(hd if hd else p).global_transform.basis.z
 		var ang := atan2(fwd.z, fwd.x)
-		var s := 5.0 if big else 4.0
-		var pts := PackedVector2Array([at + Vector2.from_angle(ang) * s, at + Vector2.from_angle(ang + 2.45) * s * 0.85,
-			at - Vector2.from_angle(ang) * s * 0.15, at + Vector2.from_angle(ang - 2.45) * s * 0.85])
+		var r := 5.0 if big else 4.0
+		var pts := PackedVector2Array([at + Vector2.from_angle(ang) * r, at + Vector2.from_angle(ang + 2.45) * r * 0.85,
+			at - Vector2.from_angle(ang) * r * 0.15, at + Vector2.from_angle(ang - 2.45) * r * 0.85])
 		draw_colored_polygon(pts, M_PLAYER)
 		pts.append(pts[0])
 		draw_polyline(pts, INK, 1.0)
@@ -408,6 +397,37 @@ func _draw() -> void:
 		var txt := "M to close"
 		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL).x
 		draw_string(f, Vector2(panel.get_center().x - tw * 0.5, panel.end.y + 12), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL, IRON_HI)
+
+
+func _symbol(id: String, at: Vector2, s: float) -> void:
+	var tex := _icon(id)
+	var r := tex.get_size() * s
+	draw_texture_rect(tex, Rect2(((at - r * 0.5) / s).round() * s, r), false)
+
+
+## A symbol to head for: it glows, and off the corner view it stops at the edge with a point toward where it is.
+func _goal_symbol(id: String, at: Vector2, s: float, glow: bool, col: Color, t: float) -> void:
+	var half := _icon(id).get_size() * s * 0.5
+	var spot := at
+	if not big:
+		var gap := Vector2.ONE * (maxf(half.x, half.y) + 8.0)
+		spot = at.clamp(gap, size - gap)
+	if glow:
+		var pulse := 0.5 + 0.5 * sin(t * 4.0)
+		for i in 3:
+			draw_circle(spot, half.y + 1.0 + i * 1.5 + pulse, Color(col, 0.22))
+	if spot.distance_to(at) > 1.0:
+		var dir := (at - spot).normalized()
+		var tip := spot + dir * (half.length() + 4.0)
+		var side := dir.orthogonal()
+		for g: Array in [[1.0, INK], [0.0, col]]:
+			var o: float = g[0]
+			draw_colored_polygon(PackedVector2Array([tip + dir * o * 1.5, tip - dir * (3.0 + o) + side * (2.5 + o * 1.5), tip - dir * (3.0 + o) - side * (2.5 + o * 1.5)]), g[1])
+	_symbol(id, spot, s)
+
+
+static func _icon(id: String) -> Texture2D:
+	return SYMBOLS[id]
 
 
 ## A dark iron frame with brass studs at the corners and midpoints.
