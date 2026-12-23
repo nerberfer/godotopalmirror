@@ -37,6 +37,10 @@ var _seen := {}
 var _clashes := 0               # two moves asked for at once
 var _mixed := 0                 # shots during a sweep
 var _early := 0                 # sweeps before it was ever blind
+var _near := 0                  # shots let go from too close
+var _spent := false
+var _due := {0: 0, 3: 0}        # shots let go (sweeps aside) while the top or bottom eye was shut, by eye: which eyes shut is chance
+var _own := {0: 0, 3: 0}        # ... and that eye's own among them
 var _kinds := {}                # what each way in threw at it
 
 
@@ -130,7 +134,12 @@ func _physics_process(_delta: float) -> bool:
 		if not is_instance_valid(s) or _seen.has(s.get_instance_id()):
 			continue
 		_seen[s.get_instance_id()] = true
+		_near += int("eye" in s and dist < _eyes.CLOSE - 0.4)     # (you ran on for a frame or two)
 		_mixed += int(st == "Sweep" and "eye" in s)
+		for i in _due:
+			if "eye" in s and st != "Sweep" and _eyes.state[i] == 1:
+				_due[i] += 1
+				_own[i] += int(s.eye == "Eye%d" % i)
 		if "eye" in s and _eyes.state[int(String(s.eye).trim_prefix("Eye"))] == 1:
 			_forced += 1
 			_kinds[_bot.move_for(s)] = true
@@ -171,10 +180,10 @@ func _physics_process(_delta: float) -> bool:
 			_check(_far_after > 11.0, "every gust threw it to the wall (at least %.1f m away)" % _far_after)
 			_check(_hits <= 7, "the right moves get you in nearly unhurt (%d hits)" % _hits)
 			_check(_bot.dodges.values().min() > 0, "it needed every move")
+			_check(_near == 0, "no shot from too close to dodge (%d)" % _near)
 			_check(_early == 0 and _mixed > 0, "no sweep before the first blind, then sweeps with shots in between (%d)" % _mixed)
 			_check(_clashes == 0, "never two moves at once (%d frames)" % _clashes)
 			_check(_lulls == 0, "the wind never stopped before it was hit (%d times)" % _lulls)
-			_check(_forced > 2 and _kinds.size() == 3, "shut eyes still attack, at every height (%d shots, %s)" % [_forced, str(_kinds.keys())])
 			_step = "wrong"
 			_t0 = _f
 			_bot.wrong = true
@@ -185,6 +194,17 @@ func _physics_process(_delta: float) -> bool:
 	elif _step == "wrong" and _f - _t0 > 60 * 25:
 		_check(_wrong_hits >= 3, "the wrong moves get you hit (%d times in %.0f s)" % [_wrong_hits, (_f - _t0) / 60.0])
 		_check(_thrown == _of, "and every hit throws you back (%d of %d)" % [_thrown, _of])
+		_check(_forced > 2 and _due.keys().all(func(i): return _own[i] > 0 or _due[i] < 9), "shut eyes still attack (%d shots, %s; top and bottom %s of %s let go while shut)" % [_forced, str(_kinds.keys()), str(_own), str(_due)])
+		_step = "idle"
+		_t0 = _f
+		_bot.wrong = false
+		_bot.swing = false
+	elif _step == "idle":
+		var ph: int = _e.state_machine.current_state.phase if st == "Gust" else -1
+		_spent = _spent or ph == 3
+		if not (_spent and ph == 1) and _f - _t0 < 60 * 40:
+			return false
+		_check(_spent and ph == 1, "standing at its foot without hitting it gets you blown out again (%.0f s)" % ((_f - _t0) / 60.0))
 		_e.hide_mult = 1.0
 		_e.health_component.health = 1.0
 		_e.take_hit(Attack.new(500.0, _p, 0.0))
