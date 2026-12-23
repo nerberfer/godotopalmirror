@@ -3,15 +3,15 @@ class_name BurrowerBoss
 ## THE ELDER BURROWER, the Sandstone boss (Dec 22 2026). Drayton asked for bosses that are "variants of existing enemies
 ## in the level that encourage long sequences of dodging attacks, combo buildups, unique mechanics, and skill
 ## expression". It is a first boss, so nothing in it needs a dodge counter (Drayton): every blow does its full damage, all the
-## time, and it goes over on its back at the end of every hunt, whoever is fighting it (Drayton, Dec 23 2026: something "a bit
-## more consistent", "at least for newer players"). Every attack you dodge makes that
-## last longer (Drayton: "let's make each successful dodge keep it down longer instead").
+## time, and it goes over on its back at the end of a hunt, whoever is fighting it (Drayton, Dec 23 2026: something "a bit
+## more consistent", "at least for newer players"), for as long as the attacks you dodged add up to ("the number of dodges
+## entirely determine the stun time").
 ##
 ##   ABOVE    a sequence of attacks: Sand Wave (jump), Scythe (slide under, or jump the low one), Bite (dash or slide).
 ##   HUNT     then it goes under and leaps out from beneath you again and again (AbHunt), leaving quicksand where it
 ##            came out. Only a dash gets you off a leap. After the last it overreaches and comes down on its back
-##            (AbBeach): Exposed for LIE s, and LIE_MARK more for each dodge since the last time (the marks
-##            under its bar, NOTCHES at most; being hit takes none away).
+##            (AbBeach): Exposed for LIE_MARK s for each dodge since the last time (the marks under its bar, NOTCHES at
+##            most; being hit takes none away), and the marks run down as it lies there. No dodge at all: it doesn't fall.
 ## Get off the last leap and the next round is longer: more waves to a slam, a scythe that swings back low, more leaps.
 ## Let it hit you and the round stays as it was.
 ##
@@ -29,8 +29,7 @@ const LEAPS := [4, 5, 6]
 const LEAP_GAP := [1.25, 1.2, 1.15]
 const NOTCHES := 8
 const RAISE := 0.08              # m its body stands higher for each mark
-const LIE := 4.0                 # s on its back, whatever you did
-const LIE_MARK := 0.5            # s more for each mark
+const LIE_MARK := 1.0            # s on its back for each mark
 const MARK := Color(0.94, 0.78, 0.5)
 
 var enemy: Enemy
@@ -109,7 +108,7 @@ func body_points() -> PackedVector3Array:
 	return out
 
 
-## You dodged one of its attacks: a mark more, half a second more on its back. It never stops an attack or staggers it, so
+## You dodged one of its attacks: a mark more, a second more on its back. It never stops an attack or staggers it, so
 ## it is the same every time.
 func _on_dodged(_kind: String) -> void:
 	var st := enemy.state_machine.current_state
@@ -125,7 +124,14 @@ func _on_dodged(_kind: String) -> void:
 
 ## s it lies on its back this time.
 func lie_time() -> float:
-	return LIE + LIE_MARK * notch
+	return LIE_MARK * notch
+
+
+## The marks are the clock while it lies there (Drayton: "the gold bars can slowly deplete and act as a timer"): the last
+## one runs down first. `left`: s to go.
+func run_down(left: float) -> void:
+	for i in NOTCHES:
+		enemy.boss_marks[i] = clampf(left / LIE_MARK - i, 0.0, 1.0)
 
 
 func _marks() -> void:
