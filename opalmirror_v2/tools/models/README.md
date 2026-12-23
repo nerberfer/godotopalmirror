@@ -172,9 +172,8 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 - The boss's own clips (Dec 22 2026): `club_slam`, `club_low`, `club_high` (one blow each, strike at `CLUB_AT` 1.2, each held in its own place on the player's
   screen), `paw` (the charge's wind-up on all fours, launches at `PAW_AT` 2.0), `hop` (0.6 s leap back), `quake` (both fists into the floor at QUAKE_AT 1.1), `quake_hold` (loop, stuck and hauling), `quake_free`,
-  `clash` (the fists clapped at CLASH_AT 1.2). `opal_pillar.py` builds his pillars, `assets/models/fx/opal_pillar.glb`:
-  one six-sided point with its own texture (`faces_texture`: pink root, slanting planes inside, a little light all over so its far side is violet, never
-  black), flat bare faces to kick off, small points of his crystal round the foot.
+  `clash` (the fists clapped at CLASH_AT 1.2). `opal_pillar.py` builds his pillars, `assets/models/fx/opal_pillar.glb` (whole, and in the pieces it breaks into; no textures, `shaders/enemy/opal_pillar.gdshader` draws them from UVs in metres):
+  one six-sided point with bevelled edges and flat bare faces to kick off, slimmer points grown against its foot.
 
 # Reviewing clips
 

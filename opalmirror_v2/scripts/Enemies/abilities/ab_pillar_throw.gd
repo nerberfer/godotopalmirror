@@ -23,6 +23,8 @@ class Shot:
 	var tell: Node3D
 	var tips: Array[MeshInstance3D] = []
 	var crystal: Node3D
+	var cracks: ShaderMaterial
+	var trail := 0.0
 
 
 var boss: OpalBoss
@@ -77,7 +79,7 @@ func physics_process(delta: float):
 		s.t += delta
 		var u := clampf(s.t / FLIGHT, 0.0, 1.0)
 		if is_instance_valid(s.crystal):
-			s.crystal.global_position = s.from.lerp(s.at + Vector3.UP * 0.4, u) + Vector3.UP * 4.0 * 1.6 * u * (1.0 - u)
+			_fly(s, u, delta)
 		if inside(s.at, you):
 			soon = minf(soon, FLIGHT - s.t)
 		if u >= 1.0:
@@ -110,15 +112,32 @@ func _let_go() -> void:
 	var part := (enemy.model as EnemyModel).part("HeldShard") if enemy.model else null
 	if part:
 		s.from = part.global_position
-	s.crystal = ThrownAmethyst.new()
+	var mat := OpalPillar.crystal()                # the pillar itself, small from his fists: it grows as it comes
+	mat.set_shader_parameter("heat", 0.7)
+	s.crystal = Node3D.new()
+	s.crystal.add_child(OpalPillar.whole(mat))
 	enemy.get_parent().add_child(s.crystal)
-	s.crystal.scale = Vector3.ONE * 3.2
-	s.crystal.global_position = s.from
+	_fly(s, 0.0, 0.0)
 	_air.append(s)
 	_t = 0.0
 	_left -= 1
 	if _left > 0:
 		_next(NEXT)
+
+
+## Over in a high arc, turning over once, upright and full-sized as it comes down foot first.
+func _fly(s: Shot, u: float, delta: float) -> void:
+	var way := (s.at - s.from).slide(Vector3.UP).normalized()
+	var over := (1.0 - u) * (1.0 - u)
+	var b := Basis(Vector3.UP.cross(way).normalized(), 2.6 * over) * Basis(Vector3.UP, s.yaw + 5.0 * over)
+	s.crystal.global_transform = Transform3D(b.scaled_local(Vector3.ONE * lerpf(0.2, 1.0, smoothstep(0.0, 0.85, u))),
+			s.from.lerp(s.at, 1.0 - pow(1.0 - u, 1.4)) + Vector3.UP * 4.0 * 3.4 * u * (1.0 - u))
+	var eye: Vector3 = s.crystal.global_transform.affine_inverse() * enemy.player.camera.global_position
+	s.crystal.visible = Vector2(eye.x, eye.z).length() > OpalPillar.RADIUS + 0.1 or eye.y > OpalPillar.HEIGHT or eye.y < -0.9      # (black from inside)
+	s.trail -= delta
+	if s.trail <= 0.0 and u < 0.95:
+		s.trail = 0.05
+		FX.burst(enemy.get_parent(), s.crystal.global_position + b.y * 1.5 * u, PillarBeam.PINK, 4, 1.5, 0.11, -2.0, 0.45)
 
 
 func _land(s: Shot) -> void:
@@ -243,6 +262,7 @@ func _make_tell(s: Shot) -> void:
 		m.rotation = Vector3(cos(a) * 0.3, a, -sin(a) * 0.3)
 		s.tell.add_child(m)
 		s.tips.append(m)
+	s.cracks = OpalPillar.floor_cracks(s.tell, 2.2)
 	_show(s, 0.0)
 
 
@@ -250,6 +270,8 @@ func _show(s: Shot, u: float) -> void:
 	s.tell.visible = u > 0.02
 	s.tell.global_position = s.at
 	s.tell.rotation.y = s.yaw
+	s.cracks.set_shader_parameter("r", 0.4 + 1.1 * u)
+	s.cracks.set_shader_parameter("power", 0.3 + 0.7 * u)
 	for i in s.tips.size():
 		var h := clampf(u * 2.2 - (i % 4) * 0.2, 0.05, 1.0)
 		s.tips[i].scale = Vector3(0.6 + 0.4 * h, h, 0.6 + 0.4 * h) * 0.75

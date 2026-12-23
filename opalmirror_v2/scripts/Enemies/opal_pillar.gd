@@ -6,18 +6,26 @@ extends StaticBody3D
 ##   - six faces to kick off while the floor is live (AbLiveFloor); two of them stand GAP apart, face to face
 ##   - what stops his charge (AbPillarCharge smashes it)
 ##   - a gun: left standing, it fires a beam at you again and again (PillarBeam)
+## Looks (Drayton, Dec 22 2026: "can we do a visual pass on the pillars and their attacks too?"): dark amethyst you can see into,
+## his own crystal's (shaders/enemy/opal_pillar.gdshader), in floor he has broken open. A shot is light climbing inside it to the
+## height it will leave at while shards circle in to that height. It breaks into the pieces it is made of (OpalBreak).
 ## Solid on the level's layer, too tall to climb. A face looks along its own +Z. It stands until it is broken.
 
 const MODEL := preload("res://assets/models/fx/opal_pillar.glb")       # tools/models/opal_pillar.py
+const SHADER := preload("res://shaders/enemy/opal_pillar.gdshader")
 const RADIUS := 1.25             # to a corner
 const FLAT := 1.0825             # to a face
 const HEIGHT := 5.6
 const GAP := 3.8                 # between the faces of a pair: one kick crosses it
 const APART := GAP + 2.0 * FLAT  # ... and between their middles
-const RISE := 0.22
+const SETTLE := 0.3              # s it rocks after it lands
+const SLABS := 9                 # of the floor, heaved up round its foot
+const SHARDS := 9                # circling in to where a shot will leave
+const WIDE := 2.3                # m from its middle they start
 const MAX_EACH := 5
 const COLOR := Color(0.72, 0.45, 1.0)
 const STONE := Color(0.5, 0.42, 0.5)
+const BAND := {SentryEyes.Kind.HIGH: 0.17, SentryEyes.Kind.MID: DashVeil.TALL * 0.5, SentryEyes.Kind.LOW: 0.36}      # m each way that light up
 
 var maker: Node = null
 var ring := 0.0                  # how far its beam has charged (PillarBeam)
@@ -26,11 +34,10 @@ var ring_color := COLOR
 var _t := 0.0
 var _gone := false
 var _art: Node3D
-var _mats: Array[StandardMaterial3D] = []
-var _glow: Array[float] = []
-var _band: MeshInstance3D        # lit on the crystal where the beam will leave
-var _closing: MeshInstance3D     # a hoop at the same height that closes on it: shut = it fires
-var _band_mat: StandardMaterial3D
+var _mat: ShaderMaterial
+var _slabs: Array = []           # [node, transform it ends at]
+var _shards: MultiMesh           # closing on it: they touch it = it fires
+var _cracks: ShaderMaterial      # in the floor round it
 var _light: OmniLight3D
 
 
@@ -71,62 +78,101 @@ func _ready() -> void:
 	add_child(shape)
 	_art = Node3D.new()
 	add_child(_art)
-	var crystal := (GeodeRing.meshes_of(MODEL).values().pick_random() as Mesh)
-	var mi := MeshInstance3D.new()
-	mi.mesh = crystal
-	mi.rotation.y = randi() % 6 * TAU / 6.0
-	for i in crystal.get_surface_count():            # its own copy of the crystal, to brighten as it charges
-		var m := crystal.surface_get_material(i) as StandardMaterial3D
-		if m and m.emission_enabled:
-			var own := m.duplicate() as StandardMaterial3D
-			mi.set_surface_override_material(i, own)
-			_mats.append(own)
-			_glow.append(own.emission_energy_multiplier)
-	_art.add_child(mi)
-	_band_mat = StandardMaterial3D.new()
-	_band_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_band_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_band_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_band_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_band = _hoop()
-	_closing = _hoop()
+	_mat = crystal()
+	var body := whole(_mat)
+	body.rotation.y = randi() % 6 * TAU / 6.0
+	_art.add_child(body)
 	_light = OmniLight3D.new()
-	_light.light_color = Color(0.75, 0.45, 1.0)
+	_light.light_color = COLOR
 	_light.light_energy = 0.9
 	_light.omni_range = 5.5
 	_light.light_specular = 0.0
-	_light.position.y = HEIGHT * 0.5
-	_art.add_child(_light)
-	_art.position.y = -HEIGHT
+	_light.position.y = 1.2
+	add_child(_light)
+	_break_floor()
+	_shards = MultiMesh.new()
+	_shards.transform_format = MultiMesh.TRANSFORM_3D
+	_shards.mesh = GeodeRing.meshes_of(GeodeRing.PIECES)["Shard"]
+	_shards.instance_count = SHARDS
+	_shards.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = _shards
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 5, 6))
+	add_child(mi)
 
 
-## A hexagon round it, 1 m tall before scaling, open at both ends.
-func _hoop() -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = RADIUS + 0.06
-	c.bottom_radius = RADIUS + 0.06
-	c.height = 1.0
-	c.radial_segments = 6
-	c.rings = 1
-	c.cap_top = false
-	c.cap_bottom = false
-	c.material = _band_mat
-	var m := MeshInstance3D.new()
-	m.mesh = c
-	m.rotation.y = TAU / 12.0
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.visible = false
-	add_child(m)
+## Slabs of the pit's floor pushed over round its foot (low, or they hide the low shot's light), and the cracks between them.
+func _break_floor() -> void:
+	var meshes := GeodeRing.meshes_of(GeodeRing.PIECES)
+	for i in SLABS:
+		var a := (i + randf_range(-0.25, 0.25)) / SLABS * TAU
+		var out := Vector3(sin(a), 0, cos(a))
+		var m := MeshInstance3D.new()
+		m.mesh = meshes[["SlabA", "SlabB", "SlabC"][i % 3]]
+		var size := randf_range(0.4, 0.7)
+		var b := Basis(Vector3.UP.cross(out), randf_range(0.95, 1.3)) * Basis(Vector3.UP, a + randf_range(-0.4, 0.4))
+		add_child(m)
+		_slabs.append([m, Transform3D(b.scaled_local(Vector3.ONE * size), out * (RADIUS * 0.9) + Vector3.DOWN * 0.06)])
+	_cracks = floor_cracks(self, 3.0)
+
+
+## A patch of glowing cracks on the floor under `parent`, `radius` m wide each way.
+static func floor_cracks(parent: Node3D, radius: float) -> ShaderMaterial:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * 2.0 * radius
+	var mat := GeodeRing._shader(GeodeRing.CRACKS)
+	mat.set_shader_parameter("power", 0.0)
+	plane.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = plane
+	mi.position.y = 0.04
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mat
+
+
+static func crystal() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
 	return m
 
 
+## This mesh in that crystal, its outline kept.
+static func dressed(mesh: Mesh, mat: ShaderMaterial) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.set_surface_override_material(0, mat)
+	return mi
+
+
+## A whole one, standing on its origin.
+static func whole(mat: ShaderMaterial) -> MeshInstance3D:
+	return dressed(GeodeRing.meshes_of(MODEL)["PillarA" if randf() < 0.5 else "PillarB"], mat)
+
+
+static var _chunks: Array = []
+
+## What it breaks into: [mesh, where it stood].
+static func chunks() -> Array:
+	if _chunks.is_empty():
+		var meshes := GeodeRing.meshes_of(MODEL)
+		var inst := MODEL.instantiate()
+		for n in inst.find_children("Chunk*", "MeshInstance3D", true, false):
+			_chunks.append([meshes[String(n.name)], (n as Node3D).position - Vector3(0, 0, 4.5)])
+		inst.free()
+	return _chunks
+
+
+## It has just come down (AbPillarThrow flies it in).
 func _sprout() -> void:
-	for i in 3:
-		var a := i * TAU / 3.0
-		var at := global_position + Vector3(cos(a), 0, sin(a)) * RADIUS
-		FX.debris(get_parent(), at + Vector3.UP * 0.2, STONE, 8, 3.5, 0.16, -10.0, 0.5)
-		FX.debris(get_parent(), at + Vector3.UP * 0.5, COLOR, 6, 3.0, 0.11, -10.0, 0.45)
-	FX.dust_ring(get_parent(), global_position, 1.5)
+	for i in 5:
+		var a := i * TAU / 5.0
+		var at := global_position + Vector3(cos(a), 0, sin(a)) * (RADIUS + 0.2)
+		FX.debris(get_parent(), at + Vector3.UP * 0.2, STONE, 9, 4.5, 0.17, -10.0, 0.6)
+		FX.burst(get_parent(), at + Vector3.UP * 0.3, PillarBeam.PINK, 5, 5.0, 0.12)
+	FX.dust_ring(get_parent(), global_position, 2.2)
+	FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, STONE, 10, 3.0, 0.4)
 	Sfx.play_at("opal_pillar", global_position + Vector3.UP, 2.0, 0.7)
 
 
@@ -134,29 +180,54 @@ func _process(delta: float) -> void:
 	if _gone:
 		return
 	_t += delta
-	_art.position.y = -HEIGHT * pow(1.0 - clampf(_t / RISE, 0.0, 1.0), 3.0)
-	for i in _mats.size():
-		_mats[i].emission_energy_multiplier = _glow[i] * (1.0 + (1.6 if ring_kind == SentryEyes.Kind.MID else 0.5) * ring)
+	var down := clampf(_t / SETTLE, 0.0, 1.0)
+	_art.position.y = -0.22 * sin(down * PI) * (1.0 - down)                    # it drives in, and rocks back up
+	_art.rotation.x = 0.035 * sin(down * 16.0) * (1.0 - down)
 	_art.position.x = sin(_t * 90.0) * 0.014 * ring
-	_light.light_energy = 0.9 + 4.0 * ring * ring
-	_light.light_color = Color(0.75, 0.45, 1.0).lerp(ring_color, ring)
-	_band.visible = ring > 0.02
-	_closing.visible = _band.visible
-	if _band.visible:
-		var curtain := ring_kind == SentryEyes.Kind.MID            # floor to over your head, like the curtain it throws
-		var y := DashVeil.TALL * 0.5 if curtain else float(EyeBeam.Y[ring_kind])
-		_band.position.y = y
-		var out := 1.3 if ring_kind == SentryEyes.Kind.LOW else 1.0      # (round the small crystals at its foot)
-		_band.scale = Vector3(out, DashVeil.TALL if curtain else 0.34, out)
-		_closing.position.y = y
-		var wide := lerpf(2.1, out, clampf(ring, 0.0, 1.0))
-		_closing.scale = Vector3(wide, DashVeil.TALL if curtain else 0.16, wide)
-		if curtain:
-			_band_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			_band_mat.albedo_color = Color(ring_color * (0.18 + 0.3 * ring), 1.0)
-		else:                                                      # a solid white-hot band: nothing else on it is that bright
-			_band_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-			_band_mat.albedo_color = Color(ring_color.lerp(Color(1.0, 0.95, 1.0), 0.3 + 0.7 * ring), 0.55 + 0.45 * ring)
+	if down < 1.0 or _slabs:
+		var up := 1.0 - pow(1.0 - clampf(_t / 0.12, 0.0, 1.0), 2.0)
+		for s: Array in _slabs:
+			var to: Transform3D = s[1]
+			(s[0] as Node3D).transform = Transform3D(to.basis, to.origin + Vector3.DOWN * 0.7 * (1.0 - up))
+		if down >= 1.0:
+			_slabs = []
+	var fresh := maxf(1.0 - _t / 1.3, 0.0)                                     # still hot from the landing
+	_mat.set_shader_parameter("heat", fresh * fresh * 0.8)
+	_mat.set_shader_parameter("charge", ring)
+	_mat.set_shader_parameter("band", _shot_y())
+	_mat.set_shader_parameter("tall", float(BAND[ring_kind]))
+	_cracks.set_shader_parameter("r", 1.3 + 1.3 * maxf(minf(_t / 0.3, 1.0) * float(fresh > 0.0), ring))
+	_cracks.set_shader_parameter("power", clampf(maxf(fresh, ring * 0.9), 0.0, 1.0))
+	_light.light_energy = 0.9 + 4.0 * maxf(ring * ring, fresh * fresh)
+	_light.light_color = COLOR.lerp(ring_color, maxf(ring, fresh))
+	_light.position.y = lerpf(1.2, _shot_y(), minf(ring * 2.0, 1.0))
+	_circle()
+
+
+func _shot_y() -> float:
+	return DashVeil.TALL * 0.5 if ring_kind == SentryEyes.Kind.MID else float(EyeBeam.Y[ring_kind])
+
+
+## The shards: out of the floor, up to the height of the shot and in, whirling faster as they close. Floor to over your head for
+## the curtain.
+func _circle() -> void:
+	if ring < 0.03 or ring >= 1.0:                             # (they have gone in)
+		_shards.visible_instance_count = 0
+		return
+	var curtain := ring_kind == SentryEyes.Kind.MID
+	var wide := lerpf(WIDE, FLAT + 0.12, ring * ring)
+	var rise := smoothstep(0.0, 0.35, ring)
+	_shards.visible_instance_count = SHARDS
+	var y := lerpf(0.1, _shot_y(), rise)
+	var size := Vector3.ONE * lerpf(0.5, 0.95, rise)
+	if curtain:                                                # upright, as tall as what it throws
+		size = Vector3(lerpf(0.5, 3.4, rise), 0.8, 0.8)
+	for i in SHARDS:
+		var a := i * TAU / SHARDS + 2.2 * ring + 4.0 * ring * ring
+		var out := Vector3(sin(a), 0, cos(a))
+		var side := Vector3.UP.cross(out)
+		var b := Basis(Vector3.UP, side, Vector3.UP.cross(side)) if curtain else Basis(-out, Vector3.UP, (-out).cross(Vector3.UP))      # its long side is x
+		_shards.set_instance_transform(i, Transform3D(b.scaled_local(size), out * wide + Vector3.UP * y))
 
 
 ## Smashed by the charge (`dir`: the way he runs, the pieces fly on with him), or broken up quietly (ZERO).
@@ -167,12 +238,12 @@ func shatter(dir: Vector3) -> void:
 	collision_layer = 0
 	remove_from_group("OpalPillar")
 	var hard := dir != Vector3.ZERO
-	for y: float in [0.6, 1.8, 3.0, 4.2, 5.2]:
+	OpalBreak.of(self, dir)
+	for y: float in [0.6, 1.8, 3.0, 4.2]:
 		var at := global_position + Vector3.UP * y + dir * 0.5
-		FX.debris(get_parent(), at, COLOR, 16 if hard else 7, 7.0 if hard else 2.5, 0.22, -10.0, 0.8)
-		if hard and y < 4.0:
-			FX.burst(get_parent(), at, COLOR, 10, 6.0, 0.14)
-	if hard:
-		FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, STONE, 14, 2.4)
+		FX.debris(get_parent(), at, COLOR, 14 if hard else 6, 7.0 if hard else 2.5, 0.16, -10.0, 0.8)
+		if hard:
+			FX.burst(get_parent(), at, PillarBeam.PINK, 12, 8.0, 0.14)
+	FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, STONE, 14 if hard else 6, 2.4, 0.35)
 	Sfx.play_at("opal_crash" if hard else "opal_pillar", global_position + Vector3.UP * 1.5, 1.0 if hard else -5.0, 0.9)
 	queue_free()

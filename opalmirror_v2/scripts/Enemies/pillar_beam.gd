@@ -3,8 +3,8 @@ extends Node3D
 ## THE OPALBUSTER BOSS - one shot from one of his pillars (OpalPillar). They fire on their own all through the fight (OpalBoss
 ## fires them, one at a time) and in a row when he claps (AbPillarRing). Drayton, Dec 22 2026: "their attacks should also fire
 ## more often and be more telegraphed". So for WARN s before it fires:
-##   - the crystal heats up and lights the floor round it, and a hoop closes on it: shut = it fires
-##   - the hoop's height is the beam's: at its foot = jump, at head height = slide, floor to over your head = dash through
+##   - light climbs its veins to the height of the shot and burns there, and shards circle in on it: they touch it = it fires
+##   - that height is the beam's: at its foot = jump, at head height = slide, floor to over your head = dash through
 ##   - a thin line at that height shows where the beam will start; it swings from there through you
 ##   - it hums, higher for a high one
 ## It waits, fully lit, while one of the boss's own blows is about to land (OpalBoss.beam_may_fire): one thing to dodge at a time.
@@ -30,6 +30,7 @@ var _held := 0.0
 var _way := 1.0
 var _from := 0.0
 var _fired := -1.0                    # s since it fired
+var _spark := 0.0
 
 
 static func from(p: OpalPillar, by: OpalBoss, height: int, dmg: float) -> PillarBeam:
@@ -92,6 +93,12 @@ func _physics_process(delta: float) -> void:
 	_fired += delta
 	pillar.ring = 1.0 if _fired < SWEEP else maxf(1.0 - (_fired - SWEEP) / 0.2, 0.0)
 	beam.turn(_from + _way * SWING * clampf(_fired / SWEEP, 0.0, 1.0), delta)
+	_spark -= delta
+	if _fired < SWEEP and _spark <= 0.0:                    # it splinters where it leaves the crystal and where it strikes
+		_spark = 0.05
+		FX.burst(get_parent(), beam.eye_at + beam.dir() * OpalPillar.FLAT, PINK, 3, 3.0, 0.1, -2.0, 0.3)
+		if beam._limit < EyeBeam.REACH:
+			FX.burst(get_parent(), beam.eye_at + beam.dir() * (beam._limit - 0.1), PINK, 4, 3.5, 0.11, -6.0, 0.4)
 	if _fired >= SWEEP:
 		beam.live = false
 		beam.strength = 0.0
