@@ -2,7 +2,7 @@ extends SceneTree
 ## Elder Burrower (burrower_boss.tscn, BurrowerBoss): every blow does its full damage. The hunt: that many leaps, GAP
 ## apart, each got off by a dash only, which costs no stamina, a pit of quicksand left by each but the last; a pit holds you and the
 ## Burrower comes for you with time to get away. After the last leap it lies on its back, Exposed, whether or not that one hit you;
-## the Scythe is slid under when high and jumped when low, and hurts anyone standing in it; each dodge marks it for a second on its back, and a hit on you takes none away; a slam sends
+## the Scythe is slid under when high and jumped when low, and hurts anyone standing in it; each dodge and the counter after it mark it for a second on its back, and a hit on you takes none away; a slam sends
 ## the round's number of waves. Keep out of its reach and it comes after you. It dies in either state.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_test.gd
 var _f := 0
@@ -180,13 +180,13 @@ func _notch_test() -> void:
 	p.health_component.health -= 20.0
 	boss._process(1.1)
 	_check(boss.notch == 2, "a hit on you takes no mark away")
-	e.beat_hold(0.1, 1.0, true)
-	boss._process(0.1)
-	_check(boss.notch == 2, "the counter strike itself adds nothing")
-	_check(not m.try_dodge(["dash"]) and boss.notch == 2, "nor does a move that dodges nothing")
-	for i in 8:
+	for i in 3:
+		e.beat_hold(0.1, 1.0, true)                      # what a counter's hit calls, once a pass
+	_check(boss.notch == 3, "the counter after them marks it once more, however many passes it has (%d)" % boss.notch)
+	_check(not m.try_dodge(["dash"]) and boss.notch == 3, "a move that dodges nothing doesn't")
+	for i in 10:
 		_dodge()
-	_check(boss.notch == 8 and is_equal_approx(boss.lie_time(), 8.0), "eight at most: 8 s")
+	_check(boss.notch == 10 and is_equal_approx(boss.lie_time(), 10.0), "ten at most: 10 s")
 	_check(is_equal_approx(_hit(100.0), 100.0), "plain blows do their full damage")
 	boss.next_round()
 	_check(boss.notch == 0 and boss.round_n == 0, "the marks start again")
@@ -339,9 +339,11 @@ func _physics_process(delta: float) -> bool:
 		boss.clean = false
 		boss.next_round()
 		boss.clean = true
-		for i in 5:
+		for i in 4:
 			_dodge()
 		_force("Beach")
+		e.beat_hold(0.1, 1.0, true)                      # the last leap's counter, as it goes over
+		_check(boss.notch == 5, "a counter as it goes over still counts")
 	if _f == 66 + int(60 * (0.75 + 2.5)):
 		_check(e.boss_marks[1] == 1.0 and e.boss_marks[2] > 0.3 and e.boss_marks[2] < 0.7 and e.boss_marks[3] == 0.0, "halfway its marks have run down to two and a half (%s)" % str(e.boss_marks))
 	if _f == 66 + int(60 * (0.75 + 5.0 - 0.2)):

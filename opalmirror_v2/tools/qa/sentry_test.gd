@@ -285,7 +285,7 @@ func _physics_process(delta: float) -> bool:
 				_m.movement(mode)
 		if frame == 59:
 			var hit: bool = _p.health_component.health < _dmg0
-			_check("eyeball " + mode, hit == (mode in ["crouch", "slide", "dash", "walk"]) and _m._counter_kind == {"exit": "slide", "dash exit": "dash"}.get(mode, ""), "hit=%s counter=%s" % [hit, _m._counter_kind])
+			_check("eyeball " + mode, hit == (mode in ["crouch", "slide", "dash"]) and _m._counter_kind == {"exit": "slide", "dash exit": "dash"}.get(mode, ""), "hit=%s counter=%s" % [hit, _m._counter_kind])
 			if idx == modes.size() - 1:
 				_done()
 	return false
