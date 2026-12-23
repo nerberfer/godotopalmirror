@@ -59,6 +59,7 @@ func _physics_process(_delta: float) -> bool:
 		if b.size() == 1:
 			_check(_in_pit(d, b[0].global_position), "the boss is in the pit")
 			_check(String(b[0].state_machine.current_state.name) != "EnemyWander", "it woke (%s)" % b[0].state_machine.current_state.name)
+		_check(d._pit_gates.all(func(g): return not g._shape.disabled and g.up < 0.01), "the gates slammed shut behind you")
 		var others := 0
 		for n in get_nodes_in_group("Enemy"):
 			if n.get("boss") == false and _in_pit(d, n.global_position):

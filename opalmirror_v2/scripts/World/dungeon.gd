@@ -1423,7 +1423,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 
 ## The floor bar's count. While the boss's pit is sealed the boss isn't in it.
 func _show_left() -> void:
-	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else "open")
+	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else ("shut" if _pit_shut else "open"))
 	hud.set_mirror(_others_alive() if _pit_sealed else _enemies_alive, _cleared, pit)
 
 
@@ -1447,6 +1447,51 @@ func _check_pit() -> void:
 		hud.show_message("THE PIT OPENS\n%s waits below" % _boss_enemy.display_name)
 
 
+## Once the boss fights and you're inside its pit, the gates slam shut behind you, and rise again when it dies
+## (Drayton, Dec 23 2026). If you ever end up outside, they rise too: nobody is locked out of the fight.
+func _watch_pit(delta: float) -> void:
+	if _pit_gates.is_empty() or _pit_sealed or player == null:
+		return
+	var up := is_instance_valid(_pit_boss) and not _pit_boss.is_dead
+	if not _pit_shut:
+		if up and player.alive and _pit_boss.state_machine.current_state != null \
+				and _pit_boss.state_machine.current_state.name != &"EnemyWander" and _in_pit(player.global_position):
+			_shut_pit(true)
+		return
+	_pit_out_t = 0.0 if _in_pit(player.global_position, false) else _pit_out_t + delta
+	if not up or _pit_out_t > PIT_OUT:
+		_shut_pit(false)
+
+
+func _shut_pit(shut: bool) -> void:
+	_pit_shut = shut
+	_pit_out_t = 0.0
+	for g: PitGate in _pit_gates:
+		if shut:
+			g.slam()
+		else:
+			g.open()
+	Sfx.play("gate_shut" if shut else "gate_open")
+	if shut:
+		player.add_shake(0.25)
+	if not Game.sandbox:
+		_show_left()
+
+
+## Inside the boss's pit and, with `clear`, not in one of its doorways (so a gate can come down behind you; once it's
+## down, leaning on it still counts as inside).
+func _in_pit(p: Vector3, clear: bool = true) -> bool:
+	if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), ruin.spaces[ruin.exit].poly):
+		return false
+	if not clear:
+		return true
+	for g: PitGate in _pit_gates:
+		var at: Vector3 = g.global_transform.affine_inverse() * p
+		if absf(at.x) < PitGate.W * 0.5 + 0.6 and absf(at.z) < 1.0 and at.y > -1.0:
+			return false
+	return true
+
+
 ## On a boss floor the clear chest's clock stops as the pit opens: the boss fight takes as long as it takes
 ## (Drayton, Dec 22 2026).
 func _timer_stopped() -> bool:
@@ -1464,6 +1509,7 @@ func _on_exit_entered() -> void:
 
 
 func _process(delta: float) -> void:
+	_watch_pit(delta)
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
 	if Game.sandbox or island or _cleared or _leaving or player == null or not player.alive:
@@ -2021,6 +2067,10 @@ var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawne
 var _boss_enemy: Enemy = null  # ... once it's there
 var _pit_gates: Array = []     # the boss pit's gates (PitGate)
 var _pit_sealed := false       # they stay shut until every other enemy is dead (_check_pit)
+var _pit_boss: Enemy = null    # who fights in it (in the sandbox too)
+var _pit_shut := false         # ... and they're down again for that fight (_watch_pit)
+var _pit_out_t := 0.0          # how long you've been outside it meanwhile (s)
+const PIT_OUT := 1.0           # outside this long, they rise again
 var ruin_builder: RuinBuilder = null
 var ruin_props: RuinProps = null
 
@@ -2653,6 +2703,7 @@ func _spawn_boss(kind: String = "") -> void:
 	var e: Enemy = BOSS_SCENES[kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
+	_pit_boss = e
 	if not Game.sandbox:
 		_boss_enemy = e
 	if not ruin.spaces[ruin.exit].doors.is_empty():
