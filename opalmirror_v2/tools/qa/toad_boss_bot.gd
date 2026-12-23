@@ -7,6 +7,7 @@ extends SceneTree
 ## BOT_WEAPON=mace: a weapon to use. BOT_CLASS. BOT_LAZY=1: it only hits when the boss lies open.
 ## BOT_REACT: how late it clicks on the ring, s (0).
 ## BOT_PRY=mash or none: what it does in the jaws instead of keeping its combo.
+## BOT_PUSH=1: it tries to walk out of the jaws.
 ## BOT_HITS=1: prints every hit it lands.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
@@ -225,6 +226,8 @@ func _play() -> void:
 		_press("forward", 0.05)
 	elif edge < 0.7 and due > 0.6:
 		_press("back", 0.05)
+	if nm == "Gulp" and st.phase == st.Phase.PRY and OS.get_environment("BOT_PUSH") != "" and _held.is_empty():
+		_press(["back", "left", "right"][randi() % 3], 0.3)      # tries to walk out of its jaws
 	if nm == "Gulp" and st.phase == st.Phase.PRY and OS.get_environment("BOT_PRY") != "":
 		if OS.get_environment("BOT_PRY") == "mash" and Engine.get_process_frames() % 8 == 0:
 			m.press()
@@ -232,6 +235,8 @@ func _play() -> void:
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
 		_step = int(m.step_i)
 		_pressed = false
+	elif not m.phase in ["wind", "active", "follow", "hold"]:
+		_pressed = false                                        # (a counter has no wind-up to clear it)
 	if edge > 2.4 or (due < 0.45 and due > 0.0) or (OS.get_environment("BOT_LAZY") != "" and not _e.exposed()):
 		return
 	if m.counter_ready():
