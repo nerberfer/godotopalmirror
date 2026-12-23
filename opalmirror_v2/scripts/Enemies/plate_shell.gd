@@ -239,6 +239,11 @@ func _crumble(i: int, away: Vector3) -> void:
 		if rubble:
 			fling = out * randf_range(3.0, 6.5) + Vector3.UP * randf_range(2.6, 4.2)    # (clear of the shell)
 			fling = fling.rotated(Vector3.UP, randf_range(-0.5, 0.5))
+			var island := BossIsland.of(enemy)
+			if island:                                              # not off the edge: back over the middle
+				var in_ := (island.global_position - at).slide(Vector3.UP)
+				if (in_ - fling.slide(Vector3.UP)).length() > island.radius() - 1.0:
+					fling = in_.normalized() * fling.slide(Vector3.UP).length() + Vector3.UP * fling.y
 		var piece := FallingPiece.spawn(lvl, st, sk, b, fling, enemy.global_position.y)
 		if rubble and piece:
 			piece.lay(at - _shell_mid())

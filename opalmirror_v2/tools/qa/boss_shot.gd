@@ -1,7 +1,7 @@
 extends SceneTree
 ## The Geodeback boss's shell phase in game, scripted: armoured, shut in its shell, a plate breaking (the spin and its
 ## ring), most of the shell gone, the flip, on its back (Exposed, the boss bar gold) and righting itself. The player
-## stands QA_DIST m away (default 5) looking at it (QA_PIT=1: in the sandbox's boss pit). Shots go to QA_OUT (default /tmp/boss_shots/).
+## stands QA_DIST m away (default 5) looking at it (QA_PIT=1: on the island he fights on). Shots go to QA_OUT (default /tmp/boss_shots/).
 ## QA_RINGS=1 instead breaks three plates and shoots each ring's wind-up (early, late) and the ring on its way.
 ## (QA_RINGS=low, high or wall: only that one.)
 ## QA_RUBBLE=1 instead breaks two plates, shoots their stones on the floor, then the Shell Roll taking some back.
@@ -10,6 +10,7 @@ var _f := 0
 var _game = null
 var _p = null
 var _e = null
+var _wait := 0
 var _out := ""
 var _break_at := {}            # frame -> true: knock the facing plate off then
 var _shots := {}               # frame -> name
@@ -62,7 +63,14 @@ func _physics_process(_delta: float) -> bool:
 		return false
 	if _f < 56:
 		return false
+	if OS.get_environment("QA_PIT") != "" and _e == null and _wait < 70:      # (the way to the island is a new floor)
+		_wait += 1
+		_f = 56
+		return false
 	if _e == null:
+		_p = get_first_node_in_group("Player")
+		_p.health_component.MaxHealth = 1.0e6
+		_p.health_component.health = 1.0e6
 		_e = get_first_node_in_group("Enemy")
 		_e.state_machine.on_child_transitioned(_e.state_machine.current_state, "EnemyChase")   # (the bar comes up)
 		if OS.get_environment("QA_RUBBLE") != "":

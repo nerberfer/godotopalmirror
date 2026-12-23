@@ -1059,20 +1059,24 @@ def quake_free(t):
 
 CLASH_AT = 1.2                # WIND_STD, AbPillarRing's wind-up: the fists meet and every pillar answers
 CLASH_LEN = 2.6
+KNOCKS = (0.42, 0.76)         # AbPillarRing.KNOCKS: two short ones first
+
+
+def _fists(open_, **more):
+    """His fists before his chest, `open_` degrees apart from where they meet (solved so they meet out over its jaws)."""
+    return {'arm_r': (-50, 13 - open_, -18 - 0.3 * open_), 'arm_l': (-96, -48 + open_, -14 + 0.3 * open_), 'fore_r': -86, 'fore_l': -15, **more}
+
 
 _clash_keys = keyed([
     (0.0, {}, 'ease'),
-    # draws its fists together low before it, looking round at its pillars
-    (0.32, {'hips': (0, -0.2, 0.0), 'torso': (22, 0, 0), 'head': (-18, 16, 0), 'jaw': 6, 'arm_r': (-30, 0, 18), 'arm_l': (-24, 0, -18),
-            'fore_r': -30, 'fore_l': -30}, 'ease'),
-    # ...then flings them out level, chest open
-    (0.66, {'hips': (0, -0.06, -0.06), 'torso': (-2, 0, 0), 'head': (0, -8, 0), 'jaw': 16, 'arm_r': (-66, -52, -30),
-            'arm_l': (-60, 50, 30), 'fore_r': -12, 'fore_l': -12, 'foot_r': (0.05, -0.12, -6)}, 'flow'),
-    (CLASH_AT - 0.133, {'hips': (0, -0.08, -0.14), 'torso': (-15, 0, 0), 'head': (12, 0, 0), 'jaw': 30, 'arm_r': (-70, -84, -34),
-                        'arm_l': (-66, 81, 34), 'fore_r': -8, 'fore_l': -8, 'foot_r': (0, -0.16, 0)}, 'ease'),
-    # and claps them together, solved so the fists meet out over its jaws, above your eyes
-    (CLASH_AT, {'hips': (0, -0.24, 0.14), 'torso': (18, 0, 0), 'head': (-14, 0, 0), 'jaw': 36, 'arm_r': (-50, 13, -18),
-                'arm_l': (-96, -48, -14), 'fore_r': -86, 'fore_l': -15, 'foot_l': (0, 0.2, 0)}, 'snap'),
+    # knocks its fists together before its chest, twice, looking round at its pillars (his lunge has the arms thrown wide)
+    (0.26, _fists(34, hips=(0, -0.2, 0.0), torso=(16, 0, 0), head=(-14, 16, 0), jaw=10), 'flow'),
+    (KNOCKS[0], _fists(0, hips=(0, -0.24, 0.04), torso=(20, 0, 0), jaw=4), 'snap'),
+    (KNOCKS[0] + 0.15, _fists(38, hips=(0, -0.18, -0.02), torso=(12, 0, 0), head=(-10, -16, 0), jaw=16), 'out'),
+    (KNOCKS[1], _fists(0, hips=(0, -0.24, 0.05), torso=(20, 0, 0), jaw=6), 'snap'),
+    (KNOCKS[1] + 0.26, _fists(64, hips=(0, -0.1, -0.13), torso=(-12, 0, 0), head=(8, 0, 0), jaw=32, foot_r=(0, -0.16, 0)), 'out'),
+    (CLASH_AT - 0.1, _fists(72, hips=(0, -0.1, -0.15), torso=(-15, 0, 0)), 'ease'),
+    (CLASH_AT, _fists(0, hips=(0, -0.24, 0.14), torso=(18, 0, 0), head=(-14, 0, 0), jaw=36, foot_l=(0, 0.2, 0)), 'snap'),
     (CLASH_AT + 0.067, {}, 'hold'),
     # thrown apart by it, it roars at them with its arms out and stays there while they answer
     (1.5, {'hips': (0, -0.16, 0.02), 'torso': (2, 0, 0), 'head': (-6, 0, 0), 'jaw': 34, 'arm_r': (-54, -36, -26), 'arm_l': (-50, 36, 26),
@@ -1083,100 +1087,204 @@ _clash_keys = keyed([
             'arm_l': (-34, 26, 22), 'fore_r': -18, 'fore_l': -18}, 'flow'),
     (CLASH_LEN, {'hips': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
                  'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
-], hits=(CLASH_AT, CLASH_AT + 0.067), jolts=((CLASH_AT + 0.067, 1.2),))
+], hits=KNOCKS + (CLASH_AT, CLASH_AT + 0.067), jolts=((KNOCKS[0], 0.35), (KNOCKS[1], 0.45), (CLASH_AT + 0.067, 1.2)))
 
 
 def clash(t):
-    """The clap (ab_pillar_ring.gd): it flings its arms wide and claps its two fists of crystal together (CLASH_AT), like
-    a bell struck, then roars round at the pillars while they answer."""
+    """The clap (ab_pillar_ring.gd): knock, knock, then his two fists of crystal together with all he has (CLASH_AT), like a bell
+    struck, and he roars round at the pillars while they answer."""
     return _clash_keys(t)
 
 
-# The boss's three club blows (AbClubs), each a clip of its own that strikes at CLUB_AT. Drayton, Dec 22 2026: "i feel like his
-# attack animations aren't very readable right now". They were the Rampage's: from arm's length its right club went up out of
-# sight, and the trunk swung round so its arm lay across your eyes. So each club is now held out where you see it, one place a
-# blow, with the body leaning away from you behind it: UP beside its head, elbow bent = slam (your left, step aside), DOWN on the
-# floor at its left = low sweep (your right, jump), OUT level at its right = high sweep (your left, slide).
-CLUB_AT = 1.2                 # AbClubs.CLIP_AT
-CLUB_LEN = 2.1
+# The boss up close (AbDuel), one shape a blow. Drayton, Dec 23 2026: "how am i supposed to dodge his closeup attacks? it seems
+# unclear and i just end up dashing away when he starts". So he stands off on all fours where you see all of him (`stance`), and
+#   duel_slam    rears up to his full height, both fists straight over his head = step aside. They stick, and his head hangs in reach
+#   duel_plough  crouched, one fist dragged back along the floor beside him, then ripped through it = jump
+#   duel_lunge   arms flung wide, legs apart, a roar, then he throws himself at you to hug you = slide between his legs
+# each striking at BLOW_AT. Before, all three were one fist held out to one side.
+BLOW_AT = 1.2                 # AbDuel.CLIP_AT
 BOSS_SCALE = 1.42             # opalbuster_boss.tscn's model_scale
-
-_club_slam = keyed([
-    (0.0, {}, 'ease'),
-    (0.26, {'hips': (-0.03, -0.18, -0.06), 'torso': (12, -8, -3), 'head': (-10, 6, 0), 'jaw': 8, 'arm_r': (20, 0, -14), 'fore_r': -24,
-            'arm_l': (8, 0, 8)}, 'ease'),
-    (0.55, {'hips': (-0.05, -0.1, -0.2), 'torso': (-3, -10, -4), 'head': (2, 8, 0), 'jaw': 22, 'arm_r': (8, -5, -8), 'fore_r': -92,
-            'arm_l': (36, 0, 8), 'fore_l': -44, 'foot_r': (0.05, -0.2, -6)}, 'flow'),
-    (CLUB_AT - 0.133, {'hips': (-0.06, -0.08, -0.28), 'torso': (-10, -11, -5), 'head': (8, 9, 0), 'jaw': 32, 'arm_r': (-4, -5, -1),
-                       'fore_r': -122, 'arm_l': (42, 0, 10), 'fore_l': -46, 'foot_r': (0, -0.28, 0), 'foot_l': (0.12, 0.05, -10)}, 'ease'),
-    (CLUB_AT, {'hips': (0.03, -0.42, 0.14), 'hips_r': (0, 8, 0), 'torso': (26, 12, 4), 'head': (-20, -8, 0), 'jaw': 6, 'arm_r': (-60, 0, 26),
-               'fore_r': -4, 'arm_l': (40, 0, 20), 'fore_l': -20, 'foot_l': (0, 0.3, 0), 'foot_r': (0.05, -0.2, -16)}, 'snap'),
-    (CLUB_AT + 0.067, {}, 'hold'),
-    (CLUB_AT + 0.3, {'hips': (0.03, -0.38, 0.1), 'torso': (24, 10, 3), 'jaw': 14, 'arm_l': (22, 0, 14)}, 'out'),
-    (CLUB_LEN, {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
-                'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
-], hits=(CLUB_AT, CLUB_AT + 0.067), jolts=((CLUB_AT + 0.067, 1.0),))
-
-_club_low = keyed([
-    (0.0, {}, 'ease'),
-    (0.26, {'hips': (0.0, -0.12, -0.05), 'torso': (6, -6, 3), 'head': (-4, 4, 0), 'jaw': 8, 'arm_l': (-20, 0, 34), 'fore_l': -40}, 'ease'),
-    # drops right down onto its left side, the club laid out along the floor there, the other fist back out of the way
-    (0.58, {'hips': (0.24, -0.54, -0.14), 'hips_r': (0, 6, -5), 'torso': (12, 10, -16), 'head': (-10, -8, 12), 'jaw': 16,
-            'arm_l': (-10, 16, 24), 'fore_l': -66, 'arm_r': (34, 0, 12), 'fore_r': -24, 'foot_l': (0, 0.02, 0),
-            'foot_r': (0.02, -0.12, -8)}, 'flow'),
-    (CLUB_AT - 0.06, {'hips': (0.32, -0.64, -0.22), 'hips_r': (0, 9, -6), 'torso': (14, 15, -21), 'head': (-12, -14, 16), 'jaw': 28,
-                      'arm_l': (-11, 21, 27), 'fore_l': -72, 'arm_r': (42, 0, 14), 'fore_r': -30, 'foot_r': (0, -0.18, 0)}, 'ease'),
-    (CLUB_AT + 0.21, {'hips': (0.0, -0.44, 0.0), 'hips_r': (0, -8, 0), 'torso': (22, -4, 0), 'head': (-18, 2, 0), 'jaw': 22,
-                      'arm_l': (-38, -24, -2), 'fore_l': -8, 'arm_r': (30, 0, -10), 'fore_r': -60}, 'flow'),
-    (CLUB_AT + 0.42, {'hips': (-0.08, -0.36, 0.04), 'hips_r': (0, -22, 0), 'torso': (20, -34, 4), 'head': (-14, 26, 0), 'jaw': 12,
-                      'arm_l': (-38, -90, -4), 'fore_l': -4, 'arm_r': (16, 0, -20), 'fore_r': -30, 'foot_l': (0.04, 0.12, -12)}, 'flow'),
-    (CLUB_AT + 0.58, {'hips': (-0.09, -0.3, 0.02), 'hips_r': (0, -24, 0), 'torso': (18, -40, 4), 'head': (-12, 30, 0)}, 'out'),
-    (CLUB_LEN, {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
-                'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
-])
-
-_club_high = keyed([
-    (0.0, {}, 'ease'),
-    (0.26, {'hips': (0.02, -0.14, -0.04), 'torso': (8, 8, -2), 'head': (-6, -6, 0), 'jaw': 8, 'arm_r': (-16, 10, 10), 'fore_r': -36}, 'ease'),
-    # draws the club right out to its right on a long arm, level with your eyes, standing tall, the other fist behind it
-    (0.58, {'hips': (-0.16, -0.08, -0.16), 'hips_r': (0, -8, 0), 'torso': (3, -15, 7), 'head': (-2, 14, -5), 'jaw': 18,
-            'arm_r': (-34, -14, -2), 'fore_r': -52, 'arm_l': (38, 0, -8), 'fore_l': -34, 'foot_r': (0.05, -0.14, -8)}, 'flow'),
-    (CLUB_AT - 0.06, {'hips': (-0.24, -0.1, -0.26), 'hips_r': (0, -14, 0), 'torso': (2, -25, 11), 'head': (0, 28, -8), 'jaw': 30,
-                      'arm_r': (-31, -22, 0), 'fore_r': -61, 'arm_l': (46, 0, -10), 'fore_l': -40, 'foot_r': (0, -0.22, 0)}, 'ease'),
-    (CLUB_AT + 0.21, {'hips': (0.0, -0.2, 0.0), 'hips_r': (0, 4, 0), 'torso': (10, 2, 0), 'head': (-8, 0, 0), 'jaw': 18, 'arm_r': (-62, -8, -6),
-                      'fore_r': -12, 'arm_l': (34, 0, 14), 'foot_r': (0.12, 0.02, -8)}, 'flow'),
-    (CLUB_AT + 0.42, {'hips': (0.08, -0.2, 0.08), 'hips_r': (0, 22, 0), 'torso': (14, 34, 4), 'head': (-8, -22, 0), 'jaw': 10,
-                      'arm_r': (-58, 80, 0), 'fore_r': -6, 'arm_l': (28, 0, 20), 'foot_r': (0, 0.2, 0)}, 'flow'),
-    (CLUB_AT + 0.58, {'hips': (0.1, -0.18, 0.08), 'hips_r': (0, 26, -3), 'torso': (14, 42, 6), 'head': (-4, -22, -4)}, 'out'),
-    (CLUB_LEN, {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0), 'arm_l': (0, 0, 0),
-                'fore_r': -3, 'fore_l': -3, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}, 'ease'),
-])
+STANCE_T = 3.0
+STANCE_FIST = {'R': (-1.12, KNUCKLE_Y, 0.95), 'L': (1.2, KNUCKLE_Y, 1.05)}
 
 
-def club_slam(t):
-    f = _club_slam(t)
-    top = CLUB_AT - 0.133
-    if top < t <= CLUB_AT + 0.6:
-        f = _blend_arm(f, 'R', drive(f, 'R', t, top, CLUB_AT, _club_slam(top), _club_slam, _on_ring(-6, 1.9, CLUB_DOWN)),
-                       1 - ramp(t, CLUB_AT + 0.35, CLUB_AT + 0.6))
+def stance(t):
+    """How he waits: hunched over his fists, skull low and thrust at you, breathing, the weight going from one fist to the other."""
+    w = TAU * t / STANCE_T
+    b, b1, s = math.sin(w), math.sin(w - 0.6), math.sin(w - 1.4)
+    f = _knuckle_body(0.0, rest=True)
+    f['Hips'] = {'t': (0.04 * s, -KNUCKLE_SINK - 0.05 + 0.015 * b, 0.02), 'r': (0, 3 * s, 0)}
+    f['Torso'] = {'r': (KNUCKLE_LEAN + 4 + 2.4 * b, 3 * s, 3 * s)}
+    f['Head'] = {'r': (-(KNUCKLE_LEAN + 4) * 0.85 - 2.0 * b1, -4 * s, -2 * s)}
+    f['Jaw'] = {'r': (JAW_REST + 8 + 5 * max(0.0, b1), 0, 0)}
+    legs(f, f['Hips']['t'], at('R', 0, -0.14), at('L', 0, 0.12))
+    tab = _knuckle_table()['walk']
+    for sd, u in (('R', KNUCKLE_LAG), ('L', KNUCKLE_LAG + 0.5)):
+        sol = tab[sd][int((u + 0.25) * KNUCKLE_N) % KNUCKLE_N]                 # (as the walk holds it, half way through a step)
+        f['Shoulder' + sd], f['Fore' + sd] = {'r': tuple(sol[:3])}, {'r': (float(sol[3]), 0, 0)}
+        f = aim_club(f, sd, STANCE_FIST[sd], 0.0015, 'BFGS')
     return f
+
+
+SLAM_STICK = 1.5              # AbDuel.STUCK
+SLAM_END = 0.6                # and it takes this long to be up again
+SLAM_FISTS = {'R': (-0.62, CLUB_DOWN - 0.14, 1.85), 'L': (0.72, CLUB_DOWN - 0.14, 1.9)}
+SLAM_TOP2 = BLOW_AT - 0.12
+_stuck_pose = {'hips': (0, -0.44, 0.1), 'torso': (54, 0, 0), 'head': (-34, 0, 0), 'jaw': 18}
+_duel_slam = keyed([
+    (0.0, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4), 'arm_l': (-26, 0, -4),
+           'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+    (0.2, {'hips': (0, -0.42, 0.0), 'torso': (40, 0, 0), 'head': (-32, 0, 0), 'jaw': 4}, 'ease'),
+    # up off the floor, both fists together, taller and taller
+    (0.5, {'hips': (0, -0.04, -0.04), 'torso': (4, 0, 0), 'head': (-6, 0, 0), 'jaw': 22, 'arm_r': (-56, -4, -16), 'arm_l': (-78, 2, 16),
+           'fore_r': -74, 'fore_l': -56, 'foot_l': (0.05, 0.08, -6)}, 'flow'),
+    (0.82, {'hips': (0, 0.06, -0.1), 'torso': (-12, 0, 0), 'head': (4, 0, 0), 'jaw': 34, 'arm_r': (-96, -9, -34), 'arm_l': (-136, 3, 32),
+            'fore_r': -80, 'fore_l': -52, 'foot_l': (0.08, 0.1, -14), 'foot_r': (0.03, -0.14, -10)}, 'flow'),
+    (SLAM_TOP2, {'hips': (0, 0.08, -0.16), 'torso': (-18, 0, 0), 'head': (10, 0, 0), 'jaw': 40, 'arm_r': (-106, -9, -36),
+                 'arm_l': (-148, 3, 33), 'fore_r': -78, 'fore_l': -52}, 'ease'),
+    (BLOW_AT, {'hips': (0, -0.46, 0.24), 'torso': (56, 0, 0), 'head': (-46, 0, 0), 'jaw': 6, 'arm_r': (-56, 0, 10), 'arm_l': (-56, 0, -10),
+               'fore_r': -4, 'fore_l': -4, 'foot_r': (0.04, -0.16, -18), 'foot_l': (0, 0.3, 0)}, 'snap'),
+    (BLOW_AT + 0.067, {}, 'hold'),
+    # stuck: he hauls at them, head hanging
+    (BLOW_AT + 0.35, _stuck_pose, 'out'),
+    (BLOW_AT + 0.7, {'hips': (0.06, -0.4, 0.0), 'hips_r': (0, 5, 0), 'torso': (48, 5, 5), 'head': (-24, -8, 8), 'jaw': 26}, 'flow'),
+    (BLOW_AT + 1.1, {'hips': (-0.06, -0.44, -0.04), 'hips_r': (0, -5, 0), 'torso': (52, -5, -5), 'head': (-30, 8, -8), 'jaw': 16}, 'flow'),
+    (BLOW_AT + SLAM_STICK - 0.12, {'hips': (0, -0.56, -0.1), 'hips_r': (0, 0, 0), 'torso': (56, 0, 0), 'head': (-34, 0, 0), 'jaw': 4}, 'ease'),
+    # and tears them out: what was under them comes up with them
+    (BLOW_AT + SLAM_STICK + 0.16, {'hips': (0, -0.12, -0.2), 'torso': (2, 0, 0), 'head': (2, 0, 0), 'jaw': 32, 'arm_r': (-74, 0, -34),
+                                   'arm_l': (-74, 0, 34), 'fore_r': -36, 'fore_l': -36, 'foot_l': (0.08, 0.02, -8)}, 'out'),
+    (BLOW_AT + SLAM_STICK + SLAM_END, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4),
+                                       'arm_l': (-26, 0, -4), 'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+], hits=(BLOW_AT, BLOW_AT + 0.067), jolts=((BLOW_AT + 0.067, 1.3),))
+
+
+def duel_slam(t):
+    f = _duel_slam(t)
+    out = BLOW_AT + SLAM_STICK - 0.06
+    if t > SLAM_TOP2:
+        k = 1 - ramp(t, out, out + 0.12)
+        for side in 'RL':
+            if k > 0:
+                g = drive(f, side, min(t, BLOW_AT - 1e-6), SLAM_TOP2, BLOW_AT, _duel_slam(SLAM_TOP2), _duel_slam, SLAM_FISTS[side])
+                if t >= BLOW_AT:                                              # held there, smooth from frame to frame
+                    g = aim_club(g, side, SLAM_FISTS[side], 0.0015, 'BFGS')
+                f = _blend_arm(f, side, g, k)
+    return f
+
+
+PLOUGH_SWEEP = 0.42           # AbDuel.PLOUGH: the fist's way through the floor before him
+PLOUGH_END = BLOW_AT + 1.0
+_duel_plough = keyed([
+    (0.0, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4), 'arm_l': (-26, 0, -4),
+           'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+    # down onto his left side, the fist laid out along the floor there...
+    (0.4, {'hips': (0.2, -0.5, -0.1), 'hips_r': (0, 6, -5), 'torso': (14, 10, -16), 'head': (-12, -8, 12), 'jaw': 14,
+           'arm_l': (-10, 12, 24), 'fore_l': -62, 'arm_r': (34, 0, 12), 'fore_r': -24, 'foot_l': (0, 0.02, 0), 'foot_r': (0.02, -0.12, -8)}, 'flow'),
+    # ...and dragged back round behind him, the whole of him wound up after it
+    (BLOW_AT - 0.06, {'hips': (0.34, -0.66, -0.24), 'hips_r': (0, 14, -6), 'torso': (16, 26, -22), 'head': (-14, -26, 17), 'jaw': 32,
+                      'arm_l': (4, 30, 30), 'fore_l': -66, 'arm_r': (42, 0, 14), 'fore_r': -30, 'foot_r': (0, -0.18, 0)}, 'ease'),
+    (BLOW_AT + 0.21, {'hips': (0.0, -0.46, 0.06), 'hips_r': (0, -8, 0), 'torso': (28, -4, 0), 'head': (-22, 2, 0), 'jaw': 22,
+                      'arm_l': (-40, -24, -2), 'fore_l': -8, 'arm_r': (30, 0, -10), 'fore_r': -60}, 'flow'),
+    (BLOW_AT + PLOUGH_SWEEP, {'hips': (-0.1, -0.32, 0.1), 'hips_r': (0, -24, 0), 'torso': (18, -38, 6), 'head': (-14, 28, 0), 'jaw': 12,
+                              'arm_l': (-60, -84, -10), 'fore_l': -6, 'arm_r': (16, 0, -20), 'fore_r': -30, 'foot_l': (0.04, 0.16, -12)}, 'flow'),
+    # it carries him round
+    (BLOW_AT + 0.6, {'hips': (-0.13, -0.26, 0.08), 'hips_r': (0, -28, 0), 'torso': (12, -46, 8), 'head': (-8, 32, 0), 'arm_l': (-78, -88, -14)}, 'out'),
+    (PLOUGH_END, {'hips': (0, -0.3, 0.02), 'hips_r': (0, 0, 0), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4),
+                  'arm_l': (-26, 0, -4), 'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+])
+
+
+def duel_plough(t):
+    return _sweep_arm(_duel_plough(t), 'L', t, -1, 2.0, 0.16 / BOSS_SCALE)
 
 
 def _sweep_arm(f, side, t, sign, dist, y):
     lead = 0.1
-    if CLUB_AT - lead <= t <= CLUB_AT + R_SWEEP + 0.25:
-        u = ease((t - CLUB_AT) / R_SWEEP)
-        k = clamp01((t - (CLUB_AT - lead)) / lead) * (1 - ramp(t, CLUB_AT + R_SWEEP, CLUB_AT + R_SWEEP + 0.25))
+    if BLOW_AT - lead <= t <= BLOW_AT + R_SWEEP + 0.25:
+        u = ease((t - BLOW_AT) / R_SWEEP)
+        k = clamp01((t - (BLOW_AT - lead)) / lead) * (1 - ramp(t, BLOW_AT + R_SWEEP, BLOW_AT + R_SWEEP + 0.25))
         f = _blend_arm(f, side, aim_club(dict(f), side, _on_ring(sign * lerp(-SWEEP_HALF, SWEEP_HALF, u), dist, y)), k)
     return f
 
 
-def club_low(t):
-    return _sweep_arm(_club_low(t), 'L', t, -1, 1.95, 0.4 / BOSS_SCALE)
+LUNGE_FLY = 0.5               # AbDuel.FLY: in the air
+LUNGE_END = BLOW_AT + LUNGE_FLY + 0.9
+_duel_lunge = keyed([
+    (0.0, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4), 'arm_l': (-26, 0, -4),
+           'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+    # a breath in, curled up small
+    (0.24, {'hips': (0, -0.34, -0.04), 'torso': (36, 0, 0), 'head': (2, 0, 0), 'jaw': 0, 'arm_r': (-16, 0, 12), 'arm_l': (-12, 0, -12),
+            'fore_r': -34, 'fore_l': -34}, 'ease'),
+    # and out: arms flung as wide as they go, on spread legs, roaring
+    (0.52, {'hips': (0, -0.05, -0.06), 'torso': (-10, 0, 0), 'head': (-14, 0, 0), 'jaw': 40, 'arm_r': (-36, -20, -66), 'arm_l': (-32, 20, 66),
+            'fore_r': -30, 'fore_l': -30}, 'out'),
+    (1.0, {'hips': (0, -0.2, -0.16), 'torso': (-14, 0, 0), 'head': (-16, 0, 0), 'jaw': 42, 'arm_r': (-40, -28, -78), 'arm_l': (-36, 28, 78),
+           'fore_r': -26, 'fore_l': -26}, 'flow'),
+    (BLOW_AT - 0.06, {'hips': (0, -0.34, -0.2), 'torso': (6, 0, 0), 'head': (-20, 0, 0), 'jaw': 34}, 'ease'),
+    # throws himself, stretched out flat over the floor
+    (BLOW_AT + 0.14, {'hips': (0, 0.3, 0.12), 'torso': (44, 0, 0), 'head': (-44, 0, 0), 'jaw': 38, 'arm_r': (-70, -30, -60), 'arm_l': (-66, 30, 60),
+                      'fore_r': -14, 'fore_l': -14, 'foot_r': (0.62, -0.62, 40), 'foot_l': (0.56, -0.54, 36)}, 'out'),
+    # his arms shut on nothing
+    (BLOW_AT + LUNGE_FLY - 0.1, {'hips': (0, 0.16, 0.1), 'torso': (40, 0, 0), 'head': (-30, 0, 0), 'jaw': 16, 'arm_r': (-62, 34, 4),
+                                 'arm_l': (-66, -34, -4), 'fore_r': -58, 'fore_l': -58, 'foot_r': (0.4, -0.3, 20), 'foot_l': (0.4, -0.14, 16)}, 'flow'),
+    (BLOW_AT + LUNGE_FLY, {'hips': (0, -0.4, 0.1), 'torso': (46, 0, 0), 'head': (-24, 0, 0), 'jaw': 6, 'arm_r': (-52, 46, 12), 'arm_l': (-56, -46, -12),
+                           'fore_r': -84, 'fore_l': -84, 'foot_r': (0, -0.2, 0), 'foot_l': (0, 0.26, 0)}, 'snap'),
+    (BLOW_AT + LUNGE_FLY + 0.067, {}, 'hold'),
+    # looks at what he caught
+    (BLOW_AT + LUNGE_FLY + 0.36, {'hips': (0, -0.36, 0.04), 'torso': (40, 6, 0), 'head': (10, -8, 6), 'jaw': 14}, 'out'),
+    (BLOW_AT + LUNGE_FLY + 0.6, {'hips': (0, -0.3, 0.0), 'torso': (28, 14, 0), 'head': (0, 24, -4), 'jaw': 22, 'arm_r': (-40, 6, -20),
+                                 'arm_l': (-40, -6, 20), 'fore_r': -44, 'fore_l': -44}, 'flow'),
+    (LUNGE_END, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4), 'arm_l': (-26, 0, -4),
+                 'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+], hits=(BLOW_AT + LUNGE_FLY, BLOW_AT + LUNGE_FLY + 0.067), jolts=((BLOW_AT + LUNGE_FLY + 0.067, 0.9),))
 
 
-def club_high(t):
-    return _sweep_arm(_club_high(t), 'R', t, 1, 2.1, 1.7 / BOSS_SCALE)
+def duel_lunge(t):
+    f = _duel_lunge(t)
+    wide = 17.0 * ramp(t, 0.24, 0.52) * (1 - ramp(t, BLOW_AT + LUNGE_FLY - 0.15, BLOW_AT + LUNGE_FLY))      # room between his legs
+    for side, d in (('R', -1), ('L', 1)):
+        for part, k in (('Leg', 1), ('Foot', -1)):
+            r = f[part + side]['r']
+            f[part + side] = {'r': (r[0], r[1], r[2] + k * d * wide)}
+    roar = ramp(t, 0.42, 0.54) * (1 - ramp(t, 0.98, 1.08))
+    q1, q2 = math.sin(TAU * 9 * t), math.sin(TAU * 9 * t - 1.2)
+    for n, d in (('Head', (1.6 * q1, 1.2 * q2, 2.2 * q1)), ('Jaw', (3.0 * q2, 0, 0)), ('Torso', (0.7 * q2, 0, 0)),
+                 ('ForeR', (2.2 * q2, 0, 0)), ('ForeL', (2.2 * q1, 0, 0))):
+        f[n] = {**f[n], 'r': tuple(a + roar * b for a, b in zip(f[n]['r'], d))}
+    return f
+
+
+FLOORED = 3.0                 # AbLiveFloor.FLOORED: on his back
+FLOORED_LEN = FLOORED + 0.8
+
+
+def floored(t):
+    """Struck on the back with his fists in the floor: he is torn off them, goes over onto his back, lies there pedalling, and rolls
+    himself up again."""
+    if t < 1.25:
+        f = die_heavy(0.12 + t * 1.12)
+        k = 1 - ramp(t, 0.0, 0.22)
+        if k > 0:
+            f = blend_frames(f, quake_hold(0.0), k)
+        return f
+    f = die_heavy(1.6)
+    u = t - 1.25
+    on = ramp(u, 0.1, 0.4) * (1 - ramp(t, FLOORED - 0.35, FLOORED))
+    p = TAU * u / 0.85
+    s, s1, s2 = math.sin(p), math.sin(p - 0.7), math.sin(p - 1.5)
+
+    def add(n, d):
+        f[n] = {**f[n], 'r': tuple(a + on * b for a, b in zip(f[n]['r'], d))}
+    add('Hips', (0, 0, 5 * s)), add('Torso', (4 * s1, 6 * s, 0)), add('Head', (14 + 8 * s2, 12 * s1, 0)), add('Jaw', (10 + 8 * s1, 0, 0))
+    add('ShoulderR', (26 * s, 0, 8 * s1)), add('ShoulderL', (-24 * s1, 0, 8 * s)), add('ForeR', (-20 - 14 * s1, 0, 0)), add('ForeL', (-20 + 14 * s2, 0, 0))
+    add('LegR', (-14 - 16 * s1, 0, 0)), add('LegL', (-14 + 16 * s1, 0, 0)), add('ShinR', (22 + 16 * s2, 0, 0)), add('ShinL', (22 - 16 * s2, 0, 0))
+    if t > FLOORED - 0.3:                                         # rocks back and throws himself up onto his fists
+        up = {**_duel_slam(0.0)}
+        crouch = land(LAND_AT + 0.2)
+        a = ramp(t, FLOORED - 0.25, FLOORED + 0.3)
+        f = blend_frames(f, crouch, a)
+        f = blend_frames(f, up, ramp(t, FLOORED + 0.25, FLOORED_LEN))
+    return f
 
 
 PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbPillarCharge)
@@ -1206,21 +1314,6 @@ def paw(t):
     legs(f, f['Hips']['t'], at('R', 0.08 * scrape + 0.04 * push, -0.36 * scrape - 0.1 * push), at('L', 0, 0.1 * ramp(t, 0.1, 0.36)),
          -18 * scrape - 20 * push, 0)
     return f
-
-
-HOP_LEN = 0.6                 # AbBackstep.TIME
-hop = keyed([
-    (0.0, {'hips': (0, -0.3, 0.05), 'torso': (24, 0, 0), 'head': (-20, 0, 0), 'jaw': 8, 'arm_r': (-30, 0, -8), 'arm_l': (-26, 0, 8),
-           'fore_r': -20, 'fore_l': -20}, 'ease'),
-    # shoves off its fists, tucked, arms trailing out before it
-    (0.2, {'hips': (0, -0.02, -0.1), 'torso': (12, 0, 0), 'head': (-14, 0, 0), 'jaw': 22, 'arm_r': (-52, 0, -14), 'arm_l': (-46, 0, 14),
-           'fore_r': -14, 'fore_l': -14, 'foot_r': (0.26, -0.14, 14), 'foot_l': (0.34, 0.06, 10)}, 'flow'),
-    (0.44, {'hips': (0, -0.14, -0.06), 'torso': (16, 0, 0), 'arm_r': (-34, 0, -20), 'arm_l': (-30, 0, 20), 'foot_r': (0.02, -0.18, 0),
-            'foot_l': (0.05, 0.12, 0)}, 'flow'),
-    # lands sitting back into it
-    (HOP_LEN, {'hips': (0, -0.4, 0.0), 'torso': (28, 0, 0), 'head': (-26, 0, 0), 'jaw': 6, 'arm_r': (-20, 0, -8), 'arm_l': (-16, 0, 8),
-               'fore_r': -24, 'fore_l': -24, 'foot_r': (0, -0.12, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
-], hits=(0.0,))
 
 
 # ===================================================================== keeping it out of the floor
@@ -1285,10 +1378,10 @@ CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, ch
          ('leap_air', 0.6, leap_air), ('land', 0.7, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
          ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup),
          ('quake', QUAKE_LEN, quake), ('quake_hold', STRAIN_T, quake_hold), ('quake_free', 1.0, quake_free), ('clash', CLASH_LEN, clash),
-         ('club_slam', CLUB_LEN, club_slam), ('club_low', CLUB_LEN, club_low), ('club_high', CLUB_LEN, club_high),
-         ('paw', PAW_AT + 0.1, paw), ('hop', HOP_LEN, hop)]
-CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') else
-          fn if n in ('walk', 'charge') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
+         ('stance', STANCE_T, stance), ('duel_slam', BLOW_AT + SLAM_STICK + SLAM_END, duel_slam), ('duel_plough', PLOUGH_END, duel_plough),
+         ('duel_lunge', LUNGE_END, duel_lunge), ('floored', FLOORED_LEN, floored), ('paw', PAW_AT + 0.1, paw)]
+CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') or n == 'floored' else
+          fn if n in ('walk', 'charge', 'stance', 'duel_slam') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
          for n, ln, fn in CLIPS]
 
 

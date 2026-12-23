@@ -1,16 +1,20 @@
 class_name AbPillarRing
 extends EnemyAbility
-## THE OPALBUSTER BOSS - he claps his two fists of crystal together like a bell and every pillar that stands answers, nearest
-## first, BEAT apart (PillarBeam has the warnings and the dodges). He doesn't stand and watch: once he has clapped he comes
-## after you, and leaves you to it. As many beams as pillars, so leaving them all up costs.
+## THE OPALBUSTER BOSS, from his second stage - he knocks his two fists of crystal together, twice short and once hard, and every
+## crystal that stands answers, once, nearest first, BEAT apart (PillarBeam has the warnings and the dodges; Drayton, Dec 23 2026:
+## "i'm fine with you crystal attack suggestion for claps"). He stands off and turns with you until the last has fired: one thing
+## to dodge at a time, and yours to hit if you can get to him through it. As many beams as crystals.
 
-const BEAT := 1.25                   # s from one beam to the next
-const REST := 0.25
+const BEAT := 1.1                    # s from one beam to the next
+const REST := 0.3
+const KNOCKS := [0.42, 0.76]         # opalbuster_rig.KNOCKS
 const CUE := preload("res://audio/sfx/enemy/opal_wreck.wav")
 
 var boss: OpalBoss
 var _t := 0.0
 var _clapped := false
+var _knock := 0
+var _down := 0.0                     # s until his arms are down
 
 
 func _init() -> void:
@@ -25,6 +29,11 @@ func enter():
 	enemy.stop()
 	_t = 0.0
 	_clapped = false
+	_knock = 0
+	if boss.pillars().is_empty():                  # nobody to answer: on with the next thing
+		enemy.attack_timer = 0.0
+		emit_signal("Transitioned", self, return_state)
+		return
 	boss.quiet()
 	enemy.play_attack_anim("clash", windup)
 	boss.glow.charge("RL", windup, 0.05)
@@ -33,23 +42,41 @@ func enter():
 
 
 func physics_process(delta: float):
-	enemy.stop()
+	if _t > OpalBoss.GIVE_FOR or not boss.give_ground(_t):
+		enemy.face_lock = Vector3.ZERO
+		enemy.stop()
 	_t += delta
 	if not enemy.player_alive():
 		finish()
 		return
 	enemy.winding = maxf(windup - _t, 0.0)
 	enemy.strike_in = 99.0
+	if _knock < KNOCKS.size() and _t >= float(KNOCKS[_knock]):
+		_knock += 1
+		var at := _between()
+		FX.burst(enemy.get_parent(), at, PillarBeam.PINK, 8, 4.0, 0.1)
+		Sfx.play_at("opal_knuckle", at, 4.0, 1.3)
 	if not _clapped and _t >= windup:
 		_clap()
-	if _t >= windup + REST:
+		_t = windup
+	if _clapped and boss.answering():
+		_t = windup + 0.5                              # (his arms are down again: he stands and turns with you)
+		if enemy._anim == "clash" and _down <= 0.0:
+			enemy.play_anim(enemy.idle_anim)
+		_down -= delta
+	if _t >= windup + 0.5 + REST:
 		finish()
+
+
+## Where his fists meet.
+func _between() -> Vector3:
+	return enemy.floor_point() + enemy.direction_to_player().slide(Vector3.UP).normalized() * 2.7 + Vector3.UP * enemy.body_height * 1.02
 
 
 func _clap() -> void:
 	_clapped = true
-	var at := enemy.floor_point() + enemy.direction_to_player().slide(Vector3.UP).normalized() * 2.7 \
-			+ Vector3.UP * enemy.body_height * 1.02
+	_down = 0.5
+	var at := _between()
 	FX.burst(enemy.get_parent(), at, PillarBeam.PINK, 26, 7.0, 0.13)
 	FX.debris(enemy.get_parent(), at, OpalPillar.COLOR, 12, 4.5, 0.13, -10.0, 0.6)
 	Sfx.play_at("opal_crash", at, -2.0, 1.25)

@@ -103,7 +103,10 @@ func _ready() -> void:
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
 	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
-		_ready_ruin()
+		if Game.island:
+			_ready_island()
+		else:
+			_ready_ruin()
 		return
 	if Game.sandbox and Game.sandbox_great != "":
 		gen.make_sandbox_great(Game.sandbox_great == "vertical_shaft")
@@ -295,6 +298,9 @@ func _pick_tall_rooms() -> void:
 ## they last stood; enemies are gone for good.
 func _on_void_entered(body: Node3D) -> void:
 	if body is Player:
+		if island:                                 # (where you last stood may have fallen away, or hold a crystal by now)
+			(body as Player)._safe_pos = island.safe_spot(body.global_position,
+					_boss_enemy.global_position if is_instance_valid(_boss_enemy) else Vector3.INF)
 		(body as Player).void_out(VOID_DAMAGE)
 	elif body.is_in_group("Enemy") and body.get("health_component") != null:
 		var hc = body.get("health_component")
@@ -1406,6 +1412,8 @@ func _on_enemy_killed(e: Enemy) -> void:
 	if Game.sandbox:
 		return
 	if _boss != "" and e == _boss_enemy:
+		if island:
+			island.warn(0.0)
 		Game.bosses.append(_boss)
 	_check_pit()
 	_show_left()
@@ -1415,7 +1423,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 
 ## The floor bar's count. While the boss's pit is sealed the boss isn't in it.
 func _show_left() -> void:
-	var pit := "" if _boss_enemy == null else ("sealed" if _pit_sealed else "open")
+	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else "open")
 	hud.set_mirror(_others_alive() if _pit_sealed else _enemies_alive, _cleared, pit)
 
 
@@ -1458,7 +1466,7 @@ func _on_exit_entered() -> void:
 func _process(delta: float) -> void:
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
-	if Game.sandbox or _cleared or _leaving or player == null or not player.alive:
+	if Game.sandbox or island or _cleared or _leaving or player == null or not player.alive:
 		return
 	if _timer_stopped():
 		return
@@ -1739,12 +1747,20 @@ func _full_clear(last: Enemy = null) -> void:
 		hud.set_map_mirror(_portal)
 	_portal.waits_for_chest = true
 	hud.set_mirror(0, true)
+	if island:                                     # the way home, and the symbol your path drew (Chest.last)
+		hud.show_message("THE WAY HOME")
+		_put_clear_chest("gold", false)
+		return
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
 	var opal := not Game.sandbox and Game.opal_on()   # no health lost this floor
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
 	Game.floors_cleared.append({"floor": Game.floor_num, "time": roundf(_clear_t), "tier": tier, "opal": opal})
 	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])
+	_put_clear_chest(tier, opal)
+
+
+func _put_clear_chest(tier: String, opal: bool) -> void:
 	var c = CHEST_SCENE.instantiate()
 	c.tier = tier
 	c.opal = opal
@@ -2031,7 +2047,8 @@ func _ready_ruin() -> void:
 		seed_v = randi() % 2147483647   # pick a seed we can report, so this floor can be rebuilt
 	Game.replay_seed = -1
 	Game.floor_seed = seed_v
-	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num, seed_v)
+	# (the last floor's boss waits beyond its mirror: _ready_island)
+	_boss = "" if Game.sandbox or Game.floor_num == LevelTheme.LAST_FLOOR else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num, seed_v)
 	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
 	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
 	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
@@ -2065,11 +2082,7 @@ func _ready_ruin() -> void:
 	player.global_position = st.center + Vector3(0, 1.1, 0)
 	if not st.doors.is_empty():
 		player.global_position = Vector3(st.doors[0].pos) - Vector3(st.doors[0].normal) * 2.5 + Vector3.UP * 1.1
-	player.velocity = Vector3.ZERO
-	player.died.connect(_on_player_died)
-	player.damaged.connect(hud.flash_damage)
-	player.health_component.health_changed.connect(hud.set_health)
-	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+	_hook_player()
 	if Game.sandbox:
 		hud.set_sandbox()
 		hud.show_message("NEW GENERATOR\n%s" % theme.name)
@@ -2144,6 +2157,84 @@ func _ready_ruin() -> void:
 		var want := String(Game.get_meta("sandbox_pit_boss"))
 		Game.remove_meta("sandbox_pit_boss")
 		sandbox_boss_pit(want)
+
+
+## The player, held still, and what the HUD shows of them.
+func _hook_player() -> void:
+	player.velocity = Vector3.ZERO
+	player.died.connect(_on_player_died)
+	player.damaged.connect(hud.flash_damage)
+	player.health_component.health_changed.connect(hud.set_health)
+	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+
+
+# ---------------- beyond the last mirror (BossIsland) ----------------
+
+const ISLAND_START := 13.0       # m from its middle you arrive
+const ISLAND_WAIT := 2.6         # s he lets you look round before he comes
+var island: BossIsland = null    # we are on it
+
+## The run's last fight (Drayton, Dec 23 2026): floor 6's mirror leads here, not to the end of the run. No rooms: `ruin` holds
+## the island as its only one, so the map, the mirror and its chest find their way about it.
+func _ready_island() -> void:
+	var ti := LevelTheme.for_floor(LevelTheme.LAST_FLOOR)
+	Game.floor_theme = ti
+	Game.last_theme = ti
+	theme = LevelTheme.THEMES[ti]
+	Sfx.play_ambience(String(theme.get("id", "")))
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))
+	if Game.replay_seed >= 0:
+		seed_v = Game.replay_seed
+	elif seed_v < 0:
+		seed_v = randi() % 2147483647
+	Game.replay_seed = -1
+	Game.floor_seed = seed_v
+	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), LevelTheme.LAST_FLOOR, seed_v)
+	island = BossIsland.new()
+	nav_region.add_child(island)
+	if we:
+		island.air(we.environment)
+	ruin = RuinGraph.new()
+	ruin.spaces = [{"kind": "island", "purpose": "fight", "center": Vector3.ZERO, "angle": 0.0, "doors": [], "radius": island.radius(),
+			"length": island.radius() * 2.0, "poly": island.outline()}]
+	island.shrunk.connect(func():
+		ruin.spaces[0].radius = island.radius()
+		ruin.spaces[0].poly = island.outline())
+	ruin_builder = RuinBuilder.new()
+	player.global_position = Vector3(0, 1.1, ISLAND_START)
+	_hook_player()
+	if Game.sandbox:
+		hud.set_sandbox()
+		_fps_readout()
+	else:
+		hud.set_island()
+		hud.show_message("BEYOND THE MIRROR")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.agent_radius = 0.5
+	nm.agent_height = 2.0
+	nm.agent_max_climb = 0.25
+	nav_region.navigation_mesh = nm
+	nav_region.bake_navigation_mesh(false)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
+	var r := Vector3(island.radius(), 0, island.radius())
+	_void_catch(-BossIsland.DEEP, -r, r)
+	player.safe_min_y = -0.5
+	hud.setup_ruin_minimap(ruin, null, true)
+	if Game.sandbox:
+		if Game.has_meta("sandbox_pit_boss"):
+			var want := String(Game.get_meta("sandbox_pit_boss"))
+			Game.remove_meta("sandbox_pit_boss")
+			sandbox_boss_pit(want)
+		return
+	_spawn_boss()
+	_show_left()
 
 
 ## The ground under a point: cast down from `from_y` (below any ceiling) and return where it
@@ -2492,14 +2583,15 @@ func _ruin_floor_content() -> void:
 	hud.setup_ruin_minimap(ruin, null, false)
 
 
-## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander).
 ## F1 (sandbox): into the floor's boss pit (the last room, behind its portcullis), standing on its floor a few
 ## metres in from the way in and looking at its middle; with `kind` (a BOSS_SCENES key) that boss is put in the
 ## middle too, and any other enemy in the pit removed. The old test hub has no pit: it reloads as a new-generator
 ## sandbox first.
 func sandbox_boss_pit(kind: String = "") -> void:
-	if ruin == null:
+	var out_there: bool = kind in LevelTheme.ISLAND_BOSSES
+	if ruin == null or kind != "" and out_there != Game.island:      # (the last floor's bosses fight on the island: over there, or back)
 		Game.sandbox_ruin = true
+		Game.island = out_there
 		Game.sandbox_great = ""
 		Game.set_meta("sandbox_pit_boss", kind)
 		get_tree().paused = false
@@ -2527,15 +2619,29 @@ func sandbox_boss_pit(kind: String = "") -> void:
 				o.remove_from_group("Enemy")
 				o.queue_free()
 		_spawn_boss(kind)
+	if island:
+		spot = Vector3(0, 0, ISLAND_START - (BossIsland.RINGS[0] - island.radius()))
 	player.global_position = spot + Vector3.UP * 1.1
 	player.velocity = Vector3.ZERO
 	var to := c - spot
 	player.rotation.y = atan2(-to.x, -to.z)               # (-Z forward: looking at the middle)
 
 
+## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander). On the island: in
+## its middle, facing you, fenced in (BossIsland.FENCE).
 func _spawn_boss(kind: String = "") -> void:
 	if kind == "":
 		kind = _boss
+	if island:
+		var b: Enemy = BOSS_SCENES[kind].instantiate()
+		b.collision_mask |= BossIsland.FENCE
+		entities.add_child(b)
+		b.global_position = Vector3.UP * 0.05
+		_boss_enemy = b
+		register_enemy(b, not Game.sandbox)
+		if not Game.sandbox:
+			(b.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = ISLAND_WAIT
+		return
 	var spot := _room_spot(ruin.exit, 2.0, 0.25)
 	if spot == Vector3.INF:
 		spot = _room_spot(ruin.exit, 1.5, 0.5)

@@ -584,6 +584,8 @@ static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodg
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
 ## Tries sliding along the edge first, so they don't just freeze.
 func _edge_guard(horiz: Vector3) -> Vector3:
+	if collision_mask & BossIsland.FENCE:
+		return horiz                     # (the island's fence stops it, and turns a roll)
 	if _drop_ahead(horiz):
 		# slide along the edge: keep only the component that doesn't lead over it
 		var ax := Vector3(horiz.x, 0.0, 0.0)

@@ -83,6 +83,8 @@ func _run() -> void:
 
 	_g.dev_floor = 6
 	_g.start_run_as("guardian")
+	await _wait(60)
+	_g.next_floor()                                   # (floor 6 left uncleared: its mirror leads to the last boss's island)
 	await _wait(120)
 	_g.god = true
 	var hud = get_first_node_in_group("HUD")
@@ -136,7 +138,7 @@ func _run() -> void:
 	runs = RunLog.runs()
 	_check("the mirror ends the run and logs it as won", hud._death_panel.visible and runs.size() == 2 and runs[0].end == "won"
 			and int(runs[0].floor) == 6 and runs[0].dev and runs[0].symbol.nodes.size() == d.nodes.size() and not runs[0].gear.is_empty()
-			and runs[0].floors.size() == 1 and runs[0].bosses.size() == 1, str(runs.size()))
+			and runs[0].floors.is_empty() and runs[0].bosses.size() == 1, str(runs.size()))
 	await _save("end")
 	hud._run_log.open()
 	await _wait(3)

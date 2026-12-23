@@ -41,7 +41,7 @@ const CUE_HIGH := preload("res://audio/sfx/enemy/opal_high_cue.wav")
 
 enum Phase { SLAM_WIND, LOW_WIND, LOW, HIGH_WIND, HIGH, REEL }
 
-var reach_k := 1.0               # a bigger body's reach (AbClubs)
+var reach_k := 1.0               # a bigger body's reach (AbDuel)
 var _phase := Phase.SLAM_WIND
 var _t := 0.0                    # time since the attack started
 var _dir := Vector3.FORWARD      # locked aim
