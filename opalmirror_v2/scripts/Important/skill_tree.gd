@@ -424,7 +424,7 @@ func _add(pos: Vector2, kind: String, region: String, what: Array, rolled: bool 
 	var desc: String = what[1] if what.size() > 1 else ""
 	var perk := ""
 	if desc != "":
-		perk = title.to_lower().replace(" ", "_").replace("'", "")      # it does something of its own
+		perk = perk_id(title)      # it does something of its own
 	else:
 		var parts := PackedStringArray()
 		for k in fx:
@@ -526,6 +526,11 @@ func _closest(ids: Array, to: Vector2) -> String:
 
 static func _turn(a: float, b: float) -> float:
 	return fposmod(a - b + 180.0, 360.0) - 180.0
+
+
+## What combat code asks for with Game.perk: the skill's name in snake_case.
+static func perk_id(title: String) -> String:
+	return title.to_lower().replace(" ", "_").replace("'", "")
 
 
 func _build() -> void:

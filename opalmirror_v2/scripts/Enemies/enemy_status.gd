@@ -6,6 +6,7 @@ extends RefCounted
 ## applied it. Nothing here spends poise, holds, staggers or cuts a wind-up; Chill's freeze only
 ## pauses the enemy (movement, wind-up, attack timer) and skips committed attacks.
 
+const Moments := preload("res://scripts/Visual/skill_moments.gd")
 const TICK := 0.5                  # damage-over-time tick (s)
 const POISON_TIME := 6.0           # each new stack refreshes this
 const POISON_CAP := 10
@@ -421,11 +422,16 @@ func tick(delta: float) -> void:
 			poison_stacks = 0
 
 
+## White Heat: your streak is up, so its fire deals double and burns white.
+func white_hot() -> bool:
+	var p := e.player
+	return Game.perk("white_heat") and p != null and is_instance_valid(p) and p.melee.live_streak() >= STREAK_HOT
+
+
 ## What its burn deals over `time` s: the burn amplifier, White Heat while your streak is up, Boiling Blood.
 func burn_over(time: float) -> float:
 	var d := burn_dps * time * (1.0 + amp("burn_pct")) * e.exposure_damage_multiplier()
-	var p := e.player
-	if Game.perk("white_heat") and p != null and is_instance_valid(p) and p.melee.live_streak() >= STREAK_HOT:
+	if white_hot():
 		d *= WHITE_HEAT
 	if siphoned() and Game.perk("boiling_blood"):
 		say("boiling_blood", SAY_LONG)
@@ -438,7 +444,7 @@ func _spread() -> void:
 	for o: Enemy in _others(SPREAD_R):
 		if not o.status.burning():
 			o.status.add_burn(burn_dps * burn_t, burn_t, true)
-			Spells._beam(e.get_parent(), e.center(), o.center(), Color(1.0, 0.5, 0.15))
+			Moments.crawl(e.get_parent(), e.floor_point(), o.floor_point())
 
 
 ## How fast siphon drains (Bloodletting, Leech by its poison, Open Vein while exposed).
@@ -505,13 +511,14 @@ func on_death() -> void:
 	if burning() and Game.perk("spreading_flame"):
 		for o: Enemy in _others(6.0).slice(0, 1):
 			o.status.add_burn(burn_dps * maxf(burn_t, 1.0), maxf(burn_t, 1.0), true)
-			Spells._beam(e.get_parent(), e.center(), o.center(), Color(1.0, 0.5, 0.15))
+			Moments.crawl(e.get_parent(), e.floor_point(), o.floor_point())
 	if poisoned() and Game.perk("contagion") and not prop("blight"):     # (Blight passes them all)
 		for o: Enemy in _others(6.0).slice(0, 1):
 			o.apply_poison(ceili(poison_stacks * 0.5), poison_dps)
-			Spells._beam(e.get_parent(), e.center(), o.center(), C_POISON)
+			Moments.glob(e.get_parent(), e.center(), o.center())
 	if chilled() and Game.perk("avalanche"):
 		FX.burst(e.get_parent(), e.center(), C_FREEZE, 24, 5.0, 0.1, 0.0, 0.5)
+		Moments.ring(e.get_parent(), e.floor_point(), 4.0, Moments.ICE)
 		Sfx.play_at("hit_crystal", e.center(), -4.0, 1.2)
 		for o: Enemy in _others(4.0):
 			o.apply_chill(0.3, 3.0)
@@ -520,6 +527,8 @@ func on_death() -> void:
 		p.skill_fx.frenzy()
 	if frozen() and Game.perk("shatter") and p != null and is_instance_valid(p):
 		FX.debris(e.get_parent(), e.center(), C_FREEZE, 26, 6.0)
+		if not (chilled() and Game.perk("avalanche")):          # (one ring is enough)
+			Moments.ring(e.get_parent(), e.floor_point(), SHATTER_R, Moments.ICE)
 		Sfx.play_at("hit_crystal", e.center(), 0.0, 0.8)
 		for o: Enemy in _others(SHATTER_R):
 			p.melee._side_hit(o, e.health_component.MaxHealth * SHATTER)
@@ -578,7 +587,12 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 		ds.say("galvanic")
 		ds.add_poison(GALVANIC_STACKS, ds.poison_dps)
 	var from: Vector3 = src.center() if src != null and is_instance_valid(src) else dst.center() + Vector3.UP
-	Spells._beam(dst.get_parent(), from, dst.center(), col)
+	# Overcharge: thicker and whiter with every jump
+	var over := minf(depth, 6.0) if Game.perk("overcharge") else 0.0
+	if over > 0:
+		Moments.bolt(dst.get_parent(), from, dst.center(), col.lerp(Color(1.2, 1.2, 1.3), minf(over / 7.0, 1.0)), 1.0 + 0.25 * minf(over, 5))
+	else:
+		Spells._beam(dst.get_parent(), from, dst.center(), col)
 	if dealt > 0.0:
 		var hp_was: float = dst.health_component.health
 		var atk := Attack.new(dealt, p, 0.0)

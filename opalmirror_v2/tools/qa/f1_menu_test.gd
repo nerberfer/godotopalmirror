@@ -49,7 +49,7 @@ func _process(_d: float) -> bool:
 			m.open()
 			_next()
 		2:
-			_check(m._pages.keys() == ["Items", "Effects", "Enemies", "Player", "World"], "the sandbox has five tabs")
+			_check(m._pages.keys() == ["Items", "Effects", "Skills", "Enemies", "Player", "World"], "the sandbox has six tabs")
 			for t in m._pages:
 				m._show_tab(t)
 			_fits(m)

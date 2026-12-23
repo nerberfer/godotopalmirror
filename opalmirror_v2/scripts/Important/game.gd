@@ -54,6 +54,8 @@ var floor_hurt := false         # lost health on this floor: no opal chest (Play
 var dev_effects := {"props": {}, "affix": {}}
 ## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever the skill tree says.
 var dev_looks := {}
+## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
+var dev_perks := {}
 var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
@@ -530,7 +532,7 @@ func has_skill(id: String) -> bool:
 
 ## Has this notable or keystone been learned (its name in snake_case)?
 func perk(id: String) -> bool:
-	return perks.has(id)
+	return perks.has(id) or (dev_perks.has(id) and (sandbox or dev_run))
 
 ## What a small road node counts for: double with Well Traveled (learned, or on `path`, for what a path would give).
 func road_mult(path: Array = []) -> float:

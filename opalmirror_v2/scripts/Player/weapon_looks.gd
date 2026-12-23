@@ -29,6 +29,8 @@ static var _outs := {}             # mesh -> _edge_out
 
 var look := {}                     # status -> strength (0..1) of the ones showing
 var _swing: Array = []             # the thicker motes a swing throws off
+var _fires: Array = []             # the coats that burn (White Heat)
+var _white := 0.0
 
 
 ## status -> how much of its cluster is learned (0..1), the strongest MOST only; the earlier learned on a tie.
@@ -86,6 +88,15 @@ func set_swinging(on: bool) -> void:
 		p.emitting = on
 
 
+## White Heat: its flames burn white (0..1).
+func set_white(k: float) -> void:
+	if k == _white:
+		return
+	_white = k
+	for m: ShaderMaterial in _fires:
+		m.set_shader_parameter("white", k)
+
+
 ## The model's own meshes, without its outline (Outline) or a set gem.
 func _parts(n: Node3D) -> Array:
 	return n.find_children("*", "MeshInstance3D", true, false).filter(func(m):
@@ -114,6 +125,8 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 	m.set_shader_parameter("high", box.end.y * size.y)
 	m.set_shader_parameter("layer", layer * HEIGHT / LAYERS)
 	m.set_shader_parameter("rise", DRIP_STEP if only == "poison" else FLAME_STEP)
+	if (only == "" or only == "burn") and look.has("burn"):
+		_fires.append(m)
 	m.render_priority = 1 + layer
 	var c := MeshInstance3D.new()
 	c.mesh = mi.mesh

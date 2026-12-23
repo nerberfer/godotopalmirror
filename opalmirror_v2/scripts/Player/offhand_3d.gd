@@ -85,6 +85,7 @@ var curl := 0.0                    # 0 open .. 1 closed (on the rope, or a loose
 var has_shield := false
 var has_arm := false
 var has_staff := false
+var staff_charge := 0.0            # 0..1: the next spell is free or doubled (SkillLooks)
 var _staff_root: Node3D
 var _staff_model: Node3D
 var _staff_glow: MeshInstance3D
@@ -504,8 +505,8 @@ func pose_staff(screen_px: Vector2, cast: float, pulse: float, color: Color) -> 
 	_staff_root.position = w3d.cam.project_position(screen_px, STAFF_DEPTH + STAFF_PUSH * cast)
 	_staff_root.basis = w3d.cam.global_basis * Basis.from_euler(STAFF_CAST * cast * (PI / 180.0)) * STAFF_BASIS
 	if _staff_glow:
-		_staff_glow.scale = Vector3.ONE * (pulse + 1.0 * cast)
-		_glow_mat.albedo_color = Color(color.r, color.g, color.b, 0.55 + 0.45 * cast)
+		_staff_glow.scale = Vector3.ONE * (pulse * (1.0 + 1.1 * staff_charge) + 1.0 * cast)
+		_glow_mat.albedo_color = Color(color.r, color.g, color.b, minf(0.55 + 0.45 * cast + 0.45 * staff_charge, 1.0))
 	if color != _head_c:
 		_head_c = color
 		for e in _head_mats:

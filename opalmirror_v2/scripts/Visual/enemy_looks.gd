@@ -128,8 +128,13 @@ func _status_wants(st: EnemyStatus) -> Dictionary:
 
 func _levels(st: EnemyStatus, delta: float) -> void:
 	var hp := clampf(e.health_component.health / maxf(e.health_component.MaxHealth, 1.0), 0.0, 1.0)
+	if st.burning():
+		_ease("white", float(st.white_hot()), delta)
 	if st.poisoned():
 		_ease("poison_reach", clampf(float(st.poison_stacks) / st.full(), 0.0, 1.0), delta)
+		_ease("poison_over", clampf(float(st.poison_stacks - st.full()) / st.full(), 0.0, 1.0), delta)      # Bottomless
+	if st.charged():
+		_ease("stored", clampf(st.stored / maxf(e.health_component.MaxHealth * 0.15, 1.0), 0.0, 1.0), delta)      # Capacitor
 	if st.chilled():
 		_ease("chill_reach", 0.35 + 0.65 * clampf(float(st.chill_build) / st.freeze_at(), 0.0, 1.0), delta)
 	if "volatile" in e.elite_traits:
@@ -255,6 +260,38 @@ func _ice_step(on: bool) -> void:
 			shard.rotation = Vector3(out.z, 0.0, -out.x) * 0.4
 			_ice.add_child(shard)
 	_ice.visible = on and e.is_on_floor()
+	if on and _block == null and Game.perk("absolute_zero"):
+		_block = _ice_block()
+	if _block:
+		_block.visible = on
+
+
+## Absolute Zero: a thick block of ice round the whole body, until your hit breaks it.
+var _block: MeshInstance3D
+func _ice_block() -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.radial_segments = 6
+	c.rings = 1
+	c.height = e.body_height * 1.12
+	c.bottom_radius = e.body_radius * 1.45
+	c.top_radius = e.body_radius * 1.05
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.78, 0.98, 0.34)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.08
+	mat.metallic_specular = 0.9
+	mat.rim_enabled = true
+	mat.rim = 1.0
+	mat.emission_enabled = true
+	mat.emission = Color(0.10, 0.20, 0.32)
+	c.material = mat
+	var b := MeshInstance3D.new()
+	b.mesh = c
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.position.y = c.height * 0.5
+	b.rotation = Vector3(0.03, randf() * TAU, -0.03)
+	add_child(b)
+	return b
 
 
 # ---------------- afterimage ----------------
@@ -355,6 +392,10 @@ func vent() -> void:
 ## The freeze is over: the ice cracks off.
 func thaw() -> void:
 	FX.debris(e.get_parent(), e.center(), C_ICE, 16, 2.6, 0.11, -9.0, 0.6)
+	if _block and _block.visible:
+		_block.visible = false
+		FX.debris(e.get_parent(), e.center(), C_ICE, 34, 5.5, 0.22, -10.0, 0.9)
+		FX.burst(e.get_parent(), e.center(), C_ICE, 16, 6.0, 0.12, 0.0, 0.35)
 
 
 ## A thin thread of `col` from one spot to another (siphon ticks to you, a Vampiric elite's heal to it).
@@ -421,6 +462,8 @@ func end() -> void:
 		(_dust[id] as CPUParticles3D).emitting = false
 	if _ice:
 		_ice.visible = false
+	if _block:
+		_block.visible = false
 
 
 func find_all() -> Array:

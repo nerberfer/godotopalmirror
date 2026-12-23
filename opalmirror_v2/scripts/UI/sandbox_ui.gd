@@ -457,12 +457,13 @@ func _build() -> void:
 		scroll.add_child(page)
 		_pages[tname] = page
 		var tb := _chip(tname, C_HEAD)
-		tb.custom_minimum_size = Vector2(70, 0)
+		tb.custom_minimum_size = Vector2(62, 0)          # six of them and the title in PANEL_SIZE
 		tb.toggled.connect(func(_on: bool): _show_tab(tname))
 		tabs.add_child(tb)
 		_tab_btns[tname] = tb
 	_build_weapon()
 	_build_effects()
+	_build_skills()
 	_build_enemies()
 	_build_player()
 	if _pages.has("World"):
@@ -486,7 +487,7 @@ func _build() -> void:
 	foot.add_child(_button("Close", close))
 
 
-const TABS := ["Items", "Effects", "Enemies", "Player", "World"]
+const TABS := ["Items", "Effects", "Skills", "Enemies", "Player", "World"]
 
 ## The tabs this menu shows: in a dev run (started from the main menu) the world
 ## generation tab is left out; it only rebuilds the sandbox.
@@ -834,6 +835,59 @@ func _build_effects() -> void:
 				"Status source" if role == "source" else "Amplifier"], col))
 			b.toggled.connect(func(on: bool): _set_effect("affix", id, on, v, text))
 			arow.add_child(b)
+			chips.append(b)
+
+
+## Every notable and keystone that does something of its own, switched on without learning it (Drayton, Dec 23 2026: to see
+## what each looks like). Its small bonuses, if it has any, come only with the real node.
+func _build_skills() -> void:
+	var r: VBoxContainer = _pages["Skills"]
+	var intro := _label("Skills without learning them. Class skills need that class. They stay on until cleared.", Game.FONT_SMALL, C_DIM)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(10, 0)
+	r.add_child(intro)
+	var chips: Array = []
+	var top := HBoxContainer.new()
+	r.add_child(top)
+	top.add_child(_button("Clear all skills", func():
+		Game.dev_perks.clear()
+		for c in chips:
+			(c as Button).set_pressed_no_signal(false)
+		Game.recalc()
+		_say("All test skills off.")))
+	var T: Script = Game.tree.get_script()
+	var groups: Array = []                         # [title, colour, skills]
+	for st: String in T.STATUS:
+		groups.append([T.REGION_NAMES[st], T.COLORS[st], T.STATUS[st].notables + T.STATUS[st].keys])
+	groups.append(["Fusions", T.COLORS.fusion, T.FUSIONS.values()])
+	for mv: String in T.MOVES:
+		groups.append([T.MOVES[mv].name, T.COLORS.move, T.MOVES[mv].notables + T.MOVES[mv].keys])
+	groups.append(["Encore", T.COLORS.encore, T.ENCORE_NOTABLES + [T.ENCORE_KEY]])
+	for cls: String in T.CLASSES:
+		groups.append([T.CLASSES[cls].name, T.COLORS["class"], T.CLASSES[cls].notables + T.CLASSES[cls].keys])
+	groups.append(["Wildcards", T.COLORS.wild, T.WILDCARDS])
+	for g: Array in groups:
+		r.add_child(_label(g[0], Game.FONT_BODY, g[1]))
+		var row := HFlowContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("h_separation", 2)
+		row.add_theme_constant_override("v_separation", 2)
+		r.add_child(row)
+		for sk: Array in g[2]:
+			if String(sk[1]) == "":
+				continue                           # a plain bonus
+			var id: String = T.perk_id(sk[0])
+			var b := _chip(sk[0], g[1])
+			b.set_pressed_no_signal(Game.dev_perks.has(id))
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\n%s" % [sk[0], sk[1]], g[1]))
+			b.toggled.connect(func(on: bool):
+				if on:
+					Game.dev_perks[id] = true
+				else:
+					Game.dev_perks.erase(id)
+				Game.recalc()
+				_say("%s %s." % [sk[0], "on" if on else "off"]))
+			row.add_child(b)
 			chips.append(b)
 
 

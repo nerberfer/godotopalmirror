@@ -319,10 +319,10 @@ static func _ward_shell(p: Player, col: Color) -> void:
 	tw.chain().tween_callback(m.queue_free)
 
 
-static func _beam(parent: Node, a: Vector3, b: Vector3, col: Color) -> void:
+static func _beam(parent: Node, a: Vector3, b: Vector3, col: Color, thick: float = 1.0) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.06, 1.0)
+	bm.size = Vector3(0.06 * thick, 0.06 * thick, 1.0)
 	mi.mesh = bm
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

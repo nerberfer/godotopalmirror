@@ -110,6 +110,8 @@ var _off: Offhand3D
 var _w3d_rect: TextureRect
 var _use3d := false
 var _trail: SwingTrail
+const SkillLooks := preload("res://scripts/Player/skill_looks.gd")
+var skills: SkillLooks             # skills that are ready or running, on your hands and what they hold
 var _trail_on := false
 var _blade_a := Vector2.ZERO       # blade edge, top and bottom, in weapon space
 var _blade_b := Vector2.ZERO
@@ -189,6 +191,9 @@ func _ready() -> void:
 	_w3d_rect.visible = false
 	add_child(_w3d_rect)
 	move_child(_w3d_rect, 0)          # under the swing trail, shield, staff and glove
+	skills = SkillLooks.new()
+	skills.view = self
+	add_child(skills)
 	rebuild()
 	rebuild_shield()
 	Game.stats_changed.connect(rebuild)
@@ -450,6 +455,7 @@ func _process(delta: float) -> void:
 	_process_flask(delta)
 	_update_3d()
 	_sample_trail(delta)
+	skills.step(delta, get_parent() as Player)
 
 
 ## The 3D model follows the 2D pose: same grip point, roll, size and wrist turn.
@@ -462,7 +468,7 @@ func _update_3d() -> void:
 		_w3d.size = Vector2i(real)
 	_w3d_rect.position = Vector2.ZERO
 	_w3d_rect.size = real / k
-	_w3d_rect.modulate = _weapon.modulate
+	_w3d_rect.modulate = _weapon.modulate * skills.fade()
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
 		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)

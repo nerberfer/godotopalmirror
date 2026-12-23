@@ -10,4 +10,5 @@
   - The swing trail and hit slash keep their own colours: they already mean timing, multiplier and Encore. Enemies are untouched.
   - The mace and spear take patches over the whole head (`ALL_OVER`), since neither has a long edge to follow; the others grow the look from the edge.
   - F1 > Effects > "Weapon look" steps each status 0 to 7 without spending points (`Game.dev_looks`, sandbox and dev runs only).
-  - Proposed next, not built: hands and screen for ready or running skills, Fusions, one-off moments.
+  - Skills that are ready or running show on your hands, weapon, shield and staff too: `items.md`, "Skill looks".
+  - Proposed next, not built: a look for each Fusion.

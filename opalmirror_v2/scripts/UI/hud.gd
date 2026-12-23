@@ -835,6 +835,12 @@ func beat_miss(d: float = 0.0, charge: bool = false) -> void:
 		_show_timing_hint(d, charge)
 
 
+## Steady Hands let a mistimed click pass.
+func beat_held() -> void:
+	if _arcs:
+		_arcs.held()
+
+
 ## A timed click (or a move on the beat) continued the string: the run of misses is over.
 func beat_ok() -> void:
 	_timing_misses = 0

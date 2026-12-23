@@ -2042,7 +2042,7 @@ func _update_staff(delta: float) -> void:
 					skill_fx.free_spell = false
 				else:
 					spell_charges -= 1
-				skill_fx.on_cast()
+				skill_fx.on_cast(ItemDB.spell_info(kind).color)
 				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
 					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
 				viewmodel.cast(ItemDB.spell_info(kind).color)
@@ -2275,8 +2275,10 @@ func _on_hook_enemy(e: Enemy) -> void:
 		skill_fx.give_stamina(0.5)
 	if Game.perk("meat_hook"):
 		e.mark_vulnerable(1.4, 4.0)
+		PlayerSkills.Moments.stick(e, viewmodel.hook_model(), global_position, 4.0)
 	if Game.perk("chain_gang"):
 		for o: Enemy in skill_fx.near(e.center(), 3.0, [e]):
+			PlayerSkills.Moments.chain(get_parent(), e, o, YANK_TIME)
 			o.yank(e, YANK_TIME)                  # in to the one you hooked, and along with it if it's yanked
 	match st.hgem:
 		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)

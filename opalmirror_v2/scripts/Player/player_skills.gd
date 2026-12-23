@@ -5,6 +5,7 @@ extends RefCounted
 ## never hold, never spend poise, and extra hits only count toward the string's score.
 ## No class_name on purpose (see skill_tree.gd).
 
+const Moments := preload("res://scripts/Visual/skill_moments.gd")
 const KINDLING := 0.2
 const KINDLE_TIME := 3.0
 const TOXIC_TEMPO := 0.02
@@ -89,10 +90,64 @@ var _rushes := [0, 0]            # [string, dash strikes landed in it] (Blade Ru
 var _wreck := {}                 # Wrecking Ball: {"ball": the pulled enemy, or null for you, "t", "hit"}
 var _rime := {}                  # enemy id -> cooldown left
 var _was_sliding := false
+var _ghost_t := 0.0              # Ghost Step: s left
+var blade_color := Color.WHITE   # Spellblade: the last spell's
+var _warm := false               # Hearthside: a fire is near
 
 
 func _init(owner: Player) -> void:
 	p = owner
+
+
+## What SkillLooks shows on your hands and what they hold: skill -> strength 0..1 (or a count).
+func showing() -> Dictionary:
+	var out := {}
+	if _live_t > 0.0:
+		out.current = clampf(_live_t * 2.0, 0.3, 1.0)
+	if _frenzy_t > 0.0:
+		out.frenzy = clampf(_frenzy_t, 0.0, 1.0)              # it draws back down your arm over the last second
+	if _warm:
+		out.hearth = 1.0
+	if _ghost_t > 0.0:
+		out.ghost = 1.0
+	if riptide:
+		out.riptide = 1.0
+	if _blade_t > 0.0 and Game.perk("spellblade"):
+		out.spellblade = clampf(_blade_t * 2.0, 0.3, 1.0)
+	if free_spell or finale:
+		out.charge = 1.0
+	if aegis:
+		out.aegis = 1.0
+	if Game.perk("grit") and p._sliding:
+		out.grit = 1.0
+	if Game.perk("bastion") and p._bastion_t > 0.0:
+		out.bastion = minf(p._bastion_t / 1.0, 1.0)
+	if Game.perk("iron_colossus"):
+		out.iron = 1.0
+	if Game.perk("full_strength") and p.health_component.health >= p.health_component.MaxHealth - 0.5:
+		out.polish = 1.0
+	if Game.perk("white_heat") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT:
+		out.white = 1.0
+	var string: int = p.melee.status_string()
+	if Game.perk("killer_instinct") and string != 0 and _crits[0] == string:
+		out.edge = minf(_crits[1] / 5.0, 1.0)
+	if Game.perk("lucky_seven"):
+		out.studs = _timed % LUCKY if _timed == 0 or _timed % LUCKY != 0 else LUCKY
+	if Game.perk("trophy_hunter") and Game.trophies > 0:
+		out.trophies = Game.trophies
+	if Game.perk("sky_dancer") and not p.is_on_floor() and _air_hits > 0:
+		out.air = 1.0
+		out.winds = mini(_air_hits, AIR_STEPS)
+	if Game.perk("blade_rush") and p.melee._ctx == "dash" and _rushes[0] == string and string != 0:
+		out.rushes = mini(_rushes[1], 4)
+	if p._phantom and p._dash_t > 0.0:
+		out.smear = 1.0
+	var fast := (p._momentum_mult() - 1.0) / Player.MOMENTUM_MAX
+	if Game.perk("swing_weight") and (p._hook_state == "zip" or p.melee._ctx == "grapple" and p.melee.phase != ""):
+		fast = maxf(fast, clampf(maxf(p.velocity.length(), p.melee.grapple_speed) / 25.0, 0.0, 1.0))
+	if fast > 0.15:
+		out.lines = fast
+	return out
 
 
 # ---------------- every frame ----------------
@@ -102,9 +157,11 @@ func tick(delta: float) -> void:
 	if sliding and not _was_sliding and Game.perk("ash_walker"):
 		p.legend.start_trail("fire", 4.0, 2.0, 2.0, float(Game.stats.tree_power), true)
 	_was_sliding = sliding
+	_heels(sliding and (Game.perk("ground_skimmer") or Game.perk("perpetual_motion")))
 	_frenzy_t -= delta
 	_blade_t -= delta
 	_live_t -= delta
+	_ghost_t -= delta
 	_stomp_cd -= delta
 	_air_strike_ago += delta
 	if marked != null and (not is_instance_valid(marked) or marked.is_dead or not Game.perk("marked_prey")):
@@ -125,6 +182,34 @@ func tick(delta: float) -> void:
 			if e.status.chilled() and not _rime.has(e.get_instance_id()):
 				_rime[e.get_instance_id()] = RIME_CD
 				e.apply_chill(0.3, 2.0)
+
+
+## Ground Skimmer, Perpetual Motion: sparks off your heels while you slide.
+var _spray: CPUParticles3D
+func _heels(on: bool) -> void:
+	if _spray == null:
+		if not on:
+			return
+		_spray = CPUParticles3D.new()
+		FX.shape(_spray, FX.STREAK, 0.09)
+		_spray.local_coords = false
+		_spray.amount = 34
+		_spray.lifetime = 0.35
+		_spray.color = Color(1.3, 0.92, 0.45)
+		_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_spray.emission_box_extents = Vector3(0.35, 0.02, 0.12)
+		_spray.spread = 28.0
+		_spray.initial_velocity_min = 3.0
+		_spray.initial_velocity_max = 6.5
+		_spray.gravity = Vector3(0, -9, 0)
+		p.add_child(_spray)
+	_spray.emitting = on
+	var v := Vector3(p.velocity.x, 0.0, p.velocity.z)
+	if on and v.length() > 0.5:
+		var dir := v.normalized()
+		_spray.global_position = p.global_position + Vector3.DOWN * (Player.FEET - 0.06) + dir * 1.1
+		_spray.global_basis = Basis.IDENTITY
+		_spray.direction = dir * 0.9 + Vector3.UP * 0.55          # thrown ahead of your feet, where you can see them
 
 
 ## A dash on the beat, by what it passes: Blitz cuts it, Live Current shocks it.
@@ -219,6 +304,7 @@ func on_land() -> void:
 	if _jumped and not p._meteor and Game.perk("earthshaker"):
 		var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)
 		FX.dust_ring(p.get_parent(), feet, QUAKE_R)
+		Moments.crack(p.get_parent(), feet, QUAKE_R)
 		Sfx.play_at("land_heavy", feet, -4.0)
 		p.add_shake(0.25)
 		for e: Enemy in near(p.global_position, QUAKE_R):
@@ -230,6 +316,7 @@ func on_land() -> void:
 func on_dodge(kind: String) -> void:
 	if kind == "dash" and Game.perk("ghost_step"):
 		p.health_component.grant_invuln(GHOST)
+		_ghost_t = GHOST
 
 
 ## What you take of an attack: Grit, Cold Blooded.
@@ -249,11 +336,23 @@ func taken_mult(attack: Attack) -> float:
 
 ## Hearthside: stamina comes back faster near a fire.
 func stamina_mult() -> float:
+	_warm = false
 	if Game.perk("hearthside"):
 		for e: Enemy in near(p.global_position, HEARTH_R):
 			if e.status.burning():
+				_warm = true
+				_embers(e)
 				return 1.2
 	return 1.0
+
+
+## Hearthside: embers drift from the fire to your hands.
+var _ember_at := 0
+func _embers(e: Enemy) -> void:
+	if Time.get_ticks_msec() < _ember_at:
+		return
+	_ember_at = Time.get_ticks_msec() + 350
+	EnemyLooks.drain(p.get_parent(), e.center(), p.global_position + p.fwd_point(0.5) + Vector3.DOWN * 0.2, Color(1.3, 0.62, 0.2), 4)
 
 
 ## Living enemies within `r` of a point, body to body, except those in `skip`.
@@ -339,7 +438,7 @@ func bursting_heart() -> void:
 
 ## Retribution: a perfect block hands `raw` damage back.
 func retribution(e: Enemy, raw: float) -> void:
-	Spells._beam(p.get_parent(), p.global_position + p.fwd_point(0.8), e.center(), Color(0.7, 0.95, 1.0))
+	Moments.shockwave(p.get_parent(), p.global_position + p.fwd_point(0.8), e.center())
 	p.melee._side_hit(e, raw * REVENGE)
 
 
@@ -385,16 +484,26 @@ func step_mult(m: MeleeCombo) -> float:
 	return k
 
 
-## Damage for this step against this enemy.
+## Where a blow meets this enemy: its near side, about chest height.
+func _cut_at(e: Enemy) -> Vector3:
+	var to: Vector3 = p.camera.global_position - e.center()
+	to.y = 0.0
+	return e.center() + to.normalized() * e.body_radius * 0.8
+
+
+## Damage for this step against this enemy (asked once for each it lands on; the finisher skills show here).
 func target_mult(m: MeleeCombo, e: Enemy) -> float:
 	var k := 1.0
 	if m._finisher:
 		if e.status.burning() and Game.perk("flashpoint"):
 			k *= 1.2
+			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.FIRE)
 		if e.status.frozen() and Game.perk("brittle_bones"):
 			k *= 1.3
+			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.ICE)
 		if e.exposed_here() and Game.perk("executioner"):
 			k *= 1.5
+			Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
 	if m._step_grade == 2 and e.exposed_here() and Game.perk("read_the_gap"):
@@ -425,6 +534,7 @@ func on_step_hit(m: MeleeCombo, e: Enemy) -> void:
 		e.status.rupture()
 	if m._ctx == "slide" and Game.perk("undertow"):
 		e.yank(p, TUG_TIME)
+		Moments.drag(p.get_parent(), e.floor_point(), p.global_position + Vector3.DOWN * Player.FEET)
 
 
 ## Once per step that landed: `landed` the enemies the blade hit, `dmg` the first one's hit, `exposed` if one of them was.
@@ -478,6 +588,7 @@ func on_step(m: MeleeCombo, landed: Array, dmg: float, exposed: bool) -> void:
 					m._side_hit(o, dmg * SHEAR)
 			if m._finisher and Game.perk("skyfall"):
 				FX.dust_ring(parent, tgt.floor_point() + Vector3.UP * 0.05, SKYFALL_R)
+				Moments.crack(parent, tgt.floor_point(), SKYFALL_R)
 				Sfx.play_at("land_heavy", at, 0.0)
 				p.add_shake(0.4)
 				for o: Enemy in near(at, SKYFALL_R, landed):
@@ -509,6 +620,7 @@ func _pierce(m: MeleeCombo, landed: Array, dmg: float) -> void:
 ## Afterimage: the same strike once more, a moment later.
 func _afterimage(m: MeleeCombo, landed: Array, dmg: float) -> void:
 	var from := landed.duplicate()
+	p.viewmodel.skills.echo(AFTERIMAGE_T)
 	p.get_tree().create_timer(AFTERIMAGE_T, false).timeout.connect(func():
 		if not is_instance_valid(p) or not p.alive:
 			return
@@ -522,6 +634,7 @@ func _afterimage(m: MeleeCombo, landed: Array, dmg: float) -> void:
 ## Sweeping Slide: everything in reach within 60 degrees either side.
 func _sweep(m: MeleeCombo, landed: Array, dmg: float) -> void:
 	var fwd := p._look_flat()
+	Moments.sweep(p.get_parent(), p.global_position + Vector3.DOWN * Player.FEET, fwd, float(Game.stats.reach), SWEEP_DEG)
 	for o: Enemy in near(p.global_position, float(Game.stats.reach), landed):
 		var to := o.center() - p.global_position
 		to.y = 0.0
@@ -541,6 +654,12 @@ func on_encore(m: MeleeCombo) -> void:
 	var blood := Game.perk("sanguine_encore")
 	if not fire and not blood:
 		return
+	var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)
+	Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.FIRE if fire else Moments.BLOOD)
+	if fire and blood:
+		p.get_tree().create_timer(0.1, false).timeout.connect(func():
+			if is_instance_valid(p):
+				Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.BLOOD))
 	for e: Enemy in near(p.global_position, ENCORE_R):
 		if walled(p.global_position, e.center()):
 			continue
@@ -582,14 +701,16 @@ func steady(m: MeleeCombo) -> bool:
 	if not Game.perk("steady_hands") or _steady_in == m._string_serial or not m._can_chain():
 		return false
 	_steady_in = m._string_serial
+	p.get_tree().call_group("HUD", "beat_held")
 	return true
 
 
 # ---------------- spells ----------------
 
 ## A spell went off.
-func on_cast() -> void:
+func on_cast(col: Color = Color.WHITE) -> void:
 	finale = false
+	blade_color = col
 	_blade_t = BLADE_T
 
 

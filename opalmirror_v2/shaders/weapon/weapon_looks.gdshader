@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
 
 uniform float burn = 0.0;
+uniform float white = 0.0;          // White Heat: its flames burn white
 uniform float poison = 0.0;
 uniform float chill = 0.0;
 uniform float blood = 0.0;
@@ -114,20 +115,20 @@ void fragment() {
 		if (coat) {
 			float h = n + 0.30 * burn - (haft ? 0.38 : 0.16) - smoothstep(0.0, 0.09, d) * mix(0.42, 0.32, burn);
 			if (h > 0.62) {
-				lay(c, a, vec3(1.0, 0.86, 0.42), 0.95);
+				lay(c, a, mix(vec3(1.0, 0.86, 0.42), vec3(1.0), white), 0.95);
 			} else if (h > 0.50) {
-				lay(c, a, vec3(1.0, 0.45, 0.10), 0.88);
+				lay(c, a, mix(vec3(1.0, 0.45, 0.10), vec3(0.88, 0.93, 1.0), white), 0.88);
 			} else if (h > 0.42) {
-				lay(c, a, vec3(0.50, 0.10, 0.03), 0.7);
+				lay(c, a, mix(vec3(0.50, 0.10, 0.03), vec3(0.45, 0.58, 0.85), white), 0.7);
 			}
 		} else if (rise > 0.0) {
 			float h = n - layer * 0.036 / (0.45 + 0.45 * burn) - 0.28 * (1.0 - burn) - smoothstep(0.02, 0.12, d) * 0.22;
 			if (h > 0.50) {
-				lay(c, a, vec3(1.0, 0.82, 0.36), 0.85);
+				lay(c, a, mix(vec3(1.0, 0.82, 0.36), vec3(1.0), white), 0.85);
 			} else if (h > 0.41) {
-				lay(c, a, vec3(1.0, 0.42, 0.08), 0.75);
+				lay(c, a, mix(vec3(1.0, 0.42, 0.08), vec3(0.85, 0.92, 1.0), white), 0.75);
 			} else if (h > 0.37) {
-				lay(c, a, vec3(0.6, 0.12, 0.03), 0.45);
+				lay(c, a, mix(vec3(0.6, 0.12, 0.03), vec3(0.45, 0.58, 0.85), white), 0.45);
 			}
 		}
 	}

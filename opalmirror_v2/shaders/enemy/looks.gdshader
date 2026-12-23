@@ -25,12 +25,15 @@ uniform float vampiric = 0.0;
 uniform float frenzied = 0.0;
 
 uniform float burn = 0.0;
+uniform float white = 0.0;         // White Heat: it burns white
 uniform float poison = 0.0;
 uniform float poison_reach = 0.0;
+uniform float poison_over = 0.0;   // Bottomless: past full stacks it covers more and more
 uniform float chill = 0.0;
 uniform float chill_reach = 0.0;
 uniform float frozen = 0.0;
 uniform float shock = 0.0;
+uniform float stored = 0.0;        // Capacitor: what it has stored, brighter and over more of it
 uniform float siphon = 0.0;
 uniform vec3 siphon_color = vec3(1.0, 0.37, 0.77);   // EnemyStatus.C_SIPHON
 
@@ -166,8 +169,9 @@ void fragment() {
 	// ---- what you did to it
 	if (poison > 0.01) {
 		float drip = vn(vec3(p.x * 12.0, 0.0, p.z * 12.0));
-		float line = 1.0 - (0.18 + 0.82 * poison_reach) * max(drip - 0.40, 0.0) * 1.9;
-		if (drip > 0.40 && y > line) {
+		float bare = 0.40 - 0.30 * poison_over;
+		float line = 1.0 - (0.18 + 0.82 * poison_reach) * max(drip - bare, 0.0) * (1.9 + 0.9 * poison_over);
+		if (drip > bare && y > line) {
 			float s = vn(p * vec3(12.0, 5.0, 12.0) + vec3(0.0, TIME * 0.8, 0.0));
 			bool lip = y - line < 0.03;
 			lay(al, em, a, lip ? vec3(0.50, 0.82, 0.22) : mix(vec3(0.16, 0.36, 0.08), vec3(0.42, 0.70, 0.16), s), 0.35, (lip ? 0.88 : 0.74) * poison);
@@ -177,11 +181,11 @@ void fragment() {
 		float n = vn(p * vec3(8.0, 3.4, 8.0) - vec3(0.0, TIME * 2.6, 0.0)) * 0.65 + vn(p * vec3(17.0, 8.0, 17.0) - vec3(0.0, TIME * 4.5, 0.0)) * 0.35;
 		float v = n - y * mix(0.62, 0.22, burn) - (1.0 - min(burn * 4.0, 1.0)) * 0.3;
 		if (v > 0.585) {
-			lay(al, em, a, vec3(1.25, 0.85, 0.28), 1.0, 0.85);
+			lay(al, em, a, mix(vec3(1.25, 0.85, 0.28), vec3(1.25), white), 1.0, 0.85);
 		} else if (v > 0.515) {
-			lay(al, em, a, vec3(1.05, 0.38, 0.07), 1.0, 0.75);
+			lay(al, em, a, mix(vec3(1.05, 0.38, 0.07), vec3(0.80, 0.90, 1.10), white), 1.0, 0.75);
 		} else if (v > 0.45) {
-			lay(al, em, a, vec3(0.50, 0.10, 0.03), 0.9, 0.5);
+			lay(al, em, a, mix(vec3(0.50, 0.10, 0.03), vec3(0.35, 0.48, 0.80), white), 0.9, 0.5);
 		}
 	}
 	if (chill > 0.01) {
@@ -209,10 +213,10 @@ void fragment() {
 		float tick = floor(TIME * 10.0);
 		vec3 q = p * 3.6 + vec3(0.0, tick * 0.37, tick * 0.61);
 		float r = abs(vn(q) - 0.5) + abs(vn(q * 2.1 + 9.0) - 0.5) * 0.4;
-		if (vn(p * 2.2 + tick * 1.7) > 0.5) {
-			if (r < 0.030 * far) {
+		if (vn(p * 2.2 + tick * 1.7) > 0.5 - 0.35 * stored) {
+			if (r < (0.030 + 0.045 * stored) * far) {
 				lay(al, em, a, vec3(1.3, 1.25, 0.85), 1.0, 0.95 * shock);
-			} else if (r < 0.06 * far) {
+			} else if (r < (0.06 + 0.08 * stored) * far) {
 				lay(al, em, a, vec3(0.95, 0.72, 0.2), 1.0, 0.5 * shock);
 			}
 		}
