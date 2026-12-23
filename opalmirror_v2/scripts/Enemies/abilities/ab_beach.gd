@@ -75,6 +75,13 @@ func process(delta: float):
 				_boss().come_after(true)
 
 
+## `more` s longer: a counter landed.
+func extend(more: float) -> void:
+	lie_time += more
+	if _down:
+		enemy.expose(lie_time - (_t - LANDS if phase == Phase.OUT else _t + OUT - LANDS), true)
+
+
 func _land() -> void:
 	_down = true
 	enemy.expose(lie_time, true)

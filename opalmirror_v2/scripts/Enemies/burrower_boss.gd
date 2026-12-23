@@ -10,7 +10,7 @@ class_name BurrowerBoss
 ##   ABOVE    a sequence of attacks: Sand Wave (jump), Scythe (slide under, or jump the low one), Bite (dash or slide).
 ##   HUNT     then it goes under and leaps out from beneath you again and again (AbHunt), leaving quicksand where it
 ##            came out. Only a dash gets you off a leap. After the last it overreaches and comes down on its back
-##            (AbBeach): Exposed for LIE_MARK s for each dodge since the last time (the marks under its bar, NOTCHES at
+##            (AbBeach): Exposed for LIE_MARK s for each dodge since the last time and each counter landed after one (the marks under its bar, NOTCHES at
 ##            most; being hit takes none away), and the marks run down as it lies there. No dodge at all: it doesn't fall.
 ## Get off the last leap and the next round is longer: more waves to a slam, a scythe that swings back low, more leaps.
 ## Let it hit you and the round stays as it was.
@@ -27,15 +27,16 @@ const SCYTHES := [["both", "low", "high"], ["both", "both", "triple"], ["triple"
 const WAVES := [2, 2, 3]
 const LEAPS := [4, 5, 6]
 const LEAP_GAP := [1.25, 1.2, 1.15]
-const NOTCHES := 8
-const RAISE := 0.08              # m its body stands higher for each mark
+const NOTCHES := 10
+const RAISE := 0.065              # m its body stands higher for each mark
 const LIE_MARK := 1.0            # s on its back for each mark
 const MARK := Color(0.94, 0.78, 0.5)
 
 var enemy: Enemy
 var round_n := 0
 var clean := false               # you got off the last leap
-var notch := 0                   # marks: dodges since it was last on its back
+var notch := 0                   # marks: dodges, and the counters after them, since it was last on its back
+var _owed := false               # a dodge whose counter hasn't landed yet
 var _heard: Player              # whose dodges are counted
 var _stuck := 0.0
 var _skel: Skeleton3D
@@ -47,6 +48,7 @@ func _ready() -> void:
 	enemy.boss_mark_color = MARK
 	enemy.boss_marks.resize(NOTCHES)
 	enemy.boss_marks.fill(0.0)
+	enemy.countered.connect(_on_countered)
 	_set_round.call_deferred(0)
 
 
@@ -58,6 +60,7 @@ func next_round() -> void:
 func _set_round(n: int) -> void:
 	round_n = n
 	notch = 0
+	_owed = false
 	_marks()
 	var i := mini(n, SEQUENCES.size() - 1)
 	enemy.sequences = SEQUENCES[i]
@@ -111,15 +114,34 @@ func body_points() -> PackedVector3Array:
 ## You dodged one of its attacks: a mark more, a second more on its back. It never stops an attack or staggers it, so
 ## it is the same every time.
 func _on_dodged(_kind: String) -> void:
-	var st := enemy.state_machine.current_state
-	if enemy.is_dead or notch >= NOTCHES or st is AbBeach or st is EnemyWander:
+	if enemy.is_dead or enemy.state_machine.current_state is AbBeach or enemy.state_machine.current_state is EnemyWander:
 		return
+	_owed = true
+	_mark()
+
+
+## The counter after a dodge landed: one more, once a dodge however many passes the strike has. The last leap's counter often
+## lands as it goes over, so it still counts then.
+func _on_countered() -> void:
+	if not _owed or enemy.is_dead:
+		return
+	_owed = false
+	var beach := enemy.state_machine.current_state as AbBeach
+	if (beach == null or beach.phase != AbBeach.Phase.DIVE) and _mark() and beach:
+		beach.extend(LIE_MARK)
+
+
+func _mark() -> bool:
+	if notch >= NOTCHES:
+		return false
 	notch += 1
-	_marks()
+	if not enemy.state_machine.current_state is AbBeach:
+		_marks()
 	var full := notch == NOTCHES
 	var at := enemy.floor_point()
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.3, SandWave.DUST, 24 if full else 10, 4.0, 0.18, -10.0, 0.7)
-	Sfx.play_at("elder_hauled" if full else "burrow", at + Vector3.UP, -1.0 if full else -5.0, 1.0 if full else 0.9 + 0.06 * notch)
+	Sfx.play_at("elder_hauled" if full else "burrow", at + Vector3.UP, -1.0 if full else -5.0, 1.0 if full else 0.9 + 0.05 * notch)
+	return true
 
 
 ## s it lies on its back this time.

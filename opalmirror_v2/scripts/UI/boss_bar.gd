@@ -95,8 +95,8 @@ func _draw_marks(y: int) -> void:
 	if boss == null or not is_instance_valid(boss) or boss.boss_marks.is_empty():
 		return
 	var n := boss.boss_marks.size()
-	var pw := 13 if boss.boss_mark_eyes else 22
 	var gap := 5 if boss.boss_mark_eyes else 3
+	var pw := 13 if boss.boss_mark_eyes else mini(22, (W - (n - 1) * gap) / n)      # (many bars: narrower, to stay under the health)
 	var x0 := floorf((W - (n * pw + (n - 1) * gap)) * 0.5)
 	for i in n:
 		var x := x0 + i * (pw + gap)
