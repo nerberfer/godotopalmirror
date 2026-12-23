@@ -40,7 +40,8 @@ void fragment() {
 	if (d > r - 1.2) { c = INK; }
 	else if (d > r - 6.0) {
 		vec3 lit = mix(vec3(0.41, 0.745, 0.91), vec3(1.0, 0.85, 0.4), gold);
-		c = turn(v) < xp ? lit * (1.0 + 0.18 * (-v.x - v.y) / (d * 1.5)) : vec3(0.133, 0.11, 0.157);
+		// from the level gem at the bottom, clockwise, back to it (0.035: the part of the ring behind the gem)
+		c = turn(-v) < mix(0.035, 0.965, xp) ? lit * (1.0 + 0.18 * (-v.x - v.y) / (d * 1.5)) : vec3(0.133, 0.11, 0.157);
 	} else if (d > r - 10.5) {
 		float l = (-v.x - v.y) / (d * 1.5);
 		vec3 hi = vec3(0.925, 0.769, 0.471), mid = vec3(0.627, 0.439, 0.227), lo = vec3(0.306, 0.196, 0.118);
