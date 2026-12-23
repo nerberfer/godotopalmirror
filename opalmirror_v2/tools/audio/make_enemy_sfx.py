@@ -1277,6 +1277,11 @@ def elder_rumble(length: float = 0.55) -> np.ndarray:
             + 7 * _band(rng.standard_normal(t.size), 0.05 + 0.1 * u, 0.006)) * knock * (0.25 + 0.75 * u ** 1.3) * _edges(t, length, 0.02, 0.012)
 
 
+def burrower_rumble() -> np.ndarray:
+    """The Dune Burrower's: the boss's rumble, a touch longer (AbBurrow.RUMBLE)."""
+    return elder_rumble(0.75)
+
+
 def elder_leap(length: float = 1.1) -> np.ndarray:
     """Out of the floor: the burst, a roar that goes over your head, and in again at 0.5 s."""
     t = np.arange(int(SR * length)) / SR
@@ -1298,7 +1303,7 @@ def elder_death(length: float = 2.4) -> np.ndarray:
 
 
 ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_hauled", "elder_beach", "elder_dive", "elder_rumble",
-         "elder_leap", "elder_death")
+         "elder_leap", "elder_death", "burrower_rumble")
 
 
 if __name__ == "__main__":
