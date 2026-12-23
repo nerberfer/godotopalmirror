@@ -2,7 +2,8 @@ extends StaticBody3D
 class_name PitGate
 ## A portcullis across one of the boss pit's doorways (RuinBuilder.pit_gates). It is down until every
 ## other enemy on the floor is dead (Dungeon._check_pit), then grinds up into the lintel, leaving its
-## spikes showing. Walk up to it while it's shut and it says how many are left.
+## spikes showing. Once you're in and the boss fights, it slams down behind you until the boss is dead
+## (Dungeon._watch_pit). Walk up to it while it's shut and it says what holds it.
 
 const W := RuinGraph.DOOR_W
 const H := 4.0                # the doorway's height (RuinBuilder.DOOR_H)
@@ -11,6 +12,7 @@ const BARS := 8
 const STRAPS := [0.7, 1.7, 2.7, 3.7]
 const UP := 3.6               # how far it rises
 const RISE_TIME := 2.4
+const DROP_TIME := 0.4        # how fast it slams down for the fight
 const CLEAR := 2.5            # risen this far, you can walk under it (you stand 2.3 m)
 
 var left := Callable()        # how many enemies still hold it shut
@@ -23,6 +25,8 @@ var _spikes: Array[MeshInstance3D] = []
 var _straps: Array[MeshInstance3D] = []
 var _shape: CollisionShape3D
 var _opening := false
+var _fight := false           # down for the boss fight, not for the rest of the floor
+var _tw: Tween
 var _near := false
 
 
@@ -58,8 +62,8 @@ func setup(at: Vector3, out: Vector3, open_now: bool) -> void:
 		_opening = true
 		_shape.disabled = true
 		up = UP
-		return
-	_pose()
+	else:
+		_pose()
 	var area := Area3D.new()
 	area.collision_layer = 0
 	area.collision_mask = 2
@@ -87,7 +91,7 @@ func _part(mesh: Mesh, at: Vector3) -> MeshInstance3D:
 ## out of the wall above.
 func _pose() -> void:
 	var foot := up + 0.2
-	if up >= CLEAR and not _shape.disabled:
+	if _opening and up >= CLEAR and not _shape.disabled:
 		_shape.set_deferred("disabled", true)
 	for mi in _bars:
 		mi.scale.y = maxf(H - foot, 0.01)
@@ -105,14 +109,51 @@ func open() -> void:
 	_opening = true
 	if _near:
 		get_tree().call_group("HUD", "set_prompt", "")
-	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var tw := _tween()
 	tw.tween_property(self, "up", 0.25, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)      # it jerks free...
 	tw.tween_property(self, "up", UP, RISE_TIME - 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)   # ... and grinds up
 
 
+## The boss fights and you're inside: down it comes, solid from the first moment (nobody stands under it:
+## Dungeon._in_pit).
+func slam() -> void:
+	if not _opening:
+		return
+	_opening = false
+	_fight = true
+	_shape.set_deferred("disabled", false)
+	var tw := _tween()
+	tw.tween_property(self, "up", 0.0, DROP_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(_landed)
+	if _near:
+		_say()
+
+
+func _landed() -> void:
+	var side := global_basis.x * W * 0.3
+	for k: float in [-1.0, 0.0, 1.0]:
+		FX.puffs(get_parent(), global_position + side * k + Vector3.UP * 0.15, Color(0.62, 0.52, 0.42), 8, 1.8, 0.24)
+
+
+func _tween() -> Tween:
+	if _tw:
+		_tw.kill()
+	_tw = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	return _tw
+
+
 func _on_near(body: Node3D, inside: bool) -> void:
-	if not (body is Player) or _opening:
+	if not (body is Player):
 		return
 	_near = inside
+	if _opening:
+		return
+	if inside:
+		_say()
+	else:
+		get_tree().call_group("HUD", "set_prompt", "")
+
+
+func _say() -> void:
 	var n: int = left.call() if left.is_valid() else 0
-	get_tree().call_group("HUD", "set_prompt", ("The pit is sealed: slay %d more" % n) if inside else "")
+	get_tree().call_group("HUD", "set_prompt", "Sealed until the boss is slain" if _fight else "The pit is sealed: slay %d more" % n)

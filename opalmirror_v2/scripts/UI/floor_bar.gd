@@ -24,7 +24,7 @@ var floor_text := "F1"
 var left := 0              # enemies still alive: the mirror appears when none are left
 var cleared := false       # the floor is cleared
 var awake := false         # ... and its chest opened, so the mirror is awake
-var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", or ""
+var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", "shut" (the boss fight), or ""
 var sandbox := false
 var island := false        # beyond the last mirror: only the boss, no clock
 var t := 0.0
@@ -98,8 +98,8 @@ func _segments() -> Array:
 	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
 	if cleared or tier != "":
 		segs.append(["mirror", "awake" if awake else "open the chest", C_ACCENT, "cleared", C_DIM])
-	elif pit == "open":
-		segs.append(["mirror", "boss left", C_TEXT, "pit open", C_ACCENT])
+	elif pit == "open" or pit == "shut":
+		segs.append(["mirror", "boss left", C_TEXT, "pit open" if pit == "open" else "", C_ACCENT])
 	else:
 		segs.append(["mirror", "%d left" % left, C_TEXT, "pit sealed" if pit == "sealed" else "", C_DIM])
 	var tc: Color = TIER[current_tier()]
