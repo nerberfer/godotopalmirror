@@ -283,7 +283,7 @@ func _room_sheets(s: Dictionary) -> MeshInstance3D:
 		return null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var y0 := float(s.center.y) - float(s.get("moat", 0.0))        # (an island's fog lies in its moat)
+	var y0 := float(s.center.y)
 	for k in LAYERS:
 		var t := pow(float(k) / float(LAYERS - 1), 1.6)
 		var y := y0 + 0.05 + (HEIGHT - 0.05) * t
@@ -367,13 +367,14 @@ func _build_mask(b: RuinBuilder, g: RuinGraph) -> Array:
 	bg.size = Vector2(MASK_PX, MASK_PX)
 	vp.add_child(bg)
 	for s in g.spaces:
-		var pg := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for p: Vector2 in s.poly:
-			pts.append((p - lo) * k)
-		pg.polygon = pts
-		pg.color = Color(1, 0, 0)
-		vp.add_child(pg)
+		for floor_: PackedVector2Array in s.get("floors", [s.poly]):       # (none over an island's abyss)
+			var pg := Polygon2D.new()
+			var pts := PackedVector2Array()
+			for p: Vector2 in floor_:
+				pts.append((p - lo) * k)
+			pg.polygon = pts
+			pg.color = Color(1, 0, 0)
+			vp.add_child(pg)
 	for l in g.links:
 		if not l.has("path"):
 			continue

@@ -101,6 +101,8 @@ func _check() -> void:
 		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
+			if sp.has("bridged") and not d in sp.bridged:
+				continue                                 # (an island: over the abyss)
 			var path := NavigationServer3D.map_get_path(map, from, to, true)
 			if path.is_empty() or path[-1].distance_to(to) > 1.5:
 				_bad += 1

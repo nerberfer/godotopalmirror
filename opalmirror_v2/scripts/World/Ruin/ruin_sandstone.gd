@@ -5,7 +5,7 @@ class_name RuinSandstone
 ## "Sandstone's own rooms"). Static: every function works on the RuinBuilder that is building the floor.
 ##   dune_bowl      slide down any side into the fight; the sand draws you to the middle, platforms hang over it
 ##   fallen_arches  slide under a fallen arch to reach the middle
-##   island         dash the dry moat to reach the fight, and again to leave
+##   island         dash the abyss to reach the fight; a bridge leads on from it
 ##   crossing       up a stair, dash the gap in the bridge over the fight, slide down, back through under it
 
 const RISE := 3.0                # one level: 15 steps, or a 6.4 m slope at 25 degrees
@@ -24,6 +24,7 @@ const EMBLEMS := ["queen", "eye", "mirror", "worm"]
 const SIGN_ROOMS: Array[String] = []      # the rooms with signs on their walls: none "for now" (Drayton, Dec 22 2026)
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
+const ABYSS := 28.0              # how far the stone round its abyss goes down (as a chasm hall's)
 ## A fallen arch is the top of the kit's great arch, turned about the underside of its crown, so the way through
 ## stays CROWN metres high however it lies.
 const ARCH_SPRING := 4.01        # the kit arch: springing to the underside of its crown
@@ -322,16 +323,17 @@ static func _fallen_arches(b: RuinBuilder, s: Dictionary) -> void:
 
 static func _island(b: RuinBuilder, s: Dictionary) -> void:
 	var c: Vector3 = s.center
-	var low: float = c.y - float(s.moat)
+	var low: float = c.y - RISE                    # (laid stones this far down, plain wall below)
+	var deep: float = c.y - ABYSS
 	var poly: PackedVector2Array = s.poly
-	b._floor_poly(poly, low)
-	_shell(b, s, 0.0, 6.0, 4.5, low - c.y)
+	_shell(b, s, 0.0, 6.0, 4.5, -ABYSS)
 	var isle := PackedVector2Array()               # round, a little uneven
 	var lean := b._wear.randf() * TAU
 	for k in 26:
 		var a := TAU * k / 26.0
 		isle.append(_xz(c) + Vector2.from_angle(a) * (ISLAND + 0.22 * sin(a * 2.0 + lean) + 0.12 * sin(a * 5.0 - lean)))
-	_block(b, isle, low, c.y)
+	s["floors"] = [isle]                           # (where its fog lies: not over the abyss)
+	_block(b, isle, deep, c.y)
 	_dress(b, isle, low, c.y)
 	for ring: Vector2 in [Vector2(2.2, 0.8), Vector2(4.6, 0.7)]:       # worn paving let into its top
 		var many := roundi(TAU * ring.x / 1.05)
@@ -342,8 +344,8 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 			var o := Vector3(cos(a), 0, sin(a))
 			var turn := Basis(o.cross(Vector3.UP), Vector3.UP, -o) * Basis(Vector3.UP, b._wear.randf_range(-0.05, 0.05))
 			RuinBlocks.block(b._s("block"), Transform3D(turn, c + o * ring.x + Vector3.DOWN * b._wear.randf_range(0.05, 0.09)), Vector3(TAU * ring.x / many - 0.05, 0.2, ring.y))
-	var stairs: Array = []                         # points along the ledges' stairs so far
 	var taken: Array = []                          # directions already used round the room
+	var ledges: Array = []                         # [its doorway, the outline], one for doorways side by side
 	for d in s.doors:
 		var n: Vector3 = d.normal
 		var t := n.cross(Vector3.UP)
@@ -352,51 +354,24 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 		for k in 11:
 			var a := PI * k / 10.0
 			ledge.append(_xz(d.pos + t * 4.3 * signf(cos(a)) * pow(absf(cos(a)), 0.75) - n * LEDGE * pow(sin(a), 0.6)))
-		# a stair out of the moat along the ledge's front, where its foot has the most room (2.6 m wide: enemies
-		# can't find their way up a 2 m one)
-		var front: Vector3 = d.pos - n * (LEDGE + 1.3)
-		var top := front
-		var down := t
-		var best := -INF
-		for sd: float in [-1.0, 1.0]:
-			for off: float in [2.6, 1.6, 0.6, -0.4]:
-				var room_left := off * 0.3                              # (further aside keeps the dash across clear)
-				var worst := INF
-				for q in [front + t * sd * off, front + t * sd * (off + 1.0 + FLIGHT * 0.6), front + t * sd * (off + 1.0 + FLIGHT + 1.2)]:
-					worst = minf(worst, _wall_dist(poly, q))
-					for v: Vector3 in stairs:
-						worst = minf(worst, Vector3(q).distance_to(v) - 2.8)
-					for other in s.doors:
-						if other != d:
-							worst = minf(worst, Vector3(q).distance_to(other.pos - other.normal * 1.5) - 3.5)
-				if minf(worst, 3.0) + room_left > best:
-					best = minf(worst, 3.0) + room_left
-					top = front + t * sd * off
-					down = t * sd
 		b.nospawn.append([_xz(d.pos - n * 2.5), 5.0])
-		if s.doors.any(func(o): return o != d and s.doors.find(o) < s.doors.find(d) and d.pos.distance_to(o.pos) < 7.6):
-			_ledge(b, poly, ledge, low, c.y)
-			continue                                # (one ledge with the doorway beside it: its stair does for both)
-		var head := PackedVector2Array([_xz(top - t - n * 1.3), _xz(top + t - n * 1.3), _xz(top + t + n * 2.8), _xz(top - t + n * 2.8)])
-		var joined := Geometry2D.merge_polygons(ledge, head)
-		_ledge(b, poly, joined[0] if joined.size() == 1 else ledge, low, c.y)
-		_stair(b, Vector3(top.x, low, top.z) + down, down, 2.6)
-		for k in 5:
-			b._claim(top + down * k * 1.7, 1.6)
-			stairs.append(top + down * k * 1.7)
-		for run: float in [1.0, 4.0, 7.5]:
-			var q := top + down * run - c
-			taken.append(atan2(q.z, q.x))
-	# two stairs up onto the island, and stones to hop between, each well clear of what's there already
-	for k in 2:
-		var a := _free_angle(b, taken)
-		taken.append(a)
-		var o := Vector3(cos(a), 0, sin(a))
-		var edge := _reach(isle, _xz(c), _xz(o)) - 0.15
-		_stair(b, Vector3(c.x, low, c.z) + o * edge, o, 3.6)
-		b.nospawn.append([_xz(c + o * (edge + 1.0)), 2.0])
-		b._claim(c + o * (edge + 3.0), 3.0)
-	# two platforms over the moat, a jump and a pull-up from the island: height over the fight, and a step on the way out
+		_ledge(b, poly, ledge, low, c.y, deep)
+		s.floors.append(ledge)
+		if not ledges.any(func(l): return Vector3(d.pos).distance_to(l[0].pos) < 7.6):
+			ledges.append([d, ledge])
+	# you dash the abyss to the fight, and a bridge leads on from it, to the doorway furthest from the start: so what
+	# lives there can get out, and there's a way back. On a boss floor (all of it walked) every ledge has one.
+	var depth: Dictionary = b.g.depths()
+	var onward: Array = ledges[0] if not ledges.is_empty() else []
+	for l: Array in ledges:
+		if _beyond(b, s, l[0], depth) > _beyond(b, s, onward[0], depth):
+			onward = l
+	s["bridged"] = []                              # (tests: the doorways you can walk to)
+	for l: Array in ledges:
+		if is_same(l, onward) or b.g.walkable:
+			_isle_bridge(b, c, isle, l[0])
+			s.bridged.append(l[0])
+	# two platforms over the abyss, a jump and a pull-up from the island: height over the fight, and a step on the way out
 	s["platforms"] = []
 	s["hang_routes"] = []
 	var hung: Array = []
@@ -419,24 +394,18 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 		taken.append(a)
 		var o := Vector3(cos(a), 0, sin(a))
 		var p := c + o * (_reach(isle, _xz(c), _xz(o)) + 4.3)
-		_carved_pier(b, Vector3(p.x, low, p.z), b._wear.randf_range(-0.3, 0.3) - a)
+		_carved_pier(b, Vector3(p.x, deep, p.z), b._wear.randf_range(-0.3, 0.3) - a, ABYSS)
 		b._claim(p, 2.0)
 		b.nospawn.append([_xz(p), 2.6])
 		if k == 0:
 			b.chest_spots[b._group] = p            # (worth the hop)
-	# what fell into the moat, and columns standing out of the island's side
-	for k in 5:
-		var o := Vector3.RIGHT.rotated(Vector3.UP, b._wear.randf() * TAU)
-		var p := Vector3(c.x, low, c.z) + o * b._wear.randf_range(ISLAND + 2.2, ISLAND + 5.5)
-		if b._spot(p, 1.4) and _wall_dist(poly, p) > 1.4:
-			_pile(b, p, b._wear.randf_range(0.7, 1.1))
-			_drift(b, p, 1.9, 0.3)
+	# columns standing out of the island's side
 	for k in 9:
 		var a := lean + TAU * k / 9.0
 		var o := Vector3(cos(a), 0, sin(a))
-		var p := Vector3(c.x, low, c.z) + o * (_reach(isle, _xz(c), _xz(o)) - 0.1)
+		var p := Vector3(c.x, deep, c.z) + o * (_reach(isle, _xz(c), _xz(o)) - 0.1)
 		if not b._occupied(p + o * 0.8, 0.5):
-			b._pillar("column", p, float(s.moat) - 0.32, false, -a)
+			b._pillar("column", p, ABYSS - 0.32, false, -a)
 		var a2 := a + TAU / 18.0
 		var o2 := Vector3(cos(a2), 0, sin(a2))
 		var p2 := Vector3(c.x, low, c.z) + o2 * _reach(isle, _xz(c), _xz(o2))
@@ -444,7 +413,35 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 			b._torch(p2, o2, 1.7)
 	for k in poly.size():
 		if k % 2 == 0:
-			_wall_column(b, s, k, float(low - c.y), 6.0, true)
+			_wall_column(b, s, k, -ABYSS, 6.0, true)
+
+
+## How many rooms from the start doorway `d` of the space `s` leads to.
+static func _beyond(b: RuinBuilder, s: Dictionary, d: Dictionary, depth: Dictionary) -> int:
+	var l: Dictionary = b.g.links[d.link]
+	return int(depth.get(l.b if is_same(b.g.spaces[l.a], s) else l.a, 0))
+
+
+## A span from the island to the ledge in front of doorway `d`, on a pier out of the abyss at each end.
+static func _isle_bridge(b: RuinBuilder, c: Vector3, isle: PackedVector2Array, d: Dictionary) -> void:
+	var ledge: Vector3 = d.pos - d.normal * LEDGE
+	var o := (ledge - c).slide(Vector3.UP).normalized()
+	var from := c + o * (_reach(isle, _xz(c), _xz(o)) - 0.3)
+	var to := ledge + o * 0.4
+	var mid := (from + to) * 0.5 + Vector3.UP * 0.02
+	var long := from.distance_to(to)
+	var turn := Basis(o, Vector3.UP, o.cross(Vector3.UP))
+	b._kit("bridge_span", Transform3D(turn.scaled_local(Vector3(long / 6.0, 1, 1)), mid), "none")
+	var deck := BoxShape3D.new()                   # (boxes, as in a chasm hall)
+	deck.size = Vector3(long, 0.5, 3.2)
+	b._bodies.append([deck, Transform3D(turn, mid + Vector3.DOWN * 0.25)])
+	for sd: float in [-1.0, 1.0]:
+		var par := BoxShape3D.new()
+		par.size = Vector3(long, 0.89, 0.4)
+		b._bodies.append([par, Transform3D(turn, mid + turn.z * sd * 1.4 + Vector3.UP * 0.445)])
+	for k in 4:
+		b._claim(from.lerp(to, k / 3.0), 2.0)
+	b.nospawn.append([_xz(mid), long * 0.5 + 0.8])
 
 
 static func _crossing(b: RuinBuilder, s: Dictionary) -> void:
@@ -598,7 +595,7 @@ static func carve_signs(b: RuinBuilder, s: Dictionary) -> void:
 	if s.kind == "island":                          # on the drum's stones, and let into the paving round its top
 		for k in 14:
 			var o := Vector3.RIGHT.rotated(Vector3.UP, TAU * (k + w.randf()) / 14.0)
-			b.rune(c + o * (ISLAND + 0.05) + Vector3.DOWN * (float(s.moat) - 0.5 - (float(s.moat) - 0.86) * (0.25 if w.randf() < 0.5 else 0.75)), o, Vector3.UP, 0.5, pick.call())
+			b.rune(c + o * (ISLAND + 0.05) + Vector3.DOWN * (RISE - 0.5 - (RISE - 0.86) * (0.25 if w.randf() < 0.5 else 0.75)), o, Vector3.UP, 0.5, pick.call())
 		for k in 18:
 			var o := Vector3.RIGHT.rotated(Vector3.UP, TAU * (k + w.randf() * 0.5) / 18.0)
 			b.rune(c + o * 4.6, Vector3.UP, o, 0.42, pick.call())
@@ -767,11 +764,12 @@ static func _block(b: RuinBuilder, poly: PackedVector2Array, lo: float, hi: floa
 
 
 ## A landing out of the room's wall: the same, cut to the room's outline, and dressed in laid stones.
-static func _ledge(b: RuinBuilder, room: PackedVector2Array, shape: PackedVector2Array, lo: float, hi: float) -> void:
+## Its walls go down to `deep`, the laid stones only to `lo`.
+static func _ledge(b: RuinBuilder, room: PackedVector2Array, shape: PackedVector2Array, lo: float, hi: float, deep: float) -> void:
 	for part in Geometry2D.intersect_polygons(shape, room):
 		if Geometry2D.is_polygon_clockwise(part):
 			part.reverse()
-		_block(b, part, lo, hi)
+		_block(b, part, deep, hi)
 		_dress(b, part, lo, hi, room)
 
 
@@ -812,18 +810,18 @@ static func _dress(b: RuinBuilder, poly: PackedVector2Array, lo: float, hi: floa
 
 
 ## A clustered pier with its carved capital, the vault it held long gone: 3 m wide on top, one level high.
-static func _carved_pier(b: RuinBuilder, at: Vector3, yaw: float) -> void:
+static func _carved_pier(b: RuinBuilder, at: Vector3, yaw: float, tall: float) -> void:
 	const K := 0.8
 	var turn := Basis(Vector3.UP, yaw)
 	b._kit("great_pier_base", Transform3D(turn * Basis.from_scale(Vector3.ONE * K), at), "none")
-	b._kit("great_pier_shaft", Transform3D(turn * Basis.from_scale(Vector3(K, RISE - 2.4 * K, K)), at + Vector3.UP * 1.1 * K), "none")
-	b._kit("great_pier_capital", Transform3D(turn * Basis.from_scale(Vector3.ONE * K), at + Vector3.UP * (RISE - 1.3 * K)), "none")
+	b._kit("great_pier_shaft", Transform3D(turn * Basis.from_scale(Vector3(K, tall - 2.4 * K, K)), at + Vector3.UP * 1.1 * K), "none")
+	b._kit("great_pier_capital", Transform3D(turn * Basis.from_scale(Vector3.ONE * K), at + Vector3.UP * (tall - 1.3 * K)), "none")
 	var top := BoxShape3D.new()
 	top.size = Vector3(2.96, 0.4, 2.96)
-	b._bodies.append([top, Transform3D(turn, at + Vector3.UP * (RISE - 0.2))])
+	b._bodies.append([top, Transform3D(turn, at + Vector3.UP * (tall - 0.2))])
 	var body := CylinderShape3D.new()
 	body.radius = 1.05
-	body.height = RISE - 0.4
+	body.height = tall - 0.4
 	b._bodies.append([body, Transform3D(Basis(), at + Vector3.UP * body.height * 0.5)])
 	b.fog_blockers.append([_xz(at), 1.2])
 

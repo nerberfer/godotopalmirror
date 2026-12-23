@@ -250,6 +250,23 @@ func _reachable_without(skip: int) -> bool:
 	return _reaches_all(skip) and (not boss_exit or _reaches_all(skip, exit))
 
 
+## How many hallways each room is from the start: {space: steps}.
+func depths() -> Dictionary:
+	var adj := {}
+	for l in links:
+		adj.get_or_add(l.a, []).append(l.b)
+		adj.get_or_add(l.b, []).append(l.a)
+	var depth := {start: 0}
+	var todo := [start]
+	while not todo.is_empty():
+		var x: int = todo.pop_front()
+		for y in adj.get(x, []):
+			if not depth.has(y):
+				depth[y] = depth[x] + 1
+				todo.append(y)
+	return depth
+
+
 ## Can every room be reached from the start without link `skip` and without going through room `shut`?
 func _reaches_all(skip: int, shut: int = -1) -> bool:
 	var adj := {}
@@ -419,12 +436,11 @@ func _make_space(kind: String) -> Dictionary:
 			s.height = 12.0
 			s.radius = Vector2(s.half, s.arm).length()
 		"island":
-			# an uneven round room: the fight stands on an island level with the doorways, a dry moat round it
+			# an uneven round room: the fight stands on an island level with the doorways, an abyss round it
 			s.r = 17.6
 			s.sides = 10
 			s.wobble = range(10).map(func(_k): return rng.randf_range(0.95, 1.04))
 			s.height = 9.0
-			s.moat = 3.0
 			s.radius = s.r * 1.04
 		"crossing":
 			# long, narrowing to both ends: a broken bridge runs down its middle
