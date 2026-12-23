@@ -30,15 +30,7 @@ var dodged_by: Array = ["dash", "slide"]
 const EVADE_SHOT := 2.0
 ## The Sentries' eyeball: contact always hurts, a dash or slide out of its lane counters.
 @export var check_lane := false
-## With check_lane: rad/s it turns after you (a little ahead of your walk) until LOCK_TIME before it reaches you. It holds
-## its line while a dash or slide you just made can still count, so a late sidestep works and an early one is followed.
-@export var turn := 0.0
-const LOCK_TIME := 0.12            # (as SandWave's: you can't walk clear in it)
-const LEAD := 0.5                  # share of your walk to its arrival that it aims ahead of you
 var eye := ""                      # which of the Unblinking Sentry's eyes let it go ("Eye1"), as SandArc's
-var _seen := Vector3.INF           # where you were last frame, and how fast you're going (smoothed)
-var _walk := Vector3.ZERO
-var _gone_by := false              # it is past you: no turning back
 var _closest := 99.0
 var _evaded := false
 var _from_enemy := false
@@ -102,8 +94,6 @@ func _physics_process(delta: float) -> void:
 				if not p.try_reflect(self):
 					_explode()
 				return
-	if turn > 0.0 and not _reflected and not _gone_by:
-		_steer(delta)
 	global_position += velocity * delta
 	if not _evaded and not _reflected and _from_enemy:
 		var pl := get_tree().get_first_node_in_group("Player") as Player
@@ -121,30 +111,6 @@ func _physics_process(delta: float) -> void:
 			_explode()
 		else:
 			_vanish()
-
-func _steer(delta: float) -> void:
-	var p := get_tree().get_first_node_in_group("Player") as Player
-	if p == null or not p.alive:
-		return
-	var pos := p.global_position
-	if _seen != Vector3.INF:
-		var v := (pos - _seen) / delta
-		_walk = _walk.lerp(Vector3(v.x, 0.0, v.z), clampf(delta * 12.0, 0.0, 1.0))
-	_seen = pos
-	var speed := velocity.length()
-	var dir := velocity / speed
-	var to := pos - global_position
-	var along := to.dot(dir)
-	if along <= 0.0:
-		_gone_by = true
-		return
-	if along / speed <= LOCK_TIME or p.melee.can_evade():
-		return
-	to += _walk.limit_length(7.0) * (to.length() / speed) * LEAD
-	var off := dir.angle_to(to)
-	if off > 0.001:
-		velocity = dir.slerp(to.normalized(), minf(turn * delta / off, 1.0)) * speed
-
 
 ## Test the old position when the shot crosses it. Moving along the lane is not an exit.
 func _check_lane_exit(p: Player, delta: float) -> void:

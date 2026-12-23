@@ -66,7 +66,6 @@ func _fire() -> void:
 		b.global_position = from
 		if b.check_lane:
 			b.dodged_by = []                      # only out of its way (Projectile._check_lane_exit)
-			DashVeil.spare_dash(enemy.player)     # you can't walk clear of it
 		elif not dodged_by.is_empty():
 			b.dodged_by = dodged_by.duplicate()
 		b.launch(dir * speed, enemy.attack_damage * damage_mult, enemy, 0.0, homing, explode_radius, lifetime)
