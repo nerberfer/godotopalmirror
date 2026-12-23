@@ -1481,7 +1481,8 @@ static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dict
 	var after := equipped.duplicate()
 	after[into] = item
 	var lines := theme_compare_lines(equipped, after)
-	var said := {}                     # (a legendary or an infusion is in both lists: say it once)
+	lines.append_array(_feature_compare_lines(cur, item, equipped, after))
+	var said := {}                   # (a legendary or an infusion is in both lists: say it once)
 	for l in lines:
 		said[_bare(l)] = true
 	for l in compare_lines(compute_stats(equipped, boons), compute_stats(after, boons)):
@@ -1490,6 +1491,50 @@ static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dict
 	if lines.size() > 1:
 		lines.erase("[color=#a8a2b4]No change[/color]")
 	return lines
+
+## Abilities (an off-hand part's own move) and movement upgrades gained or lost by swapping `cur` for
+## `item` (Drayton, Dec 23 2026: "If equipped" only showed statuses and numbers, not abilities).
+static func _feature_compare_lines(cur: Dictionary, item: Dictionary, before: Dictionary, after: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var dim := "#a8a2b4"
+	var a_old := ability_line(cur)
+	var a_new := ability_line(item)
+	if a_new != a_old:
+		if not a_new.is_empty():
+			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(true), GAIN, a_new[0], dim, a_new[1]])
+		if not a_old.is_empty():
+			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(false), LOSS, a_old[0], dim, a_old[1]])
+	var mb := {}
+	for m in kit_moves(before):
+		mb[m[0]] = m
+	var ma := {}
+	for m in kit_moves(after):
+		ma[m[0]] = m
+	for k in ma:
+		if not mb.has(k):
+			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(true), GAIN, k, dim, ma[k][1]])
+	for k in mb:
+		if not ma.has(k):
+			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(false), LOSS, k, dim, mb[k][1]])
+	return out
+
+## An item's own ability as [name, what it does] (the tooltip's Ability section), or [] if it has none.
+static func ability_line(item: Dictionary) -> Array:
+	if item.is_empty() or not item.has("type"):
+		return []
+	match item.get("kind", ""):
+		"face": return [FACES[item.type].name, FACES[item.type].desc]
+		"rim": return [RIMS[item.type].name, RIMS[item.type].desc]
+		"scroll": return [SCROLLS[item.type].spell, SCROLLS[item.type].desc]
+		"hook": return ["Every hook" if item.type == "grapnel" else "On an enemy", HOOKS[item.type].desc]
+		"chain":
+			if CHAINS[item.type].has("launch"):
+				return [CHAINS[item.type].name, CHAINS[item.type].desc]
+		"glove":
+			if GLOVES[item.type].has("special"):
+				return [GLOVES[item.type].name, GLOVES[item.type].desc]
+		"emblem": return [EMBLEMS[item.type].move, EMBLEMS[item.type].desc]
+	return []
 
 ## How much of a blocked hit a shield face lets through (rarer = less).
 static func face_pass(item: Dictionary) -> float:
