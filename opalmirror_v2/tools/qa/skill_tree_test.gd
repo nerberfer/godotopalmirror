@@ -1154,11 +1154,8 @@ func _strikes() -> void:
 	p.health_component.health = p.health_component.MaxHealth - 20.0
 	var hurt: float = p.health_component.health
 	p._dodged = false
-	m._last_move = "dash"
-	m._last_move_ago = 0.1
-	m.try_dodge(["dash"])
+	p.dash_dodged()
 	_check("Slipstream heals on a dash dodge", p.health_component.health > hurt + 4.9, "%.1f" % (p.health_component.health - hurt))
-	m.cancel()
 	_perks([])
 	m._end_now()
 	_clear()
