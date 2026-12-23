@@ -144,8 +144,9 @@ var _phantom := false            # this dash is one
 const MOMENTUM_MAX = 0.4       # Momentum Edge: +40% damage at dash speed
 var _meteor := false
 var _meteor_y := 0.0
-var _dodge_t := 0.0            # Slipstream: the dash's dodge window
-var _dodged := false           # (once per dash)
+var _dodge_t := 0.0            # the dash's i-frames: an attack landing in them is a dodge (_on_dodge)
+var _dodged := false           # this dash has dodged something already (dash_dodged pays once per dash)
+var _dash_paid := 0.0          # stamina this dash cost: what a dodge gives back
 var _second_wind := true       # Last Stand: once per floor (a new floor makes a new player)
 var _sw_t := 0.0
 var _sw_rate := 0.0
@@ -586,6 +587,7 @@ func _physics_process(delta):
 		if back < -0.01:
 			dash_dir = dash_dir - fwd * back
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
+	var stam_before := stamina
 	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
 			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
@@ -598,6 +600,7 @@ func _physics_process(delta):
 		_dodge_t = (dash_time + 0.05) * _dash_mult
 		skill_fx.on_dash()
 		_dodged = false
+		_dash_paid = stam_before - stamina            # (nothing on frozen ground)
 		if _meteor:
 			_meteor = false
 			viewmodel.meteor_cancel()
@@ -1382,19 +1385,26 @@ func _meteor_land() -> void:
 	FX.burst(get_parent(), feet + Vector3.UP * 0.3, Color(1.0, 0.6, 0.35), 24, 5.0)
 	viewmodel.meteor_strike()
 
-## Slipstream: an attack that hits you mid-dash heals you and hands the dash back.
+## A dash that dodges an attack gives back the stamina it cost (Drayton, Dec 23 2026: "always"), once per dash however many
+## attacks it dodges. Called for every dodge by dash: MeleeCombo.try_dodge, and _on_dodge below. Slipstream heals you too.
+func dash_dodged() -> void:
+	if _dodged:
+		return
+	_dodged = true
+	stamina = minf(stamina + _dash_paid, _stamina_max())
+	if not Game.perk("slipstream"):
+		return
+	health_component.heal(5.0)
+	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "SLIPSTREAM", Color(0.6, 1.0, 0.7), true)
+	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.6, 1.0, 0.7), 12, 3.0)
+
+## An attack hit you and did nothing (HealthComponent.dodge_hook): mid-dash, the dash dodged it.
 func _on_dodge(attack: Attack) -> void:
 	Sfx.play("close_call")
 	if _dodge_t <= 0.0 or _dodged or attack.attacker == null:
 		return
 	skill_fx.on_dodge("dash")
-	if not Game.perk("slipstream"):
-		return
-	_dodged = true
-	stamina = minf(stamina + COST_DASH, _stamina_max())
-	health_component.heal(5.0)
-	DamageNumber.spawn(get_parent(), global_position + fwd_point(1.2), "SLIPSTREAM", Color(0.6, 1.0, 0.7), true)
-	FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.6, 1.0, 0.7), 12, 3.0)
+	dash_dodged()
 
 ## Last Stand: once per floor, a killing blow leaves you at 1 health and you heal 30% over 3 s.
 func _on_lethal() -> bool:

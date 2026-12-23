@@ -1151,11 +1151,14 @@ func _strikes() -> void:
 	_check("Ash Walker lays fire while you slide", p.legend._trails.size() == 1 and p.legend._trails[0].kind == "fire")
 	p._sliding = false
 	_perks(["slipstream"])
-	p.stamina = 0.0
-	p._dodge_t = 0.2
+	p.health_component.health = p.health_component.MaxHealth - 20.0
+	var hurt: float = p.health_component.health
 	p._dodged = false
-	p._on_dodge(Atk.new(5.0, e))
-	_check("Slipstream gives the dash back", p.stamina > 0.5, str(p.stamina))
+	m._last_move = "dash"
+	m._last_move_ago = 0.1
+	m.try_dodge(["dash"])
+	_check("Slipstream heals on a dash dodge", p.health_component.health > hurt + 4.9, "%.1f" % (p.health_component.health - hurt))
+	m.cancel()
 	_perks([])
 	m._end_now()
 	_clear()

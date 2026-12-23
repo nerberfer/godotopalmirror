@@ -362,11 +362,6 @@ func _spare_dash() -> void:
 	p.stamina = maxf(p.stamina, minf(Player.COST_DASH, p._stamina_max()))
 
 
-func _pay_back() -> void:
-	var p := enemy.player
-	p.stamina = minf(p.stamina + Player.COST_DASH, p._stamina_max())
-
-
 func _strike(b: Blow, delta: float) -> void:
 	if b.kind == "B":
 		_fly(b, delta)
@@ -557,8 +552,7 @@ func _fly(b: Blow, delta: float) -> void:
 			b.eta = 99.0
 			_past(b)
 			Sfx.play_at("vine_chomp", next, 0.0, 0.8)
-			if not _hurt_player(b, p, ["dash"], KNOCK):
-				_pay_back()
+			_hurt_player(b, p, ["dash"], KNOCK)
 		elif b.locked and b.vel.dot(boss.chest() - next) < 0.0 or next.distance_to(enemy.floor_point()) > FANG_REACH:
 			b.judged = true
 			b.eta = 99.0
@@ -566,8 +560,8 @@ func _fly(b: Blow, delta: float) -> void:
 			if p.melee.can_evade():
 				var o := p.melee.move_origin + (boss.chest() - p.global_position) - next
 				var d := b.vel.normalized()
-				if (o - d * o.dot(d)).length() <= HIT_R + 0.3 and p.melee.try_evade():
-					_pay_back()
+				if (o - d * o.dot(d)).length() <= HIT_R + 0.3:
+					p.melee.try_evade()
 	var down := next.y <= boss.floor_y() + 0.45
 	if b.judged and (down or next.distance_to(b.end) < 0.45) or not wall.is_empty() or _t - b.t0 > 1.6:
 		b.state = DONE
