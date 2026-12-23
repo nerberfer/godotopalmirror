@@ -1978,13 +1978,14 @@ func _clear_air() -> void:
 const TEST_ROOMS_ORIGIN := Vector3(-3000, 0, 3000)
 var _test_rooms: TestRooms = null
 
-## Into Sandstone test room `i` (all five are built on first use). Enemies left in the last room are removed.
+## Into Sandstone test room `i` (all four are built on first use). Enemies left in the last room are removed.
 func sandbox_test_room(i: int) -> void:
 	if _test_rooms == null:
 		_test_rooms = TestRooms.new()
 		add_child(_test_rooms)
 		_test_rooms.global_position = TEST_ROOMS_ORIGIN
 		_test_rooms.build()
+		_void_catch(TEST_ROOMS_ORIGIN.y - 25.0, TEST_ROOMS_ORIGIN - Vector3(0, 0, 200), TEST_ROOMS_ORIGIN)      # (the island's abyss)
 	else:
 		_clear_test_rooms()
 	_clear_air()
@@ -2117,7 +2118,7 @@ func _ready_ruin() -> void:
 	var hi := -lo
 	for sp in ruin.spaces:
 		for v: Vector2 in sp.poly:
-			lo = lo.min(Vector3(v.x, sp.center.y - float(sp.get("moat", 0.0)), v.y))
+			lo = lo.min(Vector3(v.x, sp.center.y, v.y))
 			hi = hi.max(Vector3(v.x, sp.center.y, v.y))
 	var nm := NavigationMesh.new()
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -2664,19 +2665,7 @@ func _spawn_boss(kind: String = "") -> void:
 ## How far each room is from the start, in links (the floor's rooms grow grander and harder
 ## the further on they are).
 func _room_depths() -> Dictionary:
-	var adj := {}
-	for l in ruin.links:
-		adj.get_or_add(l.a, []).append(l.b)
-		adj.get_or_add(l.b, []).append(l.a)
-	var depth := {ruin.start: 0}
-	var todo := [ruin.start]
-	while not todo.is_empty():
-		var x: int = todo.pop_front()
-		for y in adj.get(x, []):
-			if not depth.has(y):
-				depth[y] = depth[x] + 1
-				todo.append(y)
-	return depth
+	return ruin.depths()
 
 
 const ROOM_MOST_MIN := 4         # enemies in one room: at most this many, or ROOM_MOST_K x the floor's average

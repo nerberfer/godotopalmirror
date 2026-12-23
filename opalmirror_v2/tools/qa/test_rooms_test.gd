@@ -16,7 +16,7 @@ const ROUTES := [
 	[1, "slide out under the east arch", [[0, 0, ""], [6, 0, "slide"], [13, 0, ""], [15.5, 0, ""]], 0.0],
 	[1, "slide in under the west arch", [[-15.5, 0, ""], [-12.5, 0, "slide"], [-6, 0, ""], [0, 0, ""]], 0.0],
 	[1, "slide out under the north arch", [[0, 0, ""], [0, -6, "slide"], [0, -13, ""], [0, -15.5, ""]], 0.0],
-	[2, "dash to the island and off it", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [0, -6.4, "dash"], [0, -15, ""]], 0.0],
+	[2, "dash to the island, over the bridge", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [-2.2, -5.6, ""], [-5.4, -13.4, ""], [-6.6, -14.9, ""]], 0.0],
 	[3, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
 		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
 ]
@@ -36,6 +36,7 @@ var _pt := 0
 var _t := 0.0
 var _hold := ""
 var _vmax := 0.0
+var _low := INF                  # how far down you got
 var _near := {}
 var _failed := false
 var _shots := OS.get_environment("QA_SHOTS")
@@ -115,6 +116,8 @@ func _walk() -> void:
 		var sp: Dictionary = _rooms.graph.spaces[i]
 		var mid: Vector3 = Vector3(sp.center) + _rooms.ROOMS[i].get("fight", _rooms.SPOTS)[1]
 		for d in sp.doors:
+			if sp.has("bridged") and not d in sp.bridged:
+				continue                                 # (over the island's abyss)
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 1.5
 			var path := NavigationServer3D.map_get_path(map, mid, to, true)
 			var left: float = path[-1].distance_to(to) if not path.is_empty() else INF
@@ -242,7 +245,20 @@ func _run_sand() -> bool:
 				for b: Vector3 in tops.slice(2):
 					least = minf(least, (a - b).slide(Vector3.UP).length() - PLATE * 2.0)
 			_say(least > 14.1, "Dune bowl: %.1f m from one pair of platforms to the other (a dash jump with an air dash reaches 14.1)" % least)
-			return true
+			_next()
+		7:                                                        # off the island's south ledge into the abyss
+			var isle: Vector3 = _rooms.middle(2)
+			if _t < 1.0:
+				put.call(isle + Vector3(0, 0, 15.2))
+			elif _t < 1.2:
+				_p.global_position = isle + Vector3(0, 1.0, 10.5)
+				_p.velocity = Vector3.ZERO
+			elif _t < 6.0:
+				_low = minf(_low, _p.global_position.y)
+			else:
+				var back: Vector3 = _p.global_position - isle
+				_say(_low < isle.y - 15.0 and absf(back.y - 1.0) < 0.4 and back.z > 13.0, "The island: fall %.0f m into the abyss, and you're back on the ledge (%s)" % [isle.y - _low, back.snapped(Vector3.ONE * 0.1)])
+				return true
 	return false
 
 
