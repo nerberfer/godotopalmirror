@@ -1018,6 +1018,10 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 ## A fresh item with its random bonuses (and boot perks) rolled.
 static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
 	var item := {"kind": kind, "type": type, "rarity": rarity, "affixes": [], "ilvl": ilvl}
+	# only parts with a legendary property can be legendary; the rest top out at epic (Drayton)
+	if rarity >= 4 and props_for(item).is_empty():
+		rarity = 3
+		item.rarity = 3
 	reroll_affixes(item)
 	if kind == "boots" or (kind == "armor" and ARMOR_PERKS_BY_RARITY[rarity] > 0):
 		var perks: Array = [BOOTS[type].perk] if kind == "boots" else []

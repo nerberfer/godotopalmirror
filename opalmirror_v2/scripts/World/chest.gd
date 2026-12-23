@@ -216,6 +216,15 @@ func roll_options() -> void:
 		kinds[item.kind] = true
 		if tier != "":
 			var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else CLEAR_RARITY[tier]
+			# a promised legendary goes to a part that has a legendary property (Drayton): reroll the
+			# part until one does, preferring a kind not already offered
+			if need >= 4 and ItemDB.props_for(item).is_empty():
+				for k in 40:
+					var alt: Dictionary = ItemDB.roll_part(f, luck)
+					if not ItemDB.props_for(alt).is_empty() and (k >= 20 or not kinds.has(alt.kind)):
+						item = alt
+						break
+				kinds[item.kind] = true
 			if int(item.rarity) < need:
 				item = ItemDB.make_item(item.kind, item.type, need, f)
 		items.append(item)
