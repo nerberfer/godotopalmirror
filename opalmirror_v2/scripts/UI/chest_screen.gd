@@ -22,7 +22,9 @@ const SIZE := Vector2(464, 256)
 const LIST_W := 216.0
 const ROW_H := 34.0
 const ROW_TIGHT := 30.0       # with more than 5 items (Treasure Map on an opal gold chest)
-const REVEAL := 0.38             # s the lid takes to open before the screen comes up
+const CARD_MIN_H := 40.0         # the item cards' text never gets shorter than this
+const LINES_MAX_H := 96.0        # "If equipped" grows with its lines up to this, then scrolls
+const REVEAL := 0.38            # s the lid takes to open before the screen comes up
 
 const ICON_XP := preload("res://assets/ui/xp_icon.png")
 const ICON_DRAUGHT := preload("res://assets/sprites/potion.png")
@@ -365,6 +367,20 @@ func _select(i: int) -> void:
 		"item": _show_item(o.item)
 		"xp": _show_xp(o.xp)
 		"draught": _show_draught()
+	_fit_lines()
+	_fit_lines.call_deferred()                   # (again once the panel has its width)
+
+
+## The "If equipped" box is as tall as its lines (up to LINES_MAX_H, then it scrolls); the two item cards
+## above take the rest, so they don't scroll while there's room (Drayton, Dec 23 2026).
+func _fit_lines() -> void:
+	_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for t: RichTextLabel in [_old_text, _new_text]:
+		t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		t.custom_minimum_size.y = CARD_MIN_H
+	_lines.size_flags_vertical = Control.SIZE_FILL
+	var h := float(_lines.get_content_height()) if _lines.size.x > 0.0 else LINES_MAX_H
+	_lines.custom_minimum_size.y = clampf(ceilf(h) + 1.0, 12.0, LINES_MAX_H)
 
 
 func _show_item(item: Dictionary) -> void:
@@ -498,6 +514,7 @@ func _build() -> void:
 
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 8)
+	_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(_cards)
 	var a := _card("Equipped")
 	_old_cap = a[0]; _old_slot = a[1]; _old_name = a[2]; _old_text = a[3]
@@ -507,8 +524,7 @@ func _build() -> void:
 	_lines_head = _label("", 10, C_HEAD)
 	side.add_child(_lines_head)
 	_lines = _rich(8)
-	_lines.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side.add_child(_lines)
+	side.add_child(_lines)                       # (sized to its lines by _fit_lines)
 	_build_row = HFlowContainer.new()
 	_build_row.add_theme_constant_override("h_separation", 6)
 	_build_row.add_theme_constant_override("v_separation", 2)
@@ -553,7 +569,8 @@ func _card(cap: String) -> Array:
 	n.add_theme_constant_override("line_spacing", -2)
 	h.add_child(n)
 	var t := _rich(8)
-	t.custom_minimum_size = Vector2(108, 70)
+	t.custom_minimum_size = Vector2(108, CARD_MIN_H)
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(t)
 	return [c, slot, n, t]
 
