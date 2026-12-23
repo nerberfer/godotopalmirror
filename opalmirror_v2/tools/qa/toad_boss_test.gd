@@ -278,11 +278,24 @@ func _gulp_test(game) -> void:
 		runs.append(snappedf(r.held, 0.01))
 	_check(runs.max() - runs.min() > 0.3 and runs.max() < 2.0, "no two holds alike: %s s" % str(runs))
 	r = _gulp(99.0, false, false, -5.0, 9)
-	_check(r.hurt > 0.0 and m.streak == 9 and m.armed and m._waits > 2.0, "bitten, and a combo of 9 waits for you (%d, %.1f s)" % [m.streak, m._waits])
+	_check(r.hurt > 0.0 and m.streak == 0 and not m.armed, "bitten: a combo of 9 is over (%d)" % m.streak)
 	r = _gulp(99.0, false, false, -5.0, 9, true)
-	_check(r.hurt > 0.0 and m.streak >= 9 and m.streak <= 11, "...bitten for a swing too early as well (%d)" % m.streak)
+	_check(r.hurt > 0.0 and m.streak == 0, "...bitten for a swing too early as well (%d)" % m.streak)
+	# grabbed right after the last strike of a loop: the hit in time goes on with that combo, it doesn't start a new one
+	_reset(-3.0)
+	m.streak = 5
+	m._string_hits = 5
+	m.step_i = m._chain().size() - 1
+	m._step = m._chain()[m.step_i]
+	m.phase = "hold"
+	m.carry_counter()
+	m.press()
+	_check(m.streak > 5 and m._string_hits == 5, "grabbed after a loop's last strike: your swing still carries it on (%d links, %d hits before it lands)" % [m.streak, m._string_hits])
+	m.cancel()
+	r = _gulp(99.0, false, true, -5.0, 9)
+	_check(r.won == true and m.streak == 9 and m.armed, "a perfect block keeps it (%d)" % m.streak)
 	r = _gulp(99.0, false, false, -5.0, 9, false, false, true)
-	_check(r.hurt > 0.0 and m.streak >= 9 and m.streak <= 13, "mashing all the way through doesn't run the count up (%d: two swings with a dash)" % m.streak)
+	_check(r.hurt > 0.0 and m.streak == 0, "...mashing all the way through too (%d)" % m.streak)
 	r = _gulp(0.3, true)
 	_check(r.reels == 2 and r.hurt == 0.0 and r.won == true, "twice: it grabs you again, and both hit wins (%d)" % r.reels)
 	r = _gulp(99.0, false, true)

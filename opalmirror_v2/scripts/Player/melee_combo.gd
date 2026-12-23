@@ -920,7 +920,7 @@ func finisher_recovering() -> bool:
 func player_hit() -> void:
 	if phase == "charge":
 		cancel()                                     # hit while charging: it's lost
-	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE and _counter_kind != "carry":    # (carried over: it never said it did)
+	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE:
 		_disarm()
 	_counter_t = -1.0
 
@@ -1018,17 +1018,12 @@ var not_yet := 0.0
 var deaf := 0.0
 
 
-## The combo waits `time` s for you to get back into it (the Gulping Mossback spat you across the pit): your place is primed, and the
-## wait ends with your next swing.
-var _waits := 0.0
-func wait_for_me(time: float) -> void:
-	if streak <= 0:
-		return
-	if not armed:
-		if phase in ["wind", "charge", "active"]:
-			return                                   # a swing you began plays out
-		carry_counter()
-	_waits = time
+## The Gulping Mossback's jaws shut on you (AbGulp): the combo is over, whatever was primed.
+func drop_combo() -> void:
+	armed = false
+	_opener = false
+	_counter_pending = false
+	_guard_drop()
 
 
 ## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
@@ -1282,7 +1277,9 @@ func _start_step() -> void:
 		# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
 		player._fov_kick = maxf(player._fov_kick, 8.0 if double else 5.0)
 		player.add_shake(0.08)
-	elif step_i == 0 and not _spell_opened_string:  # a new string
+	elif step_i == 0 and not _spell_opened_string \
+			and not (_counter_pending and _counter_kind == "carry" and streak > 0):     # (carried over from a loop just finished: still the same one)
+		# a new string
 		_specials.clear()
 		_pass_moves.clear()
 		_string_clean = true
@@ -1447,10 +1444,6 @@ func _physics_process(delta: float) -> void:
 	_kept = maxf(_kept - delta, 0.0)
 	not_yet = maxf(not_yet - delta, 0.0)
 	deaf = maxf(deaf - delta, 0.0)
-	_waits = maxf(_waits - delta, 0.0) if armed else 0.0
-	if _waits > 0.0:
-		keep_counter()
-		keep_primed()
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:
 		_guard_wait -= delta

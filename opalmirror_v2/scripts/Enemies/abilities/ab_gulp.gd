@@ -15,7 +15,8 @@ class_name AbGulp
 ##           (Guardian).
 ##   SMASHED one hit while it is Exposed, a swing or a spell into the open mouth: jaws torn open. `twice`: it grabs you again
 ##           at once, with less time; else (or after both) it lies with its tongue out, Exposed.
-## Your combo waits through all of it, bitten or not, until you are back at it (Drayton: "i also worry that this could interrupt a combo").
+## Your combo waits through all of it, and a hit in time carries it on (Drayton: "i also worry that this could interrupt a combo"; "i just
+## want to be sure a successfully timed hit maintains it"). A bite ends it ("make a bit end the combo").
 ## A pillar between you takes the tongue instead, and it tries again.
 
 signal over(smashed: bool, missed: bool)
@@ -39,7 +40,6 @@ const HOLD := [0.55, 1.45]       # s it then drags you slowly before the pull, a
 const HOLD_AGAIN := [0.45, 1.05]
 const DRAG := 0.9                # ...at this many m/s
 const TAUT := 45.0               # m/s2: no change of speed on the tongue is a jolt
-const BACK_IN := 2.5             # s your combo waits after it spits you out
 const BITE := 1.95               # m from its middle to yours: in its jaws
 const PULL_V := [5.0, 11.0]      # m/s: as fast as brings you within reach when a swing begun with the pull lands
 const EARLY_V := 13.0            # ...if you swung too early
@@ -383,7 +383,6 @@ func _chomp_step(delta: float) -> void:
 	var p := enemy.player
 	_tongue.stretch(mouth(), mouth())
 	if not _spat:
-		p.melee.wait_for_me(BACK_IN)
 		p.melee.deaf = 0.1                           # no swinging in there
 	if not _spat and _t >= SHUT and _shake <= 0.0 and _late >= 0.0:
 		_late = -1.0
@@ -395,6 +394,7 @@ func _chomp_step(delta: float) -> void:
 		if p.melee.blocks > blocks:
 			_smash()                                 # a perfect block: the shield props its jaws open
 			return
+		p.melee.drop_combo()
 		p.add_shake(0.9)
 	if not enemy.player_alive():
 		return

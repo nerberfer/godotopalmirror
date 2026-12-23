@@ -33,6 +33,8 @@ var _bmax := 1.0
 var _links := 0
 var _plan := 0                 # this gulp: 0 right, 1 too early, 2 not at all
 var _swung := false
+var _had := [0, 0]               # the combo when it grabbed you: links, and hits as shown
+var _smashes := 0
 var _won := 0
 var _lost := 0
 var _caught := 0.0
@@ -140,6 +142,17 @@ func _watch() -> void:
 			_log("      %.1f damage, streak %d, %.1f m" % [_ehp - eh, _p.melee.streak, _e.distance_to_player()])
 		_dealt[st] = snappedf(_dealt.get(st, 0.0) + _ehp - eh, 0.1)
 	_ehp = eh
+	if st == "Gulp":
+		var g = _e.state_machine.current_state
+		if g.phase == g.Phase.DART:
+			_had = [int(_p.melee.streak), int(_p.melee._string_hits)]
+		if g.smashes > _smashes:
+			var now := [int(_p.melee.streak), int(_p.melee._string_hits)]
+			var kept: bool = now[0] > _had[0] and now[1] > _had[1]
+			_log("   smashed it: combo %s -> %s %s" % [_had, now, "KEPT" if kept else "BROKEN"])
+		_smashes = g.smashes
+	else:
+		_smashes = 0
 	_best = maxi(_best, int(_p.melee.streak))
 	if int(_p.melee.streak) < _links:
 		_log("   combo of %d over (%s%s)" % [_links, st, " " + str(_e.state_machine.current_state.phase) if st == "Gulp" else ""])
