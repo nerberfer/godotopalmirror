@@ -250,6 +250,7 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	atk.crit = crit
 	e.set_meta("spell_hit", true)
 	var hp_before := e.health_component.health
+	e.hit_with.emit(p.melee.spell_move)
 	e.take_hit(atk)
 	p.skill_fx.overkill(e, atk.damage - hp_before)
 	p.melee.spell_landed(string_id, hp_before - e.health_component.health)

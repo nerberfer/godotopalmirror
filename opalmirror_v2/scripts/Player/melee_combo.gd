@@ -479,6 +479,9 @@ func _new_chain(sloppy: bool = false) -> void:
 	_start_step()
 
 
+var spell_move := ""              # the move whose scroll the last spell came from (Enemy.hit_with)
+
+
 func spell_cast(kind: String) -> Dictionary:
 	if Game.player_class != "arcanist" or not handles_current():
 		return {"string": 0, "mult": 1.0}
@@ -495,6 +498,8 @@ func spell_cast(kind: String) -> Dictionary:
 		_open_spell_string()
 	if not slot.is_empty():
 		_spell_socket = slot
+	var from_slot = ItemDB.MOVEMENT_SCROLL_SLOTS.find_key(slot)
+	spell_move = String(from_slot) if from_slot != null else ""
 	_spell_ctx = _move_special(kind) if kind in ["blink", "ward"] else ""
 	_spell_time = _spell_arm()
 	var mult := 1.0
@@ -1955,6 +1960,14 @@ func stone_hit(strength: float) -> void:
 	_stone = maxf(_stone, strength)
 
 
+## Which move this strike was made with, for Enemy.hit_with. One whose special isn't learned yet still counts: you are moving as it lands.
+func _move_struck() -> String:
+	var move := _weapon_move(_ctx)
+	if move == "":
+		move = _weapon_move(player.attack_context())
+	return "jump" if move in ["air", "down"] else move
+
+
 func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var eye: Vector3 = player.camera.global_position
 	var space := player.get_world_3d().direct_space_state
@@ -2039,6 +2052,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var sure: bool = head_hit or (on_weak and Game.has_prop("true_verdict")) \
 				or (_finisher and was_chilled and Game.has_prop("shatterpoint")) \
 				or (_finisher and on_weak and Game.perk("executioner"))
+		enemy.hit_with.emit(_move_struck())
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
 				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
 		_add_score(hp_was - enemy.health_component.health)
@@ -2444,6 +2458,7 @@ func _shockwave() -> void:
 			continue
 		var away := Vector3(d.x, 0.0, d.y).normalized() if d.length() > 0.05 else fwd
 		var hp_was: float = enemy.health_component.health
+		enemy.hit_with.emit(_move_struck())
 		player.deal_melee_hit(enemy, float(sw[1]), 1.2, away,
 			enemy.global_position + Vector3.UP * enemy.body_height * 0.3, 0.6, "hit_heavy", -6.0)
 		_add_score(hp_was - enemy.health_component.health)

@@ -24,6 +24,7 @@ const ENEMIES := [["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", 
 		["burrower_boss", "Elder Burrower (boss)"], ["toad_boss", "Gulping Mossback (boss)"],
 		["hydra_boss", "Thorn Hydra (boss)"], ["puffer_boss", "Sporemother (boss)"],
 		["geodeback_boss", "Elder Geodeback (boss)"], ["opalbuster_boss", "Opalbuster Tyrant (boss)"],
+		["wisp_boss", "Unbroken Wisp (boss)"],
 		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
@@ -38,6 +39,7 @@ const ENEMY_DESC := {
 	"sentry_boss": "Floor 2 boss. Never moves. An eye's height says how to dodge it: slide under the top one, dash the middle two, jump the bottom one. Get in close and any hit shuts one eye, then it blasts you back to the wall. Its attacks throw you back too, so dodge your way in. Shut all four and it falls open for full damage.",
 	"geodeback_boss": "Floor 6 boss. Armoured: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
 	"opalbuster_boss": "Floor 6 boss. Throws crystal walls where you stand. When the floor turns to crystal, jump and kick off a wall to stay off it. Get him to charge through his own walls and he goes down stunned; walls left standing ring and throw beams at you.",
+	"wisp_boss": "Floor 6 boss. Three crystal rings turn round it: jump the low one, slide under the high one, dash through the upright one. Each ring still turning keeps your hits out. A strike made with a ring's own move stops it: jump, slide or dash. Stop all three and it falls, Exposed. Getting hit or dropping your combo sets one turning again.",
 	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
 	"puffer_boss": "Grotto boss. Hardly anything hurts her until she bursts. Every attack you dodge cleanly leaves live spores on your weapon; the last strike of a combo throws them all back, and enough of them burst her and drop her, Exposed, for full damage. Carry more than fourteen, or too long, and they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
 	"toad_boss": "Grotto boss. Dodge a run of attacks: slide under the tongue when a cheek swells, jump the claw, dash out of the tongue's path when it rears up. Then it hops back, goes still, and its tongue snaps you in, whatever you do. Swing when your ring closes and it turns Exposed: too early or too late and it bites. In its jaws, land two more hits on the beat to tear them open and stun it. Miss one and it spits you out. Below half health it grabs you twice.",

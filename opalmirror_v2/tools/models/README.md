@@ -60,6 +60,8 @@ Not wired into the game yet; the sprites are still what spawns.
 
 # Spore Puffer (Grotto, floors 3-4)
 
+- `wisp_boss_rig.py`: the Unbroken Wisp (Dec 23 2026), built with the wisp's parts (`wisp_rig.py`, `wisp_concepts.py`), three smooth rings under `Gyro0..2/Spin0..2`
+  that `WispBoss` turns. A ring leaves the body at `RELEASE` 1.2 s of its clip. Sounds: `tools/audio/make_wisp_boss_sfx.py`.
 - `spore_boss_rig.py`: the Sporemother (Dec 22 2026), built with the puffer's sculpt and rig (`spore_puffer(more)` hands it the clip helpers);
   27 s, about 38,000 triangles. Its clips' times are the consts of `AbPuffer*`. `spore_fx.py` writes her ring's pieces
   (`fx/spore_ring.glb`).
