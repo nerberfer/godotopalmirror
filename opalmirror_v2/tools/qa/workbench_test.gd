@@ -1,7 +1,7 @@
 extends SceneTree
-## The workbench (Drayton, Dec 23 2026: move a status from an old item to a better one).
+## The workbench (Drayton, Dec 23 2026: a status from a weaker item goes on a better one).
 ## Usage: godot --headless --path . -s tools/qa/workbench_test.gd
-##   every move between two items keeps the rules (kind, strength, rarity limits, no bonus twice, gem types)
+##   every move between two items keeps the rules (kind, strength, rarity limits, no bonus twice, one added gem effect)
 ##   one bench on every floor from the second, in the exit room or by it, never in a boss's pit, and you can walk to it from a doorway
 ##   the screen: pick, look, make; stepping back changes nothing; the old item is gone; the bench works once
 ## Env: QA_FLOORS="1,2,4,5,6"  QA_SEEDS=4. With a display (xvfb-run -a godot --path . --rendering-driver opengl3
@@ -55,6 +55,10 @@ func _rules() -> void:
 		var a: Dictionary = DB.make_item(kind, types.pick_random(), randi() % 4, 1 + randi() % 6)
 		var b: Dictionary = DB.make_item(kind, types.pick_random(), randi() % 5, 1 + randi() % 6)
 		for m in DB.transfer_moves(a):
+			if kind == "gem" and i % 4 == 0 and not DB.transfer_lines(a, m, b).is_empty() and b.type != "ruby":      # (one with an added effect already)
+				var r: Dictionary = DB.make_item("gem", "ruby", 0, 1)
+				for l in DB.transfer_lines(r, DB.GEM_LINE, b).slice(0, 1):
+					DB.transfer_apply(r, DB.GEM_LINE, b, l)
 			for l in DB.transfer_lines(a, m, b):
 				done += 1
 				var x: Dictionary = b.duplicate(true)
@@ -65,13 +69,32 @@ func _rules() -> void:
 						wrong["twice"] = id
 					if int(x.rarity) < int(DB.AFFIX_RARE.get(id, {}).get("min_rarity", 0)):
 						wrong["too rare"] = id
-				if DB.item_power(b) <= DB.item_power(a) or x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != b.affixes.size():
+				if DB.item_power(b) <= DB.item_power(a) or x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != maxi(b.affixes.size(), 1):
 					wrong["item"] = [a, b]
-				if kind == "gem" and (x.type != a.type or x.affixes != b.affixes or b.has("prop")):
+				if DB.gem_types(x).size() > 2 or (kind == "gem" and m == DB.GEM_LINE and not a.type in DB.gem_types(x)):
 					wrong["gem"] = [a, b]
-				if kind != "gem" and (x.type != b.type or not DB.item_roles(a).keys().any(func(t): return DB.item_roles(x).has(t))):
+				if (x.type != b.type or not DB.item_roles(a).keys().any(func(t): return DB.item_roles(x).has(t))):
 					wrong["status"] = [a, b]
 	_check("every move keeps the rules", wrong.is_empty() and done > 1000, "%d moves %s" % [done, wrong])
+	_gem_effects(DB)
+
+
+## An added effect works in the weapon and in every off-hand, as strong as the gem it is on.
+func _gem_effects(DB) -> void:
+	var topaz := {"kind": "gem", "type": "topaz", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_shock", "v": 30.0}]}
+	var mala := {"kind": "gem", "type": "malachite", "rarity": 2, "ilvl": 3, "affixes": [{"id": "c_mend", "v": 4.0}]}
+	DB.transfer_apply(topaz, DB.GEM_LINE, mala, 0)
+	var eq: Dictionary = DB.starting_kit("guardian")
+	eq.gem = mala
+	var st: Dictionary = DB.compute_stats(eq, {})
+	_check("a malachite with a topaz's effect poisons and shocks", mala.type == "malachite" and st.poison > 0.0 and absf(st.charge - 0.25 * 1.22) < 0.001)
+	_check("and both are among its statuses", DB.item_themes(mala).keys().size() == 2 and DB.item_status_lines(mala, "sgem").size() == 2 and DB.item_status_lines(mala).size() == 2, DB.affix_text(mala.affixes[0]))
+	var tip: String = DB.tooltip_bb(mala, eq, {}, true, true)
+	_check("its tooltip names both", "Hits poison" in tip and "Hits shock" in tip)
+	for c: Array in [["guardian", "sgems"], ["grappler", "hgems"], ["arcanist", "mgems"]]:
+		eq = DB.starting_kit(c[0])
+		eq.sgem = mala
+		_check("both work in the off-hand: " + c[0], DB.compute_stats(eq, {})[c[1]] == ["malachite", "topaz"])
 
 
 func _floor(fl: int, seed_: int) -> Node:
@@ -153,7 +176,7 @@ func _screen() -> void:
 		for i in 20:
 			await physics_frame
 		await _shot(shot[0])
-	_check("the prompt is on its name", "Move a status" in b._tag.text)
+	_check("the prompt is on its name", "Add an effect" in b._tag.text)
 	await process_frame
 	Input.action_press("interact")
 	for i in 60:
@@ -167,28 +190,45 @@ func _screen() -> void:
 		s._tw.custom_step(5.0)
 	var cell := func(it) -> Button: return s.cells.filter(func(c): return is_same(c.item, it))[0].button
 	await _shot("3_open")
-	_check("all you have is there; what can't be used is dim and says why", s.cells.size() == 6 and s._usable(old) and s._usable(gem) and not s._usable(better) and s._why(better) == "Has no status to move.")
-	cell.call(better).pressed.emit()
-	_check("a dim item can't be put on", s.old == null)
+	_check("all you have is there; what can't be improved is dim and says why", s.cells.size() == 6 and s._usable(better) and s._usable(ruby) and not s._usable(old) and not s._usable(gem) and "no other weapon head" in s._why(old), s._why(old))
 	cell.call(old).pressed.emit()
-	_check("the old head goes on the bench, and only the better one is left to pick", is_same(s.old, old) and s._usable(better) and not s._usable(gem) and not s.make.visible)
-	await _shot("4_old")
+	_check("a dim item can't be picked", s.item == null)
+	var pick := func(from, m) -> Button: return s.picks.filter(func(q): return is_same(q.old, from) and q.move == m)[0].button
 	cell.call(better).pressed.emit()
-	_check("then the better head", is_same(s.item, better) and s.lines.size() == 3 and s.make.visible)
+	_check("the better head goes first, with every effect it could get", is_same(s.item, better) and s.picks.size() == 1 and is_same(s.picks[0].old, old) and not s.make.visible)
+	await _shot("4_item")
+	pick.call(old, 0).pressed.emit()
+	_check("then the effect", is_same(s.old, old) and s.lines.size() == 3 and s.make.visible)
 	s.lines[1].button.pressed.emit()
 	await _shot("5_ready")
-	_check("its card shows the result, nothing changed yet", s.finished().affixes[1].id == "c_fin_ignite" and is_same(_g.equipped.head, old) and better.affixes[1].id == "c_beat")
+	_check("the result is shown, nothing changed yet", s.finished().affixes[1].id == "c_fin_ignite" and is_same(_g.equipped.head, old) and better.affixes[1].id == "c_beat")
 	s.back()
-	_check("Esc takes the last one off first", s.item == null and is_same(s.old, old) and s.visible)
-	cell.call(old).pressed.emit()
-	_check("or a click on it", s.old == null and s.item == null and s.visible)
-	cell.call(gem).pressed.emit()
+	_check("Esc takes the last choice back first", s.old == null and is_same(s.item, better) and s.visible)
+	s.back()
+	_check("then the item", s.item == null and s.visible)
 	cell.call(ruby).pressed.emit()
-	_check("a gem gives its type", s.finished().type == "malachite" and s.finished().rarity == 2 and ruby.type == "ruby")
+	pick.call(gem, -2).pressed.emit()
+	var both: Dictionary = s.finished()
+	_check("a gem gains the effect and stays what it is", both.type == "ruby" and both.affixes[0].id == "g_malachite" and ruby.affixes[0].id == "c_shock")
 	await _shot("6_gem")
-	cell.call(gem).pressed.emit()
-	cell.call(old).pressed.emit()
+	var many: Array = []
+	for t in ["topaz", "sapphire", "emerald"]:
+		many.append({"kind": "gem", "type": t, "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_shock", "v": 45.0}]})
+		_g.bag[8 + many.size()] = many[-1]
+	var top := {"kind": "gem", "type": "amethyst", "rarity": 4, "ilvl": 6, "prop": "prism", "affixes": [{"id": "c_weak", "v": 60.0}, {"id": "c_encore_mend", "v": 4.0}, {"id": "g_ruby", "v": 1.0, "rarity": 4, "ilvl": 6}]}
+	_g.bag[13] = top
+	s.open()
+	s._tw.custom_step(5.0)
+	cell.call(top).pressed.emit()
+	pick.call(many[0], -2).pressed.emit()
+	_check("a second gem effect takes the first one's place", s.line == 2 and s.finished().type == "amethyst")
+	await _shot("7_full")
+	for i in [9, 10, 11, 13]:
+		_g.bag[i] = null
+	s.open()
+	s._tw.custom_step(5.0)
 	cell.call(better).pressed.emit()
+	pick.call(old, 0).pressed.emit()
 	s.lines[1].button.pressed.emit()
 	s.make.pressed.emit()
 	await process_frame

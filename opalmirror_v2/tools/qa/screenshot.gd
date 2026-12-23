@@ -89,7 +89,7 @@ func _process(_d: float) -> bool:
 		var db = load("res://scripts/Items/item_db.gd")
 		for id in db.LEGENDARY_PROPS:
 			g.dev_effects.props[id] = 1.0
-		for id in db.AFFIX_THEMES:
+		for id in db.AFFIX_THEMES.keys().filter(func(i): return db.gem_of(i) == ""):
 			g.dev_effects.affix[id] = float(db.COMBO_AFFIXES[id].max) if db.COMBO_AFFIXES.has(id) else float(db.AFFIXES[id][2])
 		g.recalc()
 	if _f == _shot_at - 32 and OS.get_environment("QA_ITEMS") != "":

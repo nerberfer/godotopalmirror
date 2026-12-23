@@ -2052,15 +2052,16 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 			enemy.stagger(0.45)
 	if not shot and float(st.thorns) > 0.0:
 		enemy.take_hit(Attack.new(float(st.thorns), self, 0.0))
-	match st.sgem:
-		"ruby": enemy.apply_burn(raw * 0.5, 3.0)
-		"sapphire": enemy.apply_chill(0.4, 2.5)
-		"topaz": enemy.apply_charge()
-		"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"emerald": enemy.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
-		"amethyst":
-			if perfect:
-				enemy.expose(ItemDB.OFFHAND_EXPOSE)
+	for g: String in st.sgems:
+		match g:
+			"ruby": enemy.apply_burn(raw * 0.5, 3.0)
+			"sapphire": enemy.apply_chill(0.4, 2.5)
+			"topaz": enemy.apply_charge()
+			"malachite": enemy.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+			"emerald": enemy.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+			"amethyst":
+				if perfect:
+					enemy.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 ## Projectiles ask this before hitting you: a Mirror emblem sends them back harder, Rampart at half damage.
@@ -2376,13 +2377,14 @@ func _on_hook_enemy(e: Enemy) -> void:
 		for o: Enemy in skill_fx.near(e.center(), 3.0, [e]):
 			PlayerSkills.Moments.chain(get_parent(), e, o, YANK_TIME)
 			o.yank(e, YANK_TIME)                  # in to the one you hooked, and along with it if it's yanked
-	match st.hgem:
-		"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
-		"sapphire": e.apply_chill(0.4, 2.5)
-		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
-		"topaz": e.apply_charge()
-		"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"amethyst": e.expose(ItemDB.OFFHAND_EXPOSE)
+	for g: String in st.hgems:
+		match g:
+			"ruby": e.apply_burn(ItemDB.STATUS_BASE.burn * float(st.ogem_power), 3.0)
+			"sapphire": e.apply_chill(0.4, 2.5)
+			"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+			"topaz": e.apply_charge()
+			"malachite": e.apply_poison(3, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+			"amethyst": e.expose(ItemDB.OFFHAND_EXPOSE)
 
 
 func _start_zip(to_enemy: bool) -> void:
@@ -2533,7 +2535,7 @@ func _bash() -> void:
 			continue
 		e.take_hit(Attack.new(power, self, shove))
 		e.stagger(1.5 if heavy else 1.0, true)        # the bash can knock it out of a wind-up
-		if st.sgem == "topaz":
+		if "topaz" in st.sgems:
 			e.apply_charge()
 		hit = true
 	if hit:

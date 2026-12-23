@@ -258,13 +258,14 @@ static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, str
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
 		"frost": e.apply_chill(0.4, 2.0)
-	match st.mgem:
-		"ruby": e.apply_burn(dmg * 0.4, 3.0)
-		"sapphire": e.apply_chill(0.4, 2.5)
-		"topaz": e.apply_charge()
-		"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
-		"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
+	for g: String in st.mgems:
+		match g:
+			"ruby": e.apply_burn(dmg * 0.4, 3.0)
+			"sapphire": e.apply_chill(0.4, 2.5)
+			"topaz": e.apply_charge()
+			"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+			"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+			"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
 	if is_instance_valid(e):
 		e.remove_meta("spell_hit")
 

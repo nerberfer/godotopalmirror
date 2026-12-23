@@ -536,7 +536,27 @@ const AFFIX_THEMES := {
 	"c_dash_charge": ["charge", "source"], "c_jump_charge": ["charge", "source"],
 	"burn_pct": ["burn", "boost"], "burn_time": ["burn", "boost"], "poison_pct": ["poison", "boost"],
 	"poison_cap": ["poison", "boost"], "chill_pct": ["chill", "boost"], "chill_time": ["chill", "boost"],
-	"shock_pct": ["charge", "boost"], "arc_range": ["charge", "boost"]}
+	"shock_pct": ["charge", "boost"], "arc_range": ["charge", "boost"],
+	# another gem's own effect, added at the workbench (never rolls; gem_types)
+	"g_ruby": ["burn", "source"], "g_malachite": ["poison", "source"], "g_sapphire": ["chill", "source"],
+	"g_topaz": ["charge", "source"], "g_amethyst": ["crit", "source"], "g_emerald": ["blood", "source"]}
+
+## The gem type whose effect a bonus is ("g_topaz" -> "topaz"), "" for any other bonus.
+static func gem_of(id: String) -> String:
+	return id.substr(2) if id.begins_with("g_") else ""
+
+## The types whose effects a gem has: its own, then any added at the workbench.
+static func gem_types(gem: Dictionary) -> Array:
+	var out: Array = [gem.type]
+	for a in gem.get("affixes", []):
+		if gem_of(a.id) != "":
+			out.append(gem_of(a.id))
+	return out
+
+## `gem` as if it were of another type, for what that type's effect does at its strength.
+static func gem_as(gem: Dictionary, type: String) -> Dictionary:
+	return {"kind": "gem", "type": type, "rarity": gem.rarity, "ilvl": gem.get("ilvl", 1)}
+
 ## Theme -> its roles on one item ({"source": true, ...}): "source" applies it, "boost" strengthens
 ## it, "payoff" is a legendary property of that theme.
 static func item_roles(item) -> Dictionary:
@@ -794,7 +814,7 @@ static func src_label(slot: String) -> String:
 
 ## An affix's text (F1 test effects carry no value: they use the top roll).
 static func affix_line(a: Dictionary) -> String:
-	if a.has("v"):
+	if a.has("v") or gem_of(a.id) != "":
 		return affix_text(a)
 	var top: float = float(COMBO_AFFIXES[a.id].max) if COMBO_AFFIXES.has(a.id) else float(AFFIXES[a.id][2])
 	return affix_text({"id": a.id, "v": top})
@@ -835,7 +855,9 @@ static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 		out.append([SCROLL_THEMES[item.type][0], "causes", "%s %s" % [SCROLLS[item.type].spell, THEME_VERBS[SCROLL_THEMES[item.type][0]]], ""])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
-			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", affix_line(a), ""])
+			var added := gem_of(a.id)
+			var line := offhand_gem_text(gem_as(item, added)) if added != "" and slot == "sgem" else affix_line(a)
+			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", line, ""])
 	var pr: String = item.get("prop", "")
 	if LEGENDARY_PROPS.has(pr):
 		out.append([LEGENDARY_PROPS[pr].theme, "legend", LEGENDARY_PROPS[pr].name, LEGENDARY_PROPS[pr].text])
@@ -1136,20 +1158,25 @@ static func reforge_color(pick) -> Color:
 		return RARITIES[4].color
 	return theme_color(AFFIX_THEMES[pick.id][0]) if AFFIX_THEMES.has(pick.id) else Color8(237, 230, 214)
 
-# ---- the workbench (Drayton, Dec 23 2026): a status moves from an old item to a better one of its kind ----
+# ---- the workbench (Drayton, Dec 23 2026): a status from an old item goes on a better one of its kind, gems too ----
 
-const GEM_LINE := -2            # a gem's type, which is its status
+const GEM_LINE := -2            # a gem's own effect
+const ADD_LINE := -3            # nothing to replace: the status is simply added (a gem without bonuses)
 
-## What an item could hand on: places in its affixes that cause or boost a status, or a gem's type.
+## What an item could hand on: places in its affixes that cause or boost a status, and a gem's own effect.
 static func transfer_moves(item) -> Array:
 	if item == null or item.get("rusted", false):
 		return []
-	if item.kind == "gem":
-		return [GEM_LINE] if GEM_THEMES.has(item.type) else []
-	return range(item.affixes.size()).filter(func(l): return AFFIX_THEMES.has(item.affixes[l].id))
+	var out: Array = [GEM_LINE] if item.kind == "gem" and GEM_THEMES.has(item.type) else []
+	out.append_array(range(item.affixes.size()).filter(func(l): return AFFIX_THEMES.has(item.affixes[l].id)))
+	return out
 
-## The affix `old` hands on, as strong as if it had rolled on `target` (as good a roll, at the target's level).
+## The affix `old` hands on, as strong as if it had rolled on `target` (as good a roll, at the target's level). A gem's effect
+## is as strong as the target's own.
 static func transfer_affix(old: Dictionary, move: int, target: Dictionary) -> Dictionary:
+	var type: String = old.type if move == GEM_LINE else gem_of(old.affixes[move].id)
+	if type != "":
+		return {"id": "g_" + type, "v": 1.0, "rarity": target.rarity, "ilvl": target.ilvl}
 	var a: Dictionary = old.affixes[move]
 	if a.id in AFFIX_FLAT or COMBO_AFFIXES.get(a.id, {}).get("flat", false):
 		return a.duplicate()
@@ -1157,23 +1184,29 @@ static func transfer_affix(old: Dictionary, move: int, target: Dictionary) -> Di
 	return {"id": a.id, "v": roundf(v) if a.id == "poison_cap" else v}
 
 ## The lines of `target` the status can take the place of; none if it can't go there. A bonus the target already has can only
-## take its own place, and only if it is stronger.
+## take its own place, and only if it is stronger. A gem has at most one added effect: a second takes the first one's place.
 static func transfer_lines(old: Dictionary, move: int, target) -> Array:
 	if target == null or is_same(old, target) or target.kind != old.kind or target.get("rusted", false) or item_power(target) <= item_power(old):
 		return []
-	if move == GEM_LINE:                                         # (a legendary gem's property belongs to its type)
-		return [GEM_LINE] if target.type != old.type and not target.has("prop") else []
 	var a := transfer_affix(old, move, target)
+	if target.kind == "gem" and target.type == gem_of(a.id):
+		return []
 	if int(target.rarity) < int(AFFIX_RARE.get(a.id, {}).get("min_rarity", 0)):
 		return []
 	for l in target.affixes.size():
 		if target.affixes[l].id == a.id:
 			return [l] if a.v > target.affixes[l].v else []
+	if gem_of(a.id) != "":
+		for l in target.affixes.size():
+			if gem_of(target.affixes[l].id) != "":
+				return [l]
+	if target.kind == "gem" and target.affixes.is_empty():
+		return [ADD_LINE]
 	return range(target.affixes.size())
 
 static func transfer_apply(old: Dictionary, move: int, target: Dictionary, line: int) -> void:
-	if move == GEM_LINE:
-		target.type = old.type
+	if line == ADD_LINE:
+		target.affixes.append(transfer_affix(old, move, target))
 	else:
 		target.affixes[line] = transfer_affix(old, move, target)
 
@@ -1235,6 +1268,8 @@ static func price(item: Dictionary) -> int:
 	return salvage_value(item) * 4
 
 static func affix_text(a: Dictionary) -> String:
+	if gem_of(a.id) != "":
+		return gem_hit_text(gem_as(a, gem_of(a.id)))
 	if COMBO_AFFIXES.has(a.id):
 		return String(COMBO_AFFIXES[a.id].text) % a.v
 	var spec: Array = AFFIXES[a.id]
@@ -1406,7 +1441,8 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		sx.append("%s[color=%s]%s[/color]" % [role_bb(l[0], l[1]), _hex(theme_color(l[0])), l[2]])
 	if item.kind == "gem" and gslot == "gem" and GEM_THEMES.has(item.type):
 		# grey: it only counts in the off-hand's gem socket (Drayton: say so, for the class being played)
-		sx.append("%s[color=%s]%s[/color]  [color=#6f6a7a]in %s[/color]" % [role_bb(GEM_THEMES[item.type][0], "causes", true), dim, offhand_gem_text(item), offhand_word()])
+		for t: String in gem_types(item):
+			sx.append("%s[color=%s]%s[/color]  [color=#6f6a7a]in %s[/color]" % [role_bb(GEM_THEMES[t][0], "causes", true), dim, offhand_gem_text(gem_as(item, t)), offhand_word()])
 	if not plain.is_empty():
 		st.append("[color=%s]%s[/color]" % [good, ", ".join(plain)])
 	var secs := [["stats", st], ["move", mv], ["combo", cb], ["status", sx], ["ability", fx]]
@@ -1617,13 +1653,13 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		# shield (off-hand)
 		"shield": false, "block_pass": 1.0, "block_move": 1.0, "guard_max": 0.0, "guard_regen": 0.0,
 		"block_arc": 110.0, "parry_window": PERFECT_WINDOW, "emblem": "", "guard_cost": 1.0,
-		"thorns": 0.0, "sgem": "", "sgem_amt": 0.0,
+		"thorns": 0.0, "sgem": "", "sgems": [], "sgem_amt": 0.0,       # (..gems: every type whose effect the gem has)
 		# grapple (off-hand)
 		"grapple": false, "hook": "", "hook_range": 0.0, "hook_reel": 0.0, "hook_launch": 0.6,
-		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgem_amt": 0.0,
+		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgems": [], "hgem_amt": 0.0,
 		# staff (off-hand)
 		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [], "movement_spells": {},
-		"mgem": "", "mgem_amt": 0.0,
+		"mgem": "", "mgems": [], "mgem_amt": 0.0,
 		# flask (healing doses)
 		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
 		"air_dashes": 1, "wall_jumps": BASE_WALL_JUMPS, "dash_cooldown": BASE_DASH_COOLDOWN,
@@ -1643,13 +1679,13 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s.crit += f.crit * fm
 	var gem = equipped.get("gem")
 	if gem != null:
-		var g: Dictionary = GEMS[gem.type]
-		var amt: float = g.amount * rmult(gem)
 		s.gem = gem.type
-		s.gem_color = g.color
-		match g.effect:
-			"poison", "siphon": s[g.effect] += STATUS_BASE[g.effect] * item_power(gem)
-			_: s[g.effect] += amt
+		s.gem_color = GEMS[gem.type].color
+		for t: String in gem_types(gem):
+			var g: Dictionary = GEMS[t]
+			match g.effect:
+				"poison", "siphon": s[g.effect] += STATUS_BASE[g.effect] * item_power(gem)
+				_: s[g.effect] += g.amount * rmult(gem)
 	var body = equipped.get("armor")
 	if body != null:
 		var a: Dictionary = ARMORS[body.type]
@@ -1716,6 +1752,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 					s.block_move = lerpf(s.block_move, 1.0, 0.5)
 		if sgem != null:
 			s.sgem = sgem.type
+			s.sgems = gem_types(sgem)
 			s.sgem_amt = shield_gem_amount(sgem)
 	# grapple
 	var hook = equipped.get("hook")
@@ -1735,6 +1772,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.glove = String(gd.get("special", ""))
 		if sgem != null:
 			s.hgem = sgem.type
+			s.hgems = gem_types(sgem)
 			s.hgem_amt = hook_gem_amount(sgem)
 	# flask
 	var flask = equipped.get("flask")
@@ -1771,6 +1809,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.spell_mults.append(1.0)
 		if sgem != null:
 			s.mgem = sgem.type
+			s.mgems = gem_types(sgem)
 			s.mgem_amt = staff_gem_amount(sgem)
 	var pois_pow := 0.0
 	var sip_pow := 0.0              # the same for siphon: the strongest siphon infusion or Blood legendary

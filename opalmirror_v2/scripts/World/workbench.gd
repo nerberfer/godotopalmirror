@@ -1,6 +1,6 @@
 extends Node3D
 ## A workbench (Drayton, Dec 23 2026): one near the exit of every floor from the second, before the boss on boss floors.
-## Interact moves a status from an old item to a better one (scripts/UI/workbench_screen.gd). It works once; the finished
+## Interact adds a status from a weaker item to a better one (scripts/UI/workbench_screen.gd). It works once; the finished
 ## item shows on it for a moment. The model's front is +Z; its empty nodes Old and New are where the two items lie.
 ## No class_name on purpose: its users preload it.
 
@@ -68,7 +68,7 @@ func _on_body(body: Node3D, inside: bool) -> void:
 
 func _name_it() -> void:
 	_tag.visible = not used
-	_tag.text = "%s  Move a status" % Game.key_name("interact") if _inside else "Workbench"
+	_tag.text = "%s  Add an effect" % Game.key_name("interact") if _inside else "Workbench"
 
 
 func _process(_delta: float) -> void:
@@ -76,12 +76,10 @@ func _process(_delta: float) -> void:
 		get_tree().call_group("HUD", "show_workbench", _made)
 
 
-## The status has moved: a flash of its colour, and what you made lies on the bench.
-func _made(old: Dictionary, item: Dictionary) -> void:
+## The status is on: a flash of its colour, and what you made lies on the bench.
+func _made(_old: Dictionary, item: Dictionary, col: Color) -> void:
 	used = true
 	_name_it()
-	var themes := ItemDB.item_roles(old).keys()
-	var col: Color = ItemDB.theme_color(themes[0]) if not themes.is_empty() else GLOW
 	var spot := _model.find_child("New", true, false) as Node3D
 	Sfx.play_at("workbench_make", spot.global_position)
 	FX.burst(get_parent(), spot.global_position + Vector3.UP * 0.1, col, 22, 2.6)

@@ -827,7 +827,7 @@ func _build_effects() -> void:
 		arow.add_theme_constant_override("h_separation", 2)
 		arow.add_theme_constant_override("v_separation", 2)
 		r.add_child(arow)
-		var ids: Array = ItemDB.AFFIX_THEMES.keys().filter(func(i): return ItemDB.AFFIX_THEMES[i][0] == th)
+		var ids: Array = ItemDB.AFFIX_THEMES.keys().filter(func(i): return ItemDB.AFFIX_THEMES[i][0] == th and ItemDB.gem_of(i) == "")
 		for id in ids:
 			var v: float
 			var text: String

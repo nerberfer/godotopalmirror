@@ -1,13 +1,13 @@
 extends Control
-## The workbench (Drayton, Dec 23 2026): move a status from an old item to a stronger one of its kind. Everything is on one
-## screen (it was a list with a step for each choice; Drayton: "we need a better workbench menu"): your items on the left, the
-## old item and the stronger one joined by the bench's opal vein, and what the item under the mouse does below them.
-## Click an item to put it on the bench, again to take it off. What can't be used is dim, and says why when you point at it.
-## The stronger item's card already shows the result: the status in place of the bonus you picked. Nothing changes before Make.
+## The workbench (Drayton, Dec 23 2026): a status from a weaker item goes on a stronger one of its kind. Everything is on one
+## screen, and you start from the item you want to improve (Drayton, Dec 23 2026: "the workbench is kind of confusing with how
+## it works. especially for gems"; it used to start from the item to use up): your items on the left, the one to improve in the
+## middle, every effect it could get listed on the right, and what it keeps, gains and loses below. What can't be improved is
+## dim, and says why when you point at it. Nothing changes before the Add button.
 ## No class_name on purpose: the HUD preloads it.
 
 signal left
-signal made(old: Dictionary, item: Dictionary)
+signal made(old: Dictionary, item: Dictionary, color: Color)
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const MenuList := preload("res://scripts/UI/menu_list.gd")
@@ -15,18 +15,19 @@ const LOOK := {"saturation": 0.8, "tint": Color(0.86, 0.8, 0.76), "left": 0.94, 
 const FADE := 0.15
 const CELL := 30.0
 const COLS := 5
-const OLD_CARD := Rect2(174, 42, 136, 108)
-const NEW_CARD := Rect2(332, 42, 136, 108)
-const INFO := Rect2(174, 156, 294, 74)
+const ITEM_CARD := Rect2(174, 42, 134, 124)
+const FX_CARD := Rect2(314, 42, 154, 124)
+const INFO := Rect2(174, 171, 294, 64)
 const LINE_H := 22.0
-const VEIN_IDLE := Color(0.3, 0.42, 0.46)
-const HOW := "Pick an item with a status, then a stronger one of the same kind. The status takes the place of a bonus you choose. The old item is used up, and this bench works once."
+const FX_H := 32.0
+const SUM_H := 14.0
+const HOW := "Pick an item to improve, then an effect to add from a weaker item of the same kind. The weaker item is used up, and this bench works once."
 
 var cells: Array[Dictionary] = []     # {button, item}: what you have
-var moves: Array[Dictionary] = []     # {button, move}: the old item's statuses
-var lines: Array[Dictionary] = []     # {button, line}: the stronger item's bonuses
-var old = null
-var item = null                       # the stronger one
+var picks: Array[Dictionary] = []     # {button, old, move}: the effects the item could get
+var lines: Array[Dictionary] = []     # {button, line}: the item's bonuses
+var item = null                       # the one to improve
+var old = null                        # the weaker one the effect comes from, used up
 var move := 0
 var line := 0
 var make: Button
@@ -34,10 +35,9 @@ var info: RichTextLabel
 
 var _back: ColorRect
 var _stuff: Control                   # everything that changes with a choice
-var _vein: Control
-var _make_bar: TextureRect
+var _fx: ScrollContainer
+var _sum: Control                     # what it keeps, gains and loses, in the place of `info`
 var _make_label: Label
-var _uses: Label
 var _tw: Tween
 
 
@@ -50,22 +50,24 @@ func _ready() -> void:
 	var title := MenuArt.title("Workbench", 21)
 	title.position = Vector2(14, 4)
 	_back.add_child(title)
-	for r: Rect2 in [OLD_CARD, NEW_CARD, INFO]:
+	for r: Rect2 in [ITEM_CARD, FX_CARD, INFO]:
 		var box := Panel.new()
 		box.add_theme_stylebox_override("panel", MenuArt.box(6))
 		box.mouse_filter = MOUSE_FILTER_IGNORE
 		box.position = r.position
 		box.size = r.size
 		_back.add_child(box)
-	_text("Old item, used up", OLD_CARD.position + Vector2(7, -15), 120, MenuArt.C_DIM, _back)
-	_text("Stronger item", NEW_CARD.position + Vector2(7, -15), 120, MenuArt.C_DIM, _back)
+	_text("1. Item to improve", ITEM_CARD.position + Vector2(7, -15), 120, MenuArt.C_GOLD, _back)
+	_text("2. Effect to add", FX_CARD.position + Vector2(7, -15), 140, MenuArt.C_GOLD, _back)
 	_stuff = Control.new()
 	_stuff.mouse_filter = MOUSE_FILTER_IGNORE
 	_back.add_child(_stuff)
-	_vein = Control.new()
-	_vein.mouse_filter = MOUSE_FILTER_IGNORE
-	_vein.draw.connect(_draw_vein)
-	_back.add_child(_vein)
+	_fx = ScrollContainer.new()
+	_fx.position = FX_CARD.position + Vector2(4, 4)
+	_fx.size = FX_CARD.size - Vector2(7, 8)
+	_fx.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ScrollText.style_bar(_fx.get_v_scroll_bar())
+	_back.add_child(_fx)
 	info = RichTextLabel.new()
 	info.bbcode_enabled = true
 	ScrollText.setup(info)
@@ -77,19 +79,22 @@ func _ready() -> void:
 	info.position = INFO.position + Vector2(7, 5)
 	info.size = INFO.size - Vector2(12, 9)
 	_back.add_child(info)
+	_sum = Control.new()
+	_sum.mouse_filter = MOUSE_FILTER_IGNORE
+	_sum.position = INFO.position
+	_back.add_child(_sum)
 	var leave := MenuList.new()
 	leave.position = Vector2(12, 242)
 	_back.add_child(leave)
 	var b := leave.add("Leave", left.emit)
 	leave.set_hot(-1)                                   # (lit only while it's picked)
 	b.mouse_exited.connect(leave.set_hot.bind(-1))
-	make = MenuArt.flat_button(Vector2(NEW_CARD.size.x, 20))
-	make.position = Vector2(NEW_CARD.position.x, 238)
+	make = MenuArt.flat_button(Vector2(FX_CARD.size.x, 20))
+	make.position = Vector2(FX_CARD.position.x, 240)
 	make.pressed.connect(_make)
 	_back.add_child(make)
-	_make_bar = MenuArt.bar(make.size)
-	make.add_child(_make_bar)
-	_make_label = MenuArt.title("Move the status", 13)
+	make.add_child(MenuArt.bar(make.size))
+	_make_label = MenuArt.title("Add", 13)
 	_make_label.size = make.size
 	_make_label.position.y = -1
 	_make_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -97,7 +102,6 @@ func _ready() -> void:
 	make.add_child(_make_label)
 	make.mouse_entered.connect(func(): make.modulate = Color(1.25, 1.2, 1.1))
 	make.mouse_exited.connect(func(): make.modulate = Color.WHITE)
-	_uses = _text("", Vector2(OLD_CARD.position.x, 241), 150, MenuArt.C_NO, _back)
 
 
 func open() -> void:
@@ -115,85 +119,66 @@ func open() -> void:
 	_tw.tween_property(self, "modulate:a", 1.0, FADE)
 
 
+## The wheel scrolls the effects while the mouse is on them, else the text below.
 func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and ScrollText.wheel(info, event):
+	if is_visible_in_tree() and not _fx.get_global_rect().has_point(get_global_mouse_position()) and ScrollText.wheel(info, event):
 		get_viewport().set_input_as_handled()
-
-
-func _process(_delta: float) -> void:
-	if visible:
-		_vein.queue_redraw()
 
 
 # ---------------- the rules, as the screen needs them ----------------
 
-## The statuses of `it` that another of your items could take.
-func _moves(it: Dictionary) -> Array:
-	return ItemDB.transfer_moves(it).filter(func(m): return Game.owned().any(func(e): return not ItemDB.transfer_lines(it, m, e[1]).is_empty()))
+## Every effect `it` could get: [the weaker item it is on, which of its statuses].
+func _offers(it: Dictionary) -> Array:
+	var out: Array = []
+	for e in Game.owned():
+		for m in ItemDB.transfer_moves(e[1]):
+			if not ItemDB.transfer_lines(e[1], m, it).is_empty():
+				out.append([e[1], m])
+	return out
 
 
 func _usable(it: Dictionary) -> bool:
-	if old == null:
-		return not _moves(it).is_empty()
-	return is_same(it, old) or is_same(it, item) or not _moves_to(it).is_empty()
-
-
-## The old item's statuses that `it` could take.
-func _moves_to(it: Dictionary) -> Array:
-	return ItemDB.transfer_moves(old).filter(func(m): return not ItemDB.transfer_lines(old, m, it).is_empty())
+	return not _offers(it).is_empty()
 
 
 ## Why an item is dim.
 func _why(it: Dictionary) -> String:
 	var kind: String = ItemDB.KIND_NAMES[it.kind].to_lower()
 	if it.get("rusted", false):
-		return "Rusted items can't be used here."
-	if old == null:
-		if ItemDB.transfer_moves(it).is_empty():
-			return "Has no status to move."
-		return "You have no stronger %s that can take its status." % kind
-	if it.kind != old.kind:
-		return "Must be the same kind: %s." % ItemDB.KIND_NAMES[old.kind].to_lower()
-	if ItemDB.item_power(it) <= ItemDB.item_power(old):
-		return "Must be stronger than the old item."
-	if it.kind == "gem":
-		return "A legendary gem can't change." if it.has("prop") else "It already has this status."
-	if it.affixes.is_empty():
+		return "Rusted items can't be improved."
+	var from := Game.owned().filter(func(e): return e[1].kind == it.kind and not is_same(e[1], it) and not ItemDB.transfer_moves(e[1]).is_empty())
+	if from.is_empty():
+		return "You have no other %s with a status to add." % kind
+	if not from.any(func(e): return ItemDB.item_power(e[1]) < ItemDB.item_power(it)):
+		return "The effect has to come from a weaker %s, and yours aren't." % kind
+	if it.kind != "gem" and it.affixes.is_empty():
 		return "Has no bonus to replace."
-	return "Already has this bonus, as strong, or is too common to hold it."
+	return "Already has what your weaker items could add, or is too common to hold it."
 
 
 # ---------------- choices ----------------
 
 func _click(it: Dictionary) -> void:
-	if is_same(it, old):
-		old = null
+	if is_same(it, item):
 		item = null
-	elif is_same(it, item):
-		item = null
-	elif old != null and not _moves_to(it).is_empty():
+	elif _usable(it):
 		item = it
-		if not move in _moves_to(it):
-			move = _moves_to(it)[0]
-		_first_line()
-	elif not _moves(it).is_empty():
-		old = it
-		item = null
-		move = _moves(it)[0]
 	else:
 		Sfx.play("combo_miss")
 		return
+	old = null
+	_fx.scroll_vertical = 0
 	Sfx.play("ui_select")
 	_refill(it)
 
 
-func _set_move(m: int) -> void:
-	move = m
-	if item != null:
-		if ItemDB.transfer_lines(old, move, item).is_empty():
-			item = null
-		else:
-			_first_line()
+func _pick(from: Dictionary, m: int) -> void:
+	if is_same(from, old) and m == move:
+		old = null
+	else:
+		old = from
+		move = m
+		_first_line()
 	Sfx.play("ui_select")
 	_refill(null)
 
@@ -206,37 +191,43 @@ func _set_line(l: int) -> void:
 
 ## To start with, the status takes the place of a plain bonus rather than another status.
 func _first_line() -> void:
-	var can := ItemDB.transfer_lines(old, move, item)
-	line = can[0]
+	line = _line_for(old, move)
+
+
+func _line_for(from: Dictionary, m: int) -> int:
+	var can := ItemDB.transfer_lines(from, m, item)
 	for l in can:
 		if l >= 0 and not ItemDB.AFFIX_THEMES.has(item.affixes[l].id):
-			line = l
-			return
+			return l
+	return can[0]
 
 
 func _make() -> void:
-	if item == null:
+	if old == null:
 		return
 	var was: Dictionary = old
+	var col := _color(ItemDB.transfer_affix(old, move, item))
 	Game.transfer(old, move, item, line)
-	made.emit(was, item)
+	made.emit(was, item, col)
 	left.emit()
 
 
-## Esc: takes what's on the bench off first, then leaves.
+## Esc: takes back the last choice first, then leaves.
 func back() -> void:
 	if old != null:
-		_click(item if item != null else old)
+		_pick(old, move)
+	elif item != null:
+		_click(item)
 	else:
 		left.emit()
 
 
 # ---------------- drawing it up ----------------
 
-## Draws it up again; a controller's selection goes back to the item it was on, or to Make once that's possible.
+## Draws it up again; a controller's selection goes on to the next choice: the first effect, then Add.
 func _refill(on) -> void:
 	_fill()
-	var to: Control = make if item != null else null
+	var to: Control = make if old != null else (picks[0].button if not picks.is_empty() else null)
 	if to == null:
 		for c in cells:
 			if on != null and is_same(c.item, on):
@@ -246,11 +237,13 @@ func _refill(on) -> void:
 
 
 func _fill() -> void:
-	for c in _stuff.get_children():
-		_stuff.remove_child(c)
-		c.queue_free()
+	var at := _fx.scroll_vertical
+	for from: Control in [_stuff, _fx]:
+		for c in from.get_children():
+			from.remove_child(c)
+			c.queue_free()
 	cells.clear()
-	moves.clear()
+	picks.clear()
 	lines.clear()
 	var have := Game.owned()
 	var y := 40.0
@@ -260,13 +253,17 @@ func _fill() -> void:
 		for i in part[1].size():
 			_cell(part[1][i][1], Vector2(15 + (i % COLS) * CELL, y + (i / COLS) * CELL))
 		y += ceilf(maxf(part[1].size(), 1) / COLS) * CELL + 5
-	_old_card()
-	_new_card()
-	make.visible = item != null
-	_uses.text = "Uses up your %s" % ItemDB.item_name(old) if item != null else ""
+	_item_card()
+	_fx_card()
+	_fx.set_deferred("scroll_vertical", at)
+	make.visible = old != null
+	if old != null:
+		var a := ItemDB.transfer_affix(old, move, item)
+		_make_label.text = "Add %s" % ItemDB.THEMES[ItemDB.AFFIX_THEMES[a.id][0]].name
 	_tell(null)
 
 
+## Gold: the item to improve. Red: the one that gets used up.
 func _cell(it: Dictionary, at: Vector2) -> void:
 	var b := MenuArt.flat_button(Vector2(28, 28))
 	b.position = at
@@ -274,11 +271,12 @@ func _cell(it: Dictionary, at: Vector2) -> void:
 	s.mouse_filter = MOUSE_FILTER_IGNORE
 	b.add_child(s)
 	s.set_item(it)
-	s.modulate = Color.WHITE if _usable(it) else Color(0.42, 0.4, 0.44)
-	var chosen := is_same(it, old) or is_same(it, item)
+	var chosen := is_same(it, item) or is_same(it, old)
+	var lit: bool = chosen or (_usable(it) if item == null else picks_from(it))
+	s.modulate = Color.WHITE if lit else Color(0.42, 0.4, 0.44)
 	var ring := ReferenceRect.new()
 	ring.editor_only = false
-	ring.border_color = MenuArt.C_GOLD if chosen else MenuArt.C_TEXT
+	ring.border_color = MenuArt.C_NO if is_same(it, old) else (MenuArt.C_GOLD if chosen else MenuArt.C_TEXT)
 	ring.border_width = 2.0 if chosen else 1.0
 	ring.position = Vector2(-1, -1)
 	ring.size = Vector2(30, 30)
@@ -292,100 +290,159 @@ func _cell(it: Dictionary, at: Vector2) -> void:
 	cells.append({"button": b, "item": it})
 
 
-## What `it` does (and why it can't be used), or with nothing pointed at, the finished item or how the bench works.
+## Whether one of the effects on offer comes from `it`.
+func picks_from(it: Dictionary) -> bool:
+	return _offers(item).any(func(o): return is_same(o[0], it))
+
+
+## What `it` does (and why it can't be improved), or with nothing pointed at, what the choice changes or how the bench works.
 func _tell(it) -> void:
+	_sum.visible = it == null and old != null
+	info.visible = not _sum.visible
 	if it != null:
-		var bad := "" if _usable(it) else "[color=#%s]%s[/color]\n" % [MenuArt.C_NO.to_html(false), _why(it)]
+		var bad := "" if _usable(it) or is_same(it, old) else "[color=#%s]%s[/color]\n" % [MenuArt.C_NO.to_html(false), _why(it)]
 		ScrollText.set_text(info, bad + ItemDB.tooltip_bb(it, Game.equipped, Game.boons, false, false))
-	elif item != null:
-		var swap := ""
-		if line >= 0:
-			swap = "Replaces [color=#%s]%s[/color]" % [MenuArt.C_NO.to_html(false), ItemDB.affix_text(item.affixes[line])]
-			swap += ". Click another bonus to replace that instead.\n" if ItemDB.transfer_lines(old, move, item).size() > 1 else ".\n"
-		ScrollText.set_text(info, swap + ItemDB.tooltip_bb(finished(), Game.equipped, Game.boons, false, false))
 	elif old != null:
-		ScrollText.set_text(info, "Now pick a stronger %s to put it on." % ItemDB.KIND_NAMES[old.kind].to_lower())
+		_summary(old, move, line)
+	elif item != null:
+		ScrollText.set_text(info, "Now pick an effect to add. The item it comes from is used up.")
 	elif cells.any(func(c): return _usable(c.item)):
 		ScrollText.set_text(info, HOW)
 	else:
-		ScrollText.set_text(info, HOW + "\n\n[color=#%s]Nothing you have can be used yet.[/color]" % MenuArt.C_NO.to_html(false))
+		ScrollText.set_text(info, HOW + "\n[color=#%s]Nothing you have can be improved yet.[/color]" % MenuArt.C_NO.to_html(false))
 
 
-## The stronger item with the status on it.
+## What adding that effect would keep, gain, lose and use up.
+func _summary(from: Dictionary, m: int, l: int) -> void:
+	_sum.visible = true
+	info.visible = false
+	for c in _sum.get_children():
+		_sum.remove_child(c)
+		c.queue_free()
+	var a := ItemDB.transfer_affix(from, m, item)
+	var keeps: Array[String] = []
+	if item.kind == "gem":
+		keeps.append(ItemDB.gem_hit_text(item))
+	for i in item.affixes.size():
+		if i != l:
+			keeps.append(ItemDB.affix_text(item.affixes[i]))
+	if item.has("prop"):
+		keeps.append(ItemDB.LEGENDARY_PROPS[item.prop].name)
+	var others: int = from.affixes.size() + int(from.kind == "gem") + int(from.has("prop")) - 1
+	var rows := [["Keeps", ", ".join(keeps) if not keeps.is_empty() else "Its damage and other numbers" if item.kind == "head" else "Everything else", MenuArt.C_TEXT],
+		["Gains", ItemDB.affix_text(a), _color(a)],
+		["Loses", ItemDB.affix_text(item.affixes[l]) if l >= 0 else "Nothing", MenuArt.C_NO if l >= 0 else MenuArt.C_DIM],
+		["Uses up", "Your %s%s" % [ItemDB.item_name(from), "" if others < 1 else " and its other effect" if others == 1 else " and its %d other effects" % others], MenuArt.C_NO]]
+	for i in rows.size():
+		_text(rows[i][0], Vector2(8, 3 + i * SUM_H), 44, MenuArt.C_DIM, _sum)
+		var t := _text(rows[i][1], Vector2(52, 3 + i * SUM_H), INFO.size.x - 58, rows[i][2], _sum)
+		t.clip_text = true
+		t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		t.set_size.call_deferred(Vector2(INFO.size.x - 58, SUM_H))
+
+
+## The item with the effect on it.
 func finished() -> Dictionary:
 	var it: Dictionary = item.duplicate(true)
 	ItemDB.transfer_apply(old, move, it, line)
 	return it
 
 
-## The item's square by the vein, and its name beside it.
-func _head(r: Rect2, it, right: bool, hint: String) -> void:
+func _item_card() -> void:
+	var r := ITEM_CARD
+	if item == null:
+		_text("Pick one of your items", r.position + Vector2(10, 9), r.size.x - 16, MenuArt.C_DIM)
+		return
 	var s := InvSlot.new()
 	s.mouse_filter = MOUSE_FILTER_IGNORE
-	s.position = Vector2(r.end.x - 34 if right else r.position.x + 6, r.position.y + 6)
+	s.position = r.position + Vector2(6, 5)
 	_stuff.add_child(s)
-	s.set_item(it)
-	var l := _text(ItemDB.item_name(it) if it != null else hint, Vector2(r.position.x + (7 if right else 39), r.position.y + 6), r.size.x - 48, ItemDB.rarity_color(it) if it != null else MenuArt.C_DIM)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_constant_override("line_spacing", -2)
-	l.set_size.call_deferred(Vector2(r.size.x - 48, 28))
+	s.set_item(item)
+	_wrap(_text(ItemDB.item_name(item), r.position + Vector2(39, 5), r.size.x - 44, ItemDB.rarity_color(item)), Vector2(r.size.x - 44, 28))
+	var y := 0
+	if item.kind == "gem":
+		_line_row(y, ItemDB.gem_hit_text(item), _color({"id": "g_" + item.type}), false, false, Callable())
+		y += 1
+	var could: Array = ItemDB.transfer_lines(old, move, item) if old != null else []
+	for i in item.affixes.size():
+		var a: Dictionary = item.affixes[i]
+		lines.append({"button": _line_row(y, ItemDB.affix_text(a), _color(a), old != null and i == line, i in could and could.size() > 1, _set_line.bind(i)), "line": i})
+		y += 1
 
 
-func _old_card() -> void:
-	_head(OLD_CARD, old, true, "Pick an item with a status")
-	if old == null:
-		return
-	var could: Array = _moves(old) if item == null else _moves_to(item)
-	var all := ItemDB.transfer_moves(old)
-	for i in all.size():
-		var m: int = all[i]
-		var txt: String = ItemDB.gem_hit_text(old) if m == ItemDB.GEM_LINE else ItemDB.affix_text(old.affixes[m])
-		var b := _line_row(OLD_CARD, i, txt, _color(m), m == move, m in could and all.size() > 1, _set_move.bind(m))
-		moves.append({"button": b, "move": m})
+func _color(a: Dictionary) -> Color:
+	return ItemDB.reforge_color(a)
 
 
-func _new_card() -> void:
-	_head(NEW_CARD, finished() if item != null else null, false, "Then a stronger one")
-	if item == null:
-		return
-	if move == ItemDB.GEM_LINE:
-		lines.append({"button": _line_row(NEW_CARD, 0, ItemDB.gem_hit_text(finished()), _color(move), true, false, Callable()), "line": line})
-		return
-	var could := ItemDB.transfer_lines(old, move, item)
-	for l in item.affixes.size():
-		var on: bool = l == line
-		var a: Dictionary = finished().affixes[l] if on else item.affixes[l]
-		var b := _line_row(NEW_CARD, l, ItemDB.affix_text(a), ItemDB.reforge_color(a), on, l in could and could.size() > 1, _set_line.bind(l))
-		lines.append({"button": b, "line": l})
-
-
-func _color(m: int) -> Color:
-	return ItemDB.theme_color(ItemDB.GEM_THEMES[old.type][0]) if m == ItemDB.GEM_LINE else ItemDB.reforge_color(old.affixes[m])
-
-
-## A bonus on a card. Lit: the status that moves, or the bonus it takes the place of (whose words it already shows).
-func _line_row(r: Rect2, i: int, text: String, col: Color, lit: bool, can: bool, press: Callable) -> Button:
-	var b := MenuArt.flat_button(Vector2(r.size.x - 8, LINE_H - 1))
-	b.position = r.position + Vector2(4, 38 + i * LINE_H)
+## A bonus of the item: crossed out if the effect takes its place, and a button if another could go instead.
+func _line_row(i: int, text: String, col: Color, goes: bool, can: bool, press: Callable) -> Button:
+	var b := MenuArt.flat_button(Vector2(ITEM_CARD.size.x - 8, LINE_H - 1))
+	b.position = ITEM_CARD.position + Vector2(4, 35 + i * LINE_H)
 	b.mouse_filter = MOUSE_FILTER_STOP if can else MOUSE_FILTER_IGNORE
 	b.focus_mode = FOCUS_ALL if can else FOCUS_NONE
 	var bar := MenuArt.bar(b.size)
-	bar.visible = lit
+	bar.visible = false
 	b.add_child(bar)
-	var l := _text(text, Vector2(6, -1), b.size.x - 8, col if lit or can else col.darkened(0.35), b)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.max_lines_visible = 2
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var w := b.size.x - 8
+	var room: bool = Game.ui_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL).x < w - 38.0    # (for a word beside it)
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.scroll_active = false
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
+	l.add_theme_constant_override("line_separation", -3)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_constant_override("line_spacing", -3)
-	l.set_size.call_deferred(Vector2(b.size.x - 8, LINE_H))
+	l.position = Vector2(6, -1)
+	l.size = Vector2(w, LINE_H)
+	l.text = "[color=#%s]%s[/color]" % [(MenuArt.C_DIM if goes else col).to_html(false), "[s]%s[/s]" % text if goes else text]
+	b.add_child(l)
+	if goes and room:
+		var t := _text("replaced", Vector2(b.size.x - 40, -1), 38, MenuArt.C_NO, b)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		t.set_size.call_deferred(Vector2(38, LINE_H))
 	if can:
-		b.mouse_entered.connect(func(): bar.visible = true)
-		b.mouse_exited.connect(func(): bar.visible = lit)
+		b.mouse_entered.connect(func(): bar.visible = true; _summary(old, move, press.get_bound_arguments()[0]))
+		b.mouse_exited.connect(func(): bar.visible = false; _tell(null))
 		b.pressed.connect(press)
 	_stuff.add_child(b)
 	return b
+
+
+## The effects it could get, each with the item it would come from, as strong as it would be.
+func _fx_card() -> void:
+	if item == null:
+		return
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 1)
+	_fx.add_child(list)
+	for o in _offers(item):
+		var a := ItemDB.transfer_affix(o[0], o[1], item)
+		var on: bool = is_same(o[0], old) and o[1] == move
+		var b := MenuArt.flat_button(Vector2(_fx.size.x - 7, FX_H))
+		b.custom_minimum_size = b.size
+		var bar := MenuArt.bar(b.size)
+		bar.visible = on
+		b.add_child(bar)
+		var s := InvSlot.new()
+		s.mouse_filter = MOUSE_FILTER_IGNORE
+		s.position = Vector2(3, 2)
+		b.add_child(s)
+		s.set_item(o[0])
+		var col := _color(a)
+		_wrap(_text(ItemDB.affix_text(a), Vector2(35, 0), b.size.x - 37, col if on or old == null else col.darkened(0.25), b), Vector2(b.size.x - 37, FX_H))
+		b.mouse_entered.connect(func(): bar.visible = true; _summary(o[0], o[1], line if on else _line_for(o[0], o[1])))
+		b.mouse_exited.connect(func(): bar.visible = on; _tell(null))
+		b.pressed.connect(_pick.bind(o[0], o[1]))
+		list.add_child(b)
+		picks.append({"button": b, "old": o[0], "move": o[1]})
+
+
+func _wrap(l: Label, to: Vector2) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_constant_override("line_spacing", -3)
+	l.set_size.call_deferred(to)
 
 
 func _text(text: String, at: Vector2, w: float, col: Color, to: Control = _stuff) -> Label:
@@ -395,19 +452,3 @@ func _text(text: String, at: Vector2, w: float, col: Color, to: Control = _stuff
 	l.size.x = w
 	to.add_child(l)
 	return l
-
-
-## The bench's vein of opal, from the old item to the stronger one: the status runs along it once both are there.
-func _draw_vein() -> void:
-	var a := Vector2(OLD_CARD.end.x - 5, OLD_CARD.position.y + 20)
-	var b := Vector2(NEW_CARD.position.x + 5, a.y)
-	var col := _color(move) if old != null else VEIN_IDLE
-	var t := Time.get_ticks_msec() * 0.001
-	var n := int(b.x - a.x)
-	for i in n:
-		var tri: float = absf(fmod(i * 0.25, 4.0) - 2.0) - 1.0
-		var p := Vector2(a.x + i, a.y + roundf(tri * 3.0))
-		var on: bool = item != null or (old != null and i < n * 0.45)
-		_vein.draw_rect(Rect2(p - Vector2(0, 2), Vector2(1, 5)), Color(MenuArt.C_GOLD.darkened(0.45), 1.0))
-		var glow := maxf(0.0, 1.0 - absf(fposmod(i / float(n) - t * 0.9, 1.0) - 0.5) * 5.0) if item != null else 0.0
-		_vein.draw_rect(Rect2(p - Vector2(0, 1), Vector2(1, 3)), (col if on else VEIN_IDLE).lerp(Color.WHITE, glow * 0.8))

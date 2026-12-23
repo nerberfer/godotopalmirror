@@ -484,7 +484,7 @@ func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_shop_panel.open(offers)
 	_open_menu(_shop_panel)
 
-## A workbench's screen; `on_made` gets the old item and the finished one if you make something.
+## A workbench's screen; `on_made` gets the item used up, the finished one and the effect's colour if you make something.
 func show_workbench(on_made: Callable) -> void:
 	for c in _bench_panel.made.get_connections():
 		_bench_panel.made.disconnect(c.callable)
