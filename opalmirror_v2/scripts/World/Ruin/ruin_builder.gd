@@ -153,7 +153,7 @@ func build() -> void:
 			"rotunda": _rotunda(s)
 			"pit": _pit(s, si)
 			"cavern": _cavern(s)
-			"dune_bowl", "fallen_arches", "island", "obelisk", "crossing": RuinSandstone.build(self, s)
+			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
 			_: _chamber(s)
 		if String(theme.get("id", "")) == "sandstone":
 			RuinSandstone.hang_shared(self, s)
@@ -235,7 +235,7 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0) if not tex.begins_with("Rock") else 1.3
 	m.albedo_color = Color(v, v, v)
-	if tex == "MONOLITH":                                  # the obelisk: the dark cave rock, dressed and pale with sand
+	if tex == "MONOLITH":                                  # the hanging platforms: the dark cave rock, dressed and pale with sand
 		m.albedo_color = Color(1.85, 1.65, 1.42)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true

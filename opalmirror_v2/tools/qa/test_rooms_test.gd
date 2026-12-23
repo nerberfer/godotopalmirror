@@ -8,7 +8,7 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/test_rooms_test.gd
 
 ## Per route: room, name, points [x, z, what to do on reaching it], and the height to end at. "jump", "dash"
-## (dash, then jump) and "kick" (jump at the stone in the middle, kick off it) are pressed there; "slide" is held
+## (dash, then jump) are pressed there; "slide" is held
 ## until the next point.
 const ROUTES := [
 	[0, "slide in, run up the far side", [[0, 15.2, ""], [0, 13.6, "slide"], [0, 2, ""], [0, -15, ""]], 0.0],
@@ -17,15 +17,13 @@ const ROUTES := [
 	[1, "slide in under the west arch", [[-15.5, 0, ""], [-12.5, 0, "slide"], [-6, 0, ""], [0, 0, ""]], 0.0],
 	[1, "slide out under the north arch", [[0, 0, ""], [0, -6, "slide"], [0, -13, ""], [0, -15.5, ""]], 0.0],
 	[2, "dash to the island and off it", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [0, -6.4, "dash"], [0, -15, ""]], 0.0],
-	[3, "kick off the obelisk onto a block", [[7.3, -1.2, ""], [4.1, 2.0, "kick"], [5.66, 5.66, ""]], 2.8],
-	[3, "dash jump on to the next block", [[6.9, 4.4, ""], [2.95, 7.1, "dash"], [-4.6, 6.4, ""]], 2.8],
-	[4, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
+	[3, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
 		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
 ]
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 const FIGHT_TIME := 12.0
 const PLATE := 1.55              # HangingPlatform.RADIUS (naming the class here would load the player before Game is there)
-const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 0, 11), Vector3(-6, 0, 8)]   # where you wait, per room
+const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(-6, 0, 8)]   # where you wait, per room
 
 var _f := 0
 var _game: Node
@@ -38,7 +36,6 @@ var _pt := 0
 var _t := 0.0
 var _hold := ""
 var _vmax := 0.0
-var _kicked := false
 var _near := {}
 var _failed := false
 var _shots := OS.get_environment("QA_SHOTS")
@@ -161,19 +158,11 @@ func _run_route(r: Array) -> bool:
 		Input.action_press("jump")
 		if _t > 0.1:
 			_hold = ""
-	elif _hold == "kick":
-		if not _kicked:
-			head.rotation.y = atan2(here.x - mid.x, here.z - mid.z)
-			var touching: bool = _p._wall_normal() != Vector3.ZERO and not _p.is_on_floor()
-			if _t < 0.1 or (_t > 0.2 and touching and _p.velocity.y < 1.5):
-				Input.action_press("jump")
-				_kicked = _t > 0.2
 	var passed: bool = (at - from).normalized().dot(to) < 0.0 or to.length() < 0.6
 	if passed:
 		_hold = pts[_pt][2]
 		_pt += 1
 		_t = 0.0
-		_kicked = false
 		if _pt < pts.size():
 			return false
 	elif _t < 7.0:

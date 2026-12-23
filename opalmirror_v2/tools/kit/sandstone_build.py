@@ -1,7 +1,7 @@
-# Set pieces for Sandstone's own rooms (scripts/World/Ruin/ruin_sandstone.gd): the obelisk, broken off, with the
-# lengths and the tip that fell from it, carved with the signs in glyphs.py, and the dune bowl's hanging platforms.
+# Set pieces for Sandstone's own rooms (scripts/World/Ruin/ruin_sandstone.gd): the hanging platforms, and the
+# signs in glyphs.py as flat meshes for walls (no room has them for now: RuinSandstone.SIGN_ROOMS).
 # Blender Z-up, sizes in metres. Stone is mapped by world position in game; crevice shading is in the vertex colours.
-# Needs bpy and shapely 2.1 or later.   ONLY=obelisk_stump,... python3 sandstone_build.py -- <outdir>
+# Needs bpy and shapely 2.1 or later.   ONLY=hang_slab,... python3 sandstone_build.py -- <outdir>
 import sys, os
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUTDIR = argv[0]
@@ -17,10 +17,7 @@ import shapely
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 from shapely import affinity
-from mathutils.bvhtree import BVHTree
-import numpy as np
-import broken_stone
-from glyphs import SIGNS, EMBLEMS, put, disc, ring, turned, worn
+from glyphs import SIGNS, EMBLEMS, put, disc, ring, turned
 
 RELIEF = 0.0
 DEEP = 0.045                        # how far the signs are cut in: shallow, old work (Drayton: "more subtle")
@@ -59,171 +56,6 @@ def carve_panel(m, panel, cut, at, deep=DEEP):
                 f = m.f([m.v(at(*a, 0.0)), m.v(at(*b, 0.0)), m.v(at(*b, -deep)), m.v(at(*a, -deep))])
                 if f:
                     f[tag] = SIDE
-
-
-# ---------------- the obelisk ----------------
-
-def on_face(side, half, taper, u, z, out=0.0):
-    """A point on one of the four faces: u across it (to the right as you face it), z up it, out of it."""
-    p = Vector((half - taper * z + out, u, z))
-    p.rotate(Matrix.Rotation(side * math.pi / 2, 3, 'Z'))
-    return p
-
-
-def rule(w, z, t=0.05):
-    return shapely.box(-w, z - t * 0.5, w, z + t * 0.5)
-
-
-def writing(rr, w, z, s, pool):
-    """A line of small signs, `s` tall, across -w..w."""
-    n = max(int(2 * w / (s * 1.18)), 1)
-    out = []
-    for k in range(n):
-        if not pool:
-            pool += rr.sample(sorted(SIGNS), len(SIGNS))
-        out.append(put(SIGNS[pool.pop()](), -w + 2 * w * (k + 0.5) / n, z, s * 0.5))
-    return out
-
-
-def stump_faces():
-    """What still stands says: the emblem, a line of writing under it, and one broken off with the top; all well worn."""
-    rr = random.Random(12)
-    out = []
-    for side in range(4):
-        w, pool = 1.9, []
-        signs = [put(EMBLEMS[side](), 0, 5.2, 0.92), rule(w, 3.52, 0.035), rule(w, 2.78, 0.035)]
-        signs += writing(rr, w, 3.15, 0.5, pool) + writing(rr, w, 7.55, 0.5, pool)
-        out.append(worn(unary_union(signs), rr, 0.12, 0.5))
-    return out
-
-
-def length_faces(seed, middle):
-    """A fallen length: a small emblem on two of its faces, and a line of writing across it nearer one end."""
-    rr = random.Random(seed)
-    out = []
-    order = rr.sample(range(4), 4)
-    for side in range(4):
-        w, pool = 1.0, []
-        signs = [] if side % 2 else [put(EMBLEMS[order[side]](), 0, middle, 0.5)]
-        z = middle + rr.choice((-1, 1)) * 1.45
-        signs += writing(rr, w, z, 0.44, pool) + [rule(w, z - 0.32, 0.03), rule(w, z + 0.32, 0.03)]
-        out.append(worn(unary_union(signs), rr, 0.12, 0.4))
-    return out
-
-
-def rock(name, lo, hi, step, tris, half, taper, breaks, seed, faces, tip=None, calm=None):
-    """A piece of the shaft as weathered stone (broken_stone.py) of about `tris` triangles, the signs laid on what is
-    left of its faces: where the stone has gone, they have too."""
-    p = broken_stone.grid(lo, hi, step)
-    d = broken_stone.shaft(p, half, taper, breaks, seed, tip=tip, calm=calm)
-    for ax in range(3):                                     # closed where the grid ends
-        for end in (0, -1):
-            at = [slice(None)] * 3; at[ax] = end
-            d[tuple(at)] = np.maximum(d[tuple(at)], step)
-    points, quads = broken_stone.surface(d, p)
-    me = bpy.data.meshes.new(name)
-    me.from_pydata([tuple(v) for v in points], [], [tuple(int(i) for i in f) for f in quads])
-    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
-    bpy.context.view_layer.objects.active = o
-    for ob in bpy.context.selected_objects:
-        ob.select_set(False)
-    o.select_set(True)
-    m = M()
-    m.bm.from_mesh(me)
-    loose(m.bm)
-    bmesh.ops.triangulate(m.bm, faces=m.bm.faces[:])
-    m.bm.to_mesh(me); m.bm.free()
-    mod = o.modifiers.new('d', 'DECIMATE'); mod.ratio = min(1.0, tris / len(me.polygons))
-    bpy.ops.object.modifier_apply(modifier='d')
-    m = M()
-    m.bm.from_mesh(o.data)
-    bpy.data.objects.remove(o)
-    tree = BVHTree.FromBMesh(m.bm)
-    for side, signs in enumerate(faces):
-        lay_signs(m, tree, signs, side, half, taper)
-    return m
-
-
-def loose(bm):
-    """Drop the crumbs that hang in the air: keep the biggest piece."""
-    left, best = set(bm.verts), []
-    while left:
-        todo, piece = [left.pop()], []
-        while todo:
-            v = todo.pop(); piece.append(v)
-            for e in v.link_edges:
-                w = e.other_vert(v)
-                if w in left:
-                    left.discard(w); todo.append(w)
-        if len(piece) > len(best):
-            best = piece
-    keep = set(best)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in keep], context='VERTS')
-
-
-def lay_signs(m, tree, signs, side, half, taper):
-    """The signs of one face, laid on the uneven stone a hair above it, darkest under their upper edges."""
-    tag = m.bm.faces.layers.int.get('part') or m.bm.faces.layers.int.new('part')
-    signs = signs.buffer(0)
-    lip = signs.difference(affinity.translate(signs, 0.0, -0.022)).buffer(0)
-    normal = on_face(side, half, taper, 0, 0, 1.0) - on_face(side, half, taper, 0, 0)
-    cell = 0.16
-    for part, kind in ((signs.difference(lip), CUT), (lip, SIDE)):
-        x0, y0, x1, y1 = part.bounds
-        for i in range(math.floor(x0 / cell), math.ceil(x1 / cell)):
-            for j in range(math.floor(y0 / cell), math.ceil(y1 / cell)):
-                for t in triangles(part.intersection(shapely.box(i * cell, j * cell, (i + 1) * cell, (j + 1) * cell))):
-                    on = []
-                    for u, z in t:
-                        hit, no, _, far = tree.ray_cast(on_face(side, half, taper, u, z, 1.0), -normal)
-                        if hit is None or not 0.86 < far < 1.13 or no.dot(normal) < 0.8:
-                            break                           # flaked or broken off here
-                        on.append((hit + normal * 0.012, far))
-                    if len(on) < 3 or max(q[1] for q in on) - min(q[1] for q in on) > 0.05:
-                        continue
-                    f = m.f([m.v(q[0]) for q in on])
-                    if f:
-                        f[tag] = kind
-
-
-def slant(co, no, rough=1.0):
-    return (co, tuple(Vector(no).normalized()), rough)
-
-
-def obelisk_stump():
-    """What still stands: 6 m wide at the foot, about 9 m tall, broken off at a slant, with a corner gone lower down."""
-    return rock('s', (-3.3, -3.3, -0.3), (3.3, 3.3, 10.4), 0.075, 11000, 3.0, 0.03,
-                [slant((0, 0, 8.3), (0.42, 0.18, 0.89), 1.3), slant((-1.5, -1.2, 8.3), (-0.75, -0.35, 0.56), 1.3),
-                 slant((1.0, 2.35, 7.2), (0.25, 0.86, 0.45), 1.2), slant((2.35, -2.35, 5.6), (0.62, -0.62, 0.42))], 101, stump_faces())
-
-
-def lie(m):
-    """Lay an upright piece down along X, its upper side at 0 (the origin is the middle of its top)."""
-    for v in m.bm.verts:
-        v.co = Vector((v.co.z, v.co.y, -v.co.x))
-    top = max(v.co.z for v in m.bm.verts)
-    for v in m.bm.verts:
-        v.co.z -= top
-    return m
-
-
-def obelisk_length(seed):
-    """A length of the shaft, 6 m long and 3 m thick, snapped at both ends and lying down."""
-    rr = random.Random(seed)
-    breaks = []
-    for e in (-1, 1):
-        a = rr.uniform(0, math.tau)
-        breaks.append(slant((0, 0, e * rr.uniform(2.75, 3.0)), (math.cos(a) * 0.32, math.sin(a) * 0.32, e)))
-        b = a + rr.uniform(2.2, 4.0)
-        breaks.append(slant((math.cos(b) * 0.9, math.sin(b) * 0.9, e * 2.7), (math.cos(b) * 0.8, math.sin(b) * 0.8, e * 0.7)))
-    return lie(rock('l', (-1.8, -1.8, -3.7), (1.8, 1.8, 3.7), 0.055, 5500, 1.55, 0.012, breaks, seed, length_faces(seed, 0.0), calm=2))
-
-
-def obelisk_tip():
-    """The top of it: a snapped length and its point."""
-    return lie(rock('t', (-1.8, -1.8, -3.5), (1.8, 1.8, 4.6), 0.055, 5500, 1.55, 0.012,
-                    [slant((0, 0, -2.7), (0.3, 0.2, -1)), slant((-0.9, 0.5, -2.5), (-0.75, 0.3, -0.7)), slant((0, 0, 4.05), (0.2, 0.3, 1), 0.6)],
-                    57, length_faces(9, -0.55), tip=(1.0, 3.4), calm=2))
 
 
 # ---------------- the dune bowl's hanging platforms ----------------
@@ -274,8 +106,6 @@ def hang_frame():
 
 
 PIECES2 = {   # name: (build, chamfer edges sharper than this, or None)
-    'obelisk_stump': (obelisk_stump, None), 'obelisk_length_a': (lambda: obelisk_length(3), None), 'obelisk_length_b': (lambda: obelisk_length(8), None),
-    'obelisk_tip': (obelisk_tip, None),
     'hang_slab': (hang_slab, None), 'hang_frame': (hang_frame, None),
 }
 BEVEL = 0.03
