@@ -16,12 +16,12 @@ void fragment() {
 	float r = length(from * vec2(aspect, 1.0));
 	vec3 c = textureLod(screen, SCREEN_UV, 0.0).rgb;
 	if (smear > 0.0) {
-		float k = smear * smoothstep(0.10, 0.75, r) * 0.22;
+		float k = smear * smoothstep(0.30, 0.95, r) * 0.10;       // light, and only at the sides: every dash does it
 		vec3 s = c;
 		for (int i = 1; i < 8; i++) {
 			s += textureLod(screen, 0.5 + from * (1.0 - k * float(i) / 7.0), 0.0).rgb;
 		}
-		c = mix(c, s / 8.0 * vec3(0.90, 1.03, 1.08), smoothstep(0.08, 0.35, r));
+		c = mix(c, s / 8.0 * vec3(0.95, 1.01, 1.04), smoothstep(0.28, 0.60, r));
 	}
 	if (lines > 0.0) {
 		float ang = atan(from.y, from.x * aspect) / 6.28318 + 0.5;

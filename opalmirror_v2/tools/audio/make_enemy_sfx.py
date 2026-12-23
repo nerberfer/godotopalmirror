@@ -89,6 +89,8 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                "doesn't feel heavy or impactful enough"): a deep stone thump with a short crunch and a grit tail.
   gate_open      the boss pit's portcullises rising (2.9 s; written to audio/sfx/world/): a clank, a chain ratcheting
                over a stone grind, a heavy clunk as they lock.
+  gate_shut      the same gates slamming down for the boss fight (1.3 s; audio/sfx/world/): the chain running out,
+               then iron on stone (PitGate.DROP_TIME 0.4 s), a second bounce and a dull ring.
   geo_stone_fall one stone of a plate cracking off and tumbling away (0.7 s): a sharp crack, then clattering bounces.
 """
 import math
@@ -104,7 +106,7 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "audio", "sfx", "enemy
 def _write(name: str, x: np.ndarray) -> None:
     x = x / max(np.max(np.abs(x)), 1e-9) * 10 ** (-3 / 20)
     data = (x * 32767).astype(np.int16)
-    path = os.path.join(OUT if name != "gate_open" else os.path.join(OUT, "..", "world"), name + ".wav")
+    path = os.path.join(OUT if not name.startswith("gate_") else os.path.join(OUT, "..", "world"), name + ".wav")
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -1077,6 +1079,36 @@ def gate_open(length: float = 2.9) -> np.ndarray:
         knock(at, 0.22, ((310 * f, 1.0), (523 * f, 0.6), (880 * f, 0.3)), 0.035, 0.6)
         at += 0.115
     knock(2.4, 1.0, ((58, 1.2),) + iron, 0.2, 0.5)
+    return x * np.clip((length - t) / 0.1, 0, 1)
+
+
+def gate_shut(length: float = 1.3) -> np.ndarray:
+    """The boss pit's portcullises slamming down (PitGate.slam, DROP_TIME 0.4 s): the chain runs out faster and
+    faster, then a heavy slam of iron on stone, a small bounce and a dull ring dying away."""
+    rng = np.random.default_rng(67)
+    n = int(SR * length)
+    t = np.arange(n) / SR
+    noise = rng.standard_normal(n)
+    grind = np.convolve(noise, np.ones(60) / 60, "same")
+    grind /= np.abs(grind).max()
+    x = grind * np.clip(t / 0.4, 0, 1) ** 2 * (t < 0.4) * 0.35
+
+    def knock(at, amp, parts, decay, grit):
+        i = int(at * SR)
+        u = t[: n - i]
+        k = sum(a * np.sin(2 * np.pi * f * u) for f, a in parts) * np.exp(-u / decay)
+        x[i:] += amp * (k + grit * noise[i:] * np.exp(-u / 0.018))
+
+    iron = ((92, 1.0), (163, 0.7), (287, 0.5), (431, 0.35), (702, 0.2))
+    at, gap = 0.02, 0.07
+    while at < 0.38:                                       # the chain running out
+        f = rng.uniform(0.9, 1.1)
+        knock(at, 0.16, ((310 * f, 1.0), (523 * f, 0.6), (880 * f, 0.3)), 0.03, 0.6)
+        at += gap
+        gap = max(gap * 0.78, 0.022)
+    knock(0.4, 1.3, ((44, 1.6), (58, 1.4)) + iron, 0.2, 0.9)
+    knock(0.52, 0.35, iron, 0.12, 0.5)
+    x += 0.5 * grind * np.exp(-np.clip(t - 0.4, 0, None) / 0.16) * (t >= 0.4)      # grit shaken loose
     return x * np.clip((length - t) / 0.1, 0, 1)
 
 

@@ -230,6 +230,9 @@ func _pass_by() -> void:
 func _phase() -> void:
 	if p._phantom and p._dash_t > 0.0:
 		p.collision_mask &= ~Player.ENEMY_BODIES
+		for e: Enemy in near(p.global_position, 0.9):
+			if e.looks:
+				e.looks.phase(p._dash_dir)
 	elif p.collision_mask & Player.ENEMY_BODIES == 0 and near(p.global_position, 0.5).is_empty():
 		p.collision_mask |= Player.ENEMY_BODIES
 
