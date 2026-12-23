@@ -834,6 +834,46 @@ func reforge_take(item: Dictionary, line: int, pick) -> void:
 	Sfx.play("merchant_buy")
 
 
+# ---------------- workbench (move a status) ----------------
+
+## Everything you have, worn first: [slot, or "" in the bag, item].
+func owned() -> Array:
+	var out: Array = []
+	for slot in ItemDB.SLOT_DEFS:
+		if equipped.get(slot) != null:
+			out.append([slot, equipped[slot]])
+	for it in bag:
+		if it != null:
+			out.append(["", it])
+	return out
+
+
+## Move a status (ItemDB.transfer_moves, transfer_lines). The old item is used up; if you wore it and the better one was in your
+## bag, the better one takes its place.
+func transfer(old: Dictionary, move: int, target: Dictionary, line: int) -> void:
+	ItemDB.transfer_apply(old, move, target, line)
+	var from: String = ""
+	for e in owned():
+		if e[0] != "" and is_same(e[1], old):
+			from = e[0]
+	if from == "":
+		_unbag(old)
+	else:
+		equipped[from] = null
+		if _unbag(target):
+			equipped[from] = target
+	recalc()
+	inventory_changed.emit()
+
+
+func _unbag(item: Dictionary) -> bool:
+	for i in bag.size():
+		if is_same(bag[i], item):
+			bag[i] = null
+			return true
+	return false
+
+
 # ---------------- flow ----------------
 
 ## Start a run as the given class (the main menu's class picker).
