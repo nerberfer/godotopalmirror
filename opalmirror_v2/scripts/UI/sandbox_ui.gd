@@ -367,6 +367,7 @@ func _loot() -> void:
 
 ## Rebuild the sandbox (after a World choice).
 func _reload() -> void:
+	Game.island = false
 	visible = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -587,7 +588,7 @@ func _build_enemies() -> void:
 	spawn.add_child(_button("5", _spawn.bind(5)))
 	if Game.sandbox:                                 # (every sandbox floor ends in an empty boss pit)
 		_pit_btn = _button("In the boss pit", _fight_in_pit)
-		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor."))
+		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor. The last floor's bosses wait on the island beyond the mirror instead."))
 		spawn.add_child(_pit_btn)
 	spawn.add_child(_button("Kill all", _kill_all))
 	_pick_enemy(0)

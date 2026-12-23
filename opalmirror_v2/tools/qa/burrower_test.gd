@@ -258,30 +258,24 @@ func _test_exposure_damage() -> void:
 	var material: StandardMaterial3D = e.sprite.material_override
 	var frame: int = e.sprite.frame
 	e.sprite.frame = (frame + 1) % e.sprite.hframes
-	check("gold outline follows animation", outline.albedo_color == e.EXPOSURE_GOLD and outline.uv1_offset == material.uv1_offset and not outline.no_depth_test)
+	check("exposed outline follows animation", outline.albedo_color == e.EXPOSURE_COLOR and outline.uv1_offset == material.uv1_offset and not outline.no_depth_test)
 	var model = e.get_node_or_null("Model")
 	if model:
-		model._process(0.0)
-		var pass_on := false
-		for pair in model._outline_pairs:
-			pass_on = pass_on or (pair[0] as StandardMaterial3D).next_pass == pair[1]
-		check("3D model shows the gold outline", model.outline_color() == e.EXPOSURE_GOLD and pass_on)
+		e.looks._process(0.1)
+		check("3D model shows the red light", e.looks.exposed_shown() == 1.0)
 	e._tick_weak(2.05)
 	check("outline fades with exposure still active", outline.albedo_color.a > 0.0 and outline.albedo_color.a < 1.0)
 	if model:
-		model._process(0.0)
-		check("3D outline fades too", is_equal_approx(model.outline_color().a, outline.albedo_color.a))
+		e.looks._process(0.3)
+		check("3D light fades too", is_equal_approx(e.looks.exposed_shown(), outline.albedo_color.a))
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
 	check("exposure boosts damage without hit location", baseline > 0.0 and absf(before - e.health_component.health - baseline * 1.3) < 0.01)
 	e.close_weak()
 	check("outline cleared", e.sprite.material_overlay == null)
 	if model:
-		model._process(0.0)
-		var any_on := false
-		for pair in model._outline_pairs:
-			any_on = any_on or (pair[0] as StandardMaterial3D).next_pass != null
-		check("3D outline cleared", model.outline_color().a == 0.0 and not any_on)
+		e.looks._process(0.4)
+		check("3D light cleared", e.looks.exposed_shown() == 0.0)
 	e.health_component.clear_invuln()
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))

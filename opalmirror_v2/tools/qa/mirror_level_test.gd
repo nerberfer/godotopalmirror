@@ -6,7 +6,7 @@ extends SceneTree
 ##            next floor opens paused on the level-up screen, where points can be spent
 ##   stay:    the screen stays up (button, Esc, skills key) until every point is spent, or the tree has nothing left
 ##   bag:     the inventory opens over the screen and closes back to it
-##   final:   the last floor's mirror applies the banked XP before the victory screen
+##   final:   the island's mirror applies the banked XP before the victory screen
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -113,6 +113,7 @@ func _physics_process(_delta: float) -> bool:
 	# the final mirror (Codex review, Dec 2026): the run ends there, but its banked XP still levels you before
 	# the victory screen shows and records the level
 	_game.floor_num = LevelTheme.LAST_FLOOR
+	_game.island = true                              # (floor 6's own mirror leads there: boss_island_test)
 	var lv0: int = _game.level
 	_game.add_xp(_game.xp_need())
 	_game.next_floor()

@@ -11,12 +11,11 @@
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/opalbuster.glb" id="m_glb"]
 [ext_resource type="Script" path="res://scripts/Enemies/opal_stalk.gd" id="s1"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_pillar_throw.gd" id="s2"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_clubs.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_duel.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_island_break.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_pillar_ring.gd" id="s4"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_live_floor.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_pillar_charge.gd" id="s6"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_backstep.gd" id="s7"]
 [ext_resource type="Script" path="res://scripts/Enemies/opal_boss.gd" id="bo"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
@@ -31,7 +30,7 @@ display_name = "Opalbuster Tyrant"
 damage_scale = 1.0
 boss = true
 knockback_resist = 1.0
-max_health = 2000.0
+max_health = 3000.0
 walk_speed = 1.5
 run_speed = 5.0
 chase_distance = 40.0
@@ -43,7 +42,7 @@ poise = 4.0
 body_height = 3.3
 body_radius = 1.6
 shadow_size = 2.0
-anims = {"walk": [0, 7, 7.0], "slam": [8, 11, 1.0, false], "charge_windup": [12, 13, 1.0, false], "charge": [14, 15, 6.0], "gallop": [14, 15, 6.0], "throw": [16, 18, 1.0, false], "rampage": [8, 11, 1.0, false], "wreck_windup": [12, 13, 1.0, false], "stunned": [19, 20, 4.0], "quake": [8, 11, 1.0, false], "quake_hold": [10, 11, 3.0], "quake_free": [21, 22, 4.0, false], "clash": [12, 13, 1.0, false], "paw": [12, 13, 1.0, false], "hop": [21, 22, 4.0, false], "blow_slam": [8, 11, 1.0, false], "blow_low": [8, 11, 1.0, false], "blow_high": [8, 11, 1.0, false], "land": [21, 22, 4.0, false]}
+anims = {"walk": [0, 7, 7.0], "slam": [8, 11, 1.0, false], "charge_windup": [12, 13, 1.0, false], "charge": [14, 15, 6.0], "gallop": [14, 15, 6.0], "rampage": [8, 11, 1.0, false], "wreck_windup": [12, 13, 1.0, false], "stunned": [19, 20, 4.0], "quake": [8, 11, 1.0, false], "quake_hold": [10, 11, 3.0], "quake_free": [21, 22, 4.0, false], "clash": [12, 13, 1.0, false], "paw": [12, 13, 1.0, false], "duel_slam": [8, 11, 1.0, false], "duel_plough": [8, 11, 1.0, false], "duel_lunge": [8, 11, 1.0, false], "leap_up": [12, 13, 1.0, false], "leap_air": [14, 15, 6.0], "floored": [19, 20, 4.0, false], "land": [21, 22, 4.0, false]}
 idle_anim = "walk"
 telegraph_tint = false
 hurt_sound = "opal_hurt"
@@ -76,19 +75,19 @@ script = ExtResource("s0")
 
 [node name="EnemyChase" type="Node" parent="StateMachine"]
 script = ExtResource("s1")
-stop_distance = 3.1
+stop_distance = 5.4
 hover = false
 
-[node name="Pillars" type="Node" parent="StateMachine"]
+[node name="Duel" type="Node" parent="StateMachine"]
 script = ExtResource("s2")
 cooldown = 0.0
-damage_mult = 1.0
+max_range = 8.0
+damage_mult = 1.1
 
-[node name="Clubs" type="Node" parent="StateMachine"]
+[node name="Break" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 cooldown = 0.0
-max_range = 5.5
-damage_mult = 1.0
+max_range = 60.0
 
 [node name="Ring" type="Node" parent="StateMachine"]
 script = ExtResource("s4")
@@ -107,23 +106,18 @@ max_range = 60.0
 needs_sight = false
 damage_mult = 1.5
 
-[node name="Back" type="Node" parent="StateMachine"]
-script = ExtResource("s7")
-cooldown = 0.0
-max_range = 60.0
-
 [node name="Boss" type="Node" parent="."]
 script = ExtResource("bo")
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "slam": "slam", "quake": "quake", "quake_hold": "quake_hold", "quake_free": "quake_free", "clash": "clash", "paw": "paw", "hop": "hop", "blow_slam": "club_slam", "blow_low": "club_low", "blow_high": "club_high", "charge_windup": "charge_windup", "charge": "charge", "gallop": "charge", "throw": "throw", "stunned": "stunned", "land": "land", "Traverse:charge_windup": "leap_windup", "Traverse:charge": "leap_air"}
-strike_at = {"slam": 0.9, "rampage": 1.2, "wreck_windup": 2.0, "charge_windup": 0.9, "leap_windup": 0.7, "throw": 1.2, "quake": 1.1, "clash": 1.2, "paw": 2.0}
-one_shots = Array[String](["land", "quake_free", "hop", "club_slam", "club_low", "club_high"])
+anim_map = {"walk": "stance", "slam": "slam", "quake": "quake", "quake_hold": "quake_hold", "quake_free": "quake_free", "clash": "clash", "paw": "paw", "leap_up": "leap_windup", "charge_windup": "charge_windup", "charge": "charge", "gallop": "charge", "stunned": "stunned", "land": "land", "Traverse:charge_windup": "leap_windup", "Traverse:charge": "leap_air"}
+strike_at = {"slam": 0.9, "rampage": 1.2, "wreck_windup": 2.0, "charge_windup": 0.9, "leap_windup": 0.7, "quake": 1.1, "clash": 1.2, "paw": 2.0}
+one_shots = Array[String](["land", "quake_free", "floored", "duel_slam", "duel_plough", "duel_lunge"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.42
-move_map = {"idle": "walk"}
+move_map = {"stance": "walk"}
 move_ref_speed = 3.2
 step_sounds = {"walk": [[0.0, "opal_step"], [0.4, "opal_knuckle"], [0.5, "opal_step"], [0.75, "opal_knuckle"]], "charge": [[0.02, "opal_knuckle"], [0.11, "opal_knuckle"], [0.47, "opal_step"], [0.56, "opal_step"]]}
 death_heavy_clip = "die_heavy"

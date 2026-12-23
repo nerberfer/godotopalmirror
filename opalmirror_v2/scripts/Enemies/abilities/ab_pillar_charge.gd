@@ -1,11 +1,11 @@
 class_name AbPillarCharge
 extends AbCharge
-## THE OPALBUSTER BOSS - his charge (the Opalbuster's Wrecker, AbCharge), which only his own crystal pillars can stop: the pit's
-## stone just turns him round. A pillar doesn't stop him dead. He bursts through and runs on PLOW s more, so hiding behind one
+## THE OPALBUSTER BOSS - his charge (the Opalbuster's Wrecker, AbCharge), which only his own crystals can stop: at the edge
+## of the island he digs his claws in, and nothing is gained. A crystal doesn't stop him dead. He bursts through and runs on PLOW s more, so hiding behind one
 ## isn't enough: be out of his line. Every pillar he goes through is a mark under his bar, kept from one charge to the next; at
 ## OpalBoss.need() he goes down stunned and Exposed. Two pillars in one line count twice.
 
-const LONG_RUN := 2.4                 # s: the pit is wide
+const LONG_RUN := 2.4                 # s: from one edge to the other
 const PLOW := 0.42
 const AGAIN := WIND_STD               # the wind-up of the runs after the first
 const DOWN := 6.0
@@ -35,7 +35,7 @@ func _wind_up() -> void:
 		play_cue(CUE, -2.0, maxf(CUE.get_length() - windup, 0.0))
 
 
-## He steers round the pit's own stone (which used to stop him short), never round a pillar.
+## He steers for you, never round a crystal.
 func _way_round() -> Vector3:
 	var w := boss.lane_to(enemy.player.global_position)
 	return Vector3(w.x, 0, w.z)
@@ -58,6 +58,10 @@ func process(delta: float):
 
 
 func physics_process(delta: float):
+	if _phase == Phase.WINDUP and boss.give_ground(windup - _t):
+		return
+	if _phase == Phase.WINDUP:
+		enemy.face_lock = Vector3.ZERO
 	if _phase != Phase.RUN:
 		super.physics_process(delta)
 		return
@@ -106,11 +110,12 @@ func finish() -> void:
 	super.finish()
 
 
-## The pit's stone: he shakes it off.
+## The edge: his claws tear up the floor.
 func _turned() -> void:
 	super._skid()
-	_skid_v = -_dir * 2.5
-	var at := enemy.center() + _dir * enemy.body_radius
+	_skid_v = Vector3.ZERO
+	var at := enemy.floor_point() + _dir * 1.2 + Vector3.UP * 0.2
 	FX.debris(enemy.get_parent(), at, STONE, 10, 3.0)
 	FX.puffs(enemy.get_parent(), at, STONE, 5, 1.2)
+	FX.burst(enemy.get_parent(), at, PillarBeam.PINK, 10, 5.0, 0.11)
 	Sfx.play_at("golem_stomp", at, 0.0, 0.8)

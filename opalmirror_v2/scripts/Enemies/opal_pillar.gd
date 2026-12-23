@@ -1,11 +1,13 @@
 class_name OpalPillar
 extends StaticBody3D
-## A great six-sided crystal, thrown up by the Opalbuster boss (AbPillarThrow). It is everything in that fight (Drayton, Dec 22
+## A great six-sided crystal the Opalbuster boss tears up out of the floor with his fists (OpalBoss.grow). It is everything in that fight (Drayton, Dec 22
 ## 2026: "jump, dash, and a couple of wall jumps on crystal walls that he throws", then of the walls "i'd prefer if they were big
 ## crystal pillars instead"):
 ##   - six faces to kick off while the floor is live (AbLiveFloor); two of them stand GAP apart, face to face
 ##   - what stops his charge (AbPillarCharge smashes it)
-##   - a gun: left standing, it fires a beam at you again and again (PillarBeam)
+##   - a gun, when he claps: it fires a beam at you, once (PillarBeam)
+## It takes KICKS kicks and then breaks: it cracks open and glows after the first. So each climb costs you crystals he could have
+## run into.
 ## Looks (Drayton, Dec 22 2026: "can we do a visual pass on the pillars and their attacks too?"): dark amethyst you can see into,
 ## his own crystal's (shaders/enemy/opal_pillar.gdshader), in floor he has broken open. A shot is light climbing inside it to the
 ## height it will leave at while shards circle in to that height. It breaks into the pieces it is made of (OpalBreak).
@@ -22,7 +24,9 @@ const SETTLE := 0.3              # s it rocks after it lands
 const SLABS := 9                 # of the floor, heaved up round its foot
 const SHARDS := 9                # circling in to where a shot will leave
 const WIDE := 2.3                # m from its middle they start
-const MAX_EACH := 5
+const MAX_EACH := 4
+const KICKS := 2
+const GROW := 0.2                 # s it takes to shoot up
 const COLOR := Color(0.72, 0.45, 1.0)
 const STONE := Color(0.5, 0.42, 0.5)
 const BAND := {SentryEyes.Kind.HIGH: 0.17, SentryEyes.Kind.MID: DashVeil.TALL * 0.5, SentryEyes.Kind.LOW: 0.36}      # m each way that light up
@@ -33,6 +37,8 @@ var ring_kind := 0               # ... and at which height it will leave (EyeBea
 var ring_color := COLOR
 var _t := 0.0
 var _gone := false
+var _kicks := 0
+var _worn := 0.0                 # how broken it looks
 var _art: Node3D
 var _mat: ShaderMaterial
 var _slabs: Array = []           # [node, transform it ends at]
@@ -47,6 +53,12 @@ static func all_of(by: Node) -> Array[OpalPillar]:
 		if n is OpalPillar and n.maker == by and not n._gone:
 			out.append(n)
 	return out
+
+
+## One of its six faces looks at `o`: a kick off it takes you there.
+func faces(o: OpalPillar) -> bool:
+	var to := o.global_position - global_position
+	return absf(wrapf(atan2(to.x, to.z) - rotation.y, -PI / 6.0, PI / 6.0)) < 0.2
 
 
 static func plant(parent: Node, at: Vector3, yaw: float, by: Node) -> OpalPillar:
@@ -164,7 +176,18 @@ static func chunks() -> Array:
 	return _chunks
 
 
-## It has just come down (AbPillarThrow flies it in).
+## You kicked off it (Player's wall jump).
+func kicked(at: Vector3) -> void:
+	_kicks += 1
+	FX.debris(get_parent(), at, COLOR, 10, 3.5, 0.13, -10.0, 0.6)
+	FX.burst(get_parent(), at, PillarBeam.PINK, 8, 4.0, 0.11)
+	if _kicks < KICKS:
+		Sfx.play_at("opal_pillar", at, -4.0, 1.5)
+		return
+	shatter.call_deferred((global_position - at).slide(Vector3.UP).normalized() * 0.5)
+
+
+## It has just come up.
 func _sprout() -> void:
 	for i in 5:
 		var a := i * TAU / 5.0
@@ -181,7 +204,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var down := clampf(_t / SETTLE, 0.0, 1.0)
-	_art.position.y = -0.22 * sin(down * PI) * (1.0 - down)                    # it drives in, and rocks back up
+	var tall := 1.0 - pow(1.0 - clampf(_t / GROW, 0.0, 1.0), 3.0)              # it shoots up out of the floor, a little too far
+	_art.position.y = -HEIGHT * (1.0 - tall) + 0.25 * sin(down * PI) * (1.0 - down)
 	_art.rotation.x = 0.035 * sin(down * 16.0) * (1.0 - down)
 	_art.position.x = sin(_t * 90.0) * 0.014 * ring
 	if down < 1.0 or _slabs:
@@ -191,14 +215,17 @@ func _process(delta: float) -> void:
 			(s[0] as Node3D).transform = Transform3D(to.basis, to.origin + Vector3.DOWN * 0.7 * (1.0 - up))
 		if down >= 1.0:
 			_slabs = []
-	var fresh := maxf(1.0 - _t / 1.3, 0.0)                                     # still hot from the landing
-	_mat.set_shader_parameter("heat", fresh * fresh * 0.8)
+	var fresh := maxf(1.0 - _t / 1.3, 0.0)                                     # still hot from below
+	_worn = move_toward(_worn, float(_kicks) / KICKS, delta * 5.0)
+	var ache := _worn * (0.75 + 0.25 * sin(_t * 9.0))
+	_mat.set_shader_parameter("heat", maxf(fresh * fresh * 0.8, ache * 0.9))
+	_mat.set_shader_parameter("worn", _worn)
 	_mat.set_shader_parameter("charge", ring)
 	_mat.set_shader_parameter("band", _shot_y())
 	_mat.set_shader_parameter("tall", float(BAND[ring_kind]))
 	_cracks.set_shader_parameter("r", 1.3 + 1.3 * maxf(minf(_t / 0.3, 1.0) * float(fresh > 0.0), ring))
-	_cracks.set_shader_parameter("power", clampf(maxf(fresh, ring * 0.9), 0.0, 1.0))
-	_light.light_energy = 0.9 + 4.0 * maxf(ring * ring, fresh * fresh)
+	_cracks.set_shader_parameter("power", clampf(maxf(maxf(fresh, ring * 0.9), ache), 0.0, 1.0))
+	_light.light_energy = 0.9 + 4.0 * maxf(maxf(ring * ring, fresh * fresh), ache * 0.4)
 	_light.light_color = COLOR.lerp(ring_color, maxf(ring, fresh))
 	_light.position.y = lerpf(1.2, _shot_y(), minf(ring * 2.0, 1.0))
 	_circle()

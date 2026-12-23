@@ -170,9 +170,10 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   solved contact; `charge` is a gallop. The walk's and gallop's arms are solved in parallel (~15 s) and cached in
   `opalbuster_knuckle.json`; editing the hand-posed clips doesn't invalidate it. Clips bake at `FPS` 30.
 
-- The boss's own clips (Dec 22 2026): `club_slam`, `club_low`, `club_high` (one blow each, strike at `CLUB_AT` 1.2, each held in its own place on the player's
-  screen), `paw` (the charge's wind-up on all fours, launches at `PAW_AT` 2.0), `hop` (0.6 s leap back), `quake` (both fists into the floor at QUAKE_AT 1.1), `quake_hold` (loop, stuck and hauling), `quake_free`,
-  `clash` (the fists clapped at CLASH_AT 1.2). `opal_pillar.py` builds his pillars, `assets/models/fx/opal_pillar.glb` (whole, and in the pieces it breaks into; no textures, `shaders/enemy/opal_pillar.gdshader` draws them from UVs in metres):
+- The boss's own clips (Dec 23 2026): `stance` (idle on all fours), `duel_slam`, `duel_plough`, `duel_lunge` (one blow each, strike at `BLOW_AT` 1.2; the slam then
+  stays stuck `SLAM_STICK` 1.5, the lunge flies `LUNGE_FLY` 0.5), `floored` (3 s on his back, then up), `paw` (the charge's wind-up on all fours, launches at `PAW_AT` 2.0),
+  `quake` (both fists into the floor at QUAKE_AT 1.1), `quake_hold` (loop, stuck and hauling), `quake_free`,
+  `clash` (two short knocks, `KNOCKS`, then the fists clapped at CLASH_AT 1.2). `opal_pillar.py` builds his pillars, `assets/models/fx/opal_pillar.glb` (whole, and in the pieces it breaks into; no textures, `shaders/enemy/opal_pillar.gdshader` draws them from UVs in metres):
   one six-sided point with bevelled edges and flat bare faces to kick off, slimmer points grown against its foot.
 
 # Reviewing clips

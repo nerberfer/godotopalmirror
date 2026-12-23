@@ -7,7 +7,7 @@ extends SceneTree
 ##   lance sweeps:    it opens to one side of you, so just after it fires you're not hit yet and strike_in counts to you
 ##   lance hit:       standing, the sweep reaches you and hits
 ##   lance dash:      dashing as the sweep reaches you: no damage, a dash counter
-##   shard copy:      a shard still flying as the cage opens (Exposed) has no gold outline pass
+##   shard copy:      a shard still flying as the cage opens (Exposed) isn't lit red with it
 ##   ring thrown:     at the end of the wind-up the outer ring leaves the model and flies (committed)
 ##   ring jump:       jumping as it passes: no damage, a jump counter
 ##   ring return:     standing for its way back: it comes back through you and hits
@@ -241,11 +241,9 @@ func _physics_process(delta: float) -> bool:
 				for b in get_nodes_in_group("EnemyShot"):
 					for mi in b.find_children("*", "MeshInstance3D", true, false):
 						copies += 1
-						for i in (mi.mesh.get_surface_count() if mi.mesh else 0):
-							var mat = mi.get_active_material(i)
-							if mat is StandardMaterial3D and mat.next_pass != null:
-								bad += 1
-				_check("shard copy", _e.exposed() and copies > 0 and bad == 0, "exposed=%s meshes=%d with gold pass=%d" % [_e.exposed(), copies, bad])
+						if String(mi.name).begins_with("EnemyLookExposed"):
+							bad += 1
+				_check("shard copy", _e.exposed() and copies > 0 and bad == 0, "exposed=%s meshes=%d lit red=%d" % [_e.exposed(), copies, bad])
 			if _t > 2.7 and _t - delta <= 2.7:
 				_check("volley hit", _hp0 - _p.health_component.health > 0.5, "took %.1f" % (_hp0 - _p.health_component.health))
 				_check("volley open", _e.exposed() and _e._anim == "open", "exposed=%s anim=%s" % [_e.exposed(), _e._anim])

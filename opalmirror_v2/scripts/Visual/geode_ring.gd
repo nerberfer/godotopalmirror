@@ -32,6 +32,7 @@ var tint := TINT
 var hot := Color(1.0, 0.75, 0.95)                          # the cracks at their brightest
 var deep := Color(0.85, 0.5, 0.85)                         # ...and what the tint cools by
 
+var arc := PI                     # LOW: only this far round each side of +Z (OpalWave)
 var kind := Kind.LOW
 var reach := 9.0                  # how far the ring runs
 var anchor := 0.5                 # the radius of the first row: where a wind-up held it
@@ -46,6 +47,7 @@ var _veil: ShaderMaterial         # WALL: its curtain
 var _curtain: MeshInstance3D
 var _torn_t := -1.0               # s since you dashed through it, at this bearing
 var _torn_a := 0.0
+var _rim := Vector3(0, 0, 1000)
 var eta := 99.0                   # WALL: seconds until it reaches you (ShellBurst)
 
 ## The floor breaking: cracks between cells, in pixels, bright under the ring and cooling behind it.
@@ -58,6 +60,8 @@ uniform float r = 1.0;
 uniform float inner = 0.0;       // the cracks reach back no nearer the middle than this
 uniform float trail = 1.6;       // metres they take to cool
 uniform float power = 1.0;
+uniform float arc = 4.0;         // rad each side of +z
+uniform vec3 rim = vec3(0.0, 0.0, 1000.0);      // where the floor ends: middle, radius (BossIsland)
 varying vec2 at;
 vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 void vertex() { at = VERTEX.xz; }
@@ -79,6 +83,10 @@ void fragment() {
 	float v = seam * on * 0.8 + front * (0.12 + 0.6 * seam);
 	v = floor(v * 5.0 + 0.5) / 5.0;
 	ALBEDO = mix(tint * deep, hot, clamp(v * 2.0 - 1.4, 0.0, 0.7));
+	v *= 1.0 - smoothstep(arc - 0.12, arc, abs(atan(at.x, at.y)));
+	if (distance(p, rim.xy) > rim.z) {
+		v = 0.0;
+	}
 	ALPHA = clamp(v * power, 0.0, 1.0);
 }
 """
@@ -171,6 +179,7 @@ func _plan_rows(rng: RandomNumberGenerator) -> void:
 				size = WALL_H * rng.randf_range(0.28, 0.45) if crystal else rng.randf_range(0.8, 1.15)
 			row.append([(i + rng.randf_range(-0.3, 0.3)) / n * TAU, piece, size, rng.randf_range(0.15, 0.6),
 					rng.randf_range(-0.5, 0.5), rng.randf_range(0.0, 0.22)])
+		row = row.filter(func(q: Array) -> bool: return absf(wrapf(float(q[0]), -PI, PI)) <= arc)
 		_rows.append([r, row])
 		r += float(ROW[kind])
 	# a few rows are up at once: room for the widest of them
@@ -212,6 +221,12 @@ func _add_set(nm: String, n: int) -> void:
 	_sets[nm] = mm
 
 
+func _floor_ends() -> void:
+	_rim = rim_of(self)
+	if _floor_mat:
+		_floor_mat.set_shader_parameter("rim", _rim)
+
+
 func _make_floor() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 2.0 * (reach + 0.6)
@@ -219,6 +234,7 @@ func _make_floor() -> void:
 	_floor_mat.set_shader_parameter("tint", tint)
 	_floor_mat.set_shader_parameter("hot", Vector3(hot.r, hot.g, hot.b))
 	_floor_mat.set_shader_parameter("deep", Vector3(deep.r, deep.g, deep.b))
+	_floor_mat.set_shader_parameter("arc", arc if arc < PI else 4.0)
 	plane.material = _floor_mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
@@ -261,6 +277,7 @@ func show_held(r: float, up: float) -> void:
 	if kind == Kind.HIGH:
 		_draw_halo(r, up, 1.0)
 		return
+	_floor_ends()
 	var used := {}
 	for q in _rows[0][1]:
 		# (some lag behind, and it all trembles as it strains)
@@ -279,6 +296,7 @@ func show_at(r: float) -> void:
 	if kind == Kind.HIGH:
 		_draw_halo(r, 1.0, left)
 		return
+	_floor_ends()
 	var used := {}
 	for row in _rows:
 		var past: float = maxf(r, anchor) - float(row[0])                  # < 0 still ahead of the ring
@@ -301,6 +319,8 @@ func _place(q: Array, r: float, h: float, shiver: float, used: Dictionary) -> vo
 		return
 	var a := float(q[0])
 	var out := Vector3(sin(a), 0.0, cos(a))
+	if Vector2(out.x * r - _rim.x, out.z * r - _rim.y).length() > _rim.z:
+		return
 	var side := Vector3.UP.cross(out)
 	var slab := String(q[1]).begins_with("Slab")
 	var size := float(q[2])
@@ -381,6 +401,15 @@ func _put(nm: String, xf: Transform3D, used: Dictionary) -> void:
 		return
 	mm.set_instance_transform(i, xf)
 	used[nm] = i + 1
+
+
+## Where the floor ends round it, in its own space: middle x and z, radius (no island: far away).
+static func rim_of(node: Node3D) -> Vector3:
+	var island := BossIsland.of(node)
+	if island == null:
+		return Vector3(0, 0, 1000)
+	var c := node.to_local(island.global_position)
+	return Vector3(c.x, c.z, island.radius() - 0.3)
 
 
 func _show(used: Dictionary) -> void:

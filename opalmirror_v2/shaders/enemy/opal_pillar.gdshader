@@ -5,7 +5,8 @@ shader_type spatial;
 uniform float charge = 0.0;          // 0 .. 1: it fires
 uniform float band = 1.7;            // m up: where the light goes ...
 uniform float tall = 0.17;           // ... and how far it spreads each way
-uniform float heat = 0.0;            // all of it glowing (it has just landed, or broken)
+uniform float heat = 0.0;            // all of it glowing (it has just come up, or broken)
+uniform float worn = 0.0;            // kicked: it has split along its veins
 uniform vec3 pink : source_color = vec3(1.0, 0.42, 0.76);
 
 const float TEXELS = 26.0;           // a metre
@@ -100,6 +101,9 @@ void fragment() {
 	float gather = smoothstep(0.3, 1.0, charge);
 	glow = max(glow, here * gather * (0.55 + 0.6 * line + 0.55 * gather * step(off, 0.0)));
 	glow = max(glow, heat * (0.3 + 0.9 * line));
+	if (worn > 0.01) {                                                  // wide open splits, white at their heart
+		glow = max(glow, (1.0 - smoothstep(0.0, 0.05 + 0.22 * worn, crack)) * 1.25);
+	}
 	if (broken) {
 		glow = heat * (0.45 + 0.16 * planes(at * 1.6, 77.0));
 	}

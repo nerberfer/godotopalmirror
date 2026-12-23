@@ -142,7 +142,7 @@ func on_exposed() -> void:
 	if poisoned() and Game.perk("weak_point"):
 		say("weak_point")
 		_dot(poison_over(WEAK_POINT_TIME), C_POISON)
-	FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.4, Enemy.EXPOSURE_GOLD, 10, 2.5, 0.08, 0.5, 0.35)
+	FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.4, Enemy.EXPOSURE_COLOR, 10, 2.5, 0.08, 0.5, 0.35)
 
 
 # ---------------- applying ----------------

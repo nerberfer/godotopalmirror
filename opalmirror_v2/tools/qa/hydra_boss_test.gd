@@ -50,7 +50,7 @@ func _vine() -> void:
 		return
 	var was: float = _e.health_component.health
 	_e.struck_at = _e.parts[on]
-	_ok("a stuck neck is Exposed and gold, the rest of it isn't", _e.exposed_here() and not _e.exposed() and _boss._gold[0].alpha() > 0.9
+	_ok("a stuck neck is Exposed and lit red, the rest of it isn't", _e.exposed_here() and not _e.exposed() and _boss._gold[0].alpha() > 0.9
 			and _boss._gold[1].alpha() == 0.0)
 	_e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, _p, 0.0))
 	_e.struck_at = Vector3.INF

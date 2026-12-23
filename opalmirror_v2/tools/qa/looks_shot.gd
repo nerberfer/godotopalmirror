@@ -1,7 +1,7 @@
 extends SceneTree
 ## Not a pass/fail test: elite and status looks (EnemyLooks) on real enemies standing in a row, as test dummies.
 ## QA_ENEMY: spawn key (default toad). QA_LOOKS: comma-separated looks, one enemy each (default every trait): a trait id,
-## burn, poison, chill, frozen, shock, siphon, none; join several on one enemy with + and give a level after a colon
+## burn, poison, chill, frozen, shock, siphon, exposed, none; join several on one enemy with + and give a level after a colon
 ## (poison:3, chill:4, shielded:1 = hits left, hp:0.3 = health left). QA_OUT: file prefix (default /tmp/looks).
 ## QA_DIST: metres away (default by size). QA_MOVE=1: the enemies slide sideways (Swift's afterimage).
 ## QA_LIGHT=1: a lamp on each. Prints the frame time too, to compare looks with none.
@@ -110,6 +110,8 @@ func _apply(e, looks: String) -> void:
 			"siphon":
 				s.siphon_t = 4.0
 				s.siphon_dps = 1.0
+			"exposed":
+				e.expose(2.0, true)
 			"shielded":
 				if k >= 0.0:
 					e.shield_hits = int(k)

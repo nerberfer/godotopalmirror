@@ -1,13 +1,13 @@
 class_name OpalStalk
 extends EnemyChase
 ## The Opalbuster boss coming after you: he gallops you down, faster than you run, round his own pillars (OpalPath), and only
-## walks once he is on you. Drayton, Dec 22 2026: "he should be running the player down enough that they can't attack super
+## walks once he is near. He stops stop_distance off, all of him in view (AbDuel does the rest). Drayton, Dec 22 2026: "he should be running the player down enough that they can't attack super
 ## consistently (they should be focused on dodging and avoidance instead)".
 
 const GALLOP := 8.4                   # m/s (you run 6.2)
 const GALLOP_CLIP := 11.0             # what the charge's clip was made for
-const FAR := 5.5                      # m of way left: he gallops from here...
-const NEAR := 4.0                     # ... until here
+const FAR := 7.5                      # m of way left: he gallops from here...
+const NEAR := 6.0                     # ... until here
 
 const PAUSE := 0.45                   # s at most between his attacks (EnemyAbility.RECOVER_MIN is 0.9; every one of his winds up
                                       # for longer than a counter takes to land)

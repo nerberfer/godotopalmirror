@@ -26,6 +26,7 @@ var cleared := false       # the floor is cleared
 var awake := false         # ... and its chest opened, so the mirror is awake
 var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", or ""
 var sandbox := false
+var island := false        # beyond the last mirror: only the boss, no clock
 var t := 0.0
 var par := 0.0
 var silver := 1.5
@@ -91,6 +92,9 @@ func flash_bonus(secs: float) -> void:
 func _segments() -> Array:
 	if sandbox:
 		return [["", "Sandbox", C_ACCENT, "", C_DIM], ["", "F1 test menu", C_DIM, "", C_DIM], ["", "Tab inventory", C_DIM, "", C_DIM]]
+	if island:
+		return [["", "Beyond the mirror", C_ACCENT, "", C_DIM],
+				["mirror", "awake" if awake else ("open the chest" if cleared else "boss left"), C_TEXT, "", C_DIM]]
 	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
 	if cleared or tier != "":
 		segs.append(["mirror", "awake" if awake else "open the chest", C_ACCENT, "cleared", C_DIM])
@@ -129,7 +133,7 @@ func refresh() -> void:
 		w += _seg_width(font, fs, segs[i])
 		if i < segs.size() - 1:
 			w += GAP * 2 + 1
-	var want := Vector2(w, TRACK_Y + 3 if not sandbox else H)
+	var want := Vector2(w, TRACK_Y + 3 if not (sandbox or island) else H)
 	custom_minimum_size = want
 	size = want
 	var x := (get_parent_area_size().x - want.x) * 0.5
@@ -171,7 +175,7 @@ func _draw() -> void:
 			x += GAP
 			draw_rect(Rect2(x, 3, 1, H - 6), C_FRAME)
 			x += GAP + 1
-	if sandbox:
+	if sandbox or island:
 		return
 	# par track: gold to par, silver to SILVER x par, bronze after; the marker is now
 	var span := maxf(par * TRACK_SPAN + bonus, 0.1)

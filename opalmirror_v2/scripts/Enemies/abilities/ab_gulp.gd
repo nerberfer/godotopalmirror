@@ -451,7 +451,7 @@ func _wedge(blocked := false) -> void:
 	enemy.expose(OPEN_FOR, true)
 	p.add_shake(0.35 + 0.1 * hits)
 	Sfx.play_at("mossback_smash", mouth(), -2.0 + hits, 1.25 - 0.12 * hits)
-	FX.burst(enemy.get_parent(), mouth(), Enemy.EXPOSURE_GOLD, 12 + 6 * hits, 5.0, 0.14)
+	FX.burst(enemy.get_parent(), mouth(), Enemy.EXPOSURE_COLOR, 12 + 6 * hits, 5.0, 0.14)
 	FX.debris(enemy.get_parent(), mouth(), Color(0.74, 0.66, 0.5), 4, 5.0, 0.1)
 
 
@@ -502,7 +502,7 @@ func _smash() -> void:
 	p.melee.carry_counter()
 	p.add_shake(0.7)
 	Sfx.play_at("mossback_smash", mouth(), 3.0)
-	FX.burst(enemy.get_parent(), mouth(), Enemy.EXPOSURE_GOLD, 34, 8.0, 0.16)
+	FX.burst(enemy.get_parent(), mouth(), Enemy.EXPOSURE_COLOR, 34, 8.0, 0.16)
 	FX.burst(enemy.get_parent(), mouth(), SPIT_COL, 18, 4.0, 0.13)
 	FX.debris(enemy.get_parent(), mouth(), Color(0.74, 0.66, 0.5), 12, 6.0, 0.12)       # teeth
 	if twice and smashes == 1:

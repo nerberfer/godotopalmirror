@@ -760,6 +760,7 @@ func _physics_process(delta):
 				Sfx.play("wall_jump" if _walljumps <= 1 else "wall_jump_chain")
 				melee.movement("jump")
 				skill_fx.on_jump()
+				_kicked_off(n)
 			elif _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
@@ -1471,6 +1472,17 @@ func _wall_normal() -> Vector3:
 				best_d = d
 				best = hit.normal
 	return best
+
+
+## Tell what you just wall jumped off, if it cares (OpalPillar breaks after a few).
+func _kicked_off(n: Vector3) -> void:
+	var origin := global_position + Vector3.UP * 0.9
+	for y: float in [0.0, -0.9]:
+		var q := PhysicsRayQueryParameters3D.create(origin + Vector3.UP * y, origin + Vector3.UP * y - n * 1.4, 1, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit.collider.has_method("kicked"):
+			hit.collider.kicked(hit.position)
+			return
 
 
 func _look_flat() -> Vector3:
