@@ -1,25 +1,47 @@
 class_name OpalStalk
 extends EnemyChase
-## The Opalbuster boss walking after you: his own walls aren't in the navmesh, so he goes round them.
+## The Opalbuster boss coming after you: he gallops you down, faster than you run, round his own pillars (OpalPath), and only
+## walks once he is on you. Drayton, Dec 22 2026: "he should be running the player down enough that they can't attack super
+## consistently (they should be focused on dodging and avoidance instead)".
 
-const LOOK := 2.4
+const GALLOP := 8.4                   # m/s (you run 6.2)
+const GALLOP_CLIP := 11.0             # what the charge's clip was made for
+const FAR := 5.5                      # m of way left: he gallops from here...
+const NEAR := 4.0                     # ... until here
 
-func physics_process(delta: float):
-	super.physics_process(delta)
-	if enemy._move_speed <= 0.0:
+const PAUSE := 0.45                   # s at most between his attacks (EnemyAbility.RECOVER_MIN is 0.9; every one of his winds up
+                                      # for longer than a counter takes to land)
+
+var _fast := false
+var _far := 0.0
+
+
+func enter():
+	super.enter()
+	_fast = false
+	enemy.attack_timer = minf(enemy.attack_timer, PAUSE)
+
+
+func physics_process(_delta: float):
+	if _hold or not enemy.player_alive():
+		enemy.stop()
 		return
-	var from := enemy.global_position + Vector3.UP
-	var q := PhysicsRayQueryParameters3D.create(from, from + enemy._move_dir * LOOK, 1)
-	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not (hit.collider is CrystalWall):
+	var boss := enemy.get_node("Boss") as OpalBoss
+	var w := boss.way_to(enemy.player.global_position)
+	_far = w.w
+	if enemy.distance_to_player() < stop_distance and enemy.can_see_player():
+		enemy.stop()
+		_pace(false)
 		return
-	var w := hit.collider as CrystalWall
-	var side := signf(w.flat_local(enemy.global_position + enemy._move_dir * LOOK).x)
-	var end := w.global_position + w.global_basis.x * (side if side != 0.0 else 1.0) * (CrystalWall.WIDTH * 0.5 + enemy.body_radius + 0.7)
-	end += w.normal() * signf(w.flat_local(enemy.global_position).y) * (enemy.body_radius + 0.5)
-	var to := end - enemy.global_position
-	to.y = 0.0
-	if to.length() > 0.3:
-		enemy._move_dir = to.normalized()
+	_pace(_far > (NEAR if _fast else FAR))
+	enemy.move(Vector3(w.x, 0, w.z), GALLOP if _fast else enemy.run_speed)
+
+
+func _pace(fast: bool) -> void:
+	if fast == _fast:
+		return
+	_fast = fast
+	if fast:
+		enemy.play_anim("gallop", GALLOP / GALLOP_CLIP, true)
 	else:
-		enemy._move_dir = w.global_basis.x * side
+		enemy.play_anim("walk", 1.0)

@@ -372,6 +372,8 @@ func _click_chains() -> bool:
 ## Attack pressed.
 func press() -> void:
 	_press_ms = Time.get_ticks_msec()
+	if deaf > 0.0:
+		return
 	if _guard_lock > 0.0 and not armed:
 		return                                       # a guard-cancelled swing hasn't run its time yet
 	if _guard_restart and phase == "" and not armed and _spell_time <= 0.0:
@@ -659,11 +661,13 @@ func finisher_next() -> bool:
 ## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
 ## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
 ## counts), "armed" (k 1->0: primed time left; "spell": the Arcanist's cast countdown; "kept": a boss's
-## attack chain, or a click waiting for your swing to end, is holding it, so it isn't running out), or ""
+## attack chain, or a click waiting for your swing to end, is holding it, so it isn't running out), "not_yet" (a click now is a mistake), or ""
 ## (nothing to show).
 func ring_state() -> Dictionary:
 	if _spell_time > 0.0:
 		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true, "kept": _spell_swing_queued}   # drawn in Arcane Bolt violet
+	if not_yet > 0.0:
+		return {"mode": "not_yet"}
 	if armed:
 		if _kept > 0.0:
 			return {"mode": "armed", "k": 1.0, "kept": true}
@@ -916,7 +920,7 @@ func finisher_recovering() -> bool:
 func player_hit() -> void:
 	if phase == "charge":
 		cancel()                                     # hit while charging: it's lost
-	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE:
+	if armed and _counter_t >= 0.0 and _counter_t < COUNTER_SAFE and _counter_kind != "carry":    # (carried over: it never said it did)
 		_disarm()
 	_counter_t = -1.0
 
@@ -1004,6 +1008,27 @@ var _kept := 0.0
 
 ## s in which a swing that hits nothing doesn't end the combo: the Gulping Mossback backed out from under it (AbGulp).
 var spare_whiff := 0.0
+
+
+## s left in which clicking now is a mistake (the Gulping Mossback has you on its tongue, AbGulp: called every frame): the ring goes
+## faint and wide instead of asking for the click.
+var not_yet := 0.0
+## s in which clicks do nothing (its tongue has only just hit you). Taking back a swing that had begun would keep its link in the
+## combo: mashing then ran the count past 100.
+var deaf := 0.0
+
+
+## The combo waits `time` s for you to get back into it (the Gulping Mossback spat you across the pit): your place is primed, and the
+## wait ends with your next swing.
+var _waits := 0.0
+func wait_for_me(time: float) -> void:
+	if streak <= 0:
+		return
+	if not armed:
+		if phase in ["wind", "charge", "active"]:
+			return                                   # a swing you began plays out
+		carry_counter()
+	_waits = time
 
 
 ## The string carries over to an opening somewhere else (the Scarab Queen's ball knocks it over, AbSunBall): a counter is primed
@@ -1420,6 +1445,12 @@ func _physics_process(delta: float) -> void:
 	_last_move_ago += delta
 	spare_whiff = maxf(spare_whiff - delta, 0.0)
 	_kept = maxf(_kept - delta, 0.0)
+	not_yet = maxf(not_yet - delta, 0.0)
+	deaf = maxf(deaf - delta, 0.0)
+	_waits = maxf(_waits - delta, 0.0) if armed else 0.0
+	if _waits > 0.0:
+		keep_counter()
+		keep_primed()
 	_guard_lock = maxf(_guard_lock - delta, 0.0)
 	if _guard_wait > 0.0:
 		_guard_wait -= delta
