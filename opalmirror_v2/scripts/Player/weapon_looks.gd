@@ -1,11 +1,12 @@
 extends Node3D
 ## The weapon in your hand wears your statuses (Drayton, Dec 23 2026: runs should look different from each other; "starts
-## pretty quiet and strengthens as the player has more pips of that status"). A pip is a node learned in a status's cluster on
-## the skill tree, 7 in each. Your two strongest statuses show. It follows the tree, not the gear: the gem has its own
-## look. The swing trail and the hit slash keep their own colours, which already mean something. notes/weapons.md.
+## pretty quiet and strengthens as the player has more pips of that status"). A pip is 1 of the number beside the status in
+## the inventory: what your gear does for it (Drayton, Dec 23 2026: "skill tree purchases should not be reflected"). Your two
+## strongest statuses show. Only the Fusions come from the skill tree. The swing trail and the hit slash keep their own colours, which already mean something. notes/weapons.md.
 ## Weapon3D makes one each time it builds the weapon. No class_name on purpose (preload it).
 
 const COAT := preload("res://shaders/weapon/weapon_looks.gdshader")
+const FULL := 5                    # pips for full strength: most runs reach 3 or 4 on a status, a few 5 or 6
 const MOST := 2                    # statuses showing at once
 const LAYERS := 14                 # copies standing off the metal at full strength (flames, drips)
 const HEIGHT := 8.0                # the furthest one's `layer` in the shader
@@ -39,7 +40,7 @@ const FUSED := {
 	"blood_circuit": {"arcs": [Color(1.0, 0.22, 0.62), Color(1.0, 0.84, 0.94)]},
 	"open_vein": {"shards": Color(1.0, 0.24, 0.50), "motes": [1, 0.018, Color(1.0, 0.30, 0.62), -1.6]},
 }
-const DEV_FUSED := 4               # F1 > Skills: a Fusion without its statuses shows them at this many nodes
+const FUSED_LEAST := 2             # pips a learned Fusion shows its two statuses at, with fewer on your gear
 const MOTES_FROM := 0.4            # a quiet look sheds nothing at rest
 
 static var _verts := {}            # mesh -> [vertices, normals]
@@ -52,39 +53,32 @@ var _fires: Array = []             # the coats that burn (White Heat)
 var _white := 0.0
 
 
-## status -> how much of its cluster is learned (0..1), the strongest MOST only; the earlier learned on a tie.
+## status -> how strong it shows (0..1), from the number beside it in the inventory's Build list. The strongest MOST only,
+## the first in that list on a tie. A learned Fusion's two come first, and show even with little or no gear for them.
 static func wanted() -> Dictionary:
 	var n := {}
-	var most := {}
-	if Game.tree != null:
-		for st: String in Game.tree.STATUS:
-			most[st] = (Game.tree.clusters[st] as Array).size()
-		for id: String in Game.skills:
-			var st: String = Game.tree.nodes[id].region if Game.tree.nodes.has(id) else ""
-			if most.has(st):
-				n[st] = int(n.get(st, 0)) + 1
+	var gear := ItemDB.kit_status(Game.kit())
+	for st: String in gear:
+		n[st] = gear[st].size()
+	var perks: Dictionary = Game.perks
 	if Game.sandbox or Game.dev_run:
-		for st: String in Game.dev_looks:             # F1 > Effects
-			n[st] = int(Game.dev_looks[st])
-		for st: String in _pair(Game.dev_perks):
-			n[st] = maxi(int(n.get(st, 0)), DEV_FUSED)
-	var ids: Array = n.keys().filter(func(st): return n[st] > 0)
+		n.merge(Game.dev_looks, true)                  # F1 > Effects
+		perks = perks.merged(Game.dev_perks)
 	var out := {}
-	for st: String in _pair(Game.perks if Game.dev_perks.is_empty() else Game.perks.merged(Game.dev_perks), n):      # a Fusion's two come first
-		if n.get(st, 0) > 0:
-			ids.erase(st)
-			out[st] = clampf(float(n[st]) / float(most.get(st, 7)), 0.0, 1.0)
+	for st: String in _pair(perks, n):
+		out[st] = clampf(float(maxi(int(n.get(st, 0)), FUSED_LEAST)) / FULL, 0.0, 1.0)
+	var ids: Array = n.keys().filter(func(st): return n[st] > 0 and not out.has(st))
 	while out.size() < MOST and not ids.is_empty():
 		var best: String = ids[0]
 		for st: String in ids:
 			if n[st] > n[best]:
 				best = st
 		ids.erase(best)
-		out[best] = clampf(float(n[best]) / float(most.get(best, 7)), 0.0, 1.0)
+		out[best] = clampf(float(n[best]) / FULL, 0.0, 1.0)
 	return out
 
 
-## The two statuses of a Fusion among `perks`, the one with the most nodes (`n`) in them; [] without one.
+## The two statuses of a Fusion among `perks`, the one with the most pips (`n`) in them; [] without one.
 static func _pair(perks: Dictionary, n: Dictionary = {}) -> Array:
 	var best: Array = []
 	var most := -1

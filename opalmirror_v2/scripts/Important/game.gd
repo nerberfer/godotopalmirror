@@ -52,7 +52,7 @@ var floor_hurt := false         # lost health to a hit on this floor: no opal ch
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
 var dev_effects := {"props": {}, "affix": {}}
-## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever the skill tree says.
+## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever your gear says.
 var dev_looks := {}
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
@@ -374,6 +374,17 @@ func recalc(heal: float = 0.0) -> void:
 	if heal > 0.0:
 		health = minf(health + heal, stats.max_health)
 	stats_changed.emit()
+
+
+## What you wear, with F1's test effects as items of their own: what the inventory lists and the weapon's looks count.
+func kit() -> Dictionary:
+	var out: Dictionary = equipped.duplicate()
+	if sandbox or dev_run:
+		for id in dev_effects.props:
+			out["dev_prop_" + id] = {"kind": "dev", "prop": id}
+		for id in dev_effects.affix:
+			out["dev_affix_" + id] = {"kind": "dev", "affixes": [{"id": id}]}
+	return out
 
 
 ## Merge the F1 Effects tab's switches into stats (on top of gear).

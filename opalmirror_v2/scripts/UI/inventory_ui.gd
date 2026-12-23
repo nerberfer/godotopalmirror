@@ -660,13 +660,7 @@ func _chip_accent(u: String) -> Color:
 
 ## The equipped kit, plus the F1 Effects tab's switches as stand-in items (sandbox and dev runs).
 func _kit() -> Dictionary:
-	var kit: Dictionary = Game.equipped.duplicate()
-	if Game.sandbox or Game.dev_run:
-		for id in Game.dev_effects.props:
-			kit["dev_prop_" + id] = {"kind": "dev", "prop": id}
-		for id in Game.dev_effects.affix:
-			kit["dev_affix_" + id] = {"kind": "dev", "affixes": [{"id": id}]}
-	return kit
+	return Game.kit()
 
 
 ## A small framed word.

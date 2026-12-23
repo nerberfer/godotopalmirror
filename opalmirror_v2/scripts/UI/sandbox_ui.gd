@@ -789,7 +789,7 @@ func _build_effects() -> void:
 		Game.recalc()
 		Game.inventory_changed.emit()
 		_say("All test effects off.")))
-	# how the weapon in your hand looks with a status's skills learned (Drayton, Dec 23 2026)
+	# how the weapon in your hand looks with more of a status on your gear (Drayton, Dec 23 2026)
 	var looks := _row(r, "Weapon look")
 	for st in ItemDB.THEME_ORDER:
 		var b := _button(_look_text(st), func():
@@ -798,7 +798,7 @@ func _build_effects() -> void:
 				Game.dev_looks.erase(st)
 			look_chips[st].text = _look_text(st)
 			Game.stats_changed.emit())
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nThe look only, one skill tree node more with each click. The two strongest show.", ItemDB.theme_color(st)))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nThe look only, 1 more of the status with each click, as the inventory counts it. The two strongest show.", ItemDB.theme_color(st)))
 		looks.add_child(b)
 		look_chips[st] = b
 	for th in ItemDB.THEME_ORDER:
@@ -900,7 +900,7 @@ func _build_skills() -> void:
 			chips.append(b)
 
 
-const LOOK_PIPS := 7               # the nodes in a status's cluster
+const LOOK_PIPS := 5               # full strength (WeaponLooks.FULL)
 func _look_text(st: String) -> String:
 	return "%s %d" % [ItemDB.THEMES[st].name, int(Game.dev_looks.get(st, 0))]
 

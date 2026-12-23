@@ -2,7 +2,7 @@ extends SceneTree
 ## Not a pass/fail test: the weapon in your hand wearing its statuses (WeaponLooks), cropped to the weapon and laid out in
 ## one sheet: a row per look, a column per number of pips.
 ## QA_HEAD (default hatchet: hatchet, pick, maul, spear, sickle). QA_LOOKS: rows, comma-separated, join two statuses with +
-## (default every status). QA_PIPS: columns (default 1,2,3,4,5,6,7). QA_OUT: file (default /tmp/weapon_looks.png).
+## (default every status). QA_PIPS: columns (default 1,2,3,4,5). QA_OUT: file (default /tmp/weapon_looks.png).
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 -s tools/qa/weapon_looks_shot.gd
 const FIRST := 120
 const HOLD := 12
@@ -33,7 +33,7 @@ func _process(_d: float) -> bool:
 	if _f < FIRST or (_f - FIRST) % HOLD != 0:
 		return false
 	var rows := _env("QA_LOOKS", "burn,poison,chill,charge,crit,blood").split(",")
-	var pips := _env("QA_PIPS", "1,2,3,4,5,6,7").split(",")
+	var pips := _env("QA_PIPS", "1,2,3,4,5").split(",")
 	if _i < 0:
 		_sheet = Image.create(BOX.size.x * pips.size(), BOX.size.y * rows.size(), false, Image.FORMAT_RGB8)
 	else:
