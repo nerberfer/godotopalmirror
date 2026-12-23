@@ -2687,6 +2687,11 @@ func sandbox_boss_pit(kind: String = "") -> void:
 		hud.show_message(RunBuild.text())
 
 
+## Bosses that stand in the exact middle of the pit, not just near it: the Sentry never moves, so off centre one side had less
+## ground to cross (Drayton, Dec 23 2026: "right in the center of the pit so that no side has a distance advantage").
+const CENTERED_BOSSES := ["sentry_boss"]
+
+
 ## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander). On the island: in
 ## its middle, facing you, fenced in (BossIsland.FENCE).
 func _spawn_boss(kind: String = "") -> void:
@@ -2702,9 +2707,11 @@ func _spawn_boss(kind: String = "") -> void:
 		if not Game.sandbox:
 			(b.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = ISLAND_WAIT
 		return
-	var spot := _room_spot(ruin.exit, 2.0, 0.25)
-	if spot == Vector3.INF:
-		spot = _room_spot(ruin.exit, 1.5, 0.5)
+	var spot := Vector3.INF
+	if kind not in CENTERED_BOSSES:
+		spot = _room_spot(ruin.exit, 2.0, 0.25)
+		if spot == Vector3.INF:
+			spot = _room_spot(ruin.exit, 1.5, 0.5)
 	if spot == Vector3.INF:
 		spot = ruin.spaces[ruin.exit].center
 	var e: Enemy = BOSS_SCENES[kind].instantiate()
