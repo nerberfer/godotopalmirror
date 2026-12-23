@@ -1,6 +1,6 @@
 extends Node3D
 ## A workbench (Drayton, Dec 23 2026): one near the exit of every floor from the second, before the boss on boss floors.
-## Interact adds a status from a weaker item to a better one (scripts/UI/workbench_screen.gd). It works once; the finished
+## Interact combines two items of a kind: the better one takes a status from the weaker one (scripts/UI/workbench_screen.gd). It works once; the finished
 ## item shows on it for a moment. The model's front is +Z; its empty nodes Old and New are where the two items lie.
 ## No class_name on purpose: its users preload it.
 
@@ -68,7 +68,7 @@ func _on_body(body: Node3D, inside: bool) -> void:
 
 func _name_it() -> void:
 	_tag.visible = not used
-	_tag.text = "%s  Add an effect" % Game.key_name("interact") if _inside else "Workbench"
+	_tag.text = "%s  Combine items" % Game.key_name("interact") if _inside else "Workbench"
 
 
 func _process(_delta: float) -> void:

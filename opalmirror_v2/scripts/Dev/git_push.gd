@@ -102,7 +102,15 @@ func commit_and_push(files: Array, message: String, expected: String = "") -> Di
 	var r := _git(["add", "-A", "--"] + files)
 	if r.code != 0:
 		return {"ok": false, "log": ["git add failed: " + r.out]}
-	r = _git(["commit", "-m", message, "--"] + files)
+	# (from a file: on Windows OS.execute doesn't escape quotes inside an argument, so a message with
+	# "quotes" in it split into stray pathspecs and the commit failed; Dec 23 2026)
+	var msg_path := OS.get_user_data_dir().path_join("commit_msg.txt")
+	var f := FileAccess.open(msg_path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "log": ["Couldn't write the commit message to %s." % msg_path]}
+	f.store_string(message)
+	f.close()
+	r = _git(["commit", "-F", msg_path, "--"] + files)
 	if r.code != 0:
 		return {"ok": false, "log": ["git commit failed: " + r.out]}
 	lines.append("Committed on %s: %s" % [b, message.get_slice("\n", 0)])

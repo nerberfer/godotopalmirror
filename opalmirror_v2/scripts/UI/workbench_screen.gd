@@ -1,8 +1,8 @@
 extends Control
-## The workbench (Drayton, Dec 23 2026): a status from a weaker item goes on a stronger one of its kind. Everything is on one
-## screen, and you start from the item you want to improve (Drayton, Dec 23 2026: "the workbench is kind of confusing with how
-## it works. especially for gems"; it used to start from the item to use up): your items on the left, the one to improve in the
-## middle, every effect it could get listed on the right, and what it keeps, gains and loses below. What can't be improved is
+## The workbench (Drayton, Dec 23 2026): combine two items of a kind: the stronger one stays and takes a status from the weaker
+## one. "Combine", not "fuse": Fusions are the skill tree's. All on one screen, starting from the item you keep (Drayton, Dec 23 2026: "the workbench is kind of confusing with how
+## it works. especially for gems"; it used to start from the item to use up): your items on the left, the one you keep in the
+## middle, every effect it could get listed on the right, and what it keeps, gains and loses below. What can't be combined is
 ## dim, and says why when you point at it. Nothing changes before the Add button.
 ## No class_name on purpose: the HUD preloads it.
 
@@ -21,12 +21,12 @@ const INFO := Rect2(174, 171, 294, 64)
 const LINE_H := 22.0
 const FX_H := 32.0
 const SUM_H := 14.0
-const HOW := "Pick an item to improve, then an effect to add from a weaker item of the same kind. The weaker item is used up, and this bench works once."
+const HOW := "Combine two items of the same kind into one. Pick the one to keep, then a weaker one to put into it. It gives one of its effects and is used up. This bench works once."
 
 var cells: Array[Dictionary] = []     # {button, item}: what you have
 var picks: Array[Dictionary] = []     # {button, old, move}: the effects the item could get
 var lines: Array[Dictionary] = []     # {button, line}: the item's bonuses
-var item = null                       # the one to improve
+var item = null                       # the one to keep
 var old = null                        # the weaker one the effect comes from, used up
 var move := 0
 var line := 0
@@ -57,8 +57,8 @@ func _ready() -> void:
 		box.position = r.position
 		box.size = r.size
 		_back.add_child(box)
-	_text("1. Item to improve", ITEM_CARD.position + Vector2(7, -15), 120, MenuArt.C_GOLD, _back)
-	_text("2. Effect to add", FX_CARD.position + Vector2(7, -15), 140, MenuArt.C_GOLD, _back)
+	_text("1. Item to keep", ITEM_CARD.position + Vector2(7, -15), 120, MenuArt.C_GOLD, _back)
+	_text("2. Combine it with", FX_CARD.position + Vector2(7, -15), 140, MenuArt.C_GOLD, _back)
 	_stuff = Control.new()
 	_stuff.mouse_filter = MOUSE_FILTER_IGNORE
 	_back.add_child(_stuff)
@@ -94,7 +94,7 @@ func _ready() -> void:
 	make.pressed.connect(_make)
 	_back.add_child(make)
 	make.add_child(MenuArt.bar(make.size))
-	_make_label = MenuArt.title("Add", 13)
+	_make_label = MenuArt.title("Combine", 13)
 	_make_label.size = make.size
 	_make_label.position.y = -1
 	_make_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -145,15 +145,15 @@ func _usable(it: Dictionary) -> bool:
 func _why(it: Dictionary) -> String:
 	var kind: String = ItemDB.KIND_NAMES[it.kind].to_lower()
 	if it.get("rusted", false):
-		return "Rusted items can't be improved."
+		return "Rusted items can't be combined."
 	var from := Game.owned().filter(func(e): return e[1].kind == it.kind and not is_same(e[1], it) and not ItemDB.transfer_moves(e[1]).is_empty())
 	if from.is_empty():
-		return "You have no other %s with a status to add." % kind
+		return "You have no other %s with a status to give it." % kind
 	if not from.any(func(e): return ItemDB.item_power(e[1]) < ItemDB.item_power(it)):
-		return "The effect has to come from a weaker %s, and yours aren't." % kind
+		return "It can only take in a weaker %s, and yours aren't." % kind
 	if it.kind != "gem" and it.affixes.is_empty():
 		return "Has no bonus to replace."
-	return "Already has what your weaker items could add, or is too common to hold it."
+	return "Already has what your weaker items could give it, or is too common to hold it."
 
 
 # ---------------- choices ----------------
@@ -224,7 +224,7 @@ func back() -> void:
 
 # ---------------- drawing it up ----------------
 
-## Draws it up again; a controller's selection goes on to the next choice: the first effect, then Add.
+## Draws it up again; a controller's selection goes on to the next choice: the first effect, then Combine.
 func _refill(on) -> void:
 	_fill()
 	var to: Control = make if old != null else (picks[0].button if not picks.is_empty() else null)
@@ -257,13 +257,10 @@ func _fill() -> void:
 	_fx_card()
 	_fx.set_deferred("scroll_vertical", at)
 	make.visible = old != null
-	if old != null:
-		var a := ItemDB.transfer_affix(old, move, item)
-		_make_label.text = "Add %s" % ItemDB.THEMES[ItemDB.AFFIX_THEMES[a.id][0]].name
 	_tell(null)
 
 
-## Gold: the item to improve. Red: the one that gets used up.
+## Gold: the item you keep. Red: the one that gets used up.
 func _cell(it: Dictionary, at: Vector2) -> void:
 	var b := MenuArt.flat_button(Vector2(28, 28))
 	b.position = at
@@ -295,7 +292,7 @@ func picks_from(it: Dictionary) -> bool:
 	return _offers(item).any(func(o): return is_same(o[0], it))
 
 
-## What `it` does (and why it can't be improved), or with nothing pointed at, what the choice changes or how the bench works.
+## What `it` does (and why it can't be combined), or with nothing pointed at, what the choice changes or how the bench works.
 func _tell(it) -> void:
 	_sum.visible = it == null and old != null
 	info.visible = not _sum.visible
@@ -305,11 +302,11 @@ func _tell(it) -> void:
 	elif old != null:
 		_summary(old, move, line)
 	elif item != null:
-		ScrollText.set_text(info, "Now pick an effect to add. The item it comes from is used up.")
+		ScrollText.set_text(info, "Now pick what to combine it with. That item gives the effect beside it and is used up.")
 	elif cells.any(func(c): return _usable(c.item)):
 		ScrollText.set_text(info, HOW)
 	else:
-		ScrollText.set_text(info, HOW + "\n[color=#%s]Nothing you have can be improved yet.[/color]" % MenuArt.C_NO.to_html(false))
+		ScrollText.set_text(info, HOW + "\n[color=#%s]Nothing you have can be combined yet.[/color]" % MenuArt.C_NO.to_html(false))
 
 
 ## What adding that effect would keep, gain, lose and use up.

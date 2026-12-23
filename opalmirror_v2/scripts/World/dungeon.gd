@@ -3067,10 +3067,10 @@ func _ruin_merchant() -> void:
 			return
 
 
-## The workbench: from floor 2, its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a
+## The workbench: from floor 3 (Drayton, Dec 23 2026), its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a
 ## boss floor the nearest before the pit).
 func _ruin_workbench() -> void:
-	if Game.floor_num < 2:
+	if Game.floor_num < 3:
 		return
 	var far := {ruin.exit: 0}                      # rooms by how many doorways they are from the exit
 	var line: Array = [ruin.exit]
