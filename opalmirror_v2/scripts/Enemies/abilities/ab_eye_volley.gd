@@ -5,14 +5,14 @@ class_name AbEyeVolley
 ##         read it, then dance it.
 ##   FIRE  each eye winds up with the floor Sentry's own tells and lets go as the last one's shot has passed:
 ##           top     the arc at head height      slide under it
-##           middle  a curtain                   dash through it
+##           middle  the floor Sentry's eyeball  dash or slide out of its way (it hurts to dash through)
 ##           bottom  an arc along the floor      jump it
 ##         Shut eyes strike too, forced open for it (Drayton, Dec 22 2026: "eliminating an eye eliminates the attacks
 ##         from that eye but it shouldn't"), so every volley can hold all three moves.
 ##   REST  it draws breath: the time to get in and hit it (SentryEyes: that shuts an eye).
 
 const ARC := preload("res://scripts/World/sand_arc.gd")
-const CURTAIN := preload("res://scripts/World/veil_arc.gd")
+const BALL := preload("res://scenes/enemies/projectiles/sand_bolt.tscn")
 const CLIP := ["charge_fan", "charge_bolt", "gaze_low"]        # by SentryEyes.Kind
 const CALL := ["eye_call_high", "eye_call_mid", "eye_call_low"]
 const CUES := [preload("res://audio/sfx/enemy/eye_wind_high.wav"), preload("res://audio/sfx/enemy/eye_wind_mid.wav"),
@@ -167,8 +167,21 @@ static func leeway(was: int, next: int) -> float:
 static func shoot(of: SentryEyes, i: int, how_far: float, mult: float) -> void:
 	var e := of.enemy
 	var kind: int = SentryEyes.KIND[i]
-	Sfx.play_at("sentry_gaze", of.point(i), 0.0, [1.0, 0.86, 0.72][kind])
-	var arc := CURTAIN.new() if kind == SentryEyes.Kind.MID else ARC.new()
+	if kind == SentryEyes.Kind.MID:
+		var from := of.point(i) + e.direction_to_player() * 0.35
+		Sfx.play_at("sentry_spit", from)
+		var b = BALL.instantiate()
+		e.get_parent().add_child(b)
+		b.global_position = from
+		b.dodged_by = []
+		b.eye = "Eye%d" % i
+		b.judged.connect(of.on_judged)
+		of.track(b)
+		DashVeil.spare_dash(e.player)
+		b.launch((e.player.global_position - from).normalized() * float(SPEED[of.stage]), e.attack_damage * mult, e)
+		return
+	Sfx.play_at("sentry_gaze", of.point(i), 0.0, 1.0 if kind == SentryEyes.Kind.HIGH else 0.72)
+	var arc := ARC.new()
 	arc.reach = how_far
 	arc.speed = SPEED[of.stage]
 	arc.eye = "Eye%d" % i
@@ -176,9 +189,7 @@ static func shoot(of: SentryEyes, i: int, how_far: float, mult: float) -> void:
 		arc.height = LOW_Y
 	e.get_parent().add_child(arc)
 	var moves: Array[String] = []
-	moves.append(["slide", "dash", "jump"][kind])
-	if kind == SentryEyes.Kind.MID:
-		DashVeil.spare_dash(e.player)
+	moves.append("jump" if kind == SentryEyes.Kind.LOW else "slide")
 	arc.launch(e, mult, moves)
 	arc.judged.connect(of.on_judged)
 	of.track(arc)

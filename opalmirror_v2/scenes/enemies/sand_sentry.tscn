@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
 [ext_resource type="Script" path="res://scripts/Enemies/enemy_kite.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_shoot.gd" id="s2"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/projectiles/sand_bolt.tscn" id="p_bolt"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_blast.gd" id="s3"]
 
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_laser.gd" id="laser"]
@@ -79,15 +80,15 @@ max_range = 15.0
 cooldown = 1.6
 weight = 1.5
 windup = 1.2
-dodged_by = Array[String](["dash"])
+dodged_by = Array[String]([])
 cue = ExtResource("cue_bolt")
 aim_offset = 0.0
 from_part = "Eye0"
 fire_sound = "sentry_spit"
 return_state = "EnemyKite"
-curtain = 13.0
+projectile = ExtResource("p_bolt")
 anim = "charge_bolt"
-speed = 7.0
+speed = 9.0
 
 [node name="Laser" type="Node" parent="StateMachine"]
 script = ExtResource("laser")
