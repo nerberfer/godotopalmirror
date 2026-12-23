@@ -132,6 +132,7 @@ func _status_wants(st: EnemyStatus) -> Dictionary:
 ## Fusions at work on it (Drayton, Dec 23 2026: each gets a look of its own, not just its name): the shader's uniform for each.
 func _fused(st: EnemyStatus, out: Dictionary) -> void:
 	var on := {
+		"steam_burst": st.burning() and st.chilled(),                # it steams: freeze it now
 		"toxic_flare": st.burning() and st.poisoned(),
 		"melting_point": st.burning() and st._burn_age >= EnemyStatus.MELT_AT,
 		"boiling_blood": st.burning() and st.siphoned(),
@@ -343,7 +344,7 @@ func _dust_step(want: Dictionary) -> void:
 	_vent = maxf(_vent - get_process_delta_time(), 0.0)
 	var h := e.body_height
 	var r := e.body_radius
-	for id in ["burn", "chill", "shock", "volatile", "vampiric", "frenzied", "boiling_blood"]:
+	for id in ["burn", "chill", "shock", "volatile", "vampiric", "frenzied", "boiling_blood", "steam_burst"]:
 		var on: bool = float(want.get(id, 0.0)) > 0.0 and model.visible
 		if id == "frenzied":
 			on = on and _vent > 0.0
@@ -376,6 +377,11 @@ func _make_dust(id: String, h: float, r: float) -> CPUParticles3D:
 		"volatile":
 			FX.shape(p, FX.STREAK, 0.035)
 			_flow(p, Color(1.3, 0.5, 0.15), 5, 0.9, 1.3)
+		"steam_burst":
+			FX.shape(p, FX.PUFF, 0.24)
+			_flow(p, Color(0.93, 0.96, 1.0, 0.5), 12, 1.0, 1.3)
+			box.y = h * 0.2
+			mid = h * 0.7
 		"boiling_blood":
 			FX.shape(p, FX.PUFF, 0.20)
 			_flow(p, Color(1.0, 0.66, 0.68, 0.45), 9, 0.9, 1.1)

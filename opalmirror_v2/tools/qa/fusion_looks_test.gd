@@ -93,7 +93,7 @@ func _enemy() -> void:
 	var e = _toads[0]
 	var st = e.status
 	var code := FileAccess.get_file_as_string("res://shaders/enemy/looks.gdshader")
-	var on := {"toxic_flare": ["burn", "poison"], "melting_point": ["burn"], "boiling_blood": ["burn", "siphon"],
+	var on := {"steam_burst": ["burn", "chill"], "toxic_flare": ["burn", "poison"], "melting_point": ["burn"], "boiling_blood": ["burn", "siphon"],
 			"numbing_venom": ["poison", "chill"], "leech": ["poison", "siphon"], "superconductor": ["shock", "chill"],
 			"faultline": ["frozen"], "open_vein": ["siphon", "exposed"]}
 	for id: String in on:
@@ -117,7 +117,7 @@ func _enemy() -> void:
 		st.charge_t = 0.0
 		st.siphon_t = 0.0
 		st.freeze_t = 0.0
-		_ok(with and not without and not e.looks._status_wants(st).has(id) and "uniform float %s " % id in code,
+		_ok(with and not without and not e.looks._status_wants(st).has(id) and (id == "steam_burst" or "uniform float %s " % id in code),       # (that one is only particles)
 				id + " shows on the enemy while it works, and ends with it")
 	st.chill_t = 0.0
 	e._weak_t = 0.0

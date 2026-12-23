@@ -24,16 +24,16 @@ const MOTES := {                   # what falls or floats off it: [FX shape, siz
 }
 ## A learned Fusion blends its two statuses on the weapon (Drayton, Dec 23 2026: "let's do fusions"): what its arcs, its
 ## shards and its extra motes look like, where it has any (`burn`: lower flames, so the rest shows; `leap`: arcs that
-## jump further off it). The rest is the shader's, a uniform by the Fusion's name.
+## jump further off it; `more`: that many times the arcs; `quiet`: a status whose own motes it does without). The rest is the shader's, a uniform by the Fusion's name.
 const FUSED := {
-	"steam_burst": {"motes": [1, 0.034, Color(0.92, 0.95, 1.0, 0.8), 0.55]},
+	"steam_burst": {"motes": [1, 0.045, Color(0.92, 0.95, 1.0), 0.75], "quiet": "burn"},
 	"firestorm": {"burn": 0.6, "leap": 1.9, "arcs": [Color(1.0, 0.36, 0.04), Color(1.0, 0.96, 0.66)], "motes": [0, 0.016, Color(1.0, 0.55, 0.12), 0.5]},
 	"melting_point": {"burn": 0.45, "shards": Color(1.0, 0.46, 0.12), "motes": [1, 0.012, Color(1.0, 0.55, 0.15), -1.4]},
 	"boiling_blood": {"burn": 0.45, "motes": [1, 0.030, Color(1.0, 0.72, 0.74, 0.8), 0.6]},
 	"numbing_venom": {"shards": Color(0.36, 0.86, 0.62), "hang": true},
 	"galvanic": {"arcs": [Color(0.25, 0.80, 0.08), Color(0.86, 1.0, 0.55)]},
 	"weak_point": {"shards": Color(0.62, 0.90, 0.30)},
-	"superconductor": {"arcs": [Color(0.20, 0.55, 1.0), Color(0.90, 0.98, 1.0)]},
+	"superconductor": {"arcs": [Color(0.10, 0.50, 1.0), Color(0.90, 0.98, 1.0)], "more": 2.0, "shards": Color(0.30, 0.75, 1.0)},
 	"winter_heart": {"shards": Color(1.0, 0.66, 0.88)},
 	"lightning_rod": {"arcs": [Color(0.62, 0.32, 1.0), Color(0.97, 0.92, 1.0)], "rod": true},
 	"blood_circuit": {"arcs": [Color(1.0, 0.22, 0.62), Color(1.0, 0.84, 0.94)]},
@@ -130,7 +130,7 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 				if look.has(st):
 					_shards(mi, st)
 	for st: String in look:
-		if MOTES.has(st):
+		if MOTES.has(st) and FUSED.get(fused, {}).get("quiet", "") != st:
 			_motes(head, look[st], MOTES[st])
 	if FUSED.get(fused, {}).has("motes"):
 		_motes(head, maxf(_both(), MOTES_FROM), FUSED[fused].motes)
@@ -263,6 +263,7 @@ func _arcs(mi: MeshInstance3D, parts: int) -> void:
 	var a := Arcs.new()
 	a.points = _surface(mi)[0]
 	a.k = look.charge
+	a.more = FUSED.get(fused, {}).get("more", 1.0)
 	a.cols = FUSED.get(fused, {}).get("arcs", a.cols)
 	a.leap = FUSED.get(fused, {}).get("leap", 1.0)
 	a.rod = FUSED.get(fused, {}).has("rod")
@@ -303,6 +304,7 @@ class Arcs extends MeshInstance3D:
 	var points: PackedVector3Array
 	var k := 1.0
 	var cols: Array = [Color(0.95, 0.66, 0.12), Color(1.0, 0.98, 0.80)]      # their glow and their core
+	var more := 1.0
 	var leap := 1.0            # how far they bow out from it
 	var rod := false           # Lightning Rod: now and then one stands straight up off the top
 	var share := 1.0           # of the arcs, when the head is several meshes
@@ -332,7 +334,7 @@ class Arcs extends MeshInstance3D:
 	func _draw_arcs() -> void:
 		var im: ImmediateMesh = mesh
 		im.clear_surfaces()
-		var want := k * 7.0 * share
+		var want := k * 7.0 * share * more
 		var n := int(want) + int(_rng.randf() < want - int(want))
 		if n == 0 or points.is_empty():
 			return
