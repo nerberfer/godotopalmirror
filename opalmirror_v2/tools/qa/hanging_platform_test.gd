@@ -1,7 +1,7 @@
 extends SceneTree
 ## Hanging platforms on seeded Sandstone floors (RuinSandstone._platform): each hangs in clear space with room for you
 ## on top and under it, clear of the fires, and a bot makes every jump the room is built for (s.hang_routes) with
-## plain running jumps. Env: QA_KIND=great|chasm|island (required)  QA_SEEDS=4  QA_FROM=0. Exits 1 on any problem.
+## plain running jumps. Env: QA_KIND=great|chasm|island|crossing (required)  QA_SEEDS=4  QA_FROM=0. Exits 1 on any problem.
 const PLATE := 1.55
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 

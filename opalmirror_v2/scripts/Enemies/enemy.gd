@@ -464,9 +464,17 @@ func can_see_player() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(center(), player.global_position + Vector3.UP * 0.8, 1)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
+const FLY_OVER := 1.2            # m its way along the floor may end short of you before a flyer leaves it
+const FLY_EDGE := 4.5            # m out from that edge it keeps going without seeing you (over half a bridge's gap)
+
 func path_direction_to_player() -> Vector3:
 	nav.target_position = player.global_position
 	var next := nav.get_next_path_position()
+	if flying:                                   # no floor all the way to you (an abyss, a hanging platform): straight across,
+		var end := nav.get_final_position()      # from where it sees you or from the floor's last edge
+		var short := Vector2(end.x - player.global_position.x, end.z - player.global_position.z).length()
+		if short > FLY_OVER and (can_see_player() or Vector2(end.x - global_position.x, end.z - global_position.z).length() < FLY_EDGE):
+			return direction_to_player()
 	var d := next - global_position
 	d.y = 0.0
 	if d.length() < 0.05:

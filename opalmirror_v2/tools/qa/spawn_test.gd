@@ -87,7 +87,7 @@ func _check() -> void:
 			_problem(e, room, "across a broken bridge")
 		if sp.kind == "pit" or _d.ruin_builder.stair_gaps.has("s%d" % room):
 			continue                                     # (climbed or jumped out of by design)
-		var out: bool = sp.kind == "island"              # (over the abyss: its enemies stay on it)
+		var out: bool = sp.kind in ["island", "crossing"]      # (an abyss: its enemies stay on their own floor)
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
 			var path := NavigationServer3D.map_get_path(map, p, to, true)
@@ -109,6 +109,19 @@ func _check() -> void:
 					_bad += 1
 					print("SPAWN FAIL floor %d seed %d room %d (island): a ledge %.1f m from it" % [_cur[0], _cur[1], r, gap])
 			continue
+		if sp.kind == "crossing":                        # every floor of it a running jump from a hanging platform
+			for shore: PackedVector2Array in sp.floors:
+				var gap := INF
+				for top: Vector3 in sp.platforms:
+					for q in shore.size():
+						var at := Vector2(top.x, top.z)
+						gap = minf(gap, at.distance_to(Geometry2D.get_closest_point_to_segment(at, shore[q - 1], shore[q])) - 1.55)
+				if gap > 3.9:
+					_bad += 1
+					print("SPAWN FAIL floor %d seed %d room %d (crossing): a floor %.1f m from any platform" % [_cur[0], _cur[1], r, gap])
+			continue
+		if sp.kind == "dune_bowl":                       # (its middle is a hole)
+			from = Vector3(sp.center) + Vector3.RIGHT * 5.0
 		for d in sp.doors:
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
 			var path := NavigationServer3D.map_get_path(map, from, to, true)

@@ -8,7 +8,8 @@ uniform sampler2D ground_n : hint_normal, filter_nearest_mipmap_anisotropic, rep
 uniform float repeat_m = 4.0;
 uniform float shade = 0.95;
 uniform float pull = 1.6;
-uniform float still = 0.8;
+uniform float hole = 2.2;
+uniform float lip = 0.6;
 uniform float full = 5.0;
 uniform float reach = 16.0;
 uniform float ease = 1.8;
@@ -26,7 +27,7 @@ float relief(vec2 q) {
 	float s = fract((l + (vn(q * 0.45) - 0.5) * 1.5 + (vn(q * 1.6 + 9.0) - 0.5) * 0.4) / 0.62);
 	float crest = smoothstep(0.0, 0.65, s) - smoothstep(0.72, 1.0, s) - 0.55;
 	float run = vn(q / max(l, 0.01) * 26.0 + vec2(l * 0.22)) + vn(q / max(l, 0.01) * 61.0 - vec2(l * 0.35)) - 1.0;
-	return crest * smoothstep(0.35, 0.75, vn(q * 0.38 + 31.0)) * 0.55 + run * 0.4 * smoothstep(1.5, 5.0, l);
+	return crest * smoothstep(0.35, 0.75, vn(q * 0.38 + 31.0)) * 0.55 + run * 0.4 * smoothstep(0.5, 4.0, l);
 }
 
 void vertex() {
@@ -37,7 +38,7 @@ void vertex() {
 void fragment() {
 	float r = length(UV);
 	vec2 in_ = -UV / max(r, 0.01);
-	float v = pull * smoothstep(still, full, r) * (1.0 - smoothstep(reach - ease, reach, r));
+	float v = pull * mix(lip, 1.0, smoothstep(hole, full, r)) * (1.0 - smoothstep(reach - ease, reach, r));
 	vec3 col = vec3(0.0);
 	vec3 nrm = vec3(0.0);
 	float rip = 0.0;

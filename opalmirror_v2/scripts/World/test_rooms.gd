@@ -5,11 +5,12 @@ class_name TestRooms
 ## jumps to each one and puts a fight in it.
 
 const ROOMS := [
-	{"kind": "dune_bowl", "name": "Dune bowl"},
+	{"kind": "dune_bowl", "name": "Dune bowl",
+		"fight": [Vector3(0, 0, -5), Vector3(4.5, 0, 2.5), Vector3(-4.5, 0, -2), Vector3(-4, 0, 1.5), Vector3(-2.5, 0, -4)]},
 	{"kind": "fallen_arches", "name": "Fallen arches"},
 	{"kind": "island", "name": "The island"},
 	{"kind": "crossing", "name": "The crossing",
-		"fight": [Vector3(0, 0, 0), Vector3(8, 0, 1), Vector3(-8, 0, -2), Vector3(-9, 0, 1), Vector3(-7, 0, 3)]},
+		"fight": [Vector3(-5.5, 0, -15), Vector3(6, 0, 15), Vector3(4, 0, -13.8), Vector3(6, 0, -14.5), Vector3(8, 0, -13.6)]},
 ]
 const FIGHT := ["sentry", "burrower", "scarab", "scarab", "scarab"]
 const SPOTS := [Vector3(0, 0, -4), Vector3(3.5, 0, 2), Vector3(-4, 0, -2), Vector3(-3, 0, 1), Vector3(-1.5, 0, -1.5)]

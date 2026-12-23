@@ -317,10 +317,22 @@ func _flow_mat(tex: String) -> ShaderMaterial:
 	m.set_shader_parameter("ground_n", load(TEX + "floor_" + tex + "_n.png"))
 	m.set_shader_parameter("repeat_m", REPEAT_M)
 	m.set_shader_parameter("pull", SandPull.PULL)
-	m.set_shader_parameter("still", SandPull.STILL)
+	m.set_shader_parameter("hole", SandPull.HOLE)
+	m.set_shader_parameter("lip", SandPull.LIP)
 	m.set_shader_parameter("full", SandPull.FULL)
 	m.set_shader_parameter("ease", SandPull.EASE)
 	m.set_meta("occludes", true)
+	return m
+
+
+## That sand falling into the hole in the middle (RuinSandstone._sand_fall), all gone `deep` m down.
+func _fall_mat(deep: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/falling_sand.gdshader")
+	m.set_shader_parameter("ground", load(TEX + "floor_" + String(_room.floor) + ".png"))
+	m.set_shader_parameter("repeat_m", REPEAT_M)
+	m.set_shader_parameter("speed", SandPull.PULL * SandPull.LIP)
+	m.set_shader_parameter("deep", deep)
 	return m
 
 

@@ -2,12 +2,14 @@ extends AudioStreamPlayer3D
 class_name SandPull
 ## The dune bowl's sand slides down to its middle and carries you with it while you stand on it (Drayton, Dec 22 2026:
 ## "the whole room should be pulling you in towards the center slowly when on the ground"). In the air, or on one of
-## the hanging platforms, it can't. Only you: the enemies there float, are rooted, or swim in it. The sand you see
+## the hanging platforms, it can't. In the middle it pours over the edge of a hole into the abyss (Drayton, Dec 23 2026). Only you: the enemies there float, are rooted, or swim in it. The sand you see
 ## (flowing_sand.gdshader) moves at the same speed(), so you ride it and never skate over it.
 
 const PULL := 1.6                # m/s on the slope (you run at 6.2)
-const STILL := 0.8               # it's still within this of the middle...
-const FULL := 5.0                # ...and at full pull from here
+const HOLE := 2.2                # the radius of the hole in the middle: a running jump clears it
+const LIP := 0.6                 # it slows to this share of the pull at the hole's edge...
+const FULL := 5.0                # ...from full pull here
+const BACK := 6.0                # fall in, and you're put back this far from the middle
 const SOUND := "res://audio/sfx/world/sand_flow.wav"
 
 var reach := 16.0                # out to the walls, where it's still again for EASE m (you don't slide out of a doorway)
@@ -18,7 +20,7 @@ var slope := 6.4
 
 
 static func speed(r: float, reach_m: float) -> float:
-	return PULL * smoothstep(STILL, FULL, r) * (1.0 - smoothstep(reach_m - EASE, reach_m, r))
+	return PULL * lerpf(LIP, 1.0, smoothstep(HOLE, FULL, r)) * (1.0 - smoothstep(reach_m - EASE, reach_m, r))
 
 
 func _ready() -> void:
@@ -48,6 +50,8 @@ func _physics_process(_delta: float) -> void:
 	var ground := clampf((r - foot) / slope, 0.0, 1.0) * rise
 	var on_sand: bool = p.is_on_floor() and off.y - p.FEET - ground < 1.0
 	p.drift = -Vector3(off.x / r, tilt, off.z / r) * speed(r, reach) if on_sand and r > 0.1 else Vector3.ZERO
+	if on_sand and r > 0.1 and r < BACK:                   # (not on the edge you slid off)
+		p._safe_pos = global_position + Vector3(off.x / r * BACK, p.FEET, off.z / r * BACK)
 
 
 func _exit_tree() -> void:

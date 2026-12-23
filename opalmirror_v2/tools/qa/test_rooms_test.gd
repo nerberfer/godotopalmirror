@@ -11,19 +11,18 @@ extends SceneTree
 ## (dash, then jump) are pressed there; "slide" is held
 ## until the next point.
 const ROUTES := [
-	[0, "slide in, run up the far side", [[0, 15.2, ""], [0, 13.6, "slide"], [0, 2, ""], [0, -15, ""]], 0.0],
+	[0, "slide in, jump the hole, run up the far side", [[0, 15.2, ""], [0, 13.6, "slide"], [0, 4.5, ""], [0, 2.9, "jump"], [0, -15, ""]], 0.0],
 	[1, "slide in under the south arch", [[0, 15.5, ""], [0, 12.5, "slide"], [0, 5, ""], [0, 0, ""]], 0.0],
 	[1, "slide out under the east arch", [[0, 0, ""], [6, 0, "slide"], [13, 0, ""], [15.5, 0, ""]], 0.0],
 	[1, "slide in under the west arch", [[-15.5, 0, ""], [-12.5, 0, "slide"], [-6, 0, ""], [0, 0, ""]], 0.0],
 	[1, "slide out under the north arch", [[0, 0, ""], [0, -6, "slide"], [0, -13, ""], [0, -15.5, ""]], 0.0],
 	[2, "dash to the island, and off it", [[0, 15.8, ""], [0, 14.2, "dash"], [0, 0, ""], [-2.3, -5.7, "dash"], [-5.6, -13.8, ""], [-6.6, -14.9, ""]], 0.0],
-	[3, "over the gap, down, and back under", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -8.4, "slide"], [0, -15.5, ""], [6, -13, ""],
-		[9, -6, ""], [5.2, -6, "slide"], [-5.5, -6, ""], [-9, 0, ""]], 0.0],
+	[3, "dash the gap in the bridge", [[0, 16.5, ""], [0, 4.0, "dash"], [0, -6, ""], [0, -16.5, ""]], 0.0],
 ]
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 const FIGHT_TIME := 12.0
 const PLATE := 1.55              # HangingPlatform.RADIUS (naming the class here would load the player before Game is there)
-const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(-6, 0, 8)]   # where you wait, per room
+const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 3, 6.5)]   # where you wait, per room (the crossing: up on the bridge, off its brink: a burrower coming up inside you is pushed aside)
 
 var _f := 0
 var _game: Node
@@ -116,7 +115,7 @@ func _walk() -> void:
 		var sp: Dictionary = _rooms.graph.spaces[i]
 		var mid: Vector3 = Vector3(sp.center) + _rooms.ROOMS[i].get("fight", _rooms.SPOTS)[1]
 		for d in sp.doors:
-			if _rooms.ROOMS[i].name == "The island":
+			if _rooms.ROOMS[i].name == "The island" or (_rooms.ROOMS[i].name == "The crossing" and d.normal.z < 0.0):
 				continue                                 # (over the abyss: the moves dash it)
 			var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 1.5
 			var path := NavigationServer3D.map_get_path(map, mid, to, true)
@@ -258,6 +257,16 @@ func _run_sand() -> bool:
 			else:
 				var back: Vector3 = _p.global_position - isle
 				_say(_low < isle.y - 15.0 and absf(back.y - 1.0) < 0.4 and back.z > 13.0, "The island: fall %.0f m into the abyss, and you're back on the ledge (%s)" % [isle.y - _low, back.snapped(Vector3.ONE * 0.1)])
+				_low = INF
+				_next()
+		8:                                                        # stand still by the bowl's hole: it takes you, and you're put back clear of it
+			put.call(mid + Vector3.DOWN * 3.0 + out * 3.2)
+			_low = minf(_low, _p.global_position.y)
+			if _low < mid.y - 12.0 and _p.global_position.y > mid.y - 4.0:
+				_say(flat.call() > 5.0 and flat.call() < 7.0, "Dune bowl: the sand takes you into the hole in %.1f s, and you're back %.1f m from its middle" % [_t, flat.call()])
+				return true
+			if _t > 12.0:
+				_say(false, "Dune bowl: 12 s by the hole and never back from it (%s)" % (_p.global_position - mid))
 				return true
 	return false
 
@@ -286,6 +295,9 @@ func _run_fight() -> void:
 			var st = e.state_machine.current_state
 			if e.global_position.x < -1500.0 and st and "alert_state" in st:
 				st.Transitioned.emit(st, st.alert_state)
+	if _n == 0:                       # (the sand would take you: held there, and across the hole and back every 3 s)
+		_p.global_position = Vector3(mid.x, floor_y + 1.0, mid.z) + STAND[0] * (1.0 if fmod(_t, 6.0) < 3.0 else -1.0)
+		_p.velocity = Vector3.ZERO
 	for e in get_nodes_in_group("Enemy"):
 		if e.global_position.x < -1500.0 and not e.is_queued_for_deletion():
 			var dist: float = e.global_position.distance_to(_p.global_position)
@@ -299,7 +311,8 @@ func _run_fight() -> void:
 			var inside := Geometry2D.is_point_in_polygon(at, poly) or Geometry2D.is_point_in_polygon(at + Vector2(0.013, 0.021), poly)
 			if not inside or e.global_position.y < floor_y - 4.0:
 				_near[who + " out"] = -1.0
-	var bad := _near.keys().any(func(k): return k != "set" and (_near[k] < 0.0 or _near[k] > 8.0))
+	var most := 10.5 if _n == 3 else 8.0                         # (the crossing: you're up on the bridge, a burrower may circle below)
+	var bad := _near.keys().any(func(k): return k != "set" and (_near[k] < 0.0 or _near[k] > most))
 	if _t > FIGHT_TIME and not (bad and _t < FIGHT_TIME * 2.0):     # (a burrower can throw sand from 8.5 m for a while first)
 		_near.erase("set")
 		var words: Array = _near.keys().map(func(k): return "%s %.1f" % [k, _near[k]])

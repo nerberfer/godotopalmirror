@@ -95,8 +95,8 @@ func _physics_process(_d: float) -> bool:
 	var p: Node3D = get_first_node_in_group("Player")
 	var hud = get_first_node_in_group("HUD")
 	if _t == 100 and dg._boss_enemy:                  # (a new navigation map takes a few frames to come up)
-		var from: Array = [_from]                  # where you can get to: once at an island, a dash takes you to all its ledges
-		var isles: Array = dg.ruin.spaces.filter(func(s): return s.kind == "island")
+		var from: Array = [_from]                  # where you can get to: once at an island or a crossing, a dash or its platforms take you to all its doorways
+		var isles: Array = dg.ruin.spaces.filter(func(s): return s.kind in ["island", "crossing"])
 		for again in isles.size():
 			for s: Dictionary in isles.duplicate():
 				var ledges: Array = s.doors.map(func(d): return d.pos - d.normal * 1.5)
