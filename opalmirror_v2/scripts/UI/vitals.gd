@@ -16,6 +16,7 @@ const COIN_ZOOM := 1.15               # icon sizes, rounded to whole screen pixe
 const FLASK_ZOOM := 0.9
 const MAX_FLASKS := 6                 # more charges than this: one flask and "7/8"
 const TRAIL_WAIT := 0.35              # s before the health just lost starts to drain
+const HEAL_SLOSH := 0.2               # the choppiest a heal makes the blood (a hit: up to 1)
 const C_HEAL := Color(0.62, 1.0, 0.6)
 const C_LEVEL := Color(0.4, 0.6, 0.66)
 const ORB_SHADER := """
@@ -131,8 +132,9 @@ func set_health(cur: float, mx: float) -> void:
 	if now < was - 0.001:
 		_trail = maxf(_trail, was)
 		_wait = TRAIL_WAIT
-	if absf(now - was) > 0.001:
-		_slosh = clampf(_slosh + absf(now - was) * 4.0, 0.0, 1.0)
+		_slosh = minf(_slosh + (was - now) * 4.0, 1.0)
+	elif now > was + 0.001:
+		_slosh = maxf(_slosh, minf((now - was) * 4.0, HEAL_SLOSH))
 	_mat.set_shader_parameter("health", now)
 	queue_redraw()
 
