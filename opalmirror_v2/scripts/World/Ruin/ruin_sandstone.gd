@@ -6,7 +6,6 @@ class_name RuinSandstone
 ##   dune_bowl      slide down any side into the fight; the sand draws you to the middle, platforms hang over it
 ##   fallen_arches  slide under a fallen arch to reach the middle
 ##   island         dash the dry moat to reach the fight, and again to leave
-##   obelisk        kick off the great stone onto a block beside it, then drop on the fight
 ##   crossing       up a stair, dash the gap in the bridge over the fight, slide down, back through under it
 
 const RISE := 3.0                # one level: 15 steps, or a 6.4 m slope at 25 degrees
@@ -22,10 +21,9 @@ const HANG_RING := 5.0          # over a platform, where its four chains come to
 const HANG_CHANCE := {"great": 0.7, "chasm": 0.7}      # how often a shared room gets some, where the vault can hold them
 const SIGNS := ["opal", "sun", "eye", "dunes", "scarab", "worm", "mirror", "gate", "blade", "moon", "jar", "sentry"]
 const EMBLEMS := ["queen", "eye", "mirror", "worm"]
-const SIGN_ROOMS := ["obelisk"]  # the rooms with signs on their walls (Drayton, Dec 22 2026: no others "for now")
+const SIGN_ROOMS: Array[String] = []      # the rooms with signs on their walls: none "for now" (Drayton, Dec 22 2026)
 const ISLAND := 7.2              # the island's radius
 const LEDGE := 3.0               # the island room's ledges stand this far out from their doorways
-const BLOCK_TOP := 2.8           # the obelisk's fallen blocks: too high to pull up onto without a kick off the stone
 ## A fallen arch is the top of the kit's great arch, turned about the underside of its crown, so the way through
 ## stays CROWN metres high however it lies.
 const ARCH_SPRING := 4.01        # the kit arch: springing to the underside of its crown
@@ -40,7 +38,6 @@ static func build(b: RuinBuilder, s: Dictionary) -> void:
 		"dune_bowl": _dune_bowl(b, s)
 		"fallen_arches": _fallen_arches(b, s)
 		"island": _island(b, s)
-		"obelisk": _obelisk(b, s)
 		"crossing": _crossing(b, s)
 
 
@@ -450,98 +447,6 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 			_wall_column(b, s, k, float(low - c.y), 6.0, true)
 
 
-static func _obelisk(b: RuinBuilder, s: Dictionary) -> void:
-	var c: Vector3 = s.center
-	var w := b._wear
-	b._floor_poly(s.poly, c.y)
-	var fires: Array = []                           # between the fallen lengths, to light the carving
-	for k in 4:
-		fires.append(_dir(s, k * 0.25 + 0.125) * 5.9)
-	_shell(b, s, 0.0, 9.0, 5.0, 0.0, 6.2, fires)
-	# the stone, broken off at a slant: nearly plumb, so you can kick off it
-	var turn := -float(s.angle)
-	_stone(b, "obelisk_stump", Transform3D(Basis(Vector3.UP, turn + PI / 2.0 * (w.randi() % 4)), c))
-	b._claim(c, 4.6)
-	b.fog_blockers.append([_xz(c), 3.2])
-	# what broke off it, one length beside each face: three pieces of the shaft and its tip
-	var fell := ["obelisk_length_a", "obelisk_length_b", "obelisk_length_a", "obelisk_tip"]
-	for k in 4:
-		var out := _dir(s, k * 0.25)
-		var at := c + out * 8.35
-		b._torch(c + out * 3.0 + out.cross(Vector3.UP) * 2.3, out)      # (off the middle of the face, where you kick)
-		var piece: String = fell.pop_at(w.randi() % fell.size())
-		var yaw := turn - k * PI / 2.0 + PI / 2.0 + w.randf_range(-0.1, 0.1) + (PI if w.randf() < 0.5 else 0.0)
-		var lie := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, w.randf_range(-0.05, 0.05)) \
-				* Basis(Vector3.BACK, -0.07 if piece == "obelisk_tip" else w.randf_range(-0.05, 0.05))
-		_stone(b, piece, Transform3D(lie, at + Vector3.UP * BLOCK_TOP))
-		var along := out.cross(Vector3.UP)
-		for q in 5:
-			b._claim(at + along * (q - 2) * 1.4, 1.7)
-		b.nospawn.append([_xz(at), 3.4])
-		var e := 1.0 if w.randf() < 0.5 else -1.0
-		_pile(b, at + along * 3.6 * e + out * 0.6, 0.8)
-		_drift(b, at - along * 3.0 * e + out * 1.2, 2.3, 0.5)
-		_drift(b, at + along * 2.6 * e + out * 1.6, 1.9, 0.4)
-		if piece != "obelisk_tip" and not b.chest_spots.has(b._group):
-			b.chest_spots[b._group] = at + Vector3.UP * BLOCK_TOP
-	# two platforms at opposite corners, a jump up from the blocks either side: with them you can go all the way round
-	# over the fight. They hang on the pair of corners further from the doorways.
-	var gap := func(k: int) -> float:
-		var least := INF
-		for d in s.doors:
-			for e: float in [0.125, 0.625]:
-				least = minf(least, absf(_dir(s, k * 0.25 + e).signed_angle_to(_flat(Vector3(d.pos) - c), Vector3.UP)))
-		return least
-	var first := 0 if gap.call(0) > gap.call(1) else 1
-	s["platforms"] = []
-	s["hang_routes"] = []
-	for k: int in [first, first + 2]:
-		var o := _dir(s, k * 0.25 + 0.125)
-		var top := c + o * 10.5 + Vector3.UP * (BLOCK_TOP + 1.2)
-		_platform(b, top, w.randf() * TAU, c.y + _vault_y(s, o * 10.5, 0.0, 9.0, 5.0))
-		b.nospawn.append([_xz(top), 2.2])
-		s.platforms.append(top)
-		for q in 2:
-			s.hang_routes.append([c + _dir(s, (k + q) * 0.25) * 8.35 + Vector3.UP * BLOCK_TOP, 3.5, top])
-	for k in (s.poly as PackedVector2Array).size():
-		_wall_column(b, s, k, 0.0, 9.0, true)
-
-
-## A carved stone in the dark rock the obelisk was cut from.
-static func _stone(b: RuinBuilder, piece: String, xf: Transform3D) -> void:
-	b._kit_of(piece, xf, "MONOLITH")
-	var faces: PackedVector3Array = b._faces[piece]
-	# what you stand on and kick off: its outermost corners, a slab of it at a time, so its broken ends are where they look
-	var box := AABB(faces[0], Vector3.ZERO)
-	for v in faces:
-		box = box.expand(v)
-	var ax := box.get_longest_axis_index()
-	var n := ceili(box.size[ax] / 1.3)
-	for k in n:
-		var lo := box.position[ax] + box.size[ax] * k / n - 0.12
-		var hi := box.position[ax] + box.size[ax] * (k + 1) / n + 0.12
-		var slab := PackedVector3Array()
-		for v in faces:
-			if v[ax] > lo and v[ax] < hi:
-				slab.append(v)
-		if slab.is_empty():
-			continue
-		var points := {}
-		for i in 90:
-			var y := 1.0 - 2.0 * (i + 0.5) / 90.0
-			var dir := Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
-			var best := slab[0]
-			for v in slab:
-				if v.dot(dir) > best.dot(dir):
-					best = v
-			points[best.snapped(Vector3.ONE * 0.01)] = true
-		if points.size() < 4:
-			continue
-		var sh := ConvexPolygonShape3D.new()
-		sh.points = PackedVector3Array(points.keys())
-		b._bodies.append([sh, xf, piece])
-
-
 static func _crossing(b: RuinBuilder, s: Dictionary) -> void:
 	const HALF_W := 2.2
 	var c: Vector3 = s.center
@@ -647,7 +552,7 @@ static func _half_bridge(b: RuinBuilder, c: Vector3, o: Vector3, x: Vector3, hw:
 
 # ---------------- carved signs ----------------
 
-## The obelisk's signs, small and worn, on the walls of the rooms in SIGN_ROOMS: a column of three beside some doorways,
+## Carved signs, small and worn, on the walls of the rooms in SIGN_ROOMS: a column of three beside some doorways,
 ## and in Sandstone's own rooms a line on some of the walls and a few on what stands in them. Its own chance, so floors
 ## keep their layout.
 static func carve_signs(b: RuinBuilder, s: Dictionary) -> void:

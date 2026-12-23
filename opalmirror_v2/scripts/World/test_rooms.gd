@@ -8,8 +8,6 @@ const ROOMS := [
 	{"kind": "dune_bowl", "name": "Dune bowl"},
 	{"kind": "fallen_arches", "name": "Fallen arches"},
 	{"kind": "island", "name": "The island"},
-	{"kind": "obelisk", "name": "The obelisk",
-		"fight": [Vector3(0, 0, -7.5), Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(-9.5, 0, 1.5), Vector3(-9.5, 0, -1.5)]},
 	{"kind": "crossing", "name": "The crossing",
 		"fight": [Vector3(0, 0, 0), Vector3(8, 0, 1), Vector3(-8, 0, -2), Vector3(-9, 0, 1), Vector3(-7, 0, 3)]},
 ]
@@ -29,7 +27,7 @@ func build(seed_value: int = 11) -> void:
 	var z := global_position.z
 	for i in ROOMS.size():
 		var s := graph._make_space(ROOMS[i].kind)
-		s.angle = -PI / 2.0 if s.kind != "obelisk" else -PI / 4.0   # (its long way, or a wall, north; the stone's faces cornerwise)
+		s.angle = -PI / 2.0                       # (its long way, or a wall, north)
 		if i > 0:
 			z -= float(graph.spaces[-1].radius) + HALL + float(s.radius)
 		s.center = Vector3(global_position.x, global_position.y - float(s.get("door_up", 0.0)), z)

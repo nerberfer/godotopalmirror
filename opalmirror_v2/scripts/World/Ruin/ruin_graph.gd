@@ -25,10 +25,10 @@ const HALL_STUB := 2.0        # a hallway runs straight this far out of each doo
 const NAVE_MEZZ_D := 5.2      # a nave mezzanine's depth (RuinBuilder builds it)           # one level up: a great hall's terrace
 const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
 const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
-const JOINABLE := ["nave", "rotunda", "chamber", "cavern", "obelisk"]
+const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
 ## Rooms only one biome has (RuinSandstone builds these): BIOME_PER_FLOOR of them, never the same one twice,
 ## take the place of shared rooms on each of its floors (Drayton, Dec 22 2026: each biome gets rooms of its own).
-const BIOME_ROOMS := {"sandstone": ["dune_bowl", "fallen_arches", "island", "obelisk", "crossing"]}
+const BIOME_ROOMS := {"sandstone": ["dune_bowl", "fallen_arches", "island", "crossing"]}
 const BIOME_PER_FLOOR := 2
 const PIT_DEPTH := 6.0        # a fighting pit's floor under its doorways (Noah, Dec 15 2026: "a real drop into danger")
 const PIT_DOOR_GAP := 19.0    # a pit's doorways keep about 80 degrees apart round it: each climb out needs its stretch of wall
@@ -426,11 +426,6 @@ func _make_space(kind: String) -> Dictionary:
 			s.height = 9.0
 			s.moat = 3.0
 			s.radius = s.r * 1.04
-		"obelisk":
-			s.r = 17.0
-			s.sides = 10
-			s.height = 13.0
-			s.radius = s.r
 		"crossing":
 			# long, narrowing to both ends: a broken bridge runs down its middle
 			s.length = 41.0
@@ -482,7 +477,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			var n: int = s.get("sides", 8)
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * k / n) * float(s.r))
-		"dune_bowl", "obelisk", "island":              # (half a side round, so a wall faces along the angle)
+		"dune_bowl", "island":              # (half a side round, so a wall faces along the angle)
 			var n: int = s.sides
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * (k + 0.5) / n) * float(s.r) * (float(s.wobble[k]) if s.has("wobble") else 1.0))
@@ -643,11 +638,10 @@ func _try_join(i: int, j: int, heading: float) -> bool:
 	var pb := pa + na * JOIN                                 # j's doorway, facing back at i's
 	var nb := -na
 	match String(b.kind):
-		"rotunda", "chamber", "obelisk":
+		"rotunda", "chamber":
 			var sides: int = b.get("sides", 8)
 			# face 0's middle (between corners 0 and 1) faces outward along angle + half a side
-			# (an obelisk room's outline is already turned by half a side)
-			b.angle = nb.angle() - (0.0 if String(b.kind) == "obelisk" else PI / sides)
+			b.angle = nb.angle() - PI / sides
 			var c := pb + na * float(b.r) * cos(PI / sides)
 			b.center = Vector3(c.x, 0, c.y)
 		"nave":
