@@ -14,7 +14,7 @@ class_name EnemyModel
 ## It also gives the body its own reactions (Drayton, Dec 20 2026, from the 3D enemy review: the models never
 ## flinched, showed nothing when held, and died by the sprite's squash):
 ##   - hit(): a recoil, the body tipping away from the blow on a spring (overshoot and settle), sized by the grade
-##   - held by a combo: leaning back, its clip slowed, and a strain shake that grows as its poise drains
+##   - held by a combo: leaning back, and its clip slowed (no shake: it read as a glitch)
 ##   - break_free(): a shrug (rears back and squashes, then springs at you) before its attack
 ##   - death: it leaves the enemy node and plays its own death clip ("die"; a finisher or Flawless kill plays
 ##     death_heavy_clip if it has one and is knocked along the blow), dropping or drifting to the floor, its glow
@@ -107,7 +107,7 @@ var _aim: Node3D = null
 ## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
 var pop_damage := 0.0
 ## Parts that belong to the ground, not the body (the Burrower's `Hump` heap): they keep still while the body
-## recoils, squashes, strains and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
+## recoils, squashes and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
 ## Dec 20 2026: the heap "flinches with it and looks attached to it rather than actually part of the ground").
 ## A copy outside this node draws each one; the original comes back at death.
 @export var ground_parts: Array[String] = []
@@ -136,11 +136,9 @@ const HIT_KICK := 3.0          # rad/s of tip per unit of hit strength (a Solid 
 const TIP_MAX := 0.5
 const SQUASH_K := 260.0
 const SQUASH_C := 12.0
-## Held by a combo: lean back this far (radians), play its clip this fast, shake this much (m) from full poise to none.
+## Held by a combo: lean back this far (radians), and play its clip this fast.
 const HOLD_LEAN := 0.1
 const HELD_SPEED := 0.55
-const STRAIN_MIN := 0.004
-const STRAIN_MAX := 0.025
 ## Breaking free: rear back for SHRUG_REAR s of the enemy's BREAK_SHRUG, then spring at the player.
 const SHRUG_REAR := 0.2
 ## Death: fall gravity, the drift's length and start, the knock's length, the glow's fade, how many bodies stay.
@@ -193,7 +191,6 @@ var _sq := 0.0                  # + stretched up, - squashed
 var _sq_v := 0.0
 var _blow := Vector3.ZERO       # direction of the last hit (for the death)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
-var _strain_t := 0.0
 var _box := AABB()              # the model's bounds in this node's space
 var _heavy := false             # the last hit was a finisher or Flawless
 var _dead := false
@@ -401,7 +398,7 @@ func break_free() -> void:
 	_shrug = 0.0
 
 
-## Springs, hold lean, strain and shrug; then this node's transform (the sprite's nudges and
+## Springs, hold lean and shrug; then this node's transform (the sprite's nudges and
 ## scale, times the tip and squash).
 func _react(delta: float) -> void:
 	var away := Vector3.ZERO
@@ -444,15 +441,9 @@ func _react(delta: float) -> void:
 	var si: float = float(enemy.get("strike_in")) if "strike_in" in enemy else 99.0
 	if ap and held and float(enemy.get("winding")) <= 0.0 and si >= 50.0:
 		ap.speed_scale *= HELD_SPEED
-	# strain: a shake that grows as the hold drains its poise
-	var shake := Vector3.ZERO
-	if held:
-		_strain_t += delta
-		var amp := lerpf(STRAIN_MIN, STRAIN_MAX, 1.0 - pf)
-		shake = Vector3(sin(_strain_t * TAU * 21.0), 0.0, cos(_strain_t * TAU * 17.0)) * amp
 	# nudges the code gives the sprite (lunges, hit shake) and its scale (blink); the death squash is ours now
 	_size = _enemy_size()
-	position = sprite.position - _rest_spot() + shake + Vector3.UP * raise
+	position = sprite.position - _rest_spot() + Vector3.UP * raise
 	visible = sprite.visible and not hidden
 	var sc: Vector3 = sprite.scale
 	var stretch := Vector3(sc.x * (1.0 - 0.5 * _sq), sc.y * (1.0 + _sq), sc.z * (1.0 - 0.5 * _sq))

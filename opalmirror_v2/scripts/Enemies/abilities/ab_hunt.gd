@@ -4,7 +4,8 @@ class_name AbHunt
 ## again, `leaps` times on a steady beat (GAP from one to the next). Get off the last one and it overreaches and comes
 ## down on its back (AbBeach); let it hit you and it only digs itself in anew.
 ## Each leap but the last leaves a pit of quicksand (Quicksand). Walk into one and it holds you, and the Burrower drops
-## its beat and comes straight for you: CAUGHT_BITE after it caught you, half a second after it lets go.
+## its beat and comes straight for you: CAUGHT_BITE later it comes up under you, still held. That one can't be dodged, only blocked
+## (Drayton, Dec 23 2026: a sand trap "should guarantee that the next eruption hits"); it throws you clear.
 ## The sand running at you shows where it is; it swells and shakes under you until LOCK before the leap, too late to walk,
 ## slide or jump off it: only a dash gets you out (Drayton, Dec 22 2026: "i am ok with the dash dodge being necessary to
 ## dodge the jumping attacks"), and it counters. A dash that dodges gives its stamina back, and nobody meets a leap with less
@@ -19,7 +20,7 @@ var gap := 1.25                  # s from one leap to the next
 
 const FIRST := 2.0               # s from going under to the first leap
 const SINK := 1.2                # s it takes to go under
-const CAUGHT_BITE := 1.6         # s from the quicksand catching you to the leap
+const CAUGHT_BITE := 1.2         # s from the quicksand catching you to the leap
 const OVERREACH := 0.42          # s it rises on the last leap before it goes over
 const PIT := 1.7                 # m the quicksand it leaves reaches
 const SWELL := 0.55              # s the ground swells under you first
@@ -41,6 +42,7 @@ var _heading := Vector3.FORWARD
 var _layer := 4
 var _mask := 7
 var _done := false
+var _caught := false             # the quicksand has you: the next leap hits
 var _swelling := false
 var _count := 3                  # leaps this time
 var _sink := 0.0
@@ -76,6 +78,7 @@ func enter():
 	_t = FIRST
 	_since = 99.0
 	_done = false
+	_caught = false
 	_swelling = false
 	_at = enemy.floor_point()
 	enemy.stop()
@@ -164,7 +167,8 @@ func _run(delta: float) -> void:
 		var step := minf(to.length() / left, TUNNEL_MAX) * delta
 		if _n == 0:
 			step = minf(step, 9.0 * delta)
-		_at = _floor(_at + to.limit_length(step))
+		# (nothing keeps it from someone who is stuck)
+		_at = _floor(_at + to.limit_length(step)) if not _caught else _under_you(_at + to.limit_length(step))
 	_trail.go(_at)
 	if _t <= SWELL:
 		if not _swelling:
@@ -185,6 +189,10 @@ func _floor(at: Vector3) -> Vector3:
 		return _at
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1))
 	return hit.position if not hit.is_empty() else _at
+
+
+func _under_you(at: Vector3) -> Vector3:
+	return Vector3(at.x, enemy.player.global_position.y - Player.FEET, at.z)
 
 
 ## Which way it leaps: on the way it was running if there is room, else the clearest way round.
@@ -213,6 +221,9 @@ func _leap() -> void:
 	_since = 0.0
 	_swelling = false
 	var last := _n >= _count
+	var stuck := _caught
+	if stuck:
+		_at = _under_you(enemy.player.global_position)
 	_heading = enemy.direction_to_player() if last else _pick_way()
 	if _heading.length() < 0.1:
 		_heading = Vector3.FORWARD
@@ -230,8 +241,12 @@ func _leap() -> void:
 	FX.debris(enemy.get_parent(), _at + Vector3.UP * 0.3, SandWave.DUST, 26, 6.0, 0.2, -11.0, 0.8)
 	Sfx.play_at("elder_leap", _at + Vector3.UP, 1.0, 1.0 + 0.05 * (_n - 1))
 	var hit := _strike()
+	if stuck:
+		_caught = false
+		enemy.player.mire(0.0)
+		_close_pits()
 	_spare_dash()
-	if not last:
+	if not last and not stuck:                    # (none under someone it has just thrown up: they would land in it)
 		var q := Quicksand.make(enemy.get_parent(), _at, PIT, enemy.model.death_dust if enemy.model else SandWave.SAND, enemy.player)
 		q.caught.connect(_on_caught)
 		_pits.append(q)
@@ -260,7 +275,7 @@ func _spare_dash() -> void:
 func _on_caught() -> void:
 	if not _done:
 		_t = CAUGHT_BITE
-		_spare_dash()
+		_caught = true
 		_swelling = false
 
 
@@ -281,12 +296,15 @@ func _strike() -> bool:
 		return false
 	var from := p.melee.move_origin - enemy.global_position
 	var was_in := Vector2(from.x, from.z).length() <= radius
-	if (dist <= radius or was_in) and p.melee.try_dodge(dodged_by):
+	if not _caught and (dist <= radius or was_in) and p.melee.try_dodge(dodged_by):
 		return false
 	if dist > radius:
 		return false
 	var before := p.health_component.health
-	enemy.hit_player(damage_mult, 5.0)
+	if _caught:
+		Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 5.0, [])
+	else:
+		enemy.hit_player(damage_mult, 5.0)
 	if p.health_component.health < before:
 		p.velocity.y = maxf(p.velocity.y, launch_vy)
 		return true

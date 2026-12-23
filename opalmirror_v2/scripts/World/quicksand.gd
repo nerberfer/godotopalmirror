@@ -2,12 +2,12 @@ extends MeshInstance3D
 class_name Quicksand
 ## A pit of quicksand (Drayton, Dec 22 2026: where the Elder Burrower leaps out "can be quicksand pits that get you
 ## stuck", and "the burrower comes for you and tries to bite you"). The sand turns for FORMS s before it can hold
-## anyone, so a jump off the leap that made it still lands you free. Then walking into it holds you HOLD s
-## (Player.mire); a dash, a slide or a jump carries you across. It holds you once, until you have left it.
+## anyone, so a jump off the leap that made it still lands you free. Then walking into it holds you
+## until the Burrower comes up under you (Player.mire): the next eruption always hits (Drayton, Dec 23 2026); a dash, a slide or a jump carries you across. It holds you once, until you have left it.
 signal caught
 
 const FORMS := 1.0
-const HOLD := 1.1                # s: AbHunt.CAUGHT_BITE leaves half a second after it to get off the bite
+const HOLD := 1.3                # s: a little past AbHunt.CAUGHT_BITE, whose eruption is what gets you out
 const LIFE := 9.0
 const FADE := 0.6
 const GRIP := 0.72               # of its radius: the churned rim doesn't hold

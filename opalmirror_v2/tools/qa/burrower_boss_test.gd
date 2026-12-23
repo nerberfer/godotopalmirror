@@ -268,8 +268,6 @@ func _hunt(moves: Array, chase := false, mire := false) -> Dictionary:
 				out.held = t
 				out.hold_time = p._mire_t
 				_check(is_equal_approx(ab._t, ab.CAUGHT_BITE), "and the Burrower comes for you, %.1f s later" % ab._t)
-				p._mire_t = 0.0
-				p.global_position += Vector3(3.0, 0, 0)
 		out.pits = maxi(out.pits, _pits().filter(func(q) -> bool: return not q._closing).size())
 	out.end = _state()
 	return out
@@ -299,8 +297,9 @@ func _hunt_test() -> void:
 	r = _hunt(["dash"], true)
 	_check(r.at.size() == 1 and r.pits == 0 and r.end == "EnemyChase", "when it only comes after you: one leap, no opening")
 	r = _hunt(["dash", "dash", "dash", "dash", "dash"], false, true)
-	_check(r.held > 0.0 and not r.early and is_equal_approx(r.hold_time, 1.1), "a pit that has formed holds you")
-	_check(r.bite > 1.5 and not r.hurt[1], "and half a second after it lets go there is time to get off the bite (%.2f s)" % r.bite)
+	_check(r.held > 0.0 and not r.early and r.hold_time > 1.2, "a pit that has formed holds you")
+	_check(absf(r.bite - 1.2) < 0.05 and r.hurt[1], "and the next eruption hits, dash or no dash (%.2f s)" % r.bite)
+	_check(p._mire_t == 0.0 and r.pits == 1 and not r.hurt[2], "it throws you clear, leaves no pit under you, and the one after can be dodged")
 
 
 var _pursued := -1
