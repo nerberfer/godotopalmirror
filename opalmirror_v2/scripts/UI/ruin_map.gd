@@ -7,7 +7,7 @@ class_name RuinMap
 ##   metres of every hallway leaving it; hallways are inked around you as you walk them.
 ## - Corner view follows the player, north up; M opens the whole sheet.
 ## Symbols are ink marks, red or orange for what you fight and dark for what's good for you: you (red arrow), chests (a dark chest),
-## the workbench (anvil), the merchant (a coin pouch), enemies (red dots), elites (a larger, pointed orange one), the exit
+## the workbench (anvil), the merchant (a coin pouch), enemies (red dots), elites (an orange one in a ring), the exit
 ## mirror (a star, filled once awake) and the boss (a red horned skull). The boss, once its pit is open, and the awake mirror
 ## wait at the edge of the corner view, glowing and pointing the way.
 
