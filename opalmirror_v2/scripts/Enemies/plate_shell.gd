@@ -14,7 +14,8 @@ extends Node
 ## understands the importance of long combos building to high multipliers") uses the other three, set by
 ## `AbShellPhase`:
 ##   ARMOUR  out of its shell (and while it spins): a hit on a plate clinks off, the plates take nothing, the body
-##           nothing. The hit still counts as a landed link for the string (MeleeCombo treats a struck enemy as hit).
+##           ARMOUR_CHIP of it (Drayton, Dec 23 2026: "a tiny bit of damage rather than 0 when it is up"). It draws no
+##           blood, so gems and statuses don't get through. The hit still counts as a landed link for the string (MeleeCombo treats a struck enemy as hit).
 ##   SHELL   shut in its shell: hits on an intact plate wear it down, and at `plate_share` of max health it breaks
 ##           off (`plate_broken`). Plates break on damage, so a higher string multiplier breaks them faster.
 ##   In both, a bare side (a broken plate's glowing heart) takes HEART_CHIP of the hit
@@ -57,6 +58,7 @@ const STONE := Color(0.25, 0.34, 0.29)   # black basalt chips (Drayton, Dec 21 2
 const HEART := Color(1.0, 0.45, 0.82)   # its magenta heart
 const NUM_COLOR := Color(0.74, 0.68, 0.62)
 const HEART_CHIP := 0.12         # a hit on the bare heart while it is still shelled does this much
+const ARMOUR_CHIP := 0.05        # ...and one on a plate while it is up
 
 var hp: Array[float] = []
 var enemy: Enemy
@@ -489,6 +491,9 @@ func absorb(attack: Attack) -> bool:
 		return false
 	if mode == Mode.ARMOUR:
 		_clink(at, away)
+		attack.damage *= ARMOUR_CHIP
+		DamageNumber.spawn(enemy.get_parent(), at + Vector3.UP * 0.3, maxf(attack.damage, 1.0), NUM_COLOR)
+		enemy.health_component.damage(attack)
 		return true
 	var tough: float = maxf(enemy.health_component.MaxHealth * plate_share, 0.001)
 	var strength := clampf(attack.damage / tough * 2.5, 0.35, 1.3)   # how hard it was, for the feedback
@@ -531,7 +536,7 @@ func _chip(attack: Attack) -> void:
 	Sfx.play_at("hit_crystal", at, -6.0, 0.6)
 
 
-## A hit that does nothing: sparks and grit kick back off the stone, and a dull clank.
+## A hit that does next to nothing: sparks and grit kick back off the stone, and a dull clank.
 func _clink(at: Vector3, away: Vector3) -> void:
 	var lvl := enemy.get_parent()
 	FX.debris(lvl, at, STONE, 4, 2.0, 0.1)

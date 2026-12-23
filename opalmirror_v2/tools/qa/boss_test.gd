@@ -103,8 +103,9 @@ func _physics_process(_delta: float) -> bool:
 		_check(ps.mode == 1, "it starts armoured")
 		var hp0: float = _e.health_component.health
 		_check(not _e.take_hit(Attack.new(50.0, _p, 0.0)), "an armoured hit draws no blood")
-		_check(is_equal_approx(_e.health_component.health, hp0) and ps.broken_count() == 0 and is_equal_approx(ps.plate_frac(0), 1.0),
-			"and neither the body nor a plate takes anything")
+		_check(is_equal_approx(hp0 - _e.health_component.health, 2.5), "but costs it a little (%.1f of 50)" % (hp0 - _e.health_component.health))
+		_check(ps.broken_count() == 0 and is_equal_approx(ps.plate_frac(0), 1.0),
+			"and no plate takes anything")
 		_check(not _e.beat_hold(1.0, 0.5) and not _e.beat_hold(1.0, 0.0, true), "a boss can't be held, even by a counter")
 		_e.attack_timer = 0.0
 		var first: String = _e.pick_ability()
