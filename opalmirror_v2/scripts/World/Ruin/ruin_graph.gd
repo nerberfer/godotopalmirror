@@ -39,7 +39,7 @@ var force_kind := ""          # tests: make room 1 this kind
 var biome := ""               # the floor's theme id, for BIOME_ROOMS
 var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES). It is sealed
                               # until every other enemy is dead (PitGate), so the other rooms are linked without it
-var walkable := false         # (a real boss floor; not the sandbox) every other room can be walked to: no second pit to climb
+var walkable := false         # (a real boss floor; not the sandbox) every other room can be walked to (an island's abyss is dashed): no second pit to climb
                               # out of, no gap in a chasm's bridge, no hallway ending in a ledge
 var spaces: Array = []
 var links: Array = []

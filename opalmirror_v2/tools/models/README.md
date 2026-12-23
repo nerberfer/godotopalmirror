@@ -333,6 +333,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 
 # The merchant
 
+- `workbench_rig.py` (Dec 23 2026): `python3 workbench_rig.py` writes `assets/models/props/workbench.glb`, the bench that moves a status between items; empty nodes `Old` and `New` mark where they lie.
 - `merchant_rig.py` (Dec 22 2026): `python3 merchant_rig.py` writes `assets/models/props/merchant.glb` (about 31,000 triangles, 25 s), the
   Mirror Trader. The cloak is sculpted wide open and folds shut on three hinges a side (`W<L|R>0..2`); under each a second joint
   (`H..`) carries the loose cloth, which trails behind the arms (`Spring`). Four hooks (`Hook0..3`) carry a cord each (`Ware0..3`); the

@@ -412,7 +412,7 @@ func _show_xp(xp: int) -> void:
 	var t := "[color=#8cd9ff]+%d XP[/color], %s." % [gain, _level_share(gain)]
 	var now := Game.pending_levels()
 	var then := Game.pending_levels(gain)
-	t += "\n\nYou have [b]%d of %d[/b] toward level %d." % [Game.xp, Game.xp_need(), Game.level + 1]
+	t += "\n\nYou have [b]%d of %d[/b] toward level %d." % [Game.xp_toward(), Game.xp_need(Game.level + now), Game.level + now + 1]
 	if then > now:
 		t += "\nWith it, the mirror gives you [b]%d level%s[/b] instead of %d." % [then, "" if then == 1 else "s", now]
 	elif now > 0:

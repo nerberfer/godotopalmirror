@@ -49,6 +49,15 @@ func _physics_process(_delta: float) -> bool:
 		_game.add_xp(80)                                 # 30 + 40: two levels' worth
 		_check("XP banks during the floor", _game.level == 1 and _game.skill_points == 0 and _game.pending_levels() == 2,
 				"level %d, points %d, pending %d" % [_game.level, _game.skill_points, _game.pending_levels()])
+		_check("the XP ring starts over for level 4", absf(_ring() - 0.2) < 0.01, "ring %.2f" % _ring())      # 10 left of 50
+		var hud = get_first_node_in_group("HUD")
+		hud._process(0.0)
+		var lit: float = hud._gold_t
+		hud._process(2.0)
+		_check("...with one gold flash", lit > 1.0 and hud._gold_t == 0.0 and hud._vitals._gold == 0.0)
+		_game.add_xp(15)
+		_check("...and fills toward it", _game.xp_toward() == 25 and absf(_ring() - 0.5) < 0.01, "%d XP, ring %.2f" % [_game.xp_toward(), _ring()])
+		_game.xp -= 15
 		_game.skill_points = 1
 		_check("points can't be spent mid-floor", _game.take_skill(_first()) == "Spend skill points at the mirror")
 		_game.skill_points = 0
@@ -129,3 +138,8 @@ func _physics_process(_delta: float) -> bool:
 			failed = true
 	quit(1 if failed else 0)
 	return true
+
+
+## How full the HUD's XP ring is.
+func _ring() -> float:
+	return float(get_first_node_in_group("HUD")._vitals._mat.get_shader_parameter("xp"))

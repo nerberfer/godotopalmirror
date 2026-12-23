@@ -244,6 +244,7 @@ const SOUNDS := {
 	"chest_clear_silver": [[F + "world/chest_clear_silver.wav"], -2.0, 0.0],
 	"chest_clear_gold": [[F + "world/chest_clear_gold.wav"], -2.0, 0.0],
 	"gate_open": [[F + "world/gate_open.wav"], -2.0, 0.0],      # the boss pit's portcullises rising (make_enemy_sfx.py)
+	"gate_shut": [[F + "world/gate_shut.wav"], -2.0, 0.0],      # ... and slamming down for the boss fight
 	"mirror_awaken": [[F + "world/mirror_awaken.wav"], -2.0, 0.0],
 	"mirror_slumber": [[F + "world/mirror_slumber.wav"], -5.0, 0.0],
 	"mirror_enter": [[F + "world/mirror_enter.wav"], -2.0, 0.0],
@@ -253,6 +254,7 @@ const SOUNDS := {
 	"merchant_close": [[F + "world/merchant_close.wav"], -7.0, 0.03],
 	"merchant_buy": [[F + "world/merchant_buy.wav"], -4.0, 0.03],
 	"merchant_reroll": [[F + "world/merchant_reroll.wav"], -4.0, 0.03],
+	"workbench_make": [[F + "world/workbench_make.wav"], -4.0, 0.03],            # (make_workbench_sfx.py)
 	# --- UI ---
 	"ui_select": [[F + "ui/select.wav"], -8.0, 0.03],
 	"ui_back": [[F + "ui/back.wav"], -8.0, 0.03],

@@ -25,6 +25,7 @@ const BOSS_SCENES := {
 	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
 	"wisp_boss": preload("res://scenes/enemies/wisp_boss.tscn"),
 }
+const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
@@ -1424,7 +1425,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 
 ## The floor bar's count. While the boss's pit is sealed the boss isn't in it.
 func _show_left() -> void:
-	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else "open")
+	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else ("shut" if _pit_shut else "open"))
 	hud.set_mirror(_others_alive() if _pit_sealed else _enemies_alive, _cleared, pit)
 
 
@@ -1448,6 +1449,51 @@ func _check_pit() -> void:
 		hud.show_message("THE PIT OPENS\n%s waits below" % _boss_enemy.display_name)
 
 
+## Once the boss fights and you're inside its pit, the gates slam shut behind you, and rise again when it dies
+## (Drayton, Dec 23 2026). If you ever end up outside, they rise too: nobody is locked out of the fight.
+func _watch_pit(delta: float) -> void:
+	if _pit_gates.is_empty() or _pit_sealed or player == null:
+		return
+	var up := is_instance_valid(_pit_boss) and not _pit_boss.is_dead
+	if not _pit_shut:
+		if up and player.alive and _pit_boss.state_machine.current_state != null \
+				and _pit_boss.state_machine.current_state.name != &"EnemyWander" and _in_pit(player.global_position):
+			_shut_pit(true)
+		return
+	_pit_out_t = 0.0 if _in_pit(player.global_position, false) else _pit_out_t + delta
+	if not up or _pit_out_t > PIT_OUT:
+		_shut_pit(false)
+
+
+func _shut_pit(shut: bool) -> void:
+	_pit_shut = shut
+	_pit_out_t = 0.0
+	for g: PitGate in _pit_gates:
+		if shut:
+			g.slam()
+		else:
+			g.open()
+	Sfx.play("gate_shut" if shut else "gate_open")
+	if shut:
+		player.add_shake(0.25)
+	if not Game.sandbox:
+		_show_left()
+
+
+## Inside the boss's pit and, with `clear`, not in one of its doorways (so a gate can come down behind you; once it's
+## down, leaning on it still counts as inside).
+func _in_pit(p: Vector3, clear: bool = true) -> bool:
+	if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), ruin.spaces[ruin.exit].poly):
+		return false
+	if not clear:
+		return true
+	for g: PitGate in _pit_gates:
+		var at: Vector3 = g.global_transform.affine_inverse() * p
+		if absf(at.x) < PitGate.W * 0.5 + 0.6 and absf(at.z) < 1.0 and at.y > -1.0:
+			return false
+	return true
+
+
 ## On a boss floor the clear chest's clock stops as the pit opens: the boss fight takes as long as it takes
 ## (Drayton, Dec 22 2026).
 func _timer_stopped() -> bool:
@@ -1465,6 +1511,7 @@ func _on_exit_entered() -> void:
 
 
 func _process(delta: float) -> void:
+	_watch_pit(delta)
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
 	if Game.sandbox or island or _cleared or _leaving or player == null or not player.alive:
@@ -1833,7 +1880,7 @@ func _mirror_spot(died: Vector3) -> Vector3:
 	for n in entities.get_children():
 		if n is Merchant:
 			keep_off.append([n.global_position, 5.0])
-		elif n.is_in_group("Chest"):
+		elif n.is_in_group("Chest") or n.is_in_group("Workbench"):
 			keep_off.append([n.global_position, 3.0])
 	var cands: Array = []                          # [score, spot]
 	for step in 14:
@@ -2022,6 +2069,10 @@ var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawne
 var _boss_enemy: Enemy = null  # ... once it's there
 var _pit_gates: Array = []     # the boss pit's gates (PitGate)
 var _pit_sealed := false       # they stay shut until every other enemy is dead (_check_pit)
+var _pit_boss: Enemy = null    # who fights in it (in the sandbox too)
+var _pit_shut := false         # ... and they're down again for that fight (_watch_pit)
+var _pit_out_t := 0.0          # how long you've been outside it meanwhile (s)
+const PIT_OUT := 1.0           # outside this long, they rise again
 var ruin_builder: RuinBuilder = null
 var ruin_props: RuinProps = null
 
@@ -2134,7 +2185,11 @@ func _ready_ruin() -> void:
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
-	NavigationServer3D.map_force_update(nav_region.get_navigation_map())      # (_walks_out asks it below)
+	# (_walks_out asks the map below: with the default async iterations the forced update came back with an empty map, and every
+	# path came out empty)
+	NavigationServer3D.region_set_use_async_iterations(nav_region.get_rid(), false)
+	NavigationServer3D.map_set_use_async_iterations(nav_region.get_navigation_map(), false)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
@@ -2577,6 +2632,7 @@ func _ruin_floor_content() -> void:
 	_taken.clear()
 	_taken.append(player.global_position + Vector3.DOWN * 1.1)
 	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
+	_ruin_workbench()
 	_ruin_enemies()
 	_ruin_loot()
 	_ruin_merchant()
@@ -2654,6 +2710,7 @@ func _spawn_boss(kind: String = "") -> void:
 	var e: Enemy = BOSS_SCENES[kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
+	_pit_boss = e
 	if not Game.sandbox:
 		_boss_enemy = e
 	if not ruin.spaces[ruin.exit].doors.is_empty():
@@ -2828,6 +2885,84 @@ func _ruin_merchant() -> void:
 			entities.add_child(m)
 			m.global_position = at
 			return
+
+
+## The workbench: from floor 2, its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a
+## boss floor the nearest before the pit).
+func _ruin_workbench() -> void:
+	if Game.floor_num < 2:
+		return
+	var far := {ruin.exit: 0}                      # rooms by how many doorways they are from the exit
+	var line: Array = [ruin.exit]
+	for i in line:
+		for l in ruin.links:
+			if i in [l.a, l.b]:
+				var to: int = l.b if l.a == i else l.a
+				if not far.has(to):
+					far[to] = far[i] + 1
+					line.append(to)
+	line.erase(ruin.start)
+	line.append(ruin.start)
+	if _boss != "":
+		line.erase(ruin.exit)
+	for i in line:
+		var at := _bench_wall(i)
+		if at.origin == Vector3.INF:
+			continue
+		var b := Workbench.new()
+		entities.add_child(b)
+		b.global_transform = at
+		_taken.append(at.origin)
+		_taken.append(at.origin + at.basis.z * 1.2)      # (room to stand at it)
+		return
+	push_warning("No wall for the workbench")
+
+
+## Where a workbench can stand in space i: its back to a wall, clear floor under and before it, off the doorways and stairs.
+func _bench_wall(i: int) -> Transform3D:
+	var sp: Dictionary = ruin.spaces[i]
+	var space := get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 1.5, 2.2)
+	var flip := randf() * TAU
+	for k in 48:
+		var from: Vector3 = sp.center + Vector3.UP * 1.2
+		if k >= 24:                                # (a pillar or a chasm in the middle: from anywhere in the room)
+			from += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * float(sp.radius) * 0.6
+		var dir := Vector3.BACK.rotated(Vector3.UP, flip + k * 2.4)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * (float(sp.radius) * 2.0 + 4.0), 1))
+		if hit.is_empty() or absf(hit.normal.y) > 0.1:
+			continue
+		var out: Vector3 = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+		var face := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+		var at: Vector3 = hit.position + out * 0.55
+		if not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), sp.poly) or sp.doors.any(func(d): return Vector3(d.pos).distance_to(at) < 3.0):
+			continue
+		var g := ground_hit(at.x, at.z, from.y, 3.0)
+		if g == Vector3.INF or absf(g.y - float(sp.center.y)) > 0.4:
+			continue
+		# the wall behind both ends, and level floor under every corner and where you stand
+		var ok := true
+		for x: float in [-0.95, 0.95]:
+			var o := g + face.x * x + Vector3.UP
+			var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - out * 1.0, 1))
+			ok = ok and not wall.is_empty()
+			for z: float in [-0.3, 0.4, 1.6]:
+				var f := ground_hit(o.x + out.x * z, o.z + out.z * z, g.y + 1.0, 2.0)
+				ok = ok and f != Vector3.INF and absf(f.y - g.y) < 0.12
+		for t: Vector3 in _taken:
+			ok = ok and t.distance_to(g) > 2.6
+		for ns in ruin_builder.nospawn:
+			ok = ok and Vector2(g.x, g.z).distance_to(ns[0]) > float(ns[1]) + 0.8
+		if not ok:
+			continue
+		var pq := PhysicsShapeQueryParameters3D.new()
+		pq.shape = box
+		pq.transform = Transform3D(face, g + out * 0.75 + Vector3.UP * 0.95)
+		pq.collision_mask = 1
+		if space.intersect_shape(pq, 1).is_empty() and _walks_out(g + out * 1.3, sp):
+			return Transform3D(face, g)
+	return Transform3D(Basis(), Vector3.INF)
 
 
 ## A wide catch area far below the floor: anything that ever falls out of the level is a
