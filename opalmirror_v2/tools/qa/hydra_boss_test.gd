@@ -179,7 +179,7 @@ func _physics_process(delta: float) -> bool:
 				_hit(0, 400.0)
 				_hit(2, 400.0)
 			if _t > 1.6:
-				_ok("all three cut: open and Exposed", _state() == "Bloom" and _e.exposed() and _boss.necks.petals > 0.9)
+				_ok("all three cut: open and Exposed", _state() == "Bloom" and _e.fallen() and _boss.necks.petals > 0.9)
 				_next()
 		5:
 			if _state() != "Bloom":

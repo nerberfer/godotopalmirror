@@ -251,7 +251,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 			out.hurt += hp - p.health_component.health
 		out.blown = out.blown or p._blown_t > 0.0
 		if ab.phase == ab.Phase.GAGGED:
-			out.open = e.exposed()
+			out.open = e.fallen()
 	p.blocking = false
 	p._blown_t = 0.0
 	if ab.over.is_connected(done):

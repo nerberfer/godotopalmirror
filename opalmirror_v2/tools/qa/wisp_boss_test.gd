@@ -161,7 +161,7 @@ func _watch(delta: float) -> void:
 		if now == "Crash:0":
 			_crash_at.append(snappedf(_t, 0.1))
 		if now == "Crash:1":
-			_seen["exposed"] = _e.exposed() and is_equal_approx(_e.hide_mult, 1.0)
+			_seen["exposed"] = _e.fallen() and is_equal_approx(_e.hide_mult, 1.0)
 		if _was == "Blink":
 			var to: Vector3 = _e.global_position - _p.global_position
 			var look: Vector3 = -_p.camera.global_basis.z

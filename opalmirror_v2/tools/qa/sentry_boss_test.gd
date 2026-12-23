@@ -167,7 +167,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(false, "the gust hurt")
 	if st == "Blinded" and _state_was != "Blinded":
 		_blinds += 1
-		_check(_shut() == 4 and is_equal_approx(_e.hide_mult, 1.0) and _e.exposed(), "blind %d after %.1f s: Exposed, no hide (stage %d, hit %d times so far)" % [_blinds, (_f - _t0) / 60.0, _eyes.stage, _hits])
+		_check(_shut() == 4 and is_equal_approx(_e.hide_mult, 1.0) and _e.fallen(), "blind %d after %.1f s: Exposed, no hide (stage %d, hit %d times so far)" % [_blinds, (_f - _t0) / 60.0, _eyes.stage, _hits])
 	if _state_was == "Blinded" and st != "Blinded":
 		_check(_shut() == 0 and _eyes.stage == mini(_blinds, 2) and is_equal_approx(_e.hide_mult, _eyes.HIDE), "awake, every eye open, stage %d (health left %.0f of %.0f)" % [_eyes.stage, _e.health_component.health, _e.health_component.MaxHealth])
 	_state_was = st

@@ -133,7 +133,7 @@ func _struck(attack: Attack) -> void:
 	enemy.winding = 0.0
 	enemy.calm(0.1)
 	enemy.play_anim("floored", 1.0, true)
-	enemy.expose_weak(FLOORED)
+	enemy.expose_fallen(FLOORED)
 	p.health_component.grant_invuln(0.5)             # (you land as the points go down)
 	p.add_shake(0.7)
 	var at := enemy.center() + Vector3.UP * enemy.body_height * 0.35

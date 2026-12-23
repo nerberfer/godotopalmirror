@@ -395,7 +395,7 @@ func _knock_over() -> void:
 		m.set("death_clip", "die_flipped")
 	FX.burst(enemy.get_parent(), at, GOLD, 26, 7.0, 0.14)
 	enemy.player.add_shake(0.7)
-	enemy.expose(down, true)
+	enemy.expose_fallen(down)
 	var atk := Attack.new(enemy.health_component.MaxHealth * burst_share, enemy.player, 0.0)
 	atk.slashed = true                                 # (the burst and the fall show it: no white flash)
 	enemy.take_hit(atk)

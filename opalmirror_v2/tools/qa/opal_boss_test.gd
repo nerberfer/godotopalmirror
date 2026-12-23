@@ -141,7 +141,7 @@ func _physics_process(_delta: float) -> bool:
 				_check(_live(), "a blow without a crystal under you doesn't break it")
 				_p._walljumps = 1
 				_p.deal_melee_hit(_e, 0.01)
-				_check(int(_e.state_machine.current_state.phase) == 3 and _e.exposed(), "one from off a crystal lays him out, Exposed")
+				_check(int(_e.state_machine.current_state.phase) == 3 and _e.fallen(), "one from off a crystal lays him out, Exposed")
 			if _state() != "Floor":
 				_check(_hits == 0 and _seen.has("low"), "and the floor sinks (%d hits)" % _hits)
 				_next()
@@ -202,7 +202,7 @@ func _physics_process(_delta: float) -> bool:
 			_behind()
 			if _down() and not _seen.has("down"):
 				_seen["down"] = true
-				_check(_e.exposed(), "the last crystal stuns him and leaves him Exposed")
+				_check(_e.fallen(), "the last crystal stuns him and leaves him Exposed")
 			if _state() != "Charge":
 				_check(_seen.has("down") and _boss.smashed == 0, "he went down, and the marks start again (%d)" % _boss.smashed)
 				_next()

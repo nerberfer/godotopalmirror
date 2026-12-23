@@ -32,7 +32,7 @@ func step(_delta: float) -> void:
 			if _t >= SWELL:
 				phase = Phase.FALL
 				enemy.hover_height = 0.0
-				enemy.expose(DOWN - SWELL + open_time, true)
+				enemy.expose_fallen(DOWN - SWELL + open_time)
 				enemy.hide_mult = 1.0
 				enemy.take_hit(Attack.new(enemy.health_component.MaxHealth * PufferBoss.BURST, enemy.player, 0.0))
 				if enemy.is_dead:

@@ -787,6 +787,7 @@ const KILL_WINDOW := 2.0         # Kill Window (skill tree): this instead for it
 var _weak_t := 0.0
 var _weak_age := 0.0             # s since this exposure began
 var _expose_cd := 0.0
+var _fall_t := 0.0             # s left of a boss's fall (expose_fallen)
 const EXPOSURE_COLOR := Color(1.0, 0.28, 0.20)
 const EXPOSURE_FADE := 0.3
 
@@ -830,12 +831,22 @@ func expose(time: float, natural: bool = false) -> bool:
 func expose_weak(time: float) -> void:
 	expose(time, true)
 
+## A boss brought down by its own fight (the Scarab Queen on her back, the Wisp crashed...): Exposed for `time` s, and its
+## health bar gold for as long (BossBar). No other exposure turns the bar.
+func expose_fallen(time: float) -> void:
+	_fall_t = maxf(_fall_t, time)
+	expose(time, true)
+
+func fallen() -> bool:
+	return _fall_t > 0.0 and exposed()
+
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:
 	if _weak_t > 0.0:
 		_expose_cd = EXPOSE_CD
 	_weak_t = 0.0
+	_fall_t = 0.0
 	sprite.set_outline(Color.TRANSPARENT)
 
 func _tick_weak(delta: float) -> void:
@@ -844,6 +855,7 @@ func _tick_weak(delta: float) -> void:
 		return
 	_weak_age += delta
 	_weak_t -= delta
+	_fall_t = maxf(_fall_t - delta, 0.0)
 	if player and player.skill_fx and player.skill_fx.marked == self:
 		_weak_t = maxf(_weak_t, EXPOSURE_FADE + 0.1)       # Marked Prey: until it dies or you expose another
 	if _weak_t <= 0.0 or is_dead:

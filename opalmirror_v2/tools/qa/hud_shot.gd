@@ -1,7 +1,7 @@
 extends SceneTree
 ## Not a pass/fail test: the HUD in its different states on floor 2, each saved to QA_OUT (default /tmp/hud):
 ## calm, combo (a string, a blood shield, a level waiting), late (opal chest lost, silver time, many flask charges),
-## boss (its bar part drained), exposed, cleared. QA_CLASS picks the class.
+## boss (its bar part drained), exposed, fallen (bar gold), cleared. QA_CLASS picks the class.
 var _f := 0
 var _boss
 
@@ -76,13 +76,16 @@ func _process(_d: float) -> bool:
 			_boss.health_component.health *= 0.7
 		342:
 			_shot("boss")
-			_boss.expose(3.0, true)
+			_boss.expose(3.0)
 		350:
-			_shot("exposed")
+			_shot("exposed")                     # still red: only its fall turns the bar
+			_boss.expose_fallen(3.0)
+		358:
+			_shot("fallen")
 			hud.set_mirror(0, true, "", false)
 			hud.set_clear_timer(63.0, dg._par, 1.5, "gold")
 			paused = true
-		353:
+		361:
 			_shot("cleared")
 			quit(0)
 	return false

@@ -510,7 +510,7 @@ func _smash() -> void:
 		_go(Phase.AGAIN, "smashed")
 		return
 	_down = DOWN_TWICE if smashes > 1 else DOWN
-	enemy.expose(_down, true)
+	enemy.expose_fallen(_down)
 	_go(Phase.SMASHED, "smashed")
 
 

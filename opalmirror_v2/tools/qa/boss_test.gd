@@ -183,7 +183,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_turned_ok, "after every spin an intact plate faced the player")
 			_check(_phase().phase == 2, "the last break flips it")
 		if _wait == 70:
-			_check(_e.plate_shell.mode == 3 and _e.exposed(), "on its back: open and Exposed")
+			_check(_e.plate_shell.mode == 3 and _e.fallen(), "on its back: open and Exposed")
 			var hp0: float = _e.health_component.health
 			_check(_e.take_hit(Attack.new(20.0, _p, 0.0)), "a hit draws blood")
 			_check(hp0 - _e.health_component.health > 25.0, "x1.3 while Exposed (took %.1f)" % (hp0 - _e.health_component.health))

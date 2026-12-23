@@ -183,7 +183,7 @@ func _watch(delta: float) -> void:
 		if now == "Pop:0":
 			_pop_at.append(snappedf(_t, 0.1))
 		if now == "Pop:2":
-			_seen["exposed"] = _e.exposed()
+			_seen["exposed"] = _e.fallen()
 		_was = now
 	if _state() == "Sag" or _state() == "Pop" and ab.phase <= 2:
 		var yaw: float = _e.model._model.rotation.y

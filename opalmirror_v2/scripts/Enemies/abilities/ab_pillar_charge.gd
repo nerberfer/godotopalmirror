@@ -97,7 +97,7 @@ func _skid() -> void:
 	if _full:
 		_crash(true)
 		_stun_t = 0.0
-		enemy.expose_weak(DOWN)
+		enemy.expose_fallen(DOWN)
 		return
 	super._skid()
 

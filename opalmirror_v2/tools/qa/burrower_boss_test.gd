@@ -358,7 +358,7 @@ func _physics_process(delta: float) -> bool:
 	if _f == 66 + int(60 * (0.75 + 5.0 - 0.2)):
 		_check(e.exposed(), "Exposed until the last mark is gone")
 	if _f == 66 + 60:
-		_check(e.exposed(), "on its back it is Exposed")
+		_check(e.fallen(), "on its back it is Exposed")
 		_check(is_equal_approx(_hit(100.0), 130.0), "and takes 1.3 times the damage")
 		_check(e.body_radius > 1.5, "the heap is what is hit")
 	if _f == 66 + int(60 * (0.75 + 5.0 + 0.1)):

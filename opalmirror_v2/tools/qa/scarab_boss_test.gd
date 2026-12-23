@@ -190,7 +190,7 @@ func _watch(_delta: float) -> void:
 			_need.append(ab.need)
 		if st == "SunBall" and ab.phase == 5:
 			_down.append(ab.down)
-			_seen["exposed"] = _e.exposed()
+			_seen["exposed"] = _e.fallen()
 			_seen["carry"] = _m.counter_ready() or _m.phase != ""
 		if st == "SunBall" and ab.hits > 0:
 			_seen["struck"] = true

@@ -40,7 +40,7 @@ func enter():
 	enemy.strike_in = 99.0
 	enemy.winding = 0.0
 	enemy.hide_mult = 1.0
-	enemy.expose(SLUMP + _len, true)
+	enemy.expose_fallen(SLUMP + _len)
 	enemy.play_anim("slump", 1.0, true)
 	Sfx.play_at("sentry_blinded", enemy.center(), 3.0)
 

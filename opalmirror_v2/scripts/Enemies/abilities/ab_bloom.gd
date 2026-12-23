@@ -34,7 +34,7 @@ func enter():
 	_t = 0.0
 	_len = HydraBoss.RIDE_TIME + RIDE_TIME if _ride else FALL + TIME
 	enemy.stop()
-	enemy.expose(_len, true)
+	enemy.expose_fallen(_len)
 	enemy.play_anim(enemy.idle_anim)
 	boss.open_petals(1.0)
 	if boss.hedge and not _ride:

@@ -79,12 +79,12 @@ func process(delta: float):
 func extend(more: float) -> void:
 	lie_time += more
 	if _down:
-		enemy.expose(lie_time - (_t - LANDS if phase == Phase.OUT else _t + OUT - LANDS), true)
+		enemy.expose_fallen(lie_time - (_t - LANDS if phase == Phase.OUT else _t + OUT - LANDS))
 
 
 func _land() -> void:
 	_down = true
-	enemy.expose(lie_time, true)
+	enemy.expose_fallen(lie_time)
 	# it is the heap that is hit now, not a neck
 	_body = enemy.get_node("CollisionShape3D")
 	_shape = _body.shape

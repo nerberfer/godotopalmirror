@@ -27,7 +27,7 @@ func enter():
 	enemy.hover_height = 0.0
 	stay_facing()
 	enemy.play_anim("crash", 1.0, true)
-	enemy.expose(DOWN + open_time, true)
+	enemy.expose_fallen(DOWN + open_time)
 	Sfx.play_at("wisp_crash", enemy.center(), 2.0)
 
 

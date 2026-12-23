@@ -353,7 +353,7 @@ func process(delta: float):
 				_landed = true
 				_land(1.0)
 				_shell().mode = PlateShell.Mode.OPEN
-				enemy.expose(flip_time + FLIP_LEN - FLIP_LAND, true)
+				enemy.expose_fallen(flip_time + FLIP_LEN - FLIP_LAND)
 				var m = enemy.model
 				if m:
 					_death_clip = String(m.get("death_clip"))

@@ -67,8 +67,8 @@ func _draw() -> void:
 	Art.set_heading(_name, boss.display_name if boss != null and is_instance_valid(boss) else "", W * 0.5, 11.0, 0.5)
 	# the bar: the health left, then what was just lost (pale, draining)
 	var by := 14.5
-	var exposed := boss != null and is_instance_valid(boss) and boss.exposed()
-	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if exposed else Art.BLOOD)
+	var fallen := boss != null and is_instance_valid(boss) and boss.fallen()      # (not whenever it is Exposed: Drayton)
+	Art.bar(self, Rect2(0, by, W, BAR_H), _frac(), _trail - _frac(), Art.EXPOSED if fallen else Art.BLOOD)
 	# the plates: a little diamond each, stone while whole (dimmer as it wears), violet once broken
 	var ps: PlateShell = boss.plate_shell if boss != null and is_instance_valid(boss) else null
 	if ps == null:
