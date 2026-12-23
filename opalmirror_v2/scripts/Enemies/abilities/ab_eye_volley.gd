@@ -111,6 +111,10 @@ func process(delta: float):
 		if c >= 0 and _t < _called * CALL_GAP:
 			eyes.flare[order[c]] = 0.75 * clampf(1.0 - (_t - c * CALL_GAP) / CALL_GAP, 0.0, 1.0)
 	# the shots
+	if _next < n and eyes.close():             # you are in: it breaks off, and the gust comes next
+		enemy.play_anim("float", 1.0)
+		finish()
+		return
 	if _next < n:
 		var i := order[_next]
 		var left := _fires_at(_next) - _t
