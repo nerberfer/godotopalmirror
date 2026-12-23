@@ -111,18 +111,14 @@ def surface(d, p):
 
 # ---------------- a broken shaft ----------------
 
-def shaft(p, half, taper, breaks, seed, wear=1.0, tip=None, calm=None, shelf=None):
+def shaft(p, half, taper, breaks, seed, wear=1.0, tip=None, calm=None):
     """A square shaft standing on Z, `half` wide at z=0, broken off at `breaks` (point, outward normal, roughness).
-    tip: (where the point starts, how tall). calm: a side (0..3) kept level enough to stand on.
-    shelf: (floor, wall), each a break: a piece gone from above the one and outside the other, leaving a ledge."""
+    tip: (where the point starts, how tall). calm: a side (0..3) kept level enough to stand on."""
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
     w = half - taper * z
     # how near a break is: stone gives way most there
     raw = [((p - np.array(co)) * np.array(no)).sum(-1) for co, no, _ in breaks]
     frail = np.exp(np.maximum.reduce([np.minimum(r, 0) for r in raw]) / 0.7) if raw else 0.0
-    if shelf:
-        gone = [((p - np.array(co)) * np.array(no)).sum(-1) for co, no, _ in shelf]
-        frail = np.maximum(frail, np.exp(np.minimum(np.minimum(*gone), 0) / 0.4))
     # the faces: gently uneven, with flakes gone in layers, and cracks along the joints of the rock
     dents = 0.03 * noise(p, 1.3, seed) + 0.018 * noise(p, 0.45, seed + 1)
     ragged = noise(p, 1.7, seed + 2) + 0.3 * noise(p, 0.5, seed + 3) + 0.3 * frail
@@ -156,12 +152,8 @@ def shaft(p, half, taper, breaks, seed, wear=1.0, tip=None, calm=None, shelf=Non
             ridge = (lean[k] + lean[(k + 1) % 4]) * 0.72
             d = np.maximum(d, ridge + wear * (0.12 + 0.3 * chance * chips.pick(0) + 0.05 * bits.pick(0)) + bits.facet(0, 0.1))
     # the breaks: big flat facets at their own slants, stepped, with small ones on them
-    def snapped(k, r, no, rough):
+    for k, (r, (_, no, rough)) in enumerate(zip(raw, breaks)):
         on = p - r[..., None] * np.array(no)
         big, small = Cells(on, 1.05, seed + 40 + k), Cells(on, 0.34, seed + 50 + k)
-        return r + rough * (big.facet(0.13, 0.24) + small.facet(0.025, 0.13) + 0.05 * noise(on, 0.6, seed + 60 + k))
-    for k, (r, (_, no, rough)) in enumerate(zip(raw, breaks)):
-        d = np.maximum(d, snapped(k, r, no, rough))
-    if shelf:
-        d = np.maximum(d, np.minimum(*[snapped(7 + k, r, no, rough) for k, (r, (_, no, rough)) in enumerate(zip(gone, shelf))]))
+        d = np.maximum(d, r + rough * (big.facet(0.13, 0.24) + small.facet(0.025, 0.13) + 0.05 * noise(on, 0.6, seed + 60 + k)))
     return d

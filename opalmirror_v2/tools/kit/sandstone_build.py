@@ -111,11 +111,11 @@ def length_faces(seed, middle):
     return out
 
 
-def rock(name, lo, hi, step, tris, half, taper, breaks, seed, faces, tip=None, calm=None, shelf=None):
+def rock(name, lo, hi, step, tris, half, taper, breaks, seed, faces, tip=None, calm=None):
     """A piece of the shaft as weathered stone (broken_stone.py) of about `tris` triangles, the signs laid on what is
     left of its faces: where the stone has gone, they have too."""
     p = broken_stone.grid(lo, hi, step)
-    d = broken_stone.shaft(p, half, taper, breaks, seed, tip=tip, calm=calm, shelf=shelf)
+    d = broken_stone.shaft(p, half, taper, breaks, seed, tip=tip, calm=calm)
     for ax in range(3):                                     # closed where the grid ends
         for end in (0, -1):
             at = [slice(None)] * 3; at[ax] = end
@@ -190,15 +190,11 @@ def slant(co, no, rough=1.0):
     return (co, tuple(Vector(no).normalized()), rough)
 
 
-SHELF = 6.2
-
 def obelisk_stump():
-    """What still stands: 6 m wide at the foot, broken off at a slant about 9.5 m up. The corner at (+x, -y) is gone
-    from SHELF up, leaving a ledge big enough for the chest and you (RuinSandstone.SHELF_TOP), the rest standing over it."""
-    return rock('s', (-3.3, -3.3, -0.3), (3.3, 3.3, 11.0), 0.075, 11500, 3.0, 0.03,
-                [slant((0, 0, 8.7), (0.3, -0.12, 0.94), 1.3), slant((-1.9, -1.4, 8.3), (-0.55, -0.62, 0.56), 1.3),
-                 slant((1.0, 2.45, 7.6), (0.35, 0.82, 0.45), 1.2)], 101, stump_faces(),
-                shelf=(slant((0, 0, SHELF), (0, 0, 1), 0.4), slant((0.15, -0.15, SHELF), (0.68, -0.68, 0.27), 1.2)))
+    """What still stands: 6 m wide at the foot, about 9 m tall, broken off at a slant, with a corner gone lower down."""
+    return rock('s', (-3.3, -3.3, -0.3), (3.3, 3.3, 10.4), 0.075, 11000, 3.0, 0.03,
+                [slant((0, 0, 8.3), (0.42, 0.18, 0.89), 1.3), slant((-1.5, -1.2, 8.3), (-0.75, -0.35, 0.56), 1.3),
+                 slant((1.0, 2.35, 7.2), (0.25, 0.86, 0.45), 1.2), slant((2.35, -2.35, 5.6), (0.62, -0.62, 0.42))], 101, stump_faces())
 
 
 def lie(m):

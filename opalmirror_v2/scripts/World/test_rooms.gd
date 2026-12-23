@@ -55,11 +55,6 @@ func build(seed_value: int = 11) -> void:
 	await get_tree().physics_frame                # (torches look for the stone they hang on)
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
-	for i in ROOMS.size():
-		if ROOMS[i].kind == "obelisk":            # (the chest you climb for)
-			var chest := preload("res://scenes/world/chest.tscn").instantiate()
-			add_child(chest)
-			chest.global_position = b.chest_spots["s%d" % i] + Vector3.UP * 0.05
 
 
 ## The middle of room i, at doorway height.

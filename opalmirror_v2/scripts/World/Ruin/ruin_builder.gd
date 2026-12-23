@@ -1098,10 +1098,9 @@ func _group_ruin(grp: String) -> int:
 	return lvl
 
 
-## `keep`: never one of the burnt-out ones.
-func _torch(on: Vector3, out: Vector3, h: float = TORCH_H, keep: bool = false) -> void:
+func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 	out.y = 0.0
-	torches.append([on, out.normalized(), h, _group, keep])
+	torches.append([on, out.normalized(), h, _group])
 
 
 func place_torches(space: PhysicsDirectSpaceState3D) -> void:
@@ -1166,7 +1165,7 @@ func _place_runes(space: PhysicsDirectSpaceState3D) -> void:
 
 func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 	var placed: Array[Vector3] = []
-	var lit := []                 # [at, out, surf, group, keep]
+	var lit := []                 # [at, out, surf, group]
 	for t in torches:
 		var on: Vector3 = t[0]
 		var out: Vector3 = t[1]
@@ -1189,13 +1188,12 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		if crowded:
 			continue
 		placed.append(at)
-		lit.append([at, out, surf, String(t[3]), t[4]])
+		lit.append([at, out, surf, String(t[3])])
 	# the more ruined the room, the more of its torches have burnt out (an empty sconce
 	# stays on the wall); at least half of them, and never the last one, still burn
 	var by_grp := {}
 	for k in lit.size():
-		if not lit[k][4]:
-			by_grp.get_or_add(String(lit[k][3]), []).append(k)
+		by_grp.get_or_add(String(lit[k][3]), []).append(k)
 	var dark := {}
 	for grp: String in by_grp:
 		var ks: Array = by_grp[grp]

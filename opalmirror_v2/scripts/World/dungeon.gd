@@ -2688,11 +2688,6 @@ func _ruin_chests() -> void:
 	# rooms with a chest rule (a dais, a stair up to a terrace) are the likelier place for it
 	if ruin_builder and randf() < CHEST_RULE_ROOM:
 		rooms.sort_custom(func(a, b): return ruin_builder.chest_spots.has("s%d" % a) and not ruin_builder.chest_spots.has("s%d" % b))
-	# always on the obelisk when the floor has one, so its climb pays (Drayton, Dec 22 2026)
-	for i in rooms.duplicate():
-		if ruin.spaces[i].kind == "obelisk":
-			rooms.erase(i)
-			rooms.push_front(i)
 	var want := String(Game.get_meta("chest_test_kind", ""))      # (tests: put it in a room of this kind)
 	if want != "":
 		rooms.sort_custom(func(a, b): return ruin.spaces[a].kind == want and ruin.spaces[b].kind != want)
