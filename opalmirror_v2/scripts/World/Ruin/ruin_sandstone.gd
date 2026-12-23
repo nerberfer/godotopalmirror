@@ -5,7 +5,7 @@ class_name RuinSandstone
 ## "Sandstone's own rooms"). Static: every function works on the RuinBuilder that is building the floor.
 ##   dune_bowl      slide down any side into the fight; the sand draws you to the middle, platforms hang over it
 ##   fallen_arches  slide under a fallen arch to reach the middle
-##   island         dash the abyss to reach the fight; a bridge leads on from it
+##   island         dash the abyss to reach the fight, and again to go on
 ##   crossing       up a stair, dash the gap in the bridge over the fight, slide down, back through under it
 
 const RISE := 3.0                # one level: 15 steps, or a 6.4 m slope at 25 degrees
@@ -345,7 +345,6 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 			var turn := Basis(o.cross(Vector3.UP), Vector3.UP, -o) * Basis(Vector3.UP, b._wear.randf_range(-0.05, 0.05))
 			RuinBlocks.block(b._s("block"), Transform3D(turn, c + o * ring.x + Vector3.DOWN * b._wear.randf_range(0.05, 0.09)), Vector3(TAU * ring.x / many - 0.05, 0.2, ring.y))
 	var taken: Array = []                          # directions already used round the room
-	var ledges: Array = []                         # [its doorway, the outline], one for doorways side by side
 	for d in s.doors:
 		var n: Vector3 = d.normal
 		var t := n.cross(Vector3.UP)
@@ -357,20 +356,6 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 		b.nospawn.append([_xz(d.pos - n * 2.5), 5.0])
 		_ledge(b, poly, ledge, low, c.y, deep)
 		s.floors.append(ledge)
-		if not ledges.any(func(l): return Vector3(d.pos).distance_to(l[0].pos) < 7.6):
-			ledges.append([d, ledge])
-	# you dash the abyss to the fight, and a bridge leads on from it, to the doorway furthest from the start: so what
-	# lives there can get out, and there's a way back. On a boss floor (all of it walked) every ledge has one.
-	var depth: Dictionary = b.g.depths()
-	var onward: Array = ledges[0] if not ledges.is_empty() else []
-	for l: Array in ledges:
-		if _beyond(b, s, l[0], depth) > _beyond(b, s, onward[0], depth):
-			onward = l
-	s["bridged"] = []                              # (tests: the doorways you can walk to)
-	for l: Array in ledges:
-		if is_same(l, onward) or b.g.walkable:
-			_isle_bridge(b, c, isle, l[0])
-			s.bridged.append(l[0])
 	# two platforms over the abyss, a jump and a pull-up from the island: height over the fight, and a step on the way out
 	s["platforms"] = []
 	s["hang_routes"] = []
@@ -414,34 +399,6 @@ static func _island(b: RuinBuilder, s: Dictionary) -> void:
 	for k in poly.size():
 		if k % 2 == 0:
 			_wall_column(b, s, k, -ABYSS, 6.0, true)
-
-
-## How many rooms from the start doorway `d` of the space `s` leads to.
-static func _beyond(b: RuinBuilder, s: Dictionary, d: Dictionary, depth: Dictionary) -> int:
-	var l: Dictionary = b.g.links[d.link]
-	return int(depth.get(l.b if is_same(b.g.spaces[l.a], s) else l.a, 0))
-
-
-## A span from the island to the ledge in front of doorway `d`, on a pier out of the abyss at each end.
-static func _isle_bridge(b: RuinBuilder, c: Vector3, isle: PackedVector2Array, d: Dictionary) -> void:
-	var ledge: Vector3 = d.pos - d.normal * LEDGE
-	var o := (ledge - c).slide(Vector3.UP).normalized()
-	var from := c + o * (_reach(isle, _xz(c), _xz(o)) - 0.3)
-	var to := ledge + o * 0.4
-	var mid := (from + to) * 0.5 + Vector3.UP * 0.02
-	var long := from.distance_to(to)
-	var turn := Basis(o, Vector3.UP, o.cross(Vector3.UP))
-	b._kit("bridge_span", Transform3D(turn.scaled_local(Vector3(long / 6.0, 1, 1)), mid), "none")
-	var deck := BoxShape3D.new()                   # (boxes, as in a chasm hall)
-	deck.size = Vector3(long, 0.5, 3.2)
-	b._bodies.append([deck, Transform3D(turn, mid + Vector3.DOWN * 0.25)])
-	for sd: float in [-1.0, 1.0]:
-		var par := BoxShape3D.new()
-		par.size = Vector3(long, 0.89, 0.4)
-		b._bodies.append([par, Transform3D(turn, mid + turn.z * sd * 1.4 + Vector3.UP * 0.445)])
-	for k in 4:
-		b._claim(from.lerp(to, k / 3.0), 2.0)
-	b.nospawn.append([_xz(mid), long * 0.5 + 0.8])
 
 
 static func _crossing(b: RuinBuilder, s: Dictionary) -> void:

@@ -1,26 +1,18 @@
 extends Control
 class_name FloorBar
-## The framed strip at the top of the screen: floor | enemies left before the mirror appears | clear time and the
-## chest you're on track for ("gold chest 1:30" until par, then "silver chest 2:15"...),
-## with a thin par track underneath (gold zone up to par, silver to SILVER x par,
-## bronze after). Drawn in whole pixels to match the pixel font.
+## The top of the screen: enemies left before the mirror appears, the floor, and the clear time, over a line that is
+## the time to beat: gold up to par, silver to SILVER x par, bronze after. The gem on it is now, in opal
+## while the opal chest is still on (no health lost), else in the colour of the chest you're on track for.
+## No box and no chest name (Drayton, Dec 23 2026, picked the gold HUD from mockups). See hud_art.gd.
 
-const C_FRAME_BG := Color(0.06, 0.05, 0.09, 0.9)
-const C_FRAME := Color(0.3, 0.27, 0.39)
-const C_TEXT := Color(0.93, 0.9, 0.84)
-const C_DIM := Color(0.62, 0.6, 0.66)
-const C_ACCENT := Color(0.55, 0.9, 0.95)
-const TIER := {"opal": Color(0.62, 0.9, 1.0), "gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
-const PAD := 5
-const GAP := 6
-const H := 15            # frame height
-const TRACK_Y := 17      # par track (3 px) below the frame
+const Art := preload("res://scripts/UI/hud_art.gd")
+const GAP := 14.0
+const BASE := 13.5        # the text's baseline
+const TRACK_Y := 19.0
+const TRACK_W := 120.0
 const TRACK_SPAN := 2.0  # the track shows 0 .. 2x par
 
-const MIRROR := ["..#..", ".###.", "##.##", "#...#", "##.##", ".###.", "..#.."]
-const CLOCK := [".###.", "#.#.#", "#.#.#", "#.###", "#...#", ".###."]
-
-var floor_text := "F1"
+var floor_text := "Floor 1"
 var left := 0              # enemies still alive: the mirror appears when none are left
 var cleared := false       # the floor is cleared
 var awake := false         # ... and its chest opened, so the mirror is awake
@@ -33,9 +25,8 @@ var silver := 1.5
 var tier := ""             # set once cleared: the time is final
 var stopped := false       # a boss floor's clock has stopped: only the boss is left
 var bonus := 0.0           # seconds added to both deadlines (the vault)
-var beside: Control        # the health numbers on its left: a long bar moves over for them
 var _flash_until := 0      # msec: show "+0:30" until then
-var _tx: Dictionary = {}
+var _title: Label
 
 
 func _init() -> void:
@@ -44,22 +35,11 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_tx["mirror"] = _grid_tex(MIRROR)
-	_tx["clock"] = _grid_tex(CLOCK)
+	_title = Art.heading(Game.FONT_HEAD)
+	add_child(_title)
 	var par_node := get_parent() as Control
 	if par_node:
 		par_node.resized.connect(refresh)     # stay centred when the window changes
-
-
-func _grid_tex(rows: Array) -> ImageTexture:
-	var w: int = String(rows[0]).length()
-	var img := Image.create(w, rows.size(), false, Image.FORMAT_RGBA8)
-	for y in rows.size():
-		var row: String = rows[y]
-		for x in w:
-			if row[x] == "#":
-				img.set_pixel(x, y, Color.WHITE)
-	return ImageTexture.create_from_image(img)
 
 
 static func clock_text(s: float) -> String:
@@ -88,108 +68,60 @@ func flash_bonus(secs: float) -> void:
 	refresh()
 
 
-## Segments: [icon key or "", text, colour, extra text, extra colour]. Separators go between.
-func _segments() -> Array:
+## [left text, title, right text, right colour]
+func _texts() -> Array:
 	if sandbox:
-		return [["", "Sandbox", C_ACCENT, "", C_DIM], ["", "F1 test menu", C_DIM, "", C_DIM], ["", "Tab inventory", C_DIM, "", C_DIM]]
-	if island:
-		return [["", "Beyond the mirror", C_ACCENT, "", C_DIM],
-				["mirror", "awake" if awake else ("open the chest" if cleared else "boss left"), C_TEXT, "", C_DIM]]
-	var segs: Array = [["", floor_text, C_TEXT, "", C_DIM]]
+		return ["F1 test menu", "Sandbox", "Tab inventory", Art.C_DIM]
+	var goal := "%d left" % left
 	if cleared or tier != "":
-		segs.append(["mirror", "awake" if awake else "open the chest", C_ACCENT, "cleared", C_DIM])
-	elif pit == "open" or pit == "shut":
-		segs.append(["mirror", "boss left", C_TEXT, "pit open" if pit == "open" else "", C_ACCENT])
-	else:
-		segs.append(["mirror", "%d left" % left, C_TEXT, "pit sealed" if pit == "sealed" else "", C_DIM])
-	var tc: Color = TIER[current_tier()]
+		goal = "Mirror awake" if awake else "Open the chest"
+	elif island or pit in ["open", "shut"]:
+		goal = "Boss left"
+	if island:
+		return [goal, "Beyond the Mirror", "", Art.C_TEXT]
+	var time := clock_text(t)
 	if tier != "":
-		segs.append(["clock", clock_text(t), tc, tier.capitalize(), tc])
-	else:
-		# the chest you're still on track for, and until when
-		var cur := current_tier()
-		var opal := not sandbox and Game.opal_on()
-		var goal := "%s%s chest" % ["opal " if opal else "", cur]
-		if opal:
-			tc = TIER["opal"]
-		if stopped:
-			pass                                   # (no deadline left to beat)
-		elif cur == "gold":
-			goal += " " + clock_text(gold_deadline())
-		elif cur == "silver":
-			goal += " " + clock_text(silver_deadline())
-		if Time.get_ticks_msec() < _flash_until:
-			goal += "  +" + clock_text(bonus)
-		segs.append(["clock", clock_text(t), tc, goal, tc.darkened(0.25)])
-	return segs
+		time += "  " + tier.capitalize()
+	elif Time.get_ticks_msec() < _flash_until:
+		time += "  +" + clock_text(bonus)
+	return [goal, floor_text, time, _now_color()]
+
+
+## The chest this floor is on track for: opal while no health is lost, then by the time.
+func _now_color() -> Color:
+	return Art.TIER["opal" if tier == "" and Game.opal_on() else current_tier()]
 
 
 func refresh() -> void:
-	var font := get_theme_font("font", "Label")
+	var s := _texts()
 	var fs := Game.FONT_BODY
-	var w := PAD * 2
-	var segs := _segments()
-	for i in segs.size():
-		w += _seg_width(font, fs, segs[i])
-		if i < segs.size() - 1:
-			w += GAP * 2 + 1
-	var want := Vector2(w, TRACK_Y + 3 if not (sandbox or island) else H)
+	var half := Art.width(s[1], Game.FONT_HEAD) * 0.5 + GAP + maxf(Art.width(s[0], fs), Art.width(s[2], fs))
+	var want := Vector2(ceilf(maxf(half, TRACK_W * 0.5)) * 2.0, TRACK_Y + 3.0)
 	custom_minimum_size = want
 	size = want
-	var x := (get_parent_area_size().x - want.x) * 0.5
-	if beside:                                 # centred, but never over the health numbers
-		x = maxf(x, beside.get_global_rect().end.x - (get_parent() as Control).global_position.x + GAP)
-	position = Vector2(floorf(x), 4)
+	position = Vector2(floorf((get_parent_area_size().x - want.x) * 0.5), 0)
 	queue_redraw()
 
 
-func _seg_width(font: Font, fs: int, seg: Array) -> int:
-	var w := 0
-	if String(seg[0]) != "":
-		w += 8
-	w += int(font.get_string_size(String(seg[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-	if String(seg[3]) != "":
-		w += 5 + int(font.get_string_size(String(seg[3]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-	return w
-
-
 func _draw() -> void:
-	var font := get_theme_font("font", "Label")
-	var fs := Game.FONT_BODY
-	var w := int(custom_minimum_size.x)
-	draw_rect(Rect2(0, 0, w, H), C_FRAME_BG)
-	draw_rect(Rect2(0.5, 0.5, w - 1, H - 1), C_FRAME, false, 1.0)
-	var x := PAD
-	var base_y := floori((H + fs * 0.7) * 0.5)
-	var segs := _segments()
-	for i in segs.size():
-		var seg: Array = segs[i]
-		if String(seg[0]) != "":
-			var tex: ImageTexture = _tx[seg[0]]
-			draw_texture(tex, Vector2(x, floori((H - tex.get_height()) * 0.5)), seg[2])
-			x += 8
-		x = _txt(font, fs, x, base_y, String(seg[1]), seg[2])
-		if String(seg[3]) != "":
-			x = _txt(font, fs, x + 5, base_y, String(seg[3]), seg[4])
-		if i < segs.size() - 1:
-			x += GAP
-			draw_rect(Rect2(x, 3, 1, H - 6), C_FRAME)
-			x += GAP + 1
+	var s := _texts()
+	var mid := size.x * 0.5
+	Art.shade(self, Rect2(-20, 0, mid + 20, 32), 0.0, 0.6, true)
+	Art.shade(self, Rect2(mid, 0, mid + 20, 32), 0.6, 0.0, true)
+	Art.set_heading(_title, s[1], mid, BASE + 0.5, 0.5)
+	var side := Art.width(s[1], Game.FONT_HEAD) * 0.5 + GAP
+	Art.text(self, s[0], mid - side, BASE, Game.FONT_BODY, Art.C_TEXT, 1.0)
+	Art.text(self, s[2], mid + side, BASE, Game.FONT_BODY, s[3])
 	if sandbox or island:
 		return
-	# par track: gold to par, silver to SILVER x par, bronze after; the marker is now
 	var span := maxf(par * TRACK_SPAN + bonus, 0.1)
-	var gx := int(w * gold_deadline() / span)
-	var sx := int(w * silver_deadline() / span)
-	draw_rect(Rect2(0, TRACK_Y, gx, 3), Color(TIER.gold).darkened(0.6))
-	draw_rect(Rect2(gx, TRACK_Y, sx - gx, 3), Color(TIER.silver).darkened(0.6))
-	draw_rect(Rect2(sx, TRACK_Y, w - sx, 3), Color(TIER.bronze).darkened(0.6))
-	var nx := int(clampf(t / span, 0.0, 1.0) * (w - 1))
-	draw_rect(Rect2(0, TRACK_Y, nx, 3), TIER[current_tier()])
-	draw_rect(Rect2(nx, TRACK_Y - 2, 1, 7), C_TEXT)
-
-
-func _txt(font: Font, fs: int, x: int, y: int, s: String, col: Color) -> int:
-	draw_string(font, Vector2(x + 1, y + 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.9))
-	draw_string(font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-	return x + int(font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var x := mid - TRACK_W * 0.5
+	var gold := TRACK_W * minf(gold_deadline() / span, 1.0)
+	var silv := TRACK_W * minf(silver_deadline() / span, 1.0)
+	draw_rect(Rect2(x - 0.5, TRACK_Y - 0.5, TRACK_W + 1.0, 2.5), Color(0.04, 0.02, 0.03, 0.85))
+	draw_rect(Rect2(x, TRACK_Y, gold - 0.5, 1.5), Art.TIER.gold.darkened(0.6))
+	draw_rect(Rect2(x + gold, TRACK_Y, silv - gold - 0.5, 1.5), Art.TIER.silver.darkened(0.6))
+	draw_rect(Rect2(x + silv, TRACK_Y, TRACK_W - silv, 1.5), Art.TIER.bronze.darkened(0.6))
+	var now := TRACK_W * clampf(t / span, 0.0, 1.0)
+	draw_rect(Rect2(x, TRACK_Y, now, 1.5), Art.TIER[current_tier()])
+	Art.gem(self, Vector2(x + now, TRACK_Y + 0.75), 5, _now_color())
