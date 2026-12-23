@@ -1135,6 +1135,47 @@ static func reforge_color(pick) -> Color:
 		return RARITIES[4].color
 	return theme_color(AFFIX_THEMES[pick.id][0]) if AFFIX_THEMES.has(pick.id) else Color8(237, 230, 214)
 
+# ---- the workbench (Drayton, Dec 23 2026): a status moves from an old item to a better one of its kind ----
+
+const GEM_LINE := -2            # a gem's type, which is its status
+
+## What an item could hand on: places in its affixes that cause or boost a status, or a gem's type.
+static func transfer_moves(item) -> Array:
+	if item == null or item.get("rusted", false):
+		return []
+	if item.kind == "gem":
+		return [GEM_LINE] if GEM_THEMES.has(item.type) else []
+	return range(item.affixes.size()).filter(func(l): return AFFIX_THEMES.has(item.affixes[l].id))
+
+## The affix `old` hands on, as strong as if it had rolled on `target` (as good a roll, at the target's level).
+static func transfer_affix(old: Dictionary, move: int, target: Dictionary) -> Dictionary:
+	var a: Dictionary = old.affixes[move]
+	if a.id in AFFIX_FLAT or COMBO_AFFIXES.get(a.id, {}).get("flat", false):
+		return a.duplicate()
+	var v: float = a.v / affix_scale(int(old.ilvl)) * affix_scale(int(target.ilvl))
+	return {"id": a.id, "v": roundf(v) if a.id == "poison_cap" else v}
+
+## The lines of `target` the status can take the place of; none if it can't go there. A bonus the target already has can only
+## take its own place, and only if it is stronger.
+static func transfer_lines(old: Dictionary, move: int, target) -> Array:
+	if target == null or is_same(old, target) or target.kind != old.kind or target.get("rusted", false) or item_power(target) <= item_power(old):
+		return []
+	if move == GEM_LINE:                                         # (a legendary gem's property belongs to its type)
+		return [GEM_LINE] if target.type != old.type and not target.has("prop") else []
+	var a := transfer_affix(old, move, target)
+	if int(target.rarity) < int(AFFIX_RARE.get(a.id, {}).get("min_rarity", 0)):
+		return []
+	for l in target.affixes.size():
+		if target.affixes[l].id == a.id:
+			return [l] if a.v > target.affixes[l].v else []
+	return range(target.affixes.size())
+
+static func transfer_apply(old: Dictionary, move: int, target: Dictionary, line: int) -> void:
+	if move == GEM_LINE:
+		target.type = old.type
+	else:
+		target.affixes[line] = transfer_affix(old, move, target)
+
 static func starter_weapon() -> Dictionary:
 	return {
 		"head": {"kind": "head", "type": "hatchet", "rarity": 0, "affixes": [], "ilvl": 1, "rusted": true},

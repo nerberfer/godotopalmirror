@@ -91,6 +91,7 @@ void fragment() {
 const EndScreen := preload("res://scripts/UI/end_screen.gd")
 const PauseScreen := preload("res://scripts/UI/pause_screen.gd")
 const ShopScreen := preload("res://scripts/UI/shop_screen.gd")
+const WorkbenchScreen := preload("res://scripts/UI/workbench_screen.gd")
 var _hud_root: Control            # everything shown while playing: hidden behind the full-screen menus
 var _world_text: Control
 var _death_panel: EndScreen
@@ -98,6 +99,7 @@ var _minimap: Minimap
 var _pause_panel: PauseScreen
 var _settings: SettingsPanel
 var _shop_panel: ShopScreen
+var _bench_panel: WorkbenchScreen
 var _coin_label: Label
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
 var _cross_tw: Tween
@@ -268,6 +270,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_leave_skills()
 		elif _shop_panel.visible:
 			_shop_panel.back()                         # (a step back in a reforge, else you leave)
+		elif _bench_panel.visible:
+			_bench_panel.back()
 		elif _chest_screen.visible:
 			_chest_screen.nudge()                    # (a choice first)
 		elif _sandbox_ui and _sandbox_ui.visible:
@@ -511,6 +515,14 @@ func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_shop_panel.open(offers)
 	_open_menu(_shop_panel)
 
+## A workbench's screen; `on_made` gets the old item and the finished one if you make something.
+func show_workbench(on_made: Callable) -> void:
+	for c in _bench_panel.made.get_connections():
+		_bench_panel.made.disconnect(c.callable)
+	_bench_panel.made.connect(on_made)
+	_bench_panel.open()
+	_open_menu(_bench_panel)
+
 ## A chest's choice (Chest calls this when you open it).
 func show_chest(chest: Area3D) -> void:
 	if _menu_open:
@@ -529,6 +541,7 @@ func show_symbol(chest: Area3D) -> void:
 
 func _close_shop() -> void:
 	_shop_panel.visible = false
+	_bench_panel.visible = false
 	_menu_open = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -1227,12 +1240,15 @@ func _build_menus() -> void:
 	_shop_panel = ShopScreen.new()
 	add_child(_shop_panel)
 	_shop_panel.left.connect(_close_shop)
-	for menu: Control in [_death_panel, _pause_panel, _settings, _shop_panel]:
+	_bench_panel = WorkbenchScreen.new()
+	add_child(_bench_panel)
+	_bench_panel.left.connect(_close_shop)
+	for menu: Control in [_death_panel, _pause_panel, _settings, _shop_panel, _bench_panel]:
 		menu.visibility_changed.connect(_hide_hud)
 
 
 ## The health bar, minimap and floating text make way for a full-screen menu.
 func _hide_hud() -> void:
-	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible
+	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible
 	_hud_root.visible = not up
 	_world_text.visible = not up

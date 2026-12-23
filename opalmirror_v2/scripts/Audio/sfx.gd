@@ -248,6 +248,7 @@ const SOUNDS := {
 	"merchant_close": [[F + "world/merchant_close.wav"], -7.0, 0.03],
 	"merchant_buy": [[F + "world/merchant_buy.wav"], -4.0, 0.03],
 	"merchant_reroll": [[F + "world/merchant_reroll.wav"], -4.0, 0.03],
+	"workbench_make": [[F + "world/workbench_make.wav"], -4.0, 0.03],            # (make_workbench_sfx.py)
 	# --- UI ---
 	"ui_select": [[F + "ui/select.wav"], -8.0, 0.03],
 	"ui_back": [[F + "ui/back.wav"], -8.0, 0.03],

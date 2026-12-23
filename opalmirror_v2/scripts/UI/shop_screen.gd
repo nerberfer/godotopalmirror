@@ -14,6 +14,7 @@ const LOOK := {"saturation": 0.85, "tint": Color(0.92, 0.86, 0.8), "left": 0.92,
 const FADE := 0.15
 const ROW := Vector2(182, 28)
 const PITCH := 30.0
+const LIST := Vector2(190, 150)
 
 var rows: Array[Dictionary] = []      # {button, bar, offer}
 var info: RichTextLabel
@@ -25,6 +26,8 @@ var _wares: Control
 var _note: Label
 var _leave: MenuList
 var _tw: Tween
+var heading := "Mirror Merchant"
+var _scroll: ScrollContainer          # the rows, when there are more than fit
 var step := "wares"                   # "wares", then for a reforge "item", "line" and "pick"
 var _deal: Dictionary = {}            # the reforge offer, and once chosen {item, line, picks}
 
@@ -35,7 +38,7 @@ func _ready() -> void:
 	visible = false
 	_back = MenuArt.backdrop(LOOK)
 	add_child(_back)
-	var title := MenuArt.title("Mirror Merchant", 21)
+	var title := MenuArt.title(heading, 21)
 	title.position = Vector2(20, 6)
 	_back.add_child(title)
 	var coin := _icon(ICON_COIN, Vector2(24, 37), Vector2(9, 9))
@@ -43,10 +46,16 @@ func _ready() -> void:
 	_coins = MenuArt.label("", 10, MenuArt.C_GOLD)
 	_coins.position = Vector2(37, 35)
 	_back.add_child(_coins)
+	_scroll = ScrollContainer.new()
+	_scroll.position = Vector2(16, 58)
+	_scroll.size = LIST
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	ScrollText.style_bar(_scroll.get_v_scroll_bar())
+	_back.add_child(_scroll)
 	_wares = Control.new()
 	_wares.mouse_filter = MOUSE_FILTER_IGNORE
-	_wares.position = Vector2(16, 58)
-	_back.add_child(_wares)
+	_scroll.add_child(_wares)
 	_note = MenuArt.label("", 9)
 	_note.position = Vector2(22, 208)
 	_note.size = Vector2(178, 24)
@@ -102,9 +111,9 @@ func open(offers: Array) -> void:
 	_tw.tween_property(self, "modulate:a", 1.0, FADE)
 
 
-## The wheel scrolls the text from anywhere, so you can keep the item you're reading about picked.
+## The wheel scrolls the text from anywhere (but over a list too long to fit), so you can keep the item you're reading about picked.
 func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and ScrollText.wheel(info, event):
+	if is_visible_in_tree() and not (_wares.custom_minimum_size.y > LIST.y and _scroll.get_global_rect().has_point(get_global_mouse_position())) and ScrollText.wheel(info, event):
 		get_viewport().set_input_as_handled()
 
 
@@ -114,8 +123,19 @@ func _fill() -> void:
 		c.queue_free()
 	rows.clear()
 	_coins.text = "%d coin%s" % [Game.coins, "" if Game.coins == 1 else "s"]
-	_leave.rows[0].label.text = {"wares": "Leave", "pick": "Keep the old one"}.get(step, "Back")
+	_leave.rows[0].label.text = _way_out()
 	_leave.set_hot(_leave.hot)                          # (its diamond follows the text)
+	_list()
+	_wares.custom_minimum_size = Vector2(ROW.x, rows.back().button.position.y + rows.back().button.size.y if not rows.is_empty() else 0.0)
+	_scroll.scroll_vertical = 0
+
+
+## What the bottom row says.
+func _way_out() -> String:
+	return {"wares": "Leave", "pick": "Keep the old one"}.get(step, "Back")
+
+
+func _list() -> void:
 	match step:
 		"wares":
 			for i in _offers.size():
@@ -151,10 +171,14 @@ func _line(l: int):
 
 const ASK := {"wares": "", "item": "Reforge which item?", "line": "Replace which bonus?", "pick": ""}
 
+func _ask() -> String:
+	return ASK[step]
+
+
 func _go(to: String, more: Dictionary = {}) -> void:
 	step = to
 	_deal.merge(more, true)
-	_say(ASK[to])
+	_say(_ask())
 	_fill()
 	_pick(0 if not rows.is_empty() else -1)
 	if not rows.is_empty():
