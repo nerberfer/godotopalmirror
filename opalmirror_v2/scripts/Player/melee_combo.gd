@@ -55,6 +55,9 @@ class_name MeleeCombo
 ##
 ## Hit-stop: on contact the weapon and the enemy freeze briefly, Monster Hunter-style.
 
+## A timed dodge got you out of an attack (try_dodge).
+signal dodged(kind: String)
+
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
 const TRACK_STRIKE := 0.65     # an authored 3D swing (shape "track3d") is this far along at the end of the active frames
@@ -982,6 +985,7 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 			_dodge_moves[kind] = true                # (_counter clears it for a fresh counter)
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	player.skill_fx.on_dodge(_last_move_kind)
+	dodged.emit(_last_move_kind)
 	if _last_move_kind in ["dash", "slide"] and Game.has_prop("vein_runner"):
 		# Vein Runner: a dodging dash or slide siphons every enemy within LEG_RADIUS
 		for o in _near(player.global_position, LEG_RADIUS, null):

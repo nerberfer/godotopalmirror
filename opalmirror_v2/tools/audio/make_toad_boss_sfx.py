@@ -8,6 +8,7 @@ sac), far bigger and lower. Run: python3 make_toad_boss_sfx.py [name ...]
   mossback_ripe    the light full (0.5 s): one clear struck note on top of it.
   mossback_smash   your blow in its jaws (0.9 s): a crack of bone, a gong of a throat, a yelp.
   mossback_chomp   the jaws shutting on you, and two chews (1.0 s).    mossback_spit   you, leaving (0.6 s).
+  mossback_tug     you, straining at the tongue round you (0.42 s): a wet rope pulled taut.
   mossback_cheek   the lash's wind-up (1.2 s): a cheek filling, skin creaking tighter and higher like a balloon.
   mossback_lash    the lash (0.7 s): a lip pop and a long whip of air crossing.
   mossback_claw    the claw's wind-up (1.2 s): a low growl, and the arm coming down.
@@ -55,6 +56,15 @@ def mossback_caught(length=0.4):
     slap = _soft(rng.standard_normal(t.size), 2600) * np.exp(-t * 38)
     peel = _norm(_sac(_knocks(130 - 200 * t, rng, 0.5), 300 + 260 * t)) * np.exp(-t * 9) * 0.5
     return _ends(_norm(slap) + peel + 0.8 * _sweep(120 - 120 * t) * np.exp(-t * 18), t, 0.002)
+
+
+def mossback_tug(length=0.42):
+    t = _time(length)
+    rng = np.random.default_rng(217)
+    twang = np.tanh(2.5 * _sweep(95 + 120 * np.exp(-t * 14))) * np.exp(-t * 11)      # a wet rope snapping taut
+    out = 0.8 * twang + 0.5 * _norm(_soft(rng.standard_normal(t.size), 1800)) * np.exp(-t * 34)
+    _put(out, 0.02, _norm(_croak(0.24, 46, 30, 150, 105, rng, 0.2)), 0.6)
+    return _ends(out, t, 0.003, 0.08)
 
 
 REEL, TOP = 4.6, 3.7
@@ -197,7 +207,7 @@ def mossback_death(length=3.3):
 
 
 SOUNDS = {f.__name__: f for f in (mossback_dart, mossback_caught, mossback_reel, mossback_ripe, mossback_smash, mossback_chomp,
-                                  mossback_spit, mossback_cheek, mossback_lash, mossback_claw, mossback_lunge, mossback_fling, mossback_land, mossback_death)}
+                                  mossback_spit, mossback_tug, mossback_cheek, mossback_lash, mossback_claw, mossback_lunge, mossback_fling, mossback_land, mossback_death)}
 SOUNDS["mossback_hurt_0"] = lambda: _hurt(215, 46, 30, 0.3)
 SOUNDS["mossback_hurt_1"] = lambda: _hurt(216, 38, 52, 0.26)
 

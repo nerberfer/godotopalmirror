@@ -121,7 +121,7 @@ func physics_process(delta: float):
 			if _t >= WIND:
 				phase = Phase.SWEEP
 				_t = 0.0
-				_windy = eyes.wind > 0.0 and not eyes.arrived()
+				_windy = eyes.wind > 0.0 and not eyes.close()
 				enemy.winding = 0.0
 				enemy.play_anim("sweep", 1.0, true)
 				play_cue(ROAR, -5.0)
@@ -147,7 +147,7 @@ func physics_process(delta: float):
 			enemy.strike_in = soon
 			if soon < 50.0:
 				enemy.player.melee.keep_counter()       # the whole sweep can chain into one counter
-			var there := _windy and eyes.arrived()            # you made it in through the wind
+			var there := _windy and eyes.close()            # you made it in through the wind
 			if (_gone >= goal and _legs <= 1) or beams.is_empty() or there:
 				phase = Phase.REST
 				for i: int in _rel:                       # (the shorter way back; twice round, so the storey half as far matches)
@@ -196,6 +196,10 @@ func _wring(k: float, follow: bool = true) -> void:
 ## each shot reaching you midway between two beams, so there is always one move at a time.
 func _shoot_between(goal: float, top: float) -> void:
 	if not enemy.player_alive() or beams.size() < 2 or absf(_speed) < top * 0.5:
+		return
+	if eyes.close():                                   # only the beams up close
+		_lands = -1.0
+		eyes.flare[_shooter] = 0.0
 		return
 	var gap := SPREAD / top
 	var soonest := 99.0                                # until a beam comes round to you...

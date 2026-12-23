@@ -8,8 +8,9 @@ class_name AbEyeGust
 ##          without the call). Once it has been blind (SentryEyes.sweeps) it also sweeps (AbEyeSweep), by turns; every
 ##          second gust starts with the sweep. Walking in against it is slow, so several reach you on the way, and each that hits throws you back out
 ##          (SentryEyes.on_judged). A pillar shelters you but gets you nowhere.
-##   SPENT  you got close (SentryEyes.ARRIVE): it holds its fire and gasps, though the wind keeps blowing. Hit it: that
-##          shuts an eye, stops the wind and brings the next gust. Wait too long and its eyes fire again.
+##   SPENT  you got close (SentryEyes.CLOSE): it holds its fire and gasps, though the wind keeps blowing. Hit it: that
+##          shuts an eye, stops the wind and brings the next gust. Wait too long and it draws breath and blows you out again
+##          (Drayton, Dec 23 2026: no shots up close, they landed almost at once).
 ## Only that hit stops the wind (Drayton, Dec 22 2026: it "shouldn't stop blowing until it gets hit").
 
 const DRAW := 1.6
@@ -25,8 +26,9 @@ const PAIR_EVERY := [0, 4, 3]          # from the second stage every so many sho
 const PAIR_GAP := 0.6                  # ... this far apart
 const QUICKEN := 0.06                  # less of that for each eye you have shut
 const GUST_REACH := 18.0               # the arcs reach you at the wall
-const SPENT := 1.6                     # out of breath once you get there (once, until you are out again)
-const OUT := 1.5                       # m past ARRIVE that is out again
+const SPENT := 1.6                     # out of breath once you get there (SentryEyes.ARRIVE)...
+const DAWDLE := 4.0                    # ... or this long if you hang back just inside CLOSE
+const OUT := 1.5                       # m past CLOSE that is out again
 const DRAW_CUE := preload("res://audio/sfx/enemy/sentry_draw.wav")
 const DUST := Color(0.86, 0.72, 0.55)
 
@@ -35,7 +37,7 @@ var phase := Phase.DRAW
 var _pt := 0.0
 var _at: Array[float] = []             # when each shot leaves, from the first
 var _air: CPUParticles3D = null
-var _rested := false                   # it has had its breath since you got here
+var _here := 0.0                       # s you have been right at its foot
 
 
 func enter():
@@ -44,8 +46,12 @@ func enter():
 	if eyes.wind > 0.0:                    # back from the sweep, and you still aren't there
 		_run()
 		return
+	_draw()
+
+
+func _draw() -> void:
 	phase = Phase.DRAW
-	_rested = false
+	_pt = 0.0
 	enemy.play_attack_anim("gust", DRAW)
 	enemy.winding = DRAW
 	play_cue(DRAW_CUE, -1.0)
@@ -104,9 +110,7 @@ func process(delta: float):
 		Phase.RUN:
 			if _away_for_good():
 				return
-			if enemy.distance_to_player() > SentryEyes.ARRIVE + OUT:
-				_rested = false
-			elif eyes.arrived() and not _rested:
+			if eyes.close():
 				_hold_fire()
 				return
 			if eyes.sweeps() and _next >= order.size():
@@ -119,7 +123,10 @@ func process(delta: float):
 			if _away_for_good():
 				return
 			enemy.strike_in = eyes.next_shot()
-			if _pt >= SPENT or enemy.distance_to_player() > SentryEyes.ARRIVE + OUT:
+			_here += delta if eyes.arrived() else 0.0
+			if _here >= SPENT or _pt >= DAWDLE:
+				_draw()
+			elif enemy.distance_to_player() > SentryEyes.CLOSE + OUT:
 				_make_order()
 				_next = 0
 				_wound = false
@@ -202,7 +209,7 @@ func _way_out() -> Vector3:
 ## You made it in: it gasps, and for that long nothing but the wind comes at you.
 func _hold_fire() -> void:
 	phase = Phase.SPENT
-	_rested = true
+	_here = 0.0
 	_pt = 0.0
 	stop_cue()
 	enemy.winding = 0.0

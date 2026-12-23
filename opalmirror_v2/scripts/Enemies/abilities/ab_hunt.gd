@@ -20,7 +20,7 @@ var gap := 1.25                  # s from one leap to the next
 const FIRST := 2.0               # s from going under to the first leap
 const SINK := 1.2                # s it takes to go under
 const CAUGHT_BITE := 1.6         # s from the quicksand catching you to the leap
-const OVERREACH := 0.42          # s it rises on a last leap that missed before it goes over
+const OVERREACH := 0.42          # s it rises on the last leap before it goes over
 const PIT := 1.7                 # m the quicksand it leaves reaches
 const SWELL := 0.55              # s the ground swells under you first
 const LOCK := 0.2                # s before a leap its spot is fixed
@@ -242,7 +242,9 @@ func _leap() -> void:
 		if enemy._shadow:
 			enemy._shadow.visible = true
 		_close_pits()
-		if not hit and not _chase:
+		var boss := enemy.get_node("Boss") as BurrowerBoss
+		if not _chase and boss.notch > 0:             # (nothing dodged since it last fell: it stays up)
+			boss.clean = not hit
 			_over_t = OVERREACH
 	else:
 		_t = gap

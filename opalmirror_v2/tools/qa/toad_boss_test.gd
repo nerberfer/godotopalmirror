@@ -167,7 +167,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 	var ab = _node("Gulp")
 	ab.twice = twice
 	_force("Gulp")
-	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false, "wedges": 0, "far": 0.0, "held": 0.0}
+	var out := {"hurt": 0.0, "reels": 0, "speeds": [], "full": -1.0, "bite": -1.0, "won": null, "missed": null, "caught_hurt": 0.0, "blown": false, "yanked": true, "shut": false, "wedges": 0, "far": 0.0, "held": 0.0, "coils": [], "lean": 0.0}
 	var done := func(won: bool, missed: bool) -> void:
 		out.won = won
 		out.missed = missed
@@ -194,7 +194,10 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 				p.global_position += e.direction_to_player() * -6.2 * DT
 		if fighting and ab.phase in [ab.Phase.HOP, ab.Phase.STARE]:      # a slow swing begun before it leapt, still falling
 			m.phase = "active"
+		if is_instance_valid(ab._coils) and not out.coils.has(ab._coils.left):
+			out.coils.append(ab._coils.left)
 		if ab.phase == ab.Phase.PRY:
+			out.lean = maxf(out.lean, ab._strain_at_it(DT).length())
 			if was != ab.phase or ab._t < DT * 1.5:
 				pried = 0.0
 			pried += DT
@@ -254,6 +257,7 @@ func _gulp(when: float, twice := false, block := false, z := -5.0, streak := 0, 
 	if ab.over.is_connected(done):
 		ab.over.disconnect(done)
 	out.fresh = m.fresh_hit_in()
+	out.loose = ab._coils == null
 	return out
 
 
@@ -276,10 +280,18 @@ func _gulp_test(game) -> void:
 	p.health_component.MaxHealth = 1.0e6
 	var r := _gulp(0.3)
 	_check(r.hurt == 0.0 and r.won == true and r.get("open", false), "three hits: jaws torn open, and it lies Exposed")
+	_check(r.coils == [3, 2, 1] and r.loose, "a coil of tongue round you for every hit still to go, one gone with each, none left after %s" % str(r.coils))
+	_check(r.lean == 0.0, "stand still in its jaws and nothing drags you about")
+	Input.action_press("back")
+	r = _gulp(0.3)
+	Input.action_release("back")
+	_check(r.lean > 0.1 and r.lean < 0.5 and r.won == true and r.hurt == 0.0, "try to walk out: you drag yourself %.2f m, no further, and can still win it" % r.lean)
 	r = _gulp(0.3, false, false, -5.0, 0, false, false, false, false, 1)
 	_check(r.hurt == 0.0 and r.won == false and r.blown and r.missed == false, "two and then none: it spits you out, unhurt and not stunned")
+	_check(r.coils == [3, 2, 1] and r.loose, "...and lets go of you %s" % str(r.coils))
 	r = _gulp(99.0, false, false, -5.0, 0, true)
 	_check(r.hurt > 0.0 and r.won == false and r.full < 0.0, "a swing at the stare: it pulls you straight in, never Exposed, and bites")
+	_check(r.loose, "...with no coil left round you after the bite")
 	r = _gulp(0.3, false, false, -5.0, 0, false, true)
 	_check(r.won and r.hurt == 0.0, "a swing already falling as it grabs you isn't too early")
 	var runs := []

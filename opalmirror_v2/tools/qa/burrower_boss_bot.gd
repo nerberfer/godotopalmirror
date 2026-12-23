@@ -132,6 +132,8 @@ func _fluff() -> bool:
 
 
 func _play() -> void:
+	if String(_e.state_machine.current_state.name) == "EnemyWander":
+		_press("right", 0.1)                                  # (a pillar between you: step out where it sees you)
 	var m = _p.melee
 	var st = _e.state_machine.current_state
 	var dist: float = _e.distance_to_player()
