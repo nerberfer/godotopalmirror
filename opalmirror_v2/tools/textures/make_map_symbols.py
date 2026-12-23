@@ -13,18 +13,18 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'asse
 INKS = {'K': (30, 18, 12), 'R': (160, 24, 16), 'r': (214, 36, 24), 'E': (236, 112, 32), 'P': (250, 226, 170), 'G': (212, 154, 44), 'O': (82, 184, 204), 'W': (200, 244, 250)}
 SYMBOLS = {
     'chest': '''
-KKK.......KKK
-KKKK.....KKKK
-.KKKK...KKKK.
-..KKKK.KKKK..
-...KKKKKKK...
-....KKKKK....
-....KKKKK....
-...KKKKKKK...
-..KKKK.KKKK..
-.KKKK...KKKK.
-KKKK.....KKKK
-KKK.......KKK
+..KKKKKKKKKKK..
+.KKKKKKKKKKKKK.
+KKKKKKKKKKKKKKK
+KKKKKKKKKKKKKKK
+KKKKKKKKKKKKKKK
+GGGGGGKKKGGGGGG
+KKKKKKGGGKKKKKK
+KKKKKKGKGKKKKKK
+KKKKKKGGGKKKKKK
+KKKKKKKKKKKKKKK
+KKKKKKKKKKKKKKK
+KKKKKKKKKKKKKKK
 ''',
     'mirror': '''
 .......K.......
@@ -104,30 +104,28 @@ RRR.RRRRRRRRR.RRR
 .....R.R.R.R.....
 ''',
     'enemy': '''
-..KKKKK..
-.KrrrrrK.
-KrrrrrrrK
-KrKKrKKrK
-KrKKrKKrK
-KrrrKrrrK
-.KrrrrrK.
-.KrKrKrK.
-.KKKKKKK.
+..KKK..
+.KrrrK.
+KrPrrrK
+KrrrrrK
+KrrrrrK
+.KrrrK.
+..KKK..
 ''',
     'elite': '''
-...KKKKKKK...
+......K......
+.....KEK.....
+...KKEEEKK...
 ..KEEEEEEEK..
+..KEPPEEEEK..
+.KEEPEEEEEEK.
+KEEEEEEEEEEEK
 .KEEEEEEEEEK.
-KEEEEEEEEEEEK
-KEEEEEEEEEEEK
-KEKKKEEEKKKEK
-KEKKKEEEKKKEK
-KEEKKEKEKKEEK
-.KEEEEKEEEEK.
 ..KEEEEEEEK..
-..KEKEKEKEK..
-..KEKEKEKEK..
-..KKKKKKKKK..
+..KEEEEEEEK..
+...KKEEEKK...
+.....KEK.....
+......K......
 ''',
 }
 
