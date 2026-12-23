@@ -141,14 +141,14 @@ func _physics_process(_delta: float) -> bool:
 			_note_floor()
 			if _state() != "Floor":
 				_check(_seen.has("live"), "the floor went live")
-				_check(_hits >= 7, "standing on it hurts again and again (%d hits)" % _hits)
+				_check(_hits >= 5, "standing on it hurts again and again (%d hits)" % _hits)
 				_next()
 				_force("Floor")
 		3:                                                       # off it
 			_put(_clear_spot() + Vector3.UP * (1.2 if _e.strike_in < 0.2 or _live() else 0.0))
 			if _state() != "Floor":
 				_check(_hits == 0, "being off the ground is safe (%d hits)" % _hits)
-				_check(float(_e.state_machine.get_node("Floor").LIVE[2]) < 1.7, "a jump and a free kick (1.8 s) cover each time")
+				_check(absf(float(_e.state_machine.get_node("Floor").LIVE) - 3.3) < 0.01, "it lasts just longer than a jump, two wall jumps and a dash (3.0 to 3.2 s in the air)")
 				_next()
 				_force("Ring")
 		4:

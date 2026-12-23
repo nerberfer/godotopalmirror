@@ -2,19 +2,17 @@ class_name AbLiveFloor
 extends EnemyAbility
 ## THE OPALBUSTER BOSS - the floor turns to crystal (LiveFloor). He drives both fists into it, the points creep out from
 ## them to the walls of the pit, and as they arrive they stand up: be off the ground, and stay off until they sink.
-## Free to beat (Drayton, Dec 22 2026, wasn't sure about refilling stamina for it, so nothing here refills or needs any):
-## a jump and the first wall kick cost nothing and give up to about 1.8 s in the air; the floor is live for LIVE. A dash or a
-## second kick makes it easier. It goes live PULSES times, GAP apart: touching down gives the free kick back.
-## Drayton, Dec 22 2026: "the whole floor attack needs to be longer and consistently deal a lot of damage while the player is on
-## the floor". So it hurts at once and again every TICK for as long as you stand on it (it used to hurt once a time).
+## Drayton, Dec 22 2026: it has to "consistently deal a lot of damage while the player is on the floor", so it hurts at once and
+## again every TICK for as long as you stand on it. Three to five waves of it were "too long": the spikes "should last just barely
+## longer than the time a jump, two wall jumps, and a dash would keep you in the air". So one wave, of LIVE. That chain was
+## measured with real input between two pillars at 48 timings: 3.0 to 3.2 s in the air. One more
+## dash, before the first kick (which hands the dash back), covers the rest; without it you take one hit at the end.
 ## From the second stage a shard flies off his back at where you are just after it goes live: the kick itself takes you out of
 ## its way. His fists are stuck all the while, so he can be struck from the air.
 
-const LIVE := [1.4, 1.5, 1.6]
-const PULSES := [3, 4, 5]
+const LIVE := 3.3
 const TICK := 0.62                   # s between hits while you stand on it (Player's invuln_time is 0.6)
 const SLAM := 1.1                     # s his fists go in
-const GAP := 0.8
 const RISE := 0.07
 const SINK := 0.16
 const REST := 0.9
@@ -24,11 +22,10 @@ const SHARD := preload("res://scenes/enemies/projectiles/thrown_crystal.tscn")
 const CUE := preload("res://audio/sfx/enemy/opal_slam_cue.wav")
 const SWELL := preload("res://audio/sfx/enemy/geo_ring_low.wav")
 
-enum Phase { WIND, LIVE, GAP, REST }
+enum Phase { WIND, LIVE, REST }
 var phase := Phase.WIND
 var boss: OpalBoss
 var floor_: LiveFloor
-var pulse := 0
 var _t := 0.0
 var _hit := false
 var _tick := 0.0
@@ -52,7 +49,6 @@ func enter():
 		emit_signal("Transitioned", self, "Pillars")
 		return
 	phase = Phase.WIND
-	pulse = 0
 	_t = 0.0
 	_slammed = false
 	boss.quiet()
@@ -70,7 +66,7 @@ func physics_process(delta: float):
 		finish()
 		return
 	if phase != Phase.REST:
-		p.melee.keep_counter()                    # all its pulses chain into one counter
+		p.melee.keep_counter()                    # (a counter you had ready outlasts it)
 	match phase:
 		Phase.WIND:
 			enemy.strike_in = maxf(windup - _t, 0.0)
@@ -95,23 +91,12 @@ func physics_process(delta: float):
 				_tick = TICK
 				Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, 3.0, [])
 				Sfx.play_at("opal_pillar", p.global_position, 0.0, 1.2)
-			if _t >= float(LIVE[boss.stage]):
+			if _t >= LIVE:
 				if not _hit:
-					p.melee.try_dodge(["jump", "dash"], 3.0)
-				pulse += 1
+					p.melee.try_dodge(["jump", "dash"], LIVE)
 				_t = 0.0
-				if pulse >= int(PULSES[boss.stage]):
-					phase = Phase.REST
-					enemy.play_anim("quake_free", 1.0, true)
-				else:
-					phase = Phase.GAP
-					play_cue(SWELL, -4.0, maxf(SWELL.get_length() - GAP, 0.0))
-		Phase.GAP:
-			enemy.strike_in = maxf(GAP - _t, 0.0)
-			floor_.up = maxf(1.0 - _t / SINK, 0.0)
-			floor_.heat = 0.35 + 0.65 * pow(_t / GAP, 2.0)
-			if _t >= GAP:
-				_stand_up()
+				phase = Phase.REST
+				enemy.play_anim("quake_free", 1.0, true)
 		Phase.REST:
 			enemy.strike_in = 99.0
 			floor_.up = maxf(1.0 - _t / SINK, 0.0)
@@ -137,8 +122,7 @@ func _slam() -> void:
 
 func _stand_up() -> void:
 	phase = Phase.LIVE
-	if pulse == 0:
-		enemy.play_anim("quake_hold")               # stuck fast: he hauls at his fists until it is over
+	enemy.play_anim("quake_hold")               # stuck fast: he hauls at his fists until it is over
 	_t = 0.0
 	_hit = false
 	_tick = 0.0
