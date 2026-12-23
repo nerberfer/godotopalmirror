@@ -16,6 +16,7 @@ var _jump_t := 0
 var _click := 0
 var _stuck := 0
 var _side := 0
+var _aside := 0                 # frames left dashing out of an eyeball's way
 var _best := 99.0
 
 
@@ -32,8 +33,6 @@ func is_beam(s) -> bool:
 func move_for(s) -> String:
 	if is_beam(s):
 		return ["slide", "dash", "jump"][s.kind]
-	if String(s.get_script().resource_path).ends_with("veil_arc.gd"):
-		return "dash"
 	if "height" in s:
 		return "jump" if s.height < 0.8 else "slide"
 	return "dash"
@@ -68,6 +67,7 @@ func tick() -> void:
 	_slide_t -= 1
 	_jump_t -= 1
 	_side -= 1
+	_aside -= 1
 	var ring = e.state_machine.get_node("Blinded")._wave
 	if is_instance_valid(ring) and ring.time_to_contact(p) < 0.25 and _jump_t < -10:
 		_jump_t = 14
@@ -91,6 +91,8 @@ func tick() -> void:
 			"dash":
 				_press("sprint", true)
 				fwd = true
+				if not is_beam(s) and not wrong:
+					_aside = 6                    # an eyeball: in past its side, not through it
 	if _slide_t > 0:
 		fwd = true
 	_press("slide", _slide_t > 0)
@@ -103,7 +105,7 @@ func tick() -> void:
 		_stuck += 1
 	if _stuck > 45:
 		_side = 40
-	_press("right", _side > 0)
+	_press("right", _side > 0 or _aside > 0)
 	_press("forward", fwd)
 	_click -= 1
 	_press("attack", false)
