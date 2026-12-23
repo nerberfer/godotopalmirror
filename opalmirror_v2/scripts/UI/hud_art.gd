@@ -13,7 +13,7 @@ const C_SHADE := Color(0.03, 0.015, 0.02)
 const TIER := {"opal": C_OPAL, "gold": C_GOLD, "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 ## Fills, top to bottom.
 const BLOOD := [Color8(226, 66, 56), Color8(178, 28, 36), Color8(98, 12, 26)]
-const EXPOSED := [Color8(255, 176, 156), Color8(255, 74, 58), Color8(198, 24, 34)]
+const EXPOSED := [Color8(255, 244, 190), Color8(255, 200, 84), Color8(196, 124, 40)]      # gold: the light red once here was lost on BLOOD
 const BRONZE := [Color8(236, 196, 120), Color8(160, 112, 58), Color8(78, 50, 30)]
 
 static var _gems := {}
