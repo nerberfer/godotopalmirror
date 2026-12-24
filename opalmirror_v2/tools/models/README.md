@@ -155,11 +155,11 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
     so nothing stretches), `zones` (stone, worn edges, agate bands, druse) and `seams` (the light: between stones, on the inner faces
     of the joints, in the hollows and a few cracks), then the crystals: `club_crystals` (`CLUB`), `shoulder_crystals`, `ridge_crystals`.
     `Mesh.crease` keeps the stones' edges hard. `scripts/Visual/golem_collapse.gd` (`STONES`) lists the same boulders for his death.
-  - `opalbuster_face.py`: the golem's stone head, jaw, amethyst teeth and horns of crystal (`HORN`). `opalbuster_head.py`: crystal
+  - `opalbuster_face.py`: his eyeless head, all mouth: the boulder, jaw, great crystal teeth and horns of crystal (`HORN`). `opalbuster_head.py`: crystal
     materials, `prism`, `cluster`.
   - The joints (`J`, sprite pixels) and node names are the old model's, so its approved clips carried over. A joint's `pts` are the
     skin's points that follow it: `fists_clear`, `aim_fist` and `grounded` go by them.
-  - 63,000 triangles, 10 textures. Builds in ~75 s, most of it the walk's arms (`_evened`, cached until the model changes).
+  - 60,000 triangles, 10 textures. Builds in ~75 s, most of it the walk's arms (`_evened`, cached until the model changes).
 - Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 24 2026, `_throw_keys`: the left fist into the floor at DIG_AT 0.42 drives `HeldShard`, a crystal spear
   (`amethyst`), up out of it; `_spear` is its flight in the model's own space, scale x1000 since it rests at 0.001; the right fist
   hammers it from SPEAR_AT at THROW_AT 1.2, where the game's `ThrownAmethyst` takes over), walk (Dec 21 2026, second version: a knuckle-walk, the trunk pitched KNUCKLE_LEAN forward, feet and fists in a lateral sequence a quarter cycle apart, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s; the fists plant where they land, solved by `aim_fist` at KNUCKLE_N points and cached in `opalbuster_knuckle.json`), stunned,

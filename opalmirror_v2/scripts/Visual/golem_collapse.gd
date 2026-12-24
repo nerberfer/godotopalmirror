@@ -3,8 +3,8 @@ class_name GolemCollapse
 ## The Opalbusters' end (EnemyModel.death_end "collapse"; Drayton, Dec 24 2026: "the death animation definitely needs some
 ## work"; before, the body lay there and burst into shrinking chunks): what held him together is gone, so he comes apart
 ## boulder by boulder. Each stone he is built of (STONES, as opalbuster_body.BOULDERS has them) falls, knocks on the floor,
-## tips over and lies; his crystals fly out and shatter where they land; his head falls last, and its eyes are the last light
-## to go. Then the heap crumbles to dust. Bodies here are simple: a ball's inertia, their own lowest corner on the floor.
+## tips over and lies; his crystals fly out and shatter where they land; his head falls last. Then
+## the heap crumbles to dust. Bodies here are simple: a ball's inertia, their own lowest corner on the floor.
 ## The stones are cut out of the skinned mesh once per model, on a worker thread when the first one appears (prepare).
 
 const REST := 0.55                # s the heap lies before it crumbles
@@ -28,7 +28,8 @@ const STONES := {
 			[Vector3(0.68, 2.28, -0.46), Vector3(0.34, 0.42, 0.26)], [Vector3(0.38, 2.74, 0.08), Vector3(0.42, 0.13, 0.2)],
 			[Vector3(-0.05, 2.17, 0.14), Vector3(0.44, 0.38, 0.36)]],
 	"ShoulderL": [[Vector3(1.06, 2.42, 0.1), Vector3(0.4, 0.44, 0.44)], [Vector3(1.08, 1.95, 0.27), Vector3(0.2, 0.22, 0.24)]],
-	"ShoulderR": [[Vector3(-0.6, 2.48, 0.1), Vector3(0.48, 0.47, 0.47)], [Vector3(-0.7, 2.06, 0.28), Vector3(0.21, 0.2, 0.24)]],
+	"ShoulderR": [[Vector3(-0.5, 2.36, 0.06), Vector3(0.36, 0.33, 0.42)], [Vector3(-0.44, 2.6, -0.16), Vector3(0.24, 0.2, 0.26)],
+			[Vector3(-0.8, 2.26, 0.12), Vector3(0.2, 0.2, 0.3)], [Vector3(-0.7, 2.06, 0.28), Vector3(0.21, 0.2, 0.24)]],
 	"ForeR": [[Vector3(-0.97, 1.42, 0.38), Vector3(0.32, 0.32, 0.31)], [Vector3(-1.13, 0.79, 0.42), Vector3(0.4, 0.33, 0.41)]],
 	"ForeL": [[Vector3(1.12, 1.24, 0.38), Vector3(0.31, 0.27, 0.3)], [Vector3(1.27, 0.7, 0.42), Vector3(0.41, 0.3, 0.4)]],
 }
@@ -321,11 +322,10 @@ func _physics_process(delta: float) -> void:
 		if _t > 0.5:
 			_light.queue_free()
 			_light = null
-	# his light dies in the stones: a flare, then a flicker down to nothing (the eyes hold on longest: a while after all else)
+	# his light dies in the stones: a flare, then a flicker down to nothing
 	for e in _mats:
 		if e[3]:
-			var late := 1.8 if String((e[0] as Material).resource_name).contains("eye") else 1.0
-			var g := clampf(_t / (FADE * late), 0.0, 1.0)
+			var g := clampf(_t / FADE, 0.0, 1.0)
 			(e[0] as BaseMaterial3D).emission_energy_multiplier = float(e[2]) * lerpf(3.2, 0.0, 1.0 - (1.0 - g) * (1.0 - g)) \
 					* (0.8 + 0.2 * sin(_t * 51.0))
 	var left := 0

@@ -452,7 +452,7 @@ def _gallop_body(p):
     lean = 38 + 9 * plunge
     roll = math.sin(TAU * (p - 0.05))                  # onto the fist that lands first, then the other
     f = base_pose(hips=hips_t, hips_r=(0, 4 * roll, 2 * roll), torso=(lean, -5 * roll, -4 * roll),
-                  head=(-lean * 0.42 - 6 * math.cos(TAU * (p - 0.27)), 0, 3 * roll), jaw=16 + 8 * math.cos(TAU * (p - 0.3)))
+                  head=(-lean * 0.95 - 6 * math.cos(TAU * (p - 0.27)), 0, 3 * roll), jaw=30 + 8 * math.cos(TAU * (p - 0.3)))
     legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
     return f
 

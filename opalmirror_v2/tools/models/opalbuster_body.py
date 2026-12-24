@@ -65,12 +65,15 @@ BOULDERS = [
     ('FootR', (-0.52, 0.15, 0.04), (0.29, 0.16, 0.29), (0, -8, 0)), ('FootL', (0.44, 0.15, 0.04), (0.29, 0.16, 0.29), (0, 16, 0)),
     ('FootR', (-0.68, 0.11, 0.37), (0.13, 0.11, 0.17), (0, -16, 0)), ('FootR', (-0.4, 0.12, 0.41), (0.15, 0.12, 0.18), (0, 4, 0)),
     ('FootL', (0.36, 0.12, 0.42), (0.15, 0.12, 0.18), (0, 4, 0)), ('FootL', (0.65, 0.11, 0.34), (0.13, 0.11, 0.17), (0, 26, 0)),
+    # ---- his right shoulder: a low broken stump that crystal bursts out of. Drayton, Dec 24 2026, on the open geode it was:
+    # "i hate the face and shoulder"; he picked this one. Last in the list, because a boulder's place in it seeds its shape
+    ('ShoulderR', (-0.5, 2.36, 0.06), (0.36, 0.33, 0.42), (6, -14, 34)), ('ShoulderR', (-0.8, 2.26, 0.12), (0.2, 0.2, 0.3), (0, -20, 60)),
+    ('ShoulderR', (-0.44, 2.6, -0.16), (0.24, 0.2, 0.26), (-20, 0, 20)),
 ]
 # Broken open: bone, the boulder's centre, half sizes, turn, the way the break faces, the break this far out from the centre
 # (of the half size that way), the hollow's half sizes (across, up, deep)
 GEODES = [
     ('Torso', (-0.05, 2.17, 0.14), (0.44, 0.38, 0.36), (-6, -10, -14), (-0.24, -0.04, 1.0), 0.72, (0.21, 0.25, 0.26)),           # his heart
-    ('ShoulderR', (-0.6, 2.48, 0.1), (0.48, 0.47, 0.47), (0, -14, 28), (-0.62, 0.3, 0.75), 0.5, (0.24, 0.25, 0.28)),
 ]
 
 
@@ -247,12 +250,12 @@ def seams(m, s):
     g[stone] = 0
     _, deep = in_geode(s, p, n)
     g = np.where(deep > 0, 0.3 + 0.62 * deep + 0.16 * noise(p, 0.05, 12), g)
+    gap = getattr(s, 'gap', None)                 # (his head has none)
     at = noise(p, 0.42, 21)
     steep = np.sqrt(sum(((noise(p + np.eye(3)[i] * 0.01, 0.42, 21) - at) / 0.01) ** 2 for i in range(3))) + 1e-6
-    crack = stone & (np.abs(at) / steep < 0.011) & (noise(p, 0.6, 22) > 0.55)            # a few cracks right through a boulder, as wide all along
+    crack = (gap is not None) & stone & (np.abs(at) / steep < 0.011) & (noise(p, 0.6, 22) > 0.55)            # a few cracks right through a boulder, as wide all along; none in his face
     g = np.where(crack, 0.7, g)
     g += np.random.default_rng(3).normal(0, 0.04, len(p)) * (g > 0.05)
-    gap = getattr(s, 'gap', None)                 # (his head has none)
     joint = stone & (s.sample(ndimage.distance_transform_edt(~gap).astype(np.float32), p) < 1.3) if gap is not None else np.zeros(len(p), bool)
     ember = np.clip((walled - 0.36) / 0.14, 0, 1) * (0.5 + 0.24 * noise(p, 0.09, 23))                     # a joint's inner faces glow like embers
     g = np.where(joint, np.maximum(g, ember), g)
@@ -295,7 +298,8 @@ CLUB = [  # x: away from the body. One great blade and a few long ones
     ((0.62, 0.05, 0.85), 0.16, 0.66), ((0.0, -0.15, 1.0), 0.12, 0.5), ((1.0, 0.35, 0.05), 0.14, 0.62),
     ((-0.5, 0.05, 0.85), 0.085, 0.42), ((0.45, -0.5, 0.7), 0.075, 0.28), ((0.95, -0.3, -0.35), 0.08, 0.3), ((0.3, 0.75, 0.6), 0.065, 0.42)]
 SHOULDER = {'L': [((0.5, 1, -0.35), 0.17, 0.8), ((1.15, 0.8, -0.15), 0.12, 0.55), ((0.0, 1.0, -0.75), 0.11, 0.55), ((0.95, 0.7, 0.55), 0.07, 0.36)],
-            'R': [((0.5, 1.0, -0.6), 0.1, 0.42), ((1.0, 0.8, -0.5), 0.075, 0.32)]}
+            'R': [((0.9, 1.0, 0.1), 0.2, 1.0), ((0.25, 1.0, -0.15), 0.17, 0.78), ((1.2, 0.45, 0.35), 0.15, 0.72), ((0.5, 0.75, 0.8), 0.12, 0.5),
+                  ((1.1, 0.7, -0.6), 0.12, 0.6), ((-0.3, 1.0, 0.45), 0.09, 0.38), ((1.0, 0.05, 0.75), 0.08, 0.36)]}
 SHOULDER_AT = {'R': (-0.56, 2.5, 0.02), 'L': (1.05, 2.48, 0.05)}
 RIDGE = [  # where a ray meets the back, which way the crystal points, radius, length: a swept-back crest that dwindles down the spine.
     # On all fours it is what stands highest: any longer and it goes well through the 3.75 m ceilings of the corridors
@@ -358,7 +362,7 @@ def hollow_crystals(m, s, mats, k, origin, n=26):
 
 
 def shoulder_crystals(s, mats, side, origin, outline, roots):
-    """The left carries a great cluster swept back; the right one is broken open. On the shoulder's own bone: on the trunk it
+    """The left carries a cluster swept back; out of the broken right one bursts a greater. On the shoulder's own bone: on the trunk it
     floated when the arm rose."""
     sd = -1 if side == 'R' else 1
     m = _mesh('ShoulderCrystals' + side, outline)
@@ -369,8 +373,6 @@ def shoulder_crystals(s, mats, side, origin, outline, roots):
                    330 + 7 * k + sd, roots)
         if p is not None:
             stub.append(p - origin + d / np.linalg.norm(d) * min(ln, STUB))
-    if side == 'R':
-        hollow_crystals(m, s, mats, 1, origin)
     m.stub = np.array(stub)
     return m
 
