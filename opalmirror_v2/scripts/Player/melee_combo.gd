@@ -99,7 +99,9 @@ const SURGE := {"dash": 2.0, "slide": 2.0}   # m a dash / slide special surges w
                                  # (step "surge" overrides; the old "lunge" nudge is skipped for them)
 const PACE_SETTLE := 0.06         # s into a movement strike's wind-up that its landing is still held to the beat
 const SURGE_SOON := 0.03         # s: a surge that would wait less than this just goes
-const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
+const ARM_TIME := 1.1            # s: a primed special stays ready this long, whatever the move. A jump is 0.94 s in
+                                 # the air, so at 0.9 a jump could never chain into a slide
+const SPELL_ARM := 0.9           # s: a cast holds your place in the combo this long
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
 const LOOP_TRIP := 0.65           # the swing after a finisher crosses over in this share of its trip's own time, to stay in rhythm
@@ -125,9 +127,9 @@ const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a
 const PLANTED_DMG := 1.3         # a plain hit on the beat
 const FREE_MOVE_DMG := 0.8       # a dash, slide or air strike that dodged nothing
 const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
-const COUNTER_SURGE := 2.0       # m a plain-step counter surges where you look (back in after dodging through)
 const COUNTER_ARM := 1.3         # s: a counter stays primed this long (ARM_TIME for a move on the beat): after
                                  # dodging through an attack you often have to turn round to strike back
+const COUNTER_SURGE := 2.0       # m a plain-step counter surges where you look (back in after dodging through)
 const COUNTER_STOP := 1.2        # m: a plain counter's surge stops this far short of the enemy you look at
 const DODGE_WAIT := 0.4          # s: an off-beat move mid-string waits this long for an incoming attack before ending the combo
 const MISS_SLOW := 1.15          # a miss restart's hit lands no sooner than this many beats after the last
@@ -630,11 +632,12 @@ func _climb() -> float:
 
 
 func _arm_time() -> float:
-	return ARM_TIME + _aff("c_prime")
+	var arm := ARM_TIME + _aff("c_prime")
+	return maxf(COUNTER_ARM, arm) if _counter_pending else arm
 
 
 func _spell_arm() -> float:
-	return ARM_TIME + _aff("c_link")
+	return SPELL_ARM + _aff("c_link")
 
 
 func _dodge_time() -> float:
@@ -1562,7 +1565,7 @@ func _physics_process(delta: float) -> void:
 		_counter_t += delta
 	if armed and not _move_chain:
 		_armed_t += delta
-		if _armed_t > (COUNTER_ARM if _counter_pending else _arm_time()):
+		if _armed_t > _arm_time():
 			_disarm()
 	if phase == "":
 		return

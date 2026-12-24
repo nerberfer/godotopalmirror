@@ -5,6 +5,12 @@ var _f := 0
 var _bad := false
 var _p
 var _m
+const LIVE := 720        # ticks
+const REACT := 15        # ticks
+var _swaps := 0
+var _wait := 0
+var _held := 0
+var _low := 1.0
 
 
 func _physics_process(_d: float) -> bool:
@@ -18,10 +24,59 @@ func _physics_process(_d: float) -> bool:
 	if _f == 60:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
+		_live_setup(game)
+	if _f == 90:
+		_on_beat()
+		Input.action_press("forward")
+	if _f >= 90 and _f < 90 + LIVE:
+		_live()
+	if _f == 90 + LIVE:
+		for a in ["forward", "jump", "slide"]:
+			Input.action_release(a)
+		_check("jumping and sliding in turn keeps a combo %d s" % (LIVE / 60), _m.armed and _m.combo == 2 and _swaps >= 8, "%d swaps, ring lowest at %.2f" % [_swaps, _low])
+	if _f == 95 + LIVE:
 		_run(game)
 		print("CHAIN ", "FAILED" if _bad else "OK")
 		quit(1 if _bad else 0)
 	return false
+
+
+func _live_setup(game) -> void:
+	game.god = true
+	for n in get_nodes_in_group("Enemy"):
+		n.queue_free()
+	var floor_body := StaticBody3D.new()             # a long open floor to run along
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(300, 1, 300)
+	floor_body.add_child(box)
+	_p.get_parent().add_child(floor_body)
+	floor_body.global_position = _p.global_position + Vector3.UP * 80.0
+	_p.global_position = floor_body.global_position + Vector3.UP * 1.6
+
+
+## Real keys: slide held before you land from a jump, a jump REACT after the slide.
+func _live() -> void:
+	if _m.armed:
+		_low = minf(_low, 1.0 - _m._armed_t / _m._arm_time())
+	if _p._sliding:
+		_held += 1
+		if _held == 1:
+			_swaps += 1
+		if _held > 12:
+			Input.action_release("slide")
+			_wait = REACT
+		return
+	_held = 0
+	if not _p.is_on_floor():
+		Input.action_release("jump")
+		if _p.velocity.y < 0.0:
+			Input.action_press("slide")
+		return
+	_wait -= 1
+	if _wait <= 0 and not Input.is_action_pressed("jump"):
+		_swaps += 1
+		Input.action_press("jump")
 
 
 func _check(what: String, ok: bool, more := "") -> void:

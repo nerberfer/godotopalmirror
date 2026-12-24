@@ -213,7 +213,7 @@ func _process(_d: float) -> bool:
 	if OS.get_environment("QA_SPELLRING") != "" and _f > _shot_at - 40 and _f < _shot_at:
 		var sp = get_first_node_in_group("Player")
 		if sp:
-			sp.melee._spell_time = sp.melee.ARM_TIME * 0.7
+			sp.melee._spell_time = sp.melee.SPELL_ARM * 0.7
 	if _f == _shot_at:
 		var img := root.get_texture().get_image()
 		img.save_png(OS.get_environment("QA_OUT") if OS.get_environment("QA_OUT") != "" else "/tmp/shot.png")
