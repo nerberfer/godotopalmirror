@@ -628,7 +628,8 @@ func _physics_process(delta):
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
 		melee.movement("dash")
-		FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
+		# (at your feet: at head height it covered the whole view when an enemy stopped the dash)
+		FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.85, 1.0), 8, 1.4)
 	if _surge_t > 0.0 and _dash_t <= 0.0:
 		_surge_t -= delta
 		velocity = Vector3(_surge_v.x, _surge_v.y if not on_floor or _surge_v.y > 0.0 else 0.0, _surge_v.z)
