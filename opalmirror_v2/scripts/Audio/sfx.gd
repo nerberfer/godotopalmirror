@@ -123,6 +123,19 @@ const SOUNDS := {
 	"burrow": [[F + "enemy/burrow.wav"], -4.0, 0.06],
 	"spore_puff": [[F + "enemy/spore_puff.wav"], -4.0, 0.06],
 	"puffer_swell": [[F + "enemy/puffer_swell.wav"], -1.0, 0.0],   # a dead Spore Puffer swelling to burst (make_enemy_sfx.py)
+	# the Sporemother (make_puffer_boss_sfx.py)
+	"spore_stick": [[F + "enemy/spore_stick.wav"], -4.0, 0.0],
+	"spore_tick": [[F + "enemy/spore_tick.wav"], -5.0, 0.0],
+	"spore_overripe": [[F + "enemy/spore_overripe.wav"], 0.0, 0.03],
+	"spore_throw": [[F + "enemy/spore_throw.wav"], -2.0, 0.03],
+	"spore_swallow": [[F + "enemy/spore_swallow.wav"], -3.0, 0.0],
+	"pod_pop": [[F + "enemy/pod_pop.wav"], -3.0, 0.05],
+	"mother_land": [[F + "enemy/mother_land.wav"], 0.0, 0.03],
+	"mother_ring": [[F + "enemy/mother_ring.wav"], -2.0, 0.03],
+	"mother_sag": [[F + "enemy/mother_sag.wav"], -2.0, 0.0],
+	"mother_swell": [[F + "enemy/mother_swell.wav"], 0.0, 0.0],
+	"mother_pop": [[F + "enemy/mother_pop.wav"], 0.0, 0.0],
+	"mother_fill": [[F + "enemy/mother_fill.wav"], -2.0, 0.0],
 	"web_launch": [[F + "enemy/web_launch.wav"], -5.0, 0.06],   # Spore Puffer's web spores leaving the mouth (make_enemy_sfx.py)
 	"web_snap": [[F + "enemy/web_snap.wav"], -3.0, 0.08],         # the spore web snapped by a dash, a swing or a wall
 	"wisp_bolt": [[F + "enemy/wisp_bolt.wav"], -5.0, 0.08],
@@ -131,9 +144,29 @@ const SOUNDS := {
 	"wisp_grounded": [[F + "enemy/wisp_grounded.wav"], 1.0, 0.06],   # knocked out of the air by an air strike
 	"wisp_blink": [[F + "enemy/wisp_blink.wav"], -5.0, 0.04],      # folding away to blink
 	"wisp_glint": [[F + "enemy/wisp_glint.wav"], -10.0, 0.03],     # the glint where it will reappear
+	"ring_stop": [[F + "enemy/ring_stop.wav"], 0.0, 0.03],         # the Unbroken Wisp (make_wisp_boss_sfx.py): a ring struck still
+	"ring_start": [[F + "enemy/ring_start.wav"], -3.0, 0.03],      # one turning again
+	"ring_spent": [[F + "enemy/ring_spent.wav"], -3.0, 0.0],
+	"wisp_crash": [[F + "enemy/wisp_crash.wav"], 0.0, 0.0],
+	"wisp_rise": [[F + "enemy/wisp_rise.wav"], -2.0, 0.0],
 	"vine_lash": [[F + "enemy/vine_lash.wav"], -4.0, 0.06],
 	"vine_chomp": [[F + "enemy/vine_chomp.wav"], 0.0, 0.05],      # Vine Lasher's trap biting into the floor (make_enemy_sfx.py)
+	# the Sand Sentry (make_enemy_sfx.py): its eye spitting the bolt, the arc let go, stone and throat when hurt, its death
+	"sentry_spit": [[F + "enemy/sentry_spit.wav"], -4.0, 0.06],
+	"sentry_gaze": [[F + "enemy/sentry_gaze.wav"], -3.0, 0.04],
+	"sentry_hurt": [[F + "enemy/sentry_hurt_0.wav", F + "enemy/sentry_hurt_1.wav", F + "enemy/sentry_hurt_2.wav"], -7.0, 0.06],
+	"sentry_death": [[F + "enemy/sentry_death.wav"], -3.0, 0.04],
+	# the Unblinking Sentry, the sandstone boss (make_sentry_boss_sfx.py): its eyes called, straining, shut, open again
+	"eye_call_high": [[F + "enemy/eye_call_high.wav"], -2.0, 0.0],
+	"eye_call_mid": [[F + "enemy/eye_call_mid.wav"], -2.0, 0.0],
+	"eye_call_low": [[F + "enemy/eye_call_low.wav"], -1.0, 0.0],
+	"eye_strain": [[F + "enemy/eye_strain.wav"], -4.0, 0.03],
+	"eye_shut": [[F + "enemy/eye_shut.wav"], -1.0, 0.02],
+	"eye_open": [[F + "enemy/eye_open.wav"], -3.0, 0.04],
+	"sentry_gust": [[F + "enemy/sentry_gust.wav"], 1.0, 0.0],
+	"sentry_blinded": [[F + "enemy/sentry_blinded.wav"], 0.0, 0.0],
 	"opal_pillar": [[F + "enemy/opal_pillar.wav"], -2.0, 0.06],    # Opalbuster's thrown crystal growing into a pillar (make_enemy_sfx.py)
+	"wall_ring": [[F + "enemy/wall_ring.wav"], -3.0, 0.0],        # one of the Opalbuster boss's walls ringing before its beam (make_opal_boss_sfx.py)
 	"opal_crash": [[F + "enemy/opal_crash.wav"], 0.0, 0.05],      # the Wrecker charge slamming into a wall or pillar
 	# the Opalbuster's body and voice (make_opal_sfx.py; Drayton, Dec 21 2026: the old sounds made it cartoonish)
 	"opal_hurt": [[F + "enemy/opal_hurt_0.wav", F + "enemy/opal_hurt_1.wav", F + "enemy/opal_hurt_2.wav"], -6.0, 0.06],
@@ -145,13 +178,54 @@ const SOUNDS := {
 	# Levels A-weighted: hit_stone is ~15 dB under hit_flesh, which is why plate hits felt weak (Drayton, Dec 21 2026)
 	"geo_plate_hit": [[F + "enemy/geo_plate_hit.wav"], 8.0, 0.06],
 	"geo_stone_fall": [[F + "enemy/geo_stone_fall.wav"], 2.0, 0.1],
-	"toad_leap": [[F + "enemy/toad_leap.wav"], -5.0, 0.08],
-	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -4.0, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
-	"toad_croak": [[F + "enemy/toad_croak.wav"], -4.0, 0.05],       # Toad hop wind-up
+	"toad_leap": [[F + "enemy/toad_leap.wav"], -9.0, 0.08],
+	"toad_slurp": [[F + "enemy/toad_slurp.wav"], -5.5, 0.05],       # Toad tongue wind-up (make_enemy_sfx.py)
+	"toad_croak": [[F + "enemy/toad_croak.wav"], -5.0, 0.05],       # Toad hop wind-up
 	"toad_tongue": [[F + "enemy/toad_tongue.wav"], -3.0, 0.05],      # the tongue firing
-	"toad_spring": [[F + "enemy/toad_spring.wav"], -3.0, 0.05],      # the first hop leaving the ground
+	"toad_spring": [[F + "enemy/toad_spring.wav"], -7.0, 0.05],      # the first hop leaving the ground
 	"toad_swish": [[F + "enemy/toad_swish.wav"], -5.0, 0.05],       # Toad swipe wind-up
+	"mossback_dart": [[F + "enemy/mossback_dart.wav"], -1.0, 0.03],      # the Gulping Mossback's tongue firing straight (make_toad_boss_sfx.py)
+	"mossback_tug": [[F + "enemy/mossback_tug.wav"], -3.0, 0.08],      # you strain at its tongue
+	"mossback_caught": [[F + "enemy/mossback_caught.wav"], -3.0, 0.03],
+	"mossback_ripe": [[F + "enemy/mossback_ripe.wav"], -4.0, 0.03],      # the real pull, Exposed: swing
+	"mossback_smash": [[F + "enemy/mossback_smash.wav"], 1.0, 0.03],      # its jaws smashed open
+	"mossback_chomp": [[F + "enemy/mossback_chomp.wav"], 0.0, 0.03],
+	"mossback_spit": [[F + "enemy/mossback_spit.wav"], -1.0, 0.03],
+	"mossback_lash": [[F + "enemy/mossback_lash.wav"], -1.0, 0.03],      # its tongue whipping across
+	"mossback_fling": [[F + "enemy/mossback_fling.wav"], -2.0, 0.03],
+	"mossback_land": [[F + "enemy/mossback_land.wav"], -2.0, 0.03],
+	"mossback_death": [[F + "enemy/mossback_death.wav"], 0.0, 0.03],
+	"mossback_hurt": [[F + "enemy/mossback_hurt_0.wav", F + "enemy/mossback_hurt_1.wav"], -8.0, 0.08],
+	"elder_swing": [[F + "enemy/elder_swing.wav"], -1.0, 0.03],      # the Elder Burrower's neck going by
+	"elder_hauled": [[F + "enemy/elder_hauled.wav"], -3.0, 0.03],      # a counter wrenching it out of the sand
+	"elder_beach": [[F + "enemy/elder_beach.wav"], 0.0, 0.03],      # dragged right out
+	"elder_dive": [[F + "enemy/elder_dive.wav"], -3.0, 0.03],      # back into the floor
+	"elder_rumble": [[F + "enemy/elder_rumble.wav"], -1.0, 0.03],      # the ground swelling before a leap, and before the plain Burrower erupts
+	"elder_leap": [[F + "enemy/elder_leap.wav"], -1.0, 0.03],      # the leap
+	"elder_death": [[F + "enemy/elder_death.wav"], 0.0, 0.03],
+	# the Thorn Hydra, a Grotto boss (make_hydra_sfx.py; its wind-up cues and the taut neck's hum are played by AbHydra and HydraBoss)
+	"hydra_stick": [[F + "enemy/hydra_stick.wav"], -1.0, 0.06],
+	"hydra_cut": [[F + "enemy/hydra_cut.wav"], 0.0, 0.03],
+	"hydra_grow": [[F + "enemy/hydra_grow.wav"], -3.0, 0.04],
+	"hydra_bloom": [[F + "enemy/hydra_bloom.wav"], 0.0, 0.0],
+	"hydra_shut": [[F + "enemy/hydra_shut.wav"], -2.0, 0.0],
+	"hydra_part": [[F + "enemy/hydra_part.wav"], -4.0, 0.05],
+	"hydra_roar": [[F + "enemy/hydra_roar.wav"], 0.0, 0.0],
+	"hydra_hedge": [[F + "enemy/hydra_hedge.wav"], -1.0, 0.0],
+	"hydra_snap": [[F + "enemy/hydra_snap.wav"], 0.0, 0.0],
+	"hydra_death": [[F + "enemy/hydra_death.wav"], 0.0, 0.02],
 	"scarab_buzz": [[F + "enemy/scarab_buzz.wav"], -6.0, 0.05],       # dive wind-up (tools/audio/make_enemy_sfx.py)
+	"scarab_ram": [[F + "enemy/scarab_ram.wav"], -6.0, 0.06],         # the dive leaving
+	"scarab_crash": [[F + "enemy/scarab_crash.wav"], -6.0, 0.08],     # ploughing to a stop after it
+	"scarab_hurt": [[F + "enemy/scarab_hurt_0.wav", F + "enemy/scarab_hurt_1.wav", F + "enemy/scarab_hurt_2.wav"], -9.0, 0.08],
+	"sunroller_pass": [[F + "enemy/sunroller_pass.wav"], -4.0, 0.05],     # the Scarab Queen going by (AbSunPass)
+	"sunroller_thud": [[F + "enemy/sunroller_thud.wav"], -4.0, 0.05],     # landing, and falling on its back
+	"sunroller_bat": [[F + "enemy/sunroller_bat.wav"], -5.0, 0.03],       # the shovel into the ball (AbSunBall)
+	"sunball_hit": [[F + "enemy/sunball_hit.wav"], -5.0, 0.02],           # your weapon into it
+	"sunball_burst": [[F + "enemy/sunball_burst.wav"], -3.0, 0.05],
+	"sunroller_hurt": [[F + "enemy/sunroller_hurt_0.wav", F + "enemy/sunroller_hurt_1.wav"], -8.0, 0.08],
+	"sunroller_death": [[F + "enemy/sunroller_death.wav"], -3.0, 0.03],
+	"scarab_death": [[F + "enemy/scarab_death.wav"], -4.0, 0.06],
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
 	"sand_wave_slam": [[F + "enemy/sand_wave_slam.wav"], -4.0, 0.05],  # Burrower's head into the sand, the wave rolling off
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
@@ -169,13 +243,18 @@ const SOUNDS := {
 	"chest_clear_bronze": [[F + "world/chest_clear_bronze.wav"], -2.0, 0.0],
 	"chest_clear_silver": [[F + "world/chest_clear_silver.wav"], -2.0, 0.0],
 	"chest_clear_gold": [[F + "world/chest_clear_gold.wav"], -2.0, 0.0],
+	"gate_open": [[F + "world/gate_open.wav"], -2.0, 0.0],      # the boss pit's portcullises rising (make_enemy_sfx.py)
+	"gate_shut": [[F + "world/gate_shut.wav"], -2.0, 0.0],      # ... and slamming down for the boss fight
 	"mirror_awaken": [[F + "world/mirror_awaken.wav"], -2.0, 0.0],
 	"mirror_slumber": [[F + "world/mirror_slumber.wav"], -5.0, 0.0],
 	"mirror_enter": [[F + "world/mirror_enter.wav"], -2.0, 0.0],
 	"breakable_smash": [[F + "world/breakable_smash.wav"], -3.0, 0.08],
 	"crumble_block": [[F + "world/crumble_block.wav"], -3.0, 0.06],
+	"merchant_open": [[F + "world/merchant_open.wav"], -4.0, 0.03],      # the cloak thrown open, and shut (make_merchant_sfx.py)
+	"merchant_close": [[F + "world/merchant_close.wav"], -7.0, 0.03],
 	"merchant_buy": [[F + "world/merchant_buy.wav"], -4.0, 0.03],
 	"merchant_reroll": [[F + "world/merchant_reroll.wav"], -4.0, 0.03],
+	"workbench_make": [[F + "world/workbench_make.wav"], -4.0, 0.03],            # (make_workbench_sfx.py)
 	# --- UI ---
 	"ui_select": [[F + "ui/select.wav"], -8.0, 0.03],
 	"ui_back": [[F + "ui/back.wav"], -8.0, 0.03],
@@ -183,6 +262,12 @@ const SOUNDS := {
 	"inventory_open": [[F + "ui/inventory_open.wav"], -7.0, 0.03],
 	"map_open": [[F + "ui/map_open.wav"], -7.0, 0.03],
 	"skill_unlock": [[F + "ui/skill_unlock.wav"], -4.0, 0.0],
+	"skill_node": [[F + "ui/skill_node.wav"], -9.0, 0.0],            # a path lighting up (make_skill_sfx.py)
+	"skill_notable": [[F + "ui/skill_notable.wav"], -2.5, 0.0],
+	"skill_key": [[F + "ui/skill_key.wav"], -1.0, 0.0],
+	"skill_wild": [[F + "ui/skill_wild.wav"], -2.0, 0.0],
+	"skill_fusion": [[F + "ui/skill_fusion.wav"], -1.0, 0.0],
+	"skill_undo": [[F + "ui/skill_undo.wav"], -7.0, 0.0],
 }
 
 ## LevelTheme id -> ambience loop. Anything else gets the generic dungeon drone.
@@ -332,7 +417,8 @@ func _duck(sname: String) -> float:
 ## An enemy's body sounds (footfalls, growls): not cues, so no music dip, and dropped rather than heard
 ## everywhere when every 3D player is busy.
 const AMBIENT := ["opal_step", "opal_knuckle", "opal_growl"]
-const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death"]
+const NOT_CUES := ["enemy_hurt", "enemy_death", "opal_hurt", "opal_death", "scarab_crash", "scarab_hurt", "scarab_death",
+		"sentry_hurt", "sentry_death", "sunroller_thud", "sunroller_hurt", "sunroller_death", "sunball_hit", "sunball_burst"]
 
 
 ## An enemy's own sound (from audio/sfx/enemy/), not the sound of hurting or killing one.

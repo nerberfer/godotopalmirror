@@ -60,7 +60,8 @@ static func blink_target(p: Player, eye: Vector3, dir: Vector3) -> Vector3:
 
 
 ## Cast `kind` from the player. Returns false if it fizzled (nothing to hit).
-static func cast(p: Player, kind: String, mult: float) -> bool:
+## `again`: Twin Cast's second shot, on the same string and multiplier as the first (what cast left in p.melee.last_cast).
+static func cast(p: Player, kind: String, mult: float, again: bool = false) -> bool:
 	var st: Dictionary = Game.stats
 	var power: float = float(st.spell_power) * mult
 	var base: float = float(st.spell_base) * power   # the staff's own damage, never the weapon's (ItemDB.STATUS_BASE)
@@ -79,7 +80,8 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 		blink_to = blink_target(p, eye, dir)
 		if blink_to == Vector3.INF:
 			return false
-	var combo := p.melee.spell_cast(kind)
+	var combo: Dictionary = p.melee.last_cast if again else p.melee.spell_cast(kind)
+	p.melee.last_cast = combo
 	var string_id: int = combo.string
 	var beat: float = combo.mult
 	match kind:
@@ -165,6 +167,8 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 			p.global_position = blink_to
 			p.health_component.grant_invuln(0.25)
 			FX.burst(p.get_parent(), blink_to, col, 14, 3.0)
+			if Game.perk("blink_edge"):
+				p.skill_fx.blink_cut(start, blink_to, base * 0.7, string_id, beat)
 		"ward":
 			p.ward_hp = float(st.max_health) * 0.3 * power
 			p.ward_max = p.ward_hp
@@ -176,6 +180,17 @@ static func cast(p: Player, kind: String, mult: float) -> bool:
 	return true
 
 
+## Arcane Weave: a free Arcane Bolt where you're looking, at `share` of its power, on the string's multiplier.
+static func weave(p: Player, share: float, string_id: int, beat: float) -> void:
+	var dir: Vector3 = -p.camera.global_transform.basis.z
+	var dmg: float = float(Game.stats.spell_base) * float(Game.stats.spell_power) * 0.7 * share
+	var b := PlayerBolt.fire(p.get_parent(), p.camera.global_position + dir * 0.6, dir * SHARD_SPEED, dmg, "arcane",
+			ItemDB.spell_info("arcane").color, 0.12)
+	b.spell_string = string_id
+	b.beat = beat
+	b.caster = p
+
+
 ## A bolt landed. Splash for Firebolt; on-hit effects for everything.
 static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 	var p := b.caster
@@ -184,6 +199,10 @@ static func bolt_hit(b: PlayerBolt, target: Enemy) -> void:
 		return
 	if target != null and not target.is_dead:
 		_hurt(p, target, b.damage, b.crit, b.kind, b.spell_string, b.beat)
+		if target.is_dead and b.kind == "arcane" and Game.perk("echo_bolt"):
+			# (deferred: not from inside the physics callback, and the bolt is gone by then)
+			p.skill_fx.echo_bolt.call_deferred({"velocity": b.velocity, "damage": b.damage, "kind": b.kind, "color": b.color,
+					"string": b.spell_string, "beat": b.beat}, target.center())
 	smash_near(b.get_tree(), b.global_position, b.splash)
 	if b.splash > 0.0:
 		for node in b.get_tree().get_nodes_in_group("Enemy"):
@@ -225,24 +244,28 @@ static func smash_near(tree: SceneTree, at: Vector3, radius: float) -> void:
 
 static func _hurt(p: Player, e: Enemy, dmg: float, crit: bool, kind: String, string_id: int, beat: float) -> void:
 	var st: Dictionary = Game.stats
-	var mult := beat if p.alive else 1.0
+	var mult := (beat if p.alive else 1.0) * p.skill_fx.hit_mult(e)
 	var atk := Attack.new(dmg * mult, p, 3.0)
 	atk.beat = mult
 	atk.crit = crit
 	e.set_meta("spell_hit", true)
 	var hp_before := e.health_component.health
+	e.hit_with.emit(p.melee.spell_move)
 	e.take_hit(atk)
+	p.skill_fx.overkill(e, atk.damage - hp_before)
 	p.melee.spell_landed(string_id, hp_before - e.health_component.health)
+	p.skill_fx.on_hit(e, dmg * mult)
 	match kind:
 		"firebolt": e.apply_burn(dmg * 0.3, 3.0)
 		"frost": e.apply_chill(0.4, 2.0)
-	match st.mgem:
-		"ruby": e.apply_burn(dmg * 0.4, 3.0)
-		"sapphire": e.apply_chill(0.4, 2.5)
-		"topaz": e.apply_charge()
-		"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
-		"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
-		"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
+	for g: String in st.mgems:
+		match g:
+			"ruby": e.apply_burn(dmg * 0.4, 3.0)
+			"sapphire": e.apply_chill(0.4, 2.5)
+			"topaz": e.apply_charge()
+			"malachite": e.apply_poison(2, ItemDB.STATUS_BASE.poison * float(st.ogem_power))
+			"emerald": e.apply_siphon(ItemDB.STATUS_BASE.siphon * float(st.ogem_power))
+			"amethyst": e.expose(ItemDB.STAFF_EXPOSE)
 	if is_instance_valid(e):
 		e.remove_meta("spell_hit")
 
@@ -298,14 +321,15 @@ static func _ward_shell(p: Player, col: Color) -> void:
 	tw.chain().tween_callback(m.queue_free)
 
 
-static func _beam(parent: Node, a: Vector3, b: Vector3, col: Color) -> void:
+static func _beam(parent: Node, a: Vector3, b: Vector3, col: Color, thick: float = 1.0, plain: bool = false) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.06, 1.0)
+	bm.size = Vector3(0.06 * thick, 0.06 * thick, 1.0)
 	mi.mesh = bm
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col.lightened(0.5)
+	mat.albedo_color = col if plain else col.lightened(0.5)          # `plain`: the colour itself, see-through if it is
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if plain and col.a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)

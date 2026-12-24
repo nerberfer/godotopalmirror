@@ -11,7 +11,9 @@ the armoured hands of medieval melee games: chunky, readable shapes with plates,
 Hand space: the grip runs along +Y through the origin (thumb end), knuckles forward (+Z), back of the hand +X,
 wrist and forearm back toward -Z (and a little down). As built that is a left hand; mirror=True gives the right.
 
-Run: python3 hands_rig.py OUT_DIR   (writes hand_<class>_r.glb and hand_<class>_l.glb)"""
+Run: python3 hands_rig.py OUT_DIR   (writes hand_<class>_r.glb and hand_<class>_l.glb)
+     python3 hands_rig.py climb     (only hand_guardian_climb.glb and hand_arcanist_climb.glb: the open left hand laid
+                                     over a ledge when you mantle; the Grappler's own glove opens and closes)"""
 import math
 import os
 import sys
@@ -158,13 +160,31 @@ def _bone(m, mat, a, b, ra, rb, knuckle=1.1, sides=7):
            [ra * 0.8, ra * knuckle, (ra + rb) / 2, rb, rb * 0.55], sides=sides)
 
 
+POSE = 'fist'        # or 'ledge': the hand laid flat over an edge, fingers a little spread and hooked down (-X)
+# ... per finger: bends at its three joints (deg, from straight ahead), how far it fans toward the thumb (deg)
+LEDGE = (((8, 30, 24), 7.0), ((5, 32, 26), 1.5), ((8, 32, 26), -4.0), ((12, 30, 24), -10.0))
+
+
+def _ledge_chain(k):
+    """Finger k's joints laid out ahead of the knuckles (+Z), bending down over the ledge."""
+    y, _wy, lens, a0, r0, _R, _dy = FINGERS[k]
+    a0 = math.radians(a0)
+    pts = [np.array([RG + 0.013, y, r0 * math.sin(a0) + 0.004])]
+    bends, fan = LEDGE[k]
+    a, f = 0.0, math.radians(fan)
+    for L, b in zip(lens, bends):
+        a += math.radians(b)
+        pts.append(pts[-1] + L * np.array([-math.sin(a), math.cos(a) * math.sin(f), math.cos(a) * math.cos(f)]))
+    return pts
+
+
 def _fingers(m, seg_mats, scale=(1.0, 1.0, 1.0), rounded=None):
     """Four fingers curled round the grip, each with its own length, thickness, knuckle position and curl (the
     middle finger longest and its knuckle proudest, the little finger short, set back and curled tighter).
     seg_mats: materials for (proximal, middle, distal); scale thickens each segment (plates over a glove).
     Returns each finger's joints [(mcp, pip, dip, tip, thickness)]."""
     out = []
-    for y, wy, (lp, lm, ld), a0, r0, R, dy in FINGERS:
+    for i, (y, wy, (lp, lm, ld), a0, r0, R, dy) in enumerate(FINGERS):
         a0 = math.radians(a0)
         mcp = np.array([r0 * math.cos(a0), y, r0 * math.sin(a0)])
         pts = [mcp]
@@ -172,6 +192,8 @@ def _fingers(m, seg_mats, scale=(1.0, 1.0, 1.0), rounded=None):
             rr = R - 0.003 * (k == 2)
             ang = min(_wrap(pts[-1], L, rr), math.radians(300))
             pts.append(np.array([rr * math.cos(ang), y + dy * (k + 1), rr * math.sin(ang)]))
+        if POSE == 'ledge':
+            pts = _ledge_chain(i)
         r = wy / 2
         _bone(m, seg_mats[0], pts[0], pts[1], r * scale[0], r * 0.94 * scale[0], knuckle=1.18)
         _bone(m, seg_mats[1], pts[1], pts[2], r * 0.94 * scale[1], r * 0.86 * scale[1])
@@ -186,6 +208,9 @@ def _thumb(m, mats, s=1.0, rounded=None, pad_mat=None):
         m.ellipsoid(pad_mat, 0.017 * s, 0.022 * s, 0.02 * s, segs=8, rings=5, m=T(RG + 0.012, 0.02, -0.03))
     th = [np.array(p) for p in ((RG + 0.016, 0.03, -0.04), (0.012, 0.05, -0.046), (-0.016, 0.053, -0.036),
                                 (-0.037, 0.047, -0.013))]
+    if POSE == 'ledge':                        # out to the side, along the edge
+        th = [np.array(p) for p in ((RG + 0.008, 0.03, -0.034), (RG - 0.002, 0.058, -0.012), (RG - 0.012, 0.074, 0.018),
+                                    (RG - 0.024, 0.081, 0.043))]
     _bone(m, mats[0], th[0], th[1], 0.0135 * s, 0.0125 * s, knuckle=1.05)
     _bone(m, mats[0], th[1], th[2], 0.0125 * s, 0.011 * s, knuckle=1.12)
     _bone(m, mats[1], th[2], th[3], 0.011 * s, 0.0078 * s, knuckle=1.08)
@@ -738,7 +763,19 @@ def hand(cls, mirror=False):
     return root
 
 
+def climb_hands():
+    """The left hand each class lays over a ledge (Player's mantle, Offhand3D.pose_climb)."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'models', 'hands')
+    import hands_rig as H                                # (arcanist_rig builds with that copy of this module)
+    H.POSE = 'ledge'
+    for c in ('guardian', 'arcanist'):
+        write_glb(os.path.join(here, f'hand_{c}_climb.glb'), H.hand(c, False), [], smooth_tex=True)
+        print(c, 'climb')
+
+
 def main():
+    if sys.argv[1:] == ['climb']:
+        return climb_hands()
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'models', 'hands')
     os.makedirs(out, exist_ok=True)
     for c in CLASSES:

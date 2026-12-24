@@ -13,8 +13,8 @@ class_name ReadableLabel
 var text := "":
 	set(v):
 		text = v
-		if _label:
-			_label.text = v
+		if _label is Label:
+			(_label as Label).text = v
 			_label.reset_size()
 var color := Color.WHITE
 var alpha := 1.0                 # tween-able fade
@@ -25,24 +25,35 @@ var full_size_at := 4.0          # distance (m) at which it's drawn at font_size
 var max_scale := 1.25            # cap when very close
 var occlude := true
 
-var _label: Label
+var _label: Control
 
 
 func _ready() -> void:
 	var layer := get_tree().get_first_node_in_group("WorldTextLayer") as Control
 	if layer == null:
 		return
-	_label = Label.new()
-	_label.text = text
-	_label.add_theme_font_override("font", Game.ui_font)
-	_label.add_theme_font_size_override("font_size", Game.font_px(font_size))
-	_label.add_theme_constant_override("outline_size", 2)
-	_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03, 1.0))
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label = _make()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
 	layer.add_child(_label)
 	_label.reset_size()
+
+
+## The control it draws: one label (EnemyTag makes a row of icons and labels).
+func _make() -> Control:
+	var l := Label.new()
+	l.text = text
+	_style(l)
+	return l
+
+
+func _style(l: Label) -> void:
+	l.add_theme_font_override("font", Game.ui_font)
+	l.add_theme_font_size_override("font_size", Game.font_px(font_size))
+	l.add_theme_constant_override("outline_size", 2)
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03, 1.0))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _exit_tree() -> void:

@@ -555,7 +555,7 @@ func _run_state() -> Dictionary:
 		s["mode"] = "sandbox" if g.get("sandbox") else "run"
 		for key in ["floor_num", "floor_seed", "floor_theme", "player_class", "level", "health", "potions", "coins", "kills"]:
 			s[key] = g.get(key)
-		s["abilities"] = (g.get("abilities") as Dictionary).keys() if g.get("abilities") is Dictionary else []
+		s["skills"] = (g.get("perks") as Dictionary).keys() if g.get("perks") is Dictionary else []
 		s["boons"] = g.get("boons")
 		var eq := {}
 		var equipped = g.get("equipped")

@@ -17,13 +17,7 @@ const CINDER_REACH := 1.4
 var p: Player
 var blood := 0.0
 var _blood_idle := 0.0
-var _trail := ""
-var _trail_left := 0.0
-var _trail_t := 0.0
-var _trail_max_t := 0.0
-var _trail_life := 3.0
-var _trail_from := Vector3.ZERO
-var _trail_power := 1.0
+var _trails: Array = []          # being laid: {"kind", "left", "t", "max_t", "life", "from", "power", "sliding"}
 var _cinder := {}                # enemy id -> cooldown left
 var _was_sliding := false
 
@@ -35,7 +29,7 @@ func _init(owner: Player) -> void:
 # ---------------- blood shield ----------------
 
 func blood_cap() -> float:
-	return float(Game.stats.max_health) * (BLOOD_CAP + float(Game.stats.get("blood_cap", 0.0)))
+	return float(Game.stats.max_health) * ((1.0 if Game.perk("blood_pact") else BLOOD_CAP) + float(Game.stats.get("blood_cap", 0.0)))
 
 func add_blood(n: float) -> void:
 	if n <= 0.0:
@@ -44,8 +38,12 @@ func add_blood(n: float) -> void:
 	blood = minf(blood + n, blood_cap())
 	_blood_idle = 0.0
 	if blood > was + 0.5 and was <= 0.0:
-		FX.burst(p.get_parent(), p.global_position + Vector3.UP, Color(0.9, 0.2, 0.3), 10, 2.0)
+		_spark(Color(0.9, 0.2, 0.3), 10)
 	_hud()
+
+## Small and out in front of your hands: at your own eyes the sparks drew red wedges over the whole screen.
+func _spark(col: Color, n: int) -> void:
+	FX.burst(p.get_parent(), p.global_position + p.fwd_point(1.1) + Vector3.DOWN * 0.25, col, n, 1.6, 0.05)
 
 ## Soaks what it can of an incoming hit; returns what gets through. Like Ward, a soaked hit isn't
 ## health lost, so the opal chest stays (Drayton).
@@ -54,8 +52,10 @@ func soak(dmg: float) -> float:
 		return dmg
 	var s := minf(blood, dmg)
 	blood -= s
-	FX.burst(p.get_parent(), p.global_position + Vector3.UP, Color(0.85, 0.15, 0.25), 8, 2.0)
+	_spark(Color(0.85, 0.15, 0.25), 8)
 	_hud()
+	if blood <= 0.0 and Game.perk("bursting_heart"):
+		p.skill_fx.bursting_heart()
 	return dmg - s
 
 ## Crimson Edge: up to +30% while the shield is up, by how full it is.
@@ -70,32 +70,29 @@ func _hud() -> void:
 
 # ---------------- trails ----------------
 
-## Start laying a GroundZone strip behind you: up to `length` m within `max_t` s.
-func start_trail(kind: String, length: float, life: float, max_t: float, power: float = 1.0) -> void:
-	_trail = kind
-	_trail_left = length
-	_trail_t = 0.0
-	_trail_max_t = max_t
-	_trail_life = life
-	_trail_from = p.global_position
-	_trail_power = power
+## Start laying a GroundZone strip behind you: up to `length` m within `max_t` s; `sliding`: it ends with
+## the slide. Different kinds can be laid at once (Ash Walker with Toxic Wake); the same kind starts over.
+func start_trail(kind: String, length: float, life: float, max_t: float, power: float = 1.0, sliding: bool = false) -> void:
+	_trails = _trails.filter(func(t): return t.kind != kind)
+	_trails.append({"kind": kind, "left": length, "t": 0.0, "max_t": max_t, "life": life, "from": p.global_position,
+			"power": power, "sliding": sliding})
 
 func _trail_tick(delta: float) -> void:
-	if _trail == "":
-		return
-	_trail_t += delta
-	var pos := p.global_position
-	var flat := Vector2(pos.x - _trail_from.x, pos.z - _trail_from.z)
-	var ending := _trail_t >= _trail_max_t or (_trail == "toxic" and not p._sliding)
-	if flat.length() >= 1.0 or (ending and flat.length() > 0.2):
-		var d := minf(flat.length(), _trail_left)
-		var to := _trail_from + Vector3(flat.x, 0.0, flat.y).normalized() * d
-		to.y = pos.y
-		GroundZone.spawn(p.get_parent(), _trail, _trail_from, to, _trail_life, 1.6 if _trail == "frost" else 1.4, _trail_power)
-		_trail_left -= d
-		_trail_from = pos
-	if ending or _trail_left <= 0.05:
-		_trail = ""
+	for t: Dictionary in _trails.duplicate():
+		t.t += delta
+		var pos := p.global_position
+		var from: Vector3 = t.from
+		var flat := Vector2(pos.x - from.x, pos.z - from.z)
+		var ending: bool = t.t >= t.max_t or (t.sliding and not p._sliding)
+		if flat.length() >= 1.0 or (ending and flat.length() > 0.2):
+			var d := minf(flat.length(), t.left)
+			var to := from + Vector3(flat.x, 0.0, flat.y).normalized() * d
+			to.y = pos.y
+			GroundZone.spawn(p.get_parent(), t.kind, from, to, t.life, 1.6 if t.kind == "frost" else 1.4, t.power)
+			t.left -= d
+			t.from = pos
+		if ending or t.left <= 0.05:
+			_trails.erase(t)
 
 
 # ---------------- every frame ----------------
@@ -104,12 +101,12 @@ func tick(delta: float) -> void:
 	if blood > 0.0:
 		_blood_idle += delta
 		if _blood_idle > BLOOD_IDLE:
-			blood = maxf(blood - BLOOD_FADE * float(Game.stats.max_health) * delta, 0.0)
+			blood = maxf(blood - BLOOD_FADE * (0.5 if Game.perk("clotting") else 1.0) * float(Game.stats.max_health) * delta, 0.0)
 			_hud()
 	_trail_tick(delta)
 	var sliding: bool = p._sliding
 	if sliding and not _was_sliding and Game.has_prop("toxic_wake"):
-		start_trail("toxic", 4.0, 3.0, 2.0)
+		start_trail("toxic", 4.0, 3.0, 2.0, 1.0, true)
 	_was_sliding = sliding
 	for k in _cinder.keys():
 		_cinder[k] = float(_cinder[k]) - delta
@@ -137,8 +134,7 @@ func _cinder_step() -> void:
 		if not p.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			continue
 		_cinder[e.get_instance_id()] = CINDER_CD
-		e.status.burn_dps *= CINDER_MULT
-		e.status.burn_t = maxf(e.status.burn_t, CINDER_TIME)
+		e.status.fan_burn(CINDER_MULT, CINDER_TIME)
 		FX.burst(p.get_parent(), e.center(), Color(1.0, 0.55, 0.2), 14, 3.5, 0.12, 2.0, 0.5)
 		Sfx.play_at("hit_flesh", e.center(), -8.0, 0.7)
 

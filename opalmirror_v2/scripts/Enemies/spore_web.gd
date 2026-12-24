@@ -24,6 +24,9 @@ class_name SporeWeb
 ## Groups: "EnemyShot" (eta: a move mid-string waits for it), "Strikeable" (a swing snaps it),
 ## "SporeWeb" (AbSporeWeb counts them).
 
+## A dash went through it (the Sporemother: its spores stick to your weapon, PufferBoss).
+signal cut_through(at: Vector3)
+
 const SPEED := 7.4               # m/s: a bit faster than your run (6.2)
 const TURN := 2.5                # rad/s it can turn toward you
 const LAUNCH_TIME := 0.35        # s after the kick, opening out to full size before it hunts
@@ -37,8 +40,8 @@ const KICK_AT := 2.4             # the tentacles' kick sends it
 const HOLD_SPREAD := 0.6         # the net's size while it is spun (x its full size)
 const HOLD_UP := 0.42            # m: its middle above the puffer's origin, and ahead of it
 const HOLD_AHEAD := 1.3
-const MOUTH_UP := 0.88           # m: the mouth above the puffer's origin
-const SPINNERS := [["T0_4", "T0_5"], ["T1_4", "T1_5"]]   # the front tentacles' last two joints
+const MOUTH_UP := 0.88           # m: the mouth above the puffer's origin, when the model has no Mouth bone
+const SPINNERS := [["T0_8", "T0_9"], ["T1_8", "T1_9"]]   # the front tentacles' last two joints
 const LIFE := 7.0                # s hunting before it sags and falls apart
 const CHEST_DROP := 0.55         # m under the eye it aims its middle at
 const BALL_R := 0.2
@@ -61,12 +64,15 @@ var _done := false
 var _player: Player
 var _web: MeshInstance3D
 var _web_mat: ShaderMaterial
+var _cracks: MeshInstance3D
+var _crack_mat: ShaderMaterial
 var _balls: Array[MeshInstance3D] = []
 var _light: OmniLight3D
 var _last_side := 0.0            # which side of the net the player was on last frame
 var _corners: Array[Vector3] = [] # the pods' places now, in the net's frame
 var _loose := 1.0
 var _spread := HOLD_SPREAD
+var _big := 1.0                  # a bigger puffer's web is spun as much bigger, and further off (the Sporemother)
 var _held := false               # being spun in front of the puffer (not yet kicked)
 var _spin_t := 0.0               # seconds into the attack (AbSporeWeb sets it)
 var _owner: Enemy
@@ -75,6 +81,7 @@ var _grow := 1.0
 var _paths: Array = []           # [order from, order to, a, b]: each thread in the order it is laid
 var _strands: Array[MeshInstance3D] = []
 var _skel: Skeleton3D
+var _mouth_bone := -1
 var _tip_bones: Array = []
 var _kick_flash := 0.0
 static var _shader: Shader
@@ -90,6 +97,10 @@ uniform float loose = 1.0;       // 1 = billowing and fluttering, 0 = drawn taut
 uniform float glow = 0.0;        // brightens as it closes in
 uniform float sheen = 0.0;       // a glint running across the strands once taut
 uniform float grow = 1.0;        // how much of the web is spun yet (each vertex's order is CUSTOM0.a)
+uniform vec2 you;                // where your chest will meet it, in its frame
+uniform float near = 0.0;        // the strands there strain and turn opal as the moment to dash comes (as DashVeil's curtains)
+uniform vec3 opal : source_color = vec3(0.62, 0.93, 1.0);
+varying vec2 off;
 varying vec3 rest;
 varying float ord;
 void vertex() {
@@ -100,6 +111,8 @@ void vertex() {
 	p.z += b * (0.15 + 0.85 * loose);
 	p.z += sin(TIME * 4.0 + rest.x * 1.6 + rest.y * 1.2) * 0.12 * (0.2 + loose) * b;
 	p.x += sin(TIME * 3.1 + rest.y * 2.0) * 0.06 * loose * b;
+	off = (p.xy - you) * vec2(1.0, 0.6);
+	p.z -= 0.35 * near * exp(-dot(off, off) / 0.4);         // (straining toward you)
 	VERTEX = p;
 }
 void fragment() {
@@ -113,8 +126,10 @@ void fragment() {
 	float glint = sheen * smoothstep(0.9, 1.0, sin(rest.x * 2.0 - rest.y * 1.4 + TIME * 9.0));
 	vec3 bright = mix(tint.rgb, vec3(0.85, 1.0, 0.6), 0.6);
 	vec3 c = mix(tint.rgb * 0.7, bright, clamp(core * 0.5 + glow * 0.4 + bead * 0.7 + glint + front, 0.0, 1.0));
+	float rim = clamp(1.5 * near * exp(-dot(off, off) / 0.45), 0.0, 1.0);
+	c = mix(c, opal, rim);
 	ALBEDO = c;
-	ALPHA = clamp((0.3 + 0.7 * core) * COLOR.a * (0.55 + 0.45 * glow) + bead * 0.45 + glint + front * 0.5, 0.0, 1.0);
+	ALPHA = clamp((0.3 + 0.7 * core) * COLOR.a * (0.55 + 0.45 * glow) + bead * 0.45 + glint + front * 0.5 + rim * (0.3 + core), 0.0, 1.0);
 }
 """
 
@@ -126,7 +141,11 @@ func hold(src: Enemy, dmg: float) -> void:
 	source_name = src.display_name + "'s web"
 	_player = get_tree().get_first_node_in_group("Player") as Player
 	_held = true
-	_spread = HOLD_SPREAD
+	if src.model and "model_scale" in src.model:
+		_big = maxf(float(src.model.model_scale), 1.0)
+	if src.boss:
+		remove_from_group("Strikeable")     # hers are too thick to cut: a swing at her while she spun it cost her the attack
+	_spread = HOLD_SPREAD * _big
 	_grow = 0.0
 	_fwd = _model_forward()
 	_build()
@@ -213,6 +232,12 @@ func _build() -> void:
 	_web.material_override = _web_mat
 	_web.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_web)
+	_cracks = MeshInstance3D.new()
+	_cracks.mesh = ImmediateMesh.new()
+	_cracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_crack_mat = DashVeil.make(COLOR.darkened(0.6), COLOR)
+	_crack_mat.set_shader_parameter("body", 0.0)
+	add_child(_cracks)
 	_light = OmniLight3D.new()
 	_light.light_color = COLOR
 	_light.light_energy = 0.6
@@ -412,7 +437,7 @@ func _model_forward() -> Vector3:
 ## While it is spun: in front of the puffer's face, turning with it.
 func _place_held() -> void:
 	_fwd = _model_forward()
-	global_position = _owner.global_position + Vector3.UP * HOLD_UP + _fwd * HOLD_AHEAD
+	global_position = _owner.global_position + Vector3.UP * HOLD_UP * _big + _fwd * HOLD_AHEAD * _big
 	_face(_fwd)
 
 
@@ -424,6 +449,7 @@ func _find_spinners() -> void:
 	if sks.is_empty():
 		return
 	_skel = sks[0]
+	_mouth_bone = _skel.find_bone("Mouth")
 	for pair in SPINNERS:
 		var a := _skel.find_bone(pair[0])
 		var b := _skel.find_bone(pair[1])
@@ -500,7 +526,7 @@ func _physics_process(delta: float) -> void:
 	if _t < LAUNCH_TIME:
 		# just kicked: straight out, opening out to full size
 		var k := _t / LAUNCH_TIME
-		_spread = lerpf(HOLD_SPREAD, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
+		_spread = lerpf(HOLD_SPREAD * _big, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
 		_face(velocity)
 	else:
 		_spread = 1.0
@@ -562,12 +588,27 @@ func _check_player() -> void:
 	var dashing: bool = p.health_component._dash_invuln > 0.0
 	var hp: float = p.health_component.health
 	if not Enemy.strike_player(p, damage, self, 2.0, ["dash"]) or dashing:
+		cut_through.emit(p.camera.global_position + velocity.normalized() * 0.8)
 		_snap(true)                   # dashed through: the counter is primed
 	else:
 		# caught (and not blocked or soaked): the net wraps you, held still then slowed (Player.ensnare)
 		if p.health_component.health < hp:
 			p.ensnare()
 		_burst()
+
+
+## The opal cracks every dash-through attack shows (DashVeil), across the net between its pods.
+func _draw_cracks(at: Vector3, e: float) -> void:
+	var m := _cracks.mesh as ImmediateMesh
+	m.clear_surfaces()
+	if e > DashVeil.CRACK_FROM:
+		return
+	DashVeil.follow(_crack_mat, at.x, e)
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _crack_mat)
+	for c in _corners:
+		m.surface_set_uv(Vector2(c.x, (c.y - at.y + 1.25) / DashVeil.TALL))      # (they spread from 1.25 m up: your chest)
+		m.surface_add_vertex(c)
+	m.surface_end()
 
 
 func _in_net(pt: Vector2) -> bool:
@@ -598,6 +639,11 @@ func _process(_delta: float) -> void:
 	_web_mat.set_shader_parameter("loose", _loose)       # billowing and fluttering until it draws taut
 	_web_mat.set_shader_parameter("glow", k)
 	_web_mat.set_shader_parameter("sheen", 0.6 + 0.4 * shimmer if close else 0.0)
+	if _player:
+		var at := to_local(_aim())
+		_web_mat.set_shader_parameter("you", Vector2(at.x, at.y))
+		_web_mat.set_shader_parameter("near", smoothstep(DashVeil.CRACK_FROM, DashVeil.CRACK_BY, e))
+		_draw_cracks(at, e)
 	if _held:
 		_process_held()
 	else:
@@ -633,6 +679,8 @@ func _process_held() -> void:
 	_web_mat.set_shader_parameter("glow", 0.25 + 0.5 * clampf((t - SPIN_TO) / (KICK_AT - SPIN_TO), 0.0, 1.0))
 	_web_mat.set_shader_parameter("sheen", 0.0)
 	var mouth := to_local(_owner.global_position + Vector3.UP * MOUTH_UP + _fwd * 0.05)
+	if _mouth_bone >= 0 and is_instance_valid(_skel):
+		mouth = to_local(_skel.global_transform * _skel.get_bone_global_pose(_mouth_bone).origin)
 	for i in 3:
 		var since: float = t - SPIT_AT[i]
 		var b := _balls[i]

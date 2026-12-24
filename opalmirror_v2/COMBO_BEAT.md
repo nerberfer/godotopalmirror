@@ -4,7 +4,7 @@ How the combat music works today, where everything lives, and what was tried. Wr
 for whoever picks this up next. The code's own header (`scripts/Audio/combo_groove.gd`) is the
 reference for details; this file is the map.
 
-It is still a trial. `Game.combo_groove` turns it off (F1, Style tab, "Combo beat"), and the old
+It is still a trial. `Game.combo_groove` turns it off (F1, Player tab, Music: "Ambience only"), and the old
 sounds come back: the floor's ambience loop and the climbing combo ticks.
 
 ## The idea
@@ -21,7 +21,7 @@ across a fight instead of per string (Drayton asked for this after looking at Do
 | Music players, ducking, enemy-cue dips | `scripts/Audio/sfx.gd` (`play_ambience`, `_start_fight`, `fight_levels`, `bed_lift`, `_duck`, `_cue_dip`) |
 | Where the combo calls in | `scripts/Player/melee_combo.gd`: `Sfx.groove.tick(...)` at each click cue, and `Sfx.groove.primed` / `alive` set every physics frame |
 | Enemy cue dip | `scripts/Enemies/abilities/enemy_ability.gd` (`play_cue`) |
-| Toggle | `Game.combo_groove`, button in `scripts/UI/sandbox_ui.gd` |
+| Toggle | `Game.combo_groove`, Music row in `scripts/UI/sandbox_ui.gd` |
 | Music bed and fight layers | `audio/music/dungeon_bed.ogg`, `fight_low.ogg`, `fight_high.ogg` |
 | Drum and instrument samples | `audio/sfx/combat/groove_*.wav` (`groove_crash` is unused) |
 | Generator for all of the above | `tools/audio/make_groove.py` |

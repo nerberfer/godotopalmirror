@@ -1,0 +1,144 @@
+extends Control
+## The end of a run (Drayton, Dec 22 2026): a death drains the world to blood red, the last mirror turns it gold. On
+## the left what happened, the run's numbers and the menu; on the right the symbol the run's skill path drew.
+## No class_name on purpose: the HUD preloads it.
+
+const MenuArt := preload("res://scripts/UI/menu_art.gd")
+const MenuList := preload("res://scripts/UI/menu_list.gd")
+const PathSymbol := preload("res://scripts/UI/path_symbol.gd")
+const RunLog := preload("res://scripts/Important/run_log.gd")
+const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+const DIED := {"saturation": 0.0, "tint": Color(0.95, 0.25, 0.21), "left": 0.9, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
+const WON := {"saturation": 0.25, "tint": Color(1.0, 0.78, 0.45), "left": 0.88, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
+const FADE := 0.7                 # s the world takes to turn; the words follow
+const DRAW_TIME := 2.4            # s the symbol takes to draw itself
+
+var list: MenuList
+var see_run: Button
+var values := {}                  # what the numbers read, by name ("Level", "Kills"...)
+var _back: ColorRect
+var _front: Control
+var _titles: Array[Label] = []
+var _sub: Label
+var _stats: GridContainer
+var _best: Label
+var _symbol: PathSymbol
+var _caption: Label
+var _tw: Tween
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	visible = false
+	_back = MenuArt.backdrop(DIED)
+	add_child(_back)
+	_front = Control.new()
+	_front.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_front.mouse_filter = MOUSE_FILTER_IGNORE
+	_back.add_child(_front)
+	for i in 2:
+		var t := MenuArt.title("", 34)
+		_front.add_child(t)
+		_titles.append(t)
+	_sub = MenuArt.label("", 10)
+	_front.add_child(_sub)
+	_stats = GridContainer.new()
+	_stats.columns = 4
+	_stats.add_theme_constant_override("h_separation", 8)
+	_stats.add_theme_constant_override("v_separation", 0)
+	_stats.mouse_filter = MOUSE_FILTER_IGNORE
+	_stats.position = Vector2(38, 98)
+	_front.add_child(_stats)
+	_best = MenuArt.label("", 8, MenuArt.C_DIM)
+	_best.position = Vector2(38, 146)
+	_front.add_child(_best)
+	list = MenuList.new()
+	list.position = Vector2(30, 176)
+	_front.add_child(list)
+
+	_symbol = PathSymbol.new()
+	_symbol.anchor_left = 1.0
+	_symbol.anchor_right = 1.0
+	_symbol.anchor_top = 0.5
+	_symbol.anchor_bottom = 0.5
+	_symbol.offset_left = -202.0
+	_symbol.offset_right = -26.0
+	_symbol.offset_top = -98.0
+	_symbol.offset_bottom = 78.0
+	_front.add_child(_symbol)
+	_caption = MenuArt.label("", 9, MenuArt.C_TEXT.darkened(0.08))
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.anchor_left = 1.0
+	_caption.anchor_right = 1.0
+	_caption.anchor_top = 0.5
+	_caption.anchor_bottom = 0.5
+	_caption.offset_left = -202.0
+	_caption.offset_right = -26.0
+	_caption.offset_top = 84.0
+	_front.add_child(_caption)
+
+
+func open(won: bool, killer: String = "") -> void:
+	var ramp: Array = MenuArt.GOLD if won else MenuArt.BLOOD
+	MenuArt.set_look(_back, WON if won else DIED)
+	var words := ["The Mirror", "Is Behind You"] if won else ["You Died", ""]
+	for i in 2:
+		var t := _titles[i]
+		t.text = words[i]
+		t.add_theme_font_size_override("font_size", Game.font_px(25 if won else 38))
+		t.position = Vector2(34 + i * 16, 8 + i * 28 if won else 12)
+		t.reset_size()
+		MenuArt.set_ramp(t.material, ramp)
+	if won:
+		_sub.text = "Run complete: all %d floors" % Game.floor_num
+	else:
+		_sub.text = ("Killed by %s" % killer) if killer != "" else "The mirror still waits below."
+	_sub.position = Vector2(38, 74)
+	_fill_stats()
+	_best.text = "Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level] if Game.best_floor > 0 and not won else ""
+	see_run.visible = not Game.sandbox
+	list.show_row(list.rows.find_custom(func(r): return r.button == see_run), not Game.sandbox)
+	var n := Game.skills.size()
+	_symbol.visible = n > 0
+	if n > 0:
+		_symbol.show_symbol(RunLog.symbol_of(Game.tree, Game.skills))
+	_caption.visible = n > 0
+	_caption.text = "The path you took  ·  %d skill%s" % [n, "" if n == 1 else "s"]
+	visible = true
+	list.start()
+	_animate(n > 0)
+
+
+func _fill_stats() -> void:
+	for c in _stats.get_children():
+		_stats.remove_child(c)
+		c.queue_free()
+	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
+			"Time": RunLogScreen.clock(Game.run_time), "Best combo": "%d damage" % roundi(Game.best_string) if Game.best_string > 0.0 else "none"}
+	for k: String in values:
+		_stats.add_child(MenuArt.label(k, 9, MenuArt.C_DIM))
+		var v := MenuArt.label(values[k], 9)
+		v.custom_minimum_size.x = 46
+		_stats.add_child(v)
+
+
+## The world turns first, then the words, then the symbol draws itself.
+func _animate(symbol: bool) -> void:
+	if _tw:
+		_tw.kill()
+	var m := _back.material as ShaderMaterial
+	m.set_shader_parameter("amount", 0.0)
+	_front.modulate.a = 0.0
+	_symbol.progress = 0.0
+	_tw = create_tween()
+	_tw.tween_method(func(v: float): m.set_shader_parameter("amount", v), 0.0, 1.0, FADE)
+	_tw.parallel().tween_property(_front, "modulate:a", 1.0, FADE * 0.6).set_delay(FADE * 0.4)
+	if symbol:
+		_tw.tween_property(_symbol, "progress", 1.0, DRAW_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Previews: everything in place at once.
+func finish() -> void:
+	if _tw:
+		_tw.custom_step(FADE + DRAW_TIME + 1.0)

@@ -3,7 +3,7 @@ class_name InventoryUI
 ## Tab: equipped gear (weapon parts, armour, boots), a 15-slot bag and a salvage bin.
 ##   Drag items anywhere: between bag slots, onto the matching gear slot, or into
 ##   the salvage bin. Left-click drags; right-click = quick-equip / take off; X = salvage.
-##   The Character column shows your build in tabs (Stats, Moves, Effects, Combo; Drayton, Dec 17 2026);
+##   The Character column shows your build in tabs (Stats, Skills, Effects, Moves, Combo; Drayton, Dec 23 2026);
 ##   under the bag a Build summary, which turns into "If equipped" while you hover a bag item.
 
 signal closed
@@ -21,6 +21,7 @@ var _tip: RichTextLabel        # the Character tab's text
 var _hint: Label
 var _bag_title: Label
 var _hover: InvSlot = null
+var _over := false
 
 
 func _ready() -> void:
@@ -41,20 +42,23 @@ func _process(_d: float) -> void:
 		_show_build()
 
 
-func open() -> void:
+## `over`: on top of another menu (the skill tree), which is still there and still paused when this closes.
+func open(over: bool = false) -> void:
+	_over = over
 	Sfx.play("inventory_open")
 	visible = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_hover = null
 	refresh()
-	_hint.text = "Drag items to move them. Right-click to equip."
+	_hint.text = "Drag to move, right-click to equip."
 
 
 func close() -> void:
 	visible = false
-	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	if not _over:
+		get_tree().paused = false
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	closed.emit()
 
 
@@ -81,17 +85,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.is_echo():
 		if _hover and _hover.item != null:
 			_show_popup(_hover)
-	# typing in a text field (the Claude console) must not salvage or reforge
+	# typing in a text field (the Claude console) must not salvage
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
-		return
-	if event.is_action_pressed("reforge") and not event.is_echo():
-		if _hover and _hover.area in ["bag", "equip"] and _hover.item != null:
-			var why := Game.reforge_item(_hover.item)
-			_hint.text = why if why != "" else "Reforged: new bonuses. %d charge%s left." % [Game.reforge_charges, "" if Game.reforge_charges == 1 else "s"]
-			if why == "":
-				refresh()
-		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("salvage") and not event.is_echo():
 		if _hover and _hover.area == "bag":
@@ -126,7 +122,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["move", "Movement"], ["status", "Effects"], ["combo", "Combo"]]
+const TABS := [["stats", "Stats"], ["skill", "Skills"], ["status", "Effects"], ["move", "Moves"], ["combo", "Combo"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
@@ -147,7 +143,7 @@ func _set_tab(id: String) -> void:
 
 
 ## Drayton, Dec 17 2026 (tab mockup D): an outlined icon over a small label, the tabs spread across
-## the column, the active one underlined in its category colour. Icons: rising bars, boot, flame, star.
+## the column, the active one underlined in its category colour. Icons: rising bars, boot, hourglass, star.
 func _tab_button(id: String, title: String) -> Control:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -237,8 +233,21 @@ func _show_sheet() -> void:
 		"move": bb = _moves_bb()
 		"status": bb = _effects_bb()
 		"combo": bb = _combo_bb()
+		"skill": bb = _skills_bb()
 	ScrollText.set_text(_tip, bb)
 
+
+## Tree bonuses already in a number on the Stats or Moves tab.
+const SHOWN_STATS := ["damage", "speed", "reach", "crit", "crit_mult", "max_health", "move", "heal_on_kill", "stam_max", "stam_regen"]
+
+## Tree bonuses to a status, on the Effects tab: the stat -> its status.
+const STATUS_STATS := {"burn_pct": "burn", "burn_time": "burn", "poison_pct": "poison", "poison_cap": "poison", "poison_time": "poison",
+	"chill_pct": "chill", "chill_time": "chill", "shock_pct": "charge", "shock_time": "charge", "arc_range": "charge",
+	"expose_time": "crit", "siphon_pct": "blood", "siphon_time": "blood", "blood_cap": "blood"}
+## Tree bonuses to strikes and Encore, on the Combo tab.
+const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "dash_surge", "slide_surge"]
+## Skills that put their status on an enemy that didn't have it; a status's other skills boost it.
+const APPLYING := ["kindling", "ash_walker", "searing_encore", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_encore"]
 
 ## Plain numbers, grouped.
 func _stats_bb() -> String:
@@ -261,7 +270,72 @@ func _stats_bb() -> String:
 		for r in g[1]:
 			t += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % r
 		out.append(t + "[/table]")
+	# what the tree's nodes give that has no number above (Drayton, Dec 23 2026: plain node bonuses belong here)
+	var rest: Array[String] = []
+	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
+	for k: String in sums:
+		if not (k in SHOWN_STATS or k in COMBO_STATS or STATUS_STATS.has(k)):
+			rest.append(Game.tree.stat_text(k, sums[k]))
+	if not rest.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(rest))
 	return "\n".join(out)
+
+
+## Learned skills that do something of their own (Drayton, Dec 23 2026: "only the major effects"), Fusions first, then
+## keystones and Wildcards, then notables. Nodes that only add to a number are on the Stats tab.
+func _skills_bb() -> String:
+	var t := Game.tree
+	var rows := _skill_rows()
+	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
+	if rows.is_empty():
+		out.append("[color=#a8a2b4]None yet. Notables, keystones, Wildcards and Fusions you learn on the skill tree show here.[/color]")
+	for r: Array in rows:
+		var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
+		out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
+		out.append("[color=#a8a2b4]%s[/color]" % r[2])
+	return "\n".join(out)
+
+
+## Those skills, in order: [order, name, text, region, note, perk].
+func _skill_rows() -> Array:
+	var rows: Array = []
+	var t := Game.tree
+	for id: String in Game.skills if t else {}:
+		var n: Dictionary = t.nodes[id]
+		if n.perk != "":
+			rows.append([["fusion", "key", "wild", "notable"].find(n.kind), n.name, n.desc, n.region, t.needs_text(id), n.perk])
+	if t and (Game.sandbox or Game.dev_run):
+		for perk: String in Game.dev_perks:                        # F1 > Skills
+			var s: Array = t.skill_of(perk)
+			if not s.is_empty() and not Game.perks.has(perk):
+				rows.append([4, s[0], s[1], s[2], "test", perk])
+	var out: Array = []
+	for order in 5:
+		out += rows.filter(func(r): return r[0] == order)
+	return out
+
+
+## What the skill tree does with statuses (Drayton, Dec 23 2026), by status: its skills by name (hover: what one does),
+## then its nodes' bonuses added up. Fusions last.
+func _tree_status_rows() -> Array[String]:
+	var out: Array[String] = []
+	var t := Game.tree
+	if t == null:
+		return out
+	var skills := _skill_rows()
+	var sums: Dictionary = t.stat_sums(Game.skills.keys(), Game.road_mult())
+	for th: String in ItemDB.THEME_ORDER + ["fusion"]:
+		for r: Array in skills:
+			if r[3] == th:
+				var mark := "[img=9x9 color=%s]%s[/img] " % [ItemDB._hex(t.COLORS.fusion), ItemDB.cat_icon("role_off")] if th == "fusion" \
+						else ItemDB.role_bb(th, "causes" if r[5] in APPLYING else "boosts")
+				var link := _tip_link("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[th]), r[1]], "[b]%s[/b]\n%s" % [r[1], r[2]], t.COLORS[th])
+				out.append(_row(mark + link, t.REGION_NAMES[th] + (" · " + r[4] if r[4] != "" else "")))
+		for k: String in sums:
+			if STATUS_STATS.get(k, "") == th:
+				out.append(ItemDB.role_bb(th, "boosts") + t.stat_text(k, sums[k]))
+	return out
 
 
 ## The move set, its upgrades (and where they come from) and stamina.
@@ -279,7 +353,7 @@ func _moves_bb() -> String:
 		"Mantle",
 	]
 	out.append("\n".join(moves))
-	var smax: float = float(st.get("stamina_max", 3.0)) + (1.0 if Game.has_ability("double_dash") else 0.0)
+	var smax: float = float(st.get("stamina_max", 3.0))
 	out.append("Stamina  [color=#f4e6b8]%d bars[/color]  [color=#a8a2b4]%.2f / s[/color]" % [roundi(smax), float(st.get("stamina_regen", 0.5))])
 	if not ups.is_empty():
 		var cells: Array[String] = []
@@ -295,12 +369,12 @@ func _moves_bb() -> String:
 func _effects_bb() -> String:
 	var ks := ItemDB.kit_status(_kit())
 	# the key for the markers sits on the header line, so it doesn't read as one more effect (Drayton)
-	var key := "" if ks.is_empty() else "    [font_size=%d][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
+	var tree := _tree_status_rows()
+	var key := "" if ks.is_empty() and tree.is_empty() else "    [font_size=%d][color=#6f6a7a]%sapplies  %sboosts[/color][/font_size]" % [
 		Game.FONT_SMALL, ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
 	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
 	if ks.is_empty():
-		out.append("[color=#a8a2b4]None yet. Gems apply a status on hit; other parts can apply or boost one.[/color]")
-		return "\n".join(out)
+		out.append("[color=#a8a2b4]%s Gems apply a status on hit; other parts can apply or boost one.[/color]" % ("None yet." if tree.is_empty() else "None from your gear."))
 	for th in ks:
 		var col := ItemDB.theme_color(th)
 		out.append("[color=%s]%s[/color]" % [ItemDB._hex(col), ItemDB.THEMES[th].name])
@@ -312,6 +386,9 @@ func _effects_bb() -> String:
 			else:
 				cells.append(_row(ItemDB.role_bb(th, l[0]) + l[1], l[2]))
 		out.append(_rows(cells))
+	if not tree.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(tree))
 	return "\n".join(out)
 
 
@@ -320,8 +397,13 @@ func _combo_bb() -> String:
 	var kit := _kit()
 	var cbs := ItemDB.kit_combo(kit)
 	var out: Array[String] = [ItemDB.cat_head_bb("combo", "", str(cbs.size()) if not cbs.is_empty() else "")]
+	var tree: Array[String] = []
+	var sums: Dictionary = Game.tree.stat_sums(Game.skills.keys(), Game.road_mult()) if Game.tree else {}
+	for k: String in sums:
+		if k in COMBO_STATS:
+			tree.append(Game.tree.stat_text(k, sums[k]))
 	if cbs.is_empty():
-		out.append("[color=#a8a2b4]None yet: rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
+		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
 	else:
 		var cells: Array[String] = []
 		for c in cbs:
@@ -330,6 +412,9 @@ func _combo_bb() -> String:
 				txt = _tip_link(txt, "[b]%s[/b]\n%s" % [Game.move_title(c[2]), Game.move_howto(c[2])], C_OPAL)
 			cells.append(_row(txt, c[1]))
 		out.append(_rows(cells))
+	if not tree.is_empty():
+		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(_rows(tree))
 	# the special strikes (each run has them all): hover for how to use one and what your gear adds
 	out.append(ItemDB.cat_head_bb("combo", "Special strikes"))
 	var mt := ItemDB.move_themes(kit)
@@ -378,7 +463,7 @@ func _on_hover(s: InvSlot) -> void:
 	if s.area == "salvage":
 		return
 	if s.area == "bag" and s.item != null:
-		_hint.text = Game.input_word("Right-click", Gamepad.XBOX_NAMES[JOY_BUTTON_X] if not Gamepad.playstation else "Square") + ": equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)] + _reforge_hint()
+		_hint.text = Game.input_word("Right-click", Gamepad.XBOX_NAMES[JOY_BUTTON_X] if not Gamepad.playstation else "Square") + ": equip   %s: salvage (+%d coins)" % [Game.key_name("salvage"), ItemDB.salvage_value(s.item)]
 	elif s.area == "equip":
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
 		if s.item == null:
@@ -390,13 +475,6 @@ func _on_hover(s: InvSlot) -> void:
 			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
 		else:
 			_hint.text = "Equipped %s. Right-click to take it off." % label
-		if s.item != null:
-			_hint.text += _reforge_hint()
-
-func _reforge_hint() -> String:
-	if Game.reforge_charges <= 0:
-		return ""
-	return "   %s: reforge (%d left)" % [Game.key_name("reforge"), Game.reforge_charges]
 
 
 func _on_click(s: InvSlot) -> void:
@@ -463,13 +541,13 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 
 # ---------------- Build block (under the bag) ----------------
 ## Drayton, Dec 17 2026: under the bag, a Build summary when nothing is hovered (a chip per status
-## with how many effects feed it, the reactions the kit sets off, the opal chest line); hovering a
+## with how many effects feed it, this run's three Fusions, the opal chest line); hovering a
 ## bag item turns it into "If equipped", what you'd gain and lose (the popup no longer repeats it).
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
 const C_ENCORE := Color(1.0, 0.7, 0.86)
 var _kit_title: Label
-var _kit_box: VBoxContainer       # the summary: status chips, reactions, opal chest
+var _kit_box: VBoxContainer       # the summary: status chips, Fusions, opal chest
 var _kit_th: HFlowContainer
 var _kit_rx: HFlowContainer
 var _rx_label: Label
@@ -485,7 +563,7 @@ func _build_kit(parent: Control) -> void:
 	parent.add_child(_kit_box)
 	_kit_th = _flow()
 	_kit_box.add_child(_kit_th)
-	_rx_label = _label("Reactions", Game.FONT_SMALL, C_DIM)
+	_rx_label = _label("Fusions this run", Game.FONT_SMALL, C_DIM)
 	_kit_box.add_child(_rx_label)
 	_kit_rx = _flow()
 	_kit_box.add_child(_kit_rx)
@@ -535,16 +613,20 @@ func _show_build() -> void:
 		_kit_th.add_child(none)
 	for c in _kit_rx.get_children():
 		c.queue_free()
-	var rx := ItemDB.kit_reactions(ItemDB.kit_roles(kit))
-	var es: GDScript = load("res://scripts/Enemies/enemy_status.gd")
-	for r in rx:
-		var col: Color = es.REACTIONS[r].color
-		var chip := _chip(es.REACTIONS[r].name, col)
-		var pair: Array = ItemDB.REACTION_PAIRS[r]
-		var bb := "[b]%s[/b]  [color=#a8a2b4]%s + %s[/color]\n%s" % [es.REACTIONS[r].name, ItemDB.THEMES[pair[0]].name, ItemDB.THEMES[pair[1]].name, ItemDB.REACTION_TEXT[r]]
+	# this run's Fusions (skill tree): bright once learned, and whether your gear applies both statuses
+	var fed := ItemDB.kit_fusions(ItemDB.kit_roles(kit))
+	for id: String in Game.tree.fusions if Game.tree else []:
+		var n: Dictionary = Game.tree.nodes[id]
+		var names: Array = n.pair.map(func(th): return "[color=#%s]%s[/color]" % [Color(Game.tree.COLORS[th]).to_html(false), Game.tree.REGION_NAMES[th]])
+		var on := Game.has_skill(id)
+		var col: Color = (Game.tree.COLORS[n.pair[0]] as Color).lerp(Game.tree.COLORS[n.pair[1]], 0.5)
+		if not on:
+			col = col.lerp(C_DIM, 0.65)
+		var chip := _chip(n.name, col)
+		var bb := "[b]%s[/b]  %s + %s\n%s\n[color=#a8a2b4]%s%s[/color]" % [n.name, names[0], names[1], n.desc,
+				"Learned." if on else "Not learned: it's on the skill tree.", " Your gear applies both." if id in fed else ""]
 		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
 		_kit_rx.add_child(chip)
-	_rx_label.text = "Reactions" if not rx.is_empty() else "Two different statuses set off a reaction"
 	_opal_label.visible = not Game.sandbox
 	_opal_label.text = "Opal chest: no damage taken" if Game.opal_on() else "Opal chest: lost to a hit"
 	_opal_label.add_theme_color_override("font_color", C_OPAL if Game.opal_on() else C_DIM)
@@ -614,7 +696,7 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear a floor without losing health and its chest turns opal.\nGold: a legendary part, 3 reforges\nSilver: an epic part, 2 reforges\nBronze: an uncommon or better part, 1 reforge\nA reforge rerolls an item's bonuses.\nPerfect blocks, Ward and a blood shield don't count as hits."
+	return "[b]Opal chest[/b]\nClear the floor without taking a hit and its clear chest turns opal, with one more item to choose from.\nOpal gold: one is legendary\nOpal silver: one is epic or better\nOpal bronze: one is uncommon or better\nPerfect blocks, falls, and hits soaked by Ward or a blood shield don't count."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:

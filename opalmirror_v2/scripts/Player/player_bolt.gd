@@ -63,9 +63,27 @@ func _physics_process(delta: float) -> void:
 	# fast bolts move ~0.5 m per physics step, which can skip clean over a barrel's small
 	# collider, so check the whole stretch travelled this step for breakables (KAN-11)
 	Spells.smash_along(get_tree(), from, global_position, 0.25)
+	if _hit_part(from):
+		return
 	_life -= delta
 	if _life <= 0.0:
 		_finish()
+
+
+## A body drawn away from its own spot (Enemy.parts: the Thorn Hydra's heads) has no collider there: did this step meet it?
+func _hit_part(from: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e.is_dead or e.collision_layer == 0:
+			continue
+		for at in e.parts:
+			if Geometry3D.get_closest_point_to_segment(at, from, global_position).distance_to(at) <= Enemy.PART_RADIUS + 0.15:
+				e.struck_at = at
+				_on_body_entered(e)
+				if is_instance_valid(e):
+					e.struck_at = Vector3.INF
+				return true
+	return false
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -74,7 +92,17 @@ func _on_body_entered(body: Node3D) -> void:
 	_done = true
 	if body.has_method("rune_hit"):
 		body.call("rune_hit")            # vault rune (Arcanist)
-	Spells.bolt_hit(self, body as Enemy if body is Enemy else null)
+	var e := body as Enemy
+	var met := e != null and e.struck_at == Vector3.INF and not e.parts.is_empty()
+	if met:                              # its own body's collider: the part of it this bolt is nearest, not where you look
+		var best := e.parts[0]
+		for at in e.parts:
+			if at.distance_to(global_position) < best.distance_to(global_position):
+				best = at
+		e.struck_at = best
+	Spells.bolt_hit(self, e)
+	if met and is_instance_valid(e):
+		e.struck_at = Vector3.INF
 	_finish()
 
 

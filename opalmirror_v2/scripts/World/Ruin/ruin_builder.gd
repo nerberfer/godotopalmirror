@@ -153,8 +153,14 @@ func build() -> void:
 			"rotunda": _rotunda(s)
 			"pit": _pit(s, si)
 			"cavern": _cavern(s)
+			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
 			_: _chamber(s)
+		if String(theme.get("id", "")) == "sandstone":
+			RuinSandstone.hang_shared(self, s)
+			RuinSandstone.lone_arch(self, s)     # (a fallen arch to slide under, in the shared rooms too)
 		_doorways(s)
+		if String(theme.get("id", "")) == "sandstone":
+			RuinSandstone.carve_signs(self, s)
 		for f: Callable in _later:          # (now everything standing has claimed its floor)
 			f.call()
 		_later.clear()
@@ -169,7 +175,7 @@ func build() -> void:
 	_hang_braziers()
 	for b in braziers:
 		_group = b[2]
-		_brazier(b[0], b[1])
+		_brazier(b[0], b[1], b.size() > 3)
 	_commit()
 
 
@@ -206,7 +212,7 @@ func _clear(p: Vector3, r: float) -> bool:
 
 
 func _s(kind: String) -> SurfaceTool:
-	var tex: String = _room.floor if kind == "floor" else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
+	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
 	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
@@ -221,7 +227,7 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var key := kind + "|" + tex
 	if _mats.has(key):
 		return _mats[key]
-	var file := TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
+	var file := TEX + "rock_Rock030.png" if tex == "MONOLITH" else TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
 	if kind == "wood":
 		file = "res://assets/textures/props/wood.png"            # (timber built in code: RuinBlocks)
 	var m := StandardMaterial3D.new()
@@ -229,6 +235,8 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0) if not tex.begins_with("Rock") else 1.3
 	m.albedo_color = Color(v, v, v)
+	if tex == "MONOLITH":                                  # the hanging platforms: the dark cave rock, dressed and pale with sand
+		m.albedo_color = Color(1.85, 1.65, 1.42)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE / REPEAT_M
@@ -301,6 +309,33 @@ func _wood_kit_mat() -> StandardMaterial3D:
 	return _wood_mat
 
 
+## The dune bowl's sliding sand (_s("flow"), UV = metres from its middle): the floor `tex`, in motion.
+func _flow_mat(tex: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/flowing_sand.gdshader")
+	m.set_shader_parameter("ground", load(TEX + "floor_" + tex + ".png"))
+	m.set_shader_parameter("ground_n", load(TEX + "floor_" + tex + "_n.png"))
+	m.set_shader_parameter("repeat_m", REPEAT_M)
+	m.set_shader_parameter("pull", SandPull.PULL)
+	m.set_shader_parameter("hole", SandPull.HOLE)
+	m.set_shader_parameter("lip", SandPull.LIP)
+	m.set_shader_parameter("full", SandPull.FULL)
+	m.set_shader_parameter("ease", SandPull.EASE)
+	m.set_meta("occludes", true)
+	return m
+
+
+## That sand falling into the hole in the middle (RuinSandstone._sand_fall), all gone `deep` m down.
+func _fall_mat(deep: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/falling_sand.gdshader")
+	m.set_shader_parameter("ground", load(TEX + "floor_" + String(_room.floor) + ".png"))
+	m.set_shader_parameter("repeat_m", REPEAT_M)
+	m.set_shader_parameter("speed", SandPull.PULL * SandPull.LIP)
+	m.set_shader_parameter("deep", deep)
+	return m
+
+
 func _iron_kit_mat() -> StandardMaterial3D:
 	if _iron_mat == null:
 		_iron_mat = (PropMesh.iron as StandardMaterial3D).duplicate()
@@ -319,7 +354,7 @@ func _commit() -> void:
 		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _mat(kind, tex), true])
+		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex), true])
 	for grp: String in low:
 		var holder := Node3D.new()
 		holder.name = grp
@@ -960,6 +995,7 @@ func _doorways(s: Dictionary) -> void:
 ## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
+var lone_arches: Array = []   # middles of the fallen arches put in shared rooms (tests)
 var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
 # The level is built in groups, one per room ("s<i>") and per hallway ("l<i>"), each with its
 # own meshes and kit batches, so Godot can cull what's out of view and a light only touches
@@ -1080,6 +1116,66 @@ func _torch(on: Vector3, out: Vector3, h: float = TORCH_H) -> void:
 
 
 func place_torches(space: PhysicsDirectSpaceState3D) -> void:
+	_place_torches(space)
+	_place_runes(space)
+
+
+## Signs to carve into the stone (Sandstone): [point on the surface, out of it, the sign's own up, size (m), node in
+## runes.glb, group, wall stone].
+var runes: Array = []
+var runes_cut: Array = []        # where they ended up (tests, pictures): [point, out, size]
+
+func rune(on: Vector3, out: Vector3, up: Vector3, size: float, sign_name: String) -> void:
+	runes.append([on, out, up, size, sign_name, _group, String(_room.wall)])
+
+
+## Lay each sign where rays find flat, bare stone under all of it; anywhere else (a torch, a column, an alcove, a
+## stone that has fallen out) it is left off, as if it had worn away.
+func _place_runes(space: PhysicsDirectSpaceState3D) -> void:
+	if runes.is_empty():
+		return
+	var shapes := {}
+	var lib: Node = (load(KIT + "runes.glb") as PackedScene).instantiate()
+	for mi: MeshInstance3D in lib.find_children("*", "MeshInstance3D", true, false):
+		shapes[String(mi.name)] = mi.mesh
+	lib.free()
+	var tools := {}
+	for r in runes:
+		var out: Vector3 = r[1]
+		var up: Vector3 = r[2]
+		var size: float = r[3]
+		var side := up.cross(out).normalized()
+		var hits: Array = []
+		for k: Vector2 in [Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var at: Vector3 = r[0] + (side * k.x + up * k.y) * size * 0.48
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + out * 0.5, at - out * 0.5, 1))
+			if hit.is_empty() or (hit.normal as Vector3).dot(out) < 0.96:
+				break
+			hits.append(hit)
+		if hits.size() < 5:
+			continue
+		var n: Vector3 = hits[0].normal
+		var mid: Vector3 = hits[0].position
+		if hits.any(func(h): return absf((Vector3(h.position) - mid).dot(n)) > 0.015):
+			continue
+		if _sconces.get(r[5], []).any(func(x): return x.origin.distance_to(mid) < 0.45 + size * 0.5):
+			continue
+		var y := (up - n * up.dot(n)).normalized()
+		var key := "%s|%s" % [r[5], r[6]]
+		if not tools.has(key):
+			tools[key] = SurfaceTool.new()
+		(tools[key] as SurfaceTool).append_from(shapes[r[4]], 0, Transform3D(Basis(y.cross(n), y, n).scaled_local(Vector3.ONE * size), mid + n * 0.008))
+		runes_cut.append([mid, n, size])
+	for key: String in tools:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (tools[key] as SurfaceTool).commit()
+		mi.material_override = _mat("kit", key.get_slice("|", 1))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		solid.add_child(mi)
+		details.get_or_add(key.get_slice("|", 0), []).append(mi)
+
+
+func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 	var placed: Array[Vector3] = []
 	var lit := []                 # [at, out, surf, group]
 	for t in torches:
@@ -1208,7 +1304,7 @@ func _hang_broken_for(c: Vector3) -> Dictionary:
 
 ## A hanging brazier: the anchor at the vault's crown, whole metres of chain, the bowl, and
 ## its fire (the torch's flame and light, made big: it lights the vault from below the apex).
-func _brazier(apex: Vector3, drop: float) -> void:
+func _brazier(apex: Vector3, drop: float, big: bool = false) -> void:
 	_kit_iron("brazier_anchor", Transform3D(Basis(), apex))
 	var y := apex.y - 0.42
 	var n := int(ceil(drop))
@@ -1225,9 +1321,9 @@ func _brazier(apex: Vector3, drop: float) -> void:
 	lt.distance_fade_begin = 28.0
 	lt.distance_fade_length = 6.0
 	lt.light_color = theme.torch
-	lt.omni_range = 18.0
+	lt.omni_range = 26.0 if big else 18.0       # (big: a room 34 m across, lit mostly by this one)
 	lt.omni_attenuation = 1.05                      # reaches across the vault, fading gently
-	fire.set("base_energy", 2.8)
+	fire.set("base_energy", 5.0 if big else 2.8)
 	fire.position.y += 0.6                          # above the rim, so the light washes up into the vault
 	var sp := fire.get_node("Sprite3D") as Sprite3D
 	sp.modulate = theme.flame
@@ -1238,8 +1334,13 @@ func _brazier(apex: Vector3, drop: float) -> void:
 
 
 func _kit_iron(piece: String, xf: Transform3D) -> void:
+	_kit_of(piece, xf, "IRON")
+
+
+## A kit piece in a material of its own (a stone's name, or IRON), without wear or collision.
+func _kit_of(piece: String, xf: Transform3D, tex: String) -> void:
 	_mesh(piece)
-	_inst.get_or_add(_group + "|" + piece + "|IRON", []).append(xf)
+	_inst.get_or_add(_group + "|" + piece + "|" + tex, []).append(xf)
 
 
 ## A vault bay that has partly fallen in: a ragged hole round the crown, the rest of the bay
@@ -1549,7 +1650,7 @@ func _great(s: Dictionary) -> void:
 		flights = [[-off + 3.6, 3.6], [off - 3.6, 3.6]]
 	else:
 		flights = [[0.0, 6.0]]
-	_terrace(c, ax, split, hl, W, th, flights, gal_sides, true)
+	_terrace(c, ax, split, hl, W, th, flights, gal_sides, true, s)
 	for side: float in gal_sides:
 		# (as ruined as the hall) a deck has fallen from the middle of a gallery: a running
 		# jump across the gap to the rest of it
@@ -1615,7 +1716,7 @@ func _great(s: Dictionary) -> void:
 ## terrace runs from `split` to `far` along it (distances from c), `th` up. Its face is the
 ## kit's retaining wall; balustrades line its edge, open where each stair arrives and where
 ## a side gallery joins (gal_sides: -1 / 1). flights: [[centre across, width], ...].
-func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: float, flights: Array, gal_sides: Array = [], breaks: bool = false) -> void:
+func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: float, flights: Array, gal_sides: Array = [], breaks: bool = false, hall: Dictionary = {}) -> void:
 	var fv := fa.cross(Vector3.UP)
 	var hw := W * 0.5
 	var at := func(u: float, v: float, h: float = 0.0) -> Vector3:
@@ -1645,6 +1746,7 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		if not ok.is_empty():
 			notch = ok[_wear.randi() % ok.size()]
 			nv = -n_tw * 4.2 * 0.5 + (notch + 0.5) * 4.2
+			hall["bite"] = nv
 			for i in 5:
 				back.append([split + _wear.randf_range(1.1, 2.0), nv + 2.1 - i * 1.05])
 	var poly := PackedVector2Array()
@@ -1764,7 +1866,10 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 			continue                                   # fallen from the edge: a real drop here
 		if (route >= 0 and absi(k - route) == 1) or (notch >= 0 and absf(v - nv) < 5.0):
 			_force_stage = 3                       # what's left either side of the fall
-		_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th)))
+		var rail := Transform3D(Basis(fv, Vector3.UP, -fa), at.call(split + 0.35, v, th))
+		if not hall.is_empty() and _hang_gate(hall, rail):
+			continue
+		_kit("balustrade", rail)
 	nospawn.append([Vector2(at.call(split + 0.6, 0).x, at.call(split + 0.6, 0).z), 0.0])
 
 
@@ -1829,6 +1934,15 @@ func _gallery(c: Vector3, fa: Vector3, side: float, hw: float, u0: float, u1: fl
 	_kit("balustrade", Transform3D(Basis(fv, Vector3.UP, -fa), end + inward * 1.2 - fa * dirn * 0.2))
 	if n > 0:
 		_torch(c + fa * (u0 + u) * 0.5 + fv * side * hw, inward, th + TORCH_H)   # a light along the gallery
+
+
+## A length of railing where you'd jump to a hanging platform: left out, and put back if none gets hung
+## (RuinSandstone.hang_shared).
+func _hang_gate(s: Dictionary, rail: Transform3D) -> bool:
+	if String(theme.get("id", "")) != "sandstone" or not RuinSandstone.hang_gate(self, s, rail.origin):
+		return false
+	s.get_or_add("hang_rail", []).append(rail)
+	return true
 
 
 ## What came down with a gallery's deck: the deck broken in two below it, and stones.
@@ -1928,7 +2042,9 @@ func _chasm(s: Dictionary) -> void:
 				continue
 			if absf(v) > hw - 2.6 and ledges.has(signf(v)):
 				continue
-			_kit("balustrade", Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v)))
+			var rail := Transform3D(Basis(ac, Vector3.UP, -ax * half), at.call(half * (gh + 0.35), v))
+			if not _hang_gate(s, rail):
+				_kit("balustrade", rail)
 	# torches along the side walls, over both floors and above the drop
 	for sd: float in [-1.0, 1.0]:
 		for u: float in [-hl + 4.0, -gh - 3.0, -gh * 0.5, 0.0, gh * 0.5, gh + 3.0, hl - 4.0]:
@@ -1952,10 +2068,10 @@ const CHASM_PATH_CHANCE := 0.4                 # chasm halls with a ledge path a
 const CHASM_PATH_BOTH := 0.1                   # ... of those, the rare one with a path on both walls
 ## The jumps a chasm ledge path is built from: [kind, weight, gap (m of air), rise (m up to
 ## the next ledge)]. Sized from tools/qa/ledge_path_test.gd's envelopes, leaving each jump
-## out of reach of the simpler moves:
+## out of reach of the simpler moves (but see kick):
 ##   hop       a running jump (a breather)
-##   kick      too high for a running jump (it tops out about 2 m up with the mantle): jump,
-##             kick off the side wall near the top, mantle on
+##   kick      a long way up: a running jump and a full mantle, or a kick off the side wall near the
+##             top for a lower one (sized when the mantle reached 0.9 m; it is 2.1 since Dec 23 2026)
 ##   kickdash  too far and too high for a jump and a kick: jump, kick off the wall (it hands
 ##             your air dash back), air dash
 ##   dash      too far for a running jump (6 m): a dash jump, or a jump and an air dash
@@ -2280,7 +2396,8 @@ func _rotunda(s: Dictionary) -> void:
 #     kick off it, air dash (kept 2 m: an air dash just under an edge snags on it)
 #   platform 2 -> the landing under the doorway: a 6.7 m gap, 0.6 m up: a dash jump
 # (gaps stay out of 5.5-6.5 m, which looks like a running jump but falls just short). A pit
-# with one doorway has no portcullis: that doorway gets the climb.
+# with one doorway has no portcullis: that doorway gets the climb. The boss's pit has a gate in
+# every doorway instead (pit_gates), sealed until the rest of the floor is dead, then raised.
 const PIT_PORT_GAP := 1.5
 const PIT_PLAT_D := 2.5        # platforms stand this far out of the wall
 const PIT_PLATS := [           # [faces before the doorway, width along the wall, top below the doorway]
@@ -2291,6 +2408,7 @@ const PIT_PLATS := [           # [faces before the doorway, width along the wall
 const PIT_PIER_UP := 1.8       # the climbing pedestal's top above the floor
 const PIT_PED := 2.6           # ... and how wide it is
 var pit_routes: Array = []     # per pit: [doorway, [platform tops and centres...], pier top] (tests climb them)
+var pit_gates: Array = []      # the boss pit's doorways: [floor middle, normal out of the pit]
 
 
 func _pit(s: Dictionary, si: int) -> void:
@@ -2342,7 +2460,7 @@ func _pit(s: Dictionary, si: int) -> void:
 	var entry := -1
 	var boss_pit: bool = g.boss_exit and si == g.exit
 	if boss_pit and s.doors.size() == 1:
-		entry = 0                    # the boss's arena always has its portcullis way in (and a climb out beside it)
+		entry = 0                    # (its one way in gets a landing kept clear, and a climb out beside it)
 	if s.doors.size() > 1:
 		var lowest := si
 		for di in s.doors.size():
@@ -2354,16 +2472,20 @@ func _pit(s: Dictionary, si: int) -> void:
 	var taken := {}                                           # faces with a doorway or a climb on them
 	for di in s.doors.size():
 		taken[face_of.call(Vector2(s.doors[di].pos.x, s.doors[di].pos.z))] = true
+	if boss_pit:                                               # the boss's pit: a gate in every doorway, shut until the
+		for d in s.doors:                                      # rest of the floor is dead (Dungeon hangs them: PitGate)
+			pit_gates.append([d.pos, d.normal])
 	if entry >= 0:
 		var d: Dictionary = s.doors[entry]
 		var nrm: Vector3 = d.normal
-		var t := nrm.cross(Vector3.UP).normalized()
-		var k := (DOOR_H - PIT_PORT_GAP) / DOOR_H
-		var b := Basis(t, Vector3.UP * k, t.cross(Vector3.UP))
-		_kit_iron("portcullis", Transform3D(b, d.pos + Vector3.UP * PIT_PORT_GAP))
-		var box := BoxShape3D.new()
-		box.size = Vector3(RuinGraph.DOOR_W + 0.2, DOOR_H - PIT_PORT_GAP + 0.4, 0.3)
-		_bodies.append([box, Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos + Vector3.UP * (PIT_PORT_GAP + (DOOR_H - PIT_PORT_GAP + 0.4) * 0.5)), "portcullis"])
+		if not boss_pit:
+			var t := nrm.cross(Vector3.UP).normalized()
+			var k := (DOOR_H - PIT_PORT_GAP) / DOOR_H
+			var b := Basis(t, Vector3.UP * k, t.cross(Vector3.UP))
+			_kit_iron("portcullis", Transform3D(b, d.pos + Vector3.UP * PIT_PORT_GAP))
+			var box := BoxShape3D.new()
+			box.size = Vector3(RuinGraph.DOOR_W + 0.2, DOOR_H - PIT_PORT_GAP + 0.4, 0.3)
+			_bodies.append([box, Transform3D(Basis(t, Vector3.UP, t.cross(Vector3.UP)), d.pos + Vector3.UP * (PIT_PORT_GAP + (DOOR_H - PIT_PORT_GAP + 0.4) * 0.5)), "portcullis"])
 		var under := Vector3(d.pos.x, y, d.pos.z) - nrm * 4.0
 		nospawn.append([Vector2(under.x, under.z), 4.0])       # (where you land: keep it clear)
 		_claim(under, 3.5)

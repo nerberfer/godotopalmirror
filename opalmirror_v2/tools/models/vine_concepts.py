@@ -24,7 +24,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from glb_kit import Material, write_glb
 import vine_rig as V
-from spore_rig import cone, hexc, solid_texture, sphere
+from rig_shapes import cone, hexc, solid_texture, sphere
 from vine_rig import leaf, leaf_texture, mini_trap, moss
 
 

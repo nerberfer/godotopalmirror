@@ -101,6 +101,8 @@ def _surface(build, pad=0.0007):
 
 
 def _out(p):
+    if H.POSE == 'ledge':                      # an open hand: outward is up off its back
+        return np.array([1.0, 0.0, 0.0])
     o = np.array([p[0], 0.0, p[2]])
     return o / np.linalg.norm(o)
 

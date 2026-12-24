@@ -20,13 +20,12 @@ var _dir := Vector3.ZERO
 var _strafe := 1.0
 var _strafe_t := 0.0
 var _hold := false
+var _blind := false              # a boss with a pillar between you: it walks on round it, close as you are, instead of standing there
 var _close: Array = []           # close attacks (start at 0 m, reach <= HOVER_MAX_REACH), for hovering
 var _reach := 0.0
 
 func enter():
 	enemy.play_anim("walk", 1.0)
-	if enemy.boss:
-		enemy.get_tree().call_group("HUD", "show_boss", enemy)
 	_repath = 0.0
 	if _close.is_empty() and hover and keep_max <= 0.0:
 		for c in enemy.state_machine.get_children():
@@ -51,6 +50,7 @@ func process(delta: float):
 		_repath = 0.2
 		_dir = enemy.path_direction_to_player()
 		_hold = false
+		_blind = enemy.boss and not enemy.can_see_player()
 		if keep_max > 0.0:
 			var dist := enemy.distance_to_player()
 			var to := enemy.direction_to_player()
@@ -98,7 +98,7 @@ func physics_process(_delta: float):
 		enemy.move(_dir, enemy.walk_speed)
 		if enemy.is_on_wall():
 			_strafe = -_strafe
-	elif enemy.distance_to_player() < stop_distance:
+	elif enemy.distance_to_player() < stop_distance and not _blind:
 		enemy.stop()
 	else:
 		enemy.move(_dir, enemy.run_speed)

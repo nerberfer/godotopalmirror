@@ -1,356 +1,348 @@
-"""Sand Scarab v2: the concept-art beetle, built so that from the art's side camera it covers the drawing,
-textured by projecting the art onto it.
+"""Scarab Swarmer in 3D: the skeleton and the clips (its parts are built in `scarab_body.py`).
 
-Only the near half is built (everything at z >= 0). After projection it is mirrored, so the far side
-carries the same painting. Wings, legs and horns are separate nodes, hinged where they meet the body,
-so the game's animations (fly, dive_windup, dive, stunned) are just rotations. The model's origin is
-on the floor under the beetle as drawn; the game lifts flying enemies itself.
+    python3 tools/models/scarab_rig.py [out_dir]        (needs numpy, scipy, scikit-image, Pillow and bpy)
+
+Writes sand_scarab.glb (default: assets/models/enemies/). Faces +Z; R is +X. The origin is on the floor under it as it would
+stand; the game lifts it itself.
+
+    Body                        the whole beetle, turning about its middle
+      Shell                     the hump
+      Abd0 > Abd1 > Abd2        the belly, one skin over three joints: it curls and lags behind
+      Head                      with the eyes and teeth
+        HornR/L, JawR/L, FeelerR/L > FeelerR/LTip
+      LegFront/Mid/Back R/L > ...Knee > ...Foot
+      WingLower/Upper R/L 0..4  each wing a chain of five joints under one skin, so it bows and the tip trails
+
+An insect's body is hard, so apart from the belly and the wings every part is its own rigid mesh: the death crumbles them one by one.
+
+Clips (game names the same): fly; dive_windup (leaves at 0.9 s); dive; crash (0.6 s, the dive ploughing to a stop); stunned
+(dazed, loops); rise (0.6 s, takes off again); die (on its back at 0.5 s). The dive's timing is AbDive's.
 """
 import math
 import os
+import sys
 
 import numpy as np
 
-from art_project import ArtProjector
-from glb_kit import Anim, Material, Mesh, Node, PX_PER_M, T, paint_noise, to_img
-from sandstone_enemies import _tube_into, wave
-
-OUTLINE = 0.006          # a small beetle: a thin line, or the spikes turn into black blobs
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import scarab_body as sb
+from clip_kit import TAU, Curves, ease, jolt
+from glb_kit import Anim, Mesh, Node, write_glb
+from rig_shapes import Builder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+OUTLINE = 0.004               # the previews' hull outline, metres
+FPS = 48                      # keys a second: a wing beats 8 times in one
+BEAT = 8.0                    # wing beats a second in flight
+FLY, STUN = 2.0, 1.5          # the loops, seconds: whole beats of the wings and whole waves of everything else
+SIDES = (('R', 1.0), ('L', -1.0))
+LEG_NAMES = tuple(sb.LEGS)
+WING_NAMES = tuple(sb.WINGS)
 
 
-def ease(x):
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3 - 2 * x)
+# ===================================================================== turns
+def qa(axis, deg):
+    h = math.radians(deg) / 2
+    return np.array([*(np.asarray(axis, float) * math.sin(h)), math.cos(h)])
 
 
-def bump(t, a, b):
-    """0 -> 1 -> 0 over [a, b]."""
-    return math.sin(math.pi * min(max((t - a) / (b - a), 0.0), 1.0))
+def qm(*qs):
+    """Turns composed left to right as written: the last is applied first."""
+    a = qs[0]
+    for b in qs[1:]:
+        x1, y1, z1, w1 = a
+        x2, y2, z2, w2 = b
+        a = np.array([w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+                      w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2, w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2])
+    return a
 
 
-def ramp(t, a, b):
-    return ease((t - a) / (b - a))
+X, Y, Z = np.eye(3)
 
 
-def keep_half(mesh):
-    """Only the triangles on the near side (z >= 0)."""
-    out = Mesh(mesh.name, mesh.outline, mesh.smooth)
-    for mat, (pos, uv) in mesh.groups.items():
-        for i in range(0, len(pos), 3):
-            if (pos[i][2] + pos[i + 1][2] + pos[i + 2][2]) / 3 >= -1e-6:
-                out.tri(mat, pos[i], pos[i + 1], pos[i + 2], uv[i], uv[i + 1], uv[i + 2])
-    return out
+def other(q, sd):
+    """A right-hand part's turn as its left-hand twin makes it."""
+    return q if sd > 0 else q * (1, -1, -1, 1)
 
 
-def mirrored(mesh, name=None, into=None):
-    """The mesh reflected through z = 0 (same UVs, winding flipped so it still faces out)."""
-    out = into or Mesh(name or mesh.name, mesh.outline, mesh.smooth)
-    f = lambda p: np.array([p[0], p[1], -p[2]])
-    for mat, (pos, uv) in list(mesh.groups.items()):
-        for i in range(0, len(pos), 3):
-            out.tri(mat, f(pos[i]), f(pos[i + 2]), f(pos[i + 1]), uv[i], uv[i + 2], uv[i + 1])
-    return out
+OUT = {}                      # each leg's way out from the body, and the axis that lifts it
+for _nm, _pts in sb.LEGS.items():
+    _o = np.array((_pts[1][0] - _pts[0][0], 0, _pts[1][2] - _pts[0][2]))
+    OUT[_nm] = np.cross(_o / np.linalg.norm(_o), Y)
+
+# ===================================================================== poses
+# A leg pose: for front, middle and back: swing (+ forward), lift (+ the knee up), knee (+ folds the shin under), ankle.
+LEGS = {'hang': ((14, -2, 16, 26), (4, -4, 12, 30), (-6, -8, -2, 30)),
+        'gather': ((30, 6, 62, 52), (16, 2, 66, 56), (12, 0, 66, 50)),
+        'reach': ((26, 32, -34, -26), (14, 26, -18, -14), (-20, -16, -24, -10)),
+        'trail': ((-62, -26, -14, -22), (-52, -30, -20, -20), (-26, -34, -44, -26)),
+        'brace': ((34, 14, -44, 6), (22, 8, -34, 4), (18, -2, -20, 0)),
+        'limp': ((14, -24, 4, 24), (-2, -30, 8, 30), (-18, -34, 2, 34)),
+        'push': ((-6, -30, -26, -30), (-10, -34, -24, -30), (-16, -38, -34, -30)),
+        'curl': ((-18, -58, 88, 84), (0, -62, 92, 86), (26, -58, 92, 80))}
+# Channels: pos (metres), rot (x + nose down, y + to its left, z + rolls), abd (curl + under, sideways), head (as rot), horns (+ apart),
+# jaw (+ apart), feel (+ up), legs (the 12 above), wings: amp (how far they beat, degrees), up (what they beat about), sweep (+ back),
+# twist (+ front edge down), case (how far the wing cases stand up), limp (0..1 beating is lost on its right side)
+REST = {'pos': (0, 0, 0), 'rot': (0, 0, 0), 'abd': (0, 0), 'head': (0, 0, 0), 'horns': 0.0, 'jaw': 0.0, 'feel': 0.0, 'legs': LEGS['hang'],
+        'amp': 40.0, 'up': 8.0, 'sweep': 20.0, 'twist': -34.0, 'case': 34.0, 'csweep': 26.0}
+LAG = {'pos': -0.02, 'rot': 0.0, 'abd': 0.07, 'head': 0.03, 'horns': 0.05, 'jaw': 0.06, 'feel': 0.08, 'legs': 0.04}
 
 
-def ear_clip(pts):
-    """Triangulate a simple polygon (list of 2D points). Returns index triples."""
-    P = np.asarray(pts, float)
-    idx = list(range(len(P)))
-    area = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P)))
-    if area < 0:
-        idx.reverse()
-    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    def inside(p, a, b, c):
-        return cross(a, b, p) >= 0 and cross(b, c, p) >= 0 and cross(c, a, p) >= 0
-    tris = []
-    guard = 0
-    while len(idx) > 3 and guard < 10000:
-        guard += 1
-        for k in range(len(idx)):
-            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
-            a, b, c = P[i0], P[i1], P[i2]
-            if cross(a, b, c) <= 1e-9:
-                continue
-            if any(inside(P[j], a, b, c) for j in idx if j not in (i0, i1, i2)):
-                continue
-            tris.append((i0, i1, i2)); idx.pop(k)
-            break
-        else:
-            break
-    if len(idx) == 3:
-        tris.append(tuple(idx))
-    return tris
+def flat(pose):
+    return {k: (np.array(LEGS[v] if isinstance(v, str) else v, float).ravel() if k == 'legs' else v) for k, v in pose.items()}
 
 
-def subdivide(tris_xyz, n=2):
-    out = tris_xyz
-    for _ in range(n):
-        nxt = []
-        for a, b, c in out:
-            ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
-            nxt += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-        out = nxt
-    return out
+def curves(keys, hits=()):
+    return Curves(flat(REST), [(t, flat(p), c) for t, p, c in keys], hits, LAG)
 
 
+def pose(q, beat, sway=0.0, t=0.0, kick=0.0, per=1.0, limp=0.0):
+    """The whole beetle from its channels. beat: how far round the wing beat is (turns). sway: how loosely the legs hang, one wave
+    in `per` seconds; kick: how hard they thrash. limp: how much its right wings fail."""
+    o = {}
+    f = lambda c: float(np.atleast_1d(q[c])[0])
+    x, y, z = q['rot']
+    o['Body'] = {'t': tuple(q['pos']), 'Q': qm(qa(Y, y), qa(X, x), qa(Z, z))}
+    w = lambda k, ph: math.sin(TAU * (k * t / per - ph))
+    for i in range(3):
+        c, s = q['abd']
+        o[f'Abd{i}'] = {'Q': qm(qa(X, -c * (0.24, 0.34, 0.42)[i]), qa(Y, s * (0.25, 0.35, 0.4)[i]))}
+    x, y, z = q['head']
+    o['Head'] = {'Q': qm(qa(Y, y), qa(X, x), qa(Z, z))}
+    for n, sd in SIDES:
+        late = 0.0 if sd > 0 else 0.11                  # its two sides never move quite together
+        o['Horn' + n] = {'Q': other(qm(qa(Y, f('horns')), qa(X, -0.25 * f('horns'))), sd)}
+        o['Jaw' + n] = {'Q': other(qa(Z, f('jaw')), sd)}
+        o['Feeler' + n] = {'Q': other(qm(qa(X, -f('feel') + 7 * w(2, 0.3 + late * 2)), qa(Y, 7 * w(3, late * 3))), sd)}
+        o[f'Feeler{n}Tip'] = {'Q': qa(X, -0.6 * f('feel') + 14 * w(2, 0.5 + late * 2))}
+        for i, nm in enumerate(LEG_NAMES):
+            sw, lift, knee, ank = np.asarray(q['legs'])[4 * i:4 * i + 4]
+            ph = 0.21 * i + late * (1.0 if i != 1 else 2.6)
+            k = lambda n_, d: math.sin(TAU * (n_ * t / per - 1.7 * ph - d))
+            a = OUT[nm]
+            sw += 4 * sway * w(1, ph) + 16 * kick * k(3, 0.0)
+            lift += 5 * sway * w(1, ph + 0.1) + 17 * kick * k(4, 0.1)
+            knee += 9 * sway * w(1, ph + 0.22) + 30 * kick * k(4, 0.25)
+            ank += 13 * sway * w(1, ph + 0.34) + 32 * kick * k(4, 0.4)
+            o[nm + n] = {'Q': other(qm(qa(Y, -sw), qa(a, lift)), sd)}
+            o[nm + n + 'Knee'] = {'Q': other(qa(a, -knee), sd)}
+            o[nm + n + 'Foot'] = {'Q': other(qa(a, -ank), sd)}
+        lost = limp if sd > 0 else 0.25 * limp
+        amp, up, sweep, tw = f('amp') * (1 - 0.85 * lost), f('up') - 46 * lost, f('sweep') + 14 * lost, f('twist')
+        for nm in WING_NAMES:
+            low = nm == 'WingLower'
+            a_ = amp if low else 0.2 * amp              # the wing cases are held up, trembling; the wings under them do the work
+            u_ = up if low else f('case') - 30 * lost
+            for k in range(sb.WING_JOINTS):
+                b = math.sin(TAU * (beat - 0.075 * k - late * 0.12))
+                v = math.cos(TAU * (beat - 0.075 * k - late * 0.12))
+                if k == 0:                              # the front edge leads: it dips on the way down and lifts on the way up
+                    r = qm(qa(Y, sweep if low else f('csweep')), qa(Z, u_ + a_ * b), qa(X, (tw if low else 0.6 * tw) - 0.35 * a_ * v))
+                else:                                   # and the rest trails, bowing against the stroke
+                    r = qm(qa(Z, -a_ * 0.30 * v * (0.7 + 0.2 * k) - (2.0 if low else 1.0)), qa(X, -a_ * 0.12 * v))
+                o[f'{nm}{n}{k}'] = {'Q': other(r, sd)}
+    return o
+
+
+# ===================================================================== clips
+def fly(t):
+    """Hangs from its beating wings: bobbing with a lean to each side, belly pumping, legs dangling, the head searching about."""
+    w = lambda n, ph=0.0: math.sin(TAU * (n * t / FLY - ph))
+    q = dict(flat(REST))
+    b = BEAT * t
+    q['pos'] = (0.028 * w(1), 0.03 * w(2, 0.1) - 0.012 * math.sin(TAU * b), 0.012 * w(1, 0.3))
+    q['rot'] = (-9 + 3.5 * w(2, 0.32), 3 * w(1, 0.2), -6 * w(1, 0.02))
+    q['abd'] = (12 + 9 * w(2, 0.45) + 3 * w(4, 0.1), 7 * w(1, 0.2))
+    q['head'] = (9 + 4 * w(2, 0.5), 9 * w(1, 0.55) + 3 * w(3, 0.1), 5 * w(1, 0.25))
+    q['horns'], q['jaw'] = 3 * w(2, 0.7), 5 + 6 * w(4, 0.0) + 3 * w(6, 0.3)
+    return pose(q, b, 1.0, t, 0.0, FLY / 2)
+
+
+WIND = 0.9                    # EnemyAbility.WIND_QUICK
+DIVE_POSE = dict(pos=(0, 0.02, 0.03), rot=(14, 0, 0), abd=(-14, 0), head=(-6, 0, 0), horns=-7.0, jaw=20.0, feel=-30.0, legs='trail',
+                 amp=9.0, up=30.0, sweep=56.0, twist=-52.0, case=40.0, csweep=54.0)
+
+
+def dive_windup():
+    """0.9 s: it sinks and curls up tight, then rears high with everything flung open, tightens, and tips over into the dive."""
+    q = curves([(0.0, dict(rot=(-9, 0, 0), abd=(12, 0), head=(9, 0, 0)), 'ease'),
+                (0.2, dict(pos=(0, -0.075, 0.0), rot=(9, 0, 3), abd=(52, 0), head=(18, 0, -4), horns=-9.0, jaw=0.0, feel=-15.0, legs='gather', amp=34.0, up=-8.0,
+                           sweep=8.0), 'ease'),
+                (0.42, dict(pos=(0, 0.09, -0.1), rot=(-30, 0, -2), abd=(64, 0), head=(12, 0, 3), horns=13.0, jaw=20.0, feel=25.0, legs='reach', amp=48.0, up=14.0,
+                            sweep=6.0, twist=-52.0, case=58.0, csweep=12.0), 'flow'),
+                (0.68, dict(pos=(0, 0.15, -0.2), rot=(-43, 0, 0), abd=(80, 0), head=(26, 0, 0), horns=21.0, jaw=30.0, feel=38.0, amp=56.0, up=18.0, case=66.0), 'ease'),
+                (WIND, DIVE_POSE, 'snap')], (WIND,))
+
+    def fn(t):
+        c = q(t)
+        shake = ease((t - 0.35) / 0.3) * (1 - ease((t - 0.74) / 0.12))              # straining at the top
+        c['rot'] = c['rot'] + shake * np.array((1.3 * math.sin(TAU * 11 * t), 0, 2.2 * math.sin(TAU * 9 * t)))
+        c['head'] = c['head'] + shake * np.array((0, 0, 3.0 * math.sin(TAU * 9 * t - 1)))
+        return pose(c, BEAT * t + 3.0 * t * t, 1 - ease(t / 0.3), t, 0.0, WIND)       # the beat quickens with the buzz
+    return fn
+
+
+DIVE_BEATS = 5                # in the dive's 0.3 s loop
+
+
+def dive(t):
+    """0.3 s loop: a dart, horns closed in front, wings laid back and thrumming, legs and belly streaming behind."""
+    q = curves([(0.0, DIVE_POSE, 'ease')])(0.0)
+    w = lambda n, ph=0.0: math.sin(TAU * (n * t / 0.3 - ph))
+    q['rot'] = q['rot'] + np.array((1.2 * w(2), 0, 5 * w(1)))
+    q['abd'] = q['abd'] + np.array((4 * w(2, 0.2), 6 * w(1, 0.3)))
+    q['jaw'] = q['jaw'] + 5 * w(2)
+    return pose(q, DIVE_BEATS * t / 0.3 + BEAT * WIND + 3 * WIND ** 2, 0.45, t, 0.0, 0.3)
+
+
+CRASH = 0.6
+STUN_POSE = dict(pos=(0, -0.05, 0), rot=(10, 0, 10), abd=(34, 0), head=(24, 0, 10), horns=5.0, jaw=14.0, feel=-22.0, legs='limp', amp=30.0, up=-4.0, sweep=26.0,
+                 twist=-26.0, case=12.0, csweep=40.0)
+
+
+def crash():
+    """0.6 s: the dive ploughs to a stop. Its legs shoot out to brake, its tail swings up over its head, it slews round and drops back."""
+    q = curves([(0.0, DIVE_POSE, 'ease'),
+                (0.1, dict(pos=(0, -0.1, 0.05), rot=(38, -8, -12), abd=(60, 6), head=(-26, 0, -8), horns=16.0, jaw=32.0, feel=40.0, legs='brace', amp=30.0, up=48.0, sweep=2.0,
+                           twist=-70.0, case=70.0, csweep=6.0), 'out'),
+                (0.26, dict(pos=(0.03, -0.02, 0.02), rot=(24, -16, -26), abd=(-12, -12), head=(14, 10, 14), amp=24.0, up=22.0), 'flow'),
+                (0.42, dict(pos=(-0.02, -0.085, 0), rot=(-8, 6, 16), abd=(44, 8), head=(32, -6, 14), horns=0.0, jaw=8.0, feel=-10.0, legs='limp', up=-14.0, sweep=22.0,
+                            twist=-26.0, case=20.0, csweep=30.0), 'flow'),
+                (CRASH, STUN_POSE, 'ease')])
+
+    def fn(t):
+        c = q(t)
+        c['rot'] = c['rot'] + np.array((jolt(t, 0.08, 9), 0, jolt(t, 0.1, 8)))
+        c['head'] = c['head'] + np.array((jolt(t, 0.13, 13), jolt(t, 0.15, 9), 0))
+        return pose(c, BEAT * t, 0.4, t, 0.8 * ease(t / 0.2) * (1 - ease((t - 0.35) / 0.25)), CRASH, stall(0.0) * ease(t / CRASH))
+    return fn
+
+
+def stall(t):
+    """How far its right wings have failed: twice a loop they cut out, and catch again."""
+    return 0.35 + 0.65 * max(0.0, math.sin(TAU * (2 * t / STUN + 0.05))) ** 1.5
+
+
+def stunned(t):
+    """1.5 s loop: hanging lopsided from wings that cut out and catch again, belly sagging, legs loose, the head lolling."""
+    w = lambda n, ph=0.0: math.sin(TAU * (n * t / STUN - ph))
+    q = curves([(0.0, STUN_POSE, 'ease')])(0.0)
+    s = stall(t) - stall(0.0)
+    q['pos'] = q['pos'] + np.array((0.03 * w(1), -0.075 * s + 0.012 * w(2, 0.4), 0.015 * (math.cos(TAU * t / STUN) - 1)))
+    q['rot'] = q['rot'] + np.array((6 * w(1, 0.0), 6 * w(1, 0.0), -16 * s + 5 * w(2, 0.0)))
+    q['abd'] = q['abd'] + np.array((9 * w(2, 0.0) + 3 * w(4, 0.0), 13 * w(1, 0.0)))
+    q['head'] = q['head'] + np.array((7 * w(2, 0.0), 16 * w(1, 0.0), 11 * w(1, 0.0)))
+    q['jaw'] = q['jaw'] + 9 * w(2, 0.0)
+    return pose(q, BEAT * t, 1.3, t, 0.28, STUN, stall(t))
+
+
+RISE = 0.6
+
+
+def rise():
+    """0.6 s: it shakes its head clear, tucks and dips, then the wings bite and it heaves itself up."""
+    q = curves([(0.0, STUN_POSE, 'ease'),
+                (0.2, dict(pos=(0, -0.13, 0), rot=(13, 0, -3), abd=(58, 0), head=(20, 0, 0), horns=-8.0, jaw=0.0, legs='gather', amp=44.0, up=12.0, sweep=8.0, twist=-34.0, case=52.0,
+                           csweep=16.0), 'ease'),
+                (0.38, dict(pos=(0, 0.07, 0), rot=(-24, 0, 2), abd=(-6, 0), head=(2, 0, 0), horns=9.0, jaw=18.0, feel=12.0, legs='push', amp=60.0, up=2.0, sweep=10.0), 'flow'),
+                (RISE, dict(pos=(0, 0, 0), rot=(-9, 0, 0), abd=(12, 0), head=(9, 0, 0), horns=0.0, jaw=5.0, feel=0.0, legs='hang', amp=40.0, up=8.0, sweep=20.0, case=34.0, csweep=26.0), 'ease')])
+
+    def fn(t):
+        c = q(t)
+        c['head'] = c['head'] + np.array((0, 20 * math.sin(TAU * 6 * t), 9 * math.sin(TAU * 6 * t - 1))) * (1 - ease((t - 0.1) / 0.18)) * ease(t / 0.05)
+        return pose(c, BEAT * t + 1.5 * t, 0.5, t, 0.0, RISE, 0.35 * (1 - ease(t / 0.2)))
+    return fn
+
+
+DIE, DIE_LAND = 1.7, 0.5      # the scene's death_thud is DIE_LAND
+
+
+def die(on_back):
+    """1.7 s (Drayton, Dec 20 2026: it curls its legs in with a last twitch, like a real dead beetle): a spasm, the wings fold, it
+    rolls over onto its back at 0.5 s, rocks on its shell, and the legs draw in one after another."""
+    dead = dict(abd=(26, 0), head=(-18, 8, 6), horns=-10.0, jaw=26.0, feel=-30.0, legs='curl', amp=0.0, up=-13.0, sweep=66.0, twist=-4.0, case=-6.0, csweep=60.0)
+    q = curves([(0.0, dict(rot=(-9, 0, 0), abd=(12, 0), head=(9, 0, 0)), 'ease'),
+                (0.12, dict(pos=(0, 0.05, 0), rot=(-26, 0, 25), abd=(-24, 8), head=(-22, 0, -10), horns=18.0, jaw=34.0, feel=35.0, legs='reach', amp=34.0, up=30.0, sweep=20.0), 'out'),
+                (0.34, dict(pos=(0, on_back * 0.62 + 0.12, 0), rot=(-8, 0, 118), abd=(10, 4), sweep=48.0, up=4.0, amp=16.0, legs='limp'), 'flow'),
+                (DIE_LAND, dict(pos=(0, on_back, 0), rot=(4, 0, 186), amp=0.0, up=-12.0, sweep=62.0, twist=-4.0, case=-4.0, csweep=58.0), 'snap'),
+                (0.64, dict(pos=(0, on_back + 0.018, 0), rot=(-5, 0, 193), abd=(34, 0), head=(-26, 10, 6)), 'out'),
+                (0.84, dict(pos=(0, on_back, 0), rot=(4, 0, 173), **{k: v for k, v in dead.items() if k != 'legs'}), 'ease'),
+                (1.02, dict(rot=(2, 0, 184), legs='curl'), 'ease'),
+                (1.3, dict(rot=(3, 0, 180)), 'ease'), (DIE, dict(rot=(3, 0, 180)), 'ease')], (DIE_LAND,))
+
+    def fn(t):
+        c = q(t)
+        tw = lambda a, b, k: k * math.sin(math.pi * min(max((t - a) / (b - a), 0), 1))
+        kick = tw(0.0, 0.5, 0.5) + tw(0.6, 0.95, 0.75) + tw(1.08, 1.28, 0.5) + tw(1.36, 1.5, 0.25)
+        c['abd'] = c['abd'] + np.array((jolt(t, DIE_LAND, 16) + tw(1.08, 1.28, 10), 0))
+        c['head'] = c['head'] + np.array((jolt(t, DIE_LAND, 12), 0, 0))
+        o = pose(c, BEAT * t, 0.0, t, kick, 1.0)
+        for i, nm in enumerate(LEG_NAMES):              # drawn in one after another
+            for n, sd in SIDES:
+                d = 0.05 * i + (0.09 if sd < 0 else 0.0)
+                late = pose(q(max(t - d, 0)), 0, 0, t, kick, 1.0)
+                for part in ('', 'Knee', 'Foot'):
+                    o[nm + n + part] = late[nm + n + part]
+        return o
+    return fn
+
+
+# ===================================================================== the model
 def sand_scarab():
-    A = ArtProjector(os.path.join(HERE, 'art', 'scarab_concept.png'), px_per_m=1150.0, cx=850.0, ground=700.0,
-                     pitch=5.0, crop=(40, 20, 1500, 760), down=4, colors=48, bg_tol=60, delight=0.5)
-    W = A.w
-    R = lambda px: px / A.k
-
-    def tile(name, box):
-        m_ = Material(name, A.tile(box))
-        m_.tw, m_.th = m_.tw * PX_PER_M / (A.k / A.down), m_.th * PX_PER_M / (A.k / A.down)
-        return m_
-    body_t = tile('scarab_body', (680, 320, 760, 370))
-    shell_t = tile('scarab_shell', (880, 140, 960, 190))
-    # thin parts are mostly seen edge-on, so their sides get plain painted colours from the art rather than a cut tile
-    leg_t = Material('scarab_leg', to_img(paint_noise(8, 8, ['#1e3f3c', '#142826', '#2a5550', '#3a2030'], [50, 25, 18, 7], 82)))
-    horn_t = Material('scarab_horn', to_img(paint_noise(8, 8, ['#24504c', '#173634', '#2f6a64', '#2a4a48'], [50, 25, 18, 7], 83)))
-    wing_t = Material('scarab_wing', to_img(paint_noise(8, 8, ['#8a3a1e', '#5a2a24', '#c0582a', '#3a1a1a'], [40, 30, 20, 10], 84)))
-    eye_m = Material('scarab_eye', to_img(paint_noise(4, 4, ['#ffb040', '#ff8a20', '#ffd070'], [50, 30, 20], 81)),
-                     emissive=(1.0, 0.55, 0.15), emissive_tex=True, rough=0.3)
-
-    # ------------------------------------------------------------------ body (thorax, abdomen, head, spikes, eyes)
-    body = Mesh('Body', OUTLINE, smooth=True)
-    abd_c, abd_r = (690, 410), (175, 118, 0.15)
-    tho_c, tho_r = (915, 215), (195, 128, 0.2)
-    hed_c, hed_r = (1060, 372), (105, 85, 0.13)
-    for (cx, cy), (rx, ry, rz), mat in ((abd_c, abd_r, body_t), (tho_c, tho_r, shell_t), (hed_c, hed_r, shell_t)):
-        body.ellipsoid(mat, R(rx), R(ry), rz, segs=16, rings=10, m=T(*W(cx, cy, 0)))
-
-    def on_thorax(a, zf):
-        c = W(*tho_c, 0)
-        s = math.sqrt(max(1 - zf * zf, 0))
-        p = c + np.array([R(tho_r[0]) * math.cos(a) * s, R(tho_r[1]) * math.sin(a) * s, tho_r[2] * zf])
-        n = (p - c) / np.array([R(tho_r[0]) ** 2, R(tho_r[1]) ** 2, tho_r[2] ** 2])
-        return p, n / np.linalg.norm(n)
-    rng = np.random.default_rng(5)
-    for zf, angs in ((0.0, np.linspace(0.35, 2.75, 13)), (0.5, np.linspace(0.5, 2.5, 9)), (0.82, np.linspace(0.8, 2.2, 5))):
-        for a in angs:
-            p, n = on_thorax(a, zf)
-            L = R(rng.uniform(55, 85))
-            mid = p + n * L * 0.5 + np.array([-0.15 * L, 0, 0])
-            tip = p + n * L + np.array([-0.4 * L, 0, 0])
-            _tube_into([body], lambda i: 0, horn_t, np.array([p - n * 0.01, mid, tip]), np.array([R(13), R(7), R(1)]), sides=5)
-    eyes = Mesh('Eyes')
-    for ex, ey, er in ((1000, 372, 20), (1048, 397, 19), (1128, 374, 17)):
-        u, v = (ex - hed_c[0]) / hed_r[0], (ey - hed_c[1]) / hed_r[1]
-        ez = hed_r[2] * math.sqrt(max(1 - u * u - v * v, 0.05)) * 0.92
-        eyes.ellipsoid(eye_m, R(er), R(er), R(er) * 0.7, segs=8, rings=5, m=T(*W(ex, ey, ez)))
-
-    # ------------------------------------------------------------------ wings (flat, raised and swept back, angled outward)
-    def wing(name, outline_px, hinge_px, z0):
-        """The root sits on the body's surface; the membrane angles out quickly near the root (to clear the
-        body) and then more gently toward the tip."""
-        hx = A.wx(hinge_px[0])
-        out_z = lambda d: 1.1 * min(d, 0.2) + 0.3 * max(d - 0.2, 0)
-        pts = [W(px, py, 0) for px, py in outline_px]
-        tris = [(np.array(pts[i]), np.array(pts[j]), np.array(pts[k])) for i, j, k in ear_clip([(p[0], p[1]) for p in pts])]
-        m_ = Mesh(name, smooth=False)
-        for a, b, c in subdivide(tris, 2):
-            q = []
-            for p in (a, b, c):
-                z = z0 + out_z(max(hx - p[0], 0))
-                q.append(np.array([p[0], A.wy(A.screen(np.array([p[0], p[1], 0]))[1], z), z]))
-            n = np.cross(q[1] - q[0], q[2] - q[0])
-            if n[2] < 0:
-                q[1], q[2] = q[2], q[1]
-            m_.ptri(wing_t, *q)                               # front only: the back copies it after projection
-        return m_, W(*hinge_px, z0)
-    upper_px = [(735, 120), (600, 104), (470, 100), (330, 120), (200, 160), (110, 215), (100, 224), (240, 216), (420, 196),
-                (600, 190), (722, 205)]
-    lower_px = [(782, 182), (640, 186), (500, 200), (380, 242), (262, 322), (160, 420), (70, 552), (200, 520), (340, 470),
-                (470, 430), (545, 398), (642, 330), (762, 300)]
-    def surface_z(px, py):                     # how far the body's surface stands out (z) at an art pixel
-        best = 0.0
-        for (cx, cy), (rx, ry, rz) in ((abd_c, abd_r), (tho_c, tho_r), (hed_c, hed_r)):
-            u, v = (px - cx) / rx, (py - cy) / ry
-            best = max(best, rz * math.sqrt(max(1 - u * u - v * v, 0.0)))
-        return best
-    hu, hl = (742, 170), (772, 236)
-    wing_u, hinge_u = wing('WingUpper', upper_px, hu, surface_z(*hu) - 0.01)
-    wing_l, hinge_l = wing('WingLower', lower_px, hl, surface_z(*hl) - 0.01)
-
-    # ------------------------------------------------------------------ legs, horns, palps (tubes along the drawn lines)
-    def limb(name, mat, ctrl, radii, zs, outline=OUTLINE, sides=8):
-        pts = np.array([W(px, py, z) for (px, py), z in zip(ctrl, zs)])
-        m_ = Mesh(name, outline, smooth=True)
-        _tube_into([m_], lambda i: 0, mat, pts, np.array([R(r) for r in radii]), sides=sides)
-        return m_, pts[0]
-    # legs in three pieces (thigh, shin, foot) hinged at the knee and ankle, so they can dangle and swing
-    leg_defs = {
-        'LegBack': ([(600, 440), (520, 490), (440, 570), (380, 635), (300, 648), (200, 650), (90, 650)],
-                    [20, 18, 14, 12, 10, 9, 5], [0.12, 0.18, 0.25, 0.3, 0.34, 0.38, 0.42], (2, 4)),
-        'LegMid': ([(850, 400), (860, 470), (880, 560), (905, 640), (950, 690), (1000, 700), (1040, 690)],
-                   [20, 17, 14, 12, 10, 8, 4], [0.14, 0.2, 0.26, 0.3, 0.33, 0.36, 0.38], (2, 4)),
-        'LegFront': ([(1110, 440), (1170, 520), (1220, 590), (1270, 640), (1340, 650), (1420, 640)],
-                     [18, 15, 12, 10, 8, 4], [0.12, 0.2, 0.27, 0.32, 0.36, 0.4], (2, 4)),
-    }
-    legs = {}
-    leg_chain = {}                                    # leg -> [thigh, shin, foot] part names
-    for nm, (ctrl, radii, zs, (k1, k2)) in leg_defs.items():
-        names = [nm, nm + 'Knee', nm + 'Foot']
-        for seg, (i0, i1) in zip(names, ((0, k1), (k1, k2), (k2, len(ctrl) - 1))):
-            m_, o = limb(seg, leg_t, ctrl[i0:i1 + 1], radii[i0:i1 + 1], zs[i0:i1 + 1])
-            if i0 > 0:                                # a knuckle where it meets the piece before
-                m_.ellipsoid(leg_t, R(radii[i0]) * 1.15, R(radii[i0]) * 1.15, R(radii[i0]) * 1.15, segs=8, rings=5, m=T(*o))
-            legs[seg] = (m_, o)
-        leg_chain[nm] = names
-    horns = {
-        'Horn': limb('Horn', horn_t, [(1110, 265), (1190, 238), (1290, 245), (1380, 290), (1435, 370), (1450, 450), (1440, 525)],
-                     [38, 34, 30, 25, 18, 11, 3], [0.1, 0.12, 0.15, 0.18, 0.2, 0.21, 0.2], sides=10),
-        'Tusk': limb('Tusk', horn_t, [(880, 320), (900, 400), (935, 480), (990, 570)], [26, 20, 12, 3], [0.2, 0.22, 0.24, 0.25]),
-        'Palp': limb('Palp', leg_t, [(1135, 405), (1190, 388), (1235, 395), (1245, 435)], [7, 6, 5, 3], [0.14, 0.15, 0.16, 0.16],
-                     outline=0.0, sides=5),
-    }
-
-    # ------------------------------------------------------------------ project the art, then mirror to the far side
-    P0 = W(850, 330, 0)                                   # the body's pivot: everything hangs off it
-    half_body = keep_half(body)
-    parts = [(half_body, P0, set()), (eyes, P0, {eye_m}), (wing_u, hinge_u, set()), (wing_l, hinge_l, set())]
-    names = ['Body', 'Eyes', 'WingUpper', 'WingLower']
-    for nm, (m_, o) in list(legs.items()) + list(horns.items()):
-        parts.append((m_, o, set())); names.append(nm)
-    done = dict(zip(names, A.project(parts)))
-    for nm, m_ in done.items():
-        m_.smooth = nm not in ('WingUpper', 'WingLower', 'Eyes')
-    for nm in ('WingUpper', 'WingLower'):                 # a back face with the same painting (thin membrane)
-        m_ = done[nm]
-        for mat, (pos, uv) in list(m_.groups.items()):
-            for i in range(0, len(pos), 3):
-                d = np.array([0, 0, -0.003])
-                m_.tri(mat, pos[i] + d, pos[i + 2] + d, pos[i + 1] + d, uv[i], uv[i + 2], uv[i + 1])
-    mirrored(done['Body'], into=done['Body'])
-    mirrored(done['Eyes'], into=done['Eyes'])
-
+    mats = sb.materials()
     root = Node('SandScarab')
-    bod = Node('Body', done['Body'], t=P0)
-    root.add(bod)
-    bod.add(Node('Eyes', done['Eyes']))
-    origins = {'WingUpper': hinge_u, 'WingLower': hinge_l}
-    origins.update({nm: o for nm, (_m, o) in list(legs.items()) + list(horns.items())})
-    sides = {}
-    parent_of = {}
-    for chain in leg_chain.values():
-        for p_, c_ in zip(chain, chain[1:]):
-            parent_of[c_] = p_
-    made = {}
-    flip = lambda v: np.array([v[0], v[1], -v[2]])
-    for nm, o in origins.items():
-        par = parent_of.get(nm)
-        po = origins[par] if par else P0
-        near = Node(nm + 'R', done[nm], t=o - po)
-        far = Node(nm + 'L', mirrored(done[nm], nm + 'L'), t=flip(o) - (flip(po) if par else P0))
-        if par:
-            made[par][0].add(near); made[par][1].add(far)
-        else:
-            bod.add(near, far)
-        made[nm] = (near, far)
-        sides[nm] = (near.name, far.name)
+    body = root.add(Node('Body', t=sb.BODY))
+    shell = sb.shell_mesh(OUTLINE, mats)
+    body.add(Node('Carapace', shell))
+    head = body.add(Node('Head', sb.head_mesh(OUTLINE, mats), t=sb.NECK - sb.BODY))
+    head.add(Node('Eyes', sb.eyes(OUTLINE, mats)))
+    mir = lambda p, sd: np.asarray(p, float) * (sd, 1, 1)
+    for n, sd in SIDES:
+        head.add(Node('Horn' + n, sb.horn(OUTLINE, sd, mats), t=mir(sb.HORN - sb.NECK, sd)))
+        head.add(Node('Jaw' + n, sb.jaw(OUTLINE, sd, mats), t=mir(sb.JAW - sb.NECK, sd)))
+        f = head.add(Node('Feeler' + n, sb.feeler(0, OUTLINE, sd, mats), t=mir(sb.FEELER - sb.NECK, sd)))
+        f.add(Node(f'Feeler{n}Tip', sb.feeler(1, OUTLINE, sd, mats), t=mir(sb.FEELER_KNEE - sb.FEELER, sd)))
+        for nm, pts in sb.LEGS.items():
+            up, prev = body, sb.BODY
+            for seg, part in enumerate(('', 'Knee', 'Foot')):
+                up = up.add(Node(nm + n + part, sb.leg_part(nm, seg, OUTLINE, sd, mats), t=mir(np.array(pts[seg]) - prev, sd)))
+                prev = np.array(pts[seg])
+    joints, prev, up = [], sb.BODY, body
+    for i, p in enumerate(sb.ABD):
+        up = up.add(Node(f'Abd{i}', t=p - prev))
+        joints.append(up); prev = p
+    up.add(Node('Tail', sb.tail(OUTLINE, mats)))
+    body.add(Node('Belly', sb.belly_mesh(OUTLINE, [j.name for j in joints]), t=-sb.BODY, skin=joints))
+    for nm, w in sb.WINGS.items():
+        F, G = np.array(w['front'], float), np.array(w['back'], float)
+        ln = np.linalg.norm(F[-1] - (F[0] + G[0]) / 2) * w['size'] / 1150.0
+        for n, sd in SIDES:
+            joints, up, prev = [], body, sb.BODY
+            for k, u in enumerate(sb.SPAN):
+                p = np.array(w['hinge']) + (u * ln, 0, 0)
+                up = up.add(Node(f'{nm}{n}{k}', t=mir(p - prev, sd)))
+                joints.append(up); prev = p
+            mesh = Mesh(nm + n, OUTLINE)
+            B = Builder(mesh)
+            sb.wing(B, mats['wing'], nm, range(sb.WING_JOINTS), sd)
+            mesh.binder = B.binder()
+            body.add(Node(nm + n, mesh, t=-sb.BODY, skin=joints))
+    top = max(p[1] for g in shell.groups.values() for p in g[0])                                # the shell's crest, spines and all
+    on_back = top - 0.035 - sb.BODY[1]                                                          # lying on it, the spines a little in the sand
+    clips = [('fly', FLY, fly), ('dive_windup', WIND, dive_windup()), ('dive', 0.3, dive), ('crash', CRASH, crash()), ('stunned', STUN, stunned),
+             ('rise', RISE, rise()), ('die', DIE, die(on_back))]
+    return root, [Anim(n, ln, fn, fps=60 if n == 'dive' else FPS) for n, ln, fn in clips]
 
-    # ------------------------------------------------------------------ animation helpers
-    # near side (+z) and far side (-z) mirror each other: rotations about x and y flip sign on the far side
-    def pair(out, nm, rx=0.0, ry=0.0, rz=0.0, t=(0, 0, 0)):
-        n_, f_ = sides[nm]
-        out[n_] = {'r': (rx, ry, rz), 't': tuple(t)}
-        out[f_] = {'r': (-rx, -ry, rz), 't': (t[0], t[1], -t[2])}
 
-    def wings(out, flap, spread, sweep=0.0, droop=0.0):
-        """flap: + is wings up. spread: + is out to the side. sweep: + folds them back along the body."""
-        pair(out, 'WingUpper', rx=-flap * 0.9 - droop, ry=spread * 0.8 - sweep, rz=-sweep * 0.3)
-        pair(out, 'WingLower', rx=-flap - droop, ry=spread - sweep, rz=-sweep * 0.3)
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', 'assets', 'models', 'enemies')
+    os.makedirs(out, exist_ok=True)
+    root, anims = sand_scarab()
+    path = os.path.join(out, 'sand_scarab.glb')
+    J = write_glb(path, root, anims, indexed=True)
+    tris = sum(J['accessors'][p['indices']]['count'] for m in J['meshes'] for p in m['primitives']) // 3
+    print(f'sand_scarab.glb  nodes={len(J["nodes"])}  tris={tris} (half of them the preview outline)  {os.path.getsize(path) // 1024} KB  anims={[a.name for a in anims]}')
 
-    # (hip rx, hip rz, knee rz, ankle rz) per leg; rz + swings a backward-pointing piece down, a forward one up
-    LEG_POSES = {
-        'stand': {'LegBack': (0, 0, 0, 0), 'LegMid': (0, 0, 0, 0), 'LegFront': (0, 0, 0, 0)},
-        'fly': {'LegBack': (22, -22, 55, 35), 'LegMid': (28, -12, -25, -55), 'LegFront': (24, -8, -35, -50)},
-        'trail': {'LegBack': (18, -8, 15, 10), 'LegMid': (24, -40, -10, -20), 'LegFront': (20, -60, -20, -20)},
-        'reach': {'LegBack': (10, -30, 40, 20), 'LegMid': (16, 25, 10, -10), 'LegFront': (12, 30, 15, 10)},
-        'curl': {'LegBack': (60, -50, 130, 110), 'LegMid': (65, -35, -110, -120), 'LegFront': (60, -30, -115, -115)},
-    }
 
-    def legs_pose(out, a, b=None, k=0.0, t=0.0, sway=1.0, flail=0.0):
-        """Blend two poses (k from a to b) and add a loose, lagging sway: each piece follows the one above it a
-        little late, so the legs hang and swing rather than move as rigid sticks."""
-        b = b or a
-        for i, nm in enumerate(('LegBack', 'LegMid', 'LegFront')):
-            pa, pb = LEG_POSES[a][nm], LEG_POSES[b][nm]
-            hx, hz, kz, az = [pa[j] + (pb[j] - pa[j]) * k for j in range(4)]
-            ph = i * 1.3
-            sw = lambda amp, lag, per=1.0: amp * wave(t, per, ph - lag)
-            fl = lambda amp, per, lag: flail * amp * wave(t, per, ph * 2.1 - lag)
-            pair(out, nm, rx=hx + sw(4 * sway, 0) + fl(12, 1 / 3, 0), rz=hz + sw(6 * sway, 0) + fl(25, 0.25, 0))
-            pair(out, nm + 'Knee', rz=kz + sw(12 * sway, 0.9) + fl(40, 0.25, 0.8))
-            pair(out, nm + 'Foot', rz=az + sw(20 * sway, 1.8) + fl(50, 0.25, 1.6))
-
-    def jaws(out, open_, t=0.0, chew=0.0):
-        """open_: + spreads the horns apart, - pinches them together."""
-        pair(out, 'Horn', ry=-14 * open_ - 4 * chew * wave(t, 0.3), rz=4 * open_)
-        pair(out, 'Tusk', ry=-10 * open_, rz=-6 * open_)
-        pair(out, 'Palp', rz=12 * wave(t, 0.5) * (0.4 + chew))
-
-    # ------------------------------------------------------------------ animations (names as the game uses them)
-    def fly(t):                     # 0.5 s loop: fast wing beats, legs folded, a light bob
-        out = {}
-        beat = wave(t, 0.125)       # 8 beats a second
-        wings(out, flap=38 * beat, spread=40)
-        legs_pose(out, 'fly', t=t * 2.0)               # (fly loops every 0.5 s: two sways per loop keeps it seamless)
-        jaws(out, 0.15 * wave(t, 0.5), t, chew=0.5)
-        out['Body'] = {'t': (0, 0.03 * wave(t, 0.5, 1.0) - 0.012 * beat, 0), 'r': (2 * wave(t, 0.5), 0, 3 * wave(t, 0.5, 0.6))}
-        return out
-
-    def dive_windup(t):             # 0.9 s: rears back and up, wings wide and beating hard, horns gape, then tips forward
-        out = {}
-        rear = ramp(t, 0.0, 0.6)
-        tip = ramp(t, 0.72, 0.9)
-        rate = 0.125 - 0.03 * rear
-        wings(out, flap=(38 + 22 * rear) * wave(t, rate), spread=40 + 25 * rear * (1 - tip), sweep=20 * tip)
-        legs_pose(out, 'fly', 'reach', k=rear * (1 - tip), t=t, sway=1.0 - 0.6 * rear)   # legs reach out, ready to grab
-        jaws(out, 1.2 * rear * (1 - 0.3 * tip), t)
-        out['Body'] = {'t': (-0.22 * rear * (1 - tip) + 0.05 * tip, 0.2 * rear * (1 - 0.5 * tip), 0),
-                       'r': (0, 0, 28 * rear * (1 - tip) - 22 * tip)}
-        return out
-
-    def dive(t):                    # 0.3 s loop: nose down, wings swept back and buzzing, horns open in front
-        out = {}
-        wings(out, flap=12 * wave(t, 0.05), spread=10, sweep=45)
-        legs_pose(out, 'trail', t=t / 0.3, sway=0.5)        # streaming back in the rush of air
-        jaws(out, 1.0 + 0.15 * wave(t, 0.15), t)
-        out['Body'] = {'r': (3 * wave(t, 0.3), 0, -32), 't': (0, 0.01 * wave(t, 0.15), 0)}
-        return out
-
-    def stunned(t):                 # 1.0 s loop: rolled over, wobbling, wings fluttering limp, legs twitching
-        out = {}
-        wings(out, flap=10 * wave(t, 0.33) + 6 * wave(t, 0.11), spread=20 + 8 * wave(t, 1.0), droop=25)
-        legs_pose(out, 'fly', 'stand', k=0.4, t=t, sway=0.5, flail=1.0)      # kicking and flailing
-        jaws(out, -0.4 + 0.5 * wave(t, 1.0, 0.5), t)
-        out['Body'] = {'r': (32 + 10 * wave(t, 1.0), 0, 8 * wave(t, 1.0, 1.2)), 't': (0, -0.08 + 0.03 * wave(t, 0.5), 0)}
-        return out
-
-    # Death (Drayton, Dec 20 2026): it drops, lands on its back and curls its legs in with a last twitch, like a real
-    # dead beetle; it stays there. The game drops the model to the floor while this plays (it may die in the air).
-    body_y = [p_[1] for pos, _uv in done['Body'].groups.values() for p_ in np.asarray(pos, float).reshape(-1, 3)]
-    on_back = max(body_y) + 0.01                 # rolled over, the shell's top is the lowest point: lift it to the floor
-
-    def die(t):                     # 1.7 s: wings fold, it rolls onto its back with a hop, rocks, legs curl and twitch
-        out = {}
-        fold = ramp(t, 0.0, 0.25)
-        wings(out, flap=14 * wave(t, 0.09) * (1 - fold), spread=40 * (1 - fold) - 12 * fold, sweep=70 * fold, droop=20 * fold)
-        roll = ramp(t, 0.12, 0.5)
-        rock = 14 * math.sin(math.pi * ramp(t, 0.5, 0.75)) * (1 - ramp(t, 0.75, 1.1))     # rocks once on its shell
-        hop = 0.22 * math.sin(math.pi * ramp(t, 0.1, 0.52))
-        curl = ramp(t, 0.3, 0.8)
-        twitch = bump(t, 0.75, 1.0) + 0.6 * bump(t, 1.05, 1.25) + 0.3 * bump(t, 1.3, 1.45)
-        legs_pose(out, 'fly', 'curl', k=curl, t=t * 3.0, sway=0.0, flail=0.45 * twitch)
-        jaws(out, 0.8 * bump(t, 0.0, 0.35) - 0.3 * ramp(t, 0.4, 1.0), t)
-        out['Body'] = {'r': (180 * roll + rock, 0, 6 * math.sin(math.pi * roll)),
-                       't': (0, (on_back - P0[1]) * roll + hop, 0)}
-        return out
-
-    return root, [Anim('fly', 0.5, fly, fps=48), Anim('dive_windup', 0.9, dive_windup, fps=48), Anim('dive', 0.3, dive, fps=60),
-                  Anim('stunned', 1.0, stunned, fps=48), Anim('die', 1.7, die, fps=48)]
+if __name__ == '__main__':
+    main()

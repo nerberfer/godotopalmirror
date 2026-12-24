@@ -1,6 +1,6 @@
 extends Control
 ## The in-game Claude console's indicator while its panel is closed: a small framed segment
-## joined to the right end of the floor bar, drawn like it. A hollow gem and the seconds
+## beside the floor bar. A hollow gem and the seconds
 ## while Claude works (amber after a long silence), a filled gem and "F2" once the reply is in
 ## (red if it ended in an error). It stays until the console opens. Hidden when idle.
 
@@ -11,7 +11,7 @@ const C_WORK := Color(0.55, 0.9, 0.95)
 const C_QUIET := Color(1.0, 0.72, 0.35)
 const C_DONE := Color(0.55, 0.95, 0.6)
 const C_ERROR := Color(1.0, 0.5, 0.45)
-const H := 15          # FloorBar.H
+const H := 15
 const PAD := 5
 const GEM := ["...#...", "..#.#..", ".#...#.", "#.....#", ".#...#.", "..#.#..", "...#..."]
 
@@ -66,7 +66,7 @@ func _process(_delta: float) -> void:
 		_bar = found[0] as Control if not found.is_empty() else null
 	var w := _width()
 	if is_instance_valid(_bar) and _bar.is_visible_in_tree():
-		position = Vector2(_bar.global_position.x + _bar.size.x + 2, _bar.global_position.y)
+		position = Vector2(_bar.global_position.x + _bar.size.x + 6, _bar.global_position.y + 2)
 	else:
 		position = Vector2(floorf((get_viewport_rect().size.x - w) * 0.5), 4)
 	size = Vector2(w, H)

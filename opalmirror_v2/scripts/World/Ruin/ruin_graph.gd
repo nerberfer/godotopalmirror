@@ -26,13 +26,21 @@ const NAVE_MEZZ_D := 5.2      # a nave mezzanine's depth (RuinBuilder builds it)
 const JOIN := 2.0             # a thick doorway: two rooms wall to wall, a 2 m passage between
 const JOIN_CHANCE := 0.65     # how often a room is set against the one before it (if it fits)
 const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
+## Rooms only one biome has (RuinSandstone builds these): BIOME_PER_FLOOR of them, never the same one twice,
+## take the place of shared rooms on each of its floors (Drayton, Dec 22 2026: each biome gets rooms of its own).
+const BIOME_ROOMS := {"sandstone": ["dune_bowl", "fallen_arches", "island", "crossing"]}
+const BIOME_PER_FLOOR := 2
 const PIT_DEPTH := 6.0        # a fighting pit's floor under its doorways (Noah, Dec 15 2026: "a real drop into danger")
 const PIT_DOOR_GAP := 19.0    # a pit's doorways keep about 80 degrees apart round it: each climb out needs its stretch of wall
 const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m bridge spans on piers)
 
 var rng := RandomNumberGenerator.new()
 var force_kind := ""          # tests: make room 1 this kind
-var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES)
+var biome := ""               # the floor's theme id, for BIOME_ROOMS
+var boss_exit := false        # a boss floor: the exit is a fighting pit, the boss's arena (LevelTheme.BOSSES). It is sealed
+                              # until every other enemy is dead (PitGate), so the other rooms are linked without it
+var walkable := false         # (a real boss floor; not the sandbox) every other room can be walked to (an island's abyss is dashed): no second pit to climb
+                              # out of, no gap in a chasm's bridge, no hallway ending in a ledge
 var spaces: Array = []
 var links: Array = []
 var joins: Array = []         # thick doorways: {a, b, pa, na, pb, nb} (2D door spots and outward normals)
@@ -239,9 +247,31 @@ func _through_room(l: Dictionary) -> int:
 
 
 func _reachable_without(skip: int) -> bool:
+	return _reaches_all(skip) and (not boss_exit or _reaches_all(skip, exit))
+
+
+## How many hallways each room is from the start: {space: steps}.
+func depths() -> Dictionary:
+	var adj := {}
+	for l in links:
+		adj.get_or_add(l.a, []).append(l.b)
+		adj.get_or_add(l.b, []).append(l.a)
+	var depth := {start: 0}
+	var todo := [start]
+	while not todo.is_empty():
+		var x: int = todo.pop_front()
+		for y in adj.get(x, []):
+			if not depth.has(y):
+				depth[y] = depth[x] + 1
+				todo.append(y)
+	return depth
+
+
+## Can every room be reached from the start without link `skip` and without going through room `shut`?
+func _reaches_all(skip: int, shut: int = -1) -> bool:
 	var adj := {}
 	for k in links.size():
-		if k == skip:
+		if k == skip or links[k].a == shut or links[k].b == shut:
 			continue
 		adj.get_or_add(links[k].a, []).append(links[k].b)
 		adj.get_or_add(links[k].b, []).append(links[k].a)
@@ -253,7 +283,7 @@ func _reachable_without(skip: int) -> bool:
 			if not seen.has(y):
 				seen[y] = true
 				todo.append(y)
-	return seen.size() == spaces.size()
+	return seen.size() == spaces.size() - (1 if shut >= 0 else 0)
 
 
 ## The floor's final check: "" if it's sound, else what's wrong. Every room must be
@@ -279,6 +309,8 @@ func verify() -> String:
 		var thru := _through_room(l)
 		if thru >= 0:
 			return "hallway %d-%d runs into room %d" % [l.a, l.b, thru]
+		if walkable and _has_ledge(l.path):
+			return "hallway %d-%d is too short for its climb" % [l.a, l.b]
 		adj.get_or_add(l.a, []).append(l.b)
 		adj.get_or_add(l.b, []).append(l.a)
 	var seen := {start: true}
@@ -294,7 +326,18 @@ func verify() -> String:
 			return "room %d (%s) has no doorway" % [i, spaces[i].kind]
 		if not seen.has(i):
 			return "room %d (%s) can't be reached from the start" % [i, spaces[i].kind]
+	if boss_exit and not _reaches_all(-1, exit):
+		return "a room can only be reached through the sealed boss pit"
 	return ""
+
+
+## Does a hallway's floor line jump up or down more than a step?
+static func _has_ledge(path: PackedVector3Array) -> bool:
+	for k in range(1, path.size()):
+		var dy := absf(path[k].y - path[k - 1].y)
+		if dy > 0.25 and dy > _xz(path[k]).distance_to(_xz(path[k - 1])):
+			return true
+	return false
 
 
 # ---------------- spaces ----------------
@@ -320,11 +363,20 @@ func _plan_kinds(n: int) -> Array:
 			out.append(mid[rng.randi() % mid.size()])
 	if not out.has("nave"):
 		out[mini(2, n - 2)] = "nave"
+	if BIOME_ROOMS.has(biome):
+		var own: Array = (BIOME_ROOMS[biome] as Array).duplicate()
+		var at := range(1, n - 1 - (1 if boss_exit else 0))     # (never the start or the exit; a boss floor's last but one is grand)
+		for k in mini(BIOME_PER_FLOOR, at.size()):
+			out[at.pop_at(rng.randi() % at.size())] = own.pop_at(rng.randi() % own.size())
 	if force_kind != "" and not out.has(force_kind):
 		out[maxi(n - 2, 1)] = force_kind
 	if boss_exit:
 		out[n - 2] = out[n - 1]                # (the grand room moves one on)
-		out[n - 1] = "pit"                     # the boss's arena, with the mirror in it
+		out[n - 1] = "pit"                     # the boss's arena
+		if walkable:                           # (an open pit elsewhere would pass for the arena, and has to be climbed out of)
+			for i in n - 1:
+				if out[i] == "pit":
+					out[i] = "rotunda"
 	return out
 
 
@@ -370,6 +422,32 @@ func _make_space(kind: String) -> Dictionary:
 			s.sides = 16
 			s.height = PIT_DEPTH + 12.0
 			s.radius = s.r
+		"dune_bowl":
+			# round, its floor `door_up` under its doorways: a slope to slide down on every side
+			s.r = 16.6
+			s.sides = 14
+			s.height = 9.0
+			s.door_up = 3.0
+			s.radius = s.r
+		"fallen_arches":
+			# a cross: a crossing whose four great arches have come down in a ring round its middle
+			s.half = 17.0
+			s.arm = 11.5
+			s.height = 12.0
+			s.radius = Vector2(s.half, s.arm).length()
+		"island":
+			# an uneven round room: the fight stands on an island level with the doorways, an abyss round it
+			s.r = 17.6
+			s.sides = 10
+			s.wobble = range(10).map(func(_k): return rng.randf_range(0.95, 1.04))
+			s.height = 9.0
+			s.radius = s.r * 1.04
+		"crossing":
+			# long, narrowing to both ends: a broken bridge runs down its middle
+			s.length = 41.0
+			s.width = 29.0
+			s.height = 11.0
+			s.radius = s.length * 0.5 + 1.0
 		"chamber":
 			s.r = 3.6
 			s.height = 5.6
@@ -395,7 +473,7 @@ func _make_space(kind: String) -> Dictionary:
 			s.width = rng.randf_range(22.0, 26.0)
 			s.height = 20.0
 			s.gap = CHASM_GAP
-			s.broken = rng.randf() < 0.75
+			s.broken = rng.randf() < 0.75 and not walkable
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 	return s
 
@@ -415,6 +493,22 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			var n: int = s.get("sides", 8)
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * k / n) * float(s.r))
+		"dune_bowl", "island":              # (half a side round, so a wall faces along the angle)
+			var n: int = s.sides
+			for k in n:
+				p.append(c + Vector2.from_angle(rot + TAU * (k + 0.5) / n) * float(s.r) * (float(s.wobble[k]) if s.has("wobble") else 1.0))
+		"fallen_arches":
+			var h: float = s.half
+			var a: float = s.arm
+			for v in [Vector2(h, -a), Vector2(h, a), Vector2(a, a), Vector2(a, h), Vector2(-a, h), Vector2(-a, a),
+					Vector2(-h, a), Vector2(-h, -a), Vector2(-a, -a), Vector2(-a, -h), Vector2(a, -h), Vector2(a, -a)]:
+				p.append(c + v.rotated(rot))
+		"crossing":
+			var hl: float = s.length * 0.5
+			var hw: float = s.width * 0.5
+			for v in [Vector2(hl, -6), Vector2(hl, 6), Vector2(hl - 9.5, hw), Vector2(9.5 - hl, hw),
+					Vector2(-hl, 6), Vector2(-hl, -6), Vector2(9.5 - hl, -hw), Vector2(hl - 9.5, -hw)]:
+				p.append(c + v.rotated(rot))
 		"cavern":
 			if not s.has("wobble"):
 				var w := []
@@ -660,7 +754,13 @@ func _pick_links() -> Array:
 		return x
 	var chosen := []
 	var spare := []
+	# the boss's pit (the last room) is sealed until the rest of the floor is dead: the other rooms
+	# are joined up among themselves first, and the pit is hung on afterwards
+	var pit := n - 1 if boss_exit else -1
+	var pit_cand := cand.filter(func(e): return e[0] == pit or e[1] == pit)
 	for e in cand:
+		if pit_cand.has(e):
+			continue
 		var ra: int = find.call(find, e[0])
 		var rb: int = find.call(find, e[1])
 		if ra != rb:
@@ -671,6 +771,7 @@ func _pick_links() -> Array:
 	# the clear-line candidates can leave the floor in separate pieces: join each piece to
 	# the rest by its nearest pair of rooms (avoiding any line through a third room when
 	# there's a choice) until it's all one floor
+	var pit_waits := pit >= 0
 	while true:
 		var comp := {}
 		for i in n:
@@ -679,7 +780,7 @@ func _pick_links() -> Array:
 		var best_score := INF
 		for i in n:
 			for j in range(i + 1, n):
-				if comp[i] == comp[j]:
+				if comp[i] == comp[j] or (pit_waits and j == pit):
 					continue
 				var a := _xz(spaces[i].center)
 				var b := _xz(spaces[j].center)
@@ -692,7 +793,16 @@ func _pick_links() -> Array:
 					best_score = gap + blocked
 					best = [i, j, a.distance_to(b)]
 		if best.is_empty():
-			break
+			if not pit_waits:
+				break
+			pit_waits = false                        # now the pit, by its shortest clear line if it has one
+			for e in pit_cand:
+				if find.call(find, e[0]) != find.call(find, e[1]):
+					parent[find.call(find, e[0])] = find.call(find, e[1])
+					chosen.append(e)
+				else:
+					spare.append(e)
+			continue
 		parent[find.call(find, best[0])] = find.call(find, best[1])
 		chosen.append(best)
 		extra.append([best[0], best[1], "joins two pieces"])
@@ -848,9 +958,9 @@ func _ease_heights(edges: Array) -> void:
 			break
 
 
-## The height its doorways are at: the floor, but a pit's are PIT_DEPTH up its wall.
+## The height its doorways are at: the floor, but a pit's are PIT_DEPTH up its wall (a dune bowl's, door_up).
 static func door_y(s: Dictionary) -> float:
-	return float(s.center.y) + (PIT_DEPTH if String(s.kind) == "pit" else 0.0)
+	return float(s.center.y) + (PIT_DEPTH if String(s.kind) == "pit" else float(s.get("door_up", 0.0)))
 
 
 ## Raise (or lower) a room, and every room joined wall to wall with it.
@@ -973,6 +1083,8 @@ func _route_between(da: Dictionary, db: Dictionary) -> Array:
 		# its inside to walk
 		var free := total - n * run_k
 		var landing := clampf(free * 0.15, 1.2, 2.4) if nf > 1 else 0.0
+		if n * run_k + landing * (nf - 1) > total - 0.8:   # (a short hallway: the landings pushed the last steps past its end)
+			run_k = maxf((total - 0.8 - landing * (nf - 1)) / n, STEP_RISE * 1.3)
 		var group_len := n * run_k + landing * (nf - 1)
 		var at := maxf((total - group_len) * 0.5, 0.5)
 		var done := 0
@@ -1213,6 +1325,12 @@ func _nave_door(s: Dictionary, dir: Vector2, link_index: int, toward_y: float, m
 ## Where a ray from the room's centre leaves its outline: [point, outward normal], kept off the corners.
 func _hit(s: Dictionary, dir: Vector2) -> Array:
 	var c := _xz(s.center)
+	if s.has("arm"):                               # a cross: only in the ends of its arms, clear of the inner corners
+		var v := dir.rotated(-float(s.angle))
+		var out := Vector2(signf(v.x), 0) if absf(v.x) > absf(v.y) else Vector2(0, signf(v.y))
+		var side := Vector2(-out.y, out.x)
+		var along := clampf(v.dot(side) / maxf(v.dot(out), 0.01) * float(s.half), -float(s.arm) + 4.0, float(s.arm) - 4.0)
+		return [c + (out * float(s.half) + side * along).rotated(s.angle), out.rotated(s.angle)]
 	var poly: PackedVector2Array = s.poly
 	var far := c + dir * 200.0
 	for k in poly.size():

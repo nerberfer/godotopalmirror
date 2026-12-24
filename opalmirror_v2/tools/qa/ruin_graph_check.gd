@@ -2,21 +2,32 @@ extends SceneTree
 ## Generates many floors with RuinGraph (no rendering) and reports layout problems:
 ## rooms overlapping, hallways cutting through other rooms or crossing each other, doorways
 ## crowded together, stairs squeezed steeper than the standard step, an exit not at the edge.
-##   godot --headless --path . -s tools/qa/ruin_graph_check.gd
+##   godot --headless --path . -s tools/qa/ruin_graph_check.gd [-- biome=sandstone] [-- force=island]
+## biome= gives the floors that theme's own rooms (RuinGraph.BIOME_ROOMS); force= puts that kind on every floor.
 
 const N := 300
 
 func _init() -> void:
 	var counts := {}
 	var examples := {}
+	var biome := ""
+	var force := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("biome="): biome = a.trim_prefix("biome=")
+		if a.begins_with("force="): force = a.trim_prefix("force=")
+	var kinds := {}
 	var note := func(kind: String, seed_v: int, detail: String) -> void:
 		counts[kind] = counts.get(kind, 0) + 1
 		if not examples.has(kind):
 			examples[kind] = "seed %d: %s" % [seed_v, detail]
 	for sd in N:
 		var g := RuinGraph.new()
+		g.biome = biome
+		g.force_kind = force
 		g.generate(6 + sd % 4, 1000 + sd)
 		var n := g.spaces.size()
+		for sp in g.spaces:
+			kinds[sp.kind] = kinds.get(sp.kind, 0) + 1
 		counts["(hallways with no clear route)"] = counts.get("(hallways with no clear route)", 0) + g.clipped_links
 		counts["(hallways dropped)"] = counts.get("(hallways dropped)", 0) + g.pruned_links
 		examples["(hallways with no clear route)"] = ""
@@ -113,7 +124,7 @@ func _init() -> void:
 		var grand: bool = g.spaces[g.exit].kind in ["great", "chasm"]
 		if not grand:
 			note.call("exit not a grand room", 1000 + sd, g.spaces[g.exit].kind)
-	print("CHECKED %d floors" % N)
+	print("CHECKED %d floors%s; rooms %s" % [N, " (%s)" % biome if biome != "" else "", kinds])
 	for k in counts:
 		print("  %-26s %4d   e.g. %s" % [k, counts[k], examples[k]])
 	if counts.is_empty():

@@ -126,8 +126,8 @@ func _layout() -> void:
 		set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		offset_left = -CORNER.x - 6
 		offset_right = -6
-		offset_top = 22
-		offset_bottom = 22 + CORNER.y
+		offset_top = 6
+		offset_bottom = 6 + CORNER.y
 	queue_redraw()
 
 

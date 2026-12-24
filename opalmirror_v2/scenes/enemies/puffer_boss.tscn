@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Visual/billboard_sprite.gd" id="bb"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer.png" id="t_a"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer_n.png" id="t_n"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spore_puffer_e.png" id="t_e"]
+[ext_resource type="Script" path="res://scripts/Enemies/enemy.gd" id="en"]
+[ext_resource type="PackedScene" uid="uid://cxung7hywm0s3" path="res://scenes/health_component.tscn" id="hc"]
+[ext_resource type="Script" uid="uid://c5mi8dvdvh8wm" path="res://scripts/State Machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" uid="uid://c4p3iv24lk2v3" path="res://scripts/Enemies/enemy_wander.gd" id="s0"]
+[ext_resource type="Script" path="res://scripts/Enemies/boss_hover.gd" id="s1"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_web.gd" id="s2"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_drop.gd" id="s3"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_line.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_sag.gd" id="s5"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_pop.gd" id="s6"]
+[ext_resource type="Script" path="res://scripts/Enemies/puffer_boss.gd" id="boss"]
+[ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
+[ext_resource type="PackedScene" path="res://assets/models/enemies/puffer_boss.glb" id="m_glb"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
+radius = 0.9
+height = 2.6
+
+[node name="Sporemother" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("en")
+display_name = "Sporemother"
+max_health = 1100.0
+walk_speed = 1.6
+run_speed = 3.4
+chase_distance = 30.0
+attack_damage = 16.0
+attack_gap = 0.8
+knockback_resist = 1.0
+shard_drop = Vector2i(20, 26)
+potion_chance = 1.0
+boss = true
+body_height = 2.6
+body_radius = 0.95
+flying = true
+hover_height = 0.6
+shadow_size = 2.0
+anims = {"float": [0, 3, 4.0], "web": [4, 6, 1.0, false], "line": [4, 6, 1.0, false], "drop": [4, 6, 1.0, false], "sag": [7, 8, 4.0], "pop": [7, 8, 4.0], "popped": [7, 8, 4.0], "fill": [0, 3, 4.0], "stunned": [7, 8, 4.0]}
+idle_anim = "float"
+telegraph_tint = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("Capsule_body")
+
+[node name="Sprite" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+script = ExtResource("bb")
+texture = ExtResource("t_a")
+normal_map = ExtResource("t_n")
+emission_map = ExtResource("t_e")
+hframes = 9
+pixel_size = 0.022
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("hc")]
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("InitialState")]
+script = ExtResource("sm")
+InitialState = NodePath("EnemyWander")
+
+[node name="EnemyWander" type="Node" parent="StateMachine"]
+script = ExtResource("s0")
+alert_state = "BossHover"
+
+[node name="BossHover" type="Node" parent="StateMachine"]
+script = ExtResource("s1")
+min_range = 5.0
+max_range = 8.0
+
+[node name="Web" type="Node" parent="StateMachine"]
+script = ExtResource("s2")
+return_state = "BossHover"
+
+[node name="Drop" type="Node" parent="StateMachine"]
+script = ExtResource("s3")
+damage_mult = 1.2
+return_state = "BossHover"
+
+[node name="Line" type="Node" parent="StateMachine"]
+script = ExtResource("s4")
+return_state = "BossHover"
+
+[node name="Sag" type="Node" parent="StateMachine"]
+script = ExtResource("s5")
+return_state = "BossHover"
+
+[node name="Pop" type="Node" parent="StateMachine"]
+script = ExtResource("s6")
+return_state = "BossHover"
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("m_em")
+scene = ExtResource("m_glb")
+anim_map = {"float": "float", "web": "spin_web", "line": "line", "drop": "drop", "sag": "sag", "pop": "pop", "popped": "popped", "fill": "fill", "stunned": "stunned"}
+strike_at = {"spin_web": 2.4, "line": 1.35, "drop": 1.82}
+one_shots = Array[String](["sag", "pop", "fill"])
+forward = Vector3(0, 0, 1)
+model_scale = 1.5
+face_travel = false
+drag_prefix = "T"
+drag_follow = 0.03
+max_turn = 6.0
+death_fall = "drop"
+death_knock = 0.8
+death_thud = 0.45
+death_dust = Color(0.55, 0.85, 0.4, 1)
+death_puff = true
+death_end = "spores"
+death_pop = 3.4
+death_cue = "puffer_swell"
+death_cue_at = 1.7
+
+[node name="Boss" type="Node" parent="."]
+script = ExtResource("boss")
+
+[node name="Glow" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 1.2)
+light_color = Color(0.62, 0.95, 0.4, 1)
+light_energy = 0.7
+omni_range = 5.0

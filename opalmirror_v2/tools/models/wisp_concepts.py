@@ -37,9 +37,11 @@ def hexc(h):
 
 # ---------------------------------------------------------------- one palette strip for every gem facet
 # name -> (colour, glow colour or None). The emission map glows only the glow columns.
+# s0..s7 are violet amethyst, shared with the Opalbuster and the Geodeback (amethyst_kit.py). They were a cold grey slate
+# until Dec 21 2026: grey is what the Bulwark trait's iron plates look like.
 PAL = [
-    ('s0', '2c3648', None), ('s1', '3d5174', None), ('s2', '536a86', None), ('s3', '6f879c', None),
-    ('s4', '8aa0ac', None), ('s5', 'b4cac6', None), ('s6', 'd8f0e4', None), ('s7', 'f2fffa', None),
+    ('s0', '1c1440', None), ('s1', '2f2163', None), ('s2', '46328a', None), ('s3', '6048ab', None),
+    ('s4', '7d64c6', None), ('s5', '9d86da', None), ('s6', 'c2b0ee', None), ('s7', 'e6dcff', None),
     ('p0', '5a1c53', None), ('p1', '7c416e', None), ('p2', '9e668a', None), ('p3', 'c08ba6', None),
     ('p4', 'ffd6de', None),
     ('g0', '8a3a7c', 'a8346f'), ('g1', 'c25a9c', 'e0569a'), ('g2', 'ff96c8', 'ff7ab8'),
@@ -207,9 +209,11 @@ def catmull(pts, per=8):
     return np.array(out)
 
 
-def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name, lobes=0, flat_tip=True):
+def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name, lobes=0, flat_tip=True,
+                  round_bend=False):
     """A flat ribbon (or a lobed tube if lobes) along the control points, skinned on its own chain of joints
-    under parent. width(s), thick(s): half sizes. Returns (Node with skin, joints)."""
+    under parent. width(s), thick(s): half sizes. round_bend: blend three joints (a quadratic B-spline), so a long
+    chain bends as one curve. Returns (Node with skin, joints)."""
     path = catmull(ctrl)
     n = len(path)
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
@@ -244,6 +248,12 @@ def skinned_strip(name, mat, ctrl, width, thick, twist, segs, parent, chain_name
     P, J, W = [], [], []
 
     def wts(s):
+        if round_bend:
+            x = s * segs
+            k = min(segs - 1, int(x))
+            u = x - k - 0.5
+            return ([max(k - 1, 0), k, min(k + 1, segs - 1), 0],
+                    [0.5 * (0.5 - u) ** 2, 0.75 - u * u, 0.5 * (0.5 + u) ** 2, 0])
         k = int(np.clip(np.searchsorted(js, s) - 1, 0, len(js) - 1))
         if k == len(js) - 1:
             return [k, 0, 0, 0], [1.0, 0, 0, 0]

@@ -367,13 +367,14 @@ func _build_mask(b: RuinBuilder, g: RuinGraph) -> Array:
 	bg.size = Vector2(MASK_PX, MASK_PX)
 	vp.add_child(bg)
 	for s in g.spaces:
-		var pg := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for p: Vector2 in s.poly:
-			pts.append((p - lo) * k)
-		pg.polygon = pts
-		pg.color = Color(1, 0, 0)
-		vp.add_child(pg)
+		for floor_: PackedVector2Array in s.get("floors", [s.poly]):       # (none over an island's abyss)
+			var pg := Polygon2D.new()
+			var pts := PackedVector2Array()
+			for p: Vector2 in floor_:
+				pts.append((p - lo) * k)
+			pg.polygon = pts
+			pg.color = Color(1, 0, 0)
+			vp.add_child(pg)
 	for l in g.links:
 		if not l.has("path"):
 			continue

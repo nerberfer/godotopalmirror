@@ -457,8 +457,8 @@ def head_parts(g, kind, ex, M):
 
 def leg_parts(g, kind, ex, M):
     rng = np.random.default_rng(41)
-    for k, (hip, foot, rh, rf) in G.LEGS.items():
-        hip, foot = np.array(hip), np.array(foot)
+    for k, (hip, _, foot) in G.LEGS.items():
+        rh, rf = (0.3, 0.34) if k[0] == 'F' else (0.28, 0.31)
         out = np.array([np.sign(hip[0]), 0.0, 0.0])
         bow = {'sprite': 0.22, 'greaves': 0.1, 'crystal': 0.14}.get(kind, 0.12)
         knee = hip * 0.45 + foot * 0.55 + out * bow

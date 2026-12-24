@@ -15,6 +15,10 @@ var beat: float = 0.0
 var beat_bonus: float = 1.0
 ## A melee hit that leaves a slash mark (HitSlash): the enemy skips its white hit flash.
 var slashed: bool = false
+## A status's damage tick: no white hit flash (it said "hit", twice a second; the status shows on the body, EnemyLooks).
+var status_tick: bool = false
+## The ground or an abyss, not a hit: it doesn't cost the opal chest (Player.on_damage).
+var fall: bool = false
 ## Set by a Geodeback shell plate that took the hit (PlateShell.absorb): how hard it was (0 = it didn't).
 var stone: float = 0.0
 

@@ -22,7 +22,7 @@ const WALK_STEP := 0.3         # what enemies can step (navmesh agent_max_climb)
 ## Single step-ups between tiers, blocks and perches (KAN-17: was 1.5, which needed a mantle and
 ## broke a bunny hop). 0.9 m clears with a plain jump (apex 1.08 m) and some margin.
 const STEP := 0.9
-const HOP_UP := 1.6            # base kit: jump (1.08 m) + mantle (0.9 m), with margin
+const HOP_UP := 1.6            # an easy hop (a jump and a mantle reach 3.1 m since Dec 23 2026; layouts keep to the old figure)
 const HOP_GAP := 1             # cells of air a hop up may cross (level / down hops: one more)
 const MIN_REGION := 8          # smaller terraces merge into a neighbour
 const MIN_PIT := 16            # a sunken area must be at least this big (and 4 cells across)

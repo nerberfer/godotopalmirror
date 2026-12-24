@@ -14,7 +14,7 @@ class_name EnemyModel
 ## It also gives the body its own reactions (Drayton, Dec 20 2026, from the 3D enemy review: the models never
 ## flinched, showed nothing when held, and died by the sprite's squash):
 ##   - hit(): a recoil, the body tipping away from the blow on a spring (overshoot and settle), sized by the grade
-##   - held by a combo: leaning back, its clip slowed, and a strain shake that grows as its poise drains
+##   - held by a combo: leaning back, and its clip slowed (no shake: it read as a glitch)
 ##   - break_free(): a shrug (rears back and squashes, then springs at you) before its attack
 ##   - death: it leaves the enemy node and plays its own death clip ("die"; a finisher or Flawless kill plays
 ##     death_heavy_clip if it has one and is knocked along the blow), dropping or drifting to the floor, its glow
@@ -28,12 +28,17 @@ class_name EnemyModel
 @export var strike_at: Dictionary = {}
 ## other clips that play once and hold their last pose (everything else loops)
 @export var one_shots: Array[String] = []
+## One-shot clips that play to their end when the game goes back to the idle (Vine Lasher `rip`: the attack is over once
+## the heads are free, but the vines still have to fall back into their coils). Any other animation cuts them short.
+@export var finish_first: Array[String] = []
 ## the model's own front, in its local space (turned to face the player)
 @export var forward := Vector3(0, 0, 1)
 @export var model_scale := 1.0
 @export var model_offset := Vector3.ZERO
 ## Meshes (names, "Prefix*" or "*") to outline that the model's builder left without one (Outline.apply).
 @export var outline_add: Array[String] = []
+## Its skin is already red (the Sentry, the Burrower): EnemyLooks draws the red looks with more contrast.
+@export var red_body := false
 @export var turn_speed := 5.0
 ## Top turning speed in rad/s (0: none), for heavy enemies you can circle round (the Geodeback).
 @export var max_turn := 0.0
@@ -61,6 +66,8 @@ var _aim: Node3D = null
 ## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
 ## bones "<prefix><i>_<k>"). Empty: none.
 @export var drag_prefix := ""
+## Seconds each joint of those chains follows the one above it (TentacleDrag.follow).
+@export var drag_follow := 0.0
 ## Death (Drayton, Dec 20 2026: one topple for every enemy and sinking through the floor looked arcadey and silly):
 ## the model's own clip, played once and held. A finisher or Flawless kill plays the heavy clip if there is one.
 @export var death_clip := "die"
@@ -99,17 +106,25 @@ var _aim: Node3D = null
 @export var death_linger := 0.5
 ## Damage a tick of the "spores" burst's cloud does (set by the enemy's spore ability as it dies; 0: no cloud).
 var pop_damage := 0.0
-## Sand thrown up at this point of the model (model space, before model_scale) while it travels: the Burrower's
-## wake where its neck cuts through the sand (INF: none).
-@export var wake_point := Vector3.INF
-@export var wake_color := Color(0.8, 0.68, 0.5)
-var _wake_t := 0.0
 ## Parts that belong to the ground, not the body (the Burrower's `Hump` heap): they keep still while the body
-## recoils, squashes, strains and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
+## recoils, squashes and shakes, following only its facing, its clip and, slowly, its lunges (Drayton,
 ## Dec 20 2026: the heap "flinches with it and looks attached to it rather than actually part of the ground").
 ## A copy outside this node draws each one; the original comes back at death.
 @export var ground_parts: Array[String] = []
+## Those parts don't turn with it either: they lie as they were when it appeared (the Sentry's fallen stones. Drayton,
+## Dec 21 2026: "the crumbling ground at the bottom turns when it turns in a way it shouldn't").
+@export var ground_rooted := false
+var _ground_home := Transform3D.IDENTITY
 var _ground: Array = []          # [original, copy]
+## Parts that are loose sand (the Burrower's heap and craters): drawn with LiveSand, so the grain stays put in the
+## world while the sand slides off as the body works in it, and a low track (SandTrail) settles behind it as it goes.
+@export var live_sand: Array[String] = []
+var _sand: ShaderMaterial
+var _sand_work := 0.0
+var _sand_slide := 0.0
+var _sand_push := Vector2.ZERO
+var _sand_maw := Vector3.INF
+var _track: SandTrail
 var _ground_nudge := Vector3.ZERO
 var _mound_size := Vector2.ONE   # "swallow": the heap's half-length and half-width over the body (m)
 var _old_heaps: Array = []       # ground parts kept through the death clip, shrunk away under the swallow heap
@@ -121,11 +136,9 @@ const HIT_KICK := 3.0          # rad/s of tip per unit of hit strength (a Solid 
 const TIP_MAX := 0.5
 const SQUASH_K := 260.0
 const SQUASH_C := 12.0
-## Held by a combo: lean back this far (radians), play its clip this fast, shake this much (m) from full poise to none.
+## Held by a combo: lean back this far (radians), and play its clip this fast.
 const HOLD_LEAN := 0.1
 const HELD_SPEED := 0.55
-const STRAIN_MIN := 0.004
-const STRAIN_MAX := 0.025
 ## Breaking free: rear back for SHRUG_REAR s of the enemy's BREAK_SHRUG, then spring at the player.
 const SHRUG_REAR := 0.2
 ## Death: fall gravity, the drift's length and start, the knock's length, the glow's fade, how many bodies stay.
@@ -142,6 +155,7 @@ const MOUND_TIME := 1.1          # "sand": the heap sinking away after the last 
 const SWALLOW_TIME := 1.8        # "swallow": pulled under
 const MELT_TIME := 3.6          # "blood": the burst body slumping into a pool of goop (Drayton: a little slower than 2.4)
 const MELT_SEEP := 2.2           # then the pool seeping down into the floor
+const CHUNK := 0.6               # "shatter": how big the pieces of a one-piece body are, in the model's own metres
 const SHATTER_FLARE := 0.45      # "shatter": the crystals flare and the body trembles before it bursts
 const SHATTER_SPREAD := 0.12     # every piece bursts within this
 const SHATTER_FLY := 0.55        # each piece flying out and shrinking away
@@ -153,9 +167,13 @@ var sprite: Node3D
 var ap: AnimationPlayer
 var _model: Node3D
 var _clip := ""
+## clip name -> seconds into it that it starts from (AbDuel: a shorter wind-up of the same blow).
+var start_at := {}
 var _game_anim := ""
 var _last_t := 0.0
 var _mats: Array = []          # [material, base albedo, base emission energy, emission on?, base emission colour]
+## Lifts the body, not its ground parts (m): how far a counter has hauled the Elder Burrower out of its heap.
+var raise := 0.0
 ## Set by abilities that take the enemy out of sight (the Burrower underground): the model stays hidden.
 var hidden := false
 var _home := Vector3.INF
@@ -167,17 +185,12 @@ var _glow := 1.0
 ## An attack's own colour on the glowing parts, alpha = how far (the Wrecker's breaker red; EnemyAbility.BREAKER_COLOR).
 var glow_tint := Color(0, 0, 0, 0)
 var _glow_tint := Color(0, 0, 0, 0)
-## Width (metres, in the world) of the gold exposure outline drawn round the model (an inverted hull).
-const OUTLINE_WIDTH := 0.03
-var _outline_pairs: Array = []  # [model material, its outline pass]
-var _outline_col := Color.TRANSPARENT
 var _tip := Vector2.ZERO        # the recoil/lean tip (world x, z), radians
 var _tip_v := Vector2.ZERO
 var _sq := 0.0                  # + stretched up, - squashed
 var _sq_v := 0.0
 var _blow := Vector3.ZERO       # direction of the last hit (for the death)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
-var _strain_t := 0.0
 var _box := AABB()              # the model's bounds in this node's space
 var _heavy := false             # the last hit was a finisher or Flawless
 var _dead := false
@@ -191,6 +204,7 @@ var _fall_v := 0.0
 var _fallen := 0.0
 var _end := -1.0                 # s into going away (< 0: not yet)
 var _floor_y := 0.0
+var _whole: Array = []           # "shatter": the skinned body, until its chunks take over
 var _pieces: Array = []          # crumbling: [MeshInstance3D, base transform, start s, centre (local), burst done]
 var _mound: MeshInstance3D       # "sand": the heap the pieces pour into
 var _dust_t := 0.0
@@ -259,6 +273,8 @@ func _ready() -> void:
 	Outline.apply(_model, outline_add)
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		Outline.outline_only(mi as MeshInstance3D)      # a shard block's outline, as one block (sand_sentry)
+	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false          # what its blocks break into, swapped in at death (sentry_rig.py)
 	add_child(_model)
 	_model.position = model_offset
 	_model.scale = Vector3.ONE * model_scale
@@ -268,23 +284,29 @@ func _ready() -> void:
 		for sk in _model.find_children("*", "Skeleton3D", true, false):
 			var drag := TentacleDrag.new()
 			drag.prefix = drag_prefix
+			drag.follow = drag_follow
 			sk.add_child(drag)
 	if ap:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)
 			a.loop_mode = Animation.LOOP_NONE if (strike_at.has(nm) or one_shots.has(nm)) else Animation.LOOP_LINEAR
+	if live_sand.size():
+		_sand = LiveSand.material(death_dust)           # one for all of it; set before the body's materials are gathered,
+		for nm in live_sand:                            # so hits don't flash it and nothing outlines it
+			var part := _model.find_child(nm, true, false) as MeshInstance3D
+			if part:
+				part.material_override = _sand
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for s in m.mesh.get_surface_count():
 			var mat := m.get_active_material(s)
 			if mat is StandardMaterial3D:
 				var own := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				if own.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS:
+					own.albedo_texture = _mipped(own.albedo_texture)
 				m.set_surface_override_material(s, own)
 				_mats.append([own, own.albedo_color, own.emission_energy_multiplier, own.emission_enabled, own.emission])
-				# not on the model's own black hull outline (unshaded): its faces point inward, so a grown copy
-				# of it would wrap the whole model in the outline colour
-				if own.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-					_outline_pairs.append([own, _make_outline(m)])
 	if sprite:
 		_home = sprite.position
 		(sprite as VisualInstance3D).layers = 0                 # no camera draws the quad; its children (effects) still show
@@ -294,6 +316,7 @@ func _ready() -> void:
 		_aim = _model.find_child(aim_part, true, false) as Node3D
 	_face(true, 0.0)
 	_box = _bounds()
+	_ground_home = _model.transform
 	for nm in ground_parts:
 		var src := _model.find_child(nm, true, false) as MeshInstance3D
 		if src == null:
@@ -303,6 +326,7 @@ func _ready() -> void:
 		copy.mesh = src.mesh
 		for i in src.mesh.get_surface_count():
 			copy.set_surface_override_material(i, src.get_active_material(i))
+		copy.material_override = src.material_override
 		copy.cast_shadow = src.cast_shadow
 		var line := src.get_node_or_null(Outline.NODE_NAME)
 		if line:
@@ -310,6 +334,23 @@ func _ready() -> void:
 		enemy.add_child.call_deferred(copy)
 		src.visible = false
 		_ground.append([src, copy])
+
+
+## The texture with smaller copies of itself for when it is far away. A model that asks for them (glb_kit's `mip`) comes
+## out of the importer without any, and its fine detail would flicker at a distance.
+static var _mips := {}
+
+
+static func _mipped(tex: Texture2D) -> Texture2D:
+	if tex == null or _mips.has(tex):
+		return _mips.get(tex)
+	var img := tex.get_image()
+	var out := tex
+	if img and not img.has_mipmaps() and not img.is_compressed():
+		img.generate_mipmaps()
+		out = ImageTexture.create_from_image(img)
+	_mips[tex] = out
+	return out
 
 
 func _process(delta: float) -> void:
@@ -328,8 +369,7 @@ func _process(delta: float) -> void:
 	_react(delta)
 	_face(false, delta)
 	_paint()
-	_paint_outline()
-	_wake(delta)
+	_work_sand(delta)
 
 
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.
@@ -349,11 +389,16 @@ func hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
 
 
 ## Out of poise: a shrug before its attack (Enemy.BREAK_SHRUG).
+## Bear down: a quick squash that springs back (the Elder Geodeback driving its crystal wall up, AbShellPhase).
+func press(v: float) -> void:
+	_sq_v -= v
+
+
 func break_free() -> void:
 	_shrug = 0.0
 
 
-## Springs, hold lean, strain and shrug; then this node's transform (the sprite's nudges and
+## Springs, hold lean and shrug; then this node's transform (the sprite's nudges and
 ## scale, times the tip and squash).
 func _react(delta: float) -> void:
 	var away := Vector3.ZERO
@@ -396,15 +441,9 @@ func _react(delta: float) -> void:
 	var si: float = float(enemy.get("strike_in")) if "strike_in" in enemy else 99.0
 	if ap and held and float(enemy.get("winding")) <= 0.0 and si >= 50.0:
 		ap.speed_scale *= HELD_SPEED
-	# strain: a shake that grows as the hold drains its poise
-	var shake := Vector3.ZERO
-	if held:
-		_strain_t += delta
-		var amp := lerpf(STRAIN_MIN, STRAIN_MAX, 1.0 - pf)
-		shake = Vector3(sin(_strain_t * TAU * 21.0), 0.0, cos(_strain_t * TAU * 17.0)) * amp
 	# nudges the code gives the sprite (lunges, hit shake) and its scale (blink); the death squash is ours now
 	_size = _enemy_size()
-	position = sprite.position - _rest_spot() + shake
+	position = sprite.position - _rest_spot() + Vector3.UP * raise
 	visible = sprite.visible and not hidden
 	var sc: Vector3 = sprite.scale
 	var stretch := Vector3(sc.x * (1.0 - 0.5 * _sq), sc.y * (1.0 + _sq), sc.z * (1.0 - 0.5 * _sq))
@@ -432,7 +471,7 @@ func _ground_step(delta: float) -> void:
 	var nudge := sprite.position - _rest_spot()
 	nudge.y = 0.0
 	_ground_nudge = _ground_nudge.lerp(nudge, minf(delta * 6.0, 1.0))
-	var rest := Transform3D(Basis.from_scale(Vector3.ONE * _size), _ground_nudge) * _model.transform
+	var rest := Transform3D(Basis.from_scale(Vector3.ONE * _size), _ground_nudge) * (_ground_home if ground_rooted else _model.transform)
 	var inv := _model.global_transform.affine_inverse()
 	for g in _ground:
 		var src := g[0] as MeshInstance3D
@@ -459,6 +498,8 @@ func _start_death() -> void:
 	_size = _enemy_size()
 	for g in _ground:
 		(g[0] as Node3D).visible = true             # the heap goes with the body now
+		if ground_rooted and (g[1] as Node3D).is_inside_tree():
+			(g[0] as Node3D).global_transform = (g[1] as Node3D).global_transform
 		(g[1] as Node).queue_free()
 		if death_end == "swallow":
 			_old_heaps.append(g[0])
@@ -474,10 +515,13 @@ func _start_death() -> void:
 	var lvl := enemy.get_parent()
 	if lvl:
 		reparent(lvl, true)
-	for pair in _outline_pairs:
-		(pair[0] as StandardMaterial3D).next_pass = null
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).visible = false         # the block breaks up: its one outline goes
+	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = true          # each block gives way to its pieces, which are cut from it
+		var whole := part("Block" + String(mi.name).trim_prefix("Bit").rstrip("0123456789"))
+		if whole:
+			whole.visible = false
 	_paint(true)
 	_death_base = global_position
 	# the model's own origin is its feet (or, for a floater, where its feet hang): bring that down to the floor
@@ -576,7 +620,7 @@ func _begin_end() -> void:
 		var found: Array = []
 		for mi in _model.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
-			if m.name == Outline.NODE_NAME:            # a part's outline goes with its part
+			if m.name == Outline.NODE_NAME or not m.is_visible_in_tree():   # a part's outline goes with its part
 				continue
 			var d := 0
 			var n: Node = m
@@ -591,7 +635,10 @@ func _begin_end() -> void:
 			var start := CRUMBLE_SPREAD * (0.65 * float(deep - int(f[1])) / maxf(float(deep - 1), 1.0) + 0.35 * randf())
 			if death_end == "dry":
 				start += DRY_TIME
-			_pieces.append([m, m.transform, start, m.get_aabb().get_center(), false])
+			var mid := m.get_aabb().get_center()
+			if death_end == "sand" and m.skin != null:
+				mid.y = m.get_aabb().position.y            # its box is the standing pose's: it shrinks into the floor, not the air
+			_pieces.append([m, m.transform, start, mid, false])
 		if death_end == "sand":
 			_mound = _make_mound()
 			get_parent().add_child(_mound)
@@ -691,13 +738,19 @@ func _crumble_step() -> void:
 
 
 ## "shatter" (the Opalbuster): its crystals flare up again and the body trembles, then it bursts apart, every
-## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips.
+## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips. A body that is one
+## bending skin is cut into chunks where it lies (_chunks), which take its place as it bursts.
 func _shatter_begin() -> void:
 	_pieces.clear()
+	_whole.clear()
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).skin != null and mi.name != Outline.NODE_NAME:
+			_whole.append(mi)
+			_chunks(mi as MeshInstance3D)
 	var mid := global_transform * _box.get_center()
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		if m.name == Outline.NODE_NAME:
+		if m.name == Outline.NODE_NAME or m.skin != null:
 			continue
 		var c := m.get_aabb().get_center()
 		var out := m.global_transform * c - mid
@@ -706,6 +759,56 @@ func _shatter_begin() -> void:
 		_pieces.append([m, m.transform, SHATTER_FLARE + SHATTER_SPREAD * randf(), c, false,
 				out.normalized() * randf_range(1.2, 2.2), axis if axis.length() > 0.1 else Vector3.UP])
 	Sfx.play_at("hit_crystal", global_position + Vector3.UP, -3.0, 0.6)
+
+
+## Cuts a skinned mesh, as it is posed now, into rigid chunks about CHUNK metres across, hidden until the burst.
+func _chunks(body: MeshInstance3D) -> void:
+	if DisplayServer.get_name() == "headless":          # nothing is skinned without a renderer (the tests)
+		return
+	var posed := body.bake_mesh_from_current_skeleton_pose()
+	for s in posed.get_surface_count():
+		var a := posed.surface_get_arrays(s)
+		if a[Mesh.ARRAY_TEX_UV] == null:    # the outline hull baked into the .glb
+			continue
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var cells := {}                     # which chunk -> its corners; every other row is shifted, like brickwork
+		for t in range(0, idx.size() - 2, 3):
+			var c := (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / (3.0 * CHUNK)
+			var y := floori(c.y)
+			var key := Vector3i(floori(c.x + 0.5 * (y & 1)), y, floori(c.z + 0.5 * (y & 1)))
+			if not cells.has(key):
+				cells[key] = PackedInt32Array()
+			cells[key].append_array(idx.slice(t, t + 3))
+		var mat := body.get_active_material(s)
+		if mat is BaseMaterial3D:           # the chunks are hollow: their insides show too
+			mat = mat.duplicate()
+			(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+			(mat as BaseMaterial3D).next_pass = null
+		for key in cells:
+			var out := []
+			out.resize(Mesh.ARRAY_MAX)
+			var pv := PackedVector3Array()
+			var pn := PackedVector3Array()
+			var pu := PackedVector2Array()
+			for i in cells[key]:
+				pv.append(v[i])
+				pn.append(n[i])
+				pu.append(uv[i])
+			out[Mesh.ARRAY_VERTEX] = pv
+			out[Mesh.ARRAY_NORMAL] = pn
+			out[Mesh.ARRAY_TEX_UV] = pu
+			var chunk := ArrayMesh.new()
+			chunk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+			var mi := MeshInstance3D.new()
+			mi.mesh = chunk
+			mi.material_override = mat
+			mi.visible = false
+			mi.set_meta("quiet", body.get_parent().get_child_count() % 3 != 0)     # one chunk in three throws the dust
+			body.get_parent().add_child(mi)
+			mi.transform = body.transform
 
 
 func _shatter_step(_delta: float) -> void:
@@ -719,6 +822,12 @@ func _shatter_step(_delta: float) -> void:
 		_model.position = model_offset + Vector3(randf_range(-k, k), randf_range(-k, k) * 0.5, randf_range(-k, k))
 		return
 	_model.position = model_offset
+	if not _whole.is_empty():
+		for m in _whole:
+			m.visible = false
+		_whole.clear()
+		for p in _pieces:
+			(p[0] as MeshInstance3D).visible = true
 	var left := 0
 	for p in _pieces:
 		var m: MeshInstance3D = p[0]
@@ -737,6 +846,8 @@ func _shatter_step(_delta: float) -> void:
 				_sounded = true
 				Sfx.play_at("ward_shatter", global_position + Vector3.UP, 2.0, 0.55)
 				Sfx.play_at("crumble_block", global_position, -4.0, 1.4)
+			if m.get_meta("quiet", false):
+				continue
 			var at := m.global_transform * (p[3] as Vector3)
 			var r := m.get_aabb().size.length() * m.global_basis.get_scale().x
 			FX.debris(get_parent(), at, SHATTER_COL, clampi(int(r * 14.0), 3, 10), 3.5, 0.07, -9.0, 0.6)   # crystal chips
@@ -955,6 +1066,9 @@ func _play() -> void:
 		clip = move_map[clip]
 	if not ap.has_animation(clip):
 		return
+	if finish_first.has(_clip) and game_anim == enemy.get("idle_anim") and not moving \
+			and ap.current_animation == _clip and ap.is_playing():
+		return
 	# restart on a new clip, or when the same game anim starts over (another bite)
 	var restart := clip != _clip or (game_anim == _game_anim and t < _last_t)
 	_game_anim = game_anim
@@ -967,6 +1081,8 @@ func _play() -> void:
 		else:
 			ap.play(clip)
 			ap.seek(0.0, true)
+		if start_at.has(clip):
+			ap.seek(float(start_at[clip]), true)
 		_clip = clip
 	if moving:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
@@ -1003,15 +1119,51 @@ func _footfalls(steps: Array) -> void:
 	_step_p = p
 
 
-func _wake(delta: float) -> void:
-	if wake_point == Vector3.INF or enemy.collision_layer == 0:
+## Another colour for its loose sand (the title screen's floor is redder than its light makes the sand).
+func tint_sand(c: Color) -> void:
+	death_dust = c
+	if _sand:
+		_sand.set_shader_parameter("dust", c)
+
+
+## The loose sand round it: how hard the body works in it (its speed, and how fast its head swings about), which
+## way it is pushed, and the track behind it.
+func _work_sand(delta: float) -> void:
+	if _sand == null or delta <= 0.0:
 		return
-	_wake_t -= delta
-	if _wake_t > 0.0 or _ground_speed() < 0.5:
-		return
-	_wake_t = 0.09
-	var at := _model.global_transform * wake_point
-	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.1, wake_color, 5, 2.2, 0.13, -9.0, 0.45)
+	var floor_at: Vector3 = enemy.floor_point() if enemy.has_method("floor_point") else enemy.global_position
+	var above: bool = enemy.collision_layer != 0 and not hidden
+	var v: Vector3 = enemy.get("velocity") if above else Vector3.ZERO
+	var swing := 0.0
+	if _aim:
+		if _sand_maw != Vector3.INF:
+			swing = minf(((_aim.global_position - _sand_maw) / delta - v).length(), 12.0)
+		_sand_maw = _aim.global_position
+	var work := clampf(0.08 + 0.45 * Vector2(v.x, v.z).length() + 0.09 * swing, 0.0, 1.0)
+	_sand_work = lerpf(_sand_work, work, 1.0 - exp(-delta * (10.0 if work > _sand_work else 3.0)))
+	_sand_slide = fmod(_sand_slide + delta * (1.0 + 9.0 * _sand_work), TAU)
+	_sand_push = _sand_push.lerp((Vector2(v.x, v.z) / 2.4).limit_length(1.0), 1.0 - exp(-delta * 5.0))
+	_sand.set_shader_parameter("work", _sand_work)
+	_sand.set_shader_parameter("slide", _sand_slide)
+	_sand.set_shader_parameter("push", _sand_push)
+	_sand.set_shader_parameter("floor_y", floor_at.y)
+	if _ground.size() and enemy.get("_shadow"):          # its shadow lies under the heap, and goes down with it
+		var heap := _ground[0][1] as MeshInstance3D
+		var c := heap.global_transform * heap.get_aabb().get_center()
+		var sunk := heap.global_position.y < floor_at.y - 0.15
+		(enemy.get("_shadow") as Node3D).global_position = Vector3(c.x, floor_at.y + (-0.5 if sunk else 0.03), c.z)
+	if above and Vector2(v.x, v.z).length() > 0.3:
+		if not is_instance_valid(_track):
+			_track = SandTrail.make(enemy.get_parent(), death_dust, false)
+		_track.go(floor_at)
+	elif not above and is_instance_valid(_track):
+		_track.release()
+		_track = null
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_track):
+		_track.release()
 
 
 func _ground_speed() -> float:
@@ -1032,14 +1184,19 @@ func _face(snap: bool, delta: float) -> void:
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
 	var aiming := false
-	if _aim and not (lock is Vector3 and lock != Vector3.ZERO) and fwd == forward and ap and aim_clips.has(String(ap.current_animation)):
+	if _aim and fwd == forward and ap and aim_clips.has(String(ap.current_animation)):
 		aiming = true
 	d.y = 0.0
 	if d.length() < 0.01:
 		return
-	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z)
+	# (a boss is put in its pit already turned to a way in: the model turns within the body)
+	var want := atan2(d.x, d.z) - atan2(fwd.x, fwd.z) - enemy.global_rotation.y
 	if aiming:
-		want = _aim_yaw(want)
+		var at := (enemy.get("player") as Node3D).global_position
+		if lock is Vector3 and lock != Vector3.ZERO:       # the mouth keeps to the locked line too, so it doesn't swing off it
+			var gap := at - enemy.global_position
+			at = enemy.global_position + d.normalized() * maxf(Vector2(gap.x, gap.z).length(), 1.5)
+		want = _aim_yaw(want, at)
 	var r := _model.rotation
 	if snap:
 		r.y = want
@@ -1051,19 +1208,16 @@ func _face(snap: bool, delta: float) -> void:
 	_model.rotation = r
 
 
-## The model yaw that points the aim part's mouth at the player, from `want` (its front at the player): the part's
-## place and heading in the model as this frame of the clip has them, turned until its line runs through you.
-func _aim_yaw(want: float) -> float:
-	var player := enemy.get("player") as Node3D
-	if player == null:
-		return want
+## The model yaw that points the aim part's mouth at `at`, from `want` (its front that way): the part's place and
+## heading in the model as this frame of the clip has them, turned until its line runs through that point.
+func _aim_yaw(want: float, at: Vector3) -> float:
 	var local := _model.transform.affine_inverse() * (global_transform.affine_inverse() * _aim.global_transform)
 	var h := local.origin * _model.scale.x + _model.position
 	var m := local.basis.y
 	m.y = 0.0
 	if m.length() < 0.05:
 		return want
-	var p := enemy.global_transform.affine_inverse() * player.global_position
+	var p := enemy.global_transform.affine_inverse() * at
 	var yaw := want
 	for i in 3:
 		var b := Basis(Vector3.UP, yaw)
@@ -1103,62 +1257,42 @@ func _paint(force: bool = false) -> void:
 			mat.emission_energy_multiplier = float(e[2]) * glow
 
 
-## An outline pass for one mesh: its back faces pushed out along the normals, drawn unshaded in the outline colour.
-## The grow is in the mesh's own space, so divide out its scale to keep the line the same width on every model.
-func _make_outline(m: MeshInstance3D) -> StandardMaterial3D:
-	var o := StandardMaterial3D.new()
-	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	o.cull_mode = BaseMaterial3D.CULL_FRONT
-	o.grow = true
-	var s := m.global_transform.basis.get_scale()
-	o.grow_amount = OUTLINE_WIDTH / maxf((s.x + s.y + s.z) / 3.0, 0.001)
-	return o
-
-
-## Mirror the sprite's outline (the gold exposure outline set by Enemy.expose_weak, fading at the end)
-## onto the model, since the sprite itself isn't drawn.
-func _paint_outline() -> void:
-	var bs := sprite as BillboardSprite
-	var col := Color.TRANSPARENT
-	if bs and bs.material_overlay != null and bs._outline != null:
-		col = bs._outline.albedo_color
-	if col == _outline_col:
-		return
-	var was_on := _outline_col.a > 0.0
-	_outline_col = col
-	var on := col.a > 0.0
-	for pair in _outline_pairs:
-		var o: StandardMaterial3D = pair[1]
-		o.albedo_color = col
-		if on != was_on:
-			(pair[0] as StandardMaterial3D).next_pass = o if on else null
-
-
-## The outline colour the model is drawing now (transparent when off); for QA.
-func outline_color() -> Color:
-	return _outline_col
-
-
 ## A named node of the model (a part an ability shows, hides or fires: the Crystal Wisp's rings and shards), or null.
+## Where one of the model's bones is now, in the world (`or_else` when it has no such bone).
+func bone_point(bone_name: String, or_else: Vector3) -> Vector3:
+	if _model == null:
+		return or_else
+	for sk in _model.find_children("*", "Skeleton3D", true, false):
+		var b := (sk as Skeleton3D).find_bone(bone_name)
+		if b >= 0:
+			return ((sk as Skeleton3D).global_transform * (sk as Skeleton3D).get_bone_global_pose(b)).origin
+	return or_else
+
+
+## Where a named part is now, in the world (`or_else` when there is none): the Sentry's top eye fires its shots.
+func part_point(part_name: String, or_else: Vector3) -> Vector3:
+	var n := part(part_name)
+	return n.global_position if n else or_else
+
+
 func part(part_name: String) -> Node3D:
 	return _model.find_child(part_name, true, false) as Node3D if _model else null
 
 
 ## A copy of a model part flown on its own (the Crystal Wisp's thrown ring and fired shards): give it materials of its
-## own without the gold exposure outline pass, which the model's shared materials carry while it is Exposed (it drew
-## a thick gold shell round the volley's last shard, still flying as the cage opened).
+## own, and leave the Exposed look behind (it is on the enemy, not on what it threw).
 static func detach_copy(n: Node) -> void:
 	var meshes := n.find_children("*", "MeshInstance3D", true, false)
 	if n is MeshInstance3D:
 		meshes.append(n)
 	for m in meshes:
 		var mi := m as MeshInstance3D
+		if String(mi.name).begins_with(EnemyLooks.EXPOSED_NAME):
+			mi.free()
+			continue
 		if mi.mesh == null:
 			continue
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(i) as StandardMaterial3D
-			if mat != null:                     # always: the model may be Exposed later, while the copy flies
-				var own := mat.duplicate() as StandardMaterial3D
-				own.next_pass = null
-				mi.set_surface_override_material(i, own)
+			if mat != null:
+				mi.set_surface_override_material(i, mat.duplicate())

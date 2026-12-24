@@ -1,8 +1,8 @@
 extends EnemyAbility
 ## Dune Burrower. The final dodge window is aimed at a fixed sector.
 const LOCK := MeleeCombo.DODGE_TIME
-const REACH := 2.7
-const LUNGE := 1.2
+@export var reach := 2.7
+@export var lunge := 1.2
 const HALF_ANGLE := PI / 4.0
 const RECOVERY := 0.45
 
@@ -42,21 +42,21 @@ func process(delta: float):
 		_locked = true
 		_dir = enemy.direction_to_player()
 		enemy.face_lock = _dir                   # the jaws stay on the locked sector
-		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65)
+		FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.65, SandWave.DUST)
 		for angle in [-HALF_ANGLE, 0.0, HALF_ANGLE]:
-			var edge := _dir * LUNGE + _dir.rotated(Vector3.UP, angle) * REACH
-			FX.dust_ring(enemy.get_parent(), enemy.floor_point() + edge, 0.25)
+			var edge := _dir * lunge + _dir.rotated(Vector3.UP, angle) * reach
+			FX.dust_ring(enemy.get_parent(), enemy.floor_point() + edge, 0.25, SandWave.DUST)
 	if not _struck and _left <= 0.0:
 		_struck = true
 		_jaw.center_offset = Vector3.ZERO
-		var collision := enemy.move_and_collide(_dir * LUNGE, true)
-		_advance = LUNGE if collision == null else collision.get_travel().length()
+		var collision := enemy.move_and_collide(_dir * lunge, true)
+		_advance = lunge if collision == null else collision.get_travel().length()
 		Sfx.play_at("whoosh_heavy", enemy.center())
 		enemy.lunge(0.38, _dir)
-		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + _dir * 1.2, 0.8)
+		FX.dust_ring(enemy.get_parent(), enemy.floor_point() + _dir * 1.2, 0.8, SandWave.DUST)
 		if enemy.player_alive():
 			_bite(enemy.player)
-		enemy.move_and_collide(_dir * LUNGE)
+		enemy.move_and_collide(_dir * lunge)
 	if _left <= -RECOVERY:
 		finish()
 
@@ -67,7 +67,7 @@ func _flat(pos: Vector3) -> Vector3:
 
 func _inside(offset: Vector3) -> bool:
 	var forward := offset.dot(_dir)
-	return forward >= offset.length() * cos(HALF_ANGLE) and (offset - _dir * minf(forward, _advance)).length() <= REACH
+	return forward >= offset.length() * cos(HALF_ANGLE) and (offset - _dir * minf(forward, _advance)).length() <= reach
 
 func _bite(p: Player) -> void:
 	var now := _flat(p.global_position)

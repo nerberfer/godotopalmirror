@@ -1,6 +1,10 @@
 extends Node3D
-## Expanding ring along the floor (Geodeback's Quake Stomp).
+## Expanding ring along the floor (Geodeback's Quake Stomp and shell phase). Drawn as the floor cracking and heaving up
+## in its shell stone and crystal (GeodeRing LOW); the title screen's Sentry colours it as a plain band with its spikes.
 ## Hits the player once if the ring passes under them while they're on the ground.
+
+## You jumped it in time (the Sporemother's ring leaves a spore on you).
+signal cleared
 
 const THICKNESS := 0.45
 ## Vertical reach, measured from the ring's floor to the player's feet: below FLOOR_BELOW the player is
@@ -17,6 +21,9 @@ var source: Node3D = null
 const JUMP_WINDOW := 0.8
 var dodged_by: Array = ["jump"]
 var _r := 0.3
+## Drawn no smaller than this (a wind-up already showed it standing there, AbShellPhase).
+var show_from := 0.0
+var look: GeodeRing = null         # a wind-up can hand over the ring it was showing (set it before adding this to the tree)
 var _hit := false
 var _mesh: MeshInstance3D
 var _torus: TorusMesh
@@ -35,6 +42,22 @@ func setup(origin: Vector3, spd: float, rng: float, dmg: float, src: Node3D) -> 
 	source = src
 
 func _ready() -> void:
+	if look:
+		look.reparent(self, false)
+		look.position = Vector3.ZERO
+	else:
+		look = GeodeRing.new()
+		look.setup(GeodeRing.Kind.LOW, max_radius, maxf(show_from, 0.5))
+		add_child(look)
+	look.show_at(maxf(_r, show_from))
+
+
+## The plain band instead (set_color, use_shards).
+func _make_band() -> void:
+	if _mesh:
+		return
+	look.queue_free()
+	look = null
 	_torus = TorusMesh.new()
 	_torus.rings = 48
 	_torus.ring_segments = 6
@@ -58,10 +81,12 @@ func _physics_process(delta: float) -> void:
 	if _r >= max_radius:
 		queue_free()
 		return
-	_update_mesh()
-	_update_shards()
-	var fade := 1.0 - _r / max_radius
-	_mat.albedo_color.a = 0.85 * fade
+	if look:
+		look.show_at(maxf(_r, show_from))
+	else:
+		_update_mesh()
+		_update_shards()
+		_mat.albedo_color.a = 0.85 * (1.0 - _r / max_radius)
 	if _hit:
 		return
 	var p := get_tree().get_first_node_in_group("Player") as Player
@@ -70,20 +95,32 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
 	var feet_height := (p.global_position.y - 1.0) - global_position.y
 	if absf(flat.length() - _r) < THICKNESS + 0.35 and feet_height > FLOOR_BELOW:
-		if feet_height < 0.45:
+		if feet_height < 0.45 and not _over_own_floor(p):
 			_hit = true
 			Enemy.strike_player(p, damage, self, 8.0, [])   # on the ground as it passes: no dodge
 		elif feet_height < AIR_TOP:
 			_hit = true                  # cleared it in the air: a counter if it was a jump just now
-			p.melee.try_dodge(dodged_by, JUMP_WINDOW)
+			if p.melee.try_dodge(dodged_by, JUMP_WINDOW):
+				cleared.emit()
+
+## Jumping on a lower step than the ring's: as high over your own floor as the jump has to be over the ring's.
+func _over_own_floor(p: Player) -> bool:
+	if p.is_on_floor():
+		return false
+	var feet := p.global_position + Vector3.DOWN * 0.95
+	var q := PhysicsRayQueryParameters3D.create(feet, feet + Vector3.DOWN * 0.5, 1)
+	return p.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
 
 func _update_mesh() -> void:
-	_torus.inner_radius = maxf(_r - THICKNESS, 0.01)
-	_torus.outer_radius = _r + THICKNESS
+	var r := maxf(_r, show_from)
+	_torus.inner_radius = maxf(r - THICKNESS, 0.01)
+	_torus.outer_radius = r + THICKNESS
 
 
 ## Recolour the ring (call after adding it to the tree).
 func set_color(c: Color) -> void:
+	_make_band()
 	_mat.albedo_color = Color(c.r, c.g, c.b, 0.85)
 	_mat.emission = c
 
@@ -101,6 +138,7 @@ func time_to_contact(player: Node3D) -> float:
 ## Show the ring as stone spikes (the mesh of `shard_scene`, base at its origin) bursting up out of the floor, over a
 ## thin glowing crack of `crack` colour. Call after adding it to the tree.
 func use_shards(shard_scene: PackedScene, crack: Color) -> void:
+	_make_band()
 	var inst := shard_scene.instantiate()
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var mm := MultiMesh.new()

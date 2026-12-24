@@ -6,8 +6,6 @@ var p = null
 var e = null
 var m = null
 var hp := 0.0
-var locked_at := Vector3.INF
-var tunnel_start := 0
 
 func check(label: String, ok: bool) -> void:
 	print("BURROWER ", "PASS " if ok else "FAIL ", label)
@@ -76,14 +74,14 @@ func _test_burrow() -> void:
 	var sink: float = burrow.windup
 	_reset()
 	e.state_machine.transition_to("Burrow")
-	check("sink cue and ETA", is_equal_approx(e.winding, sink) and is_equal_approx(e.strike_in, sink + burrow.TUNNEL + burrow.RUMBLE))
+	check("sink cue and ETA", is_equal_approx(e.winding, sink) and is_equal_approx(e.strike_in, sink + 2.0 / burrow.TUNNEL_SPEED + burrow.RUMBLE))
 	burrow.process(sink + 0.01)
 	check("tunnelling", burrow._phase == 1 and e.collision_layer == 0 and e.unstoppable and not e.beat_hold(1.0, 1.0))
 	burrow.process(burrow.TUNNEL + 0.01)
 	check("rumble", burrow._phase == 2)
 	e.state_machine.transition_to("EnemyChase")
 	check("interrupt restores body", e.collision_layer == 4 and e.collision_mask == 7 and not e.unstoppable)
-	for mode in ["hit", "jump", "dash", "slide", "inside", "walk", "safe"]:
+	for mode in ["hit", "jump", "dash", "slide", "inside", "safe"]:
 		_reset()
 		p.global_position.z = -1.2
 		e.state_machine.transition_to("Burrow")
@@ -100,13 +98,13 @@ func _test_burrow() -> void:
 			_move(mode)
 		if mode == "jump":
 			p.global_position.y += 0.65
-		if mode in ["dash", "slide", "walk", "safe"]:
+		if mode in ["dash", "safe"]:
 			p.global_position.z = -3.0
 		burrow.process(0.23)
 		check("stays where the rumble began " + mode, e.global_position.distance_to(rumble_at) < 0.01)
-		var hit: bool = mode in ["hit", "inside"]
-		var counter: String = mode if mode in ["jump", "dash", "slide"] else ""
-		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 9.0) == hit and m._counter_kind == counter)
+		var hit: bool = mode in ["hit", "jump", "slide"]           # only a dash answers it
+		var counter: String = "dash" if mode in ["dash", "inside"] else ""
+		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 6.0) == hit and m._counter_kind == counter)
 		check("exposed " + mode, e.exposed() and e.beat_hold(1.0, 1.0))
 		burrow.process(2.15)
 		check("held low " + mode, e.state_machine.current_state == burrow and body.shape.height < 1.7)
@@ -258,30 +256,24 @@ func _test_exposure_damage() -> void:
 	var material: StandardMaterial3D = e.sprite.material_override
 	var frame: int = e.sprite.frame
 	e.sprite.frame = (frame + 1) % e.sprite.hframes
-	check("gold outline follows animation", outline.albedo_color == e.EXPOSURE_GOLD and outline.uv1_offset == material.uv1_offset and not outline.no_depth_test)
+	check("exposed outline follows animation", outline.albedo_color == e.EXPOSURE_COLOR and outline.uv1_offset == material.uv1_offset and not outline.no_depth_test)
 	var model = e.get_node_or_null("Model")
 	if model:
-		model._process(0.0)
-		var pass_on := false
-		for pair in model._outline_pairs:
-			pass_on = pass_on or (pair[0] as StandardMaterial3D).next_pass == pair[1]
-		check("3D model shows the gold outline", model.outline_color() == e.EXPOSURE_GOLD and pass_on)
+		e.looks._process(0.1)
+		check("3D model shows the red light", e.looks.exposed_shown() == 1.0)
 	e._tick_weak(2.05)
 	check("outline fades with exposure still active", outline.albedo_color.a > 0.0 and outline.albedo_color.a < 1.0)
 	if model:
-		model._process(0.0)
-		check("3D outline fades too", is_equal_approx(model.outline_color().a, outline.albedo_color.a))
+		e.looks._process(0.3)
+		check("3D light fades too", is_equal_approx(e.looks.exposed_shown(), outline.albedo_color.a))
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
 	check("exposure boosts damage without hit location", baseline > 0.0 and absf(before - e.health_component.health - baseline * 1.3) < 0.01)
 	e.close_weak()
 	check("outline cleared", e.sprite.material_overlay == null)
 	if model:
-		model._process(0.0)
-		var any_on := false
-		for pair in model._outline_pairs:
-			any_on = any_on or (pair[0] as StandardMaterial3D).next_pass != null
-		check("3D outline cleared", model.outline_color().a == 0.0 and not any_on)
+		e.looks._process(0.4)
+		check("3D light cleared", e.looks.exposed_shown() == 0.0)
 	e.health_component.clear_invuln()
 	before = e.health_component.health
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
@@ -308,7 +300,7 @@ func _physics_process(_delta: float) -> bool:
 		var ground := StaticBody3D.new()
 		var col := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(40, 1, 40)
+		box.size = Vector3(160, 1, 160)
 		col.shape = box
 		ground.add_child(col)
 		root.add_child(ground)
@@ -321,24 +313,94 @@ func _physics_process(_delta: float) -> bool:
 	if _frame == 57:
 		_test_wave_wall()
 		_test_exposure_damage()
-		_reset()
-		p.global_position.z = -10.0
-		p.set_physics_process(false)
-		e.velocity = Vector3.ZERO
-		e.state_machine.transition_to("Burrow")
+		_live_next()
 	elif _frame > 57:
-		var burrow = e.get_node("StateMachine/Burrow")
-		if burrow._phase == 1 and tunnel_start == 0:
-			tunnel_start = _frame
-		if burrow._phase == 2 and locked_at == Vector3.INF:
-			locked_at = e.global_position
-			print("LOCK distance=", e.distance_to_player())
-			check("full range at readable speed", e.distance_to_player() <= 2.0 and _frame - tunnel_start >= 60)
-			p.global_position.x += 4.0
-		if e.exposed():
-			check("stopped where the rumble began", locked_at.distance_to(e.global_position) < 0.1)
-			quit(1 if _failed else 0)
-		elif _frame > 250:
-			check("live eruption timed out", false)
-			quit(1)
+		_live_step(_delta)
 	return false
+
+
+## Real burrows at a player moving with real inputs, from 10 m off, the furthest it starts from: [name, keys held, move, s before it erupts that the
+## move is made, hit, counter]. Drayton, Dec 23 2026: walking on must not clear it, a dash must.
+const LIVE := [
+	["standing", [], "", 0.0, true, ""],
+	["running away", ["forward"], "", 0.0, true, ""],
+	["running away 40% faster", ["forward"], "", 0.0, true, ""],
+	["running sideways", ["right"], "", 0.0, true, ""],
+	["running at it", ["back"], "", 0.0, true, ""],
+	["turning at the last moment", ["right"], "turn", 0.2, true, ""],
+	["sliding away late", ["forward"], "slide", 0.25, true, ""],
+	["jumping", ["forward"], "jump", 0.3, true, ""],
+	["dashing away in time", ["forward"], "dash", 0.25, false, "dash"],
+	["dashing sideways in time", ["right"], "dash", 0.15, false, "dash"],
+	["dashing just after the cue starts", ["forward"], "dash", 0.34, false, "dash"],
+	["dashing the moment the cue starts", ["forward"], "dash", 0.6, false, ""],
+	["dashing and stopping", [], "dash", 0.55, false, ""],
+	["dashing before the cue", ["forward"], "dash", 1.0, true, ""],
+	["dashing long before", ["forward"], "dash", 1.3, true, ""],
+	["dashing with no stamina left", ["forward"], "dash", 0.25, true, ""],
+]
+var _live := -1
+var _live_t := 0.0
+var _top := 0.0
+var _live_done := false
+var _under_t := 0.0
+var _land_t := -1.0                 # s since the standing player was hit, until they land
+
+func _live_next() -> void:
+	for a in ["forward", "back", "left", "right", "sprint", "slide", "jump"]:
+		Input.action_release(a)
+	_live += 1
+	if _live >= LIVE.size():
+		quit(1 if _failed else 0)
+		return
+	_live_t = 0.0
+	_live_done = false
+	_under_t = 0.0
+	if e.state_machine.current_state.name != "EnemyChase":
+		e.state_machine.transition_to("EnemyChase")
+	_reset()
+	p.head.rotation = Vector3.ZERO
+	# (the standing one starts nearer, so the next doesn't start where the enemy's body still was that frame)
+	p.global_position = Vector3(0, 101, -9 if LIVE[_live][0] == "standing" else -10)
+	root.get_node("Game").stats.move_speed = 1.4 if "faster" in LIVE[_live][0] else 1.0
+	p.stamina = p._stamina_max()
+	e.velocity = Vector3.ZERO
+	e.state_machine.transition_to("Burrow")
+	e.beat_hold(1.5, 0.0)                        # a hold from a hit as it sinks doesn't slow it underground
+	for a in LIVE[_live][1]:
+		Input.action_press(a)
+
+func _live_step(delta: float) -> void:
+	var c: Array = LIVE[_live]
+	var burrow = e.get_node("StateMachine/Burrow")
+	_live_t += delta
+	if burrow._phase == 1:
+		_under_t += delta
+	if burrow._phase in [1, 2] and not _live_done and c[2] != "" and e.strike_in <= c[3] + 0.001:
+		_live_done = true
+		if "no stamina" in c[0]:
+			p.stamina = 0.0                          # (it came back while the enemy tunnelled)
+		if c[2] == "turn":
+			Input.action_release("right")
+			Input.action_press("left")
+		else:
+			Input.action_press("sprint" if c[2] == "dash" else c[2])
+	_top = maxf(_top, p.global_position.y)
+	if burrow._phase == 3 and _land_t >= 0.0:
+		_land_t += delta
+		if _land_t > 0.3 and p.is_on_floor() or _land_t > 4.0:
+			check("live: thrown clear of it, not onto its head", absf(p.global_position.y - 101.0) < 0.2 and _top < 106.0 and e.distance_to_player() > 1.0)
+			_land_t = -1.0
+			_live_next()
+	elif burrow._phase == 3:
+		var hit: bool = p.health_component.health < hp
+		print("LIVE %s: %.2f m off, %.2f s under, counter '%s'" % [c[0], e.distance_to_player(), _under_t, m._counter_kind])
+		check("live: " + c[0], hit == c[4] and m._counter_kind == c[5])
+		if c[0] == "standing":
+			check("tunnel at readable speed", _under_t >= 0.9)
+			_land_t = 0.0
+		else:
+			_live_next()
+	elif _live_t > 8.0:
+		check("live eruption timed out: " + c[0], false)
+		_live_next()

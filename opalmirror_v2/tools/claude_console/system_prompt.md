@@ -29,6 +29,11 @@ process and, if they all compile, hot-reloads them into the running game. Design
   kept), or `RELOAD: restart` (they need to stop and restart the game).
 - Never edit `project.godot`, `.import` files or anything in `.godot/`, and never add assets.
 
+## Design notes
+The root `CLAUDE.md` lists one notes file per system in the repository's `notes/` folder (one
+folder up). Read the file for a system before you explain or change it, and record a design
+decision there, not in `CLAUDE.md`.
+
 ## Commit and push
 You have no shell and never run git yourself; the console does it.
 - When the person asks you (in either mode) to commit, push or save their changes to GitHub,

@@ -1,27 +1,31 @@
-"""Dune Burrower v3: the concept-art worm on a bendable spine.
+"""Dune Burrower v4: a segmented worm on one chain of joints, moved the way a worm moves.
 
-The neck and the stub under the floor are one skinned tube on a chain of joints along its centre line, so an
-animation is just "where is the centre line now": the worm can slide along its own path (burrow,
-erupt), curl (tail whip) or bend (bite) and the skin follows. The joints sit directly under the root
-and are keyed in model space, which keeps the maths simple.
+`burrower_body.py` builds the skin, legs, mouth and hooks. This file has the path it lies on, the skeleton and the clips.
 
-The concept art's own light and shadow are mostly taken out of the texture (ArtProjector delight)
-and the body is smooth-shaded, so the game's lights do the shading instead of fighting the painting.
+The worm is one tube from a tail tip under the floor (`STUB_DEPTH`) up through the sand to the mouth. A pose is a field of
+directions along it (`Pose.t`, one unit vector a sample), so blending two poses turns the body and never shortens it.
+Three things make it read as a worm (Drayton, Dec 21 2026: "i wish its animations read more like a worm"):
+  - `lag`: a move starts at the base in the sand and runs up to the mouth (attacks land together: `hits`);
+  - `ripple`: bends that travel along the body instead of the whole neck swaying at once;
+  - `squeeze`: rings of muscle travelling along it, each stretch getting thicker as it bunches and thinner as it reaches.
+The joints sit directly under the root and are keyed in model space.
 """
 import math
 import os
+from types import SimpleNamespace
 
 import numpy as np
 
-from art_project import ArtProjector
-from glb_kit import (Anim, Material, Mesh, Node, M, Rx, T, PX_PER_M, mat_to_quat, paint_noise, to_img)
-from sandstone_enemies import OUTLINE, TAU, _smooth, _tube_into, _tube_rings, wave
+from burrower_body import body, mouth, revolve
+from glb_kit import Anim, Material, Mesh, Node, PX_PER_M, mat_to_quat, paint_noise, to_img
+from sandstone_enemies import OUTLINE, TAU, _smooth
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-JOINT_SPACING = 0.15          # metres of spine per joint
+JOINT_SPACING = 0.15          # metres of worm per joint
 STUB_DEPTH = 2.2              # under the floor the neck ends in a stub this deep: only the neck and head ever show (Drayton, Dec 20 2026)
 STUB_EASE = 0.7               # how far it runs on along the neck's line before turning straight down
-STUB_TAPER = 0.6              # it rounds off to its tip over this much
+TAIL = 1.5                    # the stub tapers to its tip over this much
+PPM = 240.0                   # the concept drawing's pixels per metre (the neck's line is measured on it)
+FPS = 30
 
 
 def ease(x):
@@ -38,27 +42,8 @@ def ramp(t, t0, t1):
     return ease((t - t0) / (t1 - t0))
 
 
-def rot_between(a, b):
-    """Smallest rotation taking unit vector a onto unit vector b."""
-    v = np.cross(a, b); c = float(np.dot(a, b))
-    if c < -0.9999:
-        axis = np.cross(a, [1.0, 0, 0]) if abs(a[0]) < 0.9 else np.cross(a, [0, 1.0, 0])
-        axis /= np.linalg.norm(axis)
-        return 2 * np.outer(axis, axis) - np.eye(3)
-    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    return np.eye(3) + vx + vx @ vx / (1 + c)
-
-
-def axis_rot(axis, deg):
-    axis = np.asarray(axis, float); axis /= np.linalg.norm(axis)
-    a = math.radians(deg); c, s = math.cos(a), math.sin(a)
-    x, y, z = axis
-    return np.array([[c + x * x * (1 - c), x * y * (1 - c) - z * s, x * z * (1 - c) + y * s],
-                     [y * x * (1 - c) + z * s, c + y * y * (1 - c), y * z * (1 - c) - x * s],
-                     [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
-
-
-DEBUG = {}          # handles for tools/checks (see check_whip.py)
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
 
 class Path:
@@ -92,555 +77,420 @@ class Path:
         return p, Fm
 
 
-class Spine:
-    """One stretch [i0, i1) of a shared Path, with joints every JOINT_SPACING metres. Sliding moves the joints
-    along the whole path, so two spines on the same path move like one continuous worm."""
 
-    def __init__(self, name, path, i0, i1):
-        self.name, self.path, self.i0, self.i1 = name, path, i0, i1
-        self.s0 = path.s[i0]
-        self.length = path.s[i1 - 1] - self.s0
-        nj = max(2, int(round(self.length / JOINT_SPACING)) + 1)
-        self.js = np.linspace(self.s0, path.s[i1 - 1], nj)       # joint arc lengths (absolute, on the path)
-        self.jnames = [f'{name}{k:02d}' for k in range(nj)]
+class Pose:
+    """t: the body's direction at every sample of the neck, f: the flat way it leans there (its belly turns that way),
+    base: where its foot is, from its rest place."""
 
-    @property
-    def pts(self):
-        return self.path.P[self.i0:self.i1]
-
-    @property
-    def S(self):                                                # local arc lengths, 0 at this spine's start
-        return self.path.s[self.i0:self.i1] - self.s0
-
-    def rest(self):
-        return [self.path.at(s) for s in self.js]
-
-    # ---- poses: list of (position, frame) per joint
-    def slide(self, d):
-        """Every joint moved d metres further along the path."""
-        return [self.path.at(s + d) for s in self.js]
-
-    def deform(self, fn):
-        """fn(points (n,3) of the rest stretch, local arc lengths) -> new points; frames follow the new tangents."""
-        P0 = self.pts; S = self.S
-        Q = fn(P0.copy(), S)
-        t0 = np.gradient(P0, axis=0); t0 /= np.linalg.norm(t0, axis=1)[:, None]
-        t1 = np.gradient(Q, axis=0); t1 /= np.linalg.norm(t1, axis=1)[:, None]
-        # How each point turned. Walk from the end that stays put and carry the turn along, correcting it a little at
-        # each step. (Taking the shortest turn from the rest tangent at every point on its own flips the frames half a
-        # revolution once the body bends past ~180 degrees, which pinches the skin to nothing there.)
-        n = len(P0)
-        moved = np.linalg.norm(Q - P0, axis=1)
-        order = range(n - 1, -1, -1) if moved[-1] <= moved[0] else range(n)
-        M = [None] * n
-        prev = None
-        for i in order:
-            R = np.eye(3) if prev is None else prev
-            M[i] = rot_between(R @ t0[i], t1[i]) @ R
-            prev = M[i]
-        out = []
-        for s in self.js - self.s0:
-            i = int(np.clip(np.searchsorted(S, s), 0, len(S) - 1))
-            # place the joint between the two nearest path points (not on the nearer one), so evenly spaced joints
-            # stay evenly spaced and the skin between them never bunches or stretches
-            h = max(i - 1, 0)
-            f = 0.0 if i == h else float(np.clip((s - S[h]) / max(S[i] - S[h], 1e-9), 0.0, 1.0))
-            out.append((Q[h] * (1 - f) + Q[i] * f, M[i] @ self.path.F[self.i0 + i]))
-        return out
-
-    def keys(self, pose):
-        return {nm: {'T': p, 'Q': mat_to_quat(F)} for nm, (p, F) in zip(self.jnames, pose)}
-
-    def binder(self):
-        return chain_binder(self.path, self.i0, self.i1, self.js)
+    def __init__(self, t, f, base=(0.0, 0.0, 0.0)):
+        self.t, self.base = unit(np.asarray(t, float)), np.asarray(base, float)
+        self.f = unit(np.broadcast_to(np.asarray(f, float), self.t.shape) * [1, 0, 1])
 
 
-def chain_binder(path, i0, i1, js):
-    """Skin weights for the stretch [i0, i1) of path: each vertex follows the two joints (at arc lengths js) either
-    side of its place along it. Two meshes bound to the same chain bend as one where they meet."""
-    P = path.P[i0:i1]; S = path.s[i0:i1]; Rr = path.radii[i0:i1]
-    T_ = np.gradient(P, axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]
-
-    def bind(pos):
-        d = np.linalg.norm(pos[:, None, :] - P[None, :, :], axis=2) - Rr[None, :]
-        i = np.argmin(np.abs(d), axis=1)
-        sv = S[i] + np.einsum('ij,ij->i', pos - P[i], T_[i])
-        sv = np.clip(sv, js[0], js[-1])
-        j0 = np.clip(np.searchsorted(js, sv) - 1, 0, len(js) - 2)
-        w1 = (sv - js[j0]) / (js[j0 + 1] - js[j0])
-        J = np.zeros((len(pos), 4), int); Wt = np.zeros((len(pos), 4))
-        J[:, 0] = j0; J[:, 1] = j0 + 1; Wt[:, 0] = 1 - w1; Wt[:, 1] = w1
-        return J, Wt
-    return bind
-
-
-def bend(P, S, pivot_s, rot_of, toward_start, curl=1.0):
-    """Curl part of a path: walking away from the pivot, each step turns a little more.
-    rot_of(share) -> 3x3 rotation for one step; share is that step's part of the total bend."""
-    Q = P.copy()
-    idx = np.where(S < pivot_s)[0] if toward_start else np.where(S > pivot_s)[0]
-    if len(idx) == 0:
-        return Q
-    order = idx[::-1] if toward_start else idx
-    span = abs(S[order[-1]] - pivot_s)
-    Rc = np.eye(3)
-    prev = order[0] + (1 if toward_start else -1)
-    for k in order:
-        frac = abs(S[k] - pivot_s) / span                    # 0 at the pivot, 1 at the far end
-        step = abs(S[k] - S[prev]) / span
-        Rc = Rc @ rot_of(step * ((1 - curl) + curl * 2 * frac))   # curl=1: more turn toward the end; 0: an even arc
-        Q[k] = Q[prev] + Rc @ (P[k] - P[prev])
-        prev = k
-    return Q
-
-
-def dune_burrower():
-    A = ArtProjector(os.path.join(HERE, 'art', 'dune_burrower_concept.png'), px_per_m=240.0, cx=800.0, ground=660.0,
-                     pitch=6.0, crop=(60, 20, 1500, 720), down=4, delight=0.8)
-    body_t = Material('burrower_body', A.tile((940, 600, 1004, 640)))
-    dark_t = Material('burrower_dark', A.tile((1000, 380, 1100, 460)))
-    for m_ in (body_t, dark_t):
-        m_.tw, m_.th = m_.tw * PX_PER_M / (A.k / A.down), m_.th * PX_PER_M / (A.k / A.down)
-    hook_t = Material('burrower_hook', A.tile((440, 160, 470, 260)))
-    sand_m = Material('burrower_sand', to_img(paint_noise(16, 16, ['#c9a97c', '#b8966a', '#d8bb8e', '#a98a60'], [40, 30, 20, 10], 61)), rough=1.0)
-    W = A.w
-    R = lambda px: px / A.k
-
-    # ------------------------------------------------------------------ shapes, in the art's layout
-    # one even thickness from the coil to the neck (only the tail tapers), so nothing reads thin as the body pours through
-    body_ctrl = [(170, 656, 0.2, 5), (230, 652, 0.25, 11), (320, 638, 0.3, 26), (420, 622, 0.38, 42), (520, 604, 0.45, 60),
-                 (650, 586, 0.5, 76), (800, 582, 0.5, 80), (950, 582, 0.5, 80), (1100, 582, 0.48, 80), (1250, 576, 0.38, 80),
-                 (1318, 524, 0.2, 80), (1325, 450, -0.05, 80), (1300, 360, -0.32, 80), (1240, 290, -0.56, 80),
-                 (1150, 268, -0.72, 80), (1060, 270, -0.8, 80), (975, 295, -0.8, 80), (915, 350, -0.72, 82),
-                 (880, 440, -0.65, 84), (865, 560, -0.6, 85), (860, 662, -0.6, 86)]
-    # the curl over the top is rounder than the drawing's (Drayton, Dec 21 2026: the bend behind the head looked thin):
-    # it turned within less than the body's own radius there, which pinched the skin; now no tighter than ~1.5x it
+def dune_burrower(look=None, more=None):
+    """look: how a variant differs (burrower_boss.py: `at` the drawing's point that stands over the origin, `stub` how much
+    of it is buried, `slam` where the head goes in from there, `hooks` their lengths, and what `body` and `mouth` take);
+    more(rig): its extra clips, given everything built here."""
+    look = look or {}
+    # ------------------------------------------------------------------ the line it lies on
+    at_x, at_z = look.get('at', (800.0, 0.0))
+    stub_depth = look.get('stub', STUB_DEPTH)
+    W = lambda px, py, z: np.array([(px - at_x) / PPM, (660.0 - py) / PPM, z - at_z])
     neck_ctrl = [(610, 655, 0.15, 86), (660, 560, 0.12, 92), (740, 470, 0.08, 92), (800, 360, 0.05, 90), (805, 255, 0.05, 90),
                  (780, 160, 0.05, 90), (725, 98, 0.05, 90), (645, 72, 0.05, 90), (570, 82, 0.1, 90), (508, 112, 0.3, 90),
                  (468, 152, 0.55, 90)]
-
-    def tube_of(ctrl, n):
-        pts = _smooth([W(px, py, z) for px, py, z, _ in ctrl], n)
-        rad = np.interp(np.linspace(0, len(ctrl) - 1, len(pts)), range(len(ctrl)), [R(r) for *_, r in ctrl])
-        return pts, rad
-
-    # Only the neck ever shows (Drayton, Dec 20 2026: never fully out of the sand). Under the floor it ends in a short
-    # stub that runs back down from the neck's base along its own line and turns straight down (Drayton, Dec 21 2026:
-    # "why is there so much worm underground": the whole tail and coil of the drawing, 13 m of body, used to lie BURY m
-    # under the floor). The stub and the neck are one tube with one ring frame, skinned to one chain of joints, so
-    # there is no seam where they meet when the burrow pulls the stub up through the neck's path.
-    nfine, nfr = tube_of(neck_ctrl, 8)
-    npts, nrad = tube_of(neck_ctrl, 3)
-    tn = nfine[1] - nfine[0]; tn /= np.linalg.norm(tn)
+    nfine = _smooth([W(px, py, z) for px, py, z, _ in neck_ctrl], 8)
+    nfr = np.interp(np.linspace(0, len(neck_ctrl) - 1, len(nfine)), range(len(neck_ctrl)), [r / PPM for *_, r in neck_ctrl])
+    tn = unit(nfine[1] - nfine[0])
     flat = tn * [1, 0, 1]
-    s_c = [nfine[0], nfine[0] - tn * STUB_EASE, nfine[0] - flat * 0.3 + [0, -STUB_DEPTH + STUB_EASE, 0],
-           nfine[0] - flat * 0.3 + [0, -STUB_DEPTH, 0]]
+    s_c = [nfine[0], nfine[0] - tn * STUB_EASE, nfine[0] - flat * 0.3 + [0, -stub_depth + STUB_EASE, 0],
+           nfine[0] - flat * 0.3 + [0, -stub_depth, 0]]
+    u = np.linspace(0, 1, 400)[:, None]
+    B = (1 - u) ** 3 * s_c[0] + 3 * (1 - u) ** 2 * u * s_c[1] + 3 * (1 - u) * u * u * s_c[2] + u ** 3 * s_c[3]
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(B, axis=0), axis=1))]
+    n = int(round(L[-1] / 0.05))
+    stub = np.array([[np.interp(x, L, B[:, d]) for d in range(3)] for x in np.linspace(0, L[-1], n + 1)])[::-1]
+    k = np.clip(np.linspace(0, L[-1], n + 1) / TAIL, 0, 1)
+    stub_r = nfr[0] * (0.16 + 0.84 * np.sin(k * math.pi / 2) ** 0.9)
 
-    def stub_pts(step):
-        """The stub from its deep tip up to the neck's base, evenly spaced about step metres apart."""
-        u = np.linspace(0, 1, 400)[:, None]
-        B = (1 - u) ** 3 * s_c[0] + 3 * (1 - u) ** 2 * u * s_c[1] + 3 * (1 - u) * u * u * s_c[2] + u ** 3 * s_c[3]
-        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(B, axis=0), axis=1))]
-        n = max(2, int(round(L[-1] / step)))
-        P = np.array([[np.interp(x, L, B[:, d]) for d in range(3)] for x in np.linspace(0, L[-1], n + 1)])[::-1]
-        S = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-        taper = np.clip(S / STUB_TAPER, 0.0, 1.0)
-        return P, nfr[0] * (0.3 + 0.7 * (1 - (1 - taper) ** 2))     # rounds off to a blunt tip at the deep end
-
-    spts, srad = stub_pts(0.13)
-    stubm = Mesh('StubSkin', smooth=True)
-    neckm = Mesh('NeckSkin', smooth=True)
-    tube = np.vstack([spts, npts[1:]]); trad = np.r_[srad, nrad[1:]]
-    rings, L = _tube_rings(tube, trad, 12)
-    circ = TAU * max(trad)
-    for i in range(len(tube) - 1):
-        m = stubm if i < len(spts) - 1 else neckm
-        v0, v1 = -L[i] * PX_PER_M / body_t.th, -L[i + 1] * PX_PER_M / body_t.th
-        for k in range(12):
-            k2 = (k + 1) % 12
-            u0, u1 = k / 12 * circ * PX_PER_M / body_t.tw, (k + 1) / 12 * circ * PX_PER_M / body_t.tw
-            m.quad(body_t, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], (u0, v0), (u1, v0), (u1, v1), (u0, v1))
-    for k in range(12):
-        stubm.ptri(body_t, spts[0], rings[0][(k + 1) % 12], rings[0][k])
-
-    # the drawing's tail and coil, only so the art's projection knows what hid the neck in the drawing (not kept)
-    bpts, brad = tube_of(body_ctrl, 3)
-    body = Mesh('BodySkin', smooth=True)
-    _tube_into([body], lambda i: 0, body_t, bpts, brad, sides=12, cap_start=False, cap_end=False)
-    extras = Mesh('CoilBack', smooth=True)
-    cen = np.array([1070.0, 420.0])
-    ring_ctrl = [(1110, 662, -1.15, 78)]
-    for ang in np.linspace(-80, 250, 12):
-        a_ = math.radians(ang)
-        ring_ctrl.append((cen[0] + math.cos(a_) * 105, cen[1] - math.sin(a_) * 105, -1.15 + 0.1 * math.sin(a_), 62))
-    ring_ctrl.append((985, 662, -1.2, 62))
-    rp = _smooth([W(px, py, z) for px, py, z, _ in ring_ctrl], 3)
-    _tube_into([extras], lambda i: 0, body_t, rp, np.full(len(rp), R(78)), sides=10, cap_start=False, cap_end=False)
-    neckm = A.project([(body, (0, 0, 0), set()), (neckm, (0, 0, 0), set()), (extras, (0, 0, 0), set())])[1]
-    neckm.smooth = True
-
-    # ------------------------------------------------------------------ one path for the whole worm
-    # stub tip -> up to the neck's base -> neck -> head -> a dive hole in front -> a long shaft down. Stub and neck
-    # are two stretches of this one path, so a slide moves the whole worm through the same hole, head first, tip last.
-    end_dir = (nfine[-1] - nfine[-2]) / np.linalg.norm(nfine[-1] - nfine[-2])
-    hole = np.array([nfine[-1][0] - 0.25, 0.0, nfine[-1][2] + 0.55])        # where the head goes into the ground
-    # One wide curve from the head down into the hole (Drayton, Dec 21 2026: the dive's bend looked thin and odd; it
-    # turned within less than the body's own radius just past the head, so the skin pinched as the neck slid through
-    # it): a cubic from the head along its own line, bending down over ~2 m, then straight down the shaft.
-    u_ = np.linspace(0.0, 1.0, 40)[:, None]
+    # One path for the whole worm: tail tip, up to the neck's base, the neck, then a wide curve from the head down into a
+    # hole in front (never tighter than the body can bend) and a long shaft. The burrow slides it along this.
+    end_dir = unit(nfine[-1] - nfine[-2])
+    hole = np.array([nfine[-1][0] - 0.25, 0.0, nfine[-1][2] + 0.55])
+    v = np.linspace(0.0, 1.0, 40)[:, None]
     c0, c1, c2, c3 = nfine[-1], nfine[-1] + end_dir * 0.8, hole + [0.0, 1.2, 0.0], hole
-    arc = (1 - u_) ** 3 * c0 + 3 * (1 - u_) ** 2 * u_ * c1 + 3 * (1 - u_) * u_ ** 2 * c2 + u_ ** 3 * c3
-    dive = np.vstack([arc, hole + np.linspace(0.0, 2.5, 12)[1:, None] * [0.0, -1.0, 0.0]])
-    shaft = np.linspace(dive[-1], dive[-1] + [0, -40.0, 0], 120)[1:]
-    sfine, sfr = stub_pts(0.05)
-    pts = np.vstack([sfine, nfine[1:], dive[1:], shaft])
-    rad = np.r_[sfr, nfr[1:], np.full(len(dive) - 1 + len(shaft), nfr[-1])]
-    path = Path(pts, rad)
-    ns, nn = len(sfine), len(nfine)
-    neck_sp = Spine('N', path, ns - 1, ns - 1 + nn)
-    link_sp = Spine('L', path, 0, ns)                   # the stub; its last joint would sit on the neck's first: dropped
-    link_sp.js, link_sp.jnames = link_sp.js[:-1], link_sp.jnames[:-1]
-    i_hole = ns - 1 + nn + int(np.argmax(dive[1:, 1] < 0.0))
-    s_hole = path.s[i_hole]                     # arc length where the dive path goes under the floor
-    chain = link_sp.jnames + neck_sp.jnames
-    stubm.binder = neckm.binder = chain_binder(path, 0, ns - 1 + nn, np.r_[link_sp.js, neck_sp.js])
-
-    # ------------------------------------------------------------------ the sand it breaks out of
-    bfine = tube_of(body_ctrl, 8)[0]            # the heap lies along the line to where the drawing's coil was
-    x_coil = A.wx(870)
-    bfine[:, 0] = [x_coil + (x - x_coil) * 0.68 if x > x_coil else x for x in bfine[:, 0]]
-    coil_c = bfine[:, [0, 2]].mean(axis=0)
-    coil_dir = np.array([coil_c[0] - nfine[0][0], 0.0, coil_c[1] - nfine[0][2]]); coil_dir /= np.linalg.norm(coil_dir)
-
-    def sand_mound(base, along):
-        """Sand heaped round the neck where it breaks the surface (Drayton, Dec 20 2026: a ridge trailing off over the
-        buried coil looked weird while it stood still, so just the heap). A height field, sinking just under the floor
-        at its edge."""
-        mesh = Mesh('Sand', smooth=True)
-        side = np.array([-along[2], 0.0, along[0]])
-        rng = np.random.default_rng(62)
-        A_, B_ = np.linspace(-1.3, 1.3, 19), np.linspace(-1.3, 1.3, 19)
-        ripple = rng.uniform(-1, 1, (len(A_), len(B_)))
-
-        def h(i, j):
-            a, b = A_[i], B_[j]
-            dome = 0.42 * math.exp(-(a * a / 0.85 ** 2 + b * b / 0.9 ** 2) ** 1.4)
-            edge = min(i, j, len(A_) - 1 - i, len(B_) - 1 - j)
-            top = dome
-            return (top - 0.04 + 0.02 * ripple[i, j] * min(top / 0.1, 1.0)) if edge > 0 else -0.05
-        P = [[base * [1, 0, 1] + along * A_[i] + side * B_[j] + [0, h(i, j), 0] for j in range(len(B_))] for i in range(len(A_))]
-        uv = lambda p: (p[0] * PX_PER_M / sand_m.tw, p[2] * PX_PER_M / sand_m.th)
-        for i in range(len(A_) - 1):
-            for j in range(len(B_) - 1):
-                a, b, c, d = P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1]
-                mesh.tri(sand_m, a, c, b, uv(a), uv(c), uv(b))
-                mesh.tri(sand_m, a, d, c, uv(a), uv(d), uv(c))
-        return mesh
-
-    # ------------------------------------------------------------------ the maw (from v2), on the last neck joint
-    lip_m = Material('burrower_lip', to_img(paint_noise(8, 8, ['#8a3a2a', '#6a2a22', '#a8503a', '#4a1a18'], [45, 30, 15, 10], 71)), rough=0.6)
-    gullet_m = Material('burrower_gullet', to_img(paint_noise(8, 8, ['#4a1010', '#2a0808', '#6a1818'], [45, 40, 15], 72)),
-                        emissive=(0.3, 0.03, 0.02), emissive_tex=True, rough=0.4)
-    tooth_m = Material('burrower_teeth', to_img(paint_noise(4, 4, ['#d8c8a8', '#bfae8c', '#e8dcc0'], [50, 30, 20], 73)), rough=0.5)
-    blood = Material('burrower_blood', to_img(paint_noise(4, 8, ['#8a1a1e', '#6a1218', '#b02a26'], [50, 35, 15], 74)), rough=0.3)
-    re = R(90)
-    lip = Mesh('MawLip', OUTLINE, smooth=True)
-    lip.lathe(body_t, [(re * 0.99, -0.14), (re * 1.0, -0.04), (re * 1.06, 0.04), (re * 1.12, 0.1)], 12, cap_bottom=False, cap_top=False)
-    lip.lathe(lip_m, [(re * 1.12, 0.1), (re * 1.1, 0.145), (re * 1.0, 0.165), (re * 0.9, 0.15)], 12, cap_bottom=False, cap_top=False)
-    throat = Mesh('Throat', smooth=True)
-    throat.lathe(gullet_m, [(re * 0.92, 0.152), (re * 0.72, 0.06), (re * 0.45, -0.06), (re * 0.18, -0.16), (0.001, -0.2)], 12,
-                 cap_bottom=False, cap_top=False)
-    rings = []
-    for ri, (rr, yy, n_, ln) in enumerate(((re * 0.86, 0.14, 16, 0.1), (re * 0.64, 0.05, 13, 0.085), (re * 0.42, -0.04, 10, 0.07))):
-        tm = Mesh(f'Teeth{ri}')
-        for k in range(n_):
-            a0 = TAU * (k + 0.5 * ri) / n_
-            u = np.array([math.cos(a0), 0, math.sin(a0)]); side = np.array([-u[2], 0, u[0]])
-            b = u * rr + [0, yy, 0]
-            tip = u * (rr - ln) + [0, yy + ln * 0.6, 0]
-            w_ = TAU * rr / n_ * 0.42
-            b1, b2, b3 = b + side * w_, b - side * w_, b - u * 0.02 - [0, 0.03, 0]
-            tm.ptri(tooth_m, b1, b2, tip); tm.ptri(tooth_m, b2, b3, tip); tm.ptri(tooth_m, b3, b1, tip)
-        rings.append(tm)
+    arc = (1 - v) ** 3 * c0 + 3 * (1 - v) ** 2 * v * c1 + 3 * (1 - v) * v ** 2 * c2 + v ** 3 * c3
+    shaft = hole + np.linspace(0.0, 42.0, 260)[1:, None] * [0.0, -1.0, 0.0]
+    pts = np.vstack([stub, nfine[1:], arc[1:], shaft])
+    ns, nn = len(stub), len(nfine)
+    path = Path(pts, np.r_[stub_r, nfr[1:], np.full(len(pts) - ns - nn + 1, nfr[-1])])
+    s_base, s_head = path.s[ns - 1], path.s[ns + nn - 2]
+    s_hole = path.s[ns + nn - 2 + int(np.argmax(arc[1:, 1] <= 1e-6)) + 1]
+    LEN = s_head - s_base
+    js = np.linspace(0.0, s_head, int(round(s_head / JOINT_SPACING)) + 1)
+    names = [f'W{i:02d}' for i in range(len(js))]
+    top = path.F[int(np.argmax(pts[:ns + nn, 1]))]                             # the back is up where the neck is highest
+    back_deg = math.degrees(math.atan2(top[1, 2], top[1, 0]))
 
     # ------------------------------------------------------------------ nodes
+    skin, legs = body(path, s_head, js, back_deg, OUTLINE, look)
     root = Node('DuneBurrower')
-    joints = {}
-    for sp in (link_sp, neck_sp):
-        for nm, (p, F) in zip(sp.jnames, sp.rest()):
-            nd = Node(nm, t=p); nd.r = mat_to_quat(F)
-            root.add(nd); joints[nm] = (nd, p, F)
-    root.add(Node('Neck', neckm, skin=[joints[n][0] for n in chain]))
-    root.add(Node('Stub', stubm, skin=[joints[n][0] for n in chain]))
-    root.add(Node('Hump', sand_mound(nfine[0], coil_dir)))
+    rest_F = [path.at(s) for s in js]
+    joints = []
+    for nm, (p, F) in zip(names, rest_F):
+        nd = Node(nm, t=p); nd.r = mat_to_quat(F)
+        root.add(nd); joints.append(nd)
+    root.add(Node('Skin', skin, skin=joints), Node('LegSkin', legs, skin=joints))
 
-    head_j, hp_, hF = joints[neck_sp.jnames[-1]]
-    yv = end_dir; xv = np.cross([0, 0, 1.0], yv); xv /= np.linalg.norm(xv); zv = np.cross(xv, yv)
-    maw_rot = np.c_[xv, yv, zv]
+    re = 0.375
+    lip, throat, teeth, hook = mouth(re, OUTLINE, look)
+    hp_, hF = rest_F[-1]
+    xv = np.cross([0, 0, 1.0], end_dir); xv /= np.linalg.norm(xv)
     maw = Node('Maw', lip, t=hF.T @ (nfine[-1] - hp_))
-    maw.r = mat_to_quat(hF.T @ maw_rot)
-    head_j.add(maw)
+    maw.r = mat_to_quat(hF.T @ np.c_[xv, end_dir, np.cross(xv, end_dir)])
+    joints[-1].add(maw)
     gape_n = Node('Gape', throat); maw.add(gape_n)
-    for ri, tm in enumerate(rings):
-        gape_n.add(Node(f'Teeth{ri}', tm))
-    hooks = ('HookL', 'HookM', 'HookR')
-    for nm, ang, ln in zip(hooks, (35, 90, 145), (1.0, 1.15, 1.0)):
-        a_ = math.radians(ang)
-        u = np.array([math.cos(a_), 0, math.sin(a_)])
-        hm = Mesh(nm, OUTLINE * 0.6, smooth=True)
-        ctrl = [np.zeros(3), u * 0.12 * ln + [0, 0.1 * ln, 0], u * 0.18 * ln + [0, 0.26 * ln, 0],
-                u * 0.1 * ln + [0, 0.4 * ln, 0], u * -0.02 * ln + [0, 0.42 * ln, 0]]
-        hpts = _smooth(ctrl, 3)
-        _tube_into([hm], lambda i: 0, hook_t, hpts, np.linspace(0.06, 0.012, len(hpts)), sides=6, cap_end=False)
-        hm.box(blood, (0.018, 0.012, 0.018), T(*(hpts[-1] + [0, -0.006, 0])))
-        maw.add(Node(nm, hm, t=u * re * 1.08 + [0, 0.1, 0]))
+    for ri, tm in enumerate(teeth):
+        (maw if ri == 0 else gape_n).add(Node(f'Teeth{ri}', tm))
+    # three on each side of the face, mirrored (Drayton, Dec 21 2026: "matching 3 spikes coming out of the other side")
+    HOOKS = (('HookL', 35, 0.95), ('HookM', 90, 1.12), ('HookR', 145, 1.0),
+             ('HookL2', 325, 0.95), ('HookM2', 270, 1.12), ('HookR2', 215, 1.0))
+    HOOKS = tuple((nm, ang, ln * k) for (nm, ang, ln), k in zip(HOOKS, look.get('hooks', (1.0,) * 6)))
+    for nm, ang, ln in HOOKS:
+        a = math.radians(ang)
+        hm = Mesh(nm, hook.outline, smooth=True)
+        hm.groups = {mt: [[np.asarray(p) * ln for p in ps], uv] for mt, (ps, uv) in hook.groups.items()}
+        maw.add(Node(nm, hm, t=np.array([math.cos(a), 0, math.sin(a)]) * re * 1.1 + [0, 0.05, 0], r=(0, -ang, 0)))
 
-    # dirt bursts where the head goes in and where the neck comes up (hidden at rest)
-    dirt_m = Material('burrower_dirt', to_img(paint_noise(8, 8, ['#6a4a3a', '#4a3428', '#8a6448', '#3a2820'], [45, 30, 15, 10], 75)))
-    def dirt_node(nm, at, seed):
-        dm_ = Mesh(nm, OUTLINE * 0.6)
+    # the sand: the heap round its neck, and the craters thrown up where it breaks the floor (the game gives them its live
+    # sand, scripts/Visual/live_sand.gd)
+    sand_m = Material('burrower_sand', to_img(paint_noise(16, 16, ['#c9a97c', '#b8966a', '#d8bb8e', '#a98a60'], [40, 30, 20, 10], 61)), rough=1.0)
+    HEAP = 1.3
+
+    def heap():
+        mesh = Mesh('Sand', smooth=True)
+        rng = np.random.default_rng(62)
+        A = np.linspace(-HEAP, HEAP, 19)
+        rough_ = rng.uniform(-1, 1, (19, 19))
+
+        def pt(i, j):
+            a, b = A[i], A[j]
+            d = 0.42 * math.exp(-(a * a / 0.85 ** 2 + b * b / 0.9 ** 2) ** 1.4)
+            y = d - 0.04 + 0.02 * rough_[i, j] * min(d / 0.1, 1.0) if 0 < min(i, j, 18 - i, 18 - j) else -0.05
+            return nfine[0] * [1, 0, 1] + [a, y, b]
+        for i in range(18):
+            for j in range(18):
+                a, b, c, d = pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)
+                mesh.ptri(sand_m, a, b, c); mesh.ptri(sand_m, a, c, d)
+        return mesh
+
+    root.add(Node('Hump', heap()))
+
+    def crater(nm, at, seed):
+        """A torn ring of sand pushed up round a hole (hidden at rest)."""
+        mesh = Mesh(nm, smooth=True)
         rng = np.random.default_rng(seed)
-        for i in range(14):
-            a_ = TAU * i / 14 + rng.uniform(-0.2, 0.2); d_ = rng.uniform(0.35, 0.75)
-            dm_.rock(dirt_m, rng.uniform(0.08, 0.16), seed + i, T(math.cos(a_) * d_, rng.uniform(0.0, 0.25), math.sin(a_) * d_), squash=0.8)
-        dm_.lathe(dirt_m, [(0.85, 0.0), (0.6, 0.18), (0.4, 0.08)], 12, cap_bottom=False, cap_top=False)
-        root.add(Node(nm, dm_, t=(at[0], 0.0, at[2]), s=(0.001, 0.001, 0.001)))
-    for nm, at, seed in (('DirtHead', hole, 400), ('DirtBase', np.array([nfine[0][0], 0, nfine[0][2]]), 500)):
-        dirt_node(nm, at, seed)
+        ph = rng.uniform(0, TAU, 4)
 
-    # ------------------------------------------------------------------ animation helpers
-    neck_len = neck_sp.length
-    bury = s_hole + 0.8                         # slide that takes the tail tip under the floor too
+        def mod(a, j):
+            w = 0.10 * math.sin(3 * a + ph[0]) + 0.08 * math.sin(5 * a + ph[1]) + 0.05 * math.sin(9 * a + ph[2])
+            return 1 + w * (1.4 - 0.25 * j), (0.0, 0.03, 0.075, 0.05, 0.0)[j] * (math.sin(3 * a + ph[3]) + 0.5 * math.sin(5 * a + ph[1]))
+        revolve(mesh, sand_m, [(1.1, -0.04), (0.8, 0.1), (0.56, 0.27), (0.42, 0.16), (0.3, -0.05)], 26, mod)
+        root.add(Node(nm, mesh, t=(at[0], 0.0, at[2]), s=(0.001, 0.001, 0.001)))
 
-    def neck_bend(deg_z, deg_y=0.0, sway=None):
-        def fn(P, S):
-            Q = bend(P, S, 0.25, lambda sh: axis_rot([0, 1, 0], deg_y * sh) @ axis_rot([0, 0, 1], deg_z * sh), toward_start=False)
-            if sway is not None:
-                w = (S / S[-1]) ** 1.5
-                Q = Q + w[:, None] * np.asarray(sway)[None, :]
-            return Q
-        return neck_sp.deform(fn)
+    base0 = nfine[0].copy()
+    slam_spot = np.array(look['slam'] if 'slam' in look else [-0.2, 0.0, base0[2] + 1.75])       # in front, toward the player (+Z faces them): AbSandWave.SLAM_REACH x 0.8
+    for nm, at, seed in (('DirtHead', hole, 400), ('DirtBase', base0, 500), ('DirtSlam', slam_spot, 700)):
+        crater(nm, at, seed)
 
-    def dirt(nm, s_, stretch=1.0):
+    # ------------------------------------------------------------------ poses
+    N = 90
+    S = np.linspace(0, LEN, N)                  # the neck, sampled; U runs 0 at the sand to 1 at the mouth
+    U, ds = S / LEN, LEN / (N - 1)
+    REST_P = np.array([path.at(s_base + s)[0] for s in S])
+    REST = Pose(np.gradient(REST_P, axis=0), (-1, 0, 0))
+    STUB_S = js[js < s_base - 1e-6]
+    STUB_T = np.array([path.at(s)[1][:, 1] for s in np.linspace(0, s_base, 60)])
+    UP = np.array([0.0, 1.0, 0.0])
+
+    def curve(ctrl, f):
+        """A pose from points (forward, up, sideways) in metres from the neck's foot; forward is the flat direction f."""
+        f = unit(np.array([f[0], 0.0, f[1]], float))
+        side = np.cross(UP, f)
+        P = _smooth([a * f + b * UP + (c[0] if c else 0.0) * side for a, b, *c in ctrl], 24)
+        l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        T_ = unit(np.gradient(P, axis=0))
+        return Pose(np.array([[np.interp(s, l, T_[:, d]) for d in range(3)] for s in S]), f)
+
+    def through(P, f):
+        return Pose(np.gradient(P, axis=0), f)
+
+    def mix(a, b, w):
+        """Pose a turned toward b by w (a number, or one for each sample)."""
+        w = np.broadcast_to(np.asarray(w, float), (N,))[:, None]
+        dot = np.clip(np.sum(a.t * b.t, 1, keepdims=True), -1, 1)
+        th = np.arccos(dot)
+        flat_ = th < 1e-3
+        sn = np.where(flat_, 1.0, np.sin(th))
+        t = np.where(flat_, a.t, (np.sin((1 - w) * th) * a.t + np.sin(w * th) * b.t) / sn)
+        return Pose(t, a.f * (1 - w) + b.f * w, a.base + (b.base - a.base) * w[0])
+
+    def play(keys, t, lag=0.0, hits=()):
+        """The pose at time t through keys [(time, pose, curve)]: each sample runs `lag` seconds behind the sand by the
+        time you reach the mouth, except that everything arrives together at the times in `hits`.
+        curve: how it comes into that key: 'ease', 'flow' (no stop), 'fast' (speeding up into it), 'out' (slowing)."""
+        sh = lag * U
+        for h in hits:
+            sh = sh * min(1.0, abs(t - h) / 0.16) if t <= h else sh * min(1.0, (t - h) / 0.3)
+        tt = np.clip(t - sh, keys[0][0], keys[-1][0])
+        out = keys[0][1]
+        for (t0, _, _), (t1, p1, cv) in zip(keys, keys[1:]):
+            x = np.clip((tt - t0) / (t1 - t0), 0, 1)
+            x = {'ease': x * x * (3 - 2 * x), 'flow': x, 'fast': x ** 2.2, 'out': 1 - (1 - x) ** 2}[cv]
+            out = mix(out, p1, x)
+        return out
+
+    def ripple(p, side, up):
+        """Bends the pose by per-sample angles (radians): sideways, and up/down."""
+        s_ = unit(np.cross(UP, p.t) + 1e-4)
+        v_ = np.cross(p.t, s_)
+        return Pose(p.t + np.tan(np.clip(side, -1, 1))[:, None] * s_ + np.tan(np.clip(up, -1, 1))[:, None] * v_, p.f, p.base)
+
+    def squeeze(t, period, waves, amp, up=True):
+        """Rings of muscle running along the worm: how long each sample is drawn out (+) or bunched (-)."""
+        return amp * np.sin(TAU * (waves * U - t / period * (1 if up else -1)))
+
+    def keys_of(p, long=0.0):
+        """Joint keys of the whole worm for a pose. long: per-sample stretch; what bunches gets fatter."""
+        long = np.broadcast_to(np.asarray(long, float), (N,)) * np.clip((1 - U) / 0.12, 0, 1)       # the mouth keeps its size
+        step = p.t * (1 + long)[:, None]
+        P = REST_P[0] + p.base + np.vstack([[0, 0, 0], np.cumsum((step[1:] + step[:-1]) / 2 * ds, axis=0)])
+        fat = 1 - 0.75 * long
+        # under the sand the stub carries on along the neck's own line, then hangs as it rests
+        ss = np.linspace(0, s_base, 60)
+        w = np.exp(-((s_base - ss) / 0.55))[:, None]
+        st = unit(STUB_T * (1 - w) + p.t[0] * w)
+        dd = ss[1] - ss[0]
+        below = P[0] - np.vstack([np.cumsum(((st[1:] + st[:-1]) / 2 * dd)[::-1], axis=0)[::-1], [0, 0, 0]])
+        A, T_, G = np.r_[ss[:-1], s_base + S], np.vstack([st[:-1], p.t]), np.r_[np.full(59, fat[0]), fat]
+        P = np.vstack([below[:-1], P])
+        Fl = np.vstack([p.f[0] * w[:-1] + np.array([-1.0, 0, 0]) * (1 - w[:-1]), p.f])
+        at = lambda X: np.array([[np.interp(s, A, X[:, d]) for d in range(3)] for s in js])
+        return joint_keys(at(P), unit(at(T_)), at(Fl), np.interp(js, A, G))
+
+    def upright(t, f):
+        """The frame of a stretch running along t whose belly faces the way it leans (f), or the floor once it's level."""
+        side = np.cross(UP, f)
+        side = unit(side - t * np.dot(side, t))
+        return np.c_[np.cross(side, t), t, side]
+
+    REST_UP = [upright(F[:, 1], np.array([-1.0, 0, 0])) for _, F in rest_F]
+
+    def joint_keys(P, T_, Fl, fat):
+        return {nm: {'T': P[i], 'Q': mat_to_quat(upright(T_[i], unit(Fl[i])) @ REST_UP[i].T @ rest_F[i][1]), 's': (fat[i], 1.0, fat[i])}
+                for i, nm in enumerate(names)}
+
+    def slide(d, wob=0.0, t=0.0):
+        """The whole worm d metres further along its path, pulled through in gulps."""
+        w = wob * np.sin(TAU * (js / 1.5 - t * 2.2))
+        at = [path.at(s + d + x) for s, x in zip(js, w)]
+        fat = 1 + 0.75 * wob * TAU / 1.5 * np.cos(TAU * (js / 1.5 - t * 2.2)) * -1.0
+        fat[-3:] = 1
+        return {nm: {'T': p, 'Q': mat_to_quat(F), 's': (fat[i], 1.0, fat[i])} for i, (nm, (p, F)) in enumerate(zip(names, at))}
+
+    def jaws(open_, hooks=None, t=0.0, gulp=0.0):
+        """The mouth: open_ 0 puckered .. 1 wide; hooks -1 closed in over it .. 1 spread; gulp: the rows swallow in turn."""
+        hooks = open_ if hooks is None else hooks
+        out = {'Maw': {'s': (0.93 + 0.2 * open_, 1.0 + 0.05 * open_, 0.93 + 0.2 * open_)},
+               'Gape': {'s': (0.82 + 0.3 * open_, 1.0, 0.82 + 0.3 * open_)}}
+        for ri in range(3):
+            g = 1 + gulp * math.sin(TAU * t - ri * 1.1) - (0.10 - 0.10 * open_ if ri == 0 else 0.0)
+            out[f'Teeth{ri}'] = {'s': (g, 1, g)}
+        for i, (nm, _, _) in enumerate(HOOKS):
+            out[nm] = {'r': (0, 0, -34 * hooks + 5 * gulp / 0.05 * math.sin(TAU * t + i % 3 * 1.3))}
+        return out
+
+    def dirt(nm, s_, tall=1.0):
         s_ = max(0.001, s_)
-        return {nm: {'s': (1000 * s_, 1000 * s_ * stretch, 1000 * s_)}}
+        return {nm: {'s': (1000 * s_, 1000 * s_ * tall, 1000 * s_)}}
 
-    def hidden(*names):
-        return {nm: {'s': (0.001, 0.001, 0.001)} for nm in names}
+    NO_DIRT = {nm: {'s': (1, 1, 1)} for nm in ('DirtHead', 'DirtBase', 'DirtSlam')}
 
-    # ------------------------------------------------------------------ animations
-    def idle(t):                    # 4 s
-        out = {}
-        out.update(neck_sp.keys(neck_bend(2.5 * wave(t, 4.0), 0.0, sway=(0.05 * wave(t, 4.0, 1.0), 0.03 * wave(t, 2.0), 0.08 * wave(t, 4.0)))))
-        out.update(link_sp.keys(link_sp.rest()))
-        out['Gape'] = {'s': (1 + 0.05 * wave(t, 1.0), 1, 1 + 0.05 * wave(t, 1.0))}
-        for ri in range(3):
-            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 90 * t / 4.0, 0)}
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, 7 * wave(t, 1.0, i * 1.1))}
+    def frame(*parts):
+        out = dict(NO_DIRT)
+        for p in parts:
+            out.update(p)
         return out
 
+    AIM = (end_dir[0], end_dir[2])                           # where the mouth looks at rest (flat)
+    ENV = np.sin(math.pi * np.clip(U, 0, 1)) ** 0.8          # bends that leave the foot and the mouth where they point
+
+    # ------------------------------------------------------------------ clips
+    IDLE = 4.0
+
+    def idle(t):
+        """Reared out of the sand, never still: slow bends climb the neck while the mouth stays on you, and it swallows."""
+        a = TAU * t / IDLE
+        p = ripple(REST, 0.20 * ENV * np.sin(a - 4.2 * U) + 0.07 * ENV * np.sin(2 * a - 7.0 * U + 1.0),
+                   0.10 * ENV * np.sin(2 * a - 4.5 * U) + 0.05 * np.sin(a + 0.6) * U)
+        return frame(keys_of(p, squeeze(t, IDLE / 2, 1.3, 0.085)), jaws(0.12 + 0.12 * math.sin(a), 0.05 * math.sin(2 * a), t, 0.05))
+
+    SLITHER = 1.0
+    low = curve([(0, 0), (-0.12, 0.8), (0.2, 1.5), (0.85, 1.72), (1.5, 1.45), (2.1, 1.2), (2.65, 1.2)], (-1, 0))
+    hunched = curve([(0, 0), (-0.32, 0.8), (-0.1, 1.65), (0.55, 2.1), (1.15, 1.75), (1.55, 1.25), (2.0, 1.05)], (-1, 0))
+
+    def slither(t):
+        """Ploughing through the sand: it reaches out long and thin, then bunches up and drags itself after its head, while
+        an S runs back along it."""
+        a = TAU * t / SLITHER
+        reach = 0.5 - 0.5 * np.cos(a - 1.3 * U)
+        p = ripple(mix(hunched, low, reach), 0.26 * (0.35 + 0.65 * ENV) * np.sin(a + 5.0 * U), 0.05 * np.sin(2 * a + 4.0 * U))
+        p.base = np.array([-0.10 * math.sin(a), 0.05 * math.cos(a), 0.05 * math.sin(a + 1.0)])
+        return frame(keys_of(p, 0.13 * np.sin(a - 1.3 * U - 1.2)), jaws(0.1 + 0.1 * math.sin(a), 0.1 * math.sin(a), t, 0.04))
+
+    # Bite (AbBite): it bunches down, draws back into a coil with the mouth wide, then the coil lets go and the whole neck
+    # goes out at you, landing at BITE_AT.
     BITE_LEN, BITE_AT = 1.5, 1.0
+    crouch = curve([(0, 0), (-0.45, 0.6), (-0.5, 1.35), (0.05, 1.85), (0.65, 1.65), (0.85, 1.15), (1.15, 0.85)], AIM)
+    coil = curve([(0, 0), (-0.72, 0.62), (-1.05, 1.45), (-0.62, 2.15), (0.0, 2.1), (0.35, 1.72), (0.85, 1.62)], AIM)
+    coil2 = curve([(0, 0), (-0.86, 0.55), (-1.28, 1.35), (-0.9, 2.12), (-0.25, 2.18), (0.12, 1.82), (0.62, 1.76)], AIM)
+    strike = curve([(0, 0), (0.3, 0.95), (0.95, 1.5), (1.85, 1.6), (2.7, 1.4), (3.35, 1.12)], AIM)
+    spent = curve([(0, 0), (0.25, 0.95), (0.85, 1.5), (1.65, 1.45), (2.25, 0.95), (2.6, 0.55)], AIM)
+    bite_keys = [(0.0, REST, ''), (0.28, crouch, 'ease'), (0.62, coil, 'ease'), (0.88, coil2, 'flow'), (BITE_AT, strike, 'fast'),
+                 (1.07, strike, 'flow'), (1.24, spent, 'out'), (BITE_LEN, REST, 'ease')]
 
-    SLITHER = 0.9
+    def bite(t):
+        p = play(bite_keys, t, 0.07, (BITE_AT, BITE_LEN))
+        shiver = ramp(t, 0.5, 0.75) * (1 - ramp(t, 0.86, 0.92))
+        shock = math.exp(-(t - BITE_AT) * 9) if t >= BITE_AT else 0.0
+        p = ripple(p, 0.035 * shiver * np.sin(TAU * 11 * t - 6 * U) + 0.10 * shock * np.sin(TAU * 8 * (t - BITE_AT) - 5 * U) * U,
+                   0.03 * shiver * np.sin(TAU * 9 * t - 5 * U))
+        bunch = -0.16 * ramp(t, 0.05, 0.6) * (1 - ramp(t, 0.88, 0.97)) + 0.17 * bump(t, 0.9, 1.2)
+        wave = 0.09 * np.sin(TAU * (1.4 * U - 2.4 * t)) * ramp(t, 0.1, 0.4) * (1 - ramp(t, 0.8, 0.92))
+        o = ramp(t, 0.25, 0.7) * (1 - ramp(t, BITE_AT - 0.015, BITE_AT + 0.05)) + 0.12 * (1 - ramp(t, 0.1, 0.3)) + 0.15 * ramp(t, 1.15, 1.45)
+        h = 1.25 * ramp(t, 0.25, 0.75) * (1 - ramp(t, BITE_AT - 0.04, BITE_AT + 0.03)) - 0.75 * bump(t, BITE_AT - 0.03, 1.3)
+        return frame(keys_of(p, bunch + wave), jaws(o, h + 0.05 * shiver * math.sin(TAU * 10 * t), t, 0.05 * shiver))
 
-    def slither(t):                 # 0.9 s loop: moving over the sand
-        """Moving over the sand: the neck sways and bobs with each push (the rest of it is under the floor)."""
-        ph = TAU * t / SLITHER
-        out = link_sp.keys(link_sp.rest())
-        out.update(neck_sp.keys(neck_bend(-4 + 3 * math.sin(2 * ph), 9 * math.sin(ph + 0.6),
-                                          sway=(0.05 * math.sin(ph + 0.6), 0.03 * math.sin(2 * ph + 0.4), 0.0))))
-        out['Gape'] = {'s': (1 + 0.04 * math.sin(2 * ph), 1, 1 + 0.04 * math.sin(2 * ph))}
-        for ri in range(3):
-            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 90 * t / SLITHER, 0)}
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, 9 * math.sin(2 * ph + i * 1.1))}
-        return out
-
-    def bite(t):                    # 1.5 s: a big, slow rear back with the maw stretched wide and shaking, then the slam
-        # The wind-up has to read from across a room: the head draws far back and up, the mouth and hooks open as far
-        # as they go, and it trembles at the top before it slams forward and down at BITE_AT (the hit).
-        if t < BITE_AT - 0.08:
-            back = ease(t / 0.75); spread = ease(t / 0.8)
-        else:
-            k = ramp(t, BITE_AT - 0.08, BITE_AT + 0.04); rec = ramp(t, BITE_AT + 0.12, BITE_LEN)
-            back = 1 - 2.0 * k + 1.0 * rec; spread = 1 - 1.5 * k + 0.5 * rec
-        shiver = math.sin(t * 2 * math.pi * 14) * ramp(t, 0.55, 0.75) * (1 - ramp(t, BITE_AT - 0.1, BITE_AT - 0.04))
-        out = neck_sp.keys(neck_bend(-48 * back + 2.5 * shiver, 3.0 * shiver))
-        out.update(link_sp.keys(link_sp.rest()))
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (38 * spread + 4 * shiver))}
-        gape = 1 + 0.3 * max(spread, -0.3)
-        out['Gape'] = {'s': (gape, 1, gape)}
-        out['Maw'] = {'s': (1 + 0.16 * max(spread, 0), 1, 1 + 0.16 * max(spread, 0))}
-        for ri in range(3):
-            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 140 * t, 0)}           # the tooth rings grind as it winds up
-        return out
-
-    def smooth_keys(keys):
-        """A curve through (time, value...) keys that keeps its speed through each key (Catmull-Rom), so the
-        motion flows from one pose into the next instead of stopping at every key."""
-        ts = [k[0] for k in keys]
-        vs = [np.asarray(k[1:], float) for k in keys]
-
-        def at(t):
-            if t <= ts[0]:
-                return vs[0]
-            if t >= ts[-1]:
-                return vs[-1]
-            i = max(j for j in range(len(ts) - 1) if ts[j] <= t)
-            t0, t1 = ts[i], ts[i + 1]
-            p0, p1 = vs[i], vs[i + 1]
-            m0 = (vs[i + 1] - vs[i - 1]) / (ts[i + 1] - ts[i - 1]) if 0 < i else np.zeros_like(p0)
-            m1 = (vs[i + 2] - vs[i]) / (ts[i + 2] - ts[i]) if i + 2 < len(ts) else np.zeros_like(p0)
-            h = t1 - t0; u = (t - t0) / h
-            return ((2 * u ** 3 - 3 * u ** 2 + 1) * p0 + (u ** 3 - 2 * u ** 2 + u) * h * m0
-                    + (-2 * u ** 3 + 3 * u ** 2) * p1 + (u ** 3 - u ** 2) * h * m1)
-        return at
-
-    # The slam (the Sand Wave attack, Dec 20 2026: replaced the tail whip). Wind-up 1.2 s: the neck rears up and back,
-    # turning toward the player, maw stretched, and trembles at the top. At SLAM_AT it drives its head down into the sand
-    # in front of it (the game sends the wave from there), holds it there a moment, then draws it out again.
-    # Keys: (time, bend (+ forward and down), turn (+ toward the player), gape).
+    # Sand Wave (AbSandWave): it sinks, climbs to its full height with its head hooked over you like a cobra's, then the
+    # whole neck comes over and drives the head into the sand at SLAM_AT, where a gulp runs down it and out into the wave.
     SLAM_LEN, SLAM_AT = 2.1, 1.2
-    slam_keys = smooth_keys([(0.0, 0, 0, 1.0), (0.45, -8, 6, 1.15), (0.8, -12, 10, 1.3), (1.04, -12, 10, 1.32),
-                             (1.2, -8, 6, 0.85), (1.5, -6, 4, 0.9), (1.9, 0, 0, 1.0), (2.1, 0, 0, 1.0)])
-    base_n = nfine[0].copy()
-    slam_spot = np.array([-0.2, 0.0, base_n[2] + 1.75])       # in front, toward the player (+Z faces them): AbSandWave.SLAM_REACH x 0.8
+    SF = (slam_spot[0] - base0[0], slam_spot[2] - base0[2])
+    sunk = curve([(0, 0), (-0.4, 0.55), (-0.35, 1.3), (0.25, 1.65), (0.8, 1.3), (0.95, 0.75), (1.15, 0.4)], SF)
+    tall = curve([(0, 0), (-0.12, 1.1), (-0.42, 2.15), (-0.5, 3.0), (-0.12, 3.55), (0.42, 3.45), (0.72, 3.05)], SF)
+    tall2 = curve([(0, 0), (-0.2, 1.1), (-0.66, 2.1), (-0.86, 2.95), (-0.55, 3.6), (0.02, 3.68), (0.42, 3.35)], SF)
 
-    def curve_at(c, S):
-        """Points at arc lengths S along the cubic Bezier c, carried on straight past its end."""
-        u = np.linspace(0, 1, 240)[:, None]
-        B = ((1 - u) ** 3) * c[0] + 3 * ((1 - u) ** 2) * u * c[1] + 3 * (1 - u) * u * u * c[2] + (u ** 3) * c[3]
-        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(B, axis=0), axis=1))]
-        end_t = (B[-1] - B[-2]) / np.linalg.norm(B[-1] - B[-2])
-        out = np.empty((len(S), 3))
-        for k, s_ in enumerate(S):
-            out[k] = [np.interp(s_, L, B[:, d]) for d in range(3)] if s_ <= L[-1] else B[-1] + end_t * (s_ - L[-1])
-        return out
+    def bezier(c):
+        q = np.linspace(0, 1, 240)[:, None]
+        P = ((1 - q) ** 3) * c[0] + 3 * ((1 - q) ** 2) * q * c[1] + 3 * (1 - q) * q * q * c[2] + (q ** 3) * c[3]
+        l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        e = unit(P[-1] - P[-2])
+        return through(np.array([[np.interp(s, l, P[:, d]) for d in range(3)] if s <= l[-1] else P[-1] + e * (s - l[-1]) for s in S]), (SF[0], 0, SF[1]))
+    buried = bezier([base0, base0 + [0.0, 1.5, -0.1], slam_spot + [-0.1, 1.5, -0.5], slam_spot])
+    slam_keys = [(0.0, REST, ''), (0.27, sunk, 'ease'), (0.78, tall, 'ease'), (1.02, tall2, 'flow'), (SLAM_AT, buried, 'fast'),
+                 (1.5, buried, 'flow'), (1.78, sunk, 'ease'), (SLAM_LEN, REST, 'ease')]
 
-    def rear_curve(S):
-        """Reared up tall, swaying back away from the player, maw to the sky."""
-        return curve_at([base_n, base_n + [0.0, 1.6, 0.05], base_n + [0.3, 2.8, -0.55], base_n + [0.2, 3.2, -0.35]], S)
+    def slam(t):
+        p = play(slam_keys, t, 0.09, (SLAM_AT, SLAM_LEN))
+        shiver = ramp(t, 0.65, 0.9) * (1 - ramp(t, 1.0, 1.06))
+        inside = ramp(t, SLAM_AT, SLAM_AT + 0.05) * (1 - ramp(t, 1.45, 1.6))
+        p = ripple(p, 0.04 * shiver * np.sin(TAU * 9 * t - 6 * U) + 0.07 * inside * ENV * np.sin(TAU * 4.5 * t - 5 * U),
+                   0.03 * shiver * np.sin(TAU * 8 * t - 4 * U) + 0.05 * inside * ENV * np.sin(TAU * 6 * t))
+        long = (-0.15 * bump(t, 0.05, 0.5) + 0.10 * ramp(t, 0.45, 0.9) * (1 - ramp(t, 1.1, 1.2))
+                + 0.17 * inside * np.sin(TAU * (1.2 * U - 2.6 * (t - SLAM_AT)))
+                + 0.07 * np.sin(TAU * (1.3 * U - 2.0 * t)) * ramp(t, 0.1, 0.4) * (1 - ramp(t, 0.9, 1.05)))
+        o = 0.12 + 0.88 * ramp(t, 0.35, 0.95) * (1 - ramp(t, 1.08, 1.18)) + 0.4 * bump(t, 1.6, 2.05)
+        h = 1.2 * ramp(t, 0.35, 0.95) * (1 - ramp(t, 1.08, 1.18)) - 0.8 * inside
+        d = ramp(t, SLAM_AT - 0.02, SLAM_AT + 0.07)
+        return frame(keys_of(p, long), jaws(o, h, t, 0.04), dirt('DirtSlam', 1.05 * d * (1 - 0.35 * ramp(t, 1.45, 2.05)), (1.5 - 0.5 * ramp(t, 1.22, 1.45)) * (1 - ramp(t, 1.55, 2.08)) + 0.001))
 
-    def slam_curve(S):
-        """The neck driven into the sand: up out of the mound, over, and straight down into the floor at slam_spot.
-        Whatever length is left over goes on under the floor."""
-        return curve_at([base_n, base_n + [0.0, 1.5, -0.1], slam_spot + [-0.1, 1.5, -0.5], slam_spot], S)
+    # Burrow (AbBurrow plays it at double speed): it draws back, then pours head first down the hole it opens in front,
+    # its own tail coming up out of the heap after it.
+    bury = s_hole + 0.9
+    dive_back = curve([(0, 0), (-0.45, 0.7), (-0.6, 1.5), (-0.1, 2.15), (0.55, 2.1), (0.95, 1.65), (1.2, 1.2)], AIM)
 
-    def slam_k(t):                  # 0 = the keyed bend, 1 = head in the sand
-        if t < 1.04:
-            return 0.0
-        if t < SLAM_AT:
-            return ((t - 1.04) / (SLAM_AT - 1.04)) ** 2      # accelerating into the sand
-        return 1.0 - ramp(t, 1.45, 1.9)
+    def burrow(t):
+        u_ = min(max((t - 0.42) / (2.32 - 0.42), 0.0), 1.0)
+        d = bury * (0.55 * (1 - (1 - u_) ** 1.5) + 0.45 * u_ * u_ * (3 - 2 * u_)) * min(1.0, u_ / 0.12)
+        w = ramp(t, 0.0, 0.32) * (1 - ramp(t, 0.36, 0.62))
+        out = slide(d, 0.06 * ramp(t, 0.4, 0.7), t)
+        if w > 0.001:
+            back = keys_of(mix(REST, dive_back, np.clip(w * 1.0, 0, 1)), -0.12 * w)
+            k = ramp(t, 0.36, 0.62)
+            for nm in names:
+                q0, q1 = back[nm]['Q'], out[nm]['Q']
+                q1 = q1 if np.dot(q0, q1) > 0 else -q1
+                q = q0 * (1 - k) + q1 * k
+                out[nm] = {'T': back[nm]['T'] * (1 - k) + out[nm]['T'] * k, 'Q': q / np.linalg.norm(q),
+                           's': tuple(np.array(back[nm]['s']) * (1 - k) + np.array(out[nm]['s']) * k)}
+        fall = ramp(t, 1.75, 2.35)
+        o = 0.12 + 0.6 * ramp(t, 0.1, 0.35) * (1 - ramp(t, 0.5, 0.7))
+        return frame(out, jaws(o, 0.8 * ramp(t, 0.1, 0.35) * (1 - ramp(t, 0.5, 0.65)) - 0.7 * ramp(t, 0.6, 0.8)),
+                     {'Hump': {'t': (0, -0.5 * fall, 0)}},
+                     dirt('DirtHead', 0.95 * ramp(t, 0.62, 0.8) * (1 + 0.04 * math.sin(t * 31)), 1.25 * (1 - 0.65 * fall)))
 
-    dirt_node('DirtSlam', slam_spot, 700)
+    # Bursting out (AbBurrow leaves it exposed for EXPOSE 2.2 s): the mouth shoots straight up, the body overshoots and
+    # topples, and it hangs there dazed before it gathers itself.
+    ERUPT = 2.2
+    f_up = unit(np.array([0.10, 1.0, 0.22]))
+    column = Pose(np.repeat(f_up[None], N, 0), (AIM[0], 0, AIM[1]))
+    arch = curve([(0, 0), (-0.25, 1.1), (-0.2, 2.2), (0.3, 3.0), (1.0, 3.05), (1.45, 2.6)], AIM)
+    daze = curve([(0, 0), (-0.2, 0.95), (0.15, 1.7), (0.85, 1.85), (1.4, 1.4), (1.62, 0.8), (1.75, 0.38)], AIM)
+    erupt_keys = [(0.0, column, ''), (0.3, column, 'flow'), (0.52, arch, 'out'), (0.86, daze, 'fast'), (1.72, daze, 'flow'), (ERUPT, REST, 'ease')]
 
-    def slam(t):                    # 2.1 s
-        bendz, turn, gape = (float(x) for x in slam_keys(t))
-        shiver = math.sin(t * 2 * math.pi * 13) * ramp(t, 0.7, 0.9) * (1 - ramp(t, 1.04, 1.1))
-        k = slam_k(t)
-        judder = 0.04 * math.sin(t * 2 * math.pi * 11) * bump(t, SLAM_AT, 1.45)      # shoving against the sand
+    def erupt(t):
+        rise = 1 - (1 - min(max(t / 0.27, 0.0), 1.0)) ** 2
+        p = play(erupt_keys, t, 0.10, (ERUPT,))
+        dz = ramp(t, 0.8, 1.05) * (1 - ramp(t, 1.7, 2.1))
+        hit = math.exp(-(t - 0.86) * 5) if t > 0.86 else 0.0
+        p = ripple(p, 0.16 * dz * np.sin(TAU * t / 1.1 - 3.0 * U) * U, 0.10 * hit * np.sin(TAU * 3.2 * (t - 0.86)) * U + 0.04 * dz * np.sin(TAU * t / 0.55 - 3 * U))
+        p.base = -f_up * LEN * 1.12 * (1 - rise)
+        long = 0.2 * (1 - ramp(t, 0.2, 0.5)) - 0.12 * bump(t, 0.5, 1.1) + 0.07 * dz * np.sin(TAU * (1.2 * U - t / 0.55))
+        o = 1.0 * (1 - ramp(t, 0.45, 0.8)) + (0.45 + 0.2 * math.sin(TAU * t / 0.55)) * dz + 0.12 * ramp(t, 1.8, 2.2)
+        return frame(keys_of(p, long), jaws(o, 1.2 * (1 - ramp(t, 0.4, 0.75)) - 0.3 * dz, t, 0.05),
+                     {'Hump': {'t': (0, -0.5 * (1 - ramp(t, 0.05, 0.35)), 0)}},
+                     dirt('DirtBase', 1.0 * ramp(t, -0.08, 0.1) * (1 + 0.35 * ramp(t, 0.1, 0.9)), 1.7 * (1 - ramp(t, 0.12, 0.9)) + 0.001))
 
-        def fn(P, S):
-            Qa = bend(P, S, 0.25, lambda sh: axis_rot([0, 1, 0], (turn + 2.0 * shiver) * sh)
-                      @ axis_rot([0, 0, 1], (bendz + 2.5 * shiver) * sh), toward_start=False)
-            r = ramp(t, 0.0, 0.8) if t < SLAM_AT else 0.0
-            Q = (1 - k) * ((1 - r) * Qa + r * rear_curve(S)) + k * slam_curve(S)
-            Q[:, 0] += judder * (S / S[-1])
-            return Q
-        out = neck_sp.keys(neck_sp.deform(fn))
-        out.update(link_sp.keys(link_sp.rest()))
-        out['Gape'] = {'s': (gape, 1, gape)}
-        spread = ramp(t, 0.2, 0.9) * (1 - ramp(t, 1.1, 1.25))
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (34 * spread + 4 * shiver))}
-        for ri in range(3):
-            out[f'Teeth{ri}'] = {'r': (0, (1, -1, 1)[ri] * 120 * t, 0)}
-        out.update(dirt('DirtSlam', 1.3 * ramp(t, SLAM_AT - 0.02, SLAM_AT + 0.08) * (1 - ramp(t, 1.5, 1.95)), 1.2))
-        out.update(hidden('DirtHead', 'DirtBase'))
-        return out
+    STUN = 2.0
+    slump = curve([(0, 0), (-0.2, 0.95), (0.1, 1.75), (0.8, 1.95), (1.35, 1.5), (1.55, 0.9), (1.7, 0.5)], AIM)
 
-    DEBUG.update(neck_sp=neck_sp, link_sp=link_sp, neck_bend=neck_bend, slam_keys=slam_keys, SLAM_AT=SLAM_AT)
+    def stunned(t):
+        """Reeling: the head hangs and swings round, dragging the neck after it."""
+        a = TAU * t / STUN
+        p = ripple(slump, 0.24 * np.sin(a - 2.6 * U) * U ** 0.7, 0.10 * np.sin(a + 1.6 - 2.6 * U) * U)
+        return frame(keys_of(p, squeeze(t, STUN / 2, 1.2, 0.07)), jaws(0.45 + 0.15 * math.sin(2 * a), -0.2, t, 0.05))
 
-    def burrow(t):                  # 2.4 s: rears, dives head first, and the whole worm follows it down the one hole
-        rear = ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.2, 0.4))
-        u = min(max((t - 0.35) / (2.3 - 0.35), 0.0), 1.0)
-        d = bury * (0.35 * u * u + 0.65 * (1 - (1 - u) ** 1.6)) if u > 0 else 0.0     # quick start, keeps pulling to the end
-        out = neck_sp.keys(neck_sp.slide(d) if d > 1e-3 else neck_bend(-20 * rear))
-        out.update(link_sp.keys(link_sp.slide(d)))
-        out['Hump'] = {'t': (0, -0.5 * ramp(t, 1.8, 2.4), 0)}
-        out.update(dirt('DirtHead', ramp(t, 0.5, 0.7) * (1 - 0.4 * ramp(t, 1.9, 2.4)), 1 + 0.6 * (1 - ramp(t, 0.7, 1.2))))
-        out.update(dirt('DirtBase', ramp(t, 0.5, 0.8) * (1 - ramp(t, 2.0, 2.4))))
-        out['Gape'] = {'s': (1 - 0.3 * ramp(t, 0.35, 0.6), 1, 1 - 0.3 * ramp(t, 0.35, 0.6))}
-        return out
+    # Death: a last heave, then the strength goes out of it from the sand up and it falls along its length, writhing less
+    # and less. It lands curling round toward you with its foot still arching up out of the heap (Drayton, Dec 20 2026).
+    fwd = unit((REST_P[-1] - REST_P[0]) * [1, 0, 1])
+    ang = np.radians(95.0) * U ** 1.3
+    c_, s__ = np.cos(ang), np.sin(ang)
+    lie = REST_P[0] + np.cumsum(np.stack([c_ * fwd[0] + s__ * fwd[2], np.zeros(N), -s__ * fwd[0] + c_ * fwd[2]], 1) * np.r_[0, np.full(N - 1, ds)][:, None], 0)
+    q_ = np.clip(U / 0.65, 0, 1)
+    lie[:, 1] = REST_P[0][1] + (0.375 * 0.9 - REST_P[0][1]) * (q_ * q_ * (3 - 2 * q_)) + 0.38 * 6.75 * q_ * (1 - q_) ** 2
+    lying = through(lie, np.stack([c_ * fwd[0] + s__ * fwd[2], np.zeros(N), -s__ * fwd[0] + c_ * fwd[2]], 1))
+    heave = curve([(0, 0), (-0.15, 1.1), (-0.5, 2.1), (-0.7, 2.95), (-0.45, 3.55), (0.0, 3.75)], AIM)
+    die_keys = [(0.0, REST, ''), (0.3, heave, 'out'), (0.42, heave, 'flow'), (0.95, lying, 'fast'), (2.2, lying, 'flow')]
 
-    base = nfine[0].copy()
-    up_dir = np.array([0.12, 1.0, 0.3]); up_dir /= np.linalg.norm(up_dir)
-    rest_neck = neck_sp.pts.copy()
+    def die(t):
+        p = play(die_keys, t, 0.12)
+        land = max(t - 1.05, 0.0)
+        gone = math.exp(-land * 3.2) * min(land / 0.08, 1.0) * (1 - ramp(t, 1.8, 2.2))
+        p = ripple(p, 0.30 * gone * np.sin(TAU * 2.4 * land - 6 * U) * ENV, 0.10 * gone * np.abs(np.sin(TAU * 1.7 * land)) * np.clip(U - 0.35, 0, 1))
+        long = 0.12 * bump(t, 0.05, 0.5) + 0.10 * gone * np.sin(TAU * (1.3 * U - 2 * land)) - 0.05 * ramp(t, 0.9, 1.3)
+        o = 0.15 + 0.85 * bump(t, 0.0, 0.8) + 0.5 * ramp(t, 0.8, 1.2) - 0.15 * ramp(t, 1.4, 2.1)
+        return frame(keys_of(p, long), jaws(o, 1.1 * bump(t, 0.0, 0.7) + 0.3 * ramp(t, 0.8, 1.2) + 0.5 * gone * math.sin(TAU * 3 * t)), {'Hump': {'t': (0, 0, 0)}})
 
-    def erupt(t):                   # 1.6 s: the mouth bursts straight up out of the floor, then the worm coils back to idle
-        rise = 1 - (1 - ramp(t, 0.05, 0.42)) ** 2                       # how far the head has shot up
-        coil = ramp(t, 0.42, 1.15)                                      # straight column -> idle curve
-        over = math.sin(math.pi * ramp(t, 0.85, 1.55))
+    clips = [('idle', IDLE, idle), ('bite', BITE_LEN, bite), ('slither', SLITHER, slither), ('slam', SLAM_LEN, slam),
+             ('burrow', 2.4, burrow), ('erupt', ERUPT, erupt), ('stunned', STUN, stunned), ('die', 2.2, die)]
+    if more:
+        clips += more(SimpleNamespace(**locals()))
+    return root, [Anim(nm, ln, fn, fps=FPS) for nm, ln, fn in clips]
 
-        def fn(P, S):
-            col = base[None, :] + up_dir[None, :] * (S - neck_len * (1 - rise))[:, None]   # head on top, the rest below the floor
-            Q = (1 - coil) * col + coil * rest_neck
-            return bend(Q, S, 0.25, lambda sh: axis_rot([0, 0, 1], -16 * over * sh), toward_start=False)
-        pose = neck_sp.deform(fn)
-        out = neck_sp.keys(pose)
-        off = pose[0][0] - neck_sp.rest()[0][0]                        # the stub follows the neck's base up
-        out.update(link_sp.keys([(p + off, F) for p, F in link_sp.rest()]))
-        out['Hump'] = {'t': (0, -0.8 * (1 - ramp(t, 0.1, 0.5)), 0)}
-        out.update(dirt('DirtBase', ramp(t, 0.0, 0.1) * (1 - ramp(t, 0.6, 1.1)), 1.6))
-        out.update(hidden('DirtHead'))
-        gape = 1 + 0.25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.6, 1.2)) + 0.1 * over
-        out['Gape'] = {'s': (gape, 1, gape)}
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * 25 * ramp(t, 0.0, 0.2) * (1 - ramp(t, 0.7, 1.3)))}
-        return out
 
-    # Death (Drayton, Dec 20 2026): its jaws go slack and the raised neck slumps forward onto the sand, while the back
-    # half of the coil sinks into the sand it came out of. It stays there. Drayton: its back part should still come up
-    # out of the ground, not lie detached: the base keeps rising out of the heap of sand in an arch before the rest
-    # lies down on the floor, and the heap stays put.
-    neck_rad = path.radii[neck_sp.i0:neck_sp.i1]
-
-    def die(t):                     # 2.2 s
-        k = min(max((t - 0.2) / 0.6, 0.0), 1.0)
-        fall = k * k                                                    # the neck drops like a dead weight
-        bounce = 0.07 * math.sin(math.pi * min(max((t - 0.8) / 0.25, 0.0), 1.0))
-        rear = bump(t, 0.0, 0.3)                                        # a last spasm, rearing up before it goes
-
-        def fn(P, S):
-            fwd = P[-1] - P[0]; fwd[1] = 0.0; fwd /= np.linalg.norm(fwd)
-            u = S / S[-1]
-            # it lands curling round toward the player's side, not as a straight log: the heading turns along it
-            ang = np.radians(95.0) * u ** 1.3
-            c, s_ = np.cos(ang), np.sin(ang)
-            head = np.stack([c * fwd[0] + s_ * fwd[2], np.zeros_like(u), -s_ * fwd[0] + c * fwd[2]], axis=1)
-            steps = np.r_[0.0, np.diff(S)] * 0.95
-            lying = P[0][None, :] + np.cumsum(head * steps[:, None], axis=0)
-            # Drayton: the arch's bend was awkwardly sharp (a 0.5 m hump over 40% of the neck that ended in a kink): now
-            # a long, low arch over 65% of it, rising out of the heap and easing flat onto the sand with no corner
-            w = np.clip(u / 0.65, 0.0, 1.0)
-            arch = 0.38 * (27.0 / 4.0) * w * (1 - w) ** 2              # rises from the base, peaks at a third, lands flat
-            lying[:, 1] = P[0][1] + (neck_rad * 0.85 - P[0][1]) * (w * w * (3 - 2 * w)) + arch
-            Q = (1 - fall) * P + fall * lying
-            Q[:, 1] += bounce * u + 0.12 * rear * u
-            return Q
-        out = neck_sp.keys(neck_sp.deform(fn))
-        out.update(link_sp.keys(link_sp.rest()))
-        out['Hump'] = {'t': (0, 0, 0)}
-        out.update(hidden('DirtHead', 'DirtBase'))
-        slack = ramp(t, 0.0, 0.35)
-        gape = 1 + 0.35 * slack - 0.1 * ramp(t, 0.9, 1.6)
-        out['Gape'] = {'s': (gape, 1, gape)}
-        for i, nm in enumerate(hooks):
-            out[nm] = {'r': (0, 0, (1, -1, -1)[i] * (30 * slack + 6 * bump(t, 0.8, 1.1)))}
-        return out
-
-    return root, [Anim('idle', 4.0, idle), Anim('bite', BITE_LEN, bite, fps=48), Anim('slither', SLITHER, slither, fps=40), Anim('slam', SLAM_LEN, slam, fps=48),
-                  Anim('burrow', 2.4, burrow), Anim('erupt', 1.6, erupt), Anim('die', 2.2, die, fps=30)]
+if __name__ == '__main__':
+    import sys
+    from glb_kit import write_glb
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'models', 'enemies', 'dune_burrower.glb')
+    root, anims = dune_burrower()
+    write_glb(out, root, anims, indexed=True, mip=True)
+    print('wrote', out, os.path.getsize(out) // 1024, 'KB')

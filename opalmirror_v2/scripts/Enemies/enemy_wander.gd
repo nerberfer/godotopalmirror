@@ -23,6 +23,12 @@ func enter():
 	randomize_variables()
 	enemy.play_anim(enemy.idle_anim, 0.6)
 
+## A boss's bar comes up as it wakes, whatever it wakes into: struck from close up, the Unblinking Sentry goes straight
+## to its gust and may never chase you (the bar used to be shown by EnemyChase, so that whole fight had none).
+func exit():
+	if enemy.boss:
+		enemy.get_tree().call_group("HUD", "show_boss", enemy)
+
 func process(delta: float):
 	wander_time -= delta
 	if wander_time < 0.0:

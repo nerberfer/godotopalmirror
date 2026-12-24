@@ -1,7 +1,9 @@
 extends SceneTree
 ## Starts a run on QA_FLOOR, waits, saves a screenshot from the player's view.
-## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost. QA_SANDBOX=1: the sandbox hub.
-## QA_OPALNOTE=1 shows the opal gold chest's note. QA_LEVELUP=1 opens the level-up screen after the mirror.
+## QA_INVENTORY=1 opens the inventory first (to check UI text). QA_HURT=1: the opal chest is lost (the gem on the time line changes colour). QA_SANDBOX=1: the sandbox hub.
+## QA_CHEST=floor|vault|bronze|silver|gold|opal_bronze|opal_silver|opal_gold stands that chest in front of you and
+## opens its choice, option QA_PICK chosen (0 = first); QA_PICK=none leaves the chest shut. QA_CHEST=real goes to the
+## floor's own chest instead. QA_LEVELUP=1 opens the level-up screen after the mirror.
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
 ## score and Encore lines, to check the right side of the HUD.
 ## QA_BOSSPIT=9 (with QA_FLOOR=6) stands 9 m from the floor's boss in its pit, looking at it.
@@ -11,14 +13,44 @@ extends SceneTree
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
 ## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
-## QA_TAB=stats|move|status|combo (with QA_INVENTORY=1) opens that Character tab.
-## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first reaction instead.
+## QA_TAB=stats|move|status|combo|skill (with QA_INVENTORY=1) opens that Character tab.
+## QA_PERKS=treasure_map,... has those skills on; QA_FUSION=1 learns the way to the run's first Fusion and
+## one of its statuses' keystones.
+## QA_RXHOVER=1 (with QA_ITEMS=1) hovers the Build block's first Fusion instead.
 ## QA_F1TAB=Effects (with QA_SANDBOX=1) opens the F1 sandbox menu on that tab.
 ## QA_SHIELD=iron,spiked,bash equips that shield face, rim and emblem (Guardian; any may be left empty).
 ## QA_BLOCK=1 holds the shield (or off-hand) raised, to check the back of the shield and the hand on it.
 ## QA_RICHTEXT=1 overlays a rich-text line, normal and [b]bold[/b], to check the UI font weights.
 var _f := 0
 var _shot_at := -1
+var _the_chest
+
+
+## A chest 2 m in front of the player, facing them.
+func _chest(kind: String) -> void:
+	var hud = get_first_node_in_group("HUD")
+	if hud._skill_panel.visible:
+		hud._close_skills()                              # (a dev run past floor 1 opens on the level-up screen)
+	var pl = get_first_node_in_group("Player")
+	if kind == "real":
+		_the_chest = get_first_node_in_group("Chest")
+		var z: Vector3 = _the_chest.global_transform.basis.z
+		pl.global_position = _the_chest.global_position + z * 2.6 + Vector3.UP * 1.0
+		pl.get_node("Head").rotation.y = atan2(z.x, z.z)
+		pl.camera.rotation.x = deg_to_rad(-22.0)
+		return
+	_the_chest = load("res://scenes/world/chest.tscn").instantiate()
+	_the_chest.vault = kind == "vault"
+	_the_chest.opal = kind.begins_with("opal_")
+	_the_chest.tier = "" if kind in ["floor", "vault"] else kind.trim_prefix("opal_")
+	pl.get_parent().add_child(_the_chest)
+	var f: Vector3 = -pl.get_node("Head").global_transform.basis.z
+	var at: Vector3 = pl.global_position + Vector3(f.x, 0, f.z).normalized() * 2.3
+	var hit: Dictionary = pl.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 3.0, 1))
+	_the_chest.global_position = hit.position if not hit.is_empty() else at
+	pl.camera.rotation.x = deg_to_rad(-30.0)
+
+
 func _process(_d: float) -> bool:
 	_f += 1
 	var game = root.get_node_or_null("Game")
@@ -41,7 +73,7 @@ func _process(_d: float) -> bool:
 		for n in root.get_tree().get_nodes_in_group("Enemy"):
 			if n.get("boss"):
 				var sp: Dictionary = d.ruin.spaces[d.ruin.exit]
-				print("BOSS %s in the exit room, a %s; mirror %.1f m away" % [n.display_name, sp.kind, n.global_position.distance_to(d._portal.global_position)])
+				print("BOSS %s in the exit room, a %s, %d gates" % [n.display_name, sp.kind, d._pit_gates.size()])
 				var pl = root.get_tree().get_first_node_in_group("Player")
 				var away: Vector3 = Vector3(sp.center) - n.global_position
 				away.y = 0.0
@@ -57,7 +89,7 @@ func _process(_d: float) -> bool:
 		var db = load("res://scripts/Items/item_db.gd")
 		for id in db.LEGENDARY_PROPS:
 			g.dev_effects.props[id] = 1.0
-		for id in db.AFFIX_THEMES:
+		for id in db.AFFIX_THEMES.keys().filter(func(i): return db.gem_of(i) == ""):
 			g.dev_effects.affix[id] = float(db.COMBO_AFFIXES[id].max) if db.COMBO_AFFIXES.has(id) else float(db.AFFIXES[id][2])
 		g.recalc()
 	if _f == _shot_at - 32 and OS.get_environment("QA_ITEMS") != "":
@@ -93,9 +125,12 @@ func _process(_d: float) -> bool:
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
 			if inv != null:
-				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first reaction instead
-					var chip = inv._kit_rx.get_child(0)
-					chip.get_viewport().warp_mouse(chip.get_global_rect().get_center())
+				if OS.get_environment("QA_RXHOVER") != "":     # hover the Build block's first Fusion instead
+					var chip = inv._kit_rx.get_children().filter(func(c): return not c.is_queued_for_deletion())[0]
+					var mv := InputEventMouseMotion.new()
+					mv.position = root.get_final_transform() * chip.get_global_rect().get_center()
+					mv.global_position = mv.position
+					root.push_input(mv)
 					chip.mouse_entered.emit()
 				elif OS.get_environment("QA_HOVER") != "":
 					var bs = inv._bag[int(OS.get_environment("QA_HOVER"))]
@@ -111,16 +146,33 @@ func _process(_d: float) -> bool:
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
 			if inv != null and inv.has_method("open"):
-				inv.open()
+				n._open_inventory()                  # (over the level-up screen with QA_LEVELUP=1)
 				break
-	if _f == _shot_at - 30 and OS.get_environment("QA_LEVELUP") != "":
+	if _f == _shot_at - 32 and OS.get_environment("QA_LEVELUP") != "":
 		var g = root.get_node("Game")                    # QA_LEVELUP=1: the level-up screen after the mirror (2 levels)
 		g.mirror_from = g.level
 		g.add_xp(g.xp_need() + g.xp_need(g.level + 1))
 		g._mirror_levels()
 		call_group("HUD", "show_level_screen")
-	if _f == _shot_at - 30 and OS.get_environment("QA_OPALNOTE") != "":
-		call_group("HUD", "show_unlock", "Untouched\nA legendary part")   # the opal gold chest's note
+	if _f == _shot_at - 95:
+		var g = root.get_node("Game")
+		if OS.get_environment("QA_FUSION") != "":
+			g.skill_points = 99
+			g.at_mirror = true                           # (points can only be spent at the mirror)
+			g.take_skill(g.tree.fusions[0])
+			g.take_skill(g.tree.clusters[g.tree.nodes[g.tree.fusions[0]].pair[0]][-1])
+			g.at_mirror = false
+		for id in OS.get_environment("QA_PERKS").split(",", false):
+			g.perks[id] = true
+	if _f == _shot_at - 90 and OS.get_environment("QA_CHEST") != "":
+		_chest(OS.get_environment("QA_CHEST"))
+	if _f == _shot_at - 40 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
+		_the_chest.rotation.y += deg_to_rad(20.0)
+		get_first_node_in_group("HUD").show_chest(_the_chest)
+	if _f == _shot_at - 10 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
+		var cs = get_first_node_in_group("HUD")._chest_screen
+		cs._tw.custom_step(2.0)                          # (past the lid opening)
+		cs._select(int(OS.get_environment("QA_PICK")))
 	if _f == _shot_at - 25 and OS.get_environment("QA_COMBO") != "":
 		call_group("HUD", "combo_string_start")
 		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")

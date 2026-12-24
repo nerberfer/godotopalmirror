@@ -29,7 +29,6 @@ class_name WeaponMovesets
 ##   shield_break                strips enemy shields before the hit lands
 ##   expose                      leaves the enemy open (a parry, not the Exposed status): the next hit is a heavy crit
 ##   pogo                        a hit while airborne bounces you up and gives back an air dash
-##   vault                       [up, forward]: launches you at the strike (jump multiple, m/s)
 ##   hang                        airborne: holds you up briefly (air combos)
 ##   shockwave                   [radius m, damage mult]: ground shockwave in front at the end
 ## Moveset field charge: holding attack through a wind-up charges the step (MeleeCombo.CHARGE_*).
@@ -1480,7 +1479,7 @@ const SHAPES := {
 			{"t": 1.00, "grip": Vector3(-0.198, -0.259, -0.981), "axis": Vector3(-0.827, 0.461, -0.321), "edge": Vector3(-0.551, -0.777, 0.304), "elbow": Vector3(0.667, -0.557, -0.907), "q": [6.85, 21.65, 75.31, 70.10, -22.98, -4.14, 28.85]},
 		],
 	},
-	"vault_stab": {     # spear slide: a low stab at the legs as the spear is planted to vault
+	"vault_stab": {     # spear slide: a low stab at the legs (it no longer vaults you; the id is from when it did)
 		"kind": "thrust", "from": Vector2(0, -22), "to": Vector2(0, -22), "width": 9.0,
 		"reach_from": 0.5, "reach_to": 1.2,
 		"wind": [Vector2(170, 90), -28.0, 0.95, 1.0, 30.0, 0.0, 0.7],
@@ -1834,7 +1833,7 @@ const MOVESETS := {
 			"dmg": 1.4, "knock": 1.0, "stop": 0.09, "blood": 1.4, "pierce": true,
 			"sfx": "whoosh_thrust", "pitch": 0.85},
 		"slide": {"shape": "vault_stab", "wind": 0.06, "active": 0.08, "follow": 0.1, "hold": 0.15, "ret": 0.2,
-			"dmg": 0.7, "knock": 0.3, "stop": 0.05, "blood": 0.7, "stagger": 0.4, "vault": [1.45, 2.5], "pierce": true,
+			"dmg": 0.7, "knock": 0.3, "stop": 0.05, "blood": 0.7, "stagger": 0.4, "pierce": true,
 			"sfx": "whoosh_thrust", "pitch": 1.05},
 		"air": {"shape": "fall_thrust", "wind": 0.08, "active": 0.08, "follow": 0.08, "hold": 0.18, "ret": 0.18,
 			"dmg": 1.1, "knock": 0.6, "stop": 0.06, "blood": 1.0, "hang": true, "pierce": true,

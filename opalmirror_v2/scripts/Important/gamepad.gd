@@ -47,7 +47,6 @@ const BINDS := {
 	"quit": [JOY_BUTTON_START],
 	"restart": [JOY_BUTTON_Y],
 	"salvage": [JOY_BUTTON_Y],          # in the inventory (paused, so it never drinks)
-	"reforge": [JOY_BUTTON_RIGHT_STICK],  # (LB / RB step the inventory's tabs)
 }
 const LOOK_DEAD := 0.12
 
@@ -592,7 +591,11 @@ func _dpad(dir: Vector2) -> void:
 		if score < best_score:
 			best_score = score
 			best = t
-	if best == null and _sel_ctrl == null:
+	if best == null and _sel_ctrl and _sel_ctrl.has_meta("pad_next"):
+		var next: Control = _sel_ctrl.get_meta("pad_next").get(dir)      # {direction: where to go when nothing is that way}
+		if next:
+			select_control(next)
+	elif best == null and _sel_ctrl == null:
 		_select_near()
 	elif best != null:
 		_select(best[0], best[1])
@@ -610,6 +613,12 @@ func _select_near() -> void:
 			best = t
 	if best != null:
 		_select(best[0], best[1])
+
+
+## A menu moves the selection itself (the chest screen: from an option to its Take button).
+func select_control(c: Control) -> void:
+	if active and c.is_visible_in_tree():
+		_select(c, _screen_rect(c))
 
 
 func _select(c: Control, rect: Rect2) -> void:

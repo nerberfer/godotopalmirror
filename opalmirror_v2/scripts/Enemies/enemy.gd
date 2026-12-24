@@ -15,6 +15,17 @@ class_name Enemy
 ##        └─ one node per attack (EnemyAbility subclasses)
 
 signal killed(enemy: Enemy)
+## A counter (a dodge's or a block's) struck it: emitted for a boss too, which no counter can hold.
+signal countered
+## The last strike of your combo landed on it (the Sporemother: it throws the spores on your weapon back, PufferBoss).
+signal finished
+## A strike or spell of yours is landing on it, just before its damage: "dash", "jump" or "slide" when that move made it, else ""
+## (the Wisp boss: each move stops one of its rings, WispBoss).
+signal hit_with(move: String)
+## It lost health to this hit (after armour and exposure; status ticks too).
+signal hurt(attack: Attack)
+## A blow met a part of it that nothing gets through (shut_parts), at that point.
+signal blocked(at: Vector3)
 
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")     # XP
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
@@ -26,12 +37,12 @@ const BLAST := preload("res://scripts/World/volatile_blast.gd")
 ## Elite traits: picked at random; any enemy type can roll them.
 const ELITE_TRAITS := {
 	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "Moves 45% faster, attacks more often and winds up quicker."},
-	"bulwark": {"name": "Bulwark", "color": Color(0.75, 0.8, 0.9), "desc": "Bigger, double health and hard to knock back."},
+	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health and hard to knock back."},
 	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes when it dies. Back off after the killing blow."},
-	"splitting": {"name": "Splitting", "color": Color(0.5, 1.0, 0.35), "desc": "Splits into two smaller copies when it dies."},
+	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into two smaller copies when it dies."},
 	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals to you."},
 	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks twice as often; abilities recharge twice as fast."},
-	"shielded": {"name": "Shielded", "color": Color(0.45, 0.85, 1.0), "desc": "A crystal shield blocks the first 4 hits."},
+	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "A glass shell blocks the first 4 hits."},
 }
 
 @export_group("Stats")
@@ -59,6 +70,14 @@ const ELITE_TRAITS := {
 ## the last has run out. Empty: abilities are picked by weight as usual.
 @export var sequences: Array = []
 var _seq: Array = []
+## A boss's hide: the share of a blow (and of status damage) that gets through until its fight opens it up. Its own
+## variable because every attack resets damage_taken_mult.
+var hide_mult := 1.0
+## A row of marks under a boss's health (BossBar), 0..1 each: whatever its fight counts (the Unblinking Sentry's shut
+## eyes). `boss_mark_eyes` draws them as eyes closing instead of short bars. (The Geodeback's plates are its PlateShell's.)
+var boss_marks: Array[float] = []
+var boss_mark_color := Color(1.0, 0.77, 0.32)
+var boss_mark_eyes := false
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -74,6 +93,16 @@ const POTION_DROP_MULT := 0.5
 @export_group("Body")
 @export var body_height: float = 2.0
 @export var body_radius: float = 0.4
+## Where its body is drawn, while it isn't standing over its own spot (world points along it, PART_RADIUS thick): melee
+## hits, spacing and contact go by these instead of the upright body. Empty: it stands. (The Elder Burrower, BurrowerBoss)
+var parts := PackedVector3Array()
+const PART_RADIUS := 0.5
+## Those of them (by index) that are Exposed on their own, while the rest of it isn't (the Thorn Hydra's stuck heads).
+var open_parts := {}
+## Those of them that nothing gets through (the Thorn Hydra's shut bulb): a blow there does no damage and leaves no status.
+var shut_parts := {}
+## Where a spell's bolt met one of them (PlayerBolt), only while that blow is dealt; a swing goes by your crosshair.
+var struck_at := Vector3.INF
 @export var flying: bool = false
 @export var hover_height: float = 1.4
 @export var shadow_size: float = 1.2
@@ -86,6 +115,7 @@ const POTION_DROP_MULT := 0.5
 @export var telegraph_tint: bool = true
 
 const GRAVITY := 9.8
+const DUCK_Y := 0.8             # flyers: how high they fly while getting past stone that held them (_note_snag)
 const HURT_GAP := 0.7
 const GROWL_GAP := Vector2(5.0, 10.0)
 var _hurt_cd := 0.0
@@ -115,10 +145,12 @@ var dummy := false
 var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
 var shield_hits := 0
-var _shield_mesh: MeshInstance3D
+const SHIELD_HITS := 4
+## Draws its traits and statuses on its body (null without a 3D model).
+var looks: EnemyLooks = null
 var _slow_t := 0.0
 var _slow_f := 0.0
-## Burn, Poison, Chill (and its freeze) and Charge, and their reactions (EnemyStatus).
+## Burn, Poison, Chill (and its freeze) and Charge, and their Fusions (EnemyStatus).
 var status := EnemyStatus.new(self)
 var _stun := 0.0
 ## Stun resistance (anti-stunlock): each real stun builds it, it fades over time, and
@@ -165,6 +197,8 @@ var _move_speed := 0.0
 var _shadow: MeshInstance3D
 var _base_glow := 1.0
 var _hover_base := INF          # flyers: the floor height they hover over (kept over pits)
+var _snag_t := 0.0              # flyers: how long stone has held it while it tries to move (_note_snag)
+var _duck_t := 0.0              # ... and how much longer it flies low to get past
 var _pit_spot := Vector3.INF    # flyers: a spot over a pit they're holding for a while
 var _pit_t := 0.0
 var _pit_cd := 0.0
@@ -195,8 +229,15 @@ func _ready() -> void:
 	var reach_pad := hover_height if flying else 0.0
 	nav.path_desired_distance = 0.6 + reach_pad
 	nav.target_desired_distance = 0.6 + reach_pad
+	if not flying:
+		# Route points float 0.5 m above the floor, 0.7 where the baked mesh bumps up, and "reached" counts height: a
+		# walker stood under such a point for good (a burrower in the crossing). So bring them down to its feet.
+		nav.path_height_offset = 0.4
+		nav.path_desired_distance = 0.5
 	_add_traversal()
 	_make_shadow()
+	if model:
+		looks = EnemyLooks.attach(self, model as EnemyModel)
 	play_anim(idle_anim)
 	_anim_t = randf() * 2.0
 	attack_timer = randf_range(0.3, 1.2)   # don't all attack on the same frame
@@ -320,7 +361,7 @@ func _physics_process(delta: float) -> void:
 			_hover_base = floor_y
 		else:
 			floor_y = _hover_base
-		var target_y := floor_y + hover_height + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
+		var target_y := floor_y + (minf(hover_height, DUCK_Y) if _duck_t > 0.0 else hover_height) + sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 97)) * 0.15
 		velocity.y = (target_y - global_position.y) * 4.0
 	elif _launch > 0.0:
 		velocity.y = _launch                     # knocked up (MeleeCombo "launch" step field)
@@ -332,6 +373,8 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_note_perch()
+	if flying and not boss:
+		_note_snag(delta, horiz)
 	if _shadow:
 		_shadow.global_position = Vector3(global_position.x, (floor_y if flying else global_position.y) + 0.03, global_position.z)
 
@@ -387,6 +430,24 @@ func player_alive() -> bool:
 func center() -> Vector3:
 	return global_position + Vector3.UP * body_height * 0.5
 
+## The one of its `parts` the blow being dealt lands on: where a bolt met it, else the one nearest your crosshair within
+## your reach (MeleeCombo._body_at's rule).
+func part_struck() -> Vector3:
+	if struck_at != Vector3.INF or parts.is_empty() or player == null:
+		return struck_at
+	var eye: Vector3 = player.camera.global_position
+	var look: Vector3 = -player.camera.global_basis.z
+	var reach := float(Game.stats.reach) + PART_RADIUS
+	var best := parts[0]
+	var best_s := -INF
+	for at in parts:
+		var to := at - eye
+		var s := look.dot(to.normalized()) - (10.0 + to.length() if to.length() > reach + 1.0 else 0.0)
+		if s > best_s:
+			best_s = s
+			best = at
+	return best
+
 ## Point on the floor directly below the enemy.
 func floor_point() -> Vector3:
 	var p := global_position
@@ -403,9 +464,17 @@ func can_see_player() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(center(), player.global_position + Vector3.UP * 0.8, 1)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
+const FLY_OVER := 1.2            # m its way along the floor may end short of you before a flyer leaves it
+const FLY_EDGE := 4.5            # m out from that edge it keeps going without seeing you (over half a bridge's gap)
+
 func path_direction_to_player() -> Vector3:
 	nav.target_position = player.global_position
 	var next := nav.get_next_path_position()
+	if flying:                                   # no floor all the way to you (an abyss, a hanging platform): straight across,
+		var end := nav.get_final_position()      # from where it sees you or from the floor's last edge
+		var short := Vector2(end.x - player.global_position.x, end.z - player.global_position.z).length()
+		if short > FLY_OVER and (can_see_player() or Vector2(end.x - global_position.x, end.z - global_position.z).length() < FLY_EDGE):
+			return direction_to_player()
 	var d := next - global_position
 	d.y = 0.0
 	if d.length() < 0.05:
@@ -464,7 +533,7 @@ func _group_clear(land: float) -> bool:
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
 const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_burrow": "burrow",
-	"ab_spore": "spore_puff", "ab_shoot": "wisp_bolt", "ab_laser": "wisp_bolt", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
+	"ab_spore": "spore_puff", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:
@@ -507,6 +576,7 @@ func hit_player(mult: float, knockback: float = 4.0) -> void:
 			var dealt := before - player.health_component.health
 			if dealt > 0.0:
 				health_component.heal(dealt * 0.6)
+				EnemyLooks.drain(get_parent(), player.global_position + Vector3.UP * 0.8, center(), EnemyLooks.C_BLOOD, 14)
 				DamageNumber.spawn(get_parent(), center() + Vector3.UP * 0.6, dealt * 0.6, DamageNumber.HEAL_COLOR)
 
 ## Every enemy hit on the player goes through here (abilities via hit_player; projectiles, spikes and
@@ -525,6 +595,8 @@ static func strike_player(p: Player, dmg: float, src: Node3D, knock: float, dodg
 ## Walkers stop at ledges and pit edges instead of stepping off (they take the ramps).
 ## Tries sliding along the edge first, so they don't just freeze.
 func _edge_guard(horiz: Vector3) -> Vector3:
+	if collision_mask & BossIsland.FENCE:
+		return horiz                     # (the island's fence stops it, and turns a roll)
 	if _drop_ahead(horiz):
 		# slide along the edge: keep only the component that doesn't lead over it
 		var ax := Vector3(horiz.x, 0.0, 0.0)
@@ -606,6 +678,17 @@ func _note_perch() -> void:
 ## Flyers: the player stands on (or below) this floor height, so it isn't a pit to keep height over.
 func _player_down_at(floor_y: float) -> bool:
 	return player != null and player.global_position.y - 1.0 < floor_y + 1.0
+
+## Flyers: held by stone while trying to move (jammed where a fallen block leans out over the way), so fly low for a
+## while. Routes are only clear up to 2 m, a walker's height, and a scarab hovers above that.
+func _note_snag(delta: float, want: Vector3) -> void:
+	_duck_t = maxf(0.0, _duck_t - delta)
+	var got := get_real_velocity()
+	var held := is_on_wall() and _stun <= 0.0 and want.length() > 1.0 and Vector2(got.x, got.z).length() < want.length() * 0.3
+	_snag_t = _snag_t + delta if held else 0.0
+	if _snag_t > 0.5:
+		_snag_t = 0.0
+		_duck_t = 1.5
 
 ## Flyers: hover over the floor below now, forgetting a higher floor kept over a pit (after a dive).
 func reset_hover_base() -> void:
@@ -694,19 +777,34 @@ func telegraph(time: float) -> void:
 # ---------------- exposed ----------------
 ## Precision's status (Drayton, Dec 16 2026; it replaced weak-spot bands and headshots): an exposed
 ## enemy takes EXPOSED_DAMAGE_MULT damage over the whole body (more with the exposed-damage
-## amplifier), War Pick precision steps crit on it, and a thin gold outline follows the sprite,
+## amplifier), War Pick precision steps crit on it, and red light pulses on its edges (EnemyLooks),
 ## fading over the last EXPOSURE_FADE s. It never stops the enemy acting. Its own openings (Sentry
 ## vent, Burrower surfacing, Toad throat) expose it as designed (`natural`); items and gems
 ## (`expose`) can't expose it again for EXPOSE_CD s after an exposure ends, so it can't stay up.
 const EXPOSED_DAMAGE_MULT := 1.3
 const EXPOSE_CD := 3.0
+const KILL_WINDOW := 2.0         # Kill Window (skill tree): this instead for its first second
 var _weak_t := 0.0
+var _weak_age := 0.0             # s since this exposure began
 var _expose_cd := 0.0
-const EXPOSURE_GOLD := Color(1.0, 0.77, 0.32)
+var _fall_t := 0.0             # s left of a boss's fall (expose_fallen)
+const EXPOSURE_COLOR := Color(1.0, 0.28, 0.20)
 const EXPOSURE_FADE := 0.3
 
 func exposed() -> bool:
 	return _weak_t > 0.0 and not is_dead
+
+## 1 while Exposed, falling to 0 over its last EXPOSURE_FADE s: how strongly EnemyLooks shows it.
+func exposed_left() -> float:
+	return clampf(_weak_t / EXPOSURE_FADE, 0.0, 1.0) if exposed() else 0.0
+
+## For the blow being dealt: all of it is Exposed, or the part the blow lands on is.
+func exposed_here() -> bool:
+	return exposed() or not is_dead and not open_parts.is_empty() and open_parts.has(parts.find(part_struck()))
+
+## The blow being dealt lands on a part nothing gets through.
+func sealed_here() -> bool:
+	return not shut_parts.is_empty() and shut_parts.has(parts.find(part_struck()))
 
 ## Expose for `time` s (the exposure-time amplifier adds to item sources). Returns false while on
 ## cooldown. `natural`: the enemy's own opening, which ignores the cooldown and the amplifier.
@@ -714,12 +812,17 @@ func expose(time: float, natural: bool = false) -> bool:
 	if is_dead or time <= 0.0:
 		return false
 	if not natural:
-		if _expose_cd > 0.0 and not exposed():
+		var fx: Object = player.skill_fx if player else null
+		if _expose_cd > 0.0 and not exposed() and not (fx and fx.unmask()):
 			return false
 		time += EnemyStatus.amp("expose_time")
+		if fx:
+			fx.on_expose(self)
 	var was := exposed()
+	if not was:
+		_weak_age = 0.0
 	_weak_t = maxf(_weak_t, time)
-	sprite.set_outline(EXPOSURE_GOLD)
+	sprite.set_outline(EXPOSURE_COLOR)
 	if not was:
 		status.on_exposed()
 	return true
@@ -728,29 +831,55 @@ func expose(time: float, natural: bool = false) -> bool:
 func expose_weak(time: float) -> void:
 	expose(time, true)
 
+## A boss brought down by its own fight (the Scarab Queen on her back, the Wisp crashed...): Exposed for `time` s, and its
+## health bar gold for as long (BossBar). No other exposure turns the bar.
+func expose_fallen(time: float) -> void:
+	_fall_t = maxf(_fall_t, time)
+	expose(time, true)
+
+func fallen() -> bool:
+	return _fall_t > 0.0 and exposed()
+
+## How much of your blows its hide, rings or shell keep off its health right now, 0..1 (BossBar turns to steel by it).
+## Not while it is out of reach altogether (under the sand), and not the Thorn Hydra: its heads always take full damage.
+func guarded() -> float:
+	if is_dead or collision_layer == 0:
+		return 0.0
+	var through := damage_taken_mult * hide_mult
+	if plate_shell:
+		through *= plate_shell.lets_through()
+	return clampf(1.0 - through, 0.0, 1.0)
+
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:
 	if _weak_t > 0.0:
 		_expose_cd = EXPOSE_CD
 	_weak_t = 0.0
+	_fall_t = 0.0
 	sprite.set_outline(Color.TRANSPARENT)
 
 func _tick_weak(delta: float) -> void:
 	_expose_cd = maxf(_expose_cd - delta, 0.0)
 	if _weak_t <= 0.0:
 		return
+	_weak_age += delta
 	_weak_t -= delta
+	_fall_t = maxf(_fall_t - delta, 0.0)
+	if player and player.skill_fx and player.skill_fx.marked == self:
+		_weak_t = maxf(_weak_t, EXPOSURE_FADE + 0.1)       # Marked Prey: until it dies or you expose another
 	if _weak_t <= 0.0 or is_dead:
 		close_weak()
 	elif _weak_t < EXPOSURE_FADE:
-		var tint := EXPOSURE_GOLD
+		var tint := EXPOSURE_COLOR
 		tint.a = _weak_t / EXPOSURE_FADE
 		sprite.set_outline(tint)
 
 
 ## Return to normal colours after an attack.
 func calm(time: float = 0.25) -> void:
+	if looks:
+		looks.vent()
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate", base_modulate, time)
 	tw.parallel().tween_property(sprite, "glow", 1.0, time)
@@ -766,23 +895,30 @@ func lunge(amount: float = 0.35, aim: Vector3 = Vector3.ZERO) -> void:
 
 # ---------------- damage ----------------
 
-func exposure_damage_multiplier() -> float:
-	return EXPOSED_DAMAGE_MULT * (1.0 + EnemyStatus.amp("expose_pct")) if exposed() else 1.0
+## `blow`: a hit that lands somewhere, so one Exposed part is enough (not a status's damage).
+func exposure_damage_multiplier(blow: bool = false) -> float:
+	if not (exposed_here() if blow else exposed()):
+		return 1.0
+	return (KILL_WINDOW if exposed() and _weak_age < 1.0 and Game.perk("kill_window") else EXPOSED_DAMAGE_MULT) * (1.0 + EnemyStatus.amp("expose_pct"))
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
 		return false
-	var num_pos := center() + Vector3.UP * body_height * 0.35
+	if not attack.status_tick and sealed_here():
+		var spot := part_struck()
+		DamageNumber.spawn(get_parent(), spot + Vector3.UP * 0.7, "BLOCK", DamageNumber.BLOCK_COLOR)
+		blocked.emit(spot)
+		return false
+	var num_pos := center() + Vector3.UP * body_height * 0.35 if parts.is_empty() else part_struck() + Vector3.UP * 0.7
 	if shield_hits > 0:
 		shield_hits -= 1
 		DamageNumber.spawn(get_parent(), num_pos, "BLOCK", DamageNumber.BLOCK_COLOR)
 		_update_shield()
-		sprite.flash(0.05)
 		return false
-	var exposed_mult := exposure_damage_multiplier()
-	attack.damage *= damage_taken_mult * exposed_mult
+	var exposed_mult := exposure_damage_multiplier(not attack.status_tick)
+	attack.damage *= damage_taken_mult * exposed_mult * hide_mult
 	if plate_shell and plate_shell.absorb(attack):
 		return false                     # a stone plate took it (Geodeback): break it to reach the body
 	if exposed_mult > 1.0 and attack.damage > 0.0:
@@ -813,22 +949,27 @@ func apply_slow(fraction: float, time: float) -> void:
 	_slow_t = maxf(_slow_t, time)
 
 func apply_burn(total_damage: float, time: float) -> void:
-	status.add_burn(total_damage, time)
+	if not sealed_here():
+		status.add_burn(total_damage, time)
 
 ## Chill sources (Sapphire, the chill gem trigger, Frost): the slow plus freeze build-up.
 ## Move slows (a step's "slow", the snare) use apply_slow and don't build up.
 func apply_chill(fraction: float, time: float) -> void:
-	status.add_chill(fraction, time)
+	if not sealed_here():
+		status.add_chill(fraction, time)
 
 ## Poison: `stacks` more stacks, each dealing `dps` a second (EnemyStatus).
 func apply_poison(stacks: int, dps: float) -> void:
-	status.add_poison(stacks, dps)
+	if not sealed_here():
+		status.add_poison(stacks, dps)
 
 func apply_siphon(dps: float, time: float = EnemyStatus.SIPHON_TIME) -> void:
-	status.add_siphon(dps, time)
+	if not sealed_here():
+		status.add_siphon(dps, time)
 
 func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
-	status.add_charge(time)
+	if not sealed_here():
+		status.add_charge(time)
 
 const YANK_SPEED := 17.0
 
@@ -840,15 +981,17 @@ func yank(by: Node3D, time: float) -> void:
 	_yank_t = time
 
 
-## Snare Hook: take `mult` x damage for `time` seconds.
+## Snare Hook, Meat Hook: take `mult` x damage for `time` seconds (the stronger kept).
 func mark_vulnerable(mult: float, time: float) -> void:
-	if _vuln_t <= 0.0:
+	if _vuln_t > 0.0 and mult > _vuln_mult:
+		damage_taken_mult /= _vuln_mult
+	if _vuln_t <= 0.0 or mult > _vuln_mult:
 		_vuln_mult = mult
 		damage_taken_mult *= mult
-	_vuln_t = time
+	_vuln_t = maxf(_vuln_t, time)
 
 
-## Poise left in this exchange, 0..1 (1 when not held): what the model's strain shows.
+## Poise left in this exchange, 0..1 (1 when not held): what the model's lean shows.
 func poise_frac() -> float:
 	if _hold_t <= 0.0:
 		return 1.0
@@ -875,6 +1018,8 @@ func _poise_max() -> float:
 ## A counter's hit (`free`) takes the turn back: it holds even right after breaking free, costs no
 ## poise and starts a fresh exchange (full poise).
 func beat_hold(time: float, cost: float, free: bool = false) -> bool:
+	if free and not is_dead:
+		countered.emit()
 	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
 		return false
 	if free:
@@ -986,11 +1131,9 @@ func _tick_status(delta: float) -> void:
 func make_elite(traits: Array) -> void:
 	elite_traits = traits
 	var names: Array[String] = []
-	var col := Color(0, 0, 0)
+	var kind := display_name
 	for t in traits:
 		names.append(ELITE_TRAITS[t].name)
-		col += ELITE_TRAITS[t].color
-	col = col / float(traits.size())
 	display_name = " ".join(names) + " " + display_name
 	health_component.set_max(health_component.MaxHealth * 1.6, health_component.MaxHealth * 1.6)
 	attack_damage *= 1.2
@@ -1012,20 +1155,14 @@ func make_elite(traits: Array) -> void:
 				for ab in _abilities():
 					ab.cooldown *= 0.5
 			"shielded":
-				shield_hits = 4
-				_make_shield(col)
-	base_modulate = Color.WHITE.lerp(col, 0.35)
-	sprite.modulate = base_modulate
-	# aura light + nameplate
-	var light := OmniLight3D.new()
-	light.light_color = col
-	light.light_energy = 1.2
-	light.omni_range = 3.5
-	light.position = Vector3(0, body_height * 0.5, 0)
-	add_child(light)
-	var plate := ReadableLabel.new()
-	plate.text = display_name
-	plate.color = ItemDB.RARITIES[2 + mini(traits.size(), 2) - 1].color
+				shield_hits = SHIELD_HITS
+	# its traits show on its body (EnemyLooks) and over its head, each word in its own colour
+	var plate := EnemyTag.new()
+	var parts: Array = []
+	for t in traits:
+		parts.append([ELITE_TRAITS[t].name, ELITE_TRAITS[t].color])
+	parts.append([kind, Color(0.93, 0.9, 0.84)])
+	plate.set_parts(parts)
 	plate.show_within = 10.0   # only when you're close enough to care
 	plate.full_size_at = 4.0
 	plate.position = Vector3(0, body_height + 0.45, 0)
@@ -1064,37 +1201,14 @@ func _abilities() -> Array[EnemyAbility]:
 			out.append(c)
 	return out
 
-func _make_shield(col: Color) -> void:
-	_shield_mesh = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = maxf(body_radius * 1.8, body_height * 0.55)
-	sph.height = sph.radius * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.18)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.rim_enabled = true
-	sph.material = mat
-	_shield_mesh.mesh = sph
-	_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shield_mesh.position = Vector3(0, body_height * 0.5, 0)
-	add_child(_shield_mesh)
-
+## The glass shell took a blow, or broke (EnemyLooks draws it).
 func _update_shield() -> void:
-	if _shield_mesh == null:
-		return
-	if shield_hits <= 0:
-		FX.burst(get_parent(), center(), Color(0.5, 0.9, 1.0), 26, 4.0)
-		_shield_mesh.queue_free()
-		_shield_mesh = null
-	else:
-		var tw := create_tween()
-		_shield_mesh.scale = Vector3.ONE * 1.15
-		tw.tween_property(_shield_mesh, "scale", Vector3.ONE * (0.7 + 0.075 * shield_hits), 0.15)
+	if looks:
+		looks.shield_hit()
 
 func on_damage(attack: Attack) -> void:
-	if not attack.slashed:
+	hurt.emit(attack)
+	if not attack.slashed and not attack.status_tick:
 		sprite.flash()                                   # melee hits show a slash mark instead (HitSlash)
 		if model and attack.attacker and is_instance_valid(attack.attacker):
 			model.hit(global_position - attack.attacker.global_position, 0.5)   # spells, shield bash: a lighter recoil
@@ -1132,6 +1246,8 @@ func _blight() -> void:
 func on_death() -> void:
 	Sfx.play_at(death_sound if death_sound != "" else "enemy_death", global_position + Vector3.UP * 0.6)
 	is_dead = true
+	if looks:
+		looks.end()
 	remove_from_group("Enemy")
 	collision_layer = 0
 	collision_mask = 1
@@ -1139,10 +1255,13 @@ func on_death() -> void:
 	Game.kills += 1
 	if status.poisoned() and Game.has_prop("blight"):
 		_blight()
+	status.on_death()
 	if Game.stats.heal_on_kill > 0.0 and player:
 		player.health_component.heal(Game.stats.heal_on_kill)
 	if player and player.has_method("on_kill"):
 		player.on_kill()
+	if not elite_traits.is_empty() and Game.perk("trophy_hunter"):
+		Game.trophies += 1
 	if "volatile" in elite_traits:
 		var b := BLAST.new()
 		get_parent().add_child(b)

@@ -10,7 +10,7 @@ extends SceneTree
 ##   kickdash  run, jump, kick off the wall near the top, air dash once falling
 ## Each line is the envelope: the highest your feet are (m above the ledge) as you pass each
 ## metre past its edge. A ledge there is reachable if its top is within Player.MANTLE_REACH
-## (0.9 m) above that. Used to size the chasm ledges' gaps (RuinBuilder._chasm_ledges).
+## (2.1 m) above that. Used to size the chasm ledges' gaps (RuinBuilder._chasm_ledges).
 ## Usage: godot --headless --path . -s tools/qa/ledge_path_test.gd
 var _f := 0
 var _p: Node = null

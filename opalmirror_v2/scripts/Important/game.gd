@@ -19,12 +19,13 @@ const BAG_SIZE := 15
 # ---- mode ----
 var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
+var island := false       # beyond the last floor's mirror, on the last boss's island (Dungeon._ready_island)
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
-var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Style tab turns it off)
+var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
 var music_v2 := true    # music 2.0 or 2.1 is on (both take MeleeCombo's ticks and strikes); false = the classic combo beat
-var music_mode := "2.1" # "2.1" (MusicDirector: biome sections, flow, rooms), "2.0" (ComboLayers), "classic" (ComboGroove); the sandbox Music button cycles them
-var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare (F1 Style tab)
-var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat (F1 Style tab)
+var music_mode := "2.1" # "2.1" (MusicDirector: biome sections, flow, rooms), "2.0" (ComboLayers), "classic" (ComboGroove); F1 Player tab: Music picks one
+var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare
+var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)
 func swing_len_of(head: String) -> float:
 	return float(swing_len.get(head, 2.0))
@@ -46,13 +47,16 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 var floor_num: int = 1
 # ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
 # special strikes and Encore); enemies on later floors ask for longer, more varied strings.
-# The opal clear chest rewards a floor cleared without losing any health. ----
+# The opal clear chest rewards a floor cleared without losing any health to a hit. ----
 const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
-var floor_hurt := false         # lost health on this floor: no opal chest (Player.on_damage)
+var floor_hurt := false         # lost health to a hit on this floor: no opal chest (Player.on_damage)
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
 var dev_effects := {"props": {}, "affix": {}}
-var reforge_charges := 0        # reroll one item's bonuses and legendary property (opal chests; dev menu)
+## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever the skill tree says.
+var dev_looks := {}
+## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
+var dev_perks := {}
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
 var floor_theme: int = -1       # LevelTheme index of the current floor
@@ -61,15 +65,29 @@ var replay_seed: int = -1       # dev: >= 0 makes the next floor load rebuild th
 var xp: int = 0                 # towards the next level
 var level: int = 1
 var skill_points: int = 0
+var fresh_skills := {}         # learned since the tree's screen opened, so still undoable: {id: the last node of the click that bought it}
 var at_mirror := false          # the level-up screen after the mirror is open: skill points can be spent
 var level_screen := false       # show the level-up screen when the next floor loads
 var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
-var skills: Dictionary = {}     # learned skill-tree node ids ("might.t", "might.0.1"...) -> true
-var abilities: Dictionary = {}  # capstone abilities learned this run ("meteor", "air_jump"...) -> true
+const SkillTree := preload("res://scripts/Important/skill_tree.gd")
+var tree: SkillTree             # this run's skill tree (rolled in new_run)
+var skills: Dictionary = {}     # learned skill-tree node ids -> true
+var perks: Dictionary = {}      # what learned notables and keystones do ("kindling", "air_jump"...) -> true
 var coins: int = 0
 var floors_since_shop := 0
 var shop_here := false          # does this floor have a merchant?
 var kills: int = 0
+# for the run log (RunLog, Drayton, Dec 22 2026): written once when a run ends
+const RunLog := preload("res://scripts/Important/run_log.gd")
+var run_live := false           # a run is being played and isn't in the log yet
+var run_time := 0.0             # s played, pauses left out
+var damage_taken := 0.0
+var best_string := 0.0          # the most damage one string dealt...
+var best_links := 0             # ... the most hits in one, and the most Encore loops
+var best_encore := 0
+var bosses: Array = []          # ids of the floor bosses beaten
+var floors_cleared: Array = []  # {"floor", "time", "tier", "opal"} for each full clear
+var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
 var health: float = 100.0
 var potions: int = 1
 var bag: Array = []                 # BAG_SIZE entries, each an item Dictionary or null
@@ -111,7 +129,7 @@ const KEYBINDS := [
 	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
 	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
 	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
-	["salvage", "Salvage (in inventory)"], ["reforge", "Reforge item (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
+	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
 ]
 const BINDS_PER_ACTION := 2
 var _default_binds: Dictionary = {}     # action -> Array of InputEvent (from project.godot)
@@ -166,11 +184,23 @@ func _ready() -> void:
 	ThemeDB.get_default_theme().merge_with(preload("res://scripts/UI/ui_theme.gd").build())
 	_init_keybinds()
 	_load()
+	if get_tree().get_script() != null:                # a test (-s script): keep its runs out of the real log
+		RunLog.path = "user://runs_qa.json"
 	pad = Gamepad.new()
 	pad.name = "Gamepad"
 	add_child(pad)
 	_apply_settings()
 	new_run()
+
+
+func _process(delta: float) -> void:
+	if run_live and not get_tree().paused:
+		run_time += minf(delta, 0.25)              # (not the time a floor takes to load)
+
+
+## Closing the game mid-run: that run is over too.
+func _exit_tree() -> void:
+	_log_run("left")
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -251,8 +281,9 @@ func _apply_settings() -> void:
 
 func new_run() -> void:
 	floor_num = 1
+	island = false
+	boss_fight = {}
 	floor_hurt = false
-	reforge_charges = 0
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0
@@ -261,12 +292,18 @@ func new_run() -> void:
 	at_mirror = false
 	level_screen = false
 	mirror_from = 1
-	skills = {}
-	abilities = {}
 	coins = 0
 	floors_since_shop = 0
 	shop_here = false
 	kills = 0
+	run_time = 0.0
+	damage_taken = 0.0
+	best_string = 0.0
+	best_links = 0
+	best_encore = 0
+	bosses = []
+	floors_cleared = []
+	trophies = 0
 	potions = 1
 	bag = []
 	bag.resize(BAG_SIZE)
@@ -276,6 +313,7 @@ func new_run() -> void:
 			equipped[slot] = null
 	boots_given = false
 	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0, "stam_regen": 1.0, "stam_max": 0.0}
+	new_tree(randi())
 	# the class passive rides along as a permanent boon
 	var cb: Dictionary = ItemDB.CLASS_BOONS.get(player_class, {})
 	for k in cb:
@@ -293,26 +331,11 @@ func special_unlocked(_ctx: String) -> bool:
 	return true
 
 
-## The opal chest: a floor cleared without losing any health (Drayton, Dec 13 2026). Enemy hits,
-## chip damage through a normal block, pit falls and hazards all count; perfect blocks and the
-## Ward soaking a hit don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
+## The opal chest: a floor cleared without losing any health to a hit (Drayton, Dec 13 2026). Enemy
+## hits, chip damage through a normal block and hazards all count; perfect blocks, the Ward soaking a hit
+## and falls, into an abyss too (Drayton, Dec 23 2026), don't. Gold guarantees a legendary, silver an epic, bronze one rarity better.
 func opal_on() -> bool:
 	return not floor_hurt
-
-
-## Spend a reforge charge on one item: its random bonuses are rerolled. "" on success.
-func reforge_item(item) -> String:
-	if reforge_charges <= 0:
-		return "No reforge charges"
-	if item == null or int(ItemDB.RARITIES[int(item.rarity)].affixes) <= 0:
-		return "Nothing to reroll on that item"
-	# (reroll_affixes also rerolls a legendary's property: one charge does both, Drayton)
-	ItemDB.reroll_affixes(item)
-	reforge_charges -= 1
-	recalc()
-	inventory_changed.emit()
-	Sfx.play("merchant_reroll")
-	return ""
 
 
 ## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
@@ -371,27 +394,37 @@ func _apply_dev_effects() -> void:
 
 # ---------------- difficulty ----------------
 
+## Sized from tools/qa/build_curve.gd (notes/enemy-design.md "Floor curve"): floors 1 and 2 as they were, then steeper,
+## since from there builds take off. Health grows slower than damage does, so builds still kill faster every floor.
 func enemy_health_mult() -> float:
-	return 1.0 + 0.18 * (floor_num - 1)
+	return 1.0 + 0.18 * (floor_num - 1) + 0.08 * pow(_deep(), 2.0)
+
+## Floors past the second.
+func _deep() -> int:
+	return maxi(floor_num - 2, 0)
 
 ## Enemies hit 30% harder than they used to across the board: dodging matters.
 const ENEMY_DAMAGE_BASE := 1.3
 
 func enemy_damage_mult() -> float:
-	return ENEMY_DAMAGE_BASE * (1.0 + 0.12 * (floor_num - 1))
+	return ENEMY_DAMAGE_BASE * (1.0 + 0.12 * (floor_num - 1) + 0.18 * _deep())
 
 ## Chance that any given enemy spawns as an Elite.
 func elite_chance() -> float:
-	return minf(0.06 + 0.04 * (floor_num - 1), 0.4)
+	return minf(0.06 + 0.04 * (floor_num - 1) + 0.03 * _deep(), 0.5)
+
+## Chance that an Elite has two traits.
+func elite_double_chance() -> float:
+	return 0.0 if floor_num < 3 else minf(0.35 + 0.08 * (floor_num - 3), 0.75)
 
 
 # ---------------- XP and levels ----------------
 
 ## Shards are experience. Each level needs a little more; a level up gives +4 max
-## health, +2% damage, a small heal and a skill point for the tree.
+## health, +2% damage, a small heal and skill points for the tree (points_at).
 ## Levels only at the mirror (Drayton, Dec 14 2026): XP banks during a floor, and stepping through
 ## the mirror applies the levels it covers and opens the level-up screen on the next floor, the only
-## place skill points are spent (they can be saved). The sandbox levels at once (there's no mirror).
+## place skill points are spent, all of them (must_spend). The sandbox levels at once (there's no mirror).
 ## Shards are worth SHARD_XP and the curve is flatter than before, for about two levels a floor.
 const LEVEL_HEALTH := 4.0
 const LEVEL_DAMAGE := 1.02
@@ -417,10 +450,10 @@ func add_xp(n: int, now: bool = false) -> void:
 			leveled_up.emit(level)
 	xp_changed.emit(xp, xp_need(), level)
 
-## Levels the banked XP covers (applied at the mirror).
-func pending_levels() -> int:
+## Levels the banked XP covers (applied at the mirror), with `more` XP on top.
+func pending_levels(more: int = 0) -> int:
 	var n := 0
-	var x := xp
+	var x := xp + more
 	var lv := level
 	while x >= xp_need(lv):
 		x -= xp_need(lv)
@@ -428,15 +461,37 @@ func pending_levels() -> int:
 		n += 1
 	return n
 
+## The banked XP left over once those levels are paid for: your progress toward the next one.
+func xp_toward() -> int:
+	var x := xp
+	for i in pending_levels():
+		x -= xp_need(level + i)
+	return x
+
 ## Skill points can be spent on the level-up screen after the mirror (and anywhere in the sandbox
 ## and developer runs, for testing).
 func can_spend() -> bool:
 	return at_mirror or sandbox or dev_run
 
+## Points left, and something on the tree to learn with them. Every step on it costs one, so any point has a use
+## until all that can be reached is learned.
+func can_learn() -> bool:
+	return skill_points > 0 and tree != null and tree.nodes.keys().any(func(id): return tree.open(id, skills))
+
+## The level-up screen stays up until this is false (Drayton, Dec 21 2026: "not be closeable until all points are
+## spent"). Not where points can be spent any time (the sandbox, dev runs).
+func must_spend() -> bool:
+	return at_mirror and not sandbox and not dev_run and can_learn()
+
+## Skill points reaching a level gives: one more each level (Drayton, Dec 21 2026: enough for a full movement branch and two
+## full status branches by floor 6, about level 10: 63 points).
+func points_at(lv: int) -> int:
+	return lv + 1
+
 func _level_once() -> void:
 	xp -= xp_need()
 	level += 1
-	skill_points += 1
+	skill_points += points_at(level) + (2 if perk("prodigy") else 0)
 	boons.max_health += LEVEL_HEALTH
 	boons.damage *= LEVEL_DAMAGE
 	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
@@ -447,118 +502,139 @@ func _mirror_levels() -> void:
 	mirror_from = level
 	while xp >= xp_need():
 		_level_once()
-	level_screen = not sandbox and (level > mirror_from or skill_points > 0)
+	level_screen = not sandbox and (level > mirror_from or can_learn())
 
 
-## The skill tree grows out from the centre (your level) into three paths. Each path
-## has a trunk node, then splits into two arms: two stat nodes and a capstone ability.
-## Node ids: "<path>.t" for the trunk, "<path>.<arm>.<k>" for arm nodes (k 2 = capstone).
-## A node needs the one before it. Stat effects are boons (same keys as the
-## class passives); a capstone's "ability" goes in `abilities`.
-const SKILL_TREE := {
-	"might": {"name": "Might", "color": Color(1.0, 0.55, 0.4), "icon": 0,
-		"trunk": {"name": "Keen Edge", "desc": "+10% damage", "fx": {"damage": 1.10}},
-		"arms": [
-			{"name": "Brute", "nodes": [
-				{"name": "Heavy Hand", "desc": "+15% damage", "fx": {"damage": 1.15}},
-				{"name": "Long Reach", "desc": "+0.3 m reach", "fx": {"reach": 0.3}},
-				{"name": "Meteor Strike", "desc": "Attack in midair while looking down to slam into the ground. The higher you fell from, the harder it hits.", "fx": {"ability": "meteor"}}]},
-			{"name": "Tempo", "nodes": [
-				{"name": "Flurry", "desc": "+12% swing speed", "fx": {"speed": 1.12}},
-				{"name": "Cutting Wind", "desc": "+8% damage, +6% swing speed", "fx": {"damage": 1.08, "speed": 1.06}},
-				{"name": "Momentum Edge", "desc": "The faster you move, the harder you hit: up to +40% damage at dash speed.", "fx": {"ability": "momentum"}}]}]},
-	"vitality": {"name": "Vitality", "color": Color(0.5, 1.0, 0.6), "icon": 1,
-		"trunk": {"name": "Hardy", "desc": "+20 max health", "fx": {"max_health": 20.0}},
-		"arms": [
-			{"name": "Blood", "nodes": [
-				{"name": "Bloodthirst", "desc": "Heal 3 per kill", "fx": {"heal_on_kill": 3.0}},
-				{"name": "Feast", "desc": "Heal 4 more per kill", "fx": {"heal_on_kill": 4.0}},
-				{"name": "Last Stand", "desc": "Once per floor, a killing blow leaves you at 1 health instead, and you heal 30% over 3 s.", "fx": {"ability": "last_stand"}}]},
-			{"name": "Grace", "nodes": [
-				{"name": "Stout", "desc": "+20 max health", "fx": {"max_health": 20.0}},
-				{"name": "Thick Skin", "desc": "Take 8% less damage", "fx": {"dmg_taken": 0.92}},
-				{"name": "Close Call", "desc": "Dash through an attack to heal 5 and get the dash back.", "fx": {"ability": "close_call"}}]}]},
-	"agility": {"name": "Agility", "color": Color(0.45, 0.85, 1.0), "icon": 2,
-		"trunk": {"name": "Light Step", "desc": "+6% move speed, stamina regenerates 10% faster", "fx": {"move": 1.06, "stam_regen": 1.1}},
-		"arms": [
-			{"name": "Wind", "nodes": [
-				{"name": "Deep Breath", "desc": "+1 stamina bar", "fx": {"stam_max": 1.0}},
-				{"name": "Flow", "desc": "Stamina regenerates 25% faster, spells recharge 15% faster", "fx": {"stam_regen": 1.25, "spell_cd": 0.85}},
-				{"name": "Double Dash", "desc": "One more stamina bar, and dash twice in the air.", "fx": {"ability": "double_dash"}}]},
-			{"name": "Sky", "nodes": [
-				{"name": "Updraft", "desc": "+10% jump height", "fx": {"jump": 1.10}},
-				{"name": "Tailwind", "desc": "+6% move speed", "fx": {"move": 1.06}},
-				{"name": "Air Jump", "desc": "Jump once more in midair. It comes back when you land or hit an enemy.", "fx": {"ability": "air_jump"}}]}]},
-}
 const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "back_dash", "stam_max"]
 
-## The node behind an id ("might.t", "might.0.2"...), or {}.
-func skill_node(id: String) -> Dictionary:
-	var parts := id.split(".")
-	if parts.size() < 2 or not SKILL_TREE.has(parts[0]):
-		return {}
-	var path: Dictionary = SKILL_TREE[parts[0]]
-	if parts[1] == "t":
-		return path.trunk
-	var arm := int(parts[1])
-	var k := int(parts[2]) if parts.size() > 2 else 0
-	var arms: Array = path.arms
-	if arm < 0 or arm >= arms.size():
-		return {}
-	var nodes: Array = arms[arm].nodes
-	return nodes[k] if k >= 0 and k < nodes.size() else {}
+# ---------------- skill tree (skill_tree.gd; notes/items.md "Skill tree") ----------------
 
-## The node that has to be learned before this one ("" for a trunk).
-func skill_parent(id: String) -> String:
-	var parts := id.split(".")
-	if parts[1] == "t":
-		return ""
-	var k := int(parts[2])
-	return "%s.t" % parts[0] if k == 0 else "%s.%s.%d" % [parts[0], parts[1], k - 1]
+## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
+func new_tree(tree_seed: int) -> void:
+	tree = SkillTree.new(tree_seed, player_class)
+	skills = {}
+	perks = {}
+	fresh_skills = {}
+	trophies = 0
+	boons["tree"] = {}
+
+func skill_node(id: String) -> Dictionary:
+	return tree.nodes.get(id, {}) if tree else {}
 
 func has_skill(id: String) -> bool:
 	return skills.has(id)
 
-func can_take_skill(id: String) -> bool:
-	if has_skill(id) or skill_node(id).is_empty():
-		return false
-	var par := skill_parent(id)
-	return par == "" or has_skill(par)
+## Has this notable or keystone been learned (its name in snake_case)?
+func perk(id: String) -> bool:
+	return perks.has(id) or (dev_perks.has(id) and (sandbox or dev_run))
+
+## What a small road node counts for: double with Well Traveled (learned, or on `path`, for what a path would give).
+func road_mult(path: Array = []) -> float:
+	return 2.0 if perk("well_traveled") or path.any(func(id): return tree.nodes[id].perk == "well_traveled") else 1.0
+
+## The nodes a click on `id` would learn: the shortest way there from what you have.
+func skill_path(id: String) -> Array:
+	return tree.path_to(id, skills)
 
 ## A legendary property worn (ItemDB.LEGENDARY_PROPS).
 func has_prop(id: String) -> bool:
 	return stats.get("props", {}).has(id)
 
 
-func has_ability(id: String) -> bool:
-	return abilities.has(id)
+## The part of the way to `id` the points you have pay for.
+func skill_buy(id: String) -> Array:
+	return skill_path(id).slice(0, maxi(skill_points, 0))
 
-## Learn a node. "" on success, else why not.
+
+## Learn a node and everything on the shortest way to it, or as much of that way as the points pay for (Drayton,
+## Dec 23 2026). "" if anything was learned, else why not.
 func take_skill(id: String) -> String:
-	var node := skill_node(id)
-	if node.is_empty():
+	if skill_node(id).is_empty():
 		return "No such skill"
-	if has_skill(id):
+	if has_skill(id) or tree.nodes[id].kind == "start":
 		return "Already learned"
-	if not can_take_skill(id):
-		return "Learn the node before it first"
-	if skill_points <= 0:
-		return "No skill points (level up to earn one)"
+	var path := skill_path(id)
+	if path.is_empty():
+		return "Can't be reached"
 	if not can_spend():
 		return "Spend skill points at the mirror"
-	var fx: Dictionary = node.fx
-	for k in fx:
-		if k == "ability":
-			abilities[fx[k]] = true
-		elif k in ADDITIVE_BOONS:
-			boons[k] = float(boons.get(k, 0.0)) + fx[k]
-		else:
-			boons[k] = float(boons.get(k, 1.0)) * fx[k]
-	skills[id] = true
-	skill_points -= 1
+	path = skill_buy(id)
+	if path.is_empty():
+		return "No points left"
+	for n: String in path:
+		skills[n] = true
+		fresh_skills[n] = path[-1]
+		if tree.nodes[n].perk != "":
+			perks[tree.nodes[n].perk] = true
+	skill_points -= path.size()
+	_tree_changed()
+	return ""
+
+
+func _tree_changed() -> void:
+	boons["tree"] = tree.stat_sums(skills.keys(), road_mult())
 	recalc()
 	skills_changed.emit()
-	return ""
+
+
+## What was learned stays learned: the tree's screen opened, or you left it.
+func lock_skills() -> void:
+	fresh_skills = {}
+
+
+## The nodes undoing `id` gives back (Drayton, Dec 23 2026: nothing is final until you hit Continue): the node,
+## everything learned beyond it that would be cut off from your start, and, when it's where a click's path ended,
+## the rest of that path, as far back as nothing else needs it. Empty if it can't be undone.
+func skill_undo(id: String) -> Array:
+	if not can_spend() or not fresh_skills.has(id):
+		return []
+	var out := {id: true}
+	for n: String in _cut_off(out):
+		out[n] = true
+	if fresh_skills[id] == id:
+		var ids: Array = fresh_skills.keys()           # (in the order they were learned)
+		ids.reverse()
+		for n: String in ids:
+			if fresh_skills[n] != id or out.has(n):
+				continue
+			var less := out.duplicate()
+			less[n] = true
+			if not _cut_off(less).is_empty():
+				break
+			out = less
+	return out.keys()
+
+
+## The undoable nodes that can't be reached from your start any more without the ones in `gone`.
+func _cut_off(gone: Dictionary) -> Array:
+	var seen := {tree.start_id(): true}
+	var queue: Array = [tree.start_id()]
+	while not queue.is_empty():
+		for n: String in tree.near[queue.pop_back()]:
+			if skills.has(n) and not gone.has(n) and not seen.has(n):
+				seen[n] = true
+				queue.append(n)
+	return fresh_skills.keys().filter(func(n): return not gone.has(n) and not seen.has(n))
+
+
+## Give back a node learned since the screen opened, and what goes with it (skill_undo). Returns what was undone.
+func undo_skill(id: String) -> Array:
+	var gone := skill_undo(id)
+	if gone.is_empty():
+		return gone
+	for n: String in gone:
+		skills.erase(n)
+		fresh_skills.erase(n)
+		perks.erase(tree.nodes[n].perk)
+	var ends := {}                                     # a path that lost its end now ends at its last node left
+	for n: String in fresh_skills:
+		ends[fresh_skills[n]] = n
+	for n: String in fresh_skills:
+		if fresh_skills[n] in gone:
+			fresh_skills[n] = ends[fresh_skills[n]]
+	skill_points += gone.size()
+	_tree_changed()
+	return gone
 
 
 # ---------------- coins ----------------
@@ -664,6 +740,19 @@ func equip_from_bag(i: int, slot: String = "") -> void:
 	equipped[slot] = item
 	recalc()
 	inventory_changed.emit()
+
+## Wear an item straight away (a chest's "Take and equip"), into the slot a quick-equip would pick.
+## What it replaces goes to the bag; returns what the bag had no room for, or null.
+func equip_item(item: Dictionary):
+	var slot := slot_for(item)
+	if slot == "":
+		return null if add_to_bag(item) else item
+	Sfx.play("equip")
+	var old = _retire(equipped.get(slot))
+	equipped[slot] = item
+	recalc()
+	inventory_changed.emit()
+	return old if old != null and not add_to_bag(old) else null
 
 ## The item being replaced: Rusted parts crumble instead of going back to the bag.
 func _retire(old):
@@ -779,7 +868,8 @@ func roll_shop() -> Array:
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
-	offers.append({"type": "reforge", "price": 20 + 6 * floor_num, "label": "Reforge (reroll weapon bonuses)"})
+	var fee := 20 + 6 * floor_num
+	offers.append({"type": "reforge", "price": fee, "step": fee / 2, "label": "Reforge (replace one bonus)"})
 	return offers
 
 ## Returns "" on success or a reason it failed.
@@ -797,15 +887,66 @@ func buy(offer: Dictionary) -> String:
 				return "Flask is full"
 			spend(offer.price)
 			add_potion()
-		"reforge":
-			spend(offer.price)
-			for slot in ItemDB.SLOT_DEFS:
-				if equipped.get(slot) != null:
-					ItemDB.reroll_affixes(equipped[slot])
-			recalc()
-			inventory_changed.emit()
-	Sfx.play("merchant_reroll" if offer.type == "reforge" else "merchant_buy")
+	Sfx.play("merchant_buy")
 	return ""
+
+
+## The merchant's focused reforge (Drayton, Dec 23 2026; it used to reroll everything you wore): pay, and see what one line of
+## one worn item could be instead (ItemDB.reforge_lines, reforge_options). [] if you can't pay. Dearer each time.
+func reforge_roll(offer: Dictionary, item: Dictionary, line: int) -> Array:
+	if not spend(offer.price):
+		return []
+	offer.price += int(offer.step)
+	Sfx.play("merchant_reroll")
+	return ItemDB.reforge_options(item, line)
+
+
+## Take one of them (or keep what you had: don't call this).
+func reforge_take(item: Dictionary, line: int, pick) -> void:
+	ItemDB.reforge_apply(item, line, pick)
+	recalc()
+	inventory_changed.emit()
+	Sfx.play("merchant_buy")
+
+
+# ---------------- workbench (move a status) ----------------
+
+## Everything you have, worn first: [slot, or "" in the bag, item].
+func owned() -> Array:
+	var out: Array = []
+	for slot in ItemDB.SLOT_DEFS:
+		if equipped.get(slot) != null:
+			out.append([slot, equipped[slot]])
+	for it in bag:
+		if it != null:
+			out.append(["", it])
+	return out
+
+
+## Move a status (ItemDB.transfer_moves, transfer_lines). The old item is used up; if you wore it and the better one was in your
+## bag, the better one takes its place.
+func transfer(old: Dictionary, move: int, target: Dictionary, line: int) -> void:
+	ItemDB.transfer_apply(old, move, target, line)
+	var from: String = ""
+	for e in owned():
+		if e[0] != "" and is_same(e[1], old):
+			from = e[0]
+	if from == "":
+		_unbag(old)
+	else:
+		equipped[from] = null
+		if _unbag(target):
+			equipped[from] = target
+	recalc()
+	inventory_changed.emit()
+
+
+func _unbag(item: Dictionary) -> bool:
+	for i in bag.size():
+		if is_same(bag[i], item):
+			bag[i] = null
+			return true
+	return false
 
 
 # ---------------- flow ----------------
@@ -818,7 +959,9 @@ func start_run_as(cls: String) -> void:
 func start_run() -> void:
 	sandbox = false
 	god = false
+	_log_run("left")
 	new_run()
+	run_live = true
 	dev_run = dev_start or dev_floor > 1
 	dev_start = false
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
@@ -828,6 +971,7 @@ func start_run() -> void:
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 func start_sandbox() -> void:
+	_log_run("left")
 	sandbox = true
 	new_run()
 	potions = max_potions()
@@ -836,8 +980,37 @@ func start_sandbox() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
+## F1's boss fight as a run would have it: the gear, levels and skills of an average run by then (RunBuild), the boss as strong as on
+## its own floor, in its own place. `roll`: the same build again (a retry after you die); -1: a new one.
+var boss_fight := {}               # {"boss", "roll"} while the sandbox is one of these
+
+func fight_boss(boss: String, roll: int = -1) -> void:
+	_log_run("left")
+	sandbox = true
+	if roll < 0:
+		roll = randi() & 0x7fffffff
+	seed(roll)
+	new_run()
+	boss_fight = {"boss": boss, "roll": roll}
+	for e in LevelTheme.ROUTE.size():
+		if boss in LevelTheme.BOSSES.get(LevelTheme.ROUTE[e], []):
+			floor_num = (e + 1) * LevelTheme.FLOORS_PER_ENV
+	sandbox_theme = LevelTheme.for_floor(floor_num)
+	sandbox_ruin = true
+	sandbox_great = ""
+	set_block_signals(true)                       # (hundreds of finds, and the scene is about to be replaced)
+	RunBuild.to_boss(boss)
+	set_block_signals(false)
+	randomize()
+	coins = 500
+	island = boss in LevelTheme.ISLAND_BOSSES
+	set_meta("sandbox_pit_boss", boss)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
 func to_menu() -> void:
 	_record_best()
+	_log_run("left")
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
 
@@ -848,18 +1021,28 @@ func force_equip(kind: String, type: String, rarity: int) -> void:
 	recalc()
 	inventory_changed.emit()
 
+## The run ends at this floor's mirror: the island's (a dev run started past it goes on to the end of the route).
+func last_floor() -> bool:
+	return island or floor_num >= LevelTheme.ROUTE_FLOORS
+
+
 func next_floor() -> void:
-	if not sandbox and floor_num >= LevelTheme.LAST_FLOOR:
+	if not sandbox and last_floor():
 		_mirror_levels()                                   # the last mirror still applies the banked XP
 		level_screen = false                               # (no next floor to open the level-up screen on)
 		_record_best()
-		get_tree().call_group("HUD", "show_victory")      # the end of the route (a boss later)
+		_log_run("won")
+		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
-	floor_num += 1
 	floor_hurt = false
-	if not sandbox:
-		roll_shop_floor()
+	if not sandbox and floor_num == LevelTheme.LAST_FLOOR:
+		island = true                                      # on to the last boss, still on this floor's count
+		shop_here = false
+	else:
+		floor_num += 1
+		if not sandbox:
+			roll_shop_floor()
 	_record_best()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -872,8 +1055,13 @@ func replay_floor() -> void:
 	get_tree().reload_current_scene()
 
 func restart_run() -> void:
+	if sandbox and not boss_fight.is_empty():
+		fight_boss(boss_fight.boss, boss_fight.roll)
+		return
 	_record_best()
+	_log_run("left")
 	new_run()
+	run_live = not sandbox
 	if sandbox:
 		potions = max_potions()
 		coins = 500
@@ -883,6 +1071,51 @@ func restart_run() -> void:
 
 func on_player_died() -> void:
 	_record_best()
+	_log_run("died")
+
+
+## Put this run in the log, once: `how` it ended is "won", "died" or "left". Runs left on the first floor and
+## developer runs left early aren't worth a line; a developer run that ends is kept, marked as one.
+func _log_run(how: String) -> void:
+	if not run_live:
+		return
+	run_live = false
+	if sandbox or (how == "left" and (floor_num <= 1 or dev_run)):
+		return
+	var killer := ""
+	if how == "died":
+		var p := get_tree().get_first_node_in_group("Player")
+		if p and p.get("health_component"):
+			killer = p.health_component.last_hit_by
+	var gear: Array = []
+	var props: Array = []
+	for slot in ItemDB.SLOT_DEFS:
+		var item = equipped.get(slot)
+		if item == null:
+			continue
+		gear.append({"slot": slot, "kind": item.kind, "type": item.type, "rarity": int(item.rarity), "name": ItemDB.item_name(item),
+				"color": ItemDB.rarity_color(item).to_html(false), "tip": ItemDB.tooltip_bb(item, equipped, boons, false)})
+		if String(item.get("prop", "")) != "":
+			props.append(item.prop)
+	var learned: Array = []
+	for id: String in skills:
+		var n: Dictionary = tree.nodes[id]
+		if n.kind != "small":
+			learned.append({"name": n.name, "desc": n.desc, "kind": n.kind, "color": (tree.COLORS[n.region] as Color).to_html(false)})
+	RunLog.add({"date": Time.get_datetime_string_from_system(false, true), "end": how, "killer": killer, "dev": dev_run,
+			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
+			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
+			"damage_taken": roundf(damage_taken), "best_string": roundf(best_string), "best_links": best_links,
+			"best_encore": best_encore, "bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
+			"gear": gear, "props": props, "points": skills.size(), "skills": learned,
+			"tree": tree.stat_lines(skills.keys(), road_mult()), "symbol": RunLog.symbol_of(tree, skills)})
+
+
+## The current string's numbers, as each hit lands (MeleeCombo).
+func note_string(damage: float, links: int, encores: int) -> void:
+	best_string = maxf(best_string, damage)
+	best_links = maxi(best_links, links)
+	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
 	if sandbox or dev_run:
@@ -937,11 +1170,6 @@ func _init_keybinds() -> void:
 		var kk := InputEventKey.new()
 		kk.physical_keycode = KEY_R     # near WASD (R also restarts, but only on the death screen)
 		InputMap.action_add_event("skills", kk)
-	if not InputMap.has_action("reforge"):
-		InputMap.add_action("reforge")
-		var fk := InputEventKey.new()
-		fk.physical_keycode = KEY_F
-		InputMap.action_add_event("reforge", fk)
 	if not InputMap.has_action("salvage"):
 		InputMap.add_action("salvage")
 		var x := InputEventKey.new()
@@ -1119,11 +1347,11 @@ const DEV_COINS_PER_FLOOR := 45
 const DEV_GEAR_PICKS := 3
 const DEV_GEAR_LUCK := 1.0
 func _dev_setup(f: int) -> void:
-	floor_num = clampi(f, 1, LevelTheme.LAST_FLOOR)
+	floor_num = clampi(f, 1, LevelTheme.ROUTE_FLOORS)
 	var target := 1 + roundi((floor_num - 1) * DEV_LEVELS_PER_FLOOR)
 	while level < target:
 		level += 1
-		skill_points += 1
+		skill_points += points_at(level)
 		boons.max_health += LEVEL_HEALTH
 		boons.damage *= LEVEL_DAMAGE
 	level_screen = skill_points > 0                  # spend them before the floor starts

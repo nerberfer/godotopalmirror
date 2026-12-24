@@ -1,6 +1,6 @@
 extends EnemyAbility
 class_name AbShoot
-## Sentry bolt and CRYSTAL WISP attacks. One script, three configurations in the wisp scene:
+## The Sand Sentry's eyeball and CRYSTAL WISP attacks. In the wisp's it has three configurations:
 ##   Bolt     - single quick bolt
 ##   PrismFan - a spread of bolts (count 5, spread 50)
 ##   Seeker   - slow homing orb that explodes near you (homing > 0, explode_radius > 0).
@@ -19,6 +19,11 @@ class_name AbShoot
 ## Wind-up sound (the Sand Sentry's bolt: sentry_bolt_charge, as long as its wind-up).
 @export var cue: AudioStream
 
+## The part of the 3D model it leaves from (the Sand Sentry's top eye); empty: the enemy's middle.
+@export var from_part := ""
+## Sound as it fires.
+@export var fire_sound := ""
+
 var _t := 0.0
 var _fired := false
 
@@ -26,7 +31,7 @@ func enter():
 	_t = windup
 	_fired = false
 	enemy.stop()
-	enemy.play_anim(anim, 1.0, true)
+	enemy.play_attack_anim(anim, windup)          # its release lands as the shot leaves
 	enemy.telegraph(windup)
 	play_cue(cue)
 
@@ -46,6 +51,10 @@ func _fire() -> void:
 	if not enemy.player_alive() or projectile == null:
 		return
 	var from := enemy.center() + enemy.direction_to_player() * 0.5
+	if from_part != "" and enemy.model:
+		from = enemy.model.part_point(from_part, enemy.center()) + enemy.direction_to_player() * 0.25
+	if fire_sound != "":
+		Sfx.play_at(fire_sound, from)
 	var aim: Vector3 = (enemy.player.global_position + Vector3.UP * aim_offset - from).normalized()
 	for i in count:
 		var a := 0.0
@@ -55,6 +64,8 @@ func _fire() -> void:
 		var b = projectile.instantiate()
 		enemy.get_parent().add_child(b)
 		b.global_position = from
-		if not dodged_by.is_empty():
+		if b.check_lane:
+			b.dodged_by = []                      # only out of its way (Projectile._check_lane_exit)
+		elif not dodged_by.is_empty():
 			b.dodged_by = dodged_by.duplicate()
 		b.launch(dir * speed, enemy.attack_damage * damage_mult, enemy, 0.0, homing, explode_radius, lifetime)

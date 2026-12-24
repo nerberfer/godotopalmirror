@@ -90,8 +90,9 @@ weight = 2.0
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
+red_body = true
 scene = ExtResource("m_glb")
-anim_map = {"walk": "idle", "bite": "bite", "SandWave:burrow": "slam", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "idle"}
+anim_map = {"walk": "idle", "bite": "bite", "SandWave:burrow": "slam", "burrow": "burrow", "tunnel": "burrow", "erupt": "erupt", "stunned": "stunned"}
 strike_at = {"bite": 1.0, "burrow": 2.4, "slam": 1.2}
 one_shots = Array[String](["erupt"])
 forward = Vector3(0, 0, 1)
@@ -103,7 +104,7 @@ death_knock = 0.4
 death_thud = -1.0
 death_dust = Color(0.8, 0.68, 0.5, 1)
 death_end = "swallow"
-wake_point = Vector3(-0.8, 0, 0.15)
 ground_parts = Array[String](["Hump"])
+live_sand = Array[String](["Hump", "DirtHead", "DirtBase", "DirtSlam"])
 aim_part = "Maw"
 aim_clips = Array[String](["idle", "bite"])

@@ -15,8 +15,17 @@ const ENEMY_SCENES := {
 }
 ## Floor bosses (LevelTheme.BOSSES): never in the spawn pools, only in their arena or from the F1 menu.
 const BOSS_SCENES := {
+	"sentry_boss": preload("res://scenes/enemies/sentry_boss.tscn"),
 	"geodeback_boss": preload("res://scenes/enemies/geodeback_boss.tscn"),
+	"scarab_boss": preload("res://scenes/enemies/scarab_boss.tscn"),
+	"puffer_boss": preload("res://scenes/enemies/puffer_boss.tscn"),
+	"burrower_boss": preload("res://scenes/enemies/burrower_boss.tscn"),
+	"toad_boss": preload("res://scenes/enemies/toad_boss.tscn"),
+	"opalbuster_boss": preload("res://scenes/enemies/opalbuster_boss.tscn"),
+	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
+	"wisp_boss": preload("res://scenes/enemies/wisp_boss.tscn"),
 }
+const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
@@ -96,7 +105,10 @@ func _ready() -> void:
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
 	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
-		_ready_ruin()
+		if Game.island:
+			_ready_island()
+		else:
+			_ready_ruin()
 		return
 	if Game.sandbox and Game.sandbox_great != "":
 		gen.make_sandbox_great(Game.sandbox_great == "vertical_shaft")
@@ -288,6 +300,9 @@ func _pick_tall_rooms() -> void:
 ## they last stood; enemies are gone for good.
 func _on_void_entered(body: Node3D) -> void:
 	if body is Player:
+		if island:                                 # (where you last stood may have fallen away, or hold a crystal by now)
+			(body as Player)._safe_pos = island.safe_spot(body.global_position,
+					_boss_enemy.global_position if is_instance_valid(_boss_enemy) else Vector3.INF)
 		(body as Player).void_out(VOID_DAMAGE)
 	elif body.is_in_group("Enemy") and body.get("health_component") != null:
 		var hc = body.get("health_component")
@@ -360,7 +375,7 @@ const LAYOUT_WEIGHTS := {"flat": 0.07, "column_forest": 0.06, "sunken_arena": 0.
 ## Great rooms (big, floor 2+) pick from these instead.
 const GREAT_WEIGHTS := {"grand_atrium": 0.35, "descending_pits": 0.2, "broken_bridge": 0.2, "courtyard": 0.15,
 	"floating_islands": 0.1}
-const VOID_DAMAGE := 0.15      # fraction of max health for falling into an abyss
+const VOID_DAMAGE := 0.5       # fraction of max health for falling into an abyss
 
 func _pick_split_levels() -> void:
 	Enemy.pit_spots.clear()
@@ -1000,7 +1015,6 @@ func _block_vault_cells() -> void:
 func _spawn_vault_chest() -> void:
 	var c = CHEST_SCENE.instantiate()
 	c.vault = true
-	c.parts = 3
 	entities.add_child(c)
 	c.global_position = vault.chest_position()
 
@@ -1197,13 +1211,13 @@ func _enemy_weights() -> Dictionary:
 		"opalbuster": 1.0,
 		"wisp": 0.7 + 0.05 * f,
 		# one Geodeback on floor 1 (guaranteed below), more common from floor 2
-		"geodeback": 0.0 if f < 2 else 0.25 + 0.06 * f,
+		"geodeback": 0.0 if f < 2 else 0.25 + 0.1 * f,
 		"scarab": 0.5,             # per pack of three
 		"sentry": 0.6,
 		# one Burrower on floor 1 (guaranteed below), more common from floor 2
 		"burrower": 0.0 if f < 2 else 0.35,
 		"puffer": 0.8,
-		"lasher": 0.5,
+		"lasher": 0.5 + 0.1 * maxi(f - 2, 0),
 		"toad": 0.8,
 	}
 	var out := {}
@@ -1294,7 +1308,7 @@ func _deck_point(c: Vector2i) -> Vector3:
 func _roll_elite_traits() -> Array:
 	var pool: Array = Enemy.ELITE_TRAITS.keys()
 	pool.shuffle()
-	var n := 2 if Game.floor_num >= 3 and randf() < 0.35 else 1
+	var n := 2 if randf() < Game.elite_double_chance() else 1
 	return pool.slice(0, n)
 
 
@@ -1303,7 +1317,7 @@ func register_enemy(e: Enemy, _counts_for_mirror: bool = true) -> void:
 	e.killed.connect(_on_enemy_killed)
 	_enemies_alive += 1
 	if hud and not Game.sandbox:
-		hud.set_mirror(_enemies_alive, _cleared)     # Splitting minions add to "left"
+		_show_left()     # Splitting minions add to "left"
 
 
 func _spawn_loot() -> void:
@@ -1368,12 +1382,14 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 		_spawn_batch.clear()
 	var spot := _spot_near_player(fwd, 6.0, 0.7, _spawn_batch)
 	_spawn_batch.append(spot)
-	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["opalbuster" if kind == "dummy" else kind]
+	var scene: PackedScene = BOSS_SCENES[kind] if BOSS_SCENES.has(kind) else ENEMY_SCENES["sentry" if kind == "dummy" else kind]
 	var e: Enemy = scene.instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
 	if kind == "dummy":
+		e.walk_speed = 1.5                 # a Sentry is rooted: let it be knocked about and slide back
+		e.knockback_resist = 0.0
 		e.make_dummy()
 	if not traits.is_empty():
 		e.make_elite(traits)
@@ -1397,25 +1413,110 @@ func _on_enemy_killed(e: Enemy) -> void:
 	_enemies_alive -= 1
 	if Game.sandbox:
 		return
-	hud.set_mirror(_enemies_alive, _cleared)
+	if _boss != "" and e == _boss_enemy:
+		if island:
+			island.warn(0.0)
+		Game.bosses.append(_boss)
+	_check_pit()
+	_show_left()
 	if _enemies_alive <= 0 and not _cleared:
-		_full_clear()      # the mirror wakes only once the whole floor is cleared
+		_full_clear(e)      # the mirror appears only once the whole floor is cleared
+
+
+## The floor bar's count. While the boss's pit is sealed the boss isn't in it.
+func _show_left() -> void:
+	var pit := "" if _boss_enemy == null or island else ("sealed" if _pit_sealed else ("shut" if _pit_shut else "open"))
+	hud.set_mirror(_others_alive() if _pit_sealed else _enemies_alive, _cleared, pit)
+
+
+## Enemies alive outside the boss's pit.
+func _others_alive() -> int:
+	var boss_up := is_instance_valid(_boss_enemy) and not _boss_enemy.is_dead
+	return _enemies_alive - (1 if boss_up else 0)
+
+
+## Once every other enemy on a boss floor is dead, the pit's gates rise.
+func _check_pit() -> void:
+	if not _pit_sealed or _others_alive() > 0:
+		return
+	_pit_sealed = false
+	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, "", _bonus, true)
+	for g: PitGate in _pit_gates:
+		g.open()
+	if is_instance_valid(_boss_enemy) and not _boss_enemy.is_dead:
+		Sfx.play("gate_open")
+		hud.set_map_goal(ruin.exit)
+		hud.show_message("THE PIT OPENS\n%s waits below" % _boss_enemy.display_name)
+
+
+## Once the boss fights and you're inside its pit, the gates slam shut behind you, and rise again when it dies
+## (Drayton, Dec 23 2026). If you ever end up outside, they rise too: nobody is locked out of the fight.
+func _watch_pit(delta: float) -> void:
+	if _pit_gates.is_empty() or _pit_sealed or player == null:
+		return
+	var up := is_instance_valid(_pit_boss) and not _pit_boss.is_dead
+	if not _pit_shut:
+		if up and player.alive and _pit_boss.state_machine.current_state != null \
+				and _pit_boss.state_machine.current_state.name != &"EnemyWander" and _in_pit(player.global_position):
+			_shut_pit(true)
+		return
+	_pit_out_t = 0.0 if _in_pit(player.global_position, false) else _pit_out_t + delta
+	if not up or _pit_out_t > PIT_OUT:
+		_shut_pit(false)
+
+
+func _shut_pit(shut: bool) -> void:
+	_pit_shut = shut
+	_pit_out_t = 0.0
+	for g: PitGate in _pit_gates:
+		if shut:
+			g.slam()
+		else:
+			g.open()
+	Sfx.play("gate_shut" if shut else "gate_open")
+	if shut:
+		player.add_shake(0.25)
+	if not Game.sandbox:
+		_show_left()
+
+
+## Inside the boss's pit and, with `clear`, not in one of its doorways (so a gate can come down behind you; once it's
+## down, leaning on it still counts as inside).
+func _in_pit(p: Vector3, clear: bool = true) -> bool:
+	if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), ruin.spaces[ruin.exit].poly):
+		return false
+	if not clear:
+		return true
+	for g: PitGate in _pit_gates:
+		var at: Vector3 = g.global_transform.affine_inverse() * p
+		if absf(at.x) < PitGate.W * 0.5 + 0.6 and absf(at.z) < 1.0 and at.y > -1.0:
+			return false
+	return true
+
+
+## On a boss floor the clear chest's clock stops as the pit opens: the boss fight takes as long as it takes
+## (Drayton, Dec 22 2026).
+func _timer_stopped() -> bool:
+	return _boss != "" and not _pit_sealed
 
 
 func _on_exit_entered() -> void:
 	if _leaving:
 		return
 	if not _portal.awake:
-		hud.show_message("THE MIRROR SLUMBERS\nslay %d more" % _enemies_alive)
+		hud.show_message("THE MIRROR SLUMBERS\n%s" % ("open the chest to wake it" if _cleared else "slay %d more" % _enemies_alive))
 		return
 	_leaving = true
 	hud.descend()
 
 
 func _process(delta: float) -> void:
+	_watch_pit(delta)
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
-	if Game.sandbox or _cleared or _leaving or player == null or not player.alive:
+	if Game.sandbox or island or _cleared or _leaving or player == null or not player.alive:
+		return
+	if _timer_stopped():
 		return
 	_clear_t += delta      # keeps running with the big map open (you're still moving)
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, "", _bonus)
@@ -1681,29 +1782,52 @@ func _vent(at: Vector3, vy: float) -> void:
 			(b as Player).vent_launch(vy))
 
 
-## Everything's dead: wake the mirror, and a chest appears beside it,
-## its tier set by the clear time.
-func _full_clear() -> void:
+## Everything's dead: the mirror appears in the room where the last enemy (`last`) died, with a
+## chest beside it, its tier set by the clear time.
+func _full_clear(last: Enemy = null) -> void:
 	_cleared = true
-	if _portal and not _portal.awake:
-		_portal.set_awake(true)
+	if _portal == null and ruin:
+		_portal = PORTAL_SCENE.instantiate()
+		entities.add_child(_portal)
+		_portal.global_position = _mirror_spot(last.global_position if last else player.global_position)
+		_portal.entered.connect(_on_exit_entered)
+		_portal.arrive()
+		hud.set_map_mirror(_portal)
+	_portal.waits_for_chest = true
 	hud.set_mirror(0, true)
+	if island:                                     # the way home, and the symbol your path drew (Chest.last)
+		hud.show_message("THE WAY HOME")
+		_put_clear_chest("gold", false)
+		return
 	var tier := "gold" if _clear_t <= _par + _bonus else ("silver" if _clear_t <= _par * SILVER_MULT + _bonus else "bronze")
 	var opal := not Game.sandbox and Game.opal_on()   # no health lost this floor
 	hud.set_clear_timer(_clear_t, _par, SILVER_MULT, tier, _bonus)
 	_log_clear(tier)
+	Game.floors_cleared.append({"floor": Game.floor_num, "time": roundf(_clear_t), "tier": tier, "opal": opal})
 	hud.show_message("FULL CLEAR  -  %s%s CHEST\ncleared in %s" % ["OPAL " if opal else "", tier.to_upper(), _clock(_clear_t)])
+	_put_clear_chest(tier, opal)
+
+
+func _put_clear_chest(tier: String, opal: bool) -> void:
 	var c = CHEST_SCENE.instantiate()
 	c.tier = tier
 	c.opal = opal
+	c.last = Game.last_floor()
 	entities.add_child(c)
 	c.global_position = _clear_chest_spot()
 	FX.burst(entities, c.global_position + Vector3.UP * 0.6, CLEAR_COLORS["opal" if opal else tier], 24, 4.0)
 
 
-## The vault chest was opened: more time for the clear chest (before the clear only).
+## The clear chest was opened: the mirror wakes (Drayton, Dec 22 2026: "only accessible once the floor chest is open").
+func on_clear_chest_opened() -> void:
+	if _portal and _cleared and not _portal.awake:
+		_portal.set_awake(true)
+		hud.set_mirror(0, true, "", true)
+
+
+## The vault chest was opened: more time for the clear chest (only while its clock runs).
 func on_vault_opened() -> void:
-	if Game.sandbox or _cleared or _bonus > 0.0:
+	if Game.sandbox or _cleared or _timer_stopped() or _bonus > 0.0:
 		return
 	_bonus = roundf(minf(VAULT_BONUS_BASE + VAULT_BONUS_PER_FLOOR * Game.floor_num, VAULT_BONUS_MAX))
 	hud.flash_clear_bonus(_bonus)
@@ -1731,34 +1855,131 @@ func _clock(t: float) -> String:
 	return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
 
-## A floor cell of the exit room a couple of metres from the mirror (it stands in the room).
+const MIRROR_KILL_GAP := 3.0       # the mirror stands this far from the last kill (its drops lie there)...
+const MIRROR_PLAYER_GAP := 4.0     # ... and from you, so it opens in view and not on top of you
+
+## Where the mirror appears: open floor in the room where the last enemy died (at `died`), near the
+## kill, in your sight and somewhere you can walk to, with room for the chest beside it. An enemy
+## that died in a hallway counts for the room at the nearer end.
+func _mirror_spot(died: Vector3) -> Vector3:
+	var at2 := Vector2(died.x, died.z)
+	var ri := _nearest_room(at2)
+	var sp: Dictionary = ruin.spaces[ri]
+	var poly: PackedVector2Array = sp.poly
+	var mid := at2 if Geometry2D.is_point_in_polygon(at2, poly) else Vector2(sp.center.x, sp.center.z)
+	var pl := player.global_position
+	# the levels to try: under the kill, under you, the room's own floor
+	var levels: Array[float] = []
+	for y: float in [ground_hit(died.x, died.z, died.y + 0.5, 12.0).y, ground_hit(pl.x, pl.z, pl.y, 12.0).y, float(sp.center.y)]:
+		if is_finite(y) and levels.all(func(o: float): return absf(o - y) > 0.4):
+			levels.append(y)
+	var space := get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = 0.9
+	var keep_off: Array = []                       # [spot, distance]
+	for n in entities.get_children():
+		if n is Merchant:
+			keep_off.append([n.global_position, 5.0])
+		elif n.is_in_group("Chest") or n.is_in_group("Workbench"):
+			keep_off.append([n.global_position, 3.0])
+	var cands: Array = []                          # [score, spot]
+	for step in 14:
+		var r := MIRROR_KILL_GAP + step * 1.5
+		for k in 16:
+			var p := mid + Vector2.from_angle(TAU * k / 16.0) * r
+			if not Geometry2D.is_point_in_polygon(p, poly) or RuinGraph._poly_dist(poly, p) < 1.6:
+				continue
+			if ruin_builder.nospawn.any(func(ns): return p.distance_to(ns[0]) < ns[1]):
+				continue                           # (a stair, a terrace edge)
+			for y in levels:
+				var g := ground_hit(p.x, p.y, y + 1.5, 3.0)
+				if g == Vector3.INF or not _open_floor(g, y, 1.3):
+					continue
+				if keep_off.any(func(o): return g.distance_to(o[0]) < o[1]):
+					continue
+				var pq := PhysicsShapeQueryParameters3D.new()
+				pq.shape = ball
+				pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.2)
+				pq.collision_mask = 1
+				if not space.intersect_shape(pq, 1).is_empty():
+					continue
+				var away := g.distance_to(pl)
+				var score := r + away * 0.5 + (20.0 if away < MIRROR_PLAYER_GAP else 0.0)
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(pl + Vector3.UP * 0.5, g + Vector3.UP * 1.4, 1)).is_empty():
+					score += 10.0
+				cands.append([score, g])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	var map := get_world_3d().navigation_map
+	for need_path in [true, false]:                # (from a ledge or a pit's platform nothing below counts as walkable: drop down to it)
+		for c in cands.slice(0, 60):
+			var g: Vector3 = c[1]
+			if need_path:
+				var path := NavigationServer3D.map_get_path(map, pl, g, true)
+				if path.is_empty() or path[path.size() - 1].distance_to(g) > 1.0:
+					continue
+			if _chest_spot_by(g) != Vector3.INF:
+				return g
+	var spot := _room_spot(ri, 1.2, 0.6)
+	if spot == Vector3.INF:
+		spot = ground_hit(pl.x, pl.z, pl.y, 12.0)
+	return spot if spot != Vector3.INF else Vector3(sp.center)
+
+
+## The room a point is in, or the one whose walls are nearest.
+func _nearest_room(at: Vector2) -> int:
+	var best := 0
+	var best_d := INF
+	for i in ruin.spaces.size():
+		var poly: PackedVector2Array = ruin.spaces[i].poly
+		if Geometry2D.is_point_in_polygon(at, poly):
+			return i
+		var d := RuinGraph._poly_dist(poly, at)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+## Open floor for the clear chest a couple of metres from the mirror at `at0` (INF if there's none).
+func _chest_spot_by(at0: Vector3, half: float = 0.95) -> Vector3:
+	# Floor level with the mirror (not a pit bottom or a ledge), with floor all round
+	# the chest's footprint so it never hangs over an edge.
+	var base_y := at0.y
+	var under := ground_hit(at0.x, at0.z, at0.y + 1.0, 3.0)
+	if under != Vector3.INF:
+		base_y = under.y
+	var space := get_world_3d().direct_space_state
+	for r: float in [3.0, 2.5, 3.6, 2.1, 4.5]:
+		for k in 16:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
+			var g := ground_hit(at0.x + dir.x * r, at0.z + dir.z * r, base_y + 1.5, 3.0)
+			if g == Vector3.INF or absf(g.y - base_y) > 0.4:
+				continue
+			var solid := true
+			for e: Vector3 in [Vector3(half, 0, 0), Vector3(-half, 0, 0), Vector3(0, 0, half), Vector3(0, 0, -half)]:
+				var ge := ground_hit(g.x + e.x, g.z + e.z, g.y + 1.0, 1.5)
+				if ge == Vector3.INF or absf(ge.y - g.y) > 0.3:
+					solid = false
+					break
+			if solid and space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					Vector3(at0.x, base_y + 1.0, at0.z), g + Vector3.UP, 1)).is_empty():
+				return g
+	return Vector3.INF
+
+
+## Where the clear chest goes: beside the mirror (old grid floors: a floor cell of the exit room near it).
 func _clear_chest_spot() -> Vector3:
 	if ruin:
-		var at0: Vector3 = _portal.global_position if _portal else player.global_position
-		# Floor level with the mirror (not a pit bottom or a ledge), with floor all round
-		# the chest's footprint so it never hangs over an edge.
-		var base_y := at0.y
-		var under := ground_hit(at0.x, at0.z, at0.y + 1.0, 3.0)
-		if under != Vector3.INF:
-			base_y = under.y
-		var space := get_world_3d().direct_space_state
-		for r: float in [3.0, 2.4, 3.6, 1.8, 4.5]:
-			for k in 16:
-				var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0)
-				var g := ground_hit(at0.x + dir.x * r, at0.z + dir.z * r, base_y + 1.5, 3.0)
-				if g == Vector3.INF or absf(g.y - base_y) > 0.4:
-					continue
-				var solid := true
-				for e: Vector3 in [Vector3(0.6, 0, 0), Vector3(-0.6, 0, 0), Vector3(0, 0, 0.6), Vector3(0, 0, -0.6)]:
-					var ge := ground_hit(g.x + e.x, g.z + e.z, g.y + 1.0, 1.5)
-					if ge == Vector3.INF or absf(ge.y - g.y) > 0.3:
-						solid = false
-						break
-				if solid and space.intersect_ray(PhysicsRayQueryParameters3D.create(
-						Vector3(at0.x, base_y + 1.0, at0.z), g + Vector3.UP, 1)).is_empty():
-					return g
+		var by0: Vector3 = _portal.global_position if _portal else player.global_position
+		var by := _chest_spot_by(by0)
+		if by == Vector3.INF:
+			by = _chest_spot_by(by0, 0.6)            # (cramped: the corners may overhang a little)
+		if by != Vector3.INF:
+			return by
 		var pg := ground_hit(player.global_position.x, player.global_position.z, player.global_position.y + 1.0, 3.0)
-		return pg if pg != Vector3.INF else player.global_position
+		if pg != Vector3.INF:
+			return pg
+		return _portal.global_position if _portal else player.global_position    # (never out of reach: it wakes the mirror)
 	var best := Vector3.ZERO
 	var best_d := INF
 	var at: Vector3 = _portal.global_position if _portal else player.global_position
@@ -1788,13 +2009,56 @@ var _range_spawn := Vector3.INF
 func sandbox_movement_range() -> void:
 	if _range_spawn == Vector3.INF:
 		_range_spawn = MovementRange.build(self, RANGE_ORIGIN)
-	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if we and we.environment:
-		we.environment.fog_density = 0.004          # see across the whole arena
-		we.environment.volumetric_fog_enabled = false
-		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+	_clear_air()
 	player.global_position = _range_spawn
 	player.velocity = Vector3.ZERO
+
+
+## Thin fog and even light, to see across a practice space.
+func _clear_air() -> void:
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		we.environment.fog_density = 0.004
+		we.environment.volumetric_fog_enabled = false
+		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
+
+
+const TEST_ROOMS_ORIGIN := Vector3(-3000, 0, 3000)
+var _test_rooms: TestRooms = null
+
+## Into Sandstone test room `i` (all four are built on first use). Enemies left in the last room are removed.
+func sandbox_test_room(i: int) -> void:
+	if _test_rooms == null:
+		_test_rooms = TestRooms.new()
+		add_child(_test_rooms)
+		_test_rooms.global_position = TEST_ROOMS_ORIGIN
+		_test_rooms.build()
+		_void_catch(TEST_ROOMS_ORIGIN.y - 25.0, TEST_ROOMS_ORIGIN - Vector3(0, 0, 200), TEST_ROOMS_ORIGIN)      # (the island's abyss)
+	else:
+		_clear_test_rooms()
+	_clear_air()
+	player.global_position = _test_rooms.entrance(i)
+	player.velocity = Vector3.ZERO
+	(player.get_node("Head") as Node3D).rotation.y = 0.0
+
+
+## A Sandstone fight in the middle of the test room the player is in (instead of any already there).
+func sandbox_test_fight() -> void:
+	if _test_rooms == null or _test_rooms.room < 0:
+		hud.show_message("Go to a Sandstone room first")
+		return
+	_clear_test_rooms()
+	for f in _test_rooms.fight_spots():
+		var e: Enemy = ENEMY_SCENES[f[0]].instantiate()
+		entities.add_child(e)
+		e.global_position = f[1]
+		register_enemy(e, false)
+
+
+func _clear_test_rooms() -> void:
+	for e: Node3D in get_tree().get_nodes_in_group("Enemy"):
+		if e.global_position.x < TEST_ROOMS_ORIGIN.x * 0.5:
+			e.queue_free()
 
 
 
@@ -1802,6 +2066,13 @@ func sandbox_movement_range() -> void:
 
 var ruin: RuinGraph = null
 var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawned in the exit pit
+var _boss_enemy: Enemy = null  # ... once it's there
+var _pit_gates: Array = []     # the boss pit's gates (PitGate)
+var _pit_sealed := false       # they stay shut until every other enemy is dead (_check_pit)
+var _pit_boss: Enemy = null    # who fights in it (in the sandbox too)
+var _pit_shut := false         # ... and they're down again for that fight (_watch_pit)
+var _pit_out_t := 0.0          # how long you've been outside it meanwhile (s)
+const PIT_OUT := 1.0           # outside this long, they rise again
 var ruin_builder: RuinBuilder = null
 var ruin_props: RuinProps = null
 
@@ -1821,10 +2092,7 @@ func _ready_ruin() -> void:
 	get_viewport().use_occlusion_culling = true    # rooms behind walls aren't drawn (see RuinBuilder._commit)
 	ruin = RuinGraph.new()
 	ruin.force_kind = Game.ruin_force_kind
-	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num)
-	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
-	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
-	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
+	ruin.biome = String(theme.get("id", ""))
 	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))      # (tests can fix the seed)
 	if Game.replay_seed >= 0:
 		seed_v = Game.replay_seed     # dev: rebuild this floor (Game.replay_floor)
@@ -1832,6 +2100,12 @@ func _ready_ruin() -> void:
 		seed_v = randi() % 2147483647   # pick a seed we can report, so this floor can be rebuilt
 	Game.replay_seed = -1
 	Game.floor_seed = seed_v
+	# (the last floor's boss waits beyond its mirror: _ready_island)
+	_boss = "" if Game.sandbox or Game.floor_num == LevelTheme.LAST_FLOOR else LevelTheme.boss_for(String(theme.get("id", "")), Game.floor_num, seed_v)
+	# every sandbox floor ends in a fighting pit too, kept empty, to test the bosses in (Drayton, Dec 20 2026:
+	# "make sure i get a pit in each sandbox"; F1 World: Boss pit)
+	ruin.boss_exit = _boss != "" or Game.sandbox or Game.get_meta("boss_floor_test", false)
+	ruin.walkable = _boss != ""
 	var n_rooms: int = Game.ruin_rooms if Game.sandbox else ruin_rooms_for_floor(Game.floor_num, seed_v)
 	if seed_v >= 0:
 		print("Ruin floor %d: seed %d, %d rooms" % [Game.floor_num, seed_v, n_rooms])   # replayable
@@ -1848,17 +2122,20 @@ func _ready_ruin() -> void:
 	b.theme = theme
 	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
 	b.build()
+	_pit_sealed = _boss != ""
+	for pg in b.pit_gates:                         # (before the navigation is baked: no enemy plans a way through)
+		var gate := PitGate.new()
+		nav_region.add_child(gate)
+		gate.setup(pg[0], pg[1], not _pit_sealed)
+		gate.left = _others_alive
+		_pit_gates.append(gate)
 	var st: Dictionary = ruin.spaces[ruin.start]
 	# until the colliders exist, hold the player just inside the first doorway (always kept
 	# clear); _place_ruin_player then picks the final, checked spot
 	player.global_position = st.center + Vector3(0, 1.1, 0)
 	if not st.doors.is_empty():
 		player.global_position = Vector3(st.doors[0].pos) - Vector3(st.doors[0].normal) * 2.5 + Vector3.UP * 1.1
-	player.velocity = Vector3.ZERO
-	player.died.connect(_on_player_died)
-	player.damaged.connect(hud.flash_damage)
-	player.health_component.health_changed.connect(hud.set_health)
-	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+	_hook_player()
 	if Game.sandbox:
 		hud.set_sandbox()
 		hud.show_message("NEW GENERATOR\n%s" % theme.name)
@@ -1903,9 +2180,16 @@ func _ready_ruin() -> void:
 	nm.agent_radius = 0.5
 	nm.agent_height = 2.0           # (whole 0.25 m voxels: no rounding on every bake)
 	nm.agent_max_climb = 0.25       # (steps are 0.2 m)
+	nm.region_min_size = 14         # (no patches under 12 m2 cut off from the rest, such as a fallen block's top: a
+									# scarab beside one took it for where it stood and flew into its side for good)
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
+	# (_walks_out asks the map below: with the default async iterations the forced update came back with an empty map, and every
+	# path came out empty)
+	NavigationServer3D.region_set_use_async_iterations(nav_region.get_rid(), false)
+	NavigationServer3D.map_set_use_async_iterations(nav_region.get_navigation_map(), false)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
@@ -1917,10 +2201,12 @@ func _ready_ruin() -> void:
 		if sp.purpose != "fight" or i == ruin.exit:      # (the boss pit stays empty)
 			continue
 		for k in 2:
-			var spot := _room_spot(i)
+			var kind := _pick_ruin_enemy()
+			var e: Enemy = ENEMY_SCENES[kind].instantiate()
+			var spot := _enemy_spot(i, kind, e.flying)
 			if spot == Vector3.INF:
+				e.free()
 				continue
-			var e: Enemy = ENEMY_SCENES[_pick_ruin_enemy()].instantiate()
 			entities.add_child(e)
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
@@ -1928,6 +2214,84 @@ func _ready_ruin() -> void:
 		var want := String(Game.get_meta("sandbox_pit_boss"))
 		Game.remove_meta("sandbox_pit_boss")
 		sandbox_boss_pit(want)
+
+
+## The player, held still, and what the HUD shows of them.
+func _hook_player() -> void:
+	player.velocity = Vector3.ZERO
+	player.died.connect(_on_player_died)
+	player.damaged.connect(hud.flash_damage)
+	player.health_component.health_changed.connect(hud.set_health)
+	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+
+
+# ---------------- beyond the last mirror (BossIsland) ----------------
+
+const ISLAND_START := 13.0       # m from its middle you arrive
+const ISLAND_WAIT := 2.6         # s he lets you look round before he comes
+var island: BossIsland = null    # we are on it
+
+## The run's last fight (Drayton, Dec 23 2026): floor 6's mirror leads here, not to the end of the run. No rooms: `ruin` holds
+## the island as its only one, so the map, the mirror and its chest find their way about it.
+func _ready_island() -> void:
+	var ti := LevelTheme.for_floor(LevelTheme.LAST_FLOOR)
+	Game.floor_theme = ti
+	Game.last_theme = ti
+	theme = LevelTheme.THEMES[ti]
+	Sfx.play_ambience(String(theme.get("id", "")))
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	var seed_v: int = int(Game.get_meta("ruin_seed", debug_seed))
+	if Game.replay_seed >= 0:
+		seed_v = Game.replay_seed
+	elif seed_v < 0:
+		seed_v = randi() % 2147483647
+	Game.replay_seed = -1
+	Game.floor_seed = seed_v
+	_boss = "" if Game.sandbox else LevelTheme.boss_for(String(theme.get("id", "")), LevelTheme.LAST_FLOOR, seed_v)
+	island = BossIsland.new()
+	nav_region.add_child(island)
+	if we:
+		island.air(we.environment)
+	ruin = RuinGraph.new()
+	ruin.spaces = [{"kind": "island", "purpose": "fight", "center": Vector3.ZERO, "angle": 0.0, "doors": [], "radius": island.radius(),
+			"length": island.radius() * 2.0, "poly": island.outline()}]
+	island.shrunk.connect(func():
+		ruin.spaces[0].radius = island.radius()
+		ruin.spaces[0].poly = island.outline())
+	ruin_builder = RuinBuilder.new()
+	player.global_position = Vector3(0, 1.1, ISLAND_START)
+	_hook_player()
+	if Game.sandbox:
+		hud.set_sandbox()
+		_fps_readout()
+	else:
+		hud.set_island()
+		hud.show_message("BEYOND THE MIRROR")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.agent_radius = 0.5
+	nm.agent_height = 2.0
+	nm.agent_max_climb = 0.25
+	nav_region.navigation_mesh = nm
+	nav_region.bake_navigation_mesh(false)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
+	var r := Vector3(island.radius(), 0, island.radius())
+	_void_catch(-BossIsland.DEEP, -r, r)
+	player.safe_min_y = -0.5
+	hud.setup_ruin_minimap(ruin, null, true)
+	if Game.sandbox:
+		if Game.has_meta("sandbox_pit_boss"):
+			var want := String(Game.get_meta("sandbox_pit_boss"))
+			Game.remove_meta("sandbox_pit_boss")
+			sandbox_boss_pit(want)
+		return
+	_spawn_boss()
+	_show_left()
 
 
 ## The ground under a point: cast down from `from_y` (below any ceiling) and return where it
@@ -2064,7 +2428,7 @@ func _clear_spot(around: Vector3, spread: float, from_y: float, radius: float = 
 ## plinth), nothing solid is over it (a ray cast from above starts inside a tall platform and
 ## lands on the floor under it), and the ground `probe` m round it is level, not a ledge.
 func _open_floor(g: Vector3, floor_y: float, probe: float) -> bool:
-	if absf(g.y - floor_y) > 0.45:
+	if absf(g.y - floor_y) > 0.45 or _under_deck(g):
 		return false
 	var space := get_world_3d().direct_space_state
 	var up := PhysicsRayQueryParameters3D.create(g + Vector3.UP * 0.05, g + Vector3.UP * 2.2, 1)
@@ -2076,6 +2440,23 @@ func _open_floor(g: Vector3, floor_y: float, probe: float) -> bool:
 		if h == Vector3.INF or absf(h.y - g.y) > 0.3:
 			return false
 	return true
+
+
+## True for a point below a raised end (a nave's mezzanine, a great hall's terrace): the space under it is
+## walled off, so an enemy put there could never be reached and the floor never cleared.
+func _under_deck(p: Vector3) -> bool:
+	if ruin == null:
+		return false
+	for sp in ruin.spaces:
+		var mezz := float(sp.get("mezz", 0))
+		var tier := float(sp.get("tier_h", 0.0))
+		if (mezz == 0.0 and tier == 0.0) or absf(p.y - float(sp.center.y)) > 1.5 \
+				or not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), sp.poly):
+			continue
+		var u := (p - Vector3(sp.center)).dot(Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)))
+		var deck := RuinGraph.NAVE_MEZZ_D if tier == 0.0 else float(sp.tier_depth)
+		return u * (1.0 if tier > 0.0 else mezz) > float(sp.length) * 0.5 - deck - 0.3
+	return false
 
 
 func _pick_ruin_enemy() -> String:
@@ -2094,7 +2475,7 @@ func _pick_ruin_enemy() -> String:
 ## Frames per second in the corner, so performance can be checked on real machines.
 func _fps_readout() -> void:
 	var cl := CanvasLayer.new()
-	cl.layer = 20
+	cl.layer = 12                                  # (under the F1 menu, 13)
 	var lb := Label.new()
 	lb.position = Vector2(4, 250)
 	lb.add_theme_font_size_override("font_size", Game.FONT_SMALL)
@@ -2134,48 +2515,141 @@ static func ruin_rooms_for_floor(f: int, seed_v: int = -1) -> int:
 	return clampi(6 + extra + (f - 1) / 3, 6, 9)
 
 
-## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it.
+## A clear floor spot in space i (Vector3.INF if none): `radius` of room around it. In a great hall small
+## things (loot) also land on its upper level; anything bigger stands on the main floor.
 func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector3:
 	var sp: Dictionary = ruin.spaces[i]
-	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + float(sp.get("tier_h", 0.0)) + 1.5, radius)
+	var up := float(sp.get("tier_h", 0.0)) if radius < 0.5 and randf() < 0.5 else 0.0
+	return _clear_spot(sp.center, float(sp.radius) * spread_frac, sp.center.y + up + 1.5, radius)
 
 
-## Exit mirror, enemies, potions, shards, chests and the merchant on a new-generator floor.
+## Clear floor each enemy needs round it to start (m): its body and tail, not just its capsule.
+const SPAWN_ROOM := {"geodeback": 2.0, "burrower": 2.0, "lasher": 1.6, "opalbuster": 1.4, "toad": 1.4, "sentry": 1.0}
+const SPAWN_ROOM_MIN := 0.8
+const SPAWN_ROOTED := ["sentry", "lasher"]      # can't walk: never up on a level you have to climb to
+const SPAWN_DOOR_GAP := 5.0                     # from a doorway (less in a small chamber)
+const SPAWN_EDGE_GAP := 2.5                     # from a chasm's edge, past the clear floor above
+const SPAWN_TERRACE := 0.3                      # walkers that start on a great hall's terrace, if its stair is whole
+const SPAWN_WALKWAY := 0.5                      # flyers that start on a great hall's upper level, walkways included
+
+## Where an enemy starts in space i (Vector3.INF if it has no room): anywhere on the open floor, with
+## SPAWN_ROOM clear round it. Drayton, Dec 22 2026: walkers fight on open floor, only flyers may start on a
+## great hall's walkways. Across a broken chasm bridge walkers start on the side you arrive on.
+func _enemy_spot(i: int, kind: String, flying: bool, depth: Dictionary = {}) -> Vector3:
+	var sp: Dictionary = ruin.spaces[i]
+	var c: Vector3 = sp.center
+	var ax := Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle))      # along a long room
+	var tier := float(sp.get("tier_h", 0.0))
+	var up := false
+	if tier > 0.0 and flying:
+		up = randf() < SPAWN_WALKWAY
+	elif tier > 0.0 and not kind in SPAWN_ROOTED and not ruin_builder.stair_gaps.has("s%d" % i):
+		up = randf() < SPAWN_TERRACE
+	var side := 0.0
+	if sp.kind == "chasm" and bool(sp.get("broken", false)) and not flying:
+		side = _arrival_side(i, ax, depth)
+	var box := Rect2(sp.poly[0], Vector2.ZERO)
+	for v: Vector2 in sp.poly:
+		box = box.expand(v)
+	var need: float = SPAWN_ROOM.get(kind, SPAWN_ROOM_MIN)
+	# a cramped room settles for less; a walker must be able to walk to a doorway (rubble can cut off a corner)
+	# unless nowhere in the room allows it (a pit, or a great hall whose only way out is up a broken stair)
+	var walks: bool = not flying and sp.kind != "pit"
+	for step: Array in ([[1.0, true], [0.7, true], [0.5, true]] if walks else []) + [[1.0, false], [0.7, false], [0.5, false]]:
+		var ease: float = step[0]
+		var room := maxf(need * ease, 0.6)
+		var gap := minf(SPAWN_DOOR_GAP, float(sp.radius) * 0.7) * ease
+		var level := tier if up else 0.0
+		for tries in 60:
+			var q := box.position + Vector2(randf(), randf()) * box.size
+			if not Geometry2D.is_point_in_polygon(q, sp.poly):
+				continue
+			var u := (Vector3(q.x, c.y, q.y) - c).dot(ax)
+			if up and not flying and u < float(sp.length) * 0.5 - float(sp.tier_depth) + room:
+				continue                                       # (a walkway, or the terrace's edge)
+			if sp.kind == "chasm" and (absf(u) < float(sp.gap) * 0.5 + SPAWN_EDGE_GAP + room or u * side < 0.0):
+				continue
+			var at := Vector3(q.x, c.y + level, q.y)
+			if sp.doors.any(func(d): return Vector3(d.pos).distance_to(at) < gap):
+				continue
+			var g := _enemy_floor(at, room)
+			if g != Vector3.INF and (not step[1] or _walks_out(g, sp)):
+				_taken.append(g)
+				return g
+	return Vector3.INF
+
+
+## The floor at `at` if it is level and clear for `room` m round it, low rubble included (an enemy
+## started against a knee-high stone gets wedged on it); Vector3.INF if not.
+func _enemy_floor(at: Vector3, room: float) -> Vector3:
+	var g := ground_hit(at.x, at.z, at.y + 1.5, 3.0)
+	if g == Vector3.INF or not _open_floor(g, at.y, room):
+		return Vector3.INF
+	for ns in ruin_builder.nospawn:
+		if Vector2(g.x, g.z).distance_to(ns[0]) < ns[1]:
+			return Vector3.INF
+	for t: Vector3 in _taken:
+		if t.distance_to(g) < room + 1.2:
+			return Vector3.INF
+	var body := CylinderShape3D.new()
+	body.radius = room
+	body.height = 1.7
+	var pq := PhysicsShapeQueryParameters3D.new()
+	pq.shape = body
+	pq.transform = Transform3D(Basis(), g + Vector3.UP * 1.0)          # (from 0.15 m up)
+	pq.collision_mask = 1
+	return g if get_world_3d().direct_space_state.intersect_shape(pq, 1).is_empty() else Vector3.INF
+
+
+## True when there's a walking path from `g` to one of the room's doorways.
+func _walks_out(g: Vector3, sp: Dictionary) -> bool:
+	var map := nav_region.get_navigation_map()
+	for d in sp.doors:
+		var to: Vector3 = Vector3(d.pos) - Vector3(d.normal) * 2.0
+		var path := NavigationServer3D.map_get_path(map, g, to, true)
+		if not path.is_empty() and path[path.size() - 1].distance_to(to) < 1.5:
+			return true
+	return false
+
+
+## Which half of a chasm hall you come in on (-1 or 1 along `ax`): the doorway nearest the start.
+func _arrival_side(i: int, ax: Vector3, depth: Dictionary) -> float:
+	if depth.is_empty():
+		depth = _room_depths()
+	var best := 999
+	var side := 0.0
+	for d in ruin.spaces[i].doors:
+		var l: Dictionary = ruin.links[d.link]
+		var far := int(depth.get(l.b if l.a == i else l.a, 99))
+		if far < best:
+			best = far
+			side = signf((Vector3(d.pos) - Vector3(ruin.spaces[i].center)).dot(ax))
+	return side
+
+
+## Enemies, potions, shards, chests and the merchant on a new-generator floor.
 func _ruin_floor_content() -> void:
 	_taken.clear()
 	_taken.append(player.global_position + Vector3.DOWN * 1.1)
-	# the exit mirror: on the exit room's far side, toward the floor's edge (away from the
-	# middle of the floor), in a roomy clear spot
-	var ex := _edge_spot(ruin.exit)
-	if ex == Vector3.INF:
-		ex = _room_spot(ruin.exit, 1.6, 0.3)
-	if ex == Vector3.INF:
-		ex = _room_spot(ruin.exit, 1.2, 0.6)
-	if ex == Vector3.INF:
-		ex = ruin.spaces[ruin.exit].center
-	var portal = PORTAL_SCENE.instantiate()
-	entities.add_child(portal)
-	portal.global_position = ex
-	var door_to: Vector3 = ruin.spaces[ruin.exit].doors[0].pos - ex if not ruin.spaces[ruin.exit].doors.is_empty() else Vector3.FORWARD
-	portal.rotation.y = atan2(door_to.x, door_to.z)          # faces the way in
-	portal.entered.connect(_on_exit_entered)
-	_portal = portal
 	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
+	_ruin_workbench()
 	_ruin_enemies()
 	_ruin_loot()
 	_ruin_merchant()
-	hud.set_mirror(_enemies_alive, _cleared)
-	hud.setup_ruin_minimap(ruin, _portal, false)
+	_check_pit()                                   # (nothing outside the pit: open at once)
+	_show_left()
+	hud.setup_ruin_minimap(ruin, null, false)
 
 
-## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander).
 ## F1 (sandbox): into the floor's boss pit (the last room, behind its portcullis), standing on its floor a few
 ## metres in from the way in and looking at its middle; with `kind` (a BOSS_SCENES key) that boss is put in the
 ## middle too, and any other enemy in the pit removed. The old test hub has no pit: it reloads as a new-generator
 ## sandbox first.
 func sandbox_boss_pit(kind: String = "") -> void:
-	if ruin == null:
+	var out_there: bool = kind in LevelTheme.ISLAND_BOSSES
+	if ruin == null or kind != "" and out_there != Game.island:      # (the last floor's bosses fight on the island: over there, or back)
 		Game.sandbox_ruin = true
+		Game.island = out_there
 		Game.sandbox_great = ""
 		Game.set_meta("sandbox_pit_boss", kind)
 		get_tree().paused = false
@@ -2203,65 +2677,66 @@ func sandbox_boss_pit(kind: String = "") -> void:
 				o.remove_from_group("Enemy")
 				o.queue_free()
 		_spawn_boss(kind)
+	if island:
+		spot = Vector3(0, 0, ISLAND_START - (BossIsland.RINGS[0] - island.radius()))
 	player.global_position = spot + Vector3.UP * 1.1
 	player.velocity = Vector3.ZERO
 	var to := c - spot
 	player.rotation.y = atan2(-to.x, -to.z)               # (-Z forward: looking at the middle)
+	if kind != "" and Game.boss_fight.get("boss", "") == kind:
+		hud.show_message(RunBuild.text())
 
 
+## Bosses that stand in the exact middle of the pit, not just near it: the Sentry never moves, so off centre one side had less
+## ground to cross (Drayton, Dec 23 2026: "right in the center of the pit so that no side has a distance advantage").
+const CENTERED_BOSSES := ["sentry_boss"]
+
+
+## The floor's boss, in the middle of its pit (the exit room); it waits there until you drop in (EnemyWander). On the island: in
+## its middle, facing you, fenced in (BossIsland.FENCE).
 func _spawn_boss(kind: String = "") -> void:
 	if kind == "":
 		kind = _boss
-	var spot := _room_spot(ruin.exit, 2.0, 0.25)
-	if spot == Vector3.INF:
-		spot = _room_spot(ruin.exit, 1.5, 0.5)
+	if island:
+		var b: Enemy = BOSS_SCENES[kind].instantiate()
+		b.collision_mask |= BossIsland.FENCE
+		entities.add_child(b)
+		b.global_position = Vector3.UP * 0.05
+		_boss_enemy = b
+		register_enemy(b, not Game.sandbox)
+		if not Game.sandbox:
+			(b.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = ISLAND_WAIT
+		return
+	var spot := Vector3.INF
+	if kind not in CENTERED_BOSSES:
+		spot = _room_spot(ruin.exit, 2.0, 0.25)
+		if spot == Vector3.INF:
+			spot = _room_spot(ruin.exit, 1.5, 0.5)
 	if spot == Vector3.INF:
 		spot = ruin.spaces[ruin.exit].center
 	var e: Enemy = BOSS_SCENES[kind].instantiate()
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
-	if _portal:
-		var to: Vector3 = _portal.global_position - spot
-		e.rotation.y = atan2(to.x, to.z) + PI         # its back to the mirror, facing the room
+	_pit_boss = e
+	if not Game.sandbox:
+		_boss_enemy = e
+	if not ruin.spaces[ruin.exit].doors.is_empty():
+		var to: Vector3 = ruin.spaces[ruin.exit].doors[0].pos - spot
+		e.rotation.y = atan2(to.x, to.z)              # facing a way in
 	register_enemy(e, not Game.sandbox)
 	_taken.append(spot)
-
-
-## A clear spot on the side of room i facing away from the floor's middle (the mirror's place).
-func _edge_spot(i: int) -> Vector3:
-	var mid := Vector3.ZERO
-	for sp in ruin.spaces:
-		mid += sp.center
-	mid /= ruin.spaces.size()
-	var sp: Dictionary = ruin.spaces[i]
-	var away: Vector3 = sp.center - mid
-	away.y = 0.0
-	away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
-	for f: float in [0.55, 0.45, 0.35, 0.25]:
-		var p: Vector3 = sp.center + away * float(sp.radius) * f
-		var g := _clear_spot(p, 2.0, sp.center.y + float(sp.get("tier_h", 0.0)) + 1.5, 1.6)
-		if g != Vector3.INF:
-			return g
-	return Vector3.INF
 
 
 ## How far each room is from the start, in links (the floor's rooms grow grander and harder
 ## the further on they are).
 func _room_depths() -> Dictionary:
-	var adj := {}
-	for l in ruin.links:
-		adj.get_or_add(l.a, []).append(l.b)
-		adj.get_or_add(l.b, []).append(l.a)
-	var depth := {ruin.start: 0}
-	var todo := [ruin.start]
-	while not todo.is_empty():
-		var x: int = todo.pop_front()
-		for y in adj.get(x, []):
-			if not depth.has(y):
-				depth[y] = depth[x] + 1
-				todo.append(y)
-	return depth
+	return ruin.depths()
 
+
+const ROOM_MOST_MIN := 4         # enemies in one room: at most this many, or ROOM_MOST_K x the floor's average
+const ROOM_MOST_K := 1.6
+const CHAMBER_MOST := 2          # ... in a small chamber on a long hallway
+const EMPTY_DRAW := 4.0          # how much likelier an empty room is to be picked
 
 ## Same counts, mix, elites, mirror requirement and par as the old floors; the further a room
 ## is from the start, the more of them it gets and the likelier they are elite.
@@ -2293,33 +2768,48 @@ func _ruin_enemies() -> void:
 	for r in rooms:
 		max_d = maxi(max_d, int(depth.get(r, 1)))
 	var weight := {}
-	var total := 0.0
 	for r in rooms:
 		var w := 1.0 + 2.0 * float(depth.get(r, 1)) / max_d          # the last rooms get about 3x the first
 		if ruin.spaces[r].purpose == "passage":
 			w *= 0.4                                                   # small chambers on long hallways: a few
 		weight[r] = w
-		total += w
+	# spread out: the more a room holds the less it draws, and none goes past `most`
+	var most := maxi(ROOM_MOST_MIN, ceili(float(count) / rooms.size() * ROOM_MOST_K))
+	var load := {}
 	var spawns: Array = []
 	for k in kinds:
-		var roll := randf() * total
-		var ri0: int = rooms[0]
+		var pack := mini(int(PACK_SIZE.get(k, 1)), count - spawns.size())
+		if pack <= 0:
+			break
+		var draw := {}
+		var total := 0.0
 		for r in rooms:
-			roll -= weight[r]
+			var has: int = load.get(r, 0)
+			var small: bool = ruin.spaces[r].purpose == "passage"
+			if has + pack > (CHAMBER_MOST if small else most) or (small and float(SPAWN_ROOM.get(k, 0.0)) >= 2.0):
+				continue
+			draw[r] = weight[r] * (EMPTY_DRAW if has == 0 and not small else 1.0 / (1 + has))
+			total += draw[r]
+		var roll := randf() * total
+		var ri0: int = rooms[-1]
+		for r in draw:
+			roll -= draw[r]
+			ri0 = r
 			if roll <= 0.0:
-				ri0 = r
 				break
-		for _j in int(PACK_SIZE.get(k, 1)):
+		load[ri0] = int(load.get(ri0, 0)) + pack
+		for _j in pack:
 			spawns.append([k, ri0])
 	var placed := 0
-	for n in count:
-		var ri: int = spawns[n][1]
-		var spot := _room_spot(ri)
+	for sn in spawns:
+		var ri: int = sn[1]
+		var e: Enemy = ENEMY_SCENES[sn[0]].instantiate()
+		var spot := _enemy_spot(ri, sn[0], e.flying, depth)
 		if spot == Vector3.INF:
 			spot = _room_spot(ri, 0.5, 0.85)
 		if spot == Vector3.INF:
+			e.free()
 			continue
-		var e: Enemy = ENEMY_SCENES[spawns[n][0]].instantiate()
 		entities.add_child(e)
 		e.global_position = spot + Vector3.UP * 0.05
 		register_enemy(e, true)
@@ -2350,11 +2840,11 @@ func _ruin_loot() -> void:
 			s.global_position = at + Vector3.UP * 0.35
 
 
-## One chest a floor (no vault on these floors yet), in a room that isn't the start or exit.
+## One chest a floor (no vault on these floors yet), in a room that isn't the start or the boss's pit.
 func _ruin_chests() -> void:
 	var rooms: Array = range(ruin.spaces.size())
 	rooms.erase(ruin.start)
-	if rooms.size() > 1:
+	if _boss != "":
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
 	# rooms with a chest rule (a dais, a stair up to a terrace) are the likelier place for it
@@ -2390,17 +2880,96 @@ func _ruin_merchant() -> void:
 		return
 	var rooms: Array = range(ruin.spaces.size())
 	rooms.erase(ruin.start)
-	if rooms.size() > 1:
+	if _boss != "":
 		rooms.erase(ruin.exit)
 	rooms.shuffle()
-	for i in rooms:
-		var at := _room_spot(i, 1.0, 0.7)
-		if at == Vector3.INF or at.distance_to(player.global_position) < 8.0:
-			continue
-		var m := Merchant.new()
-		entities.add_child(m)
-		m.global_position = at
+	for room: float in [1.5, 1.0]:                 # room to throw the cloak open, if any has it
+		for i in rooms:
+			var at := _room_spot(i, room, 0.7)
+			if at == Vector3.INF or at.distance_to(player.global_position) < 8.0:
+				continue
+			var m := Merchant.new()
+			entities.add_child(m)
+			m.global_position = at
+			return
+
+
+## The workbench: from floor 2, its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a
+## boss floor the nearest before the pit).
+func _ruin_workbench() -> void:
+	if Game.floor_num < 2:
 		return
+	var far := {ruin.exit: 0}                      # rooms by how many doorways they are from the exit
+	var line: Array = [ruin.exit]
+	for i in line:
+		for l in ruin.links:
+			if i in [l.a, l.b]:
+				var to: int = l.b if l.a == i else l.a
+				if not far.has(to):
+					far[to] = far[i] + 1
+					line.append(to)
+	line.erase(ruin.start)
+	line.append(ruin.start)
+	if _boss != "":
+		line.erase(ruin.exit)
+	for i in line:
+		var at := _bench_wall(i)
+		if at.origin == Vector3.INF:
+			continue
+		var b := Workbench.new()
+		entities.add_child(b)
+		b.global_transform = at
+		_taken.append(at.origin)
+		_taken.append(at.origin + at.basis.z * 1.2)      # (room to stand at it)
+		return
+	push_warning("No wall for the workbench")
+
+
+## Where a workbench can stand in space i: its back to a wall, clear floor under and before it, off the doorways and stairs.
+func _bench_wall(i: int) -> Transform3D:
+	var sp: Dictionary = ruin.spaces[i]
+	var space := get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 1.5, 2.2)
+	var flip := randf() * TAU
+	for k in 48:
+		var from: Vector3 = sp.center + Vector3.UP * 1.2
+		if k >= 24:                                # (a pillar or a chasm in the middle: from anywhere in the room)
+			from += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * float(sp.radius) * 0.6
+		var dir := Vector3.BACK.rotated(Vector3.UP, flip + k * 2.4)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * (float(sp.radius) * 2.0 + 4.0), 1))
+		if hit.is_empty() or absf(hit.normal.y) > 0.1:
+			continue
+		var out: Vector3 = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+		var face := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+		var at: Vector3 = hit.position + out * 0.55
+		if not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), sp.poly) or sp.doors.any(func(d): return Vector3(d.pos).distance_to(at) < 3.0):
+			continue
+		var g := ground_hit(at.x, at.z, from.y, 3.0)
+		if g == Vector3.INF or absf(g.y - float(sp.center.y)) > 0.4:
+			continue
+		# the wall behind both ends, and level floor under every corner and where you stand
+		var ok := true
+		for x: float in [-0.95, 0.95]:
+			var o := g + face.x * x + Vector3.UP
+			var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - out * 1.0, 1))
+			ok = ok and not wall.is_empty()
+			for z: float in [-0.3, 0.4, 1.6]:
+				var f := ground_hit(o.x + out.x * z, o.z + out.z * z, g.y + 1.0, 2.0)
+				ok = ok and f != Vector3.INF and absf(f.y - g.y) < 0.12
+		for t: Vector3 in _taken:
+			ok = ok and t.distance_to(g) > 2.6
+		for ns in ruin_builder.nospawn:
+			ok = ok and Vector2(g.x, g.z).distance_to(ns[0]) > float(ns[1]) + 0.8
+		if not ok:
+			continue
+		var pq := PhysicsShapeQueryParameters3D.new()
+		pq.shape = box
+		pq.transform = Transform3D(face, g + out * 0.75 + Vector3.UP * 0.95)
+		pq.collision_mask = 1
+		if space.intersect_shape(pq, 1).is_empty() and _walks_out(g + out * 1.3, sp):
+			return Transform3D(face, g)
+	return Transform3D(Basis(), Vector3.INF)
 
 
 ## A wide catch area far below the floor: anything that ever falls out of the level is a

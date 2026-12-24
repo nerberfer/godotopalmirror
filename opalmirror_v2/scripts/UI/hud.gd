@@ -2,25 +2,15 @@ extends CanvasLayer
 ## In-game HUD + its menus (skill tree, shop, death, pause).
 ## Built in code so it scales cleanly at the game's 320x240 resolution.
 
-const ICON_HEART := preload("res://assets/ui/heart.png")
-const ICON_SHARD := preload("res://assets/ui/shard_icon.png")
-const ICON_COIN := preload("res://assets/ui/coin_icon.png")
-const ICON_XP := preload("res://assets/ui/xp_icon.png")
 const ICON_CROSS := preload("res://assets/ui/crosshair.png")
-const ICON_POTION := preload("res://assets/sprites/potion.png")
 
 const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_ACCENT := Color(0.55, 0.9, 0.95)
 const C_GOLD := Color(1.0, 0.85, 0.4)
-const C_PANEL := Color(0.06, 0.05, 0.09, 0.92)
-const C_HP := Color(0.82, 0.22, 0.24)
-const C_HP_BACK := Color(0.2, 0.08, 0.1)
+const Vitals := preload("res://scripts/UI/vitals.gd")
 
-var _hp_bar: ProgressBar
-var _blood_bar: ProgressBar      # blood shield (legendary Blood Ward / Vein Runner)
-var _hp_label: Label
-var _shard_label: Label
+var _vitals: Vitals               # health, blood shield, XP, level, flask and coins (top left)
 var _floor_bar: FloorBar
 var _boss_bar: BossBar
 var _message: Label
@@ -28,11 +18,9 @@ var _vignette: ColorRect
 var _low_hp: ColorRect            # red glow at the screen edges when you're low
 var _low_mat: ShaderMaterial
 var _hp_frac := 1.0
-var _xp_fill: StyleBoxFlat
-var _skill_hint: Label            # "Skill point ready" over the XP bar while you have points
+var _skill_hint: Label            # "Skill point ready" under the level gem while you have points
 var _pulse_t := 0.0
 const LOW_HP := 0.35              # the edge glow starts below this much health
-const C_XP := Color(0.55, 0.85, 1.0)
 const LOW_HP_SHADER := """
 shader_type canvas_item;
 uniform float strength = 0.0;
@@ -88,46 +76,35 @@ void fragment() {
 	COLOR = vec4(mix(tint.rgb, vec3(0.85, 1.0, 0.6), th * 0.5), clamp(a, 0.0, 0.85));
 }
 """
-var _death_panel: Control
-var _death_stats: Label
-var _death_title: Label
+const EndScreen := preload("res://scripts/UI/end_screen.gd")
+const PauseScreen := preload("res://scripts/UI/pause_screen.gd")
+const ShopScreen := preload("res://scripts/UI/shop_screen.gd")
+const WorkbenchScreen := preload("res://scripts/UI/workbench_screen.gd")
+var _hud_root: Control            # everything shown while playing: hidden behind the full-screen menus
+var _world_text: Control
+var _death_panel: EndScreen
 var _minimap: Minimap
-var _pause_panel: Control
+var _pause_panel: PauseScreen
 var _settings: SettingsPanel
-var _shop_panel: Control
-var _shop_box: VBoxContainer
-var _shop_info: RichTextLabel
-var _shop_shards: Label          # "You have N coins"
-var _coin_label: Label
+var _shop_panel: ShopScreen
+var _bench_panel: WorkbenchScreen
 var _cross: TextureRect          # the crosshair (flashes on the combo beat)
 var _cross_tw: Tween
 var _prompt: Label             # "E  Trade" etc. when you're next to something
-var _level_label: Label
-var _xp_bar: ProgressBar
-var _skill_panel: Control
-var _skill_tree: SkillTreeView
-var _skill_title: Label          # "Skill Tree", or "Level N" on the level-up screen after the mirror
-var _skill_gain: Label           # the level-up screen: what the levels gave
-var _skill_close: Button         # "Close (K)", or "Continue" on the level-up screen
-var _skill_info: Label
-var _skill_card: RichTextLabel
-var _skill_learned: RichTextLabel
-var _skill_hover := ""
-var _shop_leave := "Descend  >"   # what the shop's last button says / does
+const SkillScreen := preload("res://scripts/UI/skill_screen.gd")
+var _skill_panel: SkillScreen     # the skill tree, and the level-up screen after the mirror
 var _shop_on_close: Callable
-var _guard_bar: ProgressBar
-const STAMINA_BAR := preload("res://scripts/UI/stamina_bar.gd")
-var _stamina: Control           # (old top-left meter: hidden, the arcs show stamina now)
 const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
 var _arcs: Control                # stamina + off-hand arcs around the crosshair
 var _spell_label: Label
 var _primed_spell_label: Label
-var _guard_fill: StyleBoxFlat
-var _flask_label: Label
-var _flask_icon: TextureRect
-var _flask_icon_type := "-"
 var _log: VBoxContainer
 var _inventory: InventoryUI
+var _chest_screen: ChestScreen
+const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
+var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
+const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
 # style rank (right side): your rank (opal chests earned), a bar toward this floor's opal chest, the goal
@@ -141,7 +118,6 @@ var _combo_list: ComboList
 var _combo_pop: Label
 var _combo_pop_tw: Tween
 var _str_hits := 0
-var _str_moves := 0
 var _str_mult := 1.0
 var _str_flawless := 0
 var _last_double := false         # the last Encore loop was a Full Circle
@@ -150,7 +126,11 @@ var _circle_tw: Tween
 var _str_encores := 0
 
 
-## Pulses: the low-health edge glow, and the XP bar while a skill point waits.
+## The low-health edge glow's pulse, and the gold flash of the XP ring as a level is banked (once: Drayton,
+## Dec 23 2026, it flashed the whole time a level waited).
+const GOLD_FLASH := 1.6
+var _gold_t := 0.0
+var _pend := -1                   # levels banked last frame
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	_update_style(delta)
@@ -160,23 +140,21 @@ func _process(delta: float) -> void:
 		var low := clampf((LOW_HP - _hp_frac) / LOW_HP, 0.0, 1.0) if _hp_frac > 0.0 else 0.0
 		var beat := 0.5 + 0.5 * sin(_pulse_t * lerpf(3.0, 7.0, low))      # faster the lower you are
 		_low_mat.set_shader_parameter("strength", (0.35 + 0.45 * low + 0.2 * beat * low) if low > 0.0 else 0.0)
-	if _xp_fill and _skill_hint:
+	if _vitals and _skill_hint:
 		# banked levels wait for the mirror (the sandbox and dev runs can spend points any time)
 		var pend := Game.pending_levels()
 		var spend_now := Game.can_spend() and not Game.at_mirror and Game.skill_points > 0
 		_skill_hint.visible = pend > 0 or spend_now
 		if _skill_hint.visible:
-			var k := 0.5 + 0.5 * sin(_pulse_t * 5.0)
-			_xp_fill.bg_color = C_XP.lerp(Color(1.0, 0.85, 0.4), k)
-			_level_label.add_theme_color_override("font_color", C_ACCENT.lerp(Color(1.0, 0.85, 0.4), k))
 			if pend > 0:
 				_skill_hint.text = "+%d level%s at the mirror" % [pend, "s" if pend > 1 else ""]
 			else:
 				_skill_hint.text = "Skill point%s ready  -  %s" % ["s" if Game.skill_points > 1 else "", Game.key_name("skills")]
-			_skill_hint.modulate.a = 0.6 + 0.4 * k
-		else:
-			_xp_fill.bg_color = C_XP
-			_level_label.add_theme_color_override("font_color", C_ACCENT)
+		if pend > _pend and _pend >= 0:
+			_gold_t = GOLD_FLASH
+		_pend = pend
+		_gold_t = maxf(_gold_t - delta, 0.0)
+		_vitals.set_gold(smoothstep(0.0, 1.0, _gold_t / GOLD_FLASH))
 
 
 func _ready() -> void:
@@ -188,14 +166,31 @@ func _ready() -> void:
 	world_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world_text.add_to_group("WorldTextLayer")
 	add_child(world_text)
+	_world_text = world_text
 	_build_hud()
-	_death_panel = _build_death_panel()
-	_pause_panel = _build_pause_panel()
-	_shop_panel = _build_shop_panel()
-	_skill_panel = _build_skill_panel()
+	_build_menus()
+	_skill_panel = SkillScreen.new()
+	add_child(_skill_panel)
+	_skill_panel.view.picked.connect(_on_skill_picked)
+	_skill_panel.close.pressed.connect(_leave_skills)
+	_skill_panel.gear.pressed.connect(_open_inventory)
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
-	_inventory.closed.connect(func(): _menu_open = false)
+	_inventory.closed.connect(func():
+		_menu_open = _skill_panel.visible or _chest_screen.aside      # (back to what it was opened from)
+		_skill_panel.set_process_input(true)
+		if _chest_screen.aside and not _skill_panel.visible:
+			_chest_screen.bring_back())
+	_chest_screen = ChestScreen.new()
+	add_child(_chest_screen)
+	_chest_screen.closed.connect(func(): _menu_open = false)
+	_chest_screen.gear.pressed.connect(_open_inventory)
+	_chest_screen.tree.pressed.connect(show_skills)
+	_symbol_screen = SymbolScreen.new()
+	add_child(_symbol_screen)
+	_symbol_screen.closed.connect(func(): _menu_open = false)
+	_run_log = RunLogScreen.new()
+	add_child(_run_log)
 	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
@@ -212,14 +207,6 @@ func _ready() -> void:
 	_on_potions(Game.potions)
 	if Game.level_screen:
 		show_level_screen.call_deferred()
-
-
-func _input(event: InputEvent) -> void:
-	# merchant: the wheel scrolls the item description from anywhere in the shop,
-	# so you can keep hovering the item you're reading about
-	if _shop_panel and _shop_panel.visible and not (_settings and _settings.visible):
-		if ScrollText.wheel(_shop_info, event):
-			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -240,27 +227,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("skills") and not _death_panel.visible:
-		if _skill_panel.visible:
-			_close_skills()
-		elif not _menu_open:
+		if _skill_panel.visible and _inventory.visible:
+			_inventory.close()
+		elif _skill_panel.visible:
+			_leave_skills()
+		elif not _menu_open or _chest_screen.is_up():
 			show_skills()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("inventory"):
 		if _inventory.visible:
 			_inventory.close()
-		elif not _menu_open:
-			_menu_open = true
-			_inventory.open()
+		elif not _menu_open or _skill_panel.visible or _chest_screen.is_up():
+			_open_inventory()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("quit"):
-		if _skill_panel.visible:
-			_close_skills()
-		elif _shop_panel.visible:
-			_close_shop()
-		elif _inventory.visible:
+		if _inventory.visible:
 			_inventory.close()
+		elif _skill_panel.visible:
+			_leave_skills()
+		elif _shop_panel.visible:
+			_shop_panel.back()                         # (a step back in a reforge, else you leave)
+		elif _bench_panel.visible:
+			_bench_panel.back()
+		elif _chest_screen.visible:
+			_chest_screen.nudge()                    # (a choice first)
 		elif _sandbox_ui and _sandbox_ui.visible:
 			_sandbox_ui.close()
 		elif _settings and _settings.visible:
@@ -278,17 +270,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_health(current: float, maximum: float) -> void:
 	_hp_frac = current / maxf(maximum, 1.0)
-	_hp_bar.max_value = maximum
-	_hp_bar.value = current
-	_hp_label.text = "%d/%d" % [ceili(current), ceili(maximum)]
+	_vitals.set_health(current, maximum)
 
-## The blood shield: `cur` of `cap` (0 hides the bar).
+## The blood shield: `cur` of `cap`, round the glass. Winter Heart (it chills what you hit) frosts it.
 func set_blood(cur: float, cap: float) -> void:
-	if _blood_bar == null:
-		return
-	_blood_bar.visible = cur > 0.05
-	_blood_bar.max_value = maxf(cap, 1.0)
-	_blood_bar.value = cur
+	if _vitals:
+		_vitals.set_shield(cur / maxf(cap, 1.0) if cur > 0.05 else 0.0, Game.perk("winter_heart"))
+
+## A raised flask: the health its next dose gives, on top of what a slow draught still has `coming`.
+func set_dose(coming: float, dose: float) -> void:
+	if _vitals:
+		_vitals.set_dose(coming, dose)
 
 func set_stamina(cur: float, mx: float) -> void:
 	if _arcs:
@@ -336,7 +328,12 @@ func set_spell(text: String, col: Color) -> void:
 	_spell_label.add_theme_color_override("font_color", col)
 
 func set_floor(n: int) -> void:
-	_floor_bar.floor_text = "F%d" % n
+	_floor_bar.floor_text = "Floor %d" % n
+	_floor_bar.refresh()
+
+## Beyond the last mirror: no floor number, no clock.
+func set_island() -> void:
+	_floor_bar.island = true
 	_floor_bar.refresh()
 
 func setup_minimap(gen: DungeonGenerator, grid: GridMap, portal: Node3D, reveal_all: bool) -> void:
@@ -355,25 +352,39 @@ func setup_ruin_minimap(graph: RuinGraph, portal: Node3D, reveal_all: bool) -> v
 	(_minimap as RuinMap).setup_ruin(graph, portal, reveal_all)
 
 
+## The mirror has appeared (Dungeon._full_clear): on the map from now on.
+func set_map_mirror(portal: Node3D) -> void:
+	_minimap.portal = portal
+
+
+## The boss pit's gates opened: show room i on the map and point the way to it.
+func set_map_goal(i: int) -> void:
+	if _minimap is RuinMap:
+		(_minimap as RuinMap).set_goal(i)
+
+
 func set_sandbox() -> void:
 	_floor_bar.sandbox = true
 	_floor_bar.refresh()
 
-## `left`: enemies still alive on the floor; the mirror wakes once they're all slain (`cleared`).
-## A floor boss has started fighting (EnemyChase.enter): its bar comes up at the top.
+## `left`: enemies still alive on the floor; the chest and mirror appear once they're all slain (`cleared`).
+## A floor boss has started fighting (EnemyWander.exit): its bar comes up at the top.
 func show_boss(e: Enemy) -> void:
 	if _boss_bar:
 		_boss_bar.show_boss(e)
 
 
-func set_mirror(left: int, cleared: bool = false) -> void:
+## `pit`: a boss floor's pit, "sealed" (left leaves the boss out) or "open". `awake`: the chest was opened.
+func set_mirror(left: int, cleared: bool = false, pit: String = "", awake: bool = false) -> void:
+	_floor_bar.awake = awake
+	_floor_bar.pit = pit
 	_floor_bar.left = left
 	_floor_bar.cleared = cleared
 	_floor_bar.refresh()
 
 ## The full-clear clock in the top bar (time vs par, plus the par track). `tier` set =
-## cleared: the time is final.
-func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = "", bonus: float = 0.0) -> void:
+## cleared: the time is final. `stopped`: a boss floor's clock, stopped once only the boss is left.
+func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = "", bonus: float = 0.0, stopped: bool = false) -> void:
 	if not _floor_bar:
 		return
 	_floor_bar.t = t
@@ -381,6 +392,7 @@ func set_clear_timer(t: float, par: float, silver_mult: float, tier: String = ""
 	_floor_bar.silver = silver_mult
 	_floor_bar.tier = tier
 	_floor_bar.bonus = bonus
+	_floor_bar.stopped = stopped
 	_floor_bar.refresh()
 
 ## Flash "+0:30" on the bar (the vault's time bonus).
@@ -442,39 +454,8 @@ func flash_damage(_amount: float = 0.0) -> void:
 	var tw := create_tween()
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
-## A short note above the reticle (the opal chest's reward): first line as an opal title, the
-## rest as plain lines under it.
-var _unlock_title: Label
-var _unlock_body: Label
-var _unlock_tw: Tween
-## The big message sits above the reticle, where the opal chest's reward note goes; while that
-## note is up (they can come together: the floor chest also levels you up), it moves below.
-func _place_message() -> void:
-	var low := _unlock_title != null and _unlock_title.modulate.a > 0.05
-	_message.offset_top = 40.0 if low else -60.0
-	_message.offset_bottom = _message.offset_top + 30.0
-
-
-func show_unlock(text: String) -> void:
-	var lines := text.split("\n")
-	_unlock_title.text = lines[0]
-	# Encore keeps its own pink everywhere (string list, popups); the strikes are opal (movement)
-	_unlock_title.add_theme_color_override("font_color", C_ENCORE if lines[0].begins_with("Encore") else C_OPAL)
-	_unlock_body.text = "\n".join(lines.slice(1))
-	if _unlock_tw:
-		_unlock_tw.kill()
-	_unlock_title.modulate.a = 1.0
-	_unlock_body.modulate.a = 1.0
-	_unlock_tw = create_tween().set_parallel(true)
-	_unlock_tw.tween_property(_unlock_title, "modulate:a", 0.0, 1.0).set_delay(4.0)
-	_unlock_tw.tween_property(_unlock_body, "modulate:a", 0.0, 1.0).set_delay(4.0)
-	_place_message()                                 # a message already up moves out of the way
-	Sfx.play("skill_unlock")
-
-
 func show_message(text: String) -> void:
 	_message.text = text
-	_place_message()
 	_message.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_interval(1.4)
@@ -482,18 +463,13 @@ func show_message(text: String) -> void:
 
 ## The run's end: through the last floor's mirror.
 func show_victory() -> void:
-	_death_title.text = "The Mirror Is Behind You"
-	_death_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	_death_stats.text = "Run complete: all %d floors\nLevel %d    Kills: %d    Coins: %d" % [
-		Game.floor_num, Game.level, Game.kills, Game.coins]
+	_death_panel.open(true)
 	_open_menu(_death_panel)
 
 
 func show_death() -> void:
 	var p := get_tree().get_first_node_in_group("Player")
-	var killer: String = p.health_component.last_hit_by if p and p.get("health_component") else ""
-	_death_stats.text = ("Killed by: %s\n\n" % killer if killer != "" else "") + "Reached floor %d\nLevel %d    Kills: %d    Coins: %d\n\nBest: floor %d, level %d" % [
-		Game.floor_num, Game.level, Game.kills, Game.coins, Game.best_floor, Game.best_level]
+	_death_panel.open(false, p.health_component.last_hit_by if p and p.get("health_component") else "")
 	_open_menu(_death_panel)
 
 
@@ -505,12 +481,36 @@ func show_death() -> void:
 ## `on_close` runs when you walk away (Leave / Esc).
 func show_shop(offers: Array, on_close: Callable = Callable()) -> void:
 	_shop_on_close = on_close
-	_shop_leave = "Leave"
-	_fill_shop(offers)
+	_shop_panel.open(offers)
 	_open_menu(_shop_panel)
+
+## A workbench's screen; `on_made` gets the item used up, the finished one and the effect's colour if you make something.
+func show_workbench(on_made: Callable) -> void:
+	for c in _bench_panel.made.get_connections():
+		_bench_panel.made.disconnect(c.callable)
+	_bench_panel.made.connect(on_made)
+	_bench_panel.open()
+	_open_menu(_bench_panel)
+
+## A chest's choice (Chest calls this when you open it).
+func show_chest(chest: Area3D) -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	_chest_screen.open(chest)
+
+## The last floor's chest (Chest calls this): the lid goes up on the symbol your path drew.
+func show_symbol(chest: Area3D) -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	chest.open_lid()
+	_symbol_screen.open()
+
 
 func _close_shop() -> void:
 	_shop_panel.visible = false
+	_bench_panel.visible = false
 	_menu_open = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -519,44 +519,10 @@ func _close_shop() -> void:
 	if cb.is_valid():
 		cb.call()
 
-func _fill_shop(offers: Array) -> void:
-	for c in _shop_box.get_children():
-		_shop_box.remove_child(c)
-		c.queue_free()
-	_shop_shards.text = "You have %d coins" % Game.coins
-	for offer in offers:
-		var b := _button("%s   %d" % [offer.label, offer.price])
-		if offer.type == "part":
-			b.add_theme_color_override("font_color", ItemDB.rarity_color(offer.item))
-		b.disabled = Game.coins < offer.price
-		b.mouse_entered.connect(_shop_hover.bind(offer))
-		b.focus_entered.connect(_shop_hover.bind(offer))
-		b.pressed.connect(_shop_buy.bind(offer, offers))
-		_shop_box.add_child(b)
-	var go := _button(_shop_leave)
-	go.pressed.connect(_close_shop)
-	_shop_box.add_child(go)
-
 ## Step through the mirror: on to the next floor.
 func descend() -> void:
 	_menu_open = false
 	Game.next_floor()
-
-func _shop_hover(offer: Dictionary) -> void:
-	match offer.type:
-		"part": ScrollText.set_text(_shop_info, ItemDB.tooltip_bb(offer.item, Game.equipped, Game.boons, true))
-		"potion": ScrollText.set_text(_shop_info, "+1 dose for your flask.\nFlask: %d / %d" % [Game.potions, Game.max_potions()])
-		"reforge": ScrollText.set_text(_shop_info, "Rerolls the random bonuses on\nyour equipped head, shaft and gem.")
-
-func _shop_buy(offer: Dictionary, offers: Array) -> void:
-	var err := Game.buy(offer)
-	if err != "":
-		_shop_info.text = err
-		return
-	if offer.type == "part":
-		offers.erase(offer)
-		_shop_info.text = "Bought! It's in your bag (Tab)."
-	_fill_shop(offers)
 
 func _open_menu(panel: Control) -> void:
 	_menu_open = true
@@ -565,6 +531,7 @@ func _open_menu(panel: Control) -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 func _open_pause() -> void:
+	_pause_panel.open()
 	_open_menu(_pause_panel)
 
 func _close_pause() -> void:
@@ -574,28 +541,18 @@ func _close_pause() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _on_coins(n: int) -> void:
-	_coin_label.text = str(n)
+	_vitals.set_coins(n)
 
-func _on_xp(x: int, need: int, lv: int) -> void:
-	_xp_bar.max_value = need
-	_xp_bar.value = mini(x, need)                    # banked past a level: full until the mirror
-	_level_label.text = "Lv %d" % lv
+## The ring is the progress toward the next level not yet banked; the number is the level you are until the mirror.
+func _on_xp(_x: int, _need: int, lv: int) -> void:
+	_vitals.set_xp(float(Game.xp_toward()) / Game.xp_need(lv + Game.pending_levels()), lv)
 
 func _on_level_up(lv: int) -> void:
 	show_message("LEVEL %d" % lv)
-	show_pickup("Level up! +%d max health, +2%% damage, +1 skill point (%s)" % [int(Game.LEVEL_HEALTH), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
+	show_pickup("Level up! +%d max health, +2%% damage, +%d skill points (%s)" % [int(Game.LEVEL_HEALTH), Game.points_at(lv), Game.key_name("skills")], Color(0.75, 0.95, 1.0))   # sandbox and dev buttons only
 
 func _on_potions(n: int) -> void:
-	# the icon is your equipped flask (its inventory icon; rusty if Rusted)
-	var fl = Game.equipped.get("flask")
-	var ty: String = (fl.type + ("_r" if fl.get("rusted", false) else "")) if fl != null else ""
-	if fl != null and n <= 0:
-		ty += "_empty"
-	if ty != _flask_icon_type and _flask_icon:
-		_flask_icon_type = ty
-		_flask_icon.texture = load(ItemDB.icon_path(fl).replace(".png", "_empty.png") if n <= 0 else ItemDB.icon_path(fl)) if fl != null else ICON_POTION
-		_flask_icon.modulate = ItemDB.RUST_TINT if fl != null and fl.get("rusted", false) else (Color(1, 1, 1, 0.35) if fl == null else Color.WHITE)
-	_flask_label.text = "%d/%d  %s" % [n, Game.max_potions(), Game.key_name("drink")]
+	_vitals.set_flask(n, Game.max_potions(), Game.equipped.get("flask"), Game.key_name("drink"))
 
 
 # ---------------- construction ----------------
@@ -609,28 +566,6 @@ func _label(text: String, size: int, color: Color = C_TEXT) -> Label:
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
-
-func _button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_size_override("font_size", Game.FONT_BODY)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.14, 0.12, 0.2)
-	normal.border_color = Color(0.3, 0.28, 0.4)
-	normal.set_border_width_all(1)
-	normal.set_content_margin_all(4)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.2, 0.3, 0.36)
-	hover.border_color = C_ACCENT
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("focus", hover)
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_color_override("font_color", C_TEXT)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_focus_color", Color.WHITE)
-	return b
 
 ## Pin a control's top-left corner to an anchor point (0..1 of the screen) plus a pixel offset.
 func _place(c: Control, anchor: Vector2, offset: Vector2) -> void:
@@ -655,6 +590,7 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_hud_root = root
 
 	_vignette = ColorRect.new()
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -695,94 +631,18 @@ func _build_hud() -> void:
 	_snare_fx.visible = false
 	root.add_child(_snare_fx)
 
-	# health (top-left)
-	var hp_row := HBoxContainer.new()
-	_place(hp_row, Vector2(0, 0), Vector2(6, 6))
-	hp_row.add_theme_constant_override("separation", 3)
-	root.add_child(hp_row)
-	hp_row.add_child(_icon(ICON_HEART))
-	_hp_bar = ProgressBar.new()
-	_hp_bar.custom_minimum_size = Vector2(90, 10)
-	_hp_bar.show_percentage = false
-	_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = C_HP
-	var back := StyleBoxFlat.new()
-	back.bg_color = C_HP_BACK
-	back.border_color = Color(0, 0, 0)
-	back.set_border_width_all(1)
-	_hp_bar.add_theme_stylebox_override("fill", fill)
-	_hp_bar.add_theme_stylebox_override("background", back)
-	hp_row.add_child(_hp_bar)
-	_hp_label = _label("100/100", Game.FONT_BODY)
-	hp_row.add_child(_hp_label)
-
-	# blood shield (thin crimson bar over the health bar; Blood Ward / Vein Runner)
-	_blood_bar = ProgressBar.new()
-	_blood_bar.show_percentage = false
-	_blood_bar.custom_minimum_size = Vector2(90, 2)
-	_blood_bar.size = Vector2(90, 2)
-	_place(_blood_bar, Vector2(0, 0), Vector2(19, 4))
-	var bfill := StyleBoxFlat.new()
-	bfill.bg_color = Color(0.95, 0.2, 0.32)
-	var bback := StyleBoxFlat.new()
-	bback.bg_color = Color(0.15, 0.03, 0.06)
-	_blood_bar.add_theme_stylebox_override("fill", bfill)
-	_blood_bar.add_theme_stylebox_override("background", bback)
-	_blood_bar.visible = false
-	root.add_child(_blood_bar)
-
-	# guard (thin bar under the health bar, shield only)
-	_guard_bar = ProgressBar.new()
-	_guard_bar.show_percentage = false
-	_guard_bar.custom_minimum_size = Vector2(90, 3)
-	_guard_bar.size = Vector2(90, 3)
-	_place(_guard_bar, Vector2(0, 0), Vector2(19, 18))
-	_guard_fill = StyleBoxFlat.new()
-	_guard_fill.bg_color = Color(0.62, 0.78, 0.95)
-	var gback := StyleBoxFlat.new()
-	gback.bg_color = Color(0.08, 0.08, 0.12)
-	_guard_bar.add_theme_stylebox_override("fill", _guard_fill)
-	_guard_bar.add_theme_stylebox_override("background", gback)
-	_guard_bar.visible = false
-	root.add_child(_guard_bar)
-	_guard_bar.visible = false      # shown by the crosshair arcs now
-	# stamina pips just under the health bar (and the guard bar, when there is one)
-	_stamina = STAMINA_BAR.new()
-	_place(_stamina, Vector2(0, 0), Vector2(19, 23))
-	root.add_child(_stamina)
-	_stamina.visible = false      # shown by the crosshair arcs now
+	# health, XP, flask and coins (top-left)
+	_vitals = Vitals.new()
+	root.add_child(_vitals)
 	_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
-	_place(_spell_label, Vector2(0, 0), Vector2(6, 44))     # below the flask row (24-40; the top bar has the middle)
+	_place(_spell_label, Vector2(0, 0), Vector2(66, 50))     # under the flasks
 	root.add_child(_spell_label)
-
-	# flask (under health)
-	var flask := HBoxContainer.new()
-	_place(flask, Vector2(0, 0), Vector2(6, 24))
-	flask.add_theme_constant_override("separation", 2)
-	root.add_child(flask)
-	_flask_icon = _icon(ICON_POTION)
-	flask.add_child(_flask_icon)
-	_flask_label = _label("x1", Game.FONT_BODY)
-	flask.add_child(_flask_label)
 
 	# pickup log (bottom-left)
 	_log = VBoxContainer.new()
 	_place(_log, Vector2(0, 1), Vector2(6, -76))
 	_log.add_theme_constant_override("separation", 0)
 	root.add_child(_log)
-
-	# coins (top-right)
-	var sh_row := HBoxContainer.new()
-	_place(sh_row, Vector2(1, 0), Vector2(-52, 6))
-	sh_row.add_theme_constant_override("separation", 3)
-	root.add_child(sh_row)
-	var coin_icon := _icon(ICON_COIN)
-	coin_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sh_row.add_child(coin_icon)
-	_coin_label = _label("0", Game.FONT_HEAD, Color(1.0, 0.85, 0.35))
-	_coin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sh_row.add_child(_coin_label)
 
 	# interaction prompt (just under the crosshair)
 	_prompt = _label("", Game.FONT_HEAD, C_TEXT)
@@ -791,44 +651,19 @@ func _build_hud() -> void:
 	_place(_prompt, Vector2(0.5, 0.5), Vector2(-120, 18))
 	root.add_child(_prompt)
 
-	# level + XP (bottom centre: shards you pick up fill it)
-	var xp_row := HBoxContainer.new()
-	_place(xp_row, Vector2(0.5, 1), Vector2(-74, -18))
-	xp_row.add_theme_constant_override("separation", 4)
-	root.add_child(xp_row)
-	var xi := _icon(ICON_XP)
-	xi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	xp_row.add_child(xi)
-	_level_label = _label("Lv 1", Game.FONT_BODY, C_ACCENT)
-	_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	xp_row.add_child(_level_label)
-	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(110, 4)
-	_xp_bar.show_percentage = false
-	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var xfill := StyleBoxFlat.new()
-	xfill.bg_color = C_XP
-	_xp_fill = xfill
-	var xback := StyleBoxFlat.new()
-	xback.bg_color = Color(0.08, 0.08, 0.14, 0.85)
-	xback.border_color = Color(0, 0, 0)
-	xback.set_border_width_all(1)
-	_xp_bar.add_theme_stylebox_override("fill", xfill)
-	_xp_bar.add_theme_stylebox_override("background", xback)
-	xp_row.add_child(_xp_bar)
+	# a level or skill points waiting: under the level gem
 	_skill_hint = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
-	_skill_hint.custom_minimum_size = Vector2(240, 0)
-	_skill_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_skill_hint, Vector2(0.5, 1), Vector2(-120, -30))
+	_place(_skill_hint, Vector2(0, 0), Vector2(6, 68))
 	_skill_hint.visible = false
 	root.add_child(_skill_hint)
 
-	# floor | mirror | clear time vs par, with the par track (top-centre)
+	# enemies left, floor and clear time, over the time to beat (top-centre)
 	_floor_bar = FloorBar.new()
 	root.add_child(_floor_bar)
 	_floor_bar.refresh.call_deferred()
-	# a floor boss's name, health and shell plates, under it once the boss fights
+	# a floor boss's name, health and shell plates, in its place while the boss fights
 	_boss_bar = BossBar.new()
+	_boss_bar.instead_of = _floor_bar
 	root.add_child(_boss_bar)
 
 	# crosshair
@@ -842,20 +677,6 @@ func _build_hud() -> void:
 	_arcs.centre = Vector2(3.5, 3.5)            # (crosshair.png is 7x7)
 
 	# big centre message
-	_unlock_title = _label("", Game.FONT_DISPLAY, C_OPAL)
-	_unlock_title.custom_minimum_size = Vector2(300, 0)
-	_unlock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_unlock_title, Vector2(0.5, 0.5), Vector2(-150, -82))
-	_unlock_title.modulate.a = 0.0
-	root.add_child(_unlock_title)
-	_ignore_mouse(_unlock_title)
-	_unlock_body = _label("", Game.FONT_BODY, C_TEXT)
-	_unlock_body.custom_minimum_size = Vector2(300, 0)
-	_unlock_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_unlock_body, Vector2(0.5, 0.5), Vector2(-150, -58))
-	_unlock_body.modulate.a = 0.0
-	root.add_child(_unlock_body)
-	_ignore_mouse(_unlock_body)
 	_message = _label("", Game.FONT_DISPLAY, C_TEXT)
 	_message.custom_minimum_size = Vector2(300, 30)
 	_place(_message, Vector2(0.5, 0.5), Vector2(-150, -60))
@@ -863,7 +684,7 @@ func _build_hud() -> void:
 	_message.modulate.a = 0.0
 	root.add_child(_message)
 	_build_style(root)
-	# minimap (top-right, under the shards); M toggles the full map
+	# minimap (top-right); M toggles the full map
 	_minimap = Minimap.new()
 	root.add_child(_minimap)
 	# the in-game HUD must never catch the mouse (menus have their own controls)
@@ -893,6 +714,12 @@ func beat_miss(d: float = 0.0, charge: bool = false) -> void:
 	if _timing_misses >= TIMING_HINT_MISSES:
 		_timing_misses = 0
 		_show_timing_hint(d, charge)
+
+
+## Steady Hands let a mistimed click pass.
+func beat_held() -> void:
+	if _arcs:
+		_arcs.held()
 
 
 ## A timed click (or a move on the beat) continued the string: the run of misses is over.
@@ -936,7 +763,7 @@ func _tick_timing_hint(delta: float) -> void:
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -22))
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -34))
 	root.add_child(_style_box)
 	_style_panel = StylePanel.new()
 	_style_panel.size = Vector2(200, 70)
@@ -998,23 +825,20 @@ func _update_style(delta: float) -> void:
 	_combo_list.visible = not _menu_open
 	var m := _melee
 	var sp := _style_panel
-	sp.hits = _str_hits                              # the last string's own numbers: moving after it
-	sp.moves = _str_moves                            # (which clears the combo's live list) mustn't change them
+	sp.hits = _str_hits                              # the last string's own numbers
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.encores = _str_encores
 	sp.score = _str_score
-	sp.show_opal = not Game.sandbox                  # (the sandbox has no clear chest)
-	sp.opal = Game.opal_on()
 	sp.queue_redraw()
 
 
-## The first health lost on a floor: the opal chest is gone (its diamond goes dark).
+## The first health lost on a floor: the opal chest is gone (the floor bar's gem loses its opal colour).
 func opal_lost() -> void:
 	show_pickup("Hit taken: opal chest lost", C_STYLE_DIM)
 
 
-const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block"}
+const COUNTER_NAMES := {"dash": "Dash dodge", "jump": "Jump dodge", "slide": "Slide dodge", "block": "Perfect block", "ward": "Ward"}
 const C_COUNTER := Color(0.66, 1.0, 0.78)
 
 
@@ -1074,7 +898,6 @@ func _flush_string() -> void:
 	_string_pending = false
 	_str_score = 0.0
 	_str_hits = 0
-	_str_moves = 0
 	_str_mult = 1.0
 	_str_flawless = 0
 	_str_encores = 0
@@ -1103,10 +926,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
-		_str_moves += 1
 		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
 	elif not moved.is_empty():
-		_str_moves += 1
 		_combo_list.add_row(moved[0], true, false, true)
 	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
 			special, finisher, false, false, grade, counter != "")
@@ -1178,119 +999,14 @@ func _ignore_mouse(n: Node) -> void:
 	for c in n.get_children():
 		_ignore_mouse(c)
 
-func _panel(title: String, title_color: Color) -> Array:
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0, 0, 0, 0.55)
-	bg.visible = false
-	add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = C_PANEL
-	sb.border_color = Color(0.35, 0.3, 0.45)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", sb)
-	center.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
-	panel.add_child(box)
-	var t := _label(title, Game.FONT_TITLE, title_color)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(t)
-	return [bg, box, t]
-
-func _build_shop_panel() -> Control:
-	var p := _panel("Mirror Merchant", Color(1.0, 0.85, 0.4))
-	var box: VBoxContainer = p[1]
-	_shop_shards = _label("", Game.FONT_BODY, C_ACCENT)
-	_shop_shards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_shop_shards)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	box.add_child(row)
-	_shop_box = VBoxContainer.new()
-	_shop_box.add_theme_constant_override("separation", 2)
-	row.add_child(_shop_box)
-	# item details sit beside the list so long tooltips never push off-screen
-	_shop_info = RichTextLabel.new()
-	_shop_info.bbcode_enabled = true
-	_shop_info.fit_content = false      # fixed size so hovering never re-centres the panel
-	ScrollText.setup(_shop_info)        # long descriptions scroll with the mouse wheel
-	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_shop_info.custom_minimum_size = Vector2(170, 196)
-	_shop_info.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
-	_shop_info.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
-	_shop_info.add_theme_color_override("default_color", C_TEXT)
-	_shop_info.text = "[color=#a8a2b4]Hover an item for details.[/color]"
-	row.add_child(_shop_info)
-	return p[0]
-
 # ---------------- skill tree (K) ----------------
 
-func _build_skill_panel() -> Control:
-	var p := _panel("Skill Tree", C_ACCENT)
-	var box: VBoxContainer = p[1]
-	_skill_title = p[2]
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	box.add_child(row)
-	_skill_tree = SkillTreeView.new()
-	_skill_tree.hovered.connect(func(id: String):
-		_skill_hover = id
-		_show_skill_card(id, ""))
-	_skill_tree.picked.connect(_on_skill_picked)
-	row.add_child(_skill_tree)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 4)
-	row.add_child(side)
-	_skill_gain = _label("", Game.FONT_HEAD, Color(0.75, 0.95, 1.0))     # the level-up screen: what the levels gave
-	_skill_gain.custom_minimum_size = Vector2(158, 0)
-	_skill_gain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_skill_gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_skill_gain.visible = false
-	side.add_child(_skill_gain)
-	_skill_card = _skill_text(Vector2(158, 96))
-	side.add_child(_skill_card)
-	_skill_learned = _skill_text(Vector2(158, 62))
-	side.add_child(_skill_learned)
-	_skill_info = _label("", Game.FONT_BODY, Color(1.0, 0.85, 0.4))
-	_skill_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	side.add_child(_skill_info)
-	_skill_close = _button("Close  (%s)" % Game.key_name("skills"))
-	_skill_close.pressed.connect(_close_skills)
-	side.add_child(_skill_close)
-	return p[0]
-
-## A boxed, word-wrapped text panel for the skill tree's side column.
-func _skill_text(size: Vector2) -> RichTextLabel:
-	var r := RichTextLabel.new()
-	r.bbcode_enabled = true
-	r.fit_content = false
-	r.scroll_active = false
-	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.custom_minimum_size = size
-	r.add_theme_font_size_override("normal_font_size", Game.FONT_BODY)
-	r.add_theme_font_size_override("bold_font_size", Game.FONT_BODY)
-	r.add_theme_color_override("default_color", C_TEXT)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.07, 0.13)
-	sb.border_color = Color(0.3, 0.27, 0.4)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(4)
-	r.add_theme_stylebox_override("normal", sb)
-	return r
-
+## Over a chest's choice too, to plan by (Drayton, Dec 22 2026); it closes back to it.
 func show_skills() -> void:
-	_skill_hover = ""
-	_skill_title.text = "Skill Tree"
-	_skill_gain.visible = false
-	_skill_card.custom_minimum_size.y = 96
-	_skill_close.text = "Close  (%s)" % Game.key_name("skills")
-	_fill_skills()
+	Game.lock_skills()
+	_chest_screen.put_aside()
+	_skill_panel.open("Skill Tree", "", ("Back to the chest  (%s)" if _chest_screen.aside else "Close  (%s)")
+			% Game.key_name("quit" if Game.pad.active else "skills"))      # (in a menu the D-pad selects)
 	_open_menu(_skill_panel)
 
 ## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
@@ -1298,130 +1014,101 @@ func show_skills() -> void:
 func show_level_screen() -> void:
 	Game.level_screen = false
 	Game.at_mirror = true
-	_skill_hover = ""
+	Game.lock_skills()
 	var gained := Game.level - Game.mirror_from
-	_skill_title.text = ("Level %d" % Game.level) if gained > 0 else "The Mirror"
-	_skill_gain.visible = true
-	_skill_card.custom_minimum_size.y = 64            # room for the gains line above it
+	var gain := "Spend your points"
 	if gained > 0:
-		_skill_gain.text = "+%d level%s:  +%d max health, +%d%% damage, healed" % [gained, "s" if gained > 1 else "",
-				int(Game.LEVEL_HEALTH) * gained, roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0)]
-	else:
-		_skill_gain.text = "Spend your saved skill points, or keep them for later."
-	_skill_close.text = "Continue"
-	_fill_skills()
+		var points := 0
+		for lv in range(Game.mirror_from + 1, Game.level + 1):
+			points += Game.points_at(lv)
+		gain = "+%d max health · +%d%% damage · +%d points" % [int(Game.LEVEL_HEALTH) * gained,
+				roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0), points]
+	_skill_panel.open(("Level %d" % Game.level) if gained > 0 else "The Mirror", gain, "Continue")
 	_open_menu(_skill_panel)
 	if gained > 0:
 		Sfx.play("skill_unlock")
 
+## The inventory; from the skill tree it opens on top of it (Drayton, Dec 21 2026), and from a chest's choice
+## it closes back to that (Drayton, Dec 22 2026).
+func _open_inventory() -> void:
+	_menu_open = true
+	_skill_panel.set_process_input(false)            # (its own wheel scrolling)
+	_chest_screen.put_aside()
+	_inventory.open(_skill_panel.visible or _chest_screen.aside)
+
+## The button, the skills key, Esc or B: only once every point that can be spent is.
+func _leave_skills() -> void:
+	if Game.must_spend():
+		_skill_panel.nudge()
+		return
+	_close_skills()
+
 func _close_skills() -> void:
 	Game.at_mirror = false
+	Game.lock_skills()
 	_skill_panel.visible = false
+	if _chest_screen.aside:                          # (still paused, and still to be chosen)
+		_chest_screen.bring_back()
+		return
 	_menu_open = false
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _on_skill_picked(id: String) -> void:
-	var err := Game.take_skill(id)
-	if err == "":
-		Sfx.play("skill_unlock")
-	_fill_skills()
-	_show_skill_card(id, err)
-
-## Refresh the tree, the points line and the "learned so far" list.
-func _fill_skills() -> void:
-	_skill_tree.queue_redraw()
-	_skill_info.text = "%d skill point%s" % [Game.skill_points, "" if Game.skill_points == 1 else "s"]
-	var lines := PackedStringArray(["[color=#%s]Learned so far[/color]" % C_ACCENT.to_html(false)])
-	var any := false
-	for pid: String in Game.SKILL_TREE:
-		var path: Dictionary = Game.SKILL_TREE[pid]
-		var ids := PackedStringArray(["%s.t" % pid])
-		for a in 2:
-			for k in 3:
-				ids.append("%s.%d.%d" % [pid, a, k])
-		for id in ids:
-			if Game.has_skill(id):
-				any = true
-				var nd: Dictionary = Game.skill_node(id)
-				var col: Color = C_GOLD if id.ends_with(".2") and id.get_slice_count(".") == 3 else Color(path.color)
-				lines.append("[color=#%s]%s[/color]" % [col.to_html(false), nd.name])
-	if not any:
-		lines.append("[color=#%s]Nothing yet. Each level gives a point at the mirror.[/color]" % C_DIM.to_html(false))
-	_skill_learned.text = "\n".join(lines)
-	_skill_learned.scroll_active = lines.size() > 5
-	_show_skill_card(_skill_hover, "")
-
-
-## The details card for a node (or a short how-to when nothing is hovered).
-func _show_skill_card(id: String, err: String) -> void:
-	var nd: Dictionary = Game.skill_node(id) if id != "" else {}
-	if nd.is_empty():
-		_skill_card.text = "Hover a node to see what it does.\n[color=#%s]Paths grow out from the centre: learn a node to open the next. Stars are abilities.[/color]" % C_DIM.to_html(false)
-		return
-	var pid := id.get_slice(".", 0)
-	var path: Dictionary = Game.SKILL_TREE[pid]
-	var cap := id.get_slice_count(".") == 3 and id.ends_with(".2")
-	var where: String = path.name
-	if id.get_slice(".", 1) != "t":
-		var arms: Array = path.arms
-		where += " > " + String(arms[int(id.get_slice(".", 1))].name)
-	var head := "[color=#%s]%s[/color]" % [Color(path.color).to_html(false), nd.name]
-	if cap:
-		head += "  [color=#%s]ABILITY[/color]" % C_GOLD.to_html(false)
-	var state := ""
-	if err != "":
-		state = "[color=#ff7a66]%s[/color]" % err
-	elif Game.has_skill(id):
-		state = "[color=#%s]Learned[/color]" % Color(path.color).to_html(false)
-	elif not Game.can_take_skill(id):
-		state = "[color=#%s]Learn the node before it first[/color]" % C_DIM.to_html(false)
-	elif Game.skill_points <= 0:
-		state = "[color=#%s]No skill points (level up)[/color]" % C_DIM.to_html(false)
-	elif not Game.can_spend():
-		state = "[color=#%s]Spend skill points at the mirror[/color]" % C_DIM.to_html(false)
+	var view := _skill_panel.view
+	if Game.has_skill(id):
+		if view.lighting(id):                            # (the path is still on its way there)
+			return
+		var gone := Game.undo_skill(id)
+		if not gone.is_empty():
+			view.put_out(gone)
+			Sfx.play("skill_undo")
 	else:
-		state = "[color=#%s]Click to learn (1 point)[/color]" % C_GOLD.to_html(false)
-	_skill_card.text = "%s\n%s\n[color=#%s]%s[/color]\n%s" % [head, nd.desc, C_DIM.to_html(false), where, state]
+		var path := Game.skill_buy(id)
+		if Game.take_skill(id) == "":
+			view.light_up(path)
+		elif Game.can_spend() and Game.skill_points <= 0:
+			_skill_panel.nudge()
+	_skill_panel.refresh()
 
 
-func _build_death_panel() -> Control:
-	var p := _panel("You Died", Color(0.9, 0.3, 0.3))
-	var box: VBoxContainer = p[1]
-	_death_title = p[2]
-	_death_stats = _label("", Game.FONT_HEAD)
-	_death_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_death_stats)
-	var retry := _button("Try again  (R)")
-	retry.pressed.connect(Game.restart_run)
-	box.add_child(retry)
-	var menu := _button("Main menu")
-	menu.pressed.connect(Game.to_menu)
-	box.add_child(menu)
-	var quit := _button("Quit")
-	quit.pressed.connect(func(): get_tree().quit())
-	box.add_child(quit)
-	return p[0]
+## The full-screen menus in the title screen's style: the end of a run, pause (with Settings) and the merchant.
+func _build_menus() -> void:
+	_death_panel = EndScreen.new()
+	add_child(_death_panel)
+	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
+	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
+	_death_panel.list.add("Main Menu", Game.to_menu)
+	_death_panel.list.add("Quit", func(): get_tree().quit())
 
-func _build_pause_panel() -> Control:
-	var p := _panel("Paused", C_TEXT)
-	var box: VBoxContainer = p[1]
-	var resume := _button("Resume  (Esc)")
-	resume.pressed.connect(_close_pause)
-	box.add_child(resume)
-	var restart := _button("Restart run")
-	restart.pressed.connect(Game.restart_run)
-	box.add_child(restart)
-	var settings_btn := _button("Settings")
-	box.add_child(settings_btn)
+	_pause_panel = PauseScreen.new()
+	add_child(_pause_panel)
 	_settings = SettingsPanel.new()
 	add_child(_settings)
-	settings_btn.pressed.connect(_settings.open)
-	_settings.closed.connect(settings_btn.grab_focus)
-	var menu := _button("Main menu")
-	menu.pressed.connect(Game.to_menu)
-	box.add_child(menu)
-	var quit := _button("Quit")
-	quit.pressed.connect(func(): get_tree().quit())
-	box.add_child(quit)
-	return p[0]
+	_pause_panel.list.add("Resume", _close_pause)
+	_pause_panel.list.add("Restart Run", Game.restart_run)
+	var settings_btn := _pause_panel.list.add("Settings", _settings.open)
+	_pause_panel.list.add("Main Menu", Game.to_menu)
+	_pause_panel.list.add("Quit", func(): get_tree().quit())
+	_settings.visibility_changed.connect(func():            # Settings takes the pause menu's place
+		if _settings.visible:
+			_pause_panel.visible = false)
+	_settings.closed.connect(func():
+		_pause_panel.open(true)
+		settings_btn.grab_focus())
+
+	_shop_panel = ShopScreen.new()
+	add_child(_shop_panel)
+	_shop_panel.left.connect(_close_shop)
+	_bench_panel = WorkbenchScreen.new()
+	add_child(_bench_panel)
+	_bench_panel.left.connect(_close_shop)
+	for menu: Control in [_death_panel, _pause_panel, _settings, _shop_panel, _bench_panel]:
+		menu.visibility_changed.connect(_hide_hud)
+
+
+## The health bar, minimap and floating text make way for a full-screen menu.
+func _hide_hud() -> void:
+	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible
+	_hud_root.visible = not up
+	_world_text.visible = not up

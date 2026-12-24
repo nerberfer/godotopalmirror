@@ -1,5 +1,5 @@
 extends Area3D
-## Floating pickup: "shard" (XP), "coin" (money for merchants) or "potion" (heals).
+## Floating pickup: "shard" (XP), "coin" (money for merchants) or "potion" (heals; a 3D model, the others are sprites).
 
 @export_enum("shard", "coin", "potion") var kind: String = "shard"
 @export var heal_amount: float = 30.0
@@ -16,11 +16,17 @@ var _vel := Vector3.ZERO
 var _falling := false
 var _collected := false
 
-@onready var sprite: Sprite3D = $Sprite3D
+const WareModel := preload("res://scripts/World/ware_model.gd")
+const SPIN := 1.1              # rad/s
+
+@onready var sprite: Node3D = get_node_or_null("Sprite3D")
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	_t = randf() * TAU
+	if kind == "potion":
+		sprite = WareModel.loose("potion", "")
+		add_child(sprite)
 	if pop:
 		_falling = true
 		_vel = Vector3(randf_range(-1, 1), 2.5, randf_range(-1, 1))
@@ -28,7 +34,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	if frames > 1:
-		sprite.frame = int(_t * fps) % frames
+		(sprite as Sprite3D).frame = int(_t * fps) % frames
+	if kind == "potion":
+		sprite.rotation.y = _t * SPIN
 	if _falling:
 		_vel.y -= 9.8 * delta
 		var next := global_position + _vel * delta
@@ -69,6 +77,10 @@ func _on_body_entered(body: Node3D) -> void:
 	_collected = true
 	set_deferred("monitoring", false)
 	var tw := create_tween()
-	tw.tween_property(sprite, "scale", Vector3.ONE * 1.6, 0.1)
-	tw.parallel().tween_property(sprite, "modulate:a", 0.0, 0.15)
+	if kind == "potion":
+		tw.tween_property(sprite, "scale", Vector3.ONE * 1.25, 0.06)
+		tw.tween_property(sprite, "scale", Vector3.ONE * 0.01, 0.1)
+	else:
+		tw.tween_property(sprite, "scale", Vector3.ONE * 1.6, 0.1)
+		tw.parallel().tween_property(sprite, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(queue_free)

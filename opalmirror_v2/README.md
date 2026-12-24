@@ -29,14 +29,14 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | Left click | swing your weapon (with a Ram emblem, while blocking: shield bash) |
 | Right click | off-hand: hold to block (Guardian's shield), click to fire the grapple (Grappler), click to cast (Arcanist) |
 | Mouse wheel | switch spell (Arcanist) |
-| Tab | inventory: drag to move, right-click to equip / take off, X or the bin to salvage |
+| Tab | inventory: drag to move, right-click to equip / take off, X or the bin to salvage (also opens over the skill tree) |
 | Q | raise your flask (weapon and off-hand go down); left click drinks a dose; Q again puts it away |
 | R | skill tree: spend the points you get from levelling up |
 | E | interact: trade with a merchant, step through the awakened mirror |
 | F1 | sandbox test panel (Sandbox only) |
 | F2 | Claude console (only when running from the Godot editor; see CLAUDE_CONSOLE.md) |
 | Ctrl / C | slide (always available; hold while landing to slide out of a jump; keep holding to stay crouched) |
-| W into a ledge (airborne) | mantle: grab a ledge up to ~0.9 m above your feet and pull up (always available) |
+| W into a ledge (airborne) | mantle: grab a ledge up to 2.1 m above your feet and pull up, so one jump climbs 3.1 m (always available). Hold slide through it to come over the top sliding |
 | Shift | dash, on the ground or once in mid-air (1 s cooldown). Forward and sideways only; the Guardian can also dash backward |
 | Shift then Space | dash-jump: jump during a ground dash (or just after) to carry most of its speed into the air |
 | Space near a wall (airborne) | wall jump (2 in a row before you land; the second lifts you much less) |
@@ -127,7 +127,7 @@ reach them.
   sits 18 m higher (24 m from floor 4, 30 m from floor 7). The bottom is a bottomless abyss with just a ledge at
   the way in; the way up is a spiral of floating platforms round the walls, a hop apart (1.4 m at most, one cell
   of air), ending at the high doorway. Falling voids you out back onto the last platform. Torch rows light it,
-  and a shard floats over every other platform. Sandbox: F1 > World > Big room test > Vertical Shaft.
+  and a shard floats over every other platform. Sandbox: F1 > World > Old test hub, then Great room > Vertical Shaft.
 - **Great rooms:** from floor 2 the generator places one big room (two from floor 6), 22-26 cells a side, before
   the others. It's never the start, exit or vault, and gets a big archetype (`GREAT_WEIGHTS` in `dungeon.gd`).
   Every great room has a **shard trail** along its high ground (each shard a hop from the last), a **high cache**
@@ -144,7 +144,7 @@ reach them.
 
 Every floor you fight on connects to the doorways on foot (so enemies can follow you), and big raised or sunken
 areas get two ways on where they fit. Jump-only tops ("perches") never have enemies or props. Deeper floors
-get taller tiers, deeper pits and taller columns. In the sandbox (F1) you can pick which room type the test rooms are built as.
+get taller tiers, deeper pits and taller columns. In the sandbox's old test hub (F1 > World) you can pick which room type the test rooms are built as.
 
 ## Grapples (Grappler)
 Click **right mouse** to fire at what you're looking at (enemies get a little aim assist). A grapple is a
@@ -163,8 +163,7 @@ Click **right mouse** to fire at what you're looking at (enemies get a little ai
 - **Gem** (off-hand gem slot): Ruby burns hooked enemies, Sapphire chills, Emerald heals, Topaz staggers
   longer, Amethyst makes your next hit crit, Opal refunds a charge on kills.
 
-Press **jump** while reeling to let go early and keep your momentum. Reeling resets your fall speed, so a
-hook on the way down also saves you from fall damage. The thin bar under your health shows charges.
+Press **jump** while reeling to let go early and keep your momentum. The thin bar under your health shows charges.
 
 ## Shields (Guardian)
 Hold **right mouse** to raise your shield. A shield is a **face** (required) + optional **rim**, **emblem**
@@ -200,7 +199,7 @@ out), and they can be
 the finisher (+10% finisher damage per different special in the chain). Timed steps hit harder and
 their trail glows warm; early or late clicks start the combo over, but only after the swing fully recovers, and that swing doesn't hold the enemy (so spam-clicking is slow and leaves you open); holding the button does the same, and moving off the beat
 ends it. Attacking while dashing, sliding or airborne starts a combo with the special version.
-Air swings hold you up briefly (air combos). Only timed special steps give stamina back.
+Air swings hold you up briefly (air combos). Timed special steps give stamina back, and so does a dash that dodges an attack.
 
 Combo hits hold the enemy they land on: it can't start an attack until just after your next beat.
 Each hit spends its poise (light enemies take about a full combo, heavy ones one hit); out of poise
@@ -220,8 +219,8 @@ doesn't help, and a dash's brief invulnerability only covers attacks you can das
   Meteor Drop with a bigger shockwave.
 - **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
   Slide: hamstring (slows). Air: two-turn cyclone.
-- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: pole vault
-  (launches you up and forward). Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
+- **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: low stab
+  at the legs. Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
 - **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
   enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
 All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
@@ -330,19 +329,11 @@ Opening the **vault** chest before the clear adds 25 s + 2.5 s per floor (max 45
 Enemies hit 30% harder than before (`ENEMY_DAMAGE_BASE`), and potions drop about half as often.
 
 **XP and levels:** shards are experience (the bar at the bottom of the screen). Each level needs a little
-more (30, 50, 70...) and gives +4 max health, +2% damage and a **skill point**. Press **R** for the skill
-tree. It grows out from the centre (your level) into three paths: Might, Vitality and Agility. Each
-path has a trunk node, then splits into two arms of two stat nodes ending in a **capstone ability**
-(the star nodes). A node needs the one before it; 21 nodes in all, so a run can't take everything.
-
-| Path | Arm | Capstone |
-|---|---|---|
-| Might | Brute | **Meteor Strike**: attack in midair while looking down to slam; hits harder the higher you started, no fall damage |
-| Might | Tempo | **Momentum Edge**: up to +40% damage the faster you're moving (full at dash speed) |
-| Vitality | Blood | **Last Stand**: once per floor a killing blow leaves you at 1 health, then heal 30% over 3 s |
-| Vitality | Grace | **Close Call**: an attack that hits you mid-dash heals 5 and gives the dash back |
-| Agility | Wind | **Double Dash**: two dash charges, and two dashes in the air |
-| Agility | Sky | **Air Jump**: one more jump in midair; it comes back on landing or on hitting an enemy |
+more (30, 40, 50...). Levels are applied when you step through the mirror, each giving +4 max health, +2% damage
+and **skill points** (one more each level), and the next floor opens on the skill tree, which stays up until every
+point is spent. Each class starts in a different place on the tree. Roads are the same every run; the clusters for
+your class, the six statuses and dash, jump and slide roll new skills, and swap places, every run. **R** shows the
+tree between mirrors.
 
 The sandbox Player tab has +1 / +5 levels for testing the tree.
 
@@ -391,11 +382,12 @@ you land, up to 60% (armor doesn't help; a wall slide, air dash or double jump o
 zip through (rings sling you on past them). The gate is a **ring chain**: two rings stacked so the upper one
 is out of reach from the ledge. You need a second charge (Twin-Reel Gauntlet) or a very fast reload to chain
 them. Reeling never leaves you with much upward speed, so you can't rocket up walls.
-In the sandbox, the north room is a vault: pick its floor in the F1 panel.
+In the sandbox's old test hub (F1 > World), the north room is a vault: Depth picks its floor.
 
 **Elites:** at least one per floor, more as you go deeper. Any enemy can roll random traits, such as Swift, Bulwark,
 Volatile (explodes on death), Splitting (splits in two), Vampiric, Frenzied, or Shielded (blocks the first 4 hits).
-They glow and show their name above their head.
+Each trait shows on the body (a Shielded one wears a glass shell that cracks with every blocked hit) and in its name
+above the head. Statuses show on the body too, with a count over the head from two stacks up.
 
 **Enemies:** each has three attacks. Every attack is telegraphed: the enemy glows red and its eyes and crystals flare during the wind-up.
 

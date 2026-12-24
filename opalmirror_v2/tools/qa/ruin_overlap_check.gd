@@ -18,6 +18,7 @@ func _init() -> void:
 	var n_debris := 0
 	for f in floors:
 		var gph := RuinGraph.new()
+		gph.biome = "sandstone"               # (its rooms have the most fallen stone, and the check's theme is its)
 		gph.generate(6 + f % 4, 7000 + f)
 		var b := RuinBuilder.new()
 		b.g = gph

@@ -63,6 +63,7 @@ func _test() -> void:
 	_p._zip_step(1.0 / 60.0)
 	_check("heavy arrival keeps the follow-up", _p._hook_state == "" and _p.grapple_strike_ready())
 	_check_strike("heavy-enemy arrival strike")
+	_check_harpoon()
 	_reset()
 	_p._hook_state = ""
 	_m.press()
@@ -74,6 +75,29 @@ func _test() -> void:
 	_check("on-beat grapple primes the next step", _m.armed and _m._armed_step == 1 and not _m._opener)
 	_check_strike("on-beat grapple keeps the string")
 	_check("timed grapple counts as the dash slot", _m._perfect and _m.step_i == 1 and _m.streak > 2 and _m._specials.has("dash"))
+
+## The Harpoon strikes by itself when you arrive, but not when you jump off the reel or it runs out on the way.
+func _check_harpoon() -> void:
+	var stats: Dictionary = root.get_node("Game").stats
+	var hook: String = stats.hook
+	stats.hook = "harpoon"
+	for how in ["jumped off", "ran out", "arrived"]:
+		_reset()
+		_heavy.global_position = _p.global_position + Vector3.FORWARD * (1.8 if how == "arrived" else 6.0) + Vector3.DOWN
+		_p._hook_enemy = _heavy
+		_p._hook_land()
+		var hp: float = _heavy.health_component.health
+		if how == "ran out":
+			_p._hook_t = 0.0
+		if how == "jumped off":
+			_p._end_zip(Vector3.FORWARD, true, false)      # (a pressed key isn't seen until the next frame)
+		else:
+			_p._zip_step(1.0 / 60.0)
+		var struck: bool = _heavy.health_component.health < hp
+		_check("harpoon reel %s: %s" % [how, "strikes" if how == "arrived" else "no strike"],
+				_p._hook_state == "" and struck == (how == "arrived") and _p.viewmodel.swinging == struck)
+	stats.hook = hook
+
 
 func _physics_process(_delta: float) -> bool:
 	_frame += 1

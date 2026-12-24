@@ -39,6 +39,7 @@ const C_RING_FIN := Color(1.0, 0.94, 0.74)
 const FIN_GAP := 1.6                       # px between the finisher's two rings
 const C_ENCORE := Color(1.0, 0.7, 0.86)       # Encore loops (as in the string list)
 var _ripple_encore := false
+const KEPT_BREATH := 0.9                      # s: one breath of a primed ring that is being held for you
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 ## The Arcanist's cast countdown uses Arcane Bolt's colour, so it reads apart from movement opal (Drayton).
 const C_RING_SPELL: Color = ItemDB.ARCANE_BOLT.color
@@ -89,6 +90,20 @@ var _burst_double := false
 func encore_burst(double: bool) -> void:
 	_burst = 1.0
 	_burst_double = double
+	_burst_grand = Game.perk("standing_ovation")
+
+
+## Standing Ovation: the burst reaches further, with more streaks and a last ring inside it.
+const GRAND_R := 62.0
+var _burst_grand := false
+
+
+## Steady Hands: a click off the beat that didn't break the string. The target circle cracks in pieces, and holds.
+const HELD_TIME := 0.5
+const C_HELD := Color(1.0, 0.92, 0.68)
+var _held := 0.0
+func held() -> void:
+	_held = 1.0
 
 
 ## A Flawless hit (Drayton, Dec 17 2026: make it noticeable but not obtrusive): a thin gold
@@ -139,6 +154,7 @@ func _process(delta: float) -> void:
 	_fin_next = m != null and _streak > 0 and m.finisher_next()
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_burst = maxf(_burst - delta / BURST_TIME, 0.0)
+	_held = maxf(_held - delta / HELD_TIME, 0.0)
 	_flawless = maxf(_flawless - delta / FLAWLESS_TIME, 0.0)
 	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
@@ -165,20 +181,32 @@ func _draw() -> void:
 		var gc := C_GHOST
 		gc.a = 0.85 * _miss
 		draw_arc(centre, gr, 0.0, TAU, 32, gc, RING_W * 1.2, false)
+	if _held > 0.0:
+		var apart := 2.6 * sin(minf((1.0 - _held) * 2.2, 1.0) * PI)       # knocked apart, and back together
+		var hc := C_HELD
+		hc.a = 0.95 * minf(_held * 2.5, 1.0)
+		for i in 5:
+			var a0 := TAU * i / 5.0 + 0.35 * sin(i * 2.7)
+			var a1 := TAU * (i + 1) / 5.0 + 0.35 * sin((i + 1) % 5 * 2.7) - 0.16
+			var out := Vector2.from_angle((a0 + a1) * 0.5) * apart * (0.7 + 0.3 * (i % 2))
+			draw_arc(centre + out, RING_TO + 1.0, a0, a1, 10, hc, RING_W * 2.0, false)
 	if _burst > 0.0:
+		var far := GRAND_R if _burst_grand else BURST_R
 		var k := 1.0 - _burst
 		var e := 1.0 - (1.0 - k) * (1.0 - k)           # fast out, easing off
 		var bc := C_ENCORE
 		bc.a = 0.85 * _burst
-		draw_arc(centre, lerpf(RING_TO, BURST_R, e), 0.0, TAU, 48, bc, 1.4, false)
+		draw_arc(centre, lerpf(RING_TO, far, e), 0.0, TAU, 48, bc, 1.4, false)
 		if _burst_double:
 			var e2 := clampf(e * 0.78, 0.0, 1.0)
-			draw_arc(centre, lerpf(RING_TO, BURST_R, e2), 0.0, TAU, 48, bc, 1.0, false)
-		var n := 12 if _burst_double else 8
+			draw_arc(centre, lerpf(RING_TO, far, e2), 0.0, TAU, 48, bc, 1.0, false)
+		if _burst_grand:
+			draw_arc(centre, lerpf(RING_TO, far, e * 0.6), 0.0, TAU, 48, Color(1.0, 0.92, 0.72, 0.8 * _burst), 1.0, false)
+		var n := (12 if _burst_double else 8) + (8 if _burst_grand else 0)
 		for i in n:
 			var a := TAU * float(i) / n + PI / n
 			var d := Vector2(cos(a), sin(a))
-			var r0 := lerpf(RING_FROM - 2.0, BURST_R - 6.0, e)
+			var r0 := lerpf(RING_FROM - 2.0, far - 6.0, e)
 			var r1 := r0 + lerpf(7.0, 2.0, e)
 			draw_line(centre + d * r0, centre + d * r1, bc, 1.0)
 	if _flawless > 0.0:
@@ -232,9 +260,15 @@ func _draw() -> void:
 				else:
 					cc.a = lerpf(0.1, top + 0.1, ck)
 					draw_arc(centre, lerpf(RING_FROM, RING_TO, ck * ck * (3.0 - 2.0 * ck)), 0.0, TAU, 40, cc, RING_W, false)
+			"not_yet":                                   # hold your swing: faint and wide open, till it is asked for again
+				var nc := C_RING_ARMED
+				nc.a = 0.16
+				draw_arc(centre, RING_FROM, 0.0, TAU, 40, nc, RING_W, false)
 			"armed":                                     # primed: click before it runs out
 				var ac := C_RING_SPELL if _ring.get("spell", false) else C_RING_ARMED
 				ac.a = top + 0.2
+				if _ring.get("kept", false):         # held through a boss's attacks or till your click fires: breathes, so it doesn't look stuck
+					ac.a *= 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.001 * TAU / KEPT_BREATH)
 				draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
 	if _alpha <= 0.01:
 		return

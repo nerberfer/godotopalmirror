@@ -3,9 +3,10 @@ extends SceneTree
 ## held; its attacks come in sequences; in the shell phase the plates take damage and a bare side only a little
 ## (PlateShell.HEART_CHIP), each break winds up one of three rings (low, high, wall: all three before a repeat) and
 ## sends it, then it rests with an intact plate toward you; the last break flips it onto its back, open and Exposed;
-## it rights itself with every plate back. A shell phase that runs out keeps its broken plates broken. The high ring
+## it rights itself with every plate back. A shell phase that runs out keeps its broken plates broken, their stones
+## lying on the floor, and the next Shell Roll takes some of them back (PlateShell.collect_step). The high ring
 ## cuts a standing player and the wall can't be jumped. And a boss floor's exit is a fighting pit (RuinGraph.boss_exit).
-## Usage: godot --headless --path . -s tools/qa/boss_test.gd
+## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/boss_test.gd
 var _f := 0
 var _game = null
 var _p = null
@@ -20,6 +21,19 @@ var _turned_ok := true
 var _saw_ring := false
 var _kinds := []
 var _chip_ok := true
+
+
+var _lay := 0
+var _whole := 0.0
+var _rubble := []
+
+
+## Plates' worth of stone still on the shell.
+func _shell_left() -> float:
+	var n := 0.0
+	for i in _e.plate_shell.plates:
+		n += _e.plate_shell.plate_frac(i)
+	return n
 
 
 func _check(ok: bool, what: String) -> void:
@@ -56,8 +70,8 @@ func _initialize() -> void:
 			all_pit = false
 			print("  seed %d: exit is %s" % [sd, g.spaces[g.exit].kind])
 	_check(all_pit, "a boss floor's exit is a fighting pit (6 seeds)")
-	_check(LevelTheme.boss_for("amethyst", 6) == "geodeback_boss" and LevelTheme.boss_for("amethyst", 5) == "",
-		"the Amethyst boss comes at the end of its second floor")
+	_check(LevelTheme.boss_for("amethyst", 6) in ["geodeback_boss", "opalbuster_boss", "wisp_boss"] and LevelTheme.boss_for("amethyst", 5) == "",
+		"an Amethyst boss, one of its three, comes at the end of its second floor")
 
 
 func _physics_process(_delta: float) -> bool:
@@ -89,8 +103,9 @@ func _physics_process(_delta: float) -> bool:
 		_check(ps.mode == 1, "it starts armoured")
 		var hp0: float = _e.health_component.health
 		_check(not _e.take_hit(Attack.new(50.0, _p, 0.0)), "an armoured hit draws no blood")
-		_check(is_equal_approx(_e.health_component.health, hp0) and ps.broken_count() == 0 and is_equal_approx(ps.plate_frac(0), 1.0),
-			"and neither the body nor a plate takes anything")
+		_check(is_equal_approx(hp0 - _e.health_component.health, 2.5), "but costs it a little (%.1f of 50)" % (hp0 - _e.health_component.health))
+		_check(ps.broken_count() == 0 and is_equal_approx(ps.plate_frac(0), 1.0),
+			"and no plate takes anything")
 		_check(not _e.beat_hold(1.0, 0.5) and not _e.beat_hold(1.0, 0.0, true), "a boss can't be held, even by a counter")
 		_e.attack_timer = 0.0
 		var first: String = _e.pick_ability()
@@ -125,7 +140,7 @@ func _physics_process(_delta: float) -> bool:
 				for k in ps.plates:
 					if not ps.intact(k):
 						broken = k
-				var a: float = TAU * broken / ps.plates
+				var a: float = ps.plate_angle(broken)
 				var fr: Transform3D = _e.model._model.global_transform
 				var keep: Vector3 = _p.global_position
 				_p.global_position = fr * Vector3(sin(a) * 4.5, 0, cos(a) * 4.5)
@@ -137,7 +152,7 @@ func _physics_process(_delta: float) -> bool:
 			_rings = _rings_now()
 			_e.take_hit(Attack.new(1.0e5, _p, 0.0))
 			_breaks += 1
-			if _breaks < 8:
+			if _breaks < ps.plates:
 				_step = "spin"
 				_wait = 0
 			else:
@@ -168,7 +183,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_turned_ok, "after every spin an intact plate faced the player")
 			_check(_phase().phase == 2, "the last break flips it")
 		if _wait == 70:
-			_check(_e.plate_shell.mode == 3 and _e.exposed(), "on its back: open and Exposed")
+			_check(_e.plate_shell.mode == 3 and _e.fallen(), "on its back: open and Exposed")
 			var hp0: float = _e.health_component.health
 			_check(_e.take_hit(Attack.new(20.0, _p, 0.0)), "a hit draws blood")
 			_check(hp0 - _e.health_component.health > 25.0, "x1.3 while Exposed (took %.1f)" % (hp0 - _e.health_component.health))
@@ -185,9 +200,42 @@ func _physics_process(_delta: float) -> bool:
 		_wait += 1
 		if _wait == 20:
 			_e.take_hit(Attack.new(1.0e5, _p, 0.0))       # one plate down, then wait it out
-		if _wait == 420:                                  # (the break's wind-up and ring, up to ~3 s, don't count)
+		if _wait > 30 and (_state() != "ShellPhase" or _wait == 600):   # (the break's wind-up and ring don't count)
 			_check(_state() != "ShellPhase" and _e.plate_shell.broken_count() == 1,
 				"a shell phase that runs out keeps its broken plate broken (%d broken)" % _e.plate_shell.broken_count())
+			# its stones lie on the floor, and the next Shell Roll takes some of them back: some progress lost, not all
+			var ps = _e.plate_shell
+			_lay = ps.lying().size()
+			var rest := 0
+			for st in ps.lying():
+				if st.going == 1:                        # (FallingPiece.Go.REST; a few may lie on a ledge or a block)
+					rest += 1
+				else:
+					print("    still moving: ", st.going, " at ", st.global_position, " v ", st.velocity)
+			_check(_lay == ps.stones(0).size() and rest == _lay, "its %d stones lie on the floor (%d at rest)" % [_lay, rest])
+			_whole = _shell_left()
+			_e.state_machine.on_child_transitioned(_e.state_machine.current_state, "ShellSpin")
+			_step = "roll"
+			_wait = 0
+		return false
+	if _step == "roll":
+		_wait += 1
+		if _wait == int((1.2 + 2.8 + 0.9) * 60.0):
+			var ps = _e.plate_shell
+			var back: int = _lay - ps.lying().size()
+			_check(back >= ceili(_lay * ps.COLLECT_MIN) and back <= ceili(_lay * ps.COLLECT_MAX),
+				"the roll takes back some of them (%d of %d)" % [back, _lay])
+			_check(_shell_left() > _whole and _shell_left() < float(ps.plates) - 0.3,
+				"so the shell is part mended (%.2f of %d plates, was %.2f)" % [_shell_left(), ps.plates, _whole])
+			var shown := 0
+			for i in ps.plates:
+				for st in ps.stones(i):
+					shown += int(st.visible)
+			var all := 0
+			for i in ps.plates:
+				all += ps.stones(i).size()
+			_check(shown == all - ps.lying().size(), "every stone is on the shell or on the floor (%d + %d of %d)" % [shown, ps.lying().size(), all])
+			_rubble = ps.lying().duplicate()
 			_step = "bursts"
 			_wait = 0
 		return false
@@ -216,6 +264,8 @@ func _physics_process(_delta: float) -> bool:
 			_p.get_parent().add_child(b)
 		if _wait == 80:
 			_check(_p.health_component.health < 1000.0, "and the wall catches a jump")
+		if _wait == 140:
+			_check(_rubble.filter(func(r) -> bool: return is_instance_valid(r)).is_empty(), "its rubble goes with it")
 			return _end()
 		return false
 	if _f > 6000:

@@ -41,6 +41,7 @@ const CUE_HIGH := preload("res://audio/sfx/enemy/opal_high_cue.wav")
 
 enum Phase { SLAM_WIND, LOW_WIND, LOW, HIGH_WIND, HIGH, REEL }
 
+var reach_k := 1.0               # a bigger body's reach (AbDuel)
 var _phase := Phase.SLAM_WIND
 var _t := 0.0                    # time since the attack started
 var _dir := Vector3.FORWARD      # locked aim
@@ -165,7 +166,7 @@ func _in_strip(pos: Vector3) -> bool:
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
 	var along := rel.dot(_dir)
-	return along > -0.3 and along <= SLAM_REACH and absf(rel.dot(_dir.cross(Vector3.UP))) <= SLAM_HALF + 0.4
+	return along > -0.3 and along <= SLAM_REACH * reach_k and absf(rel.dot(_dir.cross(Vector3.UP))) <= SLAM_HALF + 0.4
 
 
 func _track_slam() -> void:
@@ -177,7 +178,7 @@ func _slam() -> void:
 	_locked = true
 	enemy.face_lock = _dir
 	enemy.strike_in = 99.0
-	var at := enemy.floor_point() + _dir * 1.9
+	var at := enemy.floor_point() + _dir * 1.9 * reach_k
 	FX.dust_ring(enemy.get_parent(), at, 1.0)
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, STONE, 14, 4.0, 0.15, -10.0, 0.55)
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.3, CRYSTAL, 6, 3.5, 0.12, -10.0, 0.5)
@@ -230,7 +231,7 @@ func _in_area(pos: Vector3) -> bool:
 		return false
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
-	return rel.length() <= REACH and absf(_bearing(pos)) <= W_HALF + 0.15
+	return rel.length() <= REACH * reach_k and absf(_bearing(pos)) <= W_HALF + 0.15
 
 
 ## strike_in: the time until the club reaches your bearing (99 when it can't).
