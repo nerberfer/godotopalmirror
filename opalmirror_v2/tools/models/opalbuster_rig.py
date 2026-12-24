@@ -310,8 +310,10 @@ KNUCKLE_STANCE = STANCE
 KNUCKLE_LIFT = 0.32
 KNUCKLE_LAG = 0.25            # each fist lands a quarter cycle after the foot on its side
 KNUCKLE_N = 36                # the arms are solved at this many points round the cycle
-ARM_SEEDS = ([-30, 0, 0, 40], [-30, 40, -20, 40], [-10, 0, -10, 80], [-40, 20, 0, 0])   # right arm; mirrored for the left
-ELBOW = {'R': (-10.0, 100.0), 'L': (-100.0, 10.0)}  # the elbows' range from the drawing's pose (its right arm is drawn bent)
+ARM_SEEDS = ([-30, 0, 0, -40], [-30, 40, -20, -40], [-10, 0, -10, -80], [-40, 20, 0, 0], [20, 0, 0, -70])   # right arm; mirrored for the left
+ELBOW = {'R': (-100.0, 10.0), 'L': (-100.0, 10.0)}  # the elbows' range from the drawing's pose
+ELBOW_BACK = 0.15              # m each elbow stays behind the line from shoulder to fist (Drayton, Dec 24 2026: the right one bent
+                               # forward, "backwards in a weird way", in the walk and the gallop)
 SHOULDER_YAW = 60.0           # and how far a shoulder turns about the arm's own length: past this the arm is wrung round
 
 
@@ -353,16 +355,20 @@ def aim_fist(f, side, target, floor=0.02):
 
     def cost(r, pull):
         g = {**f, key: {**f[key], 'r': tuple(r[:3])}, fk_: {'r': (r[3], 0, 0)}}
-        W = fk(root, g)[fk_]
+        T = fk(root, g)
+        W = T[fk_]
         p = (W @ tip)[:3]
+        arm, up = p - T[key][:3, 3], W[:3, 3] - T[key][:3, 3]
+        ahead = up[2] - arm[2] * float(up @ arm) / float(arm @ arm)      # how far the elbow is in front of that line
         ys = (pts @ W.T)[:, 1]
         under = np.minimum(ys - floor, 0.0)
         return ((p[0] - goal[0]) ** 2 + (p[2] - goal[2]) ** 2 + (ys.min() - goal[1]) ** 2 + 4.0 * float(np.sum(under ** 2)) +
                 0.01 * (max(r[3] - hi, 0.0) + max(lo - r[3], 0.0)) ** 2 + 0.01 * max(abs(r[1]) - SHOULDER_YAW, 0.0) ** 2 +
+                2.0 * max(ahead + ELBOW_BACK, 0.0) ** 2 +
                 pull * float(np.sum((np.asarray(r[:3]) / 10.0) ** 2)))
     out = []
     for q in ARM_SEEDS:
-        s0 = np.asarray(q, float) * (1 if side == 'R' else np.r_[1, -1, -1, -1])
+        s0 = np.asarray(q, float) * (1 if side == 'R' else np.r_[1, -1, -1, 1])
         simplex = np.vstack([s0] + [s0 + 8.0 * np.eye(4)[i] for i in range(4)])     # (zeros would start it microscopic)
         res = minimize(cost, s0, args=(0.0001,), method='Nelder-Mead',
                        options={'xatol': 0.05, 'fatol': 1e-8, 'maxiter': 700, 'initial_simplex': simplex})
