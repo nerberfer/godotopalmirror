@@ -241,6 +241,7 @@ func _course(cls: String) -> void:
 				_look(RuinHub.at(w.x + 4.0, 3.0))
 			if act_t > 12 and (_p.is_on_floor() or act == "slide"):
 				act = ""
+		_mantle()
 		if w.y < -17.0 and w.x > 100.0:
 			break
 		if falls > 4:
@@ -251,6 +252,14 @@ func _course(cls: String) -> void:
 	_check("the clock ran and the best is kept for the class", started and _hub.time < 0.0 and _g.course_best() > 5.0
 			and is_equal_approx(float(SaveSlots.read(1).course_2.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
 	_check("a slower time doesn't replace it", not _g.course_done(_g.course_best() + 1.0) and _g.course_done(_g.course_best() - 0.5))
+
+
+## In the air at a ledge: press jump again, as a player has to.
+func _mantle() -> void:
+	var f: Vector3 = -(_p.get_node("Head") as Node3D).global_transform.basis.z
+	if not _p.is_on_floor() and _p._mantle_t <= 0.0 and _p.velocity.y < 1.0 and Input.is_action_pressed("forward") \
+			and not _hold.has("jump") and not _p._ledge(Vector2(f.x, f.z).normalized()).is_empty():
+		_tap("jump", 2)
 
 
 func _hall_round() -> void:
@@ -270,6 +279,7 @@ func _hall_round() -> void:
 			var gone: float = (_p.global_position - from).dot(dir)
 			if _p.is_on_floor() and k > 2 and (gone > 1.05 if i > 0 else gone > 0.6) and not _hold.has("jump") and k < 60:
 				_tap("jump", 16)
+			_mantle()
 			if _p.is_on_floor() and Vector2(_p.global_position.x - to.x, _p.global_position.z - to.z).length() < 1.9 and absf(_p.global_position.y - FEET - to.y) < 0.35:
 				ok = true
 				break
