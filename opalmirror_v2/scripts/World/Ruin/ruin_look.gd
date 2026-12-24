@@ -232,11 +232,16 @@ static func _sand_stream(b: RuinBuilder, h: Dictionary, space: PhysicsDirectSpac
 	var ends: float = from.y - ((hit.position as Vector3).y if not hit.is_empty() else from.y - 60.0)
 	if lands:
 		ends -= _pile(b, hit.position, String(h.group), space) * 0.8
+	_thread(b, from, -3.0, ends, 0.24, String(h.group))
+
+
+## A thread of falling sand from `from`, drawn from `top` to `ends` m under it (the shader's metres), `half` m wide each side.
+static func _thread(b: RuinBuilder, from: Vector3, top: float, ends: float, half: float, grp: String) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for v in [[-1, -3.0], [1, -3.0], [1, ends], [-1, -3.0], [1, ends], [-1, ends]]:
+	for v in [[-1, top], [1, top], [1, ends], [-1, top], [1, ends], [-1, ends]]:
 		st.set_uv(Vector2(v[0], v[1]))
-		st.add_vertex(Vector3(v[0] * 0.24, -v[1], 0.0))
+		st.add_vertex(Vector3(v[0] * half, -v[1], 0.0))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	if _stream == null:
@@ -247,7 +252,7 @@ static func _sand_stream(b: RuinBuilder, h: Dictionary, space: PhysicsDirectSpac
 	mi.extra_cull_margin = 0.5
 	b.solid.add_child(mi)
 	mi.global_position = from
-	b.details.get_or_add(String(h.group), []).append(mi)
+	b.details.get_or_add(grp, []).append(mi)
 
 
 const PILE := Vector2(1.5, 0.62)       # a pile under falling sand: how far it spreads, how high
@@ -259,15 +264,50 @@ static func _pile(b: RuinBuilder, at: Vector3, grp: String, space: PhysicsDirect
 	var rays := []
 	for k in 14:
 		rays.append(rng.randf_range(0.72, 1.2))
-	var rows := [[at + Vector3.UP * PILE.y]]
+	var edge := []                                   # how far out along each spoke the sand may go: no further than a drop's edge
+	var spill := -1                                  # the spoke nearest an edge, where it runs on over it
+	for k in 14:
+		var dir := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 14)
+		var far: float = PILE.x * float(rays[k])
+		var e := 1.0
+		var d := 0.15
+		while d <= far:
+			var p := at + dir * d
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p + Vector3.DOWN * 1.2, 1))
+			if hit.is_empty() or (hit.position as Vector3).y < at.y - 0.3:
+				e = maxf(d - 0.15, 0.25) / far
+				break
+			d += 0.15
+		edge.append(e)
+		if e < 1.0 and (spill < 0 or e < float(edge[spill])):
+			spill = k
+	if spill >= 0:                                   # (it has a source above, so it keeps falling into the pit)
+		var dir := Vector3.RIGHT.rotated(Vector3.UP, TAU * spill / 14)
+		var from := at + dir * (PILE.x * float(rays[spill]) * float(edge[spill]) + 0.12) + Vector3.UP * 0.05
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.DOWN * 0.3, from + Vector3.DOWN * 40.0, 1))
+		_thread(b, from, 0.0, from.y - (hit.position as Vector3).y if not hit.is_empty() else 40.0, 0.16, grp)
+	var near := PILE.x
+	for k in 14:
+		near = minf(near, PILE.x * float(rays[k]) * float(edge[k]))
+	var tall := PILE.y * clampf(near / 1.1, 0.4, 1.0)    # (lower near an edge: a full heap cut short stood up like a wall)
+	var rows := [[at + Vector3.UP * tall]]
 	for r: float in [0.12, 0.3, 0.5, 0.72, 0.9, 1.0]:
 		var row := []
 		for k in 14:
-			var p := at + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 14) * PILE.x * r * float(rays[k])
+			var p := at + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 14) * PILE.x * r * float(rays[k]) * float(edge[k])
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p + Vector3.DOWN * 1.2, 1))
 			var y: float = (hit.position as Vector3).y if not hit.is_empty() else at.y - 0.6
-			row.append(Vector3(p.x, maxf(lerpf(at.y, y, minf(r * 1.4, 1.0)) + PILE.y * pow(1.0 - r, 1.5), minf(y, at.y + PILE.y)) - (0.05 if r == 1.0 else 0.0), p.z))
+			var lip := 0.04 if r == 1.0 and float(edge[k]) < 1.0 else -0.05     # (at an edge it rolls over, not stops)
+			row.append(Vector3(p.x, maxf(lerpf(at.y, y, minf(r * 1.4, 1.0)) + tall * pow(1.0 - r, 1.5), minf(y, at.y + tall)) + (lip if r == 1.0 else 0.0), p.z))
 		rows.append(row)
+	var drape := []                                  # over an edge it hangs down the side a little; elsewhere it ends at the rim
+	for k in 14:
+		var rim: Vector3 = rows[6][k]
+		if float(edge[k]) < 1.0:
+			drape.append(rim + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 14) * 0.1 + Vector3.DOWN * 0.3)
+		else:
+			drape.append(rim + Vector3.DOWN * 0.03)
+	rows.append(drape)
 	var tris := PackedVector3Array()
 	var deep := PackedFloat32Array()
 	var add := func(i: int, k: int) -> void:
@@ -289,7 +329,7 @@ static func _pile(b: RuinBuilder, at: Vector3, grp: String, space: PhysicsDirect
 	st.index()
 	st.generate_normals()
 	_heap(b, st.commit(), grp, tris, b._flow_mat(s.floor_tex) if String(s.kind) == "dune_bowl" else b._mat("floor", "", grp))      # (the bowl's own sliding sand)
-	return PILE.y
+	return tall
 
 
 ## Sand you can walk on: what shows, and `walk`, the triangles you stand on.
@@ -405,8 +445,22 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 				h = minf(h, 0.3 + maxf(p.distance_to(q) - 0.5, 0.0) * 0.5)
 			for q in clear:
 				h *= smoothstep(float(q[1]), float(q[2]), p.distance_to(q[0]))
-			if h > 0.0 and (not inside or not is_nan(_ground(space, p, y))):
+			if inside and is_nan(_ground(space, p, y)):
+				hs[i * nz + j] = -2.0                    # (over a drop: no sand reaches out over it)
+			elif h > 0.0:
 				hs[i * nz + j] = h
+	for i in nx:                                     # (sand runs down to nothing before a drop's edge, so no lip hangs over it)
+		for j in nz:
+			if hs[i * nz + j] != -2.0:
+				continue
+			for di in range(-3, 4):
+				for dj in range(-3, 4):
+					var a := i + di
+					var c := j + dj
+					if a < 0 or c < 0 or a >= nx or c >= nz or hs[a * nz + c] <= 0.0:
+						continue
+					var ring := maxi(absi(di), absi(dj))
+					hs[a * nz + c] *= 0.0 if ring == 1 else (0.45 if ring == 2 else 0.8)
 	var at := PackedVector3Array()
 	var norm := PackedVector3Array()
 	var deep := PackedColorArray()                   # (the shader frays the edge where it runs out)
@@ -429,9 +483,11 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 	for i in nx - 1:
 		for j in nz - 1:
 			var up := 0
+			var drop := false
 			for k in [i * nz + j, (i + 1) * nz + j, (i + 1) * nz + j + 1, i * nz + j + 1]:
 				up += 1 if hs[k] > 0.0 else 0
-			if up == 0:
+				drop = drop or hs[k] == -2.0
+			if up == 0 or drop:
 				continue
 			var q := [corner.call(i, j), corner.call(i + 1, j), corner.call(i + 1, j + 1), corner.call(i, j + 1)]
 			idx.append_array(PackedInt32Array([q[0], q[1], q[2], q[0], q[2], q[3]]))
