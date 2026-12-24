@@ -8,9 +8,9 @@ extends Node3D
 const COAT := preload("res://shaders/weapon/weapon_looks.gdshader")
 const FULL := 5                    # pips for full strength: most runs reach 3 or 4 on a status, a few 5 or 6
 const MOST := 2                    # statuses showing at once
-const LAYERS := 14                 # copies standing off the metal at full strength (flames, drips)
+const LAYERS := 18                 # copies standing off the metal at full strength (flames, drips)
 const HEIGHT := 8.0                # the furthest one's `layer` in the shader
-const FLAME_STEP := 0.0085         # m it stands off for each 1 of that
+const FLAME_STEP := 0.0082         # m it stands off for each 1 of that
 const DRIP_STEP := -0.0106
 const ALL_OVER := ["maul", "spear"]    # no long edge to follow: patches over the whole head
 const SHARDS := 11
@@ -19,26 +19,32 @@ const C_ICE := Color(0.66, 0.86, 1.0)
 const C_CRYSTAL := Color(0.68, 0.42, 1.0)
 const MOTES := {                   # what falls or floats off it: [FX shape, size, colour, gravity up]
 	"burn": [0, 0.012, Color(1.0, 0.62, 0.2), 0.45],
-	"poison": [1, 0.012, Color(0.55, 0.9, 0.25), -0.7],
-	"chill": [1, 0.016, Color(0.82, 0.94, 1.0), -0.12],
-	"blood": [1, 0.012, Color(1.0, 0.45, 0.8), -0.45],
+	"poison": [1, 0.008, Color(0.55, 0.9, 0.25), -0.9],
+	"chill": [1, 0.007, Color(0.86, 0.96, 1.0), -0.10],
+	"blood": [1, 0.007, Color(1.0, 0.45, 0.8), -0.45],
 }
+const FLAME_SPEED := 5.2           # how fast the fire climbs, in its own pattern's units a second (the shader's `flow`)
+const SLIME_SPEED := 0.5
+const BLOWN := 1.0                # how far a swing blows flames and drips back, for each m/s of the edge
+const BLOWN_MOST := 1.7            # how far they may stretch in all (1 at rest): further, and the copies come apart
+const BLOWN_EASE := 14.0
 ## A learned Fusion blends its two statuses on the weapon (Drayton, Dec 23 2026: "let's do fusions"): what its arcs, its
 ## shards and its extra motes look like, where it has any (`burn`: lower flames, so the rest shows; `leap`: arcs that
 ## jump further off it; `more`: that many times the arcs; `quiet`: a status whose own motes it does without). The rest is the shader's, a uniform by the Fusion's name.
 const FUSED := {
-	"steam_burst": {"motes": [1, 0.045, Color(0.92, 0.95, 1.0), 0.75], "quiet": "burn"},
-	"firestorm": {"burn": 0.6, "leap": 1.9, "arcs": [Color(1.0, 0.36, 0.04), Color(1.0, 0.96, 0.66)], "motes": [0, 0.016, Color(1.0, 0.55, 0.12), 0.5]},
+	"steam_burst": {"quiet": "burn"},
+	"toxic_flare": {"motes": [0, 0.012, Color(0.62, 1.0, 0.25), 0.45], "quiet": "burn"},
+	"firestorm": {"burn": 0.6, "leap": 1.4, "arcs": [Color(1.0, 0.36, 0.04), Color(1.0, 0.96, 0.66)], "motes": [0, 0.016, Color(1.0, 0.55, 0.12), 0.5]},
 	"melting_point": {"burn": 0.45, "shards": Color(1.0, 0.46, 0.12), "motes": [1, 0.012, Color(1.0, 0.55, 0.15), -1.4]},
-	"boiling_blood": {"burn": 0.45, "motes": [1, 0.030, Color(1.0, 0.72, 0.74, 0.8), 0.6]},
-	"numbing_venom": {"shards": Color(0.36, 0.86, 0.62), "hang": true},
+	"boiling_blood": {"burn": 0.45, "motes": [1, 0.012, Color(1.0, 0.72, 0.74), 0.6]},
+	"numbing_venom": {"shards": Color(0.36, 0.86, 0.62), "hang": true, "quiet": "poison"},
 	"galvanic": {"arcs": [Color(0.25, 0.80, 0.08), Color(0.86, 1.0, 0.55)]},
 	"weak_point": {"shards": Color(0.62, 0.90, 0.30)},
 	"superconductor": {"arcs": [Color(0.10, 0.50, 1.0), Color(0.90, 0.98, 1.0)], "more": 2.0, "shards": Color(0.30, 0.75, 1.0)},
 	"winter_heart": {"shards": Color(1.0, 0.66, 0.88)},
 	"lightning_rod": {"arcs": [Color(0.62, 0.32, 1.0), Color(0.97, 0.92, 1.0)], "rod": true},
 	"blood_circuit": {"arcs": [Color(1.0, 0.22, 0.62), Color(1.0, 0.84, 0.94)]},
-	"open_vein": {"shards": Color(1.0, 0.24, 0.50), "motes": [1, 0.018, Color(1.0, 0.30, 0.62), -1.6]},
+	"open_vein": {"shards": Color(1.0, 0.24, 0.50), "motes": [1, 0.010, Color(1.0, 0.30, 0.62), -1.6]},
 }
 const FUSED_LEAST := 2             # pips a learned Fusion shows its two statuses at, with fewer on your gear
 const MOTES_FROM := 0.4            # a quiet look sheds nothing at rest
@@ -51,6 +57,12 @@ var look := {}                     # status -> strength (0..1) of the ones showi
 var _swing: Array = []             # the thicker motes a swing throws off
 var _fires: Array = []             # the coats that burn (White Heat)
 var _white := 0.0
+var _arc_sets: Array = []
+var _moving: Array = []            # [mesh instance, its size, flame materials, slime materials]
+var _edge: Array = []              # the ends of the cutting edge
+var _was := Vector3.INF
+var _wind := Vector3.ZERO
+static var _flows := {}            # mesh -> [flame, slime] travelled so far: a rebuilt weapon carries on where it was
 
 
 ## status -> how strong it shows (0..1), from the number beside it in the inventory's Build list. The strongest MOST only,
@@ -110,6 +122,7 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 	fused = fusion_of(look)
 	if look.is_empty() or a == null or b == null:
 		return
+	_edge = [a, b]
 	for part: Node3D in [shaft, head]:
 		for mi: MeshInstance3D in _parts(part):
 			_coat(mi, part == shaft, head_type in ALL_OVER, a, b, 0)
@@ -143,6 +156,8 @@ func _both() -> float:
 func set_swinging(on: bool) -> void:
 	for p: CPUParticles3D in _swing:
 		p.emitting = on
+	for a: Arcs in _arc_sets:
+		a.swinging = on
 
 
 ## White Heat: its flames burn white (0..1).
@@ -184,14 +199,53 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 	m.set_shader_parameter("high", box.end.y * size.y)
 	m.set_shader_parameter("layer", layer * HEIGHT / LAYERS)
 	m.set_shader_parameter("rise", DRIP_STEP if only == "poison" else FLAME_STEP)
+	_move_row(mi, size)[3 if only == "poison" else 2].append(m)
+	if only == "" and look.has("poison"):
+		_move_row(mi, size)[3].append(m)
 	if (only == "" or only == "burn") and look.has("burn"):
 		_fires.append(m)
-	m.render_priority = 1 + layer
+	m.render_priority = 1 + (LAYERS + 1 - layer if only == "burn" else layer)      # fire: the hot inside last
 	var c := MeshInstance3D.new()
 	c.mesh = mi.mesh
 	c.material_override = m
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_child(c)
+
+
+func _move_row(mi: MeshInstance3D, size: Vector3) -> Array:
+	for row: Array in _moving:
+		if row[0] == mi:
+			return row
+	_moving.append([mi, size, [], []])
+	return _moving[-1]
+
+
+## Fire climbs and slime runs down whichever way the weapon is turned, and a swing blows both back.
+func _process(delta: float) -> void:
+	if _moving.is_empty() or delta <= 0.0:
+		return
+	var at: Vector3 = (_edge[0].global_position + _edge[1].global_position) * 0.5
+	var v := (at - _was) / delta if _was != Vector3.INF else Vector3.ZERO
+	_was = at
+	_wind = _wind.lerp((-v * BLOWN).limit_length(BLOWN_MOST * 2.0), 1.0 - exp(-BLOWN_EASE * delta))
+	for row: Array in _moving:
+		var mi: MeshInstance3D = row[0]
+		var inv := mi.global_basis.inverse()
+		var size: Vector3 = row[1]
+		var flow: Array = _flows.get_or_add(mi.mesh, [Vector3.ZERO, Vector3.ZERO])
+		var up := inv * (Vector3.UP + _wind).limit_length(BLOWN_MOST) * size
+		flow[0] += up.normalized() * FLAME_SPEED * delta
+		for m: ShaderMaterial in row[2]:
+			m.set_shader_parameter("lean", up)
+			m.set_shader_parameter("flow", flow[0])
+		if row[3].is_empty():
+			continue
+		up = inv * (Vector3.UP - _wind).limit_length(BLOWN_MOST) * size             # (drips hang against it)
+		if fused != "numbing_venom":                       # (frozen)
+			flow[1] += up.normalized() * SLIME_SPEED * delta
+		for m: ShaderMaterial in row[3]:
+			m.set_shader_parameter("lean", up)
+			m.set_shader_parameter("run_down", flow[1])
 
 
 ## A part's own stretch (the sickle's head, a long haft), without the weapon's size in the hand.
@@ -220,6 +274,15 @@ static func _surface(mi: MeshInstance3D) -> Array:
 		var arr := mi.mesh.surface_get_arrays(0)
 		_verts[mi.mesh] = [arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_NORMAL]]
 	return _verts[mi.mesh]
+
+
+## Its points evenly over it, one for each 1.5 cm: the vertices alone crowd round the socket.
+func _spread(mi: MeshInstance3D) -> PackedVector3Array:
+	var size := _size_of(mi)
+	var seen := {}
+	for v: Vector3 in _surface(mi)[0]:
+		seen.get_or_add((v * size / 0.015).floor(), v)
+	return PackedVector3Array(seen.values())
 
 
 ## Ice or crystal growing out of the head: the same spots every time, so each pip adds to what was there.
@@ -255,7 +318,7 @@ func _shards(mi: MeshInstance3D, st: String) -> void:
 
 func _arcs(mi: MeshInstance3D, parts: int) -> void:
 	var a := Arcs.new()
-	a.points = _surface(mi)[0]
+	a.points = _spread(mi)
 	a.k = look.charge
 	a.more = FUSED.get(fused, {}).get("more", 1.0)
 	a.cols = FUSED.get(fused, {}).get("arcs", a.cols)
@@ -264,19 +327,27 @@ func _arcs(mi: MeshInstance3D, parts: int) -> void:
 	a.share = 1.0 / parts
 	a.size = _size_of(mi)
 	mi.add_child(a)
+	_arc_sets.append(a)
 
 
 ## `kind`: a row of MOTES.
 func _motes(head: Node3D, k: float, kind: Array) -> void:
+	var spots := PackedVector3Array()
+	for mi: MeshInstance3D in _parts(head):
+		var to := head.global_transform.affine_inverse() * mi.global_transform
+		for v: Vector3 in _spread(mi):
+			spots.append(to * v)
 	for swing: bool in [false, true]:
 		if not swing and k < MOTES_FROM:
 			continue
 		var p := CPUParticles3D.new()
-		p.amount = maxi(roundi((55.0 if swing else 14.0) * k), 3)
-		p.lifetime = 0.7
+		p.amount = maxi(roundi((55.0 if swing else 16.0) * k), 3)
+		p.lifetime = 0.9
+		p.lifetime_randomness = 0.4
+		p.preprocess = 0.0 if swing else 0.9         # (a rebuilt weapon already sheds)
 		p.local_coords = false                       # left behind in the air
-		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		p.emission_box_extents = Vector3(0.05, 0.05, 0.01)
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS      # off the metal itself
+		p.emission_points = spots
 		p.direction = Vector3.UP
 		p.spread = 25.0
 		p.initial_velocity_min = 0.02
@@ -284,17 +355,29 @@ func _motes(head: Node3D, k: float, kind: Array) -> void:
 		p.gravity = Vector3(0.0, kind[3], 0.0)
 		p.color = kind[2]
 		FX.shape(p, kind[0], kind[1])
-		p.position = Vector3(0.0, 0.05, 0.0)
+		p.color_ramp = null                          # they shrink away: fading ones come out dark in the weapon's own view
+		p.scale_amount_curve = _shrink()
 		p.emitting = not swing
 		head.add_child(p)
 		if swing:
 			_swing.append(p)
 
 
-## Shock: jagged arcs between points of the head, redrawn a dozen times a second. The first pip only spits one now and then.
+static func _shrink() -> Curve:
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, 0.5))
+	c.add_point(Vector2(0.3, 1.0))
+	c.add_point(Vector2(1.0, 0.0))
+	return c
+
+
+## Shock: jagged arcs that jump between points of the head, creep over it for a moment and go out. The first pip only spits
+## one now and then.
 class Arcs extends MeshInstance3D:
-	const EVERY := 0.08
 	const STEPS := 7
+	const LIFE := [0.16, 0.34]
+	const JITTER := 0.045      # s between the small twitches of one
+	const CREEP := 0.10        # m/s its far end walks
 	var points: PackedVector3Array
 	var k := 1.0
 	var cols: Array = [Color(0.95, 0.66, 0.12), Color(1.0, 0.98, 0.80)]      # their glow and their core
@@ -303,7 +386,10 @@ class Arcs extends MeshInstance3D:
 	var rod := false           # Lightning Rod: now and then one stands straight up off the top
 	var share := 1.0           # of the arcs, when the head is several meshes
 	var size := Vector3.ONE
+	var swinging := false
 	var _t := 0.0
+	var _live: Array = []      # [from, to, bow, kinks, age, life, walk, length]
+	var _top := Vector3.ZERO
 	var _rng := RandomNumberGenerator.new()
 	static var _mat: StandardMaterial3D
 
@@ -317,43 +403,73 @@ class Arcs extends MeshInstance3D:
 		mesh = ImmediateMesh.new()
 		material_override = _mat
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_draw_arcs()
+		_top = points[0] * size if not points.is_empty() else Vector3.ZERO
+		for v in points:
+			if v.y * size.y > _top.y:
+				_top = v * size
+		_step(0.0)
 
 	func _process(delta: float) -> void:
-		_t += delta
-		if _t >= EVERY:
-			_t = 0.0
-			_draw_arcs()
+		_step(delta)
 
-	func _draw_arcs() -> void:
+	func _step(delta: float) -> void:
 		var im: ImmediateMesh = mesh
 		im.clear_surfaces()
-		var want := k * 7.0 * share * more
-		var n := int(want) + int(_rng.randf() < want - int(want))
-		if n == 0 or points.is_empty():
+		if points.is_empty():
+			return
+		var want := k * 5.0 * share * more * (1.8 if swinging else 1.0)      # lit at once, on average
+		if _rng.randf() < want * delta / 0.25:
+			_live.append(_strike())
+		_t += delta
+		var twitch := _t >= JITTER
+		if twitch:
+			_t = 0.0
+		for arc: Array in _live:
+			arc[4] += delta
+			arc[1] += arc[6] * delta
+			if twitch:
+				for j in arc[3].size():
+					arc[3][j] = arc[3][j] * 0.6 + _kink() * 0.6 * arc[7]
+		_live = _live.filter(func(arc): return arc[4] < arc[5])
+		if _live.is_empty():
 			return
 		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in n:
-			var a := points[_rng.randi_range(0, points.size() - 1)] * size
-			var b := points[_rng.randi_range(0, points.size() - 1)] * size
-			b = a + (b - a).limit_length(lerpf(0.06, 0.2, k))
-			var bulge := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.035 * leap
-			if rod and i == 0 and _rng.randf() < 0.45:
-				for v in points:
-					if v.y * size.y > a.y:
-						a = v * size
-				b = a + Vector3(_rng.randf_range(-0.03, 0.03), 0.20, _rng.randf_range(-0.03, 0.03))
-				bulge *= 0.4
-			var prev := a
+		for arc: Array in _live:
+			var u: float = arc[4] / arc[5]
+			var thick := 1.25 - 0.95 * u                                    # struck bright, thinning out
+			var prev: Vector3 = arc[0]
 			for j in range(1, STEPS + 1):
-				var u := float(j) / STEPS
-				var q := a.lerp(b, u) + bulge * sin(u * PI)
+				var w := float(j) / STEPS
+				var q: Vector3 = (arc[0] as Vector3).lerp(arc[1], minf(w, 1.0)) + arc[2] * sin(w * PI)
 				if j < STEPS:
-					q += Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.011
-				_line(im, prev, q, 0.0030, cols[0])
-				_line(im, prev, q, 0.0013, cols[1])
+					q += arc[3][j - 1]
+				_line(im, prev, q, 0.0030 * thick, cols[0])
+				_line(im, prev, q, 0.0014 * thick, cols[1])
 				prev = q
 		im.surface_end()
+
+	func _kink() -> Vector3:
+		return Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.15
+
+	func _strike() -> Array:
+		var a := points[_rng.randi_range(0, points.size() - 1)] * size
+		var b := points[_rng.randi_range(0, points.size() - 1)] * size
+		for i in 6:                                                         # far enough to read as a jump
+			if a.distance_to(b) > 0.07:
+				break
+			b = points[_rng.randi_range(0, points.size() - 1)] * size
+		b = a + (b - a).limit_length(lerpf(0.08, 0.2, k))
+		var bow := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.030 * leap
+		var far := a.distance_to(b)
+		if rod and _rng.randf() < 0.3:
+			a = _top
+			b = a + Vector3(_rng.randf_range(-0.03, 0.03), 0.20, _rng.randf_range(-0.03, 0.03))
+			bow *= 0.4
+		var kinks: Array = []
+		for j in STEPS - 1:
+			kinks.append(_kink() * far)
+		var walk := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), 0.0).normalized() * CREEP
+		return [a, b, bow, kinks, 0.0, _rng.randf_range(LIFE[0], LIFE[1]), walk, far]
 
 	func _line(im: ImmediateMesh, a: Vector3, b: Vector3, w: float, c: Color) -> void:
 		var side := (b - a).cross(Vector3(0.3, 0.1, 1.0)).normalized() * w
