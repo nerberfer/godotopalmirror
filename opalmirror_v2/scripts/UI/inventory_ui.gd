@@ -277,7 +277,7 @@ func _stats_bb() -> String:
 		if not (k in SHOWN_STATS or k in COMBO_STATS or STATUS_STATS.has(k)):
 			rest.append(Game.tree.stat_text(k, sums[k]))
 	if not rest.is_empty():
-		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(ItemDB.cat_head_bb("skill", "Skill tree"))
 		out.append(_rows(rest))
 	return "\n".join(out)
 
@@ -289,7 +289,7 @@ func _skills_bb() -> String:
 	var rows := _skill_rows()
 	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
 	if rows.is_empty():
-		out.append("[color=#a8a2b4]None yet. Notables, keystones, Wildcards and Fusions you learn on the skill tree show here.[/color]")
+		out.append("[color=#a8a2b4]None yet. Learned notables, keystones, Wildcards and Fusions show here.[/color]")
 	for r: Array in rows:
 		var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
 		out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
@@ -361,7 +361,7 @@ func _moves_bb() -> String:
 			cells.append(_row(_tip_link(up % u[0], "[b]%s[/b]\n%s" % [u[0], u[1]], ItemDB.CATEGORIES.move.color), u[2]))
 		out.append(_rows(cells))
 	else:
-		out.append("[color=#a8a2b4]Boots and rare armor upgrade your moves.[/color]")
+		out.append("[color=#a8a2b4]Boots and rare armor upgrade moves.[/color]")
 	return "\n".join(out)
 
 
@@ -374,7 +374,7 @@ func _effects_bb() -> String:
 		Game.FONT_SMALL, ItemDB.role_bb("", "causes", true), ItemDB.role_bb("", "boosts", true)]
 	var out: Array[String] = [ItemDB.cat_head_bb("status", "", str(ks.size()) if not ks.is_empty() else "") + key]
 	if ks.is_empty():
-		out.append("[color=#a8a2b4]%s Gems apply a status on hit; other parts can apply or boost one.[/color]" % ("None yet." if tree.is_empty() else "None from your gear."))
+		out.append("[color=#a8a2b4]%s Gems apply a status on hit; other parts apply or boost one.[/color]" % ("None yet." if tree.is_empty() else "None from your gear."))
 	for th in ks:
 		var col := ItemDB.theme_color(th)
 		out.append("[color=%s]%s[/color]" % [ItemDB._hex(col), ItemDB.THEMES[th].name])
@@ -387,7 +387,7 @@ func _effects_bb() -> String:
 				cells.append(_row(ItemDB.role_bb(th, l[0]) + l[1], l[2]))
 		out.append(_rows(cells))
 	if not tree.is_empty():
-		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(ItemDB.cat_head_bb("skill", "Skill tree"))
 		out.append(_rows(tree))
 	return "\n".join(out)
 
@@ -403,7 +403,7 @@ func _combo_bb() -> String:
 		if k in COMBO_STATS:
 			tree.append(Game.tree.stat_text(k, sums[k]))
 	if cbs.is_empty():
-		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for how you strike (finishers, timed hits, dash strikes...).[/color]")
+		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for finishers, timed hits, dash strikes...[/color]")
 	else:
 		var cells: Array[String] = []
 		for c in cbs:
@@ -413,7 +413,7 @@ func _combo_bb() -> String:
 			cells.append(_row(txt, c[1]))
 		out.append(_rows(cells))
 	if not tree.is_empty():
-		out.append(ItemDB.cat_head_bb("skill", "From the skill tree"))
+		out.append(ItemDB.cat_head_bb("skill", "Skill tree"))
 		out.append(_rows(tree))
 	# the special strikes (each run has them all): hover for how to use one and what your gear adds
 	out.append(ItemDB.cat_head_bb("combo", "Special strikes"))
@@ -447,7 +447,7 @@ func _full() -> bool:
 ## Floating popup next to the cursor with the hovered part's full details.
 func _show_popup(s: InvSlot) -> void:
 	if s.area == "salvage":
-		_popup.show_for(s, "[b]Salvage bin[/b]\nDrop a part here to break it down into coins.")
+		_popup.show_for(s, "[b]Salvage bin[/b]\nDrop a part here for coins.")
 	elif s.item == null:
 		_popup.hide_tip()
 	else:
@@ -468,13 +468,13 @@ func _on_hover(s: InvSlot) -> void:
 		var label: String = ItemDB.SLOT_DEFS[s.slot_name].label
 		if s.item == null:
 			if s.slot_name in ItemDB.MOVEMENT_SCROLL_SLOTS.values():
-				_hint.text = "%s casts Arcane Bolt until a scroll is equipped." % label
+				_hint.text = "Empty %s slot: casts Arcane Bolt." % label
 			else:
-				_hint.text = "Empty %s slot. Drag a matching item here." % label
+				_hint.text = "Empty %s slot. Drag one here." % label
 		elif ItemDB.SLOT_DEFS[s.slot_name].required:
-			_hint.text = "Equipped %s. Drag a matching part here to swap." % label
+			_hint.text = "Equipped %s. Drag another here to swap." % label
 		else:
-			_hint.text = "Equipped %s. Right-click to take it off." % label
+			_hint.text = "Equipped %s. Right-click to remove." % label
 
 
 func _on_click(s: InvSlot) -> void:
@@ -484,9 +484,9 @@ func _on_click(s: InvSlot) -> void:
 			return
 		var had = Game.equipped.get(slot)
 		Game.equip_from_bag(s.index)
-		_hint.text = ("Equipped. The old %s went into that bag slot." % ItemDB.SLOT_LABELS[slot]) if had != null else "Equipped."
+		_hint.text = ("Equipped. The old %s took its bag slot." % ItemDB.SLOT_LABELS[slot]) if had != null else "Equipped."
 	elif s.area == "equip" and Game.is_rusted(s.item):
-		_hint.text = "Rusted parts can't be stored. Equip something over it (it crumbles) or salvage it."
+		_hint.text = "Rusted parts can't be stored. Replace it (it crumbles) or salvage it."
 	elif s.area == "equip" and s.item != null and not ItemDB.SLOT_DEFS[s.slot_name].required:
 		_hint.text = "Returned to your bag." if Game.unequip(s.slot_name) else "Bag is full."
 
@@ -518,9 +518,9 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 			if Game.unequip_to(from.slot_name, to.index):
 				_hint.text = "Swapped." if Game.equipped.get(from.slot_name) != null else "Taken off."
 			elif Game.is_rusted(it):
-				_hint.text = "Rusted parts can't be stored. Equip something over it (it crumbles) or salvage it."
+				_hint.text = "Rusted parts can't be stored. Replace it (it crumbles) or salvage it."
 			elif ItemDB.SLOT_DEFS[from.slot_name].required:
-				_hint.text = "Your weapon needs a %s. Swap it with another one." % ItemDB.SLOT_LABELS[from.slot_name]
+				_hint.text = "Your weapon needs a %s. Swap in another." % ItemDB.SLOT_LABELS[from.slot_name]
 			else:
 				_hint.text = "Drop it on an empty slot or a matching item."
 		["equip", "equip"]:
@@ -624,7 +624,7 @@ func _show_build() -> void:
 			col = col.lerp(C_DIM, 0.65)
 		var chip := _chip(n.name, col)
 		var bb := "[b]%s[/b]  %s + %s\n%s\n[color=#a8a2b4]%s%s[/color]" % [n.name, names[0], names[1], n.desc,
-				"Learned." if on else "Not learned: it's on the skill tree.", " Your gear applies both." if id in fed else ""]
+				"Learned." if on else "Not learned.", " Your gear applies both." if id in fed else ""]
 		chip.mouse_entered.connect(func(): _popup.show_for(chip, bb, col))
 		_kit_rx.add_child(chip)
 	_opal_label.visible = not Game.sandbox
@@ -690,7 +690,7 @@ func _chip_bb(u: String) -> String:
 
 
 func _opal_bb() -> String:
-	return "[b]Opal chest[/b]\nClear the floor without taking a hit and its clear chest turns opal, with one more item to choose from.\nOpal gold: one is legendary\nOpal silver: one is epic or better\nOpal bronze: one is uncommon or better\nPerfect blocks, falls, and hits soaked by Ward or a blood shield don't count."
+	return "[b]Opal chest[/b]\nClear a floor without taking a hit and its clear chest offers 1 more item:\nOpal gold: a legendary\nOpal silver: epic or better\nOpal bronze: uncommon or better\nPerfect blocks, falls, and hits soaked by Ward or a blood shield don't count."
 
 
 func _label(text: String, size: int, color: Color = C_TEXT) -> Label:

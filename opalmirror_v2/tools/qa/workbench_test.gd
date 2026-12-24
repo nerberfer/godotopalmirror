@@ -190,7 +190,7 @@ func _screen() -> void:
 		s._tw.custom_step(5.0)
 	var cell := func(it) -> Button: return s.cells.filter(func(c): return is_same(c.item, it))[0].button
 	await _shot("3_open")
-	_check("all you have is there; what can't be combined is dim and says why", s.cells.size() == 6 and s._usable(better) and s._usable(ruby) and not s._usable(old) and not s._usable(gem) and "no other weapon head" in s._why(old), s._why(old))
+	_check("all you have is there; what can't be combined is dim and says why", s.cells.size() == 6 and s._usable(better) and s._usable(ruby) and not s._usable(old) and not s._usable(gem) and "No other weapon head" in s._why(old), s._why(old))
 	cell.call(old).pressed.emit()
 	_check("a dim item can't be picked", s.item == null)
 	var pick := func(from, m) -> Button: return s.picks.filter(func(q): return is_same(q.old, from) and q.move == m)[0].button

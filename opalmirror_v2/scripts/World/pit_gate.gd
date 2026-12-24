@@ -156,4 +156,4 @@ func _on_near(body: Node3D, inside: bool) -> void:
 
 func _say() -> void:
 	var n: int = left.call() if left.is_valid() else 0
-	get_tree().call_group("HUD", "set_prompt", "Sealed until the boss is slain" if _fight else "The pit is sealed: slay %d more" % n)
+	get_tree().call_group("HUD", "set_prompt", "Sealed until the boss dies" if _fight else "Pit sealed: slay %d more" % n)

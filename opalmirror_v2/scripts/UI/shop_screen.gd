@@ -269,7 +269,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			slot.set_item(null)
 			slot._icon.texture = ICON_POTION
 			name_ = "Healing Draught"
-			kind = "One dose for your flask"
+			kind = "+1 flask dose"
 		"reforge":
 			slot.set_item(null)
 			slot._icon.texture = ICON_REFORGE
@@ -315,9 +315,9 @@ func _pick(i: int) -> void:
 		return
 	match rows[i].offer.type:
 		"part": ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].offer.item, Game.equipped, Game.boons, true))
-		"potion": ScrollText.set_text(info, "+1 dose for your flask (%s raises it, click drinks).\nFlask: %d / %d" % [
+		"potion": ScrollText.set_text(info, "+1 flask dose (%s raises it, click drinks).\nFlask: %d / %d" % [
 				Game.key_name("drink"), Game.potions, Game.max_potions()])
-		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nChoose the item and the bonus, pay, and take one of three others or keep the one you had. The rest of the item stays as it is.\n\nThe price goes up each time.")
+		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nPick the bonus, pay, then take one of 3 others or keep the old one.\n\nThe price goes up each time.")
 
 
 func _buy(i: int) -> void:

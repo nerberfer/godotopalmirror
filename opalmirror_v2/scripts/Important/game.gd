@@ -349,10 +349,10 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"encore":
-			return "Keep a combo going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the combo loops back to its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the combo hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and it counts as two Encores"
+			return "Loop a combo past its finisher, keeping its multiplier:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack\nEach loop makes later hits stronger. Needs every strike to hit.\nFull Circle: a dash, jump and slide strike in one loop counts as 2 Encores"
 		"jump":
-			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
-	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
+			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nCan also start a combo"
+	return "In a combo, %s as the ring closes, then attack\nCan also start a combo" % u
 
 
 ## How many doses your flask holds (0 without a flask).
