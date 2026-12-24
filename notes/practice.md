@@ -25,3 +25,8 @@
   - Its text hangs on the HUD, not on `Practice`: anything in the world is drawn at the world view's size.
   - Test: `tools/qa/challenge_test.gd` (a bot finishes the dummy ones; it did with all five weapons).
 - Test: `tools/qa/practice_test.gd` (every enemy and boss; `PRACTICE_PART=1` and `2` run half each).
+- Keeping the lessons true (Drayton, Dec 24 2026: "make sure we keep this updated as the movement and combat system is refined"). After a change to combat or movement, before pushing it:
+  1. Read every lesson in `Challenge.LIST` (`why`, `steps`, `goal`), not only the obvious one, and ask whether it is still true and still teaches what we want players to do. A test can't tell: when free movement strikes became weaker, every test passed while a lesson still sold them as a bonus.
+  2. The same for the line under the crosshair (`Challenge._coach`, `_coach_dodge`) and the small pictures (`reticle_icon.gd`, which must look like `crosshair_arcs.gd`).
+  3. A new mechanic a player needs gets a lesson or a step; one that is gone loses its own. Lesson ids are saved, so keep the id when a lesson is replaced.
+  4. Run `tools/qa/challenge_test.gd` (`CHALLENGE_PART=1`, `2`, `3`), and say in your reply to Drayton what changed in the lessons.

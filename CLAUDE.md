@@ -34,7 +34,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - Subpixel positioning is ONE_HALF; otherwise 4.5+ spaces letters unevenly.
 - In 4.8 the theme's default font (used by plain Labels) is a different FontFile instance from `load(UI_FONT)`. `Game._ready` configures the theme's copy and uses it as `Game.ui_font`; never configure a separately loaded copy.
 - No faux bold. In-world labels use ReadableLabel with the UI font.
-- UI style (Noah, Dec 21 2026): font sizes only from `Game.FONT_SMALL/BODY/HEAD/TITLE/DISPLAY/LOGO` (10/12/14/21/25/46 px, used directly); every box square with 1 px borders (`scripts/UI/ui_theme.gd`, merged into the default theme in `Game._ready`). Player-facing words: status names (Shock, not charge), "enemies", "N s" and "a second", strike names singular and bonus lines plural, no key names in item text, rarity words only for rarities. Combo words: the whole chain is the "combo" (never "string", "streak", "links" or "steps" in player text; the HUD number is its count), one pass through the weapon's attacks is a "loop" (Encore); code names stay as they are. Short text (Drayton, Dec 23 2026: "there are a ton of words in the game"): say it in the fewest words that keep every number and condition, "+N%" over "N% more", "enemies within N m" over "every enemy within N m", digits over number words; don't print a number twice on one card, a bonus of +0%, or a "needs a ..." line for a part already worn.
+- UI style (Noah, Dec 21 2026): font sizes only from `Game.FONT_SMALL/BODY/HEAD/TITLE/DISPLAY/LOGO` (10/12/14/21/25/46 px, used directly); every box square with 1 px borders (`scripts/UI/ui_theme.gd`, merged into the default theme in `Game._ready`). Player-facing words: status names (Shock, not charge), "enemies", "N s" and "a second", strike names singular and bonus lines plural, no key names in item text, rarity words only for rarities. Combo words: the whole chain is the "combo" (never "string", "streak", "links" or "steps" in player text; the HUD number is its count), one pass through the weapon's attacks is a "loop"; code names stay as they are. Short text (Drayton, Dec 23 2026: "there are a ton of words in the game"): say it in the fewest words that keep every number and condition, "+N%" over "N% more", "enemies within N m" over "every enemy within N m", digits over number words; don't print a number twice on one card, a bonus of +0%, or a "needs a ..." line for a part already worn.
 
 ## System notes (`notes/`)
 Every system's design decisions, numbers and reasons live in one file per system (Drayton, Dec 21 2026: CLAUDE.md had grown to 168 KB and every session loaded all of it).
@@ -42,6 +42,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - Keep the text in `notes/`, not in `.claude/rules/`, and don't `@`-import it there (tried Dec 21 2026): an import from a rule loads every note whatever file is open, and Claude Code guards writes inside `.claude/`, so the in-game console couldn't record decisions.
 - Record a decision in its system's file, not here: update it in place, with the reason and "Drayton" as the source. A new system gets its own file, a rule with `paths` like the others, and a line below. Keep this file for rules every session needs.
 - An older note that says "see below" or "above" may mean another of these files: grep `notes/`.
+- The combat lessons are the game's tutorial, so a change to combat or movement includes them (Drayton, Dec 24 2026: "make sure we keep this updated as the movement and combat system is refined"): what an input does or when it counts, the crosshair's rings, combo rules, dashes, jumps, slides, blocks, spells, the grapple, the Sand Sentry's attacks. In the same commit, follow "Keeping the lessons true" in `practice.md`.
 
 - `combat-combo.md`: Melee combo, timing, streak, milestones, grades, hit slash, class combat hooks.
 - `weapons.md`: Weapon moves, 3D swings, weapon models and icons.
@@ -56,7 +57,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
 - `hub.md`: The hub between runs: the round hall, its stations, the timed movement course.
-- `practice.md`: Combat practice: the arena behind the hub's dummy, its fight menu, the challenges.
+- `practice.md`: Combat practice: the arena behind the hub's dummy, its enemy menu, the combat lessons (the tutorial).
 - `progression.md`: Not built: what carries over between runs. The old unlock plan is shelved; class wins unlocking modifiers is the new direction.
 
 ## Skills (`.claude/skills/`)
