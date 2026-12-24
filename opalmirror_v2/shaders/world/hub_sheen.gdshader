@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
-// Laid over a boss's figure that every class has beaten (HubHalo): the opal's colours running along its edges.
+// Laid over a boss's figure that every class has beaten (HubSeals): the opal's colours running along its edges.
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 1.8);
 	vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

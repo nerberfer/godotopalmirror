@@ -7,7 +7,7 @@ extends Node3D
 ##   the cracked mirror      the sandbox
 ##   the book                past runs
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
-##                           a ring of light once two classes have (HubHalo)
+##                           a symbol on its front for each class that has (HubSeals)
 ##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
 ## The wall between the opal mirror and the cracked one is left free for run modifiers.
 
@@ -169,31 +169,25 @@ func _figures() -> void:
 	for i in FIGURES.size():
 		var f: Array = FIGURES[i]
 		var won: Array = []
-		var by_class: Array = []
 		var by: Dictionary = Game.progress.get("bosses", {})
 		for id: String in ItemDB.CLASSES:
 			if int(by.get(id, {}).get(f[0], 0)) > 0:
-				won.append(String(ItemDB.CLASSES[id].name))
-				by_class.append(id)
+				won.append(id)
 		var met: bool = not won.is_empty() or f[0] in Game.progress.get("met", [])
 		var st := _station(RuinHub.trophy(i), _boss_name(f[0]) if not won.is_empty() else ("Not beaten yet" if met else ""), "", RuinHub.TROPHY_H + float(f[3]) + 0.55, 2.0, 0.8)
 		st.tag.color = GOLD if not won.is_empty() else Color(0.62, 0.6, 0.66)
 		st.tag.font_size = 10
 		st.tag.show_within = 3.6
 		if not won.is_empty():
-			st.title += "\nBeaten as " + ", ".join(won)
-			st.refresh()
 			_lamp(st, Vector3(0, RuinHub.TROPHY_H + 1.5, 1.1), WARM, 1.3, 3.2)
 		figures[f[0]] = st
 		if not met:
 			continue
 		var figure := _figure(f, not won.is_empty())
 		st.add_child(figure)
-		if by_class.size() > 1:
-			var halo := HubHalo.new()
-			st.add_child(halo)
-			halo.setup(by_class, figure, RuinHub.TROPHY_H + float(f[3]) * 0.5)
-			st.tag.position.y = maxf(st.tag.position.y, halo.position.y + 1.45)       # (clear of the signs)
+		var seals := HubSeals.new()
+		st.add_child(seals)
+		seals.setup(won, figure)
 	for deg: float in [150.0, 165.0, 185.0]:
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 

@@ -1,4 +1,4 @@
-// The hub's signs, on its banners and over its boss figures: 0 the opal, 1 shield (Guardian), 2 hook (Grappler), 3 star (Arcanist).
+// The hub's signs on its banners and rugs: 0 the opal, 1 shield (Guardian), 2 hook (Grappler), 3 star (Arcanist).
 float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
 
 // Below 0 inside the sign, p from its middle with y up, about 1 across.
