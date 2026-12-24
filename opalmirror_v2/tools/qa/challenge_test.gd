@@ -91,7 +91,7 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0):
 				m.movement(moves[k % moves.size()])
 				k += 1
 				click = 6
-			elif not end:
+			elif not end or id == "encore":              # (past the finisher too: the swings start over)
 				m.press()
 	return ch
 
@@ -131,14 +131,14 @@ func _run() -> void:
 
 	# [challenge, what it does on a finisher, on every beat]
 	var part := OS.get_environment("CHALLENGE_PART")
-	var bot := [["beat", [], false], ["finish", [], false], ["encore", ["dash"], false], ["range", ["jump"], false], ["moves", ["dash", "jump", "slide"], true],
+	var bot := [["beat", [], false], ["finish", [], false], ["encore", [], false], ["range", ["jump"], false], ["moves", ["dash", "jump", "slide"], true],
 			["circle", ["dash", "jump", "slide"], true], ["hook", ["grapple"], true], ["cast", [], false]]
 	for c: Array in bot if part == "" else bot.slice(0, 4) if part == "1" else bot.slice(4) if part == "2" else []:
 		var ch = await _play(c[0], c[1], c[2])
 		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1,
 				"%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
-		var want: Array = {"beat": ["ring meets"], "finish": ["ring meets"], "encore": ["Pink ring", "ring runs out"], "moves": ["dash", "jump", "slide", "ring runs out"],
-				"circle": ["Pink ring"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
+		var want: Array = {"beat": ["ring meets"], "finish": ["ring meets"], "encore": ["ring meets"], "moves": ["dash", "jump", "slide", "ring runs out"],
+				"circle": ["dash", "jump", "slide"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
 		_check("%s: the coach says when" % c[0], want.all(_said), str(_lit.keys()))
 		if c[0] == "beat":
 			await _ticks(200)

@@ -465,7 +465,7 @@ func on_hit(e: Enemy, dmg: float) -> void:
 ## Damage for this step whoever it hits.
 func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
-	if m._finisher and m._string_clean and Game.perk("curtain_call"):
+	if m._finisher and Game.perk("curtain_call"):
 		k *= 1.15
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25

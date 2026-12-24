@@ -1075,7 +1075,6 @@ func _strike(e, ctx: String, timed: bool = true, finisher: bool = false) -> floa
 	m._sloppy = false
 	m._start_step()
 	m._finisher = finisher
-	m._string_clean = finisher
 	p._surge_t = 0.0
 	for n in get_nodes_in_group("Enemy"):
 		n.health_component.clear_invuln()

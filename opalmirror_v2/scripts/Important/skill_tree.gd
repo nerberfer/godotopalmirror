@@ -235,7 +235,7 @@ const MOVES := {
 }
 
 const ENCORE_NOTABLES := [
-	["Curtain Call", "Finishers that can Encore deal +15%."],
+	["Curtain Call", "Finishers deal +15%."],
 	["Encore Stride", "Encore loops refund 1 stamina."],
 	["Full Voice", "Full Circle adds 3 to Encore instead of 2."]]
 const ENCORE_KEY := ["Standing Ovation", "Each Encore loop adds 20% to later hits instead of 10%.", {"c_encore": 10.0}]

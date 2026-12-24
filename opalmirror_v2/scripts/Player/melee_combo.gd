@@ -102,6 +102,7 @@ const SURGE_SOON := 0.03         # s: a surge that would wait less than this jus
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
+const LOOP_TRIP := 0.65           # the swing after a finisher crosses over in this share of its trip's own time, to stay in rhythm
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd timed step in a row)...
 const STREAK_STEP := 0.1         # ...and this much more for each one after (the sickle's 4th step, Encore)
@@ -177,10 +178,8 @@ const STONE_STOP := 0.05          # extra hit-stop (s) for a full-strength hit w
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
 ## A strike that hits nothing resets the combo count (Drayton, Dec 2026): the swings keep their
 ## rhythm and the chain goes on, but the count, multiplier, grade bonus and Encore count start
-## over and the string list restarts. `_string_clean` stays false until a fresh string starts
-## at step 1, and only a clean string can Encore.
+## over and the string list restarts.
 var _whiffed := false
-var _string_clean := true
 var _pass_moves := {}             # moves used since the string or the last Encore loop began (Double Encore)
 
 
@@ -201,7 +200,6 @@ func _whiff() -> void:
 	if spare_whiff > 0.0:
 		return
 	_string_serial += 1
-	_string_clean = false
 	var had := _string_hits > 0 or streak > 0 or _encores > 0   # swinging at air with nothing going: no fuss
 	streak = 0
 	_quality = 0.0
@@ -365,25 +363,17 @@ func move_mult() -> float:
 	return ATTACK_MOVE if phase in ["wind", "active", "glance"] else 1.0
 
 
-## The chain can go on from this step: not its last step, or a timed finisher (Encore),
-## which a move on the beat loops back to step 1 without ending the string (`_click_chains`).
+## The chain can go on from this step: not its last step, or a timed finisher, after which a click or a move on
+## the beat starts the swings over without ending the string (trial, Drayton, Dec 24 2026: "after the finisher, you
+## could do another timed click to keep the combo going"; it took a move, and that forced a dodge with nothing to dodge).
 func _can_chain() -> bool:
 	if _broken:
 		return false
-	# Encore only loops a clean string (Drayton, Dec 2026): every attack so far landed. After a
-	# whiff the finisher ends the string
-	return not _is_last() or (_perfect and _string_clean)
+	return not _is_last() or _perfect
 
 
 func _is_last() -> bool:
 	return step_i + 1 >= _chain().size()
-
-
-## A click can chain from this step. Encore only goes on through movement: after a finisher a
-## dash/jump/slide on the beat loops the string, a click ends it (Drayton: the click into step 1
-## felt confusing, chaining with movement felt very nice).
-func _click_chains() -> bool:
-	return not _broken and not _is_last()
 
 
 ## Attack pressed.
@@ -437,8 +427,8 @@ func press() -> void:
 			return
 		_perfect_next = true
 		player.get_tree().call_group("HUD", "beat_ok")     # ends a run of misses (timing hint)
-		if _click_chains():                          # heard as you click (not after a finisher: that click
-			Sfx.play("combo_on_beat", _cue_vol())  # only starts a fresh string, once at rest)
+		if _can_chain():
+			Sfx.play("combo_on_beat", _cue_vol())    # heard as you click
 		_next_ctx = _special()
 		_buffered = true
 
@@ -577,7 +567,6 @@ func _open_spell_string() -> void:
 	_missed = false
 	_counter_pending = false
 	_counter_t = -1.0
-	_string_clean = true
 	_string_hits = 0
 	_string_counter = false
 	_encores = 0
@@ -723,8 +712,6 @@ func ring_state() -> Dictionary:
 		return {"mode": "charge", "k": _charge_t / CHARGE_TIME, "late": _charge_t > CHARGE_TIME + CLICK_LATE}
 	if phase in ["", "glance", "ret"] or _buffered or not _can_chain() or _step.is_empty():
 		return {"mode": ""}
-	if not _click_chains():                                      # Encore: only a move goes on
-		return {"mode": "move", "encore": true} if _move_on_beat() else {"mode": ""}
 	var d := -beat_in()                                          # real seconds from the cue
 	if d < 0.0:
 		var k := 1.0 + d / APPROACH
@@ -1096,8 +1083,8 @@ func beat_time() -> float:
 
 
 ## s from this strike landing to when the next one does, clicked on time: the rest of this swing and the next one's wind-up as they
-## are really played (3D swings run longer than their steps say: _stretched), or after a finisher the whole recovery and a fresh first
-## swing. AbSunBall times the ball's return by it. LANDS_AT: how far through its strike a swing meets something flying in.
+## are really played (3D swings run longer than their steps say: _stretched), or, when the string can't go on, the whole recovery and
+## a fresh first swing. AbSunBall times the ball's return by it. LANDS_AT: how far through its strike a swing meets something flying in.
 const LANDS_AT := 0.8
 func next_hit_in() -> float:
 	if _step.is_empty():
@@ -1105,14 +1092,14 @@ func next_hit_in() -> float:
 	var rest := float(_step.follow) + (maxf(float(_step.active) - _t, 0.0) if phase == "active" else 0.0)
 	if finished_loop():
 		return (rest + float(_step.hold) + float(_step.ret)) / maxf(_current_speed(), 0.05) + fresh_hit_in()
-	var next: Dictionary = _swing_of(step_i + 1)
+	var next: Dictionary = _swing_of((step_i + 1) % _chain().size())
 	var wind := clampf(_beat_len() - rest - WHIFF_AT * float(next.active), float(next.wind) * WIND_MIN, float(next.wind) * WIND_MAX)
 	return (rest + wind + LANDS_AT * float(next.active)) / maxf(_current_speed(), 0.05)
 
 
-## This strike ends the weapon's loop: only an Encore or a fresh swing comes after it.
+## This strike ends the string: only a fresh swing comes after it.
 func finished_loop() -> bool:
-	return _step.is_empty() or _finisher or _is_last()
+	return _step.is_empty() or not _can_chain()
 
 
 ## s from a click to when the swing it starts lands: the step a move on your beat primed (an Encore), else a combo's first.
@@ -1354,7 +1341,6 @@ func _start_step() -> void:
 		# a new string
 		_specials.clear()
 		_pass_moves.clear()
-		_string_clean = true
 		_string_hits = 0
 		_string_serial += 1
 		_spell_socket = ""
@@ -1466,8 +1452,8 @@ func _start_step() -> void:
 		var reach_in := _predict_contact() - _wind_len
 		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
-	if _direct:
-		_wind_len = maxf(_wind_len, entry_min)       # (a wind-up already stretched to the beat has the time)
+	if _direct:                                      # (a wind-up already stretched to the beat has the time)
+		_wind_len = maxf(_wind_len, entry_min * (LOOP_TRIP if looped and _perfect and _ctx == "" else 1.0))
 	_contact = _predict_contact()
 	# Arrive as the blade first lands (first pass on multi-pass strikes).
 	var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
@@ -1567,8 +1553,7 @@ func _physics_process(delta: float) -> void:
 				_wind_wait += early
 				_contact += early
 	# the click moment: a soft tap when it arrives (the hit's own sound comes earlier, so it is
-	# no guide to the timing). It also plays on a finisher you can Encore from (there it marks
-	# the move's moment)
+	# no guide to the timing)
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
@@ -1589,7 +1574,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
 		_tick_n += 1
-	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
+	if _missed and _buffered and _can_chain() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
 	if _surge_due and phase == "wind" and _t >= _surge_at:
@@ -1626,13 +1611,13 @@ func _physics_process(delta: float) -> void:
 				_pose = _path_at(lerpf(_path_idx[1], _path_idx[2], k))
 			if _t >= float(_step.follow):
 				viewmodel.combo_trail(false)
-				if _buffered and _click_chains() and _perfect_next:
+				if _buffered and _can_chain() and _perfect_next:
 					_chain_next()
 				else:
 					_next_phase("hold")                 # a mistimed click waits out the recovery
 		"hold":
 			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(_t))
-			if _buffered and _click_chains() and _perfect_next:
+			if _buffered and _can_chain() and _perfect_next:
 				_chain_next()
 			elif _t >= float(_step.hold):
 				_next_phase("ret")
@@ -1640,7 +1625,7 @@ func _physics_process(delta: float) -> void:
 			_pose = _idle_pose() if _tracked() else _lerp_pose(_shape.follow, _idle_pose(), _recover_k(float(_step.hold) + _t))
 			if _buffered and _perfect_next and _t >= float(_step.ret):
 				_perfect_next = false
-				_new_chain()                         # clicked after the finisher: a fresh combo, once back at rest
+				_new_chain()                         # timed, but this string is over: a fresh combo, once back at rest
 			elif _buffered and _t >= float(_step.ret):
 				_perfect_next = false
 				_new_chain(true)                     # mistimed or held: start over, fully recovered

@@ -19,7 +19,7 @@ const LIST := [
 		"goal": "Land 12 hits on the beat", "n": 12, "foes": ["dummy"], "lesson": true},
 	{"id": "finish", "group": "Basics", "name": "Finisher", "why": "The last swing of your weapon's combo is its finisher, and its hardest hit.",
 		"steps": [["close", "Keep the rhythm: {attack} each time the ring meets the circle."], ["double", "A double ring means your next swing is the finisher."],
-			["", "The combo ends with it. Swing again to start a new one."]],
+			["close", "Keep the rhythm after it: your swings start over and your combo keeps growing."]],
 		"goal": "Land 3 finishers", "n": 3, "foes": ["dummy"], "lesson": true},
 	{"id": "moves", "group": "Basics", "name": "Movement Strikes", "why": "Dash, jump and slide are your movement abilities. Each turns your next swing into a special strike.",
 		"steps": [["close", "Swing first, and watch the ring close."], ["move", "As it meets the circle, don't click: dash ({dash}), jump ({jump}) or slide ({slide})."],
@@ -30,9 +30,9 @@ const LIST := [
 			["strike", "Just before you are hit: jump the ring on the floor ({jump}), slide under the arc ({slide}), dash aside from the eye ({dash})."],
 			["armed", "Your dodge turns the ring blue. {attack} to counter."]],
 		"goal": "Land 3 counters after a dodge", "n": 3, "foes": ["sentry"], "lesson": true},
-	{"id": "encore", "group": "Basics", "name": "Encore", "why": "A finisher ends your combo. Use a movement ability as it lands, and your swings start over while the combo keeps growing.",
-		"steps": [["double", "Keep the rhythm up to your finisher."], ["encore", "The ring turns pink as the finisher lands: dash ({dash}), jump ({jump}) or slide ({slide}) now. Don't click yet."],
-			["armed", "Blue ring: {attack}. You are back at your first swing, with everything the combo had built up."]],
+	{"id": "encore", "group": "Basics", "name": "Encore", "why": "Your combo doesn't end with the finisher. Stay in time and your swings start over while the combo keeps growing.",
+		"steps": [["double", "Keep the rhythm up to your finisher."], ["close", "As the ring meets the circle after the finisher, {attack} again."],
+			["armed", "A dash ({dash}), jump ({jump}) or slide ({slide}) there works too, with {attack} after it."]],
 		"goal": "Loop a combo past its finisher", "n": 1, "foes": ["dummy"], "lesson": true},
 	{"id": "block", "group": "Your class", "name": "Perfect Block", "why": "Raise your shield just before a hit lands to take no damage and strike back.",
 		"steps": [["foe", "Face the Sentry and wait for it to attack."], ["strike", "Hold {block} just before it hits you. Holding it early is only a normal block."],
@@ -51,7 +51,7 @@ const LIST := [
 		"goal": "Land 5 Flawless hits", "n": 5, "foes": ["dummy"], "lesson": true},
 	{"id": "circle", "group": "Mastery", "name": "Full Circle", "why": "Use a dash, a jump and a slide before you loop your combo and the loop counts twice.",
 		"steps": [["armed", "Open with one of them, then {attack}."], ["move", "Use the other two as your next swings land, with {attack} after each."],
-			["encore", "Finisher, pink ring: use any of the three to loop."]],
+			["close", "Land the finisher and keep going: {attack} as the ring closes."]],
 		"goal": "Land a Full Circle", "n": 1, "foes": ["dummy"], "lesson": true},
 	{"id": "crowd", "group": "Mastery", "name": "Crowd", "why": "Your combo goes on as long as each swing hits someone. It doesn't have to be the same enemy.",
 		"steps": [["close", "Finish one, then turn to the next before the ring closes."], ["move", "Out of reach? Dash or slide in as the ring closes, then {attack}."]],
@@ -223,15 +223,10 @@ func _coach() -> Array:
 			return _moves_cue(["dash", "jump", "slide"].filter(func(k): return not _moves.has(k)), move_now)
 		"circle":
 			var still: Array = ["dash", "jump", "slide"].filter(func(k): return not m._pass_moves.has(k))
-			if last and still.is_empty():
-				return ["Pink ring: any movement ability to loop", move_now]
 			return _moves_cue(still, move_now) if not still.is_empty() else ["{attack} as the ring meets the circle", mode == "glow"]
-		"encore":
-			if last:
-				return ["Pink ring: dash ({dash}), jump ({jump}) or slide ({slide})", move_now]
 		"finish":
 			if last:
-				return ["Finisher!", false]
+				return ["Finisher! {attack} as the ring meets the circle", mode == "glow"]
 		"cast":
 			return ["Cast now: {block}", m._can_chain()]
 		"range":
@@ -241,7 +236,7 @@ func _coach() -> Array:
 				return ["Too close: step back" if f < sweet[0] else "Too far: step closer", false]
 		"hook":
 			return ["Grapple as the ring meets the circle: {block}", move_now]
-	if last and not m._click_chains():
+	if last and not m._can_chain():
 		return ["Wait for the swing to end, then start again", false]
 	return ["{attack} as the ring meets the circle", mode == "glow"]
 
