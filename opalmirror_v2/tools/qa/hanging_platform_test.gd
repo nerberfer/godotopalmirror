@@ -15,6 +15,7 @@ var _wait := 0
 var _jumps: Array = []
 var _t := 0.0
 var _held := false
+var _again := false
 var _off := INF
 var _bad := 0
 var _rooms := 0
@@ -148,7 +149,15 @@ func _jump(j: Array) -> bool:
 	if not _held and (flat - PLATE < float(j[2]) or (_t > 0.4 and not _p.is_on_floor())):
 		_held = true
 		_off = flat - PLATE
+		_again = false
 		Input.action_press("jump")
+	elif _held and not _again and not _p.is_on_floor() and _p.velocity.y < 1.0:
+		var way := to.slide(Vector3.UP).normalized()                 # at the rim: a mantle takes a press of its own
+		if Input.is_action_pressed("jump"):
+			Input.action_release("jump")
+		elif not _p._ledge(Vector2(way.x, way.z)).is_empty():
+			_again = true
+			Input.action_press("jump")
 	if _t < 3.2:
 		return false
 	for k in KEYS:

@@ -140,6 +140,8 @@ func _physics_process(delta: float) -> bool:
 					if not _act.has("jump") and on and (trig or stalled):
 						_tap("jump")
 						_act.jump = true
+					elif _act.has("jump") and not on and not _hold.has("jump") and not _p._ledge(_ahead()).is_empty():
+						_tap("jump")                                # (again at the ledge: a mantle takes a press)
 				"kickdash":
 					if _air > 0.0 and not _act.has("kick"):
 						Input.action_press("left")                   # (the wall is on your left, going round)
@@ -210,6 +212,12 @@ func _start_leg() -> void:
 	_p.health_component.health = _p.health_component.MaxHealth
 	_hp0 = float(_p.health_component.health)
 	_phase = "wait"
+
+
+## Which way the player is looking, flat (Player._ledge takes it).
+func _ahead() -> Vector2:
+	var f: Vector3 = -(_p.get_node("Head") as Node3D).global_transform.basis.z
+	return Vector2(f.x, f.z).normalized()
 
 
 func _tap(a: String) -> void:

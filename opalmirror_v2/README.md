@@ -36,7 +36,7 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | F1 | sandbox test panel (Sandbox only) |
 | F2 | Claude console (only when running from the Godot editor; see CLAUDE_CONSOLE.md) |
 | Ctrl / C | slide (always available; hold while landing to slide out of a jump; keep holding to stay crouched) |
-| W into a ledge (airborne) | mantle: grab a ledge up to 2.1 m above your feet and pull up, so one jump climbs 3.1 m (always available). Hold slide through it to come over the top sliding |
+| Space at a ledge (airborne, pushing at it) | mantle: grab a ledge up to 2.1 m above your feet and pull up, so one jump climbs 3.1 m (always available). Hold slide through it to come over the top sliding |
 | Shift | dash, on the ground or once in mid-air (1 s cooldown). Forward and sideways only; the Guardian can also dash backward |
 | Shift then Space | dash-jump: jump during a ground dash (or just after) to carry most of its speed into the air |
 | Space near a wall (airborne) | wall jump (2 in a row before you land; the second lifts you much less) |

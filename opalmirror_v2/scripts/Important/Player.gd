@@ -94,11 +94,13 @@ const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
 const QUICK_DASH_MULT = 1.2
 const DOUBLE_JUMP_VELOCITY = 4.2   # rare "Double jump" enhancement
-## The mantle (LedgeClimb; everyone has it): push at a ledge in the air and you haul yourself up. Drayton, Dec 23 2026: the
+## The mantle (LedgeClimb; everyone has it): push at a ledge in the air and press jump, and you haul yourself up. Never
+## on its own (Drayton, Dec 24 2026: "player should have to hit jump to initiate a mantle"). Drayton, Dec 23 2026: the
 ## best way up something too tall to jump onto was "to jump, wall jump, then barely mantle with no animation". A jump
 ## (1.04 m) and this reach climb 3.1 m, what the jump, the kick and the old 0.9 m reach climbed together.
 const MANTLE_REACH = 2.1       # m above your feet: hands up, just over your eyes
 const MANTLE_TIME := Vector2(0.26, 0.5)   # s: a low lip .. a full reach
+const MANTLE_EARLY := 0.25     # s: a press this long before you get to the ledge still counts, if it did nothing else
 const MANTLE_EXIT := 0.8       # x run speed as you come over the lip, if you keep pushing
 ## Hold slide through it and you come over the lip in a slide (Drayton: "exit the mantle with a slide that carries some
 ## momentum into the next movements like in deadlock"): this x run speed, or what you came in with if that is more.
@@ -248,6 +250,7 @@ var _skim := false              # jumped out of a slide with Ground Skimmer
 var ward_t := 0.0
 var ward_max := 1.0
 var _mantle_t := 0.0
+var _mantle_want := 0.0        # s left for a ledge jump was pressed for, but which isn't within reach yet
 var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
 var _mantle_len := 0.3          # how long this one takes
@@ -741,13 +744,16 @@ func _physics_process(delta):
 			skill_fx.on_jump()
 		else:
 			# at a ledge you can haul yourself onto, or will be able to by the top of this jump: that, not a kick
-			var ledge := _ledge(dir2, maxf(velocity.y, 0.0) * maxf(velocity.y, 0.0) / (2.0 * gravity))
+			var ledge := _ledge(dir2, maxf(_rise_left(velocity.y) - 0.05, 0.0))
 			if not ledge.is_empty():
 				_jump_buffer = 0.0
 				if ledge.rise <= MANTLE_REACH:
 					_start_mantle(ledge)
 					_finish_move(delta, false, run_speed)
 					return
+				_mantle_want = velocity.y / gravity + 0.05
+			elif dir2 != Vector2.ZERO:
+				_mantle_want = MANTLE_EARLY - JUMP_BUFFER + _jump_buffer
 			var n := _wall_normal() if _walljumps < int(st.wall_jumps) and ledge.is_empty() else Vector3.ZERO
 			if n != Vector3.ZERO and _same_block(global_position - n * 0.5):
 				n = Vector3.ZERO      # same wall as the last jump, or round its corner: no climbing one wall
@@ -770,6 +776,7 @@ func _physics_process(delta):
 				if _walljumps == 0:
 					_air_dashes = _max_air_dashes(st)
 				_walljumps += 1
+				_mantle_want = 0.0
 				_last_wall_n = n
 				_last_wall_pos = global_position
 				_jump_cut_ok = false
@@ -783,6 +790,7 @@ func _physics_process(delta):
 			elif ledge.is_empty() and _air_jumps > 0 and _spend(COST_AIR_JUMP):
 				# double jump (rare enhancement); also cuts with an early release
 				_air_jumps -= 1
+				_mantle_want = 0.0
 				velocity.y = _jump_v(st) * (DOUBLE_JUMP_VELOCITY / JUMP_VELOCITY)
 				_jump_cut_ok = true
 				_jump_buffer = 0.0
@@ -791,8 +799,9 @@ func _physics_process(delta):
 				melee.movement("jump")
 				skill_fx.on_jump()
 
-	# --- mantle: airborne, pushing toward a ledge that's within reach ---
-	if not on_floor and _jump_buffer <= 0.0 and dir2 != Vector2.ZERO and velocity.y < 2.5:
+	# --- mantle: jump was pressed for this ledge a moment before it came within reach. Never without a press ---
+	_mantle_want = 0.0 if on_floor else maxf(_mantle_want - delta, 0.0)
+	if _mantle_want > 0.0:
 		var ledge := _ledge(dir2)
 		if not ledge.is_empty():
 			_start_mantle(ledge)
@@ -857,7 +866,10 @@ func _physics_process(delta):
 		velocity.y = -slide_fall
 	# variable jump height: let go of Space early for a short hop
 	if _jump_cut_ok and not on_floor and velocity.y > 0.0 and not Input.is_action_pressed("jump"):
-		velocity.y *= JUMP_CUT
+		# (not when that would put the ledge you're jumping at out of reach: you let go to press again for the mantle)
+		var ledge := _ledge(dir2, _rise_left(velocity.y))
+		if ledge.is_empty() or ledge.rise <= MANTLE_REACH + _rise_left(velocity.y * JUMP_CUT) - 0.05:
+			velocity.y *= JUMP_CUT
 		_jump_cut_ok = false
 	if on_floor or velocity.y <= 0.0:
 		_jump_cut_ok = false
@@ -1240,6 +1252,11 @@ func _ledge(d2: Vector2, more: float = 0.0) -> Dictionary:
 	return l if l.lip.y <= _air_feet + v * v / (2.0 * gravity) + MANTLE_REACH + 0.1 else {}
 
 
+## How much higher (m) you still go, moving up at `v`.
+func _rise_left(v: float) -> float:
+	return maxf(v, 0.0) * maxf(v, 0.0) / (2.0 * gravity)
+
+
 ## Is this point on the wall you last kicked off, or on another side of the same thin platform or pillar? Whatever
 ## you can kick to and fro between stands in front of that wall; the block itself doesn't.
 func _same_block(at: Vector3) -> bool:
@@ -1255,6 +1272,7 @@ func _start_mantle(l: Dictionary) -> void:
 	_mantle_to = l.to
 	_mantle_len = lerpf(MANTLE_TIME.x, MANTLE_TIME.y, smoothstep(0.5, MANTLE_REACH, l.rise))
 	_mantle_t = _mantle_len
+	_mantle_want = 0.0
 	_mantle_carry = _carry_v
 	_sliding = false
 	_crouching = false
