@@ -114,9 +114,11 @@ func _run() -> void:
 	_g.player_class = "guardian"
 	_g.go_hub()
 	await _find()
-	var halos := func(b: String) -> int: return _hub.figures[b].find_children("*", "", true, false).filter(func(n): return n.has_method("_spark")).size()
-	_check("met and beaten bosses stand on theirs, a halo for two classes", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and halos.call("toad_boss") == 0
-			and halos.call("sentry_boss") == 1 and halos.call("hydra_boss") == 0 and _hub.figures["scarab_boss"].tag.text == "" and SaveSlots.read(1).met.has("toad_boss"))
+	var seals := func(b: String) -> int:             # how many symbols its pedestal shows, -1 without sockets
+		var on: Array = _hub.figures[b].get_children().filter(func(n): return n.has_method("_socket"))
+		return -1 if on.is_empty() else on[0].get_children().filter(func(n): return n is MeshInstance3D and n.mesh is QuadMesh).size()
+	_check("a pedestal shows a symbol for each class that beat its boss", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and SaveSlots.read(1).met.has("toad_boss")
+			and [seals.call("scarab_boss"), seals.call("toad_boss"), seals.call("hydra_boss"), seals.call("sentry_boss")] == [-1, 0, 1, 2])
 
 	var st = _hub.stands["grappler"]
 	await _stand(st.global_position + st.global_transform.basis.z * 1.5, st.global_position)
