@@ -6,6 +6,7 @@ Headless Godot scripts for checking the game without playing it. Run them from t
 | Script | What it does | Run |
 |---|---|---|
 | `check_all.gd` | Loads every script and scene; lists anything that fails to compile or load. Run before pushing. | `godot --headless --path . -s tools/qa/check_all.gd` |
+| `save_slots_test.gd` | The three save files: old progress and past runs become Save 1 with the old files untouched, saves kept apart, wins and boss kills counted per class, deleting (asks first, sets the files aside), an unreadable save, and the title screen by its buttons. Under xvfb it saves pictures to `QA_OUT`. | `godot --headless --path . -s tools/qa/save_slots_test.gd` |
 | `map_fit_test.gd` | The full map (M) stays on screen: seeded floors of 6-14 rooms, all revealed; the sheet, its frame and the "M to close" line must fit. `QA_SEEDS=4`; `QA_OUT` saves the tallest floor's map (needs xvfb). | `godot --headless --path . -s tools/qa/map_fit_test.gd` |
 | `map_symbols_shot.gd` | Pictures of the map with one of each symbol on it: the corner view with the boss and the awake mirror off its edge, and the full map. | `QA_OUT=<folder> xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/qa/map_symbols_shot.gd` |
 | `font_grid_test.gd` | Checks theme font scaling at 1080p, 1823x1025, 1440p, 4K and back at 1080p. | `godot --headless --path . -s tools/qa/font_grid_test.gd` |

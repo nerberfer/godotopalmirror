@@ -3,10 +3,12 @@ extends Control
 ## from the first floor standing in it, the title and menu in torch gold on the left.
 ## The room is a captured image (assets/ui/title/title_room.png, 960x540 like the world view); the enemy
 ## is a real enemy scene, AI off, in a transparent 3D viewport whose camera matches the capture's.
-## Start Run opens the class picker: each class's own first-person view behind its details.
+## It opens on the three save files (Drayton, Dec 24 2026: "make the current home screen a save file screen with 3 save
+## files"); picking one shows that save's menu. Begin a Run opens the class picker.
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")      # the lettering, bars and rows the in-game menus share
 const MenuList := preload("res://scripts/UI/menu_list.gd")
+const SaveList := preload("res://scripts/UI/save_list.gd")
 const C_TEXT := MenuArt.C_TEXT
 const C_DIM := MenuArt.C_DIM
 const C_GOLD := MenuArt.C_GOLD
@@ -58,7 +60,11 @@ var _dev_floor := 5
 var _dev_label: Label
 var _class_rows: Array[Dictionary] = []
 var _class_id := ""
-var _home: Control              # the title, menu and their shades: hidden while the class picker is up
+var _home: Control              # the title, saves, menu and their shades: hidden while the class picker is up
+var _saves: Control             # the save files, Settings and Quit
+var _save_list: SaveList
+var _menu: Control              # the open save's menu
+var _best: Label
 var _fade: Tween
 var _class_desc: Label
 var _passive_name: Label
@@ -92,11 +98,30 @@ func _ready() -> void:
 	sub.position = Vector2(38, 96)
 	add_child(sub)
 
-	var menu := MenuList.new()
-	menu.position = Vector2(30, 128)
-	add_child(menu)
 	_settings = SettingsPanel.new()
 	_run_log = RunLogScreen.new()
+	_saves = _layer()
+	add_child(_saves)
+	_save_list = SaveList.new()
+	_save_list.position = Vector2(30, 118)
+	_save_list.picked.connect(func(i: int):
+		Game.open_slot(i)
+		_show_saves(false))
+	_saves.add_child(_save_list)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.position = Vector2(36, 236)
+	_saves.add_child(row)
+	for it in [["Settings", _settings.open], ["Quit", func(): get_tree().quit()]]:
+		var b := _text_button(it[0], Game.FONT_BODY, C_TEXT)
+		b.pressed.connect(it[1])
+		row.add_child(b)
+
+	_menu = _layer()
+	add_child(_menu)
+	var menu := MenuList.new()
+	menu.position = Vector2(30, 128)
+	_menu.add_child(menu)
 	menu.add("Begin a Run", func():
 		Game.dev_floor = 1
 		Game.dev_start = false
@@ -104,16 +129,14 @@ func _ready() -> void:
 	menu.add("Sandbox", Game.start_sandbox)
 	menu.add("Past Runs", _run_log.open)
 	menu.add("Settings", _settings.open)
-	menu.add("Quit", func(): get_tree().quit())
+	menu.add("Change Save", func(): _show_saves(true))
 	for it in menu.rows:
 		(it.button as Button).focus_mode = FOCUS_NONE
-
-	if Game.best_floor > 0:
-		var best := MenuArt.label("Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level], 8, C_DIM)
-		best.set_anchors_preset(PRESET_BOTTOM_LEFT)
-		best.position = Vector2(40, -24)
-		best.grow_vertical = GROW_DIRECTION_BEGIN
-		add_child(best)
+	_best = MenuArt.label("", 8, C_DIM)
+	_best.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	_best.position = Vector2(40, -24)
+	_best.grow_vertical = GROW_DIRECTION_BEGIN
+	_menu.add_child(_best)
 	_build_dev_row()
 	# the room and its enemy stay put; only this layer swaps for the class picker
 	_home = Control.new()
@@ -128,6 +151,27 @@ func _ready() -> void:
 	_settings.visibility_changed.connect(func(): _home.visible = not _settings.visible)
 	_build_class_picker()
 	add_child(_run_log)
+	_show_saves(Game.slot == 0)               # (back from a run: straight to its save's menu)
+
+
+## The save files, or the open save's menu.
+func _show_saves(on: bool) -> void:
+	if on:
+		Game.close_slot()
+		_save_list.refresh(Game.last_slot)
+	else:
+		_best.text = "Save %d" % Game.slot
+		if Game.best_floor > 0:
+			_best.text += "  ·  Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level]
+	_saves.visible = on
+	_menu.visible = not on
+
+
+func _layer() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(PRESET_FULL_RECT)
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	return c
 
 
 # ---------------- the room and its enemy ----------------
@@ -544,7 +588,7 @@ func _build_dev_row() -> void:
 	row.grow_horizontal = GROW_DIRECTION_BEGIN
 	row.grow_vertical = GROW_DIRECTION_BEGIN
 	row.position = Vector2(-16, -12)
-	add_child(row)
+	_menu.add_child(row)
 	var go := _text_button("Developer run:  floor", Game.FONT_SMALL, C_DIM)
 	go.pressed.connect(func():
 		Game.dev_floor = _dev_floor
@@ -786,11 +830,19 @@ func _select_class(id: String) -> void:
 	_descend_label.material = null if locked else MenuArt.letter_mat(_descend_label)
 
 
-## Back (Esc, or B on a controller) closes the class picker.
+## Back (Esc, or B on a controller): out of the class picker, off a save being deleted, or back to the saves.
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("quit") and _classes.visible and not _settings.visible:
+	if not event.is_action_pressed("quit") or _settings.visible or _run_log.visible:
+		return
+	if _classes.visible:
 		_close_classes()
-		get_viewport().set_input_as_handled()
+	elif _saves.visible and _save_list.asking():
+		_save_list.cancel()
+	elif _menu.visible:
+		_show_saves(true)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 # ---------------- helpers ----------------
