@@ -105,8 +105,12 @@ const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
 var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
 const PracticeScreen := preload("res://scripts/UI/practice_screen.gd")
+const LessonScreen := preload("res://scripts/UI/lesson_screen.gd")
+const PracticeAsk := preload("res://scripts/UI/practice_ask.gd")
 const ClassScreen := preload("res://scripts/UI/class_screen.gd")
 var _practice_screen: PracticeScreen
+var _lesson_screen: LessonScreen
+var _practice_ask: PracticeAsk   # the hub's mirror, before you ever practiced
 var _class_screen: ClassScreen    # the hub's mirror
 var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
@@ -204,12 +208,18 @@ func _ready() -> void:
 		_class_screen.visibility_changed.connect(func():
 			if not _class_screen.visible and _menu_open:
 				_close_pause())
+		_practice_ask = PracticeAsk.new()
+		add_child(_practice_ask)
+		_practice_ask.closed.connect(_close_pause)
+		_practice_ask.anyway.connect(_class_screen.open)
 	if not Game.practice.is_empty():
 		_practice_screen = PracticeScreen.new()
-		add_child(_practice_screen)
-		_practice_screen.visibility_changed.connect(func():
-			if not _practice_screen.visible and _menu_open and not _pause_panel.visible and not _death_panel.visible:
-				_close_pause())
+		_lesson_screen = LessonScreen.new()
+		for page: CanvasLayer in [_practice_screen, _lesson_screen]:
+			add_child(page)
+			page.visibility_changed.connect(func():
+				if not page.visible and _menu_open and not _pause_panel.visible and not _death_panel.visible:
+					_close_pause())
 	elif Game.sandbox or Game.dev_run:               # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
@@ -370,12 +380,21 @@ func set_course(secs: float, best: float) -> void:
 	_floor_bar.refresh()
 
 
-## The practice arena's tablet; from the pause and end screens it opens on top of them.
-func show_practice(challenge: String = "") -> void:
+## The practice arena's stations; from the pause and end screens they open on top of them.
+func show_practice() -> void:
+	_open_page(_practice_screen.open)
+
+
+## With `lesson` picked, or the one that is next.
+func show_lessons(lesson: String = "") -> void:
+	_open_page(_lesson_screen.open.bind(lesson))
+
+
+func _open_page(open: Callable) -> void:
 	_menu_open = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	_practice_screen.open(challenge)
+	open.call()
 
 
 ## The hub's mirror.
@@ -385,7 +404,10 @@ func show_classes() -> void:
 	_menu_open = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	_class_screen.open()
+	if PracticeAsk.due():
+		_practice_ask.open()
+	else:
+		_class_screen.open()
 
 
 ## The hub's book.
@@ -1149,7 +1171,8 @@ func _build_menus() -> void:
 	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
 	if not Game.practice.is_empty():
-		_death_panel.list.add("Choose Another Fight", show_practice.bind(""))
+		_death_panel.list.add("Choose Another Fight", show_practice)
+		_death_panel.list.add("Lessons", show_lessons)
 	_death_panel.list.add("Quit", func(): get_tree().quit())
 
 	_pause_panel = PauseScreen.new()
@@ -1159,8 +1182,9 @@ func _build_menus() -> void:
 	_pause_panel.list.add("Resume", _close_pause)
 	if not Game.practice.is_empty():
 		if Game.practice.foe != "":
-			_pause_panel.list.add("Restart Challenge" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
-		_pause_panel.list.add("Choose a Fight", show_practice.bind(""))
+			_pause_panel.list.add("Restart Lesson" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
+		_pause_panel.list.add("Lessons", show_lessons)
+		_pause_panel.list.add("Choose a Fight", show_practice)
 		if Game.island:
 			_pause_panel.list.add("Return to the Arena", Game.practice_leave)
 	elif not Game.hub:

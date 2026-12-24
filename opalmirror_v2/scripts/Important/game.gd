@@ -1154,6 +1154,9 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 var practice := {}
 
 func go_practice() -> void:
+	if not progress.get("practiced", false):
+		progress.practiced = true
+		_save_progress()
 	practice_fight("")
 
 

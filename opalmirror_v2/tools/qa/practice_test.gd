@@ -75,7 +75,7 @@ func _run() -> void:
 	_check("the arena, nobody in it", _place() != null and _place().time < 0.0 and not _g.hub and get_nodes_in_group("Enemy").is_empty())
 	_place().board.used.emit()
 	var s = hud._practice_screen
-	_check("its tablet opens the menu", s.visible and paused and s.foe == "burrower" and s.tiles.size() == 19)
+	_check("the enemies' station opens the menu", s.visible and paused and s.foe == "burrower" and s.tiles.size() == 19)
 	s.pick("scarab")
 	_check("one you haven't killed can't be picked", s.fight_btn.disabled)
 	s.close()

@@ -4,6 +4,12 @@ paths:
   - "opalmirror_v2/scripts/World/challenge.gd"
   - "opalmirror_v2/scripts/World/Ruin/ruin_arena.gd"
   - "opalmirror_v2/scripts/UI/practice_screen.gd"
+  - "opalmirror_v2/scripts/UI/practice_page.gd"
+  - "opalmirror_v2/scripts/UI/practice_ask.gd"
+  - "opalmirror_v2/scripts/UI/lesson_screen.gd"
+  - "opalmirror_v2/scripts/UI/reticle_icon.gd"
+  - "opalmirror_v2/scripts/World/arena_decor.gd"
+  - "opalmirror_v2/scripts/World/reticle_sign.gd"
   - "opalmirror_v2/tools/qa/practice_test.gd"
   - "opalmirror_v2/tools/qa/challenge_test.gd"
 ---

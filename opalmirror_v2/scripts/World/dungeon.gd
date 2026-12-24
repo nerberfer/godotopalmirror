@@ -2341,7 +2341,7 @@ func _ready_practice() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
-	_bake_round(RuinArena.R)
+	_bake_round(RuinArena.FACE - 0.6)
 	if not Game.get_meta("fog_off", false):
 		var fog := RuinFog.new()
 		add_child(fog)

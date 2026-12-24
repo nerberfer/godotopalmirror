@@ -34,7 +34,7 @@ func _ready() -> void:
 	_daylight()
 	_banners()
 	_library()
-	_armoury()
+	_armoury(RuinHub.round_at(240.0, 1.0), _wall())
 	_pool(RuinHub.round_at(0.0, 13.0))
 	_growing()
 	_lamp(RuinHub.round_at(105.0, 11.8) + Vector3.UP * 3.0, Color(1.0, 0.72, 0.42), 1.6, 7.0)      # (the free wall)
@@ -214,9 +214,8 @@ func _library() -> void:
 
 
 ## Old arms leaning in a rack, across from the mirror. Not yours: nothing here can be taken.
-func _armoury() -> void:
-	var o := RuinHub.round_at(240.0, 1.0)
-	var on := Transform3D(Basis(Vector3.UP.cross(-o).normalized(), Vector3.UP, -o), o * (_wall() - 0.5))
+func _armoury(o: Vector3, wall: float) -> void:
+	var on := Transform3D(Basis(Vector3.UP.cross(-o).normalized(), Vector3.UP, -o), o * (wall - 0.5))
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# narrow enough to clear the pillars either side, the top bar under the shortest heads (Drayton, Dec 24 2026)

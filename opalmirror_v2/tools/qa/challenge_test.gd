@@ -2,6 +2,7 @@ extends SceneTree
 ## The practice challenges (scripts/World/challenge.gd), each taken by a bot that swings on the beat and moves on it.
 ##   goal and gold:  every one can be passed and won in gold, and the save keeps the best medal
 ##   plain pass:     a miss, a hit taken or too long loses gold, not the medal
+##   the coach: names the input each lesson wants, lit up while it counts; against the Sentry, the way out of each attack
 ##   after:          the menu opens on the next one; trying again is the same one; ordinary fights still work
 ## The dodge and block ones are told of their counters rather than fought (counter_test covers those); the crowd and the exam
 ## have their enemies felled for them.
@@ -12,6 +13,7 @@ var DIR := "user://saves_challenge_test_%d" % OS.get_process_id()
 var _g
 var _fail := false
 var _started := false
+var _lit := {}                   # what the coach said was the moment for, while the bot played
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -59,10 +61,12 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, mi
 	var last := -1
 	var k := 0
 	var swings := 0
+	_lit = {}
 	for t in int(most * 60.0):
 		await physics_frame
 		if not is_instance_valid(ch) or ch.done:
 			break
+		_note_cue(ch)
 		p.global_position = Vector3(foe.global_position.x, p.global_position.y, foe.global_position.z + stand)
 		p.velocity = Vector3(0, p.velocity.y, 0)
 		p.stamina = 3.0
@@ -97,6 +101,16 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, mi
 	return ch
 
 
+func _note_cue(ch) -> void:
+	var c: Array = ch._coach()
+	if c[1]:
+		_lit[ch.say(c[0])] = true
+
+
+func _said(word: String) -> bool:
+	return _lit.keys().any(func(l: String): return word in l)
+
+
 func _run() -> void:
 	await _ticks(3)
 	SaveSlots.dir = DIR
@@ -107,15 +121,18 @@ func _run() -> void:
 	_g.go_practice()
 	await _ticks(12)
 	var hud = get_first_node_in_group("HUD")
-	var s = hud._practice_screen
-	hud.show_practice()
-	s.turn_to(1)
-	_check("the menu lists them all, the first picked", s.lessons.size() == 12 and s.lesson == "beat" and s.fight_btn.text == "Start")
+	var s = hud._lesson_screen
+	_place().lessons.used.emit()
+	_check("the lessons' station lists them all, the first picked", s.visible and not hud._practice_screen.visible and s.lessons.size() == 12 and s.lesson == "beat")
+	var whole := true
+	for c: Dictionary in load("res://scripts/World/challenge.gd").LIST:
+		s.take(c.id)
+		whole = whole and not "{" in s._why.text + s._steps[0].text + s._steps[1].text + s._steps[2].text
+	_check("every key is named", whole)
 	s.take("hook")
 	_check("a class's own is taken as that class", s.cls == "grappler" and s.head == load("res://scripts/Items/item_db.gd").CLASSES.grappler.kit.head and s.cls_btn.disabled)
-	s.turn_to(0)
-	_check("back to the fights", s.lesson == "" and s.foe == "dummy" and s.fight_btn.text == "Fight" and not s.cls_btn.disabled)
 	s.close()
+	_check("and closes", not paused)
 
 	# [challenge, what it does on a finisher, on every beat]
 	var part := OS.get_environment("CHALLENGE_PART")
@@ -125,10 +142,13 @@ func _run() -> void:
 		var ch = await _play(c[0], c[1], c[2])
 		_check("%s: gold" % c[0], is_instance_valid(ch) and ch.done and ch.medal == 2 and _g.progress.challenges.get(c[0]) == 2,
 				"%d of %d in %.0f s, %s" % [ch.count, ch.def.n, ch.time, _g.equipped.head.type])
+		var want: Array = {"beat": ["ring meets"], "finish": ["ring meets"], "encore": ["Pink ring", "ring runs out"], "moves": ["dash", "jump", "slide", "ring runs out"],
+				"circle": ["Pink ring"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
+		_check("%s: the coach says when" % c[0], want.all(_said), str(_lit.keys()))
 		if c[0] == "beat":
 			await _ticks(200)
 			hud = get_first_node_in_group("HUD")
-			_check("then the menu, on the next one", hud._practice_screen.visible and hud._practice_screen.lesson == "finish" and paused)
+			_check("then the menu, on the next one", hud._lesson_screen.visible and hud._lesson_screen.lesson == "finish" and paused)
 			paused = false
 	if part in ["", "3"]:
 		await _rest(part == "")
@@ -150,6 +170,19 @@ func _rest(all: bool) -> void:
 	_g.restart_run()
 	await _ticks(12)
 	_check("trying again is the same one", _place().challenge != null and _place().challenge.def.id == "beat" and _place().challenge.count == 0)
+	_g.practice_challenge("dodge")
+	await _ticks(12)
+	var pl = get_first_node_in_group("Player")
+	_lit = {}
+	for i in 60 * 40:
+		await physics_frame
+		pl.health_component.health = pl.health_component.MaxHealth
+		_note_cue(_place().challenge)
+		if _said("Jump") and _said("Slide") and _said("Dash"):
+			break
+		if i % 60 == 0:
+			pl.global_position = _place().foes[0].global_position + Vector3(0, 0.1, [2.5, 6.0][(i / 480) % 2])
+	_check("the coach names the way out of each attack", _said("Jump") and _said("Slide") and _said("Dash"), str(_lit.keys()))
 	for id: String in ["dodge", "block"]:
 		_g.practice_challenge(id)
 		await _ticks(12)

@@ -123,7 +123,20 @@ func _run() -> void:
 
 	await _stand(RuinHub.MIRROR + Vector3(0, 0, 1.5), RuinHub.MIRROR)
 	await _interact()
+	var first = _hub.hud._practice_ask
+	_check("before any practice or run it asks if you are sure", first.visible and paused and not _hub.hud._class_screen.visible)
+	first.closed.emit()
+	first.visible = false
+	_check("backing out", not paused)
+	await _ticks(2)
+	_hub.hud.show_classes()
+	first.anyway_btn.pressed.emit()
 	var ask = _hub.hud._class_screen
+	_check("and lets you", ask.visible and not first.visible and paused)
+	_g.progress.practiced = true
+	ask.close()
+	await _ticks(2)
+	_hub.hud.show_classes()
 	_check("the mirror asks for your class", ask.visible and paused and ask.cards.size() == 3)
 	ask.pick("grappler")
 	ask.close()

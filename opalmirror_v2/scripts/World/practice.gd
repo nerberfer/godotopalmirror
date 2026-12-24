@@ -1,8 +1,8 @@
 class_name Practice
 extends Node3D
 ## Combat practice (Drayton, Dec 24 2026: the dummy "should be interactable and take the player to a combat practice area. the area can
-## have a menu that allows you to fight any enemy you've killed before"). A round arena (RuinArena) with a stone tablet that opens
-## the menu (practice_screen.gd) and a mirror back to the hub. The floor 6 bosses are fought on their own
+## have a menu that allows you to fight any enemy you've killed before"). A pit (RuinArena) with two stations, the lessons
+## (lesson_screen.gd, Challenge) and the enemies (practice_screen.gd), and a mirror back to the hub. The floor 6 bosses are fought on their own
 ## island, where a mirror back here comes up once they are down. Each fight starts the scene over (Game.practice_fight), so
 ## nothing is left of the last one. It is a kind of sandbox: no records, loot or kills are kept.
 
@@ -14,12 +14,25 @@ const APART := 2.6               # m between enemies that start side by side
 const LASTING := 1.0e6
 const MANY := 5                  # at most this many of an ordinary enemy at once
 
+## Each ordinary enemy's model and the pose it stands in, for the figure on the enemies' plinth.
+const MODELS := {
+	"scarab": ["res://assets/models/enemies/sand_scarab.glb", "fly"],
+	"sentry": ["res://assets/models/enemies/sand_sentry.glb", "idle"],
+	"burrower": ["res://assets/models/enemies/dune_burrower.glb", "idle"],
+	"toad": ["res://assets/models/enemies/toad_leaper.glb", "idle"],
+	"lasher": ["res://assets/models/enemies/vine_lasher.glb", "idle"],
+	"puffer": ["res://assets/models/enemies/spore_puffer.glb", "float"],
+	"wisp": ["res://assets/models/enemies/crystal_wisp.glb", "float"],
+	"geodeback": ["res://assets/models/enemies/geodeback.glb", "idle"],
+	"opalbuster": ["res://assets/models/enemies/opalbuster.glb", "idle"],
+}
 const DUMMY := "dummy"           # to hit, always there to pick
 
 var hud
 var dungeon
 var foes: Array[Enemy] = []
-var board: HubStation
+var board: HubStation             # the enemies
+var lessons: HubStation
 var time := -1.0                 # s this fight has lasted, below 0 while there is none
 var won := false
 var _hurt := false
@@ -85,22 +98,81 @@ func _ready() -> void:
 	add_to_group("Practice")
 
 
-## The arena's own things (not on the island).
+## The arena's own things (not on the island): the lessons on the left, the enemies on the right, the way back between them
+## (Drayton, Dec 24 2026: "the challenges should be in a separate station from the enemy menu").
 func furnish(builder: RuinBuilder) -> void:
-	board = HubStation.new()
-	board.title = "Combat Practice"
-	board.prompt = "Choose a fight"
-	board.tag_y = 2.6
-	board.reach = 2.2
-	board.ahead = 0.9
-	add_child(board)
-	board.position = RuinArena.BOARD
+	var decor := ArenaDecor.new()
+	decor.builder = builder
+	add_child(decor)
+	lessons = _stand_here(RuinArena.lessons(), "Combat Lessons", "Learn to fight", builder)
+	lessons.used.connect(func(): hud.show_lessons())
+	lessons.add_child(ReticleSign.new())
+	board = _stand_here(RuinArena.enemies(), "Enemies", "Choose a fight", builder)
 	board.used.connect(func(): hud.show_practice())
-	board.add_child(_tablet(builder))
-	_lamp(RuinArena.BOARD + Vector3(0, 3.0, 1.8), WARM, 1.8, 6.0)
+	_statue(board)
 	_way_out(RuinArena.MIRROR, "Return to the hub", Game.go_hub)
-	_lamp(RuinArena.MIRROR * 0.86 + Vector3.UP * 3.2, ICE, 1.5, 7.0)
-	_lamp(Vector3.UP * 7.0, Color(0.72, 0.82, 0.95), 1.6, 16.0)
+	_lamp(RuinArena.MIRROR * 0.84 + Vector3.UP * 3.2, ICE, 1.5, 7.0)
+	_lamp(Vector3.UP * 8.0, Color(1.0, 0.8, 0.58), 1.7, 17.0)
+	for k in 6:                                        # firelight up in the gallery
+		_lamp(RuinHub.round_at(30.0 + k * 60.0, 17.4) + Vector3.UP * 6.4, WARM, 1.6, 7.5)
+
+
+## A plinth on its low step, facing in.
+func _stand_here(at: Vector3, title: String, prompt: String, builder: RuinBuilder) -> HubStation:
+	var st := HubStation.new()
+	st.title = title
+	st.prompt = prompt
+	st.tag_y = 3.3
+	st.reach = 2.3
+	st.ahead = 0.9
+	add_child(st)
+	st.position = at + Vector3.UP * 0.15
+	st.rotation.y = RuinHub.inward(at)
+	st.tag.show_within = 30.0
+	st.tag.full_size_at = 8.0
+	var stone := SurfaceTool.new()
+	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part in [[Vector3(1.5, 0.22, 1.5), 0.11], [Vector3(1.05, 0.62, 1.05), 0.53], [Vector3(1.32, 0.18, 1.32), 0.93]]:
+		RuinBlocks.block(stone, Transform3D(Basis(), Vector3.UP * float(part[1])), part[0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = stone.commit()
+	mi.material_override = builder._mat("block", builder.g.spaces[0].wall_tex)
+	st.add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.3, 1.02, 1.3)
+	cs.shape = box
+	cs.position.y = 0.51
+	body.add_child(cs)
+	st.add_child(body)
+	_lamp(at * 0.8 + Vector3.UP * 3.4, WARM, 2.4, 7.0)
+	return st
+
+
+## An enemy this save has met in stone's place: the one you last fought here, else the scarab, still and small on its plinth.
+func _statue(on: Node3D) -> void:
+	var foe := String(Game.get_meta("practice_last", {}).get("foe", ""))
+	if foe in ["", DUMMY] or foe.ends_with("_boss"):
+		foe = "scarab"
+	var n := (load(MODELS[foe][0]) as PackedScene).instantiate() as Node3D
+	on.add_child(n)
+	n.visible = false
+	var ap := n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(MODELS[foe][1]):
+		ap.play(MODELS[foe][1])
+		ap.seek(0.3, true)
+		ap.pause()
+	Outline.apply(n)
+	for i in 2:                                        # (what hangs from its bones follows them a frame later)
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	var box := Hub.posed_box(n, foe == "burrower")
+	var k := minf(1.35 / maxf(box.size.y, 0.1), 1.7 / maxf(box.size.x, 0.1))
+	n.scale = Vector3.ONE * k
+	n.position = Vector3(-box.get_center().x * k, 1.02 - box.position.y * k, -box.get_center().z * k)
+	n.visible = true
 
 
 func _way_out(at: Vector3, says: String, go: Callable) -> Node3D:
@@ -112,34 +184,6 @@ func _way_out(at: Vector3, says: String, go: Callable) -> Node3D:
 	m.stand_awake()
 	m.entered.connect(go)
 	return m
-
-
-## A slab of stone leaning on the plinth, three rows of signs cut into it.
-func _tablet(builder: RuinBuilder) -> Node3D:
-	var n := Node3D.new()
-	n.position = Vector3(0, 1.0, 0)
-	n.rotation.x = -0.22
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	RuinBlocks.block(st, Transform3D(Basis(), Vector3(0, 0.5, 0)), Vector3(1.3, 1.0, 0.16))
-	var slab := MeshInstance3D.new()
-	slab.mesh = st.commit()
-	slab.material_override = builder._mat("block", builder.g.spaces[0].wall_tex)
-	n.add_child(slab)
-	var gold := StandardMaterial3D.new()
-	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gold.albedo_color = Color(0.95, 0.68, 0.3)
-	for row in 3:
-		for k in 6:                                    # (an enemy's sign is small, a boss's larger)
-			var mi := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			q.size = Vector2.ONE * (0.09 if k < 3 else 0.14)
-			mi.mesh = q
-			mi.material_override = gold
-			mi.position = Vector3(-0.46 + k * 0.16 + (0.06 if k > 2 else 0.0), 0.78 - row * 0.27, 0.085)
-			mi.rotation.z = PI * 0.25
-			n.add_child(mi)
-	return n
 
 
 ## Whoever you picked, in front of you.
@@ -193,7 +237,7 @@ func _stand(all: Array) -> void:
 ## To the menu, with the next one picked, unless you are in one already.
 func _challenge_over() -> void:
 	if is_inside_tree() and not hud._menu_open:
-		hud.show_practice(Challenge.next(challenge.def.id))
+		hud.show_lessons(Challenge.next(challenge.def.id))
 
 
 func _process(delta: float) -> void:
