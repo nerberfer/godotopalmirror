@@ -2,9 +2,8 @@ class_name Hub
 extends Node3D
 ## Between runs (Drayton, Dec 24 2026): the round hall a save starts in and every run leads back to. RuinHub builds its stone;
 ## this puts in what you use:
-##   the opal mirror         in the middle: begins a run as the class you hold
-##   three class stands      take up a class: its kit is in your hands at once
-##   the training dummy      with a rack of every weapon to try on it (HubRack)
+##   the opal mirror         in the middle: asks for your class (class_screen.gd), then begins a run
+##   the training dummy      to hit; Interact: on to the practice arena (Practice)
 ##   the cracked mirror      the sandbox
 ##   the book                past runs
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
@@ -15,7 +14,6 @@ extends Node3D
 const PORTAL := preload("res://scenes/world/exit_portal.tscn")
 const DUMMY := preload("res://scenes/enemies/sand_sentry.tscn")
 const WareModel := preload("res://scripts/World/ware_model.gd")
-const ClassCard := preload("res://scripts/UI/class_card.gd")
 const ARRIVE := RuinHub.ARRIVE
 const MODELS := "res://assets/models/enemies/"
 ## [boss, its model, the pose it stands in, how tall its figure is], in the order you meet them.
@@ -33,34 +31,25 @@ const GOLD := Color(1.0, 0.82, 0.4)
 var hud
 var entities: Node3D
 var builder: RuinBuilder
-var stands := {}                 # class -> its HubStation
 var figures := {}                # boss -> its HubStation
 var mirror: Node3D
 var sandbox_mirror: Node3D
 var book: HubStation
 var dummy: Enemy
-var rack: HubRack
 var time := -1.0                 # seconds on the course, below 0 while you aren't
 var _last_s := 0.0
 var _stones: Array[CrumbleBlock] = []
 var swings: Array[HubSwing] = []
 var glides: Array[HubGlide] = []
 var slams: Array[HubSlam] = []
-var _card: ClassCard
-var _wares := {}                 # class -> what floats over its stand
 var _course_tag: ReadableLabel
-var _t := 0.0
 var _sizes := {}                 # boss -> its [height, width] in the game, m; every figure waits for all nine
 signal _all_measured
 
 
 func _ready() -> void:
 	add_to_group("Hub")
-	_card = ClassCard.new()
-	hud.add_child(_card)
 	_mirrors()
-	_stands()
-	_rack()
 	_figures()
 	_book()
 	_lines()
@@ -74,29 +63,25 @@ func _ready() -> void:
 
 func _mirrors() -> void:
 	mirror = PORTAL.instantiate()
-	mirror.says = _run_words()
+	mirror.says = "Begin a run"
 	add_child(mirror)
 	mirror.position = RuinHub.MIRROR
 	mirror.stand_awake()
-	mirror.entered.connect(func(): Game.start_run_as(Game.player_class))
+	mirror.entered.connect(func(): hud.show_classes())
 	sandbox_mirror = PORTAL.instantiate()
 	sandbox_mirror.says = "Enter the sandbox"
 	sandbox_mirror.cracked = true
 	add_child(sandbox_mirror)
 	var at := RuinHub.cracked()
-	sandbox_mirror.position = at + Vector3.UP * 0.15
+	sandbox_mirror.position = at + Vector3.UP * RuinHub.STEP
 	sandbox_mirror.rotation.y = RuinHub.inward(at)
 	sandbox_mirror.stand_awake()
 	sandbox_mirror.entered.connect(Game.start_sandbox)
 	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 9.0)
-	_lamp(self, RuinHub.cracked() * 0.88 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
+	_lamp(self, RuinHub.cracked() * 0.86 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
 	_lamp(self, RuinHub.round_at(RuinHub.DOOR, RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course
 	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
 		_name(m[0], Vector3(0, 3.55, 0), m[1], m[2])
-
-
-func _run_words() -> String:
-	return "Begin a run as %s" % ItemDB.CLASSES[Game.player_class].name
 
 
 func _name(on: Node3D, at: Vector3, text: String, color: Color) -> ReadableLabel:
@@ -113,62 +98,14 @@ func _name(on: Node3D, at: Vector3, text: String, color: Color) -> ReadableLabel
 
 # ---------------------------------------------------------------- your class
 
-func _stands() -> void:
-	var i := 0
-	for id: String in ItemDB.CLASSES:
-		var c: Dictionary = ItemDB.CLASSES[id]
-		var st := _station(RuinHub.stand(i), String(c.name), "Take up the %s" % c.name, RuinHub.STAND_H + 1.75, 0.78, 0.9)      # (never in reach of two)
-		st.rotation.y = RuinHub.greeting(st.position)
-		st.used.connect(take.bind(id))
-		st.near.connect(func(on: bool): _card.show_class(id if on else ""))
-		stands[id] = st
-		var ware := Node3D.new()
-		var kit: Dictionary = c.kit
-		var weapon := WareModel.weapon(kit.head, kit.haft)
-		weapon.position = Vector3(0.12, 0.0, -0.06)
-		weapon.rotation.z = -0.35
-		ware.add_child(weapon)
-		var off := WareModel.loose("face", kit.face) if kit.has("face") else (WareModel.loose("staff", kit.staff) if kit.has("staff") else WareModel.loose("hook", kit.hook))
-		off.scale = Vector3.ONE * (1.7 if kit.has("staff") else 1.25)
-		off.position = Vector3(-0.16, 0.0, 0.1)
-		ware.add_child(off)
-		ware.position.y = RuinHub.STAND_H + 0.85
-		st.add_child(ware)
-		_wares[id] = ware
-		_lamp(st, Vector3(0, RuinHub.STAND_H + 1.5, 1.0), WARM, 0.9, 3.6)
-		i += 1
-	_show_class()
-
-
-## You take up a class: its kit is in your hands from now on.
+## You take up a class at the mirror (class_screen.gd): its kit is in your hands from now on.
 func take(id: String) -> void:
 	if id == Game.player_class:
 		return
-	var old: Node3D = _wares[Game.player_class]
 	Game.pick_class(id)
 	time = -1.0
 	Sfx.play("equip")
-	FX.burst(self, stands[id].global_position + Vector3.UP * (RuinHub.STAND_H + 0.8), GOLD, 22, 2.6)
-	old.scale = Vector3.ONE * 0.01
-	_show_class()
-	rack.show_taken()
-
-
-## The class you hold has left its stand; the others wait on theirs.
-func _show_class() -> void:
-	for id: String in stands:
-		var mine := id == Game.player_class
-		var ware: Node3D = _wares[id]
-		ware.visible = not mine
-		if not mine:
-			create_tween().tween_property(ware, "scale", Vector3.ONE * 1.5, 0.25)
-		var st: HubStation = stands[id]
-		st.prompt = "" if mine else "Take up the %s" % ItemDB.CLASSES[id].name
-		st.title = String(ItemDB.CLASSES[id].name) + ("  (yours)" if mine else "")
-		st.refresh()
-	mirror.says = _run_words()
-	if _course_tag:
-		_say_best()
+	_say_best()
 
 
 # ---------------------------------------------------------------- what this save has done
@@ -278,10 +215,12 @@ func _fit(n: Node3D, f: Array, mound: Node3D = null, ghost := false) -> void:
 	n.visible = false
 	if f[0] == "hydra_boss":
 		await _raise_necks(n)
-	await get_tree().process_frame                      # (what hangs from its bones follows them a frame later)
-	await get_tree().process_frame
+	for i in 2:                                         # (what hangs from its bones follows them a frame later)
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
 	var sunk: bool = f[0] == "burrower_boss"           # (what is under its floor doesn't count)
-	var box := _posed_box(n, sunk)
+	var box := posed_box(n, sunk)
 	var deep := minf(box.size.z, maxf(box.size.x, box.size.y) * 1.2)
 	var life := _model_scale(f[0])
 	_sizes[f[0]] = [box.size.y * life, maxf(box.size.x, deep) * life]
@@ -327,6 +266,8 @@ func _raise_necks(n: Node3D) -> void:
 			kept.append(sk.get_bone_global_pose(b)))
 	sk.add_child(necks)
 	for i in 4:
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 	necks.free()
 	(n.find_child("AnimationPlayer", true, false) as AnimationPlayer).active = false
@@ -338,7 +279,7 @@ func _raise_necks(n: Node3D) -> void:
 
 
 ## How much room a model takes in the pose it stands in, from some of its points (a skinned mesh's own box is its rest pose's).
-func _posed_box(n: Node3D, sunk := false) -> AABB:
+static func posed_box(n: Node3D, sunk := false) -> AABB:
 	var xs: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if not mi.visible or mi.mesh == null:
@@ -436,18 +377,14 @@ func _book_model() -> Node3D:
 func wake_dummy() -> void:
 	dummy = DUMMY.instantiate()
 	entities.add_child(dummy)
-	dummy.global_position = RuinHub.DUMMY              # (a Sentry is rooted: no blow or hook moves it)
+	dummy.global_position = RuinHub.dummy() + Vector3.UP * (RuinHub.STEP + 0.05)              # (a Sentry is rooted: no blow or hook moves it)
+	dummy.rotation.y = RuinHub.inward(RuinHub.dummy())
 	dummy.make_dummy()
-	_lamp(self, RuinHub.DUMMY + Vector3(-0.8, 4.4, 3.0), WARM, 2.0, 8.0)
-
-
-func _rack() -> void:
-	rack = HubRack.new()
-	rack.wood = builder._mat("wood", "wood")
-	add_child(rack)
-	rack.position = RuinHub.RACK
-	rack.rotation.y = RuinHub.inward(RuinHub.RACK)
-	_lamp(rack, Vector3(0, 2.5, 1.7), WARM, 1.2, 4.5)
+	var way := _station(RuinHub.dummy(), "Combat Practice", "Enter combat practice", 3.3, 2.3, 0.0)
+	way.used.connect(Game.go_practice)
+	way.tag.show_within = 24.0
+	way.tag.full_size_at = 7.0
+	_lamp(self, RuinHub.dummy() * 0.72 + Vector3.UP * 3.4, WARM, 2.6, 8.0)
 
 
 ## The lines the clock runs between, a cold one and a gold one, and the name by the way in.
@@ -602,11 +539,3 @@ func _lamp(on: Node3D, at: Vector3, c: Color, e: float, r: float) -> void:
 	l.omni_range = r
 	on.add_child(l)
 	l.position = at
-
-
-func _process(delta: float) -> void:
-	_t += delta
-	for id: String in _wares:
-		var ware: Node3D = _wares[id]
-		ware.rotation.y = sin(_t * 0.7 + ware.get_index()) * 0.5
-		ware.position.y = RuinHub.STAND_H + 0.85 + sin(_t * 1.3) * 0.03

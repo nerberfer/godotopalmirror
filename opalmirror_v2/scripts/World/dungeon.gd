@@ -107,6 +107,9 @@ func _ready() -> void:
 	if Game.hub:
 		_ready_hub()
 		return
+	if not Game.practice.is_empty() and not Game.island:
+		_ready_practice()
+		return
 	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
 		if Game.island:
 			_ready_island()
@@ -1416,6 +1419,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 	_enemies_alive -= 1
 	if Game.sandbox:
 		return
+	Game.enemy_killed(kind_of(e))
 	if _boss != "" and e == _boss_enemy:
 		if island:
 			island.warn(0.0)
@@ -1424,6 +1428,14 @@ func _on_enemy_killed(e: Enemy) -> void:
 	_show_left()
 	if _enemies_alive <= 0 and not _cleared:
 		_full_clear(e)      # the mirror appears only once the whole floor is cleared
+
+
+## Its key in ENEMY_SCENES, "" for a boss or anything else.
+func kind_of(e: Enemy) -> String:
+	for k: String in ENEMY_SCENES:
+		if ENEMY_SCENES[k].resource_path == e.scene_file_path:
+			return k
+	return ""
 
 
 ## The floor bar's count. While the boss's pit is sealed the boss isn't in it.
@@ -2289,6 +2301,71 @@ func _ready_hub() -> void:
 	hud.setup_ruin_minimap(ruin, null, true)
 
 
+## The practice arena (Drayton, Dec 24 2026), and the fight you picked there.
+func _ready_practice() -> void:
+	theme = LevelTheme.THEMES[0]
+	Game.floor_theme = 0
+	Sfx.play_ambience(String(theme.get("id", "")))
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	if we:
+		we.environment.ambient_light_energy *= 1.8
+		we.environment.fog_density *= 0.45
+	ruin = RuinArena.graph()
+	var roof := Node3D.new()
+	add_child(roof)
+	var b := RuinBuilder.new()
+	ruin_builder = b
+	b.g = ruin
+	b.solid = nav_region
+	b.roof = roof
+	b.props = entities
+	b.theme = theme
+	b.ruin_base = 1
+	b.build()
+	var fight: bool = Game.practice.foe != ""
+	player.global_position = RuinArena.START if fight else RuinArena.ARRIVE
+	player.safe_min_y = -0.5
+	_hook_player()
+	hud.set_sandbox()
+	var place := _practice()
+	place.furnish(b)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	b.place_torches(get_world_3d().direct_space_state)
+	_bake_round(RuinArena.R)
+	if not Game.get_meta("fog_off", false):
+		var fog := RuinFog.new()
+		add_child(fog)
+		fog.setup(b, ruin, player)
+	hud.setup_ruin_minimap(ruin, null, true)
+	if fight:
+		place.begin()
+
+
+func _practice() -> Practice:
+	var place := Practice.new()
+	place.hud = hud
+	place.dungeon = self
+	add_child(place)
+	return place
+
+
+## The one round floor of a place without rooms, for its enemies to walk on.
+func _bake_round(r: float) -> void:
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	nm.agent_radius = 0.5
+	nm.agent_height = 2.0
+	nm.agent_max_climb = 0.25
+	nm.filter_baking_aabb = AABB(Vector3(-r, -1, -r), Vector3(r * 2.0, 4, r * 2.0))
+	nav_region.navigation_mesh = nm
+	nav_region.bake_navigation_mesh(false)
+	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
+
+
 # ---------------- beyond the last mirror (BossIsland) ----------------
 
 const ISLAND_START := 13.0       # m from its middle you arrive
@@ -2329,7 +2406,8 @@ func _ready_island() -> void:
 	_hook_player()
 	if Game.sandbox:
 		hud.set_sandbox()
-		_fps_readout()
+		if Game.practice.is_empty():
+			_fps_readout()
 	else:
 		hud.set_island()
 		hud.show_message("BEYOND THE MIRROR")
@@ -2348,6 +2426,9 @@ func _ready_island() -> void:
 	_void_catch(-BossIsland.DEEP, -r, r)
 	player.safe_min_y = -0.5
 	hud.setup_ruin_minimap(ruin, null, true)
+	if not Game.practice.is_empty():
+		_practice().begin()
+		return
 	if Game.sandbox:
 		if Game.has_meta("sandbox_pit_boss"):
 			var want := String(Game.get_meta("sandbox_pit_boss"))

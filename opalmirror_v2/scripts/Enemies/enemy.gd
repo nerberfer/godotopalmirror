@@ -1377,6 +1377,8 @@ func on_death() -> void:
 	tw.tween_callback(queue_free)
 
 func _drop_loot() -> void:
+	if not Game.practice.is_empty():
+		return
 	var level := get_parent()
 	var n := randi_range(shard_drop.x, shard_drop.y)
 	for i in n:

@@ -104,6 +104,10 @@ var _chest_screen: ChestScreen
 const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
 var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+const PracticeScreen := preload("res://scripts/UI/practice_screen.gd")
+const ClassScreen := preload("res://scripts/UI/class_screen.gd")
+var _practice_screen: PracticeScreen
+var _class_screen: ClassScreen    # the hub's mirror
 var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
@@ -194,7 +198,19 @@ func _ready() -> void:
 	_run_log.visibility_changed.connect(func():
 		if Game.hub and not _run_log.visible and _menu_open and not _pause_panel.visible:
 			_close_pause())
-	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
+	if Game.hub:
+		_class_screen = ClassScreen.new()
+		add_child(_class_screen)
+		_class_screen.visibility_changed.connect(func():
+			if not _class_screen.visible and _menu_open:
+				_close_pause())
+	if not Game.practice.is_empty():
+		_practice_screen = PracticeScreen.new()
+		add_child(_practice_screen)
+		_practice_screen.visibility_changed.connect(func():
+			if not _practice_screen.visible and _menu_open and not _pause_panel.visible and not _death_panel.visible:
+				_close_pause())
+	elif Game.sandbox or Game.dev_run:               # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
 		_sandbox_ui.closed.connect(func(): _menu_open = false)
@@ -352,6 +368,24 @@ func set_course(secs: float, best: float) -> void:
 	_floor_bar.course = secs
 	_floor_bar.course_best = best
 	_floor_bar.refresh()
+
+
+## The practice arena's tablet; from the pause and end screens it opens on top of them.
+func show_practice() -> void:
+	_menu_open = true
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_practice_screen.open()
+
+
+## The hub's mirror.
+func show_classes() -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_class_screen.open()
 
 
 ## The hub's book.
@@ -1114,6 +1148,8 @@ func _build_menus() -> void:
 	_death_panel.list.add("Return to the Hub", Game.go_hub)
 	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
+	if not Game.practice.is_empty():
+		_death_panel.list.add("Choose Another Fight", show_practice)
 	_death_panel.list.add("Quit", func(): get_tree().quit())
 
 	_pause_panel = PauseScreen.new()
@@ -1121,7 +1157,13 @@ func _build_menus() -> void:
 	_settings = SettingsPanel.new()
 	add_child(_settings)
 	_pause_panel.list.add("Resume", _close_pause)
-	if not Game.hub:
+	if not Game.practice.is_empty():
+		if Game.practice.foe != "":
+			_pause_panel.list.add("Restart Fight", Game.restart_run)
+		_pause_panel.list.add("Choose a Fight", show_practice)
+		if Game.island:
+			_pause_panel.list.add("Return to the Arena", Game.practice_leave)
+	elif not Game.hub:
 		_pause_panel.list.add("Restart Run", Game.restart_run)
 	var settings_btn := _pause_panel.list.add("Settings", _settings.open)
 	if Game.hub:

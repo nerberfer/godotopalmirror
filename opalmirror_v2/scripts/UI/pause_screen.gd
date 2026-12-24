@@ -69,7 +69,7 @@ func open(back: bool = false) -> void:
 	if back:
 		return
 	var s := int(Game.run_time)
-	_where.text = "Save %d" % Game.slot if Game.hub else "Sandbox" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
+	_where.text = "Save %d" % Game.slot if Game.hub else "Combat practice" if not Game.practice.is_empty() else "Sandbox" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
 			LevelTheme.THEMES[LevelTheme.for_floor(Game.floor_num)].name, s / 60, s % 60]
 	list.start()
 	if _tw:

@@ -77,6 +77,8 @@ func _texts() -> Array:
 		if course < 0.0:
 			return ["", "", "", Art.C_TEXT]
 		return ["Best %s" % Hub.clock(course_best) if course_best > 0.0 else "", Hub.clock(course), "", Art.C_TEXT]
+	if not Game.practice.is_empty():
+		return ["", "Practice", "", Art.C_DIM]
 	if sandbox:
 		return ["F1 test menu", "Sandbox", "Tab inventory", Art.C_DIM]
 	var goal := "%d left" % left

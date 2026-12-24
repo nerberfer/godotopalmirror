@@ -16,11 +16,11 @@ const CLASS_BANNER := {"guardian": [BLOOD, 1], "grappler": [MOSS, 2], "arcanist"
 const FERNS := [["fern_broad_large", 344, 13.9], ["fern_lacy_clump", 352, 14.3], ["fern_lady_clump", 14, 14.0], ["fern_plume_large", 19, 13.6],
 	["fern_sword_clump", 1, 14.5], ["fern_plume_clump", 53, 14.0], ["fern_broad_clump", 74, 14.0], ["fern_lacy_large", 67, 14.2],
 	["fern_lady_clump", 200, 14.0], ["fern_broad_clump", 266, 14.2], ["fern_sword_clump", 94, 14.6], ["fern_lady_sprig", 6, 11.2], ["fern_lady_sprig", 57, 12.0],
-	["fern_plume_large", 112, 14.0], ["fern_broad_large", 127, 14.1], ["fern_lacy_clump", 86, 14.2], ["fern_plume_clump", 236, 14.0], ["fern_sword_clump", 243, 14.3]]
+	["fern_plume_large", 112, 14.0], ["fern_broad_large", 127, 14.1], ["fern_lacy_clump", 86, 14.2]]
 const POTS := [["pot_jar_a", 250, 14.0], ["pot_urn_b", 252.5, 14.3], ["pot_bowl_a", 251, 13.4], ["pot_jar_b", 77, 13.9], ["pot_flask_a", 79.5, 13.6],
 	["pot_urn_a", 270, 14.2], ["pot_jar_b", 273.5, 14.1], ["pot_flask_b", 271.5, 13.6], ["pot_bowl_b", 274.5, 13.4], ["pot_jar_a", 222, 14.0], ["pot_bowl_a", 219.5, 13.7],
 	["pot_urn_b", 45, 14.2], ["pot_flask_a", 47.5, 14.1], ["pot_jar_a", 194, 14.2], ["pot_flask_b", 196.5, 14.0], ["pot_bowl_b", 324, 13.9],
-	["pot_urn_a", 97, 14.1], ["pot_jar_a", 99.5, 13.9], ["pot_flask_b", 98, 13.4], ["pot_urn_b", 238.5, 14.2], ["pot_bowl_a", 239.5, 13.5]]
+	["pot_urn_a", 97, 14.1], ["pot_jar_a", 99.5, 13.9], ["pot_flask_b", 98, 13.4]]
 
 var builder: RuinBuilder
 var _rng := RandomNumberGenerator.new()
@@ -34,6 +34,7 @@ func _ready() -> void:
 	_daylight()
 	_banners()
 	_library()
+	_armoury()
 	_pool(RuinHub.round_at(0.0, 13.0))
 	_growing()
 	_lamp(RuinHub.round_at(105.0, 11.8) + Vector3.UP * 3.0, Color(1.0, 0.72, 0.42), 1.6, 7.0)      # (the free wall)
@@ -154,13 +155,9 @@ func _banners() -> void:
 	for deg: float in [75.0, 210.0, 225.0, 255.0]:
 		var o := RuinHub.round_at(deg, 1.0)
 		_cloth(o * (_wall() - 0.14) + Vector3.UP * 5.4, -o, Vector2(1.5, 3.4), BLOOD, 0)
-	# rugs: where you read, and along the three stands
+	# a rug where you read
 	var b := RuinHub.book().normalized()
 	_cloth(b * 8.2 + Vector3.UP * 0.07, Vector3.UP, Vector2(2.4, 3.4), BLOOD, 0, b)
-	for k in 3:
-		var at := RuinHub.stand(k)
-		var out := (Vector3(Hub.ARRIVE.x, 0, Hub.ARRIVE.z) - at).normalized()
-		_cloth(at + out * 0.75 + Vector3.UP * (0.07 + k * 0.002), Vector3.UP, Vector2(1.5, 1.35), [BLOOD, MOSS, PLUM][k], [1, 2, 3][k], -out)
 
 
 ## How far out the wall stands in the middle of one of its faces.
@@ -214,6 +211,33 @@ func _library() -> void:
 	paint.roughness = 0.95
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mesh(books.commit(), paint, Transform3D())
+
+
+## Old arms leaning in a rack, across from the mirror. Not yours: nothing here can be taken.
+func _armoury() -> void:
+	var o := RuinHub.round_at(240.0, 1.0)
+	var on := Transform3D(Basis(Vector3.UP.cross(-o).normalized(), Vector3.UP, -o), o * (_wall() - 0.5))
+	var wood := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sd: float in [-1.0, 1.0]:
+		_plank(wood, on, Vector3(sd * 1.6, 0.85, 0), Vector3(0.14, 1.7, 0.14))
+		_plank(wood, on, Vector3(sd * 1.6, 0.07, 0.25), Vector3(0.18, 0.14, 0.9))
+	for y: float in [0.45, 1.45]:
+		_plank(wood, on, Vector3(0, y, 0), Vector3(3.3, 0.12, 0.12))
+	_plank(wood, on, Vector3(0, 0.08, 0.42), Vector3(3.3, 0.1, 0.3))
+	_mesh(wood.commit(), builder._mat("wood", "wood"), Transform3D())
+	var arms := [["hatchet", "iron"], ["maul", "wood"], ["spear", "long"], ["sickle", "bone"], ["pick", "iron"], ["spear", "wood"]]
+	for k in arms.size():
+		var w := Hub.WareModel.weapon(arms[k][0], arms[k][1])
+		var box := AABB()
+		for mi: MeshInstance3D in w.find_children("*", "MeshInstance3D", true, false):
+			var b: AABB = Hub.WareModel._within(w, mi) * mi.mesh.get_aabb()
+			box = b if box.size == Vector3.ZERO else box.merge(b)
+		var k2 := clampf(1.9 / box.size.y, 1.0, 1.9) if arms[k][0] != "spear" else clampf(2.4 / box.size.y, 1.0, 1.9)
+		add_child(w)
+		w.transform = on * Transform3D(Basis(Vector3.RIGHT, -0.14) * Basis(Vector3.UP, PI * 0.5 + _rng.randf_range(-0.25, 0.25)) * Basis.from_scale(Vector3.ONE * k2),
+				Vector3(-1.3 + k * 0.52, 0.12 + box.size.y * k2 * 0.5, 0.24))
+	_lamp(on * Vector3(0, 2.4, 1.6), Color(1.0, 0.7, 0.4), 1.1, 4.5)
 
 
 func _plank(st: SurfaceTool, on: Transform3D, at: Vector3, size: Vector3) -> void:

@@ -354,6 +354,7 @@ func new_run() -> void:
 	island = false
 	hub = false
 	boss_fight = {}
+	practice = {}
 	floor_hurt = false
 	last_theme = -1
 	xp = 0
@@ -1145,6 +1146,64 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
+# ---------------- combat practice ----------------
+
+## The arena the hub's dummy leads to (Practice). {} anywhere else; "foe" is "" while there is no fight. "roll": what "typical" gear
+## is rolled from, the same until you leave, so a second try is the same fight.
+var practice := {}
+
+func go_practice() -> void:
+	practice_fight("")
+
+
+## `many` of `foe`, as class `cls` with weapon `head` ("" = the ones you have): in starting gear against its floor 1 strength, or
+## (`typical`) in what a run has by its floor against its strength there. A floor 6 boss is fought on its island.
+func practice_fight(foe: String, many: int = 1, typical: bool = false, cls: String = "", head: String = "") -> void:
+	_log_run("left")
+	var roll: int = practice.get("roll", randi() & 0x7fffffff)
+	if head == "":
+		head = practice.get("head", ItemDB.CLASSES[cls if cls != "" else player_class].kit.head)
+	if cls != "":
+		player_class = cls
+	if foe != "":
+		set_meta("practice_last", {"foe": foe, "many": many, "typical": typical})
+	sandbox = true
+	new_run()
+	practice = {"foe": foe, "many": 1 if Practice.lone(foe) else many, "typical": typical, "head": head, "roll": roll}
+	if typical:
+		seed(roll)
+		floor_num = Practice.floor_of(foe)
+		set_block_signals(true)                      # (as in fight_boss)
+		RunBuild.to_boss(foe)
+		var worn: Dictionary = equipped.head
+		if worn.type != head:                        # as good a one, of the kind you want
+			equipped.head = ItemDB.make_item("head", head, worn.rarity, floor_num)
+			recalc()
+		set_block_signals(false)
+		randomize()
+	else:
+		equipped.head.type = head
+		recalc()
+	health = stats.max_health
+	potions = max_potions()
+	island = foe in LevelTheme.ISLAND_BOSSES
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## Back in the arena with nobody to fight.
+func practice_leave() -> void:
+	practice_fight("")
+
+
+## An enemy died in a run: from now on this save can practice against its kind ("killed").
+func enemy_killed(kind: String) -> void:
+	if slot <= 0 or dev_run or sandbox or kind == "" or kind in progress.get("killed", []):
+		return
+	progress.get_or_add("killed", []).append(kind)
+	_save_progress()
+
+
 func to_menu() -> void:
 	_record_best()
 	_log_run("left")
@@ -1193,6 +1252,9 @@ func replay_floor() -> void:
 	get_tree().reload_current_scene()
 
 func restart_run() -> void:
+	if not practice.is_empty():
+		practice_fight(practice.foe, practice.many, practice.typical)
+		return
 	if sandbox and not boss_fight.is_empty():
 		fight_boss(boss_fight.boss, boss_fight.roll)
 		return

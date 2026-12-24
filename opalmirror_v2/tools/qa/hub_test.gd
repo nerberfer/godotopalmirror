@@ -1,13 +1,13 @@
 extends SceneTree
 ## The hub: the round hall and its movement course (scripts/World/hub.gd).
-##   hall:     you arrive on its floor with the dummy, three stands, nine figures; it counts as no run and no floor
-##   classes:  Interact at a stand puts that class's kit in your hands, and the save remembers it
-##   rack:     every weapon can be taken from it, only for the hall; the dummy never moves
+##   hall:     you arrive on its floor with the dummy, which never moves, and nine figures; it counts as no run and no floor
+##   classes:  the mirror asks which, puts that class's kit in your hands, and the save remembers it
 ##   book:     opens the past runs over a paused game, and closing them resumes it
 ##   course:   a bot runs it from the right-hand door all the way round with a class's bare kit: the clock runs from line to
 ##             line, the best is kept per class; a fall costs only time, back to the last safe isle
 ##   round:    the up-and-over jumps in the hall (pier, three hanging platforms)
-##   ways out: the mirror begins a run as your class, leaving it and winning lead back, the cracked mirror is the sandbox
+##   ways out: the mirror begins a run as your class, leaving it and winning lead back, the cracked mirror is the sandbox,
+##             the dummy leads to combat practice (practice_test)
 ## Usage: godot --headless --path . -s tools/qa/hub_test.gd      HUB_CLASS=arcanist: the course with another class
 ##   HUB_DEBUG=1 prints the bot's way.
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
@@ -103,8 +103,8 @@ func _run() -> void:
 	_g.go_hub()
 	await _find()
 	_check("you arrive in the hall", _g.hub and _hub != null and _p.is_on_floor() and absf(_p.global_position.y - FEET) < 0.2 and not _g.run_live, str(_p.global_position))
-	_check("the mirror stands in the middle, the dummy to one side", RuinHub.MIRROR.length() < 0.5 and _hub.dummy.global_position.distance_to(RuinHub.DUMMY) < 0.2 and not _hub.mirror._inside, str(_hub.dummy.global_position))
-	_check("with the dummy, the stands and the figures", _hub.dummy.dummy and _hub.stands.size() == 3 and _hub.figures.size() == 9)
+	_check("the mirror stands in the middle, the dummy to one side", RuinHub.MIRROR.length() < 0.5 and _hub.dummy.global_position.distance_to(RuinHub.dummy() + Vector3.UP * RuinHub.STEP) < 0.2 and not _hub.mirror._inside, str(_hub.dummy.global_position))
+	_check("with the dummy and the figures", _hub.dummy.dummy and _hub.figures.size() == 9)
 
 	_check("a new save's pedestals are empty", _hub.figures.values().all(func(s): return s.find_children("*", "MeshInstance3D", true, false).is_empty() and s.tag.text == ""))
 	_g.boss_met("toad_boss")
@@ -121,21 +121,17 @@ func _run() -> void:
 	_check("a pedestal shows a symbol for each class that beat its boss", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and SaveSlots.read(1).met.has("toad_boss")
 			and [seals.call("scarab_boss"), seals.call("toad_boss"), seals.call("hydra_boss"), seals.call("sentry_boss")] == [-1, 0, 1, 2])
 
-	var st = _hub.stands["grappler"]
-	await _stand(st.global_position + st.global_transform.basis.z * 1.5, st.global_position)
-	_check("its stand says what it does", st.inside and st.tag.text.ends_with("Take up the Grappler") and _hub._card.visible, st.tag.text)
+	await _stand(RuinHub.MIRROR + Vector3(0, 0, 1.5), RuinHub.MIRROR)
 	await _interact()
-	_check("and puts the class in your hands", _g.player_class == "grappler" and _g.equipped.hook != null and _g.equipped.face == null and _g.hub
+	var ask = _hub.hud._class_screen
+	_check("the mirror asks for your class", ask.visible and paused and ask.cards.size() == 3)
+	ask.pick("grappler")
+	ask.close()
+	await _ticks(2)
+	_check("picking one puts its kit in your hands, going back keeps it", not paused and _g.player_class == "grappler" and _g.equipped.hook != null and _g.equipped.face == null and _g.hub
 			and SaveSlots.read(1).get("class") == "grappler" and _p.viewmodel._off != null)
 	_check("full health for it", is_equal_approx(_p.health_component.health, float(_g.stats.max_health)), "%s / %s" % [_p.health_component.health, _g.stats.max_health])
 
-	# the rack: look at a weapon and take it; nothing it does moves the dummy
-	var rack = _hub.rack
-	for head: String in ["maul", "spear", "sickle"]:
-		var arm: Node3D = rack._arms[head]
-		await _stand(rack.to_global(Vector3(arm.position.x, 0, 1.9)), arm.global_position)
-		await _interact()
-		_check("the rack hands you the %s" % head, _g.equipped.head.type == head and not arm.visible and rack._arms.values().filter(func(w): return not w.visible).size() == 1)
 	var stood: Vector3 = _hub.dummy.global_position
 	_hub.dummy.health_component.damage(Attack.new(20.0, _p, 13.0))
 	_hub.dummy.launch(6.0)
@@ -145,9 +141,6 @@ func _run() -> void:
 		await physics_frame
 		moved = maxf(moved, _hub.dummy.global_position.distance_to(stood))
 	_check("no blow, launch or hook moves the dummy", moved < 0.05, "%.2f m" % moved)
-	_hub.take("guardian")
-	_check("another class brings its own weapon", _g.equipped.head.type == "pick" and not rack._arms["pick"].visible and rack._arms["sickle"].visible)
-	_hub.take("grappler")
 
 	await _stand(_hub.book.global_position + _hub.book.global_transform.basis.z * 1.4, _hub.book.global_position)
 	await _interact()
@@ -167,6 +160,7 @@ func _run() -> void:
 
 	await _stand(RuinHub.MIRROR + Vector3(0, 0, 1.5), RuinHub.MIRROR)
 	await _interact()
+	_hub.hud._class_screen.begin_btn.pressed.emit()
 	await _find()
 	_check("the mirror begins a run as your class", _g.run_live and not _g.hub and _g.player_class == cls and _g.floor_num == 1 and _hub == null)
 	_g.island = true
@@ -182,6 +176,12 @@ func _run() -> void:
 	await _interact()
 	await _ticks(30)
 	_check("the cracked mirror is the sandbox", _g.sandbox and not _g.hub)
+	_g.go_hub()
+	await _find()
+	await _stand(RuinHub.dummy() + RuinHub.dummy().normalized() * -2.0, RuinHub.dummy())
+	await _interact()
+	await _ticks(20)
+	_check("the dummy leads to combat practice", not _g.practice.is_empty() and not _g.hub and get_first_node_in_group("Practice") != null)
 	_g.close_slot()
 	for f in DirAccess.get_files_at(DIR + "/save_1"):
 		DirAccess.remove_absolute(DIR + "/save_1/" + f)

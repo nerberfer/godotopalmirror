@@ -57,14 +57,12 @@ const SLAB := {"s": 100.0, "y": 5.02, "long": 7.7, "wide": 4.0, "pitch": 25.0}  
 const PIER := Vector3(-5.3, 2.2, 4.7)
 const HUNG := [Vector3(-7.2, 3.4, -1.4), Vector3(-2.6, 4.3, -6.6), Vector3(4.6, 5.0, -5.4)]
 
-## Where the hall's things stand: the opal mirror in the middle under the light, the class stands on one side of it, the
-## dummy and its weapon rack on the other, the rest round the walls facing in (Hub sets them there).
+## Where the hall's things stand: the opal mirror in the middle under the light, and behind it, as you arrive, the way to
+## practice on its left and the sandbox on its right, as far out to either side. The rest is round the walls, facing in.
 const ARRIVE := Vector3(0, 1.15, 8.4)
 const MIRROR := Vector3(0, 0.4, 0)
-const DUMMY := Vector3(5.4, 0.05, -2.8)      # (clear of the cracked mirror as you arrive)
-const RACK := Vector3(9.0, 0, 2.41)      # against a column of the arcade
+const STEP := 0.15              # the low round step under the dummy and the cracked mirror
 const TROPHY_H := 0.95
-const STAND_H := 0.85
 
 
 ## A place in the hall, `deg` round from the right-hand door by way of the mirror.
@@ -72,21 +70,16 @@ static func round_at(deg: float, r: float) -> Vector3:
 	return Vector3(cos(deg_to_rad(deg)) * r, 0, -sin(deg_to_rad(deg)) * r)
 
 
-static func stand(i: int) -> Vector3:                    # the three class stands, beside the mirror
-	return [Vector3(-3.7, 0, -1.2), Vector3(-5.3, 0, -1.0), Vector3(-6.85, 0, -0.5)][i]
-
-
-## Turned to face where you arrive.
-static func greeting(p: Vector3) -> float:
-	return atan2(ARRIVE.x - p.x, ARRIVE.z - p.z)
-
-
 static func trophy(i: int) -> Vector3:                   # the nine bosses, in the order you meet them
 	return round_at(195.0 - i * 7.1, 13.5)
 
 
 static func cracked() -> Vector3:                        # the sandbox mirror
-	return round_at(30.0, 12.9)
+	return round_at(61.0, 12.2)
+
+
+static func dummy() -> Vector3:                          # the way to the practice arena
+	return round_at(119.0, 9.0)
 
 
 static func book() -> Vector3:
@@ -180,9 +173,8 @@ static func _hall(b: RuinBuilder, s: Dictionary) -> void:
 	_paving(b, c, [Vector2(RING, 1.0)])
 	_drum(b, Vector3(MIRROR.x, 0, MIRROR.z), 2.6, 0.2)       # the mirror's steps
 	_drum(b, Vector3(MIRROR.x, 0.2, MIRROR.z), 1.9, 0.2)
-	_drum(b, cracked(), 1.6, 0.15)
-	for i in 3:
-		plinth(b, stand(i), greeting(stand(i)), Vector2(1.1, 0.9), STAND_H)
+	_drum(b, cracked(), 1.6, STEP)
+	_drum(b, dummy(), 1.6, STEP)
 	for i in 9:
 		plinth(b, trophy(i), inward(trophy(i)), Vector2(1.25, 1.0), TROPHY_H)
 	plinth(b, book(), inward(book()), Vector2(0.7, 0.6), 1.05)
@@ -195,7 +187,7 @@ static func _hall(b: RuinBuilder, s: Dictionary) -> void:
 	for d: Vector3 in [Vector3(262, 15.0, 1.1), Vector3(197, 14.9, 0.9), Vector3(8, 15.0, 1.2), Vector3(72, 14.9, 1.0)]:
 		RuinSandstone._drift(b, round_at(d.x, d.y), d.z, 0.3)
 	# one column came down long ago, by the wall that is kept free
-	b._drum_line(round_at(62.0, 13.2), round_at(152.0, 1.0), 3, 0.12)
+	b._drum_line(round_at(32.0, 13.2), round_at(122.0, 1.0), 3, 0.12)
 
 
 ## How high the dome is `r` m from the middle.
