@@ -4,7 +4,7 @@ extends CanvasLayer
 ## effectively be a player combat tutorial"). LIST holds them in the order they build on each other. Each has one goal, and once met it is
 ## finished for good (Game.challenge_done). With all of them finished you may fight the enemies here (left()). lesson_screen.gd explains it first; while you
 ## take it, a line under the crosshair says what to press next and lights up at the moment it counts (_coach).
-## Practice puts the enemies there and reports a won fight; the combo reports what lands (MeleeCombo.landed, missed, cast).
+## Practice puts the enemies there and reports a won fight; the combo reports what lands (MeleeCombo.landed, cast).
 
 const Art := preload("res://scripts/UI/hud_art.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
@@ -16,12 +16,12 @@ const LIST := [
 	{"id": "beat", "group": "Basics", "name": "Rhythm", "why": "Keep swinging in time and every hit lands harder than the last.",
 		"steps": [["close", "Swing with {attack}. A ring closes in on your crosshair."], ["close", "As the ring meets the circle, {attack} again. Keep going."],
 			["miss", "Red means too early or too late, and your combo starts over."]],
-		"goal": "Land 12 hits on the beat", "n": 12, "foes": ["dummy"], "lesson": true},
+		"goal": "Land 12 hits in time", "n": 12, "foes": ["dummy"], "lesson": true},
 	{"id": "finish", "group": "Basics", "name": "Finisher", "why": "The last swing of your weapon's combo is its finisher, and its hardest hit.",
 		"steps": [["close", "Keep the rhythm: {attack} each time the ring meets the circle."], ["double", "A double ring means your next swing is the finisher."],
 			["close", "Keep the rhythm after it: your swings start over and your combo keeps growing."]],
 		"goal": "Land 3 finishers", "n": 3, "foes": ["dummy"], "lesson": true},
-	{"id": "moves", "group": "Basics", "name": "Movement Strikes", "why": "Dash, jump and slide are your movement abilities. Each turns your next swing into a special strike.",
+	{"id": "moves", "group": "Basics", "name": "Movement Strikes", "why": "Strike out of a movement ability (dash, jump or slide) to close in. It hits lighter, unless it dodged an attack.",
 		"steps": [["close", "Swing first, and watch the ring close."], ["move", "As it meets the circle, don't click: dash ({dash}), jump ({jump}) or slide ({slide})."],
 			["armed", "The ring turns blue and runs down. {attack} before it is gone."]],
 		"goal": "Strike once from a dash, a jump and a slide", "n": 3, "foes": ["dummy"], "lesson": true},
