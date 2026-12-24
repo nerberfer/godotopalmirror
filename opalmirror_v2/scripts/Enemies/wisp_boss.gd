@@ -66,7 +66,6 @@ var _lit := [-1.0, -1.0, -1.0]
 func _ready() -> void:
 	enemy = get_parent() as Enemy
 	enemy.boss_mark_color = MARK
-	enemy.boss_mark_rings = true
 	enemy.hit_with.connect(_on_struck)
 	enemy.finished.connect(func() -> void: _finished = true)
 	enemy.killed.connect(func(_e: Enemy) -> void: _clear())

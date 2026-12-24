@@ -78,8 +78,7 @@ var hide_mult := 1.0
 var boss_marks: Array[float] = []
 var boss_mark_color := Color(1.0, 0.77, 0.32)
 var boss_mark_eyes := false
-var boss_mark_rings := false      # the Unbroken Wisp's three rings, each drawn where it hangs: low, high, upright
-var boss_mark_hot := -1           # the one that flares now
+var boss_mark_hot := -1           # the one that flares now (the Unbroken Wisp: the ring your move would stop)
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
