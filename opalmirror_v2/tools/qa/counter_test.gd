@@ -47,6 +47,25 @@ func _spawn(kind: String) -> void:
 	get_first_node_in_group("Dungeon").sandbox_spawn(kind, [])
 
 
+## Turns the player to where there is room to dash right and for an enemy in front: the sandbox puts you down at a random spot,
+## and with a wall at your shoulder the dash stops against it, still under the Slam (about 1 run in 8 failed on that).
+func _face_open() -> void:
+	var head := _p.get_node("Head") as Node3D
+	var best := -1.0
+	var yaw := head.global_rotation.y
+	for i in 16:
+		var b := Basis(Vector3.UP, TAU * i / 16.0)
+		var room := 0.0
+		while room < 3.0 and not _p.test_move(_p.global_transform.translated(Vector3.UP * 0.05), b.x * (room + 0.25)):
+			room += 0.25
+		if _p.test_move(_p.global_transform.translated(Vector3.UP * 0.05), -b.z * 2.0):
+			room *= 0.5
+		if room > best:
+			best = room
+			yaw = TAU * i / 16.0
+	head.global_rotation.y = yaw
+
+
 ## The enemy spawned last, placed 1.6 m in front of the player.
 func _grab() -> Node:
 	var e = get_first_node_in_group("Enemy")
@@ -122,6 +141,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _f == 90:
 		# dodge: real Slam (wind-up 0.5 s), dash 0.2 s before it lands
+		_face_open()
 		_game.god = false
 		_p.health_component.MaxHealth = 1.0e6
 		_p.health_component.health = 1.0e6
