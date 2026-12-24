@@ -160,6 +160,10 @@ func ring_at(i: int) -> Vector3:
 	return _turn[i].global_position if is_instance_valid(_turn[i]) else enemy.center()
 
 
+func ring_basis(i: int) -> Basis:
+	return _turn[i].global_basis if is_instance_valid(_turn[i]) else Basis.IDENTITY
+
+
 ## A copy of ring i with its shards, to fly on its own (RingShot).
 func ring_copy(i: int) -> Node3D:
 	var look := Node3D.new()

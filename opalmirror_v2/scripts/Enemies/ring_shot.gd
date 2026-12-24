@@ -4,7 +4,8 @@ class_name RingShot
 ##   LOW    lies flat at knee height, a skirt of light down to the floor: jump it
 ##   HIGH   lies flat at head height, light standing on it: slide under it
 ##   GATE   stands upright, filled with a curtain (DashVeil): dash through it
-## Thrown it steers at you a little; `wide` it opens out all round the wisp instead. Either way it reaches you FLIGHT s after it left,
+## Thrown it steers at you a little; `wide` the same ring swells out from its place on the body, all round the wisp (GATE drops flat and
+## opens into a round curtain). Either way it reaches you FLIGHT s after it left,
 ## near or far (it flies as fast as that takes, up to FASTEST), so the time you have to answer is always the same.
 ## Past you it fades, and forms again round the wisp: nothing ever comes back at you from behind.
 
@@ -30,6 +31,10 @@ const FADE := 0.3
 const COL := Color(1.0, 0.55, 0.86)
 const DARK := Color(0.36, 0.08, 0.32)
 const SEGS := 48
+const SPIN := 8.0                 # m/s round, wide
+const TUBE_IN := 0.3
+const TUBE_OUT := 4.5             # wide: how far its tube can draw in and swell out, in the model's own metres
+const REST := 1.85                # wide: it first draws in to its own size on the body (the wind-up spread it out past you), then swells
 const GATE_TALL := 3.4            # above the thrown ring's top, so the curtain's frayed edge is outside it
 
 var kind := Kind.LOW
@@ -39,7 +44,9 @@ var source_name := ""
 var shooter: Node3D
 var floor_y := 0.0
 var from := Vector3.ZERO
-var look: Node3D                  # a copy of the ring, when thrown
+var look: Node3D                  # a copy of the ring
+var body := Basis.IDENTITY        # wide: how it was turned on the body, and how big
+var off := Vector3.ZERO           # wide: how far from the middle the clip had carried it
 var gone := false                 # it is done: the wisp's own ring can form again
 var _dir := Vector3.FORWARD
 var _speed := 6.0
@@ -54,7 +61,11 @@ var _torn_at := 0.0
 var _light_mat: StandardMaterial3D
 var _sheet: MeshInstance3D
 var _veil: ShaderMaterial
-var _torus: Array[MeshInstance3D] = []
+var _tube: Array[MeshInstance3D] = []
+var _shards := []                 # [mesh, which way it points out]
+var _spin := 0.0
+var _from_r := 0.35
+static var _opened := {}          # a ring's mesh -> the one that can open out
 var _lamp: OmniLight3D
 var _hum: AudioStreamPlayer3D
 
@@ -68,6 +79,11 @@ func _ready() -> void:
 	add_to_group("EnemyShot")
 	if look:
 		add_child(look)
+		if wide:
+			_from_r = MODEL_R[kind] * body.get_scale().x
+			_r = _from_r
+			_spin = body.get_euler().y
+			_take_apart()
 	_light_mat = StandardMaterial3D.new()
 	_light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_light_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -81,9 +97,6 @@ func _ready() -> void:
 	add_child(_sheet)
 	if kind == Kind.GATE:
 		_veil = DashVeil.make(DARK, COL, DashVeil.TALL if wide else GATE_TALL)
-	if wide:
-		for y in ([0.06, DashVeil.TALL] if kind == Kind.GATE else [0.0]):
-			_add_torus(y)
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = COL
 	_lamp.light_energy = 1.2
@@ -99,25 +112,67 @@ func _ready() -> void:
 	_draw_it()
 
 
-func _add_torus(y: float) -> void:
-	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.outer_radius = 0.6
-	t.inner_radius = 0.01
-	t.rings = 64
-	t.ring_segments = 6
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.5, 0.3, 0.75)
-	m.emission_enabled = true
-	m.emission = COL
-	m.emission_energy_multiplier = 1.6
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	t.material = m
-	mi.mesh = t
-	mi.position.y = y
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	_torus.append(mi)
+## The ring's meshes, for one that opens out: scaled up, its tube and shards would grow as thick as the wisp. So the tube gets a blend
+## shape that moves it out and keeps it as thin (_opening; a blend stops at 0 and 1, so those are its smallest and its widest), and each shard is carried out whole.
+func _take_apart() -> void:
+	for c in look.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null:
+			continue
+		if mi.position.length() > 0.1:
+			_shards.append([mi, mi.position.normalized()])
+			continue
+		for t: MeshInstance3D in [mi] + mi.find_children("*", "MeshInstance3D", true, false):
+			var mats := []
+			for s in t.mesh.get_surface_count():
+				mats.append(t.get_active_material(s))
+			t.mesh = _opening(t.mesh)
+			for s in mats.size():
+				if t.material_override == null:
+					t.set_surface_override_material(s, mats[s])
+			_tube.append(t)
+
+
+static func _opening(mesh: Mesh) -> ArrayMesh:
+	if _opened.has(mesh):
+		return _opened[mesh]
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	out.add_blend_shape("out")
+	for s in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(s)
+		var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var base := at.duplicate()
+		for i in at.size():
+			var way := Vector3(at[i].x, 0.0, at[i].z).normalized()
+			base[i] -= way * TUBE_IN
+			at[i] += way * TUBE_OUT
+		arr[Mesh.ARRAY_VERTEX] = base
+		var shape := []
+		shape.resize(Mesh.ARRAY_MAX)
+		shape[Mesh.ARRAY_VERTEX] = at
+		shape[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+		shape[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [shape])
+	out.custom_aabb = AABB(Vector3(-WIDEST, -1.0, -WIDEST), Vector3(WIDEST * 2.0, 2.0, WIDEST * 2.0))
+	_opened[mesh] = out
+	return out
+
+
+## The ring itself, swelling out from its place on the body: it levels off as it leaves (the upright one drops flat on the floor).
+func _open_look(on: float) -> void:
+	var k := smoothstep(0.0, FORM, _age)
+	var size := lerpf(body.get_scale().x, RADIUS / MODEL_R[Kind.LOW], k) * (lerpf(0.66, 1.0, on) if _fade >= 0.0 else 1.0)
+	var flat := Quaternion(Vector3.UP, _spin)
+	look.transform = Transform3D(Basis(body.get_rotation_quaternion().slerp(flat, k)).scaled(Vector3.ONE * size),
+			off * (1.0 - k) + Vector3.UP * (0.07 * k if kind == Kind.GATE else 0.0))
+	var r := _r / size
+	for t in _tube:
+		t.transparency = 1.0 - on if _fade >= 0.0 else 0.0
+		t.set_blend_shape_value(0, (r - MODEL_R[kind] + TUBE_IN) / (TUBE_IN + TUBE_OUT))
+	for s: Array in _shards:
+		(s[0] as MeshInstance3D).transparency = 1.0 - on if _fade >= 0.0 else 0.0
+		(s[0] as Node3D).position = (s[1] as Vector3) * r
 
 
 func _you() -> Player:
@@ -153,6 +208,9 @@ func _physics_process(delta: float) -> void:
 			gone = true
 			queue_free()
 			return
+	elif wide and _age < FORM:
+		_speed = 0.0
+		_r = lerpf(_from_r, MODEL_R[kind] * REST, smoothstep(0.0, FORM, _age))
 	elif not _past and p != null and p.alive:
 		var gap := _gap(p)
 		var left := FLIGHT - _age
@@ -255,7 +313,8 @@ func eta(p: Node3D) -> float:
 	return (sqrt(_speed * _speed + 2.0 * CATCH_UP * gap) - _speed) / CATCH_UP
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_spin += delta * SPIN / maxf(_r, 1.0)
 	_draw_it()
 
 
@@ -263,17 +322,14 @@ func _draw_it() -> void:
 	var on := smoothstep(0.0, FORM, _age) * (1.0 - clampf(_fade / FADE, 0.0, 1.0) if _fade >= 0.0 else 1.0)
 	_lamp.light_energy = 1.2 * on
 	_hum.volume_db = linear_to_db(maxf(on, 0.01)) - 5.0
-	if look:
+	if look and wide:
+		_open_look(on)
+	elif look:
 		var r: float = lerpf(MODEL_R[kind] * 1.8, RADIUS, smoothstep(0.0, FORM, _age)) / MODEL_R[kind]
 		var b := Basis(Vector3.UP, _age * 9.0)
 		if kind == Kind.GATE:
 			b = Basis(_dir.cross(Vector3.UP), _dir, Vector3.UP).orthonormalized() * Basis(Vector3.UP, _age * 7.0)
 		look.transform = Transform3D(b.scaled(Vector3.ONE * maxf(r * (on if _fade >= 0.0 else 1.0), 0.01)), Vector3.ZERO)
-	for t in _torus:
-		var m := t.mesh as TorusMesh
-		m.outer_radius = _r + 0.05                 # (first: the two may never be the same)
-		m.inner_radius = maxf(_r - 0.05, 0.02)
-		(m.material as StandardMaterial3D).albedo_color.a = on
 	var im := _sheet.mesh as ImmediateMesh
 	im.clear_surfaces()
 	_sheet.global_transform = Transform3D(Basis.IDENTITY, global_position)

@@ -1,7 +1,7 @@
 extends AbWisp
 class_name AbWispRing
 ## UNBROKEN WISP - one of its rings (WispBoss.LOW, HIGH, GATE), wound up and sent at you (RingShot): thrown when you are away from it,
-## burst out all round it when you are close. The next ring of the chain begins to wind up as this one leaves. The body says which it
+## swelling out all round it when you are close. The next ring of the chain begins to wind up as this one leaves. The body says which it
 ## is before the ring does: it crouches over the low one, stretches up under the high one, draws back behind the upright one.
 ## Clips `low`, `high`, `gate` (wisp_boss_rig.py: the ring leaves at RELEASE 1.2 s, played to the wind-up).
 
@@ -56,8 +56,9 @@ func _send() -> void:
 	if shot.wide:                                # (round the wisp itself, not where the clip has carried the ring)
 		shot.from.x = enemy.global_position.x
 		shot.from.z = enemy.global_position.z
-	else:
-		shot.look = b.ring_copy(ring)
+		shot.off = b.ring_at(ring) - shot.from
+		shot.body = b.ring_basis(ring)
+	shot.look = b.ring_copy(ring)
 	enemy.get_parent().add_child(shot)
 	b.send(ring, shot)
 
