@@ -1,5 +1,5 @@
 extends SceneTree
-## The workbench (Drayton, Dec 23 2026: a status from a weaker item goes on a better one).
+## The workbench (Drayton, Dec 23 2026; since Dec 24 any item of a kind gives to any other, whichever is stronger).
 ## Usage: godot --headless --path . -s tools/qa/workbench_test.gd
 ##   every move between two items keeps the rules (kind, strength, rarity limits, no bonus twice, one added gem effect)
 ##   one bench on every floor from the third, in the exit room or by it, never in a boss's pit, and you can walk to it from a doorway
@@ -69,7 +69,7 @@ func _rules() -> void:
 						wrong["twice"] = id
 					if int(x.rarity) < int(DB.AFFIX_RARE.get(id, {}).get("min_rarity", 0)):
 						wrong["too rare"] = id
-				if DB.item_power(b) <= DB.item_power(a) or x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != maxi(b.affixes.size(), 1):
+				if x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != maxi(b.affixes.size(), 1):
 					wrong["item"] = [a, b]
 				if DB.gem_types(x).size() > 2 or (kind == "gem" and m == DB.GEM_LINE and not a.type in DB.gem_types(x)):
 					wrong["gem"] = [a, b]

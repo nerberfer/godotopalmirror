@@ -1227,7 +1227,8 @@ static func transfer_affix(old: Dictionary, move: int, target: Dictionary) -> Di
 ## The lines of `target` the status can take the place of; none if it can't go there. A bonus the target already has can only
 ## take its own place, and only if it is stronger. A gem has at most one added effect: a second takes the first one's place.
 static func transfer_lines(old: Dictionary, move: int, target) -> Array:
-	if target == null or is_same(old, target) or target.kind != old.kind or target.get("rusted", false) or item_power(target) <= item_power(old):
+	# (any item may give to any other of its kind, whichever is stronger: Drayton, Dec 24 2026, "at the player's discretion")
+	if target == null or is_same(old, target) or target.kind != old.kind or target.get("rusted", false):
 		return []
 	var a := transfer_affix(old, move, target)
 	if target.kind == "gem" and target.type == gem_of(a.id):

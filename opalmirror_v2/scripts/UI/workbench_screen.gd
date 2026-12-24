@@ -21,7 +21,7 @@ const INFO := Rect2(174, 171, 294, 64)
 const LINE_H := 22.0
 const FX_H := 32.0
 const SUM_H := 14.0
-const HOW := "Pick an item to keep, then a weaker one of the same kind. The weaker one gives it one effect and is used up. This bench works once."
+const HOW := "Pick an item to keep, then another of the same kind. That one gives it one effect and is used up. This bench works once."
 
 var cells: Array[Dictionary] = []     # {button, item}: what you have
 var picks: Array[Dictionary] = []     # {button, old, move}: the effects the item could get
@@ -149,11 +149,9 @@ func _why(it: Dictionary) -> String:
 	var from := Game.owned().filter(func(e): return e[1].kind == it.kind and not is_same(e[1], it) and not ItemDB.transfer_moves(e[1]).is_empty())
 	if from.is_empty():
 		return "No other %s of yours has a status to give." % kind
-	if not from.any(func(e): return ItemDB.item_power(e[1]) < ItemDB.item_power(it)):
-		return "Needs a weaker %s, and yours aren't." % kind
 	if it.kind != "gem" and it.affixes.is_empty():
 		return "Has no bonus to replace."
-	return "Already has what your weaker items give, or is too common to hold it."
+	return "Already has what your other items give, or is too common to hold it."
 
 
 # ---------------- choices ----------------
