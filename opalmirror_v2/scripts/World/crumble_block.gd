@@ -48,6 +48,14 @@ func _physics_process(delta: float) -> void:
 				_set_solid(true)
 
 
+## Whole again at once (the hub's course, when you fall).
+func mend() -> void:
+	if _state != 0:
+		_state = 0
+		body.global_position = _home
+		_set_solid(true)
+
+
 func _set_solid(on: bool) -> void:
 	for c in body.get_children():
 		if c is CollisionShape3D:

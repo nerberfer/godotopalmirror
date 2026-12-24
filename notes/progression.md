@@ -2,7 +2,16 @@
 
 **Shelved, not built.** Drayton, Dec 23 2026: "we should abandon the old unlock doc for now". Don't build from the plan below or from the doc it names. It stays here only for its reasons and for reuse.
 
-**New direction (Drayton, Dec 23 2026: "i really like the idea of a win on a class unlocking hades style modifiers"):** being brainstormed in the project thread "Brainstorm long-term appeal and progression"; nothing is decided beyond that sentence. Don't start on it until Drayton asks.
+**New direction (Drayton, Dec 23 2026: "i really like the idea of a win on a class unlocking hades style modifiers"):** being worked out in the project thread "Brainstorm long-term appeal and progression"; don't build it until Drayton asks ("don't implement this yet though i want to workshop the modifiers"). So far:
+- Each class's first win adds its own set of modifiers, usable by every class (Drayton: "yes different sets").
+- You switch on any mix before a run; each is worth 1 to 3 points and the total is the run's depth. No permanent stats. (Claude's proposal.)
+- The pool, Claude's ideas, Drayton: "i like these". Points in brackets; * = proposed for the first version.
+  - Guardian (enemies): *Proud (1) elites always have two traits; *Vengeful (2) a death makes the rest of its group attack more often for a few seconds; *Undying (2) elites get back up once at half health unless a finisher kills them; Trespassers (2) one group from a later area on each floor.
+  - Grappler (your moves): *No repeats (1) the same strike twice in one loop doesn't raise the multiplier; *Restless (1) the same movement twice in a row costs double stamina; *Fragile (2) getting hit ends your combo; Exacting (1) a Glance adds nothing to the multiplier.
+  - Arcanist (your build): *Veiled (1) one item in every chest is hidden until you take it; *Dim branch (1) you choose one status branch to lose for the run; *Toll (2) after the floor 2 and floor 4 bosses the mirror offers two gear slots at random and you pick one to seal for the rest of the run; Dry flask (1) one less dose.
+  - Toll first took an item you wore. Drayton: "it incentivizes the player to just change to cheap gear before the mirror", then "yes sealing a slot works". The item goes back to your bag; weapon head and shaft are never offered.
+- New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
+- Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
 ## The shelved plan (Dec 21 2026)
 

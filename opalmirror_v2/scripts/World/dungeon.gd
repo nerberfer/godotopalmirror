@@ -2256,17 +2256,19 @@ func _ready_hub() -> void:
 	b.ruin_base = 1
 	b.build()
 	player.global_position = Hub.ARRIVE
-	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z + 19.0)
+	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z - RuinHub.MIRROR.z)
 	player.safe_min_y = -0.5
 	_hook_player()
 	hud.set_hub()
 	var place := Hub.new()
 	place.hud = hud
 	place.entities = entities
+	place.builder = b
 	add_child(place)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
+	place.wake_dummy()                            # (not before: it would land on you, see there)
 	if not Game.get_meta("fog_off", false):
 		var fog := RuinFog.new()
 		add_child(fog)
