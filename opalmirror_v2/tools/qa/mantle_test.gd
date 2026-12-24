@@ -2,7 +2,8 @@ extends SceneTree
 ## The mantle (Player, LedgeClimb), on blocks of its own above the sandbox, played with real input. Exits 1 on a failure.
 ##   up_*      a jump, and jump pressed again at the ledge, put you on top of a block that high, without a wall jump
 ##   tap_*     the same as a quick double tap: the second press comes before the ledge is in reach
-##   hold_*    forward and the first jump held, no second press: you never mantle on your own (nor in fall: walking off)
+##   hold_*    one jump, held: it mantles too, and onto a ledge the jump clears by itself (hold_0.8) it doesn't
+##   let_*     jump let go and not pressed again: you never mantle (nor in fall: walking off); hang: walking off, jump held
 ##   mash_*    the same with jump hammered all the way: never a kick when the ledge will be in reach
 ##   thin_*    the top is a plank 0.25 m deep; plate_*: a plate hanging in the air
 ##   wall_*    too tall: kicking off it, or round and round a pillar, never gets you up
@@ -14,7 +15,7 @@ extends SceneTree
 const O := Vector3(2600, 30, 2600)
 var CASES := [
 	["up_1.4", 1.4], ["up_2.2", 2.2], ["up_3.0", 3.0], ["tap_2.6", 2.6], ["tap_3.0", 3.0],
-	["hold_1.4", 1.4], ["hold_2.6", 2.6], ["fall", 0.0], ["mash_1.4", 1.4], ["mash_2.2", 2.2], ["mash_3.0", 3.0],
+	["hold_1.4", 1.4], ["hold_2.6", 2.6], ["hold_3.0", 3.0], ["hold_0.8", 0.8], ["let_1.4", 1.4], ["let_2.6", 2.6], ["fall", 0.0], ["hang", 0.0], ["mash_1.4", 1.4], ["mash_2.2", 2.2], ["mash_3.0", 3.0],
 	["thin_2.6", 2.6], ["plate_2.6", 2.6], ["wall_3.8", 3.8], ["wall_pillar", 3.8], ["wall_plank", 3.8], ["low_2.0", 2.0], ["catch", 0.0],
 	["slide_2.4", 2.4], ["slide_1.4", 1.4], ["slide_jump", 2.4], ["chimney", 6.0],
 ]
@@ -78,7 +79,7 @@ func _set_up() -> void:
 	_bodies.clear()
 	var n: String = _c[0]
 	var h: float = _c[1]
-	if n != "catch" and n != "fall":
+	if not n in ["catch", "fall", "hang"]:
 		_box(Vector3(0, -0.5, 0), Vector3(40, 1, 40))
 	if n.begins_with("thin") or n == "wall_plank":
 		_box(Vector3(0, h * 0.5, -4.125), Vector3(3, h, 0.25))
@@ -86,7 +87,7 @@ func _set_up() -> void:
 		_box(Vector3(0, h - 0.2, -5.0), Vector3(3, 0.4, 2))
 	elif n == "wall_pillar":
 		_box(Vector3(0, h * 0.5, -4.5), Vector3(1, h, 1))
-	elif n == "catch" or n == "fall":
+	elif n in ["catch", "fall", "hang"]:
 		_box(Vector3(0, -0.5, 3), Vector3(6, 1, 6))
 		_box(Vector3(0, -0.5, -7), Vector3(6, 1, 6))      # 4 m on
 	elif n == "chimney":
@@ -96,7 +97,7 @@ func _set_up() -> void:
 		_box(Vector3(0, h * 0.5, -9), Vector3(10, h, 10))
 	if n.begins_with("low"):
 		_box(Vector3(0, h + 1.8, -9), Vector3(10, 0.6, 10))
-	_p.global_position = O + Vector3(0, 1.05, -0.9 if n == "chimney" else (2.0 if n == "catch" or n == "fall" else -0.5))
+	_p.global_position = O + Vector3(0, 1.05, -0.9 if n == "chimney" else (2.0 if n in ["catch", "fall", "hang"] else -0.5))
 	_p.velocity = Vector3.ZERO
 	_p.stamina = _p._stamina_max()
 	_p.head.rotation.y = 0.0
@@ -141,15 +142,17 @@ func _play() -> void:
 			var to: Vector3 = O + Vector3(0, 0, -4.5) - _p.global_position
 			_p.head.rotation.y = atan2(-to.x, -to.z)
 			_hold("right", _kicks > 0)
-		if n == "catch" or n == "fall":
+		if n in ["catch", "fall", "hang"]:
 			if n == "catch" and _p.global_position.z - O.z < -2.2 and feet < -0.2 and _jumped == 0:
 				Input.action_press("jump")
 				_jumped = 1
+			elif n == "hang" and not _p.is_on_floor() and feet < -0.1:
+				Input.action_press("jump")
 		elif near and (_t % 8 == 0 if (n.begins_with("mash") or n.begins_with("wall")) else (_p.is_on_floor() and _jumped == 0 and feet < 0.2)):
 			Input.action_press("jump")
 			_jumped += 1
 			_first = _t
-		elif _jumped == 1 and _t - _first == hold + 4:         # ... and again, at the ledge
+		elif _jumped == 1 and _t - _first == hold + 4 and not n.begins_with("let"):         # ... and again, at the ledge
 			Input.action_press("jump")
 			_jumped = 2
 	if n.begins_with("slide"):
@@ -170,13 +173,16 @@ func _play() -> void:
 	var top: bool = _p.is_on_floor() and feet > h - 0.1 and _mantled
 	if n.begins_with("mash"):
 		top = _mantled and not going and feet > h - 0.1        # (the next jump goes off at once)
-	if n.begins_with("up") or n.begins_with("tap") or n.begins_with("mash") or n.begins_with("thin") or n.begins_with("plate"):
+	if n.begins_with("up") or n.begins_with("tap") or (n.begins_with("hold") and n != "hold_0.8") or n.begins_with("mash") or n.begins_with("thin") or n.begins_with("plate"):
 		if top or _t > 200:
 			_done(top and _kicks == 0, "up in %.2f s, %d kicks" % [(_t - 20) / 60.0, _kicks])
-	elif n == "catch":
+	elif n == "catch" or n == "hang":
 		if top or feet < -8.0 or _t > 300:
 			_done(top, "feet reached %.1f" % feet)
-	elif n.begins_with("hold") or n == "fall":
+	elif n == "hold_0.8":
+		if _t > 160:
+			_done(not _mantled and feet > h - 0.1, "mantled: %s, feet at %.1f of %.1f m" % [_mantled, feet, h])
+	elif n.begins_with("let") or n == "fall":
 		if _t > 160:
 			_done(not _mantled, "mantled on its own: %s" % _mantled)
 	elif n == "chimney":

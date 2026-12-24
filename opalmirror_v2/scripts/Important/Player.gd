@@ -94,13 +94,15 @@ const WALL_SLIDE_FALL = 3.4    # max fall speed while pushing into a wall
 const WALL_SLIDE_FALL_GRIP = 2.4   # with "Wall runner" (was 1.4: felt sticky)
 const QUICK_DASH_MULT = 1.2
 const DOUBLE_JUMP_VELOCITY = 4.2   # rare "Double jump" enhancement
-## The mantle (LedgeClimb; everyone has it): push at a ledge in the air and press jump, and you haul yourself up. Never
-## on its own (Drayton, Dec 24 2026: "player should have to hit jump to initiate a mantle"). Drayton, Dec 23 2026: the
+## The mantle (LedgeClimb; everyone has it): push at a ledge in the air and press or hold jump, and you haul yourself up.
+## Never without jump (Drayton, Dec 24 2026: "player should have to hit jump to initiate a mantle", then "is there a way for
+## holding jump down to also mantle?"). Drayton, Dec 23 2026: the
 ## best way up something too tall to jump onto was "to jump, wall jump, then barely mantle with no animation". A jump
 ## (1.04 m) and this reach climb 3.1 m, what the jump, the kick and the old 0.9 m reach climbed together.
 const MANTLE_REACH = 2.1       # m above your feet: hands up, just over your eyes
 const MANTLE_TIME := Vector2(0.26, 0.5)   # s: a low lip .. a full reach
 const MANTLE_EARLY := 0.25     # s: a press this long before you get to the ledge still counts, if it did nothing else
+const MANTLE_HOLD_RISE := 2.5  # m/s: with jump held from the ground, the mantle starts once your rise has slowed to this
 const MANTLE_EXIT := 0.8       # x run speed as you come over the lip, if you keep pushing
 ## Hold slide through it and you come over the lip in a slide (Drayton: "exit the mantle with a slide that carries some
 ## momentum into the next movements like in deadlock"): this x run speed, or what you came in with if that is more.
@@ -799,11 +801,13 @@ func _physics_process(delta):
 				melee.movement("jump")
 				skill_fx.on_jump()
 
-	# --- mantle: jump was pressed for this ledge a moment before it came within reach. Never without a press ---
+	# --- mantle: jump is held, or was pressed for this ledge a moment before it came within reach. Never without jump ---
 	_mantle_want = 0.0 if on_floor else maxf(_mantle_want - delta, 0.0)
-	if _mantle_want > 0.0:
+	var held: bool = not on_floor and velocity.y < MANTLE_HOLD_RISE and Input.is_action_pressed("jump")
+	if _mantle_want > 0.0 or held:
 		var ledge := _ledge(dir2)
-		if not ledge.is_empty():
+		# (just held, a ledge this jump clears anyway is jumped onto)
+		if not ledge.is_empty() and (_mantle_want > 0.0 or ledge.rise > _rise_left(velocity.y)):
 			_start_mantle(ledge)
 			_finish_move(delta, false, run_speed)
 			return
