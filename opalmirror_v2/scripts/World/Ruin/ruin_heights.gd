@@ -660,6 +660,14 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 		_hang_rags(b, arches)
 
 
+## A doorway in the wall facing `out`, within `reach` along the room of `u`.
+static func _over_door(s: Dictionary, c: Vector3, ax: Vector3, out: Vector3, u: float, reach: float) -> bool:
+	for d: Dictionary in s.get("doors", []):
+		if Vector3(d.normal).dot(out) > 0.9 and absf((Vector3(d.pos) - c).dot(ax) - u) < reach:
+			return true
+	return false
+
+
 static func _by_inset(s: Dictionary, p: Vector3, r: float) -> bool:
 	return s.get("insets", []).any(func(ins): return (ins[0] as Vector2).distance_to(Vector2(p.x, p.z)) < r)
 
@@ -688,6 +696,8 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 			var u: float = (float(ribs_at[i]) + float(ribs_at[i + 1])) * 0.5
 			var free := outside(b, s, c + ax * u + ac * side * W * 0.5, ac * side)
 			var score := free - absf(u) * 0.12 + rng.randf() * 0.5
+			if _over_door(s, c, ax, ac * side, u, RuinGraph.DOOR_W * 0.5 + 5.7):
+				score -= 6.0                                  # (its daylight would hang in the doorway below)
 			for p: Vector3 in hung:
 				if absf((p - c).dot(ax) - u) < 5.0 and (p - c).dot(ac) * side > 0.0:
 					score -= 6.0                              # (nothing for its chain to hang from)
@@ -707,6 +717,8 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 			for side: float in [-1.0, 1.0]:
 				if absf(u - hu) < 4.5 and side == hs or rng.randf() < 0.5 or outside(b, s, c + ax * u + ac * side * W * 0.5, ac * side) < 3.0:
 					continue
+				if _over_door(s, c, ax, ac * side, u, RuinGraph.DOOR_W * 0.5 + 2.95):
+					continue                                  # (its daylight hung in the doorway below: floor 1 seed 330054495)
 				holes.append([u, 1.35 if side < 0.0 else round_m - 1.35, 0.95, 1.25])
 	var open := not b.sealed()
 	if not open:
@@ -731,6 +743,12 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 				tall = [[-2.6 * z, 0.62 * z, hi - 1.7, hi + 1.0 * z], [0.0, 0.7 * z, hi - 1.7, hi + 2.0 * z], [2.6 * z, 0.62 * z, hi - 1.7, hi + 1.0 * z]]
 			for t in tall:
 				t[2] = maxf(t[2], lo + 0.3)
+			# none over a doorway: its hallway runs out behind the wall, and the window's daylight hung
+			# in it while its roof showed through the window (floor 1 seed 330054495)
+			for d: Dictionary in s.get("doors", []):
+				if Vector3(d.normal).dot(ax * e) > 0.9:
+					var dv := (Vector3(d.pos) - c).dot(ac)
+					tall = tall.filter(func(t: Array) -> bool: return absf(float(t[0]) - dv) > RuinGraph.DOOR_W * 0.5 + float(t[1]) * 1.5 + 0.8)
 		gable(b, c, ax, ac, e, L, W, lo, sec, tall)
 	var out := ac * hs
 	if open:                                               # what fell
