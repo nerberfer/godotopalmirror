@@ -1,10 +1,11 @@
 class_name RuinHub
 extends RefCounted
-## The stone of the hub (Drayton, Dec 24 2026): a round hall, and the movement course in a gallery of its own that bends round
-## most of the way, out by the hall's right-hand door and back in by the left. Always the same: nothing here is rolled.
+## The stone of the hub (Drayton, Dec 24 2026): a round hall, and the movement course in a gallery of its own that runs all the
+## way round it and ends where it began, so you can go round again (Drayton, Dec 23 2026). In by the hall's right-hand door;
+## the left one is a way out, or in, halfway. Always the same: nothing here is rolled.
 ## Hub (scripts/World/hub.gd) puts the things you use in it.
 ##
-## The course's own measure: `s` metres along its middle from the first doorway (0) to the last (END), `off` metres outward.
+## The course's own measure: `s` metres along its middle from the right-hand doorway (0) all the way round (LOOP), the left one at HALF, `off` metres outward.
 
 const R := 15.5                  # the hall
 const SIDES := 24
@@ -14,16 +15,17 @@ const FEET := 3.2                # where its arches spring
 const DRUM := Vector2(6.4, 8.8)
 const DOME := 5.0
 const EYE := 1.7                 # the round hole at the top of it
-const DOORS := [-30.0, 210.0]    # deg round (round_at): out to the course, and back in
+const DOORS := [-30.0, 210.0]    # deg round (round_at): to the course, and halfway round it
 const IN := 24.0                 # the gallery's inner and outer wall
 const OUT := 36.0
 const MID := 30.0
 const HIGH := 8.5                # its walls
-const END := TAU * 2.0 / 3.0 * MID
+const LOOP := TAU * MID
+const HALF := TAU * 2.0 / 3.0 * MID
 const START_LINE := 6.0          # the clock starts and stops as you cross these (s)
-const FINISH_LINE := 119.8
+const FINISH_LINE := LOOP - 3.2                  # just behind it
 const LOW := 1.5                 # the height most of it lies at
-## What you land on: from s, to s, middle's off, half its width, its top. The first and last run from wall to wall.
+## What you land on: from s, to s, middle's off, half its width, its top. The floors (FLOORS) run from wall to wall.
 const ISLES := [
 	[13.4, 15.8, 1.8, 1.2, 0.5],       # three small stones, left and right
 	[20.0, 22.4, -1.8, 1.2, 1.0],
@@ -34,15 +36,21 @@ const ISLES := [
 	[87.9, 91.4, 0.0, 2.4, 1.5],       # (safe)
 	[96.6, 100.2, -1.4, 2.2, 5.0],     # too high to jump or dash: kick off the wall beside the gap
 	[105.4, 107.4, 0.0, 2.2, 1.1],     # (the foot of the slab)
+	[145.4, 147.9, 0.0, 2.2, 1.5],     # (safe)
+	[151.2, 159.6, 0.0, 4.2, 1.5],     # the arms sweep it
 ]
 ## A fall puts you back on the last of these you stood on (its middle's s, off, top), not on the last stone.
-const SAFE := [Vector3(3.0, 0.0, 0.0), Vector3(35.1, 0.0, 1.5), Vector3(67.5, 0.0, 1.5), Vector3(89.6, 0.0, 1.5), Vector3(122.0, 0.0, 0.0)]
-const LAST_FLOOR := 116.4        # where the floor by the way out begins
+const SAFE := [Vector3(3.0, 0.0, 0.0), Vector3(35.1, 0.0, 1.5), Vector3(67.5, 0.0, 1.5), Vector3(89.6, 0.0, 1.5), Vector3(HALF - 3.0, 0.0, 0.0), Vector3(146.6, 0.0, 1.5)]
+const HALFWAY := 4               # (the one by the left-hand door)
+const FLOORS := [[116.4, 129.2], [LOOP - 4.8, LOOP + 8.2]]      # by the two doorways: from s, to s
 ## Stones that shake and drop away under you (Hub makes them): s, off, how long, how wide, top. Five under the low
-## stone, then the landing of the long dash.
+## stone, the landing of the long dash, then three climbing to the last leap, down to where you began.
 const CRUMBLE := [
 	[37.5, 0.0, 1.36, 2.6, 1.5], [38.9, 0.0, 1.36, 2.6, 1.5], [40.3, 0.0, 1.36, 2.6, 1.5], [41.7, 0.0, 1.36, 2.6, 1.5], [43.1, 0.0, 1.36, 2.6, 1.5],
-	[81.3, 0.0, 3.2, 2.4, 1.5]]
+	[81.3, 0.0, 3.2, 2.4, 1.5],
+	[163.5, -0.6, 1.9, 2.4, 2.5], [168.0, 0.6, 1.9, 2.4, 3.5], [172.5, 0.0, 2.2, 2.4, 4.5]]
+const GLIDE := [[133.9, 2.4, 2.6, 0.5], [140.4, 2.4, 2.6, 1.0]]      # stones gliding from side to side (HubGlide): s, how long, how wide, top
+const SWEEP := Vector3(155.4, 0.0, 1.5)                 # arms turning round a pier (HubSweep): s, off, top
 const LINTEL := [38.2, 41.6]     # the low stone over them: slide
 const BEAM := [52.4, 65.6]       # a walk 1.4 m wide between two isles, three stones swinging over it
 const SWING := [55.6, 59.2, 62.8]
@@ -95,10 +103,11 @@ static func graph() -> RuinGraph:
 		hall.poly.append(Vector2.from_angle((k + 0.5) * TAU / SIDES) * R)
 	var course := {"kind": "hub_course", "purpose": "course", "center": Vector3.ZERO, "angle": 0.0, "doors": [], "radius": OUT,
 			"height": HIGH, "poly": PackedVector2Array()}
-	for k in WALLS:                                    # (a wall's middle, not its corner, at each doorway)
-		course.poly.append(_corner(k) * OUT)
-	for k in WALLS:
-		course.poly.append(_corner(WALLS - 1 - k) * IN)
+	# (a wall's middle, not its corner, at each doorway. The ring is cut by a hair's breadth over the abyss, to be one outline)
+	for k in WALLS + 1:
+		course.poly.append(_corner(minf(k, WALLS - 0.004)) * OUT)
+	for k in WALLS + 1:
+		course.poly.append(_corner(minf(WALLS - k, WALLS - 0.004)) * IN)
 	g.spaces = [hall, course]
 	g.cluster = [0, 0]
 	for deg: float in DOORS:
@@ -117,10 +126,10 @@ static func graph() -> RuinGraph:
 	return g
 
 
-const WALLS := 28                # corners along each of the gallery's long walls, 10 deg apart
+const WALLS := 36                # corners along each of the gallery's two walls, 10 deg apart
 
-static func _corner(k: int) -> Vector2:
-	return Vector2.from_angle(deg_to_rad(135.0 + k * 10.0))
+static func _corner(k: float) -> Vector2:
+	return Vector2.from_angle(deg_to_rad(55.0 + k * 10.0))
 
 
 ## A place on the course.
@@ -139,10 +148,10 @@ static func way(s: float) -> Vector3:
 	return Vector3(-sin(a), 0, -cos(a))
 
 
-## Where on the course a point is (s, off). Off it, in the hall, off is far below zero.
+## Where on the course a point is (s, off), s from just past the finish round to it. In the hall off is far below zero.
 static func where(p: Vector3) -> Vector2:
-	# (the quiet side, between the doorways, counts half to either end)
-	var a := wrapf(atan2(-p.z, p.x) - turn(0.0), -PI / 3.0, TAU - PI / 3.0)
+	var from := (FINISH_LINE - LOOP) / MID
+	var a := wrapf(atan2(-p.z, p.x) - turn(0.0), from, from + TAU)
 	return Vector2(a * MID, Vector2(p.x, p.z).length() - MID)
 
 
@@ -280,7 +289,12 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 	var w := b._wear
 	var deep := -RuinSandstone.ABYSS
 	var poly: PackedVector2Array = s.poly
-	b._walls(s, [[deep, 0.0], [0.0, 0.0], [RuinBuilder.DOOR_H, 0.0], [HIGH, 0.0]])
+	for r: float in [OUT, IN]:
+		var ring := s.duplicate()
+		ring.poly = PackedVector2Array()
+		for k in WALLS:
+			ring.poly.append(_corner(k if r == OUT else WALLS - 1 - k) * r)
+		b._walls(ring, [[deep, 0.0], [0.0, 0.0], [RuinBuilder.DOOR_H, 0.0], [HIGH, 0.0]])
 	_vault(b, 4.0)
 	for k in WALLS:
 		for outer: bool in [true, false]:
@@ -293,7 +307,7 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 			if (k % 2 == 0) == outer:                  # one side, then the other
 				b._torch(Vector3(p.x, 1.2, p.z) + out * 0.42, out)
 	s["floors"] = []                                   # (where its fog lies)
-	for e: Array in [[-12.0, 8.2], [LAST_FLOOR, END + 12.0]]:
+	for e: Array in FLOORS:
 		_isle(b, s, _patch(e[0], e[1], -8.0, 8.0, w.randf() * TAU), 0.0, deep)
 	for i: Array in ISLES:
 		_isle(b, s, _patch(i[0], i[1], i[2] - i[3], i[2] + i[3], w.randf() * TAU), i[4], deep)
@@ -314,11 +328,12 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 	var fin := _patch(FIN[0], FIN[1], FIN[2], FIN[3], 0.0, 0.0)
 	RuinSandstone._block(b, fin, deep, FIN[4])
 	RuinSandstone._dress(b, fin, 0.8, FIN[4])          # (its foot course, which stands out, stays under your feet)
+	b._pillar("pier", at(SWEEP.x, SWEEP.y, SWEEP.z), 2.0, false, turn(SWEEP.x))
 	b._bodies.append(RuinBlocks.ramp(b._s("block"), at(SLAB.s, 0.0, SLAB.y), way(SLAB.s + 3.5), SLAB.long, SLAB.wide, SLAB.pitch, 0.7))
 	for line: float in [START_LINE, FINISH_LINE]:
 		for sd: float in [-1.0, 1.0]:
 			b._pillar("column", at(line, sd * 4.6), 4.4, false, turn(line))
-	for f: Vector2 in [Vector2(3, 5), Vector2(23, 4), Vector2(48, 3), Vector2(74, 3), Vector2(89, 2), Vector2(111, 3), Vector2(122, 5)]:
+	for f: Vector2 in [Vector2(3, 5), Vector2(23, 4), Vector2(48, 3), Vector2(74, 3), Vector2(89, 2), Vector2(111, 3), Vector2(122, 5), Vector2(137, 3), Vector2(149, 3), Vector2(161, 3), Vector2(177, 3)]:
 		b.braziers.append([at(f.x, 0.0, HIGH + 4.0), f.y, b._group, true])      # (over your head at the top of a jump)
 
 
@@ -349,19 +364,14 @@ static func _patch(s0: float, s1: float, o0: float, o1: float, lean: float, roug
 	return out
 
 
-## A round vault from wall to wall all the way along, and the wall over it at both ends.
+## A round vault from wall to wall, all the way round.
 static func _vault(b: RuinBuilder, rise: float) -> void:
 	const N := 10
 	var st := b._s("ceil")
 	var on := func(k: int, t: int) -> Vector3:
 		var r := lerpf(IN, OUT, float(t) / N)
 		return Vector3(_corner(k).x * r, HIGH + rise * sin(PI * t / N), _corner(k).y * r)
-	for k in WALLS - 1:
+	for k in WALLS:
 		var over := Vector3.UP * 60.0 + (on.call(k, 5) as Vector3)
 		for t in N:
 			RuinBuilder.quad_out(st, on.call(k, t), on.call(k + 1, t), on.call(k + 1, t + 1), on.call(k, t + 1), over)
-	for k: int in [0, WALLS - 1]:
-		var inside: Vector3 = on.call(1 if k == 0 else WALLS - 2, 5)
-		for t in range(1, N - 1):
-			RuinBuilder.tri_toward(b._s("wall"), on.call(k, 0), on.call(k, t), on.call(k, t + 1), inside)
-		RuinBuilder.tri_toward(b._s("wall"), on.call(k, 0), on.call(k, N - 1), on.call(k, N), inside)

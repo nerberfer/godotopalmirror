@@ -6,8 +6,9 @@ extends Node3D
 ##   three weapon stands     take up a class: its weapon is in your hands at once, to try on the training dummy
 ##   the cracked mirror      the sandbox
 ##   the book                past runs
-##   nine figures            the floor bosses: dark stone until this save has beaten them
-##   the course              a gallery of its own round the back of the hall, timed from line to line, best kept per class
+##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
+##                           a ring of light once two classes have (HubHalo)
+##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
 ## The wall between the opal mirror and the cracked one is left free for run modifiers.
 
 const PORTAL := preload("res://scenes/world/exit_portal.tscn")
@@ -40,6 +41,8 @@ var _last_s := 0.0
 var _safe := 0                   # the last of RuinHub.SAFE you stood on
 var _stones: Array[CrumbleBlock] = []
 var swings: Array[HubSwing] = []
+var glides: Array[HubGlide] = []
+var sweep: HubSweep
 var _card: ClassCard
 var _wares := {}                 # class -> what floats over its stand
 var _course_tag: ReadableLabel
@@ -81,8 +84,8 @@ func _mirrors() -> void:
 	sandbox_mirror.entered.connect(Game.start_sandbox)
 	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 12.0)
 	_lamp(self, RuinHub.cracked() * 0.88 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
-	_lamp(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # in at one side, out at the other
-	_lamp(self, RuinHub.round_at(RuinHub.DOORS[1], RuinHub.R + 2.5) + Vector3.UP * 2.6, GOLD, 1.8, 7.0)
+	_lamp(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course, and out of it halfway
+	_lamp(self, RuinHub.round_at(RuinHub.DOORS[1], RuinHub.R + 2.5) + Vector3.UP * 2.6, WARM, 1.8, 7.0)
 	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
 		_name(m[0], Vector3(0, 3.55, 0), m[1], m[2])
 
@@ -167,11 +170,14 @@ func _figures() -> void:
 	for i in FIGURES.size():
 		var f: Array = FIGURES[i]
 		var won: Array = []
+		var by_class: Array = []
 		var by: Dictionary = Game.progress.get("bosses", {})
 		for id: String in ItemDB.CLASSES:
 			if int(by.get(id, {}).get(f[0], 0)) > 0:
 				won.append(String(ItemDB.CLASSES[id].name))
-		var st := _station(RuinHub.trophy(i), _boss_name(f[0]) if not won.is_empty() else "Not beaten yet", "", RuinHub.TROPHY_H + float(f[3]) + 0.55, 2.0, 0.8)
+				by_class.append(id)
+		var met: bool = not won.is_empty() or f[0] in Game.progress.get("met", [])
+		var st := _station(RuinHub.trophy(i), _boss_name(f[0]) if not won.is_empty() else ("Not beaten yet" if met else ""), "", RuinHub.TROPHY_H + float(f[3]) + 0.55, 2.0, 0.8)
 		st.tag.color = GOLD if not won.is_empty() else Color(0.62, 0.6, 0.66)
 		st.tag.font_size = 10
 		st.tag.show_within = 3.6
@@ -179,8 +185,16 @@ func _figures() -> void:
 			st.title += "\nBeaten as " + ", ".join(won)
 			st.refresh()
 			_lamp(st, Vector3(0, RuinHub.TROPHY_H + 1.5, 1.1), WARM, 1.3, 3.2)
-		st.add_child(_figure(f, not won.is_empty()))
 		figures[f[0]] = st
+		if not met:
+			continue
+		var figure := _figure(f, not won.is_empty())
+		st.add_child(figure)
+		if by_class.size() > 1:
+			var halo := HubHalo.new()
+			st.add_child(halo)
+			halo.setup(by_class, figure, RuinHub.TROPHY_H + float(f[3]) * 0.5)
+			st.tag.position.y = maxf(st.tag.position.y, halo.position.y + 1.45)       # (clear of the signs)
 	for deg: float in [150.0, 165.0, 185.0]:
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 
@@ -416,7 +430,7 @@ func _lines() -> void:
 	_say_best()
 
 
-## The stones that drop away and the ones that swing, and a blue strip on every place a fall puts you back to.
+## The stones that drop away, swing, glide and sweep, and a blue strip on every place a fall puts you back to.
 func _hazards() -> void:
 	for c: Array in RuinHub.CRUMBLE:
 		var body := StaticBody3D.new()
@@ -458,10 +472,20 @@ func _hazards() -> void:
 		sw.setup(RuinHub.SWING[i], builder)
 		add_child(sw)
 		swings.append(sw)
-	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(-1).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
+	for i in RuinHub.GLIDE.size():
+		var gl := HubGlide.new()
+		gl.setup(RuinHub.GLIDE[i], i, builder)
+		add_child(gl)
+		glides.append(gl)
+		_lamp(gl, Vector3.UP * 2.6, WARM, 1.7, 7.0)
+	sweep = HubSweep.new()
+	sweep.setup(builder)
+	add_child(sweep)
+	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(5).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
 		_lamp(self, RuinHub.at((i[0] + i[1]) * 0.5, i[2], float(i[4]) + 2.6), WARM, 1.7, 7.5)
-	for i in range(1, RuinHub.SAFE.size() - 1):
-		var p: Vector3 = RuinHub.SAFE[i]
+	for p: Vector3 in RuinHub.SAFE:
+		if p.z <= 0.0:                                 # (a whole floor needs no mark)
+			continue
 		var mi := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = Vector3(3.2, 0.03, 0.1)
@@ -507,16 +531,16 @@ func _physics_process(delta: float) -> void:
 	if on:
 		_keep_safe(p, w)
 	else:
-		_safe = 0 if w.x < RuinHub.END * 0.5 else RuinHub.SAFE.size() - 1
+		_safe = RuinHub.HALFWAY if absf(w.x - RuinHub.HALF) < RuinHub.LOOP * 0.25 else 0
 	if time >= 0.0:
 		time += delta
-	if on and w.x >= RuinHub.START_LINE and _last_s < RuinHub.START_LINE and _last_s > -20.0:
+	if on and time >= 0.0 and _last_s > RuinHub.HALF and w.x < RuinHub.START_LINE:      # (s starts over at the finish)
+		_finish(p)
+	elif on and w.x >= RuinHub.START_LINE and _last_s < RuinHub.START_LINE and _last_s > -20.0:
 		time = 0.0
 		Sfx.play("ui_click")
 	elif on and w.x < RuinHub.START_LINE or not on:
 		time = -1.0
-	elif time >= 0.0 and w.x >= RuinHub.FINISH_LINE:
-		_finish(p)
 	_last_s = w.x if on else -100.0
 	hud.set_course(time, Game.course_best())
 

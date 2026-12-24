@@ -1480,6 +1480,8 @@ func _shut_pit(shut: bool) -> void:
 	Sfx.play("gate_shut" if shut else "gate_open")
 	if shut:
 		player.add_shake(0.25)
+		if _boss != "":
+			Game.boss_met(_boss)
 	if not Game.sandbox:
 		_show_left()
 
@@ -2349,6 +2351,8 @@ func _ready_island() -> void:
 			sandbox_boss_pit(want)
 		return
 	_spawn_boss()
+	if _boss != "":
+		Game.boss_met(_boss)
 	_show_left()
 
 
