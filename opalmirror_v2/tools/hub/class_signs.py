@@ -1,4 +1,4 @@
-"""The class symbols on the hub's boss pedestals (HubSeals): shield, barbed hook, crystal star, 30x30 each, side by side in
+"""The class symbols on the hub's boss pedestals (HubSeals): shield, three-pronged claw, crystal star, 30x30 each, side by side in
 ItemDB.CLASSES' order. Usage: python3 tools/hub/class_signs.py   (writes assets/textures/hub/class_signs.png)"""
 import os
 from PIL import Image, ImageDraw
@@ -21,23 +21,42 @@ d.rectangle([13,4,16,25],fill=(255,226,170,255)); d.rectangle([6,10,23,13],fill=
 d.rectangle([16,4,16,25],fill=(206,160,104,255)); d.rectangle([6,13,23,13],fill=(206,160,104,255))
 d.ellipse([11,8,18,15],fill=(255,244,206,255),outline=(150,100,64,255))
 sheet.paste(out(im), (0 * S, 0))
-# grappler: one great barbed hook, its line knotted through the eye
-im,d=new()
-L=(186,240,112,255); M=(112,182,66,255); D=(60,114,46,255); R=(236,206,130,255); Q=(170,130,70,255)
-def disc(x,y,w,c): d.ellipse([x-w,y-w,x+w,y+w],fill=c)
-P=[]
-for k in range(12): P.append((19.5,8+k*0.75))
-for k in range(41):
-    a=math.radians(k*4.6); P.append((12.5+7*math.cos(a),17+8.2*math.sin(a)))
-n=len(P)
-for q,(x,y) in enumerate(P): disc(x+0.4,y+0.4,2.7-1.0*max(0,q/n-0.6)/0.4,D)
-for q,(x,y) in enumerate(P): disc(x,y,2.2-1.0*max(0,q/n-0.6)/0.4,M)
-for q,(x,y) in enumerate(P): disc(x-0.9,y-0.5,0.8,L)
-d.polygon([(5.5,8),(2,18),(9,17)],fill=M); d.polygon([(5.5,8),(2,18),(5,17)],fill=L)
-d.polygon([(6,14),(12,17),(7,20)],fill=M)
-d.ellipse([15,2,24,10],outline=M,width=2); d.arc([15,2,23,9],150,300,fill=L)
-for k,(x,y) in enumerate(((19,5),(21,4),(23,3),(25,2),(27,1))): d.rectangle([x,y,x+1,y+1],fill=R if k%2 else Q)
-for k,(x,y) in enumerate(((18,7),(16,9),(15,11),(14,13))): d.rectangle([x,y,x+1,y+1],fill=R if k%2 else Q)
+# grappler: three claws gripping down out of a banded knuckle, drawn 8 times as big and sampled
+K = 8
+big = Image.new('RGBA', (S * K, S * K))
+bd = ImageDraw.Draw(big)
+PALE, LIT, MID, DARK, BAND = (244, 255, 214, 255), (198, 246, 122, 255), (120, 194, 70, 255), (58, 120, 48, 255), (240, 210, 136, 255)
+
+def poly(pts, c):
+    bd.polygon([(x * K, y * K) for x, y in pts], fill=c)
+
+def blade(p, wide, one, other):      # tapering along a bezier, split down its middle into two shades
+    mid, a, b = [], [], []
+    for k in range(41):
+        t = k / 40; u = 1 - t
+        mid.append(tuple(u**3 * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t**3 * p[3][i] for i in (0, 1)))
+    for k, (x, y) in enumerate(mid):
+        q, r = mid[min(k + 1, 40)], mid[max(k - 1, 0)]
+        dx, dy = q[0] - r[0], q[1] - r[1]
+        n = math.hypot(dx, dy) or 1
+        w = wide * (1 - (k / 40) ** 1.6) + 0.25
+        a.append((x - dy / n * w, y + dx / n * w))
+        b.append((x + dy / n * w, y - dx / n * w))
+    poly(a + mid[::-1], one)
+    poly(b + mid[::-1], other)
+
+left = [(10, 8), (2, 9), (1, 18), (8, 26)]
+blade(left, 2.7, MID, LIT)
+blade([(30 - x, y) for x, y in left], 2.7, MID, DARK)
+poly([(15, 8), (11.6, 9), (12, 18), (15, 29)], LIT)
+poly([(15, 8), (18.4, 9), (18, 18), (15, 29)], MID)
+poly([(7, 5), (15, 2), (15, 11), (8, 11)], PALE)
+poly([(23, 5), (15, 2), (15, 11), (22, 11)], LIT)
+poly([(7.6, 7.4), (22.4, 7.4), (22.4, 9.2), (7.6, 9.2)], BAND)
+im, d = new()
+for x in range(S):
+    for y in range(S):
+        im.putpixel((x, y), big.getpixel((x * K + K // 2, y * K + K // 2)))
 sheet.paste(out(im), (1 * S, 0))
 # arcanist: a crystal star, faceted, sparks round it
 im,d=new()

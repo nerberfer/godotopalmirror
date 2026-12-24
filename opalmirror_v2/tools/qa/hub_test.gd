@@ -15,11 +15,11 @@ const FEET := 1.15
 ## The course: at `s`, do this.
 const MOVES := [[7.6, "jump"], [15.2, "jump"], [21.8, "jump"], [28.2, "jump"], [36.3, "slide"], [43.3, "jump"], [51.6, "wait"],
 	[68.8, "dashjump"], [82.3, "jump"], [91.0, "kick"], [99.4, "slide"], [106.8, "jump"],
-	[128.3, "glide"], [134.7, "glide"], [140.8, "middle"], [147.1, "sweep"], [159.1, "jump"], [164.0, "jump"], [168.5, "jump"], [173.0, "dashjump"]]
+	[128.3, "glide"], [134.7, "glide"], [140.8, "middle"], [147.1, "slams"], [159.5, "jump"], [164.0, "jump"], [168.5, "jump"], [173.0, "dashjump"]]
 ## ... and the way there, s and off.
 const WAY := [[14.6, 1.8], [21.2, -1.8], [27.6, 1.7], [35.0, 0.0], [44.0, 0.0], [50.9, 0.0], [54.0, 0.0], [57.0, 0.0], [60.0, 0.0], [63.0, 0.0], [67.5, 0.0],
 	[81.3, 0.0], [89.0, 0.3], [92.6, 1.3], [98.6, -1.2], [101.0, 0.0], [104.0, 0.0], [107.0, 0.0], [112.0, 0.0], [117.0, 0.0], [121.0, 0.0],
-	[128.0, 0.0], [133.9, 0.0], [140.4, 0.0], [146.6, 0.0], [151.9, 1.7], [155.4, 2.4], [158.8, 1.2], [163.5, -0.6], [168.0, 0.6], [172.5, 0.0], [180.0, 0.0], [187.0, 0.0], [196.0, 0.0]]
+	[128.0, 0.0], [133.9, 0.0], [140.4, 0.0], [146.6, 0.0], [152.3, 0.0], [155.4, 0.0], [159.0, 0.0], [163.5, -0.6], [168.0, 0.6], [172.5, 0.0], [180.0, 0.0], [187.0, 0.0], [196.0, 0.0]]
 var _g
 var _p
 var _hub
@@ -186,6 +186,18 @@ func _course(cls: String) -> void:
 	_check("the low stone can't be walked under", not _p.test_move(Transform3D(Basis(), RuinHub.at(36.6, 0.0, 1.6 + FEET)), Vector3.ZERO)
 			and _p.test_move(Transform3D(Basis(), RuinHub.at(37.0, 0.0, 1.6 + FEET)), RuinHub.at(41.0) - RuinHub.at(37.0)))
 
+	for i in RuinHub.SLAM.size():                    # each stone from the wall knocks you off its side of the walk, and you start over
+		var from: Vector3 = RuinHub.at(RuinHub.SLAM[i][0], 0.0, 1.5)
+		var out := 0.0
+		while _hub.slams[i].face() < 3.2:            # (not into the stone itself)
+			await physics_frame
+		await _stand(from, RuinHub.at(170.0))
+		for k in 200:
+			await physics_frame
+			if RuinHub.where(_p.global_position).x < 100.0:
+				break
+			out = RuinHub.where(_p.global_position).y
+		_check("stone %d throws you off the walk" % i, out * float(RuinHub.SLAM[i][1]) < -2.0 and RuinHub.where(_p.global_position).x < 5.0 and _p.health_component.health == hp, "to %.1f" % out)
 	await _stand(RuinHub.round_at(RuinHub.DOOR, 13.0), RuinHub.round_at(RuinHub.DOOR, 20.0))
 	_p.stamina = _p._stamina_max()
 	_check("no clock in the hall", _hub.time < 0.0)
@@ -272,13 +284,13 @@ func _course(cls: String) -> void:
 				act_t = 0
 			elif w.x > 141.1:
 				Input.action_release("forward")
-		elif act == "sweep":                         # when the way round the pier will be clear of the arms
+		elif act == "slams":                         # when none of the stones will be out as you pass
 			var clear := true
-			for k in 26:
-				var ds := k * 0.05 * 6.0 + 5.0
-				var off := 1.7 + 0.8 * sin(clampf((ds - 5.0) / 7.0, 0.0, 1.0) * PI)
-				for early: float in [0.0, 0.2]:
-					clear = clear and not _hub.sweep.hits(RuinHub.at(w.x + ds, off, 1.5), ds / 6.0 + early)
+			for k in 40:
+				var ds := k * 0.25 + 3.0
+				for early: float in [-0.05, 0.1, 0.25]:
+					for ram in _hub.slams:
+						clear = clear and not ram.hits(RuinHub.at(w.x + ds, 0.0, 1.5), ds / 6.1 + early)
 			if clear:
 				Input.action_press("forward")
 				_tap("jump", 16)

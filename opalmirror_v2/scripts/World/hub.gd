@@ -42,7 +42,7 @@ var _last_s := 0.0
 var _stones: Array[CrumbleBlock] = []
 var swings: Array[HubSwing] = []
 var glides: Array[HubGlide] = []
-var sweep: HubSweep
+var slams: Array[HubSlam] = []
 var _card: ClassCard
 var _wares := {}                 # class -> what floats over its stand
 var _course_tag: ReadableLabel
@@ -423,7 +423,7 @@ func _lines() -> void:
 	_say_best()
 
 
-## The stones that drop away, swing, glide and sweep.
+## The stones that drop away, swing, glide and slam.
 func _hazards() -> void:
 	for c: Array in RuinHub.CRUMBLE:
 		var body := StaticBody3D.new()
@@ -471,9 +471,12 @@ func _hazards() -> void:
 		add_child(gl)
 		glides.append(gl)
 		_lamp(gl, Vector3.UP * 2.6, WARM, 1.7, 7.0)
-	sweep = HubSweep.new()
-	sweep.setup(builder)
-	add_child(sweep)
+	for r: Array in RuinHub.SLAM:
+		var ram := HubSlam.new()
+		ram.setup(r[0], r[1], (float(r[0]) - float(RuinHub.SLAM[0][0])) / Player.RUN_SPEED, builder)
+		add_child(ram)
+		slams.append(ram)
+		_lamp(self, RuinHub.at(r[0], 0.0, RuinHub.LOW + 3.6), WARM, 1.7, 7.5)
 	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(5).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
 		_lamp(self, RuinHub.at((i[0] + i[1]) * 0.5, i[2], float(i[4]) + 2.6), WARM, 1.7, 7.5)
 
