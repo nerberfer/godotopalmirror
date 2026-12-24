@@ -68,13 +68,21 @@ func _weapon() -> void:
 	game.dev_perks = {"superconductor": true}
 	_ok(Looks.wanted().size() == 2 and Looks.wanted().has_all(["charge", "chill"]), "a Fusion's pair comes before stronger statuses %s" % Looks.wanted())
 	game.dev_perks = {"superconductor": true, "toxic_flare": true}
-	_ok(Looks.wanted().keys() == ["burn", "poison"], "of two Fusions, the one with more nodes")
+	_ok(Looks.wanted().keys() == ["burn", "poison"], "of two Fusions, the one with more on your gear")
 	game.dev_looks = {}
 	game.sandbox = false
 	_ok(game.dev_run or Looks.wanted().is_empty(), "F1's Fusions stay out of a normal run")
 	game.sandbox = true
 	game.dev_perks = {}
 	_ok(Looks.wanted().is_empty(), "nothing shows without one")
+	var had: Dictionary = game.perks
+	game.perks = {"toxic_flare": true}
+	_ok(Looks.wanted().is_empty(), "a Fusion learned without a way to apply its statuses doesn't show %s" % Looks.wanted())
+	game.perks = {"toxic_flare": true, "kindling": true}
+	_ok(Looks.wanted().is_empty(), "nor with only one of them")
+	game.perks = {"toxic_flare": true, "kindling": true, "venom_edge": true}
+	_ok(Looks.wanted() == {"burn": 0.4, "poison": 0.4}, "with both it does, quietly at first %s" % Looks.wanted())
+	game.perks = had
 	game.recalc()
 
 

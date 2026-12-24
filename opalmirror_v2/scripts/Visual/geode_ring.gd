@@ -33,6 +33,8 @@ var hot := Color(1.0, 0.75, 0.95)                          # the cracks at their
 var deep := Color(0.85, 0.5, 0.85)                         # ...and what the tint cools by
 
 var arc := PI                     # LOW: only this far round each side of +Z (OpalWave)
+var points := 0.4                 # LOW: how many of its pieces are points, not slabs (the Sporemother's thorn wave: all)...
+var tall := 1.0                   # ...and how much bigger they stand
 var kind := Kind.LOW
 var reach := 9.0                  # how far the ring runs
 var anchor := 0.5                 # the radius of the first row: where a wind-up held it
@@ -168,14 +170,14 @@ func _plan_rows(rng: RandomNumberGenerator) -> void:
 		var row := []
 		for i in n:
 			var piece := "SlabA"
-			var crystal := rng.randf() < 0.4 if kind == Kind.LOW else i % 4 != 2      # (WALL: no gap in the crystals to aim for)
+			var crystal := rng.randf() < points if kind == Kind.LOW else i % 4 != 2      # (WALL: no gap in the crystals to aim for)
 			if crystal:
 				piece = "PointA" if rng.randf() < 0.5 else "PointB"
 			else:
 				piece = ["SlabA", "SlabB", "SlabC"][rng.randi() % 3]
 			var size: float
 			if kind == Kind.LOW:
-				size = rng.randf_range(0.42, 0.62) if crystal else rng.randf_range(0.45, 0.65)
+				size = rng.randf_range(0.42, 0.62) * tall if crystal else rng.randf_range(0.45, 0.65)
 			else:
 				size = WALL_H * rng.randf_range(0.28, 0.45) if crystal else rng.randf_range(0.8, 1.15)
 			row.append([(i + rng.randf_range(-0.3, 0.3)) / n * TAU, piece, size, rng.randf_range(0.15, 0.6),

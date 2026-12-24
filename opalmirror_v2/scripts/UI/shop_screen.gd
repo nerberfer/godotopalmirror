@@ -9,6 +9,7 @@ signal left
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const MenuList := preload("res://scripts/UI/menu_list.gd")
 const ICON_COIN := preload("res://assets/ui/coin_icon.png")
+const ICON_REFORGE := preload("res://assets/ui/reforge_icon.png")
 const ICON_POTION := preload("res://assets/sprites/potion.png")
 const LOOK := {"saturation": 0.85, "tint": Color(0.92, 0.86, 0.8), "left": 0.92, "left_reach": 0.58, "right": 0.85, "right_reach": 0.5}
 const FADE := 0.15
@@ -268,11 +269,10 @@ func _row(i: int, offer: Dictionary) -> void:
 			slot.set_item(null)
 			slot._icon.texture = ICON_POTION
 			name_ = "Healing Draught"
-			kind = "One dose for your flask"
+			kind = "+1 flask dose"
 		"reforge":
 			slot.set_item(null)
-			var head = Game.equipped.get("head")
-			slot._icon.texture = load(ItemDB.icon_path(head)) if head != null else null
+			slot._icon.texture = ICON_REFORGE
 			name_ = "Reforge"
 			kind = "Replace one bonus"
 	var poor: bool = Game.coins < offer.price
@@ -315,9 +315,9 @@ func _pick(i: int) -> void:
 		return
 	match rows[i].offer.type:
 		"part": ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].offer.item, Game.equipped, Game.boons, true))
-		"potion": ScrollText.set_text(info, "+1 dose for your flask (%s raises it, click drinks).\nFlask: %d / %d" % [
+		"potion": ScrollText.set_text(info, "+1 flask dose (%s raises it, click drinks).\nFlask: %d / %d" % [
 				Game.key_name("drink"), Game.potions, Game.max_potions()])
-		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nChoose the item and the bonus, pay, and take one of three others or keep the one you had. The rest of the item stays as it is.\n\nThe price goes up each time.")
+		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nPick the bonus, pay, then take one of 3 others or keep the old one.\n\nThe price goes up each time.")
 
 
 func _buy(i: int) -> void:

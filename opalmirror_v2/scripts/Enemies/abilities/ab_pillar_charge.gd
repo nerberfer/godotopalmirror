@@ -95,7 +95,7 @@ func _through(w: OpalPillar) -> void:
 ## The end of a run (AbCharge calls it when its time is up).
 func _skid() -> void:
 	if _full:
-		_crash(true)
+		_crash()
 		_stun_t = 0.0
 		enemy.expose_fallen(DOWN)
 		return

@@ -1,0 +1,148 @@
+class_name RoomSurprise
+extends Node3D
+## A room that isn't as empty as it looks (Drayton, Dec 23 2026; notes/world-movement.md, "Quiet rooms"). Dungeon makes one for:
+##   buried  enemies under the floor that burst out round you once you are partway into the room
+##   dozing  a Sentry standing there like a dead ruin, its eyes shut, that wakes as you come near or strike it
+##   chest   a chest that springs enemies on you once you have taken something from it
+## Buried enemies don't exist until they burst out (nothing can hit, lock on to or map them), but the floor bar counts
+## them from the start (Dungeon.hidden). A chest's aren't counted until it is opened: you may leave it shut.
+
+const WARN := 1.2                # s of hissing sand before they burst out (the sound's own burst is there)
+const IN := 4.5                  # m past every doorway that counts as partway in
+const NEAR := 7.5                # a dozing Sentry wakes this close...
+const LINGER := 3.0              # ... or after this long in its room
+const RING := Vector2(4.0, 8.5)  # m from you that they come up
+const FIRST_ATTACK := 1.3        # s before the first of them may start an attack, and between each
+const STAGGER := 0.5
+
+var dungeon: Node                # Dungeon
+var room := -1
+var kind := "buried"
+var enemies: Array = []          # [[enemy kind, where on the floor]]
+var sleeper: Node3D = null       # dozing: the Sentry
+var chest: Node3D = null
+var dust := Color(0.78, 0.67, 0.5)
+var sprung := false
+var left := 0                    # chest: how many of them still stand
+var _in_t := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	var p = dungeon.player
+	if sprung or p == null or not p.alive:
+		return
+	if kind == "dozing":
+		if not is_instance_valid(sleeper) or sleeper.is_dead or not sleeper.asleep:
+			sprung = true
+			return
+		if _inside(p.global_position, 0.0):
+			_in_t += delta
+		if _in_t > LINGER or (sleeper.distance_to_player() < NEAR and sleeper.can_see_player()):      # (from the hallway too)
+			sprung = true
+			sleeper.wake()
+	elif kind == "buried" and _inside(p.global_position, 0.0 if dungeon.only_hidden_left() else IN):
+		spring()
+
+
+## In the room and at least `gap` m from each of its doorways (less in a small room).
+func _inside(at: Vector3, gap: float) -> bool:
+	var sp: Dictionary = dungeon.ruin.spaces[room]
+	if absf(at.y - float(sp.center.y)) > 8.0 or not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), sp.poly):
+		return false
+	gap = minf(gap, float(sp.radius) * 0.5)
+	return sp.doors.all(func(d) -> bool: return Vector2(d.pos.x - at.x, d.pos.z - at.z).length() > gap)
+
+
+## The floor hisses and trembles where each of them lies, then they burst out.
+func spring() -> void:
+	if sprung:
+		return
+	sprung = true
+	left = enemies.size()
+	var p = dungeon.player
+	for row: Array in enemies:
+		var near := _round_you(p.global_position)
+		if near != Vector3.INF:
+			row[1] = near
+	var mid := Vector3.ZERO
+	for row: Array in enemies:
+		mid += row[1] / enemies.size()
+	Sfx.play_at("sand_blast", mid + Vector3.UP * 0.5)
+	for k in 5:
+		for row: Array in enemies:
+			FX.puffs(dungeon.entities, row[1] + Vector3.UP * 0.1, dust, 3 + k, 0.8 + 0.3 * k)
+			if k > 1:
+				FX.debris(dungeon.entities, row[1] + Vector3.UP * 0.1, dust, 3 + k, 1.2 + 0.4 * k)
+		await get_tree().create_timer(WARN / 5.0, false, true).timeout
+		if not is_inside_tree():
+			return
+	for i in enemies.size():
+		_burst(enemies[i][0], enemies[i][1], i)
+	if kind == "chest":
+		dungeon.hud.show_message("AMBUSH!")
+
+
+## Open floor of the room RING m from you and in sight of you, on your level or on its main floor; Vector3.INF if there's
+## none (they come up where they were laid, then).
+func _round_you(you: Vector3) -> Vector3:
+	var sp: Dictionary = dungeon.ruin.spaces[room]
+	var space := get_world_3d().direct_space_state
+	for tries in 60:
+		var o := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(RING.x, RING.y)
+		var level: float = you.y - 1.0 if tries < 30 else float(sp.center.y)
+		var at := Vector3(you.x + o.x, level, you.z + o.z)
+		if not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), sp.poly):
+			continue
+		var g: Vector3 = dungeon._enemy_floor(at, 0.8)
+		if g != Vector3.INF and space.intersect_ray(PhysicsRayQueryParameters3D.create(you, g + Vector3.UP * 1.2, 1)).is_empty():
+			dungeon._taken.append(g)
+			return g
+	return Vector3.INF
+
+
+func _burst(what: String, at: Vector3, i: int) -> void:
+	var e = dungeon.ENEMY_SCENES[what].instantiate()
+	dungeon.entities.add_child(e)
+	e.global_position = at + Vector3.UP * 0.1
+	var to: Vector3 = dungeon.player.global_position - at
+	e.rotation.y = 0.0 if e.model else atan2(to.x, to.z)
+	if kind == "buried":
+		dungeon.hidden -= 1
+		dungeon._enemies_alive -= 1              # (counted already: register_enemy counts it again)
+	else:
+		if not dungeon._cleared:
+			dungeon._par += dungeon.PAR_PER_ENEMY
+		e.killed.connect(_on_killed)
+	dungeon.register_enemy(e, true)
+	e.attack_timer = FIRST_ATTACK + STAGGER * i
+	_alert(e)
+	if e.flying:
+		if e.anims.has("rise"):
+			e.play_anim("rise", 1.0, true)
+	else:
+		e.launch(4.0)
+	FX.debris(dungeon.entities, at + Vector3.UP * 0.2, dust, 26, 4.5)
+	FX.puffs(dungeon.entities, at + Vector3.UP * 0.2, dust, 14, 2.4)
+	FX.dust_ring(dungeon.entities, at + Vector3.UP * 0.05, 1.3, dust)
+
+
+## It knows you're there. (Its state machine starts a frame after it does.)
+func _alert(e: Node) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(e) and not e.is_dead and e.state_machine.current_state is EnemyWander:
+		e.state_machine.transition_to(e.state_machine.current_state.alert_state)
+
+
+## A chest's ambush pays out once all of it is dead, where you stand.
+func _on_killed(_e: Node) -> void:
+	left -= 1
+	if left > 0 or not is_inside_tree():
+		return
+	var at: Vector3 = dungeon.player.global_position + Vector3.UP * 0.6
+	for scene: PackedScene in [dungeon.COIN_SCENE, dungeon.SHARD_SCENE]:
+		for k in 4 + Game.floor_num:
+			var n: Node3D = scene.instantiate()
+			dungeon.entities.add_child.call_deferred(n)
+			n.set_deferred("global_position", at)
+	dungeon.hud.show_pickup("Ambush beaten!", Color(1.0, 0.85, 0.4))

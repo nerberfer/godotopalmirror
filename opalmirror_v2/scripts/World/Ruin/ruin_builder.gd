@@ -7,7 +7,8 @@ class_name RuinBuilder
 ## pieces are drawn with one MultiMesh per piece and stone, so a floor stays cheap.
 ##
 ## Stone: every room picks a wall stone and a floor from the shared texture set
-## (assets/textures/ruin); biomes differ by light, layout and props, not stone colour.
+## (assets/textures/ruin). The Grotto's is older masonry under moss and creepers (GREEN), the Amethyst
+## Caverns' is dark plum and split open to crystal (GEODE).
 ## All stone is mapped in world space (one repeat per 4 m), so nothing needs UVs and
 ## stretched pieces (pillar shafts) never smear.
 
@@ -31,6 +32,15 @@ const FLOORS := {
 	"built": [["Ground103", 4.0], ["Ground102", 2.0], ["Ground107", 2.0], ["Ground104", 1.0], ["Ground065", 1.0]],
 	"cave": [["Rock062", 4.0], ["Ground110", 2.0], ["Ground081", 2.0], ["Ground103", 1.0]],
 }
+## The Grotto's stone (Drayton, Dec 24 2026, picked "Overgrown green ruin" from mockups): the rougher walls only, and
+## shaders/world/overgrown.gdshader over all of it.
+const GREEN_WALLS := [["Bricks100", 3.0], ["Bricks095", 1.0]]
+const GREEN_FLOORS := {"built": [["Ground081", 3.0], ["Ground103", 1.0]], "cave": [["Ground081", 3.0], ["Ground103", 1.0]]}
+const GROWTH := "res://assets/textures/growth/"
+## The Amethyst Caverns' stone (Drayton, Dec 24 2026, picked "Split-open geode" from mockups), under shaders/world/geode.gdshader.
+const GEODE_WALLS := [["Bricks100", 3.0], ["Bricks095", 1.0]]
+const GEODE_FLOORS := {"built": [["Ground103", 3.0], ["Ground102", 1.0]], "cave": [["Ground103", 3.0], ["Ground102", 1.0]]}
+const GEODE := "res://assets/textures/geode/"
 
 var g: RuinGraph
 ## How ruined the floor is: 1 worn, 2 ruined, 3 collapsed (set by the dungeon from the
@@ -135,7 +145,7 @@ func build() -> void:
 	for si in g.spaces.size():
 		var r: int = top.call(top, si)
 		if not group_floor.has(r):
-			group_floor[r] = _pick(FLOORS["cave" if g.spaces[r].kind == "cavern" else "built"])
+			group_floor[r] = _pick((GREEN_FLOORS if _biome() == "grotto" else (GEODE_FLOORS if _biome() == "amethyst" else FLOORS))["cave" if g.spaces[r].kind == "cavern" else "built"])
 	for si in g.spaces.size():
 		var s: Dictionary = g.spaces[si]
 		_group = "s%d" % si
@@ -143,7 +153,7 @@ func build() -> void:
 		_ruin = room_ruin[si]
 		_poly = s.poly
 		var cave: bool = s.kind == "cavern"
-		s.wall_tex = _pick(WALLS) if not cave else "Bricks095"
+		s.wall_tex = _pick(GREEN_WALLS if _biome() == "grotto" else (GEODE_WALLS if _biome() == "amethyst" else WALLS)) if not cave else "Bricks095"
 		s.floor_tex = group_floor[top.call(top, si)]
 		_use(s)
 		match String(s.kind):
@@ -154,6 +164,8 @@ func build() -> void:
 			"pit": _pit(s, si)
 			"cavern": _cavern(s)
 			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
+			"swing", "root_slide", "stones": RuinGrotto.build(self, s)
+			"hub_hall", "hub_course": RuinHub.build(self, s)
 			_: _chamber(s)
 		if String(theme.get("id", "")) == "sandstone":
 			RuinSandstone.hang_shared(self, s)
@@ -223,7 +235,17 @@ func _s(kind: String) -> SurfaceTool:
 	return _st[key]
 
 
-func _mat(kind: String, tex: String) -> StandardMaterial3D:
+func _biome() -> String:
+	return String(theme.get("id", ""))
+
+
+## `grp`: whose surface it is (moss and crystal are placed by their height over that room's own floor).
+func _mat(kind: String, tex: String, grp := "") -> Material:
+	if kind != "wood" and tex != "MONOLITH":
+		if _biome() == "grotto":
+			return _green_mat(kind, tex, grp)
+		if _biome() == "amethyst":
+			return _geode_mat(kind, tex, grp)
 	var key := kind + "|" + tex
 	if _mats.has(key):
 		return _mats[key]
@@ -254,6 +276,80 @@ func _mat(kind: String, tex: String) -> StandardMaterial3D:
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[key] = m
+	return m
+
+
+## A copy of one of _mat's stones for something that moves: mapped on the piece, so the stone goes with it.
+static func carried(mat: Material) -> Material:
+	var m := mat.duplicate()
+	if m is ShaderMaterial:
+		m.set_shader_parameter("carried", true)
+		m.set_shader_parameter("tint", Vector3(1.15, 1.1, 0.95))      # (pale: what swings at you has to stand out)
+		m.set_shader_parameter("floor_y", -1000.0)
+	else:
+		(m as StandardMaterial3D).uv1_world_triplanar = false
+	return m
+
+
+## The floor height of room or hallway `grp`; NAN for a sloping hallway, which has no one floor.
+func _floor_of(grp: String) -> float:
+	var lo := INF
+	var hi := -INF
+	for si: int in group_rooms.get(grp, []):
+		var y := float(g.spaces[si].center.y)
+		lo = minf(lo, y)
+		hi = maxf(hi, y)
+	return lo if hi - lo < 0.5 and lo < INF else NAN
+
+
+## The Amethyst Caverns' stone: `tex` in dark plum, its walls and vaults split open to crystal over head height.
+func _geode_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
+	var foot := _floor_of(grp)
+	var key := "geode|%s|%s|%s" % [kind, tex, "" if is_nan(foot) else "%.1f" % foot]
+	if _mats.has(key):
+		return _mats[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/geode.gdshader")
+	var stone := "rock_Rock030" if kind == "rock" or tex.begins_with("Rock") else ("floor_" if kind == "floor" else "wall_") + tex
+	m.set_shader_parameter("stone", load(TEX + stone + ".png"))
+	m.set_shader_parameter("stone_n", load(TEX + stone + "_n.png"))
+	m.set_shader_parameter("crust", load(GEODE + "crust.png"))
+	m.set_shader_parameter("split", load(GEODE + "split.png"))
+	m.set_shader_parameter("shaded", kind in ["kit", "block"])
+	m.set_shader_parameter("tint", Vector3(0.62, 0.52, 0.68) if kind == "floor" else (Vector3(1.15, 0.96, 1.28) if stone == "rock_Rock030" else Vector3(0.72, 0.6, 0.8)))
+	m.set_shader_parameter("floor_y", 1000.0 if is_nan(foot) else foot)          # (a sloping hallway: whole all the way up)
+	m.set_shader_parameter("open", 0.5 if kind in ["wall", "rock", "ceil", "dark"] else 0.0)
+	if kind in ["wall", "rock", "floor"]:
+		m.set_meta("occludes", true)
+	_mats[key] = m
+	return m
+
+
+## The Grotto's stone: `tex` under moss and creepers, thickest on what faces up and at the foot of the walls.
+func _green_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
+	var foot := _floor_of(grp)
+	var key := "green|%s|%s|%s" % [kind, tex, "" if is_nan(foot) else "%.1f" % foot]
+	if _mats.has(key):
+		return _mats[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/world/overgrown.gdshader")
+	var stone := "wall_Bricks095" if kind == "rock" or tex.begins_with("Rock") else ("floor_" if kind == "floor" else "wall_") + tex
+	m.set_shader_parameter("stone", load(TEX + stone + ".png"))
+	m.set_shader_parameter("stone_n", load(TEX + stone + "_n.png"))
+	for t in ["moss", "patches", "creeper"]:
+		m.set_shader_parameter(t, load(GROWTH + t + ".png"))
+	var made := kind in ["kit", "block"]
+	m.set_shader_parameter("shaded", made)
+	m.set_shader_parameter("sat", 0.55)
+	m.set_shader_parameter("tint", Vector3(0.5, 0.5, 0.36) if kind == "floor" else Vector3(0.52, 0.6, 0.48))
+	m.set_shader_parameter("moss_up", 0.8 if kind == "floor" else 0.3)     # (a pit's coping stays mostly bare, so its edge reads)
+	m.set_shader_parameter("moss_foot", 0.25 if made else 0.85)
+	m.set_shader_parameter("moss_wall", 0.05 if made else 0.24)
+	m.set_shader_parameter("floor_y", -1000.0 if is_nan(foot) else foot)
+	m.set_shader_parameter("creep", 0.55 if kind in ["wall", "rock"] else 0.0)
+	if kind in ["wall", "rock", "floor"]:
+		m.set_meta("occludes", true)
 	_mats[key] = m
 	return m
 
@@ -354,7 +450,7 @@ func _commit() -> void:
 		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex), true])
+		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex, grp), true])
 	for grp: String in low:
 		var holder := Node3D.new()
 		holder.name = grp
@@ -397,7 +493,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex))
+		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex, grp))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -560,7 +656,8 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 	_kit(kind + "_base", _upright(at, yaw), "none")
 	var shaft_h := shaft_top - 0.56
 	if shaft_h > 0.05:
-		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h), "none")
+		var mesh_h := maxf(_mesh(kind + "_shaft").get_aabb().end.y, 0.01)   # (column_shaft is 0.98 m, not 1: stretch by its real height or it stops short of the capital)
+		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h / mesh_h), "none")
 	if broken:
 		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
 	else:
@@ -995,6 +1092,7 @@ func _doorways(s: Dictionary) -> void:
 ## fixing the torch (and its iron bracket) where the ray actually meets stone, so rough rock,
 ## pier shafts and alcoves can never swallow a torch or leave one floating.
 var torches: Array = []      # [on, out, h]
+var arch_slides: Array = []   # [middle, way through, group] of every fallen arch (ShardTrail)
 var lone_arches: Array = []   # middles of the fallen arches put in shared rooms (tests)
 var nospawn: Array = []      # [centre xz, radius]: keep spawns off these (stairs, terrace edges)
 # The level is built in groups, one per room ("s<i>") and per hallway ("l<i>"), each with its
@@ -1293,7 +1391,10 @@ func _hang_braziers() -> void:
 					bu = u
 			if best == INF:
 				continue
-			braziers.append([c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5), hp[6]])
+			var hung := [c + ax * bu + Vector3.UP * apex_h, clampf(apex_h * 0.28, 3.0, 5.5), hp[6]]
+			if hp.size() > 7:
+				hung.append(true)                      # big (a great hall)
+			braziers.append(hung)
 
 
 var _broken_by_vault := {}
@@ -1692,7 +1793,7 @@ func _great(s: Dictionary) -> void:
 				row.append([p, true])
 				continue
 			_great_pier(p, y + pier_top)
-			if k % 2 == 1 and k < nb:
+			if k > 0 and k < nb:                    # every inner pier (only every other one left the hall far too dark)
 				_torch(p - ac * side * 1.25, -ac * side)
 			row.append([p, false])
 		for k in row.size() - 1:
@@ -1710,6 +1811,7 @@ func _great(s: Dictionary) -> void:
 			var inward := -ac * side
 			_kit("window_tall", Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), wp + inward * 0.05), "none")
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
+	_hang_pending[-1].append(true)             # its vault braziers burn big: the hall's middle was black
 
 
 ## A raised level across one end of a long room: `fa` points toward the raised end, the

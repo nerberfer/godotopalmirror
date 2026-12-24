@@ -284,6 +284,7 @@ func take(i: int, equip: bool = false) -> void:
 				get_tree().call_group("Player", "drink_draught")
 	_spill(col)
 	_prompt()
+	get_tree().call_group("Dungeon", "on_chest_taken", self)      # (an ambush, from some: RoomSurprise)
 
 
 ## Coins and loose XP, as every chest has always spilled, and the light goes out.

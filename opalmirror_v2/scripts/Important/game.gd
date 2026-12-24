@@ -11,7 +11,7 @@ signal inventory_changed
 signal item_crumbled(item_name: String)    # a Rusted part was replaced
 signal potions_changed(count: int)
 
-const SAVE_PATH := "user://save.cfg"
+const SAVE_PATH := "user://save.cfg"      # settings and keys; progress is in the save files (SaveSlots)
 const GAME_SCENE := "res://scenes/game_root.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const BAG_SIZE := 15
@@ -53,8 +53,9 @@ var floor_hurt := false         # lost health to a hit on this floor: no opal ch
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
 var dev_effects := {"props": {}, "affix": {}}
-## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever the skill tree says.
+## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever your gear says.
 var dev_looks := {}
+var dev_off_looks := {}         # the same for the off-hand
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
@@ -137,8 +138,13 @@ var pad: Gamepad                        # controller: look, menu cursor, button 
 signal keybinds_changed
 
 # ---- persistent ----
+const SaveSlots := preload("res://scripts/Important/save_slots.gd")
+var slot := 0                   # the open save file, 1 to SaveSlots.COUNT; 0 before one is picked: nothing is kept
+var last_slot := 1              # the one played last
+var progress: Dictionary = {}   # what it holds (SaveSlots.fresh)
 var best_floor: int = 0
 var best_level: int = 1
+var _testing := false           # a -s script: never opens a real save
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -183,9 +189,11 @@ func _ready() -> void:
 	# (merged into the default theme: a theme on the root window stops at CanvasLayers)
 	ThemeDB.get_default_theme().merge_with(preload("res://scripts/UI/ui_theme.gd").build())
 	_init_keybinds()
-	_load()
-	if get_tree().get_script() != null:                # a test (-s script): keep its runs out of the real log
+	_testing = get_tree().get_script() != null
+	if _testing:                                       # keep its runs out of the real log and saves
 		RunLog.path = "user://runs_qa.json"
+		SaveSlots.dir = "user://saves_qa"
+	_load()
 	pad = Gamepad.new()
 	pad.name = "Gamepad"
 	add_child(pad)
@@ -196,11 +204,74 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if run_live and not get_tree().paused:
 		run_time += minf(delta, 0.25)              # (not the time a floor takes to load)
+	if slot > 0 and (run_live or sandbox or hub) and not get_tree().paused:
+		progress["time"] = float(progress.get("time", 0.0)) + minf(delta, 0.25)
 
 
 ## Closing the game mid-run: that run is over too.
 func _exit_tree() -> void:
 	_log_run("left")
+	_save_progress()
+
+
+# ---------------- save files ----------------
+
+## Play on save `i`; an empty one starts fresh.
+func open_slot(i: int) -> void:
+	_save_progress()
+	slot = i
+	last_slot = i
+	progress = SaveSlots.read(i)
+	if progress.is_empty():
+		progress = SaveSlots.fresh()
+	best_floor = int(progress.get("best_floor", 0))
+	best_level = int(progress.get("best_level", 1))
+	if ItemDB.CLASSES.has(progress.get("class", "")):
+		player_class = progress["class"]
+	RunLog.path = SaveSlots.runs_path(i)
+	_save_progress()
+	_save()
+
+
+## Back to picking a save.
+func close_slot() -> void:
+	_save_progress()
+	slot = 0
+	progress = {}
+	sandbox = false
+	hub = false
+
+
+## A game scene started without the title screen (from the editor) plays on the last save.
+func _need_slot() -> void:
+	if slot == 0 and not _testing:
+		open_slot(last_slot)
+
+
+func _save_progress() -> void:
+	if slot == 0:
+		return
+	progress["best_floor"] = best_floor
+	progress["best_level"] = best_level
+	progress["played"] = Time.get_datetime_string_from_system(false, true)
+	SaveSlots.write(slot, progress)
+
+
+## You stand before a floor boss: from now on its pedestal in the hub isn't empty ("met" in the save).
+func boss_met(boss: String) -> void:
+	if slot <= 0 or dev_run or sandbox or boss in progress.get("met", []):
+		return
+	progress.get_or_add("met", []).append(boss)
+	_save_progress()
+
+
+## A floor boss died: kept at once, whatever happens to the run after it.
+func boss_beaten(boss: String) -> void:
+	bosses.append(boss)
+	boss_met(boss)
+	if slot > 0 and not dev_run and not sandbox:
+		SaveSlots.add_boss(progress, player_class, boss)
+		_save_progress()
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -282,6 +353,7 @@ func _apply_settings() -> void:
 func new_run() -> void:
 	floor_num = 1
 	island = false
+	hub = false
 	boss_fight = {}
 	floor_hurt = false
 	last_theme = -1
@@ -350,10 +422,10 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"encore":
-			return "Keep a combo going past its finisher:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack: the combo loops back to its first strike and keeps its multiplier\nEach loop makes later hits stronger. Only works if every strike in the combo hit.\nFull Circle: use a dash, a jump and a slide strike in one loop and it counts as two Encores"
+			return "Loop a combo past its finisher, keeping its multiplier:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack\nEach loop makes later hits stronger. Needs every strike to hit.\nFull Circle: a dash, jump and slide strike in one loop counts as 2 Encores"
 		"jump":
-			return "In a combo, jump as the ring closes, then attack in the air\nLook down as you attack to strike downward\nA jump can also start a combo"
-	return "In a combo, %s as the ring closes, then attack\nA %s can also start a combo" % [u, u]
+			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nCan also start a combo"
+	return "In a combo, %s as the ring closes, then attack\nCan also start a combo" % u
 
 
 ## How many doses your flask holds (0 without a flask).
@@ -375,6 +447,17 @@ func recalc(heal: float = 0.0) -> void:
 	if heal > 0.0:
 		health = minf(health + heal, stats.max_health)
 	stats_changed.emit()
+
+
+## What you wear, with F1's test effects as items of their own: what the inventory lists and the weapon's looks count.
+func kit() -> Dictionary:
+	var out: Dictionary = equipped.duplicate()
+	if sandbox or dev_run:
+		for id in dev_effects.props:
+			out["dev_prop_" + id] = {"kind": "dev", "prop": id}
+		for id in dev_effects.affix:
+			out["dev_affix_" + id] = {"kind": "dev", "affixes": [{"id": id}]}
+	return out
 
 
 ## Merge the F1 Effects tab's switches into stats (on top of gear).
@@ -956,7 +1039,61 @@ func start_run_as(cls: String) -> void:
 	player_class = cls
 	start_run()
 
+
+# ---------------- the hub ----------------
+
+var hub := false                  # in the round hall between runs (Hub): neither a run nor a floor
+
+## Where a save starts, and where every run and the sandbox lead back to (Drayton, Dec 24 2026).
+func go_hub() -> void:
+	_need_slot()
+	_record_best()
+	_log_run("left")
+	sandbox = false
+	god = false
+	dev_run = false
+	new_run()
+	hub = true
+	potions = max_potions()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## The class you hold in the hub and start the next run as; the save remembers it.
+func pick_class(cls: String) -> void:
+	player_class = cls
+	new_run()
+	hub = true
+	potions = max_potions()
+	potions_changed.emit(potions)
+	inventory_changed.emit()
+	if slot > 0:
+		progress["class"] = cls
+		_save_progress()
+
+
+## (course_3: the course goes all the way round since Dec 23 2026, so times on the shorter ones, under "course" and "course_2", no longer count.)
+const COURSE_LEAST := 10.0       # s: no run can be this quick. Stepping back over the finish once saved times under a second
+
+## A finished movement course: true if it is this class's best yet.
+func course_done(secs: float) -> bool:
+	var was := course_best()
+	if was > 0.0 and secs >= was:
+		return false
+	var all: Dictionary = progress.get_or_add("course_3", {})
+	all[player_class] = snappedf(secs, 0.01)
+	_save_progress()
+	return true
+
+
+## This class's best time on the course, 0 without one.
+func course_best() -> float:
+	var best := float(progress.get("course_3", {}).get(player_class, 0.0))
+	return best if best >= COURSE_LEAST else 0.0
+
+
 func start_run() -> void:
+	_need_slot()
 	sandbox = false
 	god = false
 	_log_run("left")
@@ -971,6 +1108,7 @@ func start_run() -> void:
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 func start_sandbox() -> void:
+	_need_slot()
 	_log_run("left")
 	sandbox = true
 	new_run()
@@ -1011,6 +1149,7 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 func to_menu() -> void:
 	_record_best()
 	_log_run("left")
+	hub = false
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
 
@@ -1102,6 +1241,10 @@ func _log_run(how: String) -> void:
 		var n: Dictionary = tree.nodes[id]
 		if n.kind != "small":
 			learned.append({"name": n.name, "desc": n.desc, "kind": n.kind, "color": (tree.COLORS[n.region] as Color).to_html(false)})
+	if slot > 0:
+		if not dev_run:
+			SaveSlots.add_run(progress, player_class, how == "won")
+		_save_progress()
 	RunLog.add({"date": Time.get_datetime_string_from_system(false, true), "end": how, "killer": killer, "dev": dev_run,
 			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
 			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
@@ -1118,16 +1261,20 @@ func note_string(damage: float, links: int, encores: int) -> void:
 	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
-	if sandbox or dev_run:
+	if not run_live or dev_run:
 		return
 	best_floor = max(best_floor, floor_num)
 	best_level = max(best_level, level)
-	_save()
+	_save_progress()
+
+var _old_best := [0, 1]
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("best", "floor", best_floor)
-	cfg.set_value("best", "level", best_level)
+	if _old_best[0] > 0:                               # from before the save files: an older version still reads it
+		cfg.set_value("best", "floor", _old_best[0])
+		cfg.set_value("best", "level", _old_best[1])
+	cfg.set_value("saves", "last", last_slot)
 	for k in settings:
 		cfg.set_value("settings", k, settings[k])
 	for pair in KEYBINDS:
@@ -1142,8 +1289,8 @@ func _save() -> void:
 func _load() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
-		best_floor = cfg.get_value("best", "floor", 0)
-		best_level = cfg.get_value("best", "level", 1)
+		_old_best = [int(cfg.get_value("best", "floor", 0)), int(cfg.get_value("best", "level", 1))]
+		last_slot = clampi(int(cfg.get_value("saves", "last", 1)), 1, SaveSlots.COUNT)
 		for k in SETTINGS_DEFAULTS:
 			settings[k] = cfg.get_value("settings", k, SETTINGS_DEFAULTS[k])
 		if cfg.has_section("keys"):
@@ -1155,6 +1302,8 @@ func _load() -> void:
 						if ev != null:
 							evs.append(ev)
 					_set_events(a, evs)
+	if not _testing:
+		SaveSlots.bring_over(_old_best[0], _old_best[1])
 
 
 # ---------------- key bindings ----------------

@@ -11,7 +11,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/boss_hover.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_web.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_drop.gd" id="s3"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_line.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_throw.gd" id="s4"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_sag.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_puffer_pop.gd" id="s6"]
 [ext_resource type="Script" path="res://scripts/Enemies/puffer_boss.gd" id="boss"]
@@ -27,7 +27,7 @@ collision_layer = 4
 collision_mask = 7
 script = ExtResource("en")
 display_name = "Sporemother"
-max_health = 1100.0
+max_health = 1400.0
 walk_speed = 1.6
 run_speed = 3.4
 chase_distance = 30.0
@@ -42,7 +42,7 @@ body_radius = 0.95
 flying = true
 hover_height = 0.6
 shadow_size = 2.0
-anims = {"float": [0, 3, 4.0], "web": [4, 6, 1.0, false], "line": [4, 6, 1.0, false], "drop": [4, 6, 1.0, false], "sag": [7, 8, 4.0], "pop": [7, 8, 4.0], "popped": [7, 8, 4.0], "fill": [0, 3, 4.0], "stunned": [7, 8, 4.0]}
+anims = {"float": [0, 3, 4.0], "web": [4, 6, 1.0, false], "cap": [4, 6, 1.0, false], "wave": [4, 6, 1.0, false], "drop": [4, 6, 1.0, false], "sag": [7, 8, 4.0], "pop": [7, 8, 4.0], "popped": [7, 8, 4.0], "fill": [0, 3, 4.0], "stunned": [7, 8, 4.0]}
 idle_anim = "float"
 telegraph_tint = false
 
@@ -85,7 +85,7 @@ script = ExtResource("s3")
 damage_mult = 1.2
 return_state = "BossHover"
 
-[node name="Line" type="Node" parent="StateMachine"]
+[node name="Throw" type="Node" parent="StateMachine"]
 script = ExtResource("s4")
 return_state = "BossHover"
 
@@ -100,8 +100,8 @@ return_state = "BossHover"
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")
 scene = ExtResource("m_glb")
-anim_map = {"float": "float", "web": "spin_web", "line": "line", "drop": "drop", "sag": "sag", "pop": "pop", "popped": "popped", "fill": "fill", "stunned": "stunned"}
-strike_at = {"spin_web": 2.4, "line": 1.35, "drop": 1.82}
+anim_map = {"float": "float", "web": "spin_web", "cap": "cap", "wave": "wave", "drop": "drop", "sag": "sag", "pop": "pop", "popped": "popped", "fill": "fill", "stunned": "stunned"}
+strike_at = {"spin_web": 2.4, "cap": 1.1, "wave": 1.1, "drop": 1.82}
 one_shots = Array[String](["sag", "pop", "fill"])
 forward = Vector3(0, 0, 1)
 model_scale = 1.5

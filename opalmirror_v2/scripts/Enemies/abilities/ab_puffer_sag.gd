@@ -1,16 +1,23 @@
 extends AbPuffer
 class_name AbPufferSag
-## SPOREMOTHER - spent at the end of a chain: she sinks to the floor and hangs there panting, long enough for one combo if you go straight in.
+## SPOREMOTHER - spent at the end of a chain: she sinks to the floor and hangs there panting, long enough to run in and hit her. Any hit throws your spores into her, and she is up
+## again right after it (Drayton, Dec 23 2026, wanted the fight less repetitive and harder where the throw got easier: no lying there for a
+## whole combo that hardly hurts her).
 
-const TIME := [3.0, 2.7, 2.4]
-const STAY := 1.6                 # s more at most, while a combo is still going: one swing caught on a step must not cost you the finisher
-const LAST := 1.4                 # and this much on top while the finisher itself is on its way
+const TIME := [2.6, 2.3, 2.1, 1.9]
+const EMPTY := 1.3                # with nothing on your weapon there is nothing to wait for
+const AFTER := 0.9                # s after your hit: the spores are in by then
+const STAY := 0.5                 # s more at most, while a swing is on its way
 const NEAR := 5.0                 # m: hitting her, not the air across the room
 const LOW := 0.05
 var _hover := 0.0
+var _thrown := 0
+var _hit_at := -1.0
 
 
 func enter():
+	_thrown = boss().thrown.size()
+	_hit_at = -1.0
 	_t = 0.0
 	_hover = enemy.hover_height
 	enemy.hover_height = LOW
@@ -23,20 +30,25 @@ func enter():
 
 func step(_delta: float) -> void:
 	enemy.strike_in = 99.0
-	var time: float = TIME[mini(boss().stage, 2)]
-	if _t >= time + _more():
+	var b := boss()
+	if _hit_at < 0.0 and b.thrown.size() > _thrown:
+		_hit_at = _t
+	var time: float = TIME[mini(b.stage, 3)]
+	if _hit_at >= 0.0:
+		time = _hit_at + AFTER
+	elif is_instance_valid(b.carried) and b.carried.count == 0 and _t > 0.7:
+		time = EMPTY
+	else:
+		time += _more()
+	if _t >= time:
 		finish()
 
 
-## Longer while you are at her: no longer to stand about in, but a combo you got going in time lands.
+## Longer while a swing at her is on its way.
 func _more() -> float:
 	if not enemy.player_alive() or to_you().length() > NEAR:
 		return 0.0
-	var m := enemy.player.melee
-	if m.phase == "":
-		return 0.0
-	var last := m.step_i >= m._chain().size() - 1 and m.phase in ["wind", "active"]
-	return STAY + (LAST if last else 0.0)
+	return STAY if enemy.player.melee.phase in ["wind", "active"] else 0.0
 
 
 func exit():

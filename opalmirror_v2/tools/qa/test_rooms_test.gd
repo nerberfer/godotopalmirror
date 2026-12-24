@@ -234,6 +234,12 @@ func _run_sand() -> bool:
 				if (edge < [1.7, 0.9, 3.75][_n - 3] and edge > 0.0) and _hold == "":
 					_hold = "up"
 					Input.action_press("jump")
+				elif _hold == "up" and not _p.is_on_floor() and _p.velocity.y < 1.0:      # (at its edge: a mantle takes a press)
+					var way := to.slide(Vector3.UP).normalized()
+					if Input.is_action_pressed("jump") or _p._ledge(Vector2(way.x, way.z)).is_empty():
+						Input.action_release("jump")
+					else:
+						Input.action_press("jump")
 				if _t > 3.0:
 					_hold = ""
 					var name: String = ["the rim to a low platform", "the slope up onto a low platform", "a low platform to its high one"][_n - 3]

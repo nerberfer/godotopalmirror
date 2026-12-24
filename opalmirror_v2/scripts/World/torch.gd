@@ -5,6 +5,8 @@ extends Node3D
 @export var fps: float = 9.0
 @export var base_energy: float = 1.4
 
+const DIM := 0.75                # trial (Drayton, Dec 23 2026: "reduce torchlight by 25% just to see"); 1.0 undoes it
+
 var _t := 0.0
 
 @onready var sprite: Sprite3D = $Sprite3D
@@ -16,4 +18,4 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	sprite.frame = int(_t * fps) % frames
-	light.light_energy = base_energy + sin(_t * 11.0) * 0.12 + sin(_t * 23.0) * 0.08
+	light.light_energy = (base_energy + sin(_t * 11.0) * 0.12 + sin(_t * 23.0) * 0.08) * DIM

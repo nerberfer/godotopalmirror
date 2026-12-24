@@ -36,13 +36,13 @@ const BLAST := preload("res://scripts/World/volatile_blast.gd")
 
 ## Elite traits: picked at random; any enemy type can roll them.
 const ELITE_TRAITS := {
-	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "Moves 45% faster, attacks more often and winds up quicker."},
-	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health and hard to knock back."},
-	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes when it dies. Back off after the killing blow."},
-	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into two smaller copies when it dies."},
-	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals to you."},
-	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks twice as often; abilities recharge twice as fast."},
-	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "A glass shell blocks the first 4 hits."},
+	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "45% faster, attacks more often, winds up quicker."},
+	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health, hard to knock back."},
+	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes on death: back off after the killing blow."},
+	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into 2 smaller copies on death."},
+	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals."},
+	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks and recharges abilities twice as fast."},
+	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "Glass shell blocks the first 4 hits."},
 }
 
 @export_group("Stats")
@@ -117,6 +117,7 @@ var struck_at := Vector3.INF
 const GRAVITY := 9.8
 const DUCK_Y := 0.8             # flyers: how high they fly while getting past stone that held them (_note_snag)
 const HURT_GAP := 0.7
+const WAKE_TIME := 1.3          # s after waking before it may start an attack
 const GROWL_GAP := Vector2(5.0, 10.0)
 var _hurt_cd := 0.0
 var _growl_t := 3.0
@@ -141,6 +142,8 @@ var size := 1.0
 var _born_t := INF
 const NEWBORN_TIME := 0.6
 ## Sandbox test dummy: no AI, never attacks, health refills every frame (see make_dummy).
+## Standing there like part of the ruin (RoomSurprise): no thinking, eyes shut, off the map, until woken or struck.
+var asleep := false
 var dummy := false
 var _dummy_home := Vector3.ZERO
 var base_modulate := Color.WHITE
@@ -288,6 +291,27 @@ func make_dummy() -> void:
 	health_component.set_max(1.0e9, 1.0e9)
 
 
+func doze() -> void:
+	asleep = true
+	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+	stop()
+	if model:
+		model.doze(true)
+
+
+func wake() -> void:
+	if not asleep:
+		return
+	asleep = false
+	state_machine.process_mode = Node.PROCESS_MODE_INHERIT
+	attack_timer = maxf(attack_timer, WAKE_TIME)
+	if model:
+		model.doze(false)
+	Sfx.play_at("sentry_hurt", center(), 2.0)
+	FX.debris(get_parent(), center(), Color(0.78, 0.67, 0.5), 20, 2.0)
+	FX.puffs(get_parent(), global_position + Vector3.UP * 0.2, Color(0.78, 0.67, 0.5), 12, 1.6)
+
+
 func _physics_process(delta: float) -> void:
 	_born_t += delta
 	if dummy and not is_dead:
@@ -302,6 +326,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
+	_claim = maxf(_claim - delta, 0.0)
+	_claim_for = _claim_for + delta if _claim > 0.0 else 0.0
 	if is_dead:
 		velocity = Vector3.ZERO
 		return
@@ -501,6 +527,13 @@ func pick_ability(allowed: Array[String] = []) -> String:
 			total += ab.weight
 	if options.is_empty():
 		return ""
+	if _claim > 0.0:                             # it is waiting its turn: for that attack, not another
+		var waiting := options.filter(func(o: EnemyAbility) -> bool: return o.alone)
+		if not waiting.is_empty():
+			options.assign(waiting)
+			total = 0.0
+			for ab in options:
+				total += ab.weight
 	var roll := randf() * total
 	var pick: EnemyAbility = options.back()
 	for ab in options:
@@ -508,18 +541,60 @@ func pick_ability(allowed: Array[String] = []) -> String:
 		if roll <= 0.0:
 			pick = ab
 			break
+	if pick.alone and _claim_for < CLAIM_MAX and not floor_taken() and not _floor_free():
+		_claim = CLAIM                           # it wants you to itself: next, once the attacks under way are over
+		return ""
 	if not _group_clear(pick.windup):
 		return ""                                # someone else's attack lands about then: wait a moment
+	_claim = 0.0
 	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
 		_seq.pop_front()
 	_ability_sound(pick)
 	return pick.name
 
 
+## An attack that needs you to itself (EnemyAbility.alone): once it wants to start, the others start nothing new, and it goes when
+## those under way are over. (Drayton asked that it hold off until it is the only enemy on you, "unless you think there is a better
+## way": leaving one weak enemy alive would have switched it off for good.)
+const CLAIM := 0.6               # s a claim lasts unless it is renewed: it lapses if you get out of range
+const CLAIM_MAX := 5.0           # s it waits at most
+var _claim := 0.0
+var _claim_for := 0.0
+
+func holds_floor() -> bool:
+	if is_dead or not player_alive():
+		return false
+	var ab := state_machine.current_state as EnemyAbility
+	return _claim > 0.0 or ab != null and ab.alone and winding > 0.0
+
+
+## Someone else has you to itself now.
+func floor_taken() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and e.holds_floor():
+			return true
+	return false
+
+
+## Nobody else is in the middle of an attack, and no shot is about to reach you.
+func _floor_free() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and not e.is_dead and e.state_machine.current_state is EnemyAbility and e.state_machine.current_state.name != "Grounded":
+			return false
+	for n in get_tree().get_nodes_in_group("EnemyShot"):
+		if n.has_method("eta") and float(n.eta(player)) < 3.0:
+			return false
+	return true
+
+
 ## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
 ## EnemyAbility.GROUP_GAP apart, so a counter doesn't walk straight into the next hit, and a pack
 ## (takes_turns) sends one at a time. `land`: when this attack would land (its wind-up).
 func _group_clear(land: float) -> bool:
+	if floor_taken():
+		return false
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
 		if e == null or e == self or e.is_dead or e.strike_in > 50.0:
@@ -906,6 +981,7 @@ func exposure_damage_multiplier(blow: bool = false) -> float:
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
 		return false
+	wake()
 	if not attack.status_tick and sealed_here():
 		var spot := part_struck()
 		DamageNumber.spawn(get_parent(), spot + Vector3.UP * 0.7, "BLOCK", DamageNumber.BLOCK_COLOR)
@@ -1062,6 +1138,22 @@ func launch(speed: float) -> void:
 		return
 	_launch = speed * (1.0 - knockback_resist * 0.5)
 	_stun = maxf(_stun, 0.5)
+
+
+## Struck by something swinging through the room (SwingStone): thrown along at `v`, hard enough to go over an edge, for `share`
+## of its full health. False if nothing moves it: a boss, a dead one, or one that shrugs off blows just now.
+func swept(v: Vector3, share: float) -> bool:
+	if boss or unstoppable or is_dead or dummy:
+		return false
+	health_component.damage(Attack.new(health_component.MaxHealth * share, null, 0.0))
+	if is_dead:
+		return true
+	_knock = Vector3(v.x, 0.0, v.z)
+	_stun = maxf(_stun, 0.5)
+	if not flying:
+		_launch = 3.0                    # (off its feet, so it can't stop at the edge, nor leap back from over it)
+		_hard_stun = maxf(_hard_stun, 0.9)
+	return true
 
 
 ## A melee hit from the air (Player.deal_melee_hit while you're off the ground): an enemy with a "Grounded" state

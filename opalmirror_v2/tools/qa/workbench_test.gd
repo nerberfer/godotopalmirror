@@ -1,10 +1,10 @@
 extends SceneTree
-## The workbench (Drayton, Dec 23 2026: a status from a weaker item goes on a better one).
+## The workbench (Drayton, Dec 23 2026; since Dec 24 any item of a kind gives to any other, whichever is stronger).
 ## Usage: godot --headless --path . -s tools/qa/workbench_test.gd
 ##   every move between two items keeps the rules (kind, strength, rarity limits, no bonus twice, one added gem effect)
-##   one bench on every floor from the second, in the exit room or by it, never in a boss's pit, and you can walk to it from a doorway
+##   one bench on every floor from the third, in the exit room or by it, never in a boss's pit, and you can walk to it from a doorway
 ##   the screen: pick, look, make; stepping back changes nothing; the old item is gone; the bench works once
-## Env: QA_FLOORS="1,2,4,5,6"  QA_SEEDS=4. With a display (xvfb-run -a godot --path . --rendering-driver opengl3
+## Env: QA_FLOORS="2,3,4,5,6"  QA_SEEDS=4. With a display (xvfb-run -a godot --path . --rendering-driver opengl3
 ## --resolution 1920x1080 -s tools/qa/workbench_test.gd) and QA_OUT=<folder> it saves pictures.
 var _f := 0
 var _bad := 0
@@ -29,7 +29,7 @@ func _process(_dt: float) -> bool:
 func _run() -> void:
 	_rules()
 	var last: Node = null
-	var floors := (OS.get_environment("QA_FLOORS") if OS.get_environment("QA_FLOORS") != "" else "1,2,4,5,6").split(",")
+	var floors := (OS.get_environment("QA_FLOORS") if OS.get_environment("QA_FLOORS") != "" else "2,3,4,5,6").split(",")
 	var seeds := int(OS.get_environment("QA_SEEDS")) if OS.get_environment("QA_SEEDS") != "" else 4
 	for s in seeds:
 		for fl in floors:
@@ -38,7 +38,7 @@ func _run() -> void:
 				await process_frame
 				await process_frame
 			last = await _floor(int(fl), 6000 + s)
-	if int(floors[floors.size() - 1]) >= 2:
+	if int(floors[floors.size() - 1]) >= 3:
 		await _screen()
 	print("WORKBENCH ", "FAILED" if _bad else "ALL PASS")
 	quit(1 if _bad else 0)
@@ -69,7 +69,7 @@ func _rules() -> void:
 						wrong["twice"] = id
 					if int(x.rarity) < int(DB.AFFIX_RARE.get(id, {}).get("min_rarity", 0)):
 						wrong["too rare"] = id
-				if DB.item_power(b) <= DB.item_power(a) or x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != maxi(b.affixes.size(), 1):
+				if x.rarity != b.rarity or x.ilvl != b.ilvl or x.get("prop", "") != b.get("prop", "") or x.affixes.size() != maxi(b.affixes.size(), 1):
 					wrong["item"] = [a, b]
 				if DB.gem_types(x).size() > 2 or (kind == "gem" and m == DB.GEM_LINE and not a.type in DB.gem_types(x)):
 					wrong["gem"] = [a, b]
@@ -113,7 +113,7 @@ func _floor(fl: int, seed_: int) -> Node:
 		await process_frame
 	var name := "floor %d seed %d" % [fl, seed_]
 	var benches := get_nodes_in_group("Workbench").filter(func(b): return inst.is_ancestor_of(b))
-	if fl < 2:
+	if fl < 3:
 		_check(name, benches.is_empty(), "no bench yet")
 		return inst
 	if benches.size() != 1 or _d.ruin == null:
@@ -176,7 +176,7 @@ func _screen() -> void:
 		for i in 20:
 			await physics_frame
 		await _shot(shot[0])
-	_check("the prompt is on its name", "Add an effect" in b._tag.text)
+	_check("the prompt is on its name", "Combine items" in b._tag.text)
 	await process_frame
 	Input.action_press("interact")
 	for i in 60:
@@ -190,7 +190,7 @@ func _screen() -> void:
 		s._tw.custom_step(5.0)
 	var cell := func(it) -> Button: return s.cells.filter(func(c): return is_same(c.item, it))[0].button
 	await _shot("3_open")
-	_check("all you have is there; what can't be improved is dim and says why", s.cells.size() == 6 and s._usable(better) and s._usable(ruby) and not s._usable(old) and not s._usable(gem) and "no other weapon head" in s._why(old), s._why(old))
+	_check("all you have is there; what can't be combined is dim and says why", s.cells.size() == 6 and s._usable(better) and s._usable(ruby) and not s._usable(old) and not s._usable(gem) and "No other weapon head" in s._why(old), s._why(old))
 	cell.call(old).pressed.emit()
 	_check("a dim item can't be picked", s.item == null)
 	var pick := func(from, m) -> Button: return s.picks.filter(func(q): return is_same(q.old, from) and q.move == m)[0].button

@@ -191,6 +191,9 @@ func _ready() -> void:
 	_symbol_screen.closed.connect(func(): _menu_open = false)
 	_run_log = RunLogScreen.new()
 	add_child(_run_log)
+	_run_log.visibility_changed.connect(func():
+		if Game.hub and not _run_log.visible and _menu_open and not _pause_panel.visible:
+			_close_pause())
 	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
@@ -336,6 +339,31 @@ func set_island() -> void:
 	_floor_bar.island = true
 	_floor_bar.refresh()
 
+## Between runs, in the round hall (Hub).
+func set_hub() -> void:
+	_floor_bar.hub = true
+	_floor_bar.refresh()
+
+
+## The movement course's clock (below 0: not running) and the best time to beat.
+func set_course(secs: float, best: float) -> void:
+	if secs < 0.0 and _floor_bar.course < 0.0:
+		return
+	_floor_bar.course = secs
+	_floor_bar.course_best = best
+	_floor_bar.refresh()
+
+
+## The hub's book.
+func show_run_log() -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_run_log.open()
+
+
 func setup_minimap(gen: DungeonGenerator, grid: GridMap, portal: Node3D, reveal_all: bool) -> void:
 	_minimap.setup(gen, grid, portal, reveal_all)
 
@@ -361,6 +389,12 @@ func set_map_mirror(portal: Node3D) -> void:
 func set_map_goal(i: int) -> void:
 	if _minimap is RuinMap:
 		(_minimap as RuinMap).set_goal(i)
+
+
+## Only enemies you can't see are left (RoomSurprise): the map marks them after all.
+func show_hidden(on: bool) -> void:
+	if _minimap is RuinMap:
+		(_minimap as RuinMap).show_hidden = on
 
 
 func set_sandbox() -> void:
@@ -1076,9 +1110,9 @@ func _on_skill_picked(id: String) -> void:
 func _build_menus() -> void:
 	_death_panel = EndScreen.new()
 	add_child(_death_panel)
-	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
+	_death_panel.list.add("Return to the Hub", Game.go_hub)
 	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
-	_death_panel.list.add("Main Menu", Game.to_menu)
+	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
 	_death_panel.list.add("Quit", func(): get_tree().quit())
 
 	_pause_panel = PauseScreen.new()
@@ -1086,9 +1120,16 @@ func _build_menus() -> void:
 	_settings = SettingsPanel.new()
 	add_child(_settings)
 	_pause_panel.list.add("Resume", _close_pause)
-	_pause_panel.list.add("Restart Run", Game.restart_run)
+	if not Game.hub:
+		_pause_panel.list.add("Restart Run", Game.restart_run)
 	var settings_btn := _pause_panel.list.add("Settings", _settings.open)
-	_pause_panel.list.add("Main Menu", Game.to_menu)
+	if Game.hub:
+		_pause_panel.list.add("Change Save", func():
+			Game.close_slot()
+			Game.to_menu())
+		_pause_panel.add_dev_row()
+	else:
+		_pause_panel.list.add("Return to the Hub", Game.go_hub)
 	_pause_panel.list.add("Quit", func(): get_tree().quit())
 	_settings.visibility_changed.connect(func():            # Settings takes the pause menu's place
 		if _settings.visible:

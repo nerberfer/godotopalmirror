@@ -3,7 +3,7 @@ class_name AbPufferWeb
 ## SPOREMOTHER - the Spore Puffer's web, spun bigger (SporeWeb): dash through it and its three pods stick to your weapon.
 
 const CUE := preload("res://audio/sfx/enemy/spore_web.wav")
-const RATE := [1.3, 1.5, 1.65]     # how much faster than the puffer she spins it, by stage (1.85, 1.6, 1.45 s)
+const RATE := [1.3, 1.5, 1.6, 1.75]     # how much faster than the puffer she spins it, by stage (1.85 .. 1.35 s)
 const NEXT_AT := 0.45             # s before it reaches you that her next attack begins, from the second stage
 const ROOM := 5.0                 # m she wants between you when she kicks it
 var _web: SporeWeb
@@ -20,7 +20,7 @@ func _init() -> void:
 func enter():
 	_t = 0.0
 	_fired = false
-	_rate = RATE[mini(boss().stage, 2)]
+	_rate = RATE[mini(boss().stage, 3)]
 	windup = SporeWeb.KICK_AT / _rate
 	enemy.stop()
 	enemy.play_attack_anim("web", windup)

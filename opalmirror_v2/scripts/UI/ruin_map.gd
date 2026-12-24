@@ -53,6 +53,7 @@ var _room_px := {}                   # room index -> its pixel indices
 var _pending: Array[int] = []        # pixels to repaint
 var _pending_walls: Array[int] = []  # newly seen wall pixels (the hatching round them changes)
 var _prev_room := -1
+var show_hidden := false              # mark dozing and buried enemies too (HUD.show_hidden)
 var _goal := -1                      # the room to head for (the boss pit, once its gates are open)
 
 
@@ -363,10 +364,14 @@ func _draw() -> void:
 		var hc = e3.get("health_component")
 		if hc and hc.get("dead"):
 			continue
-		if not _seen_at(e3.global_position):
+		if not _seen_at(e3.global_position) or (e3.get("asleep") == true and not show_hidden):
 			continue
 		var elite: bool = e3.get("elite_traits") is Array and not (e3.get("elite_traits") as Array).is_empty()
 		_symbol("elite" if elite else "enemy", origin + _pxf(e3.global_position) * k, s)
+	if show_hidden:
+		for n in get_tree().get_nodes_in_group("Surprise"):
+			if n.kind == "buried" and not n.sprung and _seen_at(n.global_position):
+				_symbol("enemy", origin + _pxf(n.global_position) * k, s)
 	# what waits for you, once you've seen it: gone from the map when it's spent
 	for q: Array in [["Workbench", "bench", "used"], ["Merchant", "merchant", ""], ["Chest", "chest", "opened"]]:
 		for n: Node3D in get_tree().get_nodes_in_group(q[0]):

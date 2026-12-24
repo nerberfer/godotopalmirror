@@ -3,6 +3,7 @@ render_mode unshaded, shadows_disabled;
 // The Opal Mirror's glass (exit_portal.gd). UV = metres from the glass's centre. Cells of fire set at different depths
 // and tilts, so each one lights and changes colour as you move. The colours are picked as seen on screen.
 uniform float awake = 1.0;        // 0 = asleep: dark, almost grey; between, it lights up from the middle out
+uniform float cracks = 0.0;       // 1 = broken: cracks run out from a blow, the light gone violet (the hub's sandbox mirror)
 uniform vec2 half_size = vec2(0.66, 1.08);
 varying vec3 lpos;
 varying vec3 lcam;
@@ -73,6 +74,17 @@ void fragment() {
 	c *= 1.0 - 0.45 * rim;
 	float l = dot(c, vec3(0.3, 0.6, 0.1));
 	vec3 sleep = mix(vec3(l), c, 0.35) * vec3(0.23, 0.24, 0.33);
+	if (cracks > 0.0) {
+		vec2 d = p - vec2(0.14, 0.22);
+		float rr = length(d), a = (atan(d.y, d.x) + (vn(p * 4.0) - 0.5) * 0.9) / 6.2832 * 11.0;
+		float spoke = abs(fract(a + h1(vec2(floor(a), 2.0)) * 0.5) - 0.5) * rr * 0.571;
+		float seg = floor(a);
+		float web = abs(rr - 0.18 - 0.62 * h1(vec2(seg, 5.0)) - 0.05 * fract(a));
+		float line = step(min(spoke, web), 0.011);
+		float glint = step(min(abs(spoke - 0.02), abs(web - 0.02)), 0.009);
+		c = mix(c, vec3(dot(c, vec3(0.4, 0.4, 0.2))) * vec3(0.95, 0.55, 1.25), 0.75 * cracks);
+		c = mix(c + glint * vec3(0.35, 0.2, 0.45), vec3(0.03, 0.01, 0.05), line * cracks);
+	}
 	vec3 o = mix(sleep, c, lit) + vec3(0.6, 0.9, 1.0) * front * 0.8;
 	if (!OUTPUT_IS_SRGB) o = pow(max(o, 0.0), vec3(2.0));   // Forward+ wants linear colours
 	ALBEDO = o;

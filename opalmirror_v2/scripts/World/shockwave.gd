@@ -20,6 +20,7 @@ var source: Node3D = null
 ## primes a counter (the jump can come a little earlier than for a strike: JUMP_WINDOW).
 const JUMP_WINDOW := 0.8
 var dodged_by: Array = ["jump"]
+var arc := PI                      # only this far round each side of its +Z (the Sporemother's thorn wave; its `look` needs the same arc)
 var _r := 0.3
 ## Drawn no smaller than this (a wind-up already showed it standing there, AbShellPhase).
 var show_from := 0.0
@@ -93,6 +94,8 @@ func _physics_process(delta: float) -> void:
 	if p == null or not p.alive:
 		return
 	var flat := Vector3(p.global_position.x - global_position.x, 0, p.global_position.z - global_position.z)
+	if not _in_arc(flat):
+		return
 	var feet_height := (p.global_position.y - 1.0) - global_position.y
 	if absf(flat.length() - _r) < THICKNESS + 0.35 and feet_height > FLOOR_BELOW:
 		if feet_height < 0.45 and not _over_own_floor(p):
@@ -102,6 +105,10 @@ func _physics_process(delta: float) -> void:
 			_hit = true                  # cleared it in the air: a counter if it was a jump just now
 			if p.melee.try_dodge(dodged_by, JUMP_WINDOW):
 				cleared.emit()
+
+func _in_arc(off: Vector3) -> bool:
+	return arc >= PI or absf(angle_difference(atan2(off.x, off.z), global_rotation.y)) <= arc
+
 
 ## Jumping on a lower step than the ring's: as high over your own floor as the jump has to be over the ring's.
 func _over_own_floor(p: Player) -> bool:
@@ -130,7 +137,7 @@ func time_to_contact(player: Node3D) -> float:
 	var feet_height := (player.global_position.y - 1.0) - global_position.y
 	if feet_height <= FLOOR_BELOW or feet_height >= AIR_TOP:
 		return 99.0                      # on another level: this ring never reaches them
-	if _hit or dist >= max_radius or dist + 2.0 * (THICKNESS + 0.35) < _r:
+	if _hit or not _in_arc(offset) or dist >= max_radius or dist + 2.0 * (THICKNESS + 0.35) < _r:
 		return 99.0
 	return maxf(0.0, dist - _r) / speed
 

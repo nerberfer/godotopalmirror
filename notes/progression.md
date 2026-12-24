@@ -1,5 +1,28 @@
 # Progression between runs: boss unlocks, class unlocks, skill tree unlocks
 
+**Shelved, not built.** Drayton, Dec 23 2026: "we should abandon the old unlock doc for now". Don't build from the plan below or from the doc it names. It stays here only for its reasons and for reuse.
+
+**New direction (Drayton, Dec 23 2026: "i really like the idea of a win on a class unlocking hades style modifiers"):** being worked out in the project thread "Brainstorm long-term appeal and progression"; don't build it until Drayton asks ("don't implement this yet though i want to workshop the modifiers"). So far:
+- Each class's first win adds its own set of modifiers, usable by every class (Drayton: "yes different sets").
+- You switch on any mix before a run; each is worth 1 to 3 points and the total is the run's depth. (Claude's proposal.)
+- The pool, Claude's ideas, Drayton: "i like these". Points in brackets; * = proposed for the first version.
+  - Guardian (enemies): *Proud (1) elites always have two traits; *Vengeful (2) a death makes the rest of its group attack more often for a few seconds; *Undying (2) elites get back up once at half health unless a finisher kills them; Trespassers (2) one group from a later area on each floor.
+  - Grappler (your moves): *No repeats (1) the same strike twice in one loop doesn't raise the multiplier; *Restless (1) the same movement twice in a row costs double stamina; *Fragile (2) getting hit ends your combo; Exacting (1) a Glance adds nothing to the multiplier.
+  - Arcanist (your build): *Veiled (1) one item in every chest is hidden until you take it; *Dim branch (1) you choose one status branch to lose for the run; *Toll (2) after the floor 2 and floor 4 bosses the mirror offers two gear slots at random and you pick one to seal for the rest of the run; Dry flask (1) one less dose.
+  - Toll first took an item you wore. Drayton: "it incentivizes the player to just change to cheap gear before the mirror", then "yes sealing a slot works". The item goes back to your bag; weapon head and shaft are never offered.
+- What you bring back from a run (Drayton, Dec 23 2026, picked "B alongside C" from goals, a carried currency and discoveries; goals not taken):
+  - Opal: every floor cleared earns some, spent in the hub on unlocks; "later floors give much more opal".
+  - Relics: "epic or legendary drops that unlock significant power spikes if the run is beaten with them in your inventory. after winning a run with one, it should be removed from the spawn pool". This replaces "no permanent power" in the shelved plan below, for relics only.
+  - Relic slots are limited and bought with opal (Drayton: "definitely the way to go"). Relics lower the run's depth, never below 0, and weak ones by 0 (Drayton), so "the progression would be raw runs -> relic runs -> modifier runs (low depth) -> relic free (or only weak relics with -0 depth) runs to try and max out depth".
+  - Claude's proposals, not answered yet: opal buys options and relics give power; a relic also works in the run you find it, without lowering that run's depth; at most one relic drop a run, epic from floor 3, legendary from floor 5, likelier the longer you go without; depth raises opal, a few relics only drop at depth 3 or more, and the highest depths give looks.
+  - What reaching a depth gives is decided after this (Drayton: "the two are tied together").
+  - Drayton, "that sounds like a good plan": the four stages, depth = modifier points minus relic costs, what depth gives (above), and some of today's skills start locked: each branch starts with two of its key skills and opal buys the rest. Costs and prices are Claude's first guesses. Open: what costs a lot of opal for players at high depth.
+- The table of 3 classes by 9 bosses with the deepest each was beaten at sits by the hub's boss figures (Drayton, Dec 23 2026: "this area can also be where the class x boss table with depth of each sits once that is built out").
+- New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
+- Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
+
+## The shelved plan (Dec 21 2026)
+
 **Not built yet.** Drayton, Dec 21 2026: "document this for now and implement/fine tune it later once the bosses are in". Don't start on it until Drayton asks. Lists of every unlock, with a Pick column Drayton hasn't gone through yet: Claude Doc "Opal Mirror: boss unlocks" (https://claude.ai/artifact/7b5y2kXgiL3HRyAUwmNNwS). Read its picks before building; the doc wins over the names here. All numbers are first guesses.
 
 - Variety and challenge carry over, not power: no permanent stats, saved currency or kept gear. Reason: the floor curve is sized from measured builds (`tools/qa/build_curve.gd`), and permanent stats would throw it off. Every combo move, status, notable and Fusion is there from the first run (see "Combo access" in `combat-combo.md`).

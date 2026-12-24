@@ -107,6 +107,6 @@ static func ramp(st: SurfaceTool, high: Vector3, dir: Vector3, length: float, wi
 	if up.y < 0.0:
 		up = -up
 		across = -across
-	var basis := Basis(across, up, -down)
+	var basis := Basis(across, up, down)                              # (never mirrored: navigation wouldn't walk on it)
 	var centre := high + down * length * 0.5 - up * thick * 0.5
 	return block(st, Transform3D(basis, centre), Vector3(width, thick, length))

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bfgp7lyapf4t1"
-path="res://.godot/imported/pod_pop.wav-92f282889e884e67a03d9f4b92c24a01.sample"
+uid="uid://bep4jb1hc4oa4"
+path="res://.godot/imported/cap_whirr.wav-4ba99ea1f91c2fbf143dff82e2d004cb.sample"
 
 [deps]
 
-source_file="res://audio/sfx/enemy/pod_pop.wav"
-dest_files=["res://.godot/imported/pod_pop.wav-92f282889e884e67a03d9f4b92c24a01.sample"]
+source_file="res://audio/sfx/enemy/cap_whirr.wav"
+dest_files=["res://.godot/imported/cap_whirr.wav-4ba99ea1f91c2fbf143dff82e2d004cb.sample"]
 
 [params]
 

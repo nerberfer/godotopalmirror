@@ -62,6 +62,23 @@ static func raw(kind: String, type: String) -> Node3D:
 	return _dress(_parts(kind, type))
 
 
+## A whole weapon, its head on its shaft, life size and centred.
+static func weapon(head: String, haft: String) -> Node3D:
+	var pool: String = Weapon3D.POOL.get(head, "short")
+	var own := Weapon3D.DIR + "haft_%s_%s.glb" % [pool, haft]
+	var item := Node3D.new()
+	_put(item, own if ResourceLoader.exists(own) else Weapon3D.DIR + Weapon3D.POOL_HAFT[pool])
+	_put(item, Weapon3D.DIR + Weapon3D.HEADS[head]).scale = Weapon3D.HEAD_SCALE.get(head, Vector3.ONE)
+	item.set_meta("tint", Color.WHITE)
+	var box := AABB()
+	for mi: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
+		var b := _within(item, mi) * mi.mesh.get_aabb()
+		box = b if box.size == Vector3.ZERO else box.merge(b)
+	for c: Node3D in item.get_children():
+		c.position -= box.get_center()
+	return _dress(item, 0.3)
+
+
 ## A flask with nothing in it.
 static func drain(item: Node3D) -> void:
 	for mat in mats(item):

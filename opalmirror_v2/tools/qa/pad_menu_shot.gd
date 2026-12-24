@@ -1,6 +1,6 @@
 extends SceneTree
 ## Controller D-pad selection in menus (Gamepad._dpad): opens a menu, steps the selection
-## and saves screenshots with the outline. QA_MENU=inventory|pause|settings|skills|classes, QA_STEPS
+## and saves screenshots with the outline. QA_MENU=inventory|pause|settings|skills|saves, QA_STEPS
 ## e.g. "d,d,r" (u/d/l/r), QA_OUT=dir. Under xvfb: xvfb-run -a godot --path . --resolution
 ## 2560x1440 -s tools/qa/pad_menu_shot.gd
 var _f := 0
@@ -17,7 +17,7 @@ func _process(_d: float) -> bool:
 	var out := OS.get_environment("QA_OUT")
 	if out == "": out = "/tmp/pad_menu"
 	if _f == 3:
-		if menu == "classes":
+		if menu == "saves":
 			_title = load("res://scenes/main_menu.tscn").instantiate()
 			root.add_child(_title)
 		else:
@@ -35,8 +35,6 @@ func _process(_d: float) -> bool:
 				_hud._settings.open()
 			"skills":
 				_hud.show_skills()
-			"classes":              # the title screen's class picker
-				_title._classes.visible = true
 		_game.pad.active = true
 	if _f == 95:
 		DirAccess.make_dir_recursive_absolute(out)

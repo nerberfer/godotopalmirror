@@ -166,6 +166,26 @@ static func flat_button(min_size: Vector2) -> Button:
 	return b
 
 
+## A small plain-text button (the title screen's Settings and Quit, the developer run row).
+static func text_button(text: String, size: int, color: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", color)
+	b.add_theme_color_override("font_hover_color", C_MARK)
+	b.add_theme_color_override("font_pressed_color", C_MARK)
+	b.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	b.add_theme_constant_override("shadow_offset_x", 1)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+	for s in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxEmpty.new()
+		sb.content_margin_left = 2
+		sb.content_margin_right = 2
+		b.add_theme_stylebox_override(s, sb)
+	return b
+
+
 ## The dark, thinly gold-edged box behind longer text.
 static func box(margin: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()

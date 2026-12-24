@@ -24,6 +24,8 @@ const FLASH := 2.5             # extra light as it reaches the rim
 const SOLID_LAYER := 64        # solid to you only, like the chests: enemies, shots and hooks ignore it
 
 var awake := false
+var says := "Step through the mirror"
+var cracked := false             # the hub's way to the sandbox: broken glass, violet
 var waits_for_chest := false     # the floor is cleared: only the chest is left to open
 var _t := 0.0
 var _inside := false
@@ -43,6 +45,9 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	_dress()
+	if cracked:
+		_glass.set_shader_parameter("cracks", 1.0)
+		light.light_color = Color(0.78, 0.55, 1.0)
 	_show_glow(0.0)
 
 
@@ -74,6 +79,12 @@ func set_awake(v: bool) -> void:
 	_wake = -1.0
 	if _inside:
 		_show_prompt()
+
+
+## Awake from the start, without the show.
+func stand_awake() -> void:
+	awake = true
+	_wake = WAKE_TIME
 
 
 ## Appear, still asleep: it rises out of the floor, facing you.
@@ -142,5 +153,5 @@ func _on_body_exited(body: Node3D) -> void:
 
 func _show_prompt() -> void:
 	var k := Game.key_name("interact")
-	get_tree().call_group("HUD", "set_prompt", ("%s  Step through the mirror" % k) if awake else (
+	get_tree().call_group("HUD", "set_prompt", ("%s  %s" % [k, says]) if awake else (
 			("Open the chest to wake the mirror") if waits_for_chest else ("%s  The mirror slumbers" % k)))

@@ -10,15 +10,25 @@ class_name AbCharge
 ##          in the navmesh, so a pillar between you still stops it. Walking can't clear it; a dash or slide out
 ##          of its path late (a lane exit, like the Scarab's dive) dodges it and primes a counter. Running into it hurts, mid-dash too (no
 ##          contact dodge), and ends your string.
-##   CRASH: if it runs into a wall or a CrystalPillar (its own thrown crystals grow them; the pillar shatters) it is
+##          It keeps clear of walls and props on the way (Drayton, Dec 23 2026: "it should path around stuff in the middle of
+##          the room and avoid crashing into a wall"): it looks LOOK m ahead, turns to the nearest clear way (_avoid),
+##          slower the sharper the turn, and with a wall before it and you not in between it digs in and skids (BRAKE).
+##   CRASH: only a CrystalPillar stuns it (Drayton, the same day; its own thrown crystals grow them; the pillar shatters):
 ##          stunned and Exposed for STUN s (a hold stops that clock, up to STUN_MAX): bait it into one.
-##   SKID:  missing with nothing to stop it, it skids to a halt and turns round, no opening.
+##   SKID:  missing, or pulling up short of a wall, it skids to a halt and turns round, no opening.
 
 const SPEED := 11.0
 const RUN_MAX := 1.3             # s at most
 const STEER := 1.8               # rad/s it turns toward you while running
 const HIT_R := 0.9               # contact: its body radius plus this
 const STEER_PATH := 4.0          # rad/s while the path to you bends round something
+const LOOK := 4.5                # m ahead it looks for walls and props
+const BRAKE := 1.3               # m short of a wall it digs in (its skid takes ~0.9)
+const PROBE_R := 0.45            # just inside its body, so a wall it brushes along doesn't count
+const ROOM_R := 0.62             # the room it wants on its way round something (its shoulders)
+const TURN_ROUND := 7.0          # rad/s it turns to keep clear
+const SLOW := 4.5                # m/s at the sharpest of those turns
+const ROUND_MORE := 1.2          # s more it may run while it is going round something
 const LANE_HALF := 1.2           # judged lane (an exit counter needs your old spot inside it)
 const STUN := 2.4
 const STUN_MAX := 4.0
@@ -41,6 +51,9 @@ var _stun_time := 0.0
 var _skid_v := Vector3.ZERO
 var _path_dir := Vector3.ZERO
 var _repath := 0.0
+var _ran := 0.0                 # s it has been running
+var _still := 0.0               # s it has been running on the spot
+var _more := 0.0                # of ROUND_MORE
 var _rounding := false           # on its way round something (it turns faster and doesn't lock on until lined up)
 
 
@@ -106,16 +119,22 @@ func physics_process(delta: float):
 	match _phase:
 		Phase.RUN:
 			_steer(delta)
-			enemy.move(_dir, SPEED)
-			if _t < RUN_MAX - 0.08:
+			if _rounding and _more > 0.0 and not _hit:            # (past you it only runs out)
+				_more -= delta
+				_t += delta
+			enemy.move(_dir, _avoid(delta))
+			_ran += delta
+			if _ran > 0.08:
 				for i in enemy.get_slide_collision_count():
 					var c := enemy.get_slide_collision(i)
 					if c.get_collider() is CrystalPillar:
 						(c.get_collider() as CrystalPillar).shatter()
-						_crash(true)
+						_crash()
 						return
-				if enemy.wall_hit_normal() != Vector3.ZERO:
-					_crash(false)
+				_still = _still + delta if enemy.get_real_velocity().slide(Vector3.UP).length() < 2.0 else 0.0
+				var set_on := _locked or _hit or not enemy.player_alive()      # (before that it slows and turns away from walls)
+				if _still > 0.3 or set_on and (enemy.wall_hit_normal().dot(_dir) < -0.7 or _wall_ahead()):
+					_skid()
 		Phase.SKID:
 			_skid_v = _skid_v.move_toward(Vector3.ZERO, 14.0 * delta)
 			enemy.move(_skid_v.normalized() if _skid_v.length() > 0.01 else _dir, _skid_v.length())
@@ -178,6 +197,80 @@ func _steer(delta: float) -> void:
 	enemy.face_lock = _dir
 
 
+## Turns it to the nearest clear way to where it is going; returns how fast it may go. Its line held, it only runs.
+func _avoid(delta: float) -> float:
+	if _locked or _hit or not enemy.player_alive():
+		return SPEED
+	var to := (enemy.player.global_position - enemy.global_position).slide(Vector3.UP)
+	var want := _path_dir if _rounding and _path_dir != Vector3.ZERO else to.normalized()
+	var look := minf(LOOK, maxf(to.length() - 0.5, 0.5))         # (nothing beyond you matters yet)
+	if _clear(_dir, look, ROOM_R) >= look and (not _rounding or _dir.angle_to(want) < 0.3):
+		return SPEED
+	var best := _best_way(want, look, ROOM_R)
+	if best == Vector3.ZERO:                                     # (tight: anything it fits through)
+		best = _best_way(want, look, PROBE_R)
+	if best == Vector3.ZERO:
+		best = want
+	var ang := _dir.signed_angle_to(best, Vector3.UP)
+	_dir = _dir.rotated(Vector3.UP, clampf(ang, -TURN_ROUND * delta, TURN_ROUND * delta)).normalized()
+	enemy.face_lock = _dir
+	return clampf(_clear(_dir, 2.0, PROBE_R) * 6.0, SLOW * 0.6, lerpf(SPEED, SLOW, clampf(absf(ang) / 0.8, 0.0, 1.0)))
+
+
+## The way nearest `want` with `look` m free for a body `r` wide, else the freest; ZERO if it is hemmed in.
+func _best_way(want: Vector3, look: float, r: float) -> Vector3:
+	var best := Vector3.ZERO
+	var room := 0.3
+	for i in 13:                                                 # want, then 12 degrees either side, 24...
+		var d := want.rotated(Vector3.UP, deg_to_rad(12.0) * ceilf(i * 0.5) * (1.0 if i % 2 else -1.0))
+		var c := _clear(d, look, r)
+		if c > room + 0.3:
+			room = c
+			best = d
+		if c >= look:
+			break
+	return best
+
+
+## A wall or prop close ahead that it can't miss: not a crystal, and you don't stand before it.
+func _wall_ahead() -> bool:
+	var free := _clear(_dir, BRAKE, PROBE_R, true)
+	if free >= BRAKE:
+		return false
+	var to := (enemy.player.global_position - enemy.global_position).slide(Vector3.UP) if enemy.player_alive() else Vector3.ZERO
+	return _hit or to.dot(_dir) <= 0.0 or to.dot(_dir) > free + PROBE_R or absf(to.dot(_dir.cross(Vector3.UP))) > LANE_HALF
+
+
+## Metres free along `dir` (up to `far`) for a body `r` wide, above what it can step over. Crystals don't count, nor do ramps
+## or, with `head_on`, walls it would only brush along.
+func _clear(dir: Vector3, far: float, r: float, head_on: bool = false) -> float:
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = 1.8
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = 1
+	q.transform.origin = enemy.floor_point() + Vector3.UP * (0.3 + 0.9)
+	q.motion = dir * far
+	var skip: Array[RID] = [enemy.get_rid()]
+	for n in enemy.get_tree().get_nodes_in_group("CrystalPillar"):
+		skip.append((n as CollisionObject3D).get_rid())
+	q.exclude = skip
+	var space := enemy.get_world_3d().direct_space_state
+	var k := space.cast_motion(q)
+	if k[1] >= 1.0:
+		return far
+	q.transform.origin += q.motion * k[1]
+	q.motion = Vector3.ZERO
+	q.margin = 0.04
+	var hit := space.get_rest_info(q)
+	if not hit.is_empty():
+		var n: Vector3 = hit.normal
+		if n.y > 0.6 or head_on and n.slide(Vector3.UP).normalized().dot(dir) > -0.55:
+			return far
+	return far * k[0]
+
+
 func _launch() -> void:
 	if not enemy.player_alive():
 		finish()
@@ -185,6 +278,9 @@ func _launch() -> void:
 	_phase = Phase.RUN
 	_t = RUN_MAX
 	_repath = 0.0
+	_more = ROUND_MORE
+	_still = 0.0
+	_ran = 0.0
 	_path_dir = _way_round()
 	_rounding = not _direct()
 	_start = enemy.global_position
@@ -217,7 +313,7 @@ func _left_lane() -> bool:
 	return melee.try_evade()
 
 
-func _crash(pillar: bool) -> void:
+func _crash() -> void:
 	_phase = Phase.STUNNED
 	_stun_t = 0.0
 	_stun_time = 0.0
@@ -232,8 +328,6 @@ func _crash(pillar: bool) -> void:
 	FX.debris(enemy.get_parent(), at, STONE, 18, 4.0)
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.5, CRYSTAL, 10, 3.5, 0.12)
 	FX.puffs(enemy.get_parent(), enemy.floor_point() + _dir * 0.6, STONE, 8, 1.5)
-	if not pillar:
-		Sfx.play_at("opal_crash", at)
 	if enemy.player_alive() and enemy.distance_to_player() < 12.0:
 		enemy.player.add_shake(0.5)
 
