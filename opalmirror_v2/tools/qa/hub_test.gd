@@ -3,7 +3,7 @@ extends SceneTree
 ##   hall:     you arrive on its floor with the dummy, three stands, nine figures; it counts as no run and no floor
 ##   classes:  Interact at a stand puts that class's kit in your hands, and the save remembers it
 ##   book:     opens the past runs over a paused game, and closing them resumes it
-##   course:   a bot runs it from the right-hand door to the left one with a class's bare kit: the clock runs from line to
+##   course:   a bot runs it from the right-hand door all the way round with a class's bare kit: the clock runs from line to
 ##             line, the best is kept per class; a fall costs only time, back to the last safe isle
 ##   round:    the up-and-over jumps in the hall (pier, three hanging platforms)
 ##   ways out: the mirror begins a run as your class, leaving it and winning lead back, the cracked mirror is the sandbox
@@ -14,10 +14,12 @@ var DIR := "user://saves_hub_test_%d" % OS.get_process_id()
 const FEET := 1.15
 ## The course: at `s`, do this.
 const MOVES := [[7.6, "jump"], [15.2, "jump"], [21.8, "jump"], [28.2, "jump"], [36.3, "slide"], [43.3, "jump"], [51.6, "wait"],
-	[68.8, "dashjump"], [82.3, "jump"], [91.0, "kick"], [99.4, "slide"], [106.8, "jump"]]
+	[68.8, "dashjump"], [82.3, "jump"], [91.0, "kick"], [99.4, "slide"], [106.8, "jump"],
+	[128.3, "glide"], [134.7, "glide"], [140.8, "middle"], [147.1, "sweep"], [159.1, "jump"], [164.0, "jump"], [168.5, "jump"], [173.0, "dashjump"]]
 ## ... and the way there, s and off.
 const WAY := [[14.6, 1.8], [21.2, -1.8], [27.6, 1.7], [35.0, 0.0], [44.0, 0.0], [50.9, 0.0], [54.0, 0.0], [57.0, 0.0], [60.0, 0.0], [63.0, 0.0], [67.5, 0.0],
-	[81.3, 0.0], [89.0, 0.3], [92.6, 1.3], [98.6, -1.2], [101.0, 0.0], [104.0, 0.0], [107.0, 0.0], [112.0, 0.0], [117.0, 0.0], [121.0, 0.0]]
+	[81.3, 0.0], [89.0, 0.3], [92.6, 1.3], [98.6, -1.2], [101.0, 0.0], [104.0, 0.0], [107.0, 0.0], [112.0, 0.0], [117.0, 0.0], [121.0, 0.0],
+	[128.0, 0.0], [133.9, 0.0], [140.4, 0.0], [146.6, 0.0], [151.9, 1.7], [155.4, 2.4], [158.8, 1.2], [163.5, -0.6], [168.0, 0.6], [172.5, 0.0], [180.0, 0.0], [187.0, 0.0], [196.0, 0.0]]
 var _g
 var _p
 var _hub
@@ -103,6 +105,19 @@ func _run() -> void:
 	_check("the dummy stands in the middle", _hub.dummy.global_position.length() < 0.3, str(_hub.dummy.global_position))
 	_check("with the dummy, the stands and the figures", _hub.dummy.dummy and _hub.stands.size() == 3 and _hub.figures.size() == 9)
 
+	_check("a new save's pedestals are empty", _hub.figures.values().all(func(s): return s.find_children("*", "MeshInstance3D", true, false).is_empty() and s.tag.text == ""))
+	_g.boss_met("toad_boss")
+	for c in ["guardian", "arcanist"]:
+		_g.player_class = c
+		_g.boss_beaten("sentry_boss")
+	_g.boss_beaten("hydra_boss")
+	_g.player_class = "guardian"
+	_g.go_hub()
+	await _find()
+	var halos := func(b: String) -> int: return _hub.figures[b].find_children("*", "", true, false).filter(func(n): return n.has_method("_spark")).size()
+	_check("met and beaten bosses stand on theirs, a halo for two classes", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and halos.call("toad_boss") == 0
+			and halos.call("sentry_boss") == 1 and halos.call("hydra_boss") == 0 and _hub.figures["scarab_boss"].tag.text == "" and SaveSlots.read(1).met.has("toad_boss"))
+
 	var st = _hub.stands["grappler"]
 	await _stand(st.global_position + st.global_transform.basis.z * 1.5, st.global_position)
 	_check("its stand says what it does", st.inside and st.tag.text.ends_with("Take up the Grappler") and _hub._card.visible, st.tag.text)
@@ -178,7 +193,10 @@ func _course(cls: String) -> void:
 	var kept := 0.0
 	var falls := 0
 	var was := 0.0
+	var lap := false
+	var best := 0.0
 	var kicked := 0
+	var glide := -1
 	var debug := OS.has_environment("HUB_DEBUG")
 	for i in 60 * 60:
 		await physics_frame
@@ -193,7 +211,10 @@ func _course(cls: String) -> void:
 		if _hub.time >= 0.0:
 			started = true
 			kept = _hub.time
-		if w.x < was - 1.0 and w.y > -6.0:          # (put back: take the last moves again)
+		if w.x < was - 100.0:                        # (round: the clock stops, and starts again at the next line)
+			lap = _hub.time < 0.0 and falls == 0
+			best = _g.course_best()
+		elif w.x < was - 1.0 and w.y > -6.0:          # (put back: take the last moves again)
 			falls += 1
 			while next > 0 and float(MOVES[next - 1][0]) > w.x:
 				next -= 1
@@ -204,14 +225,13 @@ func _course(cls: String) -> void:
 		# where to: into the gallery, round it, and out at the far door
 		if w.y < -4.5 and w.x < 20.0:
 			_look(RuinHub.at(0.5, -3.0))
-		elif w.x < RuinHub.END - 5.0:
+		elif lap:
+			_look(RuinHub.at(9.0, 0.0))
+		else:
 			for m: Array in WAY:
-				if m[0] > w.x + 0.5:
+				if m[0] > w.x + (0.5 if w.x < 145.0 else 0.0):
 					_look(RuinHub.at(m[0], m[1]))
 					break
-		else:
-			var line := RuinHub.round_at(RuinHub.DOORS[1], 1.0)
-			_look(RuinHub.round_at(RuinHub.DOORS[1], 8.0) if (_p.global_position - line * _p.global_position.dot(line)).slide(Vector3.UP).length() < 0.8 else RuinHub.at(RuinHub.END, -1.5))
 		if act == "" and next < MOVES.size() and w.y > -6.5 and w.x >= float(MOVES[next][0]) and _p.is_on_floor():
 			act = MOVES[next][1]
 			act_t = 0
@@ -219,6 +239,7 @@ func _course(cls: String) -> void:
 			match act:
 				"jump", "kick": _tap("jump", 16)
 				"dashjump": _tap("sprint", 2)
+				"glide": glide = MOVES.slice(0, next).filter(func(m): return m[1] == "glide").size() - 1
 				"slide": _tap("slide", 45)
 			kicked = 0
 		elif act == "wait":                          # for the first swinging stone to be well out to one side as you pass
@@ -228,6 +249,38 @@ func _course(cls: String) -> void:
 				Input.action_press("forward")
 				act = ""
 			elif w.x > 52.2:
+				Input.action_release("forward")
+		elif act == "glide":                         # onto the stone as it comes by the middle
+			var there: float = _hub.glides[glide].off(0.85)
+			if absf(there) < 0.9:
+				Input.action_press("forward")
+				_look(RuinHub.at(float(RuinHub.GLIDE[glide][0]), there))
+				_tap("jump", 16)
+				act = "jump"
+				act_t = 0
+			else:
+				Input.action_release("forward")
+		elif act == "middle":                        # on a gliding stone: off it as it passes the middle
+			if absf(w.y) < 0.9 and w.x > 141.0:
+				Input.action_press("forward")
+				_tap("jump", 16)
+				act = "jump"
+				act_t = 0
+			elif w.x > 141.1:
+				Input.action_release("forward")
+		elif act == "sweep":                         # when the way round the pier will be clear of the arms
+			var clear := true
+			for k in 26:
+				var ds := k * 0.05 * 6.0 + 5.0
+				var off := 1.7 + 0.8 * sin(clampf((ds - 5.0) / 7.0, 0.0, 1.0) * PI)
+				for early: float in [0.0, 0.2]:
+					clear = clear and not _hub.sweep.hits(RuinHub.at(w.x + ds, off, 1.5), ds / 6.0 + early)
+			if clear:
+				Input.action_press("forward")
+				_tap("jump", 16)
+				act = "jump"
+				act_t = 0
+			else:
 				Input.action_release("forward")
 		elif act != "":
 			act_t += 1
@@ -242,15 +295,21 @@ func _course(cls: String) -> void:
 			if act_t > 12 and (_p.is_on_floor() or act == "slide"):
 				act = ""
 		_mantle()
-		if w.y < -17.0 and w.x > 100.0:
+		if lap and w.x > RuinHub.START_LINE + 1.0:
 			break
 		if falls > 4:
 			break
 	_let_go()
 	var out: Vector3 = _p.global_position
-	_check("the bot runs the course into the hall by the other door", RuinHub.where(out).y < -16.5 and RuinHub.where(out).x > 100.0 and falls == 0, "at %s, %d falls" % [out.snapped(Vector3.ONE * 0.1), falls])
-	_check("the clock ran and the best is kept for the class", started and _hub.time < 0.0 and _g.course_best() > 5.0
-			and is_equal_approx(float(SaveSlots.read(1).course_2.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
+	_check("the bot runs the course all the way round, without a fall", lap and falls == 0, "at %s, %d falls" % [out.snapped(Vector3.ONE * 0.1), falls])
+	_check("and the clock runs again past the start line", _hub.time >= 0.0 and _hub.time < 1.0, str(_hub.time))
+	_check("the clock ran and the best is kept for the class", started and best > 5.0
+			and is_equal_approx(float(SaveSlots.read(1).course_3.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
+	await _stand(RuinHub.at(RuinHub.HALF, -2.0), Vector3.ZERO)
+	Input.action_press("forward")
+	await _ticks(150)
+	_let_go()
+	_check("the left-hand door leads into the hall halfway", Vector2(_p.global_position.x, _p.global_position.z).length() < RuinHub.R and _hub.time < 0.0, str(_p.global_position))
 	_check("a slower time doesn't replace it", not _g.course_done(_g.course_best() + 1.0) and _g.course_done(_g.course_best() - 0.5))
 
 

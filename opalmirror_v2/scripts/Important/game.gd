@@ -255,9 +255,18 @@ func _save_progress() -> void:
 	SaveSlots.write(slot, progress)
 
 
+## You stand before a floor boss: from now on its pedestal in the hub isn't empty ("met" in the save).
+func boss_met(boss: String) -> void:
+	if slot <= 0 or dev_run or sandbox or boss in progress.get("met", []):
+		return
+	progress.get_or_add("met", []).append(boss)
+	_save_progress()
+
+
 ## A floor boss died: kept at once, whatever happens to the run after it.
 func boss_beaten(boss: String) -> void:
 	bosses.append(boss)
+	boss_met(boss)
 	if slot > 0 and not dev_run and not sandbox:
 		SaveSlots.add_boss(progress, player_class, boss)
 		_save_progress()
@@ -1061,13 +1070,13 @@ func pick_class(cls: String) -> void:
 		_save_progress()
 
 
-## (course_2: the course was rebuilt harder on Dec 23 2026, so times on the first one, under "course", no longer count.)
+## (course_3: the course goes all the way round since Dec 23 2026, so times on the shorter ones, under "course" and "course_2", no longer count.)
 ## A finished movement course: true if it is this class's best yet.
 func course_done(secs: float) -> bool:
 	var was := course_best()
 	if was > 0.0 and secs >= was:
 		return false
-	var all: Dictionary = progress.get_or_add("course_2", {})
+	var all: Dictionary = progress.get_or_add("course_3", {})
 	all[player_class] = snappedf(secs, 0.01)
 	_save_progress()
 	return true
@@ -1075,7 +1084,7 @@ func course_done(secs: float) -> bool:
 
 ## This class's best time on the course, 0 without one.
 func course_best() -> float:
-	return float(progress.get("course_2", {}).get(player_class, 0.0))
+	return float(progress.get("course_3", {}).get(player_class, 0.0))
 
 
 func start_run() -> void:

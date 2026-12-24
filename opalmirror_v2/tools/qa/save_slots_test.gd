@@ -102,7 +102,7 @@ func _run() -> void:
 	await _wait(30)
 	_g.floor_num = 2
 	_g.boss_beaten("toad_boss")
-	_check("a boss kill is written at once", int(SaveSlots.read(2).bosses.grappler.toad_boss) == 1)
+	_check("a boss kill is written at once", int(SaveSlots.read(2).bosses.grappler.toad_boss) == 1 and SaveSlots.read(2).met == ["toad_boss"])
 	_g._record_best()
 	_g._log_run("won")
 	_g.to_menu()
