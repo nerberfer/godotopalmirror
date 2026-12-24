@@ -159,10 +159,13 @@ func _run() -> void:
 	_check("going to the menu logs nothing more", RunLog.runs().size() == 2)
 	await _secs(0.5)
 	await _save("menu")
-	current_scene._run_log.open()
+	_g.go_hub()
+	await _wait(30)
+	hud = get_first_node_in_group("HUD")
+	hud.show_run_log()
 	await _wait(3)
-	log_ = current_scene._run_log
-	_check("the title screen opens the log too", log_.visible and log_._rows.size() == 2)
+	log_ = hud._run_log
+	_check("the hub's book opens the log too", log_.visible and log_._rows.size() == 2)
 	var move := InputEventMouseMotion.new()
 	move.position = root.get_final_transform() * log_._gear.get_child(0).get_global_rect().get_center()
 	move.global_position = move.position

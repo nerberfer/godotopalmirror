@@ -11,6 +11,7 @@ var list: MenuList
 var _back: ColorRect
 var _where: Label
 var _tw: Tween
+var _dev_floor := 5
 
 
 func _ready() -> void:
@@ -30,13 +31,45 @@ func _ready() -> void:
 	_back.add_child(list)
 
 
+## In the hub, bottom left: "Developer run: floor < 5 >" starts a run on any floor with a typical build (best-run
+## records off).
+func add_dev_row() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	_back.add_child(row)
+	row.grow_horizontal = GROW_DIRECTION_END
+	row.grow_vertical = GROW_DIRECTION_BEGIN
+	row.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	row.offset_left = 34
+	row.offset_right = 34
+	row.offset_top = -12
+	row.offset_bottom = -12
+	var num := MenuArt.label(str(_dev_floor), 8, MenuArt.C_TEXT)
+	num.custom_minimum_size.x = 14
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var step := func(d: int) -> void:
+		_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.ROUTE_FLOORS)
+		num.text = str(_dev_floor)
+	var go := MenuArt.text_button("Developer run:  floor", Game.FONT_SMALL, MenuArt.C_DIM)
+	go.pressed.connect(func():
+		Game.dev_floor = _dev_floor
+		Game.dev_start = true
+		Game.start_run())
+	var less := MenuArt.text_button("<", Game.FONT_SMALL, MenuArt.C_DIM)
+	less.pressed.connect(step.bind(-1))
+	var more := MenuArt.text_button(">", Game.FONT_SMALL, MenuArt.C_DIM)
+	more.pressed.connect(step.bind(1))
+	for c: Control in [go, less, num, more]:
+		row.add_child(c)
+
+
 ## Fades in over the game; `back` (from Settings) shows it at once, on the row you left.
 func open(back: bool = false) -> void:
 	visible = true
 	if back:
 		return
 	var s := int(Game.run_time)
-	_where.text = "Sandbox" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
+	_where.text = "Save %d" % Game.slot if Game.hub else "Sandbox" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
 			LevelTheme.THEMES[LevelTheme.for_floor(Game.floor_num)].name, s / 60, s % 60]
 	list.start()
 	if _tw:

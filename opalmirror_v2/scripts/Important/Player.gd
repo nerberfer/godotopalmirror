@@ -1322,6 +1322,8 @@ func void_out(frac: float) -> void:
 	_meteor = false
 	viewmodel.meteor_cancel()
 	_hook_state = ""                 # let go of any grapple
+	if frac <= 0.0:                  # (the hub: no harm done)
+		return
 	var hook := health_component.block_hook
 	health_component.block_hook = Callable()
 	health_component.clear_invuln()

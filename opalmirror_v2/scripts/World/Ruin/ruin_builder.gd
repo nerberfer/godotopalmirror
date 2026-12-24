@@ -154,6 +154,7 @@ func build() -> void:
 			"pit": _pit(s, si)
 			"cavern": _cavern(s)
 			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
+			"hub_hall", "hub_course": RuinHub.build(self, s)
 			_: _chamber(s)
 		if String(theme.get("id", "")) == "sandstone":
 			RuinSandstone.hang_shared(self, s)

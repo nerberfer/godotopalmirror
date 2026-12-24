@@ -18,6 +18,9 @@ var cleared := false       # the floor is cleared
 var awake := false         # ... and its chest opened, so the mirror is awake
 var pit := ""              # a boss floor's pit: "sealed" (left counts the enemies outside it), "open", "shut" (the boss fight), or ""
 var sandbox := false
+var hub := false           # between runs: nothing but the movement course's clock while you run it
+var course := -1.0         # ... its seconds, and the best so far (0: none)
+var course_best := 0.0
 var island := false        # beyond the last mirror: only the boss, no clock
 var t := 0.0
 var par := 0.0
@@ -70,6 +73,10 @@ func flash_bonus(secs: float) -> void:
 
 ## [left text, title, right text, right colour]
 func _texts() -> Array:
+	if hub:
+		if course < 0.0:
+			return ["", "", "", Art.C_TEXT]
+		return ["Best %s" % Hub.clock(course_best) if course_best > 0.0 else "", Hub.clock(course), "", Art.C_TEXT]
 	if sandbox:
 		return ["F1 test menu", "Sandbox", "Tab inventory", Art.C_DIM]
 	var goal := "%d left" % left
@@ -105,6 +112,9 @@ func refresh() -> void:
 
 func _draw() -> void:
 	var s := _texts()
+	if hub and course < 0.0:
+		Art.set_heading(_title, "", 0.0, BASE, 0.5)
+		return
 	var mid := size.x * 0.5
 	Art.shade(self, Rect2(-20, 0, mid + 20, 32), 0.0, 0.6, true)
 	Art.shade(self, Rect2(mid, 0, mid + 20, 32), 0.6, 0.0, true)
@@ -112,7 +122,7 @@ func _draw() -> void:
 	var side := Art.width(s[1], Game.FONT_HEAD) * 0.5 + GAP
 	Art.text(self, s[0], mid - side, BASE, Game.FONT_BODY, Art.C_TEXT, 1.0)
 	Art.text(self, s[2], mid + side, BASE, Game.FONT_BODY, s[3])
-	if sandbox or island:
+	if sandbox or island or hub:
 		return
 	var span := maxf(par * TRACK_SPAN + bonus, 0.1)
 	var x := mid - TRACK_W * 0.5

@@ -104,6 +104,9 @@ func _ready() -> void:
 	if hud == null:   # running dungeon.tscn directly (F6): make our own HUD
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
+	if Game.hub:
+		_ready_hub()
+		return
 	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
 		if Game.island:
 			_ready_island()
@@ -303,7 +306,7 @@ func _on_void_entered(body: Node3D) -> void:
 		if island:                                 # (where you last stood may have fallen away, or hold a crystal by now)
 			(body as Player)._safe_pos = island.safe_spot(body.global_position,
 					_boss_enemy.global_position if is_instance_valid(_boss_enemy) else Vector3.INF)
-		(body as Player).void_out(VOID_DAMAGE)
+		(body as Player).void_out(0.0 if Game.hub else VOID_DAMAGE)      # (a fall in the hub costs only time)
 	elif body.is_in_group("Enemy") and body.get("health_component") != null:
 		var hc = body.get("health_component")
 		hc.clear_invuln()
@@ -1515,7 +1518,7 @@ func _process(delta: float) -> void:
 	_watch_pit(delta)
 	if (not Game.sandbox or Game.sandbox_great != "") and player != null and player.alive and not _ambush_left.is_empty():
 		_check_ambush()
-	if Game.sandbox or island or _cleared or _leaving or player == null or not player.alive:
+	if Game.sandbox or Game.hub or island or _cleared or _leaving or player == null or not player.alive:
 		return
 	if _timer_stopped():
 		return
@@ -2224,6 +2227,53 @@ func _hook_player() -> void:
 	player.damaged.connect(hud.flash_damage)
 	player.health_component.health_changed.connect(hud.set_health)
 	hud.set_health(player.health_component.health, player.health_component.MaxHealth)
+
+
+# ---------------- between runs (Hub) ----------------
+
+## The round hall and its movement course (Drayton, Dec 24 2026).
+func _ready_hub() -> void:
+	theme = LevelTheme.THEMES[0]
+	Game.floor_theme = 0
+	Sfx.play_ambience(String(theme.get("id", "")))
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	LevelTheme.apply(theme, grid, we.environment if we else null)
+	PropMesh.set_theme(theme)
+	if we:                                        # (you should see across it)
+		we.environment.ambient_light_energy *= 1.8
+		we.environment.fog_density *= 0.45
+	get_viewport().use_occlusion_culling = true
+	ruin = RuinHub.graph()
+	var roof := Node3D.new()
+	add_child(roof)
+	var b := RuinBuilder.new()
+	ruin_builder = b
+	b.g = ruin
+	b.solid = nav_region
+	b.roof = roof
+	b.props = entities
+	b.theme = theme
+	b.ruin_base = 1
+	b.build()
+	player.global_position = Hub.ARRIVE
+	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z + 19.0)
+	player.safe_min_y = -0.5
+	_hook_player()
+	hud.set_hub()
+	var place := Hub.new()
+	place.hud = hud
+	place.entities = entities
+	add_child(place)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	b.place_torches(get_world_3d().direct_space_state)
+	if not Game.get_meta("fog_off", false):
+		var fog := RuinFog.new()
+		add_child(fog)
+		fog.setup(b, ruin, player)
+	var r := Vector3(RuinHub.OUT, 0, RuinHub.OUT)
+	_void_catch(-RuinSandstone.ABYSS + 8.0, -r, r)
+	hud.setup_ruin_minimap(ruin, null, true)
 
 
 # ---------------- beyond the last mirror (BossIsland) ----------------

@@ -4,10 +4,9 @@ extends Control
 ## The room is a captured image (assets/ui/title/title_room.png, 960x540 like the world view); the enemy
 ## is a real enemy scene, AI off, in a transparent 3D viewport whose camera matches the capture's.
 ## It opens on the three save files (Drayton, Dec 24 2026: "make the current home screen a save file screen with 3 save
-## files"); picking one shows that save's menu. Begin a Run opens the class picker.
+## files"); picking one takes you to the hub (Hub), where runs, the sandbox and past runs start.
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")      # the lettering, bars and rows the in-game menus share
-const MenuList := preload("res://scripts/UI/menu_list.gd")
 const SaveList := preload("res://scripts/UI/save_list.gd")
 const C_TEXT := MenuArt.C_TEXT
 const C_DIM := MenuArt.C_DIM
@@ -47,32 +46,15 @@ void fragment() {
 """
 
 var _settings: SettingsPanel
-const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
-var _run_log: RunLogScreen
-var _classes: Control
 var _stage: SubViewport
 var _cam: Camera3D
 var _fx: Array = []
 var qa_moves: Array = []           # tests: force these moves
 var _enemies: Array[Node3D] = []
 var _title_mats: Array[ShaderMaterial] = []
-var _dev_floor := 5
-var _dev_label: Label
-var _class_rows: Array[Dictionary] = []
-var _class_id := ""
-var _home: Control              # the title, saves, menu and their shades: hidden while the class picker is up
+var _home: Control              # the title, saves and their shades: hidden while Settings is up
 var _saves: Control             # the save files, Settings and Quit
 var _save_list: SaveList
-var _menu: Control              # the open save's menu
-var _best: Label
-var _fade: Tween
-var _class_desc: Label
-var _passive_name: Label
-var _passive_text: Label
-var _kit_box: GridContainer
-var _descend: Button
-var _descend_label: Label
-var _tip: HoverTip
 var _t := 0.0
 
 
@@ -99,46 +81,24 @@ func _ready() -> void:
 	add_child(sub)
 
 	_settings = SettingsPanel.new()
-	_run_log = RunLogScreen.new()
 	_saves = _layer()
 	add_child(_saves)
 	_save_list = SaveList.new()
 	_save_list.position = Vector2(30, 118)
 	_save_list.picked.connect(func(i: int):
 		Game.open_slot(i)
-		_show_saves(false))
+		Game.go_hub())
 	_saves.add_child(_save_list)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.position = Vector2(36, 236)
 	_saves.add_child(row)
 	for it in [["Settings", _settings.open], ["Quit", func(): get_tree().quit()]]:
-		var b := _text_button(it[0], Game.FONT_BODY, C_TEXT)
+		var b := MenuArt.text_button(it[0], Game.FONT_BODY, C_TEXT)
 		b.pressed.connect(it[1])
 		row.add_child(b)
 
-	_menu = _layer()
-	add_child(_menu)
-	var menu := MenuList.new()
-	menu.position = Vector2(30, 128)
-	_menu.add_child(menu)
-	menu.add("Begin a Run", func():
-		Game.dev_floor = 1
-		Game.dev_start = false
-		_open_classes())
-	menu.add("Sandbox", Game.start_sandbox)
-	menu.add("Past Runs", _run_log.open)
-	menu.add("Settings", _settings.open)
-	menu.add("Change Save", func(): _show_saves(true))
-	for it in menu.rows:
-		(it.button as Button).focus_mode = FOCUS_NONE
-	_best = MenuArt.label("", 8, C_DIM)
-	_best.set_anchors_preset(PRESET_BOTTOM_LEFT)
-	_best.position = Vector2(40, -24)
-	_best.grow_vertical = GROW_DIRECTION_BEGIN
-	_menu.add_child(_best)
-	_build_dev_row()
-	# the room and its enemy stay put; only this layer swaps for the class picker
+	# the room and its enemy stay put; Settings takes the place of this layer
 	_home = Control.new()
 	_home.set_anchors_preset(PRESET_FULL_RECT)
 	_home.mouse_filter = MOUSE_FILTER_IGNORE
@@ -149,22 +109,8 @@ func _ready() -> void:
 
 	add_child(_settings)
 	_settings.visibility_changed.connect(func(): _home.visible = not _settings.visible)
-	_build_class_picker()
-	add_child(_run_log)
-	_show_saves(Game.slot == 0)               # (back from a run: straight to its save's menu)
-
-
-## The save files, or the open save's menu.
-func _show_saves(on: bool) -> void:
-	if on:
-		Game.close_slot()
-		_save_list.refresh(Game.last_slot)
-	else:
-		_best.text = "Save %d" % Game.slot
-		if Game.best_floor > 0:
-			_best.text += "  ·  Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level]
-	_saves.visible = on
-	_menu.visible = not on
+	Game.close_slot()
+	_save_list.refresh(Game.last_slot)
 
 
 func _layer() -> Control:
@@ -578,277 +524,17 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("sheen", -0.3 + s * 1.6 if s < 1.0 else 0.0)
 
 
-# ---------------- home menu ----------------
-
-## Bottom right: "Developer run: floor < 5 >" starts a run on any floor with a typical build (best-run records off).
-func _build_dev_row() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
-	row.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	row.grow_horizontal = GROW_DIRECTION_BEGIN
-	row.grow_vertical = GROW_DIRECTION_BEGIN
-	row.position = Vector2(-16, -12)
-	_menu.add_child(row)
-	var go := _text_button("Developer run:  floor", Game.FONT_SMALL, C_DIM)
-	go.pressed.connect(func():
-		Game.dev_floor = _dev_floor
-		Game.dev_start = true
-		_open_classes())
-	row.add_child(go)
-	var less := _text_button("<", Game.FONT_SMALL, C_DIM)
-	less.pressed.connect(func(): _step_dev(-1))
-	row.add_child(less)
-	_dev_label = MenuArt.label(str(_dev_floor), 8, C_TEXT)
-	_dev_label.custom_minimum_size.x = 10
-	_dev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	row.add_child(_dev_label)
-	var more := _text_button(">", Game.FONT_SMALL, C_DIM)
-	more.pressed.connect(func(): _step_dev(1))
-	row.add_child(more)
-
-
-func _step_dev(d: int) -> void:
-	_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.ROUTE_FLOORS)
-	_dev_label.text = str(_dev_floor)
-
-
-# ---------------- class picker ----------------
-
-## Start Run -> pick a class (decides your off-hand, passive and starting kit). Full screen and mouse-blocking,
-## so the controller's menu selection treats it as the top menu.
-func _build_class_picker() -> void:
-	_classes = Control.new()
-	_classes.set_anchors_preset(PRESET_FULL_RECT)
-	_classes.mouse_filter = MOUSE_FILTER_STOP
-	_classes.visible = false
-	add_child(_classes)
-	_add_shade(Vector2(0, 0), Vector2(1, 0), 0.45, Color(0, 0, 0, 0.75), PRESET_LEFT_WIDE, Vector2(220, 0), _classes)
-	_add_shade(Vector2(1, 0), Vector2(0, 0), 0.5, Color(0, 0, 0, 0.8), PRESET_RIGHT_WIDE, Vector2(240, 0), _classes)
-	_add_shade(Vector2(0, 0), Vector2(0, 1), 0.6, Color(0, 0, 0, 0.6), PRESET_TOP_WIDE, Vector2(0, 50), _classes)
-
-	var back := _text_button("< Back", Game.FONT_BODY, C_TEXT)
-	back.position = Vector2(16, 8)
-	back.pressed.connect(_close_classes)
-	_classes.add_child(back)
-	var head := MenuArt.label("Choose your class", 18, C_TEXT)
-	head.set_anchors_preset(PRESET_CENTER_TOP)
-	head.grow_horizontal = GROW_DIRECTION_BOTH
-	head.position.y = 6
-	_classes.add_child(head)
-
-	var i := 0
-	for id in ItemDB.CLASSES:
-		var c: Dictionary = ItemDB.CLASSES[id]
-		var b := _flat_button(Vector2(140, 36))
-		b.position = Vector2(14, 66 + i * 40)
-		_classes.add_child(b)
-		var bar := MenuArt.bar(Vector2(130, 36))
-		b.add_child(bar)
-		var name_l := MenuArt.label(String(c.name), 12, C_TEXT)
-		name_l.position = Vector2(8, -4)
-		b.add_child(name_l)
-		var off := MenuArt.label("Off-hand: " + String(c.offhand), 8, C_DIM)
-		off.position = Vector2(9, 22)
-		b.add_child(off)
-		var locked: bool = c.get("locked", false)
-		if locked:
-			off.text = "Coming next"
-		# a click picks the class (hovering only lights the name), so moving the mouse across the list
-		# toward the details never switches class
-		b.mouse_entered.connect(func(): _hover_class(id, true))
-		b.mouse_exited.connect(func(): _hover_class(id, false))
-		b.pressed.connect(func(): _select_class(id))
-		_class_rows.append({"id": id, "name": name_l, "bar": bar, "off": off})
-		i += 1
-
-	# right-hand details
-	var panel := VBoxContainer.new()
-	panel.add_theme_constant_override("separation", 4)
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.offset_left = -214
-	panel.offset_right = -14
-	panel.offset_top = 56
-	panel.mouse_filter = MOUSE_FILTER_IGNORE
-	_classes.add_child(panel)
-	_class_desc = MenuArt.label("", 10, C_TEXT)
-	_class_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_class_desc.custom_minimum_size.x = 200
-	panel.add_child(_class_desc)
-	var box := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.05, 0.03, 0.85)
-	sb.border_color = C_GOLD
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(5)
-	box.add_theme_stylebox_override("panel", sb)
-	box.mouse_filter = MOUSE_FILTER_IGNORE
-	panel.add_child(box)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 1)
-	box.add_child(pv)
-	_passive_name = MenuArt.label("", 12, C_GOLD)
-	pv.add_child(_passive_name)
-	_passive_text = MenuArt.label("", 10, C_TEXT)
-	_passive_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_passive_text.custom_minimum_size.x = 188
-	pv.add_child(_passive_text)
-	var starts := MenuArt.label("Starts with", 8, C_DIM)
-	panel.add_child(starts)
-	# two columns, so the kit fits above Descend at the larger text sizes
-	_kit_box = GridContainer.new()
-	_kit_box.columns = 2
-	_kit_box.add_theme_constant_override("h_separation", 8)
-	_kit_box.add_theme_constant_override("v_separation", 2)
-	panel.add_child(_kit_box)
-
-	_descend = _flat_button(Vector2(150, 24))
-	var dn := StyleBoxFlat.new()
-	dn.bg_color = Color(0.1, 0.08, 0.2, 0.92)
-	dn.border_color = C_GOLD
-	dn.set_border_width_all(1)
-	var dh := dn.duplicate() as StyleBoxFlat
-	dh.bg_color = Color(0.2, 0.13, 0.08, 0.95)
-	dh.border_color = C_MARK
-	_descend.add_theme_stylebox_override("normal", dn)
-	_descend.add_theme_stylebox_override("hover", dh)
-	_descend.add_theme_stylebox_override("pressed", dh)
-	_descend.add_theme_stylebox_override("disabled", dn)
-	_descend.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	_descend.grow_horizontal = GROW_DIRECTION_BEGIN
-	_descend.grow_vertical = GROW_DIRECTION_BEGIN
-	_descend.position = Vector2(-160, -36)
-	_descend.pressed.connect(func():
-		if not ItemDB.CLASSES[_class_id].get("locked", false):
-			Game.start_run_as(_class_id))
-	_classes.add_child(_descend)
-	_descend_label = MenuArt.label("", 10, C_TEXT)
-	_descend_label.set_anchors_preset(PRESET_FULL_RECT)
-	_descend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_descend_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_descend.add_child(_descend_label)
-	_tip = HoverTip.new()
-	_classes.add_child(_tip)
-	_select_class(ItemDB.CLASSES.keys()[0])
-
-
-## The room and its enemy stay; the title and menu fade out as the class picker fades in, and back.
-func _open_classes() -> void:
-	_swap(_home, _classes)
-
-
-func _close_classes() -> void:
-	_tip.hide_tip()
-	_swap(_classes, _home)
-
-
-func _swap(out: Control, into: Control) -> void:
-	if _fade:
-		_fade.kill()
-	if not into.visible:
-		into.modulate.a = 0.0
-		into.visible = true
-	_fade = create_tween().set_parallel()
-	_fade.tween_property(out, "modulate:a", 0.0, FADE_TIME)
-	_fade.tween_property(into, "modulate:a", 1.0, FADE_TIME)
-	_fade.chain().tween_callback(func(): out.visible = false)
-
-
-## A class name under the cursor brightens; only a click selects it.
-func _hover_class(id: String, on: bool) -> void:
-	for row in _class_rows:
-		if row.id == id and id != _class_id:
-			(row.name as Label).add_theme_color_override("font_color", C_TEXT if on else C_TEXT.darkened(0.15))
-
-
-func _select_class(id: String) -> void:
-	if id == _class_id:
-		return
-	_class_id = id
-	if _tip:
-		_tip.hide_tip()
-	var c: Dictionary = ItemDB.CLASSES[id]
-	var kit_items := ItemDB.starting_kit(id)
-	for row in _class_rows:
-		var on: bool = row.id == id
-		(row.bar as Control).visible = on
-		var n := row.name as Label
-		n.add_theme_font_size_override("font_size", Game.FONT_HEAD)      # selection shows by gold and the bar
-		n.material = MenuArt.letter_mat(n) if on else null
-		if not on:
-			n.add_theme_color_override("font_color", C_TEXT.darkened(0.15))
-		(row.off as Label).add_theme_color_override("font_color", C_TEXT if on else C_DIM)
-		(row.off as Label).position.y = 22.0 if on else 18.0
-	_class_desc.text = String(c.desc)
-	var passive := String(c.passive)
-	var cut := passive.find(":")
-	_passive_name.text = passive.substr(0, cut) if cut > 0 else "Passive"
-	var rest := passive.substr(cut + 1).strip_edges() if cut > 0 else passive
-	_passive_text.text = rest.substr(0, 1).to_upper() + rest.substr(1)
-	for k in _kit_box.get_children():
-		k.queue_free()
-	for slot in c.kit:
-		var kind: String = ItemDB.SLOT_DEFS[slot].kind
-		var t: Dictionary = ItemDB.table_for(kind)
-		if not t.has(c.kit[slot]):
-			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		# hover for the item's tooltip, as in the inventory (a controller selects it the same way)
-		row.mouse_filter = MOUSE_FILTER_STOP
-		var item: Dictionary = kit_items.get(slot, {})
-		if not item.is_empty():
-			row.mouse_entered.connect(func():
-				_tip.show_for(row, ItemDB.tooltip_bb(item, {}, {}, false, true), ItemDB.rarity_color(item)))
-		var frame := PanelContainer.new()
-		var fs := StyleBoxFlat.new()
-		fs.bg_color = Color(0.06, 0.05, 0.1, 0.9)
-		fs.border_color = Color(0.36, 0.3, 0.5)
-		fs.set_border_width_all(1)
-		fs.set_content_margin_all(1)
-		frame.add_theme_stylebox_override("panel", fs)
-		frame.mouse_filter = MOUSE_FILTER_IGNORE
-		var icon := TextureRect.new()
-		icon.mouse_filter = MOUSE_FILTER_IGNORE
-		var ip := ItemDB.icon_path({"kind": kind, "type": c.kit[slot]})
-		if ResourceLoader.exists(ip):
-			icon.texture = load(ip)
-		icon.custom_minimum_size = Vector2(16, 16)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		frame.add_child(icon)
-		row.add_child(frame)
-		var nl := MenuArt.label(String(t[c.kit[slot]].name), 10, C_TEXT)
-		nl.custom_minimum_size.x = 72
-		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(nl)
-		_kit_box.add_child(row)
-	var locked: bool = c.get("locked", false)
-	_descend.disabled = locked
-	_descend_label.text = "Coming next" if locked else "Descend as " + String(c.name)
-	_descend_label.material = null if locked else MenuArt.letter_mat(_descend_label)
-
-
-## Back (Esc, or B on a controller): out of the class picker, off a save being deleted, or back to the saves.
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("quit") or _settings.visible or _run_log.visible:
+	if not event.is_action_pressed("quit") or _settings.visible or not _save_list.asking():
 		return
-	if _classes.visible:
-		_close_classes()
-	elif _saves.visible and _save_list.asking():
-		_save_list.cancel()
-	elif _menu.visible:
-		_show_saves(true)
-	else:
-		return
+	_save_list.cancel()
 	get_viewport().set_input_as_handled()
 
 
 # ---------------- helpers ----------------
 
 ## A dark gradient over one edge of the screen so the text reads over the room.
-func _add_shade(from: Vector2, to: Vector2, end: float, color: Color, preset: int, min_size: Vector2, parent: Node = self) -> void:
+func _add_shade(from: Vector2, to: Vector2, end: float, color: Color, preset: int, min_size: Vector2) -> void:
 	var g := Gradient.new()
 	g.set_color(0, color)
 	g.set_color(1, Color(color, 0.0))
@@ -870,30 +556,4 @@ func _add_shade(from: Vector2, to: Vector2, end: float, color: Color, preset: in
 	elif preset == PRESET_BOTTOM_WIDE:
 		r.grow_vertical = GROW_DIRECTION_BEGIN
 	r.mouse_filter = MOUSE_FILTER_IGNORE
-	parent.add_child(r)
-
-
-func _flat_button(min_size: Vector2) -> Button:
-	var b := MenuArt.flat_button(min_size)
-	b.focus_mode = Control.FOCUS_NONE
-	return b
-
-
-## A small plain-text button (Back, the developer run row).
-func _text_button(text: String, size: int, color: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", size)
-	b.add_theme_color_override("font_color", color)
-	b.add_theme_color_override("font_hover_color", C_MARK)
-	b.add_theme_color_override("font_pressed_color", C_MARK)
-	b.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	b.add_theme_constant_override("shadow_offset_x", 1)
-	b.add_theme_constant_override("shadow_offset_y", 1)
-	for s in ["normal", "hover", "pressed", "focus"]:
-		var sb := StyleBoxEmpty.new()
-		sb.content_margin_left = 2
-		sb.content_margin_right = 2
-		b.add_theme_stylebox_override(s, sb)
-	return b
+	add_child(r)

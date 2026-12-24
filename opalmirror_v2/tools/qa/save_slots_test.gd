@@ -78,23 +78,24 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await _wait(20)
 	var m = current_scene
-	_check("the title opens on the saves", m._saves.visible and not m._menu.visible)
+	_check("the title opens on the saves", m._saves.visible and _g.slot == 0)
 	_check("Save 1 says what it holds", m._save_list.rows[0].info.text.begins_with("Floor 6  ·  2 runs  ·  1 win  ·  1 h 15 min"), m._save_list.rows[0].info.text)
 	await _shot("1_saves")
 	m._save_list.rows[0].button.pressed.emit()
-	await _wait(2)
-	_check("picking one opens its menu", _g.slot == 1 and _g.best_floor == 6 and m._menu.visible and not m._saves.visible)
+	await _wait(30)
+	_check("picking one starts in the hub", _g.slot == 1 and _g.best_floor == 6 and _g.hub and get_first_node_in_group("Hub") != null)
 	_check("its past runs came along", RunLog.runs().size() == 3)
-	await _shot("2_menu")
-	var esc := InputEventAction.new()
-	esc.action = "quit"
-	esc.pressed = true
-	root.push_input(esc)
+	await _shot("2_hub")
+	var hud = get_first_node_in_group("HUD")
+	hud._open_pause()
 	await _wait(2)
-	_check("back leads to the saves", _g.slot == 0 and m._saves.visible)
+	hud._pause_panel.list.rows[2].button.pressed.emit()
+	await _wait(20)
+	m = current_scene
+	_check("Change Save leads back to the saves", _g.slot == 0 and not _g.hub and not paused and m._saves.visible)
 
 	m._save_list.rows[1].button.pressed.emit()
-	await _wait(2)
+	await _wait(30)
 	_check("an empty save starts fresh", _g.slot == 2 and _g.best_floor == 0 and RunLog.runs().is_empty() and not SaveSlots.read(2).is_empty())
 	_g.progress["from_the_future"] = {"x": 1}
 	_g.start_run_as("grappler")
@@ -110,10 +111,9 @@ func _run() -> void:
 	d = SaveSlots.read(2)
 	_check("a win counts, for its class", int(d.wins.grappler) == 1 and int(d.runs) == 1 and int(d.best_floor) == 2 and float(d.time) > 0.0)
 	_check("keys from a newer version survive", d.has("from_the_future"))
-	_check("coming back from a run opens its save's menu", m._menu.visible and _g.slot == 2)
+	_check("the title closes the save", _g.slot == 0)
 	_check("the other save is as it was", int(SaveSlots.read(1).best_floor) == 6 and int(SaveSlots.read(1).runs) == 2)
 
-	m._show_saves(true)
 	m._save_list.set_hot(1)
 	m._save_list.rows[1].del.pressed.emit()
 	await _wait(2)

@@ -491,7 +491,7 @@ func _build() -> void:
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.custom_minimum_size = Vector2(10, 0)
 	foot.add_child(_status)
-	foot.add_child(_button("Main menu", Game.to_menu))
+	foot.add_child(_button("To the hub", Game.go_hub))
 	foot.add_child(_button("Close", close))
 
 

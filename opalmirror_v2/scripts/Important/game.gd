@@ -202,7 +202,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if run_live and not get_tree().paused:
 		run_time += minf(delta, 0.25)              # (not the time a floor takes to load)
-	if slot > 0 and (run_live or sandbox) and not get_tree().paused:
+	if slot > 0 and (run_live or sandbox or hub) and not get_tree().paused:
 		progress["time"] = float(progress.get("time", 0.0)) + minf(delta, 0.25)
 
 
@@ -224,6 +224,8 @@ func open_slot(i: int) -> void:
 		progress = SaveSlots.fresh()
 	best_floor = int(progress.get("best_floor", 0))
 	best_level = int(progress.get("best_level", 1))
+	if ItemDB.CLASSES.has(progress.get("class", "")):
+		player_class = progress["class"]
 	RunLog.path = SaveSlots.runs_path(i)
 	_save_progress()
 	_save()
@@ -235,6 +237,7 @@ func close_slot() -> void:
 	slot = 0
 	progress = {}
 	sandbox = false
+	hub = false
 
 
 ## A game scene started without the title screen (from the editor) plays on the last save.
@@ -339,6 +342,7 @@ func _apply_settings() -> void:
 func new_run() -> void:
 	floor_num = 1
 	island = false
+	hub = false
 	boss_fight = {}
 	floor_hurt = false
 	last_theme = -1
@@ -1024,6 +1028,55 @@ func start_run_as(cls: String) -> void:
 	player_class = cls
 	start_run()
 
+
+# ---------------- the hub ----------------
+
+var hub := false                  # in the round hall between runs (Hub): neither a run nor a floor
+
+## Where a save starts, and where every run and the sandbox lead back to (Drayton, Dec 24 2026).
+func go_hub() -> void:
+	_need_slot()
+	_record_best()
+	_log_run("left")
+	sandbox = false
+	god = false
+	dev_run = false
+	new_run()
+	hub = true
+	potions = max_potions()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## The class you hold in the hub and start the next run as; the save remembers it.
+func pick_class(cls: String) -> void:
+	player_class = cls
+	new_run()
+	hub = true
+	potions = max_potions()
+	potions_changed.emit(potions)
+	inventory_changed.emit()
+	if slot > 0:
+		progress["class"] = cls
+		_save_progress()
+
+
+## A finished movement course: true if it is this class's best yet.
+func course_done(secs: float) -> bool:
+	var was := course_best()
+	if was > 0.0 and secs >= was:
+		return false
+	var all: Dictionary = progress.get_or_add("course", {})
+	all[player_class] = snappedf(secs, 0.01)
+	_save_progress()
+	return true
+
+
+## This class's best time on the course, 0 without one.
+func course_best() -> float:
+	return float(progress.get("course", {}).get(player_class, 0.0))
+
+
 func start_run() -> void:
 	_need_slot()
 	sandbox = false
@@ -1081,6 +1134,7 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 func to_menu() -> void:
 	_record_best()
 	_log_run("left")
+	hub = false
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
 
@@ -1192,7 +1246,7 @@ func note_string(damage: float, links: int, encores: int) -> void:
 	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
-	if sandbox or dev_run:
+	if not run_live or dev_run:
 		return
 	best_floor = max(best_floor, floor_num)
 	best_level = max(best_level, level)
