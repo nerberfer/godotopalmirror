@@ -19,7 +19,7 @@ const RUB := 0.55                 # friction
 const CORNERS := 20               # points of a stone that can touch the floor
 const THUDS := 6                  # sounds, at most
 const PINK := Color(1.0, 0.45, 0.72)
-## His stones in the model's own space (metres): bone -> [centre, half sizes]. opalbuster_body.py's BOULDERS and GEODES,
+## His stones in the model's own space (metres): bone -> [centre, half sizes]. opalbuster_body.py's BOULDERS,
 ## without the toes and the small stones that go with a big one.
 const STONES := {
 	"Hips": [[Vector3(-0.12, 1.47, 0.03), Vector3(0.37, 0.24, 0.32)]],

@@ -34,7 +34,7 @@ def skull():
     """No eyes and no brow: a boulder that is all mouth, full of light and splinters of crystal."""
     s, j = (Sculpt(VOX, lo, hi, ('Head',)) for lo, hi in (((-0.6, -0.4, -0.45), (0.6, 0.6, 0.75)), ((-0.45, -0.55, -0.2), (0.45, 0.05, 0.75))))
     for g in (s, j):
-        g.stone_cell, g.grain, g.geodes = 0.7, GRAIN, []
+        g.stone_cell, g.grain = 0.7, GRAIN
     s.limb('Head', [(0, 0.05, -0.1, 0.25), (0, -0.05, -0.34, 0.28)], 0.06)
     s.blob('Head', (0, 0.05, 0.12), (0.25, 0.13, 0.28), k=0.03)
     _rocks(s, [((0, 0.17, 0.08), (0.3, 0.17, 0.36), (20, 0, 4)), ((0.16, 0.06, 0.36), (0.17, 0.085, 0.14), (14, 28, 10)),

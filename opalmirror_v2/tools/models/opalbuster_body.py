@@ -5,8 +5,8 @@ Drayton, Dec 24 2026: "i really still don't love the overall design. compared to
 a visual rework and i'll give you full creative freedom ... while retaining the amethyst golem style theme". The one before
 was a brown brute with a beast's skull, rubble and crystals stuck on: four ideas, and from the side a man in a suit. This one
 is a single idea: black violet boulders round a core of glowing crystal. The light shows wherever two boulders part (every
-joint, `seams`), and where he has been broken open he is a geode (`GEODES`): bands of agate round a hollow of amethyst,
-the biggest over his heart.
+joint, `seams`). He has no holes: the first version was broken open like a geode over his heart, and Drayton hated it (Dec 24
+2026: "gross looking circular hole", "it gives me trypophobia"). No round hollows, and no clusters of small holes or points.
 
 Everything is a signed-distance part in model metres (x to the model's left, y up, z forward) on a voxel grid
 (`sculpt_kit`). `core` is what is under the stone, `BOULDERS` lie on it with gaps between. Each part belongs to a bone.
@@ -69,11 +69,8 @@ BOULDERS = [
     # "i hate the face and shoulder"; he picked this one. Last in the list, because a boulder's place in it seeds its shape
     ('ShoulderR', (-0.5, 2.36, 0.06), (0.36, 0.33, 0.42), (6, -14, 34)), ('ShoulderR', (-0.8, 2.26, 0.12), (0.2, 0.2, 0.3), (0, -20, 60)),
     ('ShoulderR', (-0.44, 2.6, -0.16), (0.24, 0.2, 0.26), (-20, 0, 20)),
-]
-# Broken open: bone, the boulder's centre, half sizes, turn, the way the break faces, the break this far out from the centre
-# (of the half size that way), the hollow's half sizes (across, up, deep)
-GEODES = [
-    ('Torso', (-0.05, 2.17, 0.14), (0.44, 0.38, 0.36), (-6, -10, -14), (-0.24, -0.04, 1.0), 0.72, (0.21, 0.25, 0.26)),           # his heart
+    # ---- his chest, whole
+    ('Torso', (-0.05, 2.17, 0.14), (0.44, 0.38, 0.36), (-6, -10, -14)),
 ]
 
 
@@ -100,27 +97,6 @@ def boulder(s, bone, c, half, turn, seed, k=0.006):
     if hasattr(s, 'stone'):
         s.stone[bone][sl] = np.maximum(s.stone[bone][sl], d)
     s._put(bone, sl, d, k)
-
-
-def geode(s, spec, seed):
-    bone, c, half, turn, face, out, hollow = spec
-    boulder(s, bone, c, half, turn, seed)
-    c, z = np.asarray(c, float), np.asarray(face, float) / np.linalg.norm(face)
-    x = np.cross((0, 1, 0), z); x /= np.linalg.norm(x)
-    y = np.cross(z, x)
-    at = c + z * out * float(np.linalg.norm(np.asarray(half) * z))
-    m = max(half) * 1.4
-    sl, P = s.box(c - m, c + m)
-    q = P - at
-    h = q @ z
-    wob = 0.02 * sculpt_kit._smooth_noise(P.reshape(-1, 3), 0.16, 90 + seed).reshape(h.shape)
-    side = np.linalg.norm(np.stack([q @ x / hollow[0], q @ y / hollow[1], h / hollow[2]], -1), axis=-1)
-    dig = (1 - side) * min(hollow)
-    near = np.linalg.norm(P - c, axis=-1) < max(half) * 1.7
-    for g in [s.acc] + [s.bone[b] for b in s.bone] + [s.stone[bone]]:                       # broken off flat, then hollowed
-        a = g[sl]
-        g[sl] = np.where(near, np.minimum(np.minimum(a, -h + wob), -dig), a)
-    s.geodes.append((at, x, y, z, np.asarray(hollow, float), bone))
 
 
 GAP = 0.028                     # metres between two bones' boulders, so nothing tears when they move: the core shows there
@@ -157,16 +133,15 @@ FOLDS = []
 
 def sculpt(level=3):
     """level 1: the core, 2: with the boulders, 3: with the relief."""
-    s = Sculpt(bones=BONES)
+    lo, hi = sculpt_kit.DOMAIN
+    s = Sculpt(lo=(lo[0], lo[1], -1.05), hi=hi, bones=BONES)          # room behind him: at -0.8 his hump was cut off and stood open
     s.stone_cell = STONE_CELL
-    s.grain, s.geodes = GRAIN, []
+    s.grain = GRAIN
     core(s)
     under, s.stone = s.acc.copy(), {b: np.full(s.n, -0.3, np.float32) for b in BONES}
     if level >= 2:
         for i, b in enumerate(BOULDERS):
             boulder(s, *b, seed=i)
-        for i, g in enumerate(GEODES):
-            geode(s, g, 60 + i)
         part(s, under)
     if level >= 3:
         roughen(s, FOLDS, amount=0.45)
@@ -183,12 +158,7 @@ STONE = [(5, 4, 9), (9, 7, 16), (15, 12, 25), (23, 18, 37), (33, 27, 52), (47, 3
 EDGE = [(12, 9, 20), (21, 16, 33), (34, 27, 52), (52, 43, 76), (76, 64, 106), (106, 92, 140), (138, 122, 172)]             # worn corners
 HORN = [(34, 24, 44), (58, 44, 72), (88, 70, 104), (124, 102, 142), (160, 138, 178)]
 GUM = [(24, 6, 30), (62, 16, 62), (118, 34, 100), (188, 70, 146), (255, 150, 206)]
-# the agate round a hollow, from its lip outward: (metres wide, colours dark to light)
-AGATE = [(0.018, 'aga_w'), (0.026, 'aga_l'), (0.014, 'aga_w'), (0.03, 'aga_v'), (0.016, 'aga_l'), (0.02, 'aga_d'), (0.012, 'aga_l')]
-RAMPS = dict(skin=CORE, stone=STONE, rock=EDGE, horn=HORN, gum=GUM,
-             aga_w=[(112, 96, 132), (160, 142, 180), (206, 190, 220), (240, 228, 246)], aga_l=[(84, 58, 112), (124, 90, 156), (164, 128, 196), (200, 168, 226)],
-             aga_v=[(48, 24, 78), (74, 40, 112), (104, 62, 150), (136, 90, 184)], aga_d=[(22, 12, 38), (34, 20, 56), (50, 32, 78), (68, 46, 100)],
-             druse=[(60, 18, 78), (104, 34, 112), (164, 60, 150), (222, 104, 186), (255, 176, 222)])
+RAMPS = dict(skin=CORE, stone=STONE, rock=EDGE, horn=HORN, gum=GUM)
 
 
 def on_stone(s, p):
@@ -197,36 +167,15 @@ def on_stone(s, p):
     return s.plate[i[:, 0], i[:, 1], i[:, 2]] > 0
 
 
-def in_geode(s, p, n):
-    """For each point: metres out from the lip of the hollow along the break (-1: neither), and how deep in a hollow (0..1)."""
-    band, deep = np.full(len(p), -1.0), np.zeros(len(p))
-    for at, x, y, z, r, _ in s.geodes:
-        q = p - at
-        h = q @ z
-        a, b = q @ x, q @ y
-        e = np.hypot(a / r[0], b / r[1])
-        out = (e - 1) * r[:2].mean() + 0.012 * sculpt_kit._smooth_noise(p, 0.1, 95)
-        band = np.where((np.abs(h) < 0.05) & (n @ z > 0.55) & (out > -0.02) & (out < 0.3), np.maximum(out, 0), band)
-        deep = np.where((h < 0.0) & (e < 1.12) & (n @ z < 0.97) & (h > -r[2] * 1.15) & (out < 0.012), np.clip(-h / r[2], 0.05, 1), deep)
-    return band, deep
-
-
 def zones(s):
-    """What each point of the skin is painted as, later entries over earlier: stone, its worn corners, agate, the hollow."""
+    """What each point of the skin is painted as, later entries over earlier: stone, its worn corners."""
     noise = sculpt_kit._smooth_noise
     sharp = s.acc - ndimage.gaussian_filter(s.acc, 2.2)                                    # < 0 along an edge that stands out
 
     def fn(p, n):
         stone = on_stone(s, p - n * 0.6 * s.vox)
         worn = s.sample(sharp, p) + 0.0012 * noise(p, 0.12, 41) > 0.0075
-        out = [('stone', stone), ('rock', stone & worn)]
-        band, deep = in_geode(s, p, n)
-        at = 0.0
-        for w, name in AGATE:
-            out.append((name, stone & (band >= at) & (band < at + w)))
-            at += w
-        out.append(('druse', deep > 0))
-        return out
+        return [('stone', stone), ('rock', stone & worn)]
     return fn
 
 
@@ -235,7 +184,7 @@ SEAM_AT, SEAM_GLOW = (0.16, 0.36, 0.56, 0.76, 0.93), (0.3, 0.42, 0.55, 0.62, 0.6
 
 
 def seams(m, s):
-    """The light in him: strongest where two boulders nearly meet over the core, and in the hollows."""
+    """The light in him: strongest where two boulders nearly meet over the core."""
     mat = next(iter(m.groups))
     has = ~np.isnan(m.where[..., 0])
     p = m.where[has].astype(float)
@@ -248,8 +197,6 @@ def seams(m, s):
     vein = np.abs(noise(p, 0.26, 9)) < 0.11
     g = np.maximum(g, np.where(vein, 0.62, 0))
     g[stone] = 0
-    _, deep = in_geode(s, p, n)
-    g = np.where(deep > 0, 0.3 + 0.62 * deep + 0.16 * noise(p, 0.05, 12), g)
     gap = getattr(s, 'gap', None)                 # (his head has none)
     at = noise(p, 0.42, 21)
     steep = np.sqrt(sum(((noise(p + np.eye(3)[i] * 0.01, 0.42, 21) - at) / 0.01) ** 2 for i in range(3))) + 1e-6
@@ -345,22 +292,6 @@ def _mesh(name, outline):
     return Mesh(name, outline)
 
 
-def hollow_crystals(m, s, mats, k, origin, n=26):
-    """The points lining a geode's hollow, all leaning to its middle."""
-    at, x, y, z, r, bone = s.geodes[k]
-    rng = np.random.default_rng(70 + k)
-    for i in range(n):
-        t = (i + 0.5) / n
-        a = i * 2.39996
-        rad = math.sqrt(t) * 0.97
-        dep = math.sqrt(max(1 - rad * rad, 0.0))
-        p = at + x * r[0] * rad * math.cos(a) + y * r[1] * rad * math.sin(a) - z * r[2] * dep
-        d = (at + z * 0.12 - p) + rng.normal(0, 0.05, 3)
-        d /= np.linalg.norm(d)
-        size = rng.uniform(0.02, 0.05) * (1.25 if rad > 0.8 else 1.0)
-        amethyst_kit.point(m, mats['quartz'], p - origin - d * size, d, size, size * rng.uniform(2.4, 4.6), 500 + 40 * k + i)
-
-
 def shoulder_crystals(s, mats, side, origin, outline, roots):
     """The left carries a cluster swept back; out of the broken right one bursts a greater. On the shoulder's own bone: on the trunk it
     floated when the arm rose."""
@@ -378,7 +309,7 @@ def shoulder_crystals(s, mats, side, origin, outline, roots):
 
 
 def ridge_crystals(s, mats, origin, outline, roots):
-    """The crest of crystal down the back, and the points in the hollow over his heart (Torso space)."""
+    """The crest of crystal down the back (Torso space)."""
     spots = []
     for a, d, r, ln in RIDGE:
         p, _ = s.hit(a, (0, -1, 0) if a[1] > 3 else (0, 0, 1))
@@ -387,6 +318,5 @@ def ridge_crystals(s, mats, origin, outline, roots):
             spots.append((p - origin - np.array(d) / np.linalg.norm(d) * r * 0.6, d, r, ln))
     m = _mesh('BackShard', outline)
     cluster(m, mats, spots, 23)
-    hollow_crystals(m, s, mats, 0, origin)
     m.stub = np.array([b + np.array(d) / np.linalg.norm(d) * min(ln, STUB) for b, d, _, ln in spots])
     return m
