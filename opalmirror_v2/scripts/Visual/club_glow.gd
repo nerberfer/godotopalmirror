@@ -32,7 +32,8 @@ func setup(model: EnemyModel) -> void:
 		if n is MeshInstance3D:
 			meshes.append(n)
 		for c in n.find_children("*", "MeshInstance3D", true, false):
-			if String(c.name) != Outline.NODE_NAME:
+			var nm := String(c.name)
+			if nm != Outline.NODE_NAME and not nm.begins_with(EnemyLooks.NODE_NAME):      # (its looks come and go: freed when it dies)
 				meshes.append(c)
 		var mid := Vector3.ZERO
 		if not meshes.is_empty():
@@ -101,8 +102,9 @@ func _process(delta: float) -> void:
 				(d.path as Array).push_front([at, 0.0])
 		d.now = move_toward(d.now, want, delta * (6.0 if want > d.now else 3.5))
 		var k: float = d.now
-		for m: MeshInstance3D in d.meshes:
-			m.material_overlay = d.over if k > 0.01 else null
+		for m in d.meshes:                                # (untyped: a freed one can't go in a typed variable)
+			if is_instance_valid(m):
+				m.material_overlay = d.over if k > 0.01 else null
 		(d.over as StandardMaterial3D).albedo_color = Color(HOT.lerp(WHITE, k * k) * (0.7 * k), 1.0)
 		var l: OmniLight3D = d.light
 		l.global_position = at

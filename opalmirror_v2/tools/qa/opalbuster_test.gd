@@ -17,6 +17,7 @@ extends SceneTree
 ##              the wind-up (nothing on the floor)
 ##   way round: on a navmesh, with a wall between you, it runs round the wall and reaches you instead of crashing
 ##   pillar:    a thrown crystal that lands grows a pillar (solid, layer 1); at most two per Opalbuster
+##   dies glowing: killed in its combo while Exposed and elite, its club glow holds nothing that was freed
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -163,7 +164,32 @@ func _main() -> void:
 	await _wrecker()
 	await _pillars()
 	await _way_round()
+	await _dies_glowing()
 	_done()
+
+
+## Killed in its combo, wearing the Exposed look and an elite's when its club glow was made (Drayton, Dec 24 2026: a crash:
+## the glow lit the looks' copies of its clubs too, and those are freed when it dies).
+func _dies_glowing() -> void:
+	_quiet()
+	var o = load("res://scenes/enemies/opalbuster.tscn").instantiate()
+	_e.get_parent().add_child(o)
+	o.global_position = _p.global_position - _fwd() * 5.0 + Vector3.DOWN * 1.0
+	o.make_elite(["swift"])
+	await _frames(3)
+	o.expose_weak(5.0)
+	await _frames(10)
+	var worn: int = o.looks.find_all().size()
+	o.state_machine.transition_to("Rampage")
+	await _frames(30)
+	var glow = o.state_machine.get_node("Rampage").glow
+	o.health_component.damage(Attack.new(99999.0, _p, 0.0))
+	await _frames(20)
+	var gone := 0
+	for s in glow._side:
+		for m in glow._side[s].meshes:
+			gone += int(not is_instance_valid(m))
+	_check("killed in its combo with looks on, its club glow holds nothing freed", worn > 0 and o.is_dead and gone == 0, "looks %d dead %s freed %d" % [worn, o.is_dead, gone])
 
 
 func _rampage() -> void:
