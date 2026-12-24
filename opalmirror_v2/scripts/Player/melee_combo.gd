@@ -104,7 +104,7 @@ const STREAK_STEP := 0.1         # ...and this much more for each one after (the
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
-const SPECIAL_STAMINA := 1.0     # stamina back when a timed special step (dash/slide/air/down) connects
+const SPECIAL_STAMINA := 1.0     # stamina back when a timed dash/slide/air/down strike off a real dodge (or a grapple) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
@@ -113,6 +113,10 @@ const CHILL_TIME := 3.0       # gem trigger: a dodge counter's chill
 const SHOCK_RADIUS := 3.0     # gem trigger: a Flawless hit shocks enemies this close to the one it struck
 const SHOCK_COLOR := Color(0.65, 0.85, 1.0)
 const DODGE_COUNTERS := true     # a dodge primes a counter: the next click is a timed step that carries on the string
+# Stand and swing, move to dodge (Drayton, Dec 24 2026: "combat will feel the best if by default you swing at an enemy, then look
+# for dodge/counter windows while fighting"). Built into the hit, not shown as a bonus; see _role_mult and _earned.
+const PLANTED_DMG := 1.3         # a plain hit on the beat
+const FREE_MOVE_DMG := 0.8       # a dash, slide or air strike that dodged nothing
 const COUNTER_DMG := 1.3         # a dodge counter's strike: this much more on top of its streak multiplier
 const COUNTER_SURGE := 2.0       # m a plain-step counter surges where you look (back in after dodging through)
 const COUNTER_ARM := 1.3         # s: a counter stays primed this long (ARM_TIME for a move on the beat): after
@@ -623,6 +627,21 @@ func _affix_mult() -> float:
 ## Damage multiplier for timing: the running streak's, times this step's one-hit bonus.
 func _beat_mult() -> float:
 	return _run_mult() * _bonus_mult()
+
+
+## This step answers something: a dodge or perfect block primed it, or a grapple that caught (the Grappler's own way in). Only these
+## count the move as a link of its own and give stamina back; any other movement strike is one link, like a plain hit.
+func _earned() -> bool:
+	return _step_counter or _ctx == "grapple"
+
+
+## What the way you struck is worth: standing your ground on the beat hits hardest, a move that dodged nothing hits lighter.
+func _role_mult() -> float:
+	if _earned():
+		return 1.0
+	if _ctx != "":
+		return FREE_MOVE_DMG
+	return PLANTED_DMG if _perfect else 1.0
 
 
 ## The string's running multiplier (streak, grades, Encore): it only climbs while the string
@@ -1383,10 +1402,10 @@ func _start_step() -> void:
 	_speed = _current_speed()
 	_perfect = _perfect_next
 	_perfect_next = false
-	# the streak counts every link of the chain: a special is two (the movement that set it up,
-	# then the attack), so working movement in raises the multiplier faster. An untimed special
-	# (an opener) still starts the streak with its movement.
-	var move_link := 1 if _ctx != "" or _step_counter else 0   # a counter's dodge or block is a link too
+	# the streak counts every link of the chain: a step that answers an attack is two (the dodge or block that set
+	# it up, then the strike), so meeting attacks raises the multiplier faster. A move that dodged nothing isn't
+	# a link of its own (_earned).
+	var move_link := 1 if _earned() else 0
 	if _ctx == "dash" and Game.perk("blade_rush"):
 		move_link += 1
 	if _step_counter:
@@ -2064,7 +2083,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		Sfx.groove.strike(_finisher)                 # music 2.0: a harp chord when a swing first lands
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
-		var mult: float = float(_step.dmg) * fall * _beat_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
+		var mult: float = float(_step.dmg) * fall * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var glance := _grade(enemy, eye) == 0
 		if glance:
 			mult *= GLANCE_DMG                       # a poorly spaced hit lands light (spacing test)
@@ -2113,7 +2132,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				# your turn: hold it until just after your next beat (spends its poise)
 				# a counter takes your turn back: a free hold that refills its poise (Enemy.beat_hold)
 				enemy.beat_hold(_beat_len() / maxf(_speed, 0.001) + HOLD_SLACK,
-						0.5 if _ctx != "" else 1.0, _step_counter)
+						1.0, _step_counter)
 			if float(_step.get("launch", 0.0)) > 0.0:
 				enemy.launch(float(_step.launch))
 			if float(_step.get("stagger", 0.0)) > 0.0:
@@ -2131,8 +2150,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.finished.emit()
 		player.add_shake(0.3)
 	if _perfect and _ctx != "" and not _refunded:
-		_refunded = true                             # only timed special steps give stamina back
-		player.stamina = minf(player.stamina + SPECIAL_STAMINA + _aff("c_momentum"), player._stamina_max())
+		_refunded = true                             # a timed movement strike that dodged something gives stamina back
+		player.stamina = minf(player.stamina + (SPECIAL_STAMINA if _earned() else 0.0) + _aff("c_momentum"), player._stamina_max())
 	var hs := float(_step.stop) + (CRIT_STOP if crit_any else 0.0) + 0.012 * (landed_now.size() - 1) \
 		+ (FINISHER_STOP if _finisher else 0.0)
 	if _freeze_len > 0.0 and _hits > landed_now.size():

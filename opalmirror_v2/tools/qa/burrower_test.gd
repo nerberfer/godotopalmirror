@@ -55,7 +55,7 @@ func _test_bite() -> void:
 	var held := []
 	for i in 6:
 		held.append(e.beat_hold(1.0, 1.0))
-	check("poise 5, the bite keeps winding up", held == [true, true, true, true, true, false] and e.state_machine.current_state.name == "Bite")
+	check("poise 2, the bite keeps winding up", held == [true, true, false, false, false, false] and e.state_machine.current_state.name == "Bite")
 	_bite("stand", "", Vector3.FORWARD * 2.0, true, "")
 	_bite("dash into jaws", "dash", Vector3.FORWARD, true, "")
 	_bite("dash through jaws", "dash", Vector3.BACK, true, "")

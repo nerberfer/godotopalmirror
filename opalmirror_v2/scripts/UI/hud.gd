@@ -954,15 +954,16 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		if _arcs:
 			_arcs.flawless_burst()                   # a gold diamond out from the crosshair
 	var special := not tags.is_empty()
-	# a special reads as two links: the movement that set it up, then the attack it fired
+	# a counter reads as two links, the dodge or block that set it up, then the attack it fired; so does a grapple.
+	# A move that dodged nothing isn't a link (MeleeCombo._earned): its strike is one opal row
 	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
 		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
 		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
-	elif not moved.is_empty():
-		_combo_list.add_row(moved[0], true, false, true)
+	elif "Grapple" in moved:
+		_combo_list.add_row("Grapple", true, false, true)
 	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
 			special, finisher, false, false, grade, counter != "")
 	var text := "Combo x%d" % count

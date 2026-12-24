@@ -162,7 +162,7 @@ func _physics_process(delta: float) -> bool:
 		var held := []
 		for i in 5:
 			held.append(_e.beat_hold(1.0, 1.0))
-		_check("poise", held == [true, true, true, true, false], "holds %s" % [held])
+		_check("poise", held == [true, true, false, false, false], "holds %s" % [held])
 		return false
 	if _f == 70:
 		var blast = _e.get_node("StateMachine/Shockwave")

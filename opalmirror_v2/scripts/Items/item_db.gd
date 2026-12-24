@@ -17,16 +17,18 @@ const RARITIES := [
 
 ## damage per hit, speed = swing-speed multiplier, reach (m), arc (half-angle deg),
 ## crit chance, knockback, style = swing animation.
+# speed: what the tooltip shows, hits a second next to the Hatchet's. The pace itself is the moveset's tempo and beat
+# (weapon_movesets.gd). Damage is set against that pace, so the weapons do about the same over a fight (Drayton, Dec 24 2026).
 const HEADS := {
 	"hatchet": {"name": "Hatchet", "damage": 25.0, "speed": 1.0, "reach": 2.4, "arc": 55.0, "crit": 0.05, "knock": 6.0, "style": "chop",
 		"desc": "Balanced chopper."},
-	"maul": {"name": "Mace", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
-		"desc": "Slow, crushing, sends enemies flying."},
-	"sickle": {"name": "Sickle", "damage": 15.0, "speed": 1.5, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
+	"maul": {"name": "Mace", "damage": 30.0, "speed": 0.92, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
+		"desc": "Heavy, crushing, sends enemies flying."},
+	"sickle": {"name": "Sickle", "damage": 20.0, "speed": 1.17, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
 		"desc": "Fast, wide sweeps."},
-	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.95, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
+	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.98, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
 		"desc": "Narrow strikes, high crit chance."},
-	"spear": {"name": "Spear", "damage": 21.0, "speed": 1.1, "reach": 3.5, "arc": 22.0, "crit": 0.07, "knock": 7.0, "style": "thrust",
+	"spear": {"name": "Spear", "damage": 22.0, "speed": 1.0, "reach": 3.5, "arc": 22.0, "crit": 0.07, "knock": 7.0, "style": "thrust",
 		"desc": "Long reach, narrow thrust."},
 }
 
@@ -383,7 +385,7 @@ const COMBO_AFFIXES := {
 	"c_prime": {"text": "Move strikes stay ready +%.1f s", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_encore": {"text": "Each Encore loop: +%d%% damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
 	"c_circle": {"text": "Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
-	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
+	"c_momentum": {"text": "Timed movement strikes refund %.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
 	"c_headstart": {"text": "Combos start with +%d count", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
 	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
