@@ -13,7 +13,8 @@
 - What you bring back from a run (Drayton, Dec 23 2026, picked "B alongside C" from goals, a carried currency and discoveries; goals not taken):
   - Opal: every floor cleared earns some, spent in the hub on unlocks; "later floors give much more opal".
   - Relics: "epic or legendary drops that unlock significant power spikes if the run is beaten with them in your inventory. after winning a run with one, it should be removed from the spawn pool". This replaces "no permanent power" in the shelved plan below, for relics only.
-  - Claude's proposals, not answered yet: opal buys options and relics give power; a relic also works in the run you find it; you wear a limited number of won relics per run, extra slots bought with opal; at most one relic drop a run, epic from floor 3, legendary from floor 5, likelier the longer you go without; depth multiplies opal.
+  - Relic slots are limited and bought with opal (Drayton: "definitely the way to go"). Relics lower the run's depth, never below 0, and weak ones by 0 (Drayton), so "the progression would be raw runs -> relic runs -> modifier runs (low depth) -> relic free (or only weak relics with -0 depth) runs to try and max out depth".
+  - Claude's proposals, not answered yet: opal buys options and relics give power; a relic also works in the run you find it, without lowering that run's depth; at most one relic drop a run, epic from floor 3, legendary from floor 5, likelier the longer you go without; depth raises opal, a few relics only drop at depth 3 or more, and the highest depths give looks.
   - What reaching a depth gives is decided after this (Drayton: "the two are tied together").
 - New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
