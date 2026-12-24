@@ -186,6 +186,18 @@ static func _platform(b: RuinBuilder, top: Vector3, turn: float, roof: float, st
 	var frame := _part(b, "hang_frame", b._iron_kit_mat())
 	frame.mesh = _frame_mesh(b)
 	p.add_child(frame)
+	# a strap down from the hoop round each end of the cross under the slab (hang_frame's bars hang clear of the hoop)
+	for k in 4:
+		var t := PI / 4.0 + PI * 0.5 * k
+		var low := -0.47 if k % 2 == 1 else -0.44           # (the second bar sits 3 cm lower)
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.06, -0.25 - low + 0.02, 0.2)
+		var d := Vector3(cos(t), 0, -sin(t))
+		var mi := MeshInstance3D.new()
+		mi.mesh = strap
+		mi.material_override = b._iron_kit_mat()
+		mi.transform = Transform3D(Basis(Vector3.UP, t), d * 1.53 + Vector3.UP * ((-0.25 + low - 0.02) * 0.5))
+		p.add_child(mi)
 	p.chains = Node3D.new()
 	p.chains.top_level = true
 	p.chains.position = top
