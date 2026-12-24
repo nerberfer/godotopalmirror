@@ -231,7 +231,7 @@ func _clear(p: Vector3, r: float) -> bool:
 
 
 func _s(kind: String) -> SurfaceTool:
-	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind == "rock" else ("wood" if kind in ["wood", "beam"] else ("Slab" if kind in ["slab", "block"] and heights else _room.wall)))
+	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind in ["rock", "crag"] else ("wood" if kind in ["wood", "beam"] else ("Slab" if kind in ["slab", "block", "mass"] and heights else _room.wall)))
 	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
@@ -468,7 +468,12 @@ func _commit() -> void:
 		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		((high if kind in ["ceil", "rib", "slab", "beam"] else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex, grp), true])
+		if kind == "pane":                      # a hole in a roof: closed, and hooks glance off it (Player._fire_hook)
+			CorridorBuilder._commit(roof, [[_st[key], null, true]]).add_to_group("NoHook")
+			continue
+		# (RuinHeights: what you see up there is slab, mass and crag, what you bump into is hull)
+		var mat := _flow_mat(tex) if kind == "flow" else (null if kind == "hull" else _mat({"mass": "block", "crag": "rock"}.get(kind, kind), tex, grp))
+		((high if kind in ["ceil", "rib", "slab", "beam", "mass", "crag", "hull"] else low).get_or_add(grp, []) as Array).append([_st[key], mat, kind not in ["slab", "mass", "crag"]])
 	for grp: String in low:
 		var holder := Node3D.new()
 		holder.name = grp

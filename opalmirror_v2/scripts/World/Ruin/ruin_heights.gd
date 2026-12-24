@@ -53,7 +53,9 @@ static func _outward(path: PackedVector2Array, i: int) -> Vector2:
 
 ## An arch of separate stones: `path` is its underside in the plane of `ex` and up, `across` its width's direction.
 ## Its lower edges are cut back (`ch`), so a light catches them. from / to: which stones still stand.
-static func stones(st: SurfaceTool, rng: RandomNumberGenerator, o: Vector3, ex: Vector3, across: Vector3, path: PackedVector2Array, width: float, depth: float, ch: float = 0.13, from: int = 0, to: int = 999) -> void:
+static func stones(b: RuinBuilder, rng: RandomNumberGenerator, o: Vector3, ex: Vector3, across: Vector3, path: PackedVector2Array, width: float, depth: float, ch: float = 0.13, from: int = 0, to: int = 999, solid := true) -> void:
+	var st := b._s("slab")
+	var hull := b._s("hull")
 	for i in range(maxi(from, 0), mini(to, path.size() - 1)):
 		var out := rng.randf_range(-0.025, 0.03)
 		var w := width * 0.5 + rng.randf_range(-0.02, 0.025)
@@ -66,6 +68,9 @@ static func stones(st: SurfaceTool, rng: RandomNumberGenerator, o: Vector3, ex: 
 				var at := p + n * (float(q[1]) + out)
 				ring.append(o + ex * at.x + Vector3.UP * at.y + across * float(q[0]))
 			ends.append(ring)
+		if solid:                                     # (its two sides and what faces the room, plain)
+			for k in [[0, 2], [2, 3], [3, 5]]:
+				_flat_quad(hull, ends[0][k[0]], ends[0][k[1]], ends[1][k[1]], ends[1][k[0]])
 		var core := Vector3.ZERO
 		for v: Vector3 in ends[0] + ends[1]:
 			core += v / 12.0
@@ -98,13 +103,21 @@ static func spandrel(b: RuinBuilder, o: Vector3, ex: Vector3, across: Vector3, p
 					f + ex * pts[i + 1].x + Vector3.UP * top, f + ex * pts[i].x + Vector3.UP * top, o + Vector3.UP * top)
 
 
-static func block(st: SurfaceTool, at: Vector3, ex: Vector3, size: Vector3) -> void:
-	RuinBlocks.block(st, Transform3D(Basis(ex, Vector3.UP, ex.cross(Vector3.UP)), at), size)
+## One block. What you can bump into or stand on goes in `into` (RuinBuilder._bodies) as a plain box.
+static func block(st: SurfaceTool, at: Vector3, ex: Vector3, size: Vector3, into: Array = []) -> void:
+	into.append(RuinBlocks.block(st, Transform3D(Basis(ex, Vector3.UP, ex.cross(Vector3.UP)), at), size))
+
+
+static func _flat_quad(st: SurfaceTool, a: Vector3, e: Vector3, f: Vector3, g: Vector3) -> void:
+	for v: Vector3 in [a, e, f, a, f, g]:
+		st.set_normal(Vector3.UP)
+		st.set_color(Color.WHITE)
+		st.add_vertex(v)
 
 
 ## A heavy square pier: plinth, a shaft of big blocks with raised corners and a belt, and a stepped capital.
 static func pier(b: RuinBuilder, at: Vector3, top: float, broken: bool, yaw: float) -> void:
-	var st := b._s("block")
+	var st := b._s("mass")
 	var rng := b.look_rng
 	var ex := Vector3.RIGHT.rotated(Vector3.UP, yaw)
 	var ez := ex.cross(Vector3.UP)
@@ -251,14 +264,18 @@ static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: Packe
 			var lt := sec[j].distance_to(sec[j + 1])
 			if t0 + lt > float(h[1]) - float(h[3]) - 2.0 and t0 < float(h[1]) + float(h[3]) + 2.0:
 				var q := []
+				var lid := []
 				for e in 2:
 					var p := sec[j + e]
 					var n := _outward(sec, j + e)
 					if n.dot(p - Vector2(0, sec[0].y)) < 0.0:
 						n = -n
+					var on := p - n * 0.03
 					p += n * (SHELL + 0.7)
 					for sd: float in [-1.0, 1.0]:
+						lid.append(c + ax * (float(h[0]) + sd * (float(h[2]) * 1.3)) + ac * on.x + Vector3.UP * on.y)
 						q.append(c + ax * (float(h[0]) + sd * (float(h[2]) + 2.0)) + ac * p.x + Vector3.UP * p.y)
+				_flat_quad(b._s("pane"), lid[0], lid[1], lid[3], lid[2])
 				for v: Vector3 in [q[0], q[1], q[3], q[0], q[3], q[2]]:
 					st.set_normal(Vector3.DOWN)
 					st.set_color(Color.WHITE * (1.0 if float(h[2]) > 1.5 else 0.55))
@@ -269,16 +286,16 @@ static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: Packe
 
 ## Heavy ribs over the vault at each of `lines`, standing on pilasters where the section has walls.
 static func ribs(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, W: float, lo: float, hi: float, rise: float, lines: Array, z: float = 1.0) -> void:
-	var st := b._s("block")
+	var st := b._s("mass")
 	var rib := RIB * z
 	for u: float in lines:
 		var o := c + ax * u
 		var path := arch_path(W - rib.y * 2.0 + 0.1, rise - rib.y + 0.05, hi, 17)
-		stones(b._s("slab"), b.look_rng, o, ac, ax, path, rib.x, rib.y + 0.1, 0.16)
+		stones(b, b.look_rng, o, ac, ax, path, rib.x, rib.y + 0.1, 0.16)
 		for sd: float in [-1.0, 1.0]:
 			var foot := o + ac * sd * (W * 0.5 - rib.y * 0.5 + 0.05)
 			if hi - lo > 0.6:
-				block(st, foot + Vector3.UP * (lo + hi - 0.3) * 0.5, ac, Vector3(rib.y, hi - lo - 0.3, rib.x * 0.92))
+				block(st, foot + Vector3.UP * (lo + hi - 0.3) * 0.5, ac, Vector3(rib.y, hi - lo - 0.3, rib.x * 0.92), b._bodies)
 				block(st, foot + Vector3.UP * (lo + 0.25), ac, Vector3(rib.y + 0.16, 0.5, rib.x + 0.1))
 			for q in [[-0.34, 0.14, 0.1], [-0.2, 0.22, 0.26]]:
 				block(st, foot + Vector3.UP * (hi + float(q[0]) + float(q[1]) * 0.5), ac, Vector3(rib.y + float(q[2]), q[1], rib.x + float(q[2])))
@@ -308,12 +325,15 @@ static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float
 				_slab(st, _rect(o + ac * v + Vector3.UP * y, ac * lv, Vector3.UP * (nxt - y)), -ax * e, rng.randf_range(-0.03, 0.05), 0.5 if not openings.is_empty() else 0.12, rng.randf_range(0.66, 0.95))
 			v += lv
 		y = nxt
+	for j in sec.size() - 1:
+		if sec[j + 1].x > sec[j].x + 0.01:
+			_flat_quad(b._s("hull"), o + ac * sec[j].x + Vector3.UP * lo, o + ac * sec[j + 1].x + Vector3.UP * lo, o + ac * sec[j + 1].x + Vector3.UP * sec[j + 1].y, o + ac * sec[j].x + Vector3.UP * sec[j].y)
 	if openings.is_empty():
 		return
 	for op in openings:
 		var arc := arch_path(float(op[1]) * 2.0, float(op[1]) * 1.25, float(op[3]) - float(op[1]) * 1.25 - 0.3, 8)
 		var at := o - ax * e * 0.02 + ac * float(op[0])
-		stones(st, rng, at + ax * e * 0.12, ac, ax, arc, 0.5, 0.3, 0.1)
+		stones(b, rng, at + ax * e * 0.12, ac, ax, arc, 0.5, 0.3, 0.1, 0, 999, false)
 		spandrel(b, at + ax * e * 0.2, ac, ax, arc, 0.3, float(op[1]) + 0.05, float(op[3]) + 0.3, 0.2)
 	var sm := SurfaceTool.new()
 	sm.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -325,15 +345,20 @@ static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float
 			sm.set_normal(Vector3.UP)
 			sm.set_color(Color.WHITE * 0.55)
 			sm.add_vertex(v)
+		var lid := []
+		for h: Vector2 in [Vector2(-1.2, op[2]), Vector2(1.2, op[2]), Vector2(1.2, op[3]), Vector2(-1.2, op[3])]:
+			lid.append(o - ax * e * 0.06 + ac * (float(op[0]) + h.x * float(op[1])) + Vector3.UP * h.y)
+		_flat_quad(b._s("pane"), lid[0], lid[1], lid[2], lid[3])
 	_put_sky(b, sm)
 
 
-## The sky's skin over a hole. It's solid: nothing flies, hooks or is thrown out of the level through it.
+## What shows through a hole. Only to look at: the vault's hull runs across it, with a "pane" the hook glances off (RuinBuilder._commit).
 static func _put_sky(b: RuinBuilder, st: SurfaceTool) -> void:
-	var body := CorridorBuilder._commit(b.roof, [[st, b.sky_mat(), true]])
-	for mi: Node in body.get_children():
-		if mi is MeshInstance3D:
-			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = b.sky_mat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.roof.add_child(mi)
 
 
 # ---------------- timber and iron ----------------
@@ -533,7 +558,7 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 			var arc := arch_path(span, minf(deck - DECK - 0.6 - foot, span * 0.62), foot, cuts)
 			var ends := [rows[Vector2i(side, k)], rows[Vector2i(side, k + n)]]
 			if ends[0] and ends[1]:
-				stones(b._s("slab"), rng, o, ax, ac, arc, 0.94, 0.56)
+				stones(b, rng, o, ax, ac, arc, 0.94, 0.56)
 				spandrel(b, o, ax, ac, arc, 0.56, bay * 0.5 * n, deck - DECK, 0.4)
 				arches.append([o, ax, ac, arc, 0.47])
 				for j in n:
@@ -541,9 +566,9 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 			else:                                  # what's left of the arch, on whichever pier still stands
 				var left := rng.randi_range(2, 1 + 2 * n)
 				if ends[0]:
-					stones(b._s("slab"), rng, o, ax, ac, arc, 0.94, 0.56, 0.13, 0, left)
+					stones(b, rng, o, ax, ac, arc, 0.94, 0.56, 0.13, 0, left)
 				if ends[1]:
-					stones(b._s("slab"), rng, o, ax, ac, arc, 0.94, 0.56, 0.13, cuts - left)
+					stones(b, rng, o, ax, ac, arc, 0.94, 0.56, 0.13, cuts - left)
 	# the outer walls: a cornice at the galleries' height, and pillars standing out of them under the vault's ribs
 	for side: float in [-1.0, 1.0]:
 		var face_v := side * (W * 0.5 - 0.12)
@@ -561,7 +586,7 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 				var h := minf(rng.randf_range(0.8, 1.2), deck - 0.3 - y)
 				if deck - 0.3 - y - h < 0.3:
 					h = deck - 0.3 - y
-				block(b._s("block"), at + Vector3.UP * (y + h * 0.5), ac, Vector3(0.5 + (0.2 if y == 0.0 else 0.0), h - 0.012, 0.96 + (0.24 if y == 0.0 else 0.0)))
+				block(b._s("mass"), at + Vector3.UP * (y + h * 0.5), ac, Vector3(0.5 + (0.2 if y == 0.0 else 0.0), h - 0.012, 0.96 + (0.24 if y == 0.0 else 0.0)), b._bodies)
 				y += h
 	# the galleries over the aisles, railed toward the nave
 	var aisle: float = float(s.aisle)
@@ -573,7 +598,7 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 			var mid := c + ac * side * (off + aisle * 0.5 - 0.2)
 			for q in 3:
 				var w := bay / 3.0
-				block(b._s("block"), mid + ax * (u0 + w * (q + 0.5)) + Vector3.UP * (deck - DECK * 0.5 + rng.randf_range(-0.02, 0.02)), ax, Vector3(w - 0.015, DECK, aisle + 0.75))
+				block(b._s("mass"), mid + ax * (u0 + w * (q + 0.5)) + Vector3.UP * (deck - DECK * 0.5 + rng.randf_range(-0.02, 0.02)), ax, Vector3(w - 0.015, DECK, aisle + 0.75), b._bodies)
 			for q in 2:
 				if rng.randf() < 0.14:
 					continue
@@ -586,9 +611,9 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 			var span := aisle - PIER * 0.5
 			var o: Vector3 = c + ax * float(line.call(k)) + ac * side * (off + PIER * 0.5 + span * 0.5)
 			var low := arch_path(span, minf(span * 0.55, deck - DECK - 0.5 - foot), foot, 7)
-			stones(b._s("slab"), rng, o, ac, ax, low, 0.74, 0.5)
+			stones(b, rng, o, ac, ax, low, 0.74, 0.5)
 			spandrel(b, o, ac, ax, low, 0.5, span * 0.5, deck - DECK, 0.32)
-			block(b._s("block"), o + ac * side * (span * 0.5 - 0.12) + Vector3.UP * (foot - 0.2), ac, Vector3(0.5, 0.5, 0.86))
+			block(b._s("mass"), o + ac * side * (span * 0.5 - 0.12) + Vector3.UP * (foot - 0.2), ac, Vector3(0.5, 0.5, 0.86))
 			arches.append([o, ac, ax, low, 0.37])
 	var ribs_at := []
 	for k in range(1, nb, 2):
@@ -606,12 +631,12 @@ static func nave(b: RuinBuilder, s: Dictionary, spring: float, rows: Dictionary)
 		var o: Vector3 = c + ax * float(line.call(kb))
 		var span := off * 2.0 - PIER
 		var big := arch_path(span, deck - DECK - 0.62 - foot, foot, 15)
-		stones(b._s("slab"), rng, o, ac, ax, big, 1.5, 0.62, 0.18)
+		stones(b, rng, o, ac, ax, big, 1.5, 0.62, 0.18)
 		spandrel(b, o, ac, ax, big, 0.62, span * 0.5 + 0.3, deck - DECK, 0.66)
 		arches.append([o, ac, ax, big, 0.75])
 		for q in 6:
 			var w := (off * 2.0 - 0.4) / 6.0
-			block(b._s("block"), o + ac * (-off + 0.2 + w * (q + 0.5)) + Vector3.UP * (deck - DECK * 0.5), ac, Vector3(w - 0.015, DECK, 1.9))
+			block(b._s("mass"), o + ac * (-off + 0.2 + w * (q + 0.5)) + Vector3.UP * (deck - DECK * 0.5), ac, Vector3(w - 0.015, DECK, 1.9), b._bodies)
 		for sd: float in [-1.0, 1.0]:
 			var n := int((off * 2.0 - 0.6) / 2.0)
 			for q in n:
@@ -674,6 +699,10 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 					continue
 				holes.append([u, 1.35 if side < 0.0 else round_m - 1.35, 0.95, 1.25])
 	shell(b, c, ax, ac, L, sec, holes)
+	for j in sec.size() - 1:                              # what you bump into: the plain vault, whole, holes and all
+		var p0 := c + ac * sec[j].x + Vector3.UP * sec[j].y
+		var p1 := c + ac * sec[j + 1].x + Vector3.UP * sec[j + 1].y
+		_flat_quad(b._s("hull"), p0 - ax * L * 0.5, p0 + ax * L * 0.5, p1 + ax * L * 0.5, p1 - ax * L * 0.5)
 	sky(b, c, ax, ac, sec, holes)
 	ribs(b, c, ax, ac, W, lo, hi, rise, ribs_at, z)
 	for u: float in ribs_at:
@@ -810,6 +839,8 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 			var e: Vector3 = rings[ri][(k + 1) % n]
 			var f: Vector3 = rings[ri + 1][(k + 1) % n]
 			var g: Vector3 = rings[ri + 1][k]
+			if not cave:
+				_flat_quad(b._s("hull"), a, e, f, g)
 			var nu := maxi(roundi(a.distance_to(e) / 1.5), 1)
 			for i in nu:
 				for j in nt:
@@ -821,6 +852,8 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 					nr = nr.normalized()
 					if nr.dot(foot - m) < 0.0:
 						nr = -nr
+					if cave:
+						_flat_quad(b._s("hull"), q[0], q[1], q[2], q[3])
 					if wide == 0.0 or m.distance_to(at) > wide + 2.2:
 						_roof_piece(b, q, nr, 0.12, cave, [])
 						continue
@@ -828,6 +861,8 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 						sm.set_normal(Vector3.DOWN)
 						sm.set_color(Color.WHITE)
 						sm.add_vertex(v - nr * (SHELL + 1.2) + (v - m) * 0.5)
+					if m.distance_to(at) < wide + 1.0:
+						_flat_quad(b._s("pane"), q[0] + nr * 0.04, q[1] + nr * 0.04, q[2] + nr * 0.04, q[3] + nr * 0.04)
 					for x in 3:
 						for z in 3:
 							var w := _cell(q[0], q[1], q[2], q[3], x / 3.0, (x + 1) / 3.0, z / 3.0, (z + 1) / 3.0)
@@ -849,7 +884,7 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 				var up: Vector3 = rings[ri + 1][k] - p
 				var inn := Vector2(up.y, up.dot(dir)).normalized() * 0.36           # (in off the vault by the rib's depth)
 				path.append(Vector2(-(p - foot).dot(dir) + inn.x, p.y - c.y + inn.y))
-			stones(b._s("slab"), rng, c, -dir, dir.cross(Vector3.UP), path, 0.72, 0.42, 0.1)
+			stones(b, rng, c, -dir, dir.cross(Vector3.UP), path, 0.72, 0.42, 0.1)
 	if wide == 0.0:
 		return
 	_put_sky(b, sm)
@@ -879,7 +914,7 @@ static func _roof_piece(b: RuinBuilder, q: Array, nr: Vector3, back: float, cave
 	if not cave:
 		_slab(b._s("slab"), q, nr, b.look_rng.randf_range(-0.03, 0.05), back, b.look_rng.randf_range(0.66, 0.95))
 		return
-	var st := b._s("rock")
+	var st := b._s("crag")
 	var mid: Vector3 = (q[0] + q[2]) * 0.5
 	RuinBuilder.tri_toward(st, q[0], q[1], q[2], mid + nr * 4.0)
 	RuinBuilder.tri_toward(st, q[0], q[2], q[3], mid + nr * 4.0)
