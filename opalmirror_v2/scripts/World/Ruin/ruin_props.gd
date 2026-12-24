@@ -807,6 +807,8 @@ func _fern_mat() -> StandardMaterial3D:
 		_fern_m.alpha_scissor_threshold = 0.5
 		_fern_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_fern_m.roughness = 0.85
+		if b and b.works:
+			_fern_m.albedo_color = Color(0.42, 0.5, 0.36)
 	return _fern_m
 
 

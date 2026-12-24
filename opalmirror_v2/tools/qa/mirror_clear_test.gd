@@ -33,7 +33,10 @@ func _process(_d: float) -> bool:
 		print("enemies alive: ", alive.size())
 		if alive.size() < 2:
 			_fail("too few enemies to test")
-	if _f < 150:
+		for s in get_nodes_in_group("Surprise"):      # (enemies still under the floor count too: up with them)
+			if s.kind == "buried":
+				s.spring()
+	if _f < 150 or dg.hidden > 0:
 		return false
 	# kill all but one, a second later the last. Keep at it: a Splitting elite leaves copies.
 	_t += _d

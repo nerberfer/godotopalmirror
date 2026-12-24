@@ -61,6 +61,9 @@ static func _outward(path: PackedVector2Array, i: int) -> Vector2:
 ## Its lower edges are cut back (`ch`), so a light catches them. from / to: which stones still stand.
 static func stones(b: RuinBuilder, rng: RandomNumberGenerator, o: Vector3, ex: Vector3, across: Vector3, path: PackedVector2Array, width: float, depth: float, ch: float = 0.13, from: int = 0, to: int = 999, solid := true) -> void:
 	var st := b._s("slab")
+	if b.works:
+		RuinWorks.voussoirs(b, st.get_meta("works"), o, ex, across, path, width, depth, from, to, solid)
+		return
 	var hull := b._s("hull")
 	for i in range(maxi(from, 0), mini(to, path.size() - 1)):
 		var out := rng.randf_range(-0.025, 0.03)
@@ -100,6 +103,14 @@ static func spandrel(b: RuinBuilder, o: Vector3, ex: Vector3, across: Vector3, p
 		if p.x > pts[-1].x + 0.02 and p.x < reach:
 			pts.append(p)
 	pts.append(Vector2(reach, path[-1].y))
+	if b.works:                                           # (stones laid over it, either side)
+		var over := func(u: float) -> float:
+			for i in path.size() - 1:
+				if u - reach >= path[i].x and u - reach <= path[i + 1].x:
+					return lerpf(path[i].y, path[i + 1].y, (u - reach - path[i].x) / maxf(path[i + 1].x - path[i].x, 0.001)) + depth
+			return path[0].y - 0.3
+		for sd: float in [-1.0, 1.0]:
+			RuinWorks.courses(RuinWorks.hand(b), o + across * half * sd - ex * reach, ex, across * sd, reach * 2.0, path[0].y, top, [], [], over)
 	for i in pts.size() - 1:
 		var lo0 := pts[i].y
 		var lo1 := pts[i + 1].y
@@ -123,6 +134,9 @@ static func _flat_quad(st: SurfaceTool, a: Vector3, e: Vector3, f: Vector3, g: V
 
 ## A heavy square pier: plinth, a shaft of big blocks with raised corners and a belt, and a stepped capital.
 static func pier(b: RuinBuilder, at: Vector3, top: float, broken: bool, yaw: float) -> void:
+	if b.works:
+		RuinWorks.pier(b, at, top, broken, yaw)
+		return
 	var st := b._s("mass")
 	var rng := b.look_rng
 	var ex := Vector3.RIGHT.rotated(Vector3.UP, yaw)
@@ -243,6 +257,8 @@ static func shell(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, L: float
 ## its sides show, `open` which of them stand in a hole: the others lie in joints, which daylight from outside would light up as thin lines.
 static func _slab(st: SurfaceTool, q: Array, n: Vector3, d: float, back: float, tone: float, open: Array = [0, 1, 2, 3]) -> void:
 	var mid: Vector3 = (q[0] + q[1] + q[2] + q[3]) * 0.25
+	if st.has_meta("works"):
+		RuinWorks.slab(st.get_meta("works"), q, n, d)
 	var core := mid - n * back
 	var col := Color(tone, tone, tone)
 	var top := []
@@ -252,9 +268,10 @@ static func _slab(st: SurfaceTool, q: Array, n: Vector3, d: float, back: float, 
 		var o := (p - mid).normalized()
 		top.append(p - o * 0.017 + n * d)
 		under.append(p + o * lap - n * (0.08 if back < 0.2 else 0.25))
-	face(st, top[0], top[1], top[2], top[3], core, col)
+	if not st.has_meta("works"):
+		face(st, top[0], top[1], top[2], top[3], core, col)
 	face(st, under[0], under[1], under[2], under[3], mid - n, Color(0.12, 0.12, 0.12))      # (the joints' bottom)
-	for k in 4:
+	for k in (4 if not st.has_meta("works") else 0):
 		var a: Vector3 = top[k]
 		var e: Vector3 = top[(k + 1) % 4]
 		face(st, a, e, e - n * (back + d), a - n * (back + d), core, col * (0.8 if back > 0.3 and open.has(k) else 0.35), Vector3.ZERO if back > 0.3 and open.has(k) else n)
@@ -310,7 +327,7 @@ static func ribs(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, W: float,
 
 
 ## The end walls' tops, from `lo` up to the vault, in the same slabs. openings: tall gaps in them, [v, half width, sill, head].
-static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float, L: float, W: float, lo: float, sec: PackedVector2Array, openings: Array = []) -> void:
+static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float, L: float, W: float, lo: float, sec: PackedVector2Array, openings: Array = [], rounds: Array = []) -> void:
 	var st := b._s("slab")
 	var rng := b.look_rng
 	var o := c + ax * e * L * 0.5
@@ -329,6 +346,7 @@ static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float
 					if y + COURSE * 0.5 > float(op[2]) and y + COURSE * 0.5 < float(op[3]) and v < edge - 0.05 and v + lv > edge:
 						lv = edge - v
 				cut = cut or (y + COURSE * 0.5 > float(op[2]) and y + COURSE * 0.5 < float(op[3]) and absf(v + lv * 0.5 - float(op[0])) < float(op[1]))
+			cut = cut or RuinWorks.bare(rounds, v + lv * 0.5, y, nxt - y)
 			if not cut and y < maxf(height_at(sec, v), height_at(sec, v + lv)) + 0.2:
 				_slab(st, _rect(o + ac * v + Vector3.UP * y, ac * lv, Vector3.UP * (nxt - y)), -ax * e, rng.randf_range(-0.03, 0.05), 0.5 if not openings.is_empty() else 0.12, rng.randf_range(0.66, 0.95))
 			v += lv
@@ -774,7 +792,7 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 	for e: float in ([] if b.mine else [-1.0, 1.0]):      # the end walls: three lancets, one wide broken arch, or nothing
 		var tall := []
 		if not holes.is_empty() and not s.get("windowed", []).has(e) and outside(b, s, c + ax * e * L * 0.5, ax * e) > 3.0:
-			var kind := rng.randf()
+			var kind := rng.randf() if not b.works else 1.0      # (no church windows down here)
 			if kind < 0.45:
 				tall = [[rng.randf_range(-0.8, 0.8), 1.7 * z, hi - 1.8, hi + 1.9 * z]]
 			elif kind < 0.8:
@@ -787,7 +805,7 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 				if Vector3(d.normal).dot(ax * e) > 0.9:
 					var dv := (Vector3(d.pos) - c).dot(ac)
 					tall = tall.filter(func(t: Array) -> bool: return absf(float(t[0]) - dv) > RuinGraph.DOOR_W * 0.5 + float(t[1]) * 1.5 + 0.8)
-		gable(b, c, ax, ac, e, L, W, lo, sec, tall)
+		gable(b, c, ax, ac, e, L, W, lo, sec, tall, RuinWorks.mouths(s, c + ax * e * L * 0.5, ac, -ax * e) if b.works else [])
 	var out := ac * hs
 	if open:                                               # what fell
 		var under := c + ax * hu + out * maxf(W * 0.5 - 4.4, 0.0)
@@ -874,6 +892,9 @@ static func window(b: RuinBuilder, at: Vector3, out: Vector3, half: float, sill:
 		return
 	if b.mine:
 		RuinMine.window(b, at, out, half, sill, head)
+		return
+	if b.works:
+		RuinWorks.window(b, at, out, half, sill, head)
 		return
 	var ex := Vector3.UP.cross(out)
 	var inn := -out
@@ -1232,7 +1253,7 @@ static func overgrow(b: RuinBuilder, s: Dictionary, arches: Array, rows: Diction
 			var low := rng.randf_range(0.0, foot * 0.5)
 			var turn := rng.randf_range(-1.0, 1.0)
 			while y > low:
-				var push := 0.27 if y < 0.72 else (0.12 if y > foot - 0.75 else 0.03)
+				var push := (0.27 if y < 0.72 else (0.12 if y > foot - 0.75 else 0.03)) + (0.06 if b.works else 0.0)
 				pts.append(p + n * (PIER * 0.5 + push) + side * v + Vector3.UP * y)
 				y -= 0.28
 				turn = clampf(turn + rng.randf_range(-0.7, 0.7), -1.0, 1.0)
@@ -1246,7 +1267,7 @@ static func overgrow(b: RuinBuilder, s: Dictionary, arches: Array, rows: Diction
 		_bark.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = _bark
+	mi.material_override = _bark if not b.works else RuinWorks.bark_mat()
 	b.roof.add_child(mi)
 	b.details.get_or_add(b._group, []).append(mi)
 	for kind: int in leaves:

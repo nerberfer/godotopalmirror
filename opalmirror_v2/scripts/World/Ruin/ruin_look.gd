@@ -14,10 +14,10 @@ const AIR := {
 		"bounce": Color(1.0, 0.72, 0.44), "shadow": Vector3(0.035, 0.022, 0.014),
 	},
 	"grotto": {
-		"ambient": Color(0.36, 0.5, 0.44), "ambient_energy": 0.24,
-		"haze": 0.026, "haze_colour": Color(0.72, 0.87, 0.78), "glow": Color(0.42, 0.58, 0.48), "glow_energy": 0.02,
-		"day": Color(0.56, 0.78, 0.72), "day_energy": 7.0, "shaft": 2.4, "thin": 2.0,
-		"bounce": Color(0.5, 0.8, 0.5), "shadow": Vector3(0.008, 0.024, 0.02),
+		"ambient": Color(0.34, 0.46, 0.42), "ambient_energy": 0.65,
+		"haze": 0.0115, "haze_colour": Color(0.74, 0.9, 0.82), "glow": Color(0.16, 0.28, 0.24), "glow_energy": 0.02,
+		"day": Color(0.7, 0.95, 0.84), "day_energy": 14.0, "shaft": 1.6, "thin": 1.4,
+		"bounce": Color(0.45, 0.85, 0.62), "shadow": Vector3(0.008, 0.021, 0.018),
 	},
 	"amethyst": {                # (the mine: pale violet falling in from the workings above, the crystal's own glow, small warm lanterns)
 		"ambient": Color(0.44, 0.38, 0.6), "ambient_energy": 0.12,
@@ -71,9 +71,10 @@ static func ground(what: String) -> ShaderMaterial:
 	elif what == "cobble":
 		m.set_shader_parameter("green", true)
 		m.set_shader_parameter("moss", load("res://assets/textures/growth/moss.png"))
-		m.set_shader_parameter("buried", 0.46)
-		m.set_shader_parameter("stone_dark", Vector3(0.06, 0.072, 0.064))
-		m.set_shader_parameter("stone_pale", Vector3(0.24, 0.27, 0.235))
+		m.set_shader_parameter("buried", 0.42)
+		m.set_shader_parameter("deep", 0.075)
+		m.set_shader_parameter("stone_dark", Vector3(0.05, 0.066, 0.058))
+		m.set_shader_parameter("stone_pale", Vector3(0.17, 0.205, 0.175))
 	return m
 
 
@@ -102,6 +103,10 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment,
 			var bowl := l.omni_range > 16.0
 			l.light_volumetric_fog_energy = (0.5 if bowl else 1.0) * thin
 			f.base_energy *= float(open.get(grp, 0.26)) if bowl else 1.8
+			if b.works:                                          # (small lights in a big wet dark: it is the water's green that lights it)
+				l.light_color = Color(1.0, 0.7, 0.43)
+				f.base_energy *= 0.8 if bowl else 0.55
+				l.light_volumetric_fog_energy *= 0.6
 	for q in b.hearths:
 		_hearth(b, q[0], q[3], thin)
 	for w in b.windows:
@@ -119,13 +124,13 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment,
 			continue
 		if biome == "sandstone":
 			_drifts(b, g.spaces[i], "s%d" % i, space)
-		elif biome == "grotto":
-			_grass(b, g.spaces[i], "s%d" % i, space)
-		if not b.mine:
+		if not (b.mine or b.works):
 			RuinIrons.grates(b, g.spaces[i], "s%d" % i, space, floor_num)
 	if b.mine:
 		RuinMine.shine(b)
 		RuinMine.furnish(b, g, space)
+	elif b.works:
+		RuinWorks.furnish(b, g, space)
 	else:
 		RuinIrons.blood(b, floor_num)
 
@@ -155,7 +160,7 @@ static func _hearth(b: RuinBuilder, at: Vector3, grp: String, thin: float) -> vo
 	l.light_color = Color(1.0, 0.47, 0.18)
 	l.light_energy = 2.4
 	l.light_specular = 0.1
-	l.light_volumetric_fog_energy = (7.0 if not b.mine else 2.0) * thin
+	l.light_volumetric_fog_energy = (2.0 if b.mine or b.works else 7.0) * thin
 	l.omni_range = 13.0
 	l.omni_attenuation = 1.1
 	l.distance_fade_enabled = true
@@ -189,11 +194,11 @@ static func _window_light(d: Node3D, b: RuinBuilder, w: Dictionary, thin: float)
 	var tone: Vector3 = FAR["fire" if w.fire else b._biome()]
 	l.light_color = Color(tone.x, tone.y, tone.z) / maxf(tone.x, maxf(tone.y, tone.z))
 	var grand := maxf(float(w.half) - 2.7, 0.0)              # (a round room has three small ones: together they lit it like a street)
-	l.light_energy = 0.3 + grand * 0.32 * (2.2 if b.mine else 1.0)
+	l.light_energy = 0.3 + grand * 0.32 * (2.2 if b.mine else (4.0 if b.works else 1.0))
 	l.light_specular = 0.6
-	l.light_volumetric_fog_energy = (0.9 if grand > 0.0 else 0.6) * thin * (0.4 if b.mine else 1.0)
+	l.light_volumetric_fog_energy = (0.9 if grand > 0.0 else 0.6) * thin * (0.4 if b.mine or b.works else 1.0)
 	l.spot_angle = 58.0
-	l.spot_range = 16.0 + float(w.tall) * 1.1
+	l.spot_range = (16.0 + float(w.tall) * 1.1) * (1.7 if b.works else 1.0)
 	l.spot_attenuation = 0.8
 	l.spot_angle_attenuation = 0.8
 	l.shadow_enabled = grand > 0.0

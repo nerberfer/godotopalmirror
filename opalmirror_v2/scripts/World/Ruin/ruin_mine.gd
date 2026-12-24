@@ -1199,9 +1199,9 @@ static func hang_lamps(b: RuinBuilder) -> void:
 		var arms: Array = b.lamps[grp].filter(func(l: Array) -> bool: return l[1]).map(func(l: Array) -> Transform3D: return l[0])
 		var cans: Array = b.lamps[grp].filter(func(l: Array) -> bool: return not l[1]).map(func(l: Array) -> Transform3D: return l[0])
 		if not arms.is_empty():
-			RuinIrons.put(b, bracket(), arms, grp, wood_mat())
+			RuinIrons.put(b, bracket(), arms, grp, wood_mat() if b.mine else RuinWorks.rust())
 		RuinIrons.put(b, lantern()[0], cans, grp)
-		RuinIrons.put(b, lantern()[1], cans, grp, glass_mat())
+		RuinIrons.put(b, lantern()[1], cans, grp, glass_mat() if b.mine else RuinWorks.glass())
 
 
 ## A cluster 1 m tall for RuinCrystals to grow along the walls, one of a few.

@@ -92,33 +92,41 @@ def finish(name, rng, h, num, pits=0.09):
     Image.fromarray((img * 255).round().astype(np.uint8)).save(f"{OUT}/ground_{name}.png")
 
 
-def cobbles(rng, size=34.0, joint=1.4):
-    """River stones: the nearest of jittered points, each a low dome of its own size."""
+def cobbles(rng, size=17.0, joint=0.55, big=0.05):
+    """River stones, close-set: the nearest of jittered points, each a dome of its own size, a few of them broad and flat."""
     g = int(round(N / size))
     size = N / g
-    px, py = rng.uniform(0.08, 0.92, (g, g)), rng.uniform(0.08, 0.92, (g, g))
-    grow = rng.uniform(-0.17, 0.17, (g, g))
+    px, py = rng.uniform(0.12, 0.88, (g, g)), rng.uniform(0.12, 0.88, (g, g))
+    grow = rng.uniform(-0.2, 0.2, (g, g))
+    broad = rng.random((g, g)) < big
+    grow[broad] += 0.5
     yy, xx = np.mgrid[0:N, 0:N].astype(float)
-    wob = (noise(N, 60, rng) - 0.5) * 6
+    wob = (noise(N, 70, rng) - 0.5) * 5
     xx, yy = (xx + wob) % N, (yy + np.roll(wob, 200, 0)) % N
     ix, iy = (xx // size).astype(int), (yy // size).astype(int)
     best, second = np.full((N, N), 1e9), np.full((N, N), 1e9)
     who = np.zeros((N, N), int)
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
+    offx, offy = np.zeros((N, N)), np.zeros((N, N))
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
             cx, cy = ix + dx, iy + dy
             j, i = cy % g, cx % g
-            d = np.hypot(xx - (cx + px[j, i]) * size, (yy - (cy + py[j, i]) * size) * 1.18) / size - grow[j, i]
+            ox, oy = (xx - (cx + px[j, i]) * size) / size, (yy - (cy + py[j, i]) * size) / size
+            d = np.hypot(ox, oy * 1.22) - grow[j, i]
             nearer = d < best
             second = np.where(nearer, best, np.minimum(second, d))
             who = np.where(nearer, j * g + i, who)
+            offx, offy = np.where(nearer, ox, offx), np.where(nearer, oy, offy)
             best = np.where(nearer, d, best)
     edge = (second - best) * size * 0.5
     r = rng.random(g * g)
-    level = rng.uniform(0.66, 1.0, g * g)
-    level[rng.random(g * g) < 0.12] -= 0.3
-    dome = smooth(joint, joint + 10.0, edge) ** 0.7
-    h = np.where(edge > joint, level[who] - (1 - dome) * 0.5, 0.0)
+    level = rng.uniform(0.62, 0.95, g * g)
+    level[rng.random(g * g) < 0.12] -= 0.22
+    level[broad.ravel()] = 0.98
+    dome = np.sqrt(smooth(joint, joint + 6.5, edge))
+    tip = rng.normal(0, 0.1, (2, g * g))
+    lean = tip[0][who] * offx + tip[1][who] * offy
+    h = np.where(edge > joint, level[who] + lean - (1 - dome) * 0.6, 0.0)
     h[(rng.random(g * g) < 0.05)[who]] = 0.0
     return h, r[who]
 
@@ -129,4 +137,4 @@ if __name__ == "__main__":
     rng = np.random.default_rng(23)
     finish("Slabs", rng, *laid(rng, (74, 132), (96, 210), 7, 1.8, 6.0, 0.5, 0.0, 0.07), pits=0.07)
     rng = np.random.default_rng(37)
-    finish("Cobble", rng, *cobbles(rng), pits=0.06)
+    finish("Cobble", rng, *cobbles(rng), pits=0.16)

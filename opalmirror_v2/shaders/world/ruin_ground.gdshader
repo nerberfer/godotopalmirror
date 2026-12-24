@@ -17,8 +17,10 @@ uniform vec3 stone_dark = vec3(0.1, 0.085, 0.068);
 uniform vec3 stone_pale = vec3(0.25, 0.222, 0.182);
 uniform vec3 sand_dark = vec3(0.31, 0.235, 0.15);
 uniform vec3 sand_pale = vec3(0.47, 0.38, 0.255);
-uniform vec3 moss_dark = vec3(0.3, 0.42, 0.24);
-uniform vec3 moss_pale = vec3(0.62, 0.78, 0.4);
+uniform vec3 moss_dark = vec3(0.2, 0.27, 0.15);
+uniform vec3 moss_pale = vec3(0.5, 0.58, 0.3);
+uniform vec3 earth = vec3(0.06, 0.042, 0.026);
+uniform vec3 leaf = vec3(0.17, 0.062, 0.022);
 instance uniform float heap = 0.0;
 
 const float PX = 64.0;           // pixels in a metre
@@ -50,12 +52,29 @@ float ripples(vec2 p) {
 // how high what has settled lies here, from the floor's level (m)
 float settled(vec2 p) {
 	float n = slow(p / 27.0 + 0.13) * 0.62 + slow(p / vec2(9.0, 7.0) + 0.4) * 0.38;
-	if (green) return min((n - 1.0 + buried) * 0.3, 0.02) - 0.03 + (slow(p / 1.7) - 0.5) * 0.03;
+	if (green) return min((n - 1.0 + buried) * 0.4, 0.012) - deep * 0.42 + (textureLod(noise, p / 5.9, 0.0).g - 0.5) * 0.03;
 	return min((n - 1.0 + buried) * 0.42, 0.0) - 0.034 + ripples(p);
 }
 
 // how high water stands (the Grotto)
 float pool(vec2 p) { return green ? min((slow(p / 21.0 + 0.57) * 0.75 + slow(p / 7.0 + 0.21) * 0.25 - 0.66) * 0.35, 0.012) - 0.045 : -1.0; }
+
+// fallen leaves (the Grotto): how far p is into one, its own number in y; 0 none
+vec2 leaves(vec2 p) {
+	for (int k = 0; k < 2; k++) {
+		vec2 q = p * 4.6 + float(k) * 17.3;
+		vec2 c = floor(q);
+		float a = h1(c + 0.5), b = h1(c + 31.7);
+		if (a > 0.03 + 0.42 * smoothstep(0.5, 0.75, slow(p / 5.0 + 0.61))) continue;
+		vec2 d = (q - c - 0.5 - (vec2(h1(c + 3.1), h1(c + 8.9)) - 0.5) * 0.5) / 4.6;
+		float turn = b * 6.283;
+		d = vec2(d.x * cos(turn) + d.y * sin(turn), d.y * cos(turn) - d.x * sin(turn));
+		float long_ = 0.035 + 0.03 * fract(b * 7.0);
+		float in_ = (1.0 - (d.x / long_) * (d.x / long_)) * 0.42 - abs(d.y) / long_;
+		if (in_ > 0.0) return vec2(in_, fract(a * 41.0));
+	}
+	return vec2(0.0);
+}
 
 float stones(vec2 p, float lod) { return (textureLod(paving, p / TILE, lod).r - 1.0) * deep; }
 
@@ -120,18 +139,35 @@ void fragment() {
 		ROUGHNESS = 0.14;
 		SPECULAR = 0.9;
 	} else if (soft) {
-		vec3 c = textureLod(moss, p / 2.0, lod * 0.6).rgb;
-		ALBEDO = c * mix(moss_dark, moss_pale, clamp(slow(p / 5.0) * 1.3 - 0.2, 0.0, 1.0)) * (0.75 + 0.5 * grain);
-		slope *= 1.4;
-		ROUGHNESS = 0.9;
-		SPECULAR = 0.25;
+		// earth in the joints, moss over it in patches
+		float fine = textureLod(noise, p / 5.3 + 0.2, 0.0).g;
+		float mossy = step(0.5, slow(p / 8.0 + 0.77) * 0.62 + fine * 0.5 - 0.06);
+		vec3 c = textureLod(moss, p / 2.0, lod * 0.6).rgb * mix(moss_dark, moss_pale, clamp(slow(p / 5.0) * 1.3 - 0.2, 0.0, 1.0));
+		ALBEDO = mix(earth * (0.5 + fine * 1.1), c, mossy) * (0.7 + 0.6 * grain);
+		slope *= 1.5;
+		ROUGHNESS = mix(0.55, 0.9, mossy);
+		SPECULAR = 0.4;
 	} else {
 		vec3 c = mix(stone_dark, stone_pale, t.g * 0.75 + t.b * 0.35 - 0.05) * (0.55 + t.b * 0.9);
 		float dust = step(0.72, grain) * smoothstep(-0.07, 0.0, se - st);
 		c = mix(c, sand_dark * 0.9, green ? 0.0 : dust);
+		if (green) {                                           // moss creeps up over some, and what's bare is wet
+			float fine = textureLod(noise, p / 4.7 + 0.4, 0.0).g;
+			float on = step(0.6, slow(p / 6.0 + 0.31) * 0.5 + fract(t.g * 5.7) * 0.28 + fine * 0.4 - (st + 0.02) * 1.5);
+			c = mix(c, textureLod(moss, p / 2.0, lod * 0.6).rgb * moss_dark * 1.15, on);
+			slope += (vec2(textureLod(noise, p / 4.0, 0.0).g, textureLod(noise, p / 4.0 + 0.5, 0.0).g) - 0.5) * 0.55 * (1.0 - on);
+		}
 		ALBEDO = c * mix(0.12, 1.0, smoothstep(0.1, 0.62, under));
-		ROUGHNESS = mix(0.32, 0.72, fract(t.g * 7.3 + t.b * 0.6)) * (green ? 0.7 : 1.0);
+		ROUGHNESS = green ? mix(0.24, 0.5, fract(t.g * 7.3 + t.b * 0.6)) : mix(0.32, 0.72, fract(t.g * 7.3 + t.b * 0.6));
 		SPECULAR = 0.65 * smoothstep(0.25, 0.7, under);
+	}
+	if (green && flat_ && !wet) {
+		vec2 lf = leaves(p);
+		if (lf.x > 0.0) {
+			ALBEDO = leaf * mix(vec3(0.35, 0.4, 0.4), vec3(1.5, 1.35, 1.0), lf.y) * mix(0.7, 1.15, smoothstep(0.03, 0.12, lf.x));
+			ROUGHNESS = 0.55;
+			slope *= 0.4;
+		}
 	}
 	vec3 n = normalize(up + vec3(-slope.x, 0.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

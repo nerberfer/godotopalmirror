@@ -102,6 +102,8 @@ var rng := RandomNumberGenerator.new()
 var heights := false     # Noah's look: the upper half of the rooms comes from RuinHeights
 var mine := false        # ... and the whole room from RuinMine (the Amethyst floors)
 var mine_noise: FastNoiseLite = null
+var works := false       # ... or its stones, conduits and water from RuinWorks (the Grotto floors)
+var laid := {}           # (the waterworks) its stones: RuinWorks.put
 var planned = null       # (while RuinMine.plan asks where the great windows go: what RuinHeights.window is told)
 var look_rng := RandomNumberGenerator.new()   # (its own, so a floor keeps its layout in either look)
 var daylight := 1.0      # how much light still comes down the holes in the roofs, and how many rooms have none (RuinLook.DEPTH)
@@ -134,6 +136,7 @@ func build() -> void:
 	look_rng.seed = g.rng.seed + 47
 	ruin_base = clampi(ruin_base, 1, 3)
 	mine = heights and _biome() == "amethyst"
+	works = heights and _biome() == "grotto"
 	room_ruin.clear()
 	for si in g.spaces.size():
 		var r := _wear.randf()
@@ -252,6 +255,10 @@ func _s(kind: String) -> SurfaceTool:
 		if mine and tex == "Rock030":
 			st.set_color(Color(0.8, 0.8, 0.8))       # (RuinMine.facets)
 			st.set_uv(Vector2.ZERO)
+		if works:
+			st.set_color(Color.WHITE)
+			if kind in ["slab", "block", "mass"]:
+				st.set_meta("works", RuinWorks.hand(self))       # (drawn as rough stones: RuinWorks.put)
 		if kind == "ceil":
 			st.set_meta("smooth", [])                # vaults and domes shade smoothly, not in strips
 		_st[key] = st
@@ -272,6 +279,8 @@ func _mat(kind: String, tex: String, grp := "") -> Material:
 		return _mats[what]
 	if kind in ["prop", "timber"]:
 		return RuinMine.wood_mat()
+	if works and kind not in ["wood", "beam"]:
+		return RuinWorks.mat(kind, tex)
 	if kind.begins_with("gem"):
 		return RuinMine.gem_mat()
 	if kind not in ["wood", "beam"] and tex != "MONOLITH":
@@ -532,6 +541,7 @@ func _commit() -> void:
 					(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	CorridorBuilder._commit(solid, [[_ramp, null, true]])
 	# kit pieces: one MultiMesh per room / hallway, piece and stone
+	RuinWorks.commit(self)
 	for key: String in _inst:
 		var grp := key.get_slice("|", 0)
 		var piece := key.get_slice("|", 1)
@@ -545,7 +555,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		var own: Material = RuinMine.stuff(piece) if mine and tex != "IRON" else null
+		var own: Material = null if tex == "IRON" else (RuinMine.stuff(piece) if mine else (RuinWorks.stuff_of(piece) if works else null))
 		mmi.material_override = own if own != null else (_iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex, grp)))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
@@ -590,6 +600,8 @@ func _mesh(piece: String) -> Mesh:
 		n.free()
 		if mine:
 			RuinMine.swap(self, piece)
+		elif works and RuinWorks.kit(self, piece) != null:
+			_meshes[piece] = RuinWorks.kit(self, piece)
 	return _meshes[piece]
 
 
@@ -648,7 +660,7 @@ func _kit(piece: String, xf: Transform3D, collide = "mesh") -> Array:
 			piece += "_" + RUIN_NAMES[stage] + ("" if n_var == 1 else "_" + "abcdefgh"[_wear.randi() % n_var])
 			if _wear.randf() < 0.5:                 # seen from the other side (the pieces are symmetric front to back)
 				xf.basis = xf.basis * Basis(Vector3.UP, PI)
-	if mine and piece in RuinMine.SKIPPED:
+	if mine and piece in RuinMine.SKIPPED or works and piece in RuinWorks.SKIPPED:
 		return [piece, xf]
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + String(_room.wall), []).append(xf)
@@ -727,15 +739,17 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 		shaft_top = maxf(top - 1.2, 0.8)
 	if mine:
 		RuinMine.prop(self, at, shaft_top + (0.5 if broken else 0.58), 0.52, broken, yaw)
+	elif works:
+		RuinWorks.pier(self, at, shaft_top + (0.7 if broken else 0.58), broken, yaw, 0.92)
 	else:
 		_kit(kind + "_base", _upright(at, yaw), "none")
 	var shaft_h := shaft_top - 0.56
-	if mine:
+	if mine or works:
 		pass
 	elif shaft_h > 0.05:
 		var mesh_h := maxf(_mesh(kind + "_shaft").get_aabb().end.y, 0.01)   # (column_shaft is 0.98 m, not 1: stretch by its real height or it stops short of the capital)
 		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h / mesh_h), "none")
-	if mine:
+	if mine or works:
 		pass
 	elif broken:
 		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
@@ -1105,6 +1119,8 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 			var bk := Vector3(cols[k][bi].x, minf(lo_k, hi_k), cols[k][bi].z)
 			var bj := Vector3(cols[j][bi].x, minf(lo_j, hi_j), cols[j][bi].z)
 			quad(st, bk, bj, cols[j][bi + 1], cols[k][bi + 1])
+	if works and kind == "wall" and jitter == 0.0:
+		RuinWorks.walls(self, s, float(bands[-1][0]))
 	return cols
 
 
@@ -1192,7 +1208,7 @@ var _stands := {}                # (new look) group -> its fire stands
 var _shackles := {}              # (new look) group -> shackles, where a torch has burnt out
 var floor_fires: Array = []      # (new look) [foot of the stand, point on the stone behind, out of it, group]
 var post_fires: Array = []       # (new look) [top of a stair's end post, group]
-var lamps := {}                  # (the mine) group -> its lanterns and their arms: [place, is an arm]
+var lamps := {}                  # (the mine and the waterworks) group -> its lanterns and their arms: [place, is an arm]
 var gem_lights: Array = []       # (the mine) [where a giant crystal shines, its thickness, group]
 var hearths: Array = []          # (new look) [chest spot at the head of a grand stair, a fire either side of it, group]
 
@@ -1412,7 +1428,7 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 			(_shackles if heights else _sconces).get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
 			continue
 		var tch := _flame(at, grp)
-		if mine:
+		if mine or works:
 			RuinMine.light_up(self, tch, surf, out, grp)
 			continue
 		if heights and _stand(tch, surf, out, float(lit[k][4]), grp):
@@ -1420,18 +1436,18 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
 		var side := Vector3.UP.cross(out).normalized()
 		_sconces.get_or_add(grp, []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
-	if mine:                                  # (on the floor by the chest, and on a stair's end posts)
+	if mine or works:                         # (on the floor by the chest, and on a stair's end posts)
 		for q in hearths:
 			for p: Vector3 in [q[1], q[2]]:
 				RuinMine.light_up(self, _flame(p, q[3]), p, Vector3.ZERO, q[3])
 		for f in post_fires:
 			RuinMine.light_up(self, _flame(f[0], f[1]), f[0], Vector3.ZERO, f[1])
 		RuinMine.hang_lamps(self)
-	for q in ([] if mine else hearths):
+	for q in ([] if mine or works else hearths):
 		for p: Vector3 in [q[1], q[2]]:
 			_low_fire(_flame(p, q[3]), p + Vector3.UP * RuinIrons.STAND_H)
 			_stands.get_or_add(q[3], []).append(Transform3D(Basis(Vector3.UP, look_rng.randf() * TAU), p))
-	for f in ([] if mine else post_fires):
+	for f in ([] if mine or works else post_fires):
 		_low_fire(_flame(f[0], f[1]), Vector3(f[0]) + Vector3.UP * RuinIrons.CUP_H)
 		RuinIrons.put(self, RuinIrons.stand(false), [Transform3D(Basis(), f[0])], f[1])
 	for grp: String in _stands:
@@ -1633,8 +1649,8 @@ func sealed() -> bool:
 
 ## What shows through a hole in a vault: the floors of the ruin over it, drawn by the way you look.
 func sky_mat() -> ShaderMaterial:
-	if mine:
-		return RuinMine.sky_mat(self)
+	if mine or works:
+		return RuinMine.sky_mat(self) if mine else RuinWorks.sky_mat(self)
 	if not _mats.has("sky"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/world/ruin_sky.gdshader")
@@ -1742,7 +1758,7 @@ func _nave(s: Dictionary) -> void:
 				if int(s.get("mezz", 0)) != 0 and (p - c).dot(ax * float(s.mezz)) > L * 0.5 - RuinGraph.NAVE_MEZZ_D - 2.2:
 					continue                                   # (the mezzanine would cut across it)
 				alcoves.append([p, -ac * side, rng.randf() < 0.6])
-				if not mine:
+				if not (mine or works):
 					s.insets.append([Vector2(p.x, p.z), 2.1, Vector2(ax.x, ax.z), 6.0])
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [RuinGraph.TIER_H + DOOR_H, 0.0], [spring, 0.0]])     # (the middle band: doorways on a mezzanine)
 	for al in alcoves:
@@ -2492,6 +2508,9 @@ func _great_pier(at: Vector3, top: float) -> void:
 	if mine:
 		RuinMine.crib(self, at, top - at.y, false)
 		shaft_h = 0.0
+	elif works:
+		RuinWorks.pier(self, at, top - at.y, false, 0.0, 2.2)
+		shaft_h = 0.0
 	else:
 		_kit("great_pier_base", Transform3D(Basis(), at), "none")
 	if shaft_h > 0.05:
@@ -2517,6 +2536,8 @@ func _fallen_great_pier(p: Vector3, into: Vector3, along: Vector3) -> void:
 	var turned := _wear.randf() * TAU
 	if mine:
 		RuinMine.crib(self, p, 2.2 + stump, true)
+	elif works:
+		RuinWorks.pier(self, p, 2.2 + stump, true, turned, 2.2)
 	else:
 		_kit("great_pier_base", Transform3D(Basis(), p), "none")
 		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, stump, 1)), p + Vector3.UP * 1.1), "none")
@@ -3339,7 +3360,7 @@ func _hall(l: Dictionary) -> void:
 	var walked := 0.0
 	var next_torch := rng.randf_range(4.0, 7.0)
 	var torch_side := 1.0
-	var next_set := 1.6                                    # (the mine: how far along its next timber set stands)
+	var next_set := 1.6 if mine else 0.5                    # (the mine: how far along its next timber set stands; the waterworks: its next ring of stones)
 	# the doorways at either end: the hallway starts and ends square to them, so its floor and
 	# walls meet the room's edge exactly (no wedge-shaped gap where the hallway curves away)
 	var end_n := [Vector3.ZERO, Vector3.ZERO]
@@ -3425,6 +3446,10 @@ func _hall(l: Dictionary) -> void:
 			if mine:
 				cur.ring = RuinMine.ring(self, cur, r, smoothstep(0.0, 1.6, minf(from_start[i], along - from_start[i])))
 				RuinMine.tunnel(self, prev.ring, cur.ring, i)
+			elif works:
+				cur.ring = RuinWorks.ring(cur, r, smoothstep(0.0, 1.6, minf(from_start[i], along - from_start[i])))
+				for k in cur.ring.size() - 1:
+					quad(_s("wall"), prev.ring[k], cur.ring[k], cur.ring[k + 1], prev.ring[k + 1])
 			else:
 				quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
 				quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
@@ -3439,10 +3464,17 @@ func _hall(l: Dictionary) -> void:
 				if walked > next_set and along - from_start[i] > 1.4:
 					next_set = walked + 3.6
 					RuinMine.hall_set(self, p, r, hw_l, hw_r)
+			elif works:
+				if walked > next_set and along - from_start[i] > 0.5:
+					next_set = walked + 1.12
+					var rib := int(walked / 1.12) % 4 == 0
+					RuinWorks.line(RuinWorks.hand(self), cur.ring, r.cross(Vector3.UP), 1.6 if not rib else 1.2, 0.24 if rib else 0.08)
 			elif i % 5 == 0:
 				arch_band(_s("rib"), cur.wl, cur.wr, 0.5, -0.22, 0.6, n_arc)     # transverse ribs
 		if i == 0 and mine:
 			cur.ring = RuinMine.ring(self, cur, r, 0.0)
+		elif i == 0 and works:
+			cur.ring = RuinWorks.ring(cur, r, 0.0)
 		if i == 0 or i == path.size() - 1:
 			_hall_end(cur, rights[i], rights[i].cross(Vector3.UP) * (-1.0 if i == 0 else 1.0))
 		prev = cur

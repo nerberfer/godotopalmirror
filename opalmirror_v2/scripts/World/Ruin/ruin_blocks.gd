@@ -21,6 +21,11 @@ const UNDER := Color(0.55, 0.55, 0.55)
 ## Add a block to st (centred on xf's origin, size its full extents in xf's axes) and return
 ## its collision box: [BoxShape3D, Transform3D]. st must take colours and normals.
 static func block(st: SurfaceTool, xf: Transform3D, size: Vector3) -> Array:
+	if st.has_meta("works"):                                # (the waterworks: rough stones in its place)
+		RuinWorks.heap(st.get_meta("works"), xf, size)
+		var bare := BoxShape3D.new()
+		bare.size = size
+		return [bare, Transform3D(xf.basis.orthonormalized(), xf.origin)]
 	var h := size * 0.5
 	var c := Vector3(minf(CHAMFER, h.x * 0.5), minf(CHAMFER, h.y * 0.5), minf(CHAMFER, h.z * 0.5))
 	var hi := h - c
