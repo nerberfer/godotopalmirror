@@ -119,7 +119,7 @@ func physics_process(delta: float):
 	match _phase:
 		Phase.RUN:
 			_steer(delta)
-			if _rounding and _more > 0.0:
+			if _rounding and _more > 0.0 and not _hit:            # (past you it only runs out)
 				_more -= delta
 				_t += delta
 			enemy.move(_dir, _avoid(delta))
@@ -266,7 +266,7 @@ func _clear(dir: Vector3, far: float, r: float, head_on: bool = false) -> float:
 	var hit := space.get_rest_info(q)
 	if not hit.is_empty():
 		var n: Vector3 = hit.normal
-		if n.y > 0.6 or head_on and n.slide(Vector3.UP).normalized().dot(dir) > -0.7:
+		if n.y > 0.6 or head_on and n.slide(Vector3.UP).normalized().dot(dir) > -0.55:
 			return far
 	return far * k[0]
 

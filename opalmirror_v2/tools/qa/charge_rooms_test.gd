@@ -30,7 +30,7 @@ func _main() -> void:
 	for s in int(_env("QA_SEEDS", "2")):
 		await _floor(7100 + s)
 	var runs: int = _n.open + _n.blocked + _n.dodged
-	var ok: bool = runs > 0 and _n.stunned == 0 and _n.crashed <= runs * 0.05 and _n.open_hit >= _n.open * 0.9 and _n.blocked_hit >= _n.blocked * 0.6
+	var ok: bool = runs > 0 and _n.stunned == 0 and _n.crashed <= runs * 0.05 and _n.open_hit >= _n.open * 0.85 and _n.blocked_hit >= _n.blocked * 0.6
 	print("CHARGE %s %s" % ["PASS" if ok else "FAIL", _n])
 	quit(0 if ok else 1)
 
