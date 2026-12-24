@@ -41,8 +41,6 @@ const DRIFT_CELL := 0.3
 const DRIFT_REACH := 2.8         # metres from a wall it can run out to
 const DRIFT_MAX := 0.75          # its height at the wall, at most
 
-const GRASS_PER_M2 := 5.0
-
 static var _stream: ShaderMaterial = null
 
 
@@ -531,72 +529,3 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 			for m in 3:
 				walk.append(at[idx[k + m]])
 	_heap(b, mesh, grp, walk, b._mat("floor", "", grp))
-
-
-static var _tuft: ArrayMesh = null
-static var _blades: StandardMaterial3D = null
-
-## Grass over the Grotto's floors: in patches, thicker and taller toward the walls, short in the open so what you fight and pick up shows.
-static func _grass(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDirectSpaceState3D) -> void:
-	var poly: PackedVector2Array = s.poly
-	var y: float = s.center.y
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([b.g.rng.seed, grp, "grass"])
-	var ns := FastNoiseLite.new()
-	ns.seed = b.g.rng.seed % 1000
-	ns.frequency = 0.16
-	var lo := poly[0]
-	var hi := poly[0]
-	for q in poly:
-		lo = lo.min(q)
-		hi = hi.max(q)
-	var xs: Array[Transform3D] = []
-	for _k in int((hi.x - lo.x) * (hi.y - lo.y) * GRASS_PER_M2):
-		var p := Vector2(rng.randf_range(lo.x, hi.x), rng.randf_range(lo.y, hi.y))
-		var patch := ns.get_noise_2d(p.x, p.y)
-		if patch < -0.48 or not Geometry2D.is_point_in_polygon(p, poly):
-			continue
-		var near := clampf(1.0 - _from_wall(poly, p) / 3.5, 0.0, 1.0)
-		if patch + near * 0.7 < 0.22:
-			continue
-		var gy := _ground(space, p, y)
-		if not is_finite(gy):
-			continue
-		xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.65, 0.95 + 0.95 * near)), Vector3(p.x, gy, p.y)))
-	if xs.is_empty():
-		return
-	if _tuft == null:
-		_make_tuft()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _tuft
-	mm.instance_count = xs.size()
-	for k in xs.size():
-		mm.set_instance_transform(k, xs[k])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = _blades
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	b.solid.add_child(mi)
-	b.details.get_or_add(grp, []).append(mi)
-
-
-static func _make_tuft() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 9:
-		var a := k * 2.4
-		var tall := 0.22 + 0.05 * (k % 5)
-		var foot := Vector3(cos(a), 0, sin(a)) * 0.1
-		var side := Vector3(-sin(a), 0, cos(a)) * 0.022
-		var tip := foot * 2.6 + Vector3.UP * tall
-		var mid := foot * 1.5 + Vector3.UP * tall * 0.6
-		for v in [[foot - side, 0.3], [foot + side, 0.3], [mid + side, 0.8], [foot - side, 0.3], [mid + side, 0.8], [mid - side, 0.8],
-				[mid - side, 0.8], [mid + side, 0.8], [tip, 1.2]]:                            # (dark at the root, light at the tip)
-			st.set_normal(Vector3.UP)
-			st.set_color(Color(0.1, 0.17, 0.06) * float(v[1]))
-			st.add_vertex(v[0])
-	_tuft = st.commit()
-	_blades = StandardMaterial3D.new()
-	_blades.vertex_color_use_as_albedo = true
-	_blades.cull_mode = BaseMaterial3D.CULL_DISABLED
