@@ -24,6 +24,7 @@ const FIGURES := [
 	["geodeback_boss", "geodeback", "idle", 1.0], ["opalbuster_boss", "opalbuster", "stance", 1.15], ["wisp_boss", "wisp_boss", "float", 1.25]]
 const FALLEN := -4.0             # below this on the course you have fallen
 const FIGURE_WIDE := 1.45
+const FIGURE_TALL := 1.6         # the tallest the biggest boss's figure may stand
 const WARM := Color(1.0, 0.72, 0.42)
 const ICE := Color(0.55, 0.85, 1.0)
 const GOLD := Color(1.0, 0.82, 0.4)
@@ -47,6 +48,8 @@ var _card: ClassCard
 var _wares := {}                 # class -> what floats over its stand
 var _course_tag: ReadableLabel
 var _t := 0.0
+var _sizes := {}                 # boss -> its [height, width] in the game, m; every figure waits for all nine
+signal _all_measured
 
 
 func _ready() -> void:
@@ -181,7 +184,10 @@ func _figures() -> void:
 		if not won.is_empty():
 			_lamp(st, Vector3(0, RuinHub.TROPHY_H + 1.5, 1.1), WARM, 1.3, 3.2)
 		figures[f[0]] = st
-		if not met:
+		if not met:                                     # (measured all the same, for the shared scale, then gone)
+			var ghost := _figure(f, false, true)
+			ghost.position.y = -60.0
+			add_child(ghost)
 			continue
 		var figure := _figure(f, not won.is_empty())
 		st.add_child(figure)
@@ -201,8 +207,19 @@ func _boss_name(boss: String) -> String:
 	return ""
 
 
+## How much its scene scales the boss's model up in a fight (EnemyModel.model_scale, 1 if it doesn't).
+func _model_scale(boss: String) -> float:
+	var dungeon: Script = load("res://scripts/World/dungeon.gd")
+	var state: SceneState = (dungeon.BOSS_SCENES[boss] as PackedScene).get_state()
+	for node in state.get_node_count():
+		for k in state.get_node_property_count(node):
+			if state.get_node_property_name(node, k) == "model_scale":
+				return float(state.get_node_property_value(node, k))
+	return 1.0
+
+
 ## A boss as a small still figure; one you haven't beaten is only its shape in dark stone.
-func _figure(f: Array, beaten: bool) -> Node3D:
+func _figure(f: Array, beaten: bool, ghost := false) -> Node3D:
 	var turn := Node3D.new()
 	turn.position.y = RuinHub.TROPHY_H
 	var n := (load(MODELS + String(f[1]) + ".glb") as PackedScene).instantiate() as Node3D
@@ -244,14 +261,15 @@ func _figure(f: Array, beaten: bool) -> Node3D:
 		mound.mesh = heap
 		mound.material_override = builder._mat("floor", builder.g.spaces[0].floor_tex) if beaten else stone
 		turn.add_child(mound)
-		_fit(n, f, mound)
+		_fit(n, f, mound, ghost)
 	else:
-		_fit(n, f)
+		_fit(n, f, null, ghost)
 	return turn
 
 
-## Stood on its plinth, as tall as FIGURES says, a long tail hanging out behind.
-func _fit(n: Node3D, f: Array, mound: Node3D = null) -> void:
+## Stood on its plinth, a long tail hanging out behind. Every figure is the boss at one shared scale, so they keep the sizes
+## they have in a fight (Drayton, Dec 24 2026: "more proportional to each other"): the biggest fills its plinth.
+func _fit(n: Node3D, f: Array, mound: Node3D = null, ghost := false) -> void:
 	n.visible = false
 	if f[0] == "hydra_boss":
 		await _raise_necks(n)
@@ -260,8 +278,24 @@ func _fit(n: Node3D, f: Array, mound: Node3D = null) -> void:
 	var sunk: bool = f[0] == "burrower_boss"           # (what is under its floor doesn't count)
 	var box := _posed_box(n, sunk)
 	var deep := minf(box.size.z, maxf(box.size.x, box.size.y) * 1.2)
-	var k := minf(float(f[3]) / maxf(box.size.y, 0.1), FIGURE_WIDE / maxf(maxf(box.size.x, deep), 0.1))
+	var life := _model_scale(f[0])
+	_sizes[f[0]] = [box.size.y * life, maxf(box.size.x, deep) * life]
+	if ghost:
+		n.get_parent().queue_free()
+	if _sizes.size() < FIGURES.size():
+		await _all_measured
+	else:
+		_all_measured.emit()
+	if ghost:
+		return
+	var shared := INF
+	for s: Array in _sizes.values():
+		shared = minf(shared, minf(FIGURE_TALL / maxf(s[0], 0.1), FIGURE_WIDE / maxf(s[1], 0.1)))
+	var k := shared * life
 	n.scale = Vector3.ONE * k
+	var st := n.get_parent().get_parent() as HubStation
+	if st and st.tag:
+		st.tag.position.y = RuinHub.TROPHY_H + box.size.y * k + 0.55
 	n.position = -Vector3(box.get_center().x, box.position.y, box.end.z - deep * 0.5) * k
 	if mound:
 		mound.position = Vector3(clampf(n.position.x, -0.1, 0.1), 0, clampf(n.position.z, -0.1, 0.1))
