@@ -49,11 +49,11 @@ var _wind_t := 0.0
 var _speed := 0.0
 var _hit := false                 # this blow struck you
 var _grown := false
-var _spark := 0.0
 
 
 func enter():
 	boss = enemy.get_node("Boss") as OpalBoss
+	glow = boss.glow
 	reach_k = SLAM_FAR / SLAM_REACH
 	enemy.stop()
 	plan.assign(boss.next_string())
@@ -181,7 +181,7 @@ func _blow(k: String) -> void:
 			var hp: float = enemy.player.health_component.health
 			_slam()                                    # (AbRampage: the strip, the dust and the dodge)
 			_hit = enemy.player.health_component.health < hp
-			OpalPillar.floor_cracks(_scar(), 2.6).set_shader_parameter("power", 0.8)
+			_scar(2.4, STUCK + TEAR)
 			_part = Part.STUCK
 			_grown = false
 			enemy.strike_in = 99.0
@@ -198,27 +198,6 @@ func _blow(k: String) -> void:
 			_through(true)
 			FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 1.2)
 			Sfx.play_at("whoosh_heavy", enemy.center(), 3.0, 0.65)
-
-
-## A patch of floor cracked by his fists, gone by the time he has them out.
-func _scar() -> Node3D:
-	var n := Node3D.new()
-	enemy.get_parent().add_child(n)
-	n.global_position = enemy.floor_point() + _dir * 2.4
-	n.get_tree().create_timer(STUCK + TEAR).timeout.connect(n.queue_free)
-	return n
-
-
-## The fist in the floor: sparks and chips where it is.
-func _drag(delta: float) -> void:
-	_spark -= delta
-	if _spark > 0.0:
-		return
-	_spark = 0.05
-	var at := boss.glow.fist("L", enemy.floor_point())
-	at.y = enemy.floor_point().y + 0.12
-	FX.burst(enemy.get_parent(), at, PillarBeam.PINK, 4, 4.5, 0.1, -7.0, 0.4)
-	FX.debris(enemy.get_parent(), at, STONE, 2, 3.0, 0.12, -9.0, 0.4)
 
 
 # ---------------------------------------------------------------- the lunge
@@ -285,5 +264,4 @@ func _done() -> void:
 
 func exit():
 	_through(false)
-	boss.glow.off()
 	super.exit()

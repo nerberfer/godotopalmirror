@@ -372,7 +372,7 @@ func _lay_pop(w: float) -> void:
 			where = t.CLASSES[cid].name
 	var kind: String = t.KIND_NAMES[n.kind]
 	var learned := Game.has_skill(_hover)
-	var way := "learned" if learned else ("next to what you have" if _path.size() == 1 else "shortest path: %d nodes" % _path.size())
+	var way := "learned" if learned else ("in reach" if _path.size() == 1 else "shortest path: %d nodes" % _path.size())
 	if n.kind == "fusion":
 		where = "%s of %s and %s" % [where, _bb(t.COLORS[n.pair[0]], t.REGION_NAMES[n.pair[0]]), _bb(t.COLORS[n.pair[1]], t.REGION_NAMES[n.pair[1]])]
 	lines.append(_bb(C_DIM, "%s · %s" % [("%s %s" % [where, kind]).strip_edges(), way]))
@@ -383,7 +383,7 @@ func _lay_pop(w: float) -> void:
 		lines.append(_bb(C_SHORT, need))
 	if _path.size() > 1:
 		lines.append("[font_size=4] [/font_size]")
-		lines.append(_bb(C_DIM, "The whole path gives you"))
+		lines.append(_bb(C_DIM, "The path gives"))
 		var stats: Array = t.stat_lines(_path, Game.road_mult(_path))
 		if w > POP_W:
 			var cells := ""
@@ -418,7 +418,7 @@ func _lay_pop(w: float) -> void:
 		elif short > 0:
 			_pop_after.text = "%d short" % short
 		elif not Game.can_spend():
-			_pop_after.text = "Points are spent at the mirror"
+			_pop_after.text = "Spend points at the mirror"
 		else:
 			_pop_after.text = "%d left after · click to learn%s" % [-short, " them all" if cost > 1 else ""]
 		_pop_after.add_theme_color_override("font_color", C_SHORT if short > 0 else C_DIM)

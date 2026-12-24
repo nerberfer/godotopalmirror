@@ -143,7 +143,7 @@ func refresh() -> void:
 		_hint.text = "%s learns the path, or undoes it · %s and %s zoom" % [Gamepad.XBOX_NAMES.get(JOY_BUTTON_A, "A") if not Gamepad.playstation else Gamepad.PS_NAMES.get(JOY_BUTTON_A, "X"),
 				"L2" if Gamepad.playstation else "LT", "R2" if Gamepad.playstation else "RT"]
 	else:
-		_hint.text = "Drag to pan · Scroll to zoom · Click to learn the path, again to undo it"
+		_hint.text = "Drag: pan · Scroll: zoom · Click: learn the path, or undo it"
 	var t := Game.tree
 	var lines := PackedStringArray()
 	var ids: Array = Game.skills.keys()
@@ -159,7 +159,7 @@ func refresh() -> void:
 		_totals.meta_hover_started.connect(_on_skill_hover)
 		_totals.meta_hover_ended.connect(func(_m): view._set_hover(""))
 	if lines.is_empty():
-		lines.append("[color=#7d7393]Nothing yet. Every level gives points to spend at the mirror.[/color]")
+		lines.append("[color=#7d7393]Nothing yet. Levels give points to spend at the mirror.[/color]")
 	_totals.text = "\n".join(lines)
 	view.refresh()
 

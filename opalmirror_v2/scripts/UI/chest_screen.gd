@@ -428,13 +428,13 @@ func _show_xp(xp: int) -> void:
 	var t := "[color=#8cd9ff]+%d XP[/color], %s." % [gain, _level_share(gain)]
 	var now := Game.pending_levels()
 	var then := Game.pending_levels(gain)
-	t += "\n\nYou have [b]%d of %d[/b] toward level %d." % [Game.xp_toward(), Game.xp_need(Game.level + now), Game.level + now + 1]
+	t += "\n\n[b]%d / %d[/b] toward level %d." % [Game.xp_toward(), Game.xp_need(Game.level + now), Game.level + now + 1]
 	if then > now:
-		t += "\nWith it, the mirror gives you [b]%d level%s[/b] instead of %d." % [then, "" if then == 1 else "s", now]
+		t += "\nAt the mirror: [b]%d level%s[/b] instead of %d." % [then, "" if then == 1 else "s", now]
 	elif now > 0:
-		t += "\nThe mirror gives you [b]%d level%s[/b] with or without it, and the rest counts toward the next." % [now, "" if now == 1 else "s"]
+		t += "\nAt the mirror: [b]%d level%s[/b] either way. The rest carries over." % [now, "" if now == 1 else "s"]
 	else:
-		t += "\nNot enough for a level yet, but it all counts."
+		t += "\nNot a level yet, but it carries over."
 	ScrollText.set_text(_lines, t)
 	_take.text = "Take the XP"
 
@@ -445,13 +445,13 @@ func _show_draught() -> void:
 	var t := ""
 	match chest.draught_use():
 		"dose":
-			t = "[color=#ff8080]+1 dose[/color] for your flask: [b]%d of %d[/b] now.\n\nEach dose heals %d%% of your health." % [Game.potions, Game.max_potions(), heal]
+			t = "[color=#ff8080]+1 flask dose[/color], [b]%d / %d[/b] now.\n\nEach heals %d%% health." % [Game.potions, Game.max_potions(), heal]
 			_take.text = "Take the draught"
 		"drink":
-			t = "Your flask is full, so you drink it here: [color=#ff8080]heals %d%%[/color] of your health." % heal
+			t = "Flask full, so you drink it here: [color=#ff8080]heals %d%%[/color] health." % heal
 			_take.text = "Drink it"
 		_:
-			t = "Your flask is full and you aren't hurt."
+			t = "Flask full, and you aren't hurt."
 			_take.text = "Take the draught"
 			_take.disabled = true
 	ScrollText.set_text(_lines, t)

@@ -34,7 +34,7 @@ A first-person 3D pixel-art roguelite made in Godot. The game is in `opalmirror_
 - Subpixel positioning is ONE_HALF; otherwise 4.5+ spaces letters unevenly.
 - In 4.8 the theme's default font (used by plain Labels) is a different FontFile instance from `load(UI_FONT)`. `Game._ready` configures the theme's copy and uses it as `Game.ui_font`; never configure a separately loaded copy.
 - No faux bold. In-world labels use ReadableLabel with the UI font.
-- UI style (Noah, Dec 21 2026): font sizes only from `Game.FONT_SMALL/BODY/HEAD/TITLE/DISPLAY/LOGO` (10/12/14/21/25/46 px, used directly); every box square with 1 px borders (`scripts/UI/ui_theme.gd`, merged into the default theme in `Game._ready`). Player-facing words: status names (Shock, not charge), "enemies", "N s" and "a second", strike names singular and bonus lines plural, no key names in item text, rarity words only for rarities. Combo words: the whole chain is the "combo" (never "string", "streak", "links" or "steps" in player text; the HUD number is its count), one pass through the weapon's attacks is a "loop" (Encore); code names stay as they are.
+- UI style (Noah, Dec 21 2026): font sizes only from `Game.FONT_SMALL/BODY/HEAD/TITLE/DISPLAY/LOGO` (10/12/14/21/25/46 px, used directly); every box square with 1 px borders (`scripts/UI/ui_theme.gd`, merged into the default theme in `Game._ready`). Player-facing words: status names (Shock, not charge), "enemies", "N s" and "a second", strike names singular and bonus lines plural, no key names in item text, rarity words only for rarities. Combo words: the whole chain is the "combo" (never "string", "streak", "links" or "steps" in player text; the HUD number is its count), one pass through the weapon's attacks is a "loop" (Encore); code names stay as they are. Short text (Drayton, Dec 23 2026: "there are a ton of words in the game"): say it in the fewest words that keep every number and condition, "+N%" over "N% more", "enemies within N m" over "every enemy within N m", digits over number words; don't print a number twice on one card, a bonus of +0%, or a "needs a ..." line for a part already worn.
 
 ## System notes (`notes/`)
 Every system's design decisions, numbers and reasons live in one file per system (Drayton, Dec 21 2026: CLAUDE.md had grown to 168 KB and every session loaded all of it).
@@ -55,7 +55,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
-- `progression.md`: Planned, not built: what carries over between runs (boss, class and skill tree unlocks).
+- `progression.md`: Not built: what carries over between runs. The old unlock plan is shelved; class wins unlocking modifiers is the new direction.
 
 ## Skills (`.claude/skills/`)
 Shared by everyone who works on the project (Drayton, Dec 21 2026: Noah's Claude should use them by default too). Load the one that fits before you start, even if nobody names it:

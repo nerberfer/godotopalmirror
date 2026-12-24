@@ -1416,7 +1416,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 	if _boss != "" and e == _boss_enemy:
 		if island:
 			island.warn(0.0)
-		Game.bosses.append(_boss)
+		Game.boss_beaten(_boss)
 	_check_pit()
 	_show_left()
 	if _enemies_alive <= 0 and not _cleared:

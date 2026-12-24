@@ -28,25 +28,25 @@ const ENEMIES := [["scarab", "Scarab"], ["sentry", "Sand Sentry"], ["burrower", 
 		["dummy", "Test Dummy"]]
 const MAX_TRAITS := 2
 const ENEMY_DESC := {
-	"opalbuster": "Crystal brute. Slams the ground, charges at you and hurls crystal chunks.",
-	"geodeback": "Armoured shell beast. Stomps out shockwaves, spins in its shell and raises crystal spikes.",
-	"wisp": "Floating caster. Keeps its distance and fires crystal bolts.",
-	"scarab": "Flying beetle, comes in packs of three. Circles overhead, rears back, then dives at you in a straight line.",
+	"opalbuster": "Crystal brute. Slams the ground, charges and hurls crystal chunks.",
+	"geodeback": "Armoured shell beast. Stomps shockwaves, spins in its shell, raises crystal spikes.",
+	"wisp": "Floating caster. Keeps away and fires crystal bolts.",
+	"scarab": "Flying beetle, in packs of 3. Circles, rears back, then dives in a straight line.",
 	"sentry": "Rooted stone eye. Never moves; fires bolts and wide fans. Close in or break line of sight.",
-	"burrower": "Armoured sandworm. Bites up close, or tunnels under and erupts where the dust stops.",
-	"puffer": "Floating fungus. Lobs spore pods that leave poison clouds, and bursts into one when it dies.",
-	"lasher": "Rooted thorn hydra. Up close its two vines whip low (jump) and high (slide), either first, out to 7 m, then bite the floor and it is open. From range a vine head lunges at you: dash through it or get yanked in.",
-	"sentry_boss": "Floor 2 boss. Never moves. An eye's height says how to dodge it: slide under the top one, dash the middle two, jump the bottom one. Get in close and any hit shuts one eye, then it blasts you back to the wall. Its attacks throw you back too, so dodge your way in. Shut all four and it falls open for full damage.",
-	"geodeback_boss": "Floor 6 boss. Armoured, so hits do very little: dodge its stomps, eruptions and shell roll. When it shuts in its shell, break all 4 plates (dodge the ring after each), then burst it while it lies on its back. Its shell roll takes back some of the stones you knocked off.",
-	"opalbuster_boss": "Floor 6 boss. Throws crystal walls where you stand. When the floor turns to crystal, jump and kick off a wall to stay off it. Get him to charge through his own walls and he goes down stunned; walls left standing ring and throw beams at you.",
-	"wisp_boss": "Floor 6 boss. Three crystal rings turn round it: jump the low one, slide under the high one, dash through the upright one. Each ring still turning keeps your hits out. A strike made with a ring's own move stops it: jump, slide or dash. Stop all three and it falls, Exposed. Getting hit or dropping your combo sets one turning again.",
-	"scarab_boss": "Sandstone boss. Flies at you in runs of three to five: dash out of the lit lane, slide under the blade, jump the ring. Then it rolls a sun ball: hit it back on your beat until it can't return it, and burst it while it lies on its back. A longer combo keeps it down longer.",
-	"puffer_boss": "Grotto boss. Hardly anything hurts her until she bursts. Every attack you dodge cleanly leaves live spores on your weapon; the last strike of a combo throws them all back, and enough of them burst her and drop her, Exposed, for full damage. Carry more than fourteen, or too long, and they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
-	"toad_boss": "Grotto boss. Dodge a run of attacks: slide under the tongue when a cheek swells, jump the claw, dash out of the tongue's path when it rears up. Then it hops back, goes still, and its tongue snaps you in, whatever you do. Swing when your ring closes and it turns Exposed: too early or too late and it bites. In its jaws, land two more hits on the beat to tear them open and stun it. Miss one and it spits you out. Below half health it grabs you twice.",
-	"burrower_boss": "Sandstone boss. After each run of attacks it goes under and hunts you, leaping out from beneath you and leaving quicksand that holds you for its bite. Then it crashes down on its back, open, for a second for each attack you dodged and another for each counter.",
-	"hydra_boss": "Grotto boss. Three heads: jump the low sweep, slide under the high one, dash the lunge or the wall of thorns. A head that misses sticks in the floor: hit it enough and it's cut off. All three gone, the bulb opens. Near death it hides behind a hedge: jump onto the stuck neck to be thrown over.",
-	"dummy": "A Sand Sentry that never attacks and can't die. It takes knockback and pulls, then slides back to its spot. For testing hits, combos and damage.",
-	"toad": "Hulking toad. Pounces to where you're about to be. Change direction once it's airborne.",
+	"burrower": "Armoured sandworm. Bites up close, or tunnels and erupts where the dust stops.",
+	"puffer": "Floating fungus. Lobs pods that leave poison clouds, and bursts into one on death.",
+	"lasher": "Rooted thorn hydra. Within 7 m, vines whip low (jump) and high (slide) in either order, then stick in the floor, leaving it open. From range a vine head lunges: dash through or get yanked in.",
+	"sentry_boss": "Floor 2 boss. Never moves. Slide under the top eye's attacks, dash the middle two's, jump the bottom one's: any hit throws you back. Up close, each hit shuts one eye, then it blasts you to the wall. Shut all 4 and it falls open for full damage.",
+	"geodeback_boss": "Floor 6 boss. Armoured, so hits do very little. Dodge its stomps, eruptions and shell roll (which takes back some stones you knocked off). When it shuts in its shell, break all 4 plates, dodging the ring after each, then burst it on its back.",
+	"opalbuster_boss": "Floor 6 boss. Throws crystal walls where you stand. When the floor turns to crystal, jump and kick off a wall to stay off it. Charging through his own walls stuns him; walls left standing ring and throw beams at you.",
+	"wisp_boss": "Floor 6 boss. Three turning rings keep your hits out: jump the low one, slide under the high one, dash through the upright one. A strike with a ring's own move stops it. Stop all 3 and it falls, Exposed. Getting hit or dropping your combo restarts one.",
+	"scarab_boss": "Sandstone boss. Attacks in runs of 3 to 5: dash out of the lit lane, slide under the blade, jump the ring. Then hit its sun ball back on your beat until it can't return it, and burst it on its back. Longer combos keep it down longer.",
+	"puffer_boss": "Grotto boss. Hardly anything hurts her until she bursts. Clean dodges leave live spores on your weapon and a combo's last strike throws them back: enough burst her and drop her, Exposed, for full damage. Over 14, or held too long, they go off on you. Dash through her web, dash out from under her and jump the ring, slide under the pods.",
+	"toad_boss": "Grotto boss. Slide under the tongue when a cheek swells, jump the claw, dash out of the tongue's path when it rears up. Then it hops back, goes still and always snaps you in: swing as your ring closes to turn it Exposed, or it bites. In its jaws, 2 more hits on the beat stun it; miss one and it spits you out. Below half health it grabs twice.",
+	"burrower_boss": "Sandstone boss. After each run of attacks it hunts you from below, leaping out and leaving quicksand that holds you for its bite. Then it crashes on its back, open for 1 s per attack you dodged and 1 s more per counter.",
+	"hydra_boss": "Grotto boss. Jump the low sweep, slide under the high one, dash the lunge or the wall of thorns. A head that misses sticks in the floor: hit it enough to cut it off. Cut all 3 and the bulb opens. Near death it hides behind a hedge: jump onto the stuck neck to be thrown over.",
+	"dummy": "A Sand Sentry that never attacks or dies. Knockback and pulls move it, then it slides back.",
+	"toad": "Hulking toad. Pounces where you're headed: change direction once it's airborne.",
 }
 
 var _rarity_btns: Array[Button] = []
@@ -514,7 +514,7 @@ func _show_tab(tname: String) -> void:
 
 func _build_weapon() -> void:
 	var w: VBoxContainer = _pages["Items"]
-	w.add_child(_label("Pick a slot, then a part and a rarity for it. Only that slot changes.", Game.FONT_SMALL, C_DIM))
+	w.add_child(_label("Pick a slot, then its part and rarity.", Game.FONT_SMALL, C_DIM))
 	var srow := HFlowContainer.new()
 	srow.add_theme_constant_override("h_separation", 2)
 	srow.add_theme_constant_override("v_separation", 2)
@@ -597,10 +597,10 @@ func _build_enemies() -> void:
 	spawn.add_child(_button("5", _spawn.bind(5)))
 	if Game.sandbox:                                 # (every sandbox floor ends in an empty boss pit)
 		_pit_btn = _button("In the boss pit", _fight_in_pit)
-		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the fighting pit with this boss in the middle (other enemies there are removed). It wakes once you are down on the pit floor. The last floor's bosses wait on the island beyond the mirror instead."))
+		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the pit with only this boss, which wakes once you reach the pit floor. The last floor's bosses wait on the island beyond the mirror."))
 		spawn.add_child(_pit_btn)
 		_run_btn = _button("With average gear", _fight_as_run)
-		_run_btn.mouse_entered.connect(func(): _popup.show_for(_run_btn, "[b]With average gear[/b]\nThe fight as a run would have it: gear, levels and skills an average run has by this boss, with the skills picked to suit the gear, and the boss as strong as on its own floor. Replaces what you wear and have learned. Click again for another build. Trying again after you die keeps the build."))
+		_run_btn.mouse_entered.connect(func(): _popup.show_for(_run_btn, "[b]With average gear[/b]\nThe gear, levels and matching skills an average run has by this boss, at its own floor's strength. Replaces yours. Click again for another build; retrying after death keeps it."))
 		spawn.add_child(_run_btn)
 	spawn.add_child(_button("Kill all", _kill_all))
 	_pick_enemy(0)
@@ -609,7 +609,7 @@ func _build_enemies() -> void:
 	var sts := _row(r, "Statuses")
 	for id in ["Burn", "Poison", "Chill", "Shock", "Siphon"]:
 		var b := _button(id, _put_status.bind(id))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nPuts it on every enemy on the floor, for a look at it. Poison and Chill stack with each press." % id))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nPuts it on every enemy on the floor. Poison and Chill stack per press." % id))
 		sts.add_child(b)
 
 
@@ -651,7 +651,7 @@ func _build_player() -> void:
 	if not Game.sandbox:                             # (the sandbox has no floor chest to earn)
 		_opal = _chip("Opal chest", C_HEAD)
 		_opal.toggled.connect(func(on: bool): Game.floor_hurt = not on)
-		_opal.mouse_entered.connect(func(): _popup.show_for(_opal, "[b]Opal chest[/b]\nOn while you have lost no health on this floor. Click to lose it or get it back."))
+		_opal.mouse_entered.connect(func(): _popup.show_for(_opal, "[b]Opal chest[/b]\nOn while you've lost no health this floor. Click to toggle."))
 		purse.add_child(_opal)
 
 	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
@@ -711,7 +711,7 @@ func _build_world() -> void:
 	var fb := _button("Put a fight in this room", func():
 		close()
 		get_tree().call_group("Dungeon", "sandbox_test_fight"))
-	fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]Put a fight in this room[/b]\nThree scarabs, a sentry and a burrower in the Sandstone room you are in. Press it again to start over."))
+	fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]Put a fight in this room[/b]\n3 scarabs, a sentry and a burrower, in a Sandstone room. Press again to restart."))
 	tr.add_child(fb)
 
 	r.add_child(_rule())
@@ -731,7 +731,7 @@ func _build_world() -> void:
 		nb.set_pressed_no_signal(opt[1] == (Game.ruin_rooms if Game.sandbox_ruin else 0))
 		nb.toggled.connect(func(_on: bool): _pick_floor(opt[1]))
 		if opt[1] == 0:
-			nb.mouse_entered.connect(func(): _popup.show_for(nb, "[b]Old test hub[/b]\nThe old grid rooms, which runs no longer use: room types, great rooms and the vault jump puzzle. Their choices show here once you are in it."))
+			nb.mouse_entered.connect(func(): _popup.show_for(nb, "[b]Old test hub[/b]\nOld grid rooms that runs no longer use: room types, great rooms and the vault jump puzzle. Choices show here once you're in it."))
 		nflow.add_child(nb)
 	if not Game.sandbox_ruin:
 		_build_old_hub(r)
@@ -770,7 +770,7 @@ func _build_old_hub(r: VBoxContainer) -> void:
 
 func _build_effects() -> void:
 	var r: VBoxContainer = _pages["Effects"]
-	var intro := _label("Item effects without the gear: they add to what you wear and stay on until cleared. Gems are on the Items tab.", Game.FONT_SMALL, C_DIM)
+	var intro := _label("Item effects without the gear, added to yours until cleared. Gems are on the Items tab.", Game.FONT_SMALL, C_DIM)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.custom_minimum_size = Vector2(10, 0)
 	r.add_child(intro)
@@ -798,7 +798,7 @@ func _build_effects() -> void:
 				Game.dev_looks.erase(st)
 			look_chips[st].text = _look_text(st)
 			Game.stats_changed.emit())
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nThe look only, 1 more of the status with each click, as the inventory counts it. The two strongest show.", ItemDB.theme_color(st)))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nLook only: +1 of the status per click, as the inventory counts it. The 2 strongest show.", ItemDB.theme_color(st)))
 		looks.add_child(b)
 		look_chips[st] = b
 	for th in ItemDB.THEME_ORDER:
@@ -851,7 +851,7 @@ func _build_effects() -> void:
 ## what each looks like). Its small bonuses, if it has any, come only with the real node.
 func _build_skills() -> void:
 	var r: VBoxContainer = _pages["Skills"]
-	var intro := _label("Skills without learning them. Class skills need that class. They stay on until cleared.", Game.FONT_SMALL, C_DIM)
+	var intro := _label("Skills without learning them, on until cleared. Class skills need that class.", Game.FONT_SMALL, C_DIM)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.custom_minimum_size = Vector2(10, 0)
 	r.add_child(intro)
