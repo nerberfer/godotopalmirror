@@ -2192,7 +2192,7 @@ func _ready_ruin() -> void:
 	elif String(theme.get("id", "")) == "amethyst":
 		RuinCrystals.grow(b, ruin, get_world_3d().direct_space_state)
 	if b.heights:
-		RuinLook.dress(self, b, ruin, we)
+		RuinLook.dress(self, b, ruin, we, Game.floor_num)
 	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell

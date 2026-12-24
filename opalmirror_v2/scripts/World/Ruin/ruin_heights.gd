@@ -444,9 +444,13 @@ static func chandelier() -> ArrayMesh:
 static func hang(b: RuinBuilder, from: Vector3, drop: float, what: String, z: float = 1.0) -> void:
 	var y := from.y
 	var to_y := from.y - drop
+	var link := z if what == "ring" else 1.0
 	while y > to_y:
-		b._kit_iron("brazier_chain", Transform3D(Basis(Vector3.UP, 0.4), Vector3(from.x, y, from.z)))
-		y -= 1.0
+		b._kit_iron("brazier_chain", Transform3D(Basis(Vector3.UP, 0.4).scaled(Vector3.ONE * link), Vector3(from.x, y, from.z)))
+		y -= link
+	if what == "ring":
+		b._meshes["chain_ring"] = RuinIrons.ring()
+		b._kit_iron("chain_ring", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU), Vector3(from.x, y, from.z)))
 	if what == "chandelier":
 		b._meshes["chandelier"] = chandelier()
 		b._kit_iron("chandelier", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU).scaled(Vector3.ONE * z * b.look_rng.randf_range(0.95, 1.2)), Vector3(from.x, y, from.z)))
@@ -794,6 +798,10 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 		var v := rng.randf_range(-0.8, 0.8)
 		var top := height_at(sec, v) + 0.1
 		hang(b, c + ax * u + ac * v + Vector3.UP * top, top - minf(lo, 9.0) - rng.randf_range(0.6, 1.6), "chandelier", z)
+	for k in (0 if green else 4):                         # heavy ones with a ring on the end, low enough to loom, off the middle
+		var v := (rng.randf_range(0.16, 0.34) if z > 1.0 else rng.randf_range(0.05, 0.15)) * W * (1.0 if k % 2 == 0 else -1.0)
+		var top := height_at(sec, v) + 0.1
+		hang(b, c + ax * ((k + rng.randf_range(0.2, 0.8)) / 4.0 - 0.5) * L * 0.8 + ac * v + Vector3.UP * top, top - rng.randf_range(4.2, 5.8), "ring", 2.0)
 	for k in 6:
 		var v := rng.randf_range(-0.36, 0.36) * W
 		var top := height_at(sec, v) + 0.1

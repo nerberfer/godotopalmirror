@@ -1139,6 +1139,11 @@ var details: Dictionary = {}
 var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the vault is built
 var _hang_pending := []
 var _sconces: Dictionary = {}   # group -> wall torches' iron sconces
+var _stands := {}                # (new look) group -> its fire stands
+var _shackles := {}              # (new look) group -> shackles, where a torch has burnt out
+var floor_fires: Array = []      # (new look) [foot of the stand, point on the stone behind, out of it, group]
+var post_fires: Array = []       # (new look) [top of a stair's end post, group]
+var hearths: Array = []          # (new look) [chest spot at the head of a grand stair, a fire either side of it, group]
 
 ## Fallen stone, put in once the level's collision exists (so it lands on real floor):
 ## heaps under the terrace edges marked in rubble_routes, stepped so they climb to the top,
@@ -1331,7 +1336,7 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		if crowded:
 			continue
 		placed.append(at)
-		lit.append([at, out, surf, String(t[3])])
+		lit.append([at, out, surf, String(t[3]), h])
 	# the more ruined the room, the more of its torches have burnt out (an empty sconce
 	# stays on the wall); at least half of them, and never the last one, still burn
 	var by_grp := {}
@@ -1353,42 +1358,74 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		var grp := String(lit[k][3])
 		if dark.has(k):
 			var side0 := Vector3.UP.cross(out).normalized()
-			_sconces.get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
+			(_shackles if heights else _sconces).get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
 			continue
-		var tch = TORCH_SCENE.instantiate()
-		props.add_child(tch)
-		tch.global_position = at
-		details.get_or_add(grp, []).append(tch)
-		# these rooms are tall: the light carries up the walls and into the vault and fades out
-		# gradually (a short range ends in a hard line partway up the wall)
-		var lt := tch.get_node("OmniLight3D") as OmniLight3D
-		lt.omni_range = 12.0
-		lt.omni_attenuation = 1.9
-		lt.distance_fade_enabled = true            # switched off beyond 30 m from the player
-		lt.distance_fade_begin = 24.0
-		lt.distance_fade_length = 6.0
-		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
-		var fs := tch.get_node("Sprite3D") as Sprite3D
-		fs.modulate = theme.flame
-		fs.texture = FLAME_TEX
-		fs.position.y = 0.1                       # sitting on the cage's coals
-		fs.visibility_range_end = 34.0            # the flame goes with its light
+		var tch := _flame(at, grp)
+		if heights and _stand(tch, surf, out, float(lit[k][4]), grp):
+			continue
 		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
 		var side := Vector3.UP.cross(out).normalized()
 		_sconces.get_or_add(grp, []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
+	for q in hearths:
+		for p: Vector3 in [q[1], q[2]]:
+			_low_fire(_flame(p, q[3]), p + Vector3.UP * RuinIrons.STAND_H)
+			_stands.get_or_add(q[3], []).append(Transform3D(Basis(Vector3.UP, look_rng.randf() * TAU), p))
+	for f in post_fires:
+		_low_fire(_flame(f[0], f[1]), Vector3(f[0]) + Vector3.UP * RuinIrons.CUP_H)
+		RuinIrons.put(self, RuinIrons.stand(false), [Transform3D(Basis(), f[0])], f[1])
+	for grp: String in _stands:
+		RuinIrons.put(self, RuinIrons.stand(true), _stands[grp], grp)
+	for grp: String in _shackles:
+		RuinIrons.put(self, RuinIrons.shackles(), _shackles[grp], grp)
 	for grp: String in _sconces:
-		var xs: Array = _sconces[grp]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _mesh("torch_sconce")
-		mm.instance_count = xs.size()
-		for i in xs.size():
-			mm.set_instance_transform(i, xs[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat()
-		props.add_child(mmi)
-		details.get_or_add(grp, []).append(mmi)
+		RuinIrons.put(self, _mesh("torch_sconce"), _sconces[grp], grp)
+
+
+func _flame(at: Vector3, grp: String) -> Node3D:
+	var tch: Node3D = TORCH_SCENE.instantiate()
+	props.add_child(tch)
+	tch.global_position = at
+	details.get_or_add(grp, []).append(tch)
+	# these rooms are tall: the light carries up the walls and into the vault and fades out
+	# gradually (a short range ends in a hard line partway up the wall)
+	var lt := tch.get_node("OmniLight3D") as OmniLight3D
+	lt.omni_range = 12.0
+	lt.omni_attenuation = 1.9
+	lt.distance_fade_enabled = true            # switched off beyond 30 m from the player
+	lt.distance_fade_begin = 24.0
+	lt.distance_fade_length = 6.0
+	(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
+	var fs := tch.get_node("Sprite3D") as Sprite3D
+	fs.modulate = theme.flame
+	fs.texture = FLAME_TEX
+	fs.position.y = 0.1                       # sitting on the cage's coals
+	fs.visibility_range_end = 34.0            # the flame goes with its light
+	return tch
+
+
+## The new look's torches stand on the floor on an iron stand, a step out from what they were to hang on, so they light the sand and
+## the foot of the stone and leave the rest dark. False where there is no floor for one: it hangs on the wall as before.
+func _stand(tch: Node3D, surf: Vector3, out: Vector3, h: float, grp: String) -> bool:
+	var top := surf + out * 0.75
+	var hit := solid.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (h + 0.4), 1))
+	if hit.is_empty() or hit.normal.y < 0.9:
+		return false
+	_stands.get_or_add(grp, []).append(Transform3D(Basis(Vector3.UP, look_rng.randf() * TAU), hit.position))
+	floor_fires.append([hit.position, surf, out, grp])
+	var was := _group
+	_group = grp
+	_claim(hit.position, 0.4)                 # (no fallen stone on it)
+	_group = was
+	_low_fire(tch, hit.position + Vector3.UP * RuinIrons.STAND_H)
+	return true
+
+
+func _low_fire(tch: Node3D, rim: Vector3) -> void:
+	tch.global_position = rim + Vector3.UP * 0.1
+	var lt := tch.get_node("OmniLight3D") as OmniLight3D
+	lt.position.y = 0.35
+	lt.omni_range = 10.0
+	lt.omni_attenuation = 2.0
 
 
 ## Tall vaults are out of the torches' reach: hang one or two iron braziers from the crown
@@ -1971,6 +2008,8 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		var u := split + CHEST_CLEAR + CHEST_HALF
 		if u <= far - 0.8:                      # (a shallow mezzanine has no room for it: no rule there)
 			chest_spots[_group] = at.call(u, float(fc[0]), th)
+			if heights:
+				hearths.append([at.call(u, float(fc[0]), th), at.call(u, float(fc[0]) - 2.2, th), at.call(u, float(fc[0]) + 2.2, th), _group])
 	for f in flights:
 		# (a great hall's stair, as ruined as the hall) a few steps gone from the middle of a
 		# flight: a short jump up from the stone below the gap to the stone above it, and low
@@ -1986,7 +2025,7 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		var mid: Vector3 = at.call(split - run * 0.5, f[0])
 		nospawn.append([Vector2(mid.x, mid.z), maxf(run, f[1]) * 0.6])
 		_keep.get_or_add(_group, []).append([mid, fa, run * 0.5 + 0.6, float(f[1]) * 0.5 + 0.4])    # (no fallen stone on the stair)
-		for sd: float in [-1.0, 1.0]:                              # torches flanking the stair foot
+		for sd: float in ([] if heights else [-1.0, 1.0]):         # torches flanking the stair foot (the new look's stand on its posts)
 			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -fa, 2.0)
 	var n_bal := int(floor(W / 2.0))
 	var gaps := []
@@ -2510,6 +2549,8 @@ func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, 
 				_kit("stair_rail", Transform3D(Basis(right, Vector3.UP, -up), foot + up * (k * run) + x + Vector3.UP * ((k + 1) * rise)))
 				_claim(foot + up * (k * run) + x, 0.6)
 			_kit("stair_newel", Transform3D(Basis(right, Vector3.UP, -up), foot + x))
+			if heights:
+				post_fires.append([foot + x + Vector3.UP * _mesh("stair_newel").get_aabb().end.y, _group])
 			_claim(foot + x, 0.7)
 
 

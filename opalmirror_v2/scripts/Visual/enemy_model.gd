@@ -265,6 +265,9 @@ void fragment() {
 """
 
 
+const FOE_LAYER := 1 << 10       # enemies' models are also on this one, so a light can be for them alone (RuinLook._foe_light)
+
+
 func _ready() -> void:
 	enemy = get_parent() as Node3D
 	if "model" in enemy:
@@ -300,6 +303,7 @@ func _ready() -> void:
 				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		m.layers |= FOE_LAYER
 		for s in m.mesh.get_surface_count():
 			var mat := m.get_active_material(s)
 			if mat is StandardMaterial3D:
@@ -329,6 +333,7 @@ func _ready() -> void:
 			copy.set_surface_override_material(i, src.get_active_material(i))
 		copy.material_override = src.material_override
 		copy.cast_shadow = src.cast_shadow
+		copy.layers = src.layers
 		var line := src.get_node_or_null(Outline.NODE_NAME)
 		if line:
 			copy.add_child(line.duplicate())            # its outline goes with it (the Sentry's rubble)

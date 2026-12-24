@@ -8,21 +8,21 @@ const BIOMES := ["sandstone", "grotto"]
 
 const AIR := {
 	"sandstone": {
-		"ambient": Color(0.55, 0.5, 0.45), "ambient_energy": 0.11,
-		"haze": 0.016, "haze_colour": Color(0.78, 0.78, 0.74), "glow": Color(0.68, 0.68, 0.6), "glow_energy": 0.045,
+		"ambient": Color(0.55, 0.5, 0.45), "ambient_energy": 0.022,
+		"haze": 0.013, "haze_colour": Color(0.78, 0.78, 0.74), "glow": Color(0.68, 0.68, 0.6), "glow_energy": 0.006,
 		"day": Color(0.8, 0.82, 0.78), "day_energy": 9.0, "shaft": 2.0, "thin": 1.0,
 		"bounce": Color(1.0, 0.72, 0.44), "shadow": Vector3(0.035, 0.022, 0.014),
 	},
 	"grotto": {
-		"ambient": Color(0.36, 0.5, 0.44), "ambient_energy": 0.4,
-		"haze": 0.026, "haze_colour": Color(0.72, 0.87, 0.78), "glow": Color(0.42, 0.58, 0.48), "glow_energy": 0.05,
+		"ambient": Color(0.36, 0.5, 0.44), "ambient_energy": 0.24,
+		"haze": 0.026, "haze_colour": Color(0.72, 0.87, 0.78), "glow": Color(0.42, 0.58, 0.48), "glow_energy": 0.02,
 		"day": Color(0.56, 0.78, 0.72), "day_energy": 7.0, "shaft": 2.4, "thin": 2.0,
 		"bounce": Color(0.5, 0.8, 0.5), "shadow": Vector3(0.008, 0.024, 0.02),
 	},
 }
 # down through a buried city (Drayton, Dec 24 2026): floor -> [how much daylight still gets down, the share of rooms with whole roofs]
 const DEPTH := {1: Vector2(0.75, 0.15), 2: Vector2(0.6, 0.3), 3: Vector2(0.5, 0.35), 4: Vector2(0.4, 0.5)}
-const FLAME := Color(1.0, 0.66, 0.34)
+const FLAME := Color(1.0, 0.6, 0.29)
 
 # sand against the walls: only looks (nothing collides with it), so it stays low where you walk
 const DRIFT_CELL := 0.3
@@ -46,11 +46,12 @@ static func sand() -> ShaderMaterial:
 	m.shader = preload("res://shaders/world/ruin_sand.gdshader")
 	m.set_shader_parameter("sand", load("res://assets/textures/ruin/floor_Ground103.png"))
 	m.set_shader_parameter("noise", load("res://assets/textures/geode/split.png"))
+	m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Slab.png"))
 	return m
 
 
 ## Everything that waits for the finished floor: air, lights, what lies on the ground.
-static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment) -> void:
+static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment, floor_num: int) -> void:
 	var biome := b._biome()
 	var air: Dictionary = AIR[biome].duplicate()
 	air.day_energy *= b.daylight
@@ -60,18 +61,23 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment)
 		_daylight(d, b, h, air)
 		if biome == "sandstone":
 			_sand_stream(b, h, d.get_world_3d().direct_space_state)
+	var thin: float = 0.013 / air.haze                       # (firelight in the Grotto's thicker haze is a ball of glare)
 	var open := {}
 	for h in b.sky_holes:
-		open[h.group] = true
+		var i := int(String(h.group).substr(1))
+		open[h.group] = 0.1 if String(g.spaces[i].kind) in ["great", "nave"] else 0.26      # (a round room has few low fires: its middle would be black)
 	for grp: String in b.details:
 		for f in b.details[grp]:
 			var l: OmniLight3D = f.get_node_or_null("OmniLight3D")
 			if l == null:
 				continue
 			l.light_color = FLAME
-			l.light_volumetric_fog_energy = 0.3
-			if open.has(grp) and l.omni_range > (20.0 if biome == "sandstone" else 16.0):       # (the fire bowls drowned the daylight)
-				f.base_energy *= 0.6
+			var bowl := l.omni_range > 16.0
+			l.light_volumetric_fog_energy = (0.5 if bowl else 1.0) * thin
+			f.base_energy *= float(open.get(grp, 0.26)) if bowl else 1.8
+	for q in b.hearths:
+		_hearth(b, q[0], q[3], thin)
+	_foe_light(d.get_node("Player") as Node3D, air)
 	var view := d.get_viewport().get_parent() as SubViewportContainer
 	if view:
 		var m := ShaderMaterial.new()
@@ -86,6 +92,8 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment)
 			_drifts(b, g.spaces[i], "s%d" % i, space)
 		else:
 			_grass(b, g.spaces[i], "s%d" % i, space)
+		RuinIrons.grates(b, g.spaces[i], "s%d" % i, space, floor_num)
+	RuinIrons.blood(b, floor_num)
 
 
 static func _air(we: WorldEnvironment, air: Dictionary) -> void:
@@ -107,6 +115,40 @@ static func _air(we: WorldEnvironment, air: Dictionary) -> void:
 	we.environment = env
 
 
+## The glow at the head of a grand stair, round the chest: firelight hanging in the haze, seen from the far end of the hall.
+static func _hearth(b: RuinBuilder, at: Vector3, grp: String, thin: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.47, 0.18)
+	l.light_energy = 2.4
+	l.light_specular = 0.1
+	l.light_volumetric_fog_energy = 7.0 * thin
+	l.omni_range = 13.0
+	l.omni_attenuation = 1.1
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 48.0
+	l.distance_fade_length = 8.0
+	l.shadow_enabled = true                                    # (or it glows through the wall into the room behind)
+	l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	l.distance_fade_shadow = 40.0
+	b.props.add_child(l)
+	l.global_position = at + Vector3.UP * 2.8
+	b.details.get_or_add(grp, []).append(l)
+
+
+## The rooms are dark on purpose; what you fight in them mustn't be. A light over the player's shoulder that only enemies catch.
+static func _foe_light(pl: Node3D, air: Dictionary) -> void:
+	var l := OmniLight3D.new()
+	l.light_cull_mask = EnemyModel.FOE_LAYER
+	l.light_color = Color(1.0, 0.9, 0.76).lerp(air.day, 0.4)
+	l.light_energy = 0.55
+	l.light_specular = 0.2
+	l.light_volumetric_fog_energy = 0.0
+	l.omni_range = 26.0
+	l.omni_attenuation = 0.7
+	pl.add_child(l)
+	l.position = Vector3(0.0, 2.6, 0.6)
+
+
 ## Daylight through one hole: a shaft from outside with real shadows, and what the lit floor throws back up at the vault.
 static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary) -> void:
 	var day := SpotLight3D.new()
@@ -124,7 +166,7 @@ static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary)
 	day.look_at(h.to, Vector3(h.out).cross(Vector3.UP))
 	var up := SpotLight3D.new()
 	up.light_color = air.bounce
-	up.light_energy = 1.2 * big
+	up.light_energy = 0.45 * big
 	up.light_specular = 0.0
 	up.light_volumetric_fog_energy = 0.0
 	up.spot_angle = 80.0
@@ -233,6 +275,7 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 				hs[i * nz + j] = h
 	var at := PackedVector3Array()
 	var norm := PackedVector3Array()
+	var deep := PackedColorArray()                   # (the shader frays the edge where it runs out)
 	var idx := PackedInt32Array()
 	var ids := {}
 	var corner := func(i: int, j: int) -> int:
@@ -244,6 +287,7 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 			var gz := maxf(hs[i * nz + maxi(j - 1, 0)], 0.0) - maxf(hs[i * nz + mini(j + 1, nz - 1)], 0.0)
 			at.append(Vector3(lo.x + i * DRIFT_CELL, y + h - (0.03 if hs[k] <= 0.0 else -0.005), lo.y + j * DRIFT_CELL))   # (its edge slips under the floor)
 			norm.append(Vector3(gx, 2.0 * DRIFT_CELL, gz).normalized())
+			deep.append(Color(h, h, h))
 		return ids[k]
 	for i in nx - 1:
 		for j in nz - 1:
@@ -260,12 +304,14 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = at
 	arr[Mesh.ARRAY_NORMAL] = norm
+	arr[Mesh.ARRAY_COLOR] = deep
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = b._mat("floor", s.floor_tex, grp)
+	mi.set_instance_shader_parameter("heap", 1.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.solid.add_child(mi)
 	b.details.get_or_add(grp, []).append(mi)
