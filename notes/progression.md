@@ -17,6 +17,7 @@
   - Claude's proposals, not answered yet: opal buys options and relics give power; a relic also works in the run you find it, without lowering that run's depth; at most one relic drop a run, epic from floor 3, legendary from floor 5, likelier the longer you go without; depth raises opal, a few relics only drop at depth 3 or more, and the highest depths give looks.
   - What reaching a depth gives is decided after this (Drayton: "the two are tied together").
   - Drayton, "that sounds like a good plan": the four stages, depth = modifier points minus relic costs, what depth gives (above), and some of today's skills start locked: each branch starts with two of its key skills and opal buys the rest. Costs and prices are Claude's first guesses. Open: what costs a lot of opal for players at high depth.
+- The table of 3 classes by 9 bosses with the deepest each was beaten at sits by the hub's boss figures (Drayton, Dec 23 2026: "this area can also be where the class x boss table with depth of each sits once that is built out").
 - New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
