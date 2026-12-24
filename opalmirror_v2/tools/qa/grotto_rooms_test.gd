@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> bool:
 				_p = get_first_node_in_group("Player")
 				_d.sandbox_test_room(0, "grotto")
 				_rooms = _d._test_rooms
-			if _f == 90:
+			if _f >= 90 and (_f == 900 or _mapped()):
 				if _shots == "":
 					_walk()
 				_go("shots" if _shots != "" else "moves")
@@ -105,6 +105,13 @@ func _say(ok: bool, what: String) -> void:
 func _release() -> void:
 	for k in KEYS:
 		Input.action_release(k)
+
+
+## The navigation map is made on its own thread: is it there yet?
+func _mapped() -> bool:
+	var map := _rooms.get_world_3d().navigation_map
+	var c: Vector3 = _rooms.graph.spaces[2].center
+	return not NavigationServer3D.map_get_path(map, c + Vector3(1, 0, 7), c + Vector3(-1, 0, -9), true).is_empty()
 
 
 func _walk() -> void:

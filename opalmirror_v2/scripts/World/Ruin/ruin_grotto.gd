@@ -98,7 +98,7 @@ static func _swing(b: RuinBuilder, s: Dictionary) -> void:
 	for v: float in [-7.0, 7.0]:
 		b.nospawn.append([_flat(s, 0, v), 6.0])
 	for k in SWINGS.size():
-		var sw := SwingStone.new()
+		var sw = load("res://scripts/World/swing_stone.gd").new()    # (naming its class would load Sfx, and checks build floors without it)
 		sw.length = VINE
 		sw.reach = SWING_REACH
 		sw.period = SWING_PERIOD
