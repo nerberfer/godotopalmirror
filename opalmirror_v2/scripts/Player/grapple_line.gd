@@ -131,6 +131,7 @@ func _ensure_hook(hook_type: String) -> void:
 	if want3d and _hook3d == null:
 		_hook3d_src = hm[0]
 		var mi := (hm[0] as MeshInstance3D).duplicate() as MeshInstance3D
+		preload("res://scripts/Player/weapon_looks.gd").strip(mi)
 		mi.transform = Transform3D(Basis.IDENTITY, -(hm[1] as Vector3))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = true

@@ -77,7 +77,11 @@ func _weapon() -> void:
 	_ok(Looks.wanted().is_empty(), "nothing shows without one")
 	var had: Dictionary = game.perks
 	game.perks = {"toxic_flare": true}
-	_ok(Looks.wanted() == {"burn": 0.4, "poison": 0.4}, "a Fusion learned in a run shows without gear for it, quietly %s" % Looks.wanted())
+	_ok(Looks.wanted().is_empty(), "a Fusion learned without a way to apply its statuses doesn't show %s" % Looks.wanted())
+	game.perks = {"toxic_flare": true, "kindling": true}
+	_ok(Looks.wanted().is_empty(), "nor with only one of them")
+	game.perks = {"toxic_flare": true, "kindling": true, "venom_edge": true}
+	_ok(Looks.wanted() == {"burn": 0.4, "poison": 0.4}, "with both it does, quietly at first %s" % Looks.wanted())
 	game.perks = had
 	game.recalc()
 

@@ -98,6 +98,8 @@ func step(delta: float, player: Player) -> void:
 	if w.looks:
 		w.looks.set_white(now.get("white", 0.0))
 	if view._off:
+		if is_instance_valid(view._off.looks):
+			view._off.looks.set_white(now.get("white", 0.0))
 		view._off.staff_charge = now.get("charge", 0.0)
 
 
@@ -161,7 +163,7 @@ func _meshes(part: int) -> Array:
 		if n == null or not is_instance_valid(n):
 			continue
 		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			if mi.name != Outline.NODE_NAME and mi.mesh is ArrayMesh and not String(mi.name).begins_with("Hook") and not (part == SHIELD and mi.name == "Fittings"):
+			if mi.name != Outline.NODE_NAME and mi.mesh is ArrayMesh and not mi.has_meta("status_look") and not String(mi.name).begins_with("Hook") and not (part == SHIELD and mi.name == "Fittings"):
 				out.append(mi)
 	return out
 

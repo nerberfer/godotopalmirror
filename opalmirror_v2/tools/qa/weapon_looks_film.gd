@@ -2,12 +2,12 @@ extends SceneTree
 ## Not a pass/fail test: the weapon's looks in motion (WeaponLooks). For each look it films the weapon at rest, then through a few
 ## swings, and saves every frame (look_000.png ...), a strip of the rest and one of the swings.
 ## QA_LOOKS: statuses joined with +, or Fusion names, comma-separated (default every status). QA_PIPS (default 4). QA_HEAD
-## (default hatchet). QA_REST and QA_SWING: frames of each (default 24 and 32, at 30 a second). QA_OUT: folder (default /tmp/film).
+## (default hatchet). QA_CLASS=guardian|arcanist|grappler films its off-hand instead (it blocks, casts or fires for the swings). QA_REST and QA_SWING: frames of each (default 24 and 32, at 30 a second). QA_OUT: folder (default /tmp/film).
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 30 -s tools/qa/weapon_looks_film.gd
 const FIRST := 60
 const SETTLE := 16                 # frames a look runs before it is filmed: particles need a moment
 const BREAK := 45                  # frames between looks for the last combo to end (a weapon isn't rebuilt during one)
-const BOX := Rect2i(160, 0, 1040, 720)
+const BOX := Rect2i(0, 0, 1280, 720)
 const COLS := 8
 var _f := 0
 var _i := 0
@@ -37,7 +37,7 @@ func _process(_d: float) -> bool:
 	var game = root.get_node_or_null("Game")
 	if _f == 3:
 		seed(5)
-		game.player_class = "grappler"
+		game.player_class = _env("QA_CLASS", "grappler")
 		game.start_sandbox()
 		game.god = true
 	if _f == 40:
@@ -65,6 +65,7 @@ func _process(_d: float) -> bool:
 		_frames.clear()
 		var row := _looks[_i]
 		game.dev_looks = {}
+		game.dev_off_looks = {}
 		game.dev_perks = {}
 		var T: Script = game.tree.get_script()
 		for key: String in T.FUSIONS:
@@ -72,7 +73,7 @@ func _process(_d: float) -> bool:
 				game.dev_perks[row] = true
 				row = key
 		for st in row.split("+"):
-			game.dev_looks[st] = int(_env("QA_PIPS", "4"))
+			(game.dev_looks if _env("QA_CLASS", "") == "" else game.dev_off_looks)[st] = int(_env("QA_PIPS", "4"))
 		game.recalc()
 	elif _t > SETTLE:
 		var img := root.get_texture().get_image().get_region(BOX)
@@ -84,6 +85,12 @@ func _process(_d: float) -> bool:
 			Input.action_press("attack")
 		elif (_t - SETTLE - rest) % 14 == 2:
 			Input.action_release("attack")
+	if _env("QA_CLASS", "") != "":
+		Input.action_release("attack")
+		if _t >= SETTLE + rest and _t < SETTLE + rest + 20:
+			Input.action_press("block")
+		else:
+			Input.action_release("block")
 	_t += 1
 	if _frames.size() >= rest + swing:
 		_strip(0, rest, "%s/%s_rest.png" % [out, _looks[_i]])

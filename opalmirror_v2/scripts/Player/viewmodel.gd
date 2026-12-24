@@ -894,6 +894,8 @@ func combo_trail(on: bool, perfect: bool = false, special: bool = false, encore:
 func _sample_trail(delta: float) -> void:
 	if _use3d and _w3d.looks:
 		_w3d.looks.set_swinging(_trail_on)
+	if _off and is_instance_valid(_off.looks):
+		_off.looks.set_swinging(_bash_k > 0.0 or _cast_k > 0.0 or _fire_k > 0.0)
 	if _trail_on and _use3d:
 		var b := _w3d.blade_screen()
 		if b.size() == 2:

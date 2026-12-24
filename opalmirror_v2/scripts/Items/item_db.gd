@@ -845,22 +845,26 @@ static func offhand_gem_text(item: Dictionary) -> String:
 
 ## An item's status-effect lines as [theme, role, text, tip]: role "causes" (applies the status),
 ## "boosts" (strengthens it) or "legend" (a legendary property: text = its name, tip = what it does).
-## slot "sgem" reads a gem as the off-hand's.
+## slot "sgem" reads a gem as the off-hand's. A fifth entry says which hand applies it: "weapon", "offhand", or "" for what
+## helps a status whoever applies it (amplifiers, armor, boots, a gem's legendary property).
 static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 	var out: Array = []
+	var gem_hand := "offhand" if slot == "sgem" else "weapon"
 	if item.get("kind", "") == "gem" and GEM_THEMES.has(item.type):
 		var txt := offhand_gem_text(item) if slot == "sgem" else gem_hit_text(item)
-		out.append([GEM_THEMES[item.type][0], "causes", txt, ""])
+		out.append([GEM_THEMES[item.type][0], "causes", txt, "", gem_hand])
 	if item.get("kind", "") == "scroll" and SCROLL_THEMES.has(item.type):
-		out.append([SCROLL_THEMES[item.type][0], "causes", "%s %s" % [SCROLLS[item.type].spell, THEME_VERBS[SCROLL_THEMES[item.type][0]]], ""])
+		out.append([SCROLL_THEMES[item.type][0], "causes", "%s %s" % [SCROLLS[item.type].spell, THEME_VERBS[SCROLL_THEMES[item.type][0]]], "", "offhand"])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
 			var added := gem_of(a.id)
 			var line := offhand_gem_text(gem_as(item, added)) if added != "" and slot == "sgem" else affix_line(a)
-			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", line, ""])
+			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", line, "",
+					"" if AFFIX_THEMES[a.id][1] != "source" else (gem_hand if added != "" else "weapon")])        # (triggers are on your strikes)
 	var pr: String = item.get("prop", "")
 	if LEGENDARY_PROPS.has(pr):
-		out.append([LEGENDARY_PROPS[pr].theme, "legend", LEGENDARY_PROPS[pr].name, LEGENDARY_PROPS[pr].text])
+		out.append([LEGENDARY_PROPS[pr].theme, "legend", LEGENDARY_PROPS[pr].name, LEGENDARY_PROPS[pr].text,
+				"weapon" if LEGENDARY_PROPS[pr].kind in ["head", "haft"] else ""])
 	return out
 
 ## The kit's status effects: theme -> [[role, text, source label, tip], ...], causes first, then
@@ -879,6 +883,41 @@ static func kit_status(kit: Dictionary) -> Dictionary:
 		if by.has(th):
 			by[th].sort_custom(func(x, y): return rank[x[0]] < rank[y[0]])
 			out[th] = by[th]
+	return out
+
+## The number beside each status in the inventory, split by the hand that applies it: {"weapon": {theme: n}, "offhand": {..}}.
+## What helps a status whoever applies it counts for each hand that does, and for the weapon when neither does.
+static func kit_hands(kit: Dictionary) -> Dictionary:
+	var n := {"weapon": {}, "offhand": {}, "": {}}
+	for slot in kit:
+		var it = kit[slot]
+		if it is Dictionary and not it.is_empty():
+			for l in item_status_lines(it, slot):
+				n[l[4]][l[0]] = int(n[l[4]].get(l[0], 0)) + 1
+	var out := {"weapon": {}, "offhand": {}}
+	for th in THEME_ORDER:
+		var both: int = n[""].get(th, 0)
+		var off: int = n.offhand.get(th, 0)
+		var weapon: int = n.weapon.get(th, 0)
+		if off > 0:
+			out.offhand[th] = off + both
+		if weapon > 0 or (off == 0 and both > 0):
+			out.weapon[th] = weapon + both
+	return out
+
+## Legendary properties that put their status on an enemy that doesn't have it yet; the rest need it there first.
+const APPLYING_PROPS := ["ember_wake", "vipers_fall", "toxic_wake", "glacial_run", "cold_snap", "riposte_mail", "vein_runner"]
+
+## The statuses a kit can put on an enemy by itself, by the hand that does: {"weapon": {theme: true}, "offhand": {..}}.
+## What only strengthens a status is left out. Boots and armor count as the weapon.
+static func kit_applies(kit: Dictionary) -> Dictionary:
+	var out := {"weapon": {}, "offhand": {}}
+	for slot in kit:
+		var it = kit[slot]
+		if it is Dictionary and not it.is_empty():
+			for l in item_status_lines(it, slot):
+				if l[1] == "causes" or (l[1] == "legend" and it.prop in APPLYING_PROPS):
+					out["offhand" if l[4] == "offhand" else "weapon"][l[0]] = true
 	return out
 
 ## The kit's combo bonuses without a theme (rewards for how you strike) as [text, source, move].

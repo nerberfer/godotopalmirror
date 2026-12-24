@@ -71,7 +71,12 @@ const CLIMB := "res://assets/models/hands/hand_%s_climb.glb"
 const CLIMB_DEPTH := Vector2(1.15, 1.7)          # m into the viewmodel's world, near .. far
 const CLIMB_TURN := -8.0                         # deg the fingers point in toward the middle
 
+const Looks := preload("res://scripts/Player/weapon_looks.gd")
+const STAFF_WEARS := 0.34          # m from the staff's tip that its statuses reach (WeaponLooks)
+const HOOK_WEARS := 0.17           # ... and from the hook, over the launcher
+
 var w3d: Weapon3D
+var looks: Looks                   # what the off-hand's own gem and scrolls apply, worn on it
 var _climb: Node3D
 var _climb_cls := ""
 var _climb_fore: Node3D
@@ -320,6 +325,10 @@ func build_shield(equipped: Dictionary) -> void:
 		gem.mesh = sm
 		gem.position = Vector3(0, 0.026, 0.1)      # on the emblem's boss
 		_shield_parts.add_child(gem)
+	var on: Array = []
+	for n in _shield_parts.get_children():
+		on += _meshes(n).filter(func(mi): return mi.name != "Fittings")
+	_dress("shield", _shield_parts, on, Vector4.ZERO)
 	var hl := _load(HANDS % [_cls, "l"], true)
 	if hl:
 		_shield_parts.add_child(hl)
@@ -426,6 +435,12 @@ func show_hook(hook_type: String) -> void:
 	if want and want != _hook:
 		want.visible = _hook.visible if _hook else true
 	_hook = want
+	if _hook is MeshInstance3D and _arm:
+		Looks.strip(_arm)
+		for mi in _meshes(_arm, true):
+			Looks.strip(mi)
+		var at := (_hook as MeshInstance3D).mesh.get_aabb().get_center()
+		_dress("hook", _arm, [_hook] + _meshes(_arm).filter(func(mi): return mi.name == "Fist"), Vector4(at.x, at.y, at.z, HOOK_WEARS))
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
@@ -565,6 +580,10 @@ func build_staff(equipped: Dictionary) -> void:
 	_staff_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_staff_glow.position = tip.position if tip else Vector3(0, 0.5, 0)
 	body.add_child(_staff_glow)
+	var wood := body.find_child("Body", true, false) as MeshInstance3D
+	if wood:
+		var at := wood.global_transform.affine_inverse() * _staff_glow.global_position
+		_dress("staff", _staff_model, [wood], Vector4(at.x, at.y, at.z, STAFF_WEARS))
 
 
 ## Place the staff. screen_px: where the left fist sits; cast: 0..1 through a cast thrust; pulse: the glow's
@@ -582,6 +601,21 @@ func pose_staff(screen_px: Vector2, cast: float, pulse: float, color: Color) -> 
 		for e in _head_mats:
 			e.mat.albedo_color = color
 			e.mat.emission = color * e.k
+
+
+## Puts the statuses the off-hand applies on it. They go with `root` when it is built again.
+func _dress(kind: String, root: Node3D, on: Array, near: Vector4) -> void:
+	if is_instance_valid(looks):
+		looks.queue_free()
+	looks = Looks.new()
+	root.add_child(looks)
+	looks.dress_off(kind, root, on, near, Looks.wanted(true))
+
+
+## A model's own meshes, without outlines (or, with `hidden_too`, the hooks not docked as well).
+func _meshes(n: Node, hidden_too := false) -> Array:
+	return n.find_children("*", "MeshInstance3D", true, false).filter(func(mi):
+		return mi.name != Outline.NODE_NAME and mi.mesh is ArrayMesh and not mi.has_meta("status_look") and (hidden_too or mi.visible))
 
 
 ## The staff head's glowing parts (coal, cracks, orbs, crystals) are built in their own colours; the staffs carry no

@@ -783,25 +783,28 @@ func _build_effects() -> void:
 	top.add_child(_button("Clear all effects", func():
 		Game.dev_effects = {"props": {}, "affix": {}}
 		Game.dev_looks.clear()
-		for st in look_chips:
-			look_chips[st].text = _look_text(st)
+		Game.dev_off_looks.clear()
+		for at: Array in look_chips:
+			look_chips[at].text = _look_text(at[1], {})
 		for c in chips:
 			(c as Button).set_pressed_no_signal(false)
 		Game.recalc()
 		Game.inventory_changed.emit()
 		_say("All test effects off.")))
-	# how the weapon in your hand looks with more of a status on your gear (Drayton, Dec 23 2026)
-	var looks := _row(r, "Weapon look")
-	for st in ItemDB.THEME_ORDER:
-		var b := _button(_look_text(st), func():
-			Game.dev_looks[st] = posmod(int(Game.dev_looks.get(st, 0)) + 1, LOOK_PIPS + 1)
-			if Game.dev_looks[st] == 0:
-				Game.dev_looks.erase(st)
-			look_chips[st].text = _look_text(st)
-			Game.stats_changed.emit())
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Weapon look[/b]\nLook only: +1 of the status per click, as the inventory counts it. The 2 strongest show.", ItemDB.theme_color(st)))
-		looks.add_child(b)
-		look_chips[st] = b
+	# how the weapon and the off-hand look with more of a status on your gear (Drayton, Dec 23 2026)
+	for hand: Array in [["Weapon look", "dev_looks"], ["Offhand look", "dev_off_looks"]]:
+		var looks := _row(r, hand[0])
+		for st in ItemDB.THEME_ORDER:
+			var b := _button(_look_text(st, Game.get(hand[1])), func():
+				var on: Dictionary = Game.get(hand[1])
+				on[st] = posmod(int(on.get(st, 0)) + 1, LOOK_PIPS + 1)
+				if on[st] == 0:
+					on.erase(st)
+				look_chips[[hand[0], st]].text = _look_text(st, on)
+				Game.stats_changed.emit())
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nLook only: +1 of the status per click, as the inventory counts it. The 2 strongest show." % hand[0], ItemDB.theme_color(st)))
+			looks.add_child(b)
+			look_chips[[hand[0], st]] = b
 	for th in ItemDB.THEME_ORDER:
 		var col: Color = ItemDB.theme_color(th)
 		r.add_child(_label(ItemDB.THEMES[th].name, Game.FONT_BODY, col))
@@ -902,8 +905,8 @@ func _build_skills() -> void:
 
 
 const LOOK_PIPS := 5               # full strength (WeaponLooks.FULL)
-func _look_text(st: String) -> String:
-	return "%s %d" % [ItemDB.THEMES[st].name, int(Game.dev_looks.get(st, 0))]
+func _look_text(st: String, on: Dictionary) -> String:
+	return "%s %d" % [ItemDB.THEMES[st].name, int(on.get(st, 0))]
 
 
 func _set_effect(group: String, id: String, on: bool, v: float, label: String) -> void:

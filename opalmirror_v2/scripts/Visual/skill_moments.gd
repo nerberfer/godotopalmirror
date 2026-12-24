@@ -242,6 +242,7 @@ static func stick(e: Enemy, src: Array, from: Vector3, time: float) -> void:
 	h.left = time
 	var mi := (src[0] as MeshInstance3D).duplicate(0) as MeshInstance3D
 	mi.material_overlay = null
+	preload("res://scripts/Player/weapon_looks.gd").strip(mi)
 	mi.visible = true
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.transform = Transform3D(Basis.IDENTITY, -(src[1] as Vector3))

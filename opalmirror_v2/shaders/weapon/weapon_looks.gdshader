@@ -5,6 +5,7 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
 
+const int RIM_STEPS = 48;                  // WeaponLooks.RIM
 uniform float burn = 0.0;
 uniform float white = 0.0;          // White Heat: its flames burn white
 uniform float poison = 0.0;
@@ -30,6 +31,10 @@ uniform vec3 edge_a;                // the cutting edge's two ends (part space x
 uniform vec3 edge_b;
 uniform float edge_out = 0.0;       // how far the metal starts from that line
 uniform bool all_over = false;      // no long edge to follow (mace, spear): patches over the whole head
+uniform bool shield = false;         // the look follows its rim:
+uniform vec2 rim_mid;                // the shield's middle, and how far its rim is from there each way round
+uniform float rim[RIM_STEPS];
+uniform vec4 near = vec4(0.0);       // a staff or launcher: only round this point, this far, ragged at the end
 uniform bool haft = false;
 uniform float low = 0.0;            // the part's lowest and highest point
 uniform float high = 1.0;
@@ -86,6 +91,21 @@ void fragment() {
 	if (all_over) {
 		d = max(0.13 * vn(p * 24.0 + 4.0) - 0.035, 0.0);
 	}
+	if (shield) {
+		vec2 out_ = p.xy - rim_mid;
+		float turn = fract(atan(out_.y, out_.x) / 6.28319 + 1.0) * float(RIM_STEPS);
+		int i = int(turn) % RIM_STEPS;
+		d = max(mix(rim[i], rim[(i + 1) % RIM_STEPS], fract(turn)) - length(out_), 0.0) * 1.5;       // (faded sooner than on a blade: the middle stays clear)
+		if (layer >= 0.5 && d > 0.07) {
+			discard;                              // flames and drips stand on the rim, not over what you see through
+		}
+	}
+	if (near.w > 0.0) {
+		float far = length(p - near.xyz) / near.w;
+		if (far > 0.5 && vn(p * 60.0) < (far - 0.5) * 1.7) {
+			discard;
+		}
+	}
 	float y = clamp((p.y - low) / (high - low), 0.0, 1.0);
 	bool coat = layer < 0.5;
 	vec3 c = vec3(0.0);
@@ -94,6 +114,7 @@ void fragment() {
 	if (chill > 0.0 && coat) {
 		float n = vn(p * 70.0) * 0.55 + vn(p * 170.0) * 0.45;
 		float cov = n + 0.46 * chill - 0.80 + 0.24 * exp(-d * 22.0) - (haft ? 0.02 + (1.0 - y) * 0.6 : 0.0);
+		cov -= shield ? smoothstep(0.03, 0.14, d) * 0.30 : 0.0;      // (a shield frosts over from the rim)
 		if (cov > 0.0) {
 			vec3 ice = mix(vec3(0.36, 0.55, 0.75), vec3(0.80, 0.93, 1.0), smoothstep(0.0, 0.22, cov));
 			ice = mix(ice, mix(vec3(0.03, 0.12, 0.42), vec3(0.10, 0.36, 0.85), smoothstep(0.0, 0.30, cov)), superconductor);
@@ -164,7 +185,7 @@ void fragment() {
 			lay(c, a, mix(facet, vec3(1.0, 0.95, 1.0), step(fract(TIME * 0.4 + hash(q + 7.0)), 0.05)), 0.9);
 		}
 		// a gleam that runs along the edge every couple of seconds
-		float along = all_over ? y : dot(p - edge_a, ab) / max(dot(ab, ab), 0.000001);
+		float along = shield ? atan(p.y - rim_mid.y, p.x - rim_mid.x) / 6.2832 + 0.5 : all_over ? y : dot(p - edge_a, ab) / max(dot(ab, ab), 0.000001);
 		float gleam = max(1.0 - abs(along + 0.4 - fract(TIME * 0.42) * 3.6) / 0.16, 0.0);
 		if (d < 0.0015 + 0.0085 * crit + 0.007 * gleam) {
 			lay(c, a, mix(lip, vec3(1.0), gleam), min(0.55 + 0.4 * crit + gleam, 1.0));

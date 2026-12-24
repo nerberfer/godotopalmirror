@@ -3,11 +3,15 @@ extends Node3D
 ## pretty quiet and strengthens as the player has more pips of that status"). A pip is 1 of the number beside the status in
 ## the inventory: what your gear does for it (Drayton, Dec 23 2026: "skill tree purchases should not be reflected"). Your two
 ## strongest statuses show. Only the Fusions come from the skill tree. The swing trail and the hit slash keep their own colours, which already mean something. notes/weapons.md.
-## Weapon3D makes one each time it builds the weapon. No class_name on purpose (preload it).
+## What your off-hand applies (its gem, scrolls) shows on the shield, staff or hook instead (Drayton, Dec 23 2026).
+## Weapon3D makes one each time it builds the weapon, Offhand3D one for the off-hand. No class_name on purpose (preload it).
 
 const COAT := preload("res://shaders/weapon/weapon_looks.gdshader")
 const FULL := 5                    # pips for full strength: most runs reach 3 or 4 on a status, a few 5 or 6
 const MOST := 2                    # statuses showing at once
+const OFF_RISE := 0.6              # flames and drips on an off-hand: shorter, since a raised shield is close to the middle
+const RIM := 48                    # directions a shield's rim is measured in (the shader's RIM_STEPS)
+const RIM_REACH := 0.035           # m from the rim that ice, sparks and arcs come off it
 const LAYERS := 18                 # copies standing off the metal at full strength (flames, drips)
 const HEIGHT := 8.0                # the furthest one's `layer` in the shader
 const FLAME_STEP := 0.0082         # m it stands off for each 1 of that
@@ -46,12 +50,22 @@ const FUSED := {
 	"blood_circuit": {"arcs": [Color(1.0, 0.22, 0.62), Color(1.0, 0.84, 0.94)]},
 	"open_vein": {"shards": Color(1.0, 0.24, 0.50), "motes": [1, 0.010, Color(1.0, 0.30, 0.62), -1.6]},
 }
-const FUSED_LEAST := 2             # pips a learned Fusion shows its two statuses at, with fewer on your gear
+const FUSED_LEAST := 2             # pips a Fusion shows its two statuses at, with fewer on your gear
+## Skills that put a status on an enemy that doesn't have it yet.
+const APPLYING_SKILLS := {"burn": ["kindling", "ash_walker", "searing_encore"], "poison": ["venom_edge"],
+	"charge": ["live_wire", "live_current"], "crit": ["seam_finder"], "blood": ["red_tide", "sanguine_encore"]}
 const MOTES_FROM := 0.4            # a quiet look sheds nothing at rest
 
 static var _verts := {}            # mesh -> [vertices, normals]
 static var _outs := {}             # mesh -> _edge_out
 
+var _off := ""                     # "shield", "staff" or "hook"; "" on the weapon
+var _rim_mid := Vector2.ZERO       # a shield's middle, and how far its rim is from there each way round
+var _rim := PackedFloat32Array()
+static var _rims := {}             # mesh -> [middle, rim]
+var _near := Vector4.ZERO          # the end of the staff, or the hook: only what is this close wears it
+var _skins := {}                   # mesh instance -> the mesh its coats use, when it isn't its own
+static var _cut := {}              # [mesh, near] -> that mesh
 var fused := ""                   # the Fusion of the two showing, once learned
 var look := {}                     # status -> strength (0..1) of the ones showing
 var _swing: Array = []             # the thicker motes a swing throws off
@@ -65,20 +79,29 @@ var _wind := Vector3.ZERO
 static var _flows := {}            # mesh -> [flame, slime] travelled so far: a rebuilt weapon carries on where it was
 
 
-## status -> how strong it shows (0..1), from the number beside it in the inventory's Build list. The strongest MOST only,
-## the first in that list on a tie. A learned Fusion's two come first, and show even with little or no gear for them.
-static func wanted() -> Dictionary:
-	var n := {}
-	var gear := ItemDB.kit_status(Game.kit())
-	for st: String in gear:
-		n[st] = gear[st].size()
+## status -> how strong it shows (0..1) on the weapon, or on the off-hand (`off`): from the number beside it in the
+## inventory's Build list, for the hand that applies it (ItemDB.kit_hands). The strongest MOST only, the first in that list
+## on a tie. The two of a learned Fusion come first, both on one hand, once you can apply both (`applied`).
+static func wanted(off: bool = false) -> Dictionary:
+	var hands := ItemDB.kit_hands(Game.kit())
 	var perks: Dictionary = Game.perks
 	if Game.sandbox or Game.dev_run:
-		n.merge(Game.dev_looks, true)                  # F1 > Effects
+		hands.weapon.merge(Game.dev_looks, true)       # F1 > Effects
+		hands.offhand.merge(Game.dev_off_looks, true)
 		perks = perks.merged(Game.dev_perks)
+	var all := {}
+	var gear := ItemDB.kit_status(Game.kit())
+	for st: String in ItemDB.THEME_ORDER:
+		all[st] = maxi(gear[st].size() if gear.has(st) else 0, maxi(int(hands.weapon.get(st, 0)), int(hands.offhand.get(st, 0))))
+	var can := applied()
+	var pair := _pair(perks, can, all)
+	# the Fusion is the weapon's, unless only the off-hand applies its statuses
+	var on_off := not pair.is_empty() and not pair.any(func(st): return can.weapon.has(st))
+	var n: Dictionary = hands.offhand if off else hands.weapon
 	var out := {}
-	for st: String in _pair(perks, n):
-		out[st] = clampf(float(maxi(int(n.get(st, 0)), FUSED_LEAST)) / FULL, 0.0, 1.0)
+	if on_off == off:
+		for st: String in pair:
+			out[st] = clampf(float(maxi(int(all[st]), FUSED_LEAST)) / FULL, 0.0, 1.0)
 	var ids: Array = n.keys().filter(func(st): return n[st] > 0 and not out.has(st))
 	while out.size() < MOST and not ids.is_empty():
 		var best: String = ids[0]
@@ -90,8 +113,26 @@ static func wanted() -> Dictionary:
 	return out
 
 
-## The two statuses of a Fusion among `perks`, the one with the most pips (`n`) in them; [] without one.
-static func _pair(perks: Dictionary, n: Dictionary = {}) -> Array:
+## The statuses you can put on an enemy, by the hand that does: your gear's, F1's looks, and the skills that apply one
+## (on your strikes and moves, so the weapon's). A Fusion doesn't count for itself.
+static func applied() -> Dictionary:
+	var can := ItemDB.kit_applies(Game.kit())
+	for st: String in APPLYING_SKILLS:
+		if APPLYING_SKILLS[st].any(func(id): return Game.perk(id)):
+			can.weapon[st] = true
+	if Game.sandbox or Game.dev_run:
+		for st: String in Game.dev_looks:
+			if Game.dev_looks[st] > 0:
+				can.weapon[st] = true
+		for st: String in Game.dev_off_looks:
+			if Game.dev_off_looks[st] > 0:
+				can.offhand[st] = true
+	return can
+
+
+## The two statuses of a Fusion among `perks` that you can apply both of (`can`), the one with the most pips (`n`) in
+## them; [] without one.
+static func _pair(perks: Dictionary, can: Dictionary, n: Dictionary) -> Array:
 	var best: Array = []
 	var most := -1
 	if Game.tree != null and not perks.is_empty():
@@ -99,6 +140,8 @@ static func _pair(perks: Dictionary, n: Dictionary = {}) -> Array:
 		for key: String in T.FUSIONS:
 			if perks.has(T.perk_id(T.FUSIONS[key][0])) and Game.perk(T.perk_id(T.FUSIONS[key][0])):
 				var two: Array = Array(key.split("+"))
+				if not two.all(func(st): return can.weapon.has(st) or can.offhand.has(st)):
+					continue
 				var sum := int(n.get(two[0], 0)) + int(n.get(two[1], 0))
 				if sum > most:
 					most = sum
@@ -106,14 +149,17 @@ static func _pair(perks: Dictionary, n: Dictionary = {}) -> Array:
 	return best
 
 
-## The learned Fusion of the two statuses in `on`, else "".
+## The learned Fusion of the two statuses in `on`, if you can apply both, else "".
 static func fusion_of(on: Dictionary) -> String:
 	if on.size() < 2 or Game.tree == null:
 		return ""
 	var T: Script = Game.tree.get_script()
 	var f: Array = T.fusion_of(on.keys()[0], on.keys()[1])
 	var id: String = T.perk_id(f[0]) if not f.is_empty() else ""
-	return id if id != "" and Game.perk(id) else ""
+	if id == "" or not Game.perk(id):
+		return ""
+	var can := applied()
+	return id if on.keys().all(func(st): return can.weapon.has(st) or can.offhand.has(st)) else ""
 
 
 ## Puts `want` on the assembled weapon: `head` and `shaft` its two models, `a` and `b` the ends of its edge.
@@ -141,6 +187,119 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 			_motes(head, look[st], MOTES[st])
 	if FUSED.get(fused, {}).has("motes"):
 		_motes(head, maxf(_both(), MOTES_FROM), FUSED[fused].motes)
+
+
+## The same for an off-hand: `kind` "shield", "staff" or "hook", `on` its meshes (the first burns and drips), `near` where the
+## end of the staff or the hook is in the first one's space, and how far round it the look reaches.
+func dress_off(kind: String, root: Node3D, on: Array, near: Vector4, want: Dictionary) -> void:
+	look = want
+	fused = fusion_of(look)
+	_off = kind
+	if look.is_empty() or on.is_empty():
+		return
+	_near = near
+	_edge = [root, root]
+	if kind == "shield":
+		var around := _rim_of((on[0] as MeshInstance3D).mesh)
+		_rim_mid = around[0]
+		_rim = around[1]
+	var first: MeshInstance3D = on[0]
+	for mi: MeshInstance3D in on:
+		var to := mi.global_transform.affine_inverse() * first.global_transform
+		var at := to * Vector3(near.x, near.y, near.z)
+		_skins[mi] = _skin(mi.mesh, Vector4(at.x, at.y, at.z, near.w))
+		if (_skins[mi] as Mesh).get_surface_count() == 0:
+			continue
+		_near = Vector4(at.x, at.y, at.z, near.w)
+		_coat(mi, false, true, root, root, 0)
+	_near = near
+	for st: String in ["burn", "poison"]:
+		for i in ceili(LAYERS * _strength(st)):
+			_coat(first, false, true, root, root, i + 1, st)
+	if look.has("charge"):
+		_arcs(first, 1)
+	for st: String in ["chill", "crit"]:
+		if look.has(st):
+			_shards(first, st)
+	for st: String in look:
+		if MOTES.has(st) and FUSED.get(fused, {}).get("quiet", "") != st:
+			_motes(root, look[st], MOTES[st], [first])
+	if FUSED.get(fused, {}).has("motes"):
+		_motes(root, maxf(_both(), MOTES_FROM), FUSED[fused].motes, [first])
+
+
+## `mesh` as one surface, without its baked outline, and only the part round `near` (x, y, z, reach) if that has a reach.
+static func _skin(mesh: Mesh, near: Vector4) -> ArrayMesh:
+	var key := [mesh, near.snappedf(0.001)]
+	if _cut.has(key):
+		return _cut[key]
+	var at := PackedVector3Array()
+	var out := PackedVector3Array()
+	var mid := Vector3(near.x, near.y, near.z)
+	for i in mesh.get_surface_count():
+		if Outline._is_hull(mesh.surface_get_material(i)):
+			continue
+		var arr := mesh.surface_get_arrays(i)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		for t in range(0, idx.size() - 2, 3):
+			if near.w > 0.0 and minf(v[idx[t]].distance_to(mid), minf(v[idx[t + 1]].distance_to(mid), v[idx[t + 2]].distance_to(mid))) > near.w:
+				continue
+			for k in 3:
+				at.append(v[idx[t + k]])
+				out.append(nrm[idx[t + k]])
+	var m := ArrayMesh.new()
+	if not at.is_empty():
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = at
+		arr[Mesh.ARRAY_NORMAL] = out
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_cut[key] = m
+	return m
+
+
+## [a shield's middle, how far its outline is from there in RIM directions], seen face on.
+static func _rim_of(mesh: Mesh) -> Array:
+	if _rims.has(mesh):
+		return _rims[mesh]
+	var c := mesh.get_aabb().get_center()
+	var mid := Vector2(c.x, c.y)
+	var rim := PackedFloat32Array()
+	rim.resize(RIM)
+	var v: PackedVector3Array = _points(_skin(mesh, Vector4.ZERO))[0]
+	for t in range(0, v.size() - 2, 3):
+		for k in 3:
+			var a := v[t + k]
+			var b := v[t + (k + 1) % 3]
+			for j in 8:                                    # along each side, so long ones leave no gaps
+				var p := a.lerp(b, j / 8.0)
+				var out := Vector2(p.x, p.y) - mid
+				var i := roundi(fposmod(out.angle() / TAU, 1.0) * RIM) % RIM
+				rim[i] = maxf(rim[i], out.length())
+	_rims[mesh] = [mid, rim]
+	return _rims[mesh]
+
+
+## Takes the looks off a copy of a dressed mesh (the hook in flight, or stuck in an enemy).
+static func strip(copy: Node) -> void:
+	for c in copy.get_children():
+		if c.has_meta("status_look"):
+			copy.remove_child(c)
+			c.queue_free()
+
+
+func _mesh(mi: MeshInstance3D) -> Mesh:
+	return _skins.get(mi, mi.mesh)
+
+
+## A shield wears its look round the rim, a staff or launcher near its end: is this point (part space) in reach?
+func _reached(v: Vector3) -> bool:
+	if _off == "shield":
+		var out := Vector2(v.x, v.y) - _rim_mid
+		return _rim[int(fposmod(out.angle() / TAU, 1.0) * RIM) % RIM] - out.length() < RIM_REACH
+	return _off == "" or v.distance_to(Vector3(_near.x, _near.y, _near.z)) < _near.w * 0.75
 
 
 func _strength(st: String) -> float:
@@ -185,7 +344,7 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 		m.set_shader_parameter(fused, 0.4 + 0.6 * _both())
 	var size := _size_of(mi)
 	var inv := mi.global_transform.affine_inverse()
-	var box := mi.mesh.get_aabb()
+	var box := _mesh(mi).get_aabb()
 	m.set_shader_parameter("siphon_color", Vector3(EnemyStatus.C_SIPHON.r, EnemyStatus.C_SIPHON.g, EnemyStatus.C_SIPHON.b))
 	m.set_shader_parameter("size", size)
 	var ea := inv * a.global_position * size
@@ -198,7 +357,12 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 	m.set_shader_parameter("low", box.position.y * size.y)
 	m.set_shader_parameter("high", box.end.y * size.y)
 	m.set_shader_parameter("layer", layer * HEIGHT / LAYERS)
-	m.set_shader_parameter("rise", DRIP_STEP if only == "poison" else FLAME_STEP)
+	m.set_shader_parameter("rise", (DRIP_STEP if only == "poison" else FLAME_STEP) * (OFF_RISE if _off != "" else 1.0))
+	if _off == "shield":
+		m.set_shader_parameter("shield", true)
+		m.set_shader_parameter("rim_mid", _rim_mid)
+		m.set_shader_parameter("rim", _rim)
+	m.set_shader_parameter("near", _near)
 	_move_row(mi, size)[3 if only == "poison" else 2].append(m)
 	if only == "" and look.has("poison"):
 		_move_row(mi, size)[3].append(m)
@@ -206,9 +370,10 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 		_fires.append(m)
 	m.render_priority = 1 + (LAYERS + 1 - layer if only == "burn" else layer)      # fire: the hot inside last
 	var c := MeshInstance3D.new()
-	c.mesh = mi.mesh
+	c.mesh = _mesh(mi)
 	c.material_override = m
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c.set_meta("status_look", true)
 	mi.add_child(c)
 
 
@@ -262,18 +427,22 @@ func _size_of(mi: MeshInstance3D) -> Vector3:
 static func _edge_out(mi: MeshInstance3D, size: Vector3, a: Vector3, b: Vector3) -> float:
 	if not _outs.has(mi.mesh):
 		var far := PackedFloat32Array()
-		for v: Vector3 in _surface(mi)[0]:
+		for v: Vector3 in _points(mi.mesh)[0]:
 			far.append((v * size).distance_to(Geometry3D.get_closest_point_to_segment(v * size, a, b)))
 		far.sort()
 		_outs[mi.mesh] = far[far.size() / 20]
 	return _outs[mi.mesh]
 
 
-static func _surface(mi: MeshInstance3D) -> Array:
-	if not _verts.has(mi.mesh):
-		var arr := mi.mesh.surface_get_arrays(0)
-		_verts[mi.mesh] = [arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_NORMAL]]
-	return _verts[mi.mesh]
+func _surface(mi: MeshInstance3D) -> Array:
+	return _points(_mesh(mi))
+
+
+static func _points(mesh: Mesh) -> Array:
+	if not _verts.has(mesh):
+		var arr := mesh.surface_get_arrays(0)
+		_verts[mesh] = [arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_NORMAL]]
+	return _verts[mesh]
 
 
 ## Its points evenly over it, one for each 1.5 cm: the vertices alone crowd round the socket.
@@ -281,6 +450,8 @@ func _spread(mi: MeshInstance3D) -> PackedVector3Array:
 	var size := _size_of(mi)
 	var seen := {}
 	for v: Vector3 in _surface(mi)[0]:
+		if not _reached(v):
+			continue
 		seen.get_or_add((v * size / 0.015).floor(), v)
 	return PackedVector3Array(seen.values())
 
@@ -301,6 +472,10 @@ func _shards(mi: MeshInstance3D, st: String) -> void:
 	rng.seed = 11 if st == "chill" else 23
 	for i in roundi(SHARDS * k):
 		var v := rng.randi_range(0, at[0].size() - 1)
+		for j in 40:
+			if _reached(at[0][v]):
+				break
+			v = rng.randi_range(0, at[0].size() - 1)
 		var h := rng.randf_range(0.014, 0.034) * lerpf(0.6, 1.0, k)
 		var out: Vector3 = (at[1][v] + Vector3(rng.randf_range(-0.4, 0.4), 0.35 if up > 0.0 else -1.6, rng.randf_range(-0.4, 0.4))).normalized()
 		var cone := CylinderMesh.new()
@@ -313,6 +488,7 @@ func _shards(mi: MeshInstance3D, st: String) -> void:
 		var s := MeshInstance3D.new()
 		s.mesh = cone
 		s.transform = Transform3D(Basis.from_scale(Vector3.ONE / size) * Basis(Quaternion(Vector3.UP, out)), at[0][v] + out * h * 0.35 / size)
+		s.set_meta("status_look", true)
 		mi.add_child(s)
 
 
@@ -326,14 +502,15 @@ func _arcs(mi: MeshInstance3D, parts: int) -> void:
 	a.rod = FUSED.get(fused, {}).has("rod")
 	a.share = 1.0 / parts
 	a.size = _size_of(mi)
+	a.set_meta("status_look", true)
 	mi.add_child(a)
 	_arc_sets.append(a)
 
 
 ## `kind`: a row of MOTES.
-func _motes(head: Node3D, k: float, kind: Array) -> void:
+func _motes(head: Node3D, k: float, kind: Array, on: Array = []) -> void:
 	var spots := PackedVector3Array()
-	for mi: MeshInstance3D in _parts(head):
+	for mi: MeshInstance3D in _parts(head) if on.is_empty() else on:
 		var to := head.global_transform.affine_inverse() * mi.global_transform
 		for v: Vector3 in _spread(mi):
 			spots.append(to * v)
@@ -358,6 +535,7 @@ func _motes(head: Node3D, k: float, kind: Array) -> void:
 		p.color_ramp = null                          # they shrink away: fading ones come out dark in the weapon's own view
 		p.scale_amount_curve = _shrink()
 		p.emitting = not swing
+		p.set_meta("status_look", true)
 		head.add_child(p)
 		if swing:
 			_swing.append(p)

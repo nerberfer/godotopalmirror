@@ -54,6 +54,7 @@ var floor_hurt := false         # lost health to a hit on this floor: no opal ch
 var dev_effects := {"props": {}, "affix": {}}
 ## Same tab: status -> pips the weapon in your hand shows it at (WeaponLooks), whatever your gear says.
 var dev_looks := {}
+var dev_off_looks := {}         # the same for the off-hand
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
