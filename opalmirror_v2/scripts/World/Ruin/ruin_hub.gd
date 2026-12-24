@@ -1,11 +1,11 @@
 class_name RuinHub
 extends RefCounted
 ## The stone of the hub (Drayton, Dec 24 2026): a round hall, and the movement course in a gallery of its own that runs all the
-## way round it and ends where it began, so you can go round again (Drayton, Dec 23 2026). In by the hall's right-hand door;
-## the left one is a way out, or in, halfway. Always the same: nothing here is rolled.
+## way round it and ends where it began, so you can go round again (Drayton, Dec 23 2026). In and out by the
+## hall's right-hand door only. Always the same: nothing here is rolled.
 ## Hub (scripts/World/hub.gd) puts the things you use in it.
 ##
-## The course's own measure: `s` metres along its middle from the right-hand doorway (0) all the way round (LOOP), the left one at HALF, `off` metres outward.
+## The course's own measure: `s` metres along its middle from its doorway (0) all the way round (LOOP), `off` metres outward.
 
 const R := 15.5                  # the hall
 const SIDES := 24
@@ -15,13 +15,12 @@ const FEET := 3.2                # where its arches spring
 const DRUM := Vector2(6.4, 8.8)
 const DOME := 5.0
 const EYE := 1.7                 # the round hole at the top of it
-const DOORS := [-30.0, 210.0]    # deg round (round_at): to the course, and halfway round it
+const DOOR := -30.0              # deg round (round_at): the way to the course and back
 const IN := 24.0                 # the gallery's inner and outer wall
 const OUT := 36.0
 const MID := 30.0
 const HIGH := 8.5                # its walls
 const LOOP := TAU * MID
-const HALF := TAU * 2.0 / 3.0 * MID
 const START_LINE := 6.0          # the clock starts and stops as you cross these (s)
 const FINISH_LINE := LOOP - 3.2                  # just behind it
 const LOW := 1.5                 # the height most of it lies at
@@ -30,19 +29,17 @@ const ISLES := [
 	[13.4, 15.8, 1.8, 1.2, 0.5],       # three small stones, left and right
 	[20.0, 22.4, -1.8, 1.2, 1.0],
 	[26.4, 28.8, 1.7, 1.2, 1.5],
-	[33.4, 36.8, 0.0, 2.4, 1.5],       # (safe)
+	[33.4, 36.8, 0.0, 2.4, 1.5],  
 	[49.2, 52.6, 0.0, 1.8, 1.5],       # jump out of the slide
-	[65.4, 69.6, 0.0, 2.4, 1.5],       # (safe)
-	[87.9, 91.4, 0.0, 2.4, 1.5],       # (safe)
+	[65.4, 69.6, 0.0, 2.4, 1.5],  
+	[87.9, 91.4, 0.0, 2.4, 1.5],  
 	[96.6, 100.2, -1.4, 2.2, 5.0],     # too high to jump or dash: kick off the wall beside the gap
 	[105.4, 107.4, 0.0, 2.2, 1.1],     # (the foot of the slab)
-	[145.4, 147.9, 0.0, 2.2, 1.5],     # (safe)
+	[145.4, 147.9, 0.0, 2.2, 1.5],
 	[151.2, 159.6, 0.0, 4.2, 1.5],     # the arms sweep it
 ]
-## A fall puts you back on the last of these you stood on (its middle's s, off, top), not on the last stone.
-const SAFE := [Vector3(3.0, 0.0, 0.0), Vector3(35.1, 0.0, 1.5), Vector3(67.5, 0.0, 1.5), Vector3(89.6, 0.0, 1.5), Vector3(HALF - 3.0, 0.0, 0.0), Vector3(146.6, 0.0, 1.5)]
-const HALFWAY := 4               # (the one by the left-hand door)
-const FLOORS := [[116.4, 129.2], [LOOP - 4.8, LOOP + 8.2]]      # by the two doorways: from s, to s
+const BEGIN := 3.0               # a fall puts you back here (s), just before the start line
+const FLOORS := [[116.4, 129.2], [LOOP - 4.8, LOOP + 8.2]]      # halfway round, and by the doorway: from s, to s
 ## Stones that shake and drop away under you (Hub makes them): s, off, how long, how wide, top. Five under the low
 ## stone, the landing of the long dash, then three climbing to the last leap, down to where you began.
 const CRUMBLE := [
@@ -110,7 +107,7 @@ static func graph() -> RuinGraph:
 		course.poly.append(_corner(minf(WALLS - k, WALLS - 0.004)) * IN)
 	g.spaces = [hall, course]
 	g.cluster = [0, 0]
-	for deg: float in DOORS:
+	for deg: float in [DOOR]:
 		var li := g.links.size()
 		var out := round_at(deg, 1.0)
 		var a := out * R * cos(PI / SIDES)
@@ -139,7 +136,7 @@ static func at(s: float, off: float = 0.0, y: float = 0.0) -> Vector3:
 
 
 static func turn(s: float) -> float:
-	return deg_to_rad(DOORS[0]) + s / MID
+	return deg_to_rad(DOOR) + s / MID
 
 
 ## The way on there.

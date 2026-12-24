@@ -22,6 +22,7 @@ const FIGURES := [
 	["scarab_boss", "scarab_boss", "stand", 0.8], ["sentry_boss", "sentry_boss", "idle", 1.2], ["burrower_boss", "elder_burrower", "idle", 1.55],
 	["toad_boss", "toad_boss", "idle", 1.0], ["hydra_boss", "hydra_boss", "idle", 1.4], ["puffer_boss", "puffer_boss", "float", 1.15],
 	["geodeback_boss", "geodeback", "idle", 1.0], ["opalbuster_boss", "opalbuster", "stance", 1.15], ["wisp_boss", "wisp_boss", "float", 1.25]]
+const FALLEN := -4.0             # below this on the course you have fallen
 const FIGURE_WIDE := 1.45
 const WARM := Color(1.0, 0.72, 0.42)
 const ICE := Color(0.55, 0.85, 1.0)
@@ -38,7 +39,6 @@ var book: HubStation
 var dummy: Enemy
 var time := -1.0                 # seconds on the course, below 0 while you aren't
 var _last_s := 0.0
-var _safe := 0                   # the last of RuinHub.SAFE you stood on
 var _stones: Array[CrumbleBlock] = []
 var swings: Array[HubSwing] = []
 var glides: Array[HubGlide] = []
@@ -84,8 +84,7 @@ func _mirrors() -> void:
 	sandbox_mirror.entered.connect(Game.start_sandbox)
 	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 12.0)
 	_lamp(self, RuinHub.cracked() * 0.88 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
-	_lamp(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course, and out of it halfway
-	_lamp(self, RuinHub.round_at(RuinHub.DOORS[1], RuinHub.R + 2.5) + Vector3.UP * 2.6, WARM, 1.8, 7.0)
+	_lamp(self, RuinHub.round_at(RuinHub.DOOR, RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course
 	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
 		_name(m[0], Vector3(0, 3.55, 0), m[1], m[2])
 
@@ -426,11 +425,11 @@ func _lines() -> void:
 		mi.position = RuinHub.at(l[0], 0.0, 0.02)
 		mi.rotation.y = RuinHub.turn(l[0])
 		_lamp(self, RuinHub.at(l[0], 0.0, 2.2), l[1], 2.4, 12.0)
-	_course_tag = _name(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R - 1.0) + Vector3.UP * 4.55, "", ICE)
+	_course_tag = _name(self, RuinHub.round_at(RuinHub.DOOR, RuinHub.R - 1.0) + Vector3.UP * 4.55, "", ICE)
 	_say_best()
 
 
-## The stones that drop away, swing, glide and sweep, and a blue strip on every place a fall puts you back to.
+## The stones that drop away, swing, glide and sweep.
 func _hazards() -> void:
 	for c: Array in RuinHub.CRUMBLE:
 		var body := StaticBody3D.new()
@@ -483,34 +482,17 @@ func _hazards() -> void:
 	add_child(sweep)
 	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(5).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
 		_lamp(self, RuinHub.at((i[0] + i[1]) * 0.5, i[2], float(i[4]) + 2.6), WARM, 1.7, 7.5)
-	for p: Vector3 in RuinHub.SAFE:
-		if p.z <= 0.0:                                 # (a whole floor needs no mark)
-			continue
-		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(3.2, 0.03, 0.1)
-		mi.mesh = box
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = ICE
-		mi.material_override = m
-		add_child(mi)
-		mi.position = RuinHub.at(p.x, p.y, p.z + 0.02)
-		mi.rotation.y = RuinHub.turn(p.x)
-		_lamp(self, RuinHub.at(p.x, p.y, p.z + 1.8), ICE, 1.5, 7.0)
 
 
-## Keep the player's way back on the last safe isle, whatever they stood on since.
-func _keep_safe(p: Player, w: Vector2) -> void:
-	for i in RuinHub.SAFE.size():
-		var at: Vector3 = RuinHub.SAFE[i]
-		if p.is_on_floor() and absf(w.x - at.x) < 1.9 and absf(p.global_position.y - Player.FEET - at.z) < 0.4:
-			_safe = i
-	if p.global_position.y < -8.0:                     # (falling: they are whole again when you are back)
-		for s in _stones:
-			s.mend()
-	var at: Vector3 = RuinHub.SAFE[_safe]
-	p._safe_pos = RuinHub.at(at.x, at.y, at.z + 1.15)
+## A fall ends the attempt: back to the start, facing it, with every stone whole (Drayton, Dec 23 2026).
+func _fell(p: Player) -> void:
+	time = -1.0
+	for s in _stones:
+		s.mend()
+	p._safe_pos = RuinHub.at(RuinHub.BEGIN, 0.0, Player.FEET)
+	p.void_out(0.0)
+	var way := RuinHub.way(RuinHub.BEGIN)
+	(p.get_node("Head") as Node3D).rotation.y = atan2(-way.x, -way.z)
 
 
 func _say_best() -> void:
@@ -528,15 +510,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var w := RuinHub.where(p.global_position)
 	var on: bool = absf(w.y) < (RuinHub.OUT - RuinHub.IN) * 0.5 + 1.0
-	if on:
-		_keep_safe(p, w)
-	else:
-		_safe = RuinHub.HALFWAY if absf(w.x - RuinHub.HALF) < RuinHub.LOOP * 0.25 else 0
+	if on and p.global_position.y < FALLEN:
+		_fell(p)
+		w = RuinHub.where(p.global_position)
 	if time >= 0.0:
 		time += delta
-	if on and time >= 0.0 and _last_s > RuinHub.HALF and w.x < RuinHub.START_LINE:      # (s starts over at the finish)
+	if on and time >= Game.COURSE_LEAST and _last_s > RuinHub.LOOP * 0.5 and w.x < RuinHub.START_LINE:      # (s starts over at the finish)
 		_finish(p)
-	elif on and w.x >= RuinHub.START_LINE and _last_s < RuinHub.START_LINE and _last_s > -20.0:
+	elif on and w.x >= RuinHub.START_LINE and w.x < RuinHub.LOOP * 0.5 and _last_s < RuinHub.START_LINE and _last_s > -20.0:      # (not stepping back over the finish)
 		time = 0.0
 		Sfx.play("ui_click")
 	elif on and w.x < RuinHub.START_LINE or not on:

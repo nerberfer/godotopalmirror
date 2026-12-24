@@ -1071,6 +1071,8 @@ func pick_class(cls: String) -> void:
 
 
 ## (course_3: the course goes all the way round since Dec 23 2026, so times on the shorter ones, under "course" and "course_2", no longer count.)
+const COURSE_LEAST := 10.0       # s: no run can be this quick. Stepping back over the finish once saved times under a second
+
 ## A finished movement course: true if it is this class's best yet.
 func course_done(secs: float) -> bool:
 	var was := course_best()
@@ -1084,7 +1086,8 @@ func course_done(secs: float) -> bool:
 
 ## This class's best time on the course, 0 without one.
 func course_best() -> float:
-	return float(progress.get("course_3", {}).get(player_class, 0.0))
+	var best := float(progress.get("course_3", {}).get(player_class, 0.0))
+	return best if best >= COURSE_LEAST else 0.0
 
 
 func start_run() -> void:

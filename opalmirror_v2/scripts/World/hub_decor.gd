@@ -149,7 +149,7 @@ func _banners() -> void:
 	for deg: float in [150.0, 165.0, 180.0]:
 		var o := RuinHub.round_at(deg, 1.0)
 		_cloth(o * (_wall() - 0.14) + Vector3.UP * 5.4, -o, Vector2(1.5, 3.0), DEEP, 0)
-	for deg: float in [75.0, 225.0, 255.0]:
+	for deg: float in [75.0, 210.0, 225.0, 255.0]:
 		var o := RuinHub.round_at(deg, 1.0)
 		_cloth(o * (_wall() - 0.14) + Vector3.UP * 5.4, -o, Vector2(1.5, 3.4), BLOOD, 0)
 	# rugs: where you read, and along the three stands

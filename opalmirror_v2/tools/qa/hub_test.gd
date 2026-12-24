@@ -169,20 +169,22 @@ func _run() -> void:
 
 
 func _course(cls: String) -> void:
-	# a fall first: back on the last safe isle, unhurt
-	var safe: Vector3 = RuinHub.SAFE[1]
-	await _stand(RuinHub.at(safe.x, safe.y, safe.z), RuinHub.at(40.0))
-	await _ticks(10)
+	# a fall first: back to the start, unhurt, the clock off
+	await _stand(RuinHub.at(4.0), RuinHub.at(8.0))
+	Input.action_press("forward")
+	await _ticks(40)
+	_let_go()
+	var ran: bool = _hub.time > 0.0
 	var hp: float = _p.health_component.health
 	_p.global_position = RuinHub.at(50.5, 0.0, 1.5 + FEET)
 	await _ticks(40)
 	_p.global_position = RuinHub.at(47.0, 0.0, -3.0)
-	await _ticks(140)
-	_check("a fall puts you back on the last safe isle, unhurt", _p.global_position.distance_to(RuinHub.at(safe.x, safe.y, safe.z + FEET)) < 1.5 and _p.health_component.health == hp, str(_p.global_position))
+	await _ticks(90)
+	_check("a fall puts you back at the start, unhurt, and stops the clock", ran and _hub.time < 0.0 and _p.global_position.distance_to(RuinHub.at(RuinHub.BEGIN, 0.0, FEET)) < 1.0 and _p.health_component.health == hp, str(_p.global_position))
 	_check("the low stone can't be walked under", not _p.test_move(Transform3D(Basis(), RuinHub.at(36.6, 0.0, 1.6 + FEET)), Vector3.ZERO)
 			and _p.test_move(Transform3D(Basis(), RuinHub.at(37.0, 0.0, 1.6 + FEET)), RuinHub.at(41.0) - RuinHub.at(37.0)))
 
-	await _stand(RuinHub.round_at(RuinHub.DOORS[0], 13.0), RuinHub.round_at(RuinHub.DOORS[0], 20.0))
+	await _stand(RuinHub.round_at(RuinHub.DOOR, 13.0), RuinHub.round_at(RuinHub.DOOR, 20.0))
 	_p.stamina = _p._stamina_max()
 	_check("no clock in the hall", _hub.time < 0.0)
 	Input.action_press("forward")
@@ -305,11 +307,17 @@ func _course(cls: String) -> void:
 	_check("and the clock runs again past the start line", _hub.time >= 0.0 and _hub.time < 1.0, str(_hub.time))
 	_check("the clock ran and the best is kept for the class", started and best > 5.0
 			and is_equal_approx(float(SaveSlots.read(1).course_3.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
-	await _stand(RuinHub.at(RuinHub.HALF, -2.0), Vector3.ZERO)
-	Input.action_press("forward")
-	await _ticks(150)
-	_let_go()
-	_check("the left-hand door leads into the hall halfway", Vector2(_p.global_position.x, _p.global_position.z).length() < RuinHub.R and _hub.time < 0.0, str(_p.global_position))
+	var kept_best: float = _g.course_best()
+	var ticked := false
+	await _stand(RuinHub.at(1.0), RuinHub.at(8.0))
+	for i in 3:                                      # back and forth over the finish: no clock, no time
+		for s: float in [RuinHub.FINISH_LINE - 0.8, RuinHub.FINISH_LINE + 1.0]:
+			await _stand(RuinHub.at(s), RuinHub.at(s + 2.0))
+			ticked = ticked or _hub.time >= 0.0
+	_check("stepping back over the finish starts no clock", not ticked and _g.course_best() == kept_best)
+	_g.progress.course_3[cls] = 0.4
+	_check("a time no run can make doesn't count", _g.course_best() == 0.0)
+	_g.progress.course_3[cls] = kept_best
 	_check("a slower time doesn't replace it", not _g.course_done(_g.course_best() + 1.0) and _g.course_done(_g.course_best() - 0.5))
 
 
