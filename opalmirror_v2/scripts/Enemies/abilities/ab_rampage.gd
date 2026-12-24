@@ -1,20 +1,19 @@
 extends EnemyAbility
 class_name AbRampage
-## OPALBUSTER - Rampage (Dec 20 2026; Amethyst, floors 5-6). Three committed club blows a beat apart, each read
+## OPALBUSTER - Rampage (Dec 20 2026; Amethyst, floors 5-6). Three committed club blows in one flowing move, each read
 ## from its wind-up and each asking for a different move, then an opening:
-##   1. SLAM  - both fists go straight up over its head (WIND_STD, `opal_slam_cue`) and come down into the floor in
-##              front of it: a strip SLAM_HALF either side of its aim, SLAM_REACH long. Dash or slide sideways out
-##              of the strip to counter. Running into it, a dash included, hurts.
-##   2. LOW   - the body turns and the left club drops low behind it (WIND_QUICK, `opal_low_cue`: the ring bends
-##              down), then sweeps across the front at the shins from its left to its right: jump it to counter.
-##   3. HIGH  - it flings its arms wide and roars (WIND_QUICK, `opal_high_cue`: the ring bends up) then the right
+##   1. SLAM  - both fists go straight up over its head as it stamps toward you (WIND_STD, `opal_slam_cue`), it bounds in
+##              and they come down into the floor in front of it: a strip SLAM_HALF either side of its aim, SLAM_REACH
+##              long. Dash or slide sideways out of the strip to counter. Running into it, a dash included, hurts.
+##   2. LOW   - its left fist never leaves the floor: it is dragged round behind it, spitting sparks (GAP_LOW,
+##              `opal_low_cue`), then ripped across the front at the shins from its left to its right: jump it to counter.
+##   3. HIGH  - that swing carries it round: arms flung wide, a roar (GAP_HIGH, `opal_high_cue`), then the right
 ##              club hooks across at head height (HIGH_Y): slide or crouch under it to counter.
 ##   4. REEL  - the haymaker carries it round and it overbalances: dazed for REEL s, not Exposed, (a hold stops that
 ##              clock, up to REEL_MAX), then it gathers itself.
 ## Which club is coming (Drayton, Dec 23 2026: "it is hard to read. can we take the visual effects from the work on it's boss"):
 ## as each blow winds up its club heats up, lights the floor and leaves a trail (ClubGlow); the slam cracks the floor; the low
-## club drags sparks, then a wave of crystal follows it round (ClubWave). Nearer than BACK_FROM it first gives ground, like the
-## boss, because up close its body hid its clubs, and steps back in with the blow.
+## club drags sparks, then a wave of crystal follows it round (ClubWave).
 ## A dash or slide out of a sweep's area is an exit counter too. Backing off doesn't work: it stays on you
 ## (physics_process). So nobody else attacks meanwhile (`alone`, Enemy.floor_taken). The counter primed by the first dodge waits for the rest
 ## (MeleeCombo.keep_counter), so dodging all three chains into ONE counter that carries every move you dodged with
@@ -23,7 +22,10 @@ class_name AbRampage
 
 const SLAM_REACH := 3.5          # the club lands ~2.4 m out (1.9 m in the model, x its model_scale 1.25); plus your width and its follow-through
 const SLAM_HALF := 1.0           # half the strip's width (plus yours)
-const GAP := WIND_QUICK          # one blow's end to the next one's start (opalbuster_rig.R_GAP)
+# The three come about a beat apart, 0.9 to 1 s from one to the next (Drayton, Dec 24 2026, picked "One flowing 3-hit combo"; WIND_QUICK
+# after each blow's end before, 1.1 to 1.3 s, so it read as three attacks)
+const GAP_LOW := 0.7             # the slam to the low sweep's start (opalbuster_rig.R_GAP_LOW)
+const GAP_HIGH := 0.55           # the low sweep's end to the haymaker's start (R_GAP_HIGH)
 const SWEEP := 0.42              # each sweep (opalbuster_rig.R_SWEEP)
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
 const REACH := 3.8               # the clubs reach ~2.6-3.1 m from its middle (model_scale 1.25); plus your width
@@ -31,11 +33,10 @@ const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (the Vine 
 const HIGH_Y := 1.6              # the haymaker's line above its feet (the Toad's tongue and the Lasher's high whip)
 const REEL := 1.8                # overbalanced (not Exposed since Dec 23 2026, Drayton: only running into a crystal exposes it)
 const REEL_MAX := 3.2            # a hold keeps it there, up to this long in all
-const BACK_FROM := 4.5            # m: nearer than this it gives ground as a blow winds up, so you see its clubs...
-const BACK_SPEED := 5.5                # ... at this speed (m/s)
-const BACK_FOR := 0.4            # ... for the first s of it
-const STEP_IN := 0.35            # s before a blow comes it lunges in with it...
-const STEP_IN_TO := 2.6          # ... to here
+const STAMP := Vector2(0.2, 0.6) # s into the slam's wind-up that it stamps toward you, if you're further than...
+const NEAR := 3.4               # ... this
+const STEP_IN := 0.4             # s before a blow comes it bounds or strides in with it...
+const STEP_IN_TO := 2.9          # ... to here
 const LUNGE := 16.0              # ... at most this fast (m/s): neither running nor dashing straight back gets you away
 const FOLLOW := 10.0             # m/s it runs after you between blows and while a sweep crosses
 const SLAM_LOCK := 0.22          # s before the slam its aim locks, too late to walk out of the strip; a dash or slide in time locks it at once
@@ -84,8 +85,8 @@ func enter():
 	enemy.stop()
 	_t = 0.0
 	_t_slam = windup
-	_t_low = _t_slam + GAP
-	_t_high = _t_low + SWEEP + GAP
+	_t_low = _t_slam + GAP_LOW
+	_t_high = _t_low + SWEEP + GAP_HIGH
 	_t_end = _t_high + SWEEP
 	_phase = Phase.SLAM_WIND
 	_locked = false
@@ -120,25 +121,21 @@ func _step_left() -> float:
 
 
 ## It stays on you (Drayton, Dec 23 2026: "can we have him stay on you so you aren't able to back off and are forced to dodge
-## the combo?"): it runs you down while it winds up, lunges in with each blow and keeps coming as a sweep crosses.
+## the combo?"), and it only moves with a foot off the floor in the clip: a stamp toward you as its fists go up, a bound in with
+## the slam, a stride into each sweep.
 func physics_process(_delta: float):
 	if _phase == Phase.REEL or not enemy.player_alive():
 		enemy.stop()
 		return
-	var far := enemy.distance_to_player()
-	var to := enemy.direction_to_player().slide(Vector3.UP).normalized()
 	if _phase in [Phase.LOW, Phase.HIGH]:
 		_close_in(0.1, FOLLOW)
 		return
 	var left := _due() - _t
+	var far := enemy.distance_to_player()
 	if left < STEP_IN:
 		_close_in(left * 0.5, LUNGE)       # (there early, so stepping back at the last moment is no use)
-	elif _t - _wind_from < BACK_FOR and far < BACK_FROM:
-		enemy.face_lock = to                         # (or it would turn the way it goes)
-		enemy.move(-to, BACK_SPEED)
-	elif not _locked and far > BACK_FROM + 0.3:
-		enemy.face_lock = Vector3.ZERO
-		enemy.move(to if enemy.can_see_player() else enemy.path_direction_to_player(), minf((far - BACK_FROM) * 20.0, FOLLOW))
+	elif _phase == Phase.SLAM_WIND and _t > STAMP.x and _t < STAMP.y and far > NEAR:
+		enemy.move(enemy.direction_to_player() if enemy.can_see_player() else enemy.path_direction_to_player(), minf((far - NEAR) * 12.0, FOLLOW))
 	else:
 		enemy.stop()
 
@@ -176,8 +173,8 @@ func process(delta: float):
 		Phase.LOW_WIND:
 			_aim(_t_low)
 			_track(_t_low, -1.0)
-			if _t - _wind_from > BACK_FOR:
-				_drag(delta)
+			if _t - _wind_from > 0.1:
+				_drag(delta)                     # (its left fist never left the floor)
 			if _t >= _t_low:
 				_start_sweep(Phase.LOW)
 		Phase.LOW:
@@ -212,7 +209,7 @@ func _next(cue: AudioStream, db: float, dodges: Array[String], at: float) -> voi
 	enemy.face_lock = Vector3.ZERO
 	enemy.telegraph(at - _t)
 	enemy.winding = maxf(_t_end - _t, 0.0)
-	play_cue(cue, db)
+	play_cue(cue, db, cue.get_length() - (at - _t))      # (its end on the blow)
 
 
 ## Before the lock the blow turns with you; `lock` s before it comes it locks (or as soon as you dash or slide in time to counter), and the model faces it.

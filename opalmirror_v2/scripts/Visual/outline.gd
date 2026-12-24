@@ -12,14 +12,17 @@ class_name Outline
 const WIDTH_PX := 1.0
 const SHADER := preload("res://shaders/outline/outline.gdshader")
 const NODE_NAME := "ScreenOutline"
+## Enemies draw no hull nearer than this (m): as an arm swung through your eyes, the inside of its hull blacked out the
+## screen for a frame (the Opalbuster's combo, Dec 24 2026).
+const NEAR_ENEMY := 1.0
 
 static var _hulls := {}        # source Mesh -> its hull ArrayMesh (shared by every instance), or null
-static var _mats := {}         # line colour -> ShaderMaterial
+static var _mats := {}         # [line colour, near clip] -> ShaderMaterial
 static var _hidden: ShaderMaterial
 
 
 ## add: mesh names (or prefixes ending in "*", or "*" alone) to outline even without a baked hull.
-static func apply(root: Node, add: Array = []) -> void:
+static func apply(root: Node, add: Array = [], near := 0.0) -> void:
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		if mi.mesh == null or mi.name == NODE_NAME or mi.has_node(NODE_NAME):
@@ -40,7 +43,7 @@ static func apply(root: Node, add: Array = []) -> void:
 		var o := MeshInstance3D.new()
 		o.name = NODE_NAME
 		o.mesh = hull
-		o.material_override = _mat(Color(col.r, col.g, col.b, 1.0))
+		o.material_override = _mat(Color(col.r, col.g, col.b, 1.0), near)
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.layers = mi.layers
 		o.extra_cull_margin = maxf(mi.extra_cull_margin, 0.5)
@@ -104,13 +107,14 @@ static func _hidden_mat() -> ShaderMaterial:
 	return _hidden
 
 
-static func _mat(col: Color) -> ShaderMaterial:
-	var key := col
+static func _mat(col: Color, near := 0.0) -> ShaderMaterial:
+	var key := [col, near]
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = SHADER
 		m.set_shader_parameter("line_color", col)
 		m.set_shader_parameter("width_px", WIDTH_PX)
+		m.set_shader_parameter("near_clip", near)
 		_mats[key] = m
 	return _mats[key]
 

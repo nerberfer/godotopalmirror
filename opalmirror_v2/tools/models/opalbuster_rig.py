@@ -769,65 +769,13 @@ _throw_keys = keyed([
 ], hits=(DIG_AT, THROW_AT), jolts=((DIG_AT, 0.5),))
 
 R_SLAM = 1.2                  # WIND_STD
-R_TOP = R_SLAM - 0.133          # the top of the slam's swing
-R_GAP = 0.9                   # WIND_QUICK: one blow's end to the next one's start
+R_GAP_LOW = 0.7               # the slam to the low sweep's start (AbRampage's)...
+R_GAP_HIGH = 0.55             # ... and the low sweep's end to the haymaker's
 R_SWEEP = 0.42
-R_LOW = R_SLAM + R_GAP
-R_HIGH = R_LOW + R_SWEEP + R_GAP
+R_LOW = R_SLAM + R_GAP_LOW
+R_HIGH = R_LOW + R_SWEEP + R_GAP_HIGH
 R_END = R_HIGH + R_SWEEP
 RAMPAGE_T = R_END + 0.7
-
-rampage = keyed([
-    (0.0, {}, 'ease'),
-    # 1. winds down and round to its right, dragging the right club back
-    (0.32, {'hips': (-0.05, -0.2, 0.0), 'hips_r': (0, -10, 0), 'torso': (22, -16, -4), 'head': (-16, 14, 0), 'jaw': 8,
-            'arm_r': (26, 0, -16), 'fore_r': -16, 'arm_l': (-12, 0, 10)}, 'ease'),
-    # ...swings it up in a wide arc, the left club out for balance, the left foot lifting
-    (0.62, {'hips': (-0.07, -0.06, -0.05), 'hips_r': (0, -14, 0), 'torso': (2, -20, -6), 'head': (0, 14, 0), 'jaw': 20,
-            'arm_r': (-94, 0, -30), 'fore_r': -40, 'arm_l': (14, 0, 16), 'foot_l': (0.06, 0.04, -8)}, 'flow'),
-    (0.9, {'hips': (-0.08, -0.03, -0.1), 'torso': (-14, -22, -7), 'head': (8, 14, 0), 'jaw': 26, 'arm_r': (-168, 0, 2),
-           'fore_r': -46, 'arm_l': (22, 0, 20), 'foot_l': (0.18, 0.14, -12)}, 'flow'),
-    # the top, still stretching
-    (R_TOP, {'hips': (-0.08, -0.05, -0.14), 'hips_r': (0, -16, 0), 'torso': (-21, -24, -8), 'head': (12, 15, 0), 'jaw': 30,
-                      'arm_r': (-182, 0, 8), 'fore_r': -56, 'foot_l': (0.2, 0.22, -10)}, 'ease'),
-    # ...and stamps down behind it, into the floor
-    (R_SLAM, {'hips': (0.05, -0.4, 0.24), 'hips_r': (0, 12, 0), 'torso': (38, 16, 5), 'head': (-26, -12, 0), 'jaw': 6,
-              'arm_r': (-56, 0, 30), 'fore_r': -4, 'arm_l': (34, 0, 18), 'foot_l': (0, 0.32, 0), 'foot_r': (0.05, -0.05, -18)}, 'snap'),
-    (R_SLAM + 0.067, {}, 'hold'),
-    (R_SLAM + 0.27, {'hips': (0.05, -0.36, 0.2), 'torso': (35, 13, 4), 'jaw': 12, 'arm_l': (18, 0, 14)}, 'out'),
-    # 2. wrenched out, the body turns to its left and sinks, the left club dropping low behind it
-    (R_LOW - 0.3, {'hips': (0.07, -0.26, 0.04), 'hips_r': (0, 14, 0), 'torso': (26, 28, -3), 'head': (-16, -24, 0), 'jaw': 10,
-                   'arm_r': (-58, -8, -4), 'fore_r': -18, 'arm_l': (-20, 40, 4), 'fore_l': -12, 'foot_l': (0.05, 0.08, -4),
-                   'foot_r': (0, 0, 0)}, 'flow'),
-    (R_LOW - 0.03, {'hips': (0.09, -0.33, -0.02), 'hips_r': (0, 20, 0), 'torso': (30, 42, -5), 'head': (-20, -34, 0), 'jaw': 14,
-                    'arm_l': (-32, 58, 2), 'foot_l': (0, -0.1, 0)}, 'ease'),
-    # the low sweep: hips first, the trunk and the club dragged after them, skimming the floor
-    (R_LOW + R_SWEEP * 0.5, {'hips': (0.0, -0.4, 0.1), 'hips_r': (0, -12, 0), 'torso': (36, -8, 0), 'head': (-24, 4, 0), 'jaw': 20,
-                             'arm_r': (-34, -16, -8), 'fore_r': -14, 'arm_l': (-38, -24, -2), 'fore_l': -8}, 'flow'),
-    (R_LOW + R_SWEEP, {'hips': (-0.07, -0.33, 0.12), 'hips_r': (0, -30, 0), 'torso': (33, -52, 4), 'head': (-20, 36, 0),
-                       'arm_r': (-12, -20, -12), 'fore_r': -10, 'arm_l': (-38, -105, -4), 'fore_l': -4,
-                       'foot_l': (0.04, 0.1, -14)}, 'flow'),
-    (R_LOW + R_SWEEP + 0.17, {'hips': (-0.09, -0.26, 0.08), 'hips_r': (0, -34, 0), 'torso': (28, -60, 4), 'head': (-16, 42, 0)}, 'out'),
-    # 3. the swing carries on up into the right club, reared high on its right side, the body coiled that way
-    (R_HIGH - 0.3, {'hips': (-0.09, -0.12, 0.0), 'hips_r': (0, -24, 0), 'torso': (16, -48, -5), 'head': (-10, 34, 0), 'jaw': 20,
-                    'arm_r': (-48, -66, -14), 'fore_r': -22, 'arm_l': (-10, -20, 8), 'fore_l': -8, 'foot_r': (0.06, -0.1, -8),
-                    'foot_l': (0, 0.06, 0)}, 'flow'),
-    (R_HIGH - 0.03, {'hips': (-0.1, -0.09, -0.05), 'hips_r': (0, -26, 0), 'torso': (13, -54, -8), 'head': (-8, 40, 0), 'jaw': 28,
-                     'arm_r': (-62, -96, -14), 'fore_r': -26, 'arm_l': (0, 0, 12), 'foot_r': (0, -0.2, -4)}, 'ease'),
-    # the haymaker: back across at head height, the right foot stepping through with it
-    (R_HIGH + R_SWEEP * 0.5, {'hips': (0.0, -0.22, 0.1), 'hips_r': (0, 0, 0), 'torso': (20, 0, 0), 'head': (-14, 0, 0), 'jaw': 18,
-                              'arm_r': (-62, -8, -6), 'fore_r': -12, 'arm_l': (12, 0, 14), 'foot_r': (0.14, 0.05, -10)}, 'flow'),
-    (R_END, {'hips': (0.08, -0.22, 0.2), 'hips_r': (0, 26, 0), 'torso': (24, 46, 6), 'head': (-12, -26, 0), 'jaw': 10,
-             'arm_r': (-58, 85, 0), 'fore_r': -6, 'arm_l': (24, 0, 18), 'foot_r': (0, 0.3, 0)}, 'flow'),
-    # ...and it overbalances: the swing carries it round, it staggers, catches itself and sags into its daze
-    (R_END + 0.2, {'hips': (0.13, -0.2, 0.2), 'hips_r': (0, 32, -5), 'torso': (24, 60, 12), 'head': (8, -22, -12),
-                   'arm_r': (-46, 78, 6), 'foot_l': (0.1, -0.08, -14)}, 'out'),
-    (R_END + 0.42, {'hips': (0.03, -0.3, 0.08), 'hips_r': (0, 14, 0), 'torso': (28, 22, 4), 'head': (24, -4, -6), 'jaw': 22,
-                    'arm_r': (-14, 20, 0), 'fore_r': 2, 'arm_l': (8, 0, 8), 'foot_l': (0, -0.08, 0), 'foot_r': (0, 0.2, 0)}, 'flow'),
-    (RAMPAGE_T, {'hips': (0, -0.17, 0.05), 'hips_r': (0, 4, 0), 'torso': (22, 0, 0), 'head': (26, 0, 0), 'jaw': 18,
-                 'arm_r': (0, 0, 0), 'fore_r': 0, 'arm_l': (0, 0, 0), 'fore_l': 0, 'foot_r': (0, 0.08, 0),
-                 'foot_l': (0, -0.08, 0)}, 'ease'),
-], hits=(R_SLAM, R_SLAM + 0.067), jolts=((R_SLAM + 0.067, 1.0),))
 
 _TIP = {}
 CLUB_DOWN = 0.12              # a club's far end this high when it is driven into the floor (its crystals bite in)
@@ -893,33 +841,9 @@ def _blend_arm(f, side, solved, k):
     return f
 
 
-_rampage_keys = rampage
 SWEEP_HALF = 80.0             # the clubs' sweeps, degrees either side (the game's W_HALF is 75; the club draws past it)
 GAME_SCALE = 1.25             # the scene's model_scale (the threat pass made it bigger): the sweeps' heights are the game's
                               # (feet clear the low one at 0.4 m, the high one passes at 1.7 m), so they're divided by it
-
-
-def rampage(t):
-    """(Its wind-ups are replaced further down.) The Rampage (ab_rampage.gd): the overhead slam into the floor in front, the low sweep with the left club, the
-    haymaker with the right; the clubs' ends are put on their paths (aim_club), the keys pose the body round them."""
-    f = _rampage_keys(t)
-    lead = 0.12
-    if t > RAMPAGE_T - 0.25:                                     # into `stunned`, which the game plays next
-        f = blend_frames(f, stunned(0.0), ramp(t, RAMPAGE_T - 0.25, RAMPAGE_T))
-    if R_TOP < t <= R_SLAM + 0.55:                               # the slam's club into the floor in front of it
-        f = _blend_arm(f, 'R', drive(f, 'R', t, R_TOP, R_SLAM, _rampage_keys(R_TOP), _rampage_keys, _on_ring(-8, 1.9, CLUB_DOWN)),
-                       1 - ramp(t, R_SLAM + 0.3, R_SLAM + 0.55))
-    if R_LOW - lead <= t <= R_LOW + R_SWEEP + 0.3:               # low: from its left across to its right, at the shins
-        u = ease((t - R_LOW) / R_SWEEP)
-        k = clamp01((t - (R_LOW - lead)) / lead) * (1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.3))
-        b = lerp(SWEEP_HALF, -SWEEP_HALF, u) + (12 * (1 - clamp01((t - (R_LOW - lead)) / lead)) if t < R_LOW else 0)
-        f = _blend_arm(f, 'L', aim_club(dict(f), 'L', _on_ring(b, 1.95, 0.4 / GAME_SCALE)), k)
-    if R_HIGH - lead <= t <= R_END + 0.25:                       # high: from its right across to its left, head height
-        u = ease((t - R_HIGH) / R_SWEEP)
-        k = clamp01((t - (R_HIGH - lead)) / lead) * (1 - ramp(t, R_END, R_END + 0.25))
-        b = lerp(-SWEEP_HALF, SWEEP_HALF, u)
-        f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(b, 2.15, 1.7 / GAME_SCALE)), k)
-    return f
 
 
 WRECK_AT = 2.0                # WIND_HEAVY: the Wrecker charge launches (strike_at)
@@ -1293,44 +1217,133 @@ def floored(t):
     return f
 
 
-# The Rampage's wind-ups in the boss's shapes (Drayton, Dec 23 2026: the three-hit combo "is hard to read. can we take the visual
-# effects from the work on it's boss"): twisted over one shoulder, its body hid the club that was coming. Both fists straight
-# overhead = step aside, a fist dragged back along the floor = jump, arms flung wide = slide. The blows land when they did.
-_rampage_v1 = rampage
-LOW_FROM = R_SLAM + 0.16       # the fists come out of the floor...
-HIGH_FROM = R_LOW + R_SWEEP
+# The Rampage (ab_rampage.gd) as one move (Drayton, Dec 24 2026: "the 3 move combo just feels wrong", then picked "One flowing 3-hit
+# combo": before, he slid back, stood and glided in with his feet planted before every blow, each from scratch). He bounds in with
+# the slam; his left fist never leaves the floor, it is dragged round from where it landed into the low sweep; that swing carries
+# him round into the haymaker. He strides on one foot into each (the game moves him only while a foot is off the floor). The shapes
+# still mean what the boss's do: both fists straight overhead = step aside, a fist dragged along the floor = jump, arms flung wide
+# and a roar = slide.
+HOP = (0.8, 1.16)              # off the floor, into the slam (AbRampage.BOUND)
+_rampage_keys = keyed([
+    (0.0, {'hips': (0, -0.3, 0.02), 'torso': (32, 0, 0), 'head': (-28, 0, 0), 'jaw': 8, 'arm_r': (-28, 0, 4), 'arm_l': (-26, 0, -4),
+           'fore_r': -26, 'fore_l': -26, 'foot_r': (0, -0.14, 0), 'foot_l': (0, 0.12, 0)}, 'ease'),
+    (0.16, {'hips': (0, -0.42, -0.03), 'torso': (40, 0, 0), 'head': (-32, 0, 0), 'jaw': 4}, 'ease'),
+    # 1. up off the floor, one foot stamping forward under him
+    (0.4, {'hips': (-0.07, -0.1, -0.02), 'torso': (10, 0, 4), 'head': (-12, 0, -3), 'jaw': 20, 'arm_r': (-50, -4, -16), 'arm_l': (-70, 2, 16),
+           'fore_r': -74, 'fore_l': -56, 'foot_l': (0.24, 0.02, -14)}, 'flow'),
+    (0.58, {'hips': (0.02, -0.16, 0.02), 'torso': (0, 0, -2), 'head': (-4, 0, 2), 'jaw': 28, 'arm_r': (-88, -8, -30), 'arm_l': (-118, 3, 28),
+            'fore_r': -80, 'fore_l': -54, 'foot_l': (0, 0.16, 0)}, 'flow'),
+    # sinks into his legs, both fists straight overhead...
+    (HOP[0], {'hips': (0, -0.32, -0.08), 'torso': (-6, 0, 0), 'head': (0, 0, 0), 'jaw': 34, 'arm_r': (-102, -9, -35), 'arm_l': (-142, 3, 33),
+              'fore_r': -78, 'fore_l': -52, 'foot_r': (0, -0.14, -4)}, 'ease'),
+    # ...and springs, both feet off the floor, still stretching up
+    (HOP[0] + 0.19, {'hips': (0, 0.34, 0.0), 'torso': (-20, 0, 0), 'head': (10, 0, 0), 'jaw': 42, 'arm_r': (-107, -9, -36), 'arm_l': (-149, 3, 33),
+                     'fore_r': -78, 'fore_l': -52, 'foot_r': (0.34, -0.3, 34), 'foot_l': (0.4, 0.0, 14)}, 'flow'),
+    (R_SLAM, {'hips': (0, -0.46, 0.24), 'torso': (56, 0, 0), 'head': (-46, 0, 0), 'jaw': 6, 'arm_r': (-56, 0, 10), 'arm_l': (-56, 0, -10),
+              'fore_r': -4, 'fore_l': -4, 'foot_r': (0.04, -0.16, -18), 'foot_l': (0, 0.3, 0)}, 'snap'),
+    (R_SLAM + 0.067, {}, 'hold'),
+    # 2. the right fist comes free, the left stays down: his weight goes over onto it as he turns, the right foot swinging through
+    (R_SLAM + 0.24, {'hips': (0.1, -0.44, 0.14), 'hips_r': (0, 5, -2), 'torso': (44, 8, -5), 'head': (-36, -6, 4), 'jaw': 14, 'arm_r': (-22, 0, 2),
+                     'arm_l': (-44, 14, 0), 'fore_r': -30, 'fore_l': -28, 'foot_r': (0.12, -0.06, -14)}, 'flow'),
+    (R_SLAM + 0.46, {'hips': (0.22, -0.5, 0.02), 'hips_r': (0, 12, -5), 'torso': (28, 22, -14), 'head': (-24, -20, 12), 'jaw': 24, 'arm_r': (22, 0, 10),
+                     'arm_l': (-20, 34, 14), 'fore_l': -62, 'foot_r': (0.2, 0.16, -6)}, 'flow'),
+    (R_LOW - 0.03, {'hips': (0.28, -0.5, -0.04), 'hips_r': (0, 16, -6), 'torso': (22, 32, -18), 'head': (-18, -30, 15), 'jaw': 32, 'arm_r': (38, 0, 14),
+                    'arm_l': (-6, 40, 22), 'fore_r': -30, 'fore_l': -74, 'foot_r': (0, 0.3, 0), 'foot_l': (0, 0.06, 0)}, 'ease'),
+    # ripped round through the floor, hips first
+    (R_LOW + 0.5 * R_SWEEP, {'hips': (0.02, -0.46, 0.1), 'hips_r': (0, -8, 0), 'torso': (32, -4, 0), 'head': (-24, 2, 0), 'jaw': 22, 'arm_l': (-38, -24, -2),
+                             'fore_l': -8, 'arm_r': (26, -10, -8), 'fore_r': -40}, 'flow'),
+    (R_LOW + R_SWEEP, {'hips': (-0.08, -0.34, 0.12), 'hips_r': (0, -26, 0), 'torso': (24, -42, 4), 'head': (-16, 30, 0), 'jaw': 14, 'arm_l': (-46, -92, -6),
+                       'fore_l': -6, 'arm_r': (0, -30, -14), 'fore_r': -28, 'foot_l': (0.08, -0.04, -16)}, 'flow'),
+    # 3. it carries him on round and up: the right club cocked behind him, the left arm flung out, the left foot striding through, a roar
+    (R_LOW + R_SWEEP + 0.2, {'hips': (-0.1, -0.2, 0.06), 'hips_r': (0, -26, 0), 'torso': (6, -46, -3), 'head': (-10, 44, 0), 'jaw': 32, 'arm_l': (-50, -40, 34),
+                             'fore_l': -18, 'arm_r': (-30, -44, -34), 'fore_r': -26, 'foot_l': (0.22, 0.12, -10)}, 'flow'),
+    (R_HIGH - 0.05, {'hips': (-0.08, -0.08, -0.06), 'hips_r': (0, -14, 0), 'torso': (-8, -28, -6), 'head': (-12, 34, 2), 'jaw': 42, 'arm_l': (-34, 14, 62),
+                     'fore_l': -24, 'arm_r': (-50, -50, -50), 'fore_r': -26, 'foot_l': (0, 0.3, 0), 'foot_r': (0, -0.04, -6)}, 'ease'),
+    (R_HIGH + R_SWEEP * 0.5, {'hips': (0.0, -0.22, 0.12), 'hips_r': (0, 0, 0), 'torso': (20, 0, 0), 'head': (-14, 0, 0), 'jaw': 24,
+                              'arm_r': (-62, -8, -6), 'fore_r': -12, 'arm_l': (12, 0, 20), 'foot_r': (0.16, 0.1, -10)}, 'flow'),
+    (R_END, {'hips': (0.08, -0.22, 0.2), 'hips_r': (0, 26, 0), 'torso': (24, 46, 6), 'head': (-12, -26, 0), 'jaw': 10,
+             'arm_r': (-58, 85, 0), 'fore_r': -6, 'arm_l': (24, 0, 18), 'foot_r': (0, 0.34, 0), 'foot_l': (0, 0.1, 0)}, 'flow'),
+    # ...and it overbalances: the swing carries it round, it staggers, catches itself and sags into its daze
+    (R_END + 0.2, {'hips': (0.13, -0.2, 0.2), 'hips_r': (0, 32, -5), 'torso': (24, 60, 12), 'head': (8, -22, -12),
+                   'arm_r': (-46, 78, 6), 'foot_l': (0.1, -0.08, -14)}, 'out'),
+    (R_END + 0.42, {'hips': (0.03, -0.3, 0.08), 'hips_r': (0, 14, 0), 'torso': (28, 22, 4), 'head': (24, -4, -6), 'jaw': 22,
+                    'arm_r': (-14, 20, 0), 'fore_r': 2, 'arm_l': (8, 0, 8), 'foot_l': (0, -0.08, 0), 'foot_r': (0, 0.2, 0)}, 'flow'),
+    (RAMPAGE_T, {'hips': (0, -0.17, 0.05), 'hips_r': (0, 4, 0), 'torso': (22, 0, 0), 'head': (26, 0, 0), 'jaw': 18,
+                 'arm_r': (0, 0, 0), 'fore_r': 0, 'arm_l': (0, 0, 0), 'fore_l': 0, 'foot_r': (0, 0.08, 0),
+                 'foot_l': (0, -0.08, 0)}, 'ease'),
+], hits=(R_SLAM, R_SLAM + 0.067), jolts=((R_SLAM + 0.067, 1.2),))
 
 
-def _plough_clear(t):
-    return fists_clear(_duel_plough)(t)
+def _left_fist(t):
+    """Where the left fist is from the slam on: down before him, dragged out round to his left, then ripped across."""
+    a, d = math.degrees(math.atan2(SLAM_FISTS['L'][0], SLAM_FISTS['L'][2])), math.hypot(SLAM_FISTS['L'][0], SLAM_FISTS['L'][2])
+    if t < R_LOW:
+        k = ramp(t, R_SLAM + 0.1, R_LOW)
+        return _on_ring(lerp(a, SWEEP_HALF, k), lerp(d, 1.95, k), lerp(SLAM_FISTS['L'][1], 0.4 / GAME_SCALE, k))
+    return _on_ring(lerp(SWEEP_HALF, -SWEEP_HALF, ease((t - R_LOW) / R_SWEEP)), 1.95, 0.4 / GAME_SCALE)
+
+
+_LEFT, _WIDE = [], {}
+
+
+def _nudge(f, side, r, target, near, most=8.0):
+    """The shoulder angles `r` turned (at most `most` degrees a joint) toward the ones that put the club's far end on `target`, leaning
+    a little to the keyed ones, `near`."""
+    key, tip = 'Shoulder' + side, _club_tip(side)
+
+    def end(a):
+        return (fk(_root(), {**f, key: {**f[key], 'r': tuple(a)}})['Fore' + side] @ tip)[:3]
+    r = np.asarray(r, float)
+    p = end(r)
+    J = np.array([(end(r + d) - p) / 0.5 for d in 0.5 * np.eye(3)]).T
+    lean = 0.0015
+    A = J.T @ J + (lean ** 2 + 1e-6) * np.eye(3)
+    d = np.linalg.solve(A, J.T @ (np.asarray(target, float) - p) + lean ** 2 * (np.asarray(near, float) - r))
+    return r + d * min(1.0, most / max(np.abs(d).max(), 1e-9))
+
+
+def _left_arm(t):
+    """The left shoulder that keeps the fist there, solved a frame at a time from the slam on, each from the one before (solved from
+    the keys instead, it jumped from one way of holding the arm to another)."""
+    if not _LEFT:
+        r = drive(_rampage_keys(R_SLAM), 'L', R_SLAM, 0, R_SLAM, _rampage_keys(R_SLAM), _rampage_keys, SLAM_FISTS['L'])['ShoulderL']['r']
+        for i in range(int((R_LOW + R_SWEEP + 0.3 - R_SLAM) * 60) + 2):
+            u = R_SLAM + i / 60
+            f = {**_rampage_keys(u), 'ShoulderL': {'r': r}}
+            for _ in range(8 if i == 0 else 2):                  # a few steps downhill, small enough not to leap to another way
+                r = _nudge(f, 'L', r, _left_fist(min(u, R_LOW + R_SWEEP)), _rampage_keys(u)['ShoulderL']['r'])
+            _LEFT.append(np.array(r))
+    x = (t - R_SLAM) * 60
+    i = min(int(x), len(_LEFT) - 2)
+    return tuple(lerp(_LEFT[i], _LEFT[i + 1], x - i))
 
 
 def rampage(t):
-    if t < R_LOW + 0.5 * R_SWEEP:
-        f = duel_slam(min(t, R_SLAM + 0.4))
-        if t > LOW_FROM:
-            f = blend_frames(f, _plough_clear(t - R_LOW + BLOW_AT), ramp(t, LOW_FROM, R_LOW - 0.35))
-            up = bump(t, R_SLAM + 0.1, R_LOW - 0.3)              # (lifted out and round, not dragged back under the floor)
-            for side, out in (('R', -1), ('L', 1)):
-                x, y, z = f['Shoulder' + side]['r']
-                f['Shoulder' + side] = {**f['Shoulder' + side], 'r': (x - 26 * up, y, z + out * 38 * up)}
-                x, y, z = f['Fore' + side]['r']
-                f['Fore' + side] = {**f['Fore' + side], 'r': (x - 30 * up, y, z)}
-    else:
-        f = _plough_clear(t - R_LOW + BLOW_AT)
+    f = _rampage_keys(t)
+    top = HOP[0] + 0.19
+    if t > RAMPAGE_T - 0.25:                                     # into `stunned`, which the game plays next
+        f = blend_frames(f, stunned(0.0), ramp(t, RAMPAGE_T - 0.25, RAMPAGE_T))
+    if top < t < R_SLAM + 0.4:                                   # both fists into the floor
+        g = drive(f, 'R', t, top, R_SLAM, _rampage_keys(top), _rampage_keys, SLAM_FISTS['R'])
+        f = _blend_arm(f, 'R', g, 1 - ramp(t, R_SLAM + 0.1, R_SLAM + 0.4))
+    if top < t < R_SLAM:
+        x = ((t - top) / (R_SLAM - top)) ** 2
+        f['ShoulderL'] = {'r': tuple(lerp(np.array(_rampage_keys(top)['ShoulderL']['r']), np.array(_left_arm(R_SLAM)), x))}
+    elif R_SLAM <= t <= R_LOW + R_SWEEP + 0.25:                  # the left stays in it, all the way round
+        f = _blend_arm(f, 'L', {'ShoulderL': {'r': _left_arm(t)}}, 1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.25))
     lead = 0.12
-    if R_LOW - lead <= t <= R_LOW + R_SWEEP + 0.25:              # low: from its left across to its right, at the shins
-        u = ease((t - R_LOW) / R_SWEEP)
-        k = clamp01((t - (R_LOW - lead)) / lead) * (1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.25))
-        f = _blend_arm(f, 'L', aim_club(dict(f), 'L', _on_ring(lerp(SWEEP_HALF, -SWEEP_HALF, u), 1.95, 0.4 / GAME_SCALE)), k)
-    if t > HIGH_FROM:                                            # arms wide, roaring...
-        f = blend_frames(f, duel_lunge(min(t - R_HIGH + BLOW_AT, BLOW_AT - 0.06)), ramp(t, HIGH_FROM, HIGH_FROM + 0.4))
-    if t > R_HIGH - lead:                                        # ...and the haymaker and the reel as they were
-        f = blend_frames(f, _rampage_v1(t), ramp(t, R_HIGH - lead, R_HIGH + 0.18))
-        if t < R_END:
-            u = ease((t - R_HIGH) / R_SWEEP)
-            k = clamp01((t - (R_HIGH - lead)) / lead)
-            f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(lerp(-SWEEP_HALF, SWEEP_HALF, u), 2.15, 1.7 / GAME_SCALE)), k)
+    if R_LOW + R_SWEEP + 0.1 < t < R_HIGH + 0.2:                 # arms flung wide, whichever way his body is turned
+        k = ramp(t, R_LOW + R_SWEEP + 0.1, R_HIGH - 0.08) * (1 - ramp(t, R_HIGH, R_HIGH + 0.2))
+        if not _WIDE:                                            # (solved once, there: a frame at a time an arm snapped over)
+            g = _rampage_keys(R_HIGH - 0.08)
+            _WIDE.update(aim_club(dict(g), 'L', _on_ring(78, 2.1, 1.9)))
+            _WIDE['ShoulderR'] = aim_club(dict(g), 'R', _on_ring(-92, 2.1, 1.75))['ShoulderR']
+        f = _blend_arm(f, 'L', _WIDE, k)
+        f = _blend_arm(f, 'R', _WIDE, k * (1 - ramp(t, R_HIGH - lead, R_HIGH)))
+    if R_HIGH - lead <= t <= R_END + 0.25:                       # high: from its right across to its left, head height
+        k = clamp01((t - (R_HIGH - lead)) / lead) * (1 - ramp(t, R_END, R_END + 0.25))
+        b = lerp(-SWEEP_HALF, SWEEP_HALF, ease((t - R_HIGH) / R_SWEEP))
+        f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(b, 2.15, 1.7 / GAME_SCALE)), k)
     return f
 
 
@@ -1428,8 +1441,8 @@ CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, ch
          ('stance', STANCE_T, stance), ('duel_slam', BLOW_AT + SLAM_STICK + SLAM_END, duel_slam), ('duel_plough', PLOUGH_END, duel_plough),
          ('duel_lunge', LUNGE_END, duel_lunge), ('floored', FLOORED_LEN, floored), ('paw', PAW_AT + 0.1, paw)]
 def _rampage_clear(t):
-    """The slam's fists are driven into the floor, like the boss's; after that no club goes through it."""
-    return rampage(t) if t < R_LOW - 0.3 else _rampage_over(t)
+    """The slam's fists are driven into the floor, like the boss's, and the left stays there; after that no club goes through it."""
+    return rampage(t) if t < R_LOW + R_SWEEP else _rampage_over(t)
 
 
 _rampage_over = fists_clear(rampage)
@@ -1466,7 +1479,8 @@ def main():
         os.path.join(HERE, '..', '..', 'assets', 'models', 'enemies')
     os.makedirs(out, exist_ok=True)
     root = _root()
-    anims = [Anim(n, ln, fn, FPS) for n, ln, fn in CLIPS]
+    only = next((a[7:].split(',') for a in sys.argv if a.startswith('--only=')), None)       # (a quick look at a clip or two: --only=slam,walk)
+    anims = [Anim(n, ln, fn, FPS) for n, ln, fn in CLIPS if only is None or n in only]
     path = os.path.join(out, 'opalbuster.glb')
     J_ = write_glb(path, root, anims, indexed=True)
     tris = sum(len(g[0]) // 3 for nd in walk_nodes(root) if nd.mesh for g in nd.mesh.groups.values())

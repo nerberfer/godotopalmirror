@@ -132,12 +132,14 @@ func _physics_process(delta: float) -> bool:
 		_e.state_machine.transition_to("Slam")
 		_dmg0 = _p.health_component.health
 		return false
-	if _f == 108:                                        # 0.3 s into the 0.5 s wind-up
+	if _f == 108:                                        # 0.3 s into the 0.5 s wind-up, sideways out of its strip
+		Input.action_press("right")
 		Input.action_press("sprint")
 		_release = "sprint"
 		return false
 	if _f == 110:
 		Input.action_release(_release)
+		Input.action_release("right")
 		return false
 	if _f == 130:
 		_check("dodge (dash vs Slam)", _dmg0 - _p.health_component.health < 0.5 and _m._counter_t >= 0.0,

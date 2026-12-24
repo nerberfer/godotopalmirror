@@ -271,7 +271,7 @@ func _ready() -> void:
 		enemy.set("model", self)
 	sprite = enemy.get_node_or_null("Sprite") as Node3D
 	_model = scene.instantiate() as Node3D
-	Outline.apply(_model, outline_add)
+	Outline.apply(_model, outline_add, Outline.NEAR_ENEMY)
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		Outline.outline_only(mi as MeshInstance3D)      # a shard block's outline, as one block (sand_sentry)
 	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
