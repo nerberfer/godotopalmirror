@@ -106,7 +106,7 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 	rng.seed = hash([g.rng.seed, "props"])
 	for i in g.spaces.size():
 		var s: Dictionary = g.spaces[i]
-		if s.get("poly", PackedVector2Array()).size() < 3:
+		if s.get("poly", PackedVector2Array()).size() < 3 or String(s.kind) == "dune_bowl":     # (nothing lies still on the bowl's sliding sand)
 			continue
 		var lvl := _room_ruin(i)
 		var tier := _tier(lvl)
@@ -296,7 +296,7 @@ func _place_pot_groups(space: PhysicsDirectSpaceState3D) -> void:
 	var sites: Array = []                       # [weight, "room" / "hall", index]
 	for i in g.spaces.size():
 		var poly: PackedVector2Array = g.spaces[i].get("poly", PackedVector2Array())
-		if poly.size() >= 3:
+		if poly.size() >= 3 and String(g.spaces[i].kind) != "dune_bowl":
 			sites.append([absf(_area(poly)), "room", i])
 	for li in g.links.size():
 		var hl := _hall_len(li)
@@ -692,6 +692,8 @@ func _place_ferns(space: PhysicsDirectSpaceState3D) -> void:
 		var want := absf(_area(s.poly)) * FERN_PER_M2 * v * v * (FERN_GROTTO if green else 1.0) * (FERN_CAVERN if String(s.kind) == "cavern" else 1.0)
 		var patches := int(want) + (1 if rng.randf() < want - int(want) else 0)
 		room_ferns[i] = 0
+		if String(s.kind) == "dune_bowl":
+			continue
 		for _p in patches:
 			for _t in 6:
 				var seed_at := _fern_seed(i, s, stone_by.get(i, []), caved_by.get(i, []))
