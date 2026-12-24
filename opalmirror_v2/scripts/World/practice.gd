@@ -11,6 +11,7 @@ const WARM := Color(1.0, 0.72, 0.42)
 const ICE := Color(0.55, 0.85, 1.0)
 const LOOK := 1.5                # s before they notice you
 const APART := 2.6               # m between enemies that start side by side
+const LASTING := 1.0e6
 const MANY := 5                  # at most this many of an ordinary enemy at once
 
 const DUMMY := "dummy"           # to hit, always there to pick
@@ -22,6 +23,7 @@ var board: HubStation
 var time := -1.0                 # s this fight has lasted, below 0 while there is none
 var won := false
 var _hurt := false
+var challenge: Challenge         # the one you are taking, else null
 
 
 ## Everything there is to fight: [environment, its enemies, its bosses], in the order of a run.
@@ -93,7 +95,7 @@ func furnish(builder: RuinBuilder) -> void:
 	board.ahead = 0.9
 	add_child(board)
 	board.position = RuinArena.BOARD
-	board.used.connect(hud.show_practice)
+	board.used.connect(func(): hud.show_practice())
 	board.add_child(_tablet(builder))
 	_lamp(RuinArena.BOARD + Vector3(0, 3.0, 1.8), WARM, 1.8, 6.0)
 	_way_out(RuinArena.MIRROR, "Return to the hub", Game.go_hub)
@@ -144,31 +146,58 @@ func _tablet(builder: RuinBuilder) -> Node3D:
 func begin() -> void:
 	var foe := String(Game.practice.foe)
 	time = 0.0
+	var p := get_tree().get_first_node_in_group("Player") as Player
+	p.damaged.connect(func(_a = null): _hurt = true)
+	var id := String(Game.practice.get("challenge", ""))
+	if id != "":
+		challenge = Challenge.new()
+		hud.add_child(challenge)                       # (this node is drawn at the world's size)
+		challenge.start(id, p)
+		challenge.over.connect(_challenge_over)
+		_stand(challenge.def.foes)
+		hud.show_message(challenge.def.name)
+		return
 	hud.show_message(name_of(foe) + ("" if Game.practice.many < 2 else "  x%d" % Game.practice.many) + ("\n" + RunBuild.text() if Game.practice.typical else ""))
 	if Game.island:
 		dungeon.sandbox_boss_pit(foe)
 		foes = [dungeon._boss_enemy]
 	else:
-		var many: int = Game.practice.many
-		for i in many:
-			var e: Enemy = scene_of(foe).instantiate()
-			dungeon.entities.add_child(e)
-			var row := i / 3                           # (three abreast, the others behind them)
-			var wide := mini(many - row * 3, 3)
-			var at := RuinArena.FOES + Vector3((i % 3 - (wide - 1) * 0.5) * APART, 0, -row * APART)
-			e.global_position = Vector3.ZERO + Vector3(0, 0.05, 0) if foe in dungeon.CENTERED_BOSSES else at
-			if foe == DUMMY:
-				e.make_dummy()
-			dungeon.register_enemy(e, false)
-			(e.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = LOOK
-			e.chase_distance = 40.0                    # (it is here to fight you, wherever you stand)
-			foes.append(e)
-	var p := get_tree().get_first_node_in_group("Player") as Player
-	p.damaged.connect(func(_a = null): _hurt = true)
+		var all: Array = []
+		all.resize(Game.practice.many)
+		all.fill(foe)
+		_stand(all)
+
+
+func _stand(all: Array) -> void:
+	var many := all.size()
+	for i in many:
+		var foe: String = all[i]
+		var e: Enemy = scene_of(foe).instantiate()
+		dungeon.entities.add_child(e)
+		var row := i / 3                           # (three abreast, the others behind them)
+		var wide := mini(many - row * 3, 3)
+		var at := RuinArena.FOES + Vector3((i % 3 - (wide - 1) * 0.5) * APART, 0, -row * APART)
+		e.global_position = Vector3.ZERO + Vector3(0, 0.05, 0) if foe in dungeon.CENTERED_BOSSES else at
+		if foe == DUMMY:
+			e.make_dummy()
+		dungeon.register_enemy(e, false)
+		(e.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = LOOK
+		e.chase_distance = 40.0                    # (it is here to fight you, wherever you stand)
+		foes.append(e)
+		if challenge:
+			if challenge.def.get("lesson", false) and foe != DUMMY:
+				e.health_component.set_max(LASTING, LASTING)      # (you learn on it for as long as you like)
+			e.killed.connect(func(_e = null): challenge.fell())
+
+
+## To the menu, with the next one picked, unless you are in one already.
+func _challenge_over() -> void:
+	if is_inside_tree() and not hud._menu_open:
+		hud.show_practice(Challenge.next(challenge.def.id))
 
 
 func _process(delta: float) -> void:
-	if time < 0.0 or won or Game.practice.foe == DUMMY:
+	if time < 0.0 or won or Game.practice.foe == DUMMY or challenge:
 		return
 	time += delta
 	if foes.any(func(e): return is_instance_valid(e) and not e.is_dead) or get_tree().get_nodes_in_group("Enemy").any(func(e): return e is Enemy and not e.is_dead):

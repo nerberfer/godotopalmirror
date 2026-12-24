@@ -57,6 +57,11 @@ class_name MeleeCombo
 
 ## A timed dodge got you out of an attack (try_dodge).
 signal dodged(kind: String)
+## For the practice challenges (Challenge). A strike hit something: timed, move ("dash", "jump", "slide", "grapple"... or ""), finisher,
+## grade, counter ("" or what earned it), encores, circle (this one opened a Full Circle), combo (which one it belongs to).
+signal landed(hit: Dictionary)
+signal missed                    # a click off the beat, or a combo's strike that hit nothing
+signal cast(combo: int)          # a spell, and the combo it was woven into (0 = none)
 
 const SHAPES := WeaponMovesets.SHAPES
 const IDLE_POSE := [Vector2.ZERO, 0.0, 1.0, 1.0]
@@ -209,6 +214,7 @@ func _whiff() -> void:
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
+		missed.emit()
 var _step_grade := 1
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
@@ -250,6 +256,7 @@ var _tick_streak := 0            # streak at the last tick: a lower one means th
 var _tick_serial := -1           # _string_serial at the last tick: a new one means a new string
 var _encores := 0                # Encore loops in this string
 var _step_encore := false        # this step opened an Encore loop
+var _step_circle := false        # ...a Full Circle one
 var _step_counter := false       # this step is a counter
 var _needle_done := false        # Needlepoint refunded this step already
 const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
@@ -425,6 +432,7 @@ func press() -> void:
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss", -beat_in())   # how early (-) or late (+)
 				Sfx.play("combo_miss")
+				missed.emit()
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
 				_buffered = true
@@ -516,6 +524,7 @@ func spell_cast(kind: String) -> Dictionary:
 		mult = streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
 	if _spell_next > 0 or streak > 0:
 		mult *= 1.0 + _aff("c_weave") / 100.0         # the Weave affix: spells during a weapon string
+	cast.emit(_string_serial if _spell_next > 0 else 0)
 	return {"string": _string_serial if _spell_next > 0 or _spell_opened_string else 0, "mult": mult}
 
 
@@ -1323,6 +1332,7 @@ func _start_step() -> void:
 	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
 	step_i = step_i % _chain().size()
 	_step_encore = looped
+	_step_circle = false
 	_ticked = false
 	if looped:
 		# Full Circle (Drayton, Dec 2026; was "Double Encore"): the pass that just looped used all
@@ -1330,6 +1340,7 @@ func _start_step() -> void:
 		# goes up by two
 		# (three different ones: Unbroken Line's perfect block can stand in for one of them)
 		var double := _pass_moves.size() >= 3
+		_step_circle = double
 		_pass_moves.clear()
 		_encores += (3 if Game.perk("full_voice") else 2) if double else 1
 		player.skill_fx.on_encore(self)
@@ -2186,6 +2197,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if _step.get("pogo", false) and not player.is_on_floor():
 		player.combo_pogo()
 	player.on_melee_landed()
+	if new_step:
+		landed.emit({"timed": _perfect and not _sloppy, "move": "jump" if _ctx in ["air", "down"] else _ctx, "finisher": _finisher, "grade": _step_grade,
+				"counter": _step_counter_kind, "encores": _encores, "circle": _step_circle, "combo": _string_serial})
 	return true
 
 

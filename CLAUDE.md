@@ -56,7 +56,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
 - `hub.md`: The hub between runs: the round hall, its stations, the timed movement course.
-- `practice.md`: Combat practice: the arena behind the hub's dummy, its fight menu, planned challenges.
+- `practice.md`: Combat practice: the arena behind the hub's dummy, its fight menu, the challenges.
 - `progression.md`: Not built: what carries over between runs. The old unlock plan is shelved; class wins unlocking modifiers is the new direction.
 
 ## Skills (`.claude/skills/`)

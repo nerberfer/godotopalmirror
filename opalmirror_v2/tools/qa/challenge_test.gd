@@ -1,0 +1,182 @@
+extends SceneTree
+## The practice challenges (scripts/World/challenge.gd), each taken by a bot that swings on the beat and moves on it.
+##   goal and gold:  every one can be passed and won in gold, and the save keeps the best medal
+##   plain pass:     a miss, a hit taken or too long loses gold, not the medal
+##   after:          the menu opens on the next one; trying again is the same one; ordinary fights still work
+## The dodge and block ones are told of their counters rather than fought (counter_test covers those); the crowd and the exam
+## have their enemies felled for them.
+## Usage: godot --headless --fixed-fps 60 --path . -s tools/qa/challenge_test.gd      CHALLENGE_WEAPON=maul: with that one
+##        CHALLENGE_PART=1, 2 or 3: only the first or second half of the bot's, or the rest
+const SaveSlots := preload("res://scripts/Important/save_slots.gd")
+var DIR := "user://saves_challenge_test_%d" % OS.get_process_id()
+var _g
+var _fail := false
+var _started := false
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	print("CHALLENGE %s %s %s" % ["PASS" if ok else "FAIL", name, info])
+	_fail = _fail or not ok
+
+
+func _process(_d: float) -> bool:
+	_g = root.get_node_or_null("Game")
+	if _g != null and not _started:
+		_started = true
+		_run()
+	return false
+
+
+func _ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _place():
+	return get_first_node_in_group("Practice")
+
+
+func _hit(over: Dictionary) -> Dictionary:
+	var h := {"timed": true, "move": "", "finisher": false, "grade": 1, "counter": "", "encores": 0, "circle": false, "combo": 1}
+	h.merge(over, true)
+	return h
+
+
+## Plays challenge `id` for at most `most` s of game time. `moves`: what it does on a finisher (one after the other), or on every
+## beat (`each`). Returns the challenge.
+func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, miss_at := -1):
+	_g.practice_challenge(id, "", OS.get_environment("CHALLENGE_WEAPON"))
+	await _ticks(12)
+	var ch = _place().challenge
+	var p = get_first_node_in_group("Player")
+	var m = p.melee
+	var foe = _place().foes[0]
+	var head := p.get_node("Head") as Node3D
+	head.rotation.y = 0.0                              # facing the dummy
+	p.camera.rotation.x = 0.0
+	var stand: float = float(_g.stats.reach) * (0.95 if _g.equipped.head.type == "spear" else 0.72) + 0.55      # (in its sweet range)
+	var click := -1
+	var last := -1
+	var k := 0
+	var swings := 0
+	for t in int(most * 60.0):
+		await physics_frame
+		if not is_instance_valid(ch) or ch.done:
+			break
+		p.global_position = Vector3(foe.global_position.x, p.global_position.y, foe.global_position.z + stand)
+		p.velocity = Vector3(0, p.velocity.y, 0)
+		p.stamina = 3.0
+		p.spell_charges = 3
+		if click > 0:
+			click -= 1
+			if click == 0:
+				m.press()
+			continue
+		if m.phase == "" and not m.armed:
+			if id == "cast" and m._spell_time > 0.0:
+				continue
+			m.press()
+			last = -1
+			continue
+		var now: int = m._string_serial * 1000 + m._encores * 20 + m.step_i
+		if m.phase in ["active", "follow", "hold"] and m._contact_known and m.beat_in() <= off and now != last:
+			last = now
+			swings += 1
+			if swings == miss_at:
+				m.missed.emit()
+			var end: bool = m._is_last()
+			if id == "cast":
+				load("res://scripts/Player/spells.gd").cast(p, "arcane", 1.0)
+				click = 6
+			elif moves.size() > 0 and (each or end):
+				m.movement(moves[k % moves.size()])
+				k += 1
+				click = 6
+			elif not end:
+				m.press()
+	return ch
+
+
+func _run() -> void:
+	await _ticks(3)
+	SaveSlots.dir = DIR
+	_g.open_slot(1)
+	_g.player_class = "guardian"
+	_g.go_hub()
+	await _ticks(20)
+	_g.go_practice()
+	await _ticks(12)
+	var hud = get_first_node_in_group("HUD")
+	var s = hud._practice_screen
+	hud.show_practice()
+	s.turn_to(1)
+	_check("the menu lists them all, the first picked", s.lessons.size() == 12 and s.lesson == "beat" and s.fight_btn.text == "Start")
+	s.take("hook")
+	_check("a class's own is taken as that class", s.cls == "grappler" and s.head == load("res://scripts/Items/item_db.gd").CLASSES.grappler.kit.head and s.cls_btn.disabled)
+	s.turn_to(0)
+	_check("back to the fights", s.lesson == "" and s.foe == "dummy" and s.fight_btn.text == "Fight" and not s.cls_btn.disabled)
+	s.close()
+
+	# [challenge, what it does on a finisher, on every beat]
+	var part := OS.get_environment("CHALLENGE_PART")
+	var bot := [["beat", [], false], ["finish", [], false], ["encore", ["dash"], false], ["range", ["jump"], false], ["moves", ["dash", "jump", "slide"], true],
+			["circle", ["dash", "jump", "slide"], true], ["hook", ["grapple"], true], ["cast", [], false]]
+	for c: Array in bot if part == "" else bot.slice(0, 4) if part == "1" else bot.slice(4) if part == "2" else []:
+		var ch = await _play(c[0], c[1], c[2])
+		_check("%s: gold" % c[0], is_instance_valid(ch) and ch.done and ch.medal == 2 and _g.progress.challenges.get(c[0]) == 2,
+				"%d of %d in %.0f s, %s" % [ch.count, ch.def.n, ch.time, _g.equipped.head.type])
+		if c[0] == "beat":
+			await _ticks(200)
+			hud = get_first_node_in_group("HUD")
+			_check("then the menu, on the next one", hud._practice_screen.visible and hud._practice_screen.lesson == "finish" and paused)
+			paused = false
+	if part in ["", "3"]:
+		await _rest(part == "")
+	_g.go_hub()
+	await _ticks(12)
+	_g.close_slot()
+	for f in DirAccess.get_files_at(DIR + "/save_1"):
+		DirAccess.remove_absolute(DIR + "/save_1/" + f)
+	DirAccess.remove_absolute(DIR + "/save_1")
+	DirAccess.remove_absolute(DIR)
+	print("CHALLENGE ", "FAILED" if _fail else "OK")
+	quit(1 if _fail else 0)
+
+
+func _rest(all: bool) -> void:
+	_g.progress.get_or_add("challenges", {}).erase("beat")
+	var ch = await _play("beat", [], false, 0.0, 60.0, 3)
+	_check("a miss loses gold, not the medal", ch.lost and ch.medal == 1 and ch.done and _g.progress.challenges.beat == 1)
+	_g.restart_run()
+	await _ticks(12)
+	_check("trying again is the same one", _place().challenge != null and _place().challenge.def.id == "beat" and _place().challenge.count == 0)
+	for id: String in ["dodge", "block"]:
+		_g.practice_challenge(id)
+		await _ticks(12)
+		ch = _place().challenge
+		var p = get_first_node_in_group("Player")
+		for i in 3:
+			ch._player.melee.landed.emit(_hit({"counter": "slide" if id == "dodge" else "block"}))
+			if id == "dodge" and i == 0:
+				p.health_component.damage(Attack.new(20.0, null, 0.0))
+				await _ticks(1)
+		_check("%s: %s" % [id, "a hit loses gold, and is healed" if id == "dodge" else "gold unhurt"], ch.done and ch.medal == (1 if id == "dodge" else 2)
+				and p.health_component.health == p.health_component.MaxHealth and _place().foes[0].health_component.health > 1.0e5, "medal %d" % ch.medal)
+	for id: String in ["crowd", "exam"]:
+		_g.practice_challenge(id)
+		await _ticks(12)
+		ch = _place().challenge
+		var four: Array = _place().foes.duplicate()
+		_g.god = true
+		for i in 60:
+			for e in four:
+				if is_instance_valid(e) and not e.is_dead:
+					e.health_component.damage(Attack.new(1.0e9, null, 0.0))
+			await _ticks(3)
+			if ch.done:
+				break
+		_check("%s: four there, felled, gold" % id, four.size() == 4 and ch.done and ch.medal == 2, "count %d" % ch.count)
+	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == (12 if all else 5) and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
+	_g.practice_fight("dummy")
+	await _ticks(12)
+	_check("an ordinary fight has none", _place().challenge == null and _place().foes.size() == 1)

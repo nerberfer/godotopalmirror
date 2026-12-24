@@ -371,11 +371,11 @@ func set_course(secs: float, best: float) -> void:
 
 
 ## The practice arena's tablet; from the pause and end screens it opens on top of them.
-func show_practice() -> void:
+func show_practice(challenge: String = "") -> void:
 	_menu_open = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	_practice_screen.open()
+	_practice_screen.open(challenge)
 
 
 ## The hub's mirror.
@@ -1149,7 +1149,7 @@ func _build_menus() -> void:
 	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
 	if not Game.practice.is_empty():
-		_death_panel.list.add("Choose Another Fight", show_practice)
+		_death_panel.list.add("Choose Another Fight", show_practice.bind(""))
 	_death_panel.list.add("Quit", func(): get_tree().quit())
 
 	_pause_panel = PauseScreen.new()
@@ -1159,8 +1159,8 @@ func _build_menus() -> void:
 	_pause_panel.list.add("Resume", _close_pause)
 	if not Game.practice.is_empty():
 		if Game.practice.foe != "":
-			_pause_panel.list.add("Restart Fight", Game.restart_run)
-		_pause_panel.list.add("Choose a Fight", show_practice)
+			_pause_panel.list.add("Restart Challenge" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
+		_pause_panel.list.add("Choose a Fight", show_practice.bind(""))
 		if Game.island:
 			_pause_panel.list.add("Return to the Arena", Game.practice_leave)
 	elif not Game.hub:

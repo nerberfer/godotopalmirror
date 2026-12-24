@@ -384,7 +384,7 @@ func wake_dummy() -> void:
 	way.used.connect(Game.go_practice)
 	way.tag.show_within = 24.0
 	way.tag.full_size_at = 7.0
-	_lamp(self, RuinHub.dummy() * 0.72 + Vector3.UP * 3.4, WARM, 2.6, 8.0)
+	_lamp(self, RuinHub.dummy() * 0.82 + Vector3.UP * 3.4, WARM, 2.6, 8.0)
 
 
 ## The lines the clock runs between, a cold one and a gold one, and the name by the way in.

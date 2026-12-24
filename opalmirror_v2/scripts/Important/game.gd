@@ -1192,6 +1192,22 @@ func practice_fight(foe: String, many: int = 1, typical: bool = false, cls: Stri
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
+## A lesson or test there (Challenge), in starting gear: as its own class if it has one.
+func practice_challenge(id: String, cls: String = "", head: String = "") -> void:
+	var c := Challenge.of(id)
+	practice_fight(c.foes[0], 1, false, c.get("cls", cls), head)
+	practice.challenge = id
+	get_meta("practice_last").challenge = id
+
+
+## The best medal this save has earned for it.
+func challenge_done(id: String, medal: int) -> void:
+	var all: Dictionary = progress.get_or_add("challenges", {})
+	if medal > int(all.get(id, 0)):
+		all[id] = medal
+		_save_progress()
+
+
 ## Back in the arena with nobody to fight.
 func practice_leave() -> void:
 	practice_fight("")
@@ -1253,6 +1269,9 @@ func replay_floor() -> void:
 	get_tree().reload_current_scene()
 
 func restart_run() -> void:
+	if practice.get("challenge", "") != "":
+		practice_challenge(practice.challenge)
+		return
 	if not practice.is_empty():
 		practice_fight(practice.foe, practice.many, practice.typical)
 		return

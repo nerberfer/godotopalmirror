@@ -79,7 +79,7 @@ static func cracked() -> Vector3:                        # the sandbox mirror
 
 
 static func dummy() -> Vector3:                          # the way to the practice arena
-	return round_at(119.0, 9.0)
+	return round_at(119.0, 12.2)
 
 
 static func book() -> Vector3:
