@@ -65,6 +65,8 @@ const GROWTH_FADE := 0.4         # overgrowth kept per room further from a hub (
 const GROWTH_JITTER := 0.12
 const FERN_PER_M2 := 0.09        # fern patches per square metre at full overgrowth
 const FERN_CAVERN := 1.5         # (caverns: damp rock, more of them)
+const FERN_GROTTO := 1.6         # (the Grotto: more of them, and no room without: at least FERN_LEAST overgrown)
+const FERN_LEAST := 0.6
 const FERN_SPECIES := {          # species -> its pieces, smallest first
 	"broad": ["fern_broad_sprig", "fern_broad_clump", "fern_broad_large"],
 	"sword": ["fern_sword_sprig", "fern_sword_clump"],
@@ -685,8 +687,9 @@ func _place_ferns(space: PhysicsDirectSpaceState3D) -> void:
 				stone_by.get_or_add(i, []).append(Vector2(o.x, o.z))
 	for i in growth:
 		var s: Dictionary = g.spaces[i]
-		var v: float = growth[i]
-		var want := absf(_area(s.poly)) * FERN_PER_M2 * v * v * (FERN_CAVERN if String(s.kind) == "cavern" else 1.0)
+		var green := g.biome == "grotto"
+		var v: float = maxf(growth[i], FERN_LEAST) if green else growth[i]
+		var want := absf(_area(s.poly)) * FERN_PER_M2 * v * v * (FERN_GROTTO if green else 1.0) * (FERN_CAVERN if String(s.kind) == "cavern" else 1.0)
 		var patches := int(want) + (1 if rng.randf() < want - int(want) else 0)
 		room_ferns[i] = 0
 		for _p in patches:

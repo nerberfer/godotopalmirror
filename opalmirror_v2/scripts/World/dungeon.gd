@@ -2170,6 +2170,8 @@ func _ready_ruin() -> void:
 		ruin_props.place(b, ruin, get_world_3d().direct_space_state)
 		ruin_props.verify(get_world_3d().direct_space_state)
 		ruin_props.build()
+	if String(theme.get("id", "")) == "grotto":
+		RuinGrowth.hang(b, ruin, get_world_3d().direct_space_state)
 	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell

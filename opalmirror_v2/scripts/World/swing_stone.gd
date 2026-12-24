@@ -64,8 +64,7 @@ func hang(b: RuinBuilder, top: Vector3, yaw: float, lag: float, vine := false) -
 			st.add_vertex(faces[k + j])
 	var rock := MeshInstance3D.new()
 	rock.mesh = st.commit()
-	rock.material_override = b._mat("block", "Bricks095").duplicate()
-	(rock.material_override as StandardMaterial3D).uv1_world_triplanar = false
+	rock.material_override = RuinBuilder.carried(b._mat("block", "Bricks095"))
 	rock.position.y = -length
 	_arm.add_child(rock)
 	for turn: float in [0.0, PI * 0.5]:                # iron bands (a vine wraps it the same way)
