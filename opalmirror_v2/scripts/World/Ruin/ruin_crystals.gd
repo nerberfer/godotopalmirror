@@ -2,7 +2,7 @@ extends RefCounted
 class_name RuinCrystals
 ## Crystal clusters in the Amethyst Caverns (Drayton, Dec 24 2026: "Split-open geode"): big ones out of the walls over head
 ## height, small ones at the foot of them. Only to look at: no collision, so the low ones stay small and tight to the wall.
-## They shine by their own colour and carry no lights (a room's walls are one mesh, which takes 8 lights at most: its torches).
+## They shine by their own colour and carry no lights (a room's walls are one mesh, which takes 8 lights at most in the Compatibility renderer; the game runs in Forward+, which has no such limit).
 
 const HIGH_PER_M := 0.24         # clusters along each metre of wall: over head height
 const LOW_PER_M := 0.32          # and at its foot

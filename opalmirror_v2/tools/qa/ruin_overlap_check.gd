@@ -28,6 +28,7 @@ func _init() -> void:
 		b.theme = LevelTheme.THEMES[0]
 		PropMesh.set_theme(b.theme)
 		b.ruin_base = ruin
+		b.heights = OS.get_environment("QA_LOOK") == "new"
 		b.build()
 		var deb := {}
 		for d in b.debris_log:

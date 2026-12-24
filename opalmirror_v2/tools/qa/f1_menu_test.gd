@@ -7,6 +7,7 @@ var _phase := 0
 var _wait := 0
 var _game = null
 var _fails := 0
+var _seed := 0
 
 
 func _check(ok: bool, what: String) -> void:
@@ -80,6 +81,7 @@ func _process(_d: float) -> bool:
 		3:
 			_check(not _game.sandbox_ruin and _button(m._pages["World"], "Mix") != null, "the old test hub shows its choices")
 			_game.sandbox_ruin = true
+			_game.settings.new_look = false
 			_game.dev_start = true
 			_game.start_run_as("guardian")
 			_next()
@@ -93,6 +95,16 @@ func _process(_d: float) -> bool:
 			_check(_game.floor_hurt, "the opal chest can be lost")
 			m._opal.button_pressed = true
 			_check(not _game.floor_hurt, "and restored")
+			_check(not get_first_node_in_group("Dungeon").ruin_builder.heights, "the old look")
+			_seed = _game.floor_seed
+			_button(m._pages["Player"], "New").toggled.emit(true)
+			_next()
+		6:
+			_check(get_first_node_in_group("Dungeon").ruin_builder.heights and _game.floor_seed == _seed and not _game.sandbox, "Look: New rebuilds the same floor of the run in the new look")
+			_button(m._pages["Player"], "Old").toggled.emit(true)
+			_next()
+		7:
+			_check(not get_first_node_in_group("Dungeon").ruin_builder.heights and _game.floor_seed == _seed, "and Old puts it back")
 			print("PASS" if _fails == 0 else "%d FAILED" % _fails)
 			quit(1 if _fails else 0)
 			return true

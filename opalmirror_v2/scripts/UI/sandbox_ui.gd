@@ -646,6 +646,7 @@ func _build_player() -> void:
 		Game.recalc()
 		_say("A new skill tree, %d points to spend. %s opens it." % [Game.skill_points, Game.key_name("skills")])))
 
+	_build_look(r)
 	var purse := _row(r, "Rewards")
 	purse.add_child(_button("+100 coins", _coins))
 	if not Game.sandbox:                             # (the sandbox has no floor chest to earn)
@@ -668,6 +669,25 @@ func _build_player() -> void:
 				c.set_pressed_no_signal(c == b))
 		music.add_child(b)
 		chips.append(b)
+
+
+## The Sandstone and Grotto floors' old look or the new one (RuinLook). Picking one rebuilds this floor.
+func _build_look(page: VBoxContainer) -> void:
+	var row := _row(page, "Look")
+	for opt in [["Old", false], ["New", true]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(bool(Game.settings.new_look) == opt[1])
+		b.toggled.connect(func(_on: bool): _pick_look(opt[1]))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s look[/b]\nSandstone and Grotto floors. Rebuilds this floor." % opt[0]))
+		row.add_child(b)
+
+func _pick_look(on: bool) -> void:
+	Game.set_setting("new_look", on)
+	if Game.hub or Game.island:                    # (neither has the look: it shows on the next floor)
+		_say("%s look: it shows on the next Sandstone or Grotto floor." % ("New" if on else "Old"))
+		return
+	Game.replay_seed = Game.floor_seed             # the same floor again, in the other look
+	_reload()
 
 
 func _refresh_player() -> void:

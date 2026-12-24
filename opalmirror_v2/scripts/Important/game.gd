@@ -107,6 +107,7 @@ const SETTINGS_DEFAULTS := {
 	"ambience_volume": 0.7,    # ambience loops 0..1
 	"pad_sensitivity": 0.5,    # controller look speed, slider 0..1 (Gamepad.look_rate)
 	"rumble": true,            # controller vibration
+	"new_look": false,         # Sandstone and Grotto floors in Noah's look (RuinLook; F1: Look)
 }
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
 signal settings_changed

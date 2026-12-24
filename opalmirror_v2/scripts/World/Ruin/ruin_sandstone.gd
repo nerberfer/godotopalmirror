@@ -181,6 +181,7 @@ static func _platform(b: RuinBuilder, top: Vector3, turn: float, roof: float, st
 	var p := HangingPlatform.new()
 	p.still = still
 	p.hang = roof - top.y
+	b.hung.append(top)
 	p.transform = Transform3D(Basis(Vector3.UP, turn), top)
 	p.add_child(_part(b, "hang_slab", RuinBuilder.carried(b._mat("kit", "MONOLITH"))))   # (it swings: its stone moves with it)
 	var frame := _part(b, "hang_frame", b._iron_kit_mat())
@@ -253,7 +254,7 @@ static func hang_shared(b: RuinBuilder, s: Dictionary) -> void:
 		return
 	var ac := _dir(s, 0.0).cross(Vector3.UP)
 	for p: Vector3 in spots:
-		_platform(b, p, _hang_rng(b).randf() * TAU + p.x, c.y + spring + _barrel_y(float(s.width), (p - c).dot(ac)))
+		_platform(b, p, _hang_rng(b).randf() * TAU + p.x, c.y + spring + _hall_y(b, float(s.width), (p - c).dot(ac)))
 		b.nospawn.append([_xz(p), 2.2])
 		if s.kind == "great":
 			b._claim(p, 1.6)
@@ -267,7 +268,7 @@ static func hang_shared(b: RuinBuilder, s: Dictionary) -> void:
 		var v := -signf((spots[1] - c).dot(ac)) * 2.0
 		var fire: Vector3 = c + ax * ((spots[0] + spots[1]) * 0.5 - c).dot(ax) + ac * v
 		if not _under_hole(b, s, fire):
-			var apex := spring + _barrel_y(float(s.width), v)
+			var apex := spring + _hall_y(b, float(s.width), v)
 			b.braziers.append([fire + Vector3.UP * apex, apex - 8.0, b._group, true])
 	else:
 		var way := []
@@ -320,10 +321,16 @@ static func hang_gate(b: RuinBuilder, s: Dictionary, at: Vector3) -> bool:
 
 ## Has the vault over `p` come down, so there's nothing to hang from? (Its ribs still stand.)
 static func _under_hole(b: RuinBuilder, s: Dictionary, p: Vector3) -> bool:
+	if b.heights:
+		return RuinHeights.under_hole(b, p)
 	var L: float = s.length
 	var bay := L / ceilf(L / 4.2)
 	var u := (p - Vector3(s.center)).dot(_dir(s, 0.0)) + L * 0.5
 	return b._hang_broken_for(s.center).has(int(u / bay)) and absf(u - roundf(u / bay) * bay) > 0.3
+
+
+static func _hall_y(b: RuinBuilder, W: float, v: float) -> float:
+	return RuinHeights.hall_y(W, v) if b.heights else _barrel_y(W, v)
 
 
 ## How far a barrel vault W wide rises over its springing, `v` from its middle.
@@ -874,17 +881,21 @@ static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise
 	var poly: PackedVector2Array = s.poly
 	var prev := poly
 	var prev_y := c.y + up + spring
+	var rings := [Array(poly).map(func(v: Vector2) -> Vector3: return _v(v, prev_y))]
 	for ri in range(1, 9):
 		var t := ri / 8.0
 		var ring := PackedVector2Array()
 		for v in poly:
 			ring.append(_xz(c) + (v - _xz(c)) * (1.0 - t))
 		var y := c.y + up + spring + rise * sin(t * PI * 0.5)
-		for k in poly.size():
+		rings.append(Array(ring).map(func(v: Vector2) -> Vector3: return _v(v, y)))
+		for k in poly.size() if not b.heights else 0:
 			var j := (k + 1) % poly.size()
 			RuinBuilder.quad(b._s("ceil"), _v(prev[k], prev_y), _v(prev[j], prev_y), _v(ring[j], y), _v(ring[k], y))
 		prev = ring
 		prev_y = y
+	if b.heights:
+		b._later.append(RuinHeights.dome.bind(b, s, rings))
 	for o: Vector3 in fires:
 		var y := c.y + _vault_y(s, o, up, spring, rise)
 		b.braziers.append([Vector3(c.x, y, c.z) + o, y - c.y - hang, b._group, true])

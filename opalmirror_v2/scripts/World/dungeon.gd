@@ -2143,6 +2143,7 @@ func _ready_ruin() -> void:
 	b.roof = roof
 	b.props = entities
 	b.theme = theme
+	b.heights = bool(Game.settings.new_look) and String(theme.get("id", "")) in RuinLook.BIOMES
 	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
 	b.build()
 	_pit_sealed = _boss != ""
@@ -2170,7 +2171,7 @@ func _ready_ruin() -> void:
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
 	b.place_rubble(get_world_3d().direct_space_state)
-	if not Game.get_meta("fog_off", false):       # ground fog in every room (torchlit, pushed aside by movers)
+	if not b.heights and not Game.get_meta("fog_off", false):       # ground fog in every room (torchlit, pushed aside by movers)
 		var fog := RuinFog.new()
 		add_child(fog)
 		fog.setup(b, ruin, player)
@@ -2186,6 +2187,8 @@ func _ready_ruin() -> void:
 		RuinGrowth.hang(b, ruin, get_world_3d().direct_space_state)
 	elif String(theme.get("id", "")) == "amethyst":
 		RuinCrystals.grow(b, ruin, get_world_3d().direct_space_state)
+	if b.heights:
+		RuinLook.dress(self, b, ruin, we)
 	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell

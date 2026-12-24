@@ -688,7 +688,7 @@ func _place_ferns(space: PhysicsDirectSpaceState3D) -> void:
 	for i in growth:
 		var s: Dictionary = g.spaces[i]
 		var green := g.biome == "grotto"
-		var v: float = maxf(growth[i], FERN_LEAST) if green else growth[i]
+		var v: float = maxf(growth[i], FERN_LEAST) if green else growth[i] * (0.3 if b.heights else 1.0)
 		var want := absf(_area(s.poly)) * FERN_PER_M2 * v * v * (FERN_GROTTO if green else 1.0) * (FERN_CAVERN if String(s.kind) == "cavern" else 1.0)
 		var patches := int(want) + (1 if rng.randf() < want - int(want) else 0)
 		room_ferns[i] = 0
