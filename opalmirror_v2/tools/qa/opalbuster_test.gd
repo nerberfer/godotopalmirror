@@ -155,7 +155,7 @@ func _main() -> void:
 	_r = sm.get_node("Rampage")
 	_c = sm.get_node("Charge")
 	_check("setup", _r.committed and is_equal_approx(_r.windup, 1.2) and _c.committed and _c.breaker
-			and is_equal_approx(_c.windup, 2.0) and is_equal_approx(_e.poise, 4.0) and _e.model != null,
+			and is_equal_approx(_c.windup, 1.75) and is_equal_approx(_e.poise, 4.0) and _e.model != null,
 			"rampage %.1f charge %.1f breaker %s poise %.1f" % [_r.windup, _c.windup, _c.breaker, _e.poise])
 	_rampage()
 	_e.state_machine.transition_to("EnemyChase")

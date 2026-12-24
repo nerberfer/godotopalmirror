@@ -93,6 +93,8 @@ const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat p
 const SURGE := {"dash": 2.0, "slide": 2.0}   # m a dash / slide special surges where you look (not air)
                                  # (spacing test: was 3.5 / 3.0; every surge now stops at your sweet range)
                                  # (step "surge" overrides; the old "lunge" nudge is skipped for them)
+const PACE_SETTLE := 0.06         # s into a movement strike's wind-up that its landing is still held to the beat
+const SURGE_SOON := 0.03         # s: a surge that would wait less than this just goes
 const ARM_TIME := 0.9            # s: a primed special stays ready this long, whatever the move
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
@@ -277,6 +279,9 @@ var _rehits := 0
 var _key_seg := -1
 var _shock_done := false
 var _rings_done := 0
+var _surge_due := false          # the surge waits for the beat with the wind-up: it starts at _surge_at to arrive at _surge_arrive (step time)
+var _surge_at := 0.0
+var _surge_arrive := 0.0
 var _surge_dist := 0.0
 var _wind_wait := 0.0            # step time held in the ready pose before the wind-up moves (steady beat)           # this step's surge (m), 0 = none             # slash rings already shown this strike (step "ring")
 var _glance_dir := Vector2.ZERO
@@ -1060,6 +1065,11 @@ func carry_counter() -> void:
 	_counter_kind = "carry"
 
 
+## Real seconds from one hit on the beat to the next: the beat, and the hit-stop it doesn't count.
+func beat_time() -> float:
+	return _beat_len() / maxf(_current_speed(), 0.05) + float(_step.get("stop", 0.0))
+
+
 ## s from this strike landing to when the next one does, clicked on time: the rest of this swing and the next one's wind-up as they
 ## are really played (3D swings run longer than their steps say: _stretched), or after a finisher the whole recovery and a fresh first
 ## swing. AbSunBall times the ball's return by it. LANDS_AT: how far through its strike a swing meets something flying in.
@@ -1219,6 +1229,7 @@ func _lower() -> void:
 	combo_step = 0
 	_buffered = false
 	_move_chain = false
+	_surge_due = false
 	_pose = IDLE_POSE
 	viewmodel.combo_trail(false)
 	viewmodel.combo_end()
@@ -1272,8 +1283,16 @@ func _end_now() -> void:
 	_ctx = ""
 	_buffered = false
 	_move_chain = false
+	_surge_due = false
 	_pose = IDLE_POSE
 	viewmodel.combo_end()
+
+
+## A movement strike lands no sooner than the weapon's plain swing would (Drayton, Dec 24 2026: "it also can be much faster
+## to always movement attack"; a move cuts the last swing's follow-through, so it had a head start). What an enemy's attack
+## earned you (a dodge or block counter) stays quick, as does a strike off the grapple's reel or a plunge.
+func _keeps_pace() -> bool:
+	return _ctx != "" and not _step_counter and _ctx not in ["grapple", "down"]
 
 
 func _weapon_move(ctx: String) -> String:
@@ -1333,10 +1352,10 @@ func _start_step() -> void:
 	_whiffed = false
 	_needle_done = false
 	if _ctx == "dash" and Game.has_prop("ember_wake"):          # a line of fire along the surge
-		player.legend.start_trail("fire", SURGE.dash + 1.0, 3.0, 0.8,
+		player.legend.start_trail("fire", SURGE.dash + 1.0, 3.0, 1.3,
 				float(Game.stats.props.ember_wake) * float(Game.stats.get("dmg_scale", 1.0)))
 	elif _ctx == "slide" and Game.has_prop("glacial_run"):     # a frozen strip along the surge
-		player.legend.start_trail("frost", 3.0, 4.0, 0.8)
+		player.legend.start_trail("frost", 3.0, 4.0, 1.3)
 	if _ctx != "":
 		var weapon_move := _weapon_move(_ctx)
 		_step = _moveset()[weapon_move]
@@ -1401,9 +1420,13 @@ func _start_step() -> void:
 	if _perfect:
 		# chained on the beat: stretch the wind-up so this hit lands one beat after the last one
 		var natural := _wind_len
-		_wind_len = 0.0
-		var reach_in := _predict_contact()            # wind-up start -> contact, minus the wind-up
-		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, natural * WIND_MAX)
+		# strike start -> contact (predicted with a real wind-up length: the swing's curve is scaled by it, and
+		# at 0 it always read as touching at once, so chained hits came ~0.2 s behind the beat)
+		var reach_in := _predict_contact() - _wind_len
+		var most := natural * WIND_MAX
+		if _keeps_pace():
+			most = maxf(most, _beat_len())           # a movement strike waits for the beat, however short its own wind-up
+		_wind_len = clampf(_beat_len() - _since_beat - reach_in, natural * WIND_MIN, most)
 		# extra time is spent drifting part-way into the wind-up first; the rest of the wind-up
 		# then plays at its natural speed (stretching all of it made slow, floaty wind-ups, and
 		# holding still in the last pose looked like a stall)
@@ -1413,8 +1436,7 @@ func _start_step() -> void:
 		# quick restart (MISS_DELAY) and a natural-speed wind-up, missing on purpose (clicking just
 		# after the window) was the fastest way to swing on the sickle
 		var natural := _wind_len
-		_wind_len = 0.0
-		var reach_in := _predict_contact()
+		var reach_in := _predict_contact() - _wind_len
 		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
 	if _direct:
@@ -1422,11 +1444,14 @@ func _start_step() -> void:
 	_contact = _predict_contact()
 	# Arrive as the blade first lands (first pass on multi-pass strikes).
 	var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
+	_surge_arrive = arrive
 	var surge_time := clampf(arrive / maxf(_speed, 0.001), 0.12, 0.4)
 	_surge_dist = _surge_for(surge_time)
+	_surge_at = maxf(arrive - surge_time * _speed, 0.0)
+	_surge_due = _surge_dist > 0.0 and _surge_at > SURGE_SOON * _speed and _ctx != "grapple"
 	if _ctx == "grapple":
 		player.release_grapple_for_strike()
-	if _surge_dist > 0.0:
+	if _surge_dist > 0.0 and not _surge_due:
 		player.combo_surge(_surge_dir(), _surge_dist, surge_time)
 		Sfx.play("dash", 2.0, 1.1)
 	_from_pose = _pose if phase != "" else _idle_pose()
@@ -1507,6 +1532,13 @@ func _physics_process(delta: float) -> void:
 		_since_beat = _clock - _contact              # a whiff: the predicted contact still sets the beat
 	if not _contact_known and phase in ["wind", "active"]:
 		_contact = _predict_contact()              # you can turn during the swing: keep it current
+		if phase == "wind" and _perfect and _keeps_pace() and _t <= PACE_SETTLE * _speed:
+			# the move itself changes what the blade meets first (you drop, turn, close in): still not before the beat
+			var early := _beat_len() - (_since_beat + _contact - _clock)
+			if early > 0.0:
+				_wind_len += early
+				_wind_wait += early
+				_contact += early
 	# the click moment: a soft tap when it arrives (the hit's own sound comes earlier, so it is
 	# no guide to the timing). It also plays on a finisher you can Encore from (there it marks
 	# the move's moment)
@@ -1533,6 +1565,13 @@ func _physics_process(delta: float) -> void:
 	if _missed and _buffered and _click_chains() and phase in ["hold", "ret"] and beat_in() <= -MISS_DELAY:
 		viewmodel.combo_trail(false)
 		_new_chain(true)                             # missed: start over, a little after the cue
+	if _surge_due and phase == "wind" and _t >= _surge_at:
+		_surge_due = false                           # the wait for the beat is over: go in with the blade
+		var time := clampf((_surge_arrive - _t) / maxf(_speed, 0.001), 0.12, 0.4)
+		_surge_dist = _surge_for(time)
+		if _surge_dist > 0.0:
+			player.combo_surge(_surge_dir(), _surge_dist, time)
+			Sfx.play("dash", 2.0, 1.1)
 	match phase:
 		"wind":
 			var k := _wind_k()

@@ -209,8 +209,8 @@ def opal_high_cue(length=0.9):
     return (v + air * 0.9 + bark * 0.8) * env_edges(t, length)
 
 
-def opal_wreck(length=2.0):
-    """The Wrecker charge (a combo breaker, WIND_HEAVY 2 s): a huge bellow, two heavy stamps and scrapes of its foot,
+def opal_wreck(length=1.75):
+    """The Wrecker charge (a combo breaker, WIND_HEAVY 1.75 s): a huge bellow, two heavy stamps and scrapes of its foot,
     and under it all the breakers' drone (a beating tritone, here low and rough) swelling into a second roar as it
     launches."""
     t = times(length)
@@ -221,7 +221,7 @@ def opal_wreck(length=2.0):
     roar *= smooth(t, 0.0, 0.08) * (1 - smooth(t, 0.65, 0.95))
     stamps = sum(thump(t, a, 44, 11, 1.4) + burst(t, a, 80, 600, 18, rng, 0.8) +
                  grind(t, rng, np.full(t.size, 220.0), np.full(t.size, 1400.0), 0.9) * ((t > a + 0.03) & (t < a + 0.3)) *
-                 np.sin(np.pi * np.clip((t - a - 0.03) / 0.27, 0, 1)) for a in (1.0, 1.4))
+                 np.sin(np.pi * np.clip((t - a - 0.03) / 0.27, 0, 1)) for a in (0.5 * length, 0.7 * length))   # with the clip, played to the length
     rise = 1.0 + 0.2 * smooth(u, 0.85, 1.0)
     drone = np.zeros(t.size)
     for f, g in ((110.0, 1.0), (155.56, 0.9), (233.08, 0.45)):    # tritone stack, beating
