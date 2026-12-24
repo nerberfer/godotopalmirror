@@ -8,8 +8,9 @@
 - The pool, Claude's ideas, Drayton: "i like these". Points in brackets; * = proposed for the first version.
   - Guardian (enemies): *Proud (1) elites always have two traits; *Vengeful (2) a death makes the rest of its group attack more often for a few seconds; *Undying (2) elites get back up once at half health unless a finisher kills them; Trespassers (2) one group from a later area on each floor.
   - Grappler (your moves): *No repeats (1) the same strike twice in one loop doesn't raise the multiplier; *Restless (1) the same movement twice in a row costs double stamina; *Fragile (2) getting hit ends your combo; Exacting (1) a Glance adds nothing to the multiplier.
-  - Arcanist (your build): *Veiled (1) one item in every chest is hidden until you take it; *Dim branch (1) you choose one status branch to lose for the run; *Toll (2), being reworked; Dry flask (1) one less dose.
-  - Toll was "after each area's boss the mirror takes one item you're wearing". Drayton: "it incentivizes the player to just change to cheap gear before the mirror". Claude's proposed fix, not answered yet: it seals a gear slot for the rest of the run instead, one of two it offers.
+  - Arcanist (your build): *Veiled (1) one item in every chest is hidden until you take it; *Dim branch (1) you choose one status branch to lose for the run; *Toll (2) after the floor 2 and floor 4 bosses the mirror offers two gear slots at random and you pick one to seal for the rest of the run; Dry flask (1) one less dose.
+  - Toll first took an item you wore. Drayton: "it incentivizes the player to just change to cheap gear before the mirror", then "yes sealing a slot works". The item goes back to your bag; weapon head and shaft are never offered.
+- New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
 ## The shelved plan (Dec 21 2026)
