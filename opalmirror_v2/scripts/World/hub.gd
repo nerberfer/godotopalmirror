@@ -18,8 +18,8 @@ const ARRIVE := Vector3(3.0, 1.15, 8.4)      # (to one side, so the training dum
 const MODELS := "res://assets/models/enemies/"
 ## [boss, its model, the pose it stands in, how tall its figure is], in the order you meet them.
 const FIGURES := [
-	["scarab_boss", "scarab_boss", "stand", 0.8], ["sentry_boss", "sentry_boss", "idle", 1.2], ["burrower_boss", "elder_burrower", "idle", 1.15],
-	["toad_boss", "toad_boss", "idle", 1.0], ["hydra_boss", "hydra_boss", "idle", 1.25], ["puffer_boss", "puffer_boss", "float", 1.15],
+	["scarab_boss", "scarab_boss", "stand", 0.8], ["sentry_boss", "sentry_boss", "idle", 1.2], ["burrower_boss", "elder_burrower", "idle", 1.55],
+	["toad_boss", "toad_boss", "idle", 1.0], ["hydra_boss", "hydra_boss", "idle", 1.4], ["puffer_boss", "puffer_boss", "float", 1.15],
 	["geodeback_boss", "geodeback", "idle", 1.0], ["opalbuster_boss", "opalbuster", "stance", 1.15], ["wisp_boss", "wisp_boss", "float", 1.25]]
 const FIGURE_WIDE := 1.45
 const WARM := Color(1.0, 0.72, 0.42)
@@ -208,33 +208,91 @@ func _figure(f: Array, beaten: bool) -> Node3D:
 	var stone := StandardMaterial3D.new()
 	stone.albedo_color = Color(0.17, 0.155, 0.16)
 	stone.roughness = 1.0
+	var clear := StandardMaterial3D.new()
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	clear.albedo_color = Color(0, 0, 0, 0)
 	for loose: String in ["Bit*", "Dirt*", "Hump", "HeldShard"]:       # (what it breaks into, digs up or picks up)
 		for mi: MeshInstance3D in n.find_children(loose, "MeshInstance3D", true, false):
 			mi.visible = false
 	Outline.apply(n)
 	if not beaten:
 		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			if mi.name != Outline.NODE_NAME:
-				mi.material_override = stone
-	_fit(n, f[3])
+			if mi.name == Outline.NODE_NAME:
+				continue
+			for s in mi.mesh.get_surface_count():
+				if mi.get_surface_override_material(s) != null:       # (its baked outline, which Outline has hidden)
+					continue
+				var own := mi.get_active_material(s) as BaseMaterial3D
+				if own and own.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					mi.set_surface_override_material(s, clear)       # (wet strands and the like: no stone sheets)
+				else:
+					mi.set_surface_override_material(s, stone)
+	if f[0] == "burrower_boss":                        # it comes up out of sand; the rest of it is inside the plinth
+		var mound := MeshInstance3D.new()
+		var heap := SphereMesh.new()
+		heap.radius = 0.52
+		heap.height = 0.3
+		heap.radial_segments = 14
+		heap.rings = 8
+		mound.mesh = heap
+		mound.material_override = builder._mat("floor", builder.g.spaces[0].floor_tex) if beaten else stone
+		turn.add_child(mound)
+		_fit(n, f, mound)
+	else:
+		_fit(n, f)
 	return turn
 
 
-## Stood on its plinth `tall` m high, a long tail hanging out behind.
-func _fit(n: Node3D, tall: float) -> void:
+## Stood on its plinth, as tall as FIGURES says, a long tail hanging out behind.
+func _fit(n: Node3D, f: Array, mound: Node3D = null) -> void:
 	n.visible = false
+	if f[0] == "hydra_boss":
+		await _raise_necks(n)
 	await get_tree().process_frame                      # (what hangs from its bones follows them a frame later)
 	await get_tree().process_frame
-	var box := _posed_box(n)
+	var sunk: bool = f[0] == "burrower_boss"           # (what is under its floor doesn't count)
+	var box := _posed_box(n, sunk)
 	var deep := minf(box.size.z, maxf(box.size.x, box.size.y) * 1.2)
-	var k := minf(tall / maxf(box.size.y, 0.1), FIGURE_WIDE / maxf(maxf(box.size.x, deep), 0.1))
+	var k := minf(float(f[3]) / maxf(box.size.y, 0.1), FIGURE_WIDE / maxf(maxf(box.size.x, deep), 0.1))
 	n.scale = Vector3.ONE * k
 	n.position = -Vector3(box.get_center().x, box.position.y, box.end.z - deep * 0.5) * k
+	if mound:
+		mound.position = Vector3(clampf(n.position.x, -0.1, 0.1), 0, clampf(n.position.z, -0.1, 0.1))
 	n.visible = true
 
 
+## The Thorn Hydra's clips leave its necks lying straight out; in a fight HydraNecks poses them. So it does here once, at
+## life size and out of sight (it measures in metres), and the pose is kept.
+func _raise_necks(n: Node3D) -> void:
+	var sk := n.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	n.top_level = true
+	n.global_transform = Transform3D(Basis(), Vector3(0, -80, 0))
+	var necks := HydraNecks.new()
+	necks.floor_y = -80.0
+	var heads := [[Vector3(1.75, 1.5, 1.5), Vector3(0.45, -0.1, 1.0), 0.5], [Vector3(-1.7, 2.7, 1.1), Vector3(-0.45, 0.0, 1.0), 0.35], [Vector3(0.1, 3.9, 0.7), Vector3(0.0, -0.25, 1.0), 0.8]]
+	for h in 3:
+		necks.at[h] = Vector3(0, -80, 0) + heads[h][0]
+		necks.aim[h] = (heads[h][1] as Vector3).normalized()
+		necks.jaw[h] = heads[h][2]
+	var kept: Array[Transform3D] = []
+	necks.modification_processed.connect(func():       # (a modifier's pose lasts only for this moment)
+		kept.clear()
+		for b in sk.get_bone_count():
+			kept.append(sk.get_bone_global_pose(b)))
+	sk.add_child(necks)
+	for i in 4:
+		await get_tree().process_frame
+	necks.free()
+	(n.find_child("AnimationPlayer", true, false) as AnimationPlayer).active = false
+	for b in kept.size():
+		var up := sk.get_bone_parent(b)
+		sk.set_bone_pose(b, kept[up].affine_inverse() * kept[b] if up >= 0 else kept[b])
+	n.top_level = false
+	n.transform = Transform3D()
+
+
 ## How much room a model takes in the pose it stands in, from some of its points (a skinned mesh's own box is its rest pose's).
-func _posed_box(n: Node3D) -> AABB:
+func _posed_box(n: Node3D, sunk := false) -> AABB:
 	var xs: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if not mi.visible or mi.mesh == null:
@@ -264,6 +322,8 @@ func _posed_box(n: Node3D) -> AABB:
 						moved += bones[arrays[Mesh.ARRAY_BONES][k * per + j]] * p * float(arrays[Mesh.ARRAY_WEIGHTS][k * per + j])
 					p = moved
 				p = to * p
+				if sunk and p.y < 0.0:
+					continue
 				for axis in 3:
 					xs[axis].append(p[axis])
 	var lo := Vector3.ZERO
