@@ -73,6 +73,8 @@ func build(seed_value: int = 11) -> void:
 	await get_tree().physics_frame                # (torches look for the stone they hang on)
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
+	if biome == "grotto":
+		RuinGrowth.hang(b, graph, get_world_3d().direct_space_state)
 
 
 ## The middle of room i, at doorway height.

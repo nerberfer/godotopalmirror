@@ -28,9 +28,9 @@ const THEMES := [
 	{
 		"id": "grotto", "name": "Mossy Grotto", "wall_decals": [0, 2, 4, 4, 5, 5, 7], "floor_decals": [0, 2, 2, 3],
 		"atlas": "res://assets/themes/grotto.png", "normal": "res://assets/themes/grotto_n.png", "emission": "",
-		"ambient": Color(0.3, 0.44, 0.34), "ambient_energy": 0.24,
-		"fog": Color(0.03, 0.07, 0.045), "fog_density": 0.055, "bg": Color(0.006, 0.014, 0.008),
-		"torch": Color(1.0, 0.72, 0.38), "flame": Color(1, 1, 1),
+		"ambient": Color(0.5, 0.6, 0.44), "ambient_energy": 0.62,
+		"fog": Color(0.05, 0.1, 0.05), "fog_density": 0.035, "bg": Color(0.006, 0.014, 0.008),
+		"torch": Color(1.0, 0.8, 0.5), "flame": Color(1, 1, 1),
 		"crystal": 2, "banner": 2, "stone": Color(0.85, 0.95, 0.82),
 		"roles": {"fungal": 4.0, "ruins": 2.0, "storeroom": 1.0, "crystal_garden": 1.0, "plain": 1.0},
 		"wall_decor": ["vines"],
