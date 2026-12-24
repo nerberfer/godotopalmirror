@@ -162,7 +162,7 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
   leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
 - Kept from the threat pass (Dec 21 2026; Drayton: "more cartoony than threatening"): the graded plum ramp (`grade_rgb`), the small,
   low, forward head (`HEAD_S`, `HEAD_SHIFT`), the jaw always hanging open (`JAW_REST`), sharp uneven crystals. The scene plays it at `model_scale` 1.25 (`GAME_SCALE`): the Rampage's sweep heights are divided by it.
-- Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: the right club up and
+- Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: since Dec 23 2026 its wind-ups are the boss's `duel_*` shapes, `_rampage_clear`; before: the right club up and
   down into the floor at R_SLAM, the left club's low sweep from its left across at the shins, the right club's haymaker back at
   head height, then it overbalances into `stunned`) and `wreck_windup` (the Wrecker charge's 2 s wind-up: rears up and roars,
   drops low, scrapes its foot, launches at WRECK_AT). Posed from keys (`keyed`: time, pose, curve), with the clubs' far ends put

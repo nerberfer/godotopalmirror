@@ -2,17 +2,21 @@ extends EnemyAbility
 class_name AbRampage
 ## OPALBUSTER - Rampage (Dec 20 2026; Amethyst, floors 5-6). Three committed club blows a beat apart, each read
 ## from its wind-up and each asking for a different move, then an opening:
-##   1. SLAM  - the right club goes up over its head (WIND_STD, `opal_slam_cue`) and comes down into the floor in
+##   1. SLAM  - both fists go straight up over its head (WIND_STD, `opal_slam_cue`) and come down into the floor in
 ##              front of it: a strip SLAM_HALF either side of its aim, SLAM_REACH long. Dash or slide sideways out
 ##              of the strip to counter. Running into it, a dash included, hurts.
 ##   2. LOW   - the body turns and the left club drops low behind it (WIND_QUICK, `opal_low_cue`: the ring bends
 ##              down), then sweeps across the front at the shins from its left to its right: jump it to counter.
-##   3. HIGH  - the right club rears up on its right side (WIND_QUICK, `opal_high_cue`: the ring bends up) and
-##              hooks back across at head height (HIGH_Y): slide or crouch under it to counter.
+##   3. HIGH  - it flings its arms wide and roars (WIND_QUICK, `opal_high_cue`: the ring bends up) then the right
+##              club hooks across at head height (HIGH_Y): slide or crouch under it to counter.
 ##   4. REEL  - the haymaker carries it round and it overbalances: dazed and Exposed for REEL s (a hold stops that
 ##              clock, up to REEL_MAX), then it gathers itself.
+## Which club is coming (Drayton, Dec 23 2026: "it is hard to read. can we take the visual effects from the work on it's boss"):
+## as each blow winds up its club heats up, lights the floor and leaves a trail (ClubGlow); the slam cracks the floor; the low
+## club drags sparks, then a wave of crystal follows it round (ClubWave). Nearer than BACK_FROM it first gives ground, like the
+## boss, because up close its body hid its clubs, and steps back in with the blow.
 ## A dash or slide out of a sweep's area is an exit counter too. Backing out of reach is safe but gives nothing,
-## and it creeps after you while it winds up. The counter primed by the first dodge waits for the rest
+## and it creeps after you while it winds up (once you're further than it stands off). The counter primed by the first dodge waits for the rest
 ## (MeleeCombo.keep_counter), so dodging all three chains into ONE counter that carries every move you dodged with
 ## (MeleeCombo._dodge_moves: they count toward Full Circle). The Vine Lasher's whip asked for jump then duck; this
 ## adds the sidestep in front. The model's `rampage` clip follows this timeline: keep opalbuster_rig.R_* in step.
@@ -28,7 +32,15 @@ const HIGH_Y := 1.6              # the haymaker's line above its feet (the Toad'
 const REEL := 1.8                # overbalanced and Exposed
 const REEL_MAX := 3.2            # a hold keeps it there, up to this long in all
 const CREEP := 1.2               # m/s it shuffles after you while winding up, when you're out of reach
-const CREEP_FROM := 2.7          # ...further than this
+const CREEP_FROM := 4.8          # ...further than this
+const BACK_FROM := 4.5            # m: nearer than this it gives ground as a blow winds up, so you see its clubs...
+const BACK_SPEED := 5.5                # ... at this speed (m/s)
+const BACK_FOR := 0.4            # ... for the first s of it
+const STEP_IN := 0.3             # s before a blow comes it steps in with it...
+const STEP_IN_TO := 2.6          # ... to here
+const STEP_IN_SPEED := 6.0       # ... no faster than this: backing off in time is still safe
+const TRAIL := 0.3               # s a club's path stays in the air
+const SCAR := 1.0                # s the floor stays cracked where the slam came down
 const KNOCK_SLAM := 6.0
 const KNOCK_LOW := 5.0
 const KNOCK_HIGH := 4.0
@@ -49,7 +61,10 @@ var _locked := false
 var _resolved := false           # this blow has met you (hit, dodged or evaded)
 var _reel_t := 0.0
 var _reel_time := 0.0
-var _spray := 0.0
+var _spark := 0.0
+var glow: ClubGlow               # which club is coming
+var _wave: ClubWave
+var _wind_from := 0.0            # when this blow's wind-up began, from enter()
 
 # the timeline, from enter()
 var _t_slam := 0.0
@@ -78,15 +93,49 @@ func enter():
 	enemy.telegraph(windup)
 	enemy.play_attack_anim("rampage", windup)
 	play_cue(CUE_SLAM, -4.0)
+	if glow == null and enemy.model is EnemyModel:
+		glow = ClubGlow.new()
+		glow.trail = TRAIL
+		enemy.add_child(glow)
+		glow.setup(enemy.model as EnemyModel)
+	_heat("RL", 0.0, _t_slam, 0.1)
+
+
+## The club `side` heats up for the blow that comes at `at`, and leaves a trail for `swing` s.
+func _heat(side: String, from: float, at: float, swing: float) -> void:
+	_wind_from = from
+	if glow:
+		glow.charge(side, at - from, swing)
+
+
+## When the blow being wound up comes, from enter().
+func _due() -> float:
+	return {Phase.SLAM_WIND: _t_slam, Phase.LOW_WIND: _t_low, Phase.HIGH_WIND: _t_high}.get(_phase, 0.0)
+
+
+## How much nearer it will step before the blow comes.
+func _step_left() -> float:
+	return clampf(enemy.distance_to_player() - STEP_IN_TO, 0.0, STEP_IN_SPEED * clampf(_due() - _t, 0.0, STEP_IN))
 
 
 func physics_process(_delta: float):
-	var creeping := _phase in [Phase.SLAM_WIND, Phase.LOW_WIND, Phase.HIGH_WIND] and not _locked \
-			and enemy.player_alive() and enemy.distance_to_player() > CREEP_FROM
-	if creeping:
-		var d := enemy.direction_to_player()
-		d.y = 0.0
-		enemy.move(d.normalized(), CREEP)
+	if _phase not in [Phase.SLAM_WIND, Phase.LOW_WIND, Phase.HIGH_WIND] or not enemy.player_alive():
+		enemy.stop()
+		return
+	var far := enemy.distance_to_player()
+	var to := enemy.direction_to_player().slide(Vector3.UP).normalized()
+	var left := _due() - _t
+	if left < STEP_IN:
+		if far > STEP_IN_TO:
+			enemy.move(_dir if _locked else to, minf((far - STEP_IN_TO) / maxf(left, 0.03), STEP_IN_SPEED))
+		else:
+			enemy.stop()
+	elif _t - _wind_from < BACK_FOR and far < BACK_FROM:
+		enemy.face_lock = to                         # (or it would turn the way it goes)
+		enemy.move(-to, BACK_SPEED)
+	elif not _locked and far > CREEP_FROM:
+		enemy.face_lock = Vector3.ZERO
+		enemy.move(to, CREEP)
 	else:
 		enemy.stop()
 
@@ -107,18 +156,24 @@ func process(delta: float):
 			_track_slam()
 			if _t >= _t_slam:
 				_slam()
+				_scar(1.9, SCAR)
 				_phase = Phase.LOW_WIND
 				_next(CUE_LOW, -5.0, ["jump"], _t_low)
+				_heat("L", _t, _t_low, SWEEP)
 		Phase.LOW_WIND:
 			_aim(_t_low)
 			_track(_t_low, -1.0)
+			if _t - _wind_from > BACK_FOR:
+				_drag(delta)
 			if _t >= _t_low:
 				_start_sweep(Phase.LOW)
 		Phase.LOW:
 			_sweep(prev, _t_low, -1.0)
+			_drag(delta)
 			if _t >= _t_low + SWEEP:
 				_phase = Phase.HIGH_WIND
 				_next(CUE_HIGH, -7.0, ["slide"], _t_high)
+				_heat("R", _t, _t_high, SWEEP)
 		Phase.HIGH_WIND:
 			_aim(_t_high)
 			_track(_t_high, 1.0)
@@ -160,18 +215,18 @@ func _aim(at: float) -> void:
 
 
 # ---------------------------------------------------------------- the slam
-func _in_strip(pos: Vector3) -> bool:
+func _in_strip(pos: Vector3, more: float = 0.0) -> bool:
 	if not _level_ok(pos):
 		return false
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
 	var along := rel.dot(_dir)
-	return along > -0.3 and along <= SLAM_REACH * reach_k and absf(rel.dot(_dir.cross(Vector3.UP))) <= SLAM_HALF + 0.4
+	return along > -0.3 and along <= SLAM_REACH * reach_k + more and absf(rel.dot(_dir.cross(Vector3.UP))) <= SLAM_HALF + 0.4
 
 
 func _track_slam() -> void:
 	var p := enemy.player
-	enemy.strike_in = maxf(_t_slam - _t, 0.0) if p and _in_strip(p.global_position) else 99.0
+	enemy.strike_in = maxf(_t_slam - _t, 0.0) if p and _in_strip(p.global_position, _step_left()) else 99.0
 
 
 func _slam() -> void:
@@ -193,6 +248,27 @@ func _slam() -> void:
 		p.melee.try_evade()                          # dashed or slid out of the strip in time: a counter
 
 
+## A patch of floor cracked by the blow, `far` m in front of it, for `time` s.
+func _scar(far: float, time: float) -> void:
+	var n := Node3D.new()
+	enemy.get_parent().add_child(n)
+	n.global_position = enemy.floor_point() + _dir * far
+	OpalPillar.floor_cracks(n, 2.6).set_shader_parameter("power", 0.8)
+	n.get_tree().create_timer(time).timeout.connect(n.queue_free)
+
+
+## The left club in the floor: sparks and chips where it is.
+func _drag(delta: float) -> void:
+	_spark -= delta
+	if _spark > 0.0 or glow == null:
+		return
+	_spark = 0.05
+	var at := glow.fist("L", enemy.floor_point())
+	at.y = enemy.floor_point().y + 0.12
+	FX.burst(enemy.get_parent(), at, PillarBeam.PINK, 4, 4.5, 0.1, -7.0, 0.4)
+	FX.debris(enemy.get_parent(), at, STONE, 2, 3.0, 0.12, -9.0, 0.4)
+
+
 # ---------------------------------------------------------------- the sweeps
 func _start_sweep(phase: Phase) -> void:
 	_phase = phase
@@ -200,7 +276,9 @@ func _start_sweep(phase: Phase) -> void:
 	if not _locked:
 		_locked = true
 		enemy.face_lock = _dir
-	_spray = 0.0
+	if phase == Phase.LOW:
+		_wave = ClubWave.start(enemy.get_parent(), enemy.floor_point(), _dir, W_HALF, REACH)
+		_wave.get_tree().create_timer(SWEEP + 0.6).timeout.connect(_wave.queue_free)
 	Sfx.play_at("whoosh_heavy", enemy.center(), 0.0, 0.9 if phase == Phase.LOW else 1.05)
 
 
@@ -226,18 +304,18 @@ func _level_ok(pos: Vector3) -> bool:
 	return gap > -1.0 and gap < LEVEL_UP
 
 
-func _in_area(pos: Vector3) -> bool:
+func _in_area(pos: Vector3, more: float = 0.0) -> bool:
 	if not _level_ok(pos):
 		return false
 	var rel := pos - enemy.global_position
 	rel.y = 0.0
-	return rel.length() <= REACH * reach_k and absf(_bearing(pos)) <= W_HALF + 0.15
+	return rel.length() <= REACH * reach_k + more and absf(_bearing(pos)) <= W_HALF + 0.15
 
 
 ## strike_in: the time until the club reaches your bearing (99 when it can't).
 func _track(start: float, sign: float) -> void:
 	var p := enemy.player
-	if p == null or not _in_area(p.global_position) or _resolved:
+	if p == null or not _in_area(p.global_position, _step_left()) or _resolved:
 		enemy.strike_in = 99.0
 		return
 	var b := clampf(sign * _bearing(p.global_position) / W_HALF, -1.0, 1.0)     # -1 start side .. 1 end side
@@ -250,12 +328,8 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 	_track(start, sign)
 	var a0 := _edge(prev, start, sign)
 	var a1 := _edge(_t, start, sign)
-	if _phase == Phase.LOW:
-		_spray -= get_process_delta_time()
-		if _spray <= 0.0:                                # grit and chips kicked up where the club skims the floor
-			_spray = 0.05
-			var tip := enemy.global_position + _dir.rotated(Vector3.UP, a1) * 2.0
-			FX.debris(enemy.get_parent(), tip + Vector3.UP * 0.15, STONE, 3, 2.5, 0.12, -9.0, 0.4)
+	if _phase == Phase.LOW and is_instance_valid(_wave):
+		_wave.pass_over(a0, a1)
 	if _resolved or not enemy.player_alive():
 		return
 	var p: Player = enemy.player
@@ -320,5 +394,7 @@ func _reel() -> void:
 
 
 func exit():
+	if glow:
+		glow.off()
 	enemy.play_anim(enemy.idle_anim)
 	super.exit()

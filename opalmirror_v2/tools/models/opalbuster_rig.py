@@ -894,7 +894,7 @@ GAME_SCALE = 1.25             # the scene's model_scale (the threat pass made it
 
 
 def rampage(t):
-    """The Rampage (ab_rampage.gd): the overhead slam into the floor in front, the low sweep with the left club, the
+    """(Its wind-ups are replaced further down.) The Rampage (ab_rampage.gd): the overhead slam into the floor in front, the low sweep with the left club, the
     haymaker with the right; the clubs' ends are put on their paths (aim_club), the keys pose the body round them."""
     f = _rampage_keys(t)
     lead = 0.12
@@ -1287,6 +1287,47 @@ def floored(t):
     return f
 
 
+# The Rampage's wind-ups in the boss's shapes (Drayton, Dec 23 2026: the three-hit combo "is hard to read. can we take the visual
+# effects from the work on it's boss"): twisted over one shoulder, its body hid the club that was coming. Both fists straight
+# overhead = step aside, a fist dragged back along the floor = jump, arms flung wide = slide. The blows land when they did.
+_rampage_v1 = rampage
+LOW_FROM = R_SLAM + 0.16       # the fists come out of the floor...
+HIGH_FROM = R_LOW + R_SWEEP
+
+
+def _plough_clear(t):
+    return fists_clear(_duel_plough)(t)
+
+
+def rampage(t):
+    if t < R_LOW + 0.5 * R_SWEEP:
+        f = duel_slam(min(t, R_SLAM + 0.4))
+        if t > LOW_FROM:
+            f = blend_frames(f, _plough_clear(t - R_LOW + BLOW_AT), ramp(t, LOW_FROM, R_LOW - 0.35))
+            up = bump(t, R_SLAM + 0.1, R_LOW - 0.3)              # (lifted out and round, not dragged back under the floor)
+            for side, out in (('R', -1), ('L', 1)):
+                x, y, z = f['Shoulder' + side]['r']
+                f['Shoulder' + side] = {**f['Shoulder' + side], 'r': (x - 26 * up, y, z + out * 38 * up)}
+                x, y, z = f['Fore' + side]['r']
+                f['Fore' + side] = {**f['Fore' + side], 'r': (x - 30 * up, y, z)}
+    else:
+        f = _plough_clear(t - R_LOW + BLOW_AT)
+    lead = 0.12
+    if R_LOW - lead <= t <= R_LOW + R_SWEEP + 0.25:              # low: from its left across to its right, at the shins
+        u = ease((t - R_LOW) / R_SWEEP)
+        k = clamp01((t - (R_LOW - lead)) / lead) * (1 - ramp(t, R_LOW + R_SWEEP, R_LOW + R_SWEEP + 0.25))
+        f = _blend_arm(f, 'L', aim_club(dict(f), 'L', _on_ring(lerp(SWEEP_HALF, -SWEEP_HALF, u), 1.95, 0.4 / GAME_SCALE)), k)
+    if t > HIGH_FROM:                                            # arms wide, roaring...
+        f = blend_frames(f, duel_lunge(min(t - R_HIGH + BLOW_AT, BLOW_AT - 0.06)), ramp(t, HIGH_FROM, HIGH_FROM + 0.4))
+    if t > R_HIGH - lead:                                        # ...and the haymaker and the reel as they were
+        f = blend_frames(f, _rampage_v1(t), ramp(t, R_HIGH - lead, R_HIGH + 0.18))
+        if t < R_END:
+            u = ease((t - R_HIGH) / R_SWEEP)
+            k = clamp01((t - (R_HIGH - lead)) / lead)
+            f = _blend_arm(f, 'R', aim_club(dict(f), 'R', _on_ring(lerp(-SWEEP_HALF, SWEEP_HALF, u), 2.15, 1.7 / GAME_SCALE)), k)
+    return f
+
+
 PAW_AT = 2.0                  # WIND_HEAVY: his charge goes (AbPillarCharge)
 _paw_keys = keyed([
     (0.0, {}, 'ease'),
@@ -1380,7 +1421,13 @@ CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, ch
          ('quake', QUAKE_LEN, quake), ('quake_hold', STRAIN_T, quake_hold), ('quake_free', 1.0, quake_free), ('clash', CLASH_LEN, clash),
          ('stance', STANCE_T, stance), ('duel_slam', BLOW_AT + SLAM_STICK + SLAM_END, duel_slam), ('duel_plough', PLOUGH_END, duel_plough),
          ('duel_lunge', LUNGE_END, duel_lunge), ('floored', FLOORED_LEN, floored), ('paw', PAW_AT + 0.1, paw)]
-CLIPS = [(n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') or n == 'floored' else
+def _rampage_clear(t):
+    """The slam's fists are driven into the floor, like the boss's; after that no club goes through it."""
+    return rampage(t) if t < R_LOW - 0.3 else _rampage_over(t)
+
+
+_rampage_over = fists_clear(rampage)
+CLIPS = [(n, ln, _rampage_clear) if n == 'rampage' else (n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') or n == 'floored' else
           fn if n in ('walk', 'charge', 'stance', 'duel_slam') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
          for n, ln, fn in CLIPS]
 

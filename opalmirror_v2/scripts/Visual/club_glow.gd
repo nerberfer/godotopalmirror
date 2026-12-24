@@ -1,17 +1,18 @@
 class_name ClubGlow
 extends Node3D
-## THE OPALBUSTER BOSS - which fist is coming. Drayton, Dec 22 2026: "i feel like his attack animations aren't very readable right
+## THE OPALBUSTER and its boss - which fist is coming. Drayton, Dec 22 2026: "i feel like his attack animations aren't very readable right
 ## now": a dark body in a dark pit, both fists alike. The one (or both) about to hit heats up as the blow nears and lights him and
-## the floor round it, and draws its path behind it as it swings. A child of the boss (OpalBoss.glow).
+## the floor round it, and draws its path behind it as it swings. A child of the boss (OpalBoss.glow) or of the regular
+## one (AbRampage.glow).
 
 const HOT := Color(1.0, 0.5, 0.85)
 const WHITE := Color(1.0, 0.9, 1.0)
 const PARTS := {"R": "ClubCrystalsR", "L": "ClubCrystalsL", "B": "BackShard"}      # B: the crystals on his back, open to a dive (AbLiveFloor)
 const LIGHT := 5.0
 const RANGE := 5.5
-const TRAIL := 0.2               # s of its path that stay in the air
 const WIDTH := 0.55              # m the trail is tall (or wide)
 
+var trail := 0.2                 # s of its path that stay in the air
 var _side := {}                  # "R" / "L" -> {node, meshes, overlay, light, now, want, rise, path, swing}
 var _mesh := ImmediateMesh.new()
 var _mat := StandardMaterial3D.new()
@@ -114,7 +115,7 @@ func _draw_trail(d: Dictionary, delta: float) -> void:
 	var path: Array = d.path
 	for p in path:
 		p[1] += delta
-	while not path.is_empty() and path.back()[1] > TRAIL:
+	while not path.is_empty() and path.back()[1] > trail:
 		path.pop_back()
 	if path.size() < 2:
 		return
@@ -122,8 +123,8 @@ func _draw_trail(d: Dictionary, delta: float) -> void:
 	for i in path.size() - 1:
 		var a: Vector3 = path[i][0]
 		var b: Vector3 = path[i + 1][0]
-		var ka: float = 1.0 - path[i][1] / TRAIL
-		var kb: float = 1.0 - path[i + 1][1] / TRAIL
+		var ka: float = 1.0 - path[i][1] / trail
+		var kb: float = 1.0 - path[i + 1][1] / trail
 		var side := Vector3.UP if absf((a - b).normalized().y) < 0.7 else global_basis.x      # a sweep's trail stands, a slam's lies
 		for q: Array in [[a, ka, 1.0], [b, kb, 1.0], [a, ka, -1.0], [a, ka, -1.0], [b, kb, 1.0], [b, kb, -1.0]]:
 			_mesh.surface_set_color(Color(HOT.lerp(WHITE, q[1]) * (q[1] * 0.8), 1.0))
