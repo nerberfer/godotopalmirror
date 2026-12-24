@@ -112,7 +112,7 @@ func _check(d) -> void:
 func _abyss(d, at: Vector3, way: Vector3) -> bool:
 	for s: Dictionary in d.ruin.spaces:
 		var p := at + way * maxf(at.y - (s.center.y - 7.0), 0.0) / -way.y
-		if absf(at.y - s.center.y) < 40.0 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), s.poly):
+		if s.kind in ["chasm", "crossing", "island", "swing"] and absf(at.y - s.center.y) < 40.0 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), s.poly):
 			return true
 	return false
 

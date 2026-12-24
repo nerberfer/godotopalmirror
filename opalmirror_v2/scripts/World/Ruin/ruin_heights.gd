@@ -254,7 +254,7 @@ static func _rect(o: Vector3, du: Vector3, dt: Vector3) -> Array:
 	return [o, o + du, o + du + dt, o + dt]
 
 
-## Pale sky behind the holes: a skin a little outside the vault, shaded by which way you look at it.
+## What shows through the holes (sky_mat): a skin a little outside the vault.
 static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: PackedVector2Array, holes: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -276,10 +276,7 @@ static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: Packe
 						lid.append(c + ax * (float(h[0]) + sd * (float(h[2]) * 1.3)) + ac * on.x + Vector3.UP * on.y)
 						q.append(c + ax * (float(h[0]) + sd * (float(h[2]) + 2.0)) + ac * p.x + Vector3.UP * p.y)
 				_flat_quad(b._s("pane"), lid[0], lid[1], lid[3], lid[2])
-				for v: Vector3 in [q[0], q[1], q[3], q[0], q[3], q[2]]:
-					st.set_normal(Vector3.DOWN)
-					st.set_color(Color.WHITE * (1.0 if float(h[2]) > 1.5 else 0.55))
-					st.add_vertex(v)
+				_sky_quad(st, q[0], q[1], q[3], q[2], section3(c, ax, ac, sec, h), ac * signf(section_at(sec, h[1]).x), 1.0 if float(h[2]) > 1.5 else 0.55)
 			t0 += lt
 	_put_sky(b, st)
 
@@ -341,15 +338,28 @@ static func gable(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, e: float
 		var q := []
 		for h in [[-1.5, -1.0], [1.5, -1.0], [1.5, 1.0], [-1.5, 1.0]]:
 			q.append(o + ax * e * 1.1 + ac * (float(op[0]) + h[0] * float(op[1])) + Vector3.UP * (lerpf(op[2], op[3], 0.5) + h[1] * (float(op[3]) - float(op[2]))))
-		for v: Vector3 in [q[0], q[1], q[2], q[0], q[2], q[3]]:
-			sm.set_normal(Vector3.UP)
-			sm.set_color(Color.WHITE * 0.55)
-			sm.add_vertex(v)
+		_sky_quad(sm, q[0], q[1], q[2], q[3], (q[0] + q[2]) * 0.5, ax * e, 0.55)
 		var lid := []
 		for h: Vector2 in [Vector2(-1.2, op[2]), Vector2(1.2, op[2]), Vector2(1.2, op[3]), Vector2(-1.2, op[3])]:
 			lid.append(o - ax * e * 0.06 + ac * (float(op[0]) + h.x * float(op[1])) + Vector3.UP * h.y)
 		_flat_quad(b._s("pane"), lid[0], lid[1], lid[2], lid[3])
 	_put_sky(b, sm)
+
+
+## A piece of what shows through the hole at `hole`, where `out` leads away from the room (the shader draws from these).
+static func _sky_quad(st: SurfaceTool, a: Vector3, e: Vector3, f: Vector3, g: Vector3, hole: Vector3, out: Vector3, shade: float) -> void:
+	for v: Vector3 in [a, e, f, a, f, g]:
+		st.set_normal(Vector3.UP)
+		st.set_color(Color.WHITE * shade)
+		st.set_uv(Vector2(hole.x, hole.z))
+		st.set_uv2(Vector2(hole.y, atan2(out.x, out.z)))
+		st.add_vertex(v)
+
+
+## Where a hole's middle is.
+static func section3(c: Vector3, ax: Vector3, ac: Vector3, sec: PackedVector2Array, h: Array) -> Vector3:
+	var p := section_at(sec, h[1])
+	return c + ax * float(h[0]) + ac * p.x + Vector3.UP * p.y
 
 
 ## What shows through a hole. Only to look at: the vault's hull runs across it, with a "pane" the hook glances off (RuinBuilder._commit).
@@ -698,6 +708,10 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 				if absf(u - hu) < 4.5 and side == hs or rng.randf() < 0.5 or outside(b, s, c + ax * u + ac * side * W * 0.5, ac * side) < 3.0:
 					continue
 				holes.append([u, 1.35 if side < 0.0 else round_m - 1.35, 0.95, 1.25])
+	var open := not b.sealed()
+	if not open:
+		holes = []
+		hu = INF
 	shell(b, c, ax, ac, L, sec, holes)
 	for j in sec.size() - 1:                              # what you bump into: the plain vault, whole, holes and all
 		var p0 := c + ac * sec[j].x + Vector3.UP * sec[j].y
@@ -709,7 +723,7 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 		arches.append([c + ax * u, ac, ax, arch_path(W - RIB.y * z * 2.0 + 0.1, rise - RIB.y * z + 0.05, hi, 17), RIB.x * z * 0.5])
 	for e: float in [-1.0, 1.0]:                          # the end walls: three lancets, one wide broken arch, or nothing
 		var tall := []
-		if outside(b, s, c + ax * e * L * 0.5, ax * e) > 3.0:
+		if not holes.is_empty() and outside(b, s, c + ax * e * L * 0.5, ax * e) > 3.0:
 			var kind := rng.randf()
 			if kind < 0.45:
 				tall = [[rng.randf_range(-0.8, 0.8), 1.7 * z, hi - 1.8, hi + 1.9 * z]]
@@ -718,37 +732,37 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 			for t in tall:
 				t[2] = maxf(t[2], lo + 0.3)
 		gable(b, c, ax, ac, e, L, W, lo, sec, tall)
-	# what fell
 	var out := ac * hs
-	var under := c + ax * hu + out * maxf(W * 0.5 - 4.4, 0.0)
-	if not b._void_bands.any(func(v: Array) -> bool: return absf((under - v[0]).dot(v[1])) < float(v[2]) + 4.0):
-		b.caved_spots.append([Vector2(under.x, under.z), 2.6, c.y])
-		b._later.append(b._ceiling_debris.bind(under, 2.6))
-	var at_hole := section_at(sec, holes[0][1])
-	b.sky_holes.append({"at": c + ax * hu + ac * at_hole.x + Vector3.UP * at_hole.y, "out": out, "half": half, "group": b._group,
-			"to": c + ax * hu - out * 1.0, "size": W})
-	# timbers left in it, chains and chandeliers
-	if not green:
-		var ty := hi + 0.5
-		truss(b, c, ax, ac, hu - 1.7, W, ty, sec, 0.0, z)
-		truss(b, c, ax, ac, hu + 2.1, W, ty, sec, hs, z)
-		for k in 5:
-			var u := hu + rng.randf_range(-2.6, 2.6)
-			var p := section_at(sec, float(holes[0][1]) + rng.randf_range(-0.7, 0.7) * half.y)
-			var q := section_at(sec, float(holes[0][1]) + (half.y + 0.8) * (1.0 if rng.randf() < 0.7 else -1.0) * (-hs))
-			beam(b._s("beam"), c + ax * u + ac * (p.x * 1.02) + Vector3.UP * (p.y + 0.25), c + ax * (u + rng.randf_range(-0.5, 0.5)) + ac * q.x + Vector3.UP * (q.y + 0.3), Vector2(0.16, 0.2))
+	if open:                                               # what fell
+		var under := c + ax * hu + out * maxf(W * 0.5 - 4.4, 0.0)
+		if not b._void_bands.any(func(v: Array) -> bool: return absf((under - v[0]).dot(v[1])) < float(v[2]) + 4.0):
+			b.caved_spots.append([Vector2(under.x, under.z), 2.6, c.y])
+			b._later.append(b._ceiling_debris.bind(under, 2.6))
+		var at_hole := section_at(sec, holes[0][1])
+		b.sky_holes.append({"at": c + ax * hu + ac * at_hole.x + Vector3.UP * at_hole.y, "out": out, "half": half, "group": b._group,
+				"to": c + ax * hu - out * 1.0, "size": W})
+		# timbers left in it, chains and chandeliers
+		if not green:
+			var ty := hi + 0.5
+			truss(b, c, ax, ac, hu - 1.7, W, ty, sec, 0.0, z)
+			truss(b, c, ax, ac, hu + 2.1, W, ty, sec, hs, z)
+			for k in 5:
+				var u := hu + rng.randf_range(-2.6, 2.6)
+				var p := section_at(sec, float(holes[0][1]) + rng.randf_range(-0.7, 0.7) * half.y)
+				var q := section_at(sec, float(holes[0][1]) + (half.y + 0.8) * (1.0 if rng.randf() < 0.7 else -1.0) * (-hs))
+				beam(b._s("beam"), c + ax * u + ac * (p.x * 1.02) + Vector3.UP * (p.y + 0.25), c + ax * (u + rng.randf_range(-0.5, 0.5)) + ac * q.x + Vector3.UP * (q.y + 0.3), Vector2(0.16, 0.2))
 	var mids := []                                        # between the ribs, and between the end ones and the end walls
 	for i in ribs_at.size() + 1:
 		mids.append(((float(ribs_at[i - 1]) if i > 0 else -L * 0.5 + 0.5) + (float(ribs_at[i]) if i < ribs_at.size() else L * 0.5 - 0.5)) * 0.5)
 	var by_hung := func(u: float) -> bool: return hung.any(func(p: Vector3) -> bool: return absf((p - c).dot(ax) - u) < 3.2 and absf((p - c).dot(ac)) < 3.4)
-	if z > 1.0:
+	if z > 1.0 or not open:                               # (a nave under a whole roof has nothing else to light it)
 		if fires.is_empty():
 			fires = mids.filter(func(u: float) -> bool: return absf(u - hu) > 1.0 and not by_hung.call(u))      # (platforms bring their own fire)
 			fires.sort_custom(func(p: float, q: float) -> bool: return absf(p) < absf(q))
 			fires.resize(mini(fires.size(), 2))
 		for u: float in fires:
 			if absf(u - hu) > 4.6:
-				b.braziers.append([c + ax * u + Vector3.UP * (hi + rise), hi + rise - 8.0, b._group, true])
+				b.braziers.append([c + ax * u + Vector3.UP * (hi + rise), hi + rise - (8.0 if z > 1.0 else 6.0), b._group, true])
 	for u: float in mids:
 		if absf(u - hu) < 1.0 or green or fires.any(func(f: float) -> bool: return absf(f - u) < 3.0) or by_hung.call(u):
 			continue
@@ -792,7 +806,7 @@ static func hall(b: RuinBuilder, s: Dictionary, spring: float, ribs_at: Array, f
 
 
 ## A room's roof over `rings` (its corners at each height, from the walls' top to the crown), broken open low on one side where nothing
-## stands outside and nothing hangs. `every`: ribs up from every so many corners (0 none). `cave`: raw rock, not slabs.
+## stands outside and nothing hangs, unless the room is sealed. `every`: ribs up from every so many corners (0 none). `cave`: raw rock, not slabs.
 ## Put it in b._later: what hangs from the roof has to be known.
 static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, cave: bool = false) -> void:
 	var rng := b.look_rng
@@ -824,7 +838,7 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 			if score > best[0]:
 				best = [score, q]
 	var at: Vector3 = best[1]
-	if best[0] < 3.0 or cave and rng.randf() < 0.33:             # (some caves stay dark, for the change)
+	if best[0] < 3.0 or cave and rng.randf() < 0.33 or b.sealed():             # (some caves stay dark, for the change)
 		wide = 0.0
 	var gone := func(p: Vector3) -> bool:
 		return wide > 0.0 and p.distance_to(at) / wide + ns.get_noise_3dv(p) * 0.55 < 1.0
@@ -857,10 +871,8 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 					if wide == 0.0 or m.distance_to(at) > wide + 2.2:
 						_roof_piece(b, q, nr, 0.12, cave, [])
 						continue
-					for v: Vector3 in [q[0], q[1], q[2], q[0], q[2], q[3]]:           # sky behind it
-						sm.set_normal(Vector3.DOWN)
-						sm.set_color(Color.WHITE)
-						sm.add_vertex(v - nr * (SHELL + 1.2) + (v - m) * 0.5)
+					var w4 := q.map(func(v: Vector3) -> Vector3: return v - nr * (SHELL + 1.2) + (v - m) * 0.5)
+					_sky_quad(sm, w4[0], w4[1], w4[2], w4[3], at, _flat(at - c).normalized(), 1.0)      # sky behind it
 					if m.distance_to(at) < wide + 1.0:
 						_flat_quad(b._s("pane"), q[0] + nr * 0.04, q[1] + nr * 0.04, q[2] + nr * 0.04, q[3] + nr * 0.04)
 					for x in 3:

@@ -101,6 +101,8 @@ var theme: Dictionary
 var rng := RandomNumberGenerator.new()
 var heights := false     # Noah's look: the upper half of the rooms comes from RuinHeights
 var look_rng := RandomNumberGenerator.new()   # (its own, so a floor keeps its layout in either look)
+var daylight := 1.0      # how much light still comes down the holes in the roofs, and how many rooms have none (RuinLook.DEPTH)
+var shut := 0.0
 var sky_holes: Array = []        # {at, out, half, group, to, size}: where daylight falls in through a roof, and at what (RuinHeights)
 var hung: Array = []             # points something hangs from the current room's roof over
 
@@ -1525,12 +1527,21 @@ func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: f
 
 
 
-## What shows through a hole in a vault: pale sky over the ruin's far walls, drawn by the way you look.
+## Is this room's roof whole (the new look)? Never the first room's, or a pit's: one fire bowl leaves a boss in the dark.
+func sealed() -> bool:
+	var i := int(_group.substr(1))
+	return i != g.start and g.spaces[i].kind != "pit" and hash([_group, g.rng.seed, "sealed"]) % 1000 < int(shut * 1000.0)
+
+
+## What shows through a hole in a vault: the floors of the ruin over it, drawn by the way you look.
 func sky_mat() -> ShaderMaterial:
 	if not _mats.has("sky"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/world/ruin_sky.gdshader")
 		m.set_shader_parameter("tone", Vector3(0.6, 0.64, 0.52) if _biome() != "grotto" else Vector3(0.42, 0.72, 0.56))
+		m.set_shader_parameter("day", daylight)
+		m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Ashlar.png"))
+		m.set_shader_parameter("noise", load("res://assets/textures/geode/split.png"))
 		_mats["sky"] = m
 	return _mats["sky"]
 
@@ -1735,13 +1746,13 @@ func _barrel_vault(c: Vector3, ax: Vector3, ac: Vector3, L: float, W: float, spr
 			var mid := c + ax * (x0 + x1) * 0.5
 			_broken_ceiling(mid + Vector3.UP * (spring + crown), y, minf(W * 0.28, 3.2))
 			_caved_bay(c, ax, ac, x0, x1, W, spring, rise_k, n_arc)
-			continue
+		var st := _s("pane" if broken_bays.has(b) else "ceil")       # (over a hole: nothing you see, and no way out)
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
 			var a0 := c + ac * p0.x + Vector3.UP * (spring + p0.y)
 			var a1 := c + ac * p1.x + Vector3.UP * (spring + p1.y)
-			quad(_s("ceil"), a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
+			quad(st, a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
 	for b in sections + 1:
 		var x := -L * 0.5 + b * (L / sections)
 		var foot_l := c + ax * x - ac * W * 0.5 + Vector3.UP * spring
@@ -3124,7 +3135,7 @@ func _chamber(s: Dictionary) -> void:
 	var y: float = s.center.y
 	var H: float = s.height
 	_floor_poly(s.poly, y)
-	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H, 0.0]])
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H + 0.7, 0.0]])       # (on past its ceiling: a hallway's vault is higher, and showed a gap)
 	var idx := Geometry2D.triangulate_polygon(s.poly)
 	for k in range(0, idx.size(), 3):
 		var a: Vector2 = s.poly[idx[k]]
@@ -3251,9 +3262,40 @@ func _hall(l: Dictionary) -> void:
 			if i % 5 == 0:
 				arch_band(_s("rib"), cur.wl, cur.wr, 0.5, -0.22, 0.6, n_arc)     # transverse ribs
 		cur.p = p
+		if i == 0 or i == path.size() - 1:
+			_hall_end(cur, rights[i], rights[i].cross(Vector3.UP) * (-1.0 if i == 0 else 1.0))
 		prev = cur
 	for f in l.get("flights", []):
 		_flight_in_hall(path, f, RuinGraph.HALL_W + 0.3)
+
+
+## The wall a hallway ends in, round the doorway's frame: a hallway is wider and higher than the door, and a small room's walls
+## turn away beside it, so you saw out past them (Drayton, Dec 24 2026: "weird generation sometimes"). cut: the hallway's section
+## there; inward: into the hallway, so this stands just off the room's own wall.
+func _hall_end(cut: Dictionary, right: Vector3, inward: Vector3) -> void:
+	var st := _s("wall")
+	var p: Vector3 = cut.p + inward * 0.05
+	var at := []                                         # [across, bottom, top] over the end, left to right
+	var arc: Array = cut.arc
+	var us := [-RuinGraph.DOOR_W * 0.5 - 0.001, -RuinGraph.DOOR_W * 0.5, RuinGraph.DOOR_W * 0.5, RuinGraph.DOOR_W * 0.5 + 0.001]
+	for q: Vector3 in arc:
+		us.append((q - cut.p).dot(right))
+	for k in range(1, ARCH_CUTS):
+		us.append(RuinGraph.DOOR_W * (float(k) / ARCH_CUTS - 0.5))
+	us.sort()
+	for u: float in us:
+		var top := HALL_SPRING
+		for k in arc.size() - 1:
+			var a: float = (arc[k] - cut.p).dot(right)
+			var e: float = (arc[k + 1] - cut.p).dot(right)
+			if u >= a and u <= e and e > a:
+				top = lerpf(arc[k].y, arc[k + 1].y, (u - a) / (e - a)) - cut.p.y
+		at.append([u, door_arch_y(u) + 0.08 if absf(u) <= RuinGraph.DOOR_W * 0.5 else -0.6, top + 0.05])
+	for k in at.size() - 1:
+		var a: Array = at[k]
+		var e: Array = at[k + 1]
+		if e[0] - a[0] > 0.002:
+			quad(st, p + right * a[0] + Vector3.UP * a[1], p + right * e[0] + Vector3.UP * e[1], p + right * e[0] + Vector3.UP * e[2], p + right * a[0] + Vector3.UP * a[2])
 
 
 ## Slide a point along a doorway's normal (n, pointing out of the room) onto the room's

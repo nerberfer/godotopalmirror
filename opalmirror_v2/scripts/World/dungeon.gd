@@ -2144,6 +2144,10 @@ func _ready_ruin() -> void:
 	b.props = entities
 	b.theme = theme
 	b.heights = bool(Game.settings.new_look) and String(theme.get("id", "")) in RuinLook.BIOMES
+	if b.heights:
+		var depth := RuinLook.depth(String(theme.id), Game.floor_num)
+		b.daylight = depth.x
+		b.shut = depth.y
 	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
 	b.build()
 	_pit_sealed = _boss != ""

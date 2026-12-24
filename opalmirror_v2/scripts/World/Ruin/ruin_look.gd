@@ -8,18 +8,20 @@ const BIOMES := ["sandstone", "grotto"]
 
 const AIR := {
 	"sandstone": {
-		"ambient": Color(0.55, 0.5, 0.45), "ambient_energy": 0.13,
-		"haze": 0.016, "haze_colour": Color(0.85, 0.85, 0.78), "glow": Color(0.68, 0.68, 0.6), "glow_energy": 0.045,
-		"day": Color(0.92, 0.88, 0.76), "day_energy": 9.0, "shaft": 2.0, "thin": 1.0,
+		"ambient": Color(0.55, 0.5, 0.45), "ambient_energy": 0.11,
+		"haze": 0.016, "haze_colour": Color(0.78, 0.78, 0.74), "glow": Color(0.68, 0.68, 0.6), "glow_energy": 0.045,
+		"day": Color(0.8, 0.82, 0.78), "day_energy": 9.0, "shaft": 2.0, "thin": 1.0,
 		"bounce": Color(1.0, 0.72, 0.44), "shadow": Vector3(0.035, 0.022, 0.014),
 	},
 	"grotto": {
-		"ambient": Color(0.36, 0.5, 0.44), "ambient_energy": 0.42,
+		"ambient": Color(0.36, 0.5, 0.44), "ambient_energy": 0.4,
 		"haze": 0.026, "haze_colour": Color(0.72, 0.87, 0.78), "glow": Color(0.42, 0.58, 0.48), "glow_energy": 0.05,
-		"day": Color(0.66, 0.86, 0.74), "day_energy": 7.0, "shaft": 2.4, "thin": 2.0,
+		"day": Color(0.56, 0.78, 0.72), "day_energy": 7.0, "shaft": 2.4, "thin": 2.0,
 		"bounce": Color(0.5, 0.8, 0.5), "shadow": Vector3(0.008, 0.024, 0.02),
 	},
 }
+# down through a buried city (Drayton, Dec 24 2026): floor -> [how much daylight still gets down, the share of rooms with whole roofs]
+const DEPTH := {1: Vector2(0.75, 0.15), 2: Vector2(0.6, 0.3), 3: Vector2(0.5, 0.35), 4: Vector2(0.4, 0.5)}
 const FLAME := Color(1.0, 0.66, 0.34)
 
 # sand against the walls: only looks (nothing collides with it), so it stays low where you walk
@@ -28,6 +30,14 @@ const DRIFT_REACH := 2.8         # metres from a wall it can run out to
 const DRIFT_MAX := 0.75          # its height at the wall, at most
 
 const GRASS_PER_M2 := 5.0
+
+static var _stream: ShaderMaterial = null
+
+
+## A floor's DEPTH (a sandbox floor counts as its biome's first).
+static func depth(biome: String, floor_num: int) -> Vector2:
+	var first := 1 if biome == "sandstone" else 3
+	return DEPTH[clampi(floor_num, first, first + 1)]
 
 
 ## The floor's material in a sandstone room (the Grotto's is RuinBuilder._green_mat's, with cobbles).
@@ -42,15 +52,26 @@ static func sand() -> ShaderMaterial:
 ## Everything that waits for the finished floor: air, lights, what lies on the ground.
 static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment) -> void:
 	var biome := b._biome()
-	var air: Dictionary = AIR[biome]
+	var air: Dictionary = AIR[biome].duplicate()
+	air.day_energy *= b.daylight
+	air.shaft *= sqrt(b.daylight)
 	_air(we, air)
 	for h in b.sky_holes:
 		_daylight(d, b, h, air)
-	for l: OmniLight3D in b.props.find_children("*", "OmniLight3D", true, false):
-		l.light_color = FLAME
-		l.light_volumetric_fog_energy = 0.3
-		if l.omni_range > (20.0 if biome == "sandstone" else 16.0):       # (the fire bowls drowned the daylight)
-			l.get_parent().base_energy *= 0.6
+		if biome == "sandstone":
+			_sand_stream(b, h, d.get_world_3d().direct_space_state)
+	var open := {}
+	for h in b.sky_holes:
+		open[h.group] = true
+	for grp: String in b.details:
+		for f in b.details[grp]:
+			var l: OmniLight3D = f.get_node_or_null("OmniLight3D")
+			if l == null:
+				continue
+			l.light_color = FLAME
+			l.light_volumetric_fog_energy = 0.3
+			if open.has(grp) and l.omni_range > (20.0 if biome == "sandstone" else 16.0):       # (the fire bowls drowned the daylight)
+				f.base_energy *= 0.6
 	var view := d.get_viewport().get_parent() as SubViewportContainer
 	if view:
 		var m := ShaderMaterial.new()
@@ -119,6 +140,36 @@ static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary)
 		l.distance_fade_shadow = 48.0
 		l.distance_fade_length = 10.0
 		b.details.get_or_add(String(h.group), []).append(l)
+
+
+## Sand running down out of a hole from the floors above, in a thin thread.
+static func _sand_stream(b: RuinBuilder, h: Dictionary, space: PhysicsDirectSpaceState3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([b.g.rng.seed, h.group, "stream"])
+	var across := Vector3(h.out).cross(Vector3.UP)
+	var top: Vector3 = Vector3(h.at) - Vector3(h.out) * 0.5 + across * rng.randf_range(-0.6, 0.6) * float(h.half.x)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3.DOWN * 0.8, top + Vector3.DOWN * 40.0, 1))
+	if hit.is_empty() or hit.normal.y < 0.7:
+		return
+	var tall := top.y + 0.6 - (hit.position as Vector3).y
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		var side := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * PI + k * PI * 0.5) * 0.16
+		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]:
+			st.set_uv(Vector2(v[0] * 0.5 + 0.5, v[1] * tall))
+			st.set_uv2(Vector2(k, tall))
+			st.add_vertex(side * v[0] + Vector3.DOWN * tall * v[1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	if _stream == null:
+		_stream = ShaderMaterial.new()
+		_stream.shader = preload("res://shaders/world/sand_stream.gdshader")
+	mi.material_override = _stream
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.solid.add_child(mi)
+	mi.global_position = Vector3(top.x, top.y + 0.6, top.z)
+	b.details.get_or_add(String(h.group), []).append(mi)
 
 
 ## How far p is from the room's walls.
