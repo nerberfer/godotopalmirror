@@ -11,6 +11,9 @@ var _swaps := 0
 var _wait := 0
 var _held := 0
 var _low := 1.0
+var _after := "dash"
+var _dashes := 0
+var _start := Vector3.ZERO
 
 
 func _physics_process(_d: float) -> bool:
@@ -35,6 +38,28 @@ func _physics_process(_d: float) -> bool:
 			Input.action_release(a)
 		_check("jumping and sliding in turn keeps a combo %d s" % (LIVE / 60), _m.armed and _m.combo == 2 and _swaps >= 8, "%d swaps, ring lowest at %.2f" % [_swaps, _low])
 	if _f == 95 + LIVE:
+		_p.global_position = _start                  # (or it runs off the end of the floor)
+		_p.velocity = Vector3.ZERO
+		game.god = false                             # (god mode dashes for free)
+		_on_beat()
+		_p.stamina = 1.0
+		_p._calm = 99.0
+		_swaps = 0
+		_wait = 0
+		Input.action_press("forward")
+	if _f >= 95 + LIVE and _f < 95 + LIVE * 2:
+		_round()
+	if _f == 95 + LIVE * 2:
+		for a in ["forward", "jump", "slide", "sprint"]:
+			Input.action_release(a)
+		_check("from one bar, dash, jump, slide in turn between fights: %d s without waiting" % (LIVE / 60), _m.armed and _m.combo == 2 and _dashes >= 4,
+				"%d dashes, %.2f stamina left" % [_dashes, _p.stamina])
+		_p.stamina = 0.0
+		_p._calm = 99.0
+		_check("nothing after you: stamina at the rest rate, whatever your gear", is_equal_approx(_p.stamina_rate(), _p.REST_REGEN))
+		_p.on_melee_landed()
+		_check("in a fight: your own", is_equal_approx(_p.stamina_rate(), game.stats.stamina_regen), str(_p.stamina_rate()))
+	if _f == 100 + LIVE * 2:
 		_run(game)
 		print("CHAIN ", "FAILED" if _bad else "OK")
 		quit(1 if _bad else 0)
@@ -48,11 +73,45 @@ func _live_setup(game) -> void:
 	var floor_body := StaticBody3D.new()             # a long open floor to run along
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
-	box.shape.size = Vector3(300, 1, 300)
+	box.shape.size = Vector3(300, 1, 600)
 	floor_body.add_child(box)
 	_p.get_parent().add_child(floor_body)
 	floor_body.global_position = _p.global_position + Vector3.UP * 80.0
-	_p.global_position = floor_body.global_position + Vector3.UP * 1.6
+	_start = floor_body.global_position + Vector3(0.0, 1.6, 120.0)
+	_p.global_position = _start
+
+
+## Dash, jump, slide held before landing, and round again.
+func _round() -> void:
+	if _p._dash_t > 0.0:
+		if _after == "dash":
+			_dashes += 1                             # (it really went)
+			Input.action_release("sprint")
+		_after = "jump"
+		return
+	if Input.is_action_pressed("sprint"):
+		return
+	if _p._sliding:
+		_held += 1
+		if _held > 12:
+			Input.action_release("slide")
+			_wait = REACT
+			_after = "dash"
+		return
+	_held = 0
+	if not _p.is_on_floor():
+		Input.action_release("jump")
+		if _after == "slide" and _p.velocity.y < 0.0:
+			Input.action_press("slide")
+		return
+	_wait -= 1
+	if _wait > 0:
+		return
+	if _after == "jump":
+		Input.action_press("jump")
+		_after = "slide"
+	elif _after == "dash" and _p.stamina >= 1.0:
+		Input.action_press("sprint")
 
 
 ## Real keys: slide held before you land from a jump, a jump REACT after the slide.

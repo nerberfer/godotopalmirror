@@ -354,7 +354,7 @@ func _moves_bb() -> String:
 	]
 	out.append("\n".join(moves))
 	var smax: float = float(st.get("stamina_max", 3.0))
-	out.append("Stamina  [color=#f4e6b8]%d bars[/color]  [color=#a8a2b4]%.2f / s[/color]" % [roundi(smax), float(st.get("stamina_regen", 0.5))])
+	out.append("Stamina  [color=#f4e6b8]%d bars[/color]  [color=#a8a2b4]%.2f / s in combat[/color]" % [roundi(smax), float(st.get("stamina_regen", 0.5))])
 	if not ups.is_empty():
 		var cells: Array[String] = []
 		for u in ups:

@@ -75,6 +75,10 @@ const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
 ## Jumps, bunny hops, slides, crouches, mantles and the first wall jump are free, so moving
 ## well (hopping, strafing) is how you save it. Max and regen come from gear (ItemDB).
 const STAMINA_DELAY := 0.6       # regen pauses this long after spending
+const REST_REGEN := 0.6          # bars a second when nothing is after you, whatever your gear: about one dash in each round of dash, jump,
+                                 # slide, so travelling never means hopping till the dashes are back, nor dash after dash
+const REST_AFTER := 1.0          # s after the last of a fight that it starts
+const FIGHT_RANGE := 30.0        # m: an enemy that is after you counts as a fight this near
 const COST_DASH := 1.0
 const COST_DASH_QUICK := 0.7     # with the Quick dash perk
 const SLIPSTREAM := 0.5          # stamina a dash dodge gives on top of the refund, with Slipstream
@@ -149,6 +153,8 @@ var _snare_t := 0.0             # time left caught in the Spore Puffer's net (en
 var _dash_cd := 0.0            # time until the next dash charge comes back
 var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
 var stamina := 3.0
+var _calm := 0.0               # s since the last fight (_watch_fight)
+var _fight_scan := 0.0
 var _stam_delay := 0.0
 var _last_wall_n := Vector3.ZERO
 var _last_wall_pos := Vector3.ZERO
@@ -566,10 +572,11 @@ func _physics_process(delta):
 	if is_on_floor() and _sled_t > 0.0 and not _sliding:
 		_sled_t = maxf(_sled_t - delta, 0.0)      # sled fall-safety lasts until you're down
 	var smax := _stamina_max()
+	_watch_fight(delta)
 	if _stam_delay > 0.0:
 		_stam_delay -= delta
 	elif stamina < smax:
-		stamina = minf(stamina + float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * skill_fx.stamina_mult() * delta, smax)
+		stamina = minf(stamina + stamina_rate() * delta, smax)
 	stamina = minf(stamina, smax)
 	get_tree().call_group("HUD", "set_stamina", stamina, smax)
 	_dodge_t = maxf(_dodge_t - delta, 0.0)
@@ -1416,6 +1423,31 @@ func _set_low(v: bool) -> void:
 	cap.height = h
 	_body_col.position.y = -FEET + h * 0.5      # feet stay put
 
+## Bars a second now: gear and skills count in a fight, REST_REGEN out of one (never slower than your own).
+func stamina_rate() -> float:
+	var own := float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * skill_fx.stamina_mult()
+	return own if in_fight() else maxf(own, REST_REGEN)
+
+
+func in_fight() -> bool:
+	return _calm < REST_AFTER
+
+
+## A fight: an enemy near that has noticed you, or your own hit landing (on_melee_landed).
+func _watch_fight(delta: float) -> void:
+	_calm += delta
+	_fight_scan -= delta
+	if _fight_scan > 0.0:
+		return
+	_fight_scan = 0.2
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and not e.is_dead and not e.dummy and not e.asleep and not (e.state_machine.current_state is EnemyWander) \
+				and e.global_position.distance_to(global_position) < FIGHT_RANGE:
+			_calm = 0.0
+			return
+
+
 func _stamina_max() -> float:
 	return float(Game.stats.get("stamina_max", ItemDB.BASE_STAMINA))
 
@@ -1832,6 +1864,7 @@ func combo_hold() -> void:
 
 ## Any melee swing connected with an enemy.
 func on_melee_landed() -> void:
+	_calm = 0.0
 	# Air Jump comes back when you hit something in the air
 	if not is_on_floor() and Game.perk("air_jump"):
 		_air_jumps = maxi(_air_jumps, _max_air_jumps(Game.stats))

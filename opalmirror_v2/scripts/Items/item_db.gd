@@ -93,7 +93,7 @@ const ARMORS := {
 const PERKS := {
 	"dash": {"name": "Quick dash", "desc": "30% less stamina, 20% further"},
 	"endurance": {"name": "Endurance", "desc": "+%d stamina bar%s"},
-	"second_wind": {"name": "Second wind", "desc": "+%d%% stamina regen"},
+	"second_wind": {"name": "Second wind", "desc": "+%d%% stamina regen in combat"},
 	"air_dash": {"name": "Twin air dash", "desc": "2 air dashes per jump"},
 	"wall_jump": {"name": "Wall runner", "desc": "%d wall jumps in a row, each losing less height; slower wall slide"},
 	"high_jump": {"name": "Spring step", "desc": "Jump about 25% higher"},
@@ -117,7 +117,7 @@ const BOOTS := {
 const BASE_DASH_COOLDOWN := 1.0
 ## Stamina (spent by dashes, air jumps and repeat wall jumps): bars, and bars per second.
 const BASE_STAMINA := 3.0
-const BASE_STAMINA_REGEN := 0.25    # one bar every 4 s (timed special attacks are the main refill); gear, skills and affixes build on it
+const BASE_STAMINA_REGEN := 0.25    # in a fight (Player.REST_REGEN out of one): one bar every 4 s (timed special attacks are the main refill); gear, skills and affixes build on it
 const BASE_WALL_JUMPS := 2
 
 ## ---- Shields (off-hand, right mouse to block) ----
@@ -275,7 +275,7 @@ const CLASSES := {
 		"desc": "Hold the line: block, parry and bash with a modular shield.",
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
-		"passive": "Light-footed: +30% stamina regen, +6% move speed",
+		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
 		"desc": "Hook walls to zip, or enemies to pull them in. Follow with a lunging strike.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
@@ -331,7 +331,7 @@ const AFFIXES := {
 	"heal_kill": ["Heal %d on kill", 1.0, 4.0],
 	"coin_find": ["+%d%% coin find", 10.0, 30.0],
 	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
-	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
+	"stam_regen": ["+%d%% stamina regen in combat", 8.0, 18.0],
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 	# amplifiers (synergy plan step 2): strengthen a status; Rare and up, on their own parts (AFFIX_SLOTS)
 	"burn_pct": ["Burn damage +%d%%", 20.0, 40.0],
@@ -1448,7 +1448,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			if a.has("stam"):
 				st.append("Stamina [b]%+d[/b] bar" % int(a.stam))
 			if a.has("stam_regen"):
-				st.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
+				st.append("Stamina regen in combat [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
 			for p in item.get("perks", []):
 				mv.append("[color=#9ee6ff]%s[/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, perk_desc(p, int(item.rarity))])
 		"boots":
@@ -1670,7 +1670,7 @@ static func compare_lines(a: Dictionary, b: Dictionary, themed: bool = false) ->
 		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Shock arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
-		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
+		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen in combat", "%.2f/s", 1.0],
 		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
 		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1f s", 1.0],
 		["poison_pct", "Poison damage", "+%d%%", 100.0], ["poison_cap", "Poison cap", "+%d", 1.0],

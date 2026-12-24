@@ -27,7 +27,7 @@ const CLASS_NEEDS := {"guardian": "a shield", "grappler": "a grapple", "arcanist
 
 ## Every stat a node can give: [text, what to multiply the amount by for the text]. compute_stats applies them.
 const STATS := {
-	"damage": ["+%s%% damage", 100.0], "max_health": ["+%s max health", 1.0], "stam_regen": ["+%s%% stamina regen", 100.0],
+	"damage": ["+%s%% damage", 100.0], "max_health": ["+%s max health", 1.0], "stam_regen": ["+%s%% stamina regen in combat", 100.0],
 	"move": ["+%s%% move speed", 100.0], "speed": ["+%s%% swing speed", 100.0], "reach": ["+%s m reach", 1.0],
 	"stam_max": ["+%s stamina bar", 1.0], "dmg_taken": ["-%s%% damage taken", 100.0], "jump": ["Jump %s%% higher", 100.0],
 	"heal_on_kill": ["Heal %s per kill", 1.0], "crit": ["+%s%% crit chance", 100.0], "crit_mult": ["+%s%% crit damage", 100.0],
@@ -61,7 +61,7 @@ const STATUS := {
 			["Spreading Flame", "On death, burns jump to the nearest enemy within 6 m."],
 			["Kindling", "Your first hit on an enemy burns for 20% of the hit."],
 			["Flashpoint", "Finishers deal +20% to burning enemies."],
-			["Hearthside", "Stamina regenerates 20% faster within 6 m of a burning enemy."],
+			["Hearthside", "In combat, stamina regenerates 20% faster within 6 m of a burning enemy."],
 			["Smoulder", "Burns last twice as long."]],
 		"keys": [
 			["Pyre", "Burns stack, up to 3 on one enemy."],
