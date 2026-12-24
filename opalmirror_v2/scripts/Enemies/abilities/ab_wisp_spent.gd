@@ -24,7 +24,7 @@ func enter():
 func step(_delta: float) -> void:
 	enemy.strike_in = 99.0
 	var more := 0.0
-	if enemy.player_alive() and to_you().length() < NEAR and enemy.player.melee.live_streak() + int(enemy.player.melee.phase != "") > 0:
+	if enemy.player_alive() and to_you().length() < NEAR and enemy.player.melee.live_count() + int(enemy.player.melee.phase != "") > 0:
 		more = STAY
 	if _t >= TIME[mini(boss().stage, 2)] + more:
 		finish()

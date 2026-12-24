@@ -23,7 +23,7 @@ var _click_in := -1
 var _pressed := false
 var _last_step := -1
 var _move_i := 0
-var _encores := 0
+var _miles := 0
 var _maxstreak := 0
 var _hurt := 0.0
 var _hp_was := 0.0
@@ -83,7 +83,7 @@ func _physics_process(delta: float) -> bool:
 		_enable(_theme)
 		if OS.get_environment("SOAK_TREE") == "1":
 			var tree = load("res://scripts/Important/skill_tree.gd")
-			var all: Array = tree.ENCORE_NOTABLES + tree.WILDCARDS + tree.FUSIONS.values()
+			var all: Array = tree.COMBO_NOTABLES + tree.WILDCARDS + tree.FUSIONS.values()
 			for group in [tree.STATUS, tree.CLASSES, tree.MOVES]:
 				for k in group:
 					all += group[k].notables + group[k]["keys"]
@@ -136,7 +136,7 @@ func _physics_process(delta: float) -> bool:
 		_spawn_wave()
 	_zones_max = maxi(_zones_max, _count_zones())
 	_maxstreak = maxi(_maxstreak, int(m.streak))
-	_encores = maxi(_encores, int(m._encores))
+	_miles = maxi(_miles, int(m._milestones))
 	# bot: face and approach the nearest enemy, timed clicks, a move on every second beat
 	if _release != "":
 		Input.action_release(_release)
@@ -194,8 +194,8 @@ func _physics_process(delta: float) -> bool:
 		var rx: Array = []
 		for r in _react:
 			rx.append("%s %d" % [r, _react[r]])
-		print("SOAK %-6s dmg %6.0f (%.0f/s)  kills %2d  waves %d  hurt %4.0f  streak max %d  encores %d  frozen %.1fs  zones max %d  blood max %.0f  fusions: %s" % [
-			_theme, _dmg, _dmg / _len, _kills, _waves, _hurt, _maxstreak, _encores, _frozen_f / 60.0, _zones_max, _blood_max, ", ".join(rx)])
+		print("SOAK %-6s dmg %6.0f (%.0f/s)  kills %2d  waves %d  hurt %4.0f  streak max %d  milestones %d  frozen %.1fs  zones max %d  blood max %.0f  fusions: %s" % [
+			_theme, _dmg, _dmg / _len, _kills, _waves, _hurt, _maxstreak, _miles, _frozen_f / 60.0, _zones_max, _blood_max, ", ".join(rx)])
 		quit(0)
 		return true
 	return false

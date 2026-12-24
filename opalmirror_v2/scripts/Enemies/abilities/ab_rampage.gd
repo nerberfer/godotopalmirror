@@ -17,7 +17,7 @@ class_name AbRampage
 ## A dash or slide out of a sweep's area is an exit counter too. Backing off doesn't work: it stays on you
 ## (physics_process). So nobody else attacks meanwhile (`alone`, Enemy.floor_taken). The counter primed by the first dodge waits for the rest
 ## (MeleeCombo.keep_counter), so dodging all three chains into ONE counter that carries every move you dodged with
-## (MeleeCombo._dodge_moves: they count toward Full Circle). The Vine Lasher's whip asked for jump then duck; this
+## (MeleeCombo._chain_dodges: each adds to the combo). The Vine Lasher's whip asked for jump then duck; this
 ## adds the sidestep in front. The model's `rampage` clip follows this timeline: keep opalbuster_rig.R_* in step.
 
 const SLAM_REACH := 3.5          # the club lands ~2.4 m out (1.9 m in the model, x its model_scale 1.25); plus your width and its follow-through

@@ -23,7 +23,8 @@ const SKYFALL := 0.6
 const SKYFALL_R := 4.0
 const SWEEP_DEG := 60.0          # each side of where you look
 const TUG_TIME := 0.07           # Undertow: about a metre at Enemy.YANK_SPEED
-const ENCORE_R := 4.0
+const MILE_R := 4.0            # Searing and Sanguine Crescendo
+const CURTAIN := 0.1           # Curtain Call: more for each finisher already landed in the combo
 const HEARTH_R := 6.0
 const RIME_REACH := 1.4
 const RIME_CD := 1.0
@@ -126,7 +127,7 @@ func showing() -> Dictionary:
 		out.iron = 1.0
 	if Game.perk("full_strength") and p.health_component.health >= p.health_component.MaxHealth - 0.5:
 		out.polish = 1.0
-	if Game.perk("white_heat") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT:
+	if Game.perk("white_heat") and p.melee.live_count() >= EnemyStatus.STREAK_HOT:
 		out.white = 1.0
 	var string: int = p.melee.status_string()
 	if Game.perk("killer_instinct") and string != 0 and _crits[0] == string:
@@ -466,7 +467,7 @@ func on_hit(e: Enemy, dmg: float) -> void:
 func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
 	if m._finisher and Game.perk("curtain_call"):
-		k *= 1.15
+		k *= 1.0 + CURTAIN * m._finishers
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
@@ -474,7 +475,7 @@ func step_mult(m: MeleeCombo) -> float:
 	if m._ctx == "dash":
 		if Game.perk("blade_rush") and _rushes[0] == m._string_serial:
 			k *= 1.0 + RUSH * _rushes[1]
-		if m.step_i == 0 and not m._step_encore and Game.perk("running_start"):
+		if m.step_i == 0 and not m._looped and Game.perk("running_start"):
 			k *= RUNNING
 	if m._step_counter and m._step_counter_kind in ["dash", "jump", "slide"] and Game.perk("razors_edge"):
 		k *= EDGE
@@ -649,21 +650,21 @@ func _sweep(m: MeleeCombo, landed: Array, dmg: float) -> void:
 		FX.burst(p.get_parent(), o.center(), Color(0.85, 0.95, 1.0), 8, 3.5, 0.1, 0.0, 0.3)
 
 
-## An Encore loop started.
-func on_encore(m: MeleeCombo) -> void:
-	if Game.perk("encore_stride"):
+## The combo reached a milestone.
+func on_milestone(m: MeleeCombo) -> void:
+	if Game.perk("long_stride"):
 		give_stamina(1.0)
-	var fire := Game.perk("searing_encore")
-	var blood := Game.perk("sanguine_encore")
+	var fire := Game.perk("searing_crescendo")
+	var blood := Game.perk("sanguine_crescendo")
 	if not fire and not blood:
 		return
 	var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)
-	Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.FIRE if fire else Moments.BLOOD)
+	Moments.ring(p.get_parent(), feet, MILE_R, Moments.FIRE if fire else Moments.BLOOD)
 	if fire and blood:
 		p.get_tree().create_timer(0.1, false).timeout.connect(func():
 			if is_instance_valid(p):
-				Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.BLOOD))
-	for e: Enemy in near(p.global_position, ENCORE_R):
+				Moments.ring(p.get_parent(), feet, MILE_R, Moments.BLOOD))
+	for e: Enemy in near(p.global_position, MILE_R):
 		if walled(p.global_position, e.center()):
 			continue
 		if fire:
@@ -682,7 +683,7 @@ func give_stamina(n: float) -> void:
 
 ## Unmasked: no exposure cooldown on a long streak.
 func unmask() -> bool:
-	return Game.perk("unmasked") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT
+	return Game.perk("unmasked") and p.melee.live_count() >= EnemyStatus.STREAK_HOT
 
 
 ## You (not its own opening) exposed this enemy: Marked Prey keeps the one a Flawless hit exposed.

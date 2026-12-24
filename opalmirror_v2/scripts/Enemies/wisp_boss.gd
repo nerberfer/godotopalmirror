@@ -11,7 +11,7 @@ class_name WispBoss
 ##   SLIP     being hit or dropping your combo sets ONE ring turning again, not all of them.
 ##
 ## Stages (one more after each crash): 0 a stopped ring stays stopped; 1 it starts again HOLD s after the last one you stopped;
-## 2 all three in one loop of your combo, or they start again (Full Circle: what it teaches).
+## 2 all three in one combo, or they start again.
 ## A child node of the enemy, named "Boss". Its attacks are never picked by weight: this hands them out (`next`).
 
 enum { LOW, HIGH, GATE }
@@ -45,7 +45,7 @@ var stops: Array[int] = []        # every ring stopped, in order (tests)
 var slips := 0
 var _order: Array[int] = []       # the stopped ones, oldest first
 var _since := 0.0                 # s since you last stopped one
-var _loop := Vector2i(-1, -1)     # the loop of your combo they were stopped in
+var _string := -1                 # the combo they were stopped in (MeleeCombo._string_serial)
 var _combo := 0                   # the combo going now (MeleeCombo's serial)
 var _finished := false
 var _hp := -1.0
@@ -90,10 +90,9 @@ func _on_struck(move: String) -> void:
 		return
 	var i: int = KEYS[move]
 	var m := enemy.player.melee
-	var now := Vector2i(m._string_serial, m._encores)
-	if stage >= 2 and now != _loop:
-		_start_all()                             # the loop before this one didn't get them all
-	_loop = now
+	if stage >= 2 and m._string_serial != _string:
+		_start_all()                             # the combo before this one didn't get them all
+	_string = m._string_serial
 	if stopped[i]:
 		return
 	stopped[i] = true
@@ -297,9 +296,9 @@ func _watch(delta: float) -> void:
 	_hp = hp
 	var m := p.melee
 	if m._string_serial != _combo:
-		if stage >= 2 and not _order.is_empty() and _loop.x != m._string_serial and not down():
+		if stage >= 2 and not _order.is_empty() and _string != m._string_serial and not down():
 			_start_all()
-		elif not _finished and _combo == _loop.x:
+		elif not _finished and _combo == _string:
 			slip()
 		_combo = m._string_serial
 		_finished = false

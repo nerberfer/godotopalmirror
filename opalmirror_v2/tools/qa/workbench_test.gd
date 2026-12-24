@@ -215,7 +215,7 @@ func _screen() -> void:
 	for t in ["topaz", "sapphire", "emerald"]:
 		many.append({"kind": "gem", "type": t, "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_shock", "v": 45.0}]})
 		_g.bag[8 + many.size()] = many[-1]
-	var top := {"kind": "gem", "type": "amethyst", "rarity": 4, "ilvl": 6, "prop": "prism", "affixes": [{"id": "c_weak", "v": 60.0}, {"id": "c_encore_mend", "v": 4.0}, {"id": "g_ruby", "v": 1.0, "rarity": 4, "ilvl": 6}]}
+	var top := {"kind": "gem", "type": "amethyst", "rarity": 4, "ilvl": 6, "prop": "prism", "affixes": [{"id": "c_weak", "v": 60.0}, {"id": "c_encore_mend", "v": 12.0}, {"id": "g_ruby", "v": 1.0, "rarity": 4, "ilvl": 6}]}
 	_g.bag[13] = top
 	s.open()
 	s._tw.custom_step(5.0)

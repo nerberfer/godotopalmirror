@@ -181,11 +181,14 @@ func _props_burn_poison(game, p) -> void:
 	game.stats.props = {"vipers_fall": 1.0}
 	var v = _enemy(p)
 	m._ctx = "air"
-	m.streak = 6
+	m.combo = 6
+	m._counted = true
+	m.phase = "hold"
 	m._gem_on_hit(v, 10.0)
 	m._ctx = ""
-	m.streak = 0
-	_check("Viper's Fall: a jump strike at streak 6 adds 3 stacks", v.status.poison_stacks == 3, "%d" % v.status.poison_stacks)
+	m.phase = ""
+	m.combo = 0
+	_check("Viper's Fall: a jump strike at 6 combo adds 3 stacks", v.status.poison_stacks == 3, "%d" % v.status.poison_stacks)
 	_reset(game)
 
 	# Blight
@@ -256,12 +259,15 @@ func _props_chill_shock(game, p) -> void:
 	var c1 = _enemy(p)
 	var c2 = _enemy(p, c1.global_position - p.global_position + Vector3(2, 0, 0))
 	var c3 = _enemy(p, c1.global_position - p.global_position + Vector3(4, 0, 0))
-	m.streak = 3
+	m.combo = 3
+	m._counted = true
+	m.phase = "hold"
 	var h2 = _hp(c2)
 	var h3 = _hp(c3)
 	ES.arc(null, c1, 10.0, p, {})
-	_check("Conductor: streak 3 gives one jump to an uncharged enemy", h2 - _hp(c2) > 9.0 and is_equal_approx(h3, _hp(c3)))
-	m.streak = 0
+	_check("Conductor: 3 combo gives one jump to an uncharged enemy", h2 - _hp(c2) > 9.0 and is_equal_approx(h3, _hp(c3)))
+	m.phase = ""
+	m.combo = 0
 	_reset(game)
 
 

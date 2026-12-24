@@ -109,13 +109,13 @@ func _test_head_swap(game) -> void:
 	game.recalc()
 	m.step_i = 3                       # the sickle's fourth step is next
 	m.streak = 4
-	m._encores = 0
+	m.combo = 4
 	m.phase = "ret"
 	game.recalc()                      # a stat change with the same head
 	check("same-head stat change keeps the swing", m.step_i == 3 and m.streak == 4 and m.phase == "ret")
 	game.equipped["head"] = db.make_item("head", "maul", 1, 1)
 	game.recalc()
-	check("swapping to the mace ends the string", m.step_i == 0 and m.streak == 0 and m.phase == "" and m._encores == 0
+	check("swapping to the mace ends the string", m.step_i == 0 and m.streak == 0 and m.phase == "" and m.live_count() == 0
 			and not m.armed and not m._counter_pending, "step %d streak %d phase '%s'" % [m.step_i, m.streak, m.phase])
 
 

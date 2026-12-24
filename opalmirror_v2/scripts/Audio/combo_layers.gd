@@ -15,7 +15,7 @@ extends Node
 ##     bed's next beat: 1 pulse drum, 2 timpani bass, 3 psaltery and low string counter-melody,
 ##     4 war drums, 5 horn line, 6 choir. From rung 8 the bed crossfades to its "open" render
 ##   - hit chords: every hit strums a soft harp chord in the chord the bed is playing, climbing a
-##     chord tone every two rungs (about D3 to D5); an Encore-able finisher adds a two-note turn
+##     chord tone every two rungs (about D3 to D5); a finisher adds a two-note turn
 ##   - tension ladder (danger): time in the fight (+1 every 20 s, at most 2) plus hits taken in
 ##     the last 12 s (+1 each, at most 2) bring in low drums on the next bar: heartbeat, swells,
 ##     drive, siege
@@ -195,15 +195,15 @@ func groove_dip() -> float:
 	return 0.0
 
 
-## A combo hit: `n` hits came before it in this combo; `encore` = an Encore-able finisher.
-func tick(n: int, encore: bool, _beat_len: float, _base_vol: float) -> void:
+## A combo hit: `n` hits came before it in this combo; `finisher` = a timed one.
+func tick(n: int, finisher: bool, _beat_len: float, _base_vol: float) -> void:
 	if n == 0:
 		_kept = maxi(_rung - 1, 0) if _since_hit < KEEP_TIME else 0
 	_rung = _kept + n + 1
 	_top = maxi(_top, _rung)
 	_since_hit = 0.0
 	_calm = 0.0
-	if encore:                                    # Noah: a harp turn says this finisher can loop
+	if finisher:                                  # Noah: a harp turn for a finisher
 		_turn(_rung)
 
 

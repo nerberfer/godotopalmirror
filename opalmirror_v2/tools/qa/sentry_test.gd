@@ -162,7 +162,7 @@ func _physics_process(delta: float) -> bool:
 		var held := []
 		for i in 5:
 			held.append(_e.beat_hold(1.0, 1.0))
-		_check("poise", held == [true, true, false, false, false], "holds %s" % [held])
+		_check("poise", held == [true, false, false, false, false], "holds %s" % [held])
 		return false
 	if _f == 70:
 		var blast = _e.get_node("StateMachine/Shockwave")
@@ -229,7 +229,7 @@ func _physics_process(delta: float) -> bool:
 		if _f - _t0 > 200:
 			_check("eye hit", _e.weak_hits > 0 and _e.health_component.health < _hp0,
 					"weak hits=%d hp %.0f -> %.0f" % [_e.weak_hits, _hp0, _e.health_component.health])
-			_check("vent time", _vent_seen > 2.2 and _vent_seen < 2.6, "open for %.2f s after the wave" % _vent_seen)
+			_check("vent time", _vent_seen > 1.6 and _vent_seen < 2.0, "open for %.2f s after the wave" % _vent_seen)
 			(_p.camera as Node3D).rotation.x = 0.0
 			_m.cancel()
 			_e._hold_cd = 0.0

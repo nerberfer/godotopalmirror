@@ -9,7 +9,7 @@ extends CanvasLayer
 const Art := preload("res://scripts/UI/hud_art.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 
-## why: what it is for. steps: [picture (reticle_icon.gd), what you do]; {attack}, {dash}... are the keys (say()).
+## why: what it is for. (Ids are saved: "encore" and "circle" taught those once.) steps: [picture (reticle_icon.gd), what you do]; {attack}, {dash}... are the keys (say()).
 ## foes: who is there. cls: only for that class. n: how much of the goal. lesson: you and they can't die.
 ## Words for someone who has never played: "movement ability", never "move" (Drayton: "the word 'move' would make a new player just walk").
 const LIST := [
@@ -30,10 +30,10 @@ const LIST := [
 			["strike", "Just before you are hit: jump the ring on the floor ({jump}), slide under the arc ({slide}), dash aside from the eye ({dash})."],
 			["armed", "Your dodge turns the ring blue. {attack} to counter."]],
 		"goal": "Land 3 counters after a dodge", "n": 3, "foes": ["sentry"], "lesson": true},
-	{"id": "encore", "group": "Basics", "name": "Encore", "why": "Your combo doesn't end with the finisher. Stay in time and your swings start over while the combo keeps growing.",
+	{"id": "encore", "group": "Basics", "name": "Keep It Going", "why": "A finisher doesn't end your combo. Stay in time and your swings start over while the combo keeps growing.",
 		"steps": [["double", "Keep the rhythm up to your finisher."], ["close", "As the ring meets the circle after the finisher, {attack} again."],
-			["armed", "A dash ({dash}), jump ({jump}) or slide ({slide}) there works too, with {attack} after it."]],
-		"goal": "Loop a combo past its finisher", "n": 1, "foes": ["dummy"], "lesson": true},
+			["milestone", "Every 10 combo is a milestone. Some skills and items use it."]],
+		"goal": "Reach 10 combo", "n": 10, "foes": ["dummy"], "lesson": true},
 	{"id": "block", "group": "Your class", "name": "Perfect Block", "why": "Raise your shield just before a hit lands to take no damage and strike back.",
 		"steps": [["foe", "Face the Sentry and wait for it to attack."], ["strike", "Hold {block} just before it hits you. Holding it early is only a normal block."],
 			["armed", "The ring turns blue. {attack} to counter."]],
@@ -49,10 +49,10 @@ const LIST := [
 	{"id": "range", "group": "Mastery", "name": "Distance", "why": "A Flawless hit comes from the right distance. It lands heavy and raises your combo's damage faster.",
 		"steps": [["", "Stand so only the far half of your weapon's reach hits."], ["flawless", "A gold diamond means Flawless. Too close only glances."]],
 		"goal": "Land 5 Flawless hits", "n": 5, "foes": ["dummy"], "lesson": true},
-	{"id": "circle", "group": "Mastery", "name": "Full Circle", "why": "Use a dash, a jump and a slide before you loop your combo and the loop counts twice.",
-		"steps": [["armed", "Open with one of them, then {attack}."], ["move", "Use the other two as your next swings land, with {attack} after each."],
-			["close", "Land the finisher and keep going: {attack} as the ring closes."]],
-		"goal": "Land a Full Circle", "n": 1, "foes": ["dummy"], "lesson": true},
+	{"id": "circle", "group": "Mastery", "name": "Long Combo", "why": "Your damage climbs with every hit of a combo, so a long one is worth keeping.",
+		"steps": [["close", "Watch each ring. Clicking early is the usual mistake."], ["move", "A dash, jump or slide as the ring closes keeps it going too."],
+			["armed", "In a fight, a strike after a dodge adds 2 to your combo instead of 1."]],
+		"goal": "Reach 20 combo", "n": 20, "foes": ["dummy"], "lesson": true},
 	{"id": "crowd", "group": "Mastery", "name": "Crowd", "why": "Your combo goes on as long as each swing hits someone. It doesn't have to be the same enemy.",
 		"steps": [["close", "Finish one, then turn to the next before the ring closes."], ["move", "Out of reach? Dash or slide in as the ring closes, then {attack}."]],
 		"goal": "Defeat all 4", "n": 4, "foes": ["scarab", "burrower", "scarab", "scarab"]},
@@ -211,8 +211,6 @@ func _coach() -> Array:
 		match def.id:
 			"hook":
 				return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
-			"circle":
-				return ["Open with a dash ({dash}), jump ({jump}) or slide ({slide})", false]
 			"range":
 				return ["Step up until only the end of your weapon reaches, then {attack}", false]
 		return ["{attack} to swing" if _apart() < 3.2 else "Walk up to the dummy", false]
@@ -221,9 +219,6 @@ func _coach() -> Array:
 	match def.id:
 		"moves":
 			return _moves_cue(["dash", "jump", "slide"].filter(func(k): return not _moves.has(k)), move_now)
-		"circle":
-			var still: Array = ["dash", "jump", "slide"].filter(func(k): return not m._pass_moves.has(k))
-			return _moves_cue(still, move_now) if not still.is_empty() else ["{attack} as the ring meets the circle", mode == "glow"]
 		"finish":
 			if last:
 				return ["Finisher! {attack} as the ring meets the circle", mode == "glow"]
@@ -291,8 +286,9 @@ func _on_landed(hit: Dictionary) -> void:
 				var fresh := not _moves.has(hit.move)
 				_moves[hit.move] = true
 				_add(fresh)
-		"encore":
-			_add(hit.encores > 0)
+		"encore", "circle":
+			count = mini(int(hit.count), def.n) - 1    # (it starts over with the combo)
+			_add(true)
 		"range":
 			_add(hit.grade == 2)
 		"dodge":
@@ -301,8 +297,6 @@ func _on_landed(hit: Dictionary) -> void:
 			_add(hit.counter == "block")
 		"hook":
 			_add(hit.move == "grapple")
-		"circle":
-			_add(hit.circle)
 
 
 func _on_cast(combo: int) -> void:

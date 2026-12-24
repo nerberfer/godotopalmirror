@@ -7,8 +7,8 @@ class_name ComboList
 
 const Art := preload("res://scripts/UI/hud_art.gd")
 const ROW := 10.0                 # px between rows
-const MAX_ROWS := 8               # the longest string before Encore (a four-step chain, every step a
-                                  # special: four moves, four attacks); past that (Encore) the newest
+const MAX_ROWS := 8               # two rounds of a four-step chain
+                                  # past that the newest
                                   # links show under a faded "+N earlier", clear of the panel above
 const DOT_X := 3.0                # dot centre, from the right edge
 const HOLD := 2.5                 # s after the last hit before the list dims...
@@ -17,7 +17,7 @@ const C_PLAIN := Color(0.93, 0.9, 0.84)
 const C_SPECIAL := Color(0.62, 0.9, 1.0)
 const C_FINISH := Color(1.0, 0.92, 0.68)
 const C_MOVE := Color(0.46, 0.7, 0.78)     # the movement that set up a special (Dash, Jump, Slide)
-const C_ENCORE := Color(1.0, 0.7, 0.86)   # Encore links: their own colour, with the count
+const C_MILE := Color(1.0, 0.7, 0.86)     # a combo milestone: its own colour, with the count
 const C_COUNTER := Color(0.66, 1.0, 0.78) # a counter: the dodge or perfect block that set it up, and the attack
 const C_LINE := Color(0.62, 0.6, 0.56, 0.7)
 
@@ -32,15 +32,15 @@ func clear_rows() -> void:
 
 ## grade (attacks only): 0 Glance (dimmed), 1 Solid (as is), 2 Flawless (bright, bigger, with
 ## a gold gem), so a run of clean hits stands out in the string.
-func add_row(text: String, special: bool, finisher: bool, move := false, encore := false, grade := 1, counter := false) -> void:
-	var c := C_ENCORE if encore else (C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)))
+func add_row(text: String, special: bool, finisher: bool, move := false, milestone := false, grade := 1, counter := false) -> void:
+	var c := C_MILE if milestone else (C_MOVE if move else (C_FINISH if finisher else (C_SPECIAL if special else C_PLAIN)))
 	if counter and not finisher:
 		c = C_COUNTER
 	if grade == 0:
 		c = c.darkened(0.45)
 	elif grade == 2:
 		c = c.lightened(0.35)
-	_rows.append([text, c, move or encore, grade])
+	_rows.append([text, c, move or milestone, grade])
 	_age = 0.0
 	modulate.a = 1.0
 	queue_redraw()

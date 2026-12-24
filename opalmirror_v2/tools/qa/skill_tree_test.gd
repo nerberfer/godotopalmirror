@@ -6,7 +6,7 @@ extends SceneTree
 ##            whole path and only when it's affordable, every stat changes the player's stats, and every perk that
 ##            can roll is asked for somewhere in the code
 ##   status:  what burns, poison, chill, shock, siphon and Exposed skills do
-##   strike:  what the movement and Encore skills do to combo steps
+##   strike:  what the movement and Combo skills do to combo steps
 ##   screen:  the mouse on the map: hovering shows the path, a click learns it, a drag pans and learns nothing
 ##   fight:   a bot chains timed hits and moves on three dummies with every skill on, as each class
 ##   class:   Guardian, Grappler and Arcanist skills
@@ -158,14 +158,14 @@ func _layout() -> void:
 			var n: Dictionary = t.nodes[id]
 			if not a.nodes.has(id) or a.nodes[id].pos.distance_to(n.pos) > 0.01:
 				roads = false
-			elif n.region in ["basic", "encore"] and (a.nodes[id].fx != n.fx or a.nodes[id].name != n.name):
+			elif n.region in ["basic", "combo"] and (a.nodes[id].fx != n.fx or a.nodes[id].name != n.name):
 				roads = false
 			if n.kind != "start" and t.path_to(id, {}).is_empty():
 				unreached.append(id)
 			if n.rolled:
 				skills[n.name] = true
 		spots[[t.sockets, t.move_spots]] = true
-	_check("roads and the Encore hub are the same every run", roads)
+	_check("roads and the Combo hub are the same every run", roads)
 	_check("every node can be reached", unreached.is_empty(), str(unreached.slice(0, 5)))
 	_check("statuses and movements swap places", spots.size() > 30, str(spots.size()))
 	_check("many different skills come up", skills.size() > 70, str(skills.size()))
@@ -389,7 +389,7 @@ func _code() -> String:
 
 func _perks_used() -> void:
 	var code := _code()
-	var all: Array = Tree3.ENCORE_NOTABLES.duplicate()
+	var all: Array = Tree3.COMBO_NOTABLES.duplicate()
 	for group in [Tree3.STATUS, Tree3.CLASSES, Tree3.MOVES]:
 		for k in group:
 			all += group[k].notables + group[k]["keys"]
@@ -523,7 +523,7 @@ func _fight(cls: String) -> void:
 		for k in group:
 			for w in group[k].notables + group[k]["keys"]:
 				game.perks[w[0].to_lower().replace(" ", "_").replace("'", "")] = true
-	for w in Tree3.ENCORE_NOTABLES + Tree3.WILDCARDS + Tree3.FUSIONS.values():
+	for w in Tree3.COMBO_NOTABLES + Tree3.WILDCARDS + Tree3.FUSIONS.values():
 		game.perks[w[0].to_lower().replace(" ", "_").replace("'", "")] = true
 	game.force_equip("head", "hatchet", 0)
 	var home: Vector3 = p.global_position
@@ -533,7 +533,7 @@ func _fight(cls: String) -> void:
 	var foes: Array = get_nodes_in_group("Enemy")
 	var dealt := 0.0
 	var hp := {}
-	var encores := 0
+	var miles := 0
 	var streak := 0
 	var pressed := false
 	var last := -1
@@ -558,7 +558,7 @@ func _fight(cls: String) -> void:
 			if m.phase != "active":
 				e.global_position = p.global_position + fwd * (1.7 if i == 0 else 2.6) + fwd.cross(Vector3.UP) * [0.0, 1.2, -1.2][i % 3] + Vector3.DOWN * 0.9
 		streak = maxi(streak, m.streak)
-		encores = maxi(encores, m._encores)
+		miles = maxi(miles, m._milestones)
 		if click > 0:
 			click -= 1
 			if click == 0:
@@ -580,8 +580,8 @@ func _fight(cls: String) -> void:
 			last = int(m.step_i)
 			pressed = false
 	Input.action_release("forward")
-	_check("%s: a fight with every skill on" % cls, dealt > 100.0 and streak >= 4, "dealt %.0f, streak %d, encores %d" % [dealt, streak, encores])
-	print("TREE   (%s dealt %.0f in 15 s, best streak %d, encores %d)" % [cls, dealt, streak, encores])
+	_check("%s: a fight with every skill on" % cls, dealt > 100.0 and streak >= 4, "dealt %.0f, streak %d, milestones %d" % [dealt, streak, miles])
+	print("TREE   (%s dealt %.0f in 15 s, best streak %d, milestones %d)" % [cls, dealt, streak, miles])
 	_perks([])
 
 
@@ -623,10 +623,10 @@ func _status() -> void:
 	_check("Pyre: three burns at once, not five", is_equal_approx(e.status.burn_dps, 30.0), str(e.status.burn_dps))
 	_tick(e, 3.2)
 	_check("Pyre's burns end", not e.status.burning())
-	_perks(["searing_encore", "sanguine_encore"])
+	_perks(["searing_crescendo", "sanguine_crescendo"])
 	e = _enemy(Vector3(0, 0, 2))
-	p.skill_fx.on_encore(m)
-	_check("Searing and Sanguine Encore burn and siphon what's near", e.status.burning() and e.status.siphoned())
+	p.skill_fx.on_milestone(m)
+	_check("Searing and Sanguine Crescendo burn and siphon what's near", e.status.burning() and e.status.siphoned())
 	_perks(["hearthside"])
 	_check("Hearthside: stamina 20% faster near a fire", is_equal_approx(p.skill_fx.stamina_mult(), 1.2))
 	e.status.burn_t = 0.0
@@ -756,11 +756,12 @@ func _status() -> void:
 	m._end_now()
 	m._ctx = ""
 	m._start_step()
-	m.streak = 4
+	m._counted = true
+	m.combo = 4
 	e._expose_cd = 3.0
-	_check("Unmasked: not below streak 5", not e.expose(0.5))
-	m.streak = 5
-	_check("Unmasked: no cooldown from streak 5", e.expose(0.5))
+	_check("Unmasked: not below 5 combo", not e.expose(0.5))
+	m.combo = 5
+	_check("Unmasked: no cooldown from 5 combo", e.expose(0.5))
 	m._end_now()
 	_clear()
 	await _frames(1)
@@ -788,11 +789,12 @@ func _status_new() -> void:
 	_perks(["white_heat"])
 	m._ctx = ""
 	m._start_step()
-	m.streak = 5
+	m._counted = true
+	m.combo = 5
 	e = _enemy(_far())
 	e.apply_burn(30.0, 3.0)
 	var hot := _over(e, 1.0)
-	m.streak = 4
+	m.combo = 4
 	e = _enemy(_far())
 	e.apply_burn(30.0, 3.0)
 	_check("White Heat: double from streak 5, not before", is_equal_approx(hot, d * 2.0) and is_equal_approx(_over(e, 1.0), d), "%.1f, %.1f" % [hot, d])
@@ -1069,7 +1071,7 @@ func _strike(e, ctx: String, timed: bool = true, finisher: bool = false) -> floa
 	m._end_now()
 	m.streak = 0
 	m._quality = 0.0
-	m._encores = 0
+	m._clear_count()
 	m._ctx = ctx
 	m._perfect_next = timed
 	m._sloppy = false
@@ -1118,7 +1120,8 @@ func _strikes() -> void:
 	_perks([])
 	base = _strike(e, "", true, true)
 	_perks(["curtain_call"])
-	_check("Curtain Call: +15%", is_equal_approx(_strike(e, "", true, true) / base, 1.15))
+	_strike(e, "", true, true)
+	_check("Curtain Call: +10% for each finisher before", is_equal_approx(p.skill_fx.step_mult(m), 1.0 + 0.1 * m._finishers) and m._finishers > 0, str(m._finishers))
 	e.status.burn_t = 5.0
 	_perks(["flashpoint"])
 	_check("Flashpoint: +20% to burning", is_equal_approx(_strike(e, "", true, true) / base, 1.2))
@@ -1197,17 +1200,34 @@ func _strikes() -> void:
 	_check("Storm Herald arcs to shocked enemies", h - _hp(side) > 3.9, str(h - _hp(side)))
 	_perks([])
 	_clear()
-	# Encore
+	# milestones
 	e = _enemy(Vector3(0, 0, 2.0))
 	await _frames(1)
-	for c in [[[], 2], [["full_voice"], 3]]:
+	for c in [[[], 10], [["full_voice"], 8]]:
 		_perks(c[0])
-		_loop_with({"dash": true, "jump": true, "slide": true})
-		_check("Full Circle adds %d" % c[1], m._encores == c[1], str(m._encores))
-	_perks(["encore_stride"])
+		m._clear_count()
+		m._add_count(c[1] - 1)
+		var before: int = m._milestones
+		m._add_count(2)
+		_check("a milestone at %d combo" % c[1], before == 0 and m._milestones == 1, "%d then %d" % [before, m._milestones])
+	_perks(["long_stride"])
 	p.stamina = 0.5
-	_loop_with({"dash": true})
-	_check("Encore Stride: 1 stamina a loop", is_equal_approx(p.stamina, 1.5) and m._encores == 1, "%.2f" % p.stamina)
+	m._clear_count()
+	m._add_count(10)
+	_check("Long Stride: 1 stamina a milestone", is_equal_approx(p.stamina, 1.5), "%.2f" % p.stamina)
+	_perks([])
+	m.phase = "active"
+	m._counted = true
+	m._quality = 0.0
+	m.streak = 24
+	m.combo = 25
+	var plain: float = m._climb()
+	_perks(["standing_ovation"])
+	_check("Standing Ovation: 5 past 20 combo count twice", is_equal_approx(m._climb() - plain, m.STREAK_STEP * 5.0), "%.2f, %.2f" % [plain, m._climb()])
+	m.combo = 20
+	_check("...and nothing before", is_equal_approx(m._climb(), plain))
+	m._end_now()
+	m._clear_count()
 	# Riptide: the plain step after a slide strike
 	_perks(["riptide"])
 	_strike(e, "slide")
@@ -1411,18 +1431,6 @@ func _moves_new() -> void:
 	await _frames(5)
 
 
-## Start the step after a finisher (an Encore loop), with these moves used in the pass before it.
-func _loop_with(moves: Dictionary) -> void:
-	m._end_now()
-	m._ctx = ""
-	m._start_step()
-	m._encores = 0
-	m._pass_moves = moves
-	m.step_i = m._chain().size()
-	m._perfect_next = true
-	m._start_step()
-
-
 # ---------------- classes ----------------
 
 func _guardian() -> void:
@@ -1470,7 +1478,7 @@ func _guardian() -> void:
 	m._counter_pending = true
 	m._counter_kind = "block"
 	m._start_step()
-	_check("Unbroken Line: a block counter counts as a move", m._pass_moves.has("block"))
+	_check("Unbroken Line: a block counter adds 3 combo", m._links == 3, str(m._links))
 	m._end_now()
 	_perks(["backstep"])
 	p.dashed_back = true
@@ -1576,7 +1584,7 @@ func _grappler() -> void:
 	m._ctx = "grapple"
 	m._start_step()
 	_check("Swing Weight: +2% a m/s", is_equal_approx(p.skill_fx.step_mult(m), 1.2), str(p.skill_fx.step_mult(m)))
-	_check("Anchor Point: a grapple strike is a dash and a jump", m._pass_moves.has("dash") and m._pass_moves.has("jump"))
+	_check("Anchor Point: a grapple strike adds 1 more", m._links == (3 if m._earned() else 2), str(m._links))
 	m._end_now()
 	p.velocity = Vector3.ZERO
 	_perks([])
