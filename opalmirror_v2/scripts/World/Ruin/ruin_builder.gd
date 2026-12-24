@@ -656,7 +656,8 @@ func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: f
 	_kit(kind + "_base", _upright(at, yaw), "none")
 	var shaft_h := shaft_top - 0.56
 	if shaft_h > 0.05:
-		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h), "none")
+		var mesh_h := maxf(_mesh(kind + "_shaft").get_aabb().end.y, 0.01)   # (column_shaft is 0.98 m, not 1: stretch by its real height or it stops short of the capital)
+		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h / mesh_h), "none")
 	if broken:
 		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
 	else:
