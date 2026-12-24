@@ -74,7 +74,7 @@ Writes audio/sfx/enemy/*.wav, peaking at -3 dBFS like the Forge's files.
                club drops to the floor (the Vine Lasher's rule: down = low, jump it).
   opal_high_cue  the Rampage's haymaker wind-up (WIND_QUICK 0.9 s): the ring bends UP over a rising whistle of air
                (up = high, duck under it).
-  opal_wreck     the Wrecker charge's wind-up (WIND_HEAVY 2.0 s), the first combo breaker's sound: a rough bellow,
+  opal_wreck     the Wrecker charge's wind-up (WIND_HEAVY 1.75 s), the first combo breaker's sound: a rough bellow,
                two hoof scrapes, and under them a dissonant crystal drone (a beating tritone) swelling to a shriek
                as it launches. Breakers keep that drone so they read apart from every other cue.
   opal_pillar    a thrown crystal growing into a pillar where it lands (0.6 s): a fast glassy crackle, a cluster of

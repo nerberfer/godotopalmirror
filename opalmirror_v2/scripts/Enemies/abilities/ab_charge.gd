@@ -1,7 +1,7 @@
 extends EnemyAbility
 class_name AbCharge
 ## OPALBUSTER - Wrecker charge (Dec 20 2026; the game's first combo breaker, `breaker`: landing it ends your string).
-##   WINDUP (WIND_HEAVY 2.0 s, committed, `opal_wreck`: a bellow, two stamps and scrapes, and the breakers' dissonant
+##   WINDUP (WIND_HEAVY 1.75 s, committed, `opal_wreck`: a bellow, two stamps and scrapes, and the breakers' dissonant
 ##          crystal drone): it rears up and roars, drops low and scrapes its foot, and its crystals burn breaker
 ##          red (BREAKER_COLOR). Nothing is drawn on the floor (Drayton, Dec 21 2026: a red chevron lane was dropped).
 ##   RUN:   it barrels at you at SPEED, steering (STEER rad/s) along the navmesh path, so it runs round walls and

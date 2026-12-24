@@ -1728,7 +1728,7 @@ static func mark_for(head: String, shape: String) -> String:
 
 const MOVESETS := {
 	"hatchet": {
-		"tempo": 0.4, "beat": 0.8,   # balanced
+		"tempo": 0.5, "beat": 0.95,   # balanced
 		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		"air_hang": true,
 		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
@@ -1750,7 +1750,7 @@ const MOVESETS := {
 	},
 
 	"maul": {   # shown as "Mace"
-		"tempo": 0.5, "beat": 1.05,   # heavy, slow beat, but a snappier swing than the light weapons
+		"tempo": 0.74, "beat": 1.0,   # one-handed: the slowest beat, but not by much
 		"sweet": [0.45, 0.85], "jam": 0.2,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Impact: crush and scatter groups. Cross smash (a diagonal forehand, right shoulder -> low
 		# left) -> Haymaker (drawn back right, flat across to the far left) -> Earthshaker (heaved up
@@ -1758,12 +1758,12 @@ const MOVESETS := {
 		# overhead is the finisher, so it reads as the big one.
 		"air_hang": false,
 		"chain": [
-			{"shape": "cross_smash", "wind": 0.38, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
-				"dmg": 1.0, "knock": 0.3, "stop": 0.13, "blood": 1.4, "lunge": 1.5, "heavy": true,
-				"shockwave": [2.4, 0.55], "sfx": "whoosh_heavy", "pitch": 0.9},
+			{"shape": "cross_smash", "wind": 0.3, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
+				"dmg": 1.0, "knock": 0.3, "stop": 0.1, "blood": 1.4, "lunge": 1.5, "heavy": true,
+				"shockwave": [2.4, 0.55], "sfx": "whoosh_heavy", "pitch": 1.05},
 			{"shape": "wide", "wind": 0.26, "active": 0.14, "follow": 0.14, "hold": 0.25, "ret": 0.3,
-				"dmg": 1.15, "knock": 0.9, "stop": 0.11, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true,
-				"sfx": "whoosh_heavy", "pitch": 1.0},
+				"dmg": 1.15, "knock": 0.9, "stop": 0.095, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true,
+				"sfx": "whoosh_heavy", "pitch": 1.12},
 			{"shape": "earthshaker", "wind": 0.26, "active": 0.12, "follow": 0.16, "hold": 0.0, "ret": 0.32,
 				"dmg": 1.3, "knock": 2.0, "stop": 0.14, "blood": 1.5, "heavy": true, "pierce": true,
 				"shockwave": [2.6, 1.0, true], "sfx": "whoosh_heavy", "pitch": 0.75},
@@ -1779,7 +1779,7 @@ const MOVESETS := {
 			"sfx": "whoosh_heavy", "pitch": 0.7},
 	},
 	"sickle": {
-		"tempo": 0.42, "beat": 0.7,   # the quickest beat
+		"tempo": 0.5, "beat": 0.82,   # the quickest beat
 		"sweet": [0.65, 1.0], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> crescent (from
 		# there, one wide flat sweep across the whole front, ends far left) -> reap (heaved up and
@@ -1812,7 +1812,7 @@ const MOVESETS := {
 			"sfx": "whoosh_heavy", "pitch": 1.1},
 	},
 	"spear": {
-		"tempo": 0.4, "beat": 0.85,   # steady thrusts
+		"tempo": 0.5, "beat": 0.95,   # steady thrusts
 		"sweet": [0.7, 1.0], "jam": 0.45,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reach: keep them at the tip. Thrusts all go to the centre, so variety comes from the
 		# grip: jab (underhand, from the hip) -> overhand (from the shoulder, down from above)
@@ -1842,7 +1842,7 @@ const MOVESETS := {
 			"dmg": 1.15, "knock": 0.3, "stop": 0.06, "blood": 1.1, "pogo": true, "pierce": true},
 	},
 	"pick": {
-		"tempo": 0.4, "beat": 0.9,   # deliberate
+		"tempo": 0.52, "beat": 0.98,   # deliberate
 		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Precision. Works up and down like mining: peck (high right -> low centre), cross (high
 		# left -> low centre), pry (low centre -> up and back to high right, where peck starts).

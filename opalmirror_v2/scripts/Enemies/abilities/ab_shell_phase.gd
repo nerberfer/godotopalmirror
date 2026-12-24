@@ -140,7 +140,7 @@ func _on_break(_i: int) -> void:
 	var beat := 0.9
 	var dist := 3.0
 	if enemy.player_alive():
-		beat = enemy.player.melee._beat_len()
+		beat = enemy.player.melee.beat_time()
 		dist = enemy.distance_to_player()
 	var travel := maxf(dist - enemy.body_radius, 0.0) / ring_speed
 	var beats := RING_BEATS                           # on your beat grid: swing on the beats between, dodge on the last
