@@ -219,14 +219,15 @@ func _armoury() -> void:
 	var on := Transform3D(Basis(Vector3.UP.cross(-o).normalized(), Vector3.UP, -o), o * (_wall() - 0.5))
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# narrow enough to clear the pillars either side, the top bar under the shortest heads (Drayton, Dec 24 2026)
 	for sd: float in [-1.0, 1.0]:
-		_plank(wood, on, Vector3(sd * 1.6, 0.85, 0), Vector3(0.14, 1.7, 0.14))
-		_plank(wood, on, Vector3(sd * 1.6, 0.07, 0.25), Vector3(0.18, 0.14, 0.9))
-	for y: float in [0.45, 1.45]:
-		_plank(wood, on, Vector3(0, y, 0), Vector3(3.3, 0.12, 0.12))
-	_plank(wood, on, Vector3(0, 0.08, 0.42), Vector3(3.3, 0.1, 0.3))
+		_plank(wood, on, Vector3(sd * 1.25, 0.6, 0), Vector3(0.14, 1.2, 0.14))
+		_plank(wood, on, Vector3(sd * 1.25, 0.07, 0.25), Vector3(0.18, 0.14, 0.9))
+	for y: float in [0.4, 1.05]:
+		_plank(wood, on, Vector3(0, y, 0), Vector3(2.6, 0.12, 0.12))
+	_plank(wood, on, Vector3(0, 0.08, 0.42), Vector3(2.6, 0.1, 0.3))
 	_mesh(wood.commit(), builder._mat("wood", "wood"), Transform3D())
-	var arms := [["hatchet", "iron"], ["maul", "wood"], ["spear", "long"], ["sickle", "bone"], ["pick", "iron"], ["spear", "wood"]]
+	var arms := [["hatchet", "iron"], ["maul", "wood"], ["spear", "long"], ["sickle", "bone"], ["pick", "iron"]]   # one of each (Drayton, Dec 24 2026: no second spear)
 	for k in arms.size():
 		var w := Hub.WareModel.weapon(arms[k][0], arms[k][1])
 		var box := AABB()
@@ -235,8 +236,10 @@ func _armoury() -> void:
 			box = b if box.size == Vector3.ZERO else box.merge(b)
 		var k2 := clampf(1.9 / box.size.y, 1.0, 1.9) if arms[k][0] != "spear" else clampf(2.4 / box.size.y, 1.0, 1.9)
 		add_child(w)
-		w.transform = on * Transform3D(Basis(Vector3.RIGHT, -0.14) * Basis(Vector3.UP, PI * 0.5 + _rng.randf_range(-0.25, 0.25)) * Basis.from_scale(Vector3.ONE * k2),
-				Vector3(-1.3 + k * 0.52, 0.12 + box.size.y * k2 * 0.5, 0.24))
+		# the hatchet's and pick's heads face out along the rack, not edge-on (Drayton, Dec 24 2026)
+		var turn := 0.0 if arms[k][0] in ["hatchet", "pick"] else PI * 0.5
+		w.transform = on * Transform3D(Basis(Vector3.RIGHT, -0.14) * Basis(Vector3.UP, turn + _rng.randf_range(-0.25, 0.25)) * Basis.from_scale(Vector3.ONE * k2),
+				Vector3(-1.0 + k * 2.0 / (arms.size() - 1), 0.12 + box.size.y * k2 * 0.5, 0.24))
 	_lamp(on * Vector3(0, 2.4, 1.6), Color(1.0, 0.7, 0.4), 1.1, 4.5)
 
 

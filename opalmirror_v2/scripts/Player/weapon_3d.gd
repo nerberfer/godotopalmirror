@@ -23,6 +23,16 @@ const POOL := {"hatchet": "short", "pick": "short", "maul": "long", "spear": "lo
 const POOL_HAFT := {"short": "haft_wood.glb", "long": "haft_long.glb", "sickle": "haft_sickle.glb"}
 const HAFT_TINT := {"bone": Color(1.45, 1.38, 1.2), "iron": Color(0.62, 0.64, 0.7), "crystal": Color(0.7, 1.05, 1.3)}
 const HAFT_STRETCH := {"long": 1.25}
+## Per pool: length of its shaft model. The long pool (mace, spear) read as two-handed
+## (Drayton, Dec 24 2026), so it is cut down to a one-handed length.
+const POOL_LEN := {"long": 0.8}
+## Per head: a further cut to its shaft's length (the mace a touch shorter than the spear).
+const HEAD_LEN := {"maul": 0.625}   # x POOL_LEN 0.8 = half its model's length
+
+
+## How long a head's shaft is drawn, before the haft type's own stretch.
+static func shaft_len(head_type: String) -> float:
+	return POOL_LEN.get(POOL.get(head_type, "short"), 1.0) * HEAD_LEN.get(head_type, 1.0)
 ## Per head: scale of the head model (x: blade width, y: length, z: thickness). The sickle's
 ## crescent read as a thin wire, so it is widened and thickened here (the model is unchanged).
 const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
@@ -104,7 +114,7 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	var has_own := ResourceLoader.exists(own)
 	var haft_node: Node3D = (load(own if has_own else DIR + POOL_HAFT[pool]) as PackedScene).instantiate()
 	_model.add_child(haft_node)
-	var stretch: float = 1.0 if has_own else HAFT_STRETCH.get(htype, 1.0)
+	var stretch: float = (1.0 if has_own else HAFT_STRETCH.get(htype, 1.0)) * shaft_len(head.type)
 	haft_node.scale = Vector3(1, stretch, 1)
 	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
 	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
