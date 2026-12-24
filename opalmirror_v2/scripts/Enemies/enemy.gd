@@ -926,6 +926,12 @@ func guarded() -> float:
 		through *= plate_shell.lets_through()
 	return clampf(1.0 - through, 0.0, 1.0)
 
+## What a blow of `dmg` would take off its health right now.
+func damage_from(dmg: float) -> float:
+	if shield_hits > 0 or sealed_here():
+		return 0.0
+	return dmg * damage_taken_mult * hide_mult * exposure_damage_multiplier(true) * (plate_shell.lets_through() if plate_shell else 1.0)
+
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:

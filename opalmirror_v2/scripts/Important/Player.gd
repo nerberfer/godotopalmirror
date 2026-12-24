@@ -1712,29 +1712,55 @@ func _topaz_arc(from: Enemy, dmg: float) -> void:
 ## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
 ## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
+## Everything but the swing itself that a weapon hit on `enemy` is multiplied by.
+func melee_base(enemy: Enemy) -> float:
+	var k := _momentum_mult() * skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	if legend != null:
+		k *= legend.crimson_mult()                      # Crimson Edge: while the blood shield is up
+	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
+		k *= ARCANIST_WEAPON_MULT
+	return k
+
+
+func crit_chance(enemy: Enemy) -> float:
+	return float(Game.stats.crit) + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
+
+
+## What a crit is worth on `enemy` on top of crit damage. count: it lands (off when only asking, melee_worth).
+func crit_extra(enemy: Enemy, weak_spot: bool, count: bool = true) -> float:
+	var k := skill_fx.crit_mult(enemy, count)
+	if Game.has_prop("prism"):
+		k *= 1.0 + 0.15 * enemy.status.count()          # Prism: +15% a status on the target
+	if weak_spot:
+		k *= 1.0 + float(Game.stats.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
+	return k
+
+
+## What deal_melee_hit would deal with these, without dealing it.
+func melee_worth(enemy: Enemy, mult: float, crit: bool) -> float:
+	var dmg: float = float(Game.stats.damage) * melee_base(enemy) * mult
+	var parried := enemy.has_meta("parried")
+	if crit or parried:
+		dmg *= float(Game.stats.crit_mult) * (1.5 if parried else 1.0) * crit_extra(enemy, enemy.exposed_here(), false)
+	return dmg
+
+
+const KILL_MARK := 3.0             # a glowing kill's slash mark is at least as big and gold as this multiplier's
+
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
-		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
+		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false, luck: float = -1.0) -> Dictionary:
 	var st: Dictionary = Game.stats
-	var crit: bool = force_crit or randf() < st.crit + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
+	var crit: bool = force_crit or (randf() if luck < 0.0 else luck) < crit_chance(enemy)
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
 	if enemy.has_meta("parried"):
 		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
 		enemy.remove_meta("parried")
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
-	dmg *= _momentum_mult() * mult
-	if crit and Game.has_prop("prism"):
-		dmg *= 1.0 + 0.15 * enemy.status.count()        # Prism: +15% a status on the target
-	if legend != null:
-		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
-	if crit and weak_spot:
-		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
-	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
-		dmg *= ARCANIST_WEAPON_MULT
-	dmg *= skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	dmg *= melee_base(enemy) * mult
 	if crit:
-		dmg *= skill_fx.crit_mult(enemy)
+		dmg *= crit_extra(enemy, weak_spot)
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push
@@ -1743,7 +1769,14 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
 	var hp_was: float = enemy.health_component.health
+	var due: bool = enemy.looks != null and enemy.looks.glowing()
 	var wounded: bool = enemy.take_hit(atk)
+	due = due and enemy.is_dead                         # the kill its glow promised
+	if due:
+		enemy.looks.burst = true
+		KillBurst.spawn(enemy, self)
+		melee_slash = melee_slash.merged({"timed": true, "finisher": true, "grade": 2,
+				"mult": maxf(float(melee_slash.get("mult", 1.0)), KILL_MARK)}, true)
 	skill_fx.overkill(enemy, atk.damage - hp_was)
 	if not is_on_floor() and not enemy.is_dead:
 		enemy.air_struck()                              # an air strike knocks a flyer down (the Crystal Wisp)
@@ -1815,7 +1848,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	elif hit_sound != "" and not enemy.is_dead:
 		# a shield soaked it: steel on a hard surface
 		Sfx.play_at("glance", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 2.0, 1.15)
-	return {"crit": crit, "damage": dmg, "wounded": wounded}
+	return {"crit": crit, "damage": dmg, "wounded": wounded, "due": due}
 
 
 ## What you're doing when you attack, for weapon openers: "dash", "slide", "down",

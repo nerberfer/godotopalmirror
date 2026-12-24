@@ -174,9 +174,12 @@ const GRADE_NAMES := ["Glance", "Solid", "Flawless"]
 const GRADE_LINK := [0.0, 0.5, 1.0]
 const SWEET := [0.5, 0.9]         # default sweet range, x reach
 const JAM_FRAC := 0.35            # spacing test: closer than this share of reach is always a Glance
+const AIM_SLACK := 0.3           # m round the body that still counts as aiming at it (aimed_at)
 const GLANCE_DMG := 0.7           # spacing test: a Glance does this much damage (and never holds)
 const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
+const KILL_STOP := 1.5            # hit-stop x this as a glowing enemy dies (EnemyLooks.doomed)...
+const KILL_STOP_MIN := 0.09       # ...and at least this long
 const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
 const STONE_STOP := 0.05          # extra hit-stop (s) for a full-strength hit wearing down a shell plate (PlateShell)
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
@@ -265,6 +268,10 @@ var _finishers := 0              # finishers landed in this string (Curtain Call
 var _looped := false             # this step started the swings over after a finisher
 var _step_mile := false          # this step reaches a milestone if it lands
 var _step_counter := false       # this step is a counter
+var _luck := 1.0                 # this swing's crit roll, one for everything it hits, made a swing ahead (_luck_next) so the
+var _luck_next := randf()        # the kill glow knows of a killing crit before you click
+var _aim_frame := -1
+var _aim_was: Enemy = null
 var _needle_done := false        # Needlepoint refunded this step already
 const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
@@ -704,6 +711,104 @@ func _bonus_mult() -> float:
 	if _step_counter and _step_counter_kind != "block":
 		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
 	return m
+
+
+## This step always crits on it.
+func _sure_crit(e: Enemy) -> bool:
+	var open := e.exposed_here()
+	return open and _step.get("weakspot", false) or open and Game.has_prop("true_verdict") \
+			or _finisher and e.status.chilled() and Game.has_prop("shatterpoint") \
+			or _finisher and open and Game.perk("executioner")
+
+
+## What your next hit on `e` would do, before its own armour (Enemy.damage_from): the swing under way until it lands, then
+## the one a click would start now: the timed next one while you can still click in time, what is primed while the
+## ring is blue (so a dash can take a kill away again), else a first swing. For a clean hit: a Glance, or being the
+## second one struck, can't save an enemy this says will die . Crits are known ahead (_luck).
+func next_blow(e: Enemy) -> float:
+	if not handles_current():
+		return 0.0
+	var was := [_step, _ctx, _perfect, _finisher, _step_counter, _step_counter_kind, _specials, streak, step_i, _looped, _step_grade]
+	var under_way := phase in ["wind", "charge", "active"] and not _step_hit
+	if not under_way:
+		_suppose_next()
+	_step_grade = 1
+	var k := float(_step.dmg) * _beat_mult() * _role_mult() * _affix_mult() * player.skill_fx.target_mult(self, e, false)
+	if under_way:
+		k *= lerpf(1.0, CHARGE_DMG, _charge_k)
+	var dmg := player.melee_worth(e, k, _sure_crit(e) or (_luck if under_way else _luck_next) < player.crit_chance(e))
+	_step = was[0]
+	_ctx = was[1]
+	_perfect = was[2]
+	_finisher = was[3]
+	_step_counter = was[4]
+	_step_counter_kind = was[5]
+	_specials = was[6]
+	streak = was[7]
+	step_i = was[8]
+	_looped = was[9]
+	_step_grade = was[10]
+	return dmg
+
+
+## The enemy your next swing would meet: the nearest one your aim passes through, in reach (and a surge more while the ring is blue).
+func aimed_at() -> Enemy:
+	if _aim_frame == Engine.get_physics_frames():
+		return _aim_was if is_instance_valid(_aim_was) else null
+	_aim_frame = Engine.get_physics_frames()
+	_aim_was = null
+	var eye: Vector3 = player.camera.global_position
+	var look := -_aim_basis().z
+	var best := float(Game.stats.reach) + (float(SURGE.dash) if armed else 0.0) + AIM_SLACK
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e.is_dead or e.collision_layer == 0:
+			continue
+		var b := _body_at(e, eye)
+		var to: Vector3 = (b[0] as Vector3) + Vector3.UP * float(b[2]) * 0.5 - eye
+		var along := to.dot(look)
+		var off := to - look * along
+		var d := to.length() - float(b[1])
+		if along > 0.0 and d < best and Vector2(off.x, off.z).length() < float(b[1]) + AIM_SLACK and absf(off.y) < float(b[2]) * 0.5 + AIM_SLACK:
+			best = d
+			_aim_was = e
+	return _aim_was
+
+
+## Sets this step's numbers as _start_step would for a click now (next_blow puts them back).
+func _suppose_next() -> void:
+	var timed := false
+	var next := 0
+	var ctx := ""
+	if armed:
+		timed = not _opener
+		next = _armed_step
+		ctx = _armed_pick()
+	elif _spell_time > 0.0:
+		timed = _spell_next > 0
+		next = _spell_next
+	elif _buffered:
+		timed = _perfect_next
+		next = step_i + 1 if timed else 0
+		ctx = _next_ctx
+	elif phase in ["active", "follow", "hold", "ret"] and _can_chain() and not _missed and beat_in() > -CLICK_LATE:
+		timed = true
+		next = step_i + 1
+	_ctx = ctx
+	_perfect = timed
+	_looped = next >= _chain().size()
+	step_i = next % _chain().size()
+	_step_counter = armed and _counter_pending
+	_step_counter_kind = _counter_kind if _step_counter else ""
+	_specials = _specials.duplicate()
+	var move := _weapon_move(ctx) if ctx != "" else ""
+	if move != "" and _moveset().has(move):
+		_step = _moveset()[move]
+		_specials[move] = true
+	else:
+		_step = _chain()[step_i]
+	streak = streak + 1 + (1 if _earned() else 0) if timed else 0
+	_finisher = timed and _is_last()
 
 
 ## A one-hit bonus multiplier as the HUD writes it: x1.25 -> "+25%".
@@ -1402,6 +1507,8 @@ func _start_step() -> void:
 	grapple_speed = player.velocity.length() if _ctx == "grapple" else 0.0
 	player.skill_fx.riptide = false
 	_step_hit = false
+	_luck = _luck_next
+	_luck_next = randf()
 	_whiffed = false
 	_needle_done = false
 	if _ctx == "dash" and Game.has_prop("ember_wake"):          # a line of fire along the surge
@@ -2113,6 +2220,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var pierce: bool = _step.get("pierce", false) or _is_thrust() or _charge_k >= 1.0
 	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
+	var due := false                                 # a glowing enemy died to it
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	var hit_exposed := false
 	if _hits == 0 and not landed_now.is_empty() and Game.music_v2 and Sfx.groove.has_method("strike"):
@@ -2121,14 +2229,20 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
 		var glance := _grade(enemy, eye) == 0
-		if glance:
-			mult *= GLANCE_DMG                       # a poorly spaced hit lands light (spacing test)
 		mult *= player.skill_fx.target_mult(self, enemy)
+		var sure := _sure_crit(enemy)
+		if glance or fall < 1.0:
+			# a poorly spaced hit lands light (spacing test), unless a clean one kills: an enemy whose cracks glow dies to
+			# whatever you land (Drayton, Dec 24 2026: Glances "could confuse players on the crack system")
+			var clean := mult / fall
+			if enemy.damage_from(player.melee_worth(enemy, clean, sure or _luck < player.crit_chance(enemy))) >= enemy.health_component.health:
+				mult = clean
+			elif glance:
+				mult *= GLANCE_DMG
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
 		var on_weak: bool = enemy.exposed_here()
 		hit_exposed = hit_exposed or on_weak
-		var head_hit: bool = on_weak and _step.get("weakspot", false)
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
@@ -2143,12 +2257,9 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var was_chilled: bool = enemy.status.chilled()
 		# legendary sure crits: True Verdict (any hit on an exposed enemy), Shatterpoint (a finisher
 		# on a chilled enemy)
-		var sure: bool = head_hit or (on_weak and Game.has_prop("true_verdict")) \
-				or (_finisher and was_chilled and Game.has_prop("shatterpoint")) \
-				or (_finisher and on_weak and Game.perk("executioner"))
 		enemy.hit_with.emit(_move_struck())
 		var res: Dictionary = player.deal_melee_hit(enemy, mult, knock, push, contact,
-				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak)
+				float(_step.blood) * gb, "hit_heavy" if heavy else "hit_flesh", -4.0 * _hits - (5.0 if _step_grade == 0 else 0.0), sure, on_weak, _luck)
 		_add_score(hp_was - enemy.health_component.health)
 		if first_dmg < 0.0:
 			first_dmg = float(res.get("damage", 0.0))
@@ -2161,6 +2272,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_hits += 1
 		if res.get("crit", false):
 			crit_any = true
+		due = due or res.get("due", false)
 		if not enemy.is_dead:
 			# spacing test: only a clean hit (Solid or Flawless) holds; counters always do
 			var clean := _step_counter or not glance
@@ -2211,6 +2323,10 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			hs *= 0.6
 		if _perfect and not _sloppy:
 			_quality += float(GRADE_LINK[_step_grade])   # clean hits snowball the multiplier
+	if due:                                          # the kill a glow promised: the blade bites, then the view opens out
+		hs = maxf(hs * KILL_STOP, KILL_STOP_MIN)
+		player._fov_kick = maxf(player._fov_kick, 6.0)
+		viewmodel.kick(0.6)
 	_freeze = hs
 	_freeze_len = hs
 	for enemy in landed_now:

@@ -397,14 +397,14 @@ func weapon_mult() -> float:
 
 
 ## A weapon crit: Killer Instinct by the crits before it in this string, Faultline on a frozen enemy.
-func crit_mult(e: Enemy) -> float:
+func crit_mult(e: Enemy, count: bool = true) -> float:
 	var k := FAULT if e.status.frozen() and Game.perk("faultline") else 1.0
 	if Game.perk("killer_instinct"):
 		var serial: int = p.melee.status_string()
-		if _crits[0] != serial:
-			_crits = [serial, 0]
-		k *= 1.0 + INSTINCT * _crits[1]
-		_crits[1] += 1
+		var before: int = _crits[1] if _crits[0] == serial else 0
+		k *= 1.0 + INSTINCT * before
+		if count:
+			_crits = [serial, before + 1]
 	return k
 
 
@@ -496,18 +496,22 @@ func _cut_at(e: Enemy) -> Vector3:
 
 
 ## Damage for this step against this enemy (asked once for each it lands on; the finisher skills show here).
-func target_mult(m: MeleeCombo, e: Enemy) -> float:
+## show: with the looks of what applies (off when only asking, MeleeCombo.next_blow).
+func target_mult(m: MeleeCombo, e: Enemy, show: bool = true) -> float:
 	var k := 1.0
 	if m._finisher:
 		if e.status.burning() and Game.perk("flashpoint"):
 			k *= 1.2
-			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.FIRE)
+			if show:
+				Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.FIRE)
 		if e.status.frozen() and Game.perk("brittle_bones"):
 			k *= 1.3
-			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.ICE)
+			if show:
+				Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.ICE)
 		if e.exposed_here() and Game.perk("executioner"):
 			k *= 1.5
-			Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
+			if show:
+				Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
 	if m._step_grade == 2 and e.exposed_here() and Game.perk("read_the_gap"):

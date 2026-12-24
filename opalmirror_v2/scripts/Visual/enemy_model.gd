@@ -682,6 +682,8 @@ func _surge() -> void:
 # ---------------------------------------------------------------- going away
 
 func _begin_end() -> void:
+	if is_instance_valid(enemy) and enemy is Enemy and (enemy as Enemy).looks:
+		(enemy as Enemy).looks.drop_glow()
 	_end = 0.0
 	if ap:
 		ap.pause()                                     # hold the last pose; the pieces are ours now
