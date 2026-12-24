@@ -54,11 +54,13 @@ func _plan(half: float, reach: float) -> void:
 		_sets[nm] = mm
 
 
-## The club went from bearing `a` to `b`: what it passed over comes up.
-func pass_over(a: float, b: float) -> void:
+## The club went from bearing `a` to `b`, `at` the floor under its owner now: what it passed over comes up.
+func pass_over(a: float, b: float, at: Vector3) -> void:
+	var moved := to_local(at)
 	for q: Array in _pieces:
 		if q[3] < 0.0 and q[0] >= minf(a, b) and q[0] <= maxf(a, b):
 			q[3] = 0.0
+			q[1] = (q[1] as Transform3D).translated(moved)
 
 
 func _process(delta: float) -> void:

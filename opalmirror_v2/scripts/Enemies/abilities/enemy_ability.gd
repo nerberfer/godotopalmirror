@@ -28,6 +28,9 @@ const BREAKER_COLOR := Color(1.0, 0.2, 0.14)
 ## (shield bash, full hatchet charge; since Dec 21 2026 no other hit or hold stops any wind-up, see
 ## Enemy.stagger), and a Chill freeze doesn't pause it. The hold still pins the enemy afterwards.
 @export var committed: bool = false
+## It has you to itself (Drayton, Dec 23 2026, the Opalbuster's combo, which you can't back away from): it waits for the
+## others' attacks to end, and they start none until it is over (Enemy.floor_taken).
+var alone := false
 
 ## Wind-up tiers (Drayton, Dec 12 2026): fixed, not scaled to the weapon, chosen against every
 ## weapon's beat (0.85-1.3 s) and the counter.

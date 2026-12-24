@@ -51,6 +51,10 @@ var _hit := false                 # this blow struck you
 var _grown := false
 
 
+func _init() -> void:
+	alone = false
+
+
 func enter():
 	boss = enemy.get_node("Boss") as OpalBoss
 	glow = boss.glow

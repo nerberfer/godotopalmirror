@@ -326,6 +326,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
+	_claim = maxf(_claim - delta, 0.0)
+	_claim_for = _claim_for + delta if _claim > 0.0 else 0.0
 	if is_dead:
 		velocity = Vector3.ZERO
 		return
@@ -525,6 +527,13 @@ func pick_ability(allowed: Array[String] = []) -> String:
 			total += ab.weight
 	if options.is_empty():
 		return ""
+	if _claim > 0.0:                             # it is waiting its turn: for that attack, not another
+		var waiting := options.filter(func(o: EnemyAbility) -> bool: return o.alone)
+		if not waiting.is_empty():
+			options.assign(waiting)
+			total = 0.0
+			for ab in options:
+				total += ab.weight
 	var roll := randf() * total
 	var pick: EnemyAbility = options.back()
 	for ab in options:
@@ -532,18 +541,60 @@ func pick_ability(allowed: Array[String] = []) -> String:
 		if roll <= 0.0:
 			pick = ab
 			break
+	if pick.alone and _claim_for < CLAIM_MAX and not floor_taken() and not _floor_free():
+		_claim = CLAIM                           # it wants you to itself: next, once the attacks under way are over
+		return ""
 	if not _group_clear(pick.windup):
 		return ""                                # someone else's attack lands about then: wait a moment
+	_claim = 0.0
 	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
 		_seq.pop_front()
 	_ability_sound(pick)
 	return pick.name
 
 
+## An attack that needs you to itself (EnemyAbility.alone): once it wants to start, the others start nothing new, and it goes when
+## those under way are over. (Drayton asked that it hold off until it is the only enemy on you, "unless you think there is a better
+## way": leaving one weak enemy alive would have switched it off for good.)
+const CLAIM := 0.6               # s a claim lasts unless it is renewed: it lapses if you get out of range
+const CLAIM_MAX := 5.0           # s it waits at most
+var _claim := 0.0
+var _claim_for := 0.0
+
+func holds_floor() -> bool:
+	if is_dead or not player_alive():
+		return false
+	var ab := state_machine.current_state as EnemyAbility
+	return _claim > 0.0 or ab != null and ab.alone and winding > 0.0
+
+
+## Someone else has you to itself now.
+func floor_taken() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and e.holds_floor():
+			return true
+	return false
+
+
+## Nobody else is in the middle of an attack, and no shot is about to reach you.
+func _floor_free() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and not e.is_dead and e.state_machine.current_state is EnemyAbility and e.state_machine.current_state.name != "Grounded":
+			return false
+	for n in get_tree().get_nodes_in_group("EnemyShot"):
+		if n.has_method("eta") and float(n.eta(player)) < 3.0:
+			return false
+	return true
+
+
 ## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
 ## EnemyAbility.GROUP_GAP apart, so a counter doesn't walk straight into the next hit, and a pack
 ## (takes_turns) sends one at a time. `land`: when this attack would land (its wind-up).
 func _group_clear(land: float) -> bool:
+	if floor_taken():
+		return false
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
 		if e == null or e == self or e.is_dead or e.strike_in > 50.0:

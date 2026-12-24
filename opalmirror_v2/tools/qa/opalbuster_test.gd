@@ -8,7 +8,10 @@ extends SceneTree
 ##              that waits through the whole sequence (keep_counter), two chained links, and all three moves
 ##              noted for Full Circle (they reach the string when the counter fires)
 ##   wrong:     a jump over the slam or a dash through the low sweep's middle doesn't help
-##   reel:      after the haymaker it is Exposed and dazed (longer while held), then the attack ends
+##   reel:      after the haymaker it is dazed, not Exposed (longer while held), then the attack ends
+##   stays on you: running or dashing straight back, all three blows still land; sidestep, jump and slide, moving for real,
+##              take no damage
+##   alone:     while it does it no other enemy starts an attack, and it waits for one under way
 ##   wrecker:   standing in its lane you're hit and your string ends; a late dash out of the lane is a counter;
 ##              a pillar in its path shatters and leaves it stunned and Exposed; its crystals burn red during
 ##              the wind-up (nothing on the floor)
@@ -155,6 +158,8 @@ func _main() -> void:
 			"rampage %.1f charge %.1f breaker %s poise %.1f" % [_r.windup, _c.windup, _c.breaker, _e.poise])
 	_rampage()
 	_e.state_machine.transition_to("EnemyChase")
+	await _stays_on_you()
+	await _alone()
 	await _wrecker()
 	await _pillars()
 	await _way_round()
@@ -212,7 +217,7 @@ func _rampage() -> void:
 			and _m._dodge_moves.has("slide"), str(_m._dodge_moves.keys()))
 	# the reel: Exposed, held longer, then over
 	_run(_r._t_end + 0.05)
-	_check("then it reels, Exposed", _state() == "Rampage" and _r._phase == _r.Phase.REEL and _e.exposed(),
+	_check("then it reels, not Exposed", _state() == "Rampage" and _r._phase == _r.Phase.REEL and not _e.exposed(),
 			"state %s phase %d exposed %s" % [_state(), _r._phase, _e.exposed()])
 	var reel_at: float = _r._t
 	_e._hold_t = 1.0
@@ -240,6 +245,123 @@ func _rampage() -> void:
 	_check("jumping the slam or dashing inside the sweep doesn't help", slam_hit and _p.health_component.health < hp1,
 			"slam hit %s sweep damage %.1f" % [slam_hit, hp1 - _p.health_component.health])
 	_e.state_machine.transition_to("EnemyChase")
+
+
+## The combo with both of you really moving. "back": you run straight away from it. "dash": and dash away as each blow comes.
+## "side": you run round it. "right": a sidestep, a jump and a slide, each on time. Returns the blows that hit you.
+func _live(kind: String) -> int:
+	_quiet()
+	_reset()
+	_p.global_position = Vector3(0.0, -99.0, 0.0)
+	_place(3.0)
+	await _frames(2)
+	_e.state_machine.transition_to("Rampage")
+	var hits := 0
+	var hp: float = _p.health_component.health
+	var moved := -1
+	var move_t := 0.0
+	var way := Vector3.ZERO
+	var far := 0.0
+	for i in 400:
+		await physics_frame
+		if _state() != "Rampage" or _r._phase == _r.Phase.REEL:
+			break
+		var dt := 1.0 / 60.0
+		var away: Vector3 = (_p.global_position - _e.global_position).slide(Vector3.UP).normalized()
+		var due := [_r._t_slam, _r._t_low + 0.21, _r._t_high + 0.21]
+		for k in 3:
+			if moved < k and _r._t >= due[k] - 0.25:
+				moved = k
+				move_t = 0.0
+				way = away.cross(Vector3.UP)
+				if kind == "dash":
+					way = away
+					_move("dash")
+				elif kind == "right":
+					_m._last_move = ""
+					_move(["dash", "jump", "slide"][k])
+		move_t += dt
+		if kind == "back" or kind == "dash":
+			_p.global_position += away * 6.2 * dt
+		elif kind == "side":
+			_p.global_position += away.cross(Vector3.UP) * 6.2 * dt
+		if moved >= 0 and move_t < 0.24 and (kind == "dash" or kind == "right" and moved == 0):
+			_p.global_position += way * (3.8 if kind == "dash" else 10.0) * dt
+		if kind == "right" and moved == 1:
+			_p.global_position.y = -99.0 + maxf(5.0 * move_t - 9.0 * move_t * move_t, 0.0) * 1.6
+		if kind == "right" and moved == 2 and move_t > 0.5:
+			_p._set_low(false)
+		far = maxf(far, _e.distance_to_player())
+		if _p.health_component.health < hp:
+			hits += 1
+			hp = _p.health_component.health
+			_p.health_component.clear_invuln()
+	_p._set_low(false)
+	print("BUSTER   %s: %d hits, %.1f m away at most, counter '%s'" % [kind, hits, far, _m._counter_kind])
+	return hits
+
+
+func _stays_on_you() -> void:
+	_check("running straight back, all three blows land", await _live("back") == 3)
+	_check("dashing straight back from each, all three land", await _live("dash") == 3)
+	_check("running round it doesn't clear the three", await _live("side") >= 2)
+	_check("a sidestep, a jump and a slide on time clear all three", await _live("right") == 0)
+	_quiet()
+	_p.global_position = Vector3(0.0, -99.0, 0.0)
+	await _frames(2)
+
+
+func _alone() -> void:
+	_reset()
+	_place(3.0)
+	var o = load("res://scenes/enemies/opalbuster.tscn").instantiate()
+	_e.get_parent().add_child(o)
+	o.global_position = _p.global_position - _fwd() * 5.0 + Vector3.DOWN * 1.0
+	await _frames(3)
+	o.state_machine.transition_to("EnemyChase")
+	_e.state_machine.transition_to("Rampage")
+	var began := false
+	for i in 400:
+		await physics_frame
+		o.attack_timer = 0.0
+		if _state() != "Rampage" or _r._phase == _r.Phase.REEL:
+			break
+		began = began or String(o.state_machine.current_state.name) not in ["EnemyChase", "EnemyWander"]
+	_check("nobody else attacks while it does", not began)
+	# the other is throwing: it waits for that, holding the floor, then goes
+	_quiet()
+	for n in ["Slam", "Charge", "Throw"]:
+		_e.state_machine.get_node(n)._cd = 99.0
+	_r._cd = 0.0
+	_place(3.0)
+	o.state_machine.transition_to("Throw")
+	_e.state_machine.transition_to("EnemyChase")
+	_e.attack_timer = 0.0
+	var early := false
+	var claimed := false
+	var went := false
+	for i in 400:
+		_place(3.0)                                  # (no navmesh here to follow you on)
+		await physics_frame
+		var busy: bool = String(o.state_machine.current_state.name) == "Throw"
+		claimed = claimed or _e._claim > 0.0
+		o.attack_timer = 0.0
+		for c in get_nodes_in_group("CrystalPillar"):
+			c.queue_free()                           # (one grown between them would hide you)
+		if _state() == "Rampage":
+			early = busy and not went
+			went = true
+			break
+	_check("it waits for another's attack to end, then goes", claimed and went and not early, "claimed %s went %s early %s" % [claimed, went, early])
+	o.remove_from_group("Enemy")
+	o.queue_free()
+	for n in ["Slam", "Charge", "Throw"]:
+		_e.state_machine.get_node(n)._cd = 0.0
+	_quiet()
+	for n in get_nodes_in_group("CrystalPillar"):
+		n.queue_free()
+	_p.global_position = Vector3(0.0, -99.0, 0.0)
+	await _frames(2)
 
 
 ## Between cases it stands idle (no attacks of its own) and no stray shot is left flying.

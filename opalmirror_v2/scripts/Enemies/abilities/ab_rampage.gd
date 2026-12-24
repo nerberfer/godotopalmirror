@@ -9,14 +9,14 @@ class_name AbRampage
 ##              down), then sweeps across the front at the shins from its left to its right: jump it to counter.
 ##   3. HIGH  - it flings its arms wide and roars (WIND_QUICK, `opal_high_cue`: the ring bends up) then the right
 ##              club hooks across at head height (HIGH_Y): slide or crouch under it to counter.
-##   4. REEL  - the haymaker carries it round and it overbalances: dazed and Exposed for REEL s (a hold stops that
+##   4. REEL  - the haymaker carries it round and it overbalances: dazed for REEL s, not Exposed, (a hold stops that
 ##              clock, up to REEL_MAX), then it gathers itself.
 ## Which club is coming (Drayton, Dec 23 2026: "it is hard to read. can we take the visual effects from the work on it's boss"):
 ## as each blow winds up its club heats up, lights the floor and leaves a trail (ClubGlow); the slam cracks the floor; the low
 ## club drags sparks, then a wave of crystal follows it round (ClubWave). Nearer than BACK_FROM it first gives ground, like the
 ## boss, because up close its body hid its clubs, and steps back in with the blow.
-## A dash or slide out of a sweep's area is an exit counter too. Backing out of reach is safe but gives nothing,
-## and it creeps after you while it winds up (once you're further than it stands off). The counter primed by the first dodge waits for the rest
+## A dash or slide out of a sweep's area is an exit counter too. Backing off doesn't work: it stays on you
+## (physics_process). So nobody else attacks meanwhile (`alone`, Enemy.floor_taken). The counter primed by the first dodge waits for the rest
 ## (MeleeCombo.keep_counter), so dodging all three chains into ONE counter that carries every move you dodged with
 ## (MeleeCombo._dodge_moves: they count toward Full Circle). The Vine Lasher's whip asked for jump then duck; this
 ## adds the sidestep in front. The model's `rampage` clip follows this timeline: keep opalbuster_rig.R_* in step.
@@ -29,16 +29,16 @@ const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_
 const REACH := 3.8               # the clubs reach ~2.6-3.1 m from its middle (model_scale 1.25); plus your width
 const CLEAR_HEIGHT := 0.55       # feet this high clear the low sweep (the Vine Lasher's)
 const HIGH_Y := 1.6              # the haymaker's line above its feet (the Toad's tongue and the Lasher's high whip)
-const REEL := 1.8                # overbalanced and Exposed
+const REEL := 1.8                # overbalanced (not Exposed since Dec 23 2026, Drayton: only running into a crystal exposes it)
 const REEL_MAX := 3.2            # a hold keeps it there, up to this long in all
-const CREEP := 1.2               # m/s it shuffles after you while winding up, when you're out of reach
-const CREEP_FROM := 4.8          # ...further than this
 const BACK_FROM := 4.5            # m: nearer than this it gives ground as a blow winds up, so you see its clubs...
 const BACK_SPEED := 5.5                # ... at this speed (m/s)
 const BACK_FOR := 0.4            # ... for the first s of it
-const STEP_IN := 0.3             # s before a blow comes it steps in with it...
+const STEP_IN := 0.35            # s before a blow comes it lunges in with it...
 const STEP_IN_TO := 2.6          # ... to here
-const STEP_IN_SPEED := 6.0       # ... no faster than this: backing off in time is still safe
+const LUNGE := 16.0              # ... at most this fast (m/s): neither running nor dashing straight back gets you away
+const FOLLOW := 10.0             # m/s it runs after you between blows and while a sweep crosses
+const SLAM_LOCK := 0.22          # s before the slam its aim locks, too late to walk out of the strip; a dash or slide in time locks it at once
 const TRAIL := 0.3               # s a club's path stays in the air
 const SCAR := 1.0                # s the floor stays cracked where the slam came down
 const KNOCK_SLAM := 6.0
@@ -75,6 +75,7 @@ var _t_end := 0.0
 
 func _init() -> void:
 	committed = true
+	alone = true
 	windup = WIND_STD
 	dodged_by = []
 
@@ -115,27 +116,39 @@ func _due() -> float:
 
 ## How much nearer it will step before the blow comes.
 func _step_left() -> float:
-	return clampf(enemy.distance_to_player() - STEP_IN_TO, 0.0, STEP_IN_SPEED * clampf(_due() - _t, 0.0, STEP_IN))
+	return clampf(enemy.distance_to_player() - STEP_IN_TO, 0.0, LUNGE * clampf(_due() - _t, 0.0, STEP_IN))
 
 
+## It stays on you (Drayton, Dec 23 2026: "can we have him stay on you so you aren't able to back off and are forced to dodge
+## the combo?"): it runs you down while it winds up, lunges in with each blow and keeps coming as a sweep crosses.
 func physics_process(_delta: float):
-	if _phase not in [Phase.SLAM_WIND, Phase.LOW_WIND, Phase.HIGH_WIND] or not enemy.player_alive():
+	if _phase == Phase.REEL or not enemy.player_alive():
 		enemy.stop()
 		return
 	var far := enemy.distance_to_player()
 	var to := enemy.direction_to_player().slide(Vector3.UP).normalized()
+	if _phase in [Phase.LOW, Phase.HIGH]:
+		_close_in(0.1, FOLLOW)
+		return
 	var left := _due() - _t
 	if left < STEP_IN:
-		if far > STEP_IN_TO:
-			enemy.move(_dir if _locked else to, minf((far - STEP_IN_TO) / maxf(left, 0.03), STEP_IN_SPEED))
-		else:
-			enemy.stop()
+		_close_in(left * 0.5, LUNGE)       # (there early, so stepping back at the last moment is no use)
 	elif _t - _wind_from < BACK_FOR and far < BACK_FROM:
 		enemy.face_lock = to                         # (or it would turn the way it goes)
 		enemy.move(-to, BACK_SPEED)
-	elif not _locked and far > CREEP_FROM:
+	elif not _locked and far > BACK_FROM + 0.3:
 		enemy.face_lock = Vector3.ZERO
-		enemy.move(to, CREEP)
+		enemy.move(to if enemy.can_see_player() else enemy.path_direction_to_player(), minf((far - BACK_FROM) * 20.0, FOLLOW))
+	else:
+		enemy.stop()
+
+
+## Along its aim to STEP_IN_TO m from you within `time` s, at `top` m/s at most.
+func _close_in(time: float, top: float) -> void:
+	var way := _dir if _locked else enemy.direction_to_player().slide(Vector3.UP).normalized()
+	var gap := (enemy.player.global_position - enemy.global_position).dot(way) - STEP_IN_TO
+	if gap > 0.05 and not _resolved:
+		enemy.move(way, minf(gap / maxf(time, 0.03), top))
 	else:
 		enemy.stop()
 
@@ -152,7 +165,7 @@ func process(delta: float):
 		enemy.player.melee.keep_counter()            # a counter from an earlier blow waits for the rest
 	match _phase:
 		Phase.SLAM_WIND:
-			_aim(_t_slam)
+			_aim(_t_slam, SLAM_LOCK)
 			_track_slam()
 			if _t >= _t_slam:
 				_slam()
@@ -202,14 +215,16 @@ func _next(cue: AudioStream, db: float, dodges: Array[String], at: float) -> voi
 	play_cue(cue, db)
 
 
-## Before the lock the blow turns with you; DODGE_TIME before it comes it locks, and the model faces it.
-func _aim(at: float) -> void:
+## Before the lock the blow turns with you; `lock` s before it comes it locks (or as soon as you dash or slide in time to counter), and the model faces it.
+func _aim(at: float, lock: float = MeleeCombo.DODGE_TIME) -> void:
 	if _locked:
 		return
 	_dir = enemy.direction_to_player()
 	_dir.y = 0.0
 	_dir = _dir.normalized() if _dir.length() > 0.01 else Vector3.FORWARD
-	if _t >= at - MeleeCombo.DODGE_TIME:
+	var m: MeleeCombo = enemy.player.melee
+	var early := m.can_evade() and at - _t + m._last_move_ago <= m._dodge_time()
+	if _t >= at - lock or early:
 		_locked = true
 		enemy.face_lock = _dir
 
@@ -329,7 +344,7 @@ func _sweep(prev: float, start: float, sign: float) -> void:
 	var a0 := _edge(prev, start, sign)
 	var a1 := _edge(_t, start, sign)
 	if _phase == Phase.LOW and is_instance_valid(_wave):
-		_wave.pass_over(a0, a1)
+		_wave.pass_over(a0, a1, enemy.floor_point())
 	if _resolved or not enemy.player_alive():
 		return
 	var p: Player = enemy.player
@@ -390,7 +405,6 @@ func _reel() -> void:
 	enemy.face_lock = Vector3.ZERO
 	enemy.play_anim("stunned", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.7)
-	enemy.expose_weak(REEL)
 
 
 func exit():
