@@ -9,7 +9,6 @@ const CARD := Vector2(142, 180)
 const GAP := 8.0
 const SIGN := 30.0
 
-var begin_btn: Button
 var cards := {}                  # class -> its Button
 
 
@@ -39,10 +38,6 @@ func _ready() -> void:
 	for id: String in ItemDB.CLASSES:
 		_card(root, id, k)
 		k += 1
-	begin_btn = MenuArt.text_button("Begin Run", Game.FONT_TITLE, MenuArt.C_GOLD)
-	root.add_child(begin_btn)
-	begin_btn.position = Vector2(wide * 0.5 - begin_btn.get_minimum_size().x * 0.5, 34 + CARD.y + 8)
-	begin_btn.pressed.connect(func(): Game.start_run_as(Game.player_class))
 
 
 func _card(root: Control, id: String, k: int) -> void:
@@ -110,20 +105,20 @@ func close() -> void:
 	visible = false
 
 
+## Clicking a card starts the run as that class (Drayton, Dec 24 2026: no separate "Begin Run").
 func pick(id: String) -> void:
 	get_tree().call_group("Hub", "take", id)
-	for c: String in cards:
-		_dress(c, false)
+	close()
+	Game.start_run_as(id)
 
 
 func _dress(id: String, hot: bool) -> void:
-	var on := id == Game.player_class
-	var sb := MenuArt.box(0)
-	sb.border_color = MenuArt.C_MARK if on else (MenuArt.C_GOLD.darkened(0.25) if hot else MenuArt.C_DIM.darkened(0.55))
-	if on:
+	var sb := MenuArt.box(0)                          # only the card under the mouse lights up (Drayton, Dec 24 2026)
+	sb.border_color = MenuArt.C_MARK if hot else MenuArt.C_DIM.darkened(0.55)
+	if hot:
 		sb.bg_color = Color(0.17, 0.11, 0.05, 0.92)
 	(cards[id].get_meta("face") as Panel).add_theme_stylebox_override("panel", sb)
-	(cards[id] as Control).modulate = Color.WHITE if on or hot else Color(0.72, 0.72, 0.76)
+	(cards[id] as Control).modulate = Color.WHITE if hot else Color(0.72, 0.72, 0.76)
 
 
 func _unhandled_input(event: InputEvent) -> void:
