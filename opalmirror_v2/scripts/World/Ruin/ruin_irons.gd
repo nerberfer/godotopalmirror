@@ -81,7 +81,7 @@ static func ring() -> ArrayMesh:
 
 
 ## One mesh put down many times: a room's stands, cups or shackles.
-static func put(b: RuinBuilder, mesh: Mesh, xs: Array, grp: String) -> void:
+static func put(b: RuinBuilder, mesh: Mesh, xs: Array, grp: String, mat: Material = null) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -90,7 +90,7 @@ static func put(b: RuinBuilder, mesh: Mesh, xs: Array, grp: String) -> void:
 		mm.set_instance_transform(i, xs[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = b._iron_kit_mat()
+	mmi.material_override = mat if mat != null else b._iron_kit_mat()
 	b.props.add_child(mmi)
 	b.details.get_or_add(grp, []).append(mmi)
 

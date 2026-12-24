@@ -130,7 +130,8 @@ func place(builder: RuinBuilder, graph: RuinGraph, space: PhysicsDirectSpaceStat
 					lay += 1
 	_place_pot_groups(space)
 	growth_map()
-	_place_ferns(space)
+	if not b.mine:                                # (nothing green this deep)
+		_place_ferns(space)
 
 
 ## One big bone on its own (a thigh or a beast bone): along a wall, or out on the floor at

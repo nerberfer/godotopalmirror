@@ -2,7 +2,7 @@
 ## anything it shouldn't: structure (piers, stairs, walls' kit pieces, the dais...) or
 ## stone from a different fall. Stones of one fall may touch each other, and a heap may
 ## lean on the wall or stump it was built against.
-##   godot --headless --path . -s tools/qa/ruin_overlap_check.gd [-- floors=60 ruin=3]
+##   godot --headless --path . -s tools/qa/ruin_overlap_check.gd [-- floors=60 ruin=3]   (QA_LOOK=new, QA_BIOME=amethyst: another look or biome)
 extends SceneTree
 
 const SHRINK := 0.06        # (bevels, and stones meant to rest on each other: a touch isn't an overlap)
@@ -13,19 +13,22 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("floors="): floors = int(a.trim_prefix("floors="))
 		if a.begins_with("ruin="): ruin = int(a.trim_prefix("ruin="))
+	var biome := OS.get_environment("QA_BIOME")
+	if biome == "":
+		biome = "sandstone"                   # (its rooms have the most fallen stone)
 	var total := 0
 	var worst := []
 	var n_debris := 0
 	for f in floors:
 		var gph := RuinGraph.new()
-		gph.biome = "sandstone"               # (its rooms have the most fallen stone, and the check's theme is its)
+		gph.biome = biome
 		gph.generate(6 + f % 4, 7000 + f)
 		var b := RuinBuilder.new()
 		b.g = gph
 		b.solid = Node3D.new()
 		b.roof = Node3D.new()
 		b.props = Node3D.new()
-		b.theme = LevelTheme.THEMES[0]
+		b.theme = LevelTheme.THEMES.filter(func(t: Dictionary) -> bool: return t.id == biome)[0]
 		PropMesh.set_theme(b.theme)
 		b.ruin_base = ruin
 		b.heights = OS.get_environment("QA_LOOK") == "new"

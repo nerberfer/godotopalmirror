@@ -467,7 +467,9 @@ static func hang(b: RuinBuilder, from: Vector3, drop: float, what: String, z: fl
 	if what == "ring":
 		b._meshes["chain_ring"] = RuinIrons.ring()
 		b._kit_iron("chain_ring", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU), Vector3(from.x, y, from.z)))
-	if what == "chandelier":
+	if what == "chandelier" and b.mine:
+		RuinMine.bucket(b, Vector3(from.x, y, from.z), z)
+	elif what == "chandelier":
 		b._meshes["chandelier"] = chandelier()
 		b._kit_iron("chandelier", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU).scaled(Vector3.ONE * z * b.look_rng.randf_range(0.95, 1.2)), Vector3(from.x, y, from.z)))
 	elif what == "bowl":
@@ -751,17 +753,25 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 	if not open:
 		holes = []
 		hu = INF
-	shell(b, c, ax, ac, L, sec, holes)
+	if b.mine:
+		RuinMine.shell(b, String(s.kind), c, ax, ac, L, sec, holes)
+	else:
+		shell(b, c, ax, ac, L, sec, holes)
 	for j in sec.size() - 1:                              # what you bump into: the plain vault, whole, holes and all
 		var p0 := c + ac * sec[j].x + Vector3.UP * sec[j].y
 		var p1 := c + ac * sec[j + 1].x + Vector3.UP * sec[j + 1].y
 		_flat_quad(b._s("hull"), p0 - ax * L * 0.5, p0 + ax * L * 0.5, p1 + ax * L * 0.5, p1 - ax * L * 0.5)
 	var drip := _drip(b, half.x)
 	sky(b, c, ax, ac, sec, holes, drip)
-	ribs(b, c, ax, ac, W, lo, hi, rise, ribs_at, z)
+	if b.mine:
+		RuinMine.sets(b, s, c, ax, ac, W, lo, hi, sec, ribs_at, minf(z, 1.2), hu)
+	else:
+		ribs(b, c, ax, ac, W, lo, hi, rise, ribs_at, z)
 	for u: float in ribs_at:
 		arches.append([c + ax * u, ac, ax, arch_path(W - RIB.y * z * 2.0 + 0.1, rise - RIB.y * z + 0.05, hi, 17), RIB.x * z * 0.5])
-	for e: float in [-1.0, 1.0]:                          # the end walls: three lancets, one wide broken arch, or nothing
+	for e: float in ([-1.0, 1.0] if b.mine else []):
+		RuinMine.gable(b, s, c, ax, ac, e, L, W, lo, sec)
+	for e: float in ([] if b.mine else [-1.0, 1.0]):      # the end walls: three lancets, one wide broken arch, or nothing
 		var tall := []
 		if not holes.is_empty() and not s.get("windowed", []).has(e) and outside(b, s, c + ax * e * L * 0.5, ax * e) > 3.0:
 			var kind := rng.randf()
@@ -828,6 +838,8 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 		var p := c + ax * float(ribs_at[i]) + out * (W * 0.5 - RIB.y * z) + Vector3.UP * hi
 		var q := c + ax * float(ribs_at[mini(i + 1, ribs_at.size() - 1)]) - out * (W * 0.5 - RIB.y * z) * (1.0 if k < 2 else -1.0) + Vector3.UP * hi
 		slack(b, p, q, rng.randf_range(0.8, 1.8) * z)
+	if b.mine:
+		RuinMine.giants(b, s, c, ax, ac, L, W, sec, lo + 2.8 if wall > 1.0 else 7.5, z)
 	return {"u": hu, "arches": arches, "rim": _rim(c, ax, ac, sec, holes)}
 
 
@@ -856,6 +868,12 @@ static func window(b: RuinBuilder, at: Vector3, out: Vector3, half: float, sill:
 	var rng := b.look_rng
 	var up := head - half * sqrt(2.0)
 	if up - sill < 1.0:
+		return
+	if b.planned != null:
+		b.planned.append({"at": at, "out": out, "half": half, "sill": sill, "head": head})
+		return
+	if b.mine:
+		RuinMine.window(b, at, out, half, sill, head)
 		return
 	var ex := Vector3.UP.cross(out)
 	var inn := -out
@@ -896,6 +914,22 @@ static func window(b: RuinBuilder, at: Vector3, out: Vector3, half: float, sill:
 		lid.append(at + inn * 0.12 + ex * q.x + Vector3.UP * q.y)
 	_flat_quad(b._s("pane"), lid[0], lid[1], lid[2], lid[3])
 	b.windows.append({"at": at + Vector3.UP * lerpf(sill, up, 0.6), "out": out, "fire": fire, "group": b._group, "tall": head - sill, "half": half})
+
+
+## A nave's great window: in the end wall over its mezzanine, or over its dais.
+static func nave_window(b: RuinBuilder, s: Dictionary, spring: float) -> void:
+	var mezz := int(s.get("mezz", 0))
+	end_window(b, s, float(mezz) if mezz != 0 else 1.0, RuinGraph.TIER_H if mezz != 0 else 0.8, minf(float(s.width) * 0.5 - float(s.aisle) - 1.2, 3.6),
+			spring + OVER_DECK + 1.8, mezz != 0)
+
+
+## A great or chasm hall's: one in each end wall.
+static func hall_windows(b: RuinBuilder, s: Dictionary, spring: float) -> void:
+	for e: float in [1.0, -1.0]:
+		if String(s.kind) == "great":
+			end_window(b, s, e, float(s.tier_h) if e > 0.0 else 0.0, minf(float(s.width) * 0.5 - float(s.aisle) - 1.9, 6.6), spring + 4.2, e > 0.0)
+		else:
+			end_window(b, s, e, 0.0, minf(float(s.width) * 0.5 - 3.4, 6.2), spring + 4.0, false)
 
 
 ## The window filling a long room's end wall (e: which end), over `base`, the floor there, or over the doorway in it.
@@ -955,7 +989,7 @@ static func hall(b: RuinBuilder, s: Dictionary, spring: float, ribs_at: Array, f
 	var v := vault(b, s, spring, spring, hall_rise(s.width), ribs_at, 1.45, fires)
 	if b._biome() == "grotto":
 		overgrow(b, s, v.arches, {}, 0.0, 0.0, Callable(), v.rim)
-	else:
+	elif not b.mine:
 		_hang_rags(b, v.arches)
 
 
@@ -964,6 +998,10 @@ static func hall(b: RuinBuilder, s: Dictionary, spring: float, ribs_at: Array, f
 ## Put it in b._later: what hangs from the roof has to be known.
 static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, cave: bool = false) -> void:
 	var rng := b.look_rng
+	var dark := cave and rng.randf() < 0.33                # (some caves stay dark, for the change)
+	if b.mine:
+		cave = true
+		every = 0
 	var c: Vector3 = s.center
 	var n: int = rings[0].size()
 	var foot := Vector3(c.x, (rings[0][0] as Vector3).y, c.z)
@@ -992,7 +1030,7 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 			if score > best[0]:
 				best = [score, q]
 	var at: Vector3 = best[1]
-	if best[0] < 3.0 or cave and rng.randf() < 0.33 or b.sealed():             # (some caves stay dark, for the change)
+	if best[0] < 3.0 or dark or b.sealed():
 		wide = 0.0
 	var gone := func(p: Vector3) -> bool:
 		return wide > 0.0 and p.distance_to(at) / wide + ns.get_noise_3dv(p) * 0.55 < 1.0
@@ -1000,7 +1038,7 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 	var sm := SurfaceTool.new()
 	sm.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bulge := func(p: Vector3) -> Vector3:                                     # raw rock is lumpy (not where it meets the walls)
-		return p + Vector3(0, ns.get_noise_3dv(p * 1.3) * 1.5 * clampf((p.y - foot.y) * 1.2, 0.0, 1.0), 0) if cave else p
+		return p + Vector3(0, (ns.get_noise_3dv(p * 1.3) * 1.5 + (ns.get_noise_3dv(p * 3.1) * 1.4 if b.mine else 0.0)) * clampf((p.y - foot.y) * 1.2, 0.0, 1.0), 0) if cave else p
 	for ri in rings.size() - 1:
 		var nt := maxi(roundi((rings[ri][0] as Vector3).distance_to(rings[ri + 1][0]) / 1.3), 1)      # (the same all round: no cracks)
 		for k in n:
@@ -1010,7 +1048,7 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 			var g: Vector3 = rings[ri + 1][k]
 			if not cave:
 				_flat_quad(b._s("hull"), a, e, f, g)
-			var nu := maxi(roundi(a.distance_to(e) / 1.5), 1)
+			var nu := maxi(roundi((rings[0][k] as Vector3).distance_to(rings[0][(k + 1) % n]) / 1.5 if cave else a.distance_to(e) / 1.5), 1)      # (rock: the same all the way up, or its lumps leave cracks from ring to ring)
 			for i in nu:
 				for j in nt:
 					var q := _cell(a, e, f, g, float(i) / nu, float(i + 1) / nu, float(j) / nt, float(j + 1) / nt).map(bulge)
@@ -1052,6 +1090,8 @@ static func dome(b: RuinBuilder, s: Dictionary, rings: Array, every: int = 0, ca
 				var inn := Vector2(up.y, up.dot(dir)).normalized() * 0.36           # (in off the vault by the rib's depth)
 				path.append(Vector2(-(p - foot).dot(dir) + inn.x, p.y - c.y + inn.y))
 			stones(b, rng, c, -dir, dir.cross(Vector3.UP), path, 0.72, 0.42, 0.1)
+	if b.mine:
+		RuinMine.dome(b, s, rings, at, wide)
 	if wide == 0.0:
 		return
 	_put_sky(b, sm)
@@ -1083,8 +1123,11 @@ static func _roof_piece(b: RuinBuilder, q: Array, nr: Vector3, back: float, cave
 		return
 	var st := b._s("crag")
 	var mid: Vector3 = (q[0] + q[2]) * 0.5
-	RuinBuilder.tri_toward(st, q[0], q[1], q[2], mid + nr * 4.0)
-	RuinBuilder.tri_toward(st, q[0], q[2], q[3], mid + nr * 4.0)
+	if b.mine:
+		RuinMine.facets(st, q[0], q[1], q[2], q[3], mid + nr * 4.0, fposmod(mid.x + mid.z, 2.6) < 1.3)
+	else:
+		RuinBuilder.tri_toward(st, q[0], q[1], q[2], mid + nr * 4.0)
+		RuinBuilder.tri_toward(st, q[0], q[2], q[3], mid + nr * 4.0)
 	for k: int in open:
 		var a: Vector3 = q[k]
 		var e: Vector3 = q[(k + 1) % 4]

@@ -128,7 +128,7 @@ func _check() -> void:
 			if path.is_empty() or path[-1].distance_to(to) > 1.5:
 				_bad += 1
 				print("SPAWN FAIL floor %d seed %d room %d (%s): no way to walk to the doorway at %s" % [_cur[0], _cur[1], r, sp.kind, d.pos])
-	var most: int = maxi(_d.ROOM_MOST_MIN, ceili(float(_d._par_enemies) / (_d.ruin.spaces.size() - (2 if _d._boss != "" else 1)) * _d.ROOM_MOST_K))
+	var most: int = maxi(_d.ROOM_MOST_MIN, ceili(float(_d._par_enemies) / (_d.ruin.spaces.size() - (2 if _d._boss != "" else 1) - (1 if _d.trap_room >= 0 else 0)) * _d.ROOM_MOST_K))
 	for r in load_of:
 		if load_of[r] > most:
 			_problem(last, r, "%d enemies in one room (most %d)" % [load_of[r], most])

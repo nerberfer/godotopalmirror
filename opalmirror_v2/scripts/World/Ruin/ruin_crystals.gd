@@ -34,7 +34,7 @@ static func grow(b: RuinBuilder, g: RuinGraph, space: PhysicsDirectSpaceState3D)
 		var round_m := 0.0
 		for k in poly.size():
 			round_m += poly[k].distance_to(poly[(k + 1) % poly.size()])
-		var high := int(round_m * HIGH_PER_M)
+		var high := int(round_m * HIGH_PER_M * (0.45 if b.mine else 1.0))          # (the mine's are fewer and bigger)
 		for k in high + int(round_m * LOW_PER_M):
 			var xf = _spot(rng, b, "s%d" % i, s, k < high, torches, space)
 			if xf != null:
@@ -43,13 +43,13 @@ static func grow(b: RuinBuilder, g: RuinGraph, space: PhysicsDirectSpaceState3D)
 		for kind: int in by:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _shape(kind)
+			mm.mesh = RuinMine.shape(kind) if b.mine else _shape(kind)
 			mm.instance_count = by[kind].size()
 			for k in by[kind].size():
 				mm.set_instance_transform(k, by[kind][k])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.material_override = _material()
+			mmi.material_override = RuinMine.gem_mat() if b.mine else _material()
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			b.solid.add_child(mmi)
 			b.details.get_or_add("s%d" % i, []).append(mmi)
@@ -65,16 +65,21 @@ static func _spot(rng: RandomNumberGenerator, b: RuinBuilder, grp: String, s: Di
 	var lean := rng.randf_range(-0.6, 0.35)
 	var turn := rng.randf() * TAU
 	var size := rng.randf_range(1.1, 2.4) if high else rng.randf_range(0.55, 1.0)
+	if b.mine and high:
+		size = lerpf(1.6, 4.2, pow(rng.randf(), 1.8))
 	var inward := (poly[(k + 1) % poly.size()] - poly[k]).orthogonal().normalized()
 	if inward.dot(Vector2(s.center.x, s.center.z) - p) < 0.0:
 		inward = -inward
 	var floor_y := float(s.center.y)
 	var from := Vector3(p.x + inward.x * 2.0, floor_y + up, p.y + inward.y * 2.0)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(inward.x, 0, inward.y) * 4.0, 1))
-	if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.6:
+	if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.6 or (hit.collider as Node).is_in_group("NoHook"):      # (a broken window's pane)
 		return null
 	var out := Vector3(hit.normal.x, 0, hit.normal.z).normalized()
 	var at: Vector3 = hit.position
+	for w: Dictionary in s.get("breaks", []):
+		if Vector2(at.x - w.at.x, at.z - w.at.z).length() < float(w.half) + 0.8 and at.y > float(w.at.y) + float(w.sill) - 1.0:
+			return null
 	for d in s.doors:
 		if Vector2(at.x - d.pos.x, at.z - d.pos.z).length() < DOOR_CLEAR and absf(at.y - float(d.pos.y)) < 6.0:
 			return null

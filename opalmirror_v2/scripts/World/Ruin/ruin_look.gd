@@ -4,7 +4,7 @@ extends RefCounted
 ## is RuinHeights. Pale light falling through the holes in the vaults, haze, golden sand or cobbles and grass, a dithered finish.
 ## On when Game.settings.new_look is (F1: Look); the old look builds as it always did.
 
-const BIOMES := ["sandstone", "grotto"]
+const BIOMES := ["sandstone", "grotto", "amethyst"]
 
 const AIR := {
 	"sandstone": {
@@ -19,12 +19,19 @@ const AIR := {
 		"day": Color(0.56, 0.78, 0.72), "day_energy": 7.0, "shaft": 2.4, "thin": 2.0,
 		"bounce": Color(0.5, 0.8, 0.5), "shadow": Vector3(0.008, 0.024, 0.02),
 	},
+	"amethyst": {                # (the mine: pale violet falling in from the workings above, the crystal's own glow, small warm lanterns)
+		"ambient": Color(0.44, 0.38, 0.6), "ambient_energy": 0.12,
+		"haze": 0.012, "haze_colour": Color(0.72, 0.66, 0.9), "glow": Color(0.3, 0.2, 0.5), "glow_energy": 0.02,
+		"day": Color(0.84, 0.78, 1.0), "day_energy": 14.0, "shaft": 2.0, "thin": 1.0,
+		"bounce": Color(0.74, 0.42, 1.0), "shadow": Vector3(0.018, 0.01, 0.032),
+	},
 }
 # down through a buried city (Drayton, Dec 24 2026): floor -> [how much daylight still gets down, the share of rooms with whole roofs]
-const DEPTH := {1: Vector2(0.75, 0.15), 2: Vector2(0.6, 0.3), 3: Vector2(0.5, 0.35), 4: Vector2(0.4, 0.5)}
+const DEPTH := {1: Vector2(0.75, 0.15), 2: Vector2(0.6, 0.3), 3: Vector2(0.5, 0.35), 4: Vector2(0.4, 0.5), 5: Vector2(0.75, 0.3), 6: Vector2(0.65, 0.4)}
+const FIRST := {"sandstone": 1, "grotto": 3, "amethyst": 5}          # each biome's first floor
 const FLAME := Color(1.0, 0.6, 0.29)
 # the light in the great halls beyond the windows
-const FAR := {"sandstone": Vector3(0.6, 0.64, 0.56), "grotto": Vector3(0.26, 0.6, 0.45), "fire": Vector3(0.92, 0.27, 0.07)}
+const FAR := {"sandstone": Vector3(0.6, 0.64, 0.56), "grotto": Vector3(0.26, 0.6, 0.45), "amethyst": Vector3(0.62, 0.36, 1.0), "fire": Vector3(0.92, 0.27, 0.07)}
 
 # sand against the walls. Where DUNES says how high (m), it is real ground you walk over; elsewhere it only looks and stays low
 # (a cave's rock leans, and you could walk up a dune in behind it and out)
@@ -41,18 +48,25 @@ static var _stream: ShaderMaterial = null
 
 ## A floor's DEPTH (a sandbox floor counts as its biome's first).
 static func depth(biome: String, floor_num: int) -> Vector2:
-	var first := 1 if biome == "sandstone" else 3
+	var first: int = FIRST[biome]
 	return DEPTH[clampi(floor_num, first, first + 1)]
 
 
-## The floor's material: "paving" (small worn stones), "slabs" (big cracked flags) or "cobble" (the Grotto's river stones).
+## The floor's material: "paving" (small worn stones), "slabs" (big cracked flags), "dust" (the same under the mine's crushed crystal) or "cobble" (the Grotto's river stones).
 static func ground(what: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/world/ruin_ground.gdshader")
-	m.set_shader_parameter("paving", load("res://assets/textures/ruin/ground_%s.png" % what.capitalize()))
+	m.set_shader_parameter("paving", load("res://assets/textures/ruin/ground_%s.png" % ("Slabs" if what == "dust" else what.capitalize())))
 	m.set_shader_parameter("sand", load("res://assets/textures/ruin/floor_Ground103.png"))
 	m.set_shader_parameter("noise", load("res://assets/textures/geode/split.png"))
-	if what == "slabs":
+	if what == "dust":
+		m.set_shader_parameter("deep", 0.09)
+		m.set_shader_parameter("buried", 0.42)
+		m.set_shader_parameter("sand_dark", Vector3(0.13, 0.095, 0.17))
+		m.set_shader_parameter("sand_pale", Vector3(0.27, 0.2, 0.36))
+		m.set_shader_parameter("stone_dark", Vector3(0.075, 0.062, 0.095))
+		m.set_shader_parameter("stone_pale", Vector3(0.22, 0.19, 0.27))
+	elif what == "slabs":
 		m.set_shader_parameter("deep", 0.09)
 	elif what == "cobble":
 		m.set_shader_parameter("green", true)
@@ -105,10 +119,15 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment,
 			continue
 		if biome == "sandstone":
 			_drifts(b, g.spaces[i], "s%d" % i, space)
-		else:
+		elif biome == "grotto":
 			_grass(b, g.spaces[i], "s%d" % i, space)
-		RuinIrons.grates(b, g.spaces[i], "s%d" % i, space, floor_num)
-	RuinIrons.blood(b, floor_num)
+		if not b.mine:
+			RuinIrons.grates(b, g.spaces[i], "s%d" % i, space, floor_num)
+	if b.mine:
+		RuinMine.shine(b)
+		RuinMine.furnish(b, g, space)
+	else:
+		RuinIrons.blood(b, floor_num)
 
 
 static func _air(we: WorldEnvironment, air: Dictionary) -> void:
@@ -136,7 +155,7 @@ static func _hearth(b: RuinBuilder, at: Vector3, grp: String, thin: float) -> vo
 	l.light_color = Color(1.0, 0.47, 0.18)
 	l.light_energy = 2.4
 	l.light_specular = 0.1
-	l.light_volumetric_fog_energy = 7.0 * thin
+	l.light_volumetric_fog_energy = (7.0 if not b.mine else 2.0) * thin
 	l.omni_range = 13.0
 	l.omni_attenuation = 1.1
 	l.distance_fade_enabled = true
@@ -170,9 +189,9 @@ static func _window_light(d: Node3D, b: RuinBuilder, w: Dictionary, thin: float)
 	var tone: Vector3 = FAR["fire" if w.fire else b._biome()]
 	l.light_color = Color(tone.x, tone.y, tone.z) / maxf(tone.x, maxf(tone.y, tone.z))
 	var grand := maxf(float(w.half) - 2.7, 0.0)              # (a round room has three small ones: together they lit it like a street)
-	l.light_energy = 0.3 + grand * 0.32
+	l.light_energy = 0.3 + grand * 0.32 * (2.2 if b.mine else 1.0)
 	l.light_specular = 0.6
-	l.light_volumetric_fog_energy = (0.9 if grand > 0.0 else 0.6) * thin
+	l.light_volumetric_fog_energy = (0.9 if grand > 0.0 else 0.6) * thin * (0.4 if b.mine else 1.0)
 	l.spot_angle = 58.0
 	l.spot_range = 16.0 + float(w.tall) * 1.1
 	l.spot_attenuation = 0.8

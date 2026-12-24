@@ -2219,10 +2219,8 @@ func _ready_ruin() -> void:
 	nm.filter_baking_aabb = AABB(lo - Vector3(40, 8, 40), hi - lo + Vector3(80, 30, 80))
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)        # (not threaded: done by the next line)
-	# (_walks_out asks the map below: with the default async iterations the forced update came back with an empty map, and every
-	# path came out empty)
-	NavigationServer3D.region_set_use_async_iterations(nav_region.get_rid(), false)
-	NavigationServer3D.map_set_use_async_iterations(nav_region.get_navigation_map(), false)
+	# (_walks_out asks the map below, so async iterations are off, in project.godot: with them on the forced update came back with an
+	# empty map. Turning them off here instead left the map empty for good in one start of six, and no enemy could find its way)
 	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
@@ -3259,11 +3257,14 @@ func _bench_wall(i: int) -> Transform3D:
 	var box := BoxShape3D.new()
 	box.size = Vector3(2.2, 1.5, 2.2)
 	var flip := randf() * TAU
+	var plain: Array = sp.get("plain", [])        # (a mine's walls are too rough but for these)
 	for k in 48:
 		var from: Vector3 = sp.center + Vector3.UP * 1.2
 		if k >= 24:                                # (a pillar or a chasm in the middle: from anywhere in the room)
 			from += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * float(sp.radius) * 0.6
 		var dir := Vector3.BACK.rotated(Vector3.UP, flip + k * 2.4)
+		if k < plain.size():
+			dir = Vector3(plain[k].x - from.x, 0, plain[k].y - from.z).normalized()
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * (float(sp.radius) * 2.0 + 4.0), 1))
 		if hit.is_empty() or absf(hit.normal.y) > 0.1:
 			continue
