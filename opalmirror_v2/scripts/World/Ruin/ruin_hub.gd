@@ -36,7 +36,6 @@ const ISLES := [
 	[96.6, 100.2, -1.4, 2.2, 5.0],     # too high to jump or dash: kick off the wall beside the gap
 	[105.4, 107.4, 0.0, 2.2, 1.1],     # (the foot of the slab)
 	[145.4, 147.9, 0.0, 2.2, 1.5],
-	[151.2, 159.6, 0.0, 4.2, 1.5],     # the arms sweep it
 ]
 const BEGIN := 3.0               # a fall puts you back here (s), just before the start line
 const FLOORS := [[116.4, 129.2], [LOOP - 4.8, LOOP + 8.2]]      # halfway round, and by the doorway: from s, to s
@@ -47,7 +46,8 @@ const CRUMBLE := [
 	[81.3, 0.0, 3.2, 2.4, 1.5],
 	[163.5, -0.6, 1.9, 2.4, 2.5], [168.0, 0.6, 1.9, 2.4, 3.5], [172.5, 0.0, 2.2, 2.4, 4.5]]
 const GLIDE := [[133.9, 2.4, 2.6, 0.5], [140.4, 2.4, 2.6, 1.0]]      # stones gliding from side to side (HubGlide): s, how long, how wide, top
-const SWEEP := Vector3(155.4, 0.0, 1.5)                 # arms turning round a pier (HubSweep): s, off, top
+const RAMWAY := [151.0, 160.0]   # another walk, 2.4 m wide, stones slamming out across it (HubSlam):
+const SLAM := [[152.3, 1.0], [155.4, -1.0], [158.4, 1.0]]      # s, and from the outer (1) or inner wall
 const LINTEL := [38.2, 41.6]     # the low stone over them: slide
 const BEAM := [52.4, 65.6]       # a walk 1.4 m wide between two isles, three stones swinging over it
 const SWING := [55.6, 59.2, 62.8]
@@ -153,6 +153,8 @@ static func where(p: Vector3) -> Vector2:
 
 
 static func build(b: RuinBuilder, s: Dictionary) -> void:
+	s.wall_tex = "Bricks076A"                          # (not rolled: a change to its rooms once turned the course to rubble)
+	b._use(s)
 	if s.kind == "hub_hall":
 		_hall(b, s)
 	else:
@@ -300,6 +302,9 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 			var p := dir * (OUT if outer else IN) + out * 0.5 + Vector3.UP * deep
 			if b._near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W * 0.5 + 0.9):
 				continue
+			var here := where(p).x
+			if SLAM.any(func(r: Array): return (r[1] > 0.0) == outer and absf(here - float(r[0])) < 1.8):
+				continue                               # (a stone slams out there)
 			b._pillar("column", p, HIGH - deep, false, atan2(-out.z, out.x))
 			if (k % 2 == 0) == outer:                  # one side, then the other
 				b._torch(Vector3(p.x, 1.2, p.z) + out * 0.42, out)
@@ -314,18 +319,25 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(_square(at0), at(at0, 0.0, LOW + 1.5 + 1.9)), Vector3((LINTEL[1] - LINTEL[0]) / 3.0 - 0.03, 3.8, 5.0)))
 	for sd: float in [-1.0, 1.0]:
 		b._pillar("pier", at(40.5, sd * 2.6, deep), HIGH - deep, false, turn(40.5))
-	# the narrow walk
-	var n := 5
-	for k in n:
-		var long: float = (BEAM[1] - BEAM[0]) / n
-		var m: float = BEAM[0] + (k + 0.5) * long
-		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(_square(m), at(m, 0.0, LOW - 0.25)), Vector3(long + 0.02, 0.5, 1.4)))
-		if k < n - 1:
-			b._pillar("column", at(BEAM[0] + (k + 1) * long, 0.0, deep), LOW - 0.5 - deep, false, turn(m))
+	# the narrow walks
+	for walk: Array in [[BEAM, 5, 1.4], [RAMWAY, 3, 2.4]]:
+		var n: int = walk[1]
+		var long: float = (walk[0][1] - walk[0][0]) / n
+		for k in n:
+			var m: float = walk[0][0] + (k + 0.5) * long
+			b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(_square(m), at(m, 0.0, LOW - 0.25)), Vector3(long + 0.02, 0.5, walk[2])))
+			if k < n - 1:
+				b._pillar("column", at(walk[0][0] + (k + 1) * long, 0.0, deep), LOW - 0.5 - deep, false, turn(m))
+	# a frame in the wall round each stone that slams out
+	for r: Array in SLAM:
+		var off: float = (OUT if r[1] > 0.0 else IN) * cos(deg_to_rad(2.5)) - MID
+		for part: Array in [[Vector3(0, LOW + 2.2, 0), Vector3(2.5, 0.4, 0.7)], [Vector3(0, LOW - 0.25, 0), Vector3(2.5, 0.4, 0.7)],
+				[Vector3(-1.05, LOW + 0.98, 0), Vector3(0.4, 2.06, 0.6)], [Vector3(1.05, LOW + 0.98, 0), Vector3(0.4, 2.06, 0.6)]]:
+			var turn_ := _square(r[0])
+			RuinBlocks.block(b._s("block"), Transform3D(turn_, at(r[0], off) + turn_ * (part[0] as Vector3)), part[1])
 	var fin := _patch(FIN[0], FIN[1], FIN[2], FIN[3], 0.0, 0.0)
 	RuinSandstone._block(b, fin, deep, FIN[4])
 	RuinSandstone._dress(b, fin, 0.8, FIN[4])          # (its foot course, which stands out, stays under your feet)
-	b._pillar("pier", at(SWEEP.x, SWEEP.y, SWEEP.z), 2.0, false, turn(SWEEP.x))
 	b._bodies.append(RuinBlocks.ramp(b._s("block"), at(SLAB.s, 0.0, SLAB.y), way(SLAB.s + 3.5), SLAB.long, SLAB.wide, SLAB.pitch, 0.7))
 	for line: float in [START_LINE, FINISH_LINE]:
 		for sd: float in [-1.0, 1.0]:
