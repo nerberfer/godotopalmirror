@@ -36,13 +36,13 @@ const BLAST := preload("res://scripts/World/volatile_blast.gd")
 
 ## Elite traits: picked at random; any enemy type can roll them.
 const ELITE_TRAITS := {
-	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "Moves 45% faster, attacks more often and winds up quicker."},
-	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health and hard to knock back."},
-	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes when it dies. Back off after the killing blow."},
-	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into two smaller copies when it dies."},
-	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals to you."},
-	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks twice as often; abilities recharge twice as fast."},
-	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "A glass shell blocks the first 4 hits."},
+	"swift": {"name": "Swift", "color": Color(0.4, 1.0, 0.85), "desc": "45% faster, attacks more often, winds up quicker."},
+	"bulwark": {"name": "Bulwark", "color": Color(0.72, 0.71, 0.7), "desc": "Bigger, double health, hard to knock back."},
+	"volatile": {"name": "Volatile", "color": Color(1.0, 0.55, 0.15), "desc": "Explodes on death: back off after the killing blow."},
+	"splitting": {"name": "Splitting", "color": Color(0.76, 0.58, 1.0), "desc": "Splits into 2 smaller copies on death."},
+	"vampiric": {"name": "Vampiric", "color": Color(0.95, 0.15, 0.3), "desc": "Heals for 60% of the damage it deals."},
+	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.3, 0.2), "desc": "Attacks and recharges abilities twice as fast."},
+	"shielded": {"name": "Shielded", "color": Color(1.0, 0.9, 0.82), "desc": "Glass shell blocks the first 4 hits."},
 }
 
 @export_group("Stats")
