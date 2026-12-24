@@ -1203,7 +1203,7 @@ func _strikes() -> void:
 	# milestones
 	e = _enemy(Vector3(0, 0, 2.0))
 	await _frames(1)
-	for c in [[[], 10], [["full_voice"], 8]]:
+	for c in [[[], 5], [["full_voice"], 4]]:
 		_perks(c[0])
 		m._clear_count()
 		m._add_count(c[1] - 1)
@@ -1213,7 +1213,7 @@ func _strikes() -> void:
 	_perks(["long_stride"])
 	p.stamina = 0.5
 	m._clear_count()
-	m._add_count(10)
+	m._add_count(5)
 	_check("Long Stride: 1 stamina a milestone", is_equal_approx(p.stamina, 1.5), "%.2f" % p.stamina)
 	_perks([])
 	m.phase = "active"

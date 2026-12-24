@@ -234,11 +234,11 @@ const MOVES := {
 			["Opening Act", "Slide strikes deal double damage to full-health enemies."]]},
 }
 
-# A milestone: every 10 combo (MeleeCombo.MILESTONE).
+# A milestone: every 5 combo (MeleeCombo.MILESTONE).
 const COMBO_NOTABLES := [
 	["Curtain Call", "Finishers deal +10% for each one already landed in the combo."],
 	["Long Stride", "Combo milestones refund 1 stamina."],
-	["Full Voice", "Milestones come every 8 combo instead of 10."]]
+	["Full Voice", "Milestones come every 4 combo instead of 5."]]
 const COMBO_KEY := ["Standing Ovation", "Past 20 combo, your damage multiplier climbs twice as fast."]
 # One in front of each class's start, all different: skills for the whole run that fit any build.
 const WILDCARDS := [
@@ -555,7 +555,7 @@ func _build() -> void:
 	var hub: Array = []
 	for i in 6:
 		var at := _polar(90.0 + i * 60.0, 56.0)
-		hub.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 3.0}))
+		hub.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 1.5}))
 	for i in 6:
 		_link(hub[i], hub[(i + 1) % 6])
 	var core := _add(CENTRE, "key", "combo", COMBO_KEY)

@@ -384,7 +384,7 @@ const COMBO_AFFIXES := {
 	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Move strikes stay ready +%.1f s", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
-	"c_encore": {"text": "Each combo milestone: +%d%% damage until the combo ends", "min": 9.0, "max": 18.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "milestone"},
+	"c_encore": {"text": "Each combo milestone: +%d%% damage until the combo ends", "min": 5.0, "max": 9.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "milestone"},
 	"c_circle": {"text": "Combo milestones refund %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "milestone", "flat": true},
 	"c_momentum": {"text": "Timed movement strikes refund %.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
 	"c_headstart": {"text": "Combos start with +%d count", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
@@ -401,7 +401,7 @@ const COMBO_AFFIXES := {
 	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_chill": {"text": "Dodge counters chill, %d%% slower", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_encore_mend": {"text": "Combo milestones heal %d", "min": 6.0, "max": 12.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "milestone"},
+	"c_encore_mend": {"text": "Combo milestones heal %d", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "milestone"},
 	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
 	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
 	"c_fin_ignite": {"text": "Finishers burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},

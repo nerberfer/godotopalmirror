@@ -860,7 +860,7 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
-	# "10 combo", popped just above the reticle at a milestone
+	# "5 combo!", popped just above the reticle at a milestone
 	_mile_pop = _label("", Game.FONT_BODY, C_MILE)
 	_mile_pop.custom_minimum_size = Vector2(120, 0)
 	_place(_mile_pop, Vector2(0.5, 0.5), Vector2(10, -4))
@@ -1029,7 +1029,7 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
 
 
-## The combo reached a milestone: "10 combo" pops beside the reticle like the hit text (just above it, a size
+## The combo reached a milestone: "5 combo!" pops beside the reticle like the hit text (just above it, a size
 ## bigger, in pink) with a chime and a burst out of the crosshair, and joins the list. `nth`: how many this combo has reached.
 const C_MILE := Color(1.0, 0.7, 0.86)
 var _mile_pop: Label
@@ -1050,7 +1050,7 @@ func milestone(n: int, nth: int = 1) -> void:
 	_mile_tw.tween_property(_mile_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	_mile_tw.tween_property(_mile_pop, "offset_top", -8.0, 1.1)
 	if _arcs:
-		_arcs.milestone_burst(nth > 1)               # out from the centre (the edge flash read as a hit)
+		_arcs.milestone_burst(nth % 2 == 0)               # out from the centre (the edge flash read as a hit)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.

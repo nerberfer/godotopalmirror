@@ -32,7 +32,7 @@ const LIST := [
 		"goal": "Land 3 counters after a dodge", "n": 3, "foes": ["sentry"], "lesson": true},
 	{"id": "encore", "group": "Basics", "name": "Keep It Going", "why": "A finisher doesn't end your combo. Stay in time and your swings start over while the combo keeps growing.",
 		"steps": [["double", "Keep the rhythm up to your finisher."], ["close", "As the ring meets the circle after the finisher, {attack} again."],
-			["milestone", "Every 10 combo is a milestone. Some skills and items use it."]],
+			["milestone", "Every 5 combo is a milestone. Some skills and items use it."]],
 		"goal": "Reach 10 combo", "n": 10, "foes": ["dummy"], "lesson": true},
 	{"id": "block", "group": "Your class", "name": "Perfect Block", "why": "Raise your shield just before a hit lands to take no damage and strike back.",
 		"steps": [["foe", "Face the Sentry and wait for it to attack."], ["strike", "Hold {block} just before it hits you. Holding it early is only a normal block."],

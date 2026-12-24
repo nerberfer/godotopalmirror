@@ -421,7 +421,7 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"milestone":
-			return "Every 10 combo is a milestone: 10, 20, 30...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2.\nA finisher doesn't end the combo: keep swinging in time."
+			return "Every 5 combo is a milestone: 5, 10, 15...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2.\nA finisher doesn't end the combo: keep swinging in time."
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo" % u

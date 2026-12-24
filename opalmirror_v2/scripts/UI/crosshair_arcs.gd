@@ -80,8 +80,8 @@ func miss(d: float = 0.0) -> void:
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
 ## A combo milestone (Drayton, Dec 2026: the old pink screen-edge flash and shake read like being
 ## hit): a burst out from the crosshair instead, a pink ring flying out with short streaks.
-## Good things burst out from the centre; damage presses in from the edges. From the
-## second milestone of a combo on: a second, trailing ring and more streaks.
+## Good things burst out from the centre; damage presses in from the edges. Every
+## second milestone of a combo (10, 20...): a second, trailing ring and more streaks.
 const BURST_TIME := 0.32
 const BURST_R := 38.0
 var _burst := 0.0
