@@ -1,7 +1,7 @@
-// What the skill tree does to the weapon in your hand (Drayton, Dec 23 2026): each status you learn skills in shows on
-// it, quiet at the first node and stronger with every one after. WeaponLooks draws it on copies of the weapon's meshes,
+// The statuses on your gear show on the weapon in your hand (Drayton, Dec 23 2026), quiet at 1 and stronger with
+// every one after. WeaponLooks draws it on copies of the weapon's meshes,
 // a thin coat over the metal, plus copies pushed up (flames) or down (drips) for what stands off it (`layer`).
-// Each status uniform is 0 (none) .. 1 (its whole cluster). Shapes match the enemies' (shaders/enemy/looks.gdshader).
+// Each status uniform is 0 (none) .. 1 (WeaponLooks.FULL). Shapes match the enemies' (shaders/enemy/looks.gdshader).
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
 
@@ -34,9 +34,14 @@ uniform bool haft = false;
 uniform float low = 0.0;            // the part's lowest and highest point
 uniform float high = 1.0;
 uniform float layer = 0.0;          // 0 the coat, up to 8 for the copy standing furthest off it
-uniform float rise = 1.0;           // metres it stands off per 1 of that: up, or down when negative
+uniform float rise = 1.0;           // metres it stands off per 1 of that: along `lean`, or against it when negative
+// WeaponLooks moves these every frame, in part space x size:
+uniform vec3 lean = vec3(0.0, 1.0, 0.0);    // which way flames stand: the room's up, blown back by a swing
+uniform vec3 flow;                  // how far the fire's pattern has travelled that way (never TIME x lean: the weapon turns)
+uniform vec3 run_down;              // the same for slime, downward
 
-varying vec3 v_at;
+varying vec3 v_at;                  // the point on the metal
+varying vec3 v_out;                 // where the copy of it stands: every copy reads one fire there, so tongues hold together
 
 float hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -57,10 +62,17 @@ void lay(inout vec3 c, inout float a, vec3 n, float k) {
 	a = max(a, k);
 }
 
+// `p` stretched along `lean`: tongues are taller than wide.
+vec3 tall(vec3 p, float wide, float high_k) {
+	vec3 u = normalize(lean);
+	float h = dot(p, u);
+	return (p - u * h) * wide + u * h * high_k;
+}
+
 void vertex() {
 	v_at = VERTEX * size;
-	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	v.xyz += (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz * layer * rise;      // always the room's up, however it's swung
+	v_out = v_at + lean * layer * rise;
+	vec4 v = MODELVIEW_MATRIX * vec4(v_out / size, 1.0);
 	v.xyz += normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz) * 0.0012;
 	v.xyz *= 0.998;
 	POSITION = PROJECTION_MATRIX * v;
@@ -86,7 +98,11 @@ void fragment() {
 			vec3 ice = mix(vec3(0.36, 0.55, 0.75), vec3(0.80, 0.93, 1.0), smoothstep(0.0, 0.22, cov));
 			ice = mix(ice, mix(vec3(0.03, 0.12, 0.42), vec3(0.10, 0.36, 0.85), smoothstep(0.0, 0.30, cov)), superconductor);
 			lay(c, a, ice, cov > 0.10 ? 0.85 : 0.5);
-			float split = abs(vn(p * 34.0 + 11.0) - 0.5);
+			vec3 g = floor(p / 0.0105);                      // now and then one crystal catches the light
+			if (cov > 0.08 && hash(g + 2.0) > 0.90 && fract(TIME * 0.45 + hash(g + 5.0)) < 0.07) {
+				lay(c, a, vec3(1.0), 1.0);
+			}
+			float split = abs(vn(p * 34.0 + 11.0) + 0.16 * (vn(p * 95.0) - 0.5) - 0.5);
 			if (faultline > 0.0 && split < 0.05 * faultline) {
 				lay(c, a, split < 0.022 * faultline ? vec3(0.92, 0.74, 1.0) : vec3(0.52, 0.20, 0.95), 0.95);
 			}
@@ -97,17 +113,19 @@ void fragment() {
 		}
 	}
 	if (blood > 0.0 && coat) {
-		float r = abs(vn(p * vec3(42.0, 26.0, 42.0) + 5.0) - 0.5);
+		float r = abs(vn(p * vec3(42.0, 26.0, 42.0) + 5.0) + 0.14 * (vn(p * 95.0) - 0.5) - 0.5);
 		float reach = haft ? blood * 1.5 - (1.0 - y) + 0.1 + leech : blood * 1.3 + 0.5 - vn(p * 17.0) - d * 1.5;   // from the edge, down to your hand
 		if (reach > 0.0) {
-			float beat = 0.55 + 0.45 * sin(TIME * 5.0 - p.y * 60.0);
-			if (r < 0.006 + 0.030 * blood + 0.040 * leech) {
-				vec3 vein = siphon_color * mix(0.65, 1.3, beat);
+			// a heartbeat, two thumps and a rest, running from the edge down to your hand
+			float at = fract(TIME * 0.85 + (haft ? p.y - high : p.y - low) * 2.2);
+			float beat = exp(-pow((at - 0.18) * 11.0, 2.0)) + 0.65 * exp(-pow((at - 0.42) * 11.0, 2.0));
+			if (r < 0.012 + (0.026 + 0.014 * beat) * blood + 0.040 * leech) {
+				vec3 vein = mix(siphon_color * 0.62, vec3(1.0, 0.56, 0.88), beat);
 				vein = mix(vein, mix(vec3(1.0, 0.16, 0.06), vec3(1.0, 0.74, 0.30), beat), boiling_blood);
 				vein = mix(vein, mix(siphon_color, vec3(0.60, 1.0, 0.20), step(fract(TIME * 0.9 + p.y * 9.0), 0.45)), leech);
 				vein = mix(vein, mix(vec3(1.0, 0.55, 0.85), vec3(1.0, 0.92, 1.0), beat), winter_heart);
 				lay(c, a, vein, 0.95);
-			} else if (r < 0.016 + 0.044 * blood + 0.055 * leech) {
+			} else if (r < 0.024 + (0.040 + 0.020 * beat) * blood + 0.055 * leech) {
 				lay(c, a, mix(siphon_color * 0.32, vec3(0.62, 0.80, 0.95), winter_heart), 0.6);
 			}
 			if (boiling_blood > 0.0) {                       // bubbles that swell and burst
@@ -143,26 +161,48 @@ void fragment() {
 			facet = mix(facet, mix(vec3(0.45, 0.10, 0.03), vec3(1.0, 0.55, 0.16), hash(q + 3.0)), melting_point);
 			facet = mix(facet, mix(vec3(0.20, 0.40, 0.08), vec3(0.66, 0.92, 0.36), hash(q + 3.0)), weak_point);
 			facet = mix(facet, mix(vec3(0.48, 0.06, 0.24), vec3(1.0, 0.45, 0.66), hash(q + 3.0)), open_vein);
-			lay(c, a, facet, 0.8);
+			lay(c, a, mix(facet, vec3(1.0, 0.95, 1.0), step(fract(TIME * 0.4 + hash(q + 7.0)), 0.05)), 0.9);
 		}
-		if (d < 0.0015 + 0.0085 * crit) {
-			lay(c, a, lip, 0.55 + 0.4 * crit);
+		// a gleam that runs along the edge every couple of seconds
+		float along = all_over ? y : dot(p - edge_a, ab) / max(dot(ab, ab), 0.000001);
+		float gleam = max(1.0 - abs(along + 0.4 - fract(TIME * 0.42) * 3.6) / 0.16, 0.0);
+		if (d < 0.0015 + 0.0085 * crit + 0.007 * gleam) {
+			lay(c, a, mix(lip, vec3(1.0), gleam), min(0.55 + 0.4 * crit + gleam, 1.0));
 		} else if (d < 0.005 + 0.017 * crit + open_vein * 0.05 * smoothstep(0.45, 0.85, vn(vec3(p.x * 90.0, p.y * 14.0 + TIME * 0.6, p.z * 90.0)))) {
 			lay(c, a, glow, 0.4 + 0.4 * crit);
 		}
 	}
 	if (poison > 0.0) {
-		float run = vn(vec3(p.x * 230.0 + p.y * 40.0, p.z * 20.0, 3.0));
 		if (coat) {
-			float s = vn(p * vec3(60.0, 30.0, 60.0) + vec3(0.0, numbing_venom > 0.0 ? 0.0 : TIME * 0.7, 0.0));
-			float cov = run * 0.62 + s * 0.38 + 0.44 * poison - 1.03 + 0.34 * exp(-d * 34.0) - (haft ? 0.10 : 0.0);
-			if (cov > 0.0) {
-				lay(c, a, cov < 0.03 ? vec3(0.66, 0.95, 0.30) : mix(mix(vec3(0.16, 0.38, 0.08), vec3(0.45, 0.78, 0.18), s), mix(vec3(0.10, 0.42, 0.36), vec3(0.66, 1.0, 0.82), s * s * 1.4), numbing_venom) * (1.0 - 0.45 * leech), 0.92);
+			vec3 q = tall(p, 62.0, 24.0) + run_down;         // slow runs of slime, always downhill
+			float s = vn(q) * 0.7 + vn(q * 2.1 + 7.0) * 0.3;
+			float cov = s + 0.44 * poison - 0.96 + 0.26 * exp(-d * 30.0) - (haft ? 0.16 : 0.0);
+			if (cov > 0.0 && (weak_point <= 0.0 || haft || d > 0.0015 + 0.0085 * crit)) {       // (Weak Point's edge glows out of it)
+				vec3 slime = mix(vec3(0.16, 0.38, 0.08), vec3(0.45, 0.78, 0.18), smoothstep(0.02, 0.20, cov));
+				slime = mix(slime, mix(vec3(0.10, 0.42, 0.36), vec3(0.66, 1.0, 0.82), smoothstep(0.02, 0.24, cov)), numbing_venom);
+				vec3 shine = mix(vec3(0.74, 1.0, 0.40), vec3(0.90, 1.0, 0.96), numbing_venom);
+				lay(c, a, (cov > 0.13 && cov < 0.17 ? shine : slime) * (1.0 - 0.45 * leech), 0.95);
 			}
-		} else if (rise < 0.0 && d < 0.006 + 0.034 * poison && run > 0.84 - 0.26 * poison + layer * 0.030) {
-			lay(c, a, mix(mix(vec3(0.45, 0.78, 0.18), vec3(0.68, 0.98, 0.32), layer / 8.0), mix(vec3(0.30, 0.74, 0.58), vec3(0.85, 1.0, 0.94), layer / 8.0), numbing_venom), 0.9);
-			if (leech > 0.0 && layer > 1.6) {
-				lay(c, a, mix(siphon_color, vec3(1.0, 0.72, 0.90), layer / 8.0), leech);
+		} else if (rise < 0.0 && d < 0.006 + 0.034 * poison) {
+			// drips: each swells out of the metal, stretches, lets a drop go and draws back
+			vec3 g = vec3(floor(v_at.xy / 0.013), sign(v_at.z));
+			float luck = hash(g + 1.0);
+			if (luck > 0.90 - 0.34 * poison) {
+				vec2 mid = 0.35 + 0.3 * vec2(hash(g + 4.0), hash(g + 6.0));
+				vec2 rel = (fract(v_at.xy / 0.013) - mid) * 0.013;
+				vec2 down = normalize(lean.xy + 0.0001);
+				float off = length(vec2(rel.x * down.y - rel.y * down.x, dot(rel, down) * 0.5));       // (long, so the copies join up)
+				float t = numbing_venom > 0.0 ? 0.45 + 0.2 * luck : fract(TIME * (0.38 + 0.22 * hash(g + 8.0)) + hash(g + 3.0));
+				float reach = (3.0 + 5.0 * poison) * (0.6 + 0.4 * hash(g + 2.0));
+				float grown = t < 0.65 ? reach * 0.6 * t * t / 0.4225 : reach * 0.6 * (1.0 - smoothstep(0.65, 0.80, t));
+				float drop = t < 0.65 ? -9.0 : reach * 0.6 + 22.0 * (t - 0.65) * (t - 0.65) / 0.35;
+				float fat = layer > grown - 1.3 ? 0.0042 : 0.0026;
+				if ((layer < grown && off < fat) || (abs(layer - drop) < 0.65 && off < 0.0042)) {
+					vec3 slime = mix(vec3(0.45, 0.78, 0.18), vec3(0.68, 0.98, 0.32), layer / 8.0);
+					slime = mix(slime, mix(vec3(0.30, 0.74, 0.58), vec3(0.85, 1.0, 0.94), layer / 8.0), numbing_venom);
+					slime = mix(slime, mix(siphon_color, vec3(1.0, 0.72, 0.90), layer / 8.0), leech * step(1.6, layer));
+					lay(c, a, slime, 1.0);
+				}
 			}
 		}
 	}
@@ -170,8 +210,10 @@ void fragment() {
 		vec3 hot = mix(vec3(1.0, 0.84, 0.40), vec3(0.86, 1.0, 0.45), toxic_flare);
 		vec3 warm = mix(vec3(1.0, 0.44, 0.09), vec3(0.34, 0.88, 0.10), toxic_flare);
 		vec3 deep = mix(vec3(0.55, 0.11, 0.03), vec3(0.07, 0.36, 0.05), toxic_flare);
-		float n = vn(p * vec3(62.0, 34.0, 62.0) - vec3(0.0, TIME * 3.2, layer * 0.05)) * 0.65
-				+ vn(p * vec3(140.0, 80.0, 140.0) - vec3(0.0, TIME * 6.0, 0.0)) * 0.35;
+		vec3 o = floor(v_out / 0.0035) * 0.0035;
+		vec3 q = tall(o, 62.0, 21.0);
+		q += (vn(q * 0.6 - flow * 0.45) - 0.5) * 1.1 * min(layer * 0.25, 1.0);      // tongues sway more the higher they reach
+		float n = vn(q - flow) * 0.72 + vn(q * 2.2 - flow * 2.6 + 9.0) * 0.28;
 		if (coat && steam_burst > 0.0) {
 			float seam = abs(vn(p * 30.0 + 3.0) - 0.5) + (haft ? 0.05 + (1.0 - y) * 0.4 : 0.0);
 			float heat = 0.7 + 0.3 * sin(TIME * 3.0 + p.y * 40.0);
@@ -181,30 +223,22 @@ void fragment() {
 				lay(c, a, vec3(0.42, 0.10, 0.05), 0.7);
 			}
 		} else if (steam_burst > 0.0) {
-			// wide soft billows, thinner and paler the higher they get
-			float s = vn(p * vec3(34.0, 17.0, 34.0) - vec3(0.0, TIME * 1.5, layer * 0.12)) * 0.75 + vn(p * vec3(80.0, 50.0, 80.0) - vec3(0.0, TIME * 2.4, 0.0)) * 0.25;
-			float h = s - layer * 0.022 - 0.16 * (1.0 - burn);
-			// solid pixels, fewer toward its edges: see-through ones come out dark over the weapon's own view
-			if (h > 0.42 && smoothstep(0.40, 0.56, h) > hash(floor(p / 0.007) + floor(TIME * 9.0)) * 0.9) {
-				lay(c, a, mix(vec3(0.58, 0.67, 0.78), vec3(0.97, 0.99, 1.0), smoothstep(0.42, 0.60, h)), 0.95);
-			}
-		} else if (coat) {
-			float h = n + 0.30 * burn - (haft ? 0.38 : 0.16) - smoothstep(0.0, 0.09, d) * mix(0.42, 0.32, burn);
-			if (h > 0.62) {
-				lay(c, a, mix(hot, vec3(1.0), white), 0.95);
-			} else if (h > 0.50) {
-				lay(c, a, mix(warm, vec3(0.88, 0.93, 1.0), white), 0.88);
-			} else if (h > 0.42) {
-				lay(c, a, mix(deep, vec3(0.45, 0.58, 0.85), white), 0.7);
+			// wide soft billows, thinner the higher they get; solid pixels: see-through ones come out dark in the weapon's own view
+			vec3 w = tall(o, 27.0, 17.0);
+			float h = vn(w - flow * 0.40) * 0.72 + vn(w * 2.3 - flow * 0.95 + 3.0) * 0.28 - layer * 0.032 - 0.12 * (1.0 - burn);
+			if (h > 0.43) {
+				lay(c, a, h > 0.55 ? vec3(0.96, 0.98, 1.0) : (h > 0.48 ? vec3(0.80, 0.86, 0.93) : vec3(0.62, 0.70, 0.80)), 1.0);
 			}
 		} else if (rise > 0.0) {
-			float h = n - layer * 0.036 / (0.45 + 0.45 * burn) - 0.28 * (1.0 - burn) - smoothstep(0.02, 0.12, d) * 0.22;
-			if (h > 0.50) {
-				lay(c, a, mix(hot, vec3(1.0), white), 0.85);
-			} else if (h > 0.41) {
-				lay(c, a, mix(warm, vec3(0.85, 0.92, 1.0), white), 0.75);
-			} else if (h > 0.37) {
-				lay(c, a, mix(deep, vec3(0.45, 0.58, 0.85), white), 0.45);
+			// one fire: hottest on the edge, cooler and thinner the further it stands off the metal
+			float h = n + 0.30 * burn - (haft ? 0.30 : 0.08) - smoothstep(0.0, 0.10, d) * mix(0.42, 0.30, burn)
+					- layer * 0.062 / (0.40 + 0.60 * burn);
+			if (h > 0.69) {
+				lay(c, a, mix(hot, vec3(1.0), white), 1.0);
+			} else if (h > 0.53) {
+				lay(c, a, mix(warm, vec3(0.88, 0.93, 1.0), white), 1.0);
+			} else if (h > 0.43) {
+				lay(c, a, mix(deep, vec3(0.45, 0.58, 0.85), white), coat ? 0.8 : 1.0);
 			}
 		}
 	}
