@@ -448,6 +448,15 @@ func _make_space(kind: String) -> Dictionary:
 			s.width = 29.0
 			s.height = 11.0
 			s.radius = s.length * 0.5 + 1.0
+		"swing", "root_slide", "stones":
+			# the Grotto's own rooms (RuinGrotto): uneven ovals, long along the angle
+			var size: Vector2 = RuinGrotto.SIZE[kind]
+			s.length = size.x
+			s.width = size.y
+			s.sides = 12
+			s.wobble = range(12).map(func(_k): return rng.randf_range(0.96, 1.03))
+			s.height = 13.0
+			s.radius = size.x * 0.52
 		"chamber":
 			s.r = 3.6
 			s.height = 5.6
@@ -497,6 +506,11 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			var n: int = s.sides
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * (k + 0.5) / n) * float(s.r) * (float(s.wobble[k]) if s.has("wobble") else 1.0))
+		"swing", "root_slide", "stones":
+			var n: int = s.sides
+			for k in n:
+				var v := Vector2.from_angle(TAU * (k + 0.5) / n) * float(s.wobble[k])
+				p.append(c + Vector2(v.x * float(s.length), v.y * float(s.width)).rotated(rot) * 0.5)
 		"fallen_arches":
 			var h: float = s.half
 			var a: float = s.arm
@@ -1266,7 +1280,8 @@ func _door(s: Dictionary, toward: Vector2, link_index: int, toward_y: float = 0.
 		var up := _nave_door(s, dir, link_index, toward_y, true)
 		if not up.is_empty():
 			return up
-	var d := {"link": link_index, "pos": Vector3(hit.x, door_y(s), hit.y),
+	var high := RuinGrotto.HIGH if String(s.kind) == "root_slide" and RuinGrotto.is_high(s, h[1]) else 0.0
+	var d := {"link": link_index, "pos": Vector3(hit.x, door_y(s) + high, hit.y),
 		"normal": Vector3(h[1].x, 0, h[1].y), "width": DOOR_W}
 	if not _propose:
 		s.doors.append(d)

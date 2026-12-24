@@ -701,18 +701,19 @@ func _build_world() -> void:
 		close()
 		get_tree().call_group("Dungeon", "sandbox_boss_pit", "")))
 	go.add_child(_button("Start (new floor)", _reload))
-	var tr := _row(r, "Sandstone rooms")
-	for i in TestRooms.ROOMS.size():
-		var info: Dictionary = TestRooms.ROOMS[i]
-		var rb := _button(info.name, func():
-			close()
-			get_tree().call_group("Dungeon", "sandbox_test_room", i))
-		tr.add_child(rb)
+	for biome: String in TestRooms.SETS:
+		var tr := _row(r, biome.capitalize() + " rooms")
+		for i in TestRooms.SETS[biome].size():
+			var rb := _button(TestRooms.SETS[biome][i].name, func():
+				close()
+				get_tree().call_group("Dungeon", "sandbox_test_room", i, biome))
+			tr.add_child(rb)
+	var fr := _row(r, "In that room")
 	var fb := _button("Put a fight in this room", func():
 		close()
 		get_tree().call_group("Dungeon", "sandbox_test_fight"))
-	fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]Put a fight in this room[/b]\n3 scarabs, a sentry and a burrower, in a Sandstone room. Press again to restart."))
-	tr.add_child(fb)
+	fb.mouse_entered.connect(func(): _popup.show_for(fb, "[b]Put a fight in this room[/b]\nThe biome's enemies, in a room above. Press again to restart."))
+	fr.add_child(fb)
 
 	r.add_child(_rule())
 	r.add_child(_label("These rebuild the sandbox.", Game.FONT_SMALL, C_DIM))

@@ -1089,6 +1089,22 @@ func launch(speed: float) -> void:
 	_stun = maxf(_stun, 0.5)
 
 
+## Struck by something swinging through the room (SwingStone): thrown along at `v`, hard enough to go over an edge, for `share`
+## of its full health. False if nothing moves it: a boss, a dead one, or one that shrugs off blows just now.
+func swept(v: Vector3, share: float) -> bool:
+	if boss or unstoppable or is_dead or dummy:
+		return false
+	health_component.damage(Attack.new(health_component.MaxHealth * share, null, 0.0))
+	if is_dead:
+		return true
+	_knock = Vector3(v.x, 0.0, v.z)
+	_stun = maxf(_stun, 0.5)
+	if not flying:
+		_launch = 3.0                    # (off its feet, so it can't stop at the edge, nor leap back from over it)
+		_hard_stun = maxf(_hard_stun, 0.9)
+	return true
+
+
 ## A melee hit from the air (Player.deal_melee_hit while you're off the ground): an enemy with a "Grounded" state
 ## (AbGrounded: the Crystal Wisp) is knocked out of the air, whatever it was doing.
 func air_struck() -> void:

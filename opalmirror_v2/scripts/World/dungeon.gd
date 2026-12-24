@@ -2028,28 +2028,33 @@ func _clear_air() -> void:
 
 
 const TEST_ROOMS_ORIGIN := Vector3(-3000, 0, 3000)
-var _test_rooms: TestRooms = null
+const TEST_ROOMS_APART := Vector3(0, 0, 1200)      # from one biome's row to the next
+var _test_rooms: TestRooms = null                  # the row you went to last
+var _test_rows := {}                               # biome -> its row
 
-## Into Sandstone test room `i` (all four are built on first use). Enemies left in the last room are removed.
-func sandbox_test_room(i: int) -> void:
-	if _test_rooms == null:
+## Into test room `i` of `biome` (its whole row is built on first use). Enemies left in the last room are removed.
+func sandbox_test_room(i: int, biome: String = "sandstone") -> void:
+	if not _test_rows.has(biome):
+		var at := TEST_ROOMS_ORIGIN + TEST_ROOMS_APART * TestRooms.SETS.keys().find(biome)
 		_test_rooms = TestRooms.new()
+		_test_rooms.biome = biome
+		_test_rows[biome] = _test_rooms
 		add_child(_test_rooms)
-		_test_rooms.global_position = TEST_ROOMS_ORIGIN
+		_test_rooms.global_position = at
 		_test_rooms.build()
-		_void_catch(TEST_ROOMS_ORIGIN.y - 25.0, TEST_ROOMS_ORIGIN - Vector3(0, 0, 200), TEST_ROOMS_ORIGIN)      # (the island's abyss)
-	else:
-		_clear_test_rooms()
+		_void_catch(at.y - 25.0, at - Vector3(0, 0, 200), at)      # (an abyss)
+	_test_rooms = _test_rows[biome]
+	_clear_test_rooms()
 	_clear_air()
 	player.global_position = _test_rooms.entrance(i)
 	player.velocity = Vector3.ZERO
 	(player.get_node("Head") as Node3D).rotation.y = 0.0
 
 
-## A Sandstone fight in the middle of the test room the player is in (instead of any already there).
+## The biome's fight in the middle of the test room the player is in (instead of any already there).
 func sandbox_test_fight() -> void:
 	if _test_rooms == null or _test_rooms.room < 0:
-		hud.show_message("Go to a Sandstone room first")
+		hud.show_message("Go to a test room first")
 		return
 	_clear_test_rooms()
 	for f in _test_rooms.fight_spots():

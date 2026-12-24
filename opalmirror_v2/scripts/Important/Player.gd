@@ -138,6 +138,7 @@ var _dash_t := 0.0
 var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensnared)
 ## Air blowing against you (the Unblinking Sentry's gust, AbEyeGust): carries you along at this speed on top of your own.
 var headwind := Vector3.ZERO
+var wade := 1.0                 # your running speed in water, set by WaterPool while you stand in it (1: dry)
 var drift := Vector3.ZERO       # the same, from the ground: sliding sand underfoot (SandPull)
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
@@ -486,7 +487,7 @@ func _physics_process(delta):
 	var run_speed: float = RUN_SPEED * Game.stats.move_speed
 	if blocking:
 		run_speed *= float(Game.stats.block_move)
-	run_speed *= melee.move_mult()
+	run_speed *= melee.move_mult() * wade
 	if _drink_t > 0.0:
 		run_speed *= float(Game.stats.flask_slow)     # drinking: slow going, no dash
 	elif _flask_up:
