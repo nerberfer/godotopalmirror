@@ -25,7 +25,7 @@ const LIST := [
 		"steps": [["close", "Swing first, and watch the ring close."], ["move", "As it meets the circle, don't click: dash ({dash}), jump ({jump}) or slide ({slide})."],
 			["armed", "The ring turns blue and runs down. {attack} before it is gone."]],
 		"goal": "Strike once from a dash, a jump and a slide", "n": 3, "foes": ["dummy"], "lesson": true},
-	{"id": "dodge", "group": "Basics", "name": "Dodge and Counter", "why": "Evade an attack with a movement ability at the last moment, then strike back. It hits harder and returns your stamina.",
+	{"id": "dodge", "group": "Basics", "name": "Dodge and Counter", "why": "Evade an attack with a movement ability at the last moment, then strike back. It hits harder, adds 2 to your combo and returns your stamina.",
 		"steps": [["foe", "Stay near the Sentry until it attacks. Walking away doesn't count."],
 			["strike", "Just before you are hit: jump the ring on the floor ({jump}), slide under the arc ({slide}), dash aside from the eye ({dash})."],
 			["armed", "Your dodge turns the ring blue. {attack} to counter."]],
@@ -51,7 +51,7 @@ const LIST := [
 		"goal": "Land 5 Flawless hits", "n": 5, "foes": ["dummy"], "lesson": true},
 	{"id": "circle", "group": "Mastery", "name": "Long Combo", "why": "Your damage climbs with every hit of a combo, so a long one is worth keeping.",
 		"steps": [["close", "Watch each ring. Clicking early is the usual mistake."], ["move", "A dash, jump or slide as the ring closes keeps it going too."],
-			["armed", "In a fight, a strike after a dodge adds 2 to your combo instead of 1."]],
+			["refill", "Need more time? While the ring is blue, use a different one to refill it. Never the same one twice in a row."]],
 		"goal": "Reach 20 combo", "n": 20, "foes": ["dummy"], "lesson": true},
 	{"id": "crowd", "group": "Mastery", "name": "Crowd", "why": "Your combo goes on as long as each swing hits someone. It doesn't have to be the same enemy.",
 		"steps": [["close", "Finish one, then turn to the next before the ring closes."], ["move", "Out of reach? Dash or slide in as the ring closes, then {attack}."]],
@@ -203,6 +203,8 @@ func _coach() -> Array:
 	var m := _player.melee
 	var ring := m.ring_state()
 	var mode := String(ring.mode)
+	if mode == "armed" and def.id == "circle":
+		return ["{attack}, or refill the ring with a different movement ability", true]
 	if mode == "armed":
 		return ["{attack} before the ring runs out" if def.id != "dodge" and def.id != "block" else "{attack} to counter", true]
 	if def.id in ["dodge", "block"]:

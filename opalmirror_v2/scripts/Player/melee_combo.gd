@@ -225,6 +225,8 @@ var _armed_spell_slot := ""
 var _armed_ctx := ""             # ...this one ("" = the weapon has none: the plain step)
 var _armed_t := 0.0
 var _armed_step := 0             # ...as this chain step
+var _moved := ""                 # the last movement ability that primed or refilled the ring: not twice in a row
+var _swapped := false            # a second one took the strike over
 var _counter_t := -1.0
 var _opener := false             # primed by a move with no combo going: fires as an untimed step 1
 var move_origin := Vector3.ZERO  # Player position before a dodge, for testing the original attack path.
@@ -860,7 +862,10 @@ func movement(kind: String) -> void:
 	move_origin = player.global_position
 	_last_move = kind
 	_last_move_ago = 0.0
-	if armed or phase == "glance":
+	if armed:
+		_refill(kind)
+		return
+	if phase == "glance":
 		return
 	if phase in ["follow", "hold", "ret"] and not _can_chain():
 		return       # after a string's last step the move is just a move until the weapon is back at
@@ -873,6 +878,7 @@ func movement(kind: String) -> void:
 	var can_prime := ctx != "" or spell_slot != ""
 	if _spell_time > 0.0 and can_prime and not _buffered and not _spell_swing_queued:
 		_prime(ctx, _spell_next, spell_slot)
+		_moved = kind
 		_opener = _spell_next == 0
 		_clear_spell_window()
 		player.skill_fx.on_beat_move(kind)
@@ -891,6 +897,7 @@ func movement(kind: String) -> void:
 		cancel()                                     # backing out of a charge: the move opens a combo
 	if phase != "" and _can_chain() and _move_on_beat() and not (_buffered and not _perfect_next):
 		_prime(ctx, step_i + 1, spell_slot)          # moved on your own beat
+		_moved = kind
 		player.skill_fx.on_beat_move(kind)
 		player.get_tree().call_group("HUD", "beat_ok")
 		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click
@@ -904,8 +911,27 @@ func movement(kind: String) -> void:
 		# no combo going (or it just ended): the move opens one. The ring lights, and a click
 		# in time fires its special as step 1, untimed (no stamina back, no streak)
 		_prime(ctx, 0, spell_slot)
+		_moved = kind
 		_opener = true
 		_specials.clear()
+
+
+## Another movement ability while one is primed (Drayton, Dec 24 2026: "if you used another it would refill the circle,
+## prime the associated movement attack over the original, and be chainable into more movements"), for as long as
+## you like, but never the same one twice in a row.
+func _refill(kind: String) -> void:
+	if _move_chain or _moved == kind:
+		return
+	var ctx := _move_special(kind)
+	var slot := kind if Game.player_class == "arcanist" and Game.stats.staff and kind in ItemDB.MOVEMENT_SCROLL_SLOTS else ""
+	if ctx == "" and slot == "":
+		return
+	_moved = kind
+	_swapped = true
+	_armed_ctx = ctx if _moveset().has(_weapon_move(ctx)) else ""
+	_armed_spell_slot = slot
+	_armed_t = 0.0
+	Sfx.play("combo_on_beat", _cue_vol())
 
 
 ## The shield went up mid-swing (Guardian). Cancels the swing at any point and holds the string
@@ -1043,6 +1069,7 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 			_counter_t = 0.0
 		else:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
+		_moved = kind
 		_counter_kind = kind
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	if _last_move_kind == "dash":
@@ -1241,6 +1268,8 @@ func _counter(ctx: String, label: bool = true) -> void:
 func _prime(ctx: String, next_step: int, spell_slot: String = "") -> void:
 	armed = true
 	_opener = false
+	_moved = ""
+	_swapped = false
 	_armed_ctx = ctx if _moveset().has(_weapon_move(ctx)) else ""
 	_armed_t = 0.0
 	_armed_spell_slot = spell_slot
@@ -1266,9 +1295,10 @@ func _armed_pick() -> String:
 	if _armed_ctx in ["blink", "ward"]:
 		return _armed_ctx
 	var now := _special()
-	if now != "":
-		return now
-	return _armed_ctx
+	# (after a second ability its strike it is, not the first one's that you may still be in the middle of)
+	if now == "" or _swapped and _armed_ctx != "" and now != "grapple" and not (now in ["air", "down"] and _armed_ctx in ["air", "down"]):
+		return _armed_ctx
+	return now
 
 
 ## End the swing but keep the chain (step, streak, specials): primed and waiting for a click.

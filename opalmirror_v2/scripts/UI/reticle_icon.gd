@@ -72,6 +72,9 @@ func _draw() -> void:
 				_hoop(lerpf(14.0, to, s * s * (3.0 - 2.0 * s)), Color(Arcs.C_GHOST, 1.0 - clampf((_t - LAND * 0.6) / 1.1, 0.0, 1.0) * 0.8), 1.5)
 		"armed":
 			_hoop(to, Arcs.C_RING_ARMED, 2.0, 1.0 - _t / LOOP)
+		"refill":                                      # (it runs down, then a second movement ability fills it again)
+			var half := LOOP * 0.5
+			_hoop(to, Arcs.C_RING_ARMED, 2.0, 1.0 - fmod(_t, half) / LOOP * 1.6)
 		"spell":
 			_hoop(to, Arcs.C_RING_SPELL, 2.0, 1.0 - _t / LOOP)
 		"milestone":
