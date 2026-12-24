@@ -13,7 +13,7 @@ const MenuArt := preload("res://scripts/UI/menu_art.gd")
 ## foes: who is there. cls: only for that class. n: how much of the goal. lesson: you and they can't die.
 ## Words for someone who has never played: "movement ability", never "move" (Drayton: "the word 'move' would make a new player just walk").
 const LIST := [
-	{"id": "beat", "group": "Basics", "name": "Rhythm", "why": "Keep swinging in time and every hit lands harder than the last.",
+	{"id": "beat", "group": "Basics", "name": "Rhythm", "why": "Keep swinging in time: every hit lands harder than the last and gives back some stamina.",
 		"steps": [["close", "Swing with {attack}. A ring closes in on your crosshair."], ["close", "As the ring meets the circle, {attack} again. Keep going."],
 			["miss", "Red means too early or too late, and your combo starts over."]],
 		"goal": "Land 12 hits in time", "n": 12, "foes": ["dummy"], "lesson": true},

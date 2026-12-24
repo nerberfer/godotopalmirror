@@ -1140,7 +1140,7 @@ func _strikes() -> void:
 	_perks(["pressure"])
 	p.stamina = 0.5
 	_strike(e, "", true, true)
-	_check("Pressure: 1 stamina back", is_equal_approx(p.stamina, 1.5), str(p.stamina))
+	_check("Pressure: 1 stamina back, on top of a timed hit's own", is_equal_approx(p.stamina, 1.5 + p.melee.PLAIN_STAMINA), str(p.stamina))
 	m._step_grade = 2
 	m._finisher = false
 	_perks(["read_the_gap"])

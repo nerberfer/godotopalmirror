@@ -1,6 +1,6 @@
 extends SceneTree
 ## Combo timing check in the sandbox: a bot swings at a tough enemy right in front of it.
-##   timed:  clicks 0.05 s after the next swing can start (on the beat) -> streak, finisher, no stamina back (plain steps)
+##   timed:  clicks 0.05 s after the next swing can start (on the beat) -> streak, finisher, a third of a stamina bar a hit
 ##   mixed:  dashes on step 1's hit and jumps late in step 2's follow-through, each followed by a click 0.15 s later
 ##           -> steps 2 and 3 come out as dash and air specials, step 3 is the finisher (variety
 ##           bonus), stamina back
@@ -11,7 +11,7 @@ extends SceneTree
 ##   late:   clicks just after the click window closes -> the combo starts over every swing
 ##   held:   holds the button (never on the beat) -> stays on step 1, no streak, no refund
 ## Prints each step (streak, finisher, damage multiplier) and the stamina gained per run
-## (with stamina regen off, so it's only the special-step refund), and how far the predicted
+## (with stamina regen off, so it's only what hits give back), and how far the predicted
 ## contact (end of wind-up) was from the real one, in ms.
 ## Usage: godot --headless --path . -s tools/qa/combo_beat_test.gd
 var _f := 0
@@ -97,7 +97,7 @@ func _physics_process(delta: float) -> bool:
 			if hc:
 				hc.MaxHealth = 1.0e7
 				hc.heal(1.0e7)
-			_game.stats.stamina_regen = 0.0        # so only the special-step refund adds stamina
+			_game.stats.stamina_regen = 0.0        # so only hits add stamina
 			_p.stamina = 0.5
 			_stam0 = _p.stamina
 			_t = 0.0
