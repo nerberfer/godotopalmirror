@@ -353,6 +353,8 @@ func _finish() -> bool:
 			_check(_hurts.is_empty(), "nothing hit the bot")
 		"slip":
 			_check(_slip == [2, 1], "a hit with two rings stopped starts one of them again (%s)" % [_slip])
+		"human":
+			pass                                        # (it errs on purpose: read its hits)
 		"kill":
 			_check(not is_instance_valid(_e) or _e.is_dead, "it can be killed (%.0f s)" % _t)
 		_:
