@@ -871,6 +871,10 @@ static func _pile(b: RuinBuilder, at: Vector3, r: float, own := true) -> void:
 ## the room's own outline, and a brazier hung `hang` over the fight at
 ## each of `fires` (from the middle).
 static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise: float, base: float = 0.0, hang: float = 6.5, fires: Array = [Vector3.ZERO]) -> void:
+	var lofty := _lofty(s, spring, rise)
+	var plain := Vector2(spring, rise)
+	spring = lofty.x
+	rise = lofty.y
 	var bands := [[0.0, 0.0], [up + RuinBuilder.DOOR_H, 0.0], [up + spring, 0.0]]
 	if up > 0.0:
 		bands.insert(1, [up, 0.0])
@@ -896,13 +900,23 @@ static func _shell(b: RuinBuilder, s: Dictionary, up: float, spring: float, rise
 		prev_y = y
 	if b.heights:
 		b._later.append(RuinHeights.dome.bind(b, s, rings))
+		if s.has("lofty"):
+			RuinHeights.round_windows(b, s, up, up + spring)
 	for o: Vector3 in fires:
-		var y := c.y + _vault_y(s, o, up, spring, rise)
+		var y := c.y + _vault_y(s, o, up, plain.x, plain.y)
 		b.braziers.append([Vector3(c.x, y, c.z) + o, y - c.y - hang, b._group, true])
+
+
+## A vault's springing and rise in this room: higher in the new look (RuinHeights.LOFTY).
+static func _lofty(s: Dictionary, spring: float, rise: float) -> Vector2:
+	return Vector2(spring + 4.0, rise * 1.35) if s.has("lofty") else Vector2(spring, rise)
 
 
 ## How high _shell's vault is over the floor at `o` from the middle.
 static func _vault_y(s: Dictionary, o: Vector3, up: float, spring: float, rise: float) -> float:
+	var lofty := _lofty(s, spring, rise)
+	spring = lofty.x
+	rise = lofty.y
 	var flat := Vector2(o.x, o.z)
 	var far := flat.length() / maxf(_reach(s.poly, _xz(s.center), flat.normalized()), 0.1) if flat != Vector2.ZERO else 0.0
 	return up + spring + rise * sin((1.0 - minf(far, 1.0)) * PI * 0.5)
@@ -910,6 +924,7 @@ static func _vault_y(s: Dictionary, o: Vector3, up: float, spring: float, rise: 
 
 ## A column against the wall in corner k, from `base` up to the vault, with a torch at doorway height if asked.
 static func _wall_column(b: RuinBuilder, s: Dictionary, k: int, base: float, spring: float, torch: bool) -> void:
+	spring = _lofty(s, spring, 0.0).x
 	var c: Vector3 = s.center
 	var v: Vector2 = s.poly[k]
 	var inward := (c - Vector3(v.x, c.y, v.y)).normalized()

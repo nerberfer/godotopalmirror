@@ -10,7 +10,7 @@ const AIR := {
 	"sandstone": {
 		"ambient": Color(0.55, 0.5, 0.45), "ambient_energy": 0.022,
 		"haze": 0.013, "haze_colour": Color(0.78, 0.78, 0.74), "glow": Color(0.68, 0.68, 0.6), "glow_energy": 0.006,
-		"day": Color(0.8, 0.82, 0.78), "day_energy": 9.0, "shaft": 2.0, "thin": 1.0,
+		"day": Color(0.8, 0.82, 0.78), "day_energy": 7.0, "shaft": 2.0, "thin": 1.0,
 		"bounce": Color(1.0, 0.72, 0.44), "shadow": Vector3(0.035, 0.022, 0.014),
 	},
 	"grotto": {
@@ -23,8 +23,13 @@ const AIR := {
 # down through a buried city (Drayton, Dec 24 2026): floor -> [how much daylight still gets down, the share of rooms with whole roofs]
 const DEPTH := {1: Vector2(0.75, 0.15), 2: Vector2(0.6, 0.3), 3: Vector2(0.5, 0.35), 4: Vector2(0.4, 0.5)}
 const FLAME := Color(1.0, 0.6, 0.29)
+# the light in the great halls beyond the windows
+const FAR := {"sandstone": Vector3(0.6, 0.64, 0.56), "grotto": Vector3(0.26, 0.6, 0.45), "fire": Vector3(0.92, 0.27, 0.07)}
 
-# sand against the walls: only looks (nothing collides with it), so it stays low where you walk
+# sand against the walls. Where DUNES says how high (m), it is real ground you walk over; elsewhere it only looks and stays low
+# (a cave's rock leans, and you could walk up a dune in behind it and out)
+const DUNES := {"nave": 0.95, "great": 1.35, "chasm": 1.1, "rotunda": 0.85, "chamber": 0.6}
+const DUNE_REACH := 4.6
 const DRIFT_CELL := 0.3
 const DRIFT_REACH := 2.8         # metres from a wall it can run out to
 const DRIFT_MAX := 0.75          # its height at the wall, at most
@@ -40,13 +45,21 @@ static func depth(biome: String, floor_num: int) -> Vector2:
 	return DEPTH[clampi(floor_num, first, first + 1)]
 
 
-## The floor's material in a sandstone room (the Grotto's is RuinBuilder._green_mat's, with cobbles).
-static func sand() -> ShaderMaterial:
+## The floor's material: "paving" (small worn stones), "slabs" (big cracked flags) or "cobble" (the Grotto's river stones).
+static func ground(what: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/world/ruin_sand.gdshader")
+	m.shader = preload("res://shaders/world/ruin_ground.gdshader")
+	m.set_shader_parameter("paving", load("res://assets/textures/ruin/ground_%s.png" % what.capitalize()))
 	m.set_shader_parameter("sand", load("res://assets/textures/ruin/floor_Ground103.png"))
 	m.set_shader_parameter("noise", load("res://assets/textures/geode/split.png"))
-	m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Slab.png"))
+	if what == "slabs":
+		m.set_shader_parameter("deep", 0.09)
+	elif what == "cobble":
+		m.set_shader_parameter("green", true)
+		m.set_shader_parameter("moss", load("res://assets/textures/growth/moss.png"))
+		m.set_shader_parameter("buried", 0.46)
+		m.set_shader_parameter("stone_dark", Vector3(0.06, 0.072, 0.064))
+		m.set_shader_parameter("stone_pale", Vector3(0.24, 0.27, 0.235))
 	return m
 
 
@@ -77,6 +90,8 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment,
 			f.base_energy *= float(open.get(grp, 0.26)) if bowl else 1.8
 	for q in b.hearths:
 		_hearth(b, q[0], q[3], thin)
+	for w in b.windows:
+		_window_light(d, b, w, thin)
 	_foe_light(d.get_node("Player") as Node3D, air)
 	var view := d.get_viewport().get_parent() as SubViewportContainer
 	if view:
@@ -149,20 +164,45 @@ static func _foe_light(pl: Node3D, air: Dictionary) -> void:
 	l.position = Vector3(0.0, 2.6, 0.6)
 
 
+## What comes in through a great window: its bars' shadows across the floor and light hanging in front of it.
+static func _window_light(d: Node3D, b: RuinBuilder, w: Dictionary, thin: float) -> void:
+	var l := SpotLight3D.new()
+	var tone: Vector3 = FAR["fire" if w.fire else b._biome()]
+	l.light_color = Color(tone.x, tone.y, tone.z) / maxf(tone.x, maxf(tone.y, tone.z))
+	var grand := maxf(float(w.half) - 2.7, 0.0)              # (a round room has three small ones: together they lit it like a street)
+	l.light_energy = 0.3 + grand * 0.32
+	l.light_specular = 0.6
+	l.light_volumetric_fog_energy = (0.9 if grand > 0.0 else 0.6) * thin
+	l.spot_angle = 58.0
+	l.spot_range = 16.0 + float(w.tall) * 1.1
+	l.spot_attenuation = 0.8
+	l.spot_angle_attenuation = 0.8
+	l.shadow_enabled = grand > 0.0
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 48.0
+	l.distance_fade_shadow = 34.0
+	l.distance_fade_length = 10.0
+	d.add_child(l)
+	l.global_position = Vector3(w.at) - Vector3(w.out) * 0.8
+	l.look_at(l.global_position - Vector3(w.out) * 10.0 + Vector3.DOWN * 7.0, Vector3.UP)
+	b.details.get_or_add(String(w.group), []).append(l)
+
+
 ## Daylight through one hole: a shaft from outside with real shadows, and what the lit floor throws back up at the vault.
 static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary) -> void:
 	var day := SpotLight3D.new()
 	day.light_color = air.day
 	var big := clampf(float(h.size) / 14.0, 1.0, 1.7)          # (a great hall's hole is higher and has more to light)
-	day.light_energy = air.day_energy * big
+	var high := maxf((float(h.at.y) - float(h.to.y)) / 13.0, 1.0)
+	day.light_energy = air.day_energy * big * pow(high, 0.6)
 	day.light_volumetric_fog_energy = air.shaft / pow(big, air.thin)      # (or the haze hides the far side of a big room)
 	day.spot_angle = 22.0
-	day.spot_range = 32.0 * big
+	day.spot_range = 32.0 * big * high
 	day.spot_attenuation = 0.6
 	day.spot_angle_attenuation = 0.6
 	day.shadow_enabled = true
 	d.add_child(day)
-	day.global_position = Vector3(h.at) + Vector3(h.out) * 2.6 + Vector3.UP * 8.5
+	day.global_position = Vector3(h.at) + (Vector3(h.out) * 2.6 + Vector3.UP * 8.5) * high
 	day.look_at(h.to, Vector3(h.out).cross(Vector3.UP))
 	var up := SpotLight3D.new()
 	up.light_color = air.bounce
@@ -170,7 +210,7 @@ static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary)
 	up.light_specular = 0.0
 	up.light_volumetric_fog_energy = 0.0
 	up.spot_angle = 80.0
-	up.spot_range = 20.0 * big
+	up.spot_range = 20.0 * big * high
 	up.spot_attenuation = 1.1
 	up.spot_angle_attenuation = 0.5
 	d.add_child(up)
@@ -184,24 +224,19 @@ static func _daylight(d: Node3D, b: RuinBuilder, h: Dictionary, air: Dictionary)
 		b.details.get_or_add(String(h.group), []).append(l)
 
 
-## Sand running down out of a hole from the floors above, in a thin thread.
+## Sand running down out of a hole from the floors above, in a thin thread, onto a pile of its own. (Above the hole ruin_sky draws it on up.)
 static func _sand_stream(b: RuinBuilder, h: Dictionary, space: PhysicsDirectSpaceState3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([b.g.rng.seed, h.group, "stream"])
-	var across := Vector3(h.out).cross(Vector3.UP)
-	var top: Vector3 = Vector3(h.at) - Vector3(h.out) * 0.5 + across * rng.randf_range(-0.6, 0.6) * float(h.half.x)
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3.DOWN * 0.8, top + Vector3.DOWN * 40.0, 1))
-	if hit.is_empty() or hit.normal.y < 0.7:
-		return
-	var tall := top.y + 0.6 - (hit.position as Vector3).y
+	var from: Vector3 = Vector3(h.at) - Vector3(h.out) * 0.5 + Vector3(h.out).cross(Vector3.UP) * float(h.drip)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.DOWN * 0.8, from + Vector3.DOWN * 60.0, 1))
+	var lands: bool = not hit.is_empty() and hit.normal.y > 0.7
+	var ends: float = from.y - ((hit.position as Vector3).y if not hit.is_empty() else from.y - 60.0)
+	if lands:
+		ends -= _pile(b, hit.position, String(h.group), space) * 0.8
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 2:
-		var side := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * PI + k * PI * 0.5) * 0.16
-		for v in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]:
-			st.set_uv(Vector2(v[0] * 0.5 + 0.5, v[1] * tall))
-			st.set_uv2(Vector2(k, tall))
-			st.add_vertex(side * v[0] + Vector3.DOWN * tall * v[1])
+	for v in [[-1, -3.0], [1, -3.0], [1, ends], [-1, -3.0], [1, ends], [-1, ends]]:
+		st.set_uv(Vector2(v[0], v[1]))
+		st.add_vertex(Vector3(v[0] * 0.24, -v[1], 0.0))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	if _stream == null:
@@ -209,68 +244,167 @@ static func _sand_stream(b: RuinBuilder, h: Dictionary, space: PhysicsDirectSpac
 		_stream.shader = preload("res://shaders/world/sand_stream.gdshader")
 	mi.material_override = _stream
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 0.5
 	b.solid.add_child(mi)
-	mi.global_position = Vector3(top.x, top.y + 0.6, top.z)
+	mi.global_position = from
 	b.details.get_or_add(String(h.group), []).append(mi)
 
 
-## How far p is from the room's walls.
-static func _from_wall(poly: PackedVector2Array, p: Vector2) -> float:
-	var best := INF
+const PILE := Vector2(1.5, 0.62)       # a pile under falling sand: how far it spreads, how high
+
+## The sand that has fallen: a small heap over whatever lies there. Returns its height.
+static func _pile(b: RuinBuilder, at: Vector3, grp: String, space: PhysicsDirectSpaceState3D) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([b.g.rng.seed, grp, "pile"])
+	var rays := []
+	for k in 14:
+		rays.append(rng.randf_range(0.72, 1.2))
+	var rows := [[at + Vector3.UP * PILE.y]]
+	for r: float in [0.12, 0.3, 0.5, 0.72, 0.9, 1.0]:
+		var row := []
+		for k in 14:
+			var p := at + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 14) * PILE.x * r * float(rays[k])
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p + Vector3.DOWN * 1.2, 1))
+			var y: float = (hit.position as Vector3).y if not hit.is_empty() else at.y - 0.6
+			row.append(Vector3(p.x, maxf(lerpf(at.y, y, minf(r * 1.4, 1.0)) + PILE.y * pow(1.0 - r, 1.5), minf(y, at.y + PILE.y)) - (0.05 if r == 1.0 else 0.0), p.z))
+		rows.append(row)
+	var tris := PackedVector3Array()
+	var deep := PackedFloat32Array()
+	var add := func(i: int, k: int) -> void:
+		tris.append(rows[i][k % rows[i].size()])
+		deep.append(0.5 if i < 5 else (0.16 if i == 5 else 0.0))
+	for k in 14:
+		add.call(0, 0); add.call(1, k); add.call(1, k + 1)
+		for i in range(1, rows.size() - 1):
+			add.call(i, k); add.call(i + 1, k); add.call(i + 1, k + 1)
+			add.call(i, k); add.call(i + 1, k + 1); add.call(i, k + 1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var s: Dictionary = b.g.spaces[int(grp.substr(1))]
+	for i in tris.size():
+		st.set_color(Color(deep[i], deep[i], deep[i]))
+		st.set_uv(Vector2(tris[i].x - s.center.x, tris[i].z - s.center.z))
+		st.add_vertex(tris[i])
+	st.index()
+	st.generate_normals()
+	_heap(b, st.commit(), grp, tris, b._flow_mat(s.floor_tex) if String(s.kind) == "dune_bowl" else b._mat("floor", "", grp))      # (the bowl's own sliding sand)
+	return PILE.y
+
+
+## Sand you can walk on: what shows, and `walk`, the triangles you stand on.
+static func _heap(b: RuinBuilder, mesh: Mesh, grp: String, walk: PackedVector3Array, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.set_instance_shader_parameter("heap", 1.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.solid.add_child(mi)
+	b.details.get_or_add(grp, []).append(mi)
+	if walk.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(walk)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	var body := StaticBody3D.new()
+	body.collision_mask = 0
+	body.add_child(cs)
+	b.solid.add_child(body)
+
+
+## The nearest point of the room's walls to p.
+static func _on_wall(poly: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := Vector2.INF
 	var a := poly[poly.size() - 1]
 	for e in poly:
-		best = minf(best, p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, a, e)))
+		var q := Geometry2D.get_closest_point_to_segment(p, a, e)
+		if p.distance_squared_to(q) < p.distance_squared_to(best):
+			best = q
 		a = e
-	return sqrt(best)
+	return best
 
 
-## The room's own floor at p, or NAN where something else lies there (a stair, a block, a drop, water).
+## How far p is from them.
+static func _from_wall(poly: PackedVector2Array, p: Vector2) -> float:
+	return p.distance_to(_on_wall(poly, p))
+
+
+## The room's own floor at p: NAN over a drop or water, INF where something stands on it (a stair, a block).
 static func _ground(space: PhysicsDirectSpaceState3D, p: Vector2, y: float) -> float:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 1.2, p.y), Vector3(p.x, y - 0.4, p.y), 1)
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 1.6, p.y), Vector3(p.x, y - 0.4, p.y), 1)
+	q.hit_from_inside = true
 	var hit := space.intersect_ray(q)
-	return hit.position.y if not hit.is_empty() and hit.normal.y > 0.9 and absf(hit.position.y - y) < 0.12 else NAN
+	if hit.is_empty() or hit.position.y < y - 0.12:
+		return NAN
+	return hit.position.y if hit.normal.y > 0.9 and hit.position.y < y + 0.12 else INF
 
 
-## Sand blown up against the walls and round the piers.
+## Sand blown up against the walls, round the piers and the feet of the stairs.
 static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDirectSpaceState3D) -> void:
 	var poly: PackedVector2Array = s.poly
 	var y: float = s.center.y
+	var tall: float = DUNES.get(String(s.kind), 0.0)
+	var reach := DUNE_REACH if tall > 0.0 else DRIFT_REACH
+	var most := tall if tall > 0.0 else DRIFT_MAX
 	var ns := FastNoiseLite.new()
 	ns.seed = b.g.rng.seed % 1000
-	ns.frequency = 0.11
+	ns.frequency = 0.09
 	var lo := poly[0]
 	var hi := poly[0]
 	for q in poly:
 		lo = lo.min(q)
 		hi = hi.max(q)
-	var doors := []
+	var clear := []                                  # [where, the sand is gone within, back to its height by]
 	for dr in s.doors:
-		doors.append(Vector2(dr.pos.x, dr.pos.z))
-	var posts := []
+		clear.append([Vector2(dr.pos.x, dr.pos.z), 1.9, 5.2 if tall > 0.0 else 3.6, 0.0])
+	if b.chest_spots.has(grp):
+		clear.append([Vector2(b.chest_spots[grp].x, b.chest_spots[grp].z), 1.4, 3.4, 0.0])
+	var along := Vector2.RIGHT.rotated(float(s.get("angle", 0.0)))
+	var gap: float = float(s.gap) * 0.5 + 0.4 if String(s.kind) == "chasm" else -1.0      # (none on its bridge, or in the air along its walls)
+	var mid_c := Vector2(s.center.x, s.center.z)
+	var posts := []                                  # [where, radius, how far out, how high]
 	for fb in b.fog_blockers:
-		if Rect2(lo, hi - lo).has_point(fb[0]):
-			posts.append(fb)
+		if Rect2(lo, hi - lo).has_point(fb[0]) and absf((Vector2(fb[0]) - mid_c).dot(along)) > gap:
+			posts.append([fb[0], float(fb[1]), 2.0 if tall > 0.0 else 1.2, most * 0.62])
+	for k in range(0, b.post_fires.size() - 1, 2):   # (a stair's two end posts: heaps outside them, the way up left clear)
+		if b.post_fires[k][1] == grp and tall > 0.0:
+			var ends := [Vector2(b.post_fires[k][0].x, b.post_fires[k][0].z), Vector2(b.post_fires[k + 1][0].x, b.post_fires[k + 1][0].z)]
+			var mid: Vector2 = (ends[0] + ends[1]) * 0.5
+			clear.append([mid, 1.8, 3.4, 0.0])
+			for e: Vector2 in ends:
+				posts.append([e + (e - mid).normalized() * 1.5, 0.4, 3.0, most * 0.95])
+	var fires := []                                  # (they stand in it, not under it)
+	for f in b.floor_fires:
+		if f[3] == grp:
+			fires.append(Vector2(f[0].x, f[0].z))
 	var nx := int((hi.x - lo.x) / DRIFT_CELL) + 2
 	var nz := int((hi.y - lo.y) / DRIFT_CELL) + 2
 	var hs := PackedFloat32Array()                   # each corner's height over the floor; -1 nothing here
 	hs.resize(nx * nz)
 	hs.fill(-1.0)
+	var outer := {}                                  # corners behind the walls -> where the wall is
 	for i in nx:
 		for j in nz:
 			var p := lo + Vector2(i, j) * DRIFT_CELL
 			var e := _from_wall(poly, p)
-			if e > DRIFT_REACH and posts.is_empty():
+			if e > reach and posts.is_empty() or absf((p - mid_c).dot(along)) < gap:
 				continue
 			var inside := Geometry2D.is_point_in_polygon(p, poly)
-			if not inside and e > DRIFT_CELL * 1.5:
-				continue
-			var n := ns.get_noise_2d(p.x, p.y) * 0.5 + 0.5
-			var h := pow(clampf(1.0 - (e if inside else 0.0) / (1.1 + (DRIFT_REACH - 1.1) * n), 0.0, 1.0), 1.7) * (0.15 + (DRIFT_MAX - 0.15) * n)
-			for fb in posts:
-				var r: float = p.distance_to(fb[0]) - float(fb[1])
-				h = maxf(h, pow(clampf(1.0 - r / 1.2, 0.0, 1.0), 1.5) * (0.1 + 0.4 * n))
-			for q: Vector2 in doors:
-				h *= smoothstep(1.7, 3.6, p.distance_to(q))
+			if not inside:
+				if e > DRIFT_CELL * 1.5:
+					continue
+				outer[i * nz + j] = _on_wall(poly, p)
+			var n := clampf(ns.get_noise_2d(p.x, p.y) * 0.75 + 0.5, 0.0, 1.0)
+			var h := pow(clampf(1.0 - (e if inside else 0.0) / (1.1 + (reach - 1.1) * n), 0.0, 1.0), 1.6) * (0.15 + (most - 0.15) * n * (n if tall > 0.0 else 1.0))
+			for q in posts:
+				var r: float = p.distance_to(q[0]) - float(q[1])
+				h = maxf(h, pow(clampf(1.0 - r / float(q[2]), 0.0, 1.0), 1.5) * (0.1 + float(q[3]) * n))
+			for q: Vector2 in fires:
+				h = minf(h, 0.3 + maxf(p.distance_to(q) - 0.5, 0.0) * 0.5)
+			for q in clear:
+				h *= smoothstep(float(q[1]), float(q[2]), p.distance_to(q[0]))
 			if h > 0.0 and (not inside or not is_nan(_ground(space, p, y))):
 				hs[i * nz + j] = h
 	var at := PackedVector3Array()
@@ -285,7 +419,10 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 			var h := maxf(hs[k], 0.0)
 			var gx := maxf(hs[maxi(i - 1, 0) * nz + j], 0.0) - maxf(hs[mini(i + 1, nx - 1) * nz + j], 0.0)
 			var gz := maxf(hs[i * nz + maxi(j - 1, 0)], 0.0) - maxf(hs[i * nz + mini(j + 1, nz - 1)], 0.0)
-			at.append(Vector3(lo.x + i * DRIFT_CELL, y + h - (0.03 if hs[k] <= 0.0 else -0.005), lo.y + j * DRIFT_CELL))   # (its edge slips under the floor)
+			var p := lo + Vector2(i, j) * DRIFT_CELL
+			if outer.has(k):                          # (up to the wall and no further: you could stand on what stuck out behind it)
+				p = outer[k]
+			at.append(Vector3(p.x, y + h - (0.03 if hs[k] <= 0.0 else -0.005), p.y))   # (its edge slips under the floor)
 			norm.append(Vector3(gx, 2.0 * DRIFT_CELL, gz).normalized())
 			deep.append(Color(h, h, h))
 		return ids[k]
@@ -308,13 +445,12 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = b._mat("floor", s.floor_tex, grp)
-	mi.set_instance_shader_parameter("heap", 1.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	b.solid.add_child(mi)
-	b.details.get_or_add(grp, []).append(mi)
+	var walk := PackedVector3Array()                 # what you stand on: the same, but for the skirt hidden under the floor
+	for k in range(0, idx.size() if tall > 0.0 else 0, 3):
+		if maxf(at[idx[k]].y, maxf(at[idx[k + 1]].y, at[idx[k + 2]].y)) > y + 0.02:
+			for m in 3:
+				walk.append(at[idx[k + m]])
+	_heap(b, mesh, grp, walk, b._mat("floor", "", grp))
 
 
 static var _tuft: ArrayMesh = null
@@ -344,7 +480,7 @@ static func _grass(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDir
 		if patch + near * 0.7 < 0.22:
 			continue
 		var gy := _ground(space, p, y)
-		if is_nan(gy):
+		if not is_finite(gy):
 			continue
 		xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.65, 0.95 + 0.95 * near)), Vector3(p.x, gy, p.y)))
 	if xs.is_empty():
