@@ -471,6 +471,10 @@ func _fell(p: Player) -> void:
 		s.mend()
 	p._safe_pos = RuinHub.at(RuinHub.BEGIN, 0.0, Player.FEET)
 	p.void_out(0.0)
+	p.stamina = p._stamina_max()                 # full bars for the next try (Drayton, Dec 24 2026)
+	p.guard = float(Game.stats.guard_max)
+	p.hook_charges = int(Game.stats.hook_charges)
+	p.spell_charges = int(Game.stats.spell_charges)
 	var way := RuinHub.way(RuinHub.BEGIN)
 	(p.get_node("Head") as Node3D).rotation.y = atan2(-way.x, -way.z)
 
