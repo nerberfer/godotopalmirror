@@ -2,20 +2,21 @@ class_name Hub
 extends Node3D
 ## Between runs (Drayton, Dec 24 2026): the round hall a save starts in and every run leads back to. RuinHub builds its stone;
 ## this puts in what you use:
-##   the opal mirror         begins a run as the class you hold
-##   three weapon stands     take up a class: its weapon is in your hands at once, to try on the training dummy
+##   the opal mirror         in the middle: begins a run as the class you hold
+##   three class stands      take up a class: its kit is in your hands at once
+##   the training dummy      with a rack of every weapon to try on it (HubRack)
 ##   the cracked mirror      the sandbox
 ##   the book                past runs
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
 ##                           a symbol on its front for each class that has (HubSeals)
 ##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
-## The wall between the opal mirror and the cracked one is left free for run modifiers.
+## The wall behind the opal mirror is left free for run modifiers.
 
 const PORTAL := preload("res://scenes/world/exit_portal.tscn")
 const DUMMY := preload("res://scenes/enemies/sand_sentry.tscn")
 const WareModel := preload("res://scripts/World/ware_model.gd")
 const ClassCard := preload("res://scripts/UI/class_card.gd")
-const ARRIVE := Vector3(3.0, 1.15, 8.4)      # (to one side, so the training dummy doesn't hide the mirror)
+const ARRIVE := RuinHub.ARRIVE
 const MODELS := "res://assets/models/enemies/"
 ## [boss, its model, the pose it stands in, how tall its figure is], in the order you meet them.
 const FIGURES := [
@@ -38,6 +39,7 @@ var mirror: Node3D
 var sandbox_mirror: Node3D
 var book: HubStation
 var dummy: Enemy
+var rack: HubRack
 var time := -1.0                 # seconds on the course, below 0 while you aren't
 var _last_s := 0.0
 var _stones: Array[CrumbleBlock] = []
@@ -58,6 +60,7 @@ func _ready() -> void:
 	hud.add_child(_card)
 	_mirrors()
 	_stands()
+	_rack()
 	_figures()
 	_book()
 	_lines()
@@ -85,7 +88,7 @@ func _mirrors() -> void:
 	sandbox_mirror.rotation.y = RuinHub.inward(at)
 	sandbox_mirror.stand_awake()
 	sandbox_mirror.entered.connect(Game.start_sandbox)
-	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 12.0)
+	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 9.0)
 	_lamp(self, RuinHub.cracked() * 0.88 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
 	_lamp(self, RuinHub.round_at(RuinHub.DOOR, RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course
 	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
@@ -114,7 +117,8 @@ func _stands() -> void:
 	var i := 0
 	for id: String in ItemDB.CLASSES:
 		var c: Dictionary = ItemDB.CLASSES[id]
-		var st := _station(RuinHub.stand(i), String(c.name), "Take up the %s" % c.name, RuinHub.STAND_H + 1.75, 1.25, 0.9)
+		var st := _station(RuinHub.stand(i), String(c.name), "Take up the %s" % c.name, RuinHub.STAND_H + 1.75, 0.78, 0.9)      # (never in reach of two)
+		st.rotation.y = RuinHub.greeting(st.position)
 		st.used.connect(take.bind(id))
 		st.near.connect(func(on: bool): _card.show_class(id if on else ""))
 		stands[id] = st
@@ -147,6 +151,7 @@ func take(id: String) -> void:
 	FX.burst(self, stands[id].global_position + Vector3.UP * (RuinHub.STAND_H + 0.8), GOLD, 22, 2.6)
 	old.scale = Vector3.ONE * 0.01
 	_show_class()
+	rack.show_taken()
 
 
 ## The class you hold has left its stand; the others wait on theirs.
@@ -431,11 +436,18 @@ func _book_model() -> Node3D:
 func wake_dummy() -> void:
 	dummy = DUMMY.instantiate()
 	entities.add_child(dummy)
-	dummy.global_position = Vector3(0, 0.05, 0)
-	dummy.walk_speed = 1.5                             # a Sentry is rooted: let it be knocked about and slide back
-	dummy.knockback_resist = 0.0
+	dummy.global_position = RuinHub.DUMMY              # (a Sentry is rooted: no blow or hook moves it)
 	dummy.make_dummy()
-	_lamp(self, Vector3(1.0, 4.4, 4.2), WARM, 2.0, 8.0)
+	_lamp(self, RuinHub.DUMMY + Vector3(-0.8, 4.4, 3.0), WARM, 2.0, 8.0)
+
+
+func _rack() -> void:
+	rack = HubRack.new()
+	rack.wood = builder._mat("wood", "wood")
+	add_child(rack)
+	rack.position = RuinHub.RACK
+	rack.rotation.y = RuinHub.inward(RuinHub.RACK)
+	_lamp(rack, Vector3(0, 2.5, 1.7), WARM, 1.2, 4.5)
 
 
 ## The lines the clock runs between, a cold one and a gold one, and the name by the way in.

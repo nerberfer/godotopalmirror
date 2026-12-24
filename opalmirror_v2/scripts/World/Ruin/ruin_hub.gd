@@ -57,8 +57,12 @@ const SLAB := {"s": 100.0, "y": 5.02, "long": 7.7, "wide": 4.0, "pitch": 25.0}  
 const PIER := Vector3(-5.3, 2.2, 4.7)
 const HUNG := [Vector3(-7.2, 3.4, -1.4), Vector3(-2.6, 4.3, -6.6), Vector3(4.6, 5.0, -5.4)]
 
-## Where the hall's things stand, all facing its middle (Hub sets them there).
-const MIRROR := Vector3(0, 0.4, -12.6)
+## Where the hall's things stand: the opal mirror in the middle under the light, the class stands on one side of it, the
+## dummy and its weapon rack on the other, the rest round the walls facing in (Hub sets them there).
+const ARRIVE := Vector3(0, 1.15, 8.4)
+const MIRROR := Vector3(0, 0.4, 0)
+const DUMMY := Vector3(5.4, 0.05, -2.8)      # (clear of the cracked mirror as you arrive)
+const RACK := Vector3(9.0, 0, 2.41)      # against a column of the arcade
 const TROPHY_H := 0.95
 const STAND_H := 0.85
 
@@ -68,8 +72,13 @@ static func round_at(deg: float, r: float) -> Vector3:
 	return Vector3(cos(deg_to_rad(deg)) * r, 0, -sin(deg_to_rad(deg)) * r)
 
 
-static func stand(i: int) -> Vector3:                    # the three weapon stands, beside the mirror
-	return round_at(108.5 + i * 9.5, 12.7)
+static func stand(i: int) -> Vector3:                    # the three class stands, beside the mirror
+	return [Vector3(-3.7, 0, -1.2), Vector3(-5.3, 0, -1.0), Vector3(-6.85, 0, -0.5)][i]
+
+
+## Turned to face where you arrive.
+static func greeting(p: Vector3) -> float:
+	return atan2(ARRIVE.x - p.x, ARRIVE.z - p.z)
 
 
 static func trophy(i: int) -> Vector3:                   # the nine bosses, in the order you meet them
@@ -173,7 +182,7 @@ static func _hall(b: RuinBuilder, s: Dictionary) -> void:
 	_drum(b, Vector3(MIRROR.x, 0.2, MIRROR.z), 1.9, 0.2)
 	_drum(b, cracked(), 1.6, 0.15)
 	for i in 3:
-		plinth(b, stand(i), inward(stand(i)), Vector2(1.1, 0.9), STAND_H)
+		plinth(b, stand(i), greeting(stand(i)), Vector2(1.1, 0.9), STAND_H)
 	for i in 9:
 		plinth(b, trophy(i), inward(trophy(i)), Vector2(1.25, 1.0), TROPHY_H)
 	plinth(b, book(), inward(book()), Vector2(0.7, 0.6), 1.05)

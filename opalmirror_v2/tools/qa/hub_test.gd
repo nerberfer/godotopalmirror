@@ -2,6 +2,7 @@ extends SceneTree
 ## The hub: the round hall and its movement course (scripts/World/hub.gd).
 ##   hall:     you arrive on its floor with the dummy, three stands, nine figures; it counts as no run and no floor
 ##   classes:  Interact at a stand puts that class's kit in your hands, and the save remembers it
+##   rack:     every weapon can be taken from it, only for the hall; the dummy never moves
 ##   book:     opens the past runs over a paused game, and closing them resumes it
 ##   course:   a bot runs it from the right-hand door all the way round with a class's bare kit: the clock runs from line to
 ##             line, the best is kept per class; a fall costs only time, back to the last safe isle
@@ -102,7 +103,7 @@ func _run() -> void:
 	_g.go_hub()
 	await _find()
 	_check("you arrive in the hall", _g.hub and _hub != null and _p.is_on_floor() and absf(_p.global_position.y - FEET) < 0.2 and not _g.run_live, str(_p.global_position))
-	_check("the dummy stands in the middle", _hub.dummy.global_position.length() < 0.3, str(_hub.dummy.global_position))
+	_check("the mirror stands in the middle, the dummy to one side", RuinHub.MIRROR.length() < 0.5 and _hub.dummy.global_position.distance_to(RuinHub.DUMMY) < 0.2 and not _hub.mirror._inside, str(_hub.dummy.global_position))
 	_check("with the dummy, the stands and the figures", _hub.dummy.dummy and _hub.stands.size() == 3 and _hub.figures.size() == 9)
 
 	_check("a new save's pedestals are empty", _hub.figures.values().all(func(s): return s.find_children("*", "MeshInstance3D", true, false).is_empty() and s.tag.text == ""))
@@ -127,6 +128,26 @@ func _run() -> void:
 	_check("and puts the class in your hands", _g.player_class == "grappler" and _g.equipped.hook != null and _g.equipped.face == null and _g.hub
 			and SaveSlots.read(1).get("class") == "grappler" and _p.viewmodel._off != null)
 	_check("full health for it", is_equal_approx(_p.health_component.health, float(_g.stats.max_health)), "%s / %s" % [_p.health_component.health, _g.stats.max_health])
+
+	# the rack: look at a weapon and take it; nothing it does moves the dummy
+	var rack = _hub.rack
+	for head: String in ["maul", "spear", "sickle"]:
+		var arm: Node3D = rack._arms[head]
+		await _stand(rack.to_global(Vector3(arm.position.x, 0, 1.9)), arm.global_position)
+		await _interact()
+		_check("the rack hands you the %s" % head, _g.equipped.head.type == head and not arm.visible and rack._arms.values().filter(func(w): return not w.visible).size() == 1)
+	var stood: Vector3 = _hub.dummy.global_position
+	_hub.dummy.health_component.damage(Attack.new(20.0, _p, 13.0))
+	_hub.dummy.launch(6.0)
+	_hub.dummy.yank(_p, 0.6)
+	var moved := 0.0
+	for i in 40:
+		await physics_frame
+		moved = maxf(moved, _hub.dummy.global_position.distance_to(stood))
+	_check("no blow, launch or hook moves the dummy", moved < 0.05, "%.2f m" % moved)
+	_hub.take("guardian")
+	_check("another class brings its own weapon", _g.equipped.head.type == "pick" and not rack._arms["pick"].visible and rack._arms["sickle"].visible)
+	_hub.take("grappler")
 
 	await _stand(_hub.book.global_position + _hub.book.global_transform.basis.z * 1.4, _hub.book.global_position)
 	await _interact()
@@ -242,7 +263,7 @@ func _course(cls: String) -> void:
 		if w.y < -4.5 and w.x < 20.0:
 			_look(RuinHub.at(0.5, -3.0))
 		elif lap:
-			_look(RuinHub.at(9.0, 0.0))
+			_look(RuinHub.at(9.0, 0.0) if w.y < 4.0 else RuinHub.at(w.x, 0.0))      # (landed wide: off the wall first, a pier there holds it)
 		else:
 			for m: Array in WAY:
 				if m[0] > w.x + (0.5 if w.x < 145.0 else 0.0):
