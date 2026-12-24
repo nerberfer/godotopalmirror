@@ -12,7 +12,6 @@ const FEET := 6.5                # where the gallery's arches spring
 const HIGH := 9.2                # its ceiling, and the foot of the dome
 const BACK := 19.4               # the gallery's own wall (corners)
 const DOME := 4.6
-const EYE := 2.2                 # the round hole at the top of it
 const WALL := 13.3               # how far out what you use stands
 ## You arrive looking at that wall, the way back in its middle; a fight starts from the other side.
 const ARRIVE := Vector3(0, 1.15, -1.5)
@@ -91,9 +90,9 @@ static func _gallery(b: RuinBuilder, s: Dictionary) -> void:
 			for i in 9:
 				var at: Vector3 = up.call(rim[k].lerp(rim[j], (i + 0.5) / 9.0), y + b._wear.randf_range(-0.02, 0.02))
 				RuinBlocks.block(b._s("block"), Transform3D(Basis(along, Vector3.UP, along.cross(Vector3.UP)), at - out * 0.06), Vector3(rim[k].distance_to(rim[j]) / 9.0 - 0.02, 0.32, 0.5))
-		for t in 8:                                    # the dome, open at the top
+		for t in 8:                                    # the dome, closed at the crown (Drayton, Dec 24 2026: no hole)
 			var on := func(v: Vector2, i: int) -> Vector3:
-				var p := v.normalized() * lerpf(R, EYE, i / 8.0)
+				var p := v.normalized() * lerpf(R, 0.0, i / 8.0)
 				return up.call(p, dome_y(p.length()))
 			RuinBuilder.quad_out(b._s("ceil"), on.call(rim[k], t), on.call(rim[j], t), on.call(rim[j], t + 1), on.call(rim[k], t + 1), out * 6.0 + Vector3.UP * 60.0)
 
