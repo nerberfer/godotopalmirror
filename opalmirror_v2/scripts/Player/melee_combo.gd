@@ -42,7 +42,7 @@ class_name MeleeCombo
 ##    step would be a finisher) and ripples out on a timed step. A chime (rising with the
 ##    streak) marks a timed step, and its damage numbers are amber with the multiplier. Timed steps in a row build a streak (+12% / +20% / +30%), and the
 ##    last step of a combo on the beat is a finisher (+25% more, heavy stagger, longer
-##    hit-stop). Timed hits hand back stamina: PLAIN_STAMINA, or SPECIAL_STAMINA off a real dodge.
+##    hit-stop). Timed special steps (dash/slide/air/down) that connect hand back stamina.
 ##
 ## Forgiving wall stops:
 ##  1. When a step starts, a shape whose path is blocked by a close wall is swapped for its
@@ -111,7 +111,6 @@ const STREAK_STEP := 0.15        # ...and this much more for each one after (see
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
-const PLAIN_STAMINA := 1.0 / 3.0 # stamina a timed plain hit gives back: three hits earn a dash, so you refill by fighting, not by hopping
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed dash/slide/air/down strike off a real dodge (or a grapple) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
@@ -2186,9 +2185,6 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				enemy.stagger(FINISHER_STAGGER)
 				enemy.finished.emit()
 		player.add_shake(0.3)
-	if _perfect and _ctx == "" and not _sloppy and not _refunded:
-		_refunded = true
-		player.skill_fx.give_stamina(PLAIN_STAMINA)
 	if _perfect and _ctx != "" and not _refunded:
 		_refunded = true                             # a timed movement strike that dodged something gives stamina back
 		player.stamina = minf(player.stamina + (SPECIAL_STAMINA if _earned() else 0.0) + _aff("c_momentum"), player._stamina_max())

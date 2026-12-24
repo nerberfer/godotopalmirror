@@ -12,7 +12,6 @@ var _known := false
 var _hits: Array = []            # [time, step, count, milestones]
 var _pressed := false
 var _missed_at := -1
-var _stam := 0.0
 
 
 func _physics_process(dt: float) -> bool:
@@ -55,11 +54,6 @@ func _physics_process(dt: float) -> bool:
 	var known: bool = _m.phase in ["active", "follow"] and _m._contact_known
 	if known and not _known:
 		_hits.append([_t, _m.step_i, _m.live_count(), _m._milestones])
-		if _hits.size() == 1:                        # from here only timed hits fill it
-			root.get_node("Game").stats.stamina_regen = 0.0
-			_p.stamina = 0.0
-		elif _hits.size() == 4:
-			_stam = _p.stamina
 	_known = known
 	if _m.phase == "" and _missed_at < 0:
 		_m.press()
@@ -82,7 +76,6 @@ func _physics_process(dt: float) -> bool:
 		_check("the swings start over after the finisher", n == 3 and steps.slice(0, 9) == [0, 1, 2, 0, 1, 2, 0, 1, 2], str(steps))
 		_check("the combo keeps growing through it", _hits[8][2] == 9 and _hits[8][3] == 1, "count %d milestones %d" % [_hits[8][2], _hits[8][3]])
 		_check("at one pace", gaps.max() - gaps.min() < 0.2, str(gaps))
-		_check("three timed plain hits earn a dash", absf(_stam - 1.0) < 0.01, "%.2f stamina" % _stam)
 		_check("a late click after a finisher ends it", _missed_at == 8 and _hits.size() == 10 and _hits[9][2] == 1 and _hits[9][3] == 0, str(_hits.back()))
 		quit(1 if _bad else 0)
 	return false
