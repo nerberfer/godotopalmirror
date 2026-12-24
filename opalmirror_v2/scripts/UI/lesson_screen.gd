@@ -1,6 +1,6 @@
 extends "res://scripts/UI/practice_page.gd"
-## The practice arena's lessons (Challenge), with the medals this save has earned: what each is for, step by step with a small moving
-## picture of what the crosshair shows (reticle_icon.gd), and what earns the medals. Drayton, Dec 24 2026: it "will effectively
+## The practice arena's lessons (Challenge), and which of them this save has finished: what each is for, step by step with a small moving
+## picture of what the crosshair shows (reticle_icon.gd) and the goal. Drayton, Dec 24 2026: it "will effectively
 ## be a player combat tutorial". No class_name on purpose: the HUD preloads it.
 
 const Icon := preload("res://scripts/UI/reticle_icon.gd")
@@ -19,7 +19,7 @@ var _icons: Array[Control] = []
 var _steps: Array[Label] = []
 var _nums: Array[Label] = []
 var _goal: Label
-var _gold: Label
+var _far: Label                  # how far you are with all of them
 
 
 func _ready() -> void:
@@ -49,15 +49,15 @@ func _ready() -> void:
 		_steps[i].vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var low := TOP + STEP * 3.0 + 1.0
 	_goal = words("", Vector2(X, low), Game.FONT_BODY)
-	_gold = words("", Vector2(X, low + 14.0), Game.FONT_BODY, Art.C_GOLD)
-	kit_rows(Vector2(X, low + 34.0))
+	_far = words("", Vector2(X, 0), Game.FONT_SMALL, MenuArt.C_DIM)
+	kit_rows(Vector2(X, low + 24.0))
 	start_btn = MenuArt.text_button("Start", Game.FONT_TITLE, MenuArt.C_GOLD)
 	root.add_child(start_btn)
-	start_btn.position = Vector2(SIZE.x - 48, low + 40.0)
+	start_btn.position = Vector2(SIZE.x - 48, low + 30.0)
 	start_btn.pressed.connect(func(): Game.practice_challenge(lesson, cls, head))
 
 
-## A lesson: its medal (hollow until earned), then its name; one of a class says which.
+## A lesson: a gem (hollow until finished), then its name; one of a class says which.
 func _row(c: Dictionary, at: Vector2) -> void:
 	var b := MenuArt.flat_button(Vector2(COL, ROW))
 	b.focus_mode = Control.FOCUS_NONE
@@ -70,8 +70,8 @@ func _row(c: Dictionary, at: Vector2) -> void:
 	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	seal.position = Vector2(8, 7)
 	seal.draw.connect(func():
-		var got := Challenge.medal_of(c.id)
-		Art.gem(seal, Vector2.ZERO, 5, [MenuArt.C_DIM.darkened(0.3), Art.TIER.silver, Art.TIER.gold][got], got > 0))
+		var got := Challenge.finished(c.id)
+		Art.gem(seal, Vector2.ZERO, 5, Art.TIER.gold if got else MenuArt.C_DIM.darkened(0.3), got))
 	b.add_child(seal)
 	var l := MenuArt.label(c.name, Game.FONT_BODY)
 	l.position = Vector2(20, -2)
@@ -89,7 +89,7 @@ func _row(c: Dictionary, at: Vector2) -> void:
 	lessons[c.id] = b
 
 
-## With `id` picked, else the one you last took, else the first without a medal.
+## With `id` picked, else the one you last took, else the first unfinished one.
 func open(id: String = "") -> void:
 	visible = true
 	take_yours()
@@ -109,7 +109,6 @@ func take(id: String) -> void:
 
 func show_all() -> void:
 	var c := Challenge.of(lesson)
-	var got := Challenge.medal_of(lesson)
 	for id: String in lessons:
 		var on := id == lesson
 		(lessons[id].get_meta("bar") as Control).visible = on
@@ -126,9 +125,8 @@ func show_all() -> void:
 			_icons[i].kind = c.steps[i][0]
 			_steps[i].text = Challenge.say(c.steps[i][1])
 	_goal.text = "Goal: " + String(c.goal)
-	_goal.modulate.a = 0.6 if got > 0 else 1.0
-	_gold.text = "Gold: " + String(c.gold)
-	_gold.modulate.a = 0.6 if got > 1 else 1.0
+	var left := Challenge.left()
+	_far.text = "%d of %d finished. Enemies will fight you after the last" % [Challenge.all() - left, Challenge.all()] if left > 0 else ""
 	cls_btn.text = ItemDB.CLASSES[cls].name
 	head_btn.text = ItemDB.HEADS[head].name
 	for b: Button in cls_btn.get_parent().get_children():

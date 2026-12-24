@@ -1203,11 +1203,11 @@ func practice_challenge(id: String, cls: String = "", head: String = "") -> void
 	get_meta("practice_last").challenge = id
 
 
-## The best medal this save has earned for it.
-func challenge_done(id: String, medal: int) -> void:
+## A lesson this save has finished, for good. (Saves from Dec 24 2026 may hold 2 for the gold medals of that day.)
+func challenge_done(id: String) -> void:
 	var all: Dictionary = progress.get_or_add("challenges", {})
-	if medal > int(all.get(id, 0)):
-		all[id] = medal
+	if not all.has(id):
+		all[id] = 1
 		_save_progress()
 
 

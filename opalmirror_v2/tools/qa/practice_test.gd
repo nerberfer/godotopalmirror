@@ -74,6 +74,20 @@ func _run() -> void:
 	var hud = get_first_node_in_group("HUD")
 	_check("the arena, nobody in it", _place() != null and _place().time < 0.0 and not _g.hub and get_nodes_in_group("Enemy").is_empty())
 	_place().board.used.emit()
+	var early = hud._practice_screen
+	early.pick("burrower")
+	_check("before the lessons only the dummy is there to hit", early.locked() and early.fight_btn.text == "Lessons")
+	early.pick("dummy")
+	_check("which always is", not early.locked() and early.fight_btn.text == "Fight" and not early.fight_btn.disabled)
+	early.pick("burrower")
+	early.fight_btn.pressed.emit()
+	_check("the button leads to them", hud._lesson_screen.visible and not early.visible and paused)
+	hud._lesson_screen.close()
+	_g.progress.challenges = {}
+	for c: Dictionary in load("res://scripts/World/challenge.gd").LIST:
+		if c.get("cls", "guardian") == "guardian":
+			_g.progress.challenges[c.id] = 1
+	_place().board.used.emit()
 	var s = hud._practice_screen
 	_check("the enemies' station opens the menu", s.visible and paused and s.foe == "burrower" and s.tiles.size() == 19)
 	s.pick("scarab")

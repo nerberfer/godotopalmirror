@@ -1,7 +1,6 @@
 extends SceneTree
 ## The practice challenges (scripts/World/challenge.gd), each taken by a bot that swings on the beat and moves on it.
-##   goal and gold:  every one can be passed and won in gold, and the save keeps the best medal
-##   plain pass:     a miss, a hit taken or too long loses gold, not the medal
+##   goal:   every one can be finished, and the save keeps it; with the last one you need, the enemies open
 ##   the coach: names the input each lesson wants, lit up while it counts; against the Sentry, the way out of each attack
 ##   after:          the menu opens on the next one; trying again is the same one; ordinary fights still work
 ## The dodge and block ones are told of their counters rather than fought (counter_test covers those); the crowd and the exam
@@ -46,7 +45,7 @@ func _hit(over: Dictionary) -> Dictionary:
 
 ## Plays challenge `id` for at most `most` s of game time. `moves`: what it does on a finisher (one after the other), or on every
 ## beat (`each`). Returns the challenge.
-func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, miss_at := -1):
+func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0):
 	_g.practice_challenge(id, "", OS.get_environment("CHALLENGE_WEAPON"))
 	await _ticks(12)
 	var ch = _place().challenge
@@ -60,7 +59,6 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, mi
 	var click := -1
 	var last := -1
 	var k := 0
-	var swings := 0
 	_lit = {}
 	for t in int(most * 60.0):
 		await physics_frame
@@ -85,9 +83,6 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0, mi
 		var now: int = m._string_serial * 1000 + m._encores * 20 + m.step_i
 		if m.phase in ["active", "follow", "hold"] and m._contact_known and m.beat_in() <= off and now != last:
 			last = now
-			swings += 1
-			if swings == miss_at:
-				m.missed.emit()
 			var end: bool = m._is_last()
 			if id == "cast":
 				load("res://scripts/Player/spells.gd").cast(p, "arcane", 1.0)
@@ -140,8 +135,8 @@ func _run() -> void:
 			["circle", ["dash", "jump", "slide"], true], ["hook", ["grapple"], true], ["cast", [], false]]
 	for c: Array in bot if part == "" else bot.slice(0, 4) if part == "1" else bot.slice(4) if part == "2" else []:
 		var ch = await _play(c[0], c[1], c[2])
-		_check("%s: gold" % c[0], is_instance_valid(ch) and ch.done and ch.medal == 2 and _g.progress.challenges.get(c[0]) == 2,
-				"%d of %d in %.0f s, %s" % [ch.count, ch.def.n, ch.time, _g.equipped.head.type])
+		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1,
+				"%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
 		var want: Array = {"beat": ["ring meets"], "finish": ["ring meets"], "encore": ["Pink ring", "ring runs out"], "moves": ["dash", "jump", "slide", "ring runs out"],
 				"circle": ["Pink ring"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
 		_check("%s: the coach says when" % c[0], want.all(_said), str(_lit.keys()))
@@ -151,7 +146,7 @@ func _run() -> void:
 			_check("then the menu, on the next one", hud._lesson_screen.visible and hud._lesson_screen.lesson == "finish" and paused)
 			paused = false
 	if part in ["", "3"]:
-		await _rest(part == "")
+		await _rest()
 	_g.go_hub()
 	await _ticks(12)
 	_g.close_slot()
@@ -163,10 +158,11 @@ func _run() -> void:
 	quit(1 if _fail else 0)
 
 
-func _rest(all: bool) -> void:
+func _rest() -> void:
 	_g.progress.get_or_add("challenges", {}).erase("beat")
-	var ch = await _play("beat", [], false, 0.0, 60.0, 3)
-	_check("a miss loses gold, not the medal", ch.lost and ch.medal == 1 and ch.done and _g.progress.challenges.beat == 1)
+	var ch
+	_g.practice_challenge("beat")
+	await _ticks(12)
 	_g.restart_run()
 	await _ticks(12)
 	_check("trying again is the same one", _place().challenge != null and _place().challenge.def.id == "beat" and _place().challenge.count == 0)
@@ -193,8 +189,15 @@ func _rest(all: bool) -> void:
 			if id == "dodge" and i == 0:
 				p.health_component.damage(Attack.new(20.0, null, 0.0))
 				await _ticks(1)
-		_check("%s: %s" % [id, "a hit loses gold, and is healed" if id == "dodge" else "gold unhurt"], ch.done and ch.medal == (1 if id == "dodge" else 2)
-				and p.health_component.health == p.health_component.MaxHealth and _place().foes[0].health_component.health > 1.0e5, "medal %d" % ch.medal)
+		_check("%s: finished, and hits heal" % id, ch.done and p.health_component.health == p.health_component.MaxHealth and _place().foes[0].health_component.health > 1.0e5)
+	var C: Script = load("res://scripts/World/challenge.gd")
+	_g.progress.challenges = {"block": 1, "exam": 0, "crowd": 0}
+	for c: Dictionary in C.LIST:
+		if not c.has("cls") and not c.id in ["crowd", "exam"]:
+			_g.progress.challenges[c.id] = 1
+	_g.progress.challenges.erase("crowd")
+	_g.progress.challenges.erase("exam")
+	_check("two left, another class's own not among them", C.left() == 2 and C.all() == 10 and C.next("block") == "crowd")
 	for id: String in ["crowd", "exam"]:
 		_g.practice_challenge(id)
 		await _ticks(12)
@@ -208,8 +211,11 @@ func _rest(all: bool) -> void:
 			await _ticks(3)
 			if ch.done:
 				break
-		_check("%s: four there, felled, gold" % id, four.size() == 4 and ch.done and ch.medal == 2, "count %d" % ch.count)
-	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == (12 if all else 5) and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
+		_check("%s: four there, felled" % id, four.size() == 4 and ch.done and ch.opened == (id == "exam"), "count %d" % ch.count)
+	await _ticks(200)
+	_check("the last one opens the enemies", get_first_node_in_group("HUD")._practice_screen.visible and not get_first_node_in_group("HUD")._practice_screen.fight_btn.text == "Lessons")
+	paused = false
+	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 10 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
 	_g.practice_fight("dummy")
 	await _ticks(12)
 	_check("an ordinary fight has none", _place().challenge == null and _place().foes.size() == 1)

@@ -234,9 +234,13 @@ func _stand(all: Array) -> void:
 			e.killed.connect(func(_e = null): challenge.fell())
 
 
-## To the menu, with the next one picked, unless you are in one already.
+## To the lessons, with the next one picked, or to the enemies once they are open to you; not over another menu.
 func _challenge_over() -> void:
-	if is_inside_tree() and not hud._menu_open:
+	if not is_inside_tree() or hud._menu_open:
+		return
+	if challenge.opened:
+		hud.show_practice()
+	else:
 		hud.show_lessons(Challenge.next(challenge.def.id))
 
 

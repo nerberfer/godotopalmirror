@@ -11,6 +11,7 @@ const BOSSES := 126.0            # where the bosses' side starts
 const BAND := 61.0               # from one environment to the next
 const VIEW := Rect2(264, 22, 188, 106)
 const GROUND := {"sandstone": Color(0.34, 0.24, 0.14), "grotto": Color(0.13, 0.27, 0.19), "amethyst": Color(0.27, 0.16, 0.38)}
+const C_WAIT := Color(0.5, 0.48, 0.52)      # until the lessons are finished
 const C_SHAPE := Color(0.07, 0.05, 0.08)
 
 var foe := ""
@@ -66,8 +67,17 @@ func _ready() -> void:
 	root.add_child(fight_btn)
 	fight_btn.position = Vector2(VIEW.end.x - 48, at.y + LINE * 4.0 - 4.0)
 	fight_btn.pressed.connect(func():
-		if Practice.known(foe):
+		if locked():
+			close()
+			get_tree().call_group("HUD", "show_lessons")
+		elif Practice.known(foe):
 			Game.practice_fight(foe, many, typical, cls, head))
+
+
+## The lessons come first (Drayton, Dec 24 2026: "finishing the combat lessons should be a prerequisite to being able to fight
+## enemies in the practice arena"). The dummy is always there to hit.
+func locked() -> bool:
+	return foe != Practice.DUMMY and Challenge.left() > 0
 
 
 func _step(text: String, by: int) -> Button:
@@ -168,7 +178,7 @@ func open() -> void:
 		if (first == "" or last.has("challenge")) and Practice.known(id):
 			first = id
 			break
-	pick(first if first != "" else Practice.DUMMY)
+	pick(first if first != "" and Challenge.left() == 0 else Practice.DUMMY)
 	Game.pad.select_control.call_deferred(tiles[foe])
 
 
@@ -188,7 +198,7 @@ func show_all() -> void:
 	head_btn.text = ItemDB.HEADS[head].name
 	for id: String in tiles:
 		(tiles[id].get_meta("back") as Control).queue_redraw()
-		(tiles[id].get_meta("pic") as Control).modulate = Color.WHITE if Practice.known(id) else C_SHAPE
+		(tiles[id].get_meta("pic") as Control).modulate = C_SHAPE if not Practice.known(id) else C_WAIT if id != Practice.DUMMY and Challenge.left() > 0 else Color.WHITE
 	var says := _over if _over != "" else foe
 	_name.text = Practice.name_of(says) if Practice.known(says) else "Unknown"
 	_where.text = ("Boss of floor %d" if says.ends_with("_boss") else "From floor %d") % Practice.floor_of(says)
@@ -205,8 +215,15 @@ func show_all() -> void:
 	_count.text = "1" if lone else str(many)
 	gear.text = "Typical" if typical else "Starting"
 	_note.text = "Gear and enemy of floor %d" % (Practice.floor_of(foe) if typical else 1)
-	fight_btn.modulate.a = 1.0 if known else 0.25
-	fight_btn.disabled = not known
+	var wait := locked()
+	if wait:
+		_note.text = "Finish the lessons first: %d of %d" % [Challenge.all() - Challenge.left(), Challenge.all()]
+	_note.add_theme_color_override("font_color", MenuArt.C_MARK if wait else MenuArt.C_DIM)
+	fight_btn.text = "Lessons" if wait else "Fight"
+	fight_btn.reset_size()
+	fight_btn.position.x = VIEW.end.x - fight_btn.size.x
+	fight_btn.modulate.a = 1.0 if known or wait else 0.25
+	fight_btn.disabled = not known and not wait
 
 
 func _stand(id: String) -> void:

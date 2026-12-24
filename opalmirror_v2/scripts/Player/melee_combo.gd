@@ -60,7 +60,6 @@ signal dodged(kind: String)
 ## For the practice challenges (Challenge). A strike hit something: timed, move ("dash", "jump", "slide", "grapple"... or ""), finisher,
 ## grade, counter ("" or what earned it), encores, circle (this one opened a Full Circle), combo (which one it belongs to).
 signal landed(hit: Dictionary)
-signal missed                    # a click off the beat, or a combo's strike that hit nothing
 signal cast(combo: int)          # a spell, and the combo it was woven into (0 = none)
 
 const SHAPES := WeaponMovesets.SHAPES
@@ -214,7 +213,6 @@ func _whiff() -> void:
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
-		missed.emit()
 var _step_grade := 1
 var _finisher := false           # this step is a finisher (last of the chain, on the beat)
 var _cued := false               # (unused: the approach ring replaced the flash)
@@ -432,7 +430,6 @@ func press() -> void:
 			if not _missed:
 				player.get_tree().call_group("HUD", "beat_miss", -beat_in())   # how early (-) or late (+)
 				Sfx.play("combo_miss")
-				missed.emit()
 			_missed = true
 			if beat_in() <= CLICK_EARLY + NEAR_MISS:
 				_buffered = true
