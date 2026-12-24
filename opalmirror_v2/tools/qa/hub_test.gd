@@ -4,7 +4,7 @@ extends SceneTree
 ##   classes:  Interact at a stand puts that class's kit in your hands, and the save remembers it
 ##   book:     opens the past runs over a paused game, and closing them resumes it
 ##   course:   a bot runs it from the right-hand door to the left one with a class's bare kit: the clock runs from line to
-##             line, the best is kept per class; a fall costs nothing but time
+##             line, the best is kept per class; a fall costs only time, back to the last safe isle
 ##   round:    the up-and-over jumps in the hall (pier, three hanging platforms)
 ##   ways out: the mirror begins a run as your class, leaving it and winning lead back, the cracked mirror is the sandbox
 ## Usage: godot --headless --path . -s tools/qa/hub_test.gd      HUB_CLASS=arcanist: the course with another class
@@ -13,8 +13,11 @@ const SaveSlots := preload("res://scripts/Important/save_slots.gd")
 var DIR := "user://saves_hub_test_%d" % OS.get_process_id()
 const FEET := 1.15
 ## The course: at `s`, do this.
-const MOVES := [[7.6, "jump"], [16.3, "jump"], [24.9, "jump"], [31.0, "slide"], [40.9, "jump"], [50.2, "jump"],
-	[56.7, "dashjump"], [69.6, "dashjump"], [82.6, "slide"], [89.3, "jump"]]
+const MOVES := [[7.6, "jump"], [15.2, "jump"], [21.8, "jump"], [28.2, "jump"], [36.3, "slide"], [43.3, "jump"], [51.6, "wait"],
+	[68.8, "dashjump"], [82.3, "jump"], [91.0, "kick"], [99.4, "slide"], [106.8, "jump"]]
+## ... and the way there, s and off.
+const WAY := [[14.6, 1.8], [21.2, -1.8], [27.6, 1.7], [35.0, 0.0], [44.0, 0.0], [50.9, 0.0], [54.0, 0.0], [57.0, 0.0], [60.0, 0.0], [63.0, 0.0], [67.5, 0.0],
+	[81.3, 0.0], [89.0, 0.3], [92.6, 1.3], [98.6, -1.2], [101.0, 0.0], [104.0, 0.0], [107.0, 0.0], [112.0, 0.0], [117.0, 0.0], [121.0, 0.0]]
 var _g
 var _p
 var _hub
@@ -97,6 +100,7 @@ func _run() -> void:
 	_g.go_hub()
 	await _find()
 	_check("you arrive in the hall", _g.hub and _hub != null and _p.is_on_floor() and absf(_p.global_position.y - FEET) < 0.2 and not _g.run_live, str(_p.global_position))
+	_check("the dummy stands in the middle", _hub.dummy.global_position.length() < 0.3, str(_hub.dummy.global_position))
 	_check("with the dummy, the stands and the figures", _hub.dummy.dummy and _hub.stands.size() == 3 and _hub.figures.size() == 9)
 
 	var st = _hub.stands["grappler"]
@@ -150,15 +154,20 @@ func _run() -> void:
 
 
 func _course(cls: String) -> void:
-	# a fall first: back on the last isle, unhurt
-	await _stand(RuinHub.at(14.5, 1.0, 0.6), RuinHub.at(20.0))
-	await _ticks(30)
+	# a fall first: back on the last safe isle, unhurt
+	var safe: Vector3 = RuinHub.SAFE[1]
+	await _stand(RuinHub.at(safe.x, safe.y, safe.z), RuinHub.at(40.0))
+	await _ticks(10)
 	var hp: float = _p.health_component.health
-	_p.global_position = RuinHub.at(19.0, 0.0, -3.0)
+	_p.global_position = RuinHub.at(50.5, 0.0, 1.5 + FEET)
+	await _ticks(40)
+	_p.global_position = RuinHub.at(47.0, 0.0, -3.0)
 	await _ticks(140)
-	_check("a fall puts you back unhurt", _p.global_position.distance_to(RuinHub.at(14.5, 1.0, 0.6 + FEET)) < 1.5 and _p.health_component.health == hp, str(_p.global_position))
+	_check("a fall puts you back on the last safe isle, unhurt", _p.global_position.distance_to(RuinHub.at(safe.x, safe.y, safe.z + FEET)) < 1.5 and _p.health_component.health == hp, str(_p.global_position))
+	_check("the low stone can't be walked under", not _p.test_move(Transform3D(Basis(), RuinHub.at(36.6, 0.0, 1.6 + FEET)), Vector3.ZERO)
+			and _p.test_move(Transform3D(Basis(), RuinHub.at(37.0, 0.0, 1.6 + FEET)), RuinHub.at(41.0) - RuinHub.at(37.0)))
 
-	await _stand(Vector3(20.0, 0, 0), Vector3(30, 0, 0))
+	await _stand(RuinHub.round_at(RuinHub.DOORS[0], 13.0), RuinHub.round_at(RuinHub.DOORS[0], 20.0))
 	_p.stamina = _p._stamina_max()
 	_check("no clock in the hall", _hub.time < 0.0)
 	Input.action_press("forward")
@@ -169,63 +178,83 @@ func _course(cls: String) -> void:
 	var kept := 0.0
 	var falls := 0
 	var was := 0.0
+	var kicked := 0
 	var debug := OS.has_environment("HUB_DEBUG")
-	for i in 60 * 45:
+	for i in 60 * 60:
 		await physics_frame
 		var w: Vector2 = RuinHub.where(_p.global_position)
 		var feet: float = _p.global_position.y - FEET
-		if debug and i % 15 == 0:
-			print("  s %.1f off %.1f feet %.2f v %.1f vy %.1f floor %s %s" % [w.x, w.y, feet, Vector2(_p.velocity.x, _p.velocity.z).length(), _p.velocity.y, _p.is_on_floor(), act])
+		if debug and i % 10 == 0:
+			print("  s %.1f off %.1f feet %.2f v %.1f vy %.1f floor %s st %.1f %s" % [w.x, w.y, feet, Vector2(_p.velocity.x, _p.velocity.z).length(), _p.velocity.y, _p.is_on_floor(), _p.stamina, act], " yaw %.2f back %s fwd %s" % [_p.get_node("Head").rotation.y, Input.is_action_pressed("back"), Input.is_action_pressed("forward")])
+		if act != "wait" and w.x > 70.0 and w.x < 96.0:       # (carrying a dash: pull back)
+			var fast: bool = Vector2(_p.velocity.x, _p.velocity.z).length() > 7.5 and w.x > 79.5 and not _p.is_on_floor()
+			(Input.action_press if fast else Input.action_release).call("back")
+			(Input.action_release if fast else Input.action_press).call("forward")
 		if _hub.time >= 0.0:
 			started = true
 			kept = _hub.time
-		if w.x < was - 1.0 and w.y > -6.0:          # (put back: take the last move again)
+		if w.x < was - 1.0 and w.y > -6.0:          # (put back: take the last moves again)
 			falls += 1
 			while next > 0 and float(MOVES[next - 1][0]) > w.x:
 				next -= 1
-			print("  fell short after s %.1f (%s)" % [was, act])
+			act = ""
+			Input.action_press("forward")
+			print("  fell after s %.1f" % was)
 		was = w.x
 		# where to: into the gallery, round it, and out at the far door
 		if w.y < -4.5 and w.x < 20.0:
 			_look(RuinHub.at(0.5, -3.0))
-		elif w.x < RuinHub.END - 4.0:
-			var ahead := w.x + 3.5
-			var off := 0.0
-			for isle: Array in RuinHub.ISLES:
-				if ahead > float(isle[0]) - 3.0 and ahead < float(isle[1]):
-					off = isle[2]
+		elif w.x < RuinHub.END - 5.0:
+			for m: Array in WAY:
+				if m[0] > w.x + 0.5:
+					_look(RuinHub.at(m[0], m[1]))
 					break
-			_look(RuinHub.at(ahead, off))
 		else:
-			_look(Vector3(-20, 0, 0) if absf(_p.global_position.z) < 1.0 else RuinHub.at(RuinHub.END, -1.0))
+			var line := RuinHub.round_at(RuinHub.DOORS[1], 1.0)
+			_look(RuinHub.round_at(RuinHub.DOORS[1], 8.0) if (_p.global_position - line * _p.global_position.dot(line)).slide(Vector3.UP).length() < 0.8 else RuinHub.at(RuinHub.END, -1.5))
 		if act == "" and next < MOVES.size() and w.y > -6.5 and w.x >= float(MOVES[next][0]) and _p.is_on_floor():
 			act = MOVES[next][1]
 			act_t = 0
 			next += 1
 			match act:
-				"jump": _tap("jump", 16)
+				"jump", "kick": _tap("jump", 16)
 				"dashjump": _tap("sprint", 2)
 				"slide": _tap("slide", 45)
+			kicked = 0
+		elif act == "wait":                          # for the first swinging stone to be well out to one side as you pass
+			var first = _hub.swings[0]
+			var due: float = (float(RuinHub.SWING[0]) - w.x) / 6.2 + (0.06 if _p.velocity.length() < 1.0 else 0.0)
+			if absf(first.off(due)) > 3.2:
+				Input.action_press("forward")
+				act = ""
+			elif w.x > 52.2:
+				Input.action_release("forward")
 		elif act != "":
 			act_t += 1
 			if act == "dashjump" and act_t == 4:
 				_tap("jump", 16)
+			if act == "kick" and kicked == 0 and act_t > 16:
+				kicked = 1 if w.y > 1.25 and w.x > 93.0 else 0
+				if kicked == 1:
+					_tap("jump", 12)
+			if act == "kick" and kicked == 0:
+				_look(RuinHub.at(w.x + 4.0, 3.0))
 			if act_t > 12 and (_p.is_on_floor() or act == "slide"):
 				act = ""
-		if w.y < -9.0 and w.x > 100.0:
+		if w.y < -17.0 and w.x > 100.0:
 			break
-		if falls > 6:
+		if falls > 4:
 			break
 	_let_go()
 	var out: Vector3 = _p.global_position
-	_check("the bot runs the course into the hall by the other door", out.x < -20.0 and falls == 0, "at %s, %d falls" % [out.snapped(Vector3.ONE * 0.1), falls])
+	_check("the bot runs the course into the hall by the other door", RuinHub.where(out).y < -16.5 and RuinHub.where(out).x > 100.0 and falls == 0, "at %s, %d falls" % [out.snapped(Vector3.ONE * 0.1), falls])
 	_check("the clock ran and the best is kept for the class", started and _hub.time < 0.0 and _g.course_best() > 5.0
-			and is_equal_approx(float(SaveSlots.read(1).course.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
+			and is_equal_approx(float(SaveSlots.read(1).course_2.get(cls, 0.0)), _g.course_best()), "%s, %.1f s last seen" % [_hub.clock(_g.course_best()), kept])
 	_check("a slower time doesn't replace it", not _g.course_done(_g.course_best() + 1.0) and _g.course_done(_g.course_best() - 0.5))
 
 
 func _hall_round() -> void:
-	var stops: Array = [Vector3(RuinHub.PIER.x, 0, RuinHub.PIER.z) + Vector3(3.2, 0, 1.5), RuinHub.PIER]
+	var stops: Array = [Vector3(RuinHub.PIER.x, 0, RuinHub.PIER.z) + Vector3(2.6, 0, 1.2), RuinHub.PIER]
 	stops.append_array(RuinHub.HUNG)
 	var got := 0
 	for i in stops.size() - 1:

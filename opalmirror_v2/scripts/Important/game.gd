@@ -1061,12 +1061,13 @@ func pick_class(cls: String) -> void:
 		_save_progress()
 
 
+## (course_2: the course was rebuilt harder on Dec 23 2026, so times on the first one, under "course", no longer count.)
 ## A finished movement course: true if it is this class's best yet.
 func course_done(secs: float) -> bool:
 	var was := course_best()
 	if was > 0.0 and secs >= was:
 		return false
-	var all: Dictionary = progress.get_or_add("course", {})
+	var all: Dictionary = progress.get_or_add("course_2", {})
 	all[player_class] = snappedf(secs, 0.01)
 	_save_progress()
 	return true
@@ -1074,7 +1075,7 @@ func course_done(secs: float) -> bool:
 
 ## This class's best time on the course, 0 without one.
 func course_best() -> float:
-	return float(progress.get("course", {}).get(player_class, 0.0))
+	return float(progress.get("course_2", {}).get(player_class, 0.0))
 
 
 func start_run() -> void:

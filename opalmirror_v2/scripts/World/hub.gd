@@ -14,20 +14,21 @@ const PORTAL := preload("res://scenes/world/exit_portal.tscn")
 const DUMMY := preload("res://scenes/enemies/sand_sentry.tscn")
 const WareModel := preload("res://scripts/World/ware_model.gd")
 const ClassCard := preload("res://scripts/UI/class_card.gd")
-const ARRIVE := Vector3(5.0, 1.15, 14.5)      # (to one side, so the training dummy doesn't hide the mirror)
+const ARRIVE := Vector3(3.0, 1.15, 8.4)      # (to one side, so the training dummy doesn't hide the mirror)
 const MODELS := "res://assets/models/enemies/"
 ## [boss, its model, the pose it stands in, how tall its figure is], in the order you meet them.
 const FIGURES := [
 	["scarab_boss", "scarab_boss", "stand", 0.8], ["sentry_boss", "sentry_boss", "idle", 1.2], ["burrower_boss", "elder_burrower", "idle", 1.15],
 	["toad_boss", "toad_boss", "idle", 1.0], ["hydra_boss", "hydra_boss", "idle", 1.25], ["puffer_boss", "puffer_boss", "float", 1.15],
 	["geodeback_boss", "geodeback", "idle", 1.0], ["opalbuster_boss", "opalbuster", "stance", 1.15], ["wisp_boss", "wisp_boss", "float", 1.25]]
-const FIGURE_WIDE := 1.55
+const FIGURE_WIDE := 1.45
 const WARM := Color(1.0, 0.72, 0.42)
 const ICE := Color(0.55, 0.85, 1.0)
 const GOLD := Color(1.0, 0.82, 0.4)
 
 var hud
 var entities: Node3D
+var builder: RuinBuilder
 var stands := {}                 # class -> its HubStation
 var figures := {}                # boss -> its HubStation
 var mirror: Node3D
@@ -36,6 +37,9 @@ var book: HubStation
 var dummy: Enemy
 var time := -1.0                 # seconds on the course, below 0 while you aren't
 var _last_s := 0.0
+var _safe := 0                   # the last of RuinHub.SAFE you stood on
+var _stones: Array[CrumbleBlock] = []
+var swings: Array[HubSwing] = []
 var _card: ClassCard
 var _wares := {}                 # class -> what floats over its stand
 var _course_tag: ReadableLabel
@@ -50,8 +54,11 @@ func _ready() -> void:
 	_stands()
 	_figures()
 	_book()
-	_dummy()
 	_lines()
+	_hazards()
+	var decor := HubDecor.new()
+	decor.builder = builder
+	add_child(decor)
 
 
 # ---------------------------------------------------------------- the ways out
@@ -74,8 +81,8 @@ func _mirrors() -> void:
 	sandbox_mirror.entered.connect(Game.start_sandbox)
 	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 12.0)
 	_lamp(self, RuinHub.cracked() * 0.88 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
-	_lamp(self, Vector3(RuinHub.R + 3.0, 2.6, 0), ICE, 1.8, 7.0)              # in at one side, out at the other
-	_lamp(self, Vector3(-RuinHub.R - 3.0, 2.6, 0), GOLD, 1.8, 7.0)
+	_lamp(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # in at one side, out at the other
+	_lamp(self, RuinHub.round_at(RuinHub.DOORS[1], RuinHub.R + 2.5) + Vector3.UP * 2.6, GOLD, 1.8, 7.0)
 	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
 		_name(m[0], Vector3(0, 3.55, 0), m[1], m[2])
 
@@ -102,7 +109,7 @@ func _stands() -> void:
 	var i := 0
 	for id: String in ItemDB.CLASSES:
 		var c: Dictionary = ItemDB.CLASSES[id]
-		var st := _station(RuinHub.stand(i), String(c.name), "Take up the %s" % c.name, RuinHub.STAND_H + 1.75, 1.7, 0.9)
+		var st := _station(RuinHub.stand(i), String(c.name), "Take up the %s" % c.name, RuinHub.STAND_H + 1.75, 1.25, 0.9)
 		st.used.connect(take.bind(id))
 		st.near.connect(func(on: bool): _card.show_class(id if on else ""))
 		stands[id] = st
@@ -174,6 +181,8 @@ func _figures() -> void:
 			_lamp(st, Vector3(0, RuinHub.TROPHY_H + 1.5, 1.1), WARM, 1.3, 3.2)
 		st.add_child(_figure(f, not won.is_empty()))
 		figures[f[0]] = st
+	for deg: float in [150.0, 165.0, 185.0]:
+		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 
 
 func _boss_name(boss: String) -> String:
@@ -316,7 +325,9 @@ func _book_model() -> Node3D:
 
 # ---------------------------------------------------------------- practice
 
-func _dummy() -> void:
+## Only once the floor has stood a moment (Drayton, Dec 23 2026: it "spawns on top of you"): the scene puts the player at
+## the middle, moves them to where they arrive, and a body made there in the same frame rode along on their head.
+func wake_dummy() -> void:
 	dummy = DUMMY.instantiate()
 	entities.add_child(dummy)
 	dummy.global_position = Vector3(0, 0.05, 0)
@@ -339,10 +350,83 @@ func _lines() -> void:
 		mi.material_override = m
 		add_child(mi)
 		mi.position = RuinHub.at(l[0], 0.0, 0.02)
-		mi.rotation.y = float(l[0]) / RuinHub.MID
+		mi.rotation.y = RuinHub.turn(l[0])
 		_lamp(self, RuinHub.at(l[0], 0.0, 2.2), l[1], 2.4, 12.0)
-	_course_tag = _name(self, Vector3(RuinHub.R - 1.2, 4.6, 0), "", ICE)
+	_course_tag = _name(self, RuinHub.round_at(RuinHub.DOORS[0], RuinHub.R - 1.0) + Vector3.UP * 4.55, "", ICE)
 	_say_best()
+
+
+## The stones that drop away and the ones that swing, and a blue strip on every place a fall puts you back to.
+func _hazards() -> void:
+	for c: Array in RuinHub.CRUMBLE:
+		var body := StaticBody3D.new()
+		var xf := Transform3D(RuinHub._square(c[0]), RuinHub.at(c[0], c[1], float(c[4]) - 0.22))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for half: float in [-1.0, 1.0]:                # (cracked across)
+			RuinBlocks.block(st, Transform3D(Basis(Vector3.UP, half * 0.02), Vector3(0, half * 0.012, half * float(c[3]) * 0.25)), Vector3(float(c[2]) - 0.05, 0.44, float(c[3]) * 0.5 - 0.03))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = builder._mat("block", builder.g.spaces[1].wall_tex)
+		body.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(c[2], 0.44, c[3])
+		cs.shape = box
+		body.add_child(cs)
+		add_child(body)
+		body.global_transform = xf
+		var glow := MeshInstance3D.new()               # red light in the cracks: the vault's sign for a stone that won't hold
+		var gm := BoxMesh.new()
+		gm.size = Vector3(float(c[2]) - 0.12, 0.3, float(c[3]) - 0.12)
+		glow.mesh = gm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.32, 0.18)
+		glow.material_override = m
+		add_child(glow)
+		glow.global_transform = xf.translated(Vector3.DOWN * 0.09)
+		var stone := CrumbleBlock.new()
+		stone.body = body
+		stone.band = glow
+		stone.top = c[4]
+		stone.half = minf(c[2], c[3]) * 0.5
+		add_child(stone)
+		_stones.append(stone)
+	for i in RuinHub.SWING.size():
+		var sw := HubSwing.new()
+		sw.setup(RuinHub.SWING[i], builder)
+		add_child(sw)
+		swings.append(sw)
+	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(-1).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
+		_lamp(self, RuinHub.at((i[0] + i[1]) * 0.5, i[2], float(i[4]) + 2.6), WARM, 1.7, 7.5)
+	for i in range(1, RuinHub.SAFE.size() - 1):
+		var p: Vector3 = RuinHub.SAFE[i]
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(3.2, 0.03, 0.1)
+		mi.mesh = box
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = ICE
+		mi.material_override = m
+		add_child(mi)
+		mi.position = RuinHub.at(p.x, p.y, p.z + 0.02)
+		mi.rotation.y = RuinHub.turn(p.x)
+		_lamp(self, RuinHub.at(p.x, p.y, p.z + 1.8), ICE, 1.5, 7.0)
+
+
+## Keep the player's way back on the last safe isle, whatever they stood on since.
+func _keep_safe(p: Player, w: Vector2) -> void:
+	for i in RuinHub.SAFE.size():
+		var at: Vector3 = RuinHub.SAFE[i]
+		if p.is_on_floor() and absf(w.x - at.x) < 1.9 and absf(p.global_position.y - Player.FEET - at.z) < 0.4:
+			_safe = i
+	if p.global_position.y < -8.0:                     # (falling: they are whole again when you are back)
+		for s in _stones:
+			s.mend()
+	var at: Vector3 = RuinHub.SAFE[_safe]
+	p._safe_pos = RuinHub.at(at.x, at.y, at.z + 1.15)
 
 
 func _say_best() -> void:
@@ -355,11 +439,15 @@ static func clock(s: float) -> String:
 
 
 func _physics_process(delta: float) -> void:
-	var p := get_tree().get_first_node_in_group("Player") as Node3D
+	var p := get_tree().get_first_node_in_group("Player") as Player
 	if p == null:
 		return
 	var w := RuinHub.where(p.global_position)
 	var on: bool = absf(w.y) < (RuinHub.OUT - RuinHub.IN) * 0.5 + 1.0
+	if on:
+		_keep_safe(p, w)
+	else:
+		_safe = 0 if w.x < RuinHub.END * 0.5 else RuinHub.SAFE.size() - 1
 	if time >= 0.0:
 		time += delta
 	if on and w.x >= RuinHub.START_LINE and _last_s < RuinHub.START_LINE and _last_s > -20.0:
