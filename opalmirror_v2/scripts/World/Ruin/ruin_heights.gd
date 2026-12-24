@@ -258,7 +258,8 @@ static func _rect(o: Vector3, du: Vector3, dt: Vector3) -> Array:
 static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: PackedVector2Array, holes: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for h in holes:
+	for k in holes.size():
+		var h: Array = holes[k]
 		var t0 := 0.0
 		for j in sec.size() - 1:
 			var lt := sec[j].distance_to(sec[j + 1])
@@ -271,7 +272,7 @@ static func sky(b: RuinBuilder, c: Vector3, ax: Vector3, ac: Vector3, sec: Packe
 					if n.dot(p - Vector2(0, sec[0].y)) < 0.0:
 						n = -n
 					var on := p - n * 0.03
-					p += n * (SHELL + 0.7)
+					p += n * (SHELL + 0.7 + k * 0.06)     # (each hole's skin its own depth: where the big hole's and a window's overlapped they flickered)
 					for sd: float in [-1.0, 1.0]:
 						lid.append(c + ax * (float(h[0]) + sd * (float(h[2]) * 1.3)) + ac * on.x + Vector3.UP * on.y)
 						q.append(c + ax * (float(h[0]) + sd * (float(h[2]) + 2.0)) + ac * p.x + Vector3.UP * p.y)
@@ -712,6 +713,7 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 	var holes := [[hu, ht if hs < 0.0 else round_m - ht, half.x, half.y]]
 	if wall > 1.0:                                        # and windows broken in the gallery's back wall, where they look out
 		var n := int(L / 4.2)
+		var skins := {-1.0: [[hu, half.x]] if hs < 0.0 else [], 1.0: [[hu, half.x]] if hs > 0.0 else []}      # [u, half along] of each skin (sky) on a side
 		for k in n:
 			var u := (k + 0.5 - n * 0.5) * 4.2
 			for side: float in [-1.0, 1.0]:
@@ -719,6 +721,11 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 					continue
 				if _over_door(s, c, ax, ac * side, u, RuinGraph.DOOR_W * 0.5 + 2.95):
 					continue                                  # (its daylight hung in the doorway below: floor 1 seed 330054495)
+				# none whose skin would overlap another's: each draws the floors above round its own middle, and
+				# where two overlapped a line split the view through the window (Drayton, Dec 24 2026)
+				if skins[side].any(func(o: Array) -> bool: return absf(u - float(o[0])) < float(o[1]) + 0.95 + 4.0):
+					continue
+				skins[side].append([u, 0.95])
 				holes.append([u, 1.35 if side < 0.0 else round_m - 1.35, 0.95, 1.25])
 	var open := not b.sealed()
 	if not open:

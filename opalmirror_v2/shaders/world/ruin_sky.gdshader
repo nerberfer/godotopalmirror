@@ -18,6 +18,12 @@ const float STOREY = 8.0;
 
 float hash(float n) { return fract(sin(n * 91.7) * 4375.5); }
 
+// the stone's mip for a hit t away, met at cosine `facing`: one texel per pixel, or far and glancing stone shimmered as you moved
+float lod(float t, float facing) {
+	float texel = 4.0 / float(textureSize(stone, 0).x);
+	return clamp(log2(t * 0.0026 / max(facing, 0.08) / texel), 0.0, 6.0);
+}
+
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	hole = vec3(UV.x, UV2.x, UV.y);
@@ -43,10 +49,10 @@ vec3 above(vec3 ro, vec3 rd) {
 	if (t == tt.y && rd.y > 0.0) {
 		c = haze * 1.6;                                     // (the light, far up)
 	} else if (t == tt.y) {
-		c = textureLod(stone, p.xz / 4.0, 1.0).rgb * 0.12;
+		c = textureLod(stone, p.xz / 4.0, lod(t, abs(rd.y))).rgb * 0.12;
 	} else {
 		float u = t == tt.x ? p.z : p.x;
-		c = textureLod(stone, vec2(u, -p.y) / 4.0, clamp(t * 0.06, 0.0, 3.0)).rgb * tone * lit * 1.1;
+		c = textureLod(stone, vec2(u, -p.y) / 4.0, lod(t, t == tt.x ? abs(rd.x) : abs(rd.z))).rgb * tone * lit * 1.1;
 		float bay = floor(u / 4.3);
 		float k = floor(p.y / STOREY);
 		vec2 q = vec2((fract(u / 4.3) - 0.5) * 4.3, p.y - k * STOREY - 1.0);
@@ -66,7 +72,7 @@ vec3 above(vec3 ro, vec3 rd) {
 			float s = (k * STOREY - 0.3 - ro.y) / rd.y;
 			if (s > 0.0 && s < t && ledge((ro + rd * s).xz, k)) {
 				t = s;
-				c = tone * day * 0.05 * k * textureLod(stone, (ro + rd * s).xz / 4.0, 1.0).r * 2.0;
+				c = tone * day * 0.05 * k * textureLod(stone, (ro + rd * s).xz / 4.0, lod(s, abs(rd.y))).r * 2.0;
 				break;
 			}
 			s = (k * STOREY + 0.35 - ro.y) / rd.y;
