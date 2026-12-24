@@ -8,10 +8,12 @@ class_name WispBoss
 ##            the upright one (Enemy.hit_with). A stopped ring hangs dark round it, but it can still be thrown.
 ##   HIDE     each ring still turning keeps a quarter of your damage out (SHARE). Three turning: 25 % gets through.
 ##   CRASH    all three stopped and it falls to the floor, Exposed (AbWispCrash).
-##   SLIP     being hit or dropping your combo sets ONE ring turning again, not all of them.
+##   SLIP     being hit or dropping your combo sets ONE ring turning again, not all of them. The same in every stage.
+##   TELLS    as you dash, jump or slide near it, the ring that move would stop flares up, here and in the row under its health; a blow
+##            that stops none is seen to be caught by the rings still turning. (No words: Drayton.)
 ##
-## Stages (one more after each crash): 0 a stopped ring stays stopped; 1 it starts again HOLD s after the last one you stopped;
-## 2 all three in one loop of your combo, or they start again (Full Circle: what it teaches).
+## Stages (one more after each crash): its chains get longer and quicker, nothing else. (Until Dec 24 2026 each stage had a ring rule of its
+## own; Drayton: "mechanics feel a bit unclear".)
 ## A child node of the enemy, named "Boss". Its attacks are never picked by weight: this hands them out (`next`).
 
 enum { LOW, HIGH, GATE }
@@ -25,8 +27,9 @@ const GAP := [[1.1, 1.15, 0.85],  # from a jump to: another, a slide, a dash
 		[0.85, 0.9, 0.85],        # from a slide
 		[0.85, 0.85, 0.95]]       # from a dash
 const SHARE := 0.25               # of your damage each ring keeps out
-const HOLD := 7.0                 # s (stage 1)
-const FLICKER := 2.0              # s before it starts again that a stopped ring flickers
+const CALL := 5.5                 # m: nearer than this your moves call up their rings
+const FLARE := 2.2                # how bright the called ring is
+const PING := 0.22                # s the rings flash as they catch a blow
 const REST := 0.3                 # s it hovers before a chain
 const BLIND_WAIT := 2.5           # s out of its sight before it comes anyway
 const SPIN := [2.4, -2.0, 1.7]    # rad/s they turn
@@ -44,8 +47,9 @@ var away := [null, null, null]    # its RingShot while it is off the body
 var stops: Array[int] = []        # every ring stopped, in order (tests)
 var slips := 0
 var _order: Array[int] = []       # the stopped ones, oldest first
-var _since := 0.0                 # s since you last stopped one
-var _loop := Vector2i(-1, -1)     # the loop of your combo they were stopped in
+var _string := -1                 # the combo the last one was stopped in
+var hurt := false                 # you were just hit: the next ring gives you time (AbWispRing)
+var _ping := 0.0
 var _combo := 0                   # the combo going now (MeleeCombo's serial)
 var _finished := false
 var _hp := -1.0
@@ -62,6 +66,7 @@ var _lit := [-1.0, -1.0, -1.0]
 func _ready() -> void:
 	enemy = get_parent() as Enemy
 	enemy.boss_mark_color = MARK
+	enemy.boss_mark_rings = true
 	enemy.hit_with.connect(_on_struck)
 	enemy.finished.connect(func() -> void: _finished = true)
 	enemy.killed.connect(func(_e: Enemy) -> void: _clear())
@@ -86,20 +91,16 @@ func down() -> bool:
 
 func _on_struck(move: String) -> void:
 	_finished = false                            # (Enemy.finished comes after this, for the same blow)
-	if enemy.is_dead or down() or not KEYS.has(move):
+	if enemy.is_dead or down():
+		return
+	if not KEYS.has(move) or stopped[KEYS[move]]:
+		_ping = PING
 		return
 	var i: int = KEYS[move]
-	var m := enemy.player.melee
-	var now := Vector2i(m._string_serial, m._encores)
-	if stage >= 2 and now != _loop:
-		_start_all()                             # the loop before this one didn't get them all
-	_loop = now
-	if stopped[i]:
-		return
+	_string = enemy.player.melee._string_serial
 	stopped[i] = true
 	_order.append(i)
 	stops.append(i)
-	_since = 0.0
 	var at := ring_at(i)
 	FX.burst(enemy.get_parent(), at, MARK, 26, 5.0, 0.12, -4.0, 0.5)
 	FX.debris(enemy.get_parent(), at, Color(0.55, 0.42, 0.8), 12, 3.5, 0.1, -9.0, 0.6)
@@ -149,10 +150,7 @@ func _share() -> void:
 func _marks() -> void:
 	var out: Array[float] = []
 	for i in 3:
-		var left := 1.0
-		if stage == 1 and not down():
-			left = clampf(1.0 - _since / HOLD, 0.0, 1.0)
-		out.append(left if i < _order.size() else 0.0)
+		out.append(1.0 if stopped[i] else 0.0)
 	enemy.boss_marks.assign(out)
 
 
@@ -206,6 +204,9 @@ func _rings(delta: float) -> void:
 					if (mi as MeshInstance3D).mesh.get_surface_count() > 0 and (mi as MeshInstance3D).get_active_material(0) == e[0]:
 						_mats[i].append([e, e[1], e[2]])
 	var paint := false
+	var called := _called()
+	enemy.boss_mark_hot = called
+	_ping = maxf(_ping - delta, 0.0)
 	for i in 3:
 		_speed[i] = move_toward(_speed[i], 0.0 if stopped[i] else 1.0, delta * (7.0 if stopped[i] else 1.2))
 		_turn[i].rotate_object_local(Vector3.UP, SPIN[i] * (_speed[i] + 4.0 * hot[i]) * delta)
@@ -215,8 +216,10 @@ func _rings(delta: float) -> void:
 		_turn[i].visible = _grow[i] > 0.01
 		_turn[i].scale = Vector3.ONE * maxf(_grow[i], 0.01)
 		var lit := 0.0 if stopped[i] else 1.0
-		if stopped[i] and stage == 1 and not down() and HOLD - _since < FLICKER:
-			lit = 0.6 if fmod(_since, 0.25) < 0.1 else 0.0          # it is about to start again
+		if i == called:
+			lit = FLARE
+		elif not stopped[i]:
+			lit += 1.4 * _ping / PING
 		lit = maxf(lit, hot[i] * 2.4)
 		if absf(lit - _lit[i]) > 0.02:
 			_lit[i] = lit
@@ -287,24 +290,32 @@ func _process(delta: float) -> void:
 
 
 ## Your slips: a hit taken, a combo dropped (its last strike landing ends it: that is no drop), or in the later stages too much time.
-func _watch(delta: float) -> void:
+func _watch(_delta: float) -> void:
 	var p := enemy.player
 	if p == null or not p.alive:
 		return
 	var hp := p.health_component.health
 	if _hp >= 0.0 and hp < _hp - 0.01:
+		hurt = true
 		slip()
 	_hp = hp
 	var m := p.melee
 	if m._string_serial != _combo:
-		if stage >= 2 and not _order.is_empty() and _loop.x != m._string_serial and not down():
-			_start_all()
-		elif not _finished and _combo == _loop.x:
+		if not _finished and _combo == _string:
 			slip()
 		_combo = m._string_serial
 		_finished = false
-	if stage == 1 and not _order.is_empty() and not down():
-		_since += delta
-		if _since >= HOLD:
-			_start_all()
-		_marks()
+
+
+## The ring your move now would stop, if it still turns, you are near it and it isn't down; else -1.
+func _called() -> int:
+	var p := enemy.player
+	if down() or not enemy.player_alive() or enemy.distance_to_player() > CALL:
+		return -1
+	var i: int = {"dash": GATE, "air": LOW, "down": LOW, "slide": HIGH}.get(p.attack_context(), -1)
+	return -1 if i < 0 or stopped[i] else i
+
+
+## Its ring in the air holds back for you to land (RingShot.held).
+func holding() -> bool:
+	return away.any(func(a) -> bool: return is_instance_valid(a) and a.held)

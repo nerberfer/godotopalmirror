@@ -7,6 +7,7 @@ extends SceneTree
 ##   QA_BOT=plain    dodges and strikes, but only plain strikes: no ring stops, a quarter of the damage gets through
 ##   QA_BOT=kill     fights to the death with what a run has by then (F1, "With average gear"), and prints how long that took
 ##   QA_BOT=slip     takes one hit with two rings stopped: only one may start again
+##   QA_BOT=human    stays on it and swings between rings, and answers each a little early or late, as a person would: prints the hits taken
 ##   QA_CLASS=guardian  QA_SEED=n  QA_STAGE=2 (starts there)  QA_LOG=1  QA_TO=seconds
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir (QA_FROM, QA_TO: seconds;
 ##                   QA_NAMES=1 puts the state in the file name)
@@ -41,6 +42,7 @@ var _last_met := -9.0
 var _turned := 0.0
 var _slip := [-1, -1]
 var _open := 0.0
+var _early := {}                  # RingShot id -> s earlier than the bot's best that it answers (human)
 var _shot_i := 0
 var _near := false
 
@@ -223,6 +225,10 @@ func _inward() -> String:
 
 
 func _play() -> void:
+	if _bot == "slip" and _slip[0] < 0 and _count() >= 2:
+		_slip[0] = _count()
+		_p.health_component.health -= 10.0             # (a hit, there and then: waiting for a ring's, the combo ran out first)
+		return
 	var c := _coming()
 	var st := _state()
 	var open: bool = st == "Spent" or st == "Crash" and _e.state_machine.current_state.phase == 1
@@ -230,12 +236,17 @@ func _play() -> void:
 		_look(_e.center())
 		_wish = -1
 		var s = c[0]
-		if _bot == "slip" and _count() >= 2:
-			_slip[0] = _count()
-			return
 		if s.kind == 1 and c[1] < 0.55:
 			_tap(_inward(), 3)            # a few steps' run, to slide from
-		if c[1] < [0.26, 0.2, 0.17][s.kind]:
+		var early := 0.0
+		if _bot == "human":
+			if not _early.has(s.get_instance_id()):
+				_early[s.get_instance_id()] = randf_range(-0.08, 0.25)
+			early = _early[s.get_instance_id()]
+			if c[1] > 0.55 + early and _p.stamina >= 1.5:
+				_go_hit(false)
+				return
+		if c[1] < [0.26, 0.2, 0.17][s.kind] + early:
 			_answered[s.get_instance_id()] = true
 			if _env("QA_LOG") != "":
 				print("%6.2f    answers the %s ring%s, eta %.2f, feet %.2f sliding %s" % [_t, MOVE_OF[s.kind], " (wide)" if s.wide else "", c[1], _p.global_position.y - 1.0, _p._sliding])
@@ -252,7 +263,7 @@ func _play() -> void:
 	_look(_e.center())
 	if get_nodes_in_group("EnemyShot").any(func(s) -> bool: return not s._past):
 		return                                   # (answered, but not by yet: no swinging)
-	if open:
+	if open or _bot == "human" and st.ends_with("Ring") and _e.distance_to_player() < 5.0:
 		_go_hit(st == "Crash")
 	else:
 		_wish = -1

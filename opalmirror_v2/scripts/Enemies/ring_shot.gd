@@ -26,6 +26,9 @@ const CATCH_UP := 25.0            # m/s2
 const BODY_R := 0.35
 const CLEAR := 0.1
 const JUMP_WINDOW := 0.8          # a jump this long before it passes still counts (like the Sand Wave)
+const LAND_WAIT := 1.0            # s at most the high one waits for you to land: you can't slide in the air, and air strikes hold you up
+const LAND_TIME := 0.5            # ...and how long you have from then
+const EARLY := 0.45               # s before it reaches you that a dash or slide may have been made
 const FORM := 0.22                # s from its place on the body to its line
 const FADE := 0.3
 const COL := Color(1.0, 0.55, 0.86)
@@ -50,6 +53,8 @@ var off := Vector3.ZERO           # wide: how far from the middle the clip had c
 var gone := false                 # it is done: the wisp's own ring can form again
 var _dir := Vector3.FORWARD
 var _speed := 6.0
+var held := false                 # it waits for you to land
+var _held := 0.0
 var _age := 0.0
 var _run := 0.0
 var _r := 0.35                    # wide: how far out it is
@@ -200,8 +205,17 @@ func _off_line(at: Vector3) -> float:
 
 
 func _physics_process(delta: float) -> void:
-	_age += delta
 	var p := _you()
+	var was := held
+	held = kind == Kind.HIGH and _fade < 0.0 and not _past and p != null and p.alive and _held < LAND_WAIT and _age >= FORM \
+			and (held or FLIGHT - _age > 0.3) and not p.is_on_floor()
+	if held:
+		_held += delta
+		_speed = 0.0
+		return
+	if was:
+		_age = minf(_age, FLIGHT - LAND_TIME)
+	_age += delta
 	if _fade >= 0.0:
 		_fade += delta
 		if _fade >= FADE:
@@ -282,11 +296,11 @@ func _reach(p: Player) -> void:
 			var body := p.get_node("CollisionShape3D") as CollisionShape3D
 			var half := (body.shape as CapsuleShape3D).height * 0.5
 			if body.global_position.y + half < floor_y + LINE[Kind.HIGH] - 0.05:
-				p.melee.try_dodge(["slide"])
+				p.melee.try_dodge(["slide"], EARLY)
 			else:
-				Enemy.strike_player(p, damage, self, 6.0, [])
+				Enemy.strike_player(p, damage, self, 6.0, ["slide"], EARLY)
 		Kind.GATE:
-			if not Enemy.strike_player(p, damage, self, 7.0, ["dash"]):
+			if not Enemy.strike_player(p, damage, self, 7.0, ["dash"], EARLY):
 				_torn = 0.0
 				_torn_at = _along(p.global_position)
 				DashVeil.broke(p)

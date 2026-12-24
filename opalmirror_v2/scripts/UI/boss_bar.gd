@@ -111,8 +111,8 @@ func _draw_marks(y: int) -> void:
 	if boss == null or not is_instance_valid(boss) or boss.boss_marks.is_empty():
 		return
 	var n := boss.boss_marks.size()
-	var gap := 5 if boss.boss_mark_eyes else 3
-	var pw := 13 if boss.boss_mark_eyes else mini(22, (W - (n - 1) * gap) / n)      # (many bars: narrower, to stay under the health)
+	var gap := 5 if boss.boss_mark_eyes else 9 if boss.boss_mark_rings else 3
+	var pw := 13 if boss.boss_mark_eyes or boss.boss_mark_rings else mini(22, (W - (n - 1) * gap) / n)      # (many bars: narrower, to stay under the health)
 	var x0 := floorf((W - (n * pw + (n - 1) * gap)) * 0.5)
 	for i in n:
 		var x := x0 + i * (pw + gap)
@@ -120,9 +120,41 @@ func _draw_marks(y: int) -> void:
 		if boss.boss_mark_eyes:
 			_draw_eye(Vector2(x, y), k, boss.boss_mark_color)
 			continue
+		if boss.boss_mark_rings:
+			_draw_ring(Vector2(x, y + 1), i, Color.WHITE if i == boss.boss_mark_hot else C_STONE if k >= 1.0 else boss.boss_mark_color, k >= 1.0)
+			continue
 		draw_rect(Rect2(x, y, pw, 4), Color(0, 0, 0, 0.8))
 		draw_rect(Rect2(x + 1, y + 1, pw - 2, 2), boss.boss_mark_color.darkened(0.65))
 		draw_rect(Rect2(x + 1, y + 1, roundf((pw - 2) * k), 2), boss.boss_mark_color)
+
+
+## One of the Wisp's rings, 13 x 9, round a speck of its body: hanging low, high, or upright. A stopped one is grey and broken open.
+func _draw_ring(at: Vector2, which: int, col: Color, stopped: bool) -> void:
+	var px: Array[Vector2] = []
+	var mid := Vector2(6, 4)
+	if which == 2:
+		for i in 9:
+			var d := Vector2(i - 4, 0)
+			var h := roundf(sqrt(16.5 - d.x * d.x))
+			for q: Vector2 in [Vector2(d.x, h), Vector2(d.x, -h), Vector2(h, d.x), Vector2(-h, d.x)]:
+				if q not in px:
+					px.append(q)
+	else:
+		var y := 3 if which == 0 else -3
+		mid.y = 2.0 if which == 0 else 6.0
+		for x in range(-6, 7):
+			if absi(x) >= 4:
+				px.append(Vector2(x, y + 4 - mid.y))
+			else:
+				px.append(Vector2(x, y + 3 - mid.y))
+				px.append(Vector2(x, y + 5 - mid.y))
+	if stopped:
+		px = px.filter(func(q: Vector2) -> bool: return q.x < 1.0 or q.x > 3.0)
+	px.append_array([Vector2.ZERO, Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT])
+	for q in px:
+		draw_rect(Rect2(at + mid + q - Vector2.ONE, Vector2(3, 3)), Color(0, 0, 0, 0.55))
+	for q in px:
+		draw_rect(Rect2(at + mid + q, Vector2.ONE), col)
 
 
 ## An almond 13 x 7: wide open (0), narrowed to a slit (part way), or a shut lid with its lashes (1).

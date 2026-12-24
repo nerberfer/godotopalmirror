@@ -10,14 +10,24 @@ const CLIPS := ["low", "high", "gate"]
 const CUE_LEN := 1.4              # s, each ends as the ring leaves
 const CLOSE := 4.2                # m: nearer than this it bursts
 const FAR := 7.0                  # m: farther than this it drifts in as it winds up
+const GIVE := 3.4                 # m: nearer than this it drifts back as it winds up, so you see all of it and what it sends
+const GIVE_SPEED := 3.0
+const EDGE := 4.0                 # m from the island's edge it stops drifting back
+const AFTER_HIT := 1.2            # s at least from being hit to the next ring leaving
 @export var ring := 0
+var _late := false
 
 
 func enter():
-	_t = 0.0
+	_late = false
 	windup = boss().wind_for(ring)
 	boss().opening = false
 	boss().last = ring
+	_wind()
+
+
+func _wind() -> void:
+	_t = 0.0
 	enemy.play_attack_anim(CLIPS[ring], windup)
 	enemy.telegraph(windup)
 	enemy.strike_in = windup + RingShot.FLIGHT
@@ -29,6 +39,17 @@ func step(_delta: float) -> void:
 	if not enemy.player_alive():
 		finish()
 		return
+	if boss().holding():                         # the last ring still waits for you to land: this one starts over after it
+		_late = true
+		return
+	if boss().hurt:
+		boss().hurt = false
+		if windup - _t < AFTER_HIT:              # never a second one while the first still has you
+			windup = maxf(windup, AFTER_HIT)
+			_late = true
+	if _late:
+		_late = false
+		_wind()
 	enemy.strike_in = windup - _t + RingShot.FLIGHT
 	boss().hot[ring] = smoothstep(0.0, windup * 0.7, _t)
 	if _t >= windup:
@@ -39,8 +60,21 @@ func step(_delta: float) -> void:
 func physics_process(_delta: float):
 	if enemy.player_alive() and enemy.distance_to_player() > FAR:
 		enemy.move(enemy.direction_to_player(), enemy.run_speed)
+	elif enemy.player_alive() and enemy.distance_to_player() < GIVE and _room():
+		enemy.face_lock = enemy.direction_to_player().slide(Vector3.UP).normalized()
+		enemy.move(-enemy.direction_to_player(), GIVE_SPEED)
 	else:
+		enemy.face_lock = Vector3.ZERO
 		enemy.stop()
+
+
+## Not back over the edge, with you after it.
+func _room() -> bool:
+	var isle := BossIsland.of(enemy)
+	if isle == null:
+		return true
+	var out := (enemy.global_position - isle.global_position).slide(Vector3.UP)
+	return out.length() < isle.radius() - EDGE or out.dot(enemy.direction_to_player()) > 0.0
 
 
 func _send() -> void:
@@ -65,4 +99,5 @@ func _send() -> void:
 
 func exit():
 	super()
+	enemy.face_lock = Vector3.ZERO
 	boss().hot[ring] = 0.0
