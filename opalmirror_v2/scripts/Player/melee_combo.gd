@@ -58,7 +58,7 @@ class_name MeleeCombo
 ## A timed dodge got you out of an attack (try_dodge).
 signal dodged(kind: String)
 ## For the practice challenges (Challenge). A strike hit something: timed, move ("dash", "jump", "slide", "grapple"... or ""), finisher,
-## grade, counter ("" or what earned it), encores, circle (this one opened a Full Circle), combo (which one it belongs to).
+## grade, counter ("" or what earned it), count (the combo count now), combo (which one it belongs to).
 signal landed(hit: Dictionary)
 signal cast(combo: int)          # a spell, and the combo it was woven into (0 = none)
 
@@ -105,14 +105,16 @@ const PREDICT_SAMPLES := 24      # points checked along the blade path to find w
 const LOOP_TRIP := 0.65           # the swing after a finisher crosses over in this share of its trip's own time, to stay in rhythm
 const PERFECT_WIND := 1.0        # on-the-beat: the next wind-up takes this much of the time (1 = no speed-up)...
 const PERFECT_DMG := [1.12, 1.2, 1.3]   # ...and hits this much harder (1st, 2nd, 3rd timed step in a row)...
-const STREAK_STEP := 0.1         # ...and this much more for each one after (the sickle's 4th step, Encore)
+const STREAK_STEP := 0.15        # ...and this much more for each one after (see _climb)
 const FINISHER_DMG := 1.25       # the last step of a combo, on the beat: this much more again
 const FINISHER_STAGGER := 0.7
 const FINISHER_STOP := 0.05      # extra hit-stop
 const SPECIAL_STAMINA := 1.0     # stamina back when a timed dash/slide/air/down strike off a real dodge (or a grapple) connects
 const VARIETY_BONUS := 0.1       # finisher damage per different special step used in the chain
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
-const ENCORE_DMG := 0.1          # each Encore loop in a string: every later hit +10% (it stacks)
+const MILESTONE := 10            # a milestone every this many combo (Full Voice: MILESTONE_VOICE)
+const MILESTONE_VOICE := 8
+const OVATION := 20              # Standing Ovation: past this combo the multiplier climbs twice as fast
 const IGNITE_TIME := 3.0      # gem trigger: a finisher's burn lasts this long
 const CHILL_TIME := 3.0       # gem trigger: a dodge counter's chill
 const SHOCK_RADIUS := 3.0     # gem trigger: a Flawless hit shocks enemies this close to the one it struck
@@ -177,36 +179,34 @@ const FLAWLESS_STOP := 1.6        # hit-stop x this on a Flawless hit
 const STONE_STOP := 0.05          # extra hit-stop (s) for a full-strength hit wearing down a shell plate (PlateShell)
 var _quality := 0.0               # extra streak links from Solid / Flawless hits this string
 ## A strike that hits nothing resets the combo count (Drayton, Dec 2026): the swings keep their
-## rhythm and the chain goes on, but the count, multiplier, grade bonus and Encore count start
+## rhythm and the chain goes on, but the count, multiplier, grade bonus and milestones start
 ## over and the string list restarts.
 var _whiffed := false
-var _pass_moves := {}             # moves used since the string or the last Encore loop began (Double Encore)
 
 
 ## The string's score (Drayton): the total damage it has dealt, shown big on the style panel. It
 ## grows with everything that raises the multiplier (timing, movement specials, counters, grades,
-## Encore), so it reads as how well the whole string went. Restarts with the string (and on a whiff).
+## length), so it reads as how well the whole string went. Restarts with the string (and on a whiff).
 var string_damage := 0.0
 func _add_score(dmg: float) -> void:
 	if dmg <= 0.0:
 		return
 	string_damage += dmg
-	Game.note_string(string_damage, _string_hits, _encores)
+	Game.note_string(string_damage, combo)
 	player.get_tree().call_group("HUD", "combo_score", string_damage)
 
 
 func _whiff() -> void:
 	_whiffed = true
+	_counted = true
 	if spare_whiff > 0.0:
 		return
 	_string_serial += 1
-	var had := _string_hits > 0 or streak > 0 or _encores > 0   # swinging at air with nothing going: no fuss
+	var had := _string_hits > 0 or streak > 0   # swinging at air with nothing going: no fuss
 	streak = 0
 	_quality = 0.0
-	_encores = 0
-	_string_hits = 0
+	_clear_count()
 	_specials.clear()
-	_pass_moves.clear()
 	if had:
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
@@ -250,16 +250,22 @@ const TICK_STEPS := 12           # combo_tick_0..11: the Shepard climb's notes
 var _tick_n := 0                 # ticks so far in this string (the climb's step)
 var _tick_streak := 0            # streak at the last tick: a lower one means the string broke
 var _tick_serial := -1           # _string_serial at the last tick: a new one means a new string
-var _encores := 0                # Encore loops in this string
-var _step_encore := false        # this step opened an Encore loop
-var _step_circle := false        # ...a Full Circle one
+## The combo count (Drayton, Dec 24 2026: one count for the screen, the skills and the items): each swing that lands
+## is 1, a strike off a real dodge, a perfect block or a grapple 2 (_links). Every MILESTONE of it is a milestone: a
+## pop, and whatever skills and items hang on it.
+var combo := 0
+var _links := 1                  # what this step adds when it lands
+var _counted := true             # ...and has: it landed, or it can't any more
+var _milestones := 0             # milestones reached in this string
+var _finishers := 0              # finishers landed in this string (Curtain Call)
+var _looped := false             # this step started the swings over after a finisher
+var _step_mile := false          # this step reaches a milestone if it lands
 var _step_counter := false       # this step is a counter
 var _needle_done := false        # Needlepoint refunded this step already
 const LEG_RADIUS := 3.0          # Furnace Heart, Shatterpoint, Cold Snap reach
 var _counter_pending := false    # a counter is primed: the step it fires counts as one
 var _dodge_wait := 0.0
 var _chain_dodges := 0            # extra dodges chained onto a primed counter: one link each
-var _dodge_moves := {}            # the moves that dodged into the pending counter: they count toward Full Circle
 ## Guardian shield cancel (Drayton, Dec 13 2026): raising the shield cancels a swing at any point,
 ## strike included (Drayton: perfect-block anything coming in; the strike is most of a 3D swing). Plain attacks wait as after a missed click (Drayton: locking
 ## until the whole swing would have ended felt sluggish): until MISS_DELAY after the swing's click
@@ -314,9 +320,9 @@ func setup(p: Player, vm: Viewmodel) -> void:
 var _last_head := ""             # the head the live string belongs to (head_changed)
 
 ## The equipped weapon head changed (called on every stat recalculation; only a new head acts).
-## Drayton, Dec 15 2026: a head swap ends the string like a normal finish, so streak, Encore, primed
+## Drayton, Dec 15 2026: a head swap ends the string like a normal finish, so streak, count, primed
 ## moves, counters and buffered input are lost, and the next swing is the new head's step 1. The HUD
-## keeps the last string up until a new one lands. Reason: the step index, hit data and Encore loop
+## keeps the last string up until a new one lands. Reason: the step index and hit data
 ## of one head mean nothing to another (a sickle's step 4 counted as a finished mace loop).
 func head_changed() -> void:
 	var h := _head()
@@ -330,9 +336,7 @@ func head_changed() -> void:
 	step_i = 0
 	streak = 0
 	_quality = 0.0
-	_encores = 0
 	_specials.clear()
-	_pass_moves.clear()
 	_end_now()
 	player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
@@ -508,7 +512,7 @@ func spell_cast(kind: String) -> Dictionary:
 	_spell_time = _spell_arm()
 	var mult := 1.0
 	if _spell_next > 0:
-		mult = streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+		mult = _climb()
 	if _spell_next > 0 or streak > 0:
 		mult *= 1.0 + _aff("c_weave") / 100.0         # the Weave affix: spells during a weapon string
 	cast.emit(_string_serial if _spell_next > 0 else 0)
@@ -548,9 +552,43 @@ func status_string() -> int:
 	return _string_serial if (phase != "" or armed or _string_hits > 0) else 0
 
 
-## The streak while a string is going, else 0 (`streak` keeps the last string's).
-func live_streak() -> int:
-	return streak if phase != "" or armed or _spell_time > 0.0 else 0
+## The combo count while a string is going, else 0 (`combo` keeps the last string's), with the swing under way.
+func live_count() -> int:
+	if phase == "" and not armed and _spell_time <= 0.0:
+		return 0
+	return combo + (_links if phase != "" and not _counted else 0)
+
+
+func _clear_count() -> void:
+	combo = 0
+	_string_hits = 0
+	_milestones = 0
+	_finishers = 0
+
+
+func _milestone_every() -> int:
+	return MILESTONE_VOICE if Game.perk("full_voice") else MILESTONE
+
+
+## The count goes up by `n`; past a milestone it says so and sets off what hangs on it.
+func _add_count(n: int) -> void:
+	var every := _milestone_every()
+	var was := combo / every
+	combo += n
+	if combo / every > was:
+		_milestone(combo / every * every)
+
+
+func _milestone(n: int) -> void:
+	_milestones += 1
+	player.skill_fx.on_milestone(self)
+	if _aff("c_encore_mend") > 0.0:
+		player.health_component.heal(_aff("c_encore_mend"))
+	if _aff("c_circle") > 0.0:
+		player.skill_fx.give_stamina(_aff("c_circle"))
+	player.get_tree().call_group("HUD", "milestone", n, _milestones)
+	# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
+	player._fov_kick = maxf(player._fov_kick, 5.0)
 
 
 func status_landed(string_id: int, damage: float) -> void:
@@ -567,14 +605,12 @@ func _open_spell_string() -> void:
 	_missed = false
 	_counter_pending = false
 	_counter_t = -1.0
-	_string_hits = 0
+	_clear_count()
 	_string_counter = false
-	_encores = 0
 	_quality = 0.0
 	streak = 0
 	string_damage = 0.0
 	_specials.clear()
-	_pass_moves.clear()
 	player.get_tree().call_group("HUD", "combo_string_start")
 
 
@@ -583,8 +619,12 @@ func _aff(id: String) -> float:
 	return float(Game.stats.get("combo", {}).get(id, 0.0))
 
 
-func _encore_dmg() -> float:
-	return ENCORE_DMG + _aff("c_encore") / 100.0
+## The running multiplier a string has earned: its links and clean hits, then what gear and the tree add for milestones.
+func _climb() -> float:
+	var n := streak + _quality
+	if Game.perk("standing_ovation"):
+		n += maxi(live_count() - OVATION, 0)
+	return streak_mult(n) * (1.0 + _aff("c_encore") / 100.0 * _milestones)
 
 
 func _arm_time() -> float:
@@ -639,13 +679,13 @@ func _role_mult() -> float:
 	return PLANTED_DMG if _perfect else 1.0
 
 
-## The string's running multiplier (streak, grades, Encore): it only climbs while the string
+## The string's running multiplier (streak, grades, milestone bonuses): it only climbs while the string
 ## lasts, so it's the number the HUD shows (Drayton: the shown multiplier dipped mid-combo when
 ## it included the finisher and counter bonuses, which apply to one hit only).
 func _run_mult() -> float:
 	if not _perfect:
 		return 1.0
-	return streak_mult(streak + _quality) * (1.0 + _encore_dmg() * _encores)
+	return _climb()
 
 
 ## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's.
@@ -667,7 +707,7 @@ static func bonus_text(bonus: float) -> String:
 
 
 ## Damage multiplier for a streak of timed hits: PERFECT_DMG, then rising STREAK_STEP a hit,
-## so longer strings (a four-step chain, Encore) keep paying more.
+## so longer strings keep paying more.
 static func streak_mult(n: float) -> float:
 	if n <= 0.0:
 		return 1.0
@@ -824,7 +864,7 @@ func movement(kind: String) -> void:
 		return
 	if phase in ["follow", "hold", "ret"] and not _can_chain():
 		return       # after a string's last step the move is just a move until the weapon is back at
-		             # rest (as for clicks): only Encore flows through a finisher into more of the string
+		             # rest (as for clicks): only a timed finisher flows on into more of the string
 	var ctx := _move_special(kind)
 	var spell_slot := ""
 	if Game.player_class == "arcanist" and Game.stats.staff:
@@ -853,7 +893,7 @@ func movement(kind: String) -> void:
 		_prime(ctx, step_i + 1, spell_slot)          # moved on your own beat
 		player.skill_fx.on_beat_move(kind)
 		player.get_tree().call_group("HUD", "beat_ok")
-		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click (Encore too)
+		Sfx.play("combo_on_beat", _cue_vol())  # the same confirm as a timed click
 		return
 	if phase in ["follow", "hold", "ret"] and not queued:
 		if _threat_soon():
@@ -938,6 +978,7 @@ func ward_counter() -> void:
 func spell_link() -> void:
 	if _spell_next > 0 or _spell_opened_string:
 		streak += 1
+		_add_count(1)
 
 
 ## Aegis Strike: a finisher's follow-through, when the shield is up without being held.
@@ -1003,8 +1044,6 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		else:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
 		_counter_kind = kind
-		if kind in ["dash", "jump", "slide"]:
-			_dodge_moves[kind] = true                # (_counter clears it for a fresh counter)
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle
 	if _last_move_kind == "dash":
 		player.dash_dodged()                         # the dash is given back
@@ -1025,7 +1064,7 @@ func keep_counter() -> void:
 		_kept = KEPT_FOR
 
 
-## The Scarab Queen's ball is on its way back: a step primed by a move on your beat (an Encore too) waits for it.
+## The Scarab Queen's ball is on its way back: a step primed by a move on your beat waits for it.
 func keep_primed() -> void:
 	if armed and not _opener:
 		_armed_t = 0.0
@@ -1102,7 +1141,7 @@ func finished_loop() -> bool:
 	return _step.is_empty() or not _can_chain()
 
 
-## s from a click to when the swing it starts lands: the step a move on your beat primed (an Encore), else a combo's first.
+## s from a click to when the swing it starts lands: the step a move on your beat primed, else a combo's first.
 func fresh_hit_in() -> float:
 	var first := _swing_of(0)
 	var wind := float(first.wind)
@@ -1137,7 +1176,7 @@ func _threat_soon() -> bool:
 
 
 ## A combo breaker landed (Enemy.hit_player; later-floor enemies only): the string is over,
-## streak and Encore lost, as on a whiff, and the swing stops.
+## streak and count lost, as on a whiff, and the swing stops.
 func break_string() -> void:
 	_whiff()
 	_dodge_wait = 0.0
@@ -1171,8 +1210,6 @@ func _tags() -> Array:
 	var t: Array = []
 	if _ctx != "":
 		t.append({"dash": "Dash", "slide": "Slide", "air": "Jump", "down": "Jump"}.get(_ctx, _ctx.capitalize()))
-	if _step_encore:
-		t.append("Encore")
 	if _step_counter:
 		t.append("Counter")
 	if _charge_k >= 1.0:
@@ -1183,7 +1220,6 @@ func _tags() -> Array:
 ## Prime a counter: the next click is a timed special that carries on the streak.
 func _counter(ctx: String, label: bool = true) -> void:
 	_chain_dodges = 0
-	_dodge_moves.clear()
 	var after_spell := _spell_time > 0.0
 	_clear_spell_window()
 	var next := 0
@@ -1250,7 +1286,6 @@ func _lower() -> void:
 ## The primed move ran out with no click: drop it while keeping any active spell countdown.
 func _disarm() -> void:
 	_chain_dodges = 0
-	_dodge_moves.clear()
 	if _spell_opened_string and _spell_time <= 0.0:
 		_end_now()
 	armed = false
@@ -1269,7 +1304,6 @@ func _guard_drop() -> void:
 	step_i = 0
 	streak = 0
 	_quality = 0.0
-	_encores = 0
 	_specials.clear()
 	_end_now()
 	player.get_tree().call_group("HUD", "beat_hit", 0, false)
@@ -1313,39 +1347,17 @@ func _weapon_move(ctx: String) -> String:
 
 func _start_step() -> void:
 	_clear_spell_window()
-	var looped := step_i >= _chain().size()          # past the finisher: an Encore loop
+	_looped = step_i >= _chain().size()          # past the finisher: the swings start over
 	step_i = step_i % _chain().size()
-	_step_encore = looped
-	_step_circle = false
 	_ticked = false
-	if looped:
-		# Full Circle (Drayton, Dec 2026; was "Double Encore"): the pass that just looped used all
-		# three moves (dash, jump and slide, counting the move that started it): the Encore count
-		# goes up by two
-		# (three different ones: Unbroken Line's perfect block can stand in for one of them)
-		var double := _pass_moves.size() >= 3
-		_step_circle = double
-		_pass_moves.clear()
-		_encores += (3 if Game.perk("full_voice") else 2) if double else 1
-		player.skill_fx.on_encore(self)
-		if _aff("c_encore_mend") > 0.0:              # gem trigger: each loop heals (Full Circle counts two)
-			player.health_component.heal(_aff("c_encore_mend") * (2.0 if double else 1.0))
-		if double and _aff("c_circle") > 0.0:        # the Full Circle affix: stamina back
-			player.stamina = minf(player.stamina + _aff("c_circle"), player._stamina_max())
-		player.get_tree().call_group("HUD", "encore", _encores, double)   # a big pop, ripple and edge flash
-		# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
-		player._fov_kick = maxf(player._fov_kick, 8.0 if double else 5.0)
-		player.add_shake(0.08)
-	elif step_i == 0 and not _spell_opened_string \
+	if step_i == 0 and not _looped and not _spell_opened_string \
 			and not (_counter_pending and _counter_kind == "carry" and streak > 0):     # (carried over from a loop just finished: still the same one)
 		# a new string
 		_specials.clear()
-		_pass_moves.clear()
-		_string_hits = 0
+		_clear_count()
 		_string_serial += 1
 		_spell_socket = ""
 		_string_counter = false
-		_encores = 0
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
 	_spell_opened_string = false
@@ -1354,11 +1366,6 @@ func _start_step() -> void:
 	if _counter_pending:
 		_string_counter = true
 		_counter_pending = false
-		for k in _dodge_moves:                       # every move that dodged into it counts toward Full Circle
-			_pass_moves[k] = true
-		if _step_counter_kind == "block" and Game.perk("unbroken_line"):
-			_pass_moves["block"] = true
-	_dodge_moves.clear()
 	grapple_speed = player.velocity.length() if _ctx == "grapple" else 0.0
 	player.skill_fx.riptide = false
 	_step_hit = false
@@ -1373,9 +1380,6 @@ func _start_step() -> void:
 		var weapon_move := _weapon_move(_ctx)
 		_step = _moveset()[weapon_move]
 		_specials[weapon_move] = true
-		_pass_moves["jump" if weapon_move in ["air", "down"] else weapon_move] = true
-		if _ctx == "grapple" and Game.perk("anchor_point"):
-			_pass_moves["jump"] = true
 	else:
 		_step = _chain()[step_i]
 	combo_step = step_i + 1
@@ -1404,10 +1408,16 @@ func _start_step() -> void:
 		move_link += 1
 	if _step_counter:
 		move_link += _chain_dodges
+	if (_step_counter_kind == "block" and Game.perk("unbroken_line")) or (_ctx == "grapple" and Game.perk("anchor_point")):
+		move_link += 1
 	_chain_dodges = 0
+	_links = 1 + move_link
+	_counted = false
 	streak = streak + 1 + move_link if _perfect else move_link
-	if step_i == 0 and not looped and not _perfect and not _step_counter and _aff("c_headstart") > 0.0:
+	if step_i == 0 and not _looped and not _perfect and not _step_counter and _aff("c_headstart") > 0.0:
 		streak += int(_aff("c_headstart"))           # the Head start affix: a new string starts at a link
+		_links += int(_aff("c_headstart"))
+	_step_mile = (combo + _links) / _milestone_every() > combo / _milestone_every()
 	if not _perfect:
 		_quality = 0.0
 	var lucky: bool = player.skill_fx.lucky_step(_perfect)      # Lucky Seven
@@ -1453,7 +1463,7 @@ func _start_step() -> void:
 		_wind_len = clampf(_beat_len() * MISS_SLOW - _since_beat - reach_in, natural, natural * WIND_MAX)
 		_wind_wait = maxf(_wind_len - natural, 0.0)
 	if _direct:                                      # (a wind-up already stretched to the beat has the time)
-		_wind_len = maxf(_wind_len, entry_min * (LOOP_TRIP if looped and _perfect and _ctx == "" else 1.0))
+		_wind_len = maxf(_wind_len, entry_min * (LOOP_TRIP if _looped and _perfect and _ctx == "" else 1.0))
 	_contact = _predict_contact()
 	# Arrive as the blade first lands (first pass on multi-pass strikes).
 	var arrive := _contact - float(_passes() - 1) / _passes() * float(_step.active)
@@ -1557,8 +1567,8 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and _spell_time <= 0.0 and phase in ["active", "follow", "hold"] and _can_chain() and not _missed \
 			and beat_in() <= 0.0:
 		_ticked = true
-		# a Shepard climb, one half step a swing (an Encore-able finisher included), seeming to
-		# rise for the whole string and through Encore (Drayton, Dec 15 2026).
+		# a Shepard climb, one half step a swing (the finisher included), seeming to
+		# rise for the whole string (Drayton, Dec 15 2026).
 		# A new string (_string_serial moves on a fresh step 1, a whiff and any end) or a broken
 		# streak starts the climb again. Reading only the streak let it run on into the next
 		# string: an opener starts at streak 1, no lower than the last string's (Drayton)
@@ -1566,7 +1576,7 @@ func _physics_process(delta: float) -> void:
 			_tick_n = 0
 		_tick_serial = _string_serial
 		_tick_streak = streak
-		# an Encore-able finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
+		# a finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
 		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
 		if Game.combo_groove or Game.music_v2:
 			# the combo beat (ComboGroove) or music 2.0's layers and harp chords (ComboLayers)
@@ -1871,7 +1881,7 @@ func _is_spin() -> bool:
 # ---------------- the strike ----------------
 
 func _on_active_start() -> void:
-	viewmodel.combo_trail(true, _perfect, _ctx != "", _step_encore, _charge_k >= 1.0)
+	viewmodel.combo_trail(true, _perfect, _ctx != "", _step_mile, _charge_k >= 1.0)
 	if _charge_k >= 1.0:
 		player.add_shake(0.12)
 	var on_floor := player.is_on_floor()
@@ -2049,7 +2059,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
 		_step_hit = true
 		_string_hits += 1
-		player.get_tree().call_group("HUD", "combo_hit", _string_hits, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
+		player.get_tree().call_group("HUD", "combo_hit", combo + _links, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
 				_step_counter_kind, _bonus_mult())
 	if not _contact_known and _rehits >= _passes() - 1:
 		_contact_known = true                        # (multi-pass strikes: only the last pass pins it)
@@ -2180,8 +2190,12 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.combo_pogo()
 	player.on_melee_landed()
 	if new_step:
+		_counted = true
+		_add_count(_links)                           # (after the hit: a milestone's bonus is for the next ones)
+		if _finisher:
+			_finishers += 1
 		landed.emit({"timed": _perfect and not _sloppy, "move": "jump" if _ctx in ["air", "down"] else _ctx, "finisher": _finisher, "grade": _step_grade,
-				"counter": _step_counter_kind, "encores": _encores, "circle": _step_circle, "combo": _string_serial})
+				"counter": _step_counter_kind, "count": combo, "combo": _string_serial})
 	return true
 
 
@@ -2258,7 +2272,7 @@ func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool
 		elif _perfect and _ctx == "":
 			enemy.apply_poison(1, _poison_dps())
 	if jump and Game.has_prop("vipers_fall"):
-		enemy.apply_poison(maxi(1, int(streak / 2)), _poison_dps())
+		enemy.apply_poison(maxi(1, live_count() / 2), _poison_dps())
 	# Chill: Shatterpoint throws shards from a chilled finisher target
 	if _finisher and was_chilled and Game.has_prop("shatterpoint"):
 		for o in _near(enemy.center(), LEG_RADIUS, enemy):

@@ -372,6 +372,7 @@ const CHILL_MAX := 0.7        # chill slows at most this much, amplifiers includ
 const WEAPON_PARTS := ["head", "haft"]      # gems roll only the gem triggers below (Drayton, Dec 14 2026)
 const WEAR_PARTS := ["armor", "boots"]
 const GEM_PARTS := ["gem"]
+# (c_encore, c_circle and c_encore_mend keep the ids of the Encore and Full Circle they came from, for saved runs)
 const COMBO_AFFIXES := {
 	"c_finisher": {"text": "Finishers +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
@@ -383,8 +384,8 @@ const COMBO_AFFIXES := {
 	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Move strikes stay ready +%.1f s", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
-	"c_encore": {"text": "Each Encore loop: +%d%% damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
-	"c_circle": {"text": "Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
+	"c_encore": {"text": "Each combo milestone: +%d%% damage until the combo ends", "min": 9.0, "max": 18.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "milestone"},
+	"c_circle": {"text": "Combo milestones refund %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "milestone", "flat": true},
 	"c_momentum": {"text": "Timed movement strikes refund %.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
 	"c_headstart": {"text": "Combos start with +%d count", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
@@ -400,7 +401,7 @@ const COMBO_AFFIXES := {
 	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_chill": {"text": "Dodge counters chill, %d%% slower", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
+	"c_encore_mend": {"text": "Combo milestones heal %d", "min": 6.0, "max": 12.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "milestone"},
 	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
 	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
 	"c_fin_ignite": {"text": "Finishers burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
@@ -423,7 +424,7 @@ const COMBO_AFFIXES := {
 ## ---- Legendary properties (synergy plan steps 3-4; Drayton, Dec 15 2026: "implement the rest") ----
 ## A legendary rolls one property for its slot on top of its affixes: it changes how one combo move
 ## works and pays off its theme. A legendary gem's property comes from its type. Never poise, holds,
-## timing windows, finisher/Encore/whiff rules, never on taking a hit, never store-and-spend.
+## timing windows, finisher/milestone/whiff rules, never on taking a hit, never store-and-spend.
 ## Read through Game.has_prop(id). Numbers are first guesses for playtest.
 const LEGENDARY_PROPS := {
 	# Burn
@@ -628,7 +629,7 @@ const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "
 	"toxic_wake": ["slide"], "glacial_run": ["slide"], "frostglide": ["dash", "slide"],
 	"thunderfall": ["jump"], "needlepoint": ["dash"], "vein_runner": ["dash", "slide"]}
 
-## Move ("dash", "jump", "slide", "encore") -> its themed effects in the kit, as [theme, text]
+## Move ("dash", "jump", "slide", "milestone") -> its themed effects in the kit, as [theme, text]
 ## pairs in theme order: combo affixes with that move and a theme (text with the rolled value),
 ## and legendary properties of that move ("Name: what it does").
 static func move_effects(equipped: Dictionary) -> Dictionary:

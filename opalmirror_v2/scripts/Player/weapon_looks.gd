@@ -52,8 +52,8 @@ const FUSED := {
 }
 const FUSED_LEAST := 2             # pips a Fusion shows its two statuses at, with fewer on your gear
 ## Skills that put a status on an enemy that doesn't have it yet.
-const APPLYING_SKILLS := {"burn": ["kindling", "ash_walker", "searing_encore"], "poison": ["venom_edge"],
-	"charge": ["live_wire", "live_current"], "crit": ["seam_finder"], "blood": ["red_tide", "sanguine_encore"]}
+const APPLYING_SKILLS := {"burn": ["kindling", "ash_walker", "searing_crescendo"], "poison": ["venom_edge"],
+	"charge": ["live_wire", "live_current"], "crit": ["seam_finder"], "blood": ["red_tide", "sanguine_crescendo"]}
 const MOTES_FROM := 0.4            # a quiet look sheds nothing at rest
 
 static var _verts := {}            # mesh -> [vertices, normals]

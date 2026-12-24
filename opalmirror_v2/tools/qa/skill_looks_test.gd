@@ -125,7 +125,7 @@ func _perks() -> void:
 			if f.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f])
 	var T: Script = game.tree.get_script()
-	var all: Array = T.ENCORE_NOTABLES + [T.ENCORE_KEY] + T.FUSIONS.values()
+	var all: Array = T.COMBO_NOTABLES + [T.COMBO_KEY] + T.FUSIONS.values()
 	for group in [T.STATUS, T.MOVES, T.CLASSES]:
 		for k in group:
 			all += group[k].notables + group[k].keys

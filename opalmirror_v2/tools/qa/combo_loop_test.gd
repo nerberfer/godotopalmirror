@@ -9,7 +9,7 @@ var _m
 var _e
 var _was := 0.0
 var _known := false
-var _hits: Array = []            # [time, step, streak, encores]
+var _hits: Array = []            # [time, step, count, milestones]
 var _pressed := false
 var _missed_at := -1
 
@@ -53,7 +53,7 @@ func _physics_process(dt: float) -> bool:
 	_was = _m._t if _m.phase == "wind" else 99.0
 	var known: bool = _m.phase in ["active", "follow"] and _m._contact_known
 	if known and not _known:
-		_hits.append([_t, _m.step_i, _m.streak, _m._encores])
+		_hits.append([_t, _m.step_i, _m.live_count(), _m._milestones])
 	_known = known
 	if _m.phase == "" and _missed_at < 0:
 		_m.press()
@@ -74,9 +74,9 @@ func _physics_process(dt: float) -> bool:
 		for i in range(1, 9):
 			gaps.append(snappedf(_hits[i][0] - _hits[i - 1][0], 0.01))
 		_check("the swings start over after the finisher", n == 3 and steps.slice(0, 9) == [0, 1, 2, 0, 1, 2, 0, 1, 2], str(steps))
-		_check("the combo keeps growing through it", _hits[8][2] == 8 and _hits[8][3] == 2, "streak %d loops %d" % [_hits[8][2], _hits[8][3]])
+		_check("the combo keeps growing through it", _hits[8][2] == 9 and _hits[8][3] == 0, "count %d milestones %d" % [_hits[8][2], _hits[8][3]])
 		_check("at one pace", gaps.max() - gaps.min() < 0.2, str(gaps))
-		_check("a late click after a finisher ends it", _missed_at == 8 and _hits.size() == 10 and _hits[9][2] == 0 and _hits[9][3] == 0, str(_hits.back()))
+		_check("a late click after a finisher ends it", _missed_at == 8 and _hits.size() == 10 and _hits[9][2] == 1 and _hits[9][3] == 0, str(_hits.back()))
 		quit(1 if _bad else 0)
 	return false
 

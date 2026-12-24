@@ -244,10 +244,10 @@ const SHOWN_STATS := ["damage", "speed", "reach", "crit", "crit_mult", "max_heal
 const STATUS_STATS := {"burn_pct": "burn", "burn_time": "burn", "poison_pct": "poison", "poison_cap": "poison", "poison_time": "poison",
 	"chill_pct": "chill", "chill_time": "chill", "shock_pct": "charge", "shock_time": "charge", "arc_range": "charge",
 	"expose_time": "crit", "siphon_pct": "blood", "siphon_time": "blood", "blood_cap": "blood"}
-## Tree bonuses to strikes and Encore, on the Combo tab.
+## Tree bonuses to strikes and milestones, on the Combo tab.
 const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "dash_surge", "slide_surge"]
 ## Skills that put their status on an enemy that didn't have it; a status's other skills boost it.
-const APPLYING := ["kindling", "ash_walker", "searing_encore", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_encore"]
+const APPLYING := ["kindling", "ash_walker", "searing_crescendo", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_crescendo"]
 
 ## Plain numbers, grouped.
 func _stats_bb() -> String:
@@ -420,7 +420,7 @@ func _combo_bb() -> String:
 	var mt := ItemDB.move_themes(kit)
 	var chips: Array[String] = []
 	for u in Game.STYLE_MOVES:
-		var name: String = "Encore" if u == "encore" else "%s strike" % String(u).capitalize()
+		var name: String = "Milestones" if u == "milestone" else "%s strike" % String(u).capitalize()
 		var t := "[color=%s]%s[/color]" % [ItemDB._hex(_chip_color(u)), name]
 		for th in mt.get(u, []):
 			t += " [img=5x5 color=%s]%s[/img]" % [ItemDB._hex(ItemDB.theme_color(th)), ItemDB.cat_icon("pip")]
@@ -545,7 +545,7 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 ## bag item turns it into "If equipped", what you'd gain and lose (the popup no longer repeats it).
 const C_GOLD := Color(1.0, 0.9, 0.62)
 const C_OPAL := Color(0.62, 0.9, 1.0)
-const C_ENCORE := Color(1.0, 0.7, 0.86)
+const C_MILE := Color(1.0, 0.7, 0.86)
 var _kit_title: Label
 var _kit_box: VBoxContainer       # the summary: status chips, Fusions, opal chest
 var _kit_th: HFlowContainer
@@ -649,7 +649,7 @@ func _show_compare(item: Dictionary) -> void:
 
 
 func _chip_color(u: String) -> Color:
-	return C_ENCORE if u == "encore" else C_OPAL
+	return C_MILE if u == "milestone" else C_OPAL
 
 
 ## The hover tip's accent: the move's first theme, if any.

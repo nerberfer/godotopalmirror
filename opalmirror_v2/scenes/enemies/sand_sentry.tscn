@@ -34,7 +34,7 @@ chase_distance = 15.0
 attack_damage = 10.0
 attack_gap = 0.9
 knockback_resist = 1.0
-poise = 2.0
+poise = 1.0
 shard_drop = Vector2i(2, 3)
 potion_chance = 0.1
 body_height = 2.6
@@ -102,7 +102,8 @@ return_state = "EnemyKite"
 
 [node name="Shockwave" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
-cooldown = 1.5
+vent_time = 1.8
+cooldown = 0.5
 return_state = "EnemyKite"
 
 [node name="Model" type="Node3D" parent="."]

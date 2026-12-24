@@ -239,8 +239,6 @@ func _rampage() -> void:
 	_check("dodge all three: no damage", _p.health_component.health == hp0, "damage %.1f" % (hp0 - _p.health_component.health))
 	_check("dodge all three: one counter, kept through the sequence", c1 and c2 and c3 and still and _m._chain_dodges == 2,
 			"dash %s jump %s slide %s kept %s chained %d" % [c1, c2, c3, still, _m._chain_dodges])
-	_check("dodge all three: every move counts toward Full Circle", _m._dodge_moves.has("dash") and _m._dodge_moves.has("jump")
-			and _m._dodge_moves.has("slide"), str(_m._dodge_moves.keys()))
 	# the reel: Exposed, held longer, then over
 	_run(_r._t_end + 0.05)
 	_check("then it reels, not Exposed", _state() == "Rampage" and _r._phase == _r.Phase.REEL and not _e.exposed(),

@@ -11,7 +11,7 @@ class_name AbSunPass
 ## Each marker is made of the attack itself and goes on into it (SunTell), as the Geodeback's rings do.
 ## Every run has all three, none twice running, and never ends on the slam. The first wind-up is WIND_STD, the rest `quick`.
 ## A counter primed by one dodge waits for the whole run (MeleeCombo.keep_counter), so clean dodges chain, a link each, into one
-## counter; three different moves count toward Full Circle. The last pass ploughs in low and it hangs there dazed for
+## counter; each dodge adds to the combo. The last pass ploughs in low and it hangs there dazed for
 ## skid_time: that is where the counter lands.
 
 ## Passes in a run: above two thirds of its health, above one third, below.

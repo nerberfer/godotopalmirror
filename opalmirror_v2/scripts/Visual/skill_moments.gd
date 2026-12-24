@@ -30,7 +30,7 @@ static func crack(parent: Node3D, at: Vector3, r: float, hot: Color = C_OPAL) ->
 	_run(parent, m, 0.14, 0.75, 0.6)
 
 
-## Searing and Sanguine Encore, Avalanche, Shatter: a low ring rolls out over the floor to `r`.
+## Searing and Sanguine Crescendo, Avalanche, Shatter: a low ring rolls out over the floor to `r`.
 static func ring(parent: Node3D, at: Vector3, r: float, kind: int) -> void:
 	var m := _patch(parent, at, r)
 	if m == null:

@@ -74,13 +74,10 @@ func _draw() -> void:
 			_hoop(to, Arcs.C_RING_ARMED, 2.0, 1.0 - _t / LOOP)
 		"spell":
 			_hoop(to, Arcs.C_RING_SPELL, 2.0, 1.0 - _t / LOOP)
-		"encore":
-			if after > 0.0:
-				_hoop(to, Color(Arcs.C_ENCORE, 0.95), 2.0)
-			else:
-				_hoop(to, Color(1, 1, 1, 0.35))
-				_hoop(closing, Color(gold, 0.25 + 0.6 * k))
-				_hoop(closing + 2.2, Color(gold, 0.2 + 0.4 * k))
+		"milestone":
+			var out := minf(_t / 0.45, 1.0)
+			_hoop(to, Color(1, 1, 1, 0.35))
+			_hoop(lerpf(to, 14.0, out), Color(Arcs.C_MILE, clampf(1.6 - _t, 0.0, 0.95)), 1.5)
 		"flawless":
 			var r := lerpf(5.0, 14.0, minf(_t / 0.45, 1.0))
 			var fc := Color(Arcs.C_FLAWLESS, clampf(1.6 - _t, 0.0, 1.0))

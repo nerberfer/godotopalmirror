@@ -45,9 +45,9 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 # ---- current run ----
 var floor_num: int = 1
 # ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
-# special strikes and Encore); enemies on later floors ask for longer, more varied strings.
+# special strikes); enemies on later floors ask for longer, more varied strings.
 # The opal clear chest rewards a floor cleared without losing any health to a hit. ----
-const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
+const STYLE_MOVES := ["dash", "jump", "slide", "milestone"]    # the special strikes and combo milestones (inventory chips)
 var floor_hurt := false         # lost health to a hit on this floor: no opal chest (Player.on_damage)
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
@@ -83,8 +83,7 @@ var run_live := false           # a run is being played and isn't in the log yet
 var run_time := 0.0             # s played, pauses left out
 var damage_taken := 0.0
 var best_string := 0.0          # the most damage one string dealt...
-var best_links := 0             # ... the most hits in one, and the most Encore loops
-var best_encore := 0
+var best_links := 0             # ... and the longest one
 var bosses: Array = []          # ids of the floor bosses beaten
 var floors_cleared: Array = []  # {"floor", "time", "tier", "opal"} for each full clear
 var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
@@ -373,7 +372,6 @@ func new_run() -> void:
 	damage_taken = 0.0
 	best_string = 0.0
 	best_links = 0
-	best_encore = 0
 	bosses = []
 	floors_cleared = []
 	trophies = 0
@@ -398,7 +396,7 @@ func new_run() -> void:
 	health = stats.max_health
 
 
-## Every special strike and Encore is available from the start of every run (Drayton, Dec 13
+## Every special strike is available from the start of every run (Drayton, Dec 13
 ## 2026: the full combo system is the game; later floors' enemies teach longer strings instead).
 func special_unlocked(_ctx: String) -> bool:
 	return true
@@ -411,10 +409,10 @@ func opal_on() -> bool:
 	return not floor_hurt
 
 
-## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
+## A special move's name as the player sees it ("Dash strike", "Jump strike", "Combo milestone").
 func move_title(u: String) -> String:
-	if u == "encore":
-		return "Encore"
+	if u == "milestone":
+		return "Combo milestone"
 	return "%s strike" % u.capitalize()
 
 
@@ -422,8 +420,8 @@ func move_title(u: String) -> String:
 ## (Drayton): the moves are named, not their keys.
 func move_howto(u: String) -> String:
 	match u:
-		"encore":
-			return "Loop a combo past its finisher, keeping its multiplier:\n1. Land the finisher on time\n2. Attack again as the ring closes (or dash, jump or slide first)\nEach loop makes later hits stronger.\nFull Circle: a dash, jump and slide strike in one loop counts as 2 Encores"
+		"milestone":
+			return "Every 10 combo is a milestone: 10, 20, 30...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2.\nA finisher doesn't end the combo: keep swinging in time."
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo" % u
@@ -1333,16 +1331,15 @@ func _log_run(how: String) -> void:
 			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
 			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
 			"damage_taken": roundf(damage_taken), "best_string": roundf(best_string), "best_links": best_links,
-			"best_encore": best_encore, "bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
+			"bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
 			"gear": gear, "props": props, "points": skills.size(), "skills": learned,
 			"tree": tree.stat_lines(skills.keys(), road_mult()), "symbol": RunLog.symbol_of(tree, skills)})
 
 
 ## The current string's numbers, as each hit lands (MeleeCombo).
-func note_string(damage: float, links: int, encores: int) -> void:
+func note_string(damage: float, links: int) -> void:
 	best_string = maxf(best_string, damage)
 	best_links = maxi(best_links, links)
-	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
 	if not run_live or dev_run:

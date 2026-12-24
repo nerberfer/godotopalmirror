@@ -103,6 +103,7 @@ var heights := false     # Noah's look: the upper half of the rooms comes from R
 var look_rng := RandomNumberGenerator.new()   # (its own, so a floor keeps its layout in either look)
 var daylight := 1.0      # how much light still comes down the holes in the roofs, and how many rooms have none (RuinLook.DEPTH)
 var shut := 0.0
+var windows: Array = []          # {at, out, fire, group, tall}: the great windows onto halls beyond (RuinHeights.window)
 var sky_holes: Array = []        # {at, out, half, group, to, size}: where daylight falls in through a roof, and at what (RuinHeights)
 var hung: Array = []             # points something hangs from the current room's roof over
 
@@ -163,6 +164,10 @@ func build() -> void:
 		s.wall_tex = "Ashlar" if heights and not cave else _pick(GREEN_WALLS if _biome() == "grotto" else (GEODE_WALLS if _biome() == "amethyst" else WALLS)) if not cave else "Bricks095"
 		s.floor_tex = group_floor[top.call(top, si)]
 		_use(s)
+		if heights:
+			s.height = maxf(s.height, float(RuinHeights.TALL.get(String(s.kind), 0.0)))
+			if String(s.kind) in RuinHeights.LOFTY:
+				s["lofty"] = true
 		match String(s.kind):
 			"nave": _nave(s)
 			"great": _great(s)
@@ -250,6 +255,12 @@ func _biome() -> String:
 
 ## `grp`: whose surface it is (moss and crystal are placed by their height over that room's own floor).
 func _mat(kind: String, tex: String, grp := "") -> Material:
+	if heights and kind == "floor":
+		var what := "cobble" if _biome() == "grotto" else ("slabs" if grp.begins_with("l") or (grp.begins_with("s") and String(g.spaces[int(grp.substr(1))].kind) in ["nave", "chamber"]) else "paving")
+		if not _mats.has(what):
+			_mats[what] = RuinLook.ground(what)
+			_mats[what].set_meta("occludes", true)
+		return _mats[what]
 	if kind not in ["wood", "beam"] and tex != "MONOLITH":
 		if _biome() == "grotto":
 			return _green_mat(kind, tex, grp)
@@ -258,11 +269,6 @@ func _mat(kind: String, tex: String, grp := "") -> Material:
 	var key := kind + "|" + tex
 	if _mats.has(key):
 		return _mats[key]
-	if heights and kind == "floor":
-		var sand := RuinLook.sand()
-		sand.set_meta("occludes", true)
-		_mats[key] = sand
-		return sand
 	var file := TEX + "rock_Rock030.png" if tex == "MONOLITH" else TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
 	if kind in ["wood", "beam"]:
 		file = "res://assets/textures/props/wood.png"            # (timber built in code: RuinBlocks)
@@ -349,8 +355,6 @@ func _green_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/world/overgrown.gdshader")
 	var stone := "wall_Bricks095" if kind == "rock" or tex.begins_with("Rock") else ("floor_" if kind == "floor" else "wall_") + tex
-	if heights and kind == "floor":
-		stone = "floor_Cobble"
 	m.set_shader_parameter("stone", load(TEX + stone + ".png"))
 	m.set_shader_parameter("stone_n", load(TEX + stone + "_n.png"))
 	for t in ["moss", "patches", "creeper"]:
@@ -365,9 +369,7 @@ func _green_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
 	m.set_shader_parameter("floor_y", -1000.0 if is_nan(foot) else foot)
 	m.set_shader_parameter("creep", 0.55 if kind in ["wall", "rock"] else 0.0)
 	if heights:
-		m.set_shader_parameter("tint", Vector3(1.1, 1.15, 1.05) if kind == "floor" else Vector3(0.42, 0.47, 0.45))
-		if kind == "floor":
-			m.set_shader_parameter("moss_up", 0.55)
+		m.set_shader_parameter("tint", Vector3(0.42, 0.47, 0.45))
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	_mats[key] = m
@@ -502,7 +504,11 @@ func _commit() -> void:
 		var holder := Node3D.new()
 		holder.name = grp
 		roof.add_child(holder)
-		CorridorBuilder._commit(holder, high[grp])
+		var body := CorridorBuilder._commit(holder, high[grp])
+		if heights:                             # (or the daylight over a roof came through its joints as rows of bright specks)
+			for mi in body.get_children():
+				if mi is MeshInstance3D:
+					(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	CorridorBuilder._commit(solid, [[_ramp, null, true]])
 	# kit pieces: one MultiMesh per room / hallway, piece and stone
 	for key: String in _inst:
@@ -1583,6 +1589,19 @@ func sky_mat() -> ShaderMaterial:
 	return _mats["sky"]
 
 
+## A great window's material (RuinHeights.window): cold light falling into the hall beyond, or fire at its far end.
+func far_mat(fire: bool) -> ShaderMaterial:
+	var key := "far_fire" if fire else "far"
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/world/far_hall.gdshader")
+		m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Ashlar.png"))
+		m.set_shader_parameter("haze", RuinLook.FAR["fire" if fire else _biome()])
+		m.set_shader_parameter("fire", 1.0 if fire else 0.0)
+		_mats[key] = m
+	return _mats[key]
+
+
 var _void_bands := []        # [centre, across, half width]: chasm drops (no rubble falls there)
 
 
@@ -1741,6 +1760,8 @@ func _nave(s: Dictionary) -> void:
 					_force_stage = 2 + _wear.randi() % 2
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
 	if heights:
+		var far_end := float(s.get("mezz", 0)) if int(s.get("mezz", 0)) != 0 else 1.0
+		RuinHeights.end_window(self, s, far_end, RuinGraph.TIER_H if int(s.get("mezz", 0)) != 0 else 0.8, minf(W * 0.5 - float(s.aisle) - 1.2, 3.6), spring + RuinHeights.OVER_DECK + 1.8, int(s.get("mezz", 0)) != 0)
 		RuinHeights.nave(self, s, spring, standing)
 	else:
 		_barrel_vault(c, ax, ac, L, W, spring, bay, y)
@@ -1919,6 +1940,8 @@ func _great(s: Dictionary) -> void:
 		for k in range(1, nb):
 			ribs_at.append(-nb * bay * 0.5 + k * bay)
 		RuinHeights.hall(self, s, spring, ribs_at, [])
+		for e: float in [1.0, -1.0]:
+			RuinHeights.end_window(self, s, e, th if e > 0.0 else 0.0, minf(off - 1.9, 6.6), spring + 4.2, e > 0.0)
 		return
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
 	_hang_pending[-1].append(true)             # its vault braziers burn big: the hall's middle was black
@@ -2275,6 +2298,8 @@ func _chasm(s: Dictionary) -> void:
 		for k in range(1, n):
 			ribs_at.append(L * (float(k) / n - 0.5))
 		RuinHeights.hall(self, s, spring, ribs_at, [-gh * 0.55, 0.0, gh * 0.55])
+		for e: float in [1.0, -1.0]:
+			RuinHeights.end_window(self, s, e, 0.0, minf(hw - 3.4, 6.2), spring + 4.0, false)
 		_void_bands.clear()
 		return
 	_barrel_vault(c, ax, ac, L, W, spring, 4.2, y)
@@ -2606,8 +2631,9 @@ func _rotunda(s: Dictionary) -> void:
 		prev = ring
 	if heights:
 		_later.append(RuinHeights.dome.bind(self, s, dome, 2))
-	if true:                                 # a dome is always beyond the column torches' reach
-		braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5), _group])
+		RuinHeights.round_windows(self, s, 0.0, spring)
+	# a dome is always beyond the column torches' reach
+	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5) if not heights else spring + dome_h - 7.5, _group])
 	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
 	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
 	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
@@ -2647,7 +2673,7 @@ func _pit(s: Dictionary, si: int) -> void:
 	var R: float = s.r
 	var poly: PackedVector2Array = s.poly
 	var n := poly.size()
-	var spring := depth + DOOR_H + 2.5
+	var spring := depth + DOOR_H + (2.5 if not heights else 8.0)
 	_floor_poly(poly, y)
 	_walls(s, [[0.0, 0.0], [depth, 0.0], [depth + DOOR_H, 0.0], [spring, 0.0]])
 	# a low dome, as the rotunda's
@@ -2669,6 +2695,7 @@ func _pit(s: Dictionary, si: int) -> void:
 		prev = ring
 	if heights:
 		_later.append(RuinHeights.dome.bind(self, s, dome, 2))
+		RuinHeights.round_windows(self, s, depth, spring)
 	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), spring + dome_h - depth - 1.5, _group])   # hung down into the pit
 	# the wall's faces: face k runs from corner k to k + 1
 	var face := func(k: int) -> Array:                         # [middle xz, along, inward]

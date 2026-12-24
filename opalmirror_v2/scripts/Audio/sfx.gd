@@ -49,7 +49,7 @@ const SOUNDS := {
 	"combo_tick_9": [[F + "combat/combo_tick_9.wav"], -12.0, 0.0],
 	"combo_tick_10": [[F + "combat/combo_tick_10.wav"], -12.0, 0.0],
 	"combo_tick_11": [[F + "combat/combo_tick_11.wav"], -12.0, 0.0],
-	"combo_encore_0": [[F + "combat/combo_encore_0.wav"], -11.0, 0.0],  # an Encore-able finisher: "ba-ding" on the climb's note
+	"combo_encore_0": [[F + "combat/combo_encore_0.wav"], -11.0, 0.0],  # a timed finisher: "ba-ding" on the climb's note
 	"combo_encore_1": [[F + "combat/combo_encore_1.wav"], -11.0, 0.0],
 	"combo_encore_2": [[F + "combat/combo_encore_2.wav"], -11.0, 0.0],
 	"combo_encore_3": [[F + "combat/combo_encore_3.wav"], -11.0, 0.0],

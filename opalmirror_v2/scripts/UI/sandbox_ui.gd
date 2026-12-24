@@ -895,7 +895,7 @@ func _build_skills() -> void:
 	groups.append(["Fusions", T.COLORS.fusion, T.FUSIONS.values()])
 	for mv: String in T.MOVES:
 		groups.append([T.MOVES[mv].name, T.COLORS.move, T.MOVES[mv].notables + T.MOVES[mv].keys])
-	groups.append(["Encore", T.COLORS.encore, T.ENCORE_NOTABLES + [T.ENCORE_KEY]])
+	groups.append(["Combo", T.COLORS.combo, T.COMBO_NOTABLES + [T.COMBO_KEY]])
 	for cls: String in T.CLASSES:
 		groups.append([T.CLASSES[cls].name, T.COLORS["class"], T.CLASSES[cls].notables + T.CLASSES[cls].keys])
 	groups.append(["Wildcards", T.COLORS.wild, T.WILDCARDS])

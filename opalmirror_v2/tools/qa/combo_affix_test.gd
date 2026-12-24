@@ -6,9 +6,9 @@ extends SceneTree
 ##   tooltip:  a move affix shows that move's how-to under it
 ##   stacking: the same affix from two items adds up, capped at twice the top roll
 ##   effects:  finisher, timing, move, Flawless and counter damage, dodge window, primed time,
-##             spell countdown and Encore damage follow the gear
+##             spell countdown and milestone damage follow the gear
 ##   gems:     gems roll only the gem triggers (and nothing else rolls them); no poise affix;
-##             ignite, chill, shock, counter heal, Encore heal and weak-spot crits do what they say
+##             ignite, chill, shock, counter heal, milestone heal and weak-spot crits do what they say
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _results: Array = []
@@ -103,7 +103,10 @@ func _effects(game, m) -> void:
 	var base_dodge: float = m._dodge_time()
 	var base_arm: float = m._arm_time()
 	var base_spell: float = m._spell_arm()
-	var base_enc: float = m._encore_dmg()
+	m.streak = 1
+	m._quality = 0.0
+	m._milestones = 2
+	var base_enc: float = m._climb()
 	game.stats.combo = {"c_finisher": 20.0, "c_beat": 10.0, "c_dash": 30.0, "c_flawless": 20.0, "c_counter": 20.0,
 		"c_shield": 10.0, "c_variety": 5.0, "c_dodge": 0.05, "c_prime": 0.2, "c_link": 0.15, "c_encore": 4.0}
 	m._perfect = true
@@ -124,7 +127,7 @@ func _effects(game, m) -> void:
 	_check("a dodge counter doesn't get the block bonus", is_equal_approx(m._affix_mult(), 1.10 * 1.20), "%.4f" % m._affix_mult())
 	_check("windows and countdowns follow the gear",
 			is_equal_approx(m._dodge_time(), base_dodge + 0.05) and is_equal_approx(m._arm_time(), base_arm + 0.2)
-			and is_equal_approx(m._spell_arm(), base_spell + 0.15) and is_equal_approx(m._encore_dmg(), base_enc + 0.04))
+			and is_equal_approx(m._spell_arm(), base_spell + 0.15) and is_equal_approx(m._climb(), base_enc * 1.08))
 	game.stats.combo = {}
 	m._perfect = false
 	m._step_counter = false

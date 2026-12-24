@@ -43,7 +43,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - Record a decision in its system's file, not here: update it in place, with the reason and "Drayton" as the source. A new system gets its own file, a rule with `paths` like the others, and a line below. Keep this file for rules every session needs.
 - An older note that says "see below" or "above" may mean another of these files: grep `notes/`.
 
-- `combat-combo.md`: Melee combo, timing, streak, Encore, grades, hit slash, class combat hooks.
+- `combat-combo.md`: Melee combo, timing, streak, milestones, grades, hit slash, class combat hooks.
 - `weapons.md`: Weapon moves, 3D swings, weapon models and icons.
 - `enemy-design.md`: Rules and decisions every enemy attack follows: telegraphs, dodges, counters, poise, breakers, Exposed.
 - `enemies-sandstone.md`: Scarab, Sentry, Burrower, and the sandstone floor bosses.

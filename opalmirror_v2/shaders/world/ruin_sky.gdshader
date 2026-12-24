@@ -3,7 +3,9 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // What shows through a broken roof (RuinHeights._put_sky): the next floors up of a buried city, with arches, some lit, and floors
 // broken back to ledges, and a little daylight from the very top. Never sky (Drayton, Dec 24 2026: "now it feels like you are always at
 // the surface"). Worked out per pixel from the way you look, so there is depth behind the hole and nothing to climb into. UV and UV2
-// carry the hole's middle and the way out of the room there.
+// carry the hole's middle and the way out of the room there; COLOR.r how light it is, and with COLOR.b a thread of sand falls past it,
+// COLOR.g along the wall from its middle.
+#include "sand_thread.gdshaderinc"
 uniform vec3 tone = vec3(0.74, 0.8, 0.68);
 uniform float day = 1.0;                     // how much daylight still gets down here (RuinLook.DEPTH)
 uniform sampler2D stone : source_color, filter_nearest_mipmap, repeat_enable;
@@ -11,6 +13,7 @@ uniform sampler2D noise : filter_linear, repeat_enable;
 varying vec3 at;
 varying flat vec3 hole;
 varying flat float turn;
+varying flat float drip;                     // where that sand falls (100: none does)
 
 const vec3 LO = vec3(-6.5, -2.5, -3.6);      // the shaft over the hole: along the wall, up, out
 const vec3 HI = vec3(6.5, 40.0, 8.0);
@@ -28,6 +31,7 @@ void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	hole = vec3(UV.x, UV2.x, UV.y);
 	turn = UV2.y;
+	drip = COLOR.b > 0.5 ? (round(COLOR.g * 255.0) - 128.0) / 16.0 : 100.0;
 }
 
 // how much of a floor is left at p on storey k: a ragged ledge round the walls
@@ -80,6 +84,18 @@ vec3 above(vec3 ro, vec3 rd) {
 				t = s;
 				c = tone * day * (0.5 + 0.2 * k);
 				break;
+			}
+		}
+	}
+	if (drip < 99.0) {
+		vec2 to = vec2(drip, -0.5) - ro.xz;
+		float flat_len = length(rd.xz) + 1e-4;
+		float s = dot(to, rd.xz) / (flat_len * flat_len);
+		if (s > 0.0 && s < t) {
+			float grain = thread((rd.x * to.y - rd.z * to.x) / flat_len / 0.24, -(ro.y + rd.y * s));
+			if (grain > 0.0) {
+				t = s;
+				c = vec3(0.9, 0.68, 0.4) * grain * day * mix(0.5, 1.1, clamp((ro.y + rd.y * s) / 20.0, 0.0, 1.0));
 			}
 		}
 	}

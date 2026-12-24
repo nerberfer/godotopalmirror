@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://di7pa8i0nvi8p"
-path="res://.godot/imported/floor_Cobble_n.png-9c051fbd4c4a757bc1e71d5253197279.ctex"
+uid="uid://dx1k7q4d4kolm"
+path="res://.godot/imported/ground_Paving.png-0199da6a858c73cc10942fece51062fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/ruin/floor_Cobble_n.png"
-dest_files=["res://.godot/imported/floor_Cobble_n.png-9c051fbd4c4a757bc1e71d5253197279.ctex"]
+source_file="res://assets/textures/ruin/ground_Paving.png"
+dest_files=["res://.godot/imported/ground_Paving.png-0199da6a858c73cc10942fece51062fd.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -128,10 +128,6 @@ var _combo_pop_tw: Tween
 var _str_hits := 0
 var _str_mult := 1.0
 var _str_flawless := 0
-var _last_double := false         # the last Encore loop was a Full Circle
-var _circle_pop: Label
-var _circle_tw: Tween
-var _str_encores := 0
 
 
 ## The low-health edge glow's pulse, and the gold flash of the XP ring as a level is banked (once: Drayton,
@@ -864,22 +860,13 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
-	# "ENCORE xN", popped just above the reticle when a loop begins
-	_encore_pop = _label("", Game.FONT_BODY, C_ENCORE)
-	_encore_pop.custom_minimum_size = Vector2(120, 0)
-	_place(_encore_pop, Vector2(0.5, 0.5), Vector2(10, -4))
-	_encore_pop.modulate.a = 0.0
-	root.add_child(_encore_pop)
-	_ignore_mouse(_encore_pop)
-	# "Full Circle!": under the reticle, big, punched in (an Encore loop that used all three moves)
-	_circle_pop = _label("Full Circle!", Game.FONT_TITLE, C_ENCORE)
-	_circle_pop.custom_minimum_size = Vector2(160, 0)
-	_circle_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_circle_pop, Vector2(0.5, 0.5), Vector2(-80, 16))
-	_circle_pop.pivot_offset = Vector2(80, 8)
-	_circle_pop.modulate.a = 0.0
-	root.add_child(_circle_pop)
-	_ignore_mouse(_circle_pop)
+	# "10 combo", popped just above the reticle at a milestone
+	_mile_pop = _label("", Game.FONT_BODY, C_MILE)
+	_mile_pop.custom_minimum_size = Vector2(120, 0)
+	_place(_mile_pop, Vector2(0.5, 0.5), Vector2(10, -4))
+	_mile_pop.modulate.a = 0.0
+	root.add_child(_mile_pop)
+	_ignore_mouse(_mile_pop)
 	# the per-hit popup just below and right of the reticle
 	_combo_pop = _label("", Game.FONT_SMALL, C_STYLE_DIM)
 	_combo_pop.custom_minimum_size = Vector2(120, 0)
@@ -918,7 +905,6 @@ func _update_style(delta: float) -> void:
 	sp.hits = _str_hits                              # the last string's own numbers
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
-	sp.encores = _str_encores
 	sp.score = _str_score
 	sp.queue_redraw()
 
@@ -990,7 +976,6 @@ func _flush_string() -> void:
 	_str_hits = 0
 	_str_mult = 1.0
 	_str_flawless = 0
-	_str_encores = 0
 	if _combo_list:
 		_combo_list.clear_rows()
 
@@ -1012,8 +997,6 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	var special := not tags.is_empty()
 	# a counter reads as two links, the dodge or block that set it up, then the attack it fired; so does a grapple.
 	# A move that dodged nothing isn't a link (MeleeCombo._earned): its strike is one opal row
-	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
-		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
@@ -1046,36 +1029,28 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
 
 
-## An Encore loop began: "Encore xN" pops beside the reticle like the hit text (just above it,
-## a size bigger, Encore's colour), the crosshair ripples pink and the screen edges flash it.
-const C_ENCORE := Color(1.0, 0.7, 0.86)
-var _encore_pop: Label
-var _encore_tw: Tween
-func encore(n: int, double: bool = false) -> void:
-	_str_encores = n
-	_last_double = double
-	if _encore_pop == null:
+## The combo reached a milestone: "10 combo" pops beside the reticle like the hit text (just above it, a size
+## bigger, in pink) with a chime and a burst out of the crosshair, and joins the list. `nth`: how many this combo has reached.
+const C_MILE := Color(1.0, 0.7, 0.86)
+var _mile_pop: Label
+var _mile_tw: Tween
+func milestone(n: int, nth: int = 1) -> void:
+	if _combo_list:
+		_combo_list.add_row("%d combo" % n, true, false, false, true)
+	if _mile_pop == null:
 		return
-	_encore_pop.text = "Encore x%d" % n
-	if double and _circle_pop:                     # Full Circle: punched in under the reticle
-		if _circle_tw:
-			_circle_tw.kill()
-		_circle_pop.modulate.a = 1.0
-		_circle_pop.scale = Vector2.ONE * 1.6
-		_circle_tw = create_tween().set_parallel(true)
-		_circle_tw.tween_property(_circle_pop, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_circle_tw.tween_property(_circle_pop, "modulate:a", 0.0, 0.5).set_delay(0.9)
-		Sfx.play("perfect_block", -2.0, 1.25)
-	if _encore_tw:
-		_encore_tw.kill()
-	_encore_pop.modulate.a = 1.0
-	_encore_pop.offset_top = -4.0
-	_encore_pop.offset_bottom = -4.0
-	_encore_tw = create_tween().set_parallel(true)
-	_encore_tw.tween_property(_encore_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
-	_encore_tw.tween_property(_encore_pop, "offset_top", -8.0, 1.1)
+	_mile_pop.text = "%d combo!" % n
+	Sfx.play("perfect_block", -2.0, 1.25)
+	if _mile_tw:
+		_mile_tw.kill()
+	_mile_pop.modulate.a = 1.0
+	_mile_pop.offset_top = -4.0
+	_mile_pop.offset_bottom = -4.0
+	_mile_tw = create_tween().set_parallel(true)
+	_mile_tw.tween_property(_mile_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	_mile_tw.tween_property(_mile_pop, "offset_top", -8.0, 1.1)
 	if _arcs:
-		_arcs.encore_burst(double)                 # out from the centre (the edge flash read as a hit)
+		_arcs.milestone_burst(nth > 1)               # out from the centre (the edge flash read as a hit)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.

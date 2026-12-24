@@ -38,7 +38,7 @@ func _place():
 
 
 func _hit(over: Dictionary) -> Dictionary:
-	var h := {"timed": true, "move": "", "finisher": false, "grade": 1, "counter": "", "encores": 0, "circle": false, "combo": 1}
+	var h := {"timed": true, "move": "", "finisher": false, "grade": 1, "counter": "", "count": 1, "combo": 1}
 	h.merge(over, true)
 	return h
 
@@ -80,7 +80,7 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0):
 			m.press()
 			last = -1
 			continue
-		var now: int = m._string_serial * 1000 + m._encores * 20 + m.step_i
+		var now: int = m._string_serial * 1000 + m._string_hits * 20 + m.step_i
 		if m.phase in ["active", "follow", "hold"] and m._contact_known and m.beat_in() <= off and now != last:
 			last = now
 			var end: bool = m._is_last()
@@ -91,7 +91,7 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0):
 				m.movement(moves[k % moves.size()])
 				k += 1
 				click = 6
-			elif not end or id == "encore":              # (past the finisher too: the swings start over)
+			elif not end or id in ["encore", "circle"]:              # (past the finisher too: the swings start over)
 				m.press()
 	return ch
 
@@ -132,13 +132,13 @@ func _run() -> void:
 	# [challenge, what it does on a finisher, on every beat]
 	var part := OS.get_environment("CHALLENGE_PART")
 	var bot := [["beat", [], false], ["finish", [], false], ["encore", [], false], ["range", ["jump"], false], ["moves", ["dash", "jump", "slide"], true],
-			["circle", ["dash", "jump", "slide"], true], ["hook", ["grapple"], true], ["cast", [], false]]
+			["circle", [], false], ["hook", ["grapple"], true], ["cast", [], false]]
 	for c: Array in bot if part == "" else bot.slice(0, 4) if part == "1" else bot.slice(4) if part == "2" else []:
 		var ch = await _play(c[0], c[1], c[2])
 		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1,
 				"%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
 		var want: Array = {"beat": ["ring meets"], "finish": ["ring meets"], "encore": ["ring meets"], "moves": ["dash", "jump", "slide", "ring runs out"],
-				"circle": ["dash", "jump", "slide"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
+				"circle": ["ring meets"], "cast": ["Cast now", "ring runs out"], "hook": ["Grapple as"], "range": ["ring meets"]}[c[0]]
 		_check("%s: the coach says when" % c[0], want.all(_said), str(_lit.keys()))
 		if c[0] == "beat":
 			await _ticks(200)

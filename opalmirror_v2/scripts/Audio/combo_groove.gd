@@ -24,8 +24,8 @@ extends Node
 ##       8th       a held root-and-fifth stab on every downbeat
 ##   - the tick itself fades out as the drums take over (Drayton: the dings overpowered the rest;
 ##     the timing hint under the reticle teaches the timing): TICK_DB on the 1st tick, TICK_FADE
-##     lower on the 2nd, silent from the 3rd (TICK_UNTIL). An Encore-able finisher keeps its
-##     ba-ding, quieter: the only sound that says this finisher can loop
+##     lower on the 2nd, silent from the 3rd (TICK_UNTIL). A timed finisher keeps its
+##     ba-ding, quieter: the string starts over from there
 ##   - while a swing plays or a move is primed (alive) the downbeats keep their drums (CARRY_DB
 ##     quieter while primed); once no tick has come for LIVE_FOR beats the string is over and, in
 ##     a fight, the beat thins to an idle groove on the same clock
@@ -78,7 +78,7 @@ const STAB_FROM := 8
 const TICK_DB := -5.0                      # the tick against its level without the groove
 const TICK_FADE := -6.0                    # more off the 2nd tick
 const TICK_UNTIL := 2                      # the last tick in a string that still sounds
-const ENCORE_DB := -4.0                    # ...and the finisher's ba-ding
+const FIN_DB := -4.0                    # ...and the finisher's ba-ding
 const GAP_MAX := 2.2                       # x the weapon's beat: a longer gap between ticks isn't the string's pace
 const CARRY_DB := -3.0                     # the downbeat drums while a move is primed, against a swing's
 const NUDGE := 0.4                         # share of a hit's distance from the downbeat the clock moves toward it, mid-string
@@ -102,7 +102,6 @@ var _pull := 0.0                           # s the clock still has to move towar
 var _guess := false                        # the clock's beat is a guess (a first hit with no pace measured yet)
 var _gap_was := 0.0                        # s between the last two ticks
 var _n := 0                                # the last tick's place in its string (1 = first)
-var _fin := false                          # the last tick was a finisher's: no hats unless a move primes the Encore
 var _gap := 99.0                           # s since the last tick, whether or not a groove is going
 var _gaps: Array[float] = []               # this string's gaps between ticks (its pace)
 var _lift := 0.0                           # dB the bed is lifted right now
@@ -157,7 +156,6 @@ func stop() -> void:
 	_live = false
 	_idle = false
 	_guess = false
-	_fin = false
 	_pull = 0.0
 	_out.clear()
 	_gaps.clear()
@@ -184,7 +182,7 @@ static func note(n: int) -> int:
 
 ## A combo tick: `n` ticks came before it in this string, `beat` is the weapon's beat in seconds.
 ## `base_vol` is the tick's own volume offset without its streak rise.
-func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
+func tick(n: int, finisher: bool, beat: float, base_vol: float) -> void:
 	# Doom-style: a fight builds across strings. One that starts soon after the last keeps most of
 	# the instruments that one earned (Drayton, Dec 18 2026, from the fight layers demo)
 	if n == 0:
@@ -197,13 +195,13 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	_idle = false
 	_out.clear()
 	_heat = minf(_heat + HEAT_TICK, 1.0)
-	if encore:
-		Sfx.play("combo_encore_%d" % note(n), base_vol + ENCORE_DB)
+	if finisher:
+		Sfx.play("combo_encore_%d" % note(n), base_vol + FIN_DB)
 	elif n < TICK_UNTIL and _keep == 0:             # (no ding on a string that keeps its drums)
 		Sfx.play("combo_tick_%d" % note(n), base_vol + TICK_DB + (TICK_FADE if n > 0 else 0.0))
 	if n == 0 or n != _n:
 		_gaps.clear()                               # a new string
-	elif _gap < beat * GAP_MAX and not _fin:        # (not the wait through an Encore: that isn't the pace)
+	elif _gap < beat * GAP_MAX:
 		if _pace <= 0.0 or (_gap > _pace * PACE_LO and _gap < _pace * PACE_HI):
 			_gaps.append(_gap)
 			_odd = 0
@@ -228,7 +226,6 @@ func tick(n: int, encore: bool, beat: float, base_vol: float) -> void:
 	_gap = 0.0
 	_n = n + 1
 	_rung = _n + _keep
-	_fin = encore
 	if _beat <= 0.0 or not _live or (_guess and n == 1):
 		# Start the clock on this hit, as a downbeat: no clock yet, a string starting over the idle
 		# groove (it has no kick, so the jump isn't heard, and following it slowly left the drums up
@@ -392,7 +389,6 @@ func _eighth(i: int) -> void:
 ## Dec 18 2026: the music stopping and starting through a fight felt choppy).
 func _end_string() -> void:
 	_live = false
-	_fin = false
 	if _rung < HAT_FROM or _calm >= FIGHT_HOLD:
 		_beat = 0.0
 		return

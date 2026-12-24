@@ -1,7 +1,7 @@
 extends RefCounted
 ## One run's skill tree (Drayton, Dec 21 2026; notes/items.md "Skill tree"): Path of Exile style, about 250 nodes.
 ## Each class starts in its own place on the inner ring. The same every run: the roads (small stat nodes and road
-## notables) and the Encore hub in the middle. Rolled from the run's seed: which class, status and movement
+## notables) and the Combo hub in the middle. Rolled from the run's seed: which class, status and movement
 ## notables and keystones there are, which status sits in which outer socket, where dash, jump and slide sit, the
 ## Wildcard in front of each start, and so the three Fusions, each between two neighbouring statuses.
 ## Game.tree holds it; Game.skills the learned node ids. Node ids are the same places on the map every run.
@@ -15,12 +15,12 @@ extends RefCounted
 
 const CENTRE := Vector2(550, 550)
 const COLORS := {
-	"basic": Color("b8aa88"), "class": Color("e6e9f2"), "move": Color("9ee6ff"), "encore": Color("ffb3db"),
+	"basic": Color("b8aa88"), "class": Color("e6e9f2"), "move": Color("9ee6ff"), "combo": Color("ffb3db"),
 	"burn": Color("ff8540"), "poison": Color("73d94d"), "chill": Color("8cc7ff"), "charge": Color("ffe659"),
 	"crit": Color("d18cff"), "blood": Color("ff5fc4"),
 	"wild": Color("ffc94d"), "fusion": Color("f4ecff"),
 }
-const REGION_NAMES := {"basic": "Road", "class": "Class", "move": "Movement", "encore": "Encore", "burn": "Burn",
+const REGION_NAMES := {"basic": "Road", "class": "Class", "move": "Movement", "combo": "Combo", "burn": "Burn",
 	"poison": "Poison", "chill": "Chill", "charge": "Shock", "crit": "Exposed", "blood": "Siphon", "wild": "Wildcard", "fusion": "Fusion"}
 const KIND_NAMES := {"small": "node", "notable": "notable", "key": "keystone", "wild": "", "fusion": "", "start": "start"}
 const CLASS_NEEDS := {"guardian": "a shield", "grappler": "a grapple", "arcanist": "a staff"}
@@ -39,7 +39,7 @@ const STATS := {
 	"siphon_pct": ["Siphon deals +%s%%", 100.0], "siphon_time": ["Siphon lasts +%s s", 1.0], "blood_cap": ["Blood shield holds +%s%% of max health", 100.0],
 	"c_dash": ["Dash strikes +%s%% damage", 1.0], "c_jump": ["Air strikes +%s%% damage", 1.0], "c_slide": ["Slide strikes +%s%% damage", 1.0],
 	"c_line": ["Grapple strikes +%s%% damage", 1.0], "c_shield": ["Block counters +%s%% damage", 1.0],
-	"c_encore": ["Each Encore loop +%s%% damage", 1.0], "c_link": ["Spell countdown +%s s", 1.0],
+	"c_encore": ["Combo milestones add +%s%% damage", 1.0], "c_link": ["Spell countdown +%s s", 1.0],
 	"dash_surge": ["Dash strikes surge +%s m", 1.0], "slide_surge": ["Slide strikes surge +%s m", 1.0],
 	"slide_time": ["Slides last +%s%%", 100.0],
 	"guard_pct": ["Shield guard +%s%%", 100.0], "guard_regen_pct": ["Guard recovers %s%% faster", 100.0], "bash_pct": ["Bash damage +%s%%", 100.0],
@@ -66,7 +66,7 @@ const STATUS := {
 		"keys": [
 			["Pyre", "Burns stack, up to 3 on one enemy."],
 			["Ash Walker", "Slides leave a burning strip for 2 s."],
-			["Searing Encore", "Encore loops burn enemies within 4 m."],
+			["Searing Crescendo", "Combo milestones burn enemies within 4 m."],
 			["White Heat", "Burns deal double damage while your combo count is 5+."],
 			["Conflagration", "Every second, burning enemies ignite others within 3 m. Those fires end with the first."]]},
 	"poison": {"small": [{"poison_pct": 0.08}, {"poison_cap": 1.0}, {"poison_pct": 0.08}, {"damage": 0.04}],
@@ -132,7 +132,7 @@ const STATUS := {
 			["Bloodthirst", "", {"heal_on_kill": 3.0}]],
 		"keys": [
 			["Hemorrhage", "Hits deal +10% to siphoned enemies, +30% while you have a blood shield."],
-			["Sanguine Encore", "Encore loops siphon enemies within 4 m."],
+			["Sanguine Crescendo", "Combo milestones siphon enemies within 4 m."],
 			["Blood Pact", "Blood shield can hold up to your full max health."],
 			["Blood Frenzy", "Killing a siphoned enemy gives weapon hits +40% damage for 5 s."],
 			["Bursting Heart", "When a hit breaks your blood shield, it deals 3x its cap within 5 m."]]},
@@ -151,7 +151,7 @@ const CLASSES := {
 		"keys": [
 			["Bastion", "Holding block for 1 s makes the next block perfect."],
 			["Aegis Strike", "Your shield stays up through a finisher's follow-through. A block then doubles your next finisher."],
-			["Unbroken Line", "Perfect blocks count as a move for Full Circle."],
+			["Unbroken Line", "Counters after a perfect block add 1 more to your combo count."],
 			["Last Stand", "Once per floor, survive a killing blow at 1 health and heal 30% over 3 s.", {}, "any"],
 			["Retribution", "Perfect blocks deal 5x the stopped damage back."],
 			["Iron Colossus", "Double guard, and bashes hit as hard as your weapon.", {"guard_pct": 1.0}]]},
@@ -165,7 +165,7 @@ const CLASSES := {
 			["Catch Breath", "Hooking an enemy refunds 0.5 stamina."],
 			["Long Line", "", {"hook_range": 3.0}]],
 		"keys": [
-			["Anchor Point", "Grapple strikes count as a dash and a jump for Full Circle."],
+			["Anchor Point", "Grapple strikes add 1 more to your combo count."],
 			["Chain Gang", "Hooking an enemy also drags in others within 3 m of it."],
 			["Swing Weight", "Grapple strikes deal +2% per m/s of your speed."],
 			["Meat Hook", "Hooked enemies take +40% damage for 4 s."],
@@ -234,11 +234,12 @@ const MOVES := {
 			["Opening Act", "Slide strikes deal double damage to full-health enemies."]]},
 }
 
-const ENCORE_NOTABLES := [
-	["Curtain Call", "Finishers deal +15%."],
-	["Encore Stride", "Encore loops refund 1 stamina."],
-	["Full Voice", "Full Circle adds 3 to Encore instead of 2."]]
-const ENCORE_KEY := ["Standing Ovation", "Each Encore loop adds 20% to later hits instead of 10%.", {"c_encore": 10.0}]
+# A milestone: every 10 combo (MeleeCombo.MILESTONE).
+const COMBO_NOTABLES := [
+	["Curtain Call", "Finishers deal +10% for each one already landed in the combo."],
+	["Long Stride", "Combo milestones refund 1 stamina."],
+	["Full Voice", "Milestones come every 8 combo instead of 10."]]
+const COMBO_KEY := ["Standing Ovation", "Past 20 combo, your damage multiplier climbs twice as fast."]
 # One in front of each class's start, all different: skills for the whole run that fit any build.
 const WILDCARDS := [
 	["Collector", "+10% damage per different status on the enemy."],
@@ -290,7 +291,7 @@ var links: Array = []           # [a, b] pairs
 var near := {}                  # id -> Array of the ids it's joined to
 var labels: Array = []          # {"pos", "text", "region", "dir" (Vector2: which way the text runs from pos)}
 var starts := {}                # class -> its start's id
-var clusters := {}              # "dash", "burn", "guardian", "encore"... -> its node ids
+var clusters := {}              # "dash", "burn", "guardian", "combo"... -> its node ids
 var sockets: Array = []         # the statuses in SOCKET_ANGS order
 var move_spots: Array = []      # the moves in MOVE_ANGS order
 var wilds := {}                 # class -> the Wildcard in front of its start
@@ -395,7 +396,7 @@ func needs_text(id: String) -> String:
 
 ## A skill that does something of its own, by what Game.perk calls it: [name, text, region] ([] if there is none).
 static func skill_of(perk: String) -> Array:
-	var groups := {"encore": ENCORE_NOTABLES + [ENCORE_KEY], "wild": WILDCARDS, "fusion": FUSIONS.values()}
+	var groups := {"combo": COMBO_NOTABLES + [COMBO_KEY], "wild": WILDCARDS, "fusion": FUSIONS.values()}
 	for st: String in STATUS:
 		groups[st] = STATUS[st].notables + STATUS[st]["keys"]
 	for part in [["class", CLASSES], ["move", MOVES]]:
@@ -550,18 +551,18 @@ static func perk_id(title: String) -> String:
 
 
 func _build() -> void:
-	# the Encore hub: a ring of six round Standing Ovation
+	# the Combo hub: a ring of six round Standing Ovation
 	var hub: Array = []
 	for i in 6:
 		var at := _polar(90.0 + i * 60.0, 56.0)
-		hub.append(_add(at, "notable", "encore", ENCORE_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "encore", {"c_encore": 1.0}))
+		hub.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 3.0}))
 	for i in 6:
 		_link(hub[i], hub[(i + 1) % 6])
-	var core := _add(CENTRE, "key", "encore", ENCORE_KEY)
+	var core := _add(CENTRE, "key", "combo", COMBO_KEY)
 	for i in [1, 3, 5]:
 		_link(hub[i], core)
-	clusters["encore"] = hub + [core]
-	labels.append({"pos": CENTRE + Vector2(7, 69), "text": "Encore", "region": "encore", "dir": Vector2.RIGHT})
+	clusters["combo"] = hub + [core]
+	labels.append({"pos": CENTRE + Vector2(7, 69), "text": "Combo", "region": "combo", "dir": Vector2.RIGHT})
 	# the inner ring: three starts, the gap notables between them, an arc notable halfway to each
 	for cid: String in CLASSES:
 		starts[cid] = _add(_polar(CLASSES[cid].ang, INNER_R), "start", "class", [CLASSES[cid].name, ""], false, "", "start_" + cid)
@@ -579,7 +580,7 @@ func _build() -> void:
 			arc_i += 1
 			_chain(starts[cid], mid, 3, [a, a + d * 0.5])
 			_chain(mid, gaps[g], 3, [a + d * 0.5, a + d])
-	# movement clusters inside the gaps: from the ring in to Encore
+	# movement clusters inside the gaps: from the ring in to the Combo hub
 	for i in 3:
 		var mv: String = move_spots[i]
 		var ang: float = MOVE_ANGS[i]
@@ -625,7 +626,7 @@ func _build() -> void:
 	_shortcuts()
 
 
-## Three different Wildcards, one in front of each start, on the way to Encore and the two movements beside it.
+## Three different Wildcards, one in front of each start, on the way to the Combo hub and the two movements beside it.
 func _wildcards(hub: Array) -> void:
 	var picks := _shuffled(WILDCARDS, _roll)
 	for cid: String in CLASSES:

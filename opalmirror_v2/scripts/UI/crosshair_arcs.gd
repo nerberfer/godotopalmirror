@@ -37,8 +37,7 @@ const A_RING := [0.35, 0.5, 0.65]
 const W_RING := [1.0, 1.3, 1.6]
 const C_RING_FIN := Color(1.0, 0.94, 0.74)
 const FIN_GAP := 1.6                       # px between the finisher's two rings
-const C_ENCORE := Color(1.0, 0.7, 0.86)       # Encore loops (as in the string list)
-var _ripple_encore := false
+const C_MILE := Color(1.0, 0.7, 0.86)       # combo milestones (as in the string list)
 const KEPT_BREATH := 0.9                      # s: one breath of a primed ring that is being held for you
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 ## The Arcanist's cast countdown uses Arcane Bolt's colour, so it reads apart from movement opal (Drayton).
@@ -79,15 +78,15 @@ func miss(d: float = 0.0) -> void:
 
 
 ## A combo step landed on the beat: a ring ripples out from the crosshair.
-## An Encore loop (Drayton, Dec 2026: the old pink screen-edge flash and shake read like being
+## A combo milestone (Drayton, Dec 2026: the old pink screen-edge flash and shake read like being
 ## hit): a burst out from the crosshair instead, a pink ring flying out with short streaks.
-## Good things burst out from the centre; damage presses in from the edges. Full Circle: a
-## second, trailing ring and more streaks.
+## Good things burst out from the centre; damage presses in from the edges. From the
+## second milestone of a combo on: a second, trailing ring and more streaks.
 const BURST_TIME := 0.32
 const BURST_R := 38.0
 var _burst := 0.0
 var _burst_double := false
-func encore_burst(double: bool) -> void:
+func milestone_burst(double: bool) -> void:
 	_burst = 1.0
 	_burst_double = double
 	_burst_grand = Game.perk("standing_ovation")
@@ -108,7 +107,7 @@ func held() -> void:
 
 ## A Flawless hit (Drayton, Dec 17 2026: make it noticeable but not obtrusive): a thin gold
 ## diamond, the combo list's Flawless mark, flies out from the crosshair and fades, with four
-## small diamonds on its corners. Smaller and shorter than the Encore burst; no sound.
+## small diamonds on its corners. Smaller and shorter than the milestone burst; no sound.
 const FLAWLESS_TIME := 0.3
 const FLAWLESS_R := 17.0
 const C_FLAWLESS := Color(1.0, 0.84, 0.4)
@@ -117,10 +116,9 @@ func flawless_burst() -> void:
 	_flawless = 1.0
 
 
-func ripple(finisher: bool, encore := false) -> void:
+func ripple(finisher: bool) -> void:
 	_ripple = 1.0
 	_ripple_fin = finisher
-	_ripple_encore = encore
 
 
 func set_stamina(cur: float, mx: float) -> void:
@@ -194,7 +192,7 @@ func _draw() -> void:
 		var far := GRAND_R if _burst_grand else BURST_R
 		var k := 1.0 - _burst
 		var e := 1.0 - (1.0 - k) * (1.0 - k)           # fast out, easing off
-		var bc := C_ENCORE
+		var bc := C_MILE
 		bc.a = 0.85 * _burst
 		draw_arc(centre, lerpf(RING_TO, far, e), 0.0, TAU, 48, bc, 1.4, false)
 		if _burst_double:
@@ -223,7 +221,7 @@ func _draw() -> void:
 			var p := centre + Vector2.from_angle(PI * 0.5 * i + PI * 0.25) * (r * 0.75 + 3.0)
 			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]), fc)
 	if _ripple > 0.0:
-		var rc: Color = C_ENCORE if _ripple_encore else (C_RING_FIN if _ripple_fin else C_RING[2])
+		var rc: Color = C_RING_FIN if _ripple_fin else C_RING[2]
 		rc.a = 0.6 * _ripple
 		draw_arc(centre, lerpf(RING_TO, RING_FROM + 4.0, 1.0 - _ripple), 0.0, TAU, 40, rc, RING_W, false)
 	var mode: String = _ring.get("mode", "")

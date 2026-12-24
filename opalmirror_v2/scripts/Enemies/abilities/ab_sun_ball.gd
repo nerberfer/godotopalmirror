@@ -7,7 +7,7 @@ class_name AbSunBall
 ##   SERVE   shoves it at you, SPEED m/s, the same as every shove after it
 ##   RALLY   you strike it on its way in, it catches the ball on its shovel, and shoves it back so that it reaches you on your weapon's own beat
 ##           after your last strike: the rally is your string, every strike a link, and a rally longer than your weapon's loop has to be
-##           Encored to stay whole. When your weapon needs longer (a slow head, the recovery after a finisher) it holds the ball that
+##           kept going to stay whole. When your weapon needs longer (a slow head, the recovery after a finisher) it holds the ball that
 ##           much longer; the ball itself never changes its pace. It takes `rallies` strikes (more as its health falls; marks on the
 ##           boss bar). It scuttles back to keep its distance from you, so the ball always has a way to fly.
 ##   FLIP    the last strike is too hot to bat: it takes the ball in the face and lands on its back, Exposed for DOWN_BASE s and DOWN_LINK more
@@ -334,7 +334,7 @@ func _rally_step(delta: float) -> void:
 		var melee := enemy.player.melee
 		melee.keep_primed()
 		if _fresh and _ball.mode != SunBall.Mode.BACK and melee.armed and not melee._opener:
-			_due = minf(_due, _flight())       # an Encore: no need to wait for your weapon to come to rest
+			_due = minf(_due, _flight())       # timed: no need to wait for your weapon to come to rest
 	match _ball.mode:
 		SunBall.Mode.OUT:
 			enemy.strike_in = 99.0

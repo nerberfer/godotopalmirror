@@ -5,7 +5,6 @@
 wall_Slab.png, wall_Slab_n.png   256 px = 4 m, tiling: plain weathered stone without joints (the joints are real, in the mesh)
 wall_Ashlar.png, wall_Ashlar_n.png  256 px = 4 m, tiling: big squared blocks in courses, for the walls below
 rags.png                         256 px: four ragged strips side by side, hanging from the top edge
-floor_Cobble.png, floor_Cobble_n.png  256 px = 4 m, tiling: worn cobbles, for the Grotto's floors
 """
 import sys
 import numpy as np
@@ -109,34 +108,7 @@ def rags(rng, n=256):
     Image.fromarray(im.astype(np.uint8)).save(f"{OUT}/rags.png")
 
 
-def cobble(rng, n=256, count=150):
-    p = []
-    while len(p) < count:                                    # stones' middles, kept apart (and a few squeezed in)
-        q = rng.random(2) * n
-        if all(np.hypot((q[0] - a + n / 2) % n - n / 2, (q[1] - b + n / 2) % n - n / 2) > 15 for a, b in p) or rng.random() < 0.004:
-            p.append(tuple(q))
-    yy, xx = np.mgrid[0:n, 0:n]
-    near, second = np.full((n, n), 1e9), np.full((n, n), 1e9)
-    which = np.zeros((n, n), int)
-    for k, (px, py) in enumerate(p):
-        d = np.hypot((xx - px + n / 2) % n - n / 2, (yy - py + n / 2) % n - n / 2)
-        closer = d < near
-        second = np.where(closer, near, np.minimum(second, d))
-        near = np.where(closer, d, near)
-        which = np.where(closer, k, which)
-    edge = np.clip((second - near) / 9, 0, 1)
-    h = np.sqrt(edge) + 0.12 * noise(n, 30, rng)
-    gy, gx = np.gradient(h * 5)
-    nm = np.dstack([-gx, gy, np.ones((n, n))])
-    nm /= np.linalg.norm(nm, axis=2, keepdims=True)
-    tone = rng.random(count)[which]
-    g = (0.32 + 0.2 * tone + 0.12 * noise(n, 40, rng)) * np.where(edge < 0.16, 0.25, 1)
-    Image.fromarray(np.clip(np.dstack([g * 150, g * 165, g * 150]), 0, 255).astype(np.uint8)).save(f"{OUT}/floor_Cobble.png")
-    Image.fromarray(((nm * 0.5 + 0.5) * 255).astype(np.uint8)).save(f"{OUT}/floor_Cobble_n.png")
-
-
 if __name__ == "__main__":
-    cobble(np.random.default_rng(3))
     slab(np.random.default_rng(3))
     ashlar(np.random.default_rng(5))
     rags(np.random.default_rng(8))

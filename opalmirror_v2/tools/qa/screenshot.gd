@@ -5,7 +5,7 @@ extends SceneTree
 ## opens its choice, option QA_PICK chosen (0 = first); QA_PICK=none leaves the chest shut. QA_CHEST=real goes to the
 ## floor's own chest instead. QA_LEVELUP=1 opens the level-up screen after the mirror.
 ## QA_COMBO=1 fills the string list (a full 8 rows, with a dodge counter) and the style panel's
-## score and Encore lines, to check the right side of the HUD.
+## score and milestone lines, to check the right side of the HUD.
 ## QA_BOSSPIT=9 (with QA_FLOOR=6) stands 9 m from the floor's boss in its pit, looking at it.
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet). Use with QA_CLASS=arcanist.
@@ -178,11 +178,11 @@ func _process(_d: float) -> bool:
 		call_group("HUD", "combo_hit", 1, "Forehand", [], false, 1.12, 2, "")
 		call_group("HUD", "combo_hit", 3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash", 1.3)
 		call_group("HUD", "combo_hit", 5, "Fall reap", ["Jump"], false, 1.5, 2, "")
-		call_group("HUD", "encore", 2, false)
-		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide", "Encore"], true, 1.68, 1, "", 1.25)
+		call_group("HUD", "milestone", 10, 1)
+		call_group("HUD", "combo_hit", 7, "Hamstring", ["Slide"], true, 1.68, 1, "", 1.25)
 		call_group("HUD", "combo_score", 1234.0)
 	if _f == _shot_at - 1 and OS.get_environment("QA_BURST") != "":
-		call_group("HUD", "encore", 3, true)       # QA_BURST=1: the Encore burst mid-flight (Full Circle)
+		call_group("HUD", "milestone", 20, 2)       # QA_BURST=1: the milestone burst mid-flight
 	if _f == _shot_at - 20 and OS.get_environment("QA_RICHTEXT") != "":
 		var layer := CanvasLayer.new()
 		layer.layer = 50
