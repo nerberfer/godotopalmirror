@@ -1,9 +1,11 @@
 extends RefCounted
 ## Live reload for the in-game Claude console.
 ## Before Claude makes a fix, snapshot() keeps a copy of every text file in the project.
-## Afterwards, changes() lists what Claude changed, apply() compile-checks the changed
-## scripts in a separate headless Godot and reloads them into the running game, and
-## undo() puts the old files back and reloads again.
+## Afterwards, diff() lists what Claude changed, check_scripts() compile-checks the changed
+## scripts in a separate headless Godot, apply() reloads them into the running game, and
+## restore() puts the old files back for an undo.
+## check_scripts() takes seconds (it starts a whole Godot), so the console runs it and the
+## snapshot on a thread; apply() touches live scripts and must run on the main thread.
 ##
 ## What reloads live:
 ##   .gd        reloaded in place; nodes keep their variables (new variables start at
@@ -13,6 +15,10 @@ extends RefCounted
 ## which the console offers as a button.
 
 const TEXT_EXT := ["gd", "tscn", "tres", "gdshader", "json", "cfg", "txt", "md"]
+## The console's own scripts. They're running while a fix is applied (they're what applies it), and
+## reloading a script that is running crashes Godot, so changes to them wait for a game restart.
+const OWN_SCRIPTS := ["claude_console.gd", "claude_process.gd", "claude_pip.gd", "console_logger.gd",
+	"git_push.gd", "live_reload.gd"]
 const SKIP_DIRS := [".godot", ".git", ".claude_reports", "builds"]
 
 var root := ""             # project folder on disk, ending with "/"
@@ -92,15 +98,24 @@ static func _first_error(log_text: String, rel: String) -> String:
 	return "see the Godot output for details"
 
 
-## Reloads changed scripts and shaders into the running game.
-## Returns {"reloaded": [...], "needs_floor": [...], "errors": {path: text}}.
-func apply(changed: Dictionary) -> Dictionary:
-	var result := {"reloaded": [], "needs_floor": [], "errors": {}}
+static func is_own_script(path: String) -> bool:
+	return path.get_base_dir() == "res://scripts/Dev" and path.get_file() in OWN_SCRIPTS
+
+
+## Reloads changed scripts and shaders into the running game. `errors` is what check_scripts()
+## found for them: with any, nothing is reloaded (a half-applied fix is worse than none).
+## Returns {"reloaded": [...], "needs_floor": [...], "needs_restart": [...], "errors": {path: text}}.
+func apply(changed: Dictionary, errors: Dictionary) -> Dictionary:
+	var result := {"reloaded": [], "needs_floor": [], "needs_restart": [], "errors": errors.duplicate()}
+	if not errors.is_empty():
+		return result
 	var scripts: Array = []
 	for p in changed:
 		var kind: String = changed[p]
 		var ext := str(p).get_extension()
-		if ext == "gd" and kind != "removed":
+		if is_own_script(p):
+			result.needs_restart.append(p)
+		elif ext == "gd" and kind != "removed":
 			scripts.append(p)
 		elif ext == "gdshader" and kind == "changed":
 			if ResourceLoader.has_cached(p):
@@ -110,9 +125,6 @@ func apply(changed: Dictionary) -> Dictionary:
 			result.reloaded.append(p)
 		elif ext in ["tscn", "tres", "json"]:
 			result.needs_floor.append(p)
-	result.errors = check_scripts(scripts)
-	if not result.errors.is_empty():
-		return result     # reload nothing: a half-applied fix is worse than none
 	for p in scripts:
 		if not ResourceLoader.has_cached(p):
 			continue      # not loaded yet: the next load reads the new file

@@ -24,6 +24,9 @@ process and, if they all compile, hot-reloads them into the running game. Design
 - `_ready()`, `_init()` and `@onready` do not run again on existing nodes, and a newly added
   member variable starts at its type's default (0, null, ""), not its initializer.
 - Changes to `.tscn`, `.tres` or other resources need the floor rebuilt.
+- This console's own scripts (`scripts/Dev/claude_*.gd`, `console_logger.gd`, `git_push.gd`,
+  `live_reload.gd`) are never reloaded live, since reloading them while they run crashes the
+  game: end those fixes with `RELOAD: restart`.
 - End every Fix reply with exactly one of these lines, so the console can guide the player:
   `RELOAD: live` (works right away), `RELOAD: floor` (press Reload floor: same layout, run
   kept), or `RELOAD: restart` (they need to stop and restart the game).
